@@ -68,6 +68,38 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     assert hd(artifact.catalog.game.worldgen.biomes).surface == Ref.new!("forest", "moss")
   end
 
+  test "structures are plain biome data whose parts name blocks" do
+    biome = "defbiome Woodland, id: \"woodland\" do\n    %{"
+
+    structure = """
+    structures: [
+      %Wyram.WorldGen.Structure{
+        offset: -4,
+        parts: [
+          %Wyram.WorldGen.Part{
+            block: Forest.Blocks.Moss,
+            from: {0, 4, -40},
+            to: {0, 4, 40},
+            radius: {4, 1.5}
+          },
+          %Wyram.WorldGen.Part{block: nil, from: {0, 4, 0}, to: {0, 4, 0}}
+        ]
+      }
+    ],
+    """
+
+    source = content_source()
+    assert source =~ biome
+    artifact = compile_plugin!(String.replace(source, biome, biome <> structure))
+    [compiled] = hd(artifact.catalog.game.worldgen.biomes).structures
+    assert [%{block: block, radius: {4, 1.5}}, %{block: nil}] = compiled.parts
+    assert block == Ref.new!("forest", "moss")
+
+    misplaced = String.replace(structure, "Forest.Blocks.Moss", "Forest.Biomes.Woodland")
+
+    assert {:error, _} = compile_plugin(String.replace(source, biome, biome <> misplaced))
+  end
+
   test "catalog and game ownership comes only from the configured application entry" do
     for source <- [
           "defmodule Forest.Catalog do\nuse Wyram.Plugin.Catalog, kind: :block, plugin: Forest\nend",

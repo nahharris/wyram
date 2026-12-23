@@ -1,6 +1,6 @@
 defmodule Wyram.WorldGen.Biome do
-  @moduledoc "Public biome data, used by defbiome declarations and game builders. Climate centers blend continuously; materials and features use seeded selection."
-  alias Wyram.WorldGen.{Feature, Schema}
+  @moduledoc "Public biome data, used by defbiome declarations and game builders. Elevation blends between climate centers; each column takes the materials, features and structures of one biome."
+  alias Wyram.WorldGen.{Feature, Schema, Structure}
   @axes [:temperature, :humidity, :continentalness, :erosion, :elevation, :tectonics]
   defstruct id: nil,
             climate: Map.new(@axes, &{&1, 0.5}),
@@ -9,7 +9,8 @@ defmodule Wyram.WorldGen.Biome do
             rock: nil,
             water: nil,
             elevation_offset: 0,
-            features: []
+            features: [],
+            structures: []
 
   def axes, do: @axes
 
@@ -31,7 +32,7 @@ defmodule Wyram.WorldGen.Biome do
         byte_size(value.id) in 1..64 and String.valid?(value.id) and valid_climate?(value.climate) and
         valid_materials?(value) and
         Schema.integer?(value.elevation_offset, -64, 64) and
-        valid_features?(value.features)
+        valid_features?(value.features) and valid_structures?(value.structures)
     )
   end
 
@@ -39,7 +40,8 @@ defmodule Wyram.WorldGen.Biome do
     do:
       Enum.reject(
         [value.surface, value.soil, value.rock, value.water] ++
-          Enum.flat_map(value.features, &[&1.block, &1.accent]),
+          Enum.flat_map(value.features, &[&1.block, &1.accent]) ++
+          Enum.flat_map(value.structures, &Structure.references/1),
         &is_nil/1
       )
 
@@ -61,4 +63,11 @@ defmodule Wyram.WorldGen.Biome do
         length(Enum.uniq_by(features, & &1.salt)) == length(features)
 
   defp valid_features?(_), do: false
+
+  defp valid_structures?(structures) when is_list(structures) and length(structures) <= 4,
+    do:
+      Enum.all?(structures, &(Structure.validate(&1) == :ok)) and
+        length(Enum.uniq_by(structures, & &1.salt)) == length(structures)
+
+  defp valid_structures?(_), do: false
 end

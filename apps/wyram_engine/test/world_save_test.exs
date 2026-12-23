@@ -150,9 +150,19 @@ defmodule Wyram.Engine.WorldSaveTest do
                RegionSave.read(RegionSave.path(world.directory, {-1, 1}))
 
       assert chunks == %{{-1, 2, 5} => %{revision: 4, data: data}}
+      assert world.metadata.generator.settings.borders == nil
     end)
 
     assert File.exists?(Path.join(dir, "world.json"))
+  end
+
+  test "an imported world keeps its terrain without settings that came later" do
+    # The fingerprint that the last single-file version wrote for these settings.
+    assert WorldGenerator.legacy_identity(config()) ==
+             "6bececc7aae314a1f2dc81ae9d938796209d37ca65d65e19ac50d28a0942de2e"
+
+    assert config().borders
+    assert WorldGenerator.legacy_settings(config()).borders == nil
   end
 
   test "an old single-file world with other terrain is left alone", %{tmp_dir: dir} do

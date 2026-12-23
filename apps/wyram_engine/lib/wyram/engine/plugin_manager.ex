@@ -35,6 +35,8 @@ defmodule Wyram.Engine.PluginManager do
     Wyram.WorldGen.Carver,
     Wyram.WorldGen.Feature,
     Wyram.WorldGen.Islands,
+    Wyram.WorldGen.Part,
+    Wyram.WorldGen.Structure,
     Wyram.WorldGen.Terrain,
     Wyram.Plugin.BlockDefaults,
     Wyram.Plugin.Content,

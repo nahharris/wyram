@@ -1,0 +1,246 @@
+use wyram_core::{
+    read_block,
+    worldgen::{Field, Generator, Settings, Structure, StructurePart},
+};
+
+const BONE: u16 = 9;
+const MARROW: u16 = 10;
+
+fn part(from: [f64; 3], to: [f64; 3], radius: [f64; 2], block: u16) -> StructurePart {
+    StructurePart {
+        from,
+        to,
+        radius,
+        block,
+    }
+}
+
+/// A spine 200 blocks long with ribs, crossing at least three regions of 64 blocks.
+fn skeleton() -> Structure {
+    let mut parts = vec![part(
+        [-100.0, 30.0, 0.0],
+        [100.0, 24.0, 0.0],
+        [6.0, 2.0],
+        BONE,
+    )];
+    for i in 0..8 {
+        let x = f64::from(i) * 16.0 - 60.0;
+        for side in [-1.0, 1.0] {
+            parts.push(part(
+                [x, 28.0, 0.0],
+                [x, -6.0, side * 28.0],
+                [3.0, 1.0],
+                BONE,
+            ));
+        }
+    }
+    Structure {
+        spacing: 512,
+        density: 1.0,
+        salt: 5,
+        domain: 0,
+        offset: 0,
+        scale: [0.8, 1.2],
+        parts,
+    }
+}
+
+fn settings(structure: Structure) -> Settings {
+    let mut settings = Settings::default();
+    settings.biomes[0].structures.push(structure);
+    settings
+}
+
+/// All structure blocks around one anchor, read from whole chunks.
+fn collect(g: &Generator) -> Vec<([i32; 3], u16)> {
+    let [x, _, z] = g.structure_anchors([-2048, -2048], [2048, 2048])[0];
+    let side = 9;
+    let (cx, cz) = (x.div_euclid(16), z.div_euclid(16));
+    let mut found = vec![];
+    for x in cx - side..=cx + side {
+        for z in cz - side..=cz + side {
+            let keys: Vec<_> = (-12..20).map(|y| [x, y, z]).collect();
+            for (key, chunk) in keys.iter().zip(g.chunks(&keys).unwrap()) {
+                for (i, id) in chunk.as_chunks::<2>().0.iter().enumerate() {
+                    let id = u16::from_le_bytes(*id);
+                    if id == BONE || id == MARROW {
+                        let i = i as i32;
+                        let p = [i % 16, i / 256, i / 16 % 16];
+                        found.push((std::array::from_fn(|a| key[a] * 16 + p[a]), id));
+                    }
+                }
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn a_structure_is_whole_across_chunks_and_regions_in_any_order() {
+    let g = Generator::new(2026, settings(skeleton())).unwrap();
+    let found = collect(&g);
+    assert!(found.len() > 5_000, "only {} blocks", found.len());
+    let extent = |axis: usize| {
+        let values = found.iter().map(|(p, _)| p[axis]);
+        values.clone().max().unwrap() - values.min().unwrap()
+    };
+    assert!(extent(0).max(extent(2)) > 128);
+    // Chunks generated alone, as part of a column, and per block all agree.
+    for (p, id) in found.iter().step_by(97) {
+        assert_eq!(g.voxel(*p), *id);
+        let key = p.map(|v| v.div_euclid(16));
+        let [x, y, z] = p.map(|v| v.rem_euclid(16) as usize);
+        assert_eq!(read_block(&g.chunk(key).unwrap(), x, y, z), Ok(*id));
+    }
+    let key = found[found.len() / 2].0.map(|v| v.div_euclid(16));
+    let chunk = g.chunk(key).unwrap();
+    for i in (0..4096).step_by(7) {
+        let [x, y, z] = [i % 16, i / 256, i / 16 % 16];
+        assert_eq!(
+            read_block(&chunk, x, y, z).unwrap(),
+            g.voxel([
+                key[0] * 16 + x as i32,
+                key[1] * 16 + y as i32,
+                key[2] * 16 + z as i32
+            ])
+        );
+    }
+}
+
+#[test]
+fn structures_reach_into_the_ground_and_never_replace_the_lowest_layer() {
+    let mut structure = skeleton();
+    structure.offset = -40;
+    structure.parts = vec![part([0.0, -190.0, 0.0], [0.0, 60.0, 0.0], [9.0, 9.0], BONE)];
+    let g = Generator::new(2026, settings(structure)).unwrap();
+    let found = collect(&g);
+    assert!(
+        found
+            .iter()
+            .any(|(p, _)| p[1] < g.column(p[0], p[2]).height)
+    );
+    let low = g.bounds().0;
+    assert!(found.iter().all(|(p, _)| p[1] > low));
+    assert!(found.iter().any(|(p, _)| p[1] == low + 1));
+}
+
+#[test]
+fn later_parts_replace_or_remove_earlier_ones_of_the_same_structure() {
+    let at = [0.0, 20.0, 0.0];
+    let mut structure = skeleton();
+    structure.scale = [1.0, 1.0];
+    structure.parts = vec![
+        part(at, at, [14.0, 14.0], BONE),
+        part(at, at, [10.0, 10.0], MARROW),
+        part(at, at, [6.0, 6.0], 0),
+    ];
+    let g = Generator::new(2026, settings(structure)).unwrap();
+    let found = collect(&g);
+    let count = |id| found.iter().filter(|(_, other)| *other == id).count() as f64;
+    let ball = |r: f64| 4.0 / 3.0 * std::f64::consts::PI * r * r * r;
+    let ratio = count(BONE) / count(MARROW);
+    let expected = (ball(14.0) - ball(10.0)) / (ball(10.0) - ball(6.0));
+    assert!((ratio / expected - 1.0).abs() < 0.1, "{ratio} {expected}");
+}
+
+#[test]
+fn seabed_structures_stand_under_water_and_surface_ones_on_land() {
+    for domain in [0, 2] {
+        let mut structure = skeleton();
+        structure.domain = domain;
+        structure.scale = [1.0, 1.0];
+        structure.parts = vec![part([0.0; 3], [0.0, 3.0, 0.0], [2.0, 2.0], BONE)];
+        let g = Generator::new(2026, settings(structure)).unwrap();
+        let mut anchors = 0;
+        for z in -24..24 {
+            for x in -24..24 {
+                for p in g.structure_anchors([x * 512, z * 512], [x * 512 + 511, z * 512 + 511]) {
+                    anchors += 1;
+                    let height = g.column(p[0], p[2]).height;
+                    assert_eq!(p[1], height + 1);
+                    assert_eq!(
+                        height > 0,
+                        domain == 0,
+                        "domain {domain} at height {height}"
+                    );
+                }
+            }
+        }
+        assert!(anchors > 100);
+    }
+}
+
+#[test]
+fn the_player_spawns_on_open_ground_beside_structures() {
+    let mut structure = skeleton();
+    structure.spacing = 128;
+    structure.parts = vec![part(
+        [-60.0, 90.0, 0.0],
+        [60.0, 90.0, 0.0],
+        [30.0, 30.0],
+        BONE,
+    )];
+    let g = Generator::new(2026, settings(structure)).unwrap();
+    let [x, y, z] = g.spawn();
+    assert!((y..=g.bounds().1).all(|y| g.voxel([x, y, z]) != BONE));
+}
+
+#[test]
+fn unbounded_structures_are_rejected() {
+    let reject = |change: fn(&mut Structure)| {
+        let mut structure = skeleton();
+        change(&mut structure);
+        assert!(Generator::new(1, settings(structure)).is_err());
+    };
+    reject(|s| s.parts.clear());
+    reject(|s| s.parts = vec![s.parts[0].clone(); 1025]);
+    reject(|s| s.parts[0].to[0] = f64::NAN);
+    reject(|s| s.parts[0].to[0] = 260.0);
+    reject(|s| s.parts[0].radius[0] = -1.0);
+    reject(|s| s.scale = [1.0, 3.0]);
+    reject(|s| s.scale = [1.2, 0.8]);
+    reject(|s| s.spacing = 64);
+    reject(|s| s.density = 1.5);
+    reject(|s| s.domain = 3);
+    reject(|s| s.offset = 500);
+}
+
+#[test]
+fn biome_borders_are_coherent_and_solid_away_from_the_border() {
+    let mut s = Settings {
+        blend: 0.2,
+        ..Settings::default()
+    };
+    let mut other = s.biomes[0].clone();
+    s.biomes[0].climate[0] = 0.4;
+    other.climate[0] = 0.6;
+    s.biomes.push(other);
+    let changes = |borders| {
+        let g = Generator::new(
+            2026,
+            Settings {
+                borders,
+                ..s.clone()
+            },
+        )
+        .unwrap();
+        let mut changed = 0;
+        let mut counts = [0; 2];
+        for x in -1024..1024 {
+            for z in (-1024..1024).step_by(64) {
+                let column = g.column(x, z);
+                counts[column.biome] += 1;
+                changed += usize::from(column.biome != g.column(x + 1, z).biome);
+                if borders.is_some() && column.weights[column.biome] < 0.05 {
+                    panic!("a biome appears where it has almost no weight");
+                }
+            }
+        }
+        assert!(counts.iter().all(|count| *count > 2_000), "{counts:?}");
+        changed as f64 / 65_536.0
+    };
+    let scattered = changes(None);
+    let coherent = changes(Some(Field::new(96.0, 67)));
+    assert!(scattered > 0.2, "{scattered}");
+    assert!(coherent < 0.02, "{coherent}");
+}

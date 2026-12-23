@@ -231,7 +231,8 @@ defmodule Wyram.Engine.WorldSave do
          {:ok, chunks} <- decode_chunks(data["chunks"], path),
          :ok <- write_regions(directory, chunks) do
       # Metadata goes last: until it exists, an interrupted import starts over.
-      write(directory, new(registry, data["seed"]))
+      legacy = %{registry | worldgen: WorldGenerator.legacy_settings(registry.worldgen)}
+      write(directory, new(legacy, data["seed"]))
     end
   end
 

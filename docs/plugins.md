@@ -129,7 +129,7 @@ defmodule Forest.WorldGen do
 end
 ```
 
-Supported nested world-generation structs are `Feature`, `Field`, `Carver`, `Islands`, and `Terrain`. Literal `Wyram.Units.pixels/1` and `blocks/1,2` computations are allowed. Arbitrary calls, variables, and anonymous functions are rejected in data bodies.
+Supported nested world-generation structs are `Feature`, `Structure`, `Part`, `Field`, `Carver`, `Islands`, and `Terrain`. Literal `Wyram.Units.pixels/1` and `blocks/1,2` computations are allowed. Arbitrary calls, variables, and anonymous functions are rejected in data bodies.
 
 `shaping:` selects landscape tuning; biomes select surface, soil, rock, and water blocks. Named shaping declarations are useful for reusable custom settings. Omit `shaping:` to use defaults. The compiler lowers this field to the existing generation contract's `terrain` field, preserving generation settings.
 

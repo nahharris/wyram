@@ -2,9 +2,12 @@
 mod features;
 mod noise;
 mod settings;
+mod structures;
 mod terrain;
 use crate::{BYTE_COUNT, CHUNK_SIDE};
-pub use settings::{Biome, Carver, Feature, Field, Islands, Settings, Terrain};
+pub use settings::{
+    Biome, Carver, Feature, Field, Islands, Settings, Structure, StructurePart, Terrain,
+};
 #[derive(Debug)]
 pub struct Column {
     pub height: i32,
@@ -65,16 +68,10 @@ impl Generator {
             f64::from(self.settings.min_y + 4),
             f64::from(self.bounds().1 - 2),
         ) as i32;
-        let pick = noise::unit(noise::hash(self.seed ^ 0x42494f4d45, x, 0, z));
-        let mut sum = 0.0;
-        let mut biome = weights.len() - 1;
-        for (i, w) in weights.iter().enumerate() {
-            sum += w;
-            if pick < sum {
-                biome = i;
-                break;
-            }
-        }
+        let biome = match self.settings.borders {
+            Some(field) => self.coherent_biome(&weights, field, p),
+            None => self.scattered_biome(&weights, x, z),
+        };
         let island = self.settings.islands.as_ref().and_then(|i| {
             let n = noise::sample(self.seed, i.field, p);
             if n < i.threshold {
@@ -115,6 +112,43 @@ impl Generator {
         let total = weights.iter().sum::<f64>();
         weights.iter_mut().for_each(|w| *w /= total);
         weights
+    }
+    fn scattered_biome(&self, weights: &[f64], x: i32, z: i32) -> usize {
+        let pick = noise::unit(noise::hash(self.seed ^ 0x42494f4d45, x, 0, z));
+        let mut sum = 0.0;
+        weights
+            .iter()
+            .position(|w| {
+                sum += w;
+                pick < sum
+            })
+            .unwrap_or(weights.len() - 1)
+    }
+    /// The strongest biome after smooth noise has shifted each one's strength. Similar
+    /// weights give winding borders and patches; clear differences give one biome.
+    fn coherent_biome(&self, weights: &[f64], field: Field, p: [f64; 3]) -> usize {
+        const SHIFT: f64 = 4.0;
+        // Even the full shift cannot lift weaker biomes above the strongest one.
+        let least = weights.iter().copied().fold(0.0, f64::max) * (-SHIFT).exp();
+        let mut candidates = weights.iter().enumerate().filter(|(_, w)| **w > least);
+        let first = candidates.next().map_or(0, |(i, _)| i);
+        if candidates.next().is_none() {
+            return first;
+        }
+        let score = |i: usize| {
+            let field = Field {
+                salt: field.salt ^ (i as u64 + 1).wrapping_mul(0x9e37_79b9),
+                ..field
+            };
+            weights[i].ln() + noise::sample(self.seed, field, p) * SHIFT
+        };
+        (0..weights.len())
+            .filter(|i| weights[*i] > least)
+            .map(|i| (i, score(i)))
+            .fold((first, f64::NEG_INFINITY), |best, next| {
+                if next.1 > best.1 { next } else { best }
+            })
+            .0
     }
     fn carved(&self, p: [i32; 3], surface: i32) -> bool {
         if p[1] == self.settings.min_y {
@@ -168,6 +202,12 @@ impl Generator {
         if !valid_position(p) {
             return 0;
         }
+        if p[1] > self.bounds().0 && p[1] <= self.bounds().1 {
+            let id = structures::block(&structures::instances(self, p, p), p);
+            if id > 0 {
+                return id;
+            }
+        }
         let column = self.column(p[0], p[2]);
         let id = self.base(p, &column);
         if id > 0 || p[1] < self.bounds().0 || p[1] > self.bounds().1 {
@@ -190,6 +230,7 @@ impl Generator {
             return Ok(bytes);
         }
         let instances = features::instances(self, origin, max);
+        let structures = structures::instances(self, origin, max);
         for z in 0..CHUNK_SIDE {
             for x in 0..CHUNK_SIDE {
                 let column = self.column(origin[0] + x as i32, origin[2] + z as i32);
@@ -212,7 +253,28 @@ impl Generator {
                 }
             }
         }
+        self.add_structures(&mut bytes, &structures, origin);
         Ok(bytes)
+    }
+
+    /// Structures replace terrain, water and features, so buried parts can be dug out.
+    /// The lowest layer always remains.
+    fn add_structures(
+        &self,
+        bytes: &mut [u8],
+        instances: &[structures::Instance],
+        origin: [i32; 3],
+    ) {
+        let Some(blocks) = structures::chunk(instances, origin) else {
+            return;
+        };
+        let (low, high) = self.bounds();
+        for (index, id) in blocks.into_iter().enumerate() {
+            let y = origin[1] + (index / 256) as i32;
+            if id > 0 && y > low && y <= high {
+                bytes[index * 2..index * 2 + 2].copy_from_slice(&id.to_le_bytes());
+            }
+        }
     }
 
     /// Reuse horizontal fields and feature anchors within one native batch.
@@ -241,11 +303,20 @@ impl Generator {
                 [x * 16, self.bounds().0, z * 16],
                 [x * 16 + 15, self.bounds().1, z * 16 + 15],
             );
-            prepared.insert([x, z], (columns, instances));
+            let structures = structures::instances(
+                self,
+                [x * 16, self.bounds().0, z * 16],
+                [x * 16 + 15, self.bounds().1, z * 16 + 15],
+            );
+            prepared.insert([x, z], (columns, instances, structures));
         }
         keys.iter()
             .map(|&key| match prepared.get(&[key[0], key[2]]) {
-                Some((columns, instances)) => Ok(self.prepared_chunk(key, columns, instances)),
+                Some((columns, instances, structures)) => {
+                    let mut bytes = self.prepared_chunk(key, columns, instances);
+                    self.add_structures(&mut bytes, structures, key.map(|v| v * 16));
+                    Ok(bytes)
+                }
                 None => self.chunk(key),
             })
             .collect()
@@ -315,7 +386,10 @@ impl Generator {
                     let x = x * 32;
                     let z = z * 32;
                     let c = self.column(x, z);
-                    if c.height > self.settings.sea_level + 4 && c.height + 66 < self.bounds().1 {
+                    if c.height > self.settings.sea_level + 4
+                        && c.height + 66 < self.bounds().1
+                        && self.top_structure_block(x, z, c.height).is_none()
+                    {
                         return [x, self.surface_spawn_height(x, z), z];
                     }
                 }
@@ -334,7 +408,22 @@ impl Generator {
                 }
             }
         }
+        top = self.top_structure_block(x, z, top).unwrap_or(top);
         (top + 1).min(self.bounds().1 - 2)
+    }
+    fn top_structure_block(&self, x: i32, z: i32, above: i32) -> Option<i32> {
+        let high = self.bounds().1;
+        let instances = structures::instances(self, [x, above + 1, z], [x, high, z]);
+        if instances.is_empty() {
+            return None;
+        }
+        (above + 1..=high)
+            .rev()
+            .find(|y| structures::block(&instances, [x, *y, z]) > 0)
+    }
+    /// Where structures stand within a horizontal area, for tools and tests.
+    pub fn structure_anchors(&self, min: [i32; 2], max: [i32; 2]) -> Vec<[i32; 3]> {
+        structures::anchors_in(self, min, max)
     }
 }
 fn valid_position(p: [i32; 3]) -> bool {

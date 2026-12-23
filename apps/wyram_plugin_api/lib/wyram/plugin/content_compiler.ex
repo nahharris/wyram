@@ -4,9 +4,9 @@ defmodule Wyram.Plugin.ContentCompiler do
   alias Wyram.Character.{Definition, Model, Profile}
   alias Wyram.Plugin.{Content, Diagnostic}
   alias Wyram.Plugin.DSL.StructLiteral
-  alias Wyram.WorldGen.{Biome, Carver, Config, Feature, Field, Islands, Terrain}
+  alias Wyram.WorldGen.{Biome, Carver, Config, Feature, Field, Islands, Part, Structure, Terrain}
 
-  @schemas [Feature, Field, Carver, Islands, Terrain]
+  @schemas [Feature, Field, Carver, Islands, Part, Structure, Terrain]
   @block_fields [:surface, :soil, :rock, :water, :block, :accent]
 
   def compile(plugin, declarations, catalog, dependencies) do

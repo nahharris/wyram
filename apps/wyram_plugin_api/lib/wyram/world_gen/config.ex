@@ -17,6 +17,7 @@ defmodule Wyram.WorldGen.Config do
             sea_level: 0,
             relief: 140,
             blend: 0.2,
+            borders: %Field{scale: 96.0, octaves: 3, salt: 67},
             terrain: %Terrain{},
             fields: @fields,
             carvers: [%Carver{}],
@@ -44,6 +45,7 @@ defmodule Wyram.WorldGen.Config do
 
   defp valid_pipeline?(value) do
     Schema.integer?(value.relief, 0, 192) and Schema.number?(value.blend, 0.01, 1) and
+      (is_nil(value.borders) or Field.validate(value.borders) == :ok) and
       Terrain.validate(value.terrain) == :ok and valid_fields?(value.fields) and
       valid_carvers?(value.carvers, bounds(value)) and
       valid_islands?(value.islands, bounds(value)) and valid_biomes?(value.biomes)

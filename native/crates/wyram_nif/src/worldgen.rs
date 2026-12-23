@@ -1,10 +1,15 @@
 use super::binary_from_bytes;
 use rustler::{Binary, Env, NifMap, ResourceArc};
-use wyram_core::worldgen::{Biome, Carver, Feature, Field, Generator, Islands, Settings, Terrain};
+use wyram_core::worldgen::{
+    Biome, Carver, Feature, Field, Generator, Islands, Settings, Structure, StructurePart, Terrain,
+};
 type FieldWire = (f64, u32, u64);
 type CarverWire = (u8, FieldWire, f64, i32, i32, i32);
 type IslandsWire = (FieldWire, i32, i32, i32, f64);
 type FeatureWire = (u8, u16, u16, i32, f64, (i32, i32, u64, i32, u8));
+type Point = (f64, f64, f64);
+type PartWire = (Point, Point, (f64, f64), u16);
+type StructureWire = (i32, f64, u64, u8, i32, (f64, f64), Vec<PartWire>);
 #[derive(NifMap)]
 struct BiomeWire {
     climate: Vec<f64>,
@@ -14,6 +19,7 @@ struct BiomeWire {
     water: u16,
     elevation_offset: i32,
     features: Vec<FeatureWire>,
+    structures: Vec<StructureWire>,
 }
 #[derive(NifMap)]
 struct SettingsWire {
@@ -22,6 +28,7 @@ struct SettingsWire {
     sea_level: i32,
     relief: i32,
     blend: f64,
+    borders: Option<FieldWire>,
     terrain: (f64, f64, f64, i32, f64),
     fields: Vec<FieldWire>,
     carvers: Vec<CarverWire>,
@@ -35,7 +42,28 @@ fn field((scale, octaves, salt): FieldWire) -> Field {
         salt,
     }
 }
+fn structure((spacing, density, salt, domain, offset, scale, parts): StructureWire) -> Structure {
+    let point = |(x, y, z): Point| [x, y, z];
+    Structure {
+        spacing,
+        density,
+        salt,
+        domain,
+        offset,
+        scale: scale.into(),
+        parts: parts
+            .into_iter()
+            .map(|(from, to, radius, block)| StructurePart {
+                from: point(from),
+                to: point(to),
+                radius: radius.into(),
+                block,
+            })
+            .collect(),
+    }
+}
 pub struct Generation(Generator);
+
 #[rustler::resource_impl]
 impl rustler::Resource for Generation {}
 #[rustler::nif(schedule = "DirtyCpu")]
@@ -93,6 +121,7 @@ fn compile_generator(
                 water: b.water,
                 elevation_offset: b.elevation_offset,
                 features,
+                structures: b.structures.into_iter().map(structure).collect(),
             })
         })
         .collect::<Result<Vec<_>, &'static str>>()?;
@@ -125,6 +154,7 @@ fn compile_generator(
         sea_level: wire.sea_level,
         relief: wire.relief,
         blend: wire.blend,
+        borders: wire.borders.map(field),
         terrain: Terrain {
             roughness: wire.terrain.0,
             valley_depth: wire.terrain.1,
@@ -190,6 +220,22 @@ fn sample_world(
             }
         })
         .collect())
+}
+#[rustler::nif(schedule = "DirtyCpu")]
+fn structure_anchors(
+    g: ResourceArc<Generation>,
+    min: (i32, i32),
+    max: (i32, i32),
+) -> Result<Vec<ChunkKey>, &'static str> {
+    let corners = [min.0, min.1, max.0, max.1];
+    if corners.iter().any(|v| v.unsigned_abs() > 1_000_000)
+        || max.0 - min.0 > 16_384
+        || max.1 - min.1 > 16_384
+    {
+        return Err("invalid structure area");
+    }
+    let anchors = g.0.structure_anchors([min.0, min.1], [max.0, max.1]);
+    Ok(anchors.into_iter().map(|[x, y, z]| (x, y, z)).collect())
 }
 #[rustler::nif(schedule = "DirtyCpu")]
 fn generator_spawn(g: ResourceArc<Generation>) -> (i32, i32, i32) {
