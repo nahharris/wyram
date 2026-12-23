@@ -1,5 +1,10 @@
 defmodule Wyram.Engine.LiquidSimulation do
-  @moduledoc "Coordinates bounded neighborhood snapshots; regions own cells and pending work."
+  @moduledoc """
+  Coordinates bounded neighborhood snapshots; regions own cells and pending work.
+
+  Only regions with due work are visited, so flow speed does not depend on how much
+  of the world is loaded.
+  """
   use GenServer
   alias Wyram.Engine.{LiquidFlow, PluginManager, World}
 
@@ -20,44 +25,60 @@ defmodule Wyram.Engine.LiquidSimulation do
     ]
   end
 
+  @doc "Regions to advance now, longest waiting first."
+  @spec select(%{region => integer()}, integer(), pos_integer()) :: [region]
+        when region: {integer(), integer()}
+  def select(active, now, budget) do
+    active
+    |> Enum.filter(fn {_, due} -> due <= now end)
+    |> Enum.sort_by(fn {region, due} -> {due, region} end)
+    |> Enum.take(budget)
+    |> Enum.map(&elem(&1, 0))
+  end
+
   @impl true
   def init(_) do
     Enum.each(regions(), fn {_key, pid} -> GenServer.cast(pid, :seed_liquids) end)
     Process.send_after(self(), :tick, @interval)
-    {:ok, %{table: PluginManager.liquids(), cursor: 0}}
+    {:ok, %{table: PluginManager.liquids(), active: %{}}}
   end
 
   @impl true
   def handle_cast({:changed, positions, delay}, state) do
-    positions
-    |> Enum.flat_map(&affected/1)
-    |> Enum.uniq()
-    |> World.schedule_liquids(System.monotonic_time(:millisecond) + delay)
+    scheduled =
+      positions
+      |> Enum.flat_map(&affected/1)
+      |> Enum.uniq()
+      |> World.schedule_liquids(System.monotonic_time(:millisecond) + delay)
 
-    {:noreply, state}
+    {:noreply, %{state | active: Enum.into(scheduled, state.active)}}
   end
 
   @impl true
   def handle_info(:tick, state) do
-    owners = regions()
-    selected = owners |> Enum.drop(state.cursor) |> Enum.take(@region_budget)
     now = System.monotonic_time(:millisecond)
-    positions = Enum.flat_map(selected, fn {_key, pid} -> take_frontier(pid, now) end)
+
+    {positions, active} =
+      state.active
+      |> select(now, @region_budget)
+      |> Enum.flat_map_reduce(state.active, &take_frontier(&1, now, &2))
+
     advance(positions, state.table)
-    next = state.cursor + @region_budget
     Process.send_after(self(), :tick, @interval)
-    {:noreply, %{state | cursor: if(next >= length(owners), do: 0, else: next)}}
+    {:noreply, %{state | active: active}}
   end
 
   defp regions do
     Registry.select(Wyram.Engine.RegionRegistry, [{{:"$1", :"$2", :_}, [], [{{:"$1", :"$2"}}]}])
-    |> Enum.sort()
   end
 
-  defp take_frontier(pid, now) do
-    GenServer.call(pid, {:liquid_frontier, now, @cell_budget})
+  defp take_frontier(region, now, active) do
+    case World.liquid_frontier(region, now, @cell_budget) do
+      {positions, nil} -> {positions, Map.delete(active, region)}
+      {positions, due} -> {positions, Map.put(active, region, due)}
+    end
   catch
-    :exit, _ -> []
+    :exit, _ -> {[], Map.delete(active, region)}
   end
 
   defp advance([], _table), do: :ok

@@ -10,6 +10,9 @@ true = liquids[water].max_level > liquids[lava].max_level
 true = PluginManager.render_descriptors()[water].opacity < 255
 true = PluginManager.render_descriptors()[lava].emissive
 
+# Loaded regions without liquid work must not slow the flow below.
+for column <- 1..200, do: World.region_pid(column * 4, 400)
+
 # A sealed channel crosses both a chunk and a region boundary at x=64.
 for x <- 60..67, z <- 499..501 do
   {:ok, _} = World.set_block(x, 79, z, stone)

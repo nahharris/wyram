@@ -15,7 +15,7 @@ defmodule Wyram.Engine.World do
           %{data: binary(), revision: non_neg_integer()}
   def get_chunk(cx, cy, cz) do
     if supported_key?({cx, cy, cz}),
-      do: GenServer.call(region_pid(cx, cz), {:chunk, {cx, cy, cz}}),
+      do: call_region(region(cx, cz), {:chunk, {cx, cy, cz}}),
       else: @air_chunk
   end
 
@@ -64,8 +64,8 @@ defmodule Wyram.Engine.World do
 
     chunks =
       supported
-      |> Enum.group_by(fn {cx, _cy, cz} -> region_pid(cx, cz) end)
-      |> Enum.flat_map(fn {pid, owned} -> GenServer.call(pid, {:chunk_snapshots, owned}) end)
+      |> Enum.group_by(fn {cx, _cy, cz} -> region(cx, cz) end)
+      |> Enum.flat_map(fn {region, owned} -> call_region(region, {:chunk_snapshots, owned}) end)
 
     chunks ++ Enum.map(outside, &{&1, @air_chunk})
   end
@@ -74,7 +74,7 @@ defmodule Wyram.Engine.World do
   def get_block(x, y, z) do
     if supported_position?({x, y, z}) do
       {key, local} = address({x, y, z})
-      GenServer.call(region_pid(elem(key, 0), elem(key, 2)), {:block, key, local})
+      call_region(region(key), {:block, key, local})
     else
       0
     end
@@ -87,7 +87,7 @@ defmodule Wyram.Engine.World do
 
     if supported_position?({x, y, z}) and y in low..high do
       {key, local} = address({x, y, z})
-      GenServer.call(region_pid(elem(key, 0), elem(key, 2)), {:set, key, local, id})
+      call_region(region(key), {:set, key, local, id})
     else
       {:error, :out_of_world}
     end
@@ -99,11 +99,15 @@ defmodule Wyram.Engine.World do
     values =
       supported
       |> group_positions()
-      |> Enum.flat_map(fn {pid, entries} -> GenServer.call(pid, {:read_blocks, entries}) end)
+      |> Enum.flat_map(fn {region, entries} -> call_region(region, {:read_blocks, entries}) end)
 
     Map.new(values ++ Enum.map(outside, &{&1, 0}))
   end
 
+  @doc "Queues liquid cells and returns when each touched region next has work due."
+  @spec schedule_liquids([{integer(), integer(), integer()}], integer()) :: [
+          {{integer(), integer()}, integer()}
+        ]
   def schedule_liquids(positions, due) do
     %{bounds: {low, high}} = generation()
 
@@ -112,10 +116,22 @@ defmodule Wyram.Engine.World do
         supported_position?(position) and y in low..high
       end)
 
-    Enum.each(group_positions(positions), fn {pid, entries} ->
-      GenServer.cast(pid, {:schedule_liquids, entries, due})
+    Enum.flat_map(group_positions(positions), fn {region, entries} ->
+      schedule_region(region, entries, due)
     end)
   end
+
+  # A crashed owner wakes its saved liquids again when it restarts.
+  defp schedule_region(region, entries, due) do
+    [{region, call_region(region, {:schedule_liquids, entries, due})}]
+  catch
+    :exit, _ -> []
+  end
+
+  @doc "Takes up to `limit` due liquid cells, with the due time of the region's remaining work."
+  @spec liquid_frontier({integer(), integer()}, integer(), pos_integer()) ::
+          {[{integer(), integer(), integer()}], integer() | nil}
+  def liquid_frontier(region, now, limit), do: call_region(region, {:liquid_frontier, now, limit})
 
   def apply_liquid_edits(edits) do
     %{bounds: {low, high}} = generation()
@@ -125,16 +141,16 @@ defmodule Wyram.Engine.World do
       supported_position?(position) and y in low..high
     end)
     |> Enum.group_by(fn {{x, _, z}, _, _} ->
-      region_pid(Integer.floor_div(x, 16), Integer.floor_div(z, 16))
+      region(Integer.floor_div(x, 16), Integer.floor_div(z, 16))
     end)
-    |> Enum.each(fn {pid, owned} ->
+    |> Enum.each(fn {region, owned} ->
       entries =
         Enum.map(owned, fn {position, expected, id} ->
           {key, local} = address(position)
           {position, key, local, expected, id}
         end)
 
-      GenServer.call(pid, {:liquid_edits, entries})
+      call_region(region, {:liquid_edits, entries})
     end)
   end
 
@@ -154,21 +170,39 @@ defmodule Wyram.Engine.World do
       {key, local} = address(position)
       {position, key, local}
     end)
-    |> Enum.group_by(fn {_, {cx, _, cz}, _} -> region_pid(cx, cz) end)
+    |> Enum.group_by(fn {_, key, _} -> region(key) end)
+  end
+
+  defp region({cx, _cy, cz}), do: region(cx, cz)
+
+  defp region(cx, cz),
+    do: {Integer.floor_div(cx, @region_side), Integer.floor_div(cz, @region_side)}
+
+  # An idle owner may unload between lookup and call. A normal exit means it never
+  # handled the message, so asking its successor is safe, including for edits.
+  defp call_region(region, message) do
+    GenServer.call(owner(region), message)
+  catch
+    :exit, {reason, _} when reason in [:normal, :noproc] -> call_region(region, message)
   end
 
   @spec region_pid(integer(), integer()) :: pid()
-  def region_pid(cx, cz) do
-    region = {Integer.floor_div(cx, @region_side), Integer.floor_div(cz, @region_side)}
+  def region_pid(cx, cz), do: owner(region(cx, cz))
 
+  defp owner(region) do
     case Registry.lookup(Wyram.Engine.RegionRegistry, region) do
       [{pid, _}] -> if(Process.alive?(pid), do: pid, else: start_region(region))
       [] -> start_region(region)
     end
   end
 
-  @spec saved_chunks({integer(), integer()}) :: map()
-  def saved_chunks(region), do: GenServer.call(__MODULE__, {:saved_chunks, region})
+  @doc "Edited chunks for a new region owner, and whether the last owner left its liquids settled."
+  @spec open_region({integer(), integer()}) :: {map(), boolean()}
+  def open_region(region), do: GenServer.call(__MODULE__, {:open_region, region})
+
+  @doc "Records that a region unloads without pending liquid work."
+  @spec close_region({integer(), integer()}) :: :ok
+  def close_region(region), do: GenServer.call(__MODULE__, {:close_region, region})
 
   @spec persist_edit({integer(), integer(), integer()}, map()) :: :ok | {:error, atom()}
   def persist_edit(key, chunk), do: GenServer.call(__MODULE__, {:persist_edit, key, chunk})
@@ -191,7 +225,7 @@ defmodule Wyram.Engine.World do
              PluginManager.palette(),
              PluginManager.blocks()
            ) do
-      {:ok, Map.merge(saved, %{path: path, generation: generation})}
+      {:ok, Map.merge(saved, %{path: path, generation: generation, settled: MapSet.new()})}
     else
       {:error, reason} -> {:stop, reason}
     end
@@ -200,14 +234,18 @@ defmodule Wyram.Engine.World do
   @impl true
   def handle_call(:generation, _from, state), do: {:reply, state.generation, state}
 
-  def handle_call({:saved_chunks, {rx, rz}}, _from, state) do
+  def handle_call({:close_region, region}, _from, state),
+    do: {:reply, :ok, %{state | settled: MapSet.put(state.settled, region)}}
+
+  def handle_call({:open_region, {rx, rz} = region}, _from, state) do
     chunks =
       Map.filter(state.edited, fn {{cx, _cy, cz}, _} ->
         Integer.floor_div(cx, @region_side) == rx and
           Integer.floor_div(cz, @region_side) == rz
       end)
 
-    {:reply, chunks, state}
+    settled = MapSet.member?(state.settled, region)
+    {:reply, {chunks, settled}, %{state | settled: MapSet.delete(state.settled, region)}}
   end
 
   def handle_call({:persist_edit, key, chunk}, _from, state) do

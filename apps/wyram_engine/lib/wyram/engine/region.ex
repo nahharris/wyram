@@ -1,8 +1,15 @@
 defmodule Wyram.Engine.Region do
-  @moduledoc "Owns dense chunk binaries for one 4 by 4 chunk-column region."
-  use GenServer
+  @moduledoc """
+  Owns dense chunk binaries for one 4 by 4 chunk-column region.
+
+  A region without recent use or pending liquids unloads itself. Edits are already
+  durable and generated terrain is reproducible, so its next owner starts equal.
+  """
+  use GenServer, restart: :transient
 
   alias Wyram.Engine.{ClientPort, LiquidSimulation, Native, PluginManager, World, WorldGenerator}
+
+  @idle_check_ms 30_000
 
   def start_link(region) do
     GenServer.start_link(__MODULE__, region,
@@ -12,42 +19,48 @@ defmodule Wyram.Engine.Region do
 
   @impl true
   def init(region) do
+    {chunks, settled} = World.open_region(region)
+
     state = %{
       region: region,
-      chunks: World.saved_chunks(region),
+      chunks: chunks,
       pending: %{},
       liquids: PluginManager.liquids(),
       placeable: Map.values(PluginManager.placeable()),
-      generation: World.generation()
+      generation: World.generation(),
+      used: true
     }
 
-    seed_liquids(state)
+    if not settled, do: seed_liquids(state)
+    Process.send_after(self(), :idle_check, @idle_check_ms)
     {:ok, state}
   end
 
   @impl true
-  def handle_call({:chunk, key}, _from, state) do
+  def handle_call(request, _from, state), do: serve(request, %{state | used: true})
+
+  defp serve({:chunk, key}, state) do
     {chunk, state} = ensure_chunk(state, key)
     {:reply, chunk, state}
   end
 
-  def handle_call({:chunks, keys}, _from, state) do
+  defp serve({:chunks, keys}, state) do
     state = ensure_chunks(state, keys)
     {:reply, Enum.map(keys, &{&1, state.chunks[&1].data}), state}
   end
 
-  def handle_call({:chunk_snapshots, keys}, _from, state) do
+  defp serve({:chunk_snapshots, keys}, state) do
     state = ensure_chunks(state, keys)
     {:reply, Enum.map(keys, &{&1, state.chunks[&1]}), state}
   end
 
-  def handle_call({:block, key, local}, _from, state) do
+  defp serve({:block, key, local}, state) do
     {chunk, state} = ensure_chunk(state, key)
     {:ok, id} = apply(Native, :read_block, [chunk.data | Tuple.to_list(local)])
     {:reply, id, state}
   end
 
-  def handle_call({:set, key, local, id}, _from, state) do
+  defp serve({:set, key, local, id}, state) do
     if id in state.placeable or id == 0 do
       edit_block(state, key, local, id)
     else
@@ -55,7 +68,7 @@ defmodule Wyram.Engine.Region do
     end
   end
 
-  def handle_call({:read_blocks, entries}, _from, state) do
+  defp serve({:read_blocks, entries}, state) do
     {values, state} =
       entries
       |> Enum.group_by(&elem(&1, 1))
@@ -68,7 +81,7 @@ defmodule Wyram.Engine.Region do
     {:reply, List.flatten(values), state}
   end
 
-  def handle_call({:liquid_frontier, now, limit}, _from, state) do
+  defp serve({:liquid_frontier, now, limit}, state) do
     positions =
       state.pending
       |> Enum.filter(fn {_, due} -> due <= now end)
@@ -76,10 +89,11 @@ defmodule Wyram.Engine.Region do
       |> Enum.take(limit)
       |> Enum.map(&elem(&1, 0))
 
-    {:reply, positions, %{state | pending: Map.drop(state.pending, positions)}}
+    pending = Map.drop(state.pending, positions)
+    {:reply, {positions, next_due(pending)}, %{state | pending: pending}}
   end
 
-  def handle_call({:liquid_edits, entries}, _from, state) do
+  defp serve({:liquid_edits, entries}, state) do
     state =
       entries
       |> Enum.group_by(&elem(&1, 1))
@@ -88,21 +102,35 @@ defmodule Wyram.Engine.Region do
     {:reply, :ok, state}
   end
 
-  @impl true
-  def handle_cast({:schedule_liquids, entries, due}, state) do
+  defp serve({:schedule_liquids, entries, due}, state) do
     pending =
       Enum.reduce(entries, state.pending, fn {position, _, _}, acc ->
         # A newer cause postpones reevaluation until its material's flow interval elapses.
         Map.update(acc, position, due, &max(&1, due))
       end)
 
-    {:noreply, %{state | pending: pending}}
+    {:reply, next_due(pending), %{state | pending: pending}}
   end
 
+  @impl true
   def handle_cast(:seed_liquids, state) do
     seed_liquids(state)
     {:noreply, state}
   end
+
+  @impl true
+  def handle_info(:idle_check, %{used: false, pending: pending} = state)
+      when map_size(pending) == 0 do
+    World.close_region(state.region)
+    {:stop, :normal, state}
+  end
+
+  def handle_info(:idle_check, state) do
+    Process.send_after(self(), :idle_check, @idle_check_ms)
+    {:noreply, %{state | used: false}}
+  end
+
+  defp next_due(pending), do: pending |> Map.values() |> Enum.min(fn -> nil end)
 
   defp apply_liquid_batch(state, key, entries) do
     {chunk, state} = ensure_chunk(state, key)
