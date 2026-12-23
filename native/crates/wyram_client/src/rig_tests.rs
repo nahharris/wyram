@@ -65,3 +65,16 @@ fn rotated_cuboids_keep_lengths_and_right_angles() {
         }
     }
 }
+
+#[test]
+fn every_rig_triangle_winds_outward_for_back_face_culling() {
+    let feet = Vec3::new(4.0, 2.0, -3.0);
+    let rig = Rig::import(source("wound")).unwrap();
+    let center = feet + Vec3::Y * 0.9;
+    for yaw in [0.0, 0.7, 2.5] {
+        for triangle in rig.vertices(feet, yaw, 1.8, &[]).chunks(3) {
+            let [a, b, c] = [0, 1, 2].map(|i| Vec3::from_array(triangle[i].position));
+            assert!((b - a).cross(c - a).dot(a - center) > 0.0);
+        }
+    }
+}

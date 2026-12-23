@@ -112,15 +112,20 @@ fn same_liquid_family_culls_shared_faces_and_emissive_faces_are_unshaded() {
             .iter()
             .all(|v| v.color == [240.0 / 255.0, 80.0 / 255.0, 10.0 / 255.0])
     );
-    // The higher cell exposes only the strip above its lower neighbor.
+    // The higher cell exposes only the strip above its lower neighbor, from both sides.
     let interface: Vec<_> = vertices
         .as_chunks::<6>()
         .0
         .iter()
         .filter(|q| q.iter().all(|v| v.position[0] == 1.0))
         .collect();
-    assert_eq!(interface.len(), 1);
-    assert!(interface[0].iter().all(|v| v.position[1] >= 0.5));
+    assert_eq!(interface.len(), 2);
+    assert!(
+        interface
+            .iter()
+            .flat_map(|q| q.iter())
+            .all(|v| v.position[1] >= 0.5)
+    );
 }
 
 #[test]
@@ -391,4 +396,62 @@ fn matched_mesh_benchmark() {
         "rounds": 30, "iterations_per_round": 10, "workloads": results,
     });
     std::fs::write(path, serde_json::to_vec_pretty(&report).unwrap()).unwrap();
+}
+
+fn outward(triangle: &[Vertex], center: Vec3) -> bool {
+    let [a, b, c] = [0, 1, 2].map(|i| Vec3::from_array(triangle[i].position));
+    (b - a).cross(c - a).dot(a - center) > 0.0
+}
+
+fn single_block(descriptor: RenderDescriptor) -> Vec<Vertex> {
+    let mut world = VoxelWorld::default();
+    world.set_palette(HashMap::from([("1".into(), [80, 80, 80])]));
+    world.set_descriptors(HashMap::from([("1".into(), descriptor)]), vec![]);
+    let data = bytes(|i| u16::from(i == 0));
+    world.receive_packed([0, 0, 0], 0, data);
+    world.mesh_job([0, 0, 0]).unwrap().build()
+}
+
+#[test]
+fn every_block_triangle_winds_outward_for_back_face_culling() {
+    let vertices = single_block(RenderDescriptor::default());
+    assert_eq!(vertices.len(), 36);
+    assert!(vertices.chunks(3).all(|t| outward(t, Vec3::splat(0.5))));
+}
+
+#[test]
+fn opaque_liquids_stay_visible_from_inside_after_back_face_culling() {
+    let lava = RenderDescriptor {
+        height: 0.8,
+        liquid: 1,
+        ..Default::default()
+    };
+    let center = Vec3::new(0.5, 0.4, 0.5);
+    let vertices = single_block(lava);
+    let (outer, inner): (Vec<_>, Vec<_>) = vertices.chunks(3).partition(|t| outward(t, center));
+    assert_eq!((outer.len(), inner.len()), (12, 12));
+    // Blended liquids are drawn without culling and must not be doubled.
+    let water = single_block(RenderDescriptor {
+        opacity: 160,
+        ..lava
+    });
+    assert_eq!(water.len(), 36);
+}
+
+#[test]
+fn solids_keep_the_wall_a_camera_inside_an_opaque_liquid_can_see() {
+    let mut world = VoxelWorld::default();
+    let lava = RenderDescriptor {
+        liquid: 2,
+        ..Default::default()
+    };
+    world.set_descriptors(HashMap::from([("2".into(), lava)]), vec![2]);
+    let data = bytes(|i| [1, 2].get(i).copied().unwrap_or(0));
+    world.receive_packed([0, 0, 0], 0, data);
+    let vertices = world.mesh_job([0, 0, 0]).unwrap().build();
+    let wall = vertices
+        .chunks(3)
+        .filter(|t| t.iter().all(|v| v.position[0] == 1.0));
+    // One quad facing the lava; the lava itself adds nothing against a solid.
+    assert_eq!(wall.count(), 2);
 }
