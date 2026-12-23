@@ -2,7 +2,7 @@ defmodule Wyram.Engine.World do
   @moduledoc "Routes chunk operations to region actors and holds the current world's settings."
   use GenServer
 
-  alias Wyram.Engine.{Native, PluginManager, Region, WorldGenerator, WorldSave}
+  alias Wyram.Engine.{Native, PluginManager, Region, RegionSave, WorldGenerator, WorldSave}
 
   @region_side 4
   @chunk_side 16
@@ -193,6 +193,38 @@ defmodule Wyram.Engine.World do
     case Registry.lookup(Wyram.Engine.RegionRegistry, region) do
       [{pid, _}] -> if(Process.alive?(pid), do: pid, else: start_region(region))
       [] -> start_region(region)
+    end
+  end
+
+  @doc """
+  Chunks of the given regions that differ from generated terrain. Regions that are not
+  loaded stay that way: their edits are read from their files.
+  """
+  @spec edited_chunks([{integer(), integer()}]) :: [{{integer(), integer(), integer()}, binary()}]
+  def edited_chunks(regions) do
+    directory = directory()
+
+    for region <- regions,
+        {key, %{data: data}} <- edited_region(region, directory),
+        do: {key, data}
+  end
+
+  defp edited_region(region, directory) do
+    case Registry.lookup(Wyram.Engine.RegionRegistry, region) do
+      [{pid, _}] -> GenServer.call(pid, :edited_chunks)
+      [] -> saved_region(region, directory)
+    end
+  catch
+    # The owner just unloaded, so its file is complete.
+    :exit, {reason, _} when reason in [:normal, :noproc, :shutdown] ->
+      saved_region(region, directory)
+  end
+
+  # The owner reports a damaged file when it loads; from afar its edits are just missing.
+  defp saved_region(region, directory) do
+    case RegionSave.read(RegionSave.path(directory, region)) do
+      {:ok, %{chunks: chunks}} -> chunks
+      _ -> %{}
     end
   end
 

@@ -137,7 +137,7 @@ fn area(mesh: &TileMesh, face: usize) -> f32 {
 fn generated_terrain_is_covered_completely_and_wound_outwards() {
     let g = Generator::new(2026, Settings::default()).unwrap();
     for (cell, x, z) in [(2, 10, 10), (2, -3, 4), (4, 5, 6), (8, -2, 2), (16, 1, 1)] {
-        let tile = TileColumns::decode(&g.distant_tile(cell, [x, z]).unwrap()).unwrap();
+        let tile = TileColumns::decode(&g.distant_tile(cell, [x, z], &[]).unwrap()).unwrap();
         let water = Settings::default().biomes[0].water;
         let descriptor = RenderDescriptor {
             opacity: 160,

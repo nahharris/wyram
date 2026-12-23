@@ -1,12 +1,20 @@
 # Distant terrain
 
-Beyond the loaded chunks, the client draws coarse terrain in rings. With the default near radius of 11 chunks, the first ring uses cells of 2 blocks and reaches 352 blocks. `WYRAM_DISTANT_RINGS` selects 0 to 4 rings; missing or invalid values use 1. Each further ring doubles both the cell size and the distance, up to cells of 16 blocks at 2,816 blocks. Trunks and other parts thinner than a cell can still disappear in rings 2 to 4.
+Beyond the loaded chunks, the client draws coarse terrain in rings. With the default near radius of 11 chunks, the first ring uses cells of 2 blocks and reaches 352 blocks. `WYRAM_DISTANT_RINGS` selects 0 to 4 rings; missing or invalid values use 1. Each further ring doubles both the cell size and the distance, up to cells of 16 blocks at 2,816 blocks.
 
 ## Data
 
-A tile is 32 by 32 cells of the full world height. Each cell holds the column of blocks in its middle as runs of equal blocks, so islands, overhangs, trees and structures survive. Structure parts thinner than a cell are widened. Caves appear only where they open the surface.
+A tile is 32 by 32 cells of the full world height. Each cell holds the column of blocks in its middle as runs of equal blocks, so islands, overhangs, trees and structures survive. Trunks and structure parts thinner than a cell are widened. Caves appear only where they open the surface.
 
-Tiles come straight from the native generator. They create no regions, take no part in simulation or collision, and **do not show edits**: a change made by a player disappears from view once its chunks unload. Games without a native generator have no distant terrain.
+Tiles come from the native generator and create no regions. They take no part in simulation or collision. Games without a native generator have no distant terrain.
+
+Edited chunks are read from their region, or from its file if the region is not loaded. They are compared with the generated chunk, layer by layer and cell by cell:
+
+- New blocks fill a cell once they cover half the length of a one-block wall across it. A single pole therefore only shows in the first ring.
+- Digging opens a cell once half of it is air.
+- The cell shows its most common block. Air does not count.
+
+About a second after an edit, the tiles that show it are made again. The old ones stay visible until then.
 
 `Wyram.Engine.DistantTerrain` decides which tiles the player needs, nearest first, and generates batches of 4 in at most two tasks. The client receives them as `WYD1` packets after it announces `distant_protocol`, and `forget_distant` lists tiles to drop.
 

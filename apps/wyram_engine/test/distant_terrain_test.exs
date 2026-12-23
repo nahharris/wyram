@@ -73,6 +73,52 @@ defmodule Wyram.Engine.DistantTerrainTest do
     assert tasks == %{}
   end
 
+  test "an edit makes the tiles that show it again, once" do
+    stream = %{DistantTerrain.new(11, 2) | limit: 64}
+    fetch = fn cell, keys -> {:ok, Enum.map(keys, &{&1, <<cell>>})} end
+    {stream, []} = DistantTerrain.move(stream, {0, 0})
+    {stream, _} = drain(DistantTerrain.dispatch(stream, fetch), fetch)
+
+    # The player's surroundings have no tiles.
+    assert DistantTerrain.changed(stream, {1, 0, 1}) == stream
+
+    # Inside a fine tile, on the border of two, and inside a coarse one.
+    stream = DistantTerrain.changed(stream, {17, 3, 1})
+    stream = DistantTerrain.changed(stream, {17, 4, 1})
+    stream = DistantTerrain.changed(stream, {15, 3, -6})
+    stream = DistantTerrain.changed(stream, {35, 3, 2})
+    assert_receive :refresh_distant, 2_000
+    refute_received :refresh_distant
+    stream = DistantTerrain.refresh(stream)
+    {stream, again} = drain(DistantTerrain.dispatch(stream, fetch), fetch)
+
+    assert Enum.sort(again) == [
+             {2, 3, -2},
+             {2, 4, -2},
+             {2, 4, 0},
+             {4, 2, -1},
+             {4, 2, 0},
+             {4, 4, 0}
+           ]
+
+    assert {_, []} = drain(DistantTerrain.dispatch(DistantTerrain.refresh(stream), fetch), fetch)
+  end
+
+  test "an edit during generation is not lost" do
+    fetch = fn cell, keys -> {:ok, Enum.map(keys, &{&1, <<cell>>})} end
+    {stream, []} = DistantTerrain.move(DistantTerrain.new(11, 1), {0, 0})
+    stream = DistantTerrain.dispatch(stream, fetch)
+    [%{keys: [{2, x, z} | _]} | _] = Map.values(stream.tasks)
+
+    stream =
+      stream |> DistantTerrain.changed({x * 4 + 1, 0, z * 4 + 1}) |> DistantTerrain.refresh()
+
+    assert stream.outdated == []
+    {stream, _} = drain(stream, fetch)
+    stream = DistantTerrain.refresh(stream)
+    assert stream.outdated == [{2, x, z}]
+  end
+
   test "packets carry the size, place and columns of each tile" do
     config =
       Config.new!(%{
@@ -90,7 +136,7 @@ defmodule Wyram.Engine.DistantTerrainTest do
       WorldGenerator.compile(config, 7, nil, %{"game:stone" => 42})
 
     assert {:ok, [{{-3, 4}, first}, {{5, 6}, second}]} =
-             Native.distant_tiles(resource, 4, [{-3, 4}, {5, 6}])
+             Native.distant_tiles(resource, 4, [{-3, 4}, {5, 6}], [])
 
     bytes =
       IO.iodata_to_binary(DistantWire.encode([{{4, -3, 4}, first}, {{4, 5, 6}, second}]))
@@ -102,8 +148,14 @@ defmodule Wyram.Engine.DistantTerrainTest do
              ^second::binary>> =
              bytes
 
-    assert {:error, _} = Native.distant_tiles(resource, 3, [{0, 0}])
-    assert {:error, _} = Native.distant_tiles(resource, 2, List.duplicate({0, 0}, 9))
+    assert {:error, _} = Native.distant_tiles(resource, 3, [{0, 0}], [])
+    assert {:error, _} = Native.distant_tiles(resource, 2, List.duplicate({0, 0}, 9), [])
+    wall = String.duplicate(<<99::little-16>>, 4096)
+
+    assert {:ok, [{{5, 6}, changed}]} =
+             Native.distant_tiles(resource, 4, [{5, 6}], [{{40, 9, 48}, wall}])
+
+    assert changed != second
   end
 
   defp drain(stream, fetch, sent \\ [])

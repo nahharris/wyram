@@ -98,6 +98,9 @@ defmodule Wyram.Engine.ClientPort do
     {:noreply, load_distant(%{state | distant: distant})}
   end
 
+  def handle_info(:refresh_distant, state),
+    do: {:noreply, load_distant(%{state | distant: DistantTerrain.refresh(state.distant)})}
+
   def handle_info({:DOWN, ref, :process, _pid, reason}, %{distant: %{tasks: tasks}} = state)
       when is_map_key(tasks, ref) do
     Logger.error("Distant terrain is incomplete: #{inspect(reason)}")
@@ -201,7 +204,8 @@ defmodule Wyram.Engine.ClientPort do
     end
 
     sent = if accepted, do: MapSet.put(state.sent, key), else: state.sent
-    {:noreply, %{state | loader: loader, sent: sent}}
+    distant = DistantTerrain.changed(state.distant, key)
+    {:noreply, %{state | loader: loader, sent: sent, distant: distant}}
   end
 
   def handle_cast(:characters_restarted, state) do

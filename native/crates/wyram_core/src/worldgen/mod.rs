@@ -1,5 +1,6 @@
 //! Version 1 data-driven generation. Elixir resolves policy and refs; native loops own packed operations.
 mod distant;
+mod edits;
 mod features;
 mod noise;
 mod settings;

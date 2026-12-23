@@ -21,6 +21,23 @@ defmodule Wyram.Engine.RegionLifecycleTest do
   defp save_path(region),
     do: RegionSave.path(Path.join(Paths.data_dir(), "worlds/default"), region)
 
+  test "edits are found from afar, whether or not their region is loaded" do
+    prism = PluginManager.blocks()["test_addon:prism"]
+    region = {170, 170}
+    assert World.edited_chunks([region, {171, 170}]) == []
+    assert Registry.lookup(Wyram.Engine.RegionRegistry, region) == []
+    World.get_block(10_880, 90, 10_880)
+    assert World.edited_chunks([region]) == []
+
+    # Edits count at once, even before they are saved.
+    {:ok, _} = World.set_block(10_880, 90, 10_880, prism)
+    assert [{{680, 5, 680}, data}] = World.edited_chunks([region])
+    pid = World.region_pid(680, 680)
+    :ok = DynamicSupervisor.terminate_child(Wyram.Engine.RegionSupervisor, pid)
+    assert World.edited_chunks([{171, 170}, region]) == [{{680, 5, 680}, data}]
+    assert Registry.lookup(Wyram.Engine.RegionRegistry, region) == []
+  end
+
   test "edits reach the disk in one background write soon after they are made" do
     prism = PluginManager.blocks()["test_addon:prism"]
     path = save_path({150, 150})

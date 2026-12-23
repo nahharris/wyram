@@ -189,20 +189,26 @@ fn generate_world_chunks<'a>(
         .collect())
 }
 type TileKey = (i32, i32);
-/// Generates distant tiles of one cell size without creating regions.
+/// Generates distant tiles of one cell size without creating regions. `edits` holds the
+/// chunks near the tiles that differ from generated ones.
 #[rustler::nif(schedule = "DirtyCpu")]
 fn distant_tiles<'a>(
     env: Env<'a>,
     g: ResourceArc<Generation>,
     cell: i32,
     keys: Vec<TileKey>,
+    edits: Vec<(ChunkKey, Binary<'a>)>,
 ) -> Result<Vec<(TileKey, Binary<'a>)>, &'static str> {
     if keys.len() > 8 {
         return Err("oversized distant tile batch");
     }
+    let edits: Vec<_> = edits
+        .iter()
+        .map(|(key, data)| ((*key).into(), data.as_slice()))
+        .collect();
     keys.into_iter()
         .map(|key| {
-            let bytes = g.0.distant_tile(cell, key.into())?;
+            let bytes = g.0.distant_tile(cell, key.into(), &edits)?;
             Ok((key, binary_from_bytes(env, &bytes)))
         })
         .collect()

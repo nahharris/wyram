@@ -1,6 +1,7 @@
 //! Coarse surface tiles for terrain beyond the loaded chunks. A cell stores the column
 //! of blocks in its middle as runs, which keeps islands, trees and structures but
 //! leaves out caves that do not reach the surface.
+use super::edits::{Changes, Edit};
 use super::{Generator, features, structures};
 
 /// Cells along each side of a tile.
@@ -10,13 +11,22 @@ const SIDE: i32 = TILE_CELLS + 2;
 
 impl Generator {
     /// Packs one tile of cells that are 2, 4, 8 or 16 blocks wide. See `TileColumns`.
-    pub fn distant_tile(&self, cell: i32, key: [i32; 2]) -> Result<Vec<u8>, &'static str> {
+    /// `edits` may include chunks outside the tile.
+    pub fn distant_tile(
+        &self,
+        cell: i32,
+        key: [i32; 2],
+        edits: &[Edit<'_>],
+    ) -> Result<Vec<u8>, &'static str> {
         let far = 1_000_000 / (cell.max(1) * TILE_CELLS);
         if ![2, 4, 8, 16].contains(&cell) || key.iter().any(|v| !(-far..far).contains(v)) {
             return Err("invalid distant tile");
         }
         let (low, high) = self.bounds();
-        let sample = |axis: usize, i: i32| (key[axis] * TILE_CELLS + i - 1) * cell + cell / 2;
+        let place = |axis: usize, i: i32| key[axis] * TILE_CELLS + i - 1;
+        let sample = |axis: usize, i: i32| place(axis, i) * cell + cell / 2;
+        let reach = [0, SIDE - 1].map(|i| [place(0, i), place(1, i)]);
+        let changes = Changes::new(self, cell, reach, edits)?;
         let min = [sample(0, 0), low, sample(1, 0)];
         let max = [sample(0, SIDE - 1), high, sample(1, SIDE - 1)];
         let features = features::instances(self, min, max);
@@ -24,10 +34,12 @@ impl Generator {
         let mut bytes = (low as i16).to_le_bytes().to_vec();
         let mut ids = vec![0; (high - low + 1) as usize];
         let mut own = ids.clone();
-        for z in (0..SIDE).map(|i| sample(1, i)) {
-            for x in (0..SIDE).map(|i| sample(0, i)) {
-                self.surface_column(x, z, &features, &mut ids);
+        for row in 0..SIDE {
+            for i in 0..SIDE {
+                let (x, z) = (sample(0, i), sample(1, row));
+                self.surface_column([x, z], cell, &features, &mut ids);
                 structures::add_column(&structures, [x, low, z], cell, &mut own, &mut ids);
+                changes.apply([place(0, i), place(1, row)], low, &mut ids);
                 self.thicken_surfaces(cell, &mut ids);
                 pack(low, &ids, &mut bytes);
             }
@@ -35,7 +47,13 @@ impl Generator {
         Ok(bytes)
     }
 
-    fn surface_column(&self, x: i32, z: i32, features: &[features::Instance<'_>], ids: &mut [u16]) {
+    fn surface_column(
+        &self,
+        [x, z]: [i32; 2],
+        cell: i32,
+        features: &[features::Instance<'_>],
+        ids: &mut [u16],
+    ) {
         let (low, high) = self.bounds();
         let column = self.column(x, z);
         for (y, id) in (low..=high).zip(ids.iter_mut()) {
@@ -59,7 +77,7 @@ impl Generator {
             for y in (ay - f.support_depth).max(low)..(ay + f.height).min(high + 1) {
                 let id = &mut ids[(y - low) as usize];
                 if *id == 0 {
-                    *id = instance.block([x, y, z], &column);
+                    *id = instance.sampled_block([x, y, z], &column, cell);
                 }
             }
         }

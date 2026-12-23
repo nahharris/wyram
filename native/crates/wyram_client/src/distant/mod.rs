@@ -239,7 +239,7 @@ mod tests {
     #[test]
     fn packets_decode_to_tiles_and_damaged_ones_are_refused() {
         let g = Generator::new(1, Settings::default()).unwrap();
-        let columns = g.distant_tile(4, [-3, 4]).unwrap();
+        let columns = g.distant_tile(4, [-3, 4], &[]).unwrap();
         let good = packet(4, &columns);
         let tiles = decode(&good).unwrap();
         assert_eq!(tiles.len(), 1);

@@ -4,8 +4,9 @@ defmodule Wyram.Engine.DistantTerrain do
 
   Terrain beyond the near view is drawn in rings. Each ring reaches twice as far as the
   one inside it, with cells twice as wide. A tile is 32 cells wide and named by its cell
-  size and position in tiles. Tiles come straight from the world generator: they create
-  no regions, take no part in simulation and do not show edits.
+  size and position in tiles. Tiles come from the world generator and the saved edits:
+  they create no regions and take no part in simulation. A tile is made again shortly
+  after an edit inside it.
 
   Distances are in chunk columns.
   """
@@ -18,7 +19,18 @@ defmodule Wyram.Engine.DistantTerrain do
   @prepare 3
   @keep 6
 
-  defstruct rings: [], center: nil, pending: [], sent: MapSet.new(), tasks: %{}, limit: 2
+  # Edits often come in groups, so tiles wait this long before they are made again.
+  @refresh_ms 1_000
+
+  defstruct rings: [],
+            center: nil,
+            pending: [],
+            sent: MapSet.new(),
+            tasks: %{},
+            limit: 2,
+            # Tiles with edits since they were made, and those now due to be made again.
+            changed: MapSet.new(),
+            outdated: []
 
   @type key :: {cell :: pos_integer(), integer(), integer()}
   @type ring :: {cell :: pos_integer(), first :: number(), last :: number()}
@@ -61,19 +73,55 @@ defmodule Wyram.Engine.DistantTerrain do
     sent = MapSet.new(kept)
     busy = for {_, %{keys: keys}} <- stream.tasks, key <- keys, into: MapSet.new(), do: key
     pending = Enum.reject(wanted, &(MapSet.member?(sent, &1) or MapSet.member?(busy, &1)))
-    {%{stream | center: center, pending: pending, sent: sent}, forgotten}
+    outdated = Enum.filter(stream.outdated, &MapSet.member?(sent, &1))
+
+    {%{stream | center: center, pending: pending, sent: sent, outdated: outdated}, forgotten}
   end
 
-  @doc "Starts bounded generation tasks for the nearest missing tiles."
+  @doc """
+  Notes an edited chunk. The calling process receives `:refresh_distant` once the tiles
+  that show it are due, and then calls `refresh/1`.
+  """
+  def changed(stream, {cx, _, cz}) do
+    # Tiles also hold the nearest cells of their neighbors.
+    keys =
+      for {cell, _, _} <- stream.rings,
+          x <- (cx - 1)..(cx + 1),
+          z <- (cz - 1)..(cz + 1),
+          key = {cell, Integer.floor_div(x, 2 * cell), Integer.floor_div(z, 2 * cell)},
+          MapSet.member?(stream.sent, key) or busy?(stream, key),
+          into: stream.changed,
+          do: key
+
+    if MapSet.size(stream.changed) == 0 and MapSet.size(keys) > 0, do: schedule_refresh()
+    %{stream | changed: keys}
+  end
+
+  @doc "Queues changed tiles. Those still being made wait, as they may lack the edit."
+  def refresh(stream) do
+    {busy, ready} = Enum.split_with(stream.changed, &busy?(stream, &1))
+    if busy != [], do: schedule_refresh()
+    ready = Enum.filter(ready, &MapSet.member?(stream.sent, &1))
+    %{stream | changed: MapSet.new(busy), outdated: Enum.uniq(stream.outdated ++ ready)}
+  end
+
+  defp schedule_refresh, do: Process.send_after(self(), :refresh_distant, @refresh_ms)
+
+  defp busy?(stream, key), do: Enum.any?(stream.tasks, fn {_, %{keys: keys}} -> key in keys end)
+
+  @doc "Starts bounded tasks for the nearest missing tiles, then for outdated ones."
   def dispatch(stream, fetch \\ &generate/2)
-  def dispatch(%{pending: []} = stream, _), do: stream
+  def dispatch(%{pending: [], outdated: []} = stream, _), do: stream
 
   def dispatch(%{tasks: tasks, limit: limit} = stream, _) when map_size(tasks) >= limit,
     do: stream
 
-  def dispatch(%{pending: [{cell, _, _} | _]} = stream, fetch) do
+  def dispatch(stream, fetch) do
+    queue = if stream.pending == [], do: :outdated, else: :pending
+    [{cell, _, _} | _] = keys = Map.fetch!(stream, queue)
+
     batch =
-      stream.pending
+      keys
       |> Stream.take_while(&(elem(&1, 0) == cell))
       |> Enum.take(@batch)
 
@@ -84,7 +132,8 @@ defmodule Wyram.Engine.DistantTerrain do
       end)
 
     tasks = Map.put(stream.tasks, task.ref, %{task: task, keys: batch})
-    dispatch(%{stream | pending: Enum.drop(stream.pending, length(batch)), tasks: tasks}, fetch)
+    stream = Map.put(stream, queue, Enum.drop(keys, length(batch)))
+    dispatch(%{stream | tasks: tasks}, fetch)
   end
 
   @doc "Accepts a finished task. Returns the tiles to send."
@@ -96,7 +145,12 @@ defmodule Wyram.Engine.DistantTerrain do
       {_, tasks} ->
         Process.demonitor(ref, [:flush])
         wanted = MapSet.new(keys(stream.center, stream.rings))
-        tiles = Enum.filter(tiles, fn {key, _} -> MapSet.member?(wanted, key) end)
+
+        tiles =
+          Enum.filter(tiles, fn {key, _} ->
+            MapSet.member?(wanted, key) or MapSet.member?(stream.sent, key)
+          end)
+
         sent = Enum.reduce(tiles, stream.sent, fn {key, _}, sent -> MapSet.put(sent, key) end)
         {%{stream | tasks: tasks, sent: sent}, tiles}
     end
@@ -108,10 +162,30 @@ defmodule Wyram.Engine.DistantTerrain do
       Process.demonitor(ref, [:flush])
     end)
 
-    %{stream | tasks: %{}, pending: [], sent: MapSet.new(), center: nil}
+    %{
+      stream
+      | tasks: %{},
+        pending: [],
+        sent: MapSet.new(),
+        center: nil,
+        changed: MapSet.new(),
+        outdated: []
+    }
   end
 
-  defp generate(cell, keys), do: Native.distant_tiles(World.generation().resource, cell, keys)
+  defp generate(cell, keys) do
+    edits = keys |> Enum.flat_map(&regions(cell, &1)) |> Enum.uniq() |> World.edited_chunks()
+    Native.distant_tiles(World.generation().resource, cell, keys, edits)
+  end
+
+  # Regions under a tile and the cells around it.
+  defp regions(cell, {x, z}) do
+    span = fn at ->
+      Integer.floor_div(at * 2 * cell - 1, 4)..Integer.floor_div((at + 1) * 2 * cell, 4)
+    end
+
+    for rx <- span.(x), rz <- span.(z), do: {rx, rz}
+  end
 
   defp ring_keys({cell, _, last} = ring, {cx, cz} = center) do
     width = 2 * cell
