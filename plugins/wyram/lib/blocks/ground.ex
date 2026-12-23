@@ -17,4 +17,14 @@ defmodule Wyram.Blocks.Ground do
     template Wyram.Blocks.Solid
     capability %Material{color: {126, 128, 134}}, override: true
   end
+
+  defblock Bone do
+    template Wyram.Blocks.Solid
+    capability %Material{color: {222, 211, 184}}, override: true
+  end
+
+  defblock Horn do
+    template Wyram.Blocks.Solid
+    capability %Material{color: {92, 74, 66}}, override: true
+  end
 end

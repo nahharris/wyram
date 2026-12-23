@@ -135,6 +135,7 @@ defmodule Wyram.WorldGenConfigTest do
           Map.put(attrs, :spacing, 100),
           Map.put(attrs, :scale, {0.5, 3}),
           Map.put(attrs, :scale, {1.5, 1.0}),
+          Map.put(attrs, :max_slope, 1.5),
           Map.put(attrs, :domain, :sky),
           Map.put(attrs, :parts, List.duplicate(part.(%{repeat: 64}), 17))
         ] do

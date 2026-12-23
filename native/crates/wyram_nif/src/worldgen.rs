@@ -9,7 +9,7 @@ type IslandsWire = (FieldWire, i32, i32, i32, f64);
 type FeatureWire = (u8, u16, u16, i32, f64, (i32, i32, u64, i32, u8));
 type Point = (f64, f64, f64);
 type PartWire = (Point, Point, (f64, f64), u16);
-type StructureWire = (i32, f64, u64, u8, i32, (f64, f64), Vec<PartWire>);
+type StructureWire = (i32, f64, u64, u8, i32, (f64, f64, f64), Vec<PartWire>);
 #[derive(NifMap)]
 struct BiomeWire {
     climate: Vec<f64>,
@@ -42,7 +42,7 @@ fn field((scale, octaves, salt): FieldWire) -> Field {
         salt,
     }
 }
-fn structure((spacing, density, salt, domain, offset, scale, parts): StructureWire) -> Structure {
+fn structure((spacing, density, salt, domain, offset, size, parts): StructureWire) -> Structure {
     let point = |(x, y, z): Point| [x, y, z];
     Structure {
         spacing,
@@ -50,7 +50,8 @@ fn structure((spacing, density, salt, domain, offset, scale, parts): StructureWi
         salt,
         domain,
         offset,
-        scale: scale.into(),
+        scale: [size.0, size.1],
+        max_slope: size.2,
         parts: parts
             .into_iter()
             .map(|(from, to, radius, block)| StructurePart {

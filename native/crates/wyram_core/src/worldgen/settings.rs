@@ -49,6 +49,8 @@ pub struct Structure {
     pub domain: u8,
     pub offset: i32,
     pub scale: [f64; 2],
+    /// Steepest ground, as rise over distance, that the structure leans to follow.
+    pub max_slope: f64,
     pub parts: Vec<StructurePart>,
 }
 impl Structure {
@@ -80,6 +82,7 @@ impl Structure {
             && self.salt <= u32::MAX as u64
             && self.domain <= 2
             && (-256..=256).contains(&self.offset)
+            && (0.0..=1.0).contains(&self.max_slope)
     }
 }
 #[derive(Clone, Debug)]

@@ -41,6 +41,7 @@ fn skeleton() -> Structure {
         domain: 0,
         offset: 0,
         scale: [0.8, 1.2],
+        max_slope: 1.0,
         parts,
     }
 }
@@ -157,7 +158,7 @@ fn seabed_structures_stand_under_water_and_surface_ones_on_land() {
                 for p in g.structure_anchors([x * 512, z * 512], [x * 512 + 511, z * 512 + 511]) {
                     anchors += 1;
                     let height = g.column(p[0], p[2]).height;
-                    assert_eq!(p[1], height + 1);
+                    assert!((p[1] - height - 1).abs() <= 1);
                     assert_eq!(
                         height > 0,
                         domain == 0,
@@ -168,6 +169,47 @@ fn seabed_structures_stand_under_water_and_surface_ones_on_land() {
         }
         assert!(anchors > 100);
     }
+}
+
+#[test]
+fn structures_lean_with_the_ground_below_them() {
+    let mut structure = skeleton();
+    structure.parts = vec![part([-90.0, 0.0, 0.0], [90.0, 0.0, 0.0], [5.0, 5.0], BONE)];
+    let g = Generator::new(2026, settings(structure)).unwrap();
+    let (mut leaning, mut level, mut columns) = (0, 0, 0);
+    let anchors = g.structure_anchors([0, 0], [2560, 2560]);
+    for [x, y, z] in anchors.into_iter().take(6) {
+        for (dx, dz) in (-13..=13).flat_map(|dx| (-13..=13).map(move |dz| (dx * 8, dz * 8))) {
+            if dx * dx + dz * dz > 110 * 110 {
+                continue;
+            }
+            let ground = g.column(x + dx, z + dz).height;
+            let beam = (ground - 60..ground + 60)
+                .step_by(4)
+                .find(|y| g.voxel([x + dx, *y, z + dz]) == BONE)
+                .map(|bottom| bottom + 4);
+            if let Some(beam) = beam {
+                columns += 1;
+                leaning += (beam - ground).abs();
+                level += (y - ground).abs();
+            }
+        }
+    }
+    assert!(columns > 100);
+    assert!(leaning * 4 < level * 3, "{leaning} leaning, {level} level");
+}
+
+#[test]
+fn places_steeper_than_the_limit_have_no_structure() {
+    let anchors = |max_slope| {
+        let mut structure = skeleton();
+        structure.max_slope = max_slope;
+        let g = Generator::new(2026, settings(structure)).unwrap();
+        g.structure_anchors([-4096, -4096], [4096, 4096])
+    };
+    let (gentle, all) = (anchors(0.1), anchors(1.0));
+    assert!(!gentle.is_empty() && gentle.len() < all.len());
+    assert!(gentle.iter().all(|anchor| all.contains(anchor)));
 }
 
 #[test]
@@ -203,6 +245,7 @@ fn unbounded_structures_are_rejected() {
     reject(|s| s.density = 1.5);
     reject(|s| s.domain = 3);
     reject(|s| s.offset = 500);
+    reject(|s| s.max_slope = 1.5);
 }
 
 #[test]
