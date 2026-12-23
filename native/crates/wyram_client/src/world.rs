@@ -46,6 +46,25 @@ impl Vertex {
 struct Chunk {
     revision: u64,
     data: Vec<u8>,
+    /// The block that fills the whole chunk, if there is only one.
+    uniform: Option<u16>,
+}
+
+impl Chunk {
+    fn new(revision: u64, data: Vec<u8>) -> Self {
+        let first = [data[0], data[1]];
+        let uniform = data
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .all(|block| *block == first)
+            .then(|| u16::from_le_bytes(first));
+        Self {
+            revision,
+            data,
+            uniform,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -67,11 +86,46 @@ impl Default for RenderDescriptor {
     }
 }
 
+impl RenderDescriptor {
+    /// Height of the drawn shape. Only liquids are drawn partly filled.
+    pub fn top(&self) -> f32 {
+        if self.liquid == 0 { 1.0 } else { self.height }
+    }
+}
+
+/// Descriptors by block ID. Meshing reads one for almost every visible block.
+#[derive(Default)]
+pub struct Descriptors(Vec<RenderDescriptor>);
+
+impl Descriptors {
+    fn new(entries: impl Iterator<Item = (u16, RenderDescriptor)>) -> Self {
+        let mut table = Vec::new();
+        for (id, descriptor) in entries {
+            let id = usize::from(id);
+            if table.len() <= id {
+                table.resize(id + 1, RenderDescriptor::default());
+            }
+            table[id] = descriptor;
+        }
+        Self(table)
+    }
+
+    pub fn get(&self, id: u16) -> RenderDescriptor {
+        self.0.get(usize::from(id)).copied().unwrap_or_default()
+    }
+}
+
+/// Chunks to mesh now, and dirty chunks found to have no visible faces.
+pub struct MeshWork {
+    pub jobs: Vec<MeshJob>,
+    pub empty: Vec<[i32; 3]>,
+}
+
 #[derive(Default)]
 pub struct VoxelWorld {
     chunks: HashMap<[i32; 3], Arc<Chunk>>,
     colors: Arc<HashMap<u16, [u8; 3]>>,
-    descriptors: Arc<HashMap<u16, RenderDescriptor>>,
+    descriptors: Arc<Descriptors>,
     noncolliding: Arc<Vec<u16>>,
     generations: HashMap<[i32; 3], u64>,
     dirty: HashSet<[i32; 3]>,
@@ -86,22 +140,18 @@ pub struct MeshJob {
 
 impl MeshJob {
     pub fn build(&self) -> Vec<Vertex> {
-        let data = &self
-            .snapshot
-            .chunks
-            .get(&self.key)
-            .expect("mesh snapshot has its chunk")
-            .data;
+        let chunk = |key| self.snapshot.chunks.get(&key).map(|c| c.data.as_slice());
         crate::chunk_mesh::build(
-            data,
+            chunk(self.key).expect("mesh snapshot has its chunk"),
             self.key,
             &self.snapshot.colors,
             &self.snapshot.descriptors,
-            |p| self.snapshot.block(p[0], p[1], p[2]),
+            neighbors(self.key).map(chunk),
         )
     }
 }
 
+/// Directions to adjacent chunks, in the order of `chunk_mesh::FACES`.
 const NEIGHBORS: [[i32; 3]; 6] = [
     [1, 0, 0],
     [-1, 0, 0],
@@ -111,18 +161,20 @@ const NEIGHBORS: [[i32; 3]; 6] = [
     [0, 0, -1],
 ];
 
+fn neighbors(key: [i32; 3]) -> [[i32; 3]; 6] {
+    NEIGHBORS.map(|offset| std::array::from_fn(|i| key[i] + offset[i]))
+}
+
 impl VoxelWorld {
     pub fn set_descriptors(
         &mut self,
         descriptors: HashMap<String, RenderDescriptor>,
         noncolliding: Vec<u16>,
     ) {
-        self.descriptors = Arc::new(
-            descriptors
-                .into_iter()
-                .filter_map(|(key, value)| key.parse::<u16>().ok().map(|id| (id, value)))
-                .collect(),
-        );
+        self.descriptors =
+            Arc::new(Descriptors::new(descriptors.into_iter().filter_map(
+                |(key, value)| key.parse::<u16>().ok().map(|id| (id, value)),
+            )));
         self.noncolliding = Arc::new(noncolliding);
         let keys: Vec<_> = self.chunks.keys().copied().collect();
         for key in keys {
@@ -164,13 +216,8 @@ impl VoxelWorld {
         if bytes.len() != BYTE_COUNT {
             return false;
         }
-        self.chunks.insert(
-            key,
-            Arc::new(Chunk {
-                revision,
-                data: bytes,
-            }),
-        );
+        self.chunks
+            .insert(key, Arc::new(Chunk::new(revision, bytes)));
         self.invalidate_neighborhood(key);
         true
     }
@@ -195,8 +242,8 @@ impl VoxelWorld {
 
     fn invalidate_neighborhood(&mut self, key: [i32; 3]) {
         self.invalidate(key);
-        for offset in NEIGHBORS {
-            self.invalidate(std::array::from_fn(|i| key[i] + offset[i]));
+        for neighbor in neighbors(key) {
+            self.invalidate(neighbor);
         }
     }
 
@@ -208,8 +255,7 @@ impl VoxelWorld {
         let generation = *self.generations.get(&key)?;
         let mut chunks = HashMap::new();
         chunks.insert(key, Arc::clone(self.chunks.get(&key)?));
-        for offset in NEIGHBORS {
-            let neighbor = std::array::from_fn(|i| key[i] + offset[i]);
+        for neighbor in neighbors(key) {
             if let Some(chunk) = self.chunks.get(&neighbor) {
                 chunks.insert(neighbor, Arc::clone(chunk));
             }
@@ -228,14 +274,38 @@ impl VoxelWorld {
         })
     }
 
+    /// Filled chunks with nothing visible are most of a full view: open sky and deep
+    /// ground. Recognizing them needs one comparison per neighbor instead of a job.
+    fn has_no_faces(&self, key: [i32; 3]) -> bool {
+        let uniform = |key| self.chunks.get(&key).and_then(|chunk| chunk.uniform);
+        match uniform(key) {
+            None => false,
+            Some(0) => true,
+            Some(id) => {
+                let around = neighbors(key).map(uniform);
+                around.iter().all(Option::is_some)
+                    && crate::chunk_mesh::hidden(
+                        &self.descriptors,
+                        id,
+                        around.map(Option::unwrap_or_default),
+                    )
+            }
+        }
+    }
+
+    /// Takes dirty chunks nearest first, up to `limit` that need a mesh job.
     pub fn next_mesh_jobs(
         &mut self,
         center: [i32; 3],
         busy: &HashSet<[i32; 3]>,
         limit: usize,
-    ) -> Vec<MeshJob> {
+    ) -> MeshWork {
+        let mut work = MeshWork {
+            jobs: Vec::new(),
+            empty: Vec::new(),
+        };
         if limit == 0 {
-            return Vec::new();
+            return work;
         }
         let mut keys: Vec<_> = self
             .dirty
@@ -249,10 +319,17 @@ impl VoxelWorld {
                 .sum();
             (distance, *key)
         });
-        keys.into_iter()
-            .take(limit)
-            .filter_map(|key| self.mesh_job(key))
-            .collect()
+        for key in keys {
+            if self.has_no_faces(key) {
+                self.dirty.remove(&key);
+                work.empty.push(key);
+            } else if work.jobs.len() < limit {
+                work.jobs.extend(self.mesh_job(key));
+            } else {
+                break;
+            }
+        }
+        work
     }
 
     pub fn chunk_count(&self) -> usize {
@@ -295,14 +372,7 @@ impl VoxelWorld {
             point.y.floor() as i32,
             point.z.floor() as i32,
         );
-        id != 0
-            && point.y - point.y.floor()
-                < self
-                    .descriptors
-                    .get(&id)
-                    .copied()
-                    .unwrap_or_default()
-                    .height
+        id != 0 && point.y - point.y.floor() < self.descriptors.get(id).height
     }
 
     /// Short straight camera sweep, sharing a single borrowed packed world for <=60 probes.
@@ -506,7 +576,7 @@ mod tests {
         let data = wyram_core::generate_chunk(3, -1, 3, -1, [1, 2, 3]);
         world
             .chunks
-            .insert([-1, 3, -1], Arc::new(Chunk { revision: 0, data }));
+            .insert([-1, 3, -1], Arc::new(Chunk::new(0, data)));
         assert_eq!(world.block(-1, 48, -1), 3);
         assert!(world.collides(Vec3::new(-0.5, 49.0, -0.5)));
     }

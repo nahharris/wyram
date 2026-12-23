@@ -6,13 +6,17 @@ use std::time::{Duration, Instant};
 
 use crate::world::{MeshJob, Vertex, VoxelWorld};
 
-const WORKERS: usize = 2;
 // Includes queued jobs, active jobs and completed results awaiting admission.
 // A bounded window lets workers refill without waiting for a redraw.
-const MAX_JOBS: usize = 32;
-const MAX_UPLOADS: usize = 8;
+const MAX_JOBS: usize = 128;
+const MAX_UPLOADS: usize = 64;
 const MAX_UPLOAD_BYTES: usize = 2 * 1024 * 1024;
 const UPLOAD_TIME: Duration = Duration::from_millis(1);
+
+/// Terrain generation and the operating system need most cores while a view loads.
+fn worker_count() -> usize {
+    std::thread::available_parallelism().map_or(2, |cores| (cores.get() / 4).clamp(2, 4))
+}
 
 pub fn upload_limit() -> usize {
     std::env::var("WYRAM_MESH_UPLOAD_LIMIT")
@@ -84,7 +88,7 @@ impl MeshPipeline {
         let (sender, jobs) = mpsc::sync_channel::<MeshJob>(MAX_JOBS);
         let jobs = Arc::new(Mutex::new(jobs));
         let (results, receiver) = mpsc::sync_channel(MAX_JOBS);
-        let workers = (0..WORKERS)
+        let workers = (0..worker_count())
             .map(|_| {
                 let jobs = Arc::clone(&jobs);
                 let results = results.clone();
@@ -170,7 +174,11 @@ impl MeshPipeline {
         }
         let busy: HashSet<_> = self.in_flight.keys().copied().collect();
         let available = MAX_JOBS - self.in_flight.len();
-        for job in world.next_mesh_jobs(center, &busy, available) {
+        let work = world.next_mesh_jobs(center, &busy, available);
+        for key in work.empty {
+            upload(key, &[]);
+        }
+        for job in work.jobs {
             self.in_flight.insert(job.key, job.generation);
             if self
                 .sender
@@ -262,7 +270,7 @@ mod tests {
         let mut budget = UploadBudget::new();
         // A future start fixes elapsed() at zero, independent of CI scheduling.
         budget.start = Instant::now() + Duration::from_secs(60);
-        for _ in 0..8 {
+        for _ in 0..MAX_UPLOADS {
             assert!(budget.allows(1024));
             budget.record(1024);
         }
@@ -297,25 +305,21 @@ mod tests {
     #[test]
     fn empty_results_do_not_consume_geometry_upload_slots() {
         let mut world = VoxelWorld::default();
-        let air = base64::engine::general_purpose::STANDARD.encode(vec![0; BYTE_COUNT]);
-        for x in 0..8 {
-            world.receive_chunk([x * 4, 0, 0], 0, &air);
-        }
         let mut pipeline = MeshPipeline::new();
-        pipeline.update(&mut world, [0, 0, 0], |_, _| {});
-        // Receive the first pair and put them back as deferred test results;
-        // this gates completion without relying on a performance threshold.
-        let first = pipeline
-            .receiver
-            .recv_timeout(Duration::from_secs(10))
-            .unwrap();
-        let second = pipeline
-            .receiver
-            .recv_timeout(Duration::from_secs(10))
-            .unwrap();
         let (sender, receiver) = mpsc::sync_channel(8);
-        sender.send(first).unwrap();
-        sender.send(second).unwrap();
+        for x in [0, 4] {
+            world.receive_chunk([x, 0, 0], 0, &block());
+            let job = world.mesh_job([x, 0, 0]).unwrap();
+            pipeline.in_flight.insert(job.key, job.generation);
+            // A mixed chunk between solid neighbors has no faces, but needs a job to know.
+            let result = MeshResult {
+                key: job.key,
+                generation: job.generation,
+                vertices: Vec::new(),
+                mesh_ms: 0.0,
+            };
+            sender.send(result).unwrap();
+        }
         pipeline.receiver = receiver;
         let stats = pipeline.update(&mut world, [0, 0, 0], |_, vertices| {
             assert!(vertices.is_empty())
@@ -324,18 +328,36 @@ mod tests {
             stats.uploads, 0,
             "empty completions cannot consume vertex upload admission"
         );
+        assert_eq!(pipeline.in_flight(), 0);
+    }
+
+    #[test]
+    fn sky_completes_in_one_update_without_workers_and_clears_old_meshes() {
+        let mut world = VoxelWorld::default();
+        for x in 0..MAX_JOBS as i32 * 4 {
+            world.receive_packed([x, 0, 0], 0, vec![0; BYTE_COUNT]);
+        }
+        let mut pipeline = MeshPipeline::new();
+        let mut cleared = 0;
+        pipeline.update(&mut world, [0, 0, 0], |_, vertices| {
+            assert!(vertices.is_empty());
+            cleared += 1;
+        });
+        assert_eq!(cleared, MAX_JOBS * 4);
+        assert_eq!((pipeline.in_flight(), world.dirty_count()), (0, 0));
     }
 
     #[test]
     fn admission_is_bounded_and_an_empty_revision_removes_the_old_mesh() {
         let mut world = VoxelWorld::default();
-        for x in 0..100 {
+        const CHUNKS: usize = MAX_JOBS + 40;
+        for x in 0..CHUNKS as i32 {
             world.receive_chunk([x * 4, 0, 0], 0, &block());
         }
         let mut pipeline = MeshPipeline::new();
         pipeline.update(&mut world, [0, 0, 0], |_, _| {});
         assert_eq!(pipeline.in_flight(), MAX_JOBS);
-        assert_eq!(world.dirty_count(), 100 - MAX_JOBS);
+        assert_eq!(world.dirty_count(), CHUNKS - MAX_JOBS);
         let mut meshes = HashMap::new();
         let deadline = Instant::now() + Duration::from_secs(10);
         while pipeline.in_flight() > 0 || world.dirty_count() > 0 {
@@ -347,7 +369,7 @@ mod tests {
             assert!(pipeline.in_flight() <= MAX_JOBS);
             std::thread::yield_now();
         }
-        assert_eq!(meshes.len(), 100);
+        assert_eq!(meshes.len(), CHUNKS);
         assert_eq!(meshes[&[0, 0, 0]], 36);
         let air = base64::engine::general_purpose::STANDARD.encode(vec![0; BYTE_COUNT]);
         world.receive_chunk([0, 0, 0], 1, &air);
