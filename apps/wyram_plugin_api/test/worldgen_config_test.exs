@@ -3,7 +3,7 @@ defmodule Wyram.WorldGenConfigTest do
   alias Wyram.Block.Ref
   alias Wyram.Game.Config
 
-  alias Wyram.WorldGen.{Biome, Feature, Field}
+  alias Wyram.WorldGen.{Biome, Feature, Field, Part, Structure}
   alias Wyram.WorldGen.Config, as: WorldGenConfig
 
   test "legacy games explicitly opt out of the world generator" do
@@ -79,6 +79,77 @@ defmodule Wyram.WorldGenConfigTest do
         ] do
       assert {:error, :invalid_worldgen} = WorldGenConfig.validate(%{config | terrain: invalid})
     end
+  end
+
+  test "biome borders are coherent by default and can be turned off" do
+    config = generator()
+    assert %Field{} = config.borders
+    assert :ok = WorldGenConfig.validate(%{config | borders: nil})
+
+    assert {:error, :invalid_worldgen} =
+             WorldGenConfig.validate(%{config | borders: %{config.borders | scale: 0}})
+  end
+
+  test "parts expand to mirrored, repeated and bent segments" do
+    ref = Ref.new!("game", "bone")
+
+    rib = %{
+      block: ref,
+      from: {2, 10, 0},
+      to: {8, 0, 0},
+      radius: {2, 0},
+      mirror: true,
+      repeat: 3,
+      step: {0, 1, 5}
+    }
+
+    segments = Part.segments(Part.new!(rib))
+    assert length(segments) == 6
+    assert hd(segments) == {{2, 10, 0}, {8, 0, 0}, {2, 0}, ref}
+    assert {{-2, 12, 10}, {-8, 2, 10}, {2, 0}, ref} in segments
+
+    bent =
+      Part.segments(Part.new!(%{rib | mirror: false, repeat: 1} |> Map.put(:via, {12, 8, 0})))
+
+    assert {{2.0, 10.0, _}, _, {2.0, _}, _} = hd(bent)
+    assert {_, {8.0, +0.0, _}, {_, +0.0}, _} = List.last(bent)
+    # The curve is connected and bulges towards the third point.
+    for [{_, to, {_, finish}, _}, {from, _, {start, _}, _}] <-
+          Enum.chunk_every(bent, 2, 1, :discard),
+        do: assert({to, finish} == {from, start})
+
+    assert bent |> Enum.map(fn {{x, _, _}, _, _, _} -> x end) |> Enum.max() > 8
+  end
+
+  test "structures stay within the size that generation can place" do
+    ref = Ref.new!("game", "bone")
+    part = fn attrs -> Part.new!(Map.merge(%{block: ref, to: {100, 0, 0}, radius: 4}, attrs)) end
+    attrs = %{parts: [part.(%{})]}
+    assert_in_delta Structure.reach(Structure.new!(attrs)), 104, 0.001
+    assert Structure.references(Structure.new!(attrs)) == [ref]
+
+    for invalid <- [
+          %{parts: []},
+          %{attrs | parts: [part.(%{to: {253, 0, 0}})]},
+          %{attrs | parts: [part.(%{repeat: 64, step: {0, 5, 0}})]},
+          Map.put(attrs, :spacing, 100),
+          Map.put(attrs, :scale, {0.5, 3}),
+          Map.put(attrs, :scale, {1.5, 1.0}),
+          Map.put(attrs, :domain, :sky),
+          Map.put(attrs, :parts, List.duplicate(part.(%{repeat: 64}), 17))
+        ] do
+      assert_raise ArgumentError, fn -> Structure.new!(invalid) end
+    end
+
+    assert_raise ArgumentError, fn -> part.(%{from: {0, 0}}) end
+    assert_raise ArgumentError, fn -> part.(%{radius: {-1, 2}}) end
+
+    [biome] = generator().biomes
+    structure = Structure.new!(attrs)
+    assert ref in Biome.references(%{biome | structures: [structure]})
+
+    assert {:error, :invalid_worldgen} =
+             Biome.validate(%{biome | structures: [structure, structure]})
   end
 
   defp generator do

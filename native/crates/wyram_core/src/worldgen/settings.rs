@@ -31,6 +31,57 @@ pub struct Feature {
     pub domain: u8,
     pub support_depth: i32,
 }
+/// A tapered capsule relative to the structure's origin. Block 0 removes earlier parts.
+#[derive(Clone, Debug)]
+pub struct StructurePart {
+    pub from: [f64; 3],
+    pub to: [f64; 3],
+    pub radius: [f64; 2],
+    pub block: u16,
+}
+/// A seeded placement of connected parts, up to 512 blocks across.
+#[derive(Clone, Debug)]
+pub struct Structure {
+    pub spacing: i32,
+    pub density: f64,
+    pub salt: u64,
+    /// 0 on land, 1 on floating islands, 2 on the sea floor.
+    pub domain: u8,
+    pub offset: i32,
+    pub scale: [f64; 2],
+    pub parts: Vec<StructurePart>,
+}
+impl Structure {
+    /// Largest horizontal distance from the anchor at any scale and rotation.
+    pub(super) fn reach(&self) -> f64 {
+        let reach = |p: [f64; 3], r: f64| (p[0] * p[0] + p[2] * p[2]).sqrt() + r;
+        self.parts
+            .iter()
+            .map(|part| reach(part.from, part.radius[0]).max(reach(part.to, part.radius[1])))
+            .fold(0.0, f64::max)
+            * self.scale[1]
+    }
+    fn valid(&self) -> bool {
+        (1..=1024).contains(&self.parts.len())
+            && self.parts.iter().all(|part| {
+                part.from
+                    .iter()
+                    .chain(&part.to)
+                    .all(|v| (-256.0..=256.0).contains(v))
+                    && part.radius.iter().all(|r| (0.0..=64.0).contains(r))
+            })
+            && self.scale.iter().all(|s| (0.25..=2.0).contains(s))
+            && self.scale[0] <= self.scale[1]
+            && self.reach() <= 256.0
+            // Bounds how many anchors one chunk has to consider.
+            && self.reach() <= f64::from(self.spacing)
+            && (64..=4096).contains(&self.spacing)
+            && (0.0..=1.0).contains(&self.density)
+            && self.salt <= u32::MAX as u64
+            && self.domain <= 2
+            && (-256..=256).contains(&self.offset)
+    }
+}
 #[derive(Clone, Debug)]
 pub struct Biome {
     pub climate: [f64; 6],
@@ -40,6 +91,7 @@ pub struct Biome {
     pub water: u16,
     pub elevation_offset: i32,
     pub features: Vec<Feature>,
+    pub structures: Vec<Structure>,
 }
 #[derive(Clone, Debug)]
 pub struct Carver {
@@ -93,6 +145,8 @@ pub struct Settings {
     pub sea_level: i32,
     pub relief: i32,
     pub blend: f64,
+    /// Shapes biome borders. Without it every column picks its biome independently.
+    pub borders: Option<Field>,
     pub terrain: Terrain,
     pub fields: [Field; 6],
     pub carvers: Vec<Carver>,
@@ -107,6 +161,7 @@ impl Default for Settings {
             sea_level: 0,
             relief: 140,
             blend: 0.2,
+            borders: None,
             terrain: Terrain::default(),
             fields: [
                 Field::new(1536.0, 11),
@@ -143,6 +198,7 @@ impl Default for Settings {
                 water: 4,
                 elevation_offset: 0,
                 features: vec![],
+                structures: vec![],
             }],
         }
     }
@@ -156,6 +212,7 @@ impl Settings {
             && (self.min_y + 8..=self.min_y + self.height - 8).contains(&self.sea_level)
             && (0..=192).contains(&self.relief)
             && (0.01..=1.0).contains(&self.blend)
+            && self.borders.is_none_or(Field::valid)
             && self.terrain.valid()
             && self.fields.iter().all(|f| f.valid())
             && self.valid_carvers()
@@ -196,6 +253,8 @@ impl Settings {
                     && (-64..=64).contains(&b.elevation_offset)
                     && b.features.len() <= 8
                     && valid_features(&b.features)
+                    && b.structures.len() <= 4
+                    && b.structures.iter().all(Structure::valid)
             })
     }
 }

@@ -6,7 +6,7 @@ The intended game is a sandbox about dwarves inhabiting a dangerous fantasy worl
 
 The current slice supports procedural terrain, walking/running, sneaking, crawling, jumping, climbing, floor/wall sliding, rolling, original animated characters and external cameras, alongside block editing and save/load. Water and lava have persistent sources, falling and horizontal flow, and source-removal drainage. Water is transparent; lava is emissive and flows more slowly. It is Windows-first. Swimming, fluid contact damage, mixing reactions, textures, lighting propagation and the full benchmark targets remain upcoming work.
 
-Wyram's generation foundation uses a 512-block world from Y=-192 to 319 with ocean level Y=0. Continuous terrain and climate fields drive continents, mountains, caves and floating islands; `defbiome` provides the wiring for future specialized and transition biomes. The initial wilderness includes trees and boulders. See [world generation](docs/world-generation.md) for authoring, bounds and save compatibility. This generator requires a fresh Wyram world; use a separate `WYRAM_DATA_DIR` to preserve old terrain saves.
+Wyram's generation foundation uses a 512-block world from Y=-192 to 319 with ocean level Y=0. Continuous terrain and climate fields drive continents, mountains, caves and floating islands; `defbiome` provides the wiring for future specialized and transition biomes. The initial wilderness includes trees and boulders. See [world generation](docs/world-generation.md) for authoring, bounds and save compatibility. Saved worlds keep the terrain settings they were created with. Run `mise run dev -- -World <name>` to play another world, optionally with `-Seed <number>`.
 
 ## Windows development
 
@@ -28,7 +28,7 @@ Run `mise run check` and `mise run test` before publishing changes. The test lay
 
 Use `mise run dev:agent` and the [local automation interface](docs/automation.md) to inspect the player and world or send commands from scripts. Use `mise run bench` to record repeatable engine measurements; [benchmarking.md](docs/benchmarking.md) explains the results and comparison tool.
 
-Use `mise run dev:perf` or `mise run dev:agent:perf` for an optimized native client with debug symbols. These use the same plugin staging and cleanup as ordinary development; normal `dev` remains unoptimized. `mise run bench:mesh` compares greedy meshing against the simple test oracle in the same optimized profile. The [performance issue plan](docs/performance-plan.md) lists the remaining approaches and verification gates.
+Use `mise run dev:perf` or `mise run dev:agent:perf` for an optimized native client with debug symbols. These use the same plugin staging and cleanup as ordinary development; normal `dev` keeps the client unoptimized. The engine's native library is always built optimized. `mise run bench:mesh` compares greedy meshing against the simple test oracle in the same optimized profile. The [performance issue plan](docs/performance-plan.md) lists the remaining approaches and verification gates.
 
 Nearby terrain uses a full-height circle with radius 11 chunks by default. Set `WYRAM_NEAR_VIEW_RADIUS` to an integer from 1 to 11 to reduce the radius. Streaming and mesh uploads use bounded admission to keep movement responsive while new terrain loads.
 

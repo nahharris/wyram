@@ -1,0 +1,86 @@
+defmodule Wyram.Engine.PlayerEdit do
+  @moduledoc """
+  Authoritative rules for block edits requested by a player's client.
+
+  Tools and simulation edit through `World` directly; only client requests are
+  limited by reach and by the bodies standing in the world.
+  """
+  alias Wyram.Character.State
+  alias Wyram.Engine.{Characters, PluginManager, World}
+
+  # The client aims along a six-block ray from a position predicted up to 40 ms ahead.
+  @reach 6.0
+  @prediction_slack 1.5
+  @step_seconds State.tick_ms() / 1000
+
+  @type position :: {integer(), integer(), integer()}
+  @type reason ::
+          :no_player | :out_of_reach | :empty | :occupied | :occupied_by_character | atom()
+
+  @spec request(position(), non_neg_integer()) :: {:ok, non_neg_integer()} | {:error, reason()}
+  def request({x, y, z} = position, id) do
+    characters = Characters.latest()
+
+    # Reach comes first so a bad request cannot start or generate distant regions.
+    with :ok <- reachable(position, characters),
+         current = World.get_block(x, y, z),
+         :ok <- check(position, id, current, characters, PluginManager.noncolliding()) do
+      World.set_block(x, y, z, id)
+    end
+  end
+
+  @spec check(position(), non_neg_integer(), non_neg_integer(), [map()], [non_neg_integer()]) ::
+          :ok | {:error, reason()}
+  def check(position, id, current, characters, noncolliding) do
+    with :ok <- reachable(position, characters) do
+      cond do
+        id == 0 and current == 0 ->
+          {:error, :empty}
+
+        id == 0 ->
+          :ok
+
+        current != 0 and current not in noncolliding ->
+          {:error, :occupied}
+
+        id not in noncolliding and Enum.any?(characters, &overlaps?(&1, position)) ->
+          {:error, :occupied_by_character}
+
+        true ->
+          :ok
+      end
+    end
+  end
+
+  defp reachable(position, characters) do
+    case Enum.find(characters, &(&1.id == "player")) do
+      nil ->
+        {:error, :no_player}
+
+      player ->
+        squared =
+          [player.x, player.y, player.z]
+          |> Enum.zip_with(Tuple.to_list(position), &gap/2)
+          |> Enum.sum_by(&(&1 * &1))
+
+        limit = @reach + @prediction_slack
+        if squared <= limit * limit, do: :ok, else: {:error, :out_of_reach}
+    end
+  end
+
+  # Distance from a coordinate to the nearest side of a unit cell.
+  defp gap(at, cell), do: max(0.0, max(cell - at, at - cell - 1))
+
+  # Includes the next step's motion, since a body may advance while the edit commits.
+  defp overlaps?(body, position) do
+    lower = [-body.radius, 0.0, -body.radius]
+    upper = [body.radius, body.height, body.radius]
+
+    [body.feet, body.velocity, lower, upper, Tuple.to_list(position)]
+    |> Enum.zip()
+    |> Enum.all?(fn {at, velocity, low, high, cell} ->
+      next = at + velocity * @step_seconds
+      min(at, next) + low < cell + 1 and max(at, next) + high > cell
+    end)
+  end
+end

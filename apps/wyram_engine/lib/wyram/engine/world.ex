@@ -1,8 +1,8 @@
 defmodule Wyram.Engine.World do
-  @moduledoc "Routes chunk operations to region actors and durably records edits."
+  @moduledoc "Routes chunk operations to region actors and holds the current world's settings."
   use GenServer
 
-  alias Wyram.Engine.{Native, PluginManager, Region, WorldGenerator}
+  alias Wyram.Engine.{Native, PluginManager, Region, WorldGenerator, WorldSave}
 
   @region_side 4
   @chunk_side 16
@@ -15,7 +15,7 @@ defmodule Wyram.Engine.World do
           %{data: binary(), revision: non_neg_integer()}
   def get_chunk(cx, cy, cz) do
     if supported_key?({cx, cy, cz}),
-      do: GenServer.call(region_pid(cx, cz), {:chunk, {cx, cy, cz}}),
+      do: call_region(region(cx, cz), {:chunk, {cx, cy, cz}}),
       else: @air_chunk
   end
 
@@ -64,8 +64,8 @@ defmodule Wyram.Engine.World do
 
     chunks =
       supported
-      |> Enum.group_by(fn {cx, _cy, cz} -> region_pid(cx, cz) end)
-      |> Enum.flat_map(fn {pid, owned} -> GenServer.call(pid, {:chunk_snapshots, owned}) end)
+      |> Enum.group_by(fn {cx, _cy, cz} -> region(cx, cz) end)
+      |> Enum.flat_map(fn {region, owned} -> call_region(region, {:chunk_snapshots, owned}) end)
 
     chunks ++ Enum.map(outside, &{&1, @air_chunk})
   end
@@ -74,7 +74,7 @@ defmodule Wyram.Engine.World do
   def get_block(x, y, z) do
     if supported_position?({x, y, z}) do
       {key, local} = address({x, y, z})
-      GenServer.call(region_pid(elem(key, 0), elem(key, 2)), {:block, key, local})
+      call_region(region(key), {:block, key, local})
     else
       0
     end
@@ -87,7 +87,7 @@ defmodule Wyram.Engine.World do
 
     if supported_position?({x, y, z}) and y in low..high do
       {key, local} = address({x, y, z})
-      GenServer.call(region_pid(elem(key, 0), elem(key, 2)), {:set, key, local, id})
+      call_region(region(key), {:set, key, local, id})
     else
       {:error, :out_of_world}
     end
@@ -99,11 +99,15 @@ defmodule Wyram.Engine.World do
     values =
       supported
       |> group_positions()
-      |> Enum.flat_map(fn {pid, entries} -> GenServer.call(pid, {:read_blocks, entries}) end)
+      |> Enum.flat_map(fn {region, entries} -> call_region(region, {:read_blocks, entries}) end)
 
     Map.new(values ++ Enum.map(outside, &{&1, 0}))
   end
 
+  @doc "Queues liquid cells and returns when each touched region next has work due."
+  @spec schedule_liquids([{integer(), integer(), integer()}], integer()) :: [
+          {{integer(), integer()}, integer()}
+        ]
   def schedule_liquids(positions, due) do
     %{bounds: {low, high}} = generation()
 
@@ -112,10 +116,22 @@ defmodule Wyram.Engine.World do
         supported_position?(position) and y in low..high
       end)
 
-    Enum.each(group_positions(positions), fn {pid, entries} ->
-      GenServer.cast(pid, {:schedule_liquids, entries, due})
+    Enum.flat_map(group_positions(positions), fn {region, entries} ->
+      schedule_region(region, entries, due)
     end)
   end
+
+  # A crashed owner wakes its saved liquids again when it restarts.
+  defp schedule_region(region, entries, due) do
+    [{region, call_region(region, {:schedule_liquids, entries, due})}]
+  catch
+    :exit, _ -> []
+  end
+
+  @doc "Takes up to `limit` due liquid cells, with the due time of the region's remaining work."
+  @spec liquid_frontier({integer(), integer()}, integer(), pos_integer()) ::
+          {[{integer(), integer(), integer()}], integer() | nil}
+  def liquid_frontier(region, now, limit), do: call_region(region, {:liquid_frontier, now, limit})
 
   def apply_liquid_edits(edits) do
     %{bounds: {low, high}} = generation()
@@ -125,16 +141,16 @@ defmodule Wyram.Engine.World do
       supported_position?(position) and y in low..high
     end)
     |> Enum.group_by(fn {{x, _, z}, _, _} ->
-      region_pid(Integer.floor_div(x, 16), Integer.floor_div(z, 16))
+      region(Integer.floor_div(x, 16), Integer.floor_div(z, 16))
     end)
-    |> Enum.each(fn {pid, owned} ->
+    |> Enum.each(fn {region, owned} ->
       entries =
         Enum.map(owned, fn {position, expected, id} ->
           {key, local} = address(position)
           {position, key, local, expected, id}
         end)
 
-      GenServer.call(pid, {:liquid_edits, entries})
+      call_region(region, {:liquid_edits, entries})
     end)
   end
 
@@ -154,68 +170,70 @@ defmodule Wyram.Engine.World do
       {key, local} = address(position)
       {position, key, local}
     end)
-    |> Enum.group_by(fn {_, {cx, _, cz}, _} -> region_pid(cx, cz) end)
+    |> Enum.group_by(fn {_, key, _} -> region(key) end)
+  end
+
+  defp region({cx, _cy, cz}), do: region(cx, cz)
+
+  defp region(cx, cz),
+    do: {Integer.floor_div(cx, @region_side), Integer.floor_div(cz, @region_side)}
+
+  # An idle owner may unload between lookup and call. A normal exit means it never
+  # handled the message, so asking its successor is safe, including for edits.
+  defp call_region(region, message, timeout \\ 5_000) do
+    GenServer.call(owner(region), message, timeout)
+  catch
+    :exit, {reason, _} when reason in [:normal, :noproc] -> call_region(region, message, timeout)
   end
 
   @spec region_pid(integer(), integer()) :: pid()
-  def region_pid(cx, cz) do
-    region = {Integer.floor_div(cx, @region_side), Integer.floor_div(cz, @region_side)}
+  def region_pid(cx, cz), do: owner(region(cx, cz))
 
+  defp owner(region) do
     case Registry.lookup(Wyram.Engine.RegionRegistry, region) do
       [{pid, _}] -> if(Process.alive?(pid), do: pid, else: start_region(region))
       [] -> start_region(region)
     end
   end
 
-  @spec saved_chunks({integer(), integer()}) :: map()
-  def saved_chunks(region), do: GenServer.call(__MODULE__, {:saved_chunks, region})
+  @doc "Directory that holds the current world's files."
+  @spec directory() :: Path.t()
+  def directory, do: GenServer.call(__MODULE__, :directory)
 
-  @spec persist_edit({integer(), integer(), integer()}, map()) :: :ok | {:error, atom()}
-  def persist_edit(key, chunk), do: GenServer.call(__MODULE__, {:persist_edit, key, chunk})
+  @doc "Makes sure the world's own file describes everything a region file may contain."
+  @spec prepare_save() :: :ok | {:error, atom()}
+  def prepare_save, do: GenServer.call(__MODULE__, :prepare_save, 30_000)
+
+  @doc "Writes every unsaved edit now. Play does not need it: regions save themselves."
+  @spec save() :: :ok | {:error, term()}
+  def save do
+    Wyram.Engine.RegionRegistry
+    |> Registry.select([{{:"$1", :_, :_}, [], [:"$1"]}])
+    |> Enum.map(&call_region(&1, :save, 60_000))
+    |> Enum.find(:ok, &(&1 != :ok))
+  end
 
   @impl true
-  def init(options) do
-    directory = Keyword.fetch!(options, :directory)
-    path = Path.join(directory, "world.json")
-    versions = PluginManager.plugin_versions()
+  def init(_options) do
+    world = PluginManager.world()
 
-    config = PluginManager.worldgen()
-    identity = WorldGenerator.identity(config)
-    default_seed = if config, do: config.seed, else: 2026
-
-    with {:ok, saved} <- load_or_create(path, versions, identity, default_seed),
-         {:ok, generation} <-
-           WorldGenerator.compile(
-             config,
-             saved.seed,
-             PluginManager.palette(),
-             PluginManager.blocks()
-           ) do
-      {:ok, Map.merge(saved, %{path: path, generation: generation})}
-    else
+    case WorldGenerator.open(world.metadata.generator, world.metadata.seed) do
+      {:ok, generation} -> {:ok, Map.put(world, :generation, generation)}
       {:error, reason} -> {:stop, reason}
     end
   end
 
   @impl true
   def handle_call(:generation, _from, state), do: {:reply, state.generation, state}
+  def handle_call(:directory, _from, state), do: {:reply, state.directory, state}
 
-  def handle_call({:saved_chunks, {rx, rz}}, _from, state) do
-    chunks =
-      Map.filter(state.edited, fn {{cx, _cy, cz}, _} ->
-        Integer.floor_div(cx, @region_side) == rx and
-          Integer.floor_div(cz, @region_side) == rz
-      end)
+  def handle_call(:prepare_save, _from, %{saved: metadata, metadata: metadata} = state),
+    do: {:reply, :ok, state}
 
-    {:reply, chunks, state}
-  end
-
-  def handle_call({:persist_edit, key, chunk}, _from, state) do
-    next = put_in(state.edited[key], chunk)
-
-    case persist(next) do
-      :ok -> {:reply, :ok, next}
-      {:error, reason} -> {:reply, {:error, reason}, state}
+  def handle_call(:prepare_save, _from, state) do
+    case WorldSave.write(state.directory, state.metadata) do
+      :ok -> {:reply, :ok, %{state | saved: state.metadata}}
+      error -> {:reply, error, state}
     end
   end
 
@@ -231,72 +249,5 @@ defmodule Wyram.Engine.World do
     {{Integer.floor_div(x, @chunk_side), Integer.floor_div(y, @chunk_side),
       Integer.floor_div(z, @chunk_side)},
      {Integer.mod(x, @chunk_side), Integer.mod(y, @chunk_side), Integer.mod(z, @chunk_side)}}
-  end
-
-  defp load_or_create(path, versions, identity, seed) do
-    case load_world(path, versions, identity) do
-      {:error, :enoent} -> {:ok, %{edited: %{}, seed: seed, plugins: versions}}
-      result -> result
-    end
-  end
-
-  defp load_world(path, versions, identity) do
-    with {:ok, bytes} <- File.read(path),
-         {:ok, data} <- Jason.decode(bytes),
-         true <- compatible_plugins?(data["plugins"], versions),
-         true <- compatible_generator?(data, identity),
-         true <- is_integer(data["seed"]) and data["seed"] in 0..18_446_744_073_709_551_615,
-         {:ok, chunks} <- decode_chunks(data["chunks"] || %{}) do
-      {:ok, %{seed: data["seed"], plugins: versions, edited: chunks}}
-    else
-      {:error, reason} -> {:error, reason}
-      false -> {:error, :incompatible_save}
-      _ -> {:error, :invalid_save}
-    end
-  end
-
-  defp compatible_generator?(%{"format" => 1}, "legacy-v1"), do: true
-  defp compatible_generator?(%{"format" => 2, "generator" => identity}, identity), do: true
-  defp compatible_generator?(_, _), do: false
-
-  defp compatible_plugins?(saved, active) when is_map(saved) do
-    Enum.all?(saved, fn {id, version} -> active[id] == version end)
-  end
-
-  defp compatible_plugins?(_, _), do: false
-
-  defp decode_chunks(chunks) when is_map(chunks) do
-    Enum.reduce_while(chunks, {:ok, %{}}, fn {name, value}, {:ok, acc} ->
-      with [cx, cy, cz] <- String.split(name, ",") |> Enum.map(&Integer.parse/1),
-           {{x, ""}, {y, ""}, {z, ""}} <- {cx, cy, cz},
-           {:ok, bytes} <- Base.decode64(value["data"]),
-           true <- byte_size(bytes) == 8192 do
-        {:cont, {:ok, Map.put(acc, {x, y, z}, %{data: bytes, revision: value["revision"]})}}
-      else
-        _ -> {:halt, {:error, :invalid_save}}
-      end
-    end)
-  end
-
-  defp decode_chunks(_), do: {:error, :invalid_save}
-
-  defp persist(state) do
-    payload = %{
-      format: 2,
-      generator: state.generation.identity,
-      seed: state.seed,
-      plugins: state.plugins,
-      blocks: PluginManager.blocks(),
-      chunks:
-        Map.new(state.edited, fn {{cx, cy, cz}, chunk} ->
-          {"#{cx},#{cy},#{cz}", %{revision: chunk.revision, data: Base.encode64(chunk.data)}}
-        end)
-    }
-
-    temp = state.path <> ".tmp"
-
-    with :ok <- File.write(temp, Jason.encode!(payload)) do
-      File.rename(temp, state.path)
-    end
   end
 end

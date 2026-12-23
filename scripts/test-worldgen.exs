@@ -1,4 +1,4 @@
-alias Wyram.Engine.{Characters, Native, PluginManager, World}
+alias Wyram.Engine.{Characters, Native, PluginManager, World, WorldGenerator, WorldSave}
 
 config = PluginManager.worldgen()
 true = config.height == 512
@@ -29,24 +29,23 @@ player = Characters.snapshot()
     {List.to_tuple(player.feet), {0.0, 0.0, 0.0}, player.radius, player.height}
   ])
 
-# Edited saves retain the exact generation identity and consume their saved seed.
-{:ok, saved} = World.init(directory: Path.join(System.fetch_env!("WYRAM_DATA_DIR"), "worlds"))
-true = saved.generation.identity == context.identity
-source = Jason.decode!(File.read!(saved.path))
-true = source["format"] == 2
-true = source["generator"] == context.identity
-probe = Path.join(System.fetch_env!("WYRAM_DATA_DIR"), "generator-save-probe")
-File.mkdir_p!(probe)
-path = Path.join(probe, "world.json")
-File.write!(path, Jason.encode!(Map.put(source, "generator", "different")))
-{:stop, :incompatible_save} = World.init(directory: probe)
-File.write!(path, Jason.encode!(Map.put(source, "seed", 41)))
-{:ok, alternate} = World.init(directory: probe)
-true = alternate.seed == 41
+# A saved world reopens with the same seed and complete terrain settings.
+{:ok, _} = World.set_block(8000, 200, 8000, PluginManager.blocks()["wyram:stone"])
+:ok = World.save()
+world = PluginManager.world()
+registry = %{versions: PluginManager.plugin_versions(), blocks: PluginManager.blocks()}
+
+{:ok, _, %{metadata: saved}} =
+  WorldSave.select(Path.dirname(world.directory), world.name, fn _ -> {:ok, registry} end)
+
+true = saved == world.metadata
+{:ok, reopened} = WorldGenerator.open(saved.generator, saved.seed)
+true = World.get_chunks([{70, 1, 70}]) == WorldGenerator.chunks(reopened, [{70, 1, 70}])
+{:ok, alternate} = WorldGenerator.open(saved.generator, 41)
 {:ok, [one]} = Native.sample_world(context.resource, [{1024, 1024}])
-{:ok, [two]} = Native.sample_world(alternate.generation.resource, [{1024, 1024}])
+{:ok, [two]} = Native.sample_world(alternate.resource, [{1024, 1024}])
 false = one.climate == two.climate
 
 IO.puts(
-  "512-block world, negative depth, climate fields, islands, safe spawn and save identity smoke passed"
+  "512-block world, negative depth, climate fields, islands, safe spawn and reopened save smoke passed"
 )

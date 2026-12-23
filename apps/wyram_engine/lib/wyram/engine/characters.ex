@@ -2,7 +2,7 @@ defmodule Wyram.Engine.Characters do
   @moduledoc "A shared fixed-step owner of dense character state and coalesced presentation snapshots."
   use GenServer
   alias Wyram.Character.{Definition, Input, State, Step}
-  alias Wyram.Engine.{ClientPort, Collision, PluginManager, World}
+  alias Wyram.Engine.{ClientPort, Collision, Native, PluginManager, TickClock, World}
   @table :wyram_character_snapshots
 
   def start_link(options) do
@@ -49,7 +49,8 @@ defmodule Wyram.Engine.Characters do
       notified: false,
       publish:
         Keyword.get(options, :publish, fn _ -> GenServer.cast(ClientPort, :characters_ready) end),
-      tick: Keyword.get(options, :tick, true)
+      deadline: nil,
+      timer_resolution: nil
     }
 
     epoch = if table == @table, do: System.unique_integer([:positive, :monotonic]), else: 0
@@ -61,8 +62,15 @@ defmodule Wyram.Engine.Characters do
     if table == @table and Process.whereis(ClientPort),
       do: GenServer.cast(ClientPort, :characters_restarted)
 
-    if state.tick, do: Process.send_after(self(), :tick, State.tick_ms())
-    {:ok, state}
+    if Keyword.get(options, :tick, true),
+      do:
+        {:ok,
+         %{
+           state
+           | deadline: TickClock.start(State.tick_ms()),
+             timer_resolution: Native.raise_timer_resolution()
+         }},
+      else: {:ok, state}
   end
 
   @impl true
@@ -132,7 +140,11 @@ defmodule Wyram.Engine.Characters do
 
   @impl true
   def handle_info(:tick, state) do
-    if state.tick, do: Process.send_after(self(), :tick, State.tick_ms())
+    state =
+      if state.deadline,
+        do: %{state | deadline: TickClock.advance(state.deadline, State.tick_ms())},
+        else: state
+
     next = if state.active, do: advance(state), else: state
     {:noreply, next}
   end

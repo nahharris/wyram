@@ -70,8 +70,13 @@ block_id = Map.fetch!(PluginManager.blocks(), "test_terrain:violet")
 edit_samples =
   for index <- 1..30 do
     id = if rem(index, 2) == 0, do: 0, else: block_id
-    {microseconds, {:ok, _revision}} = :timer.tc(fn -> World.set_block(20, 80, 20, id) end)
-    microseconds / 1000
+
+    {microseconds, :ok} =
+      :timer.tc(fn ->
+        Enum.each(1..100, fn n -> {:ok, _} = World.set_block(20 + rem(n, 8), 80, 20, id) end)
+      end)
+
+    microseconds / 100_000
   end
 
 serial = chunk_samples |> Enum.map(&elem(&1, 0)) |> Metrics.summary()
@@ -84,7 +89,7 @@ git = fn args ->
 end
 
 result = %{
-  schema: 1,
+  schema: 2,
   timestamp_utc: DateTime.utc_now() |> DateTime.to_iso8601(),
   commit: git.(["rev-parse", "HEAD"]),
   dirty_worktree: git.(["status", "--porcelain"]) != "",
@@ -100,13 +105,14 @@ result = %{
     chunks_per_round: 64,
     read_samples: 30,
     reads_per_sample: 1_000,
-    edit_samples: 30
+    edit_samples: 30,
+    edits_per_sample: 100
   },
   metrics: %{
     serial_chunks: Map.put(serial, :chunks_per_second, 64_000 / serial.mean_ms),
     parallel_chunks: Map.put(parallel, :chunks_per_second, 64_000 / parallel.mean_ms),
     warm_block_read: Metrics.summary(read_samples),
-    durable_block_edit: Metrics.summary(edit_samples)
+    block_edit: Metrics.summary(edit_samples)
   }
 }
 

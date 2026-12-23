@@ -10,6 +10,7 @@ defmodule Wyram.Engine.ClientPort do
     ChunkWire,
     Native,
     Paths,
+    PlayerEdit,
     PluginManager,
     World
   }
@@ -212,7 +213,7 @@ defmodule Wyram.Engine.ClientPort do
 
   defp handle_packet(%{"type" => "edit", "x" => x, "y" => y, "z" => z, "id" => id}, state)
        when is_integer(x) and is_integer(y) and is_integer(z) and is_integer(id) do
-    World.set_block(x, y, z, id)
+    PlayerEdit.request({x, y, z}, id)
     state
   end
 

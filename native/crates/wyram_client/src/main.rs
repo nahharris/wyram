@@ -338,7 +338,8 @@ impl Graphics {
                     })],
                 }),
                 primitive: wgpu::PrimitiveState {
-                    cull_mode: None,
+                    // Liquid surfaces stay visible from below, so only opaque faces cull.
+                    cull_mode: (!blended).then_some(wgpu::Face::Back),
                     ..Default::default()
                 },
                 depth_stencil: Some(wgpu::DepthStencilState {

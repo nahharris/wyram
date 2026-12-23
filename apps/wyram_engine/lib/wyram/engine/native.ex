@@ -31,6 +31,7 @@ defmodule Wyram.Engine.Native do
   def compile_generator(_seed, _settings), do: :erlang.nif_error(:nif_not_loaded)
   def generate_world_chunks(_resource, _keys), do: :erlang.nif_error(:nif_not_loaded)
   def sample_world(_resource, _positions), do: :erlang.nif_error(:nif_not_loaded)
+  def structure_anchors(_resource, _min, _max), do: :erlang.nif_error(:nif_not_loaded)
   def generator_spawn(_resource), do: :erlang.nif_error(:nif_not_loaded)
   def surface_heights(_resource, _positions), do: :erlang.nif_error(:nif_not_loaded)
 
@@ -44,6 +45,10 @@ defmodule Wyram.Engine.Native do
           {:ok, [Wyram.Character.State.result()]} | {:error, String.t()}
   def sweep_bodies(chunks, queries), do: sweep_bodies(chunks, queries, [])
   def sweep_bodies(_chunks, _queries, _noncolliding), do: :erlang.nif_error(:nif_not_loaded)
+  @doc "Requests 1 ms OS timers until the returned reference is garbage collected."
+  @spec raise_timer_resolution() :: reference()
+  def raise_timer_resolution, do: :erlang.nif_error(:nif_not_loaded)
+
   @spec watch_process(non_neg_integer()) :: {:ok, reference()} | {:error, String.t()}
   def watch_process(_pid), do: :erlang.nif_error(:nif_not_loaded)
   @spec process_status(reference()) :: {:ok, nil | non_neg_integer()} | {:error, String.t()}

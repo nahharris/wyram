@@ -9,11 +9,12 @@ Wyram uses sea level **Y=0** in a **512-block** world: **-192 through 319**, inc
 1. Resolve the saved seed and validate the plugin's `Wyram.WorldGen.Config`.
 2. Sample continuous continentalness, erosion, tectonics, temperature, humidity and detail fields in world coordinates.
 3. Combine continental elevation and ridged uplift with erosion-weighted plains, narrow valley cuts, buildable shelves and finer local relief into ground height; altitude cools temperature and the coast affects humidity.
-4. Compute normalized biome weights in six dimensions: temperature, humidity, continentalness, erosion, elevation and tectonics. Blend elevation offsets continuously. Pick categorical materials deterministically from those weights.
+4. Compute normalized biome weights in six dimensions: temperature, humidity, continentalness, erosion, elevation and tectonics. Blend elevation offsets continuously. Pick one biome per column from those weights, shifted by smooth noise so that each biome forms connected areas.
 5. Add disconnected floating island density with an independent field, altitude and shaped underside.
 6. Apply bounded cave or rift carvers, preserving the bottom layer and each carver's surface buffer.
 7. Apply biome surface/soil/rock layers and fill exposed ocean volume through sea level with that biome's liquid source block.
-8. Place seeded features anchored on the ground or islands. Dense voxel loops and packed writes stay native.
+8. Place seeded features anchored on the ground or islands.
+9. Place seeded structures, which replace terrain, water and features. Dense voxel loops and packed writes stay native.
 
 Elixir owns the validated public contracts, block identity resolution, world seed, save compatibility and region ownership. A single immutable native resource is shared by region actors. No callback runs per block, and no process is created per feature or voxel. Region generation and renderer transport run in bounded batches.
 
@@ -65,13 +66,43 @@ end
 
 The plugin entry links it with `catalog MyGame.Biomes`. A world-generation catalog declares `defworldgen Wilderness, id: "wilderness" do %{biomes: [MyGame.Biomes.Wilderness]} end`, and the game composition selects that preset with `worldgen MyGame.WorldGen.Wilderness`. Persistent biome IDs derive from the application's name and local ID. Module aliases are typed references resolved after compilation; arbitrary calls do not execute inside declarations. Biomes can be split across included family catalogs. The compiler validates every biome, feature, and world-generation preset, including unselected content. The public data constructors remain available to explicit procedural builders.
 
-`Biome` is the common data model for these declarations. Game builders can assemble multiple biomes and transition biomes. Unspecified climate axes default to 0.5. A transition biome is a separately named biome with its own climate center, surface palette and feature rules; placing it between other centers gives it weight through that region. `blend` controls how broadly centers overlap. Material choices are seeded categorical choices, while elevation offsets use continuous weighted blending; contrasting palettes may need an explicitly authored transition palette.
+`Biome` is the common data model for these declarations. Game builders can assemble multiple biomes and transition biomes. Unspecified climate axes default to 0.5. A transition biome is a separately named biome with its own climate center, surface palette and feature rules; placing it between other centers gives it weight through that region. `blend` controls how broadly centers overlap. Elevation offsets blend continuously, while each column takes the materials, features and structures of one biome.
+
+`borders` is the noise field that shapes the edges between biomes. Where two biomes have similar weights, it gives winding borders and patches about as large as its `scale` (default 96 blocks); where one is clearly stronger, only that biome appears. A larger scale gives broader regions, and more octaves give rougher edges. `borders: nil` picks a biome separately for every column, which mixes the materials of neighboring biomes block by block.
 
 `terrain: Wyram.WorldGen.Terrain.new!(%{...})` tunes the balance between buildable land and rugged detail. `roughness` (0..32, default 12) controls finer relief; `valley_depth` (0..64, default 20) cuts narrow erosion channels. `plains_strength` (0..1, default 0.8) suppresses channels and fine roughness in high-erosion regions. `shelf_height` (2..16, default 8) and `shelf_strength` (0..1, default 0.65) form broad, smoothly connected shelves. The detail field sets local scales, while erosion controls where rugged or gentler terrain occurs. Setting roughness, valley depth and shelf strength to zero restores the broad terrain profile. These are procedural shape controls, not physical erosion simulation.
 
 Each field has scale in blocks, octave count and a salt. Six required field names are checked, so misspellings fail during plugin compilation. Carvers have their own fields, thresholds, vertical limits and surface buffers. Islands have a footprint field, base altitude, thickness, relief and threshold; `islands: nil` disables them. Empty `carvers` disables carving. Biomes can add an elevation offset between -64 and 64 blocks.
 
 Feature kinds are trees, boulders and crystal spires. Their block and accent materials remain logical plugin references. Placement has spacing, density, size, salt and a ground/island domain. Radius is bounded to 16 blocks and height to 64. Each grid anchor evaluates in global coordinates; adjacent chunks recompute all anchors whose footprints touch them. This supports large trees crossing chunk and region boundaries without depending on generation order. Biomes sort by ID, features sort by salt, and overlaps use that stable priority. A salt must be unique within its biome. Features fill empty cells and do not overwrite terrain or ocean sources. `support_depth` defaults to **0**, which preserves gaps and overhangs (for fallen logs and other intentionally suspended features). A positive value up to 64 extends only the base footprint downward with the feature's block material: tree trunks, rock bases or crystal bases, never canopies. Supports stop at the local terrain or island surface, preserving caves below it. Unsupported footprint columns beyond the configured depth, or beyond an island edge, are trimmed rather than left floating. The expanded vertical footprint participates in chunk overlap, so support fill is independent of chunk generation order. Wyram opts its living trees and boulders into support fill.
+
+### Structures
+
+A biome's `structures` are landmarks too large for features, up to 512 blocks across. A structure is a list of rounded parts, given in blocks relative to its anchor on the ground:
+
+```elixir
+alias Wyram.WorldGen.{Part, Structure}
+
+%Structure{
+  spacing: 512, density: 0.4, scale: {0.8, 1.3}, offset: -5, salt: 500,
+  parts: [
+    # a spine that arches over the ground
+    %Part{block: Blocks.Bone, from: {0, 14, -70}, via: {0, 44, 0}, to: {0, 12, 70}, radius: {4, 5}},
+    # seven pairs of ribs along it
+    %Part{block: Blocks.Bone, from: {2, 27, -36}, via: {42, 30, -36}, to: {20, -4, -36},
+          radius: {2.6, 1.4}, mirror: true, repeat: 7, step: {0, 0, 11}},
+    # a skull, then its hollow inside
+    %Part{block: Blocks.Bone, from: {0, 16, -92}, to: {0, 11, -112}, radius: {15, 8}},
+    %Part{from: {0, 9, -90}, to: {0, 5, -116}, radius: {8, 5}}
+  ]
+}
+```
+
+A part runs from `from` to `to` with a `radius`, or a `{start, finish}` pair that tapers it. `via` bends it, `mirror` copies it to the other side, and `repeat` with `step` places it several times. Later parts replace earlier ones, and a part without a block cuts an opening in them without removing terrain.
+
+`spacing` (64 to 4096) is the size of the grid square that holds at most one anchor, and `density` is the chance that it does. Each structure gets a random heading and a size within `scale` (0.25 to 2). `domain` is `:surface` for dry ground, `:island`, or `:seabed`. `offset` moves the structure vertically, so a negative value buries its lower parts for players to dig out. The bottom layer of the world always remains.
+
+Structures are rigid: they do not follow the ground, so one on a steep slope can overhang it. Reach parts below the anchor where that matters. A structure may extend at most 256 blocks, and no further than its spacing, from its anchor, and may have at most 1,024 segments (a bent part uses eight). A biome can have four structures with different salts. `Wyram.Engine.Native.structure_anchors/3` finds anchors in an area when testing content.
 
 The first Wyram palette exercises ordinary trees, 48-block trees, boulders and island rocks. Crystal placement is wired as a native primitive, with crystal materials and specific biome distribution left to future content. Jungle density, different deserts, snow, volcanic materials and their transitions are also content work ahead.
 
@@ -85,8 +116,21 @@ Generated ocean cells are stable source blocks. They do not enqueue entire ocean
 
 ## Persistence and inspection
 
-Saved edits use format 2, with the saved seed and a fingerprint of normalized generation settings and logical references. The fingerprint includes the native algorithm version and ignores the default seed, so an existing world's saved seed remains authoritative. A changed pipeline fails with `incompatible_save` instead of silently regenerating different terrain around edited chunks. Format 1 worlds remain readable with the legacy generator; old Wyram terrain saves are not automatically migrated to this new generator. Use a separate data directory for previewing it.
+Each world has a directory, `worlds/<name>`, in the game data directory. `world.json` (format 3) records the seed, the complete resolved generation settings with the name of the native algorithm, the plugin versions and the numeric handle of every block name. `regions/r.<x>.<z>.bin` holds the edited chunks of one region. Nothing is written until the first edit, so an unedited world follows changes to the game's generation.
+
+An edited world always uses its own saved settings. Changing biomes, relief or other settings, or the game's default seed, affects new worlds only; terrain around existing edits never changes. Start a new world to see new generation:
+
+```powershell
+mise run dev -- -World mountains            # a seed derived from the name
+mise run dev -- -World mountains2 -Seed 41  # a chosen seed
+```
+
+`WYRAM_WORLD` and `WYRAM_SEED` do the same for other launch methods; names use letters, digits, `-` and `_`. The world without a name is `default`.
+
+A world needs its native algorithm, every block name it uses, and its plugins at the saved version or newer. If one is missing, the game logs the reason, leaves that world unchanged and plays the next free name instead (`default-2`, and so on). Damaged world metadata stops the game with an error, and a damaged region file is renamed and logged rather than overwritten. When native code would generate different terrain from the same settings, give the algorithm a new name in `Wyram.Engine.WorldGenerator`, and keep the old implementation only if its worlds should keep opening. A new optional setting needs no new name if worlds saved without it get a default that keeps their terrain.
+
+Older versions kept one world in `worlds/world.json`. A format 2 file made with the current settings is imported into `default` once; any other file is reported and left unchanged.
 
 `mise exec -- mix run scripts/worldgen-atlas.exs` exports a 256 by 256 sample of actual generation fields over an 8192-block square, plus a measured generation time for the full-height residency window. Output defaults to `.tools/worldgen-atlas.json`; pass an output path as the script argument to change it. Select Wyram in a clean `WYRAM_DATA_DIR` containing its package, and use a missing `WYRAM_CLIENT` path for a headless run. Generated outputs stay out of source control.
 
-Tests cover the coordinate datum, finite bounds, negative coordinates, independent seed streams, normalized biome weights, chunk-order/seam consistency, optional grounded feature support and overhangs across boundaries, sampled buildable patches and rugged relief, cave disabling, dry-land spawning, compiled block reference ownership, native batch validation, liquid behavior, and save identity/seed restoration.
+Tests cover the coordinate datum, finite bounds, negative coordinates, independent seed streams, normalized biome weights, chunk-order/seam consistency, connected biome areas, optional grounded feature support and overhangs across boundaries, structures across regions, sampled buildable patches and rugged relief, cave disabling, dry-land spawning, compiled block reference ownership, native batch validation, liquid behavior, and reopening saved seeds and settings.

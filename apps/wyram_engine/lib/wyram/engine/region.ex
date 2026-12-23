@@ -1,8 +1,30 @@
 defmodule Wyram.Engine.Region do
-  @moduledoc "Owns dense chunk binaries for one 4 by 4 chunk-column region."
-  use GenServer
+  @moduledoc """
+  Owns dense chunk binaries for one 4 by 4 chunk-column region.
 
-  alias Wyram.Engine.{ClientPort, LiquidSimulation, Native, PluginManager, World, WorldGenerator}
+  Edits are saved to the region's own file in the background, at most about a second
+  after they are made. An orderly stop also records which liquids still have work; after
+  a crash they are found again by rechecking the saved chunks.
+
+  A region without recent use, unsaved edits or pending liquids unloads itself.
+  """
+  use GenServer, restart: :transient, shutdown: 30_000
+  require Logger
+
+  alias Wyram.Engine.{
+    ClientPort,
+    LiquidSimulation,
+    Native,
+    PluginManager,
+    RegionSave,
+    World,
+    WorldGenerator
+  }
+
+  @idle_check_ms 30_000
+  @save_ms 1_000
+  @retry_ms 5_000
+  @new_save %{chunks: %{}, pending: [], clean: true}
 
   def start_link(region) do
     GenServer.start_link(__MODULE__, region,
@@ -12,42 +34,56 @@ defmodule Wyram.Engine.Region do
 
   @impl true
   def init(region) do
+    # Orderly shutdown must reach terminate/2.
+    Process.flag(:trap_exit, true)
+    path = RegionSave.path(World.directory(), region)
+    save = load(path)
+
     state = %{
-      region: region,
-      chunks: World.saved_chunks(region),
+      path: path,
+      dirty: false,
+      # What the file says about liquids, and the scheduled or running background save.
+      closed: {save.clean, save.pending},
+      saving: nil,
+      chunks: save.chunks,
       pending: %{},
       liquids: PluginManager.liquids(),
       placeable: Map.values(PluginManager.placeable()),
-      generation: World.generation()
+      generation: World.generation(),
+      used: true
     }
 
-    seed_liquids(state)
+    if save.pending != [], do: LiquidSimulation.changed(save.pending, 100)
+    if not save.clean, do: seed_liquids(state)
+    Process.send_after(self(), :idle_check, @idle_check_ms)
     {:ok, state}
   end
 
   @impl true
-  def handle_call({:chunk, key}, _from, state) do
+  def handle_call(request, _from, state), do: serve(request, %{state | used: true})
+
+  defp serve({:chunk, key}, state) do
     {chunk, state} = ensure_chunk(state, key)
     {:reply, chunk, state}
   end
 
-  def handle_call({:chunks, keys}, _from, state) do
+  defp serve({:chunks, keys}, state) do
     state = ensure_chunks(state, keys)
     {:reply, Enum.map(keys, &{&1, state.chunks[&1].data}), state}
   end
 
-  def handle_call({:chunk_snapshots, keys}, _from, state) do
+  defp serve({:chunk_snapshots, keys}, state) do
     state = ensure_chunks(state, keys)
     {:reply, Enum.map(keys, &{&1, state.chunks[&1]}), state}
   end
 
-  def handle_call({:block, key, local}, _from, state) do
+  defp serve({:block, key, local}, state) do
     {chunk, state} = ensure_chunk(state, key)
     {:ok, id} = apply(Native, :read_block, [chunk.data | Tuple.to_list(local)])
     {:reply, id, state}
   end
 
-  def handle_call({:set, key, local, id}, _from, state) do
+  defp serve({:set, key, local, id}, state) do
     if id in state.placeable or id == 0 do
       edit_block(state, key, local, id)
     else
@@ -55,7 +91,7 @@ defmodule Wyram.Engine.Region do
     end
   end
 
-  def handle_call({:read_blocks, entries}, _from, state) do
+  defp serve({:read_blocks, entries}, state) do
     {values, state} =
       entries
       |> Enum.group_by(&elem(&1, 1))
@@ -68,7 +104,7 @@ defmodule Wyram.Engine.Region do
     {:reply, List.flatten(values), state}
   end
 
-  def handle_call({:liquid_frontier, now, limit}, _from, state) do
+  defp serve({:liquid_frontier, now, limit}, state) do
     positions =
       state.pending
       |> Enum.filter(fn {_, due} -> due <= now end)
@@ -76,10 +112,11 @@ defmodule Wyram.Engine.Region do
       |> Enum.take(limit)
       |> Enum.map(&elem(&1, 0))
 
-    {:reply, positions, %{state | pending: Map.drop(state.pending, positions)}}
+    pending = Map.drop(state.pending, positions)
+    {:reply, {positions, next_due(pending)}, %{state | pending: pending}}
   end
 
-  def handle_call({:liquid_edits, entries}, _from, state) do
+  defp serve({:liquid_edits, entries}, state) do
     state =
       entries
       |> Enum.group_by(&elem(&1, 1))
@@ -88,34 +125,163 @@ defmodule Wyram.Engine.Region do
     {:reply, :ok, state}
   end
 
-  @impl true
-  def handle_cast({:schedule_liquids, entries, due}, state) do
+  defp serve(:save, state) do
+    state = await_save(state)
+
+    if state.dirty do
+      case write(state.path, contents(state, false)) do
+        :ok -> {:reply, :ok, saved(state)}
+        error -> {:reply, error, state}
+      end
+    else
+      {:reply, :ok, state}
+    end
+  end
+
+  defp serve({:schedule_liquids, entries, due}, state) do
     pending =
       Enum.reduce(entries, state.pending, fn {position, _, _}, acc ->
         # A newer cause postpones reevaluation until its material's flow interval elapses.
         Map.update(acc, position, due, &max(&1, due))
       end)
 
-    {:noreply, %{state | pending: pending}}
+    {:reply, next_due(pending), %{state | pending: pending}}
   end
 
+  @impl true
   def handle_cast(:seed_liquids, state) do
     seed_liquids(state)
     {:noreply, state}
   end
+
+  @impl true
+  def handle_info(
+        :idle_check,
+        %{used: false, dirty: false, pending: pending} = state
+      )
+      when map_size(pending) == 0,
+      do: {:stop, :normal, state}
+
+  def handle_info(:idle_check, state) do
+    Process.send_after(self(), :idle_check, @idle_check_ms)
+    {:noreply, %{state | used: false}}
+  end
+
+  def handle_info(:save, %{dirty: false} = state), do: {:noreply, %{state | saving: nil}}
+
+  def handle_info(:save, state) do
+    contents = contents(state, false)
+
+    task =
+      Task.Supervisor.async_nolink(Wyram.Engine.StreamSupervisor, fn ->
+        write(state.path, contents)
+      end)
+
+    {:noreply, %{saved(state) | saving: task}}
+  end
+
+  def handle_info({ref, result}, %{saving: %Task{ref: ref}} = state) do
+    Process.demonitor(ref, [:flush])
+    {:noreply, finish_save(state, result)}
+  end
+
+  def handle_info({:DOWN, ref, :process, _, reason}, %{saving: %Task{ref: ref}} = state),
+    do: {:noreply, finish_save(state, {:error, reason})}
+
+  # A linked process that ended normally, such as a port, does not affect the region.
+  def handle_info({:EXIT, _, _}, state), do: {:noreply, state}
+
+  @impl true
+  def terminate(reason, state) do
+    state = await_save(state)
+    clean = reason in [:normal, :shutdown] or match?({:shutdown, _}, reason)
+    contents = contents(state, clean)
+
+    if state.dirty or {clean, contents.pending} != state.closed do
+      case write(state.path, contents) do
+        :ok -> :ok
+        error -> Logger.error("Could not save #{state.path}: #{inspect(error)}")
+      end
+    end
+  end
+
+  defp load(path) do
+    case RegionSave.read(path) do
+      {:ok, nil} ->
+        @new_save
+
+      {:ok, save} ->
+        save
+
+      {:error, :invalid_region_save} ->
+        # Keep the damaged file for recovery instead of overwriting it with new edits.
+        aside = "#{path}.damaged-#{System.os_time(:second)}"
+        :ok = File.rename(path, aside)
+        Logger.error("#{path} is damaged. Its edits are not loaded; the file is now #{aside}")
+        @new_save
+
+      {:error, reason} ->
+        raise File.Error, reason: reason, action: "read region", path: path
+    end
+  end
+
+  defp contents(state, clean) do
+    %{
+      chunks: Map.filter(state.chunks, fn {_, chunk} -> chunk.revision > 0 end),
+      pending: state.pending |> Map.keys() |> Enum.sort(),
+      clean: clean
+    }
+  end
+
+  defp write(path, contents) do
+    with :ok <- World.prepare_save(), do: RegionSave.write(path, contents)
+  catch
+    :exit, reason -> {:error, reason}
+  end
+
+  defp mark_dirty(state), do: schedule_save(%{state | dirty: true}, @save_ms)
+
+  defp schedule_save(%{saving: nil} = state, delay) do
+    Process.send_after(self(), :save, delay)
+    %{state | saving: :scheduled}
+  end
+
+  defp schedule_save(state, _delay), do: state
+
+  defp saved(state), do: %{state | dirty: false, closed: nil}
+
+  defp finish_save(state, :ok) do
+    state = %{state | saving: nil}
+    if state.dirty, do: schedule_save(state, @save_ms), else: state
+  end
+
+  defp finish_save(state, error) do
+    Logger.warning("Could not save #{state.path}, trying again: #{inspect(error)}")
+    schedule_save(%{state | saving: nil, dirty: true}, @retry_ms)
+  end
+
+  defp await_save(%{saving: %Task{} = task} = state) do
+    case Task.yield(task, 20_000) || Task.shutdown(task) do
+      {:ok, :ok} -> %{state | saving: nil}
+      _ -> %{state | saving: nil, dirty: true}
+    end
+  end
+
+  defp await_save(state), do: state
+
+  defp next_due(pending), do: pending |> Map.values() |> Enum.min(fn -> nil end)
 
   defp apply_liquid_batch(state, key, entries) do
     {chunk, state} = ensure_chunk(state, key)
     batch = Enum.map(entries, fn {_, _, {x, y, z}, expected, id} -> {x, y, z, expected, id} end)
 
     with true <- Enum.all?(entries, &valid_liquid_edit?(&1, state.liquids)),
-         {:ok, data} <- Native.compare_write_blocks(chunk.data, batch),
-         {:reply, {:ok, _}, next} <- commit_edit(state, key, chunk.revision + 1, data) do
+         {:ok, data} <- Native.compare_write_blocks(chunk.data, batch) do
       Enum.each(entries, fn {position, _, _, expected, id} ->
         notify_liquid(position, expected, id, state.liquids)
       end)
 
-      next
+      commit_edit(state, key, chunk.revision + 1, data)
     else
       _ ->
         LiquidSimulation.changed(Enum.map(entries, &elem(&1, 0)), 100)
@@ -156,35 +322,23 @@ defmodule Wyram.Engine.Region do
       {:ok, data} ->
         {:ok, old} = apply(Native, :read_block, [chunk.data | Tuple.to_list(local)])
 
-        state
-        |> commit_edit(key, chunk.revision + 1, data)
-        |> notify_edit(key, local, old, id, state.liquids)
+        notify_edit(key, local, old, id, state.liquids)
+        revision = chunk.revision + 1
+        {:reply, {:ok, revision}, commit_edit(state, key, revision, data)}
 
       {:error, _} ->
         {:reply, {:error, :invalid_block}, state}
     end
   end
 
-  defp notify_edit({:reply, {:ok, _}, _} = result, {cx, cy, cz}, {x, y, z}, old, id, table) do
+  defp notify_edit({cx, cy, cz}, {x, y, z}, old, id, table) do
     if map_size(table) > 0,
       do: notify_liquid({cx * 16 + x, cy * 16 + y, cz * 16 + z}, old, id, table)
-
-    result
   end
 
-  defp notify_edit(result, _, _, _, _, _), do: result
-
   defp commit_edit(state, key, revision, data) do
-    changed = %{data: data, revision: revision}
-
-    case World.persist_edit(key, changed) do
-      :ok ->
-        ClientPort.publish_chunk(key, revision, data)
-        {:reply, {:ok, revision}, put_in(state.chunks[key], changed)}
-
-      {:error, reason} ->
-        {:reply, {:error, reason}, state}
-    end
+    ClientPort.publish_chunk(key, revision, data)
+    mark_dirty(put_in(state.chunks[key], %{data: data, revision: revision}))
   end
 
   defp ensure_chunk(state, key) do
