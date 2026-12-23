@@ -98,7 +98,7 @@ impl RenderDescriptor {
 pub struct Descriptors(Vec<RenderDescriptor>);
 
 impl Descriptors {
-    fn new(entries: impl Iterator<Item = (u16, RenderDescriptor)>) -> Self {
+    pub fn new(entries: impl Iterator<Item = (u16, RenderDescriptor)>) -> Self {
         let mut table = Vec::new();
         for (id, descriptor) in entries {
             let id = usize::from(id);
@@ -112,6 +112,12 @@ impl Descriptors {
 
     pub fn get(&self, id: u16) -> RenderDescriptor {
         self.0.get(usize::from(id)).copied().unwrap_or_default()
+    }
+
+    /// Whether the block is a liquid that shows what lies behind it.
+    pub fn is_clear_liquid(&self, id: u16) -> bool {
+        let block = self.get(id);
+        block.liquid != 0 && block.opacity < 255
     }
 }
 
@@ -192,6 +198,11 @@ impl VoxelWorld {
         for key in keys {
             self.invalidate(key);
         }
+    }
+
+    /// What meshing needs to draw blocks.
+    pub fn look(&self) -> (Arc<HashMap<u16, [u8; 3]>>, Arc<Descriptors>) {
+        (Arc::clone(&self.colors), Arc::clone(&self.descriptors))
     }
 
     pub fn has_block_id(&self, id: u16) -> bool {

@@ -1,0 +1,124 @@
+defmodule Wyram.Engine.DistantTerrainTest do
+  use ExUnit.Case, async: true
+  alias Wyram.Block.Ref
+  alias Wyram.Engine.{DistantTerrain, DistantWire, Native, WorldGenerator}
+  alias Wyram.WorldGen.{Biome, Config}
+
+  # Chunk columns from the player at which each ring ends, with a near radius of 11.
+  @ends [22, 44, 88, 176]
+
+  test "rings double the cell size and the distance" do
+    assert DistantTerrain.rings(11, 0) == []
+    assert DistantTerrain.rings(11, 1) == [{2, 11, 22}]
+    assert DistantTerrain.rings(11, 4) == [{2, 11, 22}, {4, 22, 44}, {8, 44, 88}, {16, 88, 176}]
+    assert DistantTerrain.ring_count("0") == 0
+    assert DistantTerrain.ring_count("4") == 4
+    assert DistantTerrain.ring_count("5") == DistantTerrain.ring_count(nil)
+    assert DistantTerrain.ring_count("far") == DistantTerrain.ring_count(nil)
+  end
+
+  test "every column between the loaded chunks and the horizon has a tile" do
+    for count <- 1..4, {cx, cz} = center <- [{0, 0}, {-7, 45}] do
+      tiles = MapSet.new(DistantTerrain.keys(center, DistantTerrain.rings(11, count)))
+      last = Enum.at(@ends, count - 1)
+
+      for {dx, dz} <- [{1, 0}, {0, -1}, {-0.7, 0.7}, {0.8, 0.6}, {-0.3, -0.95}],
+          distance <- 11..(last - 1) do
+        {x, z} = {cx + round(dx * distance), cz + round(dz * distance)}
+        ring = Enum.find_index(@ends, &(distance < &1))
+        # At the edge of a ring, the tile of either side will do.
+        cells = for i <- [ring - 1, ring, ring + 1], i in 0..(count - 1), do: 2 ** (i + 1)
+
+        assert Enum.any?(cells, fn cell ->
+                 {cell, Integer.floor_div(x, 2 * cell), Integer.floor_div(z, 2 * cell)} in tiles
+               end)
+      end
+    end
+  end
+
+  test "tiles are ordered from near to far and stay few" do
+    keys = DistantTerrain.keys({3, -5}, DistantTerrain.rings(11, 4))
+    distances = Enum.map(keys, &DistantTerrain.distance(&1, {3, -5}))
+    assert distances == Enum.sort(distances)
+    assert length(keys) < 700
+    assert length(DistantTerrain.keys({3, -5}, DistantTerrain.rings(11, 1))) < 200
+  end
+
+  test "movement requests new tiles, forgets far ones and keeps the rest" do
+    stream = %{DistantTerrain.new(11, 1) | limit: 64}
+    fetch = fn cell, keys -> {:ok, Enum.map(keys, &{&1, <<cell>>})} end
+    {stream, []} = DistantTerrain.move(stream, {0, 0})
+    {stream, sent} = drain(DistantTerrain.dispatch(stream, fetch), fetch)
+    assert Enum.sort(sent) == Enum.sort(DistantTerrain.keys({0, 0}, stream.rings))
+
+    assert {^stream, []} = DistantTerrain.move(stream, {0, 0})
+    {near, []} = DistantTerrain.move(stream, {1, 0})
+    {_, more} = drain(DistantTerrain.dispatch(near, fetch), fetch)
+    assert more != [] and MapSet.disjoint?(MapSet.new(more), MapSet.new(sent))
+
+    {away, forgotten} = DistantTerrain.move(stream, {500, 0})
+    assert Enum.sort(forgotten) == Enum.sort(sent)
+    {_, back} = DistantTerrain.move(away, {0, 0})
+    assert back == []
+  end
+
+  test "tiles that arrive after the player left are dropped" do
+    fetch = fn _, keys -> {:ok, Enum.map(keys, &{&1, <<1>>})} end
+    {stream, []} = DistantTerrain.move(DistantTerrain.new(11, 1), {0, 0})
+    stream = DistantTerrain.dispatch(stream, fetch)
+    assert map_size(stream.tasks) == stream.limit
+    {stream, []} = DistantTerrain.move(stream, {900, 0})
+    assert {stream, []} = receive_tiles(stream)
+    assert {%{tasks: tasks}, []} = receive_tiles(stream)
+    assert tasks == %{}
+  end
+
+  test "packets carry the size, place and columns of each tile" do
+    config =
+      Config.new!(%{
+        biomes: [
+          Biome.new!(%{
+            id: "game:wilds",
+            surface: Ref.new!("game", "stone"),
+            soil: Ref.new!("game", "stone"),
+            rock: Ref.new!("game", "stone")
+          })
+        ]
+      })
+
+    {:ok, %{resource: resource}} =
+      WorldGenerator.compile(config, 7, nil, %{"game:stone" => 42})
+
+    assert {:ok, [{{-3, 4}, first}, {{5, 6}, second}]} =
+             Native.distant_tiles(resource, 4, [{-3, 4}, {5, 6}])
+
+    bytes =
+      IO.iodata_to_binary(DistantWire.encode([{{4, -3, 4}, first}, {{4, 5, 6}, second}]))
+
+    size = byte_size(first)
+
+    assert <<"WYD1", 2::16, 4::8, -3::signed-32, 4::signed-32, ^size::32,
+             ^first::binary-size(^size), 4::8, 5::signed-32, 6::signed-32, _::32,
+             ^second::binary>> =
+             bytes
+
+    assert {:error, _} = Native.distant_tiles(resource, 3, [{0, 0}])
+    assert {:error, _} = Native.distant_tiles(resource, 2, List.duplicate({0, 0}, 9))
+  end
+
+  defp drain(stream, fetch, sent \\ [])
+
+  defp drain(%{tasks: tasks} = stream, _, sent) when map_size(tasks) == 0,
+    do: {stream, Enum.reverse(sent)}
+
+  defp drain(stream, fetch, sent) do
+    {stream, tiles} = receive_tiles(stream)
+    keys = Enum.map(tiles, &elem(&1, 0))
+    drain(DistantTerrain.dispatch(stream, fetch), fetch, Enum.reverse(keys) ++ sent)
+  end
+
+  defp receive_tiles(stream) do
+    assert_receive {ref, {:distant, _} = result} when is_reference(ref), 1_000
+    DistantTerrain.complete(stream, ref, result)
+  end
+end

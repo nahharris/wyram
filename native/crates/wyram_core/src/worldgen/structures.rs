@@ -25,6 +25,10 @@ struct Placed {
 }
 impl Placed {
     fn contains(&self, p: [i32; 3]) -> bool {
+        self.reaches(p, 0.0)
+    }
+    /// Whether the block is inside the part, drawn at least `thickness` in radius.
+    fn reaches(&self, p: [i32; 3], thickness: f64) -> bool {
         let offset: [f64; 3] = std::array::from_fn(|i| f64::from(p[i]) + 0.5 - self.from[i]);
         let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
         let t = if self.length_squared > 0.0 {
@@ -34,6 +38,7 @@ impl Placed {
         };
         let apart = std::array::from_fn(|i| offset[i] - self.along[i] * t);
         let radius = self.radius[0] + (self.radius[1] - self.radius[0]) * t;
+        let radius = radius.max(thickness);
         dot(apart, apart) <= radius * radius
     }
 }
@@ -208,6 +213,49 @@ pub fn block(instances: &[Instance], p: [i32; 3]) -> u16 {
         .map(|instance| instance.block(p))
         .find(|id| *id > 0)
         .unwrap_or(0)
+}
+
+/// Lays the structures over a column of blocks that starts at `base`. Parts thinner
+/// than a cell are widened, so they do not break up into separate pieces.
+/// `own` is scratch space of the same length.
+pub fn add_column(
+    instances: &[Instance],
+    base: [i32; 3],
+    cell: i32,
+    own: &mut [u16],
+    ids: &mut [u16],
+) {
+    let thickness = f64::from(cell) * 0.5;
+    // The lowest layer always remains. Later instances never replace earlier ones.
+    for instance in instances.iter().rev() {
+        let mut touched = false;
+        for part in &instance.parts {
+            let grow = if part.block > 0 { thickness } else { 0.0 };
+            let near = |axis: usize| {
+                let at = f64::from(base[axis]) + 0.5;
+                at >= part.bounds.low[axis] - grow && at <= part.bounds.high[axis] + grow
+            };
+            if !near(0) || !near(2) {
+                continue;
+            }
+            if !touched {
+                own.fill(0);
+                touched = true;
+            }
+            let first = (part.bounds.low[1] - grow).floor() as i32 - base[1];
+            let last = (part.bounds.high[1] + grow).ceil() as i32 - base[1];
+            for y in first.max(1)..=last.min(own.len() as i32 - 1) {
+                if part.reaches([base[0], base[1] + y, base[2]], grow) {
+                    own[y as usize] = part.block;
+                }
+            }
+        }
+        if touched {
+            for (id, own) in ids.iter_mut().zip(own.iter()).filter(|(_, own)| **own > 0) {
+                *id = *own;
+            }
+        }
+    }
 }
 
 /// Structure blocks of one chunk, or nothing if no structure reaches it. Each part

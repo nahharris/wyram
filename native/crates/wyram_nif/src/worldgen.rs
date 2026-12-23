@@ -188,6 +188,25 @@ fn generate_world_chunks<'a>(
         .map(|(key, bytes)| (key, binary_from_bytes(env, &bytes)))
         .collect())
 }
+type TileKey = (i32, i32);
+/// Generates distant tiles of one cell size without creating regions.
+#[rustler::nif(schedule = "DirtyCpu")]
+fn distant_tiles<'a>(
+    env: Env<'a>,
+    g: ResourceArc<Generation>,
+    cell: i32,
+    keys: Vec<TileKey>,
+) -> Result<Vec<(TileKey, Binary<'a>)>, &'static str> {
+    if keys.len() > 8 {
+        return Err("oversized distant tile batch");
+    }
+    keys.into_iter()
+        .map(|key| {
+            let bytes = g.0.distant_tile(cell, key.into())?;
+            Ok((key, binary_from_bytes(env, &bytes)))
+        })
+        .collect()
+}
 #[derive(NifMap)]
 struct ColumnWire {
     height: i32,

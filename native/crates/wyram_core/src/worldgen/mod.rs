@@ -1,10 +1,12 @@
 //! Version 1 data-driven generation. Elixir resolves policy and refs; native loops own packed operations.
+mod distant;
 mod features;
 mod noise;
 mod settings;
 mod structures;
 mod terrain;
 use crate::{BYTE_COUNT, CHUNK_SIDE};
+pub use distant::{TILE_CELLS, TileColumns};
 pub use settings::{
     Biome, Carver, Feature, Field, Islands, Settings, Structure, StructurePart, Terrain,
 };
@@ -168,35 +170,35 @@ impl Generator {
         })
     }
     fn base(&self, p: [i32; 3], column: &Column) -> u16 {
+        match self.layer(p[1], column) {
+            Some((_, Some(top))) if self.carved(p, top) => 0,
+            Some((id, _)) => id,
+            None => 0,
+        }
+    }
+    /// The block before carving, and the top of the ground or island it belongs to.
+    fn layer(&self, y: i32, column: &Column) -> Option<(u16, Option<i32>)> {
         let (low, high) = self.bounds();
-        if p[1] < low || p[1] > high {
-            return 0;
+        if y < low || y > high {
+            return None;
         }
         let b = &self.settings.biomes[column.biome];
-        let surface = if p[1] <= column.height {
+        let surface = if y <= column.height {
             Some(column.height)
         } else {
             column
                 .island
-                .filter(|(bottom, top)| p[1] >= *bottom && p[1] <= *top)
+                .filter(|(bottom, top)| y >= *bottom && y <= *top)
                 .map(|(_, top)| top)
         };
-        if let Some(top) = surface {
-            if self.carved(p, top) {
-                return 0;
-            }
-            if p[1] == top && top >= self.settings.sea_level {
-                b.surface
-            } else if p[1] > top - 4 {
-                b.soil
-            } else {
-                b.rock
-            }
-        } else if p[1] <= self.settings.sea_level {
-            b.water
-        } else {
-            0
-        }
+        let id = match surface {
+            Some(top) if y == top && top >= self.settings.sea_level => b.surface,
+            Some(top) if y > top - 4 => b.soil,
+            Some(_) => b.rock,
+            None if y <= self.settings.sea_level => b.water,
+            None => return None,
+        };
+        Some((id, surface))
     }
     pub fn voxel(&self, p: [i32; 3]) -> u16 {
         if !valid_position(p) {

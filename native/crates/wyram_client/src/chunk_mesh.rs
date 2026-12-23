@@ -125,7 +125,12 @@ pub fn build(
                         continue;
                     }
                     p[axis] = beside_layer;
-                    let adjacent = beside.map_or(0, |data| read(data, p));
+                    let adjacent = match beside {
+                        Some(data) => read(data, p),
+                        // Clear water continues beyond the loaded chunks, so it has no wall there.
+                        None if axis != 1 && descriptors.is_clear_liquid(id) => continue,
+                        None => 0,
+                    };
                     if let Some(lower) = visible(descriptors, id, adjacent, offset) {
                         let tall = lower == 0.0 && descriptors.get(id).top() == 1.0;
                         mask[j * CHUNK_SIDE + i] = Cell { id, lower, tall };

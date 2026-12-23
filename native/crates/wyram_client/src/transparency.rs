@@ -53,7 +53,12 @@ impl BlendedMeshes {
         }
     }
 
-    fn prepare_cpu(&mut self, eye: Vec3) -> UploadPlan {
+    /// Call this when other chunks are shown than before.
+    pub fn invalidate(&mut self) {
+        self.dirty = true;
+    }
+
+    fn prepare_cpu(&mut self, eye: Vec3, shows: impl Fn([i32; 3]) -> bool) -> UploadPlan {
         if !self.dirty && self.eye == Some(eye) {
             return UploadPlan::default();
         }
@@ -63,8 +68,11 @@ impl BlendedMeshes {
         self.dirty = false;
         if geometry_changed {
             self.vertices.clear();
-            self.vertices
-                .extend(self.chunks.values().flat_map(|quads| quads.iter().copied()));
+            for (key, quads) in &self.chunks {
+                if shows(*key) {
+                    self.vertices.extend_from_slice(quads);
+                }
+            }
             self.centers.clear();
             self.centers.extend(self.vertices.iter().map(|quad| {
                 (Vec3::from_array(quad[0].position) + Vec3::from_array(quad[2].position)) * 0.5
@@ -116,8 +124,9 @@ impl BlendedMeshes {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         eye: Vec3,
+        shows: impl Fn([i32; 3]) -> bool,
     ) -> PrepareStats {
-        let plan = self.prepare_cpu(eye);
+        let plan = self.prepare_cpu(eye, shows);
         let mut stats = PrepareStats {
             collect_ms: plan.collect_ms,
             sort_ms: plan.sort_ms,
@@ -257,6 +266,23 @@ mod tests {
     }
 
     #[test]
+    fn chunks_hidden_by_distant_terrain_are_left_out_until_they_show() {
+        let mut scene = BlendedMeshes::default();
+        let quad = [Vertex {
+            position: [1.0, 2.0, 3.0],
+            color: [0.5; 3],
+            opacity: 0.5,
+        }; 6];
+        scene.replace([0, 0, 0], &quad);
+        scene.replace([1, 0, 0], &quad);
+        scene.prepare_cpu(Vec3::ZERO, |key| key[0] == 0);
+        assert_eq!(scene.vertices.len(), 1);
+        scene.invalidate();
+        scene.prepare_cpu(Vec3::ZERO, |_| true);
+        assert_eq!(scene.vertices.len(), 2);
+    }
+
+    #[test]
     fn camera_motion_changes_only_indices_and_preserves_global_triangle_order() {
         let mut scene = BlendedMeshes::default();
         let quad = |x, tag| {
@@ -270,12 +296,12 @@ mod tests {
         // faces must retain canonical chunk/face order across camera changes.
         scene.replace([1, 0, 0], &quad(3.0, 3.0));
         scene.replace([0, 0, 0], &[quad(1.0, 1.0), quad(-1.0, 2.0)].concat());
-        let initial = scene.prepare_cpu(Vec3::ZERO);
+        let initial = scene.prepare_cpu(Vec3::ZERO, |_| true);
         assert!(initial.vertices && initial.indices);
         let resident = scene.vertices.clone();
         let address = scene.vertices.as_ptr();
         for eye in [Vec3::ZERO, Vec3::new(4.0, 0.0, 0.0), Vec3::ZERO] {
-            let plan = scene.prepare_cpu(eye);
+            let plan = scene.prepare_cpu(eye, |_| true);
             assert!(!plan.vertices, "moving the camera never rewrites geometry");
             assert!(scene.vertices == resident);
             assert_eq!(scene.vertices.as_ptr(), address);
@@ -291,7 +317,7 @@ mod tests {
                 "indexed triangles preserve exact global order"
             );
         }
-        let unchanged = scene.prepare_cpu(Vec3::ZERO);
+        let unchanged = scene.prepare_cpu(Vec3::ZERO, |_| true);
         assert!(!unchanged.vertices && !unchanged.indices);
     }
 
@@ -305,15 +331,15 @@ mod tests {
         }; 6];
         scene.replace([0, 0, 0], &quad);
         scene.replace([1, 0, 0], &quad);
-        scene.prepare_cpu(Vec3::ZERO);
+        scene.prepare_cpu(Vec3::ZERO, |_| true);
         assert_eq!(scene.indices.len(), 12);
         scene.replace([0, 0, 0], &[]);
-        let changed = scene.prepare_cpu(Vec3::ZERO);
+        let changed = scene.prepare_cpu(Vec3::ZERO, |_| true);
         assert!(changed.vertices && changed.indices);
         assert_eq!(scene.vertices.len(), 1);
         assert_eq!(scene.indices, (0..6).collect::<Vec<_>>());
         scene.replace([1, 0, 0], &[]);
-        scene.prepare_cpu(Vec3::ZERO);
+        scene.prepare_cpu(Vec3::ZERO, |_| true);
         assert!(scene.vertices.is_empty() && scene.indices.is_empty());
     }
 
@@ -344,7 +370,7 @@ mod tests {
         let mut scene = BlendedMeshes::default();
         scene.replace([0, 0, 0], &input.concat());
         for eye in [Vec3::ZERO, Vec3::new(-33.0, 12.0, 2048.0), Vec3::ZERO] {
-            scene.prepare_cpu(eye);
+            scene.prepare_cpu(eye, |_| true);
             let mut expected = input.clone();
             sort_quads(&mut expected, eye);
             let actual: Vec<_> = scene
@@ -365,7 +391,7 @@ mod tests {
         let input = fixture();
         let mut scene = BlendedMeshes::default();
         scene.replace([0, 0, 0], &input.concat());
-        scene.prepare_cpu(Vec3::ZERO);
+        scene.prepare_cpu(Vec3::ZERO, |_| true);
         let mut scratch = Vec::with_capacity(input.len());
         for round in 0..8 {
             let eye = Vec3::new(round as f32 * 9.0 + 1.0, 16.0, -32.0);
@@ -376,7 +402,7 @@ mod tests {
             } {
                 let start = std::time::Instant::now();
                 let bytes = if resident {
-                    let plan = scene.prepare_cpu(eye);
+                    let plan = scene.prepare_cpu(eye, |_| true);
                     assert!(!plan.vertices && plan.indices);
                     std::hint::black_box(&scene.indices);
                     scene.indices.len() * size_of::<u32>()
