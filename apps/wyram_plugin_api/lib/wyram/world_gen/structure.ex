@@ -3,8 +3,10 @@ defmodule Wyram.WorldGen.Structure do
   A seeded landmark built from connected parts, up to 512 blocks across.
 
   Structures cross chunk and region borders and are identical in every generation
-  order. Each one is turned to a random heading and sized within `scale`. They replace
-  terrain and water, so an `offset` below the ground buries parts that can be dug out.
+  order. Each one is turned to a random heading, sized within `scale`, and leans with the
+  ground around it. Places steeper than `max_slope` (rise over distance) stay empty.
+  Structures replace terrain and water, so an `offset` below the ground buries parts
+  that can be dug out.
   """
   alias Wyram.WorldGen.{Part, Schema}
 
@@ -12,6 +14,7 @@ defmodule Wyram.WorldGen.Structure do
             spacing: 512,
             density: 0.5,
             scale: {1.0, 1.0},
+            max_slope: 0.5,
             offset: 0,
             salt: 1,
             domain: :surface
@@ -50,7 +53,8 @@ defmodule Wyram.WorldGen.Structure do
   defp valid_placement?(value) do
     value.domain in [:surface, :island, :seabed] and Schema.integer?(value.spacing, 64, 4096) and
       Schema.number?(value.density, 0, 1) and Schema.integer?(value.offset, -256, 256) and
-      Schema.integer?(value.salt, 0, 4_294_967_295) and valid_scale?(value.scale)
+      Schema.integer?(value.salt, 0, 4_294_967_295) and valid_scale?(value.scale) and
+      Schema.number?(value.max_slope, 0, 1)
   end
 
   defp valid_scale?({low, high}),

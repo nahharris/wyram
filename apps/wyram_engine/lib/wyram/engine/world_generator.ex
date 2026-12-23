@@ -172,13 +172,15 @@ defmodule Wyram.Engine.WorldGenerator do
         Enum.find_index([:surface, :island], &(&1 == value.domain))}}
 
   defp structure(value, blocks) do
+    {smallest, largest} = value.scale
+
     parts =
       for {from, to, radius, block} <- Structure.segments(value),
           do: {floats(from), floats(to), floats(radius), handle(block, blocks)}
 
     {value.spacing, value.density / 1, value.salt,
      Enum.find_index([:surface, :island, :seabed], &(&1 == value.domain)), value.offset,
-     floats(value.scale), parts}
+     floats({smallest, largest, value.max_slope}), parts}
   end
 
   defp floats({a, b}), do: {a / 1, b / 1}

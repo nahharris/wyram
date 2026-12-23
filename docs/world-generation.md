@@ -84,7 +84,7 @@ A biome's `structures` are landmarks too large for features, up to 512 blocks ac
 alias Wyram.WorldGen.{Part, Structure}
 
 %Structure{
-  spacing: 512, density: 0.4, scale: {0.8, 1.3}, offset: -5, salt: 500,
+  spacing: 512, density: 0.4, scale: {0.8, 1.3}, max_slope: 0.4, offset: -5, salt: 500,
   parts: [
     # a spine that arches over the ground
     %Part{block: Blocks.Bone, from: {0, 14, -70}, via: {0, 44, 0}, to: {0, 12, 70}, radius: {4, 5}},
@@ -102,9 +102,9 @@ A part runs from `from` to `to` with a `radius`, or a `{start, finish}` pair tha
 
 `spacing` (64 to 4096) is the size of the grid square that holds at most one anchor, and `density` is the chance that it does. Each structure gets a random heading and a size within `scale` (0.25 to 2). `domain` is `:surface` for dry ground, `:island`, or `:seabed`. `offset` moves the structure vertically, so a negative value buries its lower parts for players to dig out. The bottom layer of the world always remains.
 
-Structures are rigid: they do not follow the ground, so one on a steep slope can overhang it. Reach parts below the anchor where that matters. A structure may extend at most 256 blocks, and no further than its spacing, from its anchor, and may have at most 1,024 segments (a bent part uses eight). A biome can have four structures with different salts. `Wyram.Engine.Native.structure_anchors/3` finds anchors in an area when testing content.
+On land and on the seabed, a structure leans with the average slope of the ground around it, and places steeper than `max_slope` (0 to 1, default 0.5) get none. It does not follow smaller hills and dips, so extend parts below the anchor where they should reach the ground. Structures on islands stay level. A structure may extend at most 256 blocks, and no further than its spacing, from its anchor, and may have at most 1,024 segments (a bent part uses eight). A biome can have four structures with different salts. `Wyram.Engine.Native.structure_anchors/3` finds anchors in an area when testing content.
 
-The first Wyram palette exercises ordinary trees, 48-block trees, boulders and island rocks. Crystal placement is wired as a native primitive, with crystal materials and specific biome distribution left to future content. Jungle density, different deserts, snow, volcanic materials and their transitions are also content work ahead.
+The first Wyram palette exercises ordinary trees, 48-block trees, boulders, island rocks and one colossal skeleton about 300 blocks long. The skeleton validates structures and is not settled content; the default seed places one about 160 blocks from the start, near X=731, Z=824. Crystal placement is wired as a native primitive, with crystal materials and specific biome distribution left to future content. Jungle density, different deserts, snow, volcanic materials and their transitions are also content work ahead.
 
 ## Bounds, streaming and spawning
 

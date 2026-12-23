@@ -1,6 +1,6 @@
 //! Structures larger than chunks and regions. Every query derives the same placement
 //! from the seed, so no chunk depends on another having been generated first.
-use super::{Generator, Structure, noise};
+use super::{Column, Generator, Structure, noise};
 use crate::BLOCK_COUNT;
 
 #[derive(Clone, Copy)]
@@ -42,7 +42,8 @@ pub struct Instance {
     parts: Vec<Placed>,
 }
 impl Instance {
-    fn new(structure: &Structure, anchor: [i32; 3], hash: u64) -> Self {
+    fn new(structure: &Structure, site: Site, hash: u64) -> Self {
+        let Site { anchor, slope } = site;
         let random = |n| noise::unit(noise::hash(hash, n, 0, 0));
         let scale = structure.scale[0] + (structure.scale[1] - structure.scale[0]) * random(3);
         // A normalized vector turns the structure without platform-dependent trigonometry.
@@ -54,10 +55,11 @@ impl Instance {
             (1.0, 0.0)
         };
         let place = |[x, y, z]: [f64; 3]| {
+            let (dx, dz) = ((x * cos - z * sin) * scale, (x * sin + z * cos) * scale);
             [
-                f64::from(anchor[0]) + 0.5 + (x * cos - z * sin) * scale,
-                f64::from(anchor[1] + structure.offset) + y * scale,
-                f64::from(anchor[2]) + 0.5 + (x * sin + z * cos) * scale,
+                f64::from(anchor[0]) + 0.5 + dx,
+                f64::from(anchor[1] + structure.offset) + y * scale + slope[0] * dx + slope[1] * dz,
+                f64::from(anchor[2]) + 0.5 + dz,
             ]
         };
         let parts = structure
@@ -99,13 +101,58 @@ impl Instance {
     }
 }
 
-/// Calls `visit` with the anchor of every structure that can reach the area.
+/// Where a structure stands, and how much the ground rises there along X and Z.
+#[derive(Clone, Copy)]
+struct Site {
+    anchor: [i32; 3],
+    slope: [f64; 2],
+}
+impl Site {
+    /// Fits a plane to the ground around the anchor. Floating islands end too abruptly
+    /// for that, so structures stay level on them.
+    fn find(g: &Generator, structure: &Structure, x: i32, z: i32, column: &Column) -> Option<Self> {
+        let level = g.settings.sea_level;
+        let ground = match structure.domain {
+            0 if column.height > level => column.height,
+            1 => {
+                let anchor = [x, column.island?.1 + 1, z];
+                return Some(Self {
+                    anchor,
+                    slope: [0.0; 2],
+                });
+            }
+            2 if column.height < level => column.height,
+            _ => return None,
+        };
+        let far = (structure.reach() * 0.6).max(1.0) as i32;
+        let near = (far * 7 / 10).max(1);
+        let ring = [(far, 0), (0, far), (near, near), (near, -near)];
+        let (mut total, mut rise, mut run) = (f64::from(ground), [0.0; 2], 0.0);
+        for (dx, dz) in ring {
+            let ahead = f64::from(g.column(x + dx, z + dz).height);
+            let behind = f64::from(g.column(x - dx, z - dz).height);
+            total += ahead + behind;
+            rise[0] += (ahead - behind) * f64::from(dx);
+            rise[1] += (ahead - behind) * f64::from(dz);
+            // The ring is symmetric, so both axes have the same total.
+            run += f64::from(dx * dx + dz * dz);
+        }
+        let slope = rise.map(|r| r / run);
+        let steepness = (slope[0] * slope[0] + slope[1] * slope[1]).sqrt();
+        (steepness <= structure.max_slope).then(|| Self {
+            anchor: [x, (total / 9.0).round() as i32 + 1, z],
+            slope,
+        })
+    }
+}
+
+/// Calls `visit` with the site of every structure that can reach the area.
 fn anchors<'a>(
     g: &'a Generator,
     min: [i32; 2],
     max: [i32; 2],
     margin: impl Fn(&Structure) -> i32,
-    mut visit: impl FnMut(&'a Structure, [i32; 3], u64),
+    mut visit: impl FnMut(&'a Structure, Site, u64),
 ) {
     for (biome, b) in g.settings.biomes.iter().enumerate() {
         for structure in &b.structures {
@@ -123,14 +170,11 @@ fn anchors<'a>(
                         continue;
                     }
                     let column = g.column(x, z);
-                    let ground = match structure.domain {
-                        0 if column.height > g.settings.sea_level => Some(column.height),
-                        1 => column.island.map(|(_, top)| top),
-                        2 if column.height < g.settings.sea_level => Some(column.height),
-                        _ => None,
-                    };
-                    if let Some(ground) = ground.filter(|_| column.biome == biome) {
-                        visit(structure, [x, ground + 1, z], hash);
+                    if column.biome != biome {
+                        continue;
+                    }
+                    if let Some(site) = Site::find(g, structure, x, z, &column) {
+                        visit(structure, site, hash);
                     }
                 }
             }
@@ -142,8 +186,8 @@ pub fn instances(g: &Generator, min: [i32; 3], max: [i32; 3]) -> Vec<Instance> {
     let mut out = vec![];
     let margin = |structure: &Structure| structure.reach().ceil() as i32 + 1;
     let area = ([min[0], min[2]], [max[0], max[2]]);
-    anchors(g, area.0, area.1, margin, |structure, anchor, hash| {
-        let instance = Instance::new(structure, anchor, hash);
+    anchors(g, area.0, area.1, margin, |structure, site, hash| {
+        let instance = Instance::new(structure, site, hash);
         if instance.touches(min, max) {
             out.push(instance);
         }
@@ -154,7 +198,7 @@ pub fn instances(g: &Generator, min: [i32; 3], max: [i32; 3]) -> Vec<Instance> {
 /// Anchors inside a horizontal area.
 pub fn anchors_in(g: &Generator, min: [i32; 2], max: [i32; 2]) -> Vec<[i32; 3]> {
     let mut out = vec![];
-    anchors(g, min, max, |_| 0, |_, anchor, _| out.push(anchor));
+    anchors(g, min, max, |_| 0, |_, site, _| out.push(site.anchor));
     out
 }
 
