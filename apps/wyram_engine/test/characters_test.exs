@@ -50,6 +50,26 @@ defmodule Wyram.Engine.CharactersTest do
     assert_in_delta teleported.z, 10.0, 1.0e-9
   end
 
+  test "the simulation keeps its fixed rate in real time" do
+    collision = fn queries ->
+      {:ok, Enum.map(queries, fn {at, _, _, _} -> {at, {false, false, false}, false} end)}
+    end
+
+    pid =
+      start_supervised!(
+        {Characters,
+         name: nil, profile: Profile.default(), collision: collision, publish: fn _ -> :ok end}
+      )
+
+    Characters.connect(pid)
+    first = Characters.snapshot(pid).sequence
+    started = System.monotonic_time(:microsecond)
+    Process.sleep(1_500)
+    ticks = Characters.snapshot(pid).sequence - first
+    elapsed_ms = (System.monotonic_time(:microsecond) - started) / 1000
+    assert_in_delta ticks, elapsed_ms / 20, 5
+  end
+
   test "expired input clears crawl intent and permits standing when clearance is available" do
     collision = fn queries ->
       {:ok,

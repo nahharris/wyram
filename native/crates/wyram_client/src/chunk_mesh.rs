@@ -84,6 +84,7 @@ pub fn build(
                         descriptors.get(&adjacent).copied().unwrap_or_default();
                     if adjacent == 0
                         || adjacent_descriptor.height < 1.0
+                        || adjacent_descriptor.liquid != 0
                         || (adjacent != material && adjacent_descriptor.opacity < 255)
                     {
                         mask[j * CHUNK_SIDE + i] = material;
@@ -191,7 +192,14 @@ fn build_liquids(
                         .copied()
                         .unwrap_or([255, 0, 255])
                         .map(|c| f32::from(c) / 255.0 * shade);
-                    for corner in [0, 1, 2, 0, 2, 3] {
+                    // Opaque liquids are back-face culled; add the inside so a submerged
+                    // camera sees the liquid instead of looking out through it.
+                    let order: &[usize] = if d.opacity == 255 {
+                        &[0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]
+                    } else {
+                        &[0, 1, 2, 0, 2, 3]
+                    };
+                    for &corner in order {
                         let c = corners[corner];
                         vertices.push(Vertex {
                             position: [

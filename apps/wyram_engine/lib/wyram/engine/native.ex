@@ -45,6 +45,10 @@ defmodule Wyram.Engine.Native do
           {:ok, [Wyram.Character.State.result()]} | {:error, String.t()}
   def sweep_bodies(chunks, queries), do: sweep_bodies(chunks, queries, [])
   def sweep_bodies(_chunks, _queries, _noncolliding), do: :erlang.nif_error(:nif_not_loaded)
+  @doc "Requests 1 ms OS timers until the returned reference is garbage collected."
+  @spec raise_timer_resolution() :: reference()
+  def raise_timer_resolution, do: :erlang.nif_error(:nif_not_loaded)
+
   @spec watch_process(non_neg_integer()) :: {:ok, reference()} | {:error, String.t()}
   def watch_process(_pid), do: :erlang.nif_error(:nif_not_loaded)
   @spec process_status(reference()) :: {:ok, nil | non_neg_integer()} | {:error, String.t()}

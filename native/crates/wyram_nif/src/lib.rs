@@ -1,4 +1,5 @@
 mod process_watch;
+mod timer_resolution;
 mod worldgen;
 
 use rustler::{Binary, Env, OwnedBinary};

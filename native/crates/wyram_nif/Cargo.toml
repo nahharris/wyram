@@ -12,4 +12,4 @@ rustler = "0.38.0"
 wyram_core.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_Threading"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Media", "Win32_System_Threading"] }
