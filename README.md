@@ -6,7 +6,7 @@ The intended game is a sandbox about dwarves inhabiting a dangerous fantasy worl
 
 The current slice supports procedural terrain, walking/running, sneaking, crawling, jumping, climbing, floor/wall sliding, rolling, original animated characters and external cameras, alongside block editing and save/load. Water and lava have persistent sources, falling and horizontal flow, and source-removal drainage. Water is transparent; lava is emissive and flows more slowly. It is Windows-first. Swimming, fluid contact damage, mixing reactions, textures, lighting propagation and the full benchmark targets remain upcoming work.
 
-Wyram's generation foundation uses a 512-block world from Y=-192 to 319 with ocean level Y=0. Continuous terrain and climate fields drive continents, mountains, caves and floating islands; `defbiome` provides the wiring for future specialized and transition biomes. The initial wilderness includes trees and boulders. See [world generation](docs/world-generation.md) for authoring, bounds and save compatibility. This generator requires a fresh Wyram world; use a separate `WYRAM_DATA_DIR` to preserve old terrain saves.
+Wyram's generation foundation uses a 512-block world from Y=-192 to 319 with ocean level Y=0. Continuous terrain and climate fields drive continents, mountains, caves and floating islands; `defbiome` provides the wiring for future specialized and transition biomes. The initial wilderness includes trees and boulders. See [world generation](docs/world-generation.md) for authoring, bounds and save compatibility. Saved worlds keep the terrain settings they were created with. Run `mise run dev -- -World <name>` to play another world, optionally with `-Seed <number>`.
 
 ## Windows development
 

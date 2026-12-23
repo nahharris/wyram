@@ -1,4 +1,4 @@
-param([ValidateSet('dev','perf')][string]$Profile = 'dev')
+param([ValidateSet('dev','perf')][string]$Profile = 'dev', [string]$World, [string]$Seed)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'development-plugin.ps1')
@@ -8,8 +8,12 @@ if ($LASTEXITCODE -ne 0) { throw 'Native client build failed' }
 $data = if ($env:WYRAM_DATA_DIR) { $env:WYRAM_DATA_DIR } else { Join-Path $env:LOCALAPPDATA 'Wyram' }
 $previousClient = $env:WYRAM_CLIENT
 $previousErlOptions = $env:ELIXIR_ERL_OPTIONS
+$previousWorld = $env:WYRAM_WORLD
+$previousSeed = $env:WYRAM_SEED
 $gameExitCode = 0
 try {
+  if ($World) { $env:WYRAM_WORLD = $World }
+  if ($Seed) { $env:WYRAM_SEED = $Seed }
   # No BEAM console reader/break menu: the parent shell owns terminal input.
   $env:ELIXIR_ERL_OPTIONS = "$previousErlOptions -noinput +B d"
   $output = if ($Profile -eq 'dev') { 'debug' } else { $Profile }
@@ -21,6 +25,8 @@ try {
 } finally {
   $env:WYRAM_CLIENT = $previousClient
   $env:ELIXIR_ERL_OPTIONS = $previousErlOptions
+  $env:WYRAM_WORLD = $previousWorld
+  $env:WYRAM_SEED = $previousSeed
 }
 if ($gameExitCode -ne 0) {
   [Console]::Error.WriteLine("Game exited with status $gameExitCode")

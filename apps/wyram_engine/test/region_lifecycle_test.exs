@@ -1,6 +1,6 @@
 defmodule Wyram.Engine.RegionLifecycleTest do
   use ExUnit.Case, async: false
-  alias Wyram.Engine.{PluginManager, World}
+  alias Wyram.Engine.{Paths, PluginManager, RegionSave, World}
 
   # Two checks: the first only notices that the region was used since the last one.
   defp check_idle(pid), do: for(_ <- 1..2, do: send(pid, :idle_check))
@@ -8,23 +8,91 @@ defmodule Wyram.Engine.RegionLifecycleTest do
   test "an idle region unloads and its edits survive in the next owner" do
     prism = PluginManager.blocks()["test_addon:prism"]
     assert {:ok, revision} = World.set_block(8_000, 90, 8_000, prism)
+    assert :ok = World.save()
     pid = World.region_pid(500, 500)
     monitor = Process.monitor(pid)
     check_idle(pid)
-    assert_receive {:DOWN, ^monitor, :process, ^pid, :normal}
+    assert_receive {:DOWN, ^monitor, :process, ^pid, :normal}, 5_000
     assert World.get_block(8_000, 90, 8_000) == prism
     assert World.get_chunk(500, 5, 500).revision == revision
     assert World.region_pid(500, 500) != pid
   end
 
-  test "only a region that unloaded cleanly reopens without rechecking its liquids" do
+  defp save_path(region),
+    do: RegionSave.path(Path.join(Paths.data_dir(), "worlds/default"), region)
+
+  test "edits reach the disk in one background write soon after they are made" do
+    prism = PluginManager.blocks()["test_addon:prism"]
+    path = save_path({150, 150})
+    for x <- 0..9, do: {:ok, _} = World.set_block(9_600 + x, 90, 9_600, prism)
+    refute File.exists?(path)
+    assert eventually(fn -> File.exists?(path) end)
+    assert {:ok, %{chunks: chunks, clean: false}} = RegionSave.read(path)
+    assert %{{600, 5, 600} => %{revision: 10}} = chunks
+    assert map_size(chunks) == 1
+  end
+
+  test "a region that closes in order records that its liquids are settled" do
+    prism = PluginManager.blocks()["test_addon:prism"]
+    {:ok, _} = World.set_block(9_280, 90, 9_280, prism)
+    assert :ok = World.save()
+    assert {:ok, %{clean: false}} = RegionSave.read(save_path({145, 145}))
     pid = World.region_pid(580, 580)
-    assert {_, false} = World.open_region({145, 145})
     monitor = Process.monitor(pid)
     check_idle(pid)
-    assert_receive {:DOWN, ^monitor, :process, ^pid, :normal}
-    assert {_, true} = World.open_region({145, 145})
-    assert {_, false} = World.open_region({145, 145})
+    assert_receive {:DOWN, ^monitor, :process, ^pid, :normal}, 5_000
+    assert {:ok, %{clean: true, pending: []}} = RegionSave.read(save_path({145, 145}))
+  end
+
+  test "liquid work that is waiting survives an orderly stop" do
+    position = {155 * 64, 0, 155 * 64}
+    due = System.monotonic_time(:millisecond) + 3_600_000
+    World.schedule_liquids([position], due)
+    pid = World.region_pid(620, 620)
+    :ok = DynamicSupervisor.terminate_child(Wyram.Engine.RegionSupervisor, pid)
+
+    assert {:ok, %{pending: [^position], clean: true}} =
+             RegionSave.read(save_path({155, 155}))
+
+    World.region_pid(620, 620)
+    late = System.monotonic_time(:millisecond) + 60_000
+
+    assert eventually(fn ->
+             {found, _} = World.liquid_frontier({155, 155}, late, 64)
+             position in found
+           end)
+  end
+
+  test "a damaged region file is set aside and the region stays playable" do
+    path = save_path({160, 160})
+    File.mkdir_p!(Path.dirname(path))
+    File.write!(path, "damaged")
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        assert World.get_block(10_240, 0, 10_240) ==
+                 PluginManager.blocks()["test_terrain:slate"]
+      end)
+
+    assert log =~ "r.160.160.bin"
+    refute File.exists?(path)
+    assert [name] = Enum.filter(File.ls!(Path.dirname(path)), &(&1 =~ "r.160.160.bin.damaged-"))
+    kept = Path.join(Path.dirname(path), name)
+    assert File.read!(kept) == "damaged"
+  end
+
+  defp eventually(check, attempts \\ 300) do
+    cond do
+      check.() ->
+        true
+
+      attempts == 0 ->
+        false
+
+      true ->
+        Process.sleep(10)
+        eventually(check, attempts - 1)
+    end
   end
 
   test "a region in use stays loaded" do

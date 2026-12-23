@@ -85,8 +85,21 @@ Generated ocean cells are stable source blocks. They do not enqueue entire ocean
 
 ## Persistence and inspection
 
-Saved edits use format 2, with the saved seed and a fingerprint of normalized generation settings and logical references. The fingerprint includes the native algorithm version and ignores the default seed, so an existing world's saved seed remains authoritative. A changed pipeline fails with `incompatible_save` instead of silently regenerating different terrain around edited chunks. Format 1 worlds remain readable with the legacy generator; old Wyram terrain saves are not automatically migrated to this new generator. Use a separate data directory for previewing it.
+Each world has a directory, `worlds/<name>`, in the game data directory. `world.json` (format 3) records the seed, the complete resolved generation settings with the name of the native algorithm, the plugin versions and the numeric handle of every block name. `regions/r.<x>.<z>.bin` holds the edited chunks of one region. Nothing is written until the first edit, so an unedited world follows changes to the game's generation.
+
+An edited world always uses its own saved settings. Changing biomes, relief or other settings, or the game's default seed, affects new worlds only; terrain around existing edits never changes. Start a new world to see new generation:
+
+```powershell
+mise run dev -- -World mountains            # a seed derived from the name
+mise run dev -- -World mountains2 -Seed 41  # a chosen seed
+```
+
+`WYRAM_WORLD` and `WYRAM_SEED` do the same for other launch methods; names use letters, digits, `-` and `_`. The world without a name is `default`.
+
+A world needs its native algorithm, every block name it uses, and its plugins at the saved version or newer. If one is missing, the game logs the reason, leaves that world unchanged and plays the next free name instead (`default-2`, and so on). Damaged world metadata stops the game with an error, and a damaged region file is renamed and logged rather than overwritten. When native code would generate different terrain from the same settings, give the algorithm a new name in `Wyram.Engine.WorldGenerator`, and keep the old implementation only if its worlds should keep opening.
+
+Older versions kept one world in `worlds/world.json`. A format 2 file made with the current settings is imported into `default` once; any other file is reported and left unchanged.
 
 `mise exec -- mix run scripts/worldgen-atlas.exs` exports a 256 by 256 sample of actual generation fields over an 8192-block square, plus a measured generation time for the full-height residency window. Output defaults to `.tools/worldgen-atlas.json`; pass an output path as the script argument to change it. Select Wyram in a clean `WYRAM_DATA_DIR` containing its package, and use a missing `WYRAM_CLIENT` path for a headless run. Generated outputs stay out of source control.
 
-Tests cover the coordinate datum, finite bounds, negative coordinates, independent seed streams, normalized biome weights, chunk-order/seam consistency, optional grounded feature support and overhangs across boundaries, sampled buildable patches and rugged relief, cave disabling, dry-land spawning, compiled block reference ownership, native batch validation, liquid behavior, and save identity/seed restoration.
+Tests cover the coordinate datum, finite bounds, negative coordinates, independent seed streams, normalized biome weights, chunk-order/seam consistency, optional grounded feature support and overhangs across boundaries, sampled buildable patches and rugged relief, cave disabling, dry-land spawning, compiled block reference ownership, native batch validation, liquid behavior, and reopening saved seeds and settings.

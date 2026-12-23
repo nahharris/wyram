@@ -3,6 +3,7 @@ _build/
 deps/
 .elixir_ls/
 .fetch/
+apps/*/tmp/
 native/target/
 apps/wyram_engine/priv/native/
 target/

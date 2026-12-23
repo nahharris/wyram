@@ -1,7 +1,7 @@
 defmodule Wyram.Engine.WorldTest do
   use ExUnit.Case, async: false
 
-  alias Wyram.Engine.{Native, Paths, PluginManager, World}
+  alias Wyram.Engine.{Native, Paths, PluginManager, RegionSave, World}
 
   test "coordinates outside the native range never create region owners" do
     count = Registry.count(Wyram.Engine.RegionRegistry)
@@ -118,15 +118,17 @@ defmodule Wyram.Engine.WorldTest do
     assert {:ok, revision} = World.set_block(x, y, z, 0)
     assert World.get_block(x, y, z) == 0
     assert World.get_chunk(-100, 3, -100).revision == revision
-    assert File.exists?(Path.join(Paths.data_dir(), "worlds/world.json"))
     assert {:ok, ^old} = Native.read_block(chunk.data, 0, 7, 0)
 
     assert {:ok, next_revision} = World.set_block(x, y, z, old)
     assert next_revision == revision + 1
     assert World.get_block(x, y, z) == old
 
-    assert {:ok, reloaded} = World.init(directory: Path.join(Paths.data_dir(), "worlds"))
-    assert reloaded.edited[{-100, 3, -100}].revision == next_revision
+    assert :ok = World.save()
+    world = Path.join(Paths.data_dir(), "worlds/default")
+    assert File.exists?(Path.join(world, "world.json"))
+    assert {:ok, saved} = RegionSave.read(RegionSave.path(world, {-25, -25}))
+    assert saved.chunks[{-100, 3, -100}].revision == next_revision
   end
 
   test "regions have separate owners and reload durable edits after a restart" do

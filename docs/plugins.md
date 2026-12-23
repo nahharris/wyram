@@ -131,7 +131,7 @@ end
 
 Supported nested world-generation structs are `Feature`, `Field`, `Carver`, `Islands`, and `Terrain`. Literal `Wyram.Units.pixels/1` and `blocks/1,2` computations are allowed. Arbitrary calls, variables, and anonymous functions are rejected in data bodies.
 
-`shaping:` selects landscape tuning; biomes select surface, soil, rock, and water blocks. Named shaping declarations are useful for reusable custom settings. Omit `shaping:` to use defaults. The compiler lowers this field to the existing generation contract's `terrain` field, preserving generation settings and save identity.
+`shaping:` selects landscape tuning; biomes select surface, soil, rock, and water blocks. Named shaping declarations are useful for reusable custom settings. Omit `shaping:` to use defaults. The compiler lowers this field to the existing generation contract's `terrain` field, preserving generation settings.
 
 Procedural models use an explicit build-time extension:
 
@@ -195,9 +195,9 @@ end
 
 Placement creates a persistent source. Supply falls downward at full height; supported cells spread horizontally with diminishing levels up to `max_level`. Horizontal level `n` has height `(max_level + 1 - n) / (max_level + 1)` blocks. Flowing cells drain without supply. Sources remain until edited; there is no automatic source creation. Solid blocks and other liquid sources cannot be replaced by flow. Different liquids do not react in this foundation.
 
-The registry allocates one source handle plus `max_level` horizontal handles and one falling handle per liquid. Saves retain logical names such as `wyram:water`, `wyram:water#flow_1`, and `wyram:water#falling`; numeric handles remain engine-owned. Only declared sources appear in placement selection. Internal variants cannot be placed through ordinary world edits. Existing saved mappings retain their handles; removed variants or exhausted capacity fail startup.
+The registry allocates one source handle plus `max_level` horizontal handles and one falling handle per liquid. Saves retain logical names such as `wyram:water`, `wyram:water#flow_1`, and `wyram:water#falling`; numeric handles remain engine-owned. Only declared sources appear in placement selection. Internal variants cannot be placed through ordinary world edits. Existing saved mappings retain their handles; a world whose variants were removed is left unopened, and exhausted capacity fails startup.
 
-Region actors own packed cells and deduplicated pending positions. A coordinator samples immutable neighborhoods and requests conditional chunk batches, processing at most eight regions and 64 cells per region per 100 ms tick. Regions validate expected cell handles, persist each changed chunk, and publish one revisioned chunk message. Pending work resumes by scanning liquid cells after an owner or coordinator restart. Cross-region flow uses snapshots and conditional writes without cyclic owner calls; conflicting player edits win and cause reevaluation. Busy worlds may advance flow more slowly than the configured minimum interval.
+Region actors own packed cells and deduplicated pending positions. A coordinator samples immutable neighborhoods and requests conditional chunk batches, processing at most eight regions and 64 cells per region per 100 ms tick. Regions validate expected cell handles, record each changed chunk for the next save, and publish one revisioned chunk message. Pending work is saved with the region; after a crash or coordinator restart it is found again by scanning liquid cells. Cross-region flow uses snapshots and conditional writes without cyclic owner calls; conflicting player edits win and cause reevaluation. Busy worlds may advance flow more slowly than the configured minimum interval.
 
 Water uses seven levels and a 200 ms interval with transparent blue surfaces. Lava uses three levels and an 800 ms interval with emissive orange surfaces. Both remain selectable and noncolliding. Swimming, buoyancy, damage, mixing reactions, and propagated lighting are later systems. World generation can place sources using their public block references once its terrain API supports authored generators.
 
@@ -227,4 +227,4 @@ Flight is an opt-in public profile capability: `fly_enabled` defaults to `false`
 
 The engine sends models in a client initialization batch and character snapshots carry model IDs and approved movement state. Native animation retargets semantic roles. Character physics remains independent of presentation, and no game plugin imports engine internals.
 
-Valid saved logical IDs retain their numeric handles when new content is added. Invalid, duplicate, unknown, or exhausted mappings fail rather than reinterpreting saved cells. Saves also retain required plugin release versions. The remaining capability phases are tracked in [plugin-framework-plan.md](plugin-framework-plan.md).
+Valid saved logical IDs retain their numeric handles when new content is added. Invalid, duplicate, unknown, or exhausted mappings are never reinterpreted. Saves also retain the plugin release versions they need; see [world compatibility](world-generation.md#persistence-and-inspection). The remaining capability phases are tracked in [plugin-framework-plan.md](plugin-framework-plan.md).

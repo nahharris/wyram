@@ -1,4 +1,4 @@
-alias Wyram.Engine.{Native, PluginManager, World}
+alias Wyram.Engine.{Native, PluginManager, RegionSave, World}
 
 blocks = PluginManager.placeable()
 water = Map.fetch!(blocks, "wyram:water")
@@ -92,6 +92,7 @@ true = World.get_block(65, 80, 500) == lava
 {:ok, _} = World.set_block(65, 80, 500, 0)
 true = wait.(fn -> Enum.all?(61..66, &(World.get_block(&1, 80, 500) == 0)) end)
 
-{:ok, saved} = World.init(directory: Path.join(System.fetch_env!("WYRAM_DATA_DIR"), "worlds"))
-true = map_size(saved.edited) > 0
+:ok = World.save()
+{:ok, saved} = RegionSave.read(RegionSave.path(World.directory(), {1, 7}))
+true = map_size(saved.chunks) > 0
 IO.puts("Liquid source, falling, region boundary, collision, restart and drainage smoke passed")

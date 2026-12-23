@@ -16,8 +16,11 @@ defmodule Wyram.Engine.WorldGenTest do
     assert ceiling == :binary.copy(<<0>>, 8192)
     assert {:ok, columns} = Native.sample_world(context.resource, [{0, 0}, {-4096, 2048}])
     assert Enum.all?(columns, &(length(&1.climate) == 6 and Enum.sum(&1.weights) == 1.0))
-    assert WorldGenerator.identity(config) == WorldGenerator.identity(%{config | seed: 7})
-    refute WorldGenerator.identity(config) == WorldGenerator.identity(%{config | relief: 80})
+    blocks = %{"game:stone" => 42, "game:water" => 17}
+    described = WorldGenerator.describe(config, nil, blocks)
+    assert described == WorldGenerator.describe(%{config | seed: 7}, nil, blocks)
+    refute described == WorldGenerator.describe(%{config | relief: 80}, nil, blocks)
+    assert {:error, _} = WorldGenerator.open(%{described | algorithm: "unknown"}, 1)
   end
 
   test "native decoder rejects invalid field counts and oversized generation batches" do

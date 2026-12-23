@@ -1,8 +1,23 @@
 defmodule Wyram.Engine.WorldGenerator do
-  @moduledoc "Compiles public generation data into one shared immutable native resource."
+  @moduledoc """
+  Compiles public generation data into one shared immutable native resource.
+
+  A description contains everything a world needs to regenerate its terrain. Change
+  the algorithm name whenever native code would turn the same settings into different
+  terrain, and keep opening older names for as long as their worlds should load.
+  """
   alias Wyram.Block.Ref
   alias Wyram.Engine.Native
   alias Wyram.WorldGen.{Biome, Config}
+  @layers "layers-1"
+  @density "density-2"
+
+  @type description :: %{
+          algorithm: String.t(),
+          bounds: {integer(), integer()},
+          settings: [pos_integer()] | map()
+        }
+
   @field_order [:continentalness, :erosion, :tectonics, :temperature, :humidity, :detail]
 
   def normalize(nil), do: nil
@@ -16,9 +31,10 @@ defmodule Wyram.Engine.WorldGenerator do
     %{config | biomes: biomes}
   end
 
-  def identity(nil), do: "legacy-v1"
+  @doc "Fingerprint that single-file saves used in place of the settings themselves."
+  def legacy_identity(nil), do: "legacy-v1"
 
-  def identity(config) do
+  def legacy_identity(config) do
     config
     |> normalize()
     |> Map.from_struct()
@@ -28,22 +44,35 @@ defmodule Wyram.Engine.WorldGenerator do
     |> Base.encode16(case: :lower)
   end
 
-  def compile(nil, seed, palette, _blocks),
-    do:
-      {:ok,
-       %{resource: nil, seed: seed, palette: palette, bounds: {0, 511}, identity: identity(nil)}}
+  def compile(config, seed, palette, blocks),
+    do: config |> describe(palette, blocks) |> open(seed)
 
-  def compile(config, seed, _palette, blocks) do
-    with {:ok, resource} <- Native.compile_generator(seed, wire(normalize(config), blocks)) do
-      {:ok,
-       %{
-         resource: resource,
-         seed: seed,
-         bounds: Config.bounds(config),
-         identity: identity(config)
-       }}
-    end
+  @doc "Resolved settings for new terrain, independent of later plugin changes."
+  @spec describe(Config.t() | nil, [pos_integer()] | nil, map()) :: description()
+  def describe(nil, palette, _blocks),
+    do: %{algorithm: @layers, bounds: {0, 511}, settings: palette}
+
+  def describe(config, _palette, blocks) do
+    %{
+      algorithm: @density,
+      bounds: Config.bounds(config),
+      settings: config |> normalize() |> wire(blocks)
+    }
   end
+
+  @spec supported?(String.t()) :: boolean()
+  def supported?(algorithm), do: algorithm in [@layers, @density]
+
+  @spec open(description(), non_neg_integer()) :: {:ok, map()} | {:error, term()}
+  def open(%{algorithm: @layers, bounds: bounds, settings: palette}, seed),
+    do: {:ok, %{resource: nil, seed: seed, palette: palette, bounds: bounds}}
+
+  def open(%{algorithm: @density, bounds: bounds, settings: settings}, seed) do
+    with {:ok, resource} <- Native.compile_generator(seed, settings),
+         do: {:ok, %{resource: resource, seed: seed, bounds: bounds}}
+  end
+
+  def open(%{algorithm: algorithm}, _seed), do: {:error, {:unsupported_generator, algorithm}}
 
   def chunks(%{resource: nil} = context, keys) do
     Enum.map(keys, fn {x, y, z} = key ->

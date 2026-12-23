@@ -21,9 +21,10 @@ defmodule Wyram.Engine.Application do
     children = [
       {PluginManager, directory: Path.join(data_dir, "plugins")},
       {Registry, keys: :unique, name: Wyram.Engine.RegionRegistry},
-      {DynamicSupervisor, strategy: :one_for_one, name: Wyram.Engine.RegionSupervisor},
       {Task.Supervisor, name: Wyram.Engine.StreamSupervisor},
-      {World, directory: Path.join(data_dir, "worlds")},
+      {World, []},
+      # Regions save while they stop, so everything they need starts before them.
+      {DynamicSupervisor, strategy: :one_for_one, name: Wyram.Engine.RegionSupervisor},
       {LiquidSimulation, []},
       {Characters, []},
       ClientPort

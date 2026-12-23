@@ -1,16 +1,23 @@
 defmodule Wyram.Engine.PluginManager do
-  @moduledoc "Validates compiled plugin catalogs and loads their trusted BEAM modules at startup."
+  @moduledoc """
+  Validates compiled plugin catalogs and loads their trusted BEAM modules at startup.
+
+  It also chooses the world to play, because a saved world fixes the numeric block IDs
+  that the catalogs are registered with.
+  """
   use GenServer
+  require Logger
   import Bitwise
 
   alias Wyram.Character.Model
-  alias Wyram.Engine.PluginCatalog
+  alias Wyram.Engine.{PluginCatalog, WorldSave}
   alias Wyram.Plugin.ModuleName
 
   @max_package_bytes 16 * 1024 * 1024
   @max_files 128
   @max_beam_atoms 100_000
   @atom_limit_reserve 10_000
+  @default_seed 2026
   @catalog_schema_modules [
     Wyram.Block.Ref,
     Wyram.Capability.Collision,
@@ -77,6 +84,15 @@ defmodule Wyram.Engine.PluginManager do
   @spec player_profile() :: map()
   def player_profile, do: GenServer.call(__MODULE__, :player_profile)
 
+  @doc "The chosen world: name, directory, metadata to play with and metadata on disk."
+  @spec world() :: %{
+          name: String.t(),
+          directory: Path.t(),
+          metadata: WorldSave.metadata(),
+          saved: WorldSave.metadata() | nil
+        }
+  def world, do: GenServer.call(__MODULE__, :world)
+
   def character_definitions, do: GenServer.call(__MODULE__, :character_definitions)
   def character_models, do: GenServer.call(__MODULE__, :character_models)
 
@@ -97,11 +113,11 @@ defmodule Wyram.Engine.PluginManager do
     game = Keyword.get(options, :game) || System.get_env("WYRAM_GAME_PLUGIN")
 
     with {:ok, packages} <- scan(directory),
-         {:ok, saved_ids} <- saved_block_ids(directory),
-         {:ok, registry} <- PluginCatalog.build(packages, game: game, saved_block_ids: saved_ids),
+         {:ok, registry, world} <- select_world(directory, options, packages, game),
          :ok <- validate_load_collisions(packages),
          :ok <- load_packages(packages, registry.package_order) do
-      {:ok, Map.delete(registry, :package_order)}
+      Logger.info("Playing world #{world.name} with seed #{world.metadata.seed}")
+      {:ok, registry |> Map.delete(:package_order) |> Map.put(:world, world)}
     else
       {:error, reason} -> {:stop, reason}
     end
@@ -120,6 +136,7 @@ defmodule Wyram.Engine.PluginManager do
 
   def handle_call(:spawn_policy, _from, state), do: {:reply, state.spawn_policy, state}
   def handle_call(:worldgen, _from, state), do: {:reply, state.worldgen, state}
+  def handle_call(:world, _from, state), do: {:reply, state.world, state}
   def handle_call(:blocks, _from, state), do: {:reply, state.blocks, state}
   def handle_call(:liquids, _from, state), do: {:reply, state.liquids, state}
   def handle_call(:render, _from, state), do: {:reply, state.render, state}
@@ -546,23 +563,41 @@ defmodule Wyram.Engine.PluginManager do
     end)
   end
 
-  defp saved_block_ids(directory) do
-    path = directory |> Path.dirname() |> Path.join("worlds/world.json")
+  defp select_world(directory, options, packages, game) do
+    root = Keyword.get(options, :worlds) || directory |> Path.dirname() |> Path.join("worlds")
+    name = Keyword.get(options, :world) || env("WYRAM_WORLD") || "default"
+    build = &PluginCatalog.build(packages, game: game, saved_block_ids: &1)
 
-    case File.read(path) do
-      {:ok, bytes} ->
-        with {:ok, data} <- Jason.decode(bytes),
-             blocks when is_map(blocks) <- data["blocks"] do
-          {:ok, blocks}
-        else
-          _ -> {:error, :invalid_saved_block_ids}
-        end
+    with {:ok, registry, world} <- WorldSave.select(root, name, build),
+         {:ok, metadata} <- world_metadata(world.metadata, registry, name) do
+      {:ok, registry, %{world | metadata: metadata} |> Map.put(:saved, world.metadata)}
+    end
+  end
 
-      {:error, :enoent} ->
-        {:ok, %{}}
+  defp world_metadata(nil, registry, name) do
+    game_seed = if registry.worldgen, do: registry.worldgen.seed, else: @default_seed
 
-      {:error, _} ->
-        {:error, :invalid_saved_block_ids}
+    seed =
+      case env("WYRAM_SEED") do
+        nil -> {:ok, WorldSave.default_seed(name, game_seed)}
+        text -> WorldSave.parse_seed(text)
+      end
+
+    with {:ok, seed} <- seed, do: {:ok, WorldSave.new(registry, seed)}
+  end
+
+  # New content may extend a saved world, but never changes its seed or terrain.
+  defp world_metadata(saved, registry, name) do
+    if seed = env("WYRAM_SEED"),
+      do: Logger.warning("World #{name} keeps its seed #{saved.seed}; ignoring seed #{seed}")
+
+    {:ok, %{saved | plugins: registry.versions, blocks: registry.blocks}}
+  end
+
+  defp env(name) do
+    case System.get_env(name) do
+      "" -> nil
+      value -> value
     end
   end
 
