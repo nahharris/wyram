@@ -130,11 +130,32 @@ defmodule Wyram.Ability do
           "#{inspect(env.module)} has #{asking}/1 but no #{reading}/1 to read the answers"
     end
 
+    settings = Module.get_attribute(env.module, :wyram_ability).settings
+
+    known =
+      for name <- names(settings), do: quote(do: def(__wyram_setting__(unquote(name)), do: true))
+
     quote do
       @doc false
       def __wyram_ability__,
         do: Map.put(@wyram_ability, :calls, unquote(Macro.escape(Map.new(calls))))
+
+      # The engine reads a catalog only if it knows every atom in it, before it runs any code of
+      # the plugin. It knows the atoms in code, but not those that are only in data. So this puts
+      # the names and the choices of settings in code.
+      @doc false
+      unquote_splicing(known)
+      def __wyram_setting__(_), do: false
     end
+  end
+
+  defp names(settings) do
+    settings
+    |> Enum.flat_map(fn
+      {name, {_default, {:one_of, values}}} -> [name | Enum.filter(values, &is_atom/1)]
+      {name, _} -> [name]
+    end)
+    |> Enum.uniq()
   end
 
   @doc "Whether a module is an ability."

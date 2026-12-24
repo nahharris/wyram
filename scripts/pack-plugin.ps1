@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][ValidateSet('wyram','example','test_terrain','test_addon')][string]$Name)
+param([Parameter(Mandatory=$true)][ValidateSet('wyram','example','test_terrain','test_addon','test_creature')][string]$Name)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $plugin = if ($Name.StartsWith('test_')) { Join-Path $root "test\fixtures\plugins\$Name" } else { Join-Path $root "plugins\$Name" }

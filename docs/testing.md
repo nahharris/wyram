@@ -2,9 +2,9 @@
 
 Run `mise run setup` once, then `mise run test`. The Windows CI workflow runs the same test task.
 
-The engine tests install two compiled packages from `test/fixtures/plugins` into a fresh data directory for each run. `test_terrain` supplies three deliberately non-game block names and the layered terrain palette; `test_addon` depends on it and adds a block. These packages are test fixtures and are never included in the game release.
+The engine tests install two compiled packages from `test/fixtures/plugins` into a fresh data directory for each run. `test_terrain` supplies three deliberately non-game block names and the layered terrain palette; `test_addon` depends on it and adds a block. These packages are test fixtures and are never included in the game release. A third one, `test_creature`, is a small game whose creatures have abilities of their own. `plugin_ability_test.exs` installs it from `dist/` in a temporary folder, and `scripts/test-plugin-ability.ps1` plays it in the running engine.
 
-Tests can't open your own worlds or plugins. In the test environment the engine starts only when `WYRAM_DATA_DIR` names a folder inside the project, such as `.tools/data`. `mise run test` sets one. For a single file, set it yourself and put the two test packages from `dist/` into its `plugins` folder.
+Tests can't open your own worlds or plugins. In the test environment the engine starts only when `WYRAM_DATA_DIR` names a folder inside the project, such as `.tools/data`. `mise run test` sets one. For a single file, set it yourself and put `test_terrain` and `test_addon` from `dist/` into its `plugins` folder. Leave `test_creature` out: it is a second game, and the engine wouldn't know which one to play.
 
 The suite checks package loading, palette-driven native terrain, invalid block rejection, chunk edits and persistence, separate region owners and recovery after a region restart, missing-dependency and duplicate-ID rejection, and preservation of saved block IDs when an addon is installed later. The upgrade check starts the engine twice in separate processes so it exercises actual startup and save loading. A separate smoke run starts with only the Wyram game plugin and verifies its terrain contract.
 

@@ -68,7 +68,12 @@ defmodule Wyram.Engine.PluginManager do
     Wyram.Plugin.SourceLocation
   ]
 
-  def start_link(options), do: GenServer.start_link(__MODULE__, options, name: __MODULE__)
+  def start_link(options) do
+    case Keyword.get(options, :name, __MODULE__) do
+      nil -> GenServer.start_link(__MODULE__, options)
+      name -> GenServer.start_link(__MODULE__, options, name: name)
+    end
+  end
 
   @spec blocks() :: %{String.t() => pos_integer()}
   def blocks, do: GenServer.call(__MODULE__, :blocks)
@@ -109,7 +114,9 @@ defmodule Wyram.Engine.PluginManager do
         }
   def world, do: GenServer.call(__MODULE__, :world)
 
-  def character_definitions, do: GenServer.call(__MODULE__, :character_definitions)
+  def character_definitions(server \\ __MODULE__),
+    do: GenServer.call(server, :character_definitions)
+
   def character_models, do: GenServer.call(__MODULE__, :character_models)
 
   @doc false
@@ -131,7 +138,8 @@ defmodule Wyram.Engine.PluginManager do
     with {:ok, packages} <- scan(directory),
          {:ok, registry, world} <- select_world(directory, options, packages, game),
          :ok <- validate_load_collisions(packages),
-         :ok <- load_packages(packages, registry.package_order) do
+         :ok <- load_packages(packages, registry.package_order),
+         :ok <- check_abilities(packages) do
       Logger.info("Playing world #{world.name} with seed #{world.metadata.seed}")
       {:ok, registry |> Map.delete(:package_order) |> Map.put(:world, world)}
     else
@@ -525,6 +533,18 @@ defmodule Wyram.Engine.PluginManager do
   def load_packages(packages, order) do
     with :ok <- validate_load_collisions(packages) do
       load_validated_packages(packages, order)
+    end
+  end
+
+  # The last check of the catalogs, because it asks the modules of the packages.
+  defp check_abilities(packages) do
+    with {:error, _} = error <- PluginCatalog.check_abilities(packages) do
+      packages
+      |> Enum.flat_map(& &1.manifest["modules"])
+      |> Enum.map(&String.to_existing_atom/1)
+      |> rollback_loaded_modules()
+
+      error
     end
   end
 
