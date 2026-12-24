@@ -30,6 +30,7 @@ defmodule Wyram.Ability do
   2. `update/1` reads the input and the `answers`. It keeps private `state`, and starts or
      ends the ability's action. It runs every step, also while another ability acts.
   3. `move/1` proposes a motion. Every ability changes the same proposal, in the listed order.
+     Here is also a good place to name the pose to show, with `Turn.pose/3`.
   4. The engine applies gravity and speed limits, and resolves collision.
   5. `arrive/1` looks at the `arrival`: where the creature would end up. It keeps that by returning
      the turn, refuses it with `Turn.stay/1`, or corrects it with `Turn.redirect/2`. To know more

@@ -14,6 +14,7 @@ defmodule Wyram.Character.State do
             velocity: {0.0, 0.0, 0.0},
             body: nil,
             abilities: [],
+            poses: %{},
             contact: nil,
             model: "default",
             grounded: false,
@@ -39,6 +40,7 @@ defmodule Wyram.Character.State do
           velocity: vector(),
           body: Body.t(),
           abilities: [map()],
+          poses: %{String.t() => String.t()},
           contact: Contact.t() | nil,
           model: String.t(),
           grounded: boolean(),
@@ -77,8 +79,13 @@ defmodule Wyram.Character.State do
 
   @spec new(Definition.t()) :: t()
   def new(%Definition{} = definition) do
-    state = new(definition.body, definition.abilities, definition.position)
-    %{state | model: definition.model, yaw: definition.yaw, pitch: definition.pitch}
+    %{
+      new(definition.body, definition.abilities, definition.position)
+      | model: definition.model,
+        poses: definition.poses,
+        yaw: definition.yaw,
+        pitch: definition.pitch
+    }
   end
 
   @doc "The authoritative timestep; render frequency never changes jump integration."
@@ -145,6 +152,7 @@ defmodule Wyram.Character.State do
       mode: state.mode,
       action: snapshot_action(state.action),
       shown: snapshot_shown(state.abilities),
+      pose: snapshot_pose(state),
       posture: state.posture,
       transition: state.transition
     }
@@ -163,6 +171,19 @@ defmodule Wyram.Character.State do
 
   defp snapshot_shown(abilities),
     do: for(%{shown: {kind, data}} <- abilities, do: %{kind: kind, data: encode(data)})
+
+  defp snapshot_pose(%{poses: poses}) when poses == %{}, do: nil
+
+  # The client knows poses by their ID. A name that this creature has no pose for shows none.
+  defp snapshot_pose(state) do
+    with {name, seconds, elapsed} <- Runner.pose(state),
+         {:ok, id} <- Map.fetch(state.poses, Atom.to_string(name)) do
+      pose = %{id: id, elapsed: elapsed}
+      if seconds, do: Map.put(pose, :seconds, seconds), else: pose
+    else
+      _ -> nil
+    end
+  end
 
   defp encode(fields), do: Map.new(fields, fn {key, value} -> {key, Plain.encode(value)} end)
 end

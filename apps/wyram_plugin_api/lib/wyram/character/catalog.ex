@@ -1,25 +1,33 @@
 defmodule Wyram.Character.Catalog do
-  @moduledoc "Validate bounded original rigs and character definitions in compiled game configuration."
-  alias Wyram.Character.{Definition, Model}
+  @moduledoc "Validate bounded original rigs, poses and character definitions in compiled game configuration."
+  alias Wyram.Character.{Definition, Model, Pose}
 
-  def validate(models, definitions) do
+  @max_poses 128
+
+  def validate(models, definitions, poses \\ []) do
     valid =
       bounded?(models) and bounded?(definitions) and
+        is_list(poses) and length(poses) <= @max_poses and
         Enum.all?(models, &(Model.validate(&1) == :ok)) and
-        Enum.all?(definitions, &Definition.valid?/1)
+        Enum.all?(definitions, &Definition.valid?/1) and
+        Enum.all?(poses, &(Pose.validate(&1) == :ok))
 
-    if valid and bindings?(models, definitions),
+    if valid and bindings?(models, definitions, poses),
       do: :ok,
       else: {:error, :invalid_character_catalog}
   end
 
   defp bounded?(list), do: is_list(list) and length(list) in 1..16
 
-  defp bindings?(models, definitions) do
+  defp bindings?(models, definitions, poses) do
     model_ids = Enum.map(models, & &1.id)
     ids = Enum.map(definitions, & &1.id)
+    pose_ids = Enum.map(poses, & &1.id)
 
-    length(Enum.uniq(model_ids)) == length(model_ids) and length(Enum.uniq(ids)) == length(ids) and
-      "player" in ids and Enum.all?(definitions, &(&1.model in model_ids))
+    unique?(model_ids) and unique?(ids) and unique?(pose_ids) and
+      "player" in ids and Enum.all?(definitions, &(&1.model in model_ids)) and
+      Enum.all?(definitions, &(Map.values(&1.poses) -- pose_ids == []))
   end
+
+  defp unique?(ids), do: length(Enum.uniq(ids)) == length(ids)
 end

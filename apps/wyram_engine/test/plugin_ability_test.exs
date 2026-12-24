@@ -8,6 +8,7 @@ defmodule Wyram.Engine.PluginAbilityTest do
   alias Wyram.Engine.{Native, PluginCatalog, PluginManager}
 
   @package Path.expand("../../../dist/test_creature.wyrplug", __DIR__)
+  @drawn Path.expand("../../../native/crates/wyram_client/src/fixtures/gecko.json", __DIR__)
 
   setup do
     assert File.exists?(@package),
@@ -76,6 +77,31 @@ defmodule Wyram.Engine.PluginAbilityTest do
       jumping = trace(gecko, @hold, ground, 50)
       assert Enum.max(Enum.map(jumping, &elem(&1.position, 1))) > 1.0
       assert Enum.all?(jumping, &(&1.action == nil))
+    end
+
+    test "shows the pose of its plugin while it clings, and a standard one otherwise" do
+      {:ok, manager} = @package |> File.read!() |> install()
+      creatures = Map.new(PluginManager.character_definitions(manager), &{&1.id, &1})
+      assert [%{id: "test_creature:cling"} = pose] = PluginManager.character_poses(manager)
+
+      cave = terrain(fn {_, y, _} -> y < 0 or y == 2 end)
+      steps = trace(creatures["player"], @hold, cave, 50)
+      {before, clinging} = Enum.split_while(steps, &(&1.action == nil))
+      assert Enum.all?(before, &(State.snapshot(&1).pose == nil))
+      assert %{id: id, elapsed: elapsed} = State.snapshot(List.last(clinging)).pose
+      assert id == pose.id
+      assert_in_delta elapsed, 0.02 * (length(clinging) - 1), 1.0e-9
+
+      # The squirrel uses the same ability, but its plugin gave it no pose.
+      squirrel = List.last(trace(creatures["squirrel"], @hold, cave, 50))
+      assert squirrel.action.kind == :cling
+      assert State.snapshot(squirrel).pose == nil
+
+      # The client tests draw exactly this. After a change, export it as docs/testing.md says.
+      sent = %{models: PluginManager.character_models(manager), poses: [pose]}
+
+      assert sent |> Jason.encode!() |> Jason.decode!() ==
+               @drawn |> File.read!() |> Jason.decode!()
     end
 
     test "follows its settings where the ceiling ends" do

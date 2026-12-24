@@ -1,7 +1,8 @@
 defmodule Wyram.Models.DwarfBuilder do
   @moduledoc false
   # Sizes are design pixels. The project owner approved them: 3.75 of leg, 3.75 of body and
-  # 3.5 of head. Boxes overlap a little at the joints, so bending one opens no gap.
+  # 3.5 of head. A dwarf looks toward negative Z, so its left side is at negative X. Boxes
+  # overlap a little at the joints, so bending one opens no gap.
   alias Wyram.Character.Model
   alias Wyram.Units
 
@@ -27,10 +28,10 @@ defmodule Wyram.Models.DwarfBuilder do
         {"body", "hips", "torso", [0, 0, 0], [box([0, 2.125, 0], [4.4, 3.25, 3], shirt)]},
         {"head", "body", "head", [0, 3.75, 0], head(skin)}
       ] ++
-        arm("l", "left", 1, shirt, skin) ++
-        arm("r", "right", -1, shirt, skin) ++
-        leg("l", "left", 1) ++
-        leg("r", "right", -1) ++
+        arm("l", "left", -1, shirt, skin) ++
+        arm("r", "right", 1, shirt, skin) ++
+        leg("l", "left", -1) ++
+        leg("r", "right", 1) ++
         [
           {"grip_l", "forearm_l", "", [0, -@lower_arm, 0], []},
           {"grip_r", "forearm_r", "", [0, -@lower_arm, 0], []},

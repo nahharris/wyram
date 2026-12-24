@@ -1,7 +1,7 @@
 defmodule Wyram.Plugin.Content do
   @moduledoc "Data-only validation of compiled content and its typed reference bindings."
   alias Wyram.Block.Ref
-  alias Wyram.Character.{Definition, Model}
+  alias Wyram.Character.{Definition, Model, Pose}
   alias Wyram.Plugin.{Kind, ModuleName}
   alias Wyram.WorldGen.{Biome, Config, Schema, Terrain}
 
@@ -80,6 +80,9 @@ defmodule Wyram.Plugin.Content do
       Schema.complete?(data, Model) and Model.validate(data) == :ok and data.id == id and
         model_fields?(data)
 
+  defp valid_data?(:pose, data, id),
+    do: Schema.complete?(data, Pose) and Pose.validate(data) == :ok and data.id == id
+
   defp valid_data?(:character, data, id),
     do: Schema.complete?(data, Definition) and Definition.valid?(data) and data.id == id
 
@@ -95,7 +98,7 @@ defmodule Wyram.Plugin.Content do
   defp fields?(value, fields) when is_map(value), do: Enum.sort(Map.keys(value)) == fields
   defp fields?(_value, _fields), do: false
 
-  defp bindings_valid?(kind, _data, references) when kind in [:model, :shaping],
+  defp bindings_valid?(kind, _data, references) when kind in [:model, :pose, :shaping],
     do: references == []
 
   defp bindings_valid?(:biome, data, references) do
@@ -104,8 +107,12 @@ defmodule Wyram.Plugin.Content do
         MapSet.new(Enum.map(Biome.references(data), &Ref.canonical_id/1))
   end
 
-  defp bindings_valid?(:character, data, references),
-    do: match?([%{kind: :model, data: %{id: id}}] when id == data.model, references)
+  defp bindings_valid?(:character, data, references) do
+    {poses, others} = Enum.split_with(references, &(&1.kind == :pose))
+
+    MapSet.new(poses, & &1.id) == MapSet.new(Map.values(data.poses)) and
+      match?([%{kind: :model, data: %{id: id}}] when id == data.model, others)
+  end
 
   defp bindings_valid?(:worldgen, data, references) do
     biomes = Enum.filter(references, &(&1.kind == :biome)) |> Enum.map(& &1.data)

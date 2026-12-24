@@ -51,7 +51,10 @@ fn rotated_cuboids_keep_lengths_and_right_angles() {
                 offset: Vec3::ZERO,
             },
         ];
-        let poses = Pose { bones, lift: 0. };
+        let poses = Pose {
+            bones,
+            ..Pose::default()
+        };
         let posed = r.vertices(Vec3::ZERO, 0.7, 1.8, &poses);
         for i in 0..36 {
             for j in i + 1..36 {

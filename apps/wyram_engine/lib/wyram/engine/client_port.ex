@@ -73,7 +73,8 @@ defmodule Wyram.Engine.ClientPort do
       placeable: PluginManager.placeable() |> Enum.sort() |> Enum.map(&elem(&1, 1)),
       characters: Characters.latest(),
       distant: distant_view(state),
-      models: PluginManager.character_models()
+      models: PluginManager.character_models(),
+      poses: PluginManager.character_poses()
     })
 
     Characters.connect()

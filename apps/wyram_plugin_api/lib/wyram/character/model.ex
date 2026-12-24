@@ -11,7 +11,7 @@ defmodule Wyram.Character.Model do
     and `"left_foot"` and `"right_foot"` below those
 
   The pivot of a lower part is the elbow, knee or ankle. An arm or leg without a lower part is
-  one straight piece.
+  one straight piece. Characters look toward negative Z, so left parts are at negative X.
   """
   defstruct id: "default", base_height: 1.8, bones: [], attachments: %{}, capabilities: []
 

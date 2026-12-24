@@ -1,0 +1,601 @@
+//! What a player sees of poses that plugins define: every check reads drawn vertices.
+use super::*;
+use crate::animation::Animator;
+use crate::rig::Catalog;
+use serde_json::{Value, json};
+
+const FRAME: f32 = 0.005;
+const FORWARD: Vec3 = Vec3::NEG_Z;
+
+fn dwarf() -> Rig {
+    without(&[])
+}
+/// The player's body after taking these roles away; the bones stay.
+fn without(roles: &[&str]) -> Rig {
+    let text = include_str!("fixtures/dwarves.json");
+    let mut source = serde_json::from_str::<Catalog>(text)
+        .unwrap()
+        .models
+        .remove(0);
+    for bone in &mut source.bones {
+        if roles.contains(&bone.role.as_str()) {
+            bone.role.clear();
+        }
+    }
+    Rig::import(source).unwrap()
+}
+const BENDS: [&str; 6] = [
+    "left_lower_arm",
+    "right_lower_arm",
+    "left_lower_leg",
+    "right_lower_leg",
+    "left_foot",
+    "right_foot",
+];
+/// A pose with everything a plugin would leave out filled in, as the engine sends it.
+fn source(id: &str, changes: Value) -> Value {
+    let mut pose = json!({"id":id,"loop":null,"length":1.0,"touching":"ground","look":"head",
+        "blend":0.12,"frames":[{"at":0.0,"joints":{"head":[0,0,0]}}]});
+    for (key, value) in changes.as_object().unwrap() {
+        pose[key] = value.clone();
+    }
+    pose
+}
+fn standing() -> Snapshot {
+    serde_json::from_value(
+        json!({"id":"player","x":0.,"y":1.125,"z":0.,"feet":[0.,0.,0.],
+        "velocity":[0.,0.,0.],"radius":0.375,"height":1.375,"standing_height":1.375,
+        "eye_height":1.125,"yaw":0.,"pitch":0.,"sequence":0,"epoch":1,"unavailable":false,
+        "grounded":true,"mode":"idle","posture":"stand"}),
+    )
+    .unwrap()
+}
+
+/// A character that the client draws while the engine names its pose.
+struct Actor<'a> {
+    rig: &'a Rig,
+    poses: Poses,
+    animator: Animator,
+    state: Snapshot,
+    time: f32,
+    feet: Vec3,
+    /// When the pose began.
+    since: f32,
+}
+impl<'a> Actor<'a> {
+    fn new(rig: &'a Rig, poses: Vec<Value>) -> Self {
+        Self {
+            rig,
+            poses: Poses::import(poses),
+            animator: Animator::default(),
+            state: standing(),
+            time: 0.,
+            feet: Vec3::ZERO,
+            since: 0.,
+        }
+    }
+    fn show(&mut self, id: &str, seconds: Option<f32>) {
+        self.since = self.time;
+        self.state.pose = Some(crate::replica::ShownPose {
+            id: id.into(),
+            elapsed: 0.,
+            seconds,
+        });
+    }
+    /// The corners of every box after one more frame.
+    fn frame(&mut self) -> Vec<Vec3> {
+        self.time += FRAME;
+        self.feet += Vec3::from_array(self.state.velocity) * FRAME;
+        self.state.sequence = (self.time / 0.02) as u64;
+        let sent = self.state.sequence as f32 * 0.02;
+        if let Some(pose) = &mut self.state.pose {
+            pose.elapsed = (sent - self.since).max(0.);
+        }
+        let (rig, state) = (self.rig, &self.state);
+        let height = state.standing_height.unwrap();
+        let pose = self
+            .animator
+            .sample(rig, &self.poses, state, FRAME, self.time - sent);
+        rig.vertices(self.feet, state.yaw, height, &pose)
+            .iter()
+            .map(|v| Vec3::from_array(v.position))
+            .collect()
+    }
+    fn after(&mut self, seconds: f32) -> Vec<Vec3> {
+        let frames = (seconds / FRAME).round() as usize;
+        (0..frames).map(|_| self.frame()).last().unwrap()
+    }
+}
+/// The vertices of the first box of the bone with this role, or this name.
+fn part<'a>(rig: &Rig, role: &str, vertices: &'a [Vec3]) -> &'a [Vec3] {
+    let mut bones = rig.source.bones.iter();
+    let bone = bones
+        .position(|b| b.role == role || b.name == role)
+        .unwrap();
+    let before: usize = rig.source.bones[..bone].iter().map(|b| b.boxes.len()).sum();
+    &vertices[before * 36..][..36]
+}
+/// Which way a box points from its top to its bottom.
+fn down(part: &[Vec3]) -> Vec3 {
+    (part[0] - part[1]).normalize()
+}
+fn middle(part: &[Vec3]) -> Vec3 {
+    part.iter().sum::<Vec3>() / part.len() as f32
+}
+fn low(vertices: &[Vec3]) -> f32 {
+    vertices.iter().map(|v| v.y).fold(f32::INFINITY, f32::min)
+}
+fn high(vertices: &[Vec3]) -> f32 {
+    -vertices.iter().map(|v| -v.y).fold(f32::INFINITY, f32::min)
+}
+fn apart(a: &[Vec3], b: &[Vec3]) -> f32 {
+    a.iter()
+        .zip(b)
+        .map(|(a, b)| a.distance(*b))
+        .fold(0., f32::max)
+}
+
+#[test]
+fn a_held_pose_turns_each_joint_the_way_the_guide_says() {
+    let rig = dwarf();
+    let pose = source(
+        "game:point",
+        json!({"frames":[{"at":0.0,"joints":{"left_arm":[90,0,0],"left_lower_arm":[45,0,0],
+            "right_arm":[0,60,0],"right_leg":[30,0,0],"right_lower_leg":[-90,0,0],
+            "right_foot":[0,0,40],"torso":[20,0,0],"head":[-20,30,0]}}]}),
+    );
+    let mut actor = Actor::new(&rig, vec![pose]);
+    actor.show("game:point", None);
+    let vertices = actor.after(0.3);
+    let points = |role| down(part(&rig, role, &vertices));
+    let near =
+        |a: Vec3, b: [f32; 3]| assert!(a.abs_diff_eq(Vec3::from_array(b), 0.02), "{a} {b:?}");
+    // Leaning forward by 20 degrees takes the arms along, which hang from the torso.
+    near(points("torso"), [0., -0.94, 0.34]);
+    near(points("left_arm"), [0., -0.34, -0.94]);
+    near(points("left_lower_arm"), [0., 0.42, -0.91]);
+    // The character looks toward negative Z, so its right is positive X.
+    near(points("right_arm"), [0.87, -0.47, 0.17]);
+    near(points("right_leg"), [0., -0.87, -0.5]);
+    near(points("right_lower_leg"), [0., -0.5, 0.87]);
+    // The head is upright again and leans to its right.
+    near(points("head"), [-0.5, -0.87, 0.]);
+    // Nobody lists the left leg, so it rests.
+    near(points("left_lower_leg"), [0., -1., 0.]);
+}
+
+#[test]
+fn a_pose_that_plays_once_goes_through_its_frames_and_holds_the_end() {
+    let rig = dwarf();
+    let pose = || {
+        source(
+            "game:raise",
+            json!({"length":0.4,"frames":[{"at":0.0,"joints":{"left_arm":[0,0,0]}},
+            {"at":0.5,"joints":{"left_arm":[90,0,0]}},{"at":1.0,"joints":{"left_arm":[150,0,0]}}]}),
+        )
+    };
+    let angle = |vertices: &[Vec3]| {
+        let arm = down(part(&rig, "left_arm", vertices));
+        (-arm.z).atan2(-arm.y).to_degrees()
+    };
+    for (seconds, length) in [(None, 0.4), (Some(0.8), 0.8)] {
+        let mut actor = Actor::new(&rig, vec![pose()]);
+        actor.frame();
+        actor.show("game:raise", seconds);
+        let half = angle(&actor.after(length * 0.5));
+        assert!((half - 90.).abs() < 8., "{half}");
+        let angles: Vec<_> = (0..100).map(|_| angle(&actor.frame())).collect();
+        assert!(angles.is_sorted(), "it never goes back or past the end");
+        assert!((angles[99] - 150.).abs() < 0.1, "{}", angles[99]);
+        // The same pose begins again.
+        actor.show("game:raise", seconds);
+        let again = angle(&actor.after(length * 0.5));
+        assert!((again - 90.).abs() < 8., "{again}");
+    }
+}
+
+#[test]
+fn a_pose_nobody_knows_or_a_body_can_not_show_leaves_the_standard_one() {
+    let poses = || {
+        vec![source(
+            "game:wave",
+            json!({"frames":[{"at":0.0,"joints":{"left_foot":[40,0,0]}}]}),
+        )]
+    };
+    let rig = without(&["left_foot"]);
+    for id in ["", "game:nothing", "game:wave"] {
+        for (mode, speed) in [("idle", 0.), ("run", 9.)] {
+            let run = |id: Option<&str>| {
+                let mut actor = Actor::new(&rig, poses());
+                actor.state.mode = mode.into();
+                actor.state.velocity = [0., 0., -speed];
+                if let Some(id) = id {
+                    actor.show(id, None);
+                }
+                actor.after(0.5)
+            };
+            assert_eq!(run(Some(id)), run(None), "{id} {mode}");
+        }
+    }
+}
+
+/// The creature of the packaged test plugin, and its pose below a ceiling.
+fn gecko() -> (Rig, Vec<Value>) {
+    let text = include_str!("fixtures/gecko.json");
+    let mut catalog: Catalog = serde_json::from_str(text).unwrap();
+    let rig = Rig::import(catalog.models.remove(0)).unwrap();
+    (rig, catalog.poses)
+}
+const PAWS: [&str; 4] = ["left_arm", "right_arm", "left_leg", "right_leg"];
+
+#[test]
+fn a_gecko_below_a_ceiling_walks_on_it_without_slipping() {
+    let (rig, poses) = gecko();
+    let mut actor = Actor::new(&rig, poses);
+    actor.state.height = 0.6;
+    actor.state.standing_height = Some(0.6);
+    actor.state.grounded = false;
+    actor.state.yaw = 0.7;
+    let ahead = glam::Quat::from_rotation_y(-0.7) * FORWARD;
+    actor.state.velocity = (ahead * 2.).to_array();
+    actor.show("test_creature:cling", None);
+    let mut before = actor.after(0.5);
+    // Upside down, with its head in front.
+    let back = down(part(&rig, "torso", &before));
+    assert!(back.y > 0.9, "{back}");
+    let head = middle(part(&rig, "head", &before)) - middle(part(&rig, "hips", &before));
+    assert!(head.dot(ahead) > 0.3, "{head}");
+
+    let (mut held, mut slips) = ([0; 4], Vec::new());
+    for _ in 0..400 {
+        let now = actor.frame();
+        assert!((high(&now) - 0.6).abs() < 1e-3, "a paw is on the ceiling");
+        for (i, paw) in PAWS.iter().enumerate() {
+            let (old, new) = (part(&rig, paw, &before), part(&rig, paw, &now));
+            // Below its highest corner is what the ceiling holds.
+            let sole = |paw: &[Vec3]| middle(paw) + down(paw) * 0.17;
+            if high(old) > 0.585 && high(new) > 0.585 {
+                held[i] += 1;
+                slips.push((sole(new) - sole(old)).dot(ahead));
+            }
+        }
+        before = now;
+    }
+    assert!(held.iter().all(|frames| *frames > 160), "{held:?}");
+    let slip = slips.iter().map(|s| s.abs()).sum::<f32>() / slips.len() as f32;
+    // The body moves 0.01 blocks in a frame.
+    assert!(slip < 0.0025, "{slip}");
+}
+
+#[test]
+fn a_loop_over_distance_runs_with_the_body_and_backward_too() {
+    let rig = dwarf();
+    let shuffle = |way: &str| {
+        let frames = json!([{"at":0.0,"joints":{"left_leg":[0,0,0]}},
+            {"at":0.5,"joints":{"left_leg":[0,40,0]}}]);
+        source(
+            "game:shuffle",
+            json!({"loop":way,"length":0.8,"frames":frames}),
+        )
+    };
+    let wide = |vertices: &[Vec3]| {
+        let leg = down(part(&rig, "left_leg", vertices));
+        leg.dot(glam::Quat::from_rotation_y(-1.) * Vec3::NEG_X)
+            .asin()
+            .to_degrees()
+    };
+    let turned = |local: Vec3| (glam::Quat::from_rotation_y(-1.) * local).to_array();
+    // The way it follows, and one along which it does not go on.
+    for (way, along, across) in [
+        ("blocks_right", Vec3::X, Some(Vec3::Z)),
+        ("blocks_forward", FORWARD, Some(Vec3::X)),
+        ("blocks", Vec3::X, None),
+    ] {
+        let mut actor = Actor::new(&rig, vec![shuffle(way)]);
+        actor.state.yaw = 1.;
+        actor.show("game:shuffle", None);
+        actor.after(0.3);
+        actor.state.velocity = turned(along * 2.);
+        let half = wide(&actor.after(0.2));
+        assert!((half - 40.).abs() < 1., "{way} {half}");
+        if let Some(across) = across {
+            actor.state.velocity = turned(across * 2.);
+            let same = wide(&actor.after(0.2));
+            assert!((same - half).abs() < 0.1, "{way} {same}");
+        }
+        actor.state.velocity = turned(along * 2.);
+        let quarter = wide(&actor.after(0.05));
+        actor.state.velocity = turned(along * -2.);
+        let back = wide(&actor.after(0.05));
+        assert!(quarter < 37., "{way} {quarter}");
+        // Only a way with a direction leads back.
+        let expected = if way == "blocks" { 20. } else { 40. };
+        assert!((back - expected).abs() < 1., "{way} {back}");
+        actor.state.velocity = [0.; 3];
+        assert_eq!(wide(&actor.after(0.3)), wide(&actor.frame()), "{way}");
+    }
+}
+
+#[test]
+fn a_loop_over_time_goes_around_smoothly() {
+    let rig = dwarf();
+    let pose = source(
+        "game:stroke",
+        json!({"loop":"seconds","length":0.8,"touching":"nothing","frames":[
+            {"at":0.1,"joints":{"right_arm":[0,20,0]}},{"at":0.4,"joints":{"right_arm":[120,40,0]}},
+            {"at":0.7,"joints":{"right_arm":[60,80,0]}}]}),
+    );
+    let mut actor = Actor::new(&rig, vec![pose]);
+    actor.show("game:stroke", None);
+    actor.after(0.3);
+    let hand = |vertices: &[Vec3]| down(part(&rig, "right_arm", vertices));
+    let hands: Vec<_> = (0..480).map(|_| hand(&actor.frame())).collect();
+    let steps: Vec<_> = hands.windows(2).map(|h| h[1] - h[0]).collect();
+    assert!(steps.iter().all(|step| step.length() < 0.06));
+    for step in steps.windows(2) {
+        assert!((step[1] - step[0]).length() < 0.012, "{step:?}");
+    }
+    // 160 frames are one round.
+    assert!(apart(&hands[..320], &hands[160..]) < 0.01);
+}
+
+#[test]
+fn a_landing_bends_the_knees_and_leaves_the_feet_where_they_are() {
+    let rig = dwarf();
+    let pose = source(
+        "game:land",
+        json!({"length":0.5,"touching":"feet","frames":[
+            {"at":0.0,"joints":{"left_leg":[0,0,0],"left_lower_leg":[0,0,0],"left_foot":[0,0,0],
+                "right_leg":[0,0,0],"right_lower_leg":[0,0,0],"right_foot":[0,0,0]}},
+            {"at":0.3,"joints":{"left_leg":[70,0,0],"left_lower_leg":[-110,0,0],"left_foot":[40,0,0],
+                "right_leg":[70,0,0],"right_lower_leg":[-110,0,0],"right_foot":[40,0,0],"torso":[35,0,0]}},
+            {"at":1.0,"joints":{"left_leg":[0,0,0],"left_lower_leg":[0,0,0],"left_foot":[0,0,0],
+                "right_leg":[0,0,0],"right_lower_leg":[0,0,0],"right_foot":[0,0,0],"torso":[0,0,0]}}]}),
+    );
+    let mut actor = Actor::new(&rig, vec![pose]);
+    let start = actor.after(0.2);
+    actor.show("game:land", None);
+    let mut lowest = f32::INFINITY;
+    for _ in 0..110 {
+        let now = actor.frame();
+        for foot in ["left_foot", "right_foot"] {
+            let moved = apart(part(&rig, foot, &start), part(&rig, foot, &now));
+            assert!(moved < 0.06, "{foot} {moved}");
+        }
+        assert!(low(&now).abs() < 1e-3);
+        lowest = lowest.min(middle(part(&rig, "hips", &now)).y);
+    }
+    let hips = middle(part(&rig, "hips", &start)).y;
+    assert!(lowest < hips - 0.12, "{lowest} {hips}");
+}
+
+#[test]
+fn a_dive_points_the_whole_body_along_the_look() {
+    let rig = dwarf();
+    let pose = source(
+        "game:dive",
+        json!({"look":"body","touching":"nothing","frames":[{"at":0.0,
+            "joints":{"root":[90,0,0],"left_arm":[175,0,0],"right_arm":[175,0,0]}}]}),
+    );
+    for pitch in [-1.2_f32, -0.4, 0., 0.8] {
+        let mut actor = Actor::new(&rig, vec![pose.clone()]);
+        actor.state.pitch = pitch;
+        actor.state.grounded = false;
+        actor.show("game:dive", None);
+        let vertices = actor.after(0.4);
+        let look = Vec3::new(0., pitch.sin(), -pitch.cos());
+        for role in ["torso", "left_leg", "right_lower_leg"] {
+            let up = -down(part(&rig, role, &vertices));
+            assert!(up.dot(look) > 0.999, "{role} {pitch} {up}");
+        }
+        assert!(down(part(&rig, "left_lower_arm", &vertices)).dot(look) > 0.99);
+        // It turns around its middle, which stays in the middle of its box.
+        let hips = middle(part(&rig, "hips", &vertices));
+        assert!(hips.distance(Vec3::Y * 0.6875) < 0.35, "{hips}");
+    }
+}
+
+#[test]
+fn a_head_follows_the_look_only_as_far_as_the_neck_turns() {
+    let rig = dwarf();
+    // Lying on its front, with the head back so that it looks ahead.
+    let pose = |look: &str| {
+        let joints = json!({"root":[95,0,0],"head":[-95,0,0]});
+        source(
+            "game:flat",
+            json!({"look":look,"frames":[{"at":0.0,"joints":joints}]}),
+        )
+    };
+    let mut actor = Actor::new(&rig, vec![pose("head")]);
+    actor.show("game:flat", None);
+    let mut face = |pitch: f32, seconds: f32| {
+        actor.state.pitch = pitch;
+        let vertices = actor.after(seconds);
+        let up = -down(part(&rig, "head", &vertices));
+        // The face is a quarter turn in front of the crown.
+        up.z.atan2(up.y)
+    };
+    for pitch in [0., -1.] {
+        let face = face(pitch, 0.4);
+        assert!((face - pitch).abs() < 0.01, "{face} {pitch}");
+    }
+    // All the way up is too far, and it does not flip over there.
+    let mut last = face(0., 0.4);
+    for pitch in 0..155 {
+        let next = face(pitch as f32 * 0.01, FRAME);
+        assert!(
+            (-0.001..0.011).contains(&(next - last)),
+            "{pitch}: {last} {next}"
+        );
+        last = next;
+    }
+    assert!((0.05..0.3).contains(&last), "{last}");
+
+    let mut actor = Actor::new(&rig, vec![pose("none")]);
+    actor.state.pitch = 1.;
+    actor.show("game:flat", None);
+    let head = down(part(&rig, "head", &actor.after(0.4)));
+    assert!(head.abs_diff_eq(Vec3::NEG_Y, 0.01), "{head}");
+}
+
+/// Poses that are as different as can be.
+fn wild() -> Vec<Value> {
+    vec![
+        source(
+            "game:over",
+            json!({"touching":"ceiling","blend":0.3,"look":"none","frames":[
+            {"at":0.0,"joints":{"root":[0,180,0],"left_arm":[170,0,0],"right_leg":[-30,20,0]}}]}),
+        ),
+        source(
+            "game:flip",
+            json!({"length":0.4,"touching":"nothing","look":"none","frames":[
+            {"at":0.0,"joints":{"root":[0,0,0],"left_leg":[0,0,0],"left_lower_leg":[0,0,0]}},
+            {"at":0.5,"joints":{"left_leg":[120,0,0],"left_lower_leg":[-130,0,0]}},
+            {"at":1.0,"joints":{"root":[360,0,0],"left_leg":[0,0,0],"left_lower_leg":[0,0,0]}}]}),
+        ),
+        source(
+            "game:hang",
+            json!({"touching":"nothing","frames":[
+            {"at":0.0,"joints":{"left_arm":[179,0,0],"right_arm":[181,0,0],"torso":[-5,0,0]}}]}),
+        ),
+        source(
+            "game:dive",
+            json!({"look":"body","touching":"nothing","frames":[
+            {"at":0.0,"joints":{"root":[90,0,0],"left_arm":[175,0,0],"right_arm":[185,0,0]}}]}),
+        ),
+        source(
+            "game:swim",
+            json!({"loop":"blocks","length":1.2,"touching":"nothing","frames":[
+            {"at":0.0,"joints":{"root":[80,0,0],"left_arm":[170,0,0],"left_leg":[20,0,0]}},
+            {"at":0.5,"joints":{"left_arm":[10,40,0],"left_leg":[-20,0,0]}}]}),
+        ),
+    ]
+}
+
+#[test]
+fn no_change_from_or_to_a_pose_ever_snaps() {
+    let whole = dwarf();
+    let straight = without(&BENDS);
+    let ids = ["", "over", "flip", "hang", "dive", "swim"];
+    for rig in [&whole, &straight] {
+        // The long wait lets a change finish; the short ones interrupt it.
+        for wait in [0.03, 0.07, 0.5] {
+            let mut actor = Actor::new(rig, wild());
+            actor.state.pitch = 0.6;
+            let mut before = actor.after(0.3);
+            for (step, at) in (0..ids.len() * ids.len()).enumerate() {
+                // Every pose follows every other one, and itself.
+                let [from, to] = [at / ids.len(), at % ids.len()];
+                for (turn, id) in [ids[from], ids[to]].into_iter().enumerate() {
+                    if id.is_empty() {
+                        actor.state.pose = None;
+                    } else {
+                        actor.show(&format!("game:{id}"), None);
+                    }
+                    let moving = (step + turn) % 2 == 0;
+                    actor.state.mode = if moving { "run" } else { "idle" }.into();
+                    actor.state.velocity = [0., 0., if moving { -6. } else { 0. }];
+                    actor.state.height = if moving { 1.375 } else { 0.75 };
+                    for _ in 0..(wait / FRAME) as usize {
+                        let now = actor.frame();
+                        let far = apart(&before, &now);
+                        assert!(
+                            far < 0.33,
+                            "{} to {} after {wait}: {far}",
+                            ids[from],
+                            ids[to]
+                        );
+                        before = now;
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn bodies_without_elbows_and_knees_point_their_limbs_to_the_same_places() {
+    let crouch = source(
+        "game:crouch",
+        json!({"frames":[{"at":0.0,"joints":{"left_leg":[80,0,0],"left_lower_leg":[-120,0,0],
+            "right_leg":[80,0,0],"right_lower_leg":[-120,0,0],
+            "left_arm":[40,0,0],"left_lower_arm":[60,0,0]}}]}),
+    );
+    let pointing = |rig: &Rig, role| {
+        let mut actor = Actor::new(rig, vec![crouch.clone()]);
+        actor.show("game:crouch", None);
+        let vertices = actor.after(0.4);
+        assert!(low(&vertices).abs() < 1e-3);
+        let way = down(part(rig, role, &vertices));
+        (-way.z).atan2(-way.y).to_degrees()
+    };
+    let straight = without(&BENDS);
+    // Halfway between the upper and the lower part, where a foot or a hand would be.
+    assert!((pointing(&straight, "right_leg") - 20.).abs() < 0.1);
+    assert!((pointing(&straight, "left_arm") - 70.).abs() < 0.1);
+    assert!((pointing(&dwarf(), "right_leg") - 80.).abs() < 0.1);
+    // Without hips and a torso the limbs still turn as if they were there.
+    let loose = without(&["hips", "torso"]);
+    assert!((pointing(&loose, "right_leg") - 80.).abs() < 0.1);
+}
+
+#[test]
+fn a_wrong_pose_is_left_out_with_a_reason_and_the_others_stay() {
+    let frames = |at: &[f32]| {
+        let frames = at
+            .iter()
+            .map(|at| json!({"at":at,"joints":{"head":[0,0,0]}}));
+        Value::from(frames.collect::<Vec<_>>())
+    };
+    let many: Vec<_> = (0..25).map(|i| i as f32 / 25.).collect();
+    for (changes, reason) in [
+        (json!({"id":""}), "invalid id"),
+        (json!({"id":"x".repeat(65)}), "invalid id"),
+        (json!({"length":0.0}), "invalid length"),
+        (json!({"length":61.0}), "invalid length"),
+        (json!({"blend":0.0}), "invalid length or blend"),
+        (json!({"loop":"often"}), "unknown variant `often`"),
+        (json!({"touching":"walls"}), "unknown variant `walls`"),
+        (json!({"look":"away"}), "unknown variant `away`"),
+        (json!({"speed":1.0}), "unknown field `speed`"),
+        (json!({"frames":[]}), "invalid number of frames"),
+        (json!({"frames":frames(&many)}), "invalid number of frames"),
+        (json!({"frames":frames(&[0.5, 0.5])}), "invalid time"),
+        (json!({"frames":frames(&[-0.1])}), "invalid time"),
+        (
+            json!({"loop":"seconds","frames":frames(&[0., 1.])}),
+            "invalid time",
+        ),
+        (json!({"frames":[{"at":0.0,"joints":{}}]}), "no joints"),
+        (
+            json!({"frames":[{"at":0.0,"joints":{"tail":[0,0,0]}}]}),
+            "unknown joint",
+        ),
+        (
+            json!({"frames":[{"at":0.0,"joints":{"head":[361,0,0]}}]}),
+            "invalid angle",
+        ),
+        (
+            json!({"frames":[{"at":0.0,"joints":{"head":[0,0]}}]}),
+            "invalid length 2",
+        ),
+    ] {
+        let bad = source("game:bad", changes);
+        let error = validate(vec![bad.clone()]).unwrap_err();
+        assert!(error.contains(reason), "{error}, not {reason}");
+        let poses = Poses::import(vec![bad, source("game:good", json!({}))]);
+        assert!(poses.get("game:bad").is_none() && poses.get("game:good").is_some());
+    }
+    let good = || source("game:good", json!({}));
+    assert_eq!(validate(vec![good()]), Ok(1));
+    assert!(
+        validate(vec![good(), good()])
+            .unwrap_err()
+            .contains("duplicate")
+    );
+    assert!(
+        validate(vec![good(); 129])
+            .unwrap_err()
+            .contains("too many")
+    );
+}

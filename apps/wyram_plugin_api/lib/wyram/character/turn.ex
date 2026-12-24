@@ -21,6 +21,7 @@ defmodule Wyram.Character.Turn do
   - `action`: the creature's action, or nil.
   - `shown`: what the ability publishes for presentation; see `show/3`.
   - `posture`: the posture the ability wants, in `update/1`.
+  - `pose`: the pose the ability wants, or nil when it asks for nothing; see `pose/3`.
   - `motion`: the proposed `Wyram.Character.Motion`, in `move/1` and `settle/1`.
   - `destination`: another end for this step, in `arrive/1`; see `redirect/2` and `stay/1`.
 
@@ -38,6 +39,7 @@ defmodule Wyram.Character.Turn do
     :action,
     :shown,
     :posture,
+    :pose,
     :motion,
     :contact,
     :arrival,
@@ -57,6 +59,7 @@ defmodule Wyram.Character.Turn do
           action: Action.t() | nil,
           shown: {atom(), map()} | nil,
           posture: Body.posture() | nil,
+          pose: {atom(), number() | nil} | :none | nil,
           motion: Motion.t() | nil,
           contact: Contact.t() | nil,
           arrival: Contact.t() | nil,
@@ -114,6 +117,29 @@ defmodule Wyram.Character.Turn do
   """
   @spec posture(t(), Body.posture()) :: t()
   def posture(turn, posture), do: %{turn | posture: posture}
+
+  @doc """
+  Ask for a pose for this step, in any callback that returns a turn. Ask again every step to keep it:
+
+      Turn.pose(turn, :hang)
+      Turn.pose(turn, :pull_up, seconds: 0.4)
+
+  With `seconds` the pose starts from its beginning and stays that long without asking again. A pose
+  that plays once is stretched to fill that time. Asking for another pose, or for nil, ends it early.
+
+  The names belong to the ability. A creature lists in `poses` which `Wyram.Character.Pose` it has
+  for them. During an action only its owner decides. Otherwise the first ability in the list with a
+  pose does. Without a pose, or when the creature has none for the name, the client shows a standard
+  one. A pose never affects the simulation.
+  """
+  @spec pose(t(), atom(), keyword()) :: t()
+  def pose(turn, name, options \\ [])
+  def pose(turn, nil, _options), do: %{turn | pose: :none}
+
+  def pose(turn, name, options) do
+    [seconds: seconds] = Keyword.validate!(options, seconds: nil)
+    %{turn | pose: {name, seconds}}
+  end
 
   @doc "Change fields of the proposed motion, in `move/1` or `settle/1`."
   @spec move(t(), keyword()) :: t()

@@ -3,17 +3,22 @@ defmodule Wyram.Character.Definition do
   Which creature a character is, how it looks and where it starts.
 
   A creature is a `body` with `abilities`, in the order in which they run.
+
+  `poses` says which `Wyram.Character.Pose` a name stands for when an ability of this creature asks
+  for it with `Wyram.Character.Turn.pose/3`. A name that is missing shows a standard pose.
   """
   alias Wyram.Ability
   alias Wyram.Ability.{Climb, Crawl, Jump, Roll, Slide, Sneak, Walk, WallSlide}
   alias Wyram.Character.Body
 
   @max_abilities 16
+  @max_poses 64
 
   defstruct id: "player",
             model: "default",
             body: nil,
             abilities: [],
+            poses: %{},
             position: {0.5, 71.38, 0.5},
             yaw: 0.0,
             pitch: -0.15
@@ -23,6 +28,7 @@ defmodule Wyram.Character.Definition do
           model: String.t(),
           body: Body.t() | nil,
           abilities: [Ability.settings()],
+          poses: %{String.t() => String.t()},
           position: {number(), number(), number()},
           yaw: number(),
           pitch: number()
@@ -57,16 +63,20 @@ defmodule Wyram.Character.Definition do
   @doc "Check a definition. Errors name the ability or the part of the body that is wrong."
   @spec validate(term()) :: :ok | {:error, String.t()}
   def validate(%__MODULE__{} = d) do
-    if label?(d.id) and label?(d.model) and position?(d.position) and
-         is_number(d.yaw) and abs(d.yaw) <= 1000 and is_number(d.pitch) and abs(d.pitch) <= 1.55,
-       do: validate_creature(d),
-       else: {:error, "invalid character id, model or starting place"}
+    with :ok <- check(placed?(d), "invalid character id, model or starting place"),
+         :ok <- check(poses?(d.poses), "poses must be at most #{@max_poses} names of poses"),
+         :ok <- Body.validate(d.body),
+         do: validate_abilities(d.abilities)
   end
 
   def validate(_), do: {:error, "invalid character definition"}
 
-  defp validate_creature(%{body: body, abilities: abilities}) do
-    with :ok <- Body.validate(body), do: validate_abilities(abilities)
+  defp check(true, _message), do: :ok
+  defp check(false, message), do: {:error, message}
+
+  defp placed?(d) do
+    label?(d.id) and label?(d.model) and position?(d.position) and
+      is_number(d.yaw) and abs(d.yaw) <= 1000 and is_number(d.pitch) and abs(d.pitch) <= 1.55
   end
 
   defp validate_abilities(abilities)
@@ -87,6 +97,11 @@ defmodule Wyram.Character.Definition do
   defp ability_error(ability) do
     with :ok <- Ability.validate(ability), do: nil
   end
+
+  defp poses?(poses) when is_map(poses) and map_size(poses) <= @max_poses,
+    do: Enum.all?(poses, fn {name, id} -> label?(name) and label?(id) end)
+
+  defp poses?(_), do: false
 
   defp label?(v), do: is_binary(v) and byte_size(v) in 1..64 and String.valid?(v)
   defp position?({x, y, z}), do: Enum.all?([x, y, z], &(is_number(&1) and abs(&1) <= 1_000_000))

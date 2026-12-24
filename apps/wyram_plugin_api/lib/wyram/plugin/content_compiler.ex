@@ -2,7 +2,7 @@ defmodule Wyram.Plugin.ContentCompiler do
   @moduledoc false
   alias Wyram.Ability
   alias Wyram.Block.Ref
-  alias Wyram.Character.{Body, Definition, Model}
+  alias Wyram.Character.{Body, Definition, Model, Pose}
   alias Wyram.Plugin.{Content, Diagnostic, Kind}
   alias Wyram.Plugin.DSL.StructLiteral
   alias Wyram.WorldGen.{Biome, Carver, Config, Feature, Field, Islands, Part, Structure, Terrain}
@@ -237,6 +237,21 @@ defmodule Wyram.Plugin.ContentCompiler do
     end)
   end
 
+  defp field(:poses, poses, state, active, source) when is_map(poses) do
+    Enum.reduce(poses, {%{}, state, []}, fn
+      {name, {:__wyram_module__, module}}, {values, state, refs} when is_atom(name) ->
+        {value, state, more} = reference(module, :pose, state, active, source)
+        {Map.put(values, Atom.to_string(name), value), state, refs ++ more}
+
+      {name, _}, _acc ->
+        fail(
+          :content_reference_kind_mismatch,
+          "poses require a named pose declaration for #{inspect(name)}",
+          source
+        )
+    end)
+  end
+
   defp field(:abilities, values, state, active, source) when is_list(values) do
     Enum.reduce(values, {[], state, []}, fn
       %StructLiteral{module: module, fields: fields}, {values, state, refs} ->
@@ -293,7 +308,7 @@ defmodule Wyram.Plugin.ContentCompiler do
 
     {record, state} = lower(name, state, active)
     record = check_reference!(record, kind, state.plugin, source)
-    value = if kind == :model, do: record.data.id, else: record.data
+    value = if kind in [:model, :pose], do: record.data.id, else: record.data
     {value, state, [Map.take(record, [:id, :module, :kind, :plugin_id])]}
   end
 
@@ -360,6 +375,9 @@ defmodule Wyram.Plugin.ContentCompiler do
       :model ->
         validated_struct(Model, Map.put(fields, :id, id))
 
+      :pose ->
+        Pose.new!(Map.put(fields, :id, id))
+
       :character ->
         build_character(fields, id)
     end
@@ -375,11 +393,11 @@ defmodule Wyram.Plugin.ContentCompiler do
   end
 
   defp build_character(fields, id) do
-    if Enum.sort(Map.keys(fields)) != [:abilities, :body, :model],
+    if Enum.sort(Map.keys(fields) -- [:poses]) != [:abilities, :body, :model],
       do:
         raise(
           ArgumentError,
-          "characters require :model, :body and :abilities; " <>
+          "characters require :model, :body and :abilities, and can have :poses; " <>
             "instance settings belong in game spawns"
         )
 
