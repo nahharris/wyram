@@ -293,13 +293,15 @@ fn any_feature() -> Feature {
     feature
 }
 
-fn any_instance(feature: &Feature) -> features::Instance<'_> {
+/// `features::instances_where` is the only place that makes them, and it always takes the
+/// sea level of the world.
+fn any_instance(feature: &Feature, sea_level: i32) -> features::Instance<'_> {
     let anchor = [any_height() * 2, any_height(), any_height() * 2];
     features::Instance {
         anchor,
         feature,
         realm: any_realm(),
-        sea_level: kani::any(),
+        sea_level,
     }
 }
 
@@ -441,7 +443,7 @@ fn a_plain_chunk_holds_one_block_everywhere() {
     GHOST.carving.set((0, true));
     let area = Area {
         columns: vec![],
-        features: vec![any_instance(&feature)],
+        features: vec![any_instance(&feature, g.settings.sea_level)],
         // `known_touch` answers for it, so it needs no parts.
         structures: vec![structure_without_parts()],
     };
@@ -601,7 +603,7 @@ where
 #[kani::proof]
 fn a_feature_stays_in_its_box() {
     let feature = any_feature();
-    let instance = any_instance(&feature);
+    let instance = any_instance(&feature, kani::any());
     let offset: [i32; 3] = kani::any();
     kani::assume(offset.iter().all(|v| *v >= -5_000_000 && *v <= 5_000_000));
     kani::assume(!in_its_box(&feature, offset));
@@ -615,7 +617,7 @@ fn a_feature_stays_in_its_box() {
 #[kani::stub(features::Instance::shape, any_shape)]
 fn a_feature_stays_within_its_reach() {
     let feature = any_feature();
-    let instance = any_instance(&feature);
+    let instance = any_instance(&feature, kani::any());
     let (min, max): ([i32; 3], [i32; 3]) = kani::any();
     let p: [i32; 3] = kani::any();
     kani::assume((0..3).all(|i| min[i] <= p[i] && p[i] <= max[i]));
