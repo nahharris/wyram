@@ -64,6 +64,18 @@ pub fn is_full(marks: u128, layers: u32) -> bool {
     marks.count_ones() == layers
 }
 
+/// Whether nothing of a tile is seen in a column, because loaded chunks draw every place
+/// where it has a face. `faces` holds the marks of those places.
+pub fn is_hidden(faces: u128, marks: u128) -> bool {
+    faces & !marks == 0
+}
+
+/// Where the faces of a tile in a column are kept: in rows along X.
+pub fn within([cell, x, z]: TileKey, column: [i32; 2]) -> usize {
+    let wide = width(cell);
+    ((column[1] - z * wide) * wide + column[0] - x * wide) as usize
+}
+
 /// The finest ring with a ready tile. It draws all places of a column without a mark.
 pub fn finest(rings: u8, ready: impl Fn(u8) -> bool) -> u8 {
     (1..=rings).find(|ring| ready(*ring)).unwrap_or(NOBODY)

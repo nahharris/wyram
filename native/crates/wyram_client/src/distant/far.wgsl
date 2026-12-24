@@ -35,14 +35,18 @@ fn fogged(color: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
   return mix(color, air(normalize(away)), hidden);
 }
 
+// Most pixels of tiles near the eye give way to loaded chunks, so they leave before they are
+// lit.
 @fragment fn fs_solid(input: Output) -> @location(0) vec4<f32> {
-  let color = lit(input.world, input.paint);
+  let slopes = slopes_of(input.world);
   if gives_way(input.world, input.paint, input.ring) { discard; }
+  let color = lit_at(input.world, input.paint, slopes);
   return vec4<f32>(fogged(color.rgb, input.world), 1.0);
 }
 
 @fragment fn fs_liquid(input: Output) -> @location(0) vec4<f32> {
-  let color = lit(input.world, input.paint);
+  let slopes = slopes_of(input.world);
   if gives_way(input.world, input.paint, input.ring) { discard; }
+  let color = lit_at(input.world, input.paint, slopes);
   return vec4<f32>(fogged(color.rgb, input.world), color.a);
 }

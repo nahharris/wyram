@@ -232,6 +232,19 @@ the rules for all marks, layers and rings. In
 all 27 states of a column with two layers and two rings. Another sends random
 packets through the real world, mesh workers and marks.
 
+A tile that loaded chunks hide is not drawn. `is_hidden` and `within` in the same
+file decide this. Two more harnesses check them: a hidden tile has no face in an
+open place, and each column of a tile keeps its own faces. Where the faces of a
+tile lie is only tested, in `mesh_tests.rs`.
+
+The [harnesses for the highest ground](kani/src/top.rs) read
+`native/crates/wyram_client/src/distant/top.rs`. Above the highest ground the
+shaders skip the search for cover. The harnesses show that no height in the
+texture is higher than what the light is told. The shortcuts themselves are in
+`underground.wgsl`, outside the tools. The test
+`the_shortcuts_of_the_search_change_no_picture` draws views with and without
+them on a graphics card and compares every value. It is run by hand.
+
 The shader that leaves out marked places is outside both tools. The test
 `the_shader_finds_the_same_owner_and_mark_as_the_client` asks the graphics
 card about 262,144 random faces. It needs a card and is run by hand with
