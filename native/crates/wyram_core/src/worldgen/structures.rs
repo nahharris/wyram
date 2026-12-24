@@ -63,7 +63,9 @@ impl Placed {
         let apart = std::array::from_fn(|i| offset[i] - self.along[i] * t);
         let radius = self.radius[0] + (self.radius[1] - self.radius[0]) * t;
         let distance_squared = dot(apart, apart);
-        if distance_squared > radius.max(thickness).powi(2) {
+        // Use one rounded multiplication for each squared boundary.
+        let drawn = radius.max(thickness);
+        if distance_squared > drawn * drawn {
             return false;
         }
         // Shrinking a cut would put material back into an opening.
@@ -73,7 +75,8 @@ impl Placed {
         // Widen the original outline only. A minimum radius after erosion
         // would fill deep pits back in on distant tiles.
         let loss = wear.depth(p, radius);
-        radius > loss && distance_squared <= (radius.max(thickness) - loss).powi(2)
+        let remaining = drawn - loss;
+        radius > loss && distance_squared <= remaining * remaining
     }
 
     /// Candidate heights in a distant column, and the minimum drawing radius.
