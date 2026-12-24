@@ -220,10 +220,13 @@ defmodule Wyram.Engine.CharacterSwingTest do
     end
 
     test "doesn't jump as well when the creature lands right after" do
-      for height <- [0.05, 0.2, 0.5, 1.0, 1.6] do
+      # Swinging down this fast it lands in spite of the kick, while a press before the ground still
+      # counts for a jump.
+      for height <- [0.1, 0.3, 0.5, 1.0, 2.0] do
         steps = trace(low(height), %{@shoot | jump: true}, floor(), 80)
         assert %{state: :ready} = rope(hd(steps))
         landed = Enum.find_index(steps, & &1.grounded)
+        assert height > 0.5 or landed < 5
         assert Enum.all?(Enum.drop(steps, landed), & &1.grounded), "#{height} above the floor"
       end
     end
@@ -323,11 +326,11 @@ defmodule Wyram.Engine.CharacterSwingTest do
     end
   end
 
-  # Swings this far above a floor.
+  # Swings down toward a floor this far below.
   defp low(height) do
-    creature = hanging(8.0, @down, {0.0, -1.0, -12.0})
-    {x, _, z} = creature.position
-    %{creature | position: {x, height - 5.0, z}}
+    creature = hanging((9.0 - 0.7 * 1.8 - height) / 0.6, {0.0, -0.6, 0.8}, {0.0, -12.0, -9.0})
+    assert_in_delta feet(creature), height - 5.0, 0.02
+    creature
   end
 
   defp push(body, forward, steps),
