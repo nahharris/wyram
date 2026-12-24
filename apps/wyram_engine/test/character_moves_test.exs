@@ -1,5 +1,6 @@
 defmodule Wyram.Engine.CharacterMovesTest do
   use ExUnit.Case, async: true
+  import ExUnit.CaptureLog, only: [with_log: 1]
   alias Wyram.Ability.{Climb, Crawl, Fly, Jump, Roll, Slide, Sneak, Walk, WallSlide}
   alias Wyram.Character.{Body, Input, State, Step}
   alias Wyram.Engine.Native
@@ -147,6 +148,28 @@ defmodule Wyram.Engine.CharacterMovesTest do
     fell = trace(falling, %{walk | jump: true}, terrain(solid), 60)
     refute Enum.any?(fell, &(&1.mode == :climb))
     assert List.last(fell).grounded
+  end
+
+  test "holding jump next to a wall on a long way down or up doesn't stop anyone" do
+    # The edge that the jump could have reached gets more than 8 blocks away, which is farther than
+    # one question can look.
+    abilities = [%Climb{}, %Jump{}, %Walk{}]
+    input = %{Input.idle() | right: 1.0, jump: true}
+
+    shaft = terrain(fn {x, y, _} -> y < -14 or (x < 1 and y < 0) or x >= 2 end)
+    faller = creature(abilities, {0.9, 0.0, 0.5})
+    {fell, log} = with_log(fn -> trace(faller, input, shaft, 120) end)
+    refute log =~ "Climb"
+    assert Enum.any?(fell, &(elem(&1.position, 1) > 1.0))
+    assert %{grounded: true, position: {_, -14.0, _}} = List.last(fell)
+
+    wall = terrain(fn {x, y, _} -> y < -10 or x >= 1 end)
+    strong = [%Climb{}, %Jump{speed: 30.0}, %Walk{}]
+    leaper = %{creature(strong, {0.72, -10.0, 0.5}) | grounded: true}
+    {leapt, log} = with_log(fn -> trace(leaper, input, wall, 120) end)
+    refute log =~ "Climb"
+    assert Enum.any?(leapt, &(elem(&1.position, 1) > 2.0))
+    assert %{grounded: true, position: {_, -10.0, _}} = List.last(leapt)
   end
 
   test "flying needs its ability, survives released controls and ends on the ground" do

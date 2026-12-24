@@ -20,9 +20,9 @@ defmodule Wyram.Ability.Climb do
     # from a climb until the input ends.
     state: %{ground: nil, origin: nil, held: false}
 
-  # How close the wall of a jumping creature has to be, and how far an edge above the feet can be.
+  # How close the wall of a jumping creature has to be, and how far up or down one question can look.
   @near 0.12
-  @above 8.0
+  @reach 8.0
   # Pressing down while crossing notices the ground on top.
   @press 0.2
   @same 1.0e-8
@@ -66,7 +66,7 @@ defmodule Wyram.Ability.Climb do
       {dx, dz} = direction(input)
 
       for {rise, goal} <- goals(turn, origin(turn)),
-          goal - y <= @above,
+          abs(goal - y) <= @reach,
           do: {rise, {x + dx, goal, z + dz}, {x, goal, z}}
     else
       []
