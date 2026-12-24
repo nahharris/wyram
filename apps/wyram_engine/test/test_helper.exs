@@ -37,6 +37,13 @@ defmodule Wyram.TestTerrain do
     &Collision.sweep(chunks, &1, tables)
   end
 
+  # The same for a course of the playground. `name` turns the names of its blocks into those here.
+  def course(course, name, options \\ []) do
+    %{handles: handles, tables: tables} = registry(Keyword.get(options, :liquids, %{}))
+    chunks = Wyram.Playground.Course.terrain(course, &Map.fetch!(handles, name.(&1)))
+    &Collision.sweep(chunks, &1, tables)
+  end
+
   # `changes` holds other settings for a liquid.
   defp registry(changes) do
     liquids = %{

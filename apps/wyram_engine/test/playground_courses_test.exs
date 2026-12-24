@@ -5,7 +5,7 @@ defmodule Wyram.Playground.CoursesTest do
   alias Wyram.Engine.Native
   alias Wyram.Playground
   alias Wyram.Playground.Course
-  alias Wyram.TestCreature
+  alias Wyram.{TestCreature, TestTerrain}
 
   test "a running jump crosses five blocks, and never seven" do
     course = Playground.course("jump_gaps")
@@ -103,6 +103,90 @@ defmodule Wyram.Playground.CoursesTest do
       off = %{Input.idle() | right: 1.0}
       assert elem(go(course, height, off, 200, collision).position, 1) == 0.0
     end
+  end
+
+  test "the pool leads from wading through a hole under water to the far shore" do
+    course = Playground.course("pool")
+    pool = liquid(course)
+    walk = %{Input.idle() | forward: 1.0}
+    wading = go(course, "shore", walk, 65, pool)
+    assert %{grounded: true, action: nil} = wading
+    assert elem(wading.position, 1) == -1.0
+
+    # The wall stops it at the surface.
+    stopped = Enum.reduce(1..500, wading, fn _, body -> step(body, walk, pool) end)
+    assert %{kind: :swim, phase: :surface} = stopped.action
+    assert elem(stopped.position, 2) > -19
+
+    # So it looks at a hole and swims there, through it, and out at the other end.
+    before =
+      Enum.reduce(1..100, stopped, fn _, body -> step(body, %{walk | forward: -1.0}, pool) end)
+
+    through =
+      Enum.reduce(1..300, before, fn _, body ->
+        step(body, toward(body, {6.5, -3.5, -22.0}), pool)
+      end)
+
+    assert %{phase: :dive} = through.action
+    assert_in_delta elem(through.position, 2), -22, 1
+
+    shore =
+      Enum.reduce(1..350, through, fn at, body ->
+        # Below the cover first, and then up and out. Each press jumps once.
+        z = elem(body.position, 2)
+        up = z < -32.5
+        swim = %{walk | running: true, pitch: if(up, do: 0.8, else: -0.1)}
+        step(body, %{swim | jump: up and z > -43 and rem(at, 100) < 80}, pool)
+      end)
+
+    assert %{grounded: true, action: nil} = shore
+    assert elem(shore.position, 1) == 0.0
+    assert elem(shore.position, 2) < -43
+  end
+
+  test "falling from the board of the pool ends in the water, above its floor" do
+    course = Playground.course("pool")
+    pool = liquid(course)
+    off = %{Input.idle() | right: -1.0}
+
+    fall =
+      Enum.scan(1..200, body(course, "board"), fn step, body ->
+        step(body, if(step < 40, do: off, else: Input.idle()), pool)
+      end)
+
+    lowest = fall |> Enum.map(&elem(&1.position, 1)) |> Enum.min()
+    assert lowest < -1.5 and lowest > -6
+    assert %{kind: :swim} = List.last(fall).action
+  end
+
+  test "crossing the lava takes much longer than crossing water" do
+    course = Playground.course("lava_pool")
+    walk = %{Input.idle() | forward: 1.0}
+
+    [lava, water] =
+      for thickness <- [3.0, 1.0] do
+        pool = liquid(course, thickness)
+
+        steps = Enum.scan(1..800, body(course, "shore"), fn _, body -> step(body, walk, pool) end)
+        # How many steps end in the deep part.
+        Enum.count(steps, &(elem(&1.position, 2) < -4 and elem(&1.position, 2) > -10))
+      end
+
+    assert water > 60
+    assert lava > 2 * water
+  end
+
+  # Swims with the look at a place.
+  defp toward(%{position: {x, y, z}, eye_height: eye}, {to_x, to_y, to_z}) do
+    {x, y, z} = {to_x - x, to_y - y - eye, to_z - z}
+    pitch = :math.atan2(y, :math.sqrt(x * x + z * z))
+    %{Input.idle() | forward: 1.0, yaw: :math.atan2(x, -z), pitch: pitch}
+  end
+
+  # The terrain of a course with its liquids.
+  defp liquid(course, thickness \\ 3.0) do
+    name = &Map.get(%{"wyram:water" => :water, "wyram:lava" => :lava}, &1, :stone)
+    TestTerrain.course(course, name, liquids: %{lava: %{thickness: thickness}})
   end
 
   defp go(course, start, input, ticks, collision),

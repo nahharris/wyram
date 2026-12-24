@@ -15,6 +15,8 @@ The ground is at Y=0, so the Y in the corner of the screen is your height above 
 | `low_tunnels` | Tunnels one block high: a short one, a long one and one with two corners. |
 | `track` | A straight running track of 120 blocks, with a line every 10 blocks. |
 | `platforms` | A stair with wooden platforms at 3, 6, 9, 12, 18 and 24 blocks. Step off the right side to fall. |
+| `pool` | A pool 1, 2 and 6 blocks deep, with posts, a wall with three holes of one block below the surface, a wooden cover on the water and steps out at the far end. A stair on the right leads to a board above the deep part. |
+| `lava_pool` | A lava pool 1 and 4 blocks deep with two posts, and a platform beside it. |
 
 ## Options
 

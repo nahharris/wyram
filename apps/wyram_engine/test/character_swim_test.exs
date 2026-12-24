@@ -282,6 +282,15 @@ defmodule Wyram.Engine.CharacterSwimTest do
     end
   end
 
+  test "holding Space brings a taller creature onto ground one block below the surface" do
+    tall = %Body{postures: %{stand: {1.8, 1.62}}}
+    pool = TestTerrain.build(&pool/1)
+    afloat = run(creature({0.5, -1.5, -6.5}, body: tall), @idle, pool, 100)
+    back = %{@forward | forward: -1.0, jump: true}
+    assert %{action: nil, position: {_, y, z}} = run(afloat, back, pool, 250)
+    assert z > 2.0 and y >= -1.0
+  end
+
   test "under a ceiling it can't come up, and it finds the hole" do
     # Stone lies on the water, except for z < -4.
     ice =

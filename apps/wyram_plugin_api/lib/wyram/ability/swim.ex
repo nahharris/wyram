@@ -6,7 +6,8 @@ defmodule Wyram.Ability.Swim do
 
   The controls work as in walking. The creature lies as deep in the liquid as `waterline` says, a
   part of its standing height, and bobs by `bob` blocks up and down when it rests. A creature whose eyes
-  should stay dry needs a `waterline` below them. Holding jump lifts it a little higher.
+  should stay dry needs a `waterline` below them. Holding jump lifts it a little higher, onto ground
+  that is not far below the surface.
 
   Sneaking takes it under. So does moving while the look points down by more than `dive_angle` degrees.
 
@@ -65,8 +66,9 @@ defmodule Wyram.Ability.Swim do
   @spring 5.0
   @damping 6.5
   @pull 14.0
-  # How much higher it gets while jump is held, as a part of its height.
-  @kick 0.1
+  # How much higher it gets while jump is held, as a part of its height. It brings a creature of up to
+  # 1.8 blocks onto ground one block below the surface.
+  @kick 0.16
   # Seconds for bobbing up and down once, and the speed from which on it doesn't bob.
   @wave 2.6
   @calm 1.0

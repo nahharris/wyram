@@ -4,7 +4,14 @@ defmodule Wyram.Playground.WorldTest do
   alias Wyram.Playground
 
   @moduletag :tmp_dir
-  @blocks %{"wyram:grass" => 1, "wyram:dirt" => 2, "wyram:stone" => 3, "wyram:wood" => 4}
+  @blocks %{
+    "wyram:grass" => 1,
+    "wyram:dirt" => 2,
+    "wyram:stone" => 3,
+    "wyram:wood" => 4,
+    "wyram:water" => 6,
+    "wyram:lava" => 7
+  }
 
   # What the plugin manager reports for the world it opened.
   defp open(root) do
