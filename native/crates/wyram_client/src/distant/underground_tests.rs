@@ -30,6 +30,8 @@ pub(super) struct World {
     renderer: Renderer,
     light: light::Light,
     coverage: Coverage,
+    /// Whether the light is told where it need not search, as in the game.
+    pub shortcuts: bool,
     pub hour: f32,
     pub weather: sky::Weather,
 }
@@ -82,6 +84,7 @@ impl World {
             renderer,
             light,
             coverage: Coverage::new(128, 4),
+            shortcuts: true,
             hour: 10.0,
             weather: Default::default(),
         }
@@ -118,10 +121,14 @@ impl World {
             ahead,
             reach: [0.1; 2],
         };
-        // As in the game, so that the shortcuts of `underground.wgsl` are tried too.
         let drawn = super::super::drawn(coverage, eye, NEAR);
         let highest = f32::from(self.shared.highest_ground());
-        self.light.set_free([highest, drawn]);
+        let free = [highest, drawn];
+        self.light.set_free(if self.shortcuts {
+            free
+        } else {
+            [f32::MAX, 0.0]
+        });
         self.light.prepare(queue, &mood, &view);
         let mut encoder = self.device.create_command_encoder(&Default::default());
         let nothing = |_: &mut wgpu::RenderPass<'_>, _: &light::Reach| {};
@@ -471,4 +478,52 @@ fn the_darkness_finds_the_same_marks_as_the_client() {
         world.load(eye, &[next]);
         assert_eq!(world.see(eye, ahead, Some(22.0)), BLACK, "{chunk:?}");
     }
+}
+
+/// The light is told above which height nothing is covered, and how far all chunks are
+/// drawn. It skips its search there. The search itself must give the same.
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn the_shortcuts_of_the_search_change_no_picture() {
+    // Land with a tunnel far below, a plain, and a valley beyond a cliff.
+    let mut world = World::new(|z| match z {
+        ..-32 => vec![(-210, 1), (-200, 0), (0, 1)],
+        -32..32 => vec![(0, 1)],
+        _ => vec![(-110, 1)],
+    });
+    let mut random = 11u64;
+    let mut pick = |from: i32, to: i32| {
+        random = random.wrapping_mul(6364136223846793005).wrapping_add(1);
+        from + ((random >> 33) % (to - from) as u64) as i32
+    };
+    let mut taken = [0; 2];
+    for round in 0..60 {
+        // Above the land, in the valley, in the tunnel and inside the ground.
+        let eye = [pick(-90, 90), pick(-230, 70), pick(-90, 90)].map(|v| v as f32 + 0.5);
+        let eye = Vec3::from(eye);
+        let ahead = Vec3::from([(); 3].map(|_| pick(-100, 101) as f32));
+        // Every other time a chunk nearby has not arrived yet, and the eye looks there.
+        let gap = [eye.x, eye.y, eye.z].map(|v| (v / 16.0).floor() as i32 + pick(-3, 4));
+        let missing = round % 2 == 0;
+        let gaps = [gap];
+        world.load(eye, if missing { &gaps } else { &[] });
+        let there = Vec3::from(gap.map(|v| v as f32 * 16.0 + 8.0)) - eye;
+        let ahead = if missing { there } else { ahead };
+        let ahead = ahead.try_normalize().unwrap_or(Vec3::X);
+        let near = there.length() + pick(-8, 30) as f32;
+        let far = [None, Some(near.max(2.0)), Some(pick(60, 400) as f32)];
+        // The large maps take turns to follow the eye, so they settle first.
+        world.floor(eye);
+        let mut look = |shortcuts| {
+            world.shortcuts = shortcuts;
+            (far.map(|far| world.see(eye, ahead, far)), world.floor(eye))
+        };
+        let (with, without) = (look(true), look(false));
+        assert_eq!(with, without, "{eye} {ahead} {far:?}");
+        taken[0] += u32::from(eye.y > f32::from(world.shared.highest_ground()));
+        let drawn = super::super::drawn(&world.coverage, eye, NEAR);
+        taken[1] += u32::from(drawn > 0.0 && eye.y < 0.0);
+    }
+    // Both shortcuts had their turn.
+    assert!(taken[0] > 5 && taken[1] > 5, "{taken:?}");
 }
