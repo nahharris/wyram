@@ -3,6 +3,8 @@
 
 const STEPS = 24;
 const FARTHEST = 420.0;
+// Where there is nothing but sky.
+const ENDLESS = 100000.0;
 const CORNERS = 12;
 // Density of water.
 const MURKY = 0.05;
@@ -41,12 +43,13 @@ fn noise3(p: vec3<f32>) -> f32 {
   return mix(noise2(p.xz + shift * layer), noise2(p.xz + shift * (layer + 1.0)), f * f * (3.0 - 2.0 * f));
 }
 
-// Fog lies low, in drifting wisps.
+// Fog lies low, in drifting wisps. None is above the clouds.
 fn density(p: vec3<f32>) -> f32 {
   let drift = vec3<f32>(0.9, 0.0, 0.35) * light.heaven.z;
   let wisps = noise3((p + drift) / vec3<f32>(26.0, 9.0, 26.0));
   let low = exp(-max(p.y - 2.0, 0.0) / 110.0);
-  return light.weather.x * (0.25 + low * (0.3 + 1.6 * smoothstep(0.3, 0.75, wisps)));
+  let everywhere = 0.25 * (1.0 - smoothstep(CLOUDS_AT - 80.0, CLOUDS_AT, p.y));
+  return light.weather.x * (everywhere + low * (0.3 + 1.6 * smoothstep(0.3, 0.75, wisps)));
 }
 
 fn sun_reaches(p: vec3<f32>) -> f32 {
@@ -105,10 +108,24 @@ fn openness(pixel: vec2<i32>, world: vec3<f32>, dir: vec3<f32>, jitter: f32) -> 
   let depth = textureLoad(depths, half * 2, 0);
   let line = ray(input.at);
   let dir = normalize(line);
-  let reach = select(ahead(depth) * length(line), FARTHEST, depth == 0.0);
+  let reach = select(ahead(depth) * length(line), ENDLESS, depth == 0.0);
   // Behind the last chunk underground there is only darkness.
   let edge = edge_along(dir, reach);
-  let far = min(edge.distance, FARTHEST);
+  // Clouds hide what is behind them, on both sides. Those above the eye that only hide the sky
+  // are part of it. All fog lies below the clouds, so from above it begins behind them.
+  let above = light.eye.y > CLOUDS_AT;
+  let dry = light.water.w == 0.0;
+  let crossing = clouds_along(dir);
+  let crosses = crossing > 0.0 && crossing < edge.distance;
+  var start = 0.0;
+  var far = edge.distance;
+  if dry {
+    if above { start = select(far, crossing, crosses); }
+    else if crosses { far = crossing; }
+  }
+  far = min(far, start + FARTHEST);
+  var cloud = vec4<f32>(0.0);
+  if crosses && (above || depth > 0.0) { cloud = cloud_seen(dir, crossing); }
   let jitter = dither(half);
   // Fog is brightest when one looks towards the light.
   let phase = 0.35 + 0.17 / pow(1.36 - 1.2 * dot(dir, light.toward.xyz), 1.5);
@@ -116,9 +133,13 @@ fn openness(pixel: vec2<i32>, world: vec3<f32>, dir: vec3<f32>, jitter: f32) -> 
   let around = mix(light.horizon.rgb, light.zenith.rgb, 0.35) * 0.55 + LIGHTNING * light.weather.z * 0.5;
   var through = 1.0;
   var glow = vec3<f32>(0.0);
-  var last = 0.0;
+  if above && dry {
+    glow = cloud.rgb * cloud.a;
+    through = 1.0 - cloud.a;
+  }
+  var last = start;
   for (var i = 0; i < STEPS; i++) {
-    let next = far * pow(f32(i + 1) / f32(STEPS), 1.8);
+    let next = start + (far - start) * pow(f32(i + 1) / f32(STEPS), 1.8);
     let p = light.eye.xyz + dir * mix(last, next, jitter);
     var thick = density(p);
     let roof = roof_over(p);
@@ -141,6 +162,10 @@ fn openness(pixel: vec2<i32>, world: vec3<f32>, dir: vec3<f32>, jitter: f32) -> 
     through *= passed;
     last = next;
   }
+  if !(above && dry) {
+    glow += through * cloud.rgb * cloud.a;
+    through *= 1.0 - cloud.a;
+  }
   through *= 1.0 - edge.dark;
   var open = 1.0;
   if reach < 160.0 {
@@ -152,7 +177,7 @@ fn openness(pixel: vec2<i32>, world: vec3<f32>, dir: vec3<f32>, jitter: f32) -> 
   }
   var dark = edge.dark;
   if farthest < depth * 0.9 {
-    dark = edge_along(dir, select(ahead(farthest) * length(line), FARTHEST, farthest == 0.0)).dark;
+    dark = edge_along(dir, select(ahead(farthest) * length(line), ENDLESS, farthest == 0.0)).dark;
   }
   return Output(vec4<f32>(glow, through), vec2<f32>(open, 1.0 - dark));
 }

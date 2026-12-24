@@ -402,7 +402,7 @@ impl Graphics {
             }],
         });
         let painter = paint::Painter::new(&device, &queue, &paint::Palette::default());
-        let mood = sky::Sky::default().mood();
+        let mood = sky::Sky::default().mood(0.0);
         let distant_shared = distant::Shared::new(&device);
         let light = light::Light::new(&device, &distant_shared, &painter.layout);
         let depth = Self::create_depth(&device, &config);
@@ -1474,7 +1474,7 @@ impl ApplicationHandler<UserEvent> for Game {
                         view.position,
                         view.direction,
                         self.hud.settings.field_of_view,
-                        self.sky.mood(),
+                        self.sky.mood(view.position.y),
                         (&characters, seen),
                         interface,
                     );
