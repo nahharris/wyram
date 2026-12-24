@@ -124,6 +124,35 @@ fn the_view_dips_on_landing_more_for_harder_impacts_and_comes_back() {
 }
 
 #[test]
+fn the_view_dips_in_a_bounce_as_in_a_landing_and_not_when_a_fall_ends_in_the_air() {
+    let rising = |transition: &str| {
+        snapshot(&json!({"velocity":[0., 12., 0.], "grounded":false, "transition":transition}))
+    };
+    let after = |impact: f32, next: &Snapshot, rate: f32| {
+        let mut effects = Effects::default();
+        effects.advance(Some(&falling(impact)), None, true, 1. / rate);
+        let frames = 0..rate as usize / 2;
+        let drops = frames.map(|_| {
+            effects.advance(Some(next), None, true, 1. / rate);
+            effects.feel().dip
+        });
+        drops.collect::<Vec<_>>()
+    };
+    for impact in [10.7, 20.8, 40.] {
+        let bounce = after(impact, &rising("bounce"), 60.);
+        assert_eq!(bounce, landing(impact, 60.)[..30]);
+        assert!(deepest(&bounce) > 0.03);
+    }
+    let [slow, fast] = [30., 240.].map(|rate| after(25., &rising("bounce"), rate));
+    assert!((1..15).all(|tick| (slow[tick - 1] - fast[tick * 8 - 1]).abs() < 1e-4));
+    // Flying or swimming up again is no impact, and neither is a wall that throws a creature back.
+    assert_eq!(deepest(&after(20., &rising("idle"), 60.)), 0.);
+    let wall =
+        snapshot(&json!({"velocity":[6., -20., 0.], "grounded":false, "transition":"bounce"}));
+    assert_eq!(deepest(&after(20., &wall, 60.)), 0.);
+}
+
+#[test]
 fn effects_are_the_same_at_every_frame_rate() {
     let [slow, usual, fast] = [30., 60., 240.].map(|rate| landing(25., rate));
     for tick in 1..15 {
