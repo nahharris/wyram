@@ -1,0 +1,126 @@
+# Proving a Wyram change
+
+Start with a claim a player would care about. For example, an old mesh must
+never replace a newer edit. State what counts as an edit, what the renderer
+can observe, and the exact moment it accepts work. That is the boundary to
+verify.
+
+## Run the checks
+
+From the repo root run `mise run verify`. On Windows the task uses the default
+WSL distribution. Use x86-64 Linux with Bash, Java 21, curl, tar, zstd, a C
+linker and rustup with a working stable Cargo on the login PATH. On Ubuntu
+install the system prerequisites with
+`sudo apt install openjdk-21-jre-headless curl zstd build-essential` and follow
+[the Rust installer](https://rustup.rs/) inside Linux. Check the distribution
+with `wsl --list --verbose`. On a Linux-only verification checkout use
+`MISE_DISABLE_TOOLS=erlang,elixir,rust mise run verify` to use system rustup
+without installing Windows game dependencies.
+
+The first run needs network access and several GB of free space. The runner
+downloads checksum-pinned Lean 4.34.1 and TLC 1.8.0 and installs the locked
+Kani 0.69.0 launcher under the Linux user cache in `wyram/verify`. Kani sets
+up its matching compiler and solver under the user's Kani and rustup homes.
+Build output stays outside tracked source. The Linux CI job runs the same
+task. The Windows job runs the implementation tests in `mise run test` and
+analysis in `mise run check`. All three commands must succeed before shipping.
+
+Use the [project skill and coverage table](../.agents/skills/verify-wyram/SKILL.md)
+to review drift. A green run covers the registered claims only. New work
+needs an explicit proof impact assessment. Performance, graphics quality and
+play feel still require benchmarks, captures or playtesting.
+
+## Write a check
+
+### Mathematical rules in Lean
+
+Write the smallest executable definitions that express the public rule.
+Quantify the inputs and state preconditions explicitly. Show the domain is
+inhabited. Prefer a useful inverse or preserved invariant to repeating the
+definition as its own expected value. For a transition system prove an initial
+state, preservation by each legal transition, then induction on traces.
+
+In [Packed](lean/Packed.lean) the signed split is unique for every integer.
+For local coordinates, decoding the slot recovers the original triple.
+Applying that inverse to two equal slots proves the triples equal. This
+argument needs neither enumeration nor a trusted native evaluator.
+
+Add the theorem to [Audit](lean/Audit.lean). For a separate module compile
+it to the runner's scratch directory before its importers and import it in
+the audit. The kernel must accept every proof with warnings treated as
+errors. The audit checks the transitive axioms of registered theorems against
+`propext`, `Quot.sound` and `Classical.choice`. No holes, custom axioms,
+native decision shortcuts or suppressed checks. Review the statement itself
+for circular hypotheses, hidden assumptions and vacuous implications.
+
+### Real Rust behavior in Kani
+
+Add proof harnesses under [the verification crate](kani/src/lib.rs). Import
+production code by path dependency. Start with arbitrary inputs. Assert
+the error contract as well as success. Explain each assumption, numeric
+width, loop bound and reachable branch. Check unwinding and arithmetic.
+The packed harness uses the same independent inverse as Lean. Kani checks
+the Rust function directly, while correspondence of the two specifications
+is a review obligation. Keep the verification lockfile aligned with the
+native dependencies used by the harness.
+
+### Concurrent behavior in TLA+
+
+Put a module and matching configuration in [tla](tla/). The command runs
+every configuration. Include a named safety invariant on its own line.
+Keep separately interleavable actions separate. State finite bounds and
+explain omitted state. Record fairness explicitly for any progress claim.
+Check that a valid trace reaches the guarded operation. Read the TLC trace
+or graph with pstack `/statechart`.
+
+In [Mesh](tla/Mesh.tla), loads and edits assign fresh generations,
+forgetting removes the current token, and dispatch captures one token.
+The renderer checks a completion and uploads in the same frame-thread
+operation. A deferred result waits until that check. The independent
+observer remembers any intervening invalidation. The model allows extra
+dispatches of clean chunks and ignores worker timing, other keys and budget
+limits. Those abstractions permit extra schedules. It checks safety only.
+
+A broken guard that accepts any loaded key admits a four-step trace. Load
+generation 1, dispatch it, edit to generation 2, then accept generation 1.
+The implementation tests also exercise unloading and reloading the same
+revision. An already displayed mesh may remain visible while work is pending.
+This property concerns acceptance of new results.
+
+### Executable evidence
+
+Test the highest stable behavior available. In Elixir, use StreamData or
+an exhaustive small set to generate commands or positions from an independent
+oracle and compare observable results through
+the public boundary. The [address test](../apps/wyram_engine/test/packed_address_test.exs)
+constructs positions from known offsets and inspects raw bytes, avoiding a
+shared bug in reads and writes. Preserve seeds and minimize failing traces.
+A sample can disprove a claim. Passing samples give conformance evidence.
+
+## Handoff for the feature branches
+
+- **Movement.** Specify the allowed proposal, authoritative commit and
+  collision assumptions. Start with one property such as rejection of input
+  from an earlier teleport epoch. Replay against the actual character owner.
+  A proof about integers or reals needs separate evidence for rounding,
+  missing terrain and the native sweep before claiming collision safety.
+- **Living world.** Specify when a near chunk is ready and when distant
+  coverage may be removed. Model late uploads, edits, unload and reload.
+  Check single coverage at the handover and replay the trace against the
+  renderer. Verify the plain-chunk shortcut against full generation
+  separately. The existing stale mesh model establishes neither claim.
+
+Include this evidence in each feature PR. For a change without a formal
+claim, explain why and name the validation used instead.
+
+| Review question | Evidence to provide |
+| --- | --- |
+| What can break and who notices? | Promise, harm and source symbols at the reviewed revision |
+| What did the check establish? | Theorem, finite model, implementation verification or conformance test, with assumptions and bounds |
+| Can it detect the bug? | Scratch mutation, observed failure and clean rerun |
+| Can someone reproduce it? | Commands, results, minimized trace or seed and remaining gaps |
+
+The workflow adapts pstack's [creation](https://github.com/cursor/plugins/blob/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/pstack/skills/create-formal-verification-skill/SKILL.md),
+[maintenance](https://github.com/cursor/plugins/blob/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/pstack/skills/maintain-formal-verification-skill/SKILL.md)
+and [statechart](https://github.com/cursor/plugins/blob/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/pstack/skills/statechart/SKILL.md)
+skills. The checks run independently of a particular agent or skill installation.

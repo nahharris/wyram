@@ -14,6 +14,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  verification:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: '2026.9.17'
+          install: false
+      - name: Check formal guarantees
+        run: mise run verify
+        env:
+          MISE_DISABLE_TOOLS: erlang,elixir,rust
+
   windows:
     runs-on: windows-2022
     timeout-minutes: 55
