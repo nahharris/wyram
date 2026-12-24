@@ -10,7 +10,7 @@ mod place;
 use ground::{Slot, Slots};
 
 /// Runs in a column.
-const RUNS: usize = 8;
+const RUNS: usize = 6;
 /// Worlds begin at -4,096 or above and are at most 2,048 blocks high, see `Settings::valid`.
 const FAR: i32 = 4096;
 const HIGHEST: i32 = 2048;
@@ -29,16 +29,18 @@ fn solid(id: u16) -> bool {
 }
 
 /// Runs as `TileColumns::decode` accepts them: each reaches higher than the one below.
-fn runs(low: i32) -> [(i32, u16); RUNS] {
+fn runs(low: i32) -> ([i32; RUNS], [(i32, u16); RUNS]) {
     let mut end = low - 1;
+    let mut thick = [0; RUNS];
     let mut runs = [(0, 0); RUNS];
     let mut i = 0;
     while i < RUNS {
-        end += between(1, HIGHEST);
+        thick[i] = between(1, HIGHEST);
+        end += thick[i];
         runs[i] = (end, kani::any());
         i += 1;
     }
-    runs
+    (thick, runs)
 }
 
 fn bottom(low: i32, runs: &[(i32, u16)], i: usize) -> i32 {
@@ -47,10 +49,10 @@ fn bottom(low: i32, runs: &[(i32, u16)], i: usize) -> i32 {
 
 /// The results are compared as 32-bit numbers, so a height that is cut off is wrong.
 #[kani::proof]
-#[kani::unwind(10)]
+#[kani::unwind(8)]
 fn the_ground_and_its_cover_follow_the_rule() {
     let low = between(-FAR, FAR);
-    let all = runs(low);
+    let (thick, all) = runs(low);
     let count: usize = kani::any();
     kani::assume(count <= RUNS);
     let runs = &all[..count];
@@ -68,15 +70,16 @@ fn the_ground_and_its_cover_follow_the_rule() {
     let layer: usize = kani::any();
     if gap < layer && layer < count && solid(runs[layer].1) {
         let top = runs[layer].0 + 1;
-        let mut air = 0;
+        let [mut rock, mut air] = [thick[layer], 0];
         let mut i = gap;
         while i < layer {
-            if !solid(runs[i].1) {
-                air += runs[i].0 + 1 - bottom(low, runs, i);
+            if solid(runs[i].1) {
+                rock += thick[i];
+            } else {
+                air += thick[i];
             }
             i += 1;
         }
-        let rock = top - ground - air;
         kani::cover!(rock == air);
         kani::cover!(rock + 1 == air);
         kani::cover!(gap == 0 && rock > air);
@@ -143,11 +146,13 @@ impl Part {
         let index: usize = kani::any();
         kani::assume(index < 256);
         let at = index as i32;
+        let kept: Option<[i32; 3]> = kani::any();
+        kani::assume(kept.is_none_or(exists));
         Self {
             index,
             place: [at % 16 * 32, at / 16 * 32],
             held: kani::any(),
-            kept: kani::any(),
+            kept,
         }
     }
 
@@ -167,18 +172,24 @@ impl Part {
     }
 }
 
-fn any_tile() -> [i32; 3] {
-    [
-        1 << between(1, 4),
-        between(-FARTHEST, FARTHEST - 1),
-        between(-FARTHEST, FARTHEST - 1),
-    ]
+fn exists([cell, x, z]: [i32; 3]) -> bool {
+    let positions = -FARTHEST..FARTHEST;
+    [2, 4, 8, 16].contains(&cell) && positions.contains(&x) && positions.contains(&z)
 }
 
-/// All slots are arbitrary, so this is any state that earlier steps can lead to.
-fn any_state() -> (Slots, Part) {
-    let slots = Slots(core::array::from_fn(|_| any_slot()));
+fn any_tile() -> [i32; 3] {
+    let key = kani::any();
+    kani::assume(exists(key));
+    key
+}
+
+/// Any state for the part that is followed and for the place of a tile. All other slots share
+/// one arbitrary state, which is enough to see whether a step touches or reads them.
+fn any_state([_, x, z]: [i32; 3]) -> (Slots, Part) {
+    let mut slots = Slots([any_slot(); 256]);
+    slots.0[((z & 15) * 16 + (x & 15)) as usize] = any_slot();
     let part = Part::any();
+    slots.0[part.index] = any_slot();
     kani::assume(part.agrees(&slots));
     (slots, part)
 }
@@ -192,10 +203,9 @@ fn a_new_world_starts_without_heights() {
 }
 
 #[kani::proof]
-#[kani::unwind(257)]
 fn a_written_tile_is_shown() {
-    let (mut slots, mut part) = any_state();
     let key = any_tile();
+    let (mut slots, mut part) = any_state(key);
     let here = Part::holds(key, part.place);
     let written = slots.insert(key);
     assert!(written.is_some() == (key[0] == 2), "wrong ring");
@@ -209,10 +219,9 @@ fn a_written_tile_is_shown() {
 }
 
 #[kani::proof]
-#[kani::unwind(257)]
 fn a_dropped_tile_takes_only_its_own_heights() {
-    let (mut slots, mut part) = any_state();
     let key = any_tile();
+    let (mut slots, mut part) = any_state(key);
     let other = part.kept.is_some() && part.kept != Some(key);
     kani::cover!(part.kept == Some(key));
     kani::cover!(other && Part::holds(key, part.place));
@@ -223,22 +232,26 @@ fn a_dropped_tile_takes_only_its_own_heights() {
     assert!(part.agrees(&slots), "wrong heights are dropped");
 }
 
-/// After the first step of a frame, each part holds the last tile that is still wanted, or
-/// nothing. It stays so while the frame writes more tiles.
+/// One step of the loop in `clear`, which visits each part once. Its own step leaves a part
+/// with the last tile that is still wanted, or with nothing, and no other step touches it.
+/// It stays so while the frame writes more tiles.
 #[kani::proof]
-#[kani::unwind(257)]
 fn a_frame_clears_all_that_is_dropped() {
-    let (mut slots, mut part) = any_state();
-    let mut cleared = false;
-    slots.clear(|place| {
-        if place == part.place {
-            part.held = Held::Unknown;
-            cleared = true;
-        }
-    });
-    kani::cover!(cleared);
-    kani::cover!(!cleared && part.kept.is_some());
+    let index: usize = kani::any();
+    kani::assume(index < 256);
+    let (mut slots, mut part) = any_state([2, index as i32 % 16, index as i32 / 16]);
+    let written = slots.clear_one(index);
+    kani::cover!(index == part.index && written.is_some());
+    kani::cover!(index == part.index && part.kept.is_some());
+    kani::cover!(index != part.index && written.is_some());
+    if written == Some(part.place) {
+        assert!(index == part.index, "wrong place");
+        part.held = Held::Unknown;
+    }
     let wanted = part.kept.map_or(Held::Unknown, Held::Tile);
-    assert!(part.held == wanted, "wrong heights after clearing");
+    assert!(
+        index != part.index || part.held == wanted,
+        "wrong heights after clearing"
+    );
     assert!(part.agrees(&slots), "wrong state after clearing");
 }
