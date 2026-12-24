@@ -22,7 +22,8 @@ foreach ($status in @(0, 7, -1)) {
   $process = [Diagnostics.Process]::Start($info)
   $stdout = $process.StandardOutput.ReadToEndAsync()
   $stderr = $process.StandardError.ReadToEndAsync()
-  if (-not $process.WaitForExit(60000)) {
+  # Packing, building and starting count too, and take over a minute on a busy computer.
+  if (-not $process.WaitForExit(240000)) {
     & taskkill.exe /PID $process.Id /T /F | Out-Null
     throw "Development launcher hung after native exit ($status)"
   }

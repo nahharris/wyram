@@ -23,12 +23,24 @@ defmodule Wyram.WorldGen.Part do
 
   @type point :: {number(), number(), number()}
   @type segment :: {point(), point(), {number(), number()}, Wyram.Block.Ref.t() | nil}
-  @type t :: %__MODULE__{}
+  @type t ::
+          %__MODULE__{}
+          | %{block: Wyram.Block.Ref.t() | nil, spans: [{point(), point(), {number(), number()}}]}
 
   # A bent part becomes this many straight segments.
   @bends 8
 
   def new!(attrs), do: Schema.new!(__MODULE__, attrs)
+
+  def validate(%{block: block, spans: spans} = run) when map_size(run) == 2 do
+    Schema.result(
+      (is_nil(block) or Schema.ref?(block)) and is_list(spans) and spans != [] and
+        Enum.all?(spans, fn
+          {from, to, {a, b}} -> point?(from) and point?(to) and radius?({a, b})
+          _ -> false
+        end)
+    )
+  end
 
   def validate(value) do
     Schema.result(
@@ -41,6 +53,8 @@ defmodule Wyram.WorldGen.Part do
 
   @doc "The straight tapered segments that make up the part."
   @spec segments(t()) :: [segment()]
+  def segments(%{block: block, spans: spans}), do: for({a, b, r} <- spans, do: {a, b, r, block})
+
   def segments(part) do
     for index <- 0..(part.repeat - 1),
         side <- if(part.mirror, do: [1, -1], else: [1]),
@@ -84,6 +98,6 @@ defmodule Wyram.WorldGen.Part do
   defp point?({x, y, z}), do: Enum.all?([x, y, z], &Schema.number?(&1, -256, 256))
   defp point?(_), do: false
 
-  defp radius?({a, b}), do: radius?(a) and radius?(b)
+  defp radius?({a, b}), do: Schema.number?(a, 0, 64) and Schema.number?(b, 0, 64)
   defp radius?(value), do: Schema.number?(value, 0, 64)
 end

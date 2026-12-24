@@ -21,6 +21,9 @@ struct Light {
   // How far chunks, heights of the ground and all land reach, and how bright the deepest
   // places are. See underground.wgsl.
   deep: vec4<f32>,
+  // No ground that a tile tells of is higher than the first value. All chunks are drawn up to
+  // the second distance from the eye. See underground.wgsl.
+  free: vec4<f32>,
   // Middle, right and upper edge of the picture, one block ahead of the eye.
   rays: array<vec4<f32>, 3>,
   // Color of the water that the eye is in, then 1 if there is any.
@@ -152,9 +155,12 @@ fn glowlight(world: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
 }
 
 // Light and opacity of a face at a place in the world.
-fn lit(world: vec3<f32>, paint: u32) -> vec4<f32> {
-  var normal = normalize(cross(dpdx(world), dpdy(world)));
-  var color = painted(world, paint, light.heaven.z);
+fn lit(world: vec3<f32>, paint: u32) -> vec4<f32> { return lit_at(world, paint, slopes_of(world)); }
+
+// The same for shaders that discard some pixels first.
+fn lit_at(world: vec3<f32>, paint: u32, slopes: Slopes) -> vec4<f32> {
+  var normal = normalize(cross(slopes.across, slopes.down));
+  var color = painted(world, paint, light.heaven.z, slopes);
   if glows(paint) {
     var shown = color.rgb * GLOW * light.eye.w;
     if light.water.w == 0.0 {

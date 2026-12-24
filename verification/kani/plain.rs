@@ -9,6 +9,132 @@ use super::*;
 use plain::{Filling, Part};
 use std::cell::Cell;
 
+#[path = "src/bands.rs"]
+mod bands;
+
+/// Scan in declaration order, independently of the binary search. The returned
+/// end is inclusive and stops at a declaration even when two IDs are equal.
+#[kani::proof]
+#[kani::unwind(35)]
+fn rock_at_world_height_uses_the_last_declared_bed() {
+    let (entries, n) = bands::ordered::<32>();
+    let (y, high, base): (i32, i32, u16) = kani::any();
+    kani::assume(-4096 <= y && y <= high && high <= 4095);
+    let layers = Layers {
+        bounds: (-4096, high),
+        sea_level: 0,
+        roof: -4097,
+        deep: 0,
+        ground: Ground {
+            top: high,
+            surface: 1,
+            soil: 2,
+            rock: base,
+        },
+        bands: &entries[..n],
+        exposed: kani::any(),
+        island: None,
+        water: 0,
+    };
+    let mut expected = (base, high);
+    for &(start, block) in &entries[..n] {
+        if start > y {
+            expected.1 = start - 1;
+            break;
+        }
+        expected.0 = block;
+    }
+    let bed = layers.bed(y);
+    assert!(bed.0 == expected.0, "wrong rock at absolute height");
+    assert!(bed.1 == expected.1, "wrong last height of the bed");
+    if y <= high - 4 || layers.exposed {
+        assert!(
+            layers.block(y) == Some((expected.0, Some(high))),
+            "wrong full block"
+        );
+    }
+    kani::cover!(
+        n == 32 && entries[31].0 == y && layers.exposed,
+        "last bed on a cliff"
+    );
+    kani::cover!(n == 0 && y < 0, "unbanded rock");
+    kani::cover!(bed.1 == y && y < high, "bed ends here");
+}
+
+/// Carry the chosen height and biome through the coordinates of one query.
+/// Terrain generation is independent of how the sampled column is drawn.
+fn sampled_column(_: &Generator, height: i32, land: i32) -> Column {
+    Column {
+        height,
+        exposed: kani::any(),
+        climate: [0.0; 6],
+        land: land as usize,
+        sea: None,
+        underworld: None,
+        island: None,
+        skies: None,
+        openings: vec![],
+    }
+}
+
+/// Nearby::open writes only the openings. The height decision never reads them.
+fn no_openings<'a>(_: &Nearby<'a>, _: [i32; 2], _: &mut Column)
+where
+    'a: 'a,
+{
+}
+
+/// Rendering was checked separately, and cannot write to the sampled column.
+fn skip_blocks(
+    _: &Generator,
+    _: [i32; 2],
+    _: &Column,
+    _: i32,
+    _: &[features::Instance<'_>],
+    _: &mut Runs,
+) {
+}
+
+/// The real caller must protect every band, even when only one of the two
+/// biomes has them. The separate thicken harness checks what that means.
+#[kani::proof]
+#[kani::unwind(35)]
+#[kani::stub(Generator::column, sampled_column)]
+#[kani::stub(Nearby::open, no_openings)]
+#[kani::stub(Generator::surface_blocks, skip_blocks)]
+fn the_sampled_column_protects_its_own_bands() {
+    let mut g = any_generator(vec![]);
+    let (low, high) = g.bounds();
+    let height: i32 = kani::any();
+    kani::assume(low + 4 <= height && height <= high - 2);
+    let land = any_biome();
+    let banded = any_biome();
+    // Only the presence of beds should matter, whatever their contents.
+    let n: usize = kani::any();
+    kani::assume(n <= 32);
+    let mut table = Vec::from(kani::any::<[(i32, u16); 32]>());
+    table.truncate(n);
+    g.settings.biomes[banded].bands = table;
+    let mut blocks = Runs::default();
+    let cell = 1 << (1 + (kani::any::<u8>() % 4));
+    let nearby = Nearby::new(&g, [0; 3], [0; 3]);
+    let keep = g.surface_column([height, land as i32], cell, (&[], &nearby), &mut blocks);
+    let protect = land == banded && n > 0;
+    kani::cover!(
+        protect && cell == 16 && n == 32,
+        "all beds on a coarse cell"
+    );
+    kani::cover!(!protect && n > 0, "the other biome has bands");
+    assert!(
+        keep == if protect { height } else { low - 1 },
+        "wrong protected height"
+    );
+    std::mem::forget((g, blocks));
+}
+
+#[path = "height.rs"]
+mod height;
+
 /// `Noise.slack` in Lean, 2^-35.
 const SLACK: f64 = 1.0 / 34_359_738_368.0;
 
@@ -39,6 +165,8 @@ struct Ghost {
     carving: Cell<(i32, i32, bool)>,
     /// Whether no opening reaches the box around the chunk.
     clear: Cell<bool>,
+    /// How deep covers may reach.
+    near: Cell<i32>,
     /// The part that was asked for last, and what is known about all of them.
     last: Cell<Option<Part>>,
     known: Cell<Option<Part>>,
@@ -57,6 +185,7 @@ static GHOST: Ghost = Ghost {
     structure_touches: Cell::new(false),
     carving: Cell::new((0, 0, false)),
     clear: Cell::new(false),
+    near: Cell::new(0),
     last: Cell::new(None),
     known: Cell::new(None),
     columns: Cell::new((std::ptr::null(), 0)),
@@ -250,22 +379,23 @@ fn structure_without_parts() -> structures::Instance {
     structures::Instance {
         parts: vec![],
         realm: any_realm(),
+        wear: Default::default(),
     }
 }
 
-/// Any answer at all, as nothing here depends on it.
-fn any_verdict(_: &Structure) -> bool {
+// Neither biome details nor the structure index can change carver limits or materials.
+fn any_verdict(_: &Biome, _: Option<&Caverns>) -> bool {
     kani::any()
 }
-fn any_verdicts(_: &[Feature]) -> bool {
-    kani::any()
+fn no_populations(_: &[Biome]) -> Vec<structures::Population> {
+    vec![]
 }
 
 /// So `any_generator` leaves out no world that the game can have.
 #[kani::proof]
 #[kani::unwind(7)]
-#[kani::stub(settings::Structure::valid, any_verdict)]
-#[kani::stub(settings::valid_features, any_verdicts)]
+#[kani::stub(settings::valid_content, any_verdict)]
+#[kani::stub(structures::populations, no_populations)]
 fn accepted_settings_are_in_range() {
     if let Ok(g) = Generator::new(kani::any(), any_settings(vec![any_carver(0)])) {
         kani::cover!(true, "some settings are accepted");
@@ -578,24 +708,144 @@ fn any_cover_noise(_: u64, _: Field, _: [f64; 3]) -> f64 {
     any_noise()
 }
 
+/// Exercise the connection without stubbing the lookup. A thin bed can lie
+/// wholly inside a chunk whose first and last blocks are both ordinary rock.
+#[kani::proof]
+#[kani::unwind(8)]
+fn a_plain_fill_cannot_erase_an_interior_bed() {
+    let mut g = usual_generator();
+    let (start, stop, id): (i32, i32, u16) = kani::any();
+    kani::assume(-4096 <= start && start < stop && stop <= 4095 && id > 0);
+    let base = g.settings.biomes[0].rock;
+    g.settings.biomes[0].bands = vec![(start, id), (stop, base)];
+    let (bottom, top, y): (i32, i32, i32) = kani::any();
+    let (low, high) = g.bounds();
+    kani::assume(low <= bottom && bottom <= high - 15 && bottom % 16 == 0);
+    kani::assume(bottom <= y && y <= bottom + 15 && bottom + 15 <= top && top <= high - 2);
+    let column = sampled_column(&g, top, 0);
+    let part = plain::part(&g, [bottom, bottom + 15], &column);
+    let inside = bottom < start && stop <= bottom + 15 && id != base;
+    kani::cover!(
+        inside && stop == start + 1 && column.exposed,
+        "thin bed below a bare cliff"
+    );
+    if inside {
+        assert!(part.is_none(), "plain fill erased an interior bed");
+    }
+    if let Some((fill, _)) = part {
+        let expected = if start <= y && y < stop { id } else { base };
+        assert!(fill == Filling::Rock(expected), "wrong bed in plain fill");
+    }
+    if start == bottom && stop == bottom + 16 && top >= bottom + 19 {
+        kani::cover!(id != base, "a whole bed between chunk borders");
+        assert!(part == Some((Filling::Rock(id), top)), "missed a whole bed");
+    }
+    std::mem::forget(g);
+}
+
+/// Compare the real fill and full lookup in any column, including chunks
+/// that cross the roof of the underworld. Carvers and decorations come later.
+#[kani::proof]
+#[kani::unwind(8)]
+fn plain_rock_agrees_with_every_layer() {
+    let mut g = any_generator(vec![]);
+    let (min, max, p) = any_place(&g);
+    let column = any_column(&g);
+    let (bands, n) = bands::ordered::<6>();
+    let mut table = Vec::from(bands);
+    table.truncate(n);
+    g.settings.biomes[column.land].bands = table;
+    if let Some((Filling::Rock(id), _)) = plain::part(&g, [min[1], max[1]], &column) {
+        let layers = g.layers(&column);
+        kani::cover!(
+            n == 6
+                && min[1] > layers.roof
+                && max[1] <= layers.rock_top()
+                && id != layers.ground.rock,
+            "a whole bed"
+        );
+        kani::cover!(
+            min[1] <= layers.roof && layers.roof < max[1] && n > 0,
+            "a bed continues across the roof"
+        );
+        assert!(
+            g.layer(p[1], &column).is_some_and(|(block, _)| block == id),
+            "a place in a plain chunk holds another block"
+        );
+    }
+    std::mem::forget((g, column));
+}
+
+/// `rock_away_from_caves_is_never_covered` shows that it is one of these.
+fn known_near(_: &Generator) -> i32 {
+    GHOST.near.get()
+}
+
+/// What `rock_away_from_caves_is_never_covered` shows, and nothing else.
+fn known_covered(_: &Generator, p: [i32; 3], rock: u16, column: &Column) -> u16 {
+    let [min, max] = GHOST.chunk.get();
+    let (top, _, may_carve) = GHOST.carving.get();
+    let inside = (0..3).all(|i| min[i] <= p[i] && p[i] <= max[i]);
+    if GHOST.clear.get() && !may_carve && inside && column.height <= top {
+        rock
+    } else {
+        kani::any()
+    }
+}
+
+/// Covers look no further than `cover_depth` says, so rock stays rock if nothing is open
+/// that near. Two covers of any depth in each biome.
+#[kani::proof]
+#[kani::unwind(8)]
+#[kani::stub(Generator::opened, known_opened)]
+#[kani::stub(noise::sample, any_cover_noise)]
+fn rock_away_from_caves_is_never_covered() {
+    let mut g = any_generator(vec![]);
+    for biome in &mut g.settings.biomes {
+        let covers = [any_cover(), any_cover()];
+        kani::assume(covers.iter().all(is_thin));
+        if kani::any() {
+            biome.cover = Vec::from(covers);
+        }
+    }
+    let near = g.cover_depth();
+    assert!(near >= 0 && near <= 4, "a cover beyond the proofs");
+    let (_, _, p) = any_place(&g);
+    let mut column = whole_ground(any_height());
+    column.underworld = kani::any::<bool>().then(|| (any_height(), any_biome()));
+    let (top, rock) = (any_height(), kani::any());
+    kani::assume(column.height <= top);
+    GHOST.clear.set(true);
+    GHOST.carving.set((top, near, false));
+    let deep = column.underworld.is_some_and(|(roof, _)| p[1] <= roof);
+    kani::cover!(deep && near == 4, "rock below a deep cover");
+    assert!(
+        g.covered(p, rock, &column) == rock,
+        "covered without a cave"
+    );
+    std::mem::forget((g, column));
+}
+
+// The test point is outside the box. Even entering the shard calculation is a bug.
+fn no_cluster<'a>(_: &features::Instance<'a>, _: [i32; 3]) -> u16
+where
+    'a: 'a,
+{
+    unreachable!("computed a crystal outside its box")
+}
+
 /// Every place in a plain chunk holds its block, whichever column it is in, whatever rooms
 /// open in it and whatever covers their rock.
 #[kani::proof]
 #[kani::unwind(26)]
 #[kani::stub(plain::may_carve, known_carving)]
 #[kani::stub(Generator::opened, known_opened)]
-#[kani::stub(noise::sample, any_cover_noise)]
+#[kani::stub(Generator::covered, known_covered)]
+#[kani::stub(Generator::cover_depth, known_near)]
 #[kani::stub(features::Instance::sampled_block, any_feature_block)]
 #[kani::stub(structures::Instance::touches, known_touch)]
 fn a_plain_chunk_holds_one_block_everywhere() {
-    let mut g = any_generator(vec![]);
-    for biome in &mut g.settings.biomes {
-        let cover = any_cover();
-        kani::assume(is_thin(&cover));
-        if kani::any() {
-            biome.cover = vec![cover];
-        }
-    }
+    let g = any_generator(vec![]);
     let (min, max, p) = any_place(&g);
     let feature = any_feature();
     GHOST.structure_touches.set(kani::any());
@@ -608,8 +858,9 @@ fn a_plain_chunk_holds_one_block_everywhere() {
         structures: vec![structure_without_parts()],
     };
     let column = any_column(&g);
-    let near = g.cover_depth();
-    assert!(near >= 0 && near <= 4, "a cover beyond the proofs");
+    let near: i32 = kani::any();
+    kani::assume(near >= 0 && near <= 4);
+    GHOST.near.set(near);
     GHOST.clear.set(is_clear(&column, [min, max], near));
     // `Columns.all_count` in Lean gives these two for each column.
     let top = any_height();
@@ -746,6 +997,7 @@ fn far_structures_change_nothing() {
     assert!(structures::chunk(&instances, min).is_none());
     g.add_structures(&mut bytes, &instances, min);
     assert!(bytes == before, "a structure changed a chunk far away");
+    std::mem::forget((g, instances));
 }
 
 /// Whether an offset from the anchor lies in the box around a feature.
@@ -767,6 +1019,7 @@ where
 
 /// So `any_shape` allows all that the real shapes do.
 #[kani::proof]
+#[kani::stub(features::Instance::cluster, no_cluster)]
 fn a_feature_stays_in_its_box() {
     let feature = any_feature();
     let instance = any_instance(&feature, kani::any());

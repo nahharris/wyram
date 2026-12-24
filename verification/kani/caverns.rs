@@ -167,6 +167,7 @@ fn check_room(axis: usize) {
 
 /// `Groups.Closed` in Lean for ramps below the ground.
 #[kani::proof]
+#[kani::solver(kissat)]
 #[kani::unwind(4)]
 fn a_ramp_stays_close_to_its_middle() {
     check_ramp(0);
@@ -174,8 +175,7 @@ fn a_ramp_stays_close_to_its_middle() {
 }
 fn check_ramp(axis: usize) {
     let middle = any_middle(axis);
-    // All that the spacings allow, and more.
-    let ring = real(40.0, 80.0);
+    let ring = f64::from(any_spacing()) * RING;
     let part = Part::new(Kind::Ramp {
         middle,
         ring,
@@ -225,6 +225,7 @@ fn check_way(axis: usize) {
 
 /// `Groups.Closed` in Lean for passages between two rooms.
 #[kani::proof]
+#[kani::solver(kissat)]
 #[kani::unwind(4)]
 fn a_passage_stays_close_to_its_ends() {
     check_passage(0);

@@ -3,6 +3,7 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
 
   alias Wyram.Block.Ref
   alias Wyram.Plugin.Compiler
+  alias Wyram.WorldGen.Structure
 
   defmodule Project do
     def project, do: Process.get(:catalog_test_project)
@@ -75,6 +76,7 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     structures: [
       %Wyram.WorldGen.Structure{
         offset: -4,
+        wear: 0.75,
         parts: [
           %Wyram.WorldGen.Part{
             block: Forest.Blocks.Moss,
@@ -93,6 +95,9 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     artifact = compile_plugin!(String.replace(source, biome, biome <> structure))
     [compiled] = hd(artifact.catalog.game.worldgen.biomes).structures
     assert [%{block: block, radius: {4, 1.5}}, %{block: nil}] = compiled.parts
+    assert compiled.wear == 0.75
+    invalid = String.replace(structure, "wear: 0.75", "wear: 2")
+    assert {:error, _} = compile_plugin(String.replace(source, biome, biome <> invalid))
     assert block == Ref.new!("forest", "moss")
 
     misplaced = String.replace(structure, "Forest.Blocks.Moss", "Forest.Biomes.Woodland")
@@ -107,7 +112,8 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
       """
       defmodule Forest.Remains do
         def strays do
-          [%Wyram.WorldGen.Structure{distance: 1300, parts: [%Wyram.WorldGen.Part{block: Forest.Blocks.Moss}]}]
+          parts = for i <- 1..100, do: %Wyram.WorldGen.Part{block: Forest.Blocks.Moss, to: {i, 0, 0}}
+          [%Wyram.WorldGen.Structure{distance: 1300, parts: parts ++ [%Wyram.WorldGen.Part{block: nil}] ++ parts}]
         end
       end
       """ <>
@@ -116,6 +122,13 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     artifact = compile_plugin!(source)
     [compiled] = hd(artifact.catalog.game.worldgen.biomes).structures
     assert hd(compiled.parts).block == Ref.new!("forest", "moss")
+    moss = Ref.new!("forest", "moss")
+    segments = Structure.segments(compiled)
+    assert length(segments) == 201
+    assert {{0, 0, 0}, {100, 0, 0}, {1, 1}, ^moss} = Enum.at(segments, 99)
+    assert {_, _, _, nil} = Enum.at(segments, 100)
+    assert {_, {1, 0, 0}, _, ^moss} = Enum.at(segments, 101)
+    assert byte_size(:erlang.term_to_binary(compiled)) < 16_000
 
     assert {:error, _} =
              compile_plugin(String.replace(source, "Forest.Remains, :strays", "System, :version"))

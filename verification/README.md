@@ -11,8 +11,10 @@ Use GitHub-hosted runners for every proof and model check, including
 experiments and deliberate failures. The [CI workflow](../.github/workflows/ci.yml)
 runs the `verification` job on PRs and pushes to `main`. The separate
 [Proofs workflow](../.github/workflows/proofs.yml) checks commits pushed to
-`proofs/**` without requiring a PR. Both use the [same action](../.github/actions/prove/action.yml)
-to run `mise run verify` on Ubuntu. Do not run the task or individual proof
+`proofs/**` without requiring a PR. Both use the [same matrix](../.github/workflows/verification-parts.yml).
+One runner checks Lean, Lynx and TLC. The others split the Kani harnesses.
+Each runs `mise run verify <part>` on Ubuntu. Without a part the script runs
+every check. Do not run the task or individual proof
 tools locally, including in WSL.
 
 The [runner script](verify.sh) downloads checksum-pinned Lean 4.36.0,
@@ -141,6 +143,16 @@ the Rust function directly, while correspondence of the two specifications
 is a review obligation. Keep the verification lockfile aligned with the
 native dependencies used by the harness.
 
+The runner uses `cargo kani list` to find every harness. It checks the
+count against proof attributes in tracked Rust files under `verification/kani`
+so a missing module declaration fails the run. Each entry in
+`large` in [verify.sh](verify.sh) gets a machine to itself to fit in memory.
+Update that list when renaming one of those harnesses. The script deals the
+remaining names in sorted order across the other runners, two workers per
+runner. Each part checks its own log for the assigned names, zero failures
+and no missed cover cases. The final `verification` job requires every part
+to pass and checks that each compiled harness ran exactly once.
+
 [The chunk harnesses](kani/chunks.rs) cover data sizes, edits and simple hills.
 They also include the harnesses for distant terrain in `kani/src`.
 [The world harnesses](kani/plain.rs) prove that a plain chunk holds what
@@ -153,6 +165,15 @@ know about everything at once:
   same filling, and none reaches higher than the next part is told.
 - `a_plain_chunk_holds_one_block_everywhere` takes any such column and any
   place in it. The block computed there is the block of the chunk.
+- For banded rock, `rock_at_world_height_uses_the_last_declared_bed` compares
+  the binary search with a scan of up to 32 ordered starts. A bed ends just
+  below the next declaration, even if it repeats the material. Without a
+  following declaration the world ceiling is the end.
+  `plain_rock_agrees_with_every_layer` compares the real plain fill with
+  the full lookup for any place in a chunk and up to six ordered starts.
+  This includes chunks crossing the roof of the underworld.
+  `a_plain_fill_cannot_erase_an_interior_bed` exercises a one-block bed
+  between equal ends and a whole bed that fills a chunk.
 - `no_cave_is_missed` and `no_rift_is_missed` cover the two kinds of carvers. If
   one cannot reach a box, it opens no place in it. `no_carver_is_forgotten`
   shows that all of up to four carvers are asked.
@@ -193,6 +214,15 @@ small. The functions hand their result to a callback, so the harness needs no
 growing list. It follows a single arbitrary height through the call. A loop over
 the height of the world is checked for one arbitrary step, and
 [Runs](lean/Runs.lean) proves by induction what the repeated step gives.
+
+For distant bands, check the layer step with zero to six ordered starts,
+including bare walls and the roof of the underworld. The height returned by
+`surface_column` is checked apart from drawing. The sampled height and biome
+stand in for terrain generation. Drawing can write the output runs but cannot
+change the borrowed column or settings. `thicken_shows_the_surface` checks
+at any height in five runs that smoothing preserves the protected part.
+The Rust tests compare real cells of width 2, 4, 8 and 16 with the same
+locations up close. They also exercise longer columns than the harness.
 
 ### Concurrent behavior in TLA+
 
@@ -241,6 +271,19 @@ the rules for all marks, layers and rings. In
 `native/crates/wyram_client/src/distant/coverage_tests.rs`, one test tries every event in
 all 27 states of a column with two layers and two rings. Another sends random
 packets through the real world, mesh workers and marks.
+
+A tile that loaded chunks hide is not drawn. `is_hidden` and `within` in the same
+file decide this. Two more harnesses check them: a hidden tile has no face in an
+open place, and each column of a tile keeps its own faces. Where the faces of a
+tile lie is only tested, in `mesh_tests.rs`.
+
+The [harnesses for the highest ground](kani/src/top.rs) read
+`native/crates/wyram_client/src/distant/top.rs`. Above the highest ground the
+shaders skip the search for cover. The harnesses show that no height in the
+texture is higher than what the light is told. The shortcuts themselves are in
+`underground.wgsl`, outside the tools. The test
+`the_shortcuts_of_the_search_change_no_picture` draws views with and without
+them on a graphics card and compares every value. It is run by hand.
 
 The shader that leaves out marked places is outside both tools. The test
 `the_shader_finds_the_same_owner_and_mark_as_the_client` asks the graphics

@@ -3,13 +3,37 @@ defmodule Wyram.Crownbacks.Axial do
   import Wyram.Crownbacks.Geometry
 
   def bones(body, pose) do
+    axial(body, pose, 0..(length(pose.chest) - 1))
+  end
+
+  def forequarters(body, pose) do
+    axial(body, %{pose | loin: [], sacrum: [], tail: []}, 0..8)
+  end
+
+  def arches(body) do
+    pose = Wyram.Crownbacks.Pose.lay(body, :kneeling)
+
+    chest =
+      for joint <- pose.chest do
+        {x, y, z} = joint.center
+        center = {x, y - 8, z - 4}
+        %{joint | center: center, at: frame(center, 0, 0.08)}
+      end
+
+    axial(body, %{pose | chest: chest, neck: [], loin: [], sacrum: [], tail: []}, 4..9)
+  end
+
+  defp axial(body, pose, section) do
     [
       for(j <- pose.neck, do: vertebra(j, 2.25, 3)),
-      for(j <- pose.chest, do: vertebra(j, 2.1, body.spine * (1 - 0.72 * abs(j.t - 0.2) / 0.8))),
+      for(
+        j <- Enum.slice(pose.chest, section),
+        do: vertebra(j, 2.1, body.spine * (1 - 0.72 * abs(j.t - 0.2) / 0.8))
+      ),
       for(j <- pose.loin, do: vertebra(j, 1.9, 3.4)),
       for(j <- pose.sacrum, do: vertebra(j, 2, 2.5)),
       for(j <- pose.tail, do: vertebra(j, 1.65 - 1.19 * j.t, 2.1 * (1 - j.t))),
-      ribs(body, pose)
+      ribs(body, pose, section)
     ]
   end
 
@@ -34,7 +58,7 @@ defmodule Wyram.Crownbacks.Axial do
     {5.6, -22.8, 3.1},
     {1.8, -23.6, 2.3}
   ]
-  defp ribs(body, pose) do
+  defp ribs(body, pose, section) do
     {longest, diameter, free} = body.ribs
 
     arc_length =
@@ -42,7 +66,7 @@ defmodule Wyram.Crownbacks.Axial do
         length -> length + length_of(sub(a, b))
       end
 
-    for {joint, i} <- Enum.with_index(pose.chest), s <- [-1, 1] do
+    for {joint, i} <- Enum.with_index(pose.chest), i in section, s <- [-1, 1] do
       count = length(pose.chest)
       short = max(0, i + 1 - (count - free))
       scale = longest / arc_length * (1 - 0.72 * (joint.t - 0.42) ** 2)
