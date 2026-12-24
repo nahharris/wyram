@@ -14,7 +14,7 @@ type PartWire = (Point, Point, (f64, f64), u16);
 type StructureWire = (
     i32,
     f64,
-    bool,
+    (bool, bool),
     u64,
     i32,
     (f64, f64, f64),
@@ -54,7 +54,9 @@ fn field((scale, octaves, salt): FieldWire) -> Field {
         salt,
     }
 }
-fn structure((spacing, density, search, salt, offset, size, choices): StructureWire) -> Structure {
+fn structure(
+    (spacing, density, (search, follow_ground), salt, offset, size, choices): StructureWire,
+) -> Structure {
     let point = |(x, y, z): Point| [x, y, z];
     let mut choices = choices.into_iter().map(|parts| {
         parts
@@ -71,6 +73,7 @@ fn structure((spacing, density, search, salt, offset, size, choices): StructureW
         spacing,
         density,
         search,
+        follow_ground,
         salt,
         offset,
         scale: [size.0, size.1],

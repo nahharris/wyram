@@ -26,6 +26,7 @@ defmodule Wyram.WorldGen.Structure do
             density: nil,
             scale: {1.0, 1.0},
             max_slope: 0.5,
+            follow_ground: false,
             offset: 0,
             salt: 1
 
@@ -71,7 +72,7 @@ defmodule Wyram.WorldGen.Structure do
   defp valid_placement?(value) do
     valid_grid?(value) and Schema.integer?(value.offset, -256, 256) and
       Schema.integer?(value.salt, 0, 4_294_967_295) and valid_scale?(value.scale) and
-      Schema.number?(value.max_slope, 0, 1)
+      Schema.number?(value.max_slope, 0, 1) and is_boolean(value.follow_ground)
   end
 
   defp valid_grid?(%{distance: nil} = value) do

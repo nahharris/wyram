@@ -37,6 +37,7 @@ fn skeleton() -> Structure {
     Structure {
         alternatives: vec![],
         search: false,
+        follow_ground: false,
         spacing: 512,
         density: 1.0,
         salt: 5,
@@ -240,6 +241,38 @@ fn structures_lean_with_the_ground_below_them() {
     }
     assert!(columns > 100);
     assert!(leaning * 4 < level * 3, "{leaning} leaning, {level} level");
+}
+
+#[test]
+fn scattered_parts_rest_on_local_ground_even_in_a_dip() {
+    let mut s = skeleton();
+    s.scale = [1.0; 2];
+    s.follow_ground = true;
+    s.parts = [-96.0, 0.0, 96.0]
+        .map(|x| part([x, 0.0, 0.0], [x, 0.0, 0.0], [2.5; 2], BONE))
+        .into();
+    let g = Generator::new(2026, settings(s)).unwrap();
+    let mut supported = 0;
+    let mut total = 0;
+    for [x, _, z] in g
+        .structure_anchors([-2048; 2], [2048; 2])
+        .into_iter()
+        .take(12)
+    {
+        // Search the ground along the circle on which either outer part can land.
+        let mut hits = [false; 4];
+        for i in 0..360 {
+            let angle = f64::from(i).to_radians();
+            let a = x + (96.0 * angle.cos()).round() as i32;
+            let b = z + (96.0 * angle.sin()).round() as i32;
+            if g.voxel([a, g.column(a, b).height + 1, b]) == BONE {
+                hits[i as usize / 90] = true;
+            }
+        }
+        supported += hits.into_iter().filter(|v| *v).count().min(2);
+        total += 2;
+    }
+    assert!(supported * 5 >= total * 4, "{supported} of {total}");
 }
 
 #[test]

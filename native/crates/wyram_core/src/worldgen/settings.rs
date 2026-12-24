@@ -71,6 +71,7 @@ pub struct Structure {
     pub alternatives: Vec<Vec<StructurePart>>,
     /// Search several sites per cell across biomes sharing a salt.
     pub search: bool,
+    pub follow_ground: bool,
 }
 impl Structure {
     pub(super) fn choices(&self) -> impl Iterator<Item = &Vec<StructurePart>> {

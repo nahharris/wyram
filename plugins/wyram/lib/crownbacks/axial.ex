@@ -18,8 +18,8 @@ defmodule Wyram.Crownbacks.Axial do
     [
       beam(sub(c, mul(delta, 0.33)), add(c, mul(delta, 0.34)), {r, r * 0.84}),
       beam(at.({-1.65 * r, 0, 0}), at.({1.65 * r, 0, 0}), r * 0.44),
-      beam(at.({0, r * 0.38, 0}), at.({0, height, 0.54 * r}), {0.57 * r, 0.35 * r}),
-      ball(at.({0, height, 0.54 * r}), r * 0.46)
+      beam(at.({0, r * 0.38, 0}), at.({0, height, 0.32 * height}), {0.57 * r, 0.35 * r}),
+      ball(at.({0, height, 0.32 * height}), r * 0.38)
     ]
   end
 
@@ -52,7 +52,7 @@ defmodule Wyram.Crownbacks.Axial do
         r =
           case k do
             0 -> 1.2
-            1 -> 1.08
+            1 -> 1.0
             _ -> 1 - 0.24 * (k / 7) ** 3
           end
 

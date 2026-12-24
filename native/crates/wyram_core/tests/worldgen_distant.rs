@@ -10,6 +10,7 @@ fn settings() -> Settings {
     settings.biomes[0].structures.push(Structure {
         alternatives: vec![],
         search: false,
+        follow_ground: false,
         spacing: 256,
         density: 1.0,
         salt: 5,

@@ -63,12 +63,12 @@ defmodule Wyram.Crownbacks.Skull do
 
   defp crown(p, s, lengths) do
     for {len, i} <- Enum.with_index(lengths) do
-      root = p.({s * (3.6 + 2.25 * i), 5.4 - 1.15 * i - 0.48 * i * i, -2.1 + 0.36 * i})
+      root = p.({s * (3.2 + 2.85 * i), 5.95 - 1.12 * i - 0.63 * i * i, -1.75 - 0.24 * i})
       r = 1.72 - i * 0.18
       # A short flared collar gives way to a backward hook.
       {pieces, _} =
         Enum.map_reduce(
-          [{0.22, 0.83, 1, 0.97}, {0.37, 0.51, 0.76, 0.53}, {0.41, 0.04, 0.53, 0.07}],
+          [{0.20, 1.05, 1, 0.98}, {0.35, 0.52, 0.72, 0.52}, {0.45, -0.13, 0.52, 0.16}],
           root,
           fn {fraction, rise, a, b}, point ->
             direction = sub(p.({s * 0.26, rise, 1}), p.({0, 0, 0})) |> unit()

@@ -19,6 +19,8 @@ defmodule Wyram.Crownbacks do
         preference: preference,
         scale: {0.75, 1.5},
         max_slope: 0.25,
+        follow_ground: true,
+        offset: -1,
         parts: first,
         alternatives: rest
       }

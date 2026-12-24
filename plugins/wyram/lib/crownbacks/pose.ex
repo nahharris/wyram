@@ -6,7 +6,7 @@ defmodule Wyram.Crownbacks.Pose do
     {height, roll, bend} =
       case pose do
         :kneeling -> {18.8, 0.06, 0.002}
-        :curled -> {18.0, -0.14, 0.019}
+        :curled -> {18.0, -0.14, 0.028}
         :side -> {9.6, 1.43, -0.006}
       end
 
@@ -17,7 +17,7 @@ defmodule Wyram.Crownbacks.Pose do
         body.neck,
         start,
         fn t ->
-          turn = if pose == :curled, do: -1.35 * t, else: -0.24 * t
+          turn = if pose == :curled, do: -1.57 * t, else: -0.24 * t
           {turn, (height - 7.4) * (0.78 + 0.44 * t), roll * (1 - 0.26 * t)}
         end,
         -1
@@ -33,11 +33,11 @@ defmodule Wyram.Crownbacks.Pose do
 
     {tail, _} =
       walk(body.tail, root, fn t ->
-        turn = if pose == :curled, do: 1.8 * t, else: 0.28 * t
+        turn = if pose == :curled, do: 2.25 * t, else: 0.28 * t
         {bend * 62 + turn, if(pose == :side, do: -4, else: -12 - 6 * t), roll}
       end)
 
-    head_yaw = if pose == :curled, do: -1.76, else: -0.33
+    head_yaw = if pose == :curled, do: -1.96, else: -0.17
 
     %{
       pose: pose,

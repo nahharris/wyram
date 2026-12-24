@@ -24,15 +24,19 @@ defmodule Wyram.Crownbacks.Plates do
       {x, _, z} = joint.center
       {a, _, b} = unit(joint.step)
       distance = s * (13 + width * 0.47 + i * 2 + if(pose.pose == :side, do: 6, else: 0))
-      center = {x + distance * b, 0.1, z - distance * a + s * (4 - i * 3)}
+
+      center =
+        {x + distance * b, if(i == 1 and s == -1, do: 1.75, else: 0.6),
+         z - distance * a + s * (4 - i * 3)}
+
       yaw = :math.atan2(a, b) + s * (0.31 + i * 1.18)
-      roll = if i == 1 and s == -1, do: 3.02, else: s * (0.09 + i * 0.08)
+      roll = if i == 1 and s == -1, do: 3.02, else: s * (0.15 + i * 0.025)
       shield(size, frame(center, yaw, roll))
     end
   end
 
   def shield({length, width, thick}, at) do
-    lip = thick * 0.48
+    lip = thick * 0.50
     span = length - 2 * lip
 
     sections =
@@ -41,7 +45,7 @@ defmodule Wyram.Crownbacks.Plates do
         z = span * (t - 0.5)
         rise = :math.sin(:math.pi() * t) * width
         point = fn u, h -> at.({width * (low + u * (high - low)), h * rise, z}) end
-        [point.(0, 0.06), point.(0.31, 0.195), point.(0.65, 0.22), point.(1, 0.07)]
+        [point.(0, 0.035), point.(0.31, 0.165), point.(0.65, 0.19), point.(1, 0.04)]
       end
 
     # A thinner edge just behind the roll puts a trough around the dome.
@@ -50,7 +54,9 @@ defmodule Wyram.Crownbacks.Plates do
         chain([{a, thick * 0.27}, {b, thick * 0.44}, {c, thick * 0.46}, {d, thick * 0.27}])
       end
 
-    rim = Enum.map(sections, &hd/1) ++ Enum.map(Enum.reverse(sections), &List.last/1)
+    edge = fn p -> add(p, sub(at.({0, thick * 0.25, 0}), at.({0, 0, 0}))) end
+    outline = Enum.map(sections, &hd/1) ++ Enum.map(Enum.reverse(sections), &List.last/1)
+    rim = Enum.map(outline, edge)
     [slab, chain(for p <- rim ++ [hd(rim)], do: {p, lip})]
   end
 end

@@ -40,6 +40,7 @@ fn structure(stream: u64, offset: i32) -> Structure {
     Structure {
         alternatives: vec![],
         search: false,
+        follow_ground: stream % 2 == 1,
         spacing: 160,
         density: 1.0,
         salt: 5 + stream,

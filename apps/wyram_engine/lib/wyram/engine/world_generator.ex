@@ -201,7 +201,7 @@ defmodule Wyram.Engine.WorldGenerator do
 
     {spacing, density, search} = Structure.grid(value)
 
-    {spacing, density / 1, search, value.salt, value.offset,
+    {spacing, density / 1, {search, value.follow_ground}, value.salt, value.offset,
      floats({smallest, largest, value.max_slope}), parts}
   end
 

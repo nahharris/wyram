@@ -33,8 +33,21 @@ defmodule Wyram.Crownbacks.Limbs do
     vector = fn p -> sub(at.(p), at.({0, 0, 0})) end
     forward = vector.({0, 0, -1})
     out = vector.({s, 0, 0})
-    down = vector.({0, -1, 0})
-    reach = if pose == :side, do: 0.89 * (upper + lower), else: elem(socket, 1) - 1.5
+
+    {down, reach} =
+      if pose == :side do
+        # Let the upper pair fall across the lower legs.
+        distance = (upper + lower) * 0.93
+        drop = min(elem(socket, 1) - 1.35, distance * 0.91)
+        {a, _, b} = vector.({0, -1, 0})
+        horizontal = unit({a, 0, b})
+
+        {unit(add(mul(horizontal, :math.sqrt(distance * distance - drop * drop)), {0, -drop, 0})),
+         distance}
+      else
+        {vector.({0, -1, 0}), elem(socket, 1) - 1.35}
+      end
+
     stride = sign * if pose == :side, do: 4 + s * 2, else: upper * 0.87 + s * 1.3
     target = add(mul(down, reach), mul(forward, stride))
     d = min(length_of(target), upper + lower - 0.01)
@@ -46,7 +59,7 @@ defmodule Wyram.Crownbacks.Limbs do
     side = mul(out, 1.12)
     second = add(wrist, side)
     elbow = add(second, mul(unit(sub(hinge, wrist)), partner))
-    toes = if pose == :side, do: down, else: unit(add(forward, mul(out, 0.39)))
+    toes = if pose == :side, do: vector.({0, -1, 0}), else: unit(add(forward, mul(out, 0.39)))
 
     [
       shaft(socket, hinge, 1.56),

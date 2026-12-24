@@ -47,8 +47,37 @@ pub struct Instance {
     pub realm: Realm,
     pub parts: Vec<Placed>,
 }
+/// Sample the ground once per chunk corner touched by a joint. Linear
+/// interpolation keeps shared endpoints together without tracing every stair.
+struct Ground<'a> {
+    generator: &'a Generator,
+    origin: [i32; 3],
+    heights: [[i16; 34]; 34],
+}
+impl Ground<'_> {
+    fn height(&mut self, dx: f64, dz: f64) -> f64 {
+        let cell = |d: f64| {
+            let u = d / 16.0 + 16.0;
+            (u.floor() as usize, u.fract())
+        };
+        let (x, a) = cell(dx);
+        let (z, b) = cell(dz);
+        let mut sample = |i: usize, j: usize| {
+            let height = &mut self.heights[i][j];
+            if *height == i16::MIN {
+                let sx = self.origin[0] + (i as i32 - 16) * 16;
+                let sz = self.origin[2] + (j as i32 - 16) * 16;
+                *height = (self.generator.column(sx, sz).height + 1) as i16;
+            }
+            f64::from(*height)
+        };
+        let mut row = |j| sample(x, j) * (1.0 - a) + sample(x + 1, j) * a;
+        row(z) * (1.0 - b) + row(z + 1) * b
+    }
+}
+
 impl Instance {
-    fn new(structure: &Structure, site: Site, hash: u64) -> Self {
+    fn new(g: &Generator, structure: &Structure, site: Site, hash: u64) -> Self {
         let Site {
             anchor,
             slope,
@@ -64,11 +93,22 @@ impl Instance {
         } else {
             (1.0, 0.0)
         };
-        let place = |[x, y, z]: [f64; 3]| {
+        let mut ground = Ground {
+            generator: g,
+            origin: anchor,
+            heights: [[i16::MIN; 34]; 34],
+        };
+        let mut place = |[x, y, z]: [f64; 3]| {
             let (dx, dz) = ((x * cos - z * sin) * scale, (x * sin + z * cos) * scale);
+            let base = if structure.follow_ground && matches!(realm, Realm::Surface | Realm::Ocean)
+            {
+                ground.height(dx, dz)
+            } else {
+                f64::from(anchor[1]) + slope[0] * dx + slope[1] * dz
+            };
             [
                 f64::from(anchor[0]) + 0.5 + dx,
-                f64::from(anchor[1] + structure.offset) + y * scale + slope[0] * dx + slope[1] * dz,
+                base + f64::from(structure.offset) + y * scale,
                 f64::from(anchor[2]) + 0.5 + dz,
             ]
         };
@@ -281,7 +321,7 @@ pub fn instances(g: &Generator, min: [i32; 3], max: [i32; 3]) -> Vec<Instance> {
     let mut out = vec![];
     let area = ([min[0], min[2]], [max[0], max[2]]);
     anchors(g, area.0, area.1, true, |structure, site, hash| {
-        let instance = Instance::new(structure, site, hash);
+        let instance = Instance::new(g, structure, site, hash);
         if instance.touches(min, max) {
             out.push(instance);
         }
