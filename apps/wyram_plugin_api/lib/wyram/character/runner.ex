@@ -8,7 +8,6 @@ defmodule Wyram.Character.Runner do
   @dt State.tick_ms() / 1000
   @still {0.0, 0.0, 0.0}
   @below {0.0, -0.05, 0.0}
-  @turn_size map_size(Turn.__struct__())
 
   # An ability of a living creature. `calls` holds the callbacks it has, `failed` lasts until the
   # end of the step, and `reported` says that a failure was already logged. A creature steps 50
@@ -377,8 +376,8 @@ defmodule Wyram.Character.Runner do
 
   defp attempt(turn, phase, value, accept) do
     case apply(turn.ability, phase, [turn]) do
-      # Most abilities have nothing to say in most steps.
-      ^turn ->
+      # Most abilities have nothing to say in most steps. A question is never answered with a turn.
+      ^turn when phase not in [:queries, :arrival_queries] ->
         :same
 
       next ->
@@ -397,13 +396,10 @@ defmodule Wyram.Character.Runner do
   end
 
   # Checks what every phase can change. Fields the engine only reads are never taken back.
-  defp allowed?(
-         turn,
-         %Turn{state: _, shown: shown, action: action, posture: _, motion: _, destination: _} =
-           next
-       )
-       when map_size(next) == @turn_size,
-       do: (shown == turn.shown or Plain.shown?(shown)) and action?(turn, action)
+  defp allowed?(turn, %Turn{} = next) do
+    Map.keys(next) == Map.keys(turn) and
+      (next.shown == turn.shown or Plain.shown?(next.shown)) and action?(turn, next.action)
+  end
 
   defp allowed?(_, _), do: false
 

@@ -214,6 +214,8 @@ defmodule Wyram.Engine.CharacterArrivalTest do
 
     defp break(:raise, _), do: raise("broken")
     defp break(:nothing, _), do: nil
+    defp break(:same, turn), do: turn
+    defp break(:swapped, turn), do: turn |> Map.delete(:input) |> Map.put(:oops, 1)
     defp break(:set, turn), do: MapSet.new(1..300, &{&1, Query.support(turn)})
     defp break(:word, turn), do: Turn.redirect(turn, "there")
     defp break(:huge, turn), do: Turn.redirect(turn, {Integer.pow(10, 400), 0.0, 0.0})
@@ -450,8 +452,8 @@ defmodule Wyram.Engine.CharacterArrivalTest do
 
   test "an ability that fails there changes nothing, and the others keep moving" do
     for {phase, ways} <- [
-          arrival_queries: [:raise, :nothing, :set],
-          arrive: [:raise, :nothing, :word, :huge, :lost]
+          arrival_queries: [:raise, :nothing, :set, :same],
+          arrive: [:raise, :nothing, :word, :huge, :lost, :swapped]
         ],
         how <- ways do
       log =

@@ -147,6 +147,8 @@ defmodule Wyram.Engine.CharacterAbilityTest do
     defp break(:throw, _), do: throw(:broken)
     defp break(:exit, _), do: exit(:broken)
     defp break(:nothing, _), do: nil
+    defp break(:same, turn), do: turn
+    defp break(:swapped, turn), do: turn |> Map.delete(:input) |> Map.put(:oops, 1)
     defp break(:nan, turn), do: Turn.move(turn, velocity: {nil, 0.0, 0.0})
     defp break(:no_motion, turn), do: %{turn | motion: nil}
     defp break(:gravity, turn), do: Turn.move(turn, gravity: :down)
@@ -638,16 +640,28 @@ defmodule Wyram.Engine.CharacterAbilityTest do
 
   describe "an ability that fails" do
     @failures [
-      queries: [:raise, :throw, :exit, :nothing, :far, :remote, :many, :not_query, :bare, :set],
+      queries: [
+        :raise,
+        :throw,
+        :exit,
+        :nothing,
+        :far,
+        :remote,
+        :many,
+        :not_query,
+        :bare,
+        :set,
+        :same
+      ],
       update:
         [:raise, :throw, :exit, :nothing, :action, :forged, :target, :posture] ++
-          [:lost_state, :lost_action, :extra, :pid, :exception],
+          [:lost_state, :lost_action, :extra, :pid, :exception, :swapped],
       move:
         [:raise, :throw, :exit, :nothing, :nan, :no_motion, :gravity, :mode, :cue] ++
-          [:lost_motion, :part_motion, :pace, :endless_cue, :huge],
+          [:lost_motion, :part_motion, :pace, :endless_cue, :huge, :swapped],
       settle:
         [:raise, :throw, :exit, :nothing, :nan, :no_motion, :action] ++
-          [:lost_motion, :endless_cue, :huge, :extra]
+          [:lost_motion, :endless_cue, :huge, :extra, :swapped]
     ]
 
     test "ends only its own action, while everything else keeps moving" do
