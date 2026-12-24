@@ -249,7 +249,7 @@ fn immersion_is_what_counting_small_cubes_finds() {
         chunks.push((key, bytes));
     }
     let world = PackedWorld::new(chunks.iter().map(|(key, b)| (*key, b.as_slice()))).unwrap();
-    for _ in 0..400 {
+    for _ in 0..1500 {
         let at = [0; 3].map(|_| luck.next(128) as i32 - 64);
         let (radius, height) = (luck.next(8) as i32 + 1, luck.next(16) as i32 + 1);
         let low = [at[0] - radius, at[1], at[2] - radius];

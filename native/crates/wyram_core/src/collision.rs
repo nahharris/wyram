@@ -153,8 +153,8 @@ impl<'a> PackedWorld<'a> {
         let key = cell.map(|v| v.div_euclid(16));
         let bytes = self.chunks.get(&key)?;
         let [x, y, z] = cell.map(|v| v.rem_euclid(16) as usize);
-        let index = ((y * 16 + z) * 16 + x) * 2;
-        Some(u16::from_le_bytes([bytes[index], bytes[index + 1]]))
+        let at = crate::index(x, y, z).ok()? * 2;
+        Some(u16::from_le_bytes([bytes[at], bytes[at + 1]]))
     }
 
     /// The block that fills a cell, or 0 if a body can pass. Missing terrain has no answer.

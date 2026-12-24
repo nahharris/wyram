@@ -72,16 +72,20 @@ impl PackedWorld<'_> {
                 }
             }
         }
-        let mut total: f64 = depths.iter().map(|(_, depth)| depth).sum();
-        // A body that is all under is exactly as deep as it is tall.
-        if total > height - TOUCH {
-            total = height;
-        }
+        let total = depths.iter().map(|(_, depth)| depth).sum();
         let most = depths
             .into_iter()
             .max_by(|(a, x), (b, y)| x.total_cmp(y).then(b.cmp(a)));
-        Ok(most
-            .filter(|_| total > TOUCH)
-            .map(|(liquid, _)| (liquid, total)))
+        Ok(most.and_then(|(liquid, _)| Some((liquid, settled(total, height)?))))
+    }
+}
+
+/// The depth without the rounding errors of its sum. A body that is all under is exactly as deep as it
+/// is tall, and one that only touches a liquid is dry.
+pub fn settled(depth: f64, height: f64) -> Option<f64> {
+    if depth > height - TOUCH {
+        Some(height)
+    } else {
+        (depth > TOUCH).then_some(depth)
     }
 }
