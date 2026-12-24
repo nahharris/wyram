@@ -1,7 +1,10 @@
 defmodule Wyram.WorldGen.Config do
-  @moduledoc "Versioned data-only generation pipeline. Default datum is sea level zero within a 512-block world (-192 through 319)."
+  @moduledoc "Versioned data-only generation pipeline. The default world is 2,048 blocks tall, from -1,024 through 1,023, with the sea at zero."
   alias Wyram.WorldGen.{Biome, Carver, Field, Islands, Schema, Terrain}
 
+  # No world reaches further than this, and its generator has the same limits.
+  @lowest -4096
+  @highest 4095
   @fields %{
     continentalness: %Field{scale: 1536.0, salt: 11},
     erosion: %Field{scale: 256.0, salt: 23},
@@ -12,8 +15,8 @@ defmodule Wyram.WorldGen.Config do
   }
   defstruct version: 1,
             seed: 2026,
-            min_y: -192,
-            height: 512,
+            min_y: -1024,
+            height: 2048,
             sea_level: 0,
             relief: 140,
             blend: 0.2,
@@ -38,8 +41,9 @@ defmodule Wyram.WorldGen.Config do
   end
 
   defp valid_vertical?(value) do
-    Schema.integer?(value.min_y, -4096, 3584) and rem(value.min_y, 16) == 0 and
-      Schema.integer?(value.height, 64, 512) and rem(value.height, 16) == 0 and
+    Schema.integer?(value.min_y, @lowest, @highest) and rem(value.min_y, 16) == 0 and
+      Schema.integer?(value.height, 64, 2048) and rem(value.height, 16) == 0 and
+      value.min_y + value.height <= @highest + 1 and
       Schema.integer?(value.sea_level, value.min_y + 8, value.min_y + value.height - 8)
   end
 
@@ -47,7 +51,7 @@ defmodule Wyram.WorldGen.Config do
     Schema.integer?(value.relief, 0, 192) and Schema.number?(value.blend, 0.01, 1) and
       (is_nil(value.borders) or Field.validate(value.borders) == :ok) and
       Terrain.validate(value.terrain) == :ok and valid_fields?(value.fields) and
-      valid_carvers?(value.carvers, bounds(value)) and
+      valid_carvers?(value.carvers) and
       valid_islands?(value.islands, bounds(value)) and valid_biomes?(value.biomes)
   end
 
@@ -58,14 +62,10 @@ defmodule Wyram.WorldGen.Config do
 
   defp valid_fields?(_), do: false
 
-  defp valid_carvers?(carvers, {low, high}) when is_list(carvers) and length(carvers) <= 4,
-    do:
-      Enum.all?(
-        carvers,
-        &(Carver.validate(&1) == :ok and &1.min_y >= low + 1 and &1.max_y <= high)
-      )
+  defp valid_carvers?(carvers) when is_list(carvers) and length(carvers) <= 4,
+    do: Enum.all?(carvers, &(Carver.validate(&1) == :ok))
 
-  defp valid_carvers?(_, _), do: false
+  defp valid_carvers?(_), do: false
   defp valid_islands?(nil, _), do: true
 
   defp valid_islands?(islands, {low, high}),

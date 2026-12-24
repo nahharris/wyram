@@ -112,6 +112,21 @@ pub fn text(painter: &Painter, place: Pos2, align: Align2, text: &str, color: Co
     paint_text(painter, rect.min, galley, 1.0);
 }
 
+/// Centered lines no wider than `width`, below `top`. Returns their height.
+pub fn paragraph(painter: &Painter, top: Pos2, text: &str, width: f32, color: Color32) -> f32 {
+    let mut job = egui::text::LayoutJob::simple(
+        text.to_owned(),
+        FontId::proportional(FONT_SIZE),
+        color,
+        width,
+    );
+    job.halign = egui::Align::Center;
+    let galley = painter.layout_job(job);
+    let height = galley.size().y;
+    paint_text(painter, top, galley, 1.0);
+    height
+}
+
 /// Text in the middle of a panel, in lines no wider than the panel.
 pub fn note(ui: &mut Ui, text: &str, color: Color32) {
     centered(ui, text, 1.0, color);

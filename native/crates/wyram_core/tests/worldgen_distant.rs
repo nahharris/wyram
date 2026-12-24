@@ -6,7 +6,7 @@ use wyram_core::{
 };
 
 fn settings() -> Settings {
-    let mut settings = Settings::default();
+    let mut settings = worlds::low();
     settings.biomes[0].structures.push(Structure {
         spacing: 256,
         density: 1.0,
@@ -166,7 +166,7 @@ fn neighboring_tiles_share_the_cells_along_their_border() {
 
 #[test]
 fn the_surface_block_covers_a_whole_cell_so_gentle_slopes_do_not_show_soil() {
-    let g = Generator::new(2026, Settings::default()).unwrap();
+    let g = Generator::new(2026, worlds::low()).unwrap();
     let tile = tile(&g, 16, [1, 1]);
     let mut land = 0;
     for x in 0..TILE_CELLS {
@@ -231,7 +231,7 @@ fn cells(g: &Generator, cell: i32, key: [i32; 3], data: &[u8], y: i32) -> Vec<u1
 
 #[test]
 fn saved_chunks_without_a_difference_leave_the_tile_alone() {
-    let g = Generator::new(2026, Settings::default()).unwrap();
+    let g = Generator::new(2026, worlds::low()).unwrap();
     let (key, data) = site(&g, 0);
     for cell in [2, 4, 8, 16] {
         let tile = [key[0], key[2]].map(|v| v.div_euclid(cell * 2));
@@ -244,7 +244,7 @@ fn saved_chunks_without_a_difference_leave_the_tile_alone() {
 
 #[test]
 fn thin_walls_stay_visible_in_every_ring_but_poles_do_not_swell() {
-    let g = Generator::new(2026, Settings::default()).unwrap();
+    let g = Generator::new(2026, worlds::low()).unwrap();
     let (key, empty) = site(&g, 4);
     assert!(empty.iter().all(|b| *b == 0));
     let mut wall = empty.clone();
@@ -263,7 +263,7 @@ fn thin_walls_stay_visible_in_every_ring_but_poles_do_not_swell() {
 
 #[test]
 fn a_cell_shows_its_most_common_block_and_ignores_air() {
-    let g = Generator::new(2026, Settings::default()).unwrap();
+    let g = Generator::new(2026, worlds::low()).unwrap();
     let (key, mut data) = site(&g, 4);
     for z in 0..16 {
         for x in 0..16 {
@@ -282,7 +282,7 @@ fn a_cell_shows_its_most_common_block_and_ignores_air() {
 
 #[test]
 fn digging_opens_a_cell_once_half_of_it_is_gone() {
-    let g = Generator::new(2026, Settings::default()).unwrap();
+    let g = Generator::new(2026, worlds::low()).unwrap();
     let (mut key, _) = site(&g, 0);
     key[1] -= 1;
     let solid = full(&g, key);
@@ -300,7 +300,7 @@ fn digging_opens_a_cell_once_half_of_it_is_gone() {
 
 #[test]
 fn edits_of_neighboring_tiles_reach_the_cells_along_the_border() {
-    let g = Generator::new(2026, Settings::default()).unwrap();
+    let g = Generator::new(2026, worlds::low()).unwrap();
     let key = [52, 15, 47];
     let mut data = vec![0; 8192];
     (0..16).for_each(|z| set(&mut data, [0, 2, z], BRICK));
@@ -330,7 +330,7 @@ fn tree() -> Feature {
 
 #[test]
 fn trees_never_lose_their_trunks_in_coarse_cells() {
-    let mut settings = Settings::default();
+    let mut settings = worlds::low();
     settings.biomes[0].features = vec![tree()];
     let g = Generator::new(2026, settings).unwrap();
     for cell in [4, 8, 16] {
@@ -362,9 +362,10 @@ fn trees_never_lose_their_trunks_in_coarse_cells() {
 
 /// The same land with much more rock below it and air above it.
 fn taller(settings: &Settings) -> Settings {
+    let Settings { min_y, height, .. } = Settings::default();
     Settings {
-        min_y: -1024,
-        height: 2048,
+        min_y,
+        height,
         ..settings.clone()
     }
 }

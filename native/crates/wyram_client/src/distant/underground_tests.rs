@@ -38,19 +38,20 @@ fn columns(z: i32, column: &impl Fn(i32) -> Vec<(i16, u16)>) -> TileColumns {
 
 /// A world whose columns differ along Z. No chunk above the eye casts any shadow, as if none
 /// of them was loaded.
-struct World {
+pub(super) struct World {
     device: wgpu::Device,
-    queue: wgpu::Queue,
+    pub queue: wgpu::Queue,
     painter: Painter,
-    shared: Shared,
+    pub shared: Shared,
     renderer: Renderer,
     light: light::Light,
     coverage: Coverage,
-    hour: f32,
+    pub hour: f32,
+    pub weather: sky::Weather,
 }
 
 impl World {
-    fn new(column: impl Fn(i32) -> Vec<(i16, u16)>) -> Self {
+    pub fn new(column: impl Fn(i32) -> Vec<(i16, u16)>) -> Self {
         let instance = wgpu::Instance::default();
         let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
         let (device, queue) =
@@ -87,11 +88,12 @@ impl World {
             light,
             coverage: Coverage::new(128, 4),
             hour: 10.0,
+            weather: Default::default(),
         }
     }
 
     /// Draws all chunks in a ball around a place, except some.
-    fn load(&mut self, center: Vec3, except: &[[i32; 3]]) {
+    pub fn load(&mut self, center: Vec3, except: &[[i32; 3]]) {
         self.coverage = Coverage::new(128, 4);
         let middle = center.to_array().map(|v| (v as i32).div_euclid(16));
         let steps = || -NEAR..=NEAR;
@@ -115,7 +117,7 @@ impl World {
             eye,
             [1.0, 2.0],
         );
-        let mood = sky::mood(self.hour, Default::default());
+        let mood = sky::mood(self.hour, self.weather);
         let view = light::View {
             eye,
             ahead,
@@ -173,7 +175,7 @@ impl World {
     }
 
     /// The color on the screen where something white is a distance away, or nothing at all.
-    fn see(&mut self, eye: Vec3, ahead: Vec3, distance: Option<f32>) -> [u8; 3] {
+    pub fn see(&mut self, eye: Vec3, ahead: Vec3, distance: Option<f32>) -> [u8; 3] {
         let mut encoder = self.prepare(eye, ahead);
         let depth = self
             .texture(
@@ -188,7 +190,7 @@ impl World {
         let size = [64; 2];
         let fog = fog::Fog::new(&self.device, &self.light.layout, &depth, size);
         let film = film::Film::new(&self.device, screen.format(), size, &depth, &fog.views);
-        film.expose(&self.queue, &sky::mood(self.hour, Default::default()));
+        film.expose(&self.queue, &sky::mood(self.hour, self.weather));
         encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: &film.view,
@@ -215,12 +217,12 @@ impl World {
     }
 
     /// The light on a white floor, seen from right above it.
-    fn floor(&mut self, place: Vec3) -> [f32; 3] {
+    pub fn floor(&mut self, place: Vec3) -> [f32; 3] {
         self.floor_from(place, place.y + 2.0)
     }
 
     /// The light on a white floor while the eye is at some height.
-    fn floor_from(&mut self, place: Vec3, height: f32) -> [f32; 3] {
+    pub fn floor_from(&mut self, place: Vec3, height: f32) -> [f32; 3] {
         // The large maps take turns to follow the eye.
         for _ in 0..3 {
             let maps = self.prepare(place.with_y(height), Vec3::Z);

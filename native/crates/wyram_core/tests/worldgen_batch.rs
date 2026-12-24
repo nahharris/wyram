@@ -28,7 +28,7 @@ fn batching_preserves_every_byte_across_columns_layers_features_and_order() {
     let cz = sz.div_euclid(16);
     let mut keys: Vec<_> = [-1, 0, 1]
         .into_iter()
-        .flat_map(|dx| (-13..=20).map(move |y| [cx + dx, y, cz - 1]))
+        .flat_map(|dx| (-65..=64).map(move |y| [cx + dx, y, cz - 1]))
         .collect();
     keys.extend([[-1, -12, -1], [-1, 19, -1], [cx, 1, cz - 1]]);
     let island = (-4096..4096)

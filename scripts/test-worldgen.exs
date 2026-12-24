@@ -1,14 +1,14 @@
 alias Wyram.Engine.{Characters, Native, PluginManager, World, WorldGenerator, WorldSave}
 
 config = PluginManager.worldgen()
-true = config.height == 512
+true = config.height == 2048
 true = config.sea_level == 0
 context = World.generation()
 flow = Enum.at(PluginManager.liquids()[PluginManager.blocks()["wyram:water"]].variants, 1)
-:ok = World.apply_liquid_edits([{{8000, 320, 8000}, 0, flow}, {{8000, -193, 8000}, 0, flow}])
-true = World.get_block(8000, 320, 8000) == 0
-true = World.get_block(8000, -193, 8000) == 0
-true = context.bounds == {-192, 319}
+:ok = World.apply_liquid_edits([{{8000, 1024, 8000}, 0, flow}, {{8000, -1025, 8000}, 0, flow}])
+true = World.get_block(8000, 1024, 8000) == 0
+true = World.get_block(8000, -1025, 8000) == 0
+true = context.bounds == {-1024, 1023}
 
 {:ok, columns} =
   Native.sample_world(
@@ -19,8 +19,8 @@ true = context.bounds == {-192, 319}
 true = Enum.any?(columns, &(&1.height < -16))
 true = Enum.any?(columns, &(&1.height > 64))
 true = Enum.any?(columns, & &1.island)
-{:error, :out_of_world} = World.set_block(0, -193, 0, 0)
-{:error, :out_of_world} = World.set_block(0, 320, 0, 0)
+{:error, :out_of_world} = World.set_block(0, -1025, 0, 0)
+{:error, :out_of_world} = World.set_block(0, 1024, 0, 0)
 
 # A colossus stands within reach of the start and spans several regions.
 {:ok, anchors} = Native.structure_anchors(context.resource, {-2048, -2048}, {2048, 2048})
@@ -45,18 +45,27 @@ true = length(bone_regions) >= 4
 stone = PluginManager.blocks()["wyram:stone"]
 
 plain = fn id ->
-  Enum.find(-12..19, fn cy -> World.get_chunk(512, cy, -512).data == <<id::little-16>> end)
+  Enum.find(-63..62, fn cy -> World.get_chunk(512, cy, -512).data == <<id::little-16>> end)
 end
 
 {rock, sky} = {plain.(stone) * 16, plain.(0) * 16}
+{lowest, highest} = context.bounds
 {:ok, 1} = World.set_block(px, rock, pz, 0)
 {:ok, 1} = World.set_block(px, sky, pz, stone)
+# The same at the very ends of the world.
+true = World.get_block(px, lowest, pz) == stone
+{:ok, 1} = World.set_block(px, lowest, pz, 0)
+{:ok, 1} = World.set_block(px, highest, pz, stone)
 owner = World.region_pid(512, -512)
 :ok = DynamicSupervisor.terminate_child(Wyram.Engine.RegionSupervisor, owner)
 true = World.get_block(px, rock, pz) == 0
 true = World.get_block(px + 1, rock, pz) == stone
 true = World.get_block(px, sky, pz) == stone
 true = World.get_block(px + 1, sky, pz) == 0
+true = World.get_block(px, lowest, pz) == 0
+true = World.get_block(px + 1, lowest, pz) == stone
+true = World.get_block(px, highest, pz) == stone
+true = World.get_block(px + 1, highest, pz) == 0
 
 player = Characters.snapshot()
 
@@ -83,5 +92,5 @@ true = World.get_chunks([{70, 1, 70}]) == WorldGenerator.chunks(reopened, [{70, 
 false = one.climate == two.climate
 
 IO.puts(
-  "512-block world, negative depth, climate fields, islands, safe spawn and reopened save smoke passed"
+  "2,048-block world, negative depth, climate fields, islands, safe spawn and reopened save smoke passed"
 )

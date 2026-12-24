@@ -69,6 +69,10 @@ pub struct Hud {
     /// Hour of the day and the name of the chosen weather.
     pub sky: Option<(f32, String)>,
     pub wish: Option<Wish>,
+    /// What the engine has to tell the player, such as why a world did not open.
+    pub notices: Vec<String>,
+    /// Seconds of play since the notices came.
+    noticed: f32,
     /// Whether nothing is drawn over the world while playing.
     hidden: bool,
     fps: Fps,
@@ -78,6 +82,8 @@ pub struct Hud {
 const EDGE: f32 = 6.0;
 /// Inner width of the menus.
 const MENU: f32 = 220.0;
+/// How long notices stay, in seconds of play.
+const NOTICE_SECONDS: f32 = 15.0;
 
 impl Hud {
     pub fn new(settings: Settings) -> Self {
@@ -162,6 +168,7 @@ impl Hud {
         match self.screen {
             Screen::Play => {
                 self.draw_hotbar(ui, screen);
+                self.draw_notices(ui, screen, seconds);
                 if !self.captured {
                     let place = screen.center() + vec2(0.0, 24.0);
                     let text = "Click to play";
@@ -183,6 +190,20 @@ impl Hud {
             }
             Screen::Menu => self.draw_menu(ui),
             Screen::Settings => self.draw_settings(ui),
+        }
+    }
+
+    /// Notices wait for the player, then leave after a while.
+    fn draw_notices(&mut self, ui: &Ui, screen: Rect, seconds: Option<f32>) {
+        if self.captured {
+            self.noticed += seconds.unwrap_or(0.0);
+        }
+        if self.noticed > NOTICE_SECONDS {
+            return;
+        }
+        let mut place = screen.center_top() + vec2(0.0, 2.0 * pixel::LINE);
+        for notice in &self.notices {
+            place.y += pixel::paragraph(ui.painter(), place, notice, 1.5 * MENU, pixel::ACCENT);
         }
     }
 

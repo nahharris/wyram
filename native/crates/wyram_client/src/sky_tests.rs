@@ -24,7 +24,7 @@ fn under(hour: f32, clouds: f32) -> Mood {
             ..Weather::default()
         },
     )
-    .mood()
+    .mood(0.0)
 }
 
 fn in_weather(hour: f32, now: Weather) -> Sky {
@@ -92,13 +92,13 @@ fn weather_eases_in() {
         now: STORM,
         ..message(12.0)
     });
-    assert!((sky.mood().clouds - 0.3).abs() < 1e-6);
+    assert!((sky.mood(0.0).clouds - 0.3).abs() < 1e-6);
     sky.advance(0.1);
-    let soon = sky.mood().clouds;
+    let soon = sky.mood(0.0).clouds;
     assert!(soon > 0.3 && soon < 0.5, "{soon}");
-    assert!((0.05..0.3).contains(&sky.mood().rain));
+    assert!((0.05..0.3).contains(&sky.mood(0.0).rain));
     sky.advance(10.0);
-    assert!(sky.mood().clouds > 0.99 && sky.mood().rain > 0.99);
+    assert!(sky.mood(0.0).clouds > 0.99 && sky.mood(0.0).rain > 0.99);
 }
 
 #[test]
@@ -130,7 +130,7 @@ fn fog_and_rain_thicken_the_air() {
             storm: 0.0,
             fog,
         };
-        in_weather(hour, now).mood().fog
+        in_weather(hour, now).mood(0.0).fog
     };
     let clear = fog(12.0, 0.0, 0.0);
     assert!(clear > 0.0);
@@ -148,7 +148,7 @@ fn storms_flash_now_and_then() {
     let mut last = 0.0;
     for _ in 0..6000 {
         sky.advance(0.1);
-        let mood = sky.mood();
+        let mood = sky.mood(0.0);
         assert!((0.0..=1.0).contains(&mood.flash));
         // A strike shows one bolt for as long as it lasts.
         strikes += u32::from(mood.flash > 0.02 && last <= 0.02);
@@ -168,7 +168,7 @@ fn storms_flash_now_and_then() {
     );
     for _ in 0..600 {
         calm.advance(0.1);
-        assert_eq!(calm.mood().flash, 0.0);
+        assert_eq!(calm.mood(0.0).flash, 0.0);
     }
 }
 
@@ -223,4 +223,24 @@ fn an_overcast_sky_hides_the_sun_and_the_stars() {
     let spread = |c: Vec3| (c.max_element() - c.min_element()) / c.max_element();
     assert!(spread(grey.zenith) < spread(clear.zenith) * 0.6);
     assert!(under(0.0, 1.0).stars < 0.05);
+}
+
+#[test]
+fn the_sky_is_clear_above_the_clouds_of_a_storm() {
+    let storm = in_weather(12.0, STORM);
+    let clear = under(12.0, 0.0);
+    let above = storm.mood(500.0);
+    assert_eq!([above.sun, above.sky], [clear.sun, clear.sky]);
+    assert_eq!([above.horizon, above.zenith], [clear.horizon, clear.zenith]);
+    // One still sees the clouds and the lightning from there, and rain that falls out of them.
+    let below = storm.mood(300.0);
+    assert_eq!([above.clouds, above.rain], [below.clouds, below.rain]);
+    assert!(brightness(below.sun) < brightness(clear.sun) * 0.5);
+    // Nothing jumps on the way through.
+    let mut last = brightness(below.sun);
+    for height in 300..500 {
+        let sun = brightness(storm.mood(height as f32).sun);
+        assert!((0.0..0.1).contains(&(sun - last)), "{height}");
+        last = sun;
+    }
 }

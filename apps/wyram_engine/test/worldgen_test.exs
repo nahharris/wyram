@@ -10,10 +10,12 @@ defmodule Wyram.Engine.WorldGenTest do
     assert {:ok, context} =
              WorldGenerator.compile(config, 2026, [], %{"game:stone" => 42, "game:water" => 17})
 
-    assert context.bounds == {-192, 319}
-    [{_, bedrock}, {_, ceiling}] = WorldGenerator.chunks(context, [{0, -12, 0}, {0, 20, 0}])
+    assert context.bounds == {-1024, 1023}
+    [{_, bedrock}, {_, ceiling}] = WorldGenerator.chunks(context, [{0, -64, 0}, {0, 64, 0}])
     assert {:ok, 42} = Native.read_block(bedrock, 0, 0, 0)
-    assert {bedrock, ceiling} == {<<42, 0>>, <<0, 0>>}
+    assert ceiling == <<0, 0>>
+    deep = WorldGenerator.chunks(context, for(y <- -63..-10, do: {0, y, 0}))
+    assert Enum.any?(deep, fn {_, data} -> data == <<42, 0>> end)
     assert {:ok, columns} = Native.sample_world(context.resource, [{0, 0}, {-4096, 2048}])
     assert Enum.all?(columns, &(length(&1.climate) == 6 and Enum.sum(&1.weights) == 1.0))
     blocks = %{"game:stone" => 42, "game:water" => 17}
@@ -26,7 +28,7 @@ defmodule Wyram.Engine.WorldGenTest do
   test "native decoder rejects invalid field counts and oversized generation batches" do
     wire = WorldGenerator.wire(config(), %{"game:stone" => 42, "game:water" => 17})
     assert {:error, _} = Native.compile_generator(1, %{wire | fields: []})
-    assert {:error, _} = Native.compile_generator(1, %{wire | height: 513})
+    assert {:error, _} = Native.compile_generator(1, %{wire | height: 2049})
 
     assert {:ok, context} =
              WorldGenerator.compile(config(), 1, [], %{"game:stone" => 42, "game:water" => 17})

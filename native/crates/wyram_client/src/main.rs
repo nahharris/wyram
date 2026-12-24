@@ -85,6 +85,8 @@ enum ServerPacket {
         models: Vec<rig::Source>,
         #[serde(default)]
         distant: distant::Config,
+        #[serde(default)]
+        notices: Vec<String>,
     },
     Chunk {
         key: [i32; 3],
@@ -400,7 +402,7 @@ impl Graphics {
             }],
         });
         let painter = paint::Painter::new(&device, &queue, &paint::Palette::default());
-        let mood = sky::Sky::default().mood();
+        let mood = sky::Sky::default().mood(0.0);
         let distant_shared = distant::Shared::new(&device);
         let light = light::Light::new(&device, &distant_shared, &painter.layout);
         let depth = Self::create_depth(&device, &config);
@@ -950,6 +952,7 @@ impl Game {
                 characters,
                 models,
                 distant,
+                notices,
             } => {
                 self.world.set_descriptors(descriptors, noncolliding);
                 self.world.set_top(distant.top());
@@ -993,6 +996,7 @@ impl Game {
                         .collect(),
                 );
                 self.characters.models(models);
+                self.hud.notices = notices;
                 self.accept_characters(characters);
             }
             ServerPacket::Sky(message) => self.sky.receive(message),
@@ -1470,7 +1474,7 @@ impl ApplicationHandler<UserEvent> for Game {
                         view.position,
                         view.direction,
                         self.hud.settings.field_of_view,
-                        self.sky.mood(),
+                        self.sky.mood(view.position.y),
                         (&characters, seen),
                         interface,
                     );

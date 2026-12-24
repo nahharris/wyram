@@ -1,17 +1,17 @@
 use wyram_core::{
     read_block,
-    worldgen::{Generator, Settings},
+    worldgen::{Generator, Settings, TILE_CELLS, TileColumns},
 };
 
 #[test]
-fn range_is_512_blocks_with_sea_level_zero_and_negative_caves() {
+fn the_usual_world_reaches_from_minus_1024_to_1023() {
     let generator = Generator::new(2026, Settings::default()).unwrap();
-    assert_eq!(generator.bounds(), (-192, 319));
-    for cy in [-13, 20] {
+    assert_eq!(generator.bounds(), (-1024, 1023));
+    for cy in [-65, 64] {
         assert_eq!(generator.chunk([0, cy, 0]).unwrap(), [0, 0]);
     }
     assert_eq!(
-        read_block(&generator.chunk([0, -12, 0]).unwrap(), 0, 0, 0),
+        read_block(&generator.chunk([0, -64, 0]).unwrap(), 0, 0, 0),
         Ok(3)
     );
 }
@@ -344,4 +344,154 @@ fn shaping_controls_can_disable_local_relief_and_reject_nonfinite_settings() {
         support_depth: 65,
     });
     assert!(Generator::new(0, s).is_err());
+}
+
+/// The lowest height and the number of blocks of small, usual and tall worlds.
+const HEIGHTS: [(i32, i32); 5] = [
+    (-32, 64),
+    (-192, 512),
+    (-1024, 2048),
+    (-4096, 2048),
+    (3584, 512),
+];
+
+/// The usual content in a world of another height. Its sea lies 32 blocks above the
+/// lowest layer if zero is outside, and islands stay where they fit.
+fn of_height(min_y: i32, height: i32) -> Settings {
+    let usual = Settings::default();
+    let fits = |y: i32| y >= min_y && y < min_y + height;
+    Settings {
+        min_y,
+        height,
+        sea_level: if fits(8) && fits(-8) { 0 } else { min_y + 32 },
+        islands: usual.islands.clone().filter(|i| fits(i.base_y + i.relief)),
+        ..usual
+    }
+}
+
+#[test]
+fn worlds_of_any_height_end_exactly_at_their_bounds() {
+    for (min_y, height) in HEIGHTS {
+        let g = Generator::new(2026, of_height(min_y, height)).unwrap();
+        let high = min_y + height - 1;
+        assert_eq!(g.bounds(), (min_y, high));
+        for x in [0, 100, 3000] {
+            // Nothing opens the lowest layer, also where carvers may reach further down.
+            assert_eq!(g.voxel([x, min_y, 0]), 3, "{min_y} {height}");
+            assert_eq!(g.voxel([x, min_y - 1, 0]), 0);
+            assert_eq!(g.voxel([x, high + 1, 0]), 0);
+            let land = g.column(x, 0).height;
+            assert!(land >= min_y + 4 && land <= high - 2, "{land}");
+        }
+        let (low, top) = (min_y.div_euclid(16), high.div_euclid(16));
+        let chunks = g.chunks(&[[0, low - 1, 0], [0, top + 1, 0]]).unwrap();
+        assert_eq!(chunks, [[0, 0], [0, 0]]);
+        let lowest = g.chunk([0, low, 0]).unwrap();
+        assert_eq!(read_block(&lowest, 0, 0, 0), Ok(3));
+        let [x, y, z] = g.spawn();
+        assert!(y > g.column(x, z).height && y <= high, "spawn at {y}");
+    }
+    for (min_y, height) in [
+        (-1024, 48),
+        (-1024, 2064),
+        (-1024, 2049),
+        (-4112, 512),
+        (3584, 528),
+    ] {
+        assert!(Generator::new(0, of_height(min_y, height)).is_err());
+    }
+}
+
+#[test]
+fn climate_and_land_do_not_depend_on_the_height_of_the_world() {
+    let with_biomes = |min_y, height| {
+        let mut s = of_height(min_y, height);
+        let mut high = s.biomes[0].clone();
+        // Prefers land that lies higher than the first biome does.
+        high.climate[4] = 0.6;
+        s.biomes[0].climate[4] = 0.3;
+        high.surface = 7;
+        s.biomes.push(high);
+        Generator::new(2026, s).unwrap()
+    };
+    let usual = with_biomes(-192, 512);
+    let mut biomes = [0; 2];
+    for (min_y, height) in [(-1024, 2048), (-256, 1024)] {
+        let other = with_biomes(min_y, height);
+        for (x, z) in (-16..16).flat_map(|x| (-16..16).map(move |z| (x * 128, z * 128))) {
+            let (a, b) = (usual.column(x, z), other.column(x, z));
+            assert_eq!(a.climate, b.climate);
+            assert_eq!((a.height, a.biome), (b.height, b.biome));
+            biomes[a.biome] += 1;
+        }
+    }
+    assert!(biomes.iter().all(|count| *count > 20), "{biomes:?}");
+}
+
+#[test]
+fn elevation_grows_by_one_in_512_blocks_and_is_the_same_at_every_sea() {
+    let elevation = |sea_level| {
+        let mut s = of_height(-1024, 2048);
+        s.islands = None;
+        s.sea_level = sea_level;
+        let g = Generator::new(2026, s).unwrap();
+        (0..64)
+            .map(|x| (g.column(x * 64, 0).climate[4] * 512.0).floor() as i32 - 192)
+            .collect()
+    };
+    let (low, high): (Vec<i32>, Vec<i32>) = (elevation(0), elevation(300));
+    let g = Generator::new(2026, of_height(-1024, 2048)).unwrap();
+    let above_sea: Vec<_> = (0..64).map(|x| g.column(x * 64, 0).height).collect();
+    // Rounding may differ by one.
+    assert!(low.iter().zip(&above_sea).all(|(a, b)| (a - b).abs() <= 1));
+    assert!(low.iter().zip(&high).all(|(a, b)| (a - b).abs() <= 1));
+}
+
+#[test]
+fn limits_of_carvers_beyond_the_world_open_no_more_than_the_world() {
+    let world = |kind, min_y, max_y| {
+        let mut s = of_height(-32, 64);
+        s.carvers[0] = wyram_core::worldgen::Carver {
+            kind,
+            threshold: 0.55,
+            surface_buffer: 0,
+            min_y,
+            max_y,
+            ..s.carvers[0].clone()
+        };
+        Generator::new(5, s)
+    };
+    let lowest_opened = |g: &Generator, tile: &[u8], key: i32| {
+        let columns = TileColumns::decode(tile).unwrap();
+        let mut opened = 0;
+        for (x, z) in (0..TILE_CELLS).flat_map(|x| (0..TILE_CELLS).map(move |z| (x, z))) {
+            let runs = columns.column(x, z);
+            let solid = runs.first().is_some_and(|run| ![0, 4].contains(&run.1));
+            assert!(solid, "open below: {runs:?}");
+            opened += usize::from(g.voxel([(key * 32 + x) * 2 + 1, -31, z * 2 + 1]) == 0);
+        }
+        opened
+    };
+    let mut opened = 0;
+    for kind in [0, 1] {
+        let inside = world(kind, -31, 31).unwrap();
+        let beyond = world(kind, -4096, 4095).unwrap();
+        for x in -2..2 {
+            let tile = beyond.distant_tile(2, [x, 0], &[]).unwrap();
+            let same = inside.distant_tile(2, [x, 0], &[]).unwrap();
+            assert!(tile == same, "tile {x} differs");
+            opened += lowest_opened(&beyond, &tile, x);
+            for key in [[x, -2, 0], [x, -1, 0], [x, 0, 0], [x, 1, 0]] {
+                assert_eq!(beyond.chunk(key).unwrap(), inside.chunk(key).unwrap());
+            }
+        }
+        // Entirely below or above the world, it opens nothing.
+        for (low, high) in [(-900, -500), (500, 900)] {
+            let away = world(kind, low, high).unwrap();
+            assert_ne!(away.voxel([0, -31, 0]), 0);
+        }
+        assert!(world(kind, -4097, 0).is_err() && world(kind, 0, 4096).is_err());
+        assert!(world(kind, 10, 9).is_err());
+    }
+    assert!(opened > 0, "no carver came near the lowest layer");
 }
