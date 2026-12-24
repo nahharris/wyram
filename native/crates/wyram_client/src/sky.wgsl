@@ -104,7 +104,7 @@ fn heavens(dir: vec3<f32>) -> vec3<f32> {
 
 // Light from the top of a clear liquid: its own color below a mirror of the sky. The ripples
 // follow the speed of its drawing.
-fn mirrored(world: vec3<f32>, color: vec4<f32>, motion: f32, sun: f32, open: f32) -> vec4<f32> {
+fn mirrored(world: vec3<f32>, color: vec4<f32>, motion: f32, sun: f32, open: f32, dark: vec3<f32>) -> vec4<f32> {
   let away = world - light.eye.xyz;
   let reach = length(away);
   let dir = away / reach;
@@ -119,7 +119,7 @@ fn mirrored(world: vec3<f32>, color: vec4<f32>, motion: f32, sun: f32, open: f32
   let bounce = reflect(dir, normal);
   let mirror = 0.03 + 0.97 * pow(1.0 - max(dot(-dir, normal), 0.0), 5.0);
   let glint = pow(max(dot(bounce, light.body.xyz), 0.0), 220.0) * 6.0;
-  let inside = color.rgb * (light.sun.rgb * sun * 0.35 + light.sky.rgb * open * 0.5 + light.dark.rgb);
+  let inside = color.rgb * (light.sun.rgb * sun * 0.35 + light.sky.rgb * open * 0.5 + dark);
   let shown = mix(inside, air(vec3<f32>(bounce.x, abs(bounce.y), bounce.z)) * open, mirror);
   return vec4<f32>(shown + light.sun.rgb * glint * sun, mix(color.a, 1.0, mirror));
 }

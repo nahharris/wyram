@@ -2,10 +2,12 @@
 use std::collections::HashMap;
 
 use glam::{Mat4, Vec3};
+use wyram_core::worldgen::TILE_CELLS;
 
 use super::coverage::Coverage;
+use super::ground::{self, Heights};
 use super::mesh::{Quad, TileMesh};
-use super::place::{LAYERS, SIDE, TileKey, ring};
+use super::place::{SIDE, TileKey, ring};
 use crate::frustum::Frustum;
 use crate::light;
 use crate::telemetry::FrameSample;
@@ -23,8 +25,6 @@ pub struct Renderer {
     solid: wgpu::RenderPipeline,
     liquid: wgpu::RenderPipeline,
     view: wgpu::Buffer,
-    /// The rings that own each column, then the marks of loaded chunks.
-    columns: [wgpu::Texture; 2],
     group: wgpu::BindGroup,
     /// Two triangles per quad, shared by all tiles.
     indices: Option<(wgpu::Buffer, u32)>,
@@ -32,12 +32,97 @@ pub struct Renderer {
     pub bytes: usize,
 }
 
-/// A number for each ring, and four times 32 marks.
-const COLUMN_FORMATS: [wgpu::TextureFormat; 2] =
-    [wgpu::TextureFormat::R8Uint, wgpu::TextureFormat::Rgba32Uint];
+/// What distant terrain shares with the light: textures that tell where chunks are drawn and
+/// how high the ground is. They stay the same when the engine announces another world.
+pub struct Shared {
+    pub layout: wgpu::BindGroupLayout,
+    /// The ring that owns each column.
+    owners: wgpu::Texture,
+    /// The marks of loaded chunks, four times 32 for each column.
+    marks: wgpu::Texture,
+    heights: wgpu::Texture,
+}
+
+impl Shared {
+    pub fn new(device: &wgpu::Device) -> Self {
+        let texture = |label, side: i32, format| {
+            device.create_texture(&wgpu::TextureDescriptor {
+                label: Some(label),
+                size: wgpu::Extent3d {
+                    width: side as u32,
+                    height: side as u32,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            })
+        };
+        Self {
+            layout: layout(device),
+            owners: texture("Distant owners", SIDE, wgpu::TextureFormat::R8Uint),
+            marks: texture("Drawn chunks", SIDE, wgpu::TextureFormat::Rgba32Uint),
+            heights: texture(
+                "Heights of the ground",
+                ground::SIDE,
+                wgpu::TextureFormat::Rgba16Sint,
+            ),
+        }
+    }
+
+    /// What `underground.wgsl` reads: marks, then heights.
+    pub fn underground(&self) -> [wgpu::TextureView; 2] {
+        [&self.marks, &self.heights].map(|t| t.create_view(&Default::default()))
+    }
+
+    /// Writes the heights of one tile to its place.
+    pub fn write_heights(&self, queue: &wgpu::Queue, [x, y]: [i32; 2], heights: &[Heights]) {
+        write(&self.heights, queue, [x, y], TILE_CELLS, heights);
+    }
+
+    /// Forgets the heights of one tile.
+    pub fn clear_heights(&self, queue: &wgpu::Queue, place: [i32; 2]) {
+        let unknown = [Heights::default(); (TILE_CELLS * TILE_CELLS) as usize];
+        self.write_heights(queue, place, &unknown);
+    }
+}
+
+/// Writes rows of `width` texels.
+fn write<T: bytemuck::Pod>(
+    texture: &wgpu::Texture,
+    queue: &wgpu::Queue,
+    [x, y]: [i32; 2],
+    width: i32,
+    texels: &[T],
+) {
+    queue.write_texture(
+        wgpu::TexelCopyTextureInfo {
+            origin: wgpu::Origin3d {
+                x: x as u32,
+                y: y as u32,
+                z: 0,
+            },
+            ..texture.as_image_copy()
+        },
+        bytemuck::cast_slice(texels),
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(width as u32 * size_of::<T>() as u32),
+            rows_per_image: None,
+        },
+        wgpu::Extent3d {
+            width: width as u32,
+            height: (texels.len() / width as usize) as u32,
+            depth_or_array_layers: 1,
+        },
+    );
+}
 
 /// The view of distant terrain, then what `coverage.wgsl` reads.
-pub fn layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+fn layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     let column = |binding| wgpu::BindGroupLayoutEntry {
         binding,
         visibility: wgpu::ShaderStages::FRAGMENT,
@@ -72,35 +157,19 @@ impl Renderer {
     pub fn new(
         device: &wgpu::Device,
         format: wgpu::TextureFormat,
-        layout: &wgpu::BindGroupLayout,
+        shared: &Shared,
         paint: &wgpu::BindGroupLayout,
         light: &wgpu::BindGroupLayout,
     ) -> Self {
+        let layout = &shared.layout;
         let view = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Distant view"),
             size: 96,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let columns = COLUMN_FORMATS.map(|format| {
-            device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("Distant columns"),
-                size: wgpu::Extent3d {
-                    width: SIDE as u32,
-                    height: SIDE as u32,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-                view_formats: &[],
-            })
-        });
-        let [owners, marks] = columns
-            .each_ref()
-            .map(|t| t.create_view(&Default::default()));
+        let [owners, marks] =
+            [&shared.owners, &shared.marks].map(|t| t.create_view(&Default::default()));
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("Distant"),
             layout,
@@ -167,7 +236,6 @@ impl Renderer {
             solid: pipeline(false),
             liquid: pipeline(true),
             view,
-            columns,
             group,
             indices: None,
             tiles: HashMap::new(),
@@ -236,6 +304,7 @@ impl Renderer {
     pub fn prepare(
         &self,
         queue: &wgpu::Queue,
+        shared: &Shared,
         coverage: &mut Coverage,
         matrix: Mat4,
         eye: Vec3,
@@ -249,30 +318,9 @@ impl Renderer {
         let changes = coverage.take_changes();
         for rows in &changes {
             let (owners, marks) = coverage.rows(rows.clone());
-            let bytes = [owners, bytemuck::cast_slice(marks)];
-            for ((texture, bytes), size) in self.columns.iter().zip(bytes).zip([1, LAYERS / 8]) {
-                queue.write_texture(
-                    wgpu::TexelCopyTextureInfo {
-                        origin: wgpu::Origin3d {
-                            x: 0,
-                            y: rows.start as u32,
-                            z: 0,
-                        },
-                        ..texture.as_image_copy()
-                    },
-                    bytes,
-                    wgpu::TexelCopyBufferLayout {
-                        offset: 0,
-                        bytes_per_row: Some((SIDE * size) as u32),
-                        rows_per_image: None,
-                    },
-                    wgpu::Extent3d {
-                        width: SIDE as u32,
-                        height: rows.len() as u32,
-                        depth_or_array_layers: 1,
-                    },
-                );
-            }
+            let place = [0, rows.start as i32];
+            write(&shared.owners, queue, place, SIDE, owners);
+            write(&shared.marks, queue, place, SIDE, marks);
         }
         !changes.is_empty()
     }
@@ -363,3 +411,6 @@ impl Renderer {
 #[cfg(test)]
 #[path = "draw_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "underground_tests.rs"]
+mod underground_tests;

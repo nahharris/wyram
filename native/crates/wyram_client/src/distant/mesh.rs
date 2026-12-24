@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use wyram_core::CHUNK_SIDE;
 use wyram_core::worldgen::{TILE_CELLS, TileColumns};
 
+use super::ground::{self, Heights};
 use super::place::TileKey;
 use crate::chunk_mesh::FACES;
 use crate::paint::Paint;
@@ -15,6 +16,8 @@ pub type Quad = [Vertex; 4];
 pub struct TileMesh {
     pub solid: Vec<Quad>,
     pub liquid: Vec<Quad>,
+    /// Heights of the ground, if the cells are small enough.
+    pub heights: Vec<Heights>,
     /// Lowest and highest point of the mesh.
     pub low: f32,
     pub high: f32,
@@ -103,6 +106,11 @@ pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> Til
     let mut mesh = TileMesh {
         low: f32::MAX,
         high: f32::MIN,
+        heights: if key[0] == ground::CELL {
+            ground::measure(tile, &solid)
+        } else {
+            Vec::new()
+        },
         ..TileMesh::default()
     };
     let mut add = |face: usize, id: u16, base: [f32; 3], extent: [f32; 3]| {

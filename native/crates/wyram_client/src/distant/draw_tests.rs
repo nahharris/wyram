@@ -26,6 +26,7 @@ struct Scene {
     queue: wgpu::Queue,
     painter: Painter,
     light: light::Light,
+    shared: Shared,
     renderer: Renderer,
     coverage: Coverage,
     near: wgpu::RenderPipeline,
@@ -41,10 +42,10 @@ impl Scene {
         let (device, queue) =
             pollster::block_on(adapter.request_device(&Default::default())).unwrap();
         let painter = Painter::new(&device, &queue, &Palette::default());
-        let layout = super::layout(&device);
-        let light = light::Light::new(&device, &layout, &painter.layout);
+        let shared = Shared::new(&device);
+        let light = light::Light::new(&device, &shared, &painter.layout);
         let format = wgpu::TextureFormat::Rgba8Unorm;
-        let renderer = Renderer::new(&device, format, &layout, &painter.layout, &light.layout);
+        let renderer = Renderer::new(&device, format, &shared, &painter.layout, &light.layout);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: None,
             source: wgpu::ShaderSource::Wgsl(NEAR.into()),
@@ -84,6 +85,7 @@ impl Scene {
             queue,
             painter,
             light,
+            shared,
             renderer,
             coverage: Coverage::new(32, 1),
             near,
@@ -193,8 +195,14 @@ impl Scene {
         };
         let matrix = Mat4::perspective_infinite_reverse_rh(0.107, 1.0, 1.0)
             * Mat4::look_to_rh(eye, -toward.normalize(), up);
-        self.renderer
-            .prepare(&self.queue, &mut self.coverage, matrix, eye, [1e6, 2e6]);
+        self.renderer.prepare(
+            &self.queue,
+            &self.shared,
+            &mut self.coverage,
+            matrix,
+            eye,
+            [1e6, 2e6],
+        );
         let image = self.texture(
             wgpu::TextureFormat::Rgba8Unorm,
             wgpu::TextureUsages::COPY_SRC,
@@ -409,6 +417,7 @@ fn the_shader_finds_the_same_owner_and_mark_as_the_client() {
 
     scene.renderer.prepare(
         &scene.queue,
+        &scene.shared,
         &mut scene.coverage,
         Mat4::IDENTITY,
         Vec3::ZERO,
@@ -443,7 +452,7 @@ fn the_shader_finds_the_same_owner_and_mark_as_the_client() {
     });
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: None,
-        bind_group_layouts: &[Some(&super::layout(device)), Some(&questions)],
+        bind_group_layouts: &[Some(&scene.shared.layout), Some(&questions)],
         immediate_size: 0,
     });
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {

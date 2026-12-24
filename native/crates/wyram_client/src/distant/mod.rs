@@ -3,6 +3,7 @@
 //! wherever no loaded chunk is drawn.
 mod coverage;
 mod draw;
+mod ground;
 mod mesh;
 #[cfg(test)]
 mod mesh_tests;
@@ -22,7 +23,7 @@ use crate::light::Reach;
 use crate::telemetry::FrameSample;
 use crate::world::Descriptors;
 use coverage::{Coverage, Unfinished};
-pub use draw::layout;
+pub use draw::Shared;
 use mesh::TileMesh;
 use place::TileKey;
 
@@ -66,6 +67,17 @@ impl Config {
     /// How far the player sees, in chunks.
     fn reach(&self) -> i32 {
         self.near << self.rings
+    }
+
+    /// How far chunks, heights of the ground and all land reach, in blocks. Darkness is
+    /// complete at the first distance, so that it hides the uneven end of the chunks.
+    fn depths(&self) -> [f32; 3] {
+        [
+            self.near as f32 - 0.5,
+            (self.near * ground::CELL) as f32,
+            self.reach() as f32,
+        ]
+        .map(|chunks| chunks * 16.0)
     }
 
     /// No chunk lies above this layer.
@@ -115,6 +127,9 @@ pub struct Distant {
     config: Config,
     coverage: Coverage,
     renderer: draw::Renderer,
+    heights: ground::Slots,
+    /// Heights to clear with the next frame, because their tiles are not wanted any longer.
+    cleared: Vec<[i32; 2]>,
     /// Tiles that the engine wants shown, including those still being meshed.
     wanted: HashSet<TileKey>,
     jobs: Sender<Tile>,
@@ -137,7 +152,8 @@ impl Distant {
     pub fn new(
         device: &wgpu::Device,
         format: wgpu::TextureFormat,
-        [layout, paint, light]: [&wgpu::BindGroupLayout; 3],
+        shared: &Shared,
+        [paint, light]: [&wgpu::BindGroupLayout; 2],
         config: Config,
         descriptors: Arc<Descriptors>,
     ) -> Option<Self> {
@@ -159,7 +175,9 @@ impl Distant {
             config,
             // More rings may follow, and a missing ring has no tiles.
             coverage: Coverage::new(config.height() as u32, MAX_RINGS),
-            renderer: draw::Renderer::new(device, format, layout, paint, light),
+            renderer: draw::Renderer::new(device, format, shared, paint, light),
+            heights: ground::Slots::default(),
+            cleared: ground::Slots::all(),
             wanted: HashSet::new(),
             jobs,
             meshes,
@@ -187,6 +205,8 @@ impl Distant {
     pub fn forget(&mut self, key: TileKey) {
         if self.wanted.remove(&key) {
             self.coverage.leave_tile(key);
+            // It is drawn for a while longer, but too far away to matter for the light.
+            self.cleared.extend(self.heights.remove(key));
         }
     }
 
@@ -207,17 +227,23 @@ impl Distant {
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
-        matrix: Mat4,
-        eye: Vec3,
+        shared: &Shared,
+        (matrix, eye): (Mat4, Vec3),
         stats: &mut FrameSample,
     ) -> (bool, Vec<[i32; 3]>) {
         let start = Instant::now();
+        for place in self.cleared.drain(..) {
+            shared.clear_heights(queue, place);
+        }
         while start.elapsed() < UPLOAD_TIME {
             let Ok((key, mesh)) = self.meshes.try_recv() else {
                 break;
             };
             if self.wanted.contains(&key) {
                 self.renderer.insert(device, queue, key, &mesh);
+                if let Some(place) = self.heights.insert(key) {
+                    shared.write_heights(queue, place, &mesh.heights);
+                }
                 self.coverage.add_tile(key);
                 self.frontier.outdated = true;
             }
@@ -231,11 +257,16 @@ impl Distant {
         let fog = self.fog(eye);
         let changed = self
             .renderer
-            .prepare(queue, &mut self.coverage, matrix, eye, fog);
+            .prepare(queue, shared, &mut self.coverage, matrix, eye, fog);
         stats.distant_tiles = self.renderer.len();
         stats.distant_bytes = self.renderer.bytes;
         stats.distant_cpu_ms = start.elapsed().as_secs_f64() * 1000.0;
         (changed, released.chunks)
+    }
+
+    /// How far chunks, heights of the ground and all land reach, in blocks.
+    pub fn depths(&self) -> [f32; 3] {
+        self.config.depths()
     }
 
     /// What is still missing around the eye. Only frame captures ask for it.

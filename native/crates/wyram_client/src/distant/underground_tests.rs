@@ -1,0 +1,421 @@
+use super::super::coverage::Coverage;
+use super::*;
+use crate::paint::{Paint, Painter, Palette};
+use crate::{film, fog, sky};
+use wyram_core::worldgen::TileColumns;
+
+/// Chunks are loaded this far around the eye.
+const NEAR: i32 = 4;
+const CENTER: Vec3 = Vec3::new(8.0, -200.0, 8.0);
+const BLACK: [u8; 3] = [0; 3];
+
+/// Asks for the light on a white floor.
+const FLOOR: &str = "
+@group(0) @binding(0) var<uniform> middle: vec4<f32>;
+@vertex fn vs_main(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+  return vec4<f32>(f32(i % 2u) * 4.0 - 1.0, f32(i / 2u) * 4.0 - 1.0, 0.5, 1.0);
+}
+@fragment fn fs_main(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
+  return lit(middle.xyz + vec3<f32>(at.x, 0.0, at.y) * 0.01, bitcast<u32>(middle.w));
+}
+";
+
+/// A world of rock up to a height that differs along Z. No chunk above the eye casts any
+/// shadow, as if none of them was loaded.
+struct World {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    painter: Painter,
+    shared: Shared,
+    renderer: Renderer,
+    light: light::Light,
+    coverage: Coverage,
+    hour: f32,
+}
+
+impl World {
+    fn new(top: impl Fn(i32) -> i32) -> Self {
+        let instance = wgpu::Instance::default();
+        let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
+        let (device, queue) =
+            pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        let palette = Palette::new(
+            &HashMap::from([(1, [255; 3])]),
+            &Default::default(),
+            &HashMap::new(),
+            1,
+        );
+        let painter = Painter::new(&device, &queue, &palette);
+        let shared = Shared::new(&device);
+        let mut light = light::Light::new(&device, &shared, &painter.layout);
+        light.set_depths([NEAR * 16 - 8, 256, 1408].map(|v| v as f32));
+        let renderer = Renderer::new(
+            &device,
+            film::FORMAT,
+            &shared,
+            &painter.layout,
+            &light.layout,
+        );
+        let mut slots = ground::Slots::default();
+        for (x, z) in (-6..6).flat_map(|x| (-6..6).map(move |z| (x, z))) {
+            let mut bytes = (-1000i16).to_le_bytes().to_vec();
+            for row in -1..=TILE_CELLS {
+                for _ in -1..=TILE_CELLS {
+                    let top = top((z * TILE_CELLS + row) * 2 + 1) as i16;
+                    bytes.extend(1u16.to_le_bytes());
+                    bytes.extend(top.to_le_bytes());
+                    bytes.extend(1u16.to_le_bytes());
+                }
+            }
+            let tile = TileColumns::decode(&bytes).unwrap();
+            let place = slots.insert([ground::CELL, x, z]).unwrap();
+            shared.write_heights(&queue, place, &ground::measure(&tile, &|id| id != 0));
+        }
+        Self {
+            device,
+            queue,
+            painter,
+            shared,
+            renderer,
+            light,
+            coverage: Coverage::new(128, 4),
+            hour: 10.0,
+        }
+    }
+
+    /// Draws all chunks in a ball around a place, except some.
+    fn load(&mut self, center: Vec3, except: &[[i32; 3]]) {
+        self.coverage = Coverage::new(128, 4);
+        let middle = center.to_array().map(|v| (v as i32).div_euclid(16));
+        let steps = || -NEAR..=NEAR;
+        for x in steps() {
+            for (y, z) in steps().flat_map(|y| steps().map(move |z| (y, z))) {
+                let key = [middle[0] + x, middle[1] + y, middle[2] + z];
+                if x * x + y * y + z * z <= NEAR * NEAR && !except.contains(&key) {
+                    self.coverage.mark(key);
+                }
+            }
+        }
+    }
+
+    fn prepare(&mut self, eye: Vec3, ahead: Vec3) -> wgpu::CommandEncoder {
+        let (queue, coverage) = (&self.queue, &mut self.coverage);
+        self.renderer.prepare(
+            queue,
+            &self.shared,
+            coverage,
+            Mat4::IDENTITY,
+            eye,
+            [1.0, 2.0],
+        );
+        let mood = sky::mood(self.hour, Default::default());
+        let view = light::View {
+            eye,
+            ahead,
+            reach: [0.1; 2],
+        };
+        self.light.prepare(queue, &mood, &view);
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let nothing = |_: &mut wgpu::RenderPass<'_>, _: &light::Reach| {};
+        self.light
+            .cast(&mut encoder, &self.painter.group, None, nothing, nothing);
+        encoder
+    }
+
+    fn texture(&self, format: wgpu::TextureFormat, usage: wgpu::TextureUsages) -> wgpu::Texture {
+        self.device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d {
+                width: 64,
+                height: 64,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | usage,
+            view_formats: &[],
+        })
+    }
+
+    /// Finishes the work and reads the middle of a picture.
+    fn read(&self, mut encoder: wgpu::CommandEncoder, image: &wgpu::Texture) -> Vec<u8> {
+        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: 16,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut middle = image.as_image_copy();
+        middle.origin = wgpu::Origin3d { x: 32, y: 32, z: 0 };
+        encoder.copy_texture_to_buffer(
+            middle,
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: Default::default(),
+            },
+            wgpu::Extent3d::default(),
+        );
+        self.queue.submit([encoder.finish()]);
+        buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        self.device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .unwrap();
+        buffer.slice(..).get_mapped_range().unwrap().to_vec()
+    }
+
+    /// The color on the screen where something white is a distance away, or nothing at all.
+    fn see(&mut self, eye: Vec3, ahead: Vec3, distance: Option<f32>) -> [u8; 3] {
+        let mut encoder = self.prepare(eye, ahead);
+        let depth = self
+            .texture(
+                wgpu::TextureFormat::Depth32Float,
+                wgpu::TextureUsages::TEXTURE_BINDING,
+            )
+            .create_view(&Default::default());
+        let screen = self.texture(
+            wgpu::TextureFormat::Rgba8Unorm,
+            wgpu::TextureUsages::COPY_SRC,
+        );
+        let size = [64; 2];
+        let fog = fog::Fog::new(&self.device, &self.light.layout, &depth, size);
+        let film = film::Film::new(&self.device, screen.format(), size, &depth, &fog.views);
+        film.expose(&self.queue, &sky::mood(self.hour, Default::default()));
+        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &film.view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::WHITE),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: &depth,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(distance.map_or(0.0, |blocks| 0.05 / blocks)),
+                    store: wgpu::StoreOp::Store,
+                }),
+                stencil_ops: None,
+            }),
+            ..Default::default()
+        });
+        fog.draw(&mut encoder, &self.light.group);
+        film.develop(&mut encoder, &screen.create_view(&Default::default()), None);
+        self.read(encoder, &screen)[..3].try_into().unwrap()
+    }
+
+    /// The light on a white floor, seen from right above it.
+    fn floor(&mut self, place: Vec3) -> [f32; 3] {
+        let mut encoder = self.prepare(place + Vec3::Y * 2.0, Vec3::Z);
+        let paint = f32::from_bits(bytemuck::cast(Paint::block(1, 2, false)));
+        let middle = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: 16,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let values = place.extend(paint).to_array();
+        self.queue
+            .write_buffer(&middle, 0, bytemuck::cast_slice(&values));
+        let layout = self
+            .device
+            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: None,
+                entries: &[wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                }],
+            });
+        let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: middle.as_entire_binding(),
+            }],
+        });
+        let module = light::shader(&self.device, "Floor", FLOOR);
+        let format = wgpu::TextureFormat::Rgba32Float;
+        let layouts = [
+            Some(&layout),
+            Some(&self.painter.layout),
+            Some(&self.light.layout),
+        ];
+        let layout = self
+            .device
+            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: None,
+                bind_group_layouts: &layouts,
+                immediate_size: 0,
+            });
+        let pipeline = self
+            .device
+            .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: None,
+                layout: Some(&layout),
+                vertex: wgpu::VertexState {
+                    module: &module,
+                    entry_point: Some("vs_main"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &module,
+                    entry_point: Some("fs_main"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(format.into())],
+                }),
+                primitive: Default::default(),
+                depth_stencil: None,
+                multisample: Default::default(),
+                multiview_mask: None,
+                cache: None,
+            });
+        let image = self.texture(format, wgpu::TextureUsages::COPY_SRC);
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &image.create_view(&Default::default()),
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: Default::default(),
+                })],
+                ..Default::default()
+            });
+            pass.set_pipeline(&pipeline);
+            pass.set_bind_group(0, &group, &[]);
+            pass.set_bind_group(1, &self.painter.group, &[]);
+            pass.set_bind_group(2, &self.light.group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        let found: Vec<f32> = bytemuck::pod_collect_to_vec(&self.read(encoder, &image));
+        [found[0], found[1], found[2]]
+    }
+}
+
+/// A few blocks of lit fog may lie in front of the darkness.
+fn is_dark([r, g, b]: [u8; 3]) -> bool {
+    r.max(g).max(b) <= 12
+}
+
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn nobody_sees_the_end_of_the_loaded_chunks_underground() {
+    let mut world = World::new(|_| 0);
+    world.load(CENTER, &[]);
+    let directions = [
+        Vec3::X,
+        Vec3::NEG_Z,
+        Vec3::Y,
+        Vec3::new(0.3, -0.9, 0.2).normalize(),
+        Vec3::new(1.0, 1.0, -1.0).normalize(),
+        Vec3::new(-0.7, 0.1, 0.71).normalize(),
+    ];
+    for ahead in directions {
+        assert_eq!(world.see(CENTER, ahead, None), BLACK, "sky, {ahead}");
+        let far = world.see(CENTER, ahead, Some(300.0));
+        assert_eq!(far, BLACK, "distant land, {ahead}");
+        let wall = world.see(CENTER, ahead, Some(20.0));
+        assert!(wall[0] > 150, "a wall close by, {ahead}: {wall:?}");
+    }
+
+    // Chunks that have not arrived yet are dark as well.
+    let gap = [0, -13, 1];
+    world.load(CENTER, &[gap]);
+    assert_eq!(world.see(CENTER, Vec3::Z, Some(30.0)), BLACK);
+    assert!(world.see(CENTER, Vec3::Z, Some(7.0))[0] > 150);
+
+    // Down a narrow shaft from the surface.
+    let above = Vec3::new(8.0, 3.0, 8.0);
+    world.load(above, &[]);
+    assert!(is_dark(world.see(above, Vec3::NEG_Y, None)));
+    assert!(world.see(above, Vec3::NEG_Y, Some(12.0))[0] > 150);
+}
+
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn views_over_land_and_out_of_a_cave_stay_bright() {
+    // A cliff 24 blocks ahead of a cave 100 blocks below the land above it.
+    let mut world = World::new(|z| if z < 32 { 0 } else { -110 });
+    let cave = Vec3::new(8.0, -100.0, 8.0);
+    world.load(cave, &[]);
+    assert!(world.see(cave, Vec3::Z, None)[0] > 150, "out of the cave");
+    assert!(world.see(cave, Vec3::Z, Some(400.0))[0] > 150);
+    assert_eq!(world.see(cave, Vec3::NEG_Z, None), BLACK, "into the cave");
+    let outside = Vec3::new(8.0, -100.0, 40.0);
+    world.load(outside, &[]);
+    assert!(world.see(outside, Vec3::Z, None)[0] > 150);
+    assert!(is_dark(world.see(outside, Vec3::NEG_Z, None)));
+    // The face of the cliff, from far away.
+    let far = Vec3::new(8.0, -60.0, 92.0);
+    world.load(far, &[]);
+    assert!(world.see(far, Vec3::NEG_Z, Some(60.0))[0] > 150);
+
+    let meadow = Vec3::new(8.0, 6.0, -60.0);
+    world.load(meadow, &[]);
+    let down = Vec3::new(0.0, -0.04, -1.0).normalize();
+    assert!(world.see(meadow, Vec3::Y, None)[0] > 150);
+    assert!(world.see(meadow, down, Some(150.0))[0] > 150);
+}
+
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn no_light_falls_through_ground_that_is_not_loaded() {
+    let mut world = World::new(|_| 0);
+    let deep = Vec3::new(8.0, -150.0, 8.0);
+    let mut faint = Vec::new();
+    for hour in [7.0, 12.0, 17.5, 0.0] {
+        world.hour = hour;
+        let mood = sky::mood(hour, Default::default());
+        let open = world.floor(Vec3::new(8.0, 0.0, 8.0));
+        let full = mood.sun.x * mood.toward.y + mood.sky.x + mood.dark.x;
+        assert!((open[0] / full - 1.0).abs() < 0.05, "{hour}: {open:?}");
+        faint.push(world.floor(deep).map(|v| v * mood.exposure));
+    }
+    // The depths look the same at any time of day.
+    for seen in &faint {
+        for (a, b) in seen.iter().zip(&faint[0]) {
+            assert!((a - b).abs() < 1e-4 && *a < 0.1, "{faint:?}");
+        }
+    }
+    // Games without distant terrain do not know the ground.
+    world.hour = 12.0;
+    world.light.set_depths([0.0; 3]);
+    assert!(world.floor(deep)[0] > 1.0);
+    assert!(world.see(CENTER, Vec3::X, None)[0] > 150);
+}
+
+/// The marks are read a second time here, so they must be found in the same places.
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn the_darkness_finds_the_same_marks_as_the_client() {
+    let mut world = World::new(|_| 0);
+    let mut random = 7u64;
+    let mut pick = |from: i32, to: i32| {
+        random = random.wrapping_mul(6364136223846793005).wrapping_add(1);
+        from + ((random >> 33) % (to - from) as u64) as i32
+    };
+    for _ in 0..60 {
+        // Around the corners of tiles and of the repeating layers, on both sides of zero.
+        let chunk = [pick(-7, 7), pick(-50, -8), pick(-7, 7)];
+        let eye = Vec3::from(chunk.map(|v| (v * 16 + 8) as f32));
+        world.load(eye, &[]);
+        let axis = pick(0, 3) as usize;
+        let mut ahead = Vec3::ZERO;
+        ahead[axis] = if pick(0, 2) == 0 { 1.0 } else { -1.0 };
+        let mut next = chunk;
+        next[axis] += ahead[axis] as i32;
+        assert!(world.see(eye, ahead, Some(22.0))[0] > 150, "{chunk:?}");
+        world.load(eye, &[next]);
+        assert_eq!(world.see(eye, ahead, Some(22.0)), BLACK, "{chunk:?}");
+    }
+}

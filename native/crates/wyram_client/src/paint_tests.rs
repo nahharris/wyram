@@ -158,15 +158,7 @@ fn paint_names_blocks_and_plain_colors_apart() {
 #[test]
 fn shaders_are_valid_without_a_graphics_card() {
     use wgpu::naga::{front::wgsl, valid};
-    let lit = |source| {
-        [
-            include_str!("paint.wgsl"),
-            include_str!("sky.wgsl"),
-            include_str!("light.wgsl"),
-            source,
-        ]
-        .concat()
-    };
+    let lit = |source| [include_str!("paint.wgsl"), crate::light::SOURCE, source].concat();
     for source in [
         lit(include_str!("shader.wgsl")),
         lit(&[crate::distant::COVERAGE, include_str!("distant/far.wgsl")].concat()),
