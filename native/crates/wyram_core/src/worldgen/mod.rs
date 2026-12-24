@@ -2,6 +2,7 @@
 mod distant;
 mod edits;
 mod features;
+mod layers;
 mod noise;
 mod plain;
 mod runs;
@@ -10,6 +11,8 @@ mod structures;
 mod terrain;
 use crate::{BYTE_COUNT, CHUNK_SIDE, SINGLE_BYTE_COUNT};
 pub use distant::{TILE_CELLS, TileColumns};
+pub use layers::{Layers, solid_below};
+pub use runs::{Run, Runs, change, cover, thicken};
 pub use settings::{
     Biome, Carver, Feature, Field, Islands, Settings, Structure, StructurePart, Terrain,
 };
@@ -21,8 +24,6 @@ pub struct Column {
     pub biome: usize,
     pub island: Option<(i32, i32)>,
 }
-/// How far the surface block and soil reach down from the top of the ground.
-const SOIL_DEPTH: i32 = 4;
 /// Everything that the chunks above and below each other share.
 struct Area<'a> {
     /// Rows along X, one after the other along Z.
@@ -173,7 +174,7 @@ impl Generator {
             return None;
         }
         self.settings.carvers.iter().find(|c| {
-            if p[1] < c.min_y || p[1] > c.max_y || p[1] > surface - c.surface_buffer {
+            if !c.reaches(p[1], surface) {
                 return false;
             }
             let point = p.map(f64::from);
@@ -185,20 +186,6 @@ impl Generator {
             }
         })
     }
-    /// The highest block that carvers leave between the top of the ground or of an
-    /// island and its `bottom`, or the place below if they open everything.
-    fn solid_below(&self, [x, z]: [i32; 2], top: i32, bottom: i32) -> i32 {
-        let mut y = top;
-        while y >= bottom {
-            match self.carver([x, y, z], top) {
-                None => return y,
-                // Rifts are the same at every height.
-                Some(c) if c.kind == 1 => y = c.min_y - 1,
-                Some(_) => y -= 1,
-            }
-        }
-        bottom - 1
-    }
     fn base(&self, p: [i32; 3], column: &Column) -> u16 {
         match self.layer(p[1], column) {
             Some((_, Some(top))) if self.carved(p, top) => 0,
@@ -208,45 +195,20 @@ impl Generator {
     }
     /// The block before carving, and the top of the ground or island it belongs to.
     fn layer(&self, y: i32, column: &Column) -> Option<(u16, Option<i32>)> {
-        let (low, high) = self.bounds();
-        if y < low || y > high {
-            return None;
-        }
-        let b = &self.settings.biomes[column.biome];
-        let surface = if y <= column.height {
-            Some(column.height)
-        } else {
-            column
-                .island
-                .filter(|(bottom, top)| y >= *bottom && y <= *top)
-                .map(|(_, top)| top)
-        };
-        let id = match surface {
-            Some(top) if y == top && top >= self.settings.sea_level => b.surface,
-            Some(top) if y > top - SOIL_DEPTH => b.soil,
-            Some(_) => b.rock,
-            None if y <= self.settings.sea_level => b.water,
-            None => return None,
-        };
-        Some((id, surface))
+        self.layers(column).block(y)
     }
-    /// The last height of every run of equal blocks that `layer` gives, in any order.
-    /// Distant tiles ask for no other heights, so each border in `layer` must be here.
-    fn layer_tops(&self, column: &Column) -> [i32; 9] {
-        let high = self.bounds().1;
-        let ground = column.height;
-        let (bottom, top) = column.island.unwrap_or((high, high));
-        [
-            ground - SOIL_DEPTH,
-            ground - 1,
-            ground,
-            bottom - 1,
-            top - SOIL_DEPTH,
-            top - 1,
-            top,
-            self.settings.sea_level,
-            high,
-        ]
+    fn layers(&self, column: &Column) -> Layers {
+        let b = &self.settings.biomes[column.biome];
+        Layers {
+            bounds: self.bounds(),
+            sea_level: self.settings.sea_level,
+            ground: column.height,
+            island: column.island,
+            surface: b.surface,
+            soil: b.soil,
+            rock: b.rock,
+            water: b.water,
+        }
     }
     pub fn voxel(&self, p: [i32; 3]) -> u16 {
         if !valid_position(p) {

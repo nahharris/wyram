@@ -2,8 +2,8 @@
 //! of blocks in its middle as runs, which keeps islands, trees and structures but
 //! leaves out caves that do not reach the surface.
 use super::edits::{Changes, Edit};
-use super::runs::Runs;
-use super::{Generator, features, structures};
+use super::runs::{Run, Runs};
+use super::{Generator, features, solid_below, structures};
 
 /// Cells along each side of a tile.
 pub const TILE_CELLS: i32 = 32;
@@ -33,6 +33,7 @@ impl Generator {
         let features = features::instances(self, min, max);
         let structures = structures::instances(self, min, max);
         let mut bytes = (low as i16).to_le_bytes().to_vec();
+        let open = |id| id == 0 || self.settings.biomes.iter().any(|b| b.water == id);
         let (mut blocks, mut scratch) = (Runs::default(), Runs::default());
         for row in 0..SIDE {
             for i in 0..SIDE {
@@ -40,8 +41,8 @@ impl Generator {
                 self.surface_column([x, z], cell, &features, &mut blocks);
                 structures::add_column(&structures, [x, z], cell, &mut scratch, &mut blocks);
                 changes.apply([place(0, i), place(1, row)], &mut blocks);
-                self.thicken_surfaces(cell, &blocks, &mut scratch);
-                pack(scratch.tops(), &mut bytes);
+                blocks.thicken(cell, open);
+                pack(blocks.runs(), &mut bytes);
             }
         }
         Ok(bytes)
@@ -54,26 +55,19 @@ impl Generator {
         features: &[features::Instance<'_>],
         blocks: &mut Runs,
     ) {
-        let (low, high) = self.bounds();
         let column = self.column(x, z);
         // Carvers only matter where they open the surface.
-        let ground = (self.solid_below([x, z], column.height, low), column.height);
-        let island = column.island.map_or((high, high), |(bottom, top)| {
-            let bottom = bottom.max(column.height + 1);
-            (self.solid_below([x, z], top, bottom), top)
+        let floor = |top: i32, bottom: i32| {
+            let carver = |y| self.carver([x, y, z], top);
+            solid_below(top, bottom, |y| carver(y).map(|c| c.open_down_to(y)))
+        };
+        let ground = floor(column.height, self.bounds().0);
+        let island = column.island.map_or(ground, |(bottom, top)| {
+            floor(top, bottom.max(column.height + 1))
         });
-        let mut tops = [ground.0; 11];
-        tops[1] = island.0;
-        tops[2..].copy_from_slice(&self.layer_tops(&column));
-        tops.sort_unstable();
-        blocks.restart(low);
-        for y in tops.into_iter().filter(|y| (low..=high).contains(y)) {
-            let open = [ground, island]
-                .iter()
-                .any(|(floor, top)| y > *floor && y <= *top);
-            let layer = self.layer(y, &column).filter(|_| !open);
-            blocks.push(y, layer.map_or(0, |(id, _)| id));
-        }
+        blocks.restart(self.bounds().0);
+        self.layers(&column)
+            .runs([ground, island], |top, id| blocks.push(top, id));
         for instance in features {
             let (f, [ax, ay, az]) = (instance.feature, instance.anchor);
             if (x - ax).abs() > f.radius || (z - az).abs() > f.radius {
@@ -85,32 +79,11 @@ impl Generator {
             });
         }
     }
-
-    /// Steps between coarse cells are taller than between blocks. Without this, the
-    /// soil under the surface would show on every gentle slope.
-    fn thicken_surfaces(&self, cell: i32, blocks: &Runs, thick: &mut Runs) {
-        let open = |id| id == 0 || self.settings.biomes.iter().any(|b| b.water == id);
-        thick.restart(self.bounds().0);
-        let same = |a: &(i32, u16), b: &(i32, u16)| open(a.1) == open(b.1);
-        let mut first = self.bounds().0;
-        for part in blocks.tops().chunk_by(same) {
-            let (top, surface) = part[part.len() - 1];
-            let kept = if open(surface) { top } else { top - cell };
-            for &(end, id) in part {
-                if first <= kept {
-                    thick.push(end.min(kept), id);
-                    first = end + 1;
-                }
-            }
-            thick.push(top, surface);
-            first = top + 1;
-        }
-    }
 }
 
 /// Appends the number of runs, then the top and block of each from the bottom up. The
 /// air above the last run is left out.
-fn pack(runs: &[(i32, u16)], bytes: &mut Vec<u8>) {
+fn pack(runs: &[Run], bytes: &mut Vec<u8>) {
     let used = match runs {
         [used @ .., (_, 0)] => used,
         _ => runs,

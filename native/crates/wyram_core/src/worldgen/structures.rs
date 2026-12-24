@@ -224,12 +224,10 @@ pub fn add_column(
     own: &mut Runs,
     blocks: &mut Runs,
 ) {
-    let (low, high) = blocks.bounds();
     let thickness = f64::from(cell) * 0.5;
     // Later instances never replace earlier ones.
     for instance in instances.iter().rev() {
-        own.restart(low);
-        own.push(high, 0);
+        own.clear_like(blocks);
         for part in &instance.parts {
             let grow = if part.block > 0 { thickness } else { 0.0 };
             let near = |axis: usize, at: i32| {
@@ -240,7 +238,7 @@ pub fn add_column(
                 continue;
             }
             // The lowest layer always remains.
-            let first = ((part.bounds.low[1] - grow).floor() as i32).max(low + 1);
+            let first = ((part.bounds.low[1] - grow).floor() as i32).max(blocks.low() + 1);
             let last = (part.bounds.high[1] + grow).ceil() as i32;
             own.change(first, last, |y, id| {
                 if part.reaches([x, y, z], grow) {
@@ -250,9 +248,7 @@ pub fn add_column(
                 }
             });
         }
-        for (first, last, id) in own.spans().filter(|(_, _, id)| *id > 0) {
-            blocks.change(first, last, |_, _| id);
-        }
+        blocks.cover(own);
     }
 }
 

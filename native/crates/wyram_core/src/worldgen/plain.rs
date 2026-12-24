@@ -1,6 +1,6 @@
 //! Recognizes chunks that certainly hold one kind of block, before any block is computed.
 //! Whatever is not certain is left to the full computation.
-use super::{Area, Column, Generator, SOIL_DEPTH, noise};
+use super::{Area, Column, Generator, layers::SOIL_DEPTH, noise};
 
 /// What fills the part of a column that lies in a chunk.
 #[derive(Clone, Copy, PartialEq)]
