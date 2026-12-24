@@ -136,3 +136,11 @@ _Avoid_: Turbidness, murkiness, visibility
 
 **Buoyancy**:
 How a liquid moves a body that does nothing: up, down or not at all. It depends on both the liquid and the creature.
+
+**Thickness**:
+How much a liquid slows what moves through it. Lava is thicker than water.
+_Avoid_: Viscosity, density, drag
+
+**Immersion**:
+How deep a body is in a liquid, and in which one.
+_Avoid_: Wetness, submersion

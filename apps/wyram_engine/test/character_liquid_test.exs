@@ -144,12 +144,15 @@ defmodule Wyram.Engine.CharacterLiquidTest do
 
   defp faller, do: creature({0.5, 10.0, 0.5})
 
-  defp lake(liquid, options \\ []),
-    do:
-      TestTerrain.build(
-        fn {_, y, _} -> if y < -16, do: :stone, else: if(y < 0, do: liquid) end,
-        options
-      )
+  defp lake(liquid, options \\ []) do
+    block = fn
+      {_, y, _} when y < -16 -> :stone
+      {_, y, _} when y < 0 -> liquid
+      _ -> nil
+    end
+
+    TestTerrain.build(block, options)
+  end
 
   # A floor at 0 under one block of something.
   defp ford(cell) do

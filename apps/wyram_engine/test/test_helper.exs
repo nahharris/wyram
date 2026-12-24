@@ -18,6 +18,7 @@ defmodule Wyram.TestTerrain do
   # in a cell, or nil: `:stone`, `:water` and `:lava`, `{:water, level}` for one that flows and
   # `{:water, :falling}`. It covers 48 blocks around the origin, except the chunks in `missing:`.
   alias Wyram.Engine.{BlockRegistry, Collision}
+  alias Wyram.Playground.Course
 
   def build(block, options \\ []) do
     %{handles: handles, tables: tables} = registry(Keyword.get(options, :liquids, %{}))
@@ -40,7 +41,7 @@ defmodule Wyram.TestTerrain do
   # The same for a course of the playground. `name` turns the names of its blocks into those here.
   def course(course, name, options \\ []) do
     %{handles: handles, tables: tables} = registry(Keyword.get(options, :liquids, %{}))
-    chunks = Wyram.Playground.Course.terrain(course, &Map.fetch!(handles, name.(&1)))
+    chunks = Course.terrain(course, &Map.fetch!(handles, name.(&1)))
     &Collision.sweep(chunks, &1, tables)
   end
 

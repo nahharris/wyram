@@ -481,11 +481,13 @@ defmodule Wyram.Engine.CharacterSwimTest do
   defp look(yaw, pitch),
     do: {:math.sin(yaw) * :math.cos(pitch), :math.sin(pitch), -:math.cos(yaw) * :math.cos(pitch)}
 
-  defp lake(liquid \\ :water),
-    do:
-      TestTerrain.build(fn {_, y, _} ->
-        if y < -20, do: :stone, else: if(y < 0, do: liquid)
-      end)
+  defp lake(liquid \\ :water) do
+    TestTerrain.build(fn
+      {_, y, _} when y < -20 -> :stone
+      {_, y, _} when y < 0 -> liquid
+      _ -> nil
+    end)
+  end
 
   defp creature(position, options \\ []) do
     State.new(
