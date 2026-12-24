@@ -5,8 +5,13 @@ try {
   $env:MIX_ENV = 'dev'
   & (Join-Path $PSScriptRoot 'pack-plugin.ps1') -Name wyram
 
-  cargo build --manifest-path native/Cargo.toml --release --locked -p wyram_client
+  # Ask Cargo for this build's icon output. Other profiles can leave stale copies.
+  $clientAssets = cargo build --manifest-path native/Cargo.toml --release --locked -p wyram_client --message-format=json-render-diagnostics |
+    ForEach-Object { ConvertFrom-Json -InputObject $_ } |
+    Where-Object { $_.reason -eq 'build-script-executed' -and $_.package_id -like '*/wyram_client#*' } |
+    Select-Object -ExpandProperty out_dir
   if ($LASTEXITCODE -ne 0) { throw 'Native release build failed' }
+  if (-not $clientAssets) { throw 'Missing native client icon output' }
 
   $env:MIX_ENV = 'prod'
   mix deps.get --only prod
@@ -23,6 +28,7 @@ try {
   if (Test-Path -LiteralPath $resolvedStage) { Remove-Item -LiteralPath $resolvedStage -Recurse -Force }
   New-Item -ItemType Directory -Force -Path (Join-Path $stage 'plugins') | Out-Null
   Copy-Item -LiteralPath (Join-Path $root 'native\target\release\wyram_client.exe') -Destination $stage -Force
+  Copy-Item -LiteralPath "$clientAssets\wyram.ico", "$clientAssets\wyram.png" -Destination $stage
   Copy-Item -LiteralPath (Join-Path $root 'dist\wyram.wyrplug') -Destination (Join-Path $stage 'plugins') -Force
   Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination $stage -Force
   Copy-Item -LiteralPath (Join-Path $root 'native/crates/wyram_client/fonts/OFL.txt') -Destination (Join-Path $stage 'FONT-LICENSE.txt') -Force
