@@ -46,7 +46,9 @@ defmodule Wyram.Ability.Hook do
   - `speed`, while it flies, is in blocks per second.
   - `length`, while it is attached, is how much rope the creature has.
 
-  A shot asks for the pose `:shoot`. During a swing the mode is `:swing`. List the ability early, right
+  A shot asks for the pose `:shoot`, and a swing for `:swing`. Its part says where the hook is, seen the
+  way the creature looks: 0 behind it, a half above it and 1 ahead of it. During a swing the mode is
+  `:swing`. List the ability early, right
   after `Wyram.Ability.Fly` and `Wyram.Ability.Bounce`, so that others don't hide its poses, and before
   `Wyram.Ability.Jump`.
   """
@@ -345,13 +347,20 @@ defmodule Wyram.Ability.Hook do
 
     if Turn.acting?(turn) do
       velocity = Rope.kept(rope, swing, contact.position, motion.velocity)
-      turn |> Turn.move(velocity: velocity) |> Turn.stop()
+      part = part(rope.center, contact.position, rope.length, turn.input.yaw)
+      turn |> Turn.move(velocity: velocity) |> Turn.stop() |> Turn.pose(:swing, part: part)
     else
       turn
     end
   end
 
   def settle(turn), do: Turn.stop(turn)
+
+  # How far the hook is ahead of the creature the way it looks: 0 behind it, a half above it, 1 ahead.
+  defp part({x, _, z}, {from_x, _, from_z}, length, yaw) do
+    ahead = :math.sin(yaw) * (x - from_x) - :math.cos(yaw) * (z - from_z)
+    (0.5 + ahead / max(length, @near) / 2) |> max(0.0) |> min(1.0)
+  end
 
   # The creature got only as much more rope as it took. Otherwise it would fall into the rest.
   defp taken(rope, place, center) do

@@ -52,6 +52,11 @@ dive = %{dash | pitch: -1.1}
 leap = %{dash | jump: true, pitch: 0.9}
 afloat = [{look, 60}]
 
+# A beam to hook on to, over nothing.
+beam = [[[-1, 9, -2], [2, 10, 1]]]
+hook = %{look | hook_request: 1, pitch: 0.78}
+swing = %{hook | forward: 1.0, pitch: 0.1}
+
 # The name, the blocks as corners of boxes, what comes first, and what is drawn. A move in water also
 # says where that is, and where it starts.
 moves = [
@@ -79,6 +84,10 @@ moves = [
   {"bounce-floor", [ground], [{look, 15}], [{look, 60}]},
   {"bounce-wall", wall.(6), [{%{go | running: true}, 13}, {%{up | running: true}, 6}],
    [{%{go | running: true}, 26}]},
+  {"swing", beam, [{hook, 16}], [{swing, 90}]},
+  {"swing-aside", beam, [{%{hook | yaw: 0.6}, 16}], [{%{swing | yaw: 0.6, right: 1.0}, 110}]},
+  {"swing-kick", beam, [{hook, 16}, {swing, 46}],
+   [{%{swing | jump: true}, 4}, {%{swing | jump: false}, 24}]},
   {"side-start", [ground], [{look, 2}], [{right, 16}]},
   {"side-turn", [ground], [{right, 20}], [{%{right | right: -1.0}, 20}]},
   {"side-run-stop", [ground], [{strafe, 30}], [{look, 20}]},
@@ -99,6 +108,9 @@ moves = [
 starts = %{
   "bounce-floor" => {0.5, 4.0, 2.5},
   "bounce-wall" => {0.5, 0.0, 3.5},
+  "swing" => {0.5, 2.0, 6.5},
+  "swing-aside" => {-3.5, 2.0, 5.5},
+  "swing-kick" => {0.5, 2.0, 6.5},
   "heavy-landing" => {0.5, 11.0, 0.5},
   "rolling-landing" => {0.5, 11.0, 0.5}
 }

@@ -2,7 +2,7 @@ defmodule Wyram.Engine.CharacterSwingTest do
   use ExUnit.Case, async: true
 
   alias Wyram.Ability.Hook
-  alias Wyram.Character.{Input, Step}
+  alias Wyram.Character.{Input, State, Step}
   alias Wyram.{TestCreature, TestTerrain}
 
   # Rounding, in blocks and in blocks per second.
@@ -102,6 +102,30 @@ defmodule Wyram.Engine.CharacterSwingTest do
         assert fastest >= least and fastest < speed(falling) + 10.0
         if ahead == 0.0, do: assert(speed(List.last(steps)) < 0.1)
       end
+    end
+  end
+
+  describe "the pose of a swing" do
+    test "follows the rope, seen the way the creature looks" do
+      swinging = %{hanging(8.0, @down, {0.0, 0.0, -14.0}) | poses: %{"swing" => "test:swing"}}
+
+      for {yaw, way} <- [{0.0, 1}, {:math.pi(), -1}] do
+        steps = trace(swinging, %{@shoot | yaw: yaw}, open(), 150)
+
+        for body <- steps do
+          assert %{id: "test:swing", part: part} = State.snapshot(body).pose
+          {_, _, z} = body.position
+          # At 1 the hook is straight ahead, at 0 behind the creature and at a half above it.
+          ahead = way * (z - elem(rope(body).hook, 2)) / rope(body).length
+          assert_in_delta part, 0.5 + ahead / 2, 1.0e-6
+        end
+
+        {low, high} = steps |> Enum.map(&State.snapshot(&1).pose.part) |> Enum.min_max()
+        assert low < 0.2 and high > 0.7
+      end
+
+      [free | _] = trace(swinging, @release, open(), 1)
+      assert State.snapshot(free).pose == nil
     end
   end
 
