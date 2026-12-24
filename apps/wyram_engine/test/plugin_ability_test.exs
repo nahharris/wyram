@@ -26,6 +26,20 @@ defmodule Wyram.Engine.PluginAbilityTest do
     assert [%{__struct__: TestCreature.Cling, speed: 4.0} | _] = creatures["squirrel"].abilities
   end
 
+  test "a package can use every built-in ability, also one the game has not used yet" do
+    {:ok, modules} = :application.get_key(:wyram_plugin_api, :modules)
+    built_in = Enum.filter(modules, &Wyram.Ability.ability?/1)
+    assert Wyram.Ability.Climb in built_in
+
+    for ability <- built_in do
+      :code.purge(ability)
+      :code.delete(ability)
+    end
+
+    assert :ok = PluginManager.ensure_catalog_schema_modules()
+    assert Enum.reject(built_in, &:code.is_loaded/1) == []
+  end
+
   describe "a creature with an ability of its plugin" do
     # Solid ground up to x = 2, a pit behind it, and a roof two blocks above the ground.
     @hold %{Input.idle() | right: 1.0, jump: true}
