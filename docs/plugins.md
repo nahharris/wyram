@@ -186,6 +186,7 @@ These are the built-in abilities:
 | `Wyram.Ability.WallSlide` | Slowing a fall against a wall | `speed` 2.0 |
 | `Wyram.Ability.Hang` | Grabbing an edge, hanging from it and going over it | `reach` 3 blocks above the ground, and the [settings for hanging](#hanging) |
 | `Wyram.Ability.Swim` | Swimming at the surface of a liquid, and diving along the look | `speed` 3.5 and `fast_speed` 5.5 in water, `waterline` 0.7 of its height that is in the water at the surface, `dive_angle` 35 degrees down from which on it dives, `bob` 0.04 blocks up and down at rest |
+| `Wyram.Ability.Hook` | A [grappling hook](gameplay-plan.md#grappling-hook) on a rope, which holds the creature back at its full length | `range` 32.0 of the hook and the rope, `speed` 60.0 of the hook in flight |
 | `Wyram.Ability.Fly` | Flying in all directions | `speed` 12.0, `acceleration` 40.0, `landing_speed` 5.0, `landing_duration` 0.08 |
 
 #### Momentum
@@ -230,7 +231,7 @@ It asks for the [poses](#write-your-own-pose) `:hang`, `:hang_side`, `:pull_up` 
 
 #### Choosing abilities
 
-Each module's documentation explains more. A creature that has them all lists them in this order: `Fly`, `Roll`, `WallSlide`, `Hang`, `Swim`, `Jump`, `Land`, `Crawl`, `Sneak`, `Walk`, `Slide`. Leave out what your creature can't do. `plugins/wyram/lib/characters.ex` declares the player and the companion this way.
+Each module's documentation explains more. A creature that has them all lists them in this order: `Fly`, `Hook`, `Roll`, `WallSlide`, `Hang`, `Swim`, `Jump`, `Land`, `Crawl`, `Sneak`, `Walk`, `Slide`. Leave out what your creature can't do. `plugins/wyram/lib/characters.ex` declares the player and the companion this way.
 
 A game built with `Wyram.Game.Provider` that lists no `characters` gets `Wyram.Character.Definition.player/1`: a standard body with all of these except `Fly`.
 
@@ -262,9 +263,11 @@ The ability listed earlier wins:
 - Without an action, the first ability that changes the speed, the mode or the cue in `settle/1` decides all three. List a bounce before `Walk`, because `Walk` shows a landing.
 - Without an action, the first ability that wants another place decides it. The others look at the result.
 
+Some rules must hold during every action. A rope is no action, because its creature walks, jumps and climbs with it, but none of that may make it longer. Write such an ability with `use Wyram.Ability, guard: true`. Its `arrival_queries/1` and `arrive/1` then also run during the actions of others. It can refuse or correct a place there, but moving the creature is still up to the owner of the action. `Wyram.Ability.Hook` is written this way.
+
 An ability that raises or returns something invalid loses its own action, starts again with fresh state, and isn't called again in that step. Other abilities and creatures keep moving, and the log names the ability once. There is no time limit: a slow callback holds up every creature, so never wait or read files in one.
 
-`Turn.show/3` publishes a small piece of plain data for the client, such as a rope and its anchor, with or without an action. It arrives in the snapshot under `shown`, as a list of `kind` and `data`.
+`Turn.show/3` publishes a small piece of plain data for the client, such as a rope and its anchor, with or without an action. It arrives in the snapshot under `shown`, as a list of `kind` and `data`. The client draws `:rope` from any ability that shows the fields listed in `Wyram.Ability.Hook`. It has no drawing for other kinds yet.
 
 A `Wyram.Character.Contact` also says which block was touched. `Contact.ground/1` gives the ground and `Contact.wall/1` the wall, each as a `Wyram.Character.Touch` with the `block`, its `side` and its `slipperiness`. `Touch.grip/1` is the part of the grip that is left, from 1.0 to 0.0. Multiply by it whatever your ability does by holding on to the terrain:
 
@@ -285,6 +288,18 @@ def queries(turn) do
   %{below: Query.immersion(turn, from: {x, y - 2.0, z})}
 end
 ```
+
+`Query.ray/3` looks for the first solid block on a straight line, by default from the eyes. `Query.block/2` asks for the block in one cell. Both answer with a `Wyram.Character.Ray`: the `touch`, the `cell` of the block, the `position` where the line ended, its `distance`, and `unavailable` when terrain was missing on the way. `touch` is nil if there was no block:
+
+```elixir
+def queries(turn), do: %{below: Query.ray(turn, {0.0, -6.0, 0.0}), anchor: Query.block(turn, turn.state.cell)}
+
+def update(%{answers: %{below: below}} = turn) do
+  if below.touch && below.touch.hooks, do: Turn.start(turn, :drop_a_line), else: turn
+end
+```
+
+One question reaches 8 blocks along each axis at most. Something that flies further asks about the way of one step in each step. Blocks without collision don't stop a line.
 
 The depth counts the level of flowing cells. Over a step in the surface it is the average below the body.
 
@@ -399,7 +414,7 @@ How it works, in the order you would write it:
 
 Every callback is optional, and all except the two that ask questions return the turn they got, with changes.
 
-`turn.input` has `forward` and `right` from -1 to 1, the look as `yaw` and `pitch` in radians, and `running`, `jump`, `sneaking`, `crawling` and `rolling` as true or false. A held button stays true, so keep the last value in `state` if you need the moment it is pressed. A yaw of 0 looks toward -z.
+`turn.input` has `forward` and `right` from -1 to 1, the look as `yaw` and `pitch` in radians, and `running`, `jump`, `sneaking`, `crawling` and `rolling` as true or false. `hook_request` counts the presses of F, so none gets lost between two steps; compare it with the last count in your `state`. A held button stays true, so keep the last value in `state` if you need the moment it is pressed. A yaw of 0 looks toward -z.
 
 Things to know:
 
@@ -523,7 +538,16 @@ Above about 0.9 a character can hardly start or stop. At 1.0 it can't walk at al
 
 A character that touches several blocks at once feels the one it covers the most of. Of equal ones it is the one with the lowest x, then y, then z. So the edge of a rink changes the feel at one clear point.
 
-`override: true` replaces the whole capability, as with every other: sides of the template that the new one leaves out have full grip again.
+`hooks: false` makes a block that grappling hooks don't hold on. It counts for the whole block, not for one side. Hooks hold on all others:
+
+```elixir
+defblock Glass do
+  template MyPlugin.Blocks.Solid
+  capability %Surface{slipperiness: 0.3, hooks: false}
+end
+```
+
+`override: true` replaces the whole capability, as with every other: sides of the template that the new one leaves out have full grip again, and hooks hold again.
 
 ## Liquids
 
@@ -592,7 +616,7 @@ Select the active game with `WYRAM_GAME_PLUGIN` (or the engine's `game:` startup
 
 Game configurations allow at most 16 models and 16 character instances; each model has at most 32 bones and 64 cuboids. Definitions bind unique character IDs to a model and to a body with at most 16 abilities, with one `player`. Ordered bone parents, semantic roles, pivots, cuboids, and attachments remain reusable through the public character API. See `plugins/wyram/lib/models/dwarf_builder.ex` for the original editable dwarf rigs.
 
-Flight is the `Wyram.Ability.Fly` ability, 12 blocks/s with an acceleration of 40 blocks/s^2 by default. Wyram gives it to the player and leaves the companion grounded. V switches it on and off. The client counts the presses in `flight_request` and sends the count with every packet, also when controls are released, so a short press can't get lost. The shared Elixir owner uses each request once within the current teleport epoch and approves flight only for creatures with the ability. Switching it off in the air keeps the speed and lets the character fall. Presses of Space are counted the same way in `jump_request`; abilities only need `input.jump`, which is true for at least one step after every press. Space rises, Left Shift descends, and the combined direction is normalized to the configured speed. Flight uses the normal batched voxel collision sweeps; downward contact or a stationary foot support probe restores walking. Walls and ceilings keep the character flying. Flight goes on while controls are released or terrain is missing. Teleports reset flight and the request counter.
+Flight is the `Wyram.Ability.Fly` ability, 12 blocks/s with an acceleration of 40 blocks/s^2 by default. Wyram gives it to the player and leaves the companion grounded. V switches it on and off. The client counts the presses in `flight_request` and sends the count with every packet, also when controls are released, so a short press can't get lost. The shared Elixir owner uses each request once within the current teleport epoch and approves flight only for creatures with the ability. Switching it off in the air keeps the speed and lets the character fall. Presses of F are counted the same way in `hook_request`, and so are those of Space in `jump_request`; abilities only need `input.jump`, which is true for at least one step after every press. Space rises, Left Shift descends, and the combined direction is normalized to the configured speed. Flight uses the normal batched voxel collision sweeps; downward contact or a stationary foot support probe restores walking. Walls and ceilings keep the character flying. Flight goes on while controls are released or terrain is missing. Teleports reset flight and the request counter.
 
 The engine sends models and poses in a client initialization batch and character snapshots carry model IDs and approved movement state. Native animation retargets semantic roles. Character physics remains independent of presentation, and no game plugin imports engine internals.
 
@@ -670,7 +694,7 @@ Three things connect it:
 
 So one ability works for every creature, and each creature can look different. If a creature has no pose for a name, or its body has none of the joints in it, the client shows the standard pose for its movement. Joints that a body doesn't have are left out. An arm or leg in one piece points halfway between its upper and its lower part, so write a pose for a body with elbows and knees and it works for simple bodies too.
 
-**Frames.** A frame is `{part, joints}`. `part` goes from 0 at the start to 1 at the end. The joints are the [roles](#body-roles) of the model, and each goes smoothly from one frame that lists it to the next one that does. List a joint only where it matters. It never goes past an angle you wrote. Two equal angles in a row hold it still, and evenly spaced ones move it evenly. A joint that no frame lists rests. A single frame is a pose that holds still. In a loop the last frame leads back to the first, so there is no frame at 1.
+**Frames.** A frame is `{part, joints}`. `part` goes from 0 at the start to 1 at the end. The joints are the [roles](#body-roles) of the model, and each goes smoothly from one frame that lists it to the next one that does. List a joint only where it matters. It never goes past an angle you wrote. Two equal angles in a row hold it still, and evenly spaced ones move it evenly. A joint that no frame lists rests, unless `others` says something else. A single frame is a pose that holds still. In a loop the last frame leads back to the first, so there is no frame at 1.
 
 **Angles.** They are `{forward, out, turn}` in degrees, from -360 to 360, and start at the standing body with its arms down. `{forward, out}` or only `forward` will do. Each is seen from the part the joint hangs from: when the torso leans, the arms and the head lean along.
 
@@ -690,6 +714,7 @@ An elbow bends with a positive `forward`, and a knee with a negative one. A posi
 | `length` | 1.0 | How long it takes once in seconds, or for the `:blocks` loops how far the creature moves in it. From 0.02 to 60. Blocks count at the size of the model: a creature twice as tall as its model takes steps twice as long |
 | `touching` | `:ground` | Where the body is held. `:ground` puts its lowest part on the ground. `:feet` does too, and keeps the feet where they stand while the body moves over them. `:ceiling` puts the highest part at the top of the creature's height, for a ceiling or for hanging by the hands. `:nothing` keeps the middle of the body in the middle of its height, for the air and for water |
 | `look` | `:head` | What follows the player's look up and down, on top of the angles: the `:head`, as far as its neck turns, the whole `:body`, or `:none` |
+| `others` | `:rest` | What the joints do that no frame lists. `:rest` keeps them still. `:move` lets them go on as without the pose, so an arm can throw something while the legs run |
 | `blend` | 0.12 | Seconds in which the body changes into this pose and out of it, from 0.05 to 2 |
 
 **Time.** `Turn.pose/3` starts a pose when its name is new, and the pose goes on while the ability asks for the same name. There are four ways to use it:

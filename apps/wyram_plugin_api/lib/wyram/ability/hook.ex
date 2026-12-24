@@ -8,8 +8,8 @@ defmodule Wyram.Ability.Hook do
 
   The hook alone does nothing to the creature, which walks, jumps and climbs as before, and it is not an
   action. The rope follows it up to a length of `range` blocks, measured from the chest. Then it holds
-  the creature back, whatever that does, but never pulls it. A hook lets go when its block breaks or becomes another one, and when the terrain there isn't
-  loaded.
+  the creature back, whatever that does, but never pulls it. A hook lets go when its block breaks or
+  becomes another one, and when the terrain there isn't loaded.
 
   ## For presentation
 

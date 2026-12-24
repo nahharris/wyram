@@ -21,6 +21,7 @@ Walking, Ctrl-running and Space-jumping already exist. Their tuning was hard-cod
 | Floor sliding | Implemented with crouched momentum and swept interruption | [#16](https://github.com/nahharris/wyram/issues/16) |
 | Wall sliding | Implemented with fresh deliberate contact and a descent cap | [#17](https://github.com/nahharris/wyram/issues/17) |
 | Swimming and diving | [Implemented](#swimming-and-diving) as an ability, for every liquid. The [view inside liquids](lighting.md#water) follows the camera in every mode. Leaping and climbing out are separate work. | [#18](https://github.com/nahharris/wyram/issues/18), [#110](https://github.com/nahharris/wyram/issues/110) |
+| Grappling hook | [Shooting, attaching and the rope](#grappling-hook) are implemented. Swinging and reeling are separate work. | [#105](https://github.com/nahharris/wyram/issues/105), [#106](https://github.com/nahharris/wyram/issues/106), [#107](https://github.com/nahharris/wyram/issues/107) |
 | Four-direction rolling | Implemented as a timed four-direction swept action | [#19](https://github.com/nahharris/wyram/issues/19) |
 | Reusable body, rig and models | Implemented; original role-based rigs and a second character | [#20](https://github.com/nahharris/wyram/issues/20) |
 | Reusable animations | Implemented; original procedural clips retarget by semantic roles | [#21](https://github.com/nahharris/wyram/issues/21) |
@@ -30,7 +31,7 @@ The requested second-person camera is implemented as a front-facing external vie
 
 ## Bodies and abilities
 
-Creatures are made of a body plus abilities ([ADR 0001](adr/0001-creatures-are-bodies-plus-abilities.md)). `Wyram.Ability` is the public contract. Every move is an ability on it: walking with running, jumping, sneaking, crawling, sliding, rolling, wall sliding, hanging from edges and flying. The engine knows none of them by name, and a creature can only do what it has an ability for. `Wyram.Character.Step` gathers the terrain questions of all creatures into one batch, runs the abilities, and resolves all bodies in one more batch. Abilities that need it can then look at where their creature would end up and refuse or correct that; the engine sweeps every correction. An ability listed earlier wins over a later one, and an action's owner wins over everyone.
+Creatures are made of a body plus abilities ([ADR 0001](adr/0001-creatures-are-bodies-plus-abilities.md)). `Wyram.Ability` is the public contract. Every move is an ability on it: walking with running, jumping, sneaking, crawling, sliding, rolling, wall sliding, hanging from edges, swimming, flying and shooting a grappling hook. The engine knows none of them by name, and a creature can only do what it has an ability for. `Wyram.Character.Step` gathers the terrain questions of all creatures into one batch, runs the abilities, and resolves all bodies in one more batch. Abilities that need it can then look at where their creature would end up and refuse or correct that; the engine sweeps every correction. An ability listed earlier wins over a later one, and an action's owner wins over everyone.
 
 ## Shared locomotion policy
 
@@ -149,6 +150,20 @@ A liquid works on every body in it: it takes speed gradually, and it carries wei
 **With other moves.** Swimming comes after flying, rolling, wall sliding and hanging in the list, and before jumping and crouching. Rolls, slides, crouching and crawling work as on land where the water is shallow. Losing the focus of the window lets go of all keys, and the dwarf floats up and treads water.
 
 The eye moves more gently from one height to the other in water than on land, because the body changes from standing to lying there.
+
+### Grappling hook
+
+Press F to shoot the hook where the character looks, and F again to let it go. The hook starts at the eyes in every camera, flies 60 blocks/second, and holds on to the first solid block within 32 blocks. If it finds none, or the block refuses hooks, it comes back. Every solid block of Wyram holds a hook. A plugin can make one that doesn't with [`Wyram.Capability.Surface`](plugins.md#surfaces).
+
+**An attached hook** does nothing to the character by itself. It can walk, jump, build, roll, climb and swim as before. The rope follows it up to 32 blocks, measured from the chest, and then holds it back on the ground and in the air. It never pulls. The rope passes through terrain, the character does not. Swinging and reeling come later.
+
+**It lets go** when the block it holds on to breaks or becomes another one, when the terrain there is unloaded, and on a teleport. Opening a menu keeps it.
+
+**What the player sees.** Four small corners show where a hook would hold, while one is in reach. In first person they surround the crosshair. In third person they are where the hook will really land, which can be a little beside the crosshair, because the hook starts at the character and not at the camera. The client works the hint out from the blocks it has, and Elixir alone decides whether a hook holds.
+
+The rope hangs down while it is slack and gets straight over its last 3 blocks. In first person it starts at the lower edge of the view, a little to the right. In the other cameras it starts at the right hand. The ropes of other characters are drawn as well. A hook that lets go flies back in 0.18 seconds. The shot has a pose of its own, which moves only the right arm, so the legs go on running.
+
+The hook is one ability, `Wyram.Ability.Hook`. In Wyram only the player has it. It is not an action, so it goes on during those of other abilities.
 
 ### Four-direction rolling
 
