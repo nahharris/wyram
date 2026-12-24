@@ -6,7 +6,9 @@ defmodule Wyram.Engine.Region do
   after they are made. An orderly stop also records which liquids still have work; after
   a crash they are found again by rechecking the saved chunks.
 
-  A region without recent use, unsaved edits or pending liquids unloads itself.
+  A region without recent use, unsaved edits or pending liquids unloads itself. While it is
+  in use, it forgets unedited chunks that nobody asked for since the last idle check. They
+  are generated again when they are needed.
   """
   use GenServer, restart: :transient, shutdown: 30_000
   require Logger
@@ -50,7 +52,9 @@ defmodule Wyram.Engine.Region do
       liquids: PluginManager.liquids(),
       placeable: Map.values(PluginManager.placeable()),
       generation: World.generation(),
-      used: true
+      # Both since the last idle check.
+      used: true,
+      asked: MapSet.new()
     }
 
     if save.pending != [], do: LiquidSimulation.changed(save.pending, 100)
@@ -166,7 +170,12 @@ defmodule Wyram.Engine.Region do
 
   def handle_info(:idle_check, state) do
     Process.send_after(self(), :idle_check, @idle_check_ms)
-    {:noreply, %{state | used: false}}
+    {:noreply, %{forget_unasked(state) | used: false, asked: MapSet.new()}}
+  end
+
+  def handle_info(:collect_garbage, state) do
+    :erlang.garbage_collect()
+    {:noreply, state}
   end
 
   def handle_info(:save, %{dirty: false} = state), do: {:noreply, %{state | saving: nil}}
@@ -345,6 +354,18 @@ defmodule Wyram.Engine.Region do
     mark_dirty(put_in(state.chunks[key], %{data: data, revision: revision}))
   end
 
+  # Edited chunks always stay, whether or not they are saved.
+  defp forget_unasked(state) do
+    kept =
+      Map.filter(state.chunks, fn {key, chunk} ->
+        chunk.revision > 0 or MapSet.member?(state.asked, key)
+      end)
+
+    # The data lies outside the process, which frees it only when it collects garbage.
+    if map_size(kept) < map_size(state.chunks), do: send(self(), :collect_garbage)
+    %{state | chunks: kept}
+  end
+
   defp ensure_chunk(state, key) do
     state = ensure_chunks(state, [key])
     {state.chunks[key], state}
@@ -353,6 +374,7 @@ defmodule Wyram.Engine.Region do
   defp ensure_chunks(state, keys) do
     missing = keys |> Enum.uniq() |> Enum.reject(&Map.has_key?(state.chunks, &1))
     generated = WorldGenerator.chunks(state.generation, missing)
+    state = %{state | asked: MapSet.union(state.asked, MapSet.new(keys))}
 
     Enum.reduce(generated, state, fn {key, data}, acc ->
       # Worldgen liquids are stable sources. Edits wake adjacent liquid cells; do not queue entire oceans.

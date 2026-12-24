@@ -1,5 +1,5 @@
 defmodule Wyram.WorldGen.Config do
-  @moduledoc "Versioned data-only generation pipeline. Default datum is sea level zero within a 512-block world (-192 through 319)."
+  @moduledoc "Versioned data-only generation pipeline. The default world is 2,048 blocks tall, from -1,024 through 1,023, with the sea at zero."
   alias Wyram.WorldGen.{Biome, Carver, Field, Islands, Schema, Terrain}
 
   # No world reaches further than this, and its generator has the same limits.
@@ -15,8 +15,8 @@ defmodule Wyram.WorldGen.Config do
   }
   defstruct version: 1,
             seed: 2026,
-            min_y: -192,
-            height: 512,
+            min_y: -1024,
+            height: 2048,
             sea_level: 0,
             relief: 140,
             blend: 0.2,

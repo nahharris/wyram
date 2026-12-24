@@ -26,14 +26,14 @@ defmodule Wyram.WorldGenConfigTest do
 
   test "bounded generation data rejects forged structs and unknown nested settings" do
     config = generator()
-    assert config.min_y == -192
+    assert config.min_y == -1024
     assert config.sea_level == 0
-    assert WorldGenConfig.bounds(config) == {-192, 319}
+    assert WorldGenConfig.bounds(config) == {-1024, 1023}
     assert :ok == WorldGenConfig.validate(config)
 
     for invalid <- [
-          %{config | height: 513},
-          %{config | sea_level: 319},
+          %{config | height: 2049},
+          %{config | sea_level: 1023},
           Map.delete(config, :blend),
           Map.put(config, :custom_callback, &Function.identity/1)
         ] do

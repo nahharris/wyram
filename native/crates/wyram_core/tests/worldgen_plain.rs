@@ -96,6 +96,37 @@ fn a_plain_chunk_holds_exactly_the_blocks_that_computing_each_one_gives() {
 }
 
 #[test]
+fn the_depth_and_height_of_the_usual_world_are_caves_in_rock_and_plain_air() {
+    let tall = Generator::new(2026, Settings::default()).unwrap();
+    let low = Generator::new(2026, worlds::low()).unwrap();
+    assert_eq!(tall.bounds(), (-1024, 1023));
+    let (mut plain, mut caves) = (0, 0);
+    for [x, z] in places(17, 12) {
+        let column = |g: &Generator, y| g.computed_chunk([x, y, z]).unwrap();
+        for y in [-65, -64, -63, -50, -37, -24, -13] {
+            let data = tall.chunk([x, y, z]).unwrap();
+            assert!(ChunkData::parse(&data).unwrap().to_vec() == column(&tall, y));
+            let count = |id| {
+                let blocks = ChunkData::parse(&data).unwrap().blocks();
+                blocks.filter(|block| *block == id).count()
+            };
+            assert_eq!(count(ROCK) + count(0), 4096);
+            assert!(y >= -64 || count(ROCK) == 0);
+            plain += usize::from(data.len() == SINGLE_BYTE_COUNT);
+            caves += usize::from(y >= -64 && count(0) > 0);
+        }
+        // The land is the same as in a lower world, above the lowest chunk of that one.
+        for y in [-11, -5, -1, 0, 1, 4, 13, 15, 19] {
+            assert!(column(&tall, y) == column(&low, y), "chunk {x} {y} {z}");
+        }
+        for y in [20, 41, 63, 64] {
+            assert_eq!(tall.chunk([x, y, z]).unwrap(), [0; SINGLE_BYTE_COUNT]);
+        }
+    }
+    assert!(plain > 20 && caves > 10, "{plain} {caves}");
+}
+
+#[test]
 fn a_cave_that_reaches_only_the_top_of_a_chunk_is_not_missed() {
     let g = Generator::new(2, Settings::default()).unwrap();
     let key = [217, -3, -173];
@@ -130,7 +161,7 @@ fn a_chunk_is_the_same_alone_and_in_any_batch() {
 #[test]
 fn a_chunk_beyond_the_world_is_a_single_air_block() {
     let g = Generator::new(1, Settings::default()).unwrap();
-    for y in [-13, 20] {
+    for y in [-65, 64] {
         let data = g.chunk([0, y, 0]).unwrap();
         assert_eq!(data, [0; SINGLE_BYTE_COUNT]);
         assert_eq!(read_block(&data, 15, 15, 15), Ok(0));

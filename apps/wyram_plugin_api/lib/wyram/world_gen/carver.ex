@@ -9,7 +9,7 @@ defmodule Wyram.WorldGen.Carver do
   defstruct kind: :caves,
             field: %Field{scale: 48.0, octaves: 2, salt: 71},
             threshold: 0.68,
-            min_y: -184,
+            min_y: -1016,
             max_y: 176,
             surface_buffer: 8
 

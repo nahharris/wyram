@@ -173,8 +173,8 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            min_y: -192,
-            height: 512,
+            min_y: -1024,
+            height: 2048,
             sea_level: 0,
             relief: 140,
             blend: 0.2,
@@ -196,7 +196,7 @@ impl Default for Settings {
                     salt: 71,
                 },
                 threshold: 0.68,
-                min_y: -184,
+                min_y: -1016,
                 max_y: 176,
                 surface_buffer: 8,
             }],

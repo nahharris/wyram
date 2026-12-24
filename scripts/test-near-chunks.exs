@@ -43,8 +43,8 @@ end
 near = fn {x, y, z}, {cx, cy, cz} -> (x - cx) ** 2 + (y - cy) ** 2 + (z - cz) ** 2 end
 
 try do
-  # In the air, one step up, one down, far up, far down into the rock, and sideways.
-  for center <- [{40, 7, 40}, {40, 8, 40}, {40, 7, 40}, {40, 19, 40}, {40, -12, 40}, {43, 7, 40}] do
+  # In the air, one step up, one down, at the top, at the bottom, and sideways.
+  for center <- [{40, 7, 40}, {40, 8, 40}, {40, 7, 40}, {40, 63, 40}, {40, -64, 40}, {43, 7, 40}] do
     state = visit.(center)
     radius = state.view_radius
     true = Enum.all?(state.sent, &(near.(&1, center) <= radius * radius))

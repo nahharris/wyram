@@ -2,14 +2,16 @@
 
 This document describes implemented generation contracts. The [world vision](game-design/world-vision.md) guides environment and scale authoring, and the [game design roadmap](game-design/roadmap.md) separates generated landscapes from playable frontier depth.
 
-Wyram uses sea level **Y=0** in a **512-block** world: **-192 through 319**, inclusive. Chunk coordinates span **-12 through 19** vertically. The datum, bounds and sea level belong to the selected game plugin, rather than the renderer. The first palette is wilderness; desert, jungle, snow, fire and transition biomes will be authored separately.
+Wyram uses sea level **Y=0** in a **2,048-block** world: **-1,024 through 1,023**, inclusive. Chunk coordinates span **-64 through 63** vertically. The bounds and the sea level belong to the selected game plugin, rather than the renderer. Below the land lies rock with caves down to Y=-1,016, and above the islands lies air.
+
+A plugin chooses its own `min_y` and `height`. The height is a multiple of 16 from 64 to 2,048, and the world lies between -4,096 and 4,095. The shape of the land, its climate and its biomes follow from the sea level and don't change with the height of the world. Blocks can be placed and dug from the lowest layer to the highest one. The first palette is wilderness; desert, jungle, snow, fire and transition biomes will be authored separately.
 
 ## Pipeline and ownership
 
 1. Resolve the saved seed and validate the plugin's `Wyram.WorldGen.Config`.
 2. Sample continuous continentalness, erosion, tectonics, temperature, humidity and detail fields in world coordinates.
 3. Combine continental elevation and ridged uplift with erosion-weighted plains, narrow valley cuts, buildable shelves and finer local relief into ground height; altitude cools temperature and the coast affects humidity.
-4. Compute normalized biome weights in six dimensions: temperature, humidity, continentalness, erosion, elevation and tectonics. Blend elevation offsets continuously. Pick one biome per column from those weights, shifted by smooth noise so that each biome forms connected areas.
+4. Compute normalized biome weights in six dimensions: temperature, humidity, continentalness, erosion, elevation and tectonics. Elevation counts from the sea: 0 is 192 blocks below it, 0.375 is the sea level, and 1 is 320 blocks above. Blend elevation offsets continuously. Pick one biome per column from those weights, shifted by smooth noise so that each biome forms connected areas.
 5. Add disconnected floating island density with an independent field, altitude and shaped underside.
 6. Apply bounded cave or rift carvers, preserving the bottom layer and each carver's surface buffer.
 7. Apply biome surface/soil/rock layers and fill exposed ocean volume through sea level with that biome's liquid source block.
@@ -28,8 +30,8 @@ Select a `worldgen Module` in game composition, or pass `worldgen:` to `Wyram.Ga
 alias Wyram.WorldGen.{Biome, Config, Feature}
 
 Config.new!(%{
-  min_y: -192,
-  height: 512,
+  min_y: -1024,
+  height: 2048,
   sea_level: 0,
   biomes: [
     Biome.new!(%{
@@ -72,7 +74,7 @@ The plugin entry links it with `catalog MyGame.Biomes`. A world-generation catal
 
 `terrain: Wyram.WorldGen.Terrain.new!(%{...})` tunes the balance between buildable land and rugged detail. `roughness` (0..32, default 12) controls finer relief; `valley_depth` (0..64, default 20) cuts narrow erosion channels. `plains_strength` (0..1, default 0.8) suppresses channels and fine roughness in high-erosion regions. `shelf_height` (2..16, default 8) and `shelf_strength` (0..1, default 0.65) form broad, smoothly connected shelves. The detail field sets local scales, while erosion controls where rugged or gentler terrain occurs. Setting roughness, valley depth and shelf strength to zero restores the broad terrain profile. These are procedural shape controls, not physical erosion simulation.
 
-Each field has scale in blocks, octave count and a salt. Six required field names are checked, so misspellings fail during plugin compilation. Carvers have their own fields, thresholds, vertical limits and surface buffers. Islands have a footprint field, base altitude, thickness, relief and threshold; `islands: nil` disables them. Empty `carvers` disables carving. Biomes can add an elevation offset between -64 and 64 blocks.
+Each field has scale in blocks, octave count and a salt. Six required field names are checked, so misspellings fail during plugin compilation. Carvers have their own fields, thresholds, vertical limits and surface buffers. The limits may lie beyond the world, so the default caves fit into a world of any height. The lowest layer is never opened. Islands have a footprint field, base altitude, thickness, relief and threshold; `islands: nil` disables them. Empty `carvers` disables carving. Biomes can add an elevation offset between -64 and 64 blocks.
 
 Feature kinds are trees, boulders and crystal spires. Their block and accent materials remain logical plugin references. Placement has spacing, density, size, salt and a ground/island domain. Radius is bounded to 16 blocks and height to 64. Each grid anchor evaluates in global coordinates; adjacent chunks recompute all anchors whose footprints touch them. This supports large trees crossing chunk and region boundaries without depending on generation order. Biomes sort by ID, features sort by salt, and overlaps use that stable priority. A salt must be unique within its biome. Features fill empty cells and do not overwrite terrain or ocean sources. `support_depth` defaults to **0**, which preserves gaps and overhangs (for fallen logs and other intentionally suspended features). A positive value up to 64 extends only the base footprint downward with the feature's block material: tree trunks, rock bases or crystal bases, never canopies. Supports stop at the local terrain or island surface, preserving caves below it. Unsupported footprint columns beyond the configured depth, or beyond an island edge, are trimmed rather than left floating. The expanded vertical footprint participates in chunk overlap, so support fill is independent of chunk generation order. Wyram opts its living trees and boulders into support fill.
 
@@ -121,7 +123,11 @@ The first Wyram palette exercises ordinary trees, 48-block trees, boulders, isla
 
 ## Bounds, streaming and spawning
 
-Generation produces air outside the configured range, and ordinary block edits outside it are rejected. Native chunk keys and field samples are bounded to the game's supported horizontal coordinate limit of roughly one million blocks. Generation validates dimensions before allocating packed chunks. The native batch cap is 32 chunks; client streaming progresses 16 chunks per turn and prioritizes proximity to the observer. The default view is a ball of 5,575 chunks at any height of the world, or at most 44 MiB of packed voxel data (much less with [plain chunks](#plain-chunks)) before metadata, meshing and transport. See [distant terrain](distant-terrain.md). Height support does not by itself establish an FPS result; view distance and GPU costs need separate measurement.
+Generation produces air outside the configured range, and ordinary block edits outside it are rejected. Native chunk keys and field samples are bounded to the game's supported horizontal coordinate limit of roughly one million blocks. Generation validates dimensions before allocating packed chunks. The native batch cap is 32 chunks; client streaming progresses 16 chunks per turn and prioritizes proximity to the observer. The default view is a ball of 5,575 chunks at any height of the world, or at most 44 MiB of packed voxel data (much less with [plain chunks](#plain-chunks)) before metadata, meshing and transport. See [distant terrain](distant-terrain.md).
+
+A region makes a chunk when somebody asks for it. Every 30 seconds it forgets the unedited chunks that nobody asked for since the last check, so a flight through the whole height does not collect them. A full region of 2,048 chunks would take about 4.5 MiB. Edited chunks stay until the region unloads, which saves them first.
+
+Height support does not by itself establish an FPS result; view distance and GPU costs need separate measurement.
 
 Wyram opts into `spawn: :surface` on its public game config: characters are relocated to dry ground near the initial seed's origin, with surface/feature clearance and their relative X/Z offsets. The default `spawn: :configured` preserves authored character positions, including for other games with a custom generator. Spawning in a configured world with no dry ground falls back to the sea surface; fully oceanic games should supply an appropriate starting environment before relying on walking locomotion.
 

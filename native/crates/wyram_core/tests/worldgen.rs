@@ -4,14 +4,14 @@ use wyram_core::{
 };
 
 #[test]
-fn range_is_512_blocks_with_sea_level_zero_and_negative_caves() {
+fn the_usual_world_reaches_from_minus_1024_to_1023() {
     let generator = Generator::new(2026, Settings::default()).unwrap();
-    assert_eq!(generator.bounds(), (-192, 319));
-    for cy in [-13, 20] {
+    assert_eq!(generator.bounds(), (-1024, 1023));
+    for cy in [-65, 64] {
         assert_eq!(generator.chunk([0, cy, 0]).unwrap(), [0, 0]);
     }
     assert_eq!(
-        read_block(&generator.chunk([0, -12, 0]).unwrap(), 0, 0, 0),
+        read_block(&generator.chunk([0, -64, 0]).unwrap(), 0, 0, 0),
         Ok(3)
     );
 }

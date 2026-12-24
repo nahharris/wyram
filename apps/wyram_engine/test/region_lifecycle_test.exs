@@ -131,6 +131,33 @@ defmodule Wyram.Engine.RegionLifecycleTest do
     assert {[^position], nil} = World.liquid_frontier({135, 135}, 5_000, 8)
   end
 
+  test "a region in use forgets chunks that nobody asked for, but never an edit" do
+    prism = PluginManager.blocks()["test_addon:prism"]
+    {x, z} = {580 * 16, 600 * 16}
+    pid = World.region_pid(580, 600)
+    kept = fn -> pid |> :sys.get_state() |> Map.fetch!(:chunks) |> Map.keys() |> Enum.sort() end
+    World.get_chunks(for y <- 0..31, do: {580, y, 600})
+    ground = World.get_block(x, 0, z)
+    {:ok, revision} = World.set_block(x, 500, z, prism)
+    assert length(kept.()) == 32
+
+    # Everything was asked for since the last check.
+    send(pid, :idle_check)
+    assert length(kept.()) == 32
+    World.get_block(x, 0, z)
+    send(pid, :idle_check)
+    assert kept.() == [{580, 0, 600}, {580, 31, 600}]
+    World.get_block(x, 100, z)
+    send(pid, :idle_check)
+    assert kept.() == [{580, 6, 600}, {580, 31, 600}]
+
+    # Whatever is asked for again is the same as before.
+    assert World.get_block(x, 0, z) == ground
+    assert World.get_block(x, 500, z) == prism
+    assert World.get_chunk(580, 31, 600).revision == revision
+    assert World.region_pid(580, 600) == pid
+  end
+
   test "an operation that races with an unload reaches the next owner" do
     pid = World.region_pid(560, 560)
     monitor = Process.monitor(pid)
