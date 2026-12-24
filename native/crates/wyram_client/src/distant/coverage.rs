@@ -23,6 +23,9 @@ fn width(cell: i32) -> i32 {
     cell * 2
 }
 
+/// Center and radius of the loaded chunks, then the number of rings.
+type View = ([i32; 2], i32, u8);
+
 /// Columns in view that are not drawn as they should be.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Unfinished {
@@ -45,7 +48,7 @@ pub struct Coverage {
     owners: Vec<u8>,
     changed: Option<Range<usize>>,
     /// The last count and what it was made for, until an owner changes.
-    unfinished: Option<(([i32; 2], i32, u8), Unfinished)>,
+    unfinished: Option<(View, Unfinished)>,
 }
 
 impl Coverage {
