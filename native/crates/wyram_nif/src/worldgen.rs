@@ -1,17 +1,20 @@
 use super::binary_from_bytes;
 use rustler::{Binary, Env, NifMap, ResourceArc};
 use wyram_core::worldgen::{
-    Biome, Carver, Feature, Field, Generator, Islands, Settings, Structure, StructurePart, Terrain,
+    Biome, Carver, Feature, Field, Generator, Islands, Realm, Realms, Settings, Structure,
+    StructurePart, Terrain,
 };
 type FieldWire = (f64, u32, u64);
 type CarverWire = (u8, FieldWire, f64, i32, i32, i32);
 type IslandsWire = (FieldWire, i32, i32, i32, f64);
-type FeatureWire = (u8, u16, u16, i32, f64, (i32, i32, u64, i32, u8));
+type FeatureWire = (u8, u16, u16, i32, f64, (i32, i32, u64, i32));
+type RealmsWire = (i32, i32, (i32, i32), (i32, i32));
 type Point = (f64, f64, f64);
 type PartWire = (Point, Point, (f64, f64), u16);
-type StructureWire = (i32, f64, u64, u8, i32, (f64, f64, f64), Vec<PartWire>);
+type StructureWire = (i32, f64, u64, i32, (f64, f64, f64), Vec<PartWire>);
 #[derive(NifMap)]
 struct BiomeWire {
+    realm: usize,
     climate: Vec<f64>,
     surface: u16,
     soil: u16,
@@ -26,6 +29,7 @@ struct SettingsWire {
     min_y: i32,
     height: i32,
     sea_level: i32,
+    realms: RealmsWire,
     relief: i32,
     blend: f64,
     borders: Option<FieldWire>,
@@ -42,13 +46,12 @@ fn field((scale, octaves, salt): FieldWire) -> Field {
         salt,
     }
 }
-fn structure((spacing, density, salt, domain, offset, size, parts): StructureWire) -> Structure {
+fn structure((spacing, density, salt, offset, size, parts): StructureWire) -> Structure {
     let point = |(x, y, z): Point| [x, y, z];
     Structure {
         spacing,
         density,
         salt,
-        domain,
         offset,
         scale: [size.0, size.1],
         max_slope: size.2,
@@ -73,16 +76,17 @@ fn compile_generator(
     wire: SettingsWire,
 ) -> Result<ResourceArc<Generation>, &'static str> {
     let fields: Vec<_> = wire.fields.into_iter().map(field).collect();
-    let fields = fields
+    let fields: [Field; 10] = fields
         .try_into()
-        .map_err(|_| "expected six generation fields")?;
-    if wire.biomes.len() > 32 || wire.carvers.len() > 4 {
+        .map_err(|_| "expected ten generation fields")?;
+    if wire.biomes.len() > 128 || wire.carvers.len() > 4 {
         return Err("oversized generation configuration");
     }
     let biomes = wire
         .biomes
         .into_iter()
         .map(|b| {
+            let realm = *Realm::ALL.get(b.realm).ok_or("unknown realm")?;
             let climate = b
                 .climate
                 .try_into()
@@ -97,7 +101,7 @@ fn compile_generator(
                         accent,
                         spacing,
                         density,
-                        (radius, height, salt, support_depth, domain),
+                        (radius, height, salt, support_depth),
                     )| {
                         Feature {
                             kind,
@@ -108,13 +112,13 @@ fn compile_generator(
                             radius,
                             height,
                             salt,
-                            domain,
                             support_depth,
                         }
                     },
                 )
                 .collect();
             Ok(Biome {
+                realm,
                 climate,
                 surface: b.surface,
                 soil: b.soil,
@@ -153,6 +157,12 @@ fn compile_generator(
         min_y: wire.min_y,
         height: wire.height,
         sea_level: wire.sea_level,
+        realms: Realms {
+            highest_land: wire.realms.0,
+            deepest_sea: wire.realms.1,
+            underworld: wire.realms.2.into(),
+            skies: wire.realms.3.into(),
+        },
         relief: wire.relief,
         blend: wire.blend,
         borders: wire.borders.map(field),
@@ -163,7 +173,9 @@ fn compile_generator(
             shelf_height: wire.terrain.3,
             shelf_strength: wire.terrain.4,
         },
-        fields,
+        fields: std::array::from_fn(|i| fields[i]),
+        underworld_fields: [fields[6], fields[7]],
+        skies_fields: [fields[8], fields[9]],
         carvers,
         islands,
         biomes,
@@ -217,8 +229,12 @@ fn distant_tiles<'a>(
 struct ColumnWire {
     height: i32,
     climate: Vec<f64>,
-    weights: Vec<f64>,
-    biome: usize,
+    /// The biomes of the ground, the underworld and the island, as the settings list them.
+    land: usize,
+    deep: Option<usize>,
+    skies: Option<usize>,
+    /// The highest block of the underworld.
+    roof: Option<i32>,
     island: Option<(i32, i32)>,
 }
 #[rustler::nif(schedule = "DirtyCpu")]
@@ -240,12 +256,19 @@ fn sample_world(
             ColumnWire {
                 height: c.height,
                 climate: c.climate.to_vec(),
-                weights: c.weights,
-                biome: c.biome,
+                land: c.land,
+                deep: c.underworld.map(|(_, biome)| biome),
+                skies: c.skies,
+                roof: c.underworld.map(|(roof, _)| roof),
                 island: c.island,
             }
         })
         .collect())
+}
+/// How much the weather and the air of each biome count at a place.
+#[rustler::nif]
+fn air_at(g: ResourceArc<Generation>, (x, y, z): (i64, i64, i64)) -> Vec<f64> {
+    g.0.air([x, y, z].map(|v| v.clamp(-1_000_000, 1_000_000) as i32))
 }
 #[rustler::nif(schedule = "DirtyCpu")]
 fn structure_anchors(

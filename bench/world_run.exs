@@ -10,7 +10,7 @@ defmodule Wyram.Bench.WorldRun do
   @kind "world_run"
   @schema 1
 
-  # Free air above hills near the coast, with floating islands in view.
+  # Free air above hills near the coast.
   @seed 2026
   @place {896.5, 768.5}
   @start 120

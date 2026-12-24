@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
+if [[ ${GITHUB_ACTIONS:-} != true || ${RUNNER_ENVIRONMENT:-} != github-hosted ]]; then
+  echo 'Proofs require a GitHub-hosted runner. Open a PR or push a branch under proofs/.' >&2
+  exit 1
+fi
+
 cd "$(dirname "$0")"
 if [[ $(uname -sm) != 'Linux x86_64' ]]; then
-  echo 'Use x86-64 Linux or WSL with Java 21, curl, zstd and rustup.' >&2
+  echo 'Use a GitHub-hosted x86-64 Linux runner.' >&2
   exit 1
 fi
 for tool in java curl zstd rustup cargo unzip flock; do
@@ -26,7 +31,7 @@ fetch() {
 }
 
 (
-  # WSL worktrees share the tool build. Each proof gets fresh BEAM and Lean files.
+  # Reuse the tool build. Each proof gets fresh BEAM and Lean files.
   flock 9
   lean=lean-4.36.0-linux
   otp=OTP-29.1.1
@@ -81,9 +86,10 @@ fetch() {
   LEAN_PATH="$scratch:$LEAN_PATH" lean --run NoiseCheck.lean "$scratch/noise.txt"
 ) 9>"$cache/lynx.lock"
 
-jar=tla2tools-1.8.0.jar
-fetch https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar \
-  "$jar" 146093074e502bcb04763af8c32bb70d29f7ce7bc1a0f1107b139725385dcf89
+# The newest stable release. The files of 1.8.0 are still being replaced upstream.
+jar=tla2tools-1.7.4.jar
+fetch https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar \
+  "$jar" 936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
 cp tla/*.tla tla/*.cfg "$scratch/"
 (
   cd "$scratch"

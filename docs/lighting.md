@@ -65,7 +65,7 @@ A place more than 12 blocks below the ground of a lake counts as dry. This keeps
 
 ## Sky
 
-The engine owns the time and the weather; see [world generation](world-generation.md#weather) for how biomes choose it. An hour of the game lasts a minute. `Wyram.Engine.Sky` holds the time and saves it in `time.json` beside a world that has edits. The client gets the hour, the weather and the speed of time once a second.
+The engine owns the time and the weather; see [world generation](world-generation.md#weather) for how biomes choose it. An hour of the game lasts a minute. `Wyram.Engine.Sky` holds the time and saves it in `time.json` beside a world that has edits. The client gets the hour, the weather, the [air](world-generation.md#air) and the speed of time once a second. All of them belong to the place of the player, including the height. The haze of the air thickens the fog in the distance, and its color tints the sky and everything that fades into it. Lights keep their color.
 
 `sky.rs` keeps both moving in between. Small differences to the engine's clock disappear unnoticed, and skipped time sweeps forward. From the hour and the clouds it makes a `Mood`: all colors of the light and the sky, the directions of the sun and the moon, and how much the eye adapts to the dark. The light that casts shadows turns in steps of 0.2 degrees, because each step draws every shadow map again.
 

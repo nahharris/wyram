@@ -93,7 +93,7 @@ fn any_sample(seed: u64, field: Field, p: [f64; 3]) -> f64 {
 }
 
 /// Any shape at all, as `touches` already has to keep the feature away.
-fn any_feature_block<'a>(_: &features::Instance<'a>, _: [i32; 3], _: &Column) -> u16
+fn any_feature_block<'a>(_: &features::Instance<'a>, _: [i32; 3], _: &Column, _: i32) -> u16
 where
     'a: 'a,
 {
@@ -145,8 +145,15 @@ fn in_range(s: &Settings) -> bool {
             .all(|b| b.surface > 0 && b.soil > 0 && b.rock > 0)
 }
 
+fn any_realm() -> Realm {
+    let index: usize = kani::any();
+    kani::assume(index < 4);
+    Realm::ALL[index]
+}
+
 fn any_settings(carvers: Vec<Carver>) -> Settings {
     let biome = || Biome {
+        realm: any_realm(),
         climate: [0.5; 6],
         surface: kani::any(),
         soil: kani::any(),
@@ -173,7 +180,28 @@ fn any_generator(carvers: Vec<Carver>) -> Generator {
     kani::assume(in_range(&settings));
     let seed = kani::any();
     GHOST.seed.set(seed);
-    Generator { seed, settings }
+    Generator {
+        seed,
+        settings,
+        // Only choosing a biome reads them.
+        realms: std::array::from_fn(|_| 0..0),
+    }
+}
+
+fn usual_generator() -> Generator {
+    Generator {
+        seed: 0,
+        settings: Settings::default(),
+        realms: std::array::from_fn(|_| 0..0),
+    }
+}
+
+/// For proofs in which `known_touch` answers for it.
+fn structure_without_parts() -> structures::Instance {
+    structures::Instance {
+        parts: vec![],
+        realm: any_realm(),
+    }
 }
 
 /// Any answer at all, as nothing here depends on it.
@@ -204,15 +232,33 @@ fn any_height() -> i32 {
     y
 }
 
-fn any_column() -> Column {
-    let biome: usize = kani::any();
+fn any_biome() -> usize {
+    let biome = kani::any();
     kani::assume(biome < 2);
+    biome
+}
+
+/// Any biomes and heights that `Generator::column` can give. It keeps the underworld below
+/// the ground. The plugin API keeps islands above the sea. If one lay below, its rock would
+/// have to be another block than the water, which every sensible world has.
+fn any_column(g: &Generator) -> Column {
+    let (height, land) = (any_height(), any_biome());
+    let water = g.settings.biomes[land].water;
+    let underworld = kani::any::<bool>().then(|| (any_height(), any_biome()));
+    kani::assume(underworld.is_none_or(|(roof, _)| roof < height));
+    let island = kani::any::<bool>().then(|| (any_height(), any_height()));
+    let skies = island.map(|_| any_biome());
+    let above_sea = island.is_none_or(|(low, _)| low > g.settings.sea_level);
+    let rock = skies.map(|biome| g.settings.biomes[biome].rock);
+    kani::assume(above_sea || rock != Some(water));
     Column {
-        height: any_height(),
+        height,
         climate: [0.0; 6],
-        weights: vec![],
-        biome,
-        island: kani::any::<bool>().then(|| (any_height(), any_height())),
+        land,
+        sea: kani::any::<bool>().then_some(water),
+        underworld,
+        island,
+        skies,
     }
 }
 
@@ -238,7 +284,6 @@ fn any_feature() -> Feature {
         radius: kani::any(),
         height: kani::any(),
         salt: 1,
-        domain: kani::any(),
         support_depth: kani::any(),
     };
     // As `valid_features` demands.
@@ -248,9 +293,16 @@ fn any_feature() -> Feature {
     feature
 }
 
-fn any_instance(feature: &Feature) -> features::Instance<'_> {
+/// `features::instances_where` is the only place that makes them, and it always takes the
+/// sea level of the world.
+fn any_instance(feature: &Feature, sea_level: i32) -> features::Instance<'_> {
     let anchor = [any_height() * 2, any_height(), any_height() * 2];
-    features::Instance { anchor, feature }
+    features::Instance {
+        anchor,
+        feature,
+        realm: any_realm(),
+        sea_level,
+    }
 }
 
 /// Marks a part. `plain::block` hands parts on without looking inside, so knowing which
@@ -342,10 +394,7 @@ fn joined_columns_agree() {
 #[kani::stub(plain::join, any_join)]
 #[kani::stub(plain::decide, checked_decide)]
 fn every_column_of_a_plain_chunk_counts() {
-    let g = Generator {
-        seed: 0,
-        settings: Settings::default(),
-    };
+    let g = usual_generator();
     let (min, max): ([i32; 3], [i32; 3]) = kani::any();
     GHOST.chunk.set([min, max]);
     // Nothing here reads the columns, so they stay fresh memory. Writing them would cost
@@ -383,7 +432,7 @@ fn known_carved(_: &Generator, p: [i32; 3], surface: i32) -> bool {
 #[kani::unwind(26)]
 #[kani::stub(plain::may_carve, known_carving)]
 #[kani::stub(Generator::carved, known_carved)]
-#[kani::stub(features::Instance::block, any_feature_block)]
+#[kani::stub(features::Instance::sampled_block, any_feature_block)]
 #[kani::stub(structures::Instance::touches, known_touch)]
 fn a_plain_chunk_holds_one_block_everywhere() {
     let g = any_generator(vec![]);
@@ -394,11 +443,11 @@ fn a_plain_chunk_holds_one_block_everywhere() {
     GHOST.carving.set((0, true));
     let area = Area {
         columns: vec![],
-        features: vec![any_instance(&feature)],
+        features: vec![any_instance(&feature, g.settings.sea_level)],
         // `known_touch` answers for it, so it needs no parts.
-        structures: vec![unsafe { std::mem::transmute::<Vec<u64>, structures::Instance>(vec![]) }],
+        structures: vec![structure_without_parts()],
     };
-    let column = any_column();
+    let column = any_column(&g);
     // `Columns.all_count` in Lean gives these two for each column.
     let top = any_height();
     if let Some((filling, own_top)) = plain::part(&g, [min[1], max[1]], &column)
@@ -408,6 +457,12 @@ fn a_plain_chunk_holds_one_block_everywhere() {
         kani::cover!(id == 0, "air");
         kani::cover!(id > 0 && p[1] > column.height, "water or an island");
         kani::cover!(id > 0 && p[1] < column.height, "rock");
+        let deep = column.underworld.is_some_and(|(roof, _)| p[1] <= roof);
+        kani::cover!(deep, "rock of the underworld");
+        kani::cover!(
+            area.features[0].in_water() && Some(id) == column.sea,
+            "an ocean"
+        );
         assert!(!GHOST.structure_touches.get(), "a structure is missing");
         let near = &area.features[0];
         let real = if near.touches(min, max) {
@@ -514,15 +569,12 @@ fn no_carver_is_forgotten() {
 #[kani::unwind(26)]
 #[kani::stub(structures::Instance::touches, known_touch)]
 fn far_structures_change_nothing() {
-    let g = Generator {
-        seed: 0,
-        settings: Settings::default(),
-    };
+    let g = usual_generator();
     let key: [i32; 3] = kani::any();
     kani::assume(check_keys(&[key]).is_ok());
     let (min, max) = corners(key);
     GHOST.chunk.set([min, max]);
-    let instances = [unsafe { std::mem::transmute::<Vec<u64>, structures::Instance>(vec![]) }];
+    let instances = [structure_without_parts()];
     let before: [u8; 8] = kani::any();
     let mut bytes = before;
     assert!(structures::chunk(&instances, min).is_none());
@@ -530,17 +582,60 @@ fn far_structures_change_nothing() {
     assert!(bytes == before, "a structure changed a chunk far away");
 }
 
+/// Whether an offset from the anchor lies in the box around a feature.
+fn in_its_box(f: &Feature, [x, y, z]: [i32; 3]) -> bool {
+    y >= 0 && y < f.height && x >= -f.radius && x <= f.radius && z >= -f.radius && z <= f.radius
+}
+
+/// Any shape in its box, and nothing outside.
+fn any_shape<'a>(instance: &features::Instance<'a>, offset: [i32; 3], _: i32) -> u16
+where
+    'a: 'a,
+{
+    if in_its_box(instance.feature, offset) {
+        kani::any()
+    } else {
+        0
+    }
+}
+
+/// So `any_shape` allows all that the real shapes do.
+#[kani::proof]
+fn a_feature_stays_in_its_box() {
+    let feature = any_feature();
+    let instance = any_instance(&feature, kani::any());
+    let offset: [i32; 3] = kani::any();
+    kani::assume(offset.iter().all(|v| *v >= -5_000_000 && *v <= 5_000_000));
+    kani::assume(!in_its_box(&feature, offset));
+    let cell = kani::any();
+    kani::assume(cell >= 1 && cell <= 16);
+    assert!(instance.shape(offset, cell) == 0, "outside its box");
+}
+
 /// Outside its reach a feature has no blocks, so `touches` may skip it.
 #[kani::proof]
+#[kani::stub(features::Instance::shape, any_shape)]
 fn a_feature_stays_within_its_reach() {
     let feature = any_feature();
-    let instance = any_instance(&feature);
+    let instance = any_instance(&feature, kani::any());
     let (min, max): ([i32; 3], [i32; 3]) = kani::any();
     let p: [i32; 3] = kani::any();
     kani::assume((0..3).all(|i| min[i] <= p[i] && p[i] <= max[i]));
     kani::assume((0..3).all(|i| min[i] >= -2_000_000 && max[i] <= 2_000_000));
+    // Not from `any_column`: a whole world would keep the solver busy for nothing.
+    let column = Column {
+        height: any_height(),
+        climate: [0.0; 6],
+        land: kani::any(),
+        sea: kani::any(),
+        underworld: kani::any(),
+        island: kani::any::<bool>().then(|| (any_height(), any_height())),
+        skies: kani::any(),
+    };
     if !instance.touches(min, max) {
-        assert!(instance.block(p, &any_column()) == 0, "beyond its reach");
+        kani::cover!(true, "a place beyond its reach");
+        let block = instance.sampled_block(p, &column, 1);
+        assert!(block == 0, "beyond its reach");
     }
 }
 

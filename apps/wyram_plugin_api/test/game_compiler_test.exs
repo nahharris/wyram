@@ -23,7 +23,14 @@ defmodule Wyram.Plugin.GameCompilerTest do
       feature = Feature.new!(%{block: Ref.new!("foreign", "stone"), accent: stone})
 
       biome =
-        Biome.new!(%{id: "test", surface: stone, soil: stone, rock: stone, features: [feature]})
+        Biome.new!(%{
+          id: "test",
+          realm: :surface,
+          surface: stone,
+          soil: stone,
+          rock: stone,
+          features: [feature]
+        })
 
       Config.new!(%{
         worldgen: WorldGenConfig.new!(%{biomes: [biome]})

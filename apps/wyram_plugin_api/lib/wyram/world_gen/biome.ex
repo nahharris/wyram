@@ -1,8 +1,27 @@
 defmodule Wyram.WorldGen.Biome do
-  @moduledoc "Public biome data, used by defbiome declarations and game builders. Elevation blends between climate centers; each column takes the materials, features and structures of one biome."
-  alias Wyram.WorldGen.{Feature, Schema, Structure, Weather}
+  @moduledoc """
+  A biome of one realm, used by defbiome declarations and game builders.
+
+  `realm` is `:surface`, `:ocean`, `:underworld` or `:skies`. Each realm picks its biome for a
+  place on its own, so a biome never changes what lies in another realm. Everything else
+  follows the realm:
+
+  | | Surface | Ocean | Underworld | Skies |
+  | --- | --- | --- | --- | --- |
+  | Ground | `surface`, `soil`, `rock` | the same, as the sea floor | `rock` | `surface`, `soil`, `rock` of the islands |
+  | `water` | fills the sea if the world has no ocean biome | fills the sea | none | none |
+  | `features` | on dry land | in the water, on the sea floor | on the floor of caves | on islands |
+  | `structures` | on dry land | on the sea floor | at any depth in the rock | on islands |
+  | `climate` | all axes | all axes | `temperature`, `humidity` | `temperature`, `humidity` |
+
+  `elevation_offset` lifts or lowers the ground of the surface and the ocean, and fades out
+  toward the shore. `weather` and `air` tell what it is like to be there.
+  """
+  alias Wyram.WorldGen.{Air, Feature, Realms, Schema, Structure, Weather}
   @axes [:temperature, :humidity, :continentalness, :erosion, :elevation, :tectonics]
+  @own_axes [:temperature, :humidity]
   defstruct id: nil,
+            realm: nil,
             climate: Map.new(@axes, &{&1, 0.5}),
             surface: nil,
             soil: nil,
@@ -11,35 +30,29 @@ defmodule Wyram.WorldGen.Biome do
             elevation_offset: 0,
             features: [],
             structures: [],
-            weather: %Weather{}
+            weather: %Weather{},
+            air: %Air{}
+
+  @type t :: %__MODULE__{}
 
   def axes, do: @axes
 
   def new!(attrs) do
-    attrs =
-      Map.update(
-        attrs,
-        :climate,
-        Map.new(@axes, &{&1, 0.5}),
-        &Map.merge(Map.new(@axes, fn axis -> {axis, 0.5} end), &1)
-      )
-
-    Schema.new!(__MODULE__, attrs)
+    default = Map.new(@axes, &{&1, 0.5})
+    Schema.new!(__MODULE__, Map.update(attrs, :climate, default, &Map.merge(default, &1)))
   end
 
-  def validate(value) do
-    Schema.result(
-      Schema.complete?(value, __MODULE__) and is_binary(value.id) and
-        byte_size(value.id) in 1..64 and String.valid?(value.id) and valid_climate?(value.climate) and
-        valid_materials?(value) and
-        Schema.integer?(value.elevation_offset, -64, 64) and valid_content?(value)
-    )
-  end
+  def validate(value), do: Schema.result(problem(value) == nil)
 
-  defp valid_content?(value),
-    do:
-      valid_features?(value.features) and valid_structures?(value.structures) and
-        Weather.validate(value.weather) == :ok
+  @doc false
+  def problem(value) do
+    if Schema.complete?(value, __MODULE__) do
+      realm_problem(value) || ground_problem(value) || climate_problem(value) ||
+        content_problem(value)
+    else
+      "fields are missing or unknown"
+    end
+  end
 
   def references(value),
     do:
@@ -50,29 +63,85 @@ defmodule Wyram.WorldGen.Biome do
         &is_nil/1
       )
 
-  defp valid_materials?(value),
-    do:
-      Enum.all?([value.surface, value.soil, value.rock], &Schema.ref?/1) and
-        (is_nil(value.water) or Schema.ref?(value.water))
+  defp realm_problem(%{realm: nil}),
+    do: "it belongs to no realm; set realm: to one of #{realms()}"
 
-  defp valid_climate?(climate) when is_map(climate),
+  defp realm_problem(%{realm: realm}) do
+    unless realm in Realms.names(),
+      do: "unknown realm #{inspect(realm)}; expected one of #{realms()}"
+  end
+
+  defp realms, do: Enum.map_join(Realms.names(), ", ", &inspect/1)
+
+  defp ground_problem(%{realm: realm} = value) do
+    blocks = %{surface: [:surface, :soil, :rock], underworld: [:rock]}
+    needed = Map.get(blocks, realm, blocks.surface) ++ if(realm == :ocean, do: [:water], else: [])
+    useless = [:surface, :soil, :rock, :water] -- needed
+    useless = if realm == :surface, do: useless -- [:water], else: useless
+    missing = Enum.find(needed, &(not Schema.ref?(Map.fetch!(value, &1))))
+    extra = Enum.find(useless, &(Map.fetch!(value, &1) != nil))
+
+    cond do
+      missing -> "a biome of the realm #{inspect(realm)} needs a block for #{missing}:"
+      extra -> "a biome of the realm #{inspect(realm)} has no use for #{extra}:"
+      not (is_nil(value.water) or Schema.ref?(value.water)) -> "water: is not a block"
+      true -> nil
+    end
+  end
+
+  defp climate_problem(value) do
+    cond do
+      not climate?(value.climate) ->
+        "climate: takes numbers from 0 to 1 for #{Enum.join(@axes, ", ")}"
+
+      value.realm in [:underworld, :skies] and
+          Enum.any?(@axes -- @own_axes, &(value.climate[&1] != 0.5)) ->
+        "climate: of the realm #{inspect(value.realm)} has only temperature and humidity"
+
+      not Schema.integer?(value.elevation_offset, -64, 64) ->
+        "elevation_offset: takes whole numbers from -64 to 64"
+
+      value.realm in [:underworld, :skies] and value.elevation_offset != 0 ->
+        "elevation_offset: works only on the surface and in the ocean"
+
+      true ->
+        nil
+    end
+  end
+
+  defp climate?(climate) when is_map(climate),
     do:
       Enum.sort(Map.keys(climate)) == Enum.sort(@axes) and
         Enum.all?(Map.values(climate), &Schema.number?(&1, 0, 1))
 
-  defp valid_climate?(_), do: false
+  defp climate?(_), do: false
 
-  defp valid_features?(features) when is_list(features) and length(features) <= 8,
+  defp content_problem(value) do
+    cond do
+      not content?(value.features, Feature, 8) ->
+        "features: takes up to 8 valid features, each with a salt of its own"
+
+      value.realm == :underworld and Enum.any?(value.features, &(&1.support_depth > 0)) ->
+        "features of the realm :underworld cannot have a support_depth"
+
+      not content?(value.structures, Structure, 4) ->
+        "structures: takes up to 4 valid structures, each with a salt of its own"
+
+      Weather.validate(value.weather) != :ok ->
+        "weather: takes a %Wyram.WorldGen.Weather{}"
+
+      Air.validate(value.air) != :ok ->
+        "air: takes a %Wyram.WorldGen.Air{}"
+
+      true ->
+        nil
+    end
+  end
+
+  defp content?(values, module, most) when is_list(values) and length(values) <= most,
     do:
-      Enum.all?(features, &(Feature.validate(&1) == :ok)) and
-        length(Enum.uniq_by(features, & &1.salt)) == length(features)
+      Enum.all?(values, &(module.validate(&1) == :ok)) and
+        length(Enum.uniq_by(values, & &1.salt)) == length(values)
 
-  defp valid_features?(_), do: false
-
-  defp valid_structures?(structures) when is_list(structures) and length(structures) <= 4,
-    do:
-      Enum.all?(structures, &(Structure.validate(&1) == :ok)) and
-        length(Enum.uniq_by(structures, & &1.salt)) == length(structures)
-
-  defp valid_structures?(_), do: false
+  defp content?(_, _, _), do: false
 end

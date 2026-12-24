@@ -2,7 +2,7 @@ defmodule Wyram.Engine.WorldGenTest do
   use ExUnit.Case, async: true
   alias Wyram.Block.Ref
   alias Wyram.Engine.{Native, WorldGenerator}
-  alias Wyram.WorldGen.{Biome, Config, Part, Structure, Weather}
+  alias Wyram.WorldGen.{Air, Biome, Config, Part, Realms, Structure, Weather}
 
   test "shared native generation preserves seed, datum, finite height and block handles" do
     config = config()
@@ -17,7 +17,7 @@ defmodule Wyram.Engine.WorldGenTest do
     deep = WorldGenerator.chunks(context, for(y <- -63..-10, do: {0, y, 0}))
     assert Enum.any?(deep, fn {_, data} -> data == <<42, 0>> end)
     assert {:ok, columns} = Native.sample_world(context.resource, [{0, 0}, {-4096, 2048}])
-    assert Enum.all?(columns, &(length(&1.climate) == 6 and Enum.sum(&1.weights) == 1.0))
+    assert Enum.all?(columns, &(length(&1.climate) == 6 and &1.land == 0 and &1.roof == nil))
     blocks = %{"game:stone" => 42, "game:water" => 17}
     described = WorldGenerator.describe(config, nil, blocks)
     assert described == WorldGenerator.describe(%{config | seed: 7}, nil, blocks)
@@ -58,7 +58,56 @@ defmodule Wyram.Engine.WorldGenTest do
     assert {:error, _} = Native.structure_anchors(context.resource, {0, 0}, {100_000, 0})
   end
 
-  test "a world keeps the weather of its biomes and older worlds get the usual one" do
+  test "each realm takes the blocks and the air of its own biomes, at heights the game chooses" do
+    names = ~w(land floor deep sky water)
+    blocks = names |> Enum.with_index(1) |> Map.new(fn {name, id} -> {"game:" <> name, id} end)
+    ground = fn name -> Map.new([:surface, :soil, :rock], &{&1, Ref.new!("game", name)}) end
+
+    biomes = [
+      %{id: "a", realm: :skies} |> Map.merge(ground.("sky")),
+      %{id: "b", realm: :underworld, rock: Ref.new!("game", "deep")},
+      %{id: "c", realm: :ocean, water: Ref.new!("game", "water")} |> Map.merge(ground.("floor")),
+      %{id: "d", realm: :surface} |> Map.merge(ground.("land"))
+    ]
+
+    # Each biome has a haze of its own, which tells it apart.
+    biomes =
+      for {biome, i} <- Enum.with_index(biomes, 1), do: Map.put(biome, :air, Air.new!(%{haze: i}))
+
+    realms = Realms.new!(%{skies: {300, 700}, underworld: {-900, -200}})
+    config = Config.new!(%{biomes: Enum.map(biomes, &Biome.new!/1), realms: realms, carvers: []})
+    assert {:ok, context} = WorldGenerator.compile(config, 5, nil, blocks)
+    assert Enum.map(context.air, & &1.haze) == [4.0, 3.0, 2.0, 1.0]
+
+    near = fn y -> Enum.map(Native.air_at(context.resource, {0, y, 0}), &Float.round(&1, 6)) end
+    assert near.(-800) == [0.0, 0.0, 1.0, 0.0]
+    assert near.(600) == [0.0, 0.0, 0.0, 1.0]
+    assert_in_delta Enum.sum(Native.air_at(context.resource, {0, -200, 0})), 1.0, 1.0e-9
+
+    places = for x <- -40..40, z <- -40..40, do: {x * 64, z * 64}
+    {:ok, columns} = places |> Enum.take(4096) |> then(&Native.sample_world(context.resource, &1))
+    places = Enum.zip(places, columns)
+
+    block = fn {{x, z}, _}, y ->
+      [{_, chunk}] =
+        WorldGenerator.chunks(context, [{div(x, 16), Integer.floor_div(y, 16), div(z, 16)}])
+
+      {:ok, id} = Native.read_block(chunk, 0, Integer.mod(y, 16), 0)
+      id
+    end
+
+    land = Enum.find(places, fn {_, column} -> column.height > 20 end)
+    sea = Enum.find(places, fn {_, column} -> column.height < -40 end)
+    island = Enum.find(places, fn {_, column} -> column.island end)
+    assert block.(land, elem(land, 1).height) == 1
+    assert {block.(sea, -1), block.(sea, elem(sea, 1).height)} == {5, 2}
+    for place <- [land, sea], do: assert(block.(place, -700) == 3)
+    {low, top} = elem(island, 1).island
+    assert block.(island, top) == 4
+    assert low >= 300 and top <= 700
+  end
+
+  test "a world keeps the weather of its biomes and simple layers get the usual one" do
     blocks = %{"game:stone" => 42, "game:water" => 17}
     config = config()
     dry = Weather.new!(%{rain: 0, clouds: 0.1, storms: 1, fog: 0.5})
@@ -67,35 +116,9 @@ defmodule Wyram.Engine.WorldGenTest do
     {:ok, context} = WorldGenerator.open(described, 5)
     assert context.weather == [%{clouds: 0.1, rain: 0.0, storms: 1.0, fog: 0.5}]
 
-    old =
-      update_in(described.settings.biomes, fn biomes ->
-        Enum.map(biomes, &Map.delete(&1, :weather))
-      end)
-
     usual = Map.from_struct(%Weather{})
-    assert {:ok, %{weather: [^usual]}} = WorldGenerator.open(old, 5)
     layers = WorldGenerator.describe(nil, [1, 2, 3], blocks)
     assert {:ok, %{weather: [^usual]}} = WorldGenerator.open(layers, 5)
-  end
-
-  test "worlds saved before borders and structures existed keep their terrain" do
-    blocks = %{"game:stone" => 42, "game:water" => 17}
-    [first] = config().biomes
-    second = %{first | id: "game:other", surface: Ref.new!("game", "water")}
-    config = %{config() | biomes: [first, second], borders: nil}
-    described = WorldGenerator.describe(config, nil, blocks)
-
-    old =
-      update_in(described.settings, fn settings ->
-        settings
-        |> Map.delete(:borders)
-        |> Map.update!(:biomes, fn biomes -> Enum.map(biomes, &Map.delete(&1, :structures)) end)
-      end)
-
-    keys = for x <- 0..3, y <- -1..3, do: {x, y, 0}
-    {:ok, before} = WorldGenerator.open(old, 5)
-    {:ok, same} = WorldGenerator.open(described, 5)
-    assert WorldGenerator.chunks(before, keys) == WorldGenerator.chunks(same, keys)
   end
 
   defp config do
@@ -105,6 +128,7 @@ defmodule Wyram.Engine.WorldGenTest do
       biomes: [
         Biome.new!(%{
           id: "wilds",
+          realm: :surface,
           surface: ref,
           soil: ref,
           rock: ref,

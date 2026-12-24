@@ -100,6 +100,52 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     assert {:error, _} = compile_plugin(String.replace(source, biome, biome <> misplaced))
   end
 
+  test "a biome names its realm and brings its own ground, plants, structures, weather and air" do
+    caves = """
+      defbiome Caves, id: "caves" do
+        %{
+          realm: :underworld,
+          climate: %{humidity: 0.9},
+          rock: Forest.Blocks.Moss,
+          features: [%Wyram.WorldGen.Feature{block: Forest.Blocks.Moss, accent: Forest.Blocks.Moss}],
+          weather: %Wyram.WorldGen.Weather{rain: 0},
+          air: %Wyram.WorldGen.Air{haze: 3, color: {200, 120, 90}}
+        }
+      end
+    """
+
+    artifact = content_source() |> with_biome(caves, "Caves") |> compile_plugin!()
+    [_, biome] = artifact.catalog.game.worldgen.biomes
+    assert %{id: "forest:caves", realm: :underworld, surface: nil} = biome
+    assert %{weather: %{rain: 0}, air: %{haze: 3, color: {200, 120, 90}}} = biome
+    assert [%{block: %Ref{local_id: "moss"}}] = biome.features
+  end
+
+  test "a biome without a realm, or in an unknown one, does not compile and says why" do
+    moss = "surface: Forest.Blocks.Moss, soil: Forest.Blocks.Moss, rock: Forest.Blocks.Moss"
+
+    for {fields, message} <- [
+          {moss, "it belongs to no realm; set realm: to one of :surface, :ocean"},
+          {"realm: :sky, " <> moss, "unknown realm :sky; expected one of :surface, :ocean"},
+          {"realm: :ocean, " <> moss, "the realm :ocean needs a block for water:"},
+          {"realm: :underworld, " <> moss, "the realm :underworld has no use for surface:"}
+        ] do
+      biome = "defbiome Other, id: \"other\" do\n%{#{fields}}\nend\n"
+      source = with_biome(content_source(), biome, "Other")
+      assert {:error, [diagnostic]} = compile_plugin(source)
+      assert diagnostic.code == :invalid_content_configuration
+      assert diagnostic.message =~ "Forest.Biomes.Other"
+      assert diagnostic.message =~ message
+      assert diagnostic.source
+    end
+  end
+
+  test "a world without a biome of the surface does not compile" do
+    source = String.replace(content_source(), "realm: :surface", "realm: :skies")
+    assert {:error, [diagnostic]} = compile_plugin(source)
+    assert diagnostic.message =~ "needs a biome of the realm :surface"
+  end
+
   test "catalog and game ownership comes only from the configured application entry" do
     for source <- [
           "defmodule Forest.Catalog do\nuse Wyram.Plugin.Catalog, kind: :block, plugin: Forest\nend",
@@ -396,6 +442,15 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
 
   defp invoke(module, function, args), do: apply(module, function, args)
 
+  defp with_biome(source, biome, name) do
+    source
+    |> String.replace("  defbiome Woodland", biome <> "  defbiome Woodland")
+    |> String.replace(
+      "[Forest.Biomes.Woodland]",
+      "[Forest.Biomes.Woodland, Forest.Biomes.#{name}]"
+    )
+  end
+
   defp content_source do
     """
     defmodule Forest do
@@ -435,7 +490,7 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     defmodule Forest.Biomes do
       use Wyram.Plugin.Catalog, kind: :biome
       defbiome Woodland, id: "woodland" do
-        %{surface: Forest.Blocks.Moss, soil: Forest.Blocks.Moss, rock: Forest.Blocks.Moss}
+        %{realm: :surface, surface: Forest.Blocks.Moss, soil: Forest.Blocks.Moss, rock: Forest.Blocks.Moss}
       end
     end
     defmodule Forest.WorldGen do

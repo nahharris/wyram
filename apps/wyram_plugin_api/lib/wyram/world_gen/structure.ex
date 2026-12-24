@@ -7,6 +7,10 @@ defmodule Wyram.WorldGen.Structure do
   ground around it. Places steeper than `max_slope` (rise over distance) stay empty.
   Structures replace terrain and water, so an `offset` below the ground buries parts
   that can be dug out.
+
+  The realm of the biome decides where they stand: on dry land, on the sea floor or on
+  islands. In the underworld they lie level at any depth, inside the rock and its caves. A
+  large structure may reach into the realm above or below.
   """
   alias Wyram.WorldGen.{Part, Schema}
 
@@ -16,8 +20,7 @@ defmodule Wyram.WorldGen.Structure do
             scale: {1.0, 1.0},
             max_slope: 0.5,
             offset: 0,
-            salt: 1,
-            domain: :surface
+            salt: 1
 
   @type t :: %__MODULE__{}
 
@@ -51,7 +54,7 @@ defmodule Wyram.WorldGen.Structure do
   end
 
   defp valid_placement?(value) do
-    value.domain in [:surface, :island, :seabed] and Schema.integer?(value.spacing, 64, 4096) and
+    Schema.integer?(value.spacing, 64, 4096) and
       Schema.number?(value.density, 0, 1) and Schema.integer?(value.offset, -256, 256) and
       Schema.integer?(value.salt, 0, 4_294_967_295) and valid_scale?(value.scale) and
       Schema.number?(value.max_slope, 0, 1)
