@@ -3,15 +3,16 @@
 # reference engine modules outside the address call graph.
 [output] = System.argv()
 engine = Path.expand("../../apps/wyram_engine/lib/wyram/engine", __DIR__)
-files = ["chunk_data.ex", "chunk_stream.ex", "distant_terrain.ex", "world.ex"]
+files = ["chunk_data.ex", "chunk_stream.ex", "distant_terrain.ex", "region.ex", "world.ex"]
 sources = Enum.map(files, &Path.join(engine, &1))
 
 Code.compiler_options(
   debug_info: true,
   no_warn_undefined: [
+    Wyram.Engine.ClientPort,
+    Wyram.Engine.LiquidSimulation,
     Wyram.Engine.Native,
     Wyram.Engine.PluginManager,
-    Wyram.Engine.Region,
     Wyram.Engine.RegionSave,
     Wyram.Engine.WorldGenerator,
     Wyram.Engine.WorldSave
@@ -21,8 +22,8 @@ Code.compiler_options(
 {:ok, modules, _} =
   Kernel.ParallelCompiler.compile_to_path(sources, output, return_diagnostics: true)
 
-alias Wyram.Engine.{ChunkData, ChunkStream, DistantTerrain, World}
-[ChunkData, ChunkStream, DistantTerrain, World] = Enum.sort(modules)
+alias Wyram.Engine.{ChunkData, ChunkStream, DistantTerrain, Region, World}
+[ChunkData, ChunkStream, DistantTerrain, Region, World] = Enum.sort(modules)
 
 Code.prepend_path(output)
 
@@ -34,6 +35,7 @@ end
 
 roots = [
   {World, :address, 1},
+  {Region, :keep_chunk?, 2},
   {ChunkData, :full, 1},
   {ChunkStream, :box, 4},
   {ChunkStream, :loaded?, 3},
