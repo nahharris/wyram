@@ -108,6 +108,12 @@ the Rust function directly, while correspondence of the two specifications
 is a review obligation. Keep the verification lockfile aligned with the
 native dependencies used by the harness.
 
+The [columns](kani/src/columns.rs) of distant tiles show how to keep such a check
+small. The functions hand their result to a callback, so the harness needs no
+growing list. It follows a single arbitrary height through the call. A loop over
+the height of the world is checked for one arbitrary step, and
+[Runs](lean/Runs.lean) proves by induction what the repeated step gives.
+
 ### Concurrent behavior in TLA+
 
 Put a module and matching configuration in [tla](tla/). The command runs

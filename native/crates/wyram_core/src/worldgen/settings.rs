@@ -105,6 +105,17 @@ pub struct Carver {
     pub max_y: i32,
     pub surface_buffer: i32,
 }
+impl Carver {
+    /// Whether the carver may open a height, if the top of the ground there is `surface`.
+    pub fn reaches(&self, y: i32, surface: i32) -> bool {
+        y >= self.min_y && y <= self.max_y && y <= surface - self.surface_buffer
+    }
+    /// The lowest height that is open too where the carver opens `y`. Rifts are the
+    /// same at every height.
+    pub fn open_down_to(&self, y: i32) -> i32 {
+        if self.kind == 0 { y } else { self.min_y }
+    }
+}
 #[derive(Clone, Debug)]
 pub struct Islands {
     pub field: Field,
@@ -210,7 +221,7 @@ impl Settings {
     pub fn valid(&self) -> bool {
         (-4096..=3584).contains(&self.min_y)
             && self.min_y % 16 == 0
-            && (64..=512).contains(&self.height)
+            && (64..=2048).contains(&self.height)
             && self.height % 16 == 0
             && (self.min_y + 8..=self.min_y + self.height - 8).contains(&self.sea_level)
             && (0..=192).contains(&self.relief)

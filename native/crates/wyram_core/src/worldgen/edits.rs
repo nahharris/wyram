@@ -1,6 +1,6 @@
 //! Shows changes made by players in distant terrain. Saved chunks are compared with
 //! what the generator made, so untouched ground keeps its usual shape around them.
-use super::Generator;
+use super::{Generator, runs::Runs};
 use crate::{CHUNK_SIDE, ChunkData, ChunkError};
 use std::collections::HashMap;
 
@@ -76,17 +76,16 @@ impl Changes {
         }
     }
 
-    /// Changes one column of blocks that starts at height `low`.
-    pub fn apply(&self, place: [i32; 2], low: i32, ids: &mut [u16]) {
+    /// Changes the blocks of one cell.
+    pub fn apply(&self, place: [i32; 2], blocks: &mut Runs) {
         for change in self.0.get(&place).into_iter().flatten() {
-            let id = usize::try_from(change.y - low)
-                .ok()
-                .and_then(|y| ids.get_mut(y));
-            if let Some(id) = id
-                && (change.fills || *id > 0)
-            {
-                *id = change.id;
-            }
+            blocks.change(change.y, change.y, |_, id| {
+                if change.fills || id > 0 {
+                    change.id
+                } else {
+                    id
+                }
+            });
         }
     }
 }

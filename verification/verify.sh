@@ -65,7 +65,7 @@ fetch() {
     lean -o Elixir/Wyram/Engine/World.olean Elixir/Wyram/Engine/World.lean
   )
   cd lean
-  for module in Packed Address; do
+  for module in Packed Address Runs; do
     lean -DwarningAsError=true -o "$scratch/$module.olean" "$module.lean"
   done
   lean -DwarningAsError=true Audit.lean | tee "$scratch/lean.log"
