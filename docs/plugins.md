@@ -182,7 +182,7 @@ These are the built-in abilities:
 | `Wyram.Ability.Slide` | A crouched slide out of a run or a landing | `entry_speed` 6.0 to start one, `friction` 6.0, `exit_speed` 2.0 where it ends |
 | `Wyram.Ability.Roll` | A roll on the ground | `distance` 3.0, `duration` 0.35, `cooldown` 0.8 from one start to the next |
 | `Wyram.Ability.WallSlide` | Slowing a fall against a wall | `speed` 2.0 |
-| `Wyram.Ability.Climb` | Going up to an edge and over it | `height` 3 (1 to 3 blocks), `speed` 6.0, `landing_duration` 0.08 |
+| `Wyram.Ability.Hang` | Grabbing an edge, hanging from it and going over it | `reach` 3 blocks above the ground, and the [settings for hanging](#hanging) |
 | `Wyram.Ability.Fly` | Flying in all directions | `speed` 12.0, `acceleration` 40.0, `landing_speed` 5.0, `landing_duration` 0.08 |
 
 #### Momentum
@@ -206,9 +206,28 @@ A light, nimble creature has high values for all of them. A heavy one that is ha
 
 Your own ability can give a creature any speed up to the limits of its body. `Walk` then lets it fade on the ground and keeps it in the air.
 
+#### Hanging
+
+`Wyram.Ability.Hang` measures its creature: `arms` and `grip` are parts of its body, so the same settings fit a small and a large one. Speeds are in blocks per second.
+
+| Setting | Default | More of it means |
+| --- | --- | --- |
+| `reach` | 3 | Higher edges, measured from the ground the jump started from |
+| `arms` | 1.05 | The hands grab earlier. How far they reach above the feet, as a part of the standing height |
+| `grip` | 0.95 | The creature hangs lower. How far the edge is above the feet, as a part of the height of the standing eyes. Below 1 it sees over the edge |
+| `side_speed` | 1.8 | Moving along the edge is quicker |
+| `pull_speed` | 4.0 | Pulling up from a hang is quicker |
+| `over_speed` | 6.0 | Going over without a stop is quicker |
+| `keep` | 0.8 | Going over without a stop keeps more of the speed the creature came with, from 0 to 1 |
+| `catch_speed` | 20.0 | Hands can stop a faster fall |
+| `leap_speed` | 8.0 | A leap goes further |
+| `leap_height` | 0.6 | A leap goes higher, in blocks, but the feet stay below the edge |
+
+It asks for the [poses](#write-your-own-pose) `:hang`, `:hang_side`, `:pull_up` and `:go_over`. Its module says what each one shows. `plugins/wyram/lib/poses.ex` has them for a dwarf.
+
 #### Choosing abilities
 
-Each module's documentation explains more. A creature that has them all lists them in this order: `Fly`, `Roll`, `WallSlide`, `Climb`, `Jump`, `Crawl`, `Sneak`, `Walk`, `Slide`. Leave out what your creature can't do. `plugins/wyram/lib/characters.ex` declares the player and the companion this way.
+Each module's documentation explains more. A creature that has them all lists them in this order: `Fly`, `Roll`, `WallSlide`, `Hang`, `Jump`, `Crawl`, `Sneak`, `Walk`, `Slide`. Leave out what your creature can't do. `plugins/wyram/lib/characters.ex` declares the player and the companion this way.
 
 A game built with `Wyram.Game.Provider` that lists no `characters` gets `Wyram.Character.Definition.player/1`: a standard body with all of these except `Fly`.
 
@@ -358,7 +377,7 @@ The `poses` say how the gecko looks when an ability asks for one. [Write your ow
 How it works, in the order you would write it:
 
 1. **Settings.** Write each as `name: {default, rule}`. A rule is `{:number, min, max}`, `{:integer, min, max}`, `:boolean` or `{:one_of, values}`. A wrong value fails the build. For a rule about several settings together, write `check/1` and return `:ok` or `{:error, message}`.
-2. **Ask.** `queries/1` returns a map of questions. `Query.sweep/2` asks how far the body can move, and `Query.support/1` whether it would stand on something. Each answer is a `Wyram.Character.Contact` under the same key in `turn.answers`. Check `unavailable`: when it is true, the terrain there isn't loaded.
+2. **Ask.** `queries/1` returns a map of questions. `Query.sweep/2` asks how far the body can move, and `Query.support/1` whether it would stand on something. `size: {radius, height}` asks for a small body in place of its own, for example a hand that feels for an edge. Each answer is a `Wyram.Character.Contact` under the same key in `turn.answers`. Check `unavailable`: when it is true, the terrain there isn't loaded.
 3. **Decide.** `update/1` reads `turn.input` and the answers. `Turn.start/3` starts the action and `Turn.stop/1` ends it. The engine can end it too, so ask `Turn.acting?/1` instead of remembering it. To remember something else, declare `state: %{...}` next to `settings:` and change `turn.state`.
 4. **Move.** `move/1` proposes a velocity in blocks per second with `Turn.move/2`. Never compute a position. `Cling` presses upward and the engine stops the body at the ceiling, and at walls. `Turn.pose/3` names the pose to show; see [below](#write-your-own-pose).
 5. **Look at the arrival.** You only need this for a rule about where the creature ends up. `arrival_queries/1` asks about `turn.arrival.position`, and `arrive/1` refuses the place with `Turn.stay/1` or corrects it with `Turn.redirect/2`. This is why a gecko never crawls off the end of its ceiling.
@@ -366,7 +385,7 @@ How it works, in the order you would write it:
 
 Every callback is optional, and all except the two that ask questions return the turn they got, with changes.
 
-`turn.input` has `forward` and `right` from -1 to 1, the look as `yaw` and `pitch` in radians, and `running`, `jump`, `sneaking`, `crawling`, `climbing` and `rolling` as true or false. A held button stays true, so keep the last value in `state` if you need the moment it is pressed. A yaw of 0 looks toward -z.
+`turn.input` has `forward` and `right` from -1 to 1, the look as `yaw` and `pitch` in radians, and `running`, `jump`, `sneaking`, `crawling` and `rolling` as true or false. A held button stays true, so keep the last value in `state` if you need the moment it is pressed. A yaw of 0 looks toward -z.
 
 Things to know:
 
@@ -638,7 +657,7 @@ An elbow bends with a positive `forward`, and a knee with a negative one. A posi
 | `look` | `:head` | What follows the player's look up and down, on top of the angles: the `:head`, as far as its neck turns, the whole `:body`, or `:none` |
 | `blend` | 0.12 | Seconds in which the body changes into this pose and out of it, from 0.05 to 2 |
 
-**Time.** `Turn.pose/3` starts a pose when its name is new, and the pose goes on while the ability asks for the same name. There are three ways to use it:
+**Time.** `Turn.pose/3` starts a pose when its name is new, and the pose goes on while the ability asks for the same name. There are four ways to use it:
 
 ```elixir
 # As long as it hangs. A held pose or a loop; ask in every step.
@@ -648,11 +667,16 @@ Turn.pose(turn, :hang)
 # stretched to fill the time. Asking like this again starts it from the beginning.
 Turn.pose(turn, :pull_up, seconds: 0.4)
 
+# As far as something else than time says, from 0 to 1. Ask in every step.
+Turn.pose(turn, :lift, part: lifted)
+
 # Another pose for each part of an action. The client blends between them.
 Turn.pose(turn, if(elem(turn.creature.velocity, 1) > 0, do: :leap, else: :dive))
 ```
 
 `Turn.pose(turn, nil)` ends one early. During an action only the ability that owns it chooses the pose. Otherwise the first ability in the creature's list that asks for one does.
+
+**Facing.** A body faces where its creature looks. `Turn.face(turn, yaw)` turns it another way as long as the ability asks for it in every step, for example toward the wall it holds on to. The look stays free, and the head follows it as far as the neck turns.
 
 **Feet that don't slip.** A foot or hand that holds on has to move back as fast as the body moves forward.
 

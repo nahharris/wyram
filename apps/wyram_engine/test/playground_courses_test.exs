@@ -130,6 +130,82 @@ defmodule Wyram.Playground.CoursesTest do
     assert icy * 2 < stone
   end
 
+  test "the shelf of the edge course ends at a post and at a corner" do
+    course = Playground.course("edges")
+    collision = terrain(course)
+    hanging = hang(course, "along", collision)
+    right = steps(hanging, %{Input.idle() | right: 1.0}, 300, collision)
+    left = steps(hanging, %{Input.idle() | right: -1.0}, 300, collision)
+    assert %{kind: :hang} = right.action
+    assert_in_delta elem(right.position, 0), 8 - right.radius, 0.05
+    assert %{kind: :hang} = left.action
+    assert elem(left.position, 0) < 1.0
+  end
+
+  test "a wall and a column of one block are enough to hang from and to stand on" do
+    course = Playground.course("edges")
+    collision = terrain(course)
+
+    for name <- ["thin", "post"] do
+      hanging = hang(course, name, collision)
+      over = until(hanging, %{Input.idle() | forward: 1.0}, collision, & &1.grounded)
+      assert {_, 3.0, z} = steps(over, Input.idle(), 30, collision).position
+      assert z > -1.0 and z < 0.0
+    end
+  end
+
+  test "the roof of the edge course leaves only room to crouch, and none on the right" do
+    course = Playground.course("edges")
+    collision = terrain(course)
+    hanging = hang(course, "roof", collision)
+    up = %{Input.idle() | forward: 1.0}
+    under = until(hanging, up, collision, & &1.grounded)
+    assert {_, 2.0, _} = under.position
+    assert under.posture == :crouch
+
+    aside =
+      until(hanging, %{Input.idle() | right: 1.0}, collision, &(elem(&1.position, 0) > 28.5))
+
+    assert %{posture: :stand, position: {_, 2.0, _}} = until(aside, up, collision, & &1.grounded)
+  end
+
+  test "hands catch the far side of a gap that a jump alone doesn't reach" do
+    course = Playground.course("edges")
+    collision = terrain(course)
+    run = %{Input.idle() | forward: 1.0, running: true}
+
+    for {without, height} <- [{[], 5.0}, {[Hang], 0.0}] do
+      body = %{TestCreature.new(Course.start(course, "catch"), without: without) | grounded: true}
+      running = until(body, run, collision, &(elem(&1.position, 2) < 0.3))
+      jumping = steps(running, %{run | jump: true}, 5, collision)
+      landed = until(jumping, %{run | jump: true}, collision, & &1.grounded)
+      assert elem(landed.position, 1) == height
+    end
+  end
+
+  test "a leap reaches the edge on the other side, but nothing leads up the shaft" do
+    course = Playground.course("edges")
+    collision = terrain(course)
+    look = fn right -> %{Input.idle() | yaw: right * :math.pi() / 2} end
+
+    for x <- [44.5, 54.0] do
+      left = hang(TestCreature.new({x, 0.0, -3.0}), look.(-1), collision)
+      assert elem(left.position, 0) < x
+
+      {_, highest} =
+        Enum.reduce(1..6, {left, 0.0}, fn turn, {body, highest} ->
+          away = look.(if rem(turn, 2) == 1, do: 1, else: -1)
+          before = steps(body, away, 2, collision)
+          leaping = steps(before, %{away | jump: true}, 3, collision)
+          over = until(leaping, %{away | jump: true}, collision, &hanging?/1)
+          assert (elem(over.position, 0) - x) * (elem(body.position, 0) - x) < 0
+          {over, max(highest, elem(over.position, 1))}
+        end)
+
+      assert highest < 3.0
+    end
+  end
+
   test "stepping off a high platform falls its whole height" do
     course = Playground.course("platforms")
     collision = terrain(course)
@@ -178,6 +254,25 @@ defmodule Wyram.Playground.CoursesTest do
       | grounded: true
     }
   end
+
+  # Walks up to the wall that the creature looks at, and jumps up to its edge.
+  defp hang(course, start, collision) when is_binary(start),
+    do: hang(TestCreature.new(Course.start(course, start)), Input.idle(), collision)
+
+  defp hang(body, look, collision) do
+    walk = %{look | forward: 1.0}
+    there = until(%{body | grounded: true}, walk, collision, &hit?/1)
+    hanging = until(there, %{look | jump: true}, collision, &hanging?/1)
+    # Going up or away takes a new press.
+    step(hanging, look, collision)
+  end
+
+  defp hit?(%{contact: %{blocked: {hit_x, _, hit_z}}}), do: hit_x or hit_z
+
+  defp hanging?(body), do: match?(%{kind: :hang, phase: :hold}, body.action)
+
+  defp steps(body, input, count, collision),
+    do: Enum.reduce(1..count, body, fn _, body -> step(body, input, collision) end)
 
   defp step(body, input, collision) do
     {:ok, bodies} = Step.advance([{"player", body, input}], collision)
