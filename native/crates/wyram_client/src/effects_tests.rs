@@ -1,5 +1,7 @@
 use super::*;
+use crate::replica::Shown;
 use serde_json::{Value, json};
+use std::f32::consts::PI;
 
 fn snapshot(changes: &Value) -> Snapshot {
     let mut state = json!({"id":"player","x":0.,"y":1.125,"z":0.,"feet":[0.,0.,0.],"velocity":[0.,0.,0.],
@@ -324,6 +326,78 @@ fn one_setting_turns_everything_off_and_a_teleport_starts_over() {
     assert_eq!(effects.feel().dip, 0.);
     effects.advance(None, None, true, 0.02);
     assert_eq!(effects.feel(), Feel::default());
+}
+
+#[test]
+fn a_long_wild_journey_never_breaks_the_view() {
+    let mut seed = 5_u32;
+    let mut luck = |sides: u32| {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (seed >> 12) % sides
+    };
+    let mut state = snapshot(&json!({}));
+    let mut effects = Effects::default();
+    for _ in 0..300_000 {
+        // Snapshots come more rarely than frames.
+        if luck(3) == 0 {
+            let speed = [0., 5., 30., 1000.][luck(4) as usize];
+            state.velocity = [0; 3].map(|_| speed * (luck(2001) as f32 / 1000. - 1.));
+            state.grounded = luck(2) == 0;
+            state.transition = if luck(5) == 0 { "bounce" } else { "" }.into();
+            state.mode = if luck(2) == 0 { "swing" } else { "walk" }.into();
+            state.yaw = luck(6284) as f32 / 1000.;
+            // Sometimes the hook is right at the eyes.
+            let far = [0., 1., 40.][luck(3) as usize];
+            let hook =
+                [state.x, state.y, state.z].map(|v| v + far * (luck(201) as f32 / 100. - 1.));
+            let rope = json!({"state":"attached","hook":hook,"way":[0.,1.,0.],"length":far});
+            let kind = "rope".into();
+            state.shown = vec![Shown { kind, data: rope }];
+        }
+        let stride = (luck(2) == 0).then(|| luck(1000) as f32 / 1000.);
+        let seconds = [0., 1e-6, 0.002, 0.016, 0.1, 9.][luck(6) as usize];
+        effects.advance(Some(&state), stride, true, seconds);
+        let feel = effects.feel();
+        assert!(
+            (-1e-3..=LOWEST * state.eye_height).contains(&feel.dip),
+            "{feel:?}"
+        );
+        assert!((0. ..=BOB).contains(&feel.bob[0]) && feel.bob[1].abs() <= SWAY);
+        assert!((1. ..=1. + WIDER).contains(&feel.zoom) && (1. ..=1.2).contains(&feel.back));
+        assert!((0. ..=1.).contains(&feel.lines) && (0. ..512.).contains(&feel.travelled));
+        assert!(feel.way.is_finite() && feel.way.length() < 1.001);
+        assert!(feel.lean.y == 0. && feel.lean.length() <= LEAN + HANDED + 1e-6);
+        let (turn, pitch) = (
+            luck(6284) as f32 / 1000.,
+            luck(3141) as f32 / 1000. - PI / 2.,
+        );
+        let ahead = Vec3::new(
+            turn.sin() * pitch.cos(),
+            pitch.sin(),
+            -turn.cos() * pitch.cos(),
+        );
+        let up = feel.up(ahead);
+        let leaned = up.dot(ahead.cross(Vec3::Y).normalize_or(Vec3::X)).abs();
+        assert!(
+            feel.lean == Vec3::ZERO || (up.length() - 1.).abs() < 1e-4,
+            "{up}"
+        );
+        assert!(
+            feel.lean == Vec3::ZERO || up.dot(ahead).abs() < 1e-4,
+            "{up}"
+        );
+        assert!(leaned <= FURTHEST, "{leaned}");
+        assert!((70. ..=WIDEST).contains(&(feel.field_of_view(70.) + 1e-3)));
+    }
+}
+
+#[test]
+fn effects_that_are_off_leave_every_field_of_view_alone() {
+    for tenths in 100..=1700 {
+        let degrees = tenths as f32 / 10.;
+        let seen = Feel::default().field_of_view(degrees);
+        assert!((seen - degrees).abs() < 1e-3, "{degrees} became {seen}");
+    }
 }
 
 /// Someone on a tight rope to a hook this far to the right, up and ahead of the eyes.

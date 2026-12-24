@@ -8,6 +8,8 @@ import Rise
 import Climb
 import Trace
 import Bounce
+import Sweep
+import Ray
 import Swing
 import Rope
 import Hold
@@ -25,6 +27,10 @@ run_cmd do
                ``Rise.leap, ``Rise.highest, ``Climb.lift, ``Climb.climb, ``Climb.ease,
                ``Trace.always, ``Trace.reach, ``Trace.reached,
                ``Bounce.boosted, ``Bounce.fall, ``Bounce.side, ``Bounce.ends,
+               ``Sweep.sweepStaysOutside, ``Sweep.neverPasses, ``Sweep.everyCellIsLookedAt,
+               ``Sweep.stoppedByABlock, ``Sweep.oneBlockDecides, ``Sweep.numbersFit,
+               ``Sweep.roundingExists, ``Ray.firstBlock, ``Ray.timesGrow, ``Ray.roomIsEnough,
+               ``Ray.anExample,
                ``Swing.flight, ``Swing.place, ``Swing.along, ``Swing.caught, ``Swing.around,
                ``Swing.atMost_le, ``Swing.step, ``Swing.pump, ``Swing.pumped,
                ``Swing.swinging, ``Swing.pumping,

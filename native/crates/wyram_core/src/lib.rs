@@ -1,6 +1,7 @@
 pub mod batch;
 pub mod collision;
 pub mod immersion;
+pub mod span;
 pub mod worldgen;
 pub use collision::{Hit, PackedWorld, Ray, Side, Touch, ray};
 
@@ -121,3 +122,6 @@ mod tests {
 #[cfg(test)]
 #[path = "collision_tests.rs"]
 mod collision_tests;
+
+#[cfg(test)]
+mod oracle_tests;

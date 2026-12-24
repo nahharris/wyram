@@ -149,6 +149,24 @@ fn the_block_covered_the_most_is_the_one_touched_and_the_lowest_of_equal_ones() 
 }
 
 #[test]
+fn a_block_that_the_body_has_left_is_not_the_one_touched() {
+    let mut data = chunks();
+    let chunk = data.iter_mut().find(|(key, _)| *key == [0, 0, 0]).unwrap();
+    chunk.1 = crate::write_block(&chunk.1, 1, 0, 2, 11).unwrap();
+    chunk.1 = crate::write_block(&chunk.1, 2, 0, 2, 21).unwrap();
+    let world = PackedWorld::new(data.iter().map(|(key, bytes)| (*key, bytes.as_slice()))).unwrap();
+    // It walks along the edge of two blocks from the first to the second, and only a hair of it is
+    // over them. It ends up on the second one alone.
+    let edge = world
+        .sweep([1.9, 1.2, 3.28 - 1e-7], [0.4, -1.0, 0.0], 0.28, 1.8)
+        .unwrap();
+    assert!((edge.position[1] - 1.0).abs() < 1e-8);
+    let ground = edge.touched[1].unwrap();
+    assert_eq!((ground.block, ground.side), (21, Side::Top));
+    assert!(ground.area > 0.0);
+}
+
+#[test]
 fn a_ray_stops_at_the_side_it_meets_first() {
     let mut data = chunks();
     let chunk = data.iter_mut().find(|(key, _)| *key == [0, 0, 0]).unwrap();
