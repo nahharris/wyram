@@ -24,6 +24,8 @@ struct Gait {
     lift: f32,
     /// Below this many cycles a second, a slower character takes shorter steps instead.
     cadence: f32,
+    /// Above this many, a faster character leaps farther instead of moving its legs faster.
+    quickest: f32,
     /// How far the body leans forward, and turns with the arms.
     lean: f32,
     twist: f32,
@@ -42,6 +44,7 @@ const WALK: Gait = Gait {
     heel: 0.75,
     lift: 0.3,
     cadence: 2.5,
+    quickest: 4.4,
     lean: 0.08,
     twist: 0.1,
     arm: 0.05,
@@ -58,6 +61,7 @@ const RUN: Gait = Gait {
     heel: 0.95,
     lift: 0.6,
     cadence: 2.5,
+    quickest: 4.4,
     lean: 0.26,
     twist: 0.16,
     arm: -0.1,
@@ -74,6 +78,7 @@ const SNEAK: Gait = Gait {
     heel: 0.3,
     lift: 0.22,
     cadence: 1.6,
+    quickest: 4.4,
     lean: 0.5,
     twist: 0.06,
     arm: 0.2,
@@ -221,6 +226,17 @@ impl Leg {
     }
 }
 
+/// How the legs move at one speed.
+struct Pace {
+    /// How far the body travels in one cycle, and how full its steps are.
+    stride: f32,
+    fullness: f32,
+    /// As in `Gait`, for this speed.
+    duty: f32,
+    /// How many times as long its strides are as the legs alone could make them.
+    leap: f32,
+}
+
 pub struct Body<'a> {
     rig: &'a Rig,
     legs: [Option<Leg>; 2],
@@ -260,25 +276,32 @@ impl<'a> Body<'a> {
             ]
         })
     }
-    /// How far the body travels in one cycle, and how full its steps are at this speed.
-    fn pace(&self, clip: Clip, forward: f32, speed: f32) -> (f32, f32) {
-        let (stride, cadence) = if clip == Clip::Crawl {
+    fn pace(&self, clip: Clip, forward: f32, speed: f32) -> Pace {
+        let (stride, cadence, quickest, duty) = if clip == Clip::Crawl {
             let thigh = self.legs.iter().flatten().map(|leg| leg.upper.length());
             let thigh = thigh.reduce(f32::min).unwrap_or(self.leg_length() * 0.5);
-            (4. * thigh * CRAWL.sin(), 1.)
+            (4. * thigh * CRAWL.sin(), 1., f32::INFINITY, 0.5)
         } else {
             let gait = gait(clip);
             let [front, back] = self.step(gait, forward);
-            ((front + back) / gait.duty, gait.cadence)
+            let stride = (front + back) / gait.duty;
+            (stride, gait.cadence, gait.quickest, gait.duty)
         };
         let stride = stride.max(0.01);
         let fullness = (speed / (stride * cadence)).clamp(0., 1.);
-        (stride * fullness, fullness)
+        // A foot stands no farther than the leg reaches, so a longer leap is one with less of it.
+        let leap = (speed / (stride * quickest)).max(1.);
+        Pace {
+            stride: stride * fullness * leap,
+            fullness,
+            duty: duty / leap,
+            leap,
+        }
     }
     /// How far the character travels in one cycle of its legs, in units of the model.
     pub fn stride(&self, clip: Clip, state: &Snapshot) -> f32 {
         let path = Path::of(self.rig, state);
-        self.pace(clip, path.forward(), path.speed).0
+        self.pace(clip, path.forward(), path.speed).stride
     }
     pub fn pose(&self, state: &Snapshot, clip: Clip, phase: f32, time: f64, falling: f32) -> Pose {
         let mut figure = Figure {
@@ -450,21 +473,26 @@ impl Figure<'_> {
         let gait = gait(clip);
         let path = Path::of(self.body.rig, state);
         let forward = path.forward();
-        let (_, fullness) = self.body.pace(clip, forward, path.speed);
+        let Pace {
+            fullness,
+            duty,
+            leap,
+            ..
+        } = self.body.pace(clip, forward, path.speed);
         let hips = Quat::IDENTITY.slerp(path.hips, fullness);
         self.root(hips, Vec3::ZERO);
         let way = hips.inverse() * path.hips * path.way;
         let [front, back] = self.body.step(gait, forward).map(|reach| reach * fullness);
         let length = self.body.leg_length();
         let cycle = phase / TAU;
-        let bounce = (2. * TAU * (cycle - gait.duty * 0.5)).cos() * fullness;
+        let bounce = (2. * TAU * (cycle - duty * 0.5)).cos() * fullness;
         let sink = length * (gait.sink + gait.bounce * bounce);
         self.seat = length * gait.seat;
         let mut lift = f32::INFINITY;
         for (side, leg) in self.body.legs.iter().enumerate() {
             let Some(leg) = leg else { continue };
             let cycle = (cycle + side as f32 * 0.5).fract();
-            let mut step = tread(cycle, gait.duty, front, back);
+            let mut step = tread(cycle, duty, front, back);
             step.seat = length * gait.seat;
             step.up *= length * gait.lift * fullness;
             step.heel *= gait.heel * fullness * forward;
@@ -479,6 +507,7 @@ impl Figure<'_> {
         let swing = (TAU * (cycle + 0.04)).cos() * fullness * forward;
         let twist = Quat::from_rotation_y(-gait.twist * swing * self.side("right_leg"));
         let lean = gait.lean
+            * (2. - 1. / leap)
             * if clip == Clip::Sneak {
                 1.
             } else {
@@ -541,7 +570,7 @@ impl Figure<'_> {
     }
     fn crawl(&mut self, state: &Snapshot, phase: f32) {
         let path = Path::of(self.body.rig, state);
-        let (_, fullness) = self.body.pace(Clip::Crawl, path.forward(), path.speed);
+        let Pace { fullness, .. } = self.body.pace(Clip::Crawl, path.forward(), path.speed);
         let middle = Vec3::Y * self.body.rig.source.base_height * 0.5;
         self.root(pitch(-1.45), middle);
         let step = |half: f32| {
