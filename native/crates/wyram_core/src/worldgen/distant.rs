@@ -3,7 +3,7 @@
 //! leaves out caves that do not reach the surface.
 use super::edits::{Changes, Edit};
 use super::runs::{Run, Runs};
-use super::{Generator, features, solid_below, structures};
+use super::{Generator, Realm, features, solid_below, structures};
 
 /// Cells along each side of a tile.
 pub const TILE_CELLS: i32 = 32;
@@ -30,7 +30,8 @@ impl Generator {
         let changes = Changes::new(self, cell, reach, edits)?;
         let min = [sample(0, 0), low, sample(1, 0)];
         let max = [sample(0, SIDE - 1), high, sample(1, SIDE - 1)];
-        let features = features::instances(self, min, max);
+        // Caves are left out, and their plants with them, unless they open the surface.
+        let features = features::instances_where(self, min, max, |r| r != Realm::Underworld);
         let structures = structures::instances(self, min, max);
         let mut bytes = (low as i16).to_le_bytes().to_vec();
         let open = |id| id == 0 || self.settings.biomes.iter().any(|b| b.water == id);
@@ -68,14 +69,21 @@ impl Generator {
         blocks.restart(self.bounds().0);
         self.layers(&column)
             .runs([ground, island], |top, id| blocks.push(top, id));
-        for instance in features {
+        let deep = match column.underworld {
+            Some((roof, _)) if ground < roof => {
+                features::instances_where(self, [x, ground, z], [x, roof, z], |r| {
+                    r == Realm::Underworld
+                })
+            }
+            _ => vec![],
+        };
+        for instance in features.iter().chain(&deep) {
             let (f, [ax, ay, az]) = (instance.feature, instance.anchor);
             if (x - ax).abs() > f.radius || (z - az).abs() > f.radius {
                 continue;
             }
-            blocks.change(ay - f.support_depth, ay + f.height - 1, |y, id| match id {
-                0 => instance.sampled_block([x, y, z], &column, cell),
-                _ => id,
+            blocks.change(ay - f.support_depth, ay + f.height - 1, |y, id| {
+                instance.grown(id, [x, y, z], &column, cell)
             });
         }
     }

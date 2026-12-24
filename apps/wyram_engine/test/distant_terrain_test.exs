@@ -154,6 +154,7 @@ defmodule Wyram.Engine.DistantTerrainTest do
         biomes: [
           Biome.new!(%{
             id: "game:wilds",
+            realm: :surface,
             surface: Ref.new!("game", "stone"),
             soil: Ref.new!("game", "stone"),
             rock: Ref.new!("game", "stone")

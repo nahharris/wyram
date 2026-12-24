@@ -14,6 +14,7 @@ defmodule Wyram.Engine.WorldSaveTest do
     biome =
       Biome.new!(%{
         id: "wilds",
+        realm: :surface,
         surface: stone,
         soil: stone,
         rock: stone,
@@ -119,6 +120,22 @@ defmodule Wyram.Engine.WorldSaveTest do
     assert log =~ "512 blocks tall"
     assert File.read!(Path.join(dir, "default/world.json")) == saved
     assert File.ls!(dir) == ["default"]
+  end
+
+  test "a world from before the realms stays as it is, and the player is told why", %{
+    tmp_dir: dir
+  } do
+    metadata = WorldSave.new(registry(), 1)
+    generator = %{metadata.generator | algorithm: "density-3"}
+    :ok = WorldSave.write(Path.join(dir, "default"), %{metadata | generator: generator})
+    saved = File.read!(Path.join(dir, "default/world.json"))
+
+    {result, _} = with_log(fn -> WorldSave.select(dir, "default", build(registry())) end)
+    assert {:ok, _, %{name: "default-2", metadata: nil} = world} = result
+    assert [notice] = WorldSave.notices(world)
+    assert notice =~ "older version, before the ocean, the underworld and the skies"
+    assert notice =~ "It is unchanged. You play in \"default-2\"."
+    assert File.read!(Path.join(dir, "default/world.json")) == saved
   end
 
   test "nothing is said about a world that opens", %{tmp_dir: dir} do

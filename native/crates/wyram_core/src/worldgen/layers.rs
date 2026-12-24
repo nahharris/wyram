@@ -1,21 +1,44 @@
-//! What fills one column of the world before plants and structures: ground, an island,
-//! water and air. It depends only on a few heights, so it can be proven to be right.
+//! What fills one column of the world before plants and structures: the underworld, the
+//! ground, an island, water and air. It depends only on a few heights, so it can be
+//! proven to be right.
 
 /// How far the surface block and soil reach down from the top of the ground.
 pub(super) const SOIL_DEPTH: i32 = 4;
+
+/// Solid ground up to its top block, in the layers of one biome.
+#[derive(Clone, Copy, Debug)]
+pub struct Ground {
+    pub top: i32,
+    pub surface: u16,
+    pub soil: u16,
+    pub rock: u16,
+}
+impl Ground {
+    fn block(&self, y: i32) -> u16 {
+        if y == self.top {
+            self.surface
+        } else if y > self.top - SOIL_DEPTH {
+            self.soil
+        } else {
+            self.rock
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct Layers {
     /// The lowest and highest height of the world.
     pub bounds: (i32, i32),
     pub sea_level: i32,
-    /// The top of the ground.
-    pub ground: i32,
-    /// Bottom and top of a floating island. The ground hides what lies below its top.
-    pub island: Option<(i32, i32)>,
-    pub surface: u16,
-    pub soil: u16,
-    pub rock: u16,
+    /// The highest block of the underworld, below the top of the ground. It lies below the
+    /// world if there is no underworld.
+    pub roof: i32,
+    /// The rock of the underworld.
+    pub deep: u16,
+    /// The ground of the surface or of the ocean.
+    pub ground: Ground,
+    /// A floating island and its lowest block. The ground hides what lies below its top.
+    pub island: Option<(i32, Ground)>,
     pub water: u16,
 }
 
@@ -25,31 +48,35 @@ impl Layers {
         if y < self.bounds.0 || y > self.bounds.1 {
             return None;
         }
-        let top = if y <= self.ground {
+        if y <= self.roof {
+            return Some((self.deep, Some(self.ground.top)));
+        }
+        let ground = if y <= self.ground.top {
             Some(self.ground)
         } else {
             self.island
-                .filter(|(bottom, top)| y >= *bottom && y <= *top)
-                .map(|(_, top)| top)
+                .filter(|(bottom, ground)| y >= *bottom && y <= ground.top)
+                .map(|(_, ground)| ground)
         };
-        let id = match top {
-            Some(top) if y == top && top >= self.sea_level => self.surface,
-            Some(top) if y > top - SOIL_DEPTH => self.soil,
-            Some(_) => self.rock,
-            None if y <= self.sea_level => self.water,
-            None => return None,
-        };
-        Some((id, top))
+        match ground {
+            Some(ground) => Some((ground.block(y), Some(ground.top))),
+            None if y <= self.sea_level => Some((self.water, None)),
+            None => None,
+        }
     }
 
     /// The last height of every run of equal blocks that `block` gives, in any order.
     /// `runs` asks for no other heights, so each border in `block` must be here.
-    fn tops(&self) -> [i32; 9] {
-        let (bottom, top) = self.island.unwrap_or((self.ground, self.ground));
+    fn tops(&self) -> [i32; 10] {
+        let ground = self.ground.top;
+        let (bottom, top) = self
+            .island
+            .map_or((ground, ground), |(bottom, ground)| (bottom, ground.top));
         [
-            self.ground - SOIL_DEPTH,
-            self.ground - 1,
-            self.ground,
+            self.roof,
+            ground - SOIL_DEPTH,
+            ground - 1,
+            ground,
             bottom - 1,
             top - SOIL_DEPTH,
             top - 1,
@@ -78,7 +105,7 @@ impl Layers {
     /// The block at `y` after carving, or 0 for air.
     pub fn carved_block(&self, floors: [i32; 2], y: i32) -> u16 {
         match self.block(y) {
-            Some((_, Some(_))) if y > floors[usize::from(y > self.ground)] => 0,
+            Some((_, Some(_))) if y > floors[usize::from(y > self.ground.top)] => 0,
             Some((id, _)) => id,
             None => 0,
         }

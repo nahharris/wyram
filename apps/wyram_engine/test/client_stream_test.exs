@@ -4,12 +4,12 @@ defmodule Wyram.Engine.ClientStreamTest do
 
   test "the player passes time and chooses the weather within limits" do
     port = make_ref()
-    state = %{port: port, player: %{x: 1.5, z: -2.5}}
+    state = %{port: port, player: %{x: 1.5, y: 70.0, z: -2.5}}
 
     ask = fn packet ->
       data = {:data, Jason.encode!(packet)}
       assert {:noreply, ^state} = ClientPort.handle_info({port, data}, state)
-      Sky.at({0, 0})
+      Sky.at({0, 0, 0})
     end
 
     :ok = Sky.set_hour(6)
