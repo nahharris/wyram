@@ -325,3 +325,45 @@ fn one_setting_turns_everything_off_and_a_teleport_starts_over() {
     effects.advance(None, None, true, 0.02);
     assert_eq!(effects.feel(), Feel::default());
 }
+
+#[test]
+fn a_long_wild_journey_never_breaks_the_view() {
+    let mut seed = 5_u32;
+    let mut luck = |sides: u32| {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (seed >> 12) % sides
+    };
+    let mut state = snapshot(&json!({}));
+    let mut effects = Effects::default();
+    for _ in 0..300_000 {
+        // Snapshots come more rarely than frames.
+        if luck(3) == 0 {
+            let speed = [0., 5., 30., 1000.][luck(4) as usize];
+            state.velocity = [0; 3].map(|_| speed * (luck(2001) as f32 / 1000. - 1.));
+            state.grounded = luck(2) == 0;
+            state.transition = if luck(5) == 0 { "bounce" } else { "" }.into();
+        }
+        let stride = (luck(2) == 0).then(|| luck(1000) as f32 / 1000.);
+        let seconds = [0., 1e-6, 0.002, 0.016, 0.1, 9.][luck(6) as usize];
+        effects.advance(Some(&state), stride, true, seconds);
+        let feel = effects.feel();
+        assert!(
+            (-1e-3..=LOWEST * state.eye_height).contains(&feel.dip),
+            "{feel:?}"
+        );
+        assert!((0. ..=BOB).contains(&feel.bob[0]) && feel.bob[1].abs() <= SWAY);
+        assert!((1. ..=1. + WIDER).contains(&feel.zoom) && (1. ..=1.2).contains(&feel.back));
+        assert!((0. ..=1.).contains(&feel.lines) && (0. ..512.).contains(&feel.travelled));
+        assert!(feel.way.is_finite() && feel.way.length() < 1.001);
+        assert!((70. ..=WIDEST).contains(&(feel.field_of_view(70.) + 1e-3)));
+    }
+}
+
+#[test]
+fn effects_that_are_off_leave_every_field_of_view_alone() {
+    for tenths in 100..=1700 {
+        let degrees = tenths as f32 / 10.;
+        let seen = Feel::default().field_of_view(degrees);
+        assert!((seen - degrees).abs() < 1e-3, "{degrees} became {seen}");
+    }
+}
