@@ -129,6 +129,9 @@ fn the_sampled_column_protects_its_own_bands() {
     std::mem::forget((g, blocks));
 }
 
+#[path = "height.rs"]
+mod height;
+
 /// `Noise.slack` in Lean, 2^-35.
 const SLACK: f64 = 1.0 / 34_359_738_368.0;
 
@@ -290,19 +293,15 @@ fn any_settings(carvers: Vec<Carver>) -> Settings {
         rooms: None,
         cover: vec![],
     };
-    let mut settings = Settings::default();
-    settings.min_y = kani::any();
-    settings.height = kani::any();
-    settings.sea_level = kani::any();
-    settings.carvers = carvers;
-    settings.islands = None;
-    // The default biomes never enter the check. Avoid unwinding destructors
-    // for their nested lists of structures, poses and parts.
-    std::mem::forget(std::mem::replace(
-        &mut settings.biomes,
-        vec![biome(), biome()],
-    ));
-    settings
+    Settings {
+        min_y: kani::any(),
+        height: kani::any(),
+        sea_level: kani::any(),
+        carvers,
+        islands: None,
+        biomes: vec![biome(), biome()],
+        ..without_biomes()
+    }
 }
 
 /// Any world with two biomes. Settings that nothing here reads keep their defaults.
@@ -318,6 +317,14 @@ fn any_generator(carvers: Vec<Carver>) -> Generator {
         realms: std::array::from_fn(|_| 0..0),
         populations: vec![],
     }
+}
+
+/// The default settings for proofs that bring their own biomes. Those of the default are
+/// never destroyed, as Kani would follow the lists in each of their structures.
+pub fn without_biomes() -> Settings {
+    let mut settings = Settings::default();
+    std::mem::forget(std::mem::take(&mut settings.biomes));
+    settings
 }
 
 fn usual_generator() -> Generator {
@@ -338,19 +345,19 @@ fn structure_without_parts() -> structures::Instance {
     }
 }
 
-/// Any answer at all, as nothing here depends on it.
-fn any_verdict(_: &Structure) -> bool {
+// Neither biome details nor the structure index can change carver limits or materials.
+fn any_verdict(_: &Biome, _: Option<&Caverns>) -> bool {
     kani::any()
 }
-fn any_verdicts(_: &[Feature]) -> bool {
-    kani::any()
+fn no_populations(_: &[Biome]) -> Vec<structures::Population> {
+    vec![]
 }
 
 /// So `any_generator` leaves out no world that the game can have.
 #[kani::proof]
 #[kani::unwind(7)]
-#[kani::stub(settings::Structure::valid, any_verdict)]
-#[kani::stub(settings::valid_features, any_verdicts)]
+#[kani::stub(settings::valid_content, any_verdict)]
+#[kani::stub(structures::populations, no_populations)]
 fn accepted_settings_are_in_range() {
     if let Ok(g) = Generator::new(kani::any(), any_settings(vec![any_carver(0)])) {
         kani::cover!(true, "some settings are accepted");
@@ -632,9 +639,31 @@ fn plain_rock_agrees_with_every_layer() {
     std::mem::forget((g, column));
 }
 
+// With no cover rules, cover_depth takes its default of zero and covered
+// finds no replacement. Fail if a biome in this harness gains a rule.
+fn empty_cover_depth(g: &Generator) -> i32 {
+    assert!(g.settings.biomes.iter().all(|b| b.cover.is_empty()));
+    0
+}
+
+fn uncovered_rock(g: &Generator, _: [i32; 3], rock: u16, _: &Column) -> u16 {
+    empty_cover_depth(g);
+    rock
+}
+
+// The test point is outside the box. Even entering the shard calculation is a bug.
+fn no_cluster<'a>(_: &features::Instance<'a>, _: [i32; 3]) -> u16
+where
+    'a: 'a,
+{
+    unreachable!("computed a crystal outside its box")
+}
+
 /// Every place in a plain chunk holds its block, whichever column it is in.
 #[kani::proof]
 #[kani::unwind(26)]
+#[kani::stub(Generator::covered, uncovered_rock)]
+#[kani::stub(Generator::cover_depth, empty_cover_depth)]
 #[kani::stub(plain::may_carve, known_carving)]
 #[kani::stub(Generator::carved, known_carved)]
 #[kani::stub(features::Instance::sampled_block, any_feature_block)]
@@ -785,6 +814,7 @@ fn far_structures_change_nothing() {
     assert!(structures::chunk(&instances, min).is_none());
     g.add_structures(&mut bytes, &instances, min);
     assert!(bytes == before, "a structure changed a chunk far away");
+    std::mem::forget((g, instances));
 }
 
 /// Whether an offset from the anchor lies in the box around a feature.
@@ -806,6 +836,7 @@ where
 
 /// So `any_shape` allows all that the real shapes do.
 #[kani::proof]
+#[kani::stub(features::Instance::cluster, no_cluster)]
 fn a_feature_stays_in_its_box() {
     let feature = any_feature();
     let instance = any_instance(&feature, kani::any());
