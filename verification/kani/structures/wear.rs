@@ -83,11 +83,34 @@ fn observe(part: &Placed, p: [i32; 3], _: f64, wear: Wear) -> bool {
     part.along[2] == 1.0
 }
 
+fn corner_bounds(p: [i32; 3]) -> Bounds {
+    Bounds {
+        low: p.map(f64::from),
+        high: p.map(|v| f64::from(v) + 1.0),
+    }
+}
+
+// Keep symbolic floats out of three nested loops. The following proof
+// establishes this exact replacement for the box in the reader check.
+fn corner(_: &Bounds, _: [i32; 3]) -> ([i32; 3], [i32; 3]) {
+    ([15; 3], [15; 3])
+}
+
+#[kani::proof]
+fn the_last_block_has_one_visit() {
+    let p = [coordinate(), coordinate(), coordinate()];
+    let origin = p.map(|v| v - 15);
+    let bounds = corner_bounds(p);
+    assert!(bounds.touches(origin, p));
+    assert!(bounds.in_chunk(origin) == corner(&bounds, origin));
+}
+
 /// Observe one point at the far corner of a chunk and at the top of a
 /// two-block column. The cell width may differ. The wear key may not.
 #[kani::proof]
 #[kani::unwind(8)]
 #[kani::stub(Placed::reaches, observe)]
+#[kani::stub(Bounds::in_chunk, corner)]
 fn all_three_readers_use_the_same_wear_key() {
     let wear = Wear {
         seed: kani::any(),
@@ -105,10 +128,7 @@ fn all_three_readers_use_the_same_wear_key() {
         wear.amount,
         if hit { 1.0 } else { 0.0 },
     ];
-    part.bounds = Bounds {
-        low: part.from,
-        high: part.from.map(|v| v + 1.0),
-    };
+    part.bounds = corner_bounds(p);
     let instances = [Instance {
         parts: vec![part],
         realm: Realm::Surface,
