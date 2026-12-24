@@ -143,3 +143,40 @@ fn a_released_tile_leaves_no_hole() {
     }
     assert!(!before || !column.in_view || column.draws(layer), "hole");
 }
+
+/// A tile that counts as hidden in a column has no face that would be drawn there. Such a
+/// tile is not drawn at all, so one more face would be a hole. And a tile that is not
+/// hidden has such a face, so nothing is drawn in vain.
+#[kani::proof]
+fn a_hidden_tile_has_no_face_that_would_be_drawn() {
+    let [faces, marks]: [u128; 2] = kani::any();
+    let layer: i32 = kani::any();
+    let drawn = faces & bit(layer) != 0 && marks & bit(layer) == 0;
+    kani::cover!(is_hidden(faces, marks) && faces != 0);
+    if is_hidden(faces, marks) {
+        assert!(!drawn, "a face in an open place is skipped");
+    } else {
+        let open = (faces & !marks).trailing_zeros() as i32;
+        assert!(faces & bit(open) != 0 && marks & bit(open) == 0, "no face");
+    }
+}
+
+/// Each column under a tile keeps its faces in a place of its own, in rows along X.
+#[kani::proof]
+fn each_column_of_a_tile_keeps_its_own_faces() {
+    let [a, b] = [(); 2].map(|_| [position(), position()]);
+    // One after the other, because dividing by a known number is much easier to check.
+    for number in 1..=4 {
+        let key = tile(number, a);
+        let wide = span(key[0], 0).len();
+        let here = within(key, a);
+        assert!(here < wide * wide, "outside the tile");
+        if tile(number, b) == key {
+            let there = within(key, b);
+            assert!((here == there) == (a == b), "shared place");
+            if b[0] == a[0] + 1 && b[1] == a[1] {
+                assert!(there == here + 1, "not along X");
+            }
+        }
+    }
+}

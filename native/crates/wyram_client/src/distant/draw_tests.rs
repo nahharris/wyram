@@ -105,7 +105,7 @@ impl Scene {
                 let columns = TileColumns::decode(&bytes).unwrap();
                 let mesh = super::super::mesh::build(key, &columns, water);
                 self.renderer.insert(&self.device, &self.queue, key, &mesh);
-                self.coverage.add_tile(key);
+                self.coverage.add_tile(key, &mesh.faces);
             }
         }
         let [x, z] = tile.map(|v| v * 64 + 32);
@@ -259,7 +259,7 @@ impl Scene {
             pass.set_bind_group(2, &self.light.group, &[]);
             self.renderer.draw(
                 &mut pass,
-                &Frustum::new(matrix),
+                (&Frustum::new(matrix), eye),
                 &self.coverage,
                 &mut FrameSample::default(),
             );
@@ -386,7 +386,7 @@ fn the_shader_finds_the_same_owner_and_mark_as_the_client() {
     for _ in 0..400 {
         let ring = pick(1, 5) as u8;
         let column = corner.map(|v| v + pick(-200, 200));
-        scene.coverage.add_tile(tile(ring, column));
+        scene.coverage.add_tile(tile(ring, column), &[]);
     }
     for _ in 0..1_000_000 {
         let [x, z] = corner.map(|v| v + pick(-200, 200));
