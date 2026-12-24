@@ -1,17 +1,33 @@
 import Lean
 import Packed
 import Address
+import Sums
+import Limits
+import Reach
+import Rise
+import Climb
+import Trace
+import Bounce
 import Sweep
 import Ray
 import Swing
 import Rope
 import Shots
+import Hold
+import Press
+import Swim
+import Runner
 
 -- Register each claimed theorem here, including those in new modules.
 open Lean in
 run_cmd do
   for name in [``Packed.splitAxis, ``Packed.roundTrip, ``Packed.distinct,
                ``Address.address, ``Address.fromLocal,
+               ``Limits.limit, ``Limits.integrate, ``Limits.redirect,
+               ``Reach.ground_standing, ``Reach.ground_air, ``Reach.in_reach,
+               ``Rise.leap, ``Rise.highest, ``Climb.lift, ``Climb.climb, ``Climb.ease,
+               ``Trace.always, ``Trace.reach, ``Trace.reached,
+               ``Bounce.boosted, ``Bounce.fall, ``Bounce.side, ``Bounce.ends,
                ``Sweep.sweepStaysOutside, ``Sweep.neverPasses, ``Sweep.everyCellIsLookedAt,
                ``Sweep.stoppedByABlock, ``Sweep.oneBlockDecides, ``Sweep.numbersFit,
                ``Sweep.roundingExists, ``Ray.firstBlock, ``Ray.timesGrow, ``Ray.roomIsEnough,
@@ -21,6 +37,11 @@ run_cmd do
                ``Swing.swinging, ``Swing.pumping,
                ``Rope.pay, ``Rope.payExact, ``Rope.paidOutLe, ``Rope.energy,
                ``Rope.pressOnGround, ``Rope.pressOnRope, ``Rope.pump,
+               ``Hold.distance, ``Hold.hold, ``Hold.arrive,
+               ``Press.released, ``Press.pressed, ``Press.unchanged,
+               ``Swim.push,
+               ``Runner.strangers, ``Runner.failed, ``Runner.alone, ``Runner.act, ``Runner.visit,
+               ``Runner.action, ``Runner.react, ``Runner.stay,
                ``Shots.presses, ``Shots.once, ``Shots.shoots, ``Shots.split, ``Shots.found,
                ``Shots.nothing, ``Shots.holding, ``Shots.firstShot] do
     let .thmInfo _ ← getConstInfo name | throwError "{name} is not a theorem"

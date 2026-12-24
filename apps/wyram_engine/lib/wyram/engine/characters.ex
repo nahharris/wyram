@@ -4,6 +4,9 @@ defmodule Wyram.Engine.Characters do
   alias Wyram.Character.{Contact, Input, State, Step}
   alias Wyram.Engine.{ClientPort, Collision, Native, PluginManager, TickClock, World}
   @table :wyram_character_snapshots
+  # The presses for flight and for the hook that clients before this one counted. A client counts from
+  # zero, but abilities remember how many they saw since the last teleport.
+  @none {0, 0}
 
   def start_link(options) do
     case Keyword.get(options, :name, __MODULE__) do
@@ -40,6 +43,7 @@ defmodule Wyram.Engine.Characters do
       bodies: bodies,
       input: Input.idle(),
       seen: Input.unseen(),
+      earlier: @none,
       received_at: 0,
       active: false,
       collision: Keyword.get(options, :collision, &Collision.sweep/1),
@@ -72,12 +76,8 @@ defmodule Wyram.Engine.Characters do
   end
 
   @impl true
-  def handle_cast(:connect, state), do: {:noreply, notify(%{state | active: true})}
-
-  def handle_cast(:disconnect, state),
-    do:
-      {:noreply,
-       %{state | active: false, input: Input.idle(), seen: Input.unseen(), notified: false}}
+  def handle_cast(:connect, state), do: {:noreply, state |> start_over(true) |> notify()}
+  def handle_cast(:disconnect, state), do: {:noreply, start_over(state, false)}
 
   def handle_cast(:acknowledge, state), do: {:noreply, %{state | notified: false}}
 
@@ -86,6 +86,14 @@ defmodule Wyram.Engine.Characters do
 
     case Input.decode(packet) do
       {:ok, input} when input.epoch == body.epoch and input.sequence > state.input.sequence ->
+        {flights, hooks} = state.earlier
+
+        input = %{
+          input
+          | flight_request: flights + input.flight_request,
+            hook_request: hooks + input.hook_request
+        }
+
         {:noreply, %{state | input: input, received_at: System.monotonic_time(:millisecond)}}
 
       _ ->
@@ -113,7 +121,7 @@ defmodule Wyram.Engine.Characters do
       next = State.teleport(body, position, {yaw / 1, pitch / 1}, epoch)
       idle = %{Input.idle() | epoch: next.epoch, yaw: next.yaw, pitch: next.pitch}
       bodies = Map.put(state.bodies, "player", next)
-      state = %{state | bodies: bodies, input: idle, seen: Input.unseen()}
+      state = %{state | bodies: bodies, input: idle, seen: Input.unseen(), earlier: @none}
       {:reply, :ok, notify(state)}
     else
       _ -> {:reply, {:error, :blocked_destination}, state}
@@ -129,6 +137,19 @@ defmodule Wyram.Engine.Characters do
 
     next = if state.active, do: advance(state), else: state
     {:noreply, next}
+  end
+
+  # Every client numbers its packets and presses from the start, and the one before can have been lost
+  # without a word. The new one also gets the characters without asking for more.
+  defp start_over(%{input: input} = state, active) do
+    %{
+      state
+      | active: active,
+        input: %{Input.release(input) | sequence: 0, jump_request: 0},
+        seen: Input.unseen(),
+        earlier: {input.flight_request, input.hook_request},
+        notified: false
+    }
   end
 
   defp advance(state) do

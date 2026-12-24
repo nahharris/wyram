@@ -275,7 +275,7 @@ defmodule Wyram.Ability.Hang do
   defp look(turn) do
     with into when into != nil <- wanted(turn),
          {edge, room} <- Edge.found(turn, into, drop(turn)),
-         true <- edge.top <= turn.state.ground + turn.settings.reach + @same,
+         true <- in_reach?(edge, turn),
          false <- left?(edge, turn.state.left) or clears?(edge, turn),
          turn = %{turn | state: %{turn.state | edge: edge, wet: turn.state.afloat}},
          flow = flows?(turn),
@@ -285,6 +285,9 @@ defmodule Wyram.Ability.Hang do
       _ -> turn
     end
   end
+
+  defp in_reach?(%{top: top}, %{state: %{ground: ground}, settings: %{reach: reach}}),
+    do: top <= ground + reach + @same
 
   defp left?(_edge, nil), do: false
   defp left?(edge, left), do: %{edge | top: 0} == %{left | top: 0} and edge.top > left.top - @same
@@ -432,24 +435,15 @@ defmodule Wyram.Ability.Hang do
     end
   end
 
-  defp velocity(:leap, %{input: %{yaw: yaw}, settings: settings, motion: motion} = turn) do
-    # The feet stay below the edge.
-    {_, y, _} = turn.creature.position
-    height = settings.leap_height |> min((turn.state.edge.top - y) * 0.9) |> max(0.0)
-    up = :math.sqrt(2 * motion.gravity * height)
-    speed = settings.leap_speed
-    {{:math.sin(yaw) * speed, up, -:math.cos(yaw) * speed}, motion.gravity}
-  end
+  defp velocity(
+         :leap,
+         %{input: %{yaw: yaw}, settings: %{leap_speed: speed}, motion: motion} = turn
+       ),
+       do: {{:math.sin(yaw) * speed, leap(turn), -:math.cos(yaw) * speed}, motion.gravity}
 
   defp velocity(:drop, %{motion: motion}), do: {{0.0, 0.0, 0.0}, motion.gravity}
 
-  defp velocity(:rise, turn) do
-    {x, y, z} = turn.creature.position
-    {far, side} = Edge.beside(turn.state.edge, turn)
-    {a, _, c} = Edge.place(turn.state.edge, {far, side}, y)
-    rest = turn.state.edge.top - y
-    {{ease(a - x, turn), min(lift(turn), rest / turn.dt), ease(c - z, turn)}, 0.0}
-  end
+  defp velocity(:rise, turn), do: climb(turn)
 
   defp velocity(:cross, turn) do
     {x, _, z} = turn.creature.position
@@ -464,19 +458,34 @@ defmodule Wyram.Ability.Hang do
 
   # Out of a liquid it starts with the speed that brings its hands to the edge.
   defp velocity(:grab, %{state: %{flow: true, wet: true}} = turn) do
-    {{x, up, z}, gravity} = velocity(:rise, turn)
+    {{x, up, z}, gravity} = climb(turn)
     {_, y, _} = turn.creature.position
     short = max(0.0, turn.state.edge.top - y - arms(turn))
     kick = :math.sqrt(2 * turn.creature.body.gravity * short) / held(turn.contact)
     {{x, max(up, kick), z}, gravity}
   end
 
-  defp velocity(:grab, %{state: %{flow: true}} = turn), do: velocity(:rise, turn)
+  defp velocity(:grab, %{state: %{flow: true}} = turn), do: climb(turn)
 
   defp velocity(:grab, turn) do
     {x, y, z} = turn.creature.position
     {a, b, c} = turn.state.goal
     {{ease(a - x, turn), ease(b - y, turn), ease(c - z, turn)}, 0.0}
+  end
+
+  # How fast a leap goes up. The feet stay below the edge.
+  defp leap(%{creature: %{position: {_, y, _}}, state: %{edge: edge}, settings: settings} = turn) do
+    height = settings.leap_height |> min((edge.top - y) * 0.9) |> max(0.0)
+    :math.sqrt(2 * turn.motion.gravity * height)
+  end
+
+  # Along the wall up to the edge, and no further.
+  defp climb(turn) do
+    {x, y, z} = turn.creature.position
+    {far, side} = Edge.beside(turn.state.edge, turn)
+    {a, _, c} = Edge.place(turn.state.edge, {far, side}, y)
+    rest = turn.state.edge.top - y
+    {{ease(a - x, turn), min(lift(turn), rest / turn.dt), ease(c - z, turn)}, 0.0}
   end
 
   # A jump goes on as it would until it is slower than the climb.

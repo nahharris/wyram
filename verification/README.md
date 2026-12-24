@@ -8,7 +8,7 @@ verify.
 ## Run the checks
 
 From the repo root run `mise run verify`. On Windows the task uses the default
-WSL distribution. Use x86-64 Ubuntu 24.04 with Bash, Java 21, curl, tar, zstd, unzip, flock, a C
+WSL distribution. Use x86-64 Ubuntu 24.04 with Bash, Java 21, curl, tar, zstd, unzip, flock, make, a C
 linker and rustup with a working stable Cargo on the login PATH. On Ubuntu
 install the system prerequisites with
 `sudo apt install openjdk-21-jre-headless curl zstd unzip util-linux build-essential` and follow
@@ -89,13 +89,46 @@ a position from any chunk and three offsets in 0 through 15 recovers
 that exact address. For example, X = -1 belongs to chunk -1 at offset 15.
 Truncation towards zero would send it to chunk 0.
 
-Extend the translation roots and compile the generated dependencies in
-import order in [the runner](verify.sh). Register the new theorem in the
-audit. Keep OTP and Elixir aligned with the game when updating the pinned
+Extend the translation roots. [The runner](verify.sh) compiles the generated
+modules and every file in [lean](lean/) in the order of their imports. Register
+the new theorem in the audit. Keep OTP and Elixir aligned with the game when updating the pinned
 downloads. Inspect regenerated definitions on upgrades. The proof depends
 on the compiler's debug information, Lynx's translation and its model of
 Erlang operations. Routing, native calls and real I/O need their own checks.
 If translation fails, report the unsupported operation and the open claim.
+
+#### Floats
+
+Wyram moves creatures with floats, and Lean's model of Erlang computes them
+exactly, bit by bit. [Sums](lean/Sums.lean) proves that each operation rounds
+the exact result to the nearest float. [Numbers](lean/Numbers.lean) turns this
+into facts about exact fractions: `Num term x` says that a term stands for
+the number `x`, and `Near x v` that `v` is `x` after one rounding. So the
+theorems about movement are about the floats of the game, not about ideal
+numbers. Rounding shows up as a visible tolerance, `slack`, of 1/2^26 blocks
+or blocks per second. Preconditions such as `Sane` say how large the numbers
+may be. Lean's kernel can't open a function whose body holds a float unless
+the proof is in a file that begins with `module`.
+
+#### Movement
+
+The proofs about single functions name the function in their statement.
+[Limits](lean/Limits.lean) covers `Motion.limit/2`, `integrate/3` and
+`redirect/7`. [Reach](lean/Reach.lean), [Rise](lean/Rise.lean) and
+[Climb](lean/Climb.lean) cover the ground that the reach counts from, the edge
+that hands may take, and the speeds upward of a leap, a scramble and a climb.
+[Trace](lean/Trace.lean) puts them together. Each kind of its steps has just
+the bounds that those theorems give, and induction over any sequence of steps
+gives the promise about the reach. That a step of the engine is one of these
+steps is argued and tested, not proved. The
+[promises test](../apps/wyram_engine/test/character_promises_test.exs) lets
+creatures play at random with all abilities to check it.
+
+[Runner](lean/Runner.lean) holds for abilities that do anything at all, since
+the dispatcher that calls them is arbitrary. The translator cuts off sine,
+cosine, `exp`, logging and the text of errors. A call to one of these has no
+result in Lean, so a theorem of the form "if it returns, then" says nothing
+about what comes after it.
 
 [The rope proof](lean/Rope.lean) starts at the small decisions of `Wyram.Ability.Rope`
 and `Wyram.Ability.Hook`. `Rope.pay` covers every float with its rounding.
@@ -107,6 +140,9 @@ functions, and [the swing test](../apps/wyram_engine/test/character_swing_test.e
 measures length and energy after each step of real swings against a stated
 tolerance. `Swing.swinging` and `Swing.pumping` say what an error of that size
 in each step can add up to.
+
+[Hold](lean/Hold.lean) is about `Hook.arrive/1`, the last word on where a step on the
+rope ends, whatever moved the creature. It covers the floats of the game.
 
 ### Real Rust behavior in Kani
 
@@ -160,6 +196,22 @@ The implementation tests also exercise unloading and reloading the same
 revision. An already displayed mesh may remain visible while work is pending.
 This property concerns acceptance of new results.
 
+In [Presses](tla/Presses.tla), a client counts the presses of keys and numbers
+its packets. Packets arrive in any order, more than once or never, while steps,
+teleports and new clients come at any time. An observer counts the presses in
+the packets that arrived. Every step sees a packet of the current epoch, and
+never an older one than before. Flying and the hook count each press once. A
+press of jump is seen within two steps and never twice, with one known
+exception: Space that stays down while the controls are let go, or during a
+teleport, counts once more. The model takes for granted that a new client
+needs longer than a step to start, and that the packets of a lost client don't
+arrive after the new one has connected. Presses between a teleport and the
+moment the client sees it are not counted. `Input.press/2` is proved to do
+what `Press` in the model does, in [Press](lean/Press.lean).
+
+A module can have several configurations, such as `Presses-twice.cfg`. The
+part before the dash names the module.
+
 [Press](tla/Press.tla) follows one jump key through the hook and the jump, which
 both read it in each step. The player, the terrain and the other abilities may do
 anything. One press must never both jump and let go of the rope, also when
@@ -186,11 +238,11 @@ A sample can disprove a claim. Passing samples give conformance evidence.
 
 ## Handoff for the feature branches
 
-- **Movement.** The sweep, the ray and immersion have proofs of their own.
-  Specify the allowed proposal and authoritative commit on top of them.
-  Start with one property such as rejection of input from an earlier teleport
-  epoch. Replay against the actual character owner. The proofs of the sweep
-  begin with a body that is free, and with the chunks that the engine gathered.
+- **Movement.** The rows for movement in the coverage table say what is proved.
+  The abilities and the native sweep have proofs of their own. What connects
+  them is only tested: that the abilities work together over a whole step, and
+  that the engine hands the sweep the right chunks and a body that is free. The
+  rounding within a swing has no proof either.
 - **Living world.** Specify when a near chunk is ready and when distant
   coverage may be removed. Model late uploads, edits, unload and reload.
   Check single coverage at the handover and replay the trace against the
