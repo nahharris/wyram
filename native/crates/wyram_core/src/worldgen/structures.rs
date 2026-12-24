@@ -3,6 +3,10 @@
 use super::{Column, Generator, Realm, Structure, noise, runs::Runs};
 use crate::BLOCK_COUNT;
 
+#[cfg(kani)]
+#[path = "../../../../../verification/kani/structures.rs"]
+mod proofs;
+
 #[derive(Clone, Copy)]
 struct Bounds {
     low: [f64; 3],
@@ -282,8 +286,35 @@ impl Population {
     }
 }
 
-/// Resolve the *same* winner for the entire cell before clipping to a query.
-/// A rejected candidate outside a chunk can precede the one inside it.
+/// Resolve the same winner for the entire cell before clipping to a query.
+/// A suitable candidate outside a chunk can precede the one inside it.
+fn winner<T>(
+    search: bool,
+    draw: impl Fn(i32) -> ([i32; 2], u64),
+    near: impl Fn([i32; 2]) -> bool,
+    choose: impl Fn([i32; 2], u64) -> Option<T>,
+) -> Option<(T, u64)> {
+    let attempts = if search { 32 } else { 1 };
+    if !(0..attempts).any(|i| near(draw(i).0)) {
+        return None;
+    }
+    for i in 0..attempts {
+        let (pos, hash) = draw(i);
+        if let Some(site) = choose(pos, hash) {
+            return near(pos).then_some((site, hash));
+        }
+    }
+    None
+}
+
+fn cells(low: i32, high: i32, margin: i32, spacing: i32) -> std::ops::RangeInclusive<i32> {
+    (low - margin).div_euclid(spacing)..=(high + margin).div_euclid(spacing)
+}
+
+fn near([x, z]: [i32; 2], min: [i32; 2], max: [i32; 2], m: i32) -> bool {
+    x + m >= min[0] && x - m <= max[0] && z + m >= min[1] && z - m <= max[1]
+}
+
 fn anchors<'a>(
     g: &'a Generator,
     min: [i32; 2],
@@ -294,23 +325,16 @@ fn anchors<'a>(
     for p in &g.populations {
         let s = p.spacing;
         let m = if include_parts { p.reach } else { 0 };
-        let near = |[x, z]: [i32; 2]| {
-            x + m >= min[0] && x - m <= max[0] && z + m >= min[1] && z - m <= max[1]
-        };
-        for gz in (min[1] - m).div_euclid(s)..=(max[1] + m).div_euclid(s) {
-            for gx in (min[0] - m).div_euclid(s)..=(max[0] + m).div_euclid(s) {
-                let attempts = if p.search { 32 } else { 1 };
-                let draws = (0..attempts).map(|i| p.candidate(g.seed, gx, gz, i));
-                if !draws.clone().any(|(pos, _)| near(pos)) {
-                    continue;
-                }
-                for (pos, hash) in draws {
-                    if let Some((structure, site)) = p.choose(g, pos, hash) {
-                        if near(pos) {
-                            visit(structure, site, hash);
-                        }
-                        break;
-                    }
+        for gz in cells(min[1], max[1], m, s) {
+            for gx in cells(min[0], max[0], m, s) {
+                let found = winner(
+                    p.search,
+                    |i| p.candidate(g.seed, gx, gz, i),
+                    |pos| near(pos, min, max, m),
+                    |pos, hash| p.choose(g, pos, hash),
+                );
+                if let Some(((structure, site), hash)) = found {
+                    visit(structure, site, hash);
                 }
             }
         }
