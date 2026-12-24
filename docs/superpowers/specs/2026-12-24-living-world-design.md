@@ -1,6 +1,6 @@
 # The living world: design of steps 0 to 2
 
-Status: draft, waiting for Hannah's approval. Open: which Crownback anatomy (see [Crownbacks](#crownbacks)). Words in bold on first use are defined in the [glossary](../../../GLOSSARY.md).
+Status: draft, waiting for Hannah's approval. Open: which Crownback anatomy (see [Crownbacks](#crownbacks)), whether the underworld is one connected place, whether caverns open around large remains, and the sea of clouds. Sentences that start with *Author's call* were not discussed with her. Words in bold on first use are defined in the [glossary](../../../GLOSSARY.md).
 
 ## Why
 
@@ -54,6 +54,8 @@ This was the author's call: Hannah asked for the height and for "very optimized 
 - **Near chunks** lie in a ball around the player. `ChunkStream.keys/3` gets a vertical distance.
 - **Who draws a place.** Today a whole column belongs to either near chunks or a distant tile. Rings keep that rule per column. Near chunks instead mark each finished chunk in a small volume that repeats, and distant terrain leaves out exactly those places. Nothing is drawn twice, and nothing disappears before its replacement is ready.
 - **Distant tiles** also cover the area of the ball itself, so that someone high up sees the land below. They already store columns as runs, so height costs them little once the generator produces runs directly instead of visiting each block.
+- **Without rings** the land would vanish as soon as one is above the ball. *Author's call:* at least one ring is always on, the default becomes three, and all goals about speed are measured with three. Games without a native generator keep loading full columns.
+- **Caves at the edge of the ball.** Distant tiles leave out caves that do not open to the sky, so nothing would be there. *Author's call:* until step 3, darkness closes in before that edge when one is underground. Step 3 needs far caverns, and gets them by keeping large caverns in the runs of distant tiles, which can already hold several gaps.
 - **Plain chunks** (only air, or only one kind of rock) are recognized before any block is computed, kept as a single value, and sent as one.
 - **Everything that knows the old height** follows: the clouds at Y=420, the start of the map from above, fog, spawning, control commands and the documentation.
 
@@ -97,6 +99,7 @@ The numbers may move once we have walked them. The underworld runs below everyth
 | Underworld | Crystal dark | dark rock, blue crystals that glow, rooms up to 60 blocks high |
 | Skies | High meadows | thin grassy islands, waterfalls that end in mist |
 
+- **Thin things under water**, such as kelp, must not stand in a cube of air. *Author's call:* the engine derives a wet variant of a block, as it already derives the levels of flowing water. The mesher draws water around it, and swimming and light treat its place as water. One place still holds one block number, so chunks and saves stay as they are.
 - Wide chasms and cave mouths lead from the surface into the underworld on foot. The skies can only be reached by flying until step 3.
 - Clouds lie below the islands, so that the skies float above a sea of clouds. Clouds then have to cover the land below them when seen from above.
 - The player starts on dry land in any surface biome. No remains are placed on purpose.
@@ -153,7 +156,7 @@ Trees live longer than animals, so those of a generation are half a step better 
 
 - Each lineage has one bone block per generation. Newer means less material of better quality, which crafting will use later.
 - Remains in the generator get a setting for **wear**, which eats into the surface and breaks off thin ends. G1 has much, G3 none.
-- Average distances to start with: 3,000 blocks between G1 pieces, 1,300 between G2 skeletons, 500 between G3 finds. They count over the whole world. Homes of the lineage have more, other places a few strays.
+- Average distances to start with: 3,000 blocks between G1 pieces, 1,300 between G2 skeletons, 500 between G3 finds. *Author's call:* these are typical distances between neighbors on the map, counted for each realm on its own, so remains deep below do not use up those on the surface. All lineages share them, so later lineages make remains more varied and not more frequent. Trees have distances of their own. Homes of a lineage have more of its remains, other places a few strays.
 - Remains may stand on land, on the floor of the sea and of caverns, on islands, or lie inside rock.
 - Ordinary trees also get roots and branches.
 
