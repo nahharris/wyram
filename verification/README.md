@@ -5,45 +5,41 @@ never replace a newer edit. State what counts as an edit, what the renderer
 can observe, and the exact moment it accepts work. That is the boundary to
 verify.
 
-## Run the checks
+## Run formal checks on GitHub
 
-From the repo root run `mise run verify`. On Windows the task uses the default
-WSL distribution. Use x86-64 Ubuntu 24.04 with Bash, Java 21, curl, tar, zstd, unzip, flock, a C
-linker and rustup with a working stable Cargo on the login PATH. On Ubuntu
-install the system prerequisites with
-`sudo apt install openjdk-21-jre-headless curl zstd unzip util-linux build-essential` and follow
-[the Rust installer](https://rustup.rs/) inside Linux. Check the distribution
-with `wsl --list --verbose`. On a Linux-only verification checkout use
-`MISE_DISABLE_TOOLS=erlang,elixir,rust mise run verify` to use system rustup
-without installing Windows game dependencies.
+Use GitHub-hosted runners for every proof and model check, including
+experiments and deliberate failures. The [CI workflow](../.github/workflows/ci.yml)
+runs the `verification` job on PRs and pushes to `main`. The separate
+[Proofs workflow](../.github/workflows/proofs.yml) checks commits pushed to
+`proofs/**` without requiring a PR. Both use the [same action](../.github/actions/prove/action.yml)
+to run `mise run verify` on Ubuntu. Do not run the task or individual proof
+tools locally, including in WSL.
 
-The first run needs network access and several GB of free space. The runner
-downloads checksum-pinned Lean 4.36.0, Elixir 1.20.4, OTP 29.1.1 and TLC 1.8.0.
-It builds Lynx 0.4.0 and installs the locked Kani 0.69.0 launcher under the
-Linux user cache in `wyram/verify`. Building Lynx can take several minutes.
-Subsequent runs reuse the tools and translate fresh game code. Kani sets
-up its matching compiler and solver under the user's Kani and rustup homes.
-Build output stays outside tracked source. The Linux CI job runs the same
-task. The Windows job runs the implementation tests in `mise run test` and
-analysis in `mise run check`. All three commands must succeed before shipping.
+The [runner script](verify.sh) downloads checksum-pinned Lean 4.36.0,
+Elixir 1.20.4, OTP 29.1.1 and TLC 1.7.4. It builds Lynx 0.4.0 and installs
+the locked Kani 0.69.0 launcher. The action caches the Lynx build and
+translates fresh game code on each run.
 
-### Let GitHub run them
-
-Proofs can need more memory than a computer has to spare, above all several
-at once. GitHub can prove any commit on a machine of its own. Commit your
-work, push it to a branch below `proofs/`, and wait for the result:
+For feedback before a PR, commit the candidate and pick an unused branch
+name for your work. For example, to check the current commit, run
 
 ```sh
-git push --force origin HEAD:refs/heads/proofs/my-change
-gh run list --workflow proofs.yml --commit "$(git rev-parse HEAD)"
-gh run watch <id> --exit-status
-gh run view <id> --log
-git push origin --delete proofs/my-change
+git push origin HEAD:refs/heads/proofs/my-change
 ```
 
-This also works for a deliberate break. Push it to its own branch, such as
-`proofs/my-change-broken`, and expect a failure in the intended check. The
-branch only starts the proofs. It says nothing about the Windows tests.
+Find **Proofs** in GitHub Actions and match the branch and commit SHA.
+Inspect the job log and save the run URL. A newer push to the same branch
+can cancel an earlier run. A cancelled or unavailable check leaves the
+claim open.
+
+For a mutation, commit the break on a disposable branch. Push it to a
+separate ref such as `proofs/my-change-broken` and confirm the intended
+assertion fails. Keep the mutation off the feature branch. Rerun the clean
+revision on GitHub, record both links, then delete only your scratch refs.
+
+Run `mise run check` and `mise run test` locally on Windows before publishing.
+Before shipping, confirm both `windows` and `verification` passed for the
+latest PR revision. A proof-only branch does not run the Windows tests.
 
 Use the [project skill and coverage table](../.agents/skills/verify-wyram/SKILL.md)
 to review drift. A green run covers the registered claims only. New work
@@ -179,7 +175,8 @@ every configuration. Include a named safety invariant on its own line.
 Keep separately interleavable actions separate. State finite bounds and
 explain omitted state. Record fairness explicitly for any progress claim.
 Check that a valid trace reaches the guarded operation. Read the TLC trace
-or graph with pstack `/statechart`.
+in the Actions log. If using pstack `/statechart`, run it on a GitHub-hosted
+runner because it invokes TLC.
 
 In [Mesh](tla/Mesh.tla), loads and edits assign fresh generations,
 forgetting removes the current token, and dispatch captures one token.
@@ -254,7 +251,7 @@ claim, explain why and name the validation used instead.
 | What can break and who notices? | Promise, harm and source symbols at the reviewed revision |
 | What did the check establish? | Theorem, finite model, implementation verification or conformance test, with assumptions and bounds |
 | Can it detect the bug? | Scratch mutation, observed failure and clean rerun |
-| Can someone reproduce it? | Commands, results, minimized trace or seed and remaining gaps |
+| Can someone reproduce it? | Commit SHAs, GitHub Actions run links, test commands, minimized trace or seed and remaining gaps |
 
 The workflow adapts pstack's [creation](https://github.com/cursor/plugins/blob/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/pstack/skills/create-formal-verification-skill/SKILL.md),
 [maintenance](https://github.com/cursor/plugins/blob/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/pstack/skills/maintain-formal-verification-skill/SKILL.md)

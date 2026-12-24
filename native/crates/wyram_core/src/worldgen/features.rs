@@ -89,7 +89,8 @@ impl Instance<'_> {
         }
         self.shape([x, y, z], cell)
     }
-    fn shape(&self, offset: [i32; 3], cell: i32) -> u16 {
+    /// The block at an offset from the anchor, wherever the ground is.
+    pub fn shape(&self, offset: [i32; 3], cell: i32) -> u16 {
         let [x, y, z] = offset;
         let f = self.feature;
         if y < 0 || y >= f.height || x.abs() > f.radius || z.abs() > f.radius {

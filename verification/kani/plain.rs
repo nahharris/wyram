@@ -297,13 +297,15 @@ fn any_feature() -> Feature {
     feature
 }
 
-fn any_instance(feature: &Feature) -> features::Instance<'_> {
+/// `features::instances_where` is the only place that makes them, and it always takes the
+/// sea level of the world.
+fn any_instance(feature: &Feature, sea_level: i32) -> features::Instance<'_> {
     let anchor = [any_height() * 2, any_height(), any_height() * 2];
     features::Instance {
         anchor,
         feature,
         realm: any_realm(),
-        sea_level: kani::any(),
+        sea_level,
     }
 }
 
@@ -445,7 +447,7 @@ fn a_plain_chunk_holds_one_block_everywhere() {
     GHOST.carving.set((0, true));
     let area = Area {
         columns: vec![],
-        features: vec![any_instance(&feature)],
+        features: vec![any_instance(&feature, g.settings.sea_level)],
         // `known_touch` answers for it, so it needs no parts.
         structures: vec![structure_without_parts()],
     };
@@ -584,18 +586,59 @@ fn far_structures_change_nothing() {
     assert!(bytes == before, "a structure changed a chunk far away");
 }
 
+/// Whether an offset from the anchor lies in the box around a feature.
+fn in_its_box(f: &Feature, [x, y, z]: [i32; 3]) -> bool {
+    y >= 0 && y < f.height && x >= -f.radius && x <= f.radius && z >= -f.radius && z <= f.radius
+}
+
+/// Any shape in its box, and nothing outside.
+fn any_shape<'a>(instance: &features::Instance<'a>, offset: [i32; 3], _: i32) -> u16
+where
+    'a: 'a,
+{
+    if in_its_box(instance.feature, offset) {
+        kani::any()
+    } else {
+        0
+    }
+}
+
+/// So `any_shape` allows all that the real shapes do.
+#[kani::proof]
+fn a_feature_stays_in_its_box() {
+    let feature = any_feature();
+    let instance = any_instance(&feature, kani::any());
+    let offset: [i32; 3] = kani::any();
+    kani::assume(offset.iter().all(|v| *v >= -5_000_000 && *v <= 5_000_000));
+    kani::assume(!in_its_box(&feature, offset));
+    let cell = kani::any();
+    kani::assume(cell >= 1 && cell <= 16);
+    assert!(instance.shape(offset, cell) == 0, "outside its box");
+}
+
 /// Outside its reach a feature has no blocks, so `touches` may skip it.
 #[kani::proof]
+#[kani::stub(features::Instance::shape, any_shape)]
 fn a_feature_stays_within_its_reach() {
     let feature = any_feature();
-    let instance = any_instance(&feature);
+    let instance = any_instance(&feature, kani::any());
     let (min, max): ([i32; 3], [i32; 3]) = kani::any();
     let p: [i32; 3] = kani::any();
     kani::assume((0..3).all(|i| min[i] <= p[i] && p[i] <= max[i]));
     kani::assume((0..3).all(|i| min[i] >= -2_000_000 && max[i] <= 2_000_000));
+    // Not from `any_column`: a whole world would keep the solver busy for nothing.
+    let column = Column {
+        height: any_height(),
+        climate: [0.0; 6],
+        land: kani::any(),
+        sea: kani::any(),
+        underworld: kani::any(),
+        island: kani::any::<bool>().then(|| (any_height(), any_height())),
+        skies: kani::any(),
+    };
     if !instance.touches(min, max) {
-        let g = usual_generator();
-        let block = instance.sampled_block(p, &any_column(&g), 1);
+        kani::cover!(true, "a place beyond its reach");
+        let block = instance.sampled_block(p, &column, 1);
         assert!(block == 0, "beyond its reach");
     }
 }
