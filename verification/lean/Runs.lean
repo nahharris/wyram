@@ -1,0 +1,499 @@
+import Std
+
+namespace Runs
+
+-- The runs of a column from the bottom up, as in worldgen/runs.rs. Each has its
+-- highest block and the kind of all its blocks. Zero is air.
+abbrev Run := Int × Nat
+
+-- What a reader finds at a height.
+def value : List Run → Int → Option Nat
+  | [], _ => none
+  | (top, id) :: rest, y => if y ≤ top then some id else value rest y
+
+-- Runs that start at `low`, rise, and always differ from the next one.
+def Canon (low : Int) : List Run → Prop
+  | [] => True
+  | (top, id) :: rest => low ≤ top ∧ (∀ r ∈ rest.head?, r.2 ≠ id) ∧ Canon (top + 1) rest
+
+-- The highest block of a column that starts at `low`.
+def last (low : Int) : List Run → Int
+  | [] => low - 1
+  | (top, _) :: rest => last (top + 1) rest
+
+-- `push` in Rust.
+def push : List Run → Int → Nat → List Run
+  | [], top, id => [(top, id)]
+  | [(t, i)], top, id => if i = id then [(top, id)] else [(t, i), (top, id)]
+  | r :: s :: rest, top, id => r :: push (s :: rest) top id
+
+-- The inner loop of `change`, which asks for `n` blocks from `y` up.
+def visit (f : Int → Nat) (out : List Run) (y : Int) : Nat → List Run
+  | 0 => out
+  | n + 1 => visit f (push out y (f y)) (y + 1) n
+
+-- `change` in Rust. `first` is the lowest block of the next old run.
+def changeLoop (lo hi : Int) (f : Int → Nat → Nat) (out : List Run) (first : Int) :
+    List Run → List Run
+  | [] => out
+  | (top, id) :: rest =>
+    let below := if first < lo then push out (min top (lo - 1)) id else out
+    let inside := visit (fun y => f y id) below (max first lo)
+      (min top hi + 1 - max first lo).toNat
+    let above := if top > hi ∧ lo ≤ top then push inside top id else inside
+    changeLoop lo hi f above (top + 1) rest
+
+def change (low lo hi : Int) (f : Int → Nat → Nat) (runs : List Run) : List Run :=
+  changeLoop lo hi f [] low runs
+
+-- `cover` in Rust: blocks other than air replace what is there.
+def coverLoop (out : List Run) : List Run → List Run → List Run
+  | (t, i) :: rest, (u, j) :: above =>
+    let out := push out (min t u) (if j > 0 then j else i)
+    coverLoop out (if t ≤ u then rest else (t, i) :: rest)
+      (if u ≤ t then above else (u, j) :: above)
+  | _, _ => out
+termination_by runs above => runs.length + above.length
+decreasing_by all_goals (split <;> split <;> simp_all <;> omega)
+
+-- `Layers::runs` in Rust: `next` names the end of each run of equal blocks.
+def borderLoop (next : Int → Int) (block : Int → Nat) (high : Int) (out : List Run) (y : Int) :
+    Nat → List Run
+  | 0 => out
+  | fuel + 1 =>
+    if y < high then borderLoop next block high (push out (next y) (block (next y))) (next y) fuel
+    else out
+
+-- A column of `n` blocks visited one by one. This is the definition of a right answer.
+def visited (low : Int) (n : Nat) (block : Int → Nat) : List Run := visit block [] low n
+
+theorem last_ge (runs) : ∀ low, Canon low runs → low - 1 ≤ last low runs := by
+  induction runs with
+  | nil => intro low _; simp [last]
+  | cons r rest ih =>
+    intro low h
+    have := ih _ h.2.2
+    have := h.1
+    simp only [last]; omega
+
+theorem value_none (runs) : ∀ low y, Canon low runs → last low runs < y → value runs y = none := by
+  induction runs with
+  | nil => intros; rfl
+  | cons r rest ih =>
+    intro low y h above
+    have := last_ge rest _ h.2.2
+    simp only [last] at above
+    have hy : ¬ y ≤ r.1 := by omega
+    simp [value, hy, ih _ y h.2.2 above]
+
+-- Pushing adds the block at every height up to `top` and changes nothing below.
+theorem push_spec (runs) : ∀ low top id, Canon low runs → low ≤ top → last low runs < top →
+    Canon low (push runs top id) ∧ last low (push runs top id) = top ∧
+    (∀ y, low ≤ y → value (push runs top id) y =
+      if y ≤ last low runs then value runs y else if y ≤ top then some id else none) ∧
+    (∀ r ∈ (push runs top id).head?, ∀ s ∈ runs.head?, r.2 = s.2) := by
+  induction runs with
+  | nil =>
+    intro low top id _ h _
+    refine ⟨by simp [push, Canon, h], by simp [push, last], ?_, by simp⟩
+    intro y hy
+    simp [push, last, value, show ¬ y ≤ low - 1 by omega]
+  | cons r rest ih =>
+    obtain ⟨t, i⟩ := r
+    intro low top id h hlow hlast
+    cases rest with
+    | nil =>
+      simp only [last] at hlast
+      have ht := h.1
+      by_cases same : i = id
+      · subst same
+        refine ⟨by simp [push, Canon, hlow], by simp [push, last], ?_, by simp [push]⟩
+        intro y hy
+        by_cases a : y ≤ t <;> by_cases b : y ≤ top <;> simp [push, last, value, a, b] <;> omega
+      · refine ⟨?_, by simp [push, last, same], ?_, by simp [push, same]⟩
+        · simp only [push, same, ite_false, Canon]
+          exact ⟨ht, by simpa using fun e => same e.symm, by omega, by simp, trivial⟩
+        · intro y hy
+          by_cases a : y ≤ t <;> by_cases b : y ≤ top <;> simp [push, last, value, same, a, b]
+    | cons s rest =>
+      have ge := last_ge _ _ h.2.2
+      simp only [last] at hlast ge
+      have ht := h.1
+      have hs := h.2.2.1
+      obtain ⟨canon, top', val, head⟩ :=
+        ih (t + 1) top id h.2.2 (by omega) (by simpa only [last] using hlast)
+      refine ⟨⟨ht, ?_, canon⟩, by simpa only [push, last] using top', ?_, by simp [push]⟩
+      · intro r hr
+        rw [head r hr s (by simp)]
+        exact h.2.1 s (by simp)
+      · intro y hy
+        by_cases a : y ≤ t
+        · have : y ≤ last (s.1 + 1) rest := by omega
+          simp [push, value, last, a, this]
+        · have e : value (push ((t, i) :: s :: rest) top id) y = value (push (s :: rest) top id) y := by
+            simp [push, value, a]
+          rw [e, val y (by omega)]
+          show _ = if y ≤ last (t + 1) (s :: rest) then
+            (if y ≤ t then some i else value (s :: rest) y) else _
+          rw [ite_eq_right a]
+
+-- Visiting `n` blocks from the end of the column adds exactly those blocks.
+theorem visit_spec (f) (n : Nat) : ∀ low out y, Canon low out → last low out = y - 1 → low ≤ y →
+    Canon low (visit f out y n) ∧ last low (visit f out y n) = y - 1 + n ∧
+    (∀ z, low ≤ z → value (visit f out y n) z =
+      if z < y then value out z else if z < y + n then some (f z) else none) := by
+  induction n with
+  | zero =>
+    intro low out y h hl _
+    refine ⟨h, by simp [visit, hl], ?_⟩
+    intro z _
+    by_cases a : z < y
+    · simp [visit, a]
+    · simp [visit, a, value_none out low z h (by omega)]
+  | succ n ih =>
+    intro low out y h hl hy
+    obtain ⟨canon, top, val, _⟩ := push_spec out low y (f y) h hy (by omega)
+    obtain ⟨canon', top', val'⟩ := ih low _ (y + 1) canon (by omega) (by omega)
+    refine ⟨canon', by simp only [visit, top']; omega, ?_⟩
+    intro z hz
+    simp only [visit, val' z hz]
+    by_cases a : z < y
+    · simp [show z < y + 1 by omega, a, val z hz, show z ≤ last low out by omega]
+    · by_cases b : z = y
+      · subst b
+        rw [ite_eq_left (by omega), val z hz, ite_eq_right (by omega), ite_eq_left (by omega), ite_eq_right (by omega),
+          ite_eq_left (by omega)]
+      · simp only [show ¬ z < y + 1 by omega, a, ite_false]
+        congr 1
+        exact propext (by omega)
+
+theorem changeLoop_spec (lo hi : Int) (f) (old) : ∀ low out first,
+    Canon low out → last low out = first - 1 → low ≤ first → Canon first old →
+    Canon low (changeLoop lo hi f out first old) ∧
+    last low (changeLoop lo hi f out first old) = last first old ∧
+    (∀ y, low ≤ y → value (changeLoop lo hi f out first old) y =
+      if y < first then value out y
+      else (value old y).map fun id => if lo ≤ y ∧ y ≤ hi then f y id else id) := by
+  induction old with
+  | nil =>
+    intro low out first h hl _ _
+    refine ⟨h, by simp [changeLoop, last, hl], ?_⟩
+    intro y _
+    by_cases a : y < first
+    · simp [changeLoop, a]
+    · simp [changeLoop, a, value, value_none out low y h (by omega)]
+  | cons r rest ih =>
+    obtain ⟨t, i⟩ := r
+    intro low out first h hl hfirst hold
+    have ht : first ≤ t := hold.1
+    -- the part of this run below the changed range
+    obtain ⟨below, hbelow⟩ : ∃ b, b = if first < lo then push out (min t (lo - 1)) i else out :=
+      ⟨_, rfl⟩
+    have hb : Canon low below ∧
+        last low below = (if first < lo then min t (lo - 1) else first - 1) ∧
+        ∀ y, low ≤ y → value below y = if y < first then value out y
+          else if first < lo ∧ y ≤ min t (lo - 1) then some i else none := by
+      by_cases a : first < lo
+      · obtain ⟨c, l, v, _⟩ := push_spec out low (min t (lo - 1)) i h (by omega) (by omega)
+        simp only [hbelow, a, ite_true, true_and]
+        refine ⟨c, l, fun y hy => ?_⟩
+        rw [v y hy, hl]
+        congr 1
+        exact propext (by omega)
+      · simp only [hbelow, a, ite_false, false_and]
+        refine ⟨h, hl, fun y hy => ?_⟩
+        by_cases b : y < first
+        · simp [b]
+        · simp [b, value_none out low y h (by omega)]
+    -- the changed part
+    obtain ⟨n, hn⟩ : ∃ n, n = (min t hi + 1 - max first lo).toNat := ⟨_, rfl⟩
+    obtain ⟨inside, hinside⟩ : ∃ s, s = visit (fun y => f y i) below (max first lo) n := ⟨_, rfl⟩
+    have hi' : Canon low inside ∧ last low inside = max (last low below) (min t hi) ∧
+        ∀ y, low ≤ y → value inside y = if y < max first lo then value below y
+          else if y ≤ min t hi then some (f y i) else none := by
+      by_cases empty : n = 0
+      · rw [empty] at hinside
+        rw [hinside]
+        simp only [visit]
+        refine ⟨hb.1, by rw [hb.2.1]; split <;> omega, fun y hy => ?_⟩
+        by_cases a : y < max first lo
+        · simp [a]
+        · have : ¬ y ≤ min t hi := by omega
+          simp only [a, this, ite_false]
+          exact value_none below low y hb.1 (by rw [hb.2.1]; split <;> omega)
+      · have start : last low below = max first lo - 1 := by
+          rw [hb.2.1]; split <;> omega
+        obtain ⟨c, l, v⟩ :=
+          visit_spec (fun y => f y i) n low below (max first lo) hb.1 start (by omega)
+        rw [hinside]
+        refine ⟨c, by rw [l, start]; omega, fun y hy => ?_⟩
+        rw [v y hy]
+        by_cases a : y < max first lo
+        · simp [a]
+        · simp only [a, ite_false]
+          congr 1
+          exact propext (by omega)
+    -- the part above the changed range
+    obtain ⟨above, habove⟩ : ∃ a, a = if t > hi ∧ lo ≤ t then push inside t i else inside := ⟨_, rfl⟩
+    have ha : Canon low above ∧ last low above = t ∧
+        ∀ y, low ≤ y → value above y = if y < first then value out y
+          else if y ≤ t then some (if lo ≤ y ∧ y ≤ hi then f y i else i) else none := by
+      have lb := hb.2.1
+      have li := hi'.2.1
+      by_cases a : t > hi ∧ lo ≤ t
+      · have : last low inside < t := by rw [li, lb]; split <;> omega
+        obtain ⟨c, l, v, _⟩ := push_spec inside low t i hi'.1 (by omega) this
+        rw [show above = push inside t i by rw [habove, ite_eq_left a]]
+        refine ⟨c, l, fun y hy => ?_⟩
+        rw [v y hy, hi'.2.2 y hy, hb.2.2 y hy, li, lb]
+        repeat' split
+        all_goals first | rfl | omega | (exfalso; omega)
+      · simp only [habove, a, ite_false]
+        refine ⟨hi'.1, by rw [li, lb]; split <;> omega, fun y hy => ?_⟩
+        rw [hi'.2.2 y hy, hb.2.2 y hy]
+        repeat' split
+        all_goals first | rfl | omega | (exfalso; omega)
+    obtain ⟨c, l, v⟩ := ih low above (t + 1) ha.1 (by omega) (by omega) hold.2.2
+    have step : changeLoop lo hi f out first ((t, i) :: rest) =
+        changeLoop lo hi f above (t + 1) rest := by
+      rw [habove, hinside, hn, hbelow]; rfl
+    rw [step]
+    refine ⟨c, by rw [l]; rfl, fun y hy => ?_⟩
+    rw [v y hy, ha.2.2 y hy]
+    by_cases a : y < first
+    · simp [a, show y < t + 1 by omega]
+    · by_cases b : y ≤ t
+      · simp [a, b, value, show y < t + 1 by omega]
+      · simp [a, b, value, show ¬ y < t + 1 by omega]
+
+-- Two columns with the same blocks have the same runs.
+theorem unique (a) : ∀ b low, Canon low a → Canon low b → last low a = last low b →
+    (∀ y, low ≤ y → value a y = value b y) → a = b := by
+  induction a with
+  | nil =>
+    intro b low _ hb hl _
+    cases b with
+    | nil => rfl
+    | cons s rest =>
+      have := last_ge _ _ hb.2.2
+      have := hb.1
+      simp only [last] at hl; omega
+  | cons r rest ih =>
+    intro b low ha hb hl same
+    cases b with
+    | nil =>
+      have := last_ge _ _ ha.2.2
+      have := ha.1
+      simp only [last] at hl; omega
+    | cons s rest' =>
+      obtain ⟨t, i⟩ := r
+      obtain ⟨u, j⟩ := s
+      have ht := ha.1
+      have hu := hb.1
+      have ids : i = j := by simpa [value, ht, hu] using same low (by omega)
+      subst ids
+      -- a run that ends earlier meets another block, or the end
+      have next (q : List Run) (z : Int) (h : Canon z q) : value q z ≠ some i ∨
+          ∃ r ∈ q.head?, r.2 = i := by
+        cases q with
+        | nil => left; simp [value]
+        | cons r q => by_cases e : r.2 = i
+                      · exact .inr ⟨r, rfl, e⟩
+                      · left; simp [value, h.1, e]
+      have tops : t = u := by
+        rcases Int.lt_trichotomy t u with lt | eq | gt
+        · have v := same (t + 1) (by omega)
+          simp [value, show ¬ t + 1 ≤ t by omega, show t + 1 ≤ u by omega] at v
+          rcases next rest _ ha.2.2 with n | ⟨r, hr, e⟩
+          · exact absurd v n
+          · exact absurd e (ha.2.1 r hr)
+        · exact eq
+        · have v := same (u + 1) (by omega)
+          simp [value, show ¬ u + 1 ≤ u by omega, show u + 1 ≤ t by omega] at v
+          rcases next rest' _ hb.2.2 with n | ⟨r, hr, e⟩
+          · exact absurd v.symm n
+          · exact absurd e (hb.2.1 r hr)
+      subst tops
+      have : rest = rest' := by
+        refine ih rest' (t + 1) ha.2.2 hb.2.2 (by simpa only [last] using hl) ?_
+        intro y hy
+        have := same y (by omega)
+        simpa [value, show ¬ y ≤ t by omega] using this
+      rw [this]
+
+theorem value_some (runs) : ∀ low y, Canon low runs → low ≤ y → y ≤ last low runs →
+    ∃ id, value runs y = some id := by
+  induction runs with
+  | nil => intro low y _ hlow hy; simp only [last] at hy; omega
+  | cons r rest ih =>
+    intro low y h _ hy
+    by_cases a : y ≤ r.1
+    · exact ⟨r.2, by simp [value, a]⟩
+    · simpa [value, a] using ih (r.1 + 1) y h.2.2 (by omega) hy
+
+-- `change` gives exactly the changed blocks, and runs that need no joining.
+theorem change_spec (low lo hi : Int) (f) (runs) (h : Canon low runs) :
+    Canon low (change low lo hi f runs) ∧ last low (change low lo hi f runs) = last low runs ∧
+    (∀ y, low ≤ y → value (change low lo hi f runs) y =
+      (value runs y).map fun id => if lo ≤ y ∧ y ≤ hi then f y id else id) := by
+  obtain ⟨c, l, v⟩ := changeLoop_spec lo hi f runs low [] low trivial (by simp [last]) (by omega) h
+  refine ⟨c, l, fun y hy => ?_⟩
+  rw [change, v y hy, ite_eq_right (by omega)]
+
+-- Any column with the right blocks is the one that visiting each block gives.
+theorem eq_visited (runs low) (n : Nat) (block) (h : Canon low runs) (top : last low runs = low - 1 + n)
+    (blocks : ∀ y, low ≤ y → y < low + n → value runs y = some (block y)) :
+    runs = visited low n block := by
+  obtain ⟨c, l, v⟩ := visit_spec block n low [] low trivial (by simp [last]) (by omega)
+  refine unique runs _ low h c (by rw [top]; exact l.symm) fun y hy => ?_
+  rw [visited, v y hy]
+  by_cases a : y < low + n
+  · simp [blocks y hy a, a, show ¬ y < low by omega]
+  · simp [a, show ¬ y < low by omega, value_none runs low y h (by omega)]
+
+-- The promise: changing runs equals changing each block of the column and only then
+-- making runs, at any height, for any range and any new blocks.
+theorem change_is_visited (low lo hi : Int) (n : Nat) (block) (f) :
+    change low lo hi f (visited low n block) =
+      visited low n fun y => if lo ≤ y ∧ y ≤ hi then f y (block y) else block y := by
+  obtain ⟨c, l, v⟩ := visit_spec block n low [] low trivial (by simp [last]) (by omega)
+  obtain ⟨c', l', v'⟩ := change_spec low lo hi f _ c
+  refine eq_visited _ low n _ c' (l'.trans l) fun y hy hn => ?_
+  rw [visited, v' y hy, v y hy]
+  simp [show ¬ y < low by omega, hn]
+
+theorem cover_spec (n : Nat) : ∀ low out first (runs above : List Run), runs.length + above.length ≤ n →
+    Canon low out → last low out = first - 1 → low ≤ first → Canon first runs →
+    Canon first above → last first runs = last first above →
+    Canon low (coverLoop out runs above) ∧
+    last low (coverLoop out runs above) = last first runs ∧
+    (∀ y, low ≤ y → value (coverLoop out runs above) y =
+      if y < first then value out y
+      else (value above y).bind fun new => if new > 0 then some new else value runs y) := by
+  induction n with
+  | zero =>
+    intro low out first runs above size h hl hf hr ha ends
+    cases runs <;> cases above <;> simp at size
+    refine ⟨by simpa [coverLoop] using h, by simp [coverLoop, last, hl], fun y hy => ?_⟩
+    by_cases a : y < first
+    · simp [coverLoop, a]
+    · simp [coverLoop, a, value, value_none out low y h (by omega)]
+  | succ n ih =>
+    intro low out first runs above size h hl hf hr ha ends
+    match runs, above with
+    | [], [] =>
+      refine ⟨by simpa [coverLoop] using h, by simp [coverLoop, last, hl], fun y hy => ?_⟩
+      by_cases a : y < first
+      · simp [coverLoop, a]
+      · simp [coverLoop, a, value, value_none out low y h (by omega)]
+    | [], s :: above =>
+      have := last_ge _ _ ha.2.2
+      have := ha.1
+      simp only [last] at ends; omega
+    | r :: rest, [] =>
+      have := last_ge _ _ hr.2.2
+      have := hr.1
+      simp only [last] at ends; omega
+    | (t, i) :: rest, (u, j) :: above =>
+      have ht : first ≤ t := hr.1
+      have hu : first ≤ u := ha.1
+      obtain ⟨c, l, v, _⟩ :=
+        push_spec out low (min t u) (if j > 0 then j else i) h (by omega) (by omega)
+      have cut (p : Int) (k : Nat) (q) (b : first ≤ p) (hq : Canon first ((p, k) :: q))
+          (low' : min t u + 1 ≤ p) : Canon (min t u + 1) ((p, k) :: q) :=
+        ⟨low', hq.2.1, hq.2.2⟩
+      have hr' : Canon (min t u + 1) (if t ≤ u then rest else (t, i) :: rest) := by
+        by_cases a : t ≤ u
+        · simpa [a, Int.min_eq_left a] using hr.2.2
+        · simpa [a] using cut t i rest ht hr (by omega)
+      have ha' : Canon (min t u + 1) (if u ≤ t then above else (u, j) :: above) := by
+        by_cases a : u ≤ t
+        · simpa [a, Int.min_eq_right a] using ha.2.2
+        · simpa [a] using cut u j above hu ha (by omega)
+      have lr : last (min t u + 1) (if t ≤ u then rest else (t, i) :: rest) =
+          last first ((t, i) :: rest) := by
+        by_cases a : t ≤ u
+        · simp [a, last, Int.min_eq_left a]
+        · simp [a, last]
+      have la : last (min t u + 1) (if u ≤ t then above else (u, j) :: above) =
+          last first ((u, j) :: above) := by
+        by_cases a : u ≤ t
+        · simp [a, last, Int.min_eq_right a]
+        · simp [a, last]
+      obtain ⟨c', l', v'⟩ := ih low _ (min t u + 1) _ _
+        (by simp only [List.length_cons] at size
+            split <;> split <;> (try simp only [List.length_cons]) <;> omega)
+        c (by omega) (by omega) hr' ha' (by rw [lr, la, ends])
+      rw [coverLoop]
+      refine ⟨c', by rw [l', lr], fun y hy => ?_⟩
+      rw [v' y hy, v y hy, hl]
+      by_cases a : y < first
+      · simp [a, show y < min t u + 1 by omega, show y ≤ first - 1 by omega]
+      · by_cases b : y ≤ min t u
+        · have bt : y ≤ t := by omega
+          have bu : y ≤ u := by omega
+          simp only [a, show y < min t u + 1 by omega, show ¬ y ≤ first - 1 by omega, b, ite_true,
+            ite_false, value, bt, bu, Option.bind_some]
+          split <;> rfl
+        · have er : value (if t ≤ u then rest else (t, i) :: rest) y = value ((t, i) :: rest) y := by
+            by_cases d : t ≤ u
+            · simp [d, value, show ¬ y ≤ t by omega]
+            · simp [d]
+          have ea : value (if u ≤ t then above else (u, j) :: above) y =
+              value ((u, j) :: above) y := by
+            by_cases d : u ≤ t
+            · simp [d, value, show ¬ y ≤ u by omega]
+            · simp [d]
+          rw [er, ea]
+          simp [a, show ¬ y < min t u + 1 by omega]
+
+-- The same for laying one column over another, as structures are laid over the ground.
+theorem cover_is_visited (low : Int) (n : Nat) (ground own) :
+    coverLoop [] (visited low n ground) (visited low n own) =
+      visited low n fun y => if own y > 0 then own y else ground y := by
+  obtain ⟨c, l, v⟩ := visit_spec ground n low [] low trivial (by simp [last]) (by omega)
+  obtain ⟨c', l', v'⟩ := visit_spec own n low [] low trivial (by simp [last]) (by omega)
+  obtain ⟨d, m, w⟩ := cover_spec _ low [] low _ _ (Nat.le_refl _) trivial (by simp [last])
+    (by omega) c c' (l.trans l'.symm)
+  refine eq_visited _ low n _ d (m.trans l) fun y hy hn => ?_
+  rw [visited, visited, w y hy, v y hy, v' y hy]
+  simp only [show ¬ y < low by omega, hn, ite_true, ite_false, Option.bind_some]
+  split <;> rfl
+
+theorem borders_spec (next : Int → Int) (block high) (low : Int)
+    (step : ∀ y, low - 1 ≤ y → y < high → y < next y ∧ next y ≤ high ∧
+      ∀ z, y < z → z ≤ next y → block z = block (next y)) (fuel : Nat) : ∀ out y,
+    Canon low out → last low out = y → low - 1 ≤ y → y ≤ high → high - y ≤ fuel →
+    (∀ z, low ≤ z → z ≤ y → value out z = some (block z)) →
+    Canon low (borderLoop next block high out y fuel) ∧
+    last low (borderLoop next block high out y fuel) = high ∧
+    (∀ z, low ≤ z → z ≤ high → value (borderLoop next block high out y fuel) z = some (block z)) := by
+  induction fuel with
+  | zero =>
+    intro out y h hl _ hy fuel right
+    exact ⟨h, by simp only [borderLoop]; omega, fun z a b => right z a (by omega)⟩
+  | succ fuel ih =>
+    intro out y h hl hlow hy enough right
+    by_cases more : y < high
+    · obtain ⟨up, most, same⟩ := step y hlow more
+      obtain ⟨c, l, v, _⟩ := push_spec out low (next y) (block (next y)) h (by omega) (by omega)
+      simp only [borderLoop, more, ite_true]
+      refine ih _ _ c l (by omega) most (by omega) fun z a b => ?_
+      rw [v z a, hl]
+      by_cases d : z ≤ y
+      · simp [d, right z a d]
+      · simp [d, b, same z (by omega) b]
+    · simp only [borderLoop, more, ite_false]
+      exact ⟨h, by omega, fun z a b => right z a (by omega)⟩
+
+-- Asking only for the end of each run of equal blocks gives the column of all blocks. Kani
+-- shows for `Layers::next_top` and `Layers::carved_block` what `step` asks for.
+theorem borders_are_visited (low : Int) (n : Nat) (next : Int → Int) (block)
+    (step : ∀ y, low - 1 ≤ y → y < low - 1 + n → y < next y ∧ next y ≤ low - 1 + n ∧
+      ∀ z, y < z → z ≤ next y → block z = block (next y)) :
+    borderLoop next block (low - 1 + n) [] (low - 1) n = visited low n block := by
+  obtain ⟨c, l, v⟩ := borders_spec next block (low - 1 + n) low step n [] (low - 1) trivial rfl
+    (by omega) (by omega) (by omega) (fun z _ _ => by omega)
+  exact eq_visited _ low n _ c l fun y a b => v y a (by omega)
+
+end Runs
