@@ -27,8 +27,8 @@ defmodule Wyram.Engine.Collision do
   end
 
   @doc """
-  Sweeps bodies and looks along lines through these chunks. The result of a sweep comes with a `Wyram.Character.Immersion`, as
-  `{result, immersion}`, where the body ends up in a liquid.
+  Sweeps bodies and looks along lines through these chunks. The result of a sweep comes with a
+  `Wyram.Character.Immersion`, as `{result, immersion}`, where the body ends up in a liquid.
   """
   @spec sweep([{{integer(), integer(), integer()}, binary()}], [State.query()], blocks()) ::
           {:ok, [State.result()]} | {:error, term()}

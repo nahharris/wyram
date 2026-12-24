@@ -66,27 +66,32 @@ defmodule Wyram.Bench.Abilities do
   end
 
   # Every creature runs in its own small circle, so it stays grounded, moving and on the terrain.
-  def measure(build, samples) do
+  def measure(build, samples, input \\ %{}) do
     terrain = terrain()
 
     creatures =
       for n <- 0..(@creatures - 1),
           do: {n, %{build.({2.5 + rem(n, 16) * 4, 0.0, 2.5 + div(n, 16) * 4}) | grounded: true}}
 
-    warm = Enum.reduce(1..@warmup, creatures, fn n, all -> all |> step(n, terrain) |> elem(1) end)
+    warm =
+      Enum.reduce(1..@warmup, creatures, fn n, all ->
+        all |> step(n, terrain, input) |> elem(1)
+      end)
+
     Process.put(:calls, 0)
 
     {_, times} =
       Enum.reduce(1..samples, {warm, []}, fn n, {all, times} ->
-        {time, all} = step(all, @warmup + n, terrain)
+        {time, all} = step(all, @warmup + n, terrain, input)
         {all, [time / 1000 | times]}
       end)
 
     Map.put(Metrics.summary(times), :native_calls_per_step, Process.get(:calls) / samples)
   end
 
-  defp step(creatures, number, terrain) do
-    input = %{Input.idle() | forward: 1.0, running: true, yaw: rem(number, 63) * 0.1}
+  defp step(creatures, number, terrain, input) do
+    run = %{Input.idle() | forward: 1.0, running: true, yaw: rem(number, 63) * 0.1}
+    input = Map.merge(run, input)
     entries = Enum.map(creatures, fn {id, creature} -> {id, creature, input} end)
     {time, {:ok, next}} = :timer.tc(fn -> Step.advance(entries, terrain) end)
     true = map_size(next) == @creatures
@@ -111,6 +116,9 @@ samples = System.get_env("WYRAM_BENCH_SAMPLES", "200") |> String.to_integer()
 
 cases = [
   {"all built-in abilities", able.([%Fly{} | Definition.player().abilities]), samples},
+  # A press of the key that lasts, and a look at the ground, which the hook holds on.
+  {"all built-in abilities, hooks attached", able.([%Fly{} | Definition.player().abilities]),
+   samples, %{hook_request: 1, pitch: -0.7}},
   {"jump and walk", able.([%Jump{}, %Walk{}]), samples},
   {"nine abilities", able.(passive.(7, none) ++ [%Jump{}, %Walk{}]), samples},
   {"nine abilities, eight questions",
@@ -124,11 +132,12 @@ cases = [
 IO.puts("256 grounded, running creatures; milliseconds per step")
 
 results =
-  for {name, build, samples} <- cases do
-    result = Task.async(fn -> Abilities.measure(build, samples) end) |> Task.await(:infinity)
+  for entry <- cases do
+    [name | arguments] = Tuple.to_list(entry)
+    result = Task.async(fn -> apply(Abilities, :measure, arguments) end) |> Task.await(:infinity)
 
     IO.puts(
-      String.pad_trailing(name, 38) <>
+      String.pad_trailing(name, 42) <>
         "median #{:erlang.float_to_binary(result.p50_ms, decimals: 2)}  " <>
         "p95 #{:erlang.float_to_binary(result.p95_ms, decimals: 2)}  " <>
         "native calls #{round(result.native_calls_per_step)}"

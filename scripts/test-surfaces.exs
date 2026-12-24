@@ -47,6 +47,11 @@ true = Map.take(opened.blocks, Map.keys(before)) == before
 true = opened.blocks["wyram:ice"] not in Map.values(before)
 true = opened.surfaces[opened.blocks["wyram:ice"]].top.block == "wyram:ice"
 
+# A line that ends exactly between two chunks also finds the block on the other side.
+{:ok, _} = World.set_block(600, 250, 447, stone)
+{:ok, [ray]} = Collision.sweep([{:ray, {600.5, 250.5, 452.0}, {0.0, 0.0, -4.0}}])
+{{600.5, 250.5, 448.0}, {%{block: "wyram:stone"}, {600, 250, 447}}, false} = ray
+
 # A lane of ice and one of stone, high up in the air.
 [player | _] = PluginManager.character_definitions()
 
