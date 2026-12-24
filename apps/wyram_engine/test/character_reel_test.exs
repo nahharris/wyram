@@ -284,6 +284,12 @@ defmodule Wyram.Engine.CharacterReelTest do
     assert %{id: "a:r", part: part} = State.snapshot(first).pose
     assert part > 0.7
     assert Enum.all?(steps, &(State.snapshot(&1).pose.id == "a:r"))
+    # At the hook it hangs upright, also with its side to a wall.
+    there =
+      hooked({0.5, 0.0, 6.5}, cliff(), pitch: 0.9) |> trace(@pull, cliff(), 200) |> List.last()
+
+    there = %{there | poses: %{"reel" => "a:r"}}
+    assert_in_delta State.snapshot(there).pose.part, 0.5, 0.1
     after_it = steps |> List.last() |> trace(@hold, hall(), 30) |> List.last()
     assert State.snapshot(after_it).pose.id == "a:s"
   end

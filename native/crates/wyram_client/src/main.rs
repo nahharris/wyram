@@ -1177,6 +1177,7 @@ impl Game {
             flight_request: self.presses.flight,
             hook_request: self.presses.hook,
             hook: self.pressed.contains(&KeyCode::KeyF),
+            reeling: self.pressed.contains(&KeyCode::KeyR),
             sneaking: self.pressed.contains(&KeyCode::ShiftLeft),
             crawling: self.pressed.contains(&KeyCode::KeyC),
             rolling: self.pressed.contains(&KeyCode::KeyQ),

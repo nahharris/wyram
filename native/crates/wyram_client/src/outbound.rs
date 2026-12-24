@@ -163,6 +163,7 @@ mod tests {
                 flight_request: 0,
                 hook_request: 0,
                 hook: false,
+                reeling: false,
                 sneaking: false,
                 crawling: false,
                 rolling: false,

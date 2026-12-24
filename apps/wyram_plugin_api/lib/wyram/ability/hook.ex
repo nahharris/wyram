@@ -514,7 +514,9 @@ defmodule Wyram.Ability.Hook do
   defp swung(%{state: %{swing: {rope, swing}}, contact: contact, motion: motion} = turn) do
     if Turn.acting?(turn) do
       velocity = Rope.kept(rope, swing, contact.position, motion.velocity)
-      part = part(rope.center, contact.position, rope.length, turn.input.yaw)
+      # A creature right below or beside its hook hangs upright, however short the rope is.
+      far = max(rope.length, elem(turn.creature.body.postures.stand, 0))
+      part = part(rope.center, contact.position, far, turn.input.yaw)
       pose = if reels?(turn.input) or turn.state.rope.wind > 0, do: :reel, else: :swing
       turn |> Turn.move(velocity: velocity) |> Turn.stop() |> Turn.pose(pose, part: part)
     else

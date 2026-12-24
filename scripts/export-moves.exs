@@ -88,6 +88,9 @@ moves = [
   {"swing-aside", beam, [{%{hook | yaw: 0.6}, 16}], [{%{swing | yaw: 0.6, right: 1.0}, 110}]},
   {"swing-kick", beam, [{hook, 16}, {swing, 46}],
    [{%{swing | jump: true}, 4}, {%{swing | jump: false}, 24}]},
+  {"reel", beam, [{hook, 16}], [{%{hook | reeling: true}, 60}]},
+  {"reel-cliff", wall.(12), [{%{hook | pitch: 1.05}, 16}],
+   [{%{hook | reeling: true, pitch: 1.05, forward: 1.0}, 75}]},
   {"side-start", [ground], [{look, 2}], [{right, 16}]},
   {"side-turn", [ground], [{right, 20}], [{%{right | right: -1.0}, 20}]},
   {"side-run-stop", [ground], [{strafe, 30}], [{look, 20}]},
@@ -111,6 +114,8 @@ starts = %{
   "swing" => {0.5, 2.0, 6.5},
   "swing-aside" => {-3.5, 2.0, 5.5},
   "swing-kick" => {0.5, 2.0, 6.5},
+  "reel" => {0.5, 0.0, 6.5},
+  "reel-cliff" => {0.5, 0.0, 5.5},
   "heavy-landing" => {0.5, 11.0, 0.5},
   "rolling-landing" => {0.5, 11.0, 0.5}
 }
