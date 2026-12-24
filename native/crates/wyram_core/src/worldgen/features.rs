@@ -2,8 +2,8 @@ use super::{Column, Feature, Generator, Realm, noise};
 pub struct Instance<'a> {
     pub anchor: [i32; 3],
     pub feature: &'a Feature,
-    realm: Realm,
-    sea_level: i32,
+    pub realm: Realm,
+    pub sea_level: i32,
 }
 /// Whether any feature may take the place of a block: they fill air, and those of the
 /// ocean also its water.
@@ -56,7 +56,7 @@ impl Instance<'_> {
     }
     /// The block that stands for a cell with `p` in its middle. A tree that shows its
     /// crown always shows its trunk, even if the trunk lies between two samples.
-    fn sampled_block(&self, p: [i32; 3], column: &Column, cell: i32) -> u16 {
+    pub fn sampled_block(&self, p: [i32; 3], column: &Column, cell: i32) -> u16 {
         let [x, y, z] = std::array::from_fn(|i| p[i] - self.anchor[i]);
         let base = self.shape([x, 0, z], cell);
         if base > 0 && self.feature.support_depth > 0 {

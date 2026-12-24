@@ -34,12 +34,15 @@ end
 
 roots = [
   {World, :address, 1},
+  {ChunkData, :full, 1},
   {ChunkStream, :box, 4},
   {ChunkStream, :loaded?, 3},
   {DistantTerrain, :least_rings, 1}
 ]
 
-reports = Lynx.translate(roots, output, cache: false)
+# Building the text of an error is left out. A function that gets there still never returns.
+cutoffs = [{String.Chars, :to_string, 1}, {ArgumentError, :exception, 1}]
+reports = Lynx.translate(roots, output, cache: false, cutoffs: cutoffs)
 
 for report <- reports do
   IO.puts("Lynx #{report.module} — #{report.status}")

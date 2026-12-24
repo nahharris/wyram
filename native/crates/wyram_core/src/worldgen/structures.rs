@@ -15,7 +15,7 @@ impl Bounds {
 }
 
 /// A tapered capsule in world space.
-struct Placed {
+pub struct Placed {
     from: [f64; 3],
     along: [f64; 3],
     length_squared: f64,
@@ -45,7 +45,7 @@ impl Placed {
 
 pub struct Instance {
     pub realm: Realm,
-    parts: Vec<Placed>,
+    pub parts: Vec<Placed>,
 }
 impl Instance {
     fn new(structure: &Structure, site: Site, hash: u64) -> Self {

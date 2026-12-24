@@ -1,11 +1,17 @@
+# The production library with its proofs. `cfg(kani)` includes the files beside this one,
+# so they can reach private functions. The game never builds this package.
 [package]
 name = "wyram-verification"
 version = "0.1.0"
 edition = "2024"
 publish = false
 
+[lib]
+name = "wyram_core"
+path = "../../native/crates/wyram_core/src/lib.rs"
+
 [dependencies]
-wyram_core = { path = "../../native/crates/wyram_core" }
+serde = { version = "1.0", features = ["derive"] }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }

@@ -31,6 +31,12 @@ defmodule Wyram.Engine.ChunkDataTest do
     assert_in_delta y, 0.0, 1.0e-6
   end
 
+  test "data that ends within a byte is refused" do
+    for bits <- [15, 65_535] do
+      assert_raise ArgumentError, fn -> ChunkData.full(<<0::size(bits)>>) end
+    end
+  end
+
   test "data of any other size is refused" do
     for data <- [<<>>, <<1>>, <<1, 0, 0>>, :binary.copy(<<0>>, 8191)] do
       assert_raise ArgumentError, ~r/#{byte_size(data)} bytes/, fn -> ChunkData.full(data) end

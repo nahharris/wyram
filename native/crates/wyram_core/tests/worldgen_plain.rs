@@ -143,6 +143,29 @@ fn a_cave_that_reaches_only_the_top_of_a_chunk_is_not_missed() {
     assert!(data == g.computed_chunk(key).unwrap());
 }
 
+/// Here the highest column of a chunk decides how high carvers reach.
+#[test]
+fn a_deep_cave_below_steep_ground_is_not_missed() {
+    let mut settings = Settings {
+        relief: 192,
+        ..Settings::default()
+    };
+    settings.terrain.roughness = 32.0;
+    settings.carvers[0].threshold = 0.55;
+    settings.carvers[0].surface_buffer = 32;
+    compare_columns("steep", &settings, 7, 16);
+}
+
+/// Rifts of slow noise are so wide that some chunks lie at their edge only.
+#[test]
+fn the_edge_of_a_wide_rift_is_not_missed() {
+    let mut settings = Settings::default();
+    let rift = &mut settings.carvers[0];
+    (rift.kind, rift.threshold) = (1, 0.5);
+    rift.field.scale = 1024.0;
+    compare_columns("wide rifts", &settings, 7, 24);
+}
+
 #[test]
 #[ignore = "the same for far more places; run it with --release after changing the proof"]
 fn plain_chunks_are_right_in_many_more_places() {
