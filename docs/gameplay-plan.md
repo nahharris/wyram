@@ -92,7 +92,7 @@ Hold C to request prone crawling. Prone takes precedence over Shift and Ctrl; th
 
 Hold Space for a full jump, which rises 1.6 blocks. A short press gives a hop of about 1.1 blocks, enough for a step of one block. Every press up to about a tenth of a second gives the same hop, and a longer one ends somewhere in between. The jump starts in the step in which the press arrives, without a wind-up.
 
-A press up to 0.1 seconds after walking off an edge still jumps. One up to 0.1 seconds before landing jumps on landing, as a hop if Space is already released. Every jump needs its own press, so holding Space doesn't repeat it. A jump or the action of another ability, such as a climb, a wall slide or a flight, ends both chances, so they never add a second jump in the air.
+A press up to 0.1 seconds after walking or sliding off an edge still jumps. One up to 0.1 seconds before landing jumps on landing, as a hop if Space is already released. Every jump needs its own press, so holding Space doesn't repeat it. A jump or the action of another ability, such as a climb, a wall slide or a flight, ends both chances, so they never add a second jump in the air.
 
 The height is a setting, and the takeoff speed follows from it and from the gravity of the body. A full jump at running speed covers about 6 blocks, and nearly 7 with a perfectly late press. Two-block walls can't be jumped, also not with a run-up or a late press. Swept ceiling hits cancel upward velocity. The public 20 ms timestep drives both integration and owner scheduling; render frequency does not select it. Collision-backed replays cover 30/60/144 Hz and skipped presentation frames. A stalled authority owner still slows simulation without accumulating catch-up debt.
 
@@ -110,7 +110,7 @@ While running, press Shift to slide if grounded and already moving at least the 
 
 Running and holding Shift in the air slides out of the landing with the speed of the flight. A jump out of a slide takes its speed along.
 
-Letting go of running or Shift, jumping, crawling, climbing, wall contact, lost support, or unavailable terrain ends the slide. A slide stops at a ledge. On exit, standing still requires clearance; a low tunnel retains crouching. Holding the controls does not repeatedly restart the slide. Timers and displacement share authoritative fixed steps; presentation consumes the approved action independently.
+Letting go of running or Shift, jumping, crawling, climbing, wall contact, or unavailable terrain ends the slide. A slide goes over ledges: the character flies off with its speed, and slides on where it lands if the keys are still held. Sneaking is what guards edges. On exit, standing still requires clearance; a low tunnel retains crouching. Holding the controls does not repeatedly restart the slide. Timers and displacement share authoritative fixed steps; presentation consumes the approved action independently.
 
 
 ### Wall sliding

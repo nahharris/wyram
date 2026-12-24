@@ -21,28 +21,23 @@ defmodule Wyram.Engine.CharacterSlideTest do
     assert step(slow, input, collision).action == nil
   end
 
-  test "walls and ledges interrupt without tunneling or falling; low tunnel exit stays crouched" do
+  test "walls interrupt without tunneling; low tunnel exit stays crouched" do
     input = %{Input.idle() | right: 1.0, running: true, sneaking: true}
 
-    for solid <- [
-          fn {x, y, _} -> y < 0 or (x == 1 and y == 0) end,
-          fn {x, y, _} -> y == -1 and x == 0 end
-        ] do
-      collision = terrain(solid)
+    wall = terrain(fn {x, y, _} -> y < 0 or (x == 1 and y == 0) end)
 
-      body = %{
-        TestCreature.new({0.5, 0.0, 0.5})
-        | grounded: true,
-          mode: :run,
-          velocity: {9.0, 0.0, 0.0}
-      }
+    body = %{
+      TestCreature.new({0.5, 0.0, 0.5})
+      | grounded: true,
+        mode: :run,
+        velocity: {9.0, 0.0, 0.0}
+    }
 
-      stopped = Enum.reduce(1..20, body, fn _, body -> step(body, input, collision) end)
-      assert stopped.action == nil
-      assert stopped.grounded
-      assert_in_delta elem(stopped.position, 1), 0.0, 1.0e-8
-      assert elem(stopped.position, 0) < 1.3
-    end
+    stopped = Enum.reduce(1..20, body, fn _, body -> step(body, input, wall) end)
+    assert stopped.action == nil
+    assert stopped.grounded
+    assert_in_delta elem(stopped.position, 1), 0.0, 1.0e-8
+    assert elem(stopped.position, 0) < 1.3
 
     tunnel = terrain(fn {x, y, _} -> y < 0 or (x >= 1 and y == 1) end)
     body = running()

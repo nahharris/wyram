@@ -107,6 +107,11 @@ defmodule Wyram.Ability.Land do
     |> Turn.start(:roll, duration: turn.settings.duration, local_direction: side)
   end
 
+  # Over an edge the roll is over at once, which leaves a late jump possible.
+  @impl true
+  def arrive(%{arrival: %{grounded: true}} = turn), do: turn
+  def arrive(turn), do: Turn.stop(turn)
+
   @impl true
   def settle(%{contact: %{landed: true}} = turn), do: turn |> clear() |> land()
 

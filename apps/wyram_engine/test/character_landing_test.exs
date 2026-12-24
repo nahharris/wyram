@@ -197,6 +197,9 @@ defmodule Wyram.Engine.CharacterLandingTest do
              flying = rolling |> step(@run, air) |> step(@run, air)
 
     assert speed(flying) > 8.9
+    # A press just after the edge still jumps, with that speed.
+    jumped = step(flying, %{@run | jump: true}, air)
+    assert elem(jumped.velocity, 1) > 5.0 and speed(jumped) > 8.8
     lost = step(rolling, %{Input.idle() | cancel_actions: true})
     assert %{action: nil} = lost
     assert pose(lost) == nil

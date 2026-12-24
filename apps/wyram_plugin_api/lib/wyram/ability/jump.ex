@@ -5,8 +5,8 @@ defmodule Wyram.Ability.Jump do
   `height` is how high a full jump goes, in blocks. Letting go on the way up makes it lower, and a
   short press gives a hop. `hop` is the height of the hop as a part of `height`.
 
-  A press up to `late` seconds after walking off an edge still counts, and so does one up to `early`
-  seconds before landing. A jump or the action of another ability ends both.
+  A press up to `late` seconds after going off an edge still counts, and so does one up to `early`
+  seconds before landing. A jump or the action of another ability in the air ends both.
 
   The takeoff speed follows from the height and the gravity of the body, so a body without gravity
   can't jump. The `max_speed` of the body limits it.
@@ -85,9 +85,9 @@ defmodule Wyram.Ability.Jump do
     wanted |> min(@brake * gravity) |> min(up / dt) |> max(gravity)
   end
 
-  # An edge counts only for a creature that stood there without an action.
+  # An edge counts for whoever was on the ground there, but not after an action in the air.
   @impl true
-  def settle(%{action: nil, contact: %{grounded: true}} = turn),
+  def settle(%{contact: %{grounded: true}} = turn),
     do: put_in(turn.state.late, turn.settings.late)
 
   def settle(%{action: nil} = turn), do: turn
