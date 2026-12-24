@@ -93,9 +93,13 @@ impl Generator {
         blocks.restart(self.bounds().0);
         self.layers(&column)
             .runs([ground, island], |top, id| blocks.push(top, id));
-        let near = self.cover_depth();
+        let near = self.cover_depth().max(i32::from(self.has_trails()));
         if near > 0 && column.underworld.is_some_and(|(roof, _)| ground < roof) {
-            // One can see the floor of the underworld from the sky.
+            // One can see the floor of the underworld from the sky, with the trail in it.
+            let (min, max) = ([x, ground - near, z], [x, ground, z]);
+            Nearby::new(self, min, max).trails(min, max, |[_, y, _], block| {
+                column.trail.push((y, block));
+            });
             blocks.change(ground - near, ground, |y, _| self.base([x, y, z], &column));
         }
         let deep = match column.underworld {

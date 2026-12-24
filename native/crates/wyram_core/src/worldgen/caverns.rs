@@ -5,7 +5,7 @@
 //! Every part opens at most one stretch of a column. Its floor rises or falls by less than
 //! one block from a column to the next, so one can walk along it. The cost of a chunk
 //! follows from its columns, not from its blocks.
-use super::{Column, Generator, noise, settings::Rooms, structures};
+use super::{Column, Generator, noise, settings::Rooms, structures, trails::Trail};
 use std::cell::OnceCell;
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
 
@@ -550,9 +550,9 @@ impl<'a> Plan<'a> {
     /// The larger a room, from 0 to 1, the more often it is sealed. `distance` decides how
     /// often that happens on average.
     fn is_sealed(&self, site: &Site<'_>, level: i32, size: f64) -> bool {
-        /// How far the nearest of many random points is on average, if there is one in each
-        /// unit of space.
-        const NEAREST: f64 = 0.554;
+        // How far the nearest of many random points is on average, if there is one in each
+        // unit of space, and a little more, because the underworld is not endlessly deep.
+        const NEAREST: f64 = 0.62;
         let Some(sealed) = &site.rooms.sealed else {
             return false;
         };
@@ -561,6 +561,22 @@ impl<'a> Plan<'a> {
         let share = wanted / site.rooms.density;
         let hash = noise::hash(site.hash ^ sealed.salt << 8, 22, level, 0);
         noise::unit(hash) < more_often(size, share)
+    }
+
+    /// The trail that leads to a sealed room.
+    fn trail(&self, site: &Site<'_>, level: i32, room: &Placed) -> Option<Trail> {
+        let sealed = site.rooms.sealed.as_ref().filter(|s| s.trail > 0)?;
+        // Always open: nothing rises or hangs far in the middle of a room.
+        let up = room.height * 0.45;
+        let [x, z] = site.middle;
+        Some(Trail {
+            hub: [x, f64::from(room.base) + up, z],
+            radius: room.radius,
+            heights: [up, room.height - up],
+            reach: f64::from(sealed.reach),
+            block: sealed.trail,
+            hash: noise::hash(site.hash ^ sealed.salt << 8, 23, level, 0),
+        })
     }
 
     fn group(key: [i32; 2]) -> [i32; 2] {
@@ -645,7 +661,10 @@ impl<'a> Plan<'a> {
 
     /// The sites whose parts may reach a box, in rows along X, and the first of them.
     fn sites(&self, min: [i32; 3], max: [i32; 3]) -> Vec<Vec<Option<Site<'a>>>> {
-        let reach = (self.ring() + CHASM) as i32 + self.spacing / 16;
+        let rooms = self.g.settings.biomes.iter().filter_map(|b| b.rooms.as_ref());
+        let trail = |r: &Rooms| Some(r.radius[1] + r.sealed.as_ref()?.reach);
+        let trail = rooms.filter_map(trail).max().unwrap_or(0);
+        let reach = trail.max((self.ring() + CHASM) as i32) + self.spacing / 16;
         let cells = |i: usize| {
             // Passages lead to the next cell along an axis.
             let half = self.spacing / 2;
@@ -664,7 +683,7 @@ impl<'a> Plan<'a> {
         next: [Option<&Site<'a>>; 2],
         top: i32,
         wanted: impl Fn(&Part) -> bool,
-        parts: &mut Vec<Part>,
+        (parts, trails): (&mut Vec<Part>, &mut Vec<Trail>),
     ) {
         let mut push = |kind: Kind| {
             let part = Part::new(kind);
@@ -695,6 +714,7 @@ impl<'a> Plan<'a> {
                 sealed: room.sealed,
             });
             if room.sealed {
+                trails.extend(self.trail(site, level, &room));
                 continue;
             }
             for (axis, next) in (0..).zip(&next) {
@@ -788,7 +808,7 @@ pub struct Nearby<'a> {
     g: &'a Generator,
     min: [i32; 3],
     max: [i32; 3],
-    parts: OnceCell<Vec<Part>>,
+    found: OnceCell<(Vec<Part>, Vec<Trail>)>,
 }
 impl<'a> Nearby<'a> {
     pub fn new(g: &'a Generator, min: [i32; 3], max: [i32; 3]) -> Self {
@@ -798,11 +818,28 @@ impl<'a> Nearby<'a> {
             g,
             min: std::array::from_fn(|i| min[i] - far[i]),
             max: std::array::from_fn(|i| max[i] + far[i]),
-            parts: OnceCell::new(),
+            found: OnceCell::new(),
         }
     }
+    fn found(&self) -> &(Vec<Part>, Vec<Trail>) {
+        self.found
+            .get_or_init(|| parts(self.g, self.min, self.max))
+    }
     fn parts(&self) -> &[Part] {
-        self.parts.get_or_init(|| parts(self.g, self.min, self.max))
+        &self.found().0
+    }
+    /// Hands the blocks of all trails to sealed caverns between two corners, which must lie
+    /// within the box, to `push`. The lowest layer of the world stays as it is.
+    pub fn trails(
+        &self,
+        mut min: [i32; 3],
+        max: [i32; 3],
+        mut push: impl FnMut([i32; 3], u16),
+    ) {
+        min[1] = min[1].max(self.g.settings.min_y + 1);
+        for trail in self.found().1.iter().filter(|t| t.touches(min, max)) {
+            trail.blocks(min, max, |p| push(p, trail.block));
+        }
     }
     /// Whether any part may open a place in a column.
     pub fn reaches(&self, at: [i32; 2]) -> bool {
@@ -836,15 +873,13 @@ fn openings(g: &Generator, parts: &[Part], at: [i32; 2], column: &Column) -> Vec
     openings
 }
 
-/// The parts of caves that can open a place between two corners.
-fn parts(g: &Generator, min: [i32; 3], max: [i32; 3]) -> Vec<Part> {
-    let mut parts = vec![];
-    let Some(plan) = Plan::new(g) else {
-        return parts;
+/// The parts of caves that can open a place between two corners, and the trails that reach
+/// between them.
+fn parts(g: &Generator, min: [i32; 3], max: [i32; 3]) -> (Vec<Part>, Vec<Trail>) {
+    let (mut parts, mut trails) = (vec![], vec![]);
+    let Some(plan) = Plan::new(g).filter(|plan| plan.levels() > 0) else {
+        return (parts, trails);
     };
-    if plan.levels() == 0 {
-        return parts;
-    }
     let sites = plan.sites(min, max);
     for (z, row) in sites.iter().enumerate() {
         for (x, site) in row.iter().enumerate() {
@@ -858,11 +893,12 @@ fn parts(g: &Generator, min: [i32; 3], max: [i32; 3]) -> Vec<Part> {
                 next,
                 max[1],
                 |part| part.touches(min, max),
-                &mut parts,
+                (&mut parts, &mut trails),
             );
         }
     }
-    parts
+    trails.retain(|trail| trail.touches(min, max));
+    (parts, trails)
 }
 
 /// The rooms whose middle lies within a horizontal area.

@@ -1,7 +1,7 @@
 //! Caverns that nothing leads to, and the trail of crystals around them.
 mod worlds;
 use std::collections::{HashMap, HashSet};
-use worlds::{CRYSTAL, WATER, restless_caverns, sealed_caverns};
+use worlds::{CRYSTAL, TRAIL, WATER, restless_caverns, sealed_caverns};
 use wyram_core::{
     ChunkData,
     worldgen::{Generator, Room, Settings},
@@ -116,4 +116,242 @@ fn a_sealed_cavern_has_rock_on_every_side() {
 #[test]
 fn nothing_opens_a_sealed_cavern_even_in_a_world_full_of_holes() {
     stay_closed(restless_caverns, 10);
+}
+
+#[test]
+fn the_larger_a_cavern_the_more_often_it_is_sealed() {
+    let g = Generator::new(2026, sealed_caverns()).unwrap();
+    let mut sizes = [[0, 0]; 3];
+    for room in g.rooms([-4000; 2], [4000; 2]) {
+        // Radii lie between 16 and 48.
+        let [all, sealed] = &mut sizes[((room.radius - 16) / 11).min(2) as usize];
+        *all += 1;
+        *sealed += usize::from(room.sealed);
+        assert!(!room.sealed || room.entrance.is_none());
+    }
+    let share = sizes.map(|[all, sealed]| sealed as f64 / all as f64);
+    println!("sealed among small, middling and large rooms: {share:?}");
+    assert!(share[0] < 0.1 && share[0] < share[1] && share[1] * 2.0 < share[2]);
+    assert!(share[2] > 0.4, "{share:?}");
+}
+
+#[test]
+fn sealed_caverns_lie_about_as_far_apart_as_the_setting_says() {
+    for distance in [150, 200, 300, 500] {
+        let settings = worlds::with_rooms(sealed_caverns(), |rooms| {
+            rooms.sealed.as_mut().unwrap().distance = distance;
+        });
+        let g = Generator::new(7, settings).unwrap();
+        let places: Vec<_> = sealed_rooms(&g, 4000).iter().map(|r| r.place).collect();
+        // Those at the edge have neighbors that were not asked for.
+        let inner = places.iter().filter(|p| p[0].abs() < 3400 && p[2].abs() < 3400);
+        let nearest: Vec<_> = inner
+            .map(|p| {
+                let others = places.iter().filter(|q| *q != p);
+                let away = |q: &[i32; 3]| (0..3).map(|i| f64::from(p[i] - q[i]).powi(2)).sum();
+                others.map(away).fold(f64::INFINITY, f64::min).sqrt()
+            })
+            .collect();
+        let mean = nearest.iter().sum::<f64>() / nearest.len() as f64;
+        println!("wanted {distance}, found {mean:.0} among {}", nearest.len());
+        assert!((mean / f64::from(distance) - 1.0).abs() < 0.2, "{mean}");
+    }
+}
+
+/// How far a place lies from the cylinder around a room.
+fn outside(room: &Room, [x, y, z]: [i32; 3]) -> f64 {
+    let [mx, my, mz] = room.place;
+    let flat = f64::from((x - mx).pow(2) + (z - mz).pow(2)).sqrt() - f64::from(room.radius);
+    let up = f64::from((my - y).max(y - my - room.height));
+    flat.max(0.0).hypot(up.max(0.0))
+}
+
+#[test]
+fn crystals_become_more_frequent_toward_a_sealed_cavern_from_every_side() {
+    let rare = worlds::with_rooms(sealed_caverns(), |rooms| {
+        rooms.sealed.as_mut().unwrap().distance = 400;
+    });
+    let g = Generator::new(2026, rare).unwrap();
+    let reach = 56;
+    let all = sealed_rooms(&g, 2000);
+    // Only one trail at a time, so none that another one reaches.
+    let far = reach * 2 + 100;
+    let alone = |a: &&Room| {
+        let near = |b: &&Room| (0..3).all(|i| (a.place[i] - b.place[i]).abs() < far);
+        all.iter().filter(near).count() == 1
+    };
+    let rooms = all.iter().filter(alone).filter(|r| r.place[1] < -350);
+    let rooms: Vec<_> = rooms.take(8).collect();
+    assert!(rooms.len() == 8);
+    let counts = at_once(rooms, |room| {
+        let mut blocks = Blocks::new(&g);
+        // For each side, crystals and rock in five steps outward, and beyond the reach.
+        let mut counts = [[[0u32; 2]; 6]; 6];
+        let far = room.radius + reach + 12;
+        let [mx, my, mz] = room.place;
+        for i in 0..400_000i32 {
+            let share = |step: i32, span: i32| (i.wrapping_mul(step)).rem_euclid(span * 2 + 1) - span;
+            let high = room.height / 2 + reach + 12;
+            let away = [share(7919, far), share(104_729, high), share(1_299_709, far)];
+            let p = [mx + away[0], my + room.height / 2 + away[1], mz + away[2]];
+            let out = outside(room, p);
+            if out == 0.0 {
+                continue;
+            }
+            let sizes = [far, high, far].map(f64::from);
+            let axis = (0..3)
+                .max_by(|a, b| {
+                    let part = |i: usize| f64::from(away[i]).abs() / sizes[i];
+                    part(*a).total_cmp(&part(*b))
+                })
+                .unwrap();
+            let side = axis * 2 + usize::from(away[axis] > 0);
+            let ring = (out / f64::from(reach) * 5.0).ceil().min(6.0) as usize - 1;
+            match blocks.at(p) {
+                TRAIL => counts[side][ring][0] += 1,
+                worlds::DEEP_ROCK => counts[side][ring][1] += 1,
+                _ => {}
+            }
+        }
+        counts
+    });
+    for side in 0..6 {
+        let share: Vec<_> = (0..6)
+            .map(|ring| {
+                let of = |what: usize| counts.iter().map(|c| c[side][ring][what]).sum::<u32>();
+                f64::from(of(0)) / f64::from(of(0) + of(1))
+            })
+            .collect();
+        println!("side {side}: {share:.4?}");
+        assert_eq!(share[5], 0.0, "beyond its reach");
+        assert!(share[..5].windows(2).all(|s| s[0] > s[1]), "{share:?}");
+        assert!(share[0] > share[3] * 4.0 && share[3] > 0.0, "{share:?}");
+    }
+}
+
+/// Somebody who digs, and knows only the faces of the tunnel dug so far.
+struct Digger<'a, 'b> {
+    blocks: &'a mut Blocks<'b>,
+    dug: HashSet<[i32; 3]>,
+    /// Crystals that show in a face, the latest last.
+    crystals: Vec<[i32; 3]>,
+    /// Open places that were seen. Other caves may lie on the way.
+    open: HashSet<[i32; 3]>,
+    /// Only to know when to stop.
+    goal: &'a Room,
+    arrived: bool,
+}
+impl Digger<'_, '_> {
+    /// Digs out one block and looks at what lies behind its sides.
+    fn dig(&mut self, p: [i32; 3]) {
+        if !self.dug.insert(p) {
+            return;
+        }
+        for side in SIDES {
+            let q = beside(p, side);
+            if self.dug.contains(&q) {
+                continue;
+            }
+            match self.blocks.at(q) {
+                TRAIL => self.crystals.push(q),
+                0 | CRYSTAL => self.look(q),
+                _ => {}
+            }
+        }
+    }
+    /// Looks around in a cave: at its walls no further than 8 blocks from the hole.
+    fn look(&mut self, hole: [i32; 3]) {
+        self.arrived |= outside(self.goal, hole) == 0.0;
+        let mut next = vec![hole];
+        while let Some(p) = next.pop() {
+            if (0..3).any(|i| (p[i] - hole[i]).abs() > 8) || !self.open.insert(p) {
+                continue;
+            }
+            for q in SIDES.map(|side| beside(p, side)) {
+                match self.blocks.at(q) {
+                    TRAIL => self.crystals.push(q),
+                    0 | CRYSTAL => next.push(q),
+                    _ => {}
+                }
+            }
+        }
+    }
+    /// A tunnel as high as a player, until a crystal shows.
+    fn search(&mut self, from: [i32; 3], way: [i32; 3], most: i32) -> bool {
+        let mut p = from;
+        for _ in 0..most {
+            self.dig(p);
+            self.dig(beside(p, [0, 1, 0]));
+            if !self.crystals.is_empty() || !self.open.is_empty() {
+                break;
+            }
+            p = beside(p, way);
+        }
+        !self.crystals.is_empty()
+    }
+    /// Digs from crystal to crystal. Where no new one shows, goes back to the last one seen.
+    fn follow(&mut self, most: usize) -> bool {
+        while !self.arrived && self.dug.len() < most {
+            let Some(next) = self.crystals.pop() else {
+                break;
+            };
+            self.dig(next);
+            self.dig(beside(next, [0, 1, 0]));
+        }
+        self.arrived
+    }
+}
+
+#[test]
+fn whoever_digs_after_the_crystals_gets_to_the_cavern() {
+    // One tunnel from each side of a cavern, begun without knowing where it lies.
+    let rare = || {
+        worlds::with_rooms(sealed_caverns(), |rooms| {
+            rooms.sealed.as_mut().unwrap().distance = 400;
+            rooms.density = 0.1;
+        })
+    };
+    let results = at_once(vec![1, 7, 41, 2026, 90_001, 5_000_000_007], |seed| {
+        let g = Generator::new(seed, rare()).unwrap();
+        let mut blocks = Blocks::new(&g);
+        let rooms = sealed_rooms(&g, 1500);
+        let rooms = rooms.iter().filter(|r| r.place[1] < -300 && r.place[1] > -850);
+        let mut found = vec![];
+        for room in rooms.take(5) {
+            for (index, side) in SIDES.into_iter().enumerate() {
+                // Most of the way out to where the trail ends.
+                let out = [room.radius, room.height / 2, room.radius];
+                let middle = beside(room.place, [0, room.height / 2, 0]);
+                let start = std::array::from_fn(|i| middle[i] + side[i] * (out[i] + 30));
+                let mut digger = Digger {
+                    blocks: &mut blocks,
+                    dug: HashSet::new(),
+                    crystals: vec![],
+                    open: HashSet::new(),
+                    goal: room,
+                    arrived: false,
+                };
+                // Across the way to the cavern, never toward it.
+                let across = [side[2].abs() + side[1].abs(), 0, side[0].abs()];
+                if !digger.search(start, across, 60) {
+                    continue;
+                }
+                let searched = digger.dug.len();
+                assert!(digger.follow(1500), "seed {seed}, side {index} of {room:?}");
+                found.push((index, digger.dug.len() - searched));
+            }
+        }
+        found
+    });
+    let all: Vec<_> = results.iter().flatten().collect();
+    let mut blocks: Vec<_> = all.iter().map(|r| r.1).collect();
+    blocks.sort_unstable();
+    println!(
+        "{} trails followed, {} blocks dug in the middle, {} at most",
+        all.len(),
+        blocks[blocks.len() / 2],
+        blocks[blocks.len() - 1]
+    );
+    assert!(all.len() > 80, "only {} tunnels met a trail", all.len());
+    assert!((0..6).all(|side| all.iter().filter(|r| r.0 == side).count() > 5));
 }

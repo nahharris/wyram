@@ -367,6 +367,20 @@ pub fn worlds() -> Vec<(&'static str, Settings)> {
             ),
         ),
         (
+            "sealed caverns and their trails",
+            Settings {
+                realms: Realms {
+                    underworld: [-190, -10],
+                    ..usual.realms
+                },
+                carvers: vec![carver(1, 0.9, 0)],
+                ..with_rooms(caverns_in(usual.clone()), |rooms| {
+                    rooms.entrances = 0.1;
+                    rooms.sealed = Some(sealed());
+                })
+            },
+        ),
+        (
             "everything",
             Settings {
                 borders: None,
