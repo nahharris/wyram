@@ -176,7 +176,7 @@ fn lit(world: vec3<f32>, paint: u32) -> vec4<f32> {
   if facing > 0.0 { sun = facing * sunlight(place, normal) * cloud_shade(world); }
   let open = skylight(place + normal * 0.3);
   if color.a < 1.0 && normal.y > 0.5 && light.eye.y > world.y {
-    let water = mirrored(world, color, sun, open);
+    let water = mirrored(world, color, motion_of(surface_of(paint)), sun, open);
     return vec4<f32>(water.rgb + color.rgb * glowlight(world, normal) * 0.5, water.a);
   }
   let around = mix(light.ground.rgb, light.sky.rgb, normal.y * 0.5 + 0.5) + LIGHTNING * light.weather.z;

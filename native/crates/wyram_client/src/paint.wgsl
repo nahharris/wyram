@@ -73,6 +73,9 @@ fn moved(pixel: vec2<f32>, way: f32, level: bool) -> vec2<f32> {
   return pixel + round(vec2<f32>(stir.x * 6.0, stir.y * 6.0 - way * 8.0));
 }
 
+// Speed of a drawing in blocks per second.
+fn motion_of(surface: Surface) -> f32 { return f32(surface.look >> 27u) / 8.0; }
+
 // Color and opacity of a face at a place in the world.
 fn painted(world: vec3<f32>, paint: u32, time: f32) -> vec4<f32> {
   let across = dpdx(world);
@@ -99,7 +102,7 @@ fn painted(world: vec3<f32>, paint: u32, time: f32) -> vec4<f32> {
   let near = 1.0 - smoothstep(0.35, 0.9, max(length(dx), length(dy)));
   if count > 0u && near > 0.0 {
     var block = vec3<i32>(floor(world - normal * 0.05));
-    let motion = f32(surface.look >> 27u) / 8.0;
+    let motion = motion_of(surface);
     if motion > 0.0 {
       let pixel = floor(uv * 8.0);
       uv += (moved(pixel, motion * time, level) - pixel) / 8.0;

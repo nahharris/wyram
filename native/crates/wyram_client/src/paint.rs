@@ -19,6 +19,8 @@ const UPRIGHT: u32 = 1 << 25;
 const LIQUID: u32 = 1 << 26;
 /// The highest bits hold the speed of moving drawings in steps of an eighth.
 const MOTION: u32 = 27;
+/// How fast the top of a liquid that stands still churns, compared to one that flows.
+const STILL: f32 = 1.0 / 6.0;
 const MISSING: [u8; 3] = [255, 0, 255];
 
 pub type Pixels = [[u8; 3]; PIXELS];
@@ -110,6 +112,7 @@ impl Palette {
             let texture = textures.get(&id);
             let mut icon = Icon::enlarged(&[color; PIXELS]);
             let mut flags = 0;
+            let mut motion = [0; 3];
             if descriptor.emissive {
                 flags |= EMISSIVE;
             }
@@ -120,7 +123,12 @@ impl Palette {
                 if texture.upright {
                     flags |= UPRIGHT;
                 }
-                flags |= ((texture.motion * 8.0).round() as u32).min(31) << MOTION;
+                // The source of a liquid is the one that does not flow.
+                let level = if descriptor.liquid == id { STILL } else { 1.0 };
+                motion = [level, 1.0, level].map(|share| match texture.motion * 8.0 {
+                    0.0 => 0,
+                    steps => ((steps * share).round() as u32).clamp(1, 31),
+                });
             }
             for kind in 0..3 {
                 let face = texture.and_then(|texture| {
@@ -160,7 +168,7 @@ impl Palette {
                 let [r, g, b] = average;
                 palette.surfaces.push([
                     u32::from_le_bytes([r, g, b, descriptor.opacity]),
-                    look | flags,
+                    look | flags | motion[kind] << MOTION,
                 ]);
             }
             if colors.contains_key(&id) {

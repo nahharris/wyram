@@ -26,7 +26,7 @@ The map from above tells how much of the sky a place sees: the shader looks at 1
 
 `light.wgsl` adds up three parts and multiplies them with the color from `paint.wgsl`: the sun or the moon, the light of the sky and the ground as far as the place sees the sky, and a little light that reaches every place. Emissive blocks ignore all of them and are brighter than white.
 
-The top of a clear liquid mirrors the sky more the flatter one looks at it. The ripples are 4 by 4 squares per block and calm down with distance.
+The top of a clear liquid mirrors the sky more the flatter one looks at it. The ripples are 4 by 4 squares per block and calm down with distance. They are slow on still water and faster where it flows.
 
 ## Light from blocks
 

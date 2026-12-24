@@ -64,6 +64,35 @@ fn faces_pick_their_drawings_by_weight_and_share_equal_ones() {
 }
 
 #[test]
+fn liquid_that_stands_still_only_churns_slowly() {
+    let [source, flowing, slow] = [1, 2, 3];
+    let colors = HashMap::from([source, flowing, slow].map(|id| (id, RED)));
+    let face = vec![(1, encoded(|_| RED))];
+    let moving = |motion| Texture {
+        motion,
+        ..texture(face.clone(), face.clone())
+    };
+    let textures = HashMap::from([
+        (source, moving(1.5)),
+        (flowing, moving(1.5)),
+        (slow, moving(0.125)),
+    ]);
+    let liquid = |liquid| RenderDescriptor {
+        liquid,
+        ..Default::default()
+    };
+    let kinds = [(source, source), (flowing, source), (slow, slow)];
+    let descriptors = Descriptors::new(kinds.map(|(id, of)| (id, liquid(of))).into_iter());
+    let palette = Palette::new(&colors, &descriptors, &textures, 256);
+    let speeds =
+        |id: u16| [0, 1, 2].map(|kind| palette.surfaces[usize::from(id) * 3 + kind][1] >> MOTION);
+    // The top, the sides and the bottom, in eighths.
+    assert_eq!(speeds(source), [2, 12, 2]);
+    assert_eq!(speeds(flowing), [12, 12, 12]);
+    assert_eq!(speeds(slow), [1, 1, 1], "nothing that moves stops");
+}
+
+#[test]
 fn surfaces_average_the_light_of_their_drawings() {
     let palette = palette(256);
     let color = |id: usize, kind: usize| palette.surfaces[id * 3 + kind][0].to_le_bytes();

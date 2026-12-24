@@ -220,7 +220,7 @@ A drawing is eight lines of eight letters, and the palette gives each letter fro
 
 Blocks turn and mirror their drawings at random. Set `upright: true` for sides that must keep their direction, such as bark; whole columns then mirror together, so lines continue from block to block. `color` is optional for textured blocks and defaults to the average of the top. Blocks smaller than a screen pixel show the average of the face instead of its drawings.
 
-Set `motion` to let drawings move, as those of liquids do. It is their speed in blocks per second, up to 3.875 in steps of an eighth. They fall down the sides, and churn on the top and the bottom. They move by whole pixels of the drawing and across the borders of blocks.
+Set `motion` to let drawings move, as those of liquids do. It is their speed in blocks per second, up to 3.875 in steps of an eighth. They fall down the sides, and churn on the top and the bottom. Liquid that stands still churns at a sixth of the speed. They move by whole pixels of the drawing and across the borders of blocks.
 
 A material can also have an `icon: %Wyram.Block.Icon{palette: ..., drawing: ...}`, the picture of the block in the inventory and the hotbar. Its drawing is sixteen lines of sixteen letters, and a dot leaves a pixel empty. Blocks without an icon show the drawing of their side.
 
