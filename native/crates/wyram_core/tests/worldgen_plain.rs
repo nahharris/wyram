@@ -6,6 +6,27 @@ use wyram_core::{
     worldgen::{Generator, Settings},
 };
 
+#[test]
+fn a_thin_bed_between_equal_ends_prevents_a_plain_fill() {
+    let mut settings = Settings::default();
+    settings.biomes.truncate(1);
+    settings.islands = None;
+    settings.carvers.clear();
+    settings.biomes[0].bands = vec![(-504, OTHER_ROCK), (-502, ROCK)];
+    let g = Generator::new(2026, settings).unwrap();
+    let data = g.chunk([0, -32, 0]).unwrap();
+    let chunk = ChunkData::parse(&data).unwrap();
+    for y in 0..16 {
+        let expected = if (8..10).contains(&y) {
+            OTHER_ROCK
+        } else {
+            ROCK
+        };
+        assert_eq!(chunk.get(y * 256), expected, "height {}", y as i32 - 512);
+    }
+    assert_eq!(g.chunk([0, -33, 0]).unwrap().len(), SINGLE_BYTE_COUNT);
+}
+
 #[derive(Default)]
 struct Counts {
     rock: usize,
