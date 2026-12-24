@@ -37,8 +37,10 @@ fn cell() -> i32 {
 
 /// The outer half of the world, where floats lie the furthest apart and rounding does the most.
 fn far() -> f64 {
-    let at = between(524_288.0, LIMIT);
-    if kani::any() { at } else { -at }
+    if kani::any() { far_east() } else { -far_east() }
+}
+fn far_east() -> f64 {
+    between(524_288.0, LIMIT)
 }
 
 #[kani::proof]
@@ -89,29 +91,49 @@ fn behind(body: Span, at: f64, cell: i32) -> bool {
 }
 
 #[kani::proof]
+#[kani::solver(kissat)]
 fn a_body_overlaps_or_is_in_front_or_behind() {
     let (body, cell, at) = (body(), cell(), between(-LIMIT, LIMIT));
     let apart = in_front(body, at, cell) || behind(body, at, cell);
     assert!(body.overlaps(at, cell) != apart);
 }
 
-/// It neither gets into the block nor past it.
-#[kani::proof]
-#[kani::solver(kissat)]
-fn a_body_in_front_of_a_block_stays_there() {
-    let (body, cell, at) = (body(), cell(), far());
+/// It neither gets into the block nor past it. Each end of the world has its own harness, so that
+/// they can run at the same time.
+fn stays_in_front(at: f64) {
+    let (body, cell) = (body(), cell());
     let by = within_world(at, between(-8.0, 8.0));
     kani::assume(in_front(body, at, cell));
-    assert!(in_front(body, at + body.limit(at, by, cell), cell));
+    let there = at + body.limit(at, by, cell);
+    assert!(in_front(body, there, cell), "got into it from the front");
+}
+fn stays_behind(at: f64) {
+    let (body, cell) = (body(), cell());
+    let by = within_world(at, between(-8.0, 8.0));
+    kani::assume(behind(body, at, cell));
+    let there = at + body.limit(at, by, cell);
+    assert!(behind(body, there, cell), "got into it from behind");
 }
 
 #[kani::proof]
 #[kani::solver(kissat)]
-fn a_body_behind_a_block_stays_there() {
-    let (body, cell, at) = (body(), cell(), far());
-    let by = within_world(at, between(-8.0, 8.0));
-    kani::assume(behind(body, at, cell));
-    assert!(behind(body, at + body.limit(at, by, cell), cell));
+fn a_body_in_front_of_a_block_stays_there_in_the_east() {
+    stays_in_front(far_east());
+}
+#[kani::proof]
+#[kani::solver(kissat)]
+fn a_body_in_front_of_a_block_stays_there_in_the_west() {
+    stays_in_front(-far_east());
+}
+#[kani::proof]
+#[kani::solver(kissat)]
+fn a_body_behind_a_block_stays_there_in_the_east() {
+    stays_behind(far_east());
+}
+#[kani::proof]
+#[kani::solver(kissat)]
+fn a_body_behind_a_block_stays_there_in_the_west() {
+    stays_behind(-far_east());
 }
 
 #[kani::proof]

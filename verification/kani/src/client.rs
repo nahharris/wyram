@@ -186,7 +186,6 @@ fn effects_that_are_off_change_nothing() {
 #[kani::stub(f32::sin, sin)]
 #[kani::stub(f32::cos, cos)]
 #[kani::unwind(8)]
-#[kani::solver(kissat)]
 fn the_first_frame_of_effects_is_made_of_numbers() {
     let mut effects = Effects::default();
     frame(&mut effects, true);
