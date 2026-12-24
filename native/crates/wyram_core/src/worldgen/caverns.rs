@@ -287,7 +287,7 @@ impl Part {
                     return None;
                 }
                 let floor = levels[0] + (levels[1] - levels[0]) * share;
-                let arch = (1.0 - share_of_half * share_of_half).sqrt();
+                let arch = arch(share_of_half);
                 let top = floor + half * (0.6 + 1.2 * arch) * rough;
                 below_roof([floor, top], column)
             }
@@ -314,7 +314,7 @@ impl Part {
                 let level = LEVEL_ENDS / ring;
                 let floor = base + rise * (turned.min(end) - level).max(0.0);
                 let Some(chasm) = chasm else {
-                    let arch = (1.0 - (side / RAMP[0]).powi(2)).sqrt();
+                    let arch = arch(side / RAMP[0]);
                     return below_roof([floor, floor + RAMP[1] * (0.5 + 0.5 * arch)], column);
                 };
                 let ragged = flat_noise(g, 24.0, 3, 9, at) - 0.5;
@@ -329,13 +329,18 @@ impl Part {
                 if side >= RAMP[0] {
                     return None;
                 }
-                let arch = (1.0 - (side / RAMP[0]).powi(2)).sqrt();
+                let arch = arch(side / RAMP[0]);
                 let top = (floor + RAMP[1] * (0.5 + 0.5 * arch)).round() as i32;
                 let opening = [floor.round() as i32, top.min(column.height - COVER)];
                 (opening[0] <= opening[1]).then_some(opening)
             }
         }
     }
+}
+
+/// The height of a round arch from its middle at 0 to its end at 1.
+fn arch(away: f64) -> f64 {
+    (1.0 - away * away).sqrt()
 }
 
 /// Water would run into ground that is open this close to the sea or lower.
