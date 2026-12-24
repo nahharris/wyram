@@ -9,6 +9,7 @@ defmodule Wyram.Engine.WorldGenTest do
     Config,
     Cover,
     Feature,
+    Islands,
     Part,
     Realms,
     Rooms,
@@ -118,6 +119,59 @@ defmodule Wyram.Engine.WorldGenTest do
     {low, top} = elem(island, 1).island
     assert block.(island, top) == 4
     assert low >= 300 and top <= 700
+  end
+
+  test "islands lie in the layers of the game, and their brooks hold what its waterfall names" do
+    blocks =
+      Map.new(Enum.with_index(~w(land sky brook mist), 1), fn {name, id} ->
+        {"game:" <> name, id}
+      end)
+
+    ref = &Ref.new!("game", &1)
+    ground = fn name -> Map.new([:surface, :soil, :rock], &{&1, ref.(name)}) end
+    fall = %{kind: :waterfall, block: ref.("brook"), accent: ref.("mist"), density: 1, radius: 12}
+    fall = Feature.new!(Map.merge(fall, %{height: 40, salt: 401}))
+    sky = Map.merge(ground.("sky"), %{id: "a", realm: :skies, features: [fall]})
+
+    biomes = [
+      Biome.new!(sky),
+      Biome.new!(Map.merge(ground.("land"), %{id: "d", realm: :surface}))
+    ]
+
+    layers = [{500, 585}, {615, 735}]
+    islands = Islands.new!(%{layers: layers})
+    config = Config.new!(%{biomes: biomes, islands: islands, carvers: []})
+    assert {:ok, context} = WorldGenerator.compile(config, 2026, nil, blocks)
+
+    places = for x <- -32..31, z <- -32..31, do: {x * 32, z * 32}
+    {:ok, columns} = Native.sample_world(context.resource, places)
+    found = for {{x, z}, %{island: {low, top}}} <- Enum.zip(places, columns), do: {x, z, low, top}
+
+    layer = fn {_, _, low, top} ->
+      Enum.find_index(layers, fn {a, b} -> a <= low and top <= b end)
+    end
+
+    assert found |> Enum.map(layer) |> Enum.uniq() |> Enum.sort() == [0, 1]
+
+    # Somewhere near an island, water runs in a brook and ends in mist.
+    assert Enum.any?(found, fn {x, z, _, top} ->
+             keys =
+               for cx <- -1..1,
+                   cy <- -4..0,
+                   cz <- -1..1,
+                   do: {div(x, 16) + cx, div(top, 16) + cy, div(z, 16) + cz}
+
+             chunks = WorldGenerator.chunks(context, keys)
+
+             holds? = fn id ->
+               Enum.any?(
+                 chunks,
+                 &match?({:ok, [_ | _]}, Native.liquid_positions(elem(&1, 1), [id]))
+               )
+             end
+
+             holds?.(3) and holds?.(4)
+           end)
   end
 
   test "rooms, their cover and what hangs in them reach the native generator" do

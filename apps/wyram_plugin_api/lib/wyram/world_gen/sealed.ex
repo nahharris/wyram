@@ -11,7 +11,8 @@ defmodule Wyram.WorldGen.Sealed do
     and each one leads into it without a gap. Choose a solid block that looks unlike `cover`.
   - `reach`: how far from the cavern the trail begins, 24 to 96 blocks.
   - `salt`: gives other caverns and veins in the same world.
-  - `features`: up to 4 features that grow only in sealed caverns, before those of the biome.
+  - `features`: up to 4 features that grow only in sealed caverns, before those of the biome,
+    but no waterfalls.
   """
   alias Wyram.WorldGen.{Feature, Schema}
 
@@ -49,7 +50,7 @@ defmodule Wyram.WorldGen.Sealed do
         "salt: takes whole numbers from 0 to 4294967295"
 
       not features?(value.features) ->
-        "features: takes up to 4 valid features without support_depth, each with a salt of its own"
+        "features: takes up to 4 valid features, each with a salt of its own, without support_depth or waterfalls"
 
       true ->
         nil
@@ -57,9 +58,14 @@ defmodule Wyram.WorldGen.Sealed do
   end
 
   defp features?(features) when is_list(features) and length(features) <= 4 do
-    Enum.all?(features, &(Feature.validate(&1) == :ok and &1.support_depth == 0)) and
+    Enum.all?(features, &feature?/1) and
       length(Enum.uniq_by(features, & &1.salt)) == length(features)
   end
 
   defp features?(_), do: false
+
+  # Only islands have waterfalls.
+  defp feature?(feature) do
+    Feature.validate(feature) == :ok and feature.support_depth == 0 and feature.kind != :waterfall
+  end
 end

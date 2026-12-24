@@ -6,7 +6,7 @@ use wyram_core::worldgen::{
 };
 type FieldWire = (f64, u32, u64);
 type CarverWire = (u8, FieldWire, f64, i32, i32, i32);
-type IslandsWire = (FieldWire, i32, i32, i32, f64);
+type IslandsWire = (FieldWire, Vec<(i32, i32)>, i32, i32, f64);
 type FeatureWire = (u8, u16, u16, i32, f64, (i32, i32, u64, i32, bool));
 /// Spacing, height of a level, chance that a level is closed, salt.
 type CavernsWire = (i32, i32, f64, u64);
@@ -197,9 +197,9 @@ fn compile_generator(
         .collect();
     let islands = wire
         .islands
-        .map(|(f, base_y, thickness, relief, threshold)| Islands {
+        .map(|(f, layers, thickness, relief, threshold)| Islands {
             field: field(f),
-            base_y,
+            layers: layers.into_iter().map(|(low, high)| [low, high]).collect(),
             thickness,
             relief,
             threshold,

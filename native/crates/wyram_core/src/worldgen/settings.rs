@@ -1,4 +1,5 @@
-use super::{caverns, noise, realms::Realms};
+pub use super::islands::Islands;
+use super::{caverns, realms::Realms};
 /// No world reaches further than this.
 const LOWEST: i32 = -4096;
 const HIGHEST: i32 = 4095;
@@ -173,6 +174,10 @@ impl Sealed {
             && self.features.len() <= 4
             && valid_features(&self.features)
             && self.features.iter().all(|f| f.support_depth == 0)
+            && self
+                .features
+                .iter()
+                .all(|f| super::waterfalls::valid(f, Realm::Underworld))
     }
 }
 /// The grid that rooms, passages and ramps of all underworld biomes lie on.
@@ -263,27 +268,6 @@ impl Carver {
     /// same at every height.
     pub fn open_down_to(&self, y: i32) -> i32 {
         if self.kind == 0 { y } else { self.min_y }
-    }
-}
-#[derive(Clone, Debug)]
-pub struct Islands {
-    pub field: Field,
-    pub base_y: i32,
-    pub thickness: i32,
-    pub relief: i32,
-    pub threshold: f64,
-}
-impl Islands {
-    /// The lowest and highest block of the island at a place.
-    pub(super) fn at(&self, seed: u64, p: [f64; 3]) -> Option<(i32, i32)> {
-        let n = noise::sample(seed, self.field, p);
-        if n < self.threshold {
-            return None;
-        }
-        let strength = (n - self.threshold) / (1.0 - self.threshold);
-        let top = self.base_y + (strength * f64::from(self.relief)).floor() as i32;
-        let depth = (strength.sqrt() * f64::from(self.thickness)).floor() as i32 + 1;
-        Some((top - depth, top))
     }
 }
 #[derive(Clone, Copy, Debug)]
@@ -391,9 +375,9 @@ impl Default for Settings {
             }),
             islands: Some(Islands {
                 field: Field::new(384.0, 97),
-                base_y: 541,
+                layers: vec![[500, 585], [615, 735], [765, 935], [965, 1000]],
                 thickness: 40,
-                relief: 32,
+                relief: 8,
                 threshold: 0.62,
             }),
             biomes: Realm::ALL.map(plain).into(),
@@ -433,15 +417,8 @@ impl Settings {
             })
     }
     fn valid_islands(&self) -> bool {
-        self.islands.as_ref().is_none_or(|i| {
-            i.field.valid()
-                && (LOWEST..=HIGHEST).contains(&i.base_y)
-                && (4..=96).contains(&i.thickness)
-                && (0..=64).contains(&i.relief)
-                && (0.5..=0.9).contains(&i.threshold)
-                && i.base_y - i.thickness >= self.min_y
-                && i.base_y + i.relief < self.min_y + self.height
-        })
+        let (low, high) = (self.min_y, self.min_y + self.height - 1);
+        self.islands.as_ref().is_none_or(|i| i.valid(low, high))
     }
     fn valid_biomes(&self) -> bool {
         let of = |realm| self.biomes.iter().filter(move |b| b.realm == realm);
@@ -472,6 +449,8 @@ fn valid_content(b: &Biome, caverns: Option<&Caverns>) -> bool {
             || b.features.iter().all(|f| f.support_depth == 0))
         && b.structures.len() <= 4
         && b.structures.iter().all(Structure::valid)
+        // Only islands have brooks.
+        && b.features.iter().all(|f| super::waterfalls::valid(f, b.realm))
         && b.cover.len() <= 4
         && b.cover.iter().all(Cover::valid)
         && b.rooms
@@ -484,7 +463,7 @@ fn valid_content(b: &Biome, caverns: Option<&Caverns>) -> bool {
 }
 fn valid_features(features: &[Feature]) -> bool {
     features.iter().enumerate().all(|(index, f)| {
-        f.kind <= 4
+        f.kind <= super::waterfalls::KIND
             && (0..=64).contains(&f.support_depth)
             && f.block > 0
             && f.accent > 0

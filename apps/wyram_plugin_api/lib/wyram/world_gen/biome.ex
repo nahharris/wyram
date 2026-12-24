@@ -176,7 +176,9 @@ defmodule Wyram.WorldGen.Biome do
 
   defp band?(_), do: false
 
-  defp content_problem(value) do
+  defp content_problem(value), do: features_problem(value) || settings_problem(value)
+
+  defp features_problem(value) do
     cond do
       not content?(value.features, Feature, 8) ->
         "features: takes up to 8 valid features, each with a salt of its own"
@@ -184,6 +186,16 @@ defmodule Wyram.WorldGen.Biome do
       value.realm == :underworld and Enum.any?(value.features, &(&1.support_depth > 0)) ->
         "features of the realm :underworld cannot have a support_depth"
 
+      value.realm != :skies and Enum.any?(value.features, &(&1.kind == :waterfall)) ->
+        "a :waterfall falls from an island, so only biomes of the realm :skies can have one"
+
+      true ->
+        nil
+    end
+  end
+
+  defp settings_problem(value) do
+    cond do
       not content?(value.structures, Structure, 4) ->
         "structures: takes up to 4 valid structures, each with a salt of its own"
 

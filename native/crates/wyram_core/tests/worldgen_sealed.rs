@@ -540,4 +540,6 @@ fn sealed_caverns_that_do_not_fit_are_refused() {
     assert!(refused(|s| s.reach = 97));
     assert!(refused(|s| s.salt = 1 << 32));
     assert!(refused(|s| s.features = vec![worlds::feature(0, 0, 4)]));
+    // Only islands have brooks.
+    assert!(refused(|s| s.features = vec![worlds::feature(5, 14, 0)]));
 }
