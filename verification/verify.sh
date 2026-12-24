@@ -67,7 +67,7 @@ fetch() {
     lean -o Elixir/Wyram/Ability/Hook.olean Elixir/Wyram/Ability/Hook.lean
   )
   cd lean
-  for module in Packed Address Swing Rope; do
+  for module in Packed Address Swing Rope Shots; do
     lean -DwarningAsError=true -o "$scratch/$module.olean" "$module.lean"
   done
   lean -DwarningAsError=true Audit.lean | tee "$scratch/lean.log"

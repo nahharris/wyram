@@ -10,7 +10,11 @@ roots = [
   {Wyram.Ability.Rope, :energy, 3},
   {Wyram.Ability.Rope, :left, 3},
   {Wyram.Ability.Rope, :pump, 3},
-  {Wyram.Ability.Hook, :press, 3}
+  {Wyram.Ability.Hook, :press, 3},
+  {Wyram.Ability.Hook, :presses, 2},
+  {Wyram.Ability.Hook, :shoots?, 3},
+  {Wyram.Ability.Hook, :holding, 4},
+  {Wyram.Ability.Hook, :lets_go?, 2}
 ]
 
 modules = roots |> Enum.map(&elem(&1, 0)) |> Enum.uniq()

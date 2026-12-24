@@ -3,6 +3,7 @@ import Packed
 import Address
 import Swing
 import Rope
+import Shots
 
 -- Register each claimed theorem here, including those in new modules.
 open Lean in
@@ -13,7 +14,9 @@ run_cmd do
                ``Swing.atMost_le, ``Swing.step, ``Swing.pump, ``Swing.pumped,
                ``Swing.swinging, ``Swing.pumping,
                ``Rope.pay, ``Rope.payExact, ``Rope.paidOutLe, ``Rope.energy,
-               ``Rope.pressOnGround, ``Rope.pressOnRope, ``Rope.pump] do
+               ``Rope.pressOnGround, ``Rope.pressOnRope, ``Rope.pump,
+               ``Shots.presses, ``Shots.once, ``Shots.shoots, ``Shots.split, ``Shots.found,
+               ``Shots.nothing, ``Shots.holding, ``Shots.firstShot] do
     let .thmInfo _ ← getConstInfo name | throwError "{name} is not a theorem"
     let deps ← collectAxioms name
     for dep in deps do
