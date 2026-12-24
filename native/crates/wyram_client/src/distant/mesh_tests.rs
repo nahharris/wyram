@@ -90,6 +90,40 @@ fn steps_show_walls_and_overhangs_show_their_underside() {
     assert!(west.contains(&[[6.0, 7.0, 6.0], [6.0, 9.0, 8.0]]));
 }
 
+/// Beside a loaded chunk only a part of the ground may be drawn. Its real height can differ
+/// a little, so the ground closes at the border between two chunks.
+#[test]
+fn ground_that_barely_crosses_a_chunk_border_has_a_lid_there() {
+    let heights = |mesh: &TileMesh, face| {
+        let mut heights: Vec<_> = faces(mesh, face)
+            .iter()
+            .map(|q| span(q)[0][1] as i32)
+            .collect();
+        heights.sort_unstable();
+        heights
+    };
+    let hill = |top| mesh([2, 0, 0], &columns(|_, _| vec![(10, 1), (top, 2)]));
+    assert_eq!(heights(&hill(15), 2), [16]);
+    assert_eq!(heights(&hill(16), 2), [16, 17]);
+    assert_eq!(heights(&hill(19), 2), [16, 20]);
+    assert_eq!(heights(&hill(20), 2), [21]);
+    // The world ends at the bottom without a face, 4 blocks below a border.
+    assert!(heights(&hill(19), 3).is_empty());
+
+    let island = |bottom: i32| {
+        let runs = vec![(-1, 1), (bottom - 1, 0), (40, 2)];
+        mesh([2, 0, 0], &columns(|_, _| runs.clone()))
+    };
+    assert_eq!(heights(&island(16), 3), [16]);
+    assert_eq!(heights(&island(15), 3), [15, 16]);
+    assert_eq!(heights(&island(12), 3), [12, 16]);
+    assert_eq!(heights(&island(11), 3), [11]);
+
+    // Coarser rings only meet loaded chunks for moments.
+    let coarse = mesh([4, 0, 0], &columns(|_, _| vec![(18, 1)]));
+    assert_eq!(heights(&coarse, 2), [19]);
+}
+
 #[test]
 fn liquids_show_their_lowered_surface_and_the_ground_below() {
     let tile = columns(|x, _| {
@@ -151,11 +185,17 @@ fn generated_terrain_is_covered_completely_and_wound_outwards() {
         let mut tops = 0;
         for (x, z) in (0..TILE_CELLS).flat_map(|x| (0..TILE_CELLS).map(move |z| (x, z))) {
             let runs = tile.column(x, z);
-            tops += runs
-                .iter()
-                .enumerate()
-                .filter(|(i, run)| solid(run.1) && !solid(runs.get(i + 1).map_or(0, |r| r.1)))
-                .count();
+            let mut blocks = Vec::new();
+            let mut bottom = tile.low();
+            for &(top, id) in runs {
+                blocks.extend((bottom..=top).map(|_| solid(id)));
+                bottom = top + 1;
+            }
+            let filled = |y: i32| blocks.get((y - tile.low()) as usize).is_some_and(|b| *b);
+            for y in (tile.low()..bottom).filter(|y| filled(*y)) {
+                let lid = cell == 2 && (y + 1) % 16 == 0 && (2..=5).any(|up| !filled(y + up));
+                tops += usize::from(!filled(y + 1) || lid);
+            }
         }
         assert_eq!(area(&mesh, 2), tops as f32 * (cell * cell) as f32);
         assert!(mesh.solid.len() < 6000, "{} quads", mesh.solid.len());
@@ -163,7 +203,7 @@ fn generated_terrain_is_covered_completely_and_wound_outwards() {
             let p = quad.map(|v| glam::Vec3::from_array(v.position));
             let normal = (p[1] - p[0]).cross(p[2] - p[0]).normalize();
             let face = FACES[quad[0].paint.face()].0.map(|v| v as f32);
-            assert_eq!(normal.to_array().map(|v| v + 0.0), face);
+            assert!((normal - glam::Vec3::from_array(face)).length() < 1e-6);
         }
     }
 }

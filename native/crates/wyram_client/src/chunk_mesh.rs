@@ -70,6 +70,43 @@ pub fn hidden(descriptors: &Descriptors, id: u16, neighbors: [u16; 6]) -> bool {
     })
 }
 
+/// Blocks between the surface and the lowest face inside the ground at a border.
+const SKIRT: i32 = 4;
+
+/// Whether ground at the border of a chunk needs a face although the next chunk hides it.
+/// Until that one is drawn too, distant terrain takes its place, and its surface may lie a
+/// little lower. The face closes the crack. Ceilings need the same.
+fn closes_crack(
+    data: ChunkData<'_>,
+    neighbors: [Option<ChunkData<'_>>; 6],
+    descriptors: &Descriptors,
+    p: [usize; 3],
+    face: usize,
+) -> bool {
+    let solid = |id: u16| {
+        let block = descriptors.get(id);
+        id != 0 && block.liquid == 0 && block.opacity == 255
+    };
+    let side = CHUNK_SIDE as i32;
+    let open = |y: i32| {
+        let chunk = match y.div_euclid(side) {
+            0 => Some(data),
+            1 => neighbors[2],
+            _ => neighbors[3],
+        };
+        let place = [p[0], y.rem_euclid(side) as usize, p[2]];
+        chunk.is_some_and(|chunk| !solid(read(chunk, place)))
+    };
+    // Above and below, the next block is already known to be solid.
+    let (first, way) = match face {
+        2 => (2, 1),
+        3 => (2, -1),
+        _ => (1, 1),
+    };
+    let y = p[1] as i32;
+    solid(read(data, p)) && (first..first + SKIRT).any(|step| open(y + step * way))
+}
+
 /// Equal cells of one layer that form a larger rectangle become one quad.
 #[derive(Clone, Copy, Default, PartialEq)]
 struct Cell {
@@ -101,7 +138,8 @@ pub fn build(
         for layer in 0..CHUNK_SIDE {
             let mut mask = [Cell::default(); CHUNK_SIDE * CHUNK_SIDE];
             let next = layer as i32 + offset[axis];
-            let (beside, beside_layer) = if (0..CHUNK_SIDE as i32).contains(&next) {
+            let inside = (0..CHUNK_SIDE as i32).contains(&next);
+            let (beside, beside_layer) = if inside {
                 (Some(data), next as usize)
             } else {
                 (neighbor, next.rem_euclid(CHUNK_SIDE as i32) as usize)
@@ -119,11 +157,17 @@ pub fn build(
                     p[axis] = beside_layer;
                     let adjacent = match beside {
                         Some(data) => read(data, p),
-                        // Clear water continues beyond the loaded chunks, so it has no wall there.
-                        None if axis != 1 && descriptors.is_clear_liquid(id) => continue,
+                        // Clear water continues beyond the loaded chunks, so it has no wall or
+                        // floor there. Only the highest chunk is drawn without the one above.
+                        None if offset[1] != 1 && descriptors.is_clear_liquid(id) => continue,
                         None => 0,
                     };
-                    if let Some(lower) = visible(descriptors, id, adjacent, offset) {
+                    let lower = visible(descriptors, id, adjacent, offset).or_else(|| {
+                        p[axis] = layer;
+                        (!inside && closes_crack(data, neighbors, descriptors, p, face))
+                            .then_some(0.0)
+                    });
+                    if let Some(lower) = lower {
                         let tall = lower == 0.0 && descriptors.get(id).top() == 1.0;
                         mask[j * CHUNK_SIDE + i] = Cell { id, lower, tall };
                     }

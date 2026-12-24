@@ -1,0 +1,142 @@
+//! Which of the loaded chunks and distant tiles draws a place. This checks the rules that
+//! the client uses, for every input.
+#[path = "../../../native/crates/wyram_client/src/distant/place.rs"]
+mod rules;
+use rules::*;
+
+/// Chunk positions of all blocks with 32-bit coordinates.
+const FARTHEST: i32 = 1 << 27;
+
+fn position() -> i32 {
+    let at = kani::any();
+    kani::assume((-FARTHEST..FARTHEST).contains(&at));
+    at
+}
+
+/// Two places share a mark only if they are at least 512 columns or 128 layers apart.
+#[kani::proof]
+fn marks_belong_to_one_place() {
+    let [a, b] = [(); 2].map(|_| [position(), kani::any(), position()]);
+    let slot = |[x, y, z]: [i32; 3]| (index([x, z]), bit(y));
+    let [(column, mark), (other_column, other_mark)] = [a, b].map(slot);
+    assert!(column < 512 * 512, "outside the texture");
+    assert!(mark.is_power_of_two(), "not one mark");
+    let apart = |i: usize, size: u32| a[i].abs_diff(b[i]) >= size;
+    let same = a[0] == b[0] && a[1] == b[1] && a[2] == b[2];
+    if !same && !apart(0, 512) && !apart(1, 128) && !apart(2, 512) {
+        assert!(column != other_column || mark != other_mark, "shared mark");
+    }
+}
+
+/// The columns that change with a tile are those that look for it.
+#[kani::proof]
+fn tiles_cover_the_columns_that_find_them() {
+    let column = [position(), position()];
+    // One after the other, because dividing by a known number is much easier to check.
+    for number in 1..=4 {
+        let at: [i32; 2] = kani::any();
+        let key = tile(number, column);
+        assert!(ring(key[0]) == number, "wrong ring");
+        for axis in 0..2 {
+            let farthest = tile(number, [FARTHEST; 2])[1];
+            kani::assume((-farthest..farthest).contains(&at[axis]));
+            let covers = span(key[0], at[axis]).contains(&column[axis]);
+            assert!(covers == (key[axis + 1] == at[axis]), "tile and columns differ");
+        }
+    }
+}
+
+/// A column with any marks, ready tiles, layers and view.
+struct Column {
+    marks: u128,
+    ready: [bool; 4],
+    layers: u32,
+    lowest: i32,
+    in_view: bool,
+}
+
+impl Column {
+    fn any() -> Self {
+        let column = Self {
+            marks: kani::any(),
+            ready: kani::any(),
+            layers: kani::any(),
+            lowest: kani::any(),
+            in_view: kani::any(),
+        };
+        kani::assume((1..=128).contains(&column.layers));
+        kani::assume((-FARTHEST..FARTHEST).contains(&column.lowest));
+        // Only layers of the world have chunks.
+        let world = u128::MAX >> (128 - column.layers);
+        let world = world.rotate_left(column.lowest.rem_euclid(128) as u32);
+        kani::assume(column.marks & !world == 0);
+        column
+    }
+
+    fn layer(&self) -> i32 {
+        let up: u32 = kani::any();
+        kani::assume(up < self.layers);
+        self.lowest + up as i32
+    }
+
+    fn owner(&self) -> u8 {
+        finest(4, |ring| self.ready[usize::from(ring) - 1])
+    }
+
+    fn draws(&self, layer: i32) -> bool {
+        self.marks & bit(layer) != 0 || self.owner() != NOBODY
+    }
+}
+
+/// The finest ready ring owns a column, and only a column without tiles has no owner.
+#[kani::proof]
+fn the_finest_ready_ring_owns_a_column() {
+    let column = Column::any();
+    let owner = column.owner();
+    if owner == NOBODY {
+        let any: usize = kani::any();
+        kani::assume(any < 4);
+        assert!(!column.ready[any], "a ready tile is ignored");
+    } else {
+        let ring = usize::from(owner) - 1;
+        assert!(column.ready[ring], "the owner is not ready");
+        let finer: usize = kani::any();
+        kani::assume(finer < ring || ring == 0);
+        assert!(ring == 0 || !column.ready[finer], "a finer one is ready");
+    }
+}
+
+/// Letting go of a chunk leaves every place in view drawn that was drawn before.
+#[kani::proof]
+fn a_released_chunk_leaves_no_hole() {
+    let mut column = Column::any();
+    let [released, other] = [column.layer(), column.layer()];
+    let before = column.draws(other);
+    let may_go = chunk_may_go(column.owner(), column.in_view);
+    kani::cover!(may_go && column.in_view && column.marks & bit(released) != 0);
+    if may_go {
+        column.marks &= !bit(released);
+    }
+    assert!(!before || !column.in_view || column.draws(other), "hole");
+}
+
+/// The same for a tile, whatever the other tiles and the chunks of the column are.
+#[kani::proof]
+fn a_released_tile_leaves_no_hole() {
+    let mut column = Column::any();
+    let layer = column.layer();
+    let before = column.draws(layer);
+    let ring: usize = kani::any();
+    kani::assume(ring < 4);
+    let mut without = column.ready;
+    without[ring] = false;
+    let next = finest(4, |ring| without[usize::from(ring) - 1]);
+    let full = is_full(column.marks, column.layers);
+    let may_go = tile_may_go(next, full, column.in_view);
+    kani::cover!(may_go && column.in_view && next == NOBODY);
+    kani::cover!(may_go && column.in_view && !full);
+    if may_go {
+        column.ready = without;
+    }
+    assert!(!before || !column.in_view || column.draws(layer), "hole");
+}

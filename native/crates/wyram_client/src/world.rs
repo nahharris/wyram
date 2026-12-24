@@ -6,8 +6,8 @@ use bytemuck::{Pod, Zeroable};
 use glam::Vec3;
 use serde::Deserialize;
 #[cfg(test)]
-use wyram_core::{BLOCK_COUNT, BYTE_COUNT};
-use wyram_core::{CHUNK_SIDE, ChunkData, ChunkError};
+use wyram_core::BYTE_COUNT;
+use wyram_core::{BLOCK_COUNT, CHUNK_SIDE, ChunkData, ChunkError};
 
 use crate::paint::Paint;
 
@@ -136,6 +136,8 @@ pub struct VoxelWorld {
     /// Chunks that came, changed or went since the light last looked.
     changes: HashSet<[i32; 3]>,
     epoch: u64,
+    /// No chunk lies above this layer.
+    top: i32,
 }
 
 pub struct MeshJob {
@@ -185,6 +187,11 @@ impl VoxelWorld {
         for key in keys {
             self.invalidate(key);
         }
+    }
+
+    /// Tells the highest layer of chunks in this world.
+    pub fn set_top(&mut self, layer: i32) {
+        self.top = layer;
     }
 
     pub fn descriptors(&self) -> Arc<Descriptors> {
@@ -286,7 +293,23 @@ impl VoxelWorld {
         }
     }
 
-    /// Takes dirty chunks nearest first, up to `limit` that need a mesh job.
+    /// Whether clear water reaches the top of a chunk while the one above is still missing.
+    /// Its surface may be there or not, so nothing can be drawn yet.
+    fn awaits_surface(&self, key: [i32; 3]) -> bool {
+        let above = [key[0], key[1] + 1, key[2]];
+        let clear = |id: u16| self.descriptors.is_clear_liquid(id);
+        key[1] < self.top
+            && !self.chunks.contains_key(&above)
+            && self.chunks.get(&key).is_some_and(|chunk| {
+                let layer = BLOCK_COUNT - BLOCK_COUNT / CHUNK_SIDE..BLOCK_COUNT;
+                layer
+                    .into_iter()
+                    .any(|place| clear(chunk.data().get(place)))
+            })
+    }
+
+    /// Takes dirty chunks nearest first, up to `limit` that need a mesh job. Those that
+    /// await the chunk above become dirty again when it arrives.
     pub fn next_mesh_jobs(
         &mut self,
         center: [i32; 3],
@@ -316,6 +339,8 @@ impl VoxelWorld {
             if self.has_no_faces(key) {
                 self.dirty.remove(&key);
                 work.empty.push(key);
+            } else if self.awaits_surface(key) {
+                self.dirty.remove(&key);
             } else if work.jobs.len() < limit {
                 work.jobs.extend(self.mesh_job(key));
             } else {
@@ -499,6 +524,12 @@ mod mesh_tests;
 mod tests {
     use super::*;
 
+    /// Faces of a chunk that lie open.
+    fn faces(world: &mut VoxelWorld, key: [i32; 3]) -> usize {
+        let vertices = world.mesh_job(key).unwrap().build();
+        mesh_tests::seen(world, &vertices).len()
+    }
+
     fn encoded_block(x: usize) -> String {
         let mut data = vec![0; BYTE_COUNT];
         data[x * 2] = 1;
@@ -509,11 +540,11 @@ mod tests {
     fn chunk_mesh_culls_and_restores_neighbor_faces() {
         let mut world = VoxelWorld::default();
         world.receive_chunk([0, 0, 0], 0, &encoded_block(15));
-        assert_eq!(world.mesh_job([0, 0, 0]).unwrap().build().len(), 36);
+        assert_eq!(faces(&mut world, [0, 0, 0]), 6);
         world.receive_chunk([1, 0, 0], 0, &encoded_block(0));
-        assert_eq!(world.mesh_job([0, 0, 0]).unwrap().build().len(), 30);
+        assert_eq!(faces(&mut world, [0, 0, 0]), 5);
         world.forget([1, 0, 0]);
-        assert_eq!(world.mesh_job([0, 0, 0]).unwrap().build().len(), 36);
+        assert_eq!(faces(&mut world, [0, 0, 0]), 6);
     }
 
     #[test]
@@ -528,10 +559,10 @@ mod tests {
             world.receive_chunk(key, 0, &encoded_block(index(local)));
             let neighbor = std::array::from_fn(|i| key[i] + offset[i]);
             world.receive_chunk(neighbor, 0, &encoded_block(index(neighbor_local)));
-            assert_eq!(world.mesh_job(key).unwrap().build().len(), 30);
-            assert_eq!(world.mesh_job(neighbor).unwrap().build().len(), 30);
+            assert_eq!(faces(&mut world, key), 5);
+            assert_eq!(faces(&mut world, neighbor), 5);
             world.forget(neighbor);
-            assert_eq!(world.mesh_job(key).unwrap().build().len(), 36);
+            assert_eq!(faces(&mut world, key), 6);
         }
     }
 
@@ -543,7 +574,7 @@ mod tests {
         world.receive_chunk([1, 0, 0], 0, &encoded_block(0));
         assert!(!world.mesh_is_current(job.key, job.generation));
         assert_eq!(job.build().len(), 36);
-        assert_eq!(world.mesh_job([0, 0, 0]).unwrap().build().len(), 30);
+        assert_eq!(faces(&mut world, [0, 0, 0]), 5);
     }
 
     #[test]

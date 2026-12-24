@@ -358,7 +358,7 @@ defmodule Wyram.Engine.ClientPort do
 
   defp distant_view(state) do
     {low, high} = state.bounds
-    layers = Integer.floor_div(high, @chunk_side) - Integer.floor_div(low, @chunk_side) + 1
+    layers = [Integer.floor_div(low, @chunk_side), Integer.floor_div(high, @chunk_side)]
     %{near: state.view_radius, rings: length(state.distant.rings), layers: layers}
   end
 

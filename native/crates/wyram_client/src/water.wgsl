@@ -1,8 +1,6 @@
 // Draws the color of water as seen from above, for the light that falls into it. Uses
-// paint.wgsl.
+// paint.wgsl and distant/coverage.wgsl.
 @group(2) @binding(0) var<uniform> map: mat4x4<f32>;
-// Distant tiles only count where they are shown, as in distant/far.wgsl.
-@group(0) @binding(1) var owners: texture_2d<u32>;
 
 struct Output {
   @builtin(position) position: vec4<f32>,
@@ -29,8 +27,8 @@ fn tint(paint: u32) -> vec4<f32> {
 
 @fragment fn fs_near(input: Output) -> @location(0) vec4<f32> { return tint(input.paint); }
 
+// Distant tiles only count where they are shown, as in distant/far.wgsl.
 @fragment fn fs_far(input: Output) -> @location(0) vec4<f32> {
-  let column = vec2<i32>(floor(input.world.xz / 16.0)) & vec2<i32>(511);
-  if textureLoad(owners, column, 0).r != input.ring { discard; }
+  if gives_way(input.world, input.paint, input.ring) { discard; }
   return tint(input.paint);
 }

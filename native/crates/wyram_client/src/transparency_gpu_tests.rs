@@ -144,7 +144,7 @@ fn resident_blended_draw_matches_vertex_reference_pixels() {
         } else if step == 3 {
             scene.replace([1, 0, 0], &[]);
         }
-        scene.prepare(&device, &queue, eye, |_| true);
+        scene.prepare(&device, &queue, eye);
         let mut reference: Vec<_> = scene
             .chunks
             .values()
