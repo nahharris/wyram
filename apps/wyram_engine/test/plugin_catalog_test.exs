@@ -4,7 +4,7 @@ defmodule Wyram.Engine.PluginCatalogTest do
   alias Wyram.Ability.{Jump, Walk}
   alias Wyram.Block.Ref
   alias Wyram.Character.{Body, Definition, Model, Pose}
-  alias Wyram.Engine.PluginCatalog
+  alias Wyram.Engine.{PluginCatalog, Surfaces}
   alias Wyram.Game.Config
   alias Wyram.Plugin.{Declaration, SourceLocation}
   alias Wyram.WorldGen.{Biome, Terrain}
@@ -55,6 +55,8 @@ defmodule Wyram.Engine.PluginCatalogTest do
     touches = registry.surfaces[registry.blocks["test_game:glass"]]
     assert %{hooks: false, slipperiness: 0.5} = touches.top
     refute touches.west.hooks
+    # Clients hear about those, for the hint at the crosshair.
+    assert Surfaces.refusing_hooks(registry.surfaces) == [registry.blocks["test_game:glass"]]
 
     for wrong <- [
           %{},

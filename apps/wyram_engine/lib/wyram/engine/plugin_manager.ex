@@ -10,7 +10,7 @@ defmodule Wyram.Engine.PluginManager do
   import Bitwise
 
   alias Wyram.Character.{Model, Pose}
-  alias Wyram.Engine.{PluginCatalog, WorldSave}
+  alias Wyram.Engine.{PluginCatalog, Surfaces, WorldSave}
   alias Wyram.Plugin.ModuleName
 
   @max_package_bytes 16 * 1024 * 1024
@@ -106,6 +106,10 @@ defmodule Wyram.Engine.PluginManager do
   def liquids, do: GenServer.call(__MODULE__, :liquids)
   def render_descriptors, do: GenServer.call(__MODULE__, :render)
   def noncolliding, do: GenServer.call(__MODULE__, :noncolliding)
+
+  @doc "The blocks that grappling hooks don't hold on to."
+  @spec refusing_hooks() :: [pos_integer()]
+  def refusing_hooks, do: Surfaces.refusing_hooks(collision().surfaces)
 
   @doc "What bodies meet in the terrain: blocks without collision, surfaces and liquids."
   @spec collision() :: Wyram.Engine.Collision.blocks()

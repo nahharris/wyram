@@ -17,6 +17,10 @@ defmodule Wyram.Engine.Surfaces do
     end)
   end
 
+  @doc "The handles of the blocks that grappling hooks don't hold on to."
+  @spec refusing_hooks(table()) :: [pos_integer()]
+  def refusing_hooks(table), do: for({handle, %{nil => %{hooks: false}}} <- table, do: handle)
+
   @doc "Turns what the native collision reports for one axis into a touch. Nothing stays nil."
   @spec touch({non_neg_integer(), Touch.side() | nil, float()} | nil, table()) :: Touch.t() | nil
   def touch(nil, _table), do: nil
