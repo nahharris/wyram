@@ -72,13 +72,43 @@ fn trunks_do_not_raise_the_ground_and_cliffs_stay_open() {
 fn a_tile_only_clears_heights_that_are_still_its_own() {
     let mut slots = Slots::default();
     let (here, there) = ([2, -3, 5], [2, 13, 5]);
-    assert_eq!(slots.insert([4, 0, 0]), None);
+    assert_eq!(slots.insert([4, 0, 0], &[]), None);
     assert_eq!(slots.remove(here), None);
-    let place = slots.insert(here).unwrap();
+    let place = slots.insert(here, &[]).unwrap();
     assert_eq!(place, [13 * 32, 5 * 32]);
-    assert_eq!(slots.insert(there), Some(place));
+    assert_eq!(slots.insert(there, &[]), Some(place));
     assert_eq!(slots.remove(here), None);
     assert_eq!(slots.remove([4, 13, 5]), None);
     assert_eq!(slots.remove(there), Some(place));
     assert_eq!(slots.remove(there), None);
+}
+
+/// Above the highest ground, the light need not look for a roof. So no height that it can
+/// read may be higher: not the ground of a cell, not what covers it, and not the height
+/// that stands for a missing tile.
+#[test]
+fn no_height_that_the_light_reads_is_above_the_highest_ground() {
+    let mut slots = Slots::default();
+    let missing = i32::from(UNKNOWN_GROUND);
+    assert_eq!(slots.highest(), missing);
+    let hill = [[5, 3, 3, i16::MAX], [9, 3, 12, 40]];
+    slots.insert([2, 0, 0], &hill);
+    assert_eq!(slots.highest(), 12);
+    slots.insert(
+        [2, 1, 0],
+        &[[-50, -50, -50, i16::MAX], [70, -50, -50, i16::MAX]],
+    );
+    assert_eq!(slots.highest(), 70);
+    // The tile comes again after someone took the peak away.
+    slots.insert([2, 1, 0], &[[-50, -50, -50, i16::MAX]]);
+    assert_eq!(slots.highest(), 12);
+    // Another tile takes the place of the first one, 16 tiles away.
+    slots.insert([2, 16, 0], &[[-90, -90, -90, i16::MAX]]);
+    assert_eq!(slots.highest(), missing);
+    slots.insert([2, 3, 3], &hill);
+    slots.remove([2, 3, 3]);
+    assert_eq!(slots.highest(), missing);
+    // Coarser tiles tell no heights.
+    slots.insert([4, 0, 0], &hill);
+    assert_eq!(slots.highest(), missing);
 }

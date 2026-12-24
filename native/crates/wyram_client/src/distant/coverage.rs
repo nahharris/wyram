@@ -212,6 +212,28 @@ impl Coverage {
             self.set(column, owner, self.marks[index(column)]);
         }
     }
+    /// Distance in chunks from a chunk to the nearest place without a mark. Beyond `near`
+    /// chunks nothing counts as drawn.
+    pub fn drawn_around(&self, center: [i32; 3], near: i32) -> f32 {
+        let [x, y, z] = center;
+        let mut nearest = near * near + 1;
+        for (dx, dz) in (-near..=near).flat_map(|dx| (-near..=near).map(move |dz| (dx, dz))) {
+            let column = [x + dx, z + dz];
+            let missing = (0..=near)
+                .map(|dy| (dx * dx + dy * dy + dz * dz, dy))
+                .take_while(|(distance, _)| *distance < nearest)
+                .find(|(_, dy)| {
+                    [y - dy, y + dy]
+                        .iter()
+                        .any(|y| !self.is_marked([column[0], *y, column[1]]))
+                });
+            if let Some((distance, _)) = missing {
+                nearest = distance;
+            }
+        }
+        (nearest as f32).sqrt()
+    }
+
     /// The ring that draws the places of a column that are not marked.
     pub fn owner(&self, column: [i32; 2]) -> u8 {
         self.owners[index(column)]

@@ -21,6 +21,9 @@ struct Light {
   // How far chunks, heights of the ground and all land reach, and how bright the deepest
   // places are. See underground.wgsl.
   deep: vec4<f32>,
+  // No ground that a tile tells of is higher than the first value. All chunks are drawn up to
+  // the second distance from the eye. See underground.wgsl.
+  free: vec4<f32>,
   // Middle, right and upper edge of the picture, one block ahead of the eye.
   rays: array<vec4<f32>, 3>,
   // Color of the water that the eye is in, then 1 if there is any.

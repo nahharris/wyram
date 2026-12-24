@@ -52,6 +52,8 @@ fn is_drawn(chunk: vec3<i32>) -> bool {
 struct Roof { sky: f32, sun: f32, deep: f32 }
 
 fn roof_over(world: vec3<f32>) -> Roof {
+  // Nothing covers a place above all ground.
+  if world.y > light.free.x { return Roof(1.0, 1.0, 0.0); }
   let ground = ground_at(world.xz);
   let cover = ground.cover;
   let buried = cover - world.y;
@@ -90,6 +92,10 @@ fn edge_along(dir: vec3<f32>, reach: f32) -> Edge {
   if light.deep.x <= 0.0 { return Edge(reach, 0.0); }
   let eye = light.eye.xyz;
   let end = min(reach, light.deep.x + 48.0);
+  // A line that stays above all ground meets nothing below. Neither does one that ends before
+  // darkness begins, where all chunks are drawn.
+  let lowest = eye.y - 0.3 + min(dir.y * (end + 0.05), 0.0);
+  if lowest >= light.free.x || reach <= min(light.free.y, light.deep.x * 0.7) { return Edge(reach, 0.0); }
   let ahead = select(vec3<f32>(-1.0), vec3<f32>(1.0), dir >= vec3<f32>(0.0));
   let across = 16.0 / max(abs(dir), vec3<f32>(0.000001));
   var chunk = floor(eye / 16.0);

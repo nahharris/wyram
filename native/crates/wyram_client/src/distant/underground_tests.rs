@@ -30,6 +30,8 @@ pub(super) struct World {
     renderer: Renderer,
     light: light::Light,
     coverage: Coverage,
+    /// The highest ground.
+    top: f32,
     pub hour: f32,
     pub weather: sky::Weather,
 }
@@ -71,8 +73,9 @@ impl World {
                 }
             }
             let tile = TileColumns::decode(&bytes).unwrap();
-            let place = slots.insert([ground::CELL, x, z]).unwrap();
-            shared.write_heights(&queue, place, &ground::measure(&tile, &|id| id != 0));
+            let heights = ground::measure(&tile, &|id| id != 0);
+            let place = slots.insert([ground::CELL, x, z], &heights).unwrap();
+            shared.write_heights(&queue, place, &heights);
         }
         Self {
             device,
@@ -82,6 +85,7 @@ impl World {
             renderer,
             light,
             coverage: Coverage::new(128, 4),
+            top: slots.highest() as f32,
             hour: 10.0,
             weather: Default::default(),
         }
@@ -118,6 +122,8 @@ impl World {
             ahead,
             reach: [0.1; 2],
         };
+        let drawn = super::super::drawn(&self.coverage, eye, NEAR);
+        self.light.set_free([self.top, drawn]);
         self.light.prepare(queue, &mood, &view);
         let mut encoder = self.device.create_command_encoder(&Default::default());
         let nothing = |_: &mut wgpu::RenderPass<'_>, _: &light::Reach| {};

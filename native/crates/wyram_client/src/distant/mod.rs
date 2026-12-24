@@ -143,6 +143,8 @@ pub struct Distant {
     coverage: Coverage,
     renderer: draw::Renderer,
     heights: ground::Slots,
+    /// What `Light::set_free` takes, as of the last frame.
+    free: [f32; 2],
     /// Heights to clear with the next frame, because their tiles are not wanted any longer.
     cleared: Vec<[i32; 2]>,
     /// Tiles that the engine wants shown, including those still being meshed.
@@ -192,6 +194,7 @@ impl Distant {
             coverage: Coverage::new(config.height() as u32, MAX_RINGS),
             renderer: draw::Renderer::new(device, format, shared, paint, light),
             heights: ground::Slots::default(),
+            free: [f32::MAX, 0.0],
             cleared: ground::Slots::all(),
             wanted: HashSet::new(),
             jobs,
@@ -256,7 +259,7 @@ impl Distant {
             };
             if self.wanted.contains(&key) {
                 self.renderer.insert(device, queue, key, &mesh);
-                if let Some(place) = self.heights.insert(key) {
+                if let Some(place) = self.heights.insert(key, &mesh.heights) {
                     shared.write_heights(queue, place, &mesh.heights);
                 }
                 self.coverage.add_tile(key, &mesh.faces);
@@ -269,6 +272,13 @@ impl Distant {
             .iter()
             .for_each(|key| self.renderer.remove(key));
         self.frontier.outdated |= !released.is_empty();
+        let ball = self.config.shape == Shape::Ball;
+        let drawn = if ball {
+            drawn(&self.coverage, eye, self.config.near)
+        } else {
+            0.0
+        };
+        self.free = [self.heights.highest() as f32, drawn];
         let fog = self.fog(eye);
         let changed = self
             .renderer
@@ -282,6 +292,12 @@ impl Distant {
     /// How far chunks, heights of the ground and all land reach, in blocks.
     pub fn depths(&self) -> [f32; 3] {
         self.config.depths()
+    }
+
+    /// The highest ground that tiles tell of, and how far all chunks around the eye are drawn,
+    /// in blocks.
+    pub fn free(&self) -> [f32; 2] {
+        self.free
     }
 
     /// What is still missing around the player's chunk. `awaits` tells whether a loaded chunk
@@ -336,6 +352,15 @@ impl Distant {
         let start = (self.horizon * (1.0 - FOG_DEPTH)).max(near);
         [start, self.horizon.max(start + 1.0)]
     }
+}
+
+/// How far from the eye every place lies in a drawn chunk, in blocks. Chunks are loaded up
+/// to `near` chunks from the eye.
+fn drawn(coverage: &Coverage, eye: Vec3, near: i32) -> f32 {
+    let center = eye.to_array().map(|v| (v.floor() as i32).div_euclid(16));
+    // The eye and the place may lie anywhere in their chunks, which takes up to the diagonal
+    // of a chunk from the distance between the two.
+    (coverage.drawn_around(center, near) - 2.0).max(0.0) * 16.0
 }
 
 /// The chunk column that holds a point.

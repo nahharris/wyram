@@ -638,3 +638,34 @@ fn the_columns_around_a_player_hold_exactly_the_ball() {
         }
     }
 }
+
+/// The light does not look for the end of the loaded chunks where all of them are drawn.
+#[test]
+fn the_nearest_place_without_a_drawn_chunk_is_found() {
+    let mut coverage = Coverage::new(128, 1);
+    let center = [3, -2, 7];
+    let near = 4;
+    assert_eq!(coverage.drawn_around(center, near), 0.0);
+    let steps = || -near..=near;
+    for (x, y, z) in
+        steps().flat_map(|x| steps().flat_map(move |y| steps().map(move |z| (x, y, z))))
+    {
+        if x * x + y * y + z * z <= near * near {
+            coverage.mark([center[0] + x, center[1] + y, center[2] + z]);
+        }
+    }
+    // Beyond the ball nothing counts as drawn.
+    assert_eq!(coverage.drawn_around(center, near), 17f32.sqrt());
+    assert_eq!(coverage.drawn_around(center, 2), 5f32.sqrt());
+    assert_eq!(coverage.drawn_around([3, -2, 9], near), 5f32.sqrt());
+    let mut drop = |x: i32, y: i32, z: i32| {
+        coverage.leave([center[0] + x, center[1] + y, center[2] + z]);
+        coverage.release([9_999, 0], 0);
+        coverage.drawn_around(center, near)
+    };
+    assert_eq!(drop(-3, 1, 2), 14f32.sqrt());
+    assert_eq!(drop(0, -3, 0), 3.0);
+    assert_eq!(drop(1, 2, -1), 6f32.sqrt());
+    assert_eq!(drop(4, 0, 0), 6f32.sqrt());
+    assert_eq!(drop(0, 0, 0), 0.0);
+}
