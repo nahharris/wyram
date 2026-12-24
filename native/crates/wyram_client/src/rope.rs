@@ -14,6 +14,13 @@ use serde::Deserialize;
 pub enum Rope {
     /// The hook is in the hand, and would go this far.
     Ready { range: f32 },
+    /// The key is down, and nobody knows yet whether that is a tap. The next hook would go for this
+    /// place, or none would fly.
+    Waiting {
+        range: f32,
+        #[serde(default)]
+        place: Option<[f32; 3]>,
+    },
     Flying {
         hook: [f32; 3],
         way: [f32; 3],
@@ -34,9 +41,18 @@ impl Rope {
     /// How far the next hook would go. The rope of a plugin may leave it out while a hook is out.
     pub fn range(&self) -> f32 {
         match *self {
-            Self::Ready { range } | Self::Flying { range, .. } | Self::Attached { range, .. } => {
-                range
-            }
+            Self::Ready { range }
+            | Self::Waiting { range, .. }
+            | Self::Flying { range, .. }
+            | Self::Attached { range, .. } => range,
+        }
+    }
+
+    /// The way that the next hook would fly from these eyes, if any would.
+    pub fn next_way(&self, eyes: Vec3, look: Vec3) -> Option<Vec3> {
+        match *self {
+            Self::Waiting { place, .. } => (Vec3::from_array(place?) - eyes).try_normalize(),
+            _ => Some(look),
         }
     }
 

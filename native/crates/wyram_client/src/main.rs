@@ -1330,9 +1330,8 @@ impl Game {
     fn landing(&self, view: &camera::View, up: Vec3, field_of_view: f32) -> Option<[f32; 2]> {
         let rope = self.replica.state.as_ref().and_then(rope::Rope::of)?;
         let range = rope.range().clamp(0., 64.);
-        let place = self
-            .world
-            .hook_landing(self.position, self.direction(), range)?;
+        let way = rope.next_way(self.position, self.direction())?;
+        let place = self.world.hook_landing(self.position, way, range)?;
         let to = Mat4::look_to_rh(view.position, view.direction, up).transform_point3(place);
         let height = -to.z * (field_of_view.to_radians() * 0.5).tan();
         (to.z < -0.05).then(|| [to.x / height, -to.y / height])
@@ -1930,6 +1929,27 @@ mod tests {
             assert!(see(&mut game, Mode::First, out(state, 32.)).is_some());
             assert_eq!(see(&mut game, Mode::First, out(state, 20.)), None);
         }
+        // While the key is down the mark stays at the place that the look met, wherever that is now.
+        let waiting = |shown: serde_json::Value| {
+            let mut data = serde_json::json!({"state":"waiting","range":32.0});
+            data.as_object_mut()
+                .unwrap()
+                .extend(shown.as_object().unwrap().clone());
+            serde_json::json!([{"kind":"rope","data":data}])
+        };
+        let place = serde_json::json!({"place":[0.5,1.62,-20.0]});
+        game.yaw = 0.2;
+        let [x, y] = see(&mut game, Mode::First, waiting(place.clone())).unwrap();
+        // The place is 0.2 to the left of the look, and the view is 90 degrees high.
+        let left = -0.2_f32.tan() / (game.hud.settings.field_of_view.to_radians() * 0.5).tan();
+        assert!((x - left).abs() < 1e-3 && y.abs() < 1e-3, "{x} {y} {left}");
+        // The look alone would meet the same wall, but nothing flies without a place, or too far.
+        assert_eq!(
+            see(&mut game, Mode::First, waiting(serde_json::json!({}))),
+            None
+        );
+        let far = serde_json::json!({"place":[0.5,1.62,-20.0],"range":20.0});
+        assert_eq!(see(&mut game, Mode::First, waiting(far)), None);
         // On the ice.
         game.yaw = -0.2;
         assert_eq!(see(&mut game, Mode::First, ready(32.)), None);

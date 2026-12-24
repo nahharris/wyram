@@ -35,6 +35,9 @@ fn attached(hook: Vec3, length: f32) -> Value {
 fn ready() -> Value {
     rope(json!({"state":"ready","range":32.0}))
 }
+fn waiting() -> Value {
+    rope(json!({"state":"waiting","range":32.0,"place":[0.5,1.6,-9.0]}))
+}
 fn snapshot(id: &str, sequence: u64, shown: Value) -> Snapshot {
     serde_json::from_value(json!({"id":id,"model":"person","x":0.5,"y":1.6,"z":0.5,
         "feet":[0.5,0.,0.5],"velocity":[0.,0.,0.],"radius":0.28,"height":1.8,"eye_height":1.6,
@@ -169,10 +172,16 @@ fn a_flying_hook_moves_on_between_snapshots_but_not_into_a_wall() {
 
 #[test]
 fn a_hook_that_lets_go_comes_back_and_is_gone() {
+    // Also while the key is down and the next hook hasn't been thrown.
+    for shown in [ready, waiting] {
+        comes_back(shown);
+    }
+}
+fn comes_back(shown: fn() -> Value) {
     let mut stage = Stage::new();
     stage.tell(attached(HOOK, 32.));
     stage.after(0.5);
-    stage.tell(ready());
+    stage.tell(shown());
     let mut last = f32::INFINITY;
     let mut frames = 0;
     loop {
@@ -190,7 +199,7 @@ fn a_hook_that_lets_go_comes_back_and_is_gone() {
     // Nothing comes back after a teleport.
     stage.tell(attached(HOOK, 32.));
     stage.after(0.5);
-    let mut moved = snapshot("player", 1, ready());
+    let mut moved = snapshot("player", 1, shown());
     moved.epoch = 1;
     stage.player.accept(moved);
     assert!(stage.frame().is_empty());

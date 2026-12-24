@@ -303,8 +303,12 @@ fn draw_the_moves_in_water_and_on_a_rope() {
     let moves: Vec<pose_sheets::Move> = serde_json::from_str(&read("WYRAM_POSE_MOVES")).unwrap();
     // The world of the client begins above the bottom of these pools.
     const UP: f32 = 16.;
-    let drawn =
-        |shown: &&pose_sheets::Move| shown.water.is_some() || shown.name.starts_with("swing");
+    let drawn = |shown: &&pose_sheets::Move| {
+        shown.water.is_some()
+            || ["swing", "reel"]
+                .iter()
+                .any(|name| shown.name.starts_with(name))
+    };
     for shown in moves.iter().filter(drawn) {
         let within = |[low, high]: &[[f32; 3]; 2], at: [i32; 3]| {
             (0..3).all(|i| at[i] as f32 >= low[i] && (at[i] as f32) < high[i])
@@ -423,5 +427,10 @@ fn draw_a_grappling_hook() {
         player.look = [-0.7, 0.1];
         player.see(&shown(rope(32.)), 2.);
         save(&format!("hook-aside-{name}.png"), SIZE, &player.picture());
+        // The key is down, and the look has moved on since the press.
+        player.look = [-0.15, 0.2];
+        let waiting = json!({"state":"waiting","range":32.,"place":tip.to_array()});
+        player.see(&shown(waiting), 1.);
+        save(&format!("hook-waiting-{name}.png"), SIZE, &player.picture());
     }
 }
