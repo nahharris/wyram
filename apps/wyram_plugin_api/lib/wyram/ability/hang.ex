@@ -17,6 +17,16 @@ defmodule Wyram.Ability.Hang do
   so leaping between two walls is no way up. One that something else carried higher than that, such as
   a flight, can grab the edges it falls past.
 
+  ## Out of a liquid
+
+  A creature that a liquid carries climbs out where a wall stops it, while its head is above the surface
+  and it looks and moves toward the wall. It goes over the edge without a stop. Its legs lift it to a
+  bank `bank` blocks above the surface, and to one `high_bank` blocks above it while jump is held. A
+  thick liquid slows that down. The surface takes the place of the ground for `reach`, here and after
+  leaping out. This needs no `Wyram.Ability.Swim`.
+
+  ## Settings
+
   The body of the creature decides where it hangs. The hands reach up to `arms` above the feet, as a
   part of the standing height. The edge is `grip` above the feet while it hangs, as a part of the
   height of the standing eyes: below 1 the creature sees over the edge.

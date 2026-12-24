@@ -24,6 +24,19 @@ defmodule Wyram.Ability.Swim do
   second. A liquid that is twice as thick halves both. The speed changes as gradually as the
   liquid slows the creature down, and speed from before, like that of a fall, fades the same way.
 
+  ## Falling in
+
+  A liquid stops a fall only where it is deep enough. There is one rule: the speed that is left at the
+  floor counts, as on land. So a creature that still comes down fast there has the landing that
+  `Wyram.Ability.Land` gives it.
+
+  ## Leaping out
+
+  A creature that swims up fast enough leaps out of the liquid with the speed it has. `leap_speed` takes
+  the place of `fast_speed` the more steeply it swims up, so running brings it higher. In a thick liquid
+  it is too slow to leap. In the air it moves as after a jump: it can grab an edge, land or dive in
+  again.
+
   ## Shallow liquid
 
   Swimming starts where the creature couldn't stand with its head well above the surface: a little deeper than
@@ -38,6 +51,11 @@ defmodule Wyram.Ability.Swim do
 
   At the surface it asks for `:swim` while the creature swims ahead and for `:tread` otherwise. Under
   it these are `:dive` along the look, `:rise` and `:sink` straight up and down, and `:hover`.
+
+  In the air it asks for `:leap` after a leap, until the creature falls fast. The part goes with the
+  direction of the flight: 0 straight up, 0.5 at the top and 1 on the way down. `:plunge` is for a
+  creature that moves ahead and looks down by more than `dive_angle` while a liquid that is deep enough to
+  dive is below it.
   """
   use Wyram.Ability,
     settings: [

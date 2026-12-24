@@ -50,7 +50,7 @@ mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/draw-po
 
 This packs the plugin and draws every model with every pose into `.tools/poses/<name>`, next to the standard animations. A pose that plays once starts from standing, and a loop goes around once. A pose whose whole body follows the look is also drawn looking up and down. `-straight` pictures show the same body without elbows, knees and ankles. Creatures of any size are drawn equally large. `WYRAM_POSE_MODELS` names the exported file if you draw by hand.
 
-For Wyram it also draws the moves in `scripts/export-moves.exs` at real blocks, from what the engine reports while the player jumps, hangs and goes over an edge. These pictures have `-move-` in their name and show the side, the back and a view from above. Tests in `posed_tests.rs` check that the hands stay at the edge and that nothing goes through the block.
+For Wyram it also draws the moves in `scripts/export-moves.exs` at real blocks, from what the engine reports while the player jumps, hangs and goes over an edge. These pictures have `-move-` in their name and show the side, the back and a view from above. Moves whose name begins with `water-` go into, through and out of water. `draw_the_moves_in_water` draws those with the real renderer as well, from the side and through the eyes, into `.tools/views`. Tests in `posed_tests.rs` check that the hands stay at the edge and that nothing goes through the block.
 
 ## Playground coverage
 

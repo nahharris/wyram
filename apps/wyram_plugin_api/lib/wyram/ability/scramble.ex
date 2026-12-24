@@ -10,7 +10,8 @@ defmodule Wyram.Ability.Scramble do
 
   The kicks end when the hands are at an edge, or `reach` blocks above the ground the jump started from.
   The hands are `arms` above the feet, as a part of the standing height. The feet never get higher than
-  `reach`, whatever the timing, so two facing walls are no way up.
+  `reach`, whatever the timing, so two facing walls are no way up. Feet find no hold while a liquid
+  carries the creature. After a leap out of it, the surface takes the place of the ground.
 
   This ability only goes up, and lets go of the creature at the edge. `Wyram.Ability.Hang` grabs it from
   there, as it does after any jump. Give both the same `reach` and `arms`. An ability of your own can

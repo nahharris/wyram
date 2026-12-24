@@ -18,6 +18,7 @@ The ground is at Y=0, so the Y in the corner of the screen is your height above 
 | `ice` | A rink with posts to skate around, a slide lane of 60 blocks with a mark every 10, and a high wall that is icy on the left and stone on the right. A stair leads to a platform in front of it. Jump against the wall and hold Shift and W to slide down. |
 | `edges` | Edges to hang from: a long shelf with a post in the way, a thin wall and a single column, an edge under a roof, a gap whose far side only the hands reach, two walls to leap between, and a shaft that leads nowhere. |
 | `pool` | A pool 1, 2 and 6 blocks deep, with posts, a wall with three holes of one block below the surface, a wooden cover on the water and steps out at the far end. A stair on the right leads to a board above the deep part. |
+| `dive` | A pool 16 blocks deep with platforms at 4, 8, 12, 16 and 20 blocks, and a raft. Behind the raft are banks from 0 to 5 blocks above the water. W alone leads over the first two, W and Space over the next two, and a leap at the wall over the one of 4 blocks. A platform to the left has only one block of water in front. |
 | `lava_pool` | A lava pool 1 and 4 blocks deep with two posts, and a platform beside it. |
 
 ## Options

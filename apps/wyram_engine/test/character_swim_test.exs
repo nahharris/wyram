@@ -477,6 +477,9 @@ defmodule Wyram.Engine.CharacterSwimTest do
   test "swimming settings are checked" do
     assert {:error, "Wyram.Ability.Swim: fast_speed must be at least speed (3.5), got 2.0"} =
              Wyram.Ability.validate(%Swim{fast_speed: 2.0})
+
+    assert {:error, "Wyram.Ability.Swim: leap_speed must be at least fast_speed (5.5), got 5.0"} =
+             Wyram.Ability.validate(%Swim{leap_speed: 5.0})
   end
 
   # Water one block deep for z >= 0, and five for z < 0.
