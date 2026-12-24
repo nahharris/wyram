@@ -10,7 +10,7 @@ if [[ $(uname -sm) != 'Linux x86_64' ]]; then
   echo 'Use a GitHub-hosted x86-64 Linux runner.' >&2
   exit 1
 fi
-for tool in java curl zstd rustup cargo unzip flock; do
+for tool in java curl zstd rustup cargo unzip flock jq; do
   command -v "$tool" >/dev/null || { echo "Missing prerequisite: $tool" >&2; exit 1; }
 done
 
@@ -106,11 +106,46 @@ if [[ ! -x "$cache/kani-0.69.0/bin/cargo-kani" ]]; then
 fi
 cd kani
 cargo metadata --locked --format-version 1 >/dev/null
-cargo kani -Z stubbing -j 2 --output-format terse | tee "$scratch/kani.log"
-grep -Eq 'Complete - [1-9][0-9]* successfully verified harnesses, 0 failures' "$scratch/kani.log" ||
-  { echo 'Missing successful Kani harnesses' >&2; exit 1; }
-# A proof that never reaches its case says nothing. Lines may start with "Thread 1:".
-awk 'match($0, /[0-9]+ of [0-9]+ cover properties satisfied/) {
-  split(substr($0, RSTART), n, " ")
-  if (n[1] != n[3]) { print "Unreached case in Kani: " $0; bad = 1 }
-} END { exit bad }' "$scratch/kani.log" >&2
+
+# These unroll all 256 columns or all 4,096 blocks. Running them together
+# can exhaust the memory of a GitHub runner.
+large=(
+  proofs::a_single_block_expands_to_every_place
+  worldgen::proofs::every_column_of_a_plain_chunk_counts
+)
+
+# Ask the compiler, so new harnesses join the parallel group automatically.
+export LC_ALL=C
+cargo kani list -Z stubbing --format json --output "$scratch"
+jq -er '
+  [.["standard-harnesses"][][], .["contract-harnesses"][][]] as $names |
+  if ($names | unique | length) == (.totals["standard-harnesses"] + .totals["contract-harnesses"])
+  then $names[] else error("Inconsistent Kani harness inventory") end
+' "$scratch/kani-list.json" | sort > "$scratch/all"
+printf '%s\n' "${large[@]}" | sort > "$scratch/serial"
+comm -23 "$scratch/all" "$scratch/serial" > "$scratch/parallel"
+# A stale or repeated name in the serial list must fail before any proof runs.
+diff -u "$scratch/all" <(sort "$scratch/serial" "$scratch/parallel")
+
+run_group() {
+  local jobs=$1 group=$2 name log="$scratch/$2.log"
+  local -a filters=()
+  while read -r name; do
+    filters+=(--harness "$name")
+  done < "$scratch/$group"
+  local count=$((${#filters[@]} / 2))
+  echo "Checking $count Kani harnesses ($group)"
+  cargo kani -Z stubbing -j "$jobs" --output-format terse --exact "${filters[@]}" | tee "$log"
+  grep -Fq "Complete - $count successfully verified harnesses, 0 failures" "$log" ||
+    { echo "Missing successful Kani harnesses in $group" >&2; exit 1; }
+  sed -nE 's/^(Thread [0-9]+: )?Checking harness (.+)\.\.\.$/\2/p' "$log" | sort > "$scratch/ran"
+  diff -u "$scratch/$group" "$scratch/ran"
+  # A proof that never reaches its case says nothing.
+  awk 'match($0, /[0-9]+ of [0-9]+ cover properties satisfied/) {
+    split(substr($0, RSTART), n, " ")
+    if (n[1] != n[3]) { print "Unreached case in Kani: " $0; bad = 1 }
+  } END { exit bad }' "$log" >&2
+}
+
+run_group 1 serial
+run_group 2 parallel

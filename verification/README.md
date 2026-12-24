@@ -135,6 +135,12 @@ the Rust function directly, while correspondence of the two specifications
 is a review obligation. Keep the verification lockfile aligned with the
 native dependencies used by the harness.
 
+The runner uses `cargo kani list` to find every harness. Checks in the
+`large` list in [verify.sh](verify.sh) run one at a time to fit in memory.
+The others run two at a time. Each group must report exactly its assigned
+names, zero failures and no missed cover cases. When renaming a large
+harness, change its full name in that list too.
+
 [The chunk harnesses](kani/chunks.rs) cover data sizes, edits and simple hills.
 They also include the harnesses for distant terrain in `kani/src`.
 [The world harnesses](kani/plain.rs) prove that a plain chunk holds what
