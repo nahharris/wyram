@@ -6,9 +6,10 @@ defmodule Wyram.WorldGen.Config do
   `biomes` lists the biomes of all realms, and `realms` tells how high each realm lies. A world
   needs a biome of the surface. Without ocean biomes the land goes on below the sea, without
   biomes of the underworld its rock goes on to the bottom, and without biomes of the skies
-  there are no islands. `caverns` is the grid that the rooms of underworld biomes lie on.
+  there are no islands. `caverns` is the grid that the rooms of underworld biomes lie on,
+  and `clouds` tells how high the clouds are.
   """
-  alias Wyram.WorldGen.{Biome, Carver, Caverns, Field, Islands, Realms, Schema, Terrain}
+  alias Wyram.WorldGen.{Biome, Carver, Caverns, Clouds, Field, Islands, Realms, Schema, Terrain}
 
   # No world reaches further than this, and its generator has the same limits.
   @lowest -4096
@@ -39,6 +40,7 @@ defmodule Wyram.WorldGen.Config do
             carvers: [%Carver{}],
             caverns: %Caverns{},
             islands: %Islands{},
+            clouds: %Clouds{},
             biomes: []
 
   @type t :: %__MODULE__{}
@@ -72,6 +74,9 @@ defmodule Wyram.WorldGen.Config do
 
       problem = Realms.problem(value.realms) ->
         "realms: #{problem}"
+
+      problem = Clouds.problem(value.clouds) ->
+        "clouds: #{problem}"
 
       not valid_pipeline?(value) ->
         "relief:, blend:, borders:, terrain:, fields:, carvers:, caverns: or islands: is out of bounds"
