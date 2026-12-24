@@ -129,3 +129,37 @@ fn ground_shared_joints_use_identical_heights() {
     kani::cover!(dx == 256.0 && dz == -256.0 && mask == 5);
     assert!(read(mask) == read(15), "joint changed after caching");
 }
+
+/// Slice through an unobstructed upright on a block center. A radius of zero
+/// leaves the sample entirely dependent on the widening in add_column. Use the
+/// lowest editable block of a two-block column so Runs visits just this slice.
+#[kani::proof]
+#[kani::unwind(5)]
+fn distant_upright_survives_the_corner() {
+    let upright = Placed {
+        from: [0.5, -7.5, 0.5],
+        along: [0.0, 16.0, 0.0],
+        length_squared: 256.0,
+        radius: [0.0; 2],
+        block: 7,
+        bounds: Bounds {
+            low: [0.5, -7.5, 0.5],
+            high: [0.5, 8.5, 0.5],
+        },
+    };
+    let instances = [Instance {
+        realm: Realm::Surface,
+        parts: vec![upright],
+    }];
+    let (x, z) = (kani::any::<i32>(), kani::any::<i32>());
+    let cell = kani::any::<i32>();
+    kani::assume(matches!(cell, 2 | 4 | 8 | 16));
+    kani::assume((-cell / 2..=cell / 2).contains(&x) && (-cell / 2..=cell / 2).contains(&z));
+    let mut blocks = Runs::default();
+    blocks.restart(-1);
+    blocks.push(0, 0);
+    add_column(&instances, [x, z], cell, &mut Runs::default(), &mut blocks);
+    kani::cover!(cell == 16 && x == 8 && z == 8);
+    kani::cover!(cell == 2 && x == 1 && z == 1);
+    assert!(blocks.runs() == [(-1, 0), (0, 7)], "thin upright vanished");
+}

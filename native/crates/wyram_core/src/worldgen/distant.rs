@@ -10,6 +10,22 @@ pub const TILE_CELLS: i32 = 32;
 /// Tiles also hold the nearest cells of their neighbors, so each can be drawn alone.
 const SIDE: i32 = TILE_CELLS + 2;
 
+#[cfg(kani)]
+#[path = "../../../../../verification/kani/tile.rs"]
+mod proofs;
+
+fn sample(place: i32, cell: i32) -> i32 {
+    place * cell + cell / 2
+}
+
+/// Include parts widened into the outermost samples, also on adjacent tiles.
+fn structure_area(min: [i32; 3], max: [i32; 3], cell: i32) -> ([i32; 3], [i32; 3]) {
+    (
+        [min[0] - cell, min[1], min[2] - cell],
+        [max[0] + cell, max[1], max[2] + cell],
+    )
+}
+
 impl Generator {
     /// Packs one tile of cells that are 2, 4, 8 or 16 blocks wide. See `TileColumns`.
     /// `edits` may include chunks outside the tile.
@@ -25,25 +41,21 @@ impl Generator {
         }
         let (low, high) = self.bounds();
         let place = |axis: usize, i: i32| key[axis] * TILE_CELLS + i - 1;
-        let sample = |axis: usize, i: i32| place(axis, i) * cell + cell / 2;
+        let at = |axis: usize, i: i32| sample(place(axis, i), cell);
         let reach = [0, SIDE - 1].map(|i| [place(0, i), place(1, i)]);
         let changes = Changes::new(self, cell, reach, edits)?;
-        let min = [sample(0, 0), low, sample(1, 0)];
-        let max = [sample(0, SIDE - 1), high, sample(1, SIDE - 1)];
+        let min = [at(0, 0), low, at(1, 0)];
+        let max = [at(0, SIDE - 1), high, at(1, SIDE - 1)];
         // Caves are left out, and their plants with them, unless they open the surface.
         let features = features::instances_where(self, min, max, |r| r != Realm::Underworld);
-        // Include parts widened into the outermost samples, also on adjacent tiles.
-        let structures = structures::instances(
-            self,
-            [min[0] - cell, low, min[2] - cell],
-            [max[0] + cell, high, max[2] + cell],
-        );
+        let (from, to) = structure_area(min, max, cell);
+        let structures = structures::instances(self, from, to);
         let mut bytes = (low as i16).to_le_bytes().to_vec();
         let open = |id| id == 0 || self.settings.biomes.iter().any(|b| b.water == id);
         let (mut blocks, mut scratch) = (Runs::default(), Runs::default());
         for row in 0..SIDE {
             for i in 0..SIDE {
-                let (x, z) = (sample(0, i), sample(1, row));
+                let (x, z) = (at(0, i), at(1, row));
                 self.surface_column([x, z], cell, &features, &mut blocks);
                 structures::add_column(&structures, [x, z], cell, &mut scratch, &mut blocks);
                 changes.apply([place(0, i), place(1, row)], &mut blocks);
