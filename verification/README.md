@@ -11,8 +11,10 @@ Use GitHub-hosted runners for every proof and model check, including
 experiments and deliberate failures. The [CI workflow](../.github/workflows/ci.yml)
 runs the `verification` job on PRs and pushes to `main`. The separate
 [Proofs workflow](../.github/workflows/proofs.yml) checks commits pushed to
-`proofs/**` without requiring a PR. Both use the [same action](../.github/actions/prove/action.yml)
-to run `mise run verify` on Ubuntu. Do not run the task or individual proof
+`proofs/**` without requiring a PR. Both use the [same matrix](../.github/workflows/verification-parts.yml).
+One runner checks Lean, Lynx and TLC. The others split the Kani harnesses.
+Each runs `mise run verify <part>` on Ubuntu. Without a part the script runs
+every check. Do not run the task or individual proof
 tools locally, including in WSL.
 
 The [runner script](verify.sh) downloads checksum-pinned Lean 4.36.0,
@@ -141,11 +143,13 @@ the Rust function directly, while correspondence of the two specifications
 is a review obligation. Keep the verification lockfile aligned with the
 native dependencies used by the harness.
 
-The runner uses `cargo kani list` to find every harness. Checks in the
-`large` list in [verify.sh](verify.sh) run one at a time to fit in memory.
-The others run two at a time. Each group must report exactly its assigned
-names, zero failures and no missed cover cases. When renaming a large
-harness, change its full name in that list too.
+The runner uses `cargo kani list` to find every harness. Each entry in
+`large` in [verify.sh](verify.sh) gets a machine to itself to fit in memory.
+Update that list when renaming one of those harnesses. The script deals the
+remaining names in sorted order across the other runners, two workers per
+runner. Each part checks its own log for the assigned names, zero failures
+and no missed cover cases. The final `verification` job requires every part
+to pass and checks that each compiled harness ran exactly once.
 
 [The chunk harnesses](kani/chunks.rs) cover data sizes, edits and simple hills.
 They also include the harnesses for distant terrain in `kani/src`.

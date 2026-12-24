@@ -7,6 +7,10 @@ description: "Use before shipping Wyram features or changing a verified guarante
 
 Use GitHub-hosted runners for every proof and model check. Use the PR's
 `verification` job or push to `proofs/<topic>` for early checks and mutations.
+Check the final `verification` job and the log for the affected part.
+Lean, Lynx and TLC share one runner. Kani distributes new harnesses
+automatically. The final job checks that every part passed and that each
+compiled harness ran exactly once.
 Follow [the proof guide](../../../verification/README.md) and link the runs for
 the revisions checked. If blocked, leave the claim open. Never fall back to
 local proofs or WSL. Run `mise run check` and `mise run test` on Windows.

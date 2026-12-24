@@ -1,0 +1,27 @@
+name: Verification parts
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  prove:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [logic, columns, expansion, batch, carvers, kani-1, kani-2, kani-3, kani-4, kani-5]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+      - uses: ./.github/actions/prove
+        with:
+          part: ${{ matrix.part }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: proof-${{ matrix.part }}
+          path: ${{ runner.temp }}/reports/proof-${{ matrix.part }}
+          if-no-files-found: error
+          overwrite: true
