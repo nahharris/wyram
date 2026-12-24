@@ -291,7 +291,27 @@ impl Rig {
         let feet: Vec<_> = feet.collect();
         feet.iter().sum::<Vec3>() / feet.len().max(1) as f32
     }
+    #[cfg(test)]
     pub fn vertices(&self, feet: Vec3, yaw: f32, standing_height: f32, pose: &Pose) -> Vec<Vertex> {
+        self.drawn(feet, yaw, standing_height, pose).0
+    }
+    /// The middle of the end of the hand that a rope starts from. A body without one uses its middle.
+    fn hand(&self, transforms: &[Mat4]) -> Vec3 {
+        let name = self.source.attachments.get("right_hand");
+        let bone = name.and_then(|name| self.source.bones.iter().position(|b| b.name == *name));
+        match bone {
+            Some(bone) => transforms[bone].transform_point3(Vec3::NEG_Y * self.depth(bone)),
+            None => Vec3::Y * self.source.base_height * 0.6,
+        }
+    }
+    /// The vertices of the body, and where its right hand is.
+    pub fn drawn(
+        &self,
+        feet: Vec3,
+        yaw: f32,
+        standing_height: f32,
+        pose: &Pose,
+    ) -> (Vec<Vertex>, Vec3) {
         let transforms = self.transforms(pose);
         let mut local = Vec::new();
         for (bone, transform) in self.source.bones.iter().zip(&transforms) {
@@ -320,11 +340,11 @@ impl Rig {
         // Immutable uniform size, independent of posture and posed bounds.
         let scale = standing_height.max(0.1) / self.source.base_height;
         let world = Mat4::from_translation(feet) * Mat4::from_rotation_y(-yaw);
+        let place = |point: Vec3| world.transform_point3((point + shift) * scale);
         for vertex in &mut local {
-            let point = (Vec3::from_array(vertex.position) + shift) * scale;
-            vertex.position = world.transform_point3(point).to_array();
+            vertex.position = place(Vec3::from_array(vertex.position)).to_array();
         }
-        local
+        (local, place(self.hand(&transforms)))
     }
 }
 fn label(value: &str) -> bool {

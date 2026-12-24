@@ -205,6 +205,7 @@ mod tests {
                 jump: false,
                 jump_request: 0,
                 flight_request: 0,
+                hook_request: 0,
                 sneaking: false,
                 crawling: false,
                 rolling: false,
@@ -348,12 +349,14 @@ mod tests {
             intent.jump = true;
             intent.jump_request = 1;
             intent.flight_request = 1;
+            intent.hook_request = 1;
         }
         outbound.send(pressed).unwrap();
         let mut released = input(2, false);
         if let ClientPacket::Input { intent, .. } = &mut released {
             intent.jump_request = 1;
             intent.flight_request = 1;
+            intent.hook_request = 1;
         }
         outbound.send(released).unwrap();
         release_tx.send(()).unwrap();
@@ -363,6 +366,7 @@ mod tests {
         assert_eq!(packets[1]["sequence"], 2);
         assert_eq!(packets[1]["jump_request"], 1);
         assert_eq!(packets[1]["flight_request"], 1);
+        assert_eq!(packets[1]["hook_request"], 1);
         assert_eq!(packets[1]["jump"], false);
     }
 

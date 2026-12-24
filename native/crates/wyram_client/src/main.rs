@@ -27,6 +27,7 @@ mod posed;
 mod refresh;
 mod replica;
 mod rig;
+mod rope;
 mod settings;
 mod sky;
 mod telemetry;
@@ -86,6 +87,8 @@ enum ServerPacket {
         icons: HashMap<String, String>,
         descriptors: HashMap<String, RenderDescriptor>,
         noncolliding: Vec<u16>,
+        #[serde(default)]
+        refusing_hooks: Vec<u16>,
         placeable: Vec<u16>,
         characters: Vec<Snapshot>,
         #[serde(default)]
@@ -140,6 +143,7 @@ struct ChunkPacket {
 struct Presses {
     jump: u64,
     flight: u64,
+    hook: u64,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize)]
@@ -152,6 +156,7 @@ struct Intent {
     jump: bool,
     jump_request: u64,
     flight_request: u64,
+    hook_request: u64,
     sneaking: bool,
     crawling: bool,
     rolling: bool,
@@ -511,7 +516,7 @@ impl Graphics {
         let blended_pipeline = make_pipeline(true);
         let characters = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Character vertex batch"),
-            size: (rig::MAX_VERTICES * size_of::<Vertex>()) as u64,
+            size: (characters::MAX_VERTICES * size_of::<Vertex>()) as u64,
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -1000,6 +1005,7 @@ impl Game {
                 icons,
                 descriptors,
                 noncolliding,
+                refusing_hooks,
                 placeable,
                 characters,
                 models,
@@ -1007,6 +1013,7 @@ impl Game {
                 distant,
             } => {
                 self.world.set_descriptors(descriptors, noncolliding);
+                self.world.set_refusing_hooks(refusing_hooks);
                 let (colors, textures) = (by_id(colors), by_id(textures));
                 let icons = by_id(icons);
                 let limit = self.graphics.as_ref().map_or(0, |graphics| {
@@ -1191,6 +1198,7 @@ impl Game {
             match code {
                 KeyCode::Space => self.presses.jump += 1,
                 KeyCode::KeyV => self.presses.flight += 1,
+                KeyCode::KeyF => self.presses.hook += 1,
                 // Someone who sneaks taps along an edge, and mustn't run off it.
                 KeyCode::KeyW if !self.pressed.contains(&KeyCode::ShiftLeft) => {
                     self.forward.press(Instant::now());
@@ -1221,6 +1229,7 @@ impl Game {
             jump: self.pressed.contains(&KeyCode::Space),
             jump_request: self.presses.jump,
             flight_request: self.presses.flight,
+            hook_request: self.presses.hook,
             sneaking: self.pressed.contains(&KeyCode::ShiftLeft),
             crawling: self.pressed.contains(&KeyCode::KeyC),
             rolling: self.pressed.contains(&KeyCode::KeyQ),
@@ -1361,10 +1370,28 @@ impl Game {
         let view = self
             .camera
             .view_at(eye, direction, target, &self.world, radius, feel.back);
+        let field_of_view = feel.field_of_view(self.hud.settings.field_of_view);
+        self.hud.landing = self.landing(&view, field_of_view);
         let characters =
             self.characters
-                .vertices(&self.replica, &self.world, view.show_player, seconds);
+                .vertices(&self.replica, &self.world, &view, field_of_view, seconds);
         (view, feel, characters)
+    }
+    /// Where the player sees the block that a hook would hold on to, from the middle of the window to
+    /// the right and down, in halves of its height.
+    fn landing(&self, view: &camera::View, field_of_view: f32) -> Option<[f32; 2]> {
+        let Some(rope::Rope::Ready { range }) =
+            self.replica.state.as_ref().and_then(rope::Rope::of)
+        else {
+            return None;
+        };
+        let range = range.clamp(0., 64.);
+        let place = self
+            .world
+            .hook_landing(self.position, self.direction(), range)?;
+        let to = Mat4::look_to_rh(view.position, view.direction, Vec3::Y).transform_point3(place);
+        let height = -to.z * (field_of_view.to_radians() * 0.5).tan();
+        (to.z < -0.05).then(|| [to.x / height, -to.y / height])
     }
     fn edit(&mut self, place: bool) {
         let Some(id) = (if place {
@@ -1893,6 +1920,7 @@ mod tests {
         let mut game = Game::new();
         game.press_key(KeyCode::Space, false);
         game.press_key(KeyCode::KeyV, false);
+        game.press_key(KeyCode::KeyF, false);
         game.accept_characters(vec![snapshot(1, 0)]);
         let feet = game.replica.standing_in(game.position);
         assert_eq!(feet, Some([0, 0, 0]));
@@ -1900,20 +1928,70 @@ mod tests {
         assert_eq!(game.replica.standing_in(below), Some([-1, -1, 0]));
         let counted = |game: &mut Game| {
             let intent = game.sent();
-            [&intent["jump_request"], &intent["flight_request"]]
-                .map(|count| count.as_u64().unwrap())
+            ["jump_request", "flight_request", "hook_request"]
+                .map(|name| intent[name].as_u64().unwrap())
         };
-        assert_eq!(counted(&mut game), [1, 1]);
+        assert_eq!(counted(&mut game), [1, 1, 1]);
         game.accept_characters(vec![snapshot(2, 0)]);
-        assert_eq!(counted(&mut game), [1, 1]);
+        assert_eq!(counted(&mut game), [1, 1, 1]);
         game.accept_characters(vec![snapshot(1, 1)]);
-        assert_eq!(counted(&mut game), [0, 0]);
+        assert_eq!(counted(&mut game), [0, 0, 0]);
+    }
+    #[test]
+    fn a_hint_shows_where_a_hook_would_hold() {
+        let mut game = Game::new();
+        // Stone 3 at z = -20, and ice 4 that refuses hooks next to it.
+        game.world.set_refusing_hooks(vec![4]);
+        for x in -1..=0 {
+            for z in -3..=0 {
+                let blocks = (0..wyram_core::BLOCK_COUNT as i32).flat_map(|at| {
+                    let wall = z * 16 + at / 16 % 16 == -21;
+                    let block = if x < 0 { 4_u16 } else { 3 };
+                    (if wall { block } else { 0 }).to_le_bytes()
+                });
+                game.world.receive_packed([x, 0, z], 1, blocks.collect());
+            }
+        }
+        let ready =
+            |range| serde_json::json!([{"kind":"rope","data":{"state":"ready","range":range}}]);
+        let mut sequence = 0;
+        let mut see = |game: &mut Game, mode, shown: serde_json::Value| {
+            sequence += 1;
+            let state = serde_json::json!({"id":"player","x":0.5,"y":1.62,"z":0.5,
+                "feet":[0.5,0.0,0.5],"velocity":[0.0,0.0,0.0],"radius":0.28,"height":1.8,
+                "eye_height":1.62,"yaw":0.0,"pitch":0.0,"sequence":sequence,"epoch":1,
+                "unavailable":false,"shown":shown});
+            game.accept_characters(vec![serde_json::from_value(state).unwrap()]);
+            game.camera.mode = mode;
+            game.look(0.02);
+            game.hud.landing
+        };
+        use camera::Mode;
+        let [x, y] = see(&mut game, Mode::First, ready(32.)).unwrap();
+        assert!(x.abs() < 1e-4 && y.abs() < 1e-4, "{x} {y}");
+        // Behind the shoulder it is not where the crosshair is.
+        let [x, _] = see(&mut game, Mode::Third, ready(32.)).unwrap();
+        assert!(x.abs() > 0.005 && x.abs() < 0.3, "{x}");
+        // In front of the player, who looks at the camera, it is out of view.
+        assert_eq!(see(&mut game, Mode::Front, ready(32.)), None);
+        // Out of reach, without the ability, and with a hook that is already out.
+        assert_eq!(see(&mut game, Mode::First, ready(20.)), None);
+        assert_eq!(see(&mut game, Mode::First, serde_json::json!([])), None);
+        let flying = serde_json::json!([{"kind":"rope","data":{"state":"flying",
+            "hook":[0.5,1.62,-3.0],"way":[0,0,-1],"speed":60.0}}]);
+        assert_eq!(see(&mut game, Mode::First, flying), None);
+        // On the ice.
+        game.yaw = -0.2;
+        assert_eq!(see(&mut game, Mode::First, ready(32.)), None);
+        game.yaw = 0.2;
+        assert!(see(&mut game, Mode::First, ready(32.)).is_some());
     }
     #[test]
     fn a_tap_between_two_packets_still_arrives() {
         for (code, name) in [
             (KeyCode::Space, "jump_request"),
             (KeyCode::KeyV, "flight_request"),
+            (KeyCode::KeyF, "hook_request"),
         ] {
             let mut game = Game::new();
             assert_eq!(game.sent()[name], 0);
@@ -1931,11 +2009,12 @@ mod tests {
         }
     }
     #[test]
-    fn a_held_key_counts_once_and_only_v_asks_to_fly() {
+    fn a_held_key_counts_once_and_only_for_itself() {
         let mut game = Game::new();
         for repeated in [false, true, true] {
             game.press_key(KeyCode::Space, repeated);
             game.press_key(KeyCode::KeyV, repeated);
+            game.press_key(KeyCode::KeyF, repeated);
         }
         // Some systems repeat a key without saying so.
         game.press_key(KeyCode::Space, false);
@@ -1943,6 +2022,7 @@ mod tests {
         assert_eq!(intent["jump"], true);
         assert_eq!(intent["jump_request"], 1);
         assert_eq!(intent["flight_request"], 1);
+        assert_eq!(intent["hook_request"], 1);
         for _ in 0..3 {
             game.release_key(KeyCode::Space);
             game.press_key(KeyCode::Space, false);
@@ -1950,16 +2030,19 @@ mod tests {
         let intent = game.sent();
         assert_eq!(intent["jump_request"], 4);
         assert_eq!(intent["flight_request"], 1);
+        assert_eq!(intent["hook_request"], 1);
     }
     #[test]
     fn keys_pressed_in_a_menu_are_not_counted() {
         let mut game = Game::new();
         game.press_key(KeyCode::Escape, false);
         game.press_key(KeyCode::KeyV, false);
+        game.press_key(KeyCode::KeyF, false);
         game.press_key(KeyCode::Space, false);
         let intent = game.sent();
         assert_eq!(intent["jump_request"], 0);
         assert_eq!(intent["flight_request"], 0);
+        assert_eq!(intent["hook_request"], 0);
     }
     impl Game {
         /// The intent of the next packet.

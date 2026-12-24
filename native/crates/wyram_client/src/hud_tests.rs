@@ -166,6 +166,43 @@ fn the_menu_leads_to_the_controls_and_back() {
 }
 
 #[test]
+fn a_hint_for_the_hook_shows_only_while_playing_and_leaves_the_crosshair_free() {
+    let mut player = Player::new(Settings::default());
+    (player.hud.captured, player.hud.crosshair) = (true, true);
+    player.draw(vec![]);
+    let marks = |player: &mut Player| -> Vec<Rect> {
+        let shapes = player.draw(vec![]);
+        let rects = shapes.iter().map(Shape::visual_bounding_rect);
+        rects
+            .filter(|rect| rect.width() <= 5. && rect.height() <= 5.)
+            .collect()
+    };
+    let without = marks(&mut player).len();
+    let middle = Rect::from_min_size(Pos2::ZERO, player.size).center();
+    for (landing, center) in [([0., 0.], middle), ([0.5, -0.25], middle + vec2(90., -45.))] {
+        player.hud.landing = Some(landing);
+        let found = marks(&mut player);
+        assert!(found.len() > without);
+        let around = found.iter().filter(|rect| {
+            let far = (rect.center() - center).abs();
+            far.x.max(far.y) < 10.
+        });
+        let around: Vec<_> = around.collect();
+        assert_eq!(around.len(), found.len() - without);
+        // The crosshair has arms of 5.5 points with its edge.
+        assert!(around.iter().all(|rect| {
+            let far = (rect.center() - center).abs();
+            far.x.min(far.y) > 5.5
+        }));
+    }
+    player.hud.screen = Screen::Menu;
+    player.draw(vec![]);
+    let menu = player.draw(vec![]).len();
+    player.hud.landing = None;
+    assert_eq!(player.draw(vec![]).len(), menu);
+}
+
+#[test]
 fn the_controls_name_every_key_and_mouse_button() {
     let mut player = Player::new(Settings::default());
     player.hud.screen = Screen::Controls;
@@ -179,6 +216,7 @@ fn the_controls_name_every_key_and_mouse_button() {
         "C: Crawl",
         "Q: Roll",
         "V: Fly",
+        "F: Grappling hook",
         "Space in water: Rise",
         "Shift in water: Dive",
         "Left click: Break block",

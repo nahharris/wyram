@@ -57,6 +57,7 @@ const CONTROLS: &[(&str, &str)] = &[
     ("C", "Crawl"),
     ("Q", "Roll"),
     ("V", "Fly"),
+    ("F", "Grappling hook"),
     ("Space in water", "Rise"),
     ("Shift in water", "Dive"),
     ("Left click", "Break block"),
@@ -83,6 +84,9 @@ pub struct Hud {
     pub hotbar: Hotbar,
     pub blocks: Vec<Block>,
     pub crosshair: bool,
+    /// Where a hook would hold, from the middle of the window to the right and down, in halves of its
+    /// height.
+    pub landing: Option<[f32; 2]>,
     /// The block that the player stands in.
     pub position: Option<[i32; 3]>,
     /// Whether the mouse steers the view.
@@ -186,8 +190,14 @@ impl Hud {
                         text,
                         pixel::TEXT,
                     );
-                } else if self.crosshair {
-                    pixel::crosshair(ui.painter(), screen.center());
+                } else {
+                    if self.crosshair {
+                        pixel::crosshair(ui.painter(), screen.center());
+                    }
+                    if let Some([x, y]) = self.landing {
+                        let place = screen.center() + vec2(x, y) * screen.height() * 0.5;
+                        pixel::corners(ui.painter(), place);
+                    }
                 }
             }
             Screen::Inventory => {

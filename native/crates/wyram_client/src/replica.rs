@@ -37,6 +37,15 @@ pub struct Snapshot {
     /// Where the body faces while it holds on to something. The look is free then.
     #[serde(default)]
     pub facing: Option<f32>,
+    /// What abilities publish for presentation.
+    #[serde(default)]
+    pub shown: Vec<Shown>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Shown {
+    pub kind: String,
+    pub data: serde_json::Value,
 }
 
 /// The pose from a plugin that the engine asks for.

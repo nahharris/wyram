@@ -1,12 +1,18 @@
 use crate::{
     animation::Animator,
+    camera::View,
     posed::Poses,
     replica::{Replica, Snapshot},
-    rig::{MAX_VERTICES, Rig, Source},
+    rig::{self, Rig, Source},
+    rope::{self, Hand, Line},
     world::{Vertex, VoxelWorld},
 };
 use glam::Vec3;
 use std::collections::{HashMap, HashSet};
+
+/// How many characters are drawn.
+const MOST: usize = 16;
+pub const MAX_VERTICES: usize = rig::MAX_VERTICES + MOST * rope::MAX_VERTICES;
 
 #[derive(Default)]
 pub struct Scene {
@@ -14,12 +20,14 @@ pub struct Scene {
     poses: Poses,
     peers: HashMap<String, Replica>,
     animators: HashMap<String, Animator>,
+    ropes: HashMap<String, Line>,
 }
 impl Scene {
     pub fn models(&mut self, sources: Vec<Source>, poses: Vec<serde_json::Value>) {
         self.poses = Poses::import(poses);
         self.models.clear();
         self.animators.clear();
+        self.ropes.clear();
         for source in sources.into_iter().take(16) {
             match Rig::import(source) {
                 Ok(rig) => {
@@ -30,11 +38,12 @@ impl Scene {
         }
     }
     pub fn receive(&mut self, snapshots: Vec<Snapshot>) -> Option<Snapshot> {
-        let present: HashSet<_> = snapshots.iter().take(16).map(|s| s.id.clone()).collect();
+        let present: HashSet<_> = snapshots.iter().take(MOST).map(|s| s.id.clone()).collect();
         self.peers.retain(|id, _| present.contains(id));
         self.animators.retain(|id, _| present.contains(id));
+        self.ropes.retain(|id, _| present.contains(id));
         let mut player = None;
-        for snapshot in snapshots.into_iter().take(16) {
+        for snapshot in snapshots.into_iter().take(MOST) {
             if snapshot.id == "player" {
                 player = Some(snapshot);
             } else {
@@ -50,13 +59,14 @@ impl Scene {
     pub fn stride(&self) -> Option<f32> {
         self.animators.get("player")?.stride()
     }
-    /// Everyone in one batch, and how many of the vertices the eye sees. The rest only
-    /// throw a shadow.
+    /// Everyone with their ropes in one batch, and how many of the vertices the eye sees. The rest
+    /// only throw a shadow.
     pub fn vertices(
         &mut self,
         player: &Replica,
         world: &VoxelWorld,
-        show_player: bool,
+        view: &View,
+        field_of_view: f32,
         dt: f32,
     ) -> (Vec<Vertex>, usize) {
         let mut vertices = Vec::new();
@@ -71,13 +81,24 @@ impl Scene {
             let feet = replica.sample(world) - Vec3::Y * state.eye_height;
             let animator = self.animators.entry(state.id.clone()).or_default();
             let poses = animator.sample(model, &self.poses, state, dt, replica.age());
-            vertices.extend(model.vertices(
-                feet,
-                animator.yaw(),
-                state.standing_height.unwrap_or(model.source.base_height),
-                &poses,
-            ));
-            if show_player || !std::ptr::eq(replica, player) {
+            let height = state.standing_height.unwrap_or(model.source.base_height);
+            let (body, hand) = model.drawn(feet, animator.yaw(), height, &poses);
+            let hidden = !view.show_player && std::ptr::eq(replica, player);
+            let hand = Hand {
+                place: if hidden {
+                    below(view, field_of_view)
+                } else {
+                    hand
+                },
+                close: hidden,
+            };
+            let rope = self.ropes.entry(state.id.clone()).or_default();
+            rope.draw(&mut vertices, state, world, hand, [replica.age(), dt]);
+            if hidden {
+                seen = vertices.len();
+            }
+            vertices.extend(body);
+            if !hidden {
                 seen = vertices.len();
             }
         }
@@ -85,6 +106,15 @@ impl Scene {
         let seen = seen.min(vertices.len());
         (vertices, seen)
     }
+}
+
+/// Where the rope of a player without a body starts: ahead and to the right, just below the view.
+fn below(view: &View, field_of_view: f32) -> Vec3 {
+    const AHEAD: f32 = 0.4;
+    let edge = (field_of_view.to_radians() * 0.5).tan() * AHEAD;
+    let right = view.direction.cross(Vec3::Y).normalize_or(Vec3::X);
+    let up = right.cross(view.direction);
+    view.position + view.direction * AHEAD + right * (0.8 * edge) - up * (1.1 * edge)
 }
 
 #[cfg(test)]
@@ -120,7 +150,12 @@ mod tests {
         );
         let world = VoxelWorld::default();
         let mut count = |show| {
-            let (vertices, seen) = scene.vertices(&player, &world, show, 0.01);
+            let view = View {
+                position: Vec3::Y,
+                direction: Vec3::NEG_Z,
+                show_player: show,
+            };
+            let (vertices, seen) = scene.vertices(&player, &world, &view, 70., 0.01);
             (vertices.len(), seen)
         };
         assert_eq!(count(true), (72, 72));
