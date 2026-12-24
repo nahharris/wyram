@@ -1,4 +1,5 @@
 use super::super::coverage::Coverage;
+use super::super::place::tile;
 use super::*;
 use crate::paint::{Painter, Palette};
 use crate::world::{Descriptors, RenderDescriptor, VoxelWorld};
@@ -134,6 +135,52 @@ impl Scene {
         }
     }
 
+    /// Finishes the work and returns the picture.
+    fn read(&self, mut encoder: wgpu::CommandEncoder, image: &wgpu::Texture) -> Vec<[u8; 4]> {
+        let readback = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: u64::from(PIXELS * PIXELS * 4),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        encoder.copy_texture_to_buffer(
+            image.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &readback,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(PIXELS * 4),
+                    rows_per_image: None,
+                },
+            },
+            image.size(),
+        );
+        self.queue.submit([encoder.finish()]);
+        readback.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        self.device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .unwrap();
+        let bytes = readback.slice(..).get_mapped_range().unwrap();
+        bytes.as_chunks::<4>().0.to_vec()
+    }
+
+    fn texture(&self, format: wgpu::TextureFormat, usage: wgpu::TextureUsages) -> wgpu::Texture {
+        self.device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d {
+                width: PIXELS,
+                height: PIXELS,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | usage,
+            view_formats: &[],
+        })
+    }
+
     /// Counts places that show nothing at all, seen against a direction. Faces only show
     /// their front, so a crack shows nothing even with other land behind it. A block is
     /// about 8 pixels wide. Single empty pixels occur wherever long faces meet short ones.
@@ -148,27 +195,11 @@ impl Scene {
             * Mat4::look_to_rh(eye, -toward.normalize(), up);
         self.renderer
             .prepare(&self.queue, &mut self.coverage, matrix, eye, [1e6, 2e6]);
-        let texture = |format, usage| {
-            self.device.create_texture(&wgpu::TextureDescriptor {
-                label: None,
-                size: wgpu::Extent3d {
-                    width: PIXELS,
-                    height: PIXELS,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | usage,
-                view_formats: &[],
-            })
-        };
-        let image = texture(
+        let image = self.texture(
             wgpu::TextureFormat::Rgba8Unorm,
             wgpu::TextureUsages::COPY_SRC,
         );
-        let depth = texture(
+        let depth = self.texture(
             wgpu::TextureFormat::Depth32Float,
             wgpu::TextureUsages::empty(),
         );
@@ -225,31 +256,7 @@ impl Scene {
                 &mut FrameSample::default(),
             );
         }
-        let readback = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: None,
-            size: u64::from(PIXELS * PIXELS * 4),
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-        encoder.copy_texture_to_buffer(
-            image.as_image_copy(),
-            wgpu::TexelCopyBufferInfo {
-                buffer: &readback,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(PIXELS * 4),
-                    rows_per_image: None,
-                },
-            },
-            image.size(),
-        );
-        self.queue.submit([encoder.finish()]);
-        readback.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-        self.device
-            .poll(wgpu::PollType::wait_indefinitely())
-            .unwrap();
-        let bytes = readback.slice(..).get_mapped_range().unwrap();
-        let pixels = bytes.as_chunks::<4>().0;
+        let pixels = self.read(encoder, &image);
         let empty = |x: usize, y: usize| pixels[y * PIXELS as usize + x][3] == 0;
         let inside = 1..PIXELS as usize - 1;
         inside
@@ -339,4 +346,153 @@ fn land_has_no_cracks_wherever_loaded_chunks_and_distant_terrain_meet() {
             .iter()
             .all(|(_, _, few, full)| few.iter().chain(full).all(|count| *count == 0))
     );
+}
+
+const ASK: &str = "
+@group(1) @binding(0) var<storage, read> faces: array<vec4<f32>>;
+@vertex fn vs_main(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+  return vec4<f32>(f32(i % 2u) * 4.0 - 1.0, f32(i / 2u) * 4.0 - 1.0, 0.5, 1.0);
+}
+@fragment fn fs_main(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
+  let face = faces[u32(at.y) * 512u + u32(at.x)];
+  let number = bitcast<u32>(face.w);
+  let gone = gives_way(face.xyz, (number & 7u) << 16u, number >> 3u);
+  return vec4<f32>(f32(gone), 0.0, 0.0, 1.0);
+}
+";
+
+/// Asks the shader about random faces. It must leave out a face of a tile exactly if another
+/// ring owns the column, or if the chunk that holds the block behind the face is marked.
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn the_shader_finds_the_same_owner_and_mark_as_the_client() {
+    let mut scene = Scene::new();
+    scene.coverage = Coverage::new(128, 4);
+    let mut random = 3u64;
+    let mut pick = |from: i32, to: i32| {
+        random = random.wrapping_mul(6364136223846793005).wrapping_add(1);
+        from + ((random >> 33) % (to - from) as u64) as i32
+    };
+    // Around a corner far from the middle of the world, on both sides of a repetition.
+    let corner = [-SIDE * 7, SIDE * 3];
+    for _ in 0..400 {
+        let ring = pick(1, 5) as u8;
+        let column = corner.map(|v| v + pick(-200, 200));
+        scene.coverage.add_tile(tile(ring, column));
+    }
+    for _ in 0..1_000_000 {
+        let [x, z] = corner.map(|v| v + pick(-200, 200));
+        scene.coverage.mark([x, pick(-64, 64), z]);
+    }
+    let mut faces = Vec::new();
+    let mut expected = Vec::new();
+    for _ in 0..PIXELS * PIXELS {
+        let [x, z] = corner.map(|v| v * 16 + pick(-3200, 3200));
+        // Half of them lie at the border of a chunk, where faces belong to one side.
+        let block = [x, pick(-1024, 1024), z].map(|v| match pick(0, 4) {
+            0 => v & !15,
+            1 => v | 15,
+            _ => v,
+        });
+        let [face, ring] = [pick(0, 6), pick(1, 5)];
+        let axis = (face / 2) as usize;
+        let mut point = block.map(|v| v as f32 + pick(1, 16) as f32 / 16.0);
+        point[axis] = (block[axis] + 1 - face % 2) as f32;
+        let number = f32::from_bits((face | ring << 3) as u32);
+        faces.push([point[0], point[1], point[2], number]);
+        let place = block.map(|v| v.div_euclid(16));
+        let owner = scene.coverage.owner([place[0], place[2]]);
+        expected.push(i32::from(owner) != ring || scene.coverage.is_marked(place));
+    }
+    let kept = expected.iter().filter(|gone| !**gone).count();
+    assert!(kept > 10_000, "{kept}");
+
+    scene.renderer.prepare(
+        &scene.queue,
+        &mut scene.coverage,
+        Mat4::IDENTITY,
+        Vec3::ZERO,
+        [1.0, 2.0],
+    );
+    let device = &scene.device;
+    let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: None,
+        contents: bytemuck::cast_slice(&faces),
+        usage: wgpu::BufferUsages::STORAGE,
+    });
+    let questions = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: None,
+        entries: &[wgpu::BindGroupLayoutEntry {
+            binding: 0,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Storage { read_only: true },
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        }],
+    });
+    let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: None,
+        layout: &questions,
+        entries: &[wgpu::BindGroupEntry {
+            binding: 0,
+            resource: buffer.as_entire_binding(),
+        }],
+    });
+    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: None,
+        bind_group_layouts: &[Some(&super::layout(device)), Some(&questions)],
+        immediate_size: 0,
+    });
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: None,
+        source: wgpu::ShaderSource::Wgsl([super::super::COVERAGE, ASK].concat().into()),
+    });
+    let format = wgpu::TextureFormat::Rgba8Unorm;
+    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: None,
+        layout: Some(&layout),
+        vertex: wgpu::VertexState {
+            module: &module,
+            entry_point: None,
+            compilation_options: Default::default(),
+            buffers: &[],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &module,
+            entry_point: None,
+            compilation_options: Default::default(),
+            targets: &[Some(format.into())],
+        }),
+        primitive: Default::default(),
+        depth_stencil: None,
+        multisample: Default::default(),
+        multiview_mask: None,
+        cache: None,
+    });
+    let image = scene.texture(format, wgpu::TextureUsages::COPY_SRC);
+    let mut encoder = device.create_command_encoder(&Default::default());
+    {
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &image.create_view(&Default::default()),
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            ..Default::default()
+        });
+        pass.set_pipeline(&pipeline);
+        pass.set_bind_group(0, &scene.renderer.group, &[]);
+        pass.set_bind_group(1, &group, &[]);
+        pass.draw(0..3, 0..1);
+    }
+    let answers = scene.read(encoder, &image);
+    let wrong = (0..faces.len()).find(|i| answers[*i] != [u8::from(expected[*i]) * 255, 0, 0, 255]);
+    assert_eq!(wrong.map(|i| (faces[i], answers[i], expected[i])), None);
 }

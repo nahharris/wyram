@@ -101,6 +101,11 @@ impl Client {
 
     /// One event, then the next frame.
     fn step(&mut self, event: Event, center: [i32; 2], last: i32) {
+        self.apply(event);
+        self.release(center, last);
+    }
+
+    fn apply(&mut self, event: Event) {
         match event {
             Event::Mark(key) => {
                 self.chunks.insert(key);
@@ -113,6 +118,9 @@ impl Client {
             }
             Event::LeaveTile(key) => self.coverage.leave_tile(key),
         }
+    }
+
+    fn release(&mut self, center: [i32; 2], last: i32) {
         let released = self.coverage.release(center, last);
         released
             .chunks
@@ -375,4 +383,90 @@ fn a_dropped_tile_is_drawn_until_others_draw_its_places() {
     assert!(coverage.release([99, 0], 22).tiles.is_empty());
     coverage.leave_tile([2, 5, 0]);
     assert_eq!(coverage.release([99, 0], 22).tiles, [[2, 5, 0]]);
+}
+
+/// Random packets go through the real parts of the client in the order of a frame: packets,
+/// then finished meshes, then the release. `Handover.tla` allows the same steps.
+#[test]
+fn loading_editing_and_dropping_chunks_never_uncovers_a_place() {
+    use crate::meshing::MeshPipeline;
+    use crate::world::{RenderDescriptor, VoxelWorld};
+
+    let mut random = 7u64;
+    let mut pick = |count: usize| {
+        random = random.wrapping_mul(6364136223846793005).wrapping_add(1);
+        (random >> 33) as usize % count
+    };
+    let mut world = VoxelWorld::default();
+    let water = RenderDescriptor {
+        opacity: 160,
+        emissive: false,
+        height: 0.875,
+        liquid: 1,
+    };
+    world.set_descriptors(HashMap::from([("2".into(), water)]), vec![2]);
+    world.set_top(1);
+    let places: Vec<_> = (0..4)
+        .flat_map(|x| (-1..=1).flat_map(move |y| (0..4).map(move |z| [x, y, z])))
+        .collect();
+    let tiles = [[2, 0, 0], [4, 0, 0]];
+    let mut meshing = MeshPipeline::new();
+    let mut client = Client::new(3);
+    let mut before = HashSet::new();
+    let mut revision = 0;
+    let mut frame = |client: &mut Client, world: &mut VoxelWorld, before: &mut HashSet<_>| {
+        let mut finished = Vec::new();
+        meshing.update(world, [0, 0, 0], |key, _| finished.push(key));
+        for key in finished {
+            client.chunks.insert(key);
+            client.coverage.mark(key);
+        }
+        client.release(CENTER, 22);
+        let drawn: HashSet<_> = places.iter().filter(|key| client.draws(**key)).collect();
+        assert!(before.is_subset(&drawn));
+        *before = drawn;
+        meshing.in_flight()
+    };
+    for _ in 0..3_000 {
+        for _ in 0..pick(6) {
+            let key = places[pick(places.len())];
+            match pick(20) {
+                0..=10 => {
+                    revision += 1;
+                    let [ground, sea] = [pick(3) as u16, 2];
+                    let data = match pick(3) {
+                        0 => ground.to_le_bytes().to_vec(),
+                        1 => (0..4096u16)
+                            .flat_map(|i| if i < 2048 { ground } else { 0 }.to_le_bytes())
+                            .collect(),
+                        _ => (0..4096u16)
+                            .flat_map(|i| if i < 1024 { ground } else { sea }.to_le_bytes())
+                            .collect(),
+                    };
+                    assert!(world.receive_packed(key, revision, data));
+                }
+                11..=17 => {
+                    world.forget(key);
+                    client.coverage.leave(key);
+                }
+                18 => client.apply(Event::AddTile(tiles[pick(2)])),
+                _ => client.apply(Event::LeaveTile(tiles[pick(2)])),
+            }
+        }
+        frame(&mut client, &mut world, &mut before);
+    }
+    // Once everything has arrived, chunks draw all places. The fine tile covers no others, so
+    // it goes. The coarse one may stay for columns that have no chunks.
+    for key in &places {
+        revision += 1;
+        world.receive_packed(*key, revision, vec![1, 0]);
+    }
+    for key in tiles {
+        client.apply(Event::LeaveTile(key));
+    }
+    while frame(&mut client, &mut world, &mut before) > 0 {
+        std::thread::yield_now();
+    }
+    assert!(places.iter().all(|key| client.chunks.contains(key)));
+    assert!(client.coverage.leaving.is_empty() && !client.tiles.contains(&tiles[0]));
 }
