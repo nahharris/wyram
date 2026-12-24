@@ -130,7 +130,11 @@ defmodule Wyram.Engine.WorldSave do
   end
 
   @doc "Tells the player which worlds were refused before this one, and why."
-  @spec notices(world()) :: [String.t()]
+  @spec notices(%{
+          :name => String.t(),
+          :refused => [{String.t(), String.t()}],
+          optional(atom()) => term()
+        }) :: [String.t()]
   def notices(world) do
     for {name, reason} <- world.refused do
       "World \"#{name}\" cannot be opened: #{reason}. " <>
