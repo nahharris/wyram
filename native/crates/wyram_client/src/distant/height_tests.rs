@@ -99,10 +99,8 @@ fn land_beyond_the_end_of_the_map_from_above_is_lit_but_its_caves_are_not() {
     let cave = world.floor_from(valley.with_y(-340.0), 1023.0)[0];
     assert!(cave < sun + mood.dark.x + 0.01, "{cave}");
     // Whoever is so far above a place sees it from outside, also before its tile has come.
-    let unknown = [ground::UNKNOWN; (TILE_CELLS * TILE_CELLS) as usize];
-    for place in ground::Slots::all() {
-        world.shared.write_heights(&world.queue, place, &unknown);
-    }
+    let (shared, queue) = (&world.shared, &world.queue);
+    ground::Slots::default().clear(|place| shared.clear_heights(queue, place));
     let found = world.floor_from(valley, 1023.0)[0];
     assert!((found / open - 1.0).abs() < 0.05, "{found}");
 }
