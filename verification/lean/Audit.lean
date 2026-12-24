@@ -19,6 +19,8 @@ run_cmd do
                ``Columns.all_count, ``Columns.step_exists,
                ``Runs.change_is_visited, ``Runs.cover_is_visited, ``Runs.borders_are_visited,
                ``Structure.every_choice,
+               ``Wear.cut, ``Wear.hit_mono, ``Wear.wider, ``Wear.readers,
+               ``Wear.zero_exact, ``Wear.only_loses, ``Wear.tile_keeps_solid,
                ``Near.box, ``Near.loaded, ``Near.ball, ``Near.rings, ``Near.oneFewest,
                ``Near.keepBound, ``Near.keepAfterMove, ``Near.keepCurrent] do
     let .thmInfo _ ← getConstInfo name | throwError "{name} is not a theorem"
