@@ -57,13 +57,13 @@ defmodule Wyram.Character.Motion do
   def redirect({vx, fall, vz}, {_, by, _}, {x, y, z}, {to_x, to_y, to_z}, contact, body, dt) do
     {hit_x, hit_y, hit_z} = contact.blocked
     {at_x, at_y, at_z} = contact.position
-    vx = if hit_x and same?(at_x, to_x), do: vx, else: (to_x - x) / dt
-    vz = if hit_z and same?(at_z, to_z), do: vz, else: (to_z - z) / dt
+    vx = if kept?(hit_x, at_x, to_x), do: vx, else: (to_x - x) / dt
+    vz = if kept?(hit_z, at_z, to_z), do: vz, else: (to_z - z) / dt
     {vx, up, vz} = limit({vx, (to_y - y) / dt, vz}, body)
 
     {vy, dy} =
       cond do
-        hit_y and same?(at_y, to_y) -> {fall, by}
+        kept?(hit_y, at_y, to_y) -> {fall, by}
         # A creature that stands stays pressed to the ground, unless the new place lifts it.
         contact.grounded and to_y < at_y -> {fall, min(by, up * dt)}
         true -> {clamp(fall + up - by / dt, body), up * dt}
@@ -72,7 +72,7 @@ defmodule Wyram.Character.Motion do
     {{vx, vy, vz}, {vx * dt, dy, vz * dt}}
   end
 
-  defp same?(at, to), do: abs(to - at) <= @touching
+  defp kept?(hit, at, to), do: hit and abs(to - at) <= @touching
 
   @doc false
   def limit({x, y, z}, body) do
