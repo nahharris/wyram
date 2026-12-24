@@ -60,7 +60,11 @@ defmodule Wyram.WorldGen.Config do
     whole = {lowest, min(highest, elem(bounds(value), 1) - value.sea_level)}
 
     if islands != nil and biomes(value, :skies) != [],
-      do: for({low, high} <- islands.layers || [whole], do: {value.sea_level + low, value.sea_level + high})
+      do:
+        for(
+          {low, high} <- islands.layers || [whole],
+          do: {value.sea_level + low, value.sea_level + high}
+        )
   end
 
   @doc false
