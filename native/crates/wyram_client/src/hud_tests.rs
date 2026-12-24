@@ -179,6 +179,8 @@ fn the_controls_name_every_key_and_mouse_button() {
         "C: Crawl",
         "Q: Roll",
         "V: Fly",
+        "Space in water: Rise",
+        "Shift in water: Dive",
         "Left click: Break block",
         "Right click: Place block",
         "E: Inventory",
