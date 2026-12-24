@@ -2,7 +2,7 @@ use crate::span::{EPSILON, Span};
 use std::collections::{HashMap, HashSet};
 
 /// The world ends this far from its origin on every axis.
-const LIMIT: f64 = 1_000_000.0;
+pub(crate) const LIMIT: f64 = 1_000_000.0;
 
 pub struct PackedWorld<'a> {
     chunks: HashMap<[i32; 3], &'a [u8]>,
@@ -88,20 +88,30 @@ pub fn ray(from: [f64; 3], by: [f64; 3], solid: impl Fn([i32; 3]) -> Option<u16>
                 return ray;
             }
         }
-        let edge = |i: usize| f64::from(cell[i] + i32::from(by[i] > 0.0));
-        let next = (0..3)
-            .filter(|i| by[*i] != 0.0)
-            .map(|i| (i, (edge(i) - from[i]) / by[i]))
-            .min_by(|a, b| a.1.total_cmp(&b.1));
+        let next = crossing(from, by, cell);
         let Some((axis, along)) = next.filter(|(_, along)| *along <= 1.0) else {
             ray.position = std::array::from_fn(|i| from[i] + by[i]);
             return ray;
         };
         ray.position = std::array::from_fn(|i| from[i] + by[i] * along);
-        ray.position[axis] = edge(axis);
+        ray.position[axis] = edge(by, cell, axis);
         cell[axis] += if by[axis] > 0.0 { 1 } else { -1 };
         side = Some(near_side(axis, by[axis] > 0.0));
     }
+}
+
+/// Where a line comes to the end of a cell on an axis that it moves along.
+fn edge(by: [f64; 3], cell: [i32; 3], axis: usize) -> f64 {
+    f64::from(cell[axis] + i32::from(by[axis] > 0.0))
+}
+
+/// The axis on which a line leaves a cell, and the part of the line up to there. A line without a
+/// length never leaves.
+pub fn crossing(from: [f64; 3], by: [f64; 3], cell: [i32; 3]) -> Option<(usize, f64)> {
+    (0..3)
+        .filter(|i| by[*i] != 0.0)
+        .map(|i| (i, (edge(by, cell, i) - from[i]) / by[i]))
+        .min_by(|a, b| a.1.total_cmp(&b.1))
 }
 
 /// The side of a block that something meets when it moves along an axis.
