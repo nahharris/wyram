@@ -31,7 +31,8 @@ const ABOVE_EDGE: f32 = 0.45;
 /// The extra setback and lift together are perpendicular to the aim.
 pub(crate) fn shoulder(horizontal: f32, rise: f32, distance: f32) -> [f32; 3] {
     // Close in, an arm longer than the zoom distance would reverse a small pitch.
-    let around = (0.75 * distance).min(1.5) * rise;
+    // Ease in from level so a shallow look still dips the camera into water.
+    let around = 0.75 * distance.min(1. + rise.abs()) * rise;
     [
         0.75 * horizontal,
         around * rise,
