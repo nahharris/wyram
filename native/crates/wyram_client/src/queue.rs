@@ -89,3 +89,7 @@ impl Queue {
         self.edits = 0;
     }
 }
+
+#[cfg(test)]
+#[path = "queue_tests.rs"]
+mod tests;
