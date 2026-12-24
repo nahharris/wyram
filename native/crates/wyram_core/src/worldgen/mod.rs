@@ -36,9 +36,15 @@ pub struct Generator {
     settings: Settings,
 }
 impl Generator {
-    pub fn new(seed: u64, settings: Settings) -> Result<Self, &'static str> {
+    pub fn new(seed: u64, mut settings: Settings) -> Result<Self, &'static str> {
         if !settings.valid() {
             return Err("invalid world generation settings");
+        }
+        // Carvers may reach beyond the world, but never open its lowest layer.
+        let (low, high) = (settings.min_y, settings.min_y + settings.height - 1);
+        for carver in &mut settings.carvers {
+            carver.min_y = carver.min_y.max(low + 1);
+            carver.max_y = carver.max_y.min(high);
         }
         Ok(Self { seed, settings })
     }

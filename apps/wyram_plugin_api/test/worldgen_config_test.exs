@@ -57,6 +57,36 @@ defmodule Wyram.WorldGenConfigTest do
     assert length(WorldGenConfig.references(config)) == 4
   end
 
+  test "worlds have any height from 64 to 2,048 blocks, wherever their carvers end" do
+    config = generator()
+    [carver] = config.carvers
+
+    for {min_y, height} <- [{-32, 64}, {-192, 512}, {-1024, 2048}, {-4096, 2048}, {2048, 2048}] do
+      sea = if min_y < 0 and min_y + height > 8, do: 0, else: min_y + 32
+      config = %{config | min_y: min_y, height: height, sea_level: sea, islands: nil}
+      assert :ok = WorldGenConfig.validate(config)
+      assert WorldGenConfig.bounds(config) == {min_y, min_y + height - 1}
+      beyond = %{carver | min_y: -4096, max_y: 4095}
+      assert :ok = WorldGenConfig.validate(%{config | carvers: [beyond]})
+    end
+
+    for invalid <- [
+          %{min_y: -1024, height: 48},
+          %{min_y: -1024, height: 2049},
+          %{min_y: -1024, height: 2064},
+          %{min_y: -4112, height: 512, sea_level: -4000},
+          %{min_y: 2064, height: 2048, sea_level: 3000}
+        ] do
+      config = Map.merge(%{config | islands: nil}, invalid)
+      assert {:error, :invalid_worldgen} = WorldGenConfig.validate(config)
+    end
+
+    for limits <- [%{min_y: -4097}, %{max_y: 4096}, %{min_y: 10, max_y: 9}] do
+      config = %{config | carvers: [Map.merge(carver, limits)]}
+      assert {:error, :invalid_worldgen} = WorldGenConfig.validate(config)
+    end
+  end
+
   test "each biome may choose its own weather within bounds" do
     [biome] = generator().biomes
     assert biome.weather == %Weather{}

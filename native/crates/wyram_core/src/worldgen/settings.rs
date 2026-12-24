@@ -1,3 +1,6 @@
+/// No world reaches further than this.
+const LOWEST: i32 = -4096;
+const HIGHEST: i32 = 4095;
 #[derive(Clone, Copy, Debug)]
 pub struct Field {
     pub scale: f64,
@@ -219,10 +222,11 @@ impl Default for Settings {
 }
 impl Settings {
     pub fn valid(&self) -> bool {
-        (-4096..=3584).contains(&self.min_y)
+        (LOWEST..=HIGHEST).contains(&self.min_y)
             && self.min_y % 16 == 0
             && (64..=2048).contains(&self.height)
             && self.height % 16 == 0
+            && self.min_y + self.height <= HIGHEST + 1
             && (self.min_y + 8..=self.min_y + self.height - 8).contains(&self.sea_level)
             && (0..=192).contains(&self.relief)
             && (0.01..=1.0).contains(&self.blend)
@@ -239,16 +243,15 @@ impl Settings {
                 c.kind <= 1
                     && c.field.valid()
                     && (0.5..=0.95).contains(&c.threshold)
-                    && c.min_y > self.min_y
-                    && c.max_y >= c.min_y
-                    && c.max_y < self.min_y + self.height
+                    && c.min_y >= LOWEST
+                    && (c.min_y..=HIGHEST).contains(&c.max_y)
                     && (0..=32).contains(&c.surface_buffer)
             })
     }
     fn valid_islands(&self) -> bool {
         self.islands.as_ref().is_none_or(|i| {
             i.field.valid()
-                && (-4096..=4095).contains(&i.base_y)
+                && (LOWEST..=HIGHEST).contains(&i.base_y)
                 && (4..=96).contains(&i.thickness)
                 && (0..=64).contains(&i.relief)
                 && (0.5..=0.9).contains(&i.threshold)
