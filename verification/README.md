@@ -16,7 +16,7 @@ to run `mise run verify` on Ubuntu. Do not run the task or individual proof
 tools locally, including in WSL.
 
 The [runner script](verify.sh) downloads checksum-pinned Lean 4.36.0,
-Elixir 1.20.4, OTP 29.1.1 and TLC 1.8.0. It builds Lynx 0.4.0 and installs
+Elixir 1.20.4, OTP 29.1.1 and TLC 1.7.4. It builds Lynx 0.4.0 and installs
 the locked Kani 0.69.0 launcher. The action caches the Lynx build and
 translates fresh game code on each run.
 
