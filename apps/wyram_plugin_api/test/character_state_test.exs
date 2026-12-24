@@ -118,7 +118,7 @@ defmodule Wyram.Character.StateTest do
     {:ok,
      Enum.map(queries, fn {{x, y, z}, {dx, dy, dz}, _, _} ->
        {y, blocked} = vertical.(y, dy)
-       {{x + dx, y, z + dz}, {false, blocked, false}, false}
+       {{x + dx, y, z + dz}, {false, blocked, false}, false, {nil, nil, nil}}
      end)}
   end
 end

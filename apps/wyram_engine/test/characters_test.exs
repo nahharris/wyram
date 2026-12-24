@@ -195,7 +195,8 @@ defmodule Wyram.Engine.CharactersTest do
       floor = fn queries ->
         {:ok,
          Enum.map(queries, fn {{x, y, z}, {dx, dy, dz}, _, _} ->
-           {{x + dx, max(0.0, y + dy), z + dz}, {false, y + dy < 0, false}, false}
+           {{x + dx, max(0.0, y + dy), z + dz}, {false, y + dy < 0, false}, false,
+            {nil, nil, nil}}
          end)}
       end
 

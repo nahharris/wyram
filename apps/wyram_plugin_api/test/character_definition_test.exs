@@ -75,7 +75,7 @@ defmodule Wyram.Character.DefinitionTest do
     sneak = %{Input.idle() | sneaking: true}
 
     still = fn queries ->
-      {:ok, Enum.map(queries, &{elem(&1, 0), {false, true, false}, false})}
+      {:ok, Enum.map(queries, &{elem(&1, 0), {false, true, false}, false, {nil, nil, nil}})}
     end
 
     {:ok, %{"player" => crouched}} = Step.advance([{"player", creature, sneak}], still)
