@@ -27,6 +27,13 @@ defmodule Wyram.Ability.Walk do
   When an earlier ability sets the motion's `pace`, that replaces both speeds. On the ground it also
   limits the speed kept from before, as soon as that is down to `walk_speed`. In the air it adds no
   speed and takes none away. `landing_duration` is how long the landing shows, in seconds.
+
+  ## Skidding
+
+  A creature that brakes hard at a run shows a pose for the way it slides, as it sees it itself:
+  `:skid` forward, `:skid_back`, `:skid_left` or `:skid_right`. It has to be faster than halfway
+  from walking to running, and to brake for a moment, so a short tap shows nothing. This changes
+  nothing about how it moves.
   """
   use Wyram.Ability,
     settings: [
@@ -41,12 +48,28 @@ defmodule Wyram.Ability.Walk do
       sharp_turn: {30.0, {:number, 0.0, 89.0}},
       air_acceleration: {12.0, {:number, 0.01, 100.0}},
       landing_duration: {0.08, {:number, 0.01, 0.25}}
-    ]
+    ],
+    # `skid` is the pose of a skid. `time` is how long it lasts, or before that, how long the
+    # creature has been braking hard.
+    state: %{skid: nil, time: 0.0}
 
   import Kernel, except: [length: 1]
 
   # Speeds closer than this count as the same.
   @same 1.0e-6
+
+  # How much of its braking a creature uses in a skid, from 0 to 1.
+  @hard 0.5
+  # How long it brakes like that before the skid shows, in seconds.
+  @skid_after 0.06
+  # How long a skid shows at least: when the creature goes on, and when it comes to a stop.
+  @skid_moving 0.16
+  @skid_stopping 0.34
+  # The speed at which a skid is over.
+  @skid_end 1.0
+  # A skid keeps its pose while at least this part of the speed goes that way, so it doesn't
+  # change back and forth on a diagonal.
+  @skid_way 0.5
 
   @impl true
   def check(%{run_speed: run, walk_speed: walk}) when run < walk,
@@ -65,9 +88,57 @@ defmodule Wyram.Ability.Walk do
 
   @impl true
   def settle(%{contact: %{landed: true}} = turn),
-    do: Turn.move(turn, cue: {:landing, turn.settings.landing_duration})
+    do: turn |> stand() |> Turn.move(cue: {:landing, turn.settings.landing_duration})
 
-  def settle(turn), do: turn
+  def settle(%{action: nil, creature: %{grounded: true, posture: :stand}} = turn),
+    do: if(turn.input.cancel_actions, do: stand(turn), else: skid(turn))
+
+  def settle(turn), do: stand(turn)
+
+  defp stand(turn), do: %{turn | state: %{skid: nil, time: 0.0}}
+
+  defp skid(%{state: %{skid: skid, time: time} = state, settings: settings} = turn) do
+    {x, _, z} = turn.motion.velocity
+    speed = length({x, z})
+    least = least(skid, time, settings)
+    {wish, wanted} = wish(turn.input, 1.0)
+    brakes = speed > least and resistance(elem(facing({x, z}, wish, speed), 0), settings) >= @hard
+    lasts = if wanted == 0, do: @skid_stopping, else: @skid_moving
+    state = %{state | time: time + turn.dt}
+
+    cond do
+      brakes and (skid != nil or state.time > @skid_after + @same) ->
+        way = way({x, z}, speed, turn.input.yaw, skid)
+        show(%{turn | state: %{skid: way, time: if(skid, do: state.time, else: 0.0)}})
+
+      brakes ->
+        %{turn | state: state}
+
+      skid != nil and state.time < lasts - @same ->
+        show(%{turn | state: state})
+
+      true ->
+        stand(turn)
+    end
+  end
+
+  # How fast a creature has to be to brake into a skid, to go on braking, and to go on skidding.
+  defp least(nil, time, settings) when time > 0, do: settings.walk_speed
+  defp least(nil, _time, settings), do: (settings.walk_speed + settings.run_speed) / 2
+  defp least(_skid, _time, _settings), do: @skid_end
+
+  defp show(turn), do: Turn.pose(turn, turn.state.skid)
+
+  # The pose for the way the creature slides, as seen by itself.
+  defp way({x, z}, speed, yaw, before) do
+    {sin, cos} = {:math.sin(yaw), :math.cos(yaw)}
+    {ahead, right} = {sin * x - cos * z, cos * x + sin * z}
+    ways = [skid: ahead, skid_back: -ahead, skid_left: -right, skid_right: right]
+
+    if before && ways[before] >= speed * @skid_way,
+      do: before,
+      else: ways |> Enum.max_by(&elem(&1, 1)) |> elem(0)
+  end
 
   # `now` is the speed of the velocity, and `own` the speed of the gait.
   defp steer(_velocity, _now, _own, %{input: %{cancel_actions: true}}), do: {0.0, 0.0}
