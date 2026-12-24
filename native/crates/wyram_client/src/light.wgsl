@@ -1,0 +1,89 @@
+// Light that falls on painted faces. See light.rs for the maps.
+struct Light {
+  // Four boxes seen from the sun, from fine to coarse, then one seen from above.
+  maps: array<mat4x4<f32>, 5>,
+  texels: vec4<f32>,
+  eye: vec4<f32>,
+  toward: vec4<f32>,
+  sun: vec4<f32>,
+  sky: vec4<f32>,
+  ground: vec4<f32>,
+  dark: vec4<f32>,
+}
+@group(2) @binding(0) var<uniform> light: Light;
+@group(2) @binding(1) var shadow_maps: texture_depth_2d_array;
+@group(2) @binding(2) var shadow_sampler: sampler_comparison;
+
+const OVERHEAD = 4;
+const SHADOW_SIDE = 2048.0;
+// Blocks that glow are brighter than anything the sun shines on.
+const GLOW = 5.0;
+
+// The place in a map, with the depth last.
+fn mapped(world: vec3<f32>, map: i32) -> vec3<f32> {
+  let clip = light.maps[map] * vec4<f32>(world, 1.0);
+  return vec3<f32>(clip.xy * vec2<f32>(0.5, -0.5) + 0.5, clip.z);
+}
+
+fn open_at(place: vec3<f32>, map: i32) -> f32 {
+  return textureSampleCompareLevel(shadow_maps, shadow_sampler, place.xy, map, place.z - 0.00003);
+}
+
+// How much of the sun reaches a surface, from the finest map that knows the place.
+fn sunlight(world: vec3<f32>, normal: vec3<f32>) -> f32 {
+  for (var map = 0; map < OVERHEAD; map++) {
+    let place = mapped(world + normal * light.texels[map] * 1.8, map);
+    if any(abs(place.xy - 0.5) > vec2<f32>(0.485)) || place.z > 1.0 { continue; }
+    var sum = 0.0;
+    for (var x = -1; x <= 1; x++) {
+      for (var y = -1; y <= 1; y++) {
+        let step = vec2<f32>(f32(x), f32(y)) / SHADOW_SIDE;
+        sum += open_at(vec3<f32>(place.xy + step, place.z), map);
+      }
+    }
+    return sum / 9.0;
+  }
+  return 1.0;
+}
+
+// How much of the sky a place sees, from what lies above it and a few blocks around.
+fn skylight(world: vec3<f32>) -> f32 {
+  let start = world + vec3<f32>(0.0, 0.35, 0.0);
+  let aside = abs(mapped(start, OVERHEAD).xy - 0.5);
+  let edge = smoothstep(0.40, 0.48, max(aside.x, aside.y));
+  if edge >= 1.0 { return 1.0; }
+  var sum = 0.0;
+  for (var i = 0; i < 16; i++) {
+    let angle = f32(i) * 2.39996;
+    let radius = sqrt((f32(i) + 0.5) / 16.0) * 5.5;
+    // Farther around, only what is well above still counts.
+    let lift = vec3<f32>(cos(angle) * radius, radius * 0.8, sin(angle) * radius);
+    sum += open_at(mapped(start + lift, OVERHEAD), OVERHEAD);
+  }
+  return mix(sum / 16.0, 1.0, edge);
+}
+
+// Light and opacity of a face at a place in the world.
+fn lit(world: vec3<f32>, paint: u32) -> vec4<f32> {
+  var normal = normalize(cross(dpdx(world), dpdy(world)));
+  let color = painted(world, paint);
+  if glows(paint) { return vec4<f32>(color.rgb * GLOW, color.a); }
+  // Without a name for the direction, it is the one that faces the eye.
+  if (paint & PLAIN) == 0u {
+    normal = normal_of(paint);
+  } else if dot(normal, light.eye.xyz - world) < 0.0 {
+    normal = -normal;
+  }
+  // Nearby shadows fall in the same squares that the blocks are drawn in.
+  var place = world;
+  if (paint & PLAIN) == 0u && distance(world, light.eye.xyz) < 40.0 {
+    place = mix((floor(world * 8.0) + 0.5) / 8.0, world, abs(normal));
+  }
+  let facing = dot(normal, light.toward.xyz);
+  var sun = 0.0;
+  if facing > 0.0 { sun = facing * sunlight(place, normal); }
+  let open = skylight(place + normal * 0.3);
+  let around = mix(light.ground.rgb, light.sky.rgb, normal.y * 0.5 + 0.5);
+  return vec4<f32>(color.rgb * (light.sun.rgb * sun + around * open + light.dark.rgb), color.a);
+}
+

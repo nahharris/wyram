@@ -1,0 +1,322 @@
+use super::*;
+
+const EYE: Vec3 = Vec3::new(700.3, 41.7, -1000.9);
+
+fn ahead() -> Vec3 {
+    Vec3::new(0.6, -0.3, 0.7).normalize()
+}
+
+fn toward() -> Vec3 {
+    Mood::morning().toward
+}
+
+fn inside(matrix: Mat4, place: Vec3) -> bool {
+    let p = matrix.project_point3(place);
+    p.x.abs() < 1.0 && p.y.abs() < 1.0 && (0.0..1.0).contains(&p.z)
+}
+
+#[test]
+fn every_map_covers_the_ground_around_and_mostly_ahead_of_the_eye() {
+    let maps = maps(EYE, ahead(), toward());
+    for (i, half) in SUN_BOXES.into_iter().enumerate() {
+        assert!(inside(maps[i], EYE), "eye in map {i}");
+        assert!(inside(maps[i], EYE + ahead() * half * 1.5), "ahead {i}");
+        assert!(!inside(maps[i], EYE - ahead() * half * 1.5), "behind {i}");
+    }
+    let level = Vec3::new(ahead().x, 0.0, ahead().z).normalize();
+    assert!(inside(maps[OVERHEAD], EYE + level * OVERHEAD_BOX * 1.2));
+    assert!(inside(maps[OVERHEAD], EYE - level * OVERHEAD_BOX * 0.3));
+}
+
+/// Otherwise the edges of shadows would crawl while the camera moves.
+#[test]
+fn moving_the_eye_shifts_maps_by_whole_texels() {
+    let mark = Vec3::new(690.0, 40.0, -990.0);
+    let texel = |eye: Vec3, ahead: Vec3, map: usize| {
+        let p = maps(eye, ahead, toward())[map].project_point3(mark);
+        [p.x, p.y].map(|v| v * SIDE as f32 / 2.0)
+    };
+    for map in 0..MAPS {
+        let still = texel(EYE, ahead(), map);
+        let moved = texel(EYE + Vec3::new(3.13, 0.77, -2.41), Vec3::NEG_X, map);
+        for (a, b) in still.into_iter().zip(moved) {
+            let shift = a - b;
+            assert!((shift - shift.round()).abs() < 0.05, "map {map}: {shift}");
+        }
+    }
+}
+
+#[test]
+fn casters_are_kept_only_where_their_shadow_can_reach_the_map() {
+    let maps = maps(EYE, ahead(), toward());
+    let touches = |map: usize, place: Vec3| {
+        let corner = |step: f32| (place + Vec3::splat(step)).to_array();
+        Reach::new(maps[map], true).touches(corner(-8.0), corner(8.0))
+    };
+    let ground = EYE + ahead() * 10.0;
+    for map in 0..MAPS - 1 {
+        assert!(touches(map, ground), "the ground itself in map {map}");
+        assert!(touches(map, ground + toward() * 600.0), "towards the sun");
+    }
+    let aside = toward().cross(Vec3::Y).normalize();
+    assert!(!touches(0, ground + aside * 60.0));
+    assert!(touches(1, ground + aside * 60.0));
+    assert!(touches(OVERHEAD, EYE + Vec3::Y * 60.0));
+    // A floating island this high does not make a cave of the land below.
+    assert!(!touches(OVERHEAD, EYE + Vec3::Y * 120.0));
+    assert!(!touches(OVERHEAD, EYE + aside * 400.0));
+}
+
+#[test]
+fn the_last_map_looks_straight_down() {
+    let map = maps(EYE, ahead(), toward())[OVERHEAD];
+    let floor = map.project_point3(EYE);
+    let roof = map.project_point3(EYE + Vec3::Y * 30.0);
+    assert!((floor - roof).truncate().length() < 1e-4);
+    assert!(roof.z < floor.z);
+}
+
+#[test]
+fn looking_straight_down_or_up_keeps_the_maps_finite() {
+    for direction in [Vec3::NEG_Y, Vec3::Y] {
+        for map in maps(EYE, direction, toward()) {
+            assert!(map.is_finite());
+            assert!(inside(map, EYE));
+        }
+    }
+}
+
+#[test]
+fn large_maps_wait_their_turn_and_rest_while_nothing_changes() {
+    let mut plan = Plan::default();
+    let here = maps(EYE, ahead(), toward());
+    assert_eq!(plan.step(here), [true; MAPS]);
+    assert_eq!(plan.step(here), [true, true, false, false, false]);
+
+    plan.changed();
+    let mut drawn = [0; MAPS];
+    for _ in 0..3 {
+        let due = plan.step(here);
+        assert_eq!(due.iter().filter(|due| **due).count(), 3);
+        for (count, due) in drawn.iter_mut().zip(due) {
+            *count += usize::from(due);
+        }
+    }
+    assert_eq!(drawn, [3, 3, 1, 1, 1]);
+    assert_eq!(plan.step(here), [true, true, false, false, false]);
+}
+
+/// Pixels look places up with the matrix that a map was really drawn with.
+#[test]
+fn a_map_keeps_its_place_until_it_is_drawn_again() {
+    let mut plan = Plan::default();
+    let here = maps(EYE, ahead(), toward());
+    let there = maps(EYE + Vec3::X * 5000.0, ahead(), toward());
+    plan.step(here);
+    for _ in 0..3 {
+        let due = plan.step(there);
+        for map in 0..MAPS {
+            if due[map] {
+                assert_eq!(plan.matrices[map], there[map]);
+            }
+        }
+        if !due[2] {
+            assert!(plan.matrices[2] == here[2] || plan.matrices[2] == there[2]);
+        }
+    }
+    assert_eq!(plan.matrices, there);
+}
+
+#[test]
+fn a_few_steps_leave_the_large_maps_in_place() {
+    let steps = |i: usize| maps(EYE + Vec3::X * 0.4 * i as f32, ahead(), toward());
+    for map in STEADY..MAPS {
+        let moved = (1..20).filter(|i| steps(*i)[map] != steps(i - 1)[map]);
+        assert!(moved.count() <= 2, "map {map}");
+    }
+}
+
+/// Looks down at a white floor with a roof over a part of it, and reads the light there.
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn a_roof_throws_a_shadow_and_darkens_what_lies_deep_below_it() {
+    use crate::paint::{Paint, Painter, Palette};
+    use std::collections::HashMap;
+    use wgpu::util::DeviceExt;
+
+    const PIXELS: u32 = 64;
+    let instance = wgpu::Instance::default();
+    let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+    let slab = |low: [f32; 2], high: [f32; 2], y: f32| {
+        let corners = [
+            [low[0], y, low[1]],
+            [low[0], y, high[1]],
+            [high[0], y, high[1]],
+            [high[0], y, low[1]],
+        ];
+        [0, 1, 2, 0, 2, 3].map(|i: usize| Vertex {
+            position: corners[i],
+            paint: Paint::block(1, 2, false),
+        })
+    };
+    let floor = slab([-100.0, -100.0], [100.0, 100.0], 0.0);
+    let roof = slab([-60.0, -20.0], [0.0, 20.0], 8.0);
+    let buffer = |vertices: &[Vertex]| {
+        device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: None,
+            contents: bytemuck::cast_slice(vertices),
+            usage: wgpu::BufferUsages::VERTEX,
+        })
+    };
+    let [floor, roof] = [buffer(&floor), buffer(&roof)];
+
+    let palette = Palette::new(
+        &HashMap::from([(1, [255; 3])]),
+        &Default::default(),
+        &HashMap::new(),
+        1,
+    );
+    let painter = Painter::new(&device, &queue, &palette);
+    let mut light = Light::new(&device, &crate::distant::layout(&device));
+    let mood = Mood::morning();
+    light.prepare(&queue, &mood, Vec3::new(0.0, 5.0, 0.0), Vec3::NEG_Y);
+    // One pixel shows one block of the floor, with X to the right and Z downwards.
+    let half = PIXELS as f32 / 2.0;
+    let camera = Mat4::orthographic_rh(-half, half, -half, half, 0.0, 20.0)
+        * Mat4::look_to_rh(Vec3::Y * 7.0, Vec3::NEG_Y, Vec3::NEG_Z);
+    let camera = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: None,
+        contents: bytemuck::cast_slice(&camera.to_cols_array()),
+        usage: wgpu::BufferUsages::UNIFORM,
+    });
+    let camera_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: None,
+        entries: &[uniform_entry(wgpu::ShaderStages::VERTEX)],
+    });
+    let camera_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: None,
+        layout: &camera_layout,
+        entries: &[wgpu::BindGroupEntry {
+            binding: 0,
+            resource: camera.as_entire_binding(),
+        }],
+    });
+    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: None,
+        bind_group_layouts: &[
+            Some(&camera_layout),
+            Some(&painter.layout),
+            Some(&light.layout),
+        ],
+        immediate_size: 0,
+    });
+    let module = shader(&device, "Lit", include_str!("shader.wgsl"));
+    let format = wgpu::TextureFormat::Rgba32Float;
+    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: None,
+        layout: Some(&layout),
+        vertex: wgpu::VertexState {
+            module: &module,
+            entry_point: Some("vs_main"),
+            compilation_options: Default::default(),
+            buffers: &[Some(Vertex::layout())],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &module,
+            entry_point: Some("fs_main"),
+            compilation_options: Default::default(),
+            targets: &[Some(format.into())],
+        }),
+        primitive: Default::default(),
+        depth_stencil: None,
+        multisample: Default::default(),
+        multiview_mask: None,
+        cache: None,
+    });
+    let extent = wgpu::Extent3d {
+        width: PIXELS,
+        height: PIXELS,
+        depth_or_array_layers: 1,
+    };
+    let image = device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: extent,
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    let readback = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: u64::from(PIXELS * PIXELS * 16),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut encoder = device.create_command_encoder(&Default::default());
+    light.cast(
+        &mut encoder,
+        None,
+        |pass, _| {
+            for slab in [&floor, &roof] {
+                pass.set_vertex_buffer(0, slab.slice(..));
+                pass.draw(0..6, 0..1);
+            }
+        },
+        |_, _| {},
+    );
+    {
+        let view = image.create_view(&Default::default());
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: Default::default(),
+            })],
+            ..Default::default()
+        });
+        pass.set_pipeline(&pipeline);
+        pass.set_bind_group(0, &camera_group, &[]);
+        pass.set_bind_group(1, &painter.group, &[]);
+        pass.set_bind_group(2, &light.group, &[]);
+        pass.set_vertex_buffer(0, floor.slice(..));
+        pass.draw(0..6, 0..1);
+    }
+    encoder.copy_texture_to_buffer(
+        image.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &readback,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(PIXELS * 16),
+                rows_per_image: None,
+            },
+        },
+        extent,
+    );
+    queue.submit([encoder.finish()]);
+    readback.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    let bytes = readback.slice(..).get_mapped_range().unwrap();
+    let pixels: &[[f32; 4]] = bytemuck::cast_slice(&bytes);
+    let red = |x: f32, z: f32| pixels[((z + half) as u32 * PIXELS + (x + half) as u32) as usize][0];
+
+    let sky = mood.sky.x + mood.dark.x;
+    let sunny = mood.sun.x * mood.toward.y + sky;
+    // The roof ends at x = 0 and the sun stands on that side, so its light reaches
+    // 8 * x / y blocks below it.
+    let reach = 8.0 * mood.toward.x / mood.toward.y;
+    assert!((red(20.5, 0.5) - sunny).abs() < 0.05, "open land");
+    let below = red(-reach + 1.5, 0.5);
+    assert!(
+        below > mood.sun.x * mood.toward.y,
+        "sun below the edge: {below}"
+    );
+    let shaded = red(-reach - 1.5, 0.5);
+    assert!(shaded < sky, "shadow: {shaded}");
+    let deep = red(-25.5, 0.5);
+    assert!((deep - mood.dark.x).abs() < 0.005, "deep: {deep}");
+}

@@ -16,9 +16,11 @@ use serde::Deserialize;
 use wyram_core::worldgen::TileColumns;
 
 use crate::frustum::Frustum;
+use crate::light::Reach;
 use crate::telemetry::FrameSample;
 use crate::world::Descriptors;
 use coverage::{Coverage, TileKey};
+pub use draw::layout;
 use mesh::TileMesh;
 
 pub const MAGIC: &[u8] = b"WYD1";
@@ -111,7 +113,7 @@ impl Distant {
     pub fn new(
         device: &wgpu::Device,
         format: wgpu::TextureFormat,
-        paint: &wgpu::BindGroupLayout,
+        [layout, paint, light]: [&wgpu::BindGroupLayout; 3],
         config: Config,
         descriptors: Arc<Descriptors>,
     ) -> Option<Self> {
@@ -133,7 +135,7 @@ impl Distant {
             config,
             // More rings may follow, and a missing ring has no tiles.
             coverage: Coverage::new(config.layers, MAX_RINGS),
-            renderer: draw::Renderer::new(device, format, paint),
+            renderer: draw::Renderer::new(device, format, layout, paint, light),
             wanted: HashSet::new(),
             jobs,
             meshes,
@@ -181,6 +183,7 @@ impl Distant {
         queue: &wgpu::Queue,
         matrix: Mat4,
         eye: Vec3,
+        sky: Vec3,
         stats: &mut FrameSample,
     ) -> bool {
         let start = Instant::now();
@@ -197,11 +200,15 @@ impl Distant {
         let fog = self.fog(eye);
         let changed = self
             .renderer
-            .prepare(queue, &mut self.coverage, matrix, eye, fog);
+            .prepare(queue, &mut self.coverage, matrix, eye, fog, sky);
         stats.distant_tiles = self.renderer.len();
         stats.distant_bytes = self.renderer.bytes;
         stats.distant_cpu_ms = start.elapsed().as_secs_f64() * 1000.0;
         changed
+    }
+
+    pub fn cast(&self, pass: &mut wgpu::RenderPass<'_>, reach: &Reach) {
+        self.renderer.cast(pass, reach, &self.coverage);
     }
 
     pub fn draw(

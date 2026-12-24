@@ -43,16 +43,18 @@ impl Scene {
         }
         player
     }
+    /// Everyone in one batch, and how many of the vertices the eye sees. The rest only
+    /// throw a shadow.
     pub fn vertices(
         &mut self,
         player: &Replica,
         world: &VoxelWorld,
         show_player: bool,
         dt: f32,
-    ) -> Vec<Vertex> {
+    ) -> (Vec<Vertex>, usize) {
         let mut vertices = Vec::new();
-        let characters = self.peers.values().chain(show_player.then_some(player));
-        for replica in characters {
+        let mut seen = 0;
+        for replica in self.peers.values().chain([player]) {
             let Some(state) = &replica.state else {
                 continue;
             };
@@ -72,8 +74,53 @@ impl Scene {
                 state.standing_height.unwrap_or(model.source.base_height),
                 &poses,
             ));
+            if show_player || !std::ptr::eq(replica, player) {
+                seen = vertices.len();
+            }
         }
         vertices.truncate(MAX_VERTICES);
-        vertices
+        let seen = seen.min(vertices.len());
+        (vertices, seen)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scene() -> Scene {
+        let model = serde_json::json!({"id": "person", "base_height": 1.8,
+            "capabilities": [], "attachments": {}, "bones": [{"name": "body",
+            "parent": null, "role": "root", "pivot": [0, 0, 0], "boxes": [
+            {"center": [0, 0.9, 0], "size": [0.5, 1.8, 0.3], "color": [9, 9, 9]}]}]});
+        let mut scene = Scene::default();
+        scene.models(vec![serde_json::from_value(model).unwrap()]);
+        scene
+    }
+
+    fn snapshot(id: &str) -> Snapshot {
+        serde_json::from_value(serde_json::json!({"id": id, "model": "person",
+            "x": 0.5, "y": 1.62, "z": 0.5, "feet": [0.5, 0.0, 0.5], "velocity": [0, 0, 0],
+            "radius": 0.28, "height": 1.8, "eye_height": 1.62, "yaw": 0.0, "pitch": 0.0,
+            "sequence": 1, "epoch": 0, "unavailable": false}))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_hidden_player_comes_last_and_only_throws_a_shadow() {
+        let mut scene = scene();
+        let mut player = Replica::default();
+        player.accept(
+            scene
+                .receive(vec![snapshot("player"), snapshot("other")])
+                .unwrap(),
+        );
+        let world = VoxelWorld::default();
+        let mut count = |show| {
+            let (vertices, seen) = scene.vertices(&player, &world, show, 0.01);
+            (vertices.len(), seen)
+        };
+        assert_eq!(count(true), (72, 72));
+        assert_eq!(count(false), (72, 36));
     }
 }

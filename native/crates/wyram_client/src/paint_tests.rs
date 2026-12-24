@@ -118,20 +118,28 @@ fn paint_names_blocks_and_plain_colors_apart() {
     assert!(water.is_clear());
     assert!(!Paint::block(65_535, 5, false).is_clear());
     // This green sets the bit that marks clear blocks.
-    let plain = Paint::plain([255; 3], 1.0);
+    let plain = Paint::plain([255; 3]);
     assert!(!plain.is_clear());
-    assert_eq!(Paint::plain([255; 3], 0.0), Paint::plain([0; 3], 1.0));
-    assert_ne!(plain, Paint::plain([255; 3], 0.8));
+    assert_ne!(plain, Paint::plain([254; 3]));
 }
 
 #[test]
 fn shaders_are_valid_without_a_graphics_card() {
     use wgpu::naga::{front::wgsl, valid};
+    let lit = |source| {
+        [
+            include_str!("paint.wgsl"),
+            include_str!("light.wgsl"),
+            source,
+        ]
+        .concat()
+    };
     for source in [
-        include_str!("shader.wgsl"),
-        include_str!("distant/far.wgsl"),
+        lit(include_str!("shader.wgsl")),
+        lit(include_str!("distant/far.wgsl")),
+        include_str!("shadow.wgsl").to_owned(),
+        include_str!("film.wgsl").to_owned(),
     ] {
-        let source = [include_str!("paint.wgsl"), source].concat();
         let module = wgsl::parse_str(&source)
             .unwrap_or_else(|error| panic!("{}", error.emit_to_string(&source)));
         valid::Validator::new(valid::ValidationFlags::all(), valid::Capabilities::all())

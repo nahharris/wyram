@@ -30,9 +30,7 @@ impl Paint {
         Self(u32::from(id) | (face as u32) << 16 | if clear { CLEAR } else { 0 })
     }
 
-    /// A color that reflects only the given part of the light.
-    pub fn plain(base: [u8; 3], shade: f32) -> Self {
-        let [r, g, b] = color(base.map(|value| light(value) * shade));
+    pub fn plain([r, g, b]: [u8; 3]) -> Self {
         Self(PLAIN | u32::from_le_bytes([r, g, b, 0]))
     }
 

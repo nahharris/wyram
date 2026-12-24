@@ -4,12 +4,14 @@ mod characters;
 mod chunk_mesh;
 mod chunk_wire;
 mod distant;
+mod film;
 mod flight_input;
 mod frustum;
 mod gpu_timer;
 mod hotbar;
 mod hud;
 mod icon;
+mod light;
 mod meshing;
 mod outbound;
 mod overlay;
@@ -267,8 +269,6 @@ fn by_id<T>(table: HashMap<String, T>) -> HashMap<u16, T> {
 /// Depth runs from 1 at the eye towards 0 without a far limit. This spreads precision
 /// evenly enough to draw both a held block and the horizon.
 pub(crate) const DEPTH_COMPARE: wgpu::CompareFunction = wgpu::CompareFunction::Greater;
-/// Linear color of the sky, which also hides the edge of distant terrain.
-pub(crate) const SKY: [f32; 3] = [0.43, 0.65, 0.86];
 
 struct Graphics {
     surface: wgpu::Surface<'static>,
@@ -282,6 +282,10 @@ struct Graphics {
     camera: wgpu::Buffer,
     camera_group: wgpu::BindGroup,
     painter: paint::Painter,
+    mood: light::Mood,
+    light: light::Light,
+    film: film::Film,
+    distant_layout: wgpu::BindGroupLayout,
     meshes: HashMap<[i32; 3], (wgpu::Buffer, u32)>,
     culling: bool,
     gpu_timer: Option<gpu_timer::GpuTimer>,
@@ -374,12 +378,25 @@ impl Graphics {
             }],
         });
         let painter = paint::Painter::new(&device, &queue, &paint::Palette::default());
+        let mood = light::Mood::morning();
+        let distant_layout = distant::layout(&device);
+        let light = light::Light::new(&device, &distant_layout);
+        let film = film::Film::new(
+            &device,
+            config.format,
+            [config.width, config.height],
+            mood.exposure,
+        );
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("Voxel pipeline layout"),
-            bind_group_layouts: &[Some(&camera_layout), Some(&painter.layout)],
+            bind_group_layouts: &[
+                Some(&camera_layout),
+                Some(&painter.layout),
+                Some(&light.layout),
+            ],
             immediate_size: 0,
         });
-        let shader = paint::shader(&device, "Voxel shader", include_str!("shader.wgsl"));
+        let shader = light::shader(&device, "Voxel shader", include_str!("shader.wgsl"));
         let make_pipeline = |blended| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("Voxel pipeline"),
@@ -395,7 +412,7 @@ impl Graphics {
                     entry_point: Some("fs_main"),
                     compilation_options: Default::default(),
                     targets: &[Some(wgpu::ColorTargetState {
-                        format: config.format,
+                        format: film::FORMAT,
                         blend: if blended {
                             Some(wgpu::BlendState::ALPHA_BLENDING)
                         } else {
@@ -442,6 +459,10 @@ impl Graphics {
             camera,
             camera_group,
             painter,
+            mood,
+            light,
+            film,
+            distant_layout,
             meshes: HashMap::new(),
             culling,
             gpu_timer,
@@ -478,9 +499,12 @@ impl Graphics {
         self.config.height = height.max(1);
         self.surface.configure(&self.device, &self.config);
         self.depth = Self::create_depth(&self.device, &self.config);
+        let size = [self.config.width, self.config.height];
+        self.film.resize(&self.device, size);
     }
 
     fn replace_mesh(&mut self, key: [i32; 3], vertices: &[Vertex]) {
+        self.light.changed();
         if let Some(distant) = &mut self.distant {
             distant.set_chunk(key, true);
         }
@@ -506,6 +530,7 @@ impl Graphics {
     }
 
     fn forget_mesh(&mut self, key: [i32; 3]) {
+        self.light.changed();
         self.meshes.remove(&key);
         self.blended.replace(key, &[]);
         if let Some(distant) = &mut self.distant {
@@ -518,7 +543,7 @@ impl Graphics {
         position: Vec3,
         direction: Vec3,
         field_of_view: f32,
-        characters: &[Vertex],
+        (characters, seen): (&[Vertex], usize),
         mut interface: overlay::Frame,
     ) -> FrameSample {
         let mut stats = FrameSample::default();
@@ -527,7 +552,6 @@ impl Graphics {
         if let Some(timer) = &mut self.gpu_timer {
             stats.gpu_render_ms = timer.collect(&self.device);
         }
-        let characters = &characters[..characters.len().min(rig::MAX_VERTICES)];
         if !characters.is_empty() {
             self.queue
                 .write_buffer(&self.characters, 0, bytemuck::cast_slice(characters));
@@ -543,10 +567,20 @@ impl Graphics {
             bytemuck::cast_slice(&matrix.to_cols_array()),
         );
         if let Some(distant) = &mut self.distant
-            && distant.prepare(&self.device, &self.queue, matrix, position, &mut stats)
+            && distant.prepare(
+                &self.device,
+                &self.queue,
+                matrix,
+                position,
+                self.mood.horizon,
+                &mut stats,
+            )
         {
             self.blended.invalidate();
+            self.light.changed();
         }
+        self.light
+            .prepare(&self.queue, &self.mood, position, direction);
         let blended_start = Instant::now();
         let distant = self.distant.as_ref();
         let shows = |key| distant.is_none_or(|distant| distant.shows_chunk(key));
@@ -583,18 +617,40 @@ impl Graphics {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("Frame"),
             });
+        self.light.cast(
+            &mut encoder,
+            self.gpu_timer.as_ref().and_then(|timer| timer.starts()),
+            |pass, reach| {
+                for (key, (buffer, count)) in &self.meshes {
+                    let low = key.map(|chunk| chunk as f32 * 16.0);
+                    if reach.touches(low, low.map(|v| v + 16.0)) && shows(*key) {
+                        pass.set_vertex_buffer(0, buffer.slice(..));
+                        pass.draw(0..*count, 0..1);
+                    }
+                }
+                if reach.steady && !characters.is_empty() {
+                    pass.set_vertex_buffer(0, self.characters.slice(..));
+                    pass.draw(0..characters.len() as u32, 0..1);
+                }
+            },
+            |pass, reach| {
+                if let Some(distant) = distant {
+                    distant.cast(pass, reach);
+                }
+            },
+        );
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("World"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
+                    view: &self.film.view,
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(wgpu::Color {
-                            r: f64::from(SKY[0]),
-                            g: f64::from(SKY[1]),
-                            b: f64::from(SKY[2]),
+                            r: f64::from(self.mood.horizon.x),
+                            g: f64::from(self.mood.horizon.y),
+                            b: f64::from(self.mood.horizon.z),
                             a: 1.0,
                         }),
                         store: wgpu::StoreOp::Store,
@@ -608,13 +664,14 @@ impl Graphics {
                     }),
                     stencil_ops: None,
                 }),
-                timestamp_writes: self.gpu_timer.as_ref().and_then(|timer| timer.writes()),
+                timestamp_writes: None,
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
             pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(0, &self.camera_group, &[]);
             pass.set_bind_group(1, &self.painter.group, &[]);
+            pass.set_bind_group(2, &self.light.group, &[]);
             for (key, (buffer, count)) in &self.meshes {
                 if self.culling && !frustum.intersects_chunk(*key) {
                     continue;
@@ -627,9 +684,9 @@ impl Graphics {
                 stats.opaque_draws += 1;
                 stats.opaque_vertices += *count as usize;
             }
-            if !characters.is_empty() {
+            if seen > 0 {
                 pass.set_vertex_buffer(0, self.characters.slice(..));
-                pass.draw(0..characters.len() as u32, 0..1);
+                pass.draw(0..seen as u32, 0..1);
             }
             if let Some(distant) = &self.distant {
                 distant.draw(&mut pass, &frustum, &mut stats);
@@ -638,6 +695,11 @@ impl Graphics {
             pass.set_pipeline(&self.blended_pipeline);
             self.blended.draw(&mut pass);
         }
+        self.film.develop(
+            &mut encoder,
+            &view,
+            self.gpu_timer.as_ref().and_then(|timer| timer.ends()),
+        );
         if let Some(timer) = &self.gpu_timer {
             timer.resolve(&mut encoder);
         }
@@ -760,8 +822,12 @@ impl Game {
                         .set(&graphics.device, &graphics.queue, &palette);
                     graphics.distant = distant::Distant::new(
                         &graphics.device,
-                        graphics.config.format,
-                        &graphics.painter.layout,
+                        film::FORMAT,
+                        [
+                            &graphics.distant_layout,
+                            &graphics.painter.layout,
+                            &graphics.light.layout,
+                        ],
                         distant,
                         descriptors,
                     );
@@ -1207,7 +1273,7 @@ impl ApplicationHandler<UserEvent> for Game {
                     &self.world,
                     radius,
                 );
-                let character_vertices = self.characters.vertices(
+                let (characters, seen) = self.characters.vertices(
                     &self.replica,
                     &self.world,
                     view.show_player,
@@ -1232,7 +1298,7 @@ impl ApplicationHandler<UserEvent> for Game {
                         view.position,
                         view.direction,
                         self.hud.settings.field_of_view,
-                        &character_vertices,
+                        (&characters, seen),
                         interface,
                     );
                     let outbound = self
