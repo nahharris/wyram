@@ -120,6 +120,9 @@ fn tiles_agree_with_the_chunks_of_every_kind_of_world() {
                 );
                 // Caves are filled below the first block of the ground or of an island.
                 let (mut covered, mut above) = (false, 0);
+                assert!(runs.windows(2).all(|pair| pair[0].1 != pair[1].1));
+                // The surface covers a whole cell, and the usual layers follow below it.
+                let mut surface = 0;
                 for (i, id) in blocks.into_iter().enumerate().rev() {
                     let y = low + i as i32;
                     let place = format!("{name}: {x} {z}, cell {cx} {cz}, height {y}");
@@ -133,6 +136,10 @@ fn tiles_agree_with_the_chunks_of_every_kind_of_world() {
                     if !covered && (liquid(id) || liquid(above)) && !WIDENED.contains(&found) {
                         assert_eq!(id, found, "{place}");
                     }
+                    if surface >= 2 && id > 0 && !WIDENED.contains(&found) {
+                        assert_eq!(id, found, "below the surface in {place}");
+                    }
+                    surface = if liquid(found) { 0 } else { surface + 1 };
                     opened += usize::from(inside && !covered && id == 0);
                     islands += usize::from(island && id > 0);
                     covered |= inside && id > 0;
