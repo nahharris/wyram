@@ -62,7 +62,22 @@ In the air, steering uses 12 blocks/s². It can cut an ordinary jump short. Abov
 
 Speed ends at 30 blocks/second sideways and 40 falling. [flight-performance.md](flight-performance.md#world-loading-at-the-speed-caps) has the measurements behind these limits.
 
-All of this is one rule in `Wyram.Ability.Walk`. Everything the ground does to the speed goes through one step length there, so a surface with less grip can later scale all of it at once.
+All of this is one rule in `Wyram.Ability.Walk`. Everything the ground does to the speed goes through one step length there, so slippery ground scales all of it at once.
+
+### Slippery surfaces
+
+Each side of a block has a slipperiness from 0 to 1. Ordinary blocks have 0. What is left is the grip, and the ground works on the speed with only that part of its strength. [plugins.md](plugins.md#surfaces) shows how to give it to a block.
+
+Ice has 0.8, so a fifth of the grip is left:
+
+- Walking speed takes about 0.6 seconds to reach, and stopping from it takes about one block.
+- Stopping from a run takes about 7 blocks. Curves are wide.
+- A slide from a run goes about 32 blocks, five times as far as on stone.
+- Holding on to a wall of ice slows a fall to 10 blocks/second only, where stone gives 2.
+
+Jumping and steering in the air stay the same, so a jump is the way to turn or stop quickly. Top speeds don't change either.
+
+When a body touches several blocks at once, the one it covers the most of decides. You can place Ice, but no biome uses it.
 
 ### Sneaking
 
@@ -91,7 +106,7 @@ Release Space, request a lower posture, teleport, loss of landing support, block
 
 ### Floor sliding
 
-While running with Ctrl, press Shift to slide if grounded and already moving at least the ability's entry speed (default 6 blocks/second). Slide preserves the entry direction, shrinks to the approved crouched body, and loses speed to friction (default 6 blocks/second squared). It lasts until its speed has run out, at 2 blocks/second by default, and goes over into sneaking. So a faster slide goes further: about 6 blocks from a run and 33 from 20 blocks/second. Friction is lower than what running loses above its own speed, so sliding is the way to keep extra speed. Slow entry falls back to ordinary sneaking.
+While running with Ctrl, press Shift to slide if grounded and already moving at least the ability's entry speed (default 6 blocks/second). Slide preserves the entry direction, shrinks to the approved crouched body, and loses speed to friction (default 6 blocks/second squared, and less on [slippery ground](#slippery-surfaces)). It lasts until its speed has run out, at 2 blocks/second by default, and goes over into sneaking. So a faster slide goes further: about 6 blocks from a run and 33 from 20 blocks/second. Friction is lower than what running loses above its own speed, so sliding is the way to keep extra speed. Slow entry falls back to ordinary sneaking.
 
 Holding Ctrl and Shift in the air slides out of the landing with the speed of the flight. A jump out of a slide takes its speed along.
 
@@ -100,7 +115,7 @@ Releasing Ctrl/Shift, jumping, crawling, climbing, wall contact, lost support, o
 
 ### Wall sliding
 
-While descending, hold Shift and push a movement direction into a wall to cap fall speed (default 2 blocks/second). Every fixed step needs a new push into the wall; prior contact cannot keep the character attached to a removed wall. Steering away, releasing Shift, requesting another action, lost contact, landing and unavailable terrain end the state. Ascending contact does not activate it. Space does not introduce a wall jump. Presentation follows the approved action.
+While descending, hold Shift and push a movement direction into a wall to cap fall speed (default 2 blocks/second, and faster on a [slippery wall](#slippery-surfaces)). Every fixed step needs a new push into the wall; prior contact cannot keep the character attached to a removed wall. Steering away, releasing Shift, requesting another action, lost contact, landing and unavailable terrain end the state. Ascending contact does not activate it. Space does not introduce a wall jump. Presentation follows the approved action.
 
 
 ### Four-direction rolling
