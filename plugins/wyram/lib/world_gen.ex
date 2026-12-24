@@ -4,6 +4,17 @@ defmodule Wyram.WorldGen do
   alias Wyram.Biomes
 
   defworldgen Wilderness do
-    %{biomes: [Biomes.Woodland, Biomes.OpenSea, Biomes.Depths, Biomes.SkyMeadow]}
+    %{
+      biomes: [
+        # surface
+        Biomes.Woodland,
+        # ocean
+        Biomes.OpenSea,
+        # underworld
+        Biomes.Depths,
+        # skies
+        Biomes.SkyMeadow
+      ]
+    }
   end
 end
