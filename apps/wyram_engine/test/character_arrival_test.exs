@@ -154,6 +154,33 @@ defmodule Wyram.Engine.CharacterArrivalTest do
     end
   end
 
+  # Bounces off walls with most of its speed.
+  defmodule Bouncy do
+    use Wyram.Ability
+
+    @impl true
+    def settle(%{contact: %{blocked: {hit_x, _, hit_z}, impact: {ix, _, iz}}} = turn) do
+      {x, y, z} = turn.motion.velocity
+      velocity = {if(hit_x, do: -0.8 * ix, else: x), y, if(hit_z, do: -0.8 * iz, else: z)}
+      Turn.move(turn, velocity: velocity)
+    end
+  end
+
+  # Keeps the creature at or below a place on one axis.
+  defmodule Fence do
+    use Wyram.Ability,
+      settings: [axis: {:z, {:one_of, [:x, :z]}}, at: {0.5, {:number, -100.0, 100.0}}]
+
+    @impl true
+    def arrive(%{settings: %{axis: axis, at: at}, arrival: %{position: {x, y, z}}} = turn) do
+      cond do
+        axis == :x and x > at -> Turn.redirect(turn, {at, y, z})
+        axis == :z and z > at -> Turn.redirect(turn, {x, y, at})
+        true -> turn
+      end
+    end
+  end
+
   defmodule Broken do
     use Wyram.Ability,
       settings: [
@@ -243,6 +270,40 @@ defmodule Wyram.Engine.CharacterArrivalTest do
       assert_in_delta hd(places), 0.5 + 30.0 * 0.02, 1.0e-9
       assert_in_delta List.last(places), 2 - 0.28, 1.0e-9
       assert Enum.all?(steps, &(elem(&1.velocity, 0) <= 30.0))
+    end
+
+    test "they keep the impact on the sides they don't change" do
+      wall = terrain(fn {x, _, _} -> x < 0 end)
+
+      flying = fn abilities, position, velocity ->
+        thrown = %{creature(abilities) | position: position, velocity: velocity, grounded: false}
+        advance(thrown, Input.idle(), wall)
+      end
+
+      free = flying.([%Bouncy{}], {0.35, 5.0, 0.5}, {-10.0, 0.0, 5.0})
+      assert_in_delta elem(free.velocity, 0), 8.0, 1.0e-9
+
+      fenced = flying.([%Fence{}, %Bouncy{}], {0.35, 5.0, 0.5}, {-10.0, 0.0, 5.0})
+      assert_in_delta elem(fenced.position, 0), 0.28, 1.0e-9
+      assert_in_delta elem(fenced.position, 2), 0.5, 1.0e-9
+      assert_in_delta elem(fenced.velocity, 0), 8.0, 1.0e-9
+
+      # The rope is tight, so it corrects the way along the wall.
+      rope = %Rope{x: -2.0, y: 8.0}
+      swinging = flying.([rope, %Bouncy{}], {0.3, 7.0, 4.8}, {-10.0, -5.0, 5.0})
+      assert_in_delta rope_length(swinging, {-2.0, 8.0, 0.5}), 5.0, 1.0e-6
+      assert_in_delta elem(swinging.velocity, 0), 8.0, 1.0e-9
+    end
+
+    test "they forget a side that no longer blocks" do
+      # The corrected way passes beside the wall.
+      wall = terrain(fn {x, _, z} -> z < 0 and x >= 1 end)
+      passing = creature([%Fence{axis: :x, at: 0.7}, %Bouncy{}], %Body{max_speed: 50.0})
+      passing = %{passing | position: {1.3, 5.0, 0.35}, velocity: {0.0, 0.0, -10.0}}
+      passed = advance(%{passing | grounded: false}, Input.idle(), wall)
+      assert_in_delta elem(passed.position, 0), 0.7, 1.0e-9
+      assert_in_delta elem(passed.position, 2), 0.15, 1.0e-9
+      assert_in_delta elem(passed.velocity, 2), -10.0, 1.0e-9
     end
 
     test "after two corrections that nobody keeps, the creature stays where it was" do
@@ -392,8 +453,8 @@ defmodule Wyram.Engine.CharacterArrivalTest do
   defp rope_length(%{position: {x, y, z}}, {a, b, c} \\ {0.5, 10.0, 0.5}),
     do: :math.sqrt((x - a) ** 2 + (y - b) ** 2 + (z - c) ** 2)
 
-  defp creature(abilities),
-    do: %{State.new(%Body{}, abilities, {0.5, 0.0, 0.5}) | grounded: true}
+  defp creature(abilities, body \\ %Body{}),
+    do: %{State.new(body, abilities, {0.5, 0.0, 0.5}) | grounded: true}
 
   defp advance(creature, input, terrain, steps \\ 1),
     do: creature |> trace(input, terrain, steps) |> List.last()
