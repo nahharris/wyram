@@ -7,7 +7,8 @@ defmodule Wyram.Engine.CharacterArrivalTest do
 
   # The abilities below use only the public contract, as a plugin would.
 
-  # Never leaves a ledge while crouched.
+  # Never leaves a ledge while crouched. It refuses only a step from ground to no ground, so it
+  # falls when its ground disappears.
   defmodule Careful do
     use Wyram.Ability
 
@@ -17,17 +18,32 @@ defmodule Wyram.Engine.CharacterArrivalTest do
     @impl true
     def arrival_queries(turn) do
       if careful?(turn),
-        do: %{floor: Query.support(turn, from: turn.arrival.position)},
+        do: %{here: Query.support(turn), there: Query.support(turn, from: turn.arrival.position)},
         else: %{}
     end
 
     @impl true
     def arrive(turn) do
-      if careful?(turn) and not turn.answers.floor.grounded, do: Turn.stay(turn), else: turn
+      if careful?(turn) and turn.answers.here.grounded and not turn.answers.there.grounded,
+        do: Turn.stay(turn),
+        else: turn
     end
 
     defp careful?(%{creature: creature}),
       do: creature.posture == :crouch and creature.grounded and elem(creature.velocity, 1) <= 0
+  end
+
+  # Refuses every place without ground as long as it stands, also when it has lost its own ground.
+  defmodule Timid do
+    use Wyram.Ability
+
+    @impl true
+    def arrival_queries(turn), do: %{floor: Query.support(turn, from: turn.arrival.position)}
+
+    @impl true
+    def arrive(%{creature: creature, answers: answers} = turn) do
+      if creature.grounded and not answers.floor.grounded, do: Turn.stay(turn), else: turn
+    end
   end
 
   # A rope that never gets longer than its length. A wall may already decide some axes, so the
@@ -100,6 +116,87 @@ defmodule Wyram.Engine.CharacterArrivalTest do
     def move(turn), do: Turn.move(turn, velocity: {10.0, 0.0, 0.0})
   end
 
+  # Slides to the right as an action, and fails while it looks at the arrival.
+  defmodule Slip do
+    use Wyram.Ability,
+      settings: [fails_in: {:arrive, {:one_of, [:arrival_queries, :arrive]}}]
+
+    @impl true
+    def update(turn), do: turn |> Turn.start(:slip) |> Turn.posture(:crouch)
+
+    @impl true
+    def move(turn), do: Turn.move(turn, velocity: {5.0, 0.0, 0.0})
+
+    @impl true
+    def arrival_queries(turn),
+      do: if(fails?(turn, :arrival_queries), do: raise("slipped"), else: %{})
+
+    @impl true
+    def arrive(turn), do: if(fails?(turn, :arrive), do: raise("slipped"), else: turn)
+
+    defp fails?(turn, phase), do: turn.settings.fails_in == phase
+  end
+
+  # Holds on wherever the creature arrives.
+  defmodule Grab do
+    use Wyram.Ability
+
+    @impl true
+    def arrive(turn), do: Turn.start(turn, :hang)
+  end
+
+  # Pulls the creature aside once it moves along z.
+  defmodule Pull do
+    use Wyram.Ability
+
+    @impl true
+    def arrive(%{arrival: %{position: {x, y, z}}} = turn),
+      do: if(z > 0.51, do: Turn.redirect(turn, {x + 0.2, y, 0.5}), else: turn)
+  end
+
+  # Moves right as an action, which it ends when it reaches x = 0.55.
+  defmodule Approach do
+    use Wyram.Ability
+
+    @impl true
+    def update(turn), do: if(turn.contact == nil, do: Turn.start(turn, :approach), else: turn)
+
+    @impl true
+    def move(turn), do: Turn.move(turn, velocity: {5.0, 0.0, 0.0})
+
+    @impl true
+    def arrive(%{arrival: %{position: {x, y, z}}} = turn) do
+      if x > 0.56, do: turn |> Turn.stop() |> Turn.redirect({0.55, y, z}), else: turn
+    end
+  end
+
+  # Bounces off walls with most of its speed.
+  defmodule Bouncy do
+    use Wyram.Ability
+
+    @impl true
+    def settle(%{contact: %{blocked: {hit_x, _, hit_z}, impact: {ix, _, iz}}} = turn) do
+      {x, y, z} = turn.motion.velocity
+      velocity = {if(hit_x, do: -0.8 * ix, else: x), y, if(hit_z, do: -0.8 * iz, else: z)}
+      Turn.move(turn, velocity: velocity)
+    end
+  end
+
+  # Keeps the creature at or below a place on one axis.
+  defmodule Fence do
+    use Wyram.Ability,
+      settings: [axis: {:z, {:one_of, [:x, :z]}}, at: {0.5, {:number, -100.0, 100.0}}]
+
+    @impl true
+    def arrive(%{settings: %{axis: axis, at: at}, arrival: %{position: {x, y, z}}} = turn) do
+      cond do
+        axis == :x and x > at -> Turn.redirect(turn, {at, y, z})
+        axis == :z and z > at -> Turn.redirect(turn, {x, y, at})
+        true -> turn
+      end
+    end
+  end
+
   defmodule Broken do
     use Wyram.Ability,
       settings: [
@@ -117,6 +214,8 @@ defmodule Wyram.Engine.CharacterArrivalTest do
 
     defp break(:raise, _), do: raise("broken")
     defp break(:nothing, _), do: nil
+    defp break(:same, turn), do: turn
+    defp break(:swapped, turn), do: turn |> Map.delete(:input) |> Map.put(:oops, 1)
     defp break(:set, turn), do: MapSet.new(1..300, &{&1, Query.support(turn)})
     defp break(:word, turn), do: Turn.redirect(turn, "there")
     defp break(:huge, turn), do: Turn.redirect(turn, {Integer.pow(10, 400), 0.0, 0.0})
@@ -142,6 +241,20 @@ defmodule Wyram.Engine.CharacterArrivalTest do
 
       upright = %{Input.idle() | right: 1.0}
       assert elem(advance(careful, upright, platform, 100).position, 1) < -1.0
+    end
+
+    test "falls when the ground below it disappears" do
+      sneak = %{Input.idle() | right: 1.0, sneaking: true}
+
+      for guard <- [%Careful{}, %Timid{}] do
+        held = advance(creature([guard, %Walk{}]), sneak, ledge(), 100)
+        assert held.grounded
+        assert elem(held.position, 0) > 1.2
+
+        steps = trace(held, %{Input.idle() | sneaking: true}, terrain(fn _ -> false end), 20)
+        refute hd(steps).grounded, inspect(guard)
+        assert elem(List.last(steps).position, 1) < -1.0, inspect(guard)
+      end
     end
 
     test "can keep a rope from getting longer, in the open and against a wall" do
@@ -191,6 +304,40 @@ defmodule Wyram.Engine.CharacterArrivalTest do
       assert Enum.all?(steps, &(elem(&1.velocity, 0) <= 30.0))
     end
 
+    test "they keep the impact on the sides they don't change" do
+      wall = terrain(fn {x, _, _} -> x < 0 end)
+
+      flying = fn abilities, position, velocity ->
+        thrown = %{creature(abilities) | position: position, velocity: velocity, grounded: false}
+        advance(thrown, Input.idle(), wall)
+      end
+
+      free = flying.([%Bouncy{}], {0.35, 5.0, 0.5}, {-10.0, 0.0, 5.0})
+      assert_in_delta elem(free.velocity, 0), 8.0, 1.0e-9
+
+      fenced = flying.([%Fence{}, %Bouncy{}], {0.35, 5.0, 0.5}, {-10.0, 0.0, 5.0})
+      assert_in_delta elem(fenced.position, 0), 0.28, 1.0e-9
+      assert_in_delta elem(fenced.position, 2), 0.5, 1.0e-9
+      assert_in_delta elem(fenced.velocity, 0), 8.0, 1.0e-9
+
+      # The rope is tight, so it corrects the way along the wall.
+      rope = %Rope{x: -2.0, y: 8.0}
+      swinging = flying.([rope, %Bouncy{}], {0.3, 7.0, 4.8}, {-10.0, -5.0, 5.0})
+      assert_in_delta rope_length(swinging, {-2.0, 8.0, 0.5}), 5.0, 1.0e-6
+      assert_in_delta elem(swinging.velocity, 0), 8.0, 1.0e-9
+    end
+
+    test "they forget a side that no longer blocks" do
+      # The corrected way passes beside the wall.
+      wall = terrain(fn {x, _, z} -> z < 0 and x >= 1 end)
+      passing = creature([%Fence{axis: :x, at: 0.7}, %Bouncy{}], %Body{max_speed: 50.0})
+      passing = %{passing | position: {1.3, 5.0, 0.35}, velocity: {0.0, 0.0, -10.0}}
+      passed = advance(%{passing | grounded: false}, Input.idle(), wall)
+      assert_in_delta elem(passed.position, 0), 0.7, 1.0e-9
+      assert_in_delta elem(passed.position, 2), 0.15, 1.0e-9
+      assert_in_delta elem(passed.velocity, 2), -10.0, 1.0e-9
+    end
+
     test "after two corrections that nobody keeps, the creature stays where it was" do
       restless = creature([%Restless{}, %Walk{}])
       stayed = advance(restless, %{Input.idle() | right: 1.0}, ground())
@@ -198,6 +345,11 @@ defmodule Wyram.Engine.CharacterArrivalTest do
       assert stayed.velocity == {0.0, 0.0, 0.0}
       assert stayed.grounded
       assert looks() == 3
+
+      # Staying doesn't make ground.
+      hanging = advance(restless, Input.idle(), terrain(fn _ -> false end))
+      assert hanging.position == {0.5, 0.0, 0.5}
+      refute hanging.grounded
     end
 
     test "a correction that every ability must accept can't push one off its ledge" do
@@ -225,6 +377,58 @@ defmodule Wyram.Engine.CharacterArrivalTest do
     end
   end
 
+  describe "an action that changes at the arrival" do
+    test "counts when every ability accepts the place" do
+      grabbing = advance(creature([%Grab{}, %Careful{}, %Walk{}]), Input.idle(), ground())
+      assert grabbing.action.kind == :hang
+    end
+
+    test "doesn't count when a correction follows, and can't get past a guard" do
+      # The first place has ground below it, and the one that Pull wants has not.
+      input = %{Input.idle() | sneaking: true}
+
+      for abilities <- [[%Careful{}, %Pull{}, %Grab{}], [%Grab{}, %Pull{}, %Careful{}]] do
+        edge = %{creature(abilities) | position: {1.25, 0.0, 0.5}, velocity: {0.0, 0.0, 5.0}}
+        held = advance(edge, input, ledge())
+        assert held.position == edge.position, inspect(abilities)
+        assert held.grounded
+        assert held.action == nil
+      end
+    end
+
+    test "doesn't hide the place from the guards behind it, and doesn't count when they refuse" do
+      input = %{Input.idle() | sneaking: true}
+      edge = %{creature([%Grab{}, %Careful{}]) | position: {1.25, 0.0, 0.5}}
+      held = advance(%{edge | velocity: {5.0, 0.0, 0.0}}, input, ledge())
+      assert held.position == edge.position
+      assert held.action == nil
+    end
+
+    test "goes on when the place it ended at was corrected" do
+      near = advance(creature([%Approach{}]), Input.idle(), ground())
+      assert_in_delta elem(near.position, 0), 0.55, 1.0e-9
+      assert near.action.kind == :approach
+    end
+  end
+
+  test "the others look at the arrival when the owner of the action fails there" do
+    for phase <- [:arrival_queries, :arrive],
+        abilities <- [[%Slip{fails_in: phase}, %Careful{}], [%Careful{}, %Slip{fails_in: phase}]] do
+      edge = %{creature(abilities) | position: {1.25, 0.0, 0.5}}
+
+      log =
+        capture_log(fn ->
+          held = advance(edge, %{Input.idle() | sneaking: true}, ledge())
+          assert held.position == edge.position, inspect(abilities)
+          assert held.grounded
+          assert held.action == nil
+        end)
+
+      assert log =~ "Slip.#{phase}/1"
+      refute log =~ "Careful"
+    end
+  end
+
   test "questions about the arrival are batched, and only for creatures that ask" do
     floor = ground()
 
@@ -243,13 +447,13 @@ defmodule Wyram.Engine.CharacterArrivalTest do
 
     entries = walkers ++ for id <- 1..5, do: {{:careful, id}, careful, crouched}
     assert {:ok, _} = Step.advance(entries, counted)
-    assert batches() == [15, 5]
+    assert batches() == [15, 10]
   end
 
   test "an ability that fails there changes nothing, and the others keep moving" do
     for {phase, ways} <- [
-          arrival_queries: [:raise, :nothing, :set],
-          arrive: [:raise, :nothing, :word, :huge, :lost]
+          arrival_queries: [:raise, :nothing, :set, :same],
+          arrive: [:raise, :nothing, :word, :huge, :lost, :swapped]
         ],
         how <- ways do
       log =
@@ -286,8 +490,8 @@ defmodule Wyram.Engine.CharacterArrivalTest do
   defp rope_length(%{position: {x, y, z}}, {a, b, c} \\ {0.5, 10.0, 0.5}),
     do: :math.sqrt((x - a) ** 2 + (y - b) ** 2 + (z - c) ** 2)
 
-  defp creature(abilities),
-    do: %{State.new(%Body{}, abilities, {0.5, 0.0, 0.5}) | grounded: true}
+  defp creature(abilities, body \\ %Body{}),
+    do: %{State.new(body, abilities, {0.5, 0.0, 0.5}) | grounded: true}
 
   defp advance(creature, input, terrain, steps \\ 1),
     do: creature |> trace(input, terrain, steps) |> List.last()
@@ -300,6 +504,9 @@ defmodule Wyram.Engine.CharacterArrivalTest do
   end
 
   defp ground, do: terrain(fn {_, y, _} -> y < 0 end)
+
+  # Ends at x = 1.
+  defp ledge, do: terrain(fn {x, y, _} -> y == -1 and x < 1 end)
 
   defp terrain(solid) do
     chunks = for x <- -1..0, y <- -1..0, z <- -1..0, do: {{x, y, z}, chunk({x, y, z}, solid)}

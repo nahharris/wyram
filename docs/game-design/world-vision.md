@@ -1,6 +1,6 @@
 # World vision
 
-Status: settled design direction; named examples and the cause of the ancient decline remain open. See [resources and creation](resources-and-creation.md) for progression and the [roadmap](roadmap.md) for delivery.
+Status: settled design direction. Named examples remain open. What ended the colossi is never explained, in the game or here. Words follow the [glossary](../../GLOSSARY.md); the next steps are in the [design of the living world](../superpowers/specs/2026-12-24-living-world-design.md). See [resources and creation](resources-and-creation.md) for progression and the [roadmap](roadmap.md) for delivery.
 
 ## The player promise
 
@@ -10,7 +10,7 @@ Wyram is a sandbox. The world offers places, materials, inhabitants and dependab
 
 ## Populations of mythic colossi
 
-Colossi were populations of mythic beasts with recognizable lineages. Some forms are familiar enough to evoke dragons, leviathans or horned giants; others have much stranger anatomy. A lineage can include related species and individuals of different ages and sizes. Exact taxonomy and species counts remain content decisions.
+Colossi were populations of mythic beasts from four lineages. The [resource principles](resources-and-creation.md) name them. Each has a home where most of its remains lie: Crownbacks in deserts and the underworld, Petalhorns in forests and plains, Veilborn in the ocean, Stormwings on mountains and in the skies. Strays lie elsewhere, so that any place can bring forth unusual crafts. Each lineage has many breeds that share its marks. Some forms are familiar enough to evoke dragons, leviathans or horned giants; others have much stranger anatomy. A lineage can include related species and individuals of different ages and sizes. Exact taxonomy and species counts remain content decisions.
 
 Repeated anatomical features make relationships discoverable: horns, joints, teeth, branching ribs, plates or wing structures. Herd remains, nesting grounds, migration traces and fossil concentrations suggest populations and former ecosystems. A named individual can acquire a local legend while still belonging to a population.
 
@@ -23,13 +23,23 @@ Their massive remains serve several purposes together:
 
 Bone material has gameplay value. A skeleton used as architecture must also participate in the resource rules. Extraction can transform the landmark and the lives around it. Settlement boundaries or cultural restrictions, when introduced, need visible reasons and consistent interactions.
 
-## A world that feels as though it is shrinking
+## A world that shrank
+
+The world is decaying, but it is not dying. Land, creatures and trees were once larger by orders of magnitude. At least three generations of colossi and of trees left remains, and each was smaller and is better preserved than the one before:
+
+| Generation | Colossi | Trees |
+| --- | --- | --- |
+| First | Weathered pieces only, each large enough for a whole city | Colossal trunks, turned to stone |
+| Second | Much smaller, nearly whole | Mostly dead and hollow |
+| Third | Pristine, with room for a couple of houses, or already used up as material | Alive, and bigger than those of today |
+
+Newer remains hold less material of better quality. The decline is over as far as play is concerned: nothing shrinks or dies while the player watches. Life is everywhere, and some of today's creatures descend from the colossi. The game never says so.
 
 The dwarf is small, ancient creatures are massive, and the environment spans the space between them. Average and colossal mountains, vegetation and other features coexist. Preserve large living vegetation and monumental terrain alongside smaller surroundings; uniform enlargement would erase the contrast.
 
-Older remnants often suggest a greater scale than the life now surrounding them. This recurring pattern silently hints at why the colossi died. The player encounters evidence before explanations.
+Older remnants often suggest a greater scale than the life now surrounding them. This recurring pattern silently hints at why the colossi died. The player encounters evidence, never an explanation.
 
-Possible environmental clues include ordinary woodland growing around ancient giant trunks, repeated skeletons near a vanished water source, small reef life occupying leviathan bones, or a frozen beast preserving features absent from weathered skeletons. These are authoring examples. Literal ongoing contraction, the mechanism of decline, and a universal rule that every younger individual is smaller are not settled canon.
+Possible environmental clues include ordinary woodland growing around ancient giant trunks, repeated skeletons near a vanished water source, small reef life occupying leviathan bones, or a frozen beast preserving features absent from weathered skeletons. These are authoring examples.
 
 Compose scenes at three scales:
 
@@ -41,7 +51,7 @@ Compose scenes at three scales:
 
 A small workshop inside a rib makes the rib's scale legible. Large spaces need routes, detail and places to occupy. Buildability and readable movement remain part of the scene, even when its silhouette is extraordinary.
 
-The extinction's cause remains unresolved in the early game. Cultures can offer contradictory interpretations grounded in their circumstances. The shrinking-world motif supports the mystery without requiring exposition or a canonical answer.
+The extinction's cause is never resolved. Cultures can offer contradictory interpretations grounded in their circumstances. The shrinking-world motif supports the mystery without requiring exposition or a canonical answer.
 
 ## Dwarven societies
 
@@ -61,9 +71,9 @@ For the initial settlement scope, cities coexist without intercity war, attacks,
 
 Names such as Ribforges, Nhal-Azur or Pale Archive from the earlier brainstorm are working examples, with no fixed roster implied.
 
-## Four connected frontiers
+## Four connected realms
 
-The surface is the main environment. Underground, ocean and skies must also give players reasons to explore and, eventually, to live there. Their appeal comes from distinctive possibilities, atmosphere and ways of inhabiting them.
+The surface, the underworld, the ocean and the skies are equal in life and importance. Older pages call them frontiers. Each must give players reasons to explore and, eventually, to live there. Their appeal comes from distinctive possibilities, atmosphere and ways of inhabiting them.
 
 | Frontier | Range of environments | Reasons to explore | Reasons to make a home |
 | --- | --- | --- | --- |

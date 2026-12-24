@@ -12,7 +12,7 @@ defmodule Wyram.Character.Motion do
 
   In `settle/1` only `velocity`, `mode` and `cue` count. `mode` starts there as `move/1` left it.
   """
-  alias Wyram.Character.{Body, Contact, Plain}
+  alias Wyram.Character.{Body, Plain}
 
   defstruct velocity: {0.0, 0.0, 0.0}, gravity: 0.0, pace: nil, mode: nil, cue: nil
 
@@ -25,7 +25,7 @@ defmodule Wyram.Character.Motion do
           cue: {atom(), number()} | nil
         }
 
-  # Positions closer than this count as the same height.
+  # Positions closer than this count as the same.
   @touching 1.0e-9
 
   @doc false
@@ -51,21 +51,28 @@ defmodule Wyram.Character.Motion do
 
   @doc false
   # The velocity and displacement that lead to another `place` than the one a step reached, within
-  # the limits of the body. `by` is the displacement of that step and `contact` what it met.
-  def redirect({_, fall, _}, {_, by, _}, {x, y, z}, {to_x, to_y, to_z}, contact, body, dt) do
-    {vx, vy, vz} = limit({(to_x - x) / dt, (to_y - y) / dt, (to_z - z) / dt}, body)
+  # the limits of the body. `velocity` and `by` are those of that step and `contact` what it met. On
+  # a side that stopped the creature and isn't corrected they stay as they are. The new sweep then
+  # finds out whether it still hits that side, and how hard.
+  def redirect({vx, fall, vz}, {_, by, _}, {x, y, z}, {to_x, to_y, to_z}, contact, body, dt) do
+    {hit_x, hit_y, hit_z} = contact.blocked
+    {at_x, at_y, at_z} = contact.position
+    vx = if kept?(hit_x, at_x, to_x), do: vx, else: (to_x - x) / dt
+    vz = if kept?(hit_z, at_z, to_z), do: vz, else: (to_z - z) / dt
+    {vx, up, vz} = limit({vx, (to_y - y) / dt, vz}, body)
 
-    # A creature that stands stays pressed to the ground, unless the new place lifts it.
     {vy, dy} =
-      if pressed?(contact, to_y),
-        do: {fall, min(by, vy * dt)},
-        else: {clamp(fall + vy - by / dt, body), vy * dt}
+      cond do
+        kept?(hit_y, at_y, to_y) -> {fall, by}
+        # A creature that stands stays pressed to the ground, unless the new place lifts it.
+        contact.grounded and to_y < at_y -> {fall, min(by, up * dt)}
+        true -> {clamp(fall + up - by / dt, body), up * dt}
+      end
 
     {{vx, vy, vz}, {vx * dt, dy, vz * dt}}
   end
 
-  defp pressed?(%Contact{grounded: grounded, position: {_, y, _}}, to_y),
-    do: grounded and to_y <= y + @touching
+  defp kept?(hit, at, to), do: hit and abs(to - at) <= @touching
 
   @doc false
   def limit({x, y, z}, body) do

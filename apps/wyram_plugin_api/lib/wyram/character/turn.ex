@@ -123,12 +123,19 @@ defmodule Wyram.Character.Turn do
   End this step at another position of the feet, in `arrive/1`.
 
   The engine moves the creature there from where it came from, as far as terrain and the speed
-  limits of the body allow, and changes its velocity to match. Then it asks `arrive/1` again.
+  limits of the body allow, and changes its velocity to match. Copy the parts of
+  `arrival.position` that are fine: a side that stopped the creature then keeps its impact. After
+  that the engine asks `arrive/1` again. Changes to the action in this call don't count.
   """
   @spec redirect(t(), vector()) :: t()
   def redirect(turn, position), do: %{turn | destination: position}
 
-  @doc "Leave the creature where it came from in this step, at rest, in `arrive/1`."
+  @doc """
+  Leave the creature where it came from in this step, at rest, in `arrive/1`.
+
+  It stands there only if there is still ground. In the air it hangs there, so don't refuse what
+  can't be helped. Changes to the action in this call don't count.
+  """
   @spec stay(t()) :: t()
   def stay(turn), do: %{turn | destination: :stay}
 end

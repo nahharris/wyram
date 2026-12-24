@@ -13,9 +13,12 @@ defmodule Wyram.Character.Step do
   @batch 256
   # How often abilities can correct where one step ends.
   @corrections 2
+  # The world ends this far from its origin on every axis. Terrain blocks there like a wall.
+  @limit 1.0e6
 
   def advance(entries, terrain) do
     collision = &sweep(&1, terrain)
+    entries = Enum.map(entries, &inside/1)
 
     with {:ok, wishes} <- update(entries, collision),
          {:ok, entries} <- postures(wishes, collision),
@@ -28,6 +31,16 @@ defmodule Wyram.Character.Step do
        end)}
     end
   end
+
+  # Brings back a creature that is past the end of the world, where it could never move again.
+  defp inside({_, %{position: {x, y, z}}, _} = entry)
+       when abs(x) <= @limit and abs(y) <= @limit and abs(z) <= @limit,
+       do: entry
+
+  defp inside({id, %{position: {x, y, z}} = creature, input}),
+    do: {id, %{creature | position: {inside(x), inside(y), inside(z)}}, input}
+
+  defp inside(value), do: value |> max(-@limit) |> min(@limit)
 
   defp sweep([], _terrain), do: {:ok, []}
 
@@ -81,14 +94,15 @@ defmodule Wyram.Character.Step do
     {id, next, input, sweep}
   end
 
-  defp met(moves, results) do
+  defp met(moves, results, contact \\ &Runner.contact/2) do
     Enum.zip_with(moves, results, fn {id, creature, input, sweep}, result ->
-      {id, creature, input, sweep, Runner.contact(creature, result)}
+      {id, creature, input, sweep, contact.(creature, result)}
     end)
   end
 
   # Abilities look at where a creature would end up. A correction is swept like any other move, and
-  # then all of them look again. A creature that finds no place all agree on stays where it was.
+  # then all of them look again. A creature that finds no place all agree on stays where it was, and
+  # stands there only if there is still ground.
   defp arrive(moves, collision, corrections) do
     {looking, done} =
       Enum.split_with(moves, fn {_, creature, _, _, contact} ->
@@ -105,29 +119,33 @@ defmodule Wyram.Character.Step do
         {{id, creature, input, sweep, contact}, queries, asked}
       end)
 
-    with {:ok, asked} <- answer(asked, collision),
-         {kept, moves} = asked |> Enum.map(&decide(&1, corrections)) |> Enum.split_with(&kept?/1),
-         {:ok, results} <- collision.(Enum.map(moves, &elem(&1, 3))),
-         {:ok, moves} <- arrive(met(moves, results), collision, corrections - 1),
-         do: {:ok, moves ++ kept ++ done}
-  end
+    with {:ok, asked} <- answer(asked, collision) do
+      decided = Enum.map(asked, &decide(&1, corrections))
+      kept = for {:keep, move} <- decided, do: move
+      staying = for {:stay, move} <- decided, do: move
+      moves = for {:again, move} <- decided, do: move
 
-  # Gives the move with its contact when it is final, and without one when it needs a new sweep.
-  defp decide({{id, creature, input, sweep, contact}, answers}, corrections) do
-    case Runner.arrive(creature, input, contact, sweep, answers) do
-      {:keep, creature} ->
-        {id, creature, input, sweep, contact}
-
-      {:redirect, creature, sweep} when corrections > 0 ->
-        {id, creature, input, sweep}
-
-      refused ->
-        {creature, contact} = refused |> elem(1) |> Runner.stay()
-        {id, creature, input, sweep, contact}
+      with {:ok, results} <- collision.(Enum.map(staying ++ moves, &elem(&1, 3))),
+           {below, results} = Enum.split(results, length(staying)),
+           {:ok, moves} <- arrive(met(moves, results), collision, corrections - 1),
+           do: {:ok, moves ++ met(staying, below, &Runner.stayed/2) ++ kept ++ done}
     end
   end
 
-  defp kept?(move), do: tuple_size(move) == 5
+  # Gives the move with its contact when it is final, and with a new sweep when it isn't.
+  defp decide({{id, creature, input, sweep, contact}, answers}, corrections) do
+    case Runner.arrive(creature, input, contact, sweep, answers) do
+      {:keep, creature} ->
+        {:keep, {id, creature, input, sweep, contact}}
+
+      {:again, creature, sweep} when corrections > 0 ->
+        {:again, {id, creature, input, sweep}}
+
+      refused ->
+        {creature, sweep} = refused |> elem(1) |> Runner.stay()
+        {:stay, {id, creature, input, sweep}}
+    end
+  end
 
   defp postures(requests, collision) do
     expanding =

@@ -2,6 +2,11 @@ defmodule Wyram.Engine.Native do
   @moduledoc "Packed voxel operations implemented in Rust."
   use Rustler, otp_app: :wyram_engine, crate: :wyram_nif
 
+  # On Windows, Rustler misses changes in the crates that the NIF crate uses and keeps an old build.
+  for file <-
+        Path.wildcard(Path.expand("../../../../../native/crates/wyram_core/**/*.rs", __DIR__)),
+      do: @external_resource(file)
+
   @spec generate_chunk(
           non_neg_integer(),
           integer(),

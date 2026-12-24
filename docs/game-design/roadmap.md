@@ -1,5 +1,7 @@
 # Game foundations and frontier roadmap
 
+> **Superseded in part.** The order of work is now the one in the [design of the living world](../superpowers/specs/2026-12-24-living-world-design.md): all four realms first, then remains, landscapes, biomes and life. Cities and dwarf inhabitants wait until the world is mature. The release pattern and the ownership rules below still apply.
+
 Status: proposed delivery plan implementing the settled [world vision](world-vision.md) and [resource principles](resources-and-creation.md). This document records intended work, not a claim that future systems already exist. The baseline below was inspected at `bd82100` on 2026-10-03; refresh it when scoping implementation.
 
 ## Delivery policy

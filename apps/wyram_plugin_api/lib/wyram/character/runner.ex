@@ -7,7 +7,7 @@ defmodule Wyram.Character.Runner do
   alias Wyram.Character.{Action, Body, Contact, Input, Motion, Plain, Query, State, Turn}
   @dt State.tick_ms() / 1000
   @still {0.0, 0.0, 0.0}
-  @turn_size map_size(Turn.__struct__())
+  @below {0.0, -0.05, 0.0}
 
   # An ability of a living creature. `calls` holds the callbacks it has, `failed` lasts until the
   # end of the step, and `reported` says that a failure was already logged. A creature steps 50
@@ -45,8 +45,13 @@ defmodule Wyram.Character.Runner do
   # and the answers into what update/3 and arrive/5 take.
   def queries(creature, input), do: ask(creature, turn(creature, input), :queries)
 
-  def arrival_queries(creature, input, arrival),
-    do: ask(creature, %{turn(creature, input) | arrival: arrival}, :arrival_queries)
+  # Whoever is asked here looks at the arrival in arrive/5. So the action lasts until then, also if
+  # its owner fails.
+  def arrival_queries(creature, input, arrival) do
+    turn = %{turn(creature, input) | arrival: arrival}
+    {next, queries, asked} = ask(creature, turn, :arrival_queries)
+    {%{next | action: creature.action}, queries, asked}
+  end
 
   defp ask(creature, turn, phase) do
     {creature, _, {queries, asked}} =
@@ -132,13 +137,15 @@ defmodule Wyram.Character.Runner do
 
     # Nobody else moved the creature while its action was in progress. If the owner failed, the
     # others do so after all.
-    if creature.action != nil and next.action == nil and failed?(next, creature.action.owner),
+    if owner_failed?(next, creature.action),
       do: propose(next, input, motion),
       else: {tick(next), turn.motion}
   end
 
-  defp failed?(creature, ability),
-    do: Enum.any?(creature.abilities, &(&1.ability == ability and &1.failed))
+  defp owner_failed?(_creature, nil), do: false
+
+  defp owner_failed?(creature, action),
+    do: Enum.any?(creature.abilities, &(&1.ability == action.owner and &1.failed))
 
   defp tick(%{action: nil} = creature), do: creature
 
@@ -155,12 +162,13 @@ defmodule Wyram.Character.Runner do
   def arrives?(creature, contact),
     do: not contact.unavailable and Enum.any?(creature.abilities, &is_map_key(&1.calls, :arrive))
 
-  # Says whether the abilities keep the arrival. If not, the creature needs the new sweep that is
-  # returned with it, or it stays where it was.
-  def arrive(creature, input, arrival, {from, by, radius, height}, answers) do
+  # Says whether the abilities `:keep` the arrival, want to `:stay` where the creature was, or have
+  # to look `:again` after the sweep that is returned. Only a place they keep can start or end an
+  # action.
+  def arrive(creature, input, arrival, {from, by, radius, height} = sweep, answers) do
     turn = %{turn(creature, input) | arrival: arrival}
 
-    {creature, turn, _} =
+    {next, turn, _} =
       run(creature, turn, :arrive, nil, answers, fn turn, next, _ ->
         cond do
           not (allowed?(turn, next) and destination?(next.destination)) -> :invalid
@@ -170,29 +178,39 @@ defmodule Wyram.Character.Runner do
         end
       end)
 
-    case turn.destination do
-      nil ->
-        {:keep, creature}
+    cond do
+      # The others have not seen this place yet.
+      owner_failed?(next, creature.action) ->
+        {:again, %{next | action: nil}, sweep}
 
-      :stay ->
-        {:stay, creature}
+      turn.destination == nil ->
+        {:keep, next}
 
-      place ->
+      turn.destination == :stay ->
+        {:stay, %{next | action: creature.action}}
+
+      true ->
         {velocity, by} =
-          Motion.redirect(creature.velocity, by, from, place, arrival, creature.body, @dt)
+          Motion.redirect(next.velocity, by, from, turn.destination, arrival, next.body, @dt)
 
-        {:redirect, %{creature | velocity: velocity}, {from, by, radius, height}}
+        {:again, %{next | action: creature.action, velocity: velocity},
+         {from, by, radius, height}}
     end
   end
 
   defp destination?(destination),
     do: destination in [nil, :stay] or Plain.vector?(destination)
 
-  # The creature at rest where it came from, and the contact for that. Whoever stood there before
-  # still stands.
+  # The creature at rest where it came from, and the sweep that finds out what is below it there.
   def stay(creature) do
     {%{creature | velocity: @still},
-     %Contact{position: creature.position, grounded: creature.grounded, impact: @still}}
+     {creature.position, @below, creature.radius, creature.height}}
+  end
+
+  # The contact of a creature that stayed. It still stands if it stood before and has ground.
+  def stayed(creature, result) do
+    grounded = creature.grounded and Contact.new(result, @below).grounded
+    %Contact{position: creature.position, grounded: grounded, impact: @still}
   end
 
   # The engine has decided the position. Abilities can change the velocity that is left, not where
@@ -302,8 +320,10 @@ defmodule Wyram.Character.Runner do
   defp runs?(%{failed: true}, _turn, _run), do: false
   defp runs?(entry, _turn, {phase, :all, _, _}), do: is_map_key(entry.calls, phase)
 
+  # An action that starts in move/1 takes the motion over. One that starts in arrive/1 doesn't hide
+  # the place from the others.
   defp runs?(entry, turn, {phase, nil, _, _}),
-    do: turn.action == nil and is_map_key(entry.calls, phase)
+    do: (turn.action == nil or phase == :arrive) and is_map_key(entry.calls, phase)
 
   defp runs?(entry, _turn, {phase, owner, _, _}),
     do: entry.ability == owner and is_map_key(entry.calls, phase)
@@ -353,8 +373,9 @@ defmodule Wyram.Character.Runner do
 
   defp attempt(turn, phase, value, accept) do
     case apply(turn.ability, phase, [turn]) do
-      # Most abilities have nothing to say in most steps.
-      ^turn ->
+      # Most abilities have nothing to say in most steps. Where questions are expected, returning
+      # the turn is a mistake.
+      ^turn when phase not in [:queries, :arrival_queries] ->
         :same
 
       next ->
@@ -373,13 +394,10 @@ defmodule Wyram.Character.Runner do
   end
 
   # Checks what every phase can change. Fields the engine only reads are never taken back.
-  defp allowed?(
-         turn,
-         %Turn{state: _, shown: shown, action: action, posture: _, motion: _, destination: _} =
-           next
-       )
-       when map_size(next) == @turn_size,
-       do: (shown == turn.shown or Plain.shown?(shown)) and action?(turn, action)
+  defp allowed?(turn, %Turn{} = next) do
+    Map.keys(next) == Map.keys(turn) and
+      (next.shown == turn.shown or Plain.shown?(next.shown)) and action?(turn, next.action)
+  end
 
   defp allowed?(_, _), do: false
 
