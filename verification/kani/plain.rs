@@ -239,7 +239,7 @@ fn any_biome() -> usize {
 }
 
 /// Any biomes and heights that `Generator::column` can give. That it keeps the underworld
-/// below the ground is part of `leaves_the_others` in `realms.rs`.
+/// below the ground is part of `Pair::same_underworld` in `realms.rs`.
 fn any_column(g: &Generator) -> Column {
     let (height, land) = (any_height(), any_biome());
     let water = g.settings.biomes[land].water;

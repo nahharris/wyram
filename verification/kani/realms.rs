@@ -30,6 +30,9 @@ struct Ghost {
     /// The choice of each realm and the climate that it was made in.
     choices: Cell<[Option<(usize, f64, [f64; 6])>; 4]>,
     lift: Cell<Option<(f64, f64, f64)>>,
+    /// The roof of the underworld, and the first ground with the offset that led to it.
+    roof: Cell<i32>,
+    ground: Cell<Option<(f64, i32)>>,
     shares: Cell<[f64; 4]>,
 }
 unsafe impl Sync for Ghost {}
@@ -45,6 +48,8 @@ static GHOST: Ghost = Ghost {
     noise: Cell::new([(0.0, None); 5]),
     choices: Cell::new([None; 4]),
     lift: Cell::new(None),
+    roof: Cell::new(0),
+    ground: Cell::new(None),
     shares: Cell::new([0.0; 4]),
 };
 
@@ -148,6 +153,58 @@ fn biomes_lift_the_ground_by_at_most_64() {
     assert!(moved >= -64.0 && moved <= 64.0, "lifted too far");
 }
 
+/// Any ground on the right side of the shore and above the underworld.
+fn may_be_ground(realms: &Realms, shaped: f64, roof: i32, ground: i32) -> bool {
+    let (low, high) = if shaped < 0.0 {
+        (realms.deepest_sea, -1)
+    } else {
+        (0, realms.highest_land)
+    };
+    low <= ground && ground <= high && roof < ground
+}
+
+/// Biomes may move the ground, but then it stays further above the underworld than any
+/// carver stays away from its top.
+fn may_be_moved(roof: i32, ground: i32, other: i32) -> bool {
+    ground == other || (roof <= ground - 32 && roof <= other - 32)
+}
+
+/// All that `known_ground` and `known_roof` allow.
+#[kani::proof]
+#[kani::stub(realms::lift, known_lift)]
+fn no_biome_moves_the_ground_to_the_underworld() {
+    let (_, _, _, realms) = any_heights();
+    let shaped = between(-FAR, FAR);
+    let roof = realms.roof(shaped, any_noise());
+    let ground = realms.ground(shaped, any_offset());
+    let other = realms.ground(shaped, any_offset());
+    assert!(roof >= -2_000_000 && roof < 0, "another depth");
+    assert!(may_be_ground(&realms, shaped, roof, ground), "another side");
+    assert!(may_be_moved(roof, ground, other), "too near");
+    kani::cover!(ground != other, "a ground that biomes move");
+}
+
+/// Any ground that the proof above allows, but the same for the same offset.
+fn known_ground(realms: &Realms, shaped: f64, offset: f64) -> i32 {
+    assert!(shaped == GHOST.shaped.get(), "the ground of another place");
+    let (roof, ground) = (GHOST.roof.get(), kani::any());
+    kani::assume(may_be_ground(realms, shaped, roof, ground));
+    match GHOST.ground.get() {
+        None => GHOST.ground.set(Some((offset, ground))),
+        Some((known, other)) => {
+            kani::assume(may_be_moved(roof, ground, other));
+            kani::assume(offset != known || ground == other);
+        }
+    }
+    ground
+}
+
+fn known_roof(_: &Realms, shaped: f64, uneven: f64) -> i32 {
+    assert!(shaped == GHOST.shaped.get(), "the roof of another place");
+    assert!(uneven == GHOST.uneven.get(), "another roof");
+    GHOST.roof.get()
+}
+
 fn biome(realm: Realm, [surface, soil, rock, water]: Ids) -> Biome {
     Biome {
         realm,
@@ -214,11 +271,7 @@ fn world(settings: &Settings, present: [bool; 4], changed: Option<[Ids; 3]>) -> 
 
 /// Whose blocks fill a height, or none for air between the realms.
 fn owner(g: &Generator, c: &Column, y: i32) -> Option<Realm> {
-    let land = if c.sea.is_some() {
-        Realm::Ocean
-    } else {
-        Realm::Surface
-    };
+    let land = land_of(c);
     if c.underworld.is_some_and(|(roof, _)| y <= roof) {
         Some(Realm::Underworld)
     } else if y <= c.height {
@@ -230,23 +283,67 @@ fn owner(g: &Generator, c: &Column, y: i32) -> Option<Realm> {
     }
 }
 
-/// The real `Generator::column` and `base` of both worlds, at any height. A block may
-/// only differ where one of the worlds has a block of the changed realm.
-fn leaves_the_others(changed: Realm) {
-    GHOST.changed.set(changed);
-    GHOST.biomes.set(kani::any());
-    GHOST.climate.set(kani::any());
-    kani::assume(GHOST.climate.get().iter().all(|v| !v.is_nan()));
-    GHOST.shaped.set(between(-FAR, FAR));
-    GHOST.uneven.set(any_noise());
-    GHOST.rift_width.set(between(0.0, 0.05));
-    GHOST
-        .noise
-        .set(std::array::from_fn(|_| (any_noise(), None)));
-    let (low, top) = kani::any();
-    kani::assume(low <= top);
-    GHOST.island.set(kani::any::<bool>().then_some((low, top)));
+fn land_of(c: &Column) -> Realm {
+    if c.sea.is_some() {
+        Realm::Ocean
+    } else {
+        Realm::Surface
+    }
+}
 
+/// Two worlds at the same place, and the realm that has other biomes in the second one.
+struct Pair {
+    changed: Realm,
+    one: Generator,
+    two: Generator,
+}
+
+impl Pair {
+    /// Whether both columns have the same biome of a realm, or any two of the changed one.
+    fn same(&self, realm: Realm, i: usize, j: usize) -> bool {
+        let (one, two) = (&self.one.realms, &self.two.realms);
+        let (one, two) = (&one[realm as usize], &two[realm as usize]);
+        let own = one.start <= i && i < one.end && two.start <= j && j < two.end;
+        own && (realm == self.changed || i - one.start == j - two.start)
+    }
+
+    /// The other land is the same, or only its ground has another height.
+    fn same_land(&self, a: &Column, b: &Column) -> bool {
+        let land = land_of(a);
+        let changes = land == self.changed || (a.height == b.height && a.sea == b.sea);
+        land == land_of(b) && self.same(land, a.land, b.land) && changes
+    }
+
+    /// The roof and the biome below it are the same. The roof lies below the ground, and
+    /// if the ground has moved, further than any carver stays away from its top.
+    fn same_underworld(&self, a: &Column, b: &Column) -> bool {
+        match (a.underworld, b.underworld) {
+            (None, None) => true,
+            (Some((roof, i)), Some((other, j))) => {
+                let far = roof <= a.height - 32 && roof <= b.height - 32;
+                roof == other
+                    && roof >= self.one.bounds().0
+                    && roof < a.height
+                    && (a.height == b.height || far)
+                    && self.same(Realm::Underworld, i, j)
+            }
+            _ => false,
+        }
+    }
+
+    fn same_island(&self, a: &Column, b: &Column) -> bool {
+        a.island == b.island
+            && a.skies.is_some() == a.island.is_some()
+            && match (a.skies, b.skies) {
+                (None, None) => true,
+                (Some(i), Some(j)) => self.same(Realm::Skies, i, j),
+                _ => false,
+            }
+    }
+}
+
+/// Any heights and any carver.
+fn any_settings() -> Settings {
     let (min_y, height, sea_level, realms) = any_heights();
     let carver = Carver {
         kind: kani::any(),
@@ -261,7 +358,7 @@ fn leaves_the_others(changed: Realm) {
         surface_buffer: kani::any(),
     };
     kani::assume(carver.surface_buffer >= 0 && carver.surface_buffer <= 32);
-    let settings = Settings {
+    Settings {
         min_y,
         height,
         sea_level,
@@ -270,74 +367,147 @@ fn leaves_the_others(changed: Realm) {
         islands: None,
         biomes: vec![],
         ..Settings::default()
-    };
+    }
+}
+
+/// Any two worlds of which one has other biomes in one realm.
+fn any_pair(changed: Realm) -> Pair {
+    GHOST.changed.set(changed);
+    GHOST.biomes.set(kani::any());
+    let settings = any_settings();
     let mut present: [bool; 4] = kani::any();
     // Without a biome, the surface takes the place of a realm. So one that has any keeps one.
     (present[0], present[changed as usize]) = (true, true);
     let one = world(&settings, present, None);
     let two = world(&settings, present, Some(kani::any()));
-
-    let p: [i32; 3] = kani::any();
-    kani::assume(valid_position(p));
-    let (low, high) = one.bounds();
-    kani::assume(low <= p[1] && p[1] <= high);
-    GHOST.place.set([f64::from(p[0]), 0.0, f64::from(p[2])]);
-    let (a, b) = (one.column(p[0], p[2]), two.column(p[0], p[2]));
-
-    let same = |realm: Realm, i: usize, j: usize| {
-        i - one.realms[realm as usize].start == j - two.realms[realm as usize].start
-    };
-    let sea = a.sea.is_some();
-    let land = if sea { Realm::Ocean } else { Realm::Surface };
-    assert!(sea == b.sea.is_some(), "another coast");
-    if changed != land {
-        assert!(a.height == b.height, "another ground");
-        assert!(a.sea == b.sea && same(land, a.land, b.land), "another land");
-    }
-    match (a.underworld, b.underworld) {
-        (Some((roof, i)), Some((other, j))) => {
-            assert!(roof == other, "another roof");
-            assert!(roof >= low && roof < a.height, "a roof above the ground");
-            let kept = changed == Realm::Underworld || same(Realm::Underworld, i, j);
-            assert!(kept, "another underworld");
-            kani::cover!(a.height != b.height, "another ground above the roof");
-        }
-        (one, other) => assert!(one.is_none() && other.is_none(), "another underworld"),
-    }
-    assert!(a.island == b.island, "another island");
-    if let (Some(i), Some(j)) = (a.skies, b.skies) {
-        let kept = changed == Realm::Skies || same(Realm::Skies, i, j);
-        assert!(kept, "other skies");
-    }
-    assert!(a.skies.is_some() == b.skies.is_some(), "other skies");
-
-    let (id, other) = (one.base(p, &a), two.base(p, &b));
-    kani::cover!(id != other, "a changed block");
-    kani::cover!(id == 0 && p[1] <= a.height, "a cave");
-    let changes = owner(&one, &a, p[1]) == Some(changed) || owner(&two, &b, p[1]) == Some(changed);
-    assert!(id == other || changes, "a block of another realm");
-    std::mem::forget((one, two, settings));
+    std::mem::forget(settings);
+    Pair { changed, one, two }
 }
 
-macro_rules! leaves_the_others {
+/// The same with a single biome in each realm. `Generator::base` reads no others than the
+/// three that a column names, so one of each realm stands for all of them.
+fn any_simple_pair() -> Pair {
+    let changed = any_realm();
+    let settings = any_settings();
+    let (ids, others): ([Ids; 4], Ids) = kani::any();
+    let world = |second: bool| {
+        let own = |i: usize| {
+            let other = second && i == changed as usize;
+            biome(Realm::ALL[i], if other { others } else { ids[i] })
+        };
+        Generator {
+            seed: 0,
+            settings: Settings {
+                biomes: vec![own(0), own(1), own(2), own(3)],
+                carvers: vec![settings.carvers[0].clone()],
+                islands: None,
+                ..settings
+            },
+            realms: [0..1, 1..2, 2..3, 3..4],
+        }
+    };
+    let (one, two) = (world(false), world(true));
+    std::mem::forget(settings);
+    Pair { changed, one, two }
+}
+
+/// The real `Generator::column` in both worlds.
+fn columns_of_the_others_stay(changed: Realm) {
+    GHOST.climate.set(kani::any());
+    kani::assume(GHOST.climate.get().iter().all(|v| !v.is_nan()));
+    GHOST.shaped.set(between(-FAR, FAR));
+    GHOST.uneven.set(any_noise());
+    GHOST
+        .noise
+        .set(std::array::from_fn(|_| (any_noise(), None)));
+    GHOST.island.set(kani::any());
+    let roof = kani::any();
+    kani::assume(roof >= -2_000_000 && roof < 0);
+    GHOST.roof.set(roof);
+    let pair = any_pair(changed);
+    let (x, z): (i32, i32) = kani::any();
+    kani::assume(valid_position([x, 0, z]));
+    GHOST.place.set([f64::from(x), 0.0, f64::from(z)]);
+    let (a, b) = (pair.one.column(x, z), pair.two.column(x, z));
+    assert!(pair.same_land(&a, &b), "another land");
+    assert!(pair.same_underworld(&a, &b), "another underworld");
+    assert!(pair.same_island(&a, &b), "another island");
+    let moves = matches!(changed, Realm::Surface | Realm::Ocean);
+    kani::cover!(
+        !moves || (a.underworld.is_some() && a.height != b.height),
+        "another ground above the same roof"
+    );
+    kani::cover!(
+        a.island.is_some() && a.sea.is_some(),
+        "an island in the sea"
+    );
+    std::mem::forget(pair);
+}
+
+macro_rules! columns_stay {
     ($name:ident, $realm:expr) => {
         #[kani::proof]
         #[kani::unwind(11)]
         #[kani::stub(Generator::land, known_land)]
         #[kani::stub(Generator::choose, known_choice)]
         #[kani::stub(settings::Islands::at, known_island)]
-        #[kani::stub(settings::Carver::rift_width, known_width)]
         #[kani::stub(noise::sample, known_noise)]
-        #[kani::stub(realms::lift, known_lift)]
+        #[kani::stub(realms::Realms::ground, known_ground)]
+        #[kani::stub(realms::Realms::roof, known_roof)]
         fn $name() {
-            leaves_the_others($realm);
+            columns_of_the_others_stay($realm);
         }
     };
 }
-leaves_the_others!(the_surface_leaves_the_others, Realm::Surface);
-leaves_the_others!(the_ocean_leaves_the_others, Realm::Ocean);
-leaves_the_others!(the_underworld_leaves_the_others, Realm::Underworld);
-leaves_the_others!(the_skies_leave_the_others, Realm::Skies);
+columns_stay!(the_surface_leaves_the_others, Realm::Surface);
+columns_stay!(the_ocean_leaves_the_others, Realm::Ocean);
+columns_stay!(the_underworld_leaves_the_others, Realm::Underworld);
+columns_stay!(the_skies_leave_the_others, Realm::Skies);
+
+fn free_column() -> Column {
+    Column {
+        height: kani::any(),
+        climate: [0.0; 6],
+        land: kani::any(),
+        sea: kani::any(),
+        underworld: kani::any(),
+        island: kani::any(),
+        skies: kani::any(),
+    }
+}
+
+/// The real `Generator::base` at any height of two columns that the proofs above allow. A
+/// block may only differ where one of the worlds has a block of the changed realm.
+#[kani::proof]
+#[kani::unwind(11)]
+#[kani::stub(settings::Carver::rift_width, known_width)]
+#[kani::stub(noise::sample, known_noise)]
+fn blocks_change_only_in_their_realm() {
+    GHOST.rift_width.set(between(0.0, 0.05));
+    GHOST
+        .noise
+        .set(std::array::from_fn(|_| (any_noise(), None)));
+    let pair = any_simple_pair();
+    let (one, two, changed) = (&pair.one, &pair.two, pair.changed);
+    let (a, b) = (free_column(), free_column());
+    let (low, high) = one.bounds();
+    // `Generator::column` keeps the ground within the world.
+    kani::assume(a.height >= low + 4 && a.height <= high - 2);
+    kani::assume(b.height >= low + 4 && b.height <= high - 2);
+    kani::assume(pair.same_land(&a, &b) && pair.same_underworld(&a, &b));
+    kani::assume(pair.same_island(&a, &b));
+    let p: [i32; 3] = kani::any();
+    kani::assume(valid_position(p) && low <= p[1] && p[1] <= high);
+
+    let (id, other) = (one.base(p, &a), two.base(p, &b));
+    kani::cover!(id != other, "a changed block");
+    kani::cover!(changed == Realm::Skies && id != other, "a changed island");
+    kani::cover!(id == 0 && p[1] <= a.height, "a cave");
+    let owners = (owner(one, &a, p[1]), owner(two, &b, p[1]));
+    let changes = owners.0 == Some(changed) || owners.1 == Some(changed);
+    assert!(id == other || changes, "a block of another realm");
+    std::mem::forget(pair);
+}
 
 fn free_noise(_: u64, _: Field, _: [f64; 3]) -> f64 {
     any_noise()
@@ -501,9 +671,12 @@ fn plain_weights(_: &Generator, biomes: &[Biome], _: [f64; 6]) -> Vec<f64> {
 }
 
 /// `Generator::air` hands the share of each realm to its own biomes. Those of the surface
-/// get the shares of an ocean or skies without any.
+/// get the shares of an ocean or skies without any. Whole numbers are enough to follow
+/// them, as only a share of 0 takes another way.
 fn shares_reach_their_biomes(present: [bool; 4]) {
-    GHOST.shares.set(std::array::from_fn(|_| between(0.0, 1.0)));
+    GHOST
+        .shares
+        .set(std::array::from_fn(|_| f64::from(kani::any::<u8>())));
     GHOST.uneven.set(any_noise());
     let mut biomes = Vec::with_capacity(8);
     let mut realms = [0..0, 0..0, 0..0, 0..0];
