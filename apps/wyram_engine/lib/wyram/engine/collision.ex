@@ -8,7 +8,8 @@ defmodule Wyram.Engine.Collision do
     keys = queries |> Enum.flat_map(&chunk_keys/1) |> Enum.uniq()
 
     if length(keys) <= 4096 and length(queries) <= 256 do
-      Native.sweep_bodies(World.get_chunks(keys), queries, PluginManager.noncolliding())
+      {noncolliding, surfaces} = PluginManager.collision()
+      Native.sweep_bodies(World.get_chunks(keys), queries, noncolliding, surfaces)
     else
       {:error, :oversized_character_batch}
     end

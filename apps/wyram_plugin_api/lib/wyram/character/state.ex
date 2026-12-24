@@ -6,7 +6,8 @@ defmodule Wyram.Character.State do
     Contact,
     Definition,
     Plain,
-    Runner
+    Runner,
+    Touch
   }
 
   @tick_ms 20
@@ -61,7 +62,8 @@ defmodule Wyram.Character.State do
           epoch: non_neg_integer()
         }
   @type query :: {vector(), vector(), number(), number()}
-  @type result :: {vector(), {boolean(), boolean(), boolean()}, boolean()}
+  @type touched :: {Touch.t() | nil, Touch.t() | nil, Touch.t() | nil}
+  @type result :: {vector(), {boolean(), boolean(), boolean()}, boolean(), touched()}
   @doc "A creature made of a body and abilities, in the order in which they run."
   @spec new(Body.t(), [Wyram.Ability.settings()], vector()) :: t()
   def new(%Body{} = body, abilities, position) do

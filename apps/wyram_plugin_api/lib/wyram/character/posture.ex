@@ -13,6 +13,6 @@ defmodule Wyram.Character.Posture do
     if wanted.height <= body.height or clear?(result), do: wanted, else: body
   end
 
-  defp clear?({_, {false, false, false}, false}), do: true
+  defp clear?({_, {false, false, false}, false, _}), do: true
   defp clear?(_), do: false
 end

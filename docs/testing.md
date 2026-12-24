@@ -70,4 +70,6 @@ World generation regression tests also cover optional feature foundation fill, p
 
 Jump tests cover the height of hops and full jumps with different gravities, late and early presses step by step, and the playground's gaps and walls. Client and actor tests check that a press shorter than a packet or a step still arrives.
 
+Surface tests run the real step on slippery floors and walls: starting, stopping, turning, floor slides, wall slides, sides that differ, and which block decides at a border. `scripts/test-surfaces.exs`, part of the Wyram smoke test, checks that Ice can be placed, that no biome uses it, and that a world saved before it existed keeps the number of every block.
+
 Flight tests cover switching on and off, held and repeated keys, input coalescing after a release, capability validation, normalized movement, posture/action arbitration, floor contact, hover clearance, walls, ceilings and unavailable terrain. Actor tests verify request consumption and teleport epoch isolation. The packaged Wyram smoke test exercises ascent and automatic landing against real packed voxel collision and confirms that a used request cannot restart flight and that a new one ends it.

@@ -62,7 +62,22 @@ In the air, steering uses 12 blocks/s². It can cut an ordinary jump short. Abov
 
 Speed ends at 30 blocks/second sideways and 40 falling. [flight-performance.md](flight-performance.md#world-loading-at-the-speed-caps) has the measurements behind these limits.
 
-All of this is one rule in `Wyram.Ability.Walk`. Everything the ground does to the speed goes through one step length there, so a surface with less grip can later scale all of it at once.
+All of this is one rule in `Wyram.Ability.Walk`. Everything the ground does to the speed goes through one step length there, so slippery ground scales all of it at once.
+
+### Slippery surfaces
+
+Each side of a block has a slipperiness from 0 to 1. Ordinary blocks have 0. What is left is the grip, and the ground works on the speed with only that part of its strength. [plugins.md](plugins.md#surfaces) shows how to give it to a block.
+
+Ice has 0.8, so a fifth of the grip is left:
+
+- Walking speed takes about 0.6 seconds to reach, and stopping from it takes about one block.
+- Stopping from a run takes nearly 9 blocks. Curves are wide.
+- A slide from a run goes about 40 blocks, five times as far as on stone.
+- Holding on to a wall of ice slows a fall to 10 blocks/second only, where stone gives 2.
+
+Jumping and steering in the air stay the same, so a jump is the way to turn or stop quickly. Top speeds don't change either.
+
+When a body touches several blocks at once, the one it covers the most of decides. You can place Ice, but no biome uses it.
 
 ### Sneaking
 
@@ -91,7 +106,7 @@ Release Space, request a lower posture, teleport, loss of landing support, block
 
 ### Floor sliding
 
-While running, press Shift to slide if grounded and already moving at least the ability's entry speed (default 6 blocks/second). Slide preserves the entry direction, shrinks to the approved crouched body, and loses speed to friction (default 6 blocks/second squared). It lasts until its speed has run out, at 2 blocks/second by default, and goes over into sneaking. So a faster slide goes further: about 6 blocks from a run and 33 from 20 blocks/second. Friction is lower than what running loses above its own speed, so sliding is the way to keep extra speed. Slow entry falls back to ordinary sneaking.
+While running, press Shift to slide if grounded and already moving at least the ability's entry speed (default 6 blocks/second). Slide preserves the entry direction, shrinks to the approved crouched body, and loses speed to friction (default 6 blocks/second squared, and less on [slippery ground](#slippery-surfaces)). It lasts until its speed has run out, at 2 blocks/second by default, and goes over into sneaking. So a faster slide goes further: about 8 blocks from a run and 33 from 20 blocks/second. Friction is lower than what running loses above its own speed, so sliding is the way to keep extra speed. Slow entry falls back to ordinary sneaking.
 
 Running and holding Shift in the air slides out of the landing with the speed of the flight. A jump out of a slide takes its speed along.
 
@@ -100,7 +115,7 @@ Letting go of running or Shift, jumping, crawling, climbing, wall contact, lost 
 
 ### Wall sliding
 
-While descending, hold Shift and push a movement direction into a wall to cap fall speed (default 2 blocks/second). Every fixed step needs a new push into the wall; prior contact cannot keep the character attached to a removed wall. Steering away, releasing Shift, requesting another action, lost contact, landing and unavailable terrain end the state. Ascending contact does not activate it. Space does not introduce a wall jump. Presentation follows the approved action.
+While descending, hold Shift and push a movement direction into a wall to cap fall speed (default 2 blocks/second, and faster on a [slippery wall](#slippery-surfaces)). Every fixed step needs a new push into the wall; prior contact cannot keep the character attached to a removed wall. Steering away, releasing Shift, requesting another action, lost contact, landing and unavailable terrain end the state. Ascending contact does not activate it. Space does not introduce a wall jump. Presentation follows the approved action.
 
 
 ### Four-direction rolling
@@ -143,7 +158,7 @@ Collision remains feet-space authority with the body's dimensions. Rig evaluatio
 Rust selects original procedural idle, walk, run, sneak, crawl, jump, fall, landing, climb, floor-slide, wall-slide and four-direction roll poses from accepted snapshots. Semantic roles retarget the same poses onto both original rigs. Quaternion blending softens state changes; epoch/model changes reset blending. Landing recovery is a short presentation-only pose. The arms open only in a fall that lasts longer than a jump. Unsupported modes or rigs without humanoid capability use a rest-pose fallback. Missing individual roles safely remain at rest. Bodies with knees have their own poses, in `native/crates/wyram_client/src/jointed.rs`; bodies with straight legs keep the poses in `animation.rs`.
 
 Gait phase integrates approved speed over authoritative sequence time with at most 40 ms extrapolation and freezes during stale snapshots. Stride length comes from the whole leg, from hip to sole. A straight leg swings with a linear backward stance stroke and an eased return. A leg with a knee is placed from the ground up: the foot stands flat, stays where it is while the body passes over it, rolls onto its toes and swings forward. A walk always has a foot on the ground, and a run leaps between steps. Slow characters take shorter steps. Above a full run the legs keep their pace of 4.4 strides a second. The leaps grow longer instead, and the body leans further forward. On a diagonal path the hips turn toward it. Speed changes retain continuous phase; only clip transitions blend for 120 ms, so fast steps are not filtered away. Rolls use approved elapsed time, duration and local direction. No animation translates a character root in gameplay; posed geometry remains anchored to approved feet, and only the leap of a run lifts it a little above them. Cuboids retain their lengths and right angles across poses; only rigid bone rotations and translations change posture. Roll rotation pivots around the body and follows the approved direction. Swimming/diving clips await fluid gameplay. Plugins add poses as data for what their abilities do; see [the plugin guide](plugins.md#write-your-own-pose). They travel once, with the models, and a snapshot names the one to show and how long it has been going on. The client falls back to the clips above. These are editable prototype animations, with visual polish still requiring playtesting.
-Wyram's newer moves are poses written as data, in `plugins/wyram/lib/poses.ex`. The first is the skid. It shows when a character brakes hard at a run: it lets go, pulls back or turns by more than about 65 degrees. The body leans away from the way it slides, so there is one pose for each side. It takes 0.06 seconds of braking to start, which hides short taps, and then lasts at least 0.16 seconds, or 0.34 when the character comes to a stop. `Wyram.Ability.Walk` decides when. It changes nothing about the movement.
+Wyram's newer moves are poses written as data, in `plugins/wyram/lib/poses.ex`. The first is the skid. It shows when a character brakes hard at a run: it lets go, pulls back or turns by more than about 65 degrees. The body leans away from the way it slides, so there is one pose for each side. It takes 0.06 seconds of braking to start, which hides short taps, and then lasts at least 0.16 seconds, or 0.34 when the character comes to a stop. `Wyram.Ability.Walk` decides when. It changes nothing about the movement. On ice the character brakes less, so a skid lasts longer.
 
 ### Cameras
 

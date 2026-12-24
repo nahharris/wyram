@@ -201,6 +201,8 @@ Up to its `walk_speed` a creature is precise. Above it, `Wyram.Ability.Walk` giv
 | `sharp_turn` | 30.0 degrees | Turns can be sharper before they cost speed |
 | `air_acceleration` | 12.0 | Stronger steering in the air. It never slows a creature that is faster than `run_speed` |
 
+Slippery ground scales all of the ground's settings at once. On a side with a slipperiness of 0.8 they have a fifth of their strength, so starting, stopping and turning take five times as long. See [surfaces](#surfaces).
+
 A light, nimble creature has high values for all of them. A heavy one that is hard to stop has a low `run_acceleration`, `run_deceleration` and `turn_acceleration`.
 
 Your own ability can give a creature any speed up to the limits of its body. `Walk` then lets it fade on the ground and keeps it in the air.
@@ -242,6 +244,17 @@ The ability listed earlier wins:
 An ability that raises or returns something invalid loses its own action, starts again with fresh state, and isn't called again in that step. Other abilities and creatures keep moving, and the log names the ability once. There is no time limit: a slow callback holds up every creature, so never wait or read files in one.
 
 `Turn.show/3` publishes a small piece of plain data for the client, such as a rope and its anchor, with or without an action. It arrives in the snapshot under `shown`, as a list of `kind` and `data`.
+
+A `Wyram.Character.Contact` also says which block was touched. `Contact.ground/1` gives the ground and `Contact.wall/1` the wall, each as a `Wyram.Character.Touch` with the `block`, its `side` and its `slipperiness`. `Touch.grip/1` is the part of the grip that is left, from 1.0 to 0.0. Multiply by it whatever your ability does by holding on to the terrain:
+
+```elixir
+def move(turn) do
+  grip = turn.contact |> Contact.ground() |> Touch.grip()
+  brake(turn, turn.settings.friction * grip * turn.dt)
+end
+```
+
+In `move/1`, `turn.contact` is what the creature touched in the step before. Answers of `Query.sweep/2` have the same fields, so an ability can ask about a wall before it uses it.
 
 Later versions add kinds of queries and fields of contacts. Make queries with the functions of `Wyram.Character.Query` and read contact fields by name, and your ability keeps working. See `Wyram.Ability` for the full contract.
 
@@ -401,7 +414,7 @@ end
 
 This creates `MyPlugin.Blocks.Amber`. Ordinary Elixir code calls `Amber.ref/0` to obtain a validated `Wyram.Block.Ref`; the persistent identity is `my_plugin:amber`. Numeric handles are assigned only by the engine. Templates have no persistent ID or placement reference. Registered blocks can also serve as templates.
 
-Duplicate capabilities fail compilation. `override: true` requires an existing capability from the same provider and replaces its complete configuration. Defaults fill missing geometry, collision, and material after authored composition; defaults are not override targets. The backend supports cube geometry, cube or explicitly absent collision, opaque/blended/emissive materials with a color or [drawings](#textures), and finite liquid states. Other shapes, general authored state schemas, and movement effects remain unsupported.
+Duplicate capabilities fail compilation. `override: true` requires an existing capability from the same provider and replaces its complete configuration. Defaults fill missing geometry, collision, and material after authored composition; defaults are not override targets. The backend supports cube geometry, cube or explicitly absent collision, opaque/blended/emissive materials with a color or [drawings](#textures), finite liquid states, and [slippery sides](#surfaces). Other shapes, general authored state schemas, and other movement effects remain unsupported.
 
 ## Textures
 
@@ -447,6 +460,38 @@ Blocks turn and mirror their drawings at random. Set `upright: true` for sides t
 Set `motion` to let drawings move, as those of liquids do. It is their speed in blocks per second, up to 3.875 in steps of an eighth. They fall down the sides, and churn on the top and the bottom. Liquid that stands still churns at a sixth of the speed. They move by whole pixels of the drawing and across the borders of blocks.
 
 A material can also have an `icon: %Wyram.Block.Icon{palette: ..., drawing: ...}`, the picture of the block in the inventory and the hotbar. Its drawing is sixteen lines of sixteen letters, and a dot leaves a pixel empty. Blocks without an icon show the drawing of their side.
+
+## Surfaces
+
+`Wyram.Capability.Surface` says how the sides of a block feel to a character that stands on them or slides along them.
+
+```elixir
+alias Wyram.Capability.Surface
+
+defblock Ice do
+  template MyPlugin.Blocks.Solid
+  capability %Surface{slipperiness: 0.8}
+end
+
+defblock WetStone do
+  template MyPlugin.Blocks.Solid
+  capability %Surface{slipperiness: %{top: 0.5, side: 0.2}}
+end
+```
+
+`slipperiness` goes from 0.0, full grip, to 1.0, no grip at all. Write one number for the whole block, or a map with the sides `top`, `bottom`, `north`, `south`, `east` and `west`. `side` stands for the four upright ones, and a single one of them wins over it. Sides you leave out have full grip, and so does a block without this capability.
+
+What a slippery side does:
+
+- On the ground, starting, stopping and turning take longer. With 0.8 they take five times as long.
+- A floor slide loses less speed, so it goes further. It still ends at its `exit_speed`.
+- A wall slide goes down faster. With 0.8 it is five times as fast, and with 1.0 the wall doesn't hold at all.
+
+Above about 0.9 a character can hardly start or stop. At 1.0 it can't walk at all, only jump.
+
+A character that touches several blocks at once feels the one it covers the most of. Of equal ones it is the one with the lowest x, then y, then z. So the edge of a rink changes the feel at one clear point.
+
+`override: true` replaces the whole capability, as with every other: sides of the template that the new one leaves out have full grip again.
 
 ## Liquids
 

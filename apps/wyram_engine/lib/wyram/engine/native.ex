@@ -1,6 +1,7 @@
 defmodule Wyram.Engine.Native do
   @moduledoc "Packed voxel operations implemented in Rust."
   use Rustler, otp_app: :wyram_engine, crate: :wyram_nif
+  alias Wyram.Engine.Surfaces
 
   # On Windows, Rustler misses changes in the crates that the NIF crate uses and keeps an old build.
   for file <-
@@ -45,12 +46,31 @@ defmodule Wyram.Engine.Native do
   def compare_write_blocks(_data, _edits), do: :erlang.nif_error(:nif_not_loaded)
   def liquid_positions(_data, _ids), do: :erlang.nif_error(:nif_not_loaded)
 
-  @spec sweep_bodies([{{integer(), integer(), integer()}, binary()}], [
-          Wyram.Character.State.query()
-        ]) ::
-          {:ok, [Wyram.Character.State.result()]} | {:error, String.t()}
-  def sweep_bodies(chunks, queries), do: sweep_bodies(chunks, queries, [])
-  def sweep_bodies(_chunks, _queries, _noncolliding), do: :erlang.nif_error(:nif_not_loaded)
+  @doc """
+  Moves bodies through packed chunks in one batch. `surfaces` says what the sides of blocks feel
+  like; see `Wyram.Engine.Surfaces`. Blocks that it leaves out have ordinary sides.
+  """
+  @spec sweep_bodies(
+          [{{integer(), integer(), integer()}, binary()}],
+          [Wyram.Character.State.query()],
+          [non_neg_integer()],
+          Surfaces.table()
+        ) :: {:ok, [Wyram.Character.State.result()]} | {:error, String.t()}
+  def sweep_bodies(chunks, queries, noncolliding \\ [], surfaces \\ %{}) do
+    with {:ok, results} <- sweep_packed(chunks, queries, noncolliding) do
+      {:ok,
+       Enum.map(results, fn {position, blocked, unavailable, {x, y, z}} ->
+         touched =
+           {Surfaces.touch(x, surfaces), Surfaces.touch(y, surfaces), Surfaces.touch(z, surfaces)}
+
+         {position, blocked, unavailable, touched}
+       end)}
+    end
+  end
+
+  @doc false
+  def sweep_packed(_chunks, _queries, _noncolliding), do: :erlang.nif_error(:nif_not_loaded)
+
   @doc "Requests 1 ms OS timers until the returned reference is garbage collected."
   @spec raise_timer_resolution() :: reference()
   def raise_timer_resolution, do: :erlang.nif_error(:nif_not_loaded)
