@@ -301,19 +301,39 @@ defmodule Wyram.Engine.CharacterBounceTest do
       assert Enum.all?(steps, &(&1.action == nil)), "#{height}"
     end
 
+    # Kicks up the wall reach four blocks, and don't make a bounce longer.
+    for height <- 4..6 do
+      steps = trace(low, %{look | forward: 1.0}, 60, wall.(height))
+      assert Enum.any?(steps, &match?(%{kind: :hang}, &1.action)) == (height == 4), "#{height}"
+    end
+
     # Bounces of up to 5.5 blocks. The hands are 1.9 above the feet.
-    for {height, reached} <- [{6, true}, {7, true}, {8, false}] do
+    for {height, reached} <- [{6, true}, {7, true}, {8, false}], forward <- [0.0, 1.0] do
       {steps, _} =
         Enum.map_reduce(1..170, %{low | position: {0.5, -6.4, 0.5}, grounded: false}, fn _,
                                                                                          body ->
           {_, up, _} = body.velocity
           near = up < 0 and height(body) + up * 0.06 < -8
-          next = step(body, %{@idle | jump: near or up > 0}, wall.(height))
+          next = step(body, %{@idle | jump: near or up > 0, forward: forward}, wall.(height))
           {next, next}
         end)
 
       assert Enum.any?(steps, &match?(%{kind: :hang}, &1.action)) == reached, "#{height}"
     end
+  end
+
+  test "the reach after a bounce counts from the bouncy ground, not from the one before the fall" do
+    # From 12 blocks above it the bounce brings the hands up to 8.2, and kicks would add another.
+    wall = room(%{top: 0.75}, fn {_, y, z} -> y < -8 or (z < 0 and y < 1) end)
+    start = %{falling(0) | position: {0.5, 4.0, 0.5}, grounded: true}
+    fallen = List.last(trace(start, @idle, 44, wall))
+    assert %{velocity: {_, up, _}, position: {_, y, _}} = fallen
+    assert up > 10 and y < 0
+    # Too late for a boost.
+    rising = List.last(trace(fallen, %{@idle | forward: 1.0}, 10, wall))
+    steps = trace(rising, %{@idle | forward: 1.0, jump: true}, 60, wall)
+    assert Enum.max(Enum.map(steps, &height/1)) > -2.0
+    assert Enum.all?(steps, &(&1.action == nil))
   end
 
   test "water takes the force out of a bounce, and a swimmer goes on swimming" do

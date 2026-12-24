@@ -12,10 +12,11 @@ defmodule Wyram.Ability.Hang do
 
   Holding forward and jump goes over the edge without stopping, and keeps most of the speed.
 
-  An edge can be `reach` blocks above the ground the jump started from. Nothing the creature does here
-  takes it higher, so leaping between two walls is no way up. One that something else carried higher
-  than that, such as a flight, can grab the edges it falls past. A bounce off the ground takes the
-  hands further: to whatever they touch at its highest point.
+  An edge can be `reach` blocks above the ground the jump started from. The hands have to get there: by
+  a jump, or higher up by a `Wyram.Ability.Scramble`. Nothing the creature does here takes it higher,
+  so leaping between two walls is no way up. One that something else carried higher than that, such as
+  a flight, can grab the edges it falls past. A bounce off the ground takes the hands further: to
+  whatever they touch at its highest point.
 
   The body of the creature decides where it hangs. The hands reach up to `arms` above the feet, as a
   part of the standing height. The edge is `grip` above the feet while it hangs, as a part of the
@@ -37,7 +38,7 @@ defmodule Wyram.Ability.Hang do
   """
   use Wyram.Ability,
     settings: [
-      reach: {3, {:number, 0.5, 8}},
+      reach: {4, {:number, 0.5, 8}},
       arms: {1.05, {:number, 0.5, 2.0}},
       grip: {0.95, {:number, 0.3, 1.5}},
       side_speed: {1.8, {:number, 0.01, 100.0}},
@@ -196,25 +197,19 @@ defmodule Wyram.Ability.Hang do
     %{next | state: %{next.state | jump: input.jump, forward: input.forward > 0}}
   end
 
-  defp ground(%{creature: %{position: {_, y, _}, grounded: true}}), do: y
-
-  defp ground(%{state: %{bounced: true}, creature: creature, settings: settings} = turn) do
-    {{_, y, _}, {_, up, _}} = {creature.position, creature.velocity}
-    highest = y + up * up / (2 * creature.body.gravity)
-    max(if(thrown?(turn), do: y, else: turn.state.ground), highest + arms(turn) - settings.reach)
+  defp ground(%{state: state, settings: %{reach: reach}} = turn) do
+    ground = Edge.ground(turn, state.ground, reach)
+    if state.bounced, do: max(ground, highest(turn) + arms(turn) - reach), else: ground
   end
 
-  defp ground(%{creature: %{position: {_, y, _}}, state: state, settings: settings}),
-    do: max(state.ground || y, y - settings.reach)
+  # How high the feet get in this flight.
+  defp highest(%{creature: %{position: {_, y, _}, velocity: {_, up, _}, body: body}}),
+    do: y + up * up / (2 * body.gravity)
 
   defp bounced?(%{creature: %{velocity: {_, up, _}, body: body}} = turn),
     do:
       up > 0 and body.gravity > 0 and
-        (thrown?(turn) or (turn.state.bounced and turn.action == nil))
-
-  # A jump leaves the ground before the step touches it, so only a bounce meets it on the way up.
-  defp thrown?(%{creature: %{grounded: grounded, velocity: {_, up, _}}, contact: contact}),
-    do: up > 0 and not grounded and contact != nil and contact.grounded
+        (Edge.thrown?(turn) or (turn.state.bounced and turn.action == nil))
 
   defp left(%{creature: %{grounded: true}}), do: nil
   defp left(%{state: state}), do: state.left

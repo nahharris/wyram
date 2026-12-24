@@ -41,8 +41,8 @@ defmodule Wyram.Engine.CharacterFeelTest do
     assert Enum.any?(history, &(Map.get(State.snapshot(&1), :transition) == :landing))
   end
 
-  test "holding Space and a direction goes over edges two and three blocks high, and no others" do
-    for height <- [2, 3] do
+  test "holding Space and a direction goes over edges two to four blocks high, and no others" do
+    for height <- [2, 3, 4] do
       ground = collision(height)
       body = %{TestCreature.new({0.5, 0.0, 0.5}) | grounded: true}
       input = %{Input.idle() | jump: true, right: 1.0}
@@ -64,7 +64,7 @@ defmodule Wyram.Engine.CharacterFeelTest do
     input = %{Input.idle() | jump: true, right: 1.0}
     history = Enum.scan(1..60, body, fn _, b -> step(b, input, collision(0)) end)
     refute Enum.any?(history, &(&1.mode == :hang))
-    tall = Enum.reduce(1..80, body, fn _, b -> step(b, input, collision(4)) end)
+    tall = Enum.reduce(1..110, body, fn _, b -> step(b, input, collision(5)) end)
     assert_in_delta elem(tall.position, 1), 0.0, 1.0e-8
   end
 

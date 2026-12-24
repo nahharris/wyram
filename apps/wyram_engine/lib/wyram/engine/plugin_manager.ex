@@ -35,6 +35,7 @@ defmodule Wyram.Engine.PluginManager do
     Wyram.Ability.Jump,
     Wyram.Ability.Land,
     Wyram.Ability.Roll,
+    Wyram.Ability.Scramble,
     Wyram.Ability.Slide,
     Wyram.Ability.Sneak,
     Wyram.Ability.Swim,

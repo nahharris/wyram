@@ -17,7 +17,7 @@ Walking, Ctrl-running and Space-jumping already exist. Their tuning was hard-cod
 | Sneaking | Implemented; reduced height, slow movement, safe ledges | [#12](https://github.com/nahharris/wyram/issues/12) |
 | Prone crawling | Implemented through shared posture clearance | [#13](https://github.com/nahharris/wyram/issues/13) |
 | Guaranteed one-block jumping | Collision-backed clearance and landing verified across render schedules | [#14](https://github.com/nahharris/wyram/issues/14) |
-| Hanging from edges and going over them, up to three blocks | Implemented; see [Hanging from edges](#hanging-from-edges) | [#15](https://github.com/nahharris/wyram/issues/15) |
+| Hanging from edges and going over them, up to four blocks with a scramble | Implemented; see [Hanging from edges](#hanging-from-edges) and [Scrambling](#scrambling) | [#15](https://github.com/nahharris/wyram/issues/15) |
 | Floor sliding | Implemented with crouched momentum and swept interruption | [#16](https://github.com/nahharris/wyram/issues/16) |
 | Wall sliding | Implemented with fresh deliberate contact and a descent cap | [#17](https://github.com/nahharris/wyram/issues/17) |
 | Swimming and diving | [Implemented](#swimming-and-diving) as an ability, for every liquid. The [view inside liquids](lighting.md#water) follows the camera in every mode. Leaping and climbing out are separate work. | [#18](https://github.com/nahharris/wyram/issues/18), [#110](https://github.com/nahharris/wyram/issues/110) |
@@ -30,7 +30,7 @@ The requested second-person camera is implemented as a front-facing external vie
 
 ## Bodies and abilities
 
-Creatures are made of a body plus abilities ([ADR 0001](adr/0001-creatures-are-bodies-plus-abilities.md)). `Wyram.Ability` is the public contract. Every move is an ability on it: walking with running, jumping, sneaking, crawling, sliding, rolling, wall sliding, hanging from edges and flying. The engine knows none of them by name, and a creature can only do what it has an ability for. `Wyram.Character.Step` gathers the terrain questions of all creatures into one batch, runs the abilities, and resolves all bodies in one more batch. Abilities that need it can then look at where their creature would end up and refuse or correct that; the engine sweeps every correction. An ability listed earlier wins over a later one, and an action's owner wins over everyone.
+Creatures are made of a body plus abilities ([ADR 0001](adr/0001-creatures-are-bodies-plus-abilities.md)). `Wyram.Ability` is the public contract. Every move is an ability on it: walking with running, jumping, sneaking, crawling, sliding, rolling, wall sliding, scrambling, hanging from edges and flying. The engine knows none of them by name, and a creature can only do what it has an ability for. `Wyram.Character.Step` gathers the terrain questions of all creatures into one batch, runs the abilities, and resolves all bodies in one more batch. Abilities that need it can then look at where their creature would end up and refuse or correct that; the engine sweeps every correction. An ability listed earlier wins over a later one, and an action's owner wins over everyone.
 
 ## Shared locomotion policy
 
@@ -56,7 +56,7 @@ Walking is precise. Up to 5 blocks/second a creature starts at 40 blocks/s² and
 - Running builds up to 10 blocks/second in about 0.6 seconds. Hold Ctrl, or tap W and hold it at the second press within 0.3 seconds, which lasts until W is released and leaves the hand free for Shift. Taps while sneaking do not count.
 - Letting go or pulling back brakes at 25 blocks/s². A full stop from a run takes about 0.3 seconds and less than two blocks.
 - A creature turns with 40 blocks/s² to the side, so faster means a wider curve. Up to 30 degrees away from its direction a turn costs nothing. A sharper one brakes as well. A quarter turn at full speed costs about a third of it, and going from W to W and D together costs nothing you notice.
-- Speed above 10 is extra. It comes from a fall, a slide and later a swing or a bounce. While you keep going, the ground takes away 8 blocks/s², so 20 blocks/second fade to a run in about 1.3 seconds.
+- Speed above 10 is extra. It comes from a fall, a slide, a bounce and later a swing. While you keep going, the ground takes away 8 blocks/s², so 20 blocks/second fade to a run in about 1.3 seconds.
 
 In the air, steering uses 12 blocks/s². It can cut an ordinary jump short. Above running speed it only turns the flight and never slows it down. Pressing Shift in the air costs no speed either.
 
@@ -74,6 +74,7 @@ Ice has 0.8, so a fifth of the grip is left:
 - Stopping from a run takes nearly 9 blocks. Curves are wide.
 - A slide from a run goes about 40 blocks, five times as far as on stone.
 - Holding on to a wall of ice slows a fall to 10 blocks/second only, where stone gives 2.
+- A wall of ice can't be [scrambled](#scrambling) up.
 
 Jumping and steering in the air stay the same, so a jump is the way to turn or stop quickly. Top speeds don't change either.
 
@@ -96,7 +97,7 @@ Each side of a block also has a bounciness from 0 to 0.9. A side gives back that
 
 A bounce is never a heavy landing. It costs no speed for running and needs no roll. A wall only throws back and never up, so two bouncy walls are no way to climb.
 
-A bounce can carry the hands to an edge that a jump never reaches. After one, the edges in reach are those the hands touch at the highest point of the flight.
+A bounce can carry the hands to an edge that a jump never reaches. After one, the edges in reach are those the hands touch at the highest point of the flight. [Kicks up a wall](#scrambling) add nothing to that. They still end 4 blocks above the ground, and bouncy ground counts as ground.
 
 You can place both blocks, but no biome uses them.
 
@@ -131,11 +132,23 @@ Jump at an edge and the character grabs it. That works while moving toward the w
 
 Pulling up takes a new press, so W may stay held from the approach. Holding W and Space goes over the edge in one motion that never stops, and keeps 80% of the speed.
 
-An edge can be 3 blocks above the ground the jump started from. This reach doesn't grow in the air: a leap never lifts the feet above the edge it left, and the next edge counts from the same ground. So two facing walls without edges are no way up.
+A jump alone brings the hands to an edge 3 blocks up, and a [scramble](#scrambling) to one 4 blocks up. The reach is measured from the ground the jump started from, and doesn't grow in the air: a leap never lifts the feet above the edge it left, and the next edge counts from the same ground. So two facing walls without edges are no way up.
 
 Moving along an edge stops at its end, at a corner, and where something is in the way of the body. The hands only need one block, so a wall one block thick or a single column will do. A roof right on top of a wall leaves no edge. Under a roof one block higher, a character that is too tall to crouch there still hangs, and can look for a better place. If the block under one hand is removed, the character shifts to the other one, and without any block it falls. Opening a menu keeps the hold. Terrain that isn't loaded ends it.
 
 The body faces the wall and the head follows the look. The eyes are a little above the edge, so the player sees what is on top. The hang is one ability, `Wyram.Ability.Hang`, and its poses are data of the Wyram plugin.
+
+### Scrambling
+
+Hold W toward a wall and Space, and a few quick kicks carry the character on when its jump gets slow. The hands reach an edge 4 blocks up that way. With both keys held it goes over that edge in one motion, as it does over lower ones. It needs no timing: jumping next to the wall works, and so does jumping up to about 2 blocks away from it while walking and nearly 4 while running.
+
+An edge that the jump reaches is grabbed directly, without kicks. Letting go of W or Space ends the scramble. So do an edge, a ceiling and Left Shift. The kicks last 0.3 seconds, and only standing on the ground brings them back.
+
+Five blocks are always out of reach. The kicks end when the hands are 4 blocks above the ground the jump started from, and that ground counts until the character stands on another one. A run-up, more presses in the air, a leap from a hang or a second wall don't change that. There is no wall jump and no stamina.
+
+The kicks need grip. On a [slippery wall](#slippery-surfaces) they are weaker, so the scramble is shorter: at a slipperiness of 0.4 it rises about 0.9 blocks above the jump instead of 1.3. On Ice the feet slip and the character doesn't get higher than its jump.
+
+The scramble is its own ability, `Wyram.Ability.Scramble`, so a creature can hang without scrambling, like the companion. It only goes up and ends at an edge. The hang then grabs that edge as it does after a jump.
 
 ### Floor sliding
 
