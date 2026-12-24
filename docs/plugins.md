@@ -30,6 +30,7 @@ defmodule Forest do
   catalog Forest.Shaping
   catalog Forest.Profiles
   catalog Forest.Models
+  catalog Forest.Poses
   catalog Forest.Characters
   catalog Forest.WorldGen
 
@@ -101,6 +102,7 @@ The API exports formatter rules. A plugin's `.formatter.exs` can use them with:
 | `:shaping` | `defshaping` | `Wyram.WorldGen.Terrain` landscape tuning |
 | `:profile` | `defprofile` | `Wyram.Character.Profile` |
 | `:model` | `defmodel` | `Wyram.Character.Model` |
+| `:pose` | `defpose` | `Wyram.Character.Pose` |
 | `:character` | `defcharacter` | A model with a body and abilities, or with a profile |
 | `:worldgen` | `defworldgen` | `Wyram.WorldGen.Config` |
 
@@ -248,13 +250,16 @@ defmodule TestCreature.Cling do
   end
 
   # Crawl where the player steers, without gravity. Press against the ceiling, and let the engine
-  # stop the body there.
+  # stop the body there. Show the pose the creature has for this.
   @impl true
   def move(turn) do
     if Turn.acting?(turn) do
       {x, z} = direction(turn.input)
       speed = turn.settings.speed
-      Turn.move(turn, velocity: {x * speed, 1.0, z * speed}, gravity: 0.0, mode: :cling)
+
+      turn
+      |> Turn.move(velocity: {x * speed, 1.0, z * speed}, gravity: 0.0, mode: :cling)
+      |> Turn.pose(:cling)
     else
       turn
     end
@@ -294,6 +299,7 @@ defcharacter Gecko do
   %{
     model: TestCreature.Models.Lizard,
     body: %Wyram.Character.Body{radius: 0.3, postures: %{stand: {0.6, 0.45}}},
+    poses: %{cling: TestCreature.Poses.Cling},
     abilities: [
       %TestCreature.Cling{},
       %Wyram.Ability.Jump{speed: 11.0},
@@ -303,6 +309,8 @@ defcharacter Gecko do
 end
 ```
 
+The `poses` say how the gecko looks when an ability asks for one. [Write your own pose](#write-your-own-pose) explains them.
+
 `Cling` comes first, so it can take over from the others. While it isn't acting, `Jump` and `Walk` move the gecko.
 
 How it works, in the order you would write it:
@@ -310,7 +318,7 @@ How it works, in the order you would write it:
 1. **Settings.** Write each as `name: {default, rule}`. A rule is `{:number, min, max}`, `{:integer, min, max}`, `:boolean` or `{:one_of, values}`. A wrong value fails the build. For a rule about several settings together, write `check/1` and return `:ok` or `{:error, message}`.
 2. **Ask.** `queries/1` returns a map of questions. `Query.sweep/2` asks how far the body can move, and `Query.support/1` whether it would stand on something. Each answer is a `Wyram.Character.Contact` under the same key in `turn.answers`. Check `unavailable`: when it is true, the terrain there isn't loaded.
 3. **Decide.** `update/1` reads `turn.input` and the answers. `Turn.start/3` starts the action and `Turn.stop/1` ends it. The engine can end it too, so ask `Turn.acting?/1` instead of remembering it. To remember something else, declare `state: %{...}` next to `settings:` and change `turn.state`.
-4. **Move.** `move/1` proposes a velocity in blocks per second with `Turn.move/2`. Never compute a position. `Cling` presses upward and the engine stops the body at the ceiling, and at walls.
+4. **Move.** `move/1` proposes a velocity in blocks per second with `Turn.move/2`. Never compute a position. `Cling` presses upward and the engine stops the body at the ceiling, and at walls. `Turn.pose/3` names the pose to show; see [below](#write-your-own-pose).
 5. **Look at the arrival.** You only need this for a rule about where the creature ends up. `arrival_queries/1` asks about `turn.arrival.position`, and `arrive/1` refuses the place with `Turn.stay/1` or corrects it with `Turn.redirect/2`. This is why a gecko never crawls off the end of its ceiling.
 6. **React.** `settle/1` runs last. `turn.contact` says what the creature touched, for example to bounce. `Cling` doesn't need it.
 
@@ -321,7 +329,7 @@ Every callback is optional, and all except the two that ask questions return the
 Things to know:
 
 - A creature can use abilities of its own plugin, of a direct plugin dependency and of Wyram.
-- The client doesn't know the action and mode of a new ability yet, so it uses its standard poses. A creature off the ground looks like it is jumping or falling.
+- The client doesn't know the action and mode of a new ability, so without a [pose](#write-your-own-pose) it uses its standard ones. A creature off the ground looks like it is jumping or falling.
 - If the ability fails in the game, look for its name in the log. The creature goes on with its other abilities.
 - An installed plugin is checked in two steps. Everything except the settings of its own abilities is checked before any of its code is loaded. Then its modules are loaded, and each ability checks its settings. If one is wrong, the modules are unloaded and the game doesn't start.
 
@@ -458,6 +466,10 @@ Profiles validate movement tuning and body dimensions. Game configurations allow
 
 Flight is the `Wyram.Ability.Fly` ability, 12 blocks/s with an acceleration of 40 blocks/s^2 by default. A profile adds it with `fly_enabled`. Wyram enables it for the player and leaves the companion grounded. Native input detects two separate Space presses within 300 ms and sends a monotonic `flight_request` counter, retained when controls are released so pose coalescing cannot lose the gesture. The shared Elixir owner consumes each request once within the current teleport epoch and approves flight only for creatures with the ability. Space rises, Left Shift descends, and the combined direction is normalized to the configured speed. Flight uses the normal batched voxel collision sweeps; downward contact or a stationary foot support probe restores walking. Walls and ceilings keep the character flying. Flight goes on while controls are released or terrain is missing. Teleports reset flight and the request counter.
 
+The engine sends models and poses in a client initialization batch and character snapshots carry model IDs and approved movement state. Native animation retargets semantic roles. Character physics remains independent of presentation, and no game plugin imports engine internals.
+
+Valid saved logical IDs retain their numeric handles when new content is added. Invalid, duplicate, unknown, or exhausted mappings are never reinterpreted. Saves also retain the plugin release versions they need; see [world compatibility](world-generation.md#persistence-and-inspection). The remaining capability phases are tracked in [plugin-framework-plan.md](plugin-framework-plan.md).
+
 ### Body roles
 
 A bone's role tells the client which part of the body it is, so one set of animations fits every creature. The name of the bone is up to you. A role can be used once per model.
@@ -483,6 +495,99 @@ Every role is optional, and a bone without a role has `role: ""`. A missing part
 
 Characters look toward negative Z, so the left arm and leg are at negative X. Build the model standing upright with straight arms and legs, and let the boxes overlap a little at each joint, so that no gap opens when it bends. The length of the whole leg sets the length of a step. Give the model the `"humanoid"` capability, or it stays in its resting pose.
 
-The engine sends models in a client initialization batch and character snapshots carry model IDs and approved movement state. Native animation retargets semantic roles. Character physics remains independent of presentation, and no game plugin imports engine internals.
+### Write your own pose
 
-Valid saved logical IDs retain their numeric handles when new content is added. Invalid, duplicate, unknown, or exhausted mappings are never reinterpreted. Saves also retain the plugin release versions they need; see [world compatibility](world-generation.md#persistence-and-inspection). The remaining capability phases are tracked in [plugin-framework-plan.md](plugin-framework-plan.md).
+A pose says how the joints of a body turn over time. It is data: the client draws it, and it never changes what a creature can do. This one belongs to the ability [above](#write-your-own-ability). It lets a gecko walk upside down below a ceiling:
+
+```elixir
+defmodule TestCreature.Poses do
+  @moduledoc false
+  use Wyram.Plugin.Catalog, kind: :pose
+
+  # Upside down below a ceiling. The legs that hold on move back as evenly as the body moves
+  # forward, and the other two reach ahead meanwhile.
+  defpose Cling do
+    %{
+      loop: :blocks_forward,
+      length: 0.46,
+      touching: :ceiling,
+      look: :none,
+      frames: [
+        {0.0, %{root: {0, 180}, left_arm: {30, 30}, right_leg: {30, 30}, head: {15, 0, -8}}},
+        {0.1,
+         %{left_arm: {20, 30}, right_leg: {20, 30}, right_arm: {-30, 30}, left_leg: {-30, 30}}},
+        {0.3, %{right_arm: {0, 60}, left_leg: {0, 60}}},
+        {0.5,
+         %{
+           left_arm: {-20, 30},
+           right_leg: {-20, 30},
+           right_arm: {30, 30},
+           left_leg: {30, 30},
+           head: {15, 0, 8}
+         }},
+        {0.6,
+         %{left_arm: {-30, 30}, right_leg: {-30, 30}, right_arm: {20, 30}, left_leg: {20, 30}}},
+        {0.8, %{left_arm: {0, 60}, right_leg: {0, 60}}}
+      ]
+    }
+  end
+end
+```
+
+Three things connect it:
+
+1. `catalog TestCreature.Poses` in the plugin's entrypoint.
+2. The ability asks for a name in every step in which it wants the pose: `Turn.pose(turn, :cling)`.
+3. The creature says which pose it has for that name: `poses: %{cling: TestCreature.Poses.Cling}`.
+
+So one ability works for every creature, and each creature can look different. If a creature has no pose for a name, or its body has none of the joints in it, the client shows the standard pose for its movement. Joints that a body doesn't have are left out. An arm or leg in one piece points halfway between its upper and its lower part, so write a pose for a body with elbows and knees and it works for simple bodies too.
+
+**Frames.** A frame is `{part, joints}`. `part` goes from 0 at the start to 1 at the end. The joints are the [roles](#body-roles) of the model, and each goes smoothly from one frame that lists it to the next one that does. List a joint only where it matters. It never goes past an angle you wrote. Two equal angles in a row hold it still, and evenly spaced ones move it evenly. A joint that no frame lists rests. A single frame is a pose that holds still. In a loop the last frame leads back to the first, so there is no frame at 1.
+
+**Angles.** They are `{forward, out, turn}` in degrees, from -360 to 360, and start at the standing body with its arms down. `{forward, out}` or only `forward` will do. Each is seen from the part the joint hangs from: when the torso leans, the arms and the head lean along.
+
+| Angle | Arms and legs | `root`, `hips`, `torso`, `head` |
+| --- | --- | --- |
+| `forward` | Forward and up. 90 points ahead, 180 straight up | Lean forward |
+| `out` | Away from the body, on both sides | Lean to the right |
+| `turn` | Around its own length, outward | Turn to the right |
+
+An elbow bends with a positive `forward`, and a knee with a negative one. A positive foot lifts its toes. `root` turns the whole body around its middle: `root: 90` lies on its front with the head ahead, and `root: {0, 180}` is upside down.
+
+**Fields.** Only `frames` is required.
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `loop` | `nil` | `nil` plays once and holds the end. `:seconds` repeats over time. `:blocks` repeats over the way the creature moves, in any direction. `:blocks_forward` and `:blocks_right` count only that direction, and run backward when the creature goes the other way |
+| `length` | 1.0 | How long it takes once in seconds, or for the `:blocks` loops how far the creature moves in it. From 0.02 to 60. Blocks count at the size of the model: a creature twice as tall as its model takes steps twice as long |
+| `touching` | `:ground` | Where the body is held. `:ground` puts its lowest part on the ground. `:feet` does too, and keeps the feet where they stand while the body moves over them. `:ceiling` puts the highest part at the top of the creature's height, for a ceiling or for hanging by the hands. `:nothing` keeps the middle of the body in the middle of its height, for the air and for water |
+| `look` | `:head` | What follows the player's look up and down, on top of the angles: the `:head`, as far as its neck turns, the whole `:body`, or `:none` |
+| `blend` | 0.12 | Seconds in which the body changes into this pose and out of it, from 0.05 to 2 |
+
+**Time.** `Turn.pose/3` starts a pose when its name is new, and the pose goes on while the ability asks for the same name. There are three ways to use it:
+
+```elixir
+# As long as it hangs. A held pose or a loop; ask in every step.
+Turn.pose(turn, :hang)
+
+# Once, for this long, also after the action is over. Ask in one step. A pose without a loop is
+# stretched to fill the time. Asking like this again starts it from the beginning.
+Turn.pose(turn, :pull_up, seconds: 0.4)
+
+# Another pose for each part of an action. The client blends between them.
+Turn.pose(turn, if(elem(turn.creature.velocity, 1) > 0, do: :leap, else: :dive))
+```
+
+`Turn.pose(turn, nil)` ends one early. During an action only the ability that owns it chooses the pose. Otherwise the first ability in the creature's list that asks for one does.
+
+**Feet that don't slip.** A foot or hand that holds on has to move back as fast as the body moves forward.
+
+- Use a loop over blocks, so that the pose stops when the creature stops.
+- Turn the leg evenly while it holds: the frames at which it touches and lifts, and one shortly after and before with evenly spaced angles. In `Cling` the left arm holds from 0.0 to 0.6 with 30, 20, -20 and -30 degrees, which is 100 degrees for each whole round. Then it swings back with `out` at 60, clear of the ceiling.
+- Find the `length` from the step. The gecko's paw is 0.28 blocks from its shoulder, seen from the side. From 30 to -30 degrees it goes 0.28 blocks. It does that in 0.6 of the loop, so the loop is 0.28 / 0.6 = 0.46 blocks long.
+
+**Other examples.** A soft landing plays once: `touching: :feet`, `length: 0.45`, legs at `{0.3, %{left_leg: 75, left_lower_leg: -115, left_foot: 40, ...}}`, and everything back to 0 at 1.0. A foot stays flat when the angles of its leg add up to 0. A dive along the look is one frame with `root: 90` and both arms at 172, with `look: :body` and `touching: :nothing`.
+
+**Limits.** A pose has 1 to 24 frames, a creature up to 64 names, and a game up to 128 poses. The build checks all fields and names the frame and the joint that are wrong. The client checks them again; it leaves out a pose it can't use and says why in its output. The standard animations of Wyram are not poses, and can't be changed from a plugin. A creature whose model doesn't have the `"humanoid"` capability gets no standard animation, but it shows its poses.
+
+To look at your poses without starting the game, [draw them](testing.md#animation-coverage). `Wyram.Character.Pose` has the same reference in short.
