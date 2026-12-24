@@ -1,0 +1,21 @@
+# Proves any commit without a pull request: push it to a branch below proofs/.
+name: Proofs
+
+on:
+  push:
+    branches: ['proofs/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: proofs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  proofs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+      - uses: ./.github/actions/prove
