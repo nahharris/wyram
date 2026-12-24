@@ -1,6 +1,6 @@
 # The living world: design of steps 0 to 2
 
-Status: draft, waiting for Hannah's approval. Open: which Crownback anatomy (see [Crownbacks](#crownbacks)), whether the underworld is one connected place, whether caverns open around large remains, and the sea of clouds. Sentences that start with *Author's call* were not discussed with her. Words in bold on first use are defined in the [glossary](../../../GLOSSARY.md).
+Status: draft, waiting for Hannah's approval. The drawings of the Crownbacks are approved on their own before step 2 starts. Sentences that start with *Author's call* were not discussed with her. Words in bold on first use are defined in the [glossary](../../../GLOSSARY.md).
 
 ## Why
 
@@ -99,14 +99,16 @@ The numbers may move once we have walked them. The underworld runs below everyth
 | Underworld | Crystal dark | dark rock, blue crystals that glow, rooms up to 60 blocks high |
 | Skies | High meadows | thin grassy islands, waterfalls that end in mist |
 
-- **Thin things under water**, such as kelp, must not stand in a cube of air. *Author's call:* the engine derives a wet variant of a block, as it already derives the levels of flowing water. The mesher draws water around it, and swimming and light treat its place as water. One place still holds one block number, so chunks and saves stay as they are.
+- **Submerged blocks.** Every block that does not fill its place, such as kelp, can stand in any liquid. Placing one into a liquid source submerges it, and removing it leaves the liquid. The liquid keeps flowing out of that place, and drawing, light and swimming treat the place as liquid too. *Author's call:* the engine derives one variant of the block for each liquid, as it already derives the levels of flowing water. One place still holds one block number, so chunks and saves stay as they are. That lava sets such blocks on fire may come later.
+- **The underworld is not one connected maze,** just as land is not. Some caves join up through passages. Many caverns are sealed, and the largest are worth digging for. *Author's call:* the rock gives hints near a sealed cavern, such as crystals that become more frequent toward it, so that digging follows a trail and not only luck.
 - Wide chasms and cave mouths lead from the surface into the underworld on foot. The skies can only be reached by flying until step 3.
-- Clouds lie below the islands, so that the skies float above a sea of clouds. Clouds then have to cover the land below them when seen from above.
+- **Clouds have several heights**, as in real life, and islands float below, between and above them. *Author's call:* three to start with: heavy rain clouds near 400, scattered ones near 650, thin veils near 950. The weather decides how much of each there is, so that a cloudy day gives the islands a sea of clouds below them. Clouds cover what lies behind them, whether one looks up or down, and passing through one is like fog.
+- **It only rains below the rain clouds.** Above them the sky is dry while a storm goes on underneath. Lightning sometimes strikes upward from the top of a storm.
 - The player starts on dry land in any surface biome. No remains are placed on purpose.
 
 ### Done when
 
-One can walk from woodland to desert, down a chasm into the crystal dark, look into the kelp forest, and fly up to the islands, and each looks like a place of its own.
+One can walk from woodland to desert, down a chasm into the crystal dark, dig along a trail of crystals into a sealed cavern, look into the kelp forest, and fly up through the clouds to the islands while it rains below, and each looks like a place of its own.
 
 ## Step 2: roots, branches and first remains
 
@@ -158,11 +160,21 @@ Trees live longer than animals, so those of a generation are half a step better 
 - Remains in the generator get a setting for **wear**, which eats into the surface and breaks off thin ends. G1 has much, G3 none.
 - Average distances to start with: 3,000 blocks between G1 pieces, 1,300 between G2 skeletons, 500 between G3 finds. *Author's call:* these are typical distances between neighbors on the map, counted for each realm on its own, so remains deep below do not use up those on the surface. All lineages share them, so later lineages make remains more varied and not more frequent. Trees have distances of their own. Homes of a lineage have more of its remains, other places a few strays.
 - Remains may stand on land, on the floor of the sea and of caverns, on islands, or lie inside rock.
+- **Halls below ground.** Most large remains in the underworld lie in a hall that opens around them, or stick out into a cave. Some are buried completely.
 - Ordinary trees also get roots and branches.
 
 ### Crownbacks
 
-Tough, dense bone. Four legs, a broad skull, a crown of horns. At home in deserts and the underworld. Three anatomies are being drawn; Hannah picks one, and its approved sheet goes to `docs/game-design/art`. The skeletons follow that sheet: same bones, same counts, same proportions in every generation, so that a single G1 bone can be recognized.
+Tough, dense bone. At home in deserts and the underworld. Marks of the whole lineage:
+
+- four legs and a broad skull,
+- small horns that point backward, like a crown at the back of the head, which gives them their name,
+- plates of bone on shoulders and back,
+- bare hide without fur.
+
+A lineage has many **breeds**, which gives the game diversity. The Crownbacks start with three: a grazer with towering shoulders, a low digger with claws and a heavy tail, and a tall browser with a long neck. Step 2 starts with the grazer in all three generations. The other two follow within the step once that one looks right.
+
+The approved drawings and tables go to `docs/game-design/art`. The skeletons follow them: same bones, same counts, same proportions in every generation, so that a single G1 bone, horn or plate can be recognized. Loose plates lie around the remains.
 
 The horned test skeleton is removed.
 

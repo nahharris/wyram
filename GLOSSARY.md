@@ -12,6 +12,10 @@ _Avoid_: Giant, titan
 One of the four families of **Colossi**, known by its anatomy and by what its bone is good for. Most of its **Remains** lie in its home country, and strays lie elsewhere.
 _Avoid_: Species, race (races belong to **Dwarves**)
 
+**Breed**:
+A kind of body within a **Lineage**, such as a grazer or a digger among the Crownbacks. All breeds of a lineage share its marks.
+_Avoid_: Species, variant
+
 **Generation**:
 An age of the past, counted from the oldest. Each one left smaller and better preserved **Remains** of **Colossi** and trees than the one before.
 _Avoid_: Tier, era
@@ -46,6 +50,10 @@ Thin wood that grows out of the logs of a tree. Roots hold on to ground and bone
 **Tag**:
 A name for what a block is, such as soil or log, by which other blocks know what to hold on to.
 _Avoid_: Property, category
+
+**Submerged**:
+Sharing its place with a liquid, as a kelp stalk or a thin root in water does. Blocks that fill their whole place cannot be submerged.
+_Avoid_: Waterlogged (any liquid will do)
 
 **Dwarf**:
 A sentient **Creature**. The player is one.
