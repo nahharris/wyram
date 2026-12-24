@@ -498,6 +498,52 @@ defmodule Wyram.Engine.PluginCatalogTest do
              PluginCatalog.build([with_content(package, [content, content])])
   end
 
+  test "a creature can use abilities of its own plugin and of direct dependencies only" do
+    ability = "Elixir.Reef.Abilities.Drift"
+    drift = %{__struct__: String.to_atom(ability), speed: 1.0}
+    reef = package("reef", [block("reef", "coral", {1, 2, 3})], []) |> with_owned_module(ability)
+
+    model = %{
+      id: "game:fish",
+      plugin_id: "game",
+      local_id: "fish",
+      kind: :model,
+      module: "Elixir.Forest.Models.Fish",
+      data: %{Model.fallback() | id: "game:fish"},
+      references: []
+    }
+
+    fish = %{
+      model
+      | kind: :character,
+        module: "Elixir.Forest.Characters.Fish",
+        data: %Definition{id: "game:fish", model: "game:fish", body: %Body{}, abilities: [drift]},
+        references: [Map.take(model, [:id, :plugin_id, :kind, :module])]
+    }
+
+    game = fn dependencies ->
+      [model, fish]
+      |> Enum.reduce(
+        package("game", [block("game", "grass", {1, 2, 3})], dependencies, game_config("game")),
+        &with_owned_module(&2, &1.module)
+      )
+      |> with_content([fish, model])
+      |> put_in(
+        [:catalog, :dependency_interfaces],
+        Map.new(dependencies, &{&1, fingerprint(reef.catalog.interface)})
+      )
+    end
+
+    assert {:ok, _} = PluginCatalog.build([reef, game.(["reef"])])
+    assert {:error, :invalid_content_catalog} = PluginCatalog.build([reef, game.([])])
+
+    # The module isn't loaded here, so nobody can say that the settings are right.
+    assert {:error, {:invalid_ability, message}} =
+             PluginCatalog.check_abilities([reef, game.(["reef"])])
+
+    assert message =~ "game:fish: Reef.Abilities.Drift is not an ability"
+  end
+
   test "a creature of built-in abilities is registered, and changed settings are rejected" do
     package = package("game", [block("game", "grass", {1, 2, 3})], [], game_config("game"))
 
