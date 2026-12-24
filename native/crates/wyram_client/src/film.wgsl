@@ -43,6 +43,8 @@ fn noise(pixel: vec2<f32>) -> f32 {
   }
   fog /= total;
   open /= total;
+  // Nothing around is as far away as this pixel. It could be a gap that shows the sky.
+  if total < 0.01 { fog.a = min(fog.a, textureLoad(corners, pixel / 2, 0).g); }
   light = light * mix(0.42, 1.0, open * open) * fog.a + fog.rgb;
   var color = curve(light * mood.x);
   // Eyes lose color in the dark, but not where something shines.

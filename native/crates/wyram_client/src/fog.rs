@@ -3,7 +3,7 @@
 use crate::light;
 
 const FOG: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
-const CORNERS: wgpu::TextureFormat = wgpu::TextureFormat::R8Unorm;
+const CORNERS: wgpu::TextureFormat = wgpu::TextureFormat::Rg8Unorm;
 
 /// What the film needs of a pass for a picture of one size.
 pub struct Views {

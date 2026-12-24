@@ -81,6 +81,8 @@ Loaded chunks and tiles can differ in height by a few blocks. Extra faces inside
 
 Clear water at the top of a chunk either ends there or goes on in the chunk above. Such a chunk is drawn once the one above is loaded. Until then distant terrain stays, also at the upper edge of the ball.
 
+The finest tiles also tell how high the ground is, so that caves stay dark although the rock above them is not loaded. See [lighting.md](lighting.md#underground).
+
 Distant faces name their block and direction like those of loaded chunks, and both read colors and drawings from the same tables.
 
 Fog hides the edge of the distant terrain. It follows the nearest column in which nothing is drawn yet and never covers the loaded chunks. Depth is reversed and has no far limit, which keeps it precise at every distance.
