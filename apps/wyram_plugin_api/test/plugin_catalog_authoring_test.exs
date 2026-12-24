@@ -328,6 +328,8 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
            ["Wyram.Ability.Walk", "no setting :wlak_speed", ":walk_speed"]},
           {"walk_speed: 3.0", "walk_speed: 9.5",
            ["Wyram.Ability.Walk", "run_speed must be at least walk_speed"]},
+          {"%Wyram.Ability.Jump{}", "%Wyram.Ability.Slide{entry_speed: 2.0}",
+           ["Wyram.Ability.Slide", "entry_speed must be more than exit_speed"]},
           {"%Forest.Glide{}", "%Forest.Glide{fall_speed: \"slow\"}",
            ["Forest.Glide", "fall_speed must be a number from 0.1 to 25.0, got \"slow\""]},
           {"radius: 0.375", "radius: 9", ["Wyram.Character.Body", "radius must be a number"]},

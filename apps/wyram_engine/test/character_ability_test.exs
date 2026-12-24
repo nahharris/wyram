@@ -304,7 +304,7 @@ defmodule Wyram.Engine.CharacterAbilityTest do
       assert walking.grounded
       assert_in_delta elem(walking.velocity, 2), -5.0, 1.0e-9
 
-      running = advance(walker, %{forward | running: true}, ground(), 25)
+      running = advance(walker, %{forward | running: true}, ground(), 40)
       assert running.mode == :run
       assert_in_delta elem(running.velocity, 2), -9.0, 1.0e-9
 

@@ -14,7 +14,7 @@ defmodule Wyram.Character.Body do
     radius: {0.28, {:number, 0.1, 2.0}},
     gravity: {36.0, {:number, 0.0, 100.0}},
     max_speed: {30.0, {:number, 0.01, 100.0}},
-    max_fall_speed: {25.0, {:number, 0.01, 100.0}}
+    max_fall_speed: {40.0, {:number, 0.01, 100.0}}
   ]
 
   defstruct Enum.map(@rules, fn {name, {default, _}} -> {name, default} end) ++
