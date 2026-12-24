@@ -14,6 +14,8 @@ defmodule Wyram.Bench.WorldRun do
   @seed 2026
   @place {896.5, 768.5}
   @start 120
+  # The game starts here, too far away to share any terrain with the place.
+  @away {4992.5, 768.5}
   @climb 96
   @sideways 144
   @rings 3
@@ -27,7 +29,7 @@ defmodule Wyram.Bench.WorldRun do
   @spread [
     {"started_ms", 0.25, 100},
     {"first_frame_ms", 0.50, 2_000},
-    {"total_ms", 0.50, 2_000},
+    {"startup.drawn_ms", 0.50, 2_000},
     {"undrawn_ms", 0.25, 50},
     {"drawn_ms", 0.15, 300},
     {"memory_mb", 0.05, 20},
@@ -61,8 +63,17 @@ defmodule Wyram.Bench.WorldRun do
   @spec route({integer(), integer()}) :: map()
   def route({_low, high}) do
     {x, z} = @place
+    {away_x, away_z} = @away
     top = min(@start + @climb, high - 8)
-    %{x: x, z: z, start: min(@start, top - 32), top: top, sideways: @sideways}
+
+    %{
+      away: %{x: away_x, z: away_z},
+      x: x,
+      z: z,
+      start: min(@start, top - 32),
+      top: top,
+      sideways: @sideways
+    }
   end
 
   @doc """
@@ -88,22 +99,31 @@ defmodule Wyram.Bench.WorldRun do
   @doc "Whether a frame showed everything around the player as it should be."
   def finished?(frame), do: frame["waiting_columns"] == 0 and near_finished?(frame)
 
+  @doc "Whether a frame shows the column where the flight begins."
+  def arrived?(frame) do
+    {x, z} = @place
+    frame["column"] == [floor(x / 16), floor(z / 16)]
+  end
+
   defp near_finished?(frame),
     do:
       frame["waiting_near_columns"] == 0 and frame["dirty_chunks"] == 0 and
         frame["in_flight"] == 0
 
-  # Opening the window takes a different time in each run, so loading counts from the
-  # first frame. The engine cannot get far ahead meanwhile, because little is buffered.
+  defp phase("startup", frames, from) do
+    [
+      {"first_frame_ms", hd(frames)["at_ms"] - from},
+      {"drawn_ms", first("startup", frames, &finished?/1) - from}
+    ]
+  end
+
   defp phase("loading", frames, from) do
-    opened = hd(frames)["at_ms"]
-    drawn = first("loading", frames, &finished?/1)
+    # The first frames after the teleport still show the old place.
+    frames = Enum.filter(frames, &arrived?/1)
 
     [
-      {"first_frame_ms", opened - from},
-      {"near_drawn_ms", first("loading", frames, &near_finished?/1) - opened},
-      {"drawn_ms", drawn - opened},
-      {"total_ms", drawn - from}
+      {"near_drawn_ms", first("loading", frames, &near_finished?/1) - from},
+      {"drawn_ms", first("loading", frames, &finished?/1) - from}
     ]
   end
 

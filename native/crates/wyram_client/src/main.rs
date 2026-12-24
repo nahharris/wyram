@@ -1491,6 +1491,7 @@ impl ApplicationHandler<UserEvent> for Game {
                         loaded_chunks: self.world.chunk_count(),
                         dirty_chunks: self.world.dirty_count(),
                         in_flight: self.meshing.in_flight(),
+                        column: distant::column(view.position),
                         undrawn_columns: unfinished.map(|columns| columns.undrawn),
                         waiting_columns: unfinished.map(|columns| columns.waiting),
                         waiting_near_columns: unfinished.map(|columns| columns.near),

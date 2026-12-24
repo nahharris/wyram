@@ -43,6 +43,8 @@ pub struct FrameSample {
     pub loaded_chunks: usize,
     pub dirty_chunks: usize,
     pub in_flight: usize,
+    /// Chunk column of the eye, around which columns are counted.
+    pub column: [i32; 2],
     /// Chunk columns in view with a place that nothing draws. Unknown before the first view.
     pub undrawn_columns: Option<usize>,
     /// Those, and columns that still show coarser terrain than meant for their distance.

@@ -31,12 +31,13 @@ defmodule Wyram.Bench.WorldRoute do
     started = now()
     bounds = World.generation().bounds
     route = WorldRun.route(bounds)
-    :ok = ClientPort.teleport(route.x, route.start, route.z, 0.0, @pitch)
+    move(route.away.x, route.start, route.away.z)
     :ok = Sky.set_weather("clear")
     ids = [System.pid(), client_pid()]
-    Process.put(:flight, {Characters.snapshot().epoch, 1_000_000})
-
-    wait_until_drawn(capture, "loading")
+    wait_until_drawn(capture, "startup")
+    loading = now()
+    move(route.x, route.start, route.z)
+    wait_until_drawn(capture, "loading", &WorldRun.arrived?/1)
     loaded = usage(ids)
     rest = now()
     hover_until(rest + @rest_ms)
@@ -58,7 +59,8 @@ defmodule Wyram.Bench.WorldRoute do
     wait_for_exit(client, now() + 10_000)
 
     marks = [
-      {"loading", launched},
+      {"startup", launched},
+      {"loading", loading},
       {"rest", rest},
       {"up", up},
       {"down", down},
@@ -73,7 +75,7 @@ defmodule Wyram.Bench.WorldRoute do
     metrics =
       WorldRun.summary(frames, marks)
       |> Map.merge(memory(loaded, done))
-      |> Map.put("loading.engine_started_ms", started - launched)
+      |> Map.put("startup.engine_started_ms", started - launched)
 
     others = %{loading: others_percent(before, loaded), flight: others_percent(loaded, done)}
     other_games = Enum.any?([before, loaded, done], &(&1["other_games"] > 0))
@@ -107,28 +109,33 @@ defmodule Wyram.Bench.WorldRoute do
     report(result, others, output, capture)
   end
 
+  defp move(x, y, z) do
+    :ok = ClientPort.teleport(x, y, z, 0.0, @pitch)
+    Process.put(:flight, {Characters.snapshot().epoch, 1_000_000})
+  end
+
   defp now, do: System.system_time(:microsecond) / 1000
 
   # The player hovers meanwhile, because gravity never waits.
-  defp wait_until_drawn(capture, phase) do
-    wait_until_drawn(capture, phase, now())
+  defp wait_until_drawn(capture, phase, right? \\ fn _ -> true end) do
+    wait_until_drawn(capture, phase, right?, now())
   end
 
-  defp wait_until_drawn(capture, phase, since) do
+  defp wait_until_drawn(capture, phase, right?, since) do
     steer(%{})
     Process.sleep(@tick)
     frame = last_frame(capture)
 
     cond do
       # Older frames may still show the previous phase.
-      frame && frame["at_ms"] >= since && WorldRun.finished?(frame) ->
+      frame && frame["at_ms"] >= since && right?.(frame) && WorldRun.finished?(frame) ->
         :ok
 
       now() > since + @patience_ms ->
         raise "#{phase} never finished; last frame: #{inspect(frame)}"
 
       true ->
-        wait_until_drawn(capture, phase, since)
+        wait_until_drawn(capture, phase, right?, since)
     end
   end
 

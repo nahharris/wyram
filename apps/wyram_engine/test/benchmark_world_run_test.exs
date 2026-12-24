@@ -16,30 +16,41 @@ defmodule Wyram.Engine.BenchmarkWorldRunTest do
         "undrawn_columns" => 0,
         "waiting_columns" => 0,
         "waiting_near_columns" => 0,
-        "dropped_samples" => 0
+        "dropped_samples" => 0,
+        "column" => [56, 48]
       },
       Map.new(options, fn {key, value} -> {to_string(key), value} end)
     )
   end
 
-  test "loading counts from the first frame and ends once every column has its own terrain and no mesh is outstanding" do
+  test "starting ends once every column has its own terrain and no mesh is outstanding" do
     frames = [
       frame(1_300, undrawn_columns: nil, waiting_columns: nil, waiting_near_columns: nil),
       frame(1_400, undrawn_columns: 9, waiting_columns: 30, waiting_near_columns: 5),
-      frame(1_500, waiting_columns: 12, waiting_near_columns: 2),
-      frame(1_600, waiting_columns: 7),
+      frame(1_500, waiting_columns: 12),
+      frame(1_600, dirty_chunks: 3),
       frame(1_700, in_flight: 1),
       frame(1_800),
       frame(1_900, waiting_columns: 4),
       frame(2_500)
     ]
 
-    metrics = WorldRun.summary(frames, [{"loading", 1_000}, {"rest", 2_000}, {"end", 3_000}])
+    metrics = WorldRun.summary(frames, [{"startup", 1_000}, {"rest", 2_000}, {"end", 3_000}])
+    assert metrics["startup.first_frame_ms"] == 300
+    assert metrics["startup.drawn_ms"] == 800
+  end
 
-    assert metrics["loading.first_frame_ms"] == 300
-    assert metrics["loading.near_drawn_ms"] == 300
-    assert metrics["loading.drawn_ms"] == 500
-    assert metrics["loading.total_ms"] == 800
+  test "loading counts from the teleport and ignores frames of the old place" do
+    frames = [
+      frame(1_010, column: [900, 900]),
+      frame(1_020, waiting_columns: 90, waiting_near_columns: 40),
+      frame(1_600, waiting_columns: 50),
+      frame(1_900)
+    ]
+
+    metrics = WorldRun.summary(frames, [{"loading", 1_000}, {"end", 2_000}])
+    assert metrics["loading.near_drawn_ms"] == 600
+    assert metrics["loading.drawn_ms"] == 900
   end
 
   test "each phase reports its own frame times and what was missing" do

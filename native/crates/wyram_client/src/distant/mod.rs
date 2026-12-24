@@ -249,7 +249,7 @@ impl Distant {
 }
 
 /// The chunk column that holds a point.
-fn column(point: Vec3) -> [i32; 2] {
+pub fn column(point: Vec3) -> [i32; 2] {
     [point.x, point.z].map(|v| (v.floor() as i32).div_euclid(16))
 }
 
