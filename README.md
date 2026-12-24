@@ -34,6 +34,10 @@ Nearby terrain uses a full-height circle with radius 11 chunks by default. Coars
 
 The [gameplay roadmap](docs/gameplay-plan.md) tracks reusable character movement, models, animations and cameras. Walk/run policy and movement tuning live in the public Elixir character profile; a shared fixed-step Elixir owner now controls position and grounded jumping through batched swept collision, providing the foundation for additional traversal. The game includes two original reusable rigs, state-driven animations, and F5 first/third/front camera switching. External mouse-wheel zoom keeps the character head as the edit origin. Use isolated worktrees and PRs targeting the protected main branch for changes.
 
+## Formal verification
+
+Run `mise run verify` to check Lean proofs, including Elixir implementations translated by Lynx, TLA+ models and Rust Kani harnesses. Windows uses WSL. See the [proof guide](verification/README.md) for prerequisites and the [verification skill](.agents/skills/verify-wyram/SKILL.md) for the claims checked before shipping.
+
 ## Plugins
 
 `plugins/wyram` is the default game. `plugins/example` is a separate package adding an amber block. To build the example, run `mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/pack-plugin.ps1 example`, then copy `dist/example.wyrplug` into the game-data `plugins` directory and restart.

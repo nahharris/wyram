@@ -1,0 +1,11 @@
+[package]
+name = "wyram-verification"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+wyram_core = { path = "../../native/crates/wyram_core" }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
