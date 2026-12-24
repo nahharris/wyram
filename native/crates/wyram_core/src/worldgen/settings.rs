@@ -344,7 +344,7 @@ impl Settings {
 }
 fn valid_features(features: &[Feature]) -> bool {
     features.iter().enumerate().all(|(index, f)| {
-        f.kind <= 2
+        f.kind <= 3
             && (0..=64).contains(&f.support_depth)
             && f.block > 0
             && f.accent > 0

@@ -118,6 +118,7 @@ fn layers_change_only_at_their_borders() {
         deep: kani::any(),
         ground: any_ground(ground),
         bands: &[],
+        exposed: kani::any(),
         island: island.map(|(bottom, top)| (bottom, any_ground(top))),
         water: kani::any(),
     };

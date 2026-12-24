@@ -7,9 +7,16 @@ fn smooth(value: f64) -> f64 {
 /// Two levels in one field give broad benches with smaller buttes above them.
 /// A narrow interval of the field makes the scarp. The summit is level even
 /// where the old ground slopes. Leave the coast and mixed margins alone.
-pub fn mesas(seed: u64, p: [f64; 3], field: Field, summit: i32, ground: i32, weight: f64) -> i32 {
+pub fn mesas(
+    seed: u64,
+    p: [f64; 3],
+    field: Field,
+    summit: i32,
+    ground: i32,
+    weight: f64,
+) -> (i32, bool) {
     if ground <= 0 || ground >= summit || weight <= 0.65 {
-        return ground;
+        return (ground, false);
     }
     let n = noise::sample(seed, field, p);
     let bench = smooth((n - 0.49) / 0.038);
@@ -18,7 +25,8 @@ pub fn mesas(seed: u64, p: [f64; 3], field: Field, summit: i32, ground: i32, wei
     let strength = inland * smooth((weight - 0.65) / 0.25);
     let ledge = (summit * 2 / 3).max(ground);
     let rise = f64::from(ledge - ground) * bench + f64::from(summit - ledge) * crown;
-    ground + (strength * rise).round() as i32
+    let top = ground + (strength * rise).round() as i32;
+    (top, top != ground && top != ledge && top != summit)
 }
 
 pub fn height(g: &Generator, p: [f64; 3], broad: f64, inland: f64, erosion: f64) -> f64 {

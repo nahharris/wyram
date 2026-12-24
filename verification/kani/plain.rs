@@ -255,6 +255,7 @@ fn any_column(g: &Generator) -> Column {
     kani::assume(above_sea || rock != Some(water));
     Column {
         height,
+        exposed: kani::any(),
         climate: [0.0; 6],
         land,
         sea: kani::any::<bool>().then_some(water),

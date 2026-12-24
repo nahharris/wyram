@@ -29,6 +29,8 @@ const ELEVATION_SPAN: f64 = 512.0;
 #[derive(Debug)]
 pub struct Column {
     pub height: i32,
+    /// A cliff between mesa ledges, where rock reaches the surface.
+    pub exposed: bool,
     pub climate: [f64; 6],
     /// The biome of the ground, from the surface or the ocean. Biomes count in the order
     /// of `Generator::settings`.
@@ -141,12 +143,13 @@ impl Generator {
         let realm = if in_sea { Realm::Ocean } else { Realm::Surface };
         let (land, offset, weight) = self.pick(realm, || climate, p);
         let (low, high) = self.bounds();
-        let mut ground = self.settings.realms.ground(shaped, offset);
-        if let Some((field, summit)) = self.settings.biomes[land].mesas {
-            ground = terrain::mesas(self.seed, p, field, summit, ground, weight)
-                .min(self.settings.realms.highest_land);
-        }
-        let height = self.settings.sea_level + ground;
+        let ground = self.settings.realms.ground(shaped, offset);
+        let (height, exposed) = self.settings.biomes[land]
+            .mesas
+            .map_or((ground, false), |(field, summit)| {
+                terrain::mesas(self.seed, p, field, summit, ground, weight)
+            });
+        let height = self.settings.sea_level + height.min(self.settings.realms.highest_land);
         let roof = self.roof(shaped, fields[5]);
         let island = self
             .settings
@@ -156,6 +159,7 @@ impl Generator {
         let own = |realm| move || self.own_climate(realm, p);
         Column {
             height: height.clamp(low + 4, high - 2),
+            exposed,
             climate,
             land,
             sea: in_sea.then(|| self.settings.biomes[land].water),
@@ -359,6 +363,7 @@ impl Generator {
             deep,
             ground: floor,
             bands: &land.bands,
+            exposed: column.exposed,
             island: island.map(|((low, top), skies)| (low, ground(top, biome(skies)))),
             water: land.water,
         }

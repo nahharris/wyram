@@ -39,12 +39,21 @@ pub struct Layers<'a> {
     pub ground: Ground,
     /// First height and block of each bed above the base rock, in ascending order.
     pub bands: &'a [(i32, u16)],
+    pub exposed: bool,
     /// A floating island and its lowest block. The ground hides what lies below its top.
     pub island: Option<(i32, Ground)>,
     pub water: u16,
 }
 
 impl Layers<'_> {
+    pub(super) fn rock_top(&self) -> i32 {
+        if self.exposed {
+            self.ground.top
+        } else {
+            self.ground.top - SOIL_DEPTH
+        }
+    }
+
     /// Material at this world height and the last height before it can change.
     pub(super) fn bed(&self, y: i32) -> (u16, i32) {
         let i = self.bands.partition_point(|&(start, _)| start <= y);
@@ -68,7 +77,7 @@ impl Layers<'_> {
         if y <= self.roof {
             return Some((self.deep, Some(self.ground.top)));
         }
-        if y <= self.ground.top - SOIL_DEPTH && !self.bands.is_empty() {
+        if y <= self.rock_top() {
             return Some((self.bed(y).0, Some(self.ground.top)));
         }
         let ground = if y <= self.ground.top {
@@ -93,7 +102,7 @@ impl Layers<'_> {
             .map_or((ground, ground), |(bottom, ground)| (bottom, ground.top));
         [
             self.roof,
-            ground - SOIL_DEPTH,
+            self.rock_top(),
             ground - 1,
             ground,
             bottom - 1,
@@ -119,7 +128,7 @@ impl Layers<'_> {
     pub fn next_top(&self, floors: [i32; 2], y: i32) -> i32 {
         let above = |next: i32, top: &i32| if *top > y { next.min(*top) } else { next };
         let top = self.tops().iter().chain(&floors).fold(self.bounds.1, above);
-        if !self.bands.is_empty() && y >= self.roof && y < self.ground.top - SOIL_DEPTH {
+        if !self.bands.is_empty() && y >= self.roof && y < self.rock_top() {
             top.min(self.bed(y + 1).1)
         } else {
             top

@@ -122,6 +122,7 @@ The realm decides which fields a biome needs:
 | `water` | only used without ocean biomes | fills the sea | no | no |
 | `climate` | all axes | all axes | temperature, humidity | temperature, humidity |
 | `elevation_offset` | yes | yes | no | no |
+| `mesas`, `bands` | optional | no | no | no |
 | `features` stand | on dry land | on the sea floor, in the water | on the floor of caves | on islands |
 | `structures` stand | on dry land | on the sea floor | at any depth, inside the rock | on islands |
 
@@ -135,7 +136,32 @@ A field that is missing or means nothing in the realm fails the build. So does a
 
 Each field has scale in blocks, octave count and a salt. Ten required field names are checked, so misspellings fail during plugin compilation. Four of them are `underworld_temperature`, `underworld_humidity`, `skies_temperature` and `skies_humidity`. Carvers have their own fields, thresholds, vertical limits and surface buffers. The limits may lie beyond the world, so the default caves fit into a world of any height. The lowest layer is never opened. Islands have a footprint field, thickness, relief and threshold, and start at the lowest height of the skies; `islands: nil` disables them. Empty `carvers` disables carving. Biomes can add an elevation offset between -64 and 64 blocks.
 
-Feature kinds are trees, boulders and crystal spires. Their block and accent materials remain logical plugin references. Placement has spacing, density, size and salt, and the realm of the biome decides where they stand. Radius is bounded to 16 blocks and height to 64. Each grid anchor evaluates in global coordinates; adjacent chunks recompute all anchors whose footprints touch them. This supports large trees crossing chunk and region boundaries without depending on generation order. Biomes sort by realm and ID, features sort by salt, and overlaps use that stable priority. A salt must be unique within its biome. Features fill empty cells and do not overwrite terrain. Those of the ocean also take the place of its water, but end at its surface. Those of the underworld end at its roof, stand on any floor with air above it and have no `support_depth`. `support_depth` defaults to **0**, which preserves gaps and overhangs (for fallen logs and other intentionally suspended features). A positive value up to 64 extends only the base footprint downward with the feature's block material: tree trunks, rock bases or crystal bases, never canopies. Supports stop at the local terrain or island surface, preserving caves below it. Unsupported footprint columns beyond the configured depth, or beyond an island edge, are trimmed rather than left floating. The expanded vertical footprint participates in chunk overlap, so support fill is independent of chunk generation order. Wyram opts its living trees and boulders into support fill.
+Feature kinds are trees, boulders, crystal spires and cacti. Use `:cactus` for a stem half to all of its configured height, with the accent at its tips. Stems at least five blocks high can turn arms up at the given radius when it is at least two. Coarse cells leave out the arms. Their block and accent materials remain logical plugin references. Placement has spacing, density, size and salt, and the realm of the biome decides where they stand. Radius is bounded to 16 blocks and height to 64. Each grid anchor evaluates in global coordinates; adjacent chunks recompute all anchors whose footprints touch them. This supports large trees crossing chunk and region boundaries without depending on generation order. Biomes sort by realm and ID, features sort by salt, and overlaps use that stable priority. A salt must be unique within its biome. Features fill empty cells and do not overwrite terrain. Those of the ocean also take the place of its water, but end at its surface. Those of the underworld end at its roof, stand on any floor with air above it and have no `support_depth`. `support_depth` defaults to **0**, which preserves gaps and overhangs (for fallen logs and other intentionally suspended features). A positive value up to 64 extends only the base footprint downward with the feature's block material: tree trunks, rock bases or crystal bases, never canopies. Supports stop at the local terrain or island surface, preserving caves below it. Unsupported footprint columns beyond the configured depth, or beyond an island edge, are trimmed rather than left floating. The expanded vertical footprint participates in chunk overlap, so support fill is independent of chunk generation order. Wyram opts its living trees and boulders into support fill.
+
+### Mesas and bands
+
+Surface biomes can raise mesas and expose beds of rock. Either setting works alone.
+For example, add these fields to a surface biome with a rock palette.
+
+```elixir
+mesas: %{field: %Wyram.WorldGen.Field{scale: 112, octaves: 4, salt: 201}, height: 111},
+bands: [
+  %{from: 29, block: Blocks.Ochre},
+  %{from: 33, block: Blocks.RedRock}
+]
+```
+
+The field shapes the footprint. A broad bench rises to two thirds of the summit
+height, and smaller buttes rise to the summit. Height counts from sea level and
+ranges from 1 to 500. Higher ground stays in place. The lift fades near the
+shore and where the biome has less than 90% of the climate weight. It stops
+at 65%. The coast and the roof of the underworld stay in place.
+
+Each band starts at an absolute world Y and lasts until the next one. The example
+uses ochre at Y=29 through 32, even on cliffs of different heights. Below the
+first band the usual rock remains. Except on the exposed walls between ledges, the surface and three blocks of soil still
+cover the rock. Use up to 32 bands in increasing order, from -4096 to 4095.
+Distant tiles keep the bands at their original heights, including at the rim.
 
 ### Weather
 
@@ -189,7 +215,7 @@ A part runs from `from` to `to` with a `radius`, or a `{start, finish}` pair tha
 
 On land and on the seabed, a structure leans with the average slope of the ground around it, and places steeper than `max_slope` (0 to 1, default 0.5) get none. It does not follow smaller hills and dips, so extend parts below the anchor where they should reach the ground. Structures on islands and in the underworld stay level. A structure may extend at most 256 blocks, and no further than its spacing, from its anchor, and may have at most 1,024 segments (a bent part uses eight). A biome can have four structures with different salts. `Wyram.Engine.Native.structure_anchors/3` finds anchors in an area when testing content.
 
-Wyram's biomes exercise ordinary trees, 48-block trees, boulders, island rocks and one colossal skeleton about 300 blocks long. The skeleton validates structures and is not settled content; the default seed places one about 160 blocks from the start, near X=731, Z=824. Crystal placement is wired as a native primitive, with crystal materials and specific biome distribution left to future content. Jungle density, different deserts, snow, volcanic materials and their transitions are also content work ahead.
+Wyram's red desert has ochre and ironstone bands, cacti and warm haze. Its drier air mixes with that of the woodland. The smaller border field puts patches of grass among the sand, so both trees and cacti thin out across the margin. Try seed 67 for a start among mesas. Wyram's biomes also exercise ordinary trees, 48-block trees, boulders, island rocks and one colossal skeleton about 300 blocks long. The skeleton validates structures and is not settled content; the default seed places one about 160 blocks from the start, near X=731, Z=824. Crystal placement is wired as a native primitive, with crystal materials and specific biome distribution left to future content. Jungle density, different deserts, snow, volcanic materials and their transitions are also content work ahead.
 
 ## Bounds, streaming and spawning
 

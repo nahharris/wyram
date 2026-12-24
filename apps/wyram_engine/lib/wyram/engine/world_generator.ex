@@ -198,7 +198,7 @@ defmodule Wyram.Engine.WorldGenerator do
 
   defp feature(value, blocks),
     do:
-      {Enum.find_index([:tree, :boulder, :crystal], &(&1 == value.kind)),
+      {Enum.find_index([:tree, :boulder, :crystal, :cactus], &(&1 == value.kind)),
        handle(value.block, blocks), handle(value.accent, blocks), value.spacing,
        value.density / 1, {value.radius, value.height, value.salt, value.support_depth}}
 
