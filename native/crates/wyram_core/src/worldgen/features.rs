@@ -117,7 +117,39 @@ impl Instance<'_> {
                     f.block
                 }
             }
+            3 => self.cactus(offset, cell),
             _ => 0,
+        }
+    }
+
+    /// One ribbed stem. Taller plants turn one or two elbows up toward the sun.
+    fn cactus(&self, [x, y, z]: [i32; 3], cell: i32) -> u16 {
+        let f = self.feature;
+        let [ax, ay, az] = self.anchor;
+        let shape = noise::hash(f.salt, ax, ay, az);
+        let height = f.height - (shape % (f.height as u64 / 2 + 1)) as i32;
+        if x == 0 && z == 0 {
+            return match height - y {
+                1 => f.accent,
+                2.. => f.block,
+                _ => 0,
+            };
+        }
+        // A coarse sample cannot show a thin arm without its stem.
+        if cell > 1 || height < 5 || f.radius < 2 {
+            return 0;
+        }
+        let (along, across) = if shape & 256 == 0 { (x, z) } else { (z, x) };
+        let first = (along < 0) == (shape & 512 == 0);
+        if across != 0 || (!first && (height < 6 || shape & 1024 == 0)) {
+            return 0;
+        }
+        let elbow = if first { height / 3 } else { height / 2 };
+        let tip = height - if first { 2 } else { 1 };
+        if y == elbow || (along.abs() == f.radius && (elbow..=tip).contains(&y)) {
+            if y == tip { f.accent } else { f.block }
+        } else {
+            0
         }
     }
 }
@@ -168,7 +200,9 @@ pub fn instances_where(
                         }
                     };
                     match b.realm {
-                        Realm::Surface if column.height > g.settings.sea_level + 1 => {
+                        Realm::Surface
+                            if !column.exposed && column.height > g.settings.sea_level + 1 =>
+                        {
                             stand(column.height + 1);
                         }
                         Realm::Surface => {}

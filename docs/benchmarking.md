@@ -91,9 +91,11 @@ Even on the busy computer, memory stayed within 5 percent, frame p50 while resti
 
 ## Other benchmarks
 
-The default render view is a ball with a radius of 11 chunks, which holds 5,575 chunks. `WYRAM_NEAR_VIEW_RADIUS` selects an integer radius from 1 to 11; missing or invalid values use 11. Games without a native generator load 377 full columns instead. Chunk requests remain nearest-first and transport batches remain capped at 16. Incoming packets are admitted in FIFO order with a 32-packet and 1 ms frame budget; negotiated unload batches contain at most 16 keys.
+The default render view requests a ball of radius 11 with up to 5,575 chunks. `WYRAM_NEAR_VIEW_RADIUS` selects an integer radius from 1 to 11. Missing or invalid values use 11. Games without a native generator load 377 full columns instead. Chunk requests remain nearest-first and transport batches remain capped at 16. Incoming packets are admitted in FIFO order with a 32-packet and 1 ms frame budget. Negotiated unload batches contain at most 16 keys.
 
-Historical flight reports used a radius-4 square containing 2,592 chunks. The immutable world-generation comparison retains that fixed workload independently of renderer residency. New desktop snapshots record the circular radius and column count, and desktop comparisons require matching residency; historical square desktop snapshots cannot serve as matched circle baselines.
+`loaded_chunks` includes previously sent chunks up to two chunks beyond the view. The count depends on the path. At radius 11 the limit is 9,171 chunks or 529 full columns. Use the waiting columns and outstanding mesh work in the world benchmark to tell when loading finishes.
+
+Historical flight reports used a radius-4 square containing 2,592 chunks. The immutable world-generation comparison retains that fixed workload independently of renderer residency. The older desktop candidate scripts assume a fixed circle of 32-layer columns. Their exact chunk counts do not apply to the moving ball.
 
 The [2026-10-03 flight investigation](flight-performance.md) measures real game flight, full-height residency, debug/perf client differences, and bounded concurrency across existing region actors. Reproduce the desktop route with `bench/flight_route.exs` and the byte-parity-checked generation experiment with `bench/worldgen_parallel.exs`. The report ranks follow-up candidates and distinguishes measured bottlenecks from hypotheses.
 

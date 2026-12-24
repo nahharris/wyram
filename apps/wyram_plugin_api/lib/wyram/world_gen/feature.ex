@@ -1,6 +1,6 @@
 defmodule Wyram.WorldGen.Feature do
   @moduledoc """
-  A seeded placement rule. Trees, boulders, crystal spires and waterfalls are native bulk
+  A seeded placement rule. Trees, boulders, crystal spires, cacti and waterfalls are native bulk
   primitives; block refs remain plugin-owned.
 
   The realm of the biome decides where features stand: on dry land, on the sea floor, on the
@@ -25,7 +25,7 @@ defmodule Wyram.WorldGen.Feature do
   """
   alias Wyram.WorldGen.Schema
 
-  @kinds [:tree, :boulder, :crystal, :waterfall]
+  @kinds [:tree, :boulder, :crystal, :cactus, :waterfall]
 
   defstruct kind: :boulder,
             block: nil,

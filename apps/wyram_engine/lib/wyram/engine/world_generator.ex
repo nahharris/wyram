@@ -165,6 +165,8 @@ defmodule Wyram.Engine.WorldGenerator do
       rock: handle(value.rock, blocks),
       water: handle(value.water, blocks),
       elevation_offset: value.elevation_offset,
+      mesas: if(value.mesas, do: {field(value.mesas.field), value.mesas.height}),
+      bands: Enum.map(value.bands, &{&1.from, handle(&1.block, blocks)}),
       features: Enum.map(value.features, &feature(&1, blocks)),
       structures: Enum.map(value.structures, &structure(&1, blocks)),
       weather: weather(value.weather),

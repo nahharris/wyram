@@ -160,6 +160,8 @@ fn any_settings(carvers: Vec<Carver>) -> Settings {
         rock: kani::any(),
         water: kani::any(),
         elevation_offset: 0,
+        mesas: None,
+        bands: vec![],
         features: vec![],
         structures: vec![],
     };
@@ -255,6 +257,7 @@ fn any_column(g: &Generator) -> Column {
     kani::assume(above_sea || rock != Some(water));
     Column {
         height,
+        exposed: kani::any(),
         climate: [0.0; 6],
         land,
         sea: kani::any::<bool>().then_some(water),
@@ -628,6 +631,7 @@ fn a_feature_stays_within_its_reach() {
     // Not from `any_column`: a whole world would keep the solver busy for nothing.
     let column = Column {
         height: any_height(),
+        exposed: kani::any(),
         climate: [0.0; 6],
         land: kani::any(),
         sea: kani::any(),
