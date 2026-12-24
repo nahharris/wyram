@@ -34,8 +34,9 @@ defmodule Wyram.Engine.PluginCatalogTest do
 
   test "the surface of a block reaches the collision, and a wrong one is rejected" do
     sides = %{top: 0.5, bottom: 0.0, north: 0.0, south: 0.0, east: 0.0, west: 0.25}
+    bouncy = %{sides | top: 0.75, west: 0.0}
     glass = block("test_game", "glass", {200, 220, 230})
-    glass = put_in(glass, [:descriptor, :surface], %{slipperiness: sides})
+    glass = put_in(glass, [:descriptor, :surface], %{slipperiness: sides, bounciness: bouncy})
     blocks = [block("test_game", "grass", {1, 2, 3}), glass]
     packaged = package("test_game", blocks, [], game_config("test_game"))
     assert {:ok, registry} = PluginCatalog.build([packaged])
@@ -43,16 +44,20 @@ defmodule Wyram.Engine.PluginCatalogTest do
     touches = registry.surfaces[registry.blocks["test_game:glass"]]
     assert %{block: "test_game:glass", side: :top, slipperiness: 0.5} = touches.top
     assert touches.west.slipperiness == 0.25
+    assert touches.top.bounciness == 0.75 and touches.west.bounciness == 0.0
     grass = registry.surfaces[registry.blocks["test_game:grass"]]
     assert %{block: "test_game:grass", side: :north, slipperiness: slipperiness} = grass.north
     assert slipperiness == 0.0
+    assert grass.top.bounciness == 0.0
 
     for wrong <- [
           %{},
-          %{slipperiness: 0.5},
-          %{slipperiness: %{sides | top: 2.0}},
-          %{slipperiness: Map.delete(sides, :top)},
-          %{slipperiness: sides, stickiness: sides}
+          %{slipperiness: sides},
+          %{slipperiness: 0.5, bounciness: bouncy},
+          %{slipperiness: %{sides | top: 2.0}, bounciness: bouncy},
+          %{slipperiness: sides, bounciness: %{bouncy | top: 1.0}},
+          %{slipperiness: Map.delete(sides, :top), bounciness: bouncy},
+          %{slipperiness: sides, bounciness: bouncy, stickiness: sides}
         ] do
       broken = put_in(glass, [:descriptor, :surface], wrong)
       packaged = package("test_game", [hd(blocks), broken], [], game_config("test_game"))
