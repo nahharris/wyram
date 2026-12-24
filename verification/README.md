@@ -114,6 +114,12 @@ is a review obligation. `Near.Listed` stands for the loops in
 list with the rule for each radius. Functions that Lynx should translate take
 and return plain numbers: a `Range` brings along Elixir's code for printing.
 
+`Near.keepBound` checks the translated `ChunkStream.keep?/4` against the squared
+distance to the new center. `Near.keepAfterMove` proves that moving up to two
+chunks along one axis keeps every chunk of the old ball. `Near.keepCurrent`
+covers the current ball. The engine tests cover which previously sent chunks
+receive edits, which requests are skipped and when chunks are dropped.
+
 Extend the translation roots and compile the generated dependencies in
 import order in [the runner](verify.sh). Register the new theorem in the
 audit. Keep OTP and Elixir aligned with the game when updating the pinned
