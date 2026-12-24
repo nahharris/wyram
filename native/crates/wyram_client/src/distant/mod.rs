@@ -19,7 +19,7 @@ use crate::frustum::Frustum;
 use crate::light::Reach;
 use crate::telemetry::FrameSample;
 use crate::world::Descriptors;
-use coverage::{Coverage, TileKey};
+use coverage::{Coverage, TileKey, Unfinished};
 pub use draw::layout;
 use mesh::TileMesh;
 
@@ -206,6 +206,12 @@ impl Distant {
         changed
     }
 
+    /// What is still missing around the eye. Only frame captures ask for it.
+    pub fn unfinished(&mut self, eye: Vec3) -> Unfinished {
+        let Config { near, rings, .. } = self.config;
+        self.coverage.unfinished(column(eye), near, rings)
+    }
+
     pub fn cast(&self, pass: &mut wgpu::RenderPass<'_>, reach: &Reach) {
         self.renderer.cast(pass, reach, &self.coverage);
     }
@@ -221,7 +227,7 @@ impl Distant {
 
     /// Fog follows the nearest missing terrain and never covers loaded chunks.
     fn fog(&mut self, eye: Vec3) -> [f32; 2] {
-        let center = [eye.x, eye.z].map(|v| (v.floor() as i32).div_euclid(16));
+        let center = column(eye);
         if self.frontier.outdated || self.frontier.center != Some(center) {
             let last = self.config.near << self.config.rings;
             // One chunk less allows for the position within the chunk.
@@ -240,6 +246,11 @@ impl Distant {
         let start = (self.horizon * (1.0 - FOG_DEPTH)).max(near);
         [start, self.horizon.max(start + 1.0)]
     }
+}
+
+/// The chunk column that holds a point.
+fn column(point: Vec3) -> [i32; 2] {
+    [point.x, point.z].map(|v| (v.floor() as i32).div_euclid(16))
 }
 
 #[cfg(test)]

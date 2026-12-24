@@ -1468,6 +1468,9 @@ impl ApplicationHandler<UserEvent> for Game {
                         (&characters, seen),
                         interface,
                     );
+                    let unfinished = (self.telemetry.is_on())
+                        .then(|| Some(graphics.distant.as_mut()?.unfinished(view.position)))
+                        .flatten();
                     let outbound = self
                         .outbound
                         .as_ref()
@@ -1488,6 +1491,9 @@ impl ApplicationHandler<UserEvent> for Game {
                         loaded_chunks: self.world.chunk_count(),
                         dirty_chunks: self.world.dirty_count(),
                         in_flight: self.meshing.in_flight(),
+                        undrawn_columns: unfinished.map(|columns| columns.undrawn),
+                        waiting_columns: unfinished.map(|columns| columns.waiting),
+                        waiting_near_columns: unfinished.map(|columns| columns.near),
                         outbound_queued: outbound.queued,
                         outbound_sent: outbound.sent,
                         outbound_coalesced_inputs: outbound.coalesced_inputs,

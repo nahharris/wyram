@@ -23,6 +23,17 @@ fn width(cell: i32) -> i32 {
     cell * 2
 }
 
+/// Columns in view that are not drawn as they should be.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Unfinished {
+    /// Columns with a place that nothing draws.
+    pub undrawn: usize,
+    /// These, and columns that coarser terrain draws until the right one is ready.
+    pub waiting: usize,
+    /// The waiting columns that loaded chunks should draw.
+    pub near: usize,
+}
+
 pub struct Coverage {
     /// Chunks in a full column.
     layers: u32,
@@ -33,6 +44,8 @@ pub struct Coverage {
     tiles: HashMap<TileKey, u32>,
     owners: Vec<u8>,
     changed: Option<Range<usize>>,
+    /// The last count and what it was made for, until an owner changes.
+    unfinished: Option<(([i32; 2], i32, u8), Unfinished)>,
 }
 
 impl Coverage {
@@ -46,6 +59,7 @@ impl Coverage {
             tiles: HashMap::new(),
             owners,
             changed: Some(0..SIDE as usize),
+            unfinished: None,
         }
     }
 
@@ -126,6 +140,38 @@ impl Coverage {
         (nearest as f32).sqrt()
     }
 
+    /// Counts the columns that still lack the terrain meant for their distance: loaded
+    /// chunks up to `near`, then `rings` that each reach twice as far as the one before.
+    pub fn unfinished(&mut self, center: [i32; 2], near: i32, rings: u8) -> Unfinished {
+        let view = (center, near, rings);
+        if let Some((counted, unfinished)) = self.unfinished
+            && counted == view
+        {
+            return unfinished;
+        }
+        let mut unfinished = Unfinished {
+            undrawn: 0,
+            waiting: 0,
+            near: 0,
+        };
+        let last = near << rings;
+        for dz in -last..=last {
+            for dx in -last..=last {
+                let distance = dx * dx + dz * dz;
+                let Some(wanted) = (NEAR..=rings).find(|ring| distance <= (near << ring).pow(2))
+                else {
+                    continue;
+                };
+                let owner = self.owner([center[0] + dx, center[1] + dz]);
+                unfinished.undrawn += usize::from(owner == NOBODY);
+                unfinished.waiting += usize::from(owner > wanted);
+                unfinished.near += usize::from(wanted == NEAR && owner != NEAR);
+            }
+        }
+        self.unfinished = Some((view, unfinished));
+        unfinished
+    }
+
     fn update(&mut self, column: [i32; 2]) {
         let tile = |ring: u8| {
             let cell = 1 << ring;
@@ -147,6 +193,7 @@ impl Coverage {
         if old == owner {
             return;
         }
+        self.unfinished = None;
         if (1..=self.rings).contains(&old)
             && let Some(columns) = self.tiles.get_mut(&tile(old))
         {
@@ -253,5 +300,43 @@ mod tests {
         assert_eq!(coverage.frontier([0, 0], 22), 22.0);
         coverage.set_tile([2, 2, 0], false);
         assert_eq!(coverage.frontier([0, 0], 22), 8.0);
+    }
+
+    #[test]
+    fn columns_are_unfinished_until_terrain_of_the_right_detail_draws_them() {
+        let count = |undrawn, waiting, near| Unfinished {
+            undrawn,
+            waiting,
+            near,
+        };
+        // Around the center, 13 columns lie within 2 chunks and 49 within 4.
+        let mut coverage = Coverage::new(1, 2);
+        assert_eq!(coverage.unfinished([0, 0], 2, 1), count(49, 49, 13));
+        for x in -1..=0 {
+            for z in -1..=0 {
+                coverage.set_tile([4, x, z], true);
+            }
+        }
+        assert_eq!(coverage.unfinished([0, 0], 2, 1), count(0, 49, 13));
+        for x in -2..2 {
+            for z in -2..2 {
+                coverage.set_tile([2, x, z], true);
+            }
+        }
+        assert_eq!(coverage.unfinished([0, 0], 2, 1), count(0, 13, 13));
+        for x in -2..=2 {
+            for z in -2..=2 {
+                coverage.set_chunk([x, 0, z], true);
+            }
+        }
+        assert_eq!(coverage.unfinished([0, 0], 2, 1), count(0, 0, 0));
+        coverage.set_chunk([0, 0, 0], false);
+        assert_eq!(coverage.unfinished([0, 0], 2, 1), count(0, 1, 1));
+        // Only the column at [4, 0] of this tile is near enough to matter.
+        coverage.set_tile([2, 1, 0], false);
+        assert_eq!(coverage.unfinished([0, 0], 2, 1), count(0, 2, 1));
+        coverage.set_tile([4, 0, 0], false);
+        assert_eq!(coverage.unfinished([0, 0], 2, 1), count(1, 2, 1));
+        assert_eq!(coverage.unfinished([-64, 0], 2, 1), count(49, 49, 13));
     }
 }
