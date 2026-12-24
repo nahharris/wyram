@@ -155,7 +155,7 @@ The field shapes the footprint. A broad bench rises to two thirds of the summit
 height, and smaller buttes rise to the summit. Height counts from sea level and
 ranges from 1 to 500. Higher ground stays in place. The lift fades near the
 shore and where the biome has less than 90% of the climate weight. It stops
-at 65%. The coast and the roof of the underworld stay in place.
+at 80%. The coast and the roof of the underworld stay in place.
 
 Each band starts at an absolute world Y and lasts until the next one. The example
 uses ochre at Y=29 through 32, even on cliffs of different heights. Below the

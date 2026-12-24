@@ -15,14 +15,16 @@ pub fn mesas(
     ground: i32,
     weight: f64,
 ) -> (i32, bool) {
-    if ground <= 0 || ground >= summit || weight <= 0.65 {
+    // Let both sets of plants share the old slopes before the first cliffs rise.
+    const MARGIN: f64 = 0.80;
+    if ground <= 0 || ground >= summit || weight <= MARGIN {
         return (ground, false);
     }
     let n = noise::sample(seed, field, p);
     let bench = smooth((n - 0.49) / 0.038);
     let crown = smooth((n - 0.595) / 0.032);
     let inland = smooth(f64::from(ground) / 18.0);
-    let strength = inland * smooth((weight - 0.65) / 0.25);
+    let strength = inland * smooth((weight - MARGIN) / (0.90 - MARGIN));
     let ledge = (summit * 2 / 3).max(ground);
     let rise = f64::from(ledge - ground) * bench + f64::from(summit - ledge) * crown;
     let top = ground + (strength * rise).round() as i32;

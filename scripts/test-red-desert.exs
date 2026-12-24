@@ -44,6 +44,21 @@ crossings =
 
 true = Enum.count(crossings, &(&1 >= 5)) >= 5
 
+# The edge of a patch must not itself turn into a mesa wall.
+walks = for z <- 780..816//4, x <- 600..960, do: {x, z}
+{:ok, edge} = Native.sample_world(mixed.resource, walks)
+{:ok, hills} = Native.sample_world(original.resource, walks)
+
+steps =
+  for path <- Enum.chunk_every(Enum.zip(edge, hills), 361),
+      [{a, old_a}, {b, old_b}] <- Enum.chunk_every(path, 2, 1, :discard),
+      a.land != b.land,
+      a.land in [woodland, desert] and b.land in [woodland, desert] do
+    abs(a.height - old_a.height) + abs(b.height - old_b.height)
+  end
+
+true = length(steps) > 20 and Enum.max(steps) <= 1
+
 for {name, x} <- Enum.with_index(~w(sand red_rock ochre ironstone cactus), 3210) do
   block = Map.fetch!(PluginManager.placeable(), "wyram:" <> name)
   {:ok, _revision} = World.set_block(x, 300, 3210, block)
