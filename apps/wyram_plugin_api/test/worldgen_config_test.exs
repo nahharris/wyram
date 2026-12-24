@@ -100,6 +100,27 @@ defmodule Wyram.WorldGenConfigTest do
     end
   end
 
+  test "only surface biomes can raise mesas and lay down bands in order of world height" do
+    [land] = generator().biomes
+    rock = Ref.new!("game", "ochre")
+    band = %{from: -12, block: rock}
+    mesas = %{height: 96, field: %Field{scale: 128, salt: 201}}
+    attrs = Map.merge(Map.from_struct(land), %{mesas: mesas, bands: [band]})
+    assert rock in Biome.references(Biome.new!(attrs))
+
+    for invalid <- [
+          %{realm: :ocean},
+          %{mesas: %{mesas | height: 0}},
+          %{mesas: %{mesas | field: nil}},
+          %{bands: [band, band]},
+          %{bands: [band, %{band | from: -13}]},
+          %{bands: [%{band | block: 0}]},
+          %{bands: [%{band | from: 4096}]}
+        ] do
+      assert_raise ArgumentError, ~r/mesas|bands/, fn -> Biome.new!(Map.merge(attrs, invalid)) end
+    end
+  end
+
   test "each biome may choose its own weather within bounds" do
     [biome] = generator().biomes
     assert biome.weather == %Weather{}

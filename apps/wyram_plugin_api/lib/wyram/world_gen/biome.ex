@@ -19,8 +19,11 @@ defmodule Wyram.WorldGen.Biome do
 
   `elevation_offset` lifts or lowers the ground of the surface and the ocean, and fades out
   toward the shore. `weather` and `air` tell what it is like to be there.
+
+  A surface biome can raise `mesas` with a noise `field` and a summit `height` above sea
+  level. Its `bands` change the rock from each named world height up to the next band.
   """
-  alias Wyram.WorldGen.{Air, Cover, Feature, Realms, Rooms, Schema, Structure, Weather}
+  alias Wyram.WorldGen.{Air, Cover, Feature, Field, Realms, Rooms, Schema, Structure, Weather}
   @axes [:temperature, :humidity, :continentalness, :erosion, :elevation, :tectonics]
   @own_axes [:temperature, :humidity]
   defstruct id: nil,
@@ -31,6 +34,8 @@ defmodule Wyram.WorldGen.Biome do
             rock: nil,
             water: nil,
             elevation_offset: 0,
+            mesas: nil,
+            bands: [],
             features: [],
             structures: [],
             rooms: nil,
@@ -53,7 +58,7 @@ defmodule Wyram.WorldGen.Biome do
   def problem(value) do
     if Schema.complete?(value, __MODULE__) do
       realm_problem(value) || ground_problem(value) || climate_problem(value) ||
-        content_problem(value) || cave_problem(value)
+        terrain_problem(value) || content_problem(value) || cave_problem(value)
     else
       "fields are missing or unknown"
     end
@@ -63,6 +68,7 @@ defmodule Wyram.WorldGen.Biome do
     do:
       Enum.reject(
         [value.surface, value.soil, value.rock, value.water] ++
+          Enum.map(value.bands, & &1.block) ++
           Enum.flat_map(value.features, &[&1.block, &1.accent]) ++
           Enum.map(value.cover, & &1.block) ++
           Enum.flat_map(value.structures, &Structure.references/1),
@@ -121,6 +127,41 @@ defmodule Wyram.WorldGen.Biome do
         Enum.all?(Map.values(climate), &Schema.number?(&1, 0, 1))
 
   defp climate?(_), do: false
+
+  defp terrain_problem(value) do
+    cond do
+      value.realm != :surface and (value.mesas != nil or value.bands != []) ->
+        "mesas: and bands: work only on the surface"
+
+      not mesas?(value.mesas) ->
+        "mesas: needs a field and a height from 1 to 500 above the sea"
+
+      not bands?(value.bands) ->
+        "bands: takes up to 32 blocks with increasing from: heights from -4096 to 4095"
+
+      true ->
+        nil
+    end
+  end
+
+  defp mesas?(nil), do: true
+
+  defp mesas?(%{field: %Field{} = field, height: height} = m) when map_size(m) == 2,
+    do: Field.validate(field) == :ok and Schema.integer?(height, 1, 500)
+
+  defp mesas?(_), do: false
+
+  defp bands?(bands) when is_list(bands) and length(bands) <= 32 do
+    Enum.all?(bands, &band?/1) and Enum.sort_by(bands, & &1.from) == bands and
+      Enum.uniq_by(bands, & &1.from) == bands
+  end
+
+  defp bands?(_), do: false
+
+  defp band?(%{from: y, block: block} = band) when map_size(band) == 2,
+    do: Schema.integer?(y, -4096, 4095) and Schema.ref?(block)
+
+  defp band?(_), do: false
 
   defp content_problem(value) do
     cond do

@@ -1,7 +1,7 @@
 defmodule Wyram.WorldGen.Feature do
   @moduledoc """
-  A seeded grid placement rule. Trees, boulders, crystal spires and clusters of leaning shards
-  are native bulk primitives; block refs remain plugin-owned.
+  A seeded grid placement rule. Trees, boulders, crystal spires, cacti and clusters of leaning
+  shards are native bulk primitives; block refs remain plugin-owned.
 
   The realm of the biome decides where features stand: on dry land, on the sea floor, on the
   floor of caves or on islands. In the underworld, `hangs: true` puts them on the ceiling.
@@ -24,7 +24,8 @@ defmodule Wyram.WorldGen.Feature do
 
   def validate(value) do
     Schema.result(
-      Schema.complete?(value, __MODULE__) and value.kind in [:tree, :boulder, :crystal, :cluster] and
+      Schema.complete?(value, __MODULE__) and
+        value.kind in [:tree, :boulder, :crystal, :cactus, :cluster] and
         Schema.ref?(value.block) and Schema.ref?(value.accent) and valid_placement?(value)
     )
   end

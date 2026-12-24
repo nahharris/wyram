@@ -126,6 +126,8 @@ pub fn realms() -> Settings {
             rock,
             water: WATER,
             elevation_offset: 0,
+            mesas: None,
+            bands: vec![],
             features: vec![Feature {
                 block: plant,
                 accent: plant,
@@ -212,13 +214,20 @@ fn caverns_in(settings: Settings) -> Settings {
         b.rock = DEEP_ROCK;
         b.rooms = Some(rooms());
         b.features = vec![
-            crystal(0, 3, [40, 7, 21], 0.7, false),
-            crystal(1, 3, [40, 5, 15], 0.6, true),
-            crystal(2, 3, [18, 3, 8], 0.65, false),
+            crystal(0, 4, [40, 7, 21], 0.7, false),
+            crystal(1, 4, [40, 5, 15], 0.6, true),
+            crystal(2, 4, [18, 3, 8], 0.65, false),
             crystal(13, 2, [24, 3, 12], 0.6, false),
             crystal(14, 2, [20, 3, 16], 0.7, true),
         ];
         b.cover = vec![cover(false, 0.55, 1), cover(true, 0.5, 2)];
+    })
+}
+
+pub fn mesas() -> Settings {
+    with(low(), Realm::Surface, |land| {
+        land.mesas = Some((Field::new(112.0, 201), 96));
+        land.bands = vec![(-16, 32), (0, ROCK), (32, 30), (45, 31), (50, 30), (89, 32)];
     })
 }
 
@@ -244,6 +253,7 @@ pub fn worlds() -> Vec<(&'static str, Settings)> {
     let borders = Some(Field::new(96.0, 211));
     vec![
         ("usual", usual.clone()),
+        ("banded mesas", mesas()),
         (
             "low islands and plants",
             Settings {
@@ -333,6 +343,27 @@ pub fn worlds() -> Vec<(&'static str, Settings)> {
                 },
                 ..caverns_in(usual.clone())
             },
+        ),
+        (
+            "chasms through banded mesas",
+            with(
+                Settings {
+                    realms: Realms {
+                        underworld: [-190, -30],
+                        ..usual.realms
+                    },
+                    carvers: vec![],
+                    ..caverns_in(mesas())
+                },
+                Realm::Underworld,
+                |b| {
+                    b.rooms = Some(Rooms {
+                        density: 1.0,
+                        entrances: 1.0,
+                        ..rooms()
+                    })
+                },
+            ),
         ),
         (
             "everything",

@@ -117,6 +117,8 @@ fn layers_change_only_at_their_borders() {
         roof: between(low - 1, ground - 1),
         deep: kani::any(),
         ground: any_ground(ground),
+        bands: &[],
+        exposed: kani::any(),
         island: island.map(|(bottom, top)| (bottom, any_ground(top))),
         water: kani::any(),
     };
@@ -219,6 +221,7 @@ fn thicken_shows_the_surface() {
     let water: u16 = kani::any();
     let open = |id| id == 0 || id == water;
     let cell = between(1, 16);
+    let keep = between(low - 1, high);
     let y = between(low, high);
     let own = at(&runs, y).unwrap();
     let mut visited = own;
@@ -231,12 +234,12 @@ fn thicken_shows_the_surface() {
             let first = if i == 0 { low } else { runs[i - 1].0 + 1 };
             kani::assume(!open(runs[i].1) || runs[i].0 < y || first > surface);
         }
-        if surface - y < cell {
+        if y > keep && surface - y < cell {
             visited = at(&runs, surface).unwrap();
         }
     }
     let mut reader = Reader::new(low, y);
-    thicken(&runs, low, cell, open, |top, id| reader.push(top, id));
+    thicken(&runs, low, cell, keep, open, |top, id| reader.push(top, id));
     kani::cover!(visited != own, "thicker surface");
     assert!(reader.found == Some(visited), "wrong block");
     assert!(reader.end == high, "another height");

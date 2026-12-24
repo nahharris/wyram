@@ -46,10 +46,10 @@ impl Generator {
         for row in 0..SIDE {
             for i in 0..SIDE {
                 let (x, z) = (sample(0, i), sample(1, row));
-                self.surface_column([x, z], cell, (&features, &nearby), &mut blocks);
+                let keep = self.surface_column([x, z], cell, (&features, &nearby), &mut blocks);
                 structures::add_column(&structures, [x, z], cell, &mut scratch, &mut blocks);
                 changes.apply([place(0, i), place(1, row)], &mut blocks);
-                blocks.thicken(cell, open);
+                blocks.thicken(cell, keep, open);
                 pack(blocks.runs(), &mut bytes);
             }
         }
@@ -71,13 +71,14 @@ impl Generator {
         Some(floors.filter(|low| *low <= p[1]).fold(lowest, i32::max))
     }
 
+    /// Returns the last height that the smoothing of distant slopes must leave alone.
     fn surface_column(
         &self,
         [x, z]: [i32; 2],
         cell: i32,
         (features, nearby): (&[features::Instance<'_>], &Nearby<'_>),
         blocks: &mut Runs,
-    ) {
+    ) -> i32 {
         let mut column = self.column(x, z);
         nearby.open([x, z], &mut column);
         // Carvers only matter where they open the surface.
@@ -113,6 +114,11 @@ impl Generator {
             blocks.change(low, high, |y, id| {
                 instance.grown(id, [x, y, z], &column, cell)
             });
+        }
+        if self.settings.biomes[column.land].bands.is_empty() {
+            self.bounds().0 - 1
+        } else {
+            column.height
         }
     }
 }

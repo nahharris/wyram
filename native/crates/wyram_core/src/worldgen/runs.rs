@@ -66,9 +66,11 @@ impl Runs {
     }
 
     /// See `thicken`.
-    pub fn thicken(&mut self, cell: i32, open: impl Fn(u16) -> bool) {
+    pub fn thicken(&mut self, cell: i32, keep: i32, open: impl Fn(u16) -> bool) {
         let old = self.take();
-        thicken(&old, self.low, cell, open, |top, id| self.push(top, id));
+        thicken(&old, self.low, cell, keep, open, |top, id| {
+            self.push(top, id)
+        });
         self.old = old;
     }
 
@@ -120,18 +122,24 @@ pub fn cover(runs: &[Run], above: &[Run], mut push: impl FnMut(i32, u16)) {
 
 /// Gives the uppermost `cell` blocks of each solid part the kind of its top. Steps
 /// between coarse cells are taller than between blocks. Without this, the soil under the
-/// surface would show on every gentle slope.
+/// surface would show on every gentle slope. Leave heights through `keep` untouched
+/// so that the surface never paints over a band of exposed rock.
 pub fn thicken(
     runs: &[Run],
     low: i32,
     cell: i32,
+    keep: i32,
     open: impl Fn(u16) -> bool,
     mut push: impl FnMut(i32, u16),
 ) {
     let mut first = low;
     for part in runs.chunk_by(|a, b| open(a.1) == open(b.1)) {
         let (top, surface) = part[part.len() - 1];
-        let kept = if open(surface) { top } else { top - cell };
+        let kept = if open(surface) {
+            top
+        } else {
+            (top - cell).max(keep).min(top)
+        };
         for &(end, id) in part {
             if first <= kept {
                 push(end.min(kept), id);

@@ -296,6 +296,32 @@ fn scattered_parts_rest_on_local_ground_even_in_a_dip() {
 }
 
 #[test]
+fn ground_following_bones_avoid_mesa_edges_even_when_slopes_cancel() {
+    let mut bones = skeleton();
+    bones.follow_ground = true;
+    bones.max_slope = 0.25;
+    bones.scale = [1.0; 2];
+    let mut world = settings(bones);
+    world.biomes[0].mesas = Some((Field::new(112.0, 201), 111));
+    let g = Generator::new(2026, world).unwrap();
+    let sites = g.structure_anchors([-4096; 2], [4096; 2]);
+    assert!(!sites.is_empty());
+    // The spine reaches 106 blocks. Its ring samples are 63 blocks out.
+    for [x, _, z] in sites {
+        let center = g.column(x, z).height;
+        for (dx, dz) in [(63, 0), (0, 63), (44, 44), (44, -44)] {
+            for sign in [-1, 1] {
+                let rise = g.column(x + sign * dx, z + sign * dz).height - center;
+                assert!(
+                    16 * rise * rise <= dx * dx + dz * dz,
+                    "rise of {rise} near {x}, {z}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn places_steeper_than_the_limit_have_no_structure() {
     let anchors = |max_slope| {
         let mut structure = skeleton();

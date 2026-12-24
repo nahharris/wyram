@@ -372,7 +372,7 @@ fn no_shard_of_a_crystal_floats_in_the_air() {
     settings.biomes[2].features = clusters
         .map(
             |((radius, height, hangs), stream)| wyram_core::worldgen::Feature {
-                kind: 3,
+                kind: 4,
                 block: CRYSTAL,
                 accent: CRYSTAL,
                 spacing: 24,

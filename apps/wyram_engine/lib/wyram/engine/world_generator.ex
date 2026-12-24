@@ -169,6 +169,8 @@ defmodule Wyram.Engine.WorldGenerator do
       rock: handle(value.rock, blocks),
       water: handle(value.water, blocks),
       elevation_offset: value.elevation_offset,
+      mesas: if(value.mesas, do: {field(value.mesas.field), value.mesas.height}),
+      bands: Enum.map(value.bands, &{&1.from, handle(&1.block, blocks)}),
       features: Enum.map(value.features, &feature(&1, blocks)),
       structures: Enum.map(value.structures, &structure(&1, blocks)),
       rooms: rooms(value.rooms),
@@ -192,7 +194,7 @@ defmodule Wyram.Engine.WorldGenerator do
 
   defp feature(value, blocks),
     do:
-      {Enum.find_index([:tree, :boulder, :crystal, :cluster], &(&1 == value.kind)),
+      {Enum.find_index([:tree, :boulder, :crystal, :cactus, :cluster], &(&1 == value.kind)),
        handle(value.block, blocks), handle(value.accent, blocks), value.spacing,
        value.density / 1,
        {value.radius, value.height, value.salt, value.support_depth, value.hangs}}

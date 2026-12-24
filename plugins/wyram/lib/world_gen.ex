@@ -6,9 +6,11 @@ defmodule Wyram.WorldGen do
 
   defworldgen Wilderness do
     %{
+      borders: %Wyram.WorldGen.Field{scale: 28, octaves: 3, salt: 211},
       biomes: [
         # surface
         Biomes.Woodland,
+        Biomes.RedDesert,
         # ocean
         Biomes.OpenSea,
         # underworld
