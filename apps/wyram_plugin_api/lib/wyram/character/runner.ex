@@ -143,8 +143,7 @@ defmodule Wyram.Character.Runner do
 
   # Returns the creature with its new velocity, and the sweep that moves it.
   def move(creature, input) do
-    motion = %Motion{velocity: creature.velocity, gravity: creature.body.gravity}
-    {creature, motion} = propose(creature, input, motion)
+    {creature, motion} = propose(creature, input, Motion.start(creature, @dt))
     {velocity, displacement} = Motion.integrate(motion, creature.body, @dt)
     {transition, time} = transition(creature, motion.cue, velocity, input)
 

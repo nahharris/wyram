@@ -4,6 +4,7 @@ defmodule Wyram.Engine.CharacterRayTest do
   alias Wyram.Character.{Body, Input, State, Step}
   alias Wyram.Engine.{Native, Surfaces}
   alias Wyram.Plugin.Providers.Surface
+  alias Wyram.TestTerrain
 
   # Looks along a line and shows what it found, as an ability of a plugin could.
   defmodule Look do
@@ -127,6 +128,26 @@ defmodule Wyram.Engine.CharacterRayTest do
     assert_received {:batch, 10}
     assert_received {:batch, 5}
     refute_received {:batch, _}
+  end
+
+  test "a line goes through a liquid, and sweeps next to it still say how deep the body is" do
+    pool =
+      TestTerrain.build(fn
+        {_, y, _} when y < 0 -> :stone
+        {_, _, -4} -> :stone
+        {_, 0, _} -> :water
+        _ -> nil
+      end)
+
+    for ability <- [%Look{}, %Feel{}] do
+      {:ok, %{me: creature}} =
+        Step.advance([{:me, creature(ability, {0.5, 0.0, 0.5}), Input.idle()}], pool)
+
+      assert %{liquid: "test:water"} = creature.contact.immersion
+      assert [%{shown: {kind, data}}] = creature.abilities
+      assert kind == if(ability == %Look{}, do: :block, else: :both)
+      assert Map.get(data, :found, true) and Map.get(data, :grounded, true)
+    end
   end
 
   test "a line that is too long or too far away is invalid" do

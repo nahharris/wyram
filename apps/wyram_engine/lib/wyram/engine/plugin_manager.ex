@@ -10,7 +10,7 @@ defmodule Wyram.Engine.PluginManager do
   import Bitwise
 
   alias Wyram.Character.{Model, Pose}
-  alias Wyram.Engine.{PluginCatalog, Surfaces, WorldSave}
+  alias Wyram.Engine.{PluginCatalog, WorldSave}
   alias Wyram.Plugin.ModuleName
 
   @max_package_bytes 16 * 1024 * 1024
@@ -36,6 +36,7 @@ defmodule Wyram.Engine.PluginManager do
     Wyram.Ability.Roll,
     Wyram.Ability.Slide,
     Wyram.Ability.Sneak,
+    Wyram.Ability.Swim,
     Wyram.Ability.Walk,
     Wyram.Ability.WallSlide,
     Wyram.Character.Body,
@@ -105,8 +106,8 @@ defmodule Wyram.Engine.PluginManager do
   def render_descriptors, do: GenServer.call(__MODULE__, :render)
   def noncolliding, do: GenServer.call(__MODULE__, :noncolliding)
 
-  @doc "What the native collision needs to know about blocks: which ones let bodies pass, and surfaces."
-  @spec collision() :: {[pos_integer()], Surfaces.table()}
+  @doc "What bodies meet in the terrain: blocks without collision, surfaces and liquids."
+  @spec collision() :: Wyram.Engine.Collision.blocks()
   def collision, do: GenServer.call(__MODULE__, :collision)
   def placeable, do: GenServer.call(__MODULE__, :placeable)
 
@@ -181,7 +182,7 @@ defmodule Wyram.Engine.PluginManager do
   def handle_call(:noncolliding, _from, state), do: {:reply, state.noncolliding, state}
 
   def handle_call(:collision, _from, state),
-    do: {:reply, {state.noncolliding, state.surfaces}, state}
+    do: {:reply, Map.take(state, [:noncolliding, :surfaces, :immersion]), state}
 
   def handle_call(:placeable, _from, state), do: {:reply, state.placeable, state}
   def handle_call(:block_colors, _from, state), do: {:reply, state.colors, state}

@@ -188,4 +188,27 @@ fn sweep_packed(
         })
         .collect()
 }
+
+/// How deep bodies are in liquid. `fills` holds the handle of a block, of its liquid, and how much of
+/// the cell it fills.
+#[rustler::nif(schedule = "DirtyCpu")]
+fn immerse_bodies(
+    chunks: Vec<((i32, i32, i32), Binary<'_>)>,
+    bodies: Vec<((f64, f64, f64), f64, f64)>,
+    fills: Vec<(u16, u16, f64)>,
+) -> Result<Vec<Option<(u16, f64)>>, &'static str> {
+    if bodies.len() > 256 {
+        return Err("oversized character batch");
+    }
+    let fills = wyram_core::immersion::Fills::new(fills.into_iter())?;
+    let world = wyram_core::PackedWorld::new(
+        chunks
+            .iter()
+            .map(|(key, bytes)| ([key.0, key.1, key.2], bytes.as_slice())),
+    )?;
+    bodies
+        .into_iter()
+        .map(|((x, y, z), radius, height)| world.immersion(&fills, [x, y, z], radius, height))
+        .collect()
+}
 rustler::init!("Elixir.Wyram.Engine.Native");

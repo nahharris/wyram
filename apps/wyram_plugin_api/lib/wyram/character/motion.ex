@@ -2,9 +2,10 @@ defmodule Wyram.Character.Motion do
   @moduledoc """
   What abilities propose for one step. The engine turns it into a position.
 
-  - `velocity` starts as the creature's own velocity, in blocks per second.
-  - `gravity` starts as the body's gravity. Set 0.0 to follow `velocity` exactly, or a negative
-    value to float up.
+  - `velocity` starts as the creature's own velocity, in blocks per second. A liquid already took
+    its part.
+  - `gravity` starts as the body's gravity, less what a liquid carries. Set 0.0 to follow `velocity`
+    exactly, or a negative value to float up.
   - `pace` is nil, or a speed limit that an earlier ability gives to ordinary movement.
   - `mode` names the kind of movement for presentation, such as `:run`. It is `:walk` when no
     ability sets it.
@@ -12,7 +13,7 @@ defmodule Wyram.Character.Motion do
 
   In `settle/1` only `velocity`, `mode` and `cue` count. `mode` starts there as `move/1` left it.
   """
-  alias Wyram.Character.{Body, Plain}
+  alias Wyram.Character.{Body, Immersion, Plain}
 
   defstruct velocity: {0.0, 0.0, 0.0}, gravity: 0.0, pace: nil, mode: nil, cue: nil
 
@@ -40,6 +41,23 @@ defmodule Wyram.Character.Motion do
   end
 
   def valid?(_), do: false
+
+  @doc false
+  # What a creature does without any ability. A liquid slows it and carries its weight.
+  def start(%{velocity: {x, y, z} = velocity, body: body, contact: contact}, dt) do
+    case contact do
+      %{immersion: %Immersion{} = immersion} ->
+        kept = Immersion.kept(immersion, dt)
+
+        %__MODULE__{
+          velocity: {x * kept, y * kept, z * kept},
+          gravity: body.gravity * (1 - Immersion.lift(immersion, body))
+        }
+
+      _ ->
+        %__MODULE__{velocity: velocity, gravity: body.gravity}
+    end
+  end
 
   @doc false
   # The new velocity and the displacement of one step, within the limits of the body.

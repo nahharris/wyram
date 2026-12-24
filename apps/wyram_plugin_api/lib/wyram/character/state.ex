@@ -5,6 +5,7 @@ defmodule Wyram.Character.State do
     Body,
     Contact,
     Definition,
+    Immersion,
     Plain,
     Runner,
     Touch
@@ -64,7 +65,10 @@ defmodule Wyram.Character.State do
   @typedoc "A body to move, or a line to look along, from one point by a distance."
   @type query :: {vector(), vector(), number(), number()} | {:ray, vector(), vector()}
   @type touched :: {Touch.t() | nil, Touch.t() | nil, Touch.t() | nil}
-  @type result :: {vector(), {boolean(), boolean(), boolean()}, boolean(), touched()}
+  @typedoc "What a sweep found, with an immersion where the body ends up in a liquid."
+  @type result ::
+          {vector(), {boolean(), boolean(), boolean()}, boolean(), touched()}
+          | {result(), Immersion.t()}
   @doc "A creature made of a body and abilities, in the order in which they run."
   @spec new(Body.t(), [Wyram.Ability.settings()], vector()) :: t()
   def new(%Body{} = body, abilities, position) do

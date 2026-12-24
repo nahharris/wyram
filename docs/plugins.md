@@ -170,6 +170,7 @@ Every setting has a default, so write only what differs. `%Wyram.Ability.Jump{}`
 | `gravity` | 36.0 | How fast a fall speeds up |
 | `max_speed` | 30.0 | Limit of the speed sideways and up |
 | `max_fall_speed` | 40.0 | Limit of the speed of a fall |
+| `buoyancy` | 1.06 | How well a liquid carries it. At 1.0 it hovers in water, below that it sinks and above it floats up. See [liquids](#bodies-in-liquids) |
 
 These are the built-in abilities:
 
@@ -184,6 +185,7 @@ These are the built-in abilities:
 | `Wyram.Ability.Roll` | A roll on the ground | `distance` 3.0, `duration` 0.35, `cooldown` 0.8 from one start to the next |
 | `Wyram.Ability.WallSlide` | Slowing a fall against a wall | `speed` 2.0 |
 | `Wyram.Ability.Hang` | Grabbing an edge, hanging from it and going over it | `reach` 3 blocks above the ground, and the [settings for hanging](#hanging) |
+| `Wyram.Ability.Swim` | Swimming at the surface of a liquid, and diving along the look | `speed` 3.5 and `fast_speed` 5.5 in water, `waterline` 0.7 of its height that is in the water at the surface, `dive_angle` 35 degrees down from which on it dives, `bob` 0.04 blocks up and down at rest |
 | `Wyram.Ability.Fly` | Flying in all directions | `speed` 12.0, `acceleration` 40.0, `landing_speed` 5.0, `landing_duration` 0.08 |
 
 #### Momentum
@@ -228,7 +230,7 @@ It asks for the [poses](#write-your-own-pose) `:hang`, `:hang_side`, `:pull_up` 
 
 #### Choosing abilities
 
-Each module's documentation explains more. A creature that has them all lists them in this order: `Fly`, `Roll`, `WallSlide`, `Hang`, `Jump`, `Land`, `Crawl`, `Sneak`, `Walk`, `Slide`. Leave out what your creature can't do. `plugins/wyram/lib/characters.ex` declares the player and the companion this way.
+Each module's documentation explains more. A creature that has them all lists them in this order: `Fly`, `Roll`, `WallSlide`, `Hang`, `Swim`, `Jump`, `Land`, `Crawl`, `Sneak`, `Walk`, `Slide`. Leave out what your creature can't do. `plugins/wyram/lib/characters.ex` declares the player and the companion this way.
 
 A game built with `Wyram.Game.Provider` that lists no `characters` gets `Wyram.Character.Definition.player/1`: a standard body with all of these except `Fly`.
 
@@ -274,6 +276,17 @@ end
 ```
 
 In `move/1`, `turn.contact` is what the creature touched in the step before. Answers of `Query.sweep/2` have the same fields, so an ability can ask about a wall before it uses it.
+
+A body in a liquid has a `Wyram.Character.Immersion` in `contact.immersion`: the `liquid`, the `depth` of the body in it in blocks, the same as a `part` of its height, and the `thickness` and `buoyancy` of the liquid. It is nil for a dry body. `turn.contact`, `turn.arrival` and every answer have it, so an ability knows how deep a creature will land before it does. `Query.immersion/2` asks about another place or posture:
+
+```elixir
+def queries(turn) do
+  {x, y, z} = turn.creature.position
+  %{below: Query.immersion(turn, from: {x, y - 2.0, z})}
+end
+```
+
+The depth counts the level of flowing cells. Over a step in the surface it is the average below the body.
 
 Later versions add kinds of queries and fields of contacts. Make queries with the functions of `Wyram.Character.Query` and read contact fields by name, and your ability keeps working. See `Wyram.Ability` for the full contract.
 
@@ -519,12 +532,33 @@ alias Wyram.Capability.{Collision, Liquid, Material}
 
 defblock Water, id: "water" do
   capability %Collision{shape: :none}
-  capability %Liquid{flow_ms: 200, max_level: 7}
+  capability %Liquid{flow_ms: 200, max_level: 7, thickness: 1.0, buoyancy: 1.0}
   capability %Material{color: {24, 101, 140}, mode: :blended, opacity: 180}
 end
 ```
 
 `Liquid` requires explicitly noncolliding cube geometry. `flow_ms` is an integer in 100..5000; `max_level` is in 1..7. These settings are data consumed by the core flow system, so third-party liquids use the same machinery as the official plugin. Material opacity is 1..254 for `:blended`; `:opaque` and `:emissive` require the default 255. Emissive surfaces retain their color without directional shading, and [light what is near](lighting.md#light-from-blocks). Clear liquids [color the light](lighting.md#water) that crosses them.
+
+### Bodies in liquids
+
+Two settings say how a liquid treats a body in it. Both are 1.0 for water, which is also the default.
+
+| Setting | Range | More of it means |
+| --- | --- | --- |
+| `thickness` | 0.1 to 20 | Slower swimming and wading. Speed also fades sooner, so a fall ends higher up |
+| `buoyancy` | 0 to 10 | Bodies are carried better. It is multiplied by the `buoyancy` of the body |
+
+Lava has a thickness of 3.0 and a buoyancy of 1.1. Everybody moves through it at a third of the speed, and creatures that only drift float a little higher.
+
+This works for every creature, with or without abilities:
+
+- The liquid takes speed gradually. In water a body that is all under loses half of it in 0.17 seconds.
+- It carries weight. A body whose own buoyancy times that of the liquid is more than 1.0 floats up, slowly. At 1.0 it hovers, and below that it sinks.
+- Wading is slower than walking, the more so the deeper and the thicker the liquid.
+
+A creature without `Wyram.Ability.Swim` drifts at the surface of deep water. It can steer a little, but not dive. With `Wyram.Ability.Hang` it can pull itself out where it reaches an edge. A creature with `Swim` swims as soon as the water is too deep to stand with the head well above it. A [pose](#write-your-own-pose) for each way of swimming goes under the names `:swim`, `:tread`, `:dive`, `:hover`, `:rise` and `:sink`.
+
+### How liquids look and flow
 
 When the camera dips below the drawn surface, the fog takes the liquid's average color. You can see about 24 blocks in ordinary liquids. Emissive liquids glow from within and hide almost everything beyond three blocks.
 
@@ -534,7 +568,7 @@ The registry allocates one source handle plus `max_level` horizontal handles and
 
 Region actors own packed cells and deduplicated pending positions. A coordinator samples immutable neighborhoods and requests conditional chunk batches, processing at most eight regions and 64 cells per region per 100 ms tick. Regions validate expected cell handles, record each changed chunk for the next save, and publish one revisioned chunk message. Pending work is saved with the region; after a crash or coordinator restart it is found again by scanning liquid cells. Cross-region flow uses snapshots and conditional writes without cyclic owner calls; conflicting player edits win and cause reevaluation. Busy worlds may advance flow more slowly than the configured minimum interval.
 
-Water uses seven levels and a 200 ms interval with transparent blue surfaces. Lava uses three levels and an 800 ms interval with emissive orange surfaces. Both remain selectable and noncolliding. Swimming, buoyancy, damage, mixing reactions, and propagated lighting are later systems. World generation can place sources using their public block references once its terrain API supports authored generators.
+Water uses seven levels and a 200 ms interval with transparent blue surfaces. Lava uses three levels and an 800 ms interval with emissive orange surfaces. Both remain selectable and noncolliding. Damage and mixing reactions are later systems. World generation can place sources using their public block references once its terrain API supports authored generators.
 
 Block bodies accept only `template` and `capability` entries. Configuration expressions are constrained literals and named structs, with the supported literal unit helpers. The linker resolves module symbols after all source modules compile, including local forward references. Separate block catalogs use `use Wyram.Plugin.Catalog, kind: :block` and are linked with `catalog Module` and explicit `include Module` declarations.
 
