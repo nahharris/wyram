@@ -149,4 +149,330 @@ defmodule Wyram.Poses do
       ]
     }
   end
+
+  # The arms fly up, the body drops deep onto one hand, holds a moment and rises again. A creature
+  # that goes on leaves it while it is still low.
+  defpose HeavyLanding do
+    %{
+      length: 0.5,
+      blend: 0.06,
+      touching: :feet,
+      frames: [
+        {0.0,
+         %{
+           left_leg: 40,
+           left_lower_leg: -60,
+           left_foot: 20,
+           right_leg: 20,
+           right_lower_leg: -60,
+           right_foot: 40,
+           torso: 12,
+           head: -8,
+           left_arm: {30, 75},
+           left_lower_arm: 40,
+           right_arm: {30, 75},
+           right_lower_arm: 40
+         }},
+        {0.2,
+         %{
+           left_leg: 88,
+           left_lower_leg: -112,
+           left_foot: 24,
+           right_leg: 34,
+           right_lower_leg: -118,
+           right_foot: 62,
+           torso: {42, 0, -16},
+           head: {-26, 0, 12},
+           left_arm: {-50, 55},
+           left_lower_arm: 15,
+           right_arm: {38, 8},
+           right_lower_arm: 6
+         }},
+        {0.45,
+         %{
+           left_leg: 84,
+           left_lower_leg: -106,
+           left_foot: 22,
+           right_leg: 34,
+           right_lower_leg: -112,
+           right_foot: 58,
+           torso: {40, 0, -14},
+           left_arm: {-45, 45},
+           right_arm: {38, 8}
+         }},
+        {1.0,
+         %{
+           left_leg: 12,
+           left_lower_leg: -18,
+           left_foot: 6,
+           right_leg: 4,
+           right_lower_leg: -14,
+           right_foot: 10,
+           torso: {4, 0, -2},
+           head: 0,
+           left_arm: {0, 8},
+           left_lower_arm: 14,
+           right_arm: {2, 8},
+           right_lower_arm: 14
+         }}
+      ]
+    }
+  end
+
+  # Over one shoulder, in a tight ball, and up into a run again.
+  defpose RollingLanding do
+    %{
+      length: 0.4,
+      blend: 0.05,
+      look: :none,
+      frames: [
+        {0.0,
+         %{
+           root: 24,
+           left_leg: 62,
+           left_lower_leg: -88,
+           right_leg: 44,
+           right_lower_leg: -92,
+           torso: {34, 14},
+           head: 20,
+           left_arm: {105, 10},
+           left_lower_arm: 25,
+           right_arm: {90, 10},
+           right_lower_arm: 45
+         }},
+        {0.25,
+         %{
+           root: 125,
+           left_leg: 112,
+           left_lower_leg: -128,
+           right_leg: 104,
+           right_lower_leg: -122,
+           torso: {58, 14},
+           head: 42,
+           left_arm: {60, 0},
+           left_lower_arm: 85,
+           right_arm: {52, 0},
+           right_lower_arm: 90
+         }},
+        {0.65,
+         %{
+           root: 290,
+           left_leg: 112,
+           left_lower_leg: -128,
+           right_leg: 100,
+           right_lower_leg: -122,
+           torso: {52, 14},
+           head: 30
+         }},
+        {1.0,
+         %{
+           root: 360,
+           left_leg: 72,
+           left_lower_leg: -86,
+           left_foot: 6,
+           right_leg: -8,
+           right_lower_leg: -52,
+           right_foot: 34,
+           torso: 12,
+           head: -6,
+           left_arm: {-40, 14},
+           left_lower_arm: 60,
+           right_arm: {40, 14},
+           right_lower_arm: 80
+         }}
+      ]
+    }
+  end
+
+  defpose RollingLandingBack do
+    %{
+      length: 0.4,
+      blend: 0.05,
+      look: :none,
+      frames: [
+        {0.0,
+         %{
+           root: -24,
+           left_leg: 62,
+           left_lower_leg: -88,
+           right_leg: 44,
+           right_lower_leg: -92,
+           torso: 34,
+           head: 20,
+           left_arm: {105, 10},
+           left_lower_arm: 25,
+           right_arm: {90, 10},
+           right_lower_arm: 45
+         }},
+        {0.25,
+         %{
+           root: -125,
+           left_leg: 112,
+           left_lower_leg: -128,
+           right_leg: 104,
+           right_lower_leg: -122,
+           torso: 58,
+           head: 42,
+           left_arm: {60, 0},
+           left_lower_arm: 85,
+           right_arm: {52, 0},
+           right_lower_arm: 90
+         }},
+        {0.65,
+         %{
+           root: -290,
+           left_leg: 112,
+           left_lower_leg: -128,
+           right_leg: 100,
+           right_lower_leg: -122,
+           torso: 52,
+           head: 30
+         }},
+        {1.0,
+         %{
+           root: -360,
+           left_leg: 72,
+           left_lower_leg: -86,
+           left_foot: 6,
+           right_leg: -8,
+           right_lower_leg: -52,
+           right_foot: 34,
+           torso: 12,
+           head: -6,
+           left_arm: {-40, 14},
+           left_lower_arm: 60,
+           right_arm: {40, 14},
+           right_lower_arm: 80
+         }}
+      ]
+    }
+  end
+
+  defpose RollingLandingLeft do
+    %{
+      length: 0.4,
+      blend: 0.05,
+      look: :none,
+      frames: [
+        {0.0,
+         %{
+           root: {0, -24},
+           left_leg: 62,
+           left_lower_leg: -88,
+           right_leg: 44,
+           right_lower_leg: -92,
+           torso: 34,
+           head: 20,
+           left_arm: {105, 10},
+           left_lower_arm: 25,
+           right_arm: {90, 10},
+           right_lower_arm: 45
+         }},
+        {0.25,
+         %{
+           root: {0, -125},
+           left_leg: 112,
+           left_lower_leg: -128,
+           right_leg: 104,
+           right_lower_leg: -122,
+           torso: 58,
+           head: 42,
+           left_arm: {60, 0},
+           left_lower_arm: 85,
+           right_arm: {52, 0},
+           right_lower_arm: 90
+         }},
+        {0.65,
+         %{
+           root: {0, -290},
+           left_leg: 112,
+           left_lower_leg: -128,
+           right_leg: 100,
+           right_lower_leg: -122,
+           torso: 52,
+           head: 30
+         }},
+        {1.0,
+         %{
+           root: {0, -360},
+           left_leg: 72,
+           left_lower_leg: -86,
+           left_foot: 6,
+           right_leg: -8,
+           right_lower_leg: -52,
+           right_foot: 34,
+           torso: 12,
+           head: -6,
+           left_arm: {-40, 14},
+           left_lower_arm: 60,
+           right_arm: {40, 14},
+           right_lower_arm: 80
+         }}
+      ]
+    }
+  end
+
+  defpose RollingLandingRight do
+    %{
+      length: 0.4,
+      blend: 0.05,
+      look: :none,
+      frames: [
+        {0.0,
+         %{
+           root: {0, 24},
+           left_leg: 62,
+           left_lower_leg: -88,
+           right_leg: 44,
+           right_lower_leg: -92,
+           torso: 34,
+           head: 20,
+           left_arm: {105, 10},
+           left_lower_arm: 25,
+           right_arm: {90, 10},
+           right_lower_arm: 45
+         }},
+        {0.25,
+         %{
+           root: {0, 125},
+           left_leg: 112,
+           left_lower_leg: -128,
+           right_leg: 104,
+           right_lower_leg: -122,
+           torso: 58,
+           head: 42,
+           left_arm: {60, 0},
+           left_lower_arm: 85,
+           right_arm: {52, 0},
+           right_lower_arm: 90
+         }},
+        {0.65,
+         %{
+           root: {0, 290},
+           left_leg: 112,
+           left_lower_leg: -128,
+           right_leg: 100,
+           right_lower_leg: -122,
+           torso: 52,
+           head: 30
+         }},
+        {1.0,
+         %{
+           root: {0, 360},
+           left_leg: 72,
+           left_lower_leg: -86,
+           left_foot: 6,
+           right_leg: -8,
+           right_lower_leg: -52,
+           right_foot: 34,
+           torso: 12,
+           head: -6,
+           left_arm: {-40, 14},
+           left_lower_arm: 60,
+           right_arm: {40, 14},
+           right_lower_arm: 80
+         }}
+      ]
+    }
+  end
 end

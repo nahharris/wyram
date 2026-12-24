@@ -109,6 +109,28 @@ Press Q with WASD to roll forward, backward, left or right relative to character
 
 Input edges and cooldown prevent held/repeated Q from restarting it. A sticky cancellation flag survives input coalescing until a new key press; stale engine input also cancels the action. Prediction stays within the approved target. The action snapshot exposes direction, phase, elapsed time and duration for future reusable animation. Rolling adds no combat or invulnerability semantics.
 
+### Landing
+
+`Wyram.Ability.Land` looks at how fast the character hits the ground. That works for every gravity.
+
+| Landing | When | What it does |
+| --- | --- | --- |
+| Light | Below 20.5 blocks/s, so jumps and drops of up to 5 blocks | Costs nothing |
+| Heavy | From about 6 blocks | Keeps 60% of the speed, evenly less down to 20% at 40 blocks/s, the fastest fall |
+| Rolling | Q pressed in the last 0.2 seconds before a heavy landing | Keeps all the speed for a roll of 0.4 seconds |
+
+A heavy landing only takes speed. It never holds the character: walking, jumping, rolling and sliding work in the next step. The pose lasts 0.5 seconds on a character that stands, and 0.2 on one that goes on.
+
+A new press of Q is needed, so holding it doesn't help. The roll goes where the character flew. After a fall straight down it goes where the player steers, or ahead, at 5 blocks/s. It runs over edges with its speed, unlike a roll from the ground.
+
+How it goes together with other moves:
+
+- **Early jump.** Space pressed just before a heavy landing still jumps at once, at full height, with the speed that is left. With a roll as well, the jump takes all the speed along. A new press of Space also leaps out of the roll.
+- **Slide.** Ctrl and Shift held at a heavy landing pay first and then slide, if at least 6 blocks/s are left. Otherwise a held key would beat a roll, which takes timing.
+- **Wall slide.** It slows the fall, so the landing is light.
+
+A bounce or water can have a landing for itself: an ability listed before `Land` that gives the motion a cue or an upward speed in `settle/1` takes it over. Damage from falls belongs into `land/1` there, next to the cost in speed.
+
 ### Models and reusable rigs
 
 The public `Wyram.Character.Model`, `Definition` and `Catalog` values describe bounded models and character rosters. Games that list no models or characters receive a default cuboid and player definition. The shared owner simulates every definition with its own body, abilities and model reference. Player intent affects only the player; the companion currently remains idle under gravity and collision.

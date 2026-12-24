@@ -177,6 +177,7 @@ These are the built-in abilities:
 | --- | --- | --- |
 | `Wyram.Ability.Walk` | Walking, running and steering in the air | `walk_speed` 5.0, `run_speed` 9.0, `landing_duration` 0.08, and the [settings for momentum](#momentum) |
 | `Wyram.Ability.Jump` | A jump from the ground, and a lower hop for a short press | `height` 1.6 of a full jump, `hop` 0.7 as a part of that height, `late` 0.1 after leaving an edge, `early` 0.1 before landing |
+| `Wyram.Ability.Land` | Heavy and rolling landings after a long fall | `heavy` 20.5 and `hardest` 40.0 as speeds of the impact, `kept` 0.6 and `kept_least` 0.2 as parts of the speed, `heavy_duration` 0.5, `early` 0.2 before landing, `duration` 0.4 and `rolling_speed` 5.0 of a roll |
 | `Wyram.Ability.Sneak` | Moving crouched. Needs the posture `:crouch` | `speed` 2.0 |
 | `Wyram.Ability.Crawl` | Moving flat on the ground. Needs the posture `:prone` | `speed` 0.65 |
 | `Wyram.Ability.Slide` | A crouched slide out of a run or a landing | `entry_speed` 6.0 to start one, `friction` 6.0, `exit_speed` 2.0 where it ends |
@@ -622,6 +623,7 @@ Turn.pose(turn, if(elem(turn.creature.velocity, 1) > 0, do: :leap, else: :dive))
 | Ability | Names |
 | --- | --- |
 | `Walk` | `skid`, `skid_back`, `skid_left` and `skid_right`, for the way it slides when it stops or turns hard at a run, as it sees it itself |
+| `Land` | `heavy_landing`, and `rolling_landing`, `rolling_landing_back`, `rolling_landing_left` and `rolling_landing_right` for the way it rolls |
 
 **Limits.** A pose has 1 to 24 frames, a creature up to 64 names, and a game up to 128 poses. The build checks all fields and names the frame and the joint that are wrong. The client checks them again; it leaves out a pose it can't use and says why in its output. The standard animations of Wyram are not poses, and can't be changed from a plugin. A creature whose model doesn't have the `"humanoid"` capability gets no standard animation, but it shows its poses.
 

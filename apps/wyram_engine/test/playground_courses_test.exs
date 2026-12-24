@@ -105,6 +105,38 @@ defmodule Wyram.Playground.CoursesTest do
     end
   end
 
+  test "a run off a platform ends in each kind of landing" do
+    course = Playground.course("platforms")
+    collision = terrain(course)
+    run = %{Input.idle() | right: 1.0, running: true}
+
+    for {height, _} <- course.starts, is_integer(height) do
+      steps =
+        Enum.scan(1..200, body(course, height), fn _, body -> step(body, run, collision) end)
+
+      flight = Enum.find_index(steps, &(not &1.grounded))
+      time = Enum.find_index(Enum.drop(steps, flight), & &1.grounded)
+      leaving = Enum.at(steps, flight)
+      # There is room for a run-up.
+      assert speed(leaving) > 0.9 * 9.0, "#{height} blocks"
+
+      landed = fn pressed, steps ->
+        Enum.reduce(1..steps, leaving, fn step, body ->
+          step(body, %{run | rolling: step in pressed}, collision)
+        end)
+      end
+
+      plain = landed.([], time)
+      assert plain.grounded
+      if height < 6, do: assert(speed(plain) >= speed(leaving)), else: assert(speed(plain) < 6.0)
+      rolling = landed.((time - 5)..time, time + 1)
+      assert speed(rolling) >= speed(leaving)
+      assert rolling.action != nil == height >= 6
+    end
+  end
+
+  defp speed(%{velocity: {x, _, z}}), do: :math.sqrt(x * x + z * z)
+
   defp go(course, start, input, ticks, collision),
     do: Enum.reduce(1..ticks, body(course, start), fn _, body -> step(body, input, collision) end)
 

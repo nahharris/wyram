@@ -49,11 +49,12 @@ defmodule Wyram.Ability.Walk do
       air_acceleration: {12.0, {:number, 0.01, 100.0}},
       landing_duration: {0.08, {:number, 0.01, 0.25}}
     ],
-    # `skid` is the pose of a skid. `time` is how long it lasts, or before that, how long the
+    # `skid` is the side a skid goes to. `time` is how long it lasts, or before that, how long the
     # creature has been braking hard.
     state: %{skid: nil, time: 0.0}
 
   import Kernel, except: [length: 1]
+  alias Wyram.Ability.Side
 
   # Speeds closer than this count as the same.
   @same 1.0e-6
@@ -67,9 +68,7 @@ defmodule Wyram.Ability.Walk do
   @skid_stopping 0.34
   # The speed at which a skid is over.
   @skid_end 1.0
-  # A skid keeps its pose while at least this part of the speed goes that way, so it doesn't
-  # change back and forth on a diagonal.
-  @skid_way 0.5
+  @skids %{forward: :skid, back: :skid_back, left: :skid_left, right: :skid_right}
 
   @impl true
   def check(%{run_speed: run, walk_speed: walk}) when run < walk,
@@ -108,8 +107,8 @@ defmodule Wyram.Ability.Walk do
 
     cond do
       brakes and (skid != nil or state.time > @skid_after + @same) ->
-        way = way({x, z}, speed, turn.input.yaw, skid)
-        show(%{turn | state: %{skid: way, time: if(skid, do: state.time, else: 0.0)}})
+        side = Side.of({x, z}, turn.input.yaw, skid)
+        show(%{turn | state: %{skid: side, time: if(skid, do: state.time, else: 0.0)}})
 
       brakes ->
         %{turn | state: state}
@@ -127,18 +126,7 @@ defmodule Wyram.Ability.Walk do
   defp least(nil, _time, settings), do: (settings.walk_speed + settings.run_speed) / 2
   defp least(_skid, _time, _settings), do: @skid_end
 
-  defp show(turn), do: Turn.pose(turn, turn.state.skid)
-
-  # The pose for the way the creature slides, as seen by itself.
-  defp way({x, z}, speed, yaw, before) do
-    {sin, cos} = {:math.sin(yaw), :math.cos(yaw)}
-    {ahead, right} = {sin * x - cos * z, cos * x + sin * z}
-    ways = [skid: ahead, skid_back: -ahead, skid_left: -right, skid_right: right]
-
-    if before && ways[before] >= speed * @skid_way,
-      do: before,
-      else: ways |> Enum.max_by(&elem(&1, 1)) |> elem(0)
-  end
+  defp show(turn), do: Turn.pose(turn, @skids[turn.state.skid])
 
   # `now` is the speed of the velocity, and `own` the speed of the gait.
   defp steer(_velocity, _now, _own, %{input: %{cancel_actions: true}}), do: {0.0, 0.0}

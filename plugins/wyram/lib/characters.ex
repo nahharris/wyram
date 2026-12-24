@@ -1,7 +1,7 @@
 defmodule Wyram.Characters do
   @moduledoc false
   use Wyram.Plugin.Catalog, kind: :character
-  alias Wyram.Ability.{Climb, Crawl, Fly, Jump, Roll, Slide, Sneak, Walk, WallSlide}
+  alias Wyram.Ability.{Climb, Crawl, Fly, Jump, Land, Roll, Slide, Sneak, Walk, WallSlide}
   alias Wyram.Character.Body
   alias Wyram.{Models, Poses, Units}
 
@@ -21,7 +21,12 @@ defmodule Wyram.Characters do
         skid: Poses.Skid,
         skid_back: Poses.SkidBack,
         skid_left: Poses.SkidLeft,
-        skid_right: Poses.SkidRight
+        skid_right: Poses.SkidRight,
+        heavy_landing: Poses.HeavyLanding,
+        rolling_landing: Poses.RollingLanding,
+        rolling_landing_back: Poses.RollingLandingBack,
+        rolling_landing_left: Poses.RollingLandingLeft,
+        rolling_landing_right: Poses.RollingLandingRight
       },
       abilities: [
         %Fly{},
@@ -29,6 +34,7 @@ defmodule Wyram.Characters do
         %WallSlide{},
         %Climb{},
         %Jump{},
+        %Land{},
         %Crawl{},
         %Sneak{},
         %Walk{},
@@ -52,12 +58,18 @@ defmodule Wyram.Characters do
         skid: Poses.Skid,
         skid_back: Poses.SkidBack,
         skid_left: Poses.SkidLeft,
-        skid_right: Poses.SkidRight
+        skid_right: Poses.SkidRight,
+        heavy_landing: Poses.HeavyLanding,
+        rolling_landing: Poses.RollingLanding,
+        rolling_landing_back: Poses.RollingLandingBack,
+        rolling_landing_left: Poses.RollingLandingLeft,
+        rolling_landing_right: Poses.RollingLandingRight
       },
       abilities: [
         %Roll{distance: 2.0},
         %Climb{height: 2},
         %Jump{},
+        %Land{},
         %Crawl{},
         %Sneak{},
         %Walk{walk_speed: 3.2, run_speed: 6.5},

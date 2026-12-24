@@ -14,7 +14,7 @@ The ground is at Y=0, so the Y in the corner of the screen is your height above 
 | `walls` | Walls 1, 2, 3, 4 and 5 blocks high. Each row of blocks has its own look. |
 | `low_tunnels` | Tunnels one block high: a short one, a long one and one with two corners. |
 | `track` | A straight running track of 120 blocks, with a line every 10 blocks. |
-| `platforms` | A stair with wooden platforms at 3, 6, 9, 12, 18 and 24 blocks. Step off the right side to fall. |
+| `platforms` | A stair with wooden platforms at 3, 6, 9, 12, 18 and 24 blocks, each long enough for a run-up. Step or run off the right side to fall. From 3 blocks you land lightly, and from 6 heavily, or in a roll if you press Q just before the ground. |
 
 ## Options
 
