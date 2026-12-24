@@ -63,24 +63,20 @@ defmodule Wyram.Character.Definition do
   @doc "Check a definition. Errors name the ability or the part of the body that is wrong."
   @spec validate(term()) :: :ok | {:error, String.t()}
   def validate(%__MODULE__{} = d) do
-    cond do
-      not (label?(d.id) and label?(d.model) and position?(d.position) and
-             is_number(d.yaw) and abs(d.yaw) <= 1000 and is_number(d.pitch) and
-               abs(d.pitch) <= 1.55) ->
-        {:error, "invalid character id, model or starting place"}
-
-      not poses?(d.poses) ->
-        {:error, "poses must be at most #{@max_poses} names of poses"}
-
-      true ->
-        validate_creature(d)
-    end
+    with :ok <- check(placed?(d), "invalid character id, model or starting place"),
+         :ok <- check(poses?(d.poses), "poses must be at most #{@max_poses} names of poses"),
+         :ok <- Body.validate(d.body),
+         do: validate_abilities(d.abilities)
   end
 
   def validate(_), do: {:error, "invalid character definition"}
 
-  defp validate_creature(%{body: body, abilities: abilities}) do
-    with :ok <- Body.validate(body), do: validate_abilities(abilities)
+  defp check(true, _message), do: :ok
+  defp check(false, message), do: {:error, message}
+
+  defp placed?(d) do
+    label?(d.id) and label?(d.model) and position?(d.position) and
+      is_number(d.yaw) and abs(d.yaw) <= 1000 and is_number(d.pitch) and abs(d.pitch) <= 1.55
   end
 
   defp validate_abilities(abilities)
