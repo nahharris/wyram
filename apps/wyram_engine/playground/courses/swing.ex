@@ -1,13 +1,15 @@
 defmodule Wyram.Playground.Courses.Swing do
   @moduledoc """
-  Beams to swing from, in three lanes. Each begins on a platform with a stair behind it. Shoot the beam
-  ahead, walk off the edge and let go on the way up.
+  Beams to swing from, in four lanes. Each begins on a platform with a stair behind it. Shoot the beam
+  ahead and walk off the edge. On the way up shoot the next beam, or look away from it and let go.
 
   - The first leads over a gap of 24 blocks to an island. The next island is so far away that it takes
-    two swings, with the second hook shot in the air.
+    two swings.
   - In the second the swing dips into a pool, and a leap out of the water begins another one.
   - In the third a trampoline throws the swing back. A plate hangs there above the way: the rope goes
     through it.
+  - The fourth is a long row of beams at two heights, without anything to stand on in between. One press
+    for each beam leads to the far end.
   """
   alias Wyram.Playground.Course
 
@@ -20,9 +22,10 @@ defmodule Wyram.Playground.Courses.Swing do
       starts: [
         {"islands", {2.5, 12.0, 1.5}},
         {"pool", {14.5, 4.0, 1.5}},
-        {"trampoline", {26.5, 8.0, 1.5}}
+        {"trampoline", {26.5, 8.0, 1.5}},
+        {"row", {38.5, 16.0, 1.5}}
       ],
-      boxes: islands(0) ++ pool(12) ++ trampoline(24)
+      boxes: islands(0) ++ pool(12) ++ trampoline(24) ++ row(36)
     }
   end
 
@@ -44,6 +47,13 @@ defmodule Wyram.Playground.Courses.Swing do
       {x..(x + 4), 12..15, -16..-16, @wood},
       {x..(x + 4), 0..14, -22..-22, "wyram:trampoline"}
     ] ++ platform(x, 8) ++ beam(x, 20, -12)
+  end
+
+  defp row(x) do
+    beams =
+      for {z, y} <- [{-12, 28}, {-32, 31}, {-52, 28}, {-72, 31}, {-92, 28}], do: beam(x, y, z)
+
+    platform(x, 16) ++ List.flatten(beams) ++ [{x..(x + 4), 0..13, -124..-106, @stone}]
   end
 
   # Its edge is at z = 0, and the stair comes up from behind.

@@ -427,12 +427,36 @@ defmodule Wyram.Playground.CoursesTest do
 
     assert elem(far.position, 2) > -10
 
-    # The second hook flies while the creature does.
+    # On the way up from the first beam one press goes on to the second.
     edge = %{landed | position: {2.5, 10.0, -29.5}}
-    flying = edge |> swing({2.5, 24.0, -41.5}, collision) |> let_go(collision)
-    shot = flying |> swing({2.5, 24.0, -61.5}, collision) |> let_go(collision)
-    assert {_, 10.0, z} = until(shot, forward(), collision, & &1.grounded).position
+    beams = [{2.5, 24.0, -41.5}, {2.5, 24.0, -61.5}]
+
+    last =
+      beams |> Enum.reduce(edge, &swing(up(&2, collision), &1, collision)) |> let_go(collision)
+
+    assert {_, 10.0, z} = until(last, forward(), collision, & &1.grounded).position
     assert z < -73 and z > -87
+  end
+
+  test "one press for each beam leads along a row of five, without touching the ground" do
+    course = Playground.course("swing")
+    collision = terrain(course)
+
+    beams =
+      for {z, y} <- [{-11.5, 28}, {-31.5, 31}, {-51.5, 28}, {-71.5, 31}, {-91.5, 28}],
+          do: {38.5, y / 1, z}
+
+    last =
+      Enum.reduce(beams, body(course, "row"), fn beam, body ->
+        swinging = body |> up(collision) |> swing(beam, collision)
+        assert hooks(swinging) == hooks(body) + 1
+        swinging
+      end)
+
+    assert hooks(last) == 5
+    landed = last |> let_go(collision) |> until(forward(), collision, & &1.grounded)
+    assert {_, 14.0, z} = landed.position
+    assert z < -105 and z > -125
   end
 
   test "a swing goes through the pool, and a leap out of it begins another one" do
@@ -467,13 +491,17 @@ defmodule Wyram.Playground.CoursesTest do
     until(held, forward(shoot.hook_request), collision, &(&1.mode == :swing))
   end
 
-  # Lets go on the way up, once the hook is well behind.
-  defp let_go(body, collision) do
+  defp let_go(body, collision),
+    do: body |> up(collision) |> step(%{forward(hooks(body)) | jump: true}, collision)
+
+  # Swings on until the way up, once the hook is well behind.
+  defp up(%{mode: :swing} = body, collision) do
     {_, _, hook} = rope(body).hook
-    swing = forward(hooks(body))
-    up = until(body, swing, collision, &(elem(&1.position, 2) < hook - 0.55 * rope(&1).length))
-    step(up, %{swing | jump: true}, collision)
+    up? = &(elem(&1.position, 2) < hook - 0.55 * rope(&1).length)
+    until(body, forward(hooks(body)), collision, up?)
   end
+
+  defp up(body, _collision), do: body
 
   defp hooks(%{abilities: abilities}) do
     [requests] = for %{ability: Hook, state: %{request: requests}} <- abilities, do: requests
