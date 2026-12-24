@@ -270,7 +270,7 @@ The clouds of a weather belong to three layers. Up to 0.5, all are scattered clo
 | `scattered` | 750 | single clouds |
 | `veils` | 950 | thin stripes |
 
-Heights go from 1 to 4096, and each layer lies at least 64 blocks above the one below. Layers that are close together become thinner. They may lie above the top of the world. Clouds never change the terrain. With the default heights, all islands lie below the rain clouds and get wet. Worlds that were saved without this setting use the defaults. See [lighting](lighting.md#clouds) for how clouds look.
+Heights go from 1 to 4096, and each layer lies at least 64 blocks above the one below. Layers that are close together become thinner. They may lie above the top of the world. Clouds never change the terrain. In Wyram, the lowest islands lie below the rain clouds and get wet. The second layer of islands begins just above their base, so most of these islands rise out of a storm, and a few lie inside it. Worlds that were saved without this setting use the defaults. See [lighting](lighting.md#clouds) for how clouds look.
 
 ### Air
 

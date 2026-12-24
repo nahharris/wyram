@@ -77,7 +77,7 @@ Clouds drift in three layers, and the higher ones are faster. Their heights are 
 
 | Layer | Begins at | Looks like |
 | --- | ---: | --- |
-| Rain clouds | Y=600 | a wide floor of boxes, up to 92 blocks thick |
+| Rain clouds | Y=600 | a wide floor of boxes, up to 64 blocks thick |
 | Scattered clouds | Y=750 | single heaps, up to 34 blocks thick |
 | Veils | Y=950 | thin, flat stripes |
 

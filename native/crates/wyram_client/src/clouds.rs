@@ -13,7 +13,8 @@ pub const SQUARES: [f32; LAYERS] = [20.0, 25.0, 24.0];
 /// How far each layer drifts in a second, along X and Z, in blocks. The upper ones are faster.
 const WINDS: [[f32; 2]; LAYERS] = [[4.5, 1.5], [9.0, 2.6], [14.0, 0.5]];
 /// How thick the layers may be, in blocks and as a share of the room above them. Veils are flat.
-const THICKEST: [f32; LAYERS] = [92.0, 34.0, 0.0];
+/// Rain clouds stay low enough for most islands of the layer above their base to rise out of them.
+const THICKEST: [f32; LAYERS] = [64.0, 34.0, 0.0];
 const ROOM: f32 = 0.65;
 /// The light changes over at least this many blocks for an eye that passes a layer.
 const PASSING: f32 = 40.0;
