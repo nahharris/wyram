@@ -1,4 +1,4 @@
-use super::{noise, realms::Realms};
+use super::{caverns, noise, realms::Realms};
 /// No world reaches further than this.
 const LOWEST: i32 = -4096;
 const HIGHEST: i32 = 4095;
@@ -48,6 +48,8 @@ pub struct Feature {
     pub height: i32,
     pub salt: u64,
     pub support_depth: i32,
+    /// Hangs from the ceiling of a cave instead of standing on its floor.
+    pub hangs: bool,
 }
 /// A tapered capsule relative to the structure's origin. Block 0 removes earlier parts.
 #[derive(Clone, Debug)]
@@ -114,6 +116,75 @@ impl Structure {
             && (0.0..=1.0).contains(&self.max_slope)
     }
 }
+/// The rooms of an underworld biome. They lie on the grid of `Caverns`.
+#[derive(Clone, Debug)]
+pub struct Rooms {
+    /// The chance that a cell of the grid holds a room on a level.
+    pub density: f64,
+    /// The least and the most, in blocks.
+    pub radius: [i32; 2],
+    pub height: [i32; 2],
+    /// The chance that two rooms next to each other in a group are joined.
+    pub passages: f64,
+    /// The chance that a ramp leads from a room up to the one above it.
+    pub ramps: f64,
+    /// The chance that a way from the ground leads down to an uppermost cell.
+    pub entrances: f64,
+}
+impl Rooms {
+    fn valid(&self, caverns: Option<&Caverns>) -> bool {
+        let share = |v: &f64| (0.0..=1.0).contains(v);
+        let within =
+            |[least, most]: [i32; 2], low, high| low <= least && least <= most && most <= high;
+        [&self.density, &self.passages, &self.ramps, &self.entrances]
+            .into_iter()
+            .all(share)
+            && caverns.is_some_and(|c| {
+                within(self.radius, 8, caverns::widest_room(c.spacing))
+                    && within(self.height, 6, caverns::highest_room(c.level))
+            })
+    }
+}
+/// The grid that rooms, passages and ramps of all underworld biomes lie on.
+#[derive(Clone, Copy, Debug)]
+pub struct Caverns {
+    pub spacing: i32,
+    /// How high the levels are that lie above each other.
+    pub level: i32,
+    /// The chance that nothing joins two levels of a group.
+    pub closed: f64,
+    pub salt: u64,
+}
+impl Caverns {
+    fn valid(&self) -> bool {
+        (160..=256).contains(&self.spacing)
+            && (80..=128).contains(&self.level)
+            && (0.0..=1.0).contains(&self.closed)
+            && self.salt <= u32::MAX as u64
+    }
+}
+/// Another block in place of the rock of the underworld, where it touches a cave.
+#[derive(Clone, Debug)]
+pub struct Cover {
+    /// On the ceilings instead of the floors.
+    pub ceiling: bool,
+    pub block: u16,
+    /// Rock is covered where this noise is above the threshold.
+    pub field: Field,
+    pub threshold: f64,
+    /// How many blocks it reaches into the rock.
+    pub depth: i32,
+}
+/// The deepest cover.
+pub const MOST_COVER: i32 = 4;
+impl Cover {
+    fn valid(&self) -> bool {
+        self.block > 0
+            && self.field.valid()
+            && (0.0..=1.0).contains(&self.threshold)
+            && (1..=MOST_COVER).contains(&self.depth)
+    }
+}
 #[derive(Clone, Debug)]
 pub struct Biome {
     pub realm: Realm,
@@ -130,6 +201,9 @@ pub struct Biome {
     pub bands: Vec<(i32, u16)>,
     pub features: Vec<Feature>,
     pub structures: Vec<Structure>,
+    /// Only biomes of the underworld have rooms and cover.
+    pub rooms: Option<Rooms>,
+    pub cover: Vec<Cover>,
 }
 #[derive(Clone, Debug)]
 pub struct Carver {
@@ -221,6 +295,7 @@ pub struct Settings {
     /// Temperature and humidity of the skies.
     pub skies_fields: [Field; 2],
     pub carvers: Vec<Carver>,
+    pub caverns: Option<Caverns>,
     pub islands: Option<Islands>,
     pub biomes: Vec<Biome>,
 }
@@ -238,6 +313,8 @@ impl Default for Settings {
             bands: vec![],
             features: vec![],
             structures: vec![],
+            rooms: None,
+            cover: vec![],
         };
         Self {
             min_y: -1024,
@@ -270,6 +347,12 @@ impl Default for Settings {
                 max_y: 176,
                 surface_buffer: 8,
             }],
+            caverns: Some(Caverns {
+                spacing: 192,
+                level: 100,
+                closed: 0.35,
+                salt: 301,
+            }),
             islands: Some(Islands {
                 field: Field::new(384.0, 97),
                 base_y: 541,
@@ -298,6 +381,7 @@ impl Settings {
             && self.underworld_fields.iter().all(|f| f.valid())
             && self.skies_fields.iter().all(|f| f.valid())
             && self.valid_carvers()
+            && self.caverns.as_ref().is_none_or(Caverns::valid)
             && self.valid_islands()
             && self.valid_biomes()
     }
@@ -347,12 +431,21 @@ impl Settings {
                         || b.features.iter().all(|f| f.support_depth == 0))
                     && b.structures.len() <= 4
                     && b.structures.iter().all(Structure::valid)
+                    && b.cover.len() <= 4
+                    && b.cover.iter().all(Cover::valid)
+                    && b.rooms
+                        .as_ref()
+                        .is_none_or(|rooms| rooms.valid(self.caverns.as_ref()))
+                    && (b.realm == Realm::Underworld
+                        || (b.rooms.is_none()
+                            && b.cover.is_empty()
+                            && b.features.iter().all(|f| !f.hangs)))
             })
     }
 }
 fn valid_features(features: &[Feature]) -> bool {
     features.iter().enumerate().all(|(index, f)| {
-        f.kind <= 3
+        f.kind <= 4
             && (0..=64).contains(&f.support_depth)
             && f.block > 0
             && f.accent > 0

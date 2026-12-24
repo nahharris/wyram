@@ -6,9 +6,9 @@ defmodule Wyram.WorldGen.Config do
   `biomes` lists the biomes of all realms, and `realms` tells how high each realm lies. A world
   needs a biome of the surface. Without ocean biomes the land goes on below the sea, without
   biomes of the underworld its rock goes on to the bottom, and without biomes of the skies
-  there are no islands.
+  there are no islands. `caverns` is the grid that the rooms of underworld biomes lie on.
   """
-  alias Wyram.WorldGen.{Biome, Carver, Field, Islands, Realms, Schema, Terrain}
+  alias Wyram.WorldGen.{Biome, Carver, Caverns, Field, Islands, Realms, Schema, Terrain}
 
   # No world reaches further than this, and its generator has the same limits.
   @lowest -4096
@@ -37,6 +37,7 @@ defmodule Wyram.WorldGen.Config do
             terrain: %Terrain{},
             fields: @fields,
             carvers: [%Carver{}],
+            caverns: %Caverns{},
             islands: %Islands{},
             biomes: []
 
@@ -73,10 +74,10 @@ defmodule Wyram.WorldGen.Config do
         "realms: #{problem}"
 
       not valid_pipeline?(value) ->
-        "relief:, blend:, borders:, terrain:, fields:, carvers: or islands: is out of bounds"
+        "relief:, blend:, borders:, terrain:, fields:, carvers:, caverns: or islands: is out of bounds"
 
       true ->
-        biomes_problem(value.biomes) || islands_problem(value)
+        biomes_problem(value.biomes) || realms_problem(value)
     end
   end
 
@@ -89,11 +90,14 @@ defmodule Wyram.WorldGen.Config do
 
   defp valid_pipeline?(value) do
     Schema.integer?(value.relief, 0, 192) and Schema.number?(value.blend, 0.01, 1) and
-      (is_nil(value.borders) or Field.validate(value.borders) == :ok) and
+      optional?(value.borders, Field) and
       Terrain.validate(value.terrain) == :ok and valid_fields?(value.fields) and
       valid_carvers?(value.carvers) and
-      (is_nil(value.islands) or Islands.validate(value.islands) == :ok)
+      optional?(value.caverns, Caverns) and optional?(value.islands, Islands)
   end
+
+  defp optional?(nil, _), do: true
+  defp optional?(value, module), do: module.validate(value) == :ok
 
   defp valid_fields?(fields) when is_map(fields),
     do:
@@ -133,6 +137,15 @@ defmodule Wyram.WorldGen.Config do
 
   defp crowded?(biomes),
     do: length(biomes) > 32 or Enum.sum(Enum.map(biomes, &length(&1.features))) > 64
+
+  defp realms_problem(value), do: rooms_problem(value) || islands_problem(value)
+
+  defp rooms_problem(value) do
+    Enum.find_value(value.biomes, fn biome ->
+      problem = biome.rooms && Caverns.problem_with(value.caverns, biome.rooms)
+      if problem, do: "rooms: of the biome #{biome.id} #{problem}"
+    end)
+  end
 
   defp islands_problem(value) do
     if base = island_base(value) do

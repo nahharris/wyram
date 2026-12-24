@@ -2,6 +2,7 @@ defmodule Wyram.WorldGen do
   @moduledoc false
   use Wyram.Plugin.Catalog, kind: :worldgen
   alias Wyram.Biomes
+  alias Wyram.WorldGen.Carver
 
   defworldgen Wilderness do
     %{
@@ -13,10 +14,12 @@ defmodule Wyram.WorldGen do
         # ocean
         Biomes.OpenSea,
         # underworld
-        Biomes.Depths,
+        Biomes.CrystalDark,
         # skies
         Biomes.SkyMeadow
-      ]
+      ],
+      # Small caves near the surface. Deeper down, rooms take their place.
+      carvers: [%Carver{min_y: -96}]
     }
   end
 end
