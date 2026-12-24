@@ -152,9 +152,10 @@ defmodule Wyram.Character.Runner do
   defp tick(%{action: action} = creature),
     do: %{creature | action: %{action | elapsed: action.elapsed + @dt}}
 
-  # What the sweep of a creature met.
-  def contact(creature, result) do
-    contact = Contact.new(result, creature.velocity)
+  # What the sweep of a creature met. At the top of a jump the body can still rise in the step in
+  # which its velocity turns downward, so only the sweep tells a ceiling from the ground.
+  def contact(creature, {_, by, _, _}, result) do
+    contact = Contact.new(result, by)
     landed = contact.grounded and not creature.grounded
     %{contact | impact: creature.velocity, landed: landed}
   end
@@ -208,8 +209,8 @@ defmodule Wyram.Character.Runner do
   end
 
   # The contact of a creature that stayed. It still stands if it stood before and has ground.
-  def stayed(creature, result) do
-    grounded = creature.grounded and Contact.new(result, @below).grounded
+  def stayed(creature, {_, by, _, _}, result) do
+    grounded = creature.grounded and Contact.new(result, by).grounded
     %Contact{position: creature.position, grounded: grounded, impact: @still}
   end
 
