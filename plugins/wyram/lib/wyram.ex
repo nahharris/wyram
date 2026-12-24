@@ -6,6 +6,7 @@ defmodule Wyram do
   catalog Wyram.Biomes
   catalog Wyram.Models
   catalog Wyram.Poses
+  catalog Wyram.Poses.Swimming
   catalog Wyram.Characters
   catalog Wyram.WorldGen
 

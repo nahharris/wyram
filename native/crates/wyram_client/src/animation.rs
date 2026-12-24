@@ -36,6 +36,11 @@ impl Clip {
                 "slide" => return Self::Slide,
                 "wall_slide" => return Self::WallSlide,
                 "roll" => return Self::Roll,
+                "swim" if s.posture == "prone" => return Self::Crawl,
+                "swim" if Vec3::from_array(s.velocity).length_squared() < 0.01 => {
+                    return Self::Idle;
+                }
+                "swim" => return Self::Walk,
                 _ => {}
             }
         }

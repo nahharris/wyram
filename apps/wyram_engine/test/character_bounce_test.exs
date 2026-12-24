@@ -3,7 +3,8 @@ defmodule Wyram.Engine.CharacterBounceTest do
   alias Wyram.Ability.{Bounce, Fly}
   alias Wyram.Capability.Surface
   alias Wyram.Character.{Body, Input, State, Step}
-  alias Wyram.Engine.{Native, Surfaces}
+  alias Wyram.Engine.{BlockRegistry, Collision, Native, Surfaces}
+  alias Wyram.Plugin.Providers
   alias Wyram.TestCreature
 
   @stone 1
@@ -315,6 +316,30 @@ defmodule Wyram.Engine.CharacterBounceTest do
     end
   end
 
+  test "water takes the force out of a bounce, and a swimmer goes on swimming" do
+    # A bouncy floor at y = -8, with and without water up to y = 0.
+    [dry, wet] =
+      for block <- [nil, "test:water"] do
+        pool(fn {_, y, _} -> if y < -8, do: "test:bouncy", else: y < 0 && block end)
+      end
+
+    [from_dry, from_wet] =
+      for pool <- [dry, wet] do
+        steps = trace(%{falling(1) | velocity: {0.0, -40.0, 0.0}}, @idle, 120, pool)
+        steps |> Enum.map(&elem(&1.velocity, 1)) |> Enum.max()
+      end
+
+    assert from_dry > 25.0
+    assert from_wet < 5.0
+
+    # Pushed at the floor below the surface. The dive isn't interrupted.
+    diving = List.last(trace(falling(-6), @idle, 5, wet))
+    assert %{action: %{kind: :swim}} = diving
+    steps = trace(%{diving | velocity: {0.0, -30.0, 0.0}}, @idle, 40, wet)
+    assert Enum.any?(steps, &(elem(&1.velocity, 1) > 4.0))
+    assert %{action: %{kind: :swim}} = List.last(steps)
+  end
+
   # The height that a drop of `height` leads to when jump is pressed `at` steps after the contact.
   defp top_with(terrain, height, at, long \\ 3) do
     terrain
@@ -385,17 +410,41 @@ defmodule Wyram.Engine.CharacterBounceTest do
 
   # Bouncy blocks wherever `solid` says so.
   defp room(bounciness, solid) do
-    chunks =
-      for x <- -1..0, y <- -1..0, z <- -1..0 do
-        {{x, y, z},
-         for by <- 0..15, bz <- 0..15, bx <- 0..15, into: <<>> do
-           block = if solid.({x * 16 + bx, y * 16 + by, z * 16 + bz}), do: @bouncy, else: 0
-           <<block::little-16>>
-         end}
-      end
-
+    chunks = chunks(&if(solid.(&1), do: @bouncy, else: 0))
     surfaces = surfaces(bounciness)
     &Native.sweep_bodies(chunks, &1, [], surfaces)
+  end
+
+  # Terrain with water. `block` names the block in a cell.
+  defp pool(block) do
+    form = %{geometry: %{primitive: :cube}, material: %{color: {1, 2, 3}, mode: :opaque}}
+    solid = Map.put(form, :collision, %{primitive: :cube})
+    {:ok, surface} = Providers.Surface.lower(%Surface{bounciness: 0.75}, %{})
+    water = %{flow_ms: 200, max_level: 7, thickness: 1.0, buoyancy: 1.0}
+
+    blocks =
+      BlockRegistry.expand([
+        %{id: "test:bouncy", descriptor: Map.merge(solid, surface)},
+        %{
+          id: "test:water",
+          descriptor: Map.merge(form, %{collision: %{primitive: :none}, liquid: water})
+        }
+      ])
+
+    ids = blocks |> Enum.map(& &1.id) |> Enum.with_index(1) |> Map.new()
+    chunks = chunks(&Map.get(ids, block.(&1), 0))
+    tables = BlockRegistry.tables(blocks, ids)
+    &Collision.sweep(chunks, &1, tables)
+  end
+
+  # Chunks around the origin with the handle that `block` gives for each cell.
+  defp chunks(block) do
+    for x <- -1..0, y <- -1..0, z <- -1..0 do
+      {{x, y, z},
+       for by <- 0..15, bz <- 0..15, bx <- 0..15, into: <<>> do
+         <<block.({x * 16 + bx, y * 16 + by, z * 16 + bz})::little-16>>
+       end}
+    end
   end
 
   # Flat ground of bouncy blocks.
@@ -419,7 +468,7 @@ defmodule Wyram.Engine.CharacterBounceTest do
   # The surfaces of the test blocks, built like those of an installed plugin.
   defp surfaces(bounciness) do
     {:ok, lowered} =
-      Wyram.Plugin.Providers.Surface.lower(%Surface{bounciness: bounciness}, %{})
+      Providers.Surface.lower(%Surface{bounciness: bounciness}, %{})
 
     Surfaces.table(
       [%{id: "test:stone", descriptor: %{}}, %{id: "test:bouncy", descriptor: lowered}],

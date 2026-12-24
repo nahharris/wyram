@@ -47,7 +47,8 @@ defmodule Wyram.Ability.Fly do
 
   @impl true
   def move(%{state: %{flying: true}} = turn) do
-    {x, y, z} = turn.motion.velocity
+    # A liquid doesn't slow it.
+    {x, y, z} = turn.creature.velocity
     velocity = steer(turn, {x, turn.state.lift || y, z})
     Turn.move(turn, velocity: velocity, gravity: 0.0, mode: :fly, cue: {:air, 0.0})
   end

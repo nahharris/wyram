@@ -1,7 +1,7 @@
 defmodule Wyram.Characters do
   @moduledoc false
   use Wyram.Plugin.Catalog, kind: :character
-  alias Wyram.Ability.{Crawl, Fly, Hang, Jump, Land, Roll, Slide, Sneak, Walk, WallSlide}
+  alias Wyram.Ability.{Crawl, Fly, Hang, Jump, Land, Roll, Slide, Sneak, Swim, Walk, WallSlide}
   alias Wyram.Character.Body
   alias Wyram.{Models, Poses, Units}
 
@@ -22,7 +22,13 @@ defmodule Wyram.Characters do
         rolling_landing: Poses.RollingLanding,
         rolling_landing_back: Poses.RollingLandingBack,
         rolling_landing_left: Poses.RollingLandingLeft,
-        rolling_landing_right: Poses.RollingLandingRight
+        rolling_landing_right: Poses.RollingLandingRight,
+        swim: Poses.Swim,
+        tread: Poses.Tread,
+        dive: Poses.Dive,
+        hover: Poses.Hover,
+        rise: Poses.Rise,
+        sink: Poses.Sink
       },
       body: %Body{
         radius: Units.pixels(3),
@@ -37,6 +43,7 @@ defmodule Wyram.Characters do
         %Roll{},
         %WallSlide{},
         %Hang{},
+        %Swim{},
         %Jump{},
         %Land{},
         %Crawl{},
@@ -63,7 +70,13 @@ defmodule Wyram.Characters do
         rolling_landing: Poses.RollingLanding,
         rolling_landing_back: Poses.RollingLandingBack,
         rolling_landing_left: Poses.RollingLandingLeft,
-        rolling_landing_right: Poses.RollingLandingRight
+        rolling_landing_right: Poses.RollingLandingRight,
+        swim: Poses.Swim,
+        tread: Poses.Tread,
+        dive: Poses.Dive,
+        hover: Poses.Hover,
+        rise: Poses.Rise,
+        sink: Poses.Sink
       },
       body: %Body{
         radius: Units.pixels(3),
@@ -76,6 +89,7 @@ defmodule Wyram.Characters do
       abilities: [
         %Roll{distance: 2.0},
         %Hang{reach: 2},
+        %Swim{speed: 2.8, fast_speed: 4.4},
         %Jump{},
         %Land{},
         %Crawl{},

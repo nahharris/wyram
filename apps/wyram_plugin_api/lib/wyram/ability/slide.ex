@@ -58,6 +58,8 @@ defmodule Wyram.Ability.Slide do
   def move(%{state: nil} = turn), do: turn
 
   def move(%{state: %{speed: before, direction: {x, z}}, motion: motion} = turn) do
+    # A liquid takes speed too.
+    before = if Turn.acting?(turn), do: min(before, speed(motion.velocity)), else: before
     turn = if Turn.acting?(turn), do: turn, else: Turn.start(turn, :slide)
     grip = Touch.grip(Contact.ground(turn.contact))
     speed = max(0.0, before - turn.settings.friction * grip * turn.dt)

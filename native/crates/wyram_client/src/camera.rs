@@ -70,7 +70,13 @@ impl Camera {
             .visual_eye
             .filter(|(epoch, _)| *epoch == s.epoch)
             .map_or(height, |(_, h)| h);
-        let next = old + (height - old) * (1. - (-24. * dt.clamp(0., 0.05)).exp());
+        // Water holds a body that dives or comes up, and the eye with it.
+        let rate = if matches!(s.mode.as_str(), "swim" | "dive") {
+            9.
+        } else {
+            24.
+        };
+        let next = old + (height - old) * (1. - (-rate * dt.clamp(0., 0.05)).exp());
         let desired = Vec3::Y * (next - height);
         let shift = |eye: Vec3, by: Vec3| {
             if by.length_squared() < 1e-10 {

@@ -201,6 +201,43 @@ fn a_camera_falls_back_at_speed_but_never_out_of_reach() {
 }
 
 #[test]
+fn the_eye_goes_more_gently_under_water_and_back_up() {
+    let w = world(None);
+    let mut s: crate::replica::Snapshot = serde_json::from_value(serde_json::json!({
+        "id":"player","x":8.,"y":9.125,"z":8.,"feet":[8.,8.,8.],
+        "velocity":[0.,0.,0.],"radius":0.375,"height":1.375,"eye_height":1.125,
+        "yaw":0.,"pitch":0.,"sequence":1,"epoch":1,"unavailable":false
+    }))
+    .unwrap();
+    // How far the eye still has to go a tenth of a second after another posture.
+    let mut left = |mode: &str, from: f32, to: f32| {
+        let mut c = Camera::default();
+        (s.mode, s.eye_height) = (mode.into(), from);
+        c.eye(
+            Vec3::new(8., 8. + from, 8.),
+            Some(&s),
+            0.02,
+            &w,
+            &Feel::default(),
+        );
+        s.eye_height = to;
+        let place = Vec3::new(8., 8. + to, 8.);
+        let eye = (0..5).fold(place, |_, _| {
+            c.eye(place, Some(&s), 0.02, &w, &Feel::default())
+        });
+        ((eye.y - place.y) / (from - to)).abs()
+    };
+    let walking = left("sneak", 1.125, 0.5);
+    let diving = left("dive", 1.125, 0.5);
+    let surfacing = left("swim", 0.5, 1.125);
+    assert!(
+        walking < 0.15 && diving > 0.25 && diving < 0.6,
+        "{walking} {diving}"
+    );
+    assert!((diving - surfacing).abs() < 0.01, "{surfacing}");
+}
+
+#[test]
 fn blended_eye_keeps_reticle_on_the_authoritative_edit_target() {
     let w = world(Some((2, 4)));
     let approved = Vec3::new(8., 1.62, 8.);

@@ -20,7 +20,7 @@ Walking, Ctrl-running and Space-jumping already exist. Their tuning was hard-cod
 | Hanging from edges and going over them, up to three blocks | Implemented; see [Hanging from edges](#hanging-from-edges) | [#15](https://github.com/nahharris/wyram/issues/15) |
 | Floor sliding | Implemented with crouched momentum and swept interruption | [#16](https://github.com/nahharris/wyram/issues/16) |
 | Wall sliding | Implemented with fresh deliberate contact and a descent cap | [#17](https://github.com/nahharris/wyram/issues/17) |
-| Swimming and diving | The [view inside liquids](lighting.md#water) follows the camera in every mode. Swimming controls are separate work. | [#18](https://github.com/nahharris/wyram/issues/18), [#110](https://github.com/nahharris/wyram/issues/110) |
+| Swimming and diving | [Implemented](#swimming-and-diving) as an ability, for every liquid. The [view inside liquids](lighting.md#water) follows the camera in every mode. Leaping and climbing out are separate work. | [#18](https://github.com/nahharris/wyram/issues/18), [#110](https://github.com/nahharris/wyram/issues/110) |
 | Four-direction rolling | Implemented as a timed four-direction swept action | [#19](https://github.com/nahharris/wyram/issues/19) |
 | Reusable body, rig and models | Implemented; original role-based rigs and a second character | [#20](https://github.com/nahharris/wyram/issues/20) |
 | Reusable animations | Implemented; original procedural clips retarget by semantic roles | [#21](https://github.com/nahharris/wyram/issues/21) |
@@ -129,6 +129,26 @@ Letting go of running or Shift, jumping, crawling, wall contact, or unavailable 
 
 While descending, hold Shift and push a movement direction into a wall to cap fall speed (default 2 blocks/second, and faster on a [slippery wall](#slippery-surfaces)). Every fixed step needs a new push into the wall; prior contact cannot keep the character attached to a removed wall. Steering away, releasing Shift, requesting another action, lost contact, landing and unavailable terrain end the state. Ascending contact does not activate it. Space does not introduce a wall jump. Presentation follows the approved action.
 
+
+### Swimming and diving
+
+A liquid works on every body in it: it takes speed gradually, and it carries weight. `Wyram.Ability.Swim` adds the strokes. [plugins.md](plugins.md#bodies-in-liquids) lists the settings of liquids and bodies.
+
+**Where it starts.** Water one block deep is for walking, about a quarter slower than on land. A dwarf starts to swim where the water is deeper than 1.07 blocks and stands again where it is less deep than 1.01, so it never changes back and forth at the border.
+
+**At the surface** the keys work as in walking, whatever the player looks at. The eyes stay above the water. A dwarf that rests treads water and bobs a little. Holding Space lifts it higher, onto ground one block below the surface.
+
+**Diving** starts with Shift, or by swimming while looking down by more than 35 degrees. The dwarf then swims where the player looks. Space goes up and Shift goes down. It comes back to the surface as soon as it gets there, unless it still swims down.
+
+**Speed.** A dwarf swims at 3.5 blocks/second, and at 5.5 while it runs. The companion does 2.8 and 4.4. Lava allows a third of that. The body speeds up and glides out over about a quarter of a second each, and speed from before fades the same way: a fall from the board of the playground, 7 blocks up, ends with the feet nearly 5 blocks below the surface.
+
+**Without input** a dwarf below the surface floats up at half a block per second.
+
+**Narrow places.** A diving dwarf lies flat in the prone body, which fits through a gap of one block. It stays flat, also at rest, until there is room to stand up at the surface. The eyes stay inside that body. A tunnel that is only half full is for crawling.
+
+**With other moves.** Swimming comes after flying, rolling, wall sliding and hanging in the list, and before jumping and crouching. Rolls, slides, crouching and crawling work as on land where the water is shallow. Losing the focus of the window lets go of all keys, and the dwarf floats up and treads water.
+
+The eye moves more gently from one height to the other in water than on land, because the body changes from standing to lying there.
 
 ### Four-direction rolling
 

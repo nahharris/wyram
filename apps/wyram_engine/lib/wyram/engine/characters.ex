@@ -1,7 +1,7 @@
 defmodule Wyram.Engine.Characters do
   @moduledoc "A shared fixed-step owner of dense character state and coalesced presentation snapshots."
   use GenServer
-  alias Wyram.Character.{Input, State, Step}
+  alias Wyram.Character.{Contact, Input, State, Step}
   alias Wyram.Engine.{ClientPort, Collision, Native, PluginManager, TickClock, World}
   @table :wyram_character_snapshots
 
@@ -103,7 +103,8 @@ defmodule Wyram.Engine.Characters do
     query = {position, {0.0, 0.0, 0.0}, body.radius, body.height}
 
     with true <- Enum.all?([x, y, z], &(is_number(&1) and abs(&1) <= 1_000_000)),
-         {:ok, [{_, {false, false, false}, false, _}]} <- state.collision.([query]) do
+         {:ok, [result]} <- state.collision.([query]),
+         true <- result |> Contact.new({0.0, 0.0, 0.0}) |> Contact.clear?() do
       epoch =
         if state.table == @table,
           do: System.unique_integer([:positive, :monotonic]),
