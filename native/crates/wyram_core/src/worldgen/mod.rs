@@ -187,9 +187,19 @@ impl Generator {
     /// depends on no other realm.
     fn pick(&self, realm: Realm, climate: impl Fn() -> [f64; 6], p: [f64; 3]) -> (usize, f64) {
         let range = self.realms[realm as usize].clone();
-        let biomes = &self.settings.biomes[range.clone()];
+        let (index, offset) = self.choose(realm, &self.settings.biomes[range.clone()], climate, p);
+        (range.start + index, offset)
+    }
+    /// `pick` among the biomes of the realm, which are the only ones that it knows.
+    fn choose(
+        &self,
+        realm: Realm,
+        biomes: &[Biome],
+        climate: impl Fn() -> [f64; 6],
+        p: [f64; 3],
+    ) -> (usize, f64) {
         if let [only] = biomes {
-            return (range.start, f64::from(only.elevation_offset));
+            return (0, f64::from(only.elevation_offset));
         }
         let weights = self.weights(biomes, climate());
         let offsets = biomes.iter().zip(&weights);
@@ -203,7 +213,7 @@ impl Generator {
             }
             None => self.scattered_biome(&weights, realm, p),
         };
-        (range.start + index, offset)
+        (index, offset)
     }
     /// How much each biome counts for the weather and the air at a place, in the order of
     /// `settings`. The weights add up to 1.

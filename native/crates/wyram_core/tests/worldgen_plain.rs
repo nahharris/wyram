@@ -3,7 +3,7 @@ mod worlds;
 use worlds::{OTHER_ROCK, OTHER_WATER, ROCK, WATER, places, worlds};
 use wyram_core::{
     BYTE_COUNT, ChunkData, SINGLE_BYTE_COUNT, read_block,
-    worldgen::{Generator, Settings},
+    worldgen::{Feature, Generator, Islands, Realm, Settings},
 };
 
 #[derive(Default)]
@@ -164,6 +164,39 @@ fn the_edge_of_a_wide_rift_is_not_missed() {
     (rift.kind, rift.threshold) = (1, 0.5);
     rift.field.scale = 1024.0;
     compare_columns("wide rifts", &settings, 7, 24);
+}
+
+/// Plants of the ocean take the place of its water, also where an island is made of it.
+#[test]
+fn an_island_of_water_below_the_sea_is_not_plain_where_plants_grow() {
+    let islands = Settings::default().islands.unwrap();
+    let settings = Settings {
+        islands: Some(Islands {
+            base_y: -30,
+            thickness: 96,
+            relief: 0,
+            threshold: 0.5,
+            ..islands
+        }),
+        ..worlds::low()
+    };
+    let settings = worlds::with(settings, Realm::Skies, |b| b.rock = WATER);
+    let settings = worlds::with(settings, Realm::Ocean, |b| {
+        b.features = vec![Feature {
+            kind: 1,
+            block: 5,
+            accent: 5,
+            spacing: 16,
+            density: 1.0,
+            radius: 16,
+            height: 64,
+            salt: 7,
+            support_depth: 0,
+        }];
+    });
+    for seed in 0..4 {
+        compare_columns("islands of water", &settings, seed, 40);
+    }
 }
 
 #[test]

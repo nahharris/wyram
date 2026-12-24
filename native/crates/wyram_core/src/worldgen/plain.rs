@@ -83,7 +83,9 @@ fn filling(g: &Generator, [low, high]: [i32; 2], column: &Column) -> Option<Fill
         && low <= island.top
         && high >= bottom
     {
-        return if low >= bottom { rock(island) } else { None };
+        // Plants of the ocean would grow through an island of the same block as its water.
+        let solid = low >= bottom && island.rock != layers.water;
+        return if solid { rock(island) } else { None };
     }
     if high <= g.settings.sea_level {
         return Some(Filling::Open(layers.water));

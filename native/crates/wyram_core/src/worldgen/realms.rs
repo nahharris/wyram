@@ -6,7 +6,8 @@ const USUAL_DEPTH: f64 = 107.0;
 /// Biomes lift or lower the ground by nearly their whole offset this far from the sea.
 const SHORE: f64 = 64.0;
 /// Blocks between the ground and the underworld. No biome lowers the ground by more than
-/// 64 of them.
+/// 64 of them, and carvers keep at most 32 away from it. So which caves open in the
+/// underworld never depends on the biomes above it.
 const COVER: i32 = 96;
 /// The air of the underworld takes over within this many blocks below its roof.
 const DEEP_AIR: f64 = 32.0;
@@ -64,9 +65,7 @@ impl Realms {
     /// The top block of the ground, once its biomes have moved it by `offset`. The shore
     /// stays where it is: land never sinks below the sea, and no sea floor rises above it.
     pub fn ground(&self, shaped: f64, offset: f64) -> i32 {
-        let away = shaped.abs();
-        let moved = shaped + offset * away / (away + SHORE);
-        let height = moved.floor() as i32;
+        let height = (shaped + lift(shaped, offset)).floor() as i32;
         if shaped < 0.0 {
             height.clamp(self.deepest_sea, -1)
         } else {
@@ -87,8 +86,16 @@ impl Realms {
         let high = high.min(1.0 - deep);
         let sea = ramp((SHORE_AIR - shaped) / (2.0 * SHORE_AIR));
         let between = 1.0 - deep - high;
-        [between * (1.0 - sea), between * sea, deep, high]
+        let wet = between * sea;
+        [between - wet, wet, deep, high]
     }
+}
+
+/// How far biomes move the ground: by their whole offset inland, and not at all at the
+/// shore.
+fn lift(shaped: f64, offset: f64) -> f64 {
+    let away = shaped.abs();
+    offset * away / (away + SHORE)
 }
 
 /// Rises smoothly from 0 to 1.
