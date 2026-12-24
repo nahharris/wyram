@@ -57,6 +57,8 @@ const CONTROLS: &[(&str, &str)] = &[
     ("C", "Crawl"),
     ("Q", "Roll"),
     ("V", "Fly"),
+    ("Space in water", "Rise"),
+    ("Shift in water", "Dive"),
     ("Left click", "Break block"),
     ("Right click", "Place block"),
     ("E", "Inventory"),
@@ -397,6 +399,7 @@ impl Hud {
 
             for (name, on) in [
                 ("V-sync", &mut s.vsync),
+                ("Camera effects", &mut s.camera_effects),
                 ("Show FPS", &mut s.show_fps),
                 ("Show coordinates", &mut s.show_position),
             ] {

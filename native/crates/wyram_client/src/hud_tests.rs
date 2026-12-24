@@ -179,6 +179,8 @@ fn the_controls_name_every_key_and_mouse_button() {
         "C: Crawl",
         "Q: Roll",
         "V: Fly",
+        "Space in water: Rise",
+        "Shift in water: Dive",
         "Left click: Break block",
         "Right click: Place block",
         "E: Inventory",
@@ -282,6 +284,16 @@ fn frames_can_be_limited_or_set_free() {
     player.click(vsync, PointerButton::Primary);
     assert!(!player.hud.settings.vsync);
     player.find("FPS limit: unlimited");
+}
+
+#[test]
+fn camera_effects_can_be_turned_off() {
+    let mut player = Player::new(Settings::default());
+    player.hud.screen = Screen::Settings;
+    let effects = player.find("Camera effects: on");
+    player.click(effects, PointerButton::Primary);
+    assert!(!player.hud.settings.camera_effects);
+    player.find("Camera effects: off");
 }
 
 #[test]

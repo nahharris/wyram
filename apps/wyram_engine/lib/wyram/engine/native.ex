@@ -47,6 +47,18 @@ defmodule Wyram.Engine.Native do
   def liquid_positions(_data, _ids), do: :erlang.nif_error(:nif_not_loaded)
 
   @doc """
+  How deep bodies are in liquid: nil, or the handle of the liquid's source and the depth in blocks.
+
+  `fills` lists `{block, source, part}` for each liquid block, with the part of its cell that it fills.
+  """
+  @spec immerse_bodies(
+          [{{integer(), integer(), integer()}, binary()}],
+          [{Wyram.Character.State.vector(), number(), number()}],
+          [{pos_integer(), pos_integer(), float()}]
+        ) :: {:ok, [{pos_integer(), float()} | nil]} | {:error, String.t()}
+  def immerse_bodies(_chunks, _bodies, _fills), do: :erlang.nif_error(:nif_not_loaded)
+
+  @doc """
   Moves bodies through packed chunks in one batch. `surfaces` says what the sides of blocks feel
   like; see `Wyram.Engine.Surfaces`. Blocks that it leaves out have ordinary sides.
   """

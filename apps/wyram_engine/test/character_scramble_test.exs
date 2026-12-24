@@ -72,6 +72,28 @@ defmodule Wyram.Engine.CharacterScrambleTest do
       end
     end
 
+    test "ends as soon as the hands are at an edge, however low it is" do
+      # Jumps from so far away that they reach the wall in the fall.
+      run = %{@toward | running: true}
+      coming = trace(standing({-8.0, 0.0, 0.5}), run, wall(3), 100)
+
+      kicked =
+        for from <- [3.0, 3.3, 3.6, 3.9],
+            ready = Enum.find(coming, &(elem(&1.position, 0) >= 0.625 - from)),
+            steps = trace(ready, %{run | jump: true}, wall(3), 80),
+            Enum.any?(steps, &(kind(&1) == :scramble)) do
+          assert_in_delta top(List.last(steps)), 3.0, 1.0e-6
+          kicks = Enum.filter(steps, &(kind(&1) == :scramble))
+          grabbed = Enum.find(steps, &(kind(&1) == :hang))
+          # The hands are 1.44 blocks above the feet.
+          assert highest(kicks) + 1.44 < 3.0
+          assert top(grabbed) + 1.44 < 3.25
+          from
+        end
+
+      assert length(kicked) > 1
+    end
+
     test "stops at a hang when Space is let go at the edge" do
       steps = trace(standing(), @jump, wall(4), 40)
       grabbed = Enum.find(steps, &(kind(&1) == :hang))
@@ -240,12 +262,11 @@ defmodule Wyram.Engine.CharacterScrambleTest do
   test "it names its pose until the hands take over" do
     body = %{standing() | poses: %{"scramble" => "test:scramble", "pull_up" => "test:pull_up"}}
     steps = body |> trace(@jump, wall(4), 30) |> Enum.map(&State.snapshot/1)
-    named = Enum.map(steps, &{&1.action[:kind], &1.pose[:id]})
 
-    assert Enum.dedup(named) == [
-             nil: nil,
-             scramble: "test:scramble",
-             hang: "test:pull_up"
+    assert Enum.dedup(for step <- steps, do: step.pose[:id]) == [
+             nil,
+             "test:scramble",
+             "test:pull_up"
            ]
   end
 

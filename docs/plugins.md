@@ -170,6 +170,7 @@ Every setting has a default, so write only what differs. `%Wyram.Ability.Jump{}`
 | `gravity` | 36.0 | How fast a fall speeds up |
 | `max_speed` | 30.0 | Limit of the speed sideways and up |
 | `max_fall_speed` | 40.0 | Limit of the speed of a fall |
+| `buoyancy` | 1.06 | How well a liquid carries it. At 1.0 it hovers in water, below that it sinks and above it floats up. See [liquids](#bodies-in-liquids) |
 
 These are the built-in abilities:
 
@@ -177,12 +178,15 @@ These are the built-in abilities:
 | --- | --- | --- |
 | `Wyram.Ability.Walk` | Walking, running and steering in the air | `walk_speed` 5.0, `run_speed` 9.0, `landing_duration` 0.08, and the [settings for momentum](#momentum) |
 | `Wyram.Ability.Jump` | A jump from the ground, and a lower hop for a short press | `height` 1.6 of a full jump, `hop` 0.7 as a part of that height, `late` 0.1 after leaving an edge, `early` 0.1 before landing |
+| `Wyram.Ability.Land` | Heavy and rolling landings after a long fall | `heavy` 20.5 and `hardest` 40.0 as speeds of the impact, `kept` 0.6 and `kept_least` 0.2 as parts of the speed, `heavy_duration` 0.5, `early` 0.2 before landing, `duration` 0.4 and `rolling_speed` 5.0 of a roll |
 | `Wyram.Ability.Sneak` | Moving crouched. Needs the posture `:crouch` | `speed` 2.0 |
 | `Wyram.Ability.Crawl` | Moving flat on the ground. Needs the posture `:prone` | `speed` 0.65 |
 | `Wyram.Ability.Slide` | A crouched slide out of a run or a landing | `entry_speed` 6.0 to start one, `friction` 6.0, `exit_speed` 2.0 where it ends |
 | `Wyram.Ability.Roll` | A roll on the ground | `distance` 3.0, `duration` 0.35, `cooldown` 0.8 from one start to the next |
 | `Wyram.Ability.WallSlide` | Slowing a fall against a wall | `speed` 2.0 |
-| `Wyram.Ability.Hang` | Grabbing an edge, hanging from it and going over it | `reach` 3 blocks above the ground, and the [settings for hanging](#hanging) |
+| `Wyram.Ability.Hang` | Grabbing an edge, hanging from it and going over it | `reach` 4 blocks above the ground, and the [settings for hanging](#hanging) |
+| `Wyram.Ability.Scramble` | A few kicks up a wall, to an edge that a jump doesn't reach | `reach` 4 blocks above the ground, and the [settings for scrambling](#scrambling) |
+| `Wyram.Ability.Swim` | Swimming at the surface of a liquid, and diving along the look | `speed` 3.5 and `fast_speed` 5.5 in water, `waterline` 0.7 of its height that is in the water at the surface, `dive_angle` 35 degrees down from which on it dives, `bob` 0.04 blocks up and down at rest |
 | `Wyram.Ability.Fly` | Flying in all directions | `speed` 12.0, `acceleration` 40.0, `landing_speed` 5.0, `landing_duration` 0.08 |
 
 #### Momentum
@@ -225,9 +229,26 @@ Your own ability can give a creature any speed up to the limits of its body. `Wa
 
 It asks for the [poses](#write-your-own-pose) `:hang`, `:hang_side`, `:pull_up` and `:go_over`. Its module says what each one shows. `plugins/wyram/lib/poses.ex` has them for a dwarf.
 
+#### Scrambling
+
+A creature with `Wyram.Ability.Hang` alone grabs what its jump reaches. `Wyram.Ability.Scramble` brings it higher. It goes up while the player holds toward the wall and jump, and ends when the hands are at an edge, so that the hang can grab it. Give both the same `reach` and `arms`.
+
+| Setting | Default | More of it means |
+| --- | --- | --- |
+| `reach` | 4 | Higher edges, measured from the ground the jump started from. The feet never get higher than this |
+| `arms` | 1.05 | The hands get to an edge earlier. How far they reach above the feet, as a part of the standing height |
+| `speed` | 5.0 blocks per second | The way up is quicker, and higher in the same time |
+| `duration` | 0.3 seconds | More kicks between two times on the ground |
+| `push` | 100.0 blocks per second squared | It gets going sooner and copes with more slippery walls. Gravity works against it |
+| `catch_speed` | 6.0 blocks per second | The feet find hold in a faster fall |
+
+For a higher `reach` the kicks have to last longer: the rise is about `speed` times `duration`. It asks for the [pose](#write-your-own-pose) `:scramble`.
+
+Your own climbing ability can work with the hang in the same way. `Wyram.Ability.Edge` finds the wall and its edge, and its `ground/3` keeps the height that both measure from. End your action when the hands are at the edge.
+
 #### Choosing abilities
 
-Each module's documentation explains more. A creature that has them all lists them in this order: `Fly`, `Roll`, `WallSlide`, `Hang`, `Jump`, `Crawl`, `Sneak`, `Walk`, `Slide`. Leave out what your creature can't do. `plugins/wyram/lib/characters.ex` declares the player and the companion this way.
+Each module's documentation explains more. A creature that has them all lists them in this order: `Fly`, `Roll`, `WallSlide`, `Hang`, `Scramble`, `Swim`, `Jump`, `Land`, `Crawl`, `Sneak`, `Walk`, `Slide`. Leave out what your creature can't do. `plugins/wyram/lib/characters.ex` declares the player and the companion this way.
 
 A game built with `Wyram.Game.Provider` that lists no `characters` gets `Wyram.Character.Definition.player/1`: a standard body with all of these except `Fly`.
 
@@ -273,6 +294,17 @@ end
 ```
 
 In `move/1`, `turn.contact` is what the creature touched in the step before. Answers of `Query.sweep/2` have the same fields, so an ability can ask about a wall before it uses it.
+
+A body in a liquid has a `Wyram.Character.Immersion` in `contact.immersion`: the `liquid`, the `depth` of the body in it in blocks, the same as a `part` of its height, and the `thickness` and `buoyancy` of the liquid. It is nil for a dry body. `turn.contact`, `turn.arrival` and every answer have it, so an ability knows how deep a creature will land before it does. `Query.immersion/2` asks about another place or posture:
+
+```elixir
+def queries(turn) do
+  {x, y, z} = turn.creature.position
+  %{below: Query.immersion(turn, from: {x, y - 2.0, z})}
+end
+```
+
+The depth counts the level of flowing cells. Over a step in the surface it is the average below the body.
 
 Later versions add kinds of queries and fields of contacts. Make queries with the functions of `Wyram.Character.Query` and read contact fields by name, and your ability keeps working. See `Wyram.Ability` for the full contract.
 
@@ -504,6 +536,7 @@ What a slippery side does:
 - On the ground, starting, stopping and turning take longer. With 0.8 they take five times as long.
 - A floor slide loses less speed, so it goes further. It still ends at its `exit_speed`.
 - A wall slide goes down faster. With 0.8 it is five times as fast, and with 1.0 the wall doesn't hold at all.
+- A scramble gets shorter. With 0.4 it no longer reaches an edge 4 blocks up, and from about 0.64 on it doesn't rise at all.
 
 Above about 0.9 a character can hardly start or stop. At 1.0 it can't walk at all, only jump.
 
@@ -518,12 +551,33 @@ alias Wyram.Capability.{Collision, Liquid, Material}
 
 defblock Water, id: "water" do
   capability %Collision{shape: :none}
-  capability %Liquid{flow_ms: 200, max_level: 7}
+  capability %Liquid{flow_ms: 200, max_level: 7, thickness: 1.0, buoyancy: 1.0}
   capability %Material{color: {24, 101, 140}, mode: :blended, opacity: 180}
 end
 ```
 
 `Liquid` requires explicitly noncolliding cube geometry. `flow_ms` is an integer in 100..5000; `max_level` is in 1..7. These settings are data consumed by the core flow system, so third-party liquids use the same machinery as the official plugin. Material opacity is 1..254 for `:blended`; `:opaque` and `:emissive` require the default 255. Emissive surfaces retain their color without directional shading, and [light what is near](lighting.md#light-from-blocks). Clear liquids [color the light](lighting.md#water) that crosses them.
+
+### Bodies in liquids
+
+Two settings say how a liquid treats a body in it. Both are 1.0 for water, which is also the default.
+
+| Setting | Range | More of it means |
+| --- | --- | --- |
+| `thickness` | 0.1 to 20 | Slower swimming and wading. Speed also fades sooner, so a fall ends higher up |
+| `buoyancy` | 0 to 10 | Bodies are carried better. It is multiplied by the `buoyancy` of the body |
+
+Lava has a thickness of 3.0 and a buoyancy of 1.1. Everybody moves through it at a third of the speed, and creatures that only drift float a little higher.
+
+This works for every creature, with or without abilities:
+
+- The liquid takes speed gradually. In water a body that is all under loses half of it in 0.17 seconds.
+- It carries weight. A body whose own buoyancy times that of the liquid is more than 1.0 floats up, slowly. At 1.0 it hovers, and below that it sinks.
+- Wading is slower than walking, the more so the deeper and the thicker the liquid.
+
+A creature without `Wyram.Ability.Swim` drifts at the surface of deep water. It can steer a little, but not dive. With `Wyram.Ability.Hang` it can pull itself out where it reaches an edge. A creature with `Swim` swims as soon as the water is too deep to stand with the head well above it. A [pose](#write-your-own-pose) for each way of swimming goes under the names `:swim`, `:tread`, `:dive`, `:hover`, `:rise` and `:sink`.
+
+### How liquids look and flow
 
 When the camera dips below the drawn surface, the fog takes the liquid's average color. You can see about 24 blocks in ordinary liquids. Emissive liquids glow from within and hide almost everything beyond three blocks.
 
@@ -533,7 +587,7 @@ The registry allocates one source handle plus `max_level` horizontal handles and
 
 Region actors own packed cells and deduplicated pending positions. A coordinator samples immutable neighborhoods and requests conditional chunk batches, processing at most eight regions and 64 cells per region per 100 ms tick. Regions validate expected cell handles, record each changed chunk for the next save, and publish one revisioned chunk message. Pending work is saved with the region; after a crash or coordinator restart it is found again by scanning liquid cells. Cross-region flow uses snapshots and conditional writes without cyclic owner calls; conflicting player edits win and cause reevaluation. Busy worlds may advance flow more slowly than the configured minimum interval.
 
-Water uses seven levels and a 200 ms interval with transparent blue surfaces. Lava uses three levels and an 800 ms interval with emissive orange surfaces. Both remain selectable and noncolliding. Swimming, buoyancy, damage, mixing reactions, and propagated lighting are later systems. World generation can place sources using their public block references once its terrain API supports authored generators.
+Water uses seven levels and a 200 ms interval with transparent blue surfaces. Lava uses three levels and an 800 ms interval with emissive orange surfaces. Both remain selectable and noncolliding. Damage and mixing reactions are later systems. World generation can place sources using their public block references once its terrain API supports authored generators.
 
 Block bodies accept only `template` and `capability` entries. Configuration expressions are constrained literals and named structs, with the supported literal unit helpers. The linker resolves module symbols after all source modules compile, including local forward references. Separate block catalogs use `use Wyram.Plugin.Catalog, kind: :block` and are linked with `catalog Module` and explicit `include Module` declarations.
 
@@ -685,6 +739,13 @@ Turn.pose(turn, if(elem(turn.creature.velocity, 1) > 0, do: :leap, else: :dive))
 - Find the `length` from the step. The gecko's paw is 0.28 blocks from its shoulder, seen from the side. From 30 to -30 degrees it goes 0.28 blocks. It does that in 0.6 of the loop, so the loop is 0.28 / 0.6 = 0.46 blocks long.
 
 **Other examples.** A soft landing plays once: `touching: :feet`, `length: 0.45`, legs at `{0.3, %{left_leg: 75, left_lower_leg: -115, left_foot: 40, ...}}`, and everything back to 0 at 1.0. A foot stays flat when the angles of its leg add up to 0. A dive along the look is one frame with `root: 90` and both arms at 172, with `look: :body` and `touching: :nothing`.
+
+**Poses for Wyram's abilities.** These abilities ask for poses too, so your creature can have its own. Without them it shows standard ones.
+
+| Ability | Names |
+| --- | --- |
+| `Walk` | `skid`, `skid_back`, `skid_left` and `skid_right`, for the way it slides when it stops or turns hard at a run, as it sees it itself |
+| `Land` | `heavy_landing`, and `rolling_landing`, `rolling_landing_back`, `rolling_landing_left` and `rolling_landing_right` for the way it rolls |
 
 **Limits.** A pose has 1 to 24 frames, a creature up to 64 names, and a game up to 128 poses. The build checks all fields and names the frame and the joint that are wrong. The client checks them again; it leaves out a pose it can't use and says why in its output. The standard animations of Wyram are not poses, and can't be changed from a plugin. A creature whose model doesn't have the `"humanoid"` capability gets no standard animation, but it shows its poses.
 

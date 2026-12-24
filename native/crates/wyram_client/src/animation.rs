@@ -36,6 +36,11 @@ impl Clip {
                 "slide" => return Self::Slide,
                 "wall_slide" => return Self::WallSlide,
                 "roll" => return Self::Roll,
+                "swim" if s.posture == "prone" => return Self::Crawl,
+                "swim" if Vec3::from_array(s.velocity).length_squared() < 0.01 => {
+                    return Self::Idle;
+                }
+                "swim" => return Self::Walk,
                 _ => {}
             }
         }
@@ -230,6 +235,11 @@ impl Animator {
     /// Where the body faces in the pose that was drawn last.
     pub fn yaw(&self) -> f32 {
         self.heading.yaw
+    }
+    /// The part of its present stride that a character on foot made.
+    pub fn stride(&self) -> Option<f32> {
+        let walks = matches!(self.clip, Clip::Walk | Clip::Run) && self.shown.is_none();
+        walks.then_some(self.phase / TAU)
     }
     pub fn sample(
         &mut self,

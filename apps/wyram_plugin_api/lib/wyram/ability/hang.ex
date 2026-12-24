@@ -12,7 +12,8 @@ defmodule Wyram.Ability.Hang do
 
   Holding forward and jump goes over the edge without stopping, and keeps most of the speed.
 
-  An edge can be `reach` blocks above the ground the jump started from. Nothing the creature does here
+  An edge can be `reach` blocks above the ground the jump started from. The hands have to get there first:
+  by a jump, or higher up by a `Wyram.Ability.Scramble`. Nothing the creature does here
   takes it higher, so leaping between two walls is no way up. One that something else carried higher
   than that, such as a flight, can grab the edges it falls past.
 
@@ -156,8 +157,7 @@ defmodule Wyram.Ability.Hang do
   defp landing(%{state: %{edge: edge}, creature: %{radius: radius}} = turn),
     do: Edge.place(edge, {edge.face + min(radius, 0.5), Edge.side(edge, turn)}, edge.top)
 
-  # Hands take over from an ability that comes later in the list, such as a scramble.
-  defp wanted(%{free: true, creature: %{grounded: false} = creature, input: input} = turn) do
+  defp wanted(%{action: nil, creature: %{grounded: false} = creature, input: input} = turn) do
     {_, up, _} = creature.velocity
 
     if not (input.sneaking or input.crawling or input.cancel_actions) and

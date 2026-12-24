@@ -33,6 +33,15 @@ mise exec -- cargo test --manifest-path native/Cargo.toml -p wyram_client -- --i
 
 This writes one PNG for each model and animation, with frames from left to right, from the side and from a corner. The layout is always the same, so pictures drawn before and after a change can be compared one by one. Add new animations to the list in `native/crates/wyram_client/src/pose_sheets.rs`.
 
+Another test draws what the player sees at 0, 5, 10, 15 and 25 blocks/s in first and third person, and just after three landings. It needs a graphics adapter, but opens no window:
+
+```powershell
+$env:WYRAM_VIEW_OUTPUT = "$PWD\.tools\views"
+mise exec -- cargo test --manifest-path native/Cargo.toml -p wyram_client -- --ignored draw_the_view_at_every_speed
+```
+
+All pictures are taken from the same spot, so they can be compared one by one. `speeds.png` shows all speeds together.
+
 To look at the poses of a plugin, name it as for `pack-plugin.ps1`:
 
 ```powershell
