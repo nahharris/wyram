@@ -316,6 +316,11 @@ impl Default for Settings {
             rooms: None,
             cover: vec![],
         };
+        Self::with_biomes(Realm::ALL.map(plain).into())
+    }
+}
+impl Settings {
+    pub(super) fn with_biomes(biomes: Vec<Biome>) -> Self {
         Self {
             min_y: -1024,
             height: 2048,
@@ -360,11 +365,9 @@ impl Default for Settings {
                 relief: 32,
                 threshold: 0.62,
             }),
-            biomes: Realm::ALL.map(plain).into(),
+            biomes,
         }
     }
-}
-impl Settings {
     pub fn valid(&self) -> bool {
         (LOWEST..=HIGHEST).contains(&self.min_y)
             && self.min_y % 16 == 0

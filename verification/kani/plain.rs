@@ -176,8 +176,8 @@ fn any_settings(carvers: Vec<Carver>) -> Settings {
         sea_level: kani::any(),
         carvers,
         islands: None,
-        biomes: vec![biome(), biome()],
-        ..Settings::default()
+        // Avoid building and dropping the four unused default biomes in every proof.
+        ..Settings::with_biomes(vec![biome(), biome()])
     }
 }
 
