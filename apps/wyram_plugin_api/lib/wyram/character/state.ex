@@ -159,6 +159,7 @@ defmodule Wyram.Character.State do
       action: snapshot_action(state.action),
       shown: snapshot_shown(state.abilities),
       pose: snapshot_pose(state),
+      facing: Runner.facing(state),
       posture: state.posture,
       transition: state.transition
     }
@@ -182,10 +183,11 @@ defmodule Wyram.Character.State do
 
   # The client knows poses by their ID. A name that this creature has no pose for shows none.
   defp snapshot_pose(state) do
-    with {name, seconds, elapsed} <- Runner.pose(state),
+    with {name, seconds, elapsed, part} <- Runner.pose(state),
          {:ok, id} <- Map.fetch(state.poses, Atom.to_string(name)) do
-      pose = %{id: id, elapsed: elapsed}
-      if seconds, do: Map.put(pose, :seconds, seconds), else: pose
+      Map.reject(%{id: id, elapsed: elapsed, seconds: seconds, part: part}, fn {_, value} ->
+        value == nil
+      end)
     else
       _ -> nil
     end

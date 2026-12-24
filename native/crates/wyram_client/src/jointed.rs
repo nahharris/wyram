@@ -297,7 +297,7 @@ impl<'a> Body<'a> {
             Clip::Land => figure.land(),
             Clip::Jump => figure.jump(),
             Clip::Fall => figure.fall(falling),
-            Clip::Climb => figure.climb(),
+            Clip::Hang => figure.hang(),
             Clip::Slide => figure.slide(),
             Clip::WallSlide => figure.wall_slide(),
             Clip::Roll => figure.roll(state),
@@ -318,7 +318,7 @@ impl Path {
         let scale =
             state.standing_height.unwrap_or(rig.source.base_height) / rig.source.base_height;
         let velocity = Vec3::new(state.velocity[0], 0., state.velocity[2]) / scale;
-        let way = Quat::from_rotation_y(state.yaw) * velocity.normalize_or(Vec3::NEG_Z);
+        let way = Quat::from_rotation_y(state.heading()) * velocity.normalize_or(Vec3::NEG_Z);
         // Nothing straight ahead, back or sideways, and the most halfway between them.
         let turn = if rig.role("root").is_some() {
             2. * HIP_TURN * way.x * way.z
@@ -519,7 +519,7 @@ impl Figure<'_> {
             self.arm(side, [0.35, 0.8, out], Quat::IDENTITY);
         }
     }
-    fn climb(&mut self) {
+    fn hang(&mut self) {
         self.legs([[1.35, -0.45, 0.2], [0.3, -0.7, -0.3]], Quat::IDENTITY);
         self.trunk(pitch(-0.05), pitch(self.look));
         self.arm(0, [2.45, 2.9, 0.], Quat::IDENTITY);

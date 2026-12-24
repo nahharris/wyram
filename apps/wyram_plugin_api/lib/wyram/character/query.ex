@@ -9,6 +9,8 @@ defmodule Wyram.Character.Query do
   - `from:` asks at another position of the feet, at most 64 blocks away. Terrain past the end of
     the world, 1 000 000 blocks from its origin, is always missing.
   - `posture:` asks for the body in another posture, which `creature.body.postures` must have.
+  - `size:` asks for a smaller or larger body than the creature's, as `{radius, height}`, such as a hand
+    that feels for an edge. The radius is from 0.1 to 2 and the height from 0.1 to 8.
 
   Make queries with the functions here and don't look inside them. Later versions add functions for
   other kinds of questions, each with its own kind of answer.
@@ -36,7 +38,9 @@ defmodule Wyram.Character.Query do
 
   def sweep(%Turn{creature: creature}, by, options) do
     from = Keyword.get(options, :from, creature.position)
-    sweep(from, by, creature.radius, height(creature, Keyword.get(options, :posture)))
+    height = height(creature, Keyword.get(options, :posture))
+    {radius, height} = Keyword.get(options, :size, {creature.radius, height})
+    sweep(from, by, radius, height)
   end
 
   @doc "Whether the body would stand on something. The answer is a contact; read `grounded`."

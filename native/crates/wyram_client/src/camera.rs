@@ -17,13 +17,19 @@ pub struct Camera {
     pub mode: Mode,
     distance: f32,
     visual_eye: Option<(u64, f32)>,
+    /// How far above the eyes the camera turns around the player.
+    raised: f32,
 }
+/// Who holds on to an edge has their eyes close above it. A camera there would look along the
+/// ground, or end up in the wall when the player looks away from it.
+const ABOVE_EDGE: f32 = 0.45;
 impl Default for Camera {
     fn default() -> Self {
         Self {
             mode: Mode::First,
             distance: 3.,
             visual_eye: None,
+            raised: 0.,
         }
     }
 }
@@ -51,8 +57,11 @@ impl Camera {
     ) -> Vec3 {
         let Some(s) = state else {
             self.visual_eye = None;
+            self.raised = 0.;
             return approved;
         };
+        let raised = if s.facing.is_some() { ABOVE_EDGE } else { 0. };
+        self.raised += (raised - self.raised) * (1. - (-8. * dt.clamp(0., 0.05)).exp());
         let height = s.eye_height;
         let dip = if s.transition == "landing" { 0.035 } else { 0. };
         let target = height - dip;
@@ -107,7 +116,12 @@ impl Camera {
             Mode::Third => -1.,
             Mode::Front => 1.,
         };
-        let Some(position) = world.camera_eye(eye, self.offset(aim, sign)) else {
+        let above = if self.raised > 0.01 {
+            world.camera_eye(eye, Vec3::Y * self.raised).unwrap_or(eye)
+        } else {
+            eye
+        };
+        let Some(position) = world.camera_eye(above, self.offset(aim, sign)) else {
             return first;
         };
         if position.distance(eye) < (radius + 0.5).max(0.8) {

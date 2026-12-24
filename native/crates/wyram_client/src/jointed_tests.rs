@@ -247,7 +247,7 @@ fn moves() -> Vec<(&'static str, Snapshot)> {
         ("jump", airborne(standing(), 5.)),
         ("fall", airborne(standing(), -5.)),
         ("landing", landing),
-        ("climb", acting("climb", 0., "")),
+        ("hang", acting("hang", 0., "")),
         ("slide", acting("slide", 0., "")),
         ("wall slide", acting("wall_slide", 0., "")),
     ];

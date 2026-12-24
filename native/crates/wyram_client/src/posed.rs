@@ -212,7 +212,7 @@ impl Motion {
     }
     /// How much of the pose passes while the creature moves this far, in units of its model.
     pub fn travel(&self, state: &Snapshot, way: Vec3) -> f32 {
-        let local = Quat::from_rotation_y(state.yaw) * way;
+        let local = Quat::from_rotation_y(state.heading()) * way;
         let blocks = match self.repeat {
             Some(Loop::Blocks) => way.length(),
             Some(Loop::BlocksForward) => -local.z,
@@ -230,7 +230,8 @@ impl Motion {
             Some(_) => travelled.rem_euclid(1.),
         }
     }
-    pub fn pose(&self, rig: &Rig, pitch: f32, part: f32) -> Pose {
+    /// The look goes up by `pitch`, and to the right of the body by `neck`.
+    pub fn pose(&self, rig: &Rig, [pitch, neck]: [f32; 2], part: f32) -> Pose {
         let mut turns = [Quat::IDENTITY; JOINTS.len()];
         for track in &self.tracks {
             let angles = track.angles(part, self.repeat.is_some());
@@ -244,8 +245,8 @@ impl Motion {
             turns[joint] = turns[*above] * turns[joint];
         }
         if self.look == Look::Head {
-            turns[HEAD] =
-                Quat::from_rotation_x(seen(turns[TORSO], turns[HEAD], pitch)) * turns[HEAD];
+            let up = Quat::from_rotation_x(seen(turns[TORSO], turns[HEAD], pitch));
+            turns[HEAD] = Quat::from_rotation_y(-neck) * up * turns[HEAD];
         }
         for [upper, lower] in LIMBS {
             // A limb in one piece points to where the hand or foot would be.

@@ -34,6 +34,9 @@ pub struct Snapshot {
     pub action: Option<Action>,
     #[serde(default)]
     pub pose: Option<ShownPose>,
+    /// Where the body faces while it holds on to something. The look is free then.
+    #[serde(default)]
+    pub facing: Option<f32>,
 }
 
 /// The pose from a plugin that the engine asks for.
@@ -44,6 +47,9 @@ pub struct ShownPose {
     pub elapsed: f32,
     /// How long it is shown, if that is known.
     pub seconds: Option<f32>,
+    /// How much of it is done, if something else than time decides that.
+    #[serde(default)]
+    pub part: Option<f32>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -60,13 +66,17 @@ pub struct Action {
 }
 
 impl Snapshot {
+    /// Where the body faces.
+    pub fn heading(&self) -> f32 {
+        self.facing.unwrap_or(self.yaw)
+    }
     fn approved_delta(&self, seconds: f32) -> Vec3 {
         let delta = Vec3::from_array(self.velocity) * seconds;
         let Some(action) = &self.action else {
             return delta;
         };
-        if !matches!(action.kind.as_str(), "climb" | "roll")
-            || !matches!(action.phase.as_str(), "rise" | "cross" | "active")
+        if !matches!(action.kind.as_str(), "hang" | "roll")
+            || !matches!(action.phase.as_str(), "grab" | "rise" | "cross" | "active")
         {
             return delta;
         }

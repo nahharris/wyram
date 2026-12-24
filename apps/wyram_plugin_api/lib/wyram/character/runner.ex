@@ -23,6 +23,7 @@ defmodule Wyram.Character.Runner do
         state: Ability.initial_state(settings),
         shown: nil,
         pose: nil,
+        facing: nil,
         failed: false,
         reported: false
       }
@@ -39,37 +40,42 @@ defmodule Wyram.Character.Runner do
   end
 
   defp recover(creature) do
-    if Enum.any?(creature.abilities, &(&1.failed or &1.pose != nil)),
-      do: %{
-        creature
-        | abilities: Enum.map(creature.abilities, &%{&1 | failed: false, pose: pass(&1.pose)})
-      },
+    if Enum.any?(creature.abilities, &(&1.failed or &1.pose != nil or &1.facing != nil)),
+      do: %{creature | abilities: Enum.map(creature.abilities, &recovered/1)},
       else: creature
   end
 
-  # A pose is `{name, seconds, elapsed, asked}`. One without seconds goes on only in a step in which
-  # the ability asks for it.
-  defp pass(nil), do: nil
-  defp pass({_name, nil, _elapsed, false}), do: nil
-  defp pass({name, nil, elapsed, true}), do: {name, nil, elapsed + @dt, false}
+  defp recovered(entry), do: %{entry | failed: false, pose: pass(entry.pose), facing: nil}
 
-  defp pass({name, seconds, elapsed, true}),
-    do: if(elapsed + @dt < seconds - @soon, do: {name, seconds, elapsed + @dt, true})
+  # A pose is `{name, seconds, elapsed, part, asked}`. One without seconds goes on only in a step in
+  # which the ability asks for it.
+  defp pass(nil), do: nil
+  defp pass({_name, nil, _elapsed, _part, false}), do: nil
+  defp pass({name, nil, elapsed, part, true}), do: {name, nil, elapsed + @dt, part, false}
+
+  defp pass({name, seconds, elapsed, part, true}),
+    do: if(elapsed + @dt < seconds - @soon, do: {name, seconds, elapsed + @dt, part, true})
 
   defp wish(pose, nil), do: pose
   defp wish(_pose, :none), do: nil
-  defp wish({name, nil, elapsed, _}, {name, nil}), do: {name, nil, elapsed, true}
-  defp wish(_pose, {name, seconds}), do: {name, seconds, 0.0, true}
+  defp wish({name, nil, elapsed, _, _}, {name, nil, part}), do: {name, nil, elapsed, part, true}
+  defp wish(_pose, {name, seconds, part}), do: {name, seconds, 0.0, part, true}
 
   @doc false
-  # The pose the creature shows after a step, as `{name, seconds, elapsed}` or nil.
-  def pose(%{abilities: abilities, action: nil}), do: Enum.find_value(abilities, &asked/1)
+  # The pose the creature shows after a step, as `{name, seconds, elapsed, part}` or nil.
+  def pose(creature), do: shown(creature, &asked/1)
 
-  def pose(%{abilities: abilities, action: %{owner: owner}}),
-    do: Enum.find_value(abilities, &(&1.ability == owner && asked(&1)))
-
-  defp asked(%{pose: {name, seconds, elapsed, true}}), do: {name, seconds, elapsed}
+  defp asked(%{pose: {name, seconds, elapsed, part, true}}), do: {name, seconds, elapsed, part}
   defp asked(_entry), do: nil
+
+  @doc false
+  # Where an ability turns the body after a step, or nil when it follows the look.
+  def facing(creature), do: shown(creature, & &1.facing)
+
+  defp shown(%{abilities: abilities, action: nil}, wish), do: Enum.find_value(abilities, wish)
+
+  defp shown(%{abilities: abilities, action: %{owner: owner}}, wish),
+    do: Enum.find_value(abilities, &(&1.ability == owner && wish.(&1)))
 
   # Returns the creature, its questions, and who asked them under which keys. deliver/2 turns that
   # and the answers into what update/3 and arrive/5 take.
@@ -376,8 +382,13 @@ defmodule Wyram.Character.Runner do
         {entry, turn, value}
 
       {:ok, next, value} ->
-        {%{entry | state: next.state, shown: next.shown, pose: wish(entry.pose, next.pose)},
-         carry(turn, next, phase), value}
+        {%{
+           entry
+           | state: next.state,
+             shown: next.shown,
+             pose: wish(entry.pose, next.pose),
+             facing: next.facing || entry.facing
+         }, carry(turn, next, phase), value}
 
       {:failed, problem} ->
         action = if owner(turn.action) == entry.ability, do: nil, else: turn.action
@@ -430,15 +441,22 @@ defmodule Wyram.Character.Runner do
   defp allowed?(turn, %Turn{} = next) do
     Map.keys(next) == Map.keys(turn) and
       (next.shown == turn.shown or Plain.shown?(next.shown)) and
-      (next.pose == nil or pose?(next.pose)) and action?(turn, next.action)
+      (next.pose == nil or pose?(next.pose)) and facing?(next.facing) and
+      action?(turn, next.action)
   end
 
   defp allowed?(_, _), do: false
 
   defp pose?(:none), do: true
-  defp pose?({name, nil}), do: Plain.name?(name)
-  defp pose?({name, seconds}), do: Plain.name?(name) and Plain.number?(seconds, @dt, 60)
+
+  defp pose?({name, seconds, part}),
+    do:
+      Plain.name?(name) and (seconds == nil or Plain.number?(seconds, @dt, 60)) and
+        (part == nil or Plain.number?(part, 0, 1))
+
   defp pose?(_), do: false
+
+  defp facing?(yaw), do: yaw == nil or Plain.number?(yaw, -1000, 1000)
 
   defp action?(%{action: same}, same), do: true
   defp action?(turn, nil), do: Turn.acting?(turn)
@@ -456,7 +474,7 @@ defmodule Wyram.Character.Runner do
         )
 
     state = Ability.initial_state(entry.settings)
-    %{entry | state: state, shown: nil, pose: nil, failed: true, reported: true}
+    %{entry | state: state, shown: nil, pose: nil, facing: nil, failed: true, reported: true}
   end
 
   defp transition(_creature, {_, _} = cue, _velocity, _input), do: cue

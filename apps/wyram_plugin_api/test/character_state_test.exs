@@ -23,8 +23,6 @@ defmodule Wyram.Character.StateTest do
     assert {:ok, %{rolling: true}} = Input.decode(Map.put(packet, "rolling", true))
     assert {:error, :invalid_input} = Input.decode(Map.put(packet, "rolling", "yes"))
     assert {:error, :invalid_input} = Input.decode(Map.put(packet, "cancel_actions", "yes"))
-    assert {:ok, %{climbing: true}} = Input.decode(Map.put(packet, "climbing", true))
-    assert {:error, :invalid_input} = Input.decode(Map.put(packet, "climbing", "yes"))
     assert {:ok, %{crawling: true}} = Input.decode(Map.put(packet, "crawling", true))
     assert {:error, :invalid_input} = Input.decode(Map.put(packet, "crawling", "yes"))
     assert {:ok, %{sneaking: true}} = Input.decode(Map.put(packet, "sneaking", true))
@@ -86,7 +84,6 @@ defmodule Wyram.Character.StateTest do
         pitch: 0.5,
         forward: 1.0,
         rolling: true,
-        climbing: true,
         running: true
     }
 
@@ -97,7 +94,6 @@ defmodule Wyram.Character.StateTest do
     assert released.pitch == 0.5
     assert released.forward == 0.0
     refute released.rolling
-    refute released.climbing
     refute released.running
     assert released.cancel_actions
   end

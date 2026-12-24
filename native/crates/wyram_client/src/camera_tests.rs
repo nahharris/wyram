@@ -210,3 +210,50 @@ fn the_dwarf_head_leaves_the_reticle_clear_in_third_person() {
     let at_head = view.position + view.direction * (eye - view.position).dot(view.direction);
     assert!(at_head.distance(eye) > 0.375 + 0.0625);
 }
+
+#[test]
+fn a_player_who_hangs_from_an_edge_still_sees_themselves_when_looking_away() {
+    // Blocks fill everything from z 8 on, up to y 4. The eyes are a little above that edge.
+    let mut w = VoxelWorld::default();
+    let mut bytes = vec![0; wyram_core::BYTE_COUNT];
+    for y in 0..4 {
+        for z in 8..16 {
+            for x in 0..16 {
+                bytes[((y * 16 + z) * 16 + x) * 2] = 1;
+            }
+        }
+    }
+    w.receive_chunk(
+        [0, 0, 0],
+        1,
+        &base64::engine::general_purpose::STANDARD.encode(bytes),
+    );
+    let eye = Vec3::new(8., 4.05, 8. - 0.376);
+    let state = |facing: serde_json::Value| -> crate::replica::Snapshot {
+        serde_json::from_value(serde_json::json!({
+            "id":"player","x":8.,"y":eye.y,"z":eye.z,"feet":[8.,2.93,eye.z],
+            "velocity":[0.,0.,0.],"radius":0.375,"height":1.375,"eye_height":1.125,
+            "yaw":0.,"pitch":0.,"sequence":1,"epoch":1,"unavailable":false,"facing":facing
+        }))
+        .unwrap()
+    };
+    let aim = Vec3::new(0., -0.2, -1.).normalize();
+    let mut c = Camera::default();
+    c.cycle();
+    let hanging = state(serde_json::json!(std::f32::consts::PI));
+    let mut last = eye.y + 0.2;
+    for _ in 0..60 {
+        assert_eq!(c.eye(eye, Some(&hanging), 0.01, &w), eye);
+        let view = c.view(eye, aim, &w, 0.375);
+        if view.show_player {
+            assert!(view.position.y - last < 0.9);
+            last = view.position.y;
+        }
+    }
+    let view = c.view(eye, aim, &w, 0.375);
+    assert!(view.show_player);
+    assert!(view.position.distance(eye) > 2., "{}", view.position);
+    // First person stays in the eyes.
+    c.mode = Mode::First;
+    assert_eq!(c.view(eye, aim, &w, 0.375).position, eye);
+}

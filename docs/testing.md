@@ -20,7 +20,7 @@ Outbound IPC tests gate a writer to prove queue admission completes while I/O is
 
 ## Animation coverage
 
-Client tests animate the two shipped dwarves and check the vertices that would be drawn: feet on the ground don't slide in any direction, knees and elbows bend, low postures fit under their ceilings, changing between any two moves never jumps, and bodies without some roles still work. They read `native/crates/wyram_client/src/fixtures/dwarves.json`. The Wyram smoke test fails if that file differs from the models of the plugin. After changing a model, run it and copy `.tools/character-models.json` over the fixture.
+Client tests animate the two shipped dwarves and check the vertices that would be drawn: feet on the ground don't slide in any direction, knees and elbows bend, low postures fit under their ceilings, changing between any two moves never jumps, and bodies without some roles still work. They read `native/crates/wyram_client/src/fixtures/dwarves.json`. The Wyram smoke test fails if that file differs from the models of the plugin. After changing a model or a pose, run it and copy `.tools/character-models.json` over the fixture.
 
 Poses from plugins have their own tests, in `posed_tests.rs`: joints turn the way the plugin guide says, loops follow the way and run backward, feet and paws that hold on don't slip, no change ever jumps, bodies without some joints look sane, and a wrong pose is left out with a reason. They draw the gecko of the packaged test plugin from `fixtures/gecko.json`. The engine tests fail if that file differs from the plugin. After changing it, draw its poses as shown below and copy `.tools/poses/test_creature/characters.json` over the fixture.
 
@@ -40,6 +40,8 @@ mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/draw-po
 ```
 
 This packs the plugin and draws every model with every pose into `.tools/poses/<name>`, next to the standard animations. A pose that plays once starts from standing, and a loop goes around once. A pose whose whole body follows the look is also drawn looking up and down. `-straight` pictures show the same body without elbows, knees and ankles. Creatures of any size are drawn equally large. `WYRAM_POSE_MODELS` names the exported file if you draw by hand.
+
+For Wyram it also draws the moves in `scripts/export-moves.exs` at real blocks, from what the engine reports while the player jumps, hangs and goes over an edge. These pictures have `-move-` in their name and show the side, the back and a view from above. Tests in `posed_tests.rs` check that the hands stay at the edge and that nothing goes through the block.
 
 ## Playground coverage
 

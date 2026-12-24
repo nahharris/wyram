@@ -1,6 +1,6 @@
 defmodule Wyram.Engine.CharacterSwimTest do
   use ExUnit.Case, async: true
-  alias Wyram.Ability.{Climb, Crawl, Fly, Jump, Roll, Slide, Sneak, Swim, Walk, WallSlide}
+  alias Wyram.Ability.{Crawl, Fly, Hang, Jump, Roll, Slide, Sneak, Swim, Walk, WallSlide}
   alias Wyram.Character.{Body, Input, State, Step}
   alias Wyram.TestTerrain
 
@@ -13,7 +13,7 @@ defmodule Wyram.Engine.CharacterSwimTest do
     %Fly{},
     %Roll{},
     %WallSlide{},
-    %Climb{},
+    %Hang{},
     %Swim{},
     %Jump{},
     %Crawl{},
@@ -316,7 +316,7 @@ defmodule Wyram.Engine.CharacterSwimTest do
     diver = run(creature({0.5, -8.0, 0.5}), @idle, lake(), 5)
 
     for start <- [afloat, diver],
-        key <- [:jump, :rolling, :crawling, :climbing, :sneaking],
+        key <- [:jump, :rolling, :crawling, :sneaking],
         body <- trace(start, Map.put(%{@forward | running: true}, key, true), lake(), 60) do
       assert %{kind: :swim} = body.action
       assert speed(body) < 7.0, "#{key}"
@@ -329,6 +329,26 @@ defmodule Wyram.Engine.CharacterSwimTest do
     assert flying.posture == :stand
     assert_in_delta elem(flying.position, 1), elem(diver.position, 1), 0.5
     assert %{kind: :swim} = run(flying, %{@idle | flight_request: 2}, lake(), 3).action
+  end
+
+  test "a hang from an edge holds with the legs in the water, and letting go leads to swimming" do
+    # The edge is level with the water, or one block above it.
+    for top <- [0, 1] do
+      shaft =
+        TestTerrain.build(fn
+          {_, y, z} when y < -8 or (z < -2 and y < top) -> :stone
+          {_, y, _} when y < 0 -> :water
+          _ -> nil
+        end)
+
+      falling = creature({0.5, top - 0.3, -1.6})
+      hanging = trace(falling, @forward, shaft, 150) |> Enum.drop(70)
+      assert Enum.all?(hanging, &match?(%{kind: :hang, phase: :hold}, &1.action))
+      assert eyes(List.last(hanging)) > top
+
+      dropped = trace(List.last(hanging), %{@idle | sneaking: true}, shaft, 100)
+      assert %{kind: :swim, phase: :dive} = List.last(dropped).action
+    end
   end
 
   test "in shallow water it rolls, ducks and crawls as on land" do

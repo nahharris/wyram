@@ -17,7 +17,7 @@ Walking, Ctrl-running and Space-jumping already exist. Their tuning was hard-cod
 | Sneaking | Implemented; reduced height, slow movement, safe ledges | [#12](https://github.com/nahharris/wyram/issues/12) |
 | Prone crawling | Implemented through shared posture clearance | [#13](https://github.com/nahharris/wyram/issues/13) |
 | Guaranteed one-block jumping | Collision-backed clearance and landing verified across render schedules | [#14](https://github.com/nahharris/wyram/issues/14) |
-| Climbing/mantling up to three blocks | Implemented through supported swept traversal phases | [#15](https://github.com/nahharris/wyram/issues/15) |
+| Hanging from edges and going over them, up to three blocks | Implemented; see [Hanging from edges](#hanging-from-edges) | [#15](https://github.com/nahharris/wyram/issues/15) |
 | Floor sliding | Implemented with crouched momentum and swept interruption | [#16](https://github.com/nahharris/wyram/issues/16) |
 | Wall sliding | Implemented with fresh deliberate contact and a descent cap | [#17](https://github.com/nahharris/wyram/issues/17) |
 | Swimming and diving | [Implemented](#swimming-and-diving) as an ability, for every liquid. The [view inside liquids](lighting.md#water) follows the camera in every mode. Leaping and climbing out are separate work. | [#18](https://github.com/nahharris/wyram/issues/18), [#110](https://github.com/nahharris/wyram/issues/110) |
@@ -30,7 +30,7 @@ The requested second-person camera is implemented as a front-facing external vie
 
 ## Bodies and abilities
 
-Creatures are made of a body plus abilities ([ADR 0001](adr/0001-creatures-are-bodies-plus-abilities.md)). `Wyram.Ability` is the public contract. Every move is an ability on it: walking with running, jumping, sneaking, crawling, sliding, rolling, wall sliding, climbing and flying. The engine knows none of them by name, and a creature can only do what it has an ability for. `Wyram.Character.Step` gathers the terrain questions of all creatures into one batch, runs the abilities, and resolves all bodies in one more batch. Abilities that need it can then look at where their creature would end up and refuse or correct that; the engine sweeps every correction. An ability listed earlier wins over a later one, and an action's owner wins over everyone.
+Creatures are made of a body plus abilities ([ADR 0001](adr/0001-creatures-are-bodies-plus-abilities.md)). `Wyram.Ability` is the public contract. Every move is an ability on it: walking with running, jumping, sneaking, crawling, sliding, rolling, wall sliding, hanging from edges and flying. The engine knows none of them by name, and a creature can only do what it has an ability for. `Wyram.Character.Step` gathers the terrain questions of all creatures into one batch, runs the abilities, and resolves all bodies in one more batch. Abilities that need it can then look at where their creature would end up and refuse or correct that; the engine sweeps every correction. An ability listed earlier wins over a later one, and an action's owner wins over everyone.
 
 ## Shared locomotion policy
 
@@ -92,17 +92,29 @@ Hold C to request prone crawling. Prone takes precedence over Shift and Ctrl; th
 
 Hold Space for a full jump, which rises 1.6 blocks. A short press gives a hop of about 1.1 blocks, enough for a step of one block. Every press up to about a tenth of a second gives the same hop, and a longer one ends somewhere in between. The jump starts in the step in which the press arrives, without a wind-up.
 
-A press up to 0.1 seconds after walking off an edge still jumps. One up to 0.1 seconds before landing jumps on landing, as a hop if Space is already released. Every jump needs its own press, so holding Space doesn't repeat it. A jump or the action of another ability, such as a climb, a wall slide or a flight, ends both chances, so they never add a second jump in the air.
+A press up to 0.1 seconds after walking or sliding off an edge still jumps. One up to 0.1 seconds before landing jumps on landing, as a hop if Space is already released. Every jump needs its own press, so holding Space doesn't repeat it. A jump or the action of another ability, such as a hang, a wall slide or a flight, ends both chances, so they never add a second jump in the air.
 
 The height is a setting, and the takeoff speed follows from it and from the gravity of the body. A full jump at running speed covers about 6 blocks, and nearly 7 with a perfectly late press. Two-block walls can't be jumped, also not with a run-up or a late press. Swept ceiling hits cancel upward velocity. The public 20 ms timestep drives both integration and owner scheduling; render frequency does not select it. Collision-backed replays cover 30/60/144 Hz and skipped presentation frames. A stalled authority owner still slows simulation without accumulating catch-up debt.
 
 
-### Ledge climbing
+### Hanging from edges
 
-Hold Space with a movement direction while jumping into a nearby two/three-block ledge to assist climbing. The climb takes over while the jump still rises, at about the speed it has there. The dominant world direction resolves diagonal input; ties prefer the horizontal X axis. Elixir searches the lowest reachable height, checks a complete vertical rise, a horizontal crossing and supported destination before entry, then advances those phases at the ability's climb speed (default 6 blocks/second). The default maximum is three; a creature without the ability can't climb. Assistance requires a nearby wall and a destination no more than three blocks above launch.
+Jump at an edge and the character grabs it. That works while moving toward the wall, or with Space held while looking at it, and also in a fall past the edge up to 20 blocks/second. Then the character hangs until the player acts:
 
-Release Space, request a lower posture, teleport, loss of landing support, blocked path or unavailable terrain cancels traversal. A held Space does not re-enter after a climb until released. Legacy plugin climb intent remains supported, but E is no longer a player binding. Each active step rechecks destination support and sweeps actual displacement; camera and future animation follow approved `action`, `phase` and position snapshots. No mesh or animation owns traversal displacement.
+| Input | What happens |
+| --- | --- |
+| A and D | Move along the edge, at 1.8 blocks/second. They go left and right as the player sees it, also when looking away |
+| W or Space | Pull up, if there is room to stand or crouch on top |
+| Left Shift | Let go. The same edge isn't grabbed again before the character stood on the ground |
+| Space while looking away | Leap off in the direction of the look |
 
+Pulling up takes a new press, so W may stay held from the approach. Holding W and Space goes over the edge in one motion that never stops, and keeps 80% of the speed.
+
+An edge can be 3 blocks above the ground the jump started from. This reach doesn't grow in the air: a leap never lifts the feet above the edge it left, and the next edge counts from the same ground. So two facing walls without edges are no way up.
+
+Moving along an edge stops at its end, at a corner, and where something is in the way of the body. The hands only need one block, so a wall one block thick or a single column will do. A roof right on top of a wall leaves no edge. Under a roof one block higher, a character that is too tall to crouch there still hangs, and can look for a better place. If the block under one hand is removed, the character shifts to the other one, and without any block it falls. Opening a menu keeps the hold. Terrain that isn't loaded ends it.
+
+The body faces the wall and the head follows the look. The eyes are a little above the edge, so the player sees what is on top. The hang is one ability, `Wyram.Ability.Hang`, and its poses are data of the Wyram plugin.
 
 ### Floor sliding
 
@@ -110,7 +122,7 @@ While running, press Shift to slide if grounded and already moving at least the 
 
 Running and holding Shift in the air slides out of the landing with the speed of the flight. A jump out of a slide takes its speed along.
 
-Letting go of running or Shift, jumping, crawling, climbing, wall contact, lost support, or unavailable terrain ends the slide. A slide stops at a ledge. On exit, standing still requires clearance; a low tunnel retains crouching. Holding the controls does not repeatedly restart the slide. Timers and displacement share authoritative fixed steps; presentation consumes the approved action independently.
+Letting go of running or Shift, jumping, crawling, wall contact, or unavailable terrain ends the slide. A slide goes over ledges: the character flies off with its speed, and slides on where it lands if the keys are still held. Sneaking is what guards edges. On exit, standing still requires clearance; a low tunnel retains crouching. Holding the controls does not repeatedly restart the slide. Timers and displacement share authoritative fixed steps; presentation consumes the approved action independently.
 
 
 ### Wall sliding
@@ -134,7 +146,7 @@ A liquid works on every body in it: it takes speed gradually, and it carries wei
 
 **Narrow places.** A diving dwarf lies flat in the prone body, which fits through a gap of one block. It stays flat, also at rest, until there is room to stand up at the surface. The eyes stay inside that body. A tunnel that is only half full is for crawling.
 
-**With other moves.** Swimming comes after flying, rolling, wall sliding and climbing in the list, and before jumping and crouching. Rolls, slides, crouching and crawling work as on land where the water is shallow. Losing the focus of the window lets go of all keys, and the dwarf floats up and treads water.
+**With other moves.** Swimming comes after flying, rolling, wall sliding and hanging in the list, and before jumping and crouching. Rolls, slides, crouching and crawling work as on land where the water is shallow. Losing the focus of the window lets go of all keys, and the dwarf floats up and treads water.
 
 The eye moves more gently from one height to the other in water than on land, because the body changes from standing to lying there.
 
@@ -153,19 +165,19 @@ The public `Wyram.Character.Model`, `Definition` and `Catalog` values describe b
 Collision remains feet-space authority with the body's dimensions. Rig evaluation anchors geometry at the approved feet and uses the approved standing height as an immutable uniform scale; meshes cannot choose collision or gameplay displacement. First person hides the player's body and renders the companion. External views reveal the player body, and state-driven animation retargets poses to both characters.
 ### State-driven animation
 
-Rust selects original procedural idle, walk, run, sneak, crawl, jump, fall, landing, climb, floor-slide, wall-slide and four-direction roll poses from accepted snapshots. Semantic roles retarget the same poses onto both original rigs. Quaternion blending softens state changes; epoch/model changes reset blending. Landing recovery is a short presentation-only pose. The arms open only in a fall that lasts longer than a jump. Unsupported modes or rigs without humanoid capability use a rest-pose fallback. Missing individual roles safely remain at rest. Bodies with knees have their own poses, in `native/crates/wyram_client/src/jointed.rs`; bodies with straight legs keep the poses in `animation.rs`.
+Rust selects original procedural idle, walk, run, sneak, crawl, jump, fall, landing, hang, floor-slide, wall-slide and four-direction roll poses from accepted snapshots. Semantic roles retarget the same poses onto both original rigs. Quaternion blending softens state changes; epoch/model changes reset blending. Landing recovery is a short presentation-only pose. The arms open only in a fall that lasts longer than a jump. Unsupported modes or rigs without humanoid capability use a rest-pose fallback. Missing individual roles safely remain at rest. Bodies with knees have their own poses, in `native/crates/wyram_client/src/jointed.rs`; bodies with straight legs keep the poses in `animation.rs`.
 
 Gait phase integrates approved speed over authoritative sequence time with at most 40 ms extrapolation and freezes during stale snapshots. Stride length comes from the whole leg, from hip to sole. A straight leg swings with a linear backward stance stroke and an eased return. A leg with a knee is placed from the ground up: the foot stands flat, stays where it is while the body passes over it, rolls onto its toes and swings forward. A walk always has a foot on the ground, and a run leaps between steps. Slow characters take shorter steps. On a diagonal path the hips turn toward it. Speed changes retain continuous phase; only clip transitions blend for 120 ms, so fast steps are not filtered away. Rolls use approved elapsed time, duration and local direction. No animation translates a character root in gameplay; posed geometry remains anchored to approved feet, and only the leap of a run lifts it a little above them. Cuboids retain their lengths and right angles across poses; only rigid bone rotations and translations change posture. Roll rotation pivots around the body and follows the approved direction. Swimming/diving clips await fluid gameplay. Plugins add poses as data for what their abilities do; see [the plugin guide](plugins.md#write-your-own-pose). They travel once, with the models, and a snapshot names the one to show and how long it has been going on. The client falls back to the clips above. These are editable prototype animations, with visual polish still requiring playtesting.
 ### Cameras
 
-Press F5 to cycle first person, third person over the right shoulder and a front-facing view looking back at the character. Mouse look still changes character facing and pitch. In external views, the captured mouse wheel adjusts distance from 1 to 6 blocks (default 3). The camera follows the approved eye height as the posture changes. A small camera body probes a straight line against the cached packed voxel replica, stopping before walls or ceilings; at most 60 probes share one borrowed packed world. Unknown terrain or insufficient room falls back to first person and hides the player body. No renderer request waits on Elixir.
+Press F5 to cycle first person, third person over the right shoulder and a front-facing view looking back at the character. Mouse look still changes character facing and pitch. In external views, the captured mouse wheel adjusts distance from 1 to 6 blocks (default 3). The camera follows the approved eye height as the posture changes. While the character hangs from an edge, an external camera turns around a point a little above the eyes, so that it sees over the edge and keeps out of the wall. A small camera body probes a straight line against the cached packed voxel replica, stopping before walls or ceilings; at most 60 probes share one borrowed packed world. Unknown terrain or insufficient room falls back to first person and hides the player body. No renderer request waits on Elixir.
 
 Movement remains relative to character facing. Both breaking and placement always cast from the character's head along character look, retaining the existing six-block reach; switching to an external view never moves that ray to the camera. In front view the character's forward direction points away from the camera. F5 ignores key repeats and does not change held gameplay intent. Mouse capture and Escape retain their existing behavior. Translation follows immediately; local eye-height changes ease briefly and collision retracts the camera.
 ### Playtest movement tuning
 
 [Running and momentum](#running-and-momentum) describes speeding up, slowing down and turning. Normal starts/stops at walking speed take a few fixed steps, while focus/stale-input cancellation still stops safely. Entering sneak/crawl from a walk immediately caps speed to the safe posture limit, and a faster creature brakes to walking speed first; crawl is 0.65 blocks/s versus sneak 2.0. Physics body changes stay clearance-safe, while presentation can ease the visible eye/model transition.
 
-A full jump lasts 0.6 seconds and a hop 0.45 seconds, with a brief 80 ms landing transition at the end. Letting go of Space slows the way up with at most four times the normal gravity, so a hop ends smoothly. Snapshots expose the approved transition phase for presentation. Held Space can assist climbing two/three-block obstacles only after a grounded launch and current contact, with supported landing and complete swept clearance. Heights are capped relative to launch, so jumping does not grant a fourth block. Release, lower posture, missing terrain or lost support interrupt assistance.
+A full jump lasts 0.6 seconds and a hop 0.45 seconds, with a brief 80 ms landing transition at the end. Letting go of Space slows the way up with at most four times the normal gravity, so a hop ends smoothly. Snapshots expose the approved transition phase for presentation.
 
 Third person aims at the same six-block target as editing, even during visual eye-height blends. Collision sweeps cover the complete shoulder offset. Posture eye-height changes blend over a few frames, with a small dip on landing; approved translation and teleport epochs remain immediate.
 

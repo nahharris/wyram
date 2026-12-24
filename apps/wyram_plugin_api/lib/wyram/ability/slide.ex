@@ -10,7 +10,8 @@ defmodule Wyram.Ability.Slide do
   Give `friction` a lower value than the `extra_deceleration` of `Wyram.Ability.Walk`, so that
   sliding keeps extra speed longer than running does.
 
-  Walls, ledges and leaving the ground end the slide, and so does letting go of running or sneaking.
+  A slide goes over ledges: the creature flies off with its speed. Leaving the ground ends the slide,
+  and so do walls and letting go of running or sneaking.
 
   List it after `Wyram.Ability.Walk`, because its first step replaces the walking of that step.
   """
@@ -22,7 +23,6 @@ defmodule Wyram.Ability.Slide do
     ],
     state: nil
 
-  alias Wyram.Ability.Ledge
   alias Wyram.Character.Touch
 
   @impl true
@@ -50,9 +50,7 @@ defmodule Wyram.Ability.Slide do
   defp enter(turn, _speed), do: %{turn | state: nil}
 
   defp held?(input),
-    do:
-      input.running and input.sneaking and not input.jump and not input.crawling and
-        not input.climbing
+    do: input.running and input.sneaking and not input.jump and not input.crawling
 
   defp speed({x, _, z}), do: :math.sqrt(x * x + z * z)
 
@@ -74,17 +72,15 @@ defmodule Wyram.Ability.Slide do
     )
   end
 
+  # Ending it here and not in settle/1 leaves a late jump possible for creatures that have one.
   @impl true
-  def arrival_queries(turn), do: if(Turn.acting?(turn), do: Ledge.queries(turn), else: %{})
-
-  @impl true
-  def arrive(turn), do: if(Ledge.safe?(turn), do: turn, else: Turn.stay(turn))
+  def arrive(%{arrival: %{grounded: true}} = turn), do: turn
+  def arrive(turn), do: Turn.stop(turn)
 
   @impl true
   def settle(%{contact: %{blocked: {hit_x, _, hit_z}} = contact, state: state} = turn) do
     if Turn.acting?(turn) and
-         (hit_x or hit_z or not contact.grounded or Ledge.held?(turn) or
-            state.speed <= turn.settings.exit_speed),
+         (hit_x or hit_z or not contact.grounded or state.speed <= turn.settings.exit_speed),
        do: Turn.stop(turn),
        else: turn
   end

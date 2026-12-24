@@ -1,11 +1,11 @@
 defmodule Wyram.Engine.CharacterLiquidTest do
   use ExUnit.Case, async: true
-  alias Wyram.Ability.{Climb, Crawl, Fly, Jump, Roll, Slide, Sneak, Walk, WallSlide}
+  alias Wyram.Ability.{Crawl, Fly, Hang, Jump, Roll, Slide, Sneak, Walk, WallSlide}
   alias Wyram.Character.{Body, Input, State, Step}
   alias Wyram.TestTerrain
 
   # Creatures here can't swim. This is what the body itself does in a liquid.
-  @land [%Roll{}, %WallSlide{}, %Climb{}, %Jump{}, %Crawl{}, %Sneak{}, %Walk{}, %Slide{}]
+  @land [%Roll{}, %WallSlide{}, %Hang{}, %Jump{}, %Crawl{}, %Sneak{}, %Walk{}, %Slide{}]
 
   test "a liquid takes the speed of a fall gradually, and a thick one much sooner" do
     [water, lava] =
@@ -116,12 +116,8 @@ defmodule Wyram.Engine.CharacterLiquidTest do
   end
 
   test "a creature that can't swim drifts slowly at the surface, whatever it tries" do
-    pool =
-      TestTerrain.build(fn {_, y, z} ->
-        if y < -4 or (z < -8 and y < 0), do: :stone, else: if(y < 0, do: :water)
-      end)
-
-    afloat = run(creature({0.5, -1.7, 8.5}), pool, 200)
+    pool = banked_pool()
+    afloat = run(creature({0.5, -1.7, 8.5}, abilities: @land -- [%Hang{}]), pool, 200)
 
     for input <- [
           %{jump: true},
@@ -129,7 +125,6 @@ defmodule Wyram.Engine.CharacterLiquidTest do
           %{sneaking: true},
           %{crawling: true},
           %{rolling: true},
-          %{climbing: true},
           %{running: true, sneaking: true}
         ] do
       input = struct!(Input.idle(), Map.put(input, :forward, 1.0))
@@ -140,6 +135,22 @@ defmodule Wyram.Engine.CharacterLiquidTest do
       z = elem(List.last(drifting).position, 2)
       assert z < 2.0 and z > -7.721, inspect(input)
     end
+  end
+
+  test "a creature that can't swim pulls itself out where it can grab the bank" do
+    afloat = run(creature({0.5, -1.7, 0.5}), banked_pool(), 200)
+    over = %{Input.idle() | forward: 1.0, jump: true}
+    out = run(afloat, banked_pool(), 600, over)
+    assert elem(out.position, 1) >= 0.0
+    assert elem(out.position, 2) < -8.0
+    assert out.contact.immersion == nil
+  end
+
+  # Water four blocks deep, up to the top of a bank at -8.
+  defp banked_pool do
+    TestTerrain.build(fn {_, y, z} ->
+      if y < -4 or (z < -8 and y < 0), do: :stone, else: if(y < 0, do: :water)
+    end)
   end
 
   defp faller, do: creature({0.5, 10.0, 0.5})

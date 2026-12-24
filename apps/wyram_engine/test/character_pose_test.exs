@@ -26,7 +26,7 @@ defmodule Wyram.Engine.CharacterPoseTest do
     end
   end
 
-  # Waves once per press of the climb button, without an action. Sneaking stops it.
+  # Waves once per press of the crawl button, without an action. Sneaking stops it.
   defmodule Wave do
     use Wyram.Ability, state: %{held: false}
 
@@ -35,11 +35,11 @@ defmodule Wyram.Engine.CharacterPoseTest do
       turn =
         cond do
           input.sneaking -> Turn.pose(turn, nil)
-          input.climbing and not state.held -> Turn.pose(turn, :wave, seconds: 0.1)
+          input.crawling and not state.held -> Turn.pose(turn, :wave, seconds: 0.1)
           true -> turn
         end
 
-      %{turn | state: %{held: input.climbing}}
+      %{turn | state: %{held: input.crawling}}
     end
   end
 
@@ -54,6 +54,19 @@ defmodule Wyram.Engine.CharacterPoseTest do
     defp ask(turn, :never), do: Turn.pose(turn, :stare, seconds: 0)
     defp ask(turn, :forever), do: Turn.pose(turn, :stare, seconds: 1.0e9)
     defp ask(turn, :direct), do: %{turn | pose: self()}
+  end
+
+  # Says itself how far through its pose the creature is, and turns the body to one side.
+  defmodule Lift do
+    use Wyram.Ability,
+      settings: [part: {0.25, {:number, -5.0, 5.0}}, facing: {1.5, {:number, 0.0, 2000.0}}]
+
+    @impl true
+    def settle(turn) do
+      if turn.input.forward == 0,
+        do: turn |> Turn.pose(:grab, part: turn.settings.part) |> Turn.face(turn.settings.facing),
+        else: turn
+    end
   end
 
   # Acts without a pose.
@@ -71,7 +84,7 @@ defmodule Wyram.Engine.CharacterPoseTest do
   }
   @idle Input.idle()
   @roll %{@idle | rolling: true}
-  @wave %{@idle | climbing: true}
+  @wave %{@idle | crawling: true}
 
   test "the pose an action names reaches the snapshot in every step that asks for it" do
     creature = creature([%Dangle{}, %Walk{}])
@@ -108,7 +121,7 @@ defmodule Wyram.Engine.CharacterPoseTest do
   end
 
   test "during an action only its owner decides, otherwise the first ability that asks" do
-    both = %{@roll | climbing: true}
+    both = %{@roll | crawling: true}
 
     for abilities <- [[%Stare{}, %Wave{}, %Dangle{}], [%Dangle{}, %Wave{}, %Stare{}]] do
       assert pose(advance(creature(abilities), both))["id"] == "forest:grab"
@@ -131,7 +144,7 @@ defmodule Wyram.Engine.CharacterPoseTest do
   end
 
   test "poses never change what a creature does" do
-    run = %{@roll | forward: 1.0, climbing: true}
+    run = %{@roll | forward: 1.0, crawling: true}
 
     [posed, plain] =
       for poses <- [@poses, %{}] do
@@ -141,6 +154,32 @@ defmodule Wyram.Engine.CharacterPoseTest do
       end
 
     assert posed == plain
+  end
+
+  test "an ability can say how far through a pose the creature is" do
+    steps = trace(creature([%Lift{}, %Walk{}]), @idle, 3)
+    assert Enum.map(steps, &pose(&1)["part"]) == [0.25, 0.25, 0.25]
+    refute Map.has_key?(pose(advance(creature([%Dangle{}]), @roll)), "part")
+  end
+
+  test "the body faces where an ability turns it, apart from the look, as long as it asks" do
+    looking = %{@idle | yaw: 3.0}
+    turned = advance(creature([%Lift{}, %Walk{}]), looking)
+    assert %{yaw: 3.0, facing: 1.5} = State.snapshot(turned)
+    assert %{facing: nil} = State.snapshot(advance(turned, %{looking | forward: 1.0}))
+
+    # During an action only its owner decides, and otherwise the first ability that asks.
+    assert %{facing: nil} = State.snapshot(advance(creature([%Lift{}, %Dangle{}]), @roll))
+    other = creature([%Lift{facing: 0.5}, %Walk{}])
+    assert %{facing: 0.5} = State.snapshot(advance(other, looking))
+    assert %{facing: nil} = State.snapshot(State.teleport(turned, {0.5, 5.0, 0.5}, {0.0, 0.0}, 1))
+  end
+
+  test "a part or a facing that makes no sense fails the ability" do
+    for wrong <- [%Lift{part: 1.5}, %Lift{part: -0.1}, %Lift{facing: 1500.0}] do
+      log = capture_log(fn -> assert pose(advance(creature([wrong]), @idle)) == nil end)
+      assert log =~ "Lift.settle/1 failed"
+    end
   end
 
   test "an ability that asks for something else than a pose fails" do

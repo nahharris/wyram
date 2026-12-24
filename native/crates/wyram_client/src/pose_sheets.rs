@@ -58,9 +58,9 @@ fn animations() -> Vec<(&'static str, f32, Value)> {
         ),
         ("landing", 0.03, json!({"transition":"landing"})),
         (
-            "climb",
+            "hang",
             0.03,
-            json!({"grounded":false,"action":{"kind":"climb","phase":"rise"}}),
+            json!({"grounded":false,"action":{"kind":"hang","phase":"rise"}}),
         ),
         (
             "slide",
@@ -141,16 +141,19 @@ const WARM_UP: f32 = 0.4;
 
 struct Picture {
     size: [usize; 2],
+    tile: [usize; 2],
     /// Pixels per block.
     zoom: f32,
     pixels: Vec<[u8; 3]>,
     depth: Vec<f32>,
 }
 impl Picture {
-    fn new(size: [usize; 2], zoom: f32) -> Self {
+    fn new(tiles: [usize; 2], tile: [usize; 2], zoom: f32) -> Self {
+        let size = [tiles[0] * tile[0], tiles[1] * tile[1]];
         let area = size[0] * size[1];
         Self {
             size,
+            tile,
             zoom,
             pixels: vec![SKY; area],
             depth: vec![f32::INFINITY; area],
@@ -158,7 +161,8 @@ impl Picture {
     }
     /// Draws into one tile; `view` turns the world so that the picture looks along -Z.
     fn draw(&mut self, tile: [usize; 2], view: Mat4, vertices: &[Vertex]) {
-        let corner = Vec2::new((tile[0] * TILE[0]) as f32, (tile[1] * TILE[1]) as f32);
+        let size = self.tile;
+        let corner = Vec2::new((tile[0] * size[0]) as f32, (tile[1] * size[1]) as f32);
         for triangle in vertices.as_chunks::<3>().0 {
             let world = triangle.map(|v| Vec3::from_array(v.position));
             let normal = (world[1] - world[0])
@@ -168,7 +172,7 @@ impl Picture {
             let color: [u8; 4] = bytemuck::cast(triangle[0].paint);
             let [a, b, c] = world.map(|point| {
                 let p = view.transform_point3(point) * self.zoom;
-                Vec3::new(p.x + TILE[0] as f32 * 0.5, TILE[1] as f32 - 26. - p.y, -p.z)
+                Vec3::new(p.x + size[0] as f32 * 0.5, size[1] as f32 - 26. - p.y, -p.z)
             });
             let area = (b - a).truncate().perp_dot((c - a).truncate());
             if area.abs() < 1e-3 {
@@ -179,7 +183,7 @@ impl Picture {
                 .max(b)
                 .max(c)
                 .truncate()
-                .min(Vec2::new(TILE[0] as f32, TILE[1] as f32) - 1.);
+                .min(Vec2::new(size[0] as f32, size[1] as f32) - 1.);
             for y in low.y..=high.y.max(0.) as u32 {
                 for x in low.x..=high.x.max(0.) as u32 {
                     let p = Vec2::new(x as f32 + 0.5, y as f32 + 0.5) - a.truncate();
@@ -258,7 +262,7 @@ fn scenery(animation: &str, touching: &Value, height: f32) -> Vec<Vertex> {
     if touching == "ceiling" {
         slab([0., height + 0.03, 0.], [1.5, 0.06, 1.5], [128, 128, 122]);
     }
-    if matches!(animation, "climb" | "wall-slide") {
+    if matches!(animation, "hang" | "wall-slide") {
         slab([0., 0.7, -0.435], [1.1, 1.4, 0.12], [128, 128, 122]);
     }
     vertices
@@ -272,7 +276,7 @@ fn strip(rig: &Rig, sources: &[Value], name: &str, step: f32, changes: &Value) -
         .find(|pose| pose["id"] == changes["pose"]["id"]);
     let touching = shown.map_or(&Value::Null, |pose| &pose["touching"]);
     let scenery = scenery(name, touching, height);
-    // A wall would hide a climber from the front.
+    // A wall would hide who holds on to it from the front.
     let wall = scenery.len() > 36;
     let corner = if wall {
         0.7
@@ -292,7 +296,7 @@ fn strip(rig: &Rig, sources: &[Value], name: &str, step: f32, changes: &Value) -
         .map(|vertex| vertex.position[0].hypot(vertex.position[2]))
         .fold(0., f32::max);
     let zoom = (ZOOM * TALL / height).min(TILE[0] as f32 * 0.48 / reach);
-    let mut picture = Picture::new([TILE[0] * FRAMES, TILE[1] * views.len()], zoom);
+    let mut picture = Picture::new([FRAMES, views.len()], TILE, zoom);
     let poses = Poses::import(sources.to_vec());
     let mut animator = Animator::default();
     let mut time = 0.;
@@ -312,6 +316,112 @@ fn strip(rig: &Rig, sources: &[Value], name: &str, step: f32, changes: &Value) -
         }
     }
     picture
+}
+
+/// What the engine reported while a character moved around these blocks, from
+/// `scripts/export-moves.exs`.
+#[derive(serde::Deserialize)]
+struct Move {
+    name: String,
+    /// The low and the high corner of each box of blocks.
+    boxes: Vec<[[f32; 3]; 2]>,
+    snapshots: Vec<Value>,
+}
+const STEPS: usize = 8;
+/// Frames of a real move from left to right, seen from the side, from behind and from above the
+/// edge. The character stays in the middle, and the blocks go past.
+fn film(rig: &Rig, sources: &[Value], shown: &Move) -> Picture {
+    let height = rig.source.base_height;
+    let side = Mat4::from_rotation_y(-std::f32::consts::FRAC_PI_2);
+    let behind = Mat4::from_rotation_x(0.35) * Mat4::from_rotation_y(0.75);
+    let above = Mat4::from_rotation_x(0.95) * Mat4::from_rotation_y(-2.4);
+    let views = [side, behind, above];
+    let mut picture = Picture::new([STEPS, views.len()], [190, 200], 100.);
+    let poses = Poses::import(sources.to_vec());
+    let mut animator = Animator::default();
+    let last = shown.snapshots.len() - 1;
+    let mut frame = 0;
+    for (at, value) in shown.snapshots.iter().enumerate() {
+        let mut state: Snapshot = serde_json::from_value(value.clone()).unwrap();
+        state.model = rig.source.id.clone();
+        let steps = if at == 0 { 80 } else { 4 };
+        let mut pose = rig::Pose::default();
+        for step in 0..steps {
+            let age = if at == 0 { 0. } else { step as f32 * 0.005 };
+            pose = animator.sample(rig, &poses, &state, 0.005, age);
+        }
+        if at < frame * last / (STEPS - 1) {
+            continue;
+        }
+        // What the snapshot says is drawn as it arrives.
+        let feet = Vec3::from_array(state.feet);
+        let mut vertices = rig.vertices(Vec3::ZERO, animator.yaw(), height, &pose);
+        for [low, high] in &shown.boxes {
+            let (low, high) = (Vec3::from_array(*low), Vec3::from_array(*high));
+            for x in low.x as i32..high.x as i32 {
+                for y in low.y as i32..high.y as i32 {
+                    for z in low.z as i32..high.z as i32 {
+                        let center = Vec3::new(x as f32, y as f32, z as f32) + 0.5 - feet;
+                        let dark = if (x + y + z) % 2 == 0 { 0 } else { 14 };
+                        if center.length() < 2.4 {
+                            let part = Cuboid {
+                                center: center.to_array(),
+                                size: [1.; 3],
+                                color: [128 - dark, 128 - dark, 122 - dark],
+                            };
+                            rig::cuboid(&mut vertices, &part, Mat4::IDENTITY);
+                        }
+                    }
+                }
+            }
+        }
+        // The side view cuts the blocks in front of the character away.
+        let cut = |x: f32| {
+            vertices
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .filter(|corners| corners.iter().all(|v| v.position[0] < x))
+                .flatten()
+                .copied()
+                .collect::<Vec<_>>()
+        };
+        for (row, view) in views.into_iter().enumerate() {
+            let seen = if row == 0 { cut(0.6) } else { vertices.clone() };
+            picture.draw([frame, row], view, &seen);
+        }
+        frame += 1;
+    }
+    picture
+}
+
+/// Draws the moves in `WYRAM_POSE_MOVES` with the models and poses in `WYRAM_POSE_MODELS` into
+/// the folder `WYRAM_POSE_OUTPUT`.
+#[test]
+#[ignore = "draws pictures for people to look at"]
+fn draw_every_move() {
+    let read = |name: &str| {
+        let path = std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
+        std::fs::read_to_string(path).unwrap()
+    };
+    let folder = std::env::var("WYRAM_POSE_OUTPUT").expect("set WYRAM_POSE_OUTPUT");
+    let Catalog { models, poses } = serde_json::from_str(&read("WYRAM_POSE_MODELS")).unwrap();
+    let moves: Vec<Move> = serde_json::from_str(&read("WYRAM_POSE_MOVES")).unwrap();
+    for source in models {
+        let model = source.id.replace(':', "-");
+        let rig = Rig::import(source).unwrap();
+        let (rig, poses, folder, model) = (&rig, &poses, &folder, &model);
+        std::thread::scope(|scope| {
+            for part in moves.chunks(moves.len().div_ceil(6)) {
+                scope.spawn(move || {
+                    for shown in part {
+                        let file = format!("{folder}/{model}-move-{}.png", shown.name);
+                        std::fs::write(file, film(rig, poses, shown).png()).unwrap();
+                    }
+                });
+            }
+        });
+    }
 }
 
 /// Draws the models and poses in `WYRAM_POSE_MODELS`, or the dwarves, into the folder `WYRAM_POSE_OUTPUT`.

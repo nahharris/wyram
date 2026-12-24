@@ -80,6 +80,7 @@ impl<'a> Actor<'a> {
             id: id.into(),
             elapsed: 0.,
             seconds,
+            part: None,
         });
     }
     /// The corners of every box after one more frame.
@@ -96,7 +97,7 @@ impl<'a> Actor<'a> {
         let pose = self
             .animator
             .sample(rig, &self.poses, state, FRAME, self.time - sent);
-        rig.vertices(self.feet, state.yaw, height, &pose)
+        rig.vertices(self.feet, self.animator.yaw(), height, &pose)
             .iter()
             .map(|v| Vec3::from_array(v.position))
             .collect()
@@ -598,4 +599,244 @@ fn a_wrong_pose_is_left_out_with_a_reason_and_the_others_stay() {
             .unwrap_err()
             .contains("too many")
     );
+}
+
+/// Which way a box looks, as a yaw. Its corners say where its front is.
+fn yaw(part: &[Vec3]) -> f32 {
+    let front = part[..6].iter().sum::<Vec3>() / 6. - middle(part);
+    front.x.atan2(-front.z)
+}
+
+#[test]
+fn a_body_that_holds_on_to_something_turns_only_its_head_with_the_look() {
+    let rig = dwarf();
+    let pose = source(
+        "game:hang",
+        json!({"touching":"nothing","frames":[{"at":0.0,"joints":{"left_arm":[150,0,0]}}]}),
+    );
+    let mut actor = Actor::new(&rig, vec![pose]);
+    actor.show("game:hang", None);
+    actor.state.facing = Some(0.);
+    let mut look = |yaw_of: f32, facing: Option<f32>, seconds: f32| {
+        actor.state.yaw = yaw_of;
+        actor.state.facing = facing;
+        let vertices = actor.after(seconds);
+        [
+            yaw(part(&rig, "torso", &vertices)),
+            yaw(part(&rig, "head", &vertices)),
+        ]
+    };
+    for turn in [0., 0.8, -0.8] {
+        let [torso, head] = look(turn, Some(0.), 0.5);
+        assert!(torso.abs() < 0.01, "{torso}");
+        assert!((head - turn).abs() < 0.01, "{head} {turn}");
+    }
+    // The neck doesn't turn all the way to the back, and doesn't flip over there.
+    let [torso, head] = look(3., Some(0.), 0.5);
+    assert!(torso.abs() < 0.01 && (1.0..1.5).contains(&head), "{head}");
+    let mut last = head;
+    for _ in 0..100 {
+        let [_, head] = look(-3., Some(0.), FRAME);
+        assert!((head - last).abs() < 0.3, "{last} {head}");
+        last = head;
+    }
+    assert!((-1.5..-1.0).contains(&last), "{last}");
+
+    // It lets go: the body turns to the look quickly, but never at once.
+    let mut last = 0.;
+    for _ in 0..100 {
+        let [torso, _] = look(-3., None, FRAME);
+        assert!((torso - last).abs() < 0.35, "{last} {torso}");
+        last = torso;
+    }
+    assert!((last + 3.).abs() < 0.01, "{last}");
+    // From then on it follows the look at once, as before.
+    let [torso, head] = look(-2., None, FRAME);
+    assert!((torso + 2.).abs() < 0.01 && (head + 2.).abs() < 0.01);
+}
+
+#[test]
+fn a_pose_goes_as_far_as_the_engine_says_and_goes_on_between_two_reports() {
+    let rig = dwarf();
+    let frames = json!([{"at":0.0,"joints":{"left_arm":[0,0,0]}},
+        {"at":0.9,"joints":{"left_arm":[90,0,0]}},
+        {"at":1.0,"joints":{"left_arm":[100,0,0]}}]);
+    let pose = source("game:pull", json!({"length":0.02,"frames":frames}));
+    let mut actor = Actor::new(&rig, vec![pose]);
+    actor.show("game:pull", None);
+    let mut angle = |part_of: &dyn Fn(f32) -> f32| {
+        let time = actor.time + FRAME;
+        let sent = ((time / 0.02) as u64) as f32 * 0.02;
+        actor.state.pose.as_mut().unwrap().part = Some(part_of(sent));
+        let arm = down(part(&rig, "left_arm", &actor.frame()));
+        (time, (-arm.z).atan2(-arm.y).to_degrees())
+    };
+    // However long it lasts, a part that stays holds the pose still.
+    for _ in 0..100 {
+        angle(&|_| 0.25);
+    }
+    let held = angle(&|_| 0.25).1;
+    assert!((held - 25.).abs() < 0.1, "{held}");
+    let start = angle(&|_| 0.25).0;
+    let rising = |time: f32| (0.25 + (time - start) * 2.).clamp(0., 1.);
+    for frame in 0..60 {
+        let (time, shown) = angle(&rising);
+        // The first report doesn't tell yet how fast it goes.
+        if frame > 8 {
+            let wanted = rising(time) * 100.;
+            assert!((shown - wanted).abs() < 0.5, "{frame}: {shown} {wanted}");
+        }
+    }
+    assert!((angle(&rising).1 - 85.).abs() < 1.);
+}
+
+/// Where a dwarf hangs: one block fills everything below y 0 on the far side of z 0.
+struct Edge<'a> {
+    actor: Actor<'a>,
+}
+impl<'a> Edge<'a> {
+    fn new(rig: &'a Rig, pose: &str, below: f32) -> Self {
+        let text = include_str!("fixtures/dwarves.json");
+        let poses = serde_json::from_str::<Catalog>(text).unwrap().poses;
+        let mut actor = Actor::new(rig, poses);
+        actor.feet = Vec3::new(0., -below, 0.375);
+        actor.state.facing = Some(0.);
+        actor.state.grounded = false;
+        actor.show(pose, None);
+        Self { actor }
+    }
+    /// How far the edge is from the surface of a hand. It is negative inside the hand.
+    fn gap(hand: &[Vec3]) -> f32 {
+        let edge = Vec3::X * middle(hand).x;
+        let faces = hand.as_chunks::<6>().0.iter().map(|face| {
+            let normal = (face[1] - face[0]).cross(face[2] - face[0]).normalize();
+            normal.dot(edge - face[0])
+        });
+        faces.fold(f32::NEG_INFINITY, f32::max)
+    }
+    /// How deep a part is in the block.
+    fn depth(vertices: &[Vec3]) -> f32 {
+        let deep = |v: &Vec3| (-v.y).min(-v.z);
+        vertices.iter().map(deep).fold(f32::NEG_INFINITY, f32::max)
+    }
+}
+/// The hands are the second boxes of the lower arms.
+fn hands<'a>(rig: &Rig, vertices: &'a [Vec3]) -> [&'a [Vec3]; 2] {
+    ["left_lower_arm", "right_lower_arm"].map(|role| {
+        let start = part(rig, role, vertices).as_ptr_range().start;
+        let at = (start as usize - vertices.as_ptr() as usize) / size_of::<Vec3>();
+        &vertices[at + 36..][..36]
+    })
+}
+/// How far the edge is above the feet of a hanging dwarf: 0.95 of the height of its eyes.
+const HANGING: f32 = 0.95 * 1.125;
+/// And where the pull up begins: 1.05 of its height.
+const REACH: f32 = 1.05 * 1.375;
+
+#[test]
+fn a_hanging_dwarf_has_both_hands_at_the_edge_and_nothing_in_the_wall() {
+    let rig = dwarf();
+    let mut edge = Edge::new(&rig, "wyram:hang", HANGING);
+    let vertices = edge.actor.after(0.5);
+    for hand in hands(&rig, &vertices) {
+        assert!(Edge::gap(hand).abs() < 0.02, "{}", Edge::gap(hand));
+    }
+    assert!(Edge::depth(&vertices) < 0.01, "{}", Edge::depth(&vertices));
+    // The face is above the edge.
+    assert!(low(part(&rig, "head", &vertices)) > -0.2);
+}
+
+#[test]
+fn hands_stay_where_they_are_while_a_dwarf_moves_along_the_edge() {
+    let rig = dwarf();
+    for speed in [1.8, -1.8] {
+        let mut edge = Edge::new(&rig, "wyram:hang_side", HANGING);
+        edge.actor.state.velocity = [speed, 0., 0.];
+        edge.actor.after(0.3);
+        let mut before = edge.actor.frame();
+        let mut moved = [0.; 2];
+        for _ in 0..200 {
+            let now = edge.actor.frame();
+            assert!(Edge::depth(&now) < 0.02, "{}", Edge::depth(&now));
+            let mut held = 0;
+            for (side, (old, new)) in hands(&rig, &before)
+                .into_iter()
+                .zip(hands(&rig, &now))
+                .enumerate()
+            {
+                let step = (middle(new) - middle(old)).x;
+                // A hand that goes ahead is lifted.
+                if middle(old).y.max(middle(new).y) < -0.015 {
+                    held += 1;
+                    assert!(Edge::gap(new).abs() < 0.02, "{}", Edge::gap(new));
+                    // The body moves 0.009 blocks in a frame.
+                    assert!(step.abs() < 0.006, "{step}");
+                    moved[side] += step;
+                    assert!(moved[side].abs() < 0.03, "{moved:?}");
+                } else {
+                    moved[side] = 0.;
+                }
+            }
+            assert!(held > 0, "a hand is always on the edge");
+            before = now;
+        }
+    }
+}
+
+#[test]
+fn hands_stay_on_the_edge_while_a_dwarf_pulls_itself_up() {
+    let rig = dwarf();
+    for speed in [4., 6.] {
+        let mut edge = Edge::new(&rig, "wyram:pull_up", HANGING);
+        let part_at = |feet: f32| Some((1. + feet / REACH).clamp(0., 1.));
+        let set = |actor: &mut Actor, part: Option<f32>| {
+            actor.state.pose.as_mut().unwrap().part = part;
+        };
+        set(&mut edge.actor, part_at(-HANGING));
+        edge.actor.after(0.3);
+        edge.actor.state.velocity = [0., speed, 0.];
+        while edge.actor.feet.y < -0.03 {
+            // The engine says where the feet were in the last snapshot.
+            let time = edge.actor.time + FRAME;
+            let age = time - ((time / 0.02) as u64) as f32 * 0.02;
+            let feet = edge.actor.feet.y + (FRAME - age) * speed;
+            set(&mut edge.actor, part_at(feet.max(-HANGING)));
+            let vertices = edge.actor.frame();
+            let below = -edge.actor.feet.y;
+            assert!(
+                Edge::depth(&vertices) < 0.05,
+                "{below}: {}",
+                Edge::depth(&vertices)
+            );
+            for hand in hands(&rig, &vertices) {
+                assert!(
+                    Edge::gap(hand) < 0.08 && Edge::depth(hand) < 0.05,
+                    "{below}: {} {}",
+                    Edge::gap(hand),
+                    Edge::depth(hand)
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_dwarf_goes_over_an_edge_without_going_through_it() {
+    let rig = dwarf();
+    let mut edge = Edge::new(&rig, "wyram:go_over", 0.);
+    let mut last = 0.;
+    for step in 0..=100 {
+        let part = step as f32 / 100.;
+        edge.actor.feet.z = 0.375 - 0.75 * part;
+        edge.actor.state.pose.as_mut().unwrap().part = Some(part);
+        // Long enough for the pose to be exactly this one.
+        let vertices = edge.actor.after(if step == 0 { 0.3 } else { 0.02 });
+        assert!(
+            Edge::depth(&vertices) < 0.04,
+            "{part}: {}",
+            Edge::depth(&vertices)
+        );
+        last = low(&vertices);
+    }
+    assert!(last.abs() < 0.04, "the feet stand on the block: {last}");
 }

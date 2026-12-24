@@ -31,7 +31,7 @@ defmodule Wyram.Ability.Swim do
 
   ## In the list
 
-  List it after abilities that should take over in a liquid, such as `Wyram.Ability.Climb`, and before
+  List it after abilities that should take over in a liquid, such as `Wyram.Ability.Hang`, and before
   `Wyram.Ability.Jump`.
 
   ## Poses

@@ -1,7 +1,7 @@
 defmodule Wyram.Engine.CharacterMovesTest do
   use ExUnit.Case, async: true
   import ExUnit.CaptureLog, only: [with_log: 1]
-  alias Wyram.Ability.{Climb, Crawl, Fly, Jump, Roll, Slide, Sneak, Walk, WallSlide}
+  alias Wyram.Ability.{Crawl, Fly, Hang, Jump, Roll, Slide, Sneak, Walk, WallSlide}
   alias Wyram.Character.{Body, Input, State, Step}
   alias Wyram.Engine.Native
 
@@ -93,20 +93,46 @@ defmodule Wyram.Engine.CharacterMovesTest do
     assert run(creature([%Walk{}]), roll, ground(), 1).action == nil
   end
 
-  test "rolls and slides stop at a ledge without another ability that guards it" do
+  test "a roll stops at a ledge without another ability that guards it" do
     ledge = terrain(fn {x, y, _} -> y < 0 and x < 3 end)
     rolling = %{Input.idle() | right: 1.0, rolling: true}
     rolled = run(creature([%Roll{}, %Walk{}]), rolling, ledge, 1)
     rolled = run(rolled, Input.idle(), ledge, 30)
     assert %{grounded: true, action: nil} = rolled
     assert elem(rolled.position, 0) > 3.0 and elem(rolled.position, 0) < 3.28
+  end
 
+  test "a slide flies off a ledge with its speed, and goes on where it lands" do
+    # A step down of two blocks at x = 3.
+    ledge = terrain(fn {x, y, _} -> y < -2 or (y < 0 and x < 3) end)
     run = %{Input.idle() | right: 1.0, running: true}
-    fast = run(creature([%Walk{}, %Slide{}], {-4.5, 0.0, 0.5}), run, ledge, 40)
-    slid = trace(fast, %{run | sneaking: true}, ledge, 40)
-    stopped = Enum.find(slid, &(&1.action == nil))
-    assert stopped.grounded
-    assert elem(stopped.position, 0) > 3.0 and elem(stopped.position, 0) < 3.28
+    slide = %{run | sneaking: true}
+
+    # Sneaking guards ledges, but not against a slide.
+    abilities = [%Jump{}, %Sneak{}, %Walk{}, %Slide{}]
+    fast = run(creature(abilities, {-4.5, 0.0, 0.5}), run, ledge, 40)
+    steps = trace(fast, slide, ledge, 60)
+    {sliding, rest} = Enum.split_while(steps, & &1.grounded)
+    {flying, landed} = Enum.split_while(rest, &(not &1.grounded))
+    assert Enum.all?(sliding, &(&1.action.kind == :slide))
+    assert Enum.all?(flying, &(&1.action == nil))
+    {left, _, _} = List.last(sliding).velocity
+    assert_in_delta elem(List.last(flying).velocity, 0), left, 0.2
+    assert [_, %{action: %{kind: :slide}, velocity: {speed, _, _}} | _] = landed
+    assert speed > left - 0.6
+    assert elem(hd(landed).position, 1) == -2.0
+
+    # A press just after the edge still jumps, with that speed.
+    jumped = run(Enum.at(flying, 1), %{slide | jump: true}, ledge, 1)
+    assert %{velocity: {kept, up, _}} = jumped
+    assert up > 5.0 and kept > left - 0.3
+    late = run(Enum.at(flying, 7), %{slide | jump: true}, ledge, 1)
+    assert elem(late.velocity, 1) < 0
+
+    # Without enough speed there is no slide, and sneaking still guards the edge.
+    slow = trace(creature(abilities), %{slide | running: false}, ledge, 150)
+    assert %{grounded: true, position: {x, +0.0, _}} = List.last(slow)
+    assert x < 3.28
   end
 
   test "sliding down a wall limits the fall only for a creature with that ability" do
@@ -126,52 +152,52 @@ defmodule Wyram.Engine.CharacterMovesTest do
     assert %{action: nil, mode: :walk} = landed
   end
 
-  test "climbing reaches as high as the creature's ability allows" do
+  test "a creature goes over edges as high as its ability allows" do
     two = terrain(fn {x, y, _} -> y < 0 or (x >= 1 and y < 2) end)
     input = %{Input.idle() | right: 1.0, jump: true}
 
-    climbed = run(creature([%Climb{height: 2}, %Jump{}, %Walk{}]), input, two, 110)
-    assert %{grounded: true, action: nil} = climbed
-    assert_in_delta elem(climbed.position, 1), 2.0, 1.0e-9
+    over = run(creature([%Hang{reach: 2}, %Jump{}, %Walk{}]), input, two, 110)
+    assert %{grounded: true, action: nil} = over
+    assert_in_delta elem(over.position, 1), 2.0, 1.0e-9
 
-    for abilities <- [[%Climb{height: 1}, %Jump{}, %Walk{}], [%Jump{}, %Walk{}]] do
+    for abilities <- [[%Hang{reach: 1}, %Jump{}, %Walk{}], [%Jump{}, %Walk{}]] do
       stopped = run(creature(abilities), input, two, 110)
       assert_in_delta elem(stopped.position, 1), 0.0, 1.0e-9
       assert_in_delta elem(stopped.position, 0), 0.72, 1.0e-9
     end
   end
 
-  test "a climb needs a jump, not just a fall past the edge" do
-    # The creature walks off a block next to a wall and holds jump only on the way down, too late
-    # for a jump from the edge.
+  test "a fall doesn't grab an edge above the hands" do
+    # The creature walks off a block next to a wall that is two blocks higher. It holds jump only on
+    # the way down, too late for a jump from there.
     solid = fn {x, y, _} -> y < 0 or (x < 1 and y < 3) or (x >= 2 and y < 5) end
-    abilities = [%Climb{}, %Jump{}, %Walk{}]
+    abilities = [%Hang{}, %Jump{}, %Walk{}]
     walk = %{Input.idle() | right: 1.0}
     falling = run(creature(abilities, {0.9, 3.0, 0.5}), walk, terrain(solid), 16)
     refute falling.grounded
     fell = trace(falling, %{walk | jump: true}, terrain(solid), 60)
-    refute Enum.any?(fell, &(&1.mode == :climb))
+    refute Enum.any?(fell, &(&1.mode == :hang))
     assert List.last(fell).grounded
   end
 
   test "holding jump next to a wall on a long way down or up doesn't stop anyone" do
     # The edge that the jump could have reached gets more than 8 blocks away, which is farther than
     # one question can look.
-    abilities = [%Climb{}, %Jump{}, %Walk{}]
+    abilities = [%Hang{}, %Jump{}, %Walk{}]
     input = %{Input.idle() | right: 1.0, jump: true}
 
     shaft = terrain(fn {x, y, _} -> y < -14 or (x < 1 and y < 0) or x >= 2 end)
     faller = creature(abilities, {0.9, 0.0, 0.5})
     {fell, log} = with_log(fn -> trace(faller, input, shaft, 120) end)
-    refute log =~ "Climb"
+    refute log =~ "Hang"
     assert Enum.any?(fell, &(elem(&1.position, 1) > 1.0))
     assert %{grounded: true, position: {_, -14.0, _}} = List.last(fell)
 
     wall = terrain(fn {x, y, _} -> y < -10 or x >= 1 end)
-    strong = [%Climb{}, %Jump{height: 12.5}, %Walk{}]
+    strong = [%Hang{}, %Jump{height: 12.5}, %Walk{}]
     leaper = %{creature(strong, {0.72, -10.0, 0.5}) | grounded: true}
     {leapt, log} = with_log(fn -> trace(leaper, input, wall, 120) end)
-    refute log =~ "Climb"
+    refute log =~ "Hang"
     assert Enum.any?(leapt, &(elem(&1.position, 1) > 2.0))
     assert %{grounded: true, position: {_, -10.0, _}} = List.last(leapt)
   end
@@ -236,7 +262,7 @@ defmodule Wyram.Engine.CharacterMovesTest do
       {:walker, creature([%Walk{}]), %{base | right: 1.0, rolling: true, sneaking: true}},
       {:sneak, creature([%Sneak{}, %Walk{}]), %{base | right: 1.0, sneaking: true}},
       {:roller, creature([%Roll{}, %Walk{}]), %{base | right: 1.0, rolling: true}},
-      {:climber, creature([%Climb{}, %Jump{}, %Walk{}], {3.0, 0.0, 0.5}),
+      {:hanger, creature([%Hang{}, %Jump{}, %Walk{}], {3.0, 0.0, 0.5}),
        %{base | right: 1.0, jump: true}},
       {:flyer, creature([%Fly{}, %Walk{}]), %{base | flight_request: 1, jump: true}},
       {:slider, creature([%WallSlide{}, %Walk{}], {3.72, 1.9, 0.5}),
@@ -257,7 +283,7 @@ defmodule Wyram.Engine.CharacterMovesTest do
           )
 
     assert together.flyer.mode == :fly
-    assert elem(together.climber.position, 1) == 2.0
+    assert elem(together.hanger.position, 1) == 2.0
     assert together.walker.posture == :stand
     assert together.sneak.posture == :crouch
   end
