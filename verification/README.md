@@ -8,18 +8,20 @@ verify.
 ## Run the checks
 
 From the repo root run `mise run verify`. On Windows the task uses the default
-WSL distribution. Use x86-64 Linux with Bash, Java 21, curl, tar, zstd, a C
+WSL distribution. Use x86-64 Ubuntu 24.04 with Bash, Java 21, curl, tar, zstd, unzip, flock, a C
 linker and rustup with a working stable Cargo on the login PATH. On Ubuntu
 install the system prerequisites with
-`sudo apt install openjdk-21-jre-headless curl zstd build-essential` and follow
+`sudo apt install openjdk-21-jre-headless curl zstd unzip util-linux build-essential` and follow
 [the Rust installer](https://rustup.rs/) inside Linux. Check the distribution
 with `wsl --list --verbose`. On a Linux-only verification checkout use
 `MISE_DISABLE_TOOLS=erlang,elixir,rust mise run verify` to use system rustup
 without installing Windows game dependencies.
 
 The first run needs network access and several GB of free space. The runner
-downloads checksum-pinned Lean 4.34.1 and TLC 1.8.0 and installs the locked
-Kani 0.69.0 launcher under the Linux user cache in `wyram/verify`. Kani sets
+downloads checksum-pinned Lean 4.36.0, Elixir 1.20.4, OTP 29.1.1 and TLC 1.8.0.
+It builds Lynx 0.4.0 and installs the locked Kani 0.69.0 launcher under the
+Linux user cache in `wyram/verify`. Building Lynx can take several minutes.
+Subsequent runs reuse the tools and translate fresh game code. Kani sets
 up its matching compiler and solver under the user's Kani and rustup homes.
 Build output stays outside tracked source. The Linux CI job runs the same
 task. The Windows job runs the implementation tests in `mise run test` and
@@ -52,6 +54,30 @@ errors. The audit checks the transitive axioms of registered theorems against
 `propext`, `Quot.sound` and `Classical.choice`. No holes, custom axioms,
 native decision shortcuts or suppressed checks. Review the statement itself
 for circular hypotheses, hidden assumptions and vacuous implications.
+
+### Elixir implementations in Lynx
+
+[The isolated Mix project](lynx/mix.exs) keeps proof tooling out of the
+game. [The translator](lynx/translate.exs) compiles the production World
+module with debug information into a fresh directory. Lynx starts at the
+private `address/1` function and follows its calls into Elixir's Integer
+module. It requires no public wrapper or running world. Lean checks the
+generated definitions and [the address proof](lean/Address.lean) together.
+
+For every integer triple, `Address.address` proves the function returns
+the floor quotients and nonnegative remainders in X, Y, Z order.
+`Address.fromLocal` uses `Packed.splitAxis` to prove that constructing
+a position from any chunk and three offsets in 0 through 15 recovers
+that exact address. For example, X = -1 belongs to chunk -1 at offset 15.
+Truncation towards zero would send it to chunk 0.
+
+Extend the translation roots and compile the generated dependencies in
+import order in [the runner](verify.sh). Register the new theorem in the
+audit. Keep OTP and Elixir aligned with the game when updating the pinned
+downloads. Inspect regenerated definitions on upgrades. The proof depends
+on the compiler's debug information, Lynx's translation and its model of
+Erlang operations. Routing, native calls and real I/O need their own checks.
+If translation fails, report the unsupported operation and the open claim.
 
 ### Real Rust behavior in Kani
 

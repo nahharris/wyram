@@ -36,7 +36,7 @@ The [gameplay roadmap](docs/gameplay-plan.md) tracks reusable character movement
 
 ## Formal verification
 
-Run `mise run verify` to check Lean proofs, TLA+ models and Rust Kani harnesses. Windows uses WSL. See the [proof guide](verification/README.md) for prerequisites and the [verification skill](.agents/skills/verify-wyram/SKILL.md) for the claims checked before shipping.
+Run `mise run verify` to check Lean proofs, including Elixir implementations translated by Lynx, TLA+ models and Rust Kani harnesses. Windows uses WSL. See the [proof guide](verification/README.md) for prerequisites and the [verification skill](.agents/skills/verify-wyram/SKILL.md) for the claims checked before shipping.
 
 ## Plugins
 
