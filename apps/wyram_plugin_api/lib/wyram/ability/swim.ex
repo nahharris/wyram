@@ -1,0 +1,234 @@
+defmodule Wyram.Ability.Swim do
+  @moduledoc """
+  Swimming along the surface of a liquid, and diving under it.
+
+  ## At the surface
+
+  The controls work as in walking. The creature lies as deep in the liquid as `waterline` says, a
+  part of its standing height, and bobs by `bob` blocks up and down when it rests. A creature whose eyes
+  should stay dry needs a `waterline` below them. Holding jump lifts it a little higher.
+
+  Sneaking takes it under. So does moving while the look points down by more than `dive_angle` degrees.
+
+  ## Under the surface
+
+  The creature swims where it looks. Jumping goes up and sneaking goes down. It lies flat, in the posture
+  `:prone` if its body has that, so a small creature fits through a gap of one block. While it swims it
+  keeps its course. Without input its body does what its `buoyancy` says: it floats up, hovers or sinks. A creature that sinks or hovers
+  also does so at the surface, unless it swims.
+
+  ## Speed
+
+  `speed` is the speed in water and `fast_speed` the one while the input asks for running, in blocks per
+  second. A liquid that is twice as thick halves both. The speed changes as gradually as the
+  liquid slows the creature down, and speed from before, like that of a fall, fades the same way.
+
+  ## Shallow liquid
+
+  Swimming starts where the creature couldn't stand with its head well above the surface: a little deeper than
+  `waterline`. It ends where the ground is close enough to stand again, a little less deep than that.
+
+  ## In the list
+
+  List it after abilities that should take over in a liquid, such as `Wyram.Ability.Climb`, and before
+  `Wyram.Ability.Jump`. It asks for the poses `:swim` and `:tread` at the surface, and `:dive` and
+  `:hover` under it.
+  """
+  use Wyram.Ability,
+    settings: [
+      speed: {3.5, {:number, 0.01, 100.0}},
+      fast_speed: {5.5, {:number, 0.01, 100.0}},
+      waterline: {0.7, {:number, 0.1, 1.0}},
+      dive_angle: {35.0, {:number, 0.0, 90.0}},
+      bob: {0.04, {:number, 0.0, 0.5}}
+    ],
+    # `phase` outlives the action, which ends when the player lets go of the controls. `depth` is how
+    # far the feet are below the surface. `time` drives the bobbing.
+    state: %{phase: nil, depth: 0.0, time: 0.0}
+
+  alias Wyram.Character.Immersion
+
+  # How far above its head a creature still notices the surface, and how far below its feet the
+  # ground, in blocks.
+  @above 0.5
+  @below 0.35
+  # Where swimming starts and ends, as parts of the way from the waterline to the top of the head.
+  # The gap between them keeps a creature from changing back and forth at the border.
+  @start 0.25
+  @stop 0.12
+  # How strongly a creature is drawn to its waterline and how much that is damped, per second. It is
+  # drawn up with at most `@pull` blocks per second squared.
+  @spring 5.0
+  @damping 6.5
+  @pull 14.0
+  # How much higher it gets while jump is held, as a part of its height.
+  @kick 0.1
+  # Seconds for bobbing up and down once, and the speed from which on it doesn't bob.
+  @wave 2.6
+  @calm 1.0
+  @same 1.0e-6
+
+  @impl true
+  def check(%{speed: speed, fast_speed: fast}) when fast < speed,
+    do: {:error, "fast_speed must be at least speed (#{speed}), got #{fast}"}
+
+  def check(_), do: :ok
+
+  @impl true
+  def queries(%{contact: %{immersion: %Immersion{}}, creature: creature} = turn) do
+    {x, y, z} = creature.position
+
+    %{
+      here: Query.immersion(turn, posture: :stand),
+      above: Query.immersion(turn, posture: :stand, from: {x, y + @above, z}),
+      floor: Query.sweep(turn, {0.0, -@below, 0.0})
+    }
+  end
+
+  def queries(_), do: %{}
+
+  @impl true
+  def update(%{answers: %{here: %{unavailable: false}}} = turn) do
+    # An earlier ability that acts moves the creature itself.
+    phase = if turn.free, do: phase(turn, before(turn))
+    time = if phase, do: turn.state.time + turn.dt, else: 0.0
+    state = %{phase: phase, depth: depth(turn), time: time}
+    act(%{turn | state: state}, phase)
+  end
+
+  def update(turn),
+    do: act(%{turn | state: %{phase: nil, depth: 0.0, time: 0.0}}, nil)
+
+  defp act(turn, nil), do: Turn.stop(turn)
+
+  defp act(turn, phase) do
+    turn =
+      if Turn.acting?(turn),
+        do: %{turn | action: %{turn.action | phase: phase}},
+        else: Turn.start(turn, :swim, phase: phase)
+
+    if phase == :dive, do: Turn.posture(turn, :prone), else: turn
+  end
+
+  # What the creature did in the last step, as long as no other ability took over since.
+  defp before(turn),
+    do: if(Turn.acting?(turn) or turn.action == nil, do: turn.state.phase)
+
+  defp phase(turn, before) do
+    if swims?(turn, before),
+      do: if(surface?(turn, before), do: :surface, else: :dive)
+  end
+
+  # All under a ceiling there is nothing to stand up for.
+  defp swims?(%{answers: %{here: here}, contact: %{immersion: %{part: part}}} = turn, nil),
+    do: depth(turn) > line(turn, @start) or (part == 1.0 and not Contact.clear?(here))
+
+  defp swims?(%{answers: %{here: here}, contact: %{immersion: %{part: part}}} = turn, before) do
+    stays = before == :dive and part == 1.0 and (down?(turn) or not Contact.clear?(here))
+    stays or not stands?(turn)
+  end
+
+  # Whether there is ground close below on which the creature can stand with its head out.
+  defp stands?(%{answers: %{floor: floor}, creature: %{position: {_, y, _}}} = turn) do
+    {_, ground, _} = floor.position
+    floor.grounded and depth(turn) + y - ground <= line(turn, @stop)
+  end
+
+  defp surface?(%{answers: %{here: here}} = turn, before) do
+    near =
+      if before == :dive,
+        do: depth(turn) <= line(turn, @start),
+        else: depth(turn) < height(turn) + @above - @same
+
+    near and Contact.clear?(here) and not down?(turn) and held_up?(turn)
+  end
+
+  # Only a creature that floats stays at the surface without swimming.
+  defp held_up?(%{input: input} = turn),
+    do: lift(turn) > 1.0 + @same or input.jump or input.forward != 0 or input.right != 0
+
+  # What the liquid carries of a creature that is all under.
+  defp lift(%{contact: %{immersion: immersion}, creature: %{body: body}} = turn),
+    do: Immersion.lift(%{immersion | depth: height(turn)}, body)
+
+  # How far the feet are below the surface. It is at most the height and `@above`.
+  defp depth(%{answers: %{here: here, above: above}} = turn) do
+    depth = depth(here)
+
+    if depth >= height(turn) - @same and above.immersion != nil,
+      do: depth(above) + @above,
+      else: depth
+  end
+
+  defp depth(%{immersion: nil}), do: 0.0
+  defp depth(%{immersion: %{depth: depth}}), do: depth
+
+  defp height(turn), do: elem(turn.creature.body.postures.stand, 0)
+
+  defp line(%{settings: %{waterline: line}} = turn, part),
+    do: height(turn) * (line + (1 - line) * part) - @same
+
+  defp down?(%{settings: %{dive_angle: angle}} = turn) do
+    {_, y, _} = aim(turn.input)
+    turn.input.sneaking or y < -:math.sin(angle * :math.pi() / 180)
+  end
+
+  @impl true
+  def move(%{state: %{phase: phase}} = turn) do
+    if Turn.acting?(turn), do: swim(turn, phase), else: turn
+  end
+
+  defp swim(%{settings: settings, input: input, contact: %{immersion: immersion}} = turn, phase) do
+    speed = if input.running, do: settings.fast_speed, else: settings.speed
+    push = speed / immersion.thickness * (1 - Immersion.kept(immersion, turn.dt))
+    {x, y, z} = turn.motion.velocity
+    {to_x, to_y, to_z} = to = direction(input, phase)
+    pushed = {x + to_x * push, y + to_y * push, z + to_z * push}
+
+    case phase do
+      :surface -> Turn.move(turn, velocity: float(pushed, turn), gravity: 0.0, mode: :swim)
+      :dive -> Turn.move(turn, velocity: pushed, gravity: still(turn, to), mode: :dive)
+    end
+  end
+
+  # The more a creature swims, the less it floats or sinks, so that it gets where it looks.
+  defp still(turn, {x, y, z}) do
+    effort = min(1.0, :math.sqrt(x * x + y * y + z * z))
+    turn.creature.body.gravity * (1 - lift(turn)) * (1 - effort)
+  end
+
+  # Draws the creature to its waterline.
+  defp float({x, y, z}, %{state: state, settings: settings} = turn) do
+    rest = max(0.0, 1 - :math.sqrt(x * x + z * z) / @calm)
+    wave = settings.bob * rest * :math.sin(2 * :math.pi() * state.time / @wave)
+    kick = if turn.input.jump, do: @kick, else: 0.0
+    line = height(turn) * (settings.waterline - kick) + wave
+    pull = @spring * @spring * (state.depth - line)
+    pull = pull |> min(@pull) |> max(-turn.creature.body.gravity)
+    {x, y + (pull - @damping * y) * turn.dt, z}
+  end
+
+  # Where the input points, at most 1 long.
+  defp direction(input, :surface), do: aim(%{input | pitch: 0.0}) |> shorten()
+
+  defp direction(input, :dive) do
+    {x, y, z} = aim(input)
+    up = if(input.jump, do: 1.0, else: 0.0) - if(input.sneaking, do: 1.0, else: 0.0)
+    shorten({x, y + up, z})
+  end
+
+  # Where the movement keys point along the look.
+  defp aim(%{yaw: yaw, pitch: pitch, forward: forward, right: right}) do
+    ahead = forward * :math.cos(pitch)
+
+    shorten(
+      {:math.sin(yaw) * ahead + :math.cos(yaw) * right, forward * :math.sin(pitch),
+       :math.sin(yaw) * right - :math.cos(yaw) * ahead}
+    )
+  end
+
+  defp shorten({x, y, z}) do
+    length = max(1.0, :math.sqrt(x * x + y * y + z * z))
+    {x / length, y / length, z / length}
+  end
+end

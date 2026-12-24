@@ -43,10 +43,15 @@ defmodule Wyram.Character.Immersion do
 
   @doc """
   How much of its weight the liquid carries. At 1.0 the body hovers, below it sinks and above it rises.
+
+  What counts is the depth compared with the standing height, in any posture. A creature that ducks or
+  lies down in shallow liquid so stays on the ground.
   """
   @spec lift(t(), Body.t()) :: float()
-  def lift(%__MODULE__{buoyancy: buoyancy, part: part}, %Body{buoyancy: own}),
-    do: buoyancy * own * part / 1
+  def lift(%__MODULE__{buoyancy: buoyancy, depth: depth}, %Body{} = body) do
+    {height, _} = body.postures.stand
+    buoyancy * body.buoyancy * min(1.0, depth / height)
+  end
 
   @doc false
   # `kind` holds the name and the settings of the liquid, `height` is that of the body.
