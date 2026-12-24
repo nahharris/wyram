@@ -27,6 +27,24 @@ Build output stays outside tracked source. The Linux CI job runs the same
 task. The Windows job runs the implementation tests in `mise run test` and
 analysis in `mise run check`. All three commands must succeed before shipping.
 
+### Let GitHub run them
+
+Proofs can need more memory than a computer has to spare, above all several
+at once. GitHub can prove any commit on a machine of its own. Commit your
+work, push it to a branch below `proofs/`, and wait for the result:
+
+```sh
+git push --force origin HEAD:refs/heads/proofs/my-change
+gh run list --workflow proofs.yml --commit "$(git rev-parse HEAD)"
+gh run watch <id> --exit-status
+gh run view <id> --log
+git push origin --delete proofs/my-change
+```
+
+This also works for a deliberate break. Push it to its own branch, such as
+`proofs/my-change-broken`, and expect a failure in the intended check. The
+branch only starts the proofs. It says nothing about the Windows tests.
+
 Use the [project skill and coverage table](../.agents/skills/verify-wyram/SKILL.md)
 to review drift. A green run covers the registered claims only. New work
 needs an explicit proof impact assessment. Performance, graphics quality and
