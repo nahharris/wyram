@@ -39,6 +39,8 @@ const THICK: f32 = 0.05;
 const THIN: f32 = 0.008;
 /// How far from the eyes it has its full thickness.
 const FULL: f32 = 5.;
+/// Far away it gets thicker by this much per block, or it would break into dots on the screen.
+const FAR: f32 = 0.003;
 const PIECE: f32 = 0.5;
 const PIECES: usize = 64;
 /// How much a slack rope hangs down, as a part of its length, and at most.
@@ -164,12 +166,9 @@ fn hook_and_rope(
         let Some(way) = along.try_normalize() else {
             continue;
         };
-        let thick = if hand.close {
-            let far = (start.distance(from) / FULL).min(1.);
-            THIN + (THICK - THIN) * far
-        } else {
-            THICK
-        };
+        let far = start.distance(from);
+        let near = if hand.close { (far / FULL).min(1.) } else { 1. };
+        let thick = (THIN + (THICK - THIN) * near).max(far * FAR);
         let piece = Cuboid {
             center: [0.; 3],
             // A little longer, so that no gap opens where the rope bends.

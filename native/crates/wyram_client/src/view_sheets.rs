@@ -1,6 +1,6 @@
 //! Pictures of what a player sees at different speeds and after impacts, drawn as in the game but
 //! without a window. All of them are taken from the same spot. See `docs/testing.md`.
-use crate::{Game, Graphics, Target, camera, decode_packet, overlay, pose_sheets};
+use crate::{Game, Graphics, Target, camera, decode_packet, hud, overlay, pose_sheets};
 use glam::Vec3;
 use serde_json::{Value, json};
 
@@ -92,17 +92,34 @@ fn block(x: i32, y: i32, z: i32) -> u16 {
     0
 }
 
+/// The same place in front of a cliff with an overhang.
+fn cliff(x: i32, y: i32, z: i32) -> u16 {
+    let wall = (-24..-18).contains(&z) && y < 26;
+    let roof = (-24..-12).contains(&z) && (22..26).contains(&y);
+    if x.abs() < 12 && (wall || roof) {
+        return if luck(x + y * 31, z).is_multiple_of(9) {
+            DIRT
+        } else {
+            STONE
+        };
+    }
+    block(x, y, z)
+}
+
 struct Player {
     game: Game,
     sequence: u64,
+    /// Where the player looks.
+    look: [f32; 2],
 }
 impl Player {
-    fn new() -> Self {
+    fn new(block: fn(i32, i32, i32) -> u16) -> Self {
         let mut game = Game::new();
         game.graphics = Some(graphics());
+        let dwarves: Value = serde_json::from_str(include_str!("fixtures/dwarves.json")).unwrap();
         let hello = json!({"type":"hello","descriptors":{},"noncolliding":[],"placeable":[],
             "colors":{"1":[96,140,62],"2":[122,88,60],"3":[122,122,120],"4":[92,66,42],"5":[58,104,48]},
-            "models":serde_json::from_str::<Value>(include_str!("fixtures/dwarves.json")).unwrap()["models"],
+            "models":dwarves["models"],"poses":dwarves["poses"],
             "characters":[]});
         game.apply_server_packet(decode_packet(&serde_json::to_vec(&hello).unwrap()).unwrap());
         for x in -4..4 {
@@ -125,7 +142,11 @@ impl Player {
                 }
             }
         }
-        Self { game, sequence: 0 }
+        Self {
+            game,
+            sequence: 0,
+            look: [0., -0.08],
+        }
     }
     /// Lets the player see this for some seconds.
     fn see(&mut self, changes: &Value, seconds: f32) {
@@ -143,8 +164,8 @@ impl Player {
             self.game
                 .accept_characters(vec![serde_json::from_value(state).unwrap()]);
             self.game.position = Vec3::new(feet[0], feet[1] + 1.125, feet[2]);
-            self.game.yaw = 0.;
-            self.game.pitch = -0.08;
+            // The first snapshot turns the view.
+            [self.game.yaw, self.game.pitch] = self.look;
             self.game.look(TICK);
         }
     }
@@ -152,8 +173,11 @@ impl Player {
         let (view, feel, (characters, seen)) = self.game.look(0.);
         let mood = self.game.sky.mood();
         let fov = self.game.hud.settings.field_of_view;
+        self.game.hud.screen = hud::Screen::Play;
+        self.game.hud.captured = true;
+        self.game.hud.crosshair = self.game.camera.mode != camera::Mode::Front;
+        let interface = overlay::Frame::picture(&mut self.game.hud, SIZE.map(|side| side as u32));
         let graphics = self.game.graphics.as_mut().unwrap();
-        let interface = overlay::Frame::default();
         graphics.render(&view, fov, &feel, mood, (&characters, seen), interface);
         let Target::Picture(picture) = &graphics.target else {
             unreachable!()
@@ -189,18 +213,19 @@ impl Player {
     }
 }
 
+fn save(name: &str, size: [usize; 2], pixels: &[[u8; 3]]) {
+    let folder = std::env::var("WYRAM_VIEW_OUTPUT").expect("set WYRAM_VIEW_OUTPUT");
+    let folder = std::path::PathBuf::from(folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join(name), pose_sheets::png(size, pixels)).unwrap();
+}
+
 /// Draws into the folder `WYRAM_VIEW_OUTPUT`: one picture for each speed and view, and a sheet of
 /// all of them with first person on the left.
 #[test]
 #[ignore = "draws pictures for people to look at"]
 fn draw_the_view_at_every_speed() {
-    let folder = std::env::var("WYRAM_VIEW_OUTPUT").expect("set WYRAM_VIEW_OUTPUT");
-    let folder = std::path::PathBuf::from(folder);
-    std::fs::create_dir_all(&folder).unwrap();
-    let save = |name: &str, size, pixels: &[[u8; 3]]| {
-        std::fs::write(folder.join(name), pose_sheets::png(size, pixels)).unwrap();
-    };
-    let mut player = Player::new();
+    let mut player = Player::new(block);
     let mut rows = Vec::new();
     for speed in [0, 5, 10, 15, 25] {
         let mode = ["idle", "walk", "run"][usize::from(speed > 0) + usize::from(speed > 5)];
@@ -231,5 +256,45 @@ fn draw_the_view_at_every_speed() {
         player.see(&falling, TICK);
         player.see(&json!({"velocity":[0., 0., 0.]}), 0.08);
         save(&format!("landing-{name}.png"), SIZE, &player.picture());
+    }
+}
+
+/// Draws a player with a grappling hook into the folder `WYRAM_VIEW_OUTPUT`: the hint where it would
+/// hold, the hook in flight, a slack rope, a tight one, and a look away from it, each in first and third person.
+#[test]
+#[ignore = "draws pictures for people to look at"]
+fn draw_a_grappling_hook() {
+    let mut player = Player::new(cliff);
+    let eye = Vec3::new(0.5, GROUND as f32 + 1.125, 0.5);
+    let shown = |data: Value| json!({"shown":[{"kind":"rope","data":data}]});
+    for (name, mode) in [
+        ("first", camera::Mode::First),
+        ("third", camera::Mode::Third),
+    ] {
+        player.game.camera.mode = mode;
+        player.look = [0., 0.25];
+        let way = Vec3::new(0., 0.25_f32.sin(), -0.25_f32.cos());
+        let tip = eye + way * (18.5 / -way.z);
+        let mut take = |stage: &str, changes: &Value, seconds| {
+            player.see(changes, seconds);
+            save(&format!("hook-{stage}-{name}.png"), SIZE, &player.picture());
+        };
+        take("hint", &shown(json!({"state":"ready","range":32.})), 1.);
+        for step in 1..=8 {
+            let at = eye + way * (step as f32 * 1.2);
+            let mut flying = shown(
+                json!({"state":"flying","hook":at.to_array(),"way":way.to_array(),"speed":60.}),
+            );
+            let elapsed = step as f32 * TICK;
+            flying["pose"] = json!({"id":"wyram:shoot","elapsed":elapsed,"seconds":0.35});
+            let stage = if step == 8 { "flying" } else { "shot" };
+            take(stage, &flying, TICK);
+        }
+        let rope = |length: f32| json!({"state":"attached","hook":tip.to_array(),"way":way.to_array(),"length":length});
+        take("slack", &shown(rope(32.)), 2.);
+        take("tight", &shown(rope(eye.distance(tip))), 2.);
+        player.look = [-0.7, 0.1];
+        player.see(&shown(rope(32.)), 2.);
+        save(&format!("hook-aside-{name}.png"), SIZE, &player.picture());
     }
 }
