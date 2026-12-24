@@ -186,10 +186,10 @@ theorem arrive {turn creature state rope arrival center length old a from' b sta
     cases hc
     unfold slack at tbound ⊢
     by_cases further : reach < tight
-    · simp only [further, if_true, Term.true] at hused
+    · simp only [further, ite_true, Term.true] at hused
       cases hused
       exact ⟨_, ntight, by grind, by grind, by grind⟩
-    · simp only [further, if_false, Term.false] at hused
+    · simp only [further, ite_false, Term.false] at hused
       cases hused
       exact ⟨_, nl, by grind, by grind, by grind⟩
   obtain ⟨most, nmost, rmost⟩ := add_near nused nnear hmost (by grind) (by grind)
@@ -198,13 +198,13 @@ theorem arrive {turn creature state rope arrival center length old a from' b sta
   cases hfits
   by_cases fits : far ≤ most
   · left
-    simp only [fits, if_true, Term.true] at h
+    simp only [fits, ite_true, Term.true] at h
     cases h
     refine ⟨rfl, Rat.le_trans fbound ?_⟩
     unfold slack at ubound ⊢
     exact mul_le (by grind) (by grind) (by grind) (by grind)
   · right
-    simp only [fits, if_false, Term.false] at h
+    simp only [fits, ite_false, Term.false] at h
     exact hold' h
 
 end Rope

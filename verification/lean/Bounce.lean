@@ -71,7 +71,7 @@ theorem fall {turn contact state creature body a impact c x feet z from' up grav
   unfold Sane at sy sf
   unfold slack
   have below : i < 0 := si.2
-  simp only [Elixir.Wyram.Ability.Bounce.«speed/3», two, hf, lt_num ni num_zero, below, if_true, Term.true,
+  simp only [Elixir.Wyram.Ability.Bounce.«speed/3», two, hf, lt_num ni num_zero, below, ite_true, Term.true,
     Except.guard_ok, hcr, hb, hp, hg, Except.pure_eq_ok, Except.ok_bind, Except.bind_eq_ok] at h
   have nought := num_nought
   generalize Term.float ⟨false, 0, 0⟩ = zero at h nought
@@ -144,7 +144,7 @@ theorem side {axis impact settings turn touched rest creature body bounciness sp
   unfold slack
   simp only [Elixir.Wyram.Ability.Bounce.«-bounces/1-fun-0-/6», ht, gt_num nb num_zero, Except.ok_bind] at h
   by_cases bouncy : 0 < b
-  · simp only [bouncy, if_true, Term.true, hs, Except.ok_bind, not_nothing ns, guard_false, hcr, hb, hM, hL,
+  · simp only [bouncy, ite_true, Term.true, hs, Except.ok_bind, not_nothing ns, guard_false, hcr, hb, hM, hL,
       Except.pure_eq_ok] at h
     obtain ⟨back, hback, h⟩ := peel h
     obtain ⟨plain, hplain, h⟩ := peel h
@@ -161,7 +161,7 @@ theorem side {axis impact settings turn touched rest creature body bounciness sp
     simp only [not_nothing nplain, guard_false, ge_num nplain nL, Except.ok_bind] at h
     by_cases enough : L ≤ p
     · right
-      simp only [enough, if_true, Term.true] at h
+      simp only [enough, ite_true, Term.true] at h
       obtain ⟨place, hplace, h⟩ := peel h
       obtain ⟨way, hway, h⟩ := peel h
       obtain ⟨away, haway, h⟩ := peel h
@@ -179,11 +179,11 @@ theorem side {axis impact settings turn touched rest creature body bounciness sp
         · exact .inr hboosted
         · cases hboosted
     · left
-      simp only [enough, if_false, Term.false] at h
+      simp only [enough, ite_false, Term.false] at h
       cases h
       rfl
   · left
-    simp only [bouncy, if_false, Term.false] at h
+    simp only [bouncy, ite_false, Term.false] at h
     cases h
     rfl
 

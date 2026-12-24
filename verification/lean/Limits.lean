@@ -132,7 +132,7 @@ theorem limit {velocity body r : Term} {most fall x y z : Rat} (limits : Body bo
   rw [gt_num nv nm] at ht
   cases ht
   by_cases fast : most < v
-  · simp only [fast, if_true, Term.true, hm, Except.pure_eq_ok, Except.ok_bind] at hg
+  · simp only [fast, ite_true, Term.true, hm, Except.pure_eq_ok, Except.ok_bind] at hg
     obtain ⟨-, k, nk, rk⟩ := div_near nm nv hg
     have k1 : -2 ≤ k ∧ k ≤ 2 := by
       have pv : 0 < v := by grind
@@ -151,7 +151,7 @@ theorem limit {velocity body r : Term} {most fall x y z : Rat} (limits : Body bo
     obtain ⟨C, nC, rC⟩ := mul_near nc nk hC (by grind) (by grind)
     refine ⟨A, B, C, ⟨_, _, _, rfl, nA, nB, nC⟩, ⟨clamped.1, clamped.2.1, ?_⟩, clamped⟩
     exact scaled range.1 fast sane speed rk rA rC
-  · simp only [fast, if_false, Term.false] at hg
+  · simp only [fast, ite_false, Term.false] at hg
     cases hg
     have one := num_one
     generalize Term.float ⟨false, 1023, 0⟩ = unit at hA hC one

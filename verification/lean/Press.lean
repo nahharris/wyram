@@ -35,7 +35,7 @@ theorem released {input before : Term} {jump : Bool} {request : Int}
   obtain ⟨hs, hc, -, hr⟩ := hi
   have two := hs.cons hc
   unfold Has at hr
-  simp only [Elixir.Wyram.Character.Input.«press/2», two, hr, if_true, Except.pure_eq_ok, Except.ok_bind]
+  simp only [Elixir.Wyram.Character.Input.«press/2», two, hr, ite_true, Except.pure_eq_ok, Except.ok_bind]
   rfl
 
 /-- A press that no step saw makes a new jump, unless Space was still seen held. Then this step sees it

@@ -57,6 +57,7 @@ theorem above {x : Rat} {value bound : FiniteFloat} (near : Nearest x value)
     (show 0 < (x - bound.toRat) + (x - value.toRat) by grind)
   grind
 
+set_option exponentiation.threshold 2000 in
 theorem neg_toRat (f : FiniteFloat) : ({ f with negative := !f.negative } : FiniteFloat).toRat = -f.toRat := by
   cases f with
   | mk n e r => cases n <;> simp [toRat, magnitude]
@@ -435,7 +436,7 @@ theorem abs_num {a r : Term} {x : Rat} (ha : Num a x) (h : Erlang.erlang.«abs/1
   rcases ha with ⟨f, rfl, rfl⟩ | ⟨n, rfl, small, rfl⟩
   · cases h
     refine ⟨_, num_float _, ?_, ?_⟩
-    · simp only [toRat, magnitude, Bool.false_eq_true, if_false]
+    · simp only [toRat, magnitude, Bool.false_eq_true, ite_false]
       split
       · split
         · exact Rat.le_refl

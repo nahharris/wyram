@@ -184,11 +184,11 @@ theorem act {turn before creature action r value : Term} {key : String}
     Except.pure_eq_ok, Except.ok_bind] at ran
   cases c with
   | true =>
-    simp only [if_true, guard_true] at ran
+    simp only [ite_true, guard_true] at ran
     cases ran
     exact h
   | false =>
-    simp only [Bool.false_eq_true, if_false, guard_false] at ran
+    simp only [Bool.false_eq_true, ite_false, guard_false] at ran
     obtain ⟨creature', -, ran⟩ := peel ran
     obtain ⟨middle, first, second⟩ := peel ran
     exact update_other kept.2 (update_other kept.1 h first) second
@@ -235,7 +235,7 @@ theorem action {turn before next ability owner : Term} {free acting : Bool}
   | true => exact .inl hc
   | false =>
     right
-    simp only [Elixir.Wyram.Character.Runner.«action?/2», ha, hc, flag, Bool.false_eq_true, if_false,
+    simp only [Elixir.Wyram.Character.Runner.«action?/2», ha, hc, flag, Bool.false_eq_true, ite_false,
       guard_false] at h
     split at h
     · left

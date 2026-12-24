@@ -80,7 +80,7 @@ theorem lift {turn creature settings state contact body dt a up c pull over grav
     subst h
     exact ⟨_, nfaster, by grind, by grind, .inl (by grind)⟩
   | true =>
-    simp only [if_true, true_member, guard_false] at h
+    simp only [ite_true, true_member, guard_false] at h
     obtain ⟨pull, hpull, h⟩ := peel h
     obtain ⟨after, hafter, h⟩ := peel h
     have gd := mul_abs_le (p := g) (e := d) (P := 1000) (E := 1) (by grind) (by grind)
@@ -213,9 +213,9 @@ theorem ease {way turn dt r : Term} {w d : Rat} (hd : Has turn "dt" dt) (nd : Nu
   rw [lt_num nw num_zero] at hback
   cases hback
   by_cases left : w < 0
-  · simp only [left, if_true, Term.true] at h
+  · simp only [left, ite_true, Term.true] at h
     exact ⟨-v, neg_num nspeed h, by grind, by grind, .inl (by grind)⟩
-  · simp only [left, if_false, Term.false] at h
+  · simp only [left, ite_false, Term.false] at h
     cases h
     have := Rat.mul_le_mul_of_nonneg_right sspeed.2.2 (show 0 ≤ d by grind)
     exact ⟨v, nspeed, by grind, sspeed.2.1, .inr (by grind)⟩
