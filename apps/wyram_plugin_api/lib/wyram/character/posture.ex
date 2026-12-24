@@ -3,7 +3,14 @@ defmodule Wyram.Character.Posture do
 
   def request(body, input) do
     posture = requested(body, input)
-    {height, eye} = dimensions(body.profile, posture)
+    resize(body, posture, dimensions(body.profile, posture))
+  end
+
+  @doc "The creature in another posture of its body, and the room it needs for that."
+  def change(body, posture),
+    do: resize(body, posture, Map.fetch!(body.body.postures, posture))
+
+  defp resize(body, posture, {height, eye}) do
     wanted = %{body | posture: posture, height: height, eye_height: eye}
     query = {body.position, {0.0, 0.0, 0.0}, body.radius, height}
     {wanted, query}

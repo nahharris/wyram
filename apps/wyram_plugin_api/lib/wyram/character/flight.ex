@@ -87,7 +87,7 @@ defmodule Wyram.Character.Flight do
   def ground(bodies, collision) do
     flying =
       Enum.filter(bodies, fn {_, b} ->
-        b.mode == :fly and not b.unavailable and elem(b.velocity, 1) <= 0
+        b.profile != nil and b.mode == :fly and not b.unavailable and elem(b.velocity, 1) <= 0
       end)
 
     if flying == [] do
