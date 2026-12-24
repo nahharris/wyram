@@ -409,6 +409,9 @@ fn single_block(descriptor: RenderDescriptor) -> Vec<Vertex> {
     world.set_descriptors(HashMap::from([("1".into(), descriptor)]), vec![]);
     let data = bytes(|i| u16::from(i == 0));
     world.receive_packed([0, 0, 0], 0, data);
+    for offset in NEIGHBORS {
+        world.receive_packed(offset, 0, bytes(|_| 0));
+    }
     world.mesh_job([0, 0, 0]).unwrap().build()
 }
 
@@ -601,6 +604,25 @@ fn an_ocean_surface_is_one_quad_per_chunk() {
     let surface = world.mesh_job([0, 0, 0]).unwrap().build();
     assert_eq!(surface.len(), 6);
     assert!(surface.iter().all(|v| v.position[1] == 9.0));
+}
+
+#[test]
+fn liquids_have_no_wall_towards_chunks_that_are_not_loaded() {
+    let mut world = liquid_world();
+    let sea = |i: usize| if i / 256 < 9 { 10 } else { 1 };
+    world.receive_packed([0, 0, 0], 0, bytes(sea));
+    let water = |world: &mut VoxelWorld| {
+        let mut vertices = world.mesh_job([0, 0, 0]).unwrap().build();
+        vertices.retain(|v| v.opacity < 1.0);
+        liquid_faces(&vertices)
+            .into_iter()
+            .filter(|(_, normal, ..)| normal[1] == 0)
+            .count()
+    };
+    assert_eq!(water(&mut world), 0);
+    // A loaded neighbor without water does show the wall.
+    world.receive_packed([1, 0, 0], 0, bytes(|_| 0));
+    assert_eq!(water(&mut world), 9 * 16);
 }
 
 #[test]

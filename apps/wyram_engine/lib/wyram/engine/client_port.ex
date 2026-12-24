@@ -8,6 +8,8 @@ defmodule Wyram.Engine.ClientPort do
     ChunkLoader,
     ChunkStream,
     ChunkWire,
+    DistantTerrain,
+    DistantWire,
     Native,
     Paths,
     PlayerEdit,
@@ -65,6 +67,7 @@ defmodule Wyram.Engine.ClientPort do
       noncolliding: PluginManager.noncolliding(),
       placeable: PluginManager.placeable() |> Enum.sort() |> Enum.map(&elem(&1, 1)),
       characters: Characters.latest(),
+      distant: distant_view(state),
       models: PluginManager.character_models()
     })
 
@@ -85,7 +88,23 @@ defmodule Wyram.Engine.ClientPort do
 
     send_chunks(state, accepted)
     sent = Enum.reduce(accepted, state.sent, fn {key, _}, acc -> MapSet.put(acc, key) end)
-    {:noreply, %{state | sent: sent, loader: ChunkLoader.dispatch(loader)}}
+    state = %{state | sent: sent, loader: ChunkLoader.dispatch(loader)}
+    {:noreply, load_distant(state)}
+  end
+
+  def handle_info({ref, {:distant, _} = result}, state) when is_reference(ref) do
+    {distant, tiles} = DistantTerrain.complete(state.distant, ref, result)
+    if tiles != [], do: send_payload(state.port, DistantWire.encode(tiles))
+    {:noreply, load_distant(%{state | distant: distant})}
+  end
+
+  def handle_info(:refresh_distant, state),
+    do: {:noreply, load_distant(%{state | distant: DistantTerrain.refresh(state.distant)})}
+
+  def handle_info({:DOWN, ref, :process, _pid, reason}, %{distant: %{tasks: tasks}} = state)
+      when is_map_key(tasks, ref) do
+    Logger.error("Distant terrain is incomplete: #{inspect(reason)}")
+    {:noreply, %{state | distant: %{state.distant | tasks: Map.delete(tasks, ref)}}}
   end
 
   def handle_info({:DOWN, ref, :process, _pid, reason}, state) do
@@ -106,12 +125,14 @@ defmodule Wyram.Engine.ClientPort do
     Characters.disconnect()
     Enum.each(state.exit_waiters, &GenServer.reply(&1, {:ok, status}))
     if loader = Map.get(state, :loader), do: ChunkLoader.cancel(loader)
+    distant = DistantTerrain.cancel(state.distant)
 
     {:noreply,
      state
      |> Map.merge(%{
        port: nil,
        sent: MapSet.new(),
+       distant: distant,
        player: nil,
        exit_status: status,
        exit_waiters: []
@@ -183,7 +204,8 @@ defmodule Wyram.Engine.ClientPort do
     end
 
     sent = if accepted, do: MapSet.put(state.sent, key), else: state.sent
-    {:noreply, %{state | loader: loader, sent: sent}}
+    distant = DistantTerrain.changed(state.distant, key)
+    {:noreply, %{state | loader: loader, sent: sent, distant: distant}}
   end
 
   def handle_cast(:characters_restarted, state) do
@@ -208,7 +230,14 @@ defmodule Wyram.Engine.ClientPort do
 
   defp handle_packet(%{"type" => "capabilities", "chunk_protocol" => 1} = packet, state) do
     forget_protocol = if packet["forget_protocol"] == 1, do: 1, else: 0
-    %{state | chunk_protocol: 1, forget_protocol: forget_protocol}
+    distant = if packet["distant_protocol"] == 1, do: 1, else: 0
+
+    load_distant(%{
+      state
+      | chunk_protocol: 1,
+        forget_protocol: forget_protocol,
+        distant_protocol: distant
+    })
   end
 
   defp handle_packet(%{"type" => "edit", "x" => x, "y" => y, "z" => z, "id" => id}, state)
@@ -234,20 +263,27 @@ defmodule Wyram.Engine.ClientPort do
         end
       end
 
+    generation = World.generation()
+    view_radius = ChunkStream.view_radius()
+    # Only generated worlds can be sampled far from the loaded chunks.
+    rings = if generation.resource, do: DistantTerrain.ring_count(), else: 0
+
     %{
       port: port,
       sent: MapSet.new(),
       center: nil,
       loader: ChunkLoader.new(),
       stream_ref: nil,
-      bounds: World.generation().bounds,
-      view_radius: ChunkStream.view_radius(),
+      bounds: generation.bounds,
+      view_radius: view_radius,
+      distant: DistantTerrain.new(view_radius, rings),
       player: nil,
       exit_status: nil,
       exit_waiters: [],
       process_watch: watch,
       chunk_protocol: 0,
-      forget_protocol: 0
+      forget_protocol: 0,
+      distant_protocol: 0
     }
   end
 
@@ -272,14 +308,37 @@ defmodule Wyram.Engine.ClientPort do
     ref = make_ref()
     send(self(), {:stream_batch, ref})
 
-    %{
+    load_distant(%{
       state
       | center: center,
         sent: MapSet.intersection(state.sent, wanted),
         loader: ChunkLoader.reset(state.loader, keys),
         stream_ref: ref
-    }
+    })
   end
+
+  defp distant_view(state) do
+    {low, high} = state.bounds
+    layers = Integer.floor_div(high, @chunk_side) - Integer.floor_div(low, @chunk_side) + 1
+    %{near: state.view_radius, rings: length(state.distant.rings), layers: layers}
+  end
+
+  # Loaded chunks come first. One task at a time keeps the horizon growing meanwhile.
+  defp load_distant(%{distant_protocol: 1, port: port, center: {x, _, z}} = state)
+       when not is_nil(port) do
+    {distant, forgotten} = DistantTerrain.move(state.distant, {x, z})
+
+    forgotten
+    |> Enum.chunk_every(64)
+    |> Enum.each(fn keys ->
+      send_packet(port, %{type: "forget_distant", keys: Enum.map(keys, &Tuple.to_list/1)})
+    end)
+
+    limit = if state.loader.pending == [], do: 2, else: 1
+    %{state | distant: DistantTerrain.dispatch(%{distant | limit: limit})}
+  end
+
+  defp load_distant(state), do: state
 
   defp send_chunk(port, key, revision, data) do
     send_packet(port, %{
@@ -307,6 +366,7 @@ defmodule Wyram.Engine.ClientPort do
   @impl true
   def terminate(_reason, state) do
     if loader = Map.get(state, :loader), do: ChunkLoader.cancel(loader)
+    if distant = Map.get(state, :distant), do: DistantTerrain.cancel(distant)
     :ok
   end
 

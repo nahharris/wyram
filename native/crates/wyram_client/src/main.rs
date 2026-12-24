@@ -3,6 +3,7 @@ mod camera;
 mod characters;
 mod chunk_mesh;
 mod chunk_wire;
+mod distant;
 mod flight_input;
 mod frustum;
 mod gpu_timer;
@@ -54,6 +55,8 @@ enum ServerPacket {
         characters: Vec<Snapshot>,
         #[serde(default)]
         models: Vec<rig::Source>,
+        #[serde(default)]
+        distant: distant::Config,
     },
     Chunk {
         key: [i32; 3],
@@ -71,6 +74,13 @@ enum ServerPacket {
         key: [i32; 3],
     },
     ForgetChunks {
+        keys: Vec<[i32; 3]>,
+    },
+    #[serde(skip)]
+    DistantTiles {
+        tiles: Vec<distant::Tile>,
+    },
+    ForgetDistant {
         keys: Vec<[i32; 3]>,
     },
 }
@@ -104,6 +114,7 @@ enum ClientPacket {
     Capabilities {
         chunk_protocol: u8,
         forget_protocol: u8,
+        distant_protocol: u8,
     },
     Input {
         sequence: u64,
@@ -177,6 +188,9 @@ fn decode_packet(bytes: &[u8]) -> Option<ServerPacket> {
             .ok()
             .map(|chunks| ServerPacket::PackedChunks { chunks });
     }
+    if bytes.starts_with(distant::MAGIC) {
+        return distant::decode(bytes).map(|tiles| ServerPacket::DistantTiles { tiles });
+    }
     let packet: ServerPacket = serde_json::from_slice(bytes).ok()?;
     let chunks = match packet {
         ServerPacket::ForgetChunks { ref keys } if keys.len() > 16 => return None,
@@ -212,6 +226,12 @@ fn decode_packet(bytes: &[u8]) -> Option<ServerPacket> {
     Some(ServerPacket::PackedChunks { chunks })
 }
 
+/// Depth runs from 1 at the eye towards 0 without a far limit. This spreads precision
+/// evenly enough to draw both a held block and the horizon.
+pub(crate) const DEPTH_COMPARE: wgpu::CompareFunction = wgpu::CompareFunction::Greater;
+/// Linear color of the sky, which also hides the edge of distant terrain.
+pub(crate) const SKY: [f32; 3] = [0.43, 0.65, 0.86];
+
 struct Graphics {
     surface: wgpu::Surface<'static>,
     device: wgpu::Device,
@@ -227,6 +247,7 @@ struct Graphics {
     culling: bool,
     gpu_timer: Option<gpu_timer::GpuTimer>,
     characters: wgpu::Buffer,
+    distant: Option<distant::Distant>,
 }
 
 impl Graphics {
@@ -345,7 +366,7 @@ impl Graphics {
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: wgpu::TextureFormat::Depth32Float,
                     depth_write_enabled: Some(!blended),
-                    depth_compare: Some(wgpu::CompareFunction::Less),
+                    depth_compare: Some(DEPTH_COMPARE),
                     stencil: Default::default(),
                     bias: Default::default(),
                 }),
@@ -378,6 +399,7 @@ impl Graphics {
             culling,
             gpu_timer,
             characters,
+            distant: None,
         })
     }
 
@@ -411,6 +433,9 @@ impl Graphics {
     }
 
     fn replace_mesh(&mut self, key: [i32; 3], vertices: &[Vertex]) {
+        if let Some(distant) = &mut self.distant {
+            distant.set_chunk(key, true);
+        }
         self.blended.replace(key, vertices);
         let opaque: Vec<_> = vertices
             .iter()
@@ -432,26 +457,26 @@ impl Graphics {
         }
     }
 
+    fn forget_mesh(&mut self, key: [i32; 3]) {
+        self.meshes.remove(&key);
+        self.blended.replace(key, &[]);
+        if let Some(distant) = &mut self.distant {
+            distant.set_chunk(key, false);
+        }
+    }
+
     fn render(&mut self, position: Vec3, direction: Vec3, characters: &[Vertex]) -> FrameSample {
         let mut stats = FrameSample::default();
         if let Some(timer) = &mut self.gpu_timer {
             stats.gpu_render_ms = timer.collect(&self.device);
         }
-        let blended_start = Instant::now();
-        let blended = self.blended.prepare(&self.device, &self.queue, position);
-        stats.blended_write_bytes = blended.bytes;
-        stats.blended_collect_cpu_ms = blended.collect_ms;
-        stats.blended_sort_cpu_ms = blended.sort_ms;
-        stats.blended_write_cpu_ms = blended.write_ms;
-        stats.blended_quads = blended.quads;
-        stats.blended_prepare_cpu_ms = blended_start.elapsed().as_secs_f64() * 1000.0;
         let characters = &characters[..characters.len().min(rig::MAX_VERTICES)];
         if !characters.is_empty() {
             self.queue
                 .write_buffer(&self.characters, 0, bytemuck::cast_slice(characters));
         }
         let aspect = self.config.width as f32 / self.config.height as f32;
-        let matrix = Mat4::perspective_rh(70f32.to_radians(), aspect, 0.05, 512.0)
+        let matrix = Mat4::perspective_infinite_reverse_rh(70f32.to_radians(), aspect, 0.05)
             * Mat4::look_to_rh(position, direction, Vec3::Y);
         let frustum = frustum::Frustum::new(matrix);
         self.queue.write_buffer(
@@ -459,6 +484,23 @@ impl Graphics {
             0,
             bytemuck::cast_slice(&matrix.to_cols_array()),
         );
+        if let Some(distant) = &mut self.distant
+            && distant.prepare(&self.device, &self.queue, matrix, position, &mut stats)
+        {
+            self.blended.invalidate();
+        }
+        let blended_start = Instant::now();
+        let distant = self.distant.as_ref();
+        let shows = |key| distant.is_none_or(|distant| distant.shows_chunk(key));
+        let blended = self
+            .blended
+            .prepare(&self.device, &self.queue, position, shows);
+        stats.blended_write_bytes = blended.bytes;
+        stats.blended_collect_cpu_ms = blended.collect_ms;
+        stats.blended_sort_cpu_ms = blended.sort_ms;
+        stats.blended_write_cpu_ms = blended.write_ms;
+        stats.blended_quads = blended.quads;
+        stats.blended_prepare_cpu_ms = blended_start.elapsed().as_secs_f64() * 1000.0;
         let acquire_start = Instant::now();
         let acquired = self.surface.get_current_texture();
         stats.surface_acquire_ms = acquire_start.elapsed().as_secs_f64() * 1000.0;
@@ -492,9 +534,9 @@ impl Graphics {
                     resolve_target: None,
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(wgpu::Color {
-                            r: 0.43,
-                            g: 0.65,
-                            b: 0.86,
+                            r: f64::from(SKY[0]),
+                            g: f64::from(SKY[1]),
+                            b: f64::from(SKY[2]),
                             a: 1.0,
                         }),
                         store: wgpu::StoreOp::Store,
@@ -503,7 +545,7 @@ impl Graphics {
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &self.depth,
                     depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(1.0),
+                        load: wgpu::LoadOp::Clear(0.0),
                         store: wgpu::StoreOp::Store,
                     }),
                     stencil_ops: None,
@@ -518,6 +560,9 @@ impl Graphics {
                 if self.culling && !frustum.intersects_chunk(*key) {
                     continue;
                 }
+                if self.distant.as_ref().is_some_and(|d| !d.shows_chunk(*key)) {
+                    continue;
+                }
                 pass.set_vertex_buffer(0, buffer.slice(..));
                 pass.draw(0..*count, 0..1);
                 stats.opaque_draws += 1;
@@ -526,6 +571,10 @@ impl Graphics {
             if !characters.is_empty() {
                 pass.set_vertex_buffer(0, self.characters.slice(..));
                 pass.draw(0..characters.len() as u32, 0..1);
+            }
+            if let Some(distant) = &self.distant {
+                distant.draw(&mut pass, &frustum, &mut stats);
+                pass.set_bind_group(0, &self.camera_group, &[]);
             }
             pass.set_pipeline(&self.blended_pipeline);
             self.blended.draw(&mut pass);
@@ -622,9 +671,18 @@ impl Game {
                 placeable,
                 characters,
                 models,
+                distant,
             } => {
                 self.world.set_palette(colors);
                 self.world.set_descriptors(descriptors, noncolliding);
+                if let Some(graphics) = self.graphics.as_mut() {
+                    graphics.distant = distant::Distant::new(
+                        &graphics.device,
+                        graphics.config.format,
+                        distant,
+                        self.world.look(),
+                    );
+                }
                 self.placeable = placeable
                     .into_iter()
                     .filter(|id| self.world.has_block_id(*id))
@@ -656,8 +714,17 @@ impl Game {
             ServerPacket::Forget { key } => {
                 self.world.forget(key);
                 if let Some(graphics) = self.graphics.as_mut() {
-                    graphics.meshes.remove(&key);
-                    graphics.blended.replace(key, &[]);
+                    graphics.forget_mesh(key);
+                }
+            }
+            ServerPacket::DistantTiles { tiles } => {
+                if let Some(distant) = self.graphics.as_mut().and_then(|g| g.distant.as_mut()) {
+                    tiles.into_iter().for_each(|tile| distant.receive(tile));
+                }
+            }
+            ServerPacket::ForgetDistant { keys } => {
+                if let Some(distant) = self.graphics.as_mut().and_then(|g| g.distant.as_mut()) {
+                    keys.into_iter().for_each(|key| distant.forget(key));
                 }
             }
             ServerPacket::ForgetChunks { keys } => {
@@ -1064,6 +1131,7 @@ fn main() {
         game.send_packet(ClientPacket::Capabilities {
             chunk_protocol: 1,
             forget_protocol: 1,
+            distant_protocol: 1,
         });
     }
     event_loop

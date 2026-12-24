@@ -5,8 +5,13 @@ pub struct Instance<'a> {
 }
 impl Instance<'_> {
     pub fn block(&self, p: [i32; 3], column: &Column) -> u16 {
+        self.sampled_block(p, column, 1)
+    }
+    /// The block that stands for a cell with `p` in its middle. A tree that shows its
+    /// crown always shows its trunk, even if the trunk lies between two samples.
+    pub fn sampled_block(&self, p: [i32; 3], column: &Column, cell: i32) -> u16 {
         let [x, y, z] = std::array::from_fn(|i| p[i] - self.anchor[i]);
-        let base = self.shape([x, 0, z]);
+        let base = self.shape([x, 0, z], cell);
         if base > 0 && self.feature.support_depth > 0 {
             let ground = if self.feature.domain == 0 {
                 Some(column.height)
@@ -24,9 +29,9 @@ impl Instance<'_> {
                 return base;
             }
         }
-        self.shape([x, y, z])
+        self.shape([x, y, z], cell)
     }
-    fn shape(&self, offset: [i32; 3]) -> u16 {
+    fn shape(&self, offset: [i32; 3], cell: i32) -> u16 {
         let [x, y, z] = offset;
         let f = self.feature;
         if y < 0 || y >= f.height || x.abs() > f.radius || z.abs() > f.radius {
@@ -35,8 +40,11 @@ impl Instance<'_> {
         let r = f64::from(f.radius);
         let h = f64::from(f.height);
         let d = f64::from(x * x + z * z);
+        // One cell holds the middle of the trunk.
+        let middle = |v: i32| v * 2 > -cell && v * 2 <= cell;
+        let trunk = (x.abs() <= 1 && z.abs() <= 1) || (middle(x) && middle(z) && d <= r * r);
         match f.kind {
-            0 if x.abs() <= 1 && z.abs() <= 1 && y < f.height - f.height / 4 => f.block,
+            0 if trunk && y < f.height - f.height / 4 => f.block,
             0 if y >= f.height / 2
                 && d / r.powi(2) + (f64::from(y) - h * 0.72).powi(2) / (h * 0.3).powi(2) <= 1.0 =>
             {

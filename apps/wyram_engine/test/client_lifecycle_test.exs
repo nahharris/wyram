@@ -1,13 +1,14 @@
 defmodule Wyram.Engine.ClientLifecycleTest do
   use ExUnit.Case, async: true
   import ExUnit.CaptureLog
-  alias Wyram.Engine.ClientPort
+  alias Wyram.Engine.{ClientPort, DistantTerrain}
 
   defp state(port) do
     %{
       port: port,
       sent: MapSet.new(),
       center: {0, 0},
+      distant: DistantTerrain.new(11, 0),
       player: nil,
       exit_status: nil,
       exit_waiters: []

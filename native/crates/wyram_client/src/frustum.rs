@@ -17,14 +17,14 @@ impl Frustum {
 
     pub fn intersects_chunk(&self, key: [i32; 3]) -> bool {
         let low = key.map(|c| c as f32 * 16.0);
+        self.intersects_box(low, low.map(|v| v + 16.0))
+    }
+
+    pub fn intersects_box(&self, low: [f32; 3], high: [f32; 3]) -> bool {
         self.0.iter().all(|plane| {
             let normal = plane.truncate();
             let corner = glam::Vec3::from_array(std::array::from_fn(|i| {
-                if normal[i] >= 0.0 {
-                    low[i] + 16.0
-                } else {
-                    low[i]
-                }
+                if normal[i] >= 0.0 { high[i] } else { low[i] }
             }));
             // Keep uncertain boundary boxes, including at large coordinates.
             let error = (normal.abs().dot(corner.abs()) + plane.w.abs()) * f32::EPSILON * 8.0;
@@ -53,6 +53,17 @@ mod tests {
         assert!(!frustum.intersects_chunk([0, 0, -34]));
         assert!(!frustum.intersects_chunk([100, 0, -1]));
         assert!(Frustum::new(view(Vec3::new(-16.0, 8.0, -16.0))).intersects_chunk([-1, 0, -2]));
+    }
+
+    #[test]
+    fn reversed_infinite_depth_keeps_everything_ahead() {
+        let matrix = Mat4::perspective_infinite_reverse_rh(70f32.to_radians(), 1.0, 0.05)
+            * Mat4::look_to_rh(Vec3::ZERO, Vec3::NEG_Z, Vec3::Y);
+        let frustum = Frustum::new(matrix);
+        assert!(frustum.intersects_box([-1.0, -1.0, -3000.0], [1.0, 1.0, -2990.0]));
+        assert!(frustum.intersects_box([-1.0; 3], [1.0; 3]));
+        assert!(!frustum.intersects_box([-1.0, -1.0, 1.0], [1.0, 1.0, 2.0]));
+        assert!(!frustum.intersects_box([900.0, -1.0, -100.0], [901.0, 1.0, -99.0]));
     }
 
     #[test]

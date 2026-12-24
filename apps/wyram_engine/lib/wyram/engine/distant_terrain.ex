@@ -1,0 +1,218 @@
+defmodule Wyram.Engine.DistantTerrain do
+  @moduledoc """
+  Plans and requests the coarse terrain that surrounds the loaded chunks.
+
+  Terrain beyond the near view is drawn in rings. Each ring reaches twice as far as the
+  one inside it, with cells twice as wide. A tile is 32 cells wide and named by its cell
+  size and position in tiles. Tiles come from the world generator and the saved edits:
+  they create no regions and take no part in simulation. A tile is made again shortly
+  after an edit inside it.
+
+  Distances are in chunk columns.
+  """
+  alias Wyram.Engine.{Native, World}
+
+  @default_rings 1
+  @batch 4
+  # How far past the edges of its ring a tile is prepared or kept, so that it is ready
+  # when the player gets there and is not requested again on the way back.
+  @prepare 3
+  @keep 6
+
+  # Edits often come in groups, so tiles wait this long before they are made again.
+  @refresh_ms 1_000
+
+  defstruct rings: [],
+            center: nil,
+            pending: [],
+            sent: MapSet.new(),
+            tasks: %{},
+            limit: 2,
+            # Tiles with edits since they were made, and those now due to be made again.
+            changed: MapSet.new(),
+            outdated: []
+
+  @type key :: {cell :: pos_integer(), integer(), integer()}
+  @type ring :: {cell :: pos_integer(), first :: number(), last :: number()}
+
+  def ring_count(value \\ System.get_env("WYRAM_DISTANT_RINGS")) do
+    case Integer.parse(value || "") do
+      {count, ""} when count in 0..4 -> count
+      _ -> @default_rings
+    end
+  end
+
+  @spec rings(pos_integer(), 0..4) :: [ring()]
+  def rings(near, count),
+    do: for(ring <- 1..count//1, do: {2 ** ring, near * 2 ** (ring - 1), near * 2 ** ring})
+
+  def new(near, count), do: %__MODULE__{rings: rings(near, count)}
+
+  @doc "Tiles needed around a chunk column, nearest first."
+  @spec keys({integer(), integer()}, [ring()]) :: [key()]
+  def keys(center, rings) do
+    rings
+    |> Enum.flat_map(&ring_keys(&1, center))
+    |> Enum.sort_by(&{distance(&1, center), &1})
+  end
+
+  @doc "Distance from a chunk column to the nearest part of a tile."
+  def distance(key, center), do: key |> extent(center) |> elem(0)
+
+  @doc "Follows the player. Returns the tiles that the client no longer needs."
+  def move(%{center: center} = stream, center), do: {stream, []}
+
+  def move(stream, center) do
+    wanted = keys(center, stream.rings)
+
+    {kept, forgotten} =
+      Enum.split_with(stream.sent, fn {cell, _, _} = key ->
+        within?(Enum.find(stream.rings, &(elem(&1, 0) == cell)), extent(key, center), @keep)
+      end)
+
+    sent = MapSet.new(kept)
+    busy = for {_, %{keys: keys}} <- stream.tasks, key <- keys, into: MapSet.new(), do: key
+    pending = Enum.reject(wanted, &(MapSet.member?(sent, &1) or MapSet.member?(busy, &1)))
+    outdated = Enum.filter(stream.outdated, &MapSet.member?(sent, &1))
+
+    {%{stream | center: center, pending: pending, sent: sent, outdated: outdated}, forgotten}
+  end
+
+  @doc """
+  Notes an edited chunk. The calling process receives `:refresh_distant` once the tiles
+  that show it are due, and then calls `refresh/1`.
+  """
+  def changed(stream, {cx, _, cz}) do
+    # Tiles also hold the nearest cells of their neighbors.
+    keys =
+      for {cell, _, _} <- stream.rings,
+          x <- (cx - 1)..(cx + 1),
+          z <- (cz - 1)..(cz + 1),
+          key = {cell, Integer.floor_div(x, 2 * cell), Integer.floor_div(z, 2 * cell)},
+          MapSet.member?(stream.sent, key) or busy?(stream, key),
+          into: stream.changed,
+          do: key
+
+    if MapSet.size(stream.changed) == 0 and MapSet.size(keys) > 0, do: schedule_refresh()
+    %{stream | changed: keys}
+  end
+
+  @doc "Queues changed tiles. Those still being made wait, as they may lack the edit."
+  def refresh(stream) do
+    {busy, ready} = Enum.split_with(stream.changed, &busy?(stream, &1))
+    if busy != [], do: schedule_refresh()
+    ready = Enum.filter(ready, &MapSet.member?(stream.sent, &1))
+    %{stream | changed: MapSet.new(busy), outdated: Enum.uniq(stream.outdated ++ ready)}
+  end
+
+  defp schedule_refresh, do: Process.send_after(self(), :refresh_distant, @refresh_ms)
+
+  defp busy?(stream, key), do: Enum.any?(stream.tasks, fn {_, %{keys: keys}} -> key in keys end)
+
+  @doc "Starts bounded tasks for the nearest missing tiles, then for outdated ones."
+  def dispatch(stream, fetch \\ &generate/2)
+  def dispatch(%{pending: [], outdated: []} = stream, _), do: stream
+
+  def dispatch(%{tasks: tasks, limit: limit} = stream, _) when map_size(tasks) >= limit,
+    do: stream
+
+  def dispatch(stream, fetch) do
+    queue = if stream.pending == [], do: :outdated, else: :pending
+    [{cell, _, _} | _] = keys = Map.fetch!(stream, queue)
+
+    batch =
+      keys
+      |> Stream.take_while(&(elem(&1, 0) == cell))
+      |> Enum.take(@batch)
+
+    task =
+      Task.Supervisor.async_nolink(Wyram.Engine.StreamSupervisor, fn ->
+        {:ok, tiles} = fetch.(cell, Enum.map(batch, fn {_, x, z} -> {x, z} end))
+        {:distant, Enum.map(tiles, fn {{x, z}, data} -> {{cell, x, z}, data} end)}
+      end)
+
+    tasks = Map.put(stream.tasks, task.ref, %{task: task, keys: batch})
+    stream = Map.put(stream, queue, Enum.drop(keys, length(batch)))
+    dispatch(%{stream | tasks: tasks}, fetch)
+  end
+
+  @doc "Accepts a finished task. Returns the tiles to send."
+  def complete(stream, ref, {:distant, tiles}) do
+    case Map.pop(stream.tasks, ref) do
+      {nil, _} ->
+        {stream, []}
+
+      {_, tasks} ->
+        Process.demonitor(ref, [:flush])
+        wanted = MapSet.new(keys(stream.center, stream.rings))
+
+        tiles =
+          Enum.filter(tiles, fn {key, _} ->
+            MapSet.member?(wanted, key) or MapSet.member?(stream.sent, key)
+          end)
+
+        sent = Enum.reduce(tiles, stream.sent, fn {key, _}, sent -> MapSet.put(sent, key) end)
+        {%{stream | tasks: tasks, sent: sent}, tiles}
+    end
+  end
+
+  def cancel(stream) do
+    Enum.each(stream.tasks, fn {ref, %{task: task}} ->
+      Process.exit(task.pid, :kill)
+      Process.demonitor(ref, [:flush])
+    end)
+
+    %{
+      stream
+      | tasks: %{},
+        pending: [],
+        sent: MapSet.new(),
+        center: nil,
+        changed: MapSet.new(),
+        outdated: []
+    }
+  end
+
+  defp generate(cell, keys) do
+    edits = keys |> Enum.flat_map(&regions(cell, &1)) |> Enum.uniq() |> World.edited_chunks()
+    Native.distant_tiles(World.generation().resource, cell, keys, edits)
+  end
+
+  # Regions under a tile and the cells around it.
+  defp regions(cell, {x, z}) do
+    span = fn at ->
+      Integer.floor_div(at * 2 * cell - 1, 4)..Integer.floor_div((at + 1) * 2 * cell, 4)
+    end
+
+    for rx <- span.(x), rz <- span.(z), do: {rx, rz}
+  end
+
+  defp ring_keys({cell, _, last} = ring, {cx, cz} = center) do
+    width = 2 * cell
+    reach = last + @prepare
+
+    for x <- Integer.floor_div(cx - reach, width)..Integer.floor_div(cx + reach, width),
+        z <- Integer.floor_div(cz - reach, width)..Integer.floor_div(cz + reach, width),
+        key = {cell, x, z},
+        within?(ring, extent(key, center), @prepare),
+        do: key
+  end
+
+  defp within?({_, first, last}, {nearest, farthest}, margin),
+    do: farthest >= first - margin and nearest <= last + margin
+
+  # Distances to the nearest and farthest chunk column of a tile.
+  defp extent({cell, x, z}, {cx, cz}) do
+    width = 2 * cell
+    {near_x, far_x} = offsets(x * width - cx, width)
+    {near_z, far_z} = offsets(z * width - cz, width)
+
+    {:math.sqrt(near_x * near_x + near_z * near_z), :math.sqrt(far_x * far_x + far_z * far_z)}
+  end
+
+  defp offsets(first, width) do
+    last = first + width - 1
+    near = if first <= 0 and last >= 0, do: 0, else: min(abs(first), abs(last))
+    {near, max(abs(first), abs(last))}
+  end
+end

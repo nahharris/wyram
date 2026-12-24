@@ -1,0 +1,287 @@
+use wyram_core::worldgen::{
+    Feature, Generator, Settings, Structure, StructurePart, TILE_CELLS, TileColumns,
+};
+
+const BONE: u16 = 9;
+
+fn settings() -> Settings {
+    let mut settings = Settings::default();
+    settings.biomes[0].structures.push(Structure {
+        spacing: 256,
+        density: 1.0,
+        salt: 5,
+        domain: 0,
+        offset: 0,
+        scale: [1.0, 1.0],
+        max_slope: 1.0,
+        parts: vec![
+            StructurePart {
+                from: [-60.0, 30.0, 0.0],
+                to: [60.0, 30.0, 0.0],
+                radius: [6.0, 4.0],
+                block: BONE,
+            },
+            StructurePart {
+                from: [0.0, 30.0, -8.0],
+                to: [0.0, 30.0, 8.0],
+                radius: [3.0, 3.0],
+                block: 0,
+            },
+        ],
+    });
+    settings
+}
+
+fn tile(g: &Generator, cell: i32, key: [i32; 2]) -> TileColumns {
+    TileColumns::decode(&g.distant_tile(cell, key, &[]).unwrap()).unwrap()
+}
+
+/// The block of a run-length column at `y`, or air above its last run.
+fn at(runs: &[(i32, u16)], y: i32) -> u16 {
+    runs.iter()
+        .find(|(top, _)| y <= *top)
+        .map_or(0, |(_, id)| *id)
+}
+
+#[test]
+fn a_cell_holds_the_blocks_of_the_column_in_its_middle() {
+    let g = Generator::new(2026, settings()).unwrap();
+    let (low, high) = g.bounds();
+    let (mut trees, mut bones, mut islands, mut holes) = (0, 0, 0, 0);
+    for key in [[10, 10], [-3, 4], [12, 9], [0, -20], [11, 12], [13, 13]] {
+        let tile = tile(&g, 2, key);
+        assert_eq!(tile.low(), low);
+        for (cx, cz) in (0..TILE_CELLS).flat_map(|x| (0..TILE_CELLS).map(move |z| (x, z))) {
+            if (cx * 7 + cz * 13) % 11 != 0 {
+                continue;
+            }
+            let x = (key[0] * TILE_CELLS + cx) * 2 + 1;
+            let z = (key[1] * TILE_CELLS + cz) * 2 + 1;
+            let runs = tile.column(cx, cz);
+            let ground = g.column(x, z).height;
+            islands += i32::from(g.column(x, z).island.is_some());
+            for y in low..=high {
+                let expected = g.voxel([x, y, z]);
+                let found = at(runs, y);
+                if y <= ground {
+                    // Only the surface matters from afar: caves below it are filled.
+                    assert!(expected == 0 || found > 0, "hole at {x} {y} {z}");
+                } else {
+                    assert_eq!(expected == 0, found == 0, "{x} {y} {z}: {expected} {found}");
+                    let covered = y < high && g.voxel([x, y + 1, z]) > 0;
+                    if !covered {
+                        assert_eq!(expected, found, "top at {x} {y} {z}");
+                    }
+                    bones += i32::from(found == BONE);
+                    trees += i32::from(found > 0 && found != BONE && expected == found);
+                }
+            }
+            holes += i32::from(at(runs, ground + 1) == 0);
+        }
+    }
+    let seen = (trees, bones, islands, holes);
+    assert!(
+        trees > 100 && bones > 100 && islands > 10 && holes > 300,
+        "{seen:?}"
+    );
+}
+
+#[test]
+fn neighboring_tiles_share_the_cells_along_their_border() {
+    let g = Generator::new(2026, settings()).unwrap();
+    for cell in [2, 4, 8, 16] {
+        let west = tile(&g, cell, [3, 2]);
+        let east = tile(&g, cell, [4, 2]);
+        for z in -1..=TILE_CELLS {
+            assert_eq!(west.column(TILE_CELLS, z), east.column(0, z));
+            assert_eq!(west.column(TILE_CELLS - 1, z), east.column(-1, z));
+        }
+    }
+}
+
+#[test]
+fn the_surface_block_covers_a_whole_cell_so_gentle_slopes_do_not_show_soil() {
+    let g = Generator::new(2026, Settings::default()).unwrap();
+    let tile = tile(&g, 16, [1, 1]);
+    let mut land = 0;
+    for x in 0..TILE_CELLS {
+        for z in 0..TILE_CELLS {
+            let runs = tile.column(x, z);
+            let (x, z) = ((TILE_CELLS + x) * 16 + 8, (TILE_CELLS + z) * 16 + 8);
+            let ground = g.column(x, z).height;
+            if ground > 0 && g.voxel([x, ground, z]) > 0 {
+                land += 1;
+                assert_eq!(at(runs, ground), at(runs, ground - 15));
+                assert_eq!(at(runs, ground), g.voxel([x, ground, z]));
+            }
+        }
+    }
+    assert!(land > 100);
+}
+
+#[test]
+fn invalid_tiles_are_rejected() {
+    let g = Generator::new(1, Settings::default()).unwrap();
+    assert!(g.distant_tile(3, [0, 0], &[]).is_err());
+    assert!(g.distant_tile(32, [0, 0], &[]).is_err());
+    assert!(g.distant_tile(2, [1_000_000, 0], &[]).is_err());
+    assert!(g.distant_tile(16, [0, i32::MIN], &[]).is_err());
+    let bytes = g.distant_tile(2, [0, 0], &[]).unwrap();
+    assert!(TileColumns::decode(&bytes[..bytes.len() - 1]).is_none());
+    assert!(TileColumns::decode(&[&bytes[..], &[0]].concat()).is_none());
+    assert!(TileColumns::decode(&[]).is_none());
+}
+
+const BRICK: u16 = 20;
+const PLANK: u16 = 21;
+
+/// One chunk above or at the ground, its generated data, and the surface height.
+fn site(g: &Generator, above: i32) -> ([i32; 3], Vec<u8>) {
+    let ground = g.column(808, 760).height;
+    let key = [50, ground.div_euclid(16) + above, 47];
+    (key, g.chunk(key).unwrap())
+}
+
+fn set(data: &mut [u8], [x, y, z]: [usize; 3], id: u16) {
+    let at = ((y * 16 + z) * 16 + x) * 2;
+    data[at..at + 2].copy_from_slice(&id.to_le_bytes());
+}
+
+/// Blocks of every cell of the edited chunk at one height within it.
+fn cells(g: &Generator, cell: i32, key: [i32; 3], data: &[u8], y: i32) -> Vec<u16> {
+    let width = cell * 2;
+    let tile_key = [key[0].div_euclid(width), key[2].div_euclid(width)];
+    let bytes = g.distant_tile(cell, tile_key, &[(key, data)]).unwrap();
+    let tile = TileColumns::decode(&bytes).unwrap();
+    let first = [0, 1].map(|i| key[i * 2].rem_euclid(width) * 16 / cell);
+    (0..16 / cell)
+        .flat_map(|z| (0..16 / cell).map(move |x| (x, z)))
+        .map(|(x, z)| at(tile.column(first[0] + x, first[1] + z), key[1] * 16 + y))
+        .collect()
+}
+
+#[test]
+fn saved_chunks_without_a_difference_leave_the_tile_alone() {
+    let g = Generator::new(2026, Settings::default()).unwrap();
+    let (key, data) = site(&g, 0);
+    for cell in [2, 4, 8, 16] {
+        let tile = [key[0], key[2]].map(|v| v.div_euclid(cell * 2));
+        assert_eq!(
+            g.distant_tile(cell, tile, &[(key, &data)]).unwrap(),
+            g.distant_tile(cell, tile, &[]).unwrap()
+        );
+    }
+}
+
+#[test]
+fn thin_walls_stay_visible_in_every_ring_but_poles_do_not_swell() {
+    let g = Generator::new(2026, Settings::default()).unwrap();
+    let (key, empty) = site(&g, 4);
+    assert!(empty.iter().all(|b| *b == 0));
+    let mut wall = empty.clone();
+    (0..16).for_each(|x| set(&mut wall, [x, 5, 6], BRICK));
+    let mut pole = empty;
+    set(&mut pole, [4, 5, 6], BRICK);
+    for cell in [2, 4, 8, 16] {
+        let count = |data: &[u8]| {
+            let layer = cells(&g, cell, key, data, 5);
+            layer.iter().filter(|id| **id == BRICK).count()
+        };
+        assert_eq!(count(&wall), 16 / cell as usize, "cells of {cell}");
+        assert_eq!(count(&pole), usize::from(cell == 2), "cells of {cell}");
+    }
+}
+
+#[test]
+fn a_cell_shows_its_most_common_block_and_ignores_air() {
+    let g = Generator::new(2026, Settings::default()).unwrap();
+    let (key, mut data) = site(&g, 4);
+    for z in 0..16 {
+        for x in 0..16 {
+            let id = match (x + z) % 4 {
+                0 => PLANK,
+                1 => 0,
+                _ => BRICK,
+            };
+            set(&mut data, [x, 3, z], id);
+        }
+    }
+    for cell in [4, 8, 16] {
+        assert!(cells(&g, cell, key, &data, 3).iter().all(|id| *id == BRICK));
+    }
+}
+
+#[test]
+fn digging_opens_a_cell_once_half_of_it_is_gone() {
+    let g = Generator::new(2026, Settings::default()).unwrap();
+    let (mut key, _) = site(&g, 0);
+    key[1] -= 1;
+    let solid = g.chunk(key).unwrap();
+    let dig = |blocks: usize| {
+        let mut data = solid.clone();
+        for i in 0..blocks {
+            set(&mut data, [i % 16, 15, i / 16], 0);
+        }
+        cells(&g, 16, key, &data, 15)[0]
+    };
+    assert!(dig(0) > 0);
+    assert!(dig(100) > 0);
+    assert_eq!(dig(160), 0);
+}
+
+#[test]
+fn edits_of_neighboring_tiles_reach_the_cells_along_the_border() {
+    let g = Generator::new(2026, Settings::default()).unwrap();
+    let key = [52, 15, 47];
+    let mut data = vec![0; 8192];
+    (0..16).for_each(|z| set(&mut data, [0, 2, z], BRICK));
+    let edits = [(key, &data[..])];
+    let west = TileColumns::decode(&g.distant_tile(2, [12, 11], &edits).unwrap()).unwrap();
+    assert_eq!(at(west.column(TILE_CELLS, 30), 242), BRICK);
+    assert!(g.distant_tile(2, [12, 11], &[(key, &data[1..])]).is_err());
+}
+
+#[test]
+fn trees_never_lose_their_trunks_in_coarse_cells() {
+    const WOOD: u16 = 30;
+    const LEAVES: u16 = 31;
+    let mut settings = Settings::default();
+    settings.biomes[0].features = vec![Feature {
+        kind: 0,
+        block: WOOD,
+        accent: LEAVES,
+        spacing: 48,
+        density: 1.0,
+        radius: 6,
+        height: 18,
+        salt: 3,
+        domain: 0,
+        support_depth: 16,
+    }];
+    let g = Generator::new(2026, settings).unwrap();
+    for cell in [4, 8, 16] {
+        let tiles: Vec<_> = (0..4).map(|x| tile(&g, cell, [x, 32 / cell])).collect();
+        let mut trees = 0;
+        for (tile, x, z) in tiles
+            .iter()
+            .flat_map(|tile| (0..900).map(move |i| (tile, 1 + i % 30, 1 + i / 30)))
+        {
+            let has = |x: i32, z: i32, id| tile.column(x, z).iter().any(|run| run.1 == id);
+            if has(x, z, LEAVES) {
+                trees += 1;
+                let reach = 6 / cell + 1;
+                let mut around = (-reach..=reach)
+                    .flat_map(|dx| (-reach..=reach).map(move |dz| (x + dx, z + dz)))
+                    .filter(|(x, z)| (-1..=32).contains(x) && (-1..=32).contains(z));
+                // On a steep slope the crown may rest on the hill that hides the trunk.
+                let grounded = |x: i32, z: i32| {
+                    let runs = tile.column(x, z);
+                    let rests = |pair: &[(i32, u16)]| pair[0].1 > 0 && pair[1].1 == LEAVES;
+                    has(x, z, WOOD) || runs.windows(2).any(rests)
+                };
+                assert!(around.any(|(x, z)| grounded(x, z)), "{cell}: {x} {z}");
+            }
+        }
+        assert!(trees > 5, "{cell}: {trees}");
+    }
+}

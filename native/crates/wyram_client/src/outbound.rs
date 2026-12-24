@@ -309,6 +309,7 @@ mod tests {
                 .send(ClientPacket::Capabilities {
                     chunk_protocol: 1,
                     forget_protocol: 1,
+                    distant_protocol: 1,
                 })
                 .unwrap();
         }

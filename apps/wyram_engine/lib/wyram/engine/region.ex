@@ -59,7 +59,9 @@ defmodule Wyram.Engine.Region do
     {:ok, state}
   end
 
+  # Does not count as use: distant terrain alone must not keep a region loaded.
   @impl true
+  def handle_call(:edited_chunks, _from, state), do: {:reply, edited(state), state}
   def handle_call(request, _from, state), do: serve(request, %{state | used: true})
 
   defp serve({:chunk, key}, state) do
@@ -227,11 +229,13 @@ defmodule Wyram.Engine.Region do
 
   defp contents(state, clean) do
     %{
-      chunks: Map.filter(state.chunks, fn {_, chunk} -> chunk.revision > 0 end),
+      chunks: edited(state),
       pending: state.pending |> Map.keys() |> Enum.sort(),
       clean: clean
     }
   end
+
+  defp edited(state), do: Map.filter(state.chunks, fn {_, chunk} -> chunk.revision > 0 end)
 
   defp write(path, contents) do
     with :ok <- World.prepare_save(), do: RegionSave.write(path, contents)
