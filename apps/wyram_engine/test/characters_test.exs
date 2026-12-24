@@ -1,7 +1,7 @@
 defmodule Wyram.Engine.CharactersTest do
   use ExUnit.Case, async: true
-  alias Wyram.Ability.{Jump, Walk}
-  alias Wyram.Character.{Body, Definition, Profile}
+  alias Wyram.Ability.{Fly, Jump, Walk}
+  alias Wyram.Character.{Body, Definition}
   alias Wyram.Engine.Characters
 
   defp intent(sequence, epoch) do
@@ -30,7 +30,7 @@ defmodule Wyram.Engine.CharactersTest do
         {Characters,
          name: nil,
          tick: false,
-         profile: Profile.default(),
+         definitions: [Definition.player()],
          collision: collision,
          publish: fn _ -> :ok end}
       )
@@ -59,7 +59,10 @@ defmodule Wyram.Engine.CharactersTest do
     pid =
       start_supervised!(
         {Characters,
-         name: nil, profile: Profile.default(), collision: collision, publish: fn _ -> :ok end}
+         name: nil,
+         definitions: [Definition.player()],
+         collision: collision,
+         publish: fn _ -> :ok end}
       )
 
     Characters.connect(pid)
@@ -86,7 +89,7 @@ defmodule Wyram.Engine.CharactersTest do
         {Characters,
          name: nil,
          tick: false,
-         profile: Profile.default(),
+         definitions: [Definition.player()],
          collision: collision,
          publish: fn _ -> :ok end}
       )
@@ -103,18 +106,15 @@ defmodule Wyram.Engine.CharactersTest do
     assert elem(:sys.get_state(pid).bodies["player"].velocity, 0) == 0.0
   end
 
-  test "one dense owner simulates distinct profiles without applying player input to peers" do
-    profile = %{
-      Profile.default()
-      | walk_speed: 2.0,
-        run_speed: 4.0,
-        standing_height: 1.4,
-        standing_eye: 1.26
-    }
-
+  test "one dense owner simulates distinct creatures without applying player input to peers" do
     definitions = [
-      Definition.player(Profile.default()),
-      %Definition{id: "other", profile: profile, position: {2.5, 71.38, 0.5}}
+      Definition.player(),
+      %Definition{
+        id: "other",
+        body: %Body{postures: %{stand: {1.4, 1.26}}},
+        abilities: [%Walk{walk_speed: 2.0, run_speed: 4.0}],
+        position: {2.5, 71.38, 0.5}
+      }
     ]
 
     collision = fn queries ->
@@ -158,12 +158,16 @@ defmodule Wyram.Engine.CharactersTest do
        end)}
     end
 
-    profile = Map.put(Profile.default(), :fly_enabled, true)
+    flyer = %Definition{body: %Body{}, abilities: [%Fly{}, %Jump{}, %Walk{}]}
 
     pid =
       start_supervised!(
         {Characters,
-         name: nil, tick: false, profile: profile, collision: collision, publish: fn _ -> :ok end}
+         name: nil,
+         tick: false,
+         definitions: [flyer],
+         collision: collision,
+         publish: fn _ -> :ok end}
       )
 
     Characters.connect(pid)

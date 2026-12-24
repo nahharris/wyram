@@ -1,0 +1,84 @@
+defmodule Wyram.Character.DefinitionTest do
+  use ExUnit.Case, async: true
+
+  alias Wyram.Ability.{Climb, Crawl, Fly, Jump, Roll, Slide, Sneak, Walk, WallSlide}
+  alias Wyram.Character.{Body, Definition, Input, State, Step}
+
+  test "a game that declares no creatures gets the standard one, which can't fly" do
+    player = Definition.player()
+    assert Definition.validate(player) == :ok
+
+    assert Enum.sort(Enum.map(player.abilities, & &1.__struct__)) ==
+             [Climb, Crawl, Jump, Roll, Slide, Sneak, Walk, WallSlide]
+
+    assert %Walk{walk_speed: 5.0, run_speed: 9.0} = ability(player, Walk)
+    assert %Jump{speed: 9.4} = ability(player, Jump)
+    assert %Body{gravity: 36.0, max_fall_speed: 25.0} = player.body
+  end
+
+  test "unsafe settings of any ability are rejected with its name" do
+    for {ability, changes} <- [
+          {%Walk{}, walk_speed: [0, -1, nil, "fast", 101, 9.5], run_speed: [0, 101, 4.0]},
+          {%Walk{}, ground_acceleration: [0], ground_deceleration: [101]},
+          {%Walk{}, air_acceleration: ["fast"], landing_duration: [0.3]},
+          {%Jump{}, speed: [0, -1, nil, "fast", 101], delay: [0.2]},
+          {%Sneak{}, speed: [0]},
+          {%Crawl{}, speed: [0]},
+          {%Climb{}, height: [-1, 0, 4, 1.5], speed: [0]},
+          {%Slide{}, entry_speed: [0], friction: [0], duration: [0]},
+          {%WallSlide{}, speed: [0]},
+          {%Roll{}, distance: [9], duration: [0.01, 4], cooldown: [0.1]},
+          {%Fly{}, speed: [0, 101], acceleration: [0]}
+        ],
+        {name, values} <- changes,
+        value <- values do
+      creature = %{Definition.player() | abilities: [Map.put(ability, name, value)]}
+      assert {:error, message} = Definition.validate(creature), "#{name} #{inspect(value)}"
+      assert message =~ inspect(ability.__struct__)
+      assert message =~ to_string(name)
+    end
+  end
+
+  test "unsafe bodies are rejected" do
+    stand = {1.8, 1.62}
+
+    for {name, value} <- [
+          gravity: -1,
+          gravity: 101,
+          max_speed: 0,
+          max_fall_speed: 0,
+          max_fall_speed: "fast",
+          radius: 0.09,
+          radius: 2.1,
+          postures: %{stand: {9, 1.62}},
+          postures: %{stand: {1.8, 1.8}},
+          postures: %{stand: stand, crouch: {0, 0.85}},
+          postures: %{stand: stand, crouch: {3, 0.85}},
+          postures: %{stand: stand, crouch: {1.0, 1.0}},
+          postures: %{stand: stand, prone: {0.09, 0.05}},
+          postures: %{stand: stand, crouch: {1.0, 0.85}, prone: {1.1, 0.45}},
+          postures: %{stand: stand, prone: {0.6, 0.6}}
+        ] do
+      creature = %{Definition.player() | body: Map.put(%Body{}, name, value)}
+      assert {:error, message} = Definition.validate(creature), "#{name} #{inspect(value)}"
+      assert message =~ "Wyram.Character.Body"
+      assert message =~ to_string(name)
+    end
+  end
+
+  test "each creature has its own size in every posture" do
+    body = %Body{postures: %{stand: {1.8, 1.62}, crouch: {0.8, 0.65}}}
+    creature = State.new(%{Definition.player() | body: body})
+    sneak = %{Input.idle() | sneaking: true}
+
+    still = fn queries ->
+      {:ok, Enum.map(queries, &{elem(&1, 0), {false, true, false}, false})}
+    end
+
+    {:ok, %{"player" => crouched}} = Step.advance([{"player", creature, sneak}], still)
+    assert crouched.height == 0.8
+    assert crouched.eye_height == 0.65
+  end
+
+  defp ability(creature, module), do: Enum.find(creature.abilities, &(&1.__struct__ == module))
+end

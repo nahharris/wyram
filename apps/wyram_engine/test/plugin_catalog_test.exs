@@ -3,11 +3,11 @@ defmodule Wyram.Engine.PluginCatalogTest do
 
   alias Wyram.Ability.{Jump, Walk}
   alias Wyram.Block.Ref
-  alias Wyram.Character.{Body, Definition, Model, Profile}
+  alias Wyram.Character.{Body, Definition, Model}
   alias Wyram.Engine.PluginCatalog
   alias Wyram.Game.Config
   alias Wyram.Plugin.{Declaration, SourceLocation}
-  alias Wyram.WorldGen.Biome
+  alias Wyram.WorldGen.{Biome, Terrain}
   alias Wyram.WorldGen.Config, as: WorldGenConfig
 
   test "world generation references are revalidated on installed catalogs" do
@@ -86,7 +86,7 @@ defmodule Wyram.Engine.PluginCatalogTest do
     assert registry.blocks == %{"test_game:grass" => 1}
     assert registry.colors == %{1 => [12, 34, 56]}
     assert registry.palette == [1, 1, 1]
-    assert registry.player_profile == Config.new!(%{palette: palette("test_game")}).profile
+    assert registry.character_definitions == [Definition.player()]
   end
 
   test "drawings reach every state of a block, and plain blocks have none" do
@@ -370,7 +370,8 @@ defmodule Wyram.Engine.PluginCatalogTest do
   test "rejects a changed compiled game that no longer matches its interface fingerprint" do
     valid = package("game", [block("game", "grass", {2, 3, 4})], [], game_config("game"))
     game_config = valid.catalog.catalog.game
-    changed_game = put_in(game_config.profile.run_speed, 9.5)
+    [player] = game_config.characters
+    changed_game = %{game_config | characters: [put_in(player.body.radius, 0.3)]}
     assert :ok = Config.validate(changed_game)
     changed = put_in(valid.catalog.catalog.game, changed_game)
 
@@ -472,24 +473,24 @@ defmodule Wyram.Engine.PluginCatalogTest do
 
   test "compiled content is registered by kind and validated even when unused by the game" do
     package = package("game", [block("game", "grass", {1, 2, 3})], [], game_config("game"))
-    module = "Elixir.Forest.Profiles.Walker"
+    module = "Elixir.Forest.Shaping.Hills"
     package = with_owned_module(package, module)
 
     content = %{
-      id: "game:walker",
+      id: "game:hills",
       plugin_id: "game",
-      local_id: "walker",
-      kind: :profile,
+      local_id: "hills",
+      kind: :shaping,
       module: module,
-      data: Profile.default(),
+      data: Terrain.new!(%{}),
       references: []
     }
 
     package = with_content(package, [content])
     assert {:ok, registry} = PluginCatalog.build([package])
-    assert registry.content[{:profile, "game:walker"}] == content.data
+    assert registry.content[{:shaping, "game:hills"}] == content.data
 
-    invalid = %{content | data: %{content.data | radius: -1}}
+    invalid = %{content | data: %{content.data | roughness: -1}}
 
     assert {:error, :invalid_content_catalog} =
              PluginCatalog.build([with_content(package, [invalid])])
@@ -581,7 +582,7 @@ defmodule Wyram.Engine.PluginCatalogTest do
           %{hero.data | abilities: [Map.put(%Walk{}, :extra, 1)]},
           %{hero.data | abilities: [%Walk{}, %Walk{}]},
           %{hero.data | body: %Body{radius: 50}},
-          %{hero.data | profile: Profile.default()}
+          %{hero.data | body: nil}
         ] do
       assert {:error, :invalid_content_catalog} =
                PluginCatalog.build([with_content(package, [%{hero | data: data}, model])])
@@ -609,7 +610,7 @@ defmodule Wyram.Engine.PluginCatalogTest do
     assert {:ok, _registry} = PluginCatalog.build([with_content(package, [content])])
 
     changed_data = put_in(content.data.surface, Ref.new!("game", "stone"))
-    wrong_kind = put_in(content.references, [%{hd(content.references) | kind: :profile}])
+    wrong_kind = put_in(content.references, [%{hd(content.references) | kind: :shaping}])
     wrong_owner = put_in(content.references, [%{hd(content.references) | module: stone.module}])
 
     for invalid <- [changed_data, wrong_kind, wrong_owner, %{content | references: []}] do

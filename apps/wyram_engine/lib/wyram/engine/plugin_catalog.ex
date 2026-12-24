@@ -47,7 +47,6 @@ defmodule Wyram.Engine.PluginCatalog do
          palette: generation_palette(game.palette, block_ids),
          worldgen: game.worldgen,
          spawn_policy: game.spawn,
-         player_profile: game.profile,
          character_definitions: game.characters,
          character_models: game.models,
          package_order: graph.order,

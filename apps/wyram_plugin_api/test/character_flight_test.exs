@@ -1,6 +1,7 @@
 defmodule Wyram.Character.FlightTest do
   use ExUnit.Case, async: true
-  alias Wyram.Character.{Input, Profile, State, Step}
+  alias Wyram.Ability.{Fly, Walk}
+  alias Wyram.Character.{Definition, Input, State, Step}
 
   test "flight requests are bounded sequenced intent and survive release" do
     packet =
@@ -15,9 +16,8 @@ defmodule Wyram.Character.FlightTest do
     assert {:error, :invalid_input} = Input.decode(Map.put(packet, "flight_request", -1))
   end
 
-  test "fresh flight intent opts enabled characters into collision checked hovering" do
-    profile = Map.put(Profile.default(), :fly_enabled, true)
-    body = State.new(profile, {0.5, 20.0, 0.5})
+  test "fresh flight intent puts creatures that can fly into collision checked hovering" do
+    body = flyer({0.5, 20.0, 0.5})
     input = Map.put(Input.idle(), :flight_request, 1)
     next = step(body, input)
     assert next.mode == :fly
@@ -25,21 +25,14 @@ defmodule Wyram.Character.FlightTest do
     assert next.velocity == {0.0, 0.0, 0.0}
   end
 
-  test "single jumps and disabled profiles retain ordinary movement" do
-    body = %{State.new(Profile.default(), {0.5, 0.0, 0.5}) | grounded: true}
+  test "single jumps and creatures that can't fly retain ordinary movement" do
+    body = %{State.new(%{Definition.player() | position: {0.5, 0.0, 0.5}}) | grounded: true}
     ordinary = step(body, %{Input.idle() | jump: true, flight_request: 1})
     assert ordinary.mode == :walk
     assert ordinary.transition == :jump_start
-    enabled = %{State.new(flyer(), {0.5, 0.0, 0.5}) | grounded: true}
+    enabled = %{flyer({0.5, 0.0, 0.5}) | grounded: true}
     jumping = step(enabled, %{Input.idle() | jump: true})
     assert jumping.mode == :walk
-  end
-
-  test "flight tuning rejects invalid flags and speeds" do
-    for {key, value} <- [fly_enabled: "yes", fly_speed: 0, fly_speed: 101, fly_acceleration: 0] do
-      assert {:error, :invalid_character_profile} =
-               Profile.validate(Map.put(Profile.default(), key, value))
-    end
   end
 
   test "flight normalizes three dimensional movement and Shift descends without crouching" do
@@ -47,7 +40,7 @@ defmodule Wyram.Character.FlightTest do
     input = Map.merge(Input.idle(), %{jump: true, forward: 1.0, right: 1.0})
     body = Enum.reduce(1..30, body, fn _, body -> step(body, input) end)
     {vx, vy, vz} = body.velocity
-    assert_in_delta :math.sqrt(vx * vx + vy * vy + vz * vz), flyer().fly_speed, 1.0e-9
+    assert_in_delta :math.sqrt(vx * vx + vy * vy + vz * vz), %Fly{}.speed, 1.0e-9
     assert vy > 0
 
     assert {:ok, %{"player" => descending}} =
@@ -73,7 +66,7 @@ defmodule Wyram.Character.FlightTest do
     assert landed.grounded
     {vx, vy, vz} = landed.velocity
     assert vy == 0.0
-    assert_in_delta :math.sqrt(vx * vx + vz * vz), flyer().walk_speed, 1.0e-9
+    assert_in_delta :math.sqrt(vx * vx + vz * vz), %Walk{}.walk_speed, 1.0e-9
     assert step(landed, request).mode == :walk
     assert step(landed, %{request | flight_request: 2}).mode == :fly
   end
@@ -90,7 +83,7 @@ defmodule Wyram.Character.FlightTest do
 
     assert hovering.mode == :fly
     assert hovering.position == body.position
-    walking = %{State.new(flyer(), {0.5, 0.0, 0.5}) | grounded: true}
+    walking = %{flyer({0.5, 0.0, 0.5}) | grounded: true}
 
     assert {:ok, %{"player" => takeoff}} =
              Step.advance(
@@ -124,10 +117,13 @@ defmodule Wyram.Character.FlightTest do
     assert step(missing, Input.idle()).position == body.position
   end
 
-  defp flyer, do: %{Profile.default() | fly_enabled: true}
+  defp flyer(position) do
+    %{body: body, abilities: abilities} = Definition.player()
+    State.new(body, [%Fly{} | abilities], position)
+  end
 
   defp flying(position),
-    do: flyer() |> State.new(position) |> step(%{Input.idle() | flight_request: 1})
+    do: position |> flyer() |> step(%{Input.idle() | flight_request: 1})
 
   defp step(body, input, terrain \\ &collision_floor/1) do
     {:ok, %{"player" => next}} = Step.advance([{"player", body, input}], terrain)

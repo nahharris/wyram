@@ -2,8 +2,8 @@ defmodule Wyram.Plugin.ContentCompiler do
   @moduledoc false
   alias Wyram.Ability
   alias Wyram.Block.Ref
-  alias Wyram.Character.{Body, Definition, Model, Profile}
-  alias Wyram.Plugin.{Content, Diagnostic}
+  alias Wyram.Character.{Body, Definition, Model}
+  alias Wyram.Plugin.{Content, Diagnostic, Kind}
   alias Wyram.Plugin.DSL.StructLiteral
   alias Wyram.WorldGen.{Biome, Carver, Config, Feature, Field, Islands, Part, Structure, Terrain}
 
@@ -147,6 +147,9 @@ defmodule Wyram.Plugin.ContentCompiler do
   defp lower_authored(name, state, active) do
     declaration = state.authored[name]
 
+    if declaration.kind == :character and is_map_key(declaration.data, :profile),
+      do: raise(ArgumentError, Kind.removed_profile())
+
     {fields, state, references} =
       materialize(declaration.data, state, [name | active], declaration.source)
 
@@ -248,7 +251,7 @@ defmodule Wyram.Plugin.ContentCompiler do
   end
 
   defp field(key, value, _state, _active, source)
-       when key in [:model, :profile] or (key in @block_fields and not is_nil(value)),
+       when key == :model or (key in @block_fields and not is_nil(value)),
        do:
          fail(
            :content_reference_kind_mismatch,
@@ -277,7 +280,6 @@ defmodule Wyram.Plugin.ContentCompiler do
 
   defp expected_kind(key, _source) when key in @block_fields, do: :block
   defp expected_kind(:model, _source), do: :model
-  defp expected_kind(:profile, _source), do: :profile
   defp expected_kind(:shaping, _source), do: :shaping
 
   defp expected_kind(key, source),
@@ -346,9 +348,6 @@ defmodule Wyram.Plugin.ContentCompiler do
     id = plugin.id <> ":" <> declaration.local_id
 
     case declaration.kind do
-      :profile ->
-        validated_struct(Profile, fields)
-
       :shaping ->
         Terrain.new!(fields)
 
@@ -376,11 +375,11 @@ defmodule Wyram.Plugin.ContentCompiler do
   end
 
   defp build_character(fields, id) do
-    if Enum.sort(Map.keys(fields)) not in [[:model, :profile], [:abilities, :body, :model]],
+    if Enum.sort(Map.keys(fields)) != [:abilities, :body, :model],
       do:
         raise(
           ArgumentError,
-          "characters require :model with :body and :abilities, or with :profile alone; " <>
+          "characters require :model, :body and :abilities; " <>
             "instance settings belong in game spawns"
         )
 

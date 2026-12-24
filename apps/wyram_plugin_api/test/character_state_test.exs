@@ -1,6 +1,6 @@
 defmodule Wyram.Character.StateTest do
   use ExUnit.Case, async: true
-  alias Wyram.Character.{Input, Profile, State, Step}
+  alias Wyram.Character.{Definition, Input, State, Step}
 
   test "only bounded sequenced intent is accepted" do
     assert {:ok, input} =
@@ -44,20 +44,20 @@ defmodule Wyram.Character.StateTest do
   end
 
   test "Elixir normalizes diagonal intent and owns the fixed timestep" do
-    state = State.new(Profile.default(), {0.5, 0.0, 0.5})
+    state = State.new(%{Definition.player() | position: {0.5, 0.0, 0.5}})
     input = Map.merge(Input.idle(), %{forward: 1.0, right: 1.0, running: true})
     next = step(state, input, &free/1)
     {dx, dz} = {elem(next.position, 0) - 0.5, elem(next.position, 2) - 0.5}
 
     assert_in_delta :math.sqrt(dx * dx + dz * dz),
-                    Profile.default().air_acceleration * 0.02 * 0.02,
+                    %Wyram.Ability.Walk{}.air_acceleration * 0.02 * 0.02,
                     1.0e-10
 
     assert next.mode == :run
   end
 
   test "jump is edge-triggered only while grounded and ceiling hits cancel ascent" do
-    state = %{State.new(Profile.default(), {0.5, 0.0, 0.5}) | grounded: true}
+    state = %{State.new(%{Definition.player() | position: {0.5, 0.0, 0.5}}) | grounded: true}
     input = %{Input.idle() | jump: true}
     waiting = step(state, input, &ground/1)
     assert waiting.grounded
@@ -72,7 +72,7 @@ defmodule Wyram.Character.StateTest do
   end
 
   test "unavailable terrain freezes the body and is explicitly reported" do
-    state = State.new(Profile.default(), {0.5, 0.0, 0.5})
+    state = State.new(%{Definition.player() | position: {0.5, 0.0, 0.5}})
     frozen = step(state, %{Input.idle() | forward: 1.0}, &missing/1)
     assert frozen.position == state.position
     assert frozen.velocity == {0.0, 0.0, 0.0}

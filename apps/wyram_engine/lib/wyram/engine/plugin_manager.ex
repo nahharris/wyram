@@ -39,7 +39,6 @@ defmodule Wyram.Engine.PluginManager do
     Wyram.Character.Body,
     Wyram.Character.Definition,
     Wyram.Character.Model,
-    Wyram.Character.Profile,
     Wyram.Engine.PluginCatalog,
     Wyram.Game.Config,
     Wyram.WorldGen.Config,
@@ -109,9 +108,6 @@ defmodule Wyram.Engine.PluginManager do
   @spec plugin_versions() :: %{String.t() => String.t()}
   def plugin_versions, do: GenServer.call(__MODULE__, :plugin_versions)
 
-  @spec player_profile() :: map()
-  def player_profile, do: GenServer.call(__MODULE__, :player_profile)
-
   @doc "The chosen world: name, directory, metadata to play with and metadata on disk."
   @spec world() :: %{
           name: String.t(),
@@ -157,7 +153,6 @@ defmodule Wyram.Engine.PluginManager do
   end
 
   @impl true
-  def handle_call(:player_profile, _from, state), do: {:reply, state.player_profile, state}
 
   def handle_call(:character_definitions, _from, state),
     do: {:reply, state.character_definitions, state}

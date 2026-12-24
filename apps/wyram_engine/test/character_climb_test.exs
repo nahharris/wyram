@@ -1,7 +1,9 @@
 defmodule Wyram.Engine.CharacterClimbTest do
   use ExUnit.Case, async: true
-  alias Wyram.Character.{Input, Profile, State, Step}
+  alias Wyram.Ability.Climb
+  alias Wyram.Character.{Input, State, Step}
   alias Wyram.Engine.Native
+  alias Wyram.TestCreature
 
   test "deliberate climbs sweep to supported one/two/three-block ledges in all directions" do
     for height <- 1..3,
@@ -16,7 +18,7 @@ defmodule Wyram.Engine.CharacterClimbTest do
       end
 
       collision = terrain(solid)
-      body = %{State.new(Profile.default(), {0.5, 0.0, 0.5}) | grounded: true}
+      body = %{TestCreature.new({0.5, 0.0, 0.5}) | grounded: true}
       input = %{Input.idle() | climbing: true, right: right, forward: forward}
 
       {landed, history} =
@@ -43,7 +45,7 @@ defmodule Wyram.Engine.CharacterClimbTest do
   end
 
   test "ceilings, unsupported corners and unknown terrain reject entry" do
-    body = %{State.new(Profile.default(), {0.5, 0.0, 0.5}) | grounded: true}
+    body = %{TestCreature.new({0.5, 0.0, 0.5}) | grounded: true}
     input = %{Input.idle() | climbing: true, right: 1.0}
     ceiling = terrain(fn {x, y, _} -> y < 0 or (x >= 1 and y < 3) or y == 3 end)
     assert step(body, input, ceiling).action == nil
@@ -57,7 +59,7 @@ defmodule Wyram.Engine.CharacterClimbTest do
   end
 
   test "release and removed landing support cancel the traversal without snapping" do
-    body = %{State.new(Profile.default(), {0.5, 0.0, 0.5}) | grounded: true}
+    body = %{TestCreature.new({0.5, 0.0, 0.5}) | grounded: true}
     wall = terrain(fn {x, y, _} -> y < 0 or (x >= 1 and y < 3) end)
     input = %{Input.idle() | climbing: true, right: 1.0}
     active = step(body, input, wall)
@@ -75,14 +77,14 @@ defmodule Wyram.Engine.CharacterClimbTest do
     input = %{Input.idle() | climbing: true, right: 1.0}
 
     disabled = %{
-      State.new(%{Profile.default() | climb_height: 0}, {0.5, 0.0, 0.5})
+      TestCreature.new({0.5, 0.0, 0.5}, without: [Climb])
       | grounded: true
     }
 
     assert step(disabled, input, collision).action == nil
-    short = %{State.new(%{Profile.default() | climb_height: 1}, {0.5, 0.0, 0.5}) | grounded: true}
+    short = %{TestCreature.new({0.5, 0.0, 0.5}, with: [%Climb{height: 1}]) | grounded: true}
     assert step(short, input, collision).action == nil
-    body = %{State.new(Profile.default(), {0.5, 0.0, 0.5}) | grounded: true}
+    body = %{TestCreature.new({0.5, 0.0, 0.5}) | grounded: true}
     active = step(body, input, collision)
     interrupted = step(active, %{input | sneaking: true}, collision)
     assert interrupted.action == nil

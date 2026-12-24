@@ -1,6 +1,6 @@
 # Declarative plugin framework plan
 
-Status: phases 1-3 implement the public contracts, declaration compiler and compiled-package replacement. Authoring derives identity and direct dependencies from Mix and uses typed catalogs for blocks, biomes, shaping, profiles, models, characters, and world generation; see [plugins.md](plugins.md). Later runtime capability phases retain their separate acceptance gates.
+Status: phases 1-3 implement the public contracts, declaration compiler and compiled-package replacement. Authoring derives identity and direct dependencies from Mix and uses typed catalogs for blocks, biomes, shaping, models, characters, and world generation; see [plugins.md](plugins.md). Later runtime capability phases retain their separate acceptance gates.
 
 ## Goal and scope
 
@@ -65,7 +65,7 @@ Check template cycles and expansion budgets independently of plugin dependency c
 
 A plugin may also export providers and explicit behaviour handlers. The framework should make data declarations easy and imperative gameplay exceptional, without forbidding it.
 
-A plugin selects an explicit `game Module` startup composition. `use Wyram.Game` selects world generation or a simple palette, player definition, additional spawns, and spawn policy. Typed catalogs provide reusable profiles, models, character definitions, biomes, shaping, and generation presets. `defmodel` permits an explicitly declared owned build-time builder for procedural rigs; the public `Wyram.Game.Provider.build/0` contract also permits procedural game composition. All returned data is validated and serialized; runtime never calls authoring builders. Automatic game selection succeeds only when exactly one installed plugin supplies a game.
+A plugin selects an explicit `game Module` startup composition. `use Wyram.Game` selects world generation or a simple palette, player definition, additional spawns, and spawn policy. Typed catalogs provide reusable models, character definitions, biomes, shaping, and generation presets. `defmodel` permits an explicitly declared owned build-time builder for procedural rigs; the public `Wyram.Game.Provider.build/0` contract also permits procedural game composition. All returned data is validated and serialized; runtime never calls authoring builders. Automatic game selection succeeds only when exactly one installed plugin supplies a game.
 
 ## Identity and validation guarantees
 
@@ -180,7 +180,7 @@ Each phase is an issue-sized milestone; phases 5-8 may need smaller provider/bac
 
 Use one compiler for collection, namespaces, references, dependency linking, diagnostics and packaging. Each declaration kind supplies its own schema, required capability contracts and lowering rules. Provider applicability is checked by kind: an entity-only provider on a block is a compile error.
 
-Add `defitem`, `defentity`, `defparticle`, `defeffect`, `defevent` and GUI declarations only when their first real runtime consumer is ready. Do not implement an untyped `defcontent(kind, map)` escape hatch or require all kinds to share a block layout. Cross-kind references carry the expected kind. The existing character model/profile contracts inform entity declarations without moving animation or physics authority into macros.
+Add `defitem`, `defentity`, `defparticle`, `defeffect`, `defevent` and GUI declarations only when their first real runtime consumer is ready. Do not implement an untyped `defcontent(kind, map)` escape hatch or require all kinds to share a block layout. Cross-kind references carry the expected kind. The existing character model, body and ability contracts inform entity declarations without moving animation or physics authority into macros.
 
 ## File/dependency map
 

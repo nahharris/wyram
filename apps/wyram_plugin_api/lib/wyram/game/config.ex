@@ -2,45 +2,40 @@ defmodule Wyram.Game.Config do
   @moduledoc "Validated game setup data compiled into a plugin catalog."
 
   alias Wyram.Block.Ref
-  alias Wyram.Character.{Catalog, Definition, Model, Profile}
-
+  alias Wyram.Character.{Catalog, Definition, Model}
+  alias Wyram.Plugin.Kind
   alias Wyram.WorldGen.Config, as: WorldGenConfig
 
-  @enforce_keys [:profile, :models, :characters]
-  defstruct [:profile, :models, :characters, palette: nil, worldgen: nil, spawn: :configured]
+  @enforce_keys [:models, :characters]
+  defstruct [:models, :characters, palette: nil, worldgen: nil, spawn: :configured]
 
   @type palette :: %{surface: Ref.t(), soil: Ref.t(), rock: Ref.t()}
   @type t :: %__MODULE__{
           palette: palette() | nil,
-          profile: Profile.t(),
           models: [Model.t()],
           characters: [Definition.t()],
           worldgen: WorldGenConfig.t() | nil,
           spawn: :configured | :surface
         }
 
-  @fields [:palette, :profile, :models, :characters, :worldgen, :spawn]
+  @fields [:palette, :models, :characters, :worldgen, :spawn]
   @bone_fields [:name, :parent, :role, :pivot, :boxes]
   @box_fields [:center, :size, :color]
 
   @spec new(map()) :: {:ok, t()} | {:error, atom()}
   def new(attrs) when is_map(attrs) do
     palette = Map.get(attrs, :palette)
-    profile = Map.get(attrs, :profile, Profile.default())
     models = Map.get(attrs, :models, [Model.fallback()])
 
     with :ok <- known_fields(attrs),
          :ok <- valid_generation(palette, Map.get(attrs, :worldgen)),
-         :ok <- valid_profile(profile),
          :ok <- valid_worldgen(Map.get(attrs, :worldgen)),
          :ok <- valid_spawn(Map.get(attrs, :spawn, :configured)),
-         characters =
-           Map.get_lazy(attrs, :characters, fn -> default_characters(models, profile) end),
+         characters = Map.get_lazy(attrs, :characters, fn -> default_characters(models) end),
          :ok <- valid_catalog(models, characters) do
       {:ok,
        %__MODULE__{
          palette: palette,
-         profile: profile,
          models: models,
          characters: characters,
          worldgen: Map.get(attrs, :worldgen),
@@ -52,6 +47,8 @@ defmodule Wyram.Game.Config do
   def new(_), do: {:error, :invalid_game_config}
 
   @spec new!(map()) :: t()
+  def new!(%{profile: _}), do: raise(ArgumentError, Kind.removed_profile())
+
   def new!(attrs) do
     case new(attrs) do
       {:ok, config} -> config
@@ -82,16 +79,9 @@ defmodule Wyram.Game.Config do
   defp valid_worldgen(nil), do: :ok
   defp valid_worldgen(value), do: WorldGenConfig.validate(value)
 
-  defp valid_profile(profile) do
-    if complete_struct?(profile, Profile),
-      do: Profile.validate(profile),
-      else: {:error, :invalid_character_profile}
-  end
-
   defp valid_catalog(models, characters) do
     if bounded_structs?(models, Model) and bounded_structs?(characters, Definition) and
-         Enum.all?(models, &complete_model_maps?/1) and
-         Enum.all?(characters, &(is_nil(&1.profile) or valid_profile(&1.profile) == :ok)),
+         Enum.all?(models, &complete_model_maps?/1),
        do: Catalog.validate(models, characters),
        else: {:error, :invalid_character_catalog}
   end
@@ -153,8 +143,6 @@ defmodule Wyram.Game.Config do
 
   defp valid_ref?(_), do: false
 
-  defp default_characters([%Model{id: id} | _], profile),
-    do: [Definition.player(profile, id)]
-
-  defp default_characters(_, _), do: []
+  defp default_characters([%Model{id: id} | _]), do: [Definition.player(id)]
+  defp default_characters(_), do: []
 end

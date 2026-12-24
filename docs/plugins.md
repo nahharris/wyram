@@ -28,7 +28,6 @@ defmodule Forest do
   catalog Forest.Blocks
   catalog Forest.Biomes
   catalog Forest.Shaping
-  catalog Forest.Profiles
   catalog Forest.Models
   catalog Forest.Characters
   catalog Forest.WorldGen
@@ -70,7 +69,6 @@ lib/
   biomes/
     woodland.ex
   shaping.ex
-  profiles.ex
   models.ex
   models/
     dwarf_builder.ex
@@ -99,25 +97,21 @@ The API exports formatter rules. A plugin's `.formatter.exs` can use them with:
 | `:block` | `defblock` | Capability descriptors and block references |
 | `:biome` | `defbiome` | `Wyram.WorldGen.Biome` |
 | `:shaping` | `defshaping` | `Wyram.WorldGen.Terrain` landscape tuning |
-| `:profile` | `defprofile` | `Wyram.Character.Profile` |
 | `:model` | `defmodel` | `Wyram.Character.Model` |
-| `:character` | `defcharacter` | A model with a body and abilities, or with a profile |
+| `:character` | `defcharacter` | A model with a [body and abilities](#bodies-and-abilities) |
 | `:worldgen` | `defworldgen` | `Wyram.WorldGen.Config` |
 
 Declarations take a symbol and optional options. The local ID defaults to its snake_case name: `defblock MossStone` has ID `"moss_stone"`. Set `id: "stable_name"` to choose a different identity or preserve it when renaming the symbol. Explicit IDs must be literal strings. Templates have no persistent ID. Non-block bodies are literal maps of domain fields; bodies may be omitted to use schema defaults. Unknown fields, invalid values, unsupported nested structs, and invalid references fail the build, including for unselected content. Refer to other declarations using module aliases inside the DSL; do not call `ref/0`. References are checked against their expected kind and direct dependency ownership. Declaration modules expose `ref/0` returning a kind-tagged `Wyram.Plugin.ContentRef`; blocks retain `Wyram.Block.Ref`. Numeric handles remain engine-owned.
 
 ```elixir
-defmodule Forest.Profiles do
-  use Wyram.Plugin.Catalog, kind: :profile
-  defprofile Walker do
-    %{fly_enabled: true, radius: Wyram.Units.pixels(3)}
-  end
-end
-
 defmodule Forest.Characters do
   use Wyram.Plugin.Catalog, kind: :character
   defcharacter Hero do
-    %{profile: Forest.Profiles.Walker, model: Forest.Models.Dwarf}
+    %{
+      model: Forest.Models.Dwarf,
+      body: %Wyram.Character.Body{radius: Wyram.Units.pixels(3)},
+      abilities: [%Wyram.Ability.Jump{}, %Wyram.Ability.Walk{}]
+    }
   end
 end
 
@@ -161,21 +155,37 @@ defcharacter Hero do
 end
 ```
 
-`Wyram.Character.Body` holds the size, postures, gravity and speed limits. Heights and eye heights are in blocks. `:stand` is required; the other postures are optional. Everything else belongs to an ability. A creature can only do what its abilities allow.
+`defcharacter` takes exactly these three fields. The body says how big and heavy the creature is and how fast it can ever be. Everything else belongs to an ability. A creature can only do what its abilities allow.
 
-| Ability | Settings |
-| --- | --- |
-| `Wyram.Ability.Walk` | `walk_speed`, `run_speed`, `ground_acceleration`, `ground_deceleration`, `air_acceleration`, `landing_duration` |
-| `Wyram.Ability.Jump` | `speed`, `delay` |
-| `Wyram.Ability.Sneak` | `speed` |
-| `Wyram.Ability.Crawl` | `speed` |
-| `Wyram.Ability.Slide` | `entry_speed`, `friction`, `duration` |
-| `Wyram.Ability.Roll` | `distance`, `duration`, `cooldown` |
-| `Wyram.Ability.WallSlide` | `speed` |
-| `Wyram.Ability.Climb` | `height`, `speed`, `landing_duration` |
-| `Wyram.Ability.Fly` | `speed`, `acceleration`, `landing_speed`, `landing_duration` |
+Every setting has a default, so write only what differs. `%Wyram.Ability.Jump{}` is a normal jump. Lengths are in blocks, times in seconds and speeds in blocks per second. Accelerations and friction are in blocks per second squared.
 
-Each module's documentation explains its settings. A creature that has them all lists them in this order: `Fly`, `Roll`, `WallSlide`, `Climb`, `Jump`, `Crawl`, `Sneak`, `Walk`, `Slide`. Leave out what your creature can't do.
+`Wyram.Character.Body` has these settings:
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `radius` | 0.28 | Half the width of the body |
+| `postures` | `stand: {1.8, 1.62}`, `crouch: {1.0, 0.85}`, `prone: {0.6, 0.45}` | Height and eye height of each posture. `:stand` is required. If you set `postures`, the ones you leave out don't exist |
+| `gravity` | 36.0 | How fast a fall speeds up |
+| `max_speed` | 30.0 | Limit of the speed sideways and up |
+| `max_fall_speed` | 25.0 | Limit of the speed of a fall |
+
+These are the built-in abilities:
+
+| Ability | What it does | Settings and defaults |
+| --- | --- | --- |
+| `Wyram.Ability.Walk` | Walking, running and steering in the air | `walk_speed` 5.0, `run_speed` 9.0, `ground_acceleration` 40.0, `ground_deceleration` 55.0, `air_acceleration` 12.0, `landing_duration` 0.08 |
+| `Wyram.Ability.Jump` | A jump from the ground | `speed` 9.4 at takeoff, `delay` 0.04 before it |
+| `Wyram.Ability.Sneak` | Moving crouched. Needs the posture `:crouch` | `speed` 2.0 |
+| `Wyram.Ability.Crawl` | Moving flat on the ground. Needs the posture `:prone` | `speed` 0.65 |
+| `Wyram.Ability.Slide` | A crouched slide out of a run | `entry_speed` 6.0 to start one, `friction` 10.0, `duration` 0.6 at most |
+| `Wyram.Ability.Roll` | A roll on the ground | `distance` 3.0, `duration` 0.35, `cooldown` 0.8 from one start to the next |
+| `Wyram.Ability.WallSlide` | Slowing a fall against a wall | `speed` 2.0 |
+| `Wyram.Ability.Climb` | Going up to an edge and over it | `height` 3 (1 to 3 blocks), `speed` 6.0, `landing_duration` 0.08 |
+| `Wyram.Ability.Fly` | Flying in all directions | `speed` 12.0, `acceleration` 40.0, `landing_speed` 5.0, `landing_duration` 0.08 |
+
+Each module's documentation explains more. A creature that has them all lists them in this order: `Fly`, `Roll`, `WallSlide`, `Climb`, `Jump`, `Crawl`, `Sneak`, `Walk`, `Slide`. Leave out what your creature can't do. `plugins/wyram/lib/characters.ex` declares the player and the companion this way.
+
+A game built with `Wyram.Game.Provider` that lists no `characters` gets `Wyram.Character.Definition.player/1`: a standard body with all of these except `Fly`.
 
 Sneaking, crawling, rolling and sliding stop at ledges. Your own ability can do the same with `Wyram.Ability.Ledge`. It only holds back a step from solid ground to nowhere, so a creature still falls when the ground under it is removed.
 
@@ -210,8 +220,6 @@ An ability that raises or returns something invalid loses its own action, starts
 `Turn.show/3` publishes a small piece of plain data for the client, such as a rope and its anchor, with or without an action. It arrives in the snapshot under `shown`, as a list of `kind` and `data`.
 
 Later versions add kinds of queries and fields of contacts. Make queries with the functions of `Wyram.Character.Query` and read contact fields by name, and your ability keeps working. See `Wyram.Ability` for the full contract.
-
-A character can still bind a flat `profile:` instead of `body:` and `abilities:`. The engine turns it into the same body and abilities. Profiles go away soon ([#93](https://github.com/nahharris/wyram/issues/93)).
 
 ### Write your own ability
 
@@ -454,9 +462,9 @@ A game plugin names an explicit `game Module` composition or procedural `Wyram.G
 
 Select the active game with `WYRAM_GAME_PLUGIN` (or the engine's `game:` startup option). Without explicit selection, exactly one installed plugin must provide game configuration. Zero or multiple candidates fail instead of relying on package filename ordering.
 
-Profiles validate movement tuning and body dimensions. Game configurations allow at most 16 models and 16 character instances; each model has at most 32 bones and 64 cuboids. Definitions bind unique character IDs to a model and to a body with at most 16 abilities, or to a profile, with one `player`. Ordered bone parents, semantic roles, pivots, cuboids, and attachments remain reusable through the public character API. See `plugins/wyram/lib/models/dwarf_builder.ex` for the original editable dwarf rigs.
+Game configurations allow at most 16 models and 16 character instances; each model has at most 32 bones and 64 cuboids. Definitions bind unique character IDs to a model and to a body with at most 16 abilities, with one `player`. Ordered bone parents, semantic roles, pivots, cuboids, and attachments remain reusable through the public character API. See `plugins/wyram/lib/models/dwarf_builder.ex` for the original editable dwarf rigs.
 
-Flight is the `Wyram.Ability.Fly` ability, 12 blocks/s with an acceleration of 40 blocks/s^2 by default. A profile adds it with `fly_enabled`. Wyram enables it for the player and leaves the companion grounded. Native input detects two separate Space presses within 300 ms and sends a monotonic `flight_request` counter, retained when controls are released so pose coalescing cannot lose the gesture. The shared Elixir owner consumes each request once within the current teleport epoch and approves flight only for creatures with the ability. Space rises, Left Shift descends, and the combined direction is normalized to the configured speed. Flight uses the normal batched voxel collision sweeps; downward contact or a stationary foot support probe restores walking. Walls and ceilings keep the character flying. Flight goes on while controls are released or terrain is missing. Teleports reset flight and the request counter.
+Flight is the `Wyram.Ability.Fly` ability, 12 blocks/s with an acceleration of 40 blocks/s^2 by default. Wyram gives it to the player and leaves the companion grounded. Native input detects two separate Space presses within 300 ms and sends a monotonic `flight_request` counter, retained when controls are released so pose coalescing cannot lose the gesture. The shared Elixir owner consumes each request once within the current teleport epoch and approves flight only for creatures with the ability. Space rises, Left Shift descends, and the combined direction is normalized to the configured speed. Flight uses the normal batched voxel collision sweeps; downward contact or a stationary foot support probe restores walking. Walls and ceilings keep the character flying. Flight goes on while controls are released or terrain is missing. Teleports reset flight and the request counter.
 
 ### Body roles
 

@@ -1,7 +1,9 @@
 defmodule Wyram.Engine.CharacterJumpTest do
   use ExUnit.Case, async: true
-  alias Wyram.Character.{Input, Profile, State, Step}
+  alias Wyram.Ability.Climb
+  alias Wyram.Character.{Input, State, Step}
   alias Wyram.Engine.Native
+  alias Wyram.TestCreature
 
   test "one-block obstacles land cleanly at 30/60/144 Hz and through a presentation stall" do
     assert State.tick_ms() == 20
@@ -36,7 +38,7 @@ defmodule Wyram.Engine.CharacterJumpTest do
 
   test "no coyote or buffered jump, no airborne repeat, and re-press after landing jumps" do
     collision = terrain(fn {_, y, _} -> y < 0 end)
-    body = %{State.new(%{Profile.default() | climb_height: 0}, {0.5, 0.0, 0.5}) | grounded: true}
+    body = %{TestCreature.new({0.5, 0.0, 0.5}, without: [Climb]) | grounded: true}
     jump = %{Input.idle() | jump: true}
     waiting = step(body, jump, collision)
     assert waiting.grounded
@@ -62,7 +64,7 @@ defmodule Wyram.Engine.CharacterJumpTest do
 
   defp replay(frames, input, collision) do
     initial = %{
-      State.new(%{Profile.default() | climb_height: 0}, {0.5, 0.0, 0.5})
+      TestCreature.new({0.5, 0.0, 0.5}, without: [Climb])
       | grounded: true
     }
 

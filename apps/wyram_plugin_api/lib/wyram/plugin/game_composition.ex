@@ -1,6 +1,5 @@
 defmodule Wyram.Plugin.GameComposition do
   @moduledoc false
-  alias Wyram.Character.Profile
   alias Wyram.Game.Config
   alias Wyram.Plugin.{ContentCompiler, Diagnostic}
 
@@ -37,7 +36,6 @@ defmodule Wyram.Plugin.GameComposition do
     {:ok,
      Config.new!(%{
        palette: palette,
-       profile: player.data.profile || Profile.default(),
        models: models,
        characters: characters,
        worldgen: worldgen,

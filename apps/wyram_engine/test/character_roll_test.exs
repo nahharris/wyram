@@ -1,9 +1,11 @@
 defmodule Wyram.Engine.CharacterRollTest do
   use ExUnit.Case, async: true
-  alias Wyram.Character.{Input, Profile, State, Step}
+  alias Wyram.Ability.Roll
+  alias Wyram.Character.{Input, State, Step}
   alias Wyram.Engine.Native
+  alias Wyram.TestCreature
 
-  test "four relative directions travel the profile distance independently of facing" do
+  test "four relative directions travel the ability's distance independently of facing" do
     collision = terrain(fn {_, y, _} -> y < 0 end)
 
     for yaw <- [0.0, :math.pi() / 2],
@@ -89,7 +91,7 @@ defmodule Wyram.Engine.CharacterRollTest do
     assert elem(step(jumped, %{Input.idle() | jump: true}, collision).velocity, 1) > 0
     cancelled = step(active, %{Input.idle() | cancel_actions: true}, collision)
     assert cancelled.action == nil
-    disabled = initial(%{Profile.default() | roll_enabled: false})
+    disabled = initial(without: [Roll])
     assert step(disabled, pressed, collision).action == nil
     unknown = step(initial(), pressed, &Native.sweep_bodies([], &1))
     assert unknown.unavailable
@@ -99,7 +101,7 @@ defmodule Wyram.Engine.CharacterRollTest do
 
   test "custom distance and duration remain exact across render schedules" do
     collision = terrain(fn {_, y, _} -> y < 0 end)
-    body = initial(%{Profile.default() | roll_distance: 2.0, roll_duration: 0.4})
+    body = initial(with: [%Roll{distance: 2.0, duration: 0.4}])
     input = %{Input.idle() | rolling: true}
 
     replays =
@@ -123,8 +125,8 @@ defmodule Wyram.Engine.CharacterRollTest do
   defp ticks(body, count, input, collision),
     do: ticks(step(body, input, collision), count - 1, input, collision)
 
-  defp initial(profile \\ Profile.default()),
-    do: %{State.new(profile, {0.5, 0.0, 0.5}) | grounded: true}
+  defp initial(changes \\ []),
+    do: %{TestCreature.new({0.5, 0.0, 0.5}, changes) | grounded: true}
 
   defp step(body, input, collision) do
     {:ok, bodies} = Step.advance([{"player", body, input}], collision)

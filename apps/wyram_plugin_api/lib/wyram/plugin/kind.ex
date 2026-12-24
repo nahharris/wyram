@@ -6,7 +6,6 @@ defmodule Wyram.Plugin.Kind do
     block: "Blocks",
     biome: "Biomes",
     shaping: "Shaping",
-    profile: "Profiles",
     model: "Models",
     character: "Characters",
     worldgen: "WorldGen"
@@ -14,6 +13,15 @@ defmodule Wyram.Plugin.Kind do
 
   def kinds, do: Map.keys(@namespaces)
   def namespace(kind), do: Map.fetch!(@namespaces, kind)
+
+  @doc false
+  # What to tell the author of an old plugin.
+  def removed_profile do
+    "profiles no longer exist: declare the creature in defcharacter with :body and :abilities " <>
+      "(see \"Bodies and abilities\" in docs/plugins.md)"
+  end
+
+  def validate!(:profile, env), do: Entry.error!(env, removed_profile())
 
   def validate!(kind, env) do
     if kind in kinds(),

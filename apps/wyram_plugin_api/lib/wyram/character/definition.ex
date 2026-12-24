@@ -2,17 +2,16 @@ defmodule Wyram.Character.Definition do
   @moduledoc """
   Which creature a character is, how it looks and where it starts.
 
-  A creature is a `body` with `abilities`, in the order in which they run. A flat `profile` is the
-  older way to say the same.
+  A creature is a `body` with `abilities`, in the order in which they run.
   """
   alias Wyram.Ability
-  alias Wyram.Character.{Body, Profile}
+  alias Wyram.Ability.{Climb, Crawl, Jump, Roll, Slide, Sneak, Walk, WallSlide}
+  alias Wyram.Character.Body
 
   @max_abilities 16
 
   defstruct id: "player",
             model: "default",
-            profile: nil,
             body: nil,
             abilities: [],
             position: {0.5, 71.38, 0.5},
@@ -22,14 +21,35 @@ defmodule Wyram.Character.Definition do
   @type t :: %__MODULE__{
           id: String.t(),
           model: String.t(),
-          profile: Profile.t() | nil,
           body: Body.t() | nil,
           abilities: [Ability.settings()],
           position: {number(), number(), number()},
           yaw: number(),
           pitch: number()
         }
-  def player(profile, model \\ "default"), do: %__MODULE__{profile: profile, model: model}
+
+  @doc """
+  The player of a game that declares no creatures.
+
+  It has the standard body and every built-in ability except flying, all with their default settings.
+  """
+  @spec player(String.t()) :: t()
+  def player(model \\ "default") do
+    %__MODULE__{
+      model: model,
+      body: %Body{},
+      abilities: [
+        %Roll{},
+        %WallSlide{},
+        %Climb{},
+        %Jump{},
+        %Crawl{},
+        %Sneak{},
+        %Walk{},
+        %Slide{}
+      ]
+    }
+  end
 
   @spec valid?(term()) :: boolean()
   def valid?(definition), do: validate(definition) == :ok
@@ -45,15 +65,9 @@ defmodule Wyram.Character.Definition do
 
   def validate(_), do: {:error, "invalid character definition"}
 
-  defp validate_creature(%{profile: nil, body: body, abilities: abilities}) do
+  defp validate_creature(%{body: body, abilities: abilities}) do
     with :ok <- Body.validate(body), do: validate_abilities(abilities)
   end
-
-  defp validate_creature(%{profile: profile, body: nil, abilities: []}) do
-    with {:error, _} <- Profile.validate(profile), do: {:error, "invalid character profile"}
-  end
-
-  defp validate_creature(_), do: {:error, "a character has a profile or a body, not both"}
 
   defp validate_abilities(abilities)
        when is_list(abilities) and length(abilities) <= @max_abilities do

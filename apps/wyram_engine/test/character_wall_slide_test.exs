@@ -1,7 +1,9 @@
 defmodule Wyram.Engine.CharacterWallSlideTest do
   use ExUnit.Case, async: true
-  alias Wyram.Character.{Input, Profile, State, Step}
+  alias Wyram.Ability.WallSlide
+  alias Wyram.Character.{Input, Step}
   alias Wyram.Engine.Native
+  alias Wyram.TestCreature
 
   test "deliberate descending contact caps fall speed on each wall direction" do
     for {position, right, forward, axis, direction} <- [
@@ -15,7 +17,7 @@ defmodule Wyram.Engine.CharacterWallSlideTest do
           elem(cell, 1) < 0 or (wall?(elem(cell, axis), direction) and elem(cell, 1) < 6)
         end)
 
-      body = %{State.new(Profile.default(), position) | velocity: {0.0, -10.0, 0.0}}
+      body = %{TestCreature.new(position) | velocity: {0.0, -10.0, 0.0}}
       input = %{Input.idle() | sneaking: true, right: right, forward: forward}
       next = Enum.reduce(1..5, body, fn _, body -> step(body, input, collision) end)
       assert next.mode == :wall_slide
@@ -27,7 +29,7 @@ defmodule Wyram.Engine.CharacterWallSlideTest do
 
   test "removed wall, released pressure and released Shift restore ordinary falling" do
     collision = terrain(fn {x, y, _} -> y < 0 or (x >= 1 and y < 6) end)
-    body = %{State.new(Profile.default(), {0.72, 3.0, 0.5}) | velocity: {0.0, -10.0, 0.0}}
+    body = %{TestCreature.new({0.72, 3.0, 0.5}) | velocity: {0.0, -10.0, 0.0}}
     input = %{Input.idle() | sneaking: true, right: 1.0}
     active = step(body, input, collision)
 
@@ -45,11 +47,11 @@ defmodule Wyram.Engine.CharacterWallSlideTest do
   test "corners remain stable, landing exits, ascending contact does not activate, and capabilities apply" do
     collision = terrain(fn {x, y, z} -> y < 0 or ((x >= 1 or z >= 1) and y < 6) end)
 
-    falling = fn profile ->
-      %{State.new(profile, {0.72, 3.0, 0.72}) | velocity: {0.0, -10.0, 0.0}}
+    falling = fn changes ->
+      %{TestCreature.new({0.72, 3.0, 0.72}, changes) | velocity: {0.0, -10.0, 0.0}}
     end
 
-    body = falling.(Profile.default())
+    body = falling.([])
     input = %{Input.idle() | sneaking: true, right: 1.0, forward: -1.0}
     active = step(body, input, collision)
     assert active.mode == :wall_slide
@@ -59,9 +61,9 @@ defmodule Wyram.Engine.CharacterWallSlideTest do
     assert_in_delta elem(landed.position, 1), 0.0, 1.0e-8
     ascending = step(%{body | velocity: {0.0, 3.0, 0.0}}, input, collision)
     assert ascending.action == nil
-    disabled = falling.(%{Profile.default() | wall_slide_enabled: false})
+    disabled = falling.(without: [WallSlide])
     assert step(disabled, input, collision).action == nil
-    custom = falling.(%{Profile.default() | wall_slide_speed: 1.0})
+    custom = falling.(with: [%WallSlide{speed: 1.0}])
     assert elem(step(custom, input, collision).velocity, 1) == -1.0
     unknown = step(body, input, &Native.sweep_bodies([], &1))
     assert unknown.action == nil
@@ -71,7 +73,7 @@ defmodule Wyram.Engine.CharacterWallSlideTest do
 
   test "ceiling hits cancel ascent before deliberate descent can engage" do
     collision = terrain(fn {x, y, _} -> y < 0 or (x >= 1 and y < 6) or y == 4 end)
-    body = %{State.new(Profile.default(), {0.72, 3.0, 0.5}) | velocity: {0.0, 3.0, 0.0}}
+    body = %{TestCreature.new({0.72, 3.0, 0.5}) | velocity: {0.0, 3.0, 0.0}}
     input = %{Input.idle() | sneaking: true, right: 1.0}
     ceiling = step(body, input, collision)
     assert ceiling.action == nil

@@ -1,11 +1,13 @@
 defmodule Wyram.Engine.CharacterFeelTest do
   use ExUnit.Case, async: true
-  alias Wyram.Character.{Input, Profile, State, Step}
+  alias Wyram.Ability.{Crawl, Sneak}
+  alias Wyram.Character.{Input, State, Step}
   alias Wyram.Engine.Native
+  alias Wyram.TestCreature
 
   test "start and stop take a few fixed steps without a speed discontinuity" do
     ground = collision(0)
-    body = %{State.new(Profile.default(), {0.5, 0.0, 0.5}) | grounded: true}
+    body = %{TestCreature.new({0.5, 0.0, 0.5}) | grounded: true}
     walk = %{Input.idle() | right: 1.0}
     first = step(body, walk, ground)
     assert elem(first.velocity, 0) > 0 and elem(first.velocity, 0) < 2
@@ -16,13 +18,13 @@ defmodule Wyram.Engine.CharacterFeelTest do
     stopped = Enum.reduce(1..12, stopping, fn _, b -> step(b, Input.idle(), ground) end)
     assert_in_delta elem(stopped.velocity, 0), 0, 1.0e-8
     crawl = step(moving, %{walk | crawling: true, running: true}, ground)
-    assert abs(elem(crawl.velocity, 0)) <= Profile.default().crawl_speed
-    assert Profile.default().crawl_speed < Profile.default().sneak_speed / 2
+    assert abs(elem(crawl.velocity, 0)) <= %Crawl{}.speed
+    assert %Crawl{}.speed < %Sneak{}.speed / 2
   end
 
   test "jump has a brief windup, clears one block and returns within 600 milliseconds" do
     ground = collision(0)
-    body = %{State.new(Profile.default(), {0.5, 0.0, 0.5}) | grounded: true}
+    body = %{TestCreature.new({0.5, 0.0, 0.5}) | grounded: true}
     jump = %{Input.idle() | jump: true}
     first = step(body, jump, ground)
     assert first.grounded
@@ -43,7 +45,7 @@ defmodule Wyram.Engine.CharacterFeelTest do
   test "held Space climbs two and three blocks only after jumping into a nearby obstacle" do
     for height <- [2, 3] do
       ground = collision(height)
-      body = %{State.new(Profile.default(), {0.5, 0.0, 0.5}) | grounded: true}
+      body = %{TestCreature.new({0.5, 0.0, 0.5}) | grounded: true}
       input = %{Input.idle() | jump: true, right: 1.0}
 
       {landed, history} =
@@ -59,7 +61,7 @@ defmodule Wyram.Engine.CharacterFeelTest do
       assert Enum.count(history, &match?(%{kind: :climb, phase: :rise}, &1.action)) > 1
     end
 
-    body = %{State.new(Profile.default(), {0.5, 0.0, 0.5}) | grounded: true}
+    body = %{TestCreature.new({0.5, 0.0, 0.5}) | grounded: true}
     input = %{Input.idle() | jump: true, right: 1.0}
     history = Enum.scan(1..60, body, fn _, b -> step(b, input, collision(0)) end)
     refute Enum.any?(history, &(&1.mode == :climb))
@@ -69,7 +71,7 @@ defmodule Wyram.Engine.CharacterFeelTest do
 
   test "releasing Space or requesting crawl interrupts an assisted climb, and a roof rejects it" do
     wall = collision(3)
-    body = %{State.new(Profile.default(), {0.5, 0.0, 0.5}) | grounded: true}
+    body = %{TestCreature.new({0.5, 0.0, 0.5}) | grounded: true}
     jump = %{Input.idle() | jump: true, right: 1.0}
 
     active =

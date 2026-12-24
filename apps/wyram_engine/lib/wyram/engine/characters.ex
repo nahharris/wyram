@@ -1,7 +1,7 @@
 defmodule Wyram.Engine.Characters do
   @moduledoc "A shared fixed-step owner of dense character state and coalesced presentation snapshots."
   use GenServer
-  alias Wyram.Character.{Definition, Input, State, Step}
+  alias Wyram.Character.{Input, State, Step}
   alias Wyram.Engine.{ClientPort, Collision, Native, PluginManager, TickClock, World}
   @table :wyram_character_snapshots
 
@@ -159,13 +159,6 @@ defmodule Wyram.Engine.Characters do
   defp definitions(options) do
     case Keyword.fetch(options, :definitions) do
       {:ok, definitions} -> definitions
-      :error -> profile_definition(options)
-    end
-  end
-
-  defp profile_definition(options) do
-    case Keyword.fetch(options, :profile) do
-      {:ok, profile} -> [Definition.player(profile)]
       :error -> game_definitions()
     end
   end
