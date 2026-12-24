@@ -68,6 +68,8 @@ pub struct Hud {
     /// Hour of the day and the name of the chosen weather.
     pub sky: Option<(f32, String)>,
     pub wish: Option<Wish>,
+    /// Whether nothing is drawn over the world while playing.
+    hidden: bool,
     fps: Fps,
 }
 
@@ -102,6 +104,9 @@ impl Hud {
 
     /// Handles a key for the interface. Other keys belong to the game while playing.
     pub fn press(&mut self, key: KeyCode) {
+        if key == KeyCode::F1 && self.screen == Screen::Play {
+            self.hidden = !self.hidden;
+        }
         const DIGITS: [KeyCode; SLOTS] = [
             KeyCode::Digit1,
             KeyCode::Digit2,
@@ -130,6 +135,9 @@ impl Hud {
     pub fn draw(&mut self, ui: &mut Ui, seconds: Option<f32>) {
         if let Some(seconds) = seconds {
             self.fps.record(seconds);
+        }
+        if self.hidden && self.screen == Screen::Play {
+            return;
         }
         let screen = ui.ctx().content_rect();
         if self.screen != Screen::Play {
