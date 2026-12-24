@@ -1,7 +1,7 @@
 defmodule Wyram.Characters do
   @moduledoc false
   use Wyram.Plugin.Catalog, kind: :character
-  alias Wyram.Ability.{Crawl, Fly, Hang, Jump, Roll, Slide, Sneak, Walk, WallSlide}
+  alias Wyram.Ability.{Crawl, Fly, Hang, Jump, Roll, Scramble, Slide, Sneak, Walk, WallSlide}
   alias Wyram.Character.Body
   alias Wyram.{Models, Poses, Units}
 
@@ -13,7 +13,8 @@ defmodule Wyram.Characters do
         hang: Poses.Hang,
         hang_side: Poses.HangSide,
         pull_up: Poses.PullUp,
-        go_over: Poses.GoOver
+        go_over: Poses.GoOver,
+        scramble: Poses.Scramble
       },
       body: %Body{
         radius: Units.pixels(3),
@@ -28,6 +29,7 @@ defmodule Wyram.Characters do
         %Roll{},
         %WallSlide{},
         %Hang{},
+        %Scramble{},
         %Jump{},
         %Crawl{},
         %Sneak{},
