@@ -414,13 +414,86 @@ defmodule Wyram.Playground.CoursesTest do
     assert height >= 16
   end
 
+  test "a swing leads over the gap to the first island, and two in a row to the second" do
+    course = Playground.course("swing")
+    collision = terrain(course)
+    first = course |> swing("islands", {2.5, 24.0, -10.5}, collision) |> let_go(collision)
+    landed = until(first, forward(), collision, & &1.grounded)
+    assert {_, 10.0, z} = landed.position
+    assert z < -23 and z > -31
+    # Without a rope nobody gets there.
+    far =
+      until(body(course, "islands"), %{forward() | running: true}, collision, &below?(&1, 0.1))
+
+    assert elem(far.position, 2) > -10
+
+    # The second hook flies while the creature does.
+    edge = %{landed | position: {2.5, 10.0, -29.5}}
+    flying = edge |> swing({2.5, 24.0, -41.5}, collision) |> let_go(collision)
+    shot = flying |> swing({2.5, 24.0, -61.5}, collision) |> let_go(collision)
+    assert {_, 10.0, z} = until(shot, forward(), collision, & &1.grounded).position
+    assert z < -73 and z > -87
+  end
+
+  test "a swing goes through the pool, and a leap out of it begins another one" do
+    course = Playground.course("swing")
+    pool = liquid(course)
+    body = swing(TestCreature.new(Course.start(course, "pool")), {14.5, 12.0, -11.5}, pool)
+    wet = until(body, forward(1), pool, &match?(%{action: %{kind: :swim}}, &1))
+    assert rope(wet).state == :attached
+    # A leap needs way from below.
+    deep = steps(wet, %{forward(1) | running: true, pitch: -1.3}, 50, pool)
+    leap = %{forward(1) | jump: true, running: true, pitch: 0.9}
+    assert until(deep, leap, pool, &(&1.mode == :swing and elem(&1.position, 1) > 0.0))
+  end
+
+  test "a trampoline throws a swing back, with its rope through a plate" do
+    course = Playground.course("swing")
+    collision = terrain(course, %{"wyram:trampoline" => %Surface{bounciness: 0.75}})
+    body = swing(body(course, "trampoline"), {26.5, 20.0, -11.5}, collision)
+    beyond = until(body, forward(1), collision, &(elem(&1.position, 2) < -18.0))
+    assert %{state: :attached, hook: {_, 20.0, _}} = rope(beyond)
+    back = until(beyond, forward(1), collision, &(elem(&1.velocity, 2) > 3.0))
+    assert back.transition == :bounce
+  end
+
+  # Shoots at a place, and walks off the edge until it swings.
+  defp swing(course, start, place, collision),
+    do: swing(body(course, start), place, collision)
+
+  defp swing(body, place, collision) do
+    shoot = %{toward(body, place) | forward: 0.0, hook_request: 1 + hooks(body)}
+    held = until(body, shoot, collision, &(rope(&1).state == :attached), 40)
+    until(held, forward(shoot.hook_request), collision, &(&1.mode == :swing))
+  end
+
+  # Lets go on the way up, once the hook is well behind.
+  defp let_go(body, collision) do
+    {_, _, hook} = rope(body).hook
+    swing = forward(hooks(body))
+    up = until(body, swing, collision, &(elem(&1.position, 2) < hook - 0.55 * rope(&1).length))
+    step(up, %{swing | jump: true}, collision)
+  end
+
+  defp hooks(%{abilities: abilities}) do
+    [requests] = for %{ability: Hook, state: %{request: requests}} <- abilities, do: requests
+    requests
+  end
+
+  defp forward(hooks \\ 0), do: %{Input.idle() | forward: 1.0, hook_request: hooks}
+  defp below?(%{position: {_, y, _}}, height), do: y < height
+
+  defp rope(%{abilities: abilities}) do
+    [rope] = for %{shown: {:rope, rope}} <- abilities, do: rope
+    rope
+  end
+
   # Where the rope is once a hook had time to fly as far as it goes.
   defp shoot(course, start, pitch, collision) do
     shoot = %{Input.idle() | hook_request: 1, pitch: pitch}
     body = %{TestCreature.new(Course.start(course, start), with: [%Hook{}]) | grounded: true}
     shot = steps(body, shoot, 60, collision)
-    [rope] = for %{shown: {:rope, rope}} <- shot.abilities, do: rope
-    rope
+    rope(shot)
   end
 
   # Swims with the look at a place.
