@@ -16,6 +16,19 @@ Liquid surfaces merge like solid ones where their heights allow it, and are comp
 
 Outbound IPC tests gate a writer to prove queue admission completes while I/O is blocked, enforce the edit capacity plus reserved latest pose, decode framed packets to check edit order and pose coalescing, and reject submissions after a single failure notification. Windows-only tests exercise real delayed and closed anonymous pipes. The matched slow-receiver benchmark is opt-in via `mise run bench:outbound`; CI runs correctness tests without timing thresholds. See [the design](outbound-ipc.md) for disconnect and shutdown delivery limits.
 
+## Animation coverage
+
+Client tests animate the two shipped dwarves and check the vertices that would be drawn: feet on the ground don't slide in any direction, knees and elbows bend, low postures fit under their ceilings, changing between any two moves never jumps, and bodies without some roles still work. They read `native/crates/wyram_client/src/fixtures/dwarves.json`. The Wyram smoke test fails if that file differs from the models of the plugin. After changing a model, run it and copy `.tools/character-models.json` over the fixture.
+
+To look at the animations, draw them without a window:
+
+```powershell
+$env:WYRAM_POSE_OUTPUT = "$PWD\.tools\poses\after"
+mise exec -- cargo test --manifest-path native/Cargo.toml -p wyram_client -- --ignored draw_every_animation
+```
+
+This writes one PNG for each model and animation, with frames from left to right, from the side and from a corner. The layout is always the same, so pictures drawn before and after a change can be compared one by one. `WYRAM_POSE_MODELS` draws the models of another JSON file. Add new animations to the list in `native/crates/wyram_client/src/pose_sheets.rs`.
+
 ## Playground coverage
 
 Movement tests can walk the same courses as a player. `Wyram.Playground.course/1` returns a course and `Wyram.Playground.Course.terrain/2` turns it into chunks for the native collision; see [the playground](playground.md#add-a-course). Engine tests check that each start is a free place to stand, that each course has the shape it promises, and that a reset restores the original. `scripts/test-playground.ps1` runs the real launcher three times and checks that edits stay, that a reset removes them, and that normal game data is unchanged.
