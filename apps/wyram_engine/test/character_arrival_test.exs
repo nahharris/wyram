@@ -121,6 +121,39 @@ defmodule Wyram.Engine.CharacterArrivalTest do
     defp fails?(turn, phase), do: turn.settings.fails_in == phase
   end
 
+  # Holds on wherever the creature arrives.
+  defmodule Grab do
+    use Wyram.Ability
+
+    @impl true
+    def arrive(turn), do: Turn.start(turn, :hang)
+  end
+
+  # Pulls the creature aside once it moves along z.
+  defmodule Pull do
+    use Wyram.Ability
+
+    @impl true
+    def arrive(%{arrival: %{position: {x, y, z}}} = turn),
+      do: if(z > 0.51, do: Turn.redirect(turn, {x + 0.2, y, 0.5}), else: turn)
+  end
+
+  # Moves right as an action, which it ends when it reaches x = 0.55.
+  defmodule Approach do
+    use Wyram.Ability
+
+    @impl true
+    def update(turn), do: if(turn.contact == nil, do: Turn.start(turn, :approach), else: turn)
+
+    @impl true
+    def move(turn), do: Turn.move(turn, velocity: {5.0, 0.0, 0.0})
+
+    @impl true
+    def arrive(%{arrival: %{position: {x, y, z}}} = turn) do
+      if x > 0.56, do: turn |> Turn.stop() |> Turn.redirect({0.55, y, z}), else: turn
+    end
+  end
+
   defmodule Broken do
     use Wyram.Ability,
       settings: [
@@ -243,6 +276,40 @@ defmodule Wyram.Engine.CharacterArrivalTest do
       input = %{Input.idle() | sneaking: true, rolling: true}
       dashing = advance(creature([%Careful{}, %Dash{}]), input, platform, 20)
       assert elem(dashing.position, 0) > 4.0
+    end
+  end
+
+  describe "an action that changes at the arrival" do
+    test "counts when every ability accepts the place" do
+      grabbing = advance(creature([%Grab{}, %Careful{}, %Walk{}]), Input.idle(), ground())
+      assert grabbing.action.kind == :hang
+    end
+
+    test "doesn't count when a correction follows, and can't get past a guard" do
+      # The first place has ground below it, and the one that Pull wants has not.
+      input = %{Input.idle() | sneaking: true}
+
+      for abilities <- [[%Careful{}, %Pull{}, %Grab{}], [%Grab{}, %Pull{}, %Careful{}]] do
+        edge = %{creature(abilities) | position: {1.25, 0.0, 0.5}, velocity: {0.0, 0.0, 5.0}}
+        held = advance(edge, input, ledge())
+        assert held.position == edge.position, inspect(abilities)
+        assert held.grounded
+        assert held.action == nil
+      end
+    end
+
+    test "doesn't hide the place from the guards behind it, and doesn't count when they refuse" do
+      input = %{Input.idle() | sneaking: true}
+      edge = %{creature([%Grab{}, %Careful{}]) | position: {1.25, 0.0, 0.5}}
+      held = advance(%{edge | velocity: {5.0, 0.0, 0.0}}, input, ledge())
+      assert held.position == edge.position
+      assert held.action == nil
+    end
+
+    test "goes on when the place it ended at was corrected" do
+      near = advance(creature([%Approach{}]), Input.idle(), ground())
+      assert_in_delta elem(near.position, 0), 0.55, 1.0e-9
+      assert near.action.kind == :approach
     end
   end
 

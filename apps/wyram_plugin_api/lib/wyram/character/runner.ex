@@ -163,7 +163,8 @@ defmodule Wyram.Character.Runner do
     do: not contact.unavailable and Enum.any?(creature.abilities, &is_map_key(&1.calls, :arrive))
 
   # Says whether the abilities `:keep` the arrival, want to `:stay` where the creature was, or have
-  # to look `:again` after the sweep that is returned.
+  # to look `:again` after the sweep that is returned. Only a place they keep can start or end an
+  # action.
   def arrive(creature, input, arrival, {from, by, radius, height} = sweep, answers) do
     turn = %{turn(creature, input) | arrival: arrival}
 
@@ -186,13 +187,14 @@ defmodule Wyram.Character.Runner do
         {:keep, next}
 
       turn.destination == :stay ->
-        {:stay, next}
+        {:stay, %{next | action: creature.action}}
 
       true ->
         {velocity, by} =
           Motion.redirect(next.velocity, by, from, turn.destination, arrival, next.body, @dt)
 
-        {:again, %{next | velocity: velocity}, {from, by, radius, height}}
+        {:again, %{next | action: creature.action, velocity: velocity},
+         {from, by, radius, height}}
     end
   end
 
@@ -310,8 +312,10 @@ defmodule Wyram.Character.Runner do
   defp runs?(%{failed: true}, _turn, _run), do: false
   defp runs?(entry, _turn, {phase, :all, _, _}), do: is_map_key(entry.calls, phase)
 
+  # An action that starts in move/1 takes the motion over. One that starts in arrive/1 doesn't hide
+  # the place from the others.
   defp runs?(entry, turn, {phase, nil, _, _}),
-    do: turn.action == nil and is_map_key(entry.calls, phase)
+    do: (turn.action == nil or phase == :arrive) and is_map_key(entry.calls, phase)
 
   defp runs?(entry, _turn, {phase, owner, _, _}),
     do: entry.ability == owner and is_map_key(entry.calls, phase)
