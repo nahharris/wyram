@@ -14,10 +14,13 @@ defmodule Wyram.Engine.ClientPort do
     Paths,
     PlayerEdit,
     PluginManager,
+    Sky,
     World
   }
 
   @chunk_side 16
+  # The client fills in what happens between two messages.
+  @sky_every 1_000
 
   def start_link(_), do: GenServer.start_link(__MODULE__, [], name: __MODULE__)
 
@@ -75,7 +78,16 @@ defmodule Wyram.Engine.ClientPort do
 
     Characters.connect()
     player = Enum.find(Characters.latest(), &(&1.id == "player"))
-    {:noreply, stream(state, center(player))}
+    send(self(), :sky)
+    {:noreply, stream(%{state | player: player}, center(player))}
+  end
+
+  def handle_info(:sky, %{port: nil} = state), do: {:noreply, state}
+
+  def handle_info(:sky, state) do
+    send_sky(state)
+    Process.send_after(self(), :sky, @sky_every)
+    {:noreply, state}
   end
 
   def handle_info({:stream_batch, ref}, %{stream_ref: ref, port: port} = state)
@@ -257,7 +269,22 @@ defmodule Wyram.Engine.ClientPort do
     state
   end
 
+  defp handle_packet(%{"type" => "pass_time", "hours" => hours}, state) do
+    if Sky.pass(hours) == :ok, do: send_sky(state)
+    state
+  end
+
+  defp handle_packet(%{"type" => "set_weather", "weather" => name}, state) do
+    if Sky.set_weather(name) == :ok, do: send_sky(state)
+    state
+  end
+
   defp handle_packet(_, state), do: state
+
+  defp send_sky(%{player: player} = state) do
+    place = if player, do: {player.x, player.z}, else: {0, 0}
+    send_packet(state.port, place |> Sky.at() |> Map.put(:type, "sky"))
+  end
 
   defp initial_state(port) do
     watch =

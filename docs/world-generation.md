@@ -76,6 +76,19 @@ Each field has scale in blocks, octave count and a salt. Six required field name
 
 Feature kinds are trees, boulders and crystal spires. Their block and accent materials remain logical plugin references. Placement has spacing, density, size, salt and a ground/island domain. Radius is bounded to 16 blocks and height to 64. Each grid anchor evaluates in global coordinates; adjacent chunks recompute all anchors whose footprints touch them. This supports large trees crossing chunk and region boundaries without depending on generation order. Biomes sort by ID, features sort by salt, and overlaps use that stable priority. A salt must be unique within its biome. Features fill empty cells and do not overwrite terrain or ocean sources. `support_depth` defaults to **0**, which preserves gaps and overhangs (for fallen logs and other intentionally suspended features). A positive value up to 64 extends only the base footprint downward with the feature's block material: tree trunks, rock bases or crystal bases, never canopies. Supports stop at the local terrain or island surface, preserving caves below it. Unsupported footprint columns beyond the configured depth, or beyond an island edge, are trimmed rather than left floating. The expanded vertical footprint participates in chunk overlap, so support fill is independent of chunk generation order. Wyram opts its living trees and boulders into support fill.
 
+### Weather
+
+`weather: Wyram.WorldGen.Weather.new!(%{...})` tells what the sky above a biome does. All values lie between 0 and 1:
+
+| Field | Default | Meaning |
+| --- | ---: | --- |
+| `clouds` | 0.35 | share of the sky they cover while it is dry |
+| `rain` | 0.2 | share of the time with rain |
+| `storms` | 0.3 | share of the rain that comes with lightning |
+| `fog` | 0.15 | share of the time with fog |
+
+Weather comes in spells of four hours, which last four minutes, and each one takes a minute to become the next. It is a function of the seed and the time, so nothing but the time is saved. All biomes use the same draws: a spell that brings rain to a dry biome also brings it to every wetter one, and near borders the weather of the neighbors mixes. Like other settings, the weather of a saved world stays as it was; worlds saved before it existed use the defaults. It changes only how the world looks.
+
 ### Structures
 
 A biome's `structures` are landmarks too large for features, up to 512 blocks across. A structure is a list of rounded parts, given in blocks relative to its anchor on the ground:

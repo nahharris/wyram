@@ -143,6 +143,33 @@ defmodule Wyram.Engine.WorldSave do
     RegionSave.write_atomic(metadata_path(directory), Jason.encode!(payload))
   end
 
+  @doc "Saves how many seconds have passed in the world, once the world itself is saved."
+  @spec write_time(Path.t(), number()) :: :ok | {:error, atom()}
+  def write_time(directory, time) do
+    if File.exists?(metadata_path(directory)),
+      do: RegionSave.write_atomic(time_path(directory), Jason.encode!(%{format: 1, time: time})),
+      else: :ok
+  end
+
+  @doc "The saved time, or nil to start with the first morning."
+  @spec read_time(Path.t()) :: number() | nil
+  def read_time(directory) do
+    path = time_path(directory)
+
+    with {:ok, bytes} <- File.read(path),
+         {:ok, %{"format" => 1, "time" => time}} when is_number(time) and time >= 0 <-
+           Jason.decode(bytes) do
+      time
+    else
+      {:error, :enoent} ->
+        nil
+
+      _ ->
+        Logger.warning("The time in #{path} cannot be read, so the day starts again.")
+        nil
+    end
+  end
+
   defp read(directory) do
     path = metadata_path(directory)
 
@@ -198,6 +225,7 @@ defmodule Wyram.Engine.WorldSave do
 
   defp valid_seed?(seed), do: is_integer(seed) and seed in 0..@max_seed
   defp metadata_path(directory), do: Path.join(directory, "world.json")
+  defp time_path(directory), do: Path.join(directory, "time.json")
 
   # Before format 3 the only world was one file, identified by a hash of its settings.
   defp import_single_file(root, "default", build) do

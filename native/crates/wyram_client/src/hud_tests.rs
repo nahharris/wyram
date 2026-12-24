@@ -173,6 +173,24 @@ fn sliders_change_the_view_distance() {
 }
 
 #[test]
+fn the_menu_passes_time_and_chooses_the_weather() {
+    let mut player = Player::new(Settings::default());
+    player.hud.screen = Screen::Menu;
+    assert!(!player.texts().iter().any(|text| text.contains("Time")));
+    player.hud.sky = Some((18.51, "changing".to_owned()));
+    let time = player.find("Time: 18:30");
+    player.click(time, PointerButton::Primary);
+    assert_eq!(player.hud.wish.take(), Some(Wish::Hours(3.0)));
+    let weather = player.find("Weather: changing");
+    player.click(weather, PointerButton::Primary);
+    assert_eq!(player.hud.wish.take(), Some(Wish::Weather("clear")));
+    player.hud.sky = Some((0.0, "storm".to_owned()));
+    let weather = player.find("Weather: storm");
+    player.click(weather, PointerButton::Primary);
+    assert_eq!(player.hud.wish.take(), Some(Wish::Weather("changing")));
+}
+
+#[test]
 fn frames_can_be_limited_or_set_free() {
     let mut player = Player::new(Settings::default());
     player.hud.screen = Screen::Settings;

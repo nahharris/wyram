@@ -3,7 +3,7 @@ defmodule Wyram.WorldGenConfigTest do
   alias Wyram.Block.Ref
   alias Wyram.Game.Config
 
-  alias Wyram.WorldGen.{Biome, Feature, Field, Part, Structure}
+  alias Wyram.WorldGen.{Biome, Feature, Field, Part, Structure, Weather}
   alias Wyram.WorldGen.Config, as: WorldGenConfig
 
   test "legacy games explicitly opt out of the world generator" do
@@ -55,6 +55,18 @@ defmodule Wyram.WorldGenConfigTest do
              Biome.validate(%{biome | climate: %{humidity: 0.5}})
 
     assert length(WorldGenConfig.references(config)) == 4
+  end
+
+  test "each biome may choose its own weather within bounds" do
+    [biome] = generator().biomes
+    assert biome.weather == %Weather{}
+    assert :ok = Biome.validate(%{biome | weather: Weather.new!(%{rain: 1, fog: 0})})
+
+    for bad <- [%{rain: 1.1}, %{clouds: -0.1}, %{storms: nil}, %{fog: "thick"}],
+        do: assert_raise(ArgumentError, fn -> Weather.new!(bad) end)
+
+    assert {:error, :invalid_worldgen} = Biome.validate(%{biome | weather: nil})
+    assert {:error, :invalid_worldgen} = Biome.validate(%{biome | weather: %{rain: 0.5}})
   end
 
   test "feature ground support is optional and bounded" do

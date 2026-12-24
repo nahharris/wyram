@@ -54,6 +54,18 @@ defmodule Wyram.Engine.ControlTest do
     assert %{"ok" => false, "error" => "client_unavailable"} =
              request(endpoint, %{"op" => "teleport", "x" => 0, "y" => 80, "z" => 0})
 
+    assert %{"ok" => true} = request(endpoint, %{"op" => "set_sky", "hour" => 18.5})
+    assert %{"ok" => true} = request(endpoint, %{"op" => "set_sky", "weather" => "rain"})
+
+    assert %{"sky" => %{"weather" => "rain", "hour" => hour}} =
+             request(endpoint, %{"op" => "status"})
+
+    assert_in_delta hour, 18.5, 0.1
+    assert %{"ok" => true} = request(endpoint, %{"op" => "set_sky", "weather" => "changing"})
+
+    for bad <- [%{}, %{"hour" => 24}, %{"hour" => "noon"}, %{"weather" => "frogs"}],
+        do: assert(%{"ok" => false} = request(endpoint, Map.put(bad, "op", "set_sky")))
+
     assert Process.alive?(pid)
   end
 

@@ -2,7 +2,7 @@ defmodule Wyram.Engine.Control do
   @moduledoc "Opt-in loopback JSON command socket for local automation."
   use GenServer
 
-  alias Wyram.Engine.{ClientPort, PluginManager, World}
+  alias Wyram.Engine.{ClientPort, PluginManager, Sky, World}
 
   @max_radius 3
   @coordinate_limit 2_147_483_647
@@ -79,6 +79,7 @@ defmodule Wyram.Engine.Control do
       ok: true,
       client_connected: client.connected,
       player: client.player,
+      sky: Sky.at(place(client.player)),
       plugins: PluginManager.plugin_versions(),
       blocks: PluginManager.blocks(),
       regions: Registry.count(Wyram.Engine.RegionRegistry),
@@ -127,7 +128,18 @@ defmodule Wyram.Engine.Control do
     end
   end
 
+  defp dispatch(%{"op" => "set_sky", "hour" => hour}), do: hour |> Sky.set_hour() |> done()
+
+  defp dispatch(%{"op" => "set_sky", "weather" => name}),
+    do: name |> Sky.set_weather() |> done()
+
   defp dispatch(_), do: error("invalid_request")
+
+  defp done(:ok), do: %{ok: true}
+  defp done({:error, reason}), do: error(Atom.to_string(reason))
+
+  defp place(nil), do: {0, 0}
+  defp place(%{x: x, z: z}), do: {x, z}
 
   defp inspect_blocks([cx, cy, cz], radius) do
     positions =

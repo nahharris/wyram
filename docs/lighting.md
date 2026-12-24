@@ -22,17 +22,50 @@ The map from above tells how much of the sky a place sees: the shader looks at 1
 
 ## Surfaces
 
-`light.wgsl` adds up three parts and multiplies them with the color from `paint.wgsl`: the sun, the light of the sky and the ground as far as the place sees the sky, and a little light that reaches every place. Emissive blocks ignore all of them and are brighter than white. They do not light their surroundings yet.
+`light.wgsl` adds up three parts and multiplies them with the color from `paint.wgsl`: the sun or the moon, the light of the sky and the ground as far as the place sees the sky, and a little light that reaches every place. Emissive blocks ignore all of them and are brighter than white. They do not light their surroundings yet.
 
-`Mood` in `light.rs` holds all colors and the direction of the sun, which do not change yet.
+The top of a clear liquid mirrors the sky more the flatter one looks at it. The ripples are 4 by 4 squares per block and calm down with distance.
+
+## Sky
+
+The engine owns the time and the weather; see [world generation](world-generation.md#weather) for how biomes choose it. An hour of the game lasts a minute. `Wyram.Engine.Sky` holds the time and saves it in `time.json` beside a world that has edits. The client gets the hour, the weather and the speed of time once a second.
+
+`sky.rs` keeps both moving in between. Small differences to the engine's clock disappear unnoticed, and skipped time sweeps forward. From the hour and the clouds it makes a `Mood`: all colors of the light and the sky, the directions of the sun and the moon, and how much the eye adapts to the dark. The light that casts shadows turns in steps of 0.2 degrees, because each step draws every shadow map again.
+
+`sky.wgsl` draws stars, a square sun and moon, and clouds wherever nothing else is. The clouds lie in a plane at Y=420, drift, and shade the land and the islands below them. Distant terrain fades into the color of the air behind it.
+
+The pause menu shows the time and the weather. A click lets three hours pass, or takes the next weather and keeps it until the game ends. The [control socket](automation.md) can do the same.
+
+## Fog
+
+`fog.wgsl` runs once the world is drawn, because both of its jobs only need to know how far away each pixel is. It works at half the size of the picture.
+
+- **Fog.** It walks 24 steps along each line of sight, up to 420 blocks, and asks the shadow maps at every step whether the sun and the sky reach that place. This gives shafts of light between trees and keeps fog in caves dark. Fog lies low and drifts in wisps. Every biome has a little of it, which grows at dawn and in the rain.
+- **Shade in corners.** Twelve tries around each surface tell how much stands close to it. This stops at 160 blocks.
+
+The film scales both up again. It only mixes values from about the same distance, so that fog does not leak over edges.
+
+## Rain and lightning
+
+`rain.wgsl` moves 6,000 drops and 1,500 splashes without any data from the processor. The drops fill a box of 36 blocks around the eye. The map from above says what is under a roof and how high the ground is, so rain stays out of caves and houses. Wet ground is darker and mirrors some of the sky.
+
+In a storm, lightning may strike every 8 seconds. The bolt appears in the sky, and its light reaches the clouds, the fog and everything that sees the sky. The flash is adjusted to how much the eye has adapted, so that it does not blind at night.
 
 ## Film
 
-The world is drawn into a picture that can hold light brighter than white. `film.rs` turns it into screen colors before the interface is drawn.
+The world is drawn into a picture that can hold light brighter than white. `film.rs` turns it into screen colors before the interface is drawn. At night it exposes longer and takes some color out, as eyes do.
 
 ## Cost
 
-`gpu_render_ms` covers the shadow maps, the world and the film. With three rings at 2240 by 1260 on an RTX 4050 laptop, a frame went from about 0.4 to 2.2 ms on the graphics card, and preparing it from about 0.8 to 1.6 ms on the processor. The card lowers its clock when it has little to do, which doubles such numbers, so compare only captures taken in the same way.
+`gpu_render_ms` covers the shadow maps, the world, the fog, the rain and the film. Measured with three rings at 2240 by 1260 on an RTX 4050 laptop:
+
+| | Frame | Graphics card |
+| --- | ---: | ---: |
+| Clear, no limit | 4.7 ms | 4.9 ms |
+| Storm, no limit | 5.4 ms | 5.2 ms |
+| Either, following a 120 Hz screen | 8.3 ms | 4.3 ms |
+
+The card lowers its clock when it has little to do, which can double such numbers, so compare only captures taken in the same way. A window behind others always follows the screen, even without a limit, so keep it in front while measuring.
 
 ## Tests
 

@@ -1,6 +1,6 @@
 defmodule Wyram.WorldGen.Biome do
   @moduledoc "Public biome data, used by defbiome declarations and game builders. Elevation blends between climate centers; each column takes the materials, features and structures of one biome."
-  alias Wyram.WorldGen.{Feature, Schema, Structure}
+  alias Wyram.WorldGen.{Feature, Schema, Structure, Weather}
   @axes [:temperature, :humidity, :continentalness, :erosion, :elevation, :tectonics]
   defstruct id: nil,
             climate: Map.new(@axes, &{&1, 0.5}),
@@ -10,7 +10,8 @@ defmodule Wyram.WorldGen.Biome do
             water: nil,
             elevation_offset: 0,
             features: [],
-            structures: []
+            structures: [],
+            weather: %Weather{}
 
   def axes, do: @axes
 
@@ -31,10 +32,14 @@ defmodule Wyram.WorldGen.Biome do
       Schema.complete?(value, __MODULE__) and is_binary(value.id) and
         byte_size(value.id) in 1..64 and String.valid?(value.id) and valid_climate?(value.climate) and
         valid_materials?(value) and
-        Schema.integer?(value.elevation_offset, -64, 64) and
-        valid_features?(value.features) and valid_structures?(value.structures)
+        Schema.integer?(value.elevation_offset, -64, 64) and valid_content?(value)
     )
   end
+
+  defp valid_content?(value),
+    do:
+      valid_features?(value.features) and valid_structures?(value.structures) and
+        Weather.validate(value.weather) == :ok
 
   def references(value),
     do:

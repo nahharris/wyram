@@ -129,6 +129,7 @@ fn shaders_are_valid_without_a_graphics_card() {
     let lit = |source| {
         [
             include_str!("paint.wgsl"),
+            include_str!("sky.wgsl"),
             include_str!("light.wgsl"),
             source,
         ]
@@ -137,6 +138,9 @@ fn shaders_are_valid_without_a_graphics_card() {
     for source in [
         lit(include_str!("shader.wgsl")),
         lit(include_str!("distant/far.wgsl")),
+        lit(include_str!("backdrop.wgsl")),
+        lit(include_str!("rain.wgsl")),
+        lit(include_str!("fog.wgsl")),
         include_str!("shadow.wgsl").to_owned(),
         include_str!("film.wgsl").to_owned(),
     ] {

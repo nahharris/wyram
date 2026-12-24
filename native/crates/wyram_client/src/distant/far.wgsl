@@ -2,8 +2,8 @@ struct View {
   view_projection: mat4x4<f32>,
   // Eye position, then the distance where fog starts.
   eye: vec4<f32>,
-  // Sky color, then the distance where fog hides everything.
-  sky: vec4<f32>,
+  // The distance where fog hides everything.
+  end: vec4<f32>,
 }
 @group(0) @binding(0) var<uniform> view: View;
 // The terrain that owns each chunk column, repeating every 512 columns.
@@ -35,8 +35,10 @@ fn hidden(place: vec2<f32>, ring: u32) -> bool {
 }
 
 fn fogged(color: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
-  let distance = length(world.xz - view.eye.xz);
-  return mix(color, view.sky.rgb, smoothstep(view.eye.w, view.sky.w, distance));
+  let away = world - view.eye.xyz;
+  let hidden = smoothstep(view.eye.w, view.end.x, length(away.xz));
+  if hidden == 0.0 { return color; }
+  return mix(color, air(normalize(away)), hidden);
 }
 
 @fragment fn fs_solid(input: Output) -> @location(0) vec4<f32> {

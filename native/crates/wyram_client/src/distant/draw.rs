@@ -136,7 +136,8 @@ impl Renderer {
                 },
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: wgpu::TextureFormat::Depth32Float,
-                    depth_write_enabled: Some(!liquid),
+                    // Fog needs to know where the surface of the water is.
+                    depth_write_enabled: Some(true),
                     depth_compare: Some(crate::DEPTH_COMPARE),
                     stencil: Default::default(),
                     bias: Default::default(),
@@ -224,12 +225,11 @@ impl Renderer {
         matrix: Mat4,
         eye: Vec3,
         [start, end]: [f32; 2],
-        sky: Vec3,
     ) -> bool {
         let mut view = [0.0; 24];
         view[..16].copy_from_slice(&matrix.to_cols_array());
         view[16..20].copy_from_slice(&eye.extend(start).to_array());
-        view[20..24].copy_from_slice(&sky.extend(end).to_array());
+        view[20..24].copy_from_slice(&[end, 0.0, 0.0, 0.0]);
         queue.write_buffer(&self.view, 0, bytemuck::cast_slice(&view));
         let Some((rows, owners)) = coverage.take_changes() else {
             return false;

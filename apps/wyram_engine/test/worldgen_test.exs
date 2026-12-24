@@ -2,7 +2,7 @@ defmodule Wyram.Engine.WorldGenTest do
   use ExUnit.Case, async: true
   alias Wyram.Block.Ref
   alias Wyram.Engine.{Native, WorldGenerator}
-  alias Wyram.WorldGen.{Biome, Config, Part, Structure}
+  alias Wyram.WorldGen.{Biome, Config, Part, Structure, Weather}
 
   test "shared native generation preserves seed, datum, finite height and block handles" do
     config = config()
@@ -54,6 +54,26 @@ defmodule Wyram.Engine.WorldGenTest do
     at = {Integer.mod(x, 16), Integer.mod(y + 20, 16), Integer.mod(z, 16)}
     assert {:ok, [9]} = Native.read_blocks(chunk, [at])
     assert {:error, _} = Native.structure_anchors(context.resource, {0, 0}, {100_000, 0})
+  end
+
+  test "a world keeps the weather of its biomes and older worlds get the usual one" do
+    blocks = %{"game:stone" => 42, "game:water" => 17}
+    config = config()
+    dry = Weather.new!(%{rain: 0, clouds: 0.1, storms: 1, fog: 0.5})
+    dry_config = %{config | biomes: Enum.map(config.biomes, &%{&1 | weather: dry})}
+    described = WorldGenerator.describe(dry_config, nil, blocks)
+    {:ok, context} = WorldGenerator.open(described, 5)
+    assert context.weather == [%{clouds: 0.1, rain: 0.0, storms: 1.0, fog: 0.5}]
+
+    old =
+      update_in(described.settings.biomes, fn biomes ->
+        Enum.map(biomes, &Map.delete(&1, :weather))
+      end)
+
+    usual = Map.from_struct(%Weather{})
+    assert {:ok, %{weather: [^usual]}} = WorldGenerator.open(old, 5)
+    layers = WorldGenerator.describe(nil, [1, 2, 3], blocks)
+    assert {:ok, %{weather: [^usual]}} = WorldGenerator.open(layers, 5)
   end
 
   test "worlds saved before borders and structures existed keep their terrain" do

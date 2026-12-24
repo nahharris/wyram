@@ -183,7 +183,6 @@ impl Distant {
         queue: &wgpu::Queue,
         matrix: Mat4,
         eye: Vec3,
-        sky: Vec3,
         stats: &mut FrameSample,
     ) -> bool {
         let start = Instant::now();
@@ -200,7 +199,7 @@ impl Distant {
         let fog = self.fog(eye);
         let changed = self
             .renderer
-            .prepare(queue, &mut self.coverage, matrix, eye, fog, sky);
+            .prepare(queue, &mut self.coverage, matrix, eye, fog);
         stats.distant_tiles = self.renderer.len();
         stats.distant_bytes = self.renderer.bytes;
         stats.distant_cpu_ms = start.elapsed().as_secs_f64() * 1000.0;
