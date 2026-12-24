@@ -481,6 +481,53 @@ defmodule Wyram.Playground.CoursesTest do
     assert back.transition == :bounce
   end
 
+  test "a reel leads from the ground over the edge of a cliff of 24 blocks" do
+    course = Playground.course("reel")
+    collision = terrain(course)
+    held = hooked(course, "cliff", {2.5, 23.7, 0.0}, collision)
+    up = %{forward(1) | reeling: true}
+    hanging = until(held, up, collision, &match?(%{kind: :hang, phase: :hold}, &1.action), 200)
+    top = until(hanging, %{up | jump: true}, collision, & &1.grounded, 60)
+    assert {_, 24.0, z} = top.position
+    assert z < 0.3
+  end
+
+  test "a reel ends right below a roof, at the hook" do
+    course = Playground.course("reel")
+    collision = terrain(course)
+    below = hooked(course, "roof", {14.5, 20.0, -3.5}, collision)
+    resting = steps(below, %{forward(1) | forward: 0.0, reeling: true}, 300, collision)
+    assert {_, y, z} = resting.position
+    assert_in_delta y, 20.0 - 1.8, 0.01
+    assert_in_delta z, -3.5, 0.05
+  end
+
+  test "a swing gets onto a high wall only when it is reeled in" do
+    course = Playground.course("reel")
+    collision = terrain(course)
+    swinging = swing(course, "swing", {26.5, 26.0, -13.5}, collision)
+    lowest = until(swinging, forward(1), collision, &(elem(&1.position, 2) < -13.0))
+
+    [alone, reeled] =
+      for reels <- [false, true] do
+        # Lets go on the way up, and holds on to whatever it reaches.
+        lowest
+        |> steps(%{forward(1) | reeling: reels}, 18, collision)
+        |> step(%{forward(1) | jump: true}, collision)
+        |> until(%{forward(1) | jump: true}, collision, &(&1.grounded or below?(&1, 0.5)), 200)
+      end
+
+    assert below?(alone, 12.0)
+    assert {_, 20.0, _} = reeled.position
+  end
+
+  # Stands at a start with a hook that holds at this place.
+  defp hooked(course, start, place, collision) do
+    body = %{TestCreature.new(Course.start(course, start)) | grounded: true}
+    shoot = %{toward(body, place) | forward: 0.0, hook_request: 1}
+    until(body, shoot, collision, &(rope(&1).state == :attached), 60)
+  end
+
   # Shoots at a place, and walks off the edge until it swings.
   defp swing(course, start, place, collision),
     do: swing(body(course, start), place, collision)
