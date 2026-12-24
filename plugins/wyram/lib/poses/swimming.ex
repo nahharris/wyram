@@ -8,7 +8,7 @@ defmodule Wyram.Poses.Swimming do
       loop: :blocks,
       length: 3.2,
       touching: :nothing,
-      blend: 0.3,
+      blend: 0.2,
       frames: [
         # Both arms reach ahead while the body glides.
         {0.0,
@@ -81,7 +81,7 @@ defmodule Wyram.Poses.Swimming do
       loop: :seconds,
       length: 1.7,
       touching: :nothing,
-      blend: 0.35,
+      blend: 0.22,
       frames: [
         {0.0,
          %{
