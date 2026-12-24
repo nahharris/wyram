@@ -22,6 +22,11 @@ defmodule Wyram.Ability.Walk do
   `air_acceleration` steers. It can cut an ordinary jump short, but it only turns a creature that is
   faster than `run_speed` and never slows it down.
 
+  ## In a liquid
+
+  The deeper a creature stands in a liquid and the thicker that is, the slower it walks. The liquid
+  also takes speed away, so running hardly helps there.
+
   ## Pace and landing
 
   When an earlier ability sets the motion's `pace`, that replaces both speeds. On the ground it also
@@ -45,6 +50,8 @@ defmodule Wyram.Ability.Walk do
 
   import Kernel, except: [length: 1]
 
+  # How much deep, thick liquid holds back walking. Water up to the chest takes about a quarter.
+  @wading 0.5
   # Speeds closer than this count as the same.
   @same 1.0e-6
 
@@ -57,6 +64,7 @@ defmodule Wyram.Ability.Walk do
   @impl true
   def move(%{motion: motion, input: input, settings: settings} = turn) do
     own = if input.running, do: settings.run_speed, else: settings.walk_speed
+    own = own * wading(turn.contact)
     {vx, y, vz} = motion.velocity
     {x, z} = steer({vx, vz}, length({vx, vz}), own, turn)
     mode = motion.mode || if(input.running, do: :run, else: :walk)
@@ -68,6 +76,12 @@ defmodule Wyram.Ability.Walk do
     do: Turn.move(turn, cue: {:landing, turn.settings.landing_duration})
 
   def settle(turn), do: turn
+
+  # The part of its speed that a creature reaches in a liquid.
+  defp wading(%{immersion: %{thickness: thickness, part: part}}),
+    do: 1 / (1 + @wading * thickness * part)
+
+  defp wading(_contact), do: 1.0
 
   # `now` is the speed of the velocity, and `own` the speed of the gait.
   defp steer(_velocity, _now, _own, %{input: %{cancel_actions: true}}), do: {0.0, 0.0}

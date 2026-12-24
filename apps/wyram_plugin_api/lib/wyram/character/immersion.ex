@@ -11,6 +11,12 @@ defmodule Wyram.Character.Immersion do
   A body in two liquids at once gets the names and settings of the one that covers more of it.
   `depth` counts both.
   """
+  alias Wyram.Character.Body
+
+  # How much speed a body that is all under loses in water, per second, as a part of what it has. It
+  # has a quarter of a second of drive left when nothing pushes it.
+  @drag 4.0
+
   @enforce_keys [:liquid, :depth, :part, :thickness, :buoyancy]
   defstruct @enforce_keys
 
@@ -21,6 +27,26 @@ defmodule Wyram.Character.Immersion do
           thickness: number(),
           buoyancy: number()
         }
+
+  @doc """
+  The part of its speed that a body keeps for `dt` seconds. The engine takes the rest away.
+
+  An ability that drives a creature through a liquid makes up for it. This leads to the velocity
+  `wanted`, as gradually as the liquid slows the creature down:
+
+      push = 1 - Immersion.kept(immersion, turn.dt)
+      Turn.move(turn, velocity: {x + wanted_x * push, y + wanted_y * push, z + wanted_z * push})
+  """
+  @spec kept(t(), number()) :: float()
+  def kept(%__MODULE__{thickness: thickness, part: part}, dt),
+    do: :math.exp(-@drag * thickness * part * dt)
+
+  @doc """
+  How much of its weight the liquid carries. At 1.0 the body hovers, below it sinks and above it rises.
+  """
+  @spec lift(t(), Body.t()) :: float()
+  def lift(%__MODULE__{buoyancy: buoyancy, part: part}, %Body{buoyancy: own}),
+    do: buoyancy * own * part / 1
 
   @doc false
   # `kind` holds the name and the settings of the liquid, `height` is that of the body.

@@ -6,6 +6,9 @@ defmodule Wyram.Character.Body do
   each posture the creature has, in blocks; `:stand` is required. `gravity` is in blocks per second
   squared. `max_speed` limits speed sideways and up, and `max_fall_speed` limits falling, both in
   blocks per second. No ability can pass these limits.
+
+  `buoyancy` says what the body does in a liquid like water when nothing else moves it: 1.0 hovers, more
+  floats up and less sinks. The liquid's own buoyancy counts too: the two are multiplied.
   """
   alias Wyram.Character.Settings
 
@@ -14,7 +17,9 @@ defmodule Wyram.Character.Body do
     radius: {0.28, {:number, 0.1, 2.0}},
     gravity: {36.0, {:number, 0.0, 100.0}},
     max_speed: {30.0, {:number, 0.01, 100.0}},
-    max_fall_speed: {40.0, {:number, 0.01, 100.0}}
+    max_fall_speed: {40.0, {:number, 0.01, 100.0}},
+    # Floats up slowly in water, by about half a block per second.
+    buoyancy: {1.06, {:number, 0.0, 10.0}}
   ]
 
   defstruct Enum.map(@rules, fn {name, {default, _}} -> {name, default} end) ++
@@ -26,6 +31,7 @@ defmodule Wyram.Character.Body do
           gravity: number(),
           max_speed: number(),
           max_fall_speed: number(),
+          buoyancy: number(),
           postures: %{optional(posture()) => {height :: number(), eye_height :: number()}}
         }
 
