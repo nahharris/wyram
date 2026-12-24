@@ -38,7 +38,6 @@ fn skeleton() -> Structure {
         spacing: 512,
         density: 1.0,
         salt: 5,
-        domain: 0,
         offset: 0,
         scale: [0.8, 1.2],
         max_slope: 1.0,
@@ -47,12 +46,18 @@ fn skeleton() -> Structure {
 }
 
 fn settings(structure: Structure) -> Settings {
+    settings_of(0, structure)
+}
+
+/// A world of 512 blocks with a structure in one of its biomes.
+fn settings_of(biome: usize, structure: Structure) -> Settings {
     let mut settings = Settings {
         min_y: -192,
         height: 512,
+        islands: None,
         ..Settings::default()
     };
-    settings.biomes[0].structures.push(structure);
+    settings.biomes[biome].structures.push(structure);
     settings
 }
 
@@ -149,25 +154,22 @@ fn later_parts_replace_or_remove_earlier_ones_of_the_same_structure() {
 }
 
 #[test]
-fn seabed_structures_stand_under_water_and_surface_ones_on_land() {
-    for domain in [0, 2] {
+fn structures_of_the_ocean_stand_under_water_and_those_of_the_surface_on_land() {
+    for biome in [0, 1] {
         let mut structure = skeleton();
-        structure.domain = domain;
         structure.scale = [1.0, 1.0];
         structure.parts = vec![part([0.0; 3], [0.0, 3.0, 0.0], [2.0, 2.0], BONE)];
-        let g = Generator::new(2026, settings(structure)).unwrap();
+        let g = Generator::new(2026, settings_of(biome, structure)).unwrap();
         let mut anchors = 0;
         for z in -24..24 {
             for x in -24..24 {
                 for p in g.structure_anchors([x * 512, z * 512], [x * 512 + 511, z * 512 + 511]) {
                     anchors += 1;
                     let height = g.column(p[0], p[2]).height;
-                    assert!((p[1] - height - 1).abs() <= 1);
-                    assert_eq!(
-                        height > 0,
-                        domain == 0,
-                        "domain {domain} at height {height}"
-                    );
+                    // The sea floor bends more within the length of a structure.
+                    let most = if biome == 0 { 1 } else { 3 };
+                    assert!((p[1] - height - 1).abs() <= most, "{p:?} above {height}");
+                    assert_eq!(height > 0, biome == 0, "biome {biome} at height {height}");
                 }
             }
         }
@@ -247,7 +249,6 @@ fn unbounded_structures_are_rejected() {
     reject(|s| s.scale = [1.2, 0.8]);
     reject(|s| s.spacing = 64);
     reject(|s| s.density = 1.5);
-    reject(|s| s.domain = 3);
     reject(|s| s.offset = 500);
     reject(|s| s.max_slope = 1.5);
 }
@@ -261,7 +262,7 @@ fn biome_borders_are_coherent_and_solid_away_from_the_border() {
     let mut other = s.biomes[0].clone();
     s.biomes[0].climate[0] = 0.4;
     other.climate[0] = 0.6;
-    s.biomes.push(other);
+    s.biomes.insert(1, other);
     let changes = |borders| {
         let g = Generator::new(
             2026,
@@ -276,15 +277,19 @@ fn biome_borders_are_coherent_and_solid_away_from_the_border() {
         for x in -1024..1024 {
             for z in (-1024..1024).step_by(64) {
                 let column = g.column(x, z);
-                counts[column.biome] += 1;
-                changed += usize::from(column.biome != g.column(x + 1, z).biome);
-                if borders.is_some() && column.weights[column.biome] < 0.05 {
+                let next = g.column(x + 1, z);
+                if column.sea.is_some() || next.sea.is_some() {
+                    continue;
+                }
+                counts[column.land] += 1;
+                changed += usize::from(column.land != next.land);
+                if borders.is_some() && g.air([x, 200, z])[column.land] < 0.05 {
                     panic!("a biome appears where it has almost no weight");
                 }
             }
         }
         assert!(counts.iter().all(|count| *count > 2_000), "{counts:?}");
-        changed as f64 / 65_536.0
+        changed as f64 / (counts[0] + counts[1]) as f64
     };
     let scattered = changes(None);
     let coherent = changes(Some(Field::new(96.0, 67)));

@@ -52,21 +52,29 @@ fn continuous_fields_produce_oceans_mountains_and_normalized_biome_weights() {
     let mut low = 1000;
     let mut high = -1000;
     let mut islands = 0;
+    let mut weights = 0;
     for z in (-4096..4096).step_by(128) {
         for x in (-4096..4096).step_by(128) {
             let c = g.column(x, z);
             low = low.min(c.height);
             high = high.max(c.height);
             islands += usize::from(c.island.is_some());
-            assert!((c.weights.iter().sum::<f64>() - 1.0).abs() < 1e-10);
-            assert!((g.column(x + 1, z).height - c.height).abs() <= 4);
+            for y in [-900, -130, c.height, 470, 700] {
+                let air = g.air([x, y, z]);
+                assert!((air.iter().sum::<f64>() - 1.0).abs() < 1e-10);
+                assert!(air.iter().all(|weight| *weight >= 0.0));
+                weights += air.len();
+            }
+            // The sea floor falls more steeply than land, down to three times the depth.
+            let most = if c.height < 0 { 7 } else { 4 };
+            assert!((g.column(x + 1, z).height - c.height).abs() <= most);
             if c.height < -4 {
                 assert_eq!(g.voxel([x, 0, z]), 4);
             }
         }
     }
     assert!(low < -30 && high > 80, "height range {low}..{high}");
-    assert!(islands > 0);
+    assert!(islands > 0 && weights > 0);
 }
 
 #[test]
@@ -83,7 +91,6 @@ fn carvers_and_features_are_configurable_and_cross_chunk_boundaries() {
             radius: 8,
             height: 32,
             salt: 109,
-            domain: 0,
             support_depth: 0,
         });
     let decorated = Generator::new(2, settings.clone()).unwrap();
@@ -161,6 +168,7 @@ fn extreme_island_coordinates_are_rejected_without_arithmetic_overflow() {
 #[test]
 fn transition_weights_and_elevation_offsets_blend_continuously() {
     let mut s = Settings::default();
+    s.biomes.truncate(1);
     let mut b = s.biomes[0].clone();
     let center = Generator::new(7, s.clone()).unwrap().column(0, 48).climate;
     s.biomes[0].climate = center;
@@ -169,16 +177,17 @@ fn transition_weights_and_elevation_offsets_blend_continuously() {
     b.climate[0] = (center[0] + 0.1).min(1.0);
     b.surface = 7;
     b.elevation_offset = 24;
-    s.biomes.push(b);
+    s.biomes.insert(1, b);
     s.blend = 0.15;
     let g = Generator::new(7, s).unwrap();
     let mut mixed = 0;
     for x in -512..512 {
         let c = g.column(x, 48);
-        assert_eq!(c.weights.len(), 2);
-        assert!((c.weights.iter().sum::<f64>() - 1.0).abs() < 1e-10);
+        let weights = g.air([x, 200, 48]);
+        assert_eq!(weights.len(), 2);
+        assert!((weights.iter().sum::<f64>() - 1.0).abs() < 1e-10);
         assert!((c.height - g.column(x + 1, 48).height).abs() <= 3);
-        mixed += usize::from(c.weights.iter().all(|w| *w > 0.1));
+        mixed += usize::from(weights.iter().all(|w| *w > 0.1));
     }
     assert!(mixed > 0);
 }
@@ -199,7 +208,6 @@ fn boulders_fill_sloping_ground_gaps() {
         radius: 6,
         height: 8,
         salt: 107,
-        domain: 0,
         support_depth: 24,
     });
     let decorated = Generator::new(2026, s.clone()).unwrap();
@@ -269,7 +277,6 @@ fn support_opt_out_keeps_gaps_and_enabled_support_preserves_buried_cavities_and_
         radius: 6,
         height: 8,
         salt: 107,
-        domain: 0,
         support_depth: 0,
     });
     let suspended = Generator::new(2026, s.clone()).unwrap();
@@ -340,7 +347,6 @@ fn shaping_controls_can_disable_local_relief_and_reject_nonfinite_settings() {
         radius: 6,
         height: 8,
         salt: 107,
-        domain: 0,
         support_depth: 65,
     });
     assert!(Generator::new(0, s).is_err());
@@ -411,7 +417,7 @@ fn climate_and_land_do_not_depend_on_the_height_of_the_world() {
         high.climate[4] = 0.6;
         s.biomes[0].climate[4] = 0.3;
         high.surface = 7;
-        s.biomes.push(high);
+        s.biomes.insert(1, high);
         Generator::new(2026, s).unwrap()
     };
     let usual = with_biomes(-192, 512);
@@ -421,8 +427,11 @@ fn climate_and_land_do_not_depend_on_the_height_of_the_world() {
         for (x, z) in (-16..16).flat_map(|x| (-16..16).map(move |z| (x * 128, z * 128))) {
             let (a, b) = (usual.column(x, z), other.column(x, z));
             assert_eq!(a.climate, b.climate);
-            assert_eq!((a.height, a.biome), (b.height, b.biome));
-            biomes[a.biome] += 1;
+            // The deepest sea has no room in the lower world.
+            assert_eq!((a.height, a.land), (b.height.max(-188), b.land));
+            if a.sea.is_none() {
+                biomes[a.land] += 1;
+            }
         }
     }
     assert!(biomes.iter().all(|count| *count > 20), "{biomes:?}");
@@ -442,8 +451,13 @@ fn elevation_grows_by_one_in_512_blocks_and_is_the_same_at_every_sea() {
     let (low, high): (Vec<i32>, Vec<i32>) = (elevation(0), elevation(300));
     let g = Generator::new(2026, of_height(-1024, 2048)).unwrap();
     let above_sea: Vec<_> = (0..64).map(|x| g.column(x * 64, 0).height).collect();
-    // Rounding may differ by one.
-    assert!(low.iter().zip(&above_sea).all(|(a, b)| (a - b).abs() <= 1));
+    // Rounding may differ by one. The sea is stretched to its depth after the climate.
+    let on_land = low
+        .iter()
+        .zip(&above_sea)
+        .filter(|(_, height)| **height >= 0);
+    assert!(on_land.clone().count() > 10);
+    assert!(on_land.into_iter().all(|(a, b)| (a - b).abs() <= 1));
     assert!(low.iter().zip(&high).all(|(a, b)| (a - b).abs() <= 1));
 }
 

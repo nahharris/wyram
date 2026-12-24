@@ -1,6 +1,11 @@
 //! Recognizes chunks that certainly hold one kind of block, before any block is computed.
 //! Whatever is not certain is left to the full computation.
-use super::{Area, Carver, Column, Generator, layers::SOIL_DEPTH, noise};
+use super::{
+    Area, Carver, Column, Generator,
+    features::Instance,
+    layers::{Ground, SOIL_DEPTH},
+    noise,
+};
 
 /// What fills the part of a column that lies in a chunk.
 #[derive(Clone, Copy, PartialEq)]
@@ -53,27 +58,35 @@ pub fn decide(
     }
     match filling {
         Filling::Rock(id) => (!may_carve(g, min, max, top)).then_some(id),
-        // Plants fill only empty places.
+        // Plants fill only empty places, and those of the ocean water.
         Filling::Open(id) => {
-            (id > 0 || !area.features.iter().any(|f| f.touches(min, max))).then_some(id)
+            let grows = |f: &Instance<'_>| (id == 0 || f.in_water()) && f.touches(min, max);
+            (!area.features.iter().any(grows)).then_some(id)
         }
     }
 }
 
 fn filling(g: &Generator, [low, high]: [i32; 2], column: &Column) -> Option<Filling> {
-    let biome = &g.settings.biomes[column.biome];
-    let rock = |top: i32| (high <= top - SOIL_DEPTH).then_some(Filling::Rock(biome.rock));
-    if low <= column.height {
-        return rock(column.height);
+    let layers = g.layers(column);
+    let rock =
+        |ground: Ground| (high <= ground.top - SOIL_DEPTH).then_some(Filling::Rock(ground.rock));
+    if high <= layers.roof {
+        return Some(Filling::Rock(layers.deep));
     }
-    if let Some((bottom, top)) = column.island
-        && low <= top
+    if low <= layers.roof && layers.deep != layers.ground.rock {
+        return None;
+    }
+    if low <= column.height {
+        return rock(layers.ground);
+    }
+    if let Some((bottom, island)) = layers.island
+        && low <= island.top
         && high >= bottom
     {
-        return if low >= bottom { rock(top) } else { None };
+        return if low >= bottom { rock(island) } else { None };
     }
     if high <= g.settings.sea_level {
-        return Some(Filling::Open(biome.water));
+        return Some(Filling::Open(layers.water));
     }
     (low > g.settings.sea_level).then_some(Filling::Open(0))
 }

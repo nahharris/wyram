@@ -138,8 +138,8 @@ defmodule Wyram.Engine.Control do
   defp done(:ok), do: %{ok: true}
   defp done({:error, reason}), do: error(Atom.to_string(reason))
 
-  defp place(nil), do: {0, 0}
-  defp place(%{x: x, z: z}), do: {x, z}
+  defp place(nil), do: {0, 0, 0}
+  defp place(%{x: x, y: y, z: z}), do: {x, y, z}
 
   defp inspect_blocks([cx, cy, cz], radius) do
     positions =
