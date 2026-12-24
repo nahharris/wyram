@@ -1,5 +1,6 @@
 @group(0) @binding(0) var picture: texture_2d<f32>;
-@group(0) @binding(1) var<uniform> exposure: vec4<f32>;
+// Exposure, then saturation.
+@group(0) @binding(1) var<uniform> mood: vec4<f32>;
 
 // One triangle that covers the screen.
 @vertex fn vs_main(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
@@ -18,7 +19,8 @@ fn noise(pixel: vec2<f32>) -> f32 {
 
 @fragment fn fs_main(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
   let light = textureLoad(picture, vec2<i32>(position.xy), 0).rgb;
+  var color = curve(light * mood.x);
+  color = mix(vec3<f32>(dot(color, vec3<f32>(0.25, 0.65, 0.10))), color, mood.y);
   // A little noise hides the steps between colors.
-  let color = curve(light * exposure.x) + (noise(position.xy) - 0.5) / 255.0;
-  return vec4<f32>(color, 1.0);
+  return vec4<f32>(color + (noise(position.xy) - 0.5) / 255.0, 1.0);
 }

@@ -34,6 +34,18 @@ impl Block {
     }
 }
 
+/// What the player asks of the world in the menu.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Wish {
+    /// Lets this many hours pass at once.
+    Hours(f32),
+    Weather(&'static str),
+}
+
+/// The weather takes these turns in the menu.
+const WEATHER: [&str; 6] = ["changing", "clear", "cloudy", "fog", "rain", "storm"];
+const SKIP: f32 = 3.0;
+
 /// Something being dragged onto a hotbar slot.
 #[derive(Clone, Copy)]
 enum Drag {
@@ -53,6 +65,9 @@ pub struct Hud {
     /// Whether the mouse steers the view.
     pub captured: bool,
     pub quit: bool,
+    /// Hour of the day and the name of the chosen weather.
+    pub sky: Option<(f32, String)>,
+    pub wish: Option<Wish>,
     fps: Fps,
 }
 
@@ -297,6 +312,20 @@ impl Hud {
             }
             if pixel::button(ui, "Settings") {
                 self.screen = Screen::Settings;
+            }
+            if let Some((hour, weather)) = &self.sky {
+                ui.add_space(6.0);
+                let minutes = (hour * 60.0) as u32;
+                let label = format!("Time: {:02}:{:02}", minutes / 60 % 24, minutes % 60);
+                if pixel::button(ui, &label) {
+                    self.wish = Some(Wish::Hours(SKIP));
+                }
+                if pixel::button(ui, &format!("Weather: {weather}")) {
+                    let now = WEATHER.iter().position(|name| name == weather);
+                    let next = now.map_or(0, |now| (now + 1) % WEATHER.len());
+                    self.wish = Some(Wish::Weather(WEATHER[next]));
+                }
+                ui.add_space(6.0);
             }
             if pixel::button(ui, "Quit game") {
                 self.quit = true;

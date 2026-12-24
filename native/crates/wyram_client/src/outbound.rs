@@ -127,6 +127,7 @@ impl Outbound {
                     .pending
                     .retain(|p| !matches!(p.packet, ClientPacket::View { .. }));
             }
+            ClientPacket::PassTime { .. } | ClientPacket::SetWeather { .. } => {}
             ClientPacket::Input { .. } => {
                 if let Some(index) = state
                     .pending

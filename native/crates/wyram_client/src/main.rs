@@ -21,6 +21,7 @@ mod refresh;
 mod replica;
 mod rig;
 mod settings;
+mod sky;
 mod telemetry;
 mod transparency;
 mod world;
@@ -94,6 +95,7 @@ enum ServerPacket {
     PackedChunks {
         chunks: Vec<chunk_wire::PackedChunk>,
     },
+    Sky(sky::Message),
     Forget {
         key: [i32; 3],
     },
@@ -148,6 +150,13 @@ enum ClientPacket {
     View {
         near: i32,
         rings: u8,
+    },
+    /// Lets hours pass at once.
+    PassTime {
+        hours: f32,
+    },
+    SetWeather {
+        weather: &'static str,
     },
     Input {
         sequence: u64,
@@ -283,8 +292,9 @@ struct Graphics {
     camera: wgpu::Buffer,
     camera_group: wgpu::BindGroup,
     painter: paint::Painter,
-    mood: light::Mood,
+    mood: sky::Mood,
     light: light::Light,
+    backdrop: wgpu::RenderPipeline,
     film: film::Film,
     distant_layout: wgpu::BindGroupLayout,
     meshes: HashMap<[i32; 3], (wgpu::Buffer, u32)>,
@@ -381,15 +391,11 @@ impl Graphics {
             }],
         });
         let painter = paint::Painter::new(&device, &queue, &paint::Palette::default());
-        let mood = light::Mood::morning();
+        let mood = sky::Sky::default().mood();
         let distant_layout = distant::layout(&device);
         let light = light::Light::new(&device, &distant_layout);
-        let film = film::Film::new(
-            &device,
-            config.format,
-            [config.width, config.height],
-            mood.exposure,
-        );
+        let film = film::Film::new(&device, config.format, [config.width, config.height]);
+        let backdrop = Self::backdrop(&device, &light.layout);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("Voxel pipeline layout"),
             bind_group_layouts: &[
@@ -464,6 +470,7 @@ impl Graphics {
             painter,
             mood,
             light,
+            backdrop,
             film,
             distant_layout,
             meshes: HashMap::new(),
@@ -473,6 +480,43 @@ impl Graphics {
             distant: None,
             overlay,
             modes,
+        })
+    }
+
+    /// Draws the sky wherever nothing else is.
+    fn backdrop(device: &wgpu::Device, light: &wgpu::BindGroupLayout) -> wgpu::RenderPipeline {
+        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("Sky layout"),
+            bind_group_layouts: &[None, None, Some(light)],
+            immediate_size: 0,
+        });
+        let shader = light::shader(device, "Sky shader", include_str!("backdrop.wgsl"));
+        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("Sky pipeline"),
+            layout: Some(&layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs_main"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs_main"),
+                compilation_options: Default::default(),
+                targets: &[Some(film::FORMAT.into())],
+            }),
+            primitive: Default::default(),
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: wgpu::TextureFormat::Depth32Float,
+                depth_write_enabled: Some(false),
+                depth_compare: Some(wgpu::CompareFunction::Equal),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
         })
     }
 
@@ -554,6 +598,7 @@ impl Graphics {
         position: Vec3,
         direction: Vec3,
         field_of_view: f32,
+        (mood, seconds): (sky::Mood, f32),
         (characters, seen): (&[Vertex], usize),
         mut interface: overlay::Frame,
     ) -> FrameSample {
@@ -567,7 +612,10 @@ impl Graphics {
             self.queue
                 .write_buffer(&self.characters, 0, bytemuck::cast_slice(characters));
         }
+        self.mood = mood;
+        self.film.expose(&self.queue, &mood);
         let aspect = self.config.width as f32 / self.config.height as f32;
+        let height = (field_of_view.to_radians() / 2.0).tan();
         let matrix =
             Mat4::perspective_infinite_reverse_rh(field_of_view.to_radians(), aspect, 0.05)
                 * Mat4::look_to_rh(position, direction, Vec3::Y);
@@ -578,20 +626,17 @@ impl Graphics {
             bytemuck::cast_slice(&matrix.to_cols_array()),
         );
         if let Some(distant) = &mut self.distant
-            && distant.prepare(
-                &self.device,
-                &self.queue,
-                matrix,
-                position,
-                self.mood.horizon,
-                &mut stats,
-            )
+            && distant.prepare(&self.device, &self.queue, matrix, position, &mut stats)
         {
             self.blended.invalidate();
             self.light.changed();
         }
-        self.light
-            .prepare(&self.queue, &self.mood, position, direction);
+        let view = light::View {
+            eye: position,
+            ahead: direction,
+            reach: [height * aspect, height],
+        };
+        self.light.prepare(&self.queue, &self.mood, &view, seconds);
         let blended_start = Instant::now();
         let distant = self.distant.as_ref();
         let shows = |key| distant.is_none_or(|distant| distant.shows_chunk(key));
@@ -703,6 +748,8 @@ impl Graphics {
                 distant.draw(&mut pass, &frustum, &mut stats);
                 pass.set_bind_group(0, &self.camera_group, &[]);
             }
+            pass.set_pipeline(&self.backdrop);
+            pass.draw(0..3, 0..1);
             pass.set_pipeline(&self.blended_pipeline);
             self.blended.draw(&mut pass);
         }
@@ -743,6 +790,8 @@ struct Game {
     inbound_wire_bytes: usize,
     inbound_queue_max_ms: f64,
     world: VoxelWorld,
+    sky: sky::Sky,
+    started: Instant,
     position: Vec3,
     yaw: f32,
     pitch: f32,
@@ -865,6 +914,7 @@ impl Game {
                 self.characters.models(models);
                 self.accept_characters(characters);
             }
+            ServerPacket::Sky(message) => self.sky.receive(message),
             ServerPacket::CharacterStates { characters } => self.accept_characters(characters),
             ServerPacket::Chunk {
                 key,
@@ -923,6 +973,8 @@ impl Game {
             inbound_wire_bytes: 0,
             inbound_queue_max_ms: 0.0,
             world: VoxelWorld::default(),
+            sky: sky::Sky::default(),
+            started: Instant::now(),
             position: Vec3::new(0.5, 73.0, 0.5),
             yaw: 0.0,
             pitch: -0.15,
@@ -1076,6 +1128,7 @@ impl Game {
     fn draw_interface(&mut self, seconds: f32) -> Option<overlay::Frame> {
         self.hud.crosshair = self.camera.mode != camera::Mode::Front;
         self.hud.position = self.replica.standing_in(self.position);
+        self.hud.sky = self.sky.shown().map(|(hour, name)| (hour, name.to_owned()));
         let window = self.window.clone()?;
         let mut input = self.interface.take()?;
         let frame = self.change_screen(|hud| input.run(&window, hud, seconds));
@@ -1084,6 +1137,13 @@ impl Game {
             self.apply_settings();
         }
         self.interface = Some(input);
+        match self.hud.wish.take() {
+            Some(hud::Wish::Hours(hours)) => self.send_packet(ClientPacket::PassTime { hours }),
+            Some(hud::Wish::Weather(weather)) => {
+                self.send_packet(ClientPacket::SetWeather { weather });
+            }
+            None => {}
+        }
         Some(frame)
     }
 
@@ -1303,6 +1363,8 @@ impl ApplicationHandler<UserEvent> for Game {
                     (frame_ms / 1000.) as f32,
                 );
                 let seconds = (frame_ms / 1000.) as f32;
+                self.sky.advance(seconds);
+                let clock = self.started.elapsed().as_secs_f32();
                 let Some(interface) = self.draw_interface(seconds) else {
                     return;
                 };
@@ -1321,6 +1383,7 @@ impl ApplicationHandler<UserEvent> for Game {
                         view.position,
                         view.direction,
                         self.hud.settings.field_of_view,
+                        (self.sky.mood(), clock),
                         (&characters, seen),
                         interface,
                     );

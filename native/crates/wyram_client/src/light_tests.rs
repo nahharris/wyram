@@ -7,7 +7,7 @@ fn ahead() -> Vec3 {
 }
 
 fn toward() -> Vec3 {
-    Mood::morning().toward
+    crate::sky::mood(10.0, 0.0).toward
 }
 
 fn inside(matrix: Mat4, place: Vec3) -> bool {
@@ -179,8 +179,13 @@ fn a_roof_throws_a_shadow_and_darkens_what_lies_deep_below_it() {
     );
     let painter = Painter::new(&device, &queue, &palette);
     let mut light = Light::new(&device, &crate::distant::layout(&device));
-    let mood = Mood::morning();
-    light.prepare(&queue, &mood, Vec3::new(0.0, 5.0, 0.0), Vec3::NEG_Y);
+    let mood = crate::sky::mood(10.0, 0.0);
+    let view = View {
+        eye: Vec3::new(0.0, 5.0, 0.0),
+        ahead: Vec3::NEG_Y,
+        reach: [1.0; 2],
+    };
+    light.prepare(&queue, &mood, &view, 0.0);
     // One pixel shows one block of the floor, with X to the right and Z downwards.
     let half = PIXELS as f32 / 2.0;
     let camera = Mat4::orthographic_rh(-half, half, -half, half, 0.0, 20.0)

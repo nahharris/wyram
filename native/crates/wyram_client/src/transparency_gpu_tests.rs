@@ -1,5 +1,5 @@
 use super::BlendedMeshes;
-use crate::light::{self, Light, Mood};
+use crate::light::{self, Light, View};
 use crate::paint::{Paint, Painter, Palette};
 use crate::world::{Descriptors, RenderDescriptor, Vertex};
 use glam::{Mat4, Vec3};
@@ -53,7 +53,12 @@ fn resident_blended_draw_matches_vertex_reference_pixels() {
     let palette = Palette::new(&colors, &descriptors, &HashMap::new(), 1);
     let painter = Painter::new(&device, &queue, &palette);
     let mut light = Light::new(&device, &crate::distant::layout(&device));
-    light.prepare(&queue, &Mood::morning(), Vec3::ZERO, Vec3::Z);
+    let view = View {
+        eye: Vec3::ZERO,
+        ahead: Vec3::Z,
+        reach: [1.0; 2],
+    };
+    light.prepare(&queue, &crate::sky::mood(10.0, 0.0), &view, 0.0);
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("Parity pipeline layout"),
         bind_group_layouts: &[

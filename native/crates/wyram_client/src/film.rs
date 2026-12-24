@@ -1,24 +1,19 @@
 //! The world is drawn with light that may be brighter than a screen can show. This turns
 //! the finished picture into colors for the screen.
-use wgpu::util::DeviceExt;
+use crate::sky::Mood;
 
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
 pub struct Film {
     layout: wgpu::BindGroupLayout,
     pipeline: wgpu::RenderPipeline,
-    exposure: wgpu::Buffer,
+    mood: wgpu::Buffer,
     pub view: wgpu::TextureView,
     group: wgpu::BindGroup,
 }
 
 impl Film {
-    pub fn new(
-        device: &wgpu::Device,
-        screen: wgpu::TextureFormat,
-        size: [u32; 2],
-        exposure: f32,
-    ) -> Self {
+    pub fn new(device: &wgpu::Device, screen: wgpu::TextureFormat, size: [u32; 2]) -> Self {
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("Film layout"),
             entries: &[
@@ -44,10 +39,11 @@ impl Film {
                 },
             ],
         });
-        let exposure = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        let mood = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Exposure"),
-            contents: bytemuck::cast_slice(&[exposure, 0.0, 0.0, 0.0]),
+            size: 16,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
         });
         let shader = device.create_shader_module(wgpu::include_wgsl!("film.wgsl"));
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -76,11 +72,11 @@ impl Film {
             multiview_mask: None,
             cache: None,
         });
-        let (view, group) = Self::frame(device, &layout, &exposure, size);
+        let (view, group) = Self::frame(device, &layout, &mood, size);
         Self {
             layout,
             pipeline,
-            exposure,
+            mood,
             view,
             group,
         }
@@ -89,7 +85,7 @@ impl Film {
     fn frame(
         device: &wgpu::Device,
         layout: &wgpu::BindGroupLayout,
-        exposure: &wgpu::Buffer,
+        mood: &wgpu::Buffer,
         [width, height]: [u32; 2],
     ) -> (wgpu::TextureView, wgpu::BindGroup) {
         let view = device
@@ -119,7 +115,7 @@ impl Film {
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
-                    resource: exposure.as_entire_binding(),
+                    resource: mood.as_entire_binding(),
                 },
             ],
         });
@@ -127,7 +123,13 @@ impl Film {
     }
 
     pub fn resize(&mut self, device: &wgpu::Device, size: [u32; 2]) {
-        (self.view, self.group) = Self::frame(device, &self.layout, &self.exposure, size);
+        (self.view, self.group) = Self::frame(device, &self.layout, &self.mood, size);
+    }
+
+    /// Eyes get used to the dark, where they see less color.
+    pub fn expose(&self, queue: &wgpu::Queue, mood: &Mood) {
+        let values = [mood.exposure, mood.saturation, 0.0, 0.0];
+        queue.write_buffer(&self.mood, 0, bytemuck::cast_slice(&values));
     }
 
     pub fn develop(

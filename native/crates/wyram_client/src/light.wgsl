@@ -9,6 +9,14 @@ struct Light {
   sky: vec4<f32>,
   ground: vec4<f32>,
   dark: vec4<f32>,
+  horizon: vec4<f32>,
+  zenith: vec4<f32>,
+  // Direction of the sun or the moon, then 1 for the moon.
+  body: vec4<f32>,
+  // Share of clouds, stars, seconds.
+  heaven: vec4<f32>,
+  // Middle, right and upper edge of the picture, one block ahead of the eye.
+  rays: array<vec4<f32>, 3>,
 }
 @group(2) @binding(0) var<uniform> light: Light;
 @group(2) @binding(1) var shadow_maps: texture_depth_2d_array;
@@ -18,6 +26,11 @@ const OVERHEAD = 4;
 const SHADOW_SIDE = 2048.0;
 // Blocks that glow are brighter than anything the sun shines on.
 const GLOW = 5.0;
+
+// Direction from the eye through a place in the picture, which runs from -1 to 1.
+fn ray(at: vec2<f32>) -> vec3<f32> {
+  return light.rays[0].xyz + light.rays[1].xyz * at.x + light.rays[2].xyz * at.y;
+}
 
 // The place in a map, with the depth last.
 fn mapped(world: vec3<f32>, map: i32) -> vec3<f32> {
@@ -81,8 +94,11 @@ fn lit(world: vec3<f32>, paint: u32) -> vec4<f32> {
   }
   let facing = dot(normal, light.toward.xyz);
   var sun = 0.0;
-  if facing > 0.0 { sun = facing * sunlight(place, normal); }
+  if facing > 0.0 { sun = facing * sunlight(place, normal) * cloud_shade(world); }
   let open = skylight(place + normal * 0.3);
+  if color.a < 1.0 && normal.y > 0.5 && light.eye.y > world.y {
+    return mirrored(world, color, sun, open);
+  }
   let around = mix(light.ground.rgb, light.sky.rgb, normal.y * 0.5 + 0.5);
   return vec4<f32>(color.rgb * (light.sun.rgb * sun + around * open + light.dark.rgb), color.a);
 }

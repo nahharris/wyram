@@ -3,6 +3,7 @@
 //! that tells how much of the sky a place sees. `light.wgsl` reads them for every pixel.
 use glam::{Mat4, Vec3, Vec4};
 
+use crate::sky::Mood;
 use crate::world::Vertex;
 
 const SIDE: u32 = 2048;
@@ -23,41 +24,12 @@ const CEILING: f32 = 96.0;
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 const VISIBLE: wgpu::ShaderStages = wgpu::ShaderStages::FRAGMENT;
 
-/// Colors of the light that reaches the land. They may be brighter than white.
-#[derive(Clone, Copy)]
-pub struct Mood {
-    /// Direction from the land to the sun.
-    pub toward: Vec3,
-    pub sun: Vec3,
-    /// Light that comes from the whole sky.
-    pub sky: Vec3,
-    /// What the ground throws back at things above it.
-    pub ground: Vec3,
-    /// What reaches even places without any sky.
-    pub dark: Vec3,
-    /// The sky behind the land.
-    pub horizon: Vec3,
-    pub exposure: f32,
-}
-
-impl Mood {
-    pub fn morning() -> Self {
-        let angle = 60f32.to_radians();
-        let tilt = 32f32.to_radians();
-        Self {
-            toward: Vec3::new(
-                angle.cos(),
-                angle.sin() * tilt.cos(),
-                angle.sin() * tilt.sin(),
-            ),
-            sun: Vec3::new(2.25, 1.90, 1.42),
-            sky: Vec3::new(0.50, 0.62, 0.84),
-            ground: Vec3::new(0.50, 0.49, 0.42),
-            dark: Vec3::new(0.150, 0.155, 0.175),
-            horizon: Vec3::new(0.46, 0.87, 1.55),
-            exposure: 0.64,
-        }
-    }
+/// Where the world is seen from.
+pub struct View {
+    pub eye: Vec3,
+    pub ahead: Vec3,
+    /// How far the picture reaches to the right and up, one block ahead of the eye.
+    pub reach: [f32; 2],
 }
 
 /// Turns the world into the space of each map.
@@ -157,15 +129,23 @@ struct Uniform {
     sky: [f32; 4],
     ground: [f32; 4],
     dark: [f32; 4],
+    horizon: [f32; 4],
+    zenith: [f32; 4],
+    /// Direction of the sun or the moon, then 1 for the moon.
+    body: [f32; 4],
+    /// Share of clouds, stars, seconds.
+    heaven: [f32; 4],
+    /// Middle, right and upper edge of the picture, one block ahead of the eye.
+    rays: [[f32; 4]; 3],
 }
 
-/// Compiles a shader that can use `light.wgsl` and `paint.wgsl`, whose bindings are in
-/// groups 2 and 1.
+/// Compiles a shader that can use `sky.wgsl`, `light.wgsl` and `paint.wgsl`. The last two
+/// have bindings in groups 2 and 1.
 pub fn shader(device: &wgpu::Device, label: &str, source: &str) -> wgpu::ShaderModule {
     crate::paint::shader(
         device,
         label,
-        &[include_str!("light.wgsl"), source].concat(),
+        &[include_str!("sky.wgsl"), include_str!("light.wgsl"), source].concat(),
     )
 }
 
@@ -368,7 +348,10 @@ impl Light {
         self.plan.changed();
     }
 
-    pub fn prepare(&mut self, queue: &wgpu::Queue, mood: &Mood, eye: Vec3, ahead: Vec3) {
+    pub fn prepare(&mut self, queue: &wgpu::Queue, mood: &Mood, view: &View, seconds: f32) {
+        let View { eye, ahead, reach } = *view;
+        let right = ahead.cross(Vec3::Y).normalize_or_zero();
+        let up = right.cross(ahead);
         self.due = self.plan.step(maps(eye, ahead, mood.toward));
         for (matrix, map) in self.plan.matrices.iter().zip(&self.maps) {
             queue.write_buffer(
@@ -386,6 +369,11 @@ impl Light {
             sky: mood.sky.extend(0.0).to_array(),
             ground: mood.ground.extend(0.0).to_array(),
             dark: mood.dark.extend(0.0).to_array(),
+            horizon: mood.horizon.extend(0.0).to_array(),
+            zenith: mood.zenith.extend(0.0).to_array(),
+            body: mood.body.extend(mood.moon).to_array(),
+            heaven: [mood.clouds, mood.stars, seconds, 0.0],
+            rays: [ahead, right * reach[0], up * reach[1]].map(|ray| ray.extend(0.0).to_array()),
         };
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
     }
