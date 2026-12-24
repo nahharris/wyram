@@ -626,6 +626,7 @@ fn a_feature_stays_within_its_reach() {
     // Not from `any_column`: a whole world would keep the solver busy for nothing.
     let column = Column {
         height: any_height(),
+        exposed: kani::any(),
         climate: [0.0; 6],
         land: kani::any(),
         sea: kani::any(),
