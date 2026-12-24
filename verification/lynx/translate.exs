@@ -1,7 +1,9 @@
 # Compile the whole production module in isolation, preserving its private functions.
-# Its other callbacks reference engine modules outside the address call graph.
+# ChunkData comes along because World calls it while compiling. World's other callbacks
+# reference engine modules outside the address call graph.
 [output] = System.argv()
-source = Path.expand("../../apps/wyram_engine/lib/wyram/engine/world.ex", __DIR__)
+engine = Path.expand("../../apps/wyram_engine/lib/wyram/engine", __DIR__)
+sources = Enum.map(["chunk_data.ex", "world.ex"], &Path.join(engine, &1))
 
 Code.compiler_options(
   debug_info: true,
@@ -15,8 +17,10 @@ Code.compiler_options(
   ]
 )
 
-{:ok, [Wyram.Engine.World], _} =
-  Kernel.ParallelCompiler.compile_to_path([source], output, return_diagnostics: true)
+{:ok, modules, _} =
+  Kernel.ParallelCompiler.compile_to_path(sources, output, return_diagnostics: true)
+
+[Wyram.Engine.ChunkData, Wyram.Engine.World] = Enum.sort(modules)
 
 Code.prepend_path(output)
 
