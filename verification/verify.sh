@@ -63,12 +63,12 @@ fetch() {
     cd "$scratch"
     # Each file after the ones that it imports.
     for module in Integer String/Chars/_cutoffs ArgumentError/_cutoffs \
-      Wyram/Engine/{World,ChunkData,ChunkStream,DistantTerrain}; do
+      Wyram/Engine/{World,ChunkData,ChunkStream,DistantTerrain,Region}; do
       lean -o "Elixir/$module.olean" "Elixir/$module.lean"
     done
   )
   cd lean
-  for module in Packed Address ChunkData Noise Columns Runs Near; do
+  for module in Packed Address ChunkData Noise Columns Runs Near Region; do
     lean -DwarningAsError=true -o "$scratch/$module.olean" "$module.lean"
   done
   lean -DwarningAsError=true Audit.lean | tee "$scratch/lean.log"
