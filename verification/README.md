@@ -114,6 +114,12 @@ is a review obligation. `Near.Listed` stands for the loops in
 list with the rule for each radius. Functions that Lynx should translate take
 and return plain numbers: a `Range` brings along Elixir's code for printing.
 
+`Near.keepBound` checks the translated `ChunkStream.keep?/4` against the squared
+distance to the new center. `Near.keepAfterMove` proves that moving up to two
+chunks along one axis keeps every chunk of the old ball. `Near.keepCurrent`
+covers the current ball. The engine tests cover which previously sent chunks
+receive edits, which requests are skipped and when chunks are dropped.
+
 Extend the translation roots and compile the generated dependencies in
 import order in [the runner](verify.sh). Register the new theorem in the
 audit. Keep OTP and Elixir aligned with the game when updating the pinned
@@ -226,6 +232,24 @@ The shader that leaves out marked places is outside both tools. The test
 `the_shader_finds_the_same_owner_and_mark_as_the_client` asks the graphics
 card about 262,144 random faces. It needs a card and is run by hand with
 `cargo test --manifest-path native/Cargo.toml -p wyram_client -- --ignored the_shader_finds`.
+
+In [Heights](tla/Heights.tla), two distant tiles share one place in the texture that
+tells how high the ground is. Tiles arrive and are dropped in any order between two
+frames, and a worker turns them into heights. A frame first clears what is no longer
+wanted, then writes any number of finished tiles, then draws. The model promises:
+
+- `LastWanted`: a frame sees the last tile that was written and not dropped since, or nothing.
+- `NothingDropped`: it never sees heights of a tile that is not wanted.
+- `Newest`: an older version of a tile only stays while a newer one is being made.
+- `Present`: a wanted tile is there once it is made, if the engine never wants both at once.
+
+The bound is six packets. Each step of the slots is proven on the real
+[ground.rs](../native/crates/wyram_client/src/distant/ground.rs) by the
+[harnesses for heights](kani/src/heights.rs), from any state. They also check the rule
+for the ground and the rock over its caves for columns of up to six runs. The solver
+does not finish the loop over all 256 places, so it checks one arbitrary step of it.
+The test `heights_come_and_go_with_their_tiles` sends the orders of the model through the
+real worker and graphics card. It is run by hand, like the other tests that need a card.
 
 ### Executable evidence
 

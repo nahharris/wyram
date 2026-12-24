@@ -4,7 +4,7 @@ This document describes implemented generation contracts. The [world vision](gam
 
 Wyram uses sea level **Y=0** in a **2,048-block** world: **-1,024 through 1,023**, inclusive. Chunk coordinates span **-64 through 63** vertically. The bounds and the sea level belong to the selected game plugin, rather than the renderer. Rock with caves reaches down to Y=-1,016.
 
-A plugin chooses its own `min_y` and `height`. The height is a multiple of 16 from 64 to 2,048, and the world lies between -4,096 and 4,095. The shape of the land, its climate and its biomes follow from the sea level and don't change with the height of the world. Blocks can be placed and dug from the lowest layer to the highest one. Wyram has one plain biome in each [realm](#realms) so far; desert, jungle, snow, fire and transition biomes will be authored separately.
+A plugin chooses its own `min_y` and `height`. The height is a multiple of 16 from 64 to 2,048, and the world lies between -4,096 and 4,095. The shape of the land, its climate and its biomes follow from the sea level and don't change with the height of the world. Blocks can be placed and dug from the lowest layer to the highest one. Wyram has two surface biomes, woodland and red desert. Other [realms](#realms) choose their own biomes.
 
 ## Pipeline and ownership
 
@@ -122,6 +122,7 @@ The realm decides which fields a biome needs:
 | `water` | only used without ocean biomes | fills the sea | no | no |
 | `climate` | all axes | all axes | temperature, humidity | temperature, humidity |
 | `elevation_offset` | yes | yes | no | no |
+| `mesas`, `bands` | optional | no | no | no |
 | `features` stand | on dry land | on the sea floor, in the water | on the floor of caves | on islands |
 | `structures` stand | on dry land | on the sea floor | at any depth, inside the rock | on islands |
 
@@ -135,7 +136,38 @@ A field that is missing or means nothing in the realm fails the build. So does a
 
 Each field has scale in blocks, octave count and a salt. Ten required field names are checked, so misspellings fail during plugin compilation. Four of them are `underworld_temperature`, `underworld_humidity`, `skies_temperature` and `skies_humidity`. Carvers have their own fields, thresholds, vertical limits and surface buffers. The limits may lie beyond the world, so the default caves fit into a world of any height. The lowest layer is never opened. Islands have a footprint field, thickness, relief and threshold, and start at the lowest height of the skies; `islands: nil` disables them. Empty `carvers` disables carving. Biomes can add an elevation offset between -64 and 64 blocks.
 
-Feature kinds are trees, boulders and crystal spires. Their block and accent materials remain logical plugin references. Placement has spacing, density, size and salt, and the realm of the biome decides where they stand. Radius is bounded to 16 blocks and height to 64. Each grid anchor evaluates in global coordinates; adjacent chunks recompute all anchors whose footprints touch them. This supports large trees crossing chunk and region boundaries without depending on generation order. Biomes sort by realm and ID, features sort by salt, and overlaps use that stable priority. A salt must be unique within its biome. Features fill empty cells and do not overwrite terrain. Those of the ocean also take the place of its water, but end at its surface. Those of the underworld end at its roof, stand on any floor with air above it and have no `support_depth`. `support_depth` defaults to **0**, which preserves gaps and overhangs (for fallen logs and other intentionally suspended features). A positive value up to 64 extends only the base footprint downward with the feature's block material: tree trunks, rock bases or crystal bases, never canopies. Supports stop at the local terrain or island surface, preserving caves below it. Unsupported footprint columns beyond the configured depth, or beyond an island edge, are trimmed rather than left floating. The expanded vertical footprint participates in chunk overlap, so support fill is independent of chunk generation order. Wyram opts its living trees and boulders into support fill.
+Feature kinds are trees, boulders, crystal spires and cacti. Use `:cactus` for a stem half to all of its configured height, with the accent at its tips. Stems at least five blocks high can turn arms up at the given radius when it is at least two. Coarse cells leave out the arms. Their block and accent materials remain logical plugin references. Placement has spacing, density, size and salt, and the realm of the biome decides where they stand. Radius is bounded to 16 blocks and height to 64. Each grid anchor evaluates in global coordinates; adjacent chunks recompute all anchors whose footprints touch them. This supports large trees crossing chunk and region boundaries without depending on generation order. Biomes sort by realm and ID, features sort by salt, and overlaps use that stable priority. A salt must be unique within its biome. Features fill empty cells and do not overwrite terrain. Those of the ocean also take the place of its water, but end at its surface. Those of the underworld end at its roof, stand on any floor with air above it and have no `support_depth`. `support_depth` defaults to **0**, which preserves gaps and overhangs (for fallen logs and other intentionally suspended features). A positive value up to 64 extends only the base footprint downward with the feature's block material: tree trunks, rock bases or crystal bases, never canopies. Supports stop at the local terrain or island surface, preserving caves below it. Unsupported footprint columns beyond the configured depth, or beyond an island edge, are trimmed rather than left floating. The expanded vertical footprint participates in chunk overlap, so support fill is independent of chunk generation order. Wyram opts its living trees and boulders into support fill.
+
+### Mesas and bands
+
+Surface biomes can raise mesas and expose beds of rock. Either setting works alone.
+For example, add these fields to a surface biome with a rock palette.
+
+```elixir
+mesas: %{field: %Wyram.WorldGen.Field{scale: 112, octaves: 4, salt: 201}, height: 111},
+bands: [
+  %{from: 29, block: Blocks.Ochre},
+  %{from: 33, block: Blocks.RedRock}
+]
+```
+
+The field shapes the footprint. A broad bench rises to two thirds of the summit
+height, and smaller buttes rise to the summit. Height counts from sea level and
+ranges from 1 to 500. Higher ground stays in place. The lift fades near the
+shore and where the biome has less than 90% of the climate weight. It stops
+at 80%. The coast and the roof of the underworld stay in place.
+
+Each band starts at an absolute world Y and lasts until the next one. The example
+uses ochre at Y=29 through 32, even on cliffs of different heights. Below the
+first band the usual rock remains. The surface and three blocks of soil cover
+the rock except on exposed walls between ledges. Use up to 32 bands in
+increasing order, from -4096 to 4095.
+
+Try seed 67 for a start among the mesas of Wyram's red desert. Ochre and
+ironstone bands cross the valley. Cacti grow on the sand. At the woodland
+edge, grass grows in patches among the sand. Trees and cacti both thin out
+and the warm haze fades.
+Distant tiles keep the bands at their original heights, including at the rim.
 
 ### Weather
 
@@ -194,13 +226,15 @@ Choose one way to place a structure.
 
 A biome can have four structures with different salts. A structure's reach must fit within one grid spacing. On land and on the seabed a structure leans with the slope around it. Places steeper than `max_slope` (0 to 1, default 0.5) get none. With `follow_ground: true`, endpoints follow local slopes instead. The generator interpolates ground heights sampled every 16 blocks around the anchor. Parts on islands and in the underworld stay level.
 
+For ground-following structures, each of the eight slopes sampled from the center must also fit `max_slope`. This keeps opposing cliffs from cancelling out in the average. Smaller dips between samples can still bury parts.
+
 A biome can also set `structures: {Wyram.Crownbacks, :woodland}`. The named zero-argument function must belong to the plugin. It runs at catalog compilation and returns a list of `%Structure{}` values. Use block modules in parts just as in a literal declaration. The compiler resolves and checks the references before saving the data. No generator callback runs in play.
 
-The [Crownbacks builder](../plugins/wyram/lib/crownbacks.ex) assembles the [Sixpeak](game-design/art/crownbacks/README.md) in three poses. Its standing length ranges from 150 to 300 blocks. Six plates have fallen and two remain fused to the hips. All bones are cracked ivory (`wyram:bone`). Use `structures: {Wyram.Crownbacks, :desert}` for its home biome. Both lists use the same salt and a distance of 1,300 blocks. `Wyram.Engine.Native.structure_anchors/3` finds anchors in an area for content tests.
+The [Crownbacks builder](../plugins/wyram/lib/crownbacks.ex) assembles the [Sixpeak](game-design/art/crownbacks/README.md) in three poses. Its standing length ranges from 150 to 300 blocks. Six plates have fallen and two remain fused to the hips. All bones are cracked ivory (`wyram:bone`). The red desert uses `structures: {Wyram.Crownbacks, :desert}`. A suitable desert site always wins if reached. In woodland each site has a 15% chance. Both lists use the same salt and a distance of 1,300 blocks. `Wyram.Engine.Native.structure_anchors/3` finds anchors in an area for content tests.
 
 ## Bounds, streaming and spawning
 
-Generation produces air outside the configured range, and ordinary block edits outside it are rejected. Native chunk keys and field samples are bounded to the game's supported horizontal coordinate limit of roughly one million blocks. Generation validates dimensions before allocating packed chunks. The native batch cap is 32 chunks; client streaming progresses 16 chunks per turn and prioritizes proximity to the observer. The default view is a ball of 5,575 chunks at any height of the world, or at most 44 MiB of packed voxel data (much less with [plain chunks](#plain-chunks)) before metadata, meshing and transport. See [distant terrain](distant-terrain.md).
+Generation produces air outside the configured range, and ordinary block edits outside it are rejected. Native chunk keys and field samples are bounded to the game's supported horizontal coordinate limit of roughly one million blocks. Generation validates dimensions before allocating packed chunks. The native batch cap is 32 chunks. Client streaming requests batches of 16 chunks and prioritizes proximity to the observer. The default view loads up to 5,575 chunks. Including chunks kept along the way, the client holds up to 9,171 chunks, or under 72 MiB of packed voxel data (much less with [plain chunks](#plain-chunks)) before metadata, meshing and transport. See [distant terrain](distant-terrain.md).
 
 A region makes a chunk when somebody asks for it. Every 30 seconds it forgets the unedited chunks that nobody asked for since the last check, so a flight through the whole height does not collect them. A full region of 2,048 chunks would take about 4.5 MiB. Edited chunks stay until the region unloads, which saves them first.
 

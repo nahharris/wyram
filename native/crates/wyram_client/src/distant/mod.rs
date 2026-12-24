@@ -143,8 +143,6 @@ pub struct Distant {
     coverage: Coverage,
     renderer: draw::Renderer,
     heights: ground::Slots,
-    /// Heights to clear with the next frame, because their tiles are not wanted any longer.
-    cleared: Vec<[i32; 2]>,
     /// Tiles that the engine wants shown, including those still being meshed.
     wanted: HashSet<TileKey>,
     jobs: Sender<Tile>,
@@ -192,7 +190,6 @@ impl Distant {
             coverage: Coverage::new(config.height() as u32, MAX_RINGS),
             renderer: draw::Renderer::new(device, format, shared, paint, light),
             heights: ground::Slots::default(),
-            cleared: ground::Slots::all(),
             wanted: HashSet::new(),
             jobs,
             meshes,
@@ -221,7 +218,7 @@ impl Distant {
         if self.wanted.remove(&key) {
             self.coverage.leave_tile(key);
             // It is drawn for a while longer, but too far away to matter for the light.
-            self.cleared.extend(self.heights.remove(key));
+            self.heights.remove(key);
         }
     }
 
@@ -247,9 +244,8 @@ impl Distant {
         stats: &mut FrameSample,
     ) -> (bool, Vec<[i32; 3]>) {
         let start = Instant::now();
-        for place in self.cleared.drain(..) {
-            shared.clear_heights(queue, place);
-        }
+        self.heights
+            .clear(|place| shared.clear_heights(queue, place));
         while start.elapsed() < UPLOAD_TIME {
             let Ok((key, mesh)) = self.meshes.try_recv() else {
                 break;

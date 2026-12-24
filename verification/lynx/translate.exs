@@ -39,6 +39,7 @@ roots = [
   {ChunkData, :full, 1},
   {ChunkStream, :box, 4},
   {ChunkStream, :loaded?, 3},
+  {ChunkStream, :keep?, 4},
   {DistantTerrain, :least_rings, 1}
 ]
 

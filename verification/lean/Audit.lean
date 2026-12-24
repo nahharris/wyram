@@ -18,7 +18,8 @@ run_cmd do
                ``Noise.roundingExists, ``Noise.limits_hold,
                ``Columns.all_count, ``Columns.step_exists,
                ``Runs.change_is_visited, ``Runs.cover_is_visited, ``Runs.borders_are_visited,
-               ``Near.box, ``Near.loaded, ``Near.ball, ``Near.rings, ``Near.oneFewest] do
+               ``Near.box, ``Near.loaded, ``Near.ball, ``Near.rings, ``Near.oneFewest,
+               ``Near.keepBound, ``Near.keepAfterMove, ``Near.keepCurrent] do
     let .thmInfo _ ← getConstInfo name | throwError "{name} is not a theorem"
     let deps ← collectAxioms name
     for dep in deps do

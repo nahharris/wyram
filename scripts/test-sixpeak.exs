@@ -5,7 +5,12 @@ alias Wyram.WorldGen.Structure
 # skeleton just outside the survey isn't mistaken for a long stretch of empty land.
 surface = Enum.filter(PluginManager.worldgen().biomes, &(&1.realm == :surface))
 wood = Enum.find(surface, &(&1.id == "wyram:woodland"))
-[%Structure{distance: 1300, alternatives: [_, _]}] = wood.structures
+desert = Enum.find(surface, &(&1.id == "wyram:red_desert"))
+[%Structure{salt: salt, distance: 1300, alternatives: [_, _], preference: 0.15}] = wood.structures
+
+[%Structure{salt: ^salt, distance: 1300, alternatives: [_, _], preference: 1.0}] =
+  desert.structures
+
 bone = Map.fetch!(PluginManager.blocks(), "wyram:bone")
 false = Map.has_key?(PluginManager.blocks(), "wyram:horn")
 
@@ -19,6 +24,12 @@ anchors =
       {:ok, found} = Native.structure_anchors(context.resource, {x, z}, {x + 16_383, z + 16_383})
       found ++ acc
   end
+
+biomes = WorldGenerator.normalize(PluginManager.worldgen()).biomes
+{:ok, sites} = Native.sample_world(context.resource, for({x, _, z} <- anchors, do: {x, z}))
+counts = Enum.frequencies_by(sites, &Enum.at(biomes, &1.land).id)
+IO.inspect(counts, label: "Sixpeak sites by biome")
+true = Map.fetch!(counts, desert.id) > Map.fetch!(counts, wood.id)
 
 nearest =
   for {x, _, z} = p <- anchors, max(abs(x), abs(z)) < 28_000 do
