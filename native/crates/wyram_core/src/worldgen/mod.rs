@@ -407,12 +407,15 @@ impl Generator {
     }
     /// The block that covers the rock of the underworld next to a cave, or the rock.
     fn covered(&self, p: [i32; 3], rock: u16, column: &Column) -> u16 {
-        let Some((_, deep)) = column.underworld.filter(|(roof, _)| p[1] <= *roof) else {
+        let Some((roof, deep)) = column.underworld.filter(|(roof, _)| p[1] <= *roof) else {
             return rock;
         };
+        // Carvers may stay away from the ground even above the roof. Count it no higher than
+        // it is with every biome, so that none of them changes the cover.
+        let top = column.height.min(roof + realms::MOST_BUFFER);
         let covers = |c: &&Cover| {
             let way = if c.ceiling { -1 } else { 1 };
-            let open = |step| self.opened([p[0], p[1] + way * step, p[2]], column.height, column);
+            let open = |step| self.opened([p[0], p[1] + way * step, p[2]], top, column);
             (1..=c.depth).any(open)
                 && noise::sample(self.seed, c.field, p.map(f64::from)) > c.threshold
         };

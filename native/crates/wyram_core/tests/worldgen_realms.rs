@@ -4,7 +4,7 @@ use std::{collections::HashSet, rc::Rc};
 use worlds::{CRYSTAL, DEEP_OTHER_ROCK, DEEP_ROCK, KELP, WATER, places, realms};
 use wyram_core::{
     ChunkData,
-    worldgen::{Column, Generator, Islands, Realm, Realms, Settings},
+    worldgen::{Column, Cover, Field, Generator, Islands, Realm, Realms, Settings},
 };
 
 /// The blocks of a chunk column, from the lowest one up, with the place of each.
@@ -301,6 +301,52 @@ fn caves_near_the_roof_of_the_underworld_do_not_depend_on_the_sea_floor() {
         }
     }
     assert!(caves > 200, "{caves}");
+}
+
+/// Cover looks a few blocks above the roof for caves, which stay away from the sea floor.
+/// Only a very deep sea and a high roof bring them this close together.
+#[test]
+fn cover_below_the_roof_of_the_underworld_does_not_depend_on_the_sea_floor() {
+    let with_floor = |elevation_offset| {
+        let mut settings = usual();
+        (settings.min_y, settings.height) = (-2032, 2048);
+        settings.sea_level = 0;
+        settings.realms.deepest_sea = -1900;
+        settings.realms.underworld[0] = -2032;
+        // One octave makes the roof reach its highest place more often.
+        settings.fields[5].octaves = 1;
+        settings.islands = None;
+        settings.biomes[1].elevation_offset = elevation_offset;
+        settings.biomes[2].cover = vec![Cover {
+            ceiling: false,
+            block: 90,
+            field: Field::new(32.0, 73),
+            threshold: 0.0,
+            depth: 4,
+        }];
+        let cave = &mut settings.carvers[0];
+        (cave.min_y, cave.max_y) = (-2032, 0);
+        (cave.threshold, cave.surface_buffer) = (0.5, 32);
+        cave.field = Field::new(16.0, 71);
+        Generator::new(2026, settings).unwrap()
+    };
+    let (lifted, lowered) = (with_floor(64), with_floor(-64));
+    let mut covered = 0;
+    for (x, z) in (-200..200).flat_map(|x| (-200..200).map(move |z| (x * 48, z * 48))) {
+        let low = lowered.column(x, z);
+        let Some((roof, _)) = low.underworld else {
+            continue;
+        };
+        if roof < low.height - 37 {
+            continue;
+        }
+        for y in roof - 3..=roof {
+            let id = lowered.voxel([x, y, z]);
+            assert_eq!(id, lifted.voxel([x, y, z]), "{x} {y} {z}, roof {roof}");
+            covered += usize::from(id == 90);
+        }
+    }
+    assert!(covered > 100, "{covered}");
 }
 
 /// Where the land is high, these skies begin right above the underworld.

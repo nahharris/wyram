@@ -7,10 +7,12 @@ const USUAL_DEPTH: f64 = 107.0;
 const SHORE: f64 = 64.0;
 /// The most blocks by which biomes lift or lower the ground.
 const MOST_LIFT: f64 = 64.0;
+/// The furthest that carvers may stay away from the top of the ground.
+pub(super) const MOST_BUFFER: i32 = 32;
 /// Blocks between the ground and the underworld: 64 by which a biome may lower the ground,
-/// and 32, the furthest that carvers may stay away from its top. So which caves open in
-/// the underworld never depends on the biomes above it.
-const COVER: i32 = 96;
+/// and those that carvers may stay away from its top. So which caves open in the
+/// underworld never depends on the biomes above it.
+const COVER: i32 = 64 + MOST_BUFFER;
 /// The air of the underworld takes over within this many blocks below its roof.
 const DEEP_AIR: f64 = 32.0;
 /// The air of the skies takes over within this many blocks below them.
