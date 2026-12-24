@@ -28,4 +28,11 @@ defmodule Wyram.Ability.Ledge do
     do: ledge.grounded or not ground.grounded
 
   def safe?(_), do: true
+
+  @doc """
+  Whether the step was refused, in `settle/1`. An action that moves the creature should end then.
+  Ending it in `arrive/1` doesn't count, because the creature doesn't keep that place.
+  """
+  @spec held?(Turn.t()) :: boolean()
+  def held?(%{contact: %{impact: {x, y, z}}}), do: x == 0 and y == 0 and z == 0
 end

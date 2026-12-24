@@ -62,13 +62,12 @@ defmodule Wyram.Ability.Slide do
   def arrival_queries(turn), do: if(Turn.acting?(turn), do: Ledge.queries(turn), else: %{})
 
   @impl true
-  def arrive(turn),
-    do: if(Ledge.safe?(turn), do: turn, else: turn |> Turn.stop() |> Turn.stay())
+  def arrive(turn), do: if(Ledge.safe?(turn), do: turn, else: Turn.stay(turn))
 
   @impl true
   def settle(%{contact: %{blocked: {hit_x, _, hit_z}} = contact, state: state} = turn) do
     if Turn.acting?(turn) and
-         (hit_x or hit_z or not contact.grounded or state.speed <= 0 or
+         (hit_x or hit_z or not contact.grounded or Ledge.held?(turn) or state.speed <= 0 or
             turn.action.elapsed >= turn.settings.duration),
        do: Turn.stop(turn),
        else: turn
