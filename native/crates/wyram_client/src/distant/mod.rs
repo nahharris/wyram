@@ -8,6 +8,7 @@ mod mesh;
 #[cfg(test)]
 mod mesh_tests;
 mod place;
+mod top;
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -259,7 +260,7 @@ impl Distant {
             };
             if self.wanted.contains(&key) {
                 self.renderer.insert(device, queue, key, &mesh);
-                if let Some(place) = self.heights.insert(key, &mesh.heights) {
+                if let Some(place) = self.heights.insert(key) {
                     shared.write_heights(queue, place, &mesh.heights);
                 }
                 self.coverage.add_tile(key, &mesh.faces);
@@ -278,7 +279,7 @@ impl Distant {
         } else {
             0.0
         };
-        self.free = [self.heights.highest() as f32, drawn];
+        self.free = [f32::from(shared.highest_ground()), drawn];
         let fog = self.fog(eye);
         let changed = self
             .renderer
@@ -294,8 +295,8 @@ impl Distant {
         self.config.depths()
     }
 
-    /// The highest ground that tiles tell of, and how far all chunks around the eye are drawn,
-    /// in blocks.
+    /// The highest ground that the light can read of, and how far all chunks around the eye
+    /// are drawn, in blocks.
     pub fn free(&self) -> [f32; 2] {
         self.free
     }

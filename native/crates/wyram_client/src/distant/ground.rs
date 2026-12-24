@@ -24,8 +24,6 @@ pub type Heights = [i16; 4];
 
 /// For places without a tile.
 pub const UNKNOWN: Heights = [i16::MIN; 4];
-/// How high the ground counts there. Same as in `underground.wgsl`.
-pub const UNKNOWN_GROUND: i16 = -32;
 const NO_ROOF: i32 = i16::MAX as i32;
 
 /// The ground of a column, the top of what covers its caves, and the underside of that. A
@@ -75,9 +73,9 @@ pub fn measure(tile: &TileColumns, solid: &impl Fn(u16) -> bool) -> Vec<Heights>
         .collect()
 }
 
-/// Remembers which tile each part of the texture shows, and its highest ground.
+/// Remembers which tile each part of the texture shows.
 #[derive(Default)]
-pub struct Slots(HashMap<[i32; 2], (TileKey, i32)>);
+pub struct Slots(HashMap<[i32; 2], TileKey>);
 
 impl Slots {
     /// Where the heights of all tiles lie.
@@ -91,20 +89,11 @@ impl Slots {
         [x, z].map(|v| v.rem_euclid(TILES) * TILE_CELLS)
     }
 
-    /// No height that `underground.wgsl` can read is above this.
-    pub fn highest(&self) -> i32 {
-        let highest = self.0.values().map(|(_, highest)| *highest);
-        highest.fold(i32::from(UNKNOWN_GROUND), i32::max)
-    }
-
     /// Where to write the heights of a tile, if it has any.
-    pub fn insert(&mut self, key: TileKey, heights: &[Heights]) -> Option<[i32; 2]> {
+    pub fn insert(&mut self, key: TileKey) -> Option<[i32; 2]> {
         let place = Self::place(key);
         (key[0] == CELL).then(|| {
-            // The ground of a cell and what covers it. The other two heights lie below.
-            let highest = heights.iter().map(|[own, _, cover, _]| *own.max(cover));
-            let highest = highest.max().map_or(i32::MIN, i32::from);
-            self.0.insert(place, (key, highest));
+            self.0.insert(place, key);
             place
         })
     }
@@ -112,7 +101,7 @@ impl Slots {
     /// What to clear for a dropped tile, unless another one is already there.
     pub fn remove(&mut self, key: TileKey) -> Option<[i32; 2]> {
         let place = Self::place(key);
-        (self.0.get(&place).map(|(key, _)| key) == Some(&key)).then(|| {
+        (self.0.get(&place) == Some(&key)).then(|| {
             self.0.remove(&place);
             place
         })

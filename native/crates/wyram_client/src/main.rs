@@ -976,6 +976,8 @@ impl Game {
                     graphics
                         .painter
                         .set(&graphics.device, &graphics.queue, &palette);
+                    // Until the new world tells its heights, the light takes no shortcut.
+                    graphics.light.set_free([f32::MAX, 0.0]);
                     graphics.distant = distant::Distant::new(
                         &graphics.device,
                         film::FORMAT,

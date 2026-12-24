@@ -1,4 +1,5 @@
 //! GPU resources for distant tiles.
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 use glam::{Mat4, Vec3};
@@ -8,6 +9,7 @@ use super::coverage::Coverage;
 use super::ground::{self, Heights};
 use super::mesh::{Quad, TileMesh};
 use super::place::{SIDE, TileKey, ring};
+use super::top::{self, Tops};
 use crate::frustum::{Frustum, distance_squared, nearest_first};
 use crate::light;
 use crate::telemetry::FrameSample;
@@ -41,7 +43,13 @@ pub struct Shared {
     /// The marks of loaded chunks, four times 32 for each column.
     marks: wgpu::Texture,
     heights: wgpu::Texture,
+    /// The highest ground in each tile of `heights`.
+    tops: RefCell<Tops>,
 }
+
+/// Tiles along each side of the texture of heights.
+const TILES: i32 = ground::SIDE / TILE_CELLS;
+const _: () = assert!((TILES * TILES) as usize == top::SLOTS);
 
 impl Shared {
     pub fn new(device: &wgpu::Device) -> Self {
@@ -70,6 +78,7 @@ impl Shared {
                 ground::SIDE,
                 wgpu::TextureFormat::Rgba16Sint,
             ),
+            tops: RefCell::default(),
         }
     }
 
@@ -80,6 +89,9 @@ impl Shared {
 
     /// Writes the heights of one tile to its place.
     pub fn write_heights(&self, queue: &wgpu::Queue, [x, y]: [i32; 2], heights: &[Heights]) {
+        debug_assert_eq!(heights.len(), (TILE_CELLS * TILE_CELLS) as usize);
+        let slot = y / TILE_CELLS * TILES + x / TILE_CELLS;
+        self.tops.borrow_mut().write(slot as usize, heights);
         write(&self.heights, queue, [x, y], TILE_CELLS, heights);
     }
 
@@ -87,6 +99,11 @@ impl Shared {
     pub fn clear_heights(&self, queue: &wgpu::Queue, place: [i32; 2]) {
         let unknown = [ground::UNKNOWN; (TILE_CELLS * TILE_CELLS) as usize];
         self.write_heights(queue, place, &unknown);
+    }
+
+    /// No height that `underground.wgsl` reads is above this.
+    pub fn highest_ground(&self) -> i16 {
+        self.tops.borrow().highest()
     }
 }
 
