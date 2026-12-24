@@ -37,6 +37,8 @@ struct Ghost {
     structure_touches: Cell<bool>,
     /// What `may_carve` was asked, how far the box reached beyond the chunk, and the answer.
     carving: Cell<(i32, i32, bool)>,
+    /// Whether no opening reaches the box around the chunk.
+    clear: Cell<bool>,
     /// The part that was asked for last, and what is known about all of them.
     last: Cell<Option<Part>>,
     known: Cell<Option<Part>>,
@@ -54,6 +56,7 @@ static GHOST: Ghost = Ghost {
     chunk: Cell::new([[0; 3]; 2]),
     structure_touches: Cell::new(false),
     carving: Cell::new((0, 0, false)),
+    clear: Cell::new(false),
     last: Cell::new(None),
     known: Cell::new(None),
     columns: Cell::new((std::ptr::null(), 0)),
@@ -488,6 +491,66 @@ fn known_carved(_: &Generator, p: [i32; 3], surface: i32) -> bool {
     !whole && kani::any()
 }
 
+/// Whether no opening reaches the chunk and as many blocks above and below it.
+fn is_clear(column: &Column, [min, max]: [[i32; 3]; 2], near: i32) -> bool {
+    let mut openings = column.openings.iter();
+    openings.all(|[low, high]| *high < min[1] - near || *low > max[1] + near)
+}
+
+/// What `rock_away_from_openings_and_carvers_is_closed` shows, and nothing else.
+fn known_opened(_: &Generator, p: [i32; 3], surface: i32, _: &Column) -> bool {
+    let [min, max] = GHOST.chunk.get();
+    let (top, near, may_carve) = GHOST.carving.get();
+    let (low, high) = (min[1] - near, max[1] + near);
+    let beside = min[0] <= p[0] && p[0] <= max[0] && min[2] <= p[2] && p[2] <= max[2];
+    let inside = beside && low <= p[1] && p[1] <= high;
+    let closed = GHOST.clear.get() && !may_carve && inside && surface <= top;
+    !closed && kani::any()
+}
+
+/// Where no opening reaches and no carver may open anything, the rock is whole.
+#[kani::proof]
+#[kani::unwind(8)]
+#[kani::stub(Generator::carved, known_carved)]
+fn rock_away_from_openings_and_carvers_is_closed() {
+    let g = usual_generator();
+    let key: [i32; 3] = kani::any();
+    kani::assume(check_keys(&[key]).is_ok());
+    let (min, max) = corners(key);
+    GHOST.chunk.set([min, max]);
+    let (near, top, surface): (i32, i32, i32) = kani::any();
+    kani::assume(near >= 0 && near <= 4 && surface <= top);
+    GHOST.carving.set((top, near, false));
+    let mut column = sampled(0);
+    let opening = || [any_height(), any_height()];
+    column.openings = vec![opening(), opening(), opening()];
+    let p: [i32; 3] = kani::any();
+    kani::assume((0..3).all(|i| {
+        let reach = if i == 1 { near } else { 0 };
+        min[i] - reach <= p[i] && p[i] <= max[i] + reach
+    }));
+    if is_clear(&column, [min, max], near) {
+        kani::cover!(column.is_floor(p[1]), "the floor of a room");
+        assert!(!g.opened(p, surface, &column), "an opening is missed");
+    }
+    std::mem::forget((g, column));
+}
+
+/// A column of nothing but ground.
+fn sampled(height: i32) -> Column {
+    Column {
+        height,
+        exposed: false,
+        climate: [0.0; 6],
+        land: 0,
+        sea: None,
+        underworld: None,
+        island: None,
+        skies: None,
+        openings: vec![],
+    }
+}
+
 fn any_cover_noise(_: u64, _: Field, _: [f64; 3]) -> f64 {
     any_noise()
 }
@@ -497,7 +560,7 @@ fn any_cover_noise(_: u64, _: Field, _: [f64; 3]) -> f64 {
 #[kani::proof]
 #[kani::unwind(26)]
 #[kani::stub(plain::may_carve, known_carving)]
-#[kani::stub(Generator::carved, known_carved)]
+#[kani::stub(Generator::opened, known_opened)]
 #[kani::stub(noise::sample, any_cover_noise)]
 #[kani::stub(features::Instance::sampled_block, any_feature_block)]
 #[kani::stub(structures::Instance::touches, known_touch)]
@@ -522,6 +585,9 @@ fn a_plain_chunk_holds_one_block_everywhere() {
         structures: vec![structure_without_parts()],
     };
     let column = any_column(&g);
+    let near = g.cover_depth();
+    assert!(near >= 0 && near <= 4, "a cover beyond the proofs");
+    GHOST.clear.set(is_clear(&column, [min, max], near));
     // `Columns.all_count` in Lean gives these two for each column.
     let top = any_height();
     if let Some((filling, own_top)) = plain::part(&g, [min[1], max[1]], &column)
