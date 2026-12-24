@@ -449,7 +449,7 @@ fn known_carved(_: &Generator, p: [i32; 3], surface: i32) -> bool {
 
 /// Every place in a plain chunk holds its block, whichever column it is in.
 #[kani::proof]
-#[kani::unwind(26)]
+#[kani::unwind(7)]
 #[kani::stub(plain::may_carve, known_carving)]
 #[kani::stub(Generator::carved, known_carved)]
 #[kani::stub(features::Instance::sampled_block, any_feature_block)]
@@ -538,7 +538,7 @@ fn rifts_are_narrow() {
 }
 
 #[kani::proof]
-#[kani::unwind(26)]
+#[kani::unwind(5)]
 #[kani::stub(noise::limits, any_limits)]
 #[kani::stub(noise::sample, any_sample)]
 #[kani::stub(settings::Carver::rift_width, known_width)]

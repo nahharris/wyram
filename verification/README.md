@@ -143,7 +143,9 @@ the Rust function directly, while correspondence of the two specifications
 is a review obligation. Keep the verification lockfile aligned with the
 native dependencies used by the harness.
 
-The runner uses `cargo kani list` to find every harness. Each entry in
+The runner uses `cargo kani list` to find every harness. It checks the
+count against proof attributes in tracked Rust files under `verification/kani`
+so a missing module declaration fails the run. Each entry in
 `large` in [verify.sh](verify.sh) gets a machine to itself to fit in memory.
 Update that list when renaming one of those harnesses. The script deals the
 remaining names in sorted order across the other runners, two workers per

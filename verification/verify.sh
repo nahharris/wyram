@@ -154,6 +154,13 @@ jq -er '
   if ($names | unique | length) == (.totals["standard-harnesses"] + .totals["contract-harnesses"])
   then $names[] else error("Inconsistent Kani harness inventory") end
 ' "$scratch/kani-list.json" | sort > "$scratch/all"
+# A new file also needs a Rust module declaration to reach the compiler.
+declared=$(git grep -Eh '^[[:space:]]*#\[kani::proof(_for_contract)?\b' -- '*.rs' | wc -l)
+compiled=$(wc -l < "$scratch/all")
+if (( declared != compiled )); then
+  echo "Found $declared Kani proofs in source but compiled $compiled. Check module declarations." >&2
+  exit 1
+fi
 printf '%s\n' "${large[@]}" | sort > "$scratch/large"
 comm -23 "$scratch/all" "$scratch/large" > "$scratch/parallel"
 # Reject stale and duplicate entries in the list of large harnesses.
