@@ -6,10 +6,35 @@ defmodule Wyram.Ability.Hook do
   holds on to the first solid block it meets within `range` blocks of the eyes, unless the block
   refuses hooks; see `Wyram.Capability.Surface`. The rope passes through terrain.
 
-  The hook alone does nothing to the creature, which walks, jumps and climbs as before, and it is not an
-  action. The rope follows it up to a length of `range` blocks, measured from the chest. Then it holds
-  the creature back, whatever that does, but never pulls it. A hook lets go when its block breaks or
-  becomes another one, and when the terrain there isn't loaded.
+  On the ground the hook does nothing to the creature, which walks, climbs and swims as before. The
+  rope follows it up to a length of `range` blocks, measured from the chest. Then it holds the creature
+  back, whatever that does, but never pulls it. A hook lets go when its block breaks or becomes another
+  one, and when the terrain there isn't loaded.
+
+  ## Swinging
+
+  When the creature leaves the ground, by a jump or over an edge, the rope locks at the length it has
+  then. The swing begins as soon as that is tight. It turns the fall into speed sideways and makes no
+  speed from nothing; see `Wyram.Ability.Rope`.
+
+  - Moving pumps: it speeds the swing up by `pump` blocks per second squared, or slows it down by
+    `brake` when it goes against it. So holding one direction is enough. Pumping alone never brings a
+    creature above `pump_speed` at the lowest point of its rope.
+  - Sneaking lets out rope, `let_out` blocks per second up to `range`.
+  - The next `hook_request` lets go, and the creature flies on with its speed. A new press of jump does
+    so too, and adds `kick` blocks per second upward.
+  - Within `late` seconds after leaving the ground a press of jump is still a jump. Give this the same
+    value as the `late` of `Wyram.Ability.Jump`.
+  - `turned` is the part of a fall that a rope turns sideways when it gets tight, and `drag` the part
+    of its speed that a swing loses in a second.
+
+  On the ground, and during the action of another ability, the rope follows again.
+
+  ## With other abilities
+
+  The swing is an action, because nothing else may steer the creature meanwhile. It lasts only from
+  `move/1` to the end of the step. So in between any ability can start its own action, as in a fall: grab
+  an edge, scramble up a wall or swim. The rope itself is no action and holds during all of them.
 
   ## For presentation
 
@@ -21,26 +46,52 @@ defmodule Wyram.Ability.Hook do
   - `speed`, while it flies, is in blocks per second.
   - `length`, while it is attached, is how much rope the creature has.
 
-  A shot asks for the pose `:shoot`. List the ability early, right after `Wyram.Ability.Fly`
-  and `Wyram.Ability.Bounce`, so that others don't hide that pose.
+  A shot asks for the pose `:shoot`. During a swing the mode is `:swing`. List the ability early, right
+  after `Wyram.Ability.Fly` and `Wyram.Ability.Bounce`, so that others don't hide its poses, and before
+  `Wyram.Ability.Jump`.
   """
   # The rope must hold during a roll or a climb too.
   use Wyram.Ability,
     guard: true,
     settings: [
       range: {32.0, {:number, 1.0, 48.0}},
-      speed: {60.0, {:number, 1.0, 400.0}}
+      speed: {60.0, {:number, 1.0, 400.0}},
+      let_out: {6.0, {:number, 0.0, 100.0}},
+      pump: {12.0, {:number, 0.0, 100.0}},
+      brake: {4.0, {:number, 0.0, 100.0}},
+      pump_speed: {20.0, {:number, 0.0, 100.0}},
+      turned: {0.8, {:number, 0.0, 1.0}},
+      drag: {0.15, {:number, 0.0, 10.0}},
+      kick: {6.0, {:number, 0.0, 100.0}},
+      late: {0.1, {:number, 0.0, 0.5}}
     ],
     # `rope` is nil, or a map with the `state` and the fields that are shown. An attached one also has
-    # the `cell` and the `block` that it holds on to.
-    state: %{request: 0, rope: nil}
+    # the `cell` and the `block` that it holds on to, and says whether its length is `locked`.
+    # `held` tells a new press of jump from a held one, and `press` whose this one is. `air` is how
+    # long the creature has been in the air on its own, and `swings` whether the rope has carried it
+    # since. `swing` is what the rope does in this step, as `{rope, swing}`.
+    state: %{
+      request: 0,
+      rope: nil,
+      held: false,
+      press: nil,
+      air: 0.0,
+      swings: false,
+      swing: nil
+    }
+
+  alias Wyram.Ability.Rope
 
   # How long the pose of a shot takes, in seconds.
   @shot 0.35
+  # How long letting go with a kick shows.
+  @takeoff 0.08
   # Where the rope ends on the creature, as a part of its standing height.
   @chest 0.7
   # Less than any length that matters, for sums that should be exact.
   @near 1.0e-6
+  # Less time than this is only a rounding error.
+  @moment 1.0e-9
 
   @impl true
   def queries(turn) do
@@ -53,11 +104,41 @@ defmodule Wyram.Ability.Hook do
 
   @impl true
   def update(%{input: input, state: state} = turn) do
-    rope = turn |> rope() |> follow(turn)
-    state = %{request: max(state.request, input.hook_request), rope: rope}
     turn = if shoots?(turn), do: Turn.pose(turn, :shoot, seconds: @shot), else: turn
-    show(%{turn | state: state})
+    free = free?(turn)
+    rope = turn |> rope() |> follow(turn) |> measure(turn, free)
+    air = if free, do: state.air + turn.dt, else: 0.0
+    swings = state.swings and free and match?(%{state: :attached}, rope)
+
+    press =
+      if input.jump and not state.held and not input.cancel_actions,
+        do: press(swings, air, turn.settings.late)
+
+    state = %{
+      request: max(state.request, input.hook_request),
+      rope: if(press == :release, do: nil, else: rope),
+      held: input.jump,
+      press: press,
+      air: air,
+      swings: swings and press == nil,
+      swing: nil
+    }
+
+    # The action keeps this press from the abilities that would jump with it.
+    turn = show(%{turn | state: state})
+    if press == :release, do: Turn.start(turn, :release), else: turn
   end
+
+  @doc false
+  # Whose press of jump this is. It lets go of a rope that carries the creature. Just after it left the
+  # ground the press still is a late jump.
+  @spec press(boolean(), number(), number()) :: :release | :jump
+  def press(swings, air, late),
+    do: if(swings and air > late - @moment, do: :release, else: :jump)
+
+  # Whether only the air and the rope move the creature.
+  defp free?(%{creature: creature, action: action}),
+    do: not creature.grounded and not creature.unavailable and action == nil
 
   # The rope as the presses of this step leave it. Each press shoots or lets go, so of several in one
   # step only the last one matters.
@@ -81,7 +162,7 @@ defmodule Wyram.Ability.Hook do
 
   # How far the hook flies in this step. It never gets further from the eyes than the range.
   defp flight(%{settings: settings, dt: dt} = turn, rope) do
-    room = settings.range - distance(rope.hook, eyes(turn))
+    room = settings.range - Rope.distance(rope.hook, eyes(turn))
     scale(rope.way, max(0.0, min(settings.speed * dt, room)))
   end
 
@@ -101,11 +182,14 @@ defmodule Wyram.Ability.Hook do
           hook: ray.position,
           way: rope.way,
           length: settings.range,
+          locked: false,
+          least: 0.0,
+          rate: 0.0,
           cell: ray.cell,
           block: ray.touch.block
         }
 
-      ray.touch != nil or distance(ray.position, eyes(turn)) > settings.range - @near ->
+      ray.touch != nil or Rope.distance(ray.position, eyes(turn)) > settings.range - @near ->
         nil
 
       true ->
@@ -113,16 +197,113 @@ defmodule Wyram.Ability.Hook do
     end
   end
 
+  # How much rope there is. All of it while the creature stands or something else moves it. In the air
+  # the rope keeps the length it had at first, and only `rate/1` changes that. Within this step it goes
+  # from `least` to `length`, and `rate` is how fast that is.
+  defp measure(%{state: :attached} = rope, %{settings: settings} = turn, free) do
+    cond do
+      not free ->
+        %{rope | length: settings.range, locked: false}
+
+      not rope.locked ->
+        length = Rope.distance(turn.creature.position, center(rope, turn.creature))
+        %{rope | length: length, least: length, rate: 0.0, locked: true}
+
+      true ->
+        length = Rope.pay(rope.length, rate(turn) * turn.dt, settings.range)
+        # At the end of the rope there is no more of it to let out.
+        rate = (length - rope.length) / turn.dt
+        %{rope | length: length, least: min(rope.length, length), rate: rate}
+    end
+  end
+
+  defp measure(rope, _turn, _free), do: rope
+
+  # How fast the player lets out rope, in blocks per second.
+  defp rate(%{input: %{sneaking: true}, settings: settings}), do: settings.let_out
+  defp rate(_turn), do: 0.0
+
+  @impl true
+  def move(%{state: %{press: :release}, settings: settings, motion: motion} = turn) do
+    {x, y, z} = motion.velocity
+    Turn.move(turn, velocity: {x, y + settings.kick, z}, cue: {:takeoff, @takeoff})
+  end
+
+  # Whoever jumps now does that first.
+  def move(%{state: %{rope: %{locked: true} = rope, press: nil}} = turn),
+    do: swing(turn, line(rope, turn))
+
+  def move(turn), do: turn
+
+  # The swing begins when the rope gets tight. After that the creature is on it until something else
+  # moves it or it lands, also where the rope gets slack for a moment.
+  defp swing(%{creature: %{position: {x, y, z} = from}, dt: dt} = turn, rope) do
+    swing = Rope.swing(rope, from, pump(turn, rope))
+
+    if turn.state.swings or swing.held do
+      {to_x, to_y, to_z} = swing.place
+
+      %{turn | state: %{turn.state | swings: true, swing: {rope, swing}}}
+      |> Turn.start(:swing)
+      |> Turn.move(
+        velocity: {(to_x - x) / dt, (to_y - y) / dt, (to_z - z) / dt},
+        gravity: 0.0,
+        mode: :swing
+      )
+    else
+      turn
+    end
+  end
+
+  # The velocity with what the player and the drag do to it in this step.
+  defp pump(%{creature: %{position: from}, settings: settings, dt: dt} = turn, rope) do
+    velocity = scale(turn.motion.velocity, 1 - settings.drag * dt)
+    wish = Rope.along(rope, from, wish(turn.input))
+    speed = :math.sqrt(dot(velocity, velocity))
+    # How much of the wish goes against the swing, in the direction of the velocity.
+    against = if speed > @near, do: max(0.0, -dot(wish, velocity) / speed), else: 0.0
+    softer = against * max(0.0, settings.pump - settings.brake) / max(speed, @near)
+
+    push = add(scale(wish, settings.pump * dt), scale(velocity, softer * dt))
+    Rope.pump(velocity, push, Rope.most(rope, from, settings.pump_speed))
+  end
+
+  # Where the movement keys point, at most 1 long.
+  defp wish(%{forward: forward, right: right, yaw: yaw}) do
+    {sin, cos} = {:math.sin(yaw), :math.cos(yaw)}
+    {x, z} = {sin * forward + cos * right, sin * right - cos * forward}
+    scale({x, 0.0, z}, 1 / max(1.0, :math.sqrt(x * x + z * z)))
+  end
+
+  defp line(rope, %{settings: settings} = turn) do
+    %Rope{
+      center: center(rope, turn.creature),
+      length: rope.length,
+      rate: rope.rate,
+      turned: settings.turned,
+      gravity: turn.motion.gravity,
+      dt: turn.dt
+    }
+  end
+
   @impl true
   def arrive(%{state: %{rope: %{state: :attached} = rope}, creature: creature} = turn) do
     center = center(rope, creature)
     # A creature that is further away already may stay there.
-    tight = distance(creature.position, center)
-    length = if tight > rope.length + @near, do: tight, else: rope.length
+    tight = Rope.distance(creature.position, center)
+    length = if Rope.reaches?(rope.length, tight), do: rope.length, else: tight
 
-    if distance(turn.arrival.position, center) <= length + @near,
-      do: turn,
-      else: hold(turn, center, length)
+    cond do
+      not Rope.reaches?(length, Rope.distance(turn.arrival.position, center)) ->
+        hold(turn, center, length)
+
+      # On the ground the swing is over, and the creature lands as from any fall.
+      turn.arrival.grounded ->
+        Turn.stop(turn)
+
+      true ->
+        turn
+    end
   end
 
   def arrive(turn), do: turn
@@ -156,19 +337,27 @@ defmodule Wyram.Ability.Hook do
   defp center(%{hook: {x, y, z}}, creature),
     do: {x, y - @chest * elem(creature.body.postures.stand, 0), z}
 
-  # The engine keeps the speed that gravity gives in the second half of a step. A creature that hangs on
-  # the rope doesn't have it.
+  # The action is over after every step. So an edge, a wall or water can take the creature in the next
+  # one, and if nothing does, the rope has it again.
   @impl true
-  def settle(%{state: %{rope: %{state: :attached} = rope}, creature: creature} = turn) do
-    {x, y, z} = turn.motion.velocity
-    hangs = distance(creature.position, center(rope, creature)) > rope.length - 2 * @near
+  def settle(%{state: %{swing: {rope, swing}}, contact: contact, motion: motion} = turn) do
+    turn = put_in(turn.state.rope, taken(turn.state.rope, contact.position, rope.center))
 
-    if hangs and y < 0 and not creature.grounded,
-      do: Turn.move(turn, velocity: {x, min(0.0, y + creature.body.gravity * turn.dt / 2), z}),
-      else: turn
+    if Turn.acting?(turn) do
+      velocity = Rope.kept(rope, swing, contact.position, motion.velocity)
+      turn |> Turn.move(velocity: velocity) |> Turn.stop()
+    else
+      turn
+    end
   end
 
-  def settle(turn), do: turn
+  def settle(turn), do: Turn.stop(turn)
+
+  # The creature got only as much more rope as it took. Otherwise it would fall into the rest.
+  defp taken(rope, place, center) do
+    far = Rope.distance(place, center)
+    %{rope | length: far |> max(rope.least) |> min(rope.length)}
+  end
 
   defp between?(value, a, b), do: value >= min(a, b) - @near and value <= max(a, b) + @near
 
@@ -189,7 +378,6 @@ defmodule Wyram.Ability.Hook do
   end
 
   defp scale({x, y, z}, by), do: {x * by, y * by, z * by}
-
-  defp distance({x, y, z}, {a, b, c}),
-    do: :math.sqrt((x - a) * (x - a) + (y - b) * (y - b) + (z - c) * (z - c))
+  defp add({x, y, z}, {a, b, c}), do: {x + a, y + b, z + c}
+  defp dot({x, y, z}, {a, b, c}), do: x * a + y * b + z * c
 end
