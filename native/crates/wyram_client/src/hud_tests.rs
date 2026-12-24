@@ -174,7 +174,7 @@ fn the_controls_name_every_key_and_mouse_button() {
         "W A S D: Move",
         "Mouse: Look",
         "Space: Jump",
-        "Left Ctrl: Run",
+        "Ctrl or W W: Run",
         "Left Shift: Sneak",
         "C: Crawl",
         "Q: Roll",

@@ -37,7 +37,7 @@ defmodule Wyram.Characters do
         %Land{},
         %Crawl{},
         %Sneak{},
-        %Walk{},
+        %Walk{run_speed: 10.0, run_acceleration: 10.5},
         %Slide{}
       ]
     }

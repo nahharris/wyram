@@ -53,10 +53,10 @@ The shared owner schedules one next tick and does not accumulate an unbounded ca
 
 Walking is precise. Up to 5 blocks/second a creature starts at 40 blocks/s² and stops at 55, so building stays comfortable. Above that, running carries weight:
 
-- Ctrl builds up to 9 blocks/second in about 0.6 seconds.
-- Letting go or pulling back brakes at 25 blocks/s². A full stop from a run takes about a quarter of a second and a block and a half.
+- Running builds up to 10 blocks/second in about 0.6 seconds. Hold Ctrl, or tap W and hold it at the second press within 0.3 seconds, which lasts until W is released and leaves the hand free for Shift. Taps while sneaking do not count.
+- Letting go or pulling back brakes at 25 blocks/s². A full stop from a run takes about 0.3 seconds and less than two blocks.
 - A creature turns with 40 blocks/s² to the side, so faster means a wider curve. Up to 30 degrees away from its direction a turn costs nothing. A sharper one brakes as well. A quarter turn at full speed costs about a third of it, and going from W to W and D together costs nothing you notice.
-- Speed above 9 is extra. It comes from a fall, a slide and later a swing or a bounce. While you keep going, the ground takes away 8 blocks/s², so 20 blocks/second fade to a run in about 1.4 seconds.
+- Speed above 10 is extra. It comes from a fall, a slide and later a swing or a bounce. While you keep going, the ground takes away 8 blocks/s², so 20 blocks/second fade to a run in about 1.3 seconds.
 
 In the air, steering uses 12 blocks/s². It can cut an ordinary jump short. Above running speed it only turns the flight and never slows it down. Pressing Shift in the air costs no speed either.
 
@@ -79,7 +79,7 @@ Hold Space for a full jump, which rises 1.6 blocks. A short press gives a hop of
 
 A press up to 0.1 seconds after walking off an edge still jumps. One up to 0.1 seconds before landing jumps on landing, as a hop if Space is already released. Every jump needs its own press, so holding Space doesn't repeat it. A jump or the action of another ability, such as a climb, a wall slide or a flight, ends both chances, so they never add a second jump in the air.
 
-The height is a setting, and the takeoff speed follows from it and from the gravity of the body. A full jump at running speed covers about 5.4 blocks. Two-block walls can't be jumped, also not with a run-up or a late press. Swept ceiling hits cancel upward velocity. The public 20 ms timestep drives both integration and owner scheduling; render frequency does not select it. Collision-backed replays cover 30/60/144 Hz and skipped presentation frames. A stalled authority owner still slows simulation without accumulating catch-up debt.
+The height is a setting, and the takeoff speed follows from it and from the gravity of the body. A full jump at running speed covers about 6 blocks, and nearly 7 with a perfectly late press. Two-block walls can't be jumped, also not with a run-up or a late press. Swept ceiling hits cancel upward velocity. The public 20 ms timestep drives both integration and owner scheduling; render frequency does not select it. Collision-backed replays cover 30/60/144 Hz and skipped presentation frames. A stalled authority owner still slows simulation without accumulating catch-up debt.
 
 
 ### Ledge climbing
@@ -91,11 +91,11 @@ Release Space, request a lower posture, teleport, loss of landing support, block
 
 ### Floor sliding
 
-While running with Ctrl, press Shift to slide if grounded and already moving at least the ability's entry speed (default 6 blocks/second). Slide preserves the entry direction, shrinks to the approved crouched body, and loses speed to friction (default 6 blocks/second squared). It lasts until its speed has run out, at 2 blocks/second by default, and goes over into sneaking. So a faster slide goes further: about 6 blocks from a run and 33 from 20 blocks/second. Friction is lower than what running loses above its own speed, so sliding is the way to keep extra speed. Slow entry falls back to ordinary sneaking.
+While running, press Shift to slide if grounded and already moving at least the ability's entry speed (default 6 blocks/second). Slide preserves the entry direction, shrinks to the approved crouched body, and loses speed to friction (default 6 blocks/second squared). It lasts until its speed has run out, at 2 blocks/second by default, and goes over into sneaking. So a faster slide goes further: about 6 blocks from a run and 33 from 20 blocks/second. Friction is lower than what running loses above its own speed, so sliding is the way to keep extra speed. Slow entry falls back to ordinary sneaking.
 
-Holding Ctrl and Shift in the air slides out of the landing with the speed of the flight. A jump out of a slide takes its speed along.
+Running and holding Shift in the air slides out of the landing with the speed of the flight. A jump out of a slide takes its speed along.
 
-Releasing Ctrl/Shift, jumping, crawling, climbing, wall contact, lost support, or unavailable terrain ends the slide. A slide stops at a ledge. On exit, standing still requires clearance; a low tunnel retains crouching. Holding the controls does not repeatedly restart the slide. Timers and displacement share authoritative fixed steps; presentation consumes the approved action independently.
+Letting go of running or Shift, jumping, crawling, climbing, wall contact, lost support, or unavailable terrain ends the slide. A slide stops at a ledge. On exit, standing still requires clearance; a low tunnel retains crouching. Holding the controls does not repeatedly restart the slide. Timers and displacement share authoritative fixed steps; presentation consumes the approved action independently.
 
 
 ### Wall sliding
@@ -126,7 +126,7 @@ A new press of Q is needed, so holding it doesn't help. The roll goes where the 
 How it goes together with other moves:
 
 - **Early jump.** Space pressed just before a heavy landing still jumps at once, at full height, with the speed that is left. With a roll as well, the jump takes all the speed along. A new press of Space also leaps out of the roll.
-- **Slide.** Ctrl and Shift held at a heavy landing pay first and then slide, if at least 6 blocks/s are left. Otherwise a held key would beat a roll, which takes timing.
+- **Slide.** Running and Shift held at a heavy landing pay first and then slide, if at least 6 blocks/s are left. Otherwise a held key would beat a roll, which takes timing.
 - **Wall slide.** It slows the fall, so the landing is light.
 
 A bounce or water can have a landing for itself: an ability listed before `Land` that gives the motion a cue or an upward speed in `settle/1` takes it over. Damage from falls belongs into `land/1` there, next to the cost in speed.
@@ -157,7 +157,7 @@ The camera shows how fast the character goes and how hard it lands. The setting 
 
 | Effect | View | What it does |
 | --- | --- | --- |
-| Wider view | All | Starts just above walking speed. At a field of view of 70 degrees, a run at 10 blocks/s shows about 82, 15 about 88 and 25 about 91. It never shows more than 125 degrees, unless the setting is wider. |
+| Wider view | All | Starts just above walking speed. At a field of view of 70 degrees, a run at 10 blocks/s shows about 82, 15 about 87 and 25 about 91. It never shows more than 125 degrees, unless the setting is wider. |
 | Falling back | Outside | The camera stands up to a fifth further away, at most 6 blocks |
 | Step bob | First person | The eye moves 3 hundredths of a block with every third step. It grows from a walk to a run, and stops in the air and in a skid. |
 | Lines | All | Faint streaks along the way of the character at the edges, from 12 blocks/s and strongest at 26 |
