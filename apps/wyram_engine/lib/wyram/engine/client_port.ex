@@ -341,11 +341,14 @@ defmodule Wyram.Engine.ClientPort do
 
   defp stream(state, center) do
     keys = ChunkStream.keys(center, state.bounds, state.view_radius, state.shape)
-    wanted = MapSet.new(keys)
 
-    state.sent
-    |> MapSet.difference(wanted)
-    |> Enum.to_list()
+    # Only sent chunks can enter the margin. Keep their revisions and forward edits.
+    {margin, forgotten} =
+      state.sent
+      |> MapSet.difference(MapSet.new(keys))
+      |> Enum.split_with(&ChunkStream.keep?(state.shape, &1, center, state.view_radius))
+
+    forgotten
     |> ChunkStream.forget_packets(state.forget_protocol)
     |> Enum.each(&send_packet(state.port, &1))
 
@@ -355,8 +358,8 @@ defmodule Wyram.Engine.ClientPort do
     load_distant(%{
       state
       | center: center,
-        sent: MapSet.intersection(state.sent, wanted),
-        loader: ChunkLoader.reset(state.loader, keys),
+        sent: MapSet.difference(state.sent, MapSet.new(forgotten)),
+        loader: ChunkLoader.reset(state.loader, keys ++ margin),
         stream_ref: ref
     })
   end
