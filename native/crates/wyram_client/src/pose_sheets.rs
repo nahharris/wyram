@@ -34,6 +34,8 @@ fn animations() -> Vec<(&'static str, f32, Value)> {
             moving("walk", "stand", [3.5, 0., -3.5]),
         ),
         ("run", 0.024, moving("run", "stand", [0., 0., -9.])),
+        ("run-15", 0.024, moving("run", "stand", [0., 0., -15.])),
+        ("run-25", 0.024, moving("run", "stand", [0., 0., -25.])),
         (
             "run-diagonal",
             0.024,
@@ -197,49 +199,49 @@ impl Picture {
             }
         }
     }
-    /// A PNG without compression, which needs no library.
     fn png(&self) -> Vec<u8> {
-        let mut raw = Vec::new();
-        for row in self.pixels.chunks(self.size[0]) {
-            raw.push(0);
-            raw.extend(row.as_flattened());
-        }
-        let mut data = vec![0x78, 1];
-        let mut blocks = raw.chunks(65535).peekable();
-        while let Some(block) = blocks.next() {
-            let length = block.len() as u16;
-            data.push(u8::from(blocks.peek().is_none()));
-            data.extend(length.to_le_bytes());
-            data.extend((!length).to_le_bytes());
-            data.extend(block);
-        }
-        let (a, b) = raw.iter().fold((1, 0), |(a, b), byte| {
-            let a = (a + u32::from(*byte)) % 65521;
-            (a, (b + a) % 65521)
-        });
-        data.extend((b << 16 | a).to_be_bytes());
-        let mut header = Vec::new();
-        header.extend(
-            self.size
-                .iter()
-                .flat_map(|side| (*side as u32).to_be_bytes()),
-        );
-        header.extend([8, 2, 0, 0, 0]);
-        let mut file = b"\x89PNG\r\n\x1a\n".to_vec();
-        for (name, body) in [(b"IHDR", header), (b"IDAT", data), (b"IEND", vec![])] {
-            file.extend((body.len() as u32).to_be_bytes());
-            let start = file.len();
-            file.extend(name);
-            file.extend(body);
-            let sum = file[start..].iter().fold(!0_u32, |sum, byte| {
-                (0..8).fold(sum ^ u32::from(*byte), |sum, _| {
-                    sum >> 1 ^ (0xedb8_8320 * (sum & 1))
-                })
-            });
-            file.extend((!sum).to_be_bytes());
-        }
-        file
+        png(self.size, &self.pixels)
     }
+}
+
+/// A PNG without compression, which needs no library.
+pub fn png(size: [usize; 2], pixels: &[[u8; 3]]) -> Vec<u8> {
+    let mut raw = Vec::new();
+    for row in pixels.chunks(size[0]) {
+        raw.push(0);
+        raw.extend(row.as_flattened());
+    }
+    let mut data = vec![0x78, 1];
+    let mut blocks = raw.chunks(65535).peekable();
+    while let Some(block) = blocks.next() {
+        let length = block.len() as u16;
+        data.push(u8::from(blocks.peek().is_none()));
+        data.extend(length.to_le_bytes());
+        data.extend((!length).to_le_bytes());
+        data.extend(block);
+    }
+    let (a, b) = raw.iter().fold((1, 0), |(a, b), byte| {
+        let a = (a + u32::from(*byte)) % 65521;
+        (a, (b + a) % 65521)
+    });
+    data.extend((b << 16 | a).to_be_bytes());
+    let mut header = Vec::new();
+    header.extend(size.iter().flat_map(|side| (*side as u32).to_be_bytes()));
+    header.extend([8, 2, 0, 0, 0]);
+    let mut file = b"\x89PNG\r\n\x1a\n".to_vec();
+    for (name, body) in [(b"IHDR", header), (b"IDAT", data), (b"IEND", vec![])] {
+        file.extend((body.len() as u32).to_be_bytes());
+        let start = file.len();
+        file.extend(name);
+        file.extend(body);
+        let sum = file[start..].iter().fold(!0_u32, |sum, byte| {
+            (0..8).fold(sum ^ u32::from(*byte), |sum, _| {
+                sum >> 1 ^ (0xedb8_8320 * (sum & 1))
+            })
+        });
+        file.extend((!sum).to_be_bytes());
+    }
+    file
 }
 
 fn scenery(animation: &str, touching: &Value, height: f32) -> Vec<Vertex> {

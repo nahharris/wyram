@@ -1,5 +1,5 @@
 //! Presentation cameras. Character look and edit rays are independent of camera placement.
-use crate::world::VoxelWorld;
+use crate::{effects::Feel, world::VoxelWorld};
 use glam::Vec3;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Mode {
@@ -16,6 +16,7 @@ pub struct View {
 pub struct Camera {
     pub mode: Mode,
     distance: f32,
+    /// The height that the eye reached on its way to another posture.
     visual_eye: Option<(u64, f32)>,
 }
 impl Default for Camera {
@@ -42,47 +43,62 @@ impl Camera {
         }
     }
     /// Blend only the eye's local height. Translation, jumps and teleports never acquire camera lag.
+    /// The effects move it a little further.
     pub fn eye(
         &mut self,
         approved: Vec3,
         state: Option<&crate::replica::Snapshot>,
         dt: f32,
         world: &VoxelWorld,
+        feel: &Feel,
     ) -> Vec3 {
         let Some(s) = state else {
             self.visual_eye = None;
             return approved;
         };
         let height = s.eye_height;
-        let dip = if s.transition == "landing" { 0.035 } else { 0. };
-        let target = height - dip;
         let old = self
             .visual_eye
             .filter(|(epoch, _)| *epoch == s.epoch)
             .map_or(height, |(_, h)| h);
-        let next = old + (target - old) * (1. - (-24. * dt.clamp(0., 0.05)).exp());
+        let next = old + (height - old) * (1. - (-24. * dt.clamp(0., 0.05)).exp());
         let desired = Vec3::Y * (next - height);
-        let safe = if desired.length_squared() < 1e-10 {
-            approved
-        } else {
-            world.camera_eye(approved, desired).unwrap_or(approved)
+        let shift = |eye: Vec3, by: Vec3| {
+            if by.length_squared() < 1e-10 {
+                eye
+            } else {
+                world.camera_eye(eye, by).unwrap_or(eye)
+            }
         };
+        let safe = shift(approved, desired);
         // Collision can shorten a blend immediately under a low ceiling.
         self.visual_eye = Some((s.epoch, height + safe.y - approved.y));
-        safe
+        // A camera behind the character does not walk.
+        let [down, right] = if self.mode == Mode::First {
+            feel.bob
+        } else {
+            [0.; 2]
+        };
+        let (sin, cos) = s.yaw.sin_cos();
+        shift(
+            safe,
+            Vec3::new(cos, 0., sin) * right - Vec3::Y * (feel.dip + down),
+        )
     }
-    fn offset(&self, aim: Vec3, sign: f32) -> Vec3 {
+    fn offset(&self, aim: Vec3, sign: f32, back: f32) -> Vec3 {
+        let distance = (self.distance * back).min(6.);
         if self.mode != Mode::Third {
-            return aim * sign * self.distance;
+            return aim * sign * distance;
         }
         let shoulder = aim.cross(Vec3::Y).normalize_or_zero() * 0.75 + Vec3::Y * 0.125;
         // Keep the whole offset within the bounded collision-query reach, even at steep pitch.
-        (aim * sign * self.distance + shoulder).normalize_or_zero() * self.distance
+        (aim * sign * distance + shoulder).normalize_or_zero() * distance
     }
     #[cfg(test)]
     pub fn view(&self, eye: Vec3, aim: Vec3, world: &VoxelWorld, radius: f32) -> View {
-        self.view_at(eye, aim, world.aim_point(eye, aim), world, radius)
+        self.view_at(eye, aim, world.aim_point(eye, aim), world, radius, 1.)
     }
+    /// The view from this eye onto the target. An outside camera stands `back` times as far away.
     pub fn view_at(
         &self,
         eye: Vec3,
@@ -90,6 +106,7 @@ impl Camera {
         target: Vec3,
         world: &VoxelWorld,
         radius: f32,
+        back: f32,
     ) -> View {
         let first = View {
             position: eye,
@@ -101,7 +118,7 @@ impl Camera {
             Mode::Third => -1.,
             Mode::Front => 1.,
         };
-        let Some(position) = world.camera_eye(eye, self.offset(aim, sign)) else {
+        let Some(position) = world.camera_eye(eye, self.offset(aim, sign, back)) else {
             return first;
         };
         if position.distance(eye) < (radius + 0.5).max(0.8) {

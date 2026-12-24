@@ -285,6 +285,16 @@ fn frames_can_be_limited_or_set_free() {
 }
 
 #[test]
+fn camera_effects_can_be_turned_off() {
+    let mut player = Player::new(Settings::default());
+    player.hud.screen = Screen::Settings;
+    let effects = player.find("Camera effects: on");
+    player.click(effects, PointerButton::Primary);
+    assert!(!player.hud.settings.camera_effects);
+    player.find("Camera effects: off");
+}
+
+#[test]
 fn settings_can_be_reset_without_losing_the_hotbar() {
     let mut player = Player::new(Settings {
         near: 4,

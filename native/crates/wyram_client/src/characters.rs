@@ -46,6 +46,10 @@ impl Scene {
         }
         player
     }
+    /// The part of its present stride that the player made, unless it doesn't walk or run now.
+    pub fn stride(&self) -> Option<f32> {
+        self.animators.get("player")?.stride()
+    }
     /// Everyone in one batch, and how many of the vertices the eye sees. The rest only
     /// throw a shadow.
     pub fn vertices(

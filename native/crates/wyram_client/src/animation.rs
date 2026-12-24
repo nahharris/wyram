@@ -152,6 +152,11 @@ impl Blend {
 /// Seconds in which one pose changes into another.
 const BLEND: f32 = 0.12;
 impl Animator {
+    /// The part of its present stride that a character on foot made.
+    pub fn stride(&self) -> Option<f32> {
+        let walks = matches!(self.clip, Clip::Walk | Clip::Run) && self.shown.is_none();
+        walks.then_some(self.phase / TAU)
+    }
     pub fn sample(
         &mut self,
         rig: &Rig,
