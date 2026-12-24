@@ -21,7 +21,7 @@ Walking, Ctrl-running and Space-jumping already exist. Their tuning was hard-cod
 | Floor sliding | Implemented with crouched momentum and swept interruption | [#16](https://github.com/nahharris/wyram/issues/16) |
 | Wall sliding | Implemented with fresh deliberate contact and a descent cap | [#17](https://github.com/nahharris/wyram/issues/17) |
 | Swimming and diving | [Implemented](#swimming-and-diving) as an ability, for every liquid. The [view inside liquids](lighting.md#water) follows the camera in every mode. So does [diving in, leaping out and climbing out](#into-and-out-of-the-water). | [#18](https://github.com/nahharris/wyram/issues/18), [#110](https://github.com/nahharris/wyram/issues/110), [#109](https://github.com/nahharris/wyram/issues/109) |
-| Grappling hook | [Shooting, attaching](#grappling-hook) and [swinging](#swinging) are implemented. Reeling is separate work. | [#105](https://github.com/nahharris/wyram/issues/105), [#106](https://github.com/nahharris/wyram/issues/106), [#107](https://github.com/nahharris/wyram/issues/107) |
+| Grappling hook | Implemented: [shooting, attaching](#grappling-hook), [swinging](#swinging) and [reeling in](#reeling-in). | [#105](https://github.com/nahharris/wyram/issues/105), [#106](https://github.com/nahharris/wyram/issues/106), [#107](https://github.com/nahharris/wyram/issues/107) |
 | Four-direction rolling | Implemented as a timed four-direction swept action | [#19](https://github.com/nahharris/wyram/issues/19) |
 | Reusable body, rig and models | Implemented; original role-based rigs and a second character | [#20](https://github.com/nahharris/wyram/issues/20) |
 | Reusable animations | Implemented; original procedural clips retarget by semantic roles | [#21](https://github.com/nahharris/wyram/issues/21) |
@@ -37,7 +37,7 @@ Creatures are made of a body plus abilities ([ADR 0001](adr/0001-creatures-are-b
 
 A plugin declares each creature with `defcharacter`: a model, a body and a list of abilities. Every ability carries its own settings with defaults, and a wrong setting fails the build with a message that names it. [plugins.md](plugins.md#bodies-and-abilities) lists the settings. The player and the companion are in `plugins/wyram/lib/characters.ex`.
 
-The native client sends bounded key and look intent. Elixir chooses walk/run/sneak speed, posture, jump eligibility and displacement. Focus loss, Escape and teleports clear held input. Movement settings, collision dimensions and feet coordinates are independent of models and camera presentation.
+The native client sends bounded key and look intent. Elixir chooses walk/run/sneak speed, posture, jump eligibility and displacement. When a key has more than one meaning, nothing of one meaning may happen before it is clear that it isn't the other. Focus loss, Escape and teleports clear held input. Movement settings, collision dimensions and feet coordinates are independent of models and camera presentation.
 ## Reuse boundary
 
 Elixir owns character capabilities, action eligibility, transitions and gameplay displacement. Region actors or a bounded simulation owner hold dense character state; no process per block or character. Native code supplies batched packed-voxel queries and performs prediction, rendering, rig evaluation, clip blending and cameras. Never make the renderer wait on a GenServer or native pipe write.
@@ -203,15 +203,18 @@ Out of lava it works the same way, only slower. The companion climbs out as well
 
 Press F to shoot the hook where the character looks. The hook starts at the eyes in every camera, flies 60 blocks/second, and holds on to the first solid block within 32 blocks. If it finds none, or the block refuses hooks, it comes back. Every solid block of Wyram holds a hook. A plugin can make one that doesn't with [`Wyram.Capability.Surface`](plugins.md#surfaces).
 
-**While a hook is out**, on a block or still on its way, F goes on to the next surface. The old rope lets go in the step of the press, and if the character looks at something that would hold, a new hook flies there at once. If it doesn't, the rope only lets go. That is the case for the sky, for a block out of reach and for one that refuses hooks. The same block again is a normal new shot. There is never more than one hook.
+**While a hook is out**, on a block or still on its way, a press of F lets go of it at once. What else F does shows when the key is up again:
 
-**Holding F** for a quarter of a second leaves the character without a hook, wherever it looks. That needs a rope on a block when the press begins, so a slightly long press never drops a first shot. Every press counts once, however fast they come.
+- **A tap** throws the next hook, as the key goes up. It flies to the place that the character looked at when F was pressed, from where the eyes are by then. If nothing there would hold, none flies. That is the case for the sky, for a block out of reach and for one that refuses hooks. The same block again is a normal new shot.
+- **A hold**, a quarter of a second or longer, throws nothing. So it leaves the character without a hook, wherever it looks.
 
-**An attached hook** does nothing to a character on the ground. It can walk, jump, build, roll, climb and swim as before. The rope follows it up to 32 blocks, measured from the chest, and then holds it back. It never pulls. In the air it becomes a [swing](#swinging). The rope passes through terrain, the character does not. Reeling comes later.
+Without a hook out a hold has no other meaning, so F shoots at the press and a long press keeps that hook. Every press counts once, however fast they come, and there is never more than one hook. A menu that opens while F is down, or a teleport, ends the press, and nothing is thrown. R does nothing until a hook holds again.
+
+**An attached hook** does nothing to a character on the ground. It can walk, jump, build, roll, climb and swim as before. The rope follows it up to 32 blocks, measured from the chest, and then holds it back. In the air it becomes a [swing](#swinging). Only [reeling in](#reeling-in) pulls the character. The rope passes through terrain, the character does not.
 
 **It lets go** when the block it holds on to breaks or becomes another one, when the terrain there is unloaded, and on a teleport. Opening a menu keeps it.
 
-**What the player sees.** Four small corners show where a hook would hold, while one is in reach. They also show while a hook is out, on a swing for example. So the player sees what F will do. In first person they surround the crosshair. In third person they are where the hook will really land, which can be a little beside the crosshair, because the hook starts at the character and not at the camera. The client works the hint out from the blocks it has, and Elixir alone decides whether a hook holds.
+**What the player sees.** Four small corners show where a hook would hold, while one is in reach. They also show while a hook is out, on a swing for example. While F is down after it let go, they stay at the place that a tap would go for, also when the look moves on. So the player sees what F will do. In first person they surround the crosshair. In third person they are where the hook will really land, which can be a little beside the crosshair, because the hook starts at the character and not at the camera. The client works the hint out from the blocks it has, and Elixir alone decides whether a hook holds.
 
 The rope hangs down while it is slack and gets straight over its last 3 blocks. In first person it starts at the lower edge of the view, a little to the right, and thins out when the hook leaves the view over the head. In the other cameras it starts at the right hand. The ropes of other characters are drawn as well. A hook that lets go flies back in 0.18 seconds. The shot has a pose of its own, which moves only the right arm, so the legs go on running.
 
@@ -223,16 +226,32 @@ The hook is one ability, `Wyram.Ability.Hook`. In Wyram only the player has it. 
 
 - **Moving** speeds the swing up, by 12 blocks/s². Against the swing it brakes with 4, so holding one direction is enough to get higher. Moving alone never brings the character above 20 blocks/s at the lowest point.
 - **Shift** lets out rope, 6 blocks/s up to 32 blocks.
-- **F** lets go and keeps the speed, and [shoots at the next surface](#grappling-hook) if the character looks at one. So a swing can go on from surface to surface, with one press for each. The speed is extra speed from then on, up to the caps of 30 sideways and 40 falling, and fades as in [running and momentum](#running-and-momentum).
+- **F** lets go and keeps the speed. A tap also [throws the next hook](#grappling-hook) if the character looks at a surface, so a swing can go on from surface to surface with one tap for each. A hold just lets go. The speed is extra speed from then on, up to the caps of 30 sideways and 40 falling, and fades as in [running and momentum](#running-and-momentum).
 - **Space** lets go too, with 6 blocks/s more upward. This needs a new press while the character swings. The press of the jump that began the swing never lets go, and within 0.1 seconds after leaving the ground Space still jumps.
 
-A swing makes no speed from nothing. A swinging character keeps its speed and height together, apart from about 15% of its speed per second that the air takes. When a loose rope gets tight, four fifths of the speed along it turn sideways and the rest is lost. Straight below the hook there is no side to turn to, so such a fall just ends.
+A swing makes no speed from nothing. Only the player adds some, by moving and by [reeling in](#reeling-in). A swinging character keeps its speed and height together, apart from about 15% of its speed per second that the air takes. When a loose rope gets tight, four fifths of the speed along it turn sideways and the rest is lost. Straight below the hook there is no side to turn to, so such a fall just ends.
 
 **With other moves.** The body hits terrain, and the rope goes through it. On the ground the swing is over: the landing is the same as after any fall, a roll in time helps, and the speed goes on. Bouncy blocks throw the character back while it stays on the rope. At an edge the hands hold on, at a wall a new press of Space lets go and climbs, and in water the character swims on. Meanwhile the rope follows again, and it locks anew when the character is back in the air. Shift at a wall lets out rope instead of sliding down the wall.
 
 The swing is an action of the hook that lasts for one step at a time. During it nothing else steers. Between the steps other moves can begin as in any fall, so none of them has to know about ropes.
 
 **What the player sees.** The character hangs with both hands at the rope, leans to the hook while it is ahead and kicks its legs forward when it is behind. The [camera](#camera-effects) leans a little. The keys are on the Controls screen.
+
+#### Reeling in
+
+Hold R to pull the character to its hook, at 14 blocks/s. It lifts off the ground at once, and the rope is tight however slack it was. The reel reaches its full speed in a fifth of a second and stops as fast when R is let go. Then the character hangs there, on the rope that is left.
+
+**During a swing** a shorter rope makes the swing faster, as a skater turns faster with the arms pulled in. Half the rope is up to twice the speed. It gives the most at the lowest point, where the swing is fastest, and the speed stays after letting go. So reeling in at the lowest point and letting go on the way up throws the character far. Close to the hook this would become a whirl, so a reel never makes the character turn faster than 4 radians per second around the hook. The caps on speed hold as well.
+
+**F and Space** let go as on a swing and keep the speed, that of the reel too. A tap of F also goes on to the next surface, where R reels on.
+
+**Shift** stops the reel while both are held: one takes rope in and the other lets it out, so the rope keeps its length. On the ground the character stays there.
+
+**At the end** the character hangs right at the hook and rests. The rope is then a third of a block long, or as long as the terrain leaves it: below a roof the head touches it, and at a wall the side of the body does. Terrain in the way stops the body, while the rope goes through it. The character slides along to the closest place and rests there. At an edge it can hold on or climb over, like after a jump: hold W while reeling up, or press Space at the end. So a hook in the highest block of a cliff leads to its top.
+
+During other moves, such as hanging, climbing, swimming and rolling, R does nothing.
+
+**What the player sees.** The right arm stretches to the hook and the body follows it in one line, while the left hand works the reel at the belt.
 
 The speeds are settings of `Wyram.Ability.Hook`. The rules of the rope are in `Wyram.Ability.Rope`, which any ability of a plugin can use.
 

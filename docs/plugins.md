@@ -285,7 +285,7 @@ The ability listed earlier wins:
 
 Some rules must hold during every action. A rope is no action, because its creature walks, jumps and climbs with it, but none of that may make it longer. Write such an ability with `use Wyram.Ability, guard: true`. Its `arrival_queries/1` and `arrive/1` then also run during the actions of others. It can refuse or correct a place there, but moving the creature is still up to the owner of the action. `Wyram.Ability.Hook` is written this way.
 
-A move that others may take over at any time can be an action for one step only. The swing on a rope is one: `Hook` starts it in `move/1` and ends it in `settle/1`, as long as the rope carries the creature. So nothing else steers within the step, and in the next one an edge, a wall or water can begin its own action as in a fall. `Wyram.Ability.Rope` has the rules of such a rope for your own abilities. It keeps the creature within its length, turns a fall sideways, and never adds energy:
+A move that others may take over at any time can be an action for one step only. The swing on a rope is one: `Hook` starts it in `move/1` and ends it in `settle/1`, as long as the rope carries the creature. So nothing else steers within the step, and in the next one an edge, a wall or water can begin its own action as in a fall. `Wyram.Ability.Rope` has the rules of such a rope for your own abilities. It keeps the creature within its length, turns a fall sideways, and adds no energy unless you shorten it:
 
 ```elixir
 @impl true
@@ -307,7 +307,7 @@ def settle(%{state: %{swing: {rope, swing}}, contact: contact, motion: motion} =
 end
 ```
 
-The `center` is where the feet of the creature would be if its end of the rope were at the anchor.
+The `center` is where the feet of the creature would be if its end of the rope were at the anchor. To pull the creature in, give the rope the shorter `length` of the end of the step and a negative `rate`. `Rope.take/3` and `Rope.wind/4` say how a reel gets there smoothly.
 
 `Hook` has these settings. The jump of a creature with a hook needs the same `late` as its `Jump`:
 
@@ -316,6 +316,10 @@ The `center` is where the feet of the creature would be if its end of the rope w
 | `range` | 32.0 blocks | The hook goes further, and there is more rope |
 | `speed` | 60.0 blocks per second | The hook gets there sooner |
 | `let_out` | 6.0 blocks per second | Sneaking lets out rope faster |
+| `reel` | 14.0 blocks per second | Reeling pulls the creature in faster |
+| `reel_acceleration` | 70.0 blocks per second squared | The reel starts and stops harder |
+| `least` | 0.3 blocks | A reel stops further away from the hook |
+| `spin` | 4.0 radians per second | Reeling makes a swing on a short rope faster |
 | `pump` | 12.0 blocks per second squared | Moving speeds a swing up sooner |
 | `brake` | 4.0 blocks per second squared | Moving against a swing stops it sooner |
 | `pump_speed` | 20.0 blocks per second | Moving alone makes a swing faster at its lowest point |
@@ -323,7 +327,7 @@ The `center` is where the feet of the creature would be if its end of the rope w
 | `drag` | 0.15 per second | A swing dies down sooner |
 | `kick` | 6.0 blocks per second | Letting go with jump throws the creature higher |
 | `late` | 0.1 seconds | Jump still jumps longer after an edge, before it lets go |
-| `hold` | 0.25 seconds | The key of the hook has to be held longer to let go of everything |
+| `hold` | 0.25 seconds | A slower press of the hook's key still is a tap, which throws the next hook. A longer one only lets go |
 
 An ability that raises or returns something invalid loses its own action, starts again with fresh state, and isn't called again in that step. Other abilities and creatures keep moving, and the log names the ability once. There is no time limit: a slow callback holds up every creature, so never wait or read files in one.
 
@@ -474,7 +478,7 @@ How it works, in the order you would write it:
 
 Every callback is optional, and all except the two that ask questions return the turn they got, with changes.
 
-`turn.input` has `forward` and `right` from -1 to 1, the look as `yaw` and `pitch` in radians, and `running`, `jump`, `sneaking`, `crawling` and `rolling` as true or false. `hook_request` counts the presses of F, so none gets lost between two steps; compare it with the last count in your `state`. `hook` says whether F is held. A held button stays true, so keep the last value in `state` if you need the moment it is pressed. A yaw of 0 looks toward -z.
+`turn.input` has `forward` and `right` from -1 to 1, the look as `yaw` and `pitch` in radians, and `running`, `jump`, `sneaking`, `crawling` and `rolling` as true or false. `hook_request` counts the presses of F, so none gets lost between two steps; compare it with the last count in your `state`. `hook` says whether F is held, which tells a tap from a hold, and `reeling` whether R is. A held button stays true, so keep the last value in `state` if you need the moment it is pressed. A yaw of 0 looks toward -z.
 
 Things to know:
 
