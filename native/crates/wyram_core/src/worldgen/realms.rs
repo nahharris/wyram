@@ -93,13 +93,13 @@ impl Realms {
 
 /// How far biomes move the ground: by their whole offset inland, and not at all at the
 /// shore.
-fn lift(shaped: f64, offset: f64) -> f64 {
+pub(super) fn lift(shaped: f64, offset: f64) -> f64 {
     let away = shaped.abs();
     offset * away / (away + SHORE)
 }
 
 /// Rises smoothly from 0 to 1.
-fn ramp(x: f64) -> f64 {
+pub(super) fn ramp(x: f64) -> f64 {
     let x = x.clamp(0.0, 1.0);
     x * x * (3.0 - 2.0 * x)
 }

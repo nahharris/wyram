@@ -9,6 +9,9 @@ mod plain;
 #[cfg(kani)]
 #[path = "../../../../../verification/kani/plain.rs"]
 mod proofs;
+#[cfg(kani)]
+#[path = "../../../../../verification/kani/realms.rs"]
+mod realm_proofs;
 mod realms;
 mod runs;
 mod settings;

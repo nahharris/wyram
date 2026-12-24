@@ -238,19 +238,14 @@ fn any_biome() -> usize {
     biome
 }
 
-/// Any biomes and heights that `Generator::column` can give. It keeps the underworld below
-/// the ground. The plugin API keeps islands above the sea. If one lay below, its rock would
-/// have to be another block than the water, which every sensible world has.
+/// Any biomes and heights that `Generator::column` can give. That it keeps the underworld
+/// below the ground is part of `leaves_the_others` in `realms.rs`.
 fn any_column(g: &Generator) -> Column {
     let (height, land) = (any_height(), any_biome());
     let water = g.settings.biomes[land].water;
     let underworld = kani::any::<bool>().then(|| (any_height(), any_biome()));
     kani::assume(underworld.is_none_or(|(roof, _)| roof < height));
     let island = kani::any::<bool>().then(|| (any_height(), any_height()));
-    let skies = island.map(|_| any_biome());
-    let above_sea = island.is_none_or(|(low, _)| low > g.settings.sea_level);
-    let rock = skies.map(|biome| g.settings.biomes[biome].rock);
-    kani::assume(above_sea || rock != Some(water));
     Column {
         height,
         climate: [0.0; 6],
@@ -258,7 +253,7 @@ fn any_column(g: &Generator) -> Column {
         sea: kani::any::<bool>().then_some(water),
         underworld,
         island,
-        skies,
+        skies: island.map(|_| any_biome()),
     }
 }
 
