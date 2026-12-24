@@ -1,0 +1,146 @@
+defmodule Wyram.Ability.Scramble do
+  @moduledoc """
+  A few quick kicks up a wall, to an edge that a jump doesn't reach.
+
+  In the air, a creature that moves toward a wall with jump held kicks its way up when its jump gets
+  slow. It doesn't when the jump brings its hands to an edge anyway. It has `duration` seconds of kicks
+  until it stands on the ground again.
+
+  ## How high
+
+  The kicks end when the hands are `reach` blocks above the ground the jump started from. The hands are
+  `arms` above the feet, as a part of the standing height. The feet never get higher than `reach`,
+  whatever the timing, so two facing walls are no way up.
+
+  This ability only goes up. `Wyram.Ability.Hang` grabs the edge. List it earlier, so that it can take
+  over, and give both the same `reach` and `arms`. An ability of your own can do that as well.
+
+  ## Grip
+
+  The kicks push up with `push` blocks per second squared against gravity, up to `speed` blocks per
+  second. A slippery wall leaves only the part of both that `Wyram.Character.Touch.grip/1` says. So
+  the scramble gets shorter, and where the push is weaker than gravity the creature slides down while
+  it kicks. The feet slip off when it falls faster than `catch_speed`.
+
+  ## Pose
+
+  It asks for `:scramble`, and the body faces the wall.
+  """
+  use Wyram.Ability,
+    settings: [
+      reach: {4, {:number, 0.5, 8}},
+      arms: {1.05, {:number, 0.5, 2.0}},
+      speed: {5.0, {:number, 0.01, 100.0}},
+      duration: {0.3, {:number, 0.02, 5.0}},
+      push: {100.0, {:number, 0.01, 1000.0}},
+      catch_speed: {6.0, {:number, 0.0, 100.0}}
+    ],
+    # `ground` is the height that the reach is measured from, `left` how many seconds of kicks are left
+    # and `grip` that of the wall.
+    state: %{ground: nil, left: 0.0, edge: nil, grip: 0.0}
+
+  alias Wyram.Ability.Edge
+  alias Wyram.Character.Touch
+
+  # Leaning on the wall keeps the feet on it.
+  @lean 1.0
+  # Less time than this is only a rounding error.
+  @moment 1.0e-9
+
+  @impl true
+  def queries(turn) do
+    if into = wanted(turn), do: Edge.lean(turn, into, arms(turn) + rise(turn)), else: %{}
+  end
+
+  # The direction of the wall that the creature wants up.
+  defp wanted(%{creature: %{grounded: false, unavailable: false} = creature} = turn) do
+    %{input: input, settings: settings} = turn
+    {_, up, _} = creature.velocity
+    ready = turn.action == nil and up <= settings.speed and up >= -settings.catch_speed
+
+    if input.jump and not (input.sneaking or input.crawling or input.cancel_actions) and
+         creature.body.gravity > 0 and turn.state.left > @moment and
+         (ready or Turn.acting?(turn)),
+       do: Edge.toward(input)
+  end
+
+  defp wanted(_), do: nil
+
+  defp arms(%{creature: creature, settings: settings}),
+    do: settings.arms * elem(creature.body.postures.stand, 0)
+
+  # How much higher the creature gets on its own.
+  defp rise(%{creature: %{velocity: {_, up, _}, body: body}}),
+    do: max(up, 0.0) * max(up, 0.0) / (2 * body.gravity)
+
+  @impl true
+  def update(%{creature: creature, state: state, settings: settings} = turn) do
+    ground = Edge.ground(turn, state.ground, settings.reach)
+    left = if creature.grounded, do: settings.duration, else: state.left
+
+    with into when into != nil <- wanted(turn),
+         {edge, touch} <- Edge.leaned(turn, into),
+         grip = Touch.grip(touch),
+         turn = %{turn | state: %{state | ground: ground, left: left, edge: edge, grip: grip}},
+         true <- kicks?(turn) do
+      if Turn.acting?(turn), do: turn, else: Turn.start(turn, :scramble)
+    else
+      _ -> Turn.stop(%{turn | state: %{state | ground: ground, left: left}})
+    end
+  end
+
+  defp kicks?(%{state: state, settings: settings, creature: creature} = turn) do
+    {{_, y, _}, {_, up, _}} = {creature.position, creature.velocity}
+
+    y + arms(turn) < state.ground + settings.reach and
+      (Turn.acting?(turn) or (state.edge.top == nil and up <= settings.speed * state.grip))
+  end
+
+  @impl true
+  def move(%{state: state} = turn) do
+    if Turn.acting?(turn) do
+      {x, up, z} = turn.creature.velocity
+      {_, side} = Edge.split(state.edge, {x, 0.0, z})
+      brake = turn.settings.push * state.grip * turn.dt
+      {x, _, z} = Edge.place(state.edge, {@lean, side - clamp(side, brake)}, 0.0)
+
+      Turn.move(put_in(turn.state.left, state.left - turn.dt),
+        velocity: {x, min(kick(up, turn), highest(turn)), z},
+        gravity: 0.0,
+        mode: :scramble
+      )
+    else
+      turn
+    end
+  end
+
+  defp clamp(value, most), do: value |> max(-most) |> min(most)
+
+  defp kick(up, %{state: %{grip: grip}, settings: settings, dt: dt} = turn) do
+    gravity = turn.creature.body.gravity
+    speed = settings.speed * grip
+
+    if up > speed,
+      do: max(speed, up - gravity * dt),
+      else: min(speed, up + (settings.push * grip - gravity) * dt)
+  end
+
+  # The speed at which the feet get no higher than the reach after this step.
+  defp highest(%{state: state, settings: settings, creature: creature, dt: dt}) do
+    {_, y, _} = creature.position
+    gravity = creature.body.gravity
+    rest = max(state.ground + settings.reach - y, 0.0)
+    gravity * (:math.sqrt(dt * dt + 2 * rest / gravity) - dt)
+  end
+
+  @impl true
+  def settle(%{contact: contact} = turn) do
+    {_, hit, _} = contact.blocked
+
+    cond do
+      not Turn.acting?(turn) -> turn
+      hit -> Turn.stop(turn)
+      true -> turn |> Turn.pose(:scramble) |> Turn.face(Edge.yaw(turn.state.edge))
+    end
+  end
+end

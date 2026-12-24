@@ -36,7 +36,7 @@ defmodule Wyram.Ability.Hang do
   """
   use Wyram.Ability,
     settings: [
-      reach: {3, {:number, 0.5, 8}},
+      reach: {4, {:number, 0.5, 8}},
       arms: {1.05, {:number, 0.5, 2.0}},
       grip: {0.95, {:number, 0.3, 1.5}},
       side_speed: {1.8, {:number, 0.01, 100.0}},
@@ -156,7 +156,8 @@ defmodule Wyram.Ability.Hang do
   defp landing(%{state: %{edge: edge}, creature: %{radius: radius}} = turn),
     do: Edge.place(edge, {edge.face + min(radius, 0.5), Edge.side(edge, turn)}, edge.top)
 
-  defp wanted(%{action: nil, creature: %{grounded: false} = creature, input: input} = turn) do
+  # Hands take over from an ability that comes later in the list, such as a scramble.
+  defp wanted(%{free: true, creature: %{grounded: false} = creature, input: input} = turn) do
     {_, up, _} = creature.velocity
 
     if not (input.sneaking or input.crawling or input.cancel_actions) and
@@ -179,7 +180,8 @@ defmodule Wyram.Ability.Hang do
 
   @impl true
   def update(%{state: state, input: input} = turn) do
-    next = %{turn | state: Map.merge(state, %{ground: ground(turn), left: left(turn)})}
+    ground = Edge.ground(turn, state.ground, turn.settings.reach)
+    next = %{turn | state: Map.merge(state, %{ground: ground, left: left(turn)})}
 
     next =
       cond do
@@ -191,11 +193,6 @@ defmodule Wyram.Ability.Hang do
 
     %{next | state: %{next.state | jump: input.jump, forward: input.forward > 0}}
   end
-
-  defp ground(%{creature: %{position: {_, y, _}, grounded: true}}), do: y
-
-  defp ground(%{creature: %{position: {_, y, _}}, state: state, settings: settings}),
-    do: max(state.ground || y, y - settings.reach)
 
   defp left(%{creature: %{grounded: true}}), do: nil
   defp left(%{state: state}), do: state.left

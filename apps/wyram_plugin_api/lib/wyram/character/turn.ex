@@ -8,6 +8,8 @@ defmodule Wyram.Character.Turn do
   - `input`: what the player or controller wants.
   - `settings`: the ability's own struct.
   - `dt`: the length of a step in seconds.
+  - `free`: whether the ability may start an action, because nobody acts or only itself or an ability
+    listed later does. `start/3` checks it anyway.
   - `answers`: answers to the ability's queries, in `update/1` and `arrive/1`.
   - `arrival`: the `Wyram.Character.Contact` of the step so far, in `arrival_queries/1` and
     `arrive/1`. Its `position` is where the creature would end up; `creature.position` is still
