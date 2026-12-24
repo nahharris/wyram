@@ -1,12 +1,31 @@
 # Distant terrain
 
-Wherever a chunk is not loaded, the client draws coarse terrain. It comes in rings around the player. With the default near radius of 11 chunks, the first ring uses cells of 2 blocks, begins at the player and reaches 352 blocks. The settings menu selects 0 to 4 rings; `WYRAM_DISTANT_RINGS` overrides the saved choice. Each further ring doubles both the cell size and the distance, up to cells of 16 blocks at 2,816 blocks.
+Wherever a chunk is not loaded, the client draws coarse terrain. It comes in rings around the player. With the default near radius of 11 chunks, the first ring uses cells of 2 blocks, begins at the player and reaches 352 blocks. Each further ring doubles both the cell size and the distance, up to cells of 16 blocks at 2,816 blocks.
+
+## Near and far
+
+The loaded chunks form a ball around the player's eyes. With the default near radius of 11 it holds 5,575 chunks, however high the world is. When the player enters another chunk, also straight above or below, the engine sends the nearest missing chunks first and drops those outside the ball. Distant terrain covers everything above, below and around it.
+
+The settings menu selects up to 4 rings, and 3 are the default. Distant terrain can't be turned off. It always reaches at least 352 blocks, so the ground stays visible from high above. A smaller near radius therefore needs more rings:
+
+| Near radius in chunks | Fewest rings |
+| --- | --- |
+| 11 | 1 |
+| 6 to 10 | 2 |
+| 3 to 5 | 3 |
+| 2 | 4 |
+
+`WYRAM_DISTANT_RINGS` overrides the saved choice. The client and the engine both apply this rule (`least_rings` in `settings.rs` and `distant_terrain.ex`).
+
+Games without a native generator have no distant terrain. They load a circle of full columns instead, from the lowest to the highest chunk (`Wyram.Engine.ChunkStream`).
+
+The simulation does not depend on the ball. Collision, liquids and edits ask the regions, which make a chunk when they need it. The client only predicts movement through chunks that it has, and waits for the engine otherwise.
 
 ## Data
 
 A tile is 32 by 32 cells of the full world height. Each cell holds the column of blocks in its middle as runs of equal blocks, so islands, overhangs, trees and structures survive. Trunks and structure parts thinner than a cell are widened. Caves appear only where they open the surface.
 
-Tiles come from the native generator and create no regions. They take no part in simulation or collision. Games without a native generator have no distant terrain.
+Tiles come from the native generator and create no regions. They take no part in simulation or collision.
 
 Edited chunks are read from their region, or from its file if the region is not loaded. They are compared with the generated chunk, layer by layer and cell by cell:
 
@@ -38,7 +57,7 @@ Loaded chunks and tiles can differ in height by a few blocks. Extra faces inside
 - Walls reach 4 blocks below the surface at each border between chunk columns, and further between coarser rings.
 - Where the ground crosses the border between two layers of chunks less than 4 blocks below its surface, it has a lid there. Undersides have one too.
 
-Clear water at the top of a chunk either ends there or goes on in the chunk above. Such a chunk is drawn once the one above is loaded. Until then distant terrain stays.
+Clear water at the top of a chunk either ends there or goes on in the chunk above. Such a chunk is drawn once the one above is loaded. Until then distant terrain stays, also at the upper edge of the ball.
 
 Distant faces name their block and direction like those of loaded chunks, and both read colors and drawings from the same tables.
 
