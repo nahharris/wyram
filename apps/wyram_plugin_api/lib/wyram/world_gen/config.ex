@@ -77,7 +77,7 @@ defmodule Wyram.WorldGen.Config do
         "relief:, blend:, borders:, terrain:, fields:, carvers:, caverns: or islands: is out of bounds"
 
       true ->
-        biomes_problem(value.biomes) || rooms_problem(value) || islands_problem(value)
+        biomes_problem(value.biomes) || realms_problem(value)
     end
   end
 
@@ -90,12 +90,14 @@ defmodule Wyram.WorldGen.Config do
 
   defp valid_pipeline?(value) do
     Schema.integer?(value.relief, 0, 192) and Schema.number?(value.blend, 0.01, 1) and
-      (is_nil(value.borders) or Field.validate(value.borders) == :ok) and
+      optional?(value.borders, Field) and
       Terrain.validate(value.terrain) == :ok and valid_fields?(value.fields) and
       valid_carvers?(value.carvers) and
-      (is_nil(value.caverns) or Caverns.validate(value.caverns) == :ok) and
-      (is_nil(value.islands) or Islands.validate(value.islands) == :ok)
+      optional?(value.caverns, Caverns) and optional?(value.islands, Islands)
   end
+
+  defp optional?(nil, _), do: true
+  defp optional?(value, module), do: module.validate(value) == :ok
 
   defp valid_fields?(fields) when is_map(fields),
     do:
@@ -136,10 +138,12 @@ defmodule Wyram.WorldGen.Config do
   defp crowded?(biomes),
     do: length(biomes) > 32 or Enum.sum(Enum.map(biomes, &length(&1.features))) > 64
 
+  defp realms_problem(value), do: rooms_problem(value) || islands_problem(value)
+
   defp rooms_problem(value) do
     Enum.find_value(value.biomes, fn biome ->
-      if problem = biome.rooms && Caverns.problem_with(value.caverns, biome.rooms),
-        do: "rooms: of the biome #{biome.id} #{problem}"
+      problem = biome.rooms && Caverns.problem_with(value.caverns, biome.rooms)
+      if problem, do: "rooms: of the biome #{biome.id} #{problem}"
     end)
   end
 

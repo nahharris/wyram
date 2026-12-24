@@ -133,7 +133,7 @@ impl Instance<'_> {
         ];
         let f = self.feature;
         let [ax, ay, az] = self.anchor;
-        let hash = noise::hash(f.salt ^ 0x5348_4152_44, ax, ay, az);
+        let hash = noise::hash(f.salt ^ 0x0053_4841_5244, ax, ay, az);
         let turned = |side: i32, v: f64| if hash >> side & 1 == 0 { v } else { -v };
         let (radius, height) = (f64::from(f.radius), f64::from(f.height));
         let shard = |i: usize| {

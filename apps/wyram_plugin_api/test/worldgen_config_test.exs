@@ -13,10 +13,10 @@ defmodule Wyram.WorldGenConfigTest do
     Part,
     Realms,
     Rooms,
-    Structure
+    Structure,
+    Weather
   }
 
-  alias Wyram.WorldGen.Weather
   alias Wyram.WorldGen.Config, as: WorldGenConfig
 
   test "legacy games explicitly opt out of the world generator" do
