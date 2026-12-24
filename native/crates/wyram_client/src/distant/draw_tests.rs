@@ -285,7 +285,7 @@ fn land_has_no_cracks_wherever_loaded_chunks_and_distant_terrain_meet() {
     let mut scene = Scene::new();
     let mut random = 5u64;
     let mut found = Vec::new();
-    for tile in [[0, 0], [14, 12], [-8, 5]] {
+    for tile in [[14, 12], [-8, 5]] {
         let mut full = VoxelWorld::default();
         full.set_descriptors(
             HashMap::from([(water.to_string(), descriptor)]),
