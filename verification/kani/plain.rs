@@ -6,6 +6,9 @@ use super::*;
 use plain::{Filling, Part};
 use std::cell::Cell;
 
+#[path = "height.rs"]
+mod height;
+
 /// `Noise.slack` in Lean, 2^-35.
 const SLACK: f64 = 1.0 / 34_359_738_368.0;
 
