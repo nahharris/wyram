@@ -8,6 +8,7 @@ defmodule Wyram.Character.State do
     Flight,
     Input,
     Legacy,
+    Plain,
     Profile,
     Runner
   }
@@ -189,6 +190,7 @@ defmodule Wyram.Character.State do
       unavailable: state.unavailable,
       mode: state.mode,
       action: snapshot_action(state.action),
+      shown: snapshot_shown(state.abilities),
       posture: state.posture,
       transition: state.transition
     }
@@ -205,9 +207,10 @@ defmodule Wyram.Character.State do
     |> snapshot_action()
   end
 
-  defp snapshot_action(action) do
-    Map.new(action, fn {key, value} ->
-      {key, if(is_tuple(value), do: Tuple.to_list(value), else: value)}
-    end)
-  end
+  defp snapshot_action(action), do: encode(action)
+
+  defp snapshot_shown(abilities),
+    do: for(%{shown: {kind, data}} <- abilities, do: %{kind: kind, data: encode(data)})
+
+  defp encode(fields), do: Map.new(fields, fn {key, value} -> {key, Plain.encode(value)} end)
 end

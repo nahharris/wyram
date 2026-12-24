@@ -30,7 +30,7 @@ The requested second-person camera is implemented as a front-facing external vie
 
 ## Bodies and abilities
 
-Movement is moving from flat profiles to creatures made of a body plus abilities ([ADR 0001](adr/0001-creatures-are-bodies-plus-abilities.md)). `Wyram.Ability` is the public contract. Walking with running, and jumping, are the first abilities. `Wyram.Character.Step` gathers the terrain questions of all creatures into one batch, runs the abilities, and resolves all bodies in one more batch. Creatures with a flat profile run their walking and jumping through the same two abilities. Their other moves still run beside them until they become abilities too.
+Movement is moving from flat profiles to creatures made of a body plus abilities ([ADR 0001](adr/0001-creatures-are-bodies-plus-abilities.md)). `Wyram.Ability` is the public contract. Walking with running, and jumping, are the first abilities. `Wyram.Character.Step` gathers the terrain questions of all creatures into one batch, runs the abilities, and resolves all bodies in one more batch. Abilities that need it can then look at where their creature would end up and refuse or correct that; the engine sweeps every correction. An ability listed earlier wins over a later one, and an action's owner wins over everyone. Creatures with a flat profile run their walking and jumping through the same two abilities. Their other moves still run beside them until they become abilities too.
 
 ## Shared locomotion policy
 

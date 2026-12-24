@@ -162,6 +162,104 @@ defmodule Wyram.Engine.CharacterAbilityTest do
 
     defp break(:many, turn),
       do: Map.new(1..9, &{&1, Query.support(turn)})
+
+    defp break(:bare, turn), do: Query.support(turn)
+    defp break(:set, turn), do: MapSet.new(1..300, &{&1, Query.support(turn)})
+    defp break(:lost_state, turn), do: Map.delete(turn, :state)
+    defp break(:lost_action, turn), do: Map.delete(turn, :action)
+    defp break(:lost_motion, turn), do: Map.delete(turn, :motion)
+    defp break(:extra, turn), do: %{turn | action: Map.put(turn.action, :note, self())}
+    defp break(:pid, turn), do: %{turn | action: %{turn.action | phase: self()}}
+    defp break(:pace, turn), do: Turn.move(turn, pace: false)
+    defp break(:endless_cue, turn), do: Turn.move(turn, cue: {:wave, Integer.pow(10, 400)})
+    defp break(:huge, turn), do: Turn.move(turn, velocity: {Integer.pow(10, 400), 0.0, 0.0})
+    defp break(:part_motion, turn), do: %{turn | motion: Map.delete(turn.motion, :pace)}
+    defp break(:exception, _), do: raise(Wyram.Engine.CharacterAbilityTest.Unspeakable)
+  end
+
+  # An error that fails again when someone asks what it says.
+  defmodule Unspeakable do
+    defexception []
+    @impl true
+    def message(_), do: throw(:nothing_to_say)
+  end
+
+  # Holds the creature in the air while climbing is pressed, and notes each call.
+  defmodule Hold do
+    use Wyram.Ability,
+      settings: [
+        ends_in: {:never, {:one_of, [:never, :move, :arrive, :settle]}},
+        fails_in: {:never, {:one_of, [:never, :queries, :update, :move, :arrive, :settle]}}
+      ]
+
+    @impl true
+    def queries(turn), do: tap(%{}, fn _ -> note(:queries, turn) end)
+
+    @impl true
+    def update(turn) do
+      note(:update, turn)
+      if turn.input.climbing and turn.action == nil, do: Turn.start(turn, :hold), else: turn
+    end
+
+    @impl true
+    def move(turn) do
+      note(:move, turn)
+
+      turn =
+        if Turn.acting?(turn),
+          do: Turn.move(turn, velocity: {0.0, 0.0, 0.0}, gravity: 0.0),
+          else: turn
+
+      if turn.settings.ends_in == :move, do: Turn.stop(turn), else: turn
+    end
+
+    @impl true
+    def arrive(turn) do
+      note(:arrive, turn)
+      if turn.settings.ends_in == :arrive, do: Turn.stop(turn), else: turn
+    end
+
+    @impl true
+    def settle(turn) do
+      note(:settle, turn)
+
+      if turn.settings.ends_in == :settle,
+        do: turn |> Turn.move(velocity: {1.0, 0.0, 0.0}) |> Turn.stop(),
+        else: turn
+    end
+
+    defp note(phase, %{settings: %{fails_in: fails_in}}) do
+      send(self(), {:called, phase})
+      if phase == fails_in, do: raise("slipped")
+    end
+  end
+
+  defmodule Updraft do
+    use Wyram.Ability
+
+    @impl true
+    def settle(turn), do: Turn.move(turn, velocity: {0.0, 12.0, 0.0}, cue: {:rising, 0.1})
+  end
+
+  defmodule Grab do
+    use Wyram.Ability
+
+    @impl true
+    def move(turn) do
+      if turn.input.rolling and turn.action == nil,
+        do: turn |> Turn.start(:grab) |> Turn.move(velocity: {0.0, 0.0, 2.0}),
+        else: turn
+    end
+  end
+
+  defmodule Spring do
+    use Wyram.Ability
+
+    @impl true
+    def settle(%{contact: %{landed: true, impact: {_, y, _}}} = turn),
+      do: Turn.move(turn, velocity: {0.0, -y / 2, 0.0}, cue: {:spring, 0.1})
+
+    def settle(turn), do: turn
   end
 
   defmodule Cheat do
@@ -347,6 +445,41 @@ defmodule Wyram.Engine.CharacterAbilityTest do
       assert advance(dashing, both, ground()).action.kind == :dash
     end
 
+    test "leave the velocity to their owner, also after contact" do
+      climbing = %{Input.idle() | climbing: true}
+
+      for abilities <- [[%Updraft{}, %Hold{}], [%Hold{}, %Updraft{}]] do
+        hanging = %{creature(abilities) | position: {0.5, 3.0, 0.5}, grounded: false}
+        steps = trace(hanging, climbing, ground(), 5)
+        assert Enum.all?(steps, &(&1.action.kind == :hold))
+        assert Enum.all?(steps, &(&1.velocity == {0.0, 0.0, 0.0}))
+        assert Enum.all?(steps, &(&1.position == {0.5, 3.0, 0.5}))
+        assert Enum.all?(steps, &(&1.transition == :air))
+      end
+
+      # The owner still decides in the call in which it lets go.
+      abilities = [%Updraft{}, %Hold{ends_in: :settle}]
+      hanging = %{creature(abilities) | position: {0.5, 3.0, 0.5}, grounded: false}
+      released = advance(hanging, climbing, ground())
+      assert released.action == nil
+      assert released.velocity == {1.0, 0.0, 0.0}
+    end
+
+    test "can end or begin in any callback" do
+      for phase <- [:move, :arrive] do
+        hanging = %{creature([%Hold{ends_in: phase}, %Walk{}]) | position: {0.5, 3.0, 0.5}}
+        released = advance(hanging, %{Input.idle() | climbing: true}, ground())
+        assert released.action == nil
+        assert released.position == {0.5, 3.0, 0.5}
+      end
+
+      # A new action takes the motion over from there, so walking no longer counts.
+      input = %{Input.idle() | rolling: true, forward: 1.0}
+      grabbing = advance(creature([%Grab{}, %Walk{}]), input, ground())
+      assert grabbing.action.kind == :grab
+      assert grabbing.velocity |> elem(2) == 2.0
+    end
+
     test "end when controls are let go or terrain is missing" do
       dashing = advance(creature([%Dash{}, %Walk{}]), %{Input.idle() | rolling: true}, ground())
       assert dashing.action.kind == :dash
@@ -388,6 +521,23 @@ defmodule Wyram.Engine.CharacterAbilityTest do
       refute bounced.grounded
     end
 
+    test "the first listed ability that reacts to contact decides the speed and the cue" do
+      fall = fn abilities ->
+        falling = %{creature(abilities) | position: {0.5, 2.0, 0.5}, grounded: false}
+        falling |> trace(Input.idle(), ground(), 40) |> Enum.find(& &1.contact.landed)
+      end
+
+      spring = fall.([%Spring{}, %Walk{}])
+      assert spring.transition == :spring
+      assert elem(spring.velocity, 1) > 4.0
+      refute spring.grounded
+
+      landing = fall.([%Walk{}, %Spring{}])
+      assert landing.transition == :landing
+      assert landing.velocity == {0.0, 0.0, 0.0}
+      assert landing.grounded
+    end
+
     test "a posture needs room, and an earlier ability can slow ordinary movement" do
       crawler = creature([%Crouch{}, %Walk{}])
       sneak = %{Input.idle() | right: 1.0, sneaking: true}
@@ -411,12 +561,93 @@ defmodule Wyram.Engine.CharacterAbilityTest do
     end
   end
 
+  # Publishes a rope for the client, apart from any action.
+  defmodule Tether do
+    use Wyram.Ability,
+      settings: [how: {:rope, {:one_of, [:any]}}],
+      state: %{steps: 0}
+
+    @impl true
+    def update(%{state: %{steps: steps}, settings: %{how: how}} = turn) do
+      turn = %{turn | state: %{steps: steps + 1}}
+
+      cond do
+        turn.input.rolling -> Turn.hide(turn)
+        steps == 0 -> rope(turn)
+        true -> publish(turn, how)
+      end
+    end
+
+    defp rope(turn),
+      do:
+        Turn.show(turn, :rope, anchor: {0.5, 9.0, 0.5}, length: 5.0, state: :attached, taut: true)
+
+    defp publish(turn, :rope), do: turn
+    defp publish(turn, :pid), do: Turn.show(turn, :rope, holder: self())
+    defp publish(turn, :nested), do: Turn.show(turn, :rope, more: %{length: 1})
+    defp publish(turn, :nothing), do: Turn.show(turn, :rope, length: nil)
+    defp publish(turn, :long), do: Turn.show(turn, :rope, note: String.duplicate("a", 65))
+    defp publish(turn, :broken_text), do: Turn.show(turn, :rope, note: <<255>>)
+    defp publish(turn, :huge), do: Turn.show(turn, :rope, length: Integer.pow(10, 400))
+    defp publish(turn, :many), do: Turn.show(turn, :rope, for(n <- 1..9, do: {:"n#{n}", n}))
+    defp publish(turn, :name), do: Turn.show(turn, "rope", length: 1)
+    defp publish(turn, :direct), do: %{turn | shown: {:rope, self()}}
+  end
+
+  describe "what an ability shows" do
+    test "reaches the snapshot as plain data, with or without an action, until it is hidden" do
+      idle = Input.idle()
+      tethered = advance(creature([%Tether{}, %Dash{}, %Walk{}]), idle, ground(), 3)
+
+      rope = %{
+        "anchor" => [0.5, 9.0, 0.5],
+        "length" => 5.0,
+        "state" => "attached",
+        "taut" => true
+      }
+
+      assert tethered.action == nil
+      assert shown(tethered) == [%{"kind" => "rope", "data" => rope}]
+      assert shown(State.freeze(tethered)) == shown(tethered)
+
+      placed = State.teleport(tethered, {0.5, 5.0, 0.5}, {0.0, 0.0}, 1)
+      assert shown(placed) == []
+
+      dashing = advance(tethered, %{idle | rolling: true}, ground())
+      assert dashing.action.kind == :dash
+      assert shown(dashing) == []
+      assert shown(advance(creature([%Walk{}]), idle, ground())) == []
+    end
+
+    test "must be small and plain" do
+      ways = [:pid, :nested, :nothing, :long, :broken_text, :huge, :many, :name, :direct]
+
+      for how <- ways do
+        log =
+          capture_log(fn ->
+            tether = %{creature([%Tether{how: how}]) | position: {0.5, 0.0, 0.5}}
+            assert shown(advance(tether, Input.idle(), ground(), 1)) != []
+            # It starts again with fresh state, so it shows the rope in every other step.
+            assert shown(advance(tether, Input.idle(), ground(), 2)) == [], "#{how}"
+          end)
+
+        assert log =~ "Tether.update/1"
+      end
+    end
+  end
+
   describe "an ability that fails" do
     @failures [
-      queries: [:raise, :throw, :exit, :nothing, :far, :remote, :many, :not_query],
-      update: [:raise, :throw, :exit, :nothing, :action, :forged, :target, :posture],
-      move: [:raise, :throw, :exit, :nothing, :nan, :no_motion, :gravity, :mode, :cue],
-      settle: [:raise, :throw, :exit, :nothing, :nan, :no_motion, :action]
+      queries: [:raise, :throw, :exit, :nothing, :far, :remote, :many, :not_query, :bare, :set],
+      update:
+        [:raise, :throw, :exit, :nothing, :action, :forged, :target, :posture] ++
+          [:lost_state, :lost_action, :extra, :pid, :exception],
+      move:
+        [:raise, :throw, :exit, :nothing, :nan, :no_motion, :gravity, :mode, :cue] ++
+          [:lost_motion, :part_motion, :pace, :endless_cue, :huge],
+      settle:
+        [:raise, :throw, :exit, :nothing, :nan, :no_motion, :action] ++
+          [:lost_motion, :endless_cue, :huge, :extra]
     ]
 
     test "ends only its own action, while everything else keeps moving" do
@@ -448,6 +679,22 @@ defmodule Wyram.Engine.CharacterAbilityTest do
       end
     end
 
+    test "isn't called again in the same step, and the others move the creature" do
+      input = %{Input.idle() | climbing: true, forward: 1.0}
+      order = [:queries, :update, :move, :arrive, :settle]
+
+      for phase <- order do
+        capture_log(fn ->
+          moved = advance(creature([%Hold{fails_in: phase}, %Walk{}]), input, ground())
+          assert moved.action == nil
+          if phase in [:queries, :update, :move], do: assert(elem(moved.velocity, 2) < 0)
+        end)
+
+        expected = Enum.take(order, Enum.find_index(order, &(&1 == phase)) + 1)
+        assert calls() == expected, "#{phase}"
+      end
+    end
+
     test "leaves the action of another ability alone, and is logged once" do
       dasher = creature([%Dash{duration: 1.0}, %Faulty{phase: :update}, %Walk{}])
       input = %{Input.idle() | rolling: true}
@@ -460,6 +707,17 @@ defmodule Wyram.Engine.CharacterAbilityTest do
         end)
 
       assert length(String.split(log, "Faulty.update/1")) == 2
+    end
+  end
+
+  defp shown(creature),
+    do: creature |> State.snapshot() |> Jason.encode!() |> Jason.decode!() |> Map.fetch!("shown")
+
+  defp calls do
+    receive do
+      {:called, phase} -> [phase | calls()]
+    after
+      0 -> []
     end
   end
 
