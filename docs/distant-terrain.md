@@ -1,6 +1,6 @@
 # Distant terrain
 
-Beyond the loaded chunks, the client draws coarse terrain in rings. With the default near radius of 11 chunks, the first ring uses cells of 2 blocks and reaches 352 blocks. `WYRAM_DISTANT_RINGS` selects 0 to 4 rings; missing or invalid values use 1. Each further ring doubles both the cell size and the distance, up to cells of 16 blocks at 2,816 blocks.
+Beyond the loaded chunks, the client draws coarse terrain in rings. With the default near radius of 11 chunks, the first ring uses cells of 2 blocks and reaches 352 blocks. The settings menu selects 0 to 4 rings; `WYRAM_DISTANT_RINGS` overrides the saved choice. Each further ring doubles both the cell size and the distance, up to cells of 16 blocks at 2,816 blocks.
 
 ## Data
 

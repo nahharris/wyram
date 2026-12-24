@@ -1,0 +1,383 @@
+//! Everything drawn over the world: crosshair, hotbar, inventory and menus.
+use egui::{Align2, Rect, Response, Sense, Ui, Vec2, vec2};
+use winit::keyboard::KeyCode;
+
+use crate::hotbar::{Hotbar, SLOTS};
+use crate::pixel;
+use crate::settings::{self, Settings};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Screen {
+    #[default]
+    Play,
+    Inventory,
+    Menu,
+    Settings,
+}
+
+pub struct Block {
+    pub id: u16,
+    /// Full name, such as `wyram:stone`.
+    pub name: String,
+    pub color: [u8; 3],
+}
+
+impl Block {
+    fn label(&self) -> String {
+        let name = self.name.rsplit(':').next().unwrap_or(&self.name);
+        let mut letters = name.replace('_', " ").chars().collect::<Vec<_>>();
+        if let Some(first) = letters.first_mut() {
+            *first = first.to_ascii_uppercase();
+        }
+        letters.into_iter().collect()
+    }
+}
+
+/// Something being dragged onto a hotbar slot.
+#[derive(Clone, Copy)]
+enum Drag {
+    Block(u16),
+    Slot(usize),
+}
+
+#[derive(Default)]
+pub struct Hud {
+    pub screen: Screen,
+    pub settings: Settings,
+    pub hotbar: Hotbar,
+    pub blocks: Vec<Block>,
+    pub crosshair: bool,
+    /// The block that the player stands in.
+    pub position: Option<[i32; 3]>,
+    /// Whether the mouse steers the view.
+    pub captured: bool,
+    pub quit: bool,
+    fps: Fps,
+}
+
+/// Space between the interface and the window.
+const EDGE: f32 = 6.0;
+/// Inner width of the menus.
+const MENU: f32 = 220.0;
+
+impl Hud {
+    pub fn new(settings: Settings) -> Self {
+        Self {
+            settings,
+            ..Self::default()
+        }
+    }
+
+    /// Takes the blocks of a new session and restores the hotbar by name.
+    pub fn set_blocks(&mut self, blocks: Vec<Block>) {
+        self.blocks = blocks;
+        if self.settings.hotbar.is_empty() {
+            self.hotbar.fill(self.blocks.iter().map(|block| block.id));
+            return;
+        }
+        for (i, slot) in self.hotbar.slots.iter_mut().enumerate() {
+            let name = self.settings.hotbar.get(i).and_then(|name| name.as_ref());
+            *slot = name.and_then(|name| {
+                let block = self.blocks.iter().find(|block| block.name == *name);
+                block.map(|block| block.id)
+            });
+        }
+    }
+
+    /// Handles a key for the interface. Other keys belong to the game while playing.
+    pub fn press(&mut self, key: KeyCode) {
+        const DIGITS: [KeyCode; SLOTS] = [
+            KeyCode::Digit1,
+            KeyCode::Digit2,
+            KeyCode::Digit3,
+            KeyCode::Digit4,
+            KeyCode::Digit5,
+            KeyCode::Digit6,
+            KeyCode::Digit7,
+            KeyCode::Digit8,
+            KeyCode::Digit9,
+        ];
+        self.screen = match (key, self.screen) {
+            (KeyCode::Escape, Screen::Play | Screen::Settings) => Screen::Menu,
+            (KeyCode::Escape, _) | (KeyCode::KeyE, Screen::Inventory) => Screen::Play,
+            (KeyCode::KeyE, Screen::Play) => Screen::Inventory,
+            (_, screen) => screen,
+        };
+        if matches!(self.screen, Screen::Play | Screen::Inventory)
+            && let Some(slot) = DIGITS.iter().position(|digit| *digit == key)
+        {
+            self.hotbar.select(slot);
+        }
+    }
+
+    /// `seconds` is the time since the last frame, if this is a new one.
+    pub fn draw(&mut self, ui: &mut Ui, seconds: Option<f32>) {
+        if let Some(seconds) = seconds {
+            self.fps.record(seconds);
+        }
+        let screen = ui.ctx().content_rect();
+        if self.screen != Screen::Play {
+            ui.painter()
+                .rect_filled(screen, 0.0, egui::Color32::from_black_alpha(110));
+        }
+        let mut lines = Vec::new();
+        if self.settings.show_fps {
+            lines.push(format!("{} FPS", self.fps.shown));
+        }
+        if self.settings.show_position
+            && let Some([x, y, z]) = self.position
+        {
+            lines.push(format!("XYZ {x} {y} {z}"));
+        }
+        let mut place = screen.left_top() + Vec2::splat(EDGE);
+        for line in lines {
+            pixel::text(ui.painter(), place, Align2::LEFT_TOP, &line, pixel::TEXT);
+            place.y += pixel::LINE;
+        }
+        match self.screen {
+            Screen::Play => {
+                self.draw_hotbar(ui, screen);
+                if !self.captured {
+                    let place = screen.center() + vec2(0.0, 24.0);
+                    let text = "Click to play";
+                    pixel::text(
+                        ui.painter(),
+                        place,
+                        Align2::CENTER_CENTER,
+                        text,
+                        pixel::TEXT,
+                    );
+                } else if self.crosshair {
+                    pixel::crosshair(ui.painter(), screen.center());
+                }
+            }
+            Screen::Inventory => {
+                self.draw_inventory(ui, screen);
+                self.draw_hotbar(ui, screen);
+                self.draw_dragged(ui);
+            }
+            Screen::Menu => self.draw_menu(ui),
+            Screen::Settings => self.draw_settings(ui),
+        }
+    }
+
+    fn draw_hotbar(&mut self, ui: &mut Ui, screen: Rect) {
+        let open = self.screen == Screen::Inventory;
+        // Neighbours share their outline.
+        let step = pixel::SLOT - 1.0;
+        let top = screen.center().y - step * SLOTS as f32 / 2.0;
+        let place = |i| {
+            // Each number stands left of its slot.
+            let corner = egui::pos2(screen.left() + EDGE + 10.0, top + step * i as f32);
+            Rect::from_min_size(corner, Vec2::splat(pixel::SLOT))
+        };
+        for i in 0..SLOTS {
+            let rect = place(i);
+            let sense = if open {
+                Sense::click_and_drag()
+            } else {
+                Sense::hover()
+            };
+            let response = ui.interact(rect, ui.scope_id().with(("slot", i)), sense);
+            let selected = i == self.hotbar.selected;
+            let hovered = open && response.contains_pointer();
+            let block = self.hotbar.slots[i].and_then(|id| self.block(id));
+            pixel::slot(ui.painter(), rect, block.map(|b| b.color), hovered);
+            let color = if selected { pixel::ACCENT } else { pixel::TEXT };
+            let number = (i + 1).to_string();
+            let place = rect.left_center() - vec2(4.0, 0.0);
+            pixel::text(ui.painter(), place, Align2::RIGHT_CENTER, &number, color);
+            if let Some(block) = block
+                && (selected || hovered)
+            {
+                let place = rect.right_center() + vec2(6.0, 0.0);
+                let label = block.label();
+                pixel::text(
+                    ui.painter(),
+                    place,
+                    Align2::LEFT_CENTER,
+                    &label,
+                    pixel::TEXT,
+                );
+            }
+            if open {
+                self.change_slot(i, &response);
+            }
+        }
+        pixel::frame(ui.painter(), place(self.hotbar.selected));
+    }
+
+    fn change_slot(&mut self, i: usize, response: &Response) {
+        if self.hotbar.slots[i].is_some() {
+            response.dnd_set_drag_payload(Drag::Slot(i));
+        }
+        if response.clicked() {
+            self.hotbar.select(i);
+        }
+        let slots = &mut self.hotbar.slots;
+        let before = *slots;
+        if response.secondary_clicked() {
+            slots[i] = None;
+        }
+        match response.dnd_release_payload().as_deref() {
+            Some(Drag::Block(id)) => slots[i] = Some(*id),
+            Some(Drag::Slot(from)) => slots.swap(i, *from),
+            None => {}
+        }
+        if before != *slots {
+            self.remember_hotbar();
+        }
+    }
+
+    fn draw_inventory(&mut self, ui: &mut Ui, screen: Rect) {
+        const COLUMNS: usize = 3;
+        const CELL: Vec2 = vec2(118.0, pixel::SLOT);
+        let mut chosen = None;
+        let width = COLUMNS as f32 * (CELL.x + 2.0) + 8.0;
+        pixel::panel(ui, "inventory", "Blocks", width, |ui| {
+            let number = self.hotbar.selected + 1;
+            let hint = format!("Click a block to put it in slot {number}, or drag it to any slot.");
+            pixel::note(ui, &hint, pixel::QUIET);
+            pixel::note(ui, "Right-click a slot to empty it.", pixel::QUIET);
+            ui.add_space(4.0);
+            egui::ScrollArea::vertical()
+                .max_height(screen.height() - 150.0)
+                .show(ui, |ui| {
+                    for row in self.blocks.chunks(COLUMNS) {
+                        ui.horizontal(|ui| {
+                            for block in row {
+                                let (rect, response) =
+                                    ui.allocate_exact_size(CELL, Sense::click_and_drag());
+                                let icon = Rect::from_min_size(rect.min, Vec2::splat(pixel::SLOT));
+                                let hovered = response.hovered();
+                                pixel::slot(ui.painter(), icon, Some(block.color), hovered);
+                                let color = if hovered { pixel::ACCENT } else { pixel::TEXT };
+                                let place = icon.right_center() + vec2(4.0, 0.0);
+                                let painter = ui.painter().with_clip_rect(rect);
+                                let label = block.label();
+                                pixel::text(&painter, place, Align2::LEFT_CENTER, &label, color);
+                                response.dnd_set_drag_payload(Drag::Block(block.id));
+                                if response.clicked() {
+                                    chosen = Some(block.id);
+                                }
+                            }
+                        });
+                    }
+                });
+        });
+        if chosen.is_some() {
+            self.hotbar.slots[self.hotbar.selected] = chosen;
+            self.remember_hotbar();
+        }
+    }
+
+    fn draw_dragged(&self, ui: &Ui) {
+        let Some(drag) = egui::DragAndDrop::payload::<Drag>(ui.ctx()) else {
+            return;
+        };
+        let id = match *drag {
+            Drag::Block(id) => Some(id),
+            Drag::Slot(i) => self.hotbar.slots[i],
+        };
+        if let Some(block) = id.and_then(|id| self.block(id))
+            && let Some(at) = ui.ctx().pointer_latest_pos()
+        {
+            let layer = egui::LayerId::new(egui::Order::Tooltip, ui.scope_id().with("dragged"));
+            pixel::cube(&ui.ctx().layer_painter(layer), at, block.color);
+        }
+    }
+
+    fn draw_menu(&mut self, ui: &mut Ui) {
+        pixel::panel(ui, "menu", "Wyram", MENU, |ui| {
+            pixel::note(ui, "The world keeps running.", pixel::QUIET);
+            ui.add_space(6.0);
+            if pixel::button(ui, "Resume") {
+                self.screen = Screen::Play;
+            }
+            if pixel::button(ui, "Settings") {
+                self.screen = Screen::Settings;
+            }
+            if pixel::button(ui, "Quit game") {
+                self.quit = true;
+            }
+        });
+    }
+
+    fn draw_settings(&mut self, ui: &mut Ui) {
+        pixel::panel(ui, "settings", "Settings", MENU, |ui| {
+            let s = &mut self.settings;
+            let label = format!("Full detail: {} blocks", s.near * 16);
+            let (low, high) = settings::NEAR.into_inner();
+            let near = pixel::slider(ui, &label, s.near as f32, low as f32..=high as f32, 1.0);
+            s.near = near as i32;
+
+            let label = format!("Far terrain rings: {}", s.rings);
+            let (low, high) = settings::RINGS.into_inner();
+            let rings = pixel::slider(ui, &label, s.rings.into(), low.into()..=high.into(), 1.0);
+            s.rings = rings as u8;
+
+            let reach = format!("You see up to {} blocks far.", s.reach());
+            pixel::note(ui, &reach, pixel::QUIET);
+            ui.add_space(4.0);
+
+            let label = format!("Field of view: {:.0}°", s.field_of_view);
+            let range = settings::FIELD_OF_VIEW;
+            s.field_of_view = pixel::slider(ui, &label, s.field_of_view, range, 1.0);
+
+            let label = format!("Mouse sensitivity: {:.2}×", s.sensitivity);
+            let range = settings::SENSITIVITY;
+            s.sensitivity = pixel::slider(ui, &label, s.sensitivity, range, 0.05);
+
+            for (name, on) in [
+                ("Show FPS", &mut s.show_fps),
+                ("Show coordinates", &mut s.show_position),
+            ] {
+                let label = format!("{name}: {}", if *on { "on" } else { "off" });
+                *on ^= pixel::button(ui, &label);
+            }
+            ui.add_space(6.0);
+            if pixel::button(ui, "Reset to defaults") {
+                let hotbar = std::mem::take(&mut s.hotbar);
+                *s = Settings {
+                    hotbar,
+                    ..Settings::default()
+                };
+            }
+            if pixel::button(ui, "Back") {
+                self.screen = Screen::Menu;
+            }
+        });
+    }
+
+    fn block(&self, id: u16) -> Option<&Block> {
+        self.blocks.iter().find(|block| block.id == id)
+    }
+
+    fn remember_hotbar(&mut self) {
+        let name = |id: &Option<u16>| Some(self.block((*id)?)?.name.clone());
+        self.settings.hotbar = self.hotbar.slots.iter().map(name).collect();
+    }
+}
+
+/// Frames per second, renewed twice a second so that it stays readable.
+#[derive(Default)]
+struct Fps {
+    frames: u32,
+    seconds: f32,
+    shown: u32,
+}
+
+impl Fps {
+    fn record(&mut self, seconds: f32) {
+        self.frames += 1;
+        self.seconds += seconds;
+        if self.seconds >= 0.5 {
+            self.shown = (self.frames as f32 / self.seconds).round() as u32;
+            (self.frames, self.seconds) = (0, 0.0);
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "hud_tests.rs"]
+mod tests;

@@ -1,7 +1,7 @@
 defmodule Wyram.Engine.ClientLifecycleTest do
   use ExUnit.Case, async: true
   import ExUnit.CaptureLog
-  alias Wyram.Engine.{ClientPort, DistantTerrain}
+  alias Wyram.Engine.{ChunkLoader, ChunkStream, ClientPort, DistantTerrain}
 
   defp state(port) do
     %{
@@ -13,6 +13,37 @@ defmodule Wyram.Engine.ClientLifecycleTest do
       exit_status: nil,
       exit_waiters: []
     }
+  end
+
+  test "the client changes its view distance within limits" do
+    port = make_ref()
+    old = ChunkStream.keys({0, 0, 0}, {0, 511}, 3)
+
+    state =
+      Map.merge(state(port), %{
+        center: {0, 0, 0},
+        bounds: {0, 511},
+        view_radius: 3,
+        sent: MapSet.new(old),
+        loader: ChunkLoader.new(),
+        stream_ref: nil,
+        forget_protocol: 1,
+        distant_protocol: 0
+      })
+
+    ask = fn near, rings ->
+      packet = Jason.encode!(%{type: "view", near: near, rings: rings})
+      {:noreply, state} = ClientPort.handle_info({port, {:data, packet}}, state)
+      state
+    end
+
+    nearer = ask.(2, 0)
+    assert nearer.view_radius == 2
+    assert nearer.sent == MapSet.new(ChunkStream.keys({0, 0, 0}, {0, 511}, 2))
+    assert length(ask.(4, 0).loader.pending) > length(old)
+
+    for {near, rings} <- [{0, 1}, {12, 1}, {5, 9}, {2.5, 1}],
+        do: assert(ask.(near, rings) == state)
   end
 
   test "normal close releases waiters without warning and retains status for late callers" do

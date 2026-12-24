@@ -1,0 +1,317 @@
+use super::*;
+use egui::{Event, PointerButton, Pos2, RawInput, Shape};
+
+struct Player {
+    context: egui::Context,
+    hud: Hud,
+    time: f64,
+    size: Vec2,
+}
+
+impl Player {
+    fn new(settings: Settings) -> Self {
+        let mut hud = Hud::new(settings);
+        hud.set_blocks(
+            ["stone", "dark_oak", "glass"]
+                .iter()
+                .zip(1..)
+                .map(|(name, id)| Block {
+                    id,
+                    name: format!("game:{name}"),
+                    color: [90, 80, 70],
+                })
+                .collect(),
+        );
+        Self {
+            context: pixel::context(),
+            hud,
+            time: 0.0,
+            size: vec2(640.0, 360.0),
+        }
+    }
+
+    fn draw(&mut self, events: Vec<Event>) -> Vec<Shape> {
+        self.time += 0.1;
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size)),
+            time: Some(self.time),
+            events,
+            ..RawInput::default()
+        };
+        let hud = &mut self.hud;
+        let mut seconds = Some(0.1);
+        let mut output = self
+            .context
+            .run_ui(input, |ui| hud.draw(ui, seconds.take()));
+        output.textures_delta.clear();
+        let mut shapes = Vec::new();
+        for clipped in output.shapes {
+            match clipped.shape {
+                Shape::Vec(inner) => shapes.extend(inner),
+                shape => shapes.push(shape),
+            }
+        }
+        shapes
+    }
+
+    /// Draws one frame and returns every text with the middle of its place.
+    fn frame(&mut self, events: Vec<Event>) -> Vec<(String, Pos2)> {
+        let text = |shape| match shape {
+            Shape::Text(text) => Some((
+                text.galley.text().to_string(),
+                text.pos + text.galley.rect.center().to_vec2(),
+            )),
+            _ => None,
+        };
+        self.draw(events).into_iter().filter_map(text).collect()
+    }
+
+    fn texts(&mut self) -> Vec<String> {
+        // New areas are measured before they are shown.
+        self.frame(vec![]);
+        self.frame(vec![]).into_iter().map(|text| text.0).collect()
+    }
+
+    fn find(&mut self, label: &str) -> Pos2 {
+        self.frame(vec![]);
+        let texts = self.frame(vec![]);
+        let found = texts.iter().find(|(text, _)| text == label);
+        found.unwrap_or_else(|| panic!("no {label} in {texts:?}")).1
+    }
+
+    fn button(&mut self, pos: Pos2, button: PointerButton, pressed: bool) {
+        self.frame(vec![
+            Event::PointerMoved(pos),
+            Event::PointerButton {
+                pos,
+                button,
+                pressed,
+                modifiers: Default::default(),
+            },
+        ]);
+    }
+
+    fn click(&mut self, pos: Pos2, button: PointerButton) {
+        self.button(pos, button, true);
+        self.button(pos, button, false);
+    }
+
+    fn drag(&mut self, from: Pos2, to: Pos2) {
+        self.button(from, PointerButton::Primary, true);
+        for part in [0.3, 0.7, 1.0] {
+            self.frame(vec![Event::PointerMoved(from.lerp(to, part))]);
+        }
+        self.button(to, PointerButton::Primary, false);
+    }
+}
+
+#[test]
+fn keys_open_and_close_screens_one_level_at_a_time() {
+    let mut hud = Hud::new(Settings::default());
+    for (key, screen) in [
+        (KeyCode::KeyE, Screen::Inventory),
+        (KeyCode::KeyE, Screen::Play),
+        (KeyCode::KeyE, Screen::Inventory),
+        (KeyCode::Escape, Screen::Play),
+        (KeyCode::Escape, Screen::Menu),
+        (KeyCode::KeyE, Screen::Menu),
+        (KeyCode::Escape, Screen::Play),
+    ] {
+        hud.press(key);
+        assert_eq!(hud.screen, screen);
+    }
+    hud.press(KeyCode::Digit4);
+    assert_eq!(hud.hotbar.selected, 3);
+    hud.screen = Screen::Settings;
+    hud.press(KeyCode::Digit1);
+    assert_eq!(hud.hotbar.selected, 3);
+    hud.press(KeyCode::Escape);
+    assert_eq!(hud.screen, Screen::Menu);
+}
+
+#[test]
+fn the_menu_leads_to_settings_and_back_to_the_game() {
+    let mut player = Player::new(Settings::default());
+    player.hud.press(KeyCode::Escape);
+    let settings = player.find("Settings");
+    player.click(settings, PointerButton::Primary);
+    assert_eq!(player.hud.screen, Screen::Settings);
+    let back = player.find("Back");
+    player.click(back, PointerButton::Primary);
+    let quit = player.find("Quit game");
+    player.click(quit, PointerButton::Primary);
+    assert!(player.hud.quit);
+    let resume = player.find("Resume");
+    player.click(resume, PointerButton::Primary);
+    assert_eq!(player.hud.screen, Screen::Play);
+}
+
+#[test]
+fn sliders_change_the_view_distance() {
+    let mut player = Player::new(Settings::default());
+    player.hud.screen = Screen::Settings;
+    let middle = player.find("Far terrain rings: 1");
+    player.drag(middle, middle + vec2(MENU / 2.0, 0.0));
+    assert_eq!(player.hud.settings.rings, 4);
+    assert_eq!(player.hud.settings.near, 11);
+    // Tab reaches each slider, and the arrow keys move it.
+    let key = |key| Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Default::default(),
+    };
+    player.click(middle, PointerButton::Primary);
+    assert_eq!(player.hud.settings.rings, 2);
+    for key in [key(egui::Key::Tab), key(egui::Key::Tab)] {
+        player.frame(vec![key]);
+        player.frame(vec![]);
+    }
+    player.frame(vec![key(egui::Key::ArrowRight)]);
+    assert_eq!(player.hud.settings.rings, 3);
+}
+
+#[test]
+fn settings_can_be_reset_without_losing_the_hotbar() {
+    let mut player = Player::new(Settings {
+        near: 4,
+        rings: 2,
+        hotbar: vec![None, Some("game:glass".into())],
+        ..Settings::default()
+    });
+    player.hud.screen = Screen::Settings;
+    let texts = player.texts();
+    assert!(
+        texts.contains(&"You see up to 256 blocks far.".into()),
+        "{texts:?}"
+    );
+    let reset = player.find("Reset to defaults");
+    player.click(reset, PointerButton::Primary);
+    assert_eq!(
+        (player.hud.settings.near, player.hud.settings.rings),
+        (11, 1)
+    );
+    assert_eq!(player.hud.settings.hotbar[1].as_deref(), Some("game:glass"));
+}
+
+#[test]
+fn blocks_are_clicked_dragged_and_removed_in_the_hotbar() {
+    let mut player = Player::new(Settings::default());
+    assert_eq!(
+        player.hud.hotbar.slots[..4],
+        [Some(1), Some(2), Some(3), None]
+    );
+    player.hud.press(KeyCode::KeyE);
+    player.hud.press(KeyCode::Digit5);
+    let glass = player.find("Glass");
+    player.click(glass, PointerButton::Primary);
+    assert_eq!(player.hud.hotbar.slots[4], Some(3));
+
+    let oak = player.find("Dark oak");
+    let eighth = player.find("8") + vec2(15.0, 0.0);
+    player.drag(oak, eighth);
+    assert_eq!(player.hud.hotbar.slots[7], Some(2));
+    let first = player.find("1") + vec2(15.0, 0.0);
+    player.drag(first, eighth);
+    assert_eq!(player.hud.hotbar.slots[0], Some(2));
+    assert_eq!(player.hud.hotbar.slots[7], Some(1));
+    player.click(eighth, PointerButton::Secondary);
+    assert_eq!(player.hud.hotbar.slots[7], None);
+
+    // The next session finds the same blocks, even with other numbers.
+    let saved = player.hud.settings.clone();
+    assert_eq!(saved.hotbar[4].as_deref(), Some("game:glass"));
+    let next = Player::new(saved);
+    assert_eq!(next.hud.hotbar.slots, player.hud.hotbar.slots);
+}
+
+#[test]
+fn the_game_view_shows_speed_and_the_selected_block() {
+    let mut player = Player::new(Settings::default());
+    player.hud.press(KeyCode::Digit2);
+    for _ in 0..6 {
+        player.frame(vec![]);
+    }
+    let texts = player.texts();
+    assert!(texts.contains(&"10 FPS".into()), "{texts:?}");
+    assert!(texts.contains(&"Dark oak".into()));
+    assert!(texts.contains(&"Click to play".into()));
+    player.hud.captured = true;
+    player.hud.settings.show_fps = false;
+    let texts = player.texts();
+    assert!(
+        !texts
+            .iter()
+            .any(|text| text.contains("FPS") || text.contains("Click"))
+    );
+}
+
+#[test]
+fn every_screen_is_drawn_in_whole_square_pixels() {
+    let mut player = Player::new(Settings::default());
+    // Most windows are not a whole number of interface pixels large.
+    player.size = vec2(2240.0 / 3.0, 1261.0 / 3.0);
+    player.hud.captured = true;
+    for screen in [
+        Screen::Play,
+        Screen::Inventory,
+        Screen::Menu,
+        Screen::Settings,
+    ] {
+        player.hud.screen = screen;
+        player.draw(vec![]);
+        for shape in player.draw(vec![]) {
+            let corners = match &shape {
+                Shape::Noop => continue,
+                // The shade behind the menus covers the whole window.
+                Shape::Rect(rect) if (rect.rect.size() - player.size).length() < 0.1 => continue,
+                Shape::Rect(rect) => {
+                    assert!(rect.stroke.is_empty() && rect.corner_radius == 0.0.into());
+                    vec![rect.rect.min, rect.rect.max]
+                }
+                Shape::Text(text) => vec![text.pos],
+                other => panic!("{screen:?} draws {other:?}"),
+            };
+            for corner in corners {
+                assert_eq!(corner, corner.round(), "{screen:?} {shape:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn neighbours_do_not_cover_the_frame_of_the_selected_slot() {
+    let mut player = Player::new(Settings::default());
+    let shapes = player.draw(vec![]);
+    let rect = |shape: &Shape| match shape {
+        Shape::Rect(shape) => Some((shape.rect, shape.fill)),
+        _ => None,
+    };
+    let frame = shapes
+        .iter()
+        .rposition(|shape| rect(shape).is_some_and(|(_, fill)| fill == pixel::ACCENT))
+        .expect("a frame around the first slot");
+    let (edge, _) = rect(&shapes[frame]).unwrap();
+    for later in shapes[frame + 1..].iter().filter_map(rect) {
+        assert!(!later.0.shrink(0.5).intersects(edge), "{later:?}");
+    }
+}
+
+#[test]
+fn coordinates_stand_below_the_speed_and_can_be_hidden() {
+    let mut player = Player::new(Settings::default());
+    player.hud.position = Some([800, 64, -3]);
+    let speed = player.find("0 FPS");
+    let position = player.find("XYZ 800 64 -3");
+    assert!(position.y > speed.y + 10.0 && position.y < speed.y + 30.0);
+    // Without the speed, they take its place.
+    player.hud.settings.show_fps = false;
+    assert_eq!(player.find("XYZ 800 64 -3").y, speed.y);
+
+    player.hud.screen = Screen::Settings;
+    let shown = player.find("Show coordinates: on");
+    player.click(shown, PointerButton::Primary);
+    assert!(!player.hud.settings.show_position);
+    assert!(!player.texts().iter().any(|text| text.contains("XYZ")));
+}

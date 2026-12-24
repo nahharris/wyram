@@ -99,6 +99,13 @@ impl Replica {
     pub fn epoch(&self) -> u64 {
         self.state.as_ref().map_or(0, |state| state.epoch)
     }
+    /// The block that holds the feet of a player who looks from `eye`.
+    pub fn standing_in(&self, eye: Vec3) -> Option<[i32; 3]> {
+        let state = self.state.as_ref()?;
+        // Feet on the ground may lie a hair below it.
+        let feet = eye - Vec3::Y * (state.eye_height - 0.01);
+        Some(feet.floor().as_ivec3().to_array())
+    }
     pub fn sample(&self, world: &VoxelWorld) -> Vec3 {
         let Some(state) = &self.state else {
             return Vec3::new(0.5, 73.0, 0.5);

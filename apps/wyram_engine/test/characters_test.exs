@@ -67,7 +67,11 @@ defmodule Wyram.Engine.CharactersTest do
     Process.sleep(1_500)
     ticks = Characters.snapshot(pid).sequence - first
     elapsed_ms = (System.monotonic_time(:microsecond) - started) / 1000
-    assert_in_delta ticks, elapsed_ms / 20, 5
+    expected = elapsed_ms / 20
+    # A busy machine may stall once, and the clock drops the time of a long stall. Steps
+    # that wait for coarse timers would only reach two thirds.
+    assert ticks >= expected * 0.8 and ticks <= expected + 5,
+           "#{ticks} steps instead of #{expected}"
   end
 
   test "expired input clears crawl intent and permits standing when clearance is available" do

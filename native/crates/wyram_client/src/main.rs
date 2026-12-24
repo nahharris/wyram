@@ -7,16 +7,22 @@ mod distant;
 mod flight_input;
 mod frustum;
 mod gpu_timer;
+mod hotbar;
+mod hud;
 mod meshing;
 mod outbound;
+mod overlay;
+mod pixel;
 mod replica;
 mod rig;
+mod settings;
 mod telemetry;
 mod transparency;
 mod world;
 
 use std::collections::{HashMap, HashSet};
 use std::io::{self, Read};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -29,13 +35,19 @@ use winit::event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{CursorGrabMode, Window, WindowId};
 
+use crate::hud::Screen;
 use crate::meshing::MeshPipeline;
 use crate::replica::{Replica, Snapshot};
+use crate::settings::Settings;
 use crate::telemetry::{FrameSample, FrameTelemetry};
 use crate::world::{RenderDescriptor, Vertex, VoxelWorld};
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "packets are few and handled at once"
+)]
 enum ServerPacket {
     CharacterStates {
         characters: Vec<Snapshot>,
@@ -48,6 +60,9 @@ enum ServerPacket {
         pitch: f32,
     },
     Hello {
+        /// Numbers of the blocks by name.
+        #[serde(default)]
+        blocks: HashMap<String, u16>,
         colors: HashMap<String, [u8; 3]>,
         descriptors: HashMap<String, RenderDescriptor>,
         noncolliding: Vec<u16>,
@@ -79,6 +94,10 @@ enum ServerPacket {
     #[serde(skip)]
     DistantTiles {
         tiles: Vec<distant::Tile>,
+    },
+    /// The view distance changed.
+    View {
+        distant: distant::Config,
     },
     ForgetDistant {
         keys: Vec<[i32; 3]>,
@@ -115,6 +134,11 @@ enum ClientPacket {
         chunk_protocol: u8,
         forget_protocol: u8,
         distant_protocol: u8,
+    },
+    /// How far the player wants to see: chunks in full detail, then rings beyond.
+    View {
+        near: i32,
+        rings: u8,
     },
     Input {
         sequence: u64,
@@ -248,6 +272,7 @@ struct Graphics {
     gpu_timer: Option<gpu_timer::GpuTimer>,
     characters: wgpu::Buffer,
     distant: Option<distant::Distant>,
+    overlay: overlay::Renderer,
 }
 
 impl Graphics {
@@ -301,6 +326,7 @@ impl Graphics {
                 Err(error) => eprintln!("GPU capture metadata unavailable: {error}"),
             }
         }
+        let overlay = overlay::Renderer::new(&device, config.format);
         let gpu_timer = timing.then(|| gpu_timer::GpuTimer::new(&device, &queue));
         let camera = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("Camera matrix"),
@@ -400,6 +426,7 @@ impl Graphics {
             gpu_timer,
             characters,
             distant: None,
+            overlay,
         })
     }
 
@@ -465,8 +492,17 @@ impl Graphics {
         }
     }
 
-    fn render(&mut self, position: Vec3, direction: Vec3, characters: &[Vertex]) -> FrameSample {
+    fn render(
+        &mut self,
+        position: Vec3,
+        direction: Vec3,
+        field_of_view: f32,
+        characters: &[Vertex],
+        mut interface: overlay::Frame,
+    ) -> FrameSample {
         let mut stats = FrameSample::default();
+        self.overlay
+            .prepare(&self.device, &self.queue, &mut interface);
         if let Some(timer) = &mut self.gpu_timer {
             stats.gpu_render_ms = timer.collect(&self.device);
         }
@@ -476,8 +512,9 @@ impl Graphics {
                 .write_buffer(&self.characters, 0, bytemuck::cast_slice(characters));
         }
         let aspect = self.config.width as f32 / self.config.height as f32;
-        let matrix = Mat4::perspective_infinite_reverse_rh(70f32.to_radians(), aspect, 0.05)
-            * Mat4::look_to_rh(position, direction, Vec3::Y);
+        let matrix =
+            Mat4::perspective_infinite_reverse_rh(field_of_view.to_radians(), aspect, 0.05)
+                * Mat4::look_to_rh(position, direction, Vec3::Y);
         let frustum = frustum::Frustum::new(matrix);
         self.queue.write_buffer(
             &self.camera,
@@ -582,6 +619,14 @@ impl Graphics {
         if let Some(timer) = &self.gpu_timer {
             timer.resolve(&mut encoder);
         }
+        self.overlay.draw(
+            &self.device,
+            &self.queue,
+            &mut encoder,
+            &view,
+            [self.config.width, self.config.height],
+            &interface,
+        );
         let commands = encoder.finish();
         stats.render_encode_cpu_ms = encode_start.elapsed().as_secs_f64() * 1000.0;
         let submit_start = Instant::now();
@@ -615,9 +660,12 @@ struct Game {
     cancel_actions: bool,
     flight_input: flight_input::FlightInput,
     pressed: HashSet<KeyCode>,
-    cursor_locked: bool,
-    selected: u16,
-    placeable: Vec<u16>,
+    hud: hud::Hud,
+    interface: Option<overlay::Input>,
+    wheel: hotbar::Wheel,
+    settings_file: Option<PathBuf>,
+    /// Settings as last applied and saved.
+    applied: Settings,
     meshing: MeshPipeline,
     telemetry: FrameTelemetry,
     decode_ms: f64,
@@ -665,6 +713,7 @@ impl Game {
                 pitch,
             } => self.apply_teleport(x, y, z, yaw, pitch),
             ServerPacket::Hello {
+                blocks,
                 colors,
                 descriptors,
                 noncolliding,
@@ -683,11 +732,22 @@ impl Game {
                         self.world.look(),
                     );
                 }
-                self.placeable = placeable
+                let (colors, _) = self.world.look();
+                let mut names: Vec<_> = blocks
                     .into_iter()
-                    .filter(|id| self.world.has_block_id(*id))
+                    .filter(|(_, id)| placeable.contains(id) && self.world.has_block_id(*id))
                     .collect();
-                self.selected = self.placeable.first().copied().unwrap_or(0);
+                names.sort();
+                self.hud.set_blocks(
+                    names
+                        .into_iter()
+                        .map(|(name, id)| hud::Block {
+                            id,
+                            name,
+                            color: colors.get(&id).copied().unwrap_or([255, 0, 255]),
+                        })
+                        .collect(),
+                );
                 self.characters.models(models);
                 self.accept_characters(characters);
             }
@@ -720,6 +780,11 @@ impl Game {
             ServerPacket::DistantTiles { tiles } => {
                 if let Some(distant) = self.graphics.as_mut().and_then(|g| g.distant.as_mut()) {
                     tiles.into_iter().for_each(|tile| distant.receive(tile));
+                }
+            }
+            ServerPacket::View { distant } => {
+                if let Some(view) = self.graphics.as_mut().and_then(|g| g.distant.as_mut()) {
+                    view.configure(distant);
                 }
             }
             ServerPacket::ForgetDistant { keys } => {
@@ -756,9 +821,11 @@ impl Game {
             pressed: HashSet::new(),
             flight_input: flight_input::FlightInput::default(),
             cancel_actions: false,
-            cursor_locked: false,
-            selected: 1,
-            placeable: Vec::new(),
+            hud: hud::Hud::default(),
+            interface: None,
+            wheel: hotbar::Wheel::default(),
+            settings_file: None,
+            applied: Settings::default(),
             meshing: MeshPipeline::new(),
             telemetry: FrameTelemetry::from_env(),
             decode_ms: 0.0,
@@ -833,6 +900,78 @@ impl Game {
         }
     }
 
+    fn load_settings(&mut self) {
+        self.settings_file = settings::path();
+        let settings = Settings::load(self.settings_file.as_deref())
+            .with_environment(|name| std::env::var(name).ok());
+        self.applied = settings.clone();
+        // The engine learns the distance before it sends distant terrain.
+        self.send_packet(ClientPacket::View {
+            near: settings.near,
+            rings: settings.rings,
+        });
+        self.hud = hud::Hud::new(settings);
+    }
+
+    /// Applies and saves changed settings.
+    fn apply_settings(&mut self) {
+        let settings = self.hud.settings.clone();
+        if settings == self.applied {
+            return;
+        }
+        let distance = |settings: &Settings| (settings.near, settings.rings);
+        if distance(&settings) != distance(&self.applied) {
+            let (near, rings) = distance(&settings);
+            self.send_packet(ClientPacket::View { near, rings });
+        }
+        if let Some(path) = &self.settings_file
+            && let Err(error) = settings.save(path)
+        {
+            eprintln!("settings not saved: {error}");
+        }
+        self.applied = settings;
+    }
+
+    /// Locks the mouse to the window to steer the view, or frees it.
+    fn capture(&mut self, on: bool) {
+        self.hud.captured = false;
+        let Some(window) = &self.window else {
+            return;
+        };
+        if on && window.has_focus() {
+            self.hud.captured = window.set_cursor_grab(CursorGrabMode::Locked).is_ok();
+        } else {
+            let _ = window.set_cursor_grab(CursorGrabMode::None);
+        }
+        window.set_cursor_visible(!self.hud.captured);
+    }
+
+    /// Lets the interface react, then gives the mouse to whichever side needs it.
+    fn change_screen<T>(&mut self, react: impl FnOnce(&mut hud::Hud) -> T) -> T {
+        let before = self.hud.screen;
+        let result = react(&mut self.hud);
+        let playing = self.hud.screen == Screen::Play;
+        if playing != (before == Screen::Play) {
+            self.release_input();
+            self.capture(playing);
+        }
+        result
+    }
+
+    fn draw_interface(&mut self, seconds: f32) -> Option<overlay::Frame> {
+        self.hud.crosshair = self.camera.mode != camera::Mode::Front;
+        self.hud.position = self.replica.standing_in(self.position);
+        let window = self.window.clone()?;
+        let mut input = self.interface.take()?;
+        let frame = self.change_screen(|hud| input.run(&window, hud, seconds));
+        // A slider that is still moving would reload the view at every step.
+        if !input.dragging() {
+            self.apply_settings();
+        }
+        self.interface = Some(input);
+        Some(frame)
+    }
+
     fn accept_characters(&mut self, characters: Vec<Snapshot>) {
         if let Some(snapshot) = self.characters.receive(characters) {
             let reset = snapshot.epoch != self.replica.epoch();
@@ -857,6 +996,13 @@ impl Game {
         self.position = self.replica.sample(&self.world);
     }
     fn edit(&mut self, place: bool) {
+        let Some(id) = (if place {
+            self.hud.hotbar.block()
+        } else {
+            Some(0)
+        }) else {
+            return;
+        };
         let mut previous = None;
         for step in 1..=60 {
             let point = self.position + self.direction() * (step as f32 * 0.1);
@@ -871,7 +1017,7 @@ impl Game {
                     x: target.0,
                     y: target.1,
                     z: target.2,
-                    id: if place { self.selected } else { 0 },
+                    id,
                 });
                 break;
             }
@@ -887,12 +1033,16 @@ impl ApplicationHandler<UserEvent> for Game {
         }
         let attributes = Window::default_attributes()
             .with_title("Wyram")
-            .with_inner_size(winit::dpi::LogicalSize::new(1280.0, 720.0));
+            .with_inner_size(winit::dpi::LogicalSize::new(1280.0, 720.0))
+            .with_min_inner_size(winit::dpi::PhysicalSize::new(480, 360));
         match event_loop.create_window(attributes) {
             Ok(window) => {
                 let window = Arc::new(window);
                 match Graphics::new(window.clone()) {
                     Ok(graphics) => {
+                        let limits = graphics.device.limits();
+                        let largest = limits.max_texture_dimension_2d as usize;
+                        self.interface = Some(overlay::Input::new(&window, largest));
                         self.graphics = Some(graphics);
                         self.window = Some(window);
                     }
@@ -923,9 +1073,18 @@ impl ApplicationHandler<UserEvent> for Game {
         if self.window.as_ref().map(|window| window.id()) != Some(id) {
             return;
         }
+        if let (Some(interface), Some(window)) = (&mut self.interface, &self.window) {
+            interface.event(window, &event);
+        }
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
-            WindowEvent::Focused(false) => self.release_input(),
+            WindowEvent::Focused(false) => {
+                if self.hud.captured {
+                    self.hud.screen = Screen::Menu;
+                    self.capture(false);
+                }
+                self.release_input();
+            }
             WindowEvent::Resized(size) => {
                 if let Some(graphics) = self.graphics.as_mut() {
                     graphics.resize(size.width, size.height);
@@ -935,6 +1094,12 @@ impl ApplicationHandler<UserEvent> for Game {
                 if let PhysicalKey::Code(code) = event.physical_key {
                     match event.state {
                         ElementState::Pressed => {
+                            if !event.repeat {
+                                self.change_screen(|hud| hud.press(code));
+                            }
+                            if self.hud.screen != Screen::Play || code == KeyCode::Escape {
+                                return;
+                            }
                             if code == KeyCode::F5 {
                                 if !event.repeat {
                                     self.camera.cycle();
@@ -949,31 +1114,6 @@ impl ApplicationHandler<UserEvent> for Game {
                             }
                             self.cancel_actions = false;
                             self.pressed.insert(code);
-                            if code == KeyCode::Escape {
-                                self.cursor_locked = false;
-                                self.release_input();
-                                if let Some(window) = &self.window {
-                                    let _ = window.set_cursor_grab(CursorGrabMode::None);
-                                    window.set_cursor_visible(true);
-                                }
-                            }
-                            let number = match code {
-                                KeyCode::Digit1 => Some(1),
-                                KeyCode::Digit2 => Some(2),
-                                KeyCode::Digit3 => Some(3),
-                                KeyCode::Digit4 => Some(4),
-                                KeyCode::Digit5 => Some(5),
-                                KeyCode::Digit6 => Some(6),
-                                KeyCode::Digit7 => Some(7),
-                                KeyCode::Digit8 => Some(8),
-                                KeyCode::Digit9 => Some(9),
-                                _ => None,
-                            };
-                            if let Some(index) = number
-                                && let Some(id) = self.placeable.get(index - 1)
-                            {
-                                self.selected = *id;
-                            }
                         }
                         ElementState::Released => {
                             self.pressed.remove(&code);
@@ -982,12 +1122,18 @@ impl ApplicationHandler<UserEvent> for Game {
                 }
             }
             WindowEvent::MouseWheel { delta, .. } => {
-                if self.cursor_locked && self.camera.mode != camera::Mode::First {
+                if self.hud.captured {
                     let amount = match delta {
                         MouseScrollDelta::LineDelta(_, y) => y,
                         MouseScrollDelta::PixelDelta(p) => p.y as f32 / 40.,
                     };
-                    self.camera.zoom(amount);
+                    let zooms = self.pressed.contains(&KeyCode::ControlLeft)
+                        && self.camera.mode != camera::Mode::First;
+                    if zooms {
+                        self.camera.zoom(amount);
+                    } else {
+                        self.hud.hotbar.scroll(-self.wheel.turn(amount));
+                    }
                 }
             }
             WindowEvent::MouseInput {
@@ -995,11 +1141,11 @@ impl ApplicationHandler<UserEvent> for Game {
                 button,
                 ..
             } => {
-                if !self.cursor_locked {
-                    if let Some(window) = &self.window {
-                        self.cursor_locked = window.set_cursor_grab(CursorGrabMode::Locked).is_ok();
-                        window.set_cursor_visible(!self.cursor_locked);
-                    }
+                if self.hud.screen != Screen::Play {
+                    return;
+                }
+                if !self.hud.captured {
+                    self.capture(true);
                 } else if button == MouseButton::Left || button == MouseButton::Right {
                     self.edit(button == MouseButton::Right);
                 }
@@ -1031,6 +1177,13 @@ impl ApplicationHandler<UserEvent> for Game {
                     view.show_player,
                     (frame_ms / 1000.) as f32,
                 );
+                let seconds = (frame_ms / 1000.) as f32;
+                let Some(interface) = self.draw_interface(seconds) else {
+                    return;
+                };
+                if self.hud.quit {
+                    event_loop.exit();
+                }
                 if let Some(graphics) = self.graphics.as_mut() {
                     let center = [self.position.x, self.position.y, self.position.z]
                         .map(|v| (v.floor() as i32).div_euclid(16));
@@ -1039,8 +1192,13 @@ impl ApplicationHandler<UserEvent> for Game {
                         .update(&mut self.world, center, |key, vertices| {
                             graphics.replace_mesh(key, vertices)
                         });
-                    let render_stats =
-                        graphics.render(view.position, view.direction, &character_vertices);
+                    let render_stats = graphics.render(
+                        view.position,
+                        view.direction,
+                        self.hud.settings.field_of_view,
+                        &character_vertices,
+                        interface,
+                    );
                     let outbound = self
                         .outbound
                         .as_ref()
@@ -1080,11 +1238,12 @@ impl ApplicationHandler<UserEvent> for Game {
         _id: winit::event::DeviceId,
         event: DeviceEvent,
     ) {
-        if self.cursor_locked
+        if self.hud.captured
             && let DeviceEvent::MouseMotion { delta } = event
         {
-            self.yaw = (self.yaw + delta.0 as f32 * 0.002).rem_euclid(std::f32::consts::TAU);
-            self.pitch = (self.pitch - delta.1 as f32 * 0.002).clamp(-1.55, 1.55);
+            let speed = 0.002 * self.hud.settings.sensitivity;
+            self.yaw = (self.yaw + delta.0 as f32 * speed).rem_euclid(std::f32::consts::TAU);
+            self.pitch = (self.pitch - delta.1 as f32 * speed).clamp(-1.55, 1.55);
         }
     }
 
@@ -1127,6 +1286,7 @@ fn main() {
         eprintln!("engine connection write failed: {error}");
     });
     game.outbound = Some(outbound);
+    game.load_settings();
     if std::env::var("WYRAM_CHUNK_PROTOCOL").as_deref() != Ok("0") {
         game.send_packet(ClientPacket::Capabilities {
             chunk_protocol: 1,
@@ -1268,6 +1428,7 @@ mod tests {
                 let mut game = Game::new();
                 game.outbound = Some(outbound);
                 game.camera.mode = mode;
+                game.hud.hotbar.fill([1].into_iter());
                 game.position = Vec3::new(8.5, 3.5, 8.5);
                 game.pitch = 0.;
                 game.yaw = 0.;
@@ -1305,6 +1466,10 @@ mod tests {
         let now = Instant::now();
         game.flight_input.press_space(now, false);
         game.accept_characters(vec![snapshot(1, 0)]);
+        let feet = game.replica.standing_in(game.position);
+        assert_eq!(feet, Some([0, 0, 0]));
+        let below = game.position - Vec3::new(1.0, 1.0, 0.0);
+        assert_eq!(game.replica.standing_in(below), Some([-1, -1, 0]));
         game.flight_input
             .press_space(now + Duration::from_millis(100), false);
         assert_eq!(game.flight_input.request, 1);

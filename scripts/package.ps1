@@ -25,6 +25,7 @@ try {
   Copy-Item -LiteralPath (Join-Path $root 'native\target\release\wyram_client.exe') -Destination $stage -Force
   Copy-Item -LiteralPath (Join-Path $root 'dist\wyram.wyrplug') -Destination (Join-Path $stage 'plugins') -Force
   Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination $stage -Force
+  Copy-Item -LiteralPath (Join-Path $root 'native/crates/wyram_client/fonts/OFL.txt') -Destination (Join-Path $stage 'FONT-LICENSE.txt') -Force
   Copy-Item -LiteralPath (Join-Path $root '_build\prod\rel\wyram') -Destination (Join-Path $stage 'engine') -Recurse -Force
   Copy-Item -LiteralPath (Join-Path $root 'scripts\run-packaged.ps1') -Destination (Join-Path $stage 'run.ps1') -Force
 

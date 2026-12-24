@@ -23,6 +23,7 @@ use mesh::TileMesh;
 
 pub const MAGIC: &[u8] = b"WYD1";
 const MAX_BATCH: u16 = 16;
+const MAX_RINGS: u8 = 4;
 /// Time that uploads may take from one frame.
 const UPLOAD_TIME: Duration = Duration::from_micros(1_500);
 /// Fog covers this part of the view, up to its edge.
@@ -31,7 +32,7 @@ const FOG_DEPTH: f32 = 0.25;
 const FOG_DELAY: f32 = 0.4;
 
 /// Distant terrain as announced by the engine. Distances are in chunks.
-#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
 pub struct Config {
     /// Radius of the loaded chunks.
     near: i32,
@@ -39,6 +40,12 @@ pub struct Config {
     rings: u8,
     /// Chunks in a full column.
     layers: u32,
+}
+
+impl Config {
+    fn valid(&self) -> bool {
+        self.rings <= MAX_RINGS && (1..=11).contains(&self.near)
+    }
 }
 
 #[derive(Debug)]
@@ -109,7 +116,7 @@ impl Distant {
         config: Config,
         (colors, descriptors): Look,
     ) -> Option<Self> {
-        if !(1..=4).contains(&config.rings) || !(1..=11).contains(&config.near) {
+        if !config.valid() {
             return None;
         }
         let (jobs, tiles) = mpsc::channel::<Tile>();
@@ -125,7 +132,8 @@ impl Distant {
         });
         Some(Self {
             config,
-            coverage: Coverage::new(config.layers, config.rings),
+            // More rings may follow, and a missing ring has no tiles.
+            coverage: Coverage::new(config.layers, MAX_RINGS),
             renderer: draw::Renderer::new(device, format),
             wanted: HashSet::new(),
             jobs,
@@ -134,6 +142,14 @@ impl Distant {
             frontier: Frontier::default(),
             last_frame: Instant::now(),
         })
+    }
+
+    /// Changes the view distance. The engine lists tiles that are no longer needed.
+    pub fn configure(&mut self, config: Config) {
+        if config.valid() {
+            self.config = config;
+            self.frontier.outdated = true;
+        }
     }
 
     pub fn receive(&mut self, tile: Tile) {
@@ -215,7 +231,6 @@ impl Distant {
         self.last_frame = Instant::now();
         let near = (self.config.near * 16) as f32;
         let target = self.frontier.blocks.max(near);
-        self.horizon = self.horizon.max(near);
         self.horizon += (target - self.horizon) * (1.0 - (-elapsed / FOG_DELAY).exp());
         let start = (self.horizon * (1.0 - FOG_DEPTH)).max(near);
         [start, self.horizon.max(start + 1.0)]

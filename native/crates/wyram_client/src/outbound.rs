@@ -121,6 +121,12 @@ impl Outbound {
                 }
                 state.capabilities_announced = true;
             }
+            // Only the latest view distance matters.
+            ClientPacket::View { .. } => {
+                state
+                    .pending
+                    .retain(|p| !matches!(p.packet, ClientPacket::View { .. }));
+            }
             ClientPacket::Input { .. } => {
                 if let Some(index) = state
                     .pending

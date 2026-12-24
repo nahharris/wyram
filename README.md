@@ -20,9 +20,9 @@ mise run dev
 
 Run `setup` once to prepare dependencies and the native client. Both `dev` and `dev:agent` rebuild and temporarily stage the Wyram game plugin before launch. When the game exits, the temporary plugin is removed, or the previously installed package is restored. The mise tasks invoke Windows PowerShell themselves, so they work from either shell.
 
-Click the window to capture the mouse. Use WASD to move, Space to jump, double-tap Space within 300 ms to fly (Space rises and Left Shift descends; touching down returns to walking), Ctrl to sprint, Left Shift to sneak (or slide while running), C to crawl, Q with WASD to roll (Q alone rolls forward), hold Space toward a nearby two/three-block ledge for jump-assisted climbing, the number keys to select a block, left click to remove a block, right click to place it, and Escape to release the mouse. F5 cycles first/third/front-facing views; the captured mouse wheel adjusts external camera distance. Game data and installed plugins live in `%LOCALAPPDATA%\Wyram`, or the directory specified by `WYRAM_DATA_DIR`.
+Click the window to capture the mouse. Use WASD to move, Space to jump, double-tap Space within 300 ms to fly (Space rises and Left Shift descends; touching down returns to walking), Ctrl to sprint, Left Shift to sneak (or slide while running), C to crawl, Q with WASD to roll (Q alone rolls forward), hold Space toward a nearby two/three-block ledge for jump-assisted climbing, the number keys or the mouse wheel to select a hotbar slot, left click to remove a block, right click to place it, E to open the block inventory, and Escape for the menu and settings. F5 cycles first/third/front-facing views; Ctrl with the mouse wheel adjusts external camera distance. The world keeps running while the inventory or a menu is open. Game data and installed plugins live in `%LOCALAPPDATA%\Wyram`, or the directory specified by `WYRAM_DATA_DIR`.
 
-Number keys select authored blocks in logical ID order, independently of saved numeric handles. With only Wyram installed: 1 dirt, 2 grass, 3 lava, 4 leaves, 5 stone, 6 water, 7 wood. Liquid placement creates a source; internal flow levels are managed by the engine. See [liquid authoring and ownership](docs/plugins.md#liquids).
+A new hotbar holds the first nine blocks in the order of their names; the inventory changes it. The top left corner shows the frame rate and the X, Y and Z of the block that the player stands in. The settings can hide both. Liquid placement creates a source; internal flow levels are managed by the engine. See [liquid authoring and ownership](docs/plugins.md#liquids).
 
 Run `mise run check` and `mise run test` before publishing changes. The test layers are described in [docs/testing.md](docs/testing.md). `mise run package` builds a Windows engine release and native client in `dist/windows`. From that directory, run `powershell -ExecutionPolicy Bypass -File run.ps1` to start the packaged game. The launcher installs the bundled Wyram game plugin into the user data directory if it is absent.
 
@@ -30,7 +30,7 @@ Use `mise run dev:agent` and the [local automation interface](docs/automation.md
 
 Use `mise run dev:perf` or `mise run dev:agent:perf` for an optimized native client with debug symbols. These use the same plugin staging and cleanup as ordinary development; normal `dev` keeps the client unoptimized. The engine's native library is always built optimized. `mise run bench:mesh` compares greedy meshing against the simple test oracle in the same optimized profile. The [performance issue plan](docs/performance-plan.md) lists the remaining approaches and verification gates.
 
-Nearby terrain uses a full-height circle with radius 11 chunks by default. Set `WYRAM_NEAR_VIEW_RADIUS` to an integer from 1 to 11 to reduce the radius. Coarser terrain continues to 352 blocks; set `WYRAM_DISTANT_RINGS` from 0 to 4 to turn it off or see up to 2,816 blocks. See [distant terrain](docs/distant-terrain.md). Streaming and mesh uploads use bounded admission to keep movement responsive while new terrain loads.
+Nearby terrain uses a full-height circle with radius 11 chunks by default. Coarser terrain continues to 352 blocks. Both distances can be changed in the settings, up to 2,816 blocks. For development, `WYRAM_NEAR_VIEW_RADIUS` (1 to 11) and `WYRAM_DISTANT_RINGS` (0 to 4) override the saved settings. See [distant terrain](docs/distant-terrain.md). Streaming and mesh uploads use bounded admission to keep movement responsive while new terrain loads.
 
 The [gameplay roadmap](docs/gameplay-plan.md) tracks reusable character movement, models, animations and cameras. Walk/run policy and movement tuning live in the public Elixir character profile; a shared fixed-step Elixir owner now controls position and grounded jumping through batched swept collision, providing the foundation for additional traversal. The game includes two original reusable rigs, state-driven animations, and F5 first/third/front camera switching. External mouse-wheel zoom keeps the character head as the edit origin. Use isolated worktrees and PRs targeting the protected main branch for changes.
 
@@ -44,6 +44,6 @@ The plugin API and engine architecture are described in [docs/architecture.md](d
 
 ## License
 
-The original Wyram code is MIT licensed. Minecraft and its assets are not included or required.
+The original Wyram code is MIT licensed. The interface uses the font Jersey 10 under the [SIL Open Font License](native/crates/wyram_client/fonts/OFL.txt). Minecraft and its assets are not included or required.
 
 Character sizes use an eight-pixel design grid per block. The player is 1\3 (1.375 blocks) tall; see Wyram.Units and the gameplay plan for block/pixel notation.
