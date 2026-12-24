@@ -81,7 +81,7 @@ defmodule Wyram.Ability.Hang do
   @slowest 1.5
   @fastest 8.0
   # How fast a pull up gets going, in blocks per second squared.
-  @start 45.0
+  @start 60.0
   # Pressing down while crossing notices the ground on top.
   @press 0.2
   # Something is in the way of a creature that takes this many steps to its place.
@@ -408,9 +408,9 @@ defmodule Wyram.Ability.Hang do
 
   # A jump goes on as it would until it is slower than the climb.
   defp lift(%{creature: %{velocity: {_, up, _}, body: body}, settings: settings, dt: dt} = turn) do
-    if turn.state.flow,
-      do: max(settings.over_speed, up - body.gravity * dt),
-      else: min(settings.pull_speed, max(up, 0.0) + @start * dt)
+    speed = if turn.state.flow, do: settings.over_speed, else: settings.pull_speed
+    faster = min(speed, max(up, 0.0) + @start * dt)
+    if turn.state.flow, do: max(faster, up - body.gravity * dt), else: faster
   end
 
   defp over(%{state: %{flow: true} = state, settings: settings}),

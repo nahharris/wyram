@@ -3,12 +3,18 @@ defmodule Wyram.Characters do
   use Wyram.Plugin.Catalog, kind: :character
   alias Wyram.Ability.{Crawl, Fly, Hang, Jump, Roll, Slide, Sneak, Walk, WallSlide}
   alias Wyram.Character.Body
-  alias Wyram.{Models, Units}
+  alias Wyram.{Models, Poses, Units}
 
   # Abilities run in the order of the list, and the earlier one wins.
   defcharacter Player do
     %{
       model: Models.Player,
+      poses: %{
+        hang: Poses.Hang,
+        hang_side: Poses.HangSide,
+        pull_up: Poses.PullUp,
+        go_over: Poses.GoOver
+      },
       body: %Body{
         radius: Units.pixels(3),
         postures: %{
@@ -34,6 +40,12 @@ defmodule Wyram.Characters do
   defcharacter Companion do
     %{
       model: Models.Companion,
+      poses: %{
+        hang: Poses.Hang,
+        hang_side: Poses.HangSide,
+        pull_up: Poses.PullUp,
+        go_over: Poses.GoOver
+      },
       body: %Body{
         radius: Units.pixels(3),
         postures: %{
