@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
+if [[ ${GITHUB_ACTIONS:-} != true || ${RUNNER_ENVIRONMENT:-} != github-hosted ]]; then
+  echo 'Proofs require a GitHub-hosted runner. Open a PR or push a branch under proofs/.' >&2
+  exit 1
+fi
+
 cd "$(dirname "$0")"
 if [[ $(uname -sm) != 'Linux x86_64' ]]; then
-  echo 'Use x86-64 Linux or WSL with Java 21, curl, zstd and rustup.' >&2
+  echo 'Use a GitHub-hosted x86-64 Linux runner.' >&2
   exit 1
 fi
 for tool in java curl zstd rustup cargo unzip flock; do
@@ -26,7 +31,7 @@ fetch() {
 }
 
 (
-  # WSL worktrees share the tool build. Each proof gets fresh BEAM and Lean files.
+  # Reuse the tool build. Each proof gets fresh BEAM and Lean files.
   flock 9
   lean=lean-4.36.0-linux
   otp=OTP-29.1.1

@@ -5,10 +5,12 @@ description: "Use before shipping Wyram features or changing a verified guarante
 
 # Verify Wyram
 
-Run `mise run verify` from the repo root. Read [the proof guide](../../../verification/README.md)
-for setup, evidence types, extension points and the handoff format. Also run
-`mise run check` and `mise run test` on Windows. A blocked tool leaves its
-claim open. Keep runtime authority in Elixir and use the public plugin API.
+Use GitHub-hosted runners for every proof and model check. Use the PR's
+`verification` job or push to `proofs/<topic>` for early checks and mutations.
+Follow [the proof guide](../../../verification/README.md) and link the runs for
+the revisions checked. If blocked, leave the claim open. Never fall back to
+local proofs or WSL. Run `mise run check` and `mise run test` on Windows.
+Keep runtime authority in Elixir and use the public plugin API.
 
 ## Coverage and last review
 
@@ -47,9 +49,9 @@ last compared with its check. Read the source at the working revision too.
    record both wordings and cite the decision. Never shrink bounds or add
    assumptions to hide a violation. Explain any necessary reduction.
 3. Add the strongest appropriate check and an independent implementation
-   test. Follow the proof guide. Read every TLC result with pstack
-   `/statechart` when available, including passing charts. If unavailable,
-   inspect TLC output and disclose the missing chart review.
+   test. Review the hosted TLC output, including passing runs. Use pstack
+   `/statechart` only on a GitHub-hosted runner. If no chart is available,
+   disclose the missing chart review.
 4. In a throwaway copy, break the guarded behavior. Confirm the intended
    assertion fails, then discard the copy and rerun clean. For example,
    replace `Integer.floor_div` with `div` on X in `World.address/1`,
