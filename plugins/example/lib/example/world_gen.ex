@@ -11,7 +11,7 @@ defmodule Example.WorldGen do
         Biomes.OpenSea,
         Biomes.Depths,
         Amber.AmberCaves,
-        Biomes.SkyMeadow,
+        Biomes.HighMeadows,
         Amber.AmberIslands
       ]
     }

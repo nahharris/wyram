@@ -124,6 +124,9 @@ defmodule Wyram.WorldGen.Biome do
       value.realm == :underworld and Enum.any?(value.features, &(&1.support_depth > 0)) ->
         "features of the realm :underworld cannot have a support_depth"
 
+      value.realm != :skies and Enum.any?(value.features, &(&1.kind == :waterfall)) ->
+        "a :waterfall falls from an island, so only biomes of the realm :skies can have one"
+
       not content?(value.structures, Structure, 4) ->
         "structures: takes up to 4 valid structures, each with a salt of its own"
 
