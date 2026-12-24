@@ -421,30 +421,33 @@ impl Settings {
                     && b.surface > 0
                     && b.soil > 0
                     && b.rock > 0
-                    && (-64..=64).contains(&b.elevation_offset)
-                    && (b.realm == Realm::Surface || (b.mesas.is_none() && b.bands.is_empty()))
-                    && b.mesas.is_none_or(|(f, h)| f.valid() && (1..=500).contains(&h))
-                    && b.bands.len() <= 32
-                    && b.bands.iter().all(|(y, id)| (LOWEST..=HIGHEST).contains(y) && *id > 0)
-                    && b.bands.windows(2).all(|pair| pair[0].0 < pair[1].0)
-                    && b.features.len() <= 8
-                    && valid_features(&b.features)
-                    // Nothing tells how far a cave goes on below a floor.
-                    && (b.realm != Realm::Underworld
-                        || b.features.iter().all(|f| f.support_depth == 0))
-                    && b.structures.len() <= 4
-                    && b.structures.iter().all(Structure::valid)
-                    && b.cover.len() <= 4
-                    && b.cover.iter().all(Cover::valid)
-                    && b.rooms
-                        .as_ref()
-                        .is_none_or(|rooms| rooms.valid(self.caverns.as_ref()))
-                    && (b.realm == Realm::Underworld
-                        || (b.rooms.is_none()
-                            && b.cover.is_empty()
-                            && b.features.iter().all(|f| !f.hangs)))
+                    && valid_content(b, self.caverns.as_ref())
             })
     }
+}
+fn valid_content(b: &Biome, caverns: Option<&Caverns>) -> bool {
+    (-64..=64).contains(&b.elevation_offset)
+        && (b.realm == Realm::Surface || (b.mesas.is_none() && b.bands.is_empty()))
+        && b.mesas.is_none_or(|(f, h)| f.valid() && (1..=500).contains(&h))
+        && b.bands.len() <= 32
+        && b.bands.iter().all(|(y, id)| (LOWEST..=HIGHEST).contains(y) && *id > 0)
+        && b.bands.windows(2).all(|pair| pair[0].0 < pair[1].0)
+        && b.features.len() <= 8
+        && valid_features(&b.features)
+        // Nothing tells how far a cave goes on below a floor.
+        && (b.realm != Realm::Underworld
+            || b.features.iter().all(|f| f.support_depth == 0))
+        && b.structures.len() <= 4
+        && b.structures.iter().all(Structure::valid)
+        && b.cover.len() <= 4
+        && b.cover.iter().all(Cover::valid)
+        && b.rooms
+            .as_ref()
+            .is_none_or(|rooms| rooms.valid(caverns))
+        && (b.realm == Realm::Underworld
+            || (b.rooms.is_none()
+                && b.cover.is_empty()
+                && b.features.iter().all(|f| !f.hangs)))
 }
 fn valid_features(features: &[Feature]) -> bool {
     features.iter().enumerate().all(|(index, f)| {

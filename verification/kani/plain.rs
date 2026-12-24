@@ -213,19 +213,19 @@ fn structure_without_parts() -> structures::Instance {
     }
 }
 
-/// Any answer at all, as nothing here depends on it.
-fn any_verdict(_: &Structure) -> bool {
+// Neither biome details nor the structure index can change carver limits or materials.
+fn any_verdict(_: &Biome, _: Option<&Caverns>) -> bool {
     kani::any()
 }
-fn any_verdicts(_: &[Feature]) -> bool {
-    kani::any()
+fn no_populations(_: &[Biome]) -> Vec<structures::Population> {
+    vec![]
 }
 
 /// So `any_generator` leaves out no world that the game can have.
 #[kani::proof]
 #[kani::unwind(7)]
-#[kani::stub(settings::Structure::valid, any_verdict)]
-#[kani::stub(settings::valid_features, any_verdicts)]
+#[kani::stub(settings::valid_content, any_verdict)]
+#[kani::stub(structures::populations, no_populations)]
 fn accepted_settings_are_in_range() {
     if let Ok(g) = Generator::new(kani::any(), any_settings(vec![any_carver(0)])) {
         kani::cover!(true, "some settings are accepted");

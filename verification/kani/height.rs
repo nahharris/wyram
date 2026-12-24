@@ -19,8 +19,8 @@ fn clipped(c: &Carver, low: i32, high: i32) -> bool {
 /// climate axes are the longest loops in validation. Noise cannot grant reach.
 #[kani::proof]
 #[kani::unwind(7)]
-#[kani::stub(settings::Structure::valid, any_verdict)]
-#[kani::stub(settings::valid_features, any_verdicts)]
+#[kani::stub(settings::valid_content, any_verdict)]
+#[kani::stub(structures::populations, no_populations)]
 fn carvers_are_cut_to_the_world() {
     let settings = any_settings(carvers());
     let low = settings.min_y;
