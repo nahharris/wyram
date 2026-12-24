@@ -3,8 +3,10 @@
 //! that tells how much of the sky a place sees. `light.wgsl` reads them for every pixel.
 use glam::{Mat4, Vec3, Vec4};
 
-use crate::sky::Mood;
+use crate::glow::{self, Brick};
+use crate::sky::{self, Mood};
 use crate::world::Vertex;
+use wyram_core::CHUNK_SIDE;
 
 const SIDE: u32 = 2048;
 /// Half the width of each box seen from the sun, in blocks.
@@ -124,6 +126,7 @@ struct Uniform {
     maps: [[f32; 16]; MAPS],
     /// Width of a texel in each map seen from the sun, in blocks.
     texels: [f32; 4],
+    /// Then how bright glowing blocks are.
     eye: [f32; 4],
     toward: [f32; 4],
     sun: [f32; 4],
@@ -134,7 +137,7 @@ struct Uniform {
     zenith: [f32; 4],
     /// Direction of the sun or the moon, then 1 for the moon.
     body: [f32; 4],
-    /// Share of clouds, stars, seconds.
+    /// Share of clouds, stars, seconds, and 1 if any block nearby glows.
     heaven: [f32; 4],
     /// Fog, rain, lightning and the direction of its bolt.
     weather: [f32; 4],
@@ -178,6 +181,9 @@ pub struct Light {
     maps: Vec<Map>,
     plan: Plan,
     due: [bool; MAPS],
+    /// Light from blocks that glow, and where it comes from.
+    glow: [wgpu::Texture; 2],
+    glows: bool,
     /// For things made of `Vertex` alone and for distant terrain.
     sun: [wgpu::RenderPipeline; 2],
     overhead: [wgpu::RenderPipeline; 2],
@@ -209,6 +215,37 @@ impl Light {
             })
         };
         let uniform = buffer("Light", size_of::<Uniform>() as u64);
+        let formats = [
+            wgpu::TextureFormat::Rgba8Unorm,
+            wgpu::TextureFormat::Rgba8Snorm,
+        ];
+        let glow = formats.map(|format| {
+            let side = glow::CHUNKS as u32 * CHUNK_SIDE as u32;
+            device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("Glow"),
+                size: wgpu::Extent3d {
+                    width: side,
+                    height: side,
+                    depth_or_array_layers: side,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D3,
+                format,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            })
+        });
+        let volume = |binding| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: VISIBLE,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                view_dimension: wgpu::TextureViewDimension::D3,
+                multisampled: false,
+            },
+            count: None,
+        };
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("Light layout"),
             entries: &[
@@ -229,6 +266,14 @@ impl Light {
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
                     count: None,
                 },
+                volume(3),
+                volume(4),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 5,
+                    visibility: VISIBLE,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
             ],
         });
         let all = texture.create_view(&wgpu::TextureViewDescriptor {
@@ -242,6 +287,17 @@ impl Light {
             compare: Some(wgpu::CompareFunction::LessEqual),
             ..Default::default()
         });
+        // The volume repeats, so it can move without copying anything.
+        let repeating = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("Glow"),
+            address_mode_u: wgpu::AddressMode::Repeat,
+            address_mode_v: wgpu::AddressMode::Repeat,
+            address_mode_w: wgpu::AddressMode::Repeat,
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+        let volumes = glow.each_ref().map(|t| t.create_view(&Default::default()));
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("Light"),
             layout: &layout,
@@ -257,6 +313,18 @@ impl Light {
                 wgpu::BindGroupEntry {
                     binding: 2,
                     resource: wgpu::BindingResource::Sampler(&sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(&volumes[0]),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::TextureView(&volumes[1]),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::Sampler(&repeating),
                 },
             ],
         });
@@ -343,12 +411,49 @@ impl Light {
             maps,
             plan: Plan::default(),
             due: [false; MAPS],
+            glow,
+            glows: false,
         }
     }
 
     /// Call this after land has appeared, changed or gone.
     pub fn changed(&mut self) {
         self.plan.changed();
+    }
+
+    /// Without glowing blocks nearby, the shaders skip looking for their light.
+    pub fn set_glowing(&mut self, glows: bool) {
+        self.glows = glows;
+    }
+
+    /// Replaces the light of glowing blocks in one chunk.
+    pub fn set_brick(&self, queue: &wgpu::Queue, key: [i32; 3], brick: &Brick) {
+        let side = CHUNK_SIDE as u32;
+        let [x, y, z] = glow::slot(key).map(|v| v * side);
+        let parts = [
+            bytemuck::cast_slice(&brick.light),
+            bytemuck::cast_slice(&brick.toward),
+        ];
+        for (texture, bytes) in self.glow.iter().zip(parts) {
+            queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    // Blocks lie in rows along X, then Z, then Y.
+                    origin: wgpu::Origin3d { x, y: z, z: y },
+                    ..texture.as_image_copy()
+                },
+                bytes,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(side * 4),
+                    rows_per_image: Some(side),
+                },
+                wgpu::Extent3d {
+                    width: side,
+                    height: side,
+                    depth_or_array_layers: side,
+                },
+            );
+        }
     }
 
     pub fn prepare(&mut self, queue: &wgpu::Queue, mood: &Mood, view: &View) {
@@ -366,7 +471,10 @@ impl Light {
         let uniform = Uniform {
             maps: self.plan.matrices.map(|matrix| matrix.to_cols_array()),
             texels: SUN_BOXES.map(|half| half * 2.0 / SIDE as f32),
-            eye: eye.extend(0.0).to_array(),
+            // Eyes that are used to the dark must not make lava blinding.
+            eye: eye
+                .extend((sky::DAYLIGHT / mood.exposure).powf(0.9))
+                .to_array(),
             toward: mood.toward.extend(0.0).to_array(),
             sun: mood.sun.extend(0.0).to_array(),
             sky: mood.sky.extend(0.0).to_array(),
@@ -375,7 +483,7 @@ impl Light {
             horizon: mood.horizon.extend(0.0).to_array(),
             zenith: mood.zenith.extend(0.0).to_array(),
             body: mood.body.extend(mood.moon).to_array(),
-            heaven: [mood.clouds, mood.stars, mood.seconds, 0.0],
+            heaven: [mood.clouds, mood.stars, mood.seconds, f32::from(self.glows)],
             weather: [mood.fog, mood.rain, mood.flash, mood.bolt],
             rays: [ahead, right * reach[0], up * reach[1]].map(|ray| ray.extend(0.0).to_array()),
         };

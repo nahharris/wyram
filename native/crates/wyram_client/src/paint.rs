@@ -170,7 +170,7 @@ impl Palette {
 }
 
 /// The light that a color value stands for.
-fn light(value: u8) -> f32 {
+pub fn light(value: u8) -> f32 {
     egui::ecolor::linear_f32_from_gamma_u8(value)
 }
 

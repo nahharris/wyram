@@ -3,6 +3,7 @@ struct Light {
   // Four boxes seen from the sun, from fine to coarse, then one seen from above.
   maps: array<mat4x4<f32>, 5>,
   texels: vec4<f32>,
+  // Then how bright glowing blocks are.
   eye: vec4<f32>,
   toward: vec4<f32>,
   sun: vec4<f32>,
@@ -13,7 +14,7 @@ struct Light {
   zenith: vec4<f32>,
   // Direction of the sun or the moon, then 1 for the moon.
   body: vec4<f32>,
-  // Share of clouds, stars, seconds.
+  // Share of clouds, stars, seconds, and 1 if any block nearby glows.
   heaven: vec4<f32>,
   // Fog, rain, lightning and the direction of its bolt.
   weather: vec4<f32>,
@@ -23,11 +24,18 @@ struct Light {
 @group(2) @binding(0) var<uniform> light: Light;
 @group(2) @binding(1) var shadow_maps: texture_depth_2d_array;
 @group(2) @binding(2) var shadow_sampler: sampler_comparison;
+// Light from blocks that glow and where it comes from. See glow.rs.
+@group(2) @binding(3) var glow_light: texture_3d<f32>;
+@group(2) @binding(4) var glow_toward: texture_3d<f32>;
+@group(2) @binding(5) var glow_sampler: sampler;
 
 const OVERHEAD = 4;
 const SHADOW_SIDE = 2048.0;
 // Blocks that glow are brighter than anything the sun shines on.
 const GLOW = 5.0;
+// Same as in glow.rs.
+const GLOW_MOST = 8.0;
+const GLOW_SIDE = 128.0;
 const LIGHTNING = vec3<f32>(0.40, 0.46, 0.60);
 
 // Direction from the eye through a place in the picture, which runs from -1 to 1.
@@ -79,11 +87,36 @@ fn skylight(world: vec3<f32>) -> f32 {
   return mix(sum / 16.0, 1.0, edge);
 }
 
+struct Glow { light: vec3<f32>, toward: vec3<f32> }
+
+// Light from glowing blocks at an open place, from any direction.
+fn glow_at(world: vec3<f32>) -> Glow {
+  let away = abs(world - light.eye.xyz);
+  let seen = light.heaven.w * (1.0 - smoothstep(42.0, 54.0, max(max(away.x, away.y), away.z)));
+  if seen <= 0.0 { return Glow(vec3<f32>(0.0), vec3<f32>(0.0)); }
+  // Rows run along X, then Z, then Y.
+  let at = world.xzy / GLOW_SIDE;
+  let found = textureSampleLevel(glow_light, glow_sampler, at, 0.0);
+  // Solid places count for nothing.
+  if found.a < 0.01 { return Glow(vec3<f32>(0.0), vec3<f32>(0.0)); }
+  let root = found.rgb / found.a;
+  let toward = textureSampleLevel(glow_toward, glow_sampler, at, 0.0).xyz / found.a;
+  return Glow(root * root * GLOW_MOST * GLOW * light.eye.w * seen, toward);
+}
+
+// How much of it falls on a surface.
+fn glowlight(world: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
+  let glow = glow_at(world + normal * 0.5);
+  // The more directions the light has, the less the side matters. Walls give some back.
+  let spread = 0.5 * (1.0 - min(length(glow.toward), 1.0));
+  return glow.light * (0.35 + 0.65 * (spread + max(dot(glow.toward, normal), 0.0)));
+}
+
 // Light and opacity of a face at a place in the world.
 fn lit(world: vec3<f32>, paint: u32) -> vec4<f32> {
   var normal = normalize(cross(dpdx(world), dpdy(world)));
   var color = painted(world, paint);
-  if glows(paint) { return vec4<f32>(color.rgb * GLOW, color.a); }
+  if glows(paint) { return vec4<f32>(color.rgb * GLOW * light.eye.w, color.a); }
   // Without a name for the direction, it is the one that faces the eye.
   if (paint & PLAIN) == 0u {
     normal = normal_of(paint);
@@ -100,11 +133,12 @@ fn lit(world: vec3<f32>, paint: u32) -> vec4<f32> {
   if facing > 0.0 { sun = facing * sunlight(place, normal) * cloud_shade(world); }
   let open = skylight(place + normal * 0.3);
   if color.a < 1.0 && normal.y > 0.5 && light.eye.y > world.y {
-    return mirrored(world, color, sun, open);
+    let water = mirrored(world, color, sun, open);
+    return vec4<f32>(water.rgb + color.rgb * glowlight(world, normal) * 0.5, water.a);
   }
   let around = mix(light.ground.rgb, light.sky.rgb, normal.y * 0.5 + 0.5) + LIGHTNING * light.weather.z;
   let wet = light.weather.y * open * max(normal.y, 0.0);
-  var shown = color.rgb * (1.0 - 0.35 * wet) * (light.sun.rgb * sun + around * open + light.dark.rgb);
+  var shown = color.rgb * (1.0 - 0.35 * wet) * (light.sun.rgb * sun + around * open + light.dark.rgb + glowlight(place, normal));
   if wet > 0.0 {
     // Wet ground mirrors the air when one looks along it.
     let dir = normalize(world - light.eye.xyz);

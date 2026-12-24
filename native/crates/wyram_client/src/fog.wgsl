@@ -116,7 +116,7 @@ fn openness(pixel: vec2<i32>, world: vec3<f32>, dir: vec3<f32>, jitter: f32) -> 
     let next = far * pow(f32(i + 1) / f32(STEPS), 1.8);
     let p = light.eye.xyz + dir * mix(last, next, jitter);
     let passed = exp(-density(p) * (next - last));
-    let lit = direct * sun_reaches(p) + around * (0.06 + 0.94 * sky_reaches(p));
+    let lit = direct * sun_reaches(p) + around * (0.06 + 0.94 * sky_reaches(p)) + glow_at(p).light * 0.2;
     glow += through * (1.0 - passed) * lit;
     through *= passed;
     last = next;
