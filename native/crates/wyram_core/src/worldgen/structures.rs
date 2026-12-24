@@ -243,6 +243,17 @@ impl Site {
         for (dx, dz) in ring {
             let ahead = f64::from(g.column(x + dx, z + dz).height);
             let behind = f64::from(g.column(x - dx, z - dz).height);
+            // Opposing cliffs can cancel in the plane fit. A structure that
+            // follows the ground bends over each of them independently.
+            if structure.follow_ground {
+                let limit = structure.max_slope * f64::from(dx * dx + dz * dz).sqrt();
+                if [ahead, behind]
+                    .iter()
+                    .any(|h| (h - f64::from(ground)).abs() > limit)
+                {
+                    return None;
+                }
+            }
             total += ahead + behind;
             rise[0] += (ahead - behind) * f64::from(dx);
             rise[1] += (ahead - behind) * f64::from(dz);
