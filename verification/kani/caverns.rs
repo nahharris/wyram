@@ -360,7 +360,7 @@ fn checked_part(kind: Kind) -> Part {
 /// A site joins only cells of its own group, wherever the cells lie. Two levels stand for
 /// all, as only the uppermost one differs from the others.
 #[kani::proof]
-#[kani::unwind(8)]
+#[kani::unwind(10)]
 #[kani::stub(Plan::levels, some_levels)]
 #[kani::stub(Plan::chance, any_unit)]
 #[kani::stub(Plan::room, any_room)]
