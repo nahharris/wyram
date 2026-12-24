@@ -767,7 +767,7 @@ fn skipped_chunks_would_have_had_empty_meshes() {
 }
 
 #[test]
-fn an_edit_in_plain_rock_or_air_adds_exactly_its_six_faces_across_chunk_borders() {
+fn an_edit_in_plain_rock_or_air_opens_exactly_its_six_faces_across_chunk_borders() {
     let single = |id: u16| id.to_le_bytes().to_vec();
     let keys = || NEIGHBORS.into_iter().chain([[0, 0, 0]]);
     // Everything that would be drawn, as the client schedules it.
@@ -775,7 +775,7 @@ fn an_edit_in_plain_rock_or_air_adds_exactly_its_six_faces_across_chunk_borders(
         let work = world.next_mesh_jobs([0, 0, 0], &HashSet::new(), 7);
         assert_eq!(work.jobs.len() + work.empty.len(), 7);
         let faces = work.jobs.iter().map(|job| {
-            let faces = coverage(&job.build());
+            let faces = seen(world, &job.build());
             assert_eq!(faces, coverage(&job.snapshot.mesh_chunk(job.key)));
             faces.len()
         });
