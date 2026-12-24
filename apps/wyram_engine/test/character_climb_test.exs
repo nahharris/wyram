@@ -87,8 +87,12 @@ defmodule Wyram.Engine.CharacterClimbTest do
     interrupted = step(active, %{input | sneaking: true}, collision)
     assert interrupted.action == nil
     assert interrupted.posture == :crouch
-    held = %{body | climb_held: true}
-    assert step(held, input, collision).action == nil
+    crouch = %{input | sneaking: true}
+    waiting = Enum.reduce(1..40, interrupted, fn _, body -> step(body, crouch, collision) end)
+    assert waiting.grounded
+    held = step(waiting, input, collision)
+    assert %{posture: :stand, action: nil} = held
+    assert step(step(held, Input.idle(), collision), input, collision).action != nil
     airborne = %{body | grounded: false}
     assert step(airborne, input, collision).action == nil
   end

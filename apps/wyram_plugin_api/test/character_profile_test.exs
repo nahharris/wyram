@@ -1,7 +1,7 @@
 defmodule Wyram.Character.ProfileTest do
   use ExUnit.Case, async: true
 
-  alias Wyram.Character.{Input, Posture, Profile, State}
+  alias Wyram.Character.{Input, Profile, State, Step}
 
   test "default profile preserves ground speeds with snappier jump tuning" do
     profile = Profile.default()
@@ -83,12 +83,15 @@ defmodule Wyram.Character.ProfileTest do
 
     profile = %{Profile.default() | crouch_height: 0.8, crouch_eye: 0.65, sneak_speed: 1.3}
     assert :ok = Profile.validate(profile)
-    body = State.new(profile, {0, 0, 0})
+    body = State.new(profile, {0.0, 0.0, 0.0})
+    sneak = %{Input.idle() | sneaking: true}
 
-    {wanted, _} =
-      Posture.request(body, %{Input.idle() | sneaking: true})
+    still = fn queries ->
+      {:ok, Enum.map(queries, &{elem(&1, 0), {false, true, false}, false})}
+    end
 
-    assert wanted.height == 0.8
-    assert wanted.eye_height == 0.65
+    {:ok, %{"player" => crouched}} = Step.advance([{"player", body, sneak}], still)
+    assert crouched.height == 0.8
+    assert crouched.eye_height == 0.65
   end
 end

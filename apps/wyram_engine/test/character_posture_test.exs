@@ -45,7 +45,7 @@ defmodule Wyram.Engine.CharacterPostureTest do
     input = %{Input.idle() | sneaking: true, right: 1.0, jump: true}
     next = advance(body, input, fn {x, y, z} -> y == -1 and x == 0 and z == 0 end)
     assert elem(next.position, 0) > 1.2
-    assert next.jump_pending != nil
+    assert next.transition == :jump_start
     next = advance(next, input, fn {_, y, _} -> y < 0 end)
     assert elem(next.position, 1) > 0.0
     refute next.grounded

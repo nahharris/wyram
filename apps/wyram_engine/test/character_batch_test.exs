@@ -20,7 +20,7 @@ defmodule Wyram.Engine.CharacterBatchTest do
   end
 
   test "fixed-step replay is independent of native render schedules" do
-    alias Wyram.Character.{Input, Profile, State}
+    alias Wyram.Character.{Input, Profile, State, Step}
 
     chunks =
       for x <- -1..0, y <- -1..0, z <- -1..0 do
@@ -44,9 +44,10 @@ defmodule Wyram.Engine.CharacterBatchTest do
               do: body,
               else:
                 Enum.reduce((previous + 1)..target, body, fn _, acc ->
-                  {prepared, query} = State.prepare(acc, input)
-                  {:ok, [result]} = Native.sweep_bodies(chunks, [query])
-                  State.finish(prepared, result)
+                  {:ok, %{"player" => next}} =
+                    Step.advance([{"player", acc, input}], &Native.sweep_bodies(chunks, &1))
+
+                  next
                 end)
 
           {body, target}

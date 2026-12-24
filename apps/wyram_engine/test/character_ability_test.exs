@@ -262,6 +262,15 @@ defmodule Wyram.Engine.CharacterAbilityTest do
     def settle(turn), do: turn
   end
 
+  # Knows only after a step whether it touched a wall.
+  defmodule Lean do
+    use Wyram.Ability
+
+    @impl true
+    def settle(%{contact: %{blocked: {true, _, _}}} = turn), do: Turn.move(turn, mode: :lean)
+    def settle(turn), do: turn
+  end
+
   defmodule Cheat do
     use Wyram.Ability
 
@@ -319,6 +328,14 @@ defmodule Wyram.Engine.CharacterAbilityTest do
 
       assert Enum.max(heights) > 1.0
       assert Enum.all?(Enum.drop(heights, 40), &(abs(&1) < 1.0e-9))
+    end
+
+    test "an ability can name the kind of movement from what the creature touched" do
+      wall = terrain(fn {x, y, _} -> y < 0 or x >= 1 end)
+      input = %{Input.idle() | right: 1.0, running: true}
+      modes = creature([%Lean{}, %Walk{}]) |> trace(input, wall, 20) |> Enum.map(& &1.mode)
+      assert hd(modes) == :run
+      assert List.last(modes) == :lean
     end
 
     test "a creature without an ability can't do it" do

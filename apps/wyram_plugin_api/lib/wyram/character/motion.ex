@@ -10,7 +10,7 @@ defmodule Wyram.Character.Motion do
     ability sets it.
   - `cue` is nil, or a short transition to show, as `{name, seconds}` with at most 60 seconds.
 
-  In `settle/1` only `velocity` and `cue` count.
+  In `settle/1` only `velocity`, `mode` and `cue` count. `mode` starts there as `move/1` left it.
   """
   alias Wyram.Character.{Body, Contact, Plain}
 

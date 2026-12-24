@@ -5,7 +5,7 @@ defmodule Wyram.Engine.CharacterSlideTest do
 
   test "run-to-crouch enters a finite momentum slide, with slow entry rejected" do
     collision = terrain(fn {_, y, _} -> y < 0 end)
-    body = running(collision)
+    body = running()
     input = %{Input.idle() | right: 1.0, running: true, sneaking: true}
     active = step(body, input, collision)
     assert active.mode == :slide
@@ -43,7 +43,7 @@ defmodule Wyram.Engine.CharacterSlideTest do
     end
 
     tunnel = terrain(fn {x, y, _} -> y < 0 or (x >= 1 and y == 1) end)
-    body = running(terrain(fn {_, y, _} -> y < 0 end))
+    body = running()
     active = Enum.reduce(1..5, body, fn _, body -> step(body, input, tunnel) end)
     assert elem(active.position, 0) > 1.28
     assert active.action != nil
@@ -54,7 +54,7 @@ defmodule Wyram.Engine.CharacterSlideTest do
 
   test "jump and loss of input cancel sliding while custom profiles can disable it" do
     collision = terrain(fn {_, y, _} -> y < 0 end)
-    body = running(collision)
+    body = running()
     input = %{Input.idle() | right: 1.0, running: true, sneaking: true}
     active = step(body, input, collision)
     released = step(active, Input.idle(), collision)
@@ -62,16 +62,16 @@ defmodule Wyram.Engine.CharacterSlideTest do
     assert released.posture == :stand
     jumped = step(active, %{input | jump: true}, collision)
     assert jumped.action == nil
-    assert jumped.jump_pending != nil
+    assert jumped.transition == :jump_start
     assert elem(step(jumped, %{input | jump: true}, collision).velocity, 1) > 0
-    disabled = %{body | profile: %{body.profile | slide_enabled: false}}
+    disabled = running(%{Profile.default() | slide_enabled: false})
     assert step(disabled, input, collision).action == nil
   end
 
   test "slide duration and displacement do not depend on presentation frames" do
     collision = terrain(fn {_, y, _} -> y < 0 end)
     input = %{Input.idle() | right: 1.0, running: true, sneaking: true}
-    initial = running(collision)
+    initial = running()
 
     replays =
       for rate <- [30, 60, 144] do
@@ -93,8 +93,8 @@ defmodule Wyram.Engine.CharacterSlideTest do
   defp ticks(body, count, input, collision),
     do: ticks(step(body, input, collision), count - 1, input, collision)
 
-  defp running(_collision) do
-    body = %{State.new(Profile.default(), {0.5, 0.0, 0.5}) | grounded: true}
+  defp running(profile \\ Profile.default()) do
+    body = %{State.new(profile, {0.5, 0.0, 0.5}) | grounded: true}
     %{body | velocity: {9.0, 0.0, 0.0}, mode: :run}
   end
 

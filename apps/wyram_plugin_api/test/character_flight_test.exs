@@ -19,19 +19,19 @@ defmodule Wyram.Character.FlightTest do
     profile = Map.put(Profile.default(), :fly_enabled, true)
     body = State.new(profile, {0.5, 20.0, 0.5})
     input = Map.put(Input.idle(), :flight_request, 1)
-    {next, {_, delta, _, _}} = State.prepare(body, input)
+    next = step(body, input)
     assert next.mode == :fly
-    assert delta == {0.0, 0.0, 0.0}
+    assert next.position == body.position
     assert next.velocity == {0.0, 0.0, 0.0}
   end
 
   test "single jumps and disabled profiles retain ordinary movement" do
     body = %{State.new(Profile.default(), {0.5, 0.0, 0.5}) | grounded: true}
-    {ordinary, _} = State.prepare(body, Map.put(%{Input.idle() | jump: true}, :flight_request, 1))
+    ordinary = step(body, %{Input.idle() | jump: true, flight_request: 1})
     assert ordinary.mode == :walk
-    assert ordinary.jump_pending != nil
-    enabled = %{body | profile: Map.put(body.profile, :fly_enabled, true)}
-    {jumping, _} = State.prepare(enabled, %{Input.idle() | jump: true})
+    assert ordinary.transition == :jump_start
+    enabled = %{State.new(flyer(), {0.5, 0.0, 0.5}) | grounded: true}
+    jumping = step(enabled, %{Input.idle() | jump: true})
     assert jumping.mode == :walk
   end
 
@@ -43,21 +43,11 @@ defmodule Wyram.Character.FlightTest do
   end
 
   test "flight normalizes three dimensional movement and Shift descends without crouching" do
-    body = %{
-      State.new(Map.put(Profile.default(), :fly_enabled, true), {0.5, 20.0, 0.5})
-      | mode: :fly
-    }
-
+    body = flying({0.5, 20.0, 0.5})
     input = Map.merge(Input.idle(), %{jump: true, forward: 1.0, right: 1.0})
-
-    body =
-      Enum.reduce(1..30, body, fn _, body ->
-        {next, _} = State.prepare(body, input)
-        next
-      end)
-
+    body = Enum.reduce(1..30, body, fn _, body -> step(body, input) end)
     {vx, vy, vz} = body.velocity
-    assert_in_delta :math.sqrt(vx * vx + vy * vy + vz * vz), body.profile.fly_speed, 1.0e-9
+    assert_in_delta :math.sqrt(vx * vx + vy * vy + vz * vz), flyer().fly_speed, 1.0e-9
     assert vy > 0
 
     assert {:ok, %{"player" => descending}} =
@@ -71,49 +61,36 @@ defmodule Wyram.Character.FlightTest do
 
     assert descending.mode == :fly
     assert descending.posture == :stand
-    assert descending.action == nil
+    assert descending.action.kind == :fly
     assert elem(descending.velocity, 1) < 0
   end
 
   test "landing restores walking once without replaying the consumed gesture" do
-    {body, _} =
-      State.prepare(
-        State.new(Map.put(Profile.default(), :fly_enabled, true), {0.5, 1.0, 0.5}),
-        Map.put(Input.idle(), :flight_request, 1)
-      )
-
-    landed =
-      State.finish(
-        %{body | velocity: {12.0, -12.0, 0.0}},
-        {{0.5, 0.0, 0.5}, {false, true, false}, false}
-      )
-
+    request = %{Input.idle() | flight_request: 1}
+    body = %{flying({0.5, 0.1, 0.5}) | velocity: {12.0, -12.0, 0.0}}
+    landed = step(body, request)
     assert landed.mode == :walk
     assert landed.grounded
-    assert landed.velocity == {landed.profile.walk_speed, 0.0, 0.0}
-    {same, _} = State.prepare(landed, Map.put(Input.idle(), :flight_request, 1))
-    assert same.mode == :walk
-    {new, _} = State.prepare(landed, Map.put(Input.idle(), :flight_request, 2))
-    assert new.mode == :fly
+    {vx, vy, vz} = landed.velocity
+    assert vy == 0.0
+    assert_in_delta :math.sqrt(vx * vx + vz * vz), flyer().walk_speed, 1.0e-9
+    assert step(landed, request).mode == :walk
+    assert step(landed, %{request | flight_request: 2}).mode == :fly
   end
 
   test "hovering only lands on actual foot support and launch leaves the ground" do
-    profile = Map.put(Profile.default(), :fly_enabled, true)
-    body = %{State.new(profile, {0.5, 0.0, 0.5}) | mode: :fly}
-
-    assert {:ok, %{"player" => landed}} =
-             Step.advance([{"player", body, Input.idle()}], &collision_floor/1)
-
+    flying = flying({0.5, 5.0, 0.5})
+    landed = step(%{flying | position: {0.5, 0.0, 0.5}}, Input.idle())
     assert landed.mode == :walk
     assert landed.grounded
-    body = %{body | position: {0.5, 0.03, 0.5}}
+    body = %{flying | position: {0.5, 0.03, 0.5}}
 
     assert {:ok, %{"player" => hovering}} =
              Step.advance([{"player", body, Input.idle()}], &collision_floor/1)
 
     assert hovering.mode == :fly
     assert hovering.position == body.position
-    walking = %{body | position: {0.5, 0.0, 0.5}, grounded: true, mode: :walk}
+    walking = %{State.new(flyer(), {0.5, 0.0, 0.5}) | grounded: true}
 
     assert {:ok, %{"player" => takeoff}} =
              Step.advance(
@@ -126,28 +103,40 @@ defmodule Wyram.Character.FlightTest do
   end
 
   test "walls, ceilings and unavailable terrain do not falsely count as landing" do
-    body = %{
-      State.new(Profile.default(), {0.5, 20.0, 0.5})
-      | mode: :fly,
-        velocity: {2.0, 2.0, 0.0}
-    }
-
-    hit = State.finish(body, {body.position, {true, true, false}, false})
+    body = %{flying({0.5, 20.0, 0.5}) | velocity: {2.0, 2.0, 0.0}}
+    up = %{Input.idle() | jump: true, right: 1.0}
+    corner = fn queries -> {:ok, Enum.map(queries, &corner/1)} end
+    hit = step(body, up, corner)
     assert hit.mode == :fly
     refute hit.grounded
     assert hit.velocity == {0.0, 0.0, 0.0}
 
-    missing =
-      State.finish(
-        %{body | velocity: {0.0, -2.0, 0.0}},
-        {body.position, {false, true, false}, true}
-      )
+    unknown = fn queries ->
+      {:ok, Enum.map(queries, &{elem(&1, 0), {false, true, false}, true})}
+    end
+
+    missing = step(%{body | velocity: {0.0, -2.0, 0.0}}, Input.idle(), unknown)
 
     assert missing.mode == :fly
     assert missing.unavailable
     refute missing.grounded
     assert missing.velocity == {0.0, 0.0, 0.0}
+    assert step(missing, Input.idle()).position == body.position
   end
+
+  defp flyer, do: %{Profile.default() | fly_enabled: true}
+
+  defp flying(position),
+    do: flyer() |> State.new(position) |> step(%{Input.idle() | flight_request: 1})
+
+  defp step(body, input, terrain \\ &collision_floor/1) do
+    {:ok, %{"player" => next}} = Step.advance([{"player", body, input}], terrain)
+    next
+  end
+
+  # Stops sideways and upward movement, with nothing below.
+  defp corner({{x, y, z}, {dx, dy, dz}, _, _}),
+    do: {{x, y + min(dy, 0.0), z + dz}, {dx != 0.0, dy > 0.0, false}, false}
 
   defp collision_floor(queries) do
     {:ok,

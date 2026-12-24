@@ -38,8 +38,8 @@ defmodule Wyram.Ability do
      again. After two corrections that somebody still wants to change, the creature stays where it
      came from.
   6. The engine sets the position.
-  7. `settle/1` sees the `contact` and may change the velocity the creature keeps. It runs every
-     step, also while another ability acts.
+  7. `settle/1` sees the `contact` and may change the velocity the creature keeps and the mode it
+     shows. It runs every step, also while another ability acts.
 
   So a creature ends a step where its abilities agreed, or where it came from. A rule that held
   before the step, such as the length of a rope, holds after it. `arrive/1` can run three times in
@@ -55,8 +55,8 @@ defmodule Wyram.Ability do
     and only what the owner does to the motion in `settle/1` counts, also in the call in which it
     ends the action. The others still run `queries/1`, `update/1` and `settle/1`, to keep their
     state, show something or take over.
-  - Without an action, the first ability that changes the velocity or the cue in `settle/1` decides
-    both. Changes to the motion by later ones are ignored. So list a bounce before `Walk`, which
+  - Without an action, the first ability that changes the velocity, mode or cue in `settle/1` decides
+    all three. Changes to the motion by later ones are ignored. So list a bounce before `Walk`, which
     shows a landing. An ability that starts an action there takes the motion over.
   - Without an action, the first ability that wants another end in `arrive/1` decides it. The others
     look at the result.

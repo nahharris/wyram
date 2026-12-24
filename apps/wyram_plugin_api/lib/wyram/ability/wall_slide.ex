@@ -1,0 +1,67 @@
+defmodule Wyram.Ability.WallSlide do
+  @moduledoc """
+  Slowing a fall to `speed`, in blocks per second, by pressing against a wall while sneaking.
+
+  The creature has to earn the slide in every step: the action ends before the step and goes on
+  after it if the creature still moved into a wall. So another ability, like `Wyram.Ability.Walk`,
+  steers.
+  """
+  use Wyram.Ability,
+    settings: [speed: {2.0, {:number, 0.01, 100.0}}],
+    # `fall` is the speed of a slide in this step, and `elapsed` how long the slide lasts already.
+    state: %{ready: false, fall: 0.0, elapsed: 0.0}
+
+  @same 1.0e-9
+
+  @impl true
+  def update(%{creature: %{grounded: grounded, velocity: {_, y, _}}, input: input} = turn) do
+    elapsed = if Turn.acting?(turn), do: turn.action.elapsed + turn.dt, else: 0.0
+    turn = Turn.stop(turn)
+    ready = turn.action == nil and not grounded and y <= 0 and pressing?(input)
+    %{turn | state: %{turn.state | ready: ready, elapsed: elapsed}}
+  end
+
+  defp pressing?(input),
+    do:
+      input.sneaking and not input.crawling and not input.climbing and not input.jump and
+        (input.forward != 0 or input.right != 0)
+
+  @impl true
+  def move(%{state: %{ready: true}, motion: %{velocity: {_, y, _}, gravity: gravity}} = turn),
+    do: put_in(turn.state.fall, max(y - gravity * turn.dt, -turn.settings.speed))
+
+  def move(turn), do: turn
+
+  @impl true
+  def arrive(%{state: %{ready: true}, arrival: %{blocked: {hit_x, _, hit_z}} = arrival} = turn)
+      when hit_x or hit_z do
+    %{creature: %{position: {x, y, z}, velocity: {vx, _, vz}}, dt: dt} = turn
+    wanted = y + turn.state.fall * dt
+    {_, reached, _} = arrival.position
+
+    # The place is inside the wall, so that the creature keeps touching it.
+    if abs(reached - wanted) <= @same or (arrival.grounded and reached > wanted),
+      do: turn,
+      else: Turn.redirect(turn, {x + vx * dt, wanted, z + vz * dt})
+  end
+
+  def arrive(turn), do: turn
+
+  @impl true
+  def settle(
+        %{state: %{ready: true} = state, contact: %{grounded: false} = contact, action: nil} =
+          turn
+      ) do
+    case {contact.blocked, turn.motion.velocity} do
+      {{false, _, false}, _} ->
+        turn
+
+      {_, {x, _, z}} ->
+        turn
+        |> Turn.start(:wall_slide, elapsed: state.elapsed)
+        |> Turn.move(velocity: {x, state.fall, z}, mode: :wall_slide)
+    end
+  end
+
+  def settle(turn), do: turn
+end

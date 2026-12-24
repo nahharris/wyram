@@ -139,12 +139,16 @@ defmodule Wyram.Engine.CharactersTest do
     send(pid, :tick)
     _ = Characters.snapshot(pid)
     bodies = :sys.get_state(pid).bodies
-    assert bodies["player"].profile.run_speed == 9.0
-    assert bodies["other"].profile.run_speed == 4.0
+    assert bodies["player"].height == 1.8
     assert bodies["other"].height == 1.4
     assert elem(bodies["player"].position, 2) < 0.5
     assert elem(bodies["other"].position, 2) == 0.5
+    assert %Walk{run_speed: 9.0} = walk(bodies["player"])
+    assert %Walk{run_speed: 4.0} = walk(bodies["other"])
   end
+
+  defp walk(body),
+    do: Enum.find_value(body.abilities, &if(&1.ability == Walk, do: &1.settings))
 
   test "coalesced flight requests survive a released jump and teleport invalidates them" do
     collision = fn queries ->

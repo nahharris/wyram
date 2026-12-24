@@ -85,11 +85,11 @@ defmodule Wyram.Engine.CharacterRollTest do
     assert {:ok, _} = Jason.encode(State.snapshot(active))
     jumped = step(active, %{Input.idle() | jump: true}, collision)
     assert jumped.action == nil
-    assert jumped.jump_pending != nil
+    assert jumped.transition == :jump_start
     assert elem(step(jumped, %{Input.idle() | jump: true}, collision).velocity, 1) > 0
     cancelled = step(active, %{Input.idle() | cancel_actions: true}, collision)
     assert cancelled.action == nil
-    disabled = %{initial() | profile: %{Profile.default() | roll_enabled: false}}
+    disabled = initial(%{Profile.default() | roll_enabled: false})
     assert step(disabled, pressed, collision).action == nil
     unknown = step(initial(), pressed, &Native.sweep_bodies([], &1))
     assert unknown.unavailable
@@ -99,7 +99,7 @@ defmodule Wyram.Engine.CharacterRollTest do
 
   test "custom distance and duration remain exact across render schedules" do
     collision = terrain(fn {_, y, _} -> y < 0 end)
-    body = %{initial() | profile: %{Profile.default() | roll_distance: 2.0, roll_duration: 0.4}}
+    body = initial(%{Profile.default() | roll_distance: 2.0, roll_duration: 0.4})
     input = %{Input.idle() | rolling: true}
 
     replays =
@@ -123,7 +123,8 @@ defmodule Wyram.Engine.CharacterRollTest do
   defp ticks(body, count, input, collision),
     do: ticks(step(body, input, collision), count - 1, input, collision)
 
-  defp initial, do: %{State.new(Profile.default(), {0.5, 0.0, 0.5}) | grounded: true}
+  defp initial(profile \\ Profile.default()),
+    do: %{State.new(profile, {0.5, 0.0, 0.5}) | grounded: true}
 
   defp step(body, input, collision) do
     {:ok, bodies} = Step.advance([{"player", body, input}], collision)

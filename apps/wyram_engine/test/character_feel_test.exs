@@ -16,8 +16,8 @@ defmodule Wyram.Engine.CharacterFeelTest do
     stopped = Enum.reduce(1..12, stopping, fn _, b -> step(b, Input.idle(), ground) end)
     assert_in_delta elem(stopped.velocity, 0), 0, 1.0e-8
     crawl = step(moving, %{walk | crawling: true, running: true}, ground)
-    assert abs(elem(crawl.velocity, 0)) <= crawl.profile.crawl_speed
-    assert crawl.profile.crawl_speed < crawl.profile.sneak_speed / 2
+    assert abs(elem(crawl.velocity, 0)) <= Profile.default().crawl_speed
+    assert Profile.default().crawl_speed < Profile.default().sneak_speed / 2
   end
 
   test "jump has a brief windup, clears one block and returns within 600 milliseconds" do

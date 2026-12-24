@@ -1,0 +1,76 @@
+defmodule Wyram.Ability.Slide do
+  @moduledoc """
+  A crouched slide out of a run, which keeps its direction and loses speed.
+
+  It starts when a creature that runs at `entry_speed` or more starts to sneak. `friction` is the
+  speed it loses, in blocks per second squared, and `duration` limits it, in seconds. Walls, ledges
+  and leaving the ground end it, and so does letting go of running or sneaking.
+
+  List it after `Wyram.Ability.Walk`, because its first step replaces the walking of that step.
+  """
+  use Wyram.Ability,
+    settings: [
+      entry_speed: {6.0, {:number, 0.01, 100.0}},
+      friction: {10.0, {:number, 0.01, 100.0}},
+      duration: {0.6, {:number, 0.01, 100.0}}
+    ],
+    state: nil
+
+  alias Wyram.Ability.Ledge
+
+  @impl true
+  def update(%{creature: creature} = turn) do
+    cond do
+      not (creature.grounded and held?(turn.input)) -> Turn.stop(%{turn | state: nil})
+      Turn.acting?(turn) -> Turn.posture(turn, :crouch)
+      turn.action == nil -> enter(turn, speed(creature.velocity))
+      true -> %{turn | state: nil}
+    end
+  end
+
+  # The action starts in move/1, so a jump that leaves the ground in this step still does.
+  defp enter(%{creature: %{mode: :run, velocity: {x, _, z}}, settings: settings} = turn, speed)
+       when speed >= settings.entry_speed do
+    Turn.posture(%{turn | state: %{speed: speed, direction: {x / speed, z / speed}}}, :crouch)
+  end
+
+  defp enter(turn, _speed), do: %{turn | state: nil}
+
+  defp held?(input),
+    do:
+      input.running and input.sneaking and not input.jump and not input.crawling and
+        not input.climbing
+
+  defp speed({x, _, z}), do: :math.sqrt(x * x + z * z)
+
+  @impl true
+  def move(%{state: nil} = turn), do: turn
+
+  def move(%{state: %{speed: before, direction: {x, z}}, motion: motion} = turn) do
+    turn = if Turn.acting?(turn), do: turn, else: Turn.start(turn, :slide)
+    speed = max(0.0, before - turn.settings.friction * turn.dt)
+    average = (before + speed) * 0.5
+    {_, y, _} = motion.velocity
+
+    Turn.move(%{turn | state: %{turn.state | speed: speed}},
+      velocity: {x * average, y, z * average},
+      mode: :slide
+    )
+  end
+
+  @impl true
+  def arrival_queries(turn), do: if(Turn.acting?(turn), do: Ledge.queries(turn), else: %{})
+
+  @impl true
+  def arrive(turn),
+    do: if(Ledge.safe?(turn), do: turn, else: turn |> Turn.stop() |> Turn.stay())
+
+  @impl true
+  def settle(%{contact: %{blocked: {hit_x, _, hit_z}} = contact, state: state} = turn) do
+    if Turn.acting?(turn) and
+         (hit_x or hit_z or not contact.grounded or state.speed <= 0 or
+            turn.action.elapsed >= turn.settings.duration),
+       do: Turn.stop(turn),
+       else: turn
+  end
+end

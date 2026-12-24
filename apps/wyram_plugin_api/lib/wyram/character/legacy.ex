@@ -1,9 +1,8 @@
 defmodule Wyram.Character.Legacy do
   @moduledoc false
-  # Runs a flat profile as a body with abilities, for the moves that are abilities already. The other
-  # moves still read and write these fields of the state. This goes away together with the profile.
-  alias Wyram.Ability.{Jump, Walk}
-  alias Wyram.Character.{Body, Input, Runner}
+  # Says what a flat profile means as a body with abilities. This goes away together with profiles.
+  alias Wyram.Ability.{Climb, Crawl, Fly, Jump, Roll, Slide, Sneak, Walk, WallSlide}
+  alias Wyram.Character.Body
 
   def body(profile) do
     %Body{
@@ -20,31 +19,50 @@ defmodule Wyram.Character.Legacy do
     }
   end
 
-  def move(state, input) do
-    {ready, _posture} = state |> load() |> Runner.update(input, [])
-    {moved, sweep} = Runner.move(ready, input, pace(state))
-    [%{state: jump}, _walk] = moved.abilities
+  def abilities(profile) do
+    optional = [
+      {profile.fly_enabled, &fly/1},
+      {profile.roll_enabled, &roll/1},
+      {profile.wall_slide_enabled, &%WallSlide{speed: &1.wall_slide_speed}},
+      {profile.climb_height > 0, &climb/1}
+    ]
 
-    {%{
-       moved
-       | action: state.action,
-         jump_held: jump.held,
-         jump_pending: jump.wait,
-         jump_origin: if(jump.launch, do: state.position, else: state.jump_origin)
-     }, sweep}
+    for({true, ability} <- optional, do: ability.(profile)) ++
+      [
+        %Jump{speed: profile.jump_speed, delay: profile.jump_delay},
+        %Crawl{speed: profile.crawl_speed},
+        %Sneak{speed: profile.sneak_speed},
+        walk(profile)
+      ] ++ if(profile.slide_enabled, do: [slide(profile)], else: [])
   end
 
-  def settle(state, result) do
-    loaded = load(state)
-    contact = Runner.contact(loaded, result)
-    next = %{Runner.settle(loaded, Input.idle(), contact) | action: state.action}
-    if next.contact.landed, do: %{next | jump_origin: nil, jump_pending: nil}, else: next
+  defp fly(profile) do
+    %Fly{
+      speed: profile.fly_speed,
+      acceleration: profile.fly_acceleration,
+      landing_speed: profile.walk_speed,
+      landing_duration: profile.landing_duration
+    }
   end
 
-  defp load(%{profile: profile} = state) do
-    jump = %Jump{speed: profile.jump_speed, delay: profile.jump_delay}
+  defp roll(profile) do
+    %Roll{
+      distance: profile.roll_distance,
+      duration: profile.roll_duration,
+      cooldown: profile.roll_cooldown
+    }
+  end
 
-    walk = %Walk{
+  defp climb(profile) do
+    %Climb{
+      height: profile.climb_height,
+      speed: profile.climb_speed,
+      landing_duration: profile.landing_duration
+    }
+  end
+
+  defp walk(profile) do
+    %Walk{
       walk_speed: profile.walk_speed,
       run_speed: profile.run_speed,
       ground_acceleration: profile.ground_acceleration,
@@ -52,13 +70,13 @@ defmodule Wyram.Character.Legacy do
       air_acceleration: profile.air_acceleration,
       landing_duration: profile.landing_duration
     }
-
-    [jump, walk] = Runner.entries([jump, walk])
-    jump = %{jump | state: %{held: state.jump_held, wait: state.jump_pending, launch: false}}
-    %{state | body: body(profile), abilities: [jump, walk], action: nil}
   end
 
-  defp pace(%{posture: :crouch, profile: p}), do: %{pace: p.sneak_speed, mode: :sneak}
-  defp pace(%{posture: :prone, profile: p}), do: %{pace: p.crawl_speed, mode: :crawl}
-  defp pace(_), do: %{}
+  defp slide(profile) do
+    %Slide{
+      entry_speed: profile.slide_entry_speed,
+      friction: profile.slide_friction,
+      duration: profile.slide_duration
+    }
+  end
 end

@@ -44,7 +44,12 @@ defmodule Wyram.Engine.CharacterWallSlideTest do
 
   test "corners remain stable, landing exits, ascending contact does not activate, and capabilities apply" do
     collision = terrain(fn {x, y, z} -> y < 0 or ((x >= 1 or z >= 1) and y < 6) end)
-    body = %{State.new(Profile.default(), {0.72, 3.0, 0.72}) | velocity: {0.0, -10.0, 0.0}}
+
+    falling = fn profile ->
+      %{State.new(profile, {0.72, 3.0, 0.72}) | velocity: {0.0, -10.0, 0.0}}
+    end
+
+    body = falling.(Profile.default())
     input = %{Input.idle() | sneaking: true, right: 1.0, forward: -1.0}
     active = step(body, input, collision)
     assert active.mode == :wall_slide
@@ -54,9 +59,9 @@ defmodule Wyram.Engine.CharacterWallSlideTest do
     assert_in_delta elem(landed.position, 1), 0.0, 1.0e-8
     ascending = step(%{body | velocity: {0.0, 3.0, 0.0}}, input, collision)
     assert ascending.action == nil
-    disabled = %{body | profile: %{body.profile | wall_slide_enabled: false}}
+    disabled = falling.(%{Profile.default() | wall_slide_enabled: false})
     assert step(disabled, input, collision).action == nil
-    custom = %{body | profile: %{body.profile | wall_slide_speed: 1.0}}
+    custom = falling.(%{Profile.default() | wall_slide_speed: 1.0})
     assert elem(step(custom, input, collision).velocity, 1) == -1.0
     unknown = step(body, input, &Native.sweep_bodies([], &1))
     assert unknown.action == nil

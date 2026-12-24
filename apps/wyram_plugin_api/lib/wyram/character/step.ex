@@ -7,38 +7,27 @@ defmodule Wyram.Character.Step do
   new posture, the sweep that moves the bodies, and what abilities ask and correct about the
   arrival. See `Wyram.Ability` for what runs in between.
   """
-  alias Wyram.Character.{Actions, Flight, Posture, Query, Runner}
+  alias Wyram.Character.{Posture, Query, Runner}
 
   # How many sweeps one terrain call takes.
   @batch 256
   # How often abilities can correct where one step ends.
   @corrections 2
 
-  # Creatures that still have a flat profile share the batches, but choose their moves in `Actions`.
   def advance(entries, terrain) do
     collision = &sweep(&1, terrain)
-    {profiled, able} = Enum.split_with(entries, &profiled?/1)
 
-    with {:ok, able} <- update(able, collision),
-         {:ok, entries} <- postures(requests(profiled) ++ able, collision),
-         {profiled, able} = Enum.split_with(entries, &profiled?/1),
-         {:ok, profiled} <- Actions.choose(profiled, collision),
-         profiled = Enum.map(profiled, &prepare/1),
-         able = Enum.map(able, &move/1),
-         sweeps = Enum.map(profiled, &elem(&1, 4)) ++ Enum.map(able, &elem(&1, 3)),
-         {:ok, results} <- collision.(sweeps),
-         {profiled_results, able_results} = Enum.split(results, length(profiled)),
-         {:ok, profiled_results} <- edges(profiled, profiled_results, collision),
-         {:ok, able} <- arrive(met(able, able_results), collision, @corrections),
-         {:ok, bodies} <- profiled |> finish(profiled_results) |> Flight.ground(collision) do
+    with {:ok, wishes} <- update(entries, collision),
+         {:ok, entries} <- postures(wishes, collision),
+         moves = Enum.map(entries, &move/1),
+         {:ok, results} <- collision.(Enum.map(moves, &elem(&1, 3))),
+         {:ok, moves} <- arrive(met(moves, results), collision, @corrections) do
       {:ok,
-       Enum.reduce(able, bodies, fn {id, creature, input, _, contact}, bodies ->
-         Map.put(bodies, id, Runner.settle(creature, input, contact))
+       Map.new(moves, fn {id, creature, input, _, contact} ->
+         {id, Runner.settle(creature, input, contact)}
        end)}
     end
   end
-
-  defp profiled?({_, body, _}), do: body.profile != nil
 
   defp sweep([], _terrain), do: {:ok, []}
 
@@ -85,26 +74,6 @@ defmodule Wyram.Character.Step do
 
       {:ok, answered}
     end
-  end
-
-  defp requests(entries) do
-    entries
-    |> Actions.begin()
-    |> Enum.map(fn {id, body, input} ->
-      {wanted, query} = Posture.request(body, input)
-      {id, body, wanted, input, query}
-    end)
-  end
-
-  defp prepare({id, body, input}) do
-    {next, sweep} = Actions.prepare(body, input)
-    {id, body, next, input, sweep}
-  end
-
-  defp finish(prepared, results) do
-    prepared
-    |> Enum.zip(results)
-    |> Map.new(fn {{id, _, body, _, _}, result} -> {id, Actions.finish(body, result)} end)
   end
 
   defp move({id, creature, input}) do
@@ -173,26 +142,6 @@ defmodule Wyram.Character.Step do
          result = Map.get(approvals, id, {body.position, {false, false, false}, false})
          {id, Posture.approve(body, wanted, result), input}
        end)}
-    end
-  end
-
-  defp edges(prepared, results, collision) do
-    pairs = Enum.zip(prepared, results)
-
-    guarded =
-      Enum.filter(pairs, fn {{_, body, next, _, _}, _} -> Posture.edge_guard?(body, next) end)
-
-    queries =
-      Enum.map(guarded, fn {{_, _, next, _, _}, result} -> Posture.support_query(next, result) end)
-
-    with {:ok, supports} <- collision.(queries) do
-      protected =
-        Enum.zip(guarded, supports)
-        |> Map.new(fn {{{id, body, next, _, _}, result}, support} ->
-          {id, Posture.protect_edge(body, next, result, support)}
-        end)
-
-      {:ok, Enum.map(pairs, fn {{id, _, _, _, _}, result} -> Map.get(protected, id, result) end)}
     end
   end
 end

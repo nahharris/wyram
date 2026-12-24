@@ -99,9 +99,9 @@ defmodule Wyram.Character.Runner do
     do: if(Map.has_key?(creature.body.postures, posture), do: posture, else: :stand)
 
   # Returns the creature with its new velocity, and the sweep that moves it.
-  def move(creature, input, preset \\ %{}) do
+  def move(creature, input) do
     motion = %Motion{velocity: creature.velocity, gravity: creature.body.gravity}
-    {creature, motion} = propose(creature, input, Map.merge(motion, preset))
+    {creature, motion} = propose(creature, input, motion)
     {velocity, displacement} = Motion.integrate(motion, creature.body, @dt)
     {transition, time} = transition(creature, motion.cue, velocity, input)
 
@@ -220,7 +220,7 @@ defmodule Wyram.Character.Runner do
         unavailable: false
     }
 
-    motion = %Motion{velocity: stop(contact.impact, contact.blocked)}
+    motion = %Motion{velocity: stop(contact.impact, contact.blocked), mode: creature.mode}
     turn = %{turn(moved, input) | motion: motion}
     {next, %{motion: motion}, _} = run(moved, turn, :settle, false, &react/3)
     {_, up, _} = velocity = Motion.limit(motion.velocity, creature.body)
@@ -229,6 +229,7 @@ defmodule Wyram.Character.Runner do
     %{
       next
       | velocity: velocity,
+        mode: motion.mode || creature.mode,
         grounded: contact.grounded and up <= 0,
         transition: transition,
         transition_time: time
@@ -239,7 +240,7 @@ defmodule Wyram.Character.Runner do
     do: {if(hit_x, do: 0.0, else: x), if(hit_y, do: 0.0, else: y), if(hit_z, do: 0.0, else: z)}
 
   # During an action its owner decides. Otherwise the first ability in the list that changes the
-  # speed or the cue decides both.
+  # speed, the mode or the cue decides all of them.
   defp react(turn, next, decided) do
     cond do
       not (allowed?(turn, next) and Motion.valid?(next.motion)) -> :invalid
@@ -251,7 +252,9 @@ defmodule Wyram.Character.Runner do
   end
 
   defp same_reaction?(before, motion),
-    do: before.velocity == motion.velocity and before.cue == motion.cue
+    do:
+      before.velocity == motion.velocity and before.cue == motion.cue and
+        before.mode == motion.mode
 
   # What all abilities of a creature see. Private state of other abilities stays private.
   defp turn(creature, input) do

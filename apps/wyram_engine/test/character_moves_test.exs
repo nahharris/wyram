@@ -1,0 +1,235 @@
+defmodule Wyram.Engine.CharacterMovesTest do
+  use ExUnit.Case, async: true
+  alias Wyram.Ability.{Climb, Crawl, Fly, Jump, Roll, Slide, Sneak, Walk, WallSlide}
+  alias Wyram.Character.{Body, Input, State, Step}
+  alias Wyram.Engine.Native
+
+  # Each creature here lists only the abilities a test needs.
+
+  test "sneaking and crawling are separate, each with its own speed" do
+    both = [%Crawl{speed: 0.5}, %Sneak{speed: 1.5}, %Walk{}]
+    sneak = %{Input.idle() | right: 1.0, sneaking: true}
+    crawl = %{Input.idle() | right: 1.0, crawling: true, sneaking: true}
+
+    sneaking = run(creature(both), sneak, ground(), 30)
+    assert %{posture: :crouch, mode: :sneak} = sneaking
+    assert_in_delta elem(sneaking.velocity, 0), 1.5, 1.0e-9
+
+    crawling = run(creature(both), crawl, ground(), 30)
+    assert %{posture: :prone, mode: :crawl} = crawling
+    assert_in_delta elem(crawling.velocity, 0), 0.5, 1.0e-9
+
+    only_sneaks = run(creature([%Sneak{}, %Walk{}]), %{crawl | sneaking: false}, ground(), 30)
+    assert %{posture: :stand, mode: :walk} = only_sneaks
+    only_crawls = run(creature([%Crawl{}, %Walk{}]), sneak, ground(), 30)
+    assert %{posture: :stand, mode: :walk} = only_crawls
+  end
+
+  test "sneaking and crawling stop at a ledge that walking falls from" do
+    ledge = terrain(fn {x, y, _} -> y < 0 and x < 1 end)
+
+    for {ability, input} <- [
+          {%Sneak{}, %{Input.idle() | right: 1.0, sneaking: true}},
+          {%Crawl{speed: 1.9}, %{Input.idle() | right: 1.0, crawling: true}}
+        ] do
+      stopped = run(creature([ability, %Walk{}]), input, ledge, 100)
+      assert stopped.grounded
+      assert elem(stopped.position, 1) == 0.0
+      assert elem(stopped.position, 0) > 1.2 and elem(stopped.position, 0) < 1.28
+
+      assert elem(run(creature([%Walk{}]), input, ledge, 100).position, 1) < -1.0
+    end
+  end
+
+  test "a creature that guards ledges still falls when the ground under it is removed" do
+    gone = terrain(fn {_, y, _} -> y < -8 end)
+    sneak = %{Input.idle() | right: 1.0, sneaking: true}
+    crawl = %{Input.idle() | crawling: true}
+
+    for {ability, input} <- [{%Sneak{}, sneak}, {%Crawl{}, crawl}] do
+      guarded = run(creature([ability, %Walk{}]), input, ground(), 5)
+      fallen = run(guarded, input, gone, 60)
+      assert fallen.grounded
+      assert_in_delta elem(fallen.position, 1), -8.0, 1.0e-9
+    end
+
+    roll = %{Input.idle() | right: 1.0, rolling: true}
+    rolling = run(creature([%Roll{}, %Walk{}]), roll, ground(), 3)
+    assert %{action: nil, grounded: false} = run(rolling, roll, gone, 1)
+  end
+
+  test "a slide needs its ability, and keeps running speed until its time is up" do
+    run = %{Input.idle() | right: 1.0, running: true}
+    slide = %{run | sneaking: true}
+
+    slider = run(creature([%Sneak{}, %Walk{}, %Slide{duration: 0.4}]), run, ground(), 20)
+    sliding = run(slider, slide, ground(), 10)
+    assert %{mode: :slide, posture: :crouch, action: %{kind: :slide}} = sliding
+    assert elem(sliding.velocity, 0) > 6.0
+    assert %{action: nil} = run(sliding, slide, ground(), 11)
+
+    other = run(creature([%Sneak{}, %Walk{}]), run, ground(), 20)
+    assert %{mode: :sneak, action: nil} = run(other, slide, ground(), 1)
+  end
+
+  test "a roll covers its distance, needs its ability and waits for its cooldown" do
+    roll = %{Input.idle() | right: 1.0, rolling: true}
+    still = Input.idle()
+    abilities = [%Roll{distance: 2.0, duration: 0.2, cooldown: 0.5}, %Walk{}]
+
+    rolling = run(creature(abilities), roll, ground(), 1)
+    assert %{kind: :roll, local_direction: :right, duration: 0.2} = rolling.action
+    assert rolling.posture == :prone
+    rolled = run(rolling, still, ground(), 9)
+    assert rolled.action == nil
+    assert_in_delta elem(rolled.position, 0), 2.5, 1.0e-9
+
+    assert run(rolled, roll, ground(), 1).action == nil
+    assert run(run(rolled, still, ground(), 16), roll, ground(), 1).action.kind == :roll
+    assert run(creature([%Walk{}]), roll, ground(), 1).action == nil
+  end
+
+  test "rolls and slides stop at a ledge without another ability that guards it" do
+    ledge = terrain(fn {x, y, _} -> y < 0 and x < 3 end)
+    rolling = %{Input.idle() | right: 1.0, rolling: true}
+    rolled = run(creature([%Roll{}, %Walk{}]), rolling, ledge, 1)
+    rolled = run(rolled, Input.idle(), ledge, 30)
+    assert %{grounded: true, action: nil} = rolled
+    assert elem(rolled.position, 0) > 3.0 and elem(rolled.position, 0) < 3.28
+
+    run = %{Input.idle() | right: 1.0, running: true}
+    fast = run(creature([%Walk{}, %Slide{}], {-1.5, 0.0, 0.5}), run, ledge, 16)
+    slid = trace(fast, %{run | sneaking: true}, ledge, 40)
+    stopped = Enum.find(slid, &(&1.action == nil))
+    assert stopped.grounded
+    assert elem(stopped.position, 0) > 3.0 and elem(stopped.position, 0) < 3.28
+  end
+
+  test "sliding down a wall limits the fall only for a creature with that ability" do
+    wall = terrain(fn {x, y, _} -> y < 0 or x >= 1 end)
+    press = %{Input.idle() | right: 1.0, sneaking: true}
+    start = {0.72, 9.0, 0.5}
+
+    slow = run(creature([%WallSlide{speed: 1.5}, %Walk{}], start), press, wall, 40)
+    assert %{mode: :wall_slide, action: %{kind: :wall_slide}} = slow
+    assert elem(slow.velocity, 1) == -1.5
+
+    fast = run(creature([%Walk{}], start), press, wall, 30)
+    assert %{action: nil} = fast
+    assert elem(fast.velocity, 1) < -20.0
+
+    landed = Enum.find(trace(slow, press, wall, 400), & &1.grounded)
+    assert %{action: nil, mode: :walk} = landed
+  end
+
+  test "climbing reaches as high as the creature's ability allows" do
+    two = terrain(fn {x, y, _} -> y < 0 or (x >= 1 and y < 2) end)
+    input = %{Input.idle() | right: 1.0, jump: true}
+
+    climbed = run(creature([%Climb{height: 2}, %Jump{}, %Walk{}]), input, two, 110)
+    assert %{grounded: true, action: nil} = climbed
+    assert_in_delta elem(climbed.position, 1), 2.0, 1.0e-9
+
+    for abilities <- [[%Climb{height: 1}, %Jump{}, %Walk{}], [%Jump{}, %Walk{}]] do
+      stopped = run(creature(abilities), input, two, 110)
+      assert_in_delta elem(stopped.position, 1), 0.0, 1.0e-9
+      assert_in_delta elem(stopped.position, 0), 0.72, 1.0e-9
+    end
+  end
+
+  test "a climb needs a jump, not just a fall past the edge" do
+    # The creature walks off a block next to a wall and holds jump only on the way down.
+    solid = fn {x, y, _} -> y < 0 or (x < 1 and y < 3) or (x >= 2 and y < 5) end
+    abilities = [%Climb{}, %Jump{}, %Walk{}]
+    walk = %{Input.idle() | right: 1.0}
+    falling = run(creature(abilities, {0.9, 3.0, 0.5}), walk, terrain(solid), 12)
+    refute falling.grounded
+    fell = trace(falling, %{walk | jump: true}, terrain(solid), 60)
+    refute Enum.any?(fell, &(&1.mode == :climb))
+    assert List.last(fell).grounded
+  end
+
+  test "flying needs its ability, survives released controls and ends on the ground" do
+    request = %{Input.idle() | flight_request: 1}
+    abilities = [%Fly{speed: 6.0, landing_speed: 1.0}, %Jump{}, %Walk{}]
+    start = {0.5, 3.0, 0.5}
+
+    flying = run(creature(abilities, start), request, ground(), 1)
+    assert %{mode: :fly, action: %{kind: :fly}} = flying
+    released = run(flying, Input.release(request), ground(), 20)
+    assert %{mode: :fly, action: %{kind: :fly}, position: ^start} = released
+
+    down = trace(released, %{request | forward: 1.0, sneaking: true}, ground(), 60)
+    landed = Enum.find(down, & &1.grounded)
+    assert %{mode: :walk, action: nil, transition: :landing} = landed
+    assert_in_delta elem(landed.velocity, 2), -1.0, 1.0e-9
+    assert Enum.all?(down, &(elem(&1.position, 1) >= 0.0))
+
+    falling = run(creature([%Jump{}, %Walk{}], start), request, ground(), 5)
+    assert falling.mode == :walk
+    assert elem(falling.velocity, 1) < 0
+  end
+
+  test "creatures with different abilities run in one batch as they do alone" do
+    solid = fn {x, y, _} -> y < 0 or (x >= 4 and y < 2) end
+    base = Input.idle()
+
+    entries = [
+      {:walker, creature([%Walk{}]), %{base | right: 1.0, rolling: true, sneaking: true}},
+      {:sneak, creature([%Sneak{}, %Walk{}]), %{base | right: 1.0, sneaking: true}},
+      {:roller, creature([%Roll{}, %Walk{}]), %{base | right: 1.0, rolling: true}},
+      {:climber, creature([%Climb{}, %Jump{}, %Walk{}], {3.0, 0.0, 0.5}),
+       %{base | right: 1.0, jump: true}},
+      {:flyer, creature([%Fly{}, %Walk{}]), %{base | flight_request: 1, jump: true}},
+      {:slider, creature([%WallSlide{}, %Walk{}], {3.72, 1.9, 0.5}),
+       %{base | right: 1.0, sneaking: true}}
+    ]
+
+    together =
+      Enum.reduce(1..60, Map.new(entries, fn {id, body, _} -> {id, body} end), fn _, bodies ->
+        batch = for {id, _, input} <- entries, do: {id, bodies[id], input}
+        {:ok, next} = Step.advance(batch, terrain(solid))
+        next
+      end)
+
+    for {id, body, input} <- entries,
+        do:
+          assert(
+            State.snapshot(together[id]) == State.snapshot(run(body, input, terrain(solid), 60))
+          )
+
+    assert together.flyer.mode == :fly
+    assert elem(together.climber.position, 1) == 2.0
+    assert together.walker.posture == :stand
+    assert together.sneak.posture == :crouch
+  end
+
+  defp creature(abilities, position \\ {0.5, 0.0, 0.5}) do
+    body = State.new(%Body{}, abilities, position)
+    %{body | grounded: elem(position, 1) == 0.0}
+  end
+
+  defp run(body, input, collision, steps),
+    do: body |> trace(input, collision, steps) |> List.last()
+
+  defp trace(body, input, collision, steps) do
+    Enum.scan(1..steps, body, fn _, body ->
+      {:ok, %{"it" => next}} = Step.advance([{"it", body, input}], collision)
+      next
+    end)
+  end
+
+  defp ground, do: terrain(fn {_, y, _} -> y < 0 end)
+
+  defp terrain(solid) do
+    chunks = for x <- -1..0, y <- -1..0, z <- -1..0, do: {{x, y, z}, chunk({x, y, z}, solid)}
+    &Native.sweep_bodies(chunks, &1)
+  end
+
+  defp chunk({x, y, z}, solid) do
+    for by <- 0..15, bz <- 0..15, bx <- 0..15, into: <<>> do
+      id = if solid.({x * 16 + bx, y * 16 + by, z * 16 + bz}), do: 1, else: 0
+      <<id::little-16>>
+    end
+  end
+end
