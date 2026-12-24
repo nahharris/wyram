@@ -1,13 +1,32 @@
 defmodule Wyram.WorldGen.Feature do
   @moduledoc """
-  A seeded grid placement rule. Trees, boulders, crystal spires, cacti and clusters of leaning
-  shards are native bulk primitives; block refs remain plugin-owned.
+  A seeded placement rule. Trees, boulders, crystal spires, cacti, clusters of leaning shards
+  and waterfalls are native bulk primitives; block refs remain plugin-owned.
 
   The realm of the biome decides where features stand: on dry land, on the sea floor, on the
   floor of caves or on islands. In the underworld, `hangs: true` puts them on the ceiling.
   Those of the ocean stand in the water and end at its surface.
+
+  ## Waterfalls
+
+  A `:waterfall` belongs to the skies. Larger islands have a pond and the bed of a brook, see
+  `Wyram.WorldGen.Islands`. The feature fills them with `block`, lets it fall from the edge of
+  the island, and ends the fall in `accent`, its mist.
+
+  | Field | Meaning |
+  | --- | --- |
+  | `density` | share of the islands whose brooks carry water |
+  | `height` | the longest way that the water falls, mist included |
+  | `radius` | 8 to 16, as distant terrain needs it to show the fall |
+  | `spacing` | not used |
+
+  Neither block may be a liquid. A liquid would flow on from the foot of the fall and flood
+  the land below. A block that is no liquid stays where the world put it, also after the
+  world was saved and opened again. The game refuses a waterfall made of a liquid.
   """
   alias Wyram.WorldGen.Schema
+
+  @kinds [:tree, :boulder, :crystal, :cactus, :cluster, :waterfall]
 
   defstruct kind: :boulder,
             block: nil,
@@ -20,13 +39,16 @@ defmodule Wyram.WorldGen.Feature do
             support_depth: 0,
             hangs: false
 
+  @doc "The kinds of features, in the order in which the generator numbers them."
+  def kinds, do: @kinds
+
   def new!(attrs), do: Schema.new!(__MODULE__, attrs)
 
   def validate(value) do
     Schema.result(
-      Schema.complete?(value, __MODULE__) and
-        value.kind in [:tree, :boulder, :crystal, :cactus, :cluster] and
-        Schema.ref?(value.block) and Schema.ref?(value.accent) and valid_placement?(value)
+      Schema.complete?(value, __MODULE__) and value.kind in @kinds and
+        Schema.ref?(value.block) and Schema.ref?(value.accent) and valid_placement?(value) and
+        (value.kind != :waterfall or (value.radius >= 8 and value.support_depth == 0))
     )
   end
 

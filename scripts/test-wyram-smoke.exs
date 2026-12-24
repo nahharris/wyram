@@ -6,6 +6,7 @@ Code.require_file("test-red-desert.exs", __DIR__)
 Code.require_file("test-flight.exs", __DIR__)
 Code.require_file("test-near-chunks.exs", __DIR__)
 Code.require_file("test-heights.exs", __DIR__)
+Code.require_file("test-skies.exs", __DIR__)
 
 package = Path.join(System.fetch_env!("WYRAM_DATA_DIR"), "plugins/wyram.wyrplug")
 {:ok, files} = :zip.extract(String.to_charlist(package), [:memory])

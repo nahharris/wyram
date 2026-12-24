@@ -44,4 +44,14 @@ defmodule Wyram.Engine.LiquidFlowTest do
     assert step(0, 0, [{20, 1}, {10, 1}]) == step(0, 0, [{10, 1}, {20, 1}])
     assert step(11, 0, [{20, 1}]) == 0
   end
+
+  test "a block that is no liquid stays as it is and gives nothing to the cells around it" do
+    # 1 stands for the water of an island: it looks like water, but it is not in the table.
+    for above <- [0, 1, 10, 14],
+        side <- [0, 1, 10, 11, 14],
+        do: assert(step(1, above, [{side, 1}, {side, 0}]) == 1)
+
+    assert step(0, 1, [{1, 1}, {1, 0}]) == 0
+    assert step(11, 1, [{1, 1}]) == 0
+  end
 end
