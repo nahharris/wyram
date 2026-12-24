@@ -29,17 +29,24 @@ end
 {fx, fy, fz} =
   Enum.find_value(isles, fn {x, z, _, top} ->
     keys =
-      for cx <- -1..1, cy <- -5..0, cz <- -1..1,
+      for cx <- -1..1,
+          cy <- -5..0,
+          cz <- -1..1,
           do: {div(x, 16) + cx, div(top, 16) + cy, div(z, 16) + cz}
 
     chunks = WorldGenerator.chunks(context, keys)
-    if held.(chunks, brook) != [], do: Enum.min_by(held.(chunks, mist), &elem(&1, 1), fn -> nil end)
+
+    if held.(chunks, brook) != [],
+      do: Enum.min_by(held.(chunks, mist), &elem(&1, 1), fn -> nil end)
   end)
 
 # It ends in the air, far above the land.
 {:ok, [%{height: ground}]} = Native.sample_world(context.resource, [{fx, fz}])
 true = fy - max(ground, 0) > 100
-true = World.get_blocks(for y <- (fy - 64)..(fy - 1), do: {fx, y, fz}) |> Enum.all?(&(elem(&1, 1) == 0))
+
+true =
+  World.get_blocks(for y <- (fy - 64)..(fy - 1), do: {fx, y, fz})
+  |> Enum.all?(&(elem(&1, 1) == 0))
 
 {cx, cy, cz} = {Integer.floor_div(fx, 16), Integer.floor_div(fy, 16), Integer.floor_div(fz, 16)}
 near = for x <- -1..1, y <- -4..4, z <- -1..1, do: {cx + x, cy + y, cz + z}
@@ -54,10 +61,17 @@ end
 # Real water that someone pours out in the same region does fall. It shows that the flow
 # is at work here.
 {wx, wz} =
-  Enum.find(for(x <- 0..3, z <- 0..3, do: {elem(region, 0) * 64 + x * 16 + 8, elem(region, 1) * 64 + z * 16 + 8}), fn {x, z} ->
-    far = abs(Integer.floor_div(x, 16) - cx) > 1 or abs(Integer.floor_div(z, 16) - cz) > 1
-    far and Enum.all?((fy - 8)..fy, &(World.get_block(x, &1, z) == 0))
-  end)
+  Enum.find(
+    for(
+      x <- 0..3,
+      z <- 0..3,
+      do: {elem(region, 0) * 64 + x * 16 + 8, elem(region, 1) * 64 + z * 16 + 8}
+    ),
+    fn {x, z} ->
+      far = abs(Integer.floor_div(x, 16) - cx) > 1 or abs(Integer.floor_div(z, 16) - cz) > 1
+      far and Enum.all?((fy - 8)..fy, &(World.get_block(x, &1, z) == 0))
+    end
+  )
 
 pour = fn ->
   {:ok, _} = World.set_block(wx, fy, wz, water)
@@ -95,6 +109,11 @@ true = World.get_chunks(near) == before
 :ok = DynamicSupervisor.terminate_child(Wyram.Engine.RegionSupervisor, World.region_pid(cx, cz))
 pour.()
 true = World.get_chunks(near) == before
-true = World.get_blocks(for y <- (fy - 64)..(fy - 1), do: {fx, y, fz}) |> Enum.all?(&(elem(&1, 1) == 0))
 
-IO.puts("Islands in four layers and a waterfall at #{fx}, #{fy}, #{fz} that stays as it is smoke passed")
+true =
+  World.get_blocks(for y <- (fy - 64)..(fy - 1), do: {fx, y, fz})
+  |> Enum.all?(&(elem(&1, 1) == 0))
+
+IO.puts(
+  "Islands in four layers and a waterfall at #{fx}, #{fy}, #{fz} that stays as it is smoke passed"
+)
