@@ -111,7 +111,8 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
       """
       defmodule Forest.Remains do
         def strays do
-          [%Wyram.WorldGen.Structure{distance: 1300, parts: [%Wyram.WorldGen.Part{block: Forest.Blocks.Moss}]}]
+          parts = for i <- 1..100, do: %Wyram.WorldGen.Part{block: Forest.Blocks.Moss, to: {i, 0, 0}}
+          [%Wyram.WorldGen.Structure{distance: 1300, parts: parts ++ [%Wyram.WorldGen.Part{block: nil}] ++ parts}]
         end
       end
       """ <>
@@ -120,6 +121,13 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     artifact = compile_plugin!(source)
     [compiled] = hd(artifact.catalog.game.worldgen.biomes).structures
     assert hd(compiled.parts).block == Ref.new!("forest", "moss")
+    moss = Ref.new!("forest", "moss")
+    segments = Wyram.WorldGen.Structure.segments(compiled)
+    assert length(segments) == 201
+    assert {{0, 0, 0}, {100, 0, 0}, {1, 1}, ^moss} = Enum.at(segments, 99)
+    assert {_, _, _, nil} = Enum.at(segments, 100)
+    assert {_, {1, 0, 0}, _, ^moss} = Enum.at(segments, 101)
+    assert byte_size(:erlang.term_to_binary(compiled)) < 16_000
 
     assert {:error, _} =
              compile_plugin(String.replace(source, "Forest.Remains, :strays", "System, :version"))

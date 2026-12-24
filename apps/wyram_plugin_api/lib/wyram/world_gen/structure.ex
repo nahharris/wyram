@@ -60,6 +60,28 @@ defmodule Wyram.WorldGen.Structure do
 
   def choices(value), do: [value.parts | value.alternatives]
 
+  # A large builder can emit thousands of segments with the same block.
+  # Keep consecutive runs together after validation and reference resolution.
+  # Never sort by material: a later part may reopen or refill an earlier cut.
+  @doc false
+  def compact(value) do
+    [first | rest] =
+      for parts <- choices(value) do
+        parts
+        |> Enum.chunk_by(& &1.block)
+        |> Enum.map(fn
+          [one] ->
+            one
+
+          [first | _] = run ->
+            spans = for part <- run, {a, b, r, _} <- Part.segments(part), do: {a, b, r}
+            %{block: first.block, spans: spans}
+        end)
+      end
+
+    %{value | parts: first, alternatives: rest}
+  end
+
   # The nearest of the surrounding occupied cells is about 70% of a cell away.
   def grid(%{distance: nil} = value), do: {value.spacing || 512, value.density || 0.5, false}
   def grid(value), do: {round(value.distance * 1.4), value.preference, true}
@@ -105,7 +127,11 @@ defmodule Wyram.WorldGen.Structure do
   defp valid_parts?(parts),
     do:
       is_list(parts) and parts != [] and length(parts) <= @max_segments and
+        Enum.sum_by(parts, &span_count/1) <= @max_segments and
         Enum.all?(parts, &(Part.validate(&1) == :ok))
+
+  defp span_count(%{spans: spans}) when is_list(spans), do: length(spans)
+  defp span_count(_), do: 1
 
   # The spacing bound limits how many structures one chunk has to consider.
   defp valid_size?(value, parts) do
