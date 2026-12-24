@@ -51,6 +51,19 @@ defmodule Wyram.Engine.Native do
           {:ok, [Wyram.Character.State.result()]} | {:error, String.t()}
   def sweep_bodies(chunks, queries), do: sweep_bodies(chunks, queries, [])
   def sweep_bodies(_chunks, _queries, _noncolliding), do: :erlang.nif_error(:nif_not_loaded)
+
+  @doc """
+  How deep bodies are in liquid: nil, or the handle of the liquid's source and the depth in blocks.
+
+  `fills` lists `{block, source, part}` for each liquid block, with the part of its cell that it fills.
+  """
+  @spec immerse_bodies(
+          [{{integer(), integer(), integer()}, binary()}],
+          [{Wyram.Character.State.vector(), number(), number()}],
+          [{pos_integer(), pos_integer(), float()}]
+        ) :: {:ok, [{pos_integer(), float()} | nil]} | {:error, String.t()}
+  def immerse_bodies(_chunks, _bodies, _fills), do: :erlang.nif_error(:nif_not_loaded)
+
   @doc "Requests 1 ms OS timers until the returned reference is garbage collected."
   @spec raise_timer_resolution() :: reference()
   def raise_timer_resolution, do: :erlang.nif_error(:nif_not_loaded)

@@ -7,16 +7,21 @@ defmodule Wyram.Character.Contact do
   - `grounded` is true when terrain stopped it from below.
   - `landed` is true in the step in which a creature reaches the ground.
   - `impact` is the velocity just before the terrain stopped it. It is nil in answers.
+  - `immersion` is the `Wyram.Character.Immersion` of the body at `position`: in which liquid it is
+    and how deep. It is nil where the body is dry.
   - `unavailable` is true when terrain was missing. The rest then says nothing.
 
   Later versions add fields, in answers, arrivals and landings alike. Read the fields you need by
   name. Don't build a contact or compare a whole one.
   """
+  alias Wyram.Character.Immersion
+
   defstruct position: {0.0, 0.0, 0.0},
             blocked: {false, false, false},
             grounded: false,
             landed: false,
             impact: nil,
+            immersion: nil,
             unavailable: false
 
   @type vector :: {number(), number(), number()}
@@ -26,6 +31,7 @@ defmodule Wyram.Character.Contact do
           grounded: boolean(),
           landed: boolean(),
           impact: vector() | nil,
+          immersion: Immersion.t() | nil,
           unavailable: boolean()
         }
 
@@ -36,6 +42,11 @@ defmodule Wyram.Character.Contact do
 
   @doc false
   # The only place that reads the raw result of a sweep. It also takes how far the sweep went.
+  def new({result, %Immersion{} = immersion}, by) do
+    contact = new(result, by)
+    if contact.unavailable, do: contact, else: %{contact | immersion: immersion}
+  end
+
   def new({position, {_, down, _} = blocked, unavailable}, {_, dy, _}) do
     %__MODULE__{
       position: position,

@@ -43,6 +43,16 @@ defmodule Wyram.Character.Query do
   @spec support(Turn.t(), keyword()) :: t()
   def support(turn, options \\ []), do: sweep(turn, {0.0, -@support, 0.0}, options)
 
+  @doc """
+  How deep the body would be in a liquid. The answer is a contact; read `immersion`, which is nil
+  where it is dry. `Wyram.Character.Contact.clear?/1` says whether the body has room there.
+
+  The creature's own `turn.contact` and `turn.arrival` already say it for where the body is and
+  where it would end up.
+  """
+  @spec immersion(Turn.t(), keyword()) :: t()
+  def immersion(turn, options \\ []), do: sweep(turn, {0.0, 0.0, 0.0}, options)
+
   # Terrain takes these arguments as they are.
   defp sweep(from, by, radius, height),
     do: %__MODULE__{kind: :sweep, args: {floats(from), floats(by), radius / 1, height / 1}}

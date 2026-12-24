@@ -33,8 +33,12 @@ defmodule Wyram.Plugin.Descriptor do
   end
 
   def valid_field?(:liquid, %{flow_ms: ms, max_level: level} = value) do
-    map_size(value) == 2 and is_integer(ms) and ms in 100..5000 and
-      is_integer(level) and level in 1..7
+    # Catalogs from before thickness and buoyancy hold a liquid like water.
+    like_water = Map.merge(%{thickness: 1.0, buoyancy: 1.0}, value)
+
+    map_size(like_water) == 4 and is_integer(ms) and ms in 100..5000 and
+      is_integer(level) and level in 1..7 and
+      within?(like_water.thickness, 0.1, 20) and within?(like_water.buoyancy, 0, 10)
   end
 
   def valid_field?(_, _), do: false
@@ -46,6 +50,7 @@ defmodule Wyram.Plugin.Descriptor do
     do: map_size(value) == 2
 
   defp valid_material_mode?(_, _), do: false
+  defp within?(value, min, max), do: is_number(value) and value >= min and value <= max
   defp valid_rgb?({r, g, b}), do: Enum.all?([r, g, b], &(is_integer(&1) and &1 in 0..255))
   defp valid_rgb?(_), do: false
 end

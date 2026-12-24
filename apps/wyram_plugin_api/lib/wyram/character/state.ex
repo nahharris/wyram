@@ -5,6 +5,7 @@ defmodule Wyram.Character.State do
     Body,
     Contact,
     Definition,
+    Immersion,
     Plain,
     Runner
   }
@@ -61,7 +62,8 @@ defmodule Wyram.Character.State do
           epoch: non_neg_integer()
         }
   @type query :: {vector(), vector(), number(), number()}
-  @type result :: {vector(), {boolean(), boolean(), boolean()}, boolean()}
+  @type result ::
+          {vector(), {boolean(), boolean(), boolean()}, boolean()} | {result(), Immersion.t()}
   @doc "A creature made of a body and abilities, in the order in which they run."
   @spec new(Body.t(), [Wyram.Ability.settings()], vector()) :: t()
   def new(%Body{} = body, abilities, position) do

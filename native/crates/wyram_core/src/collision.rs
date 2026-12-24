@@ -38,12 +38,17 @@ impl<'a> PackedWorld<'a> {
         self
     }
 
-    fn solid(&self, cell: [i32; 3]) -> Option<bool> {
+    /// The block in a cell, or nothing where terrain is missing.
+    pub(crate) fn block(&self, cell: [i32; 3]) -> Option<u16> {
         let key = cell.map(|v| v.div_euclid(16));
         let bytes = self.chunks.get(&key)?;
         let [x, y, z] = cell.map(|v| v.rem_euclid(16) as usize);
         let index = ((y * 16 + z) * 16 + x) * 2;
-        let id = u16::from_le_bytes([bytes[index], bytes[index + 1]]);
+        Some(u16::from_le_bytes([bytes[index], bytes[index + 1]]))
+    }
+
+    fn solid(&self, cell: [i32; 3]) -> Option<bool> {
+        let id = self.block(cell)?;
         Some(id != 0 && !self.noncolliding.contains(&id))
     }
 
