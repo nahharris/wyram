@@ -1,11 +1,12 @@
 //! Turns the columns of a distant tile into quads.
 use std::collections::BTreeMap;
+use std::ops::RangeInclusive;
 
 use wyram_core::CHUNK_SIDE;
 use wyram_core::worldgen::{TILE_CELLS, TileColumns};
 
 use super::ground::{self, Heights};
-use super::place::TileKey;
+use super::place::{TileKey, bit, span, within};
 use crate::chunk_mesh::FACES;
 use crate::paint::Paint;
 use crate::world::{Descriptors, Vertex};
@@ -21,6 +22,9 @@ pub struct TileMesh {
     /// Lowest and highest point of the mesh.
     pub low: f32,
     pub high: f32,
+    /// For each chunk column under the tile, in rows along X, the marks of the layers that
+    /// hold a block behind one of its faces. See `place::bit`.
+    pub faces: Vec<u128>,
 }
 
 const UP: usize = 2;
@@ -113,6 +117,7 @@ pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> Til
         } else {
             Vec::new()
         },
+        faces: vec![0; (key[0] * key[0] * 4) as usize],
         ..TileMesh::default()
     };
     let mut add = |face: usize, id: u16, base: [f32; 3], extent: [f32; 3]| {
@@ -124,6 +129,13 @@ pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> Til
         });
         mesh.low = mesh.low.min(base[1]);
         mesh.high = mesh.high.max(base[1] + extent[1]);
+        let [across, layers, along] = [0, 1, 2].map(|axis| chunks(&quad, face, axis));
+        let layers = layers.fold(0, |marks, layer| marks | bit(layer));
+        for z in along.filter(|z| span(key[0], key[2]).contains(z)) {
+            for x in across.clone().filter(|x| span(key[0], key[1]).contains(x)) {
+                mesh.faces[within(key, [x, z])] |= layers;
+            }
+        }
         if liquid {
             mesh.liquid.push(quad);
         } else {
@@ -183,6 +195,19 @@ pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> Til
         }
     }
     mesh
+}
+
+/// Chunks along one axis that hold the blocks behind a face, as `coverage.wgsl` finds them.
+/// Its edges count too, although hardly any pixel lies on them.
+fn chunks(quad: &Quad, face: usize, axis: usize) -> RangeInclusive<i32> {
+    let behind = if axis == face / 2 {
+        (face % 2) as f32 - 0.5
+    } else {
+        0.0
+    };
+    let chunk = |at: f32| ((at + behind) / CHUNK_SIDE as f32).floor() as i32;
+    let at = || quad.iter().map(|vertex| vertex.position[axis]);
+    chunk(at().fold(f32::MAX, f32::min))..=chunk(at().fold(f32::MIN, f32::max))
 }
 
 /// Cells between the places where finer terrain may meet this ring: single chunk

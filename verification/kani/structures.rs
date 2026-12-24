@@ -1,0 +1,171 @@
+//! One population in one cell. The query can see any subset of its attempts.
+//! The attempt number names the entire (position, site, structure) record.
+//! Noise gives the pose hash. Biome, density and terrain decide suitability.
+use super::*;
+
+#[kani::proof]
+#[kani::unwind(33)]
+fn one_winner_per_cell() {
+    let search: bool = kani::any();
+    let visible: u32 = kani::any();
+    let suitable = kani::any::<u32>() & if search { u32::MAX } else { 1 };
+    let hashes: [u64; 32] = kani::any();
+    let calls = std::cell::Cell::new(0);
+    let chosen = winner(
+        search,
+        |i| ([i, !i], hashes[i as usize]),
+        |[i, _]| visible & (1 << i) != 0,
+        |[i, z], hash| {
+            assert!(i == calls.get() && z == !i && hash == hashes[i as usize]);
+            calls.set(i + 1);
+            (suitable & (1 << i) != 0).then_some(i)
+        },
+    );
+    let first = suitable.trailing_zeros();
+    let expected = if first < 32 && visible & (1 << first) != 0 {
+        Some((first as i32, hashes[first as usize]))
+    } else {
+        None
+    };
+    kani::cover!(
+        search && suitable == 3 && visible == 2,
+        "earlier winner outside"
+    );
+    kani::cover!(
+        first == 31 && chosen.is_some(),
+        "last attempt reaches query"
+    );
+    kani::cover!(!search && chosen.is_some(), "single attempt");
+    if calls.get() == 0 {
+        assert!(
+            visible & if search { u32::MAX } else { 1 } == 0,
+            "skipped a reachable cell"
+        );
+    }
+    assert!(chosen == expected, "query changed the winning site or pose");
+}
+
+fn coordinate() -> i32 {
+    let v = kani::any();
+    kani::assume((-1_010_000..=1_010_000).contains(&v));
+    v
+}
+
+#[kani::proof]
+fn a_reachable_anchor_passes_clipping() {
+    let min = [coordinate(), coordinate()];
+    let max = [coordinate(), coordinate()];
+    let anchor = [coordinate(), coordinate()];
+    let m = kani::any::<i32>();
+    kani::assume((0..=257).contains(&m));
+    for i in 0..2 {
+        let at = coordinate();
+        kani::assume(min[i] <= at && at <= max[i] && (at - anchor[i]).abs() <= m);
+    }
+    kani::cover!(anchor[0] < min[0] && anchor[1] > max[1]);
+    assert!(near(anchor, min, max, m), "reachable anchor clipped");
+}
+
+/// One axis. Floor division by positive spacing is monotone. If a cell
+/// were omitted, some boundary would separate the anchor from the range.
+/// Check every possible boundary, even those on irregular grids.
+#[kani::proof]
+fn a_reachable_cell_is_searched() {
+    let (lo, hi, at) = (coordinate(), coordinate(), coordinate());
+    let boundary = kani::any::<i32>();
+    let index = |v: i32| i32::from(v >= boundary);
+    let m = kani::any::<i32>();
+    kani::assume((0..=257).contains(&m));
+    kani::assume(lo <= hi && lo <= at + m && hi >= at - m);
+    kani::cover!(at < 0 && hi < at);
+    assert!(cells(lo, hi, m, index).contains(&index(at)));
+}
+
+// Validated reach is 256 including radii. Allow a whole extra block in either
+// direction on each axis after scaling and rotation, even at the four corners.
+fn displacement() -> f64 {
+    let v = kani::any();
+    kani::assume((-257.0..=257.0).contains(&v));
+    v
+}
+
+#[kani::proof]
+fn ground_grid_covers_rounded_endpoints() {
+    let (dx, dz) = (displacement(), displacement());
+    Ground::corners(dx, dz, |i, j| {
+        assert!(i < GRID && j < GRID, "ground sample outside grid");
+        0.0
+    });
+    kani::cover!(dx > 256.0 && dz < -256.0, "rounding beyond both ends");
+}
+
+#[kani::proof]
+fn ground_cache_returns_the_same_corner() {
+    let terrain: i16 = kani::any();
+    let mut slot = if kani::any() { terrain } else { i16::MIN };
+    let a = Ground::cached(&mut slot, || terrain);
+    let b = Ground::cached(&mut slot, || terrain);
+    assert!(slot == terrain && a == f64::from(terrain) && a.to_bits() == b.to_bits());
+}
+
+#[kani::proof]
+fn ground_shared_joints_use_identical_heights() {
+    let (dx, dz) = (displacement(), displacement());
+    let heights: [i16; 4] = kani::any();
+    // Arbitrary previously sampled subset of these same four corners.
+    let mask: u8 = kani::any();
+    let read = |cached: u8| {
+        let mut n = 0;
+        let mut addresses = [[0; 2]; 4];
+        let (weights, samples) = Ground::corners(dx, dz, |i, j| {
+            addresses[n] = [i, j];
+            let value = heights[n];
+            let mut slot = if cached & (1 << n) == 0 {
+                i16::MIN
+            } else {
+                value
+            };
+            n += 1;
+            Ground::cached(&mut slot, || value)
+        });
+        assert!(n == 4);
+        // Identical coordinates and bit-identical operands for the two
+        // rows and final interpolation, including either sign of zero.
+        (
+            addresses,
+            weights.map(f64::to_bits),
+            samples.map(f64::to_bits),
+        )
+    };
+    kani::cover!(dx == 256.0 && dz == -256.0 && mask == 5);
+    assert!(read(mask) == read(15), "joint changed after caching");
+}
+
+/// Slice through an unobstructed upright on a block center. A radius of zero
+/// leaves the sample entirely dependent on the widening in add_column.
+/// Check the span handed to Runs::change and its predicate at this slice.
+#[kani::proof]
+fn distant_upright_survives_the_corner() {
+    let upright = Placed {
+        from: [0.5, -7.5, 0.5],
+        along: [0.0, 16.0, 0.0],
+        length_squared: 256.0,
+        radius: [0.0; 2],
+        block: 7,
+        bounds: Bounds {
+            low: [0.5, -7.5, 0.5],
+            high: [0.5, 8.5, 0.5],
+        },
+    };
+    let (x, z) = (i32::from(kani::any::<i8>()), i32::from(kani::any::<i8>()));
+    let cell = i32::from(kani::any::<u8>());
+    kani::assume(matches!(cell, 2 | 4 | 8 | 16));
+    kani::assume((-cell / 2..=cell / 2).contains(&x) && (-cell / 2..=cell / 2).contains(&z));
+    kani::cover!(cell == 16 && x == 8 && z == 8);
+    kani::cover!(cell == 2 && x == 1 && z == 1);
+    let (lo, hi, grow) = upright
+        .span(x, z, -1, minimum_radius(cell))
+        .expect("upright clipped");
+    assert!(lo <= 0 && 0 <= hi);
+    assert!(upright.reaches([x, 0, z], grow), "thin upright vanished");
+}

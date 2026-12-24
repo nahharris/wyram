@@ -706,6 +706,7 @@ impl Graphics {
                 &mut stats,
             );
             self.light.set_depths(distant.depths());
+            self.light.set_free(distant.free());
             released.into_iter().for_each(|key| self.remove_mesh(key));
             if changed {
                 self.light.changed();
@@ -810,10 +811,17 @@ impl Graphics {
             pass.set_bind_group(0, &self.camera_group, &[]);
             pass.set_bind_group(1, &self.painter.group, &[]);
             pass.set_bind_group(2, &self.light.group, &[]);
-            for (key, (buffer, count)) in &self.meshes {
-                if self.culling && !frustum.intersects_chunk(*key) {
-                    continue;
-                }
+            let in_sight = self
+                .meshes
+                .iter()
+                .filter(|(key, _)| !self.culling || frustum.intersects_chunk(**key))
+                .map(|(key, mesh)| {
+                    let low = key.map(|chunk| chunk as f32 * 16.0);
+                    let high = low.map(|v| v + 16.0);
+                    (frustum::distance_squared(position, low, high), mesh)
+                })
+                .collect();
+            for (buffer, count) in frustum::nearest_first(in_sight) {
                 pass.set_vertex_buffer(0, buffer.slice(..));
                 pass.draw(0..*count, 0..1);
                 stats.opaque_draws += 1;
@@ -824,7 +832,7 @@ impl Graphics {
                 pass.draw(0..seen as u32, 0..1);
             }
             if let Some(distant) = &self.distant {
-                distant.draw(&mut pass, &frustum, &mut stats);
+                distant.draw(&mut pass, (&frustum, position), &mut stats);
                 pass.set_bind_group(0, &self.camera_group, &[]);
             }
             pass.set_pipeline(&self.backdrop);
@@ -970,6 +978,8 @@ impl Game {
                     graphics
                         .painter
                         .set(&graphics.device, &graphics.queue, &palette);
+                    // Until the new world tells its heights, the light takes no shortcut.
+                    graphics.light.set_free([f32::MAX, 0.0]);
                     graphics.distant = distant::Distant::new(
                         &graphics.device,
                         film::FORMAT,
