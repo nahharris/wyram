@@ -129,6 +129,43 @@ fn a_ray_meets_the_first_block_that_exact_geometry_finds() {
     assert!((2_000..11_000).contains(&met), "{met} blocks met");
 }
 
+/// Lines that end within a few floats of the side of a block. Rounding decides whether they meet it,
+/// and then the ray ends exactly at that side, which can lie a trace past the end of the line.
+#[test]
+fn a_ray_ends_no_further_than_rounding_past_its_line() {
+    let mut luck = Luck(3);
+    let (mut met, mut past) = (0, 0.0_f64);
+    for round in 0..200_000 {
+        let base = [0., LIMIT - 20., 20. - LIMIT][round % 3];
+        // Counted from zero, so that the finest floats come up too.
+        let from = [0; 3].map(|_| base + [4., -4.][luck.next(2) as usize] * luck.between(0., 1.));
+        let axis = round % 7 % 3;
+        let side = from[axis].floor() + luck.next(12) as f64 - 5.;
+        let mut by = [0; 3].map(|_| luck.between(-7., 7.));
+        by[axis] = side - from[axis];
+        for _ in 0..luck.next(4) {
+            by[axis] = if round % 2 == 0 {
+                by[axis].next_up()
+            } else {
+                by[axis].next_down()
+            };
+        }
+        let ray = ray(from, by, |cell| {
+            Some(u16::from(
+                cell[axis] == side as i32 - i32::from(by[axis] < 0.),
+            ))
+        });
+        met += usize::from(ray.hit.is_some());
+        for i in 0..3 {
+            let end = from[i] + by[i];
+            let (low, high) = (from[i].min(end), from[i].max(end));
+            past = past.max(low - ray.position[i]).max(ray.position[i] - high);
+        }
+    }
+    assert!((20_000..180_000).contains(&met), "{met} blocks met");
+    assert!(0. < past && past < 1e-9, "{past} blocks past the end");
+}
+
 #[test]
 fn a_body_never_enters_a_block_and_tells_the_truth_about_what_stopped_it() {
     let mut luck = Luck(5);
