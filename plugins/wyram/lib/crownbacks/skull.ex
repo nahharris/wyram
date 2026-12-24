@@ -4,7 +4,8 @@ defmodule Wyram.Crownbacks.Skull do
 
   def bones(body, at) do
     {depth, width} = body.skull
-    p = fn {x, y, z} -> at.({x * width / 20, y * width / 20, z * depth / 24}) end
+    # Tip the muzzle toward the ground while leaving the orbit above the cheek.
+    p = fn {x, y, z} -> at.({x * width / 20, y * width / 20 + z * 0.085, z * depth / 24}) end
 
     # Bore through the face before adding the rims, teeth and jaw.
     [
@@ -36,26 +37,27 @@ defmodule Wyram.Crownbacks.Skull do
     [
       cut(p.({s * 12, 1.6, -8.3}), p.({s * 3.8, 1.1, -8.3}), {3.1, 2.55}),
       cut(p.({s * 3.1, -1.7, -25}), p.({s * 3, 0, -11.5}), {2.4, 2}),
-      cut(p.({s * 9, -4.8, -9}), p.({s * 2, -4.8, -16}), 1.75)
+      cut(p.({s * 7, -4.9, -8}), p.({s * 4.5, -5.1, -17.5}), 1.94),
+      cut(p.({s * 7, -1.1, -22}), p.({s * 3.1, -1.7, -20.5}), 1.42)
     ]
   end
 
   defp jaw(p, s, length) do
     [
       chain([
-        {p.({s * 6, -1, -3}), 1.65},
-        {p.({s * 6.3, -5.6, -4.4}), 2.45},
-        {p.({s * 4.7, -6.5, -13}), 1.42},
-        {p.({s * 2.1, -6.3, -length}), 1.65},
-        {p.({0, -6, -length - 0.5}), 1.55}
+        {p.({s * 6.5, -1, -3}), 1.95},
+        {p.({s * 6.7, -6.0, -4.1}), 2.65},
+        {p.({s * 5.1, -7.9, -13}), 1.55},
+        {p.({s * 2.7, -7, -length}), 1.55},
+        {p.({0, -6.7, -length - 0.5}), 1.55}
       ]),
       for i <- 0..6 do
         t = i / 6
 
         beam(
-          p.({s * (5.6 - 1.3 * t), -3.6, -8 - i * 1.35}),
-          p.({s * (5.6 - 1.3 * t), -4.85, -8.2 - i * 1.35}),
-          {0.69, 0.57}
+          p.({s * (6.8 - 2.3 * t), -2.85, -8 - i * 1.6}),
+          p.({s * (6.3 - 2.3 * t), -6.3, -8.2 - i * 1.6}),
+          {0.62, 0.56}
         )
       end
     ]

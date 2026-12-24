@@ -18,7 +18,7 @@ defmodule Wyram.Crownbacks.Pose do
         start,
         fn t ->
           turn = if pose == :curled, do: -1.57 * t, else: -0.24 * t
-          {turn, (height - 7.4) * (0.78 + 0.44 * t), roll * (1 - 0.26 * t)}
+          {turn, (height - 9.2) * (0.78 + 0.44 * t), roll * (1 - 0.26 * t)}
         end,
         -1
       )
