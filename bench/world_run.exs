@@ -51,6 +51,7 @@ defmodule Wyram.Bench.WorldRun do
     %{
       seed: @seed,
       place: [x, z],
+      away: Tuple.to_list(@away),
       start: @start,
       climb: @climb,
       sideways: @sideways,
