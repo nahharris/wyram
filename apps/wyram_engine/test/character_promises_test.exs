@@ -307,16 +307,7 @@ defmodule Wyram.Engine.CharacterPromisesTest do
         data =
           for by <- 0..15, bz <- 0..15, bx <- 0..15, into: <<>> do
             {gx, gy, gz} = {x * 16 + bx, y * 16 + by, z * 16 + bz}
-            high = height(gx, gz)
-
-            block =
-              cond do
-                gy >= high -> 0
-                gy == high - 1 and high in [0, 2] -> top
-                true -> @stone
-              end
-
-            <<block::little-16>>
+            <<block(gy, height(gx, gz), top)::little-16>>
           end
 
         {{x, y, z}, data}
@@ -325,6 +316,10 @@ defmodule Wyram.Engine.CharacterPromisesTest do
     surfaces = surfaces()
     &Native.sweep_bodies(chunks, &1, [], surfaces)
   end
+
+  defp block(y, high, _top) when y >= high, do: 0
+  defp block(y, high, top) when y == high - 1 and high in [0, 2], do: top
+  defp block(_y, _high, _top), do: @stone
 
   defp surfaces do
     {:ok, bouncy} = Providers.Surface.lower(%Surface{bounciness: %{top: 0.8}}, %{})
