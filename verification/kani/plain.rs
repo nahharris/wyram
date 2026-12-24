@@ -498,17 +498,19 @@ fn is_clear(column: &Column, [min, max]: [[i32; 3]; 2], near: i32) -> bool {
 }
 
 /// What `rock_away_from_openings_and_carvers_is_closed` shows, and nothing else.
-fn known_opened(_: &Generator, p: [i32; 3], surface: i32, _: &Column) -> bool {
+fn known_opened(_: &Generator, p: [i32; 3], surface: i32, column: &Column) -> bool {
     let [min, max] = GHOST.chunk.get();
     let (top, near, may_carve) = GHOST.carving.get();
     let (low, high) = (min[1] - near, max[1] + near);
     let beside = min[0] <= p[0] && p[0] <= max[0] && min[2] <= p[2] && p[2] <= max[2];
     let inside = beside && low <= p[1] && p[1] <= high;
-    let closed = GHOST.clear.get() && !may_carve && inside && surface <= top;
+    let clear = GHOST.clear.get() || p[1] > column.height;
+    let closed = clear && !may_carve && inside && surface <= top;
     !closed && kani::any()
 }
 
-/// Where no opening reaches and no carver may open anything, the rock is whole.
+/// Where no opening reaches and no carver may open anything, the rock is whole. The same
+/// goes for an island close above an opening, as openings end with the ground.
 #[kani::proof]
 #[kani::unwind(8)]
 #[kani::stub(Generator::carved, known_carved)]
@@ -521,15 +523,20 @@ fn rock_away_from_openings_and_carvers_is_closed() {
     let (near, top, surface): (i32, i32, i32) = kani::any();
     kani::assume(near >= 0 && near <= 4 && surface <= top);
     GHOST.carving.set((top, near, false));
-    let mut column = sampled(0);
-    let opening = || [any_height(), any_height()];
+    let mut column = whole_ground(any_height());
+    let height = column.height;
+    let opening = || {
+        let [low, high] = [any_height(), any_height()];
+        kani::assume(high <= height);
+        [low, high]
+    };
     column.openings = vec![opening(), opening(), opening()];
     let p: [i32; 3] = kani::any();
     kani::assume((0..3).all(|i| {
         let reach = if i == 1 { near } else { 0 };
         min[i] - reach <= p[i] && p[i] <= max[i] + reach
     }));
-    if is_clear(&column, [min, max], near) {
+    if is_clear(&column, [min, max], near) || p[1] > height {
         kani::cover!(column.is_floor(p[1]), "the floor of a room");
         assert!(!g.opened(p, surface, &column), "an opening is missed");
     }
@@ -537,7 +544,7 @@ fn rock_away_from_openings_and_carvers_is_closed() {
 }
 
 /// A column of nothing but ground.
-fn sampled(height: i32) -> Column {
+fn whole_ground(height: i32) -> Column {
     Column {
         height,
         exposed: false,
