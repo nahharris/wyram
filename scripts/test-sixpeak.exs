@@ -31,6 +31,17 @@ surveys =
     true = length(Enum.uniq(choices)) == 3 * per_breed
     grazer = %{remains | alternatives: Enum.take(remains.alternatives, per_breed - 1)}
     true = Structure.reach(remains) == Structure.reach(grazer)
+
+    # A wider slope sample could move a winner even with the same salt.
+    original =
+      for biome <- biomes do
+        structures = for site <- biome.structures, do: %{grazer | preference: site.preference}
+        %{biome | structures: structures}
+      end
+
+    {:ok, before} =
+      WorldGenerator.compile(%{config | biomes: original}, context.seed, nil, blocks)
+
     true = Structure.reach(remains) <= 256
     true = if salt == 500, do: remains.wear > 0, else: remains.wear == 0
     id = Map.fetch!(blocks, name)
@@ -40,6 +51,10 @@ surveys =
       for x <- -extent..(extent - 1)//16_384, z <- -extent..(extent - 1)//16_384, reduce: [] do
         acc ->
           {:ok, found} = Native.structure_anchors(one.resource, {x, z}, {x + 16_383, z + 16_383})
+
+          {:ok, ^found} =
+            Native.structure_anchors(before.resource, {x, z}, {x + 16_383, z + 16_383})
+
           found ++ acc
       end
 

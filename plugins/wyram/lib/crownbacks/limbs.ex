@@ -13,14 +13,9 @@ defmodule Wyram.Crownbacks.Limbs do
   end
 
   def arm(body) do
-    at = frame({0, 0, 0}, 0, 0)
-    # Rest the arm on its side, with the elbow and the claw beds exposed.
-    leg({0, 6.5, 2}, at, body.foreleg, body, :furrow, 1, 1)
-    |> List.flatten()
-    |> Enum.map(fn part ->
-      lay = fn {x, y, z} -> {y - 2.8, x + 0.4, z + 1} end
-      %{part | from: lay.(part.from), to: lay.(part.to)}
-    end)
+    # The shoulder and wrist have both settled into the sand. Turn the
+    # elbow out along the ground, with the claws still pointing down.
+    leg({-4, 0.4, 5}, frame({0, 0, 0}, 0, 0), body.foreleg, body, :arm, 1, 1)
   end
 
   defp shoulder(:sixpeak), do: {{10.6, -10, -1.8}, {7, 3, 9}, {8, 1, 11}, {6, 5, 5}}
@@ -73,6 +68,9 @@ defmodule Wyram.Crownbacks.Limbs do
 
     {down, reach} =
       cond do
+        pose == :arm ->
+          {flat, 6.0}
+
         laid ->
           drop = elem(socket, 1) - 1.35
           spread = if body.breed == :windcomb, do: 0.9 * upper + s * 2, else: 2.5 + s
@@ -104,7 +102,7 @@ defmodule Wyram.Crownbacks.Limbs do
     wrist = add(socket, mul(unit(target), d))
     # Place the paired shaft across the bend, leaving room at the elbow.
     out = if laid, do: flat, else: out
-    side = mul(out, 1.12)
+    side = if pose == :arm, do: {0, 1.12, 0}, else: mul(out, 1.12)
     second = add(wrist, side)
     elbow = add(second, mul(unit(sub(hinge, wrist)), partner))
 

@@ -24,9 +24,7 @@ defmodule Wyram.Crownbacks.Axial do
   end
 
   def neck(body, which) do
-    joints = Wyram.Crownbacks.Pose.lay(body, :stretch).neck
-    selected = if which == :single, do: [Enum.at(joints, 3)], else: joints
-    lengths = Enum.map(selected, &length_of(&1.step))
+    lengths = if which == :single, do: [Enum.at(body.neck, 3)], else: body.neck
 
     {bones, _} =
       Enum.map_reduce(lengths, -Enum.sum(lengths) / 2, fn span, z ->
@@ -37,27 +35,41 @@ defmodule Wyram.Crownbacks.Axial do
     bones
   end
 
-  defp cervical(%{breed: :windcomb}, j), do: flared(j.at, length_of(j.step))
+  defp cervical(%{breed: :windcomb}, j) do
+    # Pitch the rings with the joint so their openings face one another.
+    {_, rise, _} = j.step
+    length = length_of(j.step)
+    sin = rise / length
+    cos = :math.sqrt(1 - sin * sin)
+    flared(fn {x, y, z} -> j.at.({x, y * cos + z * sin, z * cos - y * sin}) end, length)
+  end
+
   defp cervical(%{breed: :furrowhorn}, j), do: vertebra(j, 2, 1.65)
   defp cervical(_, j), do: vertebra(j, 2.25, 3)
 
   # A low solid body below the arch, unequal swept flares and a continuous
   # passage three percent of standing length across.
   defp flared(at, span) do
-    half = span * 0.49
+    half = max(0.1, span / 2 - 1.12)
+
+    ring = fn i, radius, z ->
+      angle = i * :math.pi() / 4
+      at.({radius * :math.sin(angle), 0.8 + radius * :math.cos(angle), z})
+    end
 
     [
-      beam(at.({0, -0.9, -half}), at.({0, -0.9, half}), {2.7, 2.3}),
-      beam(at.({0, 1.5, -half}), at.({0, 1.5, half}), {2.4, 2.25}),
       for s <- [-1, 1] do
         z = s * half
 
         [
-          beam(at.({0, 0.3, z * 0.75}), at.({0, 0.3, z}), {2.65, 3.2}),
-          beam(at.({s * 1.5, 0.4, 0}), at.({s * (4.2 + s * 0.65), 1.4, half}), {1.45, 0.75})
+          chain(for i <- 0..8, do: {ring.(i, 2.65, z), 1.0}),
+          beam(at.({s * 1.9, 0.5, -half}), at.({s * (4.55 + s * 0.65), 1.7, half}), {1.25, 0.77})
         ]
       end,
-      cut(at.({0, 1, -half - 3}), at.({0, 1, half + 3}), 1.5)
+      for i <- 0..7 do
+        beam(ring.(i, 2.1, -half), ring.(i, 2.1, half), if(i == 4, do: 1.45, else: 0.86))
+      end,
+      cut(at.({0, 0.8, -span / 2}), at.({0, 0.8, span / 2}), 1.5)
     ]
   end
 
