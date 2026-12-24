@@ -837,13 +837,13 @@ impl Figure<'_> {
         let mut ground = self.body.leg_length() * 0.45;
         for side in 0..2 {
             let angles = if side == lead {
-                [1.42, 1.3 + rough, 1.15 + 2. * rough]
+                [1.6, 1.4 + rough, 1.15 + 2. * rough]
             } else {
-                if let Some(leg) = &self.body.legs[side] {
-                    ground = leg.upper.length() * 1.3_f32.cos() + leg.shin;
-                }
                 [1.3, -1.4, -2.4]
             };
+            if let Some(leg) = &self.body.legs[side] {
+                ground = ground.max(leg.drop(angles));
+            }
             self.leg(side, angles.map(|angle| hips * pitch(angle)));
         }
         let chest = right(self.moment.bearing.legs * CHEST);

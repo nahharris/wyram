@@ -43,7 +43,9 @@ moves = [
   {"sneak-crawl", [ground], [{%{go | sneaking: true}, 20}], [{%{go | crawling: true}, 24}]},
   {"wall-slide", wall.(6), [{%{go | jump: true}, 28}], [{%{go | sneaking: true}, 24}]},
   {"wall-slide-side", wall.(6), [{%{right | yaw: -1.57, jump: true}, 28}],
-   [{%{right | yaw: -1.57, sneaking: true}, 24}]}
+   [{%{right | yaw: -1.57, sneaking: true}, 24}]},
+  {"heavy-landing", [ground], [{go, 36}], [{go, 14}, {look, 26}]},
+  {"rolling-landing", [ground], [{go, 36}], [{go, 5}, {%{go | rolling: true}, 40}]}
 ]
 
 terrain = fn boxes ->
@@ -76,10 +78,16 @@ end
 
 lines =
   Enum.map_join(moves, ",\n", fn {name, boxes, before, shown} ->
-    # A run up starts further away.
+    # A run up starts further away, and a long fall high up.
     from = if String.contains?(name, "over"), do: 0.9, else: 0.5
+    high = if String.contains?(name, "landing"), do: 11.0, else: 0.0
     world = terrain.(boxes)
-    start = %{State.new(%{player | position: {0.5, 0.0, from}, pitch: 0.0}) | grounded: true}
+
+    start = %{
+      State.new(%{player | position: {0.5, high, from}, pitch: 0.0})
+      | grounded: high == 0.0
+    }
+
     start = List.last(steps.(start, before, world))
 
     snapshots =
