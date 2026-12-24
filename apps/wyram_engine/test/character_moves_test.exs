@@ -59,17 +59,20 @@ defmodule Wyram.Engine.CharacterMovesTest do
     assert %{action: nil, grounded: false} = run(rolling, roll, gone, 1)
   end
 
-  test "a slide needs its ability, and keeps running speed until its time is up" do
+  test "a slide needs its ability, and lasts until its speed runs out" do
     run = %{Input.idle() | right: 1.0, running: true}
     slide = %{run | sneaking: true}
 
-    slider = run(creature([%Sneak{}, %Walk{}, %Slide{duration: 0.4}]), run, ground(), 20)
-    sliding = run(slider, slide, ground(), 10)
+    # From 9 to 3 blocks/s takes 0.6 seconds.
+    abilities = [%Sneak{}, %Walk{}, %Slide{friction: 10.0, exit_speed: 3.0}]
+    slider = run(creature(abilities, {-12.5, 0.0, 0.5}), run, ground(), 40)
+    sliding = run(slider, slide, ground(), 14)
     assert %{mode: :slide, posture: :crouch, action: %{kind: :slide}} = sliding
     assert elem(sliding.velocity, 0) > 6.0
-    assert %{action: nil} = run(sliding, slide, ground(), 11)
+    assert %{action: %{kind: :slide}} = run(sliding, slide, ground(), 15)
+    assert %{action: nil} = run(sliding, slide, ground(), 17)
 
-    other = run(creature([%Sneak{}, %Walk{}]), run, ground(), 20)
+    other = run(creature([%Sneak{}, %Walk{}]), run, ground(), 40)
     assert %{mode: :sneak, action: nil} = run(other, slide, ground(), 1)
   end
 
@@ -99,7 +102,7 @@ defmodule Wyram.Engine.CharacterMovesTest do
     assert elem(rolled.position, 0) > 3.0 and elem(rolled.position, 0) < 3.28
 
     run = %{Input.idle() | right: 1.0, running: true}
-    fast = run(creature([%Walk{}, %Slide{}], {-1.5, 0.0, 0.5}), run, ledge, 16)
+    fast = run(creature([%Walk{}, %Slide{}], {-4.5, 0.0, 0.5}), run, ledge, 40)
     slid = trace(fast, %{run | sneaking: true}, ledge, 40)
     stopped = Enum.find(slid, &(&1.action == nil))
     assert stopped.grounded

@@ -108,13 +108,13 @@ defmodule Wyram.Character.StateTest do
   defp roof(queries), do: answer(queries, fn y, dy -> {min(0.1, y + dy), y + dy > 0.1} end)
 
   defp missing(queries),
-    do: {:ok, Enum.map(queries, &{elem(&1, 0), {false, false, false}, true})}
+    do: {:ok, Enum.map(queries, &{elem(&1, 0), {false, false, false}, true, {nil, nil, nil}})}
 
   defp answer(queries, vertical) do
     {:ok,
      Enum.map(queries, fn {{x, y, z}, {dx, dy, dz}, _, _} ->
        {y, blocked} = vertical.(y, dy)
-       {{x + dx, y, z + dz}, {false, blocked, false}, false}
+       {{x + dx, y, z + dz}, {false, blocked, false}, false, {nil, nil, nil}}
      end)}
   end
 end

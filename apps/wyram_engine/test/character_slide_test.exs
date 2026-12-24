@@ -78,7 +78,7 @@ defmodule Wyram.Engine.CharacterSlideTest do
     replays =
       for rate <- [30, 60, 144] do
         {body, _} =
-          Enum.reduce(0..rate, {initial, 0}, fn frame, {body, previous} ->
+          Enum.reduce(0..(2 * rate), {initial, 0}, fn frame, {body, previous} ->
             target = div(frame * 50, rate)
             {ticks(body, target - previous, input, collision), target}
           end)

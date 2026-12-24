@@ -409,7 +409,7 @@ defmodule Wyram.Engine.CharacterHangTest do
   # No step ends inside a block.
   defp assert_free(steps, terrain) do
     for body <- steps do
-      assert {:ok, [{_, {false, false, false}, false}]} =
+      assert {:ok, [{_, {false, false, false}, false, _}]} =
                terrain.([{body.position, {0.0, 0.0, 0.0}, body.radius, body.height}])
     end
   end

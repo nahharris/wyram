@@ -328,6 +328,8 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
            ["Wyram.Ability.Walk", "no setting :wlak_speed", ":walk_speed"]},
           {"walk_speed: 3.0", "walk_speed: 9.5",
            ["Wyram.Ability.Walk", "run_speed must be at least walk_speed"]},
+          {"%Wyram.Ability.Jump{}", "%Wyram.Ability.Slide{entry_speed: 2.0}",
+           ["Wyram.Ability.Slide", "entry_speed must be more than exit_speed"]},
           {"%Forest.Glide{}", "%Forest.Glide{fall_speed: \"slow\"}",
            ["Forest.Glide", "fall_speed must be a number from 0.1 to 25.0, got \"slow\""]},
           {"radius: 0.375", "radius: 9", ["Wyram.Character.Body", "radius must be a number"]},
@@ -456,6 +458,53 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
 
   defmodule Stray do
     use Wyram.Ability
+  end
+
+  test "each side of a block can have its own slipperiness, and templates share it" do
+    blocks = """
+    defblock Moss
+      defblock Glazed, template: true do
+        capability %Wyram.Capability.Surface{slipperiness: 0.75}
+      end
+      defblock Glass do
+        template Forest.Blocks.Glazed
+      end
+      defblock Tray do
+        template Forest.Blocks.Glazed
+        capability %Wyram.Capability.Surface{slipperiness: %{side: 0.5, north: 1, top: 0.25}},
+          override: true
+      end
+    """
+
+    artifact =
+      compile_plugin!(String.replace(content_source(), "defblock Moss, id: \"moss\"\n", blocks))
+
+    surfaces = Map.new(artifact.catalog.blocks, &{&1.id, &1.descriptor[:surface]})
+
+    # Only what an author sets is there. A block without it has full grip everywhere.
+    assert surfaces["forest:moss"] == nil
+
+    assert surfaces["forest:glass"].slipperiness ==
+             %{top: 0.75, bottom: 0.75, north: 0.75, south: 0.75, east: 0.75, west: 0.75}
+
+    # A single side wins over `side`, and a side without a value has full grip.
+    assert surfaces["forest:tray"].slipperiness ==
+             %{top: 0.25, bottom: 0.0, north: 1.0, south: 0.5, east: 0.5, west: 0.5}
+  end
+
+  test "mistakes in a surface name the field and what it takes" do
+    for {surface, message} <- [
+          {"slipperiness: 1.5", "slipperiness must be a number from 0.0 to 1.0, got 1.5"},
+          {"slipperiness: %{top: -0.1}",
+           "slipperiness: top must be a number from 0.0 to 1.0, got -0.1"},
+          {"slipperiness: %{left: 0.5}",
+           "slipperiness: unknown side :left; use top, bottom, side, north, south, east or west"},
+          {"slipperiness: nil", "slipperiness must be a number from 0.0 to 1.0, got nil"}
+        ] do
+      block = "defblock Moss do\n capability %Wyram.Capability.Surface{#{surface}}\n end\n"
+      source = String.replace(content_source(), "defblock Moss, id: \"moss\"\n", block)
+      assert {:error, [%{code: :invalid_surface, message: ^message}]} = compile_plugin(source)
+    end
   end
 
   test "an ability must come from the plugin, a direct dependency or Wyram" do

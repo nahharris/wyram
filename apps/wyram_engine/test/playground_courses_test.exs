@@ -1,23 +1,36 @@
 defmodule Wyram.Playground.CoursesTest do
   use ExUnit.Case, async: true
-  alias Wyram.Ability.Hang
+  alias Wyram.Ability.{Hang, Walk}
+  alias Wyram.Capability.Surface
   alias Wyram.Character.{Input, Step}
-  alias Wyram.Engine.Native
+  alias Wyram.Engine.{Native, Surfaces}
   alias Wyram.Playground
   alias Wyram.Playground.Course
+  alias Wyram.Plugin.Providers
   alias Wyram.TestCreature
 
-  test "a running jump crosses five blocks, and never seven" do
+  test "a running jump crosses five blocks, and seven only for a dwarf with a late press" do
     course = Playground.course("jump_gaps")
-
-    for width <- 2..5 do
-      assert elem(run_and_jump(course, width, 0.4).position, 1) == 0.0, "#{width} blocks"
-    end
-
+    # The dwarf of the Wyram plugin runs a little faster than the standard creature.
+    dwarf = %Walk{run_speed: 10.0, run_acceleration: 10.5}
     # The body leaves the edge at -0.28. A late press still counts nearly a block behind it.
-    for from <- [0.4, 0.0, -0.2, -0.5, -0.8, -1.1] do
-      assert elem(run_and_jump(course, 7, from).position, 1) == -2.0, "from #{from}"
+    on_ground = [0.4, 0.2, 0.0, -0.2]
+    late = [-0.5, -0.8, -1.1]
+
+    for {walk, too_short} <- [{%Walk{}, on_ground ++ late}, {dwarf, on_ground}] do
+      for width <- 2..5 do
+        landed = run_and_jump(course, width, 0.4, walk)
+        assert elem(landed.position, 1) == 0.0, "#{width} blocks at #{walk.run_speed}"
+      end
+
+      for from <- too_short do
+        landed = run_and_jump(course, 7, from, walk)
+        assert elem(landed.position, 1) == -2.0, "from #{from} at #{walk.run_speed}"
+      end
     end
+
+    # A good press takes the dwarf over six.
+    assert elem(run_and_jump(course, 6, 0.0, dwarf).position, 1) == 0.0
   end
 
   test "a full jump gets onto a wall of one block, and over two and three without a stop" do
@@ -92,6 +105,31 @@ defmodule Wyram.Playground.CoursesTest do
     assert from - to > 100
   end
 
+  test "the ice course has room to slide out, and an icy wall next to one that holds" do
+    course = Playground.course("ice")
+    collision = terrain(course, %{"wyram:ice" => 0.8})
+    run = %{Input.idle() | forward: 1.0, running: true}
+    on_ice = until(body(course, "lane"), run, collision, &(elem(&1.position, 2) < -1.0))
+    sliding = step(on_ice, %{run | sneaking: true}, collision)
+    assert sliding.action.kind == :slide
+    slid = until(sliding, %{run | sneaking: true}, collision, &(&1.action == nil))
+    assert elem(slid.position, 2) < -30 and elem(slid.position, 2) > -60
+
+    # Jump from the platform against the wall, and slide down.
+    [icy, stone] =
+      for top <- ["icy_top", "stone_top"] do
+        leap = %{Input.idle() | forward: 1.0, jump: true}
+        press = %{Input.idle() | forward: 1.0, sneaking: true}
+        jumping = until(body(course, top), leap, collision, &elem(&1.contact.blocked, 2))
+        on_wall = until(jumping, press, collision, &(&1.mode == :wall_slide))
+        down = until(on_wall, press, collision, & &1.grounded)
+        assert elem(down.position, 1) == 0.0
+        (down.sequence - on_wall.sequence) * 0.02
+      end
+
+    assert icy * 2 < stone
+  end
+
   test "stepping off a high platform falls its whole height" do
     course = Playground.course("platforms")
     collision = terrain(course)
@@ -109,16 +147,18 @@ defmodule Wyram.Playground.CoursesTest do
     do: Enum.reduce(1..ticks, body(course, start), fn _, body -> step(body, input, collision) end)
 
   defp top(collision, {x, y, z}) do
-    {:ok, [{{_, landed, _}, _, false}]} = collision.([{{x, y, z}, {0.0, -7.9, 0.0}, 0.28, 1.0}])
+    {:ok, [{{_, landed, _}, _, false, _}]} =
+      collision.([{{x, y, z}, {0.0, -7.9, 0.0}, 0.28, 1.0}])
+
     landed
   end
 
   # Runs forward, jumps past `from` over the gap at z = 0 and stops once on the other side.
-  defp run_and_jump(course, start, from) do
+  defp run_and_jump(course, start, from, walk) do
     collision = terrain(course)
     run = %{Input.idle() | forward: 1.0, running: true}
 
-    Enum.reduce(1..150, body(course, start), fn _, body ->
+    Enum.reduce(1..150, body(course, start, [walk]), fn _, body ->
       at = elem(body.position, 2)
 
       input =
@@ -132,9 +172,9 @@ defmodule Wyram.Playground.CoursesTest do
     end)
   end
 
-  defp body(course, start) do
+  defp body(course, start, with \\ []) do
     %{
-      TestCreature.new(Course.start(course, start), without: [Hang])
+      TestCreature.new(Course.start(course, start), without: [Hang], with: with)
       | grounded: true
     }
   end
@@ -144,8 +184,23 @@ defmodule Wyram.Playground.CoursesTest do
     bodies["player"]
   end
 
-  defp terrain(course) do
-    chunks = Course.terrain(course)
-    &Native.sweep_bodies(chunks, &1)
+  defp until(body, input, collision, done?) do
+    1..1000
+    |> Stream.scan(body, fn _, body -> step(body, input, collision) end)
+    |> Enum.find(done?)
+  end
+
+  # `slippery` names the blocks without full grip. The others are all alike.
+  defp terrain(course, slippery \\ %{}) do
+    handles = slippery |> Map.keys() |> Enum.with_index(2) |> Map.new()
+
+    blocks =
+      for {name, slipperiness} <- slippery do
+        {:ok, lowered} = Providers.Surface.lower(%Surface{slipperiness: slipperiness}, %{})
+        %{id: name, descriptor: lowered}
+      end
+
+    chunks = Course.terrain(course, &Map.get(handles, &1, 1))
+    &Native.sweep_bodies(chunks, &1, [], Surfaces.table(blocks, handles))
   end
 end

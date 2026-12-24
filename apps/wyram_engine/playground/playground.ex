@@ -18,7 +18,8 @@ defmodule Wyram.Playground do
     Courses.Walls,
     Courses.LowTunnels,
     Courses.Track,
-    Courses.Platforms
+    Courses.Platforms,
+    Courses.Ice
   ]
   @name "playground"
   @gap 6

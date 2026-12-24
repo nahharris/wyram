@@ -49,6 +49,36 @@ Issue #11 replaces client pose reports with bounded `input` packets carrying seq
 The default body uses feet coordinates, radius 0.28, height 1.8 and eye offset 1.62. Wyram overrides these with its dwarf body (see Blocks and design pixels below). Eye coordinates remain in control snapshots for compatibility. The native client reconciles epoch/sequence-tagged state and predicts at most 40 ms of approved velocity against its visual replica. It does not choose speed, gravity, jump eligibility or position from raw keys. Input is coalesced in one reserved outbound slot; 100 ms heartbeats keep it live, and the engine expires movement after 250 ms without accepted input. Teleports check clearance, reset motion/input and use a new epoch. Owner restarts also publish a new epoch so old snapshots and inputs cannot displace the reset body.
 
 The shared owner schedules one next tick and does not accumulate an unbounded catch-up debt. Under prolonged acquisition stalls, simulation slows rather than applying one giant displacement. ClientPort initial streaming is still synchronous and may delay intent forwarding; issue #4 tracks that performance boundary. This slice provides the collision/authority prerequisites for new traversal; reliable one-block jump acceptance remains separately tracked.
+### Running and momentum
+
+Walking is precise. Up to 5 blocks/second a creature starts at 40 blocks/s² and stops at 55, so building stays comfortable. Above that, running carries weight:
+
+- Running builds up to 10 blocks/second in about 0.6 seconds. Hold Ctrl, or tap W and hold it at the second press within 0.3 seconds, which lasts until W is released and leaves the hand free for Shift. Taps while sneaking do not count.
+- Letting go or pulling back brakes at 25 blocks/s². A full stop from a run takes about 0.3 seconds and less than two blocks.
+- A creature turns with 40 blocks/s² to the side, so faster means a wider curve. Up to 30 degrees away from its direction a turn costs nothing. A sharper one brakes as well. A quarter turn at full speed costs about a third of it, and going from W to W and D together costs nothing you notice.
+- Speed above 10 is extra. It comes from a fall, a slide and later a swing or a bounce. While you keep going, the ground takes away 8 blocks/s², so 20 blocks/second fade to a run in about 1.3 seconds.
+
+In the air, steering uses 12 blocks/s². It can cut an ordinary jump short. Above running speed it only turns the flight and never slows it down. Pressing Shift in the air costs no speed either.
+
+Speed ends at 30 blocks/second sideways and 40 falling. [flight-performance.md](flight-performance.md#world-loading-at-the-speed-caps) has the measurements behind these limits.
+
+All of this is one rule in `Wyram.Ability.Walk`. Everything the ground does to the speed goes through one step length there, so slippery ground scales all of it at once.
+
+### Slippery surfaces
+
+Each side of a block has a slipperiness from 0 to 1. Ordinary blocks have 0. What is left is the grip, and the ground works on the speed with only that part of its strength. [plugins.md](plugins.md#surfaces) shows how to give it to a block.
+
+Ice has 0.8, so a fifth of the grip is left:
+
+- Walking speed takes about 0.6 seconds to reach, and stopping from it takes about one block.
+- Stopping from a run takes nearly 9 blocks. Curves are wide.
+- A slide from a run goes about 40 blocks, five times as far as on stone.
+- Holding on to a wall of ice slows a fall to 10 blocks/second only, where stone gives 2.
+
+Jumping and steering in the air stay the same, so a jump is the way to turn or stop quickly. Top speeds don't change either.
+
+When a body touches several blocks at once, the one it covers the most of decides. You can place Ice, but no biome uses it.
+
 ### Sneaking
 
 Hold Left Shift to request crouching. Elixir selects the creature's own body height, eye height and sneak speed, which takes precedence over running. Shrinking keeps the feet anchored; expanding requires complete standing-body clearance. Releasing Shift under a ceiling retains crouching until standing fits. Grounded sneaking preserves support at cardinal and diagonal ledges; an intentional jump bypasses this protection. Collision, posture and support queries run in reusable batches for all characters. The default crouched height is one block, eye height 0.85 and speed 2 blocks/second.
@@ -64,7 +94,7 @@ Hold Space for a full jump, which rises 1.6 blocks. A short press gives a hop of
 
 A press up to 0.1 seconds after walking off an edge still jumps. One up to 0.1 seconds before landing jumps on landing, as a hop if Space is already released. Every jump needs its own press, so holding Space doesn't repeat it. A jump or the action of another ability, such as a climb, a wall slide or a flight, ends both chances, so they never add a second jump in the air.
 
-The height is a setting, and the takeoff speed follows from it and from the gravity of the body. A full jump at running speed covers about 5.4 blocks. Two-block walls can't be jumped, also not with a run-up or a late press. Swept ceiling hits cancel upward velocity. The public 20 ms timestep drives both integration and owner scheduling; render frequency does not select it. Collision-backed replays cover 30/60/144 Hz and skipped presentation frames. A stalled authority owner still slows simulation without accumulating catch-up debt.
+The height is a setting, and the takeoff speed follows from it and from the gravity of the body. A full jump at running speed covers about 6 blocks, and nearly 7 with a perfectly late press. Two-block walls can't be jumped, also not with a run-up or a late press. Swept ceiling hits cancel upward velocity. The public 20 ms timestep drives both integration and owner scheduling; render frequency does not select it. Collision-backed replays cover 30/60/144 Hz and skipped presentation frames. A stalled authority owner still slows simulation without accumulating catch-up debt.
 
 
 ### Ledge climbing
@@ -76,14 +106,16 @@ Release Space, request a lower posture, teleport, loss of landing support, block
 
 ### Floor sliding
 
-While running with Ctrl, press Shift to slide if grounded and already moving at least the ability's entry speed (default 6 blocks/second). Slide preserves the entry direction, shrinks to the approved crouched body, and decelerates with friction (default 10 blocks/second squared) for at most 0.6 seconds. Slow entry falls back to ordinary sneaking.
+While running, press Shift to slide if grounded and already moving at least the ability's entry speed (default 6 blocks/second). Slide preserves the entry direction, shrinks to the approved crouched body, and loses speed to friction (default 6 blocks/second squared, and less on [slippery ground](#slippery-surfaces)). It lasts until its speed has run out, at 2 blocks/second by default, and goes over into sneaking. So a faster slide goes further: about 8 blocks from a run and 33 from 20 blocks/second. Friction is lower than what running loses above its own speed, so sliding is the way to keep extra speed. Slow entry falls back to ordinary sneaking.
 
-Releasing Ctrl/Shift, jumping, crawling, climbing, wall contact, lost support, or unavailable terrain ends the slide. A slide stops at a ledge. On exit, standing still requires clearance; a low tunnel retains crouching. Holding the controls does not repeatedly restart the slide. Timers and displacement share authoritative fixed steps; presentation consumes the approved action independently.
+Running and holding Shift in the air slides out of the landing with the speed of the flight. A jump out of a slide takes its speed along.
+
+Letting go of running or Shift, jumping, crawling, climbing, wall contact, lost support, or unavailable terrain ends the slide. A slide stops at a ledge. On exit, standing still requires clearance; a low tunnel retains crouching. Holding the controls does not repeatedly restart the slide. Timers and displacement share authoritative fixed steps; presentation consumes the approved action independently.
 
 
 ### Wall sliding
 
-While descending, hold Shift and push a movement direction into a wall to cap fall speed (default 2 blocks/second). Every fixed step needs a new push into the wall; prior contact cannot keep the character attached to a removed wall. Steering away, releasing Shift, requesting another action, lost contact, landing and unavailable terrain end the state. Ascending contact does not activate it. Space does not introduce a wall jump. Presentation follows the approved action.
+While descending, hold Shift and push a movement direction into a wall to cap fall speed (default 2 blocks/second, and faster on a [slippery wall](#slippery-surfaces)). Every fixed step needs a new push into the wall; prior contact cannot keep the character attached to a removed wall. Steering away, releasing Shift, requesting another action, lost contact, landing and unavailable terrain end the state. Ascending contact does not activate it. Space does not introduce a wall jump. Presentation follows the approved action.
 
 
 ### Four-direction rolling
@@ -111,7 +143,7 @@ Press F5 to cycle first person, third person over the right shoulder and a front
 Movement remains relative to character facing. Both breaking and placement always cast from the character's head along character look, retaining the existing six-block reach; switching to an external view never moves that ray to the camera. In front view the character's forward direction points away from the camera. F5 ignores key repeats and does not change held gameplay intent. Mouse capture and Escape retain their existing behavior. Translation follows immediately; local eye-height changes ease briefly and collision retracts the camera.
 ### Playtest movement tuning
 
-Ground motion accelerates at 40 blocks/s² and brakes at 55 blocks/s²; airborne steering uses 12 blocks/s². Normal starts/stops take a few fixed steps, while focus/stale-input cancellation still stops safely. Entering sneak/crawl immediately caps speed to the safe posture limit; crawl is 0.65 blocks/s versus sneak 2.0. Physics body changes stay clearance-safe, while presentation can ease the visible eye/model transition.
+[Running and momentum](#running-and-momentum) describes speeding up, slowing down and turning. Normal starts/stops at walking speed take a few fixed steps, while focus/stale-input cancellation still stops safely. Entering sneak/crawl from a walk immediately caps speed to the safe posture limit, and a faster creature brakes to walking speed first; crawl is 0.65 blocks/s versus sneak 2.0. Physics body changes stay clearance-safe, while presentation can ease the visible eye/model transition.
 
 A full jump lasts 0.6 seconds and a hop 0.45 seconds, with a brief 80 ms landing transition at the end. Letting go of Space slows the way up with at most four times the normal gravity, so a hop ends smoothly. Snapshots expose the approved transition phase for presentation. Held Space can assist climbing two/three-block obstacles only after a grounded launch and current contact, with supported landing and complete swept clearance. Heights are capped relative to launch, so jumping does not grant a fourth block. Release, lower posture, missing terrain or lost support interrupt assistance.
 
