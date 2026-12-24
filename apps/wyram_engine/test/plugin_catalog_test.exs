@@ -88,6 +88,34 @@ defmodule Wyram.Engine.PluginCatalogTest do
     assert registry.player_profile == Config.new!(%{palette: palette("test_game")}).profile
   end
 
+  test "textures reach every state of a block, and plain blocks have none" do
+    pixels = :binary.copy(<<1, 2, 3>>, 64)
+    drawings = [{3, pixels}, {1, :binary.copy(<<9>>, 192)}]
+    texture = %{upright: true, top: [{1, pixels}], side: drawings, bottom: [{1, pixels}]}
+
+    water =
+      block("test_game", "water", {1, 2, 3})
+      |> put_in([:descriptor, :material, :texture], texture)
+      |> put_in([:descriptor, :collision], %{primitive: :none})
+      |> put_in([:descriptor, :liquid], %{flow_ms: 200, max_level: 1})
+
+    stone = block("test_game", "stone", {4, 5, 6})
+    grass = block("test_game", "grass", {4, 5, 6})
+    package = package("test_game", [water, stone, grass], [], game_config("test_game"))
+    assert {:ok, registry} = PluginCatalog.build([package])
+
+    states = for {"test_game:water" <> _, id} <- registry.blocks, do: id
+    assert length(states) == 3
+    assert Enum.sort(Map.keys(registry.textures)) == Enum.sort(states)
+
+    for id <- states do
+      wire = registry.textures[id]
+      assert %{upright: true, side: [[3, first], [1, _]], top: [[1, first]]} = wire
+      assert Base.decode64!(first) == pixels
+      assert JSON.encode!(wire)
+    end
+  end
+
   test "requires explicit game selection when multiple compiled game configs are installed" do
     one =
       package("game_one", [block("game_one", "grass", {1, 2, 3})], [], game_config("game_one"))

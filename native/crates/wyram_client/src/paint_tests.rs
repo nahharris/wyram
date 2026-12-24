@@ -1,0 +1,141 @@
+use super::*;
+use crate::world::RenderDescriptor;
+
+const RED: [u8; 3] = [200, 10, 20];
+const BLUE: [u8; 3] = [10, 20, 200];
+
+fn encoded(pixel: impl Fn(usize) -> [u8; 3]) -> String {
+    let bytes: Vec<u8> = (0..PIXELS).flat_map(pixel).collect();
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
+
+fn texture(top: Face, side: Face) -> Texture {
+    Texture {
+        upright: true,
+        bottom: top.clone(),
+        top,
+        side,
+    }
+}
+
+/// Block 2 has a red top and a mostly blue side, 3 the same top, and 4 glows in one color.
+fn palette(limit: usize) -> Palette {
+    let colors = HashMap::from([(2, [1, 2, 3]), (3, [4, 5, 6]), (4, [7, 8, 9])]);
+    let side = vec![(3, encoded(|_| BLUE)), (1, encoded(|_| RED))];
+    let top = vec![(1, encoded(|_| RED))];
+    let textures = HashMap::from([
+        (2, texture(top.clone(), side)),
+        (3, texture(top.clone(), top)),
+    ]);
+    let glow = RenderDescriptor {
+        emissive: true,
+        opacity: 90,
+        ..Default::default()
+    };
+    let descriptors = Descriptors::new([(4, glow)].into_iter());
+    Palette::new(&colors, &descriptors, &textures, limit)
+}
+
+/// The drawings that a face picks from.
+fn picks(palette: &Palette, id: usize, kind: usize) -> Vec<Pixels> {
+    let look = palette.surfaces[id * 3 + kind][1];
+    let first = (look & 0xffff) as usize;
+    let count = (look >> 16 & 0xff) as usize;
+    palette.picks[first..first + count]
+        .iter()
+        .map(|layer| palette.drawings[*layer as usize])
+        .collect()
+}
+
+#[test]
+fn faces_pick_their_drawings_by_weight_and_share_equal_ones() {
+    let palette = palette(256);
+    assert_eq!(palette.surfaces.len(), 5 * 3);
+    assert_eq!(palette.drawings.len(), 2);
+    let [red, blue] = [RED, BLUE].map(|color| [color; PIXELS]);
+    assert_eq!(picks(&palette, 2, 0), [red]);
+    assert_eq!(picks(&palette, 2, 1), [blue, blue, blue, red]);
+    assert_eq!(palette.surfaces[2 * 3], palette.surfaces[3 * 3]);
+    assert_eq!(palette.surfaces[2 * 3][1] & UPRIGHT, UPRIGHT);
+    assert_eq!(picks(&palette, 4, 1), [] as [Pixels; 0]);
+}
+
+#[test]
+fn surfaces_average_the_light_of_their_drawings() {
+    let palette = palette(256);
+    let color = |id: usize, kind: usize| palette.surfaces[id * 3 + kind][0].to_le_bytes();
+    assert_eq!(color(2, 0), [200, 10, 20, 255]);
+    let mixed = [0, 1, 2].map(|i| (light(BLUE[i]) * 3.0 + light(RED[i])) / 4.0);
+    assert_eq!(color(2, 1)[..3], super::color(mixed));
+    // A block without drawings keeps its color, and unknown blocks stand out.
+    assert_eq!(color(4, 1), [7, 8, 9, 90]);
+    assert_eq!(palette.surfaces[4 * 3][1], EMISSIVE);
+    assert_eq!(color(1, 1)[..3], MISSING);
+    assert_eq!(palette.icon(2).side, [BLUE; PIXELS]);
+    assert_eq!(palette.icon(4).top, [[7, 8, 9]; PIXELS]);
+}
+
+#[test]
+fn drawings_beyond_the_limit_or_damaged_ones_leave_a_plain_color() {
+    let limited = palette(1);
+    assert_eq!(limited.drawings.len(), 1);
+    assert_eq!(picks(&limited, 2, 0), [[RED; PIXELS]]);
+    assert!(picks(&limited, 2, 1).is_empty());
+    assert!(limited.surfaces[2 * 3 + 1][0].to_le_bytes()[2] > 150);
+
+    for bad in [
+        vec![],
+        vec![(1, "?".into())],
+        vec![(1, "AAAA".into())],
+        vec![(0, encoded(|_| RED))],
+        vec![(17, encoded(|_| RED))],
+    ] {
+        assert!(decode(&bad).is_none());
+    }
+}
+
+#[test]
+fn smaller_versions_keep_the_light_of_the_drawing() {
+    let mut pixels = [[0; 3]; PIXELS];
+    // The left half is white.
+    for (i, pixel) in pixels.iter_mut().enumerate() {
+        if i % SIDE < 4 {
+            *pixel = [255; 3];
+        }
+    }
+    let bytes = mips(&pixels);
+    assert_eq!(bytes.len(), (64 + 16 + 4 + 1) * 4);
+    let level = |first: usize| bytes[first * 4..].iter().step_by(4).copied();
+    assert_eq!(level(64).take(4).collect::<Vec<_>>(), [255, 255, 0, 0]);
+    assert_eq!(level(80).take(4).collect::<Vec<_>>(), [255, 0, 255, 0]);
+    assert_eq!(level(84).collect::<Vec<_>>(), [188]);
+}
+
+#[test]
+fn paint_names_blocks_and_plain_colors_apart() {
+    let water = Paint::block(65_535, 5, true);
+    assert_eq!((water.id(), water.face()), (65_535, 5));
+    assert!(water.is_clear());
+    assert!(!Paint::block(65_535, 5, false).is_clear());
+    // This green sets the bit that marks clear blocks.
+    let plain = Paint::plain([255; 3], 1.0);
+    assert!(!plain.is_clear());
+    assert_eq!(Paint::plain([255; 3], 0.0), Paint::plain([0; 3], 1.0));
+    assert_ne!(plain, Paint::plain([255; 3], 0.8));
+}
+
+#[test]
+fn shaders_are_valid_without_a_graphics_card() {
+    use wgpu::naga::{front::wgsl, valid};
+    for source in [
+        include_str!("shader.wgsl"),
+        include_str!("distant/far.wgsl"),
+    ] {
+        let source = [include_str!("paint.wgsl"), source].concat();
+        let module = wgsl::parse_str(&source)
+            .unwrap_or_else(|error| panic!("{}", error.emit_to_string(&source)));
+        valid::Validator::new(valid::ValidationFlags::all(), valid::Capabilities::all())
+            .validate(&module)
+            .unwrap_or_else(|error| panic!("{}", error.emit_to_string(&source)));
+    }
+}

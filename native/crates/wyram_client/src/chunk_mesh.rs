@@ -1,38 +1,32 @@
-use std::collections::HashMap;
-
+use crate::paint::Paint;
 use crate::world::{Descriptors, Vertex};
 use wyram_core::CHUNK_SIDE;
 
-pub(crate) const FACES: [([i32; 3], [[f32; 3]; 4], f32); 6] = [
+/// Direction and corners of the faces. `Paint` and its shader rely on this order.
+pub(crate) const FACES: [([i32; 3], [[f32; 3]; 4]); 6] = [
     (
         [1, 0, 0],
         [[1., 0., 0.], [1., 1., 0.], [1., 1., 1.], [1., 0., 1.]],
-        0.78,
     ),
     (
         [-1, 0, 0],
         [[0., 0., 1.], [0., 1., 1.], [0., 1., 0.], [0., 0., 0.]],
-        0.66,
     ),
     (
         [0, 1, 0],
         [[0., 1., 0.], [0., 1., 1.], [1., 1., 1.], [1., 1., 0.]],
-        1.0,
     ),
     (
         [0, -1, 0],
         [[0., 0., 1.], [0., 0., 0.], [1., 0., 0.], [1., 0., 1.]],
-        0.45,
     ),
     (
         [0, 0, 1],
         [[1., 0., 1.], [1., 1., 1.], [0., 1., 1.], [0., 0., 1.]],
-        0.82,
     ),
     (
         [0, 0, -1],
         [[0., 0., 0.], [0., 1., 0.], [1., 1., 0.], [1., 0., 0.]],
-        0.72,
     ),
 ];
 
@@ -90,7 +84,6 @@ struct Cell {
 pub fn build(
     data: &[u8],
     key: [i32; 3],
-    colors: &HashMap<u16, [u8; 3]>,
     descriptors: &Descriptors,
     neighbors: [Option<&[u8]>; 6],
 ) -> Vec<Vertex> {
@@ -99,7 +92,7 @@ pub fn build(
     }
     let origin = key.map(|v| v * CHUNK_SIDE as i32);
     let mut vertices = Vec::new();
-    for ((offset, corners, shade), neighbor) in FACES.into_iter().zip(neighbors) {
+    for (face, ((offset, corners), neighbor)) in FACES.into_iter().zip(neighbors).enumerate() {
         let axis = offset
             .iter()
             .position(|v| *v != 0)
@@ -171,12 +164,7 @@ pub fn build(
                     if !cell.tall {
                         extent[1] = descriptor.top() - cell.lower;
                     }
-                    let shade = if descriptor.emissive { 1.0 } else { shade };
-                    let color = colors
-                        .get(&cell.id)
-                        .copied()
-                        .unwrap_or([255, 0, 255])
-                        .map(|value| f32::from(value) / 255.0 * shade);
+                    let paint = Paint::block(cell.id, face, descriptor.opacity < 255);
                     // Opaque liquids are back-face culled; add the inside so a submerged
                     // camera sees the liquid instead of looking out through it.
                     let order: &[usize] = if descriptor.liquid != 0 && descriptor.opacity == 255 {
@@ -186,8 +174,7 @@ pub fn build(
                     };
                     vertices.extend(order.iter().map(|&corner| Vertex {
                         position: std::array::from_fn(|d| base[d] + corners[corner][d] * extent[d]),
-                        color,
-                        opacity: f32::from(descriptor.opacity) / 255.0,
+                        paint,
                     }));
                     for y in j..j + height {
                         mask[y * CHUNK_SIDE + i..y * CHUNK_SIDE + i + width].fill(Cell::default());

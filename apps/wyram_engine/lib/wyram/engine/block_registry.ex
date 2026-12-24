@@ -72,6 +72,21 @@ defmodule Wyram.Engine.BlockRegistry do
       |> Enum.map(&ids[&1.id])
       |> Enum.sort()
 
-    %{liquids: liquids, render: render, noncolliding: noncolliding}
+    textures =
+      for %{descriptor: %{material: %{texture: texture}}} = block <- blocks, into: %{} do
+        {ids[block.id], wire_texture(texture)}
+      end
+
+    %{liquids: liquids, render: render, noncolliding: noncolliding, textures: textures}
+  end
+
+  defp wire_texture(texture) do
+    faces =
+      Map.new([:top, :side, :bottom], fn face ->
+        {face,
+         Enum.map(texture[face], fn {weight, pixels} -> [weight, Base.encode64(pixels)] end)}
+      end)
+
+    Map.put(faces, :upright, texture.upright)
   end
 end

@@ -4,9 +4,10 @@
 //! each point as a whole number of its own pixels, so every art pixel is a sharp square.
 use std::sync::Arc;
 
+use crate::paint::Icon;
 use egui::{
-    Align2, Color32, FontDefinitions, FontFamily, FontId, Galley, Painter, Pos2, Rect, Rgba, Sense,
-    Shape, Ui, Vec2, pos2, vec2,
+    Align2, Color32, FontDefinitions, FontFamily, FontId, Galley, Mesh, Painter, Pos2, Rect, Rgba,
+    Sense, Shape, Ui, Vec2, pos2, vec2,
 };
 
 pub const TEXT: Color32 = Color32::from_rgb(240, 240, 232);
@@ -242,11 +243,11 @@ pub fn slider(
 }
 
 /// A sunken square for one block.
-pub fn slot(painter: &Painter, rect: Rect, block: Option<[u8; 3]>, hovered: bool) {
+pub fn slot(painter: &Painter, rect: Rect, block: Option<&Icon>, hovered: bool) {
     let colors = if hovered { HOLE_HOVERED } else { HOLE };
     painter.add(raised(rect, colors, SHADOW));
-    if let Some(color) = block {
-        cube(painter, rect.center(), color);
+    if let Some(icon) = block {
+        cube(painter, rect.center(), icon);
     }
 }
 
@@ -266,27 +267,30 @@ pub fn frame(painter: &Painter, rect: Rect) {
 }
 
 /// A block seen from a corner above, 16 pixels large, in the shades that the world uses.
-pub fn cube(painter: &Painter, center: Pos2, color: [u8; 3]) {
-    let shade = |shade: f32| {
-        // Block colors are linear, like the light that the renderer adds up.
-        let [r, g, b] = color.map(|value| f32::from(value) / 255.0 * shade);
-        Rgba::from_rgb(r, g, b)
-    };
+pub fn cube(painter: &Painter, center: Pos2, icon: &Icon) {
     let corner = center.round() - Vec2::splat(8.0);
+    let mut mesh = Mesh::default();
+    let mut dot = |x: usize, y: usize, [r, g, b]: [u8; 3], shade: f32| {
+        let light = Rgba::from(Color32::from_rgb(r, g, b));
+        let color = Rgba::from_rgb(light.r() * shade, light.g() * shade, light.b() * shade);
+        let place = corner + vec2(x as f32 * 2.0, y as f32);
+        let rect = Rect::from_min_size(place, vec2(2.0, 1.0));
+        mesh.add_colored_rect(rect, color.into());
+    };
     // The edges fall one pixel for every two to the side.
-    for column in 0..8 {
-        let high = if column < 4 { column } else { 7 - column } as f32;
-        let bar = |top: f32, height: f32, color: Rgba| {
-            let place = corner + vec2(column as f32 * 2.0, top);
-            fill(
-                painter,
-                Rect::from_min_size(place, vec2(2.0, height)),
-                color,
-            );
-        };
-        bar(3.0 - high, 2.0 + 2.0 * high, shade(1.0));
-        bar(5.0 + high, 8.0, shade(if column < 4 { 0.82 } else { 0.66 }));
+    for x in 0..8 {
+        let high = if x < 4 { x } else { 7 - x };
+        for y in 3 - high..5 + high {
+            // The far corner of the drawing is at the top and its near corner below.
+            let (u, v) = ((x + y - 3).min(7), (y + 4 - x).min(7));
+            dot(x, y, icon.top[v * 8 + u], 1.0);
+        }
+        for y in 0..8 {
+            let shade = if x < 4 { 0.82 } else { 0.66 };
+            dot(x, 5 + high + y, icon.side[y * 8 + x % 4 * 2], shade);
+        }
     }
+    painter.add(mesh);
 }
 
 /// White lines with a dark edge.

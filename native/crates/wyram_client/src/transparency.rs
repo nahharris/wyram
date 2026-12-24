@@ -42,7 +42,7 @@ impl BlendedMeshes {
             .as_chunks::<6>()
             .0
             .iter()
-            .filter(|q| q[0].opacity < 1.0)
+            .filter(|q| q[0].paint.is_clear())
             .copied()
             .collect();
         if quads.is_empty() {
@@ -212,6 +212,7 @@ fn upload(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::paint::Paint;
     use crate::world::Vertex;
     use glam::Vec3;
 
@@ -229,8 +230,7 @@ mod tests {
         let quad = |x| {
             [Vertex {
                 position: [x, 0.0, 0.0],
-                color: [1.0; 3],
-                opacity: 0.5,
+                paint: Paint::block(9, 2, true),
             }; 6]
         };
         let mut quads = vec![quad(1.0), quad(3.0)];
@@ -245,8 +245,7 @@ mod tests {
         let mut scene = BlendedMeshes::default();
         let blended = [Vertex {
             position: [1.0, 2.0, 3.0],
-            color: [0.5; 3],
-            opacity: 0.5,
+            paint: Paint::block(9, 2, true),
         }; 6];
         scene.replace([0, 0, 0], &blended);
         scene.dirty = false;
@@ -255,7 +254,9 @@ mod tests {
         scene.replace([1, 0, 0], &[]);
         assert!(!scene.dirty, "an absent empty chunk changes no geometry");
         let mut opaque = blended;
-        opaque.iter_mut().for_each(|vertex| vertex.opacity = 1.0);
+        opaque
+            .iter_mut()
+            .for_each(|vertex| vertex.paint = Paint::block(9, 2, false));
         scene.replace([1, 0, 0], &opaque);
         assert!(!scene.dirty, "opaque content changes no blended geometry");
         scene.replace([0, 0, 0], &[]);
@@ -270,8 +271,7 @@ mod tests {
         let mut scene = BlendedMeshes::default();
         let quad = [Vertex {
             position: [1.0, 2.0, 3.0],
-            color: [0.5; 3],
-            opacity: 0.5,
+            paint: Paint::block(9, 2, true),
         }; 6];
         scene.replace([0, 0, 0], &quad);
         scene.replace([1, 0, 0], &quad);
@@ -288,14 +288,13 @@ mod tests {
         let quad = |x, tag| {
             [Vertex {
                 position: [x, 0.0, 0.0],
-                color: [tag, 0.0, 0.0],
-                opacity: 0.5,
+                paint: Paint::block(tag, 2, true),
             }; 6]
         };
         // Chunk order deliberately differs from arrival order. Equal-distance
         // faces must retain canonical chunk/face order across camera changes.
-        scene.replace([1, 0, 0], &quad(3.0, 3.0));
-        scene.replace([0, 0, 0], &[quad(1.0, 1.0), quad(-1.0, 2.0)].concat());
+        scene.replace([1, 0, 0], &quad(3.0, 3));
+        scene.replace([0, 0, 0], &[quad(1.0, 1), quad(-1.0, 2)].concat());
         let initial = scene.prepare_cpu(Vec3::ZERO, |_| true);
         assert!(initial.vertices && initial.indices);
         let resident = scene.vertices.clone();
@@ -326,8 +325,7 @@ mod tests {
         let mut scene = BlendedMeshes::default();
         let quad = [Vertex {
             position: [10.0, 2.0, -8.0],
-            color: [0.4; 3],
-            opacity: 0.5,
+            paint: Paint::block(9, 2, true),
         }; 6];
         scene.replace([0, 0, 0], &quad);
         scene.replace([1, 0, 0], &quad);
@@ -348,8 +346,7 @@ mod tests {
             .map(|i| {
                 [Vertex {
                     position: [(i * 7919 % 997) as f32, (i % 17) as f32, (i % 31) as f32],
-                    color: [i as f32, 0.0, 0.0],
-                    opacity: 0.5,
+                    paint: Paint::block(i as u16, 2, true),
                 }; 6]
             })
             .collect()
@@ -362,8 +359,7 @@ mod tests {
             input.push(
                 [Vertex {
                     position: [x, 0.0, 0.0],
-                    color: [0.0; 3],
-                    opacity: 0.5,
+                    paint: Paint::block(9, 2, true),
                 }; 6],
             );
         }

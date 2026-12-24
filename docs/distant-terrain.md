@@ -24,6 +24,8 @@ One client thread turns tiles into quads. The render thread uploads them within 
 
 Each chunk column has one owner: the loaded chunks once all of their layers are ready, otherwise the finest ready tile. A small texture passes the owners to the shader, which discards everything else. Old terrain therefore stays until its replacement can be drawn, and nothing is drawn twice. Walls reach slightly below the surface where two owners can meet, which closes cracks between cell sizes.
 
+Distant faces name their block and direction like those of loaded chunks, and both read colors and drawings from the same tables.
+
 Fog hides the edge of the distant terrain. It follows the nearest column that is still missing and never covers the loaded chunks. Depth is reversed and has no far limit, which keeps it precise at every distance.
 
 Frame captures (see [benchmarking.md](benchmarking.md)) record `distant_draws`, `distant_quads`, `distant_tiles`, `distant_bytes` and `distant_cpu_ms`.

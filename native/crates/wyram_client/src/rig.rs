@@ -1,3 +1,4 @@
+use crate::paint::Paint;
 use crate::world::Vertex;
 use glam::{Mat4, Quat, Vec3};
 use serde::Deserialize;
@@ -226,13 +227,12 @@ fn cuboid(vertices: &mut Vec<Vertex>, part: &Cuboid, transform: Mat4) {
         ),
     ];
     for (corners, shade) in faces {
-        let color = part.color.map(|channel| f32::from(channel) / 255.0 * shade);
+        let paint = Paint::plain(part.color, shade);
         for index in [0, 1, 2, 0, 2, 3] {
             let point = center + Vec3::from_array(corners[index]) * half;
             vertices.push(Vertex {
                 position: transform.transform_point3(point).to_array(),
-                color,
-                opacity: 1.0,
+                paint,
             });
         }
     }

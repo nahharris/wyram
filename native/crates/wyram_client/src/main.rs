@@ -12,6 +12,7 @@ mod hud;
 mod meshing;
 mod outbound;
 mod overlay;
+mod paint;
 mod pixel;
 mod replica;
 mod rig;
@@ -64,6 +65,8 @@ enum ServerPacket {
         #[serde(default)]
         blocks: HashMap<String, u16>,
         colors: HashMap<String, [u8; 3]>,
+        #[serde(default)]
+        textures: HashMap<String, paint::Texture>,
         descriptors: HashMap<String, RenderDescriptor>,
         noncolliding: Vec<u16>,
         placeable: Vec<u16>,
@@ -250,6 +253,14 @@ fn decode_packet(bytes: &[u8]) -> Option<ServerPacket> {
     Some(ServerPacket::PackedChunks { chunks })
 }
 
+/// Engine tables have block numbers as keys, which JSON sends as text.
+fn by_id<T>(table: HashMap<String, T>) -> HashMap<u16, T> {
+    table
+        .into_iter()
+        .filter_map(|(id, value)| Some((id.parse().ok()?, value)))
+        .collect()
+}
+
 /// Depth runs from 1 at the eye towards 0 without a far limit. This spreads precision
 /// evenly enough to draw both a held block and the horizon.
 pub(crate) const DEPTH_COMPARE: wgpu::CompareFunction = wgpu::CompareFunction::Greater;
@@ -267,6 +278,7 @@ struct Graphics {
     depth: wgpu::TextureView,
     camera: wgpu::Buffer,
     camera_group: wgpu::BindGroup,
+    painter: paint::Painter,
     meshes: HashMap<[i32; 3], (wgpu::Buffer, u32)>,
     culling: bool,
     gpu_timer: Option<gpu_timer::GpuTimer>,
@@ -297,7 +309,11 @@ impl Graphics {
             } else {
                 wgpu::Features::empty()
             },
-            required_limits: wgpu::Limits::default(),
+            required_limits: wgpu::Limits {
+                // Every drawing on a block is a layer.
+                max_texture_array_layers: adapter.limits().max_texture_array_layers,
+                ..wgpu::Limits::default()
+            },
             experimental_features: wgpu::ExperimentalFeatures::disabled(),
             memory_hints: wgpu::MemoryHints::MemoryUsage,
             trace: wgpu::Trace::Off,
@@ -354,12 +370,13 @@ impl Graphics {
                 resource: camera.as_entire_binding(),
             }],
         });
+        let painter = paint::Painter::new(&device, &queue, &paint::Palette::default());
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("Voxel pipeline layout"),
-            bind_group_layouts: &[Some(&camera_layout)],
+            bind_group_layouts: &[Some(&camera_layout), Some(&painter.layout)],
             immediate_size: 0,
         });
-        let shader = device.create_shader_module(wgpu::include_wgsl!("shader.wgsl"));
+        let shader = paint::shader(&device, "Voxel shader", include_str!("shader.wgsl"));
         let make_pipeline = |blended| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("Voxel pipeline"),
@@ -421,6 +438,7 @@ impl Graphics {
             depth,
             camera,
             camera_group,
+            painter,
             meshes: HashMap::new(),
             culling,
             gpu_timer,
@@ -466,7 +484,7 @@ impl Graphics {
         self.blended.replace(key, vertices);
         let opaque: Vec<_> = vertices
             .iter()
-            .filter(|v| v.opacity == 1.0)
+            .filter(|v| !v.paint.is_clear())
             .copied()
             .collect();
         let vertices = opaque.as_slice();
@@ -593,6 +611,7 @@ impl Graphics {
             });
             pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(0, &self.camera_group, &[]);
+            pass.set_bind_group(1, &self.painter.group, &[]);
             for (key, (buffer, count)) in &self.meshes {
                 if self.culling && !frustum.intersects_chunk(*key) {
                     continue;
@@ -715,6 +734,7 @@ impl Game {
             ServerPacket::Hello {
                 blocks,
                 colors,
+                textures,
                 descriptors,
                 noncolliding,
                 placeable,
@@ -722,20 +742,28 @@ impl Game {
                 models,
                 distant,
             } => {
-                self.world.set_palette(colors);
                 self.world.set_descriptors(descriptors, noncolliding);
+                let (colors, textures) = (by_id(colors), by_id(textures));
+                let limit = self.graphics.as_ref().map_or(0, |graphics| {
+                    graphics.device.limits().max_texture_array_layers as usize
+                });
+                let descriptors = self.world.descriptors();
+                let palette = paint::Palette::new(&colors, &descriptors, &textures, limit);
                 if let Some(graphics) = self.graphics.as_mut() {
+                    graphics
+                        .painter
+                        .set(&graphics.device, &graphics.queue, &palette);
                     graphics.distant = distant::Distant::new(
                         &graphics.device,
                         graphics.config.format,
+                        &graphics.painter.layout,
                         distant,
-                        self.world.look(),
+                        descriptors,
                     );
                 }
-                let (colors, _) = self.world.look();
                 let mut names: Vec<_> = blocks
                     .into_iter()
-                    .filter(|(_, id)| placeable.contains(id) && self.world.has_block_id(*id))
+                    .filter(|(_, id)| placeable.contains(id) && colors.contains_key(id))
                     .collect();
                 names.sort();
                 self.hud.set_blocks(
@@ -744,7 +772,7 @@ impl Game {
                         .map(|(name, id)| hud::Block {
                             id,
                             name,
-                            color: colors.get(&id).copied().unwrap_or([255, 0, 255]),
+                            icon: palette.icon(id),
                         })
                         .collect(),
                 );
