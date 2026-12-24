@@ -82,7 +82,7 @@ defmodule Wyram.WorldGen.Structure do
 
   defp compact_run([first | _] = run) do
     spans = for part <- run, {a, b, r, _} <- Part.segments(part), do: {a, b, r}
-    %{block: first.block, spans: spans}
+    %{block: first.block, spans: Part.compact_spans(spans)}
   end
 
   # The nearest of the surrounding occupied cells is about 70% of a cell away.
@@ -134,6 +134,7 @@ defmodule Wyram.WorldGen.Structure do
         Enum.all?(parts, &(Part.validate(&1) == :ok))
 
   defp span_count(%{spans: spans}) when is_list(spans), do: length(spans)
+  defp span_count(%{spans: bytes}) when is_binary(bytes), do: div(byte_size(bytes), 16)
   defp span_count(_), do: 1
 
   # The spacing bound limits how many structures one chunk has to consider.
