@@ -13,19 +13,21 @@ defmodule Wyram.Character.DefinitionTest do
 
     assert %Walk{walk_speed: 5.0, run_speed: 9.0} = ability(player, Walk)
     assert %Jump{speed: 9.4} = ability(player, Jump)
-    assert %Body{gravity: 36.0, max_fall_speed: 25.0} = player.body
+    assert %Body{gravity: 36.0, max_fall_speed: 40.0} = player.body
   end
 
   test "unsafe settings of any ability are rejected with its name" do
     for {ability, changes} <- [
           {%Walk{}, walk_speed: [0, -1, nil, "fast", 101, 9.5], run_speed: [0, 101, 4.0]},
           {%Walk{}, ground_acceleration: [0], ground_deceleration: [101]},
+          {%Walk{}, run_acceleration: [0], run_deceleration: [0], extra_deceleration: [0]},
+          {%Walk{}, turn_acceleration: [0], sharp_turn: [-1, 90]},
           {%Walk{}, air_acceleration: ["fast"], landing_duration: [0.3]},
           {%Jump{}, speed: [0, -1, nil, "fast", 101], delay: [0.2]},
           {%Sneak{}, speed: [0]},
           {%Crawl{}, speed: [0]},
           {%Climb{}, height: [-1, 0, 4, 1.5], speed: [0]},
-          {%Slide{}, entry_speed: [0], friction: [0], duration: [0]},
+          {%Slide{}, entry_speed: [0, 2.0], friction: [0], exit_speed: [-1, 6.0]},
           {%WallSlide{}, speed: [0]},
           {%Roll{}, distance: [9], duration: [0.01, 4], cooldown: [0.1]},
           {%Fly{}, speed: [0, 101], acceleration: [0]}
