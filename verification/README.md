@@ -97,6 +97,17 @@ on the compiler's debug information, Lynx's translation and its model of
 Erlang operations. Routing, native calls and real I/O need their own checks.
 If translation fails, report the unsupported operation and the open claim.
 
+[The rope proof](lean/Rope.lean) starts at the small decisions of `Wyram.Ability.Rope`
+and `Wyram.Ability.Hook`. `Rope.pay` covers every float with its rounding.
+`Rope.energy` and `Rope.pump` use whole numbers, where only the root and
+the quotient of `pump/3` round. [Swing](lean/Swing.lean) states the geometry of a
+swing in exact numbers, with every square root given by its square. It is a
+model, not the code. Two things tie it to the game. The names follow the
+functions, and [the swing test](../apps/wyram_engine/test/character_swing_test.exs)
+measures length and energy after each step of real swings against a stated
+tolerance. `Swing.swinging` and `Swing.pumping` say what an error of that size
+in each step can add up to.
+
 ### Real Rust behavior in Kani
 
 Add proof harnesses under [the verification crate](kani/src/lib.rs). Import
@@ -130,6 +141,12 @@ generation 1, dispatch it, edit to generation 2, then accept generation 1.
 The implementation tests also exercise unloading and reloading the same
 revision. An already displayed mesh may remain visible while work is pending.
 This property concerns acceptance of new results.
+
+[Press](tla/Press.tla) follows one jump key through the hook and the jump, which
+both read it in each step. The player, the terrain and the other abilities may do
+anything. One press must never both jump and let go of the rope, also when
+it waits for the ground. The times are 5 steps of 20 ms, as in the game, and
+the model ends after three presses. It checks safety only.
 
 ### Executable evidence
 

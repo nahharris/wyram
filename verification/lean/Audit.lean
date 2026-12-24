@@ -1,12 +1,19 @@
 import Lean
 import Packed
 import Address
+import Swing
+import Rope
 
 -- Register each claimed theorem here, including those in new modules.
 open Lean in
 run_cmd do
   for name in [``Packed.splitAxis, ``Packed.roundTrip, ``Packed.distinct,
-               ``Address.address, ``Address.fromLocal] do
+               ``Address.address, ``Address.fromLocal,
+               ``Swing.flight, ``Swing.place, ``Swing.along, ``Swing.caught, ``Swing.around,
+               ``Swing.atMost_le, ``Swing.step, ``Swing.pump, ``Swing.pumped,
+               ``Swing.swinging, ``Swing.pumping,
+               ``Rope.pay, ``Rope.payExact, ``Rope.paidOutLe, ``Rope.energy,
+               ``Rope.pressOnGround, ``Rope.pressOnRope, ``Rope.pump] do
     let .thmInfo _ ← getConstInfo name | throwError "{name} is not a theorem"
     let deps ← collectAxioms name
     for dep in deps do
