@@ -351,11 +351,12 @@ fn may_open_to_the_sky(g: &Generator, column: &Column) -> bool {
 /// What is left of an opening. Whatever a part asks for, the lowest layer stays whole, and
 /// ground that may not open to the sky keeps a lid.
 fn kept(g: &Generator, [low, high]: [i32; 2], column: &Column) -> Option<[i32; 2]> {
-    let lid = if may_open_to_the_sky(g, column) { 0 } else { COVER };
-    let opening = [
-        low.max(g.settings.min_y + 1),
-        high.min(column.height - lid),
-    ];
+    let lid = if may_open_to_the_sky(g, column) {
+        0
+    } else {
+        COVER
+    };
+    let opening = [low.max(g.settings.min_y + 1), high.min(column.height - lid)];
     (opening[0] <= opening[1]).then_some(opening)
 }
 
@@ -387,7 +388,7 @@ fn room(g: &Generator, at: [i32; 2], away: f64, height: f64) -> Option<[f64; 2]>
         return None;
     }
     let rough = flat_noise(g, 16.0, 3, 3, at);
-    let dome = (1.0 - edge * edge).sqrt();
+    let dome = arch(edge);
     let vault = flat_noise(g, 40.0, 1, 4, at);
     let high = height * dome * (1.0 - 0.3 * vault * edge.min(0.5) * 2.0)
         - (rough - 0.35).max(0.0) * 14.0 * edge.min(0.6);
