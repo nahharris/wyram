@@ -277,6 +277,34 @@ fn chasms_stay_dry_and_no_plant_or_start_hangs_above_them() {
 }
 
 #[test]
+fn ground_close_to_the_sea_stays_closed_beside_chasms() {
+    let (mut low, mut open) = (0, 0);
+    for seed in [3, 11, 2026] {
+        let mut settings = caverns();
+        settings.carvers.clear();
+        settings.biomes[2].rooms.as_mut().unwrap().entrances = 1.0;
+        let g = Generator::new(seed, settings).unwrap();
+        let mut blocks = Blocks::new(&g);
+        for room in all_rooms(&g, 1200) {
+            if room.entrance.is_none() {
+                continue;
+            }
+            let [mx, _, mz] = room.place;
+            for [x, z] in (0..45 * 45).map(|i| [mx + i % 45 * 5 - 110, mz + i / 45 * 5 - 110]) {
+                let ground = g.column(x, z).height;
+                if (-8..8).contains(&ground) {
+                    let is_open = blocks.is_open([x, ground, z]);
+                    assert!(ground >= 3 || !is_open, "{ground} above the sea at {x} {z}");
+                    low += usize::from(ground < 3);
+                    open += usize::from(is_open);
+                }
+            }
+        }
+    }
+    assert!(low > 100 && open > 30, "{low} {open}");
+}
+
+#[test]
 fn no_chasm_opens_below_a_structure() {
     let mut settings = caverns();
     settings.biomes[0].structures = vec![wyram_core::worldgen::Structure {

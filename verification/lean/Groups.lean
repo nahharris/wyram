@@ -25,7 +25,7 @@ def Chasm (spacing group place : Int) : Prop :=
   ∃ key middle, key / 2 = group ∧ Middle spacing key middle ∧
     middle - 36 * spacing - 5400 ≤ place ∧ place ≤ middle + 36 * spacing + 5400
 
-private theorem inGroup {spacing key group middle : Int} (wide : 0 ≤ spacing)
+private theorem inGroup {spacing key group middle : Int}
     (own : key / 2 = group) (at_middle : Middle spacing key middle) :
     120 * (spacing * (2 * group)) + 55 * spacing - 1 ≤ middle ∧
       middle ≤ 120 * (spacing * (2 * group)) + 185 * spacing + 1 := by
@@ -51,8 +51,8 @@ private theorem closedReach {spacing group place : Int} (wide : 160 ≤ spacing)
     120 * (spacing * (2 * group)) + 19 * spacing - 1201 ≤ place ∧
       place ≤ 120 * (spacing * (2 * group)) + 221 * spacing + 1201 := by
   obtain ⟨a, b, first, last, ha, hb, hfirst, hlast, low, high⟩ := h
-  have h1 := inGroup (by omega) ha hfirst
-  have h2 := inGroup (by omega) hb hlast
+  have h1 := inGroup ha hfirst
+  have h2 := inGroup hb hlast
   omega
 
 private theorem chasmReach {spacing group place : Int} (wide : 160 ≤ spacing)
@@ -60,7 +60,7 @@ private theorem chasmReach {spacing group place : Int} (wide : 160 ≤ spacing)
     120 * (spacing * (2 * group)) + 19 * spacing - 5401 ≤ place ∧
       place ≤ 120 * (spacing * (2 * group)) + 221 * spacing + 5401 := by
   obtain ⟨key, middle, hkey, hmiddle, low, high⟩ := h
-  have h1 := inGroup (by omega) hkey hmiddle
+  have h1 := inGroup hkey hmiddle
   omega
 
 /-- At least 30 blocks lie between two groups, in every world that the settings allow. -/

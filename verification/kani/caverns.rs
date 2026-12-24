@@ -73,7 +73,7 @@ fn some_part() -> Part {
 /// Whatever the parts ask for, no opening touches the lowest layer or reaches above the
 /// ground, and ground less than three blocks above the sea keeps eight blocks as a lid.
 #[kani::proof]
-#[kani::unwind(5)]
+#[kani::unwind(8)]
 #[kani::stub(Part::opening, any_opening)]
 fn openings_keep_the_lowest_layer_and_the_lid_near_the_sea() {
     let g = world();
@@ -360,7 +360,7 @@ fn checked_part(kind: Kind) -> Part {
 /// A site joins only cells of its own group, wherever the cells lie. Two levels stand for
 /// all, as only the uppermost one differs from the others.
 #[kani::proof]
-#[kani::unwind(6)]
+#[kani::unwind(8)]
 #[kani::stub(Plan::levels, some_levels)]
 #[kani::stub(Plan::chance, any_unit)]
 #[kani::stub(Plan::room, any_room)]
@@ -459,7 +459,7 @@ fn any_way_down() -> (Part, f64) {
 /// A way from the ground is open to the sky, or as narrow as any ramp and below a lid.
 /// Nothing opens outside the box of its part.
 #[kani::proof]
-#[kani::unwind(4)]
+#[kani::unwind(8)]
 #[kani::stub(flat_noise, any_flat_noise)]
 #[kani::stub(apart, known_distance)]
 #[kani::stub(Winding::angle, any_angle)]
@@ -481,7 +481,7 @@ fn a_wide_way_down_is_open_to_the_sky() {
 
 /// `Groups.Chasm` in Lean: far from its ramp, a chasm is not deeper than a lid.
 #[kani::proof]
-#[kani::unwind(4)]
+#[kani::unwind(8)]
 #[kani::stub(flat_noise, any_flat_noise)]
 #[kani::stub(apart, known_distance)]
 #[kani::stub(Winding::angle, any_angle)]
@@ -499,6 +499,7 @@ fn a_chasm_is_shallow_far_from_its_ramp() {
 
 /// Rooms, passages and ramps between them all end with `below_roof`.
 #[kani::proof]
+#[kani::unwind(8)]
 fn nothing_opens_above_the_roof() {
     let g = world();
     let column = any_column(&g);
@@ -532,7 +533,7 @@ fn known_carved(_: &Generator, p: [i32; 3], _: i32) -> bool {
 /// The search from above skips only places that are open, also where rooms, their floors
 /// and carvers meet. `layers_change_only_at_their_borders` takes the floor that it finds.
 #[kani::proof]
-#[kani::unwind(6)]
+#[kani::unwind(8)]
 #[kani::stub(Generator::carver, known_carver)]
 #[kani::stub(Carver::open_down_to, known_depth)]
 #[kani::stub(Generator::carved, known_carved)]
