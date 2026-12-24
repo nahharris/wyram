@@ -43,9 +43,12 @@ defmodule Wyram.WorldGen.Structure do
 
   @doc false
   def problem(value) do
-    if Schema.number?(value.wear, 0, 1),
-      do: "invalid parts or placement",
-      else: "wear must be a number from 0 to 1"
+    cond do
+      not Schema.complete?(value, __MODULE__) -> "fields are missing or unknown"
+      not Schema.number?(value.wear, 0, 1) -> "wear must be a number from 0 to 1"
+      validate(value) != :ok -> "invalid parts or placement"
+      true -> nil
+    end
   end
 
   def validate(value) do
@@ -69,17 +72,17 @@ defmodule Wyram.WorldGen.Structure do
       for parts <- choices(value) do
         parts
         |> Enum.chunk_by(& &1.block)
-        |> Enum.map(fn
-          [one] ->
-            one
-
-          [first | _] = run ->
-            spans = for part <- run, {a, b, r, _} <- Part.segments(part), do: {a, b, r}
-            %{block: first.block, spans: spans}
-        end)
+        |> Enum.map(&compact_run/1)
       end
 
     %{value | parts: first, alternatives: rest}
+  end
+
+  defp compact_run([one]), do: one
+
+  defp compact_run([first | _] = run) do
+    spans = for part <- run, {a, b, r, _} <- Part.segments(part), do: {a, b, r}
+    %{block: first.block, spans: spans}
   end
 
   # The nearest of the surrounding occupied cells is about 70% of a cell away.

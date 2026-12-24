@@ -3,6 +3,7 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
 
   alias Wyram.Block.Ref
   alias Wyram.Plugin.Compiler
+  alias Wyram.WorldGen.Structure
 
   defmodule Project do
     def project, do: Process.get(:catalog_test_project)
@@ -122,7 +123,7 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     [compiled] = hd(artifact.catalog.game.worldgen.biomes).structures
     assert hd(compiled.parts).block == Ref.new!("forest", "moss")
     moss = Ref.new!("forest", "moss")
-    segments = Wyram.WorldGen.Structure.segments(compiled)
+    segments = Structure.segments(compiled)
     assert length(segments) == 201
     assert {{0, 0, 0}, {100, 0, 0}, {1, 1}, ^moss} = Enum.at(segments, 99)
     assert {_, _, _, nil} = Enum.at(segments, 100)
