@@ -30,6 +30,9 @@ run = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev.ps1"
 [tasks."dev:agent"]
 run = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev-agent.ps1"
 
+[tasks.playground]
+run = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/playground.ps1"
+
 [tasks.control]
 run = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/control.ps1"
 
