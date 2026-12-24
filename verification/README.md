@@ -166,6 +166,14 @@ anything. One press must never both jump and let go of the rope, also when
 it waits for the ground. The times are 5 steps of 20 ms, as in the game, and
 the model ends after three presses. It checks safety only.
 
+[Shots](tla/Shots.tla) follows the hook's key from the keyboard over the packets to
+the hook. A newer packet replaces one that waits, so a step can see several
+presses, or a quick press that is already over. An observer notes which press
+the hook that is out came from, and how long the last press was held.
+[The Lean proof](lean/Shots.lean) covers the same decisions in the code, for any number
+of presses in one step. The model ends after four presses. Its hold takes 3
+steps and that of the game 13, which has the same cases.
+
 ### Executable evidence
 
 Test the highest stable behavior available. In Elixir, use StreamData or
