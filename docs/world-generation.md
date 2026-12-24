@@ -2,25 +2,53 @@
 
 This document describes implemented generation contracts. The [world vision](game-design/world-vision.md) guides environment and scale authoring, and the [game design roadmap](game-design/roadmap.md) separates generated landscapes from playable frontier depth.
 
-Wyram uses sea level **Y=0** in a **2,048-block** world: **-1,024 through 1,023**, inclusive. Chunk coordinates span **-64 through 63** vertically. The bounds and the sea level belong to the selected game plugin, rather than the renderer. Below the land lies rock with caves down to Y=-1,016, and above the islands lies air.
+Wyram uses sea level **Y=0** in a **2,048-block** world: **-1,024 through 1,023**, inclusive. Chunk coordinates span **-64 through 63** vertically. The bounds and the sea level belong to the selected game plugin, rather than the renderer. Rock with caves reaches down to Y=-1,016.
 
-A plugin chooses its own `min_y` and `height`. The height is a multiple of 16 from 64 to 2,048, and the world lies between -4,096 and 4,095. The shape of the land, its climate and its biomes follow from the sea level and don't change with the height of the world. Blocks can be placed and dug from the lowest layer to the highest one. The first palette is wilderness; desert, jungle, snow, fire and transition biomes will be authored separately.
+A plugin chooses its own `min_y` and `height`. The height is a multiple of 16 from 64 to 2,048, and the world lies between -4,096 and 4,095. The shape of the land, its climate and its biomes follow from the sea level and don't change with the height of the world. Blocks can be placed and dug from the lowest layer to the highest one. Wyram has one plain biome in each [realm](#realms) so far; desert, jungle, snow, fire and transition biomes will be authored separately.
 
 ## Pipeline and ownership
 
 1. Resolve the saved seed and validate the plugin's `Wyram.WorldGen.Config`.
 2. Sample continuous continentalness, erosion, tectonics, temperature, humidity and detail fields in world coordinates.
 3. Combine continental elevation and ridged uplift with erosion-weighted plains, narrow valley cuts, buildable shelves and finer local relief into ground height; altitude cools temperature and the coast affects humidity.
-4. Compute normalized biome weights in six dimensions: temperature, humidity, continentalness, erosion, elevation and tectonics. Elevation counts from the sea: 0 is 192 blocks below it, 0.375 is the sea level, and 1 is 320 blocks above. Blend elevation offsets continuously. Pick one biome per column from those weights, shifted by smooth noise so that each biome forms connected areas.
-5. Add disconnected floating island density with an independent field, altitude and shaped underside.
+4. Fix the coast, the depth of the sea and the roof of the underworld. No biome changes them.
+5. For each realm on its own, compute normalized weights of its biomes from the climate and pick one biome per column, shifted by smooth noise so that each biome forms connected areas. The surface and the ocean use six dimensions: temperature, humidity, continentalness, erosion, elevation and tectonics. Elevation counts from the sea: 0 is 192 blocks below it, 0.375 is the sea level, and 1 is 320 blocks above. The underworld and the skies have a temperature and a humidity of their own. Blend elevation offsets continuously. Add disconnected floating islands in the skies.
 6. Apply bounded cave or rift carvers, preserving the bottom layer and each carver's surface buffer.
-7. Apply biome surface/soil/rock layers and fill exposed ocean volume through sea level with that biome's liquid source block.
-8. Place seeded features anchored on the ground or islands.
+7. Fill the underworld with the rock of its biome, apply the surface/soil/rock layers of the ground and the islands, and fill the sea with the liquid source block of the ocean biome.
+8. Place seeded features on dry land, on the sea floor, on the floor of caves in the underworld and on islands.
 9. Place seeded structures, which replace terrain, water and features. Dense voxel loops and packed writes stay native.
 
 Elixir owns the validated public contracts, block identity resolution, world seed, save compatibility and region ownership. A single immutable native resource is shared by region actors. No callback runs per block, and no process is created per feature or voxel. Region generation and renderer transport run in bounded batches.
 
 The tectonics and erosion inputs currently shape noise-based geology. They are not a simulated plate history or a hydraulic erosion solver. Later regional solvers can supply fields to this same pipeline without putting world state in the renderer.
+
+## Realms
+
+A world has four realms above each other. Each one picks its biomes on its own, so new biomes in one realm leave all others as they were.
+
+| Realm | Heights in Wyram | What it is |
+| --- | --- | --- |
+| `:skies` | 500 to 1,000 | floating islands |
+| `:surface` | 0 to 500 | dry land |
+| `:ocean` | -300 to 0 | the sea and its floor |
+| `:underworld` | -1,000 to -100 | rock with caves, below everything, also below the ocean |
+
+`realms: Wyram.WorldGen.Realms.new!(%{...})` in the world generation settings changes the heights. They count from the sea level:
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `highest_land` | 500 | no biome lifts the land higher |
+| `deepest_sea` | -300 | the sea reaches this depth far from the shore |
+| `underworld` | `{-1000, -100}` | its lowest and highest place |
+| `skies` | `{500, 1000}` | islands start at the first height and must fit below the second |
+
+- The underworld stays at least 96 blocks below the ground before biomes move it, so it begins deeper below the ocean. Its roof is uneven by up to 16 blocks. Its rock goes on to the bottom of the world.
+- The coast lies in the same place whatever the biomes are. An `elevation_offset` fades out toward the shore, so land never sinks into the sea and no sea floor rises out of it.
+- Heights may lie beyond the world. A world that ends above -100 has no underworld. Islands must fit into the world, so one that ends lower must not list biomes of the skies.
+- A realm without biomes costs nothing. Without ocean biomes, the biomes of the surface go on below the sea, with their soil on top, and their `water` fills it. Without biomes of the underworld, the rock of the ground goes on to the bottom. Without biomes of the skies there are no islands. A world always needs a biome of the surface, where players start.
+- A large structure may reach into the realm above or below. Everything else stays in its own.
+
+A game can use biomes from every plugin that it depends on. The [example plugin](../plugins/example/lib/example/world_gen.ex) adds biomes to the underworld and the skies of Wyram's world.
 
 ## Public authoring API
 
@@ -36,6 +64,7 @@ Config.new!(%{
   biomes: [
     Biome.new!(%{
       id: "my_game:wilderness",
+      realm: :surface,
       climate: %{temperature: 0.55, humidity: 0.7},
       surface: Blocks.Grass.ref(),
       soil: Blocks.Dirt.ref(),
@@ -58,25 +87,55 @@ Use a typed biome catalog in an owned plugin module:
 defmodule MyGame.Biomes do
   use Wyram.Plugin.Catalog, kind: :biome
   alias MyGame.Blocks
+  alias Wyram.WorldGen.{Air, Feature, Weather}
 
   defbiome Wilderness, id: "wilderness" do
-    %{surface: Blocks.Grass, soil: Blocks.Dirt, rock: Blocks.Stone,
-      water: Blocks.Water, climate: %{humidity: 0.7}}
+    %{realm: :surface, climate: %{humidity: 0.7},
+      surface: Blocks.Grass, soil: Blocks.Dirt, rock: Blocks.Stone}
+  end
+
+  defbiome OpenSea, id: "open_sea" do
+    %{realm: :ocean, water: Blocks.Water,
+      surface: Blocks.Sand, soil: Blocks.Sand, rock: Blocks.Stone}
+  end
+
+  defbiome EmberCaves, id: "ember_caves" do
+    %{
+      realm: :underworld,
+      climate: %{temperature: 0.8},
+      rock: Blocks.Basalt,
+      features: [%Feature{kind: :crystal, block: Blocks.Ember, accent: Blocks.Ember, height: 9}],
+      weather: %Weather{clouds: 0, rain: 0, fog: 0.4},
+      air: %Air{haze: 4, color: {255, 150, 90}}
+    }
   end
 end
 ```
 
-The plugin entry links it with `catalog MyGame.Biomes`. A world-generation catalog declares `defworldgen Wilderness, id: "wilderness" do %{biomes: [MyGame.Biomes.Wilderness]} end`, and the game composition selects that preset with `worldgen MyGame.WorldGen.Wilderness`. Persistent biome IDs derive from the application's name and local ID. Module aliases are typed references resolved after compilation; arbitrary calls do not execute inside declarations. Biomes can be split across included family catalogs. The compiler validates every biome, feature, and world-generation preset, including unselected content. The public data constructors remain available to explicit procedural builders.
+The plugin entry links it with `catalog MyGame.Biomes`. A world-generation catalog declares `defworldgen Wilderness, id: "wilderness" do %{biomes: [MyGame.Biomes.Wilderness, MyGame.Biomes.OpenSea, MyGame.Biomes.EmberCaves]} end`, and the game composition selects that preset with `worldgen MyGame.WorldGen.Wilderness`. Persistent biome IDs derive from the application's name and local ID. Module aliases are typed references resolved after compilation; arbitrary calls do not execute inside declarations. Biomes can be split across included family catalogs. The compiler validates every biome, feature, and world-generation preset, including unselected content. The public data constructors remain available to explicit procedural builders.
 
-`Biome` is the common data model for these declarations. Game builders can assemble multiple biomes and transition biomes. Unspecified climate axes default to 0.5. A transition biome is a separately named biome with its own climate center, surface palette and feature rules; placing it between other centers gives it weight through that region. `blend` controls how broadly centers overlap. Elevation offsets blend continuously, while each column takes the materials, features and structures of one biome.
+The realm decides which fields a biome needs:
+
+| Field | Surface | Ocean | Underworld | Skies |
+| --- | --- | --- | --- | --- |
+| `surface`, `soil`, `rock` | layers of the land | layers of the sea floor | only `rock` | layers of the islands |
+| `water` | only used without ocean biomes | fills the sea | no | no |
+| `climate` | all axes | all axes | temperature, humidity | temperature, humidity |
+| `elevation_offset` | yes | yes | no | no |
+| `features` stand | on dry land | on the sea floor, in the water | on the floor of caves | on islands |
+| `structures` stand | on dry land | on the sea floor | at any depth, inside the rock | on islands |
+
+A field that is missing or means nothing in the realm fails the build. So does a biome in no realm or in an unknown one: `invalid biome Elixir.MyGame.Biomes.Wilderness: unknown realm :sky; expected one of :surface, :ocean, :underworld, :skies`. Each realm can have 32 biomes with 64 features in total.
+
+`Biome` is the common data model for these declarations. Game builders can assemble multiple biomes and transition biomes. Unspecified climate axes default to 0.5. A transition biome is a separately named biome with its own climate center, surface palette and feature rules; placing it between other centers gives it weight through that region. `blend` controls how broadly centers overlap. Elevation offsets blend continuously, while each column takes the materials, features and structures of one biome per realm. All realms share `blend` and `borders`.
 
 `borders` is the noise field that shapes the edges between biomes. Where two biomes have similar weights, it gives winding borders and patches about as large as its `scale` (default 96 blocks); where one is clearly stronger, only that biome appears. A larger scale gives broader regions, and more octaves give rougher edges. `borders: nil` picks a biome separately for every column, which mixes the materials of neighboring biomes block by block.
 
 `terrain: Wyram.WorldGen.Terrain.new!(%{...})` tunes the balance between buildable land and rugged detail. `roughness` (0..32, default 12) controls finer relief; `valley_depth` (0..64, default 20) cuts narrow erosion channels. `plains_strength` (0..1, default 0.8) suppresses channels and fine roughness in high-erosion regions. `shelf_height` (2..16, default 8) and `shelf_strength` (0..1, default 0.65) form broad, smoothly connected shelves. The detail field sets local scales, while erosion controls where rugged or gentler terrain occurs. Setting roughness, valley depth and shelf strength to zero restores the broad terrain profile. These are procedural shape controls, not physical erosion simulation.
 
-Each field has scale in blocks, octave count and a salt. Six required field names are checked, so misspellings fail during plugin compilation. Carvers have their own fields, thresholds, vertical limits and surface buffers. The limits may lie beyond the world, so the default caves fit into a world of any height. The lowest layer is never opened. Islands have a footprint field, base altitude, thickness, relief and threshold; `islands: nil` disables them. Empty `carvers` disables carving. Biomes can add an elevation offset between -64 and 64 blocks.
+Each field has scale in blocks, octave count and a salt. Ten required field names are checked, so misspellings fail during plugin compilation. Four of them are `underworld_temperature`, `underworld_humidity`, `skies_temperature` and `skies_humidity`. Carvers have their own fields, thresholds, vertical limits and surface buffers. The limits may lie beyond the world, so the default caves fit into a world of any height. The lowest layer is never opened. Islands have a footprint field, thickness, relief and threshold, and start at the lowest height of the skies; `islands: nil` disables them. Empty `carvers` disables carving. Biomes can add an elevation offset between -64 and 64 blocks.
 
-Feature kinds are trees, boulders and crystal spires. Their block and accent materials remain logical plugin references. Placement has spacing, density, size, salt and a ground/island domain. Radius is bounded to 16 blocks and height to 64. Each grid anchor evaluates in global coordinates; adjacent chunks recompute all anchors whose footprints touch them. This supports large trees crossing chunk and region boundaries without depending on generation order. Biomes sort by ID, features sort by salt, and overlaps use that stable priority. A salt must be unique within its biome. Features fill empty cells and do not overwrite terrain or ocean sources. `support_depth` defaults to **0**, which preserves gaps and overhangs (for fallen logs and other intentionally suspended features). A positive value up to 64 extends only the base footprint downward with the feature's block material: tree trunks, rock bases or crystal bases, never canopies. Supports stop at the local terrain or island surface, preserving caves below it. Unsupported footprint columns beyond the configured depth, or beyond an island edge, are trimmed rather than left floating. The expanded vertical footprint participates in chunk overlap, so support fill is independent of chunk generation order. Wyram opts its living trees and boulders into support fill.
+Feature kinds are trees, boulders and crystal spires. Their block and accent materials remain logical plugin references. Placement has spacing, density, size and salt, and the realm of the biome decides where they stand. Radius is bounded to 16 blocks and height to 64. Each grid anchor evaluates in global coordinates; adjacent chunks recompute all anchors whose footprints touch them. This supports large trees crossing chunk and region boundaries without depending on generation order. Biomes sort by realm and ID, features sort by salt, and overlaps use that stable priority. A salt must be unique within its biome. Features fill empty cells and do not overwrite terrain. Those of the ocean also take the place of its water, but end at its surface. Those of the underworld end at its roof, stand on any floor with air above it and have no `support_depth`. `support_depth` defaults to **0**, which preserves gaps and overhangs (for fallen logs and other intentionally suspended features). A positive value up to 64 extends only the base footprint downward with the feature's block material: tree trunks, rock bases or crystal bases, never canopies. Supports stop at the local terrain or island surface, preserving caves below it. Unsupported footprint columns beyond the configured depth, or beyond an island edge, are trimmed rather than left floating. The expanded vertical footprint participates in chunk overlap, so support fill is independent of chunk generation order. Wyram opts its living trees and boulders into support fill.
 
 ### Weather
 
@@ -89,7 +148,18 @@ Feature kinds are trees, boulders and crystal spires. Their block and accent mat
 | `storms` | 0.3 | share of the rain that comes with lightning |
 | `fog` | 0.15 | share of the time with fog |
 
-Weather comes in spells of four hours, which last four minutes, and each one takes a minute to become the next. It is a function of the seed and the time, so nothing but the time is saved. All biomes use the same draws: a spell that brings rain to a dry biome also brings it to every wetter one, and near borders the weather of the neighbors mixes. Like other settings, the weather of a saved world stays as it was; worlds saved before it existed use the defaults. It changes only how the world looks.
+Weather comes in spells of four hours, which last four minutes, and each one takes a minute to become the next. It is a function of the seed and the time, so nothing but the time is saved. All biomes use the same draws: a spell that brings rain to a dry biome also brings it to every wetter one, and near borders the weather of the neighbors mixes. Like other settings, the weather of a saved world stays as it was; it changes only how the world looks. The weather above a player is that of the realm they are in, so the underworld can be dry while it rains on the land.
+
+### Air
+
+`air: Wyram.WorldGen.Air.new!(%{...})` tells what the air of a biome is like in any weather:
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `haze` | 1.0 | how thick the air always is, from 0 for none to 20; 1 is usual clear air |
+| `color` | `{255, 255, 255}` | tints the sky and the fog; white changes nothing |
+
+Weather and air mix between neighboring biomes of a realm, and between realms: over 64 blocks below the skies, over 32 blocks below the roof of the underworld, and near the shore. Weather that a player chooses in the menu holds everywhere, but the air stays that of the place.
 
 ### Structures
 
@@ -115,11 +185,11 @@ alias Wyram.WorldGen.{Part, Structure}
 
 A part runs from `from` to `to` with a `radius`, or a `{start, finish}` pair that tapers it. `via` bends it, `mirror` copies it to the other side, and `repeat` with `step` places it several times. Later parts replace earlier ones, and a part without a block cuts an opening in them without removing terrain.
 
-`spacing` (64 to 4096) is the size of the grid square that holds at most one anchor, and `density` is the chance that it does. Each structure gets a random heading and a size within `scale` (0.25 to 2). `domain` is `:surface` for dry ground, `:island`, or `:seabed`. `offset` moves the structure vertically, so a negative value buries its lower parts for players to dig out. The bottom layer of the world always remains.
+`spacing` (64 to 4096) is the size of the grid square that holds at most one anchor, and `density` is the chance that it does. Each structure gets a random heading and a size within `scale` (0.25 to 2). `offset` moves the structure vertically, so a negative value buries its lower parts for players to dig out. The bottom layer of the world always remains.
 
-On land and on the seabed, a structure leans with the average slope of the ground around it, and places steeper than `max_slope` (0 to 1, default 0.5) get none. It does not follow smaller hills and dips, so extend parts below the anchor where they should reach the ground. Structures on islands stay level. A structure may extend at most 256 blocks, and no further than its spacing, from its anchor, and may have at most 1,024 segments (a bent part uses eight). A biome can have four structures with different salts. `Wyram.Engine.Native.structure_anchors/3` finds anchors in an area when testing content.
+On land and on the seabed, a structure leans with the average slope of the ground around it, and places steeper than `max_slope` (0 to 1, default 0.5) get none. It does not follow smaller hills and dips, so extend parts below the anchor where they should reach the ground. Structures on islands and in the underworld stay level. A structure may extend at most 256 blocks, and no further than its spacing, from its anchor, and may have at most 1,024 segments (a bent part uses eight). A biome can have four structures with different salts. `Wyram.Engine.Native.structure_anchors/3` finds anchors in an area when testing content.
 
-The first Wyram palette exercises ordinary trees, 48-block trees, boulders, island rocks and one colossal skeleton about 300 blocks long. The skeleton validates structures and is not settled content; the default seed places one about 160 blocks from the start, near X=731, Z=824. Crystal placement is wired as a native primitive, with crystal materials and specific biome distribution left to future content. Jungle density, different deserts, snow, volcanic materials and their transitions are also content work ahead.
+Wyram's biomes exercise ordinary trees, 48-block trees, boulders, island rocks and one colossal skeleton about 300 blocks long. The skeleton validates structures and is not settled content; the default seed places one about 160 blocks from the start, near X=731, Z=824. Crystal placement is wired as a native primitive, with crystal materials and specific biome distribution left to future content. Jungle density, different deserts, snow, volcanic materials and their transitions are also content work ahead.
 
 ## Bounds, streaming and spawning
 
@@ -163,10 +233,10 @@ mise run dev -- -World mountains2 -Seed 41  # a chosen seed
 
 `WYRAM_WORLD` and `WYRAM_SEED` do the same for other launch methods; names use letters, digits, `-` and `_`. The world without a name is `default`.
 
-A world needs its native algorithm, every block name it uses, and its plugins at the saved version or newer. If one is missing, the game leaves that world unchanged and plays the next free name instead (`default-2`, and so on). It writes the reason to the log and shows it on screen each time it starts, for the first 15 seconds of play. This also happens to worlds of `density-2`, the generator from before worlds could be taller than 512 blocks. To play such a world, use an older version of the game. Damaged world metadata stops the game with an error, and a damaged region file is renamed and logged rather than overwritten. When native code would generate different terrain from the same settings, give the algorithm a new name in `Wyram.Engine.WorldGenerator`, and keep the old implementation only if its worlds should keep opening. A new optional setting needs no new name if worlds saved without it get a default that keeps their terrain.
+A world needs its native algorithm, every block name it uses, and its plugins at the saved version or newer. If one is missing, the game leaves that world unchanged and plays the next free name instead (`default-2`, and so on). It writes the reason to the log and shows it on screen each time it starts, for the first 15 seconds of play. This also happens to worlds of `density-2`, the generator from before worlds could be taller than 512 blocks, and of `density-3`, the one from before the realms. To play such a world, use an older version of the game. Damaged world metadata stops the game with an error, and a damaged region file is renamed and logged rather than overwritten. When native code would generate different terrain from the same settings, give the algorithm a new name in `Wyram.Engine.WorldGenerator`, and keep the old implementation only if its worlds should keep opening. A new optional setting needs no new name if worlds saved without it get a default that keeps their terrain.
 
 The first versions kept one world in `worlds/world.json`. It cannot be opened any more. As long as there is no world `default`, the file is reported in the same way and left unchanged.
 
 `mise exec -- mix run scripts/worldgen-atlas.exs` exports a 256 by 256 sample of actual generation fields over an 8192-block square, plus a measured generation time for full columns within two chunks. Output defaults to `.tools/worldgen-atlas.json`; pass an output path as the script argument to change it. Select Wyram in a clean `WYRAM_DATA_DIR` containing its package, and use a missing `WYRAM_CLIENT` path for a headless run. Generated outputs stay out of source control.
 
-Tests cover the coordinate datum, finite bounds, negative coordinates, independent seed streams, normalized biome weights, chunk-order/seam consistency, connected biome areas, optional grounded feature support and overhangs across boundaries, structures across regions, sampled buildable patches and rugged relief, cave disabling, dry-land spawning, compiled block reference ownership, native batch validation, liquid behavior, and reopening saved seeds and settings.
+Tests cover the coordinate datum, finite bounds, negative coordinates, independent seed streams, normalized biome weights, realms that don't change each other, the heights of the realms, chunk-order/seam consistency, connected biome areas, optional grounded feature support and overhangs across boundaries, structures across regions, sampled buildable patches and rugged relief, cave disabling, dry-land spawning, compiled block reference ownership, native batch validation, liquid behavior, and reopening saved seeds and settings.

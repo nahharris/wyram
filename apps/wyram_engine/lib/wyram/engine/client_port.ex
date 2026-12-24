@@ -285,7 +285,7 @@ defmodule Wyram.Engine.ClientPort do
   defp handle_packet(_, state), do: state
 
   defp send_sky(%{player: player} = state) do
-    place = if player, do: {player.x, player.z}, else: {0, 0}
+    place = if player, do: {player.x, player.y, player.z}, else: {0, 0, 0}
     send_packet(state.port, place |> Sky.at() |> Map.put(:type, "sky"))
   end
 

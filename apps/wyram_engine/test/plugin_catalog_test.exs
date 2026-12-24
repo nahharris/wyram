@@ -15,6 +15,7 @@ defmodule Wyram.Engine.PluginCatalogTest do
     biome =
       Biome.new!(%{
         id: "test",
+        realm: :surface,
         surface: grass,
         soil: grass,
         rock: grass,
@@ -511,7 +512,8 @@ defmodule Wyram.Engine.PluginCatalogTest do
       local_id: "woodland",
       kind: :biome,
       module: module,
-      data: Biome.new!(%{id: "game:woodland", surface: ref, soil: ref, rock: ref}),
+      data:
+        Biome.new!(%{id: "game:woodland", realm: :surface, surface: ref, soil: ref, rock: ref}),
       references: [%{id: grass.id, plugin_id: "game", kind: :block, module: grass.module}]
     }
 

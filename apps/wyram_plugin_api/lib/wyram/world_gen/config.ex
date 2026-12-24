@@ -1,6 +1,14 @@
 defmodule Wyram.WorldGen.Config do
-  @moduledoc "Versioned data-only generation pipeline. The default world is 2,048 blocks tall, from -1,024 through 1,023, with the sea at zero."
-  alias Wyram.WorldGen.{Biome, Carver, Field, Islands, Schema, Terrain}
+  @moduledoc """
+  Versioned data-only generation pipeline. The default world is 2,048 blocks tall, from -1,024
+  through 1,023, with the sea at zero.
+
+  `biomes` lists the biomes of all realms, and `realms` tells how high each realm lies. A world
+  needs a biome of the surface. Without ocean biomes the land goes on below the sea, without
+  biomes of the underworld its rock goes on to the bottom, and without biomes of the skies
+  there are no islands.
+  """
+  alias Wyram.WorldGen.{Biome, Carver, Field, Islands, Realms, Schema, Terrain}
 
   # No world reaches further than this, and its generator has the same limits.
   @lowest -4096
@@ -11,13 +19,18 @@ defmodule Wyram.WorldGen.Config do
     tectonics: %Field{scale: 640.0, salt: 31},
     temperature: %Field{scale: 1024.0, salt: 43},
     humidity: %Field{scale: 768.0, salt: 53},
-    detail: %Field{scale: 64.0, salt: 61}
+    detail: %Field{scale: 64.0, salt: 61},
+    underworld_temperature: %Field{scale: 1024.0, salt: 113},
+    underworld_humidity: %Field{scale: 768.0, salt: 127},
+    skies_temperature: %Field{scale: 1024.0, salt: 131},
+    skies_humidity: %Field{scale: 768.0, salt: 139}
   }
   defstruct version: 1,
             seed: 2026,
             min_y: -1024,
             height: 2048,
             sea_level: 0,
+            realms: %Realms{},
             relief: 140,
             blend: 0.2,
             borders: %Field{scale: 96.0, octaves: 3, salt: 67},
@@ -31,13 +44,40 @@ defmodule Wyram.WorldGen.Config do
   def new!(attrs), do: Schema.new!(__MODULE__, attrs)
   def bounds(value), do: {value.min_y, value.min_y + value.height - 1}
   def references(value), do: Enum.flat_map(value.biomes, &Biome.references/1)
+  def validate(value), do: Schema.result(problem(value) == nil)
 
-  def validate(value) do
-    Schema.result(
-      Schema.complete?(value, __MODULE__) and value.version == 1 and
-        Schema.integer?(value.seed, 0, 18_446_744_073_709_551_615) and
-        valid_vertical?(value) and valid_pipeline?(value)
-    )
+  @doc "The biomes of one realm."
+  @spec biomes(t(), Realms.name()) :: [Biome.t()]
+  def biomes(value, realm), do: Enum.filter(value.biomes, &(&1.realm == realm))
+
+  @doc "The height that the lowest islands reach, or nil in a world without any."
+  @spec island_base(t()) :: integer() | nil
+  def island_base(%{islands: islands} = value) do
+    {lowest, _} = value.realms.skies
+
+    if islands != nil and biomes(value, :skies) != [],
+      do: value.sea_level + lowest + islands.thickness + 1
+  end
+
+  @doc false
+  def problem(value) do
+    cond do
+      not Schema.complete?(value, __MODULE__) or value.version != 1 or
+          not Schema.integer?(value.seed, 0, 18_446_744_073_709_551_615) ->
+        "fields are missing or unknown"
+
+      not valid_vertical?(value) ->
+        "min_y:, height: and sea_level: do not describe a world"
+
+      problem = Realms.problem(value.realms) ->
+        "realms: #{problem}"
+
+      not valid_pipeline?(value) ->
+        "relief:, blend:, borders:, terrain:, fields:, carvers: or islands: is out of bounds"
+
+      true ->
+        biomes_problem(value.biomes) || islands_problem(value)
+    end
   end
 
   defp valid_vertical?(value) do
@@ -52,7 +92,7 @@ defmodule Wyram.WorldGen.Config do
       (is_nil(value.borders) or Field.validate(value.borders) == :ok) and
       Terrain.validate(value.terrain) == :ok and valid_fields?(value.fields) and
       valid_carvers?(value.carvers) and
-      valid_islands?(value.islands, bounds(value)) and valid_biomes?(value.biomes)
+      (is_nil(value.islands) or Islands.validate(value.islands) == :ok)
   end
 
   defp valid_fields?(fields) when is_map(fields),
@@ -66,18 +106,42 @@ defmodule Wyram.WorldGen.Config do
     do: Enum.all?(carvers, &(Carver.validate(&1) == :ok))
 
   defp valid_carvers?(_), do: false
-  defp valid_islands?(nil, _), do: true
 
-  defp valid_islands?(islands, {low, high}),
-    do:
-      Islands.validate(islands) == :ok and islands.base_y - islands.thickness >= low and
-        islands.base_y + islands.relief <= high
+  defp biomes_problem(biomes) when is_list(biomes) do
+    invalid = Enum.find_value(biomes, &Biome.problem/1)
+    realms = if invalid, do: %{}, else: Enum.group_by(biomes, & &1.realm)
 
-  defp valid_biomes?(biomes) when is_list(biomes) and length(biomes) in 1..32,
-    do:
-      Enum.all?(biomes, &(Biome.validate(&1) == :ok)) and
-        length(Enum.uniq_by(biomes, & &1.id)) == length(biomes) and
-        Enum.sum(Enum.map(biomes, &length(&1.features))) <= 64
+    cond do
+      invalid ->
+        "biomes: #{invalid}"
 
-  defp valid_biomes?(_), do: false
+      length(Enum.uniq_by(biomes, & &1.id)) != length(biomes) ->
+        "biomes: lists the same biome twice"
+
+      not is_map_key(realms, :surface) ->
+        "biomes: needs a biome of the realm :surface, where players start"
+
+      crowded = Enum.find(realms, fn {_, biomes} -> crowded?(biomes) end) ->
+        "biomes: has more than 32 biomes or 64 features in the realm #{inspect(elem(crowded, 0))}"
+
+      true ->
+        nil
+    end
+  end
+
+  defp biomes_problem(_), do: "biomes: takes a list of biomes"
+
+  defp crowded?(biomes),
+    do: length(biomes) > 32 or Enum.sum(Enum.map(biomes, &length(&1.features))) > 64
+
+  defp islands_problem(value) do
+    if base = island_base(value) do
+      {lowest, highest} = value.realms.skies
+      top = base + value.islands.relief
+      limit = min(value.sea_level + highest, elem(bounds(value), 1))
+
+      if top > limit or value.sea_level + lowest < value.min_y,
+        do: "islands: reach up to #{top}, but the skies of this world end at #{limit}"
+    end
+  end
 end

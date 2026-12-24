@@ -3,8 +3,8 @@ use wyram_core::worldgen::{Feature, Generator, Settings};
 fn decorated() -> Generator {
     let mut settings = Settings::default();
     settings.islands.as_mut().unwrap().threshold = 0.5;
-    for domain in [0, 1] {
-        settings.biomes[0].features.push(Feature {
+    for biome in [0, 3] {
+        settings.biomes[biome].features.push(Feature {
             kind: 1,
             block: 5,
             accent: 6,
@@ -12,8 +12,7 @@ fn decorated() -> Generator {
             density: 1.0,
             radius: 8,
             height: 32,
-            salt: 109 + domain as u64,
-            domain,
+            salt: 109 + biome as u64,
             support_depth: 24,
         });
     }

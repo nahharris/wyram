@@ -17,7 +17,7 @@ Without `-Output`, the result goes to a new file in `bench/results`. The compari
 ### What happens
 
 1. The game starts with seed 2026, 11 near chunks, three rings of distant terrain and clear weather, 4,096 blocks away from the measured place. The run waits until everything there is drawn.
-2. The player is moved to x 896.5, z 768.5, 120 blocks above the sea, over hills with floating islands in view. Both programs already run, so the time until everything is drawn doesn't depend on how long the window took to open.
+2. The player is moved to x 896.5, z 768.5, 120 blocks above the sea, over hills near the coast. Both programs already run, so the time until everything is drawn doesn't depend on how long the window took to open.
 3. The player rests for 5 seconds, then flies 96 blocks up, 96 down and 152 sideways at full speed, through real movement and collision.
 4. The run waits until everything is drawn again and stops the game.
 

@@ -19,6 +19,11 @@ true = context.bounds == {-1024, 1023}
 true = Enum.any?(columns, &(&1.height < -16))
 true = Enum.any?(columns, &(&1.height > 64))
 true = Enum.any?(columns, & &1.island)
+
+# Every realm lies where the game says: its sky above 500, its underworld below -100.
+true = Enum.all?(columns, &(&1.island == nil or elem(&1.island, 0) >= 500))
+true = Enum.all?(columns, &(&1.roof <= -100 and &1.roof <= &1.height - 32))
+[:ocean, :skies, :surface, :underworld] = config.biomes |> Enum.map(& &1.realm) |> Enum.sort()
 {:error, :out_of_world} = World.set_block(0, -1025, 0, 0)
 {:error, :out_of_world} = World.set_block(0, 1024, 0, 0)
 

@@ -35,10 +35,11 @@ defmodule Wyram.Engine.Weather do
     %{now | rain: now.rain * wet, storm: now.storm * wet}
   end
 
-  @spec blend([{t(), number()}]) :: t()
-  def blend(parts) do
-    Map.new([:clouds, :rain, :storm, :fog], fn key ->
-      {key, parts |> Enum.map(fn {weather, weight} -> weather[key] * weight end) |> Enum.sum()}
+  @doc "Mixes weathers, or the airs of several biomes, by their weights."
+  @spec blend(nonempty_list({map(), number()})) :: map()
+  def blend([{first, _} | _] = parts) do
+    Map.new(first, fn {key, _} ->
+      {key, parts |> Enum.map(fn {part, weight} -> part[key] * weight end) |> Enum.sum()}
     end)
   end
 
