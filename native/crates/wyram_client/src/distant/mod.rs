@@ -21,7 +21,7 @@ use crate::frustum::Frustum;
 use crate::light::Reach;
 use crate::telemetry::FrameSample;
 use crate::world::Descriptors;
-use coverage::{Coverage, Unfinished};
+use coverage::{Coverage, Unfinished, View};
 pub use draw::layout;
 use mesh::TileMesh;
 use place::TileKey;
@@ -38,11 +38,22 @@ const FOG_DEPTH: f32 = 0.25;
 /// Seconds in which fog covers most of the way to newly loaded terrain.
 const FOG_DELAY: f32 = 0.4;
 
+/// Which chunks are loaded within the near radius.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Shape {
+    Ball,
+    /// All layers of each column, where there is no distant terrain above and below.
+    #[default]
+    Columns,
+}
+
 /// Distant terrain as announced by the engine. Distances are in chunks.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
 pub struct Config {
     /// Radius of the loaded chunks.
     near: i32,
+    shape: Shape,
     /// Number of rings, each twice as far as the one before.
     rings: u8,
     /// Lowest and highest chunk of a column.
@@ -238,10 +249,21 @@ impl Distant {
         (changed, released.chunks)
     }
 
-    /// What is still missing around the eye. Only frame captures ask for it.
-    pub fn unfinished(&mut self, eye: Vec3) -> Unfinished {
-        let Config { near, rings, .. } = self.config;
-        self.coverage.unfinished(column(eye), near, rings)
+    /// What is still missing around the player's chunk. `awaits` tells whether a loaded chunk
+    /// can't be drawn before the one above. Only frame captures ask for this.
+    pub fn unfinished(
+        &mut self,
+        center: [i32; 3],
+        awaits: impl Fn([i32; 3]) -> bool,
+    ) -> Unfinished {
+        let view = View {
+            center,
+            near: self.config.near,
+            ball: self.config.shape == Shape::Ball,
+            rings: self.config.rings,
+            layers: self.config.layers,
+        };
+        self.coverage.unfinished(view, awaits)
     }
 
     pub fn cast(&self, pass: &mut wgpu::RenderPass<'_>, reach: &Reach) {

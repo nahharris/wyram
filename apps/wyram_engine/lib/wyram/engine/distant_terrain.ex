@@ -13,7 +13,10 @@ defmodule Wyram.Engine.DistantTerrain do
   """
   alias Wyram.Engine.{Native, World}
 
-  @default_rings 1
+  @default_rings 3
+  @most_rings 4
+  # Distant terrain always reaches this many chunks.
+  @least_reach 22
   @batch 4
   # How far past the edges of its ring a tile is prepared or kept, so that it is ready
   # when the player gets there and is not requested again on the way back.
@@ -36,12 +39,27 @@ defmodule Wyram.Engine.DistantTerrain do
   @type key :: {cell :: pos_integer(), integer(), integer()}
   @type ring :: {cell :: pos_integer(), first :: number(), last :: number()}
 
-  def ring_count(value \\ System.get_env("WYRAM_DISTANT_RINGS")) do
-    case Integer.parse(value || "") do
-      {count, ""} when count in 0..4 -> count
-      _ -> @default_rings
-    end
+  @doc "The number of rings to begin with. The client asks for another one if it wants."
+  @spec ring_count(pos_integer(), String.t() | nil) :: 1..4
+  def ring_count(near, value \\ System.get_env("WYRAM_DISTANT_RINGS")) do
+    count =
+      case Integer.parse(value || "") do
+        {count, ""} when count in 0..@most_rings -> count
+        _ -> @default_rings
+      end
+
+    max(count, least_rings(near))
   end
+
+  @doc """
+  The fewest rings around a near radius. They reach at least 352 blocks, so the ground stays
+  in sight from high above. The client applies the same rule in `settings.rs`.
+  """
+  @spec least_rings(pos_integer()) :: 1..4
+  def least_rings(near), do: least_rings(near * 2, 1)
+
+  defp least_rings(reach, rings) when reach >= @least_reach or rings == @most_rings, do: rings
+  defp least_rings(reach, rings), do: least_rings(reach * 2, rings + 1)
 
   @spec rings(pos_integer(), 0..4) :: [ring()]
   def rings(near, count),

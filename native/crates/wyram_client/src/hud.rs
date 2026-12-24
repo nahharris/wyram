@@ -349,10 +349,14 @@ impl Hud {
             let near = pixel::slider(ui, &label, s.near as f32, low as f32..=high as f32, 1.0);
             s.near = near as i32;
 
-            let label = format!("Far terrain rings: {}", s.rings);
-            let (low, high) = settings::RINGS.into_inner();
-            let rings = pixel::slider(ui, &label, s.rings.into(), low.into()..=high.into(), 1.0);
-            s.rings = rings as u8;
+            let shown = s.shown_rings();
+            let label = format!("Far terrain rings: {shown}");
+            let range = settings::least_rings(s.near).into()..=settings::MOST_RINGS.into();
+            let rings = pixel::slider(ui, &label, shown.into(), range, 1.0) as u8;
+            // A small near radius may show more rings than wanted. Only the player changes that.
+            if rings != shown {
+                s.rings = rings;
+            }
 
             let reach = format!("You see up to {} blocks far.", s.reach());
             pixel::note(ui, &reach, pixel::QUIET);

@@ -12,17 +12,29 @@ use super::place::*;
 /// more than a full view, so it only limits memory if distant terrain never comes.
 const MAX_LEAVING: usize = 16_384;
 
-/// Center and radius of the loaded chunks, then the number of rings.
-type View = ([i32; 2], i32, u8);
+/// What is wanted around the player. Distances are in chunks.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct View {
+    /// The chunk that holds the player's eyes.
+    pub center: [i32; 3],
+    /// Radius of the loaded chunks.
+    pub near: i32,
+    /// Whether they form a ball. Otherwise they are full columns.
+    pub ball: bool,
+    /// Rings that each reach twice as far as the one before.
+    pub rings: u8,
+    /// Lowest and highest layer of the world.
+    pub layers: [i32; 2],
+}
 
 /// Columns in view that are not drawn as they should be.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Unfinished {
     /// Columns with a place that nothing draws.
     pub undrawn: usize,
     /// These, and columns that coarser terrain draws until the right one is ready.
     pub waiting: usize,
-    /// The waiting columns that loaded chunks should draw.
+    /// The waiting columns that lack a loaded chunk.
     pub near: usize,
 }
 
@@ -55,7 +67,7 @@ pub struct Coverage {
     leaving_tiles: HashSet<TileKey>,
     /// Rows of columns that changed.
     changed: BTreeSet<usize>,
-    /// The last count and what it was made for, until something changes.
+    /// The last count beyond the loaded chunks and its view, until something changes.
     unfinished: Option<(View, Unfinished)>,
 }
 
@@ -229,41 +241,43 @@ impl Coverage {
         (nearest as f32).sqrt()
     }
 
-    /// Counts the columns that still lack the terrain meant for their distance: loaded
-    /// chunks up to `near`, then `rings` that each reach twice as far as the one before.
-    pub fn unfinished(&mut self, center: [i32; 2], near: i32, rings: u8) -> Unfinished {
-        let view = (center, near, rings);
-        if let Some((counted, unfinished)) = self.unfinished
-            && counted == view
-        {
-            return unfinished;
-        }
-        let mut unfinished = Unfinished {
-            undrawn: 0,
-            waiting: 0,
-            near: 0,
+    /// Counts the columns that still lack the terrain meant for their distance: first loaded
+    /// chunks, then finer and coarser rings. The places above and below a ball belong to the
+    /// first ring. `awaits` tells whether a loaded chunk can't be drawn before the one above.
+    pub fn unfinished(&mut self, view: View, awaits: impl Fn([i32; 3]) -> bool) -> Unfinished {
+        let mut unfinished = match self.unfinished {
+            Some((counted, unfinished)) if counted == view => unfinished,
+            _ => self.unfinished_rings(view),
         };
-        let last = near << rings;
-        for dz in -last..=last {
-            for dx in -last..=last {
-                let distance = dx * dx + dz * dz;
-                let Some(wanted) = (0..=rings).find(|ring| distance <= (near << ring).pow(2))
-                else {
-                    continue;
-                };
-                let column = [center[0] + dx, center[1] + dz];
-                if is_full(self.marks[index(column)], self.layers) {
-                    continue;
-                }
-                let owner = self.owner(column);
-                unfinished.undrawn += usize::from(owner == NOBODY);
-                // Loaded chunks are wanted where `wanted` is 0.
-                unfinished.waiting += usize::from(owner > wanted);
-                unfinished.near += usize::from(wanted == 0);
+        self.unfinished = Some((view, unfinished));
+        // Chunks also arrive without changing a mark, so these are counted every time.
+        for (column, distance) in columns_around(view, view.near) {
+            let [x, z] = column;
+            let mut layers = loaded(view.ball, distance, view.near, view.center[1], view.layers);
+            let missing = layers.any(|y| !self.is_marked([x, y, z]) && !awaits([x, y, z]));
+            self.count(&mut unfinished, column, 1, missing);
+        }
+        unfinished
+    }
+
+    fn unfinished_rings(&self, view: View) -> Unfinished {
+        let mut unfinished = Unfinished::default();
+        for (column, distance) in columns_around(view, view.near << view.rings) {
+            let ring = (0..=view.rings).find(|ring| distance <= (view.near << ring).pow(2));
+            if let Some(ring @ 1..) = ring {
+                self.count(&mut unfinished, column, ring, false);
             }
         }
-        self.unfinished = Some((view, unfinished));
         unfinished
+    }
+
+    /// Adds a column whose places without a loaded chunk belong to a ring.
+    fn count(&self, unfinished: &mut Unfinished, column: [i32; 2], ring: u8, missing: bool) {
+        let owner = self.owner(column);
+        let open = !is_full(self.marks[index(column)], self.layers);
+        unfinished.undrawn += usize::from(open && owner == NOBODY);
+        unfinished.waiting += usize::from(missing || open && owner > ring);
+        unfinished.near += usize::from(missing);
     }
 
     /// Changes a column, and which tile it shows.
@@ -286,6 +300,14 @@ impl Coverage {
         self.changed.insert(index / SIDE as usize);
         self.unfinished = None;
     }
+}
+
+/// The columns around the player, each with the square of its distance.
+fn columns_around(view: View, last: i32) -> impl Iterator<Item = ([i32; 2], i32)> {
+    let [x, _, z] = view.center;
+    (-last..=last)
+        .flat_map(move |dz| (-last..=last).map(move |dx| ([x + dx, z + dz], dx * dx + dz * dz)))
+        .filter(move |(_, distance)| *distance <= last * last)
 }
 
 /// Chunk columns under a tile.
