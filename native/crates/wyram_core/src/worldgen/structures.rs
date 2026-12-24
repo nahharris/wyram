@@ -1,6 +1,6 @@
 //! Structures larger than chunks and regions. Every query derives the same placement
 //! from the seed, so no chunk depends on another having been generated first.
-use super::{Column, Generator, Structure, noise};
+use super::{Column, Generator, Structure, noise, runs::Runs};
 use crate::BLOCK_COUNT;
 
 #[derive(Clone, Copy)]
@@ -215,45 +215,43 @@ pub fn block(instances: &[Instance], p: [i32; 3]) -> u16 {
         .unwrap_or(0)
 }
 
-/// Lays the structures over a column of blocks that starts at `base`. Parts thinner
-/// than a cell are widened, so they do not break up into separate pieces.
-/// `own` is scratch space of the same length.
+/// Lays the structures over the blocks at `x` and `z`. Parts thinner than a cell are
+/// widened, so they do not break up into separate pieces. `own` is scratch space.
 pub fn add_column(
     instances: &[Instance],
-    base: [i32; 3],
+    [x, z]: [i32; 2],
     cell: i32,
-    own: &mut [u16],
-    ids: &mut [u16],
+    own: &mut Runs,
+    blocks: &mut Runs,
 ) {
+    let (low, high) = blocks.bounds();
     let thickness = f64::from(cell) * 0.5;
-    // The lowest layer always remains. Later instances never replace earlier ones.
+    // Later instances never replace earlier ones.
     for instance in instances.iter().rev() {
-        let mut touched = false;
+        own.restart(low);
+        own.push(high, 0);
         for part in &instance.parts {
             let grow = if part.block > 0 { thickness } else { 0.0 };
-            let near = |axis: usize| {
-                let at = f64::from(base[axis]) + 0.5;
+            let near = |axis: usize, at: i32| {
+                let at = f64::from(at) + 0.5;
                 at >= part.bounds.low[axis] - grow && at <= part.bounds.high[axis] + grow
             };
-            if !near(0) || !near(2) {
+            if !near(0, x) || !near(2, z) {
                 continue;
             }
-            if !touched {
-                own.fill(0);
-                touched = true;
-            }
-            let first = (part.bounds.low[1] - grow).floor() as i32 - base[1];
-            let last = (part.bounds.high[1] + grow).ceil() as i32 - base[1];
-            for y in first.max(1)..=last.min(own.len() as i32 - 1) {
-                if part.reaches([base[0], base[1] + y, base[2]], grow) {
-                    own[y as usize] = part.block;
+            // The lowest layer always remains.
+            let first = ((part.bounds.low[1] - grow).floor() as i32).max(low + 1);
+            let last = (part.bounds.high[1] + grow).ceil() as i32;
+            own.change(first, last, |y, id| {
+                if part.reaches([x, y, z], grow) {
+                    part.block
+                } else {
+                    id
                 }
-            }
+            });
         }
-        if touched {
-            for (id, own) in ids.iter_mut().zip(own.iter()).filter(|(_, own)| **own > 0) {
-                *id = *own;
-            }
+        for (first, last, id) in own.spans().filter(|(_, _, id)| *id > 0) {
+            blocks.change(first, last, |_, _| id);
         }
     }
 }

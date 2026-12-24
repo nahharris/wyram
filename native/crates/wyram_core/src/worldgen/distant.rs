@@ -2,6 +2,7 @@
 //! of blocks in its middle as runs, which keeps islands, trees and structures but
 //! leaves out caves that do not reach the surface.
 use super::edits::{Changes, Edit};
+use super::runs::Runs;
 use super::{Generator, features, structures};
 
 /// Cells along each side of a tile.
@@ -32,16 +33,15 @@ impl Generator {
         let features = features::instances(self, min, max);
         let structures = structures::instances(self, min, max);
         let mut bytes = (low as i16).to_le_bytes().to_vec();
-        let mut ids = vec![0; (high - low + 1) as usize];
-        let mut own = ids.clone();
+        let (mut blocks, mut scratch) = (Runs::default(), Runs::default());
         for row in 0..SIDE {
             for i in 0..SIDE {
                 let (x, z) = (sample(0, i), sample(1, row));
-                self.surface_column([x, z], cell, &features, &mut ids);
-                structures::add_column(&structures, [x, low, z], cell, &mut own, &mut ids);
-                changes.apply([place(0, i), place(1, row)], low, &mut ids);
-                self.thicken_surfaces(cell, &mut ids);
-                pack(low, &ids, &mut bytes);
+                self.surface_column([x, z], cell, &features, &mut blocks);
+                structures::add_column(&structures, [x, z], cell, &mut scratch, &mut blocks);
+                changes.apply([place(0, i), place(1, row)], &mut blocks);
+                self.thicken_surfaces(cell, &blocks, &mut scratch);
+                pack(scratch.tops(), &mut bytes);
             }
         }
         Ok(bytes)
@@ -52,72 +52,74 @@ impl Generator {
         [x, z]: [i32; 2],
         cell: i32,
         features: &[features::Instance<'_>],
-        ids: &mut [u16],
+        blocks: &mut Runs,
     ) {
         let (low, high) = self.bounds();
         let column = self.column(x, z);
-        for (y, id) in (low..=high).zip(ids.iter_mut()) {
-            *id = self.layer(y, &column).map_or(0, |(id, _)| id);
-        }
         // Carvers only matter where they open the surface.
-        let tops = [Some(column.height), column.island.map(|(_, top)| top)];
-        for top in tops.into_iter().flatten() {
-            for y in (low..=top.min(high)).rev() {
-                if !self.carved([x, y, z], top) {
-                    break;
-                }
-                ids[(y - low) as usize] = 0;
-            }
+        let ground = (self.solid_below([x, z], column.height, low), column.height);
+        let island = column.island.map_or((high, high), |(bottom, top)| {
+            let bottom = bottom.max(column.height + 1);
+            (self.solid_below([x, z], top, bottom), top)
+        });
+        let mut tops = [ground.0; 11];
+        tops[1] = island.0;
+        tops[2..].copy_from_slice(&self.layer_tops(&column));
+        tops.sort_unstable();
+        blocks.restart(low);
+        for y in tops.into_iter().filter(|y| (low..=high).contains(y)) {
+            let open = [ground, island]
+                .iter()
+                .any(|(floor, top)| y > *floor && y <= *top);
+            let layer = self.layer(y, &column).filter(|_| !open);
+            blocks.push(y, layer.map_or(0, |(id, _)| id));
         }
         for instance in features {
             let (f, [ax, ay, az]) = (instance.feature, instance.anchor);
             if (x - ax).abs() > f.radius || (z - az).abs() > f.radius {
                 continue;
             }
-            for y in (ay - f.support_depth).max(low)..(ay + f.height).min(high + 1) {
-                let id = &mut ids[(y - low) as usize];
-                if *id == 0 {
-                    *id = instance.sampled_block([x, y, z], &column, cell);
-                }
-            }
+            blocks.change(ay - f.support_depth, ay + f.height - 1, |y, id| match id {
+                0 => instance.sampled_block([x, y, z], &column, cell),
+                _ => id,
+            });
         }
     }
 
     /// Steps between coarse cells are taller than between blocks. Without this, the
     /// soil under the surface would show on every gentle slope.
-    fn thicken_surfaces(&self, cell: i32, ids: &mut [u16]) {
-        let liquid = |id| self.settings.biomes.iter().any(|b| b.water == id);
-        let (mut above, mut surface, mut left) = (0, 0, 0);
-        for id in ids.iter_mut().rev() {
-            let current = *id;
-            if current == 0 || liquid(current) {
-                left = 0;
-            } else if above == 0 || liquid(above) {
-                (surface, left) = (current, cell - 1);
-            } else if left > 0 {
-                *id = surface;
-                left -= 1;
+    fn thicken_surfaces(&self, cell: i32, blocks: &Runs, thick: &mut Runs) {
+        let open = |id| id == 0 || self.settings.biomes.iter().any(|b| b.water == id);
+        thick.restart(self.bounds().0);
+        let same = |a: &(i32, u16), b: &(i32, u16)| open(a.1) == open(b.1);
+        let mut first = self.bounds().0;
+        for part in blocks.tops().chunk_by(same) {
+            let (top, surface) = part[part.len() - 1];
+            let kept = if open(surface) { top } else { top - cell };
+            for &(end, id) in part {
+                if first <= kept {
+                    thick.push(end.min(kept), id);
+                    first = end + 1;
+                }
             }
-            above = current;
+            thick.push(top, surface);
+            first = top + 1;
         }
     }
 }
 
 /// Appends the number of runs, then the top and block of each from the bottom up. The
 /// air above the last run is left out.
-fn pack(low: i32, ids: &[u16], bytes: &mut Vec<u8>) {
-    let count = bytes.len();
-    bytes.extend([0; 2]);
-    let mut runs = 0u16;
-    let used = ids.iter().rposition(|id| *id > 0).map_or(0, |i| i + 1);
-    for (i, id) in ids[..used].iter().enumerate() {
-        if ids[..used].get(i + 1) != Some(id) {
-            bytes.extend(((low + i as i32) as i16).to_le_bytes());
-            bytes.extend(id.to_le_bytes());
-            runs += 1;
-        }
+fn pack(runs: &[(i32, u16)], bytes: &mut Vec<u8>) {
+    let used = match runs {
+        [used @ .., (_, 0)] => used,
+        _ => runs,
+    };
+    bytes.extend((used.len() as u16).to_le_bytes());
+    for (top, id) in used {
+        bytes.extend((*top as i16).to_le_bytes());
+        bytes.extend(id.to_le_bytes());
     }
-    bytes[count..count + 2].copy_from_slice(&runs.to_le_bytes());
 }
 
 /// The decoded columns of one tile.

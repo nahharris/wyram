@@ -4,6 +4,7 @@ mod edits;
 mod features;
 mod noise;
 mod plain;
+mod runs;
 mod settings;
 mod structures;
 mod terrain;
@@ -164,10 +165,14 @@ impl Generator {
             .0
     }
     fn carved(&self, p: [i32; 3], surface: i32) -> bool {
+        self.carver(p, surface).is_some()
+    }
+    /// A carver that opens the block, if the top of the ground there is `surface`.
+    fn carver(&self, p: [i32; 3], surface: i32) -> Option<&Carver> {
         if p[1] == self.settings.min_y {
-            return false;
+            return None;
         }
-        self.settings.carvers.iter().any(|c| {
+        self.settings.carvers.iter().find(|c| {
             if p[1] < c.min_y || p[1] > c.max_y || p[1] > surface - c.surface_buffer {
                 return false;
             }
@@ -179,6 +184,20 @@ impl Generator {
                     < (1.0 - c.threshold) * 0.08
             }
         })
+    }
+    /// The highest block that carvers leave between the top of the ground or of an
+    /// island and its `bottom`, or the place below if they open everything.
+    fn solid_below(&self, [x, z]: [i32; 2], top: i32, bottom: i32) -> i32 {
+        let mut y = top;
+        while y >= bottom {
+            match self.carver([x, y, z], top) {
+                None => return y,
+                // Rifts are the same at every height.
+                Some(c) if c.kind == 1 => y = c.min_y - 1,
+                Some(_) => y -= 1,
+            }
+        }
+        bottom - 1
     }
     fn base(&self, p: [i32; 3], column: &Column) -> u16 {
         match self.layer(p[1], column) {
@@ -210,6 +229,24 @@ impl Generator {
             None => return None,
         };
         Some((id, surface))
+    }
+    /// The last height of every run of equal blocks that `layer` gives, in any order.
+    /// Distant tiles ask for no other heights, so each border in `layer` must be here.
+    fn layer_tops(&self, column: &Column) -> [i32; 9] {
+        let high = self.bounds().1;
+        let ground = column.height;
+        let (bottom, top) = column.island.unwrap_or((high, high));
+        [
+            ground - SOIL_DEPTH,
+            ground - 1,
+            ground,
+            bottom - 1,
+            top - SOIL_DEPTH,
+            top - 1,
+            top,
+            self.settings.sea_level,
+            high,
+        ]
     }
     pub fn voxel(&self, p: [i32; 3]) -> u16 {
         if !valid_position(p) {

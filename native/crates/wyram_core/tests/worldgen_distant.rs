@@ -1,9 +1,9 @@
+mod worlds;
+use worlds::{BONE, places, worlds};
 use wyram_core::{
     ChunkData,
     worldgen::{Feature, Generator, Settings, Structure, StructurePart, TILE_CELLS, TileColumns},
 };
-
-const BONE: u16 = 9;
 
 fn settings() -> Settings {
     let mut settings = Settings::default();
@@ -85,6 +85,63 @@ fn a_cell_holds_the_blocks_of_the_column_in_its_middle() {
         trees > 100 && bones > 100 && islands > 10 && holes > 300,
         "{seen:?}"
     );
+}
+
+/// All blocks above one cell of a chunk column, from the lowest one up.
+fn blocks(chunks: &[Vec<u8>], x: usize, z: usize) -> Vec<u16> {
+    let read = |chunk: &Vec<u8>| {
+        let data = ChunkData::parse(chunk).unwrap();
+        (0..16)
+            .map(|y| data.get((y * 16 + z) * 16 + x))
+            .collect::<Vec<_>>()
+    };
+    chunks.iter().flat_map(read).collect()
+}
+
+#[test]
+fn tiles_agree_with_the_chunks_of_every_kind_of_world() {
+    // Trunks and thin parts are widened, so they may stand where a chunk has none.
+    const WIDENED: [u16; 2] = [5, BONE];
+    let (mut opened, mut islands) = (0, 0);
+    for (name, settings) in worlds() {
+        let liquid = |id| id == 0 || settings.biomes.iter().any(|b| b.water == id);
+        let g = Generator::new(2026, settings.clone()).unwrap();
+        let (low, high) = g.bounds();
+        for [x, z] in places(11, 12) {
+            let keys: Vec<_> = (low / 16..=high / 16).map(|y| [x, y, z]).collect();
+            let chunks = g.chunks(&keys).unwrap();
+            let tile = tile(&g, 2, [x.div_euclid(4), z.div_euclid(4)]);
+            for (cx, cz) in (0..8).flat_map(|x| (0..8).map(move |z| (x, z))) {
+                let blocks = blocks(&chunks, cx * 2 + 1, cz * 2 + 1);
+                let column = g.column(x * 16 + cx as i32 * 2 + 1, z * 16 + cz as i32 * 2 + 1);
+                let runs = tile.column(
+                    x.rem_euclid(4) * 8 + cx as i32,
+                    z.rem_euclid(4) * 8 + cz as i32,
+                );
+                // Caves are filled below the first block of the ground or of an island.
+                let (mut covered, mut above) = (false, 0);
+                for (i, id) in blocks.into_iter().enumerate().rev() {
+                    let y = low + i as i32;
+                    let place = format!("{name}: {x} {z}, cell {cx} {cz}, height {y}");
+                    let island = column
+                        .island
+                        .is_some_and(|(b, t)| y > column.height && (b..=t).contains(&y));
+                    let inside = y <= column.height || island;
+                    covered &= inside;
+                    let found = at(runs, y);
+                    assert!(id == 0 || found > 0, "hole in {place}");
+                    if !covered && (liquid(id) || liquid(above)) && !WIDENED.contains(&found) {
+                        assert_eq!(id, found, "{place}");
+                    }
+                    opened += usize::from(inside && !covered && id == 0);
+                    islands += usize::from(island && id > 0);
+                    covered |= inside && id > 0;
+                    above = id;
+                }
+            }
+        }
+    }
+    assert!(opened > 500 && islands > 500, "{opened} {islands}");
 }
 
 #[test]

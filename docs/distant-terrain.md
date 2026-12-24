@@ -6,6 +6,27 @@ Beyond the loaded chunks, the client draws coarse terrain in rings. With the def
 
 A tile is 32 by 32 cells of the full world height. Each cell holds the column of blocks in its middle as runs of equal blocks, so islands, overhangs, trees and structures survive. Trunks and structure parts thinner than a cell are widened. Caves appear only where they open the surface.
 
+The generator makes these runs directly (`worldgen/distant.rs`). It asks for the ground only at the few heights where it can change, and for single blocks only within the reach of plants, structures and edits. So the cost of a tile follows from what is in its columns, and not from the height of the world. New content must keep this rule:
+
+- A border between layers of ground, such as a new kind of soil or a deeper realm, belongs in `Generator::layer_tops`, next to `layer`. A border that is missing there makes the layer too thick or hides it in the distance.
+- Whatever places single blocks changes only its own reach, with `Runs::change`.
+- Add a world with the new content to `tests/worlds/mod.rs`. The tests there compare tiles and plain chunks with the blocks of each chunk.
+
+Median times for one tile, in ms, with trees and a large structure, before and after runs were made directly. Both were measured in turn, three times each, while other programs kept the computer partly busy:
+
+| Cell | 512 blocks tall, before | after | 2,048 blocks tall, before | after |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 2.91 | 1.01 | 8.80 | 1.00 |
+| 4 | 3.08 | 0.97 | 9.09 | 0.98 |
+| 8 | 3.04 | 1.15 | 8.95 | 1.13 |
+| 16 | 3.28 | 1.33 | 9.13 | 1.27 |
+
+To repeat it:
+
+```powershell
+mise exec -- cargo test --release --manifest-path native/Cargo.toml -p wyram_core --test worldgen_distant -- --ignored --nocapture
+```
+
 Tiles come from the native generator and create no regions. They take no part in simulation or collision. Games without a native generator have no distant terrain.
 
 Edited chunks are read from their region, or from its file if the region is not loaded. They are compared with the generated chunk, layer by layer and cell by cell:
