@@ -180,6 +180,14 @@ An ability is a module that says `use Wyram.Ability`. The built-in ones use the 
 
 The engine applies gravity and the body's limits, resolves collision and decides the final position. A corrected place goes through the same collision and limits, and then the abilities look again. After two corrections that an ability still wants to change, the creature stays where it was. So an ability can rely on its own rule: a crouching creature never leaves its ledge, and a rope never gets longer than it is.
 
+Three things to know about `arrive/1`:
+
+- An action starts or ends only at the place that everybody accepts. While a place gets corrected or refused, changes to the action don't count.
+- A correction that keeps the wall a creature hit also keeps how hard it hit, so a bounce still works.
+- A refusal doesn't replace missing ground. Refuse a step from ground to no ground, not every place without ground: in the air, a refusal holds the creature up. `Wyram.Ability` shows such a guard.
+
+The world ends 1 000 000 blocks from its origin in every direction. A creature stops there as at a wall, and questions about terrain past it are answered as missing.
+
 The ability listed earlier wins:
 
 - It can take over the action of a later one. While an action is in progress, only its owner moves the creature, corrects its place and changes its speed after contact.

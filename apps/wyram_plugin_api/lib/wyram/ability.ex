@@ -36,7 +36,7 @@ defmodule Wyram.Ability do
      about that place, ask from `arrival_queries/1`. The engine moves the creature to a corrected
      place like anywhere else, so terrain and speed limits still count. Then all abilities look
      again. After two corrections that somebody still wants to change, the creature stays where it
-     came from.
+     came from. See below for the details.
   6. The engine sets the position.
   7. `settle/1` sees the `contact` and may change the velocity the creature keeps. It runs every
      step, also while another ability acts.
@@ -44,6 +44,39 @@ defmodule Wyram.Ability do
   So a creature ends a step where its abilities agreed, or where it came from. A rule that held
   before the step, such as the length of a rope, holds after it. `arrive/1` can run three times in
   one step. Don't count time there.
+
+  ## The arrival
+
+  Each look at an arrival is one pass:
+
+  - `arrive/1` runs for the abilities that were asked for `arrival_queries/1` in the same pass, so
+    `answers` always holds what an ability asked. If the owner of an action fails there, its action
+    ends and the others look in a new pass, which counts as a correction.
+  - An action can start or end only at the arrival that is accepted. When a pass ends in a
+    correction or a refusal, changes to the action don't count. Private state and what an ability
+    shows do. So start an action at the place where the creature may stay, in every pass.
+  - An action that starts there doesn't hide the place from the abilities behind it. They can still
+    refuse or correct it.
+  - A correction keeps the speed on the sides it doesn't change. If the creature hit a wall and the
+    correction copies that part of `arrival.position`, `settle/1` still sees the full `impact`, as
+    long as the wall is also in the way of the corrected move.
+  - A creature that stays has no ground it didn't have. When the block below it is gone, `grounded`
+    becomes false and it can fall. In the air, a refusal holds the creature where it is, so an
+    ability that always refuses there keeps it up.
+
+  So refuse only what makes things worse. This guard refuses a step from ground to no ground, and
+  lets a creature fall that has no ground already:
+
+      @impl true
+      def arrival_queries(turn),
+        do: %{here: Query.support(turn), there: Query.support(turn, from: turn.arrival.position)}
+
+      @impl true
+      def arrive(%{answers: %{here: here, there: there}} = turn) do
+        if turn.creature.grounded and here.grounded and not there.grounded,
+          do: Turn.stay(turn),
+          else: turn
+      end
 
   ## Who decides
 
@@ -62,9 +95,9 @@ defmodule Wyram.Ability do
     look at the result.
   - The same goes for postures; see `Turn.posture/2`.
 
-  An action can start, change or end in any callback that returns a turn. It can also end without
-  the ability asking, when the player lets go of the controls, terrain is missing or another ability
-  takes over. Check `Turn.acting?/1` instead of remembering it.
+  An action can start, change or end in any callback that returns a turn; for `arrive/1` see above.
+  It can also end without the ability asking, when the player lets go of the controls, terrain is
+  missing or another ability takes over. Check `Turn.acting?/1` instead of remembering it.
 
   ## Failure
 

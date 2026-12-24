@@ -209,14 +209,8 @@ defmodule Wyram.Character.Runner do
 
   # The contact of a creature that stayed. It still stands if it stood before and has ground.
   def stayed(creature, result) do
-    below = Contact.new(result, @below)
-
-    %Contact{
-      position: creature.position,
-      grounded: creature.grounded and below.grounded,
-      impact: @still,
-      unavailable: below.unavailable
-    }
+    grounded = creature.grounded and Contact.new(result, @below).grounded
+    %Contact{position: creature.position, grounded: grounded, impact: @still}
   end
 
   # The engine has decided the position. Abilities can change the velocity that is left, not where
@@ -376,7 +370,8 @@ defmodule Wyram.Character.Runner do
 
   defp attempt(turn, phase, value, accept) do
     case apply(turn.ability, phase, [turn]) do
-      # Most abilities have nothing to say in most steps. A question is never answered with a turn.
+      # Most abilities have nothing to say in most steps. Where questions are expected, returning
+      # the turn is a mistake.
       ^turn when phase not in [:queries, :arrival_queries] ->
         :same
 
