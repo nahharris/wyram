@@ -46,16 +46,19 @@ defmodule Wyram.Ability.Hang do
       catch_speed: {20.0, {:number, 0.0, 100.0}},
       leap_speed: {8.0, {:number, 0.0, 100.0}},
       leap_height: {0.6, {:number, 0.0, 8.0}},
-      bank: {1.25, {:number, 0.0, 8.0}}
+      bank: {1.25, {:number, 0.0, 8.0}},
+      high_bank: {3.0, {:number, 0.0, 8.0}}
     ],
     # `ground` is the height that the reach is measured from, and `left` the edge the creature let go
     # of. `speed` is what it had sideways before a wall stopped it. `jump` and `forward` tell a new
     # press from a held one. `edge` is what it holds, also while a menu is open and the action is over.
-    # `afloat` says whether a liquid carries it, and `wet` whether it took the edge from there.
+    # `afloat` says whether a liquid carries it, `wet` whether it took the edge from there, and `high`
+    # whether it looks for a high bank next.
     state: %{
       ground: nil,
       afloat: false,
       wet: false,
+      high: false,
       left: nil,
       speed: {0.0, 0.0},
       jump: false,
@@ -200,10 +203,13 @@ defmodule Wyram.Ability.Hang do
   defp arms(%{creature: creature, settings: settings}),
     do: settings.arms * elem(creature.body.postures.stand, 0)
 
-  # A kick with the legs lifts a creature from a liquid to a bank.
-  defp grasp(turn) do
+  # A kick with the legs lifts a creature from a liquid to a bank, and a jump to a higher one. It
+  # looks for both in turn, because something can be in the way above the lower one.
+  defp grasp(%{settings: settings, state: %{high: high}} = turn) do
+    bank = if turn.input.jump and high, do: settings.high_bank, else: settings.bank
+
     if afloat?(turn),
-      do: max(arms(turn), turn.contact.immersion.depth + turn.settings.bank),
+      do: max(arms(turn), turn.contact.immersion.depth + bank),
       else: arms(turn)
   end
 
@@ -216,7 +222,8 @@ defmodule Wyram.Ability.Hang do
     afloat = afloat?(turn)
     ground = if afloat, do: surface(turn), else: ground(turn)
     left = if not afloat, do: left(turn)
-    next = %{turn | state: Map.merge(state, %{ground: ground, left: left, afloat: afloat})}
+    surroundings = %{ground: ground, left: left, afloat: afloat, high: not state.high}
+    next = %{turn | state: Map.merge(state, surroundings)}
 
     next =
       cond do
@@ -433,6 +440,15 @@ defmodule Wyram.Ability.Hang do
 
   defp velocity(:hold, %{state: %{edge: edge, aside: way}, settings: settings}),
     do: {Edge.place(edge, {0.0, way * settings.side_speed}, 0.0), 0.0}
+
+  # Out of a liquid it starts with the speed that brings its hands to the edge.
+  defp velocity(:grab, %{state: %{flow: true, wet: true}} = turn) do
+    {{x, up, z}, gravity} = velocity(:rise, turn)
+    {_, y, _} = turn.creature.position
+    short = max(0.0, turn.state.edge.top - y - arms(turn))
+    kick = :math.sqrt(2 * turn.creature.body.gravity * short) / held(turn.contact)
+    {{x, max(up, kick), z}, gravity}
+  end
 
   defp velocity(:grab, %{state: %{flow: true}} = turn), do: velocity(:rise, turn)
 

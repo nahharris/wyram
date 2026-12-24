@@ -173,12 +173,42 @@ defmodule Wyram.Engine.CharacterWaterCrossingTest do
       end
     end
 
-    test "of two blocks takes a leap" do
-      for jump <- [false, true] do
-        steps = trace(afloat(bank(2)), %{@forward | jump: jump}, bank(2), 300)
-        refute Enum.any?(steps, & &1.grounded)
+    test "of two or three blocks needs Space as well, as on land, and a higher one is a cliff" do
+      for {top, jump, out} <- [
+            {2, false, false},
+            {2, true, true},
+            {3, false, false},
+            {3, true, true},
+            {4, true, false},
+            {5, true, false}
+          ],
+          without <- [[], [Swim]],
+          running <- [false, true] do
+        input = %{@forward | jump: jump, running: running}
+        steps = trace(afloat(bank(top), without: without), input, bank(top), 200)
+        assert Enum.any?(steps, & &1.grounded) == out, "#{top} high, #{inspect(without)}"
+        if out, do: assert(peak(steps) < top + 0.1), else: assert(peak(steps) < 0.0)
       end
 
+      # Nobody hurries, and nobody hangs in the air on the way.
+      steps = trace(afloat(bank(3)), %{@forward | jump: true}, bank(3), 200)
+      climb = Enum.filter(steps, &match?(%{kind: :hang}, &1.action))
+      assert length(climb) in 20..45
+    end
+
+    test "under a roof is still found with Space held" do
+      terrain =
+        TestTerrain.build(fn
+          {_, y, z} when y < -8 or (z < -3 and (y < 1 or y > 2)) -> :stone
+          {_, y, _} when y < 0 -> :water
+          _ -> nil
+        end)
+
+      steps = trace(afloat(terrain), %{@forward | jump: true}, terrain, 200)
+      assert Enum.find(steps, & &1.grounded) |> feet() == 1.0
+    end
+
+    test "can also be reached with a leap" do
       leap = %{@forward | jump: true, running: true, pitch: 0.8}
       steps = trace(diver(5.0, at: -1.0), leap, bank(2), 150)
       assert Enum.find(steps, & &1.grounded) |> feet() == 2.0
