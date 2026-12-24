@@ -518,7 +518,8 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
   test "mistakes in a surface name the field and what it takes" do
     for {surface, message} <- [
           {"bounciness: 1.0", "bounciness must be a number from 0.0 to 0.9, got 1.0"},
-          {"bounciness: %{side: -1}", "bounciness: side must be a number from 0.0 to 0.9, got -1"},
+          {"bounciness: %{side: -1}",
+           "bounciness: side must be a number from 0.0 to 0.9, got -1"},
           {"slipperiness: 1.5", "slipperiness must be a number from 0.0 to 1.0, got 1.5"},
           {"slipperiness: %{top: -0.1}",
            "slipperiness: top must be a number from 0.0 to 1.0, got -0.1"},
