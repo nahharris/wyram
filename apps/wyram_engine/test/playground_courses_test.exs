@@ -1,9 +1,11 @@
 defmodule Wyram.Playground.CoursesTest do
   use ExUnit.Case, async: true
-  alias Wyram.Character.{Input, Profile, State, Step}
+  alias Wyram.Ability.Climb
+  alias Wyram.Character.{Input, Step}
   alias Wyram.Engine.Native
   alias Wyram.Playground
   alias Wyram.Playground.Course
+  alias Wyram.TestCreature
 
   test "a running jump crosses the narrowest gap and falls into the widest" do
     course = Playground.course("jump_gaps")
@@ -98,7 +100,7 @@ defmodule Wyram.Playground.CoursesTest do
 
   defp body(course, start) do
     %{
-      State.new(%{Profile.default() | climb_height: 0}, Course.start(course, start))
+      TestCreature.new(Course.start(course, start), without: [Climb])
       | grounded: true
     }
   end

@@ -5,9 +5,7 @@ defmodule Wyram.Character.State do
     Body,
     Contact,
     Definition,
-    Legacy,
     Plain,
-    Profile,
     Runner
   }
 
@@ -81,23 +79,14 @@ defmodule Wyram.Character.State do
 
   @spec new(Definition.t()) :: t()
   def new(%Definition{} = definition) do
-    state =
-      if definition.profile,
-        do: new(definition.profile, definition.position),
-        else: new(definition.body, definition.abilities, definition.position)
-
     %{
-      state
+      new(definition.body, definition.abilities, definition.position)
       | model: definition.model,
         poses: definition.poses,
         yaw: definition.yaw,
         pitch: definition.pitch
     }
   end
-
-  @spec new(Profile.t(), vector()) :: t()
-  def new(%Profile{} = profile, position),
-    do: new(Legacy.body(profile), Legacy.abilities(profile), position)
 
   @doc "The authoritative timestep; render frequency never changes jump integration."
   @spec tick_ms() :: pos_integer()

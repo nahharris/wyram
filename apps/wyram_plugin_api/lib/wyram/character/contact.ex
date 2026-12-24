@@ -35,7 +35,7 @@ defmodule Wyram.Character.Contact do
     do: contact.blocked == {false, false, false} and not contact.unavailable
 
   @doc false
-  # The only place that reads the raw result of a sweep.
+  # The only place that reads the raw result of a sweep. It also takes how far the sweep went.
   def new({position, {_, down, _} = blocked, unavailable}, {_, dy, _}) do
     %__MODULE__{
       position: position,

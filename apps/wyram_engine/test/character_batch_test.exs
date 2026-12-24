@@ -20,7 +20,8 @@ defmodule Wyram.Engine.CharacterBatchTest do
   end
 
   test "fixed-step replay is independent of native render schedules" do
-    alias Wyram.Character.{Input, Profile, State, Step}
+    alias Wyram.Character.{Input, Step}
+    alias Wyram.TestCreature
 
     chunks =
       for x <- -1..0, y <- -1..0, z <- -1..0 do
@@ -34,9 +35,8 @@ defmodule Wyram.Engine.CharacterBatchTest do
 
     replay = fn rate ->
       {body, _} =
-        Enum.reduce(1..(rate * 2), {State.new(Profile.default(), {0.5, 0.0, 0.5}), 0}, fn frame,
-                                                                                          {body,
-                                                                                           previous} ->
+        Enum.reduce(1..(rate * 2), {TestCreature.new({0.5, 0.0, 0.5}), 0}, fn frame,
+                                                                              {body, previous} ->
           target = div(frame * 50, rate)
 
           body =

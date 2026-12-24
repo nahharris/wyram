@@ -1,8 +1,9 @@
 defmodule Wyram.Engine.CharacterLimitTest do
   use ExUnit.Case, async: true
   alias Wyram.Ability.Walk
-  alias Wyram.Character.{Body, Input, Profile, State, Step}
+  alias Wyram.Character.{Body, Input, State, Step}
   alias Wyram.Engine.Native
+  alias Wyram.TestCreature
 
   # The world ends 1 000 000 blocks from its origin on every axis.
   @limit 1.0e6
@@ -35,7 +36,7 @@ defmodule Wyram.Engine.CharacterLimitTest do
     for {name, runner} <- [
           dart: creature([%Dart{}], {@limit - 0.1, 0.0, 0.5}),
           walk: creature([%Walk{}], {@limit - 0.1, 0.0, 0.5}),
-          profile: %{State.new(Profile.default(), {@limit - 0.1, 0.0, 0.5}) | grounded: true}
+          standard: %{TestCreature.new({@limit - 0.1, 0.0, 0.5}) | grounded: true}
         ] do
       walker = creature([%Walk{}], {0.5, 0.0, 0.5})
       ahead = advance(%{it: runner, walker: walker}, right, 20)
@@ -53,7 +54,7 @@ defmodule Wyram.Engine.CharacterLimitTest do
 
     for lost <- [
           creature([%Walk{}], {@limit + 40.5, 0.0, 0.5}),
-          %{State.new(Profile.default(), {@limit + 40.5, 0.0, 0.5}) | grounded: true}
+          %{TestCreature.new({@limit + 40.5, 0.0, 0.5}) | grounded: true}
         ] do
       walker = creature([%Walk{}], {0.5, 0.0, 0.5})
       next = advance(%{it: lost, walker: walker}, right, 20)

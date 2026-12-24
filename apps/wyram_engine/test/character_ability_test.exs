@@ -1,8 +1,8 @@
 defmodule Wyram.Engine.CharacterAbilityTest do
   use ExUnit.Case, async: true
   import ExUnit.CaptureLog
-  alias Wyram.Ability.{Jump, Walk}
-  alias Wyram.Character.{Body, Input, Profile, State, Step}
+  alias Wyram.Ability.{Crawl, Jump, Slide, Sneak, Walk}
+  alias Wyram.Character.{Body, Input, State, Step}
   alias Wyram.Engine.Native
 
   # The abilities below use only the public contract, as a plugin would.
@@ -349,18 +349,13 @@ defmodule Wyram.Engine.CharacterAbilityTest do
       assert elem(jumping.position, 2) == 0.5
     end
 
-    test "moves exactly like the same creature declared with a flat profile" do
-      profile = %{
-        Profile.default()
-        | climb_height: 0,
-          roll_enabled: false,
-          wall_slide_enabled: false
-      }
-
+    test "abilities that the input doesn't ask for change nothing" do
       course = terrain(fn {x, y, z} -> y < 0 or (rem(abs(x * 3 + z * 5), 7) == 0 and y == 0) end)
       idle = Input.idle()
-      flat = %{State.new(profile, {0.5, 2.0, 0.5}) | grounded: false}
-      composed = State.new(%Body{}, [%Jump{}, %Walk{}], {0.5, 2.0, 0.5})
+      place = {0.5, 2.0, 0.5}
+      more = [%Jump{}, %Crawl{}, %Sneak{}, %Walk{}, %Slide{}]
+      more = State.new(%Body{}, more, place)
+      plain = State.new(%Body{}, [%Jump{}, %Walk{}], place)
 
       inputs =
         [
@@ -375,10 +370,10 @@ defmodule Wyram.Engine.CharacterAbilityTest do
         ]
         |> Enum.flat_map(fn {count, input} -> List.duplicate(input, count) end)
 
-      Enum.reduce(inputs, {flat, composed}, fn input, {flat, composed} ->
-        {:ok, next} = Step.advance([{:flat, flat, input}, {:composed, composed, input}], course)
-        assert State.snapshot(next.composed) == State.snapshot(next.flat)
-        {next.flat, next.composed}
+      Enum.reduce(inputs, {more, plain}, fn input, {more, plain} ->
+        {:ok, next} = Step.advance([{:more, more, input}, {:plain, plain, input}], course)
+        assert State.snapshot(next.plain) == State.snapshot(next.more)
+        {next.more, next.plain}
       end)
     end
   end

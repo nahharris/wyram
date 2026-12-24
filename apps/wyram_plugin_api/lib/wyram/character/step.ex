@@ -94,9 +94,9 @@ defmodule Wyram.Character.Step do
     {id, next, input, sweep}
   end
 
-  defp met(moves, results, contact \\ &Runner.contact/2) do
+  defp met(moves, results, contact \\ &Runner.contact/3) do
     Enum.zip_with(moves, results, fn {id, creature, input, sweep}, result ->
-      {id, creature, input, sweep, contact.(creature, result)}
+      {id, creature, input, sweep, contact.(creature, sweep, result)}
     end)
   end
 
@@ -128,7 +128,7 @@ defmodule Wyram.Character.Step do
       with {:ok, results} <- collision.(Enum.map(staying ++ moves, &elem(&1, 3))),
            {below, results} = Enum.split(results, length(staying)),
            {:ok, moves} <- arrive(met(moves, results), collision, corrections - 1),
-           do: {:ok, moves ++ met(staying, below, &Runner.stayed/2) ++ kept ++ done}
+           do: {:ok, moves ++ met(staying, below, &Runner.stayed/3) ++ kept ++ done}
     end
   end
 

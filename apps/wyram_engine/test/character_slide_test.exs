@@ -1,7 +1,9 @@
 defmodule Wyram.Engine.CharacterSlideTest do
   use ExUnit.Case, async: true
-  alias Wyram.Character.{Input, Profile, State, Step}
+  alias Wyram.Ability.{Slide, Sneak}
+  alias Wyram.Character.{Input, State, Step}
   alias Wyram.Engine.Native
+  alias Wyram.TestCreature
 
   test "run-to-crouch enters a finite momentum slide, with slow entry rejected" do
     collision = terrain(fn {_, y, _} -> y < 0 end)
@@ -10,7 +12,7 @@ defmodule Wyram.Engine.CharacterSlideTest do
     active = step(body, input, collision)
     assert active.mode == :slide
     assert active.posture == :crouch
-    assert elem(active.velocity, 0) > Profile.default().sneak_speed
+    assert elem(active.velocity, 0) > %Sneak{}.speed
     assert {:ok, _} = Jason.encode(State.snapshot(active))
     finished = Enum.reduce(1..60, active, fn _, body -> step(body, input, collision) end)
     assert finished.action == nil
@@ -29,7 +31,7 @@ defmodule Wyram.Engine.CharacterSlideTest do
       collision = terrain(solid)
 
       body = %{
-        State.new(Profile.default(), {0.5, 0.0, 0.5})
+        TestCreature.new({0.5, 0.0, 0.5})
         | grounded: true,
           mode: :run,
           velocity: {9.0, 0.0, 0.0}
@@ -52,7 +54,7 @@ defmodule Wyram.Engine.CharacterSlideTest do
     assert released.posture == :crouch
   end
 
-  test "jump and loss of input cancel sliding while custom profiles can disable it" do
+  test "jump and loss of input cancel sliding and a creature can lack the ability" do
     collision = terrain(fn {_, y, _} -> y < 0 end)
     body = running()
     input = %{Input.idle() | right: 1.0, running: true, sneaking: true}
@@ -64,7 +66,7 @@ defmodule Wyram.Engine.CharacterSlideTest do
     assert jumped.action == nil
     assert jumped.transition == :jump_start
     assert elem(step(jumped, %{input | jump: true}, collision).velocity, 1) > 0
-    disabled = running(%{Profile.default() | slide_enabled: false})
+    disabled = running(without: [Slide])
     assert step(disabled, input, collision).action == nil
   end
 
@@ -93,8 +95,8 @@ defmodule Wyram.Engine.CharacterSlideTest do
   defp ticks(body, count, input, collision),
     do: ticks(step(body, input, collision), count - 1, input, collision)
 
-  defp running(profile \\ Profile.default()) do
-    body = %{State.new(profile, {0.5, 0.0, 0.5}) | grounded: true}
+  defp running(changes \\ []) do
+    body = %{TestCreature.new({0.5, 0.0, 0.5}, changes) | grounded: true}
     %{body | velocity: {9.0, 0.0, 0.0}, mode: :run}
   end
 

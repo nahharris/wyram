@@ -77,7 +77,7 @@ Tests use the same course as terrain:
 course = Wyram.Playground.course("walls")
 chunks = Wyram.Playground.Course.terrain(course)
 collision = &Wyram.Engine.Native.sweep_bodies(chunks, &1)
-body = State.new(profile, Wyram.Playground.Course.start(course, 3))
+body = State.new(%Body{}, [%Jump{}, %Walk{}], Wyram.Playground.Course.start(course, 3))
 ```
 
 By default every block in these chunks is a solid block with the handle 1. Give `terrain/2` a function from a block name to a handle when blocks must differ, for example for liquids or slippery ground.

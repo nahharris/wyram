@@ -4,7 +4,6 @@ defmodule Wyram do
 
   catalog Wyram.Blocks
   catalog Wyram.Biomes
-  catalog Wyram.Profiles
   catalog Wyram.Models
   catalog Wyram.Characters
   catalog Wyram.WorldGen

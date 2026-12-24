@@ -26,7 +26,7 @@ true = is_nil(PluginManager.palette())
 
 true = World.get_block(0, -192, 0) == blocks["wyram:stone"]
 
-true = PluginManager.player_profile() == artifact.catalog.game.profile
+true = PluginManager.character_definitions() == artifact.catalog.game.characters
 
 models = PluginManager.character_models()
 true = length(models) == 2
@@ -39,13 +39,13 @@ File.mkdir_p!(".tools")
 poses = PluginManager.character_poses()
 File.write!(".tools/character-models.json", Jason.encode!(%{models: models, poses: poses}))
 
-profile = PluginManager.player_profile()
-true = profile.standing_height == Wyram.Units.blocks(1, 3)
-true = Wyram.Units.blocks(1, 4) - profile.standing_height == Wyram.Units.pixels(1)
-true = profile.standing_eye < profile.standing_height
-true = profile.crouch_height == Wyram.Units.pixels(10)
-true = profile.prone_height == Wyram.Units.pixels(7)
-true = Enum.all?(source_models, &(&1.base_height == profile.standing_height))
+body = hd(PluginManager.character_definitions()).body
+{height, eye_height} = body.postures.stand
+true = height == Wyram.Units.blocks(1, 3)
+true = Wyram.Units.blocks(1, 4) - height == Wyram.Units.pixels(1)
+true = elem(body.postures.crouch, 0) == Wyram.Units.pixels(10)
+true = elem(body.postures.prone, 0) == Wyram.Units.pixels(7)
+true = Enum.all?(source_models, &(&1.base_height == height))
 
 pixels = &Wyram.Units.pixels/1
 y_min = fn box -> Enum.at(box.center, 1) - Enum.at(box.size, 1) / 2 end
@@ -85,14 +85,12 @@ for model <- source_models do
   true = Map.keys(model.attachments) == ["head", "left_hand", "right_hand"]
 end
 
-true = Wyram.Character.Profile.validate(profile) == :ok
-
 # The client tests animate these very models. After changing one, export it as docs/testing.md says.
 fixture = File.read!("native/crates/wyram_client/src/fixtures/dwarves.json")
 true = Jason.decode!(fixture) == Jason.decode!(File.read!(".tools/character-models.json"))
 
 snapshot = Wyram.Engine.Characters.snapshot()
-true = snapshot.height == profile.standing_height
-true = snapshot.eye_height == profile.standing_eye
-true = snapshot.radius == profile.radius
-true = Enum.all?(Wyram.Engine.Characters.latest(), &(&1.height == profile.standing_height))
+true = snapshot.height == height
+true = snapshot.eye_height == eye_height
+true = snapshot.radius == body.radius
+true = Enum.all?(Wyram.Engine.Characters.latest(), &(&1.height == height))

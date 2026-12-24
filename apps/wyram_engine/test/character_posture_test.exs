@@ -1,10 +1,11 @@
 defmodule Wyram.Engine.CharacterPostureTest do
   use ExUnit.Case, async: true
-  alias Wyram.Character.{Input, Profile, State, Step}
+  alias Wyram.Character.{Input, Step}
   alias Wyram.Engine.Native
+  alias Wyram.TestCreature
 
   test "sneaking shrinks at the feet and overrides running; blocked release retains crouch" do
-    body = %{State.new(Profile.default(), {0.5, 0.0, 0.5}) | grounded: true}
+    body = %{TestCreature.new({0.5, 0.0, 0.5}) | grounded: true}
     input = %{Input.idle() | sneaking: true, running: true, forward: 1.0}
     crouch = advance(body, input, fn {_, y, _} -> y < 0 or y == 1 end)
     assert crouch.posture == :crouch
@@ -29,7 +30,7 @@ defmodule Wyram.Engine.CharacterPostureTest do
           {-0.5, -0.25, 0.0, -1.0},
           {0.75, 0.25, 1.0, 1.0}
         ] do
-      body = %{State.new(Profile.default(), {x, 0.0, z}) | grounded: true}
+      body = %{TestCreature.new({x, 0.0, z}) | grounded: true}
       input = %{Input.idle() | sneaking: true, right: right, forward: forward}
       solid = fn {bx, by, bz} -> by == -1 and bx in -1..0 and bz in -1..0 end
       stopped = Enum.reduce(1..100, body, fn _, b -> advance(b, input, solid) end)
@@ -41,7 +42,7 @@ defmodule Wyram.Engine.CharacterPostureTest do
   end
 
   test "intentional jump can leave a ledge while airborne crouch stays safe" do
-    body = %{State.new(Profile.default(), {1.2, 0.0, 0.5}) | grounded: true}
+    body = %{TestCreature.new({1.2, 0.0, 0.5}) | grounded: true}
     input = %{Input.idle() | sneaking: true, right: 1.0, jump: true}
     next = advance(body, input, fn {x, y, z} -> y == -1 and x == 0 and z == 0 end)
     assert elem(next.position, 0) > 1.2

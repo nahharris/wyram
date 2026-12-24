@@ -94,9 +94,9 @@ defmodule Wyram.Bench.Abilities do
   end
 end
 
-alias Wyram.Ability.{Jump, Walk}
+alias Wyram.Ability.{Fly, Jump, Walk}
 alias Wyram.Bench.Abilities
-alias Wyram.Character.{Body, Profile, State}
+alias Wyram.Character.{Body, Definition, State}
 
 passive = fn count, questions ->
   modules
@@ -110,7 +110,7 @@ none = List.duplicate(0, 14)
 samples = System.get_env("WYRAM_BENCH_SAMPLES", "200") |> String.to_integer()
 
 cases = [
-  {"all built-in abilities", &State.new(%{Profile.default() | fly_enabled: true}, &1), samples},
+  {"all built-in abilities", able.([%Fly{} | Definition.player().abilities]), samples},
   {"jump and walk", able.([%Jump{}, %Walk{}]), samples},
   {"nine abilities", able.(passive.(7, none) ++ [%Jump{}, %Walk{}]), samples},
   {"nine abilities, eight questions",

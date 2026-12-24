@@ -1,7 +1,9 @@
 defmodule Wyram.Engine.CharacterJumpTest do
   use ExUnit.Case, async: true
-  alias Wyram.Character.{Input, Profile, State, Step}
+  alias Wyram.Ability.{Climb, Jump, Walk}
+  alias Wyram.Character.{Body, Input, State, Step}
   alias Wyram.Engine.Native
+  alias Wyram.TestCreature
 
   test "one-block obstacles land cleanly at 30/60/144 Hz and through a presentation stall" do
     assert State.tick_ms() == 20
@@ -36,7 +38,7 @@ defmodule Wyram.Engine.CharacterJumpTest do
 
   test "no coyote or buffered jump, no airborne repeat, and re-press after landing jumps" do
     collision = terrain(fn {_, y, _} -> y < 0 end)
-    body = %{State.new(%{Profile.default() | climb_height: 0}, {0.5, 0.0, 0.5}) | grounded: true}
+    body = %{TestCreature.new({0.5, 0.0, 0.5}, without: [Climb]) | grounded: true}
     jump = %{Input.idle() | jump: true}
     waiting = step(body, jump, collision)
     assert waiting.grounded
@@ -58,11 +60,36 @@ defmodule Wyram.Engine.CharacterJumpTest do
     assert_in_delta elem(buffered.position, 1), 0.0, 1.0e-9
   end
 
+  test "a ceiling at the very top of a jump is not ground" do
+    room = terrain(fn {_, y, _} -> y < 0 or y == 3 end)
+    jump = %{Input.idle() | jump: true}
+
+    # The jump of this creature rises for a last, tiny part of the step in which its speed turns
+    # downward. A body of the right height only touches the ceiling then.
+    for height <- 1550..1750 do
+      height = height / 1000
+      body = %Body{postures: %{stand: {height, 1.0}}}
+      creature = State.new(body, [%Jump{speed: 9.9}, %Walk{}], {0.5, 0.0, 0.5})
+
+      steps =
+        Enum.scan(1..60, %{creature | grounded: true}, fn _, body -> step(body, jump, room) end)
+
+      {up, down} =
+        steps
+        |> Enum.drop_while(&(elem(&1.position, 1) == 0.0))
+        |> Enum.split_while(&(elem(&1.position, 1) > 0.0))
+
+      assert length(up) > 20
+      refute Enum.any?(up, &(&1.grounded or &1.contact.landed)), "height #{height}"
+      assert hd(down).contact.landed
+    end
+  end
+
   defp frames(rate), do: for(frame <- 0..rate, do: div(frame * 1000, rate))
 
   defp replay(frames, input, collision) do
     initial = %{
-      State.new(%{Profile.default() | climb_height: 0}, {0.5, 0.0, 0.5})
+      TestCreature.new({0.5, 0.0, 0.5}, without: [Climb])
       | grounded: true
     }
 
