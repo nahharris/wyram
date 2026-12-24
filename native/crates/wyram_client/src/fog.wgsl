@@ -121,13 +121,13 @@ fn openness(pixel: vec2<i32>, world: vec3<f32>, dir: vec3<f32>, jitter: f32) -> 
     var sunny = direct * sun_reaches(p);
     var shady = around * (0.06 + 0.94 * sky_reaches(p));
     var own = vec3<f32>(1.0);
-    if light.water.w > 0.0 {
+    if light.liquid.w > 0.0 {
       // What one sees from inside water is water, up to its surface.
       let water = water_above(p);
       thick = MURKY;
       sunny *= through_water(water, water.depth / max(light.toward.y, 0.35));
       shady *= through_water(water, water.depth);
-      own = mix(vec3<f32>(1.0), light.water.rgb, 0.7);
+      own = mix(vec3<f32>(1.0), light.liquid.rgb, 0.7);
     }
     let passed = exp(-thick * (next - last));
     let lit = (sunny + shady + glow_at(p).light * 0.2) * own;

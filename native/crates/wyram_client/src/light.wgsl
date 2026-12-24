@@ -20,8 +20,8 @@ struct Light {
   weather: vec4<f32>,
   // Middle, right and upper edge of the picture, one block ahead of the eye.
   rays: array<vec4<f32>, 3>,
-  // Color of the water that the eye is in, then 1 if there is any.
-  water: vec4<f32>,
+  // Liquid color, then 0 for air, 1 for ordinary liquid or -1 for glowing liquid.
+  liquid: vec4<f32>,
 }
 @group(2) @binding(0) var<uniform> light: Light;
 @group(2) @binding(1) var shadow_maps: texture_depth_2d_array;
@@ -152,7 +152,7 @@ fn lit(world: vec3<f32>, paint: u32) -> vec4<f32> {
   var color = painted(world, paint, light.heaven.z);
   if glows(paint) {
     var shown = color.rgb * GLOW * light.eye.w;
-    if light.water.w == 0.0 {
+    if light.liquid.w == 0.0 {
       // On its way out to the eye, its light crosses the water too. Lava would look dead with
       // all of it.
       let water = water_above(world + vec3<f32>(0.0, 0.1, 0.0));

@@ -1458,8 +1458,8 @@ impl ApplicationHandler<UserEvent> for Game {
                             graphics.light.set_brick(&graphics.queue, key, brick)
                         });
                     graphics.light.set_glowing(self.glow.is_lit());
-                    let water = self.glow.water_at(&self.world, view.position);
-                    graphics.light.set_water(water);
+                    let liquid = self.glow.liquid_at(&self.world, view.position);
+                    graphics.light.set_liquid(liquid);
                     let render_stats = graphics.render(
                         view.position,
                         view.direction,

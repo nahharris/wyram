@@ -149,8 +149,8 @@ struct Uniform {
     weather: [f32; 4],
     /// Middle, right and upper edge of the picture, one block ahead of the eye.
     rays: [[f32; 4]; 3],
-    /// Color of the water that the eye is in, then 1 if there is any.
-    water: [f32; 4],
+    /// Liquid color, then 0 for air, 1 for ordinary liquid or -1 for glowing liquid.
+    liquid: [f32; 4],
 }
 
 /// Compiles a shader that can use `sky.wgsl`, `light.wgsl` and `paint.wgsl`. The last two
@@ -198,8 +198,7 @@ pub struct Light {
     water: [wgpu::RenderPipeline; 2],
     /// Color and height of the topmost water.
     water_views: [wgpu::TextureView; 2],
-    /// Color of the water that the eye is in.
-    eye_water: Option<Vec3>,
+    eye_liquid: Option<glow::Liquid>,
 }
 
 impl Light {
@@ -495,7 +494,7 @@ impl Light {
         Self {
             water,
             water_views,
-            eye_water: None,
+            eye_liquid: None,
             sun: [false, true].map(|far| pipeline(false, far)),
             overhead: [false, true].map(|far| pipeline(true, far)),
             layout,
@@ -519,9 +518,8 @@ impl Light {
         self.glows = glows;
     }
 
-    /// Tells the color of the water that the eye is in.
-    pub fn set_water(&mut self, color: Option<Vec3>) {
-        self.eye_water = color;
+    pub fn set_liquid(&mut self, liquid: Option<glow::Liquid>) {
+        self.eye_liquid = liquid;
     }
 
     /// Replaces the light of glowing blocks in one chunk.
@@ -584,9 +582,12 @@ impl Light {
             heaven: [mood.clouds, mood.stars, mood.seconds, f32::from(self.glows)],
             weather: [mood.fog, mood.rain, mood.flash, mood.bolt],
             rays: [ahead, right * reach[0], up * reach[1]].map(|ray| ray.extend(0.0).to_array()),
-            water: self
-                .eye_water
-                .map_or([0.0; 4], |color| color.extend(1.0).to_array()),
+            liquid: self.eye_liquid.map_or([0.0; 4], |liquid| {
+                liquid
+                    .color
+                    .extend(if liquid.emissive { -1.0 } else { 1.0 })
+                    .to_array()
+            }),
         };
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
     }
