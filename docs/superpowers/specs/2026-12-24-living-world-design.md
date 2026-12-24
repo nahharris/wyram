@@ -1,6 +1,6 @@
 # The living world: design of steps 0 to 2
 
-Status: draft, waiting for Hannah's approval. The drawings of the Crownbacks are approved on their own before step 2 starts. Sentences that start with *Author's call* were not discussed with her. Words in bold on first use are defined in the [glossary](../../../GLOSSARY.md).
+Status: approved on 2026-12-24. The spec for the work is [#114](https://github.com/nahharris/wyram/issues/114). The drawings of the Crownbacks are approved on their own before step 2 starts. Sentences that start with *Author's call* were proposed by the author and accepted with the rest. Words in bold on first use are defined in the [glossary](../../../GLOSSARY.md).
 
 ## Why
 
