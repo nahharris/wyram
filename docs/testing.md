@@ -56,6 +56,27 @@ For Wyram it also draws the moves in `scripts/export-moves.exs` at real blocks, 
 
 ## Playground coverage
 
+`scripts/test-playground-moves.exs` runs once from the packaged playground in `mise run test`. Each `finish/2` clause takes a course name and drives the packaged player with sequenced input packets. The character owner gets a manual tick after each packet. The chunks come from the course, and the handles, surfaces and liquids come from the installed packages. The checks read the same snapshots as the client.
+
+| Course | What the player completes |
+| --- | --- |
+| `jump_gaps` | Run and jump across seven blocks with a late press |
+| `walls` | Scramble over the four-block wall |
+| `low_tunnels` | Crawl around both corners and stand outside |
+| `track` | Run past the 120-block line |
+| `platforms` | Roll on landing from 24 blocks |
+| `ice` | Slide over 30 blocks and run out the lane |
+| `edges` | Hang from the single post and pull up |
+| `pool` | Dive through the middle hole and swim under the cover to the far shore |
+| `lava_pool` | Swim across the deep part and get out |
+| `dive` | Dive from 20 blocks to more than seven blocks deep |
+| `bounce` | Cross the three trampolines and reach the high finish |
+| `hook` | Miss on the smooth block and attach above it |
+| `swing` | Swing across five beams and land on the far platform |
+| `reel` | Reel up the cliff, hang and pull up onto the top |
+
+`combinations/0` keeps the same character and press counts throughout each of two longer routes. One joins a running jump, swing, release, bounce and dive. The other continues from the cliff to a swing and changes anchors with one tap. These are repeatable examples. They check neither the timing of a physical keyboard nor how the moves feel.
+
 Movement tests can walk the same courses as a player. `Wyram.Playground.course/1` returns a course and `Wyram.Playground.Course.terrain/2` turns it into chunks for the native collision; see [the playground](playground.md#add-a-course). Engine tests check that each start is a free place to stand, that each course has the shape it promises, and that a reset restores the original. `scripts/test-playground.ps1` runs the real launcher three times and checks that edits stay, that a reset removes them, and that normal game data is unchanged.
 
 ## Liquid coverage
