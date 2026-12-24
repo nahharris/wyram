@@ -18,7 +18,7 @@ with `wsl --list --verbose`. On a Linux-only verification checkout use
 without installing Windows game dependencies.
 
 The first run needs network access and several GB of free space. The runner
-downloads checksum-pinned Lean 4.36.0, Elixir 1.20.4, OTP 29.1.1 and TLC 1.8.0.
+downloads checksum-pinned Lean 4.36.0, Elixir 1.20.4, OTP 29.1.1 and TLC 1.7.4.
 It builds Lynx 0.4.0 and installs the locked Kani 0.69.0 launcher under the
 Linux user cache in `wyram/verify`. Building Lynx can take several minutes.
 Subsequent runs reuse the tools and translate fresh game code. Kani sets
