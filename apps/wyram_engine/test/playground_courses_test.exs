@@ -1,6 +1,6 @@
 defmodule Wyram.Playground.CoursesTest do
   use ExUnit.Case, async: true
-  alias Wyram.Ability.{Hang, Walk}
+  alias Wyram.Ability.{Hang, Hook, Walk}
   alias Wyram.Capability.Surface
   alias Wyram.Character.{Input, Step}
   alias Wyram.Engine.{Native, Surfaces}
@@ -290,7 +290,47 @@ defmodule Wyram.Playground.CoursesTest do
     assert lava > 2 * water
   end
 
+  test "a hook holds on the targets within its reach, and falls short of the last one" do
+    course = Playground.course("hook")
+    collision = terrain(course)
+
+    for {name, held?} <- [{8, true}, {16, true}, {24, true}, {31, true}, {36, false}] do
+      hook = shoot(course, name, 0.0, collision)
+      assert {name, hook.state == :attached} == {name, held?}
+
+      if held? do
+        {_, _, z} = Course.start(course, name)
+        assert_in_delta z - elem(hook.hook, 2), name, 1.0e-6
+      end
+    end
+  end
+
+  test "a hook holds above the smooth part of a target, but not on it" do
+    course = Playground.course("hook")
+    collision = terrain(course, %{"test_playground:smooth" => %Surface{hooks: false}})
+    assert shoot(course, "smooth", 0.0, collision).state == :ready
+    assert shoot(course, "smooth", 0.5, collision).state == :attached
+  end
+
+  test "beams high above a free space are in reach of a hook" do
+    course = Playground.course("hook")
+    collision = terrain(course)
+    hook = shoot(course, "beams", 0.9, collision)
+    assert %{state: :attached, hook: {_, height, _}} = hook
+    assert height >= 16
+  end
+
+  # Where the rope is once a hook had time to fly as far as it goes.
+  defp shoot(course, start, pitch, collision) do
+    shoot = %{Input.idle() | hook_request: 1, pitch: pitch}
+    body = %{TestCreature.new(Course.start(course, start), with: [%Hook{}]) | grounded: true}
+    shot = steps(body, shoot, 60, collision)
+    [rope] = for %{shown: {:rope, rope}} <- shot.abilities, do: rope
+    rope
+  end
+
   # Swims with the look at a place.
+
   defp toward(%{position: {x, y, z}, eye_height: eye}, {to_x, to_y, to_z}) do
     {x, y, z} = {to_x - x, to_y - y - eye, to_z - z}
     pitch = :math.atan2(y, :math.sqrt(x * x + z * z))
@@ -401,13 +441,14 @@ defmodule Wyram.Playground.CoursesTest do
     |> Enum.find(done?)
   end
 
-  # `slippery` names the blocks without full grip. The others are all alike.
-  defp terrain(course, slippery \\ %{}) do
-    handles = slippery |> Map.keys() |> Enum.with_index(2) |> Map.new()
+  # `special` has the slipperiness or the whole surface of some blocks. The others are all alike.
+  defp terrain(course, special \\ %{}) do
+    handles = special |> Map.keys() |> Enum.with_index(2) |> Map.new()
 
     blocks =
-      for {name, slipperiness} <- slippery do
-        {:ok, lowered} = Providers.Surface.lower(%Surface{slipperiness: slipperiness}, %{})
+      for {name, surface} <- special do
+        surface = if is_number(surface), do: %Surface{slipperiness: surface}, else: surface
+        {:ok, lowered} = Providers.Surface.lower(surface, %{})
         %{id: name, descriptor: lowered}
       end
 

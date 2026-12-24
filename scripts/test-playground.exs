@@ -19,6 +19,13 @@ edited = World.get_block(floor(x), -1, floor(z))
 0 = World.get_block(floor(x), 1, -1)
 ^grass = World.get_block(-1000, -1, 1000)
 
+# The target that refuses hooks is made of a block that only the playground has.
+hook = Enum.find(Playground.layout(), &(&1.id == "hook"))
+{x, _, z} = Course.start(hook, "smooth")
+smooth = PluginManager.blocks()["test_playground:smooth"]
+^smooth = World.get_block(floor(x), 1, floor(z) - 9)
+[^smooth] = PluginManager.refusing_hooks()
+
 case step do
   "edit" ->
     ^grass = edited
