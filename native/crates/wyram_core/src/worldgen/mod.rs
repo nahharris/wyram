@@ -26,6 +26,9 @@ pub use settings::{
 /// is the same in worlds of every height, so each biome keeps its place.
 const SEA_DEPTH: f64 = 192.0;
 const ELEVATION_SPAN: f64 = 512.0;
+fn elevation(above_sea: f64) -> f64 {
+    ((above_sea + SEA_DEPTH) / ELEVATION_SPAN).clamp(0.0, 1.0)
+}
 #[derive(Debug)]
 pub struct Column {
     pub height: i32,
@@ -121,7 +124,7 @@ impl Generator {
             (f[4] + (1.0 - inland) * 0.08).clamp(0.0, 1.0),
             f[0],
             f[1],
-            ((land + SEA_DEPTH) / ELEVATION_SPAN).clamp(0.0, 1.0),
+            elevation(land),
             f[2],
         ];
         Land {
