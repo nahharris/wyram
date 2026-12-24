@@ -249,6 +249,19 @@ defmodule Wyram.Engine.CharacterSwingTest do
       end
     end
 
+    test "doesn't come from a press while no rope carries the creature" do
+      [jumped] = trace(hooked(gorge()), %{@shoot | jump: true}, gorge(), 1)
+      # The first keeps its hook, on a rope that is slack for as long as the jump rises.
+      for {input, state} <- [{@shoot, :attached}, {@release, :ready}] do
+        risen = jumped |> trace(input, gorge(), 10) |> List.last()
+        assert not risen.grounded and risen.mode != :swing and rope(risen).state == state
+        [alone] = trace(risen, input, gorge(), 1)
+        [pressed] = trace(risen, %{input | jump: true}, gorge(), 1)
+        # No kick, no second jump, and the hook still holds.
+        assert pressed.velocity == alone.velocity and rope(pressed).state == state
+      end
+    end
+
     test "comes with a broken anchor, and the creature flies on" do
       swinging = hanging(8.0, @down, {0.0, 0.0, -14.0})
       gone = once(:gone, fn _ -> nil end)
