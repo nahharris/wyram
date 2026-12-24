@@ -174,7 +174,8 @@ fn a_ramp_stays_close_to_its_middle() {
 }
 fn check_ramp(axis: usize) {
     let middle = any_middle(axis);
-    let ring = f64::from(any_spacing()) * RING;
+    // All that the spacings allow, and more.
+    let ring = real(40.0, 80.0);
     let part = Part::new(Kind::Ramp {
         middle,
         ring,
