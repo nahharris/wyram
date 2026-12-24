@@ -147,6 +147,82 @@ fn the_menu_leads_to_settings_and_back_to_the_game() {
 }
 
 #[test]
+fn the_menu_leads_to_the_controls_and_back() {
+    let mut player = Player::new(Settings::default());
+    player.hud.press(KeyCode::Escape);
+    let controls = player.find("Controls");
+    player.click(controls, PointerButton::Primary);
+    assert_eq!(player.hud.screen, Screen::Controls);
+    let back = player.find("Back");
+    player.click(back, PointerButton::Primary);
+    assert_eq!(player.hud.screen, Screen::Menu);
+
+    let controls = player.find("Controls");
+    player.click(controls, PointerButton::Primary);
+    player.hud.press(KeyCode::Digit4);
+    assert_eq!(player.hud.hotbar.selected, 0);
+    player.hud.press(KeyCode::Escape);
+    assert_eq!(player.hud.screen, Screen::Menu);
+}
+
+#[test]
+fn the_controls_name_every_key_and_mouse_button() {
+    let mut player = Player::new(Settings::default());
+    player.hud.screen = Screen::Controls;
+    let texts = player.texts();
+    for control in [
+        "W A S D: Move",
+        "Mouse: Look",
+        "Space: Jump",
+        "Left Ctrl: Run",
+        "Left Shift: Sneak",
+        "C: Crawl",
+        "Q: Roll",
+        "Space twice: Fly",
+        "Left click: Break block",
+        "Right click: Place block",
+        "E: Inventory",
+        "1 to 9: Hotbar slot",
+        "Wheel: Next slot",
+        "F5: Camera",
+        "Left Ctrl + Wheel: Zoom",
+        "Escape: Menu",
+    ] {
+        assert!(texts.contains(&control.into()), "no {control} in {texts:?}");
+    }
+}
+
+#[test]
+fn the_controls_fit_the_smallest_window() {
+    let mut player = Player::new(Settings::default());
+    player.size = vec2(480.0, 360.0);
+    player.hud.screen = Screen::Controls;
+    player.hud.settings.show_fps = false;
+    player.draw(vec![]);
+    let window = Rect::from_min_size(Pos2::ZERO, player.size);
+    let mut texts: Vec<(String, Rect)> = Vec::new();
+    for shape in player.draw(vec![]) {
+        let rect = shape.visual_bounding_rect();
+        assert!(
+            !rect.is_positive() || window.contains_rect(rect),
+            "{shape:?}"
+        );
+        if let Shape::Text(text) = shape {
+            texts.push((text.galley.text().to_owned(), rect));
+        }
+    }
+    for (i, (text, rect)) in texts.iter().enumerate() {
+        for (other, place) in &texts[i + 1..] {
+            // Each text lies on its own shadow.
+            assert!(
+                text == other || !rect.intersects(*place),
+                "{text} on {other}"
+            );
+        }
+    }
+}
+
+#[test]
 fn sliders_change_the_view_distance() {
     let mut player = Player::new(Settings::default());
     player.hud.screen = Screen::Settings;
@@ -294,6 +370,7 @@ fn every_screen_is_drawn_in_whole_square_pixels() {
         Screen::Inventory,
         Screen::Menu,
         Screen::Settings,
+        Screen::Controls,
     ] {
         player.hud.screen = screen;
         player.draw(vec![]);
