@@ -156,6 +156,26 @@ fn remains_share_a_distance_across_biomes_and_prefer_their_home() {
 }
 
 #[test]
+fn querying_regions_separately_never_places_a_second_skeleton_in_the_same_cell() {
+    let mut remains = skeleton();
+    remains.search = true;
+    remains.spacing = 1820;
+    remains.density = 0.5;
+    let g = Generator::new(2026, settings(remains)).unwrap();
+    let mut whole = g.structure_anchors([-4096; 2], [4095; 2]);
+    assert!(whole.len() > 8);
+    let mut split = vec![];
+    for x in (-4096..4096).step_by(64) {
+        for z in (-4096..4096).step_by(64) {
+            split.extend(g.structure_anchors([x, z], [x + 63, z + 63]));
+        }
+    }
+    split.sort_unstable();
+    whole.sort_unstable();
+    assert_eq!(split, whole);
+}
+
+#[test]
 fn structures_reach_into_the_ground_and_never_replace_the_lowest_layer() {
     let mut structure = skeleton();
     structure.offset = -40;
