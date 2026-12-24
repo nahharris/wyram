@@ -9,7 +9,7 @@ defmodule Wyram.Engine.PluginManager do
   require Logger
   import Bitwise
 
-  alias Wyram.Character.Model
+  alias Wyram.Character.{Model, Pose}
   alias Wyram.Engine.{PluginCatalog, WorldSave}
   alias Wyram.Plugin.ModuleName
 
@@ -39,6 +39,7 @@ defmodule Wyram.Engine.PluginManager do
     Wyram.Character.Body,
     Wyram.Character.Definition,
     Wyram.Character.Model,
+    Wyram.Character.Pose,
     Wyram.Engine.PluginCatalog,
     Wyram.Game.Config,
     Wyram.WorldGen.Config,
@@ -120,7 +121,8 @@ defmodule Wyram.Engine.PluginManager do
   def character_definitions(server \\ __MODULE__),
     do: GenServer.call(server, :character_definitions)
 
-  def character_models, do: GenServer.call(__MODULE__, :character_models)
+  def character_models(server \\ __MODULE__), do: GenServer.call(server, :character_models)
+  def character_poses(server \\ __MODULE__), do: GenServer.call(server, :character_poses)
 
   @doc false
   def beam_module_name(<<"FOR1", size::unsigned-big-32, "BEAM", chunks::binary>> = beam)
@@ -159,6 +161,9 @@ defmodule Wyram.Engine.PluginManager do
 
   def handle_call(:character_models, _from, state),
     do: {:reply, Enum.map(state.character_models, &Model.to_wire/1), state}
+
+  def handle_call(:character_poses, _from, state),
+    do: {:reply, Enum.map(state.character_poses, &Pose.to_wire/1), state}
 
   def handle_call(:spawn_policy, _from, state), do: {:reply, state.spawn_policy, state}
   def handle_call(:worldgen, _from, state), do: {:reply, state.worldgen, state}

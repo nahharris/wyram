@@ -26,7 +26,8 @@ defmodule Wyram.Plugin.GameComposition do
       %{player.data | id: "player"} | Enum.map(spawns, &instantiate_spawn(&1, plugin, index))
     ]
 
-    models = characters |> Enum.map(& &1.model) |> Enum.uniq() |> Enum.map(&model(&1, index))
+    models = characters |> Enum.map(& &1.model) |> selected_data(:model, index)
+    poses = characters |> Enum.flat_map(&Map.values(&1.poses)) |> selected_data(:pose, index)
     palette = if Map.has_key?(entries, :palette), do: palette(entries.palette, plugin, index)
 
     worldgen =
@@ -37,6 +38,7 @@ defmodule Wyram.Plugin.GameComposition do
      Config.new!(%{
        palette: palette,
        models: models,
+       poses: poses,
        characters: characters,
        worldgen: worldgen,
        spawn: Map.get(entries, :spawn_policy, %{value: :configured}).value
@@ -71,8 +73,10 @@ defmodule Wyram.Plugin.GameComposition do
     struct!(character, options)
   end
 
-  defp model(id, index) do
-    index |> Map.values() |> Enum.find(&(&1.kind == :model and &1.id == id)) |> Map.fetch!(:data)
+  # The data of these declarations, each once.
+  defp selected_data(ids, kind, index) do
+    records = for {_, %{kind: ^kind} = record} <- index, into: %{}, do: {record.id, record.data}
+    ids |> Enum.uniq() |> Enum.map(&Map.fetch!(records, &1))
   end
 
   defp source(plugin),

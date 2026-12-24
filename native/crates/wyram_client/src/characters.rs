@@ -1,5 +1,6 @@
 use crate::{
     animation::Animator,
+    posed::Poses,
     replica::{Replica, Snapshot},
     rig::{MAX_VERTICES, Rig, Source},
     world::{Vertex, VoxelWorld},
@@ -10,11 +11,13 @@ use std::collections::{HashMap, HashSet};
 #[derive(Default)]
 pub struct Scene {
     models: HashMap<String, Rig>,
+    poses: Poses,
     peers: HashMap<String, Replica>,
     animators: HashMap<String, Animator>,
 }
 impl Scene {
-    pub fn models(&mut self, sources: Vec<Source>) {
+    pub fn models(&mut self, sources: Vec<Source>, poses: Vec<serde_json::Value>) {
+        self.poses = Poses::import(poses);
         self.models.clear();
         self.animators.clear();
         for source in sources.into_iter().take(16) {
@@ -64,6 +67,7 @@ impl Scene {
             let feet = replica.sample(world) - Vec3::Y * state.eye_height;
             let poses = self.animators.entry(state.id.clone()).or_default().sample(
                 model,
+                &self.poses,
                 state,
                 dt,
                 replica.age(),
@@ -94,7 +98,7 @@ mod tests {
             "parent": null, "role": "root", "pivot": [0, 0, 0], "boxes": [
             {"center": [0, 0.9, 0], "size": [0.5, 1.8, 0.3], "color": [9, 9, 9]}]}]});
         let mut scene = Scene::default();
-        scene.models(vec![serde_json::from_value(model).unwrap()]);
+        scene.models(vec![serde_json::from_value(model).unwrap()], vec![]);
         scene
     }
 

@@ -32,6 +32,18 @@ pub struct Snapshot {
     pub epoch: u64,
     pub unavailable: bool,
     pub action: Option<Action>,
+    #[serde(default)]
+    pub pose: Option<ShownPose>,
+}
+
+/// The pose from a plugin that the engine asks for.
+#[derive(Debug, Deserialize)]
+pub struct ShownPose {
+    pub id: String,
+    /// Seconds since it began.
+    pub elapsed: f32,
+    /// How long it is shown, if that is known.
+    pub seconds: Option<f32>,
 }
 
 #[derive(Debug, Deserialize)]

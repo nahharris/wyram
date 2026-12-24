@@ -49,6 +49,7 @@ defmodule Wyram.Engine.PluginCatalog do
          spawn_policy: game.spawn,
          character_definitions: game.characters,
          character_models: game.models,
+         character_poses: game.poses,
          package_order: graph.order,
          versions:
            Map.new(packages, fn package ->

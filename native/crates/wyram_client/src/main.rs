@@ -22,6 +22,7 @@ mod paint;
 mod pixel;
 #[cfg(test)]
 mod pose_sheets;
+mod posed;
 mod refresh;
 mod replica;
 mod rig;
@@ -85,6 +86,8 @@ enum ServerPacket {
         characters: Vec<Snapshot>,
         #[serde(default)]
         models: Vec<rig::Source>,
+        #[serde(default)]
+        poses: Vec<serde_json::Value>,
         #[serde(default)]
         distant: distant::Config,
     },
@@ -944,6 +947,7 @@ impl Game {
                 placeable,
                 characters,
                 models,
+                poses,
                 distant,
             } => {
                 self.world.set_descriptors(descriptors, noncolliding);
@@ -989,7 +993,7 @@ impl Game {
                         })
                         .collect(),
                 );
-                self.characters.models(models);
+                self.characters.models(models, poses);
                 self.accept_characters(characters);
             }
             ServerPacket::Sky(message) => self.sky.receive(message),
@@ -1538,7 +1542,9 @@ fn main() {
             .ok_or("missing model file".to_string())
             .and_then(|path| rig::validate_file(path))
         {
-            Ok(count) => println!("validated {count} character models"),
+            Ok([models, poses]) => {
+                println!("validated {models} character models and {poses} poses");
+            }
             Err(reason) => {
                 eprintln!("model import failed: {reason}");
                 std::process::exit(2);

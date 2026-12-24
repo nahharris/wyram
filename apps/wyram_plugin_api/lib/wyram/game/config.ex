@@ -2,23 +2,31 @@ defmodule Wyram.Game.Config do
   @moduledoc "Validated game setup data compiled into a plugin catalog."
 
   alias Wyram.Block.Ref
-  alias Wyram.Character.{Catalog, Definition, Model}
+  alias Wyram.Character.{Catalog, Definition, Model, Pose}
   alias Wyram.Plugin.Kind
   alias Wyram.WorldGen.Config, as: WorldGenConfig
 
   @enforce_keys [:models, :characters]
-  defstruct [:models, :characters, palette: nil, worldgen: nil, spawn: :configured]
+  defstruct [
+    :models,
+    :characters,
+    poses: [],
+    palette: nil,
+    worldgen: nil,
+    spawn: :configured
+  ]
 
   @type palette :: %{surface: Ref.t(), soil: Ref.t(), rock: Ref.t()}
   @type t :: %__MODULE__{
           palette: palette() | nil,
           models: [Model.t()],
+          poses: [Pose.t()],
           characters: [Definition.t()],
           worldgen: WorldGenConfig.t() | nil,
           spawn: :configured | :surface
         }
 
-  @fields [:palette, :models, :characters, :worldgen, :spawn]
+  @fields [:palette, :models, :poses, :characters, :worldgen, :spawn]
   @bone_fields [:name, :parent, :role, :pivot, :boxes]
   @box_fields [:center, :size, :color]
 
@@ -26,17 +34,19 @@ defmodule Wyram.Game.Config do
   def new(attrs) when is_map(attrs) do
     palette = Map.get(attrs, :palette)
     models = Map.get(attrs, :models, [Model.fallback()])
+    poses = Map.get(attrs, :poses, [])
 
     with :ok <- known_fields(attrs),
          :ok <- valid_generation(palette, Map.get(attrs, :worldgen)),
          :ok <- valid_worldgen(Map.get(attrs, :worldgen)),
          :ok <- valid_spawn(Map.get(attrs, :spawn, :configured)),
          characters = Map.get_lazy(attrs, :characters, fn -> default_characters(models) end),
-         :ok <- valid_catalog(models, characters) do
+         :ok <- valid_catalog(models, characters, poses) do
       {:ok,
        %__MODULE__{
          palette: palette,
          models: models,
+         poses: poses,
          characters: characters,
          worldgen: Map.get(attrs, :worldgen),
          spawn: Map.get(attrs, :spawn, :configured)
@@ -79,10 +89,11 @@ defmodule Wyram.Game.Config do
   defp valid_worldgen(nil), do: :ok
   defp valid_worldgen(value), do: WorldGenConfig.validate(value)
 
-  defp valid_catalog(models, characters) do
+  defp valid_catalog(models, characters, poses) do
     if bounded_structs?(models, Model) and bounded_structs?(characters, Definition) and
+         complete_structs?(poses, Pose) and
          Enum.all?(models, &complete_model_maps?/1),
-       do: Catalog.validate(models, characters),
+       do: Catalog.validate(models, characters, poses),
        else: {:error, :invalid_character_catalog}
   end
 
@@ -105,9 +116,11 @@ defmodule Wyram.Game.Config do
   defp exact_map_fields?(_, _), do: false
 
   defp bounded_structs?(values, module) do
-    is_list(values) and length(values) in 1..16 and
-      Enum.all?(values, &complete_struct?(&1, module))
+    complete_structs?(values, module) and length(values) in 1..16
   end
+
+  defp complete_structs?(values, module),
+    do: is_list(values) and Enum.all?(values, &complete_struct?(&1, module))
 
   defp complete_struct?(value, module) when is_map(value) do
     Map.get(value, :__struct__) == module and

@@ -1,7 +1,8 @@
 //! What a player sees of the shipped dwarves: every check reads their drawn vertices.
 use crate::animation::Animator;
+use crate::posed::Poses;
 use crate::replica::Snapshot;
-use crate::rig::{Rig, Source};
+use crate::rig::{Catalog, Rig, Source};
 use glam::{Quat, Vec3};
 use serde_json::json;
 
@@ -10,7 +11,9 @@ const PIXEL: f32 = 0.125;
 const FRAME: f32 = 0.005;
 
 pub fn sources() -> Vec<Source> {
-    serde_json::from_str(include_str!("fixtures/dwarves.json")).unwrap()
+    serde_json::from_str::<Catalog>(include_str!("fixtures/dwarves.json"))
+        .unwrap()
+        .models
 }
 fn dwarves() -> Vec<Rig> {
     sources()
@@ -71,7 +74,9 @@ impl<'a> Actor<'a> {
         self.feet += Vec3::from_array(state.velocity) * FRAME;
         state.sequence = (self.time / 0.02) as u64;
         let age = self.time - state.sequence as f32 * 0.02;
-        let pose = self.animator.sample(self.rig, state, FRAME, age);
+        let pose = self
+            .animator
+            .sample(self.rig, &Poses::default(), state, FRAME, age);
         self.rig
             .vertices(self.feet, state.yaw, 1.375, &pose)
             .iter()
@@ -103,6 +108,23 @@ fn high(vertices: &[Vec3]) -> f32 {
 const FEET: [&str; 2] = ["left_foot", "right_foot"];
 const ROLLS: [&str; 4] = ["forward", "back", "left", "right"];
 const FORWARD: Vec3 = Vec3::NEG_Z;
+
+#[test]
+fn left_parts_and_hands_are_on_the_left_of_a_dwarf() {
+    // A dwarf looks toward negative Z, so its right hand is toward positive X.
+    for rig in &dwarves() {
+        let middle = |bone| rig.origin(bone).x;
+        for (side, sign) in [("left", -1.), ("right", 1.)] {
+            for part in ["arm", "lower_arm", "leg", "lower_leg", "foot"] {
+                let bone = rig.role(&format!("{side}_{part}")).unwrap();
+                assert!(middle(bone) * sign > 0.1, "{side}_{part}");
+            }
+            let hand = &rig.source.attachments[&format!("{side}_hand")];
+            let bone = rig.source.bones.iter().position(|b| b.name == *hand);
+            assert!(middle(bone.unwrap()) * sign > 0.1, "{side}_hand");
+        }
+    }
+}
 
 #[test]
 fn feet_on_the_ground_do_not_slide_in_any_direction() {

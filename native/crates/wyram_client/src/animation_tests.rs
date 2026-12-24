@@ -52,19 +52,19 @@ fn roles_retarget_and_epochs_reset_blending_without_mutating_authority() {
     let before = s.feet;
     let mut aa = Animator::default();
     let mut bb = Animator::default();
-    let pa = aa.sample(&a, &s, 0.02, 0.0);
-    let pb = bb.sample(&b, &s, 0.02, 0.0);
+    let pa = aa.sample(&a, &Poses::default(), &s, 0.02, 0.0);
+    let pb = bb.sample(&b, &Poses::default(), &s, 0.02, 0.0);
     for (x, y) in pa.iter().zip(pb.iter()) {
         assert!(x.rotation.abs_diff_eq(y.rotation, 1e-6));
     }
     assert_eq!(s.feet, before);
     let phase = aa.phase;
-    aa.sample(&a, &s, 10.0, 10.0);
+    aa.sample(&a, &Poses::default(), &s, 10.0, 10.0);
     assert_eq!(aa.phase, phase);
     s.epoch += 1;
     s.velocity = [0., 0., 0.];
     s.pitch = 0.;
-    let reset = aa.sample(&a, &s, 0.02, 0.0);
+    let reset = aa.sample(&a, &Poses::default(), &s, 0.02, 0.0);
     assert!(
         reset
             .iter()
@@ -89,7 +89,8 @@ fn rolls_use_authoritative_progress_and_direction_and_interruption_blends_out() 
     for dir in ["forward", "back", "left", "right"] {
         s.action=Some(serde_json::from_value(json!({"kind":"roll","phase":"active","elapsed":0.1,"duration":0.4,"local_direction":dir})).unwrap());
         let mut a = Animator::default();
-        poses.push(a.sample(&r, &s, 0.02, 0.0)[r.role("root").unwrap()].rotation);
+        poses
+            .push(a.sample(&r, &Poses::default(), &s, 0.02, 0.0)[r.role("root").unwrap()].rotation);
     }
     for i in 0..4 {
         for j in i + 1..4 {
@@ -97,13 +98,13 @@ fn rolls_use_authoritative_progress_and_direction_and_interruption_blends_out() 
         }
     }
     let mut a = Animator::default();
-    a.sample(&r, &s, 0.02, 0.0);
+    a.sample(&r, &Poses::default(), &s, 0.02, 0.0);
     s.action = None;
-    let output = a.sample(&r, &s, 0.05, 0.0);
+    let output = a.sample(&r, &Poses::default(), &s, 0.05, 0.0);
     assert!(output.iter().all(|p| p.rotation.is_finite()));
     let legacy=Rig::import(serde_json::from_value(json!({"id":"legacy","base_height":1.,"bones":[{"name":"one","parent":null,"role":"root","pivot":[0.,0.,0.],"boxes":[{"center":[0.,0.5,0.],"size":[0.5,1.,0.5],"color":[100,100,100]}]}],"attachments":{},"capabilities":[]})).unwrap()).unwrap();
     assert!(
-        a.sample(&legacy, &s, 0.02, 0.0)
+        a.sample(&legacy, &Poses::default(), &s, 0.02, 0.0)
             .iter()
             .all(|p| p.rotation == Quat::IDENTITY)
     );
@@ -116,18 +117,18 @@ fn landing_recovers_and_traversal_clips_have_finite_role_poses() {
     let mut a = Animator::default();
     s.grounded = false;
     s.velocity = [0., -4., 0.];
-    a.sample(&r, &s, 0.02, 0.);
+    a.sample(&r, &Poses::default(), &s, 0.02, 0.);
     s.grounded = true;
     s.velocity = [0., 0., 0.];
-    a.sample(&r, &s, 0.02, 0.);
+    a.sample(&r, &Poses::default(), &s, 0.02, 0.);
     assert_eq!(a.clip, Clip::Land);
     for _ in 0..10 {
-        a.sample(&r, &s, 0.02, 0.);
+        a.sample(&r, &Poses::default(), &s, 0.02, 0.);
     }
     assert_eq!(a.clip, Clip::Idle);
     for kind in ["climb", "slide", "wall_slide"] {
         s.action = Some(serde_json::from_value(json!({"kind":kind,"phase":"active"})).unwrap());
-        let poses = a.sample(&r, &s, 0.02, 0.);
+        let poses = a.sample(&r, &Poses::default(), &s, 0.02, 0.);
         assert!(
             poses
                 .iter()
@@ -162,14 +163,14 @@ fn rolls_tip_toward_the_approved_direction_and_climbing_reaches_forward() {
         ("right", Vec3::X),
     ] {
         s.action=Some(serde_json::from_value(json!({"kind":"roll","phase":"active","elapsed":0.1,"duration":0.4,"local_direction":direction})).unwrap());
-        let p = Animator::default().sample(&r, &s, 0.02, 0.);
+        let p = Animator::default().sample(&r, &Poses::default(), &s, 0.02, 0.);
         assert!(
             (p[r.role("root").unwrap()].rotation * Vec3::Y).abs_diff_eq(expected, 1e-5),
             "{direction}"
         );
     }
     s.action = Some(serde_json::from_value(json!({"kind":"climb","phase":"rise"})).unwrap());
-    let p = Animator::default().sample(&r, &s, 0.02, 0.);
+    let p = Animator::default().sample(&r, &Poses::default(), &s, 0.02, 0.);
     for role in ["left_arm", "right_arm"] {
         let hand = p[r.role(role).unwrap()].rotation * Vec3::NEG_Y;
         assert!(
@@ -187,11 +188,17 @@ fn gait_phase_is_continuous_and_cadence_matches_distance_at_different_frame_rate
         s.sequence = 0;
         s.velocity = [0., 0., -5.];
         let mut a = Animator::default();
-        a.sample(&r, &s, 0., 0.);
+        a.sample(&r, &Poses::default(), &s, 0., 0.);
         for frame in 1..=fps {
             let time = frame as f32 / fps as f32;
             s.sequence = (time / 0.02).floor() as u64;
-            a.sample(&r, &s, 1. / fps as f32, time - s.sequence as f32 * 0.02);
+            a.sample(
+                &r,
+                &Poses::default(),
+                &s,
+                1. / fps as f32,
+                time - s.sequence as f32 * 0.02,
+            );
         }
         let stride = 4. * (r.source.base_height * 0.2) * 0.65_f32.sin();
         let expected = (5. / stride * TAU).rem_euclid(TAU);
@@ -203,12 +210,12 @@ fn gait_phase_is_continuous_and_cadence_matches_distance_at_different_frame_rate
         let phase = a.phase;
         s.velocity = [0., 0., -9.];
         s.mode = "run".into();
-        a.sample(&r, &s, 0., 0.);
+        a.sample(&r, &Poses::default(), &s, 0., 0.);
         assert_eq!(
             a.phase, phase,
             "changing speed without elapsed time cannot change phase"
         );
-        a.sample(&r, &s, 1., 1.);
+        a.sample(&r, &Poses::default(), &s, 1., 1.);
         assert_eq!(a.phase, phase, "stale snapshots must freeze gait");
     }
 }
@@ -227,9 +234,9 @@ fn stance_foot_matches_distance_and_fast_steps_are_not_filtered_away() {
     s.velocity = [0., 0., -9.];
     s.mode = "run".into();
     let mut a = Animator::default();
-    a.sample(&r, &s, 0.02, 0.);
+    a.sample(&r, &Poses::default(), &s, 0.02, 0.);
     s.sequence += 1;
-    let p = a.sample(&r, &s, 0.02, 0.);
+    let p = a.sample(&r, &Poses::default(), &s, 0.02, 0.);
     let target = pose(&r, &s, Clip::Run, a.phase);
     assert!(
         p[r.role("left_leg").unwrap()]
@@ -273,28 +280,28 @@ fn dwarf_low_postures_keep_rigid_parts_within_their_clearance_heights() {
             "arm_l",
             Some("body"),
             "left_arm",
-            [0.3, 0.375, 0.],
+            [-0.3, 0.375, 0.],
             vec![part([0., -0.1875, 0.], [0.15, 0.375, 0.225])],
         ),
         bone(
             "arm_r",
             Some("body"),
             "right_arm",
-            [-0.3, 0.375, 0.],
+            [0.3, 0.375, 0.],
             vec![part([0., -0.1875, 0.], [0.15, 0.375, 0.225])],
         ),
         bone(
             "leg_l",
             Some("hips"),
             "left_leg",
-            [0.125, 0., 0.],
+            [-0.125, 0., 0.],
             vec![part([0., -0.125, -0.025], [0.2, 0.25, 0.3])],
         ),
         bone(
             "leg_r",
             Some("hips"),
             "right_leg",
-            [-0.125, 0., 0.],
+            [0.125, 0., 0.],
             vec![part([0., -0.125, -0.025], [0.2, 0.25, 0.3])],
         ),
     ];
@@ -311,7 +318,7 @@ fn dwarf_low_postures_keep_rigid_parts_within_their_clearance_heights() {
         for frame in 0..100 {
             s.sequence = frame;
             s.pitch = if frame < 50 { -0.8 } else { 0.8 };
-            let p = a.sample(&r, &s, 0.02, 0.);
+            let p = a.sample(&r, &Poses::default(), &s, 0.02, 0.);
             let vertices = r.vertices(Vec3::ZERO, 0., s.standing_height.unwrap(), &p);
             let high = vertices.iter().map(|v| v.position[1]).fold(0_f32, f32::max);
             assert!(high <= height + 1e-5, "{posture}: {high} exceeds {height}");

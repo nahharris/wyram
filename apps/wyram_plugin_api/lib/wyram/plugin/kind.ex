@@ -7,6 +7,7 @@ defmodule Wyram.Plugin.Kind do
     biome: "Biomes",
     shaping: "Shaping",
     model: "Models",
+    pose: "Poses",
     character: "Characters",
     worldgen: "WorldGen"
   }
