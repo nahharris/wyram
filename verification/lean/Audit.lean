@@ -13,6 +13,7 @@ import Ray
 import Swing
 import Rope
 import Shots
+import Reel
 import Hold
 import Press
 import Swim
@@ -34,7 +35,8 @@ run_cmd do
                ``Ray.anExample,
                ``Swing.flight, ``Swing.place, ``Swing.along, ``Swing.caught, ``Swing.around,
                ``Swing.atMost_le, ``Swing.step, ``Swing.pump, ``Swing.pumped,
-               ``Swing.swinging, ``Swing.pumping,
+               ``Swing.swinging, ``Swing.pumping, ``Swing.reel, ``Swing.lift, ``Swing.work,
+               ``Swing.reeling, ``Reel.take, ``Reel.always, ``Reel.wind, ``Reel.spun,
                ``Rope.pay, ``Rope.payExact, ``Rope.paidOutLe, ``Rope.energy,
                ``Rope.pressOnGround, ``Rope.pressOnRope, ``Rope.pump,
                ``Hold.distance, ``Hold.hold, ``Hold.arrive,
@@ -42,8 +44,8 @@ run_cmd do
                ``Swim.push,
                ``Runner.strangers, ``Runner.failed, ``Runner.alone, ``Runner.act, ``Runner.visit,
                ``Runner.action, ``Runner.react, ``Runner.stay,
-               ``Shots.presses, ``Shots.once, ``Shots.shoots, ``Shots.split, ``Shots.found,
-               ``Shots.nothing, ``Shots.holding, ``Shots.firstShot] do
+               ``Shots.presses, ``Shots.once, ``Shots.taps, ``Shots.split, ``Shots.means,
+               ``Shots.downThrowsNothing, ``Shots.tapThrows, ``Shots.goesUp, ``Shots.staysDown] do
     let .thmInfo _ ← getConstInfo name | throwError "{name} is not a theorem"
     let deps ← collectAxioms name
     for dep in deps do

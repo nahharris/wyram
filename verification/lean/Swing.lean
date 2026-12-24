@@ -154,6 +154,81 @@ theorem pumping (e : Nat → Rat) (most slack : Rat) (slack0 : 0 ≤ slack)
     have : 0 ≤ (n : Rat) * slack := Rat.mul_nonneg Rat.natCast_nonneg slack0
     grind
 
+-- `pulled`: a reel turns the speed around the center into `next` and adds its own speed `rate` along the
+-- rope. The two never mix, so the reel gives a creature its own speed once, and not again in each step.
+theorem reel (w out : Vec) (next factor rate : Rat) (unit : square out = 1) (level : dot w out = 0)
+    (root : factor * factor * square w = next * next) :
+    square (add (scale w factor) (scale out rate)) = next * next + rate * rate := by
+  have sum : square (add (scale w factor) (scale out rate)) =
+      factor * factor * square w + 2 * (factor * rate) * dot w out + rate * rate * square out := by
+    simp only [square, dot, add, scale]
+    grind
+  rw [sum, level, unit, root]
+  grind
+
+-- Pulled straight in from `length` to `shorter`, a creature rises by no more than that.
+theorem lift (center out : Vec) (length shorter : Rat) (unit : square out = 1) (less : shorter ≤ length) :
+    (add center (scale out shorter)).y ≤ (add center (scale out length)).y + (length - shorter) := by
+  have a := square_nonneg out.x
+  have b := square_nonneg out.z
+  have low : -1 ≤ out.y := by
+    simp only [square, dot] at unit
+    apply Decidable.byContradiction
+    intro far
+    have := Rat.mul_pos (show 0 < -1 - out.y by grind) (show 0 < 1 - out.y by grind)
+    grind
+  have := Rat.mul_nonneg (show 0 ≤ out.y + 1 by grind) (show 0 ≤ length - shorter by grind)
+  simp only [add, scale]
+  grind
+
+-- The work of one step. `Reel.spun` says that the speed around the center ends below `fastest`, which is
+-- that of `spin` on the longest rope, or below what it was. `top` is the highest place on the rope.
+theorem work (speed next fastest height raised top taken gravity : Rat) (gravity0 : 0 ≤ gravity)
+    (next0 : 0 ≤ next) (low : height ≤ top) (rise : raised ≤ height + taken)
+    (slower : next ≤ fastest ∨ next ≤ speed) :
+    next * next + 2 * gravity * raised ≤
+      max (speed * speed + 2 * gravity * height) (fastest * fastest + 2 * gravity * top) +
+        2 * gravity * taken := by
+  have lifted := Rat.mul_le_mul_of_nonneg_left rise gravity0
+  have high := Rat.mul_le_mul_of_nonneg_left low gravity0
+  have square : next * next ≤ fastest * fastest ∨ next * next ≤ speed * speed := by
+    rcases slower with h | h
+    · left
+      have := Rat.mul_nonneg (show 0 ≤ fastest - next by grind) (show 0 ≤ fastest + next by grind)
+      grind
+    · right
+      have := Rat.mul_nonneg (show 0 ≤ speed - next by grind) (show 0 ≤ speed + next by grind)
+      grind
+  grind
+
+-- Any number of steps, reeling or not. `e` is the energy without the speed of the reel itself, and
+-- `length` the rope. However a player reels, all the work together brings a creature no higher than
+-- `most` and the rope that was taken in, but for the errors.
+theorem reeling (e length : Nat → Rat) (most gravity slack : Rat) (slack0 : 0 ≤ slack)
+    (gravity0 : 0 ≤ gravity) (shorter : ∀ n, length (n + 1) ≤ length n)
+    (each : ∀ n, e (n + 1) ≤
+      max (e n) most + 2 * gravity * (length n - length (n + 1)) + slack) :
+    ∀ n : Nat, e n ≤ max (e 0) most + 2 * gravity * (length 0 - length n) + n * slack := by
+  intro n
+  have less : length n ≤ length 0 := by
+    induction n with
+    | zero => grind
+    | succ n ih => have := shorter n; grind
+  induction n with
+  | zero => grind
+  | succ n ih =>
+    have less' : length n ≤ length 0 := by
+      clear ih less
+      induction n with
+      | zero => grind
+      | succ n ih => have := shorter n; grind
+    have := ih less'
+    have := each n
+    have : ((n + 1 : Nat) : Rat) = n + 1 := by simp [Rat.natCast_add]
+    have : 0 ≤ (n : Rat) * slack := Rat.mul_nonneg Rat.natCast_nonneg slack0
+    have : 0 ≤ gravity * (length 0 - length n) := Rat.mul_nonneg gravity0 (by grind)
+    grind
+
 -- The hypotheses can hold: a fall of 5 below and beside the hook turns fully into 4 sideways and more.
 example : ∃ (v out : Vec) (aside faster : Rat), square out = 1 ∧ 0 < dot v out ∧
     aside * aside = square (add v (scale out (-dot v out))) ∧
