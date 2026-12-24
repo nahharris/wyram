@@ -15,17 +15,17 @@ pub fn top(heights: &[[i16; 4]]) -> i16 {
     heights.iter().map(highest).fold(UNKNOWN, i16::max)
 }
 
-/// The top of each tile in the texture.
-pub struct Tops(pub [i16; SLOTS]);
+/// The top of each tile in the texture. The proofs take fewer tiles.
+pub struct Tops<const TILES: usize = SLOTS>(pub [i16; TILES]);
 
-impl Default for Tops {
+impl<const TILES: usize> Default for Tops<TILES> {
     /// A new texture holds zeros, which is ground at height 0.
     fn default() -> Self {
-        Self([0; SLOTS])
+        Self([0; TILES])
     }
 }
 
-impl Tops {
+impl<const TILES: usize> Tops<TILES> {
     /// Notes the heights that now fill one tile of the texture.
     pub fn write(&mut self, slot: usize, heights: &[[i16; 4]]) {
         self.0[slot] = top(heights);

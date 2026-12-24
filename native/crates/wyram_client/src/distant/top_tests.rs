@@ -17,7 +17,7 @@ fn no_height_that_the_light_reads_is_above_the_top() {
 
 #[test]
 fn the_highest_ground_follows_what_is_written_to_the_texture() {
-    let mut tops = Tops::default();
+    let mut tops: Tops = Tops::default();
     // A new texture holds ground at height 0 everywhere.
     assert_eq!(tops.highest(), 0);
     tops.write(7, &[[5, 3, 12, 40]]);
