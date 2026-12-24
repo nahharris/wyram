@@ -3,6 +3,7 @@ use crate::double_tap::DoubleTap;
 use crate::effects::{Effects, Feel};
 use crate::replica::{Action, Replica, Snapshot};
 use crate::world::VoxelWorld;
+use glam::Vec3;
 use std::time::{Duration, Instant};
 
 /// Any moment that a clock can show, counted from its start.
@@ -56,7 +57,7 @@ fn only_two_quick_presses_run() {
     kani::cover!(key.held(), "a run");
 }
 
-fn within(limit: f32) -> f32 {
+pub fn within(limit: f32) -> f32 {
     let value: f32 = kani::any();
     kani::assume(value.abs() <= limit);
     value
@@ -159,9 +160,15 @@ fn cos(x: f32) -> f32 {
     y
 }
 
-/// One frame of any length up to an hour, with any speed up to 1000 blocks per second.
+/// One frame of any length up to an hour, with any speed up to 1000 blocks per second on each axis,
+/// anywhere in the world, on a rope or not.
 fn frame(effects: &mut Effects, on: bool) {
-    let state = snapshot(three(1000.), None);
+    let mut state = snapshot(three(1000.), None);
+    [state.x, state.y, state.z] = three(1e6);
+    state.yaw = within(1e6);
+    if kani::any() {
+        state.mode = "swing".into();
+    }
     let stride: Option<f32> = kani::any();
     kani::assume(stride.is_none_or(|part| (0. ..=1.).contains(&part)));
     let seconds = within(3600.);
@@ -196,4 +203,20 @@ fn the_first_frame_of_effects_is_made_of_numbers() {
     assert!(1. <= feel.back && feel.back <= 1.2, "back");
     assert!(0. <= feel.lines && feel.lines <= 1., "lines");
     assert!(feel.way.is_finite() && feel.travelled.is_finite(), "way");
+    assert!(feel.lean.is_finite() && feel.lean.y == 0., "lean");
+}
+
+/// Also when someone looks straight up or down.
+#[kani::proof]
+#[kani::stub(f32::sin, sin)]
+#[kani::stub(f32::cos, cos)]
+fn a_view_that_leans_has_a_top() {
+    let lean = Vec3::new(within(1.), 0., within(1.));
+    let feel = Feel {
+        lean,
+        ..Feel::default()
+    };
+    let up = feel.up(Vec3::from_array(three(1.)));
+    assert!(up.is_finite(), "no number");
+    assert!(lean != Vec3::ZERO || up == Vec3::Y, "leans without a swing");
 }

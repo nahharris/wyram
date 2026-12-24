@@ -49,7 +49,8 @@ defmodule Wyram.Characters do
         sink: Poses.Sink,
         leap: Poses.Leap,
         plunge: Poses.Plunge,
-        shoot: Poses.Shoot
+        shoot: Poses.Shoot,
+        swing: Poses.Swing
       },
       body: %Body{
         radius: Units.pixels(3),

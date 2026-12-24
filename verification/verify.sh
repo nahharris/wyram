@@ -63,9 +63,11 @@ fetch() {
     cd "$scratch"
     lean -o Elixir/Integer.olean Elixir/Integer.lean
     lean -o Elixir/Wyram/Engine/World.olean Elixir/Wyram/Engine/World.lean
+    lean -o Elixir/Wyram/Ability/Rope.olean Elixir/Wyram/Ability/Rope.lean
+    lean -o Elixir/Wyram/Ability/Hook.olean Elixir/Wyram/Ability/Hook.lean
   )
   cd lean
-  for module in Packed Address Sweep Ray; do
+  for module in Packed Address Sweep Ray Swing Rope; do
     lean -DwarningAsError=true -o "$scratch/$module.olean" "$module.lean"
   done
   lean -DwarningAsError=true Audit.lean | tee "$scratch/lean.log"

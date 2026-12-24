@@ -1,7 +1,19 @@
-# Compile the whole production module in isolation, preserving its private functions.
-# Its other callbacks reference engine modules outside the address call graph.
+# Compile the whole production modules in isolation, preserving their private functions.
+# The other callbacks of the world reference engine modules outside the address call graph.
 [output] = System.argv()
-source = Path.expand("../../apps/wyram_engine/lib/wyram/engine/world.ex", __DIR__)
+world = Path.expand("../../apps/wyram_engine/lib/wyram/engine/world.ex", __DIR__)
+api = Path.wildcard(Path.expand("../../apps/wyram_plugin_api/lib/**/*.ex", __DIR__))
+
+roots = [
+  {Wyram.Engine.World, :address, 1},
+  {Wyram.Ability.Rope, :pay, 3},
+  {Wyram.Ability.Rope, :energy, 3},
+  {Wyram.Ability.Rope, :left, 3},
+  {Wyram.Ability.Rope, :pump, 3},
+  {Wyram.Ability.Hook, :press, 3}
+]
+
+modules = roots |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
 
 Code.compiler_options(
   debug_info: true,
@@ -15,16 +27,20 @@ Code.compiler_options(
   ]
 )
 
-{:ok, [Wyram.Engine.World], _} =
-  Kernel.ParallelCompiler.compile_to_path([source], output, return_diagnostics: true)
+{:ok, compiled, _} =
+  Kernel.ParallelCompiler.compile_to_path([world | api], output, return_diagnostics: true)
+
+[] = modules -- compiled
 
 Code.prepend_path(output)
 
 # A stale BEAM already loaded from a dependency must never satisfy this proof.
-beam = Path.join(output, "Elixir.Wyram.Engine.World.beam")
-^beam = List.to_string(:code.which(Wyram.Engine.World))
+for module <- modules do
+  beam = Path.join(output, "#{module}.beam")
+  ^beam = List.to_string(:code.which(module))
+end
 
-reports = Lynx.translate([{Wyram.Engine.World, :address, 1}], output, cache: false)
+reports = Lynx.translate(roots, output, cache: false)
 
 for report <- reports do
   IO.puts("Lynx #{report.module} — #{report.status}")
@@ -34,7 +50,7 @@ for report <- reports do
   end
 end
 
-unless Enum.any?(reports, &(&1.module == "Elixir.Wyram.Engine.World")) and
+unless Enum.map(modules, &to_string/1) -- Enum.map(reports, & &1.module) == [] and
          Enum.all?(reports, &(&1.status == :ok)) do
-  raise "Lynx did not translate World.address/1 and its dependencies"
+  raise "Lynx did not translate #{inspect(roots)} and their dependencies"
 end

@@ -229,6 +229,41 @@ fn a_player_in_first_person_sees_the_rope_come_from_below_the_view() {
 }
 
 #[test]
+fn a_rope_over_the_head_never_crosses_right_before_the_eyes() {
+    // On a swing the hook goes from ahead of the player over the head to behind it.
+    let mut ahead = 0;
+    for aside in [-9., -4., -1., 0., 1., 4., 9.] {
+        for step in 0..=24 {
+            let angle = step as f32 / 24. * std::f32::consts::PI;
+            let mut stage = Stage::new();
+            stage.view.show_player = false;
+            let hook = Vec3::new(aside, 10. * angle.sin(), -10. * angle.cos());
+            let hook = stage.view.position + hook;
+            stage.tell(attached(hook, 0.));
+            stage.frame();
+            for released in [false, true] {
+                if released {
+                    stage.tell(ready());
+                }
+                let rope = stage.frame();
+                for side in rope.chunks(3) {
+                    for (from, to) in [(0, 1), (1, 2), (2, 0)] {
+                        for part in 0..=20 {
+                            let place = side[from].lerp(side[to], part as f32 / 20.);
+                            let [x, y, z] = (place - stage.view.position).to_array();
+                            let seen = z < -0.05 && x.abs() < -z * 1.8 && y.abs() < -z;
+                            assert!(!seen || z < -0.3, "{hook} {released}: {place}");
+                            ahead += usize::from(seen);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(ahead > 1000);
+}
+
+#[test]
 fn everyone_sees_the_ropes_of_others() {
     let mut stage = Stage::new();
     stage.view.show_player = false;

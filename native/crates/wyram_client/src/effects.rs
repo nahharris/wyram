@@ -2,8 +2,8 @@
 //! the character and its aim stay where they are, and one setting turns all of it off.
 //!
 //! Every value follows the approved snapshots and eases with exact formulas, so it looks the same
-//! at every frame rate. A new effect, such as a tilt, is one more field of `Feel`.
-use crate::replica::Snapshot;
+//! at every frame rate. A new effect is one more field of `Feel`.
+use crate::{replica::Snapshot, rope::Rope};
 use glam::Vec3;
 use std::f32::consts::{E, TAU};
 
@@ -18,6 +18,8 @@ pub struct Feel {
     pub zoom: f32,
     /// How many times as far a camera stands behind the character.
     pub back: f32,
+    /// Where the top of the view leans to, and how far, in radians. It is level.
+    pub lean: Vec3,
     /// How strong the lines at the edges are, from 0 to 1.
     pub lines: f32,
     /// Where the character goes, and how far it came, which moves the lines.
@@ -31,6 +33,7 @@ impl Default for Feel {
             bob: [0.; 2],
             zoom: 1.,
             back: 1.,
+            lean: Vec3::ZERO,
             lines: 0.,
             way: Vec3::ZERO,
             travelled: 0.,
@@ -42,6 +45,15 @@ impl Feel {
     pub fn field_of_view(&self, degrees: f32) -> f32 {
         let wide = (degrees.to_radians() * 0.5).tan() * self.zoom;
         (2. * wide.atan().to_degrees()).min(WIDEST.max(degrees))
+    }
+    /// Which way the top of a view in this direction points.
+    pub fn up(&self, direction: Vec3) -> Vec3 {
+        if self.lean == Vec3::ZERO {
+            return Vec3::Y;
+        }
+        let right = direction.cross(Vec3::Y).normalize_or(Vec3::X);
+        let (aside, upright) = self.lean.dot(right).clamp(-FURTHEST, FURTHEST).sin_cos();
+        right.cross(direction) * upright + right * aside
     }
 }
 
@@ -70,6 +82,15 @@ const SPRING: f32 = 12.;
 /// The most of its height that the eye drops.
 const LOWEST: f32 = 0.4;
 
+/// How far a swing leans the view to a hook that is level with the eyes, in radians. The more it is
+/// above them the less.
+const LEAN: f32 = 0.11;
+/// How far it leans to the hand with the rope as well, and the speed at which it does so fully.
+const HANDED: f32 = 0.045;
+const SWOOP: f32 = 20.;
+/// The most that a view leans.
+const FURTHEST: f32 = 0.105;
+
 /// How far a run moves the eye down and to each side, and the speed at which it does so fully.
 const BOB: f32 = 0.032;
 const SWAY: f32 = 0.018;
@@ -90,6 +111,8 @@ pub struct Effects {
     sinking: f32,
     /// How fast the character came down before this frame.
     fall: f32,
+    /// How far a swing leans the view, and where to.
+    lean: Vec3,
     /// How much the strides move the eye, and how many it made.
     bob: f32,
     strides: f32,
@@ -130,6 +153,10 @@ impl Effects {
         let follow = 1. - (-FOLLOW * dt).exp();
         self.speed += (speed - self.speed) * follow;
         self.way = velocity.try_normalize().unwrap_or(self.way);
+        self.lean += (lean(state, velocity.length()) - self.lean) * follow;
+        if self.lean.length_squared() < 1e-8 {
+            self.lean = Vec3::ZERO;
+        }
         // The lines repeat after this many blocks, and a long journey stays exact.
         self.travelled = (self.travelled + velocity.length() * dt) % 512.;
 
@@ -154,11 +181,25 @@ impl Effects {
             ],
             zoom: 1. + wider,
             back: 1. + BACK * wider,
+            lean: self.lean,
             lines: lines * lines * (3. - 2. * lines),
             way: self.way,
             travelled: self.travelled,
         }
     }
+}
+
+/// Where a swing leans the view to. Nothing else that a rope does leans it.
+fn lean(state: &Snapshot, speed: f32) -> Vec3 {
+    if state.mode != "swing" {
+        return Vec3::ZERO;
+    }
+    let Some(Rope::Attached { hook, .. }) = Rope::of(state) else {
+        return Vec3::ZERO;
+    };
+    let away = Vec3::from_array(hook) - Vec3::new(state.x, state.y, state.z);
+    let right = Vec3::new(state.yaw.cos(), 0., state.yaw.sin());
+    away.normalize_or_zero().with_y(0.) * LEAN + right * (HANDED * (speed / SWOOP).min(1.))
 }
 
 #[cfg(test)]

@@ -21,7 +21,7 @@ Walking, Ctrl-running and Space-jumping already exist. Their tuning was hard-cod
 | Floor sliding | Implemented with crouched momentum and swept interruption | [#16](https://github.com/nahharris/wyram/issues/16) |
 | Wall sliding | Implemented with fresh deliberate contact and a descent cap | [#17](https://github.com/nahharris/wyram/issues/17) |
 | Swimming and diving | [Implemented](#swimming-and-diving) as an ability, for every liquid. The [view inside liquids](lighting.md#water) follows the camera in every mode. So does [diving in, leaping out and climbing out](#into-and-out-of-the-water). | [#18](https://github.com/nahharris/wyram/issues/18), [#110](https://github.com/nahharris/wyram/issues/110), [#109](https://github.com/nahharris/wyram/issues/109) |
-| Grappling hook | [Shooting, attaching and the rope](#grappling-hook) are implemented. Swinging and reeling are separate work. | [#105](https://github.com/nahharris/wyram/issues/105), [#106](https://github.com/nahharris/wyram/issues/106), [#107](https://github.com/nahharris/wyram/issues/107) |
+| Grappling hook | [Shooting, attaching](#grappling-hook) and [swinging](#swinging) are implemented. Reeling is separate work. | [#105](https://github.com/nahharris/wyram/issues/105), [#106](https://github.com/nahharris/wyram/issues/106), [#107](https://github.com/nahharris/wyram/issues/107) |
 | Four-direction rolling | Implemented as a timed four-direction swept action | [#19](https://github.com/nahharris/wyram/issues/19) |
 | Reusable body, rig and models | Implemented; original role-based rigs and a second character | [#20](https://github.com/nahharris/wyram/issues/20) |
 | Reusable animations | Implemented; original procedural clips retarget by semantic roles | [#21](https://github.com/nahharris/wyram/issues/21) |
@@ -31,7 +31,7 @@ The requested second-person camera is implemented as a front-facing external vie
 
 ## Bodies and abilities
 
-Creatures are made of a body plus abilities ([ADR 0001](adr/0001-creatures-are-bodies-plus-abilities.md)). `Wyram.Ability` is the public contract. Every move is an ability on it: walking with running, jumping, sneaking, crawling, sliding, rolling, wall sliding, scrambling, hanging from edges, swimming, flying and shooting a grappling hook. The engine knows none of them by name, and a creature can only do what it has an ability for. `Wyram.Character.Step` gathers the terrain questions of all creatures into one batch, runs the abilities, and resolves all bodies in one more batch. Abilities that need it can then look at where their creature would end up and refuse or correct that; the engine sweeps every correction. An ability listed earlier wins over a later one, and an action's owner wins over everyone.
+Creatures are made of a body plus abilities ([ADR 0001](adr/0001-creatures-are-bodies-plus-abilities.md)). `Wyram.Ability` is the public contract. Every move is an ability on it: walking with running, jumping, sneaking, crawling, sliding, rolling, wall sliding, scrambling, hanging from edges, swimming, flying, and shooting a grappling hook and swinging on it. The engine knows none of them by name, and a creature can only do what it has an ability for. `Wyram.Character.Step` gathers the terrain questions of all creatures into one batch, runs the abilities, and resolves all bodies in one more batch. Abilities that need it can then look at where their creature would end up and refuse or correct that; the engine sweeps every correction. An ability listed earlier wins over a later one, and an action's owner wins over everyone.
 
 ## Shared locomotion policy
 
@@ -57,7 +57,7 @@ Walking is precise. Up to 5 blocks/second a creature starts at 40 blocks/s² and
 - Running builds up to 10 blocks/second in about 0.6 seconds. Hold Ctrl, or tap W and hold it at the second press within 0.3 seconds, which lasts until W is released and leaves the hand free for Shift. Taps while sneaking do not count.
 - Letting go or pulling back brakes at 25 blocks/s². A full stop from a run takes about 0.3 seconds and less than two blocks.
 - A creature turns with 40 blocks/s² to the side, so faster means a wider curve. Up to 30 degrees away from its direction a turn costs nothing. A sharper one brakes as well. A quarter turn at full speed costs about a third of it, and going from W to W and D together costs nothing you notice.
-- Speed above 10 is extra. It comes from a fall, a slide, a bounce and later a swing. While you keep going, the ground takes away 8 blocks/s², so 20 blocks/second fade to a run in about 1.3 seconds.
+- Speed above 10 is extra. It comes from a fall, a slide, a bounce and a swing. While you keep going, the ground takes away 8 blocks/s², so 20 blocks/second fade to a run in about 1.3 seconds.
 
 In the air, steering uses 12 blocks/s². It can cut an ordinary jump short. Above running speed it only turns the flight and never slows it down. Pressing Shift in the air costs no speed either.
 
@@ -203,15 +203,34 @@ Out of lava it works the same way, only slower. The companion climbs out as well
 
 Press F to shoot the hook where the character looks, and F again to let it go. The hook starts at the eyes in every camera, flies 60 blocks/second, and holds on to the first solid block within 32 blocks. If it finds none, or the block refuses hooks, it comes back. Every solid block of Wyram holds a hook. A plugin can make one that doesn't with [`Wyram.Capability.Surface`](plugins.md#surfaces).
 
-**An attached hook** does nothing to the character by itself. It can walk, jump, build, roll, climb and swim as before. The rope follows it up to 32 blocks, measured from the chest, and then holds it back on the ground and in the air. It never pulls. The rope passes through terrain, the character does not. Swinging and reeling come later.
+**An attached hook** does nothing to a character on the ground. It can walk, jump, build, roll, climb and swim as before. The rope follows it up to 32 blocks, measured from the chest, and then holds it back. It never pulls. In the air it becomes a [swing](#swinging). The rope passes through terrain, the character does not. Reeling comes later.
 
 **It lets go** when the block it holds on to breaks or becomes another one, when the terrain there is unloaded, and on a teleport. Opening a menu keeps it.
 
 **What the player sees.** Four small corners show where a hook would hold, while one is in reach. In first person they surround the crosshair. In third person they are where the hook will really land, which can be a little beside the crosshair, because the hook starts at the character and not at the camera. The client works the hint out from the blocks it has, and Elixir alone decides whether a hook holds.
 
-The rope hangs down while it is slack and gets straight over its last 3 blocks. In first person it starts at the lower edge of the view, a little to the right. In the other cameras it starts at the right hand. The ropes of other characters are drawn as well. A hook that lets go flies back in 0.18 seconds. The shot has a pose of its own, which moves only the right arm, so the legs go on running.
+The rope hangs down while it is slack and gets straight over its last 3 blocks. In first person it starts at the lower edge of the view, a little to the right, and thins out when the hook leaves the view over the head. In the other cameras it starts at the right hand. The ropes of other characters are drawn as well. A hook that lets go flies back in 0.18 seconds. The shot has a pose of its own, which moves only the right arm, so the legs go on running.
 
-The hook is one ability, `Wyram.Ability.Hook`. In Wyram only the player has it. It is not an action, so it goes on during those of other abilities.
+The hook is one ability, `Wyram.Ability.Hook`. In Wyram only the player has it. The rope is not an action, so it goes on during those of other abilities.
+
+#### Swinging
+
+**The rope locks** at the length it has when the character leaves the ground, by a jump or over an edge. The swing begins as soon as the rope is tight, and turns the fall into speed sideways. So the hook has to be high enough: after a jump on flat ground right below a hook the character just lands again.
+
+- **Moving** speeds the swing up, by 12 blocks/s². Against the swing it brakes with 4, so holding one direction is enough to get higher. Moving alone never brings the character above 20 blocks/s at the lowest point.
+- **Shift** lets out rope, 6 blocks/s up to 32 blocks.
+- **F** lets go and keeps the speed. It is extra speed from then on, up to the caps of 30 sideways and 40 falling, and fades as in [running and momentum](#running-and-momentum).
+- **Space** lets go too, with 6 blocks/s more upward. This needs a new press while the character swings. The press of the jump that began the swing never lets go, and within 0.1 seconds after leaving the ground Space still jumps.
+
+A swing makes no speed from nothing. A swinging character keeps its speed and height together, apart from about 15% of its speed per second that the air takes. When a loose rope gets tight, four fifths of the speed along it turn sideways and the rest is lost. Straight below the hook there is no side to turn to, so such a fall just ends.
+
+**With other moves.** The body hits terrain, and the rope goes through it. On the ground the swing is over: the landing is the same as after any fall, a roll in time helps, and the speed goes on. Bouncy blocks throw the character back while it stays on the rope. At an edge the hands hold on, at a wall a new press of Space lets go and climbs, and in water the character swims on. Meanwhile the rope follows again, and it locks anew when the character is back in the air. Shift at a wall lets out rope instead of sliding down the wall.
+
+The swing is an action of the hook that lasts for one step at a time. During it nothing else steers. Between the steps other moves can begin as in any fall, so none of them has to know about ropes.
+
+**What the player sees.** The character hangs with both hands at the rope, leans to the hook while it is ahead and kicks its legs forward when it is behind. The [camera](#camera-effects) leans a little. The keys are on the Controls screen.
+
+The speeds are settings of `Wyram.Ability.Hook`. The rules of the rope are in `Wyram.Ability.Rope`, which any ability of a plugin can use.
 
 ### Four-direction rolling
 
@@ -271,6 +290,7 @@ The camera shows how fast the character goes and how hard it lands. The setting 
 | Falling back | Outside | The camera stands up to a fifth further away, at most 6 blocks |
 | Step bob | First person | The eye moves 3 hundredths of a block with every third step. It grows from a walk to a run, and stops in the air and in a skid. |
 | Lines | All | Faint streaks along the way of the character at the edges, from 12 blocks/s and strongest at 26 |
+| Lean | All | In a [swing](#swinging) the top of the view leans up to 6 degrees to the side where the hook is, and up to 2.5 to the hand with the rope as it gets faster |
 | Dip | All | A landing pushes the eye down for a moment: about 0.06 blocks after a jump, 0.14 after 6 blocks and 0.3 after the longest fall. A bounce off a floor does the same while it throws the character up |
 
 The effects follow the real speed, so a sharp turn or a wall is felt too. A fall counts from 6 blocks/s, so a jump changes nothing but a long fall does. They only change the picture. Editing still starts at the character's eye, and the crosshair stays on the same block. They ease in the same way at every frame rate and start over after a teleport.

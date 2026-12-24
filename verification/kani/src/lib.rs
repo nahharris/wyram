@@ -14,6 +14,28 @@ mod effects;
 #[path = "../../../native/crates/wyram_client/src/replica.rs"]
 mod replica;
 
+/// Stands in for reading a rope out of a snapshot: there is none, or it holds on to any place.
+mod rope {
+    use crate::{client::within, replica::Snapshot};
+
+    pub enum Rope {
+        Ready,
+        Attached { hook: [f32; 3], length: f32 },
+    }
+    impl Rope {
+        pub fn of(_state: &Snapshot) -> Option<Self> {
+            let hook = [within(2e6), within(2e6), within(2e6)];
+            let length = kani::any();
+            let rope = if kani::any() {
+                Self::Ready
+            } else {
+                Self::Attached { hook, length }
+            };
+            kani::any::<bool>().then_some(rope)
+        }
+    }
+}
+
 /// Stands in for the terrain of the client, which the proofs of the sweep cover.
 mod world {
     pub struct VoxelWorld;

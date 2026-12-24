@@ -1,5 +1,7 @@
 use super::*;
+use crate::replica::Shown;
 use serde_json::{Value, json};
+use std::f32::consts::PI;
 
 fn snapshot(changes: &Value) -> Snapshot {
     let mut state = json!({"id":"player","x":0.,"y":1.125,"z":0.,"feet":[0.,0.,0.],"velocity":[0.,0.,0.],
@@ -342,6 +344,15 @@ fn a_long_wild_journey_never_breaks_the_view() {
             state.velocity = [0; 3].map(|_| speed * (luck(2001) as f32 / 1000. - 1.));
             state.grounded = luck(2) == 0;
             state.transition = if luck(5) == 0 { "bounce" } else { "" }.into();
+            state.mode = if luck(2) == 0 { "swing" } else { "walk" }.into();
+            state.yaw = luck(6284) as f32 / 1000.;
+            // Sometimes the hook is right at the eyes.
+            let far = [0., 1., 40.][luck(3) as usize];
+            let hook =
+                [state.x, state.y, state.z].map(|v| v + far * (luck(201) as f32 / 100. - 1.));
+            let rope = json!({"state":"attached","hook":hook,"way":[0.,1.,0.],"length":far});
+            let kind = "rope".into();
+            state.shown = vec![Shown { kind, data: rope }];
         }
         let stride = (luck(2) == 0).then(|| luck(1000) as f32 / 1000.);
         let seconds = [0., 1e-6, 0.002, 0.016, 0.1, 9.][luck(6) as usize];
@@ -355,6 +366,27 @@ fn a_long_wild_journey_never_breaks_the_view() {
         assert!((1. ..=1. + WIDER).contains(&feel.zoom) && (1. ..=1.2).contains(&feel.back));
         assert!((0. ..=1.).contains(&feel.lines) && (0. ..512.).contains(&feel.travelled));
         assert!(feel.way.is_finite() && feel.way.length() < 1.001);
+        assert!(feel.lean.y == 0. && feel.lean.length() <= LEAN + HANDED + 1e-6);
+        let (turn, pitch) = (
+            luck(6284) as f32 / 1000.,
+            luck(3141) as f32 / 1000. - PI / 2.,
+        );
+        let ahead = Vec3::new(
+            turn.sin() * pitch.cos(),
+            pitch.sin(),
+            -turn.cos() * pitch.cos(),
+        );
+        let up = feel.up(ahead);
+        let leaned = up.dot(ahead.cross(Vec3::Y).normalize_or(Vec3::X)).abs();
+        assert!(
+            feel.lean == Vec3::ZERO || (up.length() - 1.).abs() < 1e-4,
+            "{up}"
+        );
+        assert!(
+            feel.lean == Vec3::ZERO || up.dot(ahead).abs() < 1e-4,
+            "{up}"
+        );
+        assert!(leaned <= FURTHEST, "{leaned}");
         assert!((70. ..=WIDEST).contains(&(feel.field_of_view(70.) + 1e-3)));
     }
 }
@@ -365,5 +397,83 @@ fn effects_that_are_off_leave_every_field_of_view_alone() {
         let degrees = tenths as f32 / 10.;
         let seen = Feel::default().field_of_view(degrees);
         assert!((seen - degrees).abs() < 1e-3, "{degrees} became {seen}");
+    }
+}
+
+/// Someone on a tight rope to a hook this far to the right, up and ahead of the eyes.
+fn swinging(hook: [f32; 3], speed: f32) -> Snapshot {
+    let hook = [hook[0], 1.125 + hook[1], -hook[2]];
+    let length = Vec3::from_array(hook).distance(Vec3::Y * 1.125);
+    let rope = json!({"state":"attached","hook":hook,"way":[0.,1.,0.],"length":length});
+    snapshot(
+        &json!({"velocity":[0., 0., -speed], "grounded":false, "mode":"swing",
+        "shown":[{"kind":"rope","data":rope}]}),
+    )
+}
+/// How far the top of the view leans to the right, in degrees.
+fn leaned(feel: &Feel, direction: Vec3) -> f32 {
+    let right = direction.cross(Vec3::Y).normalize();
+    feel.up(direction).dot(right).asin().to_degrees()
+}
+fn swung(hook: [f32; 3], speed: f32) -> Feel {
+    let mut effects = Effects::default();
+    for _ in 0..60 {
+        effects.advance(Some(&swinging(hook, speed)), None, true, 1. / 60.);
+    }
+    effects.feel()
+}
+
+#[test]
+fn a_swing_leans_the_view_a_little_towards_its_hook() {
+    let lean = |hook, speed| leaned(&swung(hook, speed), Vec3::NEG_Z);
+    // Right below the hook without a move there is nothing to feel.
+    assert!(lean([0., 8., 0.], 0.).abs() < 0.01);
+    let [some, more] = [2., 6.].map(|aside| lean([aside, 6., 0.], 0.));
+    assert!(some > 1. && more > some + 1. && more < 6.5, "{some} {more}");
+    assert!((lean([-6., 6., 0.], 0.) + more).abs() < 0.01);
+    // A swing straight ahead leans to the hand with the rope as it gets faster.
+    let [slow, fast] = [5., 20.].map(|speed| lean([0., 6., 6.], speed));
+    assert!(slow > 0.1 && fast > slow && fast < 3.5, "{slow} {fast}");
+
+    // Whoever turns sees the same lean from the other side, and never much of it.
+    let feel = swung([7., 0.5, 0.], 30.);
+    assert!(leaned(&feel, Vec3::Z) < -2.);
+    for pitch in [-1.5_f32, -0.8, 0., 0.8, 1.5] {
+        for yaw in 0..16 {
+            let (sin, cos) = (yaw as f32 / 16. * TAU).sin_cos();
+            let ahead = Vec3::new(sin * pitch.cos(), pitch.sin(), -cos * pitch.cos());
+            assert!(leaned(&feel, ahead).abs() < 6.5);
+            assert!(feel.up(ahead).dot(ahead).abs() < 1e-5 && feel.up(ahead).y >= 0.);
+        }
+    }
+}
+
+#[test]
+fn the_view_gets_level_again_without_jolts_when_a_swing_ends() {
+    let mut effects = Effects::default();
+    let mut before = 0.;
+    for (state, last) in [
+        (swinging([6., 6., 0.], 10.), 60),
+        (falling(3.), 60),
+        (swinging([-6., 6., 0.], 10.), 60),
+        (moving(5.), 60),
+    ] {
+        for _ in 0..last {
+            effects.advance(Some(&state), None, true, 1. / 60.);
+            let now = leaned(&effects.feel(), Vec3::NEG_Z);
+            assert!((now - before).abs() < 1.);
+            before = now;
+        }
+        assert_eq!(state.mode != "swing", before.abs() < 0.05);
+    }
+    // A rope on the ground tilts nothing, and neither does any swing for a player who wants none.
+    let mut walking = swinging([6., 6., 0.], 10.);
+    walking.mode = "walk".into();
+    for (state, on) in [(walking, true), (swinging([6., 6., 0.], 10.), false)] {
+        let mut effects = Effects::default();
+        for _ in 0..30 {
+            effects.advance(Some(&state), None, on, 1. / 60.);
+        }
+        assert_eq!(effects.feel().up(Vec3::NEG_Z), Vec3::Y);
     }
 }
