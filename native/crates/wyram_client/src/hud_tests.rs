@@ -246,24 +246,25 @@ fn the_controls_name_every_key_and_mouse_button() {
         "W A S D: Move",
         "Mouse: Look",
         "Space: Jump",
-        "Ctrl or W W: Run",
+        "Left Ctrl or W W: Run",
         "Left Shift: Sneak",
         "C: Crawl",
         "Q: Roll",
-        "V: Fly",
-        "F: Grappling hook",
-        "Space in water: Rise",
-        "Shift in water: Dive",
+        "V: Toggle flight",
+        "Space: Fly up or rise",
+        "Left Shift: Down or dive",
+        "F: Shoot hook",
+        "Tap F on rope: New hook",
         "W A S D on rope: Swing",
         "R on rope: Reel in",
-        "Space on rope: Let go",
+        "Space in swing: Kick off",
         "Hold F on rope: Let go",
-        "Shift on rope: Go down",
+        "Left Shift: Let out rope",
         "Left click: Break block",
         "Right click: Place block",
         "E: Inventory",
         "1 to 9: Hotbar slot",
-        "Wheel: Next slot",
+        "Wheel: Scroll slots",
         "F1: Hide interface",
         "F5: Camera",
         "Left Ctrl + Wheel: Zoom",
@@ -271,6 +272,39 @@ fn the_controls_name_every_key_and_mouse_button() {
     ] {
         assert!(texts.contains(&control.into()), "no {control} in {texts:?}");
     }
+}
+
+#[test]
+fn movement_keys_on_the_controls_screen_send_the_named_intent() {
+    let mut player = Player::new(Settings::default());
+    player.hud.screen = Screen::Controls;
+    let rows = player.texts();
+    let press = |key, row: &str| {
+        assert!(rows.iter().any(|text| text == row), "missing {row}");
+        let mut game = crate::Game::new();
+        game.press_key(key, false);
+        game.update_input(true);
+        game.last_intent.unwrap()
+    };
+    let movement = "W A S D: Move";
+    assert_eq!(press(KeyCode::KeyW, movement).forward, 1.);
+    assert_eq!(press(KeyCode::KeyS, movement).forward, -1.);
+    assert_eq!(press(KeyCode::KeyA, movement).right, -1.);
+    assert_eq!(press(KeyCode::KeyD, movement).right, 1.);
+    assert!(press(KeyCode::ControlLeft, "Left Ctrl or W W: Run").running);
+    assert!(press(KeyCode::ShiftLeft, "Left Shift: Sneak").sneaking);
+    assert!(press(KeyCode::KeyC, "C: Crawl").crawling);
+    assert!(press(KeyCode::KeyQ, "Q: Roll").rolling);
+    assert_eq!(press(KeyCode::KeyV, "V: Toggle flight").flight_request, 1);
+    assert_eq!(press(KeyCode::Space, "Space: Jump").jump_request, 1);
+    assert!(press(KeyCode::Space, "Space in swing: Kick off").jump);
+    assert!(press(KeyCode::KeyR, "R on rope: Reel in").reeling);
+    assert!(press(KeyCode::ShiftLeft, "Left Shift: Let out rope").sneaking);
+    assert_eq!(
+        press(KeyCode::KeyF, "Tap F on rope: New hook").hook_request,
+        1
+    );
+    assert!(press(KeyCode::KeyF, "Hold F on rope: Let go").hook);
 }
 
 #[test]

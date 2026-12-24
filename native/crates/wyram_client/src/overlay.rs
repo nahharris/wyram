@@ -24,7 +24,12 @@ impl Frame {
         };
         let window = input.viewports.entry(egui::ViewportId::ROOT).or_default();
         window.native_pixels_per_point = Some(scale);
-        let output = context.run_ui(input, |ui| hud.draw(ui, None));
+        // A panel uses its first pass to measure the layout. Keep both texture
+        // updates and paint the shapes from the second pass.
+        input.time = Some(0.);
+        let mut output = context.run_ui(input.clone(), |ui| hud.draw(ui, None));
+        input.time = Some(1.);
+        output.append(context.run_ui(input, |ui| hud.draw(ui, None)));
         Self {
             shapes: context.tessellate(output.shapes, output.pixels_per_point),
             textures: output.textures_delta,

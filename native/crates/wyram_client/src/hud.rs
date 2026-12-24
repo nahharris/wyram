@@ -52,24 +52,25 @@ const CONTROLS: &[(&str, &str)] = &[
     ("W A S D", "Move"),
     ("Mouse", "Look"),
     ("Space", "Jump"),
-    ("Ctrl or W W", "Run"),
+    ("Left Ctrl or W W", "Run"),
     ("Left Shift", "Sneak"),
     ("C", "Crawl"),
     ("Q", "Roll"),
-    ("V", "Fly"),
-    ("F", "Grappling hook"),
-    ("Space in water", "Rise"),
-    ("Shift in water", "Dive"),
+    ("V", "Toggle flight"),
+    ("Space", "Fly up or rise"),
+    ("Left Shift", "Down or dive"),
+    ("F", "Shoot hook"),
+    ("Tap F on rope", "New hook"),
     ("W A S D on rope", "Swing"),
     ("R on rope", "Reel in"),
-    ("Space on rope", "Let go"),
+    ("Space in swing", "Kick off"),
     ("Hold F on rope", "Let go"),
-    ("Shift on rope", "Go down"),
+    ("Left Shift", "Let out rope"),
     ("Left click", "Break block"),
     ("Right click", "Place block"),
     ("E", "Inventory"),
     ("1 to 9", "Hotbar slot"),
-    ("Wheel", "Next slot"),
+    ("Wheel", "Scroll slots"),
     ("F1", "Hide interface"),
     ("F5", "Camera"),
     ("Left Ctrl + Wheel", "Zoom"),
@@ -445,7 +446,7 @@ impl Hud {
     }
 
     fn draw_controls(&mut self, ui: &mut Ui) {
-        const COLUMN: f32 = 160.0;
+        const COLUMN: f32 = 190.0;
         pixel::panel(ui, "controls", "Controls", 2.0 * COLUMN, |ui| {
             // Two columns, each read from top to bottom, fit the smallest window.
             let rows = CONTROLS.len().div_ceil(2);
