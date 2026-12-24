@@ -4,6 +4,26 @@ use super::{Column, Generator, Realm, Structure, noise, runs::Runs};
 use crate::BLOCK_COUNT;
 
 #[derive(Clone, Copy)]
+struct Wear {
+    seed: u64,
+    amount: f64,
+}
+
+impl Wear {
+    // Broad pits with slightly chipped edges. Only the depth changes with age.
+    fn depth(self, [x, y, z]: [i32; 3]) -> f64 {
+        let field = super::Field {
+            scale: 9.0,
+            octaves: 2,
+            salt: 0x5745_4152,
+        };
+        let pit = noise::sample(self.seed, field, [x, y, z].map(f64::from));
+        let chip = noise::unit(noise::hash(self.seed, x, y, z));
+        self.amount * (10.0 * pit * pit + 0.6 * chip)
+    }
+}
+
+#[derive(Clone, Copy)]
 struct Bounds {
     low: [f64; 3],
     high: [f64; 3],
@@ -24,11 +44,8 @@ pub struct Placed {
     bounds: Bounds,
 }
 impl Placed {
-    fn contains(&self, p: [i32; 3]) -> bool {
-        self.reaches(p, 0.0)
-    }
     /// Whether the block is inside the part, drawn at least `thickness` in radius.
-    fn reaches(&self, p: [i32; 3], thickness: f64) -> bool {
+    fn reaches(&self, p: [i32; 3], thickness: f64, wear: Wear) -> bool {
         let offset: [f64; 3] = std::array::from_fn(|i| f64::from(p[i]) + 0.5 - self.from[i]);
         let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
         let t = if self.length_squared > 0.0 {
@@ -38,14 +55,25 @@ impl Placed {
         };
         let apart = std::array::from_fn(|i| offset[i] - self.along[i] * t);
         let radius = self.radius[0] + (self.radius[1] - self.radius[0]) * t;
-        let radius = radius.max(thickness);
-        dot(apart, apart) <= radius * radius
+        let distance_squared = dot(apart, apart);
+        if distance_squared > radius.max(thickness).powi(2) {
+            return false;
+        }
+        // Shrinking a cut would put material back into an opening.
+        if self.block == 0 || wear.amount == 0.0 {
+            return true;
+        }
+        // Widen the original outline only. A minimum radius after erosion
+        // would fill deep pits back in on distant tiles.
+        let loss = wear.depth(p);
+        radius > loss && distance_squared <= (radius.max(thickness) - loss).powi(2)
     }
 }
 
 pub struct Instance {
     pub realm: Realm,
     pub parts: Vec<Placed>,
+    wear: Wear,
 }
 /// Sample the ground once per chunk corner touched by a joint. Linear
 /// interpolation keeps shared endpoints together without tracing every stair.
@@ -136,7 +164,14 @@ impl Instance {
                 }
             })
             .collect();
-        Self { realm, parts }
+        Self {
+            realm,
+            parts,
+            wear: Wear {
+                seed: hash,
+                amount: structure.wear,
+            },
+        }
     }
 
     pub fn touches(&self, min: [i32; 3], max: [i32; 3]) -> bool {
@@ -149,7 +184,7 @@ impl Instance {
         self.parts
             .iter()
             .rev()
-            .find(|part| part.contains(p))
+            .find(|part| part.reaches(p, 0.0, self.wear))
             .map_or(0, |part| part.block)
     }
 }
@@ -382,7 +417,7 @@ pub fn add_column(
             let first = ((part.bounds.low[1] - grow).floor() as i32).max(blocks.low() + 1);
             let last = (part.bounds.high[1] + grow).ceil() as i32;
             own.change(first, last, |y, id| {
-                if part.reaches([x, y, z], grow) {
+                if part.reaches([x, y, z], grow, instance.wear) {
                     part.block
                 } else {
                     id
@@ -412,7 +447,11 @@ pub fn chunk(instances: &[Instance], origin: [i32; 3]) -> Option<Vec<u16>> {
             for y in low[1]..=high[1] {
                 for z in low[2]..=high[2] {
                     for x in low[0]..=high[0] {
-                        if part.contains([origin[0] + x, origin[1] + y, origin[2] + z]) {
+                        if part.reaches(
+                            [origin[0] + x, origin[1] + y, origin[2] + z],
+                            0.0,
+                            instance.wear,
+                        ) {
                             own[((y * 16 + z) * 16 + x) as usize] = part.block;
                         }
                     }

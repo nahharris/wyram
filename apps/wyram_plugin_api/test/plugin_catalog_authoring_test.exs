@@ -75,6 +75,7 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     structures: [
       %Wyram.WorldGen.Structure{
         offset: -4,
+        wear: 0.75,
         parts: [
           %Wyram.WorldGen.Part{
             block: Forest.Blocks.Moss,
@@ -93,6 +94,9 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     artifact = compile_plugin!(String.replace(source, biome, biome <> structure))
     [compiled] = hd(artifact.catalog.game.worldgen.biomes).structures
     assert [%{block: block, radius: {4, 1.5}}, %{block: nil}] = compiled.parts
+    assert compiled.wear == 0.75
+    invalid = String.replace(structure, "wear: 0.75", "wear: 2")
+    assert {:error, _} = compile_plugin(String.replace(source, biome, biome <> invalid))
     assert block == Ref.new!("forest", "moss")
 
     misplaced = String.replace(structure, "Forest.Blocks.Moss", "Forest.Biomes.Woodland")
