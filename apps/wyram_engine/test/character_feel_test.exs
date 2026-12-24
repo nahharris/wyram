@@ -22,12 +22,12 @@ defmodule Wyram.Engine.CharacterFeelTest do
     assert %Crawl{}.speed < %Sneak{}.speed / 2
   end
 
-  test "jump has a brief windup, clears one block and returns within 600 milliseconds" do
+  test "a full jump starts at once, clears a block and a half and returns within 620 milliseconds" do
     ground = collision(0)
     body = %{TestCreature.new({0.5, 0.0, 0.5}) | grounded: true}
     jump = %{Input.idle() | jump: true}
     first = step(body, jump, ground)
-    assert first.grounded
+    assert elem(first.velocity, 1) > 0
 
     {last, history} =
       Enum.reduce(1..30, {first, [first]}, fn _, {b, h} ->
@@ -35,10 +35,9 @@ defmodule Wyram.Engine.CharacterFeelTest do
         {n, [n | h]}
       end)
 
-    assert Enum.any?(history, &(elem(&1.position, 1) > 1.0))
-    assert Enum.max_by(history, &elem(&1.position, 1)) |> Map.fetch!(:position) |> elem(1) < 1.4
+    peak = history |> Enum.map(&elem(&1.position, 1)) |> Enum.max()
+    assert peak > 1.5 and peak < 2.0
     assert last.grounded
-    assert Enum.count(history, &(not &1.grounded)) < 29
     assert Enum.any?(history, &(Map.get(State.snapshot(&1), :transition) == :landing))
   end
 

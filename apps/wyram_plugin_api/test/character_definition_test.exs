@@ -12,7 +12,7 @@ defmodule Wyram.Character.DefinitionTest do
              [Climb, Crawl, Jump, Roll, Slide, Sneak, Walk, WallSlide]
 
     assert %Walk{walk_speed: 5.0, run_speed: 9.0} = ability(player, Walk)
-    assert %Jump{speed: 9.4} = ability(player, Jump)
+    assert %Jump{height: 1.6} = ability(player, Jump)
     assert %Body{gravity: 36.0, max_fall_speed: 25.0} = player.body
   end
 
@@ -21,7 +21,8 @@ defmodule Wyram.Character.DefinitionTest do
           {%Walk{}, walk_speed: [0, -1, nil, "fast", 101, 9.5], run_speed: [0, 101, 4.0]},
           {%Walk{}, ground_acceleration: [0], ground_deceleration: [101]},
           {%Walk{}, air_acceleration: ["fast"], landing_duration: [0.3]},
-          {%Jump{}, speed: [0, -1, nil, "fast", 101], delay: [0.2]},
+          {%Jump{}, height: [0, -1, nil, "high", 51], hop: [0, 1.1]},
+          {%Jump{}, late: [-0.1, 0.6], early: [-0.1, 0.6]},
           {%Sneak{}, speed: [0]},
           {%Crawl{}, speed: [0]},
           {%Climb{}, height: [-1, 0, 4, 1.5], speed: [0]},

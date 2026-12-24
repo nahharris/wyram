@@ -312,7 +312,7 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     assert hero.model == "forest:dwarf"
     assert hero.body.radius == 0.375
     assert hero.body.postures == %{stand: {1.375, 1.125}}
-    assert [glide, %Wyram.Ability.Jump{speed: 9.4}, walk] = hero.abilities
+    assert [glide, %Wyram.Ability.Jump{height: 1.6}, walk] = hero.abilities
     assert %{__struct__: Forest.Glide, fall_speed: 2.0} = glide
     assert %Wyram.Ability.Walk{walk_speed: 3.0, run_speed: 9.0} = walk
 

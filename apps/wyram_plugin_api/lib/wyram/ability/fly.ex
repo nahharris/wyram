@@ -1,6 +1,7 @@
 defmodule Wyram.Ability.Fly do
   @moduledoc """
-  Flying in all directions, from a request to fly until the creature comes down on the ground.
+  Flying in all directions. A new `flight_request` in the input starts it, and the next one or coming
+  down on the ground ends it.
 
   Jumping rises and sneaking descends. `speed` is in blocks per second and `acceleration` in blocks
   per second squared. A landing keeps at most `landing_speed`, and `landing_duration` is how long it
@@ -22,10 +23,14 @@ defmodule Wyram.Ability.Fly do
 
   @impl true
   def update(%{state: state, input: input, creature: creature} = turn) do
-    fresh = input.flight_request > state.request
+    # Two requests in one step cancel each other out, as they would one after the other.
+    fresh = rem(max(0, input.flight_request - state.request), 2) == 1
     state = %{state | request: max(state.request, input.flight_request), lift: nil}
 
     cond do
+      state.flying and fresh ->
+        Turn.stop(%{turn | state: %{state | flying: false}})
+
       state.flying ->
         fly(%{turn | state: state})
 

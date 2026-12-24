@@ -64,8 +64,8 @@ defmodule Wyram.Engine.CharacterSlideTest do
     assert released.posture == :stand
     jumped = step(active, %{input | jump: true}, collision)
     assert jumped.action == nil
-    assert jumped.transition == :jump_start
-    assert elem(step(jumped, %{input | jump: true}, collision).velocity, 1) > 0
+    assert jumped.transition == :takeoff
+    assert elem(jumped.velocity, 1) > 0
     disabled = running(without: [Slide])
     assert step(disabled, input, collision).action == nil
   end

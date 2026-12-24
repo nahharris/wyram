@@ -139,11 +139,12 @@ defmodule Wyram.Engine.CharacterMovesTest do
   end
 
   test "a climb needs a jump, not just a fall past the edge" do
-    # The creature walks off a block next to a wall and holds jump only on the way down.
+    # The creature walks off a block next to a wall and holds jump only on the way down, too late
+    # for a jump from the edge.
     solid = fn {x, y, _} -> y < 0 or (x < 1 and y < 3) or (x >= 2 and y < 5) end
     abilities = [%Climb{}, %Jump{}, %Walk{}]
     walk = %{Input.idle() | right: 1.0}
-    falling = run(creature(abilities, {0.9, 3.0, 0.5}), walk, terrain(solid), 12)
+    falling = run(creature(abilities, {0.9, 3.0, 0.5}), walk, terrain(solid), 16)
     refute falling.grounded
     fell = trace(falling, %{walk | jump: true}, terrain(solid), 60)
     refute Enum.any?(fell, &(&1.mode == :climb))
@@ -164,7 +165,7 @@ defmodule Wyram.Engine.CharacterMovesTest do
     assert %{grounded: true, position: {_, -14.0, _}} = List.last(fell)
 
     wall = terrain(fn {x, y, _} -> y < -10 or x >= 1 end)
-    strong = [%Climb{}, %Jump{speed: 30.0}, %Walk{}]
+    strong = [%Climb{}, %Jump{height: 12.5}, %Walk{}]
     leaper = %{creature(strong, {0.72, -10.0, 0.5}) | grounded: true}
     {leapt, log} = with_log(fn -> trace(leaper, input, wall, 120) end)
     refute log =~ "Climb"
@@ -191,6 +192,37 @@ defmodule Wyram.Engine.CharacterMovesTest do
     falling = run(creature([%Jump{}, %Walk{}], start), request, ground(), 5)
     assert falling.mode == :walk
     assert elem(falling.velocity, 1) < 0
+  end
+
+  test "every new flight request switches flying on or off" do
+    request = &%{Input.idle() | right: 1.0, flight_request: &1}
+    abilities = [%Fly{}, %Jump{}, %Walk{}]
+    flying = run(creature(abilities, {0.5, 9.0, 0.5}), request.(1), ground(), 15)
+    assert %{mode: :fly, velocity: {speed, _, _}} = flying
+
+    # It keeps its speed and falls.
+    dropped = run(flying, request.(2), ground(), 1)
+    assert %{action: nil, mode: :walk, grounded: false, velocity: {kept, fall, _}} = dropped
+    assert kept > speed - 1.0 and fall < 0
+    assert %{mode: :fly} = run(dropped, request.(3), ground(), 1)
+
+    # Two requests between two steps cancel each other out.
+    assert %{mode: :fly} = run(flying, request.(3), ground(), 5)
+    assert %{mode: :walk} = run(dropped, request.(4), ground(), 5)
+
+    # Letting go of the controls is no request.
+    assert %{mode: :fly} = run(flying, Input.release(request.(1)), ground(), 5)
+  end
+
+  test "ending a flight right above the ground leaves no jump behind" do
+    jump = %{Input.idle() | jump: true, flight_request: 2}
+
+    flying =
+      run(creature([%Fly{}, %Jump{}, %Walk{}]), %{Input.idle() | flight_request: 1}, ground(), 1)
+
+    dropped = run(flying, %{jump | jump: false}, ground(), 1)
+    assert %{action: nil, grounded: false} = dropped
+    assert elem(run(dropped, jump, ground(), 1).velocity, 1) < elem(dropped.velocity, 1)
   end
 
   test "creatures with different abilities run in one batch as they do alone" do
