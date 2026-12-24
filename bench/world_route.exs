@@ -6,7 +6,7 @@ Code.require_file("world_run.exs", __DIR__)
 defmodule Wyram.Bench.WorldRoute do
   @moduledoc false
   alias Wyram.Bench.WorldRun
-  alias Wyram.Engine.{Characters, ClientPort, PluginManager, Sky, World}
+  alias Wyram.Engine.{Characters, ClientPort, Native, PluginManager, Sky, World}
 
   @tick 50
   @rest_ms 5_000
@@ -55,7 +55,9 @@ defmodule Wyram.Bench.WorldRoute do
     done = usage(ids)
     versions = PluginManager.plugin_versions()
 
+    {:ok, client} = ids |> List.last() |> String.to_integer() |> Native.watch_process()
     :ok = Application.stop(:wyram_engine)
+    wait_for_exit(client, now() + 10_000)
 
     marks = [
       {"loading", launched},
@@ -76,6 +78,7 @@ defmodule Wyram.Bench.WorldRoute do
       |> Map.put("loading.engine_started_ms", started - launched)
 
     others = %{before: busy_percent(quiet, before), during: others_percent(before, done)}
+    other_games = Enum.any?([before, loaded, done], &(&1["other_games"] > 0))
 
     result = %{
       kind: WorldRun.kind(),
@@ -84,7 +87,8 @@ defmodule Wyram.Bench.WorldRoute do
       commit: git(["rev-parse", "HEAD"]),
       dirty_worktree: git(["status", "--porcelain"]) != "",
       build_profile: hd(frames)["build_profile"],
-      busy: others.before > @busy_percent or others.during > @busy_percent,
+      busy: other_games or others.before > @busy_percent or others.during > @busy_percent,
+      other_games: other_games,
       other_programs_percent: others,
       computer:
         Map.merge(before["computer"], %{
@@ -102,7 +106,7 @@ defmodule Wyram.Bench.WorldRoute do
 
     File.mkdir_p!(Path.dirname(output))
     File.write!(output, Jason.encode!(result, pretty: true))
-    report(result, output, capture)
+    report(result, others, output, capture)
   end
 
   defp now, do: System.system_time(:microsecond) / 1000
@@ -195,6 +199,19 @@ defmodule Wyram.Bench.WorldRoute do
     |> Characters.input()
   end
 
+  # The client writes the last frames while it closes.
+  defp wait_for_exit(client, deadline) do
+    case Native.process_status(client) do
+      {:ok, status} when is_integer(status) ->
+        :ok
+
+      {:ok, nil} ->
+        if now() > deadline, do: raise("the game window did not close")
+        Process.sleep(@tick)
+        wait_for_exit(client, deadline)
+    end
+  end
+
   defp client_pid do
     client = System.fetch_env!("WYRAM_CLIENT") |> String.to_charlist()
     port = Enum.find(Port.list(), &(Port.info(&1, :name) == {:name, client}))
@@ -242,14 +259,14 @@ defmodule Wyram.Bench.WorldRoute do
     String.trim(output)
   end
 
-  defp report(result, output, capture) do
+  defp report(result, others, output, capture) do
     for {name, value} <- Enum.sort(result.metrics),
         do: IO.puts("#{String.pad_trailing(name, 28)} #{WorldRun.show(value)}")
 
     if result.busy,
       do:
         IO.puts(
-          "Unreliable: other programs used the computer (#{inspect(result.other_programs_percent)} %)"
+          "Unreliable: other programs or another game used the computer (#{inspect(others)} %)"
         )
 
     IO.puts("Frames: #{capture}\nResult: #{output}")

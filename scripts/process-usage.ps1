@@ -14,6 +14,8 @@ $report.processes = @(foreach ($id in ($Ids -split ',' | Where-Object { $_ })) {
   @{ id = $process.Id; cpu_s = $process.TotalProcessorTime.TotalSeconds
     memory_mb = $process.PrivateMemorySize64 / 1MB; peak_memory_mb = $process.PeakPagedMemorySize64 / 1MB }
 })
+# Another game competes for the graphics card, which processor times don't show.
+$report.other_games = @(Get-Process -Name wyram_client -ErrorAction SilentlyContinue | Where-Object { $report.processes.id -notcontains $_.Id }).Count
 if ($Computer) {
   $report.computer = @{ cpu = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim()
     logical_processors = [Environment]::ProcessorCount
