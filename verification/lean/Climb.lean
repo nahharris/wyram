@@ -10,9 +10,6 @@ namespace Climb
 
 open Lynx Lynx.Term Lynx.Term.FiniteFloat Numbers Limits
 
-theorem false_member : isMember (.atom "false") [.atom "false", .atom "nil"] = .atom "true" := by rfl
-theorem true_member : isMember (.atom "true") [.atom "false", .atom "nil"] = .atom "false" := by rfl
-
 /-- `Hang.lift/1` out of a liquid: no faster than the pull, or than a jump that goes on. -/
 theorem lift {turn creature settings state contact body dt a up c pull over gravity r : Term}
     {flow : Bool} {d u g s o : Rat}
@@ -45,7 +42,7 @@ theorem lift {turn creature settings state contact body dt a up c pull over grav
   generalize Term.float ⟨false, 0, 0⟩ = zero at h nought
   obtain ⟨speed, hspeed, h⟩ := h
   have speeds : speed = if flow then over else pull := by
-    cases flow <;> simp [false_member, true_member, Except.guard_ok, hp, ho] at hspeed <;> simp [hspeed]
+    cases flow <;> simp [hp, ho] at hspeed <;> simp [hspeed]
   have nspeed : Num speed (if flow then o else s) := by rw [speeds]; exact .ite no np
   have sspeed : 0 ≤ (if flow then o else s) ∧ (if flow then o else s) ≤ 1000 := by split <;> assumption
   generalize (if flow then o else s) = most at nspeed sspeed ⊢
@@ -76,7 +73,7 @@ theorem lift {turn creature settings state contact body dt a up c pull over grav
   generalize (if even ≤ sum then even else sum) = faster at nfaster sfaster
   cases flow with
   | false =>
-    simp [false_member, Except.guard_ok] at h
+    simp at h
     subst h
     exact ⟨_, nfaster, by grind, by grind, .inl (by grind)⟩
   | true =>
@@ -119,7 +116,7 @@ theorem climb {turn creature state edge dt a feet c top lifted r : Term} {d y t 
   · simp only [Except.bind_eq_ok] at h
     obtain ⟨placed, -, h⟩ := h
     split at h
-    · simp only [hl, Except.ok_bind, Except.bind_eq_ok] at h
+    · simp only [Except.bind_eq_ok] at h
       obtain ⟨rest, hrest, _, -, side, -, way, hway, least, hleast, _, -, other, -, h⟩ := h
       cases h
       obtain ⟨rest, nrest, rrest⟩ := sub_near nt ny hrest (by grind) (by grind)

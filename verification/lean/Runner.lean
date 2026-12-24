@@ -11,8 +11,6 @@ namespace Runner
 
 open Lynx Lynx.Term Numbers Limits
 
-theorem false_member : isMember (.atom "false") [.atom "false", .atom "nil"] = .atom "true" := by rfl
-
 def flag (value : Bool) : Term := .atom (if value then "true" else "false")
 
 /-- Atoms are equal when their names are. -/
@@ -20,13 +18,13 @@ theorem equal_atoms (a b : String) :
     Erlang.erlang.«==/2» (.atom a) (.atom b) = .ok (flag (decide (a = b))) := by
   unfold Erlang.erlang.«==/2» flag
   rw [equal_eq_decide, compare_atoms]
-  by_cases h : a = b <;> simp [h, Term.true, Term.false, Std.LawfulEqOrd.compare_eq_iff_eq]
+  by_cases h : a = b <;> simp [h, Term.true, Term.false]
 
 theorem differ_atoms (a b : String) :
     Erlang.erlang.«/=/2» (.atom a) (.atom b) = .ok (flag (!decide (a = b))) := by
   unfold Erlang.erlang.«/=/2» flag
   rw [equal_eq_decide, compare_atoms]
-  by_cases h : a = b <;> simp [h, Term.true, Term.false, Std.LawfulEqOrd.compare_eq_iff_eq]
+  by_cases h : a = b <;> simp [h, Term.true, Term.false]
 
 /-- Comparing gives true or false. -/
 theorem equal_flag (a b : Term) : ∃ c, Erlang.erlang.«==/2» a b = .ok (flag c) := by
@@ -90,13 +88,13 @@ theorem idle (dispatch : Dispatcher) {turn value run : Term} {rest : List Term}
   induction rest with
   | nil =>
     intro passed r h
-    simp only [Term.list, Elixir.Wyram.Character.Runner.«walk/5», Except.pure_eq_ok] at h
+    simp only [Elixir.Wyram.Character.Runner.«walk/5», Except.pure_eq_ok] at h
     exact (Except.ok.inj h).symm
   | cons entry rest ih =>
     intro passed r h
     have refuses := quiet entry (by simp)
     unfold Elixir.Wyram.Character.Runner.«walk/5» at h
-    simp only [Term.list, refuses, false_member, Except.guard_ok, Except.pure_eq_ok, Except.ok_bind,
+    simp only [refuses, false_member, Except.guard_ok, Except.pure_eq_ok, Except.ok_bind,
       Except.bind_eq_ok] at h
     obtain ⟨later, -, others, hothers, h⟩ := h
     have same := ih (fun other member => quiet other (by simp [member])) hothers
@@ -150,27 +148,6 @@ theorem exact_flag (a b : Term) : ∃ c, Erlang.erlang.«=:=/2» a b = .ok (flag
   split
   · exact ⟨true, rfl⟩
   · exact ⟨false, rfl⟩
-
-/-- A struct update leaves the other fields alone. -/
-theorem update_other {map value new r : Term} {key other : String} (different : other ≠ key)
-    (h : Has map other value) (put : Erlang.maps.«update/3» (.atom key) new map = .ok r) :
-    Has r other value := by
-  unfold Has at h ⊢
-  cases map with
-  | map entries =>
-    cases found : mapLookup entries (.atom key) with
-    | none => simp [Erlang.maps.«update/3», found] at put
-    | some old =>
-      have matched : getMapKeys [.atom key] (.map entries) = [old] := by simp [getMapKeys_map, found]
-      rw [Erlang.maps.update_of_getMapKeys matched] at put
-      cases put
-      rw [getMapKeys_mapPut, if_neg]
-      · exact h
-      · rw [atom_compareExact_eq]
-        intro same
-        cases same
-        exact different rfl
-  | _ => simp [getMapKeys] at h
 
 /-- `act/2` changes the action of a turn, and nothing about its motion or destination. -/
 theorem act {turn before creature action r value : Term} {key : String}
@@ -265,5 +242,22 @@ theorem react (dispatch : Dispatcher) {turn next decided r : Term}
     exact .inl rfl
   · exact .inr ((Except.andAlso_eq_true _ _ _).mp judged).1
   · cases h
+
+/-- `stay/1`: when an ability asks for it, the creature stays where the step began, at rest. Nothing else
+about it changes. -/
+theorem stay {creature position radius height before r : Term}
+    (hp : Has creature "position" position) (hr : Has creature "radius" radius)
+    (hh : Has creature "height" height) (hv : Has creature "velocity" before)
+    (h : Elixir.Wyram.Character.Runner.«stay/1» creature = .ok r) :
+    ∃ next below nought, r = .tuple #[next, .tuple #[position, below, radius, height]] ∧ Num nought 0 ∧
+      Has next "velocity" (.tuple #[nought, nought, nought]) ∧
+      ∀ key value, key ≠ "velocity" → Has creature key value → Has next key value := by
+  obtain ⟨next, put, has, map⟩ := hv.update
+    (.tuple #[.float ⟨Bool.false, 0, 0⟩, .float ⟨Bool.false, 0, 0⟩, .float ⟨Bool.false, 0, 0⟩])
+  unfold Has at hp hr hh
+  simp only [Elixir.Wyram.Character.Runner.«stay/1», map, put, guard_true, hp, hr, hh,
+    Except.pure_eq_ok, Except.ok_bind] at h
+  cases h
+  exact ⟨next, _, _, rfl, num_nought, has, fun _ _ different h => update_other different h put⟩
 
 end Runner

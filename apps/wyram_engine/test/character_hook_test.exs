@@ -219,7 +219,10 @@ defmodule Wyram.Engine.CharacterHookTest do
       assert Enum.all?(steps, &(rope_length(&1) <= 14.0 + 1.0e-5))
       fallen = List.last(steps)
       refute fallen.grounded
-      assert elem(fallen.position, 1) < -4.0
+
+      # The rope locks where the creature leaves the ground, so it doesn't fall to the end of the range.
+      assert elem(fallen.position, 1) < -0.5
+      assert rope_length(fallen) < 11.0
       heights = Enum.map(steps, &elem(&1.position, 1))
       assert heights == Enum.sort(heights, :desc)
 

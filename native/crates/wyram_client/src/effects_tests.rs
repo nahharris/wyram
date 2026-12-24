@@ -325,3 +325,81 @@ fn one_setting_turns_everything_off_and_a_teleport_starts_over() {
     effects.advance(None, None, true, 0.02);
     assert_eq!(effects.feel(), Feel::default());
 }
+
+/// Someone on a tight rope to a hook this far to the right, up and ahead of the eyes.
+fn swinging(hook: [f32; 3], speed: f32) -> Snapshot {
+    let hook = [hook[0], 1.125 + hook[1], -hook[2]];
+    let length = Vec3::from_array(hook).distance(Vec3::Y * 1.125);
+    let rope = json!({"state":"attached","hook":hook,"way":[0.,1.,0.],"length":length});
+    snapshot(
+        &json!({"velocity":[0., 0., -speed], "grounded":false, "mode":"swing",
+        "shown":[{"kind":"rope","data":rope}]}),
+    )
+}
+/// How far the top of the view leans to the right, in degrees.
+fn leaned(feel: &Feel, direction: Vec3) -> f32 {
+    let right = direction.cross(Vec3::Y).normalize();
+    feel.up(direction).dot(right).asin().to_degrees()
+}
+fn swung(hook: [f32; 3], speed: f32) -> Feel {
+    let mut effects = Effects::default();
+    for _ in 0..60 {
+        effects.advance(Some(&swinging(hook, speed)), None, true, 1. / 60.);
+    }
+    effects.feel()
+}
+
+#[test]
+fn a_swing_leans_the_view_a_little_towards_its_hook() {
+    let lean = |hook, speed| leaned(&swung(hook, speed), Vec3::NEG_Z);
+    // Right below the hook without a move there is nothing to feel.
+    assert!(lean([0., 8., 0.], 0.).abs() < 0.01);
+    let [some, more] = [2., 6.].map(|aside| lean([aside, 6., 0.], 0.));
+    assert!(some > 1. && more > some + 1. && more < 6.5, "{some} {more}");
+    assert!((lean([-6., 6., 0.], 0.) + more).abs() < 0.01);
+    // A swing straight ahead leans to the hand with the rope as it gets faster.
+    let [slow, fast] = [5., 20.].map(|speed| lean([0., 6., 6.], speed));
+    assert!(slow > 0.1 && fast > slow && fast < 3.5, "{slow} {fast}");
+
+    // Whoever turns sees the same lean from the other side, and never much of it.
+    let feel = swung([7., 0.5, 0.], 30.);
+    assert!(leaned(&feel, Vec3::Z) < -2.);
+    for pitch in [-1.5_f32, -0.8, 0., 0.8, 1.5] {
+        for yaw in 0..16 {
+            let (sin, cos) = (yaw as f32 / 16. * TAU).sin_cos();
+            let ahead = Vec3::new(sin * pitch.cos(), pitch.sin(), -cos * pitch.cos());
+            assert!(leaned(&feel, ahead).abs() < 6.5);
+            assert!(feel.up(ahead).dot(ahead).abs() < 1e-5 && feel.up(ahead).y >= 0.);
+        }
+    }
+}
+
+#[test]
+fn the_view_gets_level_again_without_jolts_when_a_swing_ends() {
+    let mut effects = Effects::default();
+    let mut before = 0.;
+    for (state, last) in [
+        (swinging([6., 6., 0.], 10.), 60),
+        (falling(3.), 60),
+        (swinging([-6., 6., 0.], 10.), 60),
+        (moving(5.), 60),
+    ] {
+        for _ in 0..last {
+            effects.advance(Some(&state), None, true, 1. / 60.);
+            let now = leaned(&effects.feel(), Vec3::NEG_Z);
+            assert!((now - before).abs() < 1.);
+            before = now;
+        }
+        assert_eq!(state.mode != "swing", before.abs() < 0.05);
+    }
+    // A rope on the ground tilts nothing, and neither does any swing for a player who wants none.
+    let mut walking = swinging([6., 6., 0.], 10.);
+    walking.mode = "walk".into();
+    for (state, on) in [(walking, true), (swinging([6., 6., 0.], 10.), false)] {
+        let mut effects = Effects::default();
+        for _ in 0..30 {
+            effects.advance(Some(&state), None, on, 1. / 60.);
+        }
+        assert_eq!(effects.feel().up(Vec3::NEG_Z), Vec3::Y);
+    }
+}

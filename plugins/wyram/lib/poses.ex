@@ -384,6 +384,60 @@ defmodule Wyram.Poses do
     }
   end
 
+  # On a rope, with both hands above the head, the right one higher. The part says where the hook is.
+  # At 1 it is ahead, so the body leans to it and the legs trail. At 0 the creature is past it, leans
+  # back and kicks its legs ahead.
+  defpose Swing do
+    %{
+      touching: :nothing,
+      blend: 0.12,
+      frames: [
+        {0.0,
+         %{
+           root: -48,
+           torso: -6,
+           head: 24,
+           left_arm: {196, 4},
+           left_lower_arm: 14,
+           right_arm: {202, 4},
+           right_lower_arm: 2,
+           left_leg: {62, 5},
+           left_lower_leg: -18,
+           right_leg: {48, 5},
+           right_lower_leg: -34
+         }},
+        {0.5,
+         %{
+           root: 0,
+           torso: 0,
+           head: 6,
+           left_arm: {166, 4},
+           left_lower_arm: 22,
+           right_arm: {176, 4},
+           right_lower_arm: 4,
+           left_leg: {34, 5},
+           left_lower_leg: -52,
+           right_leg: {8, 5},
+           right_lower_leg: -34
+         }},
+        {1.0,
+         %{
+           root: 46,
+           torso: 6,
+           head: -26,
+           left_arm: {136, 4},
+           left_lower_arm: 22,
+           right_arm: {146, 4},
+           right_lower_arm: 4,
+           left_leg: {-14, 5},
+           left_lower_leg: -30,
+           right_leg: {-30, 5},
+           right_lower_leg: -46
+         }}
+      ]
+    }
+  end
+
   # Braking hard: the body leans back, one heel digs in ahead and the arms fly forward.
   defpose Skid do
     %{

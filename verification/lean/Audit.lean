@@ -8,7 +8,9 @@ import Rise
 import Climb
 import Trace
 import Bounce
+import Swing
 import Rope
+import Hold
 import Press
 import Swim
 import Runner
@@ -20,9 +22,15 @@ run_cmd do
                ``Address.address, ``Address.fromLocal,
                ``Limits.limit, ``Limits.integrate, ``Limits.redirect,
                ``Reach.ground_standing, ``Reach.ground_air, ``Reach.in_reach,
-               ``Rise.leap, ``Rise.highest, ``Climb.lift, ``Climb.climb, ``Climb.ease, ``Trace.always, ``Trace.reach, ``Trace.reached,
+               ``Rise.leap, ``Rise.highest, ``Climb.lift, ``Climb.climb, ``Climb.ease,
+               ``Trace.always, ``Trace.reach, ``Trace.reached,
                ``Bounce.boosted, ``Bounce.fall, ``Bounce.side, ``Bounce.ends,
-               ``Rope.distance, ``Rope.hold, ``Rope.arrive,
+               ``Swing.flight, ``Swing.place, ``Swing.along, ``Swing.caught, ``Swing.around,
+               ``Swing.atMost_le, ``Swing.step, ``Swing.pump, ``Swing.pumped,
+               ``Swing.swinging, ``Swing.pumping,
+               ``Rope.pay, ``Rope.payExact, ``Rope.paidOutLe, ``Rope.energy,
+               ``Rope.pressOnGround, ``Rope.pressOnRope, ``Rope.pump,
+               ``Hold.distance, ``Hold.hold, ``Hold.arrive,
                ``Press.released, ``Press.pressed, ``Press.unchanged,
                ``Swim.push,
                ``Runner.strangers, ``Runner.failed, ``Runner.alone, ``Runner.act, ``Runner.visit,

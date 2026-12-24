@@ -4,7 +4,6 @@ use crate::effects::Feel;
 use crate::fog::{self, depth_entry, texture_entry};
 use crate::light::View;
 use crate::sky::Mood;
-use glam::Vec3;
 
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const FLOAT: wgpu::TextureSampleType = wgpu::TextureSampleType::Float { filterable: false };
@@ -159,11 +158,10 @@ impl Film {
 
     /// Where the lines of a rush run across this view.
     pub fn rush(&self, queue: &wgpu::Queue, view: &View, feel: &Feel) {
-        let right = view.ahead.cross(Vec3::Y).normalize_or(Vec3::X);
-        let up = right.cross(view.ahead);
+        let [right, up] = view.sides();
         let values = [
-            (right * view.reach[0]).extend(feel.lines),
-            (up * view.reach[1]).extend(feel.travelled),
+            right.extend(feel.lines),
+            up.extend(feel.travelled),
             view.ahead.extend(0.0),
             feel.way.extend(0.0),
         ]

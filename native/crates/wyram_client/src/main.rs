@@ -718,6 +718,7 @@ impl Graphics {
         mut interface: overlay::Frame,
     ) -> FrameSample {
         let (position, direction) = (view.position, view.direction);
+        let up = feel.up(direction);
         let field_of_view = feel.field_of_view(field_of_view);
         let mut stats = FrameSample::default();
         self.overlay
@@ -735,7 +736,7 @@ impl Graphics {
         let height = (field_of_view.to_radians() / 2.0).tan();
         let matrix =
             Mat4::perspective_infinite_reverse_rh(field_of_view.to_radians(), aspect, 0.05)
-                * Mat4::look_to_rh(position, direction, Vec3::Y);
+                * Mat4::look_to_rh(position, direction, up);
         let frustum = frustum::Frustum::new(matrix);
         self.queue.write_buffer(
             &self.camera,
@@ -751,6 +752,7 @@ impl Graphics {
         let view = light::View {
             eye: position,
             ahead: direction,
+            up,
             reach: [height * aspect, height],
         };
         self.light.prepare(&self.queue, &self.mood, &view);
@@ -1372,7 +1374,7 @@ impl Game {
             .camera
             .view_at(eye, direction, target, &self.world, radius, feel.back);
         let field_of_view = feel.field_of_view(self.hud.settings.field_of_view);
-        self.hud.landing = self.landing(&view, field_of_view);
+        self.hud.landing = self.landing(&view, feel.up(view.direction), field_of_view);
         let characters =
             self.characters
                 .vertices(&self.replica, &self.world, &view, field_of_view, seconds);
@@ -1380,7 +1382,7 @@ impl Game {
     }
     /// Where the player sees the block that a hook would hold on to, from the middle of the window to
     /// the right and down, in halves of its height.
-    fn landing(&self, view: &camera::View, field_of_view: f32) -> Option<[f32; 2]> {
+    fn landing(&self, view: &camera::View, up: Vec3, field_of_view: f32) -> Option<[f32; 2]> {
         let Some(rope::Rope::Ready { range }) =
             self.replica.state.as_ref().and_then(rope::Rope::of)
         else {
@@ -1390,7 +1392,7 @@ impl Game {
         let place = self
             .world
             .hook_landing(self.position, self.direction(), range)?;
-        let to = Mat4::look_to_rh(view.position, view.direction, Vec3::Y).transform_point3(place);
+        let to = Mat4::look_to_rh(view.position, view.direction, up).transform_point3(place);
         let height = -to.z * (field_of_view.to_radians() * 0.5).tan();
         (to.z < -0.05).then(|| [to.x / height, -to.y / height])
     }

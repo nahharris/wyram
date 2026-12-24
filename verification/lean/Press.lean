@@ -51,7 +51,7 @@ theorem pressed {input : Term} {held jump : Bool} {request count : Int}
   obtain ⟨next, put, has, map⟩ := hj.update (flag (!held))
   refine ⟨next, ?_, has⟩
   cases held <;>
-    simp_all [Elixir.Wyram.Character.Input.«press/2», gt_integers, seen, flag, Except.guard_ok]
+    simp_all [Elixir.Wyram.Character.Input.«press/2», seen, flag]
 
 /-- Without a new press the step sees whether Space is held now. -/
 theorem unchanged {input : Term} {held jump : Bool} {request count : Int}
@@ -63,6 +63,6 @@ theorem unchanged {input : Term} {held jump : Bool} {request count : Int}
   have three := hs.cons hr
   have no : ¬ count < request := by omega
   unfold Has at hs hj
-  simp_all [Elixir.Wyram.Character.Input.«press/2», gt_integers, seen, flag, Except.guard_ok]
+  simp_all [Elixir.Wyram.Character.Input.«press/2», seen, flag]
 
 end Press

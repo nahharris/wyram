@@ -130,6 +130,20 @@ cosine, `exp`, logging and the text of errors. A call to one of these has no
 result in Lean, so a theorem of the form "if it returns, then" says nothing
 about what comes after it.
 
+[The rope proof](lean/Rope.lean) starts at the small decisions of `Wyram.Ability.Rope`
+and `Wyram.Ability.Hook`. `Rope.pay` covers every float with its rounding.
+`Rope.energy` and `Rope.pump` use whole numbers, where only the root and
+the quotient of `pump/3` round. [Swing](lean/Swing.lean) states the geometry of a
+swing in exact numbers, with every square root given by its square. It is a
+model, not the code. Two things tie it to the game. The names follow the
+functions, and [the swing test](../apps/wyram_engine/test/character_swing_test.exs)
+measures length and energy after each step of real swings against a stated
+tolerance. `Swing.swinging` and `Swing.pumping` say what an error of that size
+in each step can add up to.
+
+[Hold](lean/Hold.lean) is about `Hook.arrive/1`, the last word on where a step on the
+rope ends, whatever moved the creature. It covers the floats of the game.
+
 ### Real Rust behavior in Kani
 
 Add proof harnesses under [the verification crate](kani/src/lib.rs). Import
@@ -180,6 +194,12 @@ what `Press` in the model does, in [Press](lean/Press.lean).
 A module can have several configurations, such as `Presses-twice.cfg`. The
 part before the dash names the module.
 
+[Press](tla/Press.tla) follows one jump key through the hook and the jump, which
+both read it in each step. The player, the terrain and the other abilities may do
+anything. One press must never both jump and let go of the rope, also when
+it waits for the ground. The times are 5 steps of 20 ms, as in the game, and
+the model ends after three presses. It checks safety only.
+
 ### Executable evidence
 
 Test the highest stable behavior available. In Elixir, use StreamData or
@@ -194,7 +214,7 @@ A sample can disprove a claim. Passing samples give conformance evidence.
 
 - **Movement.** The rows for movement in the coverage table say what is proved.
   Open are the native sweep, which the proofs take to go no further than it was
-  told, the swing on a rope, and how the abilities work together, which only
+  told, the rounding within a swing, and how the abilities work together, which only
   tests cover.
 - **Living world.** Specify when a near chunk is ready and when distant
   coverage may be removed. Model late uploads, edits, unload and reload.

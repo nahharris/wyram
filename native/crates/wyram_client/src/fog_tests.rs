@@ -104,6 +104,7 @@ fn the_view_inside_liquids() {
             &light::View {
                 eye,
                 ahead: Vec3::Z,
+                up: Vec3::Y,
                 reach: [0.1; 2],
             },
         );

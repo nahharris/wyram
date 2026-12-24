@@ -286,11 +286,12 @@ fn draw_the_view_at_every_speed() {
     }
 }
 
-/// Draws the moves in water of `scripts/export-moves.exs` into the folder `WYRAM_VIEW_OUTPUT`: several
-/// moments of each in one picture, cut open at the side, and what the player sees meanwhile.
+/// Draws the moves in water and on a rope of `scripts/export-moves.exs` into the folder
+/// `WYRAM_VIEW_OUTPUT`: several moments of each in one picture, cut open at the side, and what the player
+/// sees meanwhile.
 #[test]
 #[ignore = "draws pictures for people to look at"]
-fn draw_the_moves_in_water() {
+fn draw_the_moves_in_water_and_on_a_rope() {
     let read = |name: &str| {
         let path = std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
         std::fs::read_to_string(path).unwrap()
@@ -302,7 +303,9 @@ fn draw_the_moves_in_water() {
     let moves: Vec<pose_sheets::Move> = serde_json::from_str(&read("WYRAM_POSE_MOVES")).unwrap();
     // The world of the client begins above the bottom of these pools.
     const UP: f32 = 16.;
-    for shown in moves.iter().filter(|shown| shown.water.is_some()) {
+    let drawn =
+        |shown: &&pose_sheets::Move| shown.water.is_some() || shown.name.starts_with("swing");
+    for shown in moves.iter().filter(drawn) {
         let within = |[low, high]: &[[f32; 3]; 2], at: [i32; 3]| {
             (0..3).all(|i| at[i] as f32 >= low[i] && (at[i] as f32) < high[i])
         };
@@ -315,6 +318,9 @@ fn draw_the_moves_in_water() {
                 [STONE, WOOD][(at[1].rem_euclid(2)) as usize]
             } else if shown.water.as_ref().is_some_and(|water| within(water, at)) {
                 WATER
+            } else if shown.water.is_none() && y < 2 {
+                // Ground far below a swing shows how the view leans.
+                block(x, GROUND - 1, z)
             } else {
                 0
             }
@@ -329,6 +335,11 @@ fn draw_the_moves_in_water() {
             let mut state = state.clone();
             state["y"] = json!(state["y"].as_f64().unwrap() as f32 + UP);
             state["feet"][1] = json!(state["feet"][1].as_f64().unwrap() as f32 + UP);
+            for shown in state["shown"].as_array_mut().into_iter().flatten() {
+                if let Some(hook) = shown["data"].get_mut("hook") {
+                    hook[1] = json!(hook[1].as_f64().unwrap() as f32 + UP);
+                }
+            }
             player.follow(&state);
             let feet = player.game.position;
             (low, high) = (low.min(feet), high.max(feet));

@@ -16,9 +16,6 @@ theorem no_nil {a : Term} {x : Rat} (h : Num a x) :
     Erlang.erlang.«==/2» a (.atom "nil") = .ok (.atom "false") := by
   rcases h with ⟨f, rfl, -⟩ | ⟨n, rfl, -, -⟩ <;> rfl
 
-theorem false_member : isMember (.atom "false") [.atom "false", .atom "nil"] = .atom "true" := by rfl
-theorem true_member : isMember (.atom "true") [.atom "false", .atom "nil"] = .atom "false" := by rfl
-
 /-- `Edge.ground/4`: standing counts anew, from exactly where the feet are. -/
 theorem ground_standing {turn creature a c feet before reach r : Term} {y : Rat}
     (hc : Has turn "creature" creature) (hg : Has creature "grounded" (.atom "true"))
@@ -44,7 +41,7 @@ theorem ground_air {turn creature a c feet before reach r : Term} {y b R : Rat}
   unfold Sane at sy
   have away := no_nil nb
   simp only [Elixir.Wyram.Ability.Edge.«ground/4», hc, hp, both, calm, away, false_member,
-    guard_true, guard_false, Except.orElse_false, Except.pure_eq_ok, Except.ok_bind, Except.bind_eq_ok] at h
+    guard_true, Except.orElse_false, Except.pure_eq_ok, Except.ok_bind] at h
   obtain ⟨low, hlow, h⟩ := peel h
   obtain ⟨low, nl, rl⟩ := sub_near ny nR hlow (by grind) (by grind)
   have el := rl.error 2000000 (by grind) (by grind) (by grind)
@@ -79,6 +76,6 @@ theorem in_reach {edge turn state settings top ground reach : Term} {t s R : Rat
   unfold slack
   by_cases le : t ≤ b
   · grind
-  · simp [le, Term.true, Term.false] at h
+  · simp [le, Term.false] at h
 
 end Reach

@@ -511,6 +511,27 @@ theorem Has.update {map old : Term} {key : String} (h : Has map key old) (value 
     simp
   | _ => simp [getMapKeys] at h
 
+/-- A struct update leaves the other fields alone. -/
+theorem update_other {map value new r : Term} {key other : String} (different : other ≠ key)
+    (h : Has map other value) (put : Erlang.maps.«update/3» (.atom key) new map = .ok r) :
+    Has r other value := by
+  unfold Has at h ⊢
+  cases map with
+  | map entries =>
+    cases found : mapLookup entries (.atom key) with
+    | none => simp [Erlang.maps.«update/3», found] at put
+    | some old =>
+      have matched : getMapKeys [.atom key] (.map entries) = [old] := by simp [getMapKeys_map, found]
+      rw [Erlang.maps.update_of_getMapKeys matched] at put
+      cases put
+      rw [getMapKeys_mapPut, ite_eq_right]
+      · exact h
+      · rw [atom_compareExact_eq]
+        intro same
+        cases same
+        exact different rfl
+  | _ => simp [getMapKeys] at h
+
 -- The floats that the code writes down. Give them another name with `generalize` before `grind`.
 theorem num_one : Num (.float ⟨false, 1023, 0⟩) 1 := .inl ⟨_, rfl, by decide +kernel⟩
 theorem num_half : Num (.float ⟨false, 1022, 0⟩) (1 / 2) := .inl ⟨_, rfl, by decide +kernel⟩
@@ -547,5 +568,19 @@ theorem guard_true {α : Type} (body next : Unit → Except Exception α) :
     Lynx.Except.guard (.ok (.atom "true")) body next = body () := rfl
 theorem guard_false {α : Type} (body next : Unit → Except Exception α) :
     Lynx.Except.guard (.ok (.atom "false")) body next = next () := rfl
+
+/-- Whether a term is in a list is an answer of yes or no. -/
+theorem member_flag (a : Term) (list : List Term) :
+    ∃ c : Bool, isMember a list = .atom (if c then "true" else "false") := by
+  induction list with
+  | nil => exact ⟨Bool.false, rfl⟩
+  | cons _ _ rest =>
+    unfold isMember
+    split
+    · exact ⟨Bool.true, rfl⟩
+    · exact rest
+
+theorem true_member : isMember (.atom "true") [.atom "false", .atom "nil"] = .atom "false" := by rfl
+theorem false_member : isMember (.atom "false") [.atom "false", .atom "nil"] = .atom "true" := by rfl
 
 end Numbers

@@ -90,7 +90,7 @@ impl Scene {
                 } else {
                     hand
                 },
-                close: hidden,
+                eyes: hidden.then_some([view.position, view.direction]),
             };
             let rope = self.ropes.entry(state.id.clone()).or_default();
             rope.draw(&mut vertices, state, world, hand, [replica.age(), dt]);

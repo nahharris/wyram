@@ -44,6 +44,11 @@ roots = [
   {Wyram.Ability.Bounce, :bounces, 1},
   {Wyram.Ability.Bounce, :move, 1},
   {Wyram.Ability.Hook, :arrive, 1},
+  {Wyram.Ability.Hook, :press, 3},
+  {Wyram.Ability.Rope, :pay, 3},
+  {Wyram.Ability.Rope, :energy, 3},
+  {Wyram.Ability.Rope, :left, 3},
+  {Wyram.Ability.Rope, :pump, 3},
   {Wyram.Ability.Jump, :move, 1},
   {Wyram.Ability.Swim, :push, 4}
 ]

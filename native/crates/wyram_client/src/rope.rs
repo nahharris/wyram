@@ -39,6 +39,8 @@ const THICK: f32 = 0.05;
 const THIN: f32 = 0.008;
 /// How far from the eyes it has its full thickness.
 const FULL: f32 = 5.;
+/// The cosines of the angles between look and hook at which it is gone and at which it is all there.
+const LEAVES: [f32; 2] = [0.1, 0.45];
 /// Far away it gets thicker by this much per block, or it would break into dots on the screen.
 const FAR: f32 = 0.003;
 const PIECE: f32 = 0.5;
@@ -65,8 +67,19 @@ pub const MAX_VERTICES: usize = (PIECES + PARTS) * 36;
 #[derive(Clone, Copy)]
 pub struct Hand {
     pub place: Vec3,
-    /// Whether this is the edge of the player's own view.
-    pub close: bool,
+    /// The eyes and their direction, if this is the edge of the player's own view.
+    pub eyes: Option<[Vec3; 2]>,
+}
+impl Hand {
+    /// How much of its thickness a rope to this place has, from 0 to 1. When the hook leaves the view of
+    /// the player, only the rope right beside the eyes would be left in it.
+    fn shows(&self, tip: Vec3) -> f32 {
+        self.eyes.map_or(1., |[eyes, ahead]| {
+            let ahead = (tip - eyes).normalize_or_zero().dot(ahead);
+            let part = ((ahead - LEAVES[0]) / (LEAVES[1] - LEAVES[0])).clamp(0., 1.);
+            part * part * (3. - 2. * part)
+        })
+    }
 }
 
 /// What was drawn of a rope last.
@@ -126,7 +139,7 @@ impl Line {
                     world,
                     hand,
                     (tip.lerp(hand.place, part), way),
-                    self.sag,
+                    [self.sag, hand.shows(tip)],
                 );
                 return;
             }
@@ -138,7 +151,8 @@ impl Line {
         self.sag += (deep - self.sag) * (1. - (-SETTLE * dt).exp());
         self.returning = 0.;
         self.tip = Some((tip, way));
-        hook_and_rope(vertices, world, hand, (tip, way), self.sag);
+        let shows = hand.shows(tip);
+        hook_and_rope(vertices, world, hand, (tip, way), [self.sag, shows]);
     }
 }
 
@@ -147,8 +161,11 @@ fn hook_and_rope(
     world: &VoxelWorld,
     hand: Hand,
     (tip, way): (Vec3, Vec3),
-    sag: f32,
+    [sag, shows]: [f32; 2],
 ) {
+    if shows <= 0. {
+        return;
+    }
     let turn = Quat::from_rotation_arc(Vec3::NEG_Z, way);
     hook(vertices, Mat4::from_rotation_translation(turn, tip));
     let (from, to) = (hand.place, tip - way * SHAFT);
@@ -167,8 +184,8 @@ fn hook_and_rope(
             continue;
         };
         let far = start.distance(from);
-        let near = if hand.close { (far / FULL).min(1.) } else { 1. };
-        let thick = (THIN + (THICK - THIN) * near).max(far * FAR);
+        let near = hand.eyes.map_or(1., |_| (far / FULL).min(1.));
+        let thick = (THIN + (THICK - THIN) * near).max(far * FAR) * shows;
         let piece = Cuboid {
             center: [0.; 3],
             // A little longer, so that no gap opens where the rope bends.
