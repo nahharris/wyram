@@ -20,6 +20,9 @@ _Avoid_: Tier, era
 What is left of a **Colossus** or an ancient tree: a whole skeleton, a part of one, or a single bone or trunk.
 _Avoid_: Ruins (ruins belong to buildings), fossil
 
+**Wear**:
+How much time has eaten away from **Remains**.
+
 **Decline**:
 The shrinking of land, life and trees over the **Generations**. It shaped the world that the player finds and does not go on during play.
 _Avoid_: Death of the world, apocalypse
@@ -36,6 +39,13 @@ _Avoid_: Animal, beast, monster, mob
 
 **Transition biome**:
 A biome that joins two others, often of different **Realms**, such as a swamp between land and ocean or a mountain between land and sky.
+
+**Root**, **Branch**:
+Thin wood that grows out of the logs of a tree. Roots hold on to ground and bone, branches to leaves.
+
+**Tag**:
+A name for what a block is, such as soil or log, by which other blocks know what to hold on to.
+_Avoid_: Property, category
 
 **Dwarf**:
 A sentient **Creature**. The player is one.
