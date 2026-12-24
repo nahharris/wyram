@@ -9,6 +9,7 @@ defmodule Wyram.Engine.Application do
     LiquidSimulation,
     Paths,
     PluginManager,
+    Sky,
     World
   }
 
@@ -23,6 +24,7 @@ defmodule Wyram.Engine.Application do
       {Registry, keys: :unique, name: Wyram.Engine.RegionRegistry},
       {Task.Supervisor, name: Wyram.Engine.StreamSupervisor},
       {World, []},
+      {Sky, []},
       # Regions save while they stop, so everything they need starts before them.
       {DynamicSupervisor, strategy: :one_for_one, name: Wyram.Engine.RegionSupervisor},
       {LiquidSimulation, []},

@@ -10,7 +10,7 @@ defmodule Wyram.Engine.WorldGenerator do
   """
   alias Wyram.Block.Ref
   alias Wyram.Engine.Native
-  alias Wyram.WorldGen.{Biome, Config, Structure}
+  alias Wyram.WorldGen.{Biome, Config, Structure, Weather}
   @layers "layers-1"
   @density "density-2"
 
@@ -48,7 +48,7 @@ defmodule Wyram.Engine.WorldGenerator do
     config
     |> Map.from_struct()
     |> Map.drop([:seed, :borders])
-    |> Map.put(:biomes, Enum.map(config.biomes, &Map.delete(&1, :structures)))
+    |> Map.put(:biomes, Enum.map(config.biomes, &Map.drop(&1, [:structures, :weather])))
     |> then(&:erlang.term_to_binary({:density_v2, &1}, [:deterministic]))
     |> then(&:crypto.hash(:sha256, &1))
     |> Base.encode16(case: :lower)
@@ -82,19 +82,33 @@ defmodule Wyram.Engine.WorldGenerator do
 
   @spec open(description(), non_neg_integer()) :: {:ok, map()} | {:error, term()}
   def open(%{algorithm: @layers, bounds: bounds, settings: palette}, seed),
-    do: {:ok, %{resource: nil, seed: seed, palette: palette, bounds: bounds}}
+    do:
+      {:ok,
+       %{
+         resource: nil,
+         seed: seed,
+         palette: palette,
+         bounds: bounds,
+         weather: [weather(%Weather{})]
+       }}
 
   def open(%{algorithm: @density, bounds: bounds, settings: settings}, seed) do
-    with {:ok, resource} <- Native.compile_generator(seed, complete(settings)),
-         do: {:ok, %{resource: resource, seed: seed, bounds: bounds}}
+    settings = complete(settings)
+
+    with {:ok, resource} <- Native.compile_generator(seed, settings) do
+      weather = Enum.map(settings.biomes, & &1.weather)
+      {:ok, %{resource: resource, seed: seed, bounds: bounds, weather: weather}}
+    end
   end
 
   def open(%{algorithm: algorithm}, _seed), do: {:error, {:unsupported_generator, algorithm}}
 
   defp complete(settings) do
+    missing = %{structures: [], weather: weather(%Weather{})}
+
     %{borders: nil}
     |> Map.merge(settings)
-    |> Map.update!(:biomes, fn biomes -> Enum.map(biomes, &Map.merge(%{structures: []}, &1)) end)
+    |> Map.update!(:biomes, fn biomes -> Enum.map(biomes, &Map.merge(missing, &1)) end)
   end
 
   def chunks(%{resource: nil} = context, keys) do
@@ -159,9 +173,19 @@ defmodule Wyram.Engine.WorldGenerator do
       water: handle(value.water, blocks),
       elevation_offset: value.elevation_offset,
       features: Enum.map(value.features, &feature(&1, blocks)),
-      structures: Enum.map(value.structures, &structure(&1, blocks))
+      structures: Enum.map(value.structures, &structure(&1, blocks)),
+      weather: weather(value.weather)
     }
   end
+
+  # Only the engine reads this part; terrain does not depend on it.
+  defp weather(value),
+    do: %{
+      clouds: value.clouds / 1,
+      rain: value.rain / 1,
+      storms: value.storms / 1,
+      fog: value.fog / 1
+    }
 
   defp feature(value, blocks),
     do:
