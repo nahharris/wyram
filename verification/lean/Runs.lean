@@ -497,3 +497,46 @@ theorem borders_are_visited (low : Int) (n : Nat) (next : Int → Int) (block)
   exact eq_visited _ low n _ c l fun y a b => v y a (by omega)
 
 end Runs
+
+namespace Structure
+
+-- One material (none is a cut) and all spans of a builder part, after
+-- bending, repetition and mirroring. A span is opaque, so the equality
+-- includes both endpoints and both radii, with no numerical assumptions.
+variable {α : Type}
+abbrev Part (α : Type) := Option Nat × List α
+
+def segments (parts : List (Part α)) : List (Option Nat × α) :=
+  parts.flatMap fun p => p.2.map fun span => (p.1, span)
+
+-- Group adjacent equal keys from the right. A singleton stays unchanged.
+def join (p : Part α) : List (Part α) → List (Part α)
+  | [] => [p]
+  | q :: rest =>
+    if p.1 = q.1 then (p.1, p.2 ++ q.2) :: rest else p :: q :: rest
+
+def compact (parts : List (Part α)) := parts.foldr join []
+
+theorem expand (parts : List (Part α)) : segments (compact parts) = segments parts := by
+  induction parts with
+  | nil => rfl
+  | cons p ps ih =>
+    have h (tail : List (Part α)) : segments (join p tail) = segments (p :: tail) := by
+      cases tail with
+      | nil => rfl
+      | cons q rest =>
+        by_cases eq : p.1 = q.1
+        · simp [join, eq, segments, List.map_append, List.append_assoc]
+        · simp [join, eq]
+    change segments (join p (compact ps)) = _
+    rw [h]
+    simp only [segments, List.flatMap_cons] at ih ⊢
+    rw [ih]
+
+theorem every_choice (choices : List (List (Part α))) :
+    (choices.map compact).map segments = choices.map segments := by
+  induction choices with
+  | nil => rfl
+  | cons ps rest ih => simp only [List.map_cons, expand, ih]
+
+end Structure
