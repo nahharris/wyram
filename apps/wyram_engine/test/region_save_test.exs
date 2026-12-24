@@ -42,4 +42,12 @@ defmodule Wyram.Engine.RegionSaveTest do
       assert {:error, :invalid_region_save} = RegionSave.read(path)
     end
   end
+
+  test "a saved chunk that ends within a byte is refused", %{tmp_dir: dir} do
+    path = Path.join(dir, "r.0.0.bin")
+    data = <<0::size(65_535)>>
+    save = %{chunks: %{{0, 0, 0} => %{data: data, revision: 1}}, pending: [], clean: true}
+    File.write!(path, :erlang.term_to_binary({:wyram_region, 1, save}))
+    assert {:error, :invalid_region_save} = RegionSave.read(path)
+  end
 end

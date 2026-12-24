@@ -41,7 +41,10 @@ fn tiles_cover_the_columns_that_find_them() {
             let farthest = tile(number, [FARTHEST; 2])[1];
             kani::assume((-farthest..farthest).contains(&at[axis]));
             let covers = span(key[0], at[axis]).contains(&column[axis]);
-            assert!(covers == (key[axis + 1] == at[axis]), "tile and columns differ");
+            assert!(
+                covers == (key[axis + 1] == at[axis]),
+                "tile and columns differ"
+            );
         }
     }
 }

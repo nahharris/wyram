@@ -5,6 +5,10 @@ mod features;
 mod layers;
 mod noise;
 mod plain;
+/// Proofs about private parts of this module, see `verification/README.md`.
+#[cfg(kani)]
+#[path = "../../../../../verification/kani/plain.rs"]
+mod proofs;
 mod runs;
 mod settings;
 mod structures;
@@ -183,18 +187,20 @@ impl Generator {
         if p[1] == self.settings.min_y {
             return None;
         }
-        self.settings.carvers.iter().find(|c| {
-            if !c.reaches(p[1], surface) {
-                return false;
-            }
-            let point = p.map(f64::from);
-            if c.kind == 0 {
-                noise::sample(self.seed, c.field, point) > c.threshold
-            } else {
-                (noise::sample(self.seed, c.field, [point[0], 0.0, point[2]]) - 0.5).abs()
-                    < (1.0 - c.threshold) * 0.08
-            }
-        })
+        let mut carvers = self.settings.carvers.iter();
+        carvers.find(|c| self.opens(c, p, surface))
+    }
+    fn opens(&self, c: &Carver, p: [i32; 3], surface: i32) -> bool {
+        if !c.reaches(p[1], surface) {
+            return false;
+        }
+        let point = p.map(f64::from);
+        if c.kind == 0 {
+            noise::sample(self.seed, c.field, point) > c.threshold
+        } else {
+            (noise::sample(self.seed, c.field, [point[0], 0.0, point[2]]) - 0.5).abs()
+                < c.rift_width()
+        }
     }
     fn base(&self, p: [i32; 3], column: &Column) -> u16 {
         match self.layer(p[1], column) {
@@ -310,14 +316,7 @@ impl Generator {
                 let column = &area.columns[z * CHUNK_SIDE + x];
                 for y in 0..CHUNK_SIDE {
                     let p = [min[0] + x as i32, min[1] + y as i32, min[2] + z as i32];
-                    let mut id = self.base(p, column);
-                    if id == 0 {
-                        id = features
-                            .iter()
-                            .map(|f| f.block(p, column))
-                            .find(|id| *id > 0)
-                            .unwrap_or(0);
-                    }
+                    let id = self.natural_block(p, column, &features);
                     let at = ((y * 16 + z) * 16 + x) * 2;
                     bytes[at..at + 2].copy_from_slice(&id.to_le_bytes());
                 }
@@ -325,6 +324,23 @@ impl Generator {
         }
         self.add_structures(&mut bytes, &area.structures, min);
         bytes
+    }
+
+    /// The block at a place before structures, with the features that reach its chunk.
+    fn natural_block(
+        &self,
+        p: [i32; 3],
+        column: &Column,
+        features: &[&features::Instance<'_>],
+    ) -> u16 {
+        match self.base(p, column) {
+            0 => features
+                .iter()
+                .map(|f| f.block(p, column))
+                .find(|id| *id > 0)
+                .unwrap_or(0),
+            id => id,
+        }
     }
 
     /// Structures replace terrain, water and features, so buried parts can be dug out.
