@@ -1,0 +1,194 @@
+defmodule Wyram.Bench.WorldRun do
+  @moduledoc """
+  The route, the numbers and the comparison of the world run.
+
+  `bench/world_route.exs` plays the route in the real game and `bench/compare.exs`
+  compares two of its results. `docs/benchmarking.md` explains every number.
+  """
+  alias Wyram.Bench.Metrics
+
+  @kind "world_run"
+  @schema 1
+
+  # Free air above hills near the coast, with floating islands in view.
+  @seed 2026
+  @place {896.5, 768.5}
+  @start 120
+  @climb 96
+  @sideways 144
+  @rings 3
+  @near 11
+
+  # Phases that end once everything around the player is drawn.
+  @waits ["loading", "catch_up"]
+  @flights ["rest", "up", "down", "sideways"]
+
+  # How far two runs of the same version may lie apart: a share of the older value, and
+  # an amount that always counts as equal. Measured as described in the documentation.
+  @spread [
+    {"loading.first_frame_ms", 0.15, 200},
+    {"drawn_ms", 0.10, 300},
+    {"memory_mb", 0.05, 20},
+    {"frame_p50_ms", 0.10, 0.2},
+    {"frame_p95_ms", 0.15, 0.5},
+    {"frame_p99_ms", 0.25, 1.0},
+    {"gpu_p50_ms", 0.10, 0.2},
+    {"undrawn_columns", 0.0, 0},
+    {"undrawn_ms", 0.25, 50},
+    {"waiting_columns", 0.15, 50}
+  ]
+
+  def kind, do: @kind
+  def schema, do: @schema
+
+  @doc "Everything that two runs must share to be compared."
+  def workload do
+    {x, z} = @place
+
+    %{
+      seed: @seed,
+      place: [x, z],
+      start: @start,
+      climb: @climb,
+      sideways: @sideways,
+      near: @near,
+      rings: @rings
+    }
+  end
+
+  @doc "Where the flight goes. A world too low for it gets a shorter climb near its top."
+  @spec route({integer(), integer()}) :: map()
+  def route({_low, high}) do
+    {x, z} = @place
+    top = min(@start + @climb, high - 8)
+    %{x: x, z: z, start: min(@start, top - 32), top: top, sideways: @sideways}
+  end
+
+  @doc """
+  Turns captured frames into numbers. `marks` lists when each phase began, as
+  milliseconds since 1970, and ends with the end of the run.
+  """
+  @spec summary([map()], [{String.t(), number()}]) :: %{String.t() => number()}
+  def summary(frames, marks) do
+    lost = List.last(frames)["dropped_samples"]
+    if lost > 0, do: raise("the capture lost #{lost} frames")
+
+    marks
+    |> Enum.zip(tl(marks))
+    |> Enum.flat_map(fn {{phase, from}, {_, to}} ->
+      inside = Enum.filter(frames, &(&1["at_ms"] >= from and &1["at_ms"] < to))
+      if inside == [], do: raise("no frames were captured while #{phase}")
+
+      for {name, value} <- phase(phase, inside, from), do: {"#{phase}.#{name}", value}
+    end)
+    |> Map.new()
+  end
+
+  @doc "Whether a frame showed everything around the player as it should be."
+  def finished?(frame), do: frame["waiting_columns"] == 0 and near_finished?(frame)
+
+  defp near_finished?(frame),
+    do:
+      frame["waiting_near_columns"] == 0 and frame["dirty_chunks"] == 0 and
+        frame["in_flight"] == 0
+
+  defp phase("loading", frames, from) do
+    [
+      {"first_frame_ms", hd(frames)["at_ms"] - from},
+      {"near_drawn_ms", first("loading", frames, &near_finished?/1) - from}
+      | waited("loading", frames, from)
+    ]
+  end
+
+  defp phase(phase, frames, from) when phase in @waits, do: waited(phase, frames, from)
+
+  defp phase(phase, frames, _from) when phase in @flights do
+    times = Enum.map(frames, & &1["frame_ms"])
+    undrawn = Enum.filter(frames, &((&1["undrawn_columns"] || 0) > 0))
+
+    gpu =
+      case for %{"gpu_render_ms" => time} when is_number(time) <- frames, do: time do
+        [] -> []
+        times -> [{"gpu_p50_ms", Metrics.percentile(times, 50)}]
+      end
+
+    [
+      {"frame_p50_ms", Metrics.percentile(times, 50)},
+      {"frame_p95_ms", Metrics.percentile(times, 95)},
+      {"frame_p99_ms", Metrics.percentile(times, 99)},
+      {"undrawn_columns", most(frames, "undrawn_columns")},
+      {"undrawn_ms", undrawn |> Enum.map(& &1["frame_ms"]) |> Enum.sum()},
+      {"waiting_columns", most(frames, "waiting_columns")}
+    ] ++ gpu
+  end
+
+  defp waited(phase, frames, from), do: [{"drawn_ms", first(phase, frames, &finished?/1) - from}]
+
+  defp first(phase, frames, done?) do
+    case Enum.find(frames, done?) do
+      nil -> raise "#{phase} never finished; last frame: #{inspect(List.last(frames))}"
+      frame -> frame["at_ms"]
+    end
+  end
+
+  defp most(frames, field), do: frames |> Enum.map(&(&1[field] || 0)) |> Enum.max()
+
+  @doc "Names what got worse or better by more than two runs of one version usually differ."
+  @spec compare(map(), map()) :: %{
+          rows: [{String.t(), number(), number(), :worse | :better | :same}],
+          worse: [String.t()],
+          better: [String.t()],
+          warnings: [String.t()]
+        }
+  def compare(old, new) do
+    {before, now} = {old["metrics"], new["metrics"]}
+
+    rows =
+      for name <- before |> Map.keys() |> Enum.sort(), is_map_key(now, name) do
+        {name, before[name], now[name], verdict(name, before[name], now[name])}
+      end
+
+    names = fn wanted -> for {name, _, _, ^wanted} <- rows, do: name end
+    warnings = warnings(old, new)
+    %{rows: rows, worse: names.(:worse), better: names.(:better), warnings: warnings}
+  end
+
+  @doc "A number with as many digits as are useful."
+  def show(value) when is_float(value) and value < 100,
+    do: :erlang.float_to_binary(value, decimals: 2)
+
+  def show(value), do: value |> round() |> to_string()
+
+  defp verdict(name, old, new) do
+    {_, share, amount} =
+      Enum.find(@spread, fn {ending, _, _} -> String.ends_with?(name, ending) end)
+
+    allowed = max(old * share, amount)
+
+    cond do
+      new - old > allowed -> :worse
+      old - new > allowed -> :better
+      true -> :same
+    end
+  end
+
+  defp warnings(old, new) do
+    different =
+      for part <- ["computer", "workload"],
+          {key, value} <- old[part],
+          new[part][key] != value,
+          do: "#{part} differs in #{key}: #{inspect(value)} and #{inspect(new[part][key])}"
+
+    busy =
+      for {result, which} <- [{old, "first"}, {new, "second"}],
+          result["busy"],
+          do: "the computer was busy with other work during the #{which} run"
+
+    lost =
+      for {one, other, which} <- [{old, new, "second"}, {new, old, "first"}],
+          name <- Map.keys(one["metrics"]) -- Map.keys(other["metrics"]),
+          do: "the #{which} result lacks #{name}"
+
+    different ++ busy ++ lost
+  end
+end
