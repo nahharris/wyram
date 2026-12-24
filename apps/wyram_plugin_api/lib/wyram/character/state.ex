@@ -1,6 +1,17 @@
 defmodule Wyram.Character.State do
   @moduledoc "Pure fixed-step character authority, independent of actor ownership and presentation."
-  alias Wyram.Character.{Action, Body, Contact, Flight, Input, Legacy, Profile, Runner}
+  alias Wyram.Character.{
+    Action,
+    Body,
+    Contact,
+    Definition,
+    Flight,
+    Input,
+    Legacy,
+    Profile,
+    Runner
+  }
+
   @tick_ms 20
   defstruct position: {0.5, 71.38, 0.5},
             velocity: {0.0, 0.0, 0.0},
@@ -83,6 +94,16 @@ defmodule Wyram.Character.State do
     }
   end
 
+  @spec new(Definition.t()) :: t()
+  def new(%Definition{} = definition) do
+    state =
+      if definition.profile,
+        do: new(definition.profile, definition.position),
+        else: new(definition.body, definition.abilities, definition.position)
+
+    %{state | model: definition.model, yaw: definition.yaw, pitch: definition.pitch}
+  end
+
   @spec new(Profile.t(), vector()) :: t()
   def new(%Profile{} = profile, position),
     do: %{new(Legacy.body(profile), [], position) | profile: profile}
@@ -101,6 +122,47 @@ defmodule Wyram.Character.State do
   def finish(state, {_, _, _} = result) do
     next = Legacy.settle(state, result)
     Flight.landed(next, next.grounded)
+  end
+
+  @doc "Hold the creature in place for a step in which terrain could not be read."
+  @spec freeze(t()) :: t()
+  def freeze(state) do
+    %{
+      state
+      | velocity: {0.0, 0.0, 0.0},
+        grounded: false,
+        unavailable: true,
+        action: nil,
+        sequence: state.sequence + 1
+    }
+  end
+
+  @doc "Put the creature somewhere else, at rest, with everything its abilities remember reset."
+  @spec teleport(t(), vector(), {number(), number()}, non_neg_integer()) :: t()
+  def teleport(state, position, {yaw, pitch}, epoch) do
+    %{
+      state
+      | position: position,
+        velocity: {0.0, 0.0, 0.0},
+        grounded: false,
+        contact: nil,
+        abilities: state.abilities |> Enum.map(& &1.settings) |> Runner.entries(),
+        jump_held: false,
+        flight_request: 0,
+        mode: :walk,
+        jump_pending: nil,
+        jump_origin: nil,
+        transition: :idle,
+        transition_time: 0.0,
+        climb_held: false,
+        roll_held: false,
+        action: nil,
+        sequence: state.sequence + 1,
+        input_sequence: 0,
+        epoch: epoch,
+        yaw: yaw,
+        pitch: pitch
+    }
   end
 
   @spec snapshot(t()) :: map()

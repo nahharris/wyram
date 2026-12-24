@@ -1,6 +1,7 @@
 defmodule Wyram.Engine.CharactersTest do
   use ExUnit.Case, async: true
-  alias Wyram.Character.{Definition, Profile}
+  alias Wyram.Ability.{Jump, Walk}
+  alias Wyram.Character.{Body, Definition, Profile}
   alias Wyram.Engine.Characters
 
   defp intent(sequence, epoch) do
@@ -174,5 +175,55 @@ defmodule Wyram.Engine.CharactersTest do
     snapshot = Characters.snapshot(pid)
     assert snapshot.mode == :walk
     assert snapshot.input_sequence == 0
+  end
+
+  test "a creature made of abilities is owned, teleported and frozen like any other" do
+    missing = :atomics.new(1, [])
+
+    collision = fn queries ->
+      if :atomics.get(missing, 1) == 1 do
+        {:error, :terrain_unavailable}
+      else
+        {:ok,
+         Enum.map(queries, fn {{x, y, z}, {dx, dy, dz}, _, _} ->
+           {{x + dx, y + dy, z + dz}, {false, false, false}, false}
+         end)}
+      end
+    end
+
+    definition = %Definition{
+      model: "forest:dwarf",
+      body: %Body{postures: %{stand: {1.4, 1.2}}},
+      abilities: [%Jump{}, %Walk{}],
+      yaw: 0.5
+    }
+
+    pid =
+      start_supervised!(
+        {Characters,
+         name: nil,
+         tick: false,
+         definitions: [definition],
+         collision: collision,
+         publish: fn _ -> :ok end}
+      )
+
+    assert %{model: "forest:dwarf", standing_height: 1.4, yaw: 0.5} = Characters.snapshot(pid)
+    Characters.connect(pid)
+    Characters.input(intent(1, 0), pid)
+    send(pid, :tick)
+    moving = Characters.snapshot(pid)
+    assert Enum.at(moving.velocity, 2) < 0
+
+    assert :ok = Characters.teleport(10.0, 80.0, 10.0, 0.0, 0.0, pid)
+    placed = Characters.snapshot(pid)
+    assert placed.feet == [10.0, 80.0 - 1.2, 10.0]
+    assert placed.velocity == [0.0, 0.0, 0.0]
+
+    :atomics.put(missing, 1, 1)
+    send(pid, :tick)
+    frozen = Characters.snapshot(pid)
+    assert frozen.unavailable
+    assert frozen.feet == placed.feet
   end
 end

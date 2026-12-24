@@ -286,6 +286,74 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     assert hd(artifact.catalog.game.models).id == "forest:dwarf"
   end
 
+  test "a character is declared as a body with abilities, including one of the plugin's own" do
+    source =
+      creature_source()
+      |> String.replace("  catalog Forest.Profiles\n", """
+        catalog Forest.Profiles
+        catalog Forest.Blocks
+        game Forest.Game
+      """)
+      |> Kernel.<>("""
+      defmodule Forest.Blocks do
+        use Wyram.Plugin.Catalog, kind: :block
+        defblock Moss
+      end
+      defmodule Forest.Game do
+        use Wyram.Game
+        palette surface: Forest.Blocks.Moss, soil: Forest.Blocks.Moss, rock: Forest.Blocks.Moss
+        player Forest.Characters.Hero
+      end
+      """)
+
+    artifact = compile_plugin!(source)
+    [hero] = artifact.catalog.game.characters
+
+    assert hero.id == "player"
+    assert hero.model == "forest:dwarf"
+    assert is_nil(hero.profile)
+    assert hero.body.radius == 0.375
+    assert hero.body.postures == %{stand: {1.375, 1.125}}
+    assert [glide, %Wyram.Ability.Jump{speed: 9.4}, walk] = hero.abilities
+    assert %{__struct__: Forest.Glide, fall_speed: 2.0} = glide
+    assert %Wyram.Ability.Walk{walk_speed: 3.0, run_speed: 9.0} = walk
+
+    character = Enum.find(artifact.catalog.content, &(&1.kind == :character))
+    assert character.data.abilities == hero.abilities
+  end
+
+  test "mistakes in a creature name the ability and the setting" do
+    for {from, to, messages} <- [
+          {"walk_speed: 3.0", "walk_speed: -3.0",
+           ["Wyram.Ability.Walk", "walk_speed must be a number from 0.01 to 100.0, got -3.0"]},
+          {"walk_speed: 3.0", "wlak_speed: 3.0",
+           ["Wyram.Ability.Walk", "no setting :wlak_speed", ":walk_speed"]},
+          {"walk_speed: 3.0", "walk_speed: 9.5",
+           ["Wyram.Ability.Walk", "run_speed must be at least walk_speed"]},
+          {"%Forest.Glide{}", "%Forest.Glide{fall_speed: \"slow\"}",
+           ["Forest.Glide", "fall_speed must be a number from 0.1 to 25.0, got \"slow\""]},
+          {"radius: 0.375", "radius: 9", ["Wyram.Character.Body", "radius must be a number"]},
+          {"stand: {1.375, 1.125}", "crouch: {1.375, 1.125}", ["postures", ":stand"]},
+          {"stand: {1.375, 1.125}", "stand: {1.375, 2.0}", ["postures stand", "height"]},
+          {"%Wyram.Ability.Jump{}", "%Wyram.Ability.Walk{}",
+           ["Wyram.Ability.Walk", "more than once"]},
+          {"%Wyram.Ability.Jump{}", "%Forest.RigFactory{}",
+           ["Forest.RigFactory", "is not an ability"]},
+          {"%Wyram.Ability.Jump{}", "5", ["5 is not an ability"]},
+          {"body: %Wyram.Character.Body{",
+           "profile: Forest.Profiles.Walker, body: %Wyram.Character.Body{",
+           [":profile", ":body", ":abilities"]}
+        ] do
+      source = creature_source()
+      assert source =~ from
+      assert {:error, [diagnostic]} = compile_plugin(String.replace(source, from, to))
+      assert diagnostic.code == :invalid_content_configuration
+
+      for message <- ["Forest.Characters.Hero" | messages],
+          do: assert(diagnostic.message =~ message)
+    end
+  end
+
   test "content symbol collisions are rejected" do
     source =
       String.replace(
@@ -453,6 +521,43 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
       worldgen Forest.WorldGen.Wilderness
       player Forest.Characters.Hero
       spawn_policy :surface
+    end
+    """
+  end
+
+  # Only what a creature needs, because each mistake compiles a whole plugin.
+  defp creature_source do
+    """
+    defmodule Forest do
+      use Wyram.Plugin
+      catalog Forest.Profiles
+      catalog Forest.Models
+      catalog Forest.Characters
+    end
+    defmodule Forest.Profiles do
+      use Wyram.Plugin.Catalog, kind: :profile
+      defprofile Walker
+    end
+    defmodule Forest.Models do
+      use Wyram.Plugin.Catalog, kind: :model
+      defmodel Dwarf, build: {Forest.RigFactory, :build}
+    end
+    defmodule Forest.RigFactory do
+      defstruct []
+      def build(id), do: %{Wyram.Character.Model.fallback() | id: id}
+    end
+    defmodule Forest.Glide do
+      use Wyram.Ability, settings: [fall_speed: {2.0, {:number, 0.1, 25.0}}]
+    end
+    defmodule Forest.Characters do
+      use Wyram.Plugin.Catalog, kind: :character
+      defcharacter Hero do
+        %{
+          model: Forest.Models.Dwarf,
+          body: %Wyram.Character.Body{radius: 0.375, postures: %{stand: {1.375, 1.125}}},
+          abilities: [%Forest.Glide{}, %Wyram.Ability.Jump{}, %Wyram.Ability.Walk{walk_speed: 3.0}]
+        }
+      end
     end
     """
   end

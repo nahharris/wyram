@@ -28,10 +28,7 @@ defmodule Wyram.Engine.Characters do
 
     bodies =
       Map.new(definitions, fn definition ->
-        body = State.new(definition.profile, definition.position)
-
-        {definition.id,
-         %{body | model: definition.model, yaw: definition.yaw, pitch: definition.pitch}}
+        {definition.id, State.new(definition)}
       end)
 
     table =
@@ -104,32 +101,12 @@ defmodule Wyram.Engine.Characters do
 
     with true <- Enum.all?([x, y, z], &(is_number(&1) and abs(&1) <= 1_000_000)),
          {:ok, [{_, {false, false, false}, false}]} <- state.collision.([query]) do
-      next = %{
-        body
-        | position: position,
-          velocity: {0.0, 0.0, 0.0},
-          grounded: false,
-          jump_held: false,
-          flight_request: 0,
-          mode: :walk,
-          jump_pending: nil,
-          jump_origin: nil,
-          transition: :idle,
-          transition_time: 0.0,
-          climb_held: false,
-          roll_held: false,
-          action: nil,
-          sequence: body.sequence + 1,
-          input_sequence: 0,
-          epoch:
-            if(state.table == @table,
-              do: System.unique_integer([:positive, :monotonic]),
-              else: body.epoch + 1
-            ),
-          yaw: yaw / 1,
-          pitch: pitch / 1
-      }
+      epoch =
+        if state.table == @table,
+          do: System.unique_integer([:positive, :monotonic]),
+          else: body.epoch + 1
 
+      next = State.teleport(body, position, {yaw / 1, pitch / 1}, epoch)
       idle = %{Input.idle() | epoch: next.epoch, yaw: next.yaw, pitch: next.pitch}
       state = %{state | bodies: Map.put(state.bodies, "player", next), input: idle}
       {:reply, :ok, notify(state)}
@@ -166,10 +143,7 @@ defmodule Wyram.Engine.Characters do
           bodies
 
         {:error, _} ->
-          Map.new(state.bodies, fn {id, body} ->
-            {id,
-             State.finish(%{body | action: nil}, {body.position, {false, false, false}, true})}
-          end)
+          Map.new(state.bodies, fn {id, body} -> {id, State.freeze(body)} end)
       end
 
     notify(%{state | bodies: bodies})

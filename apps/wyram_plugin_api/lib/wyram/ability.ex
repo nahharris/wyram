@@ -89,6 +89,7 @@ defmodule Wyram.Ability do
   @doc "Build settings from authored fields. Errors name the ability and the setting."
   @spec new!(module(), map()) :: settings()
   def new!(module, fields) do
+    if not ability?(module), do: raise(ArgumentError, "#{inspect(module)} is not an ability")
     settings = Settings.build!(module, fields)
 
     case validate(settings) do
