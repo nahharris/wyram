@@ -252,6 +252,16 @@ fn a_plain_chunk_holds_exactly_the_blocks_that_computing_each_one_gives() {
 }
 
 #[test]
+fn a_cave_that_reaches_only_the_top_of_a_chunk_is_not_missed() {
+    let g = Generator::new(2, Settings::default()).unwrap();
+    let key = [217, -3, -173];
+    let data = g.chunk(key).unwrap();
+    let open = |y: i32| (0..256).any(|i| g.voxel([3472 + i % 16, y, -2768 + i / 16]) == 0);
+    assert!((-48..-36).all(|y| !open(y)) && (-36..-32).any(open));
+    assert!(data == g.computed_chunk(key).unwrap());
+}
+
+#[test]
 #[ignore = "the same for far more places; run it with --release after changing the proof"]
 fn plain_chunks_are_right_in_many_more_places() {
     compare_worlds(&[1, 2, 3, 5, 8, 13, 21, 34], 150);
