@@ -18,7 +18,7 @@ impl Player {
                 .map(|(name, id)| Block {
                     id,
                     name: format!("game:{name}"),
-                    icon: Icon::plain([90, 80, 70]),
+                    icon: Icon::enlarged(&[[90, 80, 70]; 64]),
                 })
                 .collect(),
         );

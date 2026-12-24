@@ -71,8 +71,8 @@ fn surfaces_average_the_light_of_their_drawings() {
     assert_eq!(color(4, 1), [7, 8, 9, 90]);
     assert_eq!(palette.surfaces[4 * 3][1], EMISSIVE);
     assert_eq!(color(1, 1)[..3], MISSING);
-    assert_eq!(palette.icon(2).side, [BLUE; PIXELS]);
-    assert_eq!(palette.icon(4).top, [[7, 8, 9]; PIXELS]);
+    assert_eq!(palette.icon(2), Icon::enlarged(&[BLUE; PIXELS]));
+    assert_eq!(palette.icon(4), Icon::enlarged(&[[7, 8, 9]; PIXELS]));
 }
 
 #[test]

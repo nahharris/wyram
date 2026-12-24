@@ -6,10 +6,11 @@ use base64::Engine;
 use serde::Deserialize;
 use wgpu::util::DeviceExt;
 
+use crate::icon::Icon;
 use crate::world::Descriptors;
 
-const SIDE: usize = 8;
-const PIXELS: usize = SIDE * SIDE;
+pub const SIDE: usize = 8;
+pub const PIXELS: usize = SIDE * SIDE;
 const MIPS: u32 = SIDE.ilog2() + 1;
 const PLAIN: u32 = 1 << 31;
 const CLEAR: u32 = 1 << 19;
@@ -17,7 +18,7 @@ const EMISSIVE: u32 = 1 << 24;
 const UPRIGHT: u32 = 1 << 25;
 const MISSING: [u8; 3] = [255, 0, 255];
 
-type Pixels = [[u8; 3]; PIXELS];
+pub type Pixels = [[u8; 3]; PIXELS];
 
 /// The look of one face: a block and an index in `chunk_mesh::FACES`, or a plain color.
 #[repr(transparent)]
@@ -76,22 +77,6 @@ fn decode(face: &Face) -> Option<Vec<(u32, Pixels)>> {
     (1..=16).contains(&drawings.len()).then_some(drawings)
 }
 
-/// A block in the inventory, from above and from the side.
-#[derive(Clone)]
-pub struct Icon {
-    pub top: Pixels,
-    pub side: Pixels,
-}
-
-impl Icon {
-    pub fn plain(color: [u8; 3]) -> Self {
-        Self {
-            top: [color; PIXELS],
-            side: [color; PIXELS],
-        }
-    }
-}
-
 /// The tables behind `Paint`, ready for the graphics card.
 #[derive(Default)]
 pub struct Palette {
@@ -120,7 +105,7 @@ impl Palette {
             let color = colors.get(&id).copied().unwrap_or(MISSING);
             let descriptor = descriptors.get(id);
             let texture = textures.get(&id);
-            let mut icon = Icon::plain(color);
+            let mut icon = Icon::enlarged(&[color; PIXELS]);
             let mut flags = 0;
             if descriptor.emissive {
                 flags |= EMISSIVE;
@@ -136,10 +121,8 @@ impl Palette {
                 let mut look = 0;
                 if let Some(face) = face {
                     average = blend(&face);
-                    match kind {
-                        0 => icon.top = face[0].1,
-                        1 => icon.side = face[0].1,
-                        _ => {}
+                    if kind == 1 {
+                        icon = Icon::enlarged(&face[0].1);
                     }
                     let layers: Option<Vec<u32>> = face
                         .iter()
@@ -179,11 +162,12 @@ impl Palette {
         palette
     }
 
+    /// The side of a block, for those that have no icon of their own.
     pub fn icon(&self, id: u16) -> Icon {
         self.icons
             .get(&id)
             .cloned()
-            .unwrap_or_else(|| Icon::plain(MISSING))
+            .unwrap_or_else(|| Icon::enlarged(&[MISSING; PIXELS]))
     }
 }
 

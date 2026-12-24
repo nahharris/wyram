@@ -3,7 +3,7 @@ use egui::{Align2, Rect, Response, Sense, Ui, Vec2, vec2};
 use winit::keyboard::KeyCode;
 
 use crate::hotbar::{Hotbar, SLOTS};
-use crate::paint::Icon;
+use crate::icon::Icon;
 use crate::pixel;
 use crate::settings::{self, Settings};
 
@@ -284,7 +284,7 @@ impl Hud {
             && let Some(at) = ui.ctx().pointer_latest_pos()
         {
             let layer = egui::LayerId::new(egui::Order::Tooltip, ui.scope_id().with("dragged"));
-            pixel::cube(&ui.ctx().layer_painter(layer), at, &block.icon);
+            pixel::icon(&ui.ctx().layer_painter(layer), at, &block.icon);
         }
     }
 

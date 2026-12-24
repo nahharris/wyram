@@ -2,7 +2,7 @@ defmodule Wyram.Plugin.Providers.Material do
   @moduledoc "Validates and lowers supported block material settings."
   @behaviour Wyram.Plugin.Provider
 
-  alias Wyram.Block.Texture
+  alias Wyram.Block.{Icon, Texture}
   alias Wyram.Capability.Material
   alias Wyram.Plugin.{Diagnostic, SourceLocation}
 
@@ -19,6 +19,7 @@ defmodule Wyram.Plugin.Providers.Material do
     do: %{
       color: :rgb8,
       texture: {:struct, Texture},
+      icon: {:struct, Icon},
       mode: {:one_of, @modes},
       opacity: {:integer, 1..255}
     }
@@ -58,7 +59,8 @@ defmodule Wyram.Plugin.Providers.Material do
         )
 
       true ->
-        validate_texture(config.texture, context)
+        with :ok <- validate_drawn(Texture, config.texture, :invalid_material_texture, context),
+             do: validate_drawn(Icon, config.icon, :invalid_material_icon, context)
     end
   end
 
@@ -80,22 +82,29 @@ defmodule Wyram.Plugin.Providers.Material do
       material =
         if mode == :blended, do: Map.put(material, :opacity, config.opacity), else: material
 
-      {:ok, %{material: material}}
+      {:ok, %{material: with_icon(material, config.icon)}}
     end
   end
 
   def lower(config, context), do: validate(config, context)
 
   defp unknown_fields(config),
-    do: Map.keys(config) -- [:__struct__, :color, :texture, :mode, :opacity]
+    do: Map.keys(config) -- [:__struct__, :color, :texture, :icon, :mode, :opacity]
 
-  defp validate_texture(nil, _context), do: :ok
+  defp validate_drawn(_module, nil, _code, _context), do: :ok
 
-  defp validate_texture(texture, context) do
-    case Texture.pack(texture) do
+  defp validate_drawn(module, drawn, code, context) do
+    case module.pack(drawn) do
       {:ok, _} -> :ok
-      {:error, message} -> invalid(:invalid_material_texture, message, context)
+      {:error, message} -> invalid(code, message, context)
     end
+  end
+
+  defp with_icon(material, nil), do: material
+
+  defp with_icon(material, icon) do
+    {:ok, pixels} = Icon.pack(icon)
+    Map.put(material, :icon, pixels)
   end
 
   defp textured(nil), do: %{}

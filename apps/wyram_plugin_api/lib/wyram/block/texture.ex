@@ -13,6 +13,8 @@ defmodule Wyram.Block.Texture do
   same side of such a drawing.
   """
 
+  alias Wyram.Block.Drawing
+
   defstruct [:palette, :side, :top, :bottom, upright: false]
 
   @type color :: {0..255, 0..255, 0..255}
@@ -37,8 +39,6 @@ defmodule Wyram.Block.Texture do
   @side 8
   @bytes @side * @side * 3
   @max_weight 16
-  # Installed plugins may only name atoms that exist, so this module lists all of them.
-  @letters Enum.map(Enum.concat(?a..?z, ?A..?Z), &String.to_atom(<<&1>>))
 
   @doc "Checks a texture and turns its letters into pixels."
   @spec pack(t()) :: {:ok, packed()} | {:error, String.t()}
@@ -46,7 +46,7 @@ defmodule Wyram.Block.Texture do
     top = texture.top || texture.side
 
     with :ok <- check_upright(texture.upright),
-         {:ok, inks} <- inks(texture.palette),
+         {:ok, inks} <- Drawing.inks("texture", texture.palette, fn {r, g, b} -> <<r, g, b>> end),
          {:ok, side} <- face(:side, texture.side, inks),
          {:ok, top} <- face(:top, top, inks),
          {:ok, bottom} <- face(:bottom, texture.bottom || texture.top || texture.side, inks) do
@@ -89,28 +89,6 @@ defmodule Wyram.Block.Texture do
   defp check_upright(upright) when is_boolean(upright), do: :ok
   defp check_upright(_), do: {:error, "texture upright must be a boolean"}
 
-  defp inks(palette) when is_map(palette) and map_size(palette) > 0 do
-    Enum.reduce_while(palette, {:ok, %{}}, fn {name, color}, {:ok, inks} ->
-      with true <- name in @letters,
-           {:ok, pixel} <- pixel(color) do
-        <<letter>> = Atom.to_string(name)
-        {:cont, {:ok, Map.put(inks, letter, pixel)}}
-      else
-        _ -> {:halt, palette_error()}
-      end
-    end)
-  end
-
-  defp inks(_), do: palette_error()
-
-  defp palette_error,
-    do: {:error, "texture palette must map single letters to RGB colors, such as %{a: {1, 2, 3}}"}
-
-  defp pixel({r, g, b}) when r in 0..255 and g in 0..255 and b in 0..255,
-    do: {:ok, <<r, g, b>>}
-
-  defp pixel(_), do: :error
-
   defp face(name, drawing, inks) when is_binary(drawing), do: face(name, [{1, drawing}], inks)
 
   defp face(name, [_ | _] = drawings, inks) do
@@ -128,36 +106,9 @@ defmodule Wyram.Block.Texture do
   defp draw_all(_name, [], _inks), do: {:ok, []}
 
   defp draw_all(name, [{weight, drawing} | rest], inks) do
-    with {:ok, pixels} <- draw(name, drawing, inks),
+    with {:ok, pixels} <- Drawing.paint("texture #{name}", drawing, @side, inks),
          {:ok, done} <- draw_all(name, rest, inks),
          do: {:ok, [{weight, pixels} | done]}
-  end
-
-  defp draw(name, drawing, inks) when is_binary(drawing) do
-    lines = String.split(drawing, "\n", trim: true)
-
-    cond do
-      length(lines) != @side ->
-        {:error, "a drawing of texture #{name} must have #{@side} lines"}
-
-      Enum.any?(lines, &(byte_size(&1) != @side)) ->
-        {:error, "each line of texture #{name} must have #{@side} letters"}
-
-      true ->
-        paint(name, Enum.join(lines), inks)
-    end
-  end
-
-  defp draw(name, _, _), do: {:error, "texture #{name} needs a drawing"}
-
-  defp paint(name, letters, inks) do
-    case Enum.find(:binary.bin_to_list(letters), &(not is_map_key(inks, &1))) do
-      nil ->
-        {:ok, for(<<letter <- letters>>, into: <<>>, do: Map.fetch!(inks, letter))}
-
-      letter ->
-        {:error, "texture #{name} uses #{inspect(<<letter>>)}, which its palette lacks"}
-    end
   end
 
   defp valid_drawings?([_ | _] = drawings) do
