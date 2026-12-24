@@ -3,8 +3,9 @@ use std::collections::HashMap;
 
 use glam::{Mat4, Vec3};
 
-use super::coverage::{Coverage, LAYERS, SIDE, TileKey, ring};
+use super::coverage::Coverage;
 use super::mesh::{Quad, TileMesh};
+use super::place::{LAYERS, SIDE, TileKey, ring};
 use crate::frustum::Frustum;
 use crate::light;
 use crate::telemetry::FrameSample;

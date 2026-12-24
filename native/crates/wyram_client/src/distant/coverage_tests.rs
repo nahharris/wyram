@@ -9,13 +9,19 @@ fn mark_column(coverage: &mut Coverage, x: i32, z: i32) {
     }
 }
 
+/// Takes a tile away at once, as if the player were far from it.
+fn take_tile(coverage: &mut Coverage, key: TileKey) {
+    coverage.leave_tile(key);
+    assert_eq!(coverage.release([9_999, 0], 0).tiles, [key]);
+}
+
 #[test]
 fn distant_terrain_gives_way_to_single_chunks() {
     let mut coverage = Coverage::new(3, 2);
     assert_eq!(coverage.owner([-1, -1]), NOBODY);
-    coverage.set_tile([4, -1, -1], true);
+    coverage.add_tile([4, -1, -1]);
     assert_eq!(coverage.owner([-1, -1]), 2);
-    coverage.set_tile([2, -1, -1], true);
+    coverage.add_tile([2, -1, -1]);
     assert_eq!(coverage.owner([-1, -1]), 1);
     assert_eq!(coverage.owner([-5, -1]), 2);
 
@@ -37,8 +43,8 @@ fn a_dropped_chunk_is_drawn_until_distant_terrain_is_ready() {
     coverage.leave([1, 0, 1]);
     assert!(coverage.release(CENTER, 22).is_empty());
     assert!(coverage.is_marked([1, 0, 1]));
-    coverage.set_tile([2, 0, 0], true);
-    assert_eq!(coverage.release(CENTER, 22), [[1, 0, 1]]);
+    coverage.add_tile([2, 0, 0]);
+    assert_eq!(coverage.release(CENTER, 22).chunks, [[1, 0, 1]]);
     assert!(!coverage.is_marked([1, 0, 1]));
     assert!(coverage.release(CENTER, 22).is_empty());
     // The other one was never dropped.
@@ -51,7 +57,7 @@ fn dropped_chunks_do_not_wait_out_of_view() {
     coverage.mark([5, 0, 0]);
     coverage.leave([5, 0, 0]);
     assert!(coverage.release([-17, 0], 22).is_empty());
-    assert_eq!(coverage.release([-18, 0], 22), [[5, 0, 0]]);
+    assert_eq!(coverage.release([-18, 0], 22).chunks, [[5, 0, 0]]);
     // A chunk that was never drawn has nothing to wait for.
     coverage.leave([1, 0, 0]);
     assert!(coverage.release([-90, 0], 22).is_empty());
@@ -63,13 +69,73 @@ fn a_chunk_that_returns_stays() {
     coverage.mark([1, 0, 1]);
     coverage.leave([1, 0, 1]);
     coverage.mark([1, 0, 1]);
-    coverage.set_tile([2, 0, 0], true);
+    coverage.add_tile([2, 0, 0]);
     assert!(coverage.release(CENTER, 22).is_empty());
     assert!(coverage.is_marked([1, 0, 1]));
 }
 
-/// Chunks and tiles come and go in random order. The test draws like the client: chunks from
-/// `mark` until `release`, and tiles wherever they own a column and nothing is marked.
+/// Draws like the client: chunks from `mark` until `release` names them, and in the places
+/// without a mark the tile that owns the column. A mark needs a chunk, and an owner a tile.
+struct Client {
+    coverage: Coverage,
+    chunks: HashSet<[i32; 3]>,
+    tiles: HashSet<TileKey>,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Event {
+    Mark([i32; 3]),
+    Leave([i32; 3]),
+    AddTile(TileKey),
+    LeaveTile(TileKey),
+}
+
+impl Client {
+    fn new(layers: u32) -> Self {
+        Self {
+            coverage: Coverage::new(layers, 2),
+            chunks: HashSet::new(),
+            tiles: HashSet::new(),
+        }
+    }
+
+    /// One event, then the next frame.
+    fn step(&mut self, event: Event, center: [i32; 2], last: i32) {
+        match event {
+            Event::Mark(key) => {
+                self.chunks.insert(key);
+                self.coverage.mark(key);
+            }
+            Event::Leave(key) => self.coverage.leave(key),
+            Event::AddTile(key) => {
+                self.tiles.insert(key);
+                self.coverage.add_tile(key);
+            }
+            Event::LeaveTile(key) => self.coverage.leave_tile(key),
+        }
+        let released = self.coverage.release(center, last);
+        released
+            .chunks
+            .iter()
+            .for_each(|key| assert!(self.chunks.remove(key)));
+        released
+            .tiles
+            .iter()
+            .for_each(|key| assert!(self.tiles.remove(key)));
+    }
+
+    fn draws(&self, key: [i32; 3]) -> bool {
+        let column = [key[0], key[2]];
+        let owner = self.coverage.owner(column);
+        let near = self.chunks.contains(&key);
+        assert_eq!(near, self.coverage.is_marked(key), "{key:?}");
+        if owner != NOBODY {
+            assert!(self.tiles.contains(&tile(owner, column)), "{key:?}");
+        }
+        near || owner != NOBODY
+    }
+}
+
 #[test]
 fn every_place_is_drawn_once_in_any_order() {
     let mut random = 11u64;
@@ -84,42 +150,85 @@ fn every_place_is_drawn_once_in_any_order() {
         .into_iter()
         .flat_map(|cell| (-1..1).flat_map(move |x| (-1..1).map(move |z| [cell, x, z])))
         .collect();
-    let mut coverage = Coverage::new(3, 2);
-    let mut chunks = HashSet::new();
-    let mut before = HashSet::new();
-    for _ in 0..20_000 {
-        let mut lost_tile = false;
-        match pick(12) {
-            0..=5 => {
-                let key = places[pick(places.len())];
-                chunks.insert(key);
-                coverage.mark(key);
-            }
-            6..=9 => coverage.leave(places[pick(places.len())]),
-            10 => coverage.set_tile(tiles[pick(tiles.len())], true),
-            _ => {
-                lost_tile = true;
-                coverage.set_tile(tiles[pick(tiles.len())], false);
-            }
+    let [mut chunks_gone, mut tiles_gone] = [0, 0];
+    for _ in 0..20 {
+        let mut client = Client::new(3);
+        let mut before = HashSet::new();
+        for _ in 0..1_000 {
+            let place = places[pick(places.len())];
+            let tile = tiles[pick(tiles.len())];
+            let event = match pick(12) {
+                0..=5 => Event::Mark(place),
+                6..=9 => Event::Leave(place),
+                10 => Event::AddTile(tile),
+                _ => Event::LeaveTile(tile),
+            };
+            let [chunks, tiles] = [client.chunks.len(), client.tiles.len()];
+            client.step(event, CENTER, 22);
+            chunks_gone += chunks.saturating_sub(client.chunks.len());
+            tiles_gone += tiles.saturating_sub(client.tiles.len());
+            let drawn: HashSet<_> = places.iter().filter(|key| client.draws(**key)).collect();
+            assert!(before.is_subset(&drawn), "{event:?}");
+            before = drawn;
         }
-        for key in coverage.release(CENTER, 22) {
-            assert!(chunks.remove(&key));
-        }
-        let mut drawn = HashSet::new();
-        for key in &places {
-            let near = chunks.contains(key);
-            let distant = coverage.owner([key[0], key[2]]) != NOBODY && !coverage.is_marked(*key);
-            assert!(!(near && distant), "{key:?} is drawn twice");
-            if near || distant {
-                drawn.insert(*key);
-            }
-        }
-        // Only the engine can take away the last thing that draws a place.
-        assert!(lost_tile || before.is_subset(&drawn));
-        before = drawn;
     }
+    assert!(chunks_gone > 100 && tiles_gone > 10);
 }
 
+/// Tries every event in every state that a column of two layers and two rings can reach.
+/// `Handover.tla` in `verification/tla` describes the same rules.
+#[test]
+fn every_state_of_a_column_keeps_its_places_drawn() {
+    let places = [[0, 0, 0], [0, 1, 0]];
+    let tiles = [[2, 0, 0], [4, 0, 0]];
+    let events: Vec<_> = places
+        .iter()
+        .flat_map(|key| [Event::Mark(*key), Event::Leave(*key)])
+        .chain(
+            tiles
+                .iter()
+                .flat_map(|key| [Event::AddTile(*key), Event::LeaveTile(*key)]),
+        )
+        .flat_map(|event| [(event, true), (event, false)])
+        .collect();
+    let replay = |path: &[(Event, bool)]| {
+        let mut client = Client::new(2);
+        for (event, in_view) in path {
+            // Only the column itself is ever in view.
+            client.step(*event, [if *in_view { 0 } else { 9 }, 0], 0);
+        }
+        client
+    };
+    let state = |client: &Client| {
+        let Coverage {
+            leaving,
+            leaving_tiles,
+            tiles: ready,
+            ..
+        } = &client.coverage;
+        let chunks = places.map(|key| (client.coverage.is_marked(key), leaving.contains(&key)));
+        let tiles = tiles.map(|key| (ready.contains_key(&key), leaving_tiles.contains(&key)));
+        (chunks, tiles)
+    };
+    let mut seen = HashSet::from([state(&replay(&[]))]);
+    let mut paths = vec![Vec::new()];
+    while let Some(path) = paths.pop() {
+        let before = places.map(|key| replay(&path).draws(key));
+        for event in &events {
+            let path = [&path[..], &[*event]].concat();
+            let client = replay(&path);
+            for (key, before) in places.iter().zip(before) {
+                assert!(client.draws(*key) || !before || !event.1, "{path:?}");
+            }
+            if seen.insert(state(&client)) {
+                paths.push(path);
+            }
+        }
+    }
+    // Without tiles, each chunk is missing, drawn or leaving. With one or both, none has to
+    // wait. A tile only waits while it is the last one and the column is not full.
+    assert_eq!(seen.len(), 3 * 3 + 3 * 4 + 2 * 3);
+}
 #[test]
 fn marks_repeat_only_beyond_the_widest_view() {
     let mut coverage = Coverage::new(128, 4);
@@ -137,7 +246,7 @@ fn marks_repeat_only_beyond_the_widest_view() {
 #[test]
 fn tiles_hidden_by_better_terrain_are_not_drawn() {
     let mut coverage = Coverage::new(3, 1);
-    coverage.set_tile([2, 0, 0], true);
+    coverage.add_tile([2, 0, 0]);
     assert!(coverage.shows(&[2, 0, 0]));
     for x in 0..4 {
         for z in 0..4 {
@@ -157,12 +266,12 @@ fn changes_report_the_rows_to_upload_once() {
     let mut coverage = Coverage::new(3, 1);
     assert_eq!(coverage.take_changes(), from_ref(&(0..512)));
     assert!(coverage.take_changes().is_empty());
-    coverage.set_tile([2, 0, 2], true);
+    coverage.add_tile([2, 0, 2]);
     assert_eq!(coverage.take_changes(), from_ref(&(8..12)));
     let (owners, marks) = coverage.rows(8..12);
     assert_eq!((owners.len(), marks.len()), (4 * 512, 4 * 512));
     assert_eq!(owners[..5], [1, 1, 1, 1, NOBODY]);
-    coverage.set_tile([2, 0, 2], true);
+    coverage.add_tile([2, 0, 2]);
     assert!(coverage.take_changes().is_empty());
 
     // Rows on both sides of zero lie at the two ends.
@@ -179,11 +288,11 @@ fn the_frontier_is_the_nearest_gap() {
     assert_eq!(coverage.frontier([0, 0], 22), 0.0);
     for x in -6..6 {
         for z in -6..6 {
-            coverage.set_tile([2, x, z], true);
+            coverage.add_tile([2, x, z]);
         }
     }
     assert_eq!(coverage.frontier([0, 0], 22), 22.0);
-    coverage.set_tile([2, 2, 0], false);
+    take_tile(&mut coverage, [2, 2, 0]);
     assert_eq!(coverage.frontier([0, 0], 22), 8.0);
     // Fog never hides a chunk that is drawn.
     coverage.mark([8, 0, 0]);
@@ -208,13 +317,13 @@ fn columns_are_unfinished_until_terrain_of_the_right_detail_draws_them() {
     assert_eq!(coverage.unfinished([0, 0], 2, 1), count(48, 48, 12));
     for x in -1..=0 {
         for z in -1..=0 {
-            coverage.set_tile([4, x, z], true);
+            coverage.add_tile([4, x, z]);
         }
     }
     assert_eq!(coverage.unfinished([0, 0], 2, 1), count(0, 48, 12));
     for x in -2..2 {
         for z in -2..2 {
-            coverage.set_tile([2, x, z], true);
+            coverage.add_tile([2, x, z]);
         }
     }
     assert_eq!(coverage.unfinished([0, 0], 2, 1), count(0, 12, 12));
@@ -228,9 +337,42 @@ fn columns_are_unfinished_until_terrain_of_the_right_detail_draws_them() {
     coverage.release([0, 0], 4);
     assert_eq!(coverage.unfinished([0, 0], 2, 1), count(0, 1, 1));
     // Only the column at [4, 0] of this tile is near enough to matter.
-    coverage.set_tile([2, 1, 0], false);
+    take_tile(&mut coverage, [2, 1, 0]);
     assert_eq!(coverage.unfinished([0, 0], 2, 1), count(0, 2, 1));
-    coverage.set_tile([4, 0, 0], false);
+    take_tile(&mut coverage, [4, 0, 0]);
     assert_eq!(coverage.unfinished([0, 0], 2, 1), count(1, 2, 1));
     assert_eq!(coverage.unfinished([-64, 0], 2, 1), count(49, 49, 13));
+}
+
+#[test]
+fn a_dropped_tile_is_drawn_until_others_draw_its_places() {
+    let mut coverage = Coverage::new(3, 2);
+    coverage.add_tile([2, 0, 0]);
+    coverage.leave_tile([2, 0, 0]);
+    assert_eq!(coverage.release(CENTER, 22), Released::default());
+    assert_eq!(coverage.owner([1, 1]), 1);
+    // A coarser one takes over.
+    coverage.add_tile([4, 0, 0]);
+    let released = coverage.release(CENTER, 22);
+    assert_eq!(
+        (released.chunks.len(), released.tiles),
+        (0, vec![[2, 0, 0]])
+    );
+    assert_eq!(coverage.owner([1, 1]), 2);
+    // So do full columns of loaded chunks, but not before the last chunk.
+    coverage.leave_tile([4, 0, 0]);
+    for x in 0..8 {
+        for z in 0..8 {
+            assert!(coverage.release(CENTER, 22).tiles.is_empty());
+            mark_column(&mut coverage, x, z);
+        }
+    }
+    assert_eq!(coverage.release(CENTER, 22).tiles, [[4, 0, 0]]);
+    // Nothing waits out of view, and a tile that returns stays.
+    coverage.add_tile([2, 5, 0]);
+    coverage.leave_tile([2, 5, 0]);
+    coverage.add_tile([2, 5, 0]);
+    assert!(coverage.release([99, 0], 22).tiles.is_empty());
+    coverage.leave_tile([2, 5, 0]);
+    assert_eq!(coverage.release([99, 0], 22).tiles, [[2, 5, 0]]);
 }

@@ -102,7 +102,7 @@ impl Scene {
                 let columns = TileColumns::decode(&bytes).unwrap();
                 let mesh = super::super::mesh::build(key, &columns, water);
                 self.renderer.insert(&self.device, &self.queue, key, &mesh);
-                self.coverage.set_tile(key, true);
+                self.coverage.add_tile(key);
             }
         }
         let [x, z] = tile.map(|v| v * 64 + 32);

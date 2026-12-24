@@ -27,8 +27,9 @@ Distant terrain also covers the area of the loaded chunks and gives way to them 
 - A loaded chunk marks its place as soon as its mesh can be drawn, even if it holds only air. Distant terrain leaves out exactly the marked places.
 - In every other place the finest ready tile of the column is drawn.
 - When the engine drops a chunk, the client draws it until a tile is ready in its column or it is out of view. Only then does it remove the mark and the mesh, in the same frame.
+- When the engine drops a tile, the client draws it until each column under it has another ready tile, has only marked places or is out of view.
 
-Every place is therefore drawn once, and nothing disappears before its replacement is ready.
+Every place is therefore drawn once, and nothing in view disappears before its replacement is ready. The rules for one place are in `distant/place.rs`. [Proofs](../verification/README.md) cover them and the order of events.
 
 Two textures of 512 by 512 columns pass this to the shaders: the ring that each column shows, and 128 bits for the marks of its layers. Both repeat, after 8,192 blocks sideways and 2,048 blocks up, which is more than the widest view and the highest world. `distant/coverage.wgsl` holds the only lookup. The picture, all shadow maps and the map of water use it, so light and picture always agree. A face on the border between two places belongs to the block behind it.
 

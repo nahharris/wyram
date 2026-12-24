@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use wyram_core::CHUNK_SIDE;
 use wyram_core::worldgen::{TILE_CELLS, TileColumns};
 
-use super::coverage::TileKey;
+use super::place::TileKey;
 use crate::chunk_mesh::FACES;
 use crate::paint::Paint;
 use crate::world::{Descriptors, Vertex};

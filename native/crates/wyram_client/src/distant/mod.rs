@@ -6,6 +6,7 @@ mod draw;
 mod mesh;
 #[cfg(test)]
 mod mesh_tests;
+mod place;
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -20,9 +21,10 @@ use crate::frustum::Frustum;
 use crate::light::Reach;
 use crate::telemetry::FrameSample;
 use crate::world::Descriptors;
-use coverage::{Coverage, TileKey, Unfinished};
+use coverage::{Coverage, Unfinished};
 pub use draw::layout;
 use mesh::TileMesh;
+use place::TileKey;
 
 pub const MAGIC: &[u8] = b"WYD1";
 /// Every shader that draws distant terrain starts with this.
@@ -51,7 +53,7 @@ impl Config {
     fn valid(&self) -> bool {
         self.rings <= MAX_RINGS
             && (1..=11).contains(&self.near)
-            && (1..=coverage::LAYERS).contains(&self.height())
+            && (1..=place::LAYERS).contains(&self.height())
     }
 
     /// Chunks in a full column.
@@ -181,11 +183,10 @@ impl Distant {
         let _ = self.jobs.send(tile);
     }
 
+    /// Notes that the engine has dropped a tile. It is drawn until others draw its places.
     pub fn forget(&mut self, key: TileKey) {
         if self.wanted.remove(&key) {
-            self.renderer.remove(&key);
-            self.coverage.set_tile(key, false);
-            self.frontier.outdated = true;
+            self.coverage.leave_tile(key);
         }
     }
 
@@ -217,11 +218,15 @@ impl Distant {
             };
             if self.wanted.contains(&key) {
                 self.renderer.insert(device, queue, key, &mesh);
-                self.coverage.set_tile(key, true);
+                self.coverage.add_tile(key);
                 self.frontier.outdated = true;
             }
         }
         let released = self.coverage.release(column(eye), self.config.reach());
+        released
+            .tiles
+            .iter()
+            .for_each(|key| self.renderer.remove(key));
         self.frontier.outdated |= !released.is_empty();
         let fog = self.fog(eye);
         let changed = self
@@ -230,7 +235,7 @@ impl Distant {
         stats.distant_tiles = self.renderer.len();
         stats.distant_bytes = self.renderer.bytes;
         stats.distant_cpu_ms = start.elapsed().as_secs_f64() * 1000.0;
-        (changed, released)
+        (changed, released.chunks)
     }
 
     /// What is still missing around the eye. Only frame captures ask for it.
