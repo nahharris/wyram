@@ -105,6 +105,23 @@ const ROLLS: [&str; 4] = ["forward", "back", "left", "right"];
 const FORWARD: Vec3 = Vec3::NEG_Z;
 
 #[test]
+fn left_parts_and_hands_are_on_the_left_of_a_dwarf() {
+    // A dwarf looks toward negative Z, so its right hand is toward positive X.
+    for rig in &dwarves() {
+        let middle = |bone| rig.origin(bone).x;
+        for (side, sign) in [("left", -1.), ("right", 1.)] {
+            for part in ["arm", "lower_arm", "leg", "lower_leg", "foot"] {
+                let bone = rig.role(&format!("{side}_{part}")).unwrap();
+                assert!(middle(bone) * sign > 0.1, "{side}_{part}");
+            }
+            let hand = &rig.source.attachments[&format!("{side}_hand")];
+            let bone = rig.source.bones.iter().position(|b| b.name == *hand);
+            assert!(middle(bone.unwrap()) * sign > 0.1, "{side}_hand");
+        }
+    }
+}
+
+#[test]
 fn feet_on_the_ground_do_not_slide_in_any_direction() {
     for rig in &dwarves() {
         for (mode, speed) in [

@@ -197,7 +197,7 @@ fn pose(rig: &Rig, s: &Snapshot, clip: Clip, phase: f32) -> Pose {
     }
     let speed = Vec3::new(s.velocity[0], 0., s.velocity[2]).length();
     let swing = if speed < 0.1 { 0. } else { phase.sin() };
-    let mut angles = [0.; 6]; // torso, head, left/right arms, left/right legs
+    let mut angles = [0.; 6]; // torso, head, right/left arms, right/left legs
     angles[1] = s.pitch;
     let mut root = Quat::IDENTITY;
     match clip {
@@ -297,10 +297,10 @@ fn pose(rig: &Rig, s: &Snapshot, clip: Clip, phase: f32) -> Pose {
     for (role, angle) in [
         "torso",
         "head",
-        "left_arm",
         "right_arm",
-        "left_leg",
+        "left_arm",
         "right_leg",
+        "left_leg",
     ]
     .into_iter()
     .zip(angles)

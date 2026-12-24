@@ -481,7 +481,7 @@ Every role is optional, and a bone without a role has `role: ""`. A missing part
 - Without lower arms, the arms stay straight.
 - A lower part must hang from its upper part, directly or through bones without a role. Otherwise the client ignores the joint.
 
-Characters look toward negative Z. Build the model standing upright with straight arms and legs, and let the boxes overlap a little at each joint, so that no gap opens when it bends. The length of the whole leg sets the length of a step. Give the model the `"humanoid"` capability, or it stays in its resting pose.
+Characters look toward negative Z, so the left arm and leg are at negative X. Build the model standing upright with straight arms and legs, and let the boxes overlap a little at each joint, so that no gap opens when it bends. The length of the whole leg sets the length of a step. Give the model the `"humanoid"` capability, or it stays in its resting pose.
 
 The engine sends models in a client initialization batch and character snapshots carry model IDs and approved movement state. Native animation retargets semantic roles. Character physics remains independent of presentation, and no game plugin imports engine internals.
 

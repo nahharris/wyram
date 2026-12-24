@@ -212,7 +212,7 @@ pub struct Body<'a> {
 impl<'a> Body<'a> {
     /// A body whose legs, if it has any, bend at the knee.
     pub fn find(rig: &'a Rig) -> Option<Self> {
-        let sides = ["left", "right"];
+        let sides = ["right", "left"];
         let legs = sides.map(|side| Leg::find(rig, side));
         let straight =
             |i: usize| legs[i].is_none() && rig.role(&format!("{}_leg", sides[i])).is_some();
@@ -381,11 +381,12 @@ impl Figure<'_> {
         self.turn("torso", torso);
         self.turn("head", head);
     }
-    /// Upper and lower arm angles, and how far the arm spreads from the body.
+    /// Upper and lower arm angles, and how far the arm spreads from the body. The right arm is
+    /// the first side, as for the legs.
     fn arm(&mut self, side: usize, [upper, lower, out]: [f32; 3], frame: Quat) {
         let [arm, forearm] = [
-            ["left_arm", "left_lower_arm"],
             ["right_arm", "right_lower_arm"],
+            ["left_arm", "left_lower_arm"],
         ][side];
         let spread = frame * Quat::from_rotation_z(out * self.side(arm));
         self.turn(arm, spread * pitch(upper));
@@ -398,14 +399,14 @@ impl Figure<'_> {
     }
     fn leg(&mut self, side: usize, turns: [Quat; 3]) {
         let roles = [
-            ["left_leg", "left_lower_leg", "left_foot"],
             ["right_leg", "right_lower_leg", "right_foot"],
+            ["left_leg", "left_lower_leg", "left_foot"],
         ][side];
         for (role, turn) in roles.into_iter().zip(turns) {
             self.turn(role, turn);
         }
     }
-    /// Thigh, shin and foot angles for each leg.
+    /// Thigh, shin and foot angles for each leg, the right one first.
     fn legs(&mut self, legs: [[f32; 3]; 2], frame: Quat) {
         for (side, angles) in legs.into_iter().enumerate() {
             self.leg(side, angles.map(|angle| frame * pitch(angle)));
@@ -470,7 +471,7 @@ impl Figure<'_> {
 
         // Each arm swings with the leg of the other side.
         let swing = (TAU * (cycle + 0.04)).cos() * fullness * forward;
-        let twist = Quat::from_rotation_y(-gait.twist * swing * self.side("left_leg"));
+        let twist = Quat::from_rotation_y(-gait.twist * swing * self.side("right_leg"));
         let lean = gait.lean
             * if clip == Clip::Sneak {
                 1.
