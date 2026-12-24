@@ -12,8 +12,9 @@ defmodule Wyram.Engine.ChunkData do
 
   @type t :: binary()
 
-  defguard is_single(data) when byte_size(data) == @single_bytes
-  defguard is_full(data) when byte_size(data) == @full_bytes
+  # `byte_size` alone also counts a last byte that is not whole.
+  defguard is_single(data) when is_binary(data) and byte_size(data) == @single_bytes
+  defguard is_full(data) when is_binary(data) and byte_size(data) == @full_bytes
 
   @doc "The data of a chunk that holds nothing."
   @spec air() :: t()
