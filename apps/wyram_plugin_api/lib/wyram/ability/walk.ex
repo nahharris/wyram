@@ -32,6 +32,13 @@ defmodule Wyram.Ability.Walk do
   limits the speed kept from before, as soon as that is down to `walk_speed`. With less than full
   grip it only brakes that speed. In the air it adds no speed and takes none away.
   `landing_duration` is how long the landing shows, in seconds.
+
+  ## Skidding
+
+  A creature that brakes hard at a run shows a pose for the way it slides, as it sees it itself:
+  `:skid` forward, `:skid_back`, `:skid_left` or `:skid_right`. It has to be faster than halfway
+  from walking to running, and to brake for a moment, so a short tap shows nothing. This changes
+  nothing about how it moves.
   """
   use Wyram.Ability,
     settings: [
@@ -46,13 +53,28 @@ defmodule Wyram.Ability.Walk do
       sharp_turn: {30.0, {:number, 0.0, 89.0}},
       air_acceleration: {12.0, {:number, 0.01, 100.0}},
       landing_duration: {0.08, {:number, 0.01, 0.25}}
-    ]
+    ],
+    # `skid` is the side a skid goes to. `time` is how long it lasts, or before that, how long the
+    # creature has been braking hard.
+    state: %{skid: nil, time: 0.0}
 
-  alias Wyram.Character.Touch
   import Kernel, except: [length: 1]
+  alias Wyram.Ability.Side
+  alias Wyram.Character.Touch
 
   # Speeds closer than this count as the same.
   @same 1.0e-6
+
+  # How much of its braking a creature uses in a skid, from 0 to 1.
+  @hard 0.5
+  # How long it brakes like that before the skid shows, in seconds.
+  @skid_after 0.06
+  # How long a skid shows at least: when the creature goes on, and when it comes to a stop.
+  @skid_moving 0.16
+  @skid_stopping 0.34
+  # The speed at which a skid is over.
+  @skid_end 1.0
+  @skids %{forward: :skid, back: :skid_back, left: :skid_left, right: :skid_right}
 
   @impl true
   def check(%{run_speed: run, walk_speed: walk}) when run < walk,
@@ -71,9 +93,54 @@ defmodule Wyram.Ability.Walk do
 
   @impl true
   def settle(%{contact: %{landed: true}} = turn),
-    do: Turn.move(turn, cue: {:landing, turn.settings.landing_duration})
+    do: turn |> stand() |> Turn.move(cue: {:landing, turn.settings.landing_duration})
 
-  def settle(turn), do: turn
+  def settle(%{action: nil, creature: %{grounded: true, posture: :stand}} = turn),
+    do: if(turn.input.cancel_actions, do: stand(turn), else: skid(turn))
+
+  def settle(turn), do: stand(turn)
+
+  defp stand(turn), do: %{turn | state: %{skid: nil, time: 0.0}}
+
+  defp skid(%{state: %{time: time} = state} = turn) do
+    {x, _, z} = turn.motion.velocity
+    {wish, wanted} = wish(turn.input, 1.0)
+    later = %{turn | state: %{state | time: time + turn.dt}}
+
+    if brakes?(turn, {x, z}, wish),
+      do: brake(later, {x, z}),
+      else: ease(later, if(wanted == 0, do: @skid_stopping, else: @skid_moving))
+  end
+
+  defp brakes?(%{state: state, settings: settings}, velocity, wish) do
+    speed = length(velocity)
+
+    speed > least(state.skid, state.time, settings) and
+      resistance(elem(facing(velocity, wish, speed), 0), settings) >= @hard
+  end
+
+  defp brake(%{state: %{skid: nil, time: time}} = turn, _velocity)
+       when time <= @skid_after + @same,
+       do: turn
+
+  defp brake(%{state: %{skid: skid, time: time}} = turn, velocity) do
+    side = Side.of(velocity, turn.input.yaw, skid)
+    show(%{turn | state: %{skid: side, time: if(skid, do: time, else: 0.0)}})
+  end
+
+  # A skid that began shows for a moment, so that it never flickers.
+  defp ease(%{state: %{skid: skid, time: time}} = turn, lasts)
+       when skid != nil and time < lasts - @same,
+       do: show(turn)
+
+  defp ease(turn, _lasts), do: stand(turn)
+
+  # How fast a creature has to be to brake into a skid, to go on braking, and to go on skidding.
+  defp least(nil, time, settings) when time > 0, do: settings.walk_speed
+  defp least(nil, _time, settings), do: (settings.walk_speed + settings.run_speed) / 2
+  defp least(_skid, _time, _settings), do: @skid_end
+
+  defp show(turn), do: Turn.pose(turn, @skids[turn.state.skid])
 
   # `now` is the speed of the velocity, and `own` the speed of the gait.
   defp steer(_velocity, _now, _own, %{input: %{cancel_actions: true}}), do: {0.0, 0.0}

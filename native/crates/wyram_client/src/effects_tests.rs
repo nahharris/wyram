@@ -1,0 +1,230 @@
+use super::*;
+use serde_json::{Value, json};
+
+fn snapshot(changes: &Value) -> Snapshot {
+    let mut state = json!({"id":"player","x":0.,"y":1.125,"z":0.,"feet":[0.,0.,0.],"velocity":[0.,0.,0.],
+        "radius":0.375,"height":1.375,"eye_height":1.125,"yaw":0.,"pitch":0.,"sequence":1,
+        "epoch":1,"unavailable":false,"grounded":true});
+    for (key, value) in changes.as_object().unwrap() {
+        state[key] = value.clone();
+    }
+    serde_json::from_value(state).unwrap()
+}
+fn moving(speed: f32) -> Snapshot {
+    snapshot(&json!({"velocity":[0., 0., -speed]}))
+}
+fn falling(speed: f32) -> Snapshot {
+    snapshot(&json!({"velocity":[0., -speed, 0.], "grounded":false}))
+}
+/// What the camera does after moving evenly for this long.
+fn settled(speed: f32) -> Feel {
+    let mut effects = Effects::default();
+    let state = moving(speed);
+    for _ in 0..120 {
+        effects.advance(Some(&state), None, true, 1. / 60.);
+    }
+    effects.feel()
+}
+/// How far the eye drops in each frame after an impact.
+fn landing(impact: f32, rate: f32) -> Vec<f32> {
+    let mut effects = Effects::default();
+    effects.advance(Some(&falling(impact)), None, true, 1. / rate);
+    let still = snapshot(&json!({}));
+    let frames = 0..rate as usize;
+    frames
+        .map(|_| {
+            effects.advance(Some(&still), None, true, 1. / rate);
+            effects.feel().dip
+        })
+        .collect()
+}
+fn deepest(drops: &[f32]) -> f32 {
+    drops.iter().copied().fold(0., f32::max)
+}
+
+#[test]
+fn the_view_widens_with_the_real_speed_and_clearly_at_a_run() {
+    for calm in [0., 2., 5.] {
+        assert_eq!(settled(calm).zoom, 1., "{calm}");
+        assert_eq!(settled(calm).back, 1., "{calm}");
+    }
+    let degrees = |speed| settled(speed).field_of_view(70.) - 70.;
+    assert!((8. ..12.).contains(&degrees(10.)), "{}", degrees(10.));
+    let growing: Vec<_> = [5., 7., 10., 15., 20., 25., 30.].map(degrees).to_vec();
+    assert!(growing.is_sorted_by(|a, b| b - a > 0.5), "{growing:?}");
+    assert!(growing[6] < 25.);
+    // Also for a player who likes it wide already.
+    assert!(settled(30.).field_of_view(110.) < 130.);
+    assert!(settled(10.).back > 1.05 && settled(30.).back < 1.5);
+
+    // A run-up builds it up with the speed, and a wall ends it within a moment.
+    let mut effects = Effects::default();
+    let mut before = 1.;
+    for frame in 1..=36 {
+        effects.advance(Some(&moving(frame as f32 / 3.6)), None, true, 1. / 60.);
+        let zoom = effects.feel().zoom;
+        assert!(zoom >= before && zoom - before < 0.02);
+        before = zoom;
+    }
+    assert!(before > 1.1);
+    for _ in 0..30 {
+        effects.advance(Some(&moving(0.)), None, true, 1. / 60.);
+        assert!(before - effects.feel().zoom < 0.05);
+        before = effects.feel().zoom;
+    }
+    assert!(before < 1.02);
+}
+
+#[test]
+fn a_long_fall_counts_as_speed_and_a_jump_does_not() {
+    let after = |speed: f32| {
+        let mut effects = Effects::default();
+        for _ in 0..60 {
+            effects.advance(Some(&falling(speed)), None, true, 1. / 60.);
+        }
+        effects.feel()
+    };
+    assert_eq!(after(10.7).zoom, 1.);
+    assert!(after(25.).zoom > 1.2);
+    assert_eq!(after(10.7).lines, 0.);
+    assert!(after(35.).lines > 0.3);
+}
+
+#[test]
+fn the_view_dips_on_landing_more_for_harder_impacts_and_comes_back() {
+    let [jump, heavy, hardest] = [10.7, 20.8, 40.].map(|impact| landing(impact, 60.));
+    assert!((0.03..0.09).contains(&deepest(&jump)), "{}", deepest(&jump));
+    assert!(deepest(&heavy) > 2. * deepest(&jump));
+    assert!(deepest(&hardest) > 1.5 * deepest(&heavy) && deepest(&hardest) < 0.4);
+    for drops in [&jump, &heavy, &hardest] {
+        let low = drops
+            .iter()
+            .position(|drop| *drop == deepest(drops))
+            .unwrap();
+        // Down in about a tenth of a second, and up again without passing the middle.
+        assert!((3..=9).contains(&low), "{low}");
+        assert!(drops[30] < 0.12 * deepest(drops));
+        assert!(drops.iter().all(|drop| *drop >= 0.));
+        assert!(drops[low..].is_sorted_by(|a, b| a >= b));
+    }
+    // Walking and stepping down a little is no landing.
+    assert_eq!(deepest(&landing(3., 60.)), 0.);
+    // A crouched eye doesn't reach the ground.
+    let mut effects = Effects::default();
+    let low = |grounded: bool| {
+        snapshot(
+            &json!({"velocity":[0., if grounded {0.} else {-40.}, 0.],"grounded":grounded,"eye_height":0.5}),
+        )
+    };
+    effects.advance(Some(&low(false)), None, true, 0.02);
+    for _ in 0..10 {
+        effects.advance(Some(&low(true)), None, true, 0.02);
+        assert!(effects.feel().dip <= 0.2);
+    }
+}
+
+#[test]
+fn effects_are_the_same_at_every_frame_rate() {
+    let [slow, usual, fast] = [30., 60., 240.].map(|rate| landing(25., rate));
+    for tick in 1..15 {
+        let at = |drops: &[f32], per: usize| drops[tick * per - 1];
+        assert!((at(&slow, 1) - at(&usual, 2)).abs() < 1e-4);
+        assert!((at(&slow, 1) - at(&fast, 8)).abs() < 1e-4);
+    }
+    let zoom = |rate: f32| {
+        let mut effects = Effects::default();
+        for _ in 0..(rate * 0.2) as usize {
+            effects.advance(Some(&moving(12.)), None, true, 1. / rate);
+        }
+        effects.feel().zoom
+    };
+    assert!((zoom(30.) - zoom(240.)).abs() < 1e-4);
+}
+
+#[test]
+fn a_run_sways_with_the_strides_and_a_walk_does_not() {
+    let sway = |speed: f32, strides: Option<f32>| {
+        let mut effects = Effects::default();
+        let (mut low, mut high, mut side) = (f32::INFINITY, 0_f32, 0_f32);
+        for frame in 0..240 {
+            let strides = strides.map(|rate| (rate * frame as f32 / 60.).fract());
+            effects.advance(Some(&moving(speed)), strides, true, 1. / 60.);
+            if frame > 60 {
+                low = low.min(effects.feel().bob[0]);
+                high = high.max(effects.feel().bob[0]);
+                side = side.max(effects.feel().bob[1].abs());
+            }
+        }
+        (high - low, side)
+    };
+    assert_eq!(sway(5., Some(5.)), (0., 0.));
+    let (up, side) = sway(10., Some(5.));
+    assert!((0.015..0.05).contains(&up) && (0.008..0.04).contains(&side));
+    // In the air and in a skid the legs make no strides.
+    assert!(sway(10., None).0 < 1e-3);
+    // It goes on evenly where the count of a stride starts over, and once in three strides.
+    let mut effects = Effects::default();
+    let mut places = vec![];
+    for frame in 0..360 {
+        effects.advance(
+            Some(&moving(10.)),
+            Some((frame as f32 / 30.).fract()),
+            true,
+            1. / 60.,
+        );
+        places.push(effects.feel().bob);
+    }
+    for (frame, place) in places.iter().enumerate().skip(200) {
+        let [here, before] = [place, &places[frame - 1]];
+        assert!((here[0] - before[0]).abs() < 0.005 && (here[1] - before[1]).abs() < 0.005);
+        assert!((here[1] - places[frame - 90][1]).abs() < 1e-4);
+        assert!((here[1] + places[frame - 45][1]).abs() < 1e-4);
+    }
+}
+
+#[test]
+fn lines_appear_only_well_above_a_run_and_stay_faint() {
+    assert_eq!(settled(10.).lines, 0.);
+    assert_eq!(settled(12.).lines, 0.);
+    let [some, more] = [18., 28.].map(|speed| settled(speed).lines);
+    assert!(some > 0. && more > some && more <= 1.);
+}
+
+#[test]
+fn one_setting_turns_everything_off_and_a_teleport_starts_over() {
+    let still = snapshot(&json!({}));
+    let mut effects = Effects::default();
+    for state in [&moving(30.), &falling(40.), &still, &still] {
+        effects.advance(Some(state), Some(0.3), false, 0.02);
+        assert_eq!(effects.feel(), Feel::default());
+    }
+    // Turning it on in the middle of a fall starts with that fall.
+    for state in [&moving(30.), &falling(40.), &still] {
+        effects.advance(Some(state), Some(0.3), true, 0.02);
+    }
+    assert_ne!(effects.feel(), Feel::default());
+    let elsewhere = snapshot(&json!({"epoch":2}));
+    effects.advance(Some(&elsewhere), None, true, 0.02);
+    assert_eq!(effects.feel(), Feel::default());
+    // Ground that could not be read is no landing.
+    effects.advance(
+        Some(&snapshot(
+            &json!({"epoch":2,"velocity":[0.,-40.,0.],"grounded":false}),
+        )),
+        None,
+        true,
+        0.02,
+    );
+    effects.advance(
+        Some(&snapshot(
+            &json!({"epoch":2,"unavailable":true,"grounded":false}),
+        )),
+        None,
+        true,
+        0.02,
+    );
+    effects.advance(Some(&elsewhere), None, true, 0.02);
+    assert_eq!(effects.feel().dip, 0.);
+    effects.advance(None, None, true, 0.02);
+    assert_eq!(effects.feel(), Feel::default());
+}

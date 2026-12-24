@@ -135,6 +135,7 @@ fn feet_on_the_ground_do_not_slide_in_any_direction() {
             ("walk", 5.),
             ("run", 6.5),
             ("run", 9.),
+            ("run", 16.),
             ("sneak", 2.),
         ] {
             for turn in 0..8 {
@@ -192,6 +193,37 @@ fn a_walk_always_has_a_foot_on_the_ground_and_a_run_leaps_between_flat_steps() {
                 "{mode}: {flat} of {contact} steps are flat"
             );
         }
+    }
+}
+
+/// How often one foot comes down in a second, the part of the time with both in the air, and
+/// how far the body leans at most.
+fn steps(rig: &Rig, speed: f32) -> (f32, f32, f32) {
+    let mut state = moving("run", FORWARD * speed);
+    let mut actor = Actor::new(rig);
+    let (mut landings, mut airborne, mut standing, mut lean) = (0, 0, true, 0_f32);
+    for _ in 0..1000 {
+        let vertices = actor.frame(&mut state);
+        airborne += usize::from(low(&vertices) > 0.1 * PIXEL);
+        let stands = low(part(rig, FEET[0], &vertices)) < 0.1 * PIXEL;
+        landings += usize::from(stands && !standing);
+        let torso = down(part(rig, "torso", &vertices));
+        lean = lean.max(torso.angle_between(Vec3::NEG_Y));
+        standing = stands;
+    }
+    (
+        landings as f32 / (1000. * FRAME),
+        airborne as f32 / 1000.,
+        lean,
+    )
+}
+#[test]
+fn beyond_a_full_run_the_leaps_grow_and_the_legs_do_not_spin() {
+    for rig in &dwarves() {
+        let [run, fast, fastest] = [10., 15., 25.].map(|speed| steps(rig, speed));
+        assert!(fast.0 < 1.15 * run.0 && fastest.0 < 1.3 * run.0);
+        assert!(fast.1 > run.1 && fastest.1 > fast.1);
+        assert!(fast.2 > run.2 + 0.04 && fastest.2 > fast.2 + 0.03 && fastest.2 < 0.6);
     }
 }
 

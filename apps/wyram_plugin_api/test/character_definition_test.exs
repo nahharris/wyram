@@ -1,7 +1,7 @@
 defmodule Wyram.Character.DefinitionTest do
   use ExUnit.Case, async: true
 
-  alias Wyram.Ability.{Crawl, Fly, Hang, Jump, Roll, Slide, Sneak, Walk, WallSlide}
+  alias Wyram.Ability.{Crawl, Fly, Hang, Jump, Land, Roll, Slide, Sneak, Walk, WallSlide}
   alias Wyram.Character.{Body, Definition, Input, State, Step}
 
   test "a game that declares no creatures gets the standard one, which can't fly" do
@@ -9,7 +9,7 @@ defmodule Wyram.Character.DefinitionTest do
     assert Definition.validate(player) == :ok
 
     assert Enum.sort(Enum.map(player.abilities, & &1.__struct__)) ==
-             [Crawl, Hang, Jump, Roll, Slide, Sneak, Walk, WallSlide]
+             [Crawl, Hang, Jump, Land, Roll, Slide, Sneak, Walk, WallSlide]
 
     assert %Walk{walk_speed: 5.0, run_speed: 9.0} = ability(player, Walk)
     assert %Jump{height: 1.6} = ability(player, Jump)
@@ -25,6 +25,9 @@ defmodule Wyram.Character.DefinitionTest do
           {%Walk{}, air_acceleration: ["fast"], landing_duration: [0.3]},
           {%Jump{}, height: [0, -1, nil, "high", 51], hop: [0, 1.1]},
           {%Jump{}, late: [-0.1, 0.6], early: [-0.1, 0.6]},
+          {%Land{}, heavy: [0, 40.0, "hard"], hardest: [20.5, 101], early: [-0.1, 0.6]},
+          {%Land{}, kept: [-0.1, 1.1, 0.1], kept_least: [-0.1, 0.7], heavy_duration: [0, 4]},
+          {%Land{}, duration: [0, 4], rolling_speed: [0]},
           {%Sneak{}, speed: [0]},
           {%Crawl{}, speed: [0]},
           {%Hang{}, reach: [0, 8.1, "high"], arms: [0.4, 2.1], grip: [0.2, 1.6]},

@@ -1,11 +1,15 @@
 defmodule Wyram.Playground.Courses.Platforms do
   @moduledoc """
-  A stair of one-block steps with a wooden platform at each drop height. Step off its
-  right side to fall to the ground. The start on a platform is named after its height.
+  A stair of one-block steps with a wooden platform at each drop height. A platform is wide
+  enough for a run-up. Step or run off its right side to fall to the ground: lightly from 3
+  blocks, heavily or into a roll from 6 and more. The start on a platform is named after its
+  height.
   """
   alias Wyram.Playground.Course
 
   @heights [3, 6, 9, 12, 18, 24]
+  @stair 0..2
+  @platform 0..8
 
   def course do
     {steps, _} =
@@ -25,7 +29,9 @@ defmodule Wyram.Playground.Courses.Platforms do
   end
 
   defp step({height, zs}) do
-    top = if height in @heights, do: "wyram:wood", else: "wyram:stone"
-    [{0..2, 0..(height - 1), zs, "wyram:stone"}, {0..2, (height - 1)..(height - 1), zs, top}]
+    {xs, top} =
+      if height in @heights, do: {@platform, "wyram:wood"}, else: {@stair, "wyram:stone"}
+
+    [{xs, 0..(height - 1), zs, "wyram:stone"}, {xs, (height - 1)..(height - 1), zs, top}]
   end
 end

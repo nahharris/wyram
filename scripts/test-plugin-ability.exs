@@ -29,9 +29,11 @@ end
 true = Enum.any?(1..40, &steer.(&1, false).grounded)
 hanging = Enum.find(Stream.map(41..80, &steer.(&1, true)), &(&1.action != nil))
 true = hanging != nil
-crawled = steer.(81, true)
+
+# The body is 0.6 blocks tall, and the ceiling is two blocks above the ground. How many steps a wait
+# covers depends on the computer.
+up? = &(abs(Enum.at(&1.feet, 1) - (ground + 2.4)) < 0.001)
+crawled = Enum.find(Stream.map(81..120, &steer.(&1, true)), &(&1.action == nil or up?.(&1)))
 true = crawled.action.kind == :cling
 true = hd(crawled.feet) > hd(hanging.feet)
-# The body is 0.6 blocks tall, and the ceiling is two blocks above the ground.
-true = abs(Enum.at(crawled.feet, 1) - (ground + 2.4)) < 0.001
 IO.puts("Packaged plugin ability passed in the engine")

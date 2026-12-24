@@ -4,6 +4,7 @@ use crate::pixel;
 use winit::window::Window;
 
 /// One drawn interface, ready for the GPU.
+#[derive(Default)]
 pub struct Frame {
     shapes: Vec<egui::ClippedPrimitive>,
     textures: egui::TexturesDelta,
