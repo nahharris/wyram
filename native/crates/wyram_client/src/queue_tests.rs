@@ -21,6 +21,7 @@ fn input(sequence: u64, presses: &Presses) -> ClientPacket {
             flight_request: presses.flight,
             hook_request: presses.hook,
             hook: held(sequence),
+            reeling: held(sequence),
             sneaking: false,
             crawling: false,
             rolling: false,
@@ -87,6 +88,7 @@ fn every_order_of_packets_keeps_the_presses_and_the_edits() {
                     assert!(sequence > last.0);
                     // A key that was let go is not held in the packet that arrives.
                     assert_eq!(intent.hook, held(sequence));
+                    assert_eq!(intent.reeling, held(sequence));
                     let (jump, flight) = (intent.jump_request, intent.flight_request);
                     last = (sequence, [jump, flight, intent.hook_request]);
                 }

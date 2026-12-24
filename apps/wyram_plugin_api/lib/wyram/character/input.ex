@@ -21,6 +21,7 @@ defmodule Wyram.Character.Input do
             flight_request: 0,
             hook_request: 0,
             hook: false,
+            reeling: false,
             sneaking: false,
             crawling: false,
             rolling: false,
@@ -40,6 +41,7 @@ defmodule Wyram.Character.Input do
           flight_request: non_neg_integer(),
           hook_request: non_neg_integer(),
           hook: boolean(),
+          reeling: boolean(),
           sneaking: boolean(),
           crawling: boolean(),
           rolling: boolean(),
@@ -130,6 +132,7 @@ defmodule Wyram.Character.Input do
          flight_request: flights,
          hook_request: hooks,
          hook: Map.get(packet, "hook", false),
+         reeling: Map.get(packet, "reeling", false),
          sneaking: Map.get(packet, "sneaking", false),
          crawling: Map.get(packet, "crawling", false),
          rolling: Map.get(packet, "rolling", false),
@@ -150,7 +153,7 @@ defmodule Wyram.Character.Input do
   defp valid_flags?(packet),
     do:
       Enum.all?(
-        ["hook", "sneaking", "crawling", "rolling", "cancel_actions"],
+        ["hook", "reeling", "sneaking", "crawling", "rolling", "cancel_actions"],
         &is_boolean(Map.get(packet, &1, false))
       )
 end

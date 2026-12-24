@@ -141,6 +141,12 @@ measures length and energy after each step of real swings against a stated
 tolerance. `Swing.swinging` and `Swing.pumping` say what an error of that size
 in each step can add up to.
 
+[Reel](lean/Reel.lean) covers `take/3`, `wind/4` and `spun/4`, which decide how a rope
+is reeled in, on the floats of the game. A reel does work, so a swing gains
+energy. `Swing.work` and `Swing.reeling` bound it: apart from the lift, all the
+reeling together never brings a creature above the energy of `spin` on its
+longest rope, unless it had more before.
+
 [Hold](lean/Hold.lean) is about `Hook.arrive/1`, the last word on where a step on the
 rope ends, whatever moved the creature. It covers the floats of the game.
 
@@ -217,16 +223,18 @@ part before the dash names the module.
 [Press](tla/Press.tla) follows one jump key through the hook and the jump, which
 both read it in each step. The player, the terrain and the other abilities may do
 anything. One press must never both jump and let go of the rope, also when
-it waits for the ground. The times are 5 steps of 20 ms, as in the game, and
+it waits for the ground. A reel can lift the creature off the ground at any time. The times are 5 steps of 20 ms, as in the game, and
 the model ends after three presses. It checks safety only.
 
 [Shots](tla/Shots.tla) follows the hook's key from the keyboard over the packets to
 the hook. A newer packet replaces one that waits, so a step can see several
-presses, or a quick press that is already over. An observer notes which press
-the hook that is out came from, and how long the last press was held.
-[The Lean proof](lean/Shots.lean) covers the same decisions in the code, for any number
-of presses in one step. The model ends after four presses. Its hold takes 3
-steps and that of the game 13, which has the same cases.
+presses, or a quick press that is already over. A menu can take the key, and packets
+can stay away. An observer notes what became of the last press, how many hooks
+it threw, and whether its player had let go of the key by then. The model assumes
+that a step sees each menu: nobody opens one, closes it and presses a key within
+20 ms. It ends after four presses. Its hold takes 3 steps and that of the game 13,
+which has the same cases. [The Lean proof](lean/Shots.lean) covers the same decisions
+in the code, for any number of presses in one step.
 
 ### Executable evidence
 

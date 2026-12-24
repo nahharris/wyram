@@ -27,20 +27,21 @@ theorem ground_standing {turn creature a c feet before reach r : Term} {y : Rat}
   simp only [Elixir.Wyram.Ability.Edge.«ground/4», hc, both, Except.pure_eq_ok] at h
   exact (Except.ok.inj h).symm
 
-/-- `Edge.ground/4` in the air, unless the ground threw the creature up: the height stays, or it is
+/-- `Edge.ground/4` in the air, unless the ground threw the creature up or a rope carries it: the height stays, or it is
 no more than the reach below the feet. -/
 theorem ground_air {turn creature a c feet before reach r : Term} {y b R : Rat}
     (hc : Has turn "creature" creature) (hg : Has creature "grounded" (.atom "false"))
     (hp : Has creature "position" (.tuple ⟨[a, feet, c]⟩)) (ny : Num feet y) (sy : Sane y)
     (nb : Num before b) (nR : Num reach R) (sR : 0 ≤ R ∧ R ≤ 8)
     (calm : Elixir.Wyram.Ability.Edge.«thrown?/1» turn = .ok (.atom "false"))
+    (loose : Elixir.Wyram.Ability.Edge.«roped?/1» turn = .ok (.atom "false"))
     (h : Elixir.Wyram.Ability.Edge.«ground/4» turn before reach (.atom "false") = .ok r) :
     ∃ s, Num r s ∧ (s = b ∨ s ≤ y - R + slack) := by
   have both := hg.cons hp
   unfold Has at hc hp
   unfold Sane at sy
   have away := no_nil nb
-  simp only [Elixir.Wyram.Ability.Edge.«ground/4», hc, hp, both, calm, away, false_member,
+  simp only [Elixir.Wyram.Ability.Edge.«ground/4», hc, hp, both, calm, loose, away, false_member,
     guard_true, Except.orElse_false, Except.pure_eq_ok, Except.ok_bind] at h
   obtain ⟨low, hlow, h⟩ := peel h
   obtain ⟨low, nl, rl⟩ := sub_near ny nR hlow (by grind) (by grind)

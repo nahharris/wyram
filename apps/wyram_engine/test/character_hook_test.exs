@@ -18,6 +18,9 @@ defmodule Wyram.Engine.CharacterHookTest do
   # The next press lets go when it finds nothing to hold on to, as in the sky.
   @sky 1.5
   @release %{@idle | hook_request: 2, pitch: @sky}
+  # The second press, while the key is down and when it is up. A tap can be over before its packet comes.
+  @press %{@idle | hook_request: 2, hook: true}
+  @again %{@idle | hook_request: 2}
 
   describe "a press of the key" do
     test "shoots a hook that flies to the block the character looks at and holds on there" do
@@ -84,7 +87,7 @@ defmodule Wyram.Engine.CharacterHookTest do
                creature() |> run(@shoot, behind_grass, 60) |> rope()
     end
 
-    test "that comes again shoots at the next surface at once, on its way and when it holds" do
+    test "that is a quick tap shoots at the next surface at once, from a hook on its way or on a block" do
       for steps <- [3, 40], {yaw, side} <- [{0.0, 2}, {:math.pi() / 2, 0}] do
         room = room()
         shot = run(creature(), @shoot, room, steps)
@@ -147,51 +150,145 @@ defmodule Wyram.Engine.CharacterHookTest do
       end
     end
 
-    test "that is held lets go, also of the hook it shot, wherever the creature looks" do
-      shot = run(creature(), @shoot, wall(20), 40)
+    test "that finds a hook out lets go of it at once, and throws the next one when the key is up" do
+      # It doesn't matter whether the old hook flies or holds, nor how long the tap takes.
+      for steps <- [3, 40], down <- [1, 2, 12] do
+        shot = run(creature(), @shoot, room(), steps)
+        waiting = trace(shot, @press, room(), down)
 
-      for pitch <- [0.0, @sky] do
-        held = %{@idle | hook_request: 2, hook: true, pitch: pitch}
-        ropes = shot |> trace(held, wall(20), 60) |> Enum.map(&rope(&1).state)
-        out = if pitch == 0.0, do: :flying, else: :ready
-        # A quarter of a second is the step of the press and 12 or 13 more.
-        assert Enum.take(ropes, 12) == List.duplicate(out, 12)
-        assert Enum.all?(Enum.drop(ropes, 13), &(&1 == :ready))
+        for body <- waiting do
+          assert %{state: :waiting, place: {_, _, _} = place, range: 32.0} = rope(body)
+          assert distance(place, {0.5, 1.62, -20.0}) < 1.0e-9
+        end
 
-        # The next press shoots again, held or not.
-        free = run(shot, held, wall(20), 60)
+        [first | _] = ropes = waiting |> List.last() |> trace(@again, room(), 40)
+        assert %{state: :flying, hook: {0.5, 1.62, z}} = rope(first)
+        assert_in_delta z, 0.5 - 60.0 * 0.02, 1.0e-9
+        assert %{state: :attached} = rope(List.last(ropes))
+      end
+    end
 
+    test "that is held throws nothing, not while the key is down and not after" do
+      for steps <- [3, 40], pitch <- [0.0, @sky] do
+        shot = run(creature(), @shoot, wall(20), steps)
+        held = trace(shot, %{@press | pitch: pitch}, wall(20), 60)
+        # A quarter of a second is the step of the press and 12 more.
+        assert Enum.map(held, &rope(&1).state) ==
+                 List.duplicate(:waiting, 13) ++ List.duplicate(:ready, 47)
+
+        # Neither does the end of the hold, however long it was.
+        for long <- [14, 60], look <- [0.0, @sky] do
+          up = held |> Enum.at(long - 1) |> trace(%{@again | pitch: look}, wall(20), 40)
+          assert Enum.all?(up, &(rope(&1).state == :ready))
+        end
+
+        # The next press throws at once, held or not, and a hold keeps that hook.
         for hook <- [true, false] do
-          again = %{@idle | hook_request: 3, hook: hook}
-          assert %{state: :attached} = free |> run(again, wall(20), 60) |> rope()
+          next = %{@idle | hook_request: 3, hook: hook}
+          [first | _] = ropes = held |> List.last() |> trace(next, wall(20), 60)
+          assert %{state: :flying} = rope(first)
+          assert %{state: :attached} = rope(List.last(ropes))
         end
       end
 
-      # The setting says how long that takes.
+      # The setting says how long a hold is.
       slow = run(creature([%Hook{hold: 0.6}, %Walk{}]), @shoot, wall(20), 40)
-      held = %{@idle | hook_request: 2, hook: true}
-      assert %{state: :attached} = slow |> run(held, wall(20), 28) |> rope()
-      assert %{state: :ready} = slow |> run(held, wall(20), 32) |> rope()
+
+      for {down, state} <- [{28, :flying}, {32, :ready}] do
+        up = slow |> run(@press, wall(20), down) |> run(@again, wall(20), 1)
+        assert rope(up).state == state
+      end
     end
 
-    test "that is held too long keeps a hook that was shot without a rope out" do
+    test "goes for the place that the look met at the press, wherever the creature is by then" do
+      shot = run(creature(), @shoot, room(), 40)
+      # It looks north at the press. Then it turns to the east or the sky, and walks aside.
+      for turned <- [%{yaw: 1.2}, %{pitch: @sky}, %{yaw: 1.2, forward: 1.0}, %{right: 1.0}] do
+        moved = shot |> run(@press, room(), 1) |> run(Map.merge(@press, turned), room(), 11)
+        {x, y, z} = moved.position
+        [first | _] = ropes = trace(moved, Map.merge(@again, turned), room(), 40)
+        # It leaves the eyes where they are now.
+        assert %{state: :flying, hook: hook} = rope(first)
+        assert_in_delta distance(hook, {x, y + 1.62, z}), 60.0 * 0.02, 1.0e-9
+        assert %{state: :attached, hook: hook} = rope(List.last(ropes))
+        assert distance(hook, {0.5, 1.62, -20.0}) < 1.0e-6
+      end
+    end
+
+    test "that met nothing throws nothing, whatever the look finds later" do
+      shot = run(creature(), @shoot, room(), 40)
+      sky = run(shot, %{@press | pitch: @sky}, room(), 1)
+      later = trace(sky, @press, room(), 5)
+      assert Enum.all?([sky | later], &(rope(&1) == %{state: :waiting, range: 32.0}))
+      up = later |> List.last() |> trace(@again, room(), 40)
+      assert Enum.all?(up, &(rope(&1).state == :ready))
+    end
+
+    test "that a menu, lost packets or a teleport interrupts throws nothing" do
+      ready = &assert Enum.all?(&1, fn body -> rope(body).state == :ready end)
+
+      for steps <- [3, 40] do
+        shot = run(creature(), @shoot, wall(20), steps)
+        waiting = run(shot, @press, wall(20), 5)
+        assert %{state: :waiting, place: {_, _, _}} = rope(waiting)
+
+        # A menu and lost packets release all input, which looks like a key that is up. Then the packets
+        # come again, with the key up or still down. A press that comes with the menu only lets go.
+        for start <- [waiting, shot], input <- [@again, @press] do
+          released = trace(start, Input.release(@press), wall(20), 10)
+          ready.(released)
+          ready.(trace(List.last(released), input, wall(20), 40))
+        end
+
+        moved = State.teleport(waiting, {2.5, 0.0, 0.5}, {0.0, 0.0}, 1)
+        ready.(trace(moved, @idle, wall(20), 40))
+      end
+    end
+
+    test "that is held keeps a hook that was shot without one out" do
       long = %{@shoot | hook: true}
       assert %{state: :attached} = creature() |> run(long, wall(20), 200) |> rope()
-
-      # The same for a second press while the first hook still flies.
-      flying = run(creature(), @shoot, wall(20), 3)
-      again = %{@idle | hook_request: 2, hook: true}
-      assert %{state: :attached} = flying |> run(again, wall(20), 200) |> rope()
-
-      # And for one that ends just in time.
-      shot = run(creature(), @shoot, wall(20), 40)
-      nearly = run(shot, again, wall(20), 11)
-      assert %{state: :attached} = nearly |> run(%{again | hook: false}, wall(20), 60) |> rope()
 
       # A key that is still down from the first shot doesn't count for the next press.
       tapped = run(creature(), long, wall(20), 60)
       once = run(tapped, %{long | hook: false}, wall(20), 60)
-      assert %{state: :attached} = once |> run(%{again | hook: false}, wall(20), 60) |> rope()
+      assert %{state: :attached} = once |> run(@again, wall(20), 60) |> rope()
+    end
+
+    test "does the same with others in one step as after them" do
+      for start <- [creature(), run(creature(), @shoot, wall(20), 40)],
+          pitch <- [0.0, @sky],
+          count <- 1..4,
+          hook <- [true, false] do
+        # Only the last press can still be held.
+        press = &%{@idle | hook_request: presses(start) + &1, pitch: pitch, hook: &2}
+        together = run(start, press.(count, hook), wall(20), 1)
+        one = fn i, body -> run(body, press.(i, hook and i == count), wall(20), 1) end
+        apart = Enum.reduce(1..count, start, one)
+        assert {count, hook, rope(together)} == {count, hook, rope(apart)}
+
+        # The key goes up at once, or after a hold.
+        for down <- [1, 30] do
+          [late, early] =
+            for body <- [together, apart] do
+              held = run(body, press.(count, hook), wall(20), down)
+              held |> run(press.(count, false), wall(20), 60) |> rope()
+            end
+
+          assert late == early
+        end
+      end
+
+      # A press can also come together with the end of the one before.
+      waiting = creature() |> run(@shoot, wall(20), 40) |> run(@press, wall(20), 5)
+      third = %{@idle | hook_request: 3}
+
+      for {input, state} <- [
+            {%{third | hook: true}, :waiting},
+            {third, :flying},
+            {%{third | pitch: @sky}, :ready}
+          ],
+          do: assert((waiting |> run(input, wall(20), 1) |> rope()).state == state)
     end
 
     test "is seen by each step once, however the packets come" do

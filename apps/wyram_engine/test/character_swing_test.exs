@@ -236,11 +236,14 @@ defmodule Wyram.Engine.CharacterSwingTest do
       assert again |> Enum.map(&elem(&1.position, 2)) |> Enum.min() < -14.0
     end
 
-    test "with a long press leaves no hook, wherever the creature looks" do
+    test "at the press, also when that becomes a hold, and then leaves no hook" do
       swinging = hanging(8.0, @down, {0.0, 0.0, -14.0})
+      {x, y, z} = swinging.velocity
 
       for look <- [@idle, toward(swinging, {0.5, 4.0, 0.5})] do
         steps = trace(swinging, %{look | hook_request: 2, hook: true}, open(), 30)
+        assert close?(hd(steps).velocity, {x, y - @gravity * 0.02, z})
+        assert Enum.all?(steps, &(rope(&1).state in [:waiting, :ready] and &1.mode != :swing))
         assert rope(List.last(steps)).state == :ready
         assert Enum.at(steps, 10) |> sideways() > 8.0
       end

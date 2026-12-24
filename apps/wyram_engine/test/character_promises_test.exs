@@ -282,7 +282,9 @@ defmodule Wyram.Engine.CharacterPromisesTest do
           rolling: Enum.random([true | List.duplicate(false, 9)]),
           cancel_actions: Enum.random([true | List.duplicate(false, 19)]),
           flight_request: last.flight_request + Enum.random([1 | List.duplicate(0, 14)]),
-          hook_request: last.hook_request + Enum.random([1 | List.duplicate(0, 4)])
+          hook_request: last.hook_request + Enum.random([1 | List.duplicate(0, 4)]),
+          hook: Enum.random([true | List.duplicate(false, 4)]),
+          reeling: Enum.random([true, false])
       }
 
       {List.duplicate(next, Enum.random(1..25)), next}

@@ -21,13 +21,24 @@ defmodule Wyram.Ability.Rope do
 
   When a rope gets tight in a fall, `turned` is the part of the speed along the rope that it turns
   sideways. The rest is lost, and so is all of it below 3 blocks per second sideways, evenly less.
+
+  ## Reeling
+
+  A rope that gets shorter pulls its creature along. Set a negative `rate` and the shorter `length`. The
+  creature then comes closer by just as much, and gets faster around the center as a skater does who
+  pulls in the arms: half the length, twice the speed. That is the work of the reel, and the only way in
+  which a rope adds energy, along with the lift itself.
+
+  Close to the center this would become a whirl. So a reel never makes a creature turn faster than
+  `spin` radians per second. One that turns faster already goes on turning as it does, and so gets
+  slower as the rope gets shorter; see `spun/4`. `take/3` and `wind/4` say how a rope is reeled in.
   """
   @enforce_keys [:center, :length, :gravity, :dt]
-  defstruct [:center, :length, :gravity, :dt, rate: 0.0, turned: 0.0]
+  defstruct [:center, :length, :gravity, :dt, rate: 0.0, turned: 0.0, spin: 4.0]
 
   @typedoc """
   A rope in one step. `length` is the one at the end of the step, and `rate` how fast it got longer, in
-  blocks per second.
+  blocks per second. It is negative for a rope that gets shorter.
   """
   @type t :: %__MODULE__{
           center: vector(),
@@ -35,7 +46,8 @@ defmodule Wyram.Ability.Rope do
           gravity: number(),
           dt: number(),
           rate: number(),
-          turned: number()
+          turned: number(),
+          spin: number()
         }
   @type vector :: {number(), number(), number()}
   @typedoc """
@@ -57,6 +69,30 @@ defmodule Wyram.Ability.Rope do
   """
   @spec pay(number(), number(), number()) :: number()
   def pay(length, change, most), do: min(length + change, max(length, most))
+
+  @doc """
+  The length of a rope after `change` blocks less of it. It never gets shorter than `least`, or than it
+  was if that is less.
+  """
+  @spec take(number(), number(), number()) :: number()
+  def take(length, change, least),
+    do: (length - change) |> max(min(length, least)) |> min(length)
+
+  @doc """
+  How fast a reel turns after a step that can change its speed by `change`. It goes toward the `wanted`
+  speed, and is never above `most`.
+  """
+  @spec wind(number(), number(), number(), number()) :: number()
+  def wind(speed, wanted, change, most),
+    do: (speed + change) |> min(wanted) |> max(speed - change) |> min(most)
+
+  @doc """
+  The speed around the center after a reel made the rope shorter. It grows as the rope shrinks, until the
+  creature turns `spin` radians per second. One that turned faster before goes on turning that fast.
+  """
+  @spec spun(number(), number(), number(), number()) :: number()
+  def spun(speed, length, shorter, spin),
+    do: min(speed * length / shorter, max(spin * shorter, speed * shorter / length))
 
   @doc "Whether a rope of this length lets its creature be this far from the center."
   @spec reaches?(number(), number()) :: boolean()
@@ -85,6 +121,24 @@ defmodule Wyram.Ability.Rope do
     end
   end
 
+  @doc "The part of a vector that goes to the center or away from it."
+  @spec toward(t(), vector(), vector()) :: vector()
+  def toward(rope, place, vector) do
+    out = out(rope, place)
+    scale(out, dot(vector, out))
+  end
+
+  @doc """
+  The velocity after a reel that gets slower by `change` holds the creature back. A creature that comes to
+  the center no faster than the rope gets shorter keeps all of its velocity.
+  """
+  @spec brake(t(), vector(), vector(), number()) :: vector()
+  def brake(rope, place, velocity, change) do
+    out = out(rope, place)
+    faster = rope.rate - dot(velocity, out)
+    if faster > 0, do: add(velocity, scale(out, min(change, faster))), else: velocity
+  end
+
   @doc """
   The velocity after a push. It makes a creature no faster than the square of a speed in `most`, unless
   the creature was faster already. Then it only turns it.
@@ -111,9 +165,30 @@ defmodule Wyram.Ability.Rope do
       energy = energy(velocity, height, rope.gravity)
       %{place: free, velocity: fall(rope, velocity), energy: energy, held: false}
     else
-      rope |> held(from, caught(rope, out(rope, from), velocity)) |> Map.put(:held, true)
+      rope |> pulled(from, caught(rope, out(rope, from), velocity)) |> Map.put(:held, true)
     end
   end
+
+  # A reel first pulls the creature straight in, which turns it faster. The rest of the step is a swing
+  # on the shorter rope, with exactly the energy that it has then.
+  defp pulled(%{rate: rate, length: length} = rope, from, velocity) when rate < 0 do
+    {out, far} = {out(rope, from), distance(from, rope.center)}
+
+    if far > length do
+      around = add(velocity, scale(out, -dot(velocity, out)))
+      speed = :math.sqrt(square(around))
+      part = if speed > @near, do: spun(speed, far, length, rope.spin) / speed, else: 1.0
+      start = add(rope.center, scale(out, length))
+      swing = held(%{rope | rate: 0.0}, start, scale(around, part))
+      velocity = add(swing.velocity, scale(out(rope, swing.place), rate))
+      energy = energy(velocity, elem(swing.place, 1), rope.gravity)
+      %{swing | velocity: velocity, energy: energy}
+    else
+      held(rope, from, velocity)
+    end
+  end
+
+  defp pulled(rope, from, velocity), do: held(rope, from, velocity)
 
   defp held(rope, {_, height, _} = from, velocity) do
     aim = fly(rope, from, velocity)
@@ -149,16 +224,18 @@ defmodule Wyram.Ability.Rope do
   # What a rope that gets tight does to the speed away from the center.
   defp caught(rope, out, velocity) do
     away = dot(velocity, out)
-    excess = away - rope.rate
+    # A reel only pulls. What it adds is no fall that could turn sideways.
+    given = max(rope.rate, 0.0)
+    excess = away - given
     along = add(velocity, scale(out, -away))
     aside = :math.sqrt(square(along))
 
     if excess <= 0 or aside * aside <= @still do
-      add(along, scale(out, min(away, rope.rate)))
+      add(along, scale(out, min(away, given)))
     else
       turned = rope.turned * min(1.0, aside / @aside) * excess
       faster = :math.sqrt(aside * aside + turned * turned) / aside
-      add(scale(along, faster), scale(out, rope.rate))
+      add(scale(along, faster), scale(out, given))
     end
   end
 

@@ -438,6 +438,60 @@ defmodule Wyram.Poses do
     }
   end
 
+  # Pulled by the rope: the right arm is stretched to the hook and the body follows it in one line, with
+  # the legs together. The left hand works the reel at the belt. The part says where the hook is, as for
+  # a swing.
+  defpose Reel do
+    %{
+      touching: :nothing,
+      blend: 0.1,
+      frames: [
+        {0.0,
+         %{
+           root: -56,
+           torso: -4,
+           head: 26,
+           left_arm: {8, 14},
+           left_lower_arm: 96,
+           right_arm: {206, 4},
+           right_lower_arm: 2,
+           left_leg: {30, 3},
+           left_lower_leg: -26,
+           right_leg: {18, 3},
+           right_lower_leg: -34
+         }},
+        {0.5,
+         %{
+           root: 2,
+           torso: 0,
+           head: 14,
+           left_arm: {12, 14},
+           left_lower_arm: 98,
+           right_arm: {178, 4},
+           right_lower_arm: 2,
+           left_leg: {10, 3},
+           left_lower_leg: -26,
+           right_leg: {0, 3},
+           right_lower_leg: -14
+         }},
+        {1.0,
+         %{
+           root: 66,
+           torso: 4,
+           head: -44,
+           left_arm: {16, 14},
+           left_lower_arm: 98,
+           right_arm: {160, 4},
+           right_lower_arm: 2,
+           left_leg: {-6, 3},
+           left_lower_leg: -12,
+           right_leg: {-16, 3},
+           right_lower_leg: -26
+         }}
+      ]
+    }
+  end
+
   # Braking hard: the body leans back, one heel digs in ahead and the arms fly forward.
   defpose Skid do
     %{

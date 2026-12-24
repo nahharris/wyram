@@ -16,7 +16,8 @@ defmodule Wyram.Ability.Hang do
   a jump, or higher up by a `Wyram.Ability.Scramble`. Nothing the creature does here takes it higher,
   so leaping between two walls is no way up. One that something else carried higher than that, such as
   a flight, can grab the edges it falls past. A bounce off the ground takes the hands further: to
-  whatever they touch at its highest point.
+  whatever they touch at its highest point. So does a rope, while it carries the creature and when that
+  lets go of it on the way up.
 
   ## Out of a liquid
 
@@ -71,7 +72,7 @@ defmodule Wyram.Ability.Hang do
       afloat: false,
       wet: false,
       high: false,
-      # Whether the creature still rises from a bounce.
+      # Whether the creature still rises from a bounce or a rope.
       bounced: false,
       left: nil,
       speed: {0.0, 0.0},
@@ -263,7 +264,7 @@ defmodule Wyram.Ability.Hang do
   defp bounced?(%{creature: %{velocity: {_, up, _}, body: body}} = turn),
     do:
       up > 0 and body.gravity > 0 and
-        (Edge.thrown?(turn) or (turn.state.bounced and turn.action == nil))
+        (Edge.thrown?(turn) or Edge.roped?(turn) or (turn.state.bounced and turn.action == nil))
 
   defp left(%{creature: %{grounded: true}}), do: nil
   defp left(%{state: state}), do: state.left

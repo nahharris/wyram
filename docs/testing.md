@@ -42,7 +42,7 @@ mise exec -- cargo test --manifest-path native/Cargo.toml -p wyram_client -- --i
 
 All pictures are taken from the same spot, so they can be compared one by one. `speeds.png` shows all speeds together.
 
-`draw_a_grappling_hook` draws into the same folder: the hint where a hook would hold, a hook in flight, a slack and a tight rope, and a look away from them, each in first and third person. These pictures also show the crosshair and the hotbar.
+`draw_a_grappling_hook` draws into the same folder: the hint where a hook would hold, a hook in flight, a slack and a tight rope, a look away from them, and the hint while F is down, each in first and third person. These pictures also show the crosshair and the hotbar.
 
 To look at the poses of a plugin, name it as for `pack-plugin.ps1`:
 
@@ -52,7 +52,7 @@ mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/draw-po
 
 This packs the plugin and draws every model with every pose into `.tools/poses/<name>`, next to the standard animations. A pose that plays once starts from standing, and a loop goes around once. A pose whose whole body follows the look is also drawn looking up and down. `-straight` pictures show the same body without elbows, knees and ankles. Creatures of any size are drawn equally large. `WYRAM_POSE_MODELS` names the exported file if you draw by hand.
 
-For Wyram it also draws the moves in `scripts/export-moves.exs` at real blocks, from what the engine reports while the player walks to a side, turns, jumps, lands, slides, rolls, crawls, hangs, goes over an edge, and bounces off a floor and a wall. These pictures have `-move-` in their name and show the side, the back and a view from above. Moves whose name begins with `water-` go into, through and out of water. Moves that begin with `swing` are on a rope. `draw_the_moves_in_water_and_on_a_rope` draws both kinds with the real renderer as well, from the side and through the eyes, into `.tools/views`. Tests in `posed_tests.rs` check that the hands stay at the edge and that nothing goes through the block.
+For Wyram it also draws the moves in `scripts/export-moves.exs` at real blocks, from what the engine reports while the player walks to a side, turns, jumps, lands, slides, rolls, crawls, hangs, goes over an edge, and bounces off a floor and a wall. These pictures have `-move-` in their name and show the side, the back and a view from above. Moves whose name begins with `water-` go into, through and out of water. Moves that begin with `swing` or `reel` are on a rope. `draw_the_moves_in_water_and_on_a_rope` draws both kinds with the real renderer as well, from the side and through the eyes, into `.tools/views`. Tests in `posed_tests.rs` check that the hands stay at the edge and that nothing goes through the block.
 
 ## Playground coverage
 

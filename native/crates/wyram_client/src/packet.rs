@@ -23,6 +23,8 @@ pub struct Intent {
     pub hook_request: u64,
     /// Whether the key of the hook is still held.
     pub hook: bool,
+    /// Pulls the player to the hook for as long as it is held.
+    pub reeling: bool,
     pub sneaking: bool,
     pub crawling: bool,
     pub rolling: bool,

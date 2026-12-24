@@ -23,6 +23,7 @@ The ground is at Y=0, so the Y in the corner of the screen is your height above 
 | `lava_pool` | A lava pool 1 and 4 blocks deep with two posts, and a platform beside it. |
 | `hook` | Targets for the grappling hook, 8, 16, 24, 31 and 36 blocks away. The last one is out of reach. The lower half of the sixth is smooth, and hooks don't hold on it. On the right a wooden beam runs 16 blocks above free ground, in front of a platform with a stair. |
 | `swing` | Beams to swing from, in four lanes. Shoot the beam ahead and walk off the edge. On the way up shoot the next beam, or let go. The first lane leads over 24 blocks to an island, and then needs two swings in a row to the next. In the second the swing dips into a pool, and a leap out of the water begins another. In the third a trampoline throws the swing back, and the rope goes through a plate. The fourth is a row of five beams over 100 blocks, with one press of F for each. |
+| `reel` | Places to reel up to with R, in three lanes. The first is a cliff of 24 blocks: hook its highest block, reel up and climb over the edge. The second has a roof 20 blocks up that sticks far out of its cliff, and a reel ends right below it. In the third a swing under a beam leads to a wall 8 blocks above the platform. Swinging alone doesn't get onto it, but reeling in on the way does. |
 
 The smooth block is not part of the game. It comes from a small plugin, `test/fixtures/plugins/test_playground`, that only the playground installs.
 
