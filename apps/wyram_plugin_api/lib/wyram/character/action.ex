@@ -3,8 +3,11 @@ defmodule Wyram.Character.Action do
   An ability in progress. It controls the creature until it ends.
 
   The client receives everything except `owner`, to draw the action. Keep anything else in the
-  ability's private state. The engine counts `elapsed`, in seconds.
+  ability's private state, or publish it with `Wyram.Character.Turn.show/3`. The engine counts
+  `elapsed`, in seconds.
   """
+  alias Wyram.Character.Plain
+
   @enforce_keys [:owner, :kind]
   defstruct [
     :owner,
@@ -27,24 +30,23 @@ defmodule Wyram.Character.Action do
         }
 
   @doc false
-  def valid?(%__MODULE__{} = action) do
-    name?(action.kind) and name?(action.phase) and
-      (action.local_direction == nil or name?(action.local_direction)) and
-      seconds?(action.elapsed) and
-      seconds?(action.duration) and target?(action.target)
+  def valid?(
+        %__MODULE__{
+          owner: _,
+          kind: kind,
+          phase: phase,
+          elapsed: elapsed,
+          duration: duration,
+          target: target,
+          local_direction: direction
+        } = action
+      )
+      when map_size(action) == 8 do
+    Plain.name?(kind) and Plain.name?(phase) and
+      (direction == nil or Plain.name?(direction)) and
+      Plain.number?(elapsed, 0, 1.0e6) and Plain.number?(duration, 0, 1.0e6) and
+      (target == nil or Plain.vector?(target))
   end
 
   def valid?(_), do: false
-
-  @doc false
-  # Names reach the client as text, which these atoms would not.
-  def name?(name), do: is_atom(name) and name not in [nil, true, false]
-
-  defp seconds?(value), do: is_number(value) and value >= 0 and value <= 1.0e6
-  defp target?(nil), do: true
-
-  defp target?({x, y, z}),
-    do: Enum.all?([x, y, z], &(is_number(&1) and abs(&1) <= 1_000_000))
-
-  defp target?(_), do: false
 end

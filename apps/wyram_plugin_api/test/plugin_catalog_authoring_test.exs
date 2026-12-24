@@ -354,6 +354,22 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     end
   end
 
+  test "an ability that asks about terrain must read the answers" do
+    for {asking, reading} <- [queries: :update, arrival_queries: :arrive] do
+      source = """
+      defmodule Forest.Curious do
+        use Wyram.Ability
+        @impl true
+        def #{asking}(turn), do: %{floor: Query.support(turn)}
+      end
+      """
+
+      assert_raise CompileError,
+                   ~r"Forest.Curious has #{asking}/1 but no #{reading}/1",
+                   fn -> Code.compile_string(source) end
+    end
+  end
+
   test "content symbol collisions are rejected" do
     source =
       String.replace(

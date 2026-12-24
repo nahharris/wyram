@@ -35,7 +35,9 @@ defmodule Wyram.Character.Legacy do
   end
 
   def settle(state, result) do
-    next = %{Runner.settle(load(state), Input.idle(), result) | action: state.action}
+    loaded = load(state)
+    contact = Runner.contact(loaded, result)
+    next = %{Runner.settle(loaded, Input.idle(), contact) | action: state.action}
     if next.contact.landed, do: %{next | jump_origin: nil, jump_pending: nil}, else: next
   end
 

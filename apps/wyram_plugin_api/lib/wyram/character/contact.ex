@@ -8,6 +8,9 @@ defmodule Wyram.Character.Contact do
   - `landed` is true in the step in which a creature reaches the ground.
   - `impact` is the velocity just before the terrain stopped it. It is nil in answers.
   - `unavailable` is true when terrain was missing. The rest then says nothing.
+
+  Later versions add fields, in answers, arrivals and landings alike. Read the fields you need by
+  name. Don't build a contact or compare a whole one.
   """
   defstruct position: {0.0, 0.0, 0.0},
             blocked: {false, false, false},
@@ -32,6 +35,7 @@ defmodule Wyram.Character.Contact do
     do: contact.blocked == {false, false, false} and not contact.unavailable
 
   @doc false
+  # The only place that reads the raw result of a sweep.
   def new({position, {_, down, _} = blocked, unavailable}, {_, dy, _}) do
     %__MODULE__{
       position: position,

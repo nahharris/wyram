@@ -8,7 +8,10 @@ defmodule Wyram.Character.Turn do
   - `input`: what the player or controller wants.
   - `settings`: the ability's own struct.
   - `dt`: the length of a step in seconds.
-  - `answers`: answers to the ability's queries, in `update/1`.
+  - `answers`: answers to the ability's queries, in `update/1` and `arrive/1`.
+  - `arrival`: the `Wyram.Character.Contact` of the step so far, in `arrival_queries/1` and
+    `arrive/1`. Its `position` is where the creature would end up; `creature.position` is still
+    where it came from.
   - `contact`: what the creature touched, in this step in `settle/1` and in the last step before
     that. It is nil before the first step.
 
@@ -16,10 +19,14 @@ defmodule Wyram.Character.Turn do
 
   - `state`: private to the ability.
   - `action`: the creature's action, or nil.
+  - `shown`: what the ability publishes for presentation; see `show/3`.
   - `posture`: the posture the ability wants, in `update/1`.
   - `motion`: the proposed `Wyram.Character.Motion`, in `move/1` and `settle/1`.
+  - `destination`: another end for this step, in `arrive/1`; see `redirect/2` and `stay/1`.
+
+  Return the turn you got, with changes. A turn with missing or extra fields is invalid.
   """
-  alias Wyram.Character.{Action, Body, Contact, Input, Motion, State}
+  alias Wyram.Character.{Action, Body, Contact, Input, Motion, Query, State}
 
   @enforce_keys [:ability, :creature, :input, :settings]
   defstruct [
@@ -29,14 +36,18 @@ defmodule Wyram.Character.Turn do
     :settings,
     :state,
     :action,
+    :shown,
     :posture,
     :motion,
     :contact,
+    :arrival,
+    :destination,
     dt: 0.02,
     answers: %{},
     free: true
   ]
 
+  @type vector :: {number(), number(), number()}
   @type t :: %__MODULE__{
           ability: module(),
           creature: State.t(),
@@ -44,11 +55,14 @@ defmodule Wyram.Character.Turn do
           settings: struct(),
           state: term(),
           action: Action.t() | nil,
+          shown: {atom(), map()} | nil,
           posture: Body.posture() | nil,
           motion: Motion.t() | nil,
           contact: Contact.t() | nil,
+          arrival: Contact.t() | nil,
+          destination: vector() | :stay | nil,
           dt: float(),
-          answers: %{optional(term()) => Contact.t()},
+          answers: %{optional(term()) => Query.answer()},
           free: boolean()
         }
 
@@ -58,7 +72,8 @@ defmodule Wyram.Character.Turn do
   def acting?(_), do: false
 
   @doc """
-  Start an action, in `update/1` or `settle/1`. Starting again replaces this ability's own action.
+  Start an action, in any callback that returns a turn. Starting again replaces this ability's own
+  action.
 
   Nothing happens while an ability listed earlier acts. Check `turn.action` first if the ability
   shouldn't take over from later ones either. `fields` are those of `Wyram.Character.Action`.
@@ -75,6 +90,23 @@ defmodule Wyram.Character.Turn do
   def stop(turn), do: if(acting?(turn), do: %{turn | action: nil}, else: turn)
 
   @doc """
+  Publish a small piece of data for presentation, with or without an action:
+
+      Turn.show(turn, :rope, anchor: {4.0, 70.0, 2.0}, length: 6.5, state: :attached)
+
+  The client receives it with every snapshot until the ability shows something else, hides it or
+  fails, or the creature is teleported. An ability shows one thing at a time. `data` has at most 8
+  fields. Each is a number up to a million, a boolean, an atom, a text of at most 64 bytes or a
+  vector `{x, y, z}`. It never affects the simulation.
+  """
+  @spec show(t(), atom(), keyword() | map()) :: t()
+  def show(turn, kind, data \\ %{}), do: %{turn | shown: {kind, Map.new(data)}}
+
+  @doc "Stop publishing what `show/3` published."
+  @spec hide(t()) :: t()
+  def hide(turn), do: %{turn | shown: nil}
+
+  @doc """
   Ask for a posture for this step, in `update/1`. Ask again every step to keep it.
 
   During an action only its owner's wish counts. Otherwise the first ability in the list that asks
@@ -86,4 +118,17 @@ defmodule Wyram.Character.Turn do
   @doc "Change fields of the proposed motion, in `move/1` or `settle/1`."
   @spec move(t(), keyword()) :: t()
   def move(turn, changes), do: %{turn | motion: struct!(turn.motion, changes)}
+
+  @doc """
+  End this step at another position of the feet, in `arrive/1`.
+
+  The engine moves the creature there from where it came from, as far as terrain and the speed
+  limits of the body allow, and changes its velocity to match. Then it asks `arrive/1` again.
+  """
+  @spec redirect(t(), vector()) :: t()
+  def redirect(turn, position), do: %{turn | destination: position}
+
+  @doc "Leave the creature where it came from in this step, at rest, in `arrive/1`."
+  @spec stay(t()) :: t()
+  def stay(turn), do: %{turn | destination: :stay}
 end

@@ -35,6 +35,16 @@ modules =
     module
   end
 
+defmodule Wyram.Bench.Careful do
+  use Wyram.Ability
+
+  @impl true
+  def arrival_queries(turn), do: %{floor: Query.support(turn, from: turn.arrival.position)}
+
+  @impl true
+  def arrive(turn), do: if(turn.answers.floor.grounded, do: turn, else: Turn.stay(turn))
+end
+
 defmodule Wyram.Bench.Abilities do
   alias Wyram.Bench.Metrics
   alias Wyram.Character.{Input, Step}
@@ -105,6 +115,8 @@ cases = [
   {"nine abilities", able.(passive.(7, none) ++ [%Jump{}, %Walk{}]), samples},
   {"nine abilities, eight questions",
    able.(passive.(7, [2 | List.duplicate(1, 6)]) ++ [%Jump{}, %Walk{}]), samples},
+  {"nine abilities, one arrival question",
+   able.([struct!(Wyram.Bench.Careful) | passive.(6, none)] ++ [%Jump{}, %Walk{}]), samples},
   {"sixteen abilities, 112 questions",
    able.(passive.(14, List.duplicate(8, 14)) ++ [%Jump{}, %Walk{}]), div(samples, 8)}
 ]

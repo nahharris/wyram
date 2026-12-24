@@ -4,70 +4,104 @@ defmodule Wyram.Character.Runner do
   # the contract allows, so an ability can't move a creature through terrain or stop the others.
   require Logger
   alias Wyram.Ability
-  alias Wyram.Character.{Action, Body, Contact, Input, Motion, Query, State, Turn}
+  alias Wyram.Character.{Action, Body, Contact, Input, Motion, Plain, Query, State, Turn}
   @dt State.tick_ms() / 1000
+  @still {0.0, 0.0, 0.0}
+  @turn_size map_size(Turn.__struct__())
 
-  # An ability of a living creature: its settings, private state, and whether a failure of it was
-  # already logged. A creature steps 50 times a second, so repeating the log would flood it.
-  def entries(abilities),
-    do: Enum.map(abilities, &%{settings: &1, state: Ability.initial_state(&1), reported: false})
-
-  # Letting go of the controls ends every action.
-  def begin(creature, %{cancel_actions: true} = input),
-    do: {%{creature | action: nil}, Input.release(input)}
-
-  def begin(creature, input), do: {creature, input}
-
-  def queries(creature, input) do
-    creature.abilities
-    |> Enum.with_index()
-    |> Enum.reduce({creature, []}, fn {_, index}, {creature, asked} ->
-      turn = turn(creature, input, index)
-
-      with {:ok, queries} <- call(turn, :queries),
-           true <- Query.valid?(queries, creature) do
-        {creature, asked ++ Enum.map(queries, fn {key, query} -> {{index, key}, query} end)}
-      else
-        problem -> {fail(creature, index, :queries, problem), asked}
-      end
+  # An ability of a living creature. `calls` holds the callbacks it has, `failed` lasts until the
+  # end of the step, and `reported` says that a failure was already logged. A creature steps 50
+  # times a second, so repeating the log would flood it.
+  def entries(abilities) do
+    Enum.map(abilities, fn %ability{} = settings ->
+      %{
+        ability: ability,
+        settings: settings,
+        calls: Ability.calls(settings),
+        state: Ability.initial_state(settings),
+        shown: nil,
+        failed: false,
+        reported: false
+      }
     end)
   end
 
-  # Returns the creature and the posture it wants. `answers` pairs the keys given by queries/2 with
-  # their answers.
-  def update(creature, input, answers) do
-    answers = Enum.group_by(answers, fn {{index, _}, _} -> index end)
+  def begin(creature, input) do
+    creature = recover(creature)
 
-    {creature, wishes} =
-      run(creature, [], fn creature, index, wishes ->
-        mine = Map.new(Map.get(answers, index, []), fn {{_, key}, answer} -> {key, answer} end)
-        turn = %{turn(creature, input, index) | answers: mine}
+    # Letting go of the controls ends every action.
+    if input.cancel_actions,
+      do: {%{creature | action: nil}, Input.release(input)},
+      else: {creature, input}
+  end
 
-        with {:ok, %Turn{posture: posture} = next} <- call(turn, :update),
-             true <- posture == nil or posture in Body.postures(),
-             {:ok, creature} <- accept(creature, index, turn, next) do
-          {:ok, creature, wishes ++ [{turn.ability, posture}]}
-        else
-          problem -> {:failed, :update, problem}
+  defp recover(creature) do
+    if Enum.any?(creature.abilities, & &1.failed),
+      do: %{creature | abilities: Enum.map(creature.abilities, &%{&1 | failed: false})},
+      else: creature
+  end
+
+  # Returns the creature, its questions, and who asked them under which keys. deliver/2 turns that
+  # and the answers into what update/3 and arrive/5 take.
+  def queries(creature, input), do: ask(creature, turn(creature, input), :queries)
+
+  def arrival_queries(creature, input, arrival),
+    do: ask(creature, %{turn(creature, input) | arrival: arrival}, :arrival_queries)
+
+  defp ask(creature, turn, phase) do
+    {creature, _, {queries, asked}} =
+      run(creature, turn, phase, {[], []}, fn turn, asks, {queries, asked} ->
+        case Query.read(asks, turn.creature) do
+          {:ok, [], []} -> :same
+          {:ok, keys, mine} -> {:ok, turn, {mine ++ queries, [{turn.ability, keys} | asked]}}
+          :invalid -> :invalid
         end
       end)
 
-    {creature, posture(creature, wishes)}
+    {creature, queries, asked}
   end
 
+  # Takes a creature's own answers from the front of the answers of a whole batch.
+  def deliver([], answers), do: {[], answers}
+
+  def deliver([{ability, keys} | asked], answers) do
+    {mine, answers} = pair(keys, answers, [])
+    {others, answers} = deliver(asked, answers)
+    {[{ability, mine} | others], answers}
+  end
+
+  defp pair([], answers, pairs), do: {:maps.from_list(pairs), answers}
+  defp pair([key | keys], [answer | rest], pairs), do: pair(keys, rest, [{key, answer} | pairs])
+
+  # Returns the creature and the posture it wants.
+  def update(creature, input, answers) do
+    {creature, _, wishes} =
+      run(creature, turn(creature, input), :update, [], answers, fn turn, next, wishes ->
+        cond do
+          not allowed?(turn, next) -> :invalid
+          next.posture == nil -> {:ok, next, wishes}
+          next.posture in Body.postures() -> {:ok, next, [{turn.ability, next.posture} | wishes]}
+          true -> :invalid
+        end
+      end)
+
+    {creature, posture(creature, Enum.reverse(wishes))}
+  end
+
+  defp posture(_creature, []), do: :stand
+
   defp posture(%{action: %Action{owner: owner}} = creature, wishes),
-    do: known(creature, List.keyfind(wishes, owner, 0, {owner, nil}) |> elem(1))
+    do: known(creature, List.keyfind(wishes, owner, 0, {owner, nil}))
 
-  defp posture(creature, wishes),
-    do: known(creature, Enum.find_value(wishes, fn {_, posture} -> posture end))
+  defp posture(creature, [first | _]), do: known(creature, first)
 
-  defp known(creature, posture),
+  defp known(creature, {_, posture}),
     do: if(Map.has_key?(creature.body.postures, posture), do: posture, else: :stand)
 
   # Returns the creature with its new velocity, and the sweep that moves it.
   def move(creature, input, preset \\ %{}) do
     motion = %Motion{velocity: creature.velocity, gravity: creature.body.gravity}
-    {creature, motion} = propose(creature, input, struct!(motion, preset))
+    {creature, motion} = propose(creature, input, Map.merge(motion, preset))
     {velocity, displacement} = Motion.integrate(motion, creature.body, @dt)
     {transition, time} = transition(creature, motion.cue, velocity, input)
 
@@ -86,103 +120,266 @@ defmodule Wyram.Character.Runner do
     {next, {creature.position, displacement, creature.radius, creature.height}}
   end
 
-  defp propose(%{action: nil} = creature, input, motion),
-    do: run(creature, motion, &change_motion(&1, input, &2, &3, :move))
+  defp propose(creature, input, motion) do
+    turn = %{turn(creature, input) | motion: motion}
 
-  defp propose(%{action: %Action{owner: owner} = action} = creature, input, motion) do
-    index = Enum.find_index(creature.abilities, &(&1.settings.__struct__ == owner))
+    {next, turn, _} =
+      run(creature, turn, :move, nil, fn turn, next, _ ->
+        if allowed?(turn, next) and Motion.valid?(next.motion),
+          do: {:ok, next, nil},
+          else: :invalid
+      end)
 
-    case change_motion(creature, input, index, motion, :move) do
-      {:ok, creature, motion} ->
-        {%{creature | action: %{action | elapsed: action.elapsed + @dt}}, motion}
+    # Nobody else moved the creature while its action was in progress. If the owner failed, the
+    # others do so after all.
+    if creature.action != nil and next.action == nil and failed?(next, creature.action.owner),
+      do: propose(next, input, motion),
+      else: {tick(next), turn.motion}
+  end
 
-      {:failed, phase, problem} ->
-        propose(fail(creature, index, phase, problem), input, motion)
+  defp failed?(creature, ability),
+    do: Enum.any?(creature.abilities, &(&1.ability == ability and &1.failed))
+
+  defp tick(%{action: nil} = creature), do: creature
+
+  defp tick(%{action: action} = creature),
+    do: %{creature | action: %{action | elapsed: action.elapsed + @dt}}
+
+  # What the sweep of a creature met.
+  def contact(creature, result) do
+    contact = Contact.new(result, creature.velocity)
+    landed = contact.grounded and not creature.grounded
+    %{contact | impact: creature.velocity, landed: landed}
+  end
+
+  def arrives?(creature, contact),
+    do: not contact.unavailable and Enum.any?(creature.abilities, &is_map_key(&1.calls, :arrive))
+
+  # Says whether the abilities keep the arrival. If not, the creature needs the new sweep that is
+  # returned with it, or it stays where it was.
+  def arrive(creature, input, arrival, {from, by, radius, height}, answers) do
+    turn = %{turn(creature, input) | arrival: arrival}
+
+    {creature, turn, _} =
+      run(creature, turn, :arrive, nil, answers, fn turn, next, _ ->
+        cond do
+          not (allowed?(turn, next) and destination?(next.destination)) -> :invalid
+          # The first ability in the list that wants another end decides.
+          turn.destination != nil -> {:ok, %{next | destination: turn.destination}, nil}
+          true -> {:ok, next, nil}
+        end
+      end)
+
+    case turn.destination do
+      nil ->
+        {:keep, creature}
+
+      :stay ->
+        {:stay, creature}
+
+      place ->
+        {velocity, by} =
+          Motion.redirect(creature.velocity, by, from, place, arrival, creature.body, @dt)
+
+        {:redirect, %{creature | velocity: velocity}, {from, by, radius, height}}
     end
   end
 
-  # The engine has resolved the sweep. Abilities can change the velocity that is left, not where the
-  # creature is.
-  def settle(creature, input, {position, blocked, unavailable} = result) do
-    impact = creature.velocity
-    contact = Contact.new(result, impact)
-    landed = contact.grounded and not creature.grounded
-    contact = %{contact | impact: impact, landed: landed}
-    moved = %{creature | position: position, contact: contact, sequence: creature.sequence + 1}
+  defp destination?(destination),
+    do: destination in [nil, :stay] or Plain.vector?(destination)
 
-    if unavailable do
-      %{moved | velocity: {0.0, 0.0, 0.0}, grounded: false, unavailable: true, action: nil}
-    else
-      moved = %{moved | grounded: contact.grounded, unavailable: false}
-      motion = %Motion{velocity: stop(impact, blocked)}
-      {next, motion} = run(moved, motion, &change_motion(&1, input, &2, &3, :settle))
-      {_, up, _} = velocity = Motion.limit(motion.velocity, creature.body)
-      {transition, time} = motion.cue || {next.transition, next.transition_time}
+  # The creature at rest where it came from, and the contact for that. Whoever stood there before
+  # still stands.
+  def stay(creature) do
+    {%{creature | velocity: @still},
+     %Contact{position: creature.position, grounded: creature.grounded, impact: @still}}
+  end
 
-      %{
-        next
-        | velocity: velocity,
-          grounded: contact.grounded and up <= 0,
-          transition: transition,
-          transition_time: time
-      }
-    end
+  # The engine has decided the position. Abilities can change the velocity that is left, not where
+  # the creature is.
+  def settle(creature, _input, %Contact{unavailable: true} = contact) do
+    %{
+      creature
+      | position: contact.position,
+        contact: contact,
+        sequence: creature.sequence + 1,
+        velocity: @still,
+        grounded: false,
+        unavailable: true,
+        action: nil
+    }
+  end
+
+  def settle(creature, input, %Contact{} = contact) do
+    moved = %{
+      creature
+      | position: contact.position,
+        contact: contact,
+        sequence: creature.sequence + 1,
+        grounded: contact.grounded,
+        unavailable: false
+    }
+
+    motion = %Motion{velocity: stop(contact.impact, contact.blocked)}
+    turn = %{turn(moved, input) | motion: motion}
+    {next, %{motion: motion}, _} = run(moved, turn, :settle, false, &react/3)
+    {_, up, _} = velocity = Motion.limit(motion.velocity, creature.body)
+    {transition, time} = motion.cue || {next.transition, next.transition_time}
+
+    %{
+      next
+      | velocity: velocity,
+        grounded: contact.grounded and up <= 0,
+        transition: transition,
+        transition_time: time
+    }
   end
 
   defp stop({x, y, z}, {hit_x, hit_y, hit_z}),
     do: {if(hit_x, do: 0.0, else: x), if(hit_y, do: 0.0, else: y), if(hit_z, do: 0.0, else: z)}
 
-  defp change_motion(creature, input, index, motion, phase) do
-    turn = %{turn(creature, input, index) | motion: motion}
-    turn = if phase == :move, do: %{turn | free: false}, else: turn
-
-    with {:ok, %Turn{} = next} <- call(turn, phase),
-         true <- Motion.valid?(next.motion),
-         {:ok, creature} <- accept(creature, index, turn, next) do
-      {:ok, creature, next.motion}
-    else
-      problem -> {:failed, phase, problem}
+  # During an action its owner decides. Otherwise the first ability in the list that changes the
+  # speed or the cue decides both.
+  defp react(turn, next, decided) do
+    cond do
+      not (allowed?(turn, next) and Motion.valid?(next.motion)) -> :invalid
+      same_reaction?(turn.motion, next.motion) -> {:ok, next, decided}
+      Turn.acting?(turn) or Turn.acting?(next) -> {:ok, next, true}
+      turn.action == nil and not decided -> {:ok, next, true}
+      true -> {:ok, %{next | motion: turn.motion}, decided}
     end
   end
 
-  # Runs a phase for every ability in the listed order. One that fails changes nothing.
-  defp run(creature, value, phase) do
-    Enum.reduce(0..(length(creature.abilities) - 1)//1, {creature, value}, fn index,
-                                                                              {creature, value} ->
-      case phase.(creature, index, value) do
-        {:ok, creature, value} -> {creature, value}
-        {:failed, name, problem} -> {fail(creature, index, name, problem), value}
-      end
-    end)
-  end
+  defp same_reaction?(before, motion),
+    do: before.velocity == motion.velocity and before.cue == motion.cue
 
-  defp turn(creature, input, index) do
-    entry = Enum.at(creature.abilities, index)
-
+  # What all abilities of a creature see. Private state of other abilities stays private.
+  defp turn(creature, input) do
     %Turn{
-      ability: entry.settings.__struct__,
-      # Private state of other abilities stays private.
+      ability: nil,
+      settings: nil,
       creature: %{creature | abilities: []},
       input: input,
-      settings: entry.settings,
-      state: entry.state,
       action: creature.action,
       contact: creature.contact,
-      dt: @dt,
-      free: free?(creature, index)
+      dt: @dt
     }
   end
 
-  defp free?(%{action: nil}, _index), do: true
+  # Calls one phase of every ability in the listed order. `accept` checks what an ability returned
+  # and gives `{:ok, turn, value}`, `:same` or `:invalid`. It runs under the same protection as the
+  # callback.
+  # One that fails changes nothing. While an action is in progress only its owner gets the phases
+  # that move the creature.
+  defp run(creature, turn, phase, value, answers \\ [], accept) do
+    only = if phase in [:move, :arrival_queries, :arrive], do: owner(creature.action), else: :all
 
-  defp free?(%{action: %Action{owner: owner}, abilities: abilities}, index),
-    do: index <= Enum.find_index(abilities, &(&1.settings.__struct__ == owner))
+    {abilities, turn, value} =
+      walk(creature.abilities, turn, false, value, {phase, only, answers, accept})
 
-  defp accept(creature, index, turn, next) do
-    if action?(turn, next.action),
-      do: {:ok, put_state(%{creature | action: next.action}, index, next.state)},
-      else: {:invalid, {:action, next.action}}
+    {%{creature | abilities: abilities, action: turn.action}, turn, value}
   end
+
+  defp owner(nil), do: nil
+  defp owner(%{owner: owner}), do: owner
+
+  # `passed` is true behind the owner of the action, where nobody can take over from it.
+  defp walk([], turn, _passed, value, _run), do: {[], turn, value}
+
+  defp walk([entry | rest], turn, passed, value, run) do
+    {entry, turn, value} =
+      if runs?(entry, turn, run),
+        do: visit(entry, turn, passed, value, run),
+        else: {entry, turn, value}
+
+    passed = passed or (turn.action != nil and turn.action.owner == entry.ability)
+    {rest, turn, value} = walk(rest, turn, passed, value, run)
+    {[entry | rest], turn, value}
+  end
+
+  defp runs?(%{failed: true}, _turn, _run), do: false
+  defp runs?(entry, _turn, {phase, :all, _, _}), do: is_map_key(entry.calls, phase)
+
+  defp runs?(entry, turn, {phase, nil, _, _}),
+    do: turn.action == nil and is_map_key(entry.calls, phase)
+
+  defp runs?(entry, _turn, {phase, owner, _, _}),
+    do: entry.ability == owner and is_map_key(entry.calls, phase)
+
+  defp visit(entry, turn, passed, value, {phase, _, answers, accept}) do
+    mine = %{
+      turn
+      | ability: entry.ability,
+        settings: entry.settings,
+        state: entry.state,
+        shown: entry.shown,
+        free: turn.action == nil or not passed,
+        answers: answers(answers, entry.ability)
+    }
+
+    case attempt(mine, phase, value, accept) do
+      :same ->
+        {entry, turn, value}
+
+      {:ok, next, value} ->
+        {%{entry | state: next.state, shown: next.shown}, carry(turn, next, phase), value}
+
+      {:failed, problem} ->
+        action = if owner(turn.action) == entry.ability, do: nil, else: turn.action
+        {fail(entry, phase, problem), act(turn, action), value}
+    end
+  end
+
+  defp answers([], _ability), do: %{}
+
+  defp answers(answers, ability),
+    do: answers |> List.keyfind(ability, 0, {ability, %{}}) |> elem(1)
+
+  # What the next ability sees of the changes of this one.
+  defp carry(turn, next, phase) when phase in [:move, :settle],
+    do: act(%{turn | motion: next.motion}, next.action)
+
+  defp carry(turn, next, :arrive),
+    do: act(%{turn | destination: next.destination}, next.action)
+
+  defp carry(turn, next, _phase), do: act(turn, next.action)
+
+  defp act(%{action: same} = turn, same), do: turn
+
+  defp act(turn, action),
+    do: %{turn | action: action, creature: %{turn.creature | action: action}}
+
+  defp attempt(turn, phase, value, accept) do
+    case apply(turn.ability, phase, [turn]) do
+      # Most abilities have nothing to say in most steps.
+      ^turn ->
+        :same
+
+      next ->
+        with :invalid <- accept.(turn, next, value),
+             do: {:failed, "it returned something invalid"}
+    end
+  catch
+    kind, reason -> {:failed, describe(kind, reason, __STACKTRACE__)}
+  end
+
+  # An error of a plugin can fail again while it says what is wrong.
+  defp describe(kind, reason, stacktrace) do
+    Exception.format(kind, reason, stacktrace)
+  catch
+    _, _ -> "it raised an error that can't be shown"
+  end
+
+  # Checks what every phase can change. Fields the engine only reads are never taken back.
+  defp allowed?(
+         turn,
+         %Turn{state: _, shown: shown, action: action, posture: _, motion: _, destination: _} =
+           next
+       )
+       when map_size(next) == @turn_size,
+       do: (shown == turn.shown or Plain.shown?(shown)) and action?(turn, action)
+
+  defp allowed?(_, _), do: false
 
   defp action?(%{action: same}, same), do: true
   defp action?(turn, nil), do: Turn.acting?(turn)
@@ -191,37 +388,17 @@ defmodule Wyram.Character.Runner do
     do:
       (turn.free or Turn.acting?(turn)) and Action.valid?(action) and action.owner == turn.ability
 
-  defp put_state(creature, index, state) do
-    abilities = List.update_at(creature.abilities, index, &%{&1 | state: state})
-    %{creature | abilities: abilities}
+  # The ability starts again in the next step.
+  defp fail(entry, phase, problem) do
+    if not entry.reported,
+      do:
+        Logger.warning(
+          "#{inspect(entry.ability)}.#{phase}/1 failed, so its action ended: #{problem}"
+        )
+
+    state = Ability.initial_state(entry.settings)
+    %{entry | state: state, shown: nil, failed: true, reported: true}
   end
-
-  defp call(turn, callback) do
-    {:ok, apply(turn.ability, callback, [turn])}
-  catch
-    kind, reason -> {:raised, Exception.format(kind, reason, __STACKTRACE__)}
-  end
-
-  defp fail(creature, index, phase, problem) do
-    entry = Enum.at(creature.abilities, index)
-    ability = entry.settings.__struct__
-    if not entry.reported, do: Logger.warning(report(ability, phase, problem))
-
-    entry = %{entry | state: Ability.initial_state(entry.settings), reported: true}
-    owned = match?(%Action{owner: ^ability}, creature.action)
-
-    %{
-      creature
-      | abilities: List.replace_at(creature.abilities, index, entry),
-        action: if(owned, do: nil, else: creature.action)
-    }
-  end
-
-  defp report(ability, phase, {:raised, message}),
-    do: "#{inspect(ability)}.#{phase}/1 failed, so its action ended: #{message}"
-
-  defp report(ability, phase, _),
-    do: "#{inspect(ability)}.#{phase}/1 returned something invalid, so its action ended"
 
   defp transition(_creature, {_, _} = cue, _velocity, _input), do: cue
 

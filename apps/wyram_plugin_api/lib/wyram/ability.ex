@@ -20,27 +20,70 @@ defmodule Wyram.Ability do
         end
       end
 
-  Every 20 ms step runs these callbacks. All are optional, and each gets a `Wyram.Character.Turn`:
+  ## A step
+
+  Every 20 ms step runs these callbacks. All are optional, one that is missing costs nothing, and
+  each gets a `Wyram.Character.Turn`:
 
   1. `queries/1` asks about terrain. The engine answers the questions of all abilities and
      all creatures together.
   2. `update/1` reads the input and the `answers`. It keeps private `state`, and starts or
      ends the ability's action. It runs every step, also while another ability acts.
-  3. `move/1` proposes a motion. While an action is in progress only its owner moves the
-     creature. Otherwise every ability changes the same proposal, in the listed order.
-  4. The engine applies gravity and speed limits, resolves collision and sets the position.
-  5. `settle/1` sees the `contact` and may change the velocity the creature keeps.
+  3. `move/1` proposes a motion. Every ability changes the same proposal, in the listed order.
+  4. The engine applies gravity and speed limits, and resolves collision.
+  5. `arrive/1` looks at the `arrival`: where the creature would end up. It keeps that by returning
+     the turn, refuses it with `Turn.stay/1`, or corrects it with `Turn.redirect/2`. To know more
+     about that place, ask from `arrival_queries/1`. The engine moves the creature to a corrected
+     place like anywhere else, so terrain and speed limits still count. Then all abilities look
+     again. After two corrections that somebody still wants to change, the creature stays where it
+     came from.
+  6. The engine sets the position.
+  7. `settle/1` sees the `contact` and may change the velocity the creature keeps. It runs every
+     step, also while another ability acts.
 
-  A creature has at most one action. An ability listed earlier can take over the action of one
-  listed later, never the other way around. An action can also end without the ability asking,
-  when the player lets go of the controls, terrain is missing or another ability takes over.
-  Check `Turn.acting?/1` instead of remembering it.
+  So a creature ends a step where its abilities agreed, or where it came from. A rule that held
+  before the step, such as the length of a rope, holds after it. `arrive/1` can run three times in
+  one step. Don't count time there.
 
-  An ability that raises or returns something invalid loses its own action, its private state
-  starts again, and that call changes nothing else. Everything else keeps running.
+  ## Who decides
+
+  The ability listed earlier wins:
+
+  - A creature has at most one action. An ability can take over the action of one listed later,
+    never the other way around.
+  - While an action is in progress only its owner gets `move/1`, `arrival_queries/1` and `arrive/1`,
+    and only what the owner does to the motion in `settle/1` counts, also in the call in which it
+    ends the action. The others still run `queries/1`, `update/1` and `settle/1`, to keep their
+    state, show something or take over.
+  - Without an action, the first ability that changes the velocity or the cue in `settle/1` decides
+    both. Changes to the motion by later ones are ignored. So list a bounce before `Walk`, which
+    shows a landing. An ability that starts an action there takes the motion over.
+  - Without an action, the first ability that wants another end in `arrive/1` decides it. The others
+    look at the result.
+  - The same goes for postures; see `Turn.posture/2`.
+
+  An action can start, change or end in any callback that returns a turn. It can also end without
+  the ability asking, when the player lets go of the controls, terrain is missing or another ability
+  takes over. Check `Turn.acting?/1` instead of remembering it.
+
+  ## Failure
+
+  An ability that raises or returns something invalid loses its own action, its private state and
+  what it shows. That call changes nothing else, and the ability isn't called again until the next
+  step. Everything else keeps running, and the log names the ability once.
+
+  The engine trusts abilities with time. A callback has no deadline, and a slow one holds up every
+  creature, because all of them share one step. Keep callbacks short: no waiting, no calls to other
+  processes, no files.
+
+  ## Settings and later versions
 
   Settings are written as `name: {default, rule}`; see `Wyram.Character.Settings` for the rules.
   Use `check/1` for rules that involve more than one setting.
+
+  Later versions add new kinds of `Wyram.Character.Query` and new fields of
+  `Wyram.Character.Contact`. An ability keeps working if it makes queries only with the functions of
+  `Query` and reads the fields it needs by name.
   """
   alias Wyram.Character.{Query, Settings, Turn}
 
@@ -49,33 +92,48 @@ defmodule Wyram.Ability do
   @callback queries(Turn.t()) :: %{optional(term()) => Query.t()}
   @callback update(Turn.t()) :: Turn.t()
   @callback move(Turn.t()) :: Turn.t()
+  @callback arrival_queries(Turn.t()) :: %{optional(term()) => Query.t()}
+  @callback arrive(Turn.t()) :: Turn.t()
   @callback settle(Turn.t()) :: Turn.t()
   @callback check(settings()) :: :ok | {:error, String.t()}
+
+  @phases [:queries, :update, :move, :arrival_queries, :arrive, :settle]
+  @optional_callbacks Enum.map(@phases, &{&1, 1})
 
   defmacro __using__(options) do
     quote do
       @behaviour Wyram.Ability
+      @before_compile Wyram.Ability
       alias Wyram.Character.{Contact, Query, Turn}, warn: false
 
       @wyram_ability Map.merge(%{settings: [], state: %{}}, Map.new(unquote(options)))
       defstruct Enum.map(@wyram_ability.settings, fn {name, {default, _}} -> {name, default} end)
       @type t :: %__MODULE__{}
 
-      @doc false
-      def __wyram_ability__, do: @wyram_ability
-
-      @impl true
-      def queries(_turn), do: %{}
-      @impl true
-      def update(turn), do: turn
-      @impl true
-      def move(turn), do: turn
-      @impl true
-      def settle(turn), do: turn
       @impl true
       def check(_settings), do: :ok
+      defoverridable check: 1
+    end
+  end
 
-      defoverridable queries: 1, update: 1, move: 1, settle: 1, check: 1
+  @doc false
+  # The engine calls only the callbacks an ability has.
+  defmacro __before_compile__(env) do
+    calls = for phase <- @phases, Module.defines?(env.module, {phase, 1}, :def), do: {phase, true}
+
+    for {asking, reading} <- [queries: :update, arrival_queries: :arrive],
+        calls[asking] && !calls[reading] do
+      raise CompileError,
+        file: env.file,
+        line: env.line,
+        description:
+          "#{inspect(env.module)} has #{asking}/1 but no #{reading}/1 to read the answers"
+    end
+
+    quote do
+      @doc false
+      def __wyram_ability__,
+        do: Map.put(@wyram_ability, :calls, unquote(Macro.escape(Map.new(calls))))
     end
   end
 
@@ -113,4 +171,7 @@ defmodule Wyram.Ability do
 
   @doc false
   def initial_state(%module{}), do: module.__wyram_ability__().state
+
+  @doc false
+  def calls(%module{}), do: module.__wyram_ability__().calls
 end

@@ -175,9 +175,22 @@ An ability is a module that says `use Wyram.Ability`. The built-in ones use the 
 1. `queries/1` asks about terrain. The engine answers the questions of all creatures in one batch.
 2. `update/1` reads the input and the answers, keeps private state, asks for a posture, and starts or ends an action.
 3. `move/1` proposes a velocity. During an action only the ability that owns it moves the creature. Otherwise every ability changes the same proposal in turn.
-4. `settle/1` runs after collision. It sees what was touched and can change the speed that is left.
+4. `arrive/1` runs after collision and looks at where the creature would end up. It keeps that place, refuses it with `Turn.stay/1`, or corrects it with `Turn.redirect/2`. `arrival_queries/1` asks about the place first, also in one batch. A creature without `arrive/1` skips this.
+5. `settle/1` sees what was touched and can change the speed that is left.
 
-The engine applies gravity and the body's limits, resolves collision and decides the final position. An ability that raises or returns something invalid loses its own action and starts again with fresh state. Other abilities and creatures keep moving, and the log names the ability once. See `Wyram.Ability` for the full contract.
+The engine applies gravity and the body's limits, resolves collision and decides the final position. A corrected place goes through the same collision and limits, and then the abilities look again. After two corrections that an ability still wants to change, the creature stays where it was. So an ability can rely on its own rule: a crouching creature never leaves its ledge, and a rope never gets longer than it is.
+
+The ability listed earlier wins:
+
+- It can take over the action of a later one. While an action is in progress, only its owner moves the creature, corrects its place and changes its speed after contact.
+- Without an action, the first ability that changes the speed or the cue in `settle/1` decides both. List a bounce before `Walk`, because `Walk` shows a landing.
+- Without an action, the first ability that wants another place decides it. The others look at the result.
+
+An ability that raises or returns something invalid loses its own action, starts again with fresh state, and isn't called again in that step. Other abilities and creatures keep moving, and the log names the ability once. There is no time limit: a slow callback holds up every creature, so never wait or read files in one.
+
+`Turn.show/3` publishes a small piece of plain data for the client, such as a rope and its anchor, with or without an action. It arrives in the snapshot under `shown`, as a list of `kind` and `data`.
+
+Later versions add kinds of queries and fields of contacts. Make queries with the functions of `Wyram.Character.Query` and read contact fields by name, and your ability keeps working. See `Wyram.Ability` for the full contract.
 
 Sneaking, crawling, sliding, rolling, wall sliding, climbing and flying aren't abilities yet. A character that needs them binds a flat `profile:` instead of `body:` and `abilities:`. Profiles go away when those moves become abilities. A plugin's own ability compiles, but a packaged plugin that uses one doesn't load yet ([#94](https://github.com/nahharris/wyram/issues/94)).
 
