@@ -3,7 +3,7 @@ defmodule Wyram.WorldGenConfigTest do
   alias Wyram.Block.Ref
   alias Wyram.Game.Config
 
-  alias Wyram.WorldGen.{Biome, Feature, Field, Part, Structure, Weather}
+  alias Wyram.WorldGen.{Air, Biome, Feature, Field, Part, Realms, Structure, Weather}
   alias Wyram.WorldGen.Config, as: WorldGenConfig
 
   test "legacy games explicitly opt out of the world generator" do
@@ -99,6 +99,85 @@ defmodule Wyram.WorldGenConfigTest do
     assert {:error, :invalid_worldgen} = Biome.validate(%{biome | weather: %{rain: 0.5}})
   end
 
+  test "each realm asks for the blocks and settings it uses" do
+    ref = Ref.new!("game", "stone")
+    ground = %{surface: ref, soil: ref, rock: ref}
+    plant = %{block: ref, accent: ref}
+    biome = &Biome.new!(Map.merge(%{id: "b"}, &1))
+
+    for fields <- [
+          Map.put(ground, :realm, :surface),
+          Map.merge(ground, %{realm: :ocean, water: ref, elevation_offset: -30}),
+          %{realm: :underworld, rock: ref, climate: %{temperature: 0.9}},
+          Map.merge(ground, %{realm: :skies, features: [Feature.new!(plant)]})
+        ] do
+      assert biome.(fields).realm == fields.realm
+    end
+
+    supported = Feature.new!(Map.put(plant, :support_depth, 4))
+
+    for {fields, message} <- [
+          {ground, ~r/belongs to no realm/},
+          {Map.put(ground, :realm, :sky), ~r/unknown realm :sky/},
+          {Map.put(ground, :realm, :ocean), ~r/needs a block for water:/},
+          {%{realm: :surface, rock: ref}, ~r/needs a block for surface:/},
+          {Map.put(ground, :realm, :underworld), ~r/has no use for surface:/},
+          {Map.merge(ground, %{realm: :skies, water: ref}), ~r/has no use for water:/},
+          {Map.merge(ground, %{realm: :skies, elevation_offset: 5}), ~r/elevation_offset:/},
+          {%{realm: :underworld, rock: ref, climate: %{erosion: 0.9}}, ~r/only temperature/},
+          {%{realm: :underworld, rock: ref, features: [supported]}, ~r/support_depth/}
+        ] do
+      assert_raise ArgumentError, message, fn -> biome.(fields) end
+    end
+  end
+
+  test "realms have heights of their own and a world needs only the surface" do
+    config = generator()
+    assert config.realms == %Realms{}
+    assert %{highest_land: 500, deepest_sea: -300} = config.realms
+    assert %{underworld: {-1000, -100}, skies: {500, 1000}} = config.realms
+    assert WorldGenConfig.island_base(config) == nil
+
+    [wilds] = config.biomes
+    meadow = %{wilds | id: "meadow", realm: :skies, water: nil}
+    config = %{config | biomes: [wilds, meadow]}
+    assert :ok = WorldGenConfig.validate(config)
+    assert WorldGenConfig.biomes(config, :skies) == [meadow]
+    # Islands begin where the skies do.
+    assert WorldGenConfig.island_base(config) - config.islands.thickness > 500
+
+    lower = Realms.new!(%{skies: {200, 400}})
+    assert WorldGenConfig.island_base(%{config | realms: lower}) < 250
+
+    for bad <- [
+          %{skies: {400, 200}},
+          %{underworld: {-1000, 5}},
+          %{highest_land: 0},
+          %{deepest_sea: 10},
+          %{heavens: {1, 2}}
+        ],
+        do: assert_raise(ArgumentError, fn -> Realms.new!(bad) end)
+
+    assert_raise ArgumentError, ~r/needs a biome of the realm :surface/, fn ->
+      WorldGenConfig.new!(%{biomes: [meadow]})
+    end
+
+    assert_raise ArgumentError, ~r/skies of this world end at 495/, fn ->
+      WorldGenConfig.new!(%{min_y: -16, height: 512, biomes: [wilds, meadow]})
+    end
+  end
+
+  test "the air of a biome is bounded data" do
+    [biome] = generator().biomes
+    assert biome.air == %Air{haze: 1.0, color: {255, 255, 255}}
+    assert :ok = Biome.validate(%{biome | air: Air.new!(%{haze: 4, color: {255, 90, 40}})})
+
+    for bad <- [%{haze: -1}, %{haze: 21}, %{color: {256, 0, 0}}, %{color: 0xFF0000}, %{fog: 1}],
+        do: assert_raise(ArgumentError, fn -> Air.new!(bad) end)
+
+    assert {:error, :invalid_worldgen} = Biome.validate(%{biome | air: nil})
+  end
+
   test "feature ground support is optional and bounded" do
     ref = Ref.new!("game", "stone")
     attrs = %{block: ref, accent: ref}
@@ -178,7 +257,6 @@ defmodule Wyram.WorldGenConfigTest do
           Map.put(attrs, :scale, {0.5, 3}),
           Map.put(attrs, :scale, {1.5, 1.0}),
           Map.put(attrs, :max_slope, 1.5),
-          Map.put(attrs, :domain, :sky),
           Map.put(attrs, :parts, List.duplicate(part.(%{repeat: 64}), 17))
         ] do
       assert_raise ArgumentError, fn -> Structure.new!(invalid) end
@@ -199,7 +277,14 @@ defmodule Wyram.WorldGenConfigTest do
     ref = Ref.new!("game", "stone")
 
     biome =
-      Biome.new!(%{id: "wilds", surface: ref, soil: ref, rock: ref, water: ref})
+      Biome.new!(%{
+        id: "wilds",
+        realm: :surface,
+        surface: ref,
+        soil: ref,
+        rock: ref,
+        water: ref
+      })
 
     WorldGenConfig.new!(%{biomes: [biome]})
   end

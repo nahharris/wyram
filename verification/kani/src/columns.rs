@@ -1,7 +1,9 @@
 //! Columns of distant tiles. Each harness runs the production code and compares what it
 //! says about one arbitrary height with what visiting that single block gives.
 //! `Runs.lean` proves the same rules for any number of runs and blocks.
-use wyram_core::worldgen::{Carver, Field, Layers, Run, Runs, change, cover, solid_below, thicken};
+use wyram_core::worldgen::{
+    Carver, Field, Ground, Layers, Run, Runs, change, cover, solid_below, thicken,
+};
 
 /// No world reaches further, see `Settings::valid`.
 const FAR: i32 = 4096;
@@ -10,6 +12,16 @@ fn between(low: i32, high: i32) -> i32 {
     let value = kani::any();
     kani::assume(low <= value && value <= high);
     value
+}
+
+/// Solid ground of any biome, up to a height.
+fn any_ground(top: i32) -> Ground {
+    Ground {
+        top,
+        surface: kani::any(),
+        soil: kani::any(),
+        rock: kani::any(),
+    }
 }
 
 /// What a client finds at a height.
@@ -89,7 +101,7 @@ fn pushes_become_runs() {
 /// One step of `Layers::runs`: the block it asks for stands for all blocks since the last
 /// one. `borders_are_visited` in Lean follows the steps up to the top of any world.
 #[kani::proof]
-#[kani::unwind(12)]
+#[kani::unwind(14)]
 fn layers_change_only_at_their_borders() {
     let low = between(-FAR, FAR - 64);
     let high = between(low + 63, FAR - 1);
@@ -101,11 +113,11 @@ fn layers_change_only_at_their_borders() {
     let layers = Layers {
         bounds: (low, high),
         sea_level: between(low, high),
-        ground,
-        island,
-        surface: kani::any(),
-        soil: kani::any(),
-        rock: kani::any(),
+        // Any place below the top of the ground, or none in this world.
+        roof: between(low - 1, ground - 1),
+        deep: kani::any(),
+        ground: any_ground(ground),
+        island: island.map(|(bottom, top)| (bottom, any_ground(top))),
         water: kani::any(),
     };
     // Any depth to which carvers open the ground and the island.

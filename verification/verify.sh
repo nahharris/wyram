@@ -81,9 +81,10 @@ fetch() {
   LEAN_PATH="$scratch:$LEAN_PATH" lean --run NoiseCheck.lean "$scratch/noise.txt"
 ) 9>"$cache/lynx.lock"
 
-jar=tla2tools-1.8.0.jar
-fetch https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar \
-  "$jar" 146093074e502bcb04763af8c32bb70d29f7ce7bc1a0f1107b139725385dcf89
+# The newest stable release. The files of 1.8.0 are still being replaced upstream.
+jar=tla2tools-1.7.4.jar
+fetch https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar \
+  "$jar" 936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
 cp tla/*.tla tla/*.cfg "$scratch/"
 (
   cd "$scratch"

@@ -1,7 +1,7 @@
 //! Worlds shared by the tests that compare two ways to make the same blocks.
 #![allow(dead_code)]
 use wyram_core::worldgen::{
-    Biome, Carver, Feature, Field, Islands, Settings, Structure, StructurePart,
+    Biome, Carver, Feature, Field, Islands, Realm, Realms, Settings, Structure, StructurePart,
 };
 
 pub const ROCK: u16 = 3;
@@ -9,8 +9,14 @@ pub const WATER: u16 = 4;
 pub const OTHER_ROCK: u16 = 13;
 pub const OTHER_WATER: u16 = 14;
 pub const BONE: u16 = 9;
+/// The underworld, the sea floor and the islands of `realms`.
+pub const DEEP_ROCK: u16 = 23;
+pub const DEEP_OTHER_ROCK: u16 = 24;
+pub const KELP: u16 = 25;
+pub const CRYSTAL: u16 = 26;
 
-fn feature(kind: u8, domain: u8, support_depth: i32) -> Feature {
+/// `stream` keeps features of the same kind apart.
+fn feature(kind: u8, stream: u64, support_depth: i32) -> Feature {
     Feature {
         kind,
         block: 5,
@@ -19,13 +25,12 @@ fn feature(kind: u8, domain: u8, support_depth: i32) -> Feature {
         density: 0.7,
         radius: 7,
         height: 30,
-        salt: 109 + u64::from(kind) * 2 + u64::from(domain),
-        domain,
+        salt: 109 + u64::from(kind) * 2 + stream,
         support_depth,
     }
 }
 
-fn structure(domain: u8, offset: i32) -> Structure {
+fn structure(stream: u64, offset: i32) -> Structure {
     let part = |from, to, radius, block| StructurePart {
         from,
         to,
@@ -35,8 +40,7 @@ fn structure(domain: u8, offset: i32) -> Structure {
     Structure {
         spacing: 160,
         density: 1.0,
-        salt: 5 + u64::from(domain),
-        domain,
+        salt: 5 + stream,
         offset,
         scale: [0.7, 1.3],
         max_slope: 1.0,
@@ -63,13 +67,84 @@ fn carver(kind: u8, threshold: f64, surface_buffer: i32) -> Carver {
     }
 }
 
-/// The usual world with 512 blocks. Tests that visit every block of a column take much
-/// longer in taller worlds, and few of them depend on the height.
+/// The usual world with 512 blocks, low islands and a shallow sea. Tests that visit every block of a
+/// column take much longer in taller worlds, and few of them depend on the height.
 pub fn low() -> Settings {
+    let usual = Settings::default();
     Settings {
         min_y: -192,
         height: 512,
-        ..Settings::default()
+        realms: Realms {
+            deepest_sea: -100,
+            ..usual.realms
+        },
+        islands: usual.islands.clone().map(|islands| Islands {
+            base_y: 224,
+            ..islands
+        }),
+        ..usual
+    }
+}
+
+/// Changes the first biome of a realm.
+pub fn with(mut settings: Settings, realm: Realm, change: impl FnOnce(&mut Biome)) -> Settings {
+    let biome = settings.biomes.iter_mut().find(|b| b.realm == realm);
+    change(biome.unwrap());
+    settings
+}
+
+/// Two biomes in every realm, all with blocks, plants and structures of their own. The
+/// roof of the underworld lies high enough for a world of 512 blocks.
+pub fn realms() -> Settings {
+    let usual = low();
+    let biome = |realm, number: u16, near: f64| {
+        let first = 40 + 20 * realm as u16 + 10 * number;
+        let rock = match (realm, number) {
+            (Realm::Underworld, 0) => DEEP_ROCK,
+            (Realm::Underworld, _) => DEEP_OTHER_ROCK,
+            _ => first + 2,
+        };
+        let plant = match realm {
+            Realm::Ocean => KELP,
+            Realm::Underworld => CRYSTAL,
+            _ => first + 3,
+        };
+        Biome {
+            realm,
+            climate: [near, 1.0 - near, 0.5, 0.5, 0.5, 0.5],
+            surface: first,
+            soil: first + 1,
+            rock,
+            water: WATER,
+            elevation_offset: 0,
+            features: vec![Feature {
+                block: plant,
+                accent: plant,
+                salt: 200 + u64::from(number),
+                spacing: 16,
+                ..feature(1, 0, 0)
+            }],
+            structures: vec![],
+        }
+    };
+    Settings {
+        blend: 0.05,
+        borders: Some(Field::new(96.0, 211)),
+        realms: Realms {
+            deepest_sea: -70,
+            underworld: [-190, -40],
+            ..Realms::default()
+        },
+        carvers: vec![carver(0, 0.62, 8), carver(1, 0.9, 0)],
+        islands: usual.islands.clone().map(|islands| Islands {
+            threshold: 0.5,
+            ..islands
+        }),
+        biomes: Realm::ALL
+            .into_iter()
+            .flat_map(|realm| [biome(realm, 0, 0.45), biome(realm, 1, 0.55)])
+            .collect(),
+        ..usual
     }
 }
 
@@ -77,6 +152,8 @@ pub fn low() -> Settings {
 pub fn worlds() -> Vec<(&'static str, Settings)> {
     let usual = low();
     let biome = usual.biomes[0].clone();
+    let others = &usual.biomes[1..];
+    let land = |biomes: Vec<Biome>| [&biomes, others].concat();
     let islands = Islands {
         threshold: 0.5,
         ..usual.islands.clone().unwrap()
@@ -101,17 +178,19 @@ pub fn worlds() -> Vec<(&'static str, Settings)> {
                     thickness: 90,
                     ..islands.clone()
                 }),
-                biomes: vec![Biome {
-                    features: vec![feature(0, 0, 24), feature(1, 1, 24), feature(2, 0, 0)],
-                    ..biome.clone()
-                }],
-                ..usual.clone()
+                ..with(
+                    with(usual.clone(), Realm::Surface, |b| {
+                        b.features = vec![feature(0, 0, 24), feature(2, 0, 0)];
+                    }),
+                    Realm::Skies,
+                    |b| b.features = vec![feature(1, 1, 24)],
+                )
             },
         ),
         (
             "biomes",
             Settings {
-                biomes: vec![biome.clone(), second.clone()],
+                biomes: land(vec![biome.clone(), second.clone()]),
                 borders,
                 ..usual.clone()
             },
@@ -139,11 +218,36 @@ pub fn worlds() -> Vec<(&'static str, Settings)> {
             "structures",
             Settings {
                 carvers: vec![carver(0, 0.8, 32)],
-                biomes: vec![Biome {
-                    structures: vec![structure(0, -70), structure(1, 20), structure(2, -4)],
-                    ..biome.clone()
-                }],
+                ..[
+                    (Realm::Surface, structure(0, -70)),
+                    (Realm::Skies, structure(1, 20)),
+                    (Realm::Ocean, structure(2, -4)),
+                ]
+                .into_iter()
+                .fold(usual.clone(), |settings, (realm, structure)| {
+                    with(settings, realm, |b| b.structures = vec![structure])
+                })
+            },
+        ),
+        (
+            "only a surface",
+            Settings {
+                biomes: vec![biome.clone(), second.clone()],
+                borders,
                 ..usual.clone()
+            },
+        ),
+        ("realms", realms()),
+        (
+            "realms with structures and shafts",
+            Settings {
+                carvers: vec![carver(1, 0.7, 0), carver(0, 0.62, 0)],
+                borders: None,
+                ..Realm::ALL.into_iter().fold(realms(), |settings, realm| {
+                    with(settings, realm, |b| {
+                        b.structures = vec![structure(realm as u64, -20)];
+                    })
+                })
             },
         ),
         (
@@ -151,7 +255,7 @@ pub fn worlds() -> Vec<(&'static str, Settings)> {
             Settings {
                 borders: None,
                 carvers: vec![carver(1, 0.9, 4), carver(0, 0.7, 8)],
-                biomes: vec![
+                biomes: land(vec![
                     Biome {
                         features: vec![feature(0, 0, 24)],
                         structures: vec![structure(0, 40)],
@@ -162,7 +266,7 @@ pub fn worlds() -> Vec<(&'static str, Settings)> {
                         water: 0,
                         ..second
                     },
-                ],
+                ]),
                 ..usual
             },
         ),

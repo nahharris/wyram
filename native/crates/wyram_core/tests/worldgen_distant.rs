@@ -1,5 +1,5 @@
 mod worlds;
-use worlds::{BONE, places, worlds};
+use worlds::{BONE, CRYSTAL, places, worlds};
 use wyram_core::{
     ChunkData,
     worldgen::{Feature, Generator, Settings, Structure, StructurePart, TILE_CELLS, TileColumns},
@@ -11,7 +11,6 @@ fn settings() -> Settings {
         spacing: 256,
         density: 1.0,
         salt: 5,
-        domain: 0,
         offset: 0,
         scale: [1.0, 1.0],
         max_slope: 1.0,
@@ -118,7 +117,7 @@ fn tiles_agree_with_the_chunks_of_every_kind_of_world() {
                     x.rem_euclid(4) * 8 + cx as i32,
                     z.rem_euclid(4) * 8 + cz as i32,
                 );
-                // Caves are filled below the first block of the ground or of an island.
+                // Caves are filled, with the plants in them, below the first block of the ground or of an island.
                 let (mut covered, mut above) = (false, 0);
                 assert!(runs.windows(2).all(|pair| pair[0].1 != pair[1].1));
                 // The surface covers a whole cell, and the usual layers follow below it.
@@ -136,7 +135,7 @@ fn tiles_agree_with_the_chunks_of_every_kind_of_world() {
                     if !covered && (liquid(id) || liquid(above)) && !WIDENED.contains(&found) {
                         assert_eq!(id, found, "{place}");
                     }
-                    if surface >= 2 && id > 0 && !WIDENED.contains(&found) {
+                    if surface >= 2 && ![0, CRYSTAL].contains(&id) && !WIDENED.contains(&found) {
                         assert_eq!(id, found, "below the surface in {place}");
                     }
                     surface = if liquid(found) { 0 } else { surface + 1 };
@@ -323,7 +322,6 @@ fn tree() -> Feature {
         radius: 6,
         height: 18,
         salt: 3,
-        domain: 0,
         support_depth: 16,
     }
 }
