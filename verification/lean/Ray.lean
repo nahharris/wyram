@@ -5,11 +5,34 @@ The walk of `ray` in `collision.rs` from cell to cell.
 
 A cell is named by how many cells the line went on along each axis since its start. `leave i k` is the
 part of the line at which it leaves the k-th cell of axis i: the float `(edge - from) / by` that
-`crossing` compares, as a whole number of units of 2^-1074. The argument needs only that these floats
-don't decrease along an axis, which holds because the edges grow and because rounding a difference
-and a quotient keeps their order. An axis that the line doesn't move along is left after its end.
+`crossing` compares, as a whole number of units of 2^-1074. An axis that the line doesn't move along is
+left after its end. `Line.order` and `Line.bounded` are what `timesGrow` and `roomIsEnough` say about
+any rounding that keeps the order of numbers.
 -/
 namespace Ray
+
+/-- The edges of the cells lie further and further away, so the parts of the line up to them grow. -/
+theorem timesGrow {fl : Rat → Rat} (mono : ∀ x y, x ≤ y → fl x ≤ fl y) {near far length : Rat}
+    (h : near ≤ far) (some' : 0 < length) : fl (fl near / length) ≤ fl (fl far / length) := by
+  apply mono
+  rw [Rat.div_def, Rat.div_def]
+  exact Rat.mul_le_mul_of_nonneg_right (mono _ _ h) (Rat.le_of_lt (Rat.inv_pos.mpr some'))
+
+/-- A line of up to `most` blocks is over before an edge that is one more block away. The game has 8 for
+abilities and 64 for the hint of the hook, and 9 / 8 and 65 / 64 are floats. -/
+theorem roomIsEnough {fl : Rat → Rat} (mono : ∀ x y, x ≤ y → fl x ≤ fl y) {far length most : Rat}
+    (float : fl ((most + 1) / most) = (most + 1) / most)
+    (some' : 0 < length) (short : length ≤ most) (h : most + 1 ≤ far) : 1 < fl (far / length) := by
+  have pos : 0 < most := by grind
+  have more : 1 < (most + 1) / most := by rw [Rat.lt_div_iff pos]; grind
+  have : (most + 1) / most ≤ far / length := by
+    have a := Rat.mul_le_mul_of_nonneg_left short (show 0 ≤ (most + 1) / most by grind)
+    rw [Rat.div_mul_cancel (by grind)] at a
+    refine Rat.not_lt.mp fun less => ?_
+    rw [Rat.div_lt_iff some'] at less
+    grind
+  have := mono _ _ this
+  grind
 
 abbrev Cell := Fin 3 → Nat
 
@@ -17,8 +40,7 @@ structure Line where
   leave : Fin 3 → Nat → Int
   /-- The end of the line, which is 1.0. -/
   last : Int
-  /-- How many cells an axis has room for. A line of up to 8 blocks has 8, because one that goes on
-  is not past its length. Kani checks that in `a_ray_goes_no_further_than_its_length`. -/
+  /-- How many cells an axis has room for: one more than the most blocks of a line. -/
   room : Nat
   start : ∀ i, 0 ≤ leave i 0
   length : 0 ≤ last
