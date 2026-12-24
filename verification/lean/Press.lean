@@ -35,7 +35,7 @@ theorem released {input : Term} {held jump : Bool} {request count : Int}
       .ok (.tuple ⟨[input, seen false count]⟩) := by
   obtain ⟨hs, hc, -, -⟩ := hi
   have two := hs.cons hc
-  simp [Elixir.Wyram.Character.Input.«press/2», two, seen]
+  simp [Elixir.Wyram.Character.Input.«press/2», two, seen, flag]
 
 /-- A press that no step saw makes a new jump, unless Space was still seen held. Then this step sees it
 released, so that the next one sees the press. -/
