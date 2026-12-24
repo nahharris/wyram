@@ -1,6 +1,8 @@
 //! Pictures of characters in motion, drawn from the vertices the client would send to the
 //! graphics card. Each animation becomes one PNG per model: frames from left to right, seen
-//! from the side and from the front corner. So does each pose that a plugin defines. See `docs/testing.md`.
+//! from the side, from the front corner, the front, the back and above, and the legs alone from
+//! above. So does each pose that a plugin defines, and each change from one move to another. See
+//! `docs/testing.md`.
 use crate::animation::Animator;
 use crate::posed::Poses;
 use crate::replica::Snapshot;
@@ -25,15 +27,40 @@ fn animations() -> Vec<(&'static str, f32, Value)> {
         ("look-up", 0.32, json!({"pitch": 1.2})),
         ("look-down", 0.32, json!({"pitch": -1.2})),
         ("walk", 0.022, moving("walk", "stand", [0., 0., -5.])),
+        ("walk-3", 0.03, moving("walk", "stand", [0., 0., -3.2])),
         ("walk-slow", 0.04, moving("walk", "stand", [0., 0., -1.5])),
         ("walk-back", 0.022, moving("walk", "stand", [0., 0., 5.])),
-        ("walk-side", 0.016, moving("walk", "stand", [5., 0., 0.])),
+        ("walk-side", 0.022, moving("walk", "stand", [5., 0., 0.])),
+        ("walk-side-3", 0.03, moving("walk", "stand", [3.2, 0., 0.])),
+        (
+            "walk-side-slow",
+            0.04,
+            moving("walk", "stand", [1.5, 0., 0.]),
+        ),
+        (
+            "walk-side-left",
+            0.022,
+            moving("walk", "stand", [-5., 0., 0.]),
+        ),
         (
             "walk-diagonal",
             0.022,
             moving("walk", "stand", [3.5, 0., -3.5]),
         ),
-        ("run", 0.024, moving("run", "stand", [0., 0., -9.])),
+        (
+            "walk-diagonal-back",
+            0.022,
+            moving("walk", "stand", [3.5, 0., 3.5]),
+        ),
+        ("run", 0.024, moving("run", "stand", [0., 0., -10.])),
+        ("run-6", 0.024, moving("run", "stand", [0., 0., -6.5])),
+        ("run-back", 0.024, moving("run", "stand", [0., 0., 10.])),
+        ("run-side", 0.024, moving("run", "stand", [10., 0., 0.])),
+        (
+            "run-diagonal-back",
+            0.024,
+            moving("run", "stand", [7., 0., 7.]),
+        ),
         ("run-15", 0.024, moving("run", "stand", [0., 0., -15.])),
         ("run-25", 0.024, moving("run", "stand", [0., 0., -25.])),
         (
@@ -47,7 +74,17 @@ fn animations() -> Vec<(&'static str, f32, Value)> {
             0.035,
             moving("sneak", "crouch", [0., 0., 0.]),
         ),
-        ("crawl", 0.05, moving("crawl", "prone", [0., 0., -0.65])),
+        ("sneak-back", 0.035, moving("sneak", "crouch", [0., 0., 2.])),
+        ("sneak-side", 0.035, moving("sneak", "crouch", [2., 0., 0.])),
+        (
+            "sneak-diagonal",
+            0.035,
+            moving("sneak", "crouch", [1.4, 0., -1.4]),
+        ),
+        ("crawl", 0.1, moving("crawl", "prone", [0., 0., -0.65])),
+        ("crawl-back", 0.1, moving("crawl", "prone", [0., 0., 0.65])),
+        ("crawl-side", 0.1, moving("crawl", "prone", [0.65, 0., 0.])),
+        ("crawl-still", 0.1, moving("crawl", "prone", [0., 0., 0.])),
         (
             "jump",
             0.03,
@@ -57,6 +94,11 @@ fn animations() -> Vec<(&'static str, f32, Value)> {
             "fall",
             0.03,
             json!({"grounded":false,"velocity":[0.,-5.,-5.]}),
+        ),
+        (
+            "fall-long",
+            0.08,
+            json!({"grounded":false,"velocity":[0.,-20.,-5.]}),
         ),
         ("landing", 0.03, json!({"transition":"landing"})),
         (
@@ -70,11 +112,22 @@ fn animations() -> Vec<(&'static str, f32, Value)> {
             json!({"posture":"crouch","velocity":[0.,0.,-7.],"action":{"kind":"slide","phase":"active"}}),
         ),
         (
-            "wall-slide",
+            "slide-back",
             0.03,
+            json!({"posture":"crouch","velocity":[0.,0.,7.],"action":{"kind":"slide","phase":"active"}}),
+        ),
+        (
+            "slide-side",
+            0.03,
+            json!({"posture":"crouch","velocity":[7.,0.,0.],"action":{"kind":"slide","phase":"active"}}),
+        ),
+        (
+            "wall-slide",
+            0.06,
             json!({"grounded":false,"velocity":[0.,-2.,0.],"action":{"kind":"wall_slide","phase":"active"}}),
         ),
     ];
+    all.extend(changes());
     for (name, direction) in [
         ("roll-forward", "forward"),
         ("roll-back", "back"),
@@ -84,6 +137,123 @@ fn animations() -> Vec<(&'static str, f32, Value)> {
         all.push((name, 0.035, json!({"posture":"prone","action":{"kind":"roll","phase":"active","duration":0.35,"local_direction":direction}})));
     }
     all
+}
+
+/// One move after another: each part lists the seconds after the first frame where it begins.
+fn changes() -> Vec<(&'static str, f32, Value)> {
+    let moving =
+        |mode, posture, speed: [f32; 3]| json!({"mode":mode,"posture":posture,"velocity":speed});
+    let idle = || moving("idle", "stand", [0., 0., 0.]);
+    let walk = |x: f32, z: f32| moving("walk", "stand", [x, 0., z]);
+    let run = |x: f32, z: f32| moving("run", "stand", [x, 0., z]);
+    let sneak = |x: f32, z: f32| moving("sneak", "crouch", [x, 0., z]);
+    let crawl = |z: f32| moving("crawl", "prone", [0., 0., z]);
+    let air = |x: f32, y: f32, z: f32| json!({"mode":"run","grounded":false,"velocity":[x,y,z]});
+    let slide = |z: f32| json!({"posture":"crouch","velocity":[0.,0.,z],"action":{"kind":"slide","phase":"active"}});
+    let roll = json!({"posture":"prone","velocity":[0.,0.,-8.6],"action":{"kind":"roll","phase":"active","duration":0.35,"local_direction":"forward"}});
+    let wall = json!({"grounded":false,"velocity":[0.,-2.,0.],"action":{"kind":"wall_slide","phase":"active"}});
+    // A jump as the engine reports it, in steps of 60 milliseconds.
+    let jump = |x: f32, z: f32, before: Value, after: Value| {
+        let mut parts = vec![json!([0., before])];
+        for step in 0..12 {
+            let time = 0.02 + step as f32 * 0.06;
+            parts.push(json!([time, air(x, 10.6 - 29.5 * step as f32 * 0.06, z)]));
+        }
+        parts.push(json!([0.74, after]));
+        Value::Array(parts)
+    };
+    vec![
+        (
+            "change-idle-side",
+            0.03,
+            json!([[0., idle()], [0.02, walk(5., 0.)]]),
+        ),
+        (
+            "change-side-idle",
+            0.03,
+            json!([[0., walk(5., 0.)], [0.02, idle()]]),
+        ),
+        (
+            "change-side-side",
+            0.03,
+            json!([[0., walk(5., 0.)], [0.02, walk(-5., 0.)]]),
+        ),
+        (
+            "change-side-back",
+            0.03,
+            json!([[0., walk(5., 0.)], [0.02, walk(3.5, 3.5)]]),
+        ),
+        (
+            "change-forward-side",
+            0.03,
+            json!([[0., walk(0., -5.)], [0.02, walk(5., 0.)]]),
+        ),
+        (
+            "change-walk-run",
+            0.03,
+            json!([
+                [0., walk(0., -5.)],
+                [0.02, run(0., -7.)],
+                [0.12, run(0., -9.)]
+            ]),
+        ),
+        (
+            "change-run-idle",
+            0.03,
+            json!([[0., run(0., -10.)], [0.02, run(0., -5.)], [0.05, idle()]]),
+        ),
+        (
+            "change-walk-sneak",
+            0.03,
+            json!([[0., walk(0., -5.)], [0.02, sneak(0., -2.)]]),
+        ),
+        (
+            "change-sneak-crawl",
+            0.03,
+            json!([[0., sneak(0., -2.)], [0.02, crawl(-0.65)]]),
+        ),
+        (
+            "change-crawl-walk",
+            0.03,
+            json!([[0., crawl(-0.65)], [0.02, walk(0., -5.)]]),
+        ),
+        (
+            "change-run-slide",
+            0.03,
+            json!([[0., run(0., -10.)], [0.02, slide(-9.)]]),
+        ),
+        (
+            "change-slide-run",
+            0.03,
+            json!([[0., slide(-7.)], [0.02, run(0., -7.)]]),
+        ),
+        (
+            "change-run-roll",
+            0.045,
+            json!([[0., run(0., -10.)], [0.02, roll], [0.37, run(0., -10.)]]),
+        ),
+        (
+            "change-fall-wall",
+            0.03,
+            json!([[0., air(0., -9., -1.)], [0.02, wall]]),
+        ),
+        ("jump-still", 0.09, jump(0., 0., idle(), idle())),
+        (
+            "jump-running",
+            0.09,
+            jump(0., -10., run(0., -10.), run(0., -10.)),
+        ),
+        ("jump-side", 0.09, jump(5., 0., walk(5., 0.), walk(5., 0.))),
+    ]
+}
+/// What the engine reports at a time, and since when it does.
+fn at(changes: &Value, time: f32) -> (&Value, f32) {
+    let Some(parts) = changes.as_array() else {
+        return (changes, 0.);
+    };
+    let begins = |part: &Value| part[0].as_f64().unwrap() as f32;
+    let now = parts.iter().rfind(|part| begins(part) <= time.max(0.));
+    now.map(|part| (&part[1], begins(part))).unwrap()
 }
 
 /// The same for a pose that a plugin defines. One that plays once starts from standing. A loop
@@ -118,6 +288,7 @@ const SPEED: f32 = 2.;
 const TALL: f32 = 1.375;
 
 fn snapshot(changes: &Value, height: f32, time: f32) -> (Snapshot, f32) {
+    let (changes, since) = at(changes, time - WARM_UP + 1e-4);
     let mut state = json!({"id":"player","x":0.,"y":1.125,"z":0.,"feet":[0.,0.,0.],"velocity":[0.,0.,0.],
         "radius":0.375,"height":height,"standing_height":height,"eye_height":1.125,"yaw":0.,"pitch":0.,
         "epoch":1,"unavailable":false,"grounded":true,"mode":"walk","posture":"stand"});
@@ -128,7 +299,7 @@ fn snapshot(changes: &Value, height: f32, time: f32) -> (Snapshot, f32) {
     state["sequence"] = json!(sequence);
     let mut state: Snapshot = serde_json::from_value(state).unwrap();
     if let Some(action) = &mut state.action {
-        action.elapsed = (time - WARM_UP).max(0.);
+        action.elapsed = (time - WARM_UP - since).max(0.);
     }
     // What the drawing says is when its pose starts.
     let started = sequence as f32 * 0.02 + 0.001;
@@ -270,6 +441,34 @@ fn scenery(animation: &str, touching: &Value, height: f32) -> Vec<Vertex> {
     vertices
 }
 
+/// Marks on the ground that pass below a character that moves.
+fn marks(way: Vec3) -> Vec<Vertex> {
+    let mut vertices = Vec::new();
+    let near = |at: i32, way: f32| (at as f32 * 0.5 - way + 0.75).rem_euclid(1.5) - 0.75;
+    for at in 0..9 {
+        let part = Cuboid {
+            center: [near(at / 3, way.x), 0., near(at % 3, way.z)],
+            size: [0.1, 0.004, 0.1],
+            color: [74, 104, 56],
+        };
+        rig::cuboid(&mut vertices, &part, Mat4::IDENTITY);
+    }
+    vertices
+}
+/// The vertices of both legs.
+fn legs(rig: &Rig, vertices: &[Vertex]) -> Vec<Vertex> {
+    let mut seen = Vec::new();
+    let mut from = 0;
+    for bone in &rig.source.bones {
+        let to = from + bone.boxes.len() * 36;
+        if bone.role.contains("leg") || bone.role.ends_with("foot") {
+            seen.extend(&vertices[from..to]);
+        }
+        from = to;
+    }
+    seen
+}
+
 /// Frames of one animation from left to right, one row for each view.
 fn strip(rig: &Rig, sources: &[Value], name: &str, step: f32, changes: &Value) -> Picture {
     let height = rig.source.base_height;
@@ -287,9 +486,15 @@ fn strip(rig: &Rig, sources: &[Value], name: &str, step: f32, changes: &Value) -
     };
     // A ceiling would hide what holds on to it from above.
     let tilt = if touching == "ceiling" { -0.25 } else { 0.25 };
+    let above =
+        Mat4::from_translation(Vec3::Y * 0.65) * Mat4::from_rotation_x(std::f32::consts::FRAC_PI_2);
     let views = [
         Mat4::from_rotation_y(-std::f32::consts::FRAC_PI_2),
         Mat4::from_rotation_x(tilt) * Mat4::from_rotation_y(corner),
+        Mat4::from_rotation_y(std::f32::consts::PI),
+        Mat4::IDENTITY,
+        above,
+        above,
     ];
     // Long bodies fit too.
     let reach = rig
@@ -302,18 +507,36 @@ fn strip(rig: &Rig, sources: &[Value], name: &str, step: f32, changes: &Value) -
     let poses = Poses::import(sources.to_vec());
     let mut animator = Animator::default();
     let mut time = 0.;
+    let mut way = Vec3::ZERO;
     for frame in 0..FRAMES {
         let end = WARM_UP + step * frame as f32;
         while time < end {
+            let before = time;
             time = (time + 0.005).min(end);
             let (state, age) = snapshot(changes, height, time);
+            way += Vec3::from_array(state.velocity) * (time - before);
             animator.sample(rig, &poses, &state, 0.005, age);
         }
         let (state, age) = snapshot(changes, height, time);
         let pose = animator.sample(rig, &poses, &state, 0., age);
-        let mut vertices = rig.vertices(Vec3::ZERO, 0., height, &pose);
-        vertices.extend(&scenery);
+        let body = rig.vertices(Vec3::ZERO, animator.yaw(), height, &pose);
         for (row, view) in views.into_iter().enumerate() {
+            let mut vertices = if row == 5 {
+                legs(rig, &body)
+            } else {
+                body.clone()
+            };
+            // A wall would hide the front.
+            vertices.extend(
+                &scenery[..if row == 2 {
+                    36.min(scenery.len())
+                } else {
+                    scenery.len()
+                }],
+            );
+            if state.grounded {
+                vertices.extend(marks(way));
+            }
             picture.draw([frame, row], view, &vertices);
         }
     }
@@ -468,12 +691,17 @@ fn draw_every_animation() {
             }
         }
     }
+    if let Ok(only) = std::env::var("WYRAM_POSE_ONLY") {
+        jobs.retain(|(_, file, ..)| only.split(',').any(|part| file.contains(part)));
+    }
     // A few threads, which leaves room for whatever else runs on the computer.
-    let (folder, poses) = (&folder, &poses);
+    let (folder, poses, jobs) = (&folder, &poses, &jobs);
+    let next = &std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|scope| {
-        for jobs in jobs.chunks(jobs.len().div_ceil(6)) {
+        for _ in 0..8 {
             scope.spawn(move || {
-                for (rig, file, name, step, changes) in jobs {
+                let next = || next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                while let Some((rig, file, name, step, changes)) = jobs.get(next()) {
                     let picture = strip(rig, poses, name, *step, changes);
                     std::fs::write(folder.join(format!("{file}.png")), picture.png()).unwrap();
                 }

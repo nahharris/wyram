@@ -1,7 +1,8 @@
 //! Original procedural poses. Approved snapshots choose clips; poses never move authority.
 //! The poses here suit straight limbs. Bodies with knees take theirs from `jointed`.
 use crate::{
-    jointed::{self, Body},
+    bearing::Bearing,
+    jointed::{self, Body, Moment},
     posed::{Motion, Poses},
     replica::Snapshot,
     rig::{Pose, Rig},
@@ -22,6 +23,7 @@ pub enum Clip {
     Land,
     Hang,
     Slide,
+    SlideBack,
     WallSlide,
     Roll,
 }
@@ -85,6 +87,7 @@ pub struct Animator {
     blend: Blend,
     through_rest: bool,
     heading: Heading,
+    bearing: Bearing,
 }
 /// Where the body and the head turn. A body follows the look at once, and takes a moment only
 /// where it starts or stops holding on to something.
@@ -226,7 +229,12 @@ impl Blend {
 }
 /// Seconds in which one pose changes into another.
 const BLEND: f32 = 0.12;
+/// The same to and from a pose close to the ground, which is a longer way.
+const LOW_BLEND: f32 = 0.15;
 impl Animator {
+    fn leaps(&self) -> bool {
+        matches!(self.clip, Clip::Jump | Clip::Fall)
+    }
     /// Where the body faces in the pose that was drawn last.
     pub fn yaw(&self) -> f32 {
         self.heading.yaw
@@ -257,21 +265,31 @@ impl Animator {
             };
         }
         self.heading.follow(state, dt);
+        let scale = jointed::scale(rig, state);
+        if reset {
+            self.bearing = Bearing::settled(state, scale, rig.source.base_height);
+        }
+        self.bearing
+            .follow(state, scale, rig.source.base_height, dt);
         let body = Body::find(rig);
         let mut clip = Clip::select(state);
-        if !reset && matches!(self.clip, Clip::Jump | Clip::Fall) && state.grounded {
+        if !reset && self.leaps() && state.grounded {
             self.landing = 0.12;
         }
         if self.landing > 0. && clip == Clip::Idle {
             clip = Clip::Land;
         }
         self.landing = (self.landing - dt).max(0.);
+        if body.is_some() && rig.is_humanoid() {
+            clip = Body::clip(clip, state, &self.bearing);
+            if self.leaps() && !matches!(clip, Clip::Jump | Clip::Fall) {
+                self.phase = Body::touchdown(self.phase);
+            }
+        }
         if clip != Clip::Fall {
             self.falling = 0.;
         }
         // Advance a continuous distance phase; speed changes never rephase the feet.
-        let scale =
-            state.standing_height.unwrap_or(rig.source.base_height) / rig.source.base_height;
         let mut way = Vec3::ZERO;
         let clock = state.sequence as f64 * 0.02 + f64::from(age.clamp(0., 0.04));
         if reset {
@@ -284,7 +302,7 @@ impl Animator {
             way = Vec3::from_array(state.velocity) * elapsed / scale;
             let stride = scale
                 * match &body {
-                    Some(body) => body.stride(clip, state),
+                    Some(body) => body.stride(clip, state, self.bearing.legs),
                     None => {
                         4. * rig.leg_length() * gait_amplitude(clip).sin() * gait_base(clip).cos()
                     }
@@ -312,14 +330,21 @@ impl Animator {
                 motion.pose(rig, [state.pitch, self.heading.neck], part)
             }
             (_, _, Some(body)) if rig.is_humanoid() => {
-                body.pose(state, clip, self.phase, self.clock, self.falling)
+                let moment = Moment {
+                    phase: self.phase,
+                    time: self.clock,
+                    falling: self.falling,
+                    neck: self.heading.neck,
+                    bearing: &self.bearing,
+                };
+                body.pose(state, clip, moment)
             }
             _ => pose(rig, state, clip, self.phase),
         };
         let space = state.height / scale;
         target.room = space - rig.source.base_height;
         let changes = match (before, motion) {
-            (None, None) => self.clip != clip,
+            (None, None) => self.clip != clip || (body.is_some() && self.bearing.turned),
             (Some(_), None) => true,
             (_, Some(_)) => begins || self.space != space,
         };
@@ -329,7 +354,17 @@ impl Animator {
             if changes {
                 let after = motion.map(|motion| motion.blend);
                 let length = before.unwrap_or(0.).max(after.unwrap_or(0.));
-                let length = if length > 0. { length } else { BLEND };
+                let low = |clip| {
+                    matches!(
+                        clip,
+                        Clip::Crawl | Clip::Slide | Clip::SlideBack | Clip::Roll
+                    )
+                };
+                let length = match length > 0. {
+                    true => length,
+                    false if body.is_some() && (low(self.clip) || low(clip)) => LOW_BLEND,
+                    false => BLEND,
+                };
                 self.blend.start(self.pose.clone(), length);
                 self.through_rest = body.is_some() || before.is_some() || after.is_some();
             }
@@ -464,7 +499,7 @@ fn pose(rig: &Rig, s: &Snapshot, clip: Clip, phase: f32) -> Pose {
             angles[4] = 0.8;
             angles[5] = -0.3;
         }
-        Clip::Slide => {
+        Clip::Slide | Clip::SlideBack => {
             root = Quat::from_rotation_x(0.65);
             angles[4] = -1.1;
             angles[5] = -1.1;

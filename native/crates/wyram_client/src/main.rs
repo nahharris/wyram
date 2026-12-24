@@ -1,4 +1,5 @@
 mod animation;
+mod bearing;
 mod camera;
 mod characters;
 mod chunk_mesh;

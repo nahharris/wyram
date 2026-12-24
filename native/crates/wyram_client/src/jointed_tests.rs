@@ -268,6 +268,11 @@ fn moves() -> Vec<(&'static str, Snapshot)> {
         state.velocity[1] = rise;
         state
     };
+    let sliding = |way: Vec3| {
+        let mut state = acting("slide", 0., "");
+        state.velocity = (way * 7.).to_array();
+        state
+    };
     let mut landing = standing();
     landing.transition = "landing".into();
     let mut all = vec![
@@ -276,11 +281,22 @@ fn moves() -> Vec<(&'static str, Snapshot)> {
         ("run", moving("run", FORWARD * 9.)),
         ("sneak", moving("sneak", FORWARD * 2.)),
         ("crawl", moving("crawl", FORWARD * 0.65)),
+        ("walk right", moving("walk", Vec3::X * 5.)),
+        ("walk left", moving("walk", Vec3::NEG_X * 5.)),
+        ("walk back", moving("walk", Vec3::new(3.5, 0., 3.5))),
+        ("run right", moving("run", Vec3::X * 9.)),
+        ("sneak right", moving("sneak", Vec3::X * 2.)),
+        ("crawl right", moving("crawl", Vec3::X * 0.65)),
         ("jump", airborne(standing(), 5.)),
         ("fall", airborne(standing(), -5.)),
         ("landing", landing),
         ("hang", acting("hang", 0., "")),
-        ("slide", acting("slide", 0., "")),
+        ("leap", airborne(moving("run", FORWARD * 10.), 8.)),
+        ("leap right", airborne(moving("run", Vec3::X * 10.), 8.)),
+        ("plunge", airborne(standing(), -20.)),
+        ("slide", sliding(FORWARD)),
+        ("slide back", sliding(Vec3::Z)),
+        ("slide right", sliding(Vec3::X)),
         ("wall slide", acting("wall_slide", 0., "")),
     ];
     for direction in ROLLS {
@@ -317,7 +333,11 @@ fn low_postures_fit_under_their_ceilings_wherever_the_character_looks() {
             let mut actor = Actor::new(rig);
             for _ in 0..70 {
                 let top = high(&actor.frame(&mut state)) / PIXEL;
-                assert!(top <= 8.25, "roll {direction}: {top} pixels");
+                assert!(
+                    top <= 8.25,
+                    "roll {direction} {:?}: {top} pixels",
+                    state.action
+                );
                 advance(&mut state);
             }
         }
@@ -351,37 +371,68 @@ fn a_crawl_rests_on_knees_and_hands() {
 #[test]
 fn changing_between_any_two_moves_never_snaps_or_sinks() {
     // Both dwarves have the same shape, and there are many pairs.
-    for rig in &dwarves()[..1] {
+    let rig = &dwarves()[0];
+    std::thread::scope(|scope| {
         for (from, _) in moves() {
-            for (to, mut next) in moves() {
-                // A roll has to end before another begins.
-                if ROLLS.contains(&from) && ROLLS.contains(&to) {
-                    continue;
-                }
-                let mut state = moves()
-                    .into_iter()
-                    .find(|(name, _)| *name == from)
-                    .unwrap()
-                    .1;
-                let mut actor = Actor::new(rig);
-                let mut last: Option<Vec<Vec3>> = None;
-                for frame in 0..80 {
-                    let state = if frame < 40 { &mut state } else { &mut next };
-                    advance(state);
-                    let vertices = actor.frame(state);
-                    assert!((low(&vertices) - actor.feet.y).abs() < 0.8 * PIXEL);
-                    assert!(low(&vertices) > actor.feet.y - 1e-3);
-                    // The body itself moves; only its shape may not jump.
-                    let shape: Vec<_> = vertices.iter().map(|v| *v - actor.feet).collect();
-                    if let Some(last) = last.replace(shape.clone()) {
-                        let step = last.iter().zip(&shape).map(|(a, b)| a.distance(*b));
-                        let step = step.fold(0., f32::max) / PIXEL;
-                        assert!(step < 2., "{from} to {to} jumps {step} pixels");
+            scope.spawn(move || {
+                for (to, mut next) in moves() {
+                    // A roll has to end before another begins.
+                    if ROLLS.contains(&from) && ROLLS.contains(&to) {
+                        continue;
+                    }
+                    let mut state = moves()
+                        .into_iter()
+                        .find(|(name, _)| *name == from)
+                        .unwrap()
+                        .1;
+                    let mut actor = Actor::new(rig);
+                    let mut last: Option<Vec<Vec3>> = None;
+                    for frame in 0..80 {
+                        let state = if frame < 40 { &mut state } else { &mut next };
+                        advance(state);
+                        let vertices = actor.frame(state);
+                        let hover = (low(&vertices) - actor.feet.y) / PIXEL;
+                        assert!(hover < 0.8, "{from} to {to} is {hover} pixels up");
+                        assert!(low(&vertices) > actor.feet.y - 1e-3);
+                        // The body itself moves; only its shape may not jump.
+                        let shape: Vec<_> = vertices.iter().map(|v| *v - actor.feet).collect();
+                        if let Some(last) = last.replace(shape.clone()) {
+                            let step = last.iter().zip(&shape).map(|(a, b)| a.distance(*b));
+                            let step = step.fold(0., f32::max) / PIXEL;
+                            assert!(
+                                step < 2.,
+                                "{from} to {to} jumps {step} pixels in frame {frame} at {}",
+                                {
+                                    let far: Vec<_> = last
+                                        .iter()
+                                        .zip(&shape)
+                                        .map(|(a, b)| a.distance(*b))
+                                        .collect();
+                                    let at = far
+                                        .iter()
+                                        .enumerate()
+                                        .max_by(|a, b| a.1.total_cmp(b.1))
+                                        .unwrap()
+                                        .0;
+                                    let mut from = 0;
+                                    rig.source
+                                        .bones
+                                        .iter()
+                                        .find(|b| {
+                                            from += b.boxes.len() * 36;
+                                            from > at
+                                        })
+                                        .unwrap()
+                                        .name
+                                        .clone()
+                                }
+                            );
+                        }
                     }
                 }
-            }
+            });
         }
-    }
+    });
 }
 
 const JOINTS: [&str; 6] = [
@@ -542,5 +593,186 @@ fn arms_open_only_in_a_fall_that_lasts_longer_than_a_jump() {
         air(5., 0.35);
         let again = air(-5., 0.4);
         assert!(again < 4.8, "the next jump opens the arms to {again}");
+    }
+}
+
+/// Every way to go that keys allow, from ahead over the right to the back and the left.
+fn ways() -> impl Iterator<Item = Vec3> {
+    (0..8).map(|turn| Quat::from_rotation_y(-turn as f32 * std::f32::consts::FRAC_PI_4) * FORWARD)
+}
+/// How deep two boxes are inside each other, in pixels, or how far apart they are if negative.
+fn inside(a: &[Vec3], b: &[Vec3]) -> f32 {
+    let edges = |part: &[Vec3]| [part[1] - part[0], part[2] - part[1], part[6] - part[0]];
+    let (a_edges, b_edges) = (edges(a), edges(b));
+    let mut axes: Vec<Vec3> = a_edges.iter().chain(&b_edges).copied().collect();
+    for a in a_edges {
+        axes.extend(b_edges.map(|b| a.cross(b)));
+    }
+    let mut least = f32::INFINITY;
+    for axis in axes.iter().filter_map(|axis| axis.try_normalize()) {
+        let span = |part: &[Vec3]| {
+            part.iter().fold([f32::MAX, f32::MIN], |[low, high], v| {
+                let at = v.dot(axis);
+                [low.min(at), high.max(at)]
+            })
+        };
+        let ([a_low, a_high], [b_low, b_high]) = (span(a), span(b));
+        least = least.min((a_high - b_low).min(b_high - a_low));
+    }
+    least / PIXEL
+}
+
+#[test]
+fn boots_never_pass_through_each_other_whichever_way_a_character_goes() {
+    for rig in &dwarves() {
+        for (mode, speeds) in [
+            ("walk", &[1., 3.2, 5.][..]),
+            ("run", &[6.5, 10., 16.]),
+            ("sneak", &[1., 2.]),
+        ] {
+            for speed in speeds {
+                for way in ways() {
+                    let mut state = moving(mode, way * *speed);
+                    let mut actor = Actor::new(rig);
+                    for _ in 0..200 {
+                        let vertices = actor.frame(&mut state);
+                        let [left, right] = FEET.map(|role| part(rig, role, &vertices));
+                        let deep = inside(left, right);
+                        assert!(deep < 0.02, "{mode} {speed} {way}: {deep} pixels");
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn legs_point_along_the_way_while_the_head_looks_ahead() {
+    for rig in &dwarves() {
+        for (mode, speed) in [("walk", 5.), ("run", 10.), ("sneak", 2.)] {
+            for way in ways() {
+                let mut state = moving(mode, way * speed);
+                let mut actor = Actor::new(rig);
+                for _ in 0..200 {
+                    let vertices = actor.frame(&mut state);
+                    // The toes point along the way, or against it on the way back.
+                    let front = |role| {
+                        let boxed = part(rig, role, &vertices);
+                        (boxed[0] - boxed[6]).with_y(0.).normalize()
+                    };
+                    let head = front("head");
+                    assert!(
+                        head.angle_between(FORWARD) < 0.15,
+                        "{mode} {way}: head {head}"
+                    );
+                    let belt = front("hips");
+                    let ahead = if way.z > 0.1 { -way } else { way };
+                    for role in FEET {
+                        let off = front(role).angle_between(ahead);
+                        assert!(off < 0.35, "{mode} {way}: {role} {off} off");
+                    }
+                    // The spine shares the turn, so that nothing is wrung around.
+                    let chest = front("torso");
+                    assert!(chest.angle_between(belt) < 1.1 && chest.angle_between(head) < 1.1);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn knees_and_hands_on_the_ground_do_not_slide_in_a_crawl() {
+    for rig in &dwarves() {
+        for way in ways() {
+            let mut state = moving("crawl", way * 0.65);
+            let mut actor = Actor::new(rig);
+            let mut last = actor.frame(&mut state);
+            let mut moved = [0.; 4];
+            let mut held = [0; 4];
+            for _ in 0..400 {
+                let next = actor.frame(&mut state);
+                let limbs = [
+                    "left_lower_leg",
+                    "right_lower_leg",
+                    "left_lower_arm",
+                    "right_lower_arm",
+                ];
+                for (i, role) in limbs.into_iter().enumerate() {
+                    // The palm is the second box of a forearm.
+                    let limb = |vertices: &[Vec3]| {
+                        let bone = rig.role(role).unwrap();
+                        let before = rig.source.bones[..bone].iter().map(|b| b.boxes.len());
+                        let own = rig.source.bones[bone].boxes.len();
+                        let from = before.sum::<usize>() + own - 1;
+                        vertices[from * 36..][..36].to_vec()
+                    };
+                    let (a, b) = (limb(&last), limb(&next));
+                    for (a, b) in a.iter().zip(&b) {
+                        if a.y.max(b.y) < 0.02 * PIXEL {
+                            held[i] += 1;
+                            moved[i] += a.distance(*b) / (0.65 * FRAME);
+                        }
+                    }
+                }
+                last = next;
+            }
+            for (moved, held) in moved.into_iter().zip(held) {
+                assert!(held > 100, "{way}: a limb never holds on to the ground");
+                let slip = moved / held as f32;
+                assert!(slip < 0.2, "{way}: {slip} of the way");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_landing_bends_the_knees_and_a_runner_keeps_running() {
+    for rig in &dwarves() {
+        let drop = |velocity: Vec3| {
+            let mut actor = Actor::new(rig);
+            let mut air = moving(
+                if velocity == Vec3::ZERO {
+                    "walk"
+                } else {
+                    "run"
+                },
+                velocity,
+            );
+            air.grounded = false;
+            air.velocity[1] = -10.;
+            for _ in 0..60 {
+                actor.frame(&mut air);
+            }
+            let mut ground = moving("run", velocity);
+            ground.transition = "landing".into();
+            let mut strides = 0;
+            let mut stood = [true; 2];
+            let tops: Vec<_> = (0..100)
+                .map(|frame| {
+                    if frame == 16 {
+                        ground.transition = "move".into();
+                    }
+                    let vertices = actor.frame(&mut ground);
+                    for (role, stood) in FEET.into_iter().zip(&mut stood) {
+                        let stands = low(part(rig, role, &vertices)) - actor.feet.y < 0.1 * PIXEL;
+                        strides += usize::from(stands && !*stood);
+                        *stood = stands;
+                    }
+                    (high(&vertices) - actor.feet.y) / PIXEL
+                })
+                .collect();
+            (
+                tops[10..40].iter().copied().fold(f32::MAX, f32::min),
+                tops[99],
+                strides,
+            )
+        };
+        let (lowest, end, _) = drop(Vec3::ZERO);
+        assert!(end - lowest > 0.5, "sinks {} pixels", end - lowest);
+        let (_, _, strides) = drop(FORWARD * 10.);
+        assert!(
+            strides >= 2,
+            "the legs stop after a landing: {strides} steps"
+        );
     }
 }
