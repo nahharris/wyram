@@ -1,8 +1,9 @@
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use wyram_core::worldgen::{Generator, Settings, TILE_CELLS, TileColumns};
 
 use super::mesh::{Quad, TileMesh, build};
+use super::place::{bit, within};
 use crate::chunk_mesh::FACES;
 use crate::paint::Paint;
 use crate::world::{Descriptors, RenderDescriptor};
@@ -222,5 +223,102 @@ fn generated_terrain_is_covered_completely_and_wound_outwards() {
             let face = FACES[quad[0].paint.face()].0.map(|v| v as f32);
             assert!((normal - glam::Vec3::from_array(face)).length() < 1e-6);
         }
+    }
+}
+
+/// Chunks along one axis that hold a point of a face, as `coverage.wgsl` finds them, for
+/// points every half block from one edge to the other. `shift` moves towards the block
+/// behind the face.
+fn chunks_along(low: f32, high: f32, shift: f32) -> BTreeSet<i32> {
+    let steps = ((high - low) * 2.0) as i32;
+    (0..=steps)
+        .map(|step| ((low + step as f32 / 2.0 + shift) / 16.0).floor() as i32)
+        .collect()
+}
+
+/// Columns and layers of the blocks behind the faces of a mesh, found point by point.
+fn places(mesh: &TileMesh) -> BTreeSet<[i32; 3]> {
+    let mut places = BTreeSet::new();
+    for quad in mesh.solid.iter().chain(&mesh.liquid) {
+        let face = quad[0].paint.face();
+        let [low, high] = span(quad);
+        let along = |axis: usize| {
+            let behind = (face % 2) as f32 - 0.5;
+            let shift = if axis == face / 2 { behind } else { 0.0 };
+            chunks_along(low[axis], high[axis], shift)
+        };
+        for x in along(0) {
+            for y in along(1) {
+                places.extend(along(2).iter().map(|z| [x, y, *z]));
+            }
+        }
+    }
+    places
+}
+
+/// What `TileMesh::faces` tells: columns and layers of a tile with a block behind a face.
+fn told(key: [i32; 3], mesh: &TileMesh) -> BTreeSet<[i32; 3]> {
+    let wide = key[0] * 2;
+    let mut told = BTreeSet::new();
+    for z in key[2] * wide..(key[2] + 1) * wide {
+        for x in key[1] * wide..(key[1] + 1) * wide {
+            let faces = mesh.faces[within(key, [x, z])];
+            told.extend(
+                (-64..64)
+                    .filter(|y| faces & bit(*y) != 0)
+                    .map(|y| [x, y, z]),
+            );
+        }
+    }
+    told
+}
+
+#[test]
+fn a_tile_tells_where_the_blocks_behind_its_faces_are() {
+    // Level ground up to 25, a pillar up to 45 and an island from 100 to 103.
+    let tile = columns(|x, z| match (x, z) {
+        (3, 2) => vec![(45, 1)],
+        (20, 21) => vec![(25, 1), (99, 0), (103, 1)],
+        _ => vec![(25, 1)],
+    });
+    let land = mesh([2, -1, 3], &tile);
+    assert_eq!(land.faces.len(), 16);
+    for (i, faces) in land.faces.iter().enumerate() {
+        let more = match i {
+            0 => bit(2),
+            10 => bit(6),
+            _ => 0,
+        };
+        assert_eq!(*faces, bit(1) | more, "column {i}");
+    }
+    // A lid lies in the layer below the ground that it closes, and water in its own.
+    let lid = mesh([2, 0, 0], &columns(|_, _| vec![(18, 1)]));
+    assert!(lid.faces.iter().all(|faces| *faces == bit(0) | bit(1)));
+    let sea = mesh([2, 0, 0], &columns(|_, _| vec![(-3, 1), (40, WATER)]));
+    assert!(sea.faces.iter().all(|faces| *faces == bit(-1) | bit(2)));
+}
+
+#[test]
+fn the_faces_of_generated_tiles_lie_where_the_tiles_tell() {
+    let g = Generator::new(2026, Settings::default()).unwrap();
+    for (cell, x, z) in [
+        (2, 10, 10),
+        (2, -3, 4),
+        (2, 14, 12),
+        (4, 5, 6),
+        (8, -2, 2),
+        (16, 1, 1),
+    ] {
+        let key = [cell, x, z];
+        let tile = TileColumns::decode(&g.distant_tile(cell, [x, z], &[]).unwrap()).unwrap();
+        let land = mesh(key, &tile);
+        let wide = cell * 2;
+        assert_eq!(land.faces.len(), (wide * wide) as usize);
+        // A point on the border of the tile may belong to the column beyond it.
+        let inside = |v: i32, at: i32| (at * wide..(at + 1) * wide).contains(&v);
+        let mut places = places(&land);
+        places.retain(|[px, _, pz]| inside(*px, x) && inside(*pz, z));
+        assert!(!places.is_empty());
+        assert_eq!(told(key, &land), places, "{key:?}");
     }
 }

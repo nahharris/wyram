@@ -150,6 +150,9 @@ struct Uniform {
     /// How far chunks, heights of the ground and all land reach, and the light that the
     /// deepest places keep.
     deep: [f32; 4],
+    /// What spares the search underground: no ground that a tile tells of is higher than
+    /// the first value, and all chunks are drawn up to the second distance from the eye.
+    free: [f32; 4],
     /// Middle, right and upper edge of the picture, one block ahead of the eye.
     rays: [[f32; 4]; 3],
     /// Color of the water that the eye is in, then 1 if there is any.
@@ -208,6 +211,8 @@ pub struct Light {
     eye_water: Option<Vec3>,
     /// How far chunks, heights of the ground and all land reach, in blocks.
     depths: [f32; 3],
+    /// The highest ground, and how far all chunks around the eye are drawn, in blocks.
+    free: [f32; 2],
 }
 
 impl Light {
@@ -528,6 +533,7 @@ impl Light {
             water_views,
             eye_water: None,
             depths: [0.0; 3],
+            free: [f32::MAX, 0.0],
             sun: [false, true].map(|far| pipeline(false, far)),
             overhead: [false, true].map(|far| pipeline(true, far)),
             layout,
@@ -560,6 +566,13 @@ impl Light {
     /// without distant terrain, every place counts as open.
     pub fn set_depths(&mut self, depths: [f32; 3]) {
         self.depths = depths;
+    }
+
+    /// Tells that no ground is higher than the first value, and that all chunks are drawn up
+    /// to the second distance from the eye, in blocks. The shaders then skip looking for
+    /// cover and for the end of the chunks where there can be none.
+    pub fn set_free(&mut self, free: [f32; 2]) {
+        self.free = free;
     }
 
     /// Replaces the light of glowing blocks in one chunk.
@@ -629,6 +642,7 @@ impl Light {
                 (land * 0.8).min(DEPTH * 0.8),
                 sky::DAYLIGHT / mood.exposure,
             ],
+            free: [self.free[0], self.free[1], 0.0, 0.0],
             rays: [ahead, right * reach[0], up * reach[1]].map(|ray| ray.extend(0.0).to_array()),
             water: self
                 .eye_water
