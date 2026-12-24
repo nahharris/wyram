@@ -291,7 +291,7 @@ fn touch(
     let side = near_side(axis, forward);
     let mut best: Option<Touch> = None;
     for (cell, block) in cells {
-        if !body[axis].touches(at[axis], cell[axis], forward) {
+        if !body[axis].touches(at[axis], cell[axis], forward) || !beside(body, at, *cell, axis) {
             continue;
         }
         let area: f64 = (0..3)
