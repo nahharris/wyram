@@ -21,7 +21,8 @@ defmodule Wyram.Engine.Collision do
 
   # A line can enter the block that it ends at, which is in the next chunk when it ends right between
   # two chunks.
-  defp chunk_keys({:ray, {x, y, z}, by}), do: chunk_keys({{x, y - @near, z}, by, @near, 2 * @near})
+  defp chunk_keys({:ray, {x, y, z}, by}),
+    do: chunk_keys({{x, y - @near, z}, by, @near, 2 * @near})
 
   defp chunk_keys({position, delta, radius, height}) do
     p = Tuple.to_list(position)

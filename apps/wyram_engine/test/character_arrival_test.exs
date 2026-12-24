@@ -197,6 +197,21 @@ defmodule Wyram.Engine.CharacterArrivalTest do
     end
   end
 
+  # Never lets the creature get past x = 2, also while another ability acts.
+  defmodule Leash do
+    use Wyram.Ability, guard: true, settings: [asks: {false, :boolean}]
+
+    @impl true
+    def arrival_queries(turn),
+      do: if(turn.settings.asks, do: %{floor: Query.support(turn)}, else: %{})
+
+    @impl true
+    def arrive(%{arrival: %{position: {x, y, z}}} = turn) do
+      true = turn.settings.asks == is_map_key(turn.answers, :floor)
+      if x > 2, do: Turn.redirect(turn, {2.0, y, z}), else: turn
+    end
+  end
+
   defmodule Broken do
     use Wyram.Ability,
       settings: [
@@ -374,6 +389,45 @@ defmodule Wyram.Engine.CharacterArrivalTest do
       input = %{Input.idle() | sneaking: true, rolling: true}
       dashing = advance(creature([%Careful{}, %Dash{}]), input, platform, 20)
       assert elem(dashing.position, 0) > 4.0
+    end
+  end
+
+  describe "a guard" do
+    test "looks during the action of another ability too, which goes on" do
+      input = %{Input.idle() | rolling: true}
+
+      for asks <- [true, false],
+          leash = %Leash{asks: asks},
+          abilities <- [[leash, %Dash{}], [%Dash{}, leash]] do
+        held = advance(creature(abilities), input, ground(), 40)
+        assert elem(held.position, 0) == 2.0
+        assert held.grounded
+        assert %{kind: :dash, owner: Dash} = held.action
+      end
+    end
+
+    test "looks once more when the owner of the action wants another end" do
+      # Approach goes back to 0.55 in its first step, and Leash has nothing against that.
+      near = advance(creature([%Approach{}, %Leash{}]), Input.idle(), ground())
+      assert_in_delta elem(near.position, 0), 0.55, 1.0e-9
+
+      far = %{creature([%Leash{}, %Approach{}]) | position: {3.0, 0.0, 0.5}}
+      # They never agree, so the creature stays.
+      assert advance(far, Input.idle(), ground()).position == far.position
+    end
+
+    test "gets no say in how another ability moves" do
+      assert elem(
+               hd(
+                 trace(
+                   creature([%Leash{}, %Dash{}]),
+                   %{Input.idle() | rolling: true},
+                   ground(),
+                   1
+                 )
+               ).position,
+               0
+             ) > 0.6
     end
   end
 

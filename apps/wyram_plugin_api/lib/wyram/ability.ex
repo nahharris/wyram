@@ -86,7 +86,7 @@ defmodule Wyram.Ability do
   - A creature has at most one action. An ability can take over the action of one listed later,
     never the other way around.
   - While an action is in progress only its owner gets `move/1`, `arrival_queries/1` and `arrive/1`,
-    and only what the owner does to the motion in `settle/1` counts, also in the call in which it
+    apart from guards (see below), and only what the owner does to the motion in `settle/1` counts, also in the call in which it
     ends the action. The others still run `queries/1`, `update/1` and `settle/1`, to keep their
     state, show something or take over.
   - Without an action, the first ability that changes the velocity, mode or cue in `settle/1` decides
@@ -95,6 +95,18 @@ defmodule Wyram.Ability do
   - Without an action, the first ability that wants another end in `arrive/1` decides it. The others
     look at the result.
   - The same goes for postures; see `Turn.posture/2`.
+
+  ## Guards
+
+  Some rules must hold whatever the creature does. A rope is no action, because its creature walks,
+  jumps and climbs with it, but none of that may make it longer. Say so with `guard: true`:
+
+      use Wyram.Ability, guard: true, state: %{rope: nil}
+
+  `arrival_queries/1` and `arrive/1` of a guard then also run while another ability acts, in the listed
+  order. The action goes on, and its owner looks at the corrected place too. `move/1` still belongs to
+  the owner alone, so a guard limits where a creature ends up but can't push it. A guard that doesn't
+  need the arrival in this step returns `%{}` and the turn it got, which costs almost nothing.
 
   An action can start, change or end in any callback that returns a turn; for `arrive/1` see above.
   It can also end without the ability asking, when the player lets go of the controls, terrain is
@@ -140,7 +152,10 @@ defmodule Wyram.Ability do
       @before_compile Wyram.Ability
       alias Wyram.Character.{Contact, Query, Turn}, warn: false
 
-      @wyram_ability Map.merge(%{settings: [], state: %{}}, Map.new(unquote(options)))
+      @wyram_ability Map.merge(
+                       %{settings: [], state: %{}, guard: false},
+                       Map.new(unquote(options))
+                     )
       defstruct Enum.map(@wyram_ability.settings, fn {name, {default, _}} -> {name, default} end)
       @type t :: %__MODULE__{}
 
@@ -164,7 +179,14 @@ defmodule Wyram.Ability do
           "#{inspect(env.module)} has #{asking}/1 but no #{reading}/1 to read the answers"
     end
 
-    settings = Module.get_attribute(env.module, :wyram_ability).settings
+    %{settings: settings} = options = Module.get_attribute(env.module, :wyram_ability)
+
+    if problem = problem(options, calls) do
+      raise CompileError,
+        file: env.file,
+        line: env.line,
+        description: "#{inspect(env.module)}#{problem}"
+    end
 
     known =
       for name <- names(settings), do: quote(do: def(__wyram_setting__(unquote(name)), do: true))
@@ -180,6 +202,24 @@ defmodule Wyram.Ability do
       @doc false
       unquote_splicing(known)
       def __wyram_setting__(_), do: false
+    end
+  end
+
+  defp problem(options, calls) do
+    unknown = Map.keys(options) -- [:settings, :state, :guard]
+
+    cond do
+      unknown != [] ->
+        ": unknown options #{inspect(unknown)}; use settings, state and guard"
+
+      not is_boolean(options.guard) ->
+        ": guard must be true or false, got #{inspect(options.guard)}"
+
+      options.guard and !calls[:arrive] ->
+        " guards its creature but has no arrive/1"
+
+      true ->
+        nil
     end
   end
 
@@ -229,4 +269,8 @@ defmodule Wyram.Ability do
 
   @doc false
   def calls(%module{}), do: module.__wyram_ability__().calls
+
+  @doc false
+  # Abilities from before this option don't have it.
+  def guard?(%module{}), do: Map.get(module.__wyram_ability__(), :guard, false)
 end

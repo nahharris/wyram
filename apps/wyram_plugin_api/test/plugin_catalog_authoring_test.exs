@@ -574,6 +574,24 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     end
   end
 
+  test "an ability that guards must look at the arrival, and options have no typos" do
+    for {options, callback, message} <- [
+          {"guard: true", "update", ~r"Forest.Strict guards its creature but has no arrive/1"},
+          {"guard: :yes", "arrive", ~r"Forest.Strict: guard must be true or false, got :yes"},
+          {"gaurd: true", "arrive", ~r"Forest.Strict: unknown options \[:gaurd\]"}
+        ] do
+      source = """
+      defmodule Forest.Strict do
+        use Wyram.Ability, #{options}
+        @impl true
+        def #{callback}(turn), do: turn
+      end
+      """
+
+      assert_raise CompileError, message, fn -> Code.compile_string(source) end
+    end
+  end
+
   test "content symbol collisions are rejected" do
     source =
       String.replace(

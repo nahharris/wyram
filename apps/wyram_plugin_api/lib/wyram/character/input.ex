@@ -2,10 +2,11 @@ defmodule Wyram.Character.Input do
   @moduledoc """
   Validated, sequenced character intent. Client positions and speeds are never inputs.
 
-  `jump` and the other controls say what is held down now. `jump_request` and `flight_request` count
-  key presses, so that a press between two packets or steps isn't lost. An ability only needs `jump`:
+  `jump` and the other controls say what is held down now. `jump_request`, `flight_request` and
+  `hook_request` count key presses, so that a press between two packets or steps isn't lost. An ability only needs `jump`:
   the owner of the creature makes sure that it sees every press there for at least one step. Each new
-  `flight_request` switches flight on or off.
+  `flight_request` switches flight on or off, and each new `hook_request` shoots the grappling hook or
+  lets it go.
   """
   defstruct sequence: 0,
             epoch: 0,
@@ -17,6 +18,7 @@ defmodule Wyram.Character.Input do
             jump: false,
             jump_request: 0,
             flight_request: 0,
+            hook_request: 0,
             sneaking: false,
             crawling: false,
             rolling: false,
@@ -33,6 +35,7 @@ defmodule Wyram.Character.Input do
           jump: boolean(),
           jump_request: non_neg_integer(),
           flight_request: non_neg_integer(),
+          hook_request: non_neg_integer(),
           sneaking: boolean(),
           crawling: boolean(),
           rolling: boolean(),
@@ -55,6 +58,7 @@ defmodule Wyram.Character.Input do
         pitch: input.pitch,
         jump_request: input.jump_request,
         flight_request: input.flight_request,
+        hook_request: input.hook_request,
         cancel_actions: true
     }
 
@@ -97,9 +101,10 @@ defmodule Wyram.Character.Input do
       when is_boolean(running) and is_boolean(jump) do
     jumps = Map.get(packet, "jump_request", 0)
     flights = Map.get(packet, "flight_request", 0)
+    hooks = Map.get(packet, "hook_request", 0)
     values = [{forward, -1, 1}, {right, -1, 1}, {yaw, -1000, 1000}, {pitch, -1.55, 1.55}]
 
-    if Enum.all?([sequence, epoch, jumps, flights], &valid_sequence?/1) and
+    if Enum.all?([sequence, epoch, jumps, flights, hooks], &valid_sequence?/1) and
          Enum.all?(values, &bounded?/1) and valid_flags?(packet) do
       {:ok,
        %__MODULE__{
@@ -113,6 +118,7 @@ defmodule Wyram.Character.Input do
          jump: jump,
          jump_request: jumps,
          flight_request: flights,
+         hook_request: hooks,
          sneaking: Map.get(packet, "sneaking", false),
          crawling: Map.get(packet, "crawling", false),
          rolling: Map.get(packet, "rolling", false),

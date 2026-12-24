@@ -11,15 +11,17 @@ defmodule Wyram.Character.Runner do
   # Less than any step, for sums of steps that should be exact.
   @soon 1.0e-9
 
-  # An ability of a living creature. `calls` holds the callbacks it has, `failed` lasts until the
-  # end of the step, and `reported` says that a failure was already logged. A creature steps 50
-  # times a second, so repeating the log would flood it.
+  # An ability of a living creature. `calls` holds the callbacks it has. `guard` says that it looks at
+  # the arrival during the actions of others too. `failed` lasts until the end of the step, and
+  # `reported` says that a failure was already logged. A creature steps 50 times a second, so
+  # repeating the log would flood it.
   def entries(abilities) do
     Enum.map(abilities, fn %ability{} = settings ->
       %{
         ability: ability,
         settings: settings,
         calls: Ability.calls(settings),
+        guard: Ability.guard?(settings),
         state: Ability.initial_state(settings),
         shown: nil,
         pose: nil,
@@ -329,7 +331,7 @@ defmodule Wyram.Character.Runner do
   # Calls one phase of every ability in the listed order. `accept` checks what an ability returned
   # and gives `{:ok, turn, value}`, `:same` or `:invalid`. It runs under the same protection as the
   # callback. An ability that fails changes nothing. While an action is in progress only its owner
-  # gets the phases that move the creature.
+  # gets the phases that move the creature, and guards those that look where it ends up.
   defp run(creature, turn, phase, value, answers \\ [], accept) do
     only = if phase in [:move, :arrival_queries, :arrive], do: owner(creature.action), else: :all
 
@@ -365,7 +367,9 @@ defmodule Wyram.Character.Runner do
     do: (turn.action == nil or phase == :arrive) and is_map_key(entry.calls, phase)
 
   defp runs?(entry, _turn, {phase, owner, _, _}),
-    do: entry.ability == owner and is_map_key(entry.calls, phase)
+    do:
+      (entry.ability == owner or (entry.guard and phase != :move)) and
+        is_map_key(entry.calls, phase)
 
   defp visit(entry, turn, passed, value, {phase, _, answers, accept}) do
     mine = %{
