@@ -2,6 +2,9 @@
 mod columns;
 
 #[cfg(kani)]
+mod near;
+
+#[cfg(kani)]
 mod place;
 
 #[cfg(kani)]

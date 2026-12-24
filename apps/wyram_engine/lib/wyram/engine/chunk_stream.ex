@@ -28,24 +28,32 @@ defmodule Wyram.Engine.ChunkStream do
 
   @doc "The chunks to load around a center, from the lowest to the highest block of the world."
   @spec keys(key(), {integer(), integer()}, pos_integer(), shape()) :: [key()]
-  def keys({cx, cy, cz}, {low, high}, radius, shape) do
-    {low, high} = {Integer.floor_div(low, 16), Integer.floor_div(high, 16)}
-
-    layers =
-      case shape do
-        :ball -> max(low, cy - radius)..min(high, cy + radius)//1
-        :columns -> low..high
-      end
+  def keys({cx, cy, cz} = center, bounds, radius, shape) do
+    {{west, east}, {bottom, top}, {north, south}} = box(shape, center, bounds, radius)
 
     keys =
-      for x <- (cx - radius)..(cx + radius),
-          z <- (cz - radius)..(cz + radius),
-          y <- layers,
+      for x <- west..east//1,
+          z <- north..south//1,
+          y <- bottom..top//1,
           loaded?(shape, {x - cx, y - cy, z - cz}, radius),
           distance = (x - cx) * (x - cx) + (y - cy) * (y - cy) + (z - cz) * (z - cz),
           do: {distance, y, x, z}
 
     keys |> Enum.sort() |> Enum.map(fn {_, y, x, z} -> {x, y, z} end)
+  end
+
+  # First and last chunk along each axis that may be loaded. `verification/lean/Near.lean`
+  # proves that this and `loaded?/3` give the ball that the client expects in `place.rs`.
+  defp box(shape, {cx, cy, cz}, {low, high}, radius) do
+    {low, high} = {Integer.floor_div(low, 16), Integer.floor_div(high, 16)}
+
+    layers =
+      case shape do
+        :ball -> {max(low, cy - radius), min(high, cy + radius)}
+        :columns -> {low, high}
+      end
+
+    {{cx - radius, cx + radius}, layers, {cz - radius, cz + radius}}
   end
 
   defp loaded?(:ball, {x, y, z}, radius), do: x * x + y * y + z * z <= radius * radius

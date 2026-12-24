@@ -551,3 +551,33 @@ fn a_finished_ball_needs_no_chunks_above_and_below() {
     }
     assert_eq!(coverage.unfinished(higher, none).near, 0);
 }
+
+#[test]
+fn the_columns_around_a_player_hold_exactly_the_ball() {
+    // `verification/kani/src/near.rs` proves the layers of one column for all numbers.
+    for near in 1..=11 {
+        for (center, layers) in [([0, 0, 0], [-12, 19]), ([-7, 12, 40], [5, 19])] {
+            let view = View {
+                center,
+                near,
+                ball: true,
+                rings: 4,
+                layers,
+            };
+            let mut listed: Vec<[i32; 3]> = columns_around(view, near)
+                .flat_map(|([x, z], distance)| {
+                    loaded(true, distance, near, center[1], layers).map(move |y| [x, y, z])
+                })
+                .collect();
+            let mut expected: Vec<[i32; 3]> = (-13..=13)
+                .flat_map(|x| (-13..=13).flat_map(move |y| (-13..=13).map(move |z| [x, y, z])))
+                .filter(|[x, y, z]| x * x + y * y + z * z <= near * near)
+                .map(|[x, y, z]| [center[0] + x, center[1] + y, center[2] + z])
+                .filter(|[_, y, _]| (layers[0]..=layers[1]).contains(y))
+                .collect();
+            listed.sort();
+            expected.sort();
+            assert_eq!(listed, expected);
+        }
+    }
+}
