@@ -768,6 +768,47 @@ const HANGING: f32 = 0.95 * 1.125;
 const REACH: f32 = 1.05 * 1.375;
 
 #[test]
+fn a_resting_diver_fits_under_a_one_block_ceiling() {
+    let rig = dwarf();
+    let mut actor = Edge::new(&rig, "wyram:hover", 0.).actor;
+    actor.state.height = 0.875;
+    actor.state.eye_height = 0.5;
+    actor.state.posture = "prone".into();
+    actor.after(0.5);
+    for step in 0..640 {
+        actor.state.pitch = 1.55 * (step as f32 * 0.04).sin();
+        let vertices = actor.frame();
+        // Buoyancy can raise the feet 0.125 blocks off the floor of the gap.
+        assert!(
+            high(&vertices) <= actor.state.height,
+            "top at {}",
+            high(&vertices)
+        );
+        assert!(low(&vertices) >= 0., "bottom at {}", low(&vertices));
+    }
+}
+
+#[test]
+fn the_belt_follows_the_chest_in_a_heavy_landing() {
+    let rig = dwarf();
+    let mut actor = Edge::new(&rig, "wyram:heavy_landing", 0.).actor;
+    actor.state.grounded = true;
+    actor.show("wyram:heavy_landing", Some(0.5));
+    for _ in 0..100 {
+        let vertices = actor.frame();
+        // The upper face of the belt and the lower face of the shirt meet at all four corners.
+        let belt = &part(&rig, "hips", &vertices)[30..36];
+        let shirt = &part(&rig, "torso", &vertices)[24..30];
+        for corner in belt {
+            assert!(
+                shirt.iter().any(|v| v.distance(*corner) < 0.001),
+                "{corner}"
+            );
+        }
+    }
+}
+
+#[test]
 fn a_hanging_dwarf_has_both_hands_at_the_edge_and_nothing_in_the_wall() {
     let rig = dwarf();
     let mut edge = Edge::new(&rig, "wyram:hang", HANGING);

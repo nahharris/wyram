@@ -187,15 +187,17 @@ defmodule Wyram.Poses.Swimming do
     %{
       loop: :seconds,
       length: 3.2,
+      # Keep the chin tucked even when the player looks up under a low ceiling.
+      look: :none,
       touching: :nothing,
       blend: 0.4,
       frames: [
         {0.0,
          %{
            root: 88,
-           head: -60,
-           left_arm: {66, 40},
-           right_arm: {66, 40},
+           head: -23,
+           left_arm: {66, 56},
+           right_arm: {66, 56},
            left_lower_arm: 40,
            right_lower_arm: 40,
            left_leg: {14, 12},
@@ -209,9 +211,9 @@ defmodule Wyram.Poses.Swimming do
         {0.5,
          %{
            root: 85,
-           head: -57,
-           left_arm: {66, 40},
-           right_arm: {66, 40},
+           head: -20,
+           left_arm: {66, 56},
+           right_arm: {66, 56},
            left_leg: {-2, 12},
            left_lower_leg: -30,
            left_foot: -40,
