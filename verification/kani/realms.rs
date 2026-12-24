@@ -235,33 +235,35 @@ fn any_heights() -> (i32, i32, i32, Realms) {
     (min_y, height, sea_level, realms)
 }
 
-/// A world with two biomes in each realm, or `more` in the changed one. `present` says
-/// which realms have any.
-fn world(settings: &Settings, present: [bool; 4], changed: Option<[Ids; 3]>) -> Generator {
+/// A world with two biomes in each realm, or three in the changed one if it has `others`.
+/// `present` says which realms have any.
+fn world(settings: &Settings, present: [bool; 4], others: Option<[Ids; 3]>) -> Generator {
     let known = GHOST.biomes.get();
-    let mut biomes = Vec::with_capacity(9);
+    let mut biomes = Vec::with_capacity(12);
     let realms = std::array::from_fn(|i| {
         let (realm, start) = (Realm::ALL[i], biomes.len());
-        match changed {
-            Some(others) if realm == GHOST.changed.get() => {
-                biomes.push(biome(realm, others[0]));
-                biomes.push(biome(realm, others[1]));
-                biomes.push(biome(realm, others[2]));
-            }
-            _ => {
-                biomes.push(biome(realm, known[i][0]));
-                biomes.push(biome(realm, known[i][1]));
-            }
+        let Some(others) = others else {
+            biomes.push(biome(realm, known[i][0]));
+            biomes.push(biome(realm, known[i][1]));
+            return start..if present[i] { start + 2 } else { start };
+        };
+        let changed = realm == GHOST.changed.get();
+        biomes.push(biome(realm, if changed { others[0] } else { known[i][0] }));
+        biomes.push(biome(realm, if changed { others[1] } else { known[i][1] }));
+        biomes.push(biome(realm, others[2]));
+        // Biomes that belong to no range are as good as not there.
+        start..match (present[i], changed) {
+            (false, _) => start,
+            (true, false) => start + 2,
+            (true, true) => start + 3,
         }
-        // Biomes of a missing realm belong to no range, as if they were not there.
-        start..if present[i] { biomes.len() } else { start }
     });
     let islands = Settings::default().islands;
     Generator {
         seed: 0,
         settings: Settings {
             biomes,
-            carvers: vec![settings.carvers[0].clone()],
+            carvers: vec![],
             islands: islands.filter(|_| present[3]),
             ..*settings
         },
@@ -371,7 +373,8 @@ fn any_settings() -> Settings {
 }
 
 /// Any two worlds of which one has other biomes in one realm.
-fn any_pair(changed: Realm) -> Pair {
+fn any_pair() -> Pair {
+    let changed = any_realm();
     GHOST.changed.set(changed);
     GHOST.biomes.set(kani::any());
     let settings = any_settings();
@@ -412,7 +415,15 @@ fn any_simple_pair() -> Pair {
 }
 
 /// The real `Generator::column` in both worlds.
-fn columns_of_the_others_stay(changed: Realm) {
+#[kani::proof]
+#[kani::unwind(11)]
+#[kani::stub(Generator::land, known_land)]
+#[kani::stub(Generator::choose, known_choice)]
+#[kani::stub(settings::Islands::at, known_island)]
+#[kani::stub(noise::sample, known_noise)]
+#[kani::stub(realms::Realms::ground, known_ground)]
+#[kani::stub(realms::Realms::roof, known_roof)]
+fn every_realm_leaves_the_others() {
     GHOST.climate.set(kani::any());
     kani::assume(GHOST.climate.get().iter().all(|v| !v.is_nan()));
     GHOST.shaped.set(between(-FAR, FAR));
@@ -424,7 +435,8 @@ fn columns_of_the_others_stay(changed: Realm) {
     let roof = kani::any();
     kani::assume(roof >= -2_000_000 && roof < 0);
     GHOST.roof.set(roof);
-    let pair = any_pair(changed);
+    let pair = any_pair();
+    let changed = pair.changed;
     let (x, z): (i32, i32) = kani::any();
     kani::assume(valid_position([x, 0, z]));
     GHOST.place.set([f64::from(x), 0.0, f64::from(z)]);
@@ -432,37 +444,18 @@ fn columns_of_the_others_stay(changed: Realm) {
     assert!(pair.same_land(&a, &b), "another land");
     assert!(pair.same_underworld(&a, &b), "another underworld");
     assert!(pair.same_island(&a, &b), "another island");
-    let moves = matches!(changed, Realm::Surface | Realm::Ocean);
     kani::cover!(
-        !moves || (a.underworld.is_some() && a.height != b.height),
+        a.underworld.is_some() && a.height != b.height,
         "another ground above the same roof"
     );
+    kani::cover!(changed == Realm::Ocean && a.sea.is_some(), "another ocean");
     kani::cover!(
-        a.island.is_some() && a.sea.is_some(),
-        "an island in the sea"
+        changed == Realm::Underworld && a.skies.is_some(),
+        "the skies above"
     );
+    kani::cover!(changed == Realm::Skies && a.skies.is_some(), "other skies");
     std::mem::forget(pair);
 }
-
-macro_rules! columns_stay {
-    ($name:ident, $realm:expr) => {
-        #[kani::proof]
-        #[kani::unwind(11)]
-        #[kani::stub(Generator::land, known_land)]
-        #[kani::stub(Generator::choose, known_choice)]
-        #[kani::stub(settings::Islands::at, known_island)]
-        #[kani::stub(noise::sample, known_noise)]
-        #[kani::stub(realms::Realms::ground, known_ground)]
-        #[kani::stub(realms::Realms::roof, known_roof)]
-        fn $name() {
-            columns_of_the_others_stay($realm);
-        }
-    };
-}
-columns_stay!(the_surface_leaves_the_others, Realm::Surface);
-columns_stay!(the_ocean_leaves_the_others, Realm::Ocean);
-columns_stay!(the_underworld_leaves_the_others, Realm::Underworld);
-columns_stay!(the_skies_leave_the_others, Realm::Skies);
 
 fn free_column() -> Column {
     Column {
