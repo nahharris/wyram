@@ -9,7 +9,7 @@ A being of the past, as large as a landscape. All colossi are dead, and nobody c
 _Avoid_: Giant, titan
 
 **Lineage**:
-One of the four families of **Colossi**, known by its anatomy and by what its bone is good for.
+One of the four families of **Colossi**, known by its anatomy and by what its bone is good for. Most of its **Remains** lie in its home country, and strays lie elsewhere.
 _Avoid_: Species, race (races belong to **Dwarves**)
 
 **Generation**:
@@ -26,11 +26,19 @@ _Avoid_: Death of the world, apocalypse
 
 ## The living world
 
+**Realm**:
+One of the four parts of the world: the surface, the underworld, the ocean and the skies. Each holds many biomes, and none matters more than another.
+_Avoid_: Frontier, dimension, layer
+
+**Creature**:
+Any living body, familiar or strange. The word says nothing about whether it attacks. Creatures descend from one another, and some descend from the **Colossi**.
+_Avoid_: Animal, beast, monster, mob
+
 **Transition biome**:
-A biome that joins two kinds of country, such as a swamp between land and ocean or a mountain between land and sky.
+A biome that joins two others, often of different **Realms**, such as a swamp between land and ocean or a mountain between land and sky.
 
 **Dwarf**:
-A sentient being. The player is one.
+A sentient **Creature**. The player is one.
 
 **Race**:
 A people among the **Dwarves**. It says nothing about a dwarf's culture or home.
