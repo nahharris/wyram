@@ -32,6 +32,8 @@ const ELEVATION_SPAN: f64 = 512.0;
 #[derive(Debug)]
 pub struct Column {
     pub height: i32,
+    /// A cliff between mesa ledges, where rock reaches the surface.
+    pub exposed: bool,
     pub climate: [f64; 6],
     /// The biome of the ground, from the surface or the ocean. Biomes count in the order
     /// of `Generator::settings`.
@@ -144,9 +146,15 @@ impl Generator {
         } = self.land(p);
         let in_sea = shaped < 0.0 && self.has(Realm::Ocean);
         let realm = if in_sea { Realm::Ocean } else { Realm::Surface };
-        let (land, offset) = self.pick(realm, || climate, p);
+        let (land, offset, weight) = self.pick(realm, || climate, p);
         let (low, high) = self.bounds();
-        let height = self.settings.sea_level + self.settings.realms.ground(shaped, offset);
+        let ground = self.settings.realms.ground(shaped, offset);
+        let (height, exposed) = self.settings.biomes[land]
+            .mesas
+            .map_or((ground, false), |(field, summit)| {
+                terrain::mesas(self.seed, p, field, summit, ground, weight)
+            });
+        let height = self.settings.sea_level + height.min(self.settings.realms.highest_land);
         let roof = self.roof(shaped, fields[5]);
         let island = self
             .settings
@@ -156,6 +164,7 @@ impl Generator {
         let own = |realm| move || self.own_climate(realm, p);
         Column {
             height: height.clamp(low + 4, high - 2),
+            exposed,
             climate,
             land,
             sea: in_sea.then(|| self.settings.biomes[land].water),
@@ -188,12 +197,13 @@ impl Generator {
         }
         climate
     }
-    /// The biome of a realm at a place, and how far the biomes there lift the ground. It
-    /// depends on no other realm.
-    fn pick(&self, realm: Realm, climate: impl Fn() -> [f64; 6], p: [f64; 3]) -> (usize, f64) {
+    /// The biome of a realm at a place, how far the biomes there lift the ground, and the
+    /// biome's share of the climate. It depends on no other realm.
+    fn pick(&self, realm: Realm, climate: impl Fn() -> [f64; 6], p: [f64; 3]) -> (usize, f64, f64) {
         let range = self.realms[realm as usize].clone();
-        let (index, offset) = self.choose(realm, &self.settings.biomes[range.clone()], climate, p);
-        (range.start + index, offset)
+        let (index, offset, weight) =
+            self.choose(realm, &self.settings.biomes[range.clone()], climate, p);
+        (range.start + index, offset, weight)
     }
     /// `pick` among the biomes of the realm, which are the only ones that it knows.
     fn choose(
@@ -202,9 +212,9 @@ impl Generator {
         biomes: &[Biome],
         climate: impl Fn() -> [f64; 6],
         p: [f64; 3],
-    ) -> (usize, f64) {
+    ) -> (usize, f64, f64) {
         if let [only] = biomes {
-            return (0, f64::from(only.elevation_offset));
+            return (0, f64::from(only.elevation_offset), 1.0);
         }
         let weights = self.weights(biomes, climate());
         let offsets = biomes.iter().zip(&weights);
@@ -218,7 +228,7 @@ impl Generator {
             }
             None => self.scattered_biome(&weights, realm, p),
         };
-        (index, offset)
+        (index, offset, weights[index])
     }
     /// How much each biome counts for the weather and the air at a place, in the order of
     /// `settings`. The weights add up to 1.
@@ -343,7 +353,7 @@ impl Generator {
     fn layer(&self, y: i32, column: &Column) -> Option<(u16, Option<i32>)> {
         self.layers(column).block(y)
     }
-    fn layers(&self, column: &Column) -> Layers {
+    fn layers(&self, column: &Column) -> Layers<'_> {
         let biome = |index: usize| &self.settings.biomes[index];
         let ground = |top: i32, b: &Biome| Ground {
             top,
@@ -369,6 +379,8 @@ impl Generator {
             roof,
             deep,
             ground: floor,
+            bands: &land.bands,
+            exposed: column.exposed,
             island: island.map(|((low, top), skies)| (low, ground(top, biome(skies)))),
             water: land.water,
         }

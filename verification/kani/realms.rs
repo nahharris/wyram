@@ -11,8 +11,9 @@ use std::cell::Cell;
 const SLACK: f64 = 1.0 / 34_359_738_368.0;
 /// No ground is anywhere near as high or deep as this.
 const FAR: f64 = 1_000_000.0;
-/// The ids of a biome: surface, soil, rock and water.
-type Ids = [u16; 4];
+/// The ids of a biome: surface, soil, rock and water. Then the summit of its mesas, or 0
+/// for none.
+type Ids = [u16; 5];
 
 /// What both worlds have in common at the place.
 struct Ghost {
@@ -28,7 +29,9 @@ struct Ghost {
     /// The noise of each field and the place that it was asked for.
     noise: Cell<[(f64, Option<[f64; 3]>); 5]>,
     /// The choice of each realm and the climate that it was made in.
-    choices: Cell<[Option<(usize, f64, [f64; 6])>; 4]>,
+    choices: Cell<[Option<(usize, f64, f64, [f64; 6])>; 4]>,
+    /// The first mesa: its summit, the ground, the share of the biome, and what came out.
+    mesa: Cell<Option<(i32, i32, f64, (i32, bool))>>,
     lift: Cell<Option<(f64, f64, f64)>>,
     /// The roof of the underworld, and the first ground with the offset that led to it.
     roof: Cell<i32>,
@@ -38,7 +41,7 @@ struct Ghost {
 unsafe impl Sync for Ghost {}
 static GHOST: Ghost = Ghost {
     changed: Cell::new(Realm::Surface),
-    biomes: Cell::new([[[0; 4]; 2]; 4]),
+    biomes: Cell::new([[[0; 5]; 2]; 4]),
     place: Cell::new([0.0; 3]),
     climate: Cell::new([0.0; 6]),
     shaped: Cell::new(0.0),
@@ -47,6 +50,7 @@ static GHOST: Ghost = Ghost {
     rift_width: Cell::new(0.0),
     noise: Cell::new([(0.0, None); 5]),
     choices: Cell::new([None; 4]),
+    mesa: Cell::new(None),
     lift: Cell::new(None),
     roof: Cell::new(0),
     ground: Cell::new(None),
@@ -107,27 +111,29 @@ fn known_choice(
     biomes: &[Biome],
     climate: impl Fn() -> [f64; 6],
     p: [f64; 3],
-) -> (usize, f64) {
+) -> (usize, f64, f64) {
     assert!(p == GHOST.place.get(), "a biome of another place");
     let index: usize = kani::any();
     kani::assume(index < biomes.len());
-    let offset = any_offset();
+    let (offset, weight) = (any_offset(), between(0.0, 1.0));
     if realm == GHOST.changed.get() {
-        return (index, offset);
+        return (index, offset, weight);
     }
     assert!(biomes.len() == 2, "biomes of another realm");
     let own = GHOST.biomes.get()[realm as usize];
-    let ids = |b: &Biome| [b.surface, b.soil, b.rock, b.water];
+    let summit = |b: &Biome| b.mesas.map_or(0, |(_, summit)| summit as u16);
+    let ids = |b: &Biome| [b.surface, b.soil, b.rock, b.water, summit(b)];
     assert!(
         ids(&biomes[0]) == own[0] && ids(&biomes[1]) == own[1],
         "biomes of another realm"
     );
     let climate = climate();
     let mut choices = GHOST.choices.get();
-    let (index, offset, first) = *choices[realm as usize].get_or_insert((index, offset, climate));
+    let (index, offset, weight, first) =
+        *choices[realm as usize].get_or_insert((index, offset, weight, climate));
     assert!(climate == first, "another climate");
     GHOST.choices.set(choices);
-    (index, offset)
+    (index, offset, weight)
 }
 
 /// Far more than any biome may ask for.
@@ -160,7 +166,9 @@ fn may_be_ground(realms: &Realms, shaped: f64, roof: i32, ground: i32) -> bool {
     } else {
         (0, realms.highest_land)
     };
-    low <= ground && ground <= high && roof < ground
+    // Land that a mesa can still raise is as far from the underworld as moved ground.
+    let far = shaped < 0.0 || ground == high || roof <= ground - 32;
+    low <= ground && ground <= high && roof < ground && far
 }
 
 /// Biomes may move the ground, but then it stays further above the underworld than any
@@ -199,13 +207,64 @@ fn known_ground(realms: &Realms, shaped: f64, offset: f64) -> i32 {
     ground
 }
 
+/// All that `mesas_only_raise_the_land` promises, but the same for the same mesa. All
+/// mesas here have the same noise, as only their summit tells them apart.
+fn known_mesas(
+    _: u64,
+    p: [f64; 3],
+    _: Field,
+    summit: i32,
+    ground: i32,
+    weight: f64,
+) -> (i32, bool) {
+    assert!(p == GHOST.place.get(), "a mesa of another place");
+    if let Some((s, g, w, known)) = GHOST.mesa.get()
+        && (s, g, w) == (summit, ground, weight)
+    {
+        return known;
+    }
+    let result: (i32, bool) = kani::any();
+    kani::assume(result.0 >= ground && (ground > 0 || result.0 == ground));
+    GHOST.mesa.set(Some((summit, ground, weight, result)));
+    result
+}
+
+fn any_smooth(_: f64) -> f64 {
+    between(0.0, 2.0)
+}
+
+#[kani::proof]
+fn a_smooth_step_is_never_negative() {
+    let x: f64 = kani::any();
+    kani::assume(!x.is_nan());
+    let y = terrain::smooth(x);
+    assert!(y >= 0.0 && y <= 2.0, "a negative step");
+}
+
+/// A mesa never brings the ground closer to the underworld, and never leaves the sea.
+#[kani::proof]
+#[kani::stub(noise::sample, free_noise)]
+#[kani::stub(terrain::smooth, any_smooth)]
+fn mesas_only_raise_the_land() {
+    let (summit, ground): (i32, i32) = kani::any();
+    kani::assume(summit >= 1 && summit <= 500);
+    kani::assume(ground >= -4096 && ground <= 4096);
+    let field = Field::new(400.0, 1);
+    let (top, _) = terrain::mesas(0, [0.0; 3], field, summit, ground, between(0.0, 1.0));
+    kani::cover!(top > ground, "a mesa");
+    assert!(top >= ground, "a mesa lowers the ground");
+    assert!(ground > 0 || top == ground, "a mesa in the sea");
+}
+
 fn known_roof(_: &Realms, shaped: f64, uneven: f64) -> i32 {
     assert!(shaped == GHOST.shaped.get(), "the roof of another place");
     assert!(uneven == GHOST.uneven.get(), "another roof");
     GHOST.roof.get()
 }
 
-fn biome(realm: Realm, [surface, soil, rock, water]: Ids) -> Biome {
+/// Only the surface has mesas, as in `Settings::valid`.
+fn biome(realm: Realm, [surface, soil, rock, water, summit]: Ids) -> Biome {
+    let mesa = realm == Realm::Surface && summit > 0;
     Biome {
         realm,
         climate: [0.5; 6],
@@ -214,6 +273,8 @@ fn biome(realm: Realm, [surface, soil, rock, water]: Ids) -> Biome {
         rock,
         water,
         elevation_offset: 0,
+        mesas: mesa.then(|| (Field::new(400.0, 1), summit.into())),
+        bands: vec![],
         features: vec![],
         structures: vec![],
     }
@@ -313,7 +374,8 @@ impl Pair {
     /// The other land is the same, or only its ground has another height.
     fn same_land(&self, a: &Column, b: &Column) -> bool {
         let land = land_of(a);
-        let changes = land == self.changed || (a.height == b.height && a.sea == b.sea);
+        let same = a.height == b.height && a.exposed == b.exposed && a.sea == b.sea;
+        let changes = land == self.changed || same;
         land == land_of(b) && self.same(land, a.land, b.land) && changes
     }
 
@@ -389,15 +451,21 @@ fn any_pair() -> Pair {
 }
 
 /// The same with a single biome in each realm. `Generator::base` reads no others than the
-/// three that a column names, so one of each realm stands for all of them.
+/// three that a column names, so one of each realm stands for all of them. The rock of the
+/// surface changes once, at any height.
 fn any_simple_pair() -> Pair {
     let changed = any_realm();
     let settings = any_settings();
     let (ids, others): ([Ids; 4], Ids) = kani::any();
+    let bands: [(i32, u16); 2] = kani::any();
     let world = |second: bool| {
         let own = |i: usize| {
             let other = second && i == changed as usize;
-            biome(Realm::ALL[i], if other { others } else { ids[i] })
+            let mut own = biome(Realm::ALL[i], if other { others } else { ids[i] });
+            if i == 0 {
+                own.bands = vec![bands[usize::from(other)]];
+            }
+            own
         };
         Generator {
             seed: 0,
@@ -424,6 +492,7 @@ fn any_simple_pair() -> Pair {
 #[kani::stub(settings::Islands::at, known_island)]
 #[kani::stub(noise::sample, known_noise)]
 #[kani::stub(realms::Realms::ground, known_ground)]
+#[kani::stub(terrain::mesas, known_mesas)]
 #[kani::stub(realms::Realms::roof, known_roof)]
 fn every_realm_leaves_the_others() {
     GHOST.climate.set(kani::any());
@@ -450,6 +519,10 @@ fn every_realm_leaves_the_others() {
         a.underworld.is_some() && a.height != b.height,
         "another ground above the same roof"
     );
+    kani::cover!(
+        changed == Realm::Skies && a.exposed,
+        "a mesa below other skies"
+    );
     kani::cover!(changed == Realm::Ocean && a.sea.is_some(), "another ocean");
     kani::cover!(
         changed == Realm::Underworld && a.skies.is_some(),
@@ -462,6 +535,7 @@ fn every_realm_leaves_the_others() {
 fn free_column() -> Column {
     Column {
         height: kani::any(),
+        exposed: kani::any(),
         climate: [0.0; 6],
         land: kani::any(),
         sea: kani::any(),
@@ -544,9 +618,9 @@ fn the_land_reads_no_biome() {
 fn weighing_reads_no_other_biome() {
     let g = world_without_readable_biomes();
     let mut own = [
-        biome(Realm::Skies, [1; 4]),
-        biome(Realm::Skies, [2; 4]),
-        biome(Realm::Skies, [3; 4]),
+        biome(Realm::Skies, [1; 5]),
+        biome(Realm::Skies, [2; 5]),
+        biome(Realm::Skies, [3; 5]),
     ];
     own[1].climate = [0.6; 6];
     assert!(g.weights(&own, [0.5; 6]).len() == 3);
@@ -565,9 +639,9 @@ fn any_weights(_: &Generator, biomes: &[Biome], _: [f64; 6]) -> Vec<f64> {
 fn choosing_reads_no_other_biome() {
     let g = world_without_readable_biomes();
     let realm = any_realm();
-    let own = [biome(realm, [1; 4]), biome(realm, [2; 4])];
+    let own = [biome(realm, [1; 5]), biome(realm, [2; 5])];
     let count = if kani::any() { 1 } else { 2 };
-    let (index, _) = g.choose(realm, &own[..count], || [0.5; 6], [0.0; 3]);
+    let (index, ..) = g.choose(realm, &own[..count], || [0.5; 6], [0.0; 3]);
     kani::cover!(count == 2 && g.settings.borders.is_some(), "a border");
     kani::cover!(count == 2 && g.settings.borders.is_none(), "scattered");
     assert!(index < count, "a biome of another realm");
@@ -592,7 +666,7 @@ fn accepted(_: &Settings) -> bool {
 fn every_biome_belongs_to_its_realm() {
     let listed: [usize; 3] = kani::any();
     kani::assume(listed.iter().all(|realm| *realm < 4));
-    let one = |i: usize| biome(Realm::ALL[listed[i]], [i as u16; 4]);
+    let one = |i: usize| biome(Realm::ALL[listed[i]], [i as u16; 5]);
     let settings = Settings {
         biomes: vec![one(0), one(1), one(2)],
         carvers: vec![],
@@ -680,8 +754,8 @@ fn shares_reach_their_biomes(present: [bool; 4]) {
     while i < 4 {
         let start = biomes.len();
         if present[i] {
-            biomes.push(biome(Realm::ALL[i], [1; 4]));
-            biomes.push(biome(Realm::ALL[i], [2; 4]));
+            biomes.push(biome(Realm::ALL[i], [1; 5]));
+            biomes.push(biome(Realm::ALL[i], [2; 5]));
         }
         realms[i] = start..biomes.len();
         i += 1;
