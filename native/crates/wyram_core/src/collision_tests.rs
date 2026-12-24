@@ -59,7 +59,11 @@ fn the_end_of_the_world_blocks_and_past_it_is_unavailable() {
     let air = vec![0; crate::BYTE_COUNT];
     let keys = [[62_499, 0, 0], [62_500, 0, 0]];
     let world = PackedWorld::new(keys.iter().map(|key| (*key, air.as_slice()))).unwrap();
-    let sweep = |x, by| world.sweep([x, 2.0, 0.5], [by, 0.0, 0.0], 0.28, 1.8).unwrap();
+    let sweep = |x, by| {
+        world
+            .sweep([x, 2.0, 0.5], [by, 0.0, 0.0], 0.28, 1.8)
+            .unwrap()
+    };
 
     let stopped = sweep(999_999.9, 8.0);
     assert_eq!(stopped.position, [1_000_000.0, 2.0, 0.5]);
