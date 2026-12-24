@@ -483,3 +483,23 @@ pub fn chunk(instances: &[Instance], origin: [i32; 3]) -> Option<Vec<u16>> {
     }
     blocks
 }
+
+#[test]
+fn a_joint_has_one_height_at_the_limit_of_the_ground_grid() {
+    let generator = Generator::new(2026, super::Settings::default()).unwrap();
+    let mut ground = Ground {
+        generator: &generator,
+        origin: [-59, 0, 13],
+        heights: [[i16::MIN; GRID]; GRID],
+    };
+    for (x, z) in [(256, 0), (-256, 0), (0, 256), (0, -256)] {
+        let expected = generator.column(x - 59, z + 13).height + 1;
+        assert_eq!(
+            ground.height(f64::from(x), f64::from(z)),
+            f64::from(expected)
+        );
+    }
+    let joint = ground.height(-3.25, 47.125);
+    ground.height(15.25, 51.0);
+    assert_eq!(ground.height(-3.25, 47.125).to_bits(), joint.to_bits());
+}
