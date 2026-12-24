@@ -9,6 +9,7 @@ fn message(hour: f32) -> Message {
             clouds: 0.3,
             ..Weather::default()
         },
+        air: Air::default(),
     }
 }
 
@@ -138,6 +139,44 @@ fn fog_and_rain_thicken_the_air() {
     assert!(fog(18.0, 0.0, 0.0) > clear * 1.5);
     assert!(fog(12.0, 0.0, 1.0) > clear * 2.0);
     assert!(fog(12.0, 1.0, 0.0) > fog(12.0, 0.0, 1.0) * 2.0);
+}
+
+#[test]
+fn the_air_of_a_place_eases_in_and_colors_the_distance() {
+    let mut sky = Sky::default();
+    sky.receive(message(12.0));
+    let usual = sky.mood();
+    sky.receive(Message {
+        air: Air {
+            haze: 5.0,
+            tint: [1.0, 0.5, 0.25],
+        },
+        ..message(12.0)
+    });
+    assert_eq!(sky.mood().fog, usual.fog);
+    sky.advance(0.1);
+    let soon = sky.mood();
+    assert!(soon.fog > usual.fog && soon.fog < usual.fog * 3.0);
+    sky.advance(10.0);
+    let there = sky.mood();
+    assert!((there.fog / usual.fog - 5.0).abs() < 0.01, "{}", there.fog);
+    for (there, usual) in [(there.horizon, usual.horizon), (there.zenith, usual.zenith)] {
+        let share = there / usual;
+        assert!((share - Vec3::new(1.0, 0.5, 0.25)).abs().max_element() < 0.01);
+    }
+    // Lights stay as they are.
+    assert_eq!(there.dark, usual.dark);
+}
+
+#[test]
+fn a_message_may_say_nothing_about_the_air() {
+    let text = r#"{"hour":8,"hours_per_second":0.1,"weather":"clear","clouds":0.1,
+        "rain":0,"storm":0,"fog":0"#;
+    let plain: Message = serde_json::from_str(&format!("{text}}}")).unwrap();
+    assert_eq!((plain.air.haze, plain.air.tint), (1.0, [1.0; 3]));
+    let air = r#","haze":2.5,"tint":[1,0.5,0]}"#;
+    let colored: Message = serde_json::from_str(&format!("{text}{air}")).unwrap();
+    assert_eq!((colored.air.haze, colored.air.tint), (2.5, [1.0, 0.5, 0.0]));
 }
 
 #[test]

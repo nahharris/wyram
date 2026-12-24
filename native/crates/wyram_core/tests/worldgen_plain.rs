@@ -39,6 +39,8 @@ fn compare_columns(name: &str, settings: &Settings, seed: u64, count: u32) -> Co
                 0 => counts.air += 1,
                 WATER | OTHER_WATER => counts.water += 1,
                 ROCK | OTHER_ROCK => counts.rock += 1,
+                // The rocks of `worlds::realms`.
+                20.. => counts.rock += 1,
                 _ => panic!("{place} is filled with {id}"),
             }
             let below = island.is_some_and(|(low, _)| key[1] * 16 < low);
@@ -97,8 +99,13 @@ fn a_plain_chunk_holds_exactly_the_blocks_that_computing_each_one_gives() {
 
 #[test]
 fn the_depth_and_height_of_the_usual_world_are_caves_in_rock_and_plain_air() {
-    let tall = Generator::new(2026, Settings::default()).unwrap();
-    let low = Generator::new(2026, worlds::low()).unwrap();
+    let bare = |settings| Settings {
+        islands: None,
+        realms: worlds::low().realms,
+        ..settings
+    };
+    let tall = Generator::new(2026, bare(Settings::default())).unwrap();
+    let low = Generator::new(2026, bare(worlds::low())).unwrap();
     assert_eq!(tall.bounds(), (-1024, 1023));
     let (mut plain, mut caves) = (0, 0);
     for [x, z] in places(17, 12) {
@@ -129,9 +136,9 @@ fn the_depth_and_height_of_the_usual_world_are_caves_in_rock_and_plain_air() {
 #[test]
 fn a_cave_that_reaches_only_the_top_of_a_chunk_is_not_missed() {
     let g = Generator::new(2, Settings::default()).unwrap();
-    let key = [217, -3, -173];
+    let key = [200, -3, -128];
     let data = g.chunk(key).unwrap();
-    let open = |y: i32| (0..256).any(|i| g.voxel([3472 + i % 16, y, -2768 + i / 16]) == 0);
+    let open = |y: i32| (0..256).any(|i| g.voxel([3200 + i % 16, y, -2048 + i / 16]) == 0);
     assert!((-48..-36).all(|y| !open(y)) && (-36..-32).any(open));
     assert!(data == g.computed_chunk(key).unwrap());
 }

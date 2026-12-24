@@ -1,6 +1,6 @@
 //! Structures larger than chunks and regions. Every query derives the same placement
 //! from the seed, so no chunk depends on another having been generated first.
-use super::{Column, Generator, Structure, noise, runs::Runs};
+use super::{Column, Generator, Realm, Structure, noise, runs::Runs};
 use crate::BLOCK_COUNT;
 
 #[derive(Clone, Copy)]
@@ -44,11 +44,16 @@ impl Placed {
 }
 
 pub struct Instance {
+    pub realm: Realm,
     parts: Vec<Placed>,
 }
 impl Instance {
     fn new(structure: &Structure, site: Site, hash: u64) -> Self {
-        let Site { anchor, slope } = site;
+        let Site {
+            anchor,
+            slope,
+            realm,
+        } = site;
         let random = |n| noise::unit(noise::hash(hash, n, 0, 0));
         let scale = structure.scale[0] + (structure.scale[1] - structure.scale[0]) * random(3);
         // A normalized vector turns the structure without platform-dependent trigonometry.
@@ -88,7 +93,7 @@ impl Instance {
                 }
             })
             .collect();
-        Self { parts }
+        Self { realm, parts }
     }
 
     pub fn touches(&self, min: [i32; 3], max: [i32; 3]) -> bool {
@@ -109,24 +114,40 @@ impl Instance {
 /// Where a structure stands, and how much the ground rises there along X and Z.
 #[derive(Clone, Copy)]
 struct Site {
+    realm: Realm,
     anchor: [i32; 3],
     slope: [f64; 2],
 }
 impl Site {
     /// Fits a plane to the ground around the anchor. Floating islands end too abruptly
-    /// for that, so structures stay level on them.
-    fn find(g: &Generator, structure: &Structure, x: i32, z: i32, column: &Column) -> Option<Self> {
+    /// for that, so structures stay level on them. In the underworld they lie level at any
+    /// depth, inside the rock and its caves.
+    fn find(
+        g: &Generator,
+        structure: &Structure,
+        realm: Realm,
+        [x, z]: [i32; 2],
+        column: &Column,
+        hash: u64,
+    ) -> Option<Self> {
         let level = g.settings.sea_level;
-        let ground = match structure.domain {
-            0 if column.height > level => column.height,
-            1 => {
-                let anchor = [x, column.island?.1 + 1, z];
-                return Some(Self {
-                    anchor,
-                    slope: [0.0; 2],
-                });
+        let at = |y| Self {
+            realm,
+            anchor: [x, y, z],
+            slope: [0.0; 2],
+        };
+        let ground = match realm {
+            Realm::Surface if column.height > level => column.height,
+            Realm::Ocean if column.height < level => column.height,
+            Realm::Skies => return Some(at(column.island?.1 + 1)),
+            Realm::Underworld => {
+                let lowest = (level + g.settings.realms.underworld[0]).max(g.bounds().0 + 1);
+                let highest = column.underworld?.0 - structure.rise();
+                let room = u64::try_from(highest - lowest + 1)
+                    .ok()
+                    .filter(|r| *r > 0)?;
+                return Some(at(lowest + (noise::hash(hash, 6, 0, 0) % room) as i32));
             }
-            2 if column.height < level => column.height,
             _ => return None,
         };
         let far = (structure.reach() * 0.6).max(1.0) as i32;
@@ -145,6 +166,7 @@ impl Site {
         let slope = rise.map(|r| r / run);
         let steepness = (slope[0] * slope[0] + slope[1] * slope[1]).sqrt();
         (steepness <= structure.max_slope).then(|| Self {
+            realm,
             anchor: [x, (total / 9.0).round() as i32 + 1, z],
             slope,
         })
@@ -175,10 +197,11 @@ fn anchors<'a>(
                         continue;
                     }
                     let column = g.column(x, z);
-                    if column.biome != biome {
+                    if !column.has(biome) {
                         continue;
                     }
-                    if let Some(site) = Site::find(g, structure, x, z, &column) {
+                    let site = Site::find(g, structure, b.realm, [x, z], &column, hash);
+                    if let Some(site) = site {
                         visit(structure, site, hash);
                     }
                 }

@@ -1,11 +1,12 @@
 defmodule Wyram.Biomes do
-  @moduledoc "Wyram's first wilderness palette over the public generation pipeline; specialized biomes follow later."
+  @moduledoc "One plain biome for each realm, over the public generation pipeline; specialized biomes follow later."
   use Wyram.Plugin.Catalog, kind: :biome
-  alias Wyram.WorldGen.{Feature, Part, Structure}
+  alias Wyram.WorldGen.{Air, Feature, Part, Structure, Weather}
   alias Wyram.Blocks
 
-  defbiome Wilderness, id: "wilds" do
+  defbiome Woodland, id: "woodland" do
     %{
+      realm: :surface,
       surface: Blocks.Grass,
       soil: Blocks.Dirt,
       rock: Blocks.Stone,
@@ -43,18 +44,6 @@ defmodule Wyram.Biomes do
           height: 7,
           support_depth: 24,
           salt: 107
-        },
-        %Feature{
-          kind: :boulder,
-          block: Blocks.Stone,
-          accent: Blocks.Stone,
-          spacing: 64,
-          density: 0.2,
-          radius: 4,
-          height: 6,
-          support_depth: 16,
-          salt: 109,
-          domain: :island
         }
       ],
       # One horned beast to validate colossal structures. It does not settle the first
@@ -212,6 +201,48 @@ defmodule Wyram.Biomes do
           ]
         }
       ]
+    }
+  end
+
+  defbiome OpenSea, id: "open_sea" do
+    %{
+      realm: :ocean,
+      surface: Blocks.Dirt,
+      soil: Blocks.Dirt,
+      rock: Blocks.Stone,
+      water: Blocks.Water
+    }
+  end
+
+  defbiome Depths, id: "depths" do
+    %{
+      realm: :underworld,
+      rock: Blocks.Stone,
+      weather: %Weather{clouds: 0, rain: 0, fog: 0},
+      air: %Air{haze: 3, color: {190, 180, 185}}
+    }
+  end
+
+  defbiome SkyMeadow, id: "sky_meadow" do
+    %{
+      realm: :skies,
+      surface: Blocks.Grass,
+      soil: Blocks.Dirt,
+      rock: Blocks.Stone,
+      features: [
+        %Feature{
+          kind: :boulder,
+          block: Blocks.Stone,
+          accent: Blocks.Stone,
+          spacing: 64,
+          density: 0.2,
+          radius: 4,
+          height: 6,
+          support_depth: 16,
+          salt: 109
+        }
+      ],
+      weather: %Weather{clouds: 0.2, rain: 0.05, fog: 0.1}
     }
   end
 end

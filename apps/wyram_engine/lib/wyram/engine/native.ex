@@ -31,6 +31,10 @@ defmodule Wyram.Engine.Native do
   def compile_generator(_seed, _settings), do: :erlang.nif_error(:nif_not_loaded)
   def generate_world_chunks(_resource, _keys), do: :erlang.nif_error(:nif_not_loaded)
   def sample_world(_resource, _positions), do: :erlang.nif_error(:nif_not_loaded)
+
+  @doc "How much the weather and the air of each biome count at a place. The weights add up to 1."
+  @spec air_at(reference(), {integer(), integer(), integer()}) :: [float()]
+  def air_at(_resource, _position), do: :erlang.nif_error(:nif_not_loaded)
   def distant_tiles(_resource, _cell, _keys, _edits), do: :erlang.nif_error(:nif_not_loaded)
   def structure_anchors(_resource, _min, _max), do: :erlang.nif_error(:nif_not_loaded)
   def generator_spawn(_resource), do: :erlang.nif_error(:nif_not_loaded)

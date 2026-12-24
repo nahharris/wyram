@@ -244,6 +244,11 @@ defmodule Wyram.Engine.WorldSave do
   defp unsupported("density-2", height),
     do: "it comes from an older version and is #{height} blocks tall"
 
+  defp unsupported("density-3", _),
+    do:
+      "it comes from an older version, before the ocean, the underworld and " <>
+        "the skies had biomes of their own"
+
   defp unsupported(algorithm, _), do: "terrain generator #{algorithm} is not available"
 
   defp valid_seed?(seed), do: is_integer(seed) and seed in 0..@max_seed

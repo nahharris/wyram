@@ -26,8 +26,12 @@ defmodule Wyram.Engine.Sky do
     GenServer.start_link(__MODULE__, options, if(name, do: [name: name], else: []))
   end
 
-  @doc "Hour of the day, how fast it passes, and the weather above a column of the world."
-  def at({x, z}, server \\ __MODULE__), do: GenServer.call(server, {:at, {x, z}})
+  @doc """
+  Hour of the day, how fast it passes, and the weather and the air at a place.
+
+  Weather and air change smoothly between the biomes of a realm and between realms.
+  """
+  def at({x, y, z}, server \\ __MODULE__), do: GenServer.call(server, {:at, {x, y, z}})
 
   @doc "Lets up to a day pass at once."
   @spec pass(number(), GenServer.server()) :: :ok | {:error, :invalid_time}
@@ -79,11 +83,18 @@ defmodule Wyram.Engine.Sky do
   def handle_call({:at, place}, _from, state) do
     time = time(state)
 
+    shares = shares(state.generation, place)
+    air = shares |> weigh(state.generation.air) |> Weather.blend()
+
     sky =
-      Map.merge(weather(state, place, time), %{
+      state
+      |> weather(shares, time)
+      |> Map.merge(%{
         hour: hour(time),
         hours_per_second: 1 / @hour,
-        weather: state.weather
+        weather: state.weather,
+        haze: air.haze,
+        tint: [air.red, air.green, air.blue]
       })
 
     {:reply, sky, state}
@@ -121,21 +132,21 @@ defmodule Wyram.Engine.Sky do
   defp time(state), do: state.time + (state.now.() - state.started) / 1000
   defp hour(time), do: time / @hour - 24 * floor(time / @day)
 
-  defp weather(%{weather: name}, _place, _time) when is_map_key(@chosen, name), do: @chosen[name]
+  defp weather(%{weather: name}, _, _time) when is_map_key(@chosen, name), do: @chosen[name]
 
-  defp weather(%{generation: generation}, place, time) do
-    generation
-    |> weights(place)
-    |> Enum.zip(generation.weather)
-    |> Enum.reject(fn {weight, _} -> weight < 0.001 end)
-    |> Enum.map(fn {weight, climate} -> {Weather.at(climate, generation.seed, time), weight} end)
+  defp weather(%{generation: generation}, shares, time) do
+    shares
+    |> weigh(generation.weather)
+    |> Enum.map(fn {climate, weight} -> {Weather.at(climate, generation.seed, time), weight} end)
     |> Weather.blend()
   end
 
-  defp weights(%{resource: nil}, _place), do: [1.0]
+  defp weigh(shares, values),
+    do: values |> Enum.zip(shares) |> Enum.reject(fn {_, weight} -> weight < 0.001 end)
 
-  defp weights(%{resource: resource}, {x, z}) do
-    {:ok, [%{weights: weights}]} = Native.sample_world(resource, [{floor(x), floor(z)}])
-    weights
-  end
+  # How much each biome counts at a place.
+  defp shares(%{resource: nil}, _place), do: [1.0]
+
+  defp shares(%{resource: resource}, {x, y, z}),
+    do: Native.air_at(resource, {floor(x), floor(y), floor(z)})
 end

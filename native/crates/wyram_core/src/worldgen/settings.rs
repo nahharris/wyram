@@ -1,3 +1,4 @@
+use super::{noise, realms::Realms};
 /// No world reaches further than this.
 const LOWEST: i32 = -4096;
 const HIGHEST: i32 = 4095;
@@ -21,6 +22,21 @@ impl Field {
             && self.salt <= u32::MAX as u64
     }
 }
+/// A part of the world with biomes of its own, in the order in which they are listed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Realm {
+    Surface,
+    Ocean,
+    Underworld,
+    Skies,
+}
+impl Realm {
+    pub const ALL: [Self; 4] = [Self::Surface, Self::Ocean, Self::Underworld, Self::Skies];
+    /// Separates the random choices of the realms.
+    pub(super) fn salt(self) -> u64 {
+        (self as u64) << 34
+    }
+}
 #[derive(Clone, Debug)]
 pub struct Feature {
     pub kind: u8,
@@ -31,7 +47,6 @@ pub struct Feature {
     pub radius: i32,
     pub height: i32,
     pub salt: u64,
-    pub domain: u8,
     pub support_depth: i32,
 }
 /// A tapered capsule relative to the structure's origin. Block 0 removes earlier parts.
@@ -48,8 +63,6 @@ pub struct Structure {
     pub spacing: i32,
     pub density: f64,
     pub salt: u64,
-    /// 0 on land, 1 on floating islands, 2 on the sea floor.
-    pub domain: u8,
     pub offset: i32,
     pub scale: [f64; 2],
     /// Steepest ground, as rise over distance, that the structure leans to follow.
@@ -65,6 +78,12 @@ impl Structure {
             .map(|part| reach(part.from, part.radius[0]).max(reach(part.to, part.radius[1])))
             .fold(0.0, f64::max)
             * self.scale[1]
+    }
+    /// Blocks from the anchor up to the highest part, at any scale.
+    pub(super) fn rise(&self) -> i32 {
+        let part = |p: &StructurePart| (p.from[1] + p.radius[0]).max(p.to[1] + p.radius[1]);
+        let top = self.parts.iter().map(part).fold(0.0, f64::max);
+        (top * self.scale[1]).ceil() as i32 + self.offset
     }
     fn valid(&self) -> bool {
         (1..=1024).contains(&self.parts.len())
@@ -83,13 +102,14 @@ impl Structure {
             && (64..=4096).contains(&self.spacing)
             && (0.0..=1.0).contains(&self.density)
             && self.salt <= u32::MAX as u64
-            && self.domain <= 2
             && (-256..=256).contains(&self.offset)
             && (0.0..=1.0).contains(&self.max_slope)
     }
 }
 #[derive(Clone, Debug)]
 pub struct Biome {
+    pub realm: Realm,
+    /// Biomes of the underworld and the skies use only the first two axes.
     pub climate: [f64; 6],
     pub surface: u16,
     pub soil: u16,
@@ -127,6 +147,19 @@ pub struct Islands {
     pub relief: i32,
     pub threshold: f64,
 }
+impl Islands {
+    /// The lowest and highest block of the island at a place.
+    pub(super) fn at(&self, seed: u64, p: [f64; 3]) -> Option<(i32, i32)> {
+        let n = noise::sample(seed, self.field, p);
+        if n < self.threshold {
+            return None;
+        }
+        let strength = (n - self.threshold) / (1.0 - self.threshold);
+        let top = self.base_y + (strength * f64::from(self.relief)).floor() as i32;
+        let depth = (strength.sqrt() * f64::from(self.thickness)).floor() as i32 + 1;
+        Some((top - depth, top))
+    }
+}
 #[derive(Clone, Copy, Debug)]
 pub struct Terrain {
     pub roughness: f64,
@@ -160,22 +193,39 @@ pub struct Settings {
     pub min_y: i32,
     pub height: i32,
     pub sea_level: i32,
+    pub realms: Realms,
     pub relief: i32,
     pub blend: f64,
     /// Shapes biome borders. Without it every column picks its biome independently.
     pub borders: Option<Field>,
     pub terrain: Terrain,
     pub fields: [Field; 6],
+    /// Temperature and humidity of the underworld.
+    pub underworld_fields: [Field; 2],
+    /// Temperature and humidity of the skies.
+    pub skies_fields: [Field; 2],
     pub carvers: Vec<Carver>,
     pub islands: Option<Islands>,
     pub biomes: Vec<Biome>,
 }
 impl Default for Settings {
     fn default() -> Self {
+        let plain = |realm| Biome {
+            realm,
+            climate: [0.5; 6],
+            surface: if realm == Realm::Ocean { 2 } else { 1 },
+            soil: 2,
+            rock: 3,
+            water: 4,
+            elevation_offset: 0,
+            features: vec![],
+            structures: vec![],
+        };
         Self {
             min_y: -1024,
             height: 2048,
             sea_level: 0,
+            realms: Realms::default(),
             relief: 140,
             blend: 0.2,
             borders: None,
@@ -188,6 +238,8 @@ impl Default for Settings {
                 Field::new(768.0, 53),
                 Field::new(64.0, 61),
             ],
+            underworld_fields: [Field::new(1024.0, 113), Field::new(768.0, 127)],
+            skies_fields: [Field::new(1024.0, 131), Field::new(768.0, 139)],
             carvers: vec![Carver {
                 kind: 0,
                 field: Field {
@@ -202,21 +254,12 @@ impl Default for Settings {
             }],
             islands: Some(Islands {
                 field: Field::new(384.0, 97),
-                base_y: 224,
+                base_y: 541,
                 thickness: 40,
                 relief: 32,
                 threshold: 0.62,
             }),
-            biomes: vec![Biome {
-                climate: [0.5; 6],
-                surface: 1,
-                soil: 2,
-                rock: 3,
-                water: 4,
-                elevation_offset: 0,
-                features: vec![],
-                structures: vec![],
-            }],
+            biomes: Realm::ALL.map(plain).into(),
         }
     }
 }
@@ -228,11 +271,14 @@ impl Settings {
             && self.height % 16 == 0
             && self.min_y + self.height <= HIGHEST + 1
             && (self.min_y + 8..=self.min_y + self.height - 8).contains(&self.sea_level)
+            && self.realms.valid()
             && (0..=192).contains(&self.relief)
             && (0.01..=1.0).contains(&self.blend)
             && self.borders.is_none_or(Field::valid)
             && self.terrain.valid()
             && self.fields.iter().all(|f| f.valid())
+            && self.underworld_fields.iter().all(|f| f.valid())
+            && self.skies_fields.iter().all(|f| f.valid())
             && self.valid_carvers()
             && self.valid_islands()
             && self.valid_biomes()
@@ -260,8 +306,11 @@ impl Settings {
         })
     }
     fn valid_biomes(&self) -> bool {
-        (1..=32).contains(&self.biomes.len())
-            && self.biomes.iter().map(|b| b.features.len()).sum::<usize>() <= 64
+        let of = |realm| self.biomes.iter().filter(move |b| b.realm == realm);
+        of(Realm::Surface).count() > 0
+            && Realm::ALL.into_iter().all(|realm| {
+                of(realm).count() <= 32 && of(realm).map(|b| b.features.len()).sum::<usize>() <= 64
+            })
             && self.biomes.iter().all(|b| {
                 b.climate.iter().all(|v| (0.0..=1.0).contains(v))
                     && b.surface > 0
@@ -270,6 +319,9 @@ impl Settings {
                     && (-64..=64).contains(&b.elevation_offset)
                     && b.features.len() <= 8
                     && valid_features(&b.features)
+                    // Nothing tells how far a cave goes on below a floor.
+                    && (b.realm != Realm::Underworld
+                        || b.features.iter().all(|f| f.support_depth == 0))
                     && b.structures.len() <= 4
                     && b.structures.iter().all(Structure::valid)
             })
@@ -280,7 +332,6 @@ fn valid_features(features: &[Feature]) -> bool {
     features.iter().all(|f| {
         f.kind <= 2
             && (0..=64).contains(&f.support_depth)
-            && f.domain <= 1
             && f.block > 0
             && f.accent > 0
             && (16..=128).contains(&f.spacing)

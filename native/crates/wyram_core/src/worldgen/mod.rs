@@ -5,16 +5,18 @@ mod features;
 mod layers;
 mod noise;
 mod plain;
+mod realms;
 mod runs;
 mod settings;
 mod structures;
 mod terrain;
 use crate::{BYTE_COUNT, CHUNK_SIDE, SINGLE_BYTE_COUNT};
 pub use distant::{TILE_CELLS, TileColumns};
-pub use layers::{Layers, solid_below};
+pub use layers::{Ground, Layers, solid_below};
+pub use realms::Realms;
 pub use runs::{Run, Runs, change, cover, thicken};
 pub use settings::{
-    Biome, Carver, Feature, Field, Islands, Settings, Structure, StructurePart, Terrain,
+    Biome, Carver, Feature, Field, Islands, Realm, Settings, Structure, StructurePart, Terrain,
 };
 /// The climate of elevation counts from this depth below the sea, over this many blocks. It
 /// is the same in worlds of every height, so each biome keeps its place.
@@ -24,9 +26,31 @@ const ELEVATION_SPAN: f64 = 512.0;
 pub struct Column {
     pub height: i32,
     pub climate: [f64; 6],
-    pub weights: Vec<f64>,
-    pub biome: usize,
+    /// The biome of the ground, from the surface or the ocean. Biomes count in the order
+    /// of `Generator::settings`.
+    pub land: usize,
+    /// The liquid above the ground of an ocean biome.
+    pub sea: Option<u16>,
+    /// The highest block of the underworld, and its biome.
+    pub underworld: Option<(i32, usize)>,
     pub island: Option<(i32, i32)>,
+    /// The biome of the island, if there is one.
+    pub skies: Option<usize>,
+}
+impl Column {
+    fn has(&self, biome: usize) -> bool {
+        self.land == biome
+            || self.skies == Some(biome)
+            || self.underworld.is_some_and(|(_, deep)| deep == biome)
+    }
+}
+/// The shape of the land at a place, before any biome is chosen.
+struct Land {
+    /// The noise of the six fields.
+    fields: [f64; 6],
+    climate: [f64; 6],
+    /// Blocks above the sea.
+    shaped: f64,
 }
 /// Everything that the chunks above and below each other share.
 struct Area<'a> {
@@ -38,11 +62,21 @@ struct Area<'a> {
 pub struct Generator {
     seed: u64,
     settings: Settings,
+    /// Which of the biomes belong to each realm.
+    realms: [std::ops::Range<usize>; 4],
 }
 impl Generator {
     pub fn new(seed: u64, mut settings: Settings) -> Result<Self, &'static str> {
         if !settings.valid() {
             return Err("invalid world generation settings");
+        }
+        // The skies are nothing but islands, and those take their blocks from a biome.
+        settings.biomes.sort_by_key(|b| b.realm);
+        let end = |realm| settings.biomes.partition_point(|b| b.realm <= realm);
+        let ends = Realm::ALL.map(end);
+        let realms = std::array::from_fn(|i| if i == 0 { 0 } else { ends[i - 1] }..ends[i]);
+        if ends[2] == ends[3] {
+            settings.islands = None;
         }
         // Carvers may reach beyond the world, but never open its lowest layer.
         let (low, high) = (settings.min_y, settings.min_y + settings.height - 1);
@@ -50,7 +84,11 @@ impl Generator {
             carver.min_y = carver.min_y.max(low + 1);
             carver.max_y = carver.max_y.min(high);
         }
-        Ok(Self { seed, settings })
+        Ok(Self {
+            seed,
+            settings,
+            realms,
+        })
     }
     pub fn bounds(&self) -> (i32, i32) {
         (
@@ -58,8 +96,11 @@ impl Generator {
             self.settings.min_y + self.settings.height - 1,
         )
     }
-    pub fn column(&self, x: i32, z: i32) -> Column {
-        let p = [f64::from(x), 0.0, f64::from(z)];
+    /// The settings with their biomes ordered by realm.
+    pub fn settings(&self) -> &Settings {
+        &self.settings
+    }
+    fn land(&self, p: [f64; 3]) -> Land {
         let f = self
             .settings
             .fields
@@ -70,55 +111,128 @@ impl Generator {
         let relief = f64::from(self.settings.relief);
         let geology = relief * (continent * 0.72 + inland * ridge * (1.0 - f[1]) * 0.95)
             + (f[5] - 0.5) * (12.0 + inland * 20.0);
-        let h =
-            f64::from(self.settings.sea_level) + terrain::height(self, p, geology, inland, f[1]);
-        let elevation = h - f64::from(self.settings.sea_level) + SEA_DEPTH;
+        let land = terrain::height(self, p, geology, inland, f[1]);
         let climate = [
             (f[3] - geology.max(0.0) * 0.0015).clamp(0.0, 1.0),
             (f[4] + (1.0 - inland) * 0.08).clamp(0.0, 1.0),
             f[0],
             f[1],
-            (elevation / ELEVATION_SPAN).clamp(0.0, 1.0),
+            ((land + SEA_DEPTH) / ELEVATION_SPAN).clamp(0.0, 1.0),
             f[2],
         ];
-        let weights = self.weights(climate);
-        let offset = self
-            .settings
-            .biomes
-            .iter()
-            .zip(&weights)
-            .map(|(b, w)| f64::from(b.elevation_offset) * w)
-            .sum::<f64>();
-        let height = (h + offset).floor().clamp(
-            f64::from(self.settings.min_y + 4),
-            f64::from(self.bounds().1 - 2),
-        ) as i32;
-        let biome = match self.settings.borders {
-            Some(field) => self.coherent_biome(&weights, field, p),
-            None => self.scattered_biome(&weights, x, z),
-        };
-        let island = self.settings.islands.as_ref().and_then(|i| {
-            let n = noise::sample(self.seed, i.field, p);
-            if n < i.threshold {
-                return None;
-            }
-            let strength = (n - i.threshold) / (1.0 - i.threshold);
-            let top = i.base_y + (strength * f64::from(i.relief)).floor() as i32;
-            let depth = (strength.sqrt() * f64::from(i.thickness)).floor() as i32 + 1;
-            Some((top - depth, top))
-        });
-        Column {
-            height,
+        Land {
+            fields: f,
             climate,
-            weights,
-            biome,
-            island,
+            shaped: self.settings.realms.shaped(land),
         }
     }
-    fn weights(&self, climate: [f64; 6]) -> Vec<f64> {
-        let distances: Vec<_> = self
+    pub fn column(&self, x: i32, z: i32) -> Column {
+        let p = [f64::from(x), 0.0, f64::from(z)];
+        let Land {
+            fields,
+            climate,
+            shaped,
+        } = self.land(p);
+        let in_sea = shaped < 0.0 && self.has(Realm::Ocean);
+        let realm = if in_sea { Realm::Ocean } else { Realm::Surface };
+        let (land, offset) = self.pick(realm, || climate, p);
+        let (low, high) = self.bounds();
+        let height = self.settings.sea_level + self.settings.realms.ground(shaped, offset);
+        let roof = self.roof(shaped, fields[5]);
+        let island = self
             .settings
-            .biomes
+            .islands
+            .as_ref()
+            .and_then(|i| i.at(self.seed, p));
+        let own = |realm| move || self.own_climate(realm, p);
+        Column {
+            height: height.clamp(low + 4, high - 2),
+            climate,
+            land,
+            sea: in_sea.then(|| self.settings.biomes[land].water),
+            underworld: roof.map(|roof| {
+                (
+                    roof,
+                    self.pick(Realm::Underworld, own(Realm::Underworld), p).0,
+                )
+            }),
+            island,
+            skies: island.map(|_| self.pick(Realm::Skies, own(Realm::Skies), p).0),
+        }
+    }
+    fn has(&self, realm: Realm) -> bool {
+        !self.realms[realm as usize].is_empty()
+    }
+    fn roof(&self, shaped: f64, uneven: f64) -> Option<i32> {
+        let roof = self.settings.sea_level + self.settings.realms.roof(shaped, uneven);
+        (self.has(Realm::Underworld) && roof >= self.bounds().0).then_some(roof)
+    }
+    /// The underworld and the skies have a temperature and a humidity of their own.
+    fn own_climate(&self, realm: Realm, p: [f64; 3]) -> [f64; 6] {
+        let mut climate = [0.5; 6];
+        let fields = match realm {
+            Realm::Underworld => self.settings.underworld_fields,
+            _ => self.settings.skies_fields,
+        };
+        for (value, field) in climate.iter_mut().zip(fields) {
+            *value = noise::sample(self.seed, field, p);
+        }
+        climate
+    }
+    /// The biome of a realm at a place, and how far the biomes there lift the ground. It
+    /// depends on no other realm.
+    fn pick(&self, realm: Realm, climate: impl Fn() -> [f64; 6], p: [f64; 3]) -> (usize, f64) {
+        let range = self.realms[realm as usize].clone();
+        let biomes = &self.settings.biomes[range.clone()];
+        if let [only] = biomes {
+            return (range.start, f64::from(only.elevation_offset));
+        }
+        let weights = self.weights(biomes, climate());
+        let offsets = biomes.iter().zip(&weights);
+        let offset = offsets
+            .map(|(b, w)| f64::from(b.elevation_offset) * w)
+            .sum();
+        let index = match self.settings.borders {
+            Some(field) => {
+                let salt = field.salt ^ realm.salt();
+                self.coherent_biome(&weights, Field { salt, ..field }, p)
+            }
+            None => self.scattered_biome(&weights, realm, p),
+        };
+        (range.start + index, offset)
+    }
+    /// How much each biome counts for the weather and the air at a place, in the order of
+    /// `settings`. The weights add up to 1.
+    pub fn air(&self, [x, y, z]: [i32; 3]) -> Vec<f64> {
+        let p = [f64::from(x), 0.0, f64::from(z)];
+        let land = self.land(p);
+        let above = |y: i32| y - self.settings.sea_level;
+        let roof = self.roof(land.shaped, land.fields[5]).map(above);
+        let mut shares = self.settings.realms.air(above(y), land.shaped, roof);
+        // The biomes of the surface stand in for a realm without any.
+        for realm in [Realm::Ocean, Realm::Skies] {
+            if !self.has(realm) {
+                shares[0] += std::mem::take(&mut shares[realm as usize]);
+            }
+        }
+        let mut air = Vec::with_capacity(self.settings.biomes.len());
+        for realm in Realm::ALL {
+            let share = shares[realm as usize];
+            let biomes = &self.settings.biomes[self.realms[realm as usize].clone()];
+            if share == 0.0 || biomes.len() == 1 {
+                air.extend(biomes.iter().map(|_| share));
+                continue;
+            }
+            let climate = match realm {
+                Realm::Surface | Realm::Ocean => land.climate,
+                _ => self.own_climate(realm, p),
+            };
+            air.extend(self.weights(biomes, climate).iter().map(|w| w * share));
+        }
+        air
+    }
+    fn weights(&self, biomes: &[Biome], climate: [f64; 6]) -> Vec<f64> {
+        let distances: Vec<_> = biomes
             .iter()
             .map(|b| {
                 b.climate
@@ -138,8 +252,9 @@ impl Generator {
         weights.iter_mut().for_each(|w| *w /= total);
         weights
     }
-    fn scattered_biome(&self, weights: &[f64], x: i32, z: i32) -> usize {
-        let pick = noise::unit(noise::hash(self.seed ^ 0x42494f4d45, x, 0, z));
+    fn scattered_biome(&self, weights: &[f64], realm: Realm, p: [f64; 3]) -> usize {
+        let seed = self.seed ^ 0x42494f4d45 ^ realm.salt();
+        let pick = noise::unit(noise::hash(seed, p[0] as i32, 0, p[2] as i32));
         let mut sum = 0.0;
         weights
             .iter()
@@ -208,16 +323,33 @@ impl Generator {
         self.layers(column).block(y)
     }
     fn layers(&self, column: &Column) -> Layers {
-        let b = &self.settings.biomes[column.biome];
-        Layers {
-            bounds: self.bounds(),
-            sea_level: self.settings.sea_level,
-            ground: column.height,
-            island: column.island,
+        let biome = |index: usize| &self.settings.biomes[index];
+        let ground = |top: i32, b: &Biome| Ground {
+            top,
             surface: b.surface,
             soil: b.soil,
             rock: b.rock,
-            water: b.water,
+        };
+        let land = biome(column.land);
+        let mut floor = ground(column.height, land);
+        if column.sea.is_none() && column.height < self.settings.sea_level {
+            // Nothing that belongs on dry land grows below the sea.
+            floor.surface = floor.soil;
+        }
+        let (roof, deep) = column
+            .underworld
+            .map_or((self.bounds().0 - 1, 0), |(roof, deep)| {
+                (roof, biome(deep).rock)
+            });
+        let island = column.island.zip(column.skies);
+        Layers {
+            bounds: self.bounds(),
+            sea_level: self.settings.sea_level,
+            roof,
+            deep,
+            ground: floor,
+            island: island.map(|((low, top), skies)| (low, ground(top, biome(skies)))),
+            water: land.water,
         }
     }
     pub fn voxel(&self, p: [i32; 3]) -> u16 {
@@ -232,14 +364,10 @@ impl Generator {
         }
         let column = self.column(p[0], p[2]);
         let id = self.base(p, &column);
-        if id > 0 || p[1] < self.bounds().0 || p[1] > self.bounds().1 {
+        if p[1] < self.bounds().0 || p[1] > self.bounds().1 || !features::may_grow(id, p, &column) {
             return id;
         }
-        features::instances(self, p, p)
-            .iter()
-            .map(|i| i.block(p, &column))
-            .find(|id| *id > 0)
-            .unwrap_or(0)
+        features::grow(&features::instances(self, p, p), id, p, &column)
     }
     /// The data of one chunk: a single block if the chunk certainly holds nothing else,
     /// otherwise one block for every place. See `ChunkData`.
@@ -253,6 +381,12 @@ impl Generator {
     pub fn chunks(&self, keys: &[[i32; 3]]) -> Result<Vec<Vec<u8>>, &'static str> {
         check_keys(keys)?;
         let mut areas = std::collections::HashMap::new();
+        // The height that the chunks of each column span.
+        let mut spans = std::collections::HashMap::new();
+        for [x, y, z] in keys {
+            let span = spans.entry([*x, *z]).or_insert((*y, *y));
+            *span = (span.0.min(*y), span.1.max(*y));
+        }
         let chunk = |key: &[i32; 3]| {
             let (min, max) = corners(*key);
             if self.is_outside(min, max) {
@@ -260,7 +394,7 @@ impl Generator {
             }
             let area = areas
                 .entry([key[0], key[2]])
-                .or_insert_with(|| self.area(key[0], key[2]));
+                .or_insert_with(|| self.area([key[0], key[2]], spans[&[key[0], key[2]]]));
             match plain::block(self, min, max, area) {
                 Some(id) => id.to_le_bytes().to_vec(),
                 None => self.compute(min, max, area),
@@ -277,7 +411,7 @@ impl Generator {
         if self.is_outside(min, max) {
             return Ok(vec![0; BYTE_COUNT]);
         }
-        Ok(self.compute(min, max, &self.area(key[0], key[2])))
+        Ok(self.compute(min, max, &self.area([key[0], key[2]], (key[1], key[1]))))
     }
 
     /// Whether a chunk lies above or below the world. Bounds never cut through a chunk.
@@ -285,9 +419,9 @@ impl Generator {
         max[1] < self.bounds().0 || min[1] > self.bounds().1
     }
 
-    fn area(&self, x: i32, z: i32) -> Area<'_> {
-        let min = [x * 16, self.bounds().0, z * 16];
-        let max = [x * 16 + 15, self.bounds().1, z * 16 + 15];
+    /// What the chunks of a column share that lie from the first to the last layer.
+    fn area(&self, [x, z]: [i32; 2], layers: (i32, i32)) -> Area<'_> {
+        let (min, max) = (corners([x, layers.0, z]).0, corners([x, layers.1, z]).1);
         Area {
             columns: (min[2]..=max[2])
                 .flat_map(|z| (min[0]..=max[0]).map(move |x| (x, z)))
@@ -311,12 +445,8 @@ impl Generator {
                 for y in 0..CHUNK_SIDE {
                     let p = [min[0] + x as i32, min[1] + y as i32, min[2] + z as i32];
                     let mut id = self.base(p, column);
-                    if id == 0 {
-                        id = features
-                            .iter()
-                            .map(|f| f.block(p, column))
-                            .find(|id| *id > 0)
-                            .unwrap_or(0);
+                    if features::may_grow(id, p, column) {
+                        id = features::grow(features.iter().copied(), id, p, column);
                     }
                     let at = ((y * 16 + z) * 16 + x) * 2;
                     bytes[at..at + 2].copy_from_slice(&id.to_le_bytes());
@@ -372,7 +502,7 @@ impl Generator {
         let mut top = c.height.max(self.settings.sea_level);
         for instance in features::instances(self, [x, top + 1, z], [x, top + 64, z]) {
             for y in (top + 1..=top + 64).rev() {
-                if instance.block([x, y, z], &c) > 0 {
+                if instance.grown(0, [x, y, z], &c, 1) > 0 {
                     top = top.max(y);
                     break;
                 }
@@ -383,7 +513,8 @@ impl Generator {
     }
     fn top_structure_block(&self, x: i32, z: i32, above: i32) -> Option<i32> {
         let high = self.bounds().1;
-        let instances = structures::instances(self, [x, above + 1, z], [x, high, z]);
+        let mut instances = structures::instances(self, [x, above + 1, z], [x, high, z]);
+        instances.retain(|instance| instance.realm != Realm::Skies);
         if instances.is_empty() {
             return None;
         }

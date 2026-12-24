@@ -5,13 +5,19 @@ defmodule Wyram.WorldGen.Schema do
   def new!(module, attrs) when is_map(attrs) do
     fields = Map.keys(module.__struct__()) -- [:__struct__]
 
-    if Enum.any?(Map.keys(attrs), &(&1 not in fields)),
-      do: raise(ArgumentError, "unknown world generation field")
+    if unknown = Enum.find(Map.keys(attrs), &(&1 not in fields)),
+      do: raise(ArgumentError, "unknown world generation field #{inspect(unknown)}")
 
     value = struct!(module, attrs)
-    if module.validate(value) != :ok, do: raise(ArgumentError, "invalid #{inspect(module)}")
+
+    if module.validate(value) != :ok,
+      do: raise(ArgumentError, "invalid #{inspect(module)}#{explain(module, value)}")
+
     value
   end
+
+  defp explain(module, value),
+    do: if(function_exported?(module, :problem, 1), do: ": #{module.problem(value)}")
 
   def complete?(value, module) when is_map(value),
     do:
