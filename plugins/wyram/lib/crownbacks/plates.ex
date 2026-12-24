@@ -17,9 +17,35 @@ defmodule Wyram.Crownbacks.Plates do
     {-0.02, 0.01}
   ]
 
+  # The digger's low crescent has an extra pair behind it. The browser's
+  # rounded wedge ends in a short trailing corner.
+  @outlines %{
+    sixpeak: @sections,
+    furrowhorn: [
+      {-0.38, -0.23},
+      {-0.4, 0.09},
+      {-0.35, 0.29},
+      {-0.23, 0.36},
+      {-0.12, 0.35},
+      {-0.1, 0.27},
+      {-0.17, 0.14},
+      {-0.24, -0.13}
+    ],
+    windcomb: [
+      {-0.38, -0.21},
+      {-0.4, 0.08},
+      {-0.31, 0.32},
+      {-0.19, 0.40},
+      {-0.06, 0.35},
+      {0.02, 0.25},
+      {0.01, 0.14},
+      {-0.06, 0.04}
+    ]
+  }
   def fallen(body, pose) do
     for {{_, width, _} = size, i} <- Enum.with_index(body.loose), s <- [-1, 1] do
-      joint = Enum.at(pose.chest, round(length(pose.chest) * (0.14 + i * 0.33)))
+      spacing = if length(body.loose) == 4, do: 0.25, else: 0.33
+      joint = Enum.at(pose.chest, round(length(pose.chest) * (0.14 + i * spacing)))
       # Slide out from the local rib, independent of the roll of the torso.
       {x, _, z} = joint.center
       {a, _, b} = unit(joint.step)
@@ -31,17 +57,18 @@ defmodule Wyram.Crownbacks.Plates do
 
       yaw = :math.atan2(a, b) + s * (0.31 + i * 1.18)
       roll = if i == 1 and s == -1, do: 3.02, else: s * (0.15 + i * 0.025)
-      shield(size, frame(center, yaw, roll))
+      shield(body, size, frame(center, yaw, roll))
     end
   end
 
-  def shield({length, width, thick}, at) do
+  def shield(body, {length, width, thick}, at) do
+    outline = @outlines[body.breed]
     lip = thick * 0.50
     span = length - 2 * lip
 
     sections =
-      for {{low, high}, i} <- Enum.with_index(@sections) do
-        t = i / 10
+      for {{low, high}, i} <- Enum.with_index(outline) do
+        t = i / (length(outline) - 1)
         z = span * (t - 0.5)
         rise = :math.sin(:math.pi() * t) * width
         point = fn u, h -> at.({width * (low + u * (high - low)), h * rise, z}) end

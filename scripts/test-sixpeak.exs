@@ -24,7 +24,13 @@ surveys =
     desert = Enum.find(biomes, &(&1.id == "wyram:red_desert"))
     [%Structure{distance: ^distance, preference: 1.0} = remains] = desert.structures
     true = wood.structures == [%{remains | preference: 0.15}]
-    true = length(Structure.choices(remains)) >= if(salt == 501, do: 3, else: 4)
+
+    # Each breed gets the same number of equally likely slots as the grazer.
+    per_breed = if salt == 501, do: 3, else: 4
+    choices = Structure.choices(remains)
+    true = length(Enum.uniq(choices)) == 3 * per_breed
+    grazer = %{remains | alternatives: Enum.take(remains.alternatives, per_breed - 1)}
+    true = Structure.reach(remains) == Structure.reach(grazer)
     true = Structure.reach(remains) <= 256
     true = if salt == 500, do: remains.wear > 0, else: remains.wear == 0
     id = Map.fetch!(blocks, name)
