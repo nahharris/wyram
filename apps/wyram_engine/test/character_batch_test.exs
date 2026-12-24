@@ -87,7 +87,8 @@ defmodule Wyram.Engine.CharacterBatchTest do
         String.trim(answer)
       end
 
-      assert priority.() == "Normal"
+      # The process starts with the priority of whoever runs the tests, which can be below normal.
+      assert priority.() in ["Normal", "BelowNormal"]
       assert Native.prefer_process(pid) == {:ok, {}}
       assert priority.() == "AboveNormal"
       Port.close(port)
