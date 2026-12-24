@@ -786,7 +786,8 @@ fn known_covered(_: &Generator, p: [i32; 3], rock: u16, column: &Column) -> u16 
     let [min, max] = GHOST.chunk.get();
     let (top, _, may_carve) = GHOST.carving.get();
     let inside = (0..3).all(|i| min[i] <= p[i] && p[i] <= max[i]);
-    if GHOST.clear.get() && !may_carve && inside && column.height <= top {
+    let clear = GHOST.clear.get() || p[1] > column.height;
+    if clear && !may_carve && inside && column.height <= top {
         rock
     } else {
         kani::any()
@@ -794,7 +795,8 @@ fn known_covered(_: &Generator, p: [i32; 3], rock: u16, column: &Column) -> u16 
 }
 
 /// Covers look no further than `cover_depth` says, so rock stays rock if nothing is open
-/// that near. Two covers of any depth in each biome.
+/// that near. Nothing covers an island, which lies above the underworld. Two covers of any
+/// depth in each biome.
 #[kani::proof]
 #[kani::unwind(8)]
 #[kani::stub(Generator::opened, known_opened)]
@@ -813,12 +815,21 @@ fn rock_away_from_caves_is_never_covered() {
     let (_, _, p) = any_place(&g);
     let mut column = whole_ground(any_height());
     column.underworld = kani::any::<bool>().then(|| (any_height(), any_biome()));
+    // As in `any_column`.
+    kani::assume(
+        column
+            .underworld
+            .is_none_or(|(roof, _)| roof < column.height),
+    );
     let (top, rock) = (any_height(), kani::any());
     kani::assume(column.height <= top);
-    GHOST.clear.set(true);
+    let clear = kani::any();
+    kani::assume(clear || p[1] > column.height);
+    GHOST.clear.set(clear);
     GHOST.carving.set((top, near, false));
     let deep = column.underworld.is_some_and(|(roof, _)| p[1] <= roof);
     kani::cover!(deep && near == 4, "rock below a deep cover");
+    kani::cover!(!clear, "an island close above an opening");
     assert!(
         g.covered(p, rock, &column) == rock,
         "covered without a cave"
