@@ -64,7 +64,8 @@ defmodule Wyram.Ability.Scramble do
   end
 
   # The direction of the wall that the creature wants up.
-  defp wanted(%{input: %{jump_held: true} = input, state: %{left: left}} = turn) when left > @moment do
+  defp wanted(%{input: %{jump_held: true} = input, state: %{left: left}} = turn)
+       when left > @moment do
     if not (input.sneaking or input.crawling or input.cancel_actions) and ready?(turn),
       do: Edge.toward(input)
   end
