@@ -1,7 +1,7 @@
 defmodule Wyram.Plugin.Descriptor do
   @moduledoc "Shared compiler/runtime contract for supported native block descriptors."
 
-  alias Wyram.Block.Texture
+  alias Wyram.Block.{Icon, Texture}
 
   @spec valid?(term()) :: boolean()
   def valid?(descriptor) when is_map(descriptor) do
@@ -22,6 +22,10 @@ defmodule Wyram.Plugin.Descriptor do
 
   def valid_field?(:material, %{texture: texture} = value) do
     Texture.valid_packed?(texture) and valid_field?(:material, Map.delete(value, :texture))
+  end
+
+  def valid_field?(:material, %{icon: icon} = value) do
+    Icon.valid_packed?(icon) and valid_field?(:material, Map.delete(value, :icon))
   end
 
   def valid_field?(:material, %{color: color, mode: mode} = value) do

@@ -88,7 +88,7 @@ defmodule Wyram.Engine.PluginCatalogTest do
     assert registry.player_profile == Config.new!(%{palette: palette("test_game")}).profile
   end
 
-  test "textures reach every state of a block, and plain blocks have none" do
+  test "drawings reach every state of a block, and plain blocks have none" do
     pixels = :binary.copy(<<1, 2, 3>>, 64)
     drawings = [{3, pixels}, {1, :binary.copy(<<9>>, 192)}]
     texture = %{upright: true, top: [{1, pixels}], side: drawings, bottom: [{1, pixels}]}
@@ -96,6 +96,7 @@ defmodule Wyram.Engine.PluginCatalogTest do
     water =
       block("test_game", "water", {1, 2, 3})
       |> put_in([:descriptor, :material, :texture], texture)
+      |> put_in([:descriptor, :material, :icon], :binary.copy(<<5>>, 1024))
       |> put_in([:descriptor, :collision], %{primitive: :none})
       |> put_in([:descriptor, :liquid], %{flow_ms: 200, max_level: 1})
 
@@ -107,6 +108,11 @@ defmodule Wyram.Engine.PluginCatalogTest do
     states = for {"test_game:water" <> _, id} <- registry.blocks, do: id
     assert length(states) == 3
     assert Enum.sort(Map.keys(registry.textures)) == Enum.sort(states)
+
+    # Only blocks that a player can hold need a picture.
+    assert [{id, icon}] = Map.to_list(registry.icons)
+    assert id == registry.blocks["test_game:water"]
+    assert Base.decode64!(icon) == :binary.copy(<<5>>, 1024)
 
     for id <- states do
       wire = registry.textures[id]

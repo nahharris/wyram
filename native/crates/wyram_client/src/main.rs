@@ -9,6 +9,7 @@ mod frustum;
 mod gpu_timer;
 mod hotbar;
 mod hud;
+mod icon;
 mod meshing;
 mod outbound;
 mod overlay;
@@ -67,6 +68,8 @@ enum ServerPacket {
         colors: HashMap<String, [u8; 3]>,
         #[serde(default)]
         textures: HashMap<String, paint::Texture>,
+        #[serde(default)]
+        icons: HashMap<String, String>,
         descriptors: HashMap<String, RenderDescriptor>,
         noncolliding: Vec<u16>,
         placeable: Vec<u16>,
@@ -735,6 +738,7 @@ impl Game {
                 blocks,
                 colors,
                 textures,
+                icons,
                 descriptors,
                 noncolliding,
                 placeable,
@@ -744,6 +748,7 @@ impl Game {
             } => {
                 self.world.set_descriptors(descriptors, noncolliding);
                 let (colors, textures) = (by_id(colors), by_id(textures));
+                let icons = by_id(icons);
                 let limit = self.graphics.as_ref().map_or(0, |graphics| {
                     graphics.device.limits().max_texture_array_layers as usize
                 });
@@ -772,7 +777,10 @@ impl Game {
                         .map(|(name, id)| hud::Block {
                             id,
                             name,
-                            icon: palette.icon(id),
+                            icon: icons
+                                .get(&id)
+                                .and_then(|text| icon::Icon::decode(text))
+                                .unwrap_or_else(|| palette.icon(id)),
                         })
                         .collect(),
                 );
