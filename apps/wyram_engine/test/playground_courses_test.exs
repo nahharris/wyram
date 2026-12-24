@@ -250,7 +250,8 @@ defmodule Wyram.Playground.CoursesTest do
         z = elem(body.position, 2)
         up = z < -32.5
         swim = %{walk | running: true, pitch: if(up, do: 0.8, else: -0.1)}
-        step(body, %{swim | jump: up and z > -43 and rem(at, 100) < 80}, pool)
+        swim = %{swim | jump: up and z > -43 and rem(at, 100) < 80}
+        step(body, if(z > -45, do: swim, else: Input.idle()), pool)
       end)
 
     assert %{grounded: true, action: nil} = shore

@@ -90,6 +90,7 @@ defmodule Wyram.Engine.CharacterWaterCrossingTest do
 
     test "needs speed: swimming up slowly ends at the surface, and so does lava" do
       up = %{@idle | jump: true}
+
       for {input, liquid} <- [{up, :water}, {%{up | running: true}, :lava}] do
         steps = trace(diver(5.0), input, lake(14, liquid), 300)
         assert Enum.all?(tl(steps), &match?(%{kind: :swim}, &1.action))
@@ -122,9 +123,147 @@ defmodule Wyram.Engine.CharacterWaterCrossingTest do
     end
   end
 
+  describe "a bank" do
+    test "level with the water or one block above it needs only W, with or without Space" do
+      for top <- [0, 1],
+          input <- [
+            @forward,
+            %{@forward | jump: true},
+            %{@forward | running: true, jump: true},
+            # Not straight at it, and wherever the player looks up and down.
+            %{@forward | yaw: 0.6, pitch: 0.5},
+            %{@forward | pitch: -0.5}
+          ],
+          without <- [[], [Swim]] do
+        steps = trace(afloat(bank(top), without: without), input, bank(top), 150)
+        out = Enum.find_index(steps, & &1.grounded)
+        what = "#{top} high, #{inspect(without)}, #{inspect(input)}"
+        assert out != nil, what
+        assert_in_delta feet(Enum.at(steps, out)), top, 1.0e-6, what
+        assert Enum.all?(steps, &(feet(&1) < top + 0.1)), what
+        # It never comes to a stop between the wall and the top.
+        climb = steps |> Enum.take(out) |> Enum.filter(&match?(%{kind: :hang}, &1.action))
+        assert length(climb) in 5..40, what
+        assert Enum.count(climb, &(speed(&1) < 0.5)) <= 1, what
+      end
+    end
+
+    test "leads out of lava as well, only slower" do
+      [water, lava] =
+        for liquid <- [:water, :lava] do
+          terrain = bank(1, liquid)
+          steps = trace(afloat(terrain), @forward, terrain, 300)
+          assert Enum.find(steps, & &1.grounded) |> feet() == 1.0
+          Enum.count(steps, &match?(%{kind: :hang}, &1.action))
+        end
+
+      assert lava > 1.3 * water
+    end
+
+    test "is left alone by who swims along it, backs into it or only treads water" do
+      for input <- [
+            @idle,
+            %{@idle | jump: true},
+            %{@forward | yaw: 1.2},
+            %{@forward | forward: -1.0, yaw: :math.pi()},
+            %{@forward | sneaking: true}
+          ] do
+        steps = trace(afloat(bank(1)), input, bank(1), 200)
+        assert Enum.all?(steps, &match?(%{kind: :swim}, &1.action)), inspect(input)
+      end
+    end
+
+    test "of two blocks takes a leap" do
+      for jump <- [false, true] do
+        steps = trace(afloat(bank(2)), %{@forward | jump: jump}, bank(2), 300)
+        refute Enum.any?(steps, & &1.grounded)
+      end
+
+      leap = %{@forward | jump: true, running: true, pitch: 0.8}
+      steps = trace(diver(5.0, at: -1.0), leap, bank(2), 150)
+      assert Enum.find(steps, & &1.grounded) |> feet() == 2.0
+    end
+
+    test "is measured from the surface, however deep the water and high the fall before" do
+      # Long arms, and strokes that carry it higher than the banks here.
+      long = [with: [%Hang{arms: 2.0}, %Swim{leap_speed: 17.0}]]
+      leap = %{@forward | jump: true, running: true, pitch: 1.0}
+
+      for {top, out} <- [{3, true}, {4, false}],
+          terrain = bank(top),
+          start <- [diver(6.0, [at: 1.5] ++ long), high(terrain, long)] do
+        # It touches the floor, or comes from a platform far up.
+        down = List.last(trace(start, %{@idle | sneaking: true}, terrain, 90))
+        assert feet(down) < -4.0
+        # It swims to the bank below the surface.
+        near = trace(down, %{@forward | pitch: -0.1}, terrain, 250) |> List.last()
+        steps = trace(near, leap, terrain, 150)
+        assert peak(steps) < 4.0 and peak(steps) > 1.5
+        assert Enum.any?(steps, & &1.grounded) == out, "#{top} high"
+      end
+    end
+
+    test "behind water to wade in is as high as from its floor" do
+      # Three blocks above the water are four above the ground.
+      puddle =
+        TestTerrain.build(fn
+          {_, y, z} when y < -1 or (z < -3 and y < 3) -> :stone
+          {_, -1, _} -> :water
+          _ -> nil
+        end)
+
+      wading = creature({0.5, -1.0, -2.0}, with: [%Hang{arms: 2.0}])
+      steps = trace(%{wading | grounded: true}, %{@forward | jump: true}, puddle, 100)
+      assert peak(steps) > 0.4
+      refute Enum.any?(steps, &match?(%{kind: :hang}, &1.action))
+    end
+
+    test "with no room on top holds the swimmer, and Shift lets go" do
+      terrain =
+        TestTerrain.build(fn
+          {_, y, z} when y < -8 or (z < -3 and y != 1) -> :stone
+          {_, y, _} when y < 0 -> :water
+          _ -> nil
+        end)
+
+      small = %Body{@dwarf | postures: Map.delete(@dwarf.postures, :crouch)}
+      steps = trace(afloat(terrain, body: small), @forward, terrain, 200)
+      assert Enum.all?(Enum.drop(steps, 120), &match?(%{kind: :hang, phase: :hold}, &1.action))
+
+      dropped = trace(List.last(steps), %{@idle | sneaking: true}, terrain, 50)
+      assert %{kind: :swim} = List.last(dropped).action
+      again = trace(List.last(dropped), %{@forward | jump: true}, terrain, 300)
+      assert %{kind: :hang} = List.last(again).action
+    end
+  end
+
+  # Water eight blocks deep, and a bank behind z = -3 that is this high above it.
+  defp bank(top, liquid \\ :water) do
+    once({:bank, top, liquid}, fn
+      {_, y, z} when y < -8 or (z < -3 and y < top) -> :stone
+      # A platform to fall from.
+      {_, 10, z} when z > 3 -> :stone
+      {_, y, _} when y < 0 -> liquid
+      _ -> nil
+    end)
+  end
+
+  # Rests at the surface near the bank.
+  defp afloat(terrain, options \\ []),
+    do: creature({0.5, -1.0, -1.0}, options) |> trace(@idle, terrain, 60) |> List.last()
+
+  # Walks off a platform eleven blocks up.
+  defp high(terrain, options) do
+    above = %{creature({0.5, 11.0, 4.5}, options) | grounded: true}
+    above |> trace(@forward, terrain, 60) |> List.last()
+  end
+
   # A swimmer with its feet this far below the surface.
-  defp diver(deep, options \\ []), do: creature({0.5, -deep, 12.5}, options)
+  defp diver(deep, options \\ []),
+    do: creature({0.5, -deep, Keyword.get(options, :at, 12.5)}, options)
+
   defp feet(body), do: elem(body.position, 1)
+  defp speed(%{velocity: {x, y, z}}), do: :math.sqrt(x * x + y * y + z * z)
   defp peak(bodies), do: bodies |> Enum.map(&feet/1) |> Enum.max()
 
   # A heavy landing shows its pose and shakes the view.
@@ -146,7 +285,11 @@ defmodule Wyram.Engine.CharacterWaterCrossingTest do
 
   defp creature(position, options \\ []) do
     without = Keyword.get(options, :without, [])
-    abilities = Enum.reject(@abilities, &(&1.__struct__ in without))
+    changed = Map.new(Keyword.get(options, :with, []), &{&1.__struct__, &1})
+
+    abilities =
+      for %name{} = ability <- @abilities, name not in without, do: changed[name] || ability
+
     body = State.new(Keyword.get(options, :body, @dwarf), abilities, position)
     %{body | velocity: Keyword.get(options, :velocity, body.velocity)}
   end
