@@ -185,7 +185,10 @@ settings in these proofs leave out no world that the game accepts.
 
 What rooms open in a column and what covers their rock are arbitrary there too: two
 openings anywhere below the top of the ground, and covers of any depth. So a chunk
-beside a room, a chasm or a covered wall is plain only if nothing changes in it.
+beside a room, a chasm or a covered wall is plain only if nothing changes in it. The
+large proof takes the answers of `opened` and `covered` from two small ones on the real
+functions, `rock_away_from_openings_and_carvers_is_closed` and
+`rock_away_from_caves_is_never_covered`. All at once ran out of memory.
 The [cave harnesses](kani/caverns.rs) show the rest on the real `caverns.rs`:
 
 - `openings_keep_the_lowest_layer_and_the_lid_near_the_sea` lets the parts ask for
