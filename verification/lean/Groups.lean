@@ -46,7 +46,7 @@ private theorem next {spacing a b : Int} (wide : 0 ≤ spacing) (before : a < b)
   rw [Int.mul_add] at h
   omega
 
-private theorem closedReach {spacing group place : Int} (wide : 160 ≤ spacing)
+private theorem closedReach {spacing group place : Int}
     (h : Closed spacing group place) :
     120 * (spacing * (2 * group)) + 19 * spacing - 1201 ≤ place ∧
       place ≤ 120 * (spacing * (2 * group)) + 221 * spacing + 1201 := by
@@ -55,7 +55,7 @@ private theorem closedReach {spacing group place : Int} (wide : 160 ≤ spacing)
   have h2 := inGroup hb hlast
   omega
 
-private theorem chasmReach {spacing group place : Int} (wide : 160 ≤ spacing)
+private theorem chasmReach {spacing group place : Int}
     (h : Chasm spacing group place) :
     120 * (spacing * (2 * group)) + 19 * spacing - 5401 ≤ place ∧
       place ≤ 120 * (spacing * (2 * group)) + 221 * spacing + 5401 := by
@@ -66,16 +66,16 @@ private theorem chasmReach {spacing group place : Int} (wide : 160 ≤ spacing)
 /-- At least 30 blocks lie between two groups, in every world that the settings allow. -/
 theorem rockBetween {spacing one two p q : Int} (wide : 160 ≤ spacing) (before : one < two)
     (hp : Closed spacing one p) (hq : Closed spacing two q) : 30 * 120 ≤ q - p := by
-  have h1 := closedReach wide hp
-  have h2 := closedReach wide hq
+  have h1 := closedReach hp
+  have h2 := closedReach hq
   have h3 := next (spacing := spacing) (by omega) before
   omega
 
 /-- With a spacing from 175, the depths of a chasm stay clear of other groups too. -/
 theorem chasmsStayClear {spacing one two p q : Int} (wide : 175 ≤ spacing) (other : one ≠ two)
     (hp : Chasm spacing one p) (hq : Closed spacing two q) : p ≠ q := by
-  have h1 := chasmReach (by omega) hp
-  have h2 := closedReach (by omega) hq
+  have h1 := chasmReach hp
+  have h2 := closedReach hq
   rcases Int.lt_or_gt_of_ne other with before | before
   · have h3 := next (spacing := spacing) (by omega) before
     omega

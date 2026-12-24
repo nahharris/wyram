@@ -162,6 +162,26 @@ them is `Noise.limits_hold`, with the same slack of 2^-35. The decision itself
 allows 1e-9, which is more. `accepted_settings_are_in_range` shows that the
 settings in these proofs leave out no world that the game accepts.
 
+What rooms open in a column and what covers their rock are arbitrary there too: two
+openings anywhere below the top of the ground, and covers of any depth. So a chunk
+beside a room, a chasm or a covered wall is plain only if nothing changes in it.
+The [cave harnesses](kani/caverns.rs) show the rest on the real `caverns.rs`:
+
+- `openings_keep_the_lowest_layer_and_the_lid_near_the_sea` lets the parts ask for
+  anything. What `kept` leaves of it never touches the lowest layer, never reaches above
+  the ground, and stays eight blocks below ground that is lower than three blocks above
+  the sea.
+- `a_site_joins_only_cells_of_its_group` runs `Plan::add` with arbitrary cells and
+  choices. Each part starts at the middle of its own cell, and a passage ends at a cell of
+  the same group.
+- Four harnesses bound how far each kind of part reaches. With that,
+  [Groups](lean/Groups.lean) concludes that at least 30 blocks lie between two groups.
+- A chasm is wider. `a_wide_way_down_is_open_to_the_sky` shows that it is open up to the
+  ground wherever it is, `a_chasm_is_shallow_far_from_its_ramp` that its rim is at most
+  a lid deep. `Groups.chasmsStayClear` needs a spacing of at least 175 blocks.
+- `the_search_skips_only_open_places` connects openings with the distant tiles: the search
+  for the ground agrees with the single blocks where rooms, floors and carvers meet.
+
 A replaced function (`kani::stub`) must allow at least everything that the
 real one does. Say why next to it. Use `kani::cover!` for the cases that a
 proof is about. The runner fails if one of them is never reached. "Failed"
