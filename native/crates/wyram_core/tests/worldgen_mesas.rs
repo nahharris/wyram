@@ -89,3 +89,25 @@ fn plateaus_have_level_rims_above_steep_walls_and_share_the_same_beds() {
     }
     assert!(mesas >= 3, "found {mesas} mesas");
 }
+
+#[test]
+fn a_mesa_never_lowers_land_above_its_ledge() {
+    let mut settings = worlds::mesas();
+    // The ledge lies at 20, below much of the old land.
+    let (field, _) = settings.biomes[0].mesas.unwrap();
+    settings.biomes[0].mesas = Some((field, 30));
+    let mut usual = settings.clone();
+    usual.biomes[0].mesas = None;
+    let before = Generator::new(2026, usual).unwrap();
+    let g = Generator::new(2026, settings).unwrap();
+    let (mut raised, mut above_ledge) = (0, 0);
+    for z in (512..1536).step_by(8) {
+        for x in (512..1536).step_by(8) {
+            let (old, top) = (before.column(x, z).height, g.column(x, z).height);
+            assert!(top >= old, "{x} {z}: {top} below {old}");
+            raised += i32::from(top > old);
+            above_ledge += i32::from((21..30).contains(&old));
+        }
+    }
+    assert!(raised > 100 && above_ledge > 100, "{raised}, {above_ledge}");
+}
