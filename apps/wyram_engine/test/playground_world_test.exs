@@ -11,7 +11,9 @@ defmodule Wyram.Playground.WorldTest do
     "wyram:wood" => 4,
     "wyram:ice" => 5,
     "wyram:water" => 6,
-    "wyram:lava" => 7
+    "wyram:lava" => 7,
+    "wyram:trampoline" => 8,
+    "wyram:puffcap" => 9
   }
 
   # What the plugin manager reports for the world it opened.

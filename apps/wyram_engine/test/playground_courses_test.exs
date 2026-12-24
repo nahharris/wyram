@@ -9,15 +9,16 @@ defmodule Wyram.Playground.CoursesTest do
   alias Wyram.Plugin.Providers
   alias Wyram.{TestCreature, TestTerrain}
 
+  # The dwarf of the Wyram plugin runs a little faster than the standard creature.
+  @dwarf %Walk{run_speed: 10.0, run_acceleration: 10.5}
+
   test "a running jump crosses five blocks, and seven only for a dwarf with a late press" do
     course = Playground.course("jump_gaps")
-    # The dwarf of the Wyram plugin runs a little faster than the standard creature.
-    dwarf = %Walk{run_speed: 10.0, run_acceleration: 10.5}
     # The body leaves the edge at -0.28. A late press still counts nearly a block behind it.
     on_ground = [0.4, 0.2, 0.0, -0.2]
     late = [-0.5, -0.8, -1.1]
 
-    for {walk, too_short} <- [{%Walk{}, on_ground ++ late}, {dwarf, on_ground}] do
+    for {walk, too_short} <- [{%Walk{}, on_ground ++ late}, {@dwarf, on_ground}] do
       for width <- 2..5 do
         landed = run_and_jump(course, width, 0.4, walk)
         assert elem(landed.position, 1) == 0.0, "#{width} blocks at #{walk.run_speed}"
@@ -30,7 +31,7 @@ defmodule Wyram.Playground.CoursesTest do
     end
 
     # A good press takes the dwarf over six.
-    assert elem(run_and_jump(course, 6, 0.0, dwarf).position, 1) == 0.0
+    assert elem(run_and_jump(course, 6, 0.0, @dwarf).position, 1) == 0.0
   end
 
   test "a full jump gets onto a wall of one block, and over two and three without a stop" do
@@ -107,7 +108,7 @@ defmodule Wyram.Playground.CoursesTest do
 
   test "the ice course has room to slide out, and an icy wall next to one that holds" do
     course = Playground.course("ice")
-    collision = terrain(course, %{"wyram:ice" => 0.8})
+    collision = terrain(course, %{"wyram:ice" => %Surface{slipperiness: 0.8}})
     run = %{Input.idle() | forward: 1.0, running: true}
     on_ice = until(body(course, "lane"), run, collision, &(elem(&1.position, 2) < -1.0))
     sliding = step(on_ice, %{run | sneaking: true}, collision)
@@ -128,6 +129,56 @@ defmodule Wyram.Playground.CoursesTest do
       end
 
     assert icy * 2 < stone
+  end
+
+  test "the trampolines under the platforms throw a creature back up, but never as high" do
+    course = Playground.course("bounce")
+    bouncy = bouncy(course)
+
+    for height <- [3, 6, 12] do
+      off = until(body(course, height), %{Input.idle() | right: 1.0}, bouncy, &(not &1.grounded))
+      steps = Enum.scan(1..90, off, fn _, body -> step(body, Input.idle(), bouncy) end)
+      hit = Enum.find_index(steps, & &1.contact.landed)
+      highest = steps |> Enum.drop(hit) |> Enum.map(&elem(&1.position, 1)) |> Enum.max()
+      assert highest > 0.5 * height and highest < 0.7 * height
+    end
+  end
+
+  test "the hall of the bounce course throws back from its ceiling and its wall" do
+    course = Playground.course("bounce")
+    bouncy = bouncy(course)
+    under = go(course, "cap", %{Input.idle() | forward: 1.0}, 75, bouncy)
+    assert elem(under.position, 2) < 2.0
+    jump = %{Input.idle() | jump: true}
+    steps = Enum.scan(1..20, under, fn _, body -> step(body, jump, bouncy) end)
+    assert Enum.any?(steps, &(elem(&1.velocity, 1) < -4.0 and not &1.grounded))
+
+    run = %{Input.idle() | forward: 1.0, running: true}
+    hit = until(body(course, "cap"), run, bouncy, &elem(&1.contact.blocked, 2))
+    assert elem(hit.velocity, 2) > 5.0
+    assert elem(hit.position, 2) < -12.0
+  end
+
+  test "the chain of trampolines is crossed only by jumping at every contact" do
+    course = Playground.course("bounce")
+    bouncy = bouncy(course)
+    # The middle of each trampoline and a place on the wall at the end.
+    stops = [{-6.0, 0.0}, {-15.0, 0.0}, {-26.0, 0.0}, {-33.5, 4.0}]
+
+    for {boosts, arrives} <- [{true, true}, {false, false}] do
+      {steps, _} =
+        Enum.map_reduce(1..300, {body(course, "chain", [@dwarf]), stops}, fn _, {body, stops} ->
+          landed =
+            body.contact != nil and body.contact.landed and
+              body.contact.position |> elem(1) == 0.0
+
+          stops = if landed and tl(stops) != [], do: tl(stops), else: stops
+          next = step(body, hurry(body, hd(stops), boosts), bouncy)
+          {next, {next, stops}}
+        end)
+
+      assert Enum.any?(steps, &(&1.grounded and elem(&1.position, 1) == 4.0)) == arrives
+    end
   end
 
   test "the shelf of the edge course ends at a post and at a corner" do
@@ -401,13 +452,41 @@ defmodule Wyram.Playground.CoursesTest do
     |> Enum.find(done?)
   end
 
-  # `slippery` names the blocks without full grip. The others are all alike.
-  defp terrain(course, slippery \\ %{}) do
-    handles = slippery |> Map.keys() |> Enum.with_index(2) |> Map.new()
+  # Runs, jumps off the edge at z = 0, and steers in the air so that it comes down at a stop.
+  defp hurry(%{grounded: true} = body, {_, _}, _boosts) do
+    {_, _, z} = body.position
+
+    %{
+      Input.idle()
+      | forward: if(z > -33.0, do: 1.0, else: 0.0),
+        running: true,
+        jump: z < 0.4 and z > -1.0
+    }
+  end
+
+  defp hurry(%{position: {_, y, z}, velocity: {_, up, along}}, {stop, top}, boosts) do
+    left = (up + :math.sqrt(max(0.0, up * up + 72.0 * (y - top)))) / 36.0
+    short = z + along * left - stop
+    # The key stays down on the way up, and is pressed again just before the next contact.
+    press = if up > 0, do: boosts or z > -5.0, else: boosts and y + up * 0.05 < top
+    %{Input.idle() | forward: max(-1.0, min(1.0, short)), running: true, jump: press}
+  end
+
+  # The course with the surfaces that its blocks have in the game.
+  defp bouncy(course) do
+    terrain(course, %{
+      "wyram:trampoline" => %Surface{bounciness: %{top: 0.75}},
+      "wyram:puffcap" => %Surface{bounciness: 0.6}
+    })
+  end
+
+  # `special` gives the surfaces of some blocks by name. The others are ordinary.
+  defp terrain(course, special \\ %{}) do
+    handles = special |> Map.keys() |> Enum.with_index(2) |> Map.new()
 
     blocks =
-      for {name, slipperiness} <- slippery do
-        {:ok, lowered} = Providers.Surface.lower(%Surface{slipperiness: slipperiness}, %{})
+      for {name, surface} <- special do
+        {:ok, lowered} = Providers.Surface.lower(surface, %{})
         %{id: name, descriptor: lowered}
       end
 

@@ -22,7 +22,8 @@ defmodule Wyram.Playground do
     Courses.Ice,
     Courses.Edges,
     Courses.Pool,
-    Courses.LavaPool
+    Courses.LavaPool,
+    Courses.Bounce
   ]
   @name "playground"
   @gap 6
