@@ -26,7 +26,7 @@ Success is a walk. Hannah walks through each step and likes what she sees and fe
 | Step | What one can play | What it unlocks |
 | --- | --- | --- |
 | 0. Tall world | Fly from the deepest rock to 1,000 blocks up without waiting | room for realms and colossi |
-| 1. Four realms | One simple biome each for ocean, underworld and skies, two on the surface | everything else |
+| 1. Four realms | One simple biome each for ocean, underworld and skies, two on the surface; thin blocks such as kelp | everything else |
 | 2. First remains | Crownbacks in three generations, ancient trees, roots and branches | places worth traveling to |
 | 3. Grand landscapes | Huge caverns, archipelagos, deep sea, mountains that reach the islands | the settings of the concept art |
 | 4. More biomes | Swamps, beaches, snow, volcanoes with ash storms | homes for different life |
@@ -102,7 +102,7 @@ The numbers may move once we have walked them. The underworld runs below everyth
 - **Submerged blocks.** Every block that does not fill its place, such as kelp, can stand in any liquid. Placing one into a liquid source submerges it, and removing it leaves the liquid. The liquid keeps flowing out of that place, and drawing, light and swimming treat the place as liquid too. *Author's call:* the engine derives one variant of the block for each liquid, as it already derives the levels of flowing water. One place still holds one block number, so chunks and saves stay as they are. That lava sets such blocks on fire may come later.
 - **The underworld is not one connected maze,** just as land is not. Some caves join up through passages. Many caverns are sealed, and the largest are worth digging for. *Author's call:* the rock gives hints near a sealed cavern, such as crystals that become more frequent toward it, so that digging follows a trail and not only luck.
 - Wide chasms and cave mouths lead from the surface into the underworld on foot. The skies can only be reached by flying until step 3.
-- **Clouds have several heights**, as in real life, and islands float below, between and above them. *Author's call:* three to start with: heavy rain clouds near 400, scattered ones near 650, thin veils near 950. The weather decides how much of each there is, so that a cloudy day gives the islands a sea of clouds below them. Clouds cover what lies behind them, whether one looks up or down, and passing through one is like fog.
+- **Clouds have several heights**, as in real life, and islands float below, between and above them. *Author's call:* three to start with: heavy rain clouds near 600, scattered ones near 750, thin veils near 950. The lowest islands lie below the rain clouds and get wet. The weather decides how much of each there is, so that a cloudy day gives the islands a sea of clouds below them. Clouds cover what lies behind them, whether one looks up or down, and passing through one is like fog.
 - **It only rains below the rain clouds.** Above them the sky is dry while a storm goes on underneath. Lightning sometimes strikes upward from the top of a storm.
 - The player starts on dry land in any surface biome. No remains are placed on purpose.
 
@@ -114,7 +114,7 @@ One can walk from woodland to desert, down a chasm into the crystal dark, dig al
 
 ### Tags and connecting blocks
 
-Logs, leaves, roots, branches and ground have to find each other without knowing each other.
+This part is built in step 1, because kelp and corals are the first to use it. It is described here because trees need all of it. Logs, leaves, roots, branches and ground have to find each other without knowing each other.
 
 - A block says **what it is** with **tags**, such as `log`, `leaves`, `soil` or `bone`.
 - A connecting shape says **what it holds on to**: a list of tags.
