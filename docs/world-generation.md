@@ -4,7 +4,7 @@ This document describes implemented generation contracts. The [world vision](gam
 
 Wyram uses sea level **Y=0** in a **2,048-block** world: **-1,024 through 1,023**, inclusive. Chunk coordinates span **-64 through 63** vertically. The bounds and the sea level belong to the selected game plugin, rather than the renderer. Rock with caves reaches down to Y=-1,016.
 
-A plugin chooses its own `min_y` and `height`. The height is a multiple of 16 from 64 to 2,048, and the world lies between -4,096 and 4,095. The shape of the land, its climate and its biomes follow from the sea level and don't change with the height of the world. Blocks can be placed and dug from the lowest layer to the highest one. Wyram has two surface biomes, woodland and red desert. Other [realms](#realms) choose their own biomes.
+A plugin chooses its own `min_y` and `height`. The height is a multiple of 16 from 64 to 2,048, and the world lies between -4,096 and 4,095. The shape of the land, its climate and its biomes follow from the sea level and don't change with the height of the world. Blocks can be placed and dug from the lowest layer to the highest one. Wyram has two surface biomes, woodland and red desert. Other [realms](#realms) choose their own biomes. Its skies are the [high meadows](#islands).
 
 ## Pipeline and ownership
 
@@ -40,7 +40,7 @@ A world has four realms above each other. Each one picks its biomes on its own, 
 | `highest_land` | 500 | no biome lifts the land higher |
 | `deepest_sea` | -300 | the sea reaches this depth far from the shore |
 | `underworld` | `{-1000, -100}` | its lowest and highest place |
-| `skies` | `{500, 1000}` | islands start at the first height and must fit below the second |
+| `skies` | `{500, 1000}` | islands lie between these heights, see [islands](#islands) |
 
 - The underworld stays at least 96 blocks below the ground before biomes move it, so it begins deeper below the ocean. Its roof is uneven by up to 16 blocks. Its rock goes on to the bottom of the world.
 - The coast lies in the same place whatever the biomes are. An `elevation_offset` fades out toward the shore, so land never sinks into the sea and no sea floor rises out of it.
@@ -134,9 +134,9 @@ A field that is missing or means nothing in the realm fails the build. So does a
 
 `terrain: Wyram.WorldGen.Terrain.new!(%{...})` tunes the balance between buildable land and rugged detail. `roughness` (0..32, default 12) controls finer relief; `valley_depth` (0..64, default 20) cuts narrow erosion channels. `plains_strength` (0..1, default 0.8) suppresses channels and fine roughness in high-erosion regions. `shelf_height` (2..16, default 8) and `shelf_strength` (0..1, default 0.65) form broad, smoothly connected shelves. The detail field sets local scales, while erosion controls where rugged or gentler terrain occurs. Setting roughness, valley depth and shelf strength to zero restores the broad terrain profile. These are procedural shape controls, not physical erosion simulation.
 
-Each field has scale in blocks, octave count and a salt. Ten required field names are checked, so misspellings fail during plugin compilation. Four of them are `underworld_temperature`, `underworld_humidity`, `skies_temperature` and `skies_humidity`. Carvers have their own fields, thresholds, vertical limits and surface buffers. The limits may lie beyond the world, so the default caves fit into a world of any height. The lowest layer is never opened. Islands have a footprint field, thickness, relief and threshold, and start at the lowest height of the skies; `islands: nil` disables them. Empty `carvers` disables carving. Biomes can add an elevation offset between -64 and 64 blocks.
+Each field has scale in blocks, octave count and a salt. Ten required field names are checked, so misspellings fail during plugin compilation. Four of them are `underworld_temperature`, `underworld_humidity`, `skies_temperature` and `skies_humidity`. Carvers have their own fields, thresholds, vertical limits and surface buffers. The limits may lie beyond the world, so the default caves fit into a world of any height. The lowest layer is never opened. [Islands](#islands) have settings of their own; `islands: nil` disables them. Empty `carvers` disables carving. Biomes can add an elevation offset between -64 and 64 blocks.
 
-Feature kinds are trees, boulders, crystal spires and cacti. Use `:cactus` for a stem half to all of its configured height, with the accent at its tips. Stems at least five blocks high can turn arms up at the given radius when it is at least two. Coarse cells leave out the arms. Their block and accent materials remain logical plugin references. Placement has spacing, density, size and salt, and the realm of the biome decides where they stand. Radius is bounded to 16 blocks and height to 64. Each grid anchor evaluates in global coordinates; adjacent chunks recompute all anchors whose footprints touch them. This supports large trees crossing chunk and region boundaries without depending on generation order. Biomes sort by realm and ID, features sort by salt, and overlaps use that stable priority. A salt must be unique within its biome. Features fill empty cells and do not overwrite terrain. Those of the ocean also take the place of its water, but end at its surface. Those of the underworld end at its roof, stand on any floor with air above it and have no `support_depth`. `support_depth` defaults to **0**, which preserves gaps and overhangs (for fallen logs and other intentionally suspended features). A positive value up to 64 extends only the base footprint downward with the feature's block material: tree trunks, rock bases or crystal bases, never canopies. Supports stop at the local terrain or island surface, preserving caves below it. Unsupported footprint columns beyond the configured depth, or beyond an island edge, are trimmed rather than left floating. The expanded vertical footprint participates in chunk overlap, so support fill is independent of chunk generation order. Wyram opts its living trees and boulders into support fill.
+Feature kinds are trees, boulders, crystal spires, cacti and [waterfalls](#islands). Use `:cactus` for a stem half to all of its configured height, with the accent at its tips. Stems at least five blocks high can turn arms up at the given radius when it is at least two. Coarse cells leave out the arms. Their block and accent materials remain logical plugin references. Placement has spacing, density, size and salt, and the realm of the biome decides where they stand. Radius is bounded to 16 blocks and height to 64. Each grid anchor evaluates in global coordinates; adjacent chunks recompute all anchors whose footprints touch them. This supports large trees crossing chunk and region boundaries without depending on generation order. Biomes sort by realm and ID, features sort by salt, and overlaps use that stable priority. A salt must be unique within its biome. Features fill empty cells and do not overwrite terrain. Those of the ocean also take the place of its water, but end at its surface. Those of the underworld end at its roof, stand on any floor with air above it and have no `support_depth`. `support_depth` defaults to **0**, which preserves gaps and overhangs (for fallen logs and other intentionally suspended features). A positive value up to 64 extends only the base footprint downward with the feature's block material: tree trunks, rock bases or crystal bases, never canopies. Supports stop at the local terrain or island surface, preserving caves below it. Unsupported footprint columns beyond the configured depth, or beyond an island edge, are trimmed rather than left floating. The expanded vertical footprint participates in chunk overlap, so support fill is independent of chunk generation order. Wyram opts its living trees and boulders into support fill.
 
 ### Mesas and bands
 
@@ -168,6 +168,37 @@ ironstone bands cross the valley. Cacti grow on the sand. At the woodland
 edge, grass grows in patches among the sand. Trees and cacti both thin out
 and the warm haze fades.
 Distant tiles keep the bands at their original heights, including at the rim.
+
+### Islands
+
+The islands of the skies are flat on top and hang down in bare rock. Each takes the `surface`, `soil` and `rock` of the biome of the skies at its place. `islands: Wyram.WorldGen.Islands.new!(%{...})` sets them for the whole world:
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `field` | scale 384 | the distance between the largest islands, which are up to two thirds of it wide. Smaller ones lie in groups between them |
+| `layers` | all of the skies | up to 8 layers as `{lowest, highest}` heights above the sea, each at least 8 blocks tall |
+| `thickness` | 40 | how far the rock of the largest islands hangs below the meadow. Smaller islands are thinner |
+| `relief` | 8 | how far the hills of a meadow rise and fall |
+| `threshold` | 0.62 | how much of the sky stays empty, from 0.5 to 0.9 |
+
+- An island lies in one layer, and no block of it lies outside. The heights between two layers stay free. Wyram uses `[{500, 585}, {615, 735}, {765, 935}, {965, 1000}]`, which leaves room for clouds at 600, 750 and 950.
+- At most one island lies in each column, so islands never hang above each other. One can still see higher ones beyond the rim of a lower one.
+- Each island lies inside one square. The largest squares are as wide as the scale of the field, the others a half or a quarter of that. A place knows its island from its squares alone, so chunks, distant tiles and any order of loading agree.
+- Most islands wider than 36 blocks have a pond and the bed of a brook that bends its way to the rim, in a dale of its own. Wide ones can have two. The water lies below every hill of the meadow, so it never stands above its banks.
+
+A `:waterfall` in a biome of the skies fills these beds. The water runs to the rim, falls up to `height` blocks and ends in mist in the air:
+
+```elixir
+%Feature{kind: :waterfall, block: Blocks.Brook, accent: Blocks.Mist, density: 0.6, radius: 12, height: 64, salt: 401}
+```
+
+- `density` is the share of the islands whose brooks carry water. The beds of the others stay dry.
+- `radius` is 8 to 16 and `support_depth` stays 0. `spacing` is not used.
+- `block` is the water and `accent` the mist. **Neither may be a liquid.** A liquid would flow on from the foot of the fall and flood the land below, at the latest when someone builds beside it or the world is opened again. A block that is no liquid stays where the world put it. The game refuses to load a waterfall made of a liquid, with the error `:liquid_waterfall`. `scripts/test-skies.exs` checks on a running world that a fall stays as it is.
+- Give both blocks `%Collision{shape: :none}`, a `:blended` material and a texture with `motion`, as Wyram's `Blocks.Brook` and `Blocks.Mist` do. One can't swim in them.
+- The water is a feature like any other: it fills only empty cells, within `radius` of points along the brook. Plain chunks and distant tiles therefore need no rule of their own for it. A distant tile shows a fall as wide as one of its cells.
+
+Try seed 2026 and fly to `168, 600, 544` for a wide island with two falls, or to `468, 830, 496` for a small one high up.
 
 ### Weather
 

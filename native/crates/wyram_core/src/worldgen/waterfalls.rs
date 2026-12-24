@@ -87,7 +87,7 @@ impl Water {
         let fall = isle.fall(&brook);
         let share = 0.55 + 0.45 * noise::unit(noise::hash(hash, 1, 0, 0));
         let whole = ((f64::from(f.height) * share) as i32).clamp(2.min(f.height), f.height);
-        let mist = (whole / 5).clamp(1, 8).min(whole - 1);
+        let mist = (whole / 4).clamp(1, 12).min(whole - 1);
         Self {
             brook,
             fall,
@@ -120,11 +120,11 @@ impl Water {
                 v * 2 > -cell && v * 2 <= cell
             }
         };
-        let luck = noise::unit(noise::hash(self.hash, x, y, z));
         if beside.into_iter().all(inside) {
-            return self.falling(f, below, luck);
+            return self.falling(f, below);
         }
         // Mist drifts a little way around the foot of the fall.
+        let luck = noise::unit(noise::hash(self.hash, x, y, z));
         let foot = below - self.length;
         let away = beside.map(|v| (v * 2 - 1).abs() / 2).into_iter().max();
         let drifts = cell <= 2 && (-2..self.mist).contains(&foot) && away <= Some(2);
@@ -134,17 +134,12 @@ impl Water {
         0
     }
 
-    /// The fall comes apart on its way down. What is left of it is mist, and its lowest
-    /// block always is.
-    fn falling(&self, f: &Feature, below: i32, luck: f64) -> u16 {
-        let whole = self.length * 3 / 5;
-        let left = f64::from(self.length - below) / f64::from(self.length - whole);
-        if below < whole || (below < self.length && luck < 0.25 + 0.75 * left) {
+    /// The water falls in one piece and ends in mist. Each height holds one kind of block,
+    /// so the fall looks the same in chunks and in the cells of distant tiles.
+    fn falling(&self, f: &Feature, below: i32) -> u16 {
+        if below < self.length {
             f.block
-        } else if below < self.length
-            || below == self.length + self.mist - 1
-            || (below < self.length + self.mist && luck > 0.25)
-        {
+        } else if below < self.length + self.mist {
             f.accent
         } else {
             0

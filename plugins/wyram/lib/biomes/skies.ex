@@ -27,8 +27,8 @@ defmodule Wyram.Biomes.Skies do
           accent: Blocks.Leaves,
           spacing: 48,
           density: 0.3,
-          radius: 3,
-          height: 9,
+          radius: 4,
+          height: 13,
           support_depth: 4,
           salt: 402
         },

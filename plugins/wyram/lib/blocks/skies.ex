@@ -11,10 +11,10 @@ defmodule Wyram.Blocks.Skies do
 
     capability %Material{
       mode: :blended,
-      opacity: 190,
+      opacity: 175,
       texture: %Texture{
         motion: 2.5,
-        palette: %{a: {64, 146, 190}, b: {104, 180, 216}, c: {208, 236, 246}},
+        palette: %{a: {112, 182, 218}, b: {158, 210, 234}, c: {232, 246, 252}},
         side: [
           {3,
            """

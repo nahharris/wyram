@@ -20,6 +20,12 @@ const DEEPEST: f64 = 1.65;
 const BROOK_RADIUS: f64 = 18.0;
 /// The second brook needs an island this large.
 const SECOND_BROOK: f64 = 60.0;
+/// A brook bends every so many blocks, and swings this far at most.
+const BEND: f64 = 20.0;
+const SWAY: f64 = 6.0;
+/// The level bank beside the water, and how fast the valley rises beyond it.
+const SHORE: f64 = 2.0;
+const SLOPE: f64 = 0.3;
 
 #[derive(Clone, Debug)]
 pub struct Islands {
@@ -63,14 +69,29 @@ pub struct Brook {
     pub width: f64,
     /// The highest block of water. The bed lies below it and the banks above.
     pub level: i32,
+    /// How far the bed swings to either side of the straight way, and what tells its
+    /// bends from those of other brooks.
+    pub sway: f64,
+    pub hash: u64,
 }
 
 impl Brook {
-    /// How far a column lies along the brook and beside it.
+    /// How far the bed lies beside the straight way to the edge, at some point along it.
+    /// It leaves the pond straight and then bends every few blocks.
+    fn drift(&self, along: f64) -> f64 {
+        let t = along.max(0.0) / BEND;
+        let (knot, f) = (t.floor(), t - t.floor());
+        let at = |knot: f64| noise::unit(noise::hash(self.hash, knot as i32, 3, 0)) * 2.0 - 1.0;
+        let smooth = f * f * (3.0 - 2.0 * f);
+        (at(knot) * (1.0 - smooth) + at(knot + 1.0) * smooth) * self.sway * t.min(1.0)
+    }
+
+    /// How far a column lies along the brook and beside its bed.
     pub fn along(&self, [x, z]: [i32; 2]) -> [f64; 2] {
         let (dx, dz) = (f64::from(x) - self.from[0], f64::from(z) - self.from[1]);
         let [ux, uz] = self.toward;
-        [dx * ux + dz * uz, (dx * uz - dz * ux).abs()]
+        let along = dx * ux + dz * uz;
+        [along, (dx * uz - dz * ux - self.drift(along)).abs()]
     }
 
     /// Blocks between a column and the water. It is negative in the water and smallest in
@@ -89,9 +110,12 @@ impl Brook {
         }
     }
 
-    /// The column that a point of the brook lies in.
+    /// The column that a point of the bed lies in.
     pub fn column(&self, along: f64) -> [i32; 2] {
-        [0, 1].map(|i| (self.from[i] + self.toward[i] * along).round() as i32)
+        let [ux, uz] = self.toward;
+        let drift = self.drift(along);
+        let at = [ux * along + uz * drift, uz * along - ux * drift];
+        [0, 1].map(|i| (self.from[i] + at[i]).round() as i32)
     }
 }
 
@@ -260,15 +284,21 @@ impl Isle {
         let inward = 1.0 - self.rim(at)?;
         let p = at.map(f64::from);
         let hills = self.noise(26.0 + self.radius * 0.2, 2, 3, p) * 2.0 - 1.0;
-        let natural = self.meadow + (hills * self.relief).round() as i32;
+        let hills = hills * self.relief;
+        let natural = self.meadow + hills.round() as i32;
         // Steep at the edge, then a cone that hangs below the middle.
         let shape = 0.5 * inward.sqrt() + 0.5 * inward * inward;
         let rough = 0.7 + 0.6 * self.noise(13.0, 2, 4, p);
         let teeth = ((self.noise(4.5, 1, 5, p) - 0.7) / 0.3).max(0.0) * 0.35 * inward;
         let depth = (self.thickness * (shape * rough + teeth)).floor() as i32 + 1;
+        // The lower of the meadow and the valleys, as one smooth ground: rounding each on
+        // its own would leave single blocks standing where they meet.
         let top = self
             .brooks()
-            .fold(natural, |top, brook| top.min(brook.valley(at)));
+            .fold(f64::from(self.meadow) + hills, |top, brook| {
+                top.min(brook.valley(at))
+            })
+            .round() as i32;
         // Two blocks at least, so every bed has a floor.
         let bottom = (natural - depth).min(top - 1).max(self.layer[0]);
         let top = top.min(self.layer[1]);
@@ -301,6 +331,8 @@ impl Isle {
                 width: 1.0,
                 // Below every hill of the meadow, so the water never stands above its banks.
                 level: isle.meadow - isle.relief as i32 - 1,
+                sway: (isle.radius * 0.1).min(SWAY),
+                hash: noise::hash(isle.hash, index, 2, 0),
             }
         })
     }
@@ -335,16 +367,17 @@ impl Isle {
 }
 
 impl Brook {
-    /// The highest block that the valley of the brook leaves in a column.
-    fn valley(&self, at: [i32; 2]) -> i32 {
+    /// The height that the valley of the brook leaves in a column.
+    fn valley(&self, at: [i32; 2]) -> f64 {
         let bank = self.bank(at);
         if bank >= 0.0 {
-            // The lowest bank still stands one block above the water.
-            self.level + 1 + (bank * 0.7).min(1024.0) as i32
+            // The lowest bank still stands one block above the water. A few blocks of it
+            // are level, then the valley rises gently to the meadow.
+            f64::from(self.level + 1) + (bank - SHORE).max(0.0) * SLOPE
         } else if bank < -2.0 {
-            self.level - 2
+            f64::from(self.level - 2)
         } else {
-            self.level - 1
+            f64::from(self.level - 1)
         }
     }
 }
