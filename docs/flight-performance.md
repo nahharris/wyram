@@ -96,7 +96,7 @@ Local validation passed: `mise run check`, `mise run test`, optimized client uni
 
 ## World loading at the speed caps
 
-Measured on 2026-12-24 with `bench/speed_route.exs`, on the same kind of machine, with the perf client, the release NIF, the full view of 11 chunks and fresh worlds. Another build was running on the computer in part of the runs, so take the frame times as an upper limit.
+Measured on 2026-12-24 with `bench/speed_route.exs`, on the same processor, with the perf client, the release NIF, the full view of 11 chunks and fresh worlds. Another build was running on the computer in part of the runs, so take the frame times as an upper limit.
 
 | Route, 15 seconds straight ahead | Blocks flown | Steps per second | Nearest chunk not sent yet | Most chunks waiting to be meshed | Frame p95, ms |
 | --- | ---: | ---: | ---: | ---: | ---: |
