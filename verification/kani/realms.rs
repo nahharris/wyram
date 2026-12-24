@@ -26,11 +26,13 @@ struct Ghost {
     shaped: Cell<f64>,
     uneven: Cell<f64>,
     island: Cell<Option<(i32, i32)>>,
-    rift_width: Cell<f64>,
     /// The noise of each field and the place that it was asked for.
     noise: Cell<[(f64, Option<[f64; 3]>); 5]>,
-    /// The noise of caves from 4 blocks below the place to 4 above, and at height 0.
-    caves: Cell<[f64; 10]>,
+    /// A block, the caves from 4 blocks below it to 4 above as bits, and whether it is in a
+    /// rift.
+    block: Cell<[i32; 3]>,
+    caves: Cell<u16>,
+    rift: Cell<bool>,
     /// The choice of each realm and the climate that it was made in.
     choices: Cell<[Option<(usize, f64, f64, [f64; 6])>; 4]>,
     /// How high the mesas of the surface reach.
@@ -52,9 +54,10 @@ static GHOST: Ghost = Ghost {
     shaped: Cell::new(0.0),
     uneven: Cell::new(0.0),
     island: Cell::new(None),
-    rift_width: Cell::new(0.0),
     noise: Cell::new([(0.0, None); 5]),
-    caves: Cell::new([0.0; 10]),
+    block: Cell::new([0; 3]),
+    caves: Cell::new(0),
+    rift: Cell::new(false),
     choices: Cell::new([None; 4]),
     summits: Cell::new([0; 3]),
     mesa: Cell::new(None),
@@ -90,10 +93,6 @@ fn known_island(_: &Islands, _: u64, p: [f64; 3]) -> Option<(i32, i32)> {
     GHOST.island.get()
 }
 
-fn known_width(_: &Carver) -> f64 {
-    GHOST.rift_width.get()
-}
-
 /// Any noise, but the same whenever the same is asked.
 fn known_noise(_: u64, field: Field, p: [f64; 3]) -> f64 {
     let slot = match field.salt {
@@ -110,18 +109,24 @@ fn known_noise(_: u64, field: Field, p: [f64; 3]) -> f64 {
     noise[slot].0
 }
 
-/// The same for the blocks near a place. Rifts ask for height 0, wherever the place is.
-fn known_noise_nearby(_: u64, field: Field, p: [f64; 3]) -> f64 {
-    let place = GHOST.place.get();
-    assert!(p[0] == place[0] && p[2] == place[2], "noise elsewhere");
-    let step = p[1] - place[1];
-    if field.salt == COVER_SALT {
-        assert!(step == 0.0, "cover elsewhere");
-        return GHOST.uneven.get();
-    }
-    let near = step >= -4.0 && step <= 4.0;
-    assert!(near || p[1] == 0.0, "noise elsewhere");
-    GHOST.caves.get()[if near { (step + 4.0) as usize } else { 9 }]
+/// All that `caves_read_no_biome` promises, but the same whenever the same is asked.
+fn known_cave(_: &Generator, c: &Carver, p: [i32; 3], surface: i32) -> bool {
+    let block = GHOST.block.get();
+    assert!(p[0] == block[0] && p[2] == block[2], "a cave elsewhere");
+    let step = p[1] - block[1] + 4;
+    assert!((0..9).contains(&step), "a cave elsewhere");
+    let open = if c.kind == 0 {
+        GHOST.caves.get() >> step & 1 == 1
+    } else {
+        GHOST.rift.get()
+    };
+    open && c.reaches(p[1], surface)
+}
+
+/// The noise of cover, which only the block itself asks for.
+fn known_cover_noise(_: u64, field: Field, p: [f64; 3]) -> f64 {
+    assert!(field.salt == COVER_SALT && p == GHOST.place.get());
+    GHOST.uneven.get()
 }
 
 /// Any choice, but the same for the same biomes in the same climate. The real one looks at
@@ -374,12 +379,6 @@ fn owner(g: &Generator, c: &Column, y: i32) -> Option<Realm> {
     }
 }
 
-/// What may cover the rock of the underworld at a height.
-fn covered(g: &Generator, c: &Column, y: i32) -> Option<u16> {
-    let below = c.underworld.is_some_and(|(roof, _)| y <= roof);
-    below.then(|| g.settings.biomes[2].cover[0].block)
-}
-
 fn land_of(c: &Column) -> Realm {
     if c.sea.is_some() {
         Realm::Ocean
@@ -443,6 +442,19 @@ impl Pair {
 /// Any heights and any carver.
 fn any_settings() -> Settings {
     let (min_y, height, sea_level, realms) = any_heights();
+    Settings {
+        min_y,
+        height,
+        sea_level,
+        realms,
+        carvers: vec![any_carver()],
+        islands: None,
+        biomes: vec![],
+        ..without_biomes()
+    }
+}
+
+fn any_carver() -> Carver {
     let carver = Carver {
         kind: kani::any(),
         field: Field {
@@ -456,16 +468,7 @@ fn any_settings() -> Settings {
         surface_buffer: kani::any(),
     };
     kani::assume(carver.surface_buffer >= 0 && carver.surface_buffer <= 32);
-    Settings {
-        min_y,
-        height,
-        sea_level,
-        realms,
-        carvers: vec![carver],
-        islands: None,
-        biomes: vec![],
-        ..without_biomes()
-    }
+    carver
 }
 
 /// Any two worlds of which one has other biomes in one realm.
@@ -583,33 +586,33 @@ fn every_realm_leaves_the_others() {
     std::mem::forget(pair);
 }
 
-fn free_column() -> Column {
+/// Any column of a world with one biome in each realm. `same_land` and `same_island` ask for
+/// these biomes. Naming them here saves Kani from looking at all others.
+fn free_column(underworld: Option<i32>) -> Column {
+    let (sea, island): (Option<u16>, Option<(i32, i32)>) = kani::any();
     Column {
         height: kani::any(),
         exposed: kani::any(),
         climate: [0.0; 6],
-        land: kani::any(),
-        sea: kani::any(),
-        underworld: kani::any(),
-        island: kani::any(),
-        skies: kani::any(),
+        land: usize::from(sea.is_some()),
+        sea,
+        underworld: underworld.map(|roof| (roof, 2)),
+        island,
+        skies: island.map(|_| 3),
         openings: vec![],
     }
 }
 
 /// The real `Generator::base` at any height of two columns that the proofs above allow. A
-/// block may only differ where one of the worlds has a block of the changed realm.
-#[kani::proof]
-#[kani::unwind(11)]
-#[kani::stub(settings::Carver::rift_width, known_width)]
-#[kani::stub(noise::sample, known_noise_nearby)]
-fn blocks_change_only_in_their_realm() {
-    GHOST.rift_width.set(between(0.0, 0.05));
+/// block may only differ where one of the worlds has a block of the changed realm. Returns
+/// that realm, the block, and what may cover the rock there.
+fn blocks_change_only_in_their_realm(roof: Option<i32>) -> (Realm, u16, Option<u16>) {
     GHOST.uneven.set(any_noise());
-    GHOST.caves.set(std::array::from_fn(|_| any_noise()));
+    GHOST.caves.set(kani::any());
+    GHOST.rift.set(kani::any());
     let pair = any_simple_pair();
     let (one, two, changed) = (&pair.one, &pair.two, pair.changed);
-    let (a, b) = (free_column(), free_column());
+    let (a, b) = (free_column(roof), free_column(roof));
     let (low, high) = one.bounds();
     // `Generator::column` keeps the ground within the world.
     kani::assume(a.height >= low + 4 && a.height <= high - 2);
@@ -618,22 +621,39 @@ fn blocks_change_only_in_their_realm() {
     kani::assume(pair.same_island(&a, &b));
     let p: [i32; 3] = kani::any();
     kani::assume(valid_position(p) && low <= p[1] && p[1] <= high);
+    GHOST.block.set(p);
     GHOST.place.set(p.map(f64::from));
 
     let (id, other) = (one.base(p, &a), two.base(p, &b));
     kani::cover!(id != other, "a changed block");
     kani::cover!(changed == Realm::Skies && id != other, "a changed island");
     kani::cover!(id == 0 && p[1] <= a.height, "a cave");
-    kani::cover!(
-        changed == Realm::Surface
-            && id != one.settings.biomes[2].rock
-            && Some(id) == covered(one, &a, p[1]),
-        "covered rock"
-    );
     let owners = (owner(one, &a, p[1]), owner(two, &b, p[1]));
     let changes = owners.0 == Some(changed) || owners.1 == Some(changed);
     assert!(id == other || changes, "a block of another realm");
+    let below = roof.is_some_and(|roof| p[1] <= roof);
+    let cover = below.then(|| one.settings.biomes[2].cover[0].block);
+    let cover = cover.filter(|id| *id != one.settings.biomes[2].rock);
     std::mem::forget(pair);
+    (changed, id, cover)
+}
+
+#[kani::proof]
+#[kani::unwind(6)]
+#[kani::stub(Generator::opens, known_cave)]
+#[kani::stub(noise::sample, known_cover_noise)]
+fn blocks_change_only_in_their_realm_above_an_underworld() {
+    let (changed, id, cover) = blocks_change_only_in_their_realm(Some(kani::any()));
+    let covered = cover == Some(id);
+    kani::cover!(changed == Realm::Surface && covered, "covered rock");
+}
+
+#[kani::proof]
+#[kani::unwind(6)]
+#[kani::stub(Generator::opens, known_cave)]
+#[kani::stub(noise::sample, known_cover_noise)]
+fn blocks_change_only_in_their_realm_without_an_underworld() {
+    blocks_change_only_in_their_realm(None);
 }
 
 fn free_noise(_: u64, _: Field, _: [f64; 3]) -> f64 {
@@ -683,6 +703,22 @@ fn weighing_reads_no_other_biome() {
     own[1].climate = [0.6; 6];
     assert!(g.weights(&own, [0.5; 6]).len() == 3);
     std::mem::forget((g, own));
+}
+
+/// The real `Generator::opens`. Its answer follows from the seed, the carver, the place and
+/// the top of the ground alone.
+#[kani::proof]
+#[kani::unwind(10)]
+#[kani::stub(noise::sample, free_noise)]
+fn caves_read_no_biome() {
+    let g = world_without_readable_biomes();
+    let (carver, p, surface) = (any_carver(), kani::any(), kani::any());
+    kani::assume(valid_position(p) && surface >= -4096 && surface <= 4096);
+    let open = g.opens(&carver, p, surface);
+    kani::cover!(open && carver.kind == 0, "a cave");
+    kani::cover!(open && carver.kind != 0, "a rift");
+    assert!(!open || carver.reaches(p[1], surface), "a cave too high");
+    std::mem::forget((g, carver));
 }
 
 fn any_weights(_: &Generator, biomes: &[Biome], _: [f64; 6]) -> Vec<f64> {
