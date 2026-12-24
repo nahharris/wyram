@@ -47,7 +47,7 @@ defmodule Wyram.Character.FlightTest do
              Step.advance(
                [
                  {"player", %{body | velocity: {0.0, 0.0, 0.0}},
-                  %{Input.idle() | sneaking: true, crawling: true, rolling: true, climbing: true}}
+                  %{Input.idle() | sneaking: true, crawling: true, rolling: true}}
                ],
                &collision_floor/1
              )

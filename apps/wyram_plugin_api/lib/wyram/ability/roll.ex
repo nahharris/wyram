@@ -3,7 +3,7 @@ defmodule Wyram.Ability.Roll do
   A roll on the ground in one of four directions, once per press.
 
   It covers `distance` blocks in `duration` seconds. `cooldown` is the time from one start to the
-  next, in seconds. Walls and ledges end it early, and so do jumping, crawling and climbing. List it
+  next, in seconds. Walls and ledges end it early, and so do jumping and crawling. List it
   before abilities that ask for a posture.
   """
   use Wyram.Ability,
@@ -38,7 +38,7 @@ defmodule Wyram.Ability.Roll do
   defp cooldown(turn), do: max(0.0, turn.state.cooldown - turn.dt)
 
   defp interrupted?(input),
-    do: input.cancel_actions or input.jump or input.crawling or input.climbing
+    do: input.cancel_actions or input.jump or input.crawling
 
   defp ready?(%{action: action, state: state}), do: action == nil and state.cooldown <= 0
 

@@ -30,7 +30,7 @@ defmodule Wyram.Engine.PluginAbilityTest do
   test "a package can use every built-in ability, also one the game has not used yet" do
     {:ok, modules} = :application.get_key(:wyram_plugin_api, :modules)
     built_in = Enum.filter(modules, &Wyram.Ability.ability?/1)
-    assert Wyram.Ability.Climb in built_in
+    assert Wyram.Ability.Hang in built_in
 
     for ability <- built_in do
       :code.purge(ability)

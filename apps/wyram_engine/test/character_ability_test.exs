@@ -12,7 +12,7 @@ defmodule Wyram.Engine.CharacterAbilityTest do
       settings: [
         speed: {20.0, {:number, 1.0, 100.0}},
         duration: {0.2, {:number, 0.02, 10.0}},
-        button: {:rolling, {:one_of, [:rolling, :climbing]}}
+        button: {:rolling, {:one_of, [:rolling, :crawling]}}
       ],
       state: %{held: false}
 
@@ -49,7 +49,7 @@ defmodule Wyram.Engine.CharacterAbilityTest do
 
     @impl true
     def update(turn),
-      do: if(turn.input.climbing, do: Turn.start(turn, :charge, phase: :windup), else: turn)
+      do: if(turn.input.crawling, do: Turn.start(turn, :charge, phase: :windup), else: turn)
 
     @impl true
     def move(%{motion: %{velocity: {_, y, _}}} = turn) do
@@ -205,7 +205,7 @@ defmodule Wyram.Engine.CharacterAbilityTest do
       do: Turn.show(turn, :felt, hand: hand.position, body: body.blocked == {true, true, true})
   end
 
-  # Holds the creature in the air while climbing is pressed, and notes each call.
+  # Holds the creature in the air while crawling is pressed, and notes each call.
   defmodule Hold do
     use Wyram.Ability,
       settings: [
@@ -219,7 +219,7 @@ defmodule Wyram.Engine.CharacterAbilityTest do
     @impl true
     def update(turn) do
       note(:update, turn)
-      if turn.input.climbing and turn.action == nil, do: Turn.start(turn, :hold), else: turn
+      if turn.input.crawling and turn.action == nil, do: Turn.start(turn, :hold), else: turn
     end
 
     @impl true
@@ -468,30 +468,30 @@ defmodule Wyram.Engine.CharacterAbilityTest do
     end
 
     test "go to the ability listed first, which can also take over from later ones" do
-      both = %{Input.idle() | rolling: true, climbing: true}
+      both = %{Input.idle() | rolling: true, crawling: true}
 
       assert advance(creature([%Dash{}, %Charge{}]), both, ground()).action.kind == :dash
       assert advance(creature([%Charge{}, %Dash{}]), both, ground()).action.kind == :charge
 
-      charge = %{Input.idle() | climbing: true}
+      charge = %{Input.idle() | crawling: true}
       charging = advance(creature([%Dash{}, %Charge{}]), charge, ground(), 3)
       assert charging.action.kind == :charge
       assert advance(charging, both, ground()).action.kind == :dash
 
-      dashing = advance(creature([%Charge{}, %Dash{}]), %{both | climbing: false}, ground(), 3)
+      dashing = advance(creature([%Charge{}, %Dash{}]), %{both | crawling: false}, ground(), 3)
       assert dashing.action.kind == :dash
       assert advance(dashing, both, ground()).action.kind == :charge
 
-      dashing = advance(creature([%Dash{}, %Charge{}]), %{both | climbing: false}, ground(), 3)
+      dashing = advance(creature([%Dash{}, %Charge{}]), %{both | crawling: false}, ground(), 3)
       assert advance(dashing, both, ground()).action.kind == :dash
     end
 
     test "leave the velocity to their owner, also after contact" do
-      climbing = %{Input.idle() | climbing: true}
+      crawling = %{Input.idle() | crawling: true}
 
       for abilities <- [[%Updraft{}, %Hold{}], [%Hold{}, %Updraft{}]] do
         hanging = %{creature(abilities) | position: {0.5, 3.0, 0.5}, grounded: false}
-        steps = trace(hanging, climbing, ground(), 5)
+        steps = trace(hanging, crawling, ground(), 5)
         assert Enum.all?(steps, &(&1.action.kind == :hold))
         assert Enum.all?(steps, &(&1.velocity == {0.0, 0.0, 0.0}))
         assert Enum.all?(steps, &(&1.position == {0.5, 3.0, 0.5}))
@@ -501,7 +501,7 @@ defmodule Wyram.Engine.CharacterAbilityTest do
       # The owner still decides in the call in which it lets go.
       abilities = [%Updraft{}, %Hold{ends_in: :settle}]
       hanging = %{creature(abilities) | position: {0.5, 3.0, 0.5}, grounded: false}
-      released = advance(hanging, climbing, ground())
+      released = advance(hanging, crawling, ground())
       assert released.action == nil
       assert released.velocity == {1.0, 0.0, 0.0}
     end
@@ -509,7 +509,7 @@ defmodule Wyram.Engine.CharacterAbilityTest do
     test "can end or begin in any callback" do
       for phase <- [:move, :arrive] do
         hanging = %{creature([%Hold{ends_in: phase}, %Walk{}]) | position: {0.5, 3.0, 0.5}}
-        released = advance(hanging, %{Input.idle() | climbing: true}, ground())
+        released = advance(hanging, %{Input.idle() | crawling: true}, ground())
         assert released.action == nil
         assert released.position == {0.5, 3.0, 0.5}
       end
@@ -733,7 +733,7 @@ defmodule Wyram.Engine.CharacterAbilityTest do
     end
 
     test "isn't called again in the same step, and the others move the creature" do
-      input = %{Input.idle() | climbing: true, forward: 1.0}
+      input = %{Input.idle() | crawling: true, forward: 1.0}
       order = [:queries, :update, :move, :arrive, :settle]
 
       for phase <- order do

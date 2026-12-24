@@ -23,7 +23,7 @@ defmodule Wyram.Ability.WallSlide do
 
   defp pressing?(input),
     do:
-      input.sneaking and not input.crawling and not input.climbing and not input.jump and
+      input.sneaking and not input.crawling and not input.jump and
         (input.forward != 0 or input.right != 0)
 
   @impl true

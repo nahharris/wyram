@@ -1,6 +1,6 @@
 defmodule Wyram.Engine.CharacterJumpTest do
   use ExUnit.Case, async: true
-  alias Wyram.Ability.{Climb, Jump, Walk, WallSlide}
+  alias Wyram.Ability.{Hang, Jump, Walk, WallSlide}
   alias Wyram.Character.{Body, Input, State, Step}
   alias Wyram.Engine.Native
   alias Wyram.TestCreature
@@ -233,7 +233,7 @@ defmodule Wyram.Engine.CharacterJumpTest do
 
   defp replay(frames, input, collision) do
     initial = %{
-      TestCreature.new({0.5, 0.0, 0.5}, without: [Climb])
+      TestCreature.new({0.5, 0.0, 0.5}, without: [Hang])
       | grounded: true
     }
 

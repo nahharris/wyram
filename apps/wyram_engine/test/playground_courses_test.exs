@@ -1,6 +1,6 @@
 defmodule Wyram.Playground.CoursesTest do
   use ExUnit.Case, async: true
-  alias Wyram.Ability.Climb
+  alias Wyram.Ability.Hang
   alias Wyram.Character.{Input, Step}
   alias Wyram.Engine.Native
   alias Wyram.Playground
@@ -20,14 +20,14 @@ defmodule Wyram.Playground.CoursesTest do
     end
   end
 
-  test "a full jump gets onto a wall of one block, and climbs two and three without a stop" do
+  test "a full jump gets onto a wall of one block, and over two and three without a stop" do
     course = Playground.course("walls")
     collision = terrain(course)
     go = %{Input.idle() | forward: 1.0, running: true, jump: true}
 
     for {height, without, top} <- [
-          {1, [Climb], 1},
-          {2, [Climb], 0},
+          {1, [Hang], 1},
+          {2, [Hang], 0},
           {2, [], 2},
           {3, [], 3},
           {4, [], 0}
@@ -134,7 +134,7 @@ defmodule Wyram.Playground.CoursesTest do
 
   defp body(course, start) do
     %{
-      TestCreature.new(Course.start(course, start), without: [Climb])
+      TestCreature.new(Course.start(course, start), without: [Hang])
       | grounded: true
     }
   end

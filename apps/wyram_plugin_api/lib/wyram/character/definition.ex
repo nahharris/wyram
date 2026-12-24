@@ -8,7 +8,7 @@ defmodule Wyram.Character.Definition do
   for it with `Wyram.Character.Turn.pose/3`. A name that is missing shows a standard pose.
   """
   alias Wyram.Ability
-  alias Wyram.Ability.{Climb, Crawl, Jump, Roll, Slide, Sneak, Walk, WallSlide}
+  alias Wyram.Ability.{Crawl, Hang, Jump, Roll, Slide, Sneak, Walk, WallSlide}
   alias Wyram.Character.Body
 
   @max_abilities 16
@@ -47,7 +47,7 @@ defmodule Wyram.Character.Definition do
       abilities: [
         %Roll{},
         %WallSlide{},
-        %Climb{},
+        %Hang{},
         %Jump{},
         %Crawl{},
         %Sneak{},

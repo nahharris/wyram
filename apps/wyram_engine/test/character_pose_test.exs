@@ -26,7 +26,7 @@ defmodule Wyram.Engine.CharacterPoseTest do
     end
   end
 
-  # Waves once per press of the climb button, without an action. Sneaking stops it.
+  # Waves once per press of the crawl button, without an action. Sneaking stops it.
   defmodule Wave do
     use Wyram.Ability, state: %{held: false}
 
@@ -35,11 +35,11 @@ defmodule Wyram.Engine.CharacterPoseTest do
       turn =
         cond do
           input.sneaking -> Turn.pose(turn, nil)
-          input.climbing and not state.held -> Turn.pose(turn, :wave, seconds: 0.1)
+          input.crawling and not state.held -> Turn.pose(turn, :wave, seconds: 0.1)
           true -> turn
         end
 
-      %{turn | state: %{held: input.climbing}}
+      %{turn | state: %{held: input.crawling}}
     end
   end
 
@@ -84,7 +84,7 @@ defmodule Wyram.Engine.CharacterPoseTest do
   }
   @idle Input.idle()
   @roll %{@idle | rolling: true}
-  @wave %{@idle | climbing: true}
+  @wave %{@idle | crawling: true}
 
   test "the pose an action names reaches the snapshot in every step that asks for it" do
     creature = creature([%Dangle{}, %Walk{}])
@@ -121,7 +121,7 @@ defmodule Wyram.Engine.CharacterPoseTest do
   end
 
   test "during an action only its owner decides, otherwise the first ability that asks" do
-    both = %{@roll | climbing: true}
+    both = %{@roll | crawling: true}
 
     for abilities <- [[%Stare{}, %Wave{}, %Dangle{}], [%Dangle{}, %Wave{}, %Stare{}]] do
       assert pose(advance(creature(abilities), both))["id"] == "forest:grab"
@@ -144,7 +144,7 @@ defmodule Wyram.Engine.CharacterPoseTest do
   end
 
   test "poses never change what a creature does" do
-    run = %{@roll | forward: 1.0, climbing: true}
+    run = %{@roll | forward: 1.0, crawling: true}
 
     [posed, plain] =
       for poses <- [@poses, %{}] do
