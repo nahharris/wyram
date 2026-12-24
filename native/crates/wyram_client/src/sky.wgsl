@@ -2,18 +2,6 @@
 const CLOUDS_AT = 420.0;
 const CLOUD_CELL = 14.0;
 
-fn chance(p: vec2<f32>) -> f32 {
-  return f32(dice(vec3<i32>(vec2<i32>(p), 7)) >> 8u) / 16777215.0;
-}
-
-fn noise2(p: vec2<f32>) -> f32 {
-  let i = floor(p);
-  let f = fract(p);
-  let u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(chance(i), chance(i + vec2<f32>(1.0, 0.0)), u.x),
-             mix(chance(i + vec2<f32>(0.0, 1.0)), chance(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
-}
-
 // The air in a direction, without anything in it. Far land fades into this.
 fn air(dir: vec3<f32>) -> vec3<f32> {
   let height = max(dir.y, 0.0);

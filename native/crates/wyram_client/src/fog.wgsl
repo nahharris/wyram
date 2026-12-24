@@ -4,6 +4,8 @@
 const STEPS = 24;
 const FARTHEST = 420.0;
 const CORNERS = 12;
+// Density of water.
+const MURKY = 0.05;
 
 struct Input {
   @builtin(position) position: vec4<f32>,
@@ -115,8 +117,20 @@ fn openness(pixel: vec2<i32>, world: vec3<f32>, dir: vec3<f32>, jitter: f32) -> 
   for (var i = 0; i < STEPS; i++) {
     let next = far * pow(f32(i + 1) / f32(STEPS), 1.8);
     let p = light.eye.xyz + dir * mix(last, next, jitter);
-    let passed = exp(-density(p) * (next - last));
-    let lit = direct * sun_reaches(p) + around * (0.06 + 0.94 * sky_reaches(p)) + glow_at(p).light * 0.2;
+    var thick = density(p);
+    var sunny = direct * sun_reaches(p);
+    var shady = around * (0.06 + 0.94 * sky_reaches(p));
+    var own = vec3<f32>(1.0);
+    if light.water.w > 0.0 {
+      // What one sees from inside water is water, up to its surface.
+      let water = water_above(p);
+      thick = MURKY;
+      sunny *= through_water(water, water.depth / max(light.toward.y, 0.35));
+      shady *= through_water(water, water.depth);
+      own = mix(vec3<f32>(1.0), light.water.rgb, 0.7);
+    }
+    let passed = exp(-thick * (next - last));
+    let lit = (sunny + shady + glow_at(p).light * 0.2) * own;
     glow += through * (1.0 - passed) * lit;
     through *= passed;
     last = next;

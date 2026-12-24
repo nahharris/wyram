@@ -20,6 +20,8 @@ struct Light {
   weather: vec4<f32>,
   // Middle, right and upper edge of the picture, one block ahead of the eye.
   rays: array<vec4<f32>, 3>,
+  // Color of the water that the eye is in, then 1 if there is any.
+  water: vec4<f32>,
 }
 @group(2) @binding(0) var<uniform> light: Light;
 @group(2) @binding(1) var shadow_maps: texture_depth_2d_array;
@@ -28,6 +30,9 @@ struct Light {
 @group(2) @binding(3) var glow_light: texture_3d<f32>;
 @group(2) @binding(4) var glow_toward: texture_3d<f32>;
 @group(2) @binding(5) var glow_sampler: sampler;
+// The topmost water from above. See water.wgsl.
+@group(2) @binding(6) var water_colors: texture_2d<f32>;
+@group(2) @binding(7) var water_heights: texture_depth_2d;
 
 const OVERHEAD = 4;
 const SHADOW_SIDE = 2048.0;
@@ -36,6 +41,10 @@ const GLOW = 5.0;
 // Same as in glow.rs.
 const GLOW_MOST = 8.0;
 const GLOW_SIDE = 128.0;
+const WATER_SIDE = 1024.0;
+// How fast water colors light, and how fast it takes it away. Same as in glow.rs.
+const WATER_COLORS = 0.12;
+const WATER_DIMS = 0.03;
 const LIGHTNING = vec3<f32>(0.40, 0.46, 0.60);
 
 // Direction from the eye through a place in the picture, which runs from -1 to 1.
@@ -87,6 +96,31 @@ fn skylight(world: vec3<f32>) -> f32 {
   return mix(sum / 16.0, 1.0, edge);
 }
 
+struct Water { color: vec3<f32>, depth: f32 }
+
+// Color of the water above a place and how much there is of it.
+fn water_above(world: vec3<f32>) -> Water {
+  let none = Water(vec3<f32>(1.0), 0.0);
+  let place = mapped(world, OVERHEAD);
+  if any(abs(place.xy - 0.5) >= vec2<f32>(0.5)) { return none; }
+  let texel = vec2<i32>(place.xy * WATER_SIDE);
+  let color = textureLoad(water_colors, texel, 0);
+  let top = textureLoad(water_heights, texel, 0);
+  if color.a == 0.0 || top >= place.z { return none; }
+  // Land under a lake that floats in the sky is not in its water: the ground of the lake is
+  // far above it.
+  let ground = textureLoad(shadow_maps, vec2<i32>(place.xy * SHADOW_SIDE), OVERHEAD, 0);
+  let height = -1.0 / light.maps[OVERHEAD][1][2];
+  if ground > top && (place.z - ground) * height > 12.0 { return none; }
+  return Water(color.rgb, (place.z - top) * height);
+}
+
+// The share of light that is left after some blocks of water.
+fn through_water(water: Water, blocks: f32) -> vec3<f32> {
+  if water.depth <= 0.0 { return vec3<f32>(1.0); }
+  return pow(max(water.color, vec3<f32>(0.01)), vec3<f32>(blocks * WATER_COLORS)) * exp(-blocks * WATER_DIMS);
+}
+
 struct Glow { light: vec3<f32>, toward: vec3<f32> }
 
 // Light from glowing blocks at an open place, from any direction.
@@ -115,8 +149,17 @@ fn glowlight(world: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
 // Light and opacity of a face at a place in the world.
 fn lit(world: vec3<f32>, paint: u32) -> vec4<f32> {
   var normal = normalize(cross(dpdx(world), dpdy(world)));
-  var color = painted(world, paint);
-  if glows(paint) { return vec4<f32>(color.rgb * GLOW * light.eye.w, color.a); }
+  var color = painted(world, paint, light.heaven.z);
+  if glows(paint) {
+    var shown = color.rgb * GLOW * light.eye.w;
+    if light.water.w == 0.0 {
+      // On its way out to the eye, its light crosses the water too. Lava would look dead with
+      // all of it.
+      let water = water_above(world + vec3<f32>(0.0, 0.1, 0.0));
+      shown *= through_water(water, water.depth * 0.3);
+    }
+    return vec4<f32>(shown, color.a);
+  }
   // Without a name for the direction, it is the one that faces the eye.
   if (paint & PLAIN) == 0u {
     normal = normal_of(paint);
@@ -137,8 +180,11 @@ fn lit(world: vec3<f32>, paint: u32) -> vec4<f32> {
     return vec4<f32>(water.rgb + color.rgb * glowlight(world, normal) * 0.5, water.a);
   }
   let around = mix(light.ground.rgb, light.sky.rgb, normal.y * 0.5 + 0.5) + LIGHTNING * light.weather.z;
-  let wet = light.weather.y * open * max(normal.y, 0.0);
-  var shown = color.rgb * (1.0 - 0.35 * wet) * (light.sun.rgb * sun + around * open + light.dark.rgb + glowlight(place, normal));
+  let water = water_above(place + normal * 0.2);
+  let sunny = light.sun.rgb * sun * through_water(water, water.depth / max(light.toward.y, 0.35));
+  let shady = (around * open + light.dark.rgb) * through_water(water, water.depth);
+  let wet = select(light.weather.y * open * max(normal.y, 0.0), 0.0, water.depth > 0.0);
+  var shown = color.rgb * (1.0 - 0.35 * wet) * (sunny + shady + glowlight(place, normal));
   if wet > 0.0 {
     // Wet ground mirrors the air when one looks along it.
     let dir = normalize(world - light.eye.xyz);

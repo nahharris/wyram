@@ -12,6 +12,7 @@ fn encoded(pixel: impl Fn(usize) -> [u8; 3]) -> String {
 fn texture(top: Face, side: Face) -> Texture {
     Texture {
         upright: true,
+        motion: 0.5,
         bottom: top.clone(),
         top,
         side,
@@ -30,6 +31,7 @@ fn palette(limit: usize) -> Palette {
     let glow = RenderDescriptor {
         emissive: true,
         opacity: 90,
+        liquid: 4,
         ..Default::default()
     };
     let descriptors = Descriptors::new([(4, glow)].into_iter());
@@ -57,6 +59,7 @@ fn faces_pick_their_drawings_by_weight_and_share_equal_ones() {
     assert_eq!(picks(&palette, 2, 1), [blue, blue, blue, red]);
     assert_eq!(palette.surfaces[2 * 3], palette.surfaces[3 * 3]);
     assert_eq!(palette.surfaces[2 * 3][1] & UPRIGHT, UPRIGHT);
+    assert_eq!(palette.surfaces[2 * 3][1] >> MOTION, 4);
     assert_eq!(picks(&palette, 4, 1), [] as [Pixels; 0]);
 }
 
@@ -69,7 +72,7 @@ fn surfaces_average_the_light_of_their_drawings() {
     assert_eq!(color(2, 1)[..3], super::color(mixed));
     // A block without drawings keeps its color, and unknown blocks stand out.
     assert_eq!(color(4, 1), [7, 8, 9, 90]);
-    assert_eq!(palette.surfaces[4 * 3][1], EMISSIVE);
+    assert_eq!(palette.surfaces[4 * 3][1], EMISSIVE | LIQUID);
     assert_eq!(color(1, 1)[..3], MISSING);
     assert_eq!(palette.icon(2), Icon::enlarged(&[BLUE; PIXELS]));
     assert_eq!(palette.icon(4), Icon::enlarged(&[[7, 8, 9]; PIXELS]));
@@ -141,6 +144,7 @@ fn shaders_are_valid_without_a_graphics_card() {
         lit(include_str!("backdrop.wgsl")),
         lit(include_str!("rain.wgsl")),
         lit(include_str!("fog.wgsl")),
+        [include_str!("paint.wgsl"), include_str!("water.wgsl")].concat(),
         include_str!("shadow.wgsl").to_owned(),
         include_str!("film.wgsl").to_owned(),
     ] {

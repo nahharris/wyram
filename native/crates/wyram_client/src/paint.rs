@@ -16,6 +16,9 @@ const PLAIN: u32 = 1 << 31;
 const CLEAR: u32 = 1 << 19;
 const EMISSIVE: u32 = 1 << 24;
 const UPRIGHT: u32 = 1 << 25;
+const LIQUID: u32 = 1 << 26;
+/// The highest bits hold the speed of moving drawings in steps of an eighth.
+const MOTION: u32 = 27;
 const MISSING: [u8; 3] = [255, 0, 255];
 
 pub type Pixels = [[u8; 3]; PIXELS];
@@ -56,6 +59,8 @@ type Face = Vec<(u32, String)>;
 #[derive(Debug, Deserialize)]
 pub struct Texture {
     upright: bool,
+    /// Speed in blocks per second.
+    motion: f32,
     top: Face,
     side: Face,
     bottom: Face,
@@ -108,8 +113,14 @@ impl Palette {
             if descriptor.emissive {
                 flags |= EMISSIVE;
             }
-            if texture.is_some_and(|texture| texture.upright) {
-                flags |= UPRIGHT;
+            if descriptor.liquid != 0 {
+                flags |= LIQUID;
+            }
+            if let Some(texture) = texture {
+                if texture.upright {
+                    flags |= UPRIGHT;
+                }
+                flags |= ((texture.motion * 8.0).round() as u32).min(31) << MOTION;
             }
             for kind in 0..3 {
                 let face = texture.and_then(|texture| {

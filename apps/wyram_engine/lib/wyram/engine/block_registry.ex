@@ -87,6 +87,6 @@ defmodule Wyram.Engine.BlockRegistry do
          Enum.map(texture[face], fn {weight, pixels} -> [weight, Base.encode64(pixels)] end)}
       end)
 
-    Map.put(faces, :upright, texture.upright)
+    Map.merge(faces, Map.take(texture, [:upright, :motion]))
   end
 end

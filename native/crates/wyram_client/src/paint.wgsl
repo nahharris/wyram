@@ -13,6 +13,7 @@ struct Surface {
 const PLAIN = 0x80000000u;
 const EMISSIVE = 0x1000000u;
 const UPRIGHT = 0x2000000u;
+const LIQUID = 0x4000000u;
 
 fn face_of(paint: u32) -> u32 { return (paint >> 16u) & 7u; }
 
@@ -47,8 +48,33 @@ fn dice(block: vec3<i32>) -> u32 {
   return h ^ (h >> 15u);
 }
 
+fn chance(p: vec2<f32>) -> f32 {
+  return f32(dice(vec3<i32>(vec2<i32>(p), 7)) >> 8u) / 16777215.0;
+}
+
+fn noise2(p: vec2<f32>) -> f32 {
+  let i = floor(p);
+  let f = fract(p);
+  let u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(chance(i), chance(i + vec2<f32>(1.0, 0.0)), u.x),
+             mix(chance(i + vec2<f32>(0.0, 1.0)), chance(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
+}
+
+// The pixel of a plane full of moving drawings that has come to another pixel. It moves by
+// whole pixels. What lies level is stirred without going anywhere.
+fn moved(pixel: vec2<f32>, way: f32, level: bool) -> vec2<f32> {
+  let at = pixel / 24.0;
+  let slow = way * 0.3;
+  let stir = vec2<f32>(
+    noise2(at + vec2<f32>(slow, 0.4 * slow)),
+    noise2(at + vec2<f32>(40.0 - 0.6 * slow, slow)),
+  ) - 0.5;
+  if level { return pixel + round(stir * 22.0); }
+  return pixel + round(vec2<f32>(stir.x * 6.0, stir.y * 6.0 - way * 8.0));
+}
+
 // Color and opacity of a face at a place in the world.
-fn painted(world: vec3<f32>, paint: u32) -> vec4<f32> {
+fn painted(world: vec3<f32>, paint: u32, time: f32) -> vec4<f32> {
   let across = dpdx(world);
   let down = dpdy(world);
   if (paint & PLAIN) != 0u { return vec4<f32>(to_light(unpack4x8unorm(paint).rgb), 1.0); }
@@ -72,7 +98,19 @@ fn painted(world: vec3<f32>, paint: u32) -> vec4<f32> {
   // Blocks smaller than a pixel would only shimmer, so far ones show their average.
   let near = 1.0 - smoothstep(0.35, 0.9, max(length(dx), length(dy)));
   if count > 0u && near > 0.0 {
-    let block = vec3<i32>(floor(world - normal * 0.05));
+    var block = vec3<i32>(floor(world - normal * 0.05));
+    let motion = f32(surface.look >> 27u) / 8.0;
+    if motion > 0.0 {
+      let pixel = floor(uv * 8.0);
+      uv += (moved(pixel, motion * time, level) - pixel) / 8.0;
+      // The drawing belongs to the block that it came from.
+      let from_block = vec2<i32>(floor(uv));
+      if level { block.x = from_block.x; block.z = from_block.y; }
+      else {
+        block.y = -1 - from_block.y;
+        if face < 2u { block.z = from_block.x; } else { block.x = from_block.x; }
+      }
+    }
     let luck = dice(block);
     let layer = picks[(surface.look & 0xffffu) + luck % count];
     var texel = fract(uv) * 8.0;
