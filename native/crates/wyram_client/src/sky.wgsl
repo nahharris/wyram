@@ -54,6 +54,31 @@ fn starlight(dir: vec3<f32>) -> vec3<f32> {
   return vec3<f32>(0.75, 0.85, 1.0) * twinkle * (0.2 + 0.6 * own);
 }
 
+// A bolt from the clouds to the horizon, in steps like everything else.
+fn lightning_bolt(dir: vec3<f32>) -> vec3<f32> {
+  let angle = atan2(dir.x, -dir.z) - light.weather.w;
+  let aside = angle - round(angle / 6.2832) * 6.2832;
+  if abs(aside) > 0.3 || dir.y < 0.0 || dir.y > 0.42 { return vec3<f32>(0.0); }
+  let step = floor(dir.y * 70.0);
+  let ends = vec2<f32>(bolt_bend(step), bolt_bend(step + 1.0));
+  // A branch leaves it on the way down.
+  let branch = ends + (0.26 - vec2<f32>(step, step + 1.0) / 70.0) * 0.45;
+  let thick = 0.0015 + 0.003 * dir.y;
+  var hit = bolt_part(aside, ends, thick);
+  if dir.y < 0.26 && dir.y > 0.12 { hit = max(hit, 0.6 * bolt_part(aside, branch, thick * 0.6)); }
+  return vec3<f32>(14.0, 16.0, 20.0) * hit;
+}
+
+fn bolt_bend(step: f32) -> f32 {
+  let place = vec2<f32>(step * 0.17, floor(light.weather.w * 100.0));
+  return (noise2(place) - 0.5) * 0.14 + (noise2(place * 5.3) - 0.5) * 0.05;
+}
+
+// Each step reaches sideways to where the next one begins.
+fn bolt_part(aside: f32, ends: vec2<f32>, thick: f32) -> f32 {
+  return f32(aside > min(ends.x, ends.y) - thick && aside < max(ends.x, ends.y) + thick);
+}
+
 // The sky as the eye sees it: stars, a square sun or moon, and clouds.
 fn heavens(dir: vec3<f32>) -> vec3<f32> {
   var color = air(dir);
@@ -82,8 +107,10 @@ fn heavens(dir: vec3<f32>) -> vec3<f32> {
       let bright = light.horizon.rgb * 0.8 + light.sun.rgb * (0.20 + 0.30 * toward);
       let dark = mix(light.zenith.rgb, light.horizon.rgb, 0.6) * mix(0.8, 0.5, heavy);
       color = mix(color, mix(bright, dark, thick * (0.45 + 0.4 * heavy)), cover * 0.93);
+      color += LIGHTNING * light.weather.z * cover;
     }
   }
+  if light.weather.z > 0.02 { color += lightning_bolt(dir) * light.weather.z; }
   return color;
 }
 
@@ -94,7 +121,7 @@ fn mirrored(world: vec3<f32>, color: vec4<f32>, sun: f32, open: f32) -> vec4<f32
   let dir = away / reach;
   let square = floor(world.xz * 4.0) / 4.0;
   let time = light.heaven.z;
-  let rough = 0.22 * exp(-reach / 90.0);
+  let rough = (0.22 + 0.25 * light.weather.y) * exp(-reach / 90.0);
   let normal = normalize(vec3<f32>(
     (noise2(square * 0.55 + vec2<f32>(0.35, 0.2) * time) - 0.5) * rough,
     1.0,

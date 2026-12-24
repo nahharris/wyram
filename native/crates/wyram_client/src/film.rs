@@ -1,8 +1,10 @@
 //! The world is drawn with light that may be brighter than a screen can show. This turns
 //! the finished picture into colors for the screen.
+use crate::fog::{self, depth_entry, texture_entry};
 use crate::sky::Mood;
 
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+const FLOAT: wgpu::TextureSampleType = wgpu::TextureSampleType::Float { filterable: false };
 
 pub struct Film {
     layout: wgpu::BindGroupLayout,
@@ -13,20 +15,20 @@ pub struct Film {
 }
 
 impl Film {
-    pub fn new(device: &wgpu::Device, screen: wgpu::TextureFormat, size: [u32; 2]) -> Self {
+    pub fn new(
+        device: &wgpu::Device,
+        screen: wgpu::TextureFormat,
+        size: [u32; 2],
+        depth: &wgpu::TextureView,
+        fog: &fog::Views,
+    ) -> Self {
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("Film layout"),
             entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
+                texture_entry(0, FLOAT),
+                depth_entry(2),
+                texture_entry(3, FLOAT),
+                texture_entry(4, FLOAT),
                 wgpu::BindGroupLayoutEntry {
                     binding: 1,
                     visibility: wgpu::ShaderStages::FRAGMENT,
@@ -72,7 +74,7 @@ impl Film {
             multiview_mask: None,
             cache: None,
         });
-        let (view, group) = Self::frame(device, &layout, &mood, size);
+        let (view, group) = Self::frame(device, &layout, &mood, size, depth, fog);
         Self {
             layout,
             pipeline,
@@ -87,6 +89,8 @@ impl Film {
         layout: &wgpu::BindGroupLayout,
         mood: &wgpu::Buffer,
         [width, height]: [u32; 2],
+        depth: &wgpu::TextureView,
+        fog: &fog::Views,
     ) -> (wgpu::TextureView, wgpu::BindGroup) {
         let view = device
             .create_texture(&wgpu::TextureDescriptor {
@@ -117,13 +121,31 @@ impl Film {
                     binding: 1,
                     resource: mood.as_entire_binding(),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(depth),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(&fog.fog),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::TextureView(&fog.corners),
+                },
             ],
         });
         (view, group)
     }
 
-    pub fn resize(&mut self, device: &wgpu::Device, size: [u32; 2]) {
-        (self.view, self.group) = Self::frame(device, &self.layout, &self.mood, size);
+    pub fn resize(
+        &mut self,
+        device: &wgpu::Device,
+        size: [u32; 2],
+        depth: &wgpu::TextureView,
+        fog: &fog::Views,
+    ) {
+        (self.view, self.group) = Self::frame(device, &self.layout, &self.mood, size, depth, fog);
     }
 
     /// Eyes get used to the dark, where they see less color.

@@ -58,7 +58,7 @@ fn resident_blended_draw_matches_vertex_reference_pixels() {
         ahead: Vec3::Z,
         reach: [1.0; 2],
     };
-    light.prepare(&queue, &crate::sky::mood(10.0, 0.0), &view, 0.0);
+    light.prepare(&queue, &crate::sky::mood(10.0, Default::default()), &view);
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("Parity pipeline layout"),
         bind_group_layouts: &[

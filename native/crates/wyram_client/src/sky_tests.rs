@@ -5,7 +5,10 @@ fn message(hour: f32) -> Message {
         hour,
         hours_per_second: 1.0 / 60.0,
         weather: "changing".to_owned(),
-        clouds: 0.3,
+        now: Weather {
+            clouds: 0.3,
+            ..Weather::default()
+        },
     }
 }
 
@@ -14,13 +17,31 @@ fn at(hour: f32) -> Mood {
 }
 
 fn under(hour: f32, clouds: f32) -> Mood {
+    in_weather(
+        hour,
+        Weather {
+            clouds,
+            ..Weather::default()
+        },
+    )
+    .mood()
+}
+
+fn in_weather(hour: f32, now: Weather) -> Sky {
     let mut sky = Sky::default();
     sky.receive(Message {
-        clouds,
+        now,
         ..message(hour)
     });
-    sky.mood()
+    sky
 }
+
+const STORM: Weather = Weather {
+    clouds: 1.0,
+    rain: 1.0,
+    storm: 1.0,
+    fog: 0.0,
+};
 
 fn brightness(color: Vec3) -> f32 {
     color.dot(Vec3::new(0.25, 0.6, 0.15))
@@ -68,15 +89,16 @@ fn weather_eases_in() {
     let mut sky = Sky::default();
     sky.receive(message(12.0));
     sky.receive(Message {
-        clouds: 1.0,
+        now: STORM,
         ..message(12.0)
     });
     assert!((sky.mood().clouds - 0.3).abs() < 1e-6);
     sky.advance(0.1);
     let soon = sky.mood().clouds;
     assert!(soon > 0.3 && soon < 0.5, "{soon}");
+    assert!((0.05..0.3).contains(&sky.mood().rain));
     sky.advance(10.0);
-    assert!(sky.mood().clouds > 0.99);
+    assert!(sky.mood().clouds > 0.99 && sky.mood().rain > 0.99);
 }
 
 #[test]
@@ -97,6 +119,57 @@ fn the_day_is_bright_and_the_night_dark() {
     assert!(night.saturation < noon.saturation);
     assert!(night.stars > 0.9 && noon.stars < 0.01);
     assert!(night.moon == 1.0 && noon.moon == 0.0);
+}
+
+#[test]
+fn fog_and_rain_thicken_the_air() {
+    let fog = |hour, fog, rain| {
+        let now = Weather {
+            clouds: 0.5,
+            rain,
+            storm: 0.0,
+            fog,
+        };
+        in_weather(hour, now).mood().fog
+    };
+    let clear = fog(12.0, 0.0, 0.0);
+    assert!(clear > 0.0);
+    // Evenings are hazy.
+    assert!(fog(18.0, 0.0, 0.0) > clear * 1.5);
+    assert!(fog(12.0, 0.0, 1.0) > clear * 2.0);
+    assert!(fog(12.0, 1.0, 0.0) > fog(12.0, 0.0, 1.0) * 2.0);
+}
+
+#[test]
+fn storms_flash_now_and_then() {
+    let mut sky = in_weather(0.0, STORM);
+    let mut strikes = 0;
+    let mut dark = 0;
+    let mut last = 0.0;
+    for _ in 0..6000 {
+        sky.advance(0.1);
+        let mood = sky.mood();
+        assert!((0.0..=1.0).contains(&mood.flash));
+        // A strike shows one bolt for as long as it lasts.
+        strikes += u32::from(mood.flash > 0.02 && last <= 0.02);
+        dark += u32::from(mood.flash < 0.002);
+        last = mood.flash;
+    }
+    // Ten minutes. Flashes stay far below a rate that can cause seizures.
+    assert!((40..=120).contains(&strikes), "{strikes}");
+    assert!(dark > 4000, "{dark}");
+
+    let mut calm = in_weather(
+        0.0,
+        Weather {
+            storm: 0.0,
+            ..STORM
+        },
+    );
+    for _ in 0..600 {
+        calm.advance(0.1);
+        assert_eq!(calm.mood().flash, 0.0);
+    }
 }
 
 #[test]

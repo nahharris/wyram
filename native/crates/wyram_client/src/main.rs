@@ -6,6 +6,7 @@ mod chunk_wire;
 mod distant;
 mod film;
 mod flight_input;
+mod fog;
 mod frustum;
 mod gpu_timer;
 mod hotbar;
@@ -280,6 +281,10 @@ fn by_id<T>(table: HashMap<String, T>) -> HashMap<u16, T> {
 /// evenly enough to draw both a held block and the horizon.
 pub(crate) const DEPTH_COMPARE: wgpu::CompareFunction = wgpu::CompareFunction::Greater;
 
+/// Most drops of rain at once. `rain.wgsl` tells both kinds apart by their number.
+const DROPS: u32 = 6000;
+const SPLASHES: u32 = 1500;
+
 struct Graphics {
     surface: wgpu::Surface<'static>,
     device: wgpu::Device,
@@ -295,6 +300,8 @@ struct Graphics {
     mood: sky::Mood,
     light: light::Light,
     backdrop: wgpu::RenderPipeline,
+    rain: wgpu::RenderPipeline,
+    fog: fog::Fog,
     film: film::Film,
     distant_layout: wgpu::BindGroupLayout,
     meshes: HashMap<[i32; 3], (wgpu::Buffer, u32)>,
@@ -394,8 +401,12 @@ impl Graphics {
         let mood = sky::Sky::default().mood();
         let distant_layout = distant::layout(&device);
         let light = light::Light::new(&device, &distant_layout);
-        let film = film::Film::new(&device, config.format, [config.width, config.height]);
+        let depth = Self::create_depth(&device, &config);
+        let size = [config.width, config.height];
+        let fog = fog::Fog::new(&device, &light.layout, &depth, size);
+        let film = film::Film::new(&device, config.format, size, &depth, &fog.views);
         let backdrop = Self::backdrop(&device, &light.layout);
+        let rain = Self::rain(&device, &camera_layout, &light.layout);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("Voxel pipeline layout"),
             bind_group_layouts: &[
@@ -437,7 +448,8 @@ impl Graphics {
                 },
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: wgpu::TextureFormat::Depth32Float,
-                    depth_write_enabled: Some(!blended),
+                    // Fog needs to know where the surface of the water is.
+                    depth_write_enabled: Some(true),
                     depth_compare: Some(DEPTH_COMPARE),
                     stencil: Default::default(),
                     bias: Default::default(),
@@ -449,7 +461,6 @@ impl Graphics {
         };
         let pipeline = make_pipeline(false);
         let blended_pipeline = make_pipeline(true);
-        let depth = Self::create_depth(&device, &config);
         let characters = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Character vertex batch"),
             size: (rig::MAX_VERTICES * size_of::<Vertex>()) as u64,
@@ -471,6 +482,8 @@ impl Graphics {
             mood,
             light,
             backdrop,
+            rain,
+            fog,
             film,
             distant_layout,
             meshes: HashMap::new(),
@@ -520,6 +533,51 @@ impl Graphics {
         })
     }
 
+    /// Drops that fall around the eye, in front of everything that is already drawn.
+    fn rain(
+        device: &wgpu::Device,
+        camera: &wgpu::BindGroupLayout,
+        light: &wgpu::BindGroupLayout,
+    ) -> wgpu::RenderPipeline {
+        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("Rain layout"),
+            bind_group_layouts: &[Some(camera), None, Some(light)],
+            immediate_size: 0,
+        });
+        let shader = light::shader(device, "Rain shader", include_str!("rain.wgsl"));
+        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("Rain pipeline"),
+            layout: Some(&layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs_main"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs_main"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: film::FORMAT,
+                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: Default::default(),
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: wgpu::TextureFormat::Depth32Float,
+                depth_write_enabled: Some(false),
+                depth_compare: Some(DEPTH_COMPARE),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        })
+    }
+
     fn create_depth(
         device: &wgpu::Device,
         config: &wgpu::SurfaceConfiguration,
@@ -536,7 +594,8 @@ impl Graphics {
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format: wgpu::TextureFormat::Depth32Float,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
             })
             .create_view(&wgpu::TextureViewDescriptor::default())
@@ -548,7 +607,9 @@ impl Graphics {
         self.surface.configure(&self.device, &self.config);
         self.depth = Self::create_depth(&self.device, &self.config);
         let size = [self.config.width, self.config.height];
-        self.film.resize(&self.device, size);
+        self.fog.resize(&self.device, &self.depth, size);
+        self.film
+            .resize(&self.device, size, &self.depth, &self.fog.views);
     }
 
     fn show_frames(&mut self, mode: wgpu::PresentMode) {
@@ -598,7 +659,7 @@ impl Graphics {
         position: Vec3,
         direction: Vec3,
         field_of_view: f32,
-        (mood, seconds): (sky::Mood, f32),
+        mood: sky::Mood,
         (characters, seen): (&[Vertex], usize),
         mut interface: overlay::Frame,
     ) -> FrameSample {
@@ -636,7 +697,7 @@ impl Graphics {
             ahead: direction,
             reach: [height * aspect, height],
         };
-        self.light.prepare(&self.queue, &self.mood, &view, seconds);
+        self.light.prepare(&self.queue, &self.mood, &view);
         let blended_start = Instant::now();
         let distant = self.distant.as_ref();
         let shows = |key| distant.is_none_or(|distant| distant.shows_chunk(key));
@@ -752,7 +813,14 @@ impl Graphics {
             pass.draw(0..3, 0..1);
             pass.set_pipeline(&self.blended_pipeline);
             self.blended.draw(&mut pass);
+            if self.mood.rain > 0.0 {
+                let share = |count: f32| (count * self.mood.rain) as u32;
+                pass.set_pipeline(&self.rain);
+                pass.draw(0..6, 0..share(DROPS as f32));
+                pass.draw(0..6, DROPS..DROPS + share(SPLASHES as f32));
+            }
         }
+        self.fog.draw(&mut encoder, &self.light.group);
         self.film.develop(
             &mut encoder,
             &view,
@@ -791,7 +859,6 @@ struct Game {
     inbound_queue_max_ms: f64,
     world: VoxelWorld,
     sky: sky::Sky,
-    started: Instant,
     position: Vec3,
     yaw: f32,
     pitch: f32,
@@ -974,7 +1041,6 @@ impl Game {
             inbound_queue_max_ms: 0.0,
             world: VoxelWorld::default(),
             sky: sky::Sky::default(),
-            started: Instant::now(),
             position: Vec3::new(0.5, 73.0, 0.5),
             yaw: 0.0,
             pitch: -0.15,
@@ -1364,7 +1430,6 @@ impl ApplicationHandler<UserEvent> for Game {
                 );
                 let seconds = (frame_ms / 1000.) as f32;
                 self.sky.advance(seconds);
-                let clock = self.started.elapsed().as_secs_f32();
                 let Some(interface) = self.draw_interface(seconds) else {
                     return;
                 };
@@ -1383,7 +1448,7 @@ impl ApplicationHandler<UserEvent> for Game {
                         view.position,
                         view.direction,
                         self.hud.settings.field_of_view,
-                        (self.sky.mood(), clock),
+                        self.sky.mood(),
                         (&characters, seen),
                         interface,
                     );

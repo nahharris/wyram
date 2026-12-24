@@ -15,6 +15,8 @@ struct Light {
   body: vec4<f32>,
   // Share of clouds, stars, seconds.
   heaven: vec4<f32>,
+  // Fog, rain, lightning and the direction of its bolt.
+  weather: vec4<f32>,
   // Middle, right and upper edge of the picture, one block ahead of the eye.
   rays: array<vec4<f32>, 3>,
 }
@@ -26,6 +28,7 @@ const OVERHEAD = 4;
 const SHADOW_SIDE = 2048.0;
 // Blocks that glow are brighter than anything the sun shines on.
 const GLOW = 5.0;
+const LIGHTNING = vec3<f32>(0.40, 0.46, 0.60);
 
 // Direction from the eye through a place in the picture, which runs from -1 to 1.
 fn ray(at: vec2<f32>) -> vec3<f32> {
@@ -79,7 +82,7 @@ fn skylight(world: vec3<f32>) -> f32 {
 // Light and opacity of a face at a place in the world.
 fn lit(world: vec3<f32>, paint: u32) -> vec4<f32> {
   var normal = normalize(cross(dpdx(world), dpdy(world)));
-  let color = painted(world, paint);
+  var color = painted(world, paint);
   if glows(paint) { return vec4<f32>(color.rgb * GLOW, color.a); }
   // Without a name for the direction, it is the one that faces the eye.
   if (paint & PLAIN) == 0u {
@@ -99,7 +102,14 @@ fn lit(world: vec3<f32>, paint: u32) -> vec4<f32> {
   if color.a < 1.0 && normal.y > 0.5 && light.eye.y > world.y {
     return mirrored(world, color, sun, open);
   }
-  let around = mix(light.ground.rgb, light.sky.rgb, normal.y * 0.5 + 0.5);
-  return vec4<f32>(color.rgb * (light.sun.rgb * sun + around * open + light.dark.rgb), color.a);
+  let around = mix(light.ground.rgb, light.sky.rgb, normal.y * 0.5 + 0.5) + LIGHTNING * light.weather.z;
+  let wet = light.weather.y * open * max(normal.y, 0.0);
+  var shown = color.rgb * (1.0 - 0.35 * wet) * (light.sun.rgb * sun + around * open + light.dark.rgb);
+  if wet > 0.0 {
+    // Wet ground mirrors the air when one looks along it.
+    let dir = normalize(world - light.eye.xyz);
+    shown = mix(shown, air(reflect(dir, normal)), wet * 0.5 * pow(1.0 - max(-dir.y, 0.0), 5.0));
+  }
+  return vec4<f32>(shown, color.a);
 }
 

@@ -22,7 +22,8 @@ const DEPTH_STEP: f32 = 4.0;
 /// islands are higher, and light still comes in from their sides.
 const CEILING: f32 = 96.0;
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
-const VISIBLE: wgpu::ShaderStages = wgpu::ShaderStages::FRAGMENT;
+/// Rain looks for a roof before it falls.
+const VISIBLE: wgpu::ShaderStages = wgpu::ShaderStages::VERTEX_FRAGMENT;
 
 /// Where the world is seen from.
 pub struct View {
@@ -135,6 +136,8 @@ struct Uniform {
     body: [f32; 4],
     /// Share of clouds, stars, seconds.
     heaven: [f32; 4],
+    /// Fog, rain, lightning and the direction of its bolt.
+    weather: [f32; 4],
     /// Middle, right and upper edge of the picture, one block ahead of the eye.
     rays: [[f32; 4]; 3],
 }
@@ -348,7 +351,7 @@ impl Light {
         self.plan.changed();
     }
 
-    pub fn prepare(&mut self, queue: &wgpu::Queue, mood: &Mood, view: &View, seconds: f32) {
+    pub fn prepare(&mut self, queue: &wgpu::Queue, mood: &Mood, view: &View) {
         let View { eye, ahead, reach } = *view;
         let right = ahead.cross(Vec3::Y).normalize_or_zero();
         let up = right.cross(ahead);
@@ -372,7 +375,8 @@ impl Light {
             horizon: mood.horizon.extend(0.0).to_array(),
             zenith: mood.zenith.extend(0.0).to_array(),
             body: mood.body.extend(mood.moon).to_array(),
-            heaven: [mood.clouds, mood.stars, seconds, 0.0],
+            heaven: [mood.clouds, mood.stars, mood.seconds, 0.0],
+            weather: [mood.fog, mood.rain, mood.flash, mood.bolt],
             rays: [ahead, right * reach[0], up * reach[1]].map(|ray| ray.extend(0.0).to_array()),
         };
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));

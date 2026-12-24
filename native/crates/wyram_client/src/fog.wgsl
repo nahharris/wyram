@@ -1,0 +1,129 @@
+// Runs at half the size of the picture. Fog is lit by the sun wherever it reaches.
+@group(0) @binding(0) var depths: texture_depth_2d;
+
+const STEPS = 24;
+const FARTHEST = 420.0;
+const CORNERS = 12;
+
+struct Input {
+  @builtin(position) position: vec4<f32>,
+  @location(0) at: vec2<f32>,
+}
+
+@vertex fn vs_main(@builtin(vertex_index) index: u32) -> Input {
+  let at = vec2<f32>(f32((index << 1u) & 2u), f32(index & 2u)) * 2.0 - 1.0;
+  return Input(vec4<f32>(at, 0.0, 1.0), at);
+}
+
+struct Output {
+  // Light from the fog, then the share of the light behind it that gets through.
+  @location(0) fog: vec4<f32>,
+  // How open a surface is: corners get less light.
+  @location(1) open: f32,
+}
+
+fn ahead(depth: f32) -> f32 { return 0.05 / max(depth, 0.0000001); }
+
+// Sixteen different values in each square of 4 by 4 pixels. The film averages them.
+fn dither(pixel: vec2<i32>) -> f32 {
+  let p = vec2<u32>(pixel) & vec2<u32>(3u);
+  let order = array<u32, 16>(0u, 8u, 2u, 10u, 12u, 4u, 14u, 6u, 3u, 11u, 1u, 9u, 15u, 7u, 13u, 5u);
+  return (f32(order[p.y * 4u + p.x]) + 0.5) / 16.0;
+}
+
+fn noise3(p: vec3<f32>) -> f32 {
+  let layer = floor(p.y);
+  let f = p.y - layer;
+  let shift = vec2<f32>(37.0, 17.0);
+  return mix(noise2(p.xz + shift * layer), noise2(p.xz + shift * (layer + 1.0)), f * f * (3.0 - 2.0 * f));
+}
+
+// Fog lies low, in drifting wisps.
+fn density(p: vec3<f32>) -> f32 {
+  let drift = vec3<f32>(0.9, 0.0, 0.35) * light.heaven.z;
+  let wisps = noise3((p + drift) / vec3<f32>(26.0, 9.0, 26.0));
+  let low = exp(-max(p.y - 2.0, 0.0) / 110.0);
+  return light.weather.x * (0.25 + low * (0.3 + 1.6 * smoothstep(0.3, 0.75, wisps)));
+}
+
+fn sun_reaches(p: vec3<f32>) -> f32 {
+  for (var map = 0; map < OVERHEAD; map++) {
+    let place = mapped(p, map);
+    if any(abs(place.xy - 0.5) > vec2<f32>(0.485)) || place.z > 1.0 { continue; }
+    return open_at(place, map);
+  }
+  return 1.0;
+}
+
+fn sky_reaches(p: vec3<f32>) -> f32 {
+  let place = mapped(p, OVERHEAD);
+  if any(abs(place.xy - 0.5) > vec2<f32>(0.485)) || place.z > 1.0 { return 1.0; }
+  return open_at(place, OVERHEAD);
+}
+
+fn world_at(pixel: vec2<i32>, size: vec2<i32>) -> vec3<f32> {
+  let inside = clamp(pixel, vec2<i32>(0), size - 1);
+  let at = (vec2<f32>(inside) + 0.5) / vec2<f32>(size) * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0);
+  return light.eye.xyz + ray(at) * ahead(textureLoad(depths, inside, 0));
+}
+
+fn openness(pixel: vec2<i32>, world: vec3<f32>, dir: vec3<f32>, jitter: f32) -> f32 {
+  let size = vec2<i32>(textureDimensions(depths));
+  let right = world_at(pixel + vec2<i32>(2, 0), size) - world;
+  let left = world - world_at(pixel - vec2<i32>(2, 0), size);
+  let below = world_at(pixel + vec2<i32>(0, 2), size) - world;
+  let above = world - world_at(pixel - vec2<i32>(0, 2), size);
+  let dx = select(left, right, dot(right, right) < dot(left, left));
+  let dy = select(above, below, dot(below, below) < dot(above, above));
+  var normal = normalize(cross(dx, dy));
+  if dot(normal, dir) > 0.0 { normal = -normal; }
+  let middle = light.rays[0].xyz;
+  let across = light.rays[1].xyz / dot(light.rays[1].xyz, light.rays[1].xyz);
+  let up = light.rays[2].xyz / dot(light.rays[2].xyz, light.rays[2].xyz);
+  var hits = 0.0;
+  for (var i = 0; i < CORNERS; i++) {
+    let h = (f32(i) + 0.5) / f32(CORNERS);
+    let angle = f32(i) * 2.39996 + jitter * 6.2832;
+    let side = sqrt(1.0 - h * h);
+    var out = vec3<f32>(cos(angle) * side, h, sin(angle) * side);
+    if dot(out, normal) < 0.0 { out = -out; }
+    let p = world + normal * 0.03 + out * 1.1 * (0.15 + 0.85 * fract(f32(i) * 0.618 + jitter)) - light.eye.xyz;
+    let depth = dot(p, middle);
+    let at = vec2<f32>(dot(p, across), -dot(p, up)) / depth * 0.5 + 0.5;
+    if depth <= 0.05 || any(at < vec2<f32>(0.0)) || any(at >= vec2<f32>(1.0)) { continue; }
+    let there = ahead(textureLoad(depths, vec2<i32>(at * vec2<f32>(size)), 0));
+    if there < depth - 0.04 && depth - there < 1.6 { hits += 1.0; }
+  }
+  return 1.0 - hits / f32(CORNERS);
+}
+
+@fragment fn fs_main(input: Input) -> Output {
+  let half = vec2<i32>(input.position.xy);
+  let depth = textureLoad(depths, half * 2, 0);
+  let line = ray(input.at);
+  let dir = normalize(line);
+  let reach = select(ahead(depth) * length(line), FARTHEST, depth == 0.0);
+  let far = min(reach, FARTHEST);
+  let jitter = dither(half);
+  // Fog is brightest when one looks towards the light.
+  let phase = 0.35 + 0.17 / pow(1.36 - 1.2 * dot(dir, light.toward.xyz), 1.5);
+  let direct = light.sun.rgb * phase * 0.45;
+  let around = mix(light.horizon.rgb, light.zenith.rgb, 0.35) * 0.55 + LIGHTNING * light.weather.z * 0.5;
+  var through = 1.0;
+  var glow = vec3<f32>(0.0);
+  var last = 0.0;
+  for (var i = 0; i < STEPS; i++) {
+    let next = far * pow(f32(i + 1) / f32(STEPS), 1.8);
+    let p = light.eye.xyz + dir * mix(last, next, jitter);
+    let passed = exp(-density(p) * (next - last));
+    let lit = direct * sun_reaches(p) + around * (0.06 + 0.94 * sky_reaches(p));
+    glow += through * (1.0 - passed) * lit;
+    through *= passed;
+    last = next;
+  }
+  var open = 1.0;
+  if reach < 160.0 {
+    open = mix(openness(half * 2, light.eye.xyz + dir * reach, dir, jitter), 1.0, smoothstep(90.0, 160.0, reach));
+  }
+  return Output(vec4<f32>(glow, through), open);
+}

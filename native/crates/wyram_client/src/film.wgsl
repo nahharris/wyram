@@ -1,6 +1,10 @@
 @group(0) @binding(0) var picture: texture_2d<f32>;
 // Exposure, then saturation.
 @group(0) @binding(1) var<uniform> mood: vec4<f32>;
+@group(0) @binding(2) var depths: texture_depth_2d;
+// Half as large as the picture. See fog.wgsl.
+@group(0) @binding(3) var fogs: texture_2d<f32>;
+@group(0) @binding(4) var corners: texture_2d<f32>;
 
 // One triangle that covers the screen.
 @vertex fn vs_main(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
@@ -18,7 +22,28 @@ fn noise(pixel: vec2<f32>) -> f32 {
 }
 
 @fragment fn fs_main(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
-  let light = textureLoad(picture, vec2<i32>(position.xy), 0).rgb;
+  let pixel = vec2<i32>(position.xy);
+  var light = textureLoad(picture, pixel, 0).rgb;
+  // Fog repeats its pattern every four pixels, so a square of that size averages it.
+  // Only pixels at a similar distance count, which keeps the edges of things sharp.
+  let size = vec2<i32>(textureDimensions(fogs));
+  let here = 0.05 / max(textureLoad(depths, pixel, 0), 0.0000001);
+  var fog = vec4<f32>(0.0);
+  var open = 0.0;
+  var total = 0.0;
+  for (var x = -2; x < 2; x++) {
+    for (var y = -2; y < 2; y++) {
+      let at = clamp(pixel / 2 + vec2<i32>(x, y) + (pixel & vec2<i32>(1)), vec2<i32>(0), size - 1);
+      let there = 0.05 / max(textureLoad(depths, at * 2, 0), 0.0000001);
+      let weight = 0.0001 + max(0.0, 1.0 - abs(there - here) / (0.04 * here + 0.05));
+      fog += textureLoad(fogs, at, 0) * weight;
+      open += textureLoad(corners, at, 0).r * weight;
+      total += weight;
+    }
+  }
+  fog /= total;
+  open /= total;
+  light = light * mix(0.42, 1.0, open * open) * fog.a + fog.rgb;
   var color = curve(light * mood.x);
   color = mix(vec3<f32>(dot(color, vec3<f32>(0.25, 0.65, 0.10))), color, mood.y);
   // A little noise hides the steps between colors.

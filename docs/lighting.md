@@ -36,13 +36,36 @@ The engine owns the time and the weather; see [world generation](world-generatio
 
 The pause menu shows the time and the weather. A click lets three hours pass, or takes the next weather and keeps it until the game ends. The [control socket](automation.md) can do the same.
 
+## Fog
+
+`fog.wgsl` runs once the world is drawn, because both of its jobs only need to know how far away each pixel is. It works at half the size of the picture.
+
+- **Fog.** It walks 24 steps along each line of sight, up to 420 blocks, and asks the shadow maps at every step whether the sun and the sky reach that place. This gives shafts of light between trees and keeps fog in caves dark. Fog lies low and drifts in wisps. Every biome has a little of it, which grows at dawn and in the rain.
+- **Shade in corners.** Twelve tries around each surface tell how much stands close to it. This stops at 160 blocks.
+
+The film scales both up again. It only mixes values from about the same distance, so that fog does not leak over edges.
+
+## Rain and lightning
+
+`rain.wgsl` moves 6,000 drops and 1,500 splashes without any data from the processor. The drops fill a box of 36 blocks around the eye. The map from above says what is under a roof and how high the ground is, so rain stays out of caves and houses. Wet ground is darker and mirrors some of the sky.
+
+In a storm, lightning may strike every 8 seconds. The bolt appears in the sky, and its light reaches the clouds, the fog and everything that sees the sky. The flash is adjusted to how much the eye has adapted, so that it does not blind at night.
+
 ## Film
 
 The world is drawn into a picture that can hold light brighter than white. `film.rs` turns it into screen colors before the interface is drawn. At night it exposes longer and takes some color out, as eyes do.
 
 ## Cost
 
-`gpu_render_ms` covers the shadow maps, the world and the film. With three rings at 2240 by 1260 on an RTX 4050 laptop, a frame went from about 0.4 to 2.2 ms on the graphics card, and preparing it from about 0.8 to 1.6 ms on the processor. The card lowers its clock when it has little to do, which doubles such numbers, so compare only captures taken in the same way.
+`gpu_render_ms` covers the shadow maps, the world, the fog, the rain and the film. Measured with three rings at 2240 by 1260 on an RTX 4050 laptop:
+
+| | Frame | Graphics card |
+| --- | ---: | ---: |
+| Clear, no limit | 4.7 ms | 4.9 ms |
+| Storm, no limit | 5.4 ms | 5.2 ms |
+| Either, following a 120 Hz screen | 8.3 ms | 4.3 ms |
+
+The card lowers its clock when it has little to do, which can double such numbers, so compare only captures taken in the same way. A window behind others always follows the screen, even without a limit, so keep it in front while measuring.
 
 ## Tests
 

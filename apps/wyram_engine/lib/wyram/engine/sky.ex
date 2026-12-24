@@ -17,8 +17,8 @@ defmodule Wyram.Engine.Sky do
     "clear" => %{clouds: 0.15, rain: 0.0, storm: 0.0, fog: 0.0},
     "cloudy" => %{clouds: 0.75, rain: 0.0, storm: 0.0, fog: 0.0},
     "fog" => %{clouds: 0.5, rain: 0.0, storm: 0.0, fog: 1.0},
-    "rain" => %{clouds: 1.0, rain: 0.8, storm: 0.0, fog: 0.2},
-    "storm" => %{clouds: 1.0, rain: 1.0, storm: 1.0, fog: 0.3}
+    "rain" => %{clouds: 1.0, rain: 0.8, storm: 0.0, fog: 0.0},
+    "storm" => %{clouds: 1.0, rain: 1.0, storm: 1.0, fog: 0.0}
   }
 
   def start_link(options) do

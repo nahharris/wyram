@@ -136,7 +136,8 @@ impl Renderer {
                 },
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: wgpu::TextureFormat::Depth32Float,
-                    depth_write_enabled: Some(!liquid),
+                    // Fog needs to know where the surface of the water is.
+                    depth_write_enabled: Some(true),
                     depth_compare: Some(crate::DEPTH_COMPARE),
                     stencil: Default::default(),
                     bias: Default::default(),

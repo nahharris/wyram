@@ -139,6 +139,8 @@ fn shaders_are_valid_without_a_graphics_card() {
         lit(include_str!("shader.wgsl")),
         lit(include_str!("distant/far.wgsl")),
         lit(include_str!("backdrop.wgsl")),
+        lit(include_str!("rain.wgsl")),
+        lit(include_str!("fog.wgsl")),
         include_str!("shadow.wgsl").to_owned(),
         include_str!("film.wgsl").to_owned(),
     ] {
