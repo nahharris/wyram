@@ -9,6 +9,7 @@ These documents formalize the direction agreed in the world-design discussion. T
 | [World vision](world-vision.md) | World identity, scale, colossi, dwarven cultures and connected frontiers. |
 | [Resources and creation](resources-and-creation.md) | Branching progression, material roles, bone balance and player-driven exploration. |
 | [Delivery roadmap](roadmap.md) | Working foundation gate, initial surface delivery and recurring frontier expansions. |
+| [Crownbacks](art/crownbacks/README.md) | Drawings, anatomy and proportions of the first lineage. |
 
 The world vision and resource principles guide content decisions. The roadmap orders delivery without defining every future recipe, species or biome. Technical contracts remain in [architecture](../architecture.md), [plugin authoring](../plugins.md), [world generation](../world-generation.md) and the [plugin framework plan](../plugin-framework-plan.md). The [character gameplay plan](../gameplay-plan.md) and [performance plan](../performance-plan.md) retain their own implementation and validation work.
 

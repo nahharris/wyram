@@ -1,6 +1,6 @@
 # The living world: design of steps 0 to 2
 
-Status: approved on 2026-12-24. The spec for the work is [#114](https://github.com/nahharris/wyram/issues/114). The drawings of the Crownbacks are approved on their own before step 2 starts. Sentences that start with *Author's call* were proposed by the author and accepted with the rest. Words in bold on first use are defined in the [glossary](../../../GLOSSARY.md).
+Status: approved on 2026-12-24. The spec for the work is [#114](https://github.com/nahharris/wyram/issues/114). The [drawings and anatomy of the Crownbacks](../../game-design/art/crownbacks/README.md) are approved too. Sentences that start with *Author's call* were proposed by the author and accepted with the rest. Words in bold on first use are defined in the [glossary](../../../GLOSSARY.md).
 
 ## Why
 
@@ -174,7 +174,7 @@ Tough, dense bone. At home in deserts and the underworld. Marks of the whole lin
 
 A lineage has many **breeds**, which gives the game diversity. The Crownbacks start with three: a grazer with towering shoulders, a low digger with claws and a heavy tail, and a tall browser with a long neck. Step 2 starts with the grazer in all three generations. The other two follow within the step once that one looks right.
 
-The approved drawings and tables go to `docs/game-design/art`. The skeletons follow them: same bones, same counts, same proportions in every generation, so that a single G1 bone, horn or plate can be recognized. Loose plates lie around the remains.
+The breeds are called Sixpeak, Furrowhorn and Windcomb. The skeletons follow the [approved drawings and tables](../../game-design/art/crownbacks/README.md): same bones, same counts, same proportions in every generation, so that a single G1 bone, horn or plate can be recognized. Loose plates lie around the remains.
 
 The horned test skeleton is removed.
 
