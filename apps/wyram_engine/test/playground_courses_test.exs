@@ -1,23 +1,34 @@
 defmodule Wyram.Playground.CoursesTest do
   use ExUnit.Case, async: true
-  alias Wyram.Ability.Climb
+  alias Wyram.Ability.{Climb, Walk}
   alias Wyram.Character.{Input, Step}
   alias Wyram.Engine.Native
   alias Wyram.Playground
   alias Wyram.Playground.Course
   alias Wyram.TestCreature
 
-  test "a running jump crosses five blocks, and never seven" do
+  test "a running jump crosses five blocks, and seven only for a dwarf with a late press" do
     course = Playground.course("jump_gaps")
-
-    for width <- 2..5 do
-      assert elem(run_and_jump(course, width, 0.4).position, 1) == 0.0, "#{width} blocks"
-    end
-
+    # The dwarf of the Wyram plugin runs a little faster than the standard creature.
+    dwarf = %Walk{run_speed: 10.0, run_acceleration: 10.5}
     # The body leaves the edge at -0.28. A late press still counts nearly a block behind it.
-    for from <- [0.4, 0.0, -0.2, -0.5, -0.8, -1.1] do
-      assert elem(run_and_jump(course, 7, from).position, 1) == -2.0, "from #{from}"
+    on_ground = [0.4, 0.2, 0.0, -0.2]
+    late = [-0.5, -0.8, -1.1]
+
+    for {walk, too_short} <- [{%Walk{}, on_ground ++ late}, {dwarf, on_ground}] do
+      for width <- 2..5 do
+        landed = run_and_jump(course, width, 0.4, walk)
+        assert elem(landed.position, 1) == 0.0, "#{width} blocks at #{walk.run_speed}"
+      end
+
+      for from <- too_short do
+        landed = run_and_jump(course, 7, from, walk)
+        assert elem(landed.position, 1) == -2.0, "from #{from} at #{walk.run_speed}"
+      end
     end
+
+    # A good press takes the dwarf over six.
+    assert elem(run_and_jump(course, 6, 0.0, dwarf).position, 1) == 0.0
   end
 
   test "a full jump gets onto a wall of one block, and climbs two and three without a stop" do
@@ -114,11 +125,11 @@ defmodule Wyram.Playground.CoursesTest do
   end
 
   # Runs forward, jumps past `from` over the gap at z = 0 and stops once on the other side.
-  defp run_and_jump(course, start, from) do
+  defp run_and_jump(course, start, from, walk) do
     collision = terrain(course)
     run = %{Input.idle() | forward: 1.0, running: true}
 
-    Enum.reduce(1..150, body(course, start), fn _, body ->
+    Enum.reduce(1..150, body(course, start, [walk]), fn _, body ->
       at = elem(body.position, 2)
 
       input =
@@ -132,9 +143,9 @@ defmodule Wyram.Playground.CoursesTest do
     end)
   end
 
-  defp body(course, start) do
+  defp body(course, start, with \\ []) do
     %{
-      TestCreature.new(Course.start(course, start), without: [Climb])
+      TestCreature.new(Course.start(course, start), without: [Climb], with: with)
       | grounded: true
     }
   end

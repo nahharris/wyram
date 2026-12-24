@@ -53,10 +53,10 @@ The shared owner schedules one next tick and does not accumulate an unbounded ca
 
 Walking is precise. Up to 5 blocks/second a creature starts at 40 blocks/s² and stops at 55, so building stays comfortable. Above that, running carries weight:
 
-- Ctrl builds up to 9 blocks/second in about 0.6 seconds.
-- Letting go or pulling back brakes at 25 blocks/s². A full stop from a run takes about a quarter of a second and a block and a half.
+- Ctrl builds up to 10 blocks/second in about 0.6 seconds.
+- Letting go or pulling back brakes at 25 blocks/s². A full stop from a run takes about 0.3 seconds and less than two blocks.
 - A creature turns with 40 blocks/s² to the side, so faster means a wider curve. Up to 30 degrees away from its direction a turn costs nothing. A sharper one brakes as well. A quarter turn at full speed costs about a third of it, and going from W to W and D together costs nothing you notice.
-- Speed above 9 is extra. It comes from a fall, a slide and later a swing or a bounce. While you keep going, the ground takes away 8 blocks/s², so 20 blocks/second fade to a run in about 1.4 seconds.
+- Speed above 10 is extra. It comes from a fall, a slide and later a swing or a bounce. While you keep going, the ground takes away 8 blocks/s², so 20 blocks/second fade to a run in about 1.3 seconds.
 
 In the air, steering uses 12 blocks/s². It can cut an ordinary jump short. Above running speed it only turns the flight and never slows it down. Pressing Shift in the air costs no speed either.
 
@@ -79,7 +79,7 @@ Hold Space for a full jump, which rises 1.6 blocks. A short press gives a hop of
 
 A press up to 0.1 seconds after walking off an edge still jumps. One up to 0.1 seconds before landing jumps on landing, as a hop if Space is already released. Every jump needs its own press, so holding Space doesn't repeat it. A jump or the action of another ability, such as a climb, a wall slide or a flight, ends both chances, so they never add a second jump in the air.
 
-The height is a setting, and the takeoff speed follows from it and from the gravity of the body. A full jump at running speed covers about 5.4 blocks. Two-block walls can't be jumped, also not with a run-up or a late press. Swept ceiling hits cancel upward velocity. The public 20 ms timestep drives both integration and owner scheduling; render frequency does not select it. Collision-backed replays cover 30/60/144 Hz and skipped presentation frames. A stalled authority owner still slows simulation without accumulating catch-up debt.
+The height is a setting, and the takeoff speed follows from it and from the gravity of the body. A full jump at running speed covers about 6 blocks, and nearly 7 with a perfectly late press. Two-block walls can't be jumped, also not with a run-up or a late press. Swept ceiling hits cancel upward velocity. The public 20 ms timestep drives both integration and owner scheduling; render frequency does not select it. Collision-backed replays cover 30/60/144 Hz and skipped presentation frames. A stalled authority owner still slows simulation without accumulating catch-up debt.
 
 
 ### Ledge climbing
