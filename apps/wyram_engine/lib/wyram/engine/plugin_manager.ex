@@ -27,6 +27,7 @@ defmodule Wyram.Engine.PluginManager do
     Wyram.Capability.Geometry,
     Wyram.Capability.Material,
     Wyram.Capability.Liquid,
+    Wyram.Capability.Surface,
     Wyram.Ability.Climb,
     Wyram.Ability.Crawl,
     Wyram.Ability.Fly,
@@ -71,6 +72,7 @@ defmodule Wyram.Engine.PluginManager do
     Wyram.Plugin.Providers.Geometry,
     Wyram.Plugin.Providers.Material,
     Wyram.Plugin.Providers.Liquid,
+    Wyram.Plugin.Providers.Surface,
     Wyram.Plugin.Descriptor,
     Wyram.Plugin.SourceLocation
   ]

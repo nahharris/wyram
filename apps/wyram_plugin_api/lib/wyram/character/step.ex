@@ -157,7 +157,9 @@ defmodule Wyram.Character.Step do
 
       {:ok,
        Enum.map(requests, fn {id, body, wanted, input, _} ->
-         result = Map.get(approvals, id, {body.position, {false, false, false}, false})
+         result =
+           Map.get(approvals, id, {body.position, {false, false, false}, false, {nil, nil, nil}})
+
          {id, Posture.approve(body, wanted, result), input}
        end)}
     end

@@ -109,7 +109,9 @@ defmodule Wyram.Playground.CoursesTest do
     do: Enum.reduce(1..ticks, body(course, start), fn _, body -> step(body, input, collision) end)
 
   defp top(collision, {x, y, z}) do
-    {:ok, [{{_, landed, _}, _, false}]} = collision.([{{x, y, z}, {0.0, -7.9, 0.0}, 0.28, 1.0}])
+    {:ok, [{{_, landed, _}, _, false, _}]} =
+      collision.([{{x, y, z}, {0.0, -7.9, 0.0}, 0.28, 1.0}])
+
     landed
   end
 

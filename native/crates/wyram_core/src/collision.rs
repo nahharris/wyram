@@ -9,10 +9,32 @@ pub struct PackedWorld<'a> {
     noncolliding: HashSet<u16>,
 }
 
+/// A side of a block. North faces -z and east +x.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    Top,
+    Bottom,
+    North,
+    South,
+    East,
+    West,
+}
+
+/// The block that a body met on one axis.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Touch {
+    pub block: u16,
+    pub side: Side,
+    /// How much of the side the body covers, in square blocks.
+    pub area: f64,
+}
+
 #[derive(Debug)]
 pub struct Sweep {
     pub position: [f64; 3],
     pub blocked: [bool; 3],
+    /// Empty where nothing blocked, at the end of the world and inside of blocks.
+    pub touched: [Option<Touch>; 3],
     pub unavailable: bool,
 }
 
@@ -38,13 +60,18 @@ impl<'a> PackedWorld<'a> {
         self
     }
 
-    fn solid(&self, cell: [i32; 3]) -> Option<bool> {
+    /// The block that fills a cell, or 0 if a body can pass. Missing terrain has no answer.
+    fn solid(&self, cell: [i32; 3]) -> Option<u16> {
         let key = cell.map(|v| v.div_euclid(16));
         let bytes = self.chunks.get(&key)?;
         let [x, y, z] = cell.map(|v| v.rem_euclid(16) as usize);
         let index = ((y * 16 + z) * 16 + x) * 2;
         let id = u16::from_le_bytes([bytes[index], bytes[index + 1]]);
-        Some(id != 0 && !self.noncolliding.contains(&id))
+        Some(if self.noncolliding.contains(&id) {
+            0
+        } else {
+            id
+        })
     }
 
     /// Query packed voxels only: this does not select gameplay actions or advance time.
@@ -70,6 +97,7 @@ impl<'a> PackedWorld<'a> {
         let mut result = Sweep {
             position,
             blocked: [false; 3],
+            touched: [None; 3],
             unavailable: position.iter().any(|v| v.abs() > LIMIT),
         };
         if result.unavailable {
@@ -97,8 +125,8 @@ impl<'a> PackedWorld<'a> {
                             result.unavailable = true;
                             return Ok(result);
                         }
-                        Some(true) => cells.push(cell),
-                        Some(false) => {}
+                        Some(0) => {}
+                        Some(block) => cells.push((cell, block)),
                     }
                 }
             }
@@ -109,14 +137,14 @@ impl<'a> PackedWorld<'a> {
         };
         if cells
             .iter()
-            .any(|cell| (0..3).all(|i| overlap(position, *cell, i)))
+            .any(|(cell, _)| (0..3).all(|i| overlap(position, *cell, i)))
         {
             result.blocked = [true; 3];
             return Ok(result);
         }
         for axis in [0, 2, 1] {
             let mut allowed = reach[axis];
-            for cell in &cells {
+            for (cell, _) in &cells {
                 if !(0..3)
                     .filter(|i| *i != axis)
                     .all(|i| overlap(result.position, *cell, i))
@@ -135,7 +163,67 @@ impl<'a> PackedWorld<'a> {
             }
             result.blocked[axis] = (allowed - delta[axis]).abs() > EPSILON;
             result.position[axis] += allowed;
+            if result.blocked[axis] {
+                result.touched[axis] = touch(
+                    &cells,
+                    result.position,
+                    lower,
+                    upper,
+                    axis,
+                    delta[axis] > 0.0,
+                );
+            }
         }
         Ok(result)
     }
+}
+
+/// Which of the blocks right against a body on one axis decides how the contact feels: the one the
+/// body covers the most of. Of equal ones it is the one with the lowest x, then y, then z, because
+/// `cells` come in that order.
+fn touch(
+    cells: &[([i32; 3], u16)],
+    position: [f64; 3],
+    lower: [f64; 3],
+    upper: [f64; 3],
+    axis: usize,
+    forward: bool,
+) -> Option<Touch> {
+    let side = match (axis, forward) {
+        (0, true) => Side::West,
+        (0, false) => Side::East,
+        (1, true) => Side::Bottom,
+        (1, false) => Side::Top,
+        (_, true) => Side::North,
+        (_, false) => Side::South,
+    };
+    let mut best: Option<Touch> = None;
+    for (cell, block) in cells {
+        let near = f64::from(cell[axis]);
+        let gap = if forward {
+            near - (position[axis] + upper[axis])
+        } else {
+            position[axis] + lower[axis] - (near + 1.0)
+        };
+        if gap.abs() > EPSILON * 2.0 {
+            continue;
+        }
+        let area: f64 = (0..3)
+            .filter(|i| *i != axis)
+            .map(|i| {
+                let from = f64::from(cell[i]).max(position[i] + lower[i]);
+                let to = (f64::from(cell[i]) + 1.0).min(position[i] + upper[i]);
+                (to - from).max(0.0)
+            })
+            .product();
+        // Less than the rounding of positions is no difference.
+        if best.is_none_or(|other| area > other.area + 1e-6) {
+            best = Some(Touch {
+                block: *block,
+                side,
+                area,
+            });
+        }
+    }
+    best
 }

@@ -33,7 +33,7 @@ defmodule Wyram.Engine.CharacterClimbTest do
       assert Enum.any?(history, &(&1.mode == :climb))
 
       for b <- history do
-        assert {:ok, [{_, {false, false, false}, false}]} =
+        assert {:ok, [{_, {false, false, false}, false, _}]} =
                  collision.([{b.position, {0.0, 0.0, 0.0}, b.radius, b.height}])
       end
 

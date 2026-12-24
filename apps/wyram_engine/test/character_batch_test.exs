@@ -10,7 +10,7 @@ defmodule Wyram.Engine.CharacterBatchTest do
 
     assert {:ok, results} = Native.sweep_bodies([], requests)
     assert length(results) == 2
-    for {_, _, unavailable} <- results, do: assert(unavailable)
+    for {_, _, unavailable, _} <- results, do: assert(unavailable)
   end
 
   test "malformed chunks and oversized query batches are rejected" do

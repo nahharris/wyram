@@ -21,7 +21,7 @@ defmodule Wyram.Engine.CharactersTest do
     collision = fn queries ->
       {:ok,
        Enum.map(queries, fn {{x, y, z}, {dx, dy, dz}, _, _} ->
-         {{x + dx, y + dy, z + dz}, {false, false, false}, false}
+         {{x + dx, y + dy, z + dz}, {false, false, false}, false, {nil, nil, nil}}
        end)}
     end
 
@@ -53,7 +53,10 @@ defmodule Wyram.Engine.CharactersTest do
 
   test "the simulation keeps its fixed rate in real time" do
     collision = fn queries ->
-      {:ok, Enum.map(queries, fn {at, _, _, _} -> {at, {false, false, false}, false} end)}
+      {:ok,
+       Enum.map(queries, fn {at, _, _, _} ->
+         {at, {false, false, false}, false, {nil, nil, nil}}
+       end)}
     end
 
     pid =
@@ -81,7 +84,9 @@ defmodule Wyram.Engine.CharactersTest do
   test "expired input clears crawl intent and permits standing when clearance is available" do
     collision = fn queries ->
       {:ok,
-       Enum.map(queries, fn {position, _, _, _} -> {position, {false, false, false}, false} end)}
+       Enum.map(queries, fn {position, _, _, _} ->
+         {position, {false, false, false}, false, {nil, nil, nil}}
+       end)}
     end
 
     pid =
@@ -120,7 +125,7 @@ defmodule Wyram.Engine.CharactersTest do
     collision = fn queries ->
       {:ok,
        Enum.map(queries, fn {{x, y, z}, {dx, dy, dz}, _, _} ->
-         {{x + dx, y + dy, z + dz}, {false, false, false}, false}
+         {{x + dx, y + dy, z + dz}, {false, false, false}, false, {nil, nil, nil}}
        end)}
     end
 
@@ -154,7 +159,7 @@ defmodule Wyram.Engine.CharactersTest do
     collision = fn queries ->
       {:ok,
        Enum.map(queries, fn {{x, y, z}, {dx, dy, dz}, _, _} ->
-         {{x + dx, y + dy, z + dz}, {false, false, false}, false}
+         {{x + dx, y + dy, z + dz}, {false, false, false}, false, {nil, nil, nil}}
        end)}
     end
 
@@ -268,7 +273,7 @@ defmodule Wyram.Engine.CharactersTest do
       else
         {:ok,
          Enum.map(queries, fn {{x, y, z}, {dx, dy, dz}, _, _} ->
-           {{x + dx, y + dy, z + dz}, {false, false, false}, false}
+           {{x + dx, y + dy, z + dz}, {false, false, false}, false, {nil, nil, nil}}
          end)}
       end
     end

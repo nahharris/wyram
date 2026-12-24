@@ -240,8 +240,10 @@ defmodule Wyram.Character.Runner do
 
   # The contact of a creature that stayed. It still stands if it stood before and has ground.
   def stayed(creature, {_, by, _, _}, result) do
-    grounded = creature.grounded and Contact.new(result, by).grounded
-    %Contact{position: creature.position, grounded: grounded, impact: @still}
+    below = Contact.new(result, by)
+    grounded = creature.grounded and below.grounded
+    touched = if grounded, do: below.touched, else: {nil, nil, nil}
+    %Contact{position: creature.position, grounded: grounded, impact: @still, touched: touched}
   end
 
   # The engine has decided the position. Abilities can change the velocity that is left, not where
