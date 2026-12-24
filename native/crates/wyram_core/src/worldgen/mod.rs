@@ -24,8 +24,8 @@ pub use layers::{Ground, Layers, solid_below};
 pub use realms::Realms;
 pub use runs::{Run, Runs, change, cover, thicken};
 pub use settings::{
-    Biome, Carver, Caverns, Cover, Feature, Field, Islands, Realm, Rooms, Sealed, Settings, Structure,
-    StructurePart, Terrain,
+    Biome, Carver, Caverns, Cover, Feature, Field, Islands, Realm, Rooms, Sealed, Settings,
+    Structure, StructurePart, Terrain,
 };
 /// The climate of elevation counts from this depth below the sea, over this many blocks. It
 /// is the same in worlds of every height, so each biome keeps its place.

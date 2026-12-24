@@ -1,10 +1,10 @@
 //! Caverns that nothing leads to, and the trail of crystals around them.
 mod worlds;
 use std::collections::{HashMap, HashSet};
-use worlds::{CRYSTAL, TRAIL, WATER, restless_caverns, sealed_caverns};
+use worlds::{CRYSTAL, SHARD, TRAIL, WATER, restless_caverns, sealed_caverns};
 use wyram_core::{
     ChunkData,
-    worldgen::{Generator, Room, Settings},
+    worldgen::{Generator, Room, Settings, TILE_CELLS, TileColumns},
 };
 
 /// Generated blocks, a chunk at a time.
@@ -144,7 +144,9 @@ fn sealed_caverns_lie_about_as_far_apart_as_the_setting_says() {
         let g = Generator::new(7, settings).unwrap();
         let places: Vec<_> = sealed_rooms(&g, 4000).iter().map(|r| r.place).collect();
         // Those at the edge have neighbors that were not asked for.
-        let inner = places.iter().filter(|p| p[0].abs() < 3400 && p[2].abs() < 3400);
+        let inner = places
+            .iter()
+            .filter(|p| p[0].abs() < 3400 && p[2].abs() < 3400);
         let nearest: Vec<_> = inner
             .map(|p| {
                 let others = places.iter().filter(|q| *q != p);
@@ -172,7 +174,7 @@ fn crystals_become_more_frequent_toward_a_sealed_cavern_from_every_side() {
         rooms.sealed.as_mut().unwrap().distance = 400;
     });
     let g = Generator::new(2026, rare).unwrap();
-    let reach = 56;
+    let reach = 60;
     let all = sealed_rooms(&g, 2000);
     // Only one trail at a time, so none that another one reaches.
     let far = reach * 2 + 100;
@@ -190,9 +192,14 @@ fn crystals_become_more_frequent_toward_a_sealed_cavern_from_every_side() {
         let far = room.radius + reach + 12;
         let [mx, my, mz] = room.place;
         for i in 0..400_000i32 {
-            let share = |step: i32, span: i32| (i.wrapping_mul(step)).rem_euclid(span * 2 + 1) - span;
+            let share =
+                |step: i32, span: i32| (i.wrapping_mul(step)).rem_euclid(span * 2 + 1) - span;
             let high = room.height / 2 + reach + 12;
-            let away = [share(7919, far), share(104_729, high), share(1_299_709, far)];
+            let away = [
+                share(7919, far),
+                share(104_729, high),
+                share(1_299_709, far),
+            ];
             let p = [mx + away[0], my + room.height / 2 + away[1], mz + away[2]];
             let out = outside(room, p);
             if out == 0.0 {
@@ -233,7 +240,7 @@ fn crystals_become_more_frequent_toward_a_sealed_cavern_from_every_side() {
 struct Digger<'a, 'b> {
     blocks: &'a mut Blocks<'b>,
     dug: HashSet<[i32; 3]>,
-    /// Crystals that show in a face, the latest last.
+    /// Crystals that have shown in a face, the latest last.
     crystals: Vec<[i32; 3]>,
     /// Open places that were seen. Other caves may lie on the way.
     open: HashSet<[i32; 3]>,
@@ -253,7 +260,7 @@ impl Digger<'_, '_> {
                 continue;
             }
             match self.blocks.at(q) {
-                TRAIL => self.crystals.push(q),
+                TRAIL if !self.crystals.contains(&q) => self.crystals.push(q),
                 0 | CRYSTAL => self.look(q),
                 _ => {}
             }
@@ -269,7 +276,7 @@ impl Digger<'_, '_> {
             }
             for q in SIDES.map(|side| beside(p, side)) {
                 match self.blocks.at(q) {
-                    TRAIL => self.crystals.push(q),
+                    TRAIL if !self.crystals.contains(&q) => self.crystals.push(q),
                     0 | CRYSTAL => next.push(q),
                     _ => {}
                 }
@@ -289,10 +296,20 @@ impl Digger<'_, '_> {
         }
         !self.crystals.is_empty()
     }
-    /// Digs from crystal to crystal. Where no new one shows, goes back to the last one seen.
+    fn richest(&self) -> Option<[i32; 3]> {
+        let left = |p: &&[i32; 3]| !self.dug.contains(*p);
+        let near = |p: &[i32; 3]| {
+            let close = |q: &&[i32; 3]| (0..3).all(|i| (p[i] - q[i]).abs() <= 6);
+            self.crystals.iter().filter(close).count()
+        };
+        let next = self.crystals.iter().filter(left).max_by_key(|p| near(p));
+        next.copied()
+    }
+    /// Digs from crystal to crystal, always at the one with the most others around it that have
+    /// shown so far, and the latest among equals.
     fn follow(&mut self, most: usize) -> bool {
         while !self.arrived && self.dug.len() < most {
-            let Some(next) = self.crystals.pop() else {
+            let Some(next) = self.richest() else {
                 break;
             };
             self.dig(next);
@@ -315,7 +332,9 @@ fn whoever_digs_after_the_crystals_gets_to_the_cavern() {
         let g = Generator::new(seed, rare()).unwrap();
         let mut blocks = Blocks::new(&g);
         let rooms = sealed_rooms(&g, 1500);
-        let rooms = rooms.iter().filter(|r| r.place[1] < -300 && r.place[1] > -850);
+        let rooms = rooms
+            .iter()
+            .filter(|r| r.place[1] < -300 && r.place[1] > -850);
         let mut found = vec![];
         for room in rooms.take(5) {
             for (index, side) in SIDES.into_iter().enumerate() {
@@ -337,7 +356,12 @@ fn whoever_digs_after_the_crystals_gets_to_the_cavern() {
                     continue;
                 }
                 let searched = digger.dug.len();
-                assert!(digger.follow(1500), "seed {seed}, side {index} of {room:?}");
+                let arrived = digger.follow(1500);
+                let (dug, left) = (digger.dug.len(), digger.crystals.len());
+                assert!(
+                    arrived,
+                    "{dug} dug, {left} left: seed {seed}, side {index} of {room:?}"
+                );
                 found.push((index, digger.dug.len() - searched));
             }
         }
@@ -354,4 +378,166 @@ fn whoever_digs_after_the_crystals_gets_to_the_cavern() {
     );
     assert!(all.len() > 80, "only {} tunnels met a trail", all.len());
     assert!((0..6).all(|side| all.iter().filter(|r| r.0 == side).count() > 5));
+}
+
+#[test]
+fn a_trail_changes_nothing_beyond_its_reach() {
+    let g = Generator::new(2026, sealed_caverns()).unwrap();
+    let without = worlds::with_rooms(sealed_caverns(), |rooms| {
+        rooms.sealed.as_mut().unwrap().trail = 0;
+    });
+    let without = Generator::new(2026, without).unwrap();
+    let rooms = sealed_rooms(&g, 1200);
+    let [mut same, mut plain, mut changed] = [0; 3];
+    for [x, z] in worlds::places(5, 24).map(|p| p.map(|v| v / 5)) {
+        for keys in (-62..-6).collect::<Vec<_>>().chunks(28) {
+            let keys: Vec<_> = keys.iter().map(|y| [x, *y, z]).collect();
+            let (a, b) = (g.chunks(&keys).unwrap(), without.chunks(&keys).unwrap());
+            for ((key, a), b) in keys.iter().zip(a).zip(b) {
+                // The place of a chunk that is nearest to a room.
+                let away = |room: &Room| {
+                    let nearest = |i: usize| room.place[i].clamp(key[i] * 16, key[i] * 16 + 15);
+                    let y = (room.place[1] + room.height / 2).clamp(key[1] * 16, key[1] * 16 + 15);
+                    outside(room, [nearest(0), y, nearest(2)])
+                };
+                if rooms.iter().any(|room| away(room) <= 60.0) {
+                    changed += usize::from(a != b);
+                } else {
+                    // Also as short as before, if it was plain.
+                    assert!(a == b, "{key:?} is beyond all trails");
+                    same += 1;
+                    plain += usize::from(a.len() == 2);
+                }
+            }
+        }
+    }
+    println!("{same} chunks beyond all trails, {plain} plain, {changed} changed near them");
+    assert!(plain > 200 && changed > 50);
+}
+
+#[test]
+fn rifts_that_end_above_a_sealed_cavern_look_the_same_from_afar() {
+    // Open from the sky down to the rock around the cavern, which the trail leads through.
+    let mut settings = sealed_caverns();
+    let rift = &mut settings.carvers[0];
+    (rift.kind, rift.threshold, rift.surface_buffer) = (1, 0.5, 0);
+    (rift.min_y, rift.max_y) = (-900, 500);
+    let g = Generator::new(2026, settings).unwrap();
+    let rooms: Vec<_> = sealed_rooms(&g, 600).into_iter().take(24).collect();
+    let trails = at_once(rooms.chunks(6).collect(), |rooms: &[Room]| {
+        let mut blocks = Blocks::new(&g);
+        let mut trails = 0;
+        for room in rooms {
+            let key = [room.place[0], room.place[2]].map(|v| v.div_euclid(2 * TILE_CELLS));
+            let tile = TileColumns::decode(&g.distant_tile(2, key, &[]).unwrap()).unwrap();
+            for i in 0..TILE_CELLS * TILE_CELLS {
+                let cell = [i % TILE_CELLS, i / TILE_CELLS];
+                let [x, z] = [0, 1].map(|i| (key[i] * TILE_CELLS + cell[i]) * 2 + 1);
+                let ground = g.column(x, z).height;
+                let mut below = (-1000..=ground).rev();
+                let top = below.find(|y| blocks.at([x, *y, z]) > 0).unwrap();
+                let runs = tile.column(cell[0], cell[1]);
+                let run = runs.iter().find(|run| run.0 >= top).unwrap();
+                assert_eq!(*run, (top, blocks.at([x, top, z])), "{x} {z}");
+                trails += usize::from(run.1 == TRAIL);
+            }
+        }
+        trails
+    });
+    println!("crystals of a trail that show from the sky: {trails:?}");
+    assert!(trails.iter().sum::<usize>() > 10);
+}
+
+/// Within a play session: near the first halls below the start, some wall shows a trail.
+#[test]
+fn a_trail_begins_near_the_first_halls_of_most_worlds() {
+    let seeds: Vec<_> = (0..12u64).collect();
+    let found = at_once(seeds.chunks(3).collect(), |seeds: &[u64]| {
+        let far = |seed: &u64| {
+            let g = Generator::new(*seed, sealed_caverns()).unwrap();
+            let [x, _, z] = g.spawn();
+            let mut blocks = Blocks::new(&g);
+            let mut rooms = g.rooms([x - 500, z - 500], [x + 500, z + 500]);
+            rooms.retain(|room| !room.sealed);
+            let away = |p: [i32; 3]| (p[0] - x).abs().max((p[2] - z).abs()).max(-p[1]);
+            rooms.sort_by_key(|room| away(room.place));
+            let shows = |room: &Room| {
+                let [x, y, z] = room.place;
+                let near = -room.radius..=room.radius;
+                near.clone().any(|dx| {
+                    near.clone().step_by(2).any(|dz| {
+                        let mut heights = -2..=room.height;
+                        heights.any(|up| {
+                            let p = [x + dx, y + up, z + dz];
+                            let mut sides = SIDES.into_iter().map(|side| beside(p, side));
+                            blocks.at(p) == TRAIL && sides.any(|q| blocks.at(q) == 0)
+                        })
+                    })
+                })
+            };
+            rooms
+                .iter()
+                .position(shows)
+                .map(|i| (i, away(rooms[i].place)))
+        };
+        seeds.iter().map(far).collect::<Vec<_>>()
+    });
+    let found: Vec<_> = found.into_iter().flatten().collect();
+    println!("halls that are nearer, and distance: {found:?}");
+    let within = |far: i32| {
+        found
+            .iter()
+            .flatten()
+            .filter(|(_, away)| *away < far)
+            .count()
+    };
+    assert!(within(400) >= 9 && within(500) == 12, "{found:?}");
+}
+
+#[test]
+fn some_things_grow_only_in_sealed_caverns() {
+    let settings = worlds::with_rooms(sealed_caverns(), |rooms| {
+        let shard = |hangs, salt| wyram_core::worldgen::Feature {
+            block: SHARD,
+            accent: SHARD,
+            spacing: 32,
+            density: 1.0,
+            radius: 12,
+            height: 40,
+            hangs,
+            salt,
+            ..worlds::feature(4, 0, 0)
+        };
+        rooms.sealed.as_mut().unwrap().features = vec![shard(false, 611), shard(true, 612)];
+    });
+    let g = Generator::new(2026, settings).unwrap();
+    let mut blocks = Blocks::new(&g);
+    let mut found = [0, 0];
+    for room in g.rooms([-350; 2], [350; 2]) {
+        let [x, y, z] = room.place;
+        let near = (-30..30).flat_map(|dx| (-30..30).map(move |dz| (dx, dz)));
+        let shards = near.flat_map(|(dx, dz)| (0..room.height).map(move |up| [dx, up, dz]));
+        let shards = shards.filter(|d| blocks.at(beside([x, y, z], *d)) == SHARD);
+        let count = shards.count();
+        assert!(room.sealed || count == 0, "{room:?}");
+        found[usize::from(room.sealed)] += 1;
+        assert!(!room.sealed || count > 100, "{count} in {room:?}");
+    }
+    assert!(found[0] > 25 && found[1] > 7, "{found:?}");
+}
+
+#[test]
+fn sealed_caverns_that_do_not_fit_are_refused() {
+    let refused = |change: fn(&mut wyram_core::worldgen::Sealed)| {
+        let change =
+            |rooms: &mut wyram_core::worldgen::Rooms| change(rooms.sealed.as_mut().unwrap());
+        Generator::new(1, worlds::with_rooms(sealed_caverns(), change)).is_err()
+    };
+    assert!(!refused(|_| ()));
+    assert!(refused(|s| s.distance = 127));
+    assert!(refused(|s| s.distance = 1025));
+    assert!(refused(|s| s.reach = 23));
+    assert!(refused(|s| s.reach = 97));
+    assert!(refused(|s| s.salt = 1 << 32));
+    assert!(refused(|s| s.features = vec![worlds::feature(0, 0, 4)]));
 }

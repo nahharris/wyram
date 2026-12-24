@@ -12,7 +12,7 @@ const SPARE: f64 = 9.0;
 const WANDER: f64 = 4.0;
 const TURN: f64 = 11.0;
 /// Halfway along the trail, veins are about this far apart, if all of them reach there.
-const APART: f64 = 13.0;
+const APART: f64 = 11.0;
 
 /// The trail around one cavern, which lies within a cylinder.
 pub struct Trail {
@@ -52,7 +52,11 @@ impl Trail {
         let middle = self.radius + self.reach * 0.5;
         let side = ((middle * std::f64::consts::FRAC_PI_2 / APART) as i32).max(2);
         for cell in 0..6 * side * side {
-            let vein = self.vein(cell / (side * side), [cell / side % side, cell % side], side);
+            let vein = self.vein(
+                cell / (side * side),
+                [cell / side % side, cell % side],
+                side,
+            );
             let Some([from, to]) = self.within(&vein, min, max) else {
                 continue;
             };
@@ -86,8 +90,8 @@ impl Trail {
         let flat = (toward[0] * toward[0] + toward[2] * toward[2]).sqrt();
         let up = self.heights[usize::from(toward[1] > 0.0)];
         let wall = (self.radius / flat).min(up / toward[1].abs());
-        // Halfway, three of four have begun.
-        let length = wall + (self.reach - SPARE) * share(2).sqrt();
+        // Most begin far out. Halfway, only one of 16 is missing.
+        let length = wall + (self.reach - SPARE) * share(2).sqrt().sqrt();
         Vein {
             hash,
             toward,
@@ -115,7 +119,12 @@ impl Trail {
             from = from.max(a.min(b));
             to = to.min(a.max(b));
         }
-        (from <= to).then(|| [(from as i32 - 1).max(0), (to as i32 + 1).min(vein.length as i32)])
+        (from <= to).then(|| {
+            [
+                (from as i32 - 1).max(0),
+                (to as i32 + 1).min(vein.length as i32),
+            ]
+        })
     }
 
     /// The place of a vein so many blocks from the hub.

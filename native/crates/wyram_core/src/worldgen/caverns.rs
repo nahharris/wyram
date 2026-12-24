@@ -661,7 +661,12 @@ impl<'a> Plan<'a> {
 
     /// The sites whose parts may reach a box, in rows along X, and the first of them.
     fn sites(&self, min: [i32; 3], max: [i32; 3]) -> Vec<Vec<Option<Site<'a>>>> {
-        let rooms = self.g.settings.biomes.iter().filter_map(|b| b.rooms.as_ref());
+        let rooms = self
+            .g
+            .settings
+            .biomes
+            .iter()
+            .filter_map(|b| b.rooms.as_ref());
         let trail = |r: &Rooms| Some(r.radius[1] + r.sealed.as_ref()?.reach);
         let trail = rooms.filter_map(trail).max().unwrap_or(0);
         let reach = trail.max((self.ring() + CHASM) as i32) + self.spacing / 16;
@@ -822,20 +827,14 @@ impl<'a> Nearby<'a> {
         }
     }
     fn found(&self) -> &(Vec<Part>, Vec<Trail>) {
-        self.found
-            .get_or_init(|| parts(self.g, self.min, self.max))
+        self.found.get_or_init(|| parts(self.g, self.min, self.max))
     }
     fn parts(&self) -> &[Part] {
         &self.found().0
     }
     /// Hands the blocks of all trails to sealed caverns between two corners, which must lie
     /// within the box, to `push`. The lowest layer of the world stays as it is.
-    pub fn trails(
-        &self,
-        mut min: [i32; 3],
-        max: [i32; 3],
-        mut push: impl FnMut([i32; 3], u16),
-    ) {
+    pub fn trails(&self, mut min: [i32; 3], max: [i32; 3], mut push: impl FnMut([i32; 3], u16)) {
         min[1] = min[1].max(self.g.settings.min_y + 1);
         for trail in self.found().1.iter().filter(|t| t.touches(min, max)) {
             trail.blocks(min, max, |p| push(p, trail.block));
@@ -844,6 +843,11 @@ impl<'a> Nearby<'a> {
     /// Whether any part may open a place in a column.
     pub fn reaches(&self, at: [i32; 2]) -> bool {
         self.parts().iter().any(|part| part.is_near(at))
+    }
+    /// Whether any part belongs to a sealed cavern.
+    pub fn has_sealed(&self) -> bool {
+        let sealed = |part: &Part| matches!(part.kind, Kind::Room { sealed: true, .. });
+        self.parts().iter().any(sealed)
     }
     /// Finds what is open in a column.
     pub fn open(&self, at: [i32; 2], column: &mut Column) {

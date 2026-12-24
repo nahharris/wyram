@@ -421,9 +421,9 @@ pub const SHARD: u16 = 33;
 /// Sealed caverns with everything that they can have.
 pub fn sealed() -> Sealed {
     Sealed {
-        distance: 150,
+        distance: 160,
         trail: TRAIL,
-        reach: 56,
+        reach: 60,
         salt: 601,
         features: vec![],
     }

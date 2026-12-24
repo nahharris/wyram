@@ -61,3 +61,11 @@ A sentient **Creature**. The player is one.
 **Race**:
 A people among the **Dwarves**. It says nothing about a dwarf's culture or home.
 _Avoid_: Lineage, species
+
+**Sealed cavern**:
+A cavern of the underworld with rock on every side, in any world. Nothing leads in, so one has to dig.
+_Avoid_: Vault, secret room
+
+**Trail**:
+Veins of a block in the rock around a **Sealed cavern**. They become more frequent toward it, and each one ends inside.
+_Avoid_: Path (nobody walks on it)

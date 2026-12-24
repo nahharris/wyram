@@ -43,7 +43,12 @@ fn compare_columns(name: &str, settings: &Settings, seed: u64, count: u32) -> Co
             assert_eq!(computed.len(), BYTE_COUNT);
             let given = ChunkData::parse(&data).unwrap();
             let place = format!("{name}, seed {seed}, chunk {key:?}");
-            let holds = |id: u16| ChunkData::parse(&computed).unwrap().blocks().any(|b| b == id);
+            let holds = |id: u16| {
+                ChunkData::parse(&computed)
+                    .unwrap()
+                    .blocks()
+                    .any(|b| b == id)
+            };
             assert!(given.to_vec() == computed, "{place} differs");
             counts.trails += usize::from(holds(TRAIL) && !holds(0));
             if data.len() != SINGLE_BYTE_COUNT {

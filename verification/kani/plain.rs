@@ -267,6 +267,8 @@ fn any_column(g: &Generator) -> Column {
         island,
         skies,
         openings: vec![],
+        sealed: vec![],
+        trail: vec![],
     }
 }
 
@@ -642,6 +644,8 @@ fn a_feature_stays_within_its_reach() {
         island: kani::any::<bool>().then(|| (any_height(), any_height())),
         skies: kani::any(),
         openings: vec![],
+        sealed: vec![],
+        trail: vec![],
     };
     if !instance.touches(min, max) {
         kani::cover!(true, "a place beyond its reach");

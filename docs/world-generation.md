@@ -158,6 +158,7 @@ rooms: %Wyram.WorldGen.Rooms{
 | `passages` | 0.5 | chance that two rooms beside each other in a group are joined |
 | `ramps` | 0.4 | chance that a ramp leads up to the room above |
 | `entrances` | 0.3 | chance that a chasm leads down to the uppermost room of a cell |
+| `sealed` | `nil` | rooms that nothing opens, see [sealed caverns](#sealed-caverns) |
 
 All rooms lie on one grid, `caverns: %Wyram.WorldGen.Caverns{}` in the world generation settings. A cell is `spacing` (192) blocks wide, and a level is `level` (100) blocks high. The biome in the middle of a cell decides about it. The build fails if a biome wants larger rooms than the grid has space for: a radius of 48 and a height of 60 with the default grid.
 
@@ -168,6 +169,33 @@ All rooms lie on one grid, `caverns: %Wyram.WorldGen.Caverns{}` in the world gen
 - Each part opens at most one stretch of a column. The cost therefore follows from the number of columns and not of blocks, and a chunk that no part touches stays [plain](#plain-chunks).
 
 `Wyram.Engine.Native.cave_rooms/3` lists the rooms in an area and where their ways down begin, for testing content. In Wyram, `carvers` only make small caves above Y=-96. The rooms take their place below.
+
+### Sealed caverns
+
+`sealed` closes some of the rooms for good. Such a cavern has at least four blocks of rock on every side, in any world. No room, passage, ramp, chasm or carver opens a way to it. A room that wants a way down of its own is never sealed. Whoever wants to get in has to dig.
+
+```elixir
+rooms: %Wyram.WorldGen.Rooms{
+  sealed: %Wyram.WorldGen.Sealed{distance: 160, trail: Blocks.VioletVein, reach: 60}
+}
+```
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `distance` | 160 | about how far one sealed cavern is from the next, 128 to 1,024 blocks |
+| `trail` | `nil` | the block that leads there, or none |
+| `reach` | 60 | how far from the cavern the trail begins, 24 to 96 blocks |
+| `salt` | 601 | gives other caverns and veins in the same world |
+| `features` | `[]` | up to four features that grow only in sealed caverns, before those of the biome |
+
+- **Large ones first.** The larger a room, the more often it is sealed. The grid and the `density` of the rooms limit how close sealed caverns can be.
+- **The trail.** Veins of the block run through the rock around the cavern. From every side they become more frequent and thicker toward it. Each vein is a chain of blocks that touch face to face and ends inside the cavern, so whoever follows one gets there. A vein also shows in the floor or the wall of another cave that it meets.
+- **The trail block** should be solid and look unlike the rock and its [cover](#cover). It replaces only the rock of the underworld. The trail ends at the roof of the underworld and leaves the lowest layer alone.
+- **For new generator code:** whatever opens rock must respect `Column::is_kept`, as `Column::opened` does for carvers. Otherwise it could open a sealed cavern.
+- Only planned caverns count. A room that happens to have no way in is not listed as sealed and has no trail.
+- Distant tiles leave out these caverns. They show a trail only on floors that one can see from the sky.
+
+`Wyram.Engine.Native.cave_rooms/3` tells for each room whether it is `sealed`.
 
 ### Cover
 
@@ -181,7 +209,7 @@ All rooms lie on one grid, `caverns: %Wyram.WorldGen.Caverns{}` in the world gen
 | `threshold` | 0.5 | 0 covers everything, 0.5 about half, and hardly anything lies above 0.8 |
 | `depth` | 1 | how far it reaches into the rock, up to 4 blocks |
 
-The crystal dark of Wyram uses all of this. Its rock is dark, and nothing but its crystals gives light: clusters of shards on the floor and on the ceiling, and rock with small crystals in it as cover. See `plugins/wyram/lib/biomes/underworld.ex`.
+The crystal dark of Wyram uses all of this. Its rock is dark, and nothing but its crystals gives light: clusters of shards on the floor and on the ceiling, and rock with small crystals in it as cover. Violet veins lead to its sealed caverns, where larger clusters grow. See `plugins/wyram/lib/biomes/underworld.ex`.
 
 ### Mesas and bands
 
@@ -294,7 +322,7 @@ Generated ocean cells are stable source blocks. They do not enqueue entire ocean
 Most chunks of a world hold only air, only water or only one kind of rock. The generator recognizes most of them from their columns, before it computes any block:
 
 - Air lies above the ground and the sea, between or beyond islands, and away from plants.
-- Rock lies at least four blocks below the top of the ground or of an island, in biomes with the same rock. No carver may reach it, and no [room](#rooms) or way may come near enough to open or [cover](#cover) it. The largest value of the noise in a chunk follows from its values at a few corners, see `noise::limits`.
+- Rock lies at least four blocks below the top of the ground or of an island, in biomes with the same rock. No carver may reach it, and no [room](#rooms) or way may come near enough to open or [cover](#cover) it. No [trail](#sealed-caverns) may run through it. The largest value of the noise in a chunk follows from its values at a few corners, see `noise::limits`.
 - Water lies between the ground and the sea level.
 - No structure may touch the chunk.
 

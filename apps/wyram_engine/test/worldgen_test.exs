@@ -12,6 +12,7 @@ defmodule Wyram.Engine.WorldGenTest do
     Part,
     Realms,
     Rooms,
+    Sealed,
     Structure,
     Weather
   }
@@ -159,6 +160,37 @@ defmodule Wyram.Engine.WorldGenTest do
 
     assert height > 0 and Enum.sort(found) == [0, 3, 4, 5]
     assert {:error, _} = Native.cave_rooms(context.resource, {0, 0}, {100_000, 0})
+  end
+
+  test "sealed caverns, their trail and what grows in them reach the native generator" do
+    names = ~w(stone water deep vein shard)
+    blocks = names |> Enum.with_index(1) |> Map.new(fn {name, id} -> {"game:" <> name, id} end)
+    shard = Ref.new!("game", "shard")
+
+    grown = %{kind: :cluster, block: shard, accent: shard, spacing: 16, density: 1}
+    sealed = %{distance: 128, trail: Ref.new!("game", "vein"), features: [Feature.new!(grown)]}
+    rooms = Rooms.new!(%{density: 1, height: {40, 60}, sealed: Sealed.new!(sealed)})
+    deep = %{id: "deep", realm: :underworld, rock: Ref.new!("game", "deep"), rooms: rooms}
+    config = config()
+    config = %{config | biomes: config.biomes ++ [Biome.new!(deep)], carvers: []}
+    assert {:ok, context} = WorldGenerator.compile(config, 2026, nil, blocks)
+    assert {:ok, rooms} = Native.cave_rooms(context.resource, {-600, -600}, {600, 600})
+    {sealed, open} = Enum.split_with(rooms, & &1.sealed)
+    assert Enum.all?(sealed, &(&1.entrance == nil)) and length(open) > length(sealed)
+    {x, y, z} = hd(sealed).place
+    {cx, cy, cz} = {Integer.floor_div(x, 16), Integer.floor_div(y, 16), Integer.floor_div(z, 16)}
+    # From the middle of the cavern to its wall.
+    keys = for dx <- 0..4, dy <- 0..2, do: {cx + dx, cy + dy, cz}
+    places = for x <- 0..15, y <- 0..15, z <- 0..15, do: {x, y, z}
+
+    found =
+      for {_, chunk} <- WorldGenerator.chunks(context, keys),
+          {:ok, ids} = Native.read_blocks(chunk, places),
+          id <- ids,
+          uniq: true,
+          do: id
+
+    assert Enum.sort(found) == [0, 3, 4, 5]
   end
 
   test "a world keeps the weather of its biomes and simple layers get the usual one" do

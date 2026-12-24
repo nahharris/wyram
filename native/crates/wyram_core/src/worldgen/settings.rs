@@ -233,6 +233,12 @@ pub struct Biome {
     pub rooms: Option<Rooms>,
     pub cover: Vec<Cover>,
 }
+impl Biome {
+    fn feature_count(&self) -> usize {
+        let sealed = self.rooms.as_ref().and_then(|rooms| rooms.sealed.as_ref());
+        self.features.len() + sealed.map_or(0, |s| s.features.len())
+    }
+}
 #[derive(Clone, Debug)]
 pub struct Carver {
     pub kind: u8,
@@ -439,7 +445,7 @@ impl Settings {
         let of = |realm| self.biomes.iter().filter(move |b| b.realm == realm);
         of(Realm::Surface).count() > 0
             && Realm::ALL.into_iter().all(|realm| {
-                of(realm).count() <= 32 && of(realm).map(|b| b.features.len()).sum::<usize>() <= 64
+                of(realm).count() <= 32 && of(realm).map(Biome::feature_count).sum::<usize>() <= 64
             })
             && self.biomes.iter().all(|b| {
                 b.climate.iter().all(|v| (0.0..=1.0).contains(v))

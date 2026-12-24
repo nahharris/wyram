@@ -136,7 +136,12 @@ defmodule Wyram.WorldGen.Config do
   defp biomes_problem(_), do: "biomes: takes a list of biomes"
 
   defp crowded?(biomes),
-    do: length(biomes) > 32 or Enum.sum(Enum.map(biomes, &length(&1.features))) > 64
+    do: length(biomes) > 32 or Enum.sum(Enum.map(biomes, &features/1)) > 64
+
+  defp features(%{rooms: %{sealed: %{features: more}}} = biome),
+    do: length(biome.features) + length(more)
+
+  defp features(biome), do: length(biome.features)
 
   defp realms_problem(value), do: rooms_problem(value) || islands_problem(value)
 
