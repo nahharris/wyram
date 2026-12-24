@@ -401,6 +401,28 @@ fn wear_only_takes_blocks_from_the_surface_and_never_fills_an_opening() {
 }
 
 #[test]
+fn wear_breaks_thin_ends_without_severing_the_middle_of_a_thick_arch() {
+    let mut s = skeleton();
+    s.parts = vec![part([0.0, 0.5, 0.0], [0.0, 120.5, 0.0], [4.0, 0.25], BONE)];
+    s.scale = [1.0; 2];
+    let intact = Generator::new(2026, settings(s.clone())).unwrap();
+    s.wear = 1.0;
+    let worn = Generator::new(2026, settings(s)).unwrap();
+    let [x, y, z] = intact.structure_anchors([-2048; 2], [2048; 2])[0];
+    let mut broken = 0;
+    for h in 0..=120 {
+        let p = [x, y + h, z];
+        assert_eq!(intact.voxel(p), BONE);
+        if h <= 64 {
+            assert_eq!(worn.voxel(p), BONE, "lost the core at {p:?}");
+        } else if worn.voxel(p) != BONE {
+            broken += 1;
+        }
+    }
+    assert!(broken > 0);
+}
+
+#[test]
 fn unbounded_structures_are_rejected() {
     let reject = |change: fn(&mut Structure)| {
         let mut structure = skeleton();

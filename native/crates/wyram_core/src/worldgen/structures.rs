@@ -11,7 +11,7 @@ struct Wear {
 
 impl Wear {
     // Broad pits with slightly chipped edges. Only the depth changes with age.
-    fn depth(self, [x, y, z]: [i32; 3]) -> f64 {
+    fn depth(self, [x, y, z]: [i32; 3], radius: f64) -> f64 {
         let field = super::Field {
             scale: 9.0,
             octaves: 2,
@@ -19,7 +19,10 @@ impl Wear {
         };
         let pit = noise::sample(self.seed, field, [x, y, z].map(f64::from));
         let chip = noise::unit(noise::hash(self.seed, x, y, z));
-        self.amount * (10.0 * pit * pit + 0.6 * chip)
+        // Keep a core through thick shafts. The last block of a taper
+        // can still disappear completely.
+        let limit = (radius * 0.5).max(1.0);
+        self.amount * (10.0 * pit * pit + 0.6 * chip).min(limit)
     }
 }
 
@@ -65,7 +68,7 @@ impl Placed {
         }
         // Widen the original outline only. A minimum radius after erosion
         // would fill deep pits back in on distant tiles.
-        let loss = wear.depth(p);
+        let loss = wear.depth(p, radius);
         radius > loss && distance_squared <= (radius.max(thickness) - loss).powi(2)
     }
 }
