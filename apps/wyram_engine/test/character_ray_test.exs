@@ -2,7 +2,8 @@ defmodule Wyram.Engine.CharacterRayTest do
   use ExUnit.Case, async: true
   import ExUnit.CaptureLog
   alias Wyram.Character.{Body, Input, State, Step}
-  alias Wyram.Engine.Native
+  alias Wyram.Engine.{Native, Surfaces}
+  alias Wyram.Plugin.Providers.Surface
 
   # Looks along a line and shows what it found, as an ability of a plugin could.
   defmodule Look do
@@ -30,8 +31,12 @@ defmodule Wyram.Engine.CharacterRayTest do
       seen = [position: ray.position, distance: ray.distance, unavailable: ray.unavailable]
 
       case ray.touch do
-        nil -> Turn.show(turn, :nothing, seen)
-        touch -> Turn.show(turn, :block, [cell: ray.cell, side: touch.side || :inside] ++ seen)
+        nil ->
+          Turn.show(turn, :nothing, seen)
+
+        touch ->
+          felt = [block: touch.block || "", side: touch.side || :inside, hooks: touch.hooks]
+          Turn.show(turn, :block, [cell: ray.cell] ++ felt ++ seen)
       end
     end
   end
@@ -72,6 +77,23 @@ defmodule Wyram.Engine.CharacterRayTest do
   test "a line that meets nothing says where it ended" do
     assert {:nothing, %{position: {0.5, 1.62, -2.5}, distance: 3.0, unavailable: false}} =
              look(%Look{length: 3.0})
+  end
+
+  test "an ability can ask whether a block refuses hooks" do
+    block = &%{id: &1, descriptor: %{surface: &2}}
+    sides = Map.new(Surface.sides(), &{&1, 0.0})
+    blocks = [block.("test:slick", %{slipperiness: sides, hooks: false})]
+    table = Surfaces.table(blocks, %{"test:slick" => 1})
+    collision = &Native.sweep_bodies(@chunks, &1, [], table)
+
+    assert {:block, %{block: "test:slick", hooks: false}} =
+             look(%Look{}, {0.5, 0.0, 0.5}, collision)
+
+    # Also from inside of it, where no side is met.
+    assert {:block, %{block: "test:slick", hooks: false}} =
+             look(%Look{way: :cell}, {0.5, 0.0, 0.5}, collision)
+
+    assert {:block, %{hooks: true}} = look(%Look{})
   end
 
   test "an ability can ask for the block in one cell" do

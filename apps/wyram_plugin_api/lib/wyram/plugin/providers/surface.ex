@@ -1,5 +1,5 @@
 defmodule Wyram.Plugin.Providers.Surface do
-  @moduledoc "Validates surfaces and lowers them to one value for each side of a block."
+  @moduledoc "Validates surfaces and lowers them to one value for each side of a block, or for all of it."
   @behaviour Wyram.Plugin.Provider
   alias Wyram.Capability.Surface
   alias Wyram.Plugin.{Diagnostic, SourceLocation}
@@ -8,14 +8,21 @@ defmodule Wyram.Plugin.Providers.Surface do
   @sides [:top, :bottom | @upright]
   # Fields with a value for each side, and the lowest and highest value each can have.
   @per_side %{slipperiness: {0.0, 1.0}}
+  # Fields with one value for the whole block, true or false. Catalogs from before such a field don't
+  # have it, and then the block has the default.
+  @whole [:hooks]
+  @fields Map.keys(@per_side) ++ @whole
 
   @impl true
   def config_module, do: Surface
   @impl true
   def kinds, do: [:block]
   @impl true
-  def config_schema,
-    do: Map.new(@per_side, fn {field, {low, high}} -> {field, {:per_side, low, high}} end)
+  def config_schema do
+    @per_side
+    |> Map.new(fn {field, {low, high}} -> {field, {:per_side, low, high}} end)
+    |> Map.merge(Map.new(@whole, &{&1, :boolean}))
+  end
 
   @impl true
   def owned_fields, do: %{surface: :exclusive}
@@ -29,7 +36,7 @@ defmodule Wyram.Plugin.Providers.Surface do
   def lower(%Surface{} = config, context) do
     fields = Map.from_struct(config)
 
-    case Map.keys(fields) -- Map.keys(@per_side) do
+    case Map.keys(fields) -- @fields do
       [] -> lower_fields(fields, context)
       unknown -> invalid("unknown surface fields: #{inspect(unknown)}", context)
     end
@@ -37,31 +44,50 @@ defmodule Wyram.Plugin.Providers.Surface do
 
   def lower(_, context), do: invalid("surface config must be Wyram.Capability.Surface", context)
 
-  @doc "The sides of a block, which every field of a lowered surface has a value for."
+  @doc "The sides of a block."
   @spec sides() :: [Surface.side()]
   def sides, do: @sides
 
-  @doc "Whether a lowered surface has a valid value for each side in every field."
-  @spec valid_lowered?(term()) :: boolean()
-  def valid_lowered?(surface) when is_map(surface) and map_size(surface) == map_size(@per_side) do
-    Enum.all?(@per_side, fn {field, range} ->
-      sides = Map.get(surface, field)
+  @doc "What one side of a lowered surface feels like, by field. `nil` stands for no side."
+  @spec felt(map() | nil, Surface.side() | nil) :: %{atom() => term()}
+  def felt(nil, _side), do: %{}
 
-      is_map(sides) and map_size(sides) == length(@sides) and
-        Enum.all?(@sides, &within?(Map.get(sides, &1), range))
-    end)
+  def felt(surface, side) do
+    for {field, value} <- surface, side != nil or field in @whole, into: %{} do
+      {field, if(field in @whole, do: value, else: Map.fetch!(value, side))}
+    end
+  end
+
+  @doc "Whether a lowered surface has a valid value in every field, and for each side where it needs one."
+  @spec valid_lowered?(term()) :: boolean()
+  def valid_lowered?(surface) when is_map(surface) do
+    Map.keys(surface) -- @fields == [] and
+      Enum.all?(@whole, &is_boolean(Map.get(surface, &1, true))) and
+      Enum.all?(@per_side, fn {field, range} ->
+        sides = Map.get(surface, field)
+
+        is_map(sides) and map_size(sides) == length(@sides) and
+          Enum.all?(@sides, &within?(Map.get(sides, &1), range))
+      end)
   end
 
   def valid_lowered?(_), do: false
 
   defp lower_fields(fields, context) do
-    Enum.reduce_while(@per_side, {:ok, %{surface: %{}}}, fn {field, range}, {:ok, lowered} ->
-      case sides(field, Map.fetch!(fields, field), range) do
-        {:ok, sides} -> {:cont, {:ok, put_in(lowered, [:surface, field], sides)}}
+    Enum.reduce_while(@fields, {:ok, %{surface: %{}}}, fn field, {:ok, lowered} ->
+      case value(field, Map.fetch!(fields, field)) do
+        {:ok, value} -> {:cont, {:ok, put_in(lowered, [:surface, field], value)}}
         {:error, message} -> {:halt, invalid(message, context)}
       end
     end)
   end
+
+  defp value(field, value) when field in @whole and is_boolean(value), do: {:ok, value}
+
+  defp value(field, value) when field in @whole,
+    do: {:error, "#{field} must be true or false for the whole block, got #{inspect(value)}"}
+
+  defp value(field, value), do: sides(field, value, Map.fetch!(@per_side, field))
 
   defp sides(field, values, range) when is_map(values) do
     problem =

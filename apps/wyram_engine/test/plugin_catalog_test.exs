@@ -47,8 +47,19 @@ defmodule Wyram.Engine.PluginCatalogTest do
     assert %{block: "test_game:grass", side: :north, slipperiness: slipperiness} = grass.north
     assert slipperiness == 0.0
 
+    # Hooks hold unless the block refuses them.
+    assert touches.top.hooks and grass.north.hooks
+    slick = put_in(glass, [:descriptor, :surface, :hooks], false)
+    packaged = package("test_game", [hd(blocks), slick], [], game_config("test_game"))
+    assert {:ok, registry} = PluginCatalog.build([packaged])
+    touches = registry.surfaces[registry.blocks["test_game:glass"]]
+    assert %{hooks: false, slipperiness: 0.5} = touches.top
+    refute touches.west.hooks
+
     for wrong <- [
           %{},
+          %{hooks: false},
+          %{slipperiness: sides, hooks: 0},
           %{slipperiness: 0.5},
           %{slipperiness: %{sides | top: 2.0}},
           %{slipperiness: Map.delete(sides, :top)},

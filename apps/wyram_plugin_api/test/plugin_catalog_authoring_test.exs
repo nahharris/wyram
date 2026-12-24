@@ -492,6 +492,25 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
              %{top: 0.25, bottom: 0.0, north: 1.0, south: 0.5, east: 0.5, west: 0.5}
   end
 
+  test "a block can refuse hooks as a whole, next to what its sides feel like" do
+    blocks = """
+    defblock Moss, id: "moss" do
+        capability %Wyram.Capability.Surface{slipperiness: 0.5}
+      end
+      defblock Glass, id: "glass" do
+        capability %Wyram.Capability.Surface{hooks: false, slipperiness: %{top: 0.25}}
+      end
+    """
+
+    artifact =
+      compile_plugin!(String.replace(content_source(), "defblock Moss, id: \"moss\"\n", blocks))
+
+    surfaces = Map.new(artifact.catalog.blocks, &{&1.id, &1.descriptor[:surface]})
+    assert %{hooks: true, slipperiness: %{top: 0.5}} = surfaces["forest:moss"]
+    assert %{hooks: false, slipperiness: %{top: 0.25, west: west}} = surfaces["forest:glass"]
+    assert west == 0.0
+  end
+
   test "mistakes in a surface name the field and what it takes" do
     for {surface, message} <- [
           {"slipperiness: 1.5", "slipperiness must be a number from 0.0 to 1.0, got 1.5"},
@@ -499,6 +518,9 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
            "slipperiness: top must be a number from 0.0 to 1.0, got -0.1"},
           {"slipperiness: %{left: 0.5}",
            "slipperiness: unknown side :left; use top, bottom, side, north, south, east or west"},
+          {"hooks: 1", "hooks must be true or false for the whole block, got 1"},
+          {"hooks: %{top: false}",
+           "hooks must be true or false for the whole block, got %{top: false}"},
           {"slipperiness: nil", "slipperiness must be a number from 0.0 to 1.0, got nil"}
         ] do
       block = "defblock Moss do\n capability %Wyram.Capability.Surface{#{surface}}\n end\n"
