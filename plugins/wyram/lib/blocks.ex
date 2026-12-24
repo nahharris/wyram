@@ -6,4 +6,5 @@ defmodule Wyram.Blocks do
   include Wyram.Blocks.Ground
   include Wyram.Blocks.Wooden
   include Wyram.Blocks.Liquids
+  include Wyram.Blocks.CrystalDark
 end
