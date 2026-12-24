@@ -31,8 +31,12 @@ defmodule Wyram.Ability.Swim do
   ## In the list
 
   List it after abilities that should take over in a liquid, such as `Wyram.Ability.Climb`, and before
-  `Wyram.Ability.Jump`. It asks for the poses `:swim` and `:tread` at the surface, and `:dive` and
-  `:hover` under it.
+  `Wyram.Ability.Jump`.
+
+  ## Poses
+
+  At the surface it asks for `:swim` while the creature swims ahead and for `:tread` otherwise. Under
+  it these are `:dive` along the look, `:rise` and `:sink` straight up and down, and `:hover`.
   """
   use Wyram.Ability,
     settings: [
@@ -66,6 +70,10 @@ defmodule Wyram.Ability.Swim do
   # Seconds for bobbing up and down once, and the speed from which on it doesn't bob.
   @wave 2.6
   @calm 1.0
+  # From this speed on, in blocks per second, it shows strokes.
+  @stroke 0.6
+  # So fast it still falls when it gets into the liquid.
+  @plunge 2.0
   @same 1.0e-6
 
   @impl true
@@ -175,8 +183,28 @@ defmodule Wyram.Ability.Swim do
 
   @impl true
   def move(%{state: %{phase: phase}} = turn) do
-    if Turn.acting?(turn), do: swim(turn, phase), else: turn
+    if Turn.acting?(turn), do: turn |> Turn.pose(pose(turn, phase)) |> swim(phase), else: turn
   end
+
+  # A creature that glides ahead or swims that way makes strokes, but not one that a wall stops.
+  defp pose(%{input: input, creature: %{velocity: {x, y, z}}}, phase) do
+    pitch = if phase == :surface, do: 0.0, else: input.pitch
+    {to_x, to_y, to_z} = aim(%{input | pitch: pitch, forward: 1.0, right: 0.0})
+    ahead = x * to_x + y * to_y + z * to_z
+    moving = :math.sqrt(x * x + y * y + z * z)
+    strokes = if(input.forward > 0, do: moving, else: ahead) > @stroke
+
+    case phase do
+      # A fall goes on below the surface.
+      :surface when y < -@plunge -> :sink
+      :surface -> if strokes, do: :swim, else: :tread
+      :dive -> if strokes, do: :dive, else: drift(y)
+    end
+  end
+
+  defp drift(y) when y > @stroke, do: :rise
+  defp drift(y) when y < -@stroke, do: :sink
+  defp drift(_), do: :hover
 
   defp swim(%{settings: settings, input: input, contact: %{immersion: immersion}} = turn, phase) do
     speed = if input.running, do: settings.fast_speed, else: settings.speed

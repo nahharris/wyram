@@ -377,6 +377,70 @@ defmodule Wyram.Engine.CharacterSwimTest do
     assert %{kind: :swim} = run(stopped, @forward, lake(), 3).action
   end
 
+  test "it asks for a pose for each way of swimming, and changes once between them" do
+    names = [:swim, :tread, :dive, :hover, :rise, :sink]
+    poses = Map.new(names, &{Atom.to_string(&1), Atom.to_string(&1)})
+    afloat = %{run(creature({0.5, -1.0, 0.5}), @idle, lake(), 100) | poses: poses}
+
+    # What it does one after the other, and the poses that this shows.
+    for {input, shown} <- [
+          {@idle, ["tread"]},
+          {@forward, ["tread", "swim"]},
+          {%{@forward | running: true, right: 1.0}, ["tread", "swim"]},
+          {%{@forward | forward: -1.0}, ["tread"]},
+          {%{@idle | right: 1.0}, ["tread"]},
+          {%{@forward | pitch: -0.9}, ["hover", "dive"]},
+          {%{@idle | sneaking: true}, ["hover", "sink"]}
+        ] do
+      steps = trace(afloat, input, lake(), 60)
+      assert shown(steps) == shown, inspect(input)
+    end
+
+    diver = run(afloat, %{@forward | pitch: -0.9}, lake(), 60)
+    assert shown(trace(diver, @forward, lake(), 20)) == ["dive"]
+    assert shown(trace(diver, %{@forward | pitch: 1.0}, lake(), 200)) == ["dive", "swim"]
+    assert shown(trace(diver, @idle, lake(), 400)) == ["dive", "hover", "tread"]
+    up = trace(run(diver, @idle, lake(), 60), %{@idle | jump: true}, lake(), 200)
+    assert shown(up) == ["hover", "rise", "tread"]
+    fall = %{creature({0.5, 9.0, 0.5}) | poses: poses}
+    assert shown(trace(fall, @idle, lake(), 600)) == [nil, "sink", "hover", "tread"]
+
+    # It doesn't swim against a wall.
+    wall = TestTerrain.build(fn {_, _, z} -> if z < -1, do: :stone, else: :water end)
+    diver = %{run(creature({0.5, -5.0, 0.5}), @idle, wall, 30) | poses: poses}
+    assert shown(trace(diver, @forward, wall, 100)) == ["hover", "dive", "hover"]
+  end
+
+  test "a creature that can't lie down swims and dives as it stands" do
+    tall = %Body{radius: 0.3, postures: %{stand: {1.8, 1.6}}}
+    diver = run(creature({0.5, -5.0, 0.5}, body: tall), @forward, lake(), 60)
+    assert %{action: %{phase: :dive}, posture: :stand, height: 1.8} = diver
+    afloat = run(diver, %{@idle | jump: true}, lake(), 300)
+    assert %{action: %{phase: :surface}} = afloat
+    assert eyes(afloat) > 0.0
+  end
+
+  test "many creatures in different liquids swim in one step" do
+    mixed =
+      TestTerrain.build(fn {x, y, _} -> if y < 0, do: if(x < 0, do: :lava, else: :water) end)
+
+    entries =
+      for {id, x} <- [water: 8.5, lava: -8.5, dry: 4.5],
+          do: {id, creature({x, if(id == :dry, do: 25.0, else: -5.0), 0.5}), @forward}
+
+    bodies =
+      Enum.reduce(1..50, Map.new(entries, fn {id, body, _} -> {id, body} end), fn _, bodies ->
+        {:ok, next} =
+          Step.advance(Enum.map(bodies, fn {id, body} -> {id, body, @forward} end), mixed)
+
+        next
+      end)
+
+    assert_in_delta speed(bodies.water), 3.5, 0.1
+    assert_in_delta speed(bodies.lava), 3.5 / 3, 0.1
+    assert bodies.dry.action == nil
+  end
+
   test "swimming settings are checked" do
     assert {:error, "Wyram.Ability.Swim: fast_speed must be at least speed (3.5), got 2.0"} =
              Wyram.Ability.validate(%Swim{fast_speed: 2.0})
@@ -390,6 +454,10 @@ defmodule Wyram.Engine.CharacterSwimTest do
       true -> nil
     end
   end
+
+  # The poses these steps show, without repeating.
+  defp shown(bodies),
+    do: bodies |> Enum.map(&get_in(State.snapshot(&1), [:pose, :id])) |> Enum.dedup()
 
   # Swims with the look at a place.
   defp at(%{position: {x, y, z}, eye_height: eye}, {to_x, to_y, to_z}) do

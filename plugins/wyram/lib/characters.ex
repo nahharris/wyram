@@ -1,14 +1,22 @@
 defmodule Wyram.Characters do
   @moduledoc false
   use Wyram.Plugin.Catalog, kind: :character
-  alias Wyram.Ability.{Climb, Crawl, Fly, Jump, Roll, Slide, Sneak, Walk, WallSlide}
+  alias Wyram.Ability.{Climb, Crawl, Fly, Jump, Roll, Slide, Sneak, Swim, Walk, WallSlide}
   alias Wyram.Character.Body
-  alias Wyram.{Models, Units}
+  alias Wyram.{Models, Poses, Units}
 
   # Abilities run in the order of the list, and the earlier one wins.
   defcharacter Player do
     %{
       model: Models.Player,
+      poses: %{
+        swim: Poses.Swim,
+        tread: Poses.Tread,
+        dive: Poses.Dive,
+        hover: Poses.Hover,
+        rise: Poses.Rise,
+        sink: Poses.Sink
+      },
       body: %Body{
         radius: Units.pixels(3),
         postures: %{
@@ -22,6 +30,7 @@ defmodule Wyram.Characters do
         %Roll{},
         %WallSlide{},
         %Climb{},
+        %Swim{},
         %Jump{},
         %Crawl{},
         %Sneak{},
@@ -34,6 +43,14 @@ defmodule Wyram.Characters do
   defcharacter Companion do
     %{
       model: Models.Companion,
+      poses: %{
+        swim: Poses.Swim,
+        tread: Poses.Tread,
+        dive: Poses.Dive,
+        hover: Poses.Hover,
+        rise: Poses.Rise,
+        sink: Poses.Sink
+      },
       body: %Body{
         radius: Units.pixels(3),
         postures: %{
@@ -45,6 +62,7 @@ defmodule Wyram.Characters do
       abilities: [
         %Roll{distance: 2.0},
         %Climb{height: 2},
+        %Swim{speed: 2.8, fast_speed: 4.4},
         %Jump{},
         %Crawl{},
         %Sneak{},
