@@ -147,3 +147,118 @@ fn the_block_covered_the_most_is_the_one_touched_and_the_lowest_of_equal_ones() 
     let touch = wall.touched[0].unwrap();
     assert_eq!((touch.block, touch.side), (32, Side::West));
 }
+
+#[test]
+fn a_ray_stops_at_the_side_it_meets_first() {
+    let mut data = chunks();
+    let chunk = data.iter_mut().find(|(key, _)| *key == [0, 0, 0]).unwrap();
+    for (x, y, z, block) in [(4, 1, 1, 7), (5, 1, 1, 8), (2, 1, 1, 10)] {
+        chunk.1 = crate::write_block(&chunk.1, x, y, z, block).unwrap();
+    }
+    let world = PackedWorld::new(data.iter().map(|(key, bytes)| (*key, bytes.as_slice())))
+        .unwrap()
+        .with_noncolliding(&[10]);
+    let ray = |from, by| world.ray(from, by).unwrap();
+    let found = |ray: &Ray| ray.hit.map(|hit| (hit.block, hit.cell, hit.side.unwrap()));
+
+    // It passes what bodies pass.
+    let east = ray([0.5, 1.5, 1.5], [8.0, 0.0, 0.0]);
+    assert_eq!(east.position, [4.0, 1.5, 1.5]);
+    assert_eq!(found(&east), Some((7, [4, 1, 1], Side::West)));
+    let west = ray([7.5, 1.5, 1.5], [-8.0, 0.0, 0.0]);
+    assert_eq!(west.position, [6.0, 1.5, 1.5]);
+    assert_eq!(found(&west), Some((8, [5, 1, 1], Side::East)));
+    let down = ray([4.25, 4.0, 1.5], [0.25, -4.0, 0.0]);
+    assert_eq!(down.position, [4.375, 2.0, 1.5]);
+    assert_eq!(found(&down), Some((7, [4, 1, 1], Side::Top)));
+    let up = ray([4.5, -2.0, 1.5], [0.0, 3.5, 0.0]);
+    assert_eq!(found(&up), Some((7, [4, 1, 1], Side::Bottom)));
+    let north = ray([4.5, 1.5, 3.5], [0.0, 0.0, -3.0]);
+    assert_eq!(found(&north), Some((7, [4, 1, 1], Side::South)));
+    let south = ray([4.5, 1.5, -1.5], [0.0, 0.0, 3.0]);
+    assert_eq!(found(&south), Some((7, [4, 1, 1], Side::North)));
+
+    // The end of the ray counts, and what is past it doesn't.
+    assert!(ray([0.5, 1.5, 1.5], [3.5, 0.0, 0.0]).hit.is_some());
+    let short = ray([0.5, 1.5, 1.5], [3.4, 0.0, 0.0]);
+    assert_eq!(found(&short), None);
+    assert!((short.position[0] - 3.9).abs() < 1e-9);
+    // A ray that starts on a side goes in or away, and one inside of a block has no way.
+    assert!(ray([4.0, 1.5, 1.5], [1.0, 0.0, 0.0]).hit.is_some());
+    assert!(ray([4.0, 1.5, 1.5], [-1.0, 0.0, 0.0]).hit.is_none());
+    let inside = ray([4.5, 1.5, 1.5], [0.0; 3]);
+    assert_eq!(inside.position, [4.5, 1.5, 1.5]);
+    let hit = inside.hit.unwrap();
+    assert_eq!((hit.cell, hit.side), ([4, 1, 1], None));
+}
+
+#[test]
+fn a_ray_finds_the_same_as_many_small_steps() {
+    let mut data = chunks();
+    let mut seed = 7_u32;
+    let mut luck = |sides: u32| {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (seed >> 16) % sides
+    };
+    for (_, bytes) in &mut data {
+        for block in bytes.as_chunks_mut::<2>().0 {
+            *block = u16::from(luck(40) == 0).to_le_bytes();
+        }
+    }
+    let world = PackedWorld::new(data.iter().map(|(key, bytes)| (*key, bytes.as_slice()))).unwrap();
+    let full = |cell: [i32; 3]| {
+        let key = cell.map(|v| v.div_euclid(16));
+        let [x, y, z] = cell.map(|v| v.rem_euclid(16) as usize);
+        let (_, bytes) = data.iter().find(|(at, _)| *at == key).unwrap();
+        crate::read_block(bytes, x, y, z).unwrap() != 0
+    };
+    for _ in 0..100 {
+        let mut some = |size: f64| [0; 3].map(|_| (f64::from(luck(1000)) / 500.0 - 1.0) * size);
+        let (from, by) = (some(7.0), some(8.0));
+        let ray = world.ray(from, by).unwrap();
+        let first = (0..=20_000).find_map(|step| {
+            let point: [f64; 3] =
+                std::array::from_fn(|i| from[i] + by[i] * f64::from(step) / 20_000.0);
+            let cell = point.map(|v| v.floor() as i32);
+            full(cell).then_some((point, cell))
+        });
+        match (first, ray.hit) {
+            // Small steps can miss a corner that the ray cuts.
+            (None, hit) => assert!(hit.is_none_or(|_| corner(ray.position))),
+            (Some((point, cell)), Some(hit)) => {
+                let off = (0..3).map(|i| (point[i] - ray.position[i]).abs());
+                assert!(cell == hit.cell && off.fold(0.0, f64::max) < 1e-3 || corner(ray.position));
+            }
+            (Some((point, _)), None) => panic!("missed a block at {point:?}"),
+        }
+    }
+}
+
+/// Whether a point is right at an edge between cells.
+fn corner(point: [f64; 3]) -> bool {
+    let near = point.iter().filter(|v| (**v - v.round()).abs() < 2e-3);
+    near.count() > 1
+}
+
+#[test]
+fn a_ray_says_when_terrain_on_its_way_is_missing() {
+    let mut data = chunks();
+    let chunk = data.iter_mut().find(|(key, _)| *key == [0, 0, 0]).unwrap();
+    chunk.1 = crate::write_block(&chunk.1, 14, 1, 1, 1).unwrap();
+    let world = PackedWorld::new(data.iter().map(|(key, bytes)| (*key, bytes.as_slice()))).unwrap();
+    // A block in front of the missing terrain is still a hit.
+    let hit = world.ray([12.5, 1.5, 1.5], [8.0, 0.0, 0.0]).unwrap();
+    assert!(!hit.unavailable && hit.hit.is_some());
+    let missing = world.ray([12.5, 2.5, 1.5], [8.0, 0.0, 0.0]).unwrap();
+    assert!(missing.unavailable && missing.hit.is_none());
+    assert_eq!(missing.position, [16.0, 2.5, 1.5]);
+    assert!(world.ray([0.5; 3], [8.1, 0.0, 0.0]).is_err());
+    assert!(world.ray([f64::NAN, 0.0, 0.0], [1.0; 3]).is_err());
+
+    let air = vec![0; crate::BYTE_COUNT];
+    let keys = [[62_499, 0, 0], [62_500, 0, 0]];
+    let world = PackedWorld::new(keys.iter().map(|key| (*key, air.as_slice()))).unwrap();
+    let end = world.ray([999_999.5, 2.5, 0.5], [2.0, 0.0, 0.0]).unwrap();
+    assert!(end.unavailable && end.hit.is_none());
+    assert_eq!(end.position[0], 1_000_000.0);
+}

@@ -38,6 +38,84 @@ pub struct Sweep {
     pub unavailable: bool,
 }
 
+/// The block that a ray met.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hit {
+    pub block: u16,
+    pub cell: [i32; 3],
+    /// Empty when the ray started inside of the block.
+    pub side: Option<Side>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ray {
+    /// Where the ray ended: at the block it met, at missing terrain or where it was going.
+    pub position: [f64; 3],
+    pub hit: Option<Hit>,
+    pub unavailable: bool,
+}
+
+/// Follows a straight line from cell to cell until `solid` names a block. It answers 0 where the
+/// line can go on, and nothing where terrain is missing.
+pub fn ray(from: [f64; 3], by: [f64; 3], solid: impl Fn([i32; 3]) -> Option<u16>) -> Ray {
+    let mut ray = Ray {
+        position: from,
+        hit: None,
+        unavailable: from.iter().any(|v| v.abs() > LIMIT),
+    };
+    if ray.unavailable {
+        return ray;
+    }
+    // A line that starts on a side belongs to the cell it goes into.
+    let on_side = from.map(|v| v.fract() == 0.0);
+    let mut cell: [i32; 3] =
+        std::array::from_fn(|i| from[i].floor() as i32 - i32::from(on_side[i] && by[i] < 0.0));
+    let mut side = (0..3)
+        .find(|i| on_side[*i] && by[*i] != 0.0)
+        .map(|i| near_side(i, by[i] > 0.0));
+    loop {
+        let inside = cell
+            .iter()
+            .all(|v| (-LIMIT..LIMIT).contains(&f64::from(*v)));
+        match solid(cell).filter(|_| inside) {
+            None => {
+                ray.unavailable = true;
+                return ray;
+            }
+            Some(0) => {}
+            Some(block) => {
+                ray.hit = Some(Hit { block, cell, side });
+                return ray;
+            }
+        }
+        let edge = |i: usize| f64::from(cell[i] + i32::from(by[i] > 0.0));
+        let next = (0..3)
+            .filter(|i| by[*i] != 0.0)
+            .map(|i| (i, (edge(i) - from[i]) / by[i]))
+            .min_by(|a, b| a.1.total_cmp(&b.1));
+        let Some((axis, along)) = next.filter(|(_, along)| *along <= 1.0) else {
+            ray.position = std::array::from_fn(|i| from[i] + by[i]);
+            return ray;
+        };
+        ray.position = std::array::from_fn(|i| from[i] + by[i] * along);
+        ray.position[axis] = edge(axis);
+        cell[axis] += if by[axis] > 0.0 { 1 } else { -1 };
+        side = Some(near_side(axis, by[axis] > 0.0));
+    }
+}
+
+/// The side of a block that something meets when it moves along an axis.
+fn near_side(axis: usize, forward: bool) -> Side {
+    match (axis, forward) {
+        (0, true) => Side::West,
+        (0, false) => Side::East,
+        (1, true) => Side::Bottom,
+        (1, false) => Side::Top,
+        (_, true) => Side::North,
+        (_, false) => Side::South,
+    }
+}
+
 impl<'a> PackedWorld<'a> {
     pub fn new(chunks: impl Iterator<Item = ([i32; 3], &'a [u8])>) -> Result<Self, &'static str> {
         let mut world = Self {
@@ -72,6 +150,16 @@ impl<'a> PackedWorld<'a> {
         } else {
             id
         })
+    }
+
+    /// Looks along a line of at most 8 blocks per axis. It passes what bodies pass.
+    pub fn ray(&self, from: [f64; 3], by: [f64; 3]) -> Result<Ray, &'static str> {
+        if !from.iter().all(|v| v.is_finite())
+            || !by.iter().all(|v| v.is_finite() && v.abs() <= 8.0)
+        {
+            return Err("invalid collision query");
+        }
+        Ok(ray(from, by, |cell| self.solid(cell)))
     }
 
     /// Query packed voxels only: this does not select gameplay actions or advance time.
@@ -189,14 +277,7 @@ fn touch(
     axis: usize,
     forward: bool,
 ) -> Option<Touch> {
-    let side = match (axis, forward) {
-        (0, true) => Side::West,
-        (0, false) => Side::East,
-        (1, true) => Side::Bottom,
-        (1, false) => Side::Top,
-        (_, true) => Side::North,
-        (_, false) => Side::South,
-    };
+    let side = near_side(axis, forward);
     let mut best: Option<Touch> = None;
     for (cell, block) in cells {
         let near = f64::from(cell[axis]);

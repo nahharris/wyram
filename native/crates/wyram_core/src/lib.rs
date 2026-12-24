@@ -1,7 +1,7 @@
 pub mod batch;
 pub mod collision;
 pub mod worldgen;
-pub use collision::{PackedWorld, Side, Touch};
+pub use collision::{Hit, PackedWorld, Ray, Side, Touch, ray};
 
 pub const CHUNK_SIDE: usize = 16;
 pub const BLOCK_COUNT: usize = CHUNK_SIDE * CHUNK_SIDE * CHUNK_SIDE;
