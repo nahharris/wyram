@@ -120,29 +120,47 @@ impl Instance<'_> {
             _ => 0,
         }
     }
-    /// Shards that lean out from one place, the tallest in the middle.
+    /// Slender shards that lean out from one place, the tallest in the middle.
     fn cluster(&self, [x, y, z]: [i32; 3]) -> u16 {
-        const SHARDS: i32 = 6;
+        // Where the tips of the others point, spread around the middle.
+        const TIPS: [[f64; 2]; 5] = [
+            [1.0, 0.15],
+            [0.35, 0.95],
+            [-0.8, 0.6],
+            [-0.75, -0.65],
+            [0.4, -0.9],
+        ];
         let f = self.feature;
         let [ax, ay, az] = self.anchor;
         let hash = noise::hash(f.salt ^ 0x5348_4152_44, ax, ay, az);
-        let shard = |i: i32| {
-            let share = |what| noise::unit(noise::hash(hash, i, what, 0));
-            let first = i == 0;
-            let long = if first { 1.0 } else { 0.3 + 0.5 * share(1) };
-            let up = (f64::from(y) + 0.5) / (f64::from(f.height) * long);
-            let wide = f64::from(f.radius) * if first { 0.3 } else { 0.14 + 0.1 * share(2) };
-            let wide = wide.max(0.75) * ((1.0 - up) * 3.5).min(1.0);
-            let lean = (f64::from(f.radius) - 1.0) * if first { 0.4 } else { 1.0 };
-            let middle = |what| (share(what) * 2.0 - 1.0) * lean * up;
-            let (dx, dz) = (
-                (f64::from(x) - middle(3)).abs(),
-                (f64::from(z) - middle(4)).abs(),
-            );
-            let inside = up <= 1.0 && dx.max(dz) + dx.min(dz) * 0.4 <= wide;
-            inside.then_some(if up > 0.6 { f.accent } else { f.block })
+        let turned = |side: i32, v: f64| if hash >> side & 1 == 0 { v } else { -v };
+        let (radius, height) = (f64::from(f.radius), f64::from(f.height));
+        let shard = |i: usize| {
+            let share = |what| noise::unit(noise::hash(hash, i as i32, what, 0));
+            let (tip, long, wide) = match i.checked_sub(1) {
+                None => ([0.5 - share(1), 0.5 - share(2)], 1.0, 0.26),
+                Some(i) => (TIPS[i], 0.35 + 0.4 * share(1), 0.13 + 0.09 * share(2)),
+            };
+            let long = height * long;
+            // Leaning further or thinner than this, a shard would break into pieces.
+            let lean = (radius - 1.0).min(long * 0.5);
+            let tip = [turned(0, tip[0]) * lean, turned(1, tip[1]) * lean];
+            let within = |rise: f64| {
+                let up = (f64::from(y) + rise) / long;
+                let wide = (radius * wide * ((1.0 - up) * 2.0).min(1.0)).max(0.8);
+                let dx = (f64::from(x) - tip[0] * up).abs();
+                let dz = (f64::from(z) - tip[1] * up).abs();
+                up <= 1.0 && dx.max(dz) + dx.min(dz) * 0.4 <= wide
+            };
+            // All that it passes on its way through this layer.
+            let inside = [0.0, 0.5, 1.0].into_iter().any(within);
+            inside.then_some(if f64::from(y) > long * 0.6 {
+                f.accent
+            } else {
+                f.block
+            })
         };
-        (0..SHARDS).find_map(shard).unwrap_or(0)
+        (0..=TIPS.len()).find_map(shard).unwrap_or(0)
     }
 }
 pub fn instances<'a>(

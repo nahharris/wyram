@@ -17,7 +17,7 @@ pub const KELP: u16 = 25;
 pub const CRYSTAL: u16 = 26;
 
 /// `stream` keeps features of the same kind apart.
-fn feature(kind: u8, stream: u64, support_depth: i32) -> Feature {
+pub fn feature(kind: u8, stream: u64, support_depth: i32) -> Feature {
     Feature {
         kind,
         block: 5,
@@ -195,18 +195,26 @@ pub fn caverns() -> Settings {
 
 fn caverns_in(settings: Settings) -> Settings {
     with(settings, Realm::Underworld, |b| {
-        let crystal = |stream, hangs| Feature {
+        // As in the crystal dark of the game, where large ones could stand in the way.
+        let crystal = |stream, kind, [spacing, radius, height]: [i32; 3], density, hangs| Feature {
             block: CRYSTAL,
             accent: CRYSTAL,
-            spacing: 16,
-            radius: 3,
-            height: 9,
+            spacing,
+            density,
+            radius,
+            height,
             hangs,
-            ..feature(2, stream, 0)
+            ..feature(kind, stream, 0)
         };
         b.rock = DEEP_ROCK;
         b.rooms = Some(rooms());
-        b.features = vec![crystal(0, false), crystal(1, true)];
+        b.features = vec![
+            crystal(0, 3, [40, 7, 21], 0.7, false),
+            crystal(1, 3, [40, 5, 15], 0.6, true),
+            crystal(2, 3, [18, 3, 8], 0.65, false),
+            crystal(13, 2, [24, 3, 12], 0.6, false),
+            crystal(14, 2, [20, 3, 16], 0.7, true),
+        ];
         b.cover = vec![cover(false, 0.55, 1), cover(true, 0.5, 2)];
     })
 }

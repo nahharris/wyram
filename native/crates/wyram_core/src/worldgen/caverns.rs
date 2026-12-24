@@ -29,11 +29,11 @@ const STEEPEST: f64 = 0.8;
 const RAMP: [f64; 2] = [5.0, 8.0];
 /// A ramp is level for this many blocks at both ends, where it meets the way to a room.
 const LEVEL_ENDS: f64 = 7.0;
-/// Entrances are open to the sky down to about this depth.
-const SKY: f64 = 72.0;
-/// How steep the walls of a chasm are.
-const WALL: f64 = 2.2;
-/// How far a chasm reaches beyond the line of its ramp.
+/// Entrances are open to the sky down to about these depths, the least and the most.
+const SKY: [f64; 2] = [32.0, 72.0];
+/// How steep the walls of a chasm are, from wide bowls to narrow clefts.
+const WALL: [f64; 2] = [2.2, 5.0];
+/// How far the widest chasm reaches beyond the line of its ramp.
 const CHASM: f64 = 52.0;
 /// The ground stays closed this close to the sea or lower.
 const SHORE: i32 = 3;
@@ -59,6 +59,13 @@ pub struct Room {
     pub group: [i32; 2],
     /// Where a way from the ground to this room begins.
     pub entrance: Option<[i32; 3]>,
+}
+
+/// How deep a chasm is open to the sky, and how steep its walls are.
+#[derive(Clone, Copy)]
+struct Chasm {
+    depth: f64,
+    wall: f64,
 }
 
 enum Kind {
@@ -89,7 +96,8 @@ enum Kind {
         /// The angles between which this part lies, and where the ramp stops rising.
         angles: [f64; 2],
         end: f64,
-        sky: bool,
+        /// Ways from the ground are open to the sky at first.
+        chasm: Option<Chasm>,
     },
 }
 
@@ -213,13 +221,16 @@ impl Part {
                 base,
                 rise,
                 angles,
-                sky,
+                chasm,
                 ..
             } => {
-                let reach = ring + if *sky { CHASM } else { RAMP[0] + 4.0 };
+                let (aside, above) = match chasm {
+                    Some(_) => (CHASM, SKY[1] * 2.0),
+                    None => (RAMP[0] + 4.0, RAMP[1]),
+                };
                 let bottom = base + rise * angles[0] - LEVEL_ENDS;
-                let top = base + rise * angles[1] + if *sky { SKY * 2.0 } else { RAMP[1] };
-                around(*middle, reach, bottom, top)
+                let top = base + rise * angles[1] + above;
+                around(*middle, ring + aside, bottom, top)
             }
         };
         Self { kind, low, high }
@@ -284,12 +295,12 @@ impl Part {
                 rise,
                 angles,
                 end,
-                sky,
+                chasm,
             } => {
                 let offset = [place[0] - middle[0], place[1] - middle[1]];
                 let wobble = (flat_noise(g, 48.0, 1, 7, at) - 0.5) * 6.0;
                 let side = (apart(place, middle) - ring + wobble).abs();
-                if side >= if sky { CHASM } else { RAMP[0] } {
+                if side >= if chasm.is_some() { CHASM } else { RAMP[0] } {
                     return None;
                 }
                 let turned = angles[0] + winding.angle(offset);
@@ -298,16 +309,16 @@ impl Part {
                 }
                 let level = LEVEL_ENDS / ring;
                 let floor = base + rise * (turned.min(end) - level).max(0.0);
-                if !sky {
+                let Some(chasm) = chasm else {
                     let arch = (1.0 - (side / RAMP[0]).powi(2)).sqrt();
                     return below_roof([floor, floor + RAMP[1] * (0.5 + 0.5 * arch)], column);
-                }
+                };
                 let shore = g.settings.sea_level + SHORE;
                 let ragged = flat_noise(g, 24.0, 3, 9, at) - 0.5;
                 let depth = f64::from(column.height) - floor;
-                if column.height >= shore && depth < SKY + ragged * 40.0 {
+                if column.height >= shore && depth < chasm.depth + ragged * 40.0 {
                     // The walls stand back in steps.
-                    let wall = (side - RAMP[0] + ragged * 6.0).max(0.0) * WALL;
+                    let wall = (side - RAMP[0] + ragged * 6.0).max(0.0) * chasm.wall;
                     let wall = if side < RAMP[0] { 0.0 } else { wall };
                     let low = (floor + wall).round() as i32;
                     return (low <= column.height).then_some([low, column.height]);
@@ -618,6 +629,13 @@ impl<'a> Plan<'a> {
                     && let Some(entrance) = self.entrance(site, &room)
                 {
                     push(spoke(entrance.winding.start(), base));
+                    let share = |what, [least, most]: [f64; 2]| {
+                        least + (most - least) * self.chance(site.hash, what, 0)
+                    };
+                    let chasm = Chasm {
+                        depth: share(20, SKY),
+                        wall: share(21, WALL),
+                    };
                     for turn in 0..=(entrance.end / TAU) as i32 {
                         let from = f64::from(turn) * TAU;
                         push(Kind::Ramp {
@@ -628,7 +646,7 @@ impl<'a> Plan<'a> {
                             rise: SLOPE * ring,
                             angles: [from, entrance.end.min(from + TAU)],
                             end: entrance.end,
-                            sky: true,
+                            chasm: Some(chasm),
                         });
                     }
                 }
@@ -658,7 +676,7 @@ impl<'a> Plan<'a> {
                     rise,
                     angles: [0.0, end],
                     end: end - LEVEL_ENDS / ring,
-                    sky: false,
+                    chasm: None,
                 });
             }
         }

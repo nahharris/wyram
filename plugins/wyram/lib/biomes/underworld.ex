@@ -38,7 +38,7 @@ defmodule Wyram.Biomes.Underworld do
           kind: :cluster,
           block: Blocks.BlueCrystal,
           accent: Blocks.BlueCrystal,
-          spacing: 48,
+          spacing: 40,
           density: 0.7,
           radius: 7,
           height: 21,
@@ -60,10 +60,10 @@ defmodule Wyram.Biomes.Underworld do
           kind: :cluster,
           block: Blocks.BlueCrystal,
           accent: Blocks.BlueCrystal,
-          spacing: 20,
-          density: 0.45,
+          spacing: 18,
+          density: 0.65,
           radius: 3,
-          height: 6,
+          height: 8,
           salt: 303
         },
         # stone that dripped for ages

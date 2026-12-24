@@ -337,6 +337,62 @@ fn floors_and_ceilings_are_covered_and_crystals_stand_and_hang() {
 }
 
 #[test]
+fn no_shard_of_a_crystal_floats_in_the_air() {
+    let mut settings = caverns();
+    let clusters = [(7, 21, false), (5, 15, true), (3, 6, false), (10, 9, true)];
+    let clusters = clusters.into_iter().zip(1..);
+    settings.biomes[2].features = clusters
+        .map(
+            |((radius, height, hangs), stream)| wyram_core::worldgen::Feature {
+                kind: 3,
+                block: CRYSTAL,
+                accent: CRYSTAL,
+                spacing: 24,
+                density: 0.8,
+                radius,
+                height,
+                hangs,
+                ..worlds::feature(2, stream, 0)
+            },
+        )
+        .collect();
+    let g = Generator::new(2026, settings).unwrap();
+    let mut blocks = Blocks::new(&g);
+    let mut clusters = 0;
+    for room in all_rooms(&g, 500).into_iter().take(12) {
+        let [mx, my, mz] = room.place;
+        let inside = |[x, y, z]: [i32; 3]| {
+            (x - mx).abs() < 40 && (z - mz).abs() < 40 && (-8..68).contains(&(y - my))
+        };
+        let mut seen = HashSet::new();
+        for (x, z) in (-39..40).flat_map(|x| (-39..40).map(move |z| (mx + x, mz + z))) {
+            for y in my - 7..my + 67 {
+                if blocks.at([x, y, z]) != CRYSTAL || !seen.insert([x, y, z]) {
+                    continue;
+                }
+                let (mut held, mut next) = (false, vec![[x, y, z]]);
+                while let Some([x, y, z]) = next.pop() {
+                    let sides = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+                    for side in sides.into_iter().flat_map(|s| [s, s.map(|v: i32| -v)]) {
+                        let place = [x + side[0], y + side[1], z + side[2]];
+                        // What reaches out of the box may be held there.
+                        match inside(place).then(|| blocks.at(place)) {
+                            Some(0) => {}
+                            Some(CRYSTAL) if seen.insert(place) => next.push(place),
+                            Some(CRYSTAL) => {}
+                            _ => held = true,
+                        }
+                    }
+                }
+                clusters += 1;
+                assert!(held, "a piece floats at {x} {y} {z}");
+            }
+        }
+    }
+    assert!(clusters > 50, "{clusters}");
+}
+
+#[test]
 fn rooms_that_do_not_fit_are_refused() {
     let refused = |change: fn(&mut wyram_core::worldgen::Settings)| {
         let mut settings = caverns();

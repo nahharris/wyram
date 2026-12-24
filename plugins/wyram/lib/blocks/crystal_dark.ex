@@ -135,51 +135,62 @@ defmodule Wyram.Blocks.CrystalDark do
                    .......oo.......
                    """
                  },
+                 # It glows, so it is drawn darker than it looks.
                  texture: %Texture{
+                   upright: true,
                    palette: %{
-                     a: {42, 104, 222},
-                     b: {66, 140, 244},
-                     c: {112, 184, 255},
-                     d: {28, 74, 184},
-                     w: {206, 236, 255}
+                     a: {26, 84, 204},
+                     b: {50, 124, 236},
+                     c: {138, 200, 255},
+                     d: {17, 58, 160}
                    },
+                   # Long facets that run on from block to block, with a bright edge.
                    side: [
-                     # Wide facets with a bright edge between them.
                      {6,
                       """
-                      bbbcwbaa
-                      bbcwbaaa
-                      bcwbaaad
-                      cwbbaaad
-                      wbbbaadd
-                      bbbaaadb
-                      bbaaadbb
-                      baaadbbc
+                      dbbbcaaa
+                      dbbbcaaa
+                      dbbbcaaa
+                      dbbbcaaa
+                      dbbbcaaa
+                      dbbbcaaa
+                      dbbbcaaa
+                      dbbbcaaa
                       """},
-                     {5,
+                     # The edge gives way to a flaw inside.
+                     {3,
                       """
-                      aaadbbbb
-                      aadbbbbc
-                      aadbbbcw
-                      adbbbcwb
-                      ddbbcwbb
-                      dbbbwbba
-                      bbbcbbaa
-                      bbbcbaaa
+                      dbbbcaaa
+                      dbbbcaaa
+                      dbbcbaaa
+                      dbbcbaad
+                      dbbcbada
+                      dbbbcaaa
+                      dbbbcaaa
+                      dbbbcaaa
                       """},
-                     # A flaw deep inside.
                      {2,
                       """
-                      bbbbcwba
-                      bbabcwba
-                      babdcwba
-                      abdacbaa
-                      bddacbaa
-                      bbaabbad
-                      bbbabaad
-                      cbbbbaad
+                      dbbbcaaa
+                      dbabcaaa
+                      dabbcaaa
+                      dbbbcaca
+                      dbbbccaa
+                      dbbbcaaa
+                      dbbbcaaa
+                      dbbbcaaa
                       """}
-                   ]
+                   ],
+                   top: """
+                   aaabbbbb
+                   aaacbbbb
+                   aacbbbbb
+                   acbbbbbd
+                   cbbbbbda
+                   bbbbbdaa
+                   bbbbdaaa
+                   bbbbaaaa
+                   """
                  }
                },
                override: true
@@ -234,7 +245,7 @@ defmodule Wyram.Blocks.CrystalDark do
                      w: {196, 230, 255}
                    },
                    side: [
-                     {5,
+                     {2,
                       """
                       aacaaaab
                       acaagaab
@@ -245,7 +256,7 @@ defmodule Wyram.Blocks.CrystalDark do
                       baacaaca
                       aaaabaaa
                       """},
-                     {4,
+                     {3,
                       """
                       abaaaaca
                       baagacaa
@@ -267,7 +278,7 @@ defmodule Wyram.Blocks.CrystalDark do
                       bbaagwqa
                       baaaagaa
                       """},
-                     {3,
+                     {7,
                       """
                       aaaaacab
                       abaacaaa
