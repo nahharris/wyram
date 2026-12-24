@@ -2,6 +2,14 @@ defmodule Wyram.Engine.Native do
   @moduledoc "Packed voxel operations implemented in Rust."
   use Rustler, otp_app: :wyram_engine, crate: :wyram_nif
 
+  # On Windows, Rustler watches only the library's own crate. Without this, the game would
+  # quietly keep an old library after a change in another crate that it is made of.
+  @external_resource "../../native/Cargo.lock"
+  @external_resource "../../native/crates/wyram_core/Cargo.toml"
+  for source <- Path.wildcard("../../native/crates/wyram_core/src/**/*.rs") do
+    @external_resource source
+  end
+
   @spec generate_chunk(
           non_neg_integer(),
           integer(),

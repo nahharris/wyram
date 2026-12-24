@@ -409,6 +409,9 @@ impl Renderer {
 }
 
 #[cfg(test)]
+#[path = "height_tests.rs"]
+mod height_tests;
+#[cfg(test)]
 #[path = "draw_tests.rs"]
 mod tests;
 #[cfg(test)]
