@@ -12,7 +12,13 @@ defmodule Wyram.Plugin.ContentCompiler do
 
   def compile(plugin, declarations, catalog, dependencies) do
     with :ok <- unique(declarations), :ok <- validate_members(declarations, plugin) do
-      state = %{plugin: plugin, index: index(catalog, dependencies), compiled: %{}, authored: %{}}
+      state = %{
+        plugin: plugin,
+        index: index(catalog, dependencies),
+        ability_modules: ability_modules(plugin, dependencies),
+        compiled: %{},
+        authored: %{}
+      }
 
       authored =
         Map.new(declarations, &{Atom.to_string(&1.module), Map.put(&1, :plugin_id, plugin.id)})
@@ -232,7 +238,9 @@ defmodule Wyram.Plugin.ContentCompiler do
     Enum.reduce(values, {[], state, []}, fn
       %StructLiteral{module: module, fields: fields}, {values, state, refs} ->
         {fields, state, more} = materialize(fields, state, active, source)
-        {values ++ [Ability.new!(module, fields)], state, refs ++ more}
+        ability = Ability.new!(module, fields)
+        check_ability_owner!(module, state, source)
+        {values ++ [ability], state, refs ++ more}
 
       other, _acc ->
         raise ArgumentError, "#{inspect(other)} is not an ability"
@@ -249,6 +257,23 @@ defmodule Wyram.Plugin.ContentCompiler do
          )
 
   defp field(_key, value, state, active, source), do: materialize(value, state, active, source)
+
+  # An installed plugin only gets the modules of itself and its direct dependencies.
+  defp ability_modules(plugin, dependencies) do
+    theirs = Enum.flat_map(dependencies, fn {_id, %{plugin: interface}} -> interface.modules end)
+    MapSet.new(plugin.modules ++ theirs, &module_name/1)
+  end
+
+  defp check_ability_owner!(module, state, source) do
+    unless match?(["Wyram", "Ability" | _], Module.split(module)) or
+             MapSet.member?(state.ability_modules, module_name(module)),
+           do:
+             fail(
+               :undeclared_content_dependency,
+               "ability #{inspect(module)} must belong to this plugin or a direct plugin dependency",
+               source
+             )
+  end
 
   defp expected_kind(key, _source) when key in @block_fields, do: :block
   defp expected_kind(:model, _source), do: :model
