@@ -13,7 +13,9 @@ go = %{look | forward: 1.0}
 up = %{go | jump: true}
 away = %{look | yaw: :math.pi()}
 right = %{look | right: 1.0}
-ground = [[-4, -1, -4], [4, 0, 4]]
+ground = [[-16, -1, -16], [16, 0, 16]]
+run = %{go | running: true}
+strafe = %{right | running: true}
 wall = fn height -> [ground, [[-4, 0, -4], [4, height, 0]]] end
 # The first steps end where the character hangs from the edge.
 hang = [{%{look | jump: true}, 4}, {look, 36}]
@@ -29,7 +31,19 @@ moves = [
   {"hang-over-2", wall.(2), [{go, 4}], [{%{up | running: true}, 26}]},
   {"hang-over-3", wall.(3), [{go, 4}], [{%{up | running: true}, 34}]},
   {"hang-leap", wall.(2), hang ++ [{away, 10}], [{%{away | jump: true}, 20}]},
-  {"hang-drop", wall.(2), hang, [{%{look | sneaking: true}, 20}]}
+  {"hang-drop", wall.(2), hang, [{%{look | sneaking: true}, 20}]},
+  {"side-start", [ground], [{look, 2}], [{right, 16}]},
+  {"side-turn", [ground], [{right, 20}], [{%{right | right: -1.0}, 20}]},
+  {"side-run-stop", [ground], [{strafe, 30}], [{look, 20}]},
+  {"run-turn", [ground], [{run, 30}], [{strafe, 24}]},
+  {"run-jump", [ground], [{run, 30}], [{%{run | jump: true}, 12}, {run, 34}]},
+  {"hop", [ground], [{look, 2}], [{%{look | jump: true}, 3}, {look, 32}]},
+  {"run-slide", [ground], [{run, 45}], [{%{run | sneaking: true}, 40}]},
+  {"run-roll", [ground], [{run, 30}], [{%{run | rolling: true}, 26}]},
+  {"sneak-crawl", [ground], [{%{go | sneaking: true}, 20}], [{%{go | crawling: true}, 24}]},
+  {"wall-slide", wall.(6), [{%{go | jump: true}, 28}], [{%{go | sneaking: true}, 24}]},
+  {"wall-slide-side", wall.(6), [{%{right | yaw: -1.57, jump: true}, 28}],
+   [{%{right | yaw: -1.57, sneaking: true}, 24}]}
 ]
 
 terrain = fn boxes ->
