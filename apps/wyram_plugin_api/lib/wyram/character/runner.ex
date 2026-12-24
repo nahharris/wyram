@@ -45,8 +45,13 @@ defmodule Wyram.Character.Runner do
   # and the answers into what update/3 and arrive/5 take.
   def queries(creature, input), do: ask(creature, turn(creature, input), :queries)
 
-  def arrival_queries(creature, input, arrival),
-    do: ask(creature, %{turn(creature, input) | arrival: arrival}, :arrival_queries)
+  # Whoever is asked here looks at the arrival in arrive/5. So the action lasts until then, also if
+  # its owner fails.
+  def arrival_queries(creature, input, arrival) do
+    turn = %{turn(creature, input) | arrival: arrival}
+    {next, queries, asked} = ask(creature, turn, :arrival_queries)
+    {%{next | action: creature.action}, queries, asked}
+  end
 
   defp ask(creature, turn, phase) do
     {creature, _, {queries, asked}} =
@@ -132,13 +137,15 @@ defmodule Wyram.Character.Runner do
 
     # Nobody else moved the creature while its action was in progress. If the owner failed, the
     # others do so after all.
-    if creature.action != nil and next.action == nil and failed?(next, creature.action.owner),
+    if owner_failed?(next, creature.action),
       do: propose(next, input, motion),
       else: {tick(next), turn.motion}
   end
 
-  defp failed?(creature, ability),
-    do: Enum.any?(creature.abilities, &(&1.ability == ability and &1.failed))
+  defp owner_failed?(_creature, nil), do: false
+
+  defp owner_failed?(creature, action),
+    do: Enum.any?(creature.abilities, &(&1.ability == action.owner and &1.failed))
 
   defp tick(%{action: nil} = creature), do: creature
 
@@ -155,12 +162,12 @@ defmodule Wyram.Character.Runner do
   def arrives?(creature, contact),
     do: not contact.unavailable and Enum.any?(creature.abilities, &is_map_key(&1.calls, :arrive))
 
-  # Says whether the abilities keep the arrival. If not, the creature needs the new sweep that is
-  # returned with it, or it stays where it was.
-  def arrive(creature, input, arrival, {from, by, radius, height}, answers) do
+  # Says whether the abilities `:keep` the arrival, want to `:stay` where the creature was, or have
+  # to look `:again` after the sweep that is returned.
+  def arrive(creature, input, arrival, {from, by, radius, height} = sweep, answers) do
     turn = %{turn(creature, input) | arrival: arrival}
 
-    {creature, turn, _} =
+    {next, turn, _} =
       run(creature, turn, :arrive, nil, answers, fn turn, next, _ ->
         cond do
           not (allowed?(turn, next) and destination?(next.destination)) -> :invalid
@@ -170,18 +177,22 @@ defmodule Wyram.Character.Runner do
         end
       end)
 
-    case turn.destination do
-      nil ->
-        {:keep, creature}
+    cond do
+      # The others have not seen this place yet.
+      owner_failed?(next, creature.action) ->
+        {:again, %{next | action: nil}, sweep}
 
-      :stay ->
-        {:stay, creature}
+      turn.destination == nil ->
+        {:keep, next}
 
-      place ->
+      turn.destination == :stay ->
+        {:stay, next}
+
+      true ->
         {velocity, by} =
-          Motion.redirect(creature.velocity, by, from, place, arrival, creature.body, @dt)
+          Motion.redirect(next.velocity, by, from, turn.destination, arrival, next.body, @dt)
 
-        {:redirect, %{creature | velocity: velocity}, {from, by, radius, height}}
+        {:again, %{next | velocity: velocity}, {from, by, radius, height}}
     end
   end
 

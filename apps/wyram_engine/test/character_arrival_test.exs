@@ -100,6 +100,27 @@ defmodule Wyram.Engine.CharacterArrivalTest do
     def move(turn), do: Turn.move(turn, velocity: {10.0, 0.0, 0.0})
   end
 
+  # Slides to the right as an action, and fails while it looks at the arrival.
+  defmodule Slip do
+    use Wyram.Ability,
+      settings: [fails_in: {:arrive, {:one_of, [:arrival_queries, :arrive]}}]
+
+    @impl true
+    def update(turn), do: turn |> Turn.start(:slip) |> Turn.posture(:crouch)
+
+    @impl true
+    def move(turn), do: Turn.move(turn, velocity: {5.0, 0.0, 0.0})
+
+    @impl true
+    def arrival_queries(turn),
+      do: if(fails?(turn, :arrival_queries), do: raise("slipped"), else: %{})
+
+    @impl true
+    def arrive(turn), do: if(fails?(turn, :arrive), do: raise("slipped"), else: turn)
+
+    defp fails?(turn, phase), do: turn.settings.fails_in == phase
+  end
+
   defmodule Broken do
     use Wyram.Ability,
       settings: [
@@ -225,6 +246,24 @@ defmodule Wyram.Engine.CharacterArrivalTest do
     end
   end
 
+  test "the others look at the arrival when the owner of the action fails there" do
+    for phase <- [:arrival_queries, :arrive],
+        abilities <- [[%Slip{fails_in: phase}, %Careful{}], [%Careful{}, %Slip{fails_in: phase}]] do
+      edge = %{creature(abilities) | position: {1.25, 0.0, 0.5}}
+
+      log =
+        capture_log(fn ->
+          held = advance(edge, %{Input.idle() | sneaking: true}, ledge())
+          assert held.position == edge.position, inspect(abilities)
+          assert held.grounded
+          assert held.action == nil
+        end)
+
+      assert log =~ "Slip.#{phase}/1"
+      refute log =~ "Careful"
+    end
+  end
+
   test "questions about the arrival are batched, and only for creatures that ask" do
     floor = ground()
 
@@ -300,6 +339,9 @@ defmodule Wyram.Engine.CharacterArrivalTest do
   end
 
   defp ground, do: terrain(fn {_, y, _} -> y < 0 end)
+
+  # Ends at x = 1.
+  defp ledge, do: terrain(fn {x, y, _} -> y == -1 and x < 1 end)
 
   defp terrain(solid) do
     chunks = for x <- -1..0, y <- -1..0, z <- -1..0, do: {{x, y, z}, chunk({x, y, z}, solid)}

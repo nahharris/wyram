@@ -161,7 +161,7 @@ defmodule Wyram.Character.Step do
       {:keep, creature} ->
         {id, creature, input, sweep, contact}
 
-      {:redirect, creature, sweep} when corrections > 0 ->
+      {:again, creature, sweep} when corrections > 0 ->
         {id, creature, input, sweep}
 
       refused ->
