@@ -3,7 +3,7 @@ defmodule Wyram.Engine.PluginCatalogTest do
 
   alias Wyram.Ability.{Jump, Walk}
   alias Wyram.Block.Ref
-  alias Wyram.Character.{Body, Definition, Model, Profile}
+  alias Wyram.Character.{Body, Definition, Model, Pose, Profile}
   alias Wyram.Engine.PluginCatalog
   alias Wyram.Game.Config
   alias Wyram.Plugin.{Declaration, SourceLocation}
@@ -585,6 +585,73 @@ defmodule Wyram.Engine.PluginCatalogTest do
         ] do
       assert {:error, :invalid_content_catalog} =
                PluginCatalog.build([with_content(package, [%{hero | data: data}, model])])
+    end
+  end
+
+  test "poses are registered with the creature that names them, and changed ones are rejected" do
+    package = package("game", [block("game", "grass", {1, 2, 3})], [], game_config("game"))
+    link = &Map.take(&1, [:id, :plugin_id, :kind, :module])
+
+    model = %{
+      id: "game:dwarf",
+      plugin_id: "game",
+      local_id: "dwarf",
+      kind: :model,
+      module: "Elixir.Forest.Models.Dwarf",
+      data: %{Model.fallback() | id: "game:dwarf"},
+      references: []
+    }
+
+    pose = %{
+      model
+      | id: "game:hang",
+        local_id: "hang",
+        kind: :pose,
+        module: "Elixir.Forest.Poses.Hang",
+        data: Pose.new!(%{id: "game:hang", frames: [{0.0, %{left_arm: 170}}]})
+    }
+
+    hero = %{
+      model
+      | id: "game:hero",
+        local_id: "hero",
+        kind: :character,
+        module: "Elixir.Forest.Characters.Hero",
+        data: %Definition{
+          id: "game:hero",
+          model: "game:dwarf",
+          body: %Body{},
+          abilities: [%Walk{}],
+          poses: %{"hang" => "game:hang"}
+        },
+        references: [link.(model), link.(pose)]
+    }
+
+    package = Enum.reduce([model, pose, hero], package, &with_owned_module(&2, &1.module))
+    build = &PluginCatalog.build([with_content(package, &1)])
+    assert {:ok, registry} = build.([hero, model, pose])
+    assert registry.content[{:pose, "game:hang"}] == pose.data
+
+    [frame] = pose.data.frames
+
+    wrong = [
+      %{pose.data | length: 0},
+      %{pose.data | loop: :backwards},
+      %{pose.data | id: "game:other"},
+      %{pose.data | frames: []},
+      %{pose.data | frames: [%{frame | joints: %{"left_arm" => [999, 0, 0]}}]},
+      %{pose.data | frames: [%{frame | joints: %{"tail" => [9, 0, 0]}}]},
+      %{pose.data | frames: [Map.put(frame, :extra, 1)]},
+      Map.put(pose.data, :extra, 1)
+    ]
+
+    for data <- wrong do
+      assert {:error, :invalid_content_catalog} = build.([hero, model, %{pose | data: data}])
+    end
+
+    for poses <- [%{}, %{"hang" => "game:none"}, %{hang: "game:hang"}] do
+      changed = %{hero | data: %{hero.data | poses: poses}}
+      assert {:error, :invalid_content_catalog} = build.([changed, model, pose])
     end
   end
 

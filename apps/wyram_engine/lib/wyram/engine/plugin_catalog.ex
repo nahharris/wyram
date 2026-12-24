@@ -50,6 +50,7 @@ defmodule Wyram.Engine.PluginCatalog do
          player_profile: game.profile,
          character_definitions: game.characters,
          character_models: game.models,
+         character_poses: game.poses,
          package_order: graph.order,
          versions:
            Map.new(packages, fn package ->

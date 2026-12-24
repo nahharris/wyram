@@ -444,7 +444,7 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     assert diagnostic.message =~ "direct plugin dependency"
   end
 
-  test "the guide shows the ability and the creature that the tests use" do
+  test "the guide shows the ability, the creature and the pose that the tests use" do
     root = Path.expand("../../..", __DIR__)
     plugin = Path.join(root, "test/fixtures/plugins/test_creature/lib")
     # The creature stands inside a module there, so indentation differs.
@@ -456,13 +456,12 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
 
     assert guide =~ lines.(File.read!(Path.join(plugin, "cling.ex")))
 
-    [gecko] =
-      Regex.run(
-        ~r/^defcharacter Gecko do.*?^end$/ms,
-        lines.(File.read!(Path.join(plugin, "test_creature.ex")))
-      )
+    creature = lines.(File.read!(Path.join(plugin, "test_creature.ex")))
 
-    assert guide =~ gecko
+    for start <- ["defcharacter Gecko do", "defpose Cling do"] do
+      [listing] = Regex.run(~r/^#{start}.*?^end$/ms, creature)
+      assert guide =~ listing
+    end
   end
 
   test "an ability that asks about terrain must read the answers" do

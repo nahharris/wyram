@@ -37,11 +37,12 @@ defmodule Wyram.Character.Pose do
   - `loop`: nil plays the pose once and holds its end. `:seconds` repeats it over time, `:blocks`
     over the way the creature moves in any direction. `:blocks_forward` and `:blocks_right` count
     only that direction, and run backward when the creature goes the other way.
-  - `length`: how long it takes once, in seconds, or how far the creature moves in it, in blocks.
+  - `length`: how long it takes once, in seconds, or how far the creature moves in it, in blocks at the
+    size of its model.
   - `touching`: where the body is held. `:ground` puts its lowest part on the ground, `:feet` also
     keeps the feet in their place, and `:ceiling` puts its highest part at the top of the space the
-    creature fills. `:nothing` keeps its middle in the middle of that space.
-  - `look`: what follows the look up and down: the `:head`, the whole `:body` or `:none`.
+    creature fills, for a ceiling or for hanging by the hands. `:nothing` keeps its middle in the middle of that space.
+  - `look`: what follows the look up and down, on top of the angles: the `:head`, the whole `:body` or `:none`.
   - `blend`: how long the change into this pose and out of it takes, in seconds.
   """
   @roles [:root, :hips, :torso, :head] ++

@@ -36,9 +36,8 @@ true = Enum.all?(source_models, &(Wyram.Character.Model.validate(&1) == :ok))
 [first, second] = source_models
 true = Wyram.Character.Model.compatible?(first, second)
 File.mkdir_p!(".tools")
-# One model per line, as in the fixture of the client tests.
-lines = Enum.map_join(models, ",\n", &Jason.encode!/1)
-File.write!(".tools/character-models.json", "[\n" <> lines <> "\n]\n")
+poses = PluginManager.character_poses()
+File.write!(".tools/character-models.json", Jason.encode!(%{models: models, poses: poses}))
 
 profile = PluginManager.player_profile()
 true = profile.standing_height == Wyram.Units.blocks(1, 3)
@@ -88,7 +87,7 @@ end
 
 true = Wyram.Character.Profile.validate(profile) == :ok
 
-# The client tests animate these very models. After changing one, copy the new export there.
+# The client tests animate these very models. After changing one, export it as docs/testing.md says.
 fixture = File.read!("native/crates/wyram_client/src/fixtures/dwarves.json")
 true = Jason.decode!(fixture) == Jason.decode!(File.read!(".tools/character-models.json"))
 

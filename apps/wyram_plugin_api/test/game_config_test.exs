@@ -2,7 +2,7 @@ defmodule Wyram.GameConfigTest do
   use ExUnit.Case, async: true
 
   alias Wyram.Block.Ref
-  alias Wyram.Character.{Catalog, Definition, Model, Profile}
+  alias Wyram.Character.{Catalog, Definition, Model, Pose, Profile}
   alias Wyram.Game.Config
   alias Wyram.WorldGen.Biome
   alias Wyram.WorldGen.Config, as: WorldGenConfig
@@ -88,6 +88,20 @@ defmodule Wyram.GameConfigTest do
 
     model = Map.delete(Model.fallback(), :id)
     assert {:error, :invalid_character_catalog} = create(%{palette: palette(), models: [model]})
+  end
+
+  test "poses that a character names must come with the game, each once" do
+    pose = Pose.new!(%{id: "game:hang", frames: [{0.0, %{left_arm: 170}}]})
+    hero = %{Definition.player(Profile.default()) | poses: %{"hang" => "game:hang"}}
+    attrs = %{palette: palette(), characters: [hero], poses: [pose]}
+
+    assert {:ok, config} = create(attrs)
+    assert config.poses == [pose]
+    assert :ok = Config.validate(config)
+
+    for poses <- [[], [pose, pose], [%{pose | length: -1}], [Map.put(pose, :extra, 1)], :hang] do
+      assert {:error, :invalid_character_catalog} = create(%{attrs | poses: poses})
+    end
   end
 
   test "nested model bones and boxes reject unknown fields" do

@@ -28,13 +28,16 @@ defmodule TestCreature.Cling do
   end
 
   # Crawl where the player steers, without gravity. Press against the ceiling, and let the engine
-  # stop the body there.
+  # stop the body there. Show the pose the creature has for this.
   @impl true
   def move(turn) do
     if Turn.acting?(turn) do
       {x, z} = direction(turn.input)
       speed = turn.settings.speed
-      Turn.move(turn, velocity: {x * speed, 1.0, z * speed}, gravity: 0.0, mode: :cling)
+
+      turn
+      |> Turn.move(velocity: {x * speed, 1.0, z * speed}, gravity: 0.0, mode: :cling)
+      |> Turn.pose(:cling)
     else
       turn
     end
