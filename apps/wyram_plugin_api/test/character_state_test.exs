@@ -31,6 +31,9 @@ defmodule Wyram.Character.StateTest do
     assert {:ok, %{hook_request: 3}} = Input.decode(Map.put(packet, "hook_request", 3))
     assert {:error, :invalid_input} = Input.decode(Map.put(packet, "hook_request", -1))
     assert {:error, :invalid_input} = Input.decode(Map.put(packet, "hook_request", true))
+    assert {:ok, %{hook: true}} = Input.decode(Map.put(packet, "hook", true))
+    assert {:ok, %{hook: false}} = Input.decode(Map.delete(packet, "hook"))
+    assert {:error, :invalid_input} = Input.decode(Map.put(packet, "hook", 1))
     assert Input.decode(%{"sequence" => -1}) == {:error, :invalid_input}
 
     assert Input.decode(%{

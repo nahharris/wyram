@@ -185,7 +185,7 @@ defmodule Wyram.Engine.CharacterSwingTerrainTest do
       dive = trace(wet, %{@ahead | pitch: -1.0}, terrain, 100)
       assert feet(List.last(dive)) < -5.0
       assert rope(List.last(dive)).state == :attached
-      [first | _] = trace(wet, %{@ahead | hook_request: 2}, terrain, 5)
+      [first | _] = trace(wet, %{@ahead | hook_request: 2, pitch: 0.0}, terrain, 5)
       assert rope(first).state == :ready
       assert speed(first) > speed(wet) * 0.9
     end

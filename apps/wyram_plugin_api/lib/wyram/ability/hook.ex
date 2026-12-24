@@ -1,10 +1,17 @@
 defmodule Wyram.Ability.Hook do
   @moduledoc """
-  A grappling hook on a rope. A new `hook_request` in the input shoots it, and the next one lets it go.
+  A grappling hook on a rope. A new `hook_request` in the input shoots it.
 
   The hook flies from the eyes along the look, in a straight line at `speed` blocks per second. It
   holds on to the first solid block it meets within `range` blocks of the eyes, unless the block
   refuses hooks; see `Wyram.Capability.Surface`. The rope passes through terrain.
+
+  While a hook is out, in the air or on a block, the next `hook_request` lets it go. It also shoots the
+  next one in the same step if the look meets something that would hold. So one press goes from surface
+  to surface. A creature never has two hooks.
+
+  Holding the key, which `hook` in the input says, for `hold` seconds lets go of whatever is out then.
+  This is only for a press that found a rope on a block. So a long press never drops a first shot.
 
   On the ground the hook does nothing to the creature, which walks, climbs and swims as before. The
   rope follows it up to a length of `range` blocks, measured from the chest. Then it holds the creature
@@ -21,8 +28,8 @@ defmodule Wyram.Ability.Hook do
     `brake` when it goes against it. So holding one direction is enough. Pumping alone never brings a
     creature above `pump_speed` at the lowest point of its rope.
   - Sneaking lets out rope, `let_out` blocks per second up to `range`.
-  - The next `hook_request` lets go, and the creature flies on with its speed. A new press of jump does
-    so too, and adds `kick` blocks per second upward.
+  - The next `hook_request` lets go, and the creature flies on with its speed, also while the next hook
+    is on its way. A new press of jump lets go too, and adds `kick` blocks per second upward.
   - Within `late` seconds after leaving the ground a press of jump is still a jump. Give this the same
     value as the `late` of `Wyram.Ability.Jump`.
   - `turned` is the part of a fall that a rope turns sideways when it gets tight, and `drag` the part
@@ -41,7 +48,7 @@ defmodule Wyram.Ability.Hook do
   It shows `:rope` with these fields:
 
   - `state` is `:ready` without a hook in the air, and then `:flying` or `:attached`.
-  - `range`, while it is ready, is how far a hook would go.
+  - `range` is how far a hook would go.
   - `hook` is where the tip of the hook is, and `way` the direction in which it flew there.
   - `speed`, while it flies, is in blocks per second.
   - `length`, while it is attached, is how much rope the creature has.
@@ -65,15 +72,18 @@ defmodule Wyram.Ability.Hook do
       turned: {0.8, {:number, 0.0, 1.0}},
       drag: {0.15, {:number, 0.0, 10.0}},
       kick: {6.0, {:number, 0.0, 100.0}},
-      late: {0.1, {:number, 0.0, 0.5}}
+      late: {0.1, {:number, 0.0, 0.5}},
+      hold: {0.25, {:number, 0.02, 5.0}}
     ],
     # `rope` is nil, or a map with the `state` and the fields that are shown. An attached one also has
     # the `cell` and the `block` that it holds on to, and says whether its length is `locked`.
-    # `held` tells a new press of jump from a held one, and `press` whose this one is. `air` is how
+    # `holding` is how long the press of the hook's key that found a rope on a block has been held, or
+    # nil. `held` tells a new press of jump from a held one, and `press` whose this one is. `air` is how
     # long the creature has been in the air on its own, and `swings` whether the rope has carried it
     # since. `swing` is what the rope does in this step, as `{rope, swing}`.
     state: %{
       request: 0,
+      holding: nil,
       rope: nil,
       held: false,
       press: nil,
@@ -84,6 +94,8 @@ defmodule Wyram.Ability.Hook do
 
   alias Wyram.Ability.Rope
 
+  # One question about terrain goes this far, in blocks.
+  @piece 8.0
   # How long the pose of a shot takes, in seconds.
   @shot 0.35
   # How long letting go with a kick shows.
@@ -96,25 +108,56 @@ defmodule Wyram.Ability.Hook do
   @moment 1.0e-9
 
   @impl true
-  def queries(turn) do
-    case rope(turn) do
-      nil -> %{}
-      %{state: :attached, cell: cell} -> %{anchor: Query.block(turn, cell)}
-      %{state: :flying} = rope -> %{flight: Query.ray(turn, flight(turn, rope), from: rope.hook)}
+  def queries(%{state: %{rope: rope}, input: input} = turn) do
+    case {presses(turn), rope} do
+      {0, nil} -> %{}
+      {0, %{state: :attached, cell: cell}} -> %{anchor: Query.block(turn, cell)}
+      {0, rope} -> fly(turn, rope)
+      _ when input.cancel_actions -> %{}
+      # A first shot flies whatever is ahead.
+      {1, nil} -> fly(turn, shot(turn))
+      _ -> Map.merge(fly(turn, shot(turn)), aim(turn))
+    end
+  end
+
+  defp fly(turn, rope), do: %{flight: Query.ray(turn, flight(turn, rope), from: rope.hook)}
+
+  # What the look meets within the range. One question goes only so far, so these go on from each other.
+  defp aim(%{settings: %{range: range}} = turn) do
+    way = look(turn.input)
+    pieces = ceil(range / @piece)
+    by = scale(way, range / pieces)
+
+    for piece <- 0..(pieces - 1), into: %{} do
+      from = add(eyes(turn), scale(way, range * piece / pieces))
+      {{:aim, piece}, Query.ray(turn, by, from: from)}
+    end
+  end
+
+  # Whether a hook that is shot now would hold.
+  defp holds?(answers, piece \\ 0) do
+    case answers do
+      %{{:aim, ^piece} => %{unavailable: false, touch: nil}} -> holds?(answers, piece + 1)
+      %{{:aim, ^piece} => %{unavailable: false, touch: touch}} -> touch.hooks
+      _ -> false
     end
   end
 
   @impl true
   def update(%{input: input, state: state} = turn) do
-    turn = if shoots?(turn), do: Turn.pose(turn, :shoot, seconds: @shot), else: turn
+    shoots = shoots?(turn)
+    turn = if shoots, do: Turn.pose(turn, :shoot, seconds: @shot), else: turn
     free = free?(turn)
-    rope = turn |> rope() |> follow(turn) |> measure(turn, free)
+    holding = holding(turn)
+    rope = turn |> rope(shoots) |> follow(turn) |> measure(turn, free)
+    rope = if lets_go?(holding, turn.settings.hold), do: nil, else: rope
     air = if free, do: state.air + turn.dt, else: 0.0
     swings = state.swings and free and match?(%{state: :attached}, rope)
     press = if pressed?(turn), do: press(swings, air, turn.settings.late)
 
     state = %{
       request: max(state.request, input.hook_request),
+      holding: if(rope, do: holding),
       rope: if(press == :release, do: nil, else: rope),
       held: input.jump,
       press: press,
@@ -144,25 +187,56 @@ defmodule Wyram.Ability.Hook do
   defp free?(%{creature: creature, action: action}),
     do: not creature.grounded and not creature.unavailable and action == nil
 
-  # The rope as the presses of this step leave it. Each press shoots or lets go, so of several in one
-  # step only the last one matters.
-  defp rope(%{state: %{rope: rope}} = turn) do
+  # The rope as the presses of this step leave it. Any press ends the old one.
+  defp rope(%{state: %{rope: rope}} = turn, shoots) do
     cond do
       presses(turn) == 0 -> rope
-      shoots?(turn) -> %{state: :flying, hook: eyes(turn), way: look(turn.input)}
+      shoots -> shot(turn)
       true -> nil
     end
   end
 
-  defp shoots?(%{state: %{rope: rope}, input: input, creature: creature} = turn) do
-    presses = presses(turn)
-    out = if rope, do: 1, else: 0
+  defp shot(turn), do: %{state: :flying, hook: eyes(turn), way: look(turn.input)}
 
-    presses > 0 and rem(presses + out, 2) == 1 and not input.cancel_actions and
+  defp shoots?(%{state: %{rope: rope}, input: input, creature: creature} = turn) do
+    shoots?(presses(turn), rope != nil, holds?(turn.answers)) and not input.cancel_actions and
       not creature.unavailable
   end
 
-  defp presses(turn), do: max(0, turn.input.hook_request - turn.state.request)
+  defp presses(turn), do: presses(turn.input.hook_request, turn.state.request)
+
+  @doc false
+  # How many presses are new. The client counts them all, so none is lost between two steps.
+  @spec presses(non_neg_integer(), non_neg_integer()) :: non_neg_integer()
+  def presses(count, seen), do: max(count - seen, 0)
+
+  @doc false
+  # Whether a hook flies after this many presses in one step. `out` says whether one was out before, and
+  # `holds` whether a new one would hold. Then each press shoots. Otherwise a press with a hook out lets
+  # go and the next one shoots, so they take turns.
+  @spec shoots?(non_neg_integer(), boolean(), boolean()) :: boolean()
+  def shoots?(0, _out, _holds), do: false
+  def shoots?(_presses, _out, true), do: true
+  def shoots?(presses, out, false), do: rem(presses, 2) == if(out, do: 0, else: 1)
+
+  # How long the key has been held since a press that found a rope on a block.
+  defp holding(%{state: state, input: input} = turn) do
+    attached = match?(%{state: :attached}, state.rope)
+    if input.hook, do: holding(presses(turn), attached, state.holding, turn.dt)
+  end
+
+  @doc false
+  @spec holding(non_neg_integer(), boolean(), number() | nil, number()) :: number() | nil
+  def holding(0, _attached, nil, _dt), do: nil
+  def holding(0, _attached, held, dt), do: held + dt
+  def holding(1, true, _held, _dt), do: 0.0
+  # Of several presses the last one found a hook in the air, or none.
+  def holding(_presses, _attached, _held, _dt), do: nil
+
+  @doc false
+  @spec lets_go?(number() | nil, number()) :: boolean()
+  def lets_go?(nil, _hold), do: false
+  def lets_go?(held, hold), do: held > hold - @moment
 
   # How far the hook flies in this step. It never gets further from the eyes than the range.
   defp flight(%{settings: settings, dt: dt} = turn, rope) do
@@ -376,10 +450,12 @@ defmodule Wyram.Ability.Hook do
     do: Turn.show(turn, :rope, state: :ready, range: settings.range)
 
   defp show(%{state: %{rope: %{state: :flying} = rope}, settings: settings} = turn),
-    do: Turn.show(turn, :rope, Map.put(rope, :speed, settings.speed))
+    do: Turn.show(turn, :rope, Map.merge(rope, %{speed: settings.speed, range: settings.range}))
 
-  defp show(%{state: %{rope: rope}} = turn),
-    do: Turn.show(turn, :rope, Map.take(rope, [:state, :hook, :way, :length]))
+  defp show(%{state: %{rope: rope}, settings: settings} = turn) do
+    shown = Map.take(rope, [:state, :hook, :way, :length])
+    Turn.show(turn, :rope, Map.put(shown, :range, settings.range))
+  end
 
   defp eyes(%{creature: %{position: {x, y, z}, eye_height: eyes}}), do: {x, y + eyes, z}
 

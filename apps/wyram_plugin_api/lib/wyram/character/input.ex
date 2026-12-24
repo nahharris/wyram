@@ -5,8 +5,8 @@ defmodule Wyram.Character.Input do
   `jump` and the other controls say what is held down now. `jump_request`, `flight_request` and
   `hook_request` count key presses, so that a press between two packets or steps isn't lost. An ability only needs `jump`:
   the owner of the creature makes sure that it sees every press there for at least one step. Each new
-  `flight_request` switches flight on or off, and each new `hook_request` shoots the grappling hook or
-  lets it go.
+  `flight_request` switches flight on or off. Each new `hook_request` shoots the grappling hook or lets
+  it go, and `hook` says whether that key is still held.
   """
   defstruct sequence: 0,
             epoch: 0,
@@ -19,6 +19,7 @@ defmodule Wyram.Character.Input do
             jump_request: 0,
             flight_request: 0,
             hook_request: 0,
+            hook: false,
             sneaking: false,
             crawling: false,
             rolling: false,
@@ -36,6 +37,7 @@ defmodule Wyram.Character.Input do
           jump_request: non_neg_integer(),
           flight_request: non_neg_integer(),
           hook_request: non_neg_integer(),
+          hook: boolean(),
           sneaking: boolean(),
           crawling: boolean(),
           rolling: boolean(),
@@ -119,6 +121,7 @@ defmodule Wyram.Character.Input do
          jump_request: jumps,
          flight_request: flights,
          hook_request: hooks,
+         hook: Map.get(packet, "hook", false),
          sneaking: Map.get(packet, "sneaking", false),
          crawling: Map.get(packet, "crawling", false),
          rolling: Map.get(packet, "rolling", false),
@@ -139,7 +142,7 @@ defmodule Wyram.Character.Input do
   defp valid_flags?(packet),
     do:
       Enum.all?(
-        ["sneaking", "crawling", "rolling", "cancel_actions"],
+        ["hook", "sneaking", "crawling", "rolling", "cancel_actions"],
         &is_boolean(Map.get(packet, &1, false))
       )
 end

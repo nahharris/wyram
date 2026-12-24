@@ -209,6 +209,43 @@ defmodule Wyram.Engine.CharacterSwingTest do
       end
     end
 
+    test "with a press at the next surface begins the next swing with the same speed" do
+      # The second block is ahead of the first one.
+      row =
+        once(:row, fn
+          {0, y, z} when y == 4 and z in [0, -14, -28] -> :stone
+          _ -> nil
+        end)
+
+      swinging = hanging(8.0, {0.0, -0.9, -0.44}, {0.0, 4.0, -13.0})
+      look = toward(swinging, {0.5, 4.5, -13.0})
+      [first | _] = steps = trace(swinging, %{look | hook_request: 2}, row, 120)
+
+      # The old rope is gone in the step of the press, and only the fall changes the speed.
+      assert %{state: :flying} = rope(first)
+      {x, y, z} = swinging.velocity
+      assert close?(first.velocity, {x, y - @gravity * 0.02, z})
+      flight = Enum.take_while(steps, &(rope(&1).state == :flying))
+      assert length(flight) < 30
+      assert_in_delta sideways(List.last(flight)), sideways(swinging), 1.0e-6
+
+      # Then it swings on the new one, without a second press.
+      again = Enum.drop(steps, length(flight))
+      assert Enum.all?(again, &match?(%{state: :attached, hook: {_, _, -13.0}}, rope(&1)))
+      assert Enum.any?(again, &(&1.mode == :swing))
+      assert again |> Enum.map(&elem(&1.position, 2)) |> Enum.min() < -14.0
+    end
+
+    test "with a long press leaves no hook, wherever the creature looks" do
+      swinging = hanging(8.0, @down, {0.0, 0.0, -14.0})
+
+      for look <- [@idle, toward(swinging, {0.5, 4.0, 0.5})] do
+        steps = trace(swinging, %{look | hook_request: 2, hook: true}, open(), 30)
+        assert rope(List.last(steps)).state == :ready
+        assert Enum.at(steps, 10) |> sideways() > 8.0
+      end
+    end
+
     test "with a new press of jump adds a small kick upward" do
       swinging = hanging(8.0, @down, {0.0, 0.0, -14.0})
       [let_go] = trace(swinging, @release, open(), 1)
@@ -331,6 +368,13 @@ defmodule Wyram.Engine.CharacterSwingTest do
     creature = hanging((9.0 - 0.7 * 1.8 - height) / 0.6, {0.0, -0.6, 0.8}, {0.0, -12.0, -9.0})
     assert_in_delta feet(creature), height - 5.0, 0.02
     creature
+  end
+
+  # Looks at a place from the eyes.
+  defp toward(%{position: {x, y, z}, eye_height: eyes}, {to_x, to_y, to_z}) do
+    {x, y, z} = {to_x - x, to_y - y - eyes, to_z - z}
+    pitch = :math.atan2(y, :math.sqrt(x * x + z * z))
+    %{@idle | yaw: :math.atan2(x, -z), pitch: pitch}
   end
 
   defp push(body, forward, steps),

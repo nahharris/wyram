@@ -323,6 +323,7 @@ The `center` is where the feet of the creature would be if its end of the rope w
 | `drag` | 0.15 per second | A swing dies down sooner |
 | `kick` | 6.0 blocks per second | Letting go with jump throws the creature higher |
 | `late` | 0.1 seconds | Jump still jumps longer after an edge, before it lets go |
+| `hold` | 0.25 seconds | The key of the hook has to be held longer to let go of everything |
 
 An ability that raises or returns something invalid loses its own action, starts again with fresh state, and isn't called again in that step. Other abilities and creatures keep moving, and the log names the ability once. There is no time limit: a slow callback holds up every creature, so never wait or read files in one.
 
@@ -473,7 +474,7 @@ How it works, in the order you would write it:
 
 Every callback is optional, and all except the two that ask questions return the turn they got, with changes.
 
-`turn.input` has `forward` and `right` from -1 to 1, the look as `yaw` and `pitch` in radians, and `running`, `jump`, `sneaking`, `crawling` and `rolling` as true or false. `hook_request` counts the presses of F, so none gets lost between two steps; compare it with the last count in your `state`. A held button stays true, so keep the last value in `state` if you need the moment it is pressed. A yaw of 0 looks toward -z.
+`turn.input` has `forward` and `right` from -1 to 1, the look as `yaw` and `pitch` in radians, and `running`, `jump`, `sneaking`, `crawling` and `rolling` as true or false. `hook_request` counts the presses of F, so none gets lost between two steps; compare it with the last count in your `state`. `hook` says whether F is held. A held button stays true, so keep the last value in `state` if you need the moment it is pressed. A yaw of 0 looks toward -z.
 
 Things to know:
 
