@@ -185,6 +185,80 @@ defmodule Wyram.Engine.CharactersTest do
     assert snapshot.input_sequence == 0
   end
 
+  describe "a press of the jump key" do
+    setup do
+      floor = fn queries ->
+        {:ok,
+         Enum.map(queries, fn {{x, y, z}, {dx, dy, dz}, _, _} ->
+           {{x + dx, max(0.0, y + dy), z + dz}, {false, y + dy < 0, false}, false}
+         end)}
+      end
+
+      jumper = %Definition{
+        position: {0.5, 0.0, 0.5},
+        body: %Body{},
+        abilities: [%Fly{}, %Jump{}, %Walk{}]
+      }
+
+      pid =
+        start_supervised!(
+          {Characters,
+           name: nil,
+           tick: false,
+           definitions: [jumper],
+           collision: floor,
+           publish: fn _ -> :ok end}
+        )
+
+      Characters.connect(pid)
+
+      send = fn sequence, jump, requests ->
+        packet = %{"jump" => jump, "jump_request" => requests}
+        Characters.input(Map.merge(intent(sequence, 0), packet), pid)
+      end
+
+      step = fn ->
+        send(pid, :tick)
+        Characters.snapshot(pid)
+      end
+
+      send.(1, false, 0)
+      assert step.().grounded
+      %{pid: pid, send: send, step: step}
+    end
+
+    test "that begins and ends between two steps still hops, once", %{send: send, step: step} do
+      send.(2, true, 1)
+      send.(3, false, 1)
+      heights = for _ <- 1..60, do: Enum.at(step.().feet, 1)
+      assert Enum.max(heights) > 0.9 and Enum.max(heights) < 1.3
+      assert Enum.take(heights, -10) == List.duplicate(0.0, 10)
+    end
+
+    test "counts again when the release got lost between two steps", %{send: send, step: step} do
+      send.(2, true, 1)
+      steps = for _ <- 1..60, do: step.()
+      assert List.last(steps).grounded
+      send.(3, false, 1)
+      send.(4, true, 2)
+      assert Enum.any?(1..2, fn _ -> not step.().grounded end)
+    end
+
+    test "is forgotten with the controls", %{send: send, step: step} = context do
+      Characters.input(
+        Map.merge(intent(2, 0), %{"jump_request" => 1, "cancel_actions" => true}),
+        context.pid
+      )
+
+      assert step.().grounded
+      send.(3, false, 1)
+      assert Enum.all?(1..5, fn _ -> step.().grounded end)
+
+      for bad <- [-1, 1.5, "1"], do: send.(4, false, bad)
+      assert step.().input_sequence == 3
+    end
+  end
+
   test "a creature made of abilities is owned, teleported and frozen like any other" do
     missing = :atomics.new(1, [])
 

@@ -203,6 +203,7 @@ mod tests {
                 pitch: 0.0,
                 running,
                 jump: false,
+                jump_request: 0,
                 flight_request: 0,
                 sneaking: false,
                 crawling: false,
@@ -330,7 +331,7 @@ mod tests {
     }
 
     #[test]
-    fn flight_requests_survive_coalescing_with_a_released_space_key() {
+    fn counted_presses_survive_coalescing_with_released_keys() {
         let (entered_tx, entered_rx) = mpsc::channel();
         let (release_tx, release_rx) = mpsc::channel();
         let (outbound, worker) = Outbound::start(
@@ -346,11 +347,13 @@ mod tests {
         let mut pressed = input(1, false);
         if let ClientPacket::Input { intent, .. } = &mut pressed {
             intent.jump = true;
+            intent.jump_request = 1;
             intent.flight_request = 1;
         }
         outbound.send(pressed).unwrap();
         let mut released = input(2, false);
         if let ClientPacket::Input { intent, .. } = &mut released {
+            intent.jump_request = 1;
             intent.flight_request = 1;
         }
         outbound.send(released).unwrap();
@@ -359,6 +362,7 @@ mod tests {
         let packets = decode(&worker.join().unwrap().unwrap().bytes);
         assert_eq!(packets.len(), 2);
         assert_eq!(packets[1]["sequence"], 2);
+        assert_eq!(packets[1]["jump_request"], 1);
         assert_eq!(packets[1]["flight_request"], 1);
         assert_eq!(packets[1]["jump"], false);
     }

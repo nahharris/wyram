@@ -7,10 +7,44 @@ defmodule Wyram.Playground.CoursesTest do
   alias Wyram.Playground.Course
   alias Wyram.TestCreature
 
-  test "a running jump crosses the narrowest gap and falls into the widest" do
+  test "a running jump crosses five blocks, and never seven" do
     course = Playground.course("jump_gaps")
-    assert elem(run_and_jump(course, 2, -2).position, 1) == 0.0
-    assert elem(run_and_jump(course, 7, -2).position, 1) == -2.0
+
+    for width <- 2..5 do
+      assert elem(run_and_jump(course, width, 0.4).position, 1) == 0.0, "#{width} blocks"
+    end
+
+    # The body leaves the edge at -0.28. A late press still counts nearly a block behind it.
+    for from <- [0.4, 0.0, -0.2, -0.5, -0.8, -1.1] do
+      assert elem(run_and_jump(course, 7, from).position, 1) == -2.0, "from #{from}"
+    end
+  end
+
+  test "a full jump gets onto a wall of one block, and climbs two and three without a stop" do
+    course = Playground.course("walls")
+    collision = terrain(course)
+    go = %{Input.idle() | forward: 1.0, running: true, jump: true}
+
+    for {height, without, top} <- [
+          {1, [Climb], 1},
+          {2, [Climb], 0},
+          {2, [], 2},
+          {3, [], 3},
+          {4, [], 0}
+        ] do
+      # Next to the wall.
+      {x, _, _} = Course.start(course, height)
+      body = %{TestCreature.new({x, 0.0, 0.5}, without: without) | grounded: true}
+      steps = Enum.scan(1..60, body, fn _, body -> step(body, go, collision) end)
+      # Space stays held, and there is no second jump on top.
+      heights = Enum.map(steps, &elem(&1.position, 1))
+      on_top = Enum.find_index(steps, & &1.grounded)
+      assert Enum.at(heights, on_top) == top, "#{height} blocks"
+      assert Enum.all?(Enum.drop(heights, on_top), &(&1 <= top)), "#{height} blocks"
+
+      if top > 0,
+        do: assert(on_top * 0.02 < 0.25 * top + 0.3, "#{height} blocks: #{on_top} steps")
+    end
   end
 
   test "every start of every course is a free place to stand" do
@@ -79,8 +113,8 @@ defmodule Wyram.Playground.CoursesTest do
     landed
   end
 
-  # Runs forward, jumps at the edge of the gap at z = 0 and stops once past `z`.
-  defp run_and_jump(course, start, z) do
+  # Runs forward, jumps past `from` over the gap at z = 0 and stops once on the other side.
+  defp run_and_jump(course, start, from) do
     collision = terrain(course)
     run = %{Input.idle() | forward: 1.0, running: true}
 
@@ -89,8 +123,8 @@ defmodule Wyram.Playground.CoursesTest do
 
       input =
         cond do
-          at < z and body.grounded -> Input.idle()
-          at < 0.8 -> %{run | jump: true}
+          at < -1.5 and body.grounded -> Input.idle()
+          at < from -> %{run | jump: true}
           true -> run
         end
 

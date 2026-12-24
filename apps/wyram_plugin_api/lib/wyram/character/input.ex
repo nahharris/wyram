@@ -1,5 +1,12 @@
 defmodule Wyram.Character.Input do
-  @moduledoc "Validated, sequenced character intent. Client positions and speeds are never inputs."
+  @moduledoc """
+  Validated, sequenced character intent. Client positions and speeds are never inputs.
+
+  `jump` and the other controls say what is held down now. `jump_request` and `flight_request` count
+  key presses, so that a press between two packets or steps isn't lost. An ability only needs `jump`:
+  the owner of the creature makes sure that it sees every press there for at least one step. Each new
+  `flight_request` switches flight on or off.
+  """
   defstruct sequence: 0,
             epoch: 0,
             forward: 0.0,
@@ -8,6 +15,7 @@ defmodule Wyram.Character.Input do
             pitch: 0.0,
             running: false,
             jump: false,
+            jump_request: 0,
             flight_request: 0,
             sneaking: false,
             crawling: false,
@@ -24,6 +32,7 @@ defmodule Wyram.Character.Input do
           pitch: number(),
           running: boolean(),
           jump: boolean(),
+          jump_request: non_neg_integer(),
           flight_request: non_neg_integer(),
           sneaking: boolean(),
           crawling: boolean(),
@@ -31,6 +40,9 @@ defmodule Wyram.Character.Input do
           rolling: boolean(),
           cancel_actions: boolean()
         }
+  @typedoc "Whether the last step saw `jump`, and how many presses the steps so far saw."
+  @type seen :: {boolean(), non_neg_integer()}
+
   @spec idle() :: t()
   def idle, do: %__MODULE__{}
 
@@ -43,9 +55,33 @@ defmodule Wyram.Character.Input do
         epoch: input.epoch,
         yaw: input.yaw,
         pitch: input.pitch,
+        jump_request: input.jump_request,
         flight_request: input.flight_request,
         cancel_actions: true
     }
+
+  @doc """
+  The input for the next step, with `jump` true for a press that the steps before didn't see.
+
+  `seen` is what this function returned for the step before, or `unseen/0` at first.
+  """
+  @spec press(t(), seen()) :: {t(), seen()}
+  # Letting go of the controls forgets presses.
+  def press(%__MODULE__{cancel_actions: true} = input, _seen),
+    do: {input, {false, input.jump_request}}
+
+  def press(%__MODULE__{jump_request: request} = input, {held, count}) when request > count do
+    # The key was up in between, so abilities see that first.
+    if held,
+      do: {%{input | jump: false}, {false, count}},
+      else: {%{input | jump: true}, {true, request}}
+  end
+
+  def press(%__MODULE__{} = input, {_held, count}), do: {input, {input.jump, count}}
+
+  @doc "What `press/2` takes before the first step."
+  @spec unseen() :: seen()
+  def unseen, do: {false, 0}
 
   @spec decode(term()) :: {:ok, t()} | {:error, :invalid_input}
   def decode(
@@ -61,11 +97,12 @@ defmodule Wyram.Character.Input do
         } = packet
       )
       when is_boolean(running) and is_boolean(jump) do
+    jumps = Map.get(packet, "jump_request", 0)
+    flights = Map.get(packet, "flight_request", 0)
     values = [{forward, -1, 1}, {right, -1, 1}, {yaw, -1000, 1000}, {pitch, -1.55, 1.55}]
 
-    if valid_sequence?(sequence) and valid_sequence?(epoch) and
-         valid_sequence?(Map.get(packet, "flight_request", 0)) and Enum.all?(values, &bounded?/1) and
-         valid_flags?(packet) do
+    if Enum.all?([sequence, epoch, jumps, flights], &valid_sequence?/1) and
+         Enum.all?(values, &bounded?/1) and valid_flags?(packet) do
       {:ok,
        %__MODULE__{
          sequence: sequence,
@@ -76,7 +113,8 @@ defmodule Wyram.Character.Input do
          pitch: pitch,
          running: running,
          jump: jump,
-         flight_request: Map.get(packet, "flight_request", 0),
+         jump_request: jumps,
+         flight_request: flights,
          sneaking: Map.get(packet, "sneaking", false),
          crawling: Map.get(packet, "crawling", false),
          climbing: Map.get(packet, "climbing", false),

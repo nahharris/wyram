@@ -5,7 +5,6 @@ mod chunk_mesh;
 mod chunk_wire;
 mod distant;
 mod film;
-mod flight_input;
 mod fog;
 mod frustum;
 mod glow;
@@ -127,6 +126,14 @@ struct ChunkPacket {
     data: String,
 }
 
+/// Counts the presses of keys that act once per press, until the character is teleported. Every
+/// packet carries the counts, so a press between two packets or steps isn't lost.
+#[derive(Default)]
+struct Presses {
+    jump: u64,
+    flight: u64,
+}
+
 #[derive(Clone, Copy, PartialEq, Serialize)]
 struct Intent {
     forward: f32,
@@ -135,6 +142,7 @@ struct Intent {
     pitch: f32,
     running: bool,
     jump: bool,
+    jump_request: u64,
     flight_request: u64,
     sneaking: bool,
     crawling: bool,
@@ -878,7 +886,7 @@ struct Game {
     input_sequence: u64,
     last_input: Instant,
     cancel_actions: bool,
-    flight_input: flight_input::FlightInput,
+    presses: Presses,
     pressed: HashSet<KeyCode>,
     hud: hud::Hud,
     interface: Option<overlay::Input>,
@@ -1062,7 +1070,7 @@ impl Game {
             input_sequence: 0,
             last_input: Instant::now() - Duration::from_secs(1),
             pressed: HashSet::new(),
-            flight_input: flight_input::FlightInput::default(),
+            presses: Presses::default(),
             cancel_actions: false,
             hud: hud::Hud::default(),
             interface: None,
@@ -1097,7 +1105,7 @@ impl Game {
     }
 
     fn apply_teleport(&mut self, x: f32, y: f32, z: f32, yaw: f32, pitch: f32) {
-        self.flight_input.reset_epoch();
+        self.presses = Presses::default();
         self.position = Vec3::new(x, y, z);
         self.yaw = yaw;
         self.pitch = pitch;
@@ -1105,10 +1113,36 @@ impl Game {
     }
 
     fn release_input(&mut self) {
-        self.flight_input.release_controls();
         self.pressed.clear();
         self.cancel_actions = true;
         self.update_input(true);
+    }
+
+    fn press_key(&mut self, code: KeyCode, repeat: bool) {
+        if !repeat {
+            self.change_screen(|hud| hud.press(code));
+        }
+        if self.hud.screen != Screen::Play || code == KeyCode::Escape {
+            return;
+        }
+        if code == KeyCode::F5 {
+            if !repeat {
+                self.camera.cycle();
+            }
+            return;
+        }
+        self.cancel_actions = false;
+        if self.pressed.insert(code) && !repeat {
+            match code {
+                KeyCode::Space => self.presses.jump += 1,
+                KeyCode::KeyV => self.presses.flight += 1,
+                _ => {}
+            }
+        }
+    }
+
+    fn release_key(&mut self, code: KeyCode) {
+        self.pressed.remove(&code);
     }
 
     fn update_input(&mut self, force: bool) {
@@ -1123,7 +1157,8 @@ impl Game {
             pitch: self.pitch,
             running: self.pressed.contains(&KeyCode::ControlLeft),
             jump: self.pressed.contains(&KeyCode::Space),
-            flight_request: self.flight_input.request,
+            jump_request: self.presses.jump,
+            flight_request: self.presses.flight,
             sneaking: self.pressed.contains(&KeyCode::ShiftLeft),
             crawling: self.pressed.contains(&KeyCode::KeyC),
             climbing: false,
@@ -1350,31 +1385,8 @@ impl ApplicationHandler<UserEvent> for Game {
             WindowEvent::KeyboardInput { event, .. } => {
                 if let PhysicalKey::Code(code) = event.physical_key {
                     match event.state {
-                        ElementState::Pressed => {
-                            if !event.repeat {
-                                self.change_screen(|hud| hud.press(code));
-                            }
-                            if self.hud.screen != Screen::Play || code == KeyCode::Escape {
-                                return;
-                            }
-                            if code == KeyCode::F5 {
-                                if !event.repeat {
-                                    self.camera.cycle();
-                                }
-                                return;
-                            }
-                            if code == KeyCode::Space {
-                                self.flight_input.press_space(
-                                    Instant::now(),
-                                    event.repeat || self.pressed.contains(&code),
-                                );
-                            }
-                            self.cancel_actions = false;
-                            self.pressed.insert(code);
-                        }
-                        ElementState::Released => {
-                            self.pressed.remove(&code);
-                        }
+                        ElementState::Pressed => self.press_key(code, event.repeat),
+                        ElementState::Released => self.release_key(code),
                     }
                 }
             }
@@ -1730,31 +1742,86 @@ mod tests {
         }
     }
     #[test]
-    fn flight_gestures_survive_snapshots_until_the_teleport_epoch_changes() {
+    fn counted_presses_survive_snapshots_until_the_teleport_epoch_changes() {
         let snapshot = |sequence, epoch| {
             serde_json::from_value(serde_json::json!({"id":"player","x":0.5,"y":1.62,"z":0.5,"feet":[0.5,0.0,0.5],"velocity":[0.0,0.0,0.0],"radius":0.28,"height":1.8,"eye_height":1.62,"yaw":0.0,"pitch":0.0,"sequence":sequence,"epoch":epoch,"unavailable":false})).unwrap()
         };
         let mut game = Game::new();
-        let now = Instant::now();
-        game.flight_input.press_space(now, false);
+        game.press_key(KeyCode::Space, false);
+        game.press_key(KeyCode::KeyV, false);
         game.accept_characters(vec![snapshot(1, 0)]);
         let feet = game.replica.standing_in(game.position);
         assert_eq!(feet, Some([0, 0, 0]));
         let below = game.position - Vec3::new(1.0, 1.0, 0.0);
         assert_eq!(game.replica.standing_in(below), Some([-1, -1, 0]));
-        game.flight_input
-            .press_space(now + Duration::from_millis(100), false);
-        assert_eq!(game.flight_input.request, 1);
+        let counted = |game: &mut Game| {
+            let intent = game.sent();
+            [&intent["jump_request"], &intent["flight_request"]]
+                .map(|count| count.as_u64().unwrap())
+        };
+        assert_eq!(counted(&mut game), [1, 1]);
         game.accept_characters(vec![snapshot(2, 0)]);
-        assert_eq!(game.flight_input.request, 1);
+        assert_eq!(counted(&mut game), [1, 1]);
         game.accept_characters(vec![snapshot(1, 1)]);
-        assert_eq!(game.flight_input.request, 0);
+        assert_eq!(counted(&mut game), [0, 0]);
     }
     #[test]
-    fn idle_intent_carries_a_flight_request_counter() {
+    fn a_tap_between_two_packets_still_arrives() {
+        for (code, name) in [
+            (KeyCode::Space, "jump_request"),
+            (KeyCode::KeyV, "flight_request"),
+        ] {
+            let mut game = Game::new();
+            assert_eq!(game.sent()[name], 0);
+            for taps in 1..=2 {
+                game.press_key(code, false);
+                game.release_key(code);
+                let intent = game.sent();
+                assert_eq!(intent[name], taps);
+                assert_eq!(intent["jump"], false);
+                assert_eq!(intent["cancel_actions"], false);
+            }
+            // Losing the focus keeps the count, or the next press would look like an old one.
+            game.release_input();
+            assert_eq!(game.sent()[name], 2);
+        }
+    }
+    #[test]
+    fn a_held_key_counts_once_and_only_v_asks_to_fly() {
         let mut game = Game::new();
-        game.update_input(true);
-        let packet = serde_json::to_value(game.last_intent.unwrap()).unwrap();
-        assert_eq!(packet["flight_request"].as_u64(), Some(0));
+        for repeated in [false, true, true] {
+            game.press_key(KeyCode::Space, repeated);
+            game.press_key(KeyCode::KeyV, repeated);
+        }
+        // Some systems repeat a key without saying so.
+        game.press_key(KeyCode::Space, false);
+        let intent = game.sent();
+        assert_eq!(intent["jump"], true);
+        assert_eq!(intent["jump_request"], 1);
+        assert_eq!(intent["flight_request"], 1);
+        for _ in 0..3 {
+            game.release_key(KeyCode::Space);
+            game.press_key(KeyCode::Space, false);
+        }
+        let intent = game.sent();
+        assert_eq!(intent["jump_request"], 4);
+        assert_eq!(intent["flight_request"], 1);
+    }
+    #[test]
+    fn keys_pressed_in_a_menu_are_not_counted() {
+        let mut game = Game::new();
+        game.press_key(KeyCode::Escape, false);
+        game.press_key(KeyCode::KeyV, false);
+        game.press_key(KeyCode::Space, false);
+        let intent = game.sent();
+        assert_eq!(intent["jump_request"], 0);
+        assert_eq!(intent["flight_request"], 0);
+    }
+    impl Game {
+        /// The intent of the next packet.
+        fn sent(&mut self) -> serde_json::Value {
+            self.update_input(false);
+            serde_json::to_value(self.last_intent.unwrap()).unwrap()
+        }
     }
 }
