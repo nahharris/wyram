@@ -13,12 +13,15 @@ mod gpu_timer;
 mod hotbar;
 mod hud;
 mod icon;
+mod jointed;
 mod light;
 mod meshing;
 mod outbound;
 mod overlay;
 mod paint;
 mod pixel;
+#[cfg(test)]
+mod pose_sheets;
 mod refresh;
 mod replica;
 mod rig;
