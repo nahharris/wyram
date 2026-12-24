@@ -51,7 +51,7 @@ fn casters_are_kept_only_where_their_shadow_can_reach_the_map() {
     let maps = maps(EYE, ahead(), toward());
     let touches = |map: usize, place: Vec3| {
         let corner = |step: f32| (place + Vec3::splat(step)).to_array();
-        Reach::new(maps[map], true).touches(corner(-8.0), corner(8.0))
+        Reach::new(maps[map], true, false).touches(corner(-8.0), corner(8.0))
     };
     let ground = EYE + ahead() * 10.0;
     for map in 0..MAPS - 1 {
@@ -136,11 +136,13 @@ fn a_few_steps_leave_the_large_maps_in_place() {
     }
 }
 
-/// Looks down at a white floor with a roof over a part of it, and reads the light there.
+/// Looks down at a white floor with a roof over a part of it and water over another, and reads
+/// the light there.
 #[test]
 #[ignore = "requires a graphics adapter"]
-fn a_roof_throws_a_shadow_and_darkens_what_lies_deep_below_it() {
+fn a_roof_throws_a_shadow_and_water_colors_the_light() {
     use crate::paint::{Paint, Painter, Palette};
+    use crate::world::{Descriptors, RenderDescriptor};
     use std::collections::HashMap;
     use wgpu::util::DeviceExt;
 
@@ -148,7 +150,7 @@ fn a_roof_throws_a_shadow_and_darkens_what_lies_deep_below_it() {
     let instance = wgpu::Instance::default();
     let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
     let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
-    let slab = |low: [f32; 2], high: [f32; 2], y: f32| {
+    let slab = |id: u16, low: [f32; 2], high: [f32; 2], y: f32| {
         let corners = [
             [low[0], y, low[1]],
             [low[0], y, high[1]],
@@ -157,11 +159,12 @@ fn a_roof_throws_a_shadow_and_darkens_what_lies_deep_below_it() {
         ];
         [0, 1, 2, 0, 2, 3].map(|i: usize| Vertex {
             position: corners[i],
-            paint: Paint::block(1, 2, false),
+            paint: Paint::block(id, 2, false),
         })
     };
-    let floor = slab([-100.0, -100.0], [100.0, 100.0], 0.0);
-    let roof = slab([-60.0, -20.0], [0.0, 20.0], 8.0);
+    let floor = slab(1, [-100.0, -100.0], [100.0, 100.0], 0.0);
+    let roof = slab(1, [-60.0, -20.0], [0.0, 20.0], 8.0);
+    let lake = slab(2, [5.0, 10.0], [60.0, 60.0], 4.0);
     let buffer = |vertices: &[Vertex]| {
         device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: None,
@@ -169,16 +172,21 @@ fn a_roof_throws_a_shadow_and_darkens_what_lies_deep_below_it() {
             usage: wgpu::BufferUsages::VERTEX,
         })
     };
-    let [floor, roof] = [buffer(&floor), buffer(&roof)];
+    let [floor, roof, lake] = [buffer(&floor), buffer(&roof), buffer(&lake)];
 
+    let water = RenderDescriptor {
+        liquid: 2,
+        opacity: 180,
+        ..Default::default()
+    };
     let palette = Palette::new(
-        &HashMap::from([(1, [255; 3])]),
-        &Default::default(),
+        &HashMap::from([(1, [255; 3]), (2, [64, 128, 255])]),
+        &Descriptors::new([(2, water)].into_iter()),
         &HashMap::new(),
         1,
     );
     let painter = Painter::new(&device, &queue, &palette);
-    let mut light = Light::new(&device, &crate::distant::layout(&device));
+    let mut light = Light::new(&device, &crate::distant::layout(&device), &painter.layout);
     let mood = crate::sky::mood(10.0, Default::default());
     let view = View {
         eye: Vec3::new(0.0, 5.0, 0.0),
@@ -263,9 +271,12 @@ fn a_roof_throws_a_shadow_and_darkens_what_lies_deep_below_it() {
     let mut encoder = device.create_command_encoder(&Default::default());
     light.cast(
         &mut encoder,
+        &painter.group,
         None,
-        |pass, _| {
-            for slab in [&floor, &roof] {
+        |pass, reach| {
+            let slabs = [&floor, &roof, &lake];
+            let shown = if reach.clear { 2..3 } else { 0..2 };
+            for slab in &slabs[shown] {
                 pass.set_vertex_buffer(0, slab.slice(..));
                 pass.draw(0..6, 0..1);
             }
@@ -307,7 +318,8 @@ fn a_roof_throws_a_shadow_and_darkens_what_lies_deep_below_it() {
     device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
     let bytes = readback.slice(..).get_mapped_range().unwrap();
     let pixels: &[[f32; 4]] = bytemuck::cast_slice(&bytes);
-    let red = |x: f32, z: f32| pixels[((z + half) as u32 * PIXELS + (x + half) as u32) as usize][0];
+    let color = |x: f32, z: f32| pixels[((z + half) as u32 * PIXELS + (x + half) as u32) as usize];
+    let red = |x: f32, z: f32| color(x, z)[0];
 
     let sky = mood.sky.x + mood.dark.x;
     let sunny = mood.sun.x * mood.toward.y + sky;
@@ -324,4 +336,18 @@ fn a_roof_throws_a_shadow_and_darkens_what_lies_deep_below_it() {
     assert!(shaded < sky, "shadow: {shaded}");
     let deep = red(-25.5, 0.5);
     assert!((deep - mood.dark.x).abs() < 0.005, "deep: {deep}");
+
+    // The light of the sun falls at a slant, so it crosses more water.
+    let depth = 3.8;
+    let slant = depth / mood.toward.y;
+    for (i, part) in [64, 128, 255].into_iter().enumerate() {
+        let water = crate::paint::light(part);
+        let kept = |blocks: f32| {
+            water.powf(blocks * glow::WATER_COLORS) * (-blocks * glow::WATER_DIMS).exp()
+        };
+        let sun = mood.sun[i] * mood.toward.y * kept(slant);
+        let expected = sun + (mood.sky[i] + mood.dark[i]) * kept(depth);
+        let found = color(25.5, 25.5)[i];
+        assert!((found / expected - 1.0).abs() < 0.03, "{found} {expected}");
+    }
 }

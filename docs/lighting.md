@@ -14,6 +14,8 @@ Light is only presentation. The engine never stores or spreads light levels, and
 | Seen from the sun | 1,600 | when its content or place changes |
 | Seen from straight above | 160 | when its content or place changes |
 
+Whenever the map from above is drawn, a second one of 1024 by 1024 texels records the height and the color of the topmost [water](#water).
+
 The last three take turns, so a frame draws at most three maps. Characters only appear in the first two. In first person the player still throws a shadow.
 
 A pixel uses the finest map from the sun that covers it. Within 40 blocks, shadows fall in the same 8 by 8 squares that the blocks are drawn in.
@@ -24,7 +26,7 @@ The map from above tells how much of the sky a place sees: the shader looks at 1
 
 `light.wgsl` adds up three parts and multiplies them with the color from `paint.wgsl`: the sun or the moon, the light of the sky and the ground as far as the place sees the sky, and a little light that reaches every place. Emissive blocks ignore all of them and are brighter than white.
 
-The top of a clear liquid mirrors the sky more the flatter one looks at it. The ripples are 4 by 4 squares per block and calm down with distance.
+The top of a clear liquid mirrors the sky more the flatter one looks at it. The ripples are 4 by 4 squares per block and calm down with distance. They are slow on still water and faster where it flows.
 
 ## Light from blocks
 
@@ -33,6 +35,16 @@ Emissive blocks such as lava light what is up to 15 blocks away. `glow.rs` works
 A chunk is worked out again when it, or a chunk next to it, changes near something that glows. Light therefore follows blocks and flowing lava a moment later. Places without glowing blocks nearby cost nothing. The chunk above a lake that fills the whole view takes 15 ms of a thread; most chunks take far less.
 
 A block shines in the average color that the plugin gives it, only paler. When the eye has adapted to the dark, glowing blocks are drawn less bright, so that lava keeps its color at night.
+
+## Water
+
+Water takes some colors out of the light that crosses it. Each block of clear liquid multiplies light with a power of the liquid's average color, and takes away another 3%. Shallow ground therefore only gets a tint, and deep ground gets dark and blue.
+
+- **Light from above.** `water.wgsl` draws clear liquids into a map of their own. Its height tells the shaders how much water lies above a place, and its color what the water does to the light. Sunlight falls at a slant and crosses more of it. The map holds a color for every place, so water may look different from place to place.
+- **Light from blocks.** The lines that `glow.rs` follows collect the color of the water between a place and a source.
+- **Inside water.** While the eye is in water, the fog takes its density and its color, up to the surface.
+
+A place more than 12 blocks below the ground of a lake counts as dry. This keeps caves, and the land under a floating lake, in their natural colors.
 
 ## Sky
 
@@ -77,7 +89,7 @@ The card lowers its clock when it has little to do, which can double such number
 
 ## Tests
 
-The shaders are checked without a graphics card. One more test draws a floor below a roof and reads the light there. It needs a card, so run it by hand after changing the shaders:
+The shaders are checked without a graphics card. One more test draws a floor below a roof and below water, and reads the light there. It needs a card, so run it by hand after changing the shaders:
 
 ```powershell
 mise exec -- cargo test --manifest-path native/Cargo.toml -p wyram_client a_roof_throws_a_shadow --locked -- --ignored

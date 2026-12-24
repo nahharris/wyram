@@ -1,5 +1,6 @@
 //! Light from blocks that glow, such as lava. Workers follow a straight line from every
-//! open place around the player to the glowing faces nearby, so walls keep the light out.
+//! open place around the player to the glowing faces nearby, so walls keep the light out and
+//! water colors it.
 //! The result is a small volume that `light.wgsl` looks up. No light spreads step by step,
 //! and nothing but the picture depends on it.
 use std::collections::{HashMap, HashSet};
@@ -27,6 +28,9 @@ const CLUSTER: i32 = 4;
 const SCATTER: f32 = 0.5;
 /// How much brighter blocks shine than they look. Light that walls give back is part of it.
 const STRENGTH: f32 = 3.0;
+/// How fast water colors light, and how fast it takes it away. Same as in `light.wgsl`.
+pub const WATER_COLORS: f32 = 0.12;
+pub const WATER_DIMS: f32 = 0.03;
 const SIDE: i32 = CHUNK_SIDE as i32;
 /// Side of a chunk together with those around it.
 const AREA: i32 = SIDE * 3;
@@ -41,6 +45,8 @@ struct Kind {
     solid: bool,
     /// Color of its light, or nothing.
     light: Option<Vec3>,
+    /// Color of clear liquids, whose brightest part is 1, and how high they stand.
+    water: Option<(Vec3, f32)>,
 }
 
 /// Every kind of block by ID.
@@ -53,11 +59,16 @@ impl Kinds {
         let kinds = (0..=last).map(|id| {
             let block = descriptors.get(id);
             let color = colors.get(&id).filter(|_| block.emissive);
+            let water = colors.get(&id).filter(|_| descriptors.is_clear_liquid(id));
             Kind {
                 solid: id != 0 && block.opacity == 255 && block.top() >= 1.0,
                 // Glowing blocks look paler than they are drawn, and so does their light.
                 light: color
                     .map(|color| Vec3::from(color.map(crate::paint::light)).powf(0.6) * STRENGTH),
+                water: water.map(|color| {
+                    let color = Vec3::from(color.map(crate::paint::light));
+                    (color / color.max_element().max(0.001), block.top())
+                }),
             }
         });
         Self(kinds.collect())
@@ -66,7 +77,7 @@ impl Kinds {
     fn get(&self, id: u16) -> Kind {
         self.0.get(usize::from(id)).copied().unwrap_or(Kind {
             solid: id != 0,
-            light: None,
+            ..Default::default()
         })
     }
 
@@ -113,9 +124,15 @@ struct Source {
     light: Vec3,
 }
 
+const AIR: u8 = 0;
+const SOLID: u8 = 1;
+
 /// A chunk and those around it. Places count from the lowest corner of the area.
 struct Area {
-    solid: Vec<bool>,
+    /// `AIR`, `SOLID`, or 2 more than the index of a filter.
+    cells: Vec<u8>,
+    /// The share of light that gets through one block of each kind of water.
+    filters: Vec<Vec3>,
     sources: Vec<Source>,
 }
 
@@ -142,8 +159,9 @@ fn around(key: Key) -> [Key; 27] {
 impl Area {
     fn new(chunks: &[Option<Arc<Chunk>>; 27], kinds: &Kinds) -> Self {
         // Missing chunks block the light until they arrive.
-        let mut solid = vec![true; (AREA * AREA * AREA) as usize];
-        let mut lights = vec![None; solid.len()];
+        let mut cells = vec![SOLID; (AREA * AREA * AREA) as usize];
+        let mut lights = vec![None; cells.len()];
+        let mut filters: Vec<Vec3> = Vec::new();
         let mut glowing = Vec::new();
         for (i, chunk) in chunks.iter().enumerate() {
             let Some(chunk) = chunk else { continue };
@@ -153,7 +171,20 @@ impl Area {
                 let i = i as i32;
                 let at = corner + IVec3::new(i % SIDE, i / (SIDE * SIDE), i / SIDE % SIDE);
                 let kind = kinds.get(id);
-                solid[index(at)] = kind.solid;
+                cells[index(at)] = if kind.solid {
+                    SOLID
+                } else if let Some((color, _)) = kind.water {
+                    let color = color.max(Vec3::splat(0.01)).powf(WATER_COLORS);
+                    let filter = color * (-WATER_DIMS).exp();
+                    let known = filters.iter().position(|other| *other == filter);
+                    let i = known.unwrap_or_else(|| {
+                        filters.push(filter);
+                        filters.len() - 1
+                    });
+                    u8::try_from(i + 2).unwrap_or(AIR)
+                } else {
+                    AIR
+                };
                 lights[index(at)] = kind.light;
                 if let Some(light) = kind.light {
                     glowing.push((at, light));
@@ -164,7 +195,10 @@ impl Area {
         for (at, light) in glowing {
             for (face, (offset, _)) in FACES.iter().enumerate() {
                 let front = at + IVec3::from(*offset);
-                if is_inside(front) && !solid[index(front)] && lights[index(front)].is_none() {
+                if is_inside(front)
+                    && cells[index(front)] != SOLID
+                    && lights[index(front)].is_none()
+                {
                     let group = groups.entry((at / CLUSTER, face)).or_default();
                     group.push((front, light));
                 }
@@ -188,12 +222,14 @@ impl Area {
         });
         Self {
             sources: sources.collect(),
-            solid,
+            cells,
+            filters,
         }
     }
 
-    /// Whether a straight line between the middles of two open places meets nothing solid.
-    fn sees(&self, from: IVec3, to: IVec3) -> bool {
+    /// The share of light that gets from the middle of one open place to another in a straight
+    /// line, or nothing if something solid is in the way.
+    fn passes(&self, from: IVec3, to: IVec3) -> Option<Vec3> {
         let line = to - from;
         let [x, y, z] = line.signum().to_array();
         let steps = [x, y * AREA * AREA, z * AREA];
@@ -201,8 +237,9 @@ impl Area {
         let each = (1.0 / line.as_vec3().abs()).to_array();
         let mut next = each.map(|share| share * 0.5);
         let mut at = index(from) as i32;
+        let mut share = Vec3::ONE;
         // Both ends are inside, so the line is too.
-        (0..line.abs().element_sum()).all(|_| {
+        for _ in 0..line.abs().element_sum() {
             let axis = if next[0] < next[1] && next[0] < next[2] {
                 0
             } else if next[1] < next[2] {
@@ -212,8 +249,13 @@ impl Area {
             };
             at += steps[axis];
             next[axis] += each[axis];
-            !self.solid[at as usize]
-        })
+            match self.cells[at as usize] {
+                AIR => {}
+                SOLID => return None,
+                filter => share *= self.filters[usize::from(filter) - 2],
+            }
+        }
+        Some(share)
     }
 
     /// The light at an open place, and where it comes from.
@@ -233,8 +275,8 @@ impl Area {
             let leaving = SCATTER + (1.0 - SCATTER) * facing;
             let end = 1.0 - square / (REACH * REACH);
             let strength = leaving * end * end / (std::f32::consts::PI * (square + 2.0));
-            if self.sees(at, source.front) {
-                let part = source.light * strength;
+            if let Some(share) = self.passes(at, source.front) {
+                let part = source.light * share * strength;
                 light += part;
                 toward += direction * part.element_sum();
                 total += part.element_sum();
@@ -261,7 +303,7 @@ impl Area {
         let mut lit = false;
         for i in 0..BLOCK_COUNT as i32 {
             let at = IVec3::new(i % SIDE, i / (SIDE * SIDE), i / SIDE % SIDE) + SIDE;
-            if self.solid[index(at)] {
+            if self.cells[index(at)] == SOLID {
                 continue;
             }
             let (light, toward) = self.light(at, &sources);
@@ -363,6 +405,13 @@ impl Glow {
     /// Call this before the first chunks arrive.
     pub fn set_kinds(&mut self, kinds: Kinds) {
         self.kinds = Arc::new(kinds);
+    }
+
+    /// The color of the water that a place is in.
+    pub fn water_at(&self, world: &VoxelWorld, place: Vec3) -> Option<Vec3> {
+        let [x, y, z] = place.floor().as_ivec3().to_array();
+        let (color, top) = self.kinds.get(world.block(x, y, z)).water?;
+        (place.y - place.y.floor() < top).then_some(color)
     }
 
     /// Whether any place in the volume has light.

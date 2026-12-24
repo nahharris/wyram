@@ -11,11 +11,15 @@ defmodule Wyram.Block.Texture do
   own. Blocks also turn and mirror their drawings. Set `upright` when the sides have a
   top and a bottom, such as hanging grass or bark. All blocks of a column then show the
   same side of such a drawing.
+
+  `motion` lets drawings move, as those of liquids do. It is their speed in blocks per
+  second, up to 3.875 in steps of an eighth. They fall down the sides, and churn on the
+  top and the bottom.
   """
 
   alias Wyram.Block.Drawing
 
-  defstruct [:palette, :side, :top, :bottom, upright: false]
+  defstruct [:palette, :side, :top, :bottom, upright: false, motion: 0]
 
   @type color :: {0..255, 0..255, 0..255}
   @type face :: String.t() | [{pos_integer(), String.t()}]
@@ -24,13 +28,15 @@ defmodule Wyram.Block.Texture do
           side: face(),
           top: face() | nil,
           bottom: face() | nil,
-          upright: boolean()
+          upright: boolean(),
+          motion: number()
         }
 
   @typedoc "Weighted drawings as rows of RGB bytes."
   @type drawings :: [{pos_integer(), binary()}]
   @type packed :: %{
           upright: boolean(),
+          motion: number(),
           top: drawings(),
           side: drawings(),
           bottom: drawings()
@@ -39,6 +45,10 @@ defmodule Wyram.Block.Texture do
   @side 8
   @bytes @side * @side * 3
   @max_weight 16
+  @max_motion 3.875
+
+  defguardp is_motion(motion)
+            when is_number(motion) and motion >= 0 and motion <= @max_motion
 
   @doc "Checks a texture and turns its letters into pixels."
   @spec pack(t()) :: {:ok, packed()} | {:error, String.t()}
@@ -46,20 +56,28 @@ defmodule Wyram.Block.Texture do
     top = texture.top || texture.side
 
     with :ok <- check_upright(texture.upright),
+         :ok <- check_motion(texture.motion),
          {:ok, inks} <- Drawing.inks("texture", texture.palette, fn {r, g, b} -> <<r, g, b>> end),
          {:ok, side} <- face(:side, texture.side, inks),
          {:ok, top} <- face(:top, top, inks),
          {:ok, bottom} <- face(:bottom, texture.bottom || texture.top || texture.side, inks) do
-      {:ok, %{upright: texture.upright, top: top, side: side, bottom: bottom}}
+      {:ok,
+       %{
+         upright: texture.upright,
+         motion: texture.motion,
+         top: top,
+         side: side,
+         bottom: bottom
+       }}
     end
   end
 
   def pack(_), do: {:error, "texture must be a Wyram.Block.Texture"}
 
   @spec valid_packed?(term()) :: boolean()
-  def valid_packed?(%{upright: upright, top: top, side: side, bottom: bottom} = packed)
-      when is_boolean(upright) and map_size(packed) == 4,
-      do: Enum.all?([top, side, bottom], &valid_drawings?/1)
+  def valid_packed?(%{upright: upright, motion: motion} = packed)
+      when is_boolean(upright) and is_motion(motion) and map_size(packed) == 5,
+      do: Enum.all?([:top, :side, :bottom], &valid_drawings?(packed[&1]))
 
   def valid_packed?(_), do: false
 
@@ -88,6 +106,9 @@ defmodule Wyram.Block.Texture do
 
   defp check_upright(upright) when is_boolean(upright), do: :ok
   defp check_upright(_), do: {:error, "texture upright must be a boolean"}
+
+  defp check_motion(motion) when is_motion(motion), do: :ok
+  defp check_motion(_), do: {:error, "texture motion must be a number from 0 to #{@max_motion}"}
 
   defp face(name, drawing, inks) when is_binary(drawing), do: face(name, [{1, drawing}], inks)
 

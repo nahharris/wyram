@@ -177,7 +177,7 @@ end
 
 This creates `MyPlugin.Blocks.Amber`. Ordinary Elixir code calls `Amber.ref/0` to obtain a validated `Wyram.Block.Ref`; the persistent identity is `my_plugin:amber`. Numeric handles are assigned only by the engine. Templates have no persistent ID or placement reference. Registered blocks can also serve as templates.
 
-Duplicate capabilities fail compilation. `override: true` requires an existing capability from the same provider and replaces its complete configuration. Defaults fill missing geometry, collision, and material after authored composition; defaults are not override targets. The backend supports cube geometry, cube or explicitly absent collision, opaque/blended/emissive materials with a color or [drawings](#textures), and finite liquid states. Other shapes, general authored state schemas, propagated light, and movement effects remain unsupported.
+Duplicate capabilities fail compilation. `override: true` requires an existing capability from the same provider and replaces its complete configuration. Defaults fill missing geometry, collision, and material after authored composition; defaults are not override targets. The backend supports cube geometry, cube or explicitly absent collision, opaque/blended/emissive materials with a color or [drawings](#textures), and finite liquid states. Other shapes, general authored state schemas, and movement effects remain unsupported.
 
 ## Textures
 
@@ -220,6 +220,8 @@ A drawing is eight lines of eight letters, and the palette gives each letter fro
 
 Blocks turn and mirror their drawings at random. Set `upright: true` for sides that must keep their direction, such as bark; whole columns then mirror together, so lines continue from block to block. `color` is optional for textured blocks and defaults to the average of the top. Blocks smaller than a screen pixel show the average of the face instead of its drawings.
 
+Set `motion` to let drawings move, as those of liquids do. It is their speed in blocks per second, up to 3.875 in steps of an eighth. They fall down the sides, and churn on the top and the bottom. Liquid that stands still churns at a sixth of the speed. They move by whole pixels of the drawing and across the borders of blocks.
+
 A material can also have an `icon: %Wyram.Block.Icon{palette: ..., drawing: ...}`, the picture of the block in the inventory and the hotbar. Its drawing is sixteen lines of sixteen letters, and a dot leaves a pixel empty. Blocks without an icon show the drawing of their side.
 
 ## Liquids
@@ -234,7 +236,7 @@ defblock Water, id: "water" do
 end
 ```
 
-`Liquid` requires explicitly noncolliding cube geometry. `flow_ms` is an integer in 100..5000; `max_level` is in 1..7. These settings are data consumed by the core flow system, so third-party liquids use the same machinery as the official plugin. Material opacity is 1..254 for `:blended`; `:opaque` and `:emissive` require the default 255. Emissive surfaces retain their color without directional shading; they do not illuminate neighboring cells.
+`Liquid` requires explicitly noncolliding cube geometry. `flow_ms` is an integer in 100..5000; `max_level` is in 1..7. These settings are data consumed by the core flow system, so third-party liquids use the same machinery as the official plugin. Material opacity is 1..254 for `:blended`; `:opaque` and `:emissive` require the default 255. Emissive surfaces retain their color without directional shading, and [light what is near](lighting.md#light-from-blocks). Clear liquids [color the light](lighting.md#water) that crosses them.
 
 Placement creates a persistent source. Supply falls downward at full height; supported cells spread horizontally with diminishing levels up to `max_level`. Horizontal level `n` has height `(max_level + 1 - n) / (max_level + 1)` blocks. Flowing cells drain without supply. Sources remain until edited; there is no automatic source creation. Solid blocks and other liquid sources cannot be replaced by flow. Different liquids do not react in this foundation.
 

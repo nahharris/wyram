@@ -260,7 +260,7 @@ impl Renderer {
         true
     }
 
-    /// Draws the solid part of tiles that `reach` keeps.
+    /// Draws the solid or the clear part of tiles that `reach` keeps.
     pub fn cast(&self, pass: &mut wgpu::RenderPass<'_>, reach: &light::Reach, coverage: &Coverage) {
         let Some((indices, _)) = &self.indices else {
             return;
@@ -268,10 +268,15 @@ impl Renderer {
         pass.set_bind_group(0, &self.group, &[]);
         pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
         for (key, tile) in &self.tiles {
-            if tile.solid > 0 && coverage.shows(key) && reach.touches(tile.low, tile.high) {
+            let quads = if reach.clear {
+                tile.solid..tile.solid + tile.liquid
+            } else {
+                0..tile.solid
+            };
+            if !quads.is_empty() && coverage.shows(key) && reach.touches(tile.low, tile.high) {
                 pass.set_vertex_buffer(0, tile.vertices.slice(..));
                 let ring = u32::from(ring(key[0]));
-                pass.draw_indexed(0..tile.solid * 6, 0, ring..ring + 1);
+                pass.draw_indexed(quads.start * 6..quads.end * 6, 0, ring..ring + 1);
             }
         }
     }

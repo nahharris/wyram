@@ -24,6 +24,9 @@ const DEPTH_STEP: f32 = 4.0;
 /// islands are higher, and light still comes in from their sides.
 const CEILING: f32 = 96.0;
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+/// Water is seen from the same place as the map from above, in less detail.
+const WATER_SIDE: u32 = 1024;
+const WATER_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 /// Rain looks for a roof before it falls.
 const VISIBLE: wgpu::ShaderStages = wgpu::ShaderStages::VERTEX_FRAGMENT;
 
@@ -96,14 +99,17 @@ pub struct Reach {
     rows: [Vec4; 3],
     /// Whether the map is drawn in every frame, so that moving things may appear in it.
     pub steady: bool,
+    /// Whether it shows clear blocks instead of solid ones.
+    pub clear: bool,
 }
 
 impl Reach {
-    fn new(map: Mat4, steady: bool) -> Self {
+    fn new(map: Mat4, steady: bool, clear: bool) -> Self {
         let rows = map.transpose();
         Self {
             rows: [rows.x_axis, rows.y_axis, rows.z_axis],
             steady,
+            clear,
         }
     }
 
@@ -143,6 +149,8 @@ struct Uniform {
     weather: [f32; 4],
     /// Middle, right and upper edge of the picture, one block ahead of the eye.
     rays: [[f32; 4]; 3],
+    /// Color of the water that the eye is in, then 1 if there is any.
+    water: [f32; 4],
 }
 
 /// Compiles a shader that can use `sky.wgsl`, `light.wgsl` and `paint.wgsl`. The last two
@@ -187,11 +195,20 @@ pub struct Light {
     /// For things made of `Vertex` alone and for distant terrain.
     sun: [wgpu::RenderPipeline; 2],
     overhead: [wgpu::RenderPipeline; 2],
+    water: [wgpu::RenderPipeline; 2],
+    /// Color and height of the topmost water.
+    water_views: [wgpu::TextureView; 2],
+    /// Color of the water that the eye is in.
+    eye_water: Option<Vec3>,
 }
 
 impl Light {
     /// Distant terrain needs its own group 0 to know which columns it owns.
-    pub fn new(device: &wgpu::Device, distant: &wgpu::BindGroupLayout) -> Self {
+    pub fn new(
+        device: &wgpu::Device,
+        distant: &wgpu::BindGroupLayout,
+        paint: &wgpu::BindGroupLayout,
+    ) -> Self {
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("Shadow maps"),
             size: wgpu::Extent3d {
@@ -236,6 +253,34 @@ impl Light {
                 view_formats: &[],
             })
         });
+        let water_views = [WATER_FORMAT, FORMAT].map(|format| {
+            let texture = device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("Water from above"),
+                size: wgpu::Extent3d {
+                    width: WATER_SIDE,
+                    height: WATER_SIDE,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            });
+            texture.create_view(&Default::default())
+        });
+        let flat = |binding, sample_type| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: VISIBLE,
+            ty: wgpu::BindingType::Texture {
+                sample_type,
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+            count: None,
+        };
         let volume = |binding| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: VISIBLE,
@@ -274,6 +319,8 @@ impl Light {
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
+                flat(6, wgpu::TextureSampleType::Float { filterable: false }),
+                flat(7, wgpu::TextureSampleType::Depth),
             ],
         });
         let all = texture.create_view(&wgpu::TextureViewDescriptor {
@@ -325,6 +372,14 @@ impl Light {
                 wgpu::BindGroupEntry {
                     binding: 5,
                     resource: wgpu::BindingResource::Sampler(&repeating),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 6,
+                    resource: wgpu::BindingResource::TextureView(&water_views[0]),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 7,
+                    resource: wgpu::BindingResource::TextureView(&water_views[1]),
                 },
             ],
         });
@@ -402,7 +457,45 @@ impl Light {
                 cache: None,
             })
         };
+        let shader = crate::paint::shader(device, "Water from above", include_str!("water.wgsl"));
+        let water = [false, true].map(|far| {
+            let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("Water layout"),
+                bind_group_layouts: &[far.then_some(distant), Some(paint), Some(&map_layout)],
+                immediate_size: 0,
+            });
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("Water from above"),
+                layout: Some(&layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_main"),
+                    compilation_options: Default::default(),
+                    buffers: &[Some(Vertex::layout())],
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some(if far { "fs_far" } else { "fs_near" }),
+                    compilation_options: Default::default(),
+                    targets: &[Some(WATER_FORMAT.into())],
+                }),
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: FORMAT,
+                    depth_write_enabled: Some(true),
+                    depth_compare: Some(wgpu::CompareFunction::Less),
+                    stencil: Default::default(),
+                    bias: Default::default(),
+                }),
+                multisample: Default::default(),
+                multiview_mask: None,
+                cache: None,
+            })
+        });
         Self {
+            water,
+            water_views,
+            eye_water: None,
             sun: [false, true].map(|far| pipeline(false, far)),
             overhead: [false, true].map(|far| pipeline(true, far)),
             layout,
@@ -424,6 +517,11 @@ impl Light {
     /// Without glowing blocks nearby, the shaders skip looking for their light.
     pub fn set_glowing(&mut self, glows: bool) {
         self.glows = glows;
+    }
+
+    /// Tells the color of the water that the eye is in.
+    pub fn set_water(&mut self, color: Option<Vec3>) {
+        self.eye_water = color;
     }
 
     /// Replaces the light of glowing blocks in one chunk.
@@ -486,15 +584,20 @@ impl Light {
             heaven: [mood.clouds, mood.stars, mood.seconds, f32::from(self.glows)],
             weather: [mood.fog, mood.rain, mood.flash, mood.bolt],
             rays: [ahead, right * reach[0], up * reach[1]].map(|ray| ray.extend(0.0).to_array()),
+            water: self
+                .eye_water
+                .map_or([0.0; 4], |color| color.extend(1.0).to_array()),
         };
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
     }
 
     /// Draws what blocks the light into the maps that need it: first what uses `Vertex` alone, then
-    /// distant terrain, which binds its own group 0.
+    /// distant terrain, which binds its own group 0. Water, which only colors the light, has a
+    /// map of its own.
     pub fn cast(
         &self,
         encoder: &mut wgpu::CommandEncoder,
+        paint: &wgpu::BindGroup,
         mut writes: Option<wgpu::RenderPassTimestampWrites<'_>>,
         mut near: impl FnMut(&mut wgpu::RenderPass<'_>, &Reach),
         mut far: impl FnMut(&mut wgpu::RenderPass<'_>, &Reach),
@@ -515,7 +618,7 @@ impl Light {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            let reach = Reach::new(self.plan.matrices[i], i < STEADY);
+            let reach = Reach::new(self.plan.matrices[i], i < STEADY, false);
             let [solid, distant] = if i == OVERHEAD {
                 &self.overhead
             } else {
@@ -527,6 +630,40 @@ impl Light {
             pass.set_pipeline(distant);
             far(&mut pass, &reach);
         }
+        if !self.due[OVERHEAD] {
+            return;
+        }
+        let [color, height] = &self.water_views;
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("Water from above"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: color,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: height,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(1.0),
+                    store: wgpu::StoreOp::Store,
+                }),
+                stencil_ops: None,
+            }),
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        let reach = Reach::new(self.plan.matrices[OVERHEAD], false, true);
+        pass.set_bind_group(1, paint, &[]);
+        pass.set_bind_group(2, &self.maps[OVERHEAD].group, &[]);
+        pass.set_pipeline(&self.water[0]);
+        near(&mut pass, &reach);
+        pass.set_pipeline(&self.water[1]);
+        far(&mut pass, &reach);
     }
 }
 

@@ -401,7 +401,7 @@ impl Graphics {
         let painter = paint::Painter::new(&device, &queue, &paint::Palette::default());
         let mood = sky::Sky::default().mood();
         let distant_layout = distant::layout(&device);
-        let light = light::Light::new(&device, &distant_layout);
+        let light = light::Light::new(&device, &distant_layout, &painter.layout);
         let depth = Self::create_depth(&device, &config);
         let size = [config.width, config.height];
         let fog = fog::Fog::new(&device, &light.layout, &depth, size);
@@ -737,8 +737,13 @@ impl Graphics {
             });
         self.light.cast(
             &mut encoder,
+            &self.painter.group,
             self.gpu_timer.as_ref().and_then(|timer| timer.starts()),
             |pass, reach| {
+                if reach.clear {
+                    self.blended.draw(pass);
+                    return;
+                }
                 for (key, (buffer, count)) in &self.meshes {
                     let low = key.map(|chunk| chunk as f32 * 16.0);
                     if reach.touches(low, low.map(|v| v + 16.0)) && shows(*key) {
@@ -1453,6 +1458,8 @@ impl ApplicationHandler<UserEvent> for Game {
                             graphics.light.set_brick(&graphics.queue, key, brick)
                         });
                     graphics.light.set_glowing(self.glow.is_lit());
+                    let water = self.glow.water_at(&self.world, view.position);
+                    graphics.light.set_water(water);
                     let render_stats = graphics.render(
                         view.position,
                         view.direction,

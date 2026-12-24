@@ -6,6 +6,7 @@ use wyram_core::BYTE_COUNT;
 
 const STONE: u16 = 1;
 const LAVA: u16 = 2;
+const WATER: u16 = 3;
 const HOME: Key = [0, 0, 0];
 
 fn kinds() -> Kinds {
@@ -14,8 +15,18 @@ fn kinds() -> Kinds {
         liquid: LAVA,
         ..Default::default()
     };
-    let descriptors = Descriptors::new([(LAVA, lava)].into_iter());
-    let colors = HashMap::from([(STONE, [128; 3]), (LAVA, [255, 128, 0])]);
+    let water = RenderDescriptor {
+        opacity: 180,
+        liquid: WATER,
+        height: 0.5,
+        ..Default::default()
+    };
+    let descriptors = Descriptors::new([(LAVA, lava), (WATER, water)].into_iter());
+    let colors = HashMap::from([
+        (STONE, [128; 3]),
+        (LAVA, [255, 128, 0]),
+        (WATER, [0, 100, 200]),
+    ]);
     Kinds::new(&colors, &descriptors)
 }
 
@@ -89,6 +100,35 @@ fn walls_keep_the_light_out() {
         room(true).light[at(6, 4, 8)],
         room(false).light[at(6, 4, 8)]
     );
+}
+
+#[test]
+fn water_takes_its_color_from_the_light_that_crosses_it() {
+    let room = |between: u16| {
+        let block = move |place: IVec3| match place.x {
+            7..10 if place.y > 2 => between,
+            _ => pool(IVec3::new(4, 2, 8), place),
+        };
+        brick(block).unwrap().light[at(11, 5, 8)]
+    };
+    let [clear, tinted] = [room(0), room(WATER)];
+    assert!(tinted[0] > 0 && tinted[0] < clear[0]);
+    // This water has much less red than green.
+    let green = |light: [u8; 4]| f32::from(light[1]) / f32::from(light[0]);
+    assert!(green(tinted) > green(clear) * 1.2, "{clear:?} {tinted:?}");
+}
+
+#[test]
+fn the_eye_is_only_in_water_below_its_surface() {
+    let mut world = VoxelWorld::default();
+    world.receive_packed(HOME, 1, data(|at| if at.y < 4 { WATER } else { 0 }));
+    let mut glow = Glow::new();
+    glow.set_kinds(kinds());
+    let color = |y: f32| glow.water_at(&world, Vec3::new(8.5, y, 8.5));
+    let [r, g, b] = color(3.2).unwrap().to_array();
+    assert!(r == 0.0 && g > 0.0 && g < 1.0 && b == 1.0);
+    assert_eq!(color(3.7), None, "this block is only half full");
+    assert_eq!(color(4.5), None);
 }
 
 #[test]

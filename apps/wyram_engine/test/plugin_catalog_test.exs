@@ -91,7 +91,8 @@ defmodule Wyram.Engine.PluginCatalogTest do
   test "drawings reach every state of a block, and plain blocks have none" do
     pixels = :binary.copy(<<1, 2, 3>>, 64)
     drawings = [{3, pixels}, {1, :binary.copy(<<9>>, 192)}]
-    texture = %{upright: true, top: [{1, pixels}], side: drawings, bottom: [{1, pixels}]}
+    face = [{1, pixels}]
+    texture = %{upright: true, motion: 0.5, top: face, side: drawings, bottom: face}
 
     water =
       block("test_game", "water", {1, 2, 3})
@@ -116,7 +117,8 @@ defmodule Wyram.Engine.PluginCatalogTest do
 
     for id <- states do
       wire = registry.textures[id]
-      assert %{upright: true, side: [[3, first], [1, _]], top: [[1, first]]} = wire
+      assert %{upright: true, motion: 0.5} = wire
+      assert %{side: [[3, first], [1, _]], top: [[1, first]]} = wire
       assert Base.decode64!(first) == pixels
       assert JSON.encode!(wire)
     end

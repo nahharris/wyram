@@ -61,8 +61,8 @@ defmodule Wyram.Block.TextureTest do
 
   test "lowered textures are valid descriptors in every mode" do
     for fields <- [[], [mode: :emissive], [mode: :blended, opacity: 90]] do
-      material = lower(texture(upright: true), fields)
-      assert material.texture.upright
+      material = lower(texture(upright: true, motion: 0.5), fields)
+      assert %{upright: true, motion: 0.5} = material.texture
       assert Descriptor.valid_field?(:material, material)
       refute Descriptor.valid_field?(:material, Map.put(material, :extra, 1))
 
@@ -70,6 +70,7 @@ defmodule Wyram.Block.TextureTest do
       refute Descriptor.valid_field?(:material, damaged)
       refute Descriptor.valid_field?(:material, put_in(material.texture.top, [{17, @plain}]))
       refute Descriptor.valid_field?(:material, put_in(material.texture.bottom, []))
+      refute Descriptor.valid_field?(:material, put_in(material.texture.motion, 4))
     end
   end
 
@@ -86,7 +87,9 @@ defmodule Wyram.Block.TextureTest do
           {[palette: %{"a" => {1, 2, 3}}], "palette"},
           {[palette: %{a: {1, 2, 256}}], "palette"},
           {[palette: nil], "palette"},
-          {[upright: 1], "upright"}
+          {[upright: 1], "upright"},
+          {[motion: -1], "motion"},
+          {[motion: 4], "motion"}
         ] do
       material = %Material{texture: texture(fields)}
       assert {:error, [diagnostic]} = Provider.validate(material, @context)

@@ -2,18 +2,6 @@
 const CLOUDS_AT = 420.0;
 const CLOUD_CELL = 14.0;
 
-fn chance(p: vec2<f32>) -> f32 {
-  return f32(dice(vec3<i32>(vec2<i32>(p), 7)) >> 8u) / 16777215.0;
-}
-
-fn noise2(p: vec2<f32>) -> f32 {
-  let i = floor(p);
-  let f = fract(p);
-  let u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(chance(i), chance(i + vec2<f32>(1.0, 0.0)), u.x),
-             mix(chance(i + vec2<f32>(0.0, 1.0)), chance(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
-}
-
 // The air in a direction, without anything in it. Far land fades into this.
 fn air(dir: vec3<f32>) -> vec3<f32> {
   let height = max(dir.y, 0.0);
@@ -114,13 +102,14 @@ fn heavens(dir: vec3<f32>) -> vec3<f32> {
   return color;
 }
 
-// Light from the top of a clear liquid: its own color below a mirror of the sky.
-fn mirrored(world: vec3<f32>, color: vec4<f32>, sun: f32, open: f32) -> vec4<f32> {
+// Light from the top of a clear liquid: its own color below a mirror of the sky. The ripples
+// follow the speed of its drawing.
+fn mirrored(world: vec3<f32>, color: vec4<f32>, motion: f32, sun: f32, open: f32) -> vec4<f32> {
   let away = world - light.eye.xyz;
   let reach = length(away);
   let dir = away / reach;
   let square = floor(world.xz * 4.0) / 4.0;
-  let time = light.heaven.z;
+  let time = light.heaven.z * (0.15 + 0.6 * motion);
   let rough = (0.22 + 0.25 * light.weather.y) * exp(-reach / 90.0);
   let normal = normalize(vec3<f32>(
     (noise2(square * 0.55 + vec2<f32>(0.35, 0.2) * time) - 0.5) * rough,
