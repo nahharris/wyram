@@ -29,7 +29,7 @@ type StructureWire = (
     (bool, bool),
     u64,
     i32,
-    (f64, f64, f64),
+    (f64, f64, f64, f64),
     Vec<Vec<PartWire>>,
 );
 #[derive(NifMap)]
@@ -95,6 +95,7 @@ fn structure(
         offset,
         scale: [size.0, size.1],
         max_slope: size.2,
+        wear: size.3,
         parts: choices.next().unwrap_or_default(),
         alternatives: choices.collect(),
     }

@@ -386,6 +386,19 @@ defmodule Wyram.WorldGenConfigTest do
     end
   end
 
+  test "wear is optional and ranges from untouched to heavily worn" do
+    attrs = %{parts: [Part.new!(%{block: Ref.new!("game", "stone")})]}
+    assert Map.fetch!(Structure.new!(attrs), :wear) == 0
+
+    for wear <- [0, 0.4, 1] do
+      assert Map.fetch!(Structure.new!(Map.put(attrs, :wear, wear)), :wear) == wear
+    end
+
+    for wear <- [-0.01, 1.01, :heavy] do
+      assert_raise ArgumentError, ~r/wear/, fn -> Structure.new!(Map.put(attrs, :wear, wear)) end
+    end
+  end
+
   test "structures stay within the size that generation can place" do
     ref = Ref.new!("game", "bone")
     part = fn attrs -> Part.new!(Map.merge(%{block: ref, to: {100, 0, 0}, radius: 4}, attrs)) end

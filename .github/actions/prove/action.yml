@@ -1,5 +1,9 @@
 name: Prove
-description: Runs every formal check of Wyram. The repository must be checked out.
+description: Runs one part of Wyram's formal checks.
+inputs:
+  part:
+    description: The proof group for this runner
+    required: true
 runs:
   using: composite
   steps:
@@ -8,12 +12,15 @@ runs:
         version: '2026.9.17'
         install: false
     - name: Cache the Lynx tool build
+      if: inputs.part == 'logic'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/wyram/verify/lynx
         key: lynx-ubuntu-24.04-${{ hashFiles('verification/lynx/mix.*', 'verification/verify.sh') }}
     - name: Check formal guarantees
       shell: bash
-      run: mise run verify
+      run: mise run verify "$PART"
       env:
+        PART: ${{ inputs.part }}
+        PROOF_REPORTS: ${{ runner.temp }}/reports
         MISE_DISABLE_TOOLS: erlang,elixir,rust
