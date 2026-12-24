@@ -4,6 +4,7 @@ mod characters;
 mod chunk_mesh;
 mod chunk_wire;
 mod distant;
+mod double_tap;
 mod film;
 mod fog;
 mod frustum;
@@ -46,6 +47,7 @@ use winit::event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{CursorGrabMode, Window, WindowId};
 
+use crate::double_tap::DoubleTap;
 use crate::hud::Screen;
 use crate::meshing::MeshPipeline;
 use crate::replica::{Replica, Snapshot};
@@ -890,6 +892,7 @@ struct Game {
     last_input: Instant,
     cancel_actions: bool,
     presses: Presses,
+    forward: DoubleTap,
     pressed: HashSet<KeyCode>,
     hud: hud::Hud,
     interface: Option<overlay::Input>,
@@ -1075,6 +1078,7 @@ impl Game {
             last_input: Instant::now() - Duration::from_secs(1),
             pressed: HashSet::new(),
             presses: Presses::default(),
+            forward: DoubleTap::default(),
             cancel_actions: false,
             hud: hud::Hud::default(),
             interface: None,
@@ -1118,6 +1122,7 @@ impl Game {
 
     fn release_input(&mut self) {
         self.pressed.clear();
+        self.forward = DoubleTap::default();
         self.cancel_actions = true;
         self.update_input(true);
     }
@@ -1140,6 +1145,10 @@ impl Game {
             match code {
                 KeyCode::Space => self.presses.jump += 1,
                 KeyCode::KeyV => self.presses.flight += 1,
+                // Someone who sneaks taps along an edge, and mustn't run off it.
+                KeyCode::KeyW if !self.pressed.contains(&KeyCode::ShiftLeft) => {
+                    self.forward.press(Instant::now());
+                }
                 _ => {}
             }
         }
@@ -1147,6 +1156,9 @@ impl Game {
 
     fn release_key(&mut self, code: KeyCode) {
         self.pressed.remove(&code);
+        if code == KeyCode::KeyW {
+            self.forward.release();
+        }
     }
 
     fn update_input(&mut self, force: bool) {
@@ -1159,7 +1171,7 @@ impl Game {
             right: axis(KeyCode::KeyD, KeyCode::KeyA),
             yaw: self.yaw,
             pitch: self.pitch,
-            running: self.pressed.contains(&KeyCode::ControlLeft),
+            running: self.pressed.contains(&KeyCode::ControlLeft) || self.forward.held(),
             jump: self.pressed.contains(&KeyCode::Space),
             jump_request: self.presses.jump,
             flight_request: self.presses.flight,
@@ -1694,6 +1706,45 @@ mod tests {
         game.pressed.insert(KeyCode::ControlLeft);
         game.step();
         assert_eq!(game.position, Vec3::new(0.5, 73.0, 0.5));
+    }
+    #[test]
+    fn tapping_forward_twice_runs_until_it_is_released() {
+        let mut game = Game::new();
+        game.hud.screen = Screen::Play;
+        let running = |game: &mut Game| {
+            game.update_input(true);
+            game.last_intent.unwrap().running
+        };
+        let tap_twice = |game: &mut Game| {
+            for _ in 0..2 {
+                game.release_key(KeyCode::KeyW);
+                game.press_key(KeyCode::KeyW, false);
+            }
+        };
+        game.press_key(KeyCode::KeyW, false);
+        assert!(!running(&mut game));
+        // Held keys repeat, and that is no second tap.
+        game.press_key(KeyCode::KeyW, true);
+        assert!(!running(&mut game));
+        tap_twice(&mut game);
+        assert!(running(&mut game));
+        // Shift slides out of the run and doesn't end it.
+        game.press_key(KeyCode::ShiftLeft, false);
+        assert!(running(&mut game));
+        game.release_key(KeyCode::ShiftLeft);
+        game.release_key(KeyCode::KeyW);
+        assert!(!running(&mut game));
+        // A menu or a lost focus ends the run, also when the key stays down.
+        tap_twice(&mut game);
+        game.release_input();
+        game.press_key(KeyCode::KeyW, true);
+        assert!(!running(&mut game));
+        // Tapping along an edge while sneaking must not end in a run off it.
+        game.release_input();
+        game.press_key(KeyCode::ShiftLeft, false);
+        tap_twice(&mut game);
+        game.release_key(KeyCode::ShiftLeft);
+        assert!(!running(&mut game));
     }
     #[test]
     fn teleport_resets_held_input_and_repositions_player() {
