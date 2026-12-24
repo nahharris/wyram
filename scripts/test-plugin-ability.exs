@@ -19,7 +19,8 @@ steer = fn sequence, jump ->
     "yaw" => 0.0,
     "pitch" => 0.0,
     "running" => false,
-    "jump" => jump
+    "jump" => jump,
+    "jump_request" => if(jump, do: 1, else: 0)
   })
 
   Process.sleep(50)
