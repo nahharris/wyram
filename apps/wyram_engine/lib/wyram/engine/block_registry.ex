@@ -1,5 +1,6 @@
 defmodule Wyram.Engine.BlockRegistry do
   @moduledoc "Finite liquid states share packed handles with blocks and persistent logical names."
+  alias Wyram.Engine.Surfaces
 
   def expand(blocks) do
     Enum.flat_map(blocks, fn block ->
@@ -79,6 +80,7 @@ defmodule Wyram.Engine.BlockRegistry do
       liquids: liquids,
       render: render,
       noncolliding: noncolliding,
+      surfaces: Surfaces.table(blocks, ids),
       textures: textures,
       immersion: immersion(liquids)
     }

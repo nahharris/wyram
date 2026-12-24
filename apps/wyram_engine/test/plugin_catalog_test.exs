@@ -32,6 +32,34 @@ defmodule Wyram.Engine.PluginCatalogTest do
     assert {:error, :invalid_game_configuration} = PluginCatalog.build([packaged])
   end
 
+  test "the surface of a block reaches the collision, and a wrong one is rejected" do
+    sides = %{top: 0.5, bottom: 0.0, north: 0.0, south: 0.0, east: 0.0, west: 0.25}
+    glass = block("test_game", "glass", {200, 220, 230})
+    glass = put_in(glass, [:descriptor, :surface], %{slipperiness: sides})
+    blocks = [block("test_game", "grass", {1, 2, 3}), glass]
+    packaged = package("test_game", blocks, [], game_config("test_game"))
+    assert {:ok, registry} = PluginCatalog.build([packaged])
+
+    touches = registry.surfaces[registry.blocks["test_game:glass"]]
+    assert %{block: "test_game:glass", side: :top, slipperiness: 0.5} = touches.top
+    assert touches.west.slipperiness == 0.25
+    grass = registry.surfaces[registry.blocks["test_game:grass"]]
+    assert %{block: "test_game:grass", side: :north, slipperiness: slipperiness} = grass.north
+    assert slipperiness == 0.0
+
+    for wrong <- [
+          %{},
+          %{slipperiness: 0.5},
+          %{slipperiness: %{sides | top: 2.0}},
+          %{slipperiness: Map.delete(sides, :top)},
+          %{slipperiness: sides, stickiness: sides}
+        ] do
+      broken = put_in(glass, [:descriptor, :surface], wrong)
+      packaged = package("test_game", [hd(blocks), broken], [], game_config("test_game"))
+      assert {:error, :unsupported_block_descriptor} = PluginCatalog.build([packaged])
+    end
+  end
+
   test "liquid variants keep logical identities across registry growth and save reload" do
     liquid = block("test_game", "water", {40, 100, 220})
 

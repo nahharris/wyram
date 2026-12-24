@@ -19,6 +19,7 @@ defmodule Wyram.Playground do
     Courses.LowTunnels,
     Courses.Track,
     Courses.Platforms,
+    Courses.Ice,
     Courses.Pool,
     Courses.LavaPool
   ]

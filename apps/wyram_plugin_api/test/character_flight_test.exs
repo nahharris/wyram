@@ -105,7 +105,7 @@ defmodule Wyram.Character.FlightTest do
     assert hit.velocity == {0.0, 0.0, 0.0}
 
     unknown = fn queries ->
-      {:ok, Enum.map(queries, &{elem(&1, 0), {false, true, false}, true})}
+      {:ok, Enum.map(queries, &{elem(&1, 0), {false, true, false}, true, {nil, nil, nil}})}
     end
 
     missing = step(%{body | velocity: {0.0, -2.0, 0.0}}, Input.idle(), unknown)
@@ -132,13 +132,13 @@ defmodule Wyram.Character.FlightTest do
 
   # Stops sideways and upward movement, with nothing below.
   defp corner({{x, y, z}, {dx, dy, dz}, _, _}),
-    do: {{x, y + min(dy, 0.0), z + dz}, {dx != 0.0, dy > 0.0, false}, false}
+    do: {{x, y + min(dy, 0.0), z + dz}, {dx != 0.0, dy > 0.0, false}, false, {nil, nil, nil}}
 
   defp collision_floor(queries) do
     {:ok,
      Enum.map(queries, fn {{x, y, z}, {dx, dy, dz}, _, _} ->
        next_y = y + dy
-       {{x + dx, max(0.0, next_y), z + dz}, {false, next_y < 0.0, false}, false}
+       {{x + dx, max(0.0, next_y), z + dz}, {false, next_y < 0.0, false}, false, {nil, nil, nil}}
      end)}
   end
 end

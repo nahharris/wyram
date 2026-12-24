@@ -27,6 +27,7 @@ defmodule Wyram.Engine.PluginManager do
     Wyram.Capability.Geometry,
     Wyram.Capability.Material,
     Wyram.Capability.Liquid,
+    Wyram.Capability.Surface,
     Wyram.Ability.Climb,
     Wyram.Ability.Crawl,
     Wyram.Ability.Fly,
@@ -72,6 +73,7 @@ defmodule Wyram.Engine.PluginManager do
     Wyram.Plugin.Providers.Geometry,
     Wyram.Plugin.Providers.Material,
     Wyram.Plugin.Providers.Liquid,
+    Wyram.Plugin.Providers.Surface,
     Wyram.Plugin.Descriptor,
     Wyram.Plugin.SourceLocation
   ]
@@ -103,9 +105,9 @@ defmodule Wyram.Engine.PluginManager do
   def render_descriptors, do: GenServer.call(__MODULE__, :render)
   def noncolliding, do: GenServer.call(__MODULE__, :noncolliding)
 
-  @doc "What bodies meet in the terrain: blocks without collision, and liquids."
-  @spec terrain() :: Wyram.Engine.Collision.blocks()
-  def terrain, do: GenServer.call(__MODULE__, :terrain)
+  @doc "What bodies meet in the terrain: blocks without collision, surfaces and liquids."
+  @spec collision() :: Wyram.Engine.Collision.blocks()
+  def collision, do: GenServer.call(__MODULE__, :collision)
   def placeable, do: GenServer.call(__MODULE__, :placeable)
 
   @spec palette() :: [pos_integer()] | nil
@@ -178,8 +180,8 @@ defmodule Wyram.Engine.PluginManager do
   def handle_call(:render, _from, state), do: {:reply, state.render, state}
   def handle_call(:noncolliding, _from, state), do: {:reply, state.noncolliding, state}
 
-  def handle_call(:terrain, _from, state),
-    do: {:reply, Map.take(state, [:noncolliding, :immersion]), state}
+  def handle_call(:collision, _from, state),
+    do: {:reply, Map.take(state, [:noncolliding, :surfaces, :immersion]), state}
 
   def handle_call(:placeable, _from, state), do: {:reply, state.placeable, state}
   def handle_call(:block_colors, _from, state), do: {:reply, state.colors, state}

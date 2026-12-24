@@ -9,6 +9,7 @@ defmodule Wyram.Playground.WorldTest do
     "wyram:dirt" => 2,
     "wyram:stone" => 3,
     "wyram:wood" => 4,
+    "wyram:ice" => 5,
     "wyram:water" => 6,
     "wyram:lava" => 7
   }

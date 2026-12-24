@@ -7,7 +7,8 @@ defmodule Wyram.Character.State do
     Definition,
     Immersion,
     Plain,
-    Runner
+    Runner,
+    Touch
   }
 
   @tick_ms 20
@@ -62,8 +63,11 @@ defmodule Wyram.Character.State do
           epoch: non_neg_integer()
         }
   @type query :: {vector(), vector(), number(), number()}
+  @type touched :: {Touch.t() | nil, Touch.t() | nil, Touch.t() | nil}
+  @typedoc "What a sweep found, with an immersion where the body ends up in a liquid."
   @type result ::
-          {vector(), {boolean(), boolean(), boolean()}, boolean()} | {result(), Immersion.t()}
+          {vector(), {boolean(), boolean(), boolean()}, boolean(), touched()}
+          | {result(), Immersion.t()}
   @doc "A creature made of a body and abilities, in the order in which they run."
   @spec new(Body.t(), [Wyram.Ability.settings()], vector()) :: t()
   def new(%Body{} = body, abilities, position) do

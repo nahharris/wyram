@@ -1232,7 +1232,7 @@ defmodule Wyram.Plugin.Linker do
   defp validate_lowered_fields(provider, fields, source) do
     owned = Map.keys(provider.owned_fields()) |> Enum.sort()
     keys = Map.keys(fields) |> Enum.sort()
-    unsupported = keys -- [:geometry, :collision, :material, :liquid]
+    unsupported = keys -- [:geometry, :collision, :material, :liquid, :surface]
 
     cond do
       keys != owned ->

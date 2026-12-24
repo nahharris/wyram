@@ -55,7 +55,7 @@ true = wait.(fn -> Map.has_key?(liquids, World.get_block(64, 80, 500)) end)
 # Authoritative collision must agree with the client noncollision descriptor.
 query = {{63.5, 80.0, 500.5}, {0.3, 0.0, 0.0}, 0.1, 0.5}
 
-{:ok, [{_, {false, false, false}, false}]} =
+{:ok, [{_, {false, false, false}, false, _}]} =
   Native.sweep_bodies(
     World.get_chunks([{3, 5, 31}, {4, 5, 31}]),
     [query],

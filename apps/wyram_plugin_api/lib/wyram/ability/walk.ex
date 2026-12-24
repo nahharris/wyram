@@ -17,6 +17,10 @@ defmodule Wyram.Ability.Walk do
     than `sharp_turn` degrees away from where it wants to go, it also brakes, a little at first and
     fully from 90 degrees on.
 
+  All of this needs grip. On a slippery side of a block, like the top of ice, a creature keeps that
+  part of these rates that `Wyram.Character.Touch.grip/1` says: at a slipperiness of 0.8 everything
+  takes five times as long.
+
   ## In the air
 
   `air_acceleration` steers. It can cut an ordinary jump short, but it only turns a creature that is
@@ -30,8 +34,9 @@ defmodule Wyram.Ability.Walk do
   ## Pace and landing
 
   When an earlier ability sets the motion's `pace`, that replaces both speeds. On the ground it also
-  limits the speed kept from before, as soon as that is down to `walk_speed`. In the air it adds no
-  speed and takes none away. `landing_duration` is how long the landing shows, in seconds.
+  limits the speed kept from before, as soon as that is down to `walk_speed`. With less than full
+  grip it only brakes that speed. In the air it adds no speed and takes none away.
+  `landing_duration` is how long the landing shows, in seconds.
   """
   use Wyram.Ability,
     settings: [
@@ -48,6 +53,7 @@ defmodule Wyram.Ability.Walk do
       landing_duration: {0.08, {:number, 0.01, 0.25}}
     ]
 
+  alias Wyram.Character.Touch
   import Kernel, except: [length: 1]
 
   # How much deep, thick liquid holds back walking. Water up to the chest takes about a quarter.
@@ -87,13 +93,17 @@ defmodule Wyram.Ability.Walk do
   defp steer(_velocity, _now, _own, %{input: %{cancel_actions: true}}), do: {0.0, 0.0}
 
   defp steer(velocity, now, own, %{creature: %{grounded: true}} = turn) do
-    %{settings: %{walk_speed: walk} = settings, motion: %{pace: pace}, dt: dt} = turn
+    %{settings: %{walk_speed: walk} = settings, motion: %{pace: pace}} = turn
     {wish, wanted} = wish(turn.input, pace || own)
 
-    # Everything the ground does to the speed is a rate over this `dt`.
+    # Everything the ground does to the speed is a rate over this `dt`, so less grip slows it all.
+    grip = Touch.grip(Contact.ground(turn.contact))
+    dt = turn.dt * grip
+
     if now > walk + @same or (now >= walk - @same and wanted > walk),
       do: carry(velocity, now, wish, wanted, settings, dt),
-      else: velocity |> pace(now, wish, min(wanted, walk), settings, dt) |> limit(pace)
+      else:
+        velocity |> pace(now, wish, min(wanted, walk), settings, dt) |> limit(grip == 1.0 && pace)
   end
 
   defp steer(velocity, now, _own, %{settings: %{run_speed: run} = settings} = turn)
@@ -180,7 +190,7 @@ defmodule Wyram.Ability.Walk do
     {x + dx, z + dz}
   end
 
-  defp limit(velocity, nil), do: velocity
+  defp limit(velocity, none) when none in [nil, false], do: velocity
   defp limit(velocity, pace), do: scale(velocity, min(1.0, pace / max(1.0e-9, length(velocity))))
 
   defp length({x, z}), do: :math.sqrt(x * x + z * z)

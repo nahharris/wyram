@@ -2,6 +2,7 @@ defmodule Wyram.Plugin.Descriptor do
   @moduledoc "Shared compiler/runtime contract for supported native block descriptors."
 
   alias Wyram.Block.{Icon, Texture}
+  alias Wyram.Plugin.Providers.Surface
 
   @spec valid?(term()) :: boolean()
   def valid?(descriptor) when is_map(descriptor) do
@@ -40,6 +41,8 @@ defmodule Wyram.Plugin.Descriptor do
       is_integer(level) and level in 1..7 and
       within?(like_water.thickness, 0.1, 20) and within?(like_water.buoyancy, 0, 10)
   end
+
+  def valid_field?(:surface, value), do: Surface.valid_lowered?(value)
 
   def valid_field?(_, _), do: false
 

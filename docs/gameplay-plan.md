@@ -53,16 +53,31 @@ The shared owner schedules one next tick and does not accumulate an unbounded ca
 
 Walking is precise. Up to 5 blocks/second a creature starts at 40 blocks/s² and stops at 55, so building stays comfortable. Above that, running carries weight:
 
-- Ctrl builds up to 9 blocks/second in about 0.6 seconds.
-- Letting go or pulling back brakes at 25 blocks/s². A full stop from a run takes about a quarter of a second and a block and a half.
+- Running builds up to 10 blocks/second in about 0.6 seconds. Hold Ctrl, or tap W and hold it at the second press within 0.3 seconds, which lasts until W is released and leaves the hand free for Shift. Taps while sneaking do not count.
+- Letting go or pulling back brakes at 25 blocks/s². A full stop from a run takes about 0.3 seconds and less than two blocks.
 - A creature turns with 40 blocks/s² to the side, so faster means a wider curve. Up to 30 degrees away from its direction a turn costs nothing. A sharper one brakes as well. A quarter turn at full speed costs about a third of it, and going from W to W and D together costs nothing you notice.
-- Speed above 9 is extra. It comes from a fall, a slide and later a swing or a bounce. While you keep going, the ground takes away 8 blocks/s², so 20 blocks/second fade to a run in about 1.4 seconds.
+- Speed above 10 is extra. It comes from a fall, a slide and later a swing or a bounce. While you keep going, the ground takes away 8 blocks/s², so 20 blocks/second fade to a run in about 1.3 seconds.
 
 In the air, steering uses 12 blocks/s². It can cut an ordinary jump short. Above running speed it only turns the flight and never slows it down. Pressing Shift in the air costs no speed either.
 
 Speed ends at 30 blocks/second sideways and 40 falling. [flight-performance.md](flight-performance.md#world-loading-at-the-speed-caps) has the measurements behind these limits.
 
-All of this is one rule in `Wyram.Ability.Walk`. Everything the ground does to the speed goes through one step length there, so a surface with less grip can later scale all of it at once.
+All of this is one rule in `Wyram.Ability.Walk`. Everything the ground does to the speed goes through one step length there, so slippery ground scales all of it at once.
+
+### Slippery surfaces
+
+Each side of a block has a slipperiness from 0 to 1. Ordinary blocks have 0. What is left is the grip, and the ground works on the speed with only that part of its strength. [plugins.md](plugins.md#surfaces) shows how to give it to a block.
+
+Ice has 0.8, so a fifth of the grip is left:
+
+- Walking speed takes about 0.6 seconds to reach, and stopping from it takes about one block.
+- Stopping from a run takes nearly 9 blocks. Curves are wide.
+- A slide from a run goes about 40 blocks, five times as far as on stone.
+- Holding on to a wall of ice slows a fall to 10 blocks/second only, where stone gives 2.
+
+Jumping and steering in the air stay the same, so a jump is the way to turn or stop quickly. Top speeds don't change either.
+
+When a body touches several blocks at once, the one it covers the most of decides. You can place Ice, but no biome uses it.
 
 ### Sneaking
 
@@ -79,7 +94,7 @@ Hold Space for a full jump, which rises 1.6 blocks. A short press gives a hop of
 
 A press up to 0.1 seconds after walking off an edge still jumps. One up to 0.1 seconds before landing jumps on landing, as a hop if Space is already released. Every jump needs its own press, so holding Space doesn't repeat it. A jump or the action of another ability, such as a climb, a wall slide or a flight, ends both chances, so they never add a second jump in the air.
 
-The height is a setting, and the takeoff speed follows from it and from the gravity of the body. A full jump at running speed covers about 5.4 blocks. Two-block walls can't be jumped, also not with a run-up or a late press. Swept ceiling hits cancel upward velocity. The public 20 ms timestep drives both integration and owner scheduling; render frequency does not select it. Collision-backed replays cover 30/60/144 Hz and skipped presentation frames. A stalled authority owner still slows simulation without accumulating catch-up debt.
+The height is a setting, and the takeoff speed follows from it and from the gravity of the body. A full jump at running speed covers about 6 blocks, and nearly 7 with a perfectly late press. Two-block walls can't be jumped, also not with a run-up or a late press. Swept ceiling hits cancel upward velocity. The public 20 ms timestep drives both integration and owner scheduling; render frequency does not select it. Collision-backed replays cover 30/60/144 Hz and skipped presentation frames. A stalled authority owner still slows simulation without accumulating catch-up debt.
 
 
 ### Ledge climbing
@@ -91,16 +106,16 @@ Release Space, request a lower posture, teleport, loss of landing support, block
 
 ### Floor sliding
 
-While running with Ctrl, press Shift to slide if grounded and already moving at least the ability's entry speed (default 6 blocks/second). Slide preserves the entry direction, shrinks to the approved crouched body, and loses speed to friction (default 6 blocks/second squared). It lasts until its speed has run out, at 2 blocks/second by default, and goes over into sneaking. So a faster slide goes further: about 6 blocks from a run and 33 from 20 blocks/second. Friction is lower than what running loses above its own speed, so sliding is the way to keep extra speed. Slow entry falls back to ordinary sneaking.
+While running, press Shift to slide if grounded and already moving at least the ability's entry speed (default 6 blocks/second). Slide preserves the entry direction, shrinks to the approved crouched body, and loses speed to friction (default 6 blocks/second squared, and less on [slippery ground](#slippery-surfaces)). It lasts until its speed has run out, at 2 blocks/second by default, and goes over into sneaking. So a faster slide goes further: about 8 blocks from a run and 33 from 20 blocks/second. Friction is lower than what running loses above its own speed, so sliding is the way to keep extra speed. Slow entry falls back to ordinary sneaking.
 
-Holding Ctrl and Shift in the air slides out of the landing with the speed of the flight. A jump out of a slide takes its speed along.
+Running and holding Shift in the air slides out of the landing with the speed of the flight. A jump out of a slide takes its speed along.
 
-Releasing Ctrl/Shift, jumping, crawling, climbing, wall contact, lost support, or unavailable terrain ends the slide. A slide stops at a ledge. On exit, standing still requires clearance; a low tunnel retains crouching. Holding the controls does not repeatedly restart the slide. Timers and displacement share authoritative fixed steps; presentation consumes the approved action independently.
+Letting go of running or Shift, jumping, crawling, climbing, wall contact, lost support, or unavailable terrain ends the slide. A slide stops at a ledge. On exit, standing still requires clearance; a low tunnel retains crouching. Holding the controls does not repeatedly restart the slide. Timers and displacement share authoritative fixed steps; presentation consumes the approved action independently.
 
 
 ### Wall sliding
 
-While descending, hold Shift and push a movement direction into a wall to cap fall speed (default 2 blocks/second). Every fixed step needs a new push into the wall; prior contact cannot keep the character attached to a removed wall. Steering away, releasing Shift, requesting another action, lost contact, landing and unavailable terrain end the state. Ascending contact does not activate it. Space does not introduce a wall jump. Presentation follows the approved action.
+While descending, hold Shift and push a movement direction into a wall to cap fall speed (default 2 blocks/second, and faster on a [slippery wall](#slippery-surfaces)). Every fixed step needs a new push into the wall; prior contact cannot keep the character attached to a removed wall. Steering away, releasing Shift, requesting another action, lost contact, landing and unavailable terrain end the state. Ascending contact does not activate it. Space does not introduce a wall jump. Presentation follows the approved action.
 
 
 ### Four-direction rolling

@@ -1,11 +1,12 @@
 defmodule Wyram.Engine.Collision do
   @moduledoc "One packed collision query batch over immutable region-owned chunk snapshots."
   alias Wyram.Character.{Immersion, State}
-  alias Wyram.Engine.{Native, PluginManager, World}
+  alias Wyram.Engine.{Native, PluginManager, Surfaces, World}
 
   @typedoc "What the handles of blocks mean for a body; see `BlockRegistry.tables/2`."
   @type blocks :: %{
           required(:noncolliding) => [pos_integer()],
+          required(:surfaces) => Surfaces.table(),
           required(:immersion) => %{fills: [tuple()], kinds: %{pos_integer() => map()}},
           optional(atom()) => term()
         }
@@ -15,7 +16,7 @@ defmodule Wyram.Engine.Collision do
     keys = queries |> Enum.flat_map(&chunk_keys/1) |> Enum.uniq()
 
     if length(keys) <= 4096 and length(queries) <= 256 do
-      sweep(World.get_chunks(keys), queries, PluginManager.terrain())
+      sweep(World.get_chunks(keys), queries, PluginManager.collision())
     else
       {:error, :oversized_character_batch}
     end
@@ -29,8 +30,9 @@ defmodule Wyram.Engine.Collision do
   """
   @spec sweep([{{integer(), integer(), integer()}, binary()}], [State.query()], blocks()) ::
           {:ok, [State.result()]} | {:error, term()}
-  def sweep(chunks, queries, %{noncolliding: noncolliding, immersion: immersion}) do
-    with {:ok, results} <- Native.sweep_bodies(chunks, queries, noncolliding),
+  def sweep(chunks, queries, %{immersion: immersion} = blocks) do
+    with {:ok, results} <-
+           Native.sweep_bodies(chunks, queries, blocks.noncolliding, blocks.surfaces),
          do: immerse(results, chunks, queries, immersion)
   end
 

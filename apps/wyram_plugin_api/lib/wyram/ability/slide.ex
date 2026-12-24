@@ -4,9 +4,11 @@ defmodule Wyram.Ability.Slide do
 
   It starts when a creature on the ground is at least as fast as `entry_speed` while the input asks
   for running and sneaking. Holding both in the air slides out of the landing. `friction` is the
-  speed it loses, in blocks per second squared. The slide lasts until only `exit_speed` is left, so
-  a faster one goes further. Give `friction` a lower value than the `extra_deceleration` of
-  `Wyram.Ability.Walk`, so that sliding keeps extra speed longer than running does.
+  speed it loses on ground with full grip, in blocks per second squared. Slippery ground takes less.
+  The slide lasts until only `exit_speed` is left, so a faster one goes further.
+
+  Give `friction` a lower value than the `extra_deceleration` of `Wyram.Ability.Walk`, so that
+  sliding keeps extra speed longer than running does.
 
   Walls, ledges and leaving the ground end the slide, and so does letting go of running or sneaking.
 
@@ -21,6 +23,7 @@ defmodule Wyram.Ability.Slide do
     state: nil
 
   alias Wyram.Ability.Ledge
+  alias Wyram.Character.Touch
 
   @impl true
   def check(%{entry_speed: entry, exit_speed: exit}) when entry <= exit,
@@ -60,7 +63,8 @@ defmodule Wyram.Ability.Slide do
     # A liquid takes speed too.
     before = if Turn.acting?(turn), do: min(before, speed(motion.velocity)), else: before
     turn = if Turn.acting?(turn), do: turn, else: Turn.start(turn, :slide)
-    speed = max(0.0, before - turn.settings.friction * turn.dt)
+    grip = Touch.grip(Contact.ground(turn.contact))
+    speed = max(0.0, before - turn.settings.friction * grip * turn.dt)
     average = (before + speed) * 0.5
     {_, y, _} = motion.velocity
 

@@ -22,7 +22,8 @@ defmodule Wyram.Plugin.Provider do
       Wyram.Plugin.Providers.Geometry,
       Wyram.Plugin.Providers.Collision,
       Wyram.Plugin.Providers.Material,
-      Wyram.Plugin.Providers.Liquid
+      Wyram.Plugin.Providers.Liquid,
+      Wyram.Plugin.Providers.Surface
     ]
   end
 

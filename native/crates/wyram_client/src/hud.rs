@@ -52,7 +52,7 @@ const CONTROLS: &[(&str, &str)] = &[
     ("W A S D", "Move"),
     ("Mouse", "Look"),
     ("Space", "Jump"),
-    ("Left Ctrl", "Run"),
+    ("Ctrl or W W", "Run"),
     ("Left Shift", "Sneak"),
     ("C", "Crawl"),
     ("Q", "Roll"),

@@ -2,7 +2,8 @@ mod process_watch;
 mod timer_resolution;
 mod worldgen;
 
-use rustler::{Binary, Env, OwnedBinary};
+use rustler::{Atom, Binary, Env, OwnedBinary};
+use wyram_core::Side;
 
 fn binary_from_bytes<'a>(env: Env<'a>, bytes: &[u8]) -> Binary<'a> {
     let mut result = OwnedBinary::new(bytes.len()).expect("failed to allocate chunk binary");
@@ -49,7 +50,29 @@ fn write_block<'a>(
 
 type Position = (f64, f64, f64);
 type Query = (Position, Position, f64, f64);
-type QueryResult = (Position, (bool, bool, bool), bool);
+type Touched = Option<(u16, Atom, f64)>;
+type QueryResult = (
+    Position,
+    (bool, bool, bool),
+    bool,
+    (Touched, Touched, Touched),
+);
+
+mod sides {
+    rustler::atoms! { top, bottom, north, south, east, west }
+}
+
+fn touched(touch: wyram_core::Touch) -> (u16, Atom, f64) {
+    let side = match touch.side {
+        Side::Top => sides::top(),
+        Side::Bottom => sides::bottom(),
+        Side::North => sides::north(),
+        Side::South => sides::south(),
+        Side::East => sides::east(),
+        Side::West => sides::west(),
+    };
+    (touch.block, side, touch.area)
+}
 
 #[rustler::nif(schedule = "DirtyCpu")]
 fn read_blocks(
@@ -101,7 +124,7 @@ fn liquid_positions(
 }
 
 #[rustler::nif(schedule = "DirtyCpu")]
-fn sweep_bodies(
+fn sweep_packed(
     chunks: Vec<((i32, i32, i32), Binary<'_>)>,
     queries: Vec<Query>,
     noncolliding: Vec<u16>,
@@ -121,7 +144,8 @@ fn sweep_bodies(
             let result = world.sweep([p.0, p.1, p.2], [d.0, d.1, d.2], r, h)?;
             let [x, y, z] = result.position;
             let [a, b, c] = result.blocked;
-            Ok(((x, y, z), (a, b, c), result.unavailable))
+            let [by_x, by_y, by_z] = result.touched.map(|touch| touch.map(touched));
+            Ok(((x, y, z), (a, b, c), result.unavailable, (by_x, by_y, by_z)))
         })
         .collect()
 }
