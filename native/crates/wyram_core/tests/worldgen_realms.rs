@@ -273,6 +273,30 @@ fn the_air_changes_smoothly_and_belongs_to_one_realm_in_its_middle() {
     assert!(mixed[0] > 10 && mixed[2] > 10 && mixed[3] > 10, "{mixed:?}");
 }
 
+/// Where the land is high, these skies begin right above the underworld.
+#[test]
+fn the_air_is_shared_out_where_the_underworld_meets_the_skies() {
+    let mut settings = realms();
+    settings.realms.highest_land = 500;
+    settings.realms.underworld = [-190, -1];
+    settings.realms.skies = [4, 400];
+    let g = Generator::new(2026, settings).unwrap();
+    let mut meetings = 0;
+    for (x, z) in (-24..24).flat_map(|x| (-24..24).map(move |z| (x * 96, z * 96))) {
+        for y in (-70..10).step_by(5) {
+            let air = g.air([x, y, z]);
+            assert!(
+                air.iter().all(|share| *share >= 0.0),
+                "{x} {y} {z}: {air:?}"
+            );
+            assert!((air.iter().sum::<f64>() - 1.0).abs() < 1e-12);
+            let (deep, high) = (air[4] + air[5], air[6] + air[7]);
+            meetings += usize::from(deep > 0.1 && high > 0.1);
+        }
+    }
+    assert!(meetings > 20, "{meetings}");
+}
+
 #[test]
 fn the_player_starts_on_dry_land_in_any_biome_of_the_surface() {
     let mut started = [0; 2];

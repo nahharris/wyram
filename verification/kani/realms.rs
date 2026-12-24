@@ -9,6 +9,8 @@ use std::cell::Cell;
 
 /// `Noise.slack` in Lean, 2^-35.
 const SLACK: f64 = 1.0 / 34_359_738_368.0;
+/// No ground is anywhere near as high or deep as this.
+const FAR: f64 = 1_000_000.0;
 /// The ids of a biome: surface, soil, rock and water.
 type Ids = [u16; 4];
 
@@ -56,8 +58,7 @@ fn any_noise() -> f64 {
     between(-SLACK, 1.0 + SLACK)
 }
 
-/// The land is the same in both worlds: `the_land_reads_no_biome`. No relief lifts it
-/// anywhere near 4,096 blocks, and `Realms::shaped` stops at the deepest sea.
+/// The land is the same in both worlds: `the_land_reads_no_biome`.
 fn known_land(_: &Generator, p: [f64; 3]) -> Land {
     assert!(p == GHOST.place.get(), "the land of another place");
     Land {
@@ -105,8 +106,7 @@ fn known_choice(
     assert!(p == GHOST.place.get(), "a biome of another place");
     let index: usize = kani::any();
     kani::assume(index < biomes.len());
-    // Offsets go up to 64, and the weights add up to nearly 1: `Air.weights_add_up`.
-    let offset = between(-65.0, 65.0);
+    let offset = any_offset();
     if realm == GHOST.changed.get() {
         return (index, offset);
     }
@@ -125,6 +125,11 @@ fn known_choice(
     (index, offset)
 }
 
+/// Far more than any biome may ask for.
+fn any_offset() -> f64 {
+    between(-FAR, FAR)
+}
+
 /// All that `biomes_lift_the_ground_by_at_most_64` promises.
 fn known_lift(shaped: f64, offset: f64) -> f64 {
     let result = between(-64.0, 64.0);
@@ -139,7 +144,7 @@ fn known_lift(shaped: f64, offset: f64) -> f64 {
 
 #[kani::proof]
 fn biomes_lift_the_ground_by_at_most_64() {
-    let moved = lift(between(-4096.0, 4096.0), between(-65.0, 65.0));
+    let moved = lift(between(-FAR, FAR), any_offset());
     assert!(moved >= -64.0 && moved <= 64.0, "lifted too far");
 }
 
@@ -232,7 +237,7 @@ fn leaves_the_others(changed: Realm) {
     GHOST.biomes.set(kani::any());
     GHOST.climate.set(kani::any());
     kani::assume(GHOST.climate.get().iter().all(|v| !v.is_nan()));
-    GHOST.shaped.set(between(-4096.0, 4096.0));
+    GHOST.shaped.set(between(-FAR, FAR));
     GHOST.uneven.set(any_noise());
     GHOST.rift_width.set(between(0.0, 0.05));
     GHOST
@@ -364,18 +369,43 @@ fn the_land_reads_no_biome() {
 
 #[kani::proof]
 #[kani::unwind(10)]
+fn weighing_reads_no_other_biome() {
+    let g = world_without_readable_biomes();
+    let mut own = [
+        biome(Realm::Skies, [1; 4]),
+        biome(Realm::Skies, [2; 4]),
+        biome(Realm::Skies, [3; 4]),
+    ];
+    own[1].climate = [0.6; 6];
+    assert!(g.weights(&own, [0.5; 6]).len() == 3);
+    std::mem::forget((g, own));
+}
+
+fn any_weights(_: &Generator, biomes: &[Biome], _: [f64; 6]) -> Vec<f64> {
+    assert!(biomes.len() == 2);
+    vec![between(0.0, 1.0), between(0.0, 1.0)]
+}
+
+#[kani::proof]
+#[kani::unwind(10)]
 #[kani::stub(noise::sample, free_noise)]
+#[kani::stub(Generator::weights, any_weights)]
 fn choosing_reads_no_other_biome() {
     let g = world_without_readable_biomes();
-    let realm = Realm::ALL[2];
-    let mut own = [biome(realm, [1; 4]), biome(realm, [2; 4])];
-    own[1].climate = [0.6; 6];
+    let realm = any_realm();
+    let own = [biome(realm, [1; 4]), biome(realm, [2; 4])];
     let count = if kani::any() { 1 } else { 2 };
     let (index, _) = g.choose(realm, &own[..count], || [0.5; 6], [0.0; 3]);
     kani::cover!(count == 2 && g.settings.borders.is_some(), "a border");
     kani::cover!(count == 2 && g.settings.borders.is_none(), "scattered");
     assert!(index < count, "a biome of another realm");
     std::mem::forget((g, own));
+}
+
+fn any_realm() -> Realm {
+    let index: usize = kani::any();
+    kani::assume(index < 4);
+    Realm::ALL[index]
 }
 
 fn accepted(_: &Settings) -> bool {
@@ -423,31 +453,31 @@ fn ramps_stay_between_0_and_1() {
     assert!(y >= 0.0 && y <= 1.0, "beyond the whole");
 }
 
-fn any_ramp(x: f64) -> f64 {
-    assert!(!x.is_nan());
+/// The heights in blocks that go in here are never far from each other.
+fn any_ramp(_: f64) -> f64 {
     between(0.0, 1.0)
 }
 
-/// How far a sum of shares may be from 1.
-const ROUNDING: f64 = 1.0 / 1_125_899_906_842_624.0;
-
-/// No share is negative, and together they are the whole.
-#[kani::proof]
-#[kani::stub(realms::ramp, any_ramp)]
-fn the_air_is_shared_out() {
+fn any_shares() -> (Option<i32>, [f64; 4]) {
     let (_, _, _, realms) = any_heights();
     let y: i32 = kani::any();
     let roof: Option<i32> = kani::any();
     kani::assume(y >= -8192 && y <= 8192);
     kani::assume(roof.is_none_or(|roof| roof >= -8192 && roof <= 8192));
-    let shares = realms.air(y, between(-4096.0, 4096.0), roof);
-    assert!(shares.iter().all(|share| *share >= 0.0), "a negative share");
-    let sum = shares[0] + shares[1] + shares[2] + shares[3];
-    assert!((sum - 1.0).abs() <= ROUNDING, "air is missing");
+    (roof, realms.air(y, between(-FAR, FAR), roof))
+}
+
+/// That they add up to 1 is `Air.shares_add_up` in Lean, about a copy of `Realms::air`.
+#[kani::proof]
+#[kani::stub(realms::ramp, any_ramp)]
+fn no_share_of_the_air_is_negative() {
+    let (roof, shares) = any_shares();
+    assert!(shares[0] >= 0.0 && shares[1] >= 0.0, "a negative share");
+    assert!(shares[2] >= 0.0 && shares[3] >= 0.0, "a negative share");
     assert!(roof.is_some() || shares[2] == 0.0, "air of no underworld");
 }
 
-/// `the_air_is_shared_out` says more about them. Here only their way matters.
+/// `no_share_of_the_air_is_negative` says more about them. Here only their way matters.
 fn known_shares(_: &Realms, _: i32, _: f64, roof: Option<i32>) -> [f64; 4] {
     let mut shares = GHOST.shares.get();
     if roof.is_none() {

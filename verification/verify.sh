@@ -73,7 +73,7 @@ fetch() {
     done
   )
   cd lean
-  for module in Packed Address ChunkData Noise Columns Runs Near; do
+  for module in Packed Address ChunkData Noise Columns Runs Near Air; do
     lean -DwarningAsError=true -o "$scratch/$module.olean" "$module.lean"
   done
   lean -DwarningAsError=true Audit.lean | tee "$scratch/lean.log"
