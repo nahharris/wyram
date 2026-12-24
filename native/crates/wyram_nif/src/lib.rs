@@ -2,7 +2,7 @@ mod process_watch;
 mod timer_resolution;
 mod worldgen;
 
-use rustler::{Atom, Binary, Env, OwnedBinary};
+use rustler::{Atom, Binary, Env, NifUntaggedEnum, OwnedBinary};
 use wyram_core::Side;
 
 fn binary_from_bytes<'a>(env: Env<'a>, bytes: &[u8]) -> Binary<'a> {
@@ -49,29 +49,52 @@ fn write_block<'a>(
 }
 
 type Position = (f64, f64, f64);
-type Query = (Position, Position, f64, f64);
 type Touched = Option<(u16, Atom, f64)>;
-type QueryResult = (
-    Position,
-    (bool, bool, bool),
-    bool,
-    (Touched, Touched, Touched),
-);
+
+/// A body to move, or a line to look along, which starts with the atom `ray`.
+#[derive(NifUntaggedEnum)]
+enum Query {
+    Sweep((Position, Position, f64, f64)),
+    Ray((Atom, Position, Position)),
+}
+
+/// A line has the block it met, with its side unless the line started inside of it, and its cell.
+#[derive(NifUntaggedEnum)]
+enum QueryResult {
+    Sweep(
+        (
+            Position,
+            (bool, bool, bool),
+            bool,
+            (Touched, Touched, Touched),
+        ),
+    ),
+    Ray(
+        (
+            Position,
+            Option<(u16, Option<Atom>, (i32, i32, i32))>,
+            bool,
+        ),
+    ),
+}
 
 mod sides {
     rustler::atoms! { top, bottom, north, south, east, west }
 }
 
-fn touched(touch: wyram_core::Touch) -> (u16, Atom, f64) {
-    let side = match touch.side {
+fn side(side: Side) -> Atom {
+    match side {
         Side::Top => sides::top(),
         Side::Bottom => sides::bottom(),
         Side::North => sides::north(),
         Side::South => sides::south(),
         Side::East => sides::east(),
         Side::West => sides::west(),
-    };
-    (touch.block, side, touch.area)
+    }
+}
+
+fn touched(touch: wyram_core::Touch) -> (u16, Atom, f64) {
+    (touch.block, side(touch.side), touch.area)
 }
 
 #[rustler::nif(schedule = "DirtyCpu")]
@@ -140,12 +163,28 @@ fn sweep_packed(
     .with_noncolliding(&noncolliding);
     queries
         .into_iter()
-        .map(|(p, d, r, h)| {
-            let result = world.sweep([p.0, p.1, p.2], [d.0, d.1, d.2], r, h)?;
-            let [x, y, z] = result.position;
-            let [a, b, c] = result.blocked;
-            let [by_x, by_y, by_z] = result.touched.map(|touch| touch.map(touched));
-            Ok(((x, y, z), (a, b, c), result.unavailable, (by_x, by_y, by_z)))
+        .map(|query| match query {
+            Query::Sweep((p, d, r, h)) => {
+                let result = world.sweep(p.into(), d.into(), r, h)?;
+                let touched = result.touched.map(|touch| touch.map(touched));
+                Ok(QueryResult::Sweep((
+                    result.position.into(),
+                    result.blocked.into(),
+                    result.unavailable,
+                    touched.into(),
+                )))
+            }
+            Query::Ray((_, from, by)) => {
+                let ray = world.ray(from.into(), by.into())?;
+                let hit = ray
+                    .hit
+                    .map(|hit| (hit.block, hit.side.map(side), hit.cell.into()));
+                Ok(QueryResult::Ray((
+                    ray.position.into(),
+                    hit,
+                    ray.unavailable,
+                )))
+            }
         })
         .collect()
 }

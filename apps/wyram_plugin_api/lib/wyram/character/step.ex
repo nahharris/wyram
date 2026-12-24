@@ -1,7 +1,7 @@
 defmodule Wyram.Character.Step do
   @moduledoc """
   One simulation step for many creatures at once. The owner injects terrain as a function that
-  answers a batch of packed sweeps.
+  answers a batch of packed sweeps and rays.
 
   Each phase gathers the questions of all creatures into one batch: what abilities ask, room for a
   new posture, the sweep that moves the bodies, and what abilities ask and correct about the
@@ -9,7 +9,7 @@ defmodule Wyram.Character.Step do
   """
   alias Wyram.Character.{Posture, Query, Runner}
 
-  # How many sweeps one terrain call takes.
+  # How many sweeps and rays one terrain call takes.
   @batch 256
   # How often abilities can correct where one step ends.
   @corrections 2

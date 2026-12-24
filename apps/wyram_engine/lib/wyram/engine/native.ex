@@ -47,7 +47,7 @@ defmodule Wyram.Engine.Native do
   def liquid_positions(_data, _ids), do: :erlang.nif_error(:nif_not_loaded)
 
   @doc """
-  Moves bodies through packed chunks in one batch. `surfaces` says what the sides of blocks feel
+  Moves bodies and looks along lines through packed chunks in one batch. `surfaces` says what the sides of blocks feel
   like; see `Wyram.Engine.Surfaces`. Blocks that it leaves out have ordinary sides.
   """
   @spec sweep_bodies(
@@ -59,11 +59,19 @@ defmodule Wyram.Engine.Native do
   def sweep_bodies(chunks, queries, noncolliding \\ [], surfaces \\ %{}) do
     with {:ok, results} <- sweep_packed(chunks, queries, noncolliding) do
       {:ok,
-       Enum.map(results, fn {position, blocked, unavailable, {x, y, z}} ->
-         touched =
-           {Surfaces.touch(x, surfaces), Surfaces.touch(y, surfaces), Surfaces.touch(z, surfaces)}
+       Enum.map(results, fn
+         {position, blocked, unavailable, {x, y, z}} ->
+           touched =
+             {Surfaces.touch(x, surfaces), Surfaces.touch(y, surfaces),
+              Surfaces.touch(z, surfaces)}
 
-         {position, blocked, unavailable, touched}
+           {position, blocked, unavailable, touched}
+
+         {_position, nil, _unavailable} = missed ->
+           missed
+
+         {position, {block, side, cell}, unavailable} ->
+           {position, {Surfaces.touch({block, side, 0.0}, surfaces), cell}, unavailable}
        end)}
     end
   end
