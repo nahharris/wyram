@@ -75,11 +75,25 @@ impl GpuTimer {
         elapsed
     }
 
-    pub fn writes(&self) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
+    /// For the first pass to measure.
+    pub fn starts(&self) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
+        self.writes(Some(0), None)
+    }
+
+    /// For the last pass to measure.
+    pub fn ends(&self) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
+        self.writes(None, Some(1))
+    }
+
+    fn writes(
+        &self,
+        start: Option<u32>,
+        end: Option<u32>,
+    ) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
         (!self.pending).then_some(wgpu::RenderPassTimestampWrites {
             query_set: &self.queries,
-            beginning_of_pass_write_index: Some(0),
-            end_of_pass_write_index: Some(1),
+            beginning_of_pass_write_index: start,
+            end_of_pass_write_index: end,
         })
     }
 

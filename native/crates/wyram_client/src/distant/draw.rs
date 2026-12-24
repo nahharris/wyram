@@ -6,7 +6,7 @@ use glam::{Mat4, Vec3};
 use super::coverage::{Coverage, SIDE, TileKey, ring};
 use super::mesh::{Quad, TileMesh};
 use crate::frustum::Frustum;
-use crate::paint;
+use crate::light;
 use crate::telemetry::FrameSample;
 use crate::world::Vertex;
 
@@ -30,12 +30,43 @@ pub struct Renderer {
     pub bytes: usize,
 }
 
+/// The view of distant terrain and the owners of all columns.
+pub fn layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("Distant layout"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: wgpu::BufferSize::new(96),
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Uint,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
+        ],
+    })
+}
+
 impl Renderer {
-    /// Draws need the paint with that layout in group 1.
+    /// Draws need the paint and the light with those layouts in groups 1 and 2.
     pub fn new(
         device: &wgpu::Device,
         format: wgpu::TextureFormat,
+        layout: &wgpu::BindGroupLayout,
         paint: &wgpu::BindGroupLayout,
+        light: &wgpu::BindGroupLayout,
     ) -> Self {
         let view = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Distant view"),
@@ -57,34 +88,9 @@ impl Renderer {
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("Distant layout"),
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: wgpu::BufferSize::new(96),
-                    },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 1,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Uint,
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
-            ],
-        });
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("Distant"),
-            layout: &layout,
+            layout,
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
@@ -100,10 +106,10 @@ impl Renderer {
         });
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("Distant pipeline layout"),
-            bind_group_layouts: &[Some(&layout), Some(paint)],
+            bind_group_layouts: &[Some(layout), Some(paint), Some(light)],
             immediate_size: 0,
         });
-        let shader = paint::shader(device, "Distant shader", include_str!("far.wgsl"));
+        let shader = light::shader(device, "Distant shader", include_str!("far.wgsl"));
         let pipeline = |liquid: bool| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("Distant pipeline"),
@@ -218,12 +224,12 @@ impl Renderer {
         matrix: Mat4,
         eye: Vec3,
         [start, end]: [f32; 2],
+        sky: Vec3,
     ) -> bool {
         let mut view = [0.0; 24];
         view[..16].copy_from_slice(&matrix.to_cols_array());
         view[16..20].copy_from_slice(&eye.extend(start).to_array());
-        view[20..23].copy_from_slice(&crate::SKY);
-        view[23] = end;
+        view[20..24].copy_from_slice(&sky.extend(end).to_array());
         queue.write_buffer(&self.view, 0, bytemuck::cast_slice(&view));
         let Some((rows, owners)) = coverage.take_changes() else {
             return false;
@@ -252,6 +258,22 @@ impl Renderer {
             },
         );
         true
+    }
+
+    /// Draws the solid part of tiles that `reach` keeps.
+    pub fn cast(&self, pass: &mut wgpu::RenderPass<'_>, reach: &light::Reach, coverage: &Coverage) {
+        let Some((indices, _)) = &self.indices else {
+            return;
+        };
+        pass.set_bind_group(0, &self.group, &[]);
+        pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
+        for (key, tile) in &self.tiles {
+            if tile.solid > 0 && coverage.shows(key) && reach.touches(tile.low, tile.high) {
+                pass.set_vertex_buffer(0, tile.vertices.slice(..));
+                let ring = u32::from(ring(key[0]));
+                pass.draw_indexed(0..tile.solid * 6, 0, ring..ring + 1);
+            }
+        }
     }
 
     pub fn draw(

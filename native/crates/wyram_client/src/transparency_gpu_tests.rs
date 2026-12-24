@@ -1,5 +1,6 @@
 use super::BlendedMeshes;
-use crate::paint::{self, Paint, Painter, Palette};
+use crate::light::{self, Light, Mood};
+use crate::paint::{Paint, Painter, Palette};
 use crate::world::{Descriptors, RenderDescriptor, Vertex};
 use glam::{Mat4, Vec3};
 use std::collections::HashMap;
@@ -51,12 +52,18 @@ fn resident_blended_draw_matches_vertex_reference_pixels() {
     let descriptors = Descriptors::new((1..4).map(|id| (id, clear)));
     let palette = Palette::new(&colors, &descriptors, &HashMap::new(), 1);
     let painter = Painter::new(&device, &queue, &palette);
+    let mut light = Light::new(&device, &crate::distant::layout(&device));
+    light.prepare(&queue, &Mood::morning(), Vec3::ZERO, Vec3::Z);
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("Parity pipeline layout"),
-        bind_group_layouts: &[Some(&camera_layout), Some(&painter.layout)],
+        bind_group_layouts: &[
+            Some(&camera_layout),
+            Some(&painter.layout),
+            Some(&light.layout),
+        ],
         immediate_size: 0,
     });
-    let shader = paint::shader(&device, "Parity", include_str!("shader.wgsl"));
+    let shader = light::shader(&device, "Parity", include_str!("shader.wgsl"));
     let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("Parity pipeline"),
         layout: Some(&layout),
@@ -174,6 +181,7 @@ fn resident_blended_draw_matches_vertex_reference_pixels() {
                 pass.set_pipeline(&pipeline);
                 pass.set_bind_group(0, &group, &[]);
                 pass.set_bind_group(1, &painter.group, &[]);
+                pass.set_bind_group(2, &light.group, &[]);
                 if index == 0 {
                     pass.set_vertex_buffer(0, buffer.slice(..));
                     pass.draw(0..reference.len() as u32 * 6, 0..1);

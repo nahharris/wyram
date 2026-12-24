@@ -40,7 +40,7 @@ fn fogged(color: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
 }
 
 @fragment fn fs_solid(input: Output) -> @location(0) vec4<f32> {
-  let color = painted(input.world, input.paint);
+  let color = lit(input.world, input.paint);
   // A wall between two columns belongs to the one behind it.
   var inward = vec2<f32>(0.0);
   switch face_of(input.paint) {
@@ -55,7 +55,7 @@ fn fogged(color: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
 }
 
 @fragment fn fs_liquid(input: Output) -> @location(0) vec4<f32> {
-  let color = painted(input.world, input.paint);
+  let color = lit(input.world, input.paint);
   if hidden(input.world.xz, input.ring) { discard; }
   return vec4<f32>(fogged(color.rgb, input.world), color.a);
 }

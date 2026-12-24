@@ -16,5 +16,5 @@ struct Output {
 }
 
 @fragment fn fs_main(input: Output) -> @location(0) vec4<f32> {
-  return painted(input.world, input.paint);
+  return lit(input.world, input.paint);
 }
