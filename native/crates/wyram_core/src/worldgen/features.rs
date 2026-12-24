@@ -1,4 +1,4 @@
-use super::{Column, Feature, Generator, Realm, noise};
+use super::{Column, Feature, Generator, Realm, caverns::Nearby, noise};
 pub struct Instance<'a> {
     pub anchor: [i32; 3],
     pub feature: &'a Feature,
@@ -19,6 +19,13 @@ pub fn grow<'a>(
 ) -> u16 {
     let grown = |f: &Instance<'_>| Some(f.grown(id, p, column, 1)).filter(|new| *new != id);
     features.into_iter().find_map(grown).unwrap_or(id)
+}
+fn heights(f: &Feature, anchor: i32) -> [i32; 2] {
+    if f.hangs {
+        [anchor - f.height + 1, anchor]
+    } else {
+        [anchor - f.support_depth, anchor + f.height - 1]
+    }
 }
 impl Instance<'_> {
     pub fn in_water(&self) -> bool {
@@ -49,15 +56,19 @@ impl Instance<'_> {
         let f = self.feature;
         let beside =
             |i: usize| self.anchor[i] + f.radius >= min[i] && self.anchor[i] - f.radius <= max[i];
-        beside(0)
-            && beside(2)
-            && self.anchor[1] - f.support_depth <= max[1]
-            && self.anchor[1] + f.height > min[1]
+        beside(0) && beside(2) && self.heights()[0] <= max[1] && self.heights()[1] >= min[1]
+    }
+    /// The lowest and highest place that it can reach.
+    pub fn heights(&self) -> [i32; 2] {
+        heights(self.feature, self.anchor[1])
     }
     /// The block that stands for a cell with `p` in its middle. A tree that shows its
     /// crown always shows its trunk, even if the trunk lies between two samples.
     pub fn sampled_block(&self, p: [i32; 3], column: &Column, cell: i32) -> u16 {
         let [x, y, z] = std::array::from_fn(|i| p[i] - self.anchor[i]);
+        if self.feature.hangs {
+            return self.shape([x, -y, z], cell);
+        }
         let base = self.shape([x, 0, z], cell);
         if base > 0 && self.feature.support_depth > 0 {
             let ground = match self.realm {
@@ -105,20 +116,51 @@ impl Instance<'_> {
                     f.block
                 }
             }
+            3 => self.cluster([x, y, z]),
             _ => 0,
         }
     }
+    /// Shards that lean out from one place, the tallest in the middle.
+    fn cluster(&self, [x, y, z]: [i32; 3]) -> u16 {
+        const SHARDS: i32 = 6;
+        let f = self.feature;
+        let [ax, ay, az] = self.anchor;
+        let hash = noise::hash(f.salt ^ 0x5348_4152_44, ax, ay, az);
+        let shard = |i: i32| {
+            let share = |what| noise::unit(noise::hash(hash, i, what, 0));
+            let first = i == 0;
+            let long = if first { 1.0 } else { 0.3 + 0.5 * share(1) };
+            let up = (f64::from(y) + 0.5) / (f64::from(f.height) * long);
+            let wide = f64::from(f.radius) * if first { 0.3 } else { 0.14 + 0.1 * share(2) };
+            let wide = wide.max(0.75) * ((1.0 - up) * 3.5).min(1.0);
+            let lean = (f64::from(f.radius) - 1.0) * if first { 0.4 } else { 1.0 };
+            let middle = |what| (share(what) * 2.0 - 1.0) * lean * up;
+            let (dx, dz) = (
+                (f64::from(x) - middle(3)).abs(),
+                (f64::from(z) - middle(4)).abs(),
+            );
+            let inside = up <= 1.0 && dx.max(dz) + dx.min(dz) * 0.4 <= wide;
+            inside.then_some(if up > 0.6 { f.accent } else { f.block })
+        };
+        (0..SHARDS).find_map(shard).unwrap_or(0)
+    }
 }
-pub fn instances(g: &Generator, min: [i32; 3], max: [i32; 3]) -> Vec<Instance<'_>> {
-    instances_where(g, min, max, |_| true)
-}
-/// The features of some realms that can reach between two corners.
-pub fn instances_where(
-    g: &Generator,
+pub fn instances<'a>(
+    g: &'a Generator,
     min: [i32; 3],
     max: [i32; 3],
+    nearby: &Nearby<'_>,
+) -> Vec<Instance<'a>> {
+    instances_where(g, min, max, nearby, |_| true)
+}
+/// The features of some realms that can reach between two corners.
+pub fn instances_where<'a>(
+    g: &'a Generator,
+    min: [i32; 3],
+    max: [i32; 3],
+    nearby: &Nearby<'_>,
     wanted: impl Fn(Realm) -> bool,
-) -> Vec<Instance<'_>> {
+) -> Vec<Instance<'a>> {
     let mut out = vec![];
     for (biome, b) in g.settings.biomes.iter().enumerate() {
         if !wanted(b.realm) {
@@ -136,12 +178,16 @@ pub fn instances_where(
                     }
                     let x = gx * s + (noise::hash(hash, 1, 0, 0) % s as u64) as i32;
                     let z = gz * s + (noise::hash(hash, 2, 0, 0) % s as u64) as i32;
-                    let column = g.column(x, z);
+                    if in_caves && !g.may_have_caves([x, z], [min[1], max[1]], nearby) {
+                        continue;
+                    }
+                    let mut column = g.column(x, z);
                     if !column.has(biome) {
                         continue;
                     }
                     let mut stand = |y: i32| {
-                        if y - f.support_depth <= max[1] && y + f.height > min[1] {
+                        let [low, high] = heights(f, y);
+                        if low <= max[1] && high >= min[1] {
                             out.push(Instance {
                                 anchor: [x, y, z],
                                 feature: f,
@@ -150,7 +196,13 @@ pub fn instances_where(
                             });
                         }
                     };
+                    let near_ground = min[1] <= column.height + f.height;
+                    if in_caves || (b.realm == Realm::Surface && near_ground) {
+                        nearby.open([x, z], &mut column);
+                    }
                     match b.realm {
+                        // Nothing stands above a chasm.
+                        Realm::Surface if column.opening(column.height).is_some() => {}
                         Realm::Surface if column.height > g.settings.sea_level + 1 => {
                             stand(column.height + 1);
                         }
@@ -158,8 +210,7 @@ pub fn instances_where(
                         Realm::Ocean => stand(column.height + 1),
                         Realm::Skies => column.island.iter().for_each(|i| stand(i.1 + 1)),
                         Realm::Underworld => {
-                            cave_floors(g, f, [x, z], &column, hash, [min[1], max[1]])
-                                .for_each(stand);
+                            ends(g, f, [x, z], &column, hash, [min[1], max[1]]).for_each(stand);
                         }
                     }
                 }
@@ -168,37 +219,49 @@ pub fn instances_where(
     }
     out
 }
-/// Where a feature of the underworld stands in one column: on the floors of caves, at most
-/// one for each `spacing` of height. Only floors from which it can reach the heights
-/// between `low` and `high` count.
-fn cave_floors<'a>(
+impl Generator {
+    /// Whether anything may open a column of the underworld near two heights.
+    fn may_have_caves(&self, at: [i32; 2], [low, high]: [i32; 2], nearby: &Nearby<'_>) -> bool {
+        // As far as `ends` looks.
+        let far = |c: &super::Carver| c.min_y <= high + 256 && c.max_y >= low - 256;
+        self.settings.carvers.iter().any(far) || nearby.reaches(at)
+    }
+}
+/// Where a feature of the underworld stands or hangs in one column: at the lowest or the
+/// highest places of caves, at most one for each `spacing` of height. Only those from which
+/// it can reach the heights between `low` and `high` count.
+fn ends<'a>(
     g: &'a Generator,
     f: &'a Feature,
     [x, z]: [i32; 2],
-    column: &Column,
+    column: &'a Column,
     hash: u64,
     [low, high]: [i32; 2],
 ) -> impl Iterator<Item = i32> + use<'a> {
     let s = f.spacing;
-    let surface = column.height;
-    let open = move |y: i32| g.carved([x, y, z], surface);
+    let open = move |y: i32| g.opened([x, y, z], column.height, column);
     let roof = column.underworld.map_or(i32::MIN, |(roof, _)| roof);
     let lowest = (g.settings.sea_level + g.settings.realms.underworld[0]).max(g.bounds().0 + 1);
     let from = lowest.max(low.saturating_sub(f.height));
-    let to = roof.min(high.saturating_add(s));
+    let to = roof.min(high.saturating_add(s + if f.hangs { f.height } else { 0 }));
     (from.div_euclid(s)..=to.div_euclid(s)).filter_map(move |level| {
         let hash = noise::hash(hash, 3, level, 0);
         let start = level * s + (noise::hash(hash, 4, 0, 0) % s as u64) as i32;
         if noise::unit(hash) >= f.density || start > roof {
             return None;
         }
-        // The first floor below a place chosen at random.
+        // The first one below a place chosen at random.
         let mut above = open(start);
-        (start - s + 1..=start).rev().find(|y| {
+        (start - s + 1..=start).rev().find_map(|y| {
             let below = open(y - 1);
-            let floor = above && !below;
+            let found = if f.hangs {
+                below && !above
+            } else {
+                above && !below
+            };
             above = below;
-            floor && *y >= lowest
+            let place = if f.hangs { y - 1 } else { y };
+            (found && place >= lowest).then_some(place)
         })
     })
 }

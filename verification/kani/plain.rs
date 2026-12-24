@@ -162,6 +162,8 @@ fn any_settings(carvers: Vec<Carver>) -> Settings {
         elevation_offset: 0,
         features: vec![],
         structures: vec![],
+        rooms: None,
+        cover: vec![],
     };
     Settings {
         min_y: kani::any(),
@@ -259,6 +261,7 @@ fn any_column(g: &Generator) -> Column {
         underworld,
         island,
         skies,
+        openings: vec![],
     }
 }
 
@@ -285,6 +288,7 @@ fn any_feature() -> Feature {
         height: kani::any(),
         salt: 1,
         support_depth: kani::any(),
+        hangs: kani::any(),
     };
     // As `valid_features` demands.
     kani::assume(feature.radius >= 1 && feature.radius <= 16);

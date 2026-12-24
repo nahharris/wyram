@@ -3,7 +3,7 @@
 //! leaves out caves that do not reach the surface.
 use super::edits::{Changes, Edit};
 use super::runs::{Run, Runs};
-use super::{Generator, Realm, features, solid_below, structures};
+use super::{Column, Generator, Realm, caverns::Nearby, features, solid_below, structures};
 
 /// Cells along each side of a tile.
 pub const TILE_CELLS: i32 = 32;
@@ -31,7 +31,9 @@ impl Generator {
         let min = [sample(0, 0), low, sample(1, 0)];
         let max = [sample(0, SIDE - 1), high, sample(1, SIDE - 1)];
         // Caves are left out, and their plants with them, unless they open the surface.
-        let features = features::instances_where(self, min, max, |r| r != Realm::Underworld);
+        let nearby = Nearby::new(self, min, max);
+        let on_top = |realm| realm != Realm::Underworld;
+        let features = features::instances_where(self, min, max, &nearby, on_top);
         let structures = structures::instances(self, min, max);
         let mut bytes = (low as i16).to_le_bytes().to_vec();
         let open = |id| id == 0 || self.settings.biomes.iter().any(|b| b.water == id);
@@ -39,7 +41,7 @@ impl Generator {
         for row in 0..SIDE {
             for i in 0..SIDE {
                 let (x, z) = (sample(0, i), sample(1, row));
-                self.surface_column([x, z], cell, &features, &mut blocks);
+                self.surface_column([x, z], cell, (&features, &nearby), &mut blocks);
                 structures::add_column(&structures, [x, z], cell, &mut scratch, &mut blocks);
                 changes.apply([place(0, i), place(1, row)], &mut blocks);
                 blocks.thicken(cell, open);
@@ -49,18 +51,33 @@ impl Generator {
         Ok(bytes)
     }
 
+    /// The lowest height that is certainly open if a place in the ground or an island is,
+    /// with everything between.
+    fn open_down_to(&self, p: [i32; 3], top: i32, column: &Column) -> Option<i32> {
+        if let Some([low, _]) = column.opening(p[1]) {
+            return Some(low);
+        }
+        if column.is_floor(p[1]) {
+            return None;
+        }
+        let lowest = self.carver(p, top)?.open_down_to(p[1]);
+        // The floor of an opening stops carvers.
+        let floors = column.openings.iter().map(|[low, _]| *low);
+        Some(floors.filter(|low| *low <= p[1]).fold(lowest, i32::max))
+    }
+
     fn surface_column(
         &self,
         [x, z]: [i32; 2],
         cell: i32,
-        features: &[features::Instance<'_>],
+        (features, nearby): (&[features::Instance<'_>], &Nearby<'_>),
         blocks: &mut Runs,
     ) {
-        let column = self.column(x, z);
+        let mut column = self.column(x, z);
+        nearby.open([x, z], &mut column);
         // Carvers only matter where they open the surface.
         let floor = |top: i32, bottom: i32| {
-            let carver = |y| self.carver([x, y, z], top);
-            solid_below(top, bottom, |y| carver(y).map(|c| c.open_down_to(y)))
+            solid_below(top, bottom, |y| self.open_down_to([x, y, z], top, &column))
         };
         let ground = floor(column.height, self.bounds().0);
         let island = column.island.map_or(ground, |(bottom, top)| {
@@ -69,20 +86,26 @@ impl Generator {
         blocks.restart(self.bounds().0);
         self.layers(&column)
             .runs([ground, island], |top, id| blocks.push(top, id));
+        let near = self.cover_depth();
+        if near > 0 && column.underworld.is_some_and(|(roof, _)| ground < roof) {
+            // One can see the floor of the underworld from the sky.
+            blocks.change(ground - near, ground, |y, _| self.base([x, y, z], &column));
+        }
         let deep = match column.underworld {
             Some((roof, _)) if ground < roof => {
-                features::instances_where(self, [x, ground, z], [x, roof, z], |r| {
-                    r == Realm::Underworld
-                })
+                let (min, max) = ([x, ground, z], [x, roof, z]);
+                let deep = |realm| realm == Realm::Underworld;
+                features::instances_where(self, min, max, &Nearby::new(self, min, max), deep)
             }
             _ => vec![],
         };
         for instance in features.iter().chain(&deep) {
-            let (f, [ax, ay, az]) = (instance.feature, instance.anchor);
+            let (f, [ax, _, az]) = (instance.feature, instance.anchor);
             if (x - ax).abs() > f.radius || (z - az).abs() > f.radius {
                 continue;
             }
-            blocks.change(ay - f.support_depth, ay + f.height - 1, |y, id| {
+            let [low, high] = instance.heights();
+            blocks.change(low, high, |y, id| {
                 instance.grown(id, [x, y, z], &column, cell)
             });
         }
