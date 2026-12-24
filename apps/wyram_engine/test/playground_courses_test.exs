@@ -1,6 +1,6 @@
 defmodule Wyram.Playground.CoursesTest do
   use ExUnit.Case, async: true
-  alias Wyram.Ability.{Hang, Hook, Walk}
+  alias Wyram.Ability.{Hang, Hook, Scramble, Walk}
   alias Wyram.Capability.Surface
   alias Wyram.Character.{Input, Step}
   alias Wyram.Engine.{Native, Surfaces}
@@ -33,9 +33,9 @@ defmodule Wyram.Playground.CoursesTest do
     assert elem(run_and_jump(course, 6, 0.0, dwarf).position, 1) == 0.0
   end
 
-  test "a full jump gets onto a wall of one block, and over two and three without a stop" do
+  test "a full jump gets onto a wall of one block, and over two to four without a stop" do
     course = Playground.course("walls")
-    collision = terrain(course)
+    collision = terrain(course, %{"wyram:ice" => 0.8})
     go = %{Input.idle() | forward: 1.0, running: true, jump: true}
 
     for {height, without, top} <- [
@@ -43,12 +43,16 @@ defmodule Wyram.Playground.CoursesTest do
           {2, [Hang], 0},
           {2, [], 2},
           {3, [], 3},
-          {4, [], 0}
+          {4, [Scramble], 0},
+          {4, [], 4},
+          {5, [], 0},
+          # As high as four, but slippery.
+          {"ice", [], 0}
         ] do
       # Next to the wall.
       {x, _, _} = Course.start(course, height)
       body = %{TestCreature.new({x, 0.0, 0.5}, without: without) | grounded: true}
-      steps = Enum.scan(1..60, body, fn _, body -> step(body, go, collision) end)
+      steps = Enum.scan(1..80, body, fn _, body -> step(body, go, collision) end)
       # Space stays held, and there is no second jump on top.
       heights = Enum.map(steps, &elem(&1.position, 1))
       on_top = Enum.find_index(steps, & &1.grounded)
@@ -73,12 +77,12 @@ defmodule Wyram.Playground.CoursesTest do
     end
   end
 
-  test "walls stand from one to five blocks high" do
+  test "walls stand from one to five blocks high, and an icy one is as high as four" do
     course = Playground.course("walls")
     collision = terrain(course)
 
-    for height <- 1..5 do
-      {x, _, _} = Course.start(course, height)
+    for {start, height} <- [{"ice", 4} | Enum.map(1..5, &{&1, &1})] do
+      {x, _, _} = Course.start(course, start)
       # Dropping onto the wall finds its top.
       assert_in_delta top(collision, {x, 8.0, -0.5}), height, 1.0e-6
     end

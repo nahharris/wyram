@@ -855,6 +855,48 @@ fn hands_stay_on_the_edge_while_a_dwarf_pulls_itself_up() {
 }
 
 #[test]
+fn a_scrambling_dwarf_kicks_the_wall_with_both_feet_and_reaches_up_with_both_hands() {
+    let rig = dwarf();
+    let mut edge = Edge::new(&rig, "wyram:scramble", 0.);
+    edge.actor.state.velocity = [0., 5., 0.];
+    edge.actor.after(0.2);
+    // Up to this place there is a wall.
+    let reach = |part: &[Vec3]| part.iter().map(|v| v.z).fold(f32::INFINITY, f32::min);
+    let height = |vertices: &[Vec3], part: &[Vec3]| middle(part).y - low(vertices);
+    let frames: Vec<_> = (0..80).map(|_| edge.actor.frame()).collect();
+    let mut on_wall = 0;
+    for vertices in &frames {
+        assert!(reach(vertices) > -0.03, "{}", reach(vertices));
+        let feet = ["left_foot", "right_foot"].map(|role| reach(part(&rig, role, vertices)));
+        on_wall += usize::from(feet[0].min(feet[1]) < 0.04);
+        // A palm is always at the wall, or close.
+        let hands = hands(&rig, vertices).map(reach);
+        assert!(hands[0].min(hands[1]) < 0.06, "{hands:?}");
+    }
+    assert!(
+        on_wall > 50,
+        "the feet are at the wall in {on_wall} of 80 frames"
+    );
+
+    // Two loops hold two kicks of each foot, and each hand reaches past the eyes and comes back.
+    let span = |of: &dyn Fn(&[Vec3]) -> f32| {
+        let all = frames.iter().map(|vertices| of(vertices));
+        let highest = all.clone().fold(f32::NEG_INFINITY, f32::max);
+        [all.fold(f32::INFINITY, f32::min), highest]
+    };
+    for role in ["left_foot", "right_foot"] {
+        let head = |vertices: &[Vec3]| middle(part(&rig, "head", vertices)).y;
+        let [low, high] = span(&|v| middle(part(&rig, role, v)).y - head(v));
+        assert!(high - low > 0.15, "{role}: {low} to {high}");
+    }
+    for side in 0..2 {
+        let [low, high] =
+            span(&|v| height(v, hands(&rig, v)[side]) - height(v, part(&rig, "head", v)));
+        assert!(low < 0. && high > 0.05, "hand {side}: {low} to {high}");
+    }
+}
+
+#[test]
 fn a_dwarf_goes_over_an_edge_without_going_through_it() {
     let rig = dwarf();
     let mut edge = Edge::new(&rig, "wyram:go_over", 0.);

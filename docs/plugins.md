@@ -184,7 +184,8 @@ These are the built-in abilities:
 | `Wyram.Ability.Slide` | A crouched slide out of a run or a landing | `entry_speed` 6.0 to start one, `friction` 6.0, `exit_speed` 2.0 where it ends |
 | `Wyram.Ability.Roll` | A roll on the ground | `distance` 3.0, `duration` 0.35, `cooldown` 0.8 from one start to the next |
 | `Wyram.Ability.WallSlide` | Slowing a fall against a wall | `speed` 2.0 |
-| `Wyram.Ability.Hang` | Grabbing an edge, hanging from it and going over it | `reach` 3 blocks above the ground, and the [settings for hanging](#hanging) |
+| `Wyram.Ability.Hang` | Grabbing an edge, hanging from it and going over it | `reach` 4 blocks above the ground, and the [settings for hanging](#hanging) |
+| `Wyram.Ability.Scramble` | A few kicks up a wall, to an edge that a jump doesn't reach | `reach` 4 blocks above the ground, and the [settings for scrambling](#scrambling) |
 | `Wyram.Ability.Swim` | Swimming at the surface of a liquid, and diving along the look | `speed` 3.5 and `fast_speed` 5.5 in water, `waterline` 0.7 of its height that is in the water at the surface, `dive_angle` 35 degrees down from which on it dives, `bob` 0.04 blocks up and down at rest |
 | `Wyram.Ability.Hook` | A [grappling hook](gameplay-plan.md#grappling-hook) on a rope, which holds the creature back at its full length | `range` 32.0 of the hook and the rope, `speed` 60.0 of the hook in flight |
 | `Wyram.Ability.Fly` | Flying in all directions | `speed` 12.0, `acceleration` 40.0, `landing_speed` 5.0, `landing_duration` 0.08 |
@@ -229,9 +230,26 @@ Your own ability can give a creature any speed up to the limits of its body. `Wa
 
 It asks for the [poses](#write-your-own-pose) `:hang`, `:hang_side`, `:pull_up` and `:go_over`. Its module says what each one shows. `plugins/wyram/lib/poses.ex` has them for a dwarf.
 
+#### Scrambling
+
+A creature with `Wyram.Ability.Hang` alone grabs what its jump reaches. `Wyram.Ability.Scramble` brings it higher. It goes up while the player holds toward the wall and jump, and ends when the hands are at an edge, so that the hang can grab it. Give both the same `reach` and `arms`.
+
+| Setting | Default | More of it means |
+| --- | --- | --- |
+| `reach` | 4 | Higher edges, measured from the ground the jump started from. The feet never get higher than this |
+| `arms` | 1.05 | The hands get to an edge earlier. How far they reach above the feet, as a part of the standing height |
+| `speed` | 5.0 blocks per second | The way up is quicker, and higher in the same time |
+| `duration` | 0.3 seconds | More kicks between two times on the ground |
+| `push` | 100.0 blocks per second squared | It gets going sooner and copes with more slippery walls. Gravity works against it |
+| `catch_speed` | 6.0 blocks per second | The feet find hold in a faster fall |
+
+For a higher `reach` the kicks have to last longer: the rise is about `speed` times `duration`. It asks for the [pose](#write-your-own-pose) `:scramble`.
+
+Your own climbing ability can work with the hang in the same way. `Wyram.Ability.Edge` finds the wall and its edge, and its `ground/3` keeps the height that both measure from. End your action when the hands are at the edge.
+
 #### Choosing abilities
 
-Each module's documentation explains more. A creature that has them all lists them in this order: `Fly`, `Hook`, `Roll`, `WallSlide`, `Hang`, `Swim`, `Jump`, `Land`, `Crawl`, `Sneak`, `Walk`, `Slide`. Leave out what your creature can't do. `plugins/wyram/lib/characters.ex` declares the player and the companion this way.
+Each module's documentation explains more. A creature that has them all lists them in this order: `Fly`, `Hook`, `Roll`, `WallSlide`, `Hang`, `Scramble`, `Swim`, `Jump`, `Land`, `Crawl`, `Sneak`, `Walk`, `Slide`. Leave out what your creature can't do. `plugins/wyram/lib/characters.ex` declares the player and the companion this way.
 
 A game built with `Wyram.Game.Provider` that lists no `characters` gets `Wyram.Character.Definition.player/1`: a standard body with all of these except `Fly`.
 
@@ -533,6 +551,7 @@ What a slippery side does:
 - On the ground, starting, stopping and turning take longer. With 0.8 they take five times as long.
 - A floor slide loses less speed, so it goes further. It still ends at its `exit_speed`.
 - A wall slide goes down faster. With 0.8 it is five times as fast, and with 1.0 the wall doesn't hold at all.
+- A scramble gets shorter. With 0.4 it no longer reaches an edge 4 blocks up, and from about 0.64 on it doesn't rise at all.
 
 Above about 0.9 a character can hardly start or stop. At 1.0 it can't walk at all, only jump.
 
