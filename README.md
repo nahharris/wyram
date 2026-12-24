@@ -26,6 +26,8 @@ A new hotbar holds the first nine blocks in the order of their names; the invent
 
 Run `mise run check` and `mise run test` before publishing changes. The test layers are described in [docs/testing.md](docs/testing.md). `mise run package` builds a Windows engine release and native client in `dist/windows`. From that directory, run `powershell -ExecutionPolicy Bypass -File run.ps1` to start the packaged game. The launcher installs the bundled Wyram game plugin into the user data directory if it is absent.
 
+The package includes `wyram.ico` for Windows shortcuts and `wyram.png` for the transparent 72×48 Sixpeak sprite. The client embeds its icons at build time. To edit the artwork, change the [pixel grid](native/crates/wyram_client/assets/sixpeak.txt) and its [palette](native/crates/wyram_client/build.rs). Each character represents one pixel and a dot is transparent.
+
 Use `mise run playground` to try movement on a set of courses in a separate flat world. See [the playground](docs/playground.md).
 
 Use `mise run dev:agent` and the [local automation interface](docs/automation.md) to inspect the player and world or send commands from scripts. Use `mise run bench` to record repeatable engine measurements; [benchmarking.md](docs/benchmarking.md) explains the results and comparison tool.
