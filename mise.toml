@@ -45,6 +45,9 @@ run = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev-agent.ps1
 [tasks.bench]
 run = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/bench.ps1"
 
+[tasks."bench:abilities"]
+run = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/bench-abilities.ps1"
+
 [tasks."perf:report"]
 run = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/client-perf-report.ps1"
 
