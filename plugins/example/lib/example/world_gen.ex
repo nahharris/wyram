@@ -9,7 +9,7 @@ defmodule Example.WorldGen do
       biomes: [
         Biomes.Woodland,
         Biomes.OpenSea,
-        Biomes.Depths,
+        Biomes.CrystalDark,
         Amber.AmberCaves,
         Biomes.SkyMeadow,
         Amber.AmberIslands

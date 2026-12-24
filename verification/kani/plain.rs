@@ -70,7 +70,15 @@ fn sampled_column(_: &Generator, height: i32, land: i32) -> Column {
         underworld: None,
         island: None,
         skies: None,
+        openings: vec![],
     }
+}
+
+/// Nearby::open writes only the openings. The height decision never reads them.
+fn no_openings<'a>(_: &Nearby<'a>, _: [i32; 2], _: &mut Column)
+where
+    'a: 'a,
+{
 }
 
 /// Rendering was checked separately, and cannot write to the sampled column.
@@ -89,6 +97,7 @@ fn skip_blocks(
 #[kani::proof]
 #[kani::unwind(35)]
 #[kani::stub(Generator::column, sampled_column)]
+#[kani::stub(Nearby::open, no_openings)]
 #[kani::stub(Generator::surface_blocks, skip_blocks)]
 fn the_sampled_column_protects_its_own_bands() {
     let mut g = any_generator(vec![]);
@@ -105,7 +114,8 @@ fn the_sampled_column_protects_its_own_bands() {
     g.settings.biomes[banded].bands = table;
     let mut blocks = Runs::default();
     let cell = 1 << (1 + (kani::any::<u8>() % 4));
-    let keep = g.surface_column([height, land as i32], cell, &[], &mut blocks);
+    let nearby = Nearby::new(&g, [0; 3], [0; 3]);
+    let keep = g.surface_column([height, land as i32], cell, (&[], &nearby), &mut blocks);
     let protect = land == banded && n > 0;
     kani::cover!(
         protect && cell == 16 && n == 32,
@@ -280,6 +290,8 @@ fn any_settings(carvers: Vec<Carver>) -> Settings {
         bands: vec![],
         features: vec![],
         structures: vec![],
+        rooms: None,
+        cover: vec![],
     };
     let mut settings = Settings::default();
     settings.min_y = kani::any();
@@ -384,6 +396,7 @@ fn any_column(g: &Generator) -> Column {
         underworld,
         island,
         skies,
+        openings: vec![],
     }
 }
 
@@ -410,6 +423,7 @@ fn any_feature() -> Feature {
         height: kani::any(),
         salt: 1,
         support_depth: kani::any(),
+        hangs: kani::any(),
     };
     // As `valid_features` demands.
     kani::assume(feature.radius >= 1 && feature.radius <= 16);
@@ -819,6 +833,7 @@ fn a_feature_stays_within_its_reach() {
         underworld: kani::any(),
         island: kani::any::<bool>().then(|| (any_height(), any_height())),
         skies: kani::any(),
+        openings: vec![],
     };
     if !instance.touches(min, max) {
         kani::cover!(true, "a place beyond its reach");

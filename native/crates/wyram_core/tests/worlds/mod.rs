@@ -1,7 +1,8 @@
 //! Worlds shared by the tests that compare two ways to make the same blocks.
 #![allow(dead_code)]
 use wyram_core::worldgen::{
-    Biome, Carver, Feature, Field, Islands, Realm, Realms, Settings, Structure, StructurePart,
+    Biome, Carver, Cover, Feature, Field, Islands, Realm, Realms, Rooms, Settings, Structure,
+    StructurePart,
 };
 
 pub const ROCK: u16 = 3;
@@ -16,7 +17,7 @@ pub const KELP: u16 = 25;
 pub const CRYSTAL: u16 = 26;
 
 /// `stream` keeps features of the same kind apart.
-fn feature(kind: u8, stream: u64, support_depth: i32) -> Feature {
+pub fn feature(kind: u8, stream: u64, support_depth: i32) -> Feature {
     Feature {
         kind,
         block: 5,
@@ -27,10 +28,15 @@ fn feature(kind: u8, stream: u64, support_depth: i32) -> Feature {
         height: 30,
         salt: 109 + u64::from(kind) * 2 + stream,
         support_depth,
+        hangs: false,
     }
 }
 
-fn structure(stream: u64, offset: i32) -> Structure {
+pub fn boulder() -> Feature {
+    feature(1, 0, 24)
+}
+
+pub fn structure(stream: u64, offset: i32) -> Structure {
     let part = |from, to, radius, block| StructurePart {
         from,
         to,
@@ -130,6 +136,8 @@ pub fn realms() -> Settings {
                 ..feature(1, 0, 0)
             }],
             structures: vec![],
+            rooms: None,
+            cover: vec![],
         }
     };
     Settings {
@@ -151,6 +159,69 @@ pub fn realms() -> Settings {
             .collect(),
         ..usual
     }
+}
+
+/// Rooms with everything that they can have.
+pub fn rooms() -> Rooms {
+    Rooms {
+        density: 0.8,
+        radius: [16, 48],
+        height: [14, 60],
+        passages: 0.6,
+        ramps: 0.5,
+        entrances: 0.4,
+    }
+}
+
+pub const CEILING: u16 = 27;
+pub const FLOOR: u16 = 28;
+
+fn cover(ceiling: bool, threshold: f64, depth: i32) -> Cover {
+    Cover {
+        ceiling,
+        block: if ceiling { CEILING } else { FLOOR },
+        field: Field {
+            scale: 16.0,
+            octaves: 2,
+            salt: 83,
+        },
+        threshold,
+        depth,
+    }
+}
+
+/// The usual world with rooms in the underworld and ways down to them. Its rock, its cover
+/// and its plants are found nowhere else.
+pub fn caverns() -> Settings {
+    let mut settings = Settings::default();
+    settings.carvers[0].min_y = -96;
+    caverns_in(settings)
+}
+
+fn caverns_in(settings: Settings) -> Settings {
+    with(settings, Realm::Underworld, |b| {
+        // As in the crystal dark of the game, where large ones could stand in the way.
+        let crystal = |stream, kind, [spacing, radius, height]: [i32; 3], density, hangs| Feature {
+            block: CRYSTAL,
+            accent: CRYSTAL,
+            spacing,
+            density,
+            radius,
+            height,
+            hangs,
+            ..feature(kind, stream, 0)
+        };
+        b.rock = DEEP_ROCK;
+        b.rooms = Some(rooms());
+        b.features = vec![
+            crystal(0, 4, [40, 7, 21], 0.7, false),
+            crystal(1, 4, [40, 5, 15], 0.6, true),
+            crystal(2, 4, [18, 3, 8], 0.65, false),
+            crystal(13, 2, [24, 3, 12], 0.6, false),
+            crystal(14, 2, [20, 3, 16], 0.7, true),
+        ];
+        b.cover = vec![cover(false, 0.55, 1), cover(true, 0.5, 2)];
+    })
 }
 
 pub fn mesas() -> Settings {
@@ -262,6 +333,37 @@ pub fn worlds() -> Vec<(&'static str, Settings)> {
                     })
                 })
             },
+        ),
+        (
+            "rooms below a low roof",
+            Settings {
+                realms: Realms {
+                    underworld: [-190, -10],
+                    ..usual.realms
+                },
+                ..caverns_in(usual.clone())
+            },
+        ),
+        (
+            "chasms through banded mesas",
+            with(
+                Settings {
+                    realms: Realms {
+                        underworld: [-190, -30],
+                        ..usual.realms
+                    },
+                    carvers: vec![],
+                    ..caverns_in(mesas())
+                },
+                Realm::Underworld,
+                |b| {
+                    b.rooms = Some(Rooms {
+                        density: 1.0,
+                        entrances: 1.0,
+                        ..rooms()
+                    })
+                },
+            ),
         ),
         (
             "everything",

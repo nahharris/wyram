@@ -57,7 +57,12 @@ pub fn decide(
         return None;
     }
     match filling {
-        Filling::Rock(id) => (!may_carve(g, min, max, top)).then_some(id),
+        Filling::Rock(id) => {
+            let near = g.cover_depth();
+            let (below, above) = (min[1] - near, max[1] + near);
+            let (min, max) = ([min[0], below, min[2]], [max[0], above, max[2]]);
+            (!may_carve(g, min, max, top)).then_some(id)
+        }
         // Plants fill only empty places, and those of the ocean water.
         Filling::Open(id) => {
             let grows = |f: &Instance<'_>| (id == 0 || f.in_water()) && f.touches(min, max);
@@ -68,17 +73,22 @@ pub fn decide(
 
 fn filling(g: &Generator, [low, high]: [i32; 2], column: &Column) -> Option<Filling> {
     let layers = g.layers(column);
-    let rock =
-        |ground: Ground| (high <= ground.top - SOIL_DEPTH).then_some(Filling::Rock(ground.rock));
+    // Rock next to a cave may be covered with something else.
+    let near = g.cover_depth();
+    let opens = |[from, to]: &[i32; 2]| *from <= high + near && *to >= low - near;
+    let whole = low > column.height || !column.openings.iter().any(opens);
+    let rock = |ground: Ground| {
+        (whole && high <= ground.top - SOIL_DEPTH).then_some(Filling::Rock(ground.rock))
+    };
     if high <= layers.roof {
-        return Some(Filling::Rock(layers.deep));
+        return whole.then_some(Filling::Rock(layers.deep));
     }
     if low <= column.height {
         let (id, end) = layers.bed(low.max(layers.roof + 1));
         if high > end || (low <= layers.roof && layers.deep != id) {
             return None;
         }
-        return (high <= layers.rock_top()).then_some(Filling::Rock(id));
+        return (whole && high <= layers.rock_top()).then_some(Filling::Rock(id));
     }
     if let Some((bottom, island)) = layers.island
         && low <= island.top
