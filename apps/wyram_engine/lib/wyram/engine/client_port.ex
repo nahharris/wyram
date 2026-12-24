@@ -5,6 +5,7 @@ defmodule Wyram.Engine.ClientPort do
 
   alias Wyram.Engine.{
     Characters,
+    ChunkData,
     ChunkLoader,
     ChunkStream,
     ChunkWire,
@@ -242,13 +243,13 @@ defmodule Wyram.Engine.ClientPort do
     state
   end
 
-  defp handle_packet(%{"type" => "capabilities", "chunk_protocol" => 1} = packet, state) do
+  defp handle_packet(%{"type" => "capabilities", "chunk_protocol" => 2} = packet, state) do
     forget_protocol = if packet["forget_protocol"] == 1, do: 1, else: 0
     distant = if packet["distant_protocol"] == 1, do: 1, else: 0
 
     load_distant(%{
       state
-      | chunk_protocol: 1,
+      | chunk_protocol: 2,
         forget_protocol: forget_protocol,
         distant_protocol: distant
     })
@@ -383,19 +384,23 @@ defmodule Wyram.Engine.ClientPort do
       type: "chunk",
       key: Tuple.to_list(key),
       revision: revision,
-      data: Base.encode64(data)
+      data: data |> ChunkData.full() |> Base.encode64()
     })
   end
 
   defp send_chunks(_state, []), do: :ok
 
-  defp send_chunks(%{chunk_protocol: 1} = state, chunks),
+  defp send_chunks(%{chunk_protocol: 2} = state, chunks),
     do: send_payload(state.port, ChunkWire.encode(chunks))
 
   defp send_chunks(state, chunks) do
     chunks =
       Enum.map(chunks, fn {key, chunk} ->
-        %{key: Tuple.to_list(key), revision: chunk.revision, data: Base.encode64(chunk.data)}
+        %{
+          key: Tuple.to_list(key),
+          revision: chunk.revision,
+          data: chunk.data |> ChunkData.full() |> Base.encode64()
+        }
       end)
 
     send_packet(state.port, %{type: "chunks", chunks: chunks})

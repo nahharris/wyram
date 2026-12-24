@@ -9,7 +9,7 @@ defmodule Wyram.Engine.WorldGenerator do
   without it.
   """
   alias Wyram.Block.Ref
-  alias Wyram.Engine.Native
+  alias Wyram.Engine.{ChunkData, Native}
   alias Wyram.WorldGen.{Biome, Config, Structure, Weather}
   @layers "layers-1"
   @density "density-2"
@@ -111,13 +111,14 @@ defmodule Wyram.Engine.WorldGenerator do
     |> Map.update!(:biomes, fn biomes -> Enum.map(biomes, &Map.merge(missing, &1)) end)
   end
 
+  @doc "Makes chunks, as `Wyram.Engine.ChunkData`."
   def chunks(%{resource: nil} = context, keys) do
     Enum.map(keys, fn {x, y, z} = key ->
       {low, high} = context.bounds
 
       data =
         if y * 16 + 15 < low or y * 16 > high,
-          do: :binary.copy(<<0>>, 8192),
+          do: ChunkData.air(),
           else: apply(Native, :generate_chunk, [context.seed, x, y, z] ++ context.palette)
 
       {key, data}

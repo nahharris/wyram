@@ -1,5 +1,5 @@
 use wyram_core::{
-    BYTE_COUNT, read_block,
+    read_block,
     worldgen::{Generator, Settings},
 };
 
@@ -8,7 +8,7 @@ fn range_is_512_blocks_with_sea_level_zero_and_negative_caves() {
     let generator = Generator::new(2026, Settings::default()).unwrap();
     assert_eq!(generator.bounds(), (-192, 319));
     for cy in [-13, 20] {
-        assert_eq!(generator.chunk([0, cy, 0]).unwrap(), vec![0; BYTE_COUNT]);
+        assert_eq!(generator.chunk([0, cy, 0]).unwrap(), [0, 0]);
     }
     assert_eq!(
         read_block(&generator.chunk([0, -12, 0]).unwrap(), 0, 0, 0),

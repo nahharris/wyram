@@ -2,12 +2,13 @@ mod process_watch;
 mod timer_resolution;
 mod worldgen;
 
-use rustler::{Binary, Env, OwnedBinary};
+use rustler::{Binary, Env, NewBinary};
 
 fn binary_from_bytes<'a>(env: Env<'a>, bytes: &[u8]) -> Binary<'a> {
-    let mut result = OwnedBinary::new(bytes.len()).expect("failed to allocate chunk binary");
+    // Single blocks are small enough to live on the heap of the process.
+    let mut result = NewBinary::new(env, bytes.len());
     result.as_mut_slice().copy_from_slice(bytes);
-    result.release(env)
+    result.into()
 }
 
 #[rustler::nif(schedule = "DirtyCpu")]
@@ -83,18 +84,13 @@ fn liquid_positions(
     data: Binary<'_>,
     ids: Vec<u16>,
 ) -> Result<Vec<(usize, usize, usize)>, &'static str> {
-    if data.len() != wyram_core::BYTE_COUNT {
-        return Err("invalid chunk");
-    }
+    let data = wyram_core::ChunkData::parse(data.as_slice()).map_err(|_| "invalid chunk")?;
     let ids: std::collections::HashSet<_> = ids.into_iter().collect();
     Ok(data
-        .as_slice()
-        .as_chunks::<2>()
-        .0
-        .iter()
+        .blocks()
         .enumerate()
-        .filter_map(|(i, bytes)| {
-            ids.contains(&u16::from_le_bytes([bytes[0], bytes[1]]))
+        .filter_map(|(i, id)| {
+            ids.contains(&id)
                 .then_some((i % 16, i / 256, (i / 16) % 16))
         })
         .collect())

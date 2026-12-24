@@ -13,7 +13,7 @@ defmodule Wyram.Engine.WorldGenTest do
     assert context.bounds == {-192, 319}
     [{_, bedrock}, {_, ceiling}] = WorldGenerator.chunks(context, [{0, -12, 0}, {0, 20, 0}])
     assert {:ok, 42} = Native.read_block(bedrock, 0, 0, 0)
-    assert ceiling == :binary.copy(<<0>>, 8192)
+    assert {bedrock, ceiling} == {<<42, 0>>, <<0, 0>>}
     assert {:ok, columns} = Native.sample_world(context.resource, [{0, 0}, {-4096, 2048}])
     assert Enum.all?(columns, &(length(&1.climate) == 6 and Enum.sum(&1.weights) == 1.0))
     blocks = %{"game:stone" => 42, "game:water" => 17}

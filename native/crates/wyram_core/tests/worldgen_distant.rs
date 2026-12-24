@@ -1,5 +1,6 @@
-use wyram_core::worldgen::{
-    Feature, Generator, Settings, Structure, StructurePart, TILE_CELLS, TileColumns,
+use wyram_core::{
+    ChunkData,
+    worldgen::{Feature, Generator, Settings, Structure, StructurePart, TILE_CELLS, TileColumns},
 };
 
 const BONE: u16 = 9;
@@ -135,11 +136,15 @@ fn invalid_tiles_are_rejected() {
 const BRICK: u16 = 20;
 const PLANK: u16 = 21;
 
-/// One chunk above or at the ground, its generated data, and the surface height.
+/// One chunk above or at the ground, its full generated data, and the surface height.
 fn site(g: &Generator, above: i32) -> ([i32; 3], Vec<u8>) {
     let ground = g.column(808, 760).height;
     let key = [50, ground.div_euclid(16) + above, 47];
-    (key, g.chunk(key).unwrap())
+    (key, full(g, key))
+}
+
+fn full(g: &Generator, key: [i32; 3]) -> Vec<u8> {
+    ChunkData::parse(&g.chunk(key).unwrap()).unwrap().to_vec()
 }
 
 fn set(data: &mut [u8], [x, y, z]: [usize; 3], id: u16) {
@@ -216,7 +221,7 @@ fn digging_opens_a_cell_once_half_of_it_is_gone() {
     let g = Generator::new(2026, Settings::default()).unwrap();
     let (mut key, _) = site(&g, 0);
     key[1] -= 1;
-    let solid = g.chunk(key).unwrap();
+    let solid = full(&g, key);
     let dig = |blocks: usize| {
         let mut data = solid.clone();
         for i in 0..blocks {
