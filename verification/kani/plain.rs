@@ -176,8 +176,8 @@ fn any_settings(carvers: Vec<Carver>) -> Settings {
         sea_level: kani::any(),
         carvers,
         islands: None,
-        // Avoid building and dropping the four unused default biomes in every proof.
-        ..Settings::with_biomes(vec![biome(), biome()])
+        biomes: vec![biome(), biome()],
+        ..without_biomes()
     }
 }
 
@@ -194,6 +194,14 @@ fn any_generator(carvers: Vec<Carver>) -> Generator {
         realms: std::array::from_fn(|_| 0..0),
         populations: vec![],
     }
+}
+
+/// The default settings for proofs that bring their own biomes. Those of the default are
+/// never destroyed, as Kani would follow the lists in each of their structures.
+pub fn without_biomes() -> Settings {
+    let mut settings = Settings::default();
+    std::mem::forget(std::mem::take(&mut settings.biomes));
+    settings
 }
 
 fn usual_generator() -> Generator {
@@ -592,6 +600,7 @@ fn far_structures_change_nothing() {
     assert!(structures::chunk(&instances, min).is_none());
     g.add_structures(&mut bytes, &instances, min);
     assert!(bytes == before, "a structure changed a chunk far away");
+    std::mem::forget((g, instances));
 }
 
 /// Whether an offset from the anchor lies in the box around a feature.
