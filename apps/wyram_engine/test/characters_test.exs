@@ -265,6 +265,68 @@ defmodule Wyram.Engine.CharactersTest do
     end
   end
 
+  # The process that owns the client can crash. A new one starts a new client, which counts its
+  # packets and presses from zero again. The character flies on in the meantime.
+  describe "a new client in place of a lost one" do
+    setup do
+      test = self()
+
+      free = fn queries ->
+        {:ok,
+         Enum.map(queries, fn {{x, y, z}, {dx, dy, dz}, _, _} ->
+           {{x + dx, y + dy, z + dz}, {false, false, false}, false, {nil, nil, nil}}
+         end)}
+      end
+
+      pid =
+        start_supervised!(
+          {Characters,
+           name: nil,
+           tick: false,
+           definitions: [%Definition{body: %Body{}, abilities: [%Fly{}, %Jump{}, %Walk{}]}],
+           collision: free,
+           publish: fn _ -> send(test, :published) end}
+        )
+
+      Characters.connect(pid)
+      for sequence <- 1..40, do: press(sequence, 3, pid)
+      assert %{mode: :fly, input_sequence: 40} = step(pid)
+      assert_received :published
+      %{pid: pid}
+    end
+
+    test "is heard from its first packet and first press on", %{pid: pid} do
+      for lose <- [fn -> :ok end, fn -> Characters.disconnect(pid) end] do
+        lose.()
+        Characters.connect(pid)
+        assert step(pid).mode == :fly
+        press(1, 0, pid)
+        assert %{mode: :fly, input_sequence: 1} = step(pid)
+        press(2, 1, pid)
+        assert %{mode: :run, input_sequence: 2} = step(pid)
+        # Fly again for the next round.
+        press(3, 2, pid)
+        assert %{mode: :fly} = step(pid)
+      end
+    end
+
+    test "gets the characters, although the lost one never asked for more", %{pid: pid} do
+      step(pid)
+      refute_received :published
+      Characters.connect(pid)
+      Characters.snapshot(pid)
+      assert_received :published
+    end
+
+    defp press(sequence, flights, pid),
+      do: Characters.input(Map.put(intent(sequence, 0), "flight_request", flights), pid)
+
+    defp step(pid) do
+      send(pid, :tick)
+      Characters.snapshot(pid)
+    end
+  end
+
   test "a creature made of abilities is owned, teleported and frozen like any other" do
     missing = :atomics.new(1, [])
 
