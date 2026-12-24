@@ -1,13 +1,15 @@
 //! Original procedural poses. Approved snapshots choose clips; poses never move authority.
+//! The poses here suit straight limbs. Bodies with knees take theirs from `jointed`.
 use crate::{
+    jointed::{self, Body},
     replica::Snapshot,
-    rig::{BonePose, Rig},
+    rig::{Pose, Rig},
 };
 use glam::{Quat, Vec3};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-enum Clip {
+pub enum Clip {
     #[default]
     Idle,
     Walk,
@@ -71,21 +73,22 @@ impl Clip {
 pub struct Animator {
     epoch: Option<u64>,
     model: String,
-    poses: Vec<BonePose>,
+    pose: Pose,
     clip: Clip,
     phase: f32,
     landing: f32,
     clock: f64,
-    blend_from: Vec<BonePose>,
+    blend_from: Pose,
     blend_elapsed: f32,
 }
 impl Animator {
-    pub fn sample(&mut self, rig: &Rig, state: &Snapshot, dt: f32, age: f32) -> Vec<BonePose> {
+    pub fn sample(&mut self, rig: &Rig, state: &Snapshot, dt: f32, age: f32) -> Pose {
         let reset = self.epoch != Some(state.epoch) || self.model != rig.source.id;
         let dt = dt.clamp(0., 0.05);
         if reset {
             self.landing = 0.;
         }
+        let body = Body::find(rig);
         let mut clip = Clip::select(state);
         if !reset && matches!(self.clip, Clip::Jump | Clip::Fall) && state.grounded {
             self.landing = 0.12;
@@ -104,38 +107,51 @@ impl Animator {
             let speed = Vec3::new(state.velocity[0], 0., state.velocity[2]).length();
             let scale =
                 state.standing_height.unwrap_or(rig.source.base_height) / rig.source.base_height;
-            let stride =
-                4. * rig.leg_length() * scale * gait_amplitude(clip).sin() * gait_base(clip).cos();
+            let stride = scale
+                * match &body {
+                    Some(body) => body.stride(clip, state),
+                    None => {
+                        4. * rig.leg_length() * gait_amplitude(clip).sin() * gait_base(clip).cos()
+                    }
+                };
             self.phase = (self.phase + speed * elapsed / stride.max(0.01) * TAU).rem_euclid(TAU);
             self.clock = self.clock.max(clock);
         } else {
             self.clock = self.clock.max(clock);
         }
-        let target = pose(rig, state, clip, self.phase);
-        if reset || self.poses.len() != target.len() {
-            self.poses = target;
-            self.blend_from.clear();
+        let target = match &body {
+            Some(body) if rig.is_humanoid() => body.pose(state, clip, self.phase, self.clock),
+            _ => pose(rig, state, clip, self.phase),
+        };
+        if reset || self.pose.len() != target.len() {
+            self.pose = target;
+            self.blend_from = Pose::default();
         } else {
             if self.clip != clip {
-                self.blend_from = self.poses.clone();
+                self.blend_from = self.pose.clone();
                 self.blend_elapsed = 0.;
             }
             self.blend_elapsed += dt;
             let alpha = (self.blend_elapsed / 0.12).clamp(0., 1.);
-            self.poses = target;
+            self.pose = target;
             if alpha < 1. {
-                for (new, old) in self.poses.iter_mut().zip(&self.blend_from) {
-                    new.rotation = old.rotation.slerp(new.rotation, alpha).normalize();
+                for (new, old) in self.pose.bones.iter_mut().zip(&self.blend_from.bones) {
+                    new.rotation = if body.is_some() {
+                        jointed::turn(old.rotation, new.rotation, alpha)
+                    } else {
+                        old.rotation.slerp(new.rotation, alpha).normalize()
+                    };
                     new.offset = old.offset.lerp(new.offset, alpha);
                 }
+                self.pose.lift += (self.blend_from.lift - self.pose.lift) * (1. - alpha);
             } else {
-                self.blend_from.clear();
+                self.blend_from = Pose::default();
             }
         }
         self.epoch = Some(state.epoch);
         self.model = rig.source.id.clone();
         self.clip = clip;
-        self.poses.clone()
+        self.pose.clone()
     }
 }
 fn gait_amplitude(clip: Clip) -> f32 {
@@ -163,10 +179,12 @@ fn leg_angle(phase: f32, amplitude: f32, base: f32) -> f32 {
         .clamp(-1., 1.)
         .asin()
 }
-fn pose(rig: &Rig, s: &Snapshot, clip: Clip, phase: f32) -> Vec<BonePose> {
-    let mut p = vec![BonePose::default(); rig.source.bones.len()];
-    if !rig.source.capabilities.iter().any(|c| c == "humanoid") {
-        return p;
+/// Poses for bodies whose legs have no knees.
+fn pose(rig: &Rig, s: &Snapshot, clip: Clip, phase: f32) -> Pose {
+    let mut pose = Pose::resting(rig);
+    let p = &mut pose.bones;
+    if !rig.is_humanoid() {
+        return pose;
     }
     let speed = Vec3::new(s.velocity[0], 0., s.velocity[2]).length();
     let swing = if speed < 0.1 { 0. } else { phase.sin() };
@@ -289,6 +307,17 @@ fn pose(rig: &Rig, s: &Snapshot, clip: Clip, phase: f32) -> Vec<BonePose> {
             };
         }
     }
+    // These poses were made for straight limbs; elbows only soften them.
+    let elbow = match clip {
+        Clip::Run => 1.2,
+        Clip::Crawl | Clip::Climb => 0.,
+        _ => 0.35,
+    };
+    for role in ["left_lower_arm", "right_lower_arm"] {
+        if let Some(at) = rig.role(role) {
+            p[at].rotation = Quat::from_rotation_x(elbow);
+        }
+    }
     if clip == Clip::Crawl
         && let Some(head) = rig.role("head")
     {
@@ -299,7 +328,7 @@ fn pose(rig: &Rig, s: &Snapshot, clip: Clip, phase: f32) -> Vec<BonePose> {
             .map_or(rig.source.base_height * 0.25, |part| part.size[2]);
         p[head].offset = Vec3::new(0., depth * 0.5, -rig.leg_length() * 0.7);
     }
-    p
+    pose
 }
 #[cfg(test)]
 #[path = "animation_tests.rs"]

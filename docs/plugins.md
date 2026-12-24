@@ -200,7 +200,121 @@ An ability that raises or returns something invalid loses its own action, starts
 
 Later versions add kinds of queries and fields of contacts. Make queries with the functions of `Wyram.Character.Query` and read contact fields by name, and your ability keeps working. See `Wyram.Ability` for the full contract.
 
-Sneaking, crawling, sliding, rolling, wall sliding, climbing and flying aren't abilities yet. A character that needs them binds a flat `profile:` instead of `body:` and `abilities:`. Profiles go away when those moves become abilities. A plugin's own ability compiles, but a packaged plugin that uses one doesn't load yet ([#94](https://github.com/nahharris/wyram/issues/94)).
+Sneaking, crawling, sliding, rolling, wall sliding, climbing and flying aren't abilities yet. A character that needs them binds a flat `profile:` instead of `body:` and `abilities:`. Profiles go away when those moves become abilities.
+
+### Write your own ability
+
+An ability is a module in your plugin. This one, from the test plugin `test/fixtures/plugins/test_creature`, lets a creature hold on to a ceiling while jump is held, and crawl along it. No built-in ability can do that.
+
+```elixir
+defmodule TestCreature.Cling do
+  @moduledoc """
+  Holds on to a ceiling while jump is held, and crawls along it.
+
+  `speed` is in blocks per second. `at_edge` says what happens where the ceiling ends: `:stop`
+  holds on, `:let_go` drops.
+  """
+  use Wyram.Ability,
+    settings: [
+      speed: {2.0, {:number, 0.1, 10.0}},
+      at_edge: {:stop, {:one_of, [:stop, :let_go]}}
+    ]
+
+  @reach 0.1
+
+  # Is there a ceiling right above?
+  @impl true
+  def queries(turn), do: %{ceiling: Query.sweep(turn, {0.0, @reach, 0.0})}
+
+  # Hold on while there is one and jump is held. Otherwise let go.
+  @impl true
+  def update(turn) do
+    cond do
+      not turn.input.jump or not ceiling?(turn.answers.ceiling) -> Turn.stop(turn)
+      Turn.acting?(turn) or turn.creature.grounded -> turn
+      true -> Turn.start(turn, :cling)
+    end
+  end
+
+  # Crawl where the player steers, without gravity. Press against the ceiling, and let the engine
+  # stop the body there.
+  @impl true
+  def move(turn) do
+    if Turn.acting?(turn) do
+      {x, z} = direction(turn.input)
+      speed = turn.settings.speed
+      Turn.move(turn, velocity: {x * speed, 1.0, z * speed}, gravity: 0.0, mode: :cling)
+    else
+      turn
+    end
+  end
+
+  # Does the ceiling go on where this step would end?
+  @impl true
+  def arrival_queries(turn) do
+    if Turn.acting?(turn),
+      do: %{ceiling: Query.sweep(turn, {0.0, @reach, 0.0}, from: turn.arrival.position)},
+      else: %{}
+  end
+
+  @impl true
+  def arrive(%{answers: %{ceiling: ceiling}} = turn) do
+    if turn.settings.at_edge == :stop and not ceiling?(ceiling),
+      do: Turn.stay(turn),
+      else: turn
+  end
+
+  def arrive(turn), do: turn
+
+  defp ceiling?(contact), do: elem(contact.blocked, 1) and not contact.unavailable
+
+  defp direction(%{forward: forward, right: right, yaw: yaw}) do
+    length = max(1.0, :math.sqrt(forward * forward + right * right))
+    {sin, cos} = {:math.sin(yaw), :math.cos(yaw)}
+    {(sin * forward + cos * right) / length, (sin * right - cos * forward) / length}
+  end
+end
+```
+
+Give it to a creature like any other ability, in the catalog that you link with `catalog TestCreature.Characters`:
+
+```elixir
+defcharacter Gecko do
+  %{
+    model: TestCreature.Models.Lizard,
+    body: %Wyram.Character.Body{radius: 0.3, postures: %{stand: {0.6, 0.45}}},
+    abilities: [
+      %TestCreature.Cling{},
+      %Wyram.Ability.Jump{speed: 11.0},
+      %Wyram.Ability.Walk{}
+    ]
+  }
+end
+```
+
+`Cling` comes first, so it can take over from the others. While it isn't acting, `Jump` and `Walk` move the gecko.
+
+How it works, in the order you would write it:
+
+1. **Settings.** Write each as `name: {default, rule}`. A rule is `{:number, min, max}`, `{:integer, min, max}`, `:boolean` or `{:one_of, values}`. A wrong value fails the build. For a rule about several settings together, write `check/1` and return `:ok` or `{:error, message}`.
+2. **Ask.** `queries/1` returns a map of questions. `Query.sweep/2` asks how far the body can move, and `Query.support/1` whether it would stand on something. Each answer is a `Wyram.Character.Contact` under the same key in `turn.answers`. Check `unavailable`: when it is true, the terrain there isn't loaded.
+3. **Decide.** `update/1` reads `turn.input` and the answers. `Turn.start/3` starts the action and `Turn.stop/1` ends it. The engine can end it too, so ask `Turn.acting?/1` instead of remembering it. To remember something else, declare `state: %{...}` next to `settings:` and change `turn.state`.
+4. **Move.** `move/1` proposes a velocity in blocks per second with `Turn.move/2`. Never compute a position. `Cling` presses upward and the engine stops the body at the ceiling, and at walls.
+5. **Look at the arrival.** You only need this for a rule about where the creature ends up. `arrival_queries/1` asks about `turn.arrival.position`, and `arrive/1` refuses the place with `Turn.stay/1` or corrects it with `Turn.redirect/2`. This is why a gecko never crawls off the end of its ceiling.
+6. **React.** `settle/1` runs last. `turn.contact` says what the creature touched, for example to bounce. `Cling` doesn't need it.
+
+Every callback is optional, and all except the two that ask questions return the turn they got, with changes.
+
+`turn.input` has `forward` and `right` from -1 to 1, the look as `yaw` and `pitch` in radians, and `running`, `jump`, `sneaking`, `crawling`, `climbing` and `rolling` as true or false. A held button stays true, so keep the last value in `state` if you need the moment it is pressed. A yaw of 0 looks toward -z.
+
+Things to know:
+
+- A creature can use abilities of its own plugin, of a direct plugin dependency and of Wyram.
+- The client doesn't know the action and mode of a new ability yet, so it uses its standard poses. A creature off the ground looks like it is jumping or falling.
+- If the ability fails in the game, look for its name in the log. The creature goes on with its other abilities.
+- An installed plugin is checked in two steps. Everything except the settings of its own abilities is checked before any of its code is loaded. Then its modules are loaded, and each ability checks its settings. If one is wrong, the modules are unloaded and the game doesn't start.
+
+To try it, [build and package](#building-and-packaging) the plugin.
 
 Positions, yaw, pitch, and instance IDs belong to game spawns:
 
@@ -319,9 +433,9 @@ Mix names the entry module with `wyram_plugin: MyPlugin`. The build compiler der
 
 A `.wyrplug` is a ZIP containing generated `manifest.json`, `catalog.term`, and exactly the manifest-listed owned `ebin/Elixir.*.beam` files. The manifest records the plugin ID, release version, dependencies, entry, owned module names, catalog SHA256, OTP major, and Elixir minor. The catalog contains descriptors, declaration identity summaries, BEAM hashes, and required dependency fingerprints. Before hashing and packaging, the compiler normalizes only the serialization order of Elixir checker metadata; executable and literal chunks remain unchanged. Runtime verifies the exact packaged BEAM bytes. The full authoring IR is stored as an opaque compiler payload: dependency builds decode it after validating the interface, while runtime consumes only the summaries and lowered data. Fingerprints bind both the compiler payload and the compiled block/content/game output. Rebuilding a dependency's plugin-owned implementation invalidates downstream catalogs, including changes to provider lowering or helper code. Changes to the shared core compiler or built-in providers require rebuilding all packages; dependency fingerprints do not provide cross-version compatibility for those semantics.
 
-The loader checks archive budgets and paths, runtime compatibility, ownership, BEAM identity/hashes, dependency order/fingerprints, descriptor support, and game configuration before registering content. Plugin BEAM code is trusted and runs with the engine's OS permissions. Install only plugins you trust.
+The loader checks archive budgets and paths, runtime compatibility, ownership, BEAM identity/hashes, dependency order/fingerprints, descriptor support, and game configuration before it loads any plugin code. The settings of a plugin's own abilities are checked right after that, because only their modules know the rules. A package that fails there is unloaded again. Plugin BEAM code is trusted and runs with the engine's OS permissions. Install only plugins you trust.
 
-Run `scripts/pack-plugin.ps1` through `mise exec` to compile and package the provided projects. Install the `.wyrplug` in `%LOCALAPPDATA%\Wyram\plugins` or `WYRAM_DATA_DIR\plugins`, then restart. Rebuild all pre-alpha packages after this API replacement. Use `wyram_plugin: Entry` in Mix, `catalog Module` in the entrypoint, and a single `kind:` option in each catalog. Remove repeated `plugin:` options. Procedural game configurations replace the old `terrain:` palette with `palette:` and supply either that palette or `worldgen:`. Previous authoring syntax and compiled packages are incompatible; there are no compatibility adapters or schema-version migrations.
+Run `scripts/pack-plugin.ps1` through `mise exec` to compile and package the provided projects. For your own, put it in `plugins/<name>` and add the name to the list at the top of the script. Install the `.wyrplug` in `%LOCALAPPDATA%\Wyram\plugins` or `WYRAM_DATA_DIR\plugins`, then restart. Rebuild all pre-alpha packages after this API replacement. Use `wyram_plugin: Entry` in Mix, `catalog Module` in the entrypoint, and a single `kind:` option in each catalog. Remove repeated `plugin:` options. Procedural game configurations replace the old `terrain:` palette with `palette:` and supply either that palette or `worldgen:`. Previous authoring syntax and compiled packages are incompatible; there are no compatibility adapters or schema-version migrations.
 
 ## Compiled game setup and characters
 
@@ -330,6 +444,31 @@ A game plugin names an explicit `game Module` composition or procedural `Wyram.G
 Select the active game with `WYRAM_GAME_PLUGIN` (or the engine's `game:` startup option). Without explicit selection, exactly one installed plugin must provide game configuration. Zero or multiple candidates fail instead of relying on package filename ordering.
 
 Profiles validate movement tuning and body dimensions. Game configurations allow at most 16 models and 16 character instances; each model has at most 32 bones and 64 cuboids. Definitions bind unique character IDs to a model and to a body with at most 16 abilities, or to a profile, with one `player`. Ordered bone parents, semantic roles, pivots, cuboids, and attachments remain reusable through the public character API. See `plugins/wyram/lib/models/dwarf_builder.ex` for the original editable dwarf rigs.
+
+### Body roles
+
+A bone's role tells the client which part of the body it is, so one set of animations fits every creature. The name of the bone is up to you. A role can be used once per model.
+
+| Role | Part | Hangs from |
+| --- | --- | --- |
+| `root` | The whole body; its pivot is between the feet | |
+| `hips` | Belt or pelvis | `root` |
+| `torso` | Chest | `hips` |
+| `head` | Head; its pivot is the neck | `torso` |
+| `left_arm`, `right_arm` | Upper arm, or the whole arm | `torso` |
+| `left_lower_arm`, `right_lower_arm` | Forearm and hand; the pivot is the elbow | The arm of that side |
+| `left_leg`, `right_leg` | Thigh, or the whole leg | `hips` |
+| `left_lower_leg`, `right_lower_leg` | Shin; the pivot is the knee | The leg of that side |
+| `left_foot`, `right_foot` | Foot; the pivot is the ankle | The lower leg of that side |
+
+Every role is optional, and a bone without a role has `role: ""`. A missing part is left alone while the rest moves:
+
+- Without lower legs, the legs swing as straight pieces. If only one leg has a knee, both stay straight.
+- Without feet, the character walks on the ends of its lower legs.
+- Without lower arms, the arms stay straight.
+- A lower part must hang from its upper part, directly or through bones without a role. Otherwise the client ignores the joint.
+
+Characters look toward negative Z. Build the model standing upright with straight arms and legs, and let the boxes overlap a little at each joint, so that no gap opens when it bends. The length of the whole leg sets the length of a step. Give the model the `"humanoid"` capability, or it stays in its resting pose.
 
 Flight is an opt-in public profile capability: `fly_enabled` defaults to `false`; `fly_speed` defaults to 12 blocks/s and `fly_acceleration` to 40 blocks/s^2. Wyram enables it for the player and leaves the companion grounded. Native input detects two separate Space presses within 300 ms and sends a monotonic `flight_request` counter, retained when controls are released so pose coalescing cannot lose the gesture. The shared Elixir owner consumes each request once within the current teleport epoch and approves flight only for enabled profiles. Space rises, Left Shift descends, and the combined direction is normalized to the configured speed. Flight uses the normal batched voxel collision sweeps; downward contact or a stationary foot support probe restores walking. Walls and ceilings keep the character flying. Teleports reset flight and the request counter.
 

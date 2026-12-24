@@ -2,9 +2,9 @@
 
 Run `mise run setup` once, then `mise run test`. The Windows CI workflow runs the same test task.
 
-The engine tests install two compiled packages from `test/fixtures/plugins` into a fresh data directory for each run. `test_terrain` supplies three deliberately non-game block names and the layered terrain palette; `test_addon` depends on it and adds a block. These packages are test fixtures and are never included in the game release.
+The engine tests install two compiled packages from `test/fixtures/plugins` into a fresh data directory for each run. `test_terrain` supplies three deliberately non-game block names and the layered terrain palette; `test_addon` depends on it and adds a block. These packages are test fixtures and are never included in the game release. A third one, `test_creature`, is a small game whose creatures have abilities of their own. `plugin_ability_test.exs` installs it from `dist/` in a temporary folder, and `scripts/test-plugin-ability.ps1` plays it in the running engine.
 
-Tests can't open your own worlds or plugins. In the test environment the engine starts only when `WYRAM_DATA_DIR` names a folder inside the project, such as `.tools/data`. `mise run test` sets one. For a single file, set it yourself and put the two test packages from `dist/` into its `plugins` folder.
+Tests can't open your own worlds or plugins. In the test environment the engine starts only when `WYRAM_DATA_DIR` names a folder inside the project, such as `.tools/data`. `mise run test` sets one. For a single file, set it yourself and put `test_terrain` and `test_addon` from `dist/` into its `plugins` folder. Leave `test_creature` out: it is a second game, and the engine wouldn't know which one to play.
 
 The suite checks package loading, palette-driven native terrain, invalid block rejection, chunk edits and persistence, separate region owners and recovery after a region restart, missing-dependency and duplicate-ID rejection, and preservation of saved block IDs when an addon is installed later. The upgrade check starts the engine twice in separate processes so it exercises actual startup and save loading. A separate smoke run starts with only the Wyram game plugin and verifies its terrain contract.
 
@@ -17,6 +17,19 @@ Development shutdown tests run the real launcher in a child process with a nativ
 Liquid surfaces merge like solid ones where their heights allow it, and are compared with single-block faces in random mixtures. Native mesh tests expand greedy rectangles into oriented unit faces and compare coverage, triangle winding and block faces against the retained simple mesher. Fixtures include mixed materials, cavities, checkerboards, randomized voxels, procedural terrain, seams at negative coordinates and edits. Existing worker-bound, stale-result, unload/reload and collision tests remain active. Windows CI also runs native tests under the optimized `perf` profile. Launcher tests exercise actual builds and plugin staging/restoration for both profiles, replacing only the indefinite final game run; desktop/GPU captures are a separate manual verification surface.
 
 Outbound IPC tests gate a writer to prove queue admission completes while I/O is blocked, enforce the edit capacity plus reserved latest pose, decode framed packets to check edit order and pose coalescing, and reject submissions after a single failure notification. Windows-only tests exercise real delayed and closed anonymous pipes. The matched slow-receiver benchmark is opt-in via `mise run bench:outbound`; CI runs correctness tests without timing thresholds. See [the design](outbound-ipc.md) for disconnect and shutdown delivery limits.
+
+## Animation coverage
+
+Client tests animate the two shipped dwarves and check the vertices that would be drawn: feet on the ground don't slide in any direction, knees and elbows bend, low postures fit under their ceilings, changing between any two moves never jumps, and bodies without some roles still work. They read `native/crates/wyram_client/src/fixtures/dwarves.json`. The Wyram smoke test fails if that file differs from the models of the plugin. After changing a model, run it and copy `.tools/character-models.json` over the fixture.
+
+To look at the animations, draw them without a window:
+
+```powershell
+$env:WYRAM_POSE_OUTPUT = "$PWD\.tools\poses\after"
+mise exec -- cargo test --manifest-path native/Cargo.toml -p wyram_client -- --ignored draw_every_animation
+```
+
+This writes one PNG for each model and animation, with frames from left to right, from the side and from a corner. The layout is always the same, so pictures drawn before and after a change can be compared one by one. `WYRAM_POSE_MODELS` draws the models of another JSON file. Add new animations to the list in `native/crates/wyram_client/src/pose_sheets.rs`.
 
 ## Playground coverage
 

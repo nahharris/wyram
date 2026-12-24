@@ -4,6 +4,7 @@ $testData = Join-Path $root ('.tools\test-run\' + [guid]::NewGuid().ToString('N'
 New-Item -ItemType Directory -Force -Path (Join-Path $testData 'plugins') | Out-Null
 & (Join-Path $PSScriptRoot 'pack-plugin.ps1') -Name test_terrain
 & (Join-Path $PSScriptRoot 'pack-plugin.ps1') -Name test_addon
+& (Join-Path $PSScriptRoot 'pack-plugin.ps1') -Name test_creature
 & (Join-Path $PSScriptRoot 'pack-plugin.ps1') -Name wyram
 & (Join-Path $PSScriptRoot 'test-plugin-archive.ps1')
 & (Join-Path $PSScriptRoot 'test-dev-plugin.ps1')
@@ -14,6 +15,7 @@ Copy-Item -LiteralPath (Join-Path $root 'dist\test_terrain.wyrplug') -Destinatio
 Copy-Item -LiteralPath (Join-Path $root 'dist\test_addon.wyrplug') -Destination (Join-Path $testData 'plugins\test_addon.wyrplug') -Force
 & (Join-Path $PSScriptRoot 'test-plugin-upgrade.ps1')
 & (Join-Path $PSScriptRoot 'test-wyram-smoke.ps1')
+& (Join-Path $PSScriptRoot 'test-plugin-ability.ps1')
 $env:WYRAM_DATA_DIR = $testData
 $env:WYRAM_CLIENT = 'C:\missing\wyram_client.exe'
 mix test

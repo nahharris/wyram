@@ -54,7 +54,7 @@ fn roles_retarget_and_epochs_reset_blending_without_mutating_authority() {
     let mut bb = Animator::default();
     let pa = aa.sample(&a, &s, 0.02, 0.0);
     let pb = bb.sample(&b, &s, 0.02, 0.0);
-    for (x, y) in pa.iter().zip(&pb) {
+    for (x, y) in pa.iter().zip(pb.iter()) {
         assert!(x.rotation.abs_diff_eq(y.rotation, 1e-6));
     }
     assert_eq!(s.feet, before);
@@ -300,7 +300,7 @@ fn dwarf_low_postures_keep_rigid_parts_within_their_clearance_heights() {
     ];
     let r=Rig::import(serde_json::from_value(json!({"id":"dwarf","base_height":1.375,"bones":bones,"attachments":{},"capabilities":["humanoid"]})).unwrap()).unwrap();
     assert!((r.leg_length() - 0.25).abs() < 1e-6);
-    let rest = r.vertices(Vec3::ZERO, 0., 1.375, &[]);
+    let rest = r.vertices(Vec3::ZERO, 0., 1.375, &crate::rig::Pose::default());
     for (posture, height, speed) in [("crouch", 1.25, 2.), ("prone", 0.875, 0.65)] {
         let mut s = state();
         s.posture = posture.into();

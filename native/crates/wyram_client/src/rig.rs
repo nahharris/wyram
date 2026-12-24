@@ -40,8 +40,29 @@ impl Default for BonePose {
         }
     }
 }
+/// How every bone of a rig turns, and how far its lowest part is above the ground.
+#[derive(Clone, Default)]
+pub struct Pose {
+    pub bones: Vec<BonePose>,
+    pub lift: f32,
+}
+impl Pose {
+    pub fn resting(rig: &Rig) -> Self {
+        Self {
+            bones: vec![BonePose::default(); rig.source.bones.len()],
+            lift: 0.,
+        }
+    }
+}
+impl std::ops::Deref for Pose {
+    type Target = [BonePose];
+    fn deref(&self) -> &[BonePose] {
+        &self.bones
+    }
+}
 pub struct Rig {
     pub source: Source,
+    origins: Vec<Vec3>,
     parents: Vec<Option<usize>>,
     roles: HashMap<String, usize>,
 }
@@ -121,6 +142,7 @@ impl Rig {
         }
         Ok(Self {
             source,
+            origins,
             parents,
             roles,
         })
@@ -128,33 +150,60 @@ impl Rig {
     pub fn role(&self, name: &str) -> Option<usize> {
         self.roles.get(name).copied()
     }
-    pub fn leg_length(&self) -> f32 {
-        let length = ["left_leg", "right_leg"]
+    pub fn is_humanoid(&self) -> bool {
+        self.source.capabilities.iter().any(|c| c == "humanoid")
+    }
+    /// Where the joint of a bone rests.
+    pub fn origin(&self, bone: usize) -> Vec3 {
+        self.origins[bone]
+    }
+    pub fn parent(&self, bone: usize) -> Option<usize> {
+        self.parents[bone]
+    }
+    /// The bone with this role if it hangs from `top`, and where it rests as seen from there.
+    pub fn below(&self, top: usize, role: &str) -> Option<(usize, Vec3)> {
+        let found = self.role(role)?;
+        let (mut at, mut offset) = (found, Vec3::ZERO);
+        while at != top {
+            offset += Vec3::from_array(self.source.bones[at].pivot);
+            at = self.parents[at]?;
+        }
+        Some((found, offset))
+    }
+    /// How far the boxes of a bone reach below its joint.
+    pub fn depth(&self, bone: usize) -> f32 {
+        self.source.bones[bone]
+            .boxes
             .iter()
-            .filter_map(|role| self.role(role))
-            .flat_map(|at| &self.source.bones[at].boxes)
             .map(|part| part.size[1] * 0.5 - part.center[1])
-            .fold(0.0_f32, f32::max);
+            .fold(0., f32::max)
+    }
+    /// From the hip to the sole, through the knee and the ankle if the leg has them.
+    pub fn leg_length(&self) -> f32 {
+        let length = [
+            ["left_leg", "left_lower_leg", "left_foot"],
+            ["right_leg", "right_lower_leg", "right_foot"],
+        ]
+        .into_iter()
+        .filter_map(|roles| Some((self.role(roles[0])?, roles)))
+        .flat_map(|(hip, roles)| roles.map(|role| self.below(hip, role)))
+        .flatten()
+        .map(|(bone, offset)| self.depth(bone) - offset.y)
+        .fold(0., f32::max);
         if length > 0. {
             length
         } else {
             self.source.base_height * 0.2
         }
     }
-    pub fn vertices(
-        &self,
-        feet: Vec3,
-        yaw: f32,
-        standing_height: f32,
-        poses: &[BonePose],
-    ) -> Vec<Vertex> {
+    pub fn vertices(&self, feet: Vec3, yaw: f32, standing_height: f32, pose: &Pose) -> Vec<Vertex> {
         let mut transforms: Vec<Mat4> = Vec::with_capacity(self.source.bones.len());
         let mut local = Vec::new();
         for (index, bone) in self.source.bones.iter().enumerate() {
-            let pose = poses.get(index).copied().unwrap_or_default();
+            let turn = pose.bones.get(index).copied().unwrap_or_default();
             let transform = self.parents[index].map_or(Mat4::IDENTITY, |at| transforms[at])
-                * Mat4::from_translation(Vec3::from_array(bone.pivot) + pose.offset)
-                * Mat4::from_quat(pose.rotation);
+                * Mat4::from_translation(Vec3::from_array(bone.pivot) + turn.offset)
+                * Mat4::from_quat(turn.rotation);
             transforms.push(transform);
             for part in &bone.boxes {
                 cuboid(&mut local, part, transform);
@@ -169,7 +218,7 @@ impl Rig {
         let world = Mat4::from_translation(feet) * Mat4::from_rotation_y(-yaw);
         for vertex in &mut local {
             let mut point = Vec3::from_array(vertex.position);
-            point.y -= low;
+            point.y += pose.lift - low;
             point *= scale;
             vertex.position = world.transform_point3(point).to_array();
         }
@@ -182,7 +231,7 @@ fn label(value: &str) -> bool {
 fn vector(value: [f32; 3]) -> bool {
     value.iter().all(|v| v.is_finite() && v.abs() <= 8.0)
 }
-fn cuboid(vertices: &mut Vec<Vertex>, part: &Cuboid, transform: Mat4) {
+pub(crate) fn cuboid(vertices: &mut Vec<Vertex>, part: &Cuboid, transform: Mat4) {
     let center = Vec3::from_array(part.center);
     let half = Vec3::from_array(part.size) * 0.5;
     let faces = [

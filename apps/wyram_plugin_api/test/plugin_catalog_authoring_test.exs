@@ -354,6 +354,40 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     end
   end
 
+  defmodule Stray do
+    use Wyram.Ability
+  end
+
+  test "an ability must come from the plugin, a direct dependency or Wyram" do
+    stray = inspect(Stray)
+    source = String.replace(creature_source(), "%Forest.Glide{}", "%#{stray}{}")
+    assert {:error, [diagnostic]} = compile_plugin(source)
+    assert diagnostic.code == :undeclared_content_dependency
+    assert diagnostic.message =~ stray
+    assert diagnostic.message =~ "direct plugin dependency"
+  end
+
+  test "the guide shows the ability and the creature that the tests use" do
+    root = Path.expand("../../..", __DIR__)
+    plugin = Path.join(root, "test/fixtures/plugins/test_creature/lib")
+    # The creature stands inside a module there, so indentation differs.
+    lines = fn text ->
+      text |> String.split(["\r\n", "\n"]) |> Enum.map_join("\n", &String.trim/1)
+    end
+
+    guide = lines.(File.read!(Path.join(root, "docs/plugins.md")))
+
+    assert guide =~ lines.(File.read!(Path.join(plugin, "cling.ex")))
+
+    [gecko] =
+      Regex.run(
+        ~r/^defcharacter Gecko do.*?^end$/ms,
+        lines.(File.read!(Path.join(plugin, "test_creature.ex")))
+      )
+
+    assert guide =~ gecko
+  end
+
   test "an ability that asks about terrain must read the answers" do
     for {asking, reading} <- [queries: :update, arrival_queries: :arrive] do
       source = """
