@@ -16,6 +16,13 @@ keys =
   Enum.sort_by(keys, fn {x, y, z} -> {(x - cx) ** 2 + (y - cy) ** 2 + (z - cz) ** 2, y, x, z} end)
 
 {us, chunks} = :timer.tc(fn -> WorldGenerator.chunks(context, keys) end)
+# Plain chunks count as full data, so that the digest compares with older versions.
+chunks =
+  Enum.map(chunks, fn
+    {key, <<_, _>> = single} -> {key, :binary.copy(single, 4096)}
+    full -> full
+  end)
+
 true = length(chunks) == 2592
 
 digest =
