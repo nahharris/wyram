@@ -231,7 +231,7 @@ Each module's documentation explains more. A creature that has them all lists th
 
 A game built with `Wyram.Game.Provider` that lists no `characters` gets `Wyram.Character.Definition.player/1`: a standard body with all of these except `Fly`.
 
-Sneaking, crawling, rolling and sliding stop at ledges. Your own ability can do the same with `Wyram.Ability.Ledge`. It only holds back a step from solid ground to nowhere, so a creature still falls when the ground under it is removed.
+A slide flies off ledges with its speed. Sneaking, crawling and rolling stop there, and your own ability can do the same with `Wyram.Ability.Ledge`. It only holds back a step from solid ground to nowhere, so a creature still falls when the ground under it is removed.
 
 The order of the list matters. Abilities run in that order, and an ability listed earlier can take over from one listed later. A wrong setting fails the build with a message that names the ability and the setting, for example `Wyram.Ability.Walk: walk_speed must be a number from 0.01 to 100.0, got -3.0`.
 

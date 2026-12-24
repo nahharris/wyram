@@ -277,26 +277,21 @@ defmodule Wyram.Ability.Hang do
     Turn.stop(%{turn | state: state})
   end
 
-  defp hang(%{state: %{edge: edge} = state, input: input} = turn) do
-    side = Edge.grip(turn, edge)
+  defp hang(%{state: state} = turn) do
+    side = Edge.grip(turn, state.edge)
 
     cond do
-      side == nil or state.late > @patience or turn.creature.grounded ->
-        release(turn, nil)
-
-      input.sneaking ->
-        act(turn, :drop)
-
-      jumps?(turn) and away?(turn) ->
-        act(turn, :leap)
-
-      posture = (state.phase == :rise or pulls?(turn)) && fits(turn.answers) ->
-        rise(turn, posture)
-
-      true ->
-        hold(turn, side)
+      side == nil or state.late > @patience or turn.creature.grounded -> release(turn, nil)
+      turn.input.sneaking -> act(turn, :drop)
+      jumps?(turn) and away?(turn) -> act(turn, :leap)
+      posture = way_up(turn) -> rise(turn, posture)
+      true -> hold(turn, side)
     end
   end
+
+  # How the creature fits on top, if it goes there now.
+  defp way_up(turn),
+    do: if(turn.state.phase == :rise or pulls?(turn), do: fits(turn.answers))
 
   # The action can be over while the controls are released.
   defp act(turn, phase) do
