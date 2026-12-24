@@ -45,6 +45,22 @@ impl Placed {
         let radius = radius.max(thickness);
         dot(apart, apart) <= radius * radius
     }
+
+    /// Candidate heights in a distant column, and the minimum drawing radius.
+    fn span(&self, x: i32, z: i32, bottom: i32, thickness: f64) -> Option<(i32, i32, f64)> {
+        let grow = if self.block > 0 { thickness } else { 0.0 };
+        let near = |axis: usize, at: i32| {
+            let at = f64::from(at) + 0.5;
+            at >= self.bounds.low[axis] - grow && at <= self.bounds.high[axis] + grow
+        };
+        if !near(0, x) || !near(2, z) {
+            return None;
+        }
+        // The lowest layer always remains.
+        let first = ((self.bounds.low[1] - grow).floor() as i32).max(bottom + 1);
+        let last = (self.bounds.high[1] + grow).ceil() as i32;
+        Some((first, last, grow))
+    }
 }
 
 pub struct Instance {
@@ -316,8 +332,13 @@ fn winner<T>(
     None
 }
 
-fn cells(low: i32, high: i32, margin: i32, spacing: i32) -> std::ops::RangeInclusive<i32> {
-    (low - margin).div_euclid(spacing)..=(high + margin).div_euclid(spacing)
+fn cells(
+    low: i32,
+    high: i32,
+    margin: i32,
+    index: impl Fn(i32) -> i32,
+) -> std::ops::RangeInclusive<i32> {
+    index(low - margin)..=index(high + margin)
 }
 
 fn near([x, z]: [i32; 2], min: [i32; 2], max: [i32; 2], m: i32) -> bool {
@@ -332,10 +353,10 @@ fn anchors<'a>(
     mut visit: impl FnMut(&'a Structure, Site, u64),
 ) {
     for p in &g.populations {
-        let s = p.spacing;
+        let index = |at: i32| at.div_euclid(p.spacing);
         let m = if include_parts { p.reach } else { 0 };
-        for gz in cells(min[1], max[1], m, s) {
-            for gx in cells(min[0], max[0], m, s) {
+        for gz in cells(min[1], max[1], m, index) {
+            for gx in cells(min[0], max[0], m, index) {
                 let found = winner(
                     p.search,
                     |i| p.candidate(g.seed, gx, gz, i),
@@ -377,6 +398,11 @@ pub fn block(instances: &[Instance], p: [i32; 3]) -> u16 {
         .unwrap_or(0)
 }
 
+/// A cell's farthest column is half a diagonal from its sample.
+fn minimum_radius(cell: i32) -> f64 {
+    f64::from(cell) * std::f64::consts::FRAC_1_SQRT_2
+}
+
 /// Lays the structures over the blocks at `x` and `z`. Parts thinner than a cell are
 /// widened, so they do not break up into separate pieces. `own` is scratch space.
 pub fn add_column(
@@ -386,23 +412,14 @@ pub fn add_column(
     own: &mut Runs,
     blocks: &mut Runs,
 ) {
-    // A cell's farthest column is half a diagonal from its sample.
-    let thickness = f64::from(cell) * std::f64::consts::FRAC_1_SQRT_2;
+    let thickness = minimum_radius(cell);
     // Later instances never replace earlier ones.
     for instance in instances.iter().rev() {
         own.clear_like(blocks);
         for part in &instance.parts {
-            let grow = if part.block > 0 { thickness } else { 0.0 };
-            let near = |axis: usize, at: i32| {
-                let at = f64::from(at) + 0.5;
-                at >= part.bounds.low[axis] - grow && at <= part.bounds.high[axis] + grow
-            };
-            if !near(0, x) || !near(2, z) {
+            let Some((first, last, grow)) = part.span(x, z, blocks.low(), thickness) else {
                 continue;
-            }
-            // The lowest layer always remains.
-            let first = ((part.bounds.low[1] - grow).floor() as i32).max(blocks.low() + 1);
-            let last = (part.bounds.high[1] + grow).ceil() as i32;
+            };
             own.change(first, last, |y, id| {
                 if part.reaches([x, y, z], grow) {
                     part.block

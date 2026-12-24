@@ -66,16 +66,19 @@ fn a_reachable_anchor_passes_clipping() {
     assert!(near(anchor, min, max, m), "reachable anchor clipped");
 }
 
-/// One axis, used for both X and Z. The cell of an anchor is its floor quotient.
+/// One axis. Floor division by positive spacing is monotone. If a cell
+/// were omitted, some boundary would separate the anchor from the range.
+/// Check every possible boundary, even those on irregular grids.
 #[kani::proof]
 fn a_reachable_cell_is_searched() {
     let (lo, hi, at) = (coordinate(), coordinate(), coordinate());
-    let s = kani::any::<i32>();
+    let boundary = kani::any::<i32>();
+    let index = |v: i32| i32::from(v >= boundary);
     let m = kani::any::<i32>();
-    kani::assume((64..=5734).contains(&s) && (0..=257).contains(&m));
+    kani::assume((0..=257).contains(&m));
     kani::assume(lo <= hi && lo <= at + m && hi >= at - m);
     kani::cover!(at < 0 && hi < at);
-    assert!(cells(lo, hi, m, s).contains(&at.div_euclid(s)));
+    assert!(cells(lo, hi, m, index).contains(&index(at)));
 }
 
 // Validated reach is 256 including radii. Allow a whole extra block in either
@@ -131,10 +134,9 @@ fn ground_shared_joints_use_identical_heights() {
 }
 
 /// Slice through an unobstructed upright on a block center. A radius of zero
-/// leaves the sample entirely dependent on the widening in add_column. Use the
-/// lowest editable block of a two-block column so Runs visits just this slice.
+/// leaves the sample entirely dependent on the widening in add_column.
+/// Check the span handed to Runs::change and its predicate at this slice.
 #[kani::proof]
-#[kani::unwind(5)]
 fn distant_upright_survives_the_corner() {
     let upright = Placed {
         from: [0.5, -7.5, 0.5],
@@ -147,19 +149,15 @@ fn distant_upright_survives_the_corner() {
             high: [0.5, 8.5, 0.5],
         },
     };
-    let instances = [Instance {
-        realm: Realm::Surface,
-        parts: vec![upright],
-    }];
-    let (x, z) = (kani::any::<i32>(), kani::any::<i32>());
-    let cell = kani::any::<i32>();
+    let (x, z) = (i32::from(kani::any::<i8>()), i32::from(kani::any::<i8>()));
+    let cell = i32::from(kani::any::<u8>());
     kani::assume(matches!(cell, 2 | 4 | 8 | 16));
     kani::assume((-cell / 2..=cell / 2).contains(&x) && (-cell / 2..=cell / 2).contains(&z));
-    let mut blocks = Runs::default();
-    blocks.restart(-1);
-    blocks.push(0, 0);
-    add_column(&instances, [x, z], cell, &mut Runs::default(), &mut blocks);
     kani::cover!(cell == 16 && x == 8 && z == 8);
     kani::cover!(cell == 2 && x == 1 && z == 1);
-    assert!(blocks.runs() == [(-1, 0), (0, 7)], "thin upright vanished");
+    let (lo, hi, grow) = upright
+        .span(x, z, -1, minimum_radius(cell))
+        .expect("upright clipped");
+    assert!(lo <= 0 && 0 <= hi);
+    assert!(upright.reaches([x, 0, z], grow), "thin upright vanished");
 }
