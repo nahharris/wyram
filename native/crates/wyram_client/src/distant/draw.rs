@@ -358,3 +358,7 @@ impl Renderer {
         self.indices = Some((buffer, quads));
     }
 }
+
+#[cfg(test)]
+#[path = "draw_tests.rs"]
+mod tests;

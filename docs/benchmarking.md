@@ -44,7 +44,7 @@ The route is the same in every world whose top is at least 224. A lower world ge
 
 A result also holds the commit, the computer, the route, the height of the world, and how much of the processor other programs used while loading and flying. Above 15 percent, or if another game runs, it is marked `busy`. Don't rely on such a result: stop builds and tests and run again.
 
-The client counts the columns. Once near chunks are no longer full columns, `Coverage::unfinished` has to follow, so that these names keep their meaning.
+The client counts the columns in `Coverage::unfinished`. A column near the player is finished once each of its chunks is drawn. It has a hole if a chunk is missing and no distant tile stands in for it. Once near chunks are no longer full columns, this has to follow, so that the names keep their meaning.
 
 ### Main before the living world
 

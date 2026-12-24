@@ -1,5 +1,5 @@
 use super::*;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn job(data: Vec<u8>) -> MeshJob {
     let mut world = VoxelWorld::default();
@@ -274,6 +274,53 @@ fn distinct_blocks_do_not_merge() {
     assert_eq!(job.build().len(), 60);
 }
 
+/// Faces with a free place in front of them, and those inside the ground.
+fn seen_and_buried(world: &VoxelWorld, vertices: &[Vertex]) -> [BTreeSet<UnitFace>; 2] {
+    let (seen, buried) = coverage(vertices)
+        .into_iter()
+        .partition(|(position, normal, _)| {
+            let [x, y, z] = std::array::from_fn(|i| position[i] + normal[i].min(0));
+            world.block(x, y, z) == 0
+        });
+    [seen, buried]
+}
+
+pub(super) fn seen(world: &VoxelWorld, vertices: &[Vertex]) -> BTreeSet<UnitFace> {
+    let [seen, _] = seen_and_buried(world, vertices);
+    seen
+}
+
+/// Until the next chunk is drawn, distant terrain with a slightly lower surface may be in
+/// its place.
+#[test]
+fn ground_at_the_border_of_a_chunk_closes_cracks_below_its_surface() {
+    let buried = |height: usize, above: usize| {
+        let mut world = VoxelWorld::default();
+        let filled = |rows: usize| bytes(move |i| u16::from(i / 256 < rows));
+        world.receive_packed([0, 0, 0], 0, filled(height));
+        for offset in NEIGHBORS {
+            let rows = if offset[1] > 0 { above } else { 16 };
+            world.receive_packed(offset, 0, filled(rows));
+        }
+        let vertices = world.mesh_job([0, 0, 0]).unwrap().build();
+        let [_, buried] = seen_and_buried(&world, &vertices);
+        let mut rows = BTreeMap::new();
+        for (position, normal, _) in buried {
+            *rows.entry((normal[1], position[1])).or_insert(0) += 1;
+        }
+        rows.into_iter().collect::<Vec<_>>()
+    };
+    // Four rows of walls on four sides, below a surface at 10.
+    let walls = |rows: std::ops::Range<i32>| rows.map(|y| ((0, y), 4 * 16)).collect::<Vec<_>>();
+    assert_eq!(buried(10, 0), walls(6..10));
+    // The ground goes on in the chunk above, for so many blocks.
+    let lid = [((1, 16), 256)];
+    assert_eq!(buried(16, 1), [&walls(13..16)[..], &lid].concat());
+    assert_eq!(buried(16, 3), [&walls(15..16)[..], &lid].concat());
+    assert_eq!(buried(16, 4), lid);
+    assert_eq!(buried(16, 5), []);
+}
+
 #[test]
 fn seam_and_edit_coverage_matches_the_simple_mesher() {
     let key = [-2, 3, -4];
@@ -293,7 +340,7 @@ fn seam_and_edit_coverage_matches_the_simple_mesher() {
     }
     let before = world.mesh_job(key).unwrap();
     assert_eq!(
-        coverage(&before.build()),
+        seen(&world, &before.build()),
         coverage(&before.snapshot.mesh_chunk(key))
     );
     let edited = wyram_core::write_block(&world.chunks[&key].data, 0, 12, 0, 0).unwrap();
@@ -304,7 +351,7 @@ fn seam_and_edit_coverage_matches_the_simple_mesher() {
     );
     let after = world.mesh_job(key).unwrap();
     assert_eq!(
-        coverage(&after.build()),
+        seen(&world, &after.build()),
         coverage(&after.snapshot.mesh_chunk(key))
     );
     assert!(!world.mesh_is_current(before.key, before.generation));

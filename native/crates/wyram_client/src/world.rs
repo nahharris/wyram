@@ -523,6 +523,12 @@ mod mesh_tests;
 mod tests {
     use super::*;
 
+    /// Faces of a chunk that lie open.
+    fn faces(world: &mut VoxelWorld, key: [i32; 3]) -> usize {
+        let vertices = world.mesh_job(key).unwrap().build();
+        mesh_tests::seen(world, &vertices).len()
+    }
+
     fn encoded_block(x: usize) -> String {
         let mut data = vec![0; BYTE_COUNT];
         data[x * 2] = 1;
@@ -533,11 +539,11 @@ mod tests {
     fn chunk_mesh_culls_and_restores_neighbor_faces() {
         let mut world = VoxelWorld::default();
         world.receive_chunk([0, 0, 0], 0, &encoded_block(15));
-        assert_eq!(world.mesh_job([0, 0, 0]).unwrap().build().len(), 36);
+        assert_eq!(faces(&mut world, [0, 0, 0]), 6);
         world.receive_chunk([1, 0, 0], 0, &encoded_block(0));
-        assert_eq!(world.mesh_job([0, 0, 0]).unwrap().build().len(), 30);
+        assert_eq!(faces(&mut world, [0, 0, 0]), 5);
         world.forget([1, 0, 0]);
-        assert_eq!(world.mesh_job([0, 0, 0]).unwrap().build().len(), 36);
+        assert_eq!(faces(&mut world, [0, 0, 0]), 6);
     }
 
     #[test]
@@ -552,10 +558,10 @@ mod tests {
             world.receive_chunk(key, 0, &encoded_block(index(local)));
             let neighbor = std::array::from_fn(|i| key[i] + offset[i]);
             world.receive_chunk(neighbor, 0, &encoded_block(index(neighbor_local)));
-            assert_eq!(world.mesh_job(key).unwrap().build().len(), 30);
-            assert_eq!(world.mesh_job(neighbor).unwrap().build().len(), 30);
+            assert_eq!(faces(&mut world, key), 5);
+            assert_eq!(faces(&mut world, neighbor), 5);
             world.forget(neighbor);
-            assert_eq!(world.mesh_job(key).unwrap().build().len(), 36);
+            assert_eq!(faces(&mut world, key), 6);
         }
     }
 
@@ -567,7 +573,7 @@ mod tests {
         world.receive_chunk([1, 0, 0], 0, &encoded_block(0));
         assert!(!world.mesh_is_current(job.key, job.generation));
         assert_eq!(job.build().len(), 36);
-        assert_eq!(world.mesh_job([0, 0, 0]).unwrap().build().len(), 30);
+        assert_eq!(faces(&mut world, [0, 0, 0]), 5);
     }
 
     #[test]
