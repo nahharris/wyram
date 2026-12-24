@@ -3,6 +3,7 @@
 //! that tells how much of the sky a place sees. `light.wgsl` reads them for every pixel.
 use glam::{Mat4, Vec3, Vec4};
 
+use crate::clouds::{self, LAYERS, RAIN};
 use crate::glow::{self, Brick};
 use crate::sky::{self, Mood};
 use crate::world::Vertex;
@@ -143,7 +144,7 @@ struct Uniform {
     zenith: [f32; 4],
     /// Direction of the sun or the moon, then 1 for the moon.
     body: [f32; 4],
-    /// Share of clouds, stars, seconds, and 1 if any block nearby glows.
+    /// How much clouds take from the light of the sky, stars, seconds, and 1 if any block nearby glows.
     heaven: [f32; 4],
     /// Fog, rain, lightning and the direction of its bolt.
     weather: [f32; 4],
@@ -157,10 +158,16 @@ struct Uniform {
     rays: [[f32; 4]; 3],
     /// Color of the water that the eye is in, then 1 if there is any.
     water: [f32; 4],
+    /// Base, thickness and share of each layer of clouds, and how wide its squares are.
+    layers: [[f32; 4]; LAYERS],
+    /// How far each has drifted, in squares. Then the order in which they are met.
+    drifts: [[f32; 4]; LAYERS],
+    /// Where the storm flickers along X and Z, how bright, and how bright a bolt rises there.
+    storm: [f32; 4],
 }
 
-/// Compiles a shader that can use `sky.wgsl`, `light.wgsl`, `underground.wgsl` and
-/// `paint.wgsl`. They have bindings in group 2, and the last one in group 1.
+/// Compiles a shader that can use `sky.wgsl`, `clouds.wgsl`, `light.wgsl`, `underground.wgsl`
+/// and `paint.wgsl`. They have bindings in group 2, and the last one in group 1.
 pub fn shader(device: &wgpu::Device, label: &str, source: &str) -> wgpu::ShaderModule {
     crate::paint::shader(device, label, &[SOURCE, source].concat())
 }
@@ -168,6 +175,7 @@ pub fn shader(device: &wgpu::Device, label: &str, source: &str) -> wgpu::ShaderM
 /// What every shader that lights something starts with, after `paint.wgsl`.
 pub const SOURCE: &str = concat!(
     include_str!("sky.wgsl"),
+    include_str!("clouds.wgsl"),
     include_str!("light.wgsl"),
     include_str!("underground.wgsl"),
 );
@@ -183,6 +191,37 @@ fn uniform_entry(visibility: wgpu::ShaderStages) -> wgpu::BindGroupLayoutEntry {
         },
         count: None,
     }
+}
+
+/// A picture that says which squares of each layer hold clouds.
+fn cloud_squares(device: &wgpu::Device, queue: &wgpu::Queue) -> wgpu::TextureView {
+    let side = clouds::SIDE as u32;
+    let size = wgpu::Extent3d {
+        width: side,
+        height: side,
+        depth_or_array_layers: 1,
+    };
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("Clouds"),
+        size,
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    queue.write_texture(
+        texture.as_image_copy(),
+        clouds::picture().as_flattened(),
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(side * 4),
+            rows_per_image: None,
+        },
+        size,
+    );
+    texture.create_view(&Default::default())
 }
 
 struct Map {
@@ -219,6 +258,7 @@ impl Light {
     /// Distant terrain needs its own group 0 to know where it gives way.
     pub fn new(
         device: &wgpu::Device,
+        queue: &wgpu::Queue,
         shared: &crate::distant::Shared,
         paint: &wgpu::BindGroupLayout,
     ) -> Self {
@@ -337,6 +377,7 @@ impl Light {
                 flat(7, wgpu::TextureSampleType::Depth),
                 flat(8, wgpu::TextureSampleType::Uint),
                 flat(9, wgpu::TextureSampleType::Sint),
+                flat(10, wgpu::TextureSampleType::Float { filterable: true }),
             ],
         });
         let all = texture.create_view(&wgpu::TextureViewDescriptor {
@@ -362,6 +403,7 @@ impl Light {
         });
         let volumes = glow.each_ref().map(|t| t.create_view(&Default::default()));
         let underground = shared.underground();
+        let squares = cloud_squares(device, queue);
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("Light"),
             layout: &layout,
@@ -405,6 +447,10 @@ impl Light {
                 wgpu::BindGroupEntry {
                     binding: 9,
                     resource: wgpu::BindingResource::TextureView(&underground[1]),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 10,
+                    resource: wgpu::BindingResource::TextureView(&squares),
                 },
             ],
         });
@@ -562,6 +608,11 @@ impl Light {
         self.eye_water = color;
     }
 
+    /// Whether clouds come before all fog for an eye at some height. Water is fog too.
+    pub fn clouds_first(&self, mood: &Mood, height: f32) -> bool {
+        self.eye_water.is_none() && height > mood.heights.slabs()[RAIN].base
+    }
+
     /// Tells how far chunks, heights of the ground and all land reach. While these are 0, as
     /// without distant terrain, every place counts as open.
     pub fn set_depths(&mut self, depths: [f32; 3]) {
@@ -618,6 +669,11 @@ impl Light {
             );
         }
         let [chunks, ground, land] = self.depths;
+        let slabs = mood.heights.slabs();
+        let order = clouds::order(slabs, eye.y);
+        let order = [order.up, order.down, 0].map(|v| v as f32);
+        let flicker = mood.flicker;
+        let bolt = flicker.light * f32::from(u8::from(mood.rises));
         let uniform = Uniform {
             maps: self.plan.matrices.map(|matrix| matrix.to_cols_array()),
             texels: SUN_BOXES.map(|half| half * 2.0 / SIDE as f32),
@@ -633,7 +689,12 @@ impl Light {
             horizon: mood.horizon.extend(0.0).to_array(),
             zenith: mood.zenith.extend(0.0).to_array(),
             body: mood.body.extend(mood.moon).to_array(),
-            heaven: [mood.clouds, mood.stars, mood.seconds, f32::from(self.glows)],
+            heaven: [
+                mood.covered,
+                mood.stars,
+                mood.seconds,
+                f32::from(self.glows),
+            ],
             weather: [mood.fog, mood.rain, mood.flash, mood.bolt],
             // The maps end this far towards the sun, even if there is more land.
             deep: [
@@ -647,6 +708,20 @@ impl Light {
             water: self
                 .eye_water
                 .map_or([0.0; 4], |color| color.extend(1.0).to_array()),
+            layers: std::array::from_fn(|i| {
+                let clouds::Slab { base, top } = slabs[i];
+                [base, top - base, mood.clouds[i], clouds::SQUARES[i]]
+            }),
+            drifts: std::array::from_fn(|i| {
+                let [x, z] = clouds::drift(i, mood.seconds);
+                [x, z, order[i], 0.0]
+            }),
+            storm: [
+                eye.x + flicker.away.x,
+                eye.z + flicker.away.z,
+                flicker.light,
+                bolt,
+            ],
         };
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
     }

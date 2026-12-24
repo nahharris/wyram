@@ -10,9 +10,11 @@ defmodule Wyram.Engine.WorldGenerator do
   """
   alias Wyram.Block.Ref
   alias Wyram.Engine.{ChunkData, Native}
-  alias Wyram.WorldGen.{Air, Biome, Config, Realms, Structure, Weather}
+  alias Wyram.WorldGen.{Air, Biome, Clouds, Config, Realms, Structure, Weather}
   @layers "layers-1"
   @density "density-4"
+  # The air of the skies begins this far below them. Same as in the generator.
+  @high_air 64
 
   @type description :: %{
           algorithm: String.t(),
@@ -79,7 +81,9 @@ defmodule Wyram.Engine.WorldGenerator do
          palette: palette,
          bounds: bounds,
          weather: [weather(%Weather{})],
-         air: [air(%Air{})]
+         air: [air(%Air{})],
+         clouds: Clouds.heights(%Clouds{}),
+         skies: nil
        }}
 
   def open(%{algorithm: @density, bounds: bounds, settings: settings}, seed) do
@@ -90,12 +94,30 @@ defmodule Wyram.Engine.WorldGenerator do
          seed: seed,
          bounds: bounds,
          weather: Enum.map(settings.biomes, & &1.weather),
-         air: Enum.map(settings.biomes, & &1.air)
+         air: Enum.map(settings.biomes, & &1.air),
+         clouds: clouds(settings),
+         skies: skies(settings)
        }}
     end
   end
 
   def open(%{algorithm: algorithm}, _seed), do: {:error, {:unsupported_generator, algorithm}}
+
+  # Worlds saved before clouds had heights of their own get the usual ones.
+  defp clouds(settings) do
+    heights = Map.get(settings, :clouds) || Clouds.heights(%Clouds{})
+    Enum.map(heights, &(&1 + settings.sea_level))
+  end
+
+  # Which biomes are those of the skies, and a height that still belongs to the land below.
+  defp skies(%{realms: {_, _, _, {lowest, _}}} = settings) do
+    skies = Enum.find_index(Realms.names(), &(&1 == :skies))
+
+    %{
+      biomes: Enum.map(settings.biomes, &(&1.realm == skies)),
+      below: settings.sea_level + lowest - @high_air
+    }
+  end
 
   @doc "Makes chunks, as `Wyram.Engine.ChunkData`."
   def chunks(%{resource: nil} = context, keys) do
@@ -139,6 +161,7 @@ defmodule Wyram.Engine.WorldGenerator do
       carvers: Enum.map(config.carvers, &carver/1),
       caverns: caverns(config.caverns),
       islands: islands(config.islands, Config.island_base(config)),
+      clouds: Clouds.heights(config.clouds),
       biomes: Enum.map(config.biomes, &biome(&1, blocks))
     }
   end
@@ -180,7 +203,7 @@ defmodule Wyram.Engine.WorldGenerator do
     }
   end
 
-  # Only the engine reads weather and air; terrain does not depend on them.
+  # Only the engine reads weather, air and clouds; terrain does not depend on them.
   defp weather(value),
     do: %{
       clouds: value.clouds / 1,

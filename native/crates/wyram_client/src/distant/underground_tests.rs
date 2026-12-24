@@ -1,7 +1,7 @@
 use super::super::coverage::Coverage;
 use super::*;
 use crate::paint::{Paint, Painter, Palette};
-use crate::{film, fog, sky};
+use crate::{clouds::Heights, film, fog, sky};
 use wyram_core::worldgen::TileColumns;
 
 /// Chunks are loaded this far around the eye.
@@ -50,6 +50,7 @@ pub(super) struct World {
     pub shortcuts: bool,
     pub hour: f32,
     pub weather: sky::Weather,
+    pub cloud_heights: Heights,
 }
 
 impl World {
@@ -66,7 +67,7 @@ impl World {
         );
         let painter = Painter::new(&device, &queue, &palette);
         let shared = Shared::new(&device);
-        let mut light = light::Light::new(&device, &shared, &painter.layout);
+        let mut light = light::Light::new(&device, &queue, &shared, &painter.layout);
         light.set_depths([NEAR * 16 - 8, 256, 1408].map(|v| v as f32));
         let renderer = Renderer::new(
             &device,
@@ -92,6 +93,14 @@ impl World {
             shortcuts: true,
             hour: 10.0,
             weather: Default::default(),
+            cloud_heights: Default::default(),
+        }
+    }
+
+    fn mood(&self) -> sky::Mood {
+        sky::Mood {
+            heights: self.cloud_heights,
+            ..sky::mood(self.hour, self.weather)
         }
     }
 
@@ -111,6 +120,7 @@ impl World {
     }
 
     fn prepare(&mut self, eye: Vec3, ahead: Vec3) -> wgpu::CommandEncoder {
+        let mood = self.mood();
         let (queue, coverage) = (&self.queue, &mut self.coverage);
         self.renderer.prepare(
             queue,
@@ -120,7 +130,6 @@ impl World {
             eye,
             [1.0, 2.0],
         );
-        let mood = sky::mood(self.hour, self.weather);
         let view = light::View {
             eye,
             ahead,
@@ -201,7 +210,8 @@ impl World {
         let size = [64; 2];
         let fog = fog::Fog::new(&self.device, &self.light.layout, &depth, size);
         let film = film::Film::new(&self.device, screen.format(), size, &depth, &fog.views);
-        film.expose(&self.queue, &sky::mood(self.hour, self.weather));
+        let mood = self.mood();
+        film.expose(&self.queue, &mood, self.light.clouds_first(&mood, eye.y));
         encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: &film.view,

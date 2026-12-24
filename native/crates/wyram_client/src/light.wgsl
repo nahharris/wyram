@@ -14,7 +14,7 @@ struct Light {
   zenith: vec4<f32>,
   // Direction of the sun or the moon, then 1 for the moon.
   body: vec4<f32>,
-  // Share of clouds, stars, seconds, and 1 if any block nearby glows.
+  // How much clouds take from the light of the sky, stars, seconds, and 1 if any block nearby glows.
   heaven: vec4<f32>,
   // Fog, rain, lightning and the direction of its bolt.
   weather: vec4<f32>,
@@ -28,6 +28,13 @@ struct Light {
   rays: array<vec4<f32>, 3>,
   // Color of the water that the eye is in, then 1 if there is any.
   water: vec4<f32>,
+  // Base, thickness and share of each layer of clouds, and how wide its squares are.
+  layers: array<vec4<f32>, 3>,
+  // How far each layer has drifted, in squares. Then, in the first, which one comes first above
+  // the eye, and in the second, how many begin below it. See clouds.rs.
+  drifts: array<vec4<f32>, 3>,
+  // Where the storm flickers, how bright, and how bright a bolt rises there.
+  storm: vec4<f32>,
 }
 @group(2) @binding(0) var<uniform> light: Light;
 @group(2) @binding(1) var shadow_maps: texture_depth_2d_array;
@@ -39,6 +46,8 @@ struct Light {
 // The topmost water from above. See water.wgsl.
 @group(2) @binding(6) var water_colors: texture_2d<f32>;
 @group(2) @binding(7) var water_heights: texture_depth_2d;
+// Which squares hold clouds, with one layer in each channel. See clouds.rs.
+@group(2) @binding(10) var cloud_squares: texture_2d<f32>;
 
 const OVERHEAD = 4;
 const SHADOW_SIDE = 2048.0;
@@ -195,7 +204,7 @@ fn lit_at(world: vec3<f32>, paint: u32, slopes: Slopes) -> vec4<f32> {
     let water = mirrored(world, color, motion_of(surface_of(paint)), sun, open, dark);
     return vec4<f32>(water.rgb + color.rgb * glowlight(world, normal) * 0.5, water.a);
   }
-  let around = mix(light.ground.rgb, light.sky.rgb, normal.y * 0.5 + 0.5) + LIGHTNING * light.weather.z;
+  let around = mix(light.ground.rgb, light.sky.rgb, normal.y * 0.5 + 0.5) + LIGHTNING * flash_at(world.y);
   let water = water_above(place + normal * 0.2);
   let sunny = light.sun.rgb * sun * through_water(water, water.depth / max(light.toward.y, 0.35));
   let shady = (around * open + dark) * through_water(water, water.depth);

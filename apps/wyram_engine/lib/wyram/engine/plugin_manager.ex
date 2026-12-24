@@ -42,6 +42,7 @@ defmodule Wyram.Engine.PluginManager do
     Wyram.WorldGen.Caverns,
     Wyram.WorldGen.Cover,
     Wyram.WorldGen.Feature,
+    Wyram.WorldGen.Clouds,
     Wyram.WorldGen.Islands,
     Wyram.WorldGen.Part,
     Wyram.WorldGen.Rooms,
