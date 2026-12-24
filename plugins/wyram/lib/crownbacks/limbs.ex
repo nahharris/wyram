@@ -3,7 +3,12 @@ defmodule Wyram.Crownbacks.Limbs do
   import Wyram.Crownbacks.Geometry
   alias Wyram.Crownbacks.Plates
 
-  def bones(body, pose) do
+  def thigh(body) do
+    half = elem(body.hindleg, 0) / 2
+    shaft({0, -0.4, -half}, {0, 0.4, half}, 1.56)
+  end
+
+  def bones(body, pose, which \\ :all) do
     shoulder = hd(pose.chest).at
     pelvis = Enum.at(pose.sacrum, 1).at
 
@@ -17,12 +22,18 @@ defmodule Wyram.Crownbacks.Limbs do
         beam(socket, fan, {1.45, 2.6}),
         beam(mix(socket, fan, 0.25), shoulder.({s * 8, 1, 11}), {1, 2.25}),
         beam(fan, shoulder.({s * 6, 5, 5}), 2),
-        beam(pelvis.({s * 4, 0, -body.hip / 2}), pelvis.({s * 4, 0, body.hip / 2}), 2.2),
-        beam(hip, crest, {2.55, 2}),
-        beam(hip, pelvis.({s * 2, -1, 3}), 1.4),
-        Plates.shield(body.fused, fn p -> add(crest, sub(pelvis.(p), pelvis.({0, 0, 0}))) end),
         leg(socket, shoulder, body.foreleg, body.foot, pose.pose, s, 1),
-        leg(hip, pelvis, body.hindleg, body.foot, pose.pose, s, -1)
+        if which == :all do
+          [
+            beam(pelvis.({s * 4, 0, -body.hip / 2}), pelvis.({s * 4, 0, body.hip / 2}), 2.2),
+            beam(hip, crest, {2.55, 2}),
+            beam(hip, pelvis.({s * 2, -1, 3}), 1.4),
+            Plates.shield(body.fused, fn p -> add(crest, sub(pelvis.(p), pelvis.({0, 0, 0}))) end),
+            leg(hip, pelvis, body.hindleg, body.foot, pose.pose, s, -1)
+          ]
+        else
+          []
+        end
       ]
     end
   end

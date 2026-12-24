@@ -12,6 +12,9 @@ defmodule Wyram.WorldGen.Structure do
   that distance and salt in a realm compete for one location. A smaller `preference`
   gives strays. Each anchor picks between `parts` and the lists in `alternatives`.
 
+  Set `wear` from 0 to 1 to pit the surface and break off thin ends. At zero
+  every part keeps its shape. Openings stay open at every setting.
+
   The realm of the biome decides where they stand: on dry land, on the sea floor or on
   islands. In the underworld they lie level at any depth, inside the rock and its caves. A
   large structure may reach into the realm above or below.
@@ -25,6 +28,7 @@ defmodule Wyram.WorldGen.Structure do
             spacing: nil,
             density: nil,
             scale: {1.0, 1.0},
+            wear: 0.0,
             max_slope: 0.5,
             follow_ground: false,
             offset: 0,
@@ -37,6 +41,16 @@ defmodule Wyram.WorldGen.Structure do
 
   def new!(attrs), do: Schema.new!(__MODULE__, attrs)
 
+  @doc false
+  def problem(value) do
+    cond do
+      not Schema.complete?(value, __MODULE__) -> "fields are missing or unknown"
+      not Schema.number?(value.wear, 0, 1) -> "wear must be a number from 0 to 1"
+      validate(value) != :ok -> "invalid parts or placement"
+      true -> nil
+    end
+  end
+
   def validate(value) do
     Schema.result(
       Schema.complete?(value, __MODULE__) and valid_placement?(value) and
@@ -48,6 +62,28 @@ defmodule Wyram.WorldGen.Structure do
   def references(value), do: for(parts <- choices(value), part <- parts, do: part.block)
 
   def choices(value), do: [value.parts | value.alternatives]
+
+  # A large builder can emit thousands of segments with the same block.
+  # Keep consecutive runs together after validation and reference resolution.
+  # Never sort by material: a later part may reopen or refill an earlier cut.
+  @doc false
+  def compact(value) do
+    [first | rest] =
+      for parts <- choices(value) do
+        parts
+        |> Enum.chunk_by(& &1.block)
+        |> Enum.map(&compact_run/1)
+      end
+
+    %{value | parts: first, alternatives: rest}
+  end
+
+  defp compact_run([one]), do: one
+
+  defp compact_run([first | _] = run) do
+    spans = for part <- run, {a, b, r, _} <- Part.segments(part), do: {a, b, r}
+    %{block: first.block, spans: spans}
+  end
 
   # The nearest of the surrounding occupied cells is about 70% of a cell away.
   def grid(%{distance: nil} = value), do: {value.spacing || 512, value.density || 0.5, false}
@@ -72,7 +108,8 @@ defmodule Wyram.WorldGen.Structure do
   defp valid_placement?(value) do
     valid_grid?(value) and Schema.integer?(value.offset, -256, 256) and
       Schema.integer?(value.salt, 0, 4_294_967_295) and valid_scale?(value.scale) and
-      Schema.number?(value.max_slope, 0, 1) and is_boolean(value.follow_ground)
+      Schema.number?(value.max_slope, 0, 1) and is_boolean(value.follow_ground) and
+      Schema.number?(value.wear, 0, 1)
   end
 
   defp valid_grid?(%{distance: nil} = value) do
@@ -93,7 +130,11 @@ defmodule Wyram.WorldGen.Structure do
   defp valid_parts?(parts),
     do:
       is_list(parts) and parts != [] and length(parts) <= @max_segments and
+        Enum.sum_by(parts, &span_count/1) <= @max_segments and
         Enum.all?(parts, &(Part.validate(&1) == :ok))
+
+  defp span_count(%{spans: spans}) when is_list(spans), do: length(spans)
+  defp span_count(_), do: 1
 
   # The spacing bound limits how many structures one chunk has to consider.
   defp valid_size?(value, parts) do

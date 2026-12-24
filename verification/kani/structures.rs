@@ -167,5 +167,8 @@ fn distant_upright_survives_the_corner() {
         .span(x, z, -1, minimum_radius(cell))
         .expect("upright clipped");
     assert!(lo <= 0 && 0 <= hi);
-    assert!(upright.reaches([x, 0, z], grow), "thin upright vanished");
+    assert!(
+        upright.reaches([x, 0, z], grow, Wear::default()),
+        "thin upright vanished"
+    );
 }
