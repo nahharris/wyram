@@ -226,6 +226,8 @@ Choose one way to place a structure.
 
 A biome can have four structures with different salts. A structure's reach must fit within one grid spacing. On land and on the seabed a structure leans with the slope around it. Places steeper than `max_slope` (0 to 1, default 0.5) get none. With `follow_ground: true`, endpoints follow local slopes instead. The generator interpolates ground heights sampled every 16 blocks around the anchor. Parts on islands and in the underworld stay level.
 
+For ground-following structures, each of the eight slopes sampled from the center must also fit `max_slope`. This keeps opposing cliffs from cancelling out in the average. Smaller dips between samples can still bury parts.
+
 A biome can also set `structures: {Wyram.Crownbacks, :woodland}`. The named zero-argument function must belong to the plugin. It runs at catalog compilation and returns a list of `%Structure{}` values. Use block modules in parts just as in a literal declaration. The compiler resolves and checks the references before saving the data. No generator callback runs in play.
 
 The [Crownbacks builder](../plugins/wyram/lib/crownbacks.ex) assembles the [Sixpeak](game-design/art/crownbacks/README.md) in three poses. Its standing length ranges from 150 to 300 blocks. Six plates have fallen and two remain fused to the hips. All bones are cracked ivory (`wyram:bone`). The red desert uses `structures: {Wyram.Crownbacks, :desert}`. A suitable desert site always wins if reached. In woodland each site has a 15% chance. Both lists use the same salt and a distance of 1,300 blocks. `Wyram.Engine.Native.structure_anchors/3` finds anchors in an area for content tests.
