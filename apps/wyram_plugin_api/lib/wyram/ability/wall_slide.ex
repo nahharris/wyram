@@ -13,7 +13,7 @@ defmodule Wyram.Ability.WallSlide do
     settings: [speed: {2.0, {:number, 0.01, 100.0}}],
     # `fall` is the speed up or down in this step, first without the wall and then with it. `elapsed`
     # is how long the slide lasts already.
-    state: %{ready: false, fall: 0.0, elapsed: 0.0}
+    state: %{ready: false, fall: nil, elapsed: 0.0}
 
   @same 1.0e-9
   alias Wyram.Character.Touch
@@ -23,7 +23,7 @@ defmodule Wyram.Ability.WallSlide do
     elapsed = if Turn.acting?(turn), do: turn.action.elapsed + turn.dt, else: 0.0
     turn = Turn.stop(turn)
     ready = turn.action == nil and not grounded and y <= 0 and pressing?(input)
-    %{turn | state: %{turn.state | ready: ready, elapsed: elapsed}}
+    %{turn | state: %{turn.state | ready: ready, elapsed: elapsed, fall: nil}}
   end
 
   defp pressing?(input),
@@ -59,9 +59,9 @@ defmodule Wyram.Ability.WallSlide do
 
   @impl true
   def settle(
-        %{state: %{ready: true} = state, contact: %{grounded: false} = contact, action: nil} =
-          turn
-      ) do
+        %{state: %{fall: fall} = state, contact: %{grounded: false} = contact, action: nil} = turn
+      )
+      when fall != nil do
     case {contact.blocked, turn.motion.velocity} do
       {{false, _, false}, _} ->
         turn
@@ -69,7 +69,7 @@ defmodule Wyram.Ability.WallSlide do
       {_, {x, _, z}} ->
         turn
         |> Turn.start(:wall_slide, elapsed: state.elapsed)
-        |> Turn.move(velocity: {x, state.fall, z}, mode: :wall_slide)
+        |> Turn.move(velocity: {x, fall, z}, mode: :wall_slide)
         |> Turn.face(facing(contact))
     end
   end
