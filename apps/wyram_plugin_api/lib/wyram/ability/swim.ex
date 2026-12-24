@@ -221,6 +221,14 @@ defmodule Wyram.Ability.Swim do
     end
   end
 
+  # A creature that reaches the ground faster than it swims has fallen there. The liquid was not deep
+  # enough to stop it, so this is a landing like any other.
+  @impl true
+  def settle(%{contact: %{landed: true, impact: {_, y, _}}, settings: settings} = turn),
+    do: if(y < -settings.fast_speed, do: Turn.stop(turn), else: turn)
+
+  def settle(turn), do: turn
+
   # The more a creature swims, the less it floats or sinks, so that it gets where it looks.
   defp still(turn, {x, y, z}) do
     effort = min(1.0, :math.sqrt(x * x + y * y + z * z))
