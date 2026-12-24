@@ -196,6 +196,40 @@ fn a_pose_that_plays_once_goes_through_its_frames_and_holds_the_end() {
 }
 
 #[test]
+fn a_pose_can_leave_the_joints_it_does_not_list_to_the_standard_one() {
+    let rig = dwarf();
+    let raise = |others: &str| {
+        let frames = json!([{"at":0.0,"joints":{"right_arm":[90,0,0],"right_lower_arm":[0,0,0]}}]);
+        source("game:raise", json!({"others":others,"frames":frames}))
+    };
+    let run = |others: Option<&str>| {
+        let mut actor = Actor::new(&rig, vec![raise(others.unwrap_or("rest"))]);
+        actor.state.mode = "run".into();
+        actor.state.velocity = [0., 0., -9.];
+        actor.after(0.5);
+        if others.is_some() {
+            actor.show("game:raise", None);
+        }
+        // The change into the pose takes a moment.
+        actor.after(0.15);
+        (0..60).map(|_| actor.frame()).collect::<Vec<_>>()
+    };
+    let (standard, moving, resting) = (run(None), run(Some("move")), run(Some("rest")));
+    for role in ["left_arm", "left_leg", "right_lower_leg", "head"] {
+        let same = |a: &[Vec<Vec3>], b: &[Vec<Vec3>]| {
+            let gaps = a.iter().zip(b);
+            gaps.map(|(a, b)| apart(part(&rig, role, a), part(&rig, role, b)))
+                .fold(0., f32::max)
+        };
+        assert!(same(&moving, &standard) < 0.01, "{role}");
+        assert!(role == "head" || same(&resting, &standard) > 0.1, "{role}");
+    }
+    let arm = |frames: &[Vec<Vec3>]| down(part(&rig, "right_arm", &frames[59]));
+    // The body leans into the run, and the arm goes with it.
+    assert!(arm(&moving).z < -0.9, "{}", arm(&moving));
+}
+
+#[test]
 fn a_pose_nobody_knows_or_a_body_can_not_show_leaves_the_standard_one() {
     let poses = || {
         vec![source(

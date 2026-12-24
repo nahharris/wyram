@@ -143,6 +143,8 @@ struct Shown {
     /// How much of a loop passed on the way.
     travelled: f32,
     blend: f32,
+    /// Whether the pose decides about the legs too.
+    whole: bool,
     progress: Option<Progress>,
 }
 /// How much of a pose is done, where the engine says that.
@@ -238,7 +240,8 @@ impl Animator {
     }
     /// The part of its present stride that a character on foot made.
     pub fn stride(&self) -> Option<f32> {
-        let walks = matches!(self.clip, Clip::Walk | Clip::Run) && self.shown.is_none();
+        let walks = matches!(self.clip, Clip::Walk | Clip::Run)
+            && self.shown.as_ref().is_none_or(|shown| !shown.whole);
         walks.then_some(self.phase / TAU)
     }
     pub fn sample(
@@ -307,26 +310,36 @@ impl Animator {
             .filter(|motion| motion.suits(rig));
         let before = self.shown.as_ref().map(|shown| shown.blend);
         let begins = self.follow(state, motion, way, age);
-        let mut target = match (motion, &self.shown, &body) {
-            (Some(motion), Some(shown), _) => {
+        let standard = || match &body {
+            Some(body) if rig.is_humanoid() => {
+                body.pose(state, clip, self.phase, self.clock, self.falling)
+            }
+            _ => pose(rig, state, clip, self.phase),
+        };
+        let mut target = match (motion, &self.shown) {
+            (Some(motion), Some(shown)) => {
                 let seconds = state.pose.as_ref().and_then(|pose| pose.seconds);
                 let part = match &shown.progress {
                     Some(progress) => progress.part(age),
                     None => motion.part(shown.time, seconds, shown.travelled),
                 };
-                motion.pose(rig, [state.pitch, self.heading.neck], part)
+                let pose = motion.pose(rig, [state.pitch, self.heading.neck], part);
+                if motion.is_part() {
+                    motion.over(rig, &pose, standard())
+                } else {
+                    pose
+                }
             }
-            (_, _, Some(body)) if rig.is_humanoid() => {
-                body.pose(state, clip, self.phase, self.clock, self.falling)
-            }
-            _ => pose(rig, state, clip, self.phase),
+            _ => standard(),
         };
         let space = state.height / scale;
         target.room = space - rig.source.base_height;
         let changes = match (before, motion) {
             (None, None) => self.clip != clip,
             (Some(_), None) => true,
-            (_, Some(_)) => begins || self.space != space,
+            (_, Some(motion)) => {
+                begins || self.space != space || motion.is_part() && self.clip != clip
+            }
         };
         if reset || self.pose.len() != target.len() {
             self.blend = Blend::default();
@@ -370,6 +383,7 @@ impl Animator {
             time,
             travelled: 0.,
             blend: motion.blend,
+            whole: !motion.is_part(),
             progress: Progress::next(None, pose.part, state.sequence),
         });
         true

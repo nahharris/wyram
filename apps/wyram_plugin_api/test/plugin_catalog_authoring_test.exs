@@ -366,6 +366,7 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
              length: 1.5,
              touching: :nothing,
              look: :body,
+             others: :rest,
              blend: 0.3,
              frames: [
                %{at: 0.0, joints: %{"root" => [90, 0, 0], "left_arm" => [0, 80, 0]}},
@@ -383,6 +384,7 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
           {"length: 1.5", "lenght: 1.5", ["no field :lenght", ":length"]},
           {"touching: :nothing", "touching: :wall", ["touching must be one of", ":ceiling"]},
           {"look: :body", "look: true", ["look must be one of", ":none"]},
+          {"look: :body", "others: :stop", ["others must be one of :rest, :move"]},
           {"blend: 0.3", "blend: 9", ["blend must be a number from 0.05 to 2"]},
           {"{0.5, %{left_arm: {0, 95, -10}}}", "{0.5, %{left_elbow: 5}}",
            ["frame 2", ":left_elbow", ":left_lower_arm"]},

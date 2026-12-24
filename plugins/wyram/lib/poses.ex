@@ -299,6 +299,21 @@ defmodule Wyram.Poses do
     }
   end
 
+  # The right arm throws the hook ahead, whatever the rest of the body does.
+  defpose Shoot do
+    %{
+      length: 0.35,
+      blend: 0.06,
+      others: :move,
+      frames: [
+        {0.0, %{right_arm: {120, 14}, right_lower_arm: 55}},
+        {0.3, %{right_arm: {92, 4}, right_lower_arm: 2}},
+        {0.6, %{right_arm: {88, 4}, right_lower_arm: 4}},
+        {1.0, %{right_arm: {55, 6}, right_lower_arm: 30}}
+      ]
+    }
+  end
+
   # Braking hard: the body leans back, one heel digs in ahead and the arms fly forward.
   defpose Skid do
     %{

@@ -42,6 +42,8 @@ struct Source {
     length: f32,
     touching: Touching,
     look: Look,
+    #[serde(default)]
+    others: Others,
     blend: f32,
     frames: Vec<Frame>,
 }
@@ -73,6 +75,15 @@ enum Look {
     Head,
     Body,
     None,
+}
+
+/// What the joints do that a pose does not list.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Others {
+    #[default]
+    Rest,
+    Move,
 }
 
 /// The angles of one joint in the frames that list it, in degrees.
@@ -147,6 +158,7 @@ pub struct Motion {
     length: f32,
     touching: Touching,
     look: Look,
+    others: Others,
     /// Seconds in which another pose changes into this one.
     pub blend: f32,
     tracks: Vec<Track>,
@@ -200,6 +212,7 @@ impl Motion {
             length: source.length,
             touching: source.touching,
             look: source.look,
+            others: source.others,
             blend: source.blend,
             tracks,
         };
@@ -209,6 +222,19 @@ impl Motion {
     pub fn suits(&self, rig: &Rig) -> bool {
         let mut joints = self.tracks.iter().map(|track| JOINTS[track.joint].0);
         joints.any(|joint| rig.role(joint).is_some())
+    }
+    /// Whether the body goes on with its standard pose, apart from the joints of this one.
+    pub fn is_part(&self) -> bool {
+        self.others == Others::Move
+    }
+    /// This pose on top of the standard one.
+    pub fn over(&self, rig: &Rig, pose: &Pose, mut standard: Pose) -> Pose {
+        for track in &self.tracks {
+            if let Some(bone) = rig.role(JOINTS[track.joint].0) {
+                standard.bones[bone] = pose.bones[bone];
+            }
+        }
+        standard
     }
     /// How much of the pose passes while the creature moves this far, in units of its model.
     pub fn travel(&self, state: &Snapshot, way: Vec3) -> f32 {

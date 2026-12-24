@@ -18,7 +18,7 @@ defmodule Wyram.Character.Pose do
   A frame is `{part, joints}`. `part` says when, from 0 at the start to 1 at the end. A joint goes
   smoothly from one frame that lists it to the next that does, so a frame lists only the joints
   that matter there. It never goes past an angle you wrote: two equal angles hold it still, and
-  evenly spaced ones move it evenly. A joint that no frame lists rests. One frame alone is a pose
+  evenly spaced ones move it evenly. A joint that no frame lists rests, unless `others` says something else. One frame alone is a pose
   that holds still.
 
   A joint is a role of `Wyram.Character.Model`. Its angles are `{forward, out, turn}` in degrees
@@ -43,6 +43,9 @@ defmodule Wyram.Character.Pose do
     keeps the feet in their place, and `:ceiling` puts its highest part at the top of the space the
     creature fills, for a ceiling or for hanging by the hands. `:nothing` keeps its middle in the middle of that space.
   - `look`: what follows the look up and down, on top of the angles: the `:head`, the whole `:body` or `:none`.
+  - `others`: what the joints do that no frame lists. `:rest`, or `:move` as they would without this pose,
+    such as the legs of a creature that throws while it runs. `:move` also keeps `touching` and
+    `look` of that other pose, and suits a pose that doesn't list the `root`.
   - `blend`: how long the change into this pose and out of it takes, in seconds.
   """
   @roles [:root, :hips, :torso, :head] ++
@@ -53,7 +56,11 @@ defmodule Wyram.Character.Pose do
            )
   @role_names Enum.map(@roles, &Atom.to_string/1)
   @loops [:seconds, :blocks, :blocks_forward, :blocks_right]
-  @choices [touching: [:ground, :feet, :ceiling, :nothing], look: [:head, :body, :none]]
+  @choices [
+    touching: [:ground, :feet, :ceiling, :nothing],
+    look: [:head, :body, :none],
+    others: [:rest, :move]
+  ]
   @numbers [length: {0.02, 60}, blend: {0.05, 2}]
   @frames 24
   @angle 360
@@ -63,6 +70,7 @@ defmodule Wyram.Character.Pose do
             length: 1.0,
             touching: :ground,
             look: :head,
+            others: :rest,
             blend: 0.12,
             frames: []
 
@@ -74,6 +82,7 @@ defmodule Wyram.Character.Pose do
           length: number(),
           touching: :ground | :feet | :ceiling | :nothing,
           look: :head | :body | :none,
+          others: :rest | :move,
           blend: number(),
           frames: [frame()]
         }
@@ -149,8 +158,10 @@ defmodule Wyram.Character.Pose do
   @spec to_wire(t()) :: map()
   def to_wire(pose), do: Map.from_struct(pose)
 
+  # A package from before a field doesn't have it, and then the default counts, here and in the client.
   defp choice_error({name, values}, pose) do
-    if Map.fetch!(pose, name) not in values, do: "#{name} must be one of #{list(values)}"
+    if Map.get(pose, name, Map.fetch!(%__MODULE__{}, name)) not in values,
+      do: "#{name} must be one of #{list(values)}"
   end
 
   defp number_error({name, {min, max}}, pose) do

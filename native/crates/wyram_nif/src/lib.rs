@@ -69,13 +69,7 @@ enum QueryResult {
             (Touched, Touched, Touched),
         ),
     ),
-    Ray(
-        (
-            Position,
-            Option<(u16, Option<Atom>, (i32, i32, i32))>,
-            bool,
-        ),
-    ),
+    Ray((Position, Option<(u16, Option<Atom>, (i32, i32, i32))>, bool)),
 }
 
 mod sides {
