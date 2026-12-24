@@ -38,6 +38,8 @@ fn structure(stream: u64, offset: i32) -> Structure {
         block,
     };
     Structure {
+        alternatives: vec![],
+        search: false,
         spacing: 160,
         density: 1.0,
         salt: 5 + stream,

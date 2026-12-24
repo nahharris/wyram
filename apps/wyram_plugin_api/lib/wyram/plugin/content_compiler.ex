@@ -213,6 +213,20 @@ defmodule Wyram.Plugin.ContentCompiler do
 
   defp materialize(value, state, _active, _source), do: {value, state, []}
 
+  defp field(:structures, {{:__wyram_module__, module}, function}, state, active, source)
+       when is_atom(function) do
+    unless module in state.plugin.modules and Code.ensure_loaded?(module) and
+             function_exported?(module, function, 0) do
+      fail(
+        :invalid_content_builder,
+        "structure builder must be an owned module exporting #{function}/0",
+        source
+      )
+    end
+
+    module |> apply(function, []) |> structure_literals() |> materialize(state, active, source)
+  end
+
   defp field(key, {:__wyram_module__, module}, state, active, source) do
     reference(module, expected_kind(key, source), state, active, source)
   end
@@ -238,6 +252,25 @@ defmodule Wyram.Plugin.ContentCompiler do
          )
 
   defp field(_key, value, state, active, source), do: materialize(value, state, active, source)
+
+  # Feed generated data through the same ownership and schema checks as literal parts.
+  defp structure_literals(values) when is_list(values),
+    do: Enum.map(values, &structure_literals/1)
+
+  defp structure_literals(%Structure{} = structure) do
+    fields =
+      structure
+      |> Map.from_struct()
+      |> Map.update!(:parts, &structure_literals/1)
+      |> Map.update!(:alternatives, &structure_literals/1)
+
+    %StructLiteral{module: Structure, fields: fields}
+  end
+
+  defp structure_literals(%Part{} = part) do
+    block = if part.block != nil, do: {:__wyram_module__, part.block}
+    %StructLiteral{module: Part, fields: Map.from_struct(%{part | block: block})}
+  end
 
   defp expected_kind(key, _source) when key in @block_fields, do: :block
   defp expected_kind(:model, _source), do: :model

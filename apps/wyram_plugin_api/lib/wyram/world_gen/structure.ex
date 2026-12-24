@@ -8,6 +8,10 @@ defmodule Wyram.WorldGen.Structure do
   Structures replace terrain and water, so an `offset` below the ground buries parts
   that can be dug out.
 
+  Set `distance` for the typical distance to the nearest neighbor. Biomes sharing
+  that distance and salt in a realm compete for one location. A smaller `preference`
+  gives strays. Each anchor picks between `parts` and the lists in `alternatives`.
+
   The realm of the biome decides where they stand: on dry land, on the sea floor or on
   islands. In the underworld they lie level at any depth, inside the rock and its caves. A
   large structure may reach into the realm above or below.
@@ -15,8 +19,11 @@ defmodule Wyram.WorldGen.Structure do
   alias Wyram.WorldGen.{Part, Schema}
 
   defstruct parts: [],
-            spacing: 512,
-            density: 0.5,
+            alternatives: [],
+            distance: nil,
+            preference: 1.0,
+            spacing: nil,
+            density: nil,
             scale: {1.0, 1.0},
             max_slope: 0.5,
             offset: 0,
@@ -32,11 +39,18 @@ defmodule Wyram.WorldGen.Structure do
   def validate(value) do
     Schema.result(
       Schema.complete?(value, __MODULE__) and valid_placement?(value) and
-        valid_parts?(value.parts) and valid_size?(value)
+        is_list(value.alternatives) and length(value.alternatives) <= 15 and
+        Enum.all?(choices(value), &(valid_parts?(&1) and valid_size?(value, &1)))
     )
   end
 
-  def references(value), do: Enum.map(value.parts, & &1.block)
+  def references(value), do: for(parts <- choices(value), part <- parts, do: part.block)
+
+  def choices(value), do: [value.parts | value.alternatives]
+
+  # The nearest of the surrounding occupied cells is about 70% of a cell away.
+  def grid(%{distance: nil} = value), do: {value.spacing || 512, value.density || 0.5, false}
+  def grid(value), do: {round(value.distance * 1.4), value.preference, true}
 
   @doc "Every straight segment of the structure, in the order they are applied."
   @spec segments(t()) :: [Part.segment()]
@@ -46,7 +60,8 @@ defmodule Wyram.WorldGen.Structure do
   @spec reach(t()) :: float()
   def reach(%{scale: {_, largest}} = value) do
     value
-    |> segments()
+    |> choices()
+    |> Enum.flat_map(&Enum.flat_map(&1, fn part -> Part.segments(part) end))
     |> Enum.flat_map(fn {from, to, {start, finish}, _} -> [{from, start}, {to, finish}] end)
     |> Enum.map(fn {{x, _, z}, radius} -> :math.sqrt(x * x + z * z) + radius end)
     |> Enum.max()
@@ -54,10 +69,19 @@ defmodule Wyram.WorldGen.Structure do
   end
 
   defp valid_placement?(value) do
-    Schema.integer?(value.spacing, 64, 4096) and
-      Schema.number?(value.density, 0, 1) and Schema.integer?(value.offset, -256, 256) and
+    valid_grid?(value) and Schema.integer?(value.offset, -256, 256) and
       Schema.integer?(value.salt, 0, 4_294_967_295) and valid_scale?(value.scale) and
       Schema.number?(value.max_slope, 0, 1)
+  end
+
+  defp valid_grid?(%{distance: nil} = value) do
+    value.preference == 1 and (is_nil(value.spacing) or Schema.integer?(value.spacing, 64, 4096)) and
+      (is_nil(value.density) or Schema.number?(value.density, 0, 1))
+  end
+
+  defp valid_grid?(value) do
+    is_nil(value.spacing) and is_nil(value.density) and
+      Schema.integer?(value.distance, 64, 4096) and Schema.number?(value.preference, 0, 1)
   end
 
   defp valid_scale?({low, high}),
@@ -71,11 +95,12 @@ defmodule Wyram.WorldGen.Structure do
         Enum.all?(parts, &(Part.validate(&1) == :ok))
 
   # The spacing bound limits how many structures one chunk has to consider.
-  defp valid_size?(value) do
-    segments = segments(value)
-    reach = reach(value)
+  defp valid_size?(value, parts) do
+    choice = %{value | parts: parts, alternatives: []}
+    segments = segments(choice)
+    reach = reach(choice)
 
-    length(segments) <= @max_segments and reach <= min(@max_reach, value.spacing) and
+    length(segments) <= @max_segments and reach <= min(@max_reach, elem(grid(value), 0)) and
       Enum.all?(segments, fn {from, to, _, _} -> inside?(from) and inside?(to) end)
   end
 

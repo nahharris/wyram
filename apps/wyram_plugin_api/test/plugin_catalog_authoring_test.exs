@@ -100,6 +100,27 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     assert {:error, _} = compile_plugin(String.replace(source, biome, biome <> misplaced))
   end
 
+  test "a structure builder belongs to the plugin and resolves block modules like literals" do
+    biome = "defbiome Woodland, id: \"woodland\" do\n    %{"
+
+    source =
+      """
+      defmodule Forest.Remains do
+        def strays do
+          [%Wyram.WorldGen.Structure{distance: 1300, parts: [%Wyram.WorldGen.Part{block: Forest.Blocks.Moss}]}]
+        end
+      end
+      """ <>
+        String.replace(content_source(), biome, biome <> "structures: {Forest.Remains, :strays},")
+
+    artifact = compile_plugin!(source)
+    [compiled] = hd(artifact.catalog.game.worldgen.biomes).structures
+    assert hd(compiled.parts).block == Ref.new!("forest", "moss")
+
+    assert {:error, _} =
+             compile_plugin(String.replace(source, "Forest.Remains, :strays", "System, :version"))
+  end
+
   test "a biome names its realm and brings its own ground, plants, structures, weather and air" do
     caves = """
       defbiome Caves, id: "caves" do

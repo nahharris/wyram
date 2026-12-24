@@ -8,6 +8,8 @@ use wyram_core::{
 fn settings() -> Settings {
     let mut settings = worlds::low();
     settings.biomes[0].structures.push(Structure {
+        alternatives: vec![],
+        search: false,
         spacing: 256,
         density: 1.0,
         salt: 5,
@@ -84,6 +86,31 @@ fn a_cell_holds_the_blocks_of_the_column_in_its_middle() {
         trees > 100 && bones > 100 && islands > 10 && holes > 300,
         "{seen:?}"
     );
+}
+
+#[test]
+fn even_a_thin_upright_at_a_cell_corner_survives_every_ring() {
+    let mut world = settings();
+    let s = &mut world.biomes[0].structures[0];
+    s.parts = vec![StructurePart {
+        from: [0.0, 1.0, 0.0],
+        to: [0.0, 16.0, 0.0],
+        radius: [0.9; 2],
+        block: BONE,
+    }];
+    let g = Generator::new(2026, world).unwrap();
+    let anchors = g.structure_anchors([-4096; 2], [4096; 2]);
+    for cell in [2, 4, 8, 16] {
+        let &[x, y, z] = anchors
+            .iter()
+            .find(|[x, _, z]| x.rem_euclid(cell) == 0 && z.rem_euclid(cell) == 0)
+            .unwrap();
+        let [cx, cz] = [x, z].map(|v| v.div_euclid(cell));
+        let key = [cx, cz].map(|v| v.div_euclid(TILE_CELLS));
+        let distant = tile(&g, cell, key);
+        let runs = distant.column(cx.rem_euclid(TILE_CELLS), cz.rem_euclid(TILE_CELLS));
+        assert_eq!(at(runs, y + 8), BONE, "cell {cell}, anchor {x} {z}");
+    }
 }
 
 /// All blocks above one cell of a chunk column, from the lowest one up.

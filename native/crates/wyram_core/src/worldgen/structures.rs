@@ -72,8 +72,11 @@ impl Instance {
                 f64::from(anchor[2]) + 0.5 + dz,
             ]
         };
+        let choice = noise::hash(hash, 7, 0, 0) % (structure.alternatives.len() as u64 + 1);
         let parts = structure
-            .parts
+            .choices()
+            .nth(choice as usize)
+            .unwrap()
             .iter()
             .map(|part| {
                 let (from, to) = (place(part.from), place(part.to));
@@ -173,36 +176,100 @@ impl Site {
     }
 }
 
-/// Calls `visit` with the site of every structure that can reach the area.
+/// One placement grid per realm, distance and salt. Cache the largest reach here
+/// so a query far from a landmark never has to walk its thousands of segments.
+pub(super) struct Population {
+    realm: Realm,
+    salt: u64,
+    spacing: i32,
+    search: bool,
+    reach: i32,
+    members: Vec<(usize, usize)>,
+}
+
+pub(super) fn populations(biomes: &[super::Biome]) -> Vec<Population> {
+    let mut out: Vec<Population> = Vec::new();
+    for (i, b) in biomes.iter().enumerate() {
+        for (j, s) in b.structures.iter().enumerate() {
+            let reach = s.reach().ceil() as i32 + 1;
+            if s.search
+                && let Some(group) = out.iter_mut().find(|p| {
+                    p.search && p.realm == b.realm && p.salt == s.salt && p.spacing == s.spacing
+                })
+            {
+                group.members.push((i, j));
+                group.reach = group.reach.max(reach);
+            } else {
+                out.push(Population {
+                    realm: b.realm,
+                    salt: s.salt,
+                    spacing: s.spacing,
+                    search: s.search,
+                    reach,
+                    members: vec![(i, j)],
+                });
+            }
+        }
+    }
+    out
+}
+
+impl Population {
+    fn candidate(&self, seed: u64, gx: i32, gz: i32, attempt: i32) -> ([i32; 2], u64) {
+        let s = self.spacing;
+        let inset = if self.search { s / 10 } else { 0 };
+        let salt = if self.search { self.realm.salt() } else { 0 };
+        let hash = noise::hash(seed ^ self.salt ^ salt ^ 0x5354_5255_4354, gx, attempt, gz);
+        let draw = |i| inset + (noise::hash(hash, i, 0, 0) % (s - 2 * inset) as u64) as i32;
+        ([gx * s + draw(1), gz * s + draw(2)], hash)
+    }
+
+    fn choose<'a>(
+        &self,
+        g: &'a Generator,
+        pos: [i32; 2],
+        hash: u64,
+    ) -> Option<(&'a Structure, Site)> {
+        let chance = noise::unit(hash);
+        let column = g.column(pos[0], pos[1]);
+        let &(i, j) = self.members.iter().find(|(i, _)| column.has(*i))?;
+        let structure = &g.settings.biomes[i].structures[j];
+        if chance >= structure.density {
+            return None;
+        }
+        let site = Site::find(g, structure, self.realm, pos, &column, hash)?;
+        Some((structure, site))
+    }
+}
+
+/// Resolve the *same* winner for the entire cell before clipping to a query.
+/// A rejected candidate outside a chunk can precede the one inside it.
 fn anchors<'a>(
     g: &'a Generator,
     min: [i32; 2],
     max: [i32; 2],
-    margin: impl Fn(&Structure) -> i32,
+    include_parts: bool,
     mut visit: impl FnMut(&'a Structure, Site, u64),
 ) {
-    for (biome, b) in g.settings.biomes.iter().enumerate() {
-        for structure in &b.structures {
-            let s = structure.spacing;
-            let m = margin(structure);
-            for gz in (min[1] - m).div_euclid(s)..=(max[1] + m).div_euclid(s) {
-                for gx in (min[0] - m).div_euclid(s)..=(max[0] + m).div_euclid(s) {
-                    let hash = noise::hash(g.seed ^ structure.salt ^ 0x5354_5255_4354, gx, 0, gz);
-                    if noise::unit(hash) >= structure.density {
-                        continue;
-                    }
-                    let x = gx * s + (noise::hash(hash, 1, 0, 0) % s as u64) as i32;
-                    let z = gz * s + (noise::hash(hash, 2, 0, 0) % s as u64) as i32;
-                    if x + m < min[0] || x - m > max[0] || z + m < min[1] || z - m > max[1] {
-                        continue;
-                    }
-                    let column = g.column(x, z);
-                    if !column.has(biome) {
-                        continue;
-                    }
-                    let site = Site::find(g, structure, b.realm, [x, z], &column, hash);
-                    if let Some(site) = site {
-                        visit(structure, site, hash);
+    for p in &g.populations {
+        let s = p.spacing;
+        let m = if include_parts { p.reach } else { 0 };
+        let near = |[x, z]: [i32; 2]| {
+            x + m >= min[0] && x - m <= max[0] && z + m >= min[1] && z - m <= max[1]
+        };
+        for gz in (min[1] - m).div_euclid(s)..=(max[1] + m).div_euclid(s) {
+            for gx in (min[0] - m).div_euclid(s)..=(max[0] + m).div_euclid(s) {
+                let attempts = if p.search { 32 } else { 1 };
+                let draws = (0..attempts).map(|i| p.candidate(g.seed, gx, gz, i));
+                if !draws.clone().any(|(pos, _)| near(pos)) {
+                    continue;
+                }
+                for (pos, hash) in draws {
+                    if let Some((structure, site)) = p.choose(g, pos, hash) {
+                        if near(pos) {
+                            visit(structure, site, hash);
+                        }
+                        break;
                     }
                 }
             }
@@ -212,9 +279,8 @@ fn anchors<'a>(
 
 pub fn instances(g: &Generator, min: [i32; 3], max: [i32; 3]) -> Vec<Instance> {
     let mut out = vec![];
-    let margin = |structure: &Structure| structure.reach().ceil() as i32 + 1;
     let area = ([min[0], min[2]], [max[0], max[2]]);
-    anchors(g, area.0, area.1, margin, |structure, site, hash| {
+    anchors(g, area.0, area.1, true, |structure, site, hash| {
         let instance = Instance::new(structure, site, hash);
         if instance.touches(min, max) {
             out.push(instance);
@@ -226,7 +292,7 @@ pub fn instances(g: &Generator, min: [i32; 3], max: [i32; 3]) -> Vec<Instance> {
 /// Anchors inside a horizontal area.
 pub fn anchors_in(g: &Generator, min: [i32; 2], max: [i32; 2]) -> Vec<[i32; 3]> {
     let mut out = vec![];
-    anchors(g, min, max, |_| 0, |_, site, _| out.push(site.anchor));
+    anchors(g, min, max, false, |_, site, _| out.push(site.anchor));
     out
 }
 
@@ -247,7 +313,8 @@ pub fn add_column(
     own: &mut Runs,
     blocks: &mut Runs,
 ) {
-    let thickness = f64::from(cell) * 0.5;
+    // A cell's farthest column is half a diagonal from its sample.
+    let thickness = f64::from(cell) * std::f64::consts::FRAC_1_SQRT_2;
     // Later instances never replace earlier ones.
     for instance in instances.iter().rev() {
         own.clear_like(blocks);

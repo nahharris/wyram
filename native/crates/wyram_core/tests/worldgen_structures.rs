@@ -35,6 +35,8 @@ fn skeleton() -> Structure {
         }
     }
     Structure {
+        alternatives: vec![],
+        search: false,
         spacing: 512,
         density: 1.0,
         salt: 5,
@@ -115,6 +117,41 @@ fn a_structure_is_whole_across_chunks_and_regions_in_any_order() {
             ])
         );
     }
+}
+
+#[test]
+fn remains_share_a_distance_across_biomes_and_prefer_their_home() {
+    let mut home = skeleton();
+    home.salt = 501;
+    home.search = true;
+    home.spacing = 1820;
+    let mut world = settings(home);
+    let mut away = world.biomes[0].clone();
+    world.biomes[0].climate[0] = 0.4;
+    away.climate[0] = 0.6;
+    away.structures[0].density = 0.15;
+    world.biomes.insert(1, away);
+    let g = Generator::new(2026, world).unwrap();
+    let anchors = g.structure_anchors([-32768; 2], [32768; 2]);
+    let mut counts = [0; 2];
+    let mut sum = 0.0;
+    for &[x, _, z] in &anchors {
+        if x.abs().max(z.abs()) > 28_000 {
+            continue;
+        }
+        counts[g.column(x, z).land] += 1;
+        let nearest = anchors
+            .iter()
+            .filter(|[a, _, b]| (*a, *b) != (x, z))
+            .map(|[a, _, b]| i64::from(x - a).pow(2) + i64::from(z - b).pow(2))
+            .min()
+            .unwrap();
+        sum += (nearest as f64).sqrt();
+    }
+    let mean = sum / f64::from(counts[0] + counts[1]);
+    println!("mean {mean}, counts {counts:?}");
+    assert!(counts[0] > 2 * counts[1] && counts[1] > 30);
+    assert!((1170.0..1430.0).contains(&mean));
 }
 
 #[test]
