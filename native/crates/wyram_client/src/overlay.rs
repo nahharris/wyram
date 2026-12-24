@@ -1,0 +1,122 @@
+//! Connects the interface to the window and the GPU.
+use crate::hud::Hud;
+use crate::pixel;
+use winit::window::Window;
+
+/// One drawn interface, ready for the GPU.
+pub struct Frame {
+    shapes: Vec<egui::ClippedPrimitive>,
+    textures: egui::TexturesDelta,
+    pixels_per_point: f32,
+}
+
+/// Collects window events and draws the interface from them.
+pub struct Input(egui_winit::State);
+
+impl Input {
+    pub fn new(window: &Window, largest_texture: usize) -> Self {
+        let context = pixel::context();
+        Self(egui_winit::State::new(
+            context,
+            egui::ViewportId::ROOT,
+            window,
+            Some(window.scale_factor() as f32),
+            None,
+            Some(largest_texture),
+        ))
+    }
+
+    pub fn event(&mut self, window: &Window, event: &winit::event::WindowEvent) {
+        let _ = self.0.on_window_event(window, event);
+    }
+
+    /// Whether a mouse button is held, so a slider may still be moving.
+    pub fn dragging(&self) -> bool {
+        self.0.egui_ctx().input(|input| input.pointer.any_down())
+    }
+
+    pub fn run(&mut self, window: &Window, hud: &mut Hud, seconds: f32) -> Frame {
+        let context = self.0.egui_ctx().clone();
+        let scale = pixel::scale(window.inner_size().into());
+        context.set_zoom_factor(scale as f32 / window.scale_factor() as f32);
+        let input = self.0.take_egui_input(window);
+        // A frame that needs a second pass must not count twice.
+        let mut seconds = Some(seconds);
+        let output = context.run_ui(input, |ui| hud.draw(ui, seconds.take()));
+        // The game hides the mouse while it steers the view.
+        if !hud.captured {
+            self.0
+                .handle_platform_output(window, output.platform_output);
+        }
+        Frame {
+            shapes: context.tessellate(output.shapes, output.pixels_per_point),
+            textures: output.textures_delta,
+            pixels_per_point: output.pixels_per_point,
+        }
+    }
+}
+
+pub struct Renderer {
+    renderer: egui_wgpu::Renderer,
+    /// Textures that the previous frame still used.
+    unused: Vec<egui::TextureId>,
+}
+
+impl Renderer {
+    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
+        Self {
+            renderer: egui_wgpu::Renderer::new(device, format, Default::default()),
+            unused: Vec::new(),
+        }
+    }
+
+    /// Uploads textures. Call it even if the frame is not drawn, as each is sent once.
+    pub fn prepare(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, frame: &mut Frame) {
+        for id in self.unused.drain(..) {
+            self.renderer.free_texture(&id);
+        }
+        for (id, images) in std::mem::take(&mut frame.textures.set) {
+            for image in &images {
+                self.renderer.update_texture(device, queue, id, image);
+            }
+        }
+        self.unused.extend(frame.textures.free.drain());
+    }
+
+    pub fn draw(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        size: [u32; 2],
+        frame: &Frame,
+    ) {
+        let screen = egui_wgpu::ScreenDescriptor {
+            size_in_pixels: size,
+            pixels_per_point: frame.pixels_per_point,
+        };
+        // Only custom paint callbacks return commands, and the interface has none.
+        self.renderer
+            .update_buffers(device, queue, encoder, &frame.shapes, &screen);
+        let mut pass = encoder
+            .begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("Interface"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: target,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            })
+            .forget_lifetime();
+        self.renderer.render(&mut pass, &frame.shapes, &screen);
+    }
+}

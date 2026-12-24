@@ -1,0 +1,353 @@
+//! The pixel art look of the interface: one font and a few square widgets.
+//!
+//! One egui point is one art pixel. Everything lies on whole points and the window shows
+//! each point as a whole number of its own pixels, so every art pixel is a sharp square.
+use std::sync::Arc;
+
+use egui::{
+    Align2, Color32, FontDefinitions, FontFamily, FontId, Galley, Painter, Pos2, Rect, Rgba, Sense,
+    Shape, Ui, Vec2, pos2, vec2,
+};
+
+pub const TEXT: Color32 = Color32::from_rgb(240, 240, 232);
+pub const QUIET: Color32 = Color32::from_rgb(176, 178, 180);
+pub const ACCENT: Color32 = Color32::from_rgb(255, 214, 102);
+const SHADOW: Color32 = Color32::from_rgb(24, 25, 30);
+
+/// Size at which one square of the font is one point: it has 1400 units to the em and
+/// draws its squares 75 units wide.
+const FONT_SIZE: f32 = 1400.0 / 75.0;
+
+/// Colors of a raised box: its face, its lit edge and its shaded edge.
+#[derive(Clone, Copy)]
+struct Shades([Color32; 3]);
+
+const PANEL: Shades = Shades([
+    Color32::from_rgb(58, 61, 70),
+    Color32::from_rgb(88, 92, 104),
+    Color32::from_rgb(40, 42, 49),
+]);
+const BUTTON: Shades = Shades([
+    Color32::from_rgb(98, 103, 115),
+    Color32::from_rgb(142, 147, 160),
+    Color32::from_rgb(66, 70, 80),
+]);
+const BUTTON_HOVERED: Shades = Shades([
+    Color32::from_rgb(116, 122, 138),
+    Color32::from_rgb(166, 172, 188),
+    Color32::from_rgb(78, 83, 96),
+]);
+/// Lit from below, so it looks pushed in.
+const HOLE: Shades = Shades([
+    Color32::from_rgb(38, 40, 47),
+    Color32::from_rgb(28, 29, 35),
+    Color32::from_rgb(76, 80, 91),
+]);
+const HOLE_HOVERED: Shades = Shades([
+    Color32::from_rgb(62, 66, 77),
+    Color32::from_rgb(28, 29, 35),
+    Color32::from_rgb(76, 80, 91),
+]);
+
+/// Height of one line of text, without room for more around it.
+pub const LINE: f32 = 16.0;
+pub const BUTTON_HEIGHT: f32 = 22.0;
+/// Outer size of a square that holds a block.
+pub const SLOT: f32 = 24.0;
+
+/// An egui context with the pixel font and without smooth edges.
+pub fn context() -> egui::Context {
+    let context = egui::Context::default();
+    let mut fonts = FontDefinitions::empty();
+    let font = egui::FontData::from_static(include_bytes!("../fonts/Jersey10-Regular.ttf"));
+    fonts.font_data.insert("pixel".into(), Arc::new(font));
+    for family in [FontFamily::Proportional, FontFamily::Monospace] {
+        fonts.families.insert(family, vec!["pixel".into()]);
+    }
+    context.set_fonts(fonts);
+    context.set_theme(egui::Theme::Dark);
+    context.tessellation_options_mut(|options| options.feathering = false);
+    // The window size alone decides the scale.
+    context.options_mut(|options| options.zoom_with_keyboard = false);
+    context.all_styles_mut(|style| {
+        style.spacing.item_spacing = Vec2::splat(2.0);
+        style.spacing.scroll = egui::style::ScrollStyle::solid();
+        style.spacing.scroll.bar_width = 6.0;
+        let widgets = &mut style.visuals.widgets;
+        for (widget, color) in [
+            (&mut widgets.inactive, BUTTON.0[0]),
+            (&mut widgets.hovered, BUTTON_HOVERED.0[0]),
+            (&mut widgets.active, BUTTON_HOVERED.0[1]),
+        ] {
+            widget.corner_radius = 0.0.into();
+            widget.bg_fill = color;
+            widget.fg_stroke.color = color;
+        }
+        style.visuals.extreme_bg_color = HOLE.0[0];
+    });
+    context
+}
+
+/// Window pixels along one art pixel, so that every screen fits.
+pub fn scale([width, height]: [u32; 2]) -> u32 {
+    (width / 480).min(height / 360).max(1)
+}
+
+fn layout(painter: &Painter, text: &str, size: f32, width: f32, color: Color32) -> Arc<Galley> {
+    let font = FontId::proportional(FONT_SIZE * size);
+    painter.layout(text.to_owned(), font, color, width)
+}
+
+fn paint_text(painter: &Painter, place: Pos2, galley: Arc<Galley>, shadow: f32) {
+    let place = place.round();
+    painter.galley_with_override_text_color(place + Vec2::splat(shadow), galley.clone(), SHADOW);
+    painter.galley(place, galley, TEXT);
+}
+
+/// One line with a shadow, readable on snow and in caves alike.
+pub fn text(painter: &Painter, place: Pos2, align: Align2, text: &str, color: Color32) {
+    let galley = layout(painter, text, 1.0, f32::INFINITY, color);
+    let rect = align.anchor_size(place, galley.size());
+    paint_text(painter, rect.min, galley, 1.0);
+}
+
+/// Text in the middle of a panel, in lines no wider than the panel.
+pub fn note(ui: &mut Ui, text: &str, color: Color32) {
+    centered(ui, text, 1.0, color);
+}
+
+fn centered(ui: &mut Ui, text: &str, size: f32, color: Color32) {
+    let width = ui.available_width();
+    let galley = layout(ui.painter(), text, size, width, color);
+    let (rect, _) = ui.allocate_exact_size(vec2(width, galley.size().y.ceil()), Sense::hover());
+    let place = Align2::CENTER_TOP.anchor_size(rect.center_top(), galley.size());
+    paint_text(ui.painter(), place.min, galley, size);
+}
+
+fn square(rect: Rect, color: impl Into<Color32>) -> Shape {
+    let rect = Rect::from_min_size(rect.min.round(), rect.size().round());
+    Shape::rect_filled(rect, 0.0, color)
+}
+
+fn fill(painter: &Painter, rect: Rect, color: impl Into<Color32>) {
+    painter.add(square(rect, color));
+}
+
+/// A box with a dark outline, a lit top left edge and a shaded bottom right edge.
+fn raised(rect: Rect, Shades([face, light, shade]): Shades, outline: Color32) -> Shape {
+    let inner = rect.shrink(1.0);
+    let shaded = Rect::from_min_max(inner.min + Vec2::splat(1.0), inner.max);
+    Shape::Vec(vec![
+        square(rect, outline),
+        square(inner, light),
+        square(shaded, shade),
+        square(inner.shrink(1.0), face),
+    ])
+}
+
+/// A titled window in the middle of the screen, `width` wide inside.
+pub fn panel(ui: &Ui, id: &str, title: &str, width: f32, contents: impl FnOnce(&mut Ui)) {
+    const MARGIN: f32 = 10.0;
+    egui::Area::new(ui.scope_id().with(id))
+        .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+        .show(ui.ctx(), |ui| {
+            // The size of the box is only known after its contents.
+            let background = ui.painter().add(Shape::Noop);
+            let inside = egui::Frame::new().inner_margin(MARGIN).show(ui, |ui| {
+                ui.set_width(width);
+                centered(ui, title, 2.0, TEXT);
+                ui.add_space(4.0);
+                contents(ui);
+            });
+            let shape = raised(inside.response.rect, PANEL, SHADOW);
+            ui.painter().set(background, shape);
+        });
+}
+
+fn outline(ui: &Ui, response: &egui::Response) -> Color32 {
+    if response.hovered() || response.dragged() || ui.memory(|m| m.has_focus(response.id)) {
+        ACCENT
+    } else {
+        SHADOW
+    }
+}
+
+/// A button as wide as the panel.
+pub fn button(ui: &mut Ui, label: &str) -> bool {
+    let size = vec2(ui.available_width(), BUTTON_HEIGHT);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    let colors = if response.hovered() {
+        BUTTON_HOVERED
+    } else {
+        BUTTON
+    };
+    ui.painter()
+        .add(raised(rect, colors, outline(ui, &response)));
+    let pushed = f32::from(u8::from(response.is_pointer_button_down_on()));
+    let place = rect.center() + vec2(0.0, pushed);
+    text(ui.painter(), place, Align2::CENTER_CENTER, label, TEXT);
+    response.clicked()
+}
+
+/// A bar with its label inside and a handle that moves in steps.
+pub fn slider(
+    ui: &mut Ui,
+    label: &str,
+    value: f32,
+    range: std::ops::RangeInclusive<f32>,
+    step: f32,
+) -> f32 {
+    const HANDLE: f32 = 8.0;
+    let size = vec2(ui.available_width(), BUTTON_HEIGHT);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
+    let (low, high) = range.into_inner();
+    let steps = ((high - low) / step).round();
+    let before = ((value - low) / step).round();
+    let mut at = before;
+    let track = rect.shrink2(vec2(1.0 + HANDLE / 2.0, 0.0));
+    if (response.is_pointer_button_down_on() || response.clicked())
+        && let Some(pointer) = response.interact_pointer_pos()
+    {
+        at = ((pointer.x - track.left()) / track.width() * steps).round();
+    }
+    if response.has_focus() {
+        let filter = egui::EventFilter {
+            horizontal_arrows: true,
+            ..Default::default()
+        };
+        ui.memory_mut(|memory| memory.set_focus_lock_filter(response.id, filter));
+        let presses = |key| ui.input(|input| input.num_presses(key)) as f32;
+        at += presses(egui::Key::ArrowRight) - presses(egui::Key::ArrowLeft);
+    }
+    let at = at.clamp(0.0, steps);
+
+    ui.painter().add(raised(rect, HOLE, outline(ui, &response)));
+    let middle = pos2(track.left() + track.width() * at / steps, rect.center().y);
+    let handle = Rect::from_center_size(middle, vec2(HANDLE, BUTTON_HEIGHT - 2.0));
+    let colors = if response.hovered() {
+        BUTTON_HOVERED
+    } else {
+        BUTTON
+    };
+    ui.painter().add(raised(handle, colors, SHADOW));
+    text(
+        ui.painter(),
+        rect.center(),
+        Align2::CENTER_CENTER,
+        label,
+        TEXT,
+    );
+    // A value between two steps stays until the player moves the handle.
+    if at == before { value } else { low + at * step }
+}
+
+/// A sunken square for one block.
+pub fn slot(painter: &Painter, rect: Rect, block: Option<[u8; 3]>, hovered: bool) {
+    let colors = if hovered { HOLE_HOVERED } else { HOLE };
+    painter.add(raised(rect, colors, SHADOW));
+    if let Some(color) = block {
+        cube(painter, rect.center(), color);
+    }
+}
+
+/// A bright frame around the chosen slot. Draw it after the neighbours, which it overlaps.
+pub fn frame(painter: &Painter, rect: Rect) {
+    let rect = rect.expand(1.0);
+    let across = vec2(rect.width(), 2.0);
+    let down = vec2(2.0, rect.height());
+    for (corner, size) in [
+        (rect.min, across),
+        (rect.min, down),
+        (rect.left_bottom() - vec2(0.0, 2.0), across),
+        (rect.right_top() - vec2(2.0, 0.0), down),
+    ] {
+        fill(painter, Rect::from_min_size(corner, size), ACCENT);
+    }
+}
+
+/// A block seen from a corner above, 16 pixels large, in the shades that the world uses.
+pub fn cube(painter: &Painter, center: Pos2, color: [u8; 3]) {
+    let shade = |shade: f32| {
+        // Block colors are linear, like the light that the renderer adds up.
+        let [r, g, b] = color.map(|value| f32::from(value) / 255.0 * shade);
+        Rgba::from_rgb(r, g, b)
+    };
+    let corner = center.round() - Vec2::splat(8.0);
+    // The edges fall one pixel for every two to the side.
+    for column in 0..8 {
+        let high = if column < 4 { column } else { 7 - column } as f32;
+        let bar = |top: f32, height: f32, color: Rgba| {
+            let place = corner + vec2(column as f32 * 2.0, top);
+            fill(
+                painter,
+                Rect::from_min_size(place, vec2(2.0, height)),
+                color,
+            );
+        };
+        bar(3.0 - high, 2.0 + 2.0 * high, shade(1.0));
+        bar(5.0 + high, 8.0, shade(if column < 4 { 0.82 } else { 0.66 }));
+    }
+}
+
+/// White lines with a dark edge.
+pub fn crosshair(painter: &Painter, center: Pos2) {
+    for (grow, color) in [(2.0, Color32::from_black_alpha(130)), (0.0, Color32::WHITE)] {
+        for size in [vec2(9.0, 1.0), vec2(1.0, 9.0)] {
+            fill(
+                painter,
+                Rect::from_center_size(center, size + Vec2::splat(grow)),
+                color,
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn art_pixels_cover_whole_window_pixels() {
+        for (window, pixels) in [
+            ([1280, 720], 2),
+            ([1920, 1080], 3),
+            ([2240, 1260], 3),
+            ([3840, 2160], 6),
+            // Narrow windows must still show the inventory.
+            ([1000, 2000], 2),
+            ([300, 200], 1),
+        ] {
+            assert_eq!(scale(window), pixels, "{window:?}");
+        }
+    }
+
+    #[test]
+    fn letters_fill_whole_art_pixels() {
+        let context = context();
+        for zoom in [1.0, 3.0] {
+            let input = || egui::RawInput {
+                viewports: [(
+                    egui::ViewportId::ROOT,
+                    egui::ViewportInfo {
+                        native_pixels_per_point: Some(zoom),
+                        ..Default::default()
+                    },
+                )]
+                .into_iter()
+                .collect(),
+                ..Default::default()
+            };
+            context.run_ui(input(), |_| ()).textures_delta.clear();
+            let mut output = context.run_ui(input(), |ui| {
+                for letter in ('!'..='~').chain("°×éãç".chars()) {
+                    let galley =
+                        layout(ui.painter(), &letter.to_string(), 1.0, f32::INFINITY, TEXT);
+                    let size = galley.size();
+                    assert_eq!(size.y, 20.0, "{letter}");
+                    assert!((size.x - size.x.round()).abs() < 0.01, "{letter} {size}");
+                }
+            });
+            output.textures_delta.clear();
+        }
+    }
+}

@@ -240,6 +240,15 @@ defmodule Wyram.Engine.ClientPort do
     })
   end
 
+  defp handle_packet(%{"type" => "view", "near" => near, "rings" => rings}, state)
+       when near in 1..11 and rings in 0..4 do
+    rings = if World.generation().resource, do: rings, else: 0
+    distant = DistantTerrain.resize(state.distant, near, rings)
+    state = %{state | view_radius: near, distant: distant}
+    send_packet(state.port, %{type: "view", distant: distant_view(state)})
+    if state.center, do: stream(state, state.center), else: state
+  end
+
   defp handle_packet(%{"type" => "edit", "x" => x, "y" => y, "z" => z, "id" => id}, state)
        when is_integer(x) and is_integer(y) and is_integer(z) and is_integer(id) do
     PlayerEdit.request({x, y, z}, id)

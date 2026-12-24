@@ -48,6 +48,9 @@ defmodule Wyram.Engine.DistantTerrain do
 
   def new(near, count), do: %__MODULE__{rings: rings(near, count)}
 
+  @doc "Changes the view distance. Tiles stay until the next `move/2` finds them unneeded."
+  def resize(stream, near, count), do: %{stream | rings: rings(near, count), center: nil}
+
   @doc "Tiles needed around a chunk column, nearest first."
   @spec keys({integer(), integer()}, [ring()]) :: [key()]
   def keys(center, rings) do
@@ -67,7 +70,8 @@ defmodule Wyram.Engine.DistantTerrain do
 
     {kept, forgotten} =
       Enum.split_with(stream.sent, fn {cell, _, _} = key ->
-        within?(Enum.find(stream.rings, &(elem(&1, 0) == cell)), extent(key, center), @keep)
+        ring = List.keyfind(stream.rings, cell, 0)
+        ring != nil and within?(ring, extent(key, center), @keep)
       end)
 
     sent = MapSet.new(kept)

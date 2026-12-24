@@ -62,6 +62,22 @@ defmodule Wyram.Engine.DistantTerrainTest do
     assert back == []
   end
 
+  test "a new view distance keeps the tiles that both need" do
+    stream = %{DistantTerrain.new(11, 2) | limit: 64}
+    fetch = fn cell, keys -> {:ok, Enum.map(keys, &{&1, <<cell>>})} end
+    {stream, []} = DistantTerrain.move(stream, {0, 0})
+    {stream, sent} = drain(DistantTerrain.dispatch(stream, fetch), fetch)
+
+    {fewer, forgotten} = DistantTerrain.move(DistantTerrain.resize(stream, 11, 1), {0, 0})
+    assert forgotten != [] and Enum.all?(forgotten, &(elem(&1, 0) == 4))
+    assert Enum.sort(forgotten) == Enum.sort(for {4, _, _} = key <- sent, do: key)
+    assert {_, []} = drain(DistantTerrain.dispatch(fewer, fetch), fetch)
+
+    {none, rest} = DistantTerrain.move(DistantTerrain.resize(fewer, 11, 0), {0, 0})
+    assert length(rest) + length(forgotten) == length(sent)
+    assert none.sent == MapSet.new()
+  end
+
   test "tiles that arrive after the player left are dropped" do
     fetch = fn _, keys -> {:ok, Enum.map(keys, &{&1, <<1>>})} end
     {stream, []} = DistantTerrain.move(DistantTerrain.new(11, 1), {0, 0})
