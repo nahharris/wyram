@@ -86,15 +86,19 @@ defmodule Wyram.Ability do
   - A creature has at most one action. An ability can take over the action of one listed later,
     never the other way around.
   - While an action is in progress only its owner gets `move/1`, `arrival_queries/1` and `arrive/1`,
-    apart from guards (see below), and only what the owner does to the motion in `settle/1` counts, also in the call in which it
-    ends the action. The others still run `queries/1`, `update/1` and `settle/1`, to keep their
-    state, show something or take over.
+    apart from guards (see below). Only what the owner does to the motion in `settle/1` counts, also
+    in the call in which it ends the action. The others still run `queries/1`, `update/1`
+    and `settle/1`, to keep their state, show something or take over.
   - Without an action, the first ability that changes the velocity, mode or cue in `settle/1` decides
     all three. Changes to the motion by later ones are ignored. So list a bounce before `Walk`, which
     shows a landing. An ability that starts an action there takes the motion over.
   - Without an action, the first ability that wants another end in `arrive/1` decides it. The others
     look at the result.
   - The same goes for postures; see `Turn.posture/2`.
+
+  An action can start, change or end in any callback that returns a turn; for `arrive/1` see above.
+  It can also end without the ability asking, when the player lets go of the controls, terrain is
+  missing or another ability takes over. Check `Turn.acting?/1` instead of remembering it.
 
   ## Guards
 
@@ -107,10 +111,6 @@ defmodule Wyram.Ability do
   order. The action goes on, and its owner looks at the corrected place too. `move/1` still belongs to
   the owner alone, so a guard limits where a creature ends up but can't push it. A guard that doesn't
   need the arrival in this step returns `%{}` and the turn it got, which costs almost nothing.
-
-  An action can start, change or end in any callback that returns a turn; for `arrive/1` see above.
-  It can also end without the ability asking, when the player lets go of the controls, terrain is
-  missing or another ability takes over. Check `Turn.acting?/1` instead of remembering it.
 
   ## Failure
 

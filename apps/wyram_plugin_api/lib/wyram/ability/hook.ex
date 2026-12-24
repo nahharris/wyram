@@ -21,8 +21,8 @@ defmodule Wyram.Ability.Hook do
   - `speed`, while it flies, is in blocks per second.
   - `length`, while it is attached, is how much rope the creature has.
 
-  A shot asks for the pose `:shoot`. List the ability early, right after `Wyram.Ability.Fly`, so that
-  others don't hide that pose.
+  A shot asks for the pose `:shoot`. List the ability early, right after `Wyram.Ability.Fly`
+  and `Wyram.Ability.Bounce`, so that others don't hide that pose.
   """
   # The rope must hold during a roll or a climb too.
   use Wyram.Ability,

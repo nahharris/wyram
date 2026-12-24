@@ -23,6 +23,7 @@ defmodule Wyram.Playground do
     Courses.Edges,
     Courses.Pool,
     Courses.LavaPool,
+    Courses.Dive,
     Courses.Bounce,
     Courses.Hook
   ]

@@ -20,7 +20,7 @@ Walking, Ctrl-running and Space-jumping already exist. Their tuning was hard-cod
 | Hanging from edges and going over them, up to four blocks with a scramble | Implemented; see [Hanging from edges](#hanging-from-edges) and [Scrambling](#scrambling) | [#15](https://github.com/nahharris/wyram/issues/15) |
 | Floor sliding | Implemented with crouched momentum and swept interruption | [#16](https://github.com/nahharris/wyram/issues/16) |
 | Wall sliding | Implemented with fresh deliberate contact and a descent cap | [#17](https://github.com/nahharris/wyram/issues/17) |
-| Swimming and diving | [Implemented](#swimming-and-diving) as an ability, for every liquid. The [view inside liquids](lighting.md#water) follows the camera in every mode. Leaping and climbing out are separate work. | [#18](https://github.com/nahharris/wyram/issues/18), [#110](https://github.com/nahharris/wyram/issues/110) |
+| Swimming and diving | [Implemented](#swimming-and-diving) as an ability, for every liquid. The [view inside liquids](lighting.md#water) follows the camera in every mode. So does [diving in, leaping out and climbing out](#into-and-out-of-the-water). | [#18](https://github.com/nahharris/wyram/issues/18), [#110](https://github.com/nahharris/wyram/issues/110), [#109](https://github.com/nahharris/wyram/issues/109) |
 | Grappling hook | [Shooting, attaching and the rope](#grappling-hook) are implemented. Swinging and reeling are separate work. | [#105](https://github.com/nahharris/wyram/issues/105), [#106](https://github.com/nahharris/wyram/issues/106), [#107](https://github.com/nahharris/wyram/issues/107) |
 | Four-direction rolling | Implemented as a timed four-direction swept action | [#19](https://github.com/nahharris/wyram/issues/19) |
 | Reusable body, rig and models | Implemented; original role-based rigs and a second character | [#20](https://github.com/nahharris/wyram/issues/20) |
@@ -181,9 +181,23 @@ A liquid works on every body in it: it takes speed gradually, and it carries wei
 
 **Narrow places.** A diving dwarf lies flat in the prone body, which fits through a gap of one block. It stays flat, also at rest, until there is room to stand up at the surface. The eyes stay inside that body. A tunnel that is only half full is for crawling.
 
-**With other moves.** Swimming comes after flying, rolling, wall sliding and hanging in the list, and before jumping and crouching. Rolls, slides, crouching and crawling work as on land where the water is shallow. Losing the focus of the window lets go of all keys, and the dwarf floats up and treads water.
+**With other moves.** Swimming comes after flying, rolling, wall sliding, hanging and scrambling in the list, and before jumping and crouching. Rolls, slides, crouching and crawling work as on land where the water is shallow. Losing the focus of the window lets go of all keys, and the dwarf floats up and treads water.
 
 The eye moves more gently from one height to the other in water than on land, because the body changes from standing to lying there.
+
+#### Into and out of the water
+
+**Falling in.** The water takes speed gradually, whatever the character did before. A fall goes deeper from higher up, and a run or a slide off a bank goes on under water for about half a second. Moving forward and looking down in the air dives in head first, which goes deeper than feet first.
+
+**Deep enough.** There is one rule for landings in water: the speed that is left at the floor counts, as on land. A fall from 8 blocks needs 2 blocks of water, one from 12 blocks 3 to 4, and the fastest fall about 6. One block of water never saves a heavy landing.
+
+**Leaping out.** Swimming up fast ends in a leap like that of a dolphin. Ctrl and Space do it from about 2 blocks deep, and so does Ctrl with W while looking up. The leap is as high as its speed explains: about 0.7 blocks from 2 blocks deep, 1.2 from 4 and 1.6 from 10. That is the most. Looking less steeply up makes it lower and longer. In the air the character is as free as after a jump. Diving in again and leaping once more works for as long as the player likes, and never gets higher. Without Ctrl, and in lava, the character is too slow and ends at the surface.
+
+**Climbing out.** At the surface, W toward a bank is enough where the bank is level with the water or one block above it. Space may be held or not. With Space the legs kick harder, up to a bank of 3 blocks. That is as high as the hands get with a jump from the ground.
+
+A bank of 4 blocks needs a leap out of the water right at the wall, with W and Space held. The [scramble](#scrambling) then goes on from there. The height is measured from the surface, whatever ground the character came from, so 5 blocks stay out of reach. A character must look toward the bank and be stopped by it, so swimming along a bank never grabs it.
+
+Out of lava it works the same way, only slower. The companion climbs out as well, up to 2 blocks.
 
 ### Grappling hook
 
@@ -225,7 +239,7 @@ How it goes together with other moves:
 - **Slide.** Running and Shift held at a heavy landing pay first and then slide, if at least 6 blocks/s are left. Otherwise a held key would beat a roll, which takes timing.
 - **Wall slide.** It slows the fall, so the landing is light.
 
-A bounce has no landing, because `Wyram.Ability.Bounce` takes it over. Your own ability can do the same: an ability listed before `Land` that gives the motion a cue or an upward speed in `settle/1` takes it over. Damage from falls belongs into `land/1` there, next to the cost in speed.
+Water needs [no rule of its own](#into-and-out-of-the-water). A bounce has no landing, because `Wyram.Ability.Bounce` takes it over. Your own ability can do the same: an ability listed before `Land` that gives the motion a cue or an upward speed in `settle/1` takes it over. Damage from falls belongs into `land/1` there, next to the cost in speed.
 
 ### Models and reusable rigs
 

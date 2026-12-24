@@ -184,9 +184,9 @@ These are the built-in abilities:
 | `Wyram.Ability.Slide` | A crouched slide out of a run or a landing | `entry_speed` 6.0 to start one, `friction` 6.0, `exit_speed` 2.0 where it ends |
 | `Wyram.Ability.Roll` | A roll on the ground | `distance` 3.0, `duration` 0.35, `cooldown` 0.8 from one start to the next |
 | `Wyram.Ability.WallSlide` | Slowing a fall against a wall | `speed` 2.0 |
-| `Wyram.Ability.Hang` | Grabbing an edge, hanging from it and going over it | `reach` 4 blocks above the ground, and the [settings for hanging](#hanging) |
+| `Wyram.Ability.Hang` | Grabbing an edge, hanging from it and going over it | `reach` 4 blocks above the ground or the surface of a liquid, and the [settings for hanging](#hanging) |
 | `Wyram.Ability.Scramble` | A few kicks up a wall, to an edge that a jump doesn't reach | `reach` 4 blocks above the ground, and the [settings for scrambling](#scrambling) |
-| `Wyram.Ability.Swim` | Swimming at the surface of a liquid, and diving along the look | `speed` 3.5 and `fast_speed` 5.5 in water, `waterline` 0.7 of its height that is in the water at the surface, `dive_angle` 35 degrees down from which on it dives, `bob` 0.04 blocks up and down at rest |
+| `Wyram.Ability.Swim` | Swimming at the surface of a liquid, diving along the look and leaping out | `speed` 3.5 and `fast_speed` 5.5 in water, `leap_speed` 12.0 in place of `fast_speed` for swimming up steeply, which says how high it leaps out, `waterline` 0.7 of its height that is in the water at the surface, `dive_angle` 35 degrees down from which on it dives, `bob` 0.04 blocks up and down at rest |
 | `Wyram.Ability.Bounce` | Being thrown back by [bouncy sides](#surfaces) | `least` 4.0, the slowest bounce that still happens, `boost` 7.0 more for a jump at the contact, `highest` 20.0 that boosts lead up to, `late` 0.1 and `early` 0.1 seconds for the press after and before the contact |
 | `Wyram.Ability.Fly` | Flying in all directions | `speed` 12.0, `acceleration` 40.0, `landing_speed` 5.0, `landing_duration` 0.08 |
 
@@ -217,7 +217,7 @@ Your own ability can give a creature any speed up to the limits of its body. `Wa
 
 | Setting | Default | More of it means |
 | --- | --- | --- |
-| `reach` | 3 | Higher edges, measured from the ground the jump started from |
+| `reach` | 4 | Higher edges, measured from the ground the jump started from, or from the surface of the liquid it came out of |
 | `arms` | 1.05 | The hands grab earlier. How far they reach above the feet, as a part of the standing height |
 | `grip` | 0.95 | The creature hangs lower. How far the edge is above the feet, as a part of the height of the standing eyes. Below 1 it sees over the edge |
 | `side_speed` | 1.8 | Moving along the edge is quicker |
@@ -227,6 +227,8 @@ Your own ability can give a creature any speed up to the limits of its body. `Wa
 | `catch_speed` | 20.0 | Hands can stop a faster fall |
 | `leap_speed` | 8.0 | A leap goes further |
 | `leap_height` | 0.6 | A leap goes higher, in blocks, but the feet stay below the edge |
+| `bank` | 1.25 | Climbing out of a liquid onto a higher bank, in blocks above the surface |
+| `high_bank` | 3.0 | The same while jump is held. `reach` still limits it |
 
 It asks for the [poses](#write-your-own-pose) `:hang`, `:hang_side`, `:pull_up` and `:go_over`. Its module says what each one shows. `plugins/wyram/lib/poses.ex` has them for a dwarf.
 
@@ -245,7 +247,7 @@ A creature with `Wyram.Ability.Hang` alone grabs what its jump reaches. `Wyram.A
 
 For a higher `reach` the kicks have to last longer: the rise is about `speed` times `duration`. It asks for the [pose](#write-your-own-pose) `:scramble`.
 
-Your own climbing ability can work with the hang in the same way. `Wyram.Ability.Edge` finds the wall and its edge, and its `ground/3` keeps the height that both measure from. End your action when the hands are at the edge.
+Your own climbing ability can work with the hang in the same way. `Wyram.Ability.Edge` finds the wall and its edge, its `ground/4` keeps the height that both measure from, and its `afloat?/2` says whether a liquid carries the creature. End your action when the hands are at the edge.
 
 #### Choosing abilities
 
@@ -616,8 +618,9 @@ This works for every creature, with or without abilities:
 - The liquid takes speed gradually. In water a body that is all under loses half of it in 0.17 seconds.
 - It carries weight. A body whose own buoyancy times that of the liquid is more than 1.0 floats up, slowly. At 1.0 it hovers, and below that it sinks.
 - Wading is slower than walking, the more so the deeper and the thicker the liquid.
+- A liquid softens a fall only by slowing it. The speed that is left at the floor decides about the landing, so shallow water doesn't help.
 
-A creature without `Wyram.Ability.Swim` drifts at the surface of deep water. It can steer a little, but not dive. With `Wyram.Ability.Hang` it can pull itself out where it reaches an edge. A creature with `Swim` swims as soon as the water is too deep to stand with the head well above it. A [pose](#write-your-own-pose) for each way of swimming goes under the names `:swim`, `:tread`, `:dive`, `:hover`, `:rise` and `:sink`.
+A creature without `Wyram.Ability.Swim` drifts at the surface of deep water. It can steer a little, but not dive. With `Wyram.Ability.Hang` it climbs out over a bank, up to the same height as a creature that swims. Only a leap goes higher, and that needs `Swim`. A creature with `Swim` swims as soon as the water is too deep to stand with the head well above it. A [pose](#write-your-own-pose) for each way of swimming goes under the names `:swim`, `:tread`, `:dive`, `:hover`, `:rise` and `:sink`. In the air there are `:leap` for leaping out and `:plunge` for diving in head first.
 
 ### How liquids look and flow
 

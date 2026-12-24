@@ -18,6 +18,16 @@ defmodule Wyram.Ability.Hang do
   a flight, can grab the edges it falls past. A bounce off the ground takes the hands further: to
   whatever they touch at its highest point.
 
+  ## Out of a liquid
+
+  A creature that a liquid carries climbs out where a wall stops it, while its head is above the surface
+  and it looks and moves toward the wall. It goes over the edge without a stop. Its legs lift it to a
+  bank `bank` blocks above the surface, and to one `high_bank` blocks above it while jump is held. A
+  thick liquid slows that down. The surface takes the place of the ground for `reach`, here and after
+  leaping out. This needs no `Wyram.Ability.Swim`.
+
+  ## Settings
+
   The body of the creature decides where it hangs. The hands reach up to `arms` above the feet, as a
   part of the standing height. The edge is `grip` above the feet while it hangs, as a part of the
   height of the standing eyes: below 1 the creature sees over the edge.
@@ -47,13 +57,20 @@ defmodule Wyram.Ability.Hang do
       keep: {0.8, {:number, 0.0, 1.0}},
       catch_speed: {20.0, {:number, 0.0, 100.0}},
       leap_speed: {8.0, {:number, 0.0, 100.0}},
-      leap_height: {0.6, {:number, 0.0, 8.0}}
+      leap_height: {0.6, {:number, 0.0, 8.0}},
+      bank: {1.25, {:number, 0.0, 8.0}},
+      high_bank: {3.0, {:number, 0.0, 8.0}}
     ],
     # `ground` is the height that the reach is measured from, and `left` the edge the creature let go
     # of. `speed` is what it had sideways before a wall stopped it. `jump` and `forward` tell a new
     # press from a held one. `edge` is what it holds, also while a menu is open and the action is over.
+    # `afloat` says whether a liquid carries it, `wet` whether it took the edge from there, and `high`
+    # whether it looks for a high bank next.
     state: %{
       ground: nil,
+      afloat: false,
+      wet: false,
+      high: false,
       # Whether the creature still rises from a bounce.
       bounced: false,
       left: nil,
@@ -99,7 +116,7 @@ defmodule Wyram.Ability.Hang do
   def queries(%{creature: %{unavailable: true}}), do: %{}
 
   def queries(%{state: %{edge: nil}} = turn) do
-    if into = wanted(turn), do: Edge.look(turn, into, arms(turn), drop(turn)), else: %{}
+    if into = wanted(turn), do: Edge.look(turn, into, grasp(turn), drop(turn)), else: %{}
   end
 
   def queries(%{state: %{edge: edge, phase: :cross} = state} = turn) do
@@ -160,15 +177,32 @@ defmodule Wyram.Ability.Hang do
   defp landing(%{state: %{edge: edge}, creature: %{radius: radius}} = turn),
     do: Edge.place(edge, {edge.face + min(radius, 0.5), Edge.side(edge, turn)}, edge.top)
 
-  defp wanted(%{action: nil, creature: %{grounded: false} = creature, input: input} = turn) do
-    {_, up, _} = creature.velocity
-
-    if not (input.sneaking or input.crawling or input.cancel_actions) and
-         up >= -turn.settings.catch_speed,
-       do: Edge.toward(input) || ahead(input)
+  # The direction in which the hands reach for an edge.
+  defp wanted(turn) do
+    cond do
+      not reaches?(turn) -> nil
+      afloat?(turn) -> ashore(turn)
+      turn.action == nil -> Edge.toward(turn.input) || ahead(turn.input)
+      true -> nil
+    end
   end
 
-  defp wanted(_), do: nil
+  defp reaches?(%{creature: %{grounded: grounded, velocity: {_, up, _}}, input: input} = turn) do
+    lets_go = input.sneaking or input.crawling or input.cancel_actions
+    not grounded and not lets_go and up >= -turn.settings.catch_speed
+  end
+
+  # A swimmer climbs out only with its head above the surface, where it looks and a wall stops it.
+  defp ashore(%{free: false}), do: nil
+
+  defp ashore(%{input: input, contact: %{immersion: %{part: part}} = contact}) do
+    into = Edge.toward(input)
+    if part < 1.0 and into != nil and not away?(into, input) and stopped?(into, contact), do: into
+  end
+
+  defp stopped?({x, _}, %{blocked: {hit_x, _, hit_z}}), do: if(x == 0, do: hit_z, else: hit_x)
+
+  defp afloat?(turn), do: Edge.afloat?(turn, turn.state.afloat)
 
   # Jump alone reaches for the edge the creature looks at.
   defp ahead(%{jump: true} = input), do: Edge.toward(%{input | forward: 1.0, right: 0.0})
@@ -177,14 +211,34 @@ defmodule Wyram.Ability.Hang do
   defp arms(%{creature: creature, settings: settings}),
     do: settings.arms * elem(creature.body.postures.stand, 0)
 
+  # A kick with the legs lifts a creature from a liquid to a bank, and a jump to a higher one. It
+  # looks for both in turn, because something can be in the way above the lower one.
+  defp grasp(%{settings: settings, state: %{high: high}} = turn) do
+    bank = if turn.input.jump and high, do: settings.high_bank, else: settings.bank
+
+    if afloat?(turn),
+      do: max(arms(turn), turn.contact.immersion.depth + bank),
+      else: arms(turn)
+  end
+
   # How far the feet hang below the edge.
   defp drop(%{creature: creature, settings: settings} = turn),
     do: min(settings.grip * elem(creature.body.postures.stand, 1), arms(turn))
 
   @impl true
   def update(%{input: input} = turn) do
+    afloat = afloat?(turn)
     %{state: state} = turn = put_in(turn.state.bounced, bounced?(turn))
-    next = %{turn | state: Map.merge(state, %{ground: ground(turn), left: left(turn)})}
+    left = if not afloat, do: left(turn)
+
+    surroundings = %{
+      ground: ground(turn, afloat),
+      left: left,
+      afloat: afloat,
+      high: not state.high
+    }
+
+    next = %{turn | state: Map.merge(state, surroundings)}
 
     next =
       cond do
@@ -197,8 +251,8 @@ defmodule Wyram.Ability.Hang do
     %{next | state: %{next.state | jump: input.jump, forward: input.forward > 0}}
   end
 
-  defp ground(%{state: state, settings: %{reach: reach}} = turn) do
-    ground = Edge.ground(turn, state.ground, reach)
+  defp ground(%{state: state, settings: %{reach: reach}} = turn, afloat) do
+    ground = Edge.ground(turn, state.ground, reach, afloat)
     if state.bounced, do: max(ground, highest(turn) + arms(turn) - reach), else: ground
   end
 
@@ -222,7 +276,7 @@ defmodule Wyram.Ability.Hang do
          {edge, room} <- Edge.found(turn, into, drop(turn)),
          true <- edge.top <= turn.state.ground + turn.settings.reach + @same,
          false <- left?(edge, turn.state.left) or clears?(edge, turn),
-         turn = %{turn | state: %{turn.state | edge: edge}},
+         turn = %{turn | state: %{turn.state | edge: edge, wet: turn.state.afloat}},
          flow = flows?(turn),
          true <- room or flow do
       grab(turn, flow)
@@ -266,12 +320,12 @@ defmodule Wyram.Ability.Hang do
     )
   end
 
-  defp away?(%{state: %{edge: edge}, input: %{yaw: yaw}}),
-    do: Edge.into(edge, {:math.sin(yaw), -:math.cos(yaw)}) < @away
+  defp away?(%{state: %{edge: edge}, input: input}), do: away?(edge.into, input)
+  defp away?({x, z}, %{yaw: yaw}), do: x * :math.sin(yaw) - z * :math.cos(yaw) < @away
 
-  # Moving into the wall with jump held.
-  defp flows?(%{state: %{edge: edge}, input: input} = turn),
-    do: input.jump and not away?(turn) and Edge.toward(input) == edge.into
+  # Moving into the wall with jump held. Out of a liquid it goes without jump.
+  defp flows?(%{state: %{edge: edge, wet: wet}, input: input} = turn),
+    do: (input.jump or wet) and not away?(turn) and Edge.toward(input) == edge.into
 
   defp jumps?(turn), do: turn.input.jump and not turn.state.jump
   defp pressed?(turn), do: jumps?(turn) or (turn.input.forward > 0 and not turn.state.forward)
@@ -287,7 +341,7 @@ defmodule Wyram.Ability.Hang do
   defp aside(_), do: 0
 
   defp release(turn, left) do
-    state = %{turn.state | edge: nil, phase: nil, speed: {0.0, 0.0}, left: left}
+    state = %{turn.state | edge: nil, phase: nil, speed: {0.0, 0.0}, left: left, wet: false}
     Turn.stop(%{turn | state: state})
   end
 
@@ -407,6 +461,15 @@ defmodule Wyram.Ability.Hang do
   defp velocity(:hold, %{state: %{edge: edge, aside: way}, settings: settings}),
     do: {Edge.place(edge, {0.0, way * settings.side_speed}, 0.0), 0.0}
 
+  # Out of a liquid it starts with the speed that brings its hands to the edge.
+  defp velocity(:grab, %{state: %{flow: true, wet: true}} = turn) do
+    {{x, up, z}, gravity} = velocity(:rise, turn)
+    {_, y, _} = turn.creature.position
+    short = max(0.0, turn.state.edge.top - y - arms(turn))
+    kick = :math.sqrt(2 * turn.creature.body.gravity * short) / held(turn.contact)
+    {{x, max(up, kick), z}, gravity}
+  end
+
   defp velocity(:grab, %{state: %{flow: true}} = turn), do: velocity(:rise, turn)
 
   defp velocity(:grab, turn) do
@@ -418,9 +481,16 @@ defmodule Wyram.Ability.Hang do
   # A jump goes on as it would until it is slower than the climb.
   defp lift(%{creature: %{velocity: {_, up, _}, body: body}, settings: settings, dt: dt} = turn) do
     speed = if turn.state.flow, do: settings.over_speed, else: settings.pull_speed
-    faster = min(speed, max(up, 0.0) + @start * dt)
+    held = held(turn.contact)
+    faster = min(speed / held, max(up, 0.0) + @start / held * dt)
     if turn.state.flow, do: max(faster, up - body.gravity * dt), else: faster
   end
+
+  # How much slower a thick liquid makes the pull. It clings until half of the creature is out.
+  defp held(%{immersion: %{thickness: thickness, part: part}}),
+    do: 1 + max(0.0, thickness - 1) * min(1.0, 2 * part)
+
+  defp held(_contact), do: 1.0
 
   defp over(%{state: %{flow: true} = state, settings: settings}),
     do: max(settings.over_speed, settings.keep * Edge.into(state.edge, state.speed))

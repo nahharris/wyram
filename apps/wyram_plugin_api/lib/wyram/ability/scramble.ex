@@ -4,13 +4,14 @@ defmodule Wyram.Ability.Scramble do
 
   In the air, a creature that moves toward a wall with jump held kicks its way up when its jump gets
   slow. It doesn't when the jump brings its hands to an edge anyway. It has `duration` seconds of kicks
-  until it stands on the ground again.
+  until it stands on the ground again, or a liquid carries it.
 
   ## How high
 
   The kicks end when the hands are at an edge, or `reach` blocks above the ground the jump started from.
   The hands are `arms` above the feet, as a part of the standing height. The feet never get higher than
-  `reach`, whatever the timing, so two facing walls are no way up.
+  `reach`, whatever the timing, so two facing walls are no way up. Feet find no hold while a liquid
+  carries the creature. After a leap out of it, the surface takes the place of the ground.
 
   This ability only goes up, and lets go of the creature at the edge. `Wyram.Ability.Hang` grabs it from
   there, as it does after any jump. Give both the same `reach` and `arms`. An ability of your own can
@@ -37,8 +38,8 @@ defmodule Wyram.Ability.Scramble do
       catch_speed: {6.0, {:number, 0.0, 100.0}}
     ],
     # `ground` is the height that the reach is measured from, `left` how many seconds of kicks are left
-    # and `grip` that of the wall.
-    state: %{ground: nil, left: 0.0, edge: nil, grip: 0.0}
+    # and `grip` that of the wall. `afloat` says whether a liquid carries the creature.
+    state: %{ground: nil, left: 0.0, edge: nil, grip: 0.0, afloat: false}
 
   alias Wyram.Ability.Edge
   alias Wyram.Character.Touch
@@ -50,7 +51,16 @@ defmodule Wyram.Ability.Scramble do
 
   @impl true
   def queries(turn) do
+    turn = around(turn)
     if into = wanted(turn), do: Edge.lean(turn, into, arms(turn) + ahead(turn)), else: %{}
+  end
+
+  # The feet find no hold while a liquid carries the creature. It gets its kicks back there.
+  defp around(%{creature: creature, state: state, settings: settings} = turn) do
+    afloat = Edge.afloat?(turn, state.afloat)
+    ground = Edge.ground(turn, state.ground, settings.reach, afloat)
+    left = if creature.grounded or afloat, do: settings.duration, else: state.left
+    %{turn | state: %{state | ground: ground, left: left, afloat: afloat}}
   end
 
   # The direction of the wall that the creature wants up.
@@ -61,8 +71,11 @@ defmodule Wyram.Ability.Scramble do
 
   defp wanted(_), do: nil
 
-  defp ready?(%{creature: %{grounded: grounded, unavailable: unavailable}})
-       when grounded or unavailable,
+  defp ready?(%{
+         creature: %{grounded: grounded, unavailable: unavailable},
+         state: %{afloat: afloat}
+       })
+       when grounded or unavailable or afloat,
        do: false
 
   defp ready?(%{creature: %{velocity: {_, up, _}, body: body}, settings: settings} = turn) do
@@ -81,18 +94,17 @@ defmodule Wyram.Ability.Scramble do
   end
 
   @impl true
-  def update(%{creature: creature, state: state, settings: settings} = turn) do
-    ground = Edge.ground(turn, state.ground, settings.reach)
-    left = if creature.grounded, do: settings.duration, else: state.left
+  def update(turn) do
+    turn = around(turn)
 
     with into when into != nil <- wanted(turn),
          {edge, touch} <- Edge.leaned(turn, into),
          grip = Touch.grip(touch),
-         turn = %{turn | state: %{state | ground: ground, left: left, edge: edge, grip: grip}},
+         turn = %{turn | state: %{turn.state | edge: edge, grip: grip}},
          true <- kicks?(turn) do
       if Turn.acting?(turn), do: turn, else: Turn.start(turn, :scramble)
     else
-      _ -> Turn.stop(%{turn | state: %{state | ground: ground, left: left}})
+      _ -> Turn.stop(turn)
     end
   end
 

@@ -134,6 +134,8 @@ fn f1_hides_everything_over_the_world_until_it_is_pressed_again() {
     let mut player = Player::new(Settings::default());
     player.hud.position = Some([1, 2, 3]);
     player.hud.crosshair = true;
+    // Where a hook would hold.
+    player.hud.landing = Some([0.2, 0.1]);
     for captured in [false, true] {
         player.hud.captured = captured;
         assert!(!player.draw(vec![]).is_empty());
@@ -257,6 +259,7 @@ fn the_controls_name_every_key_and_mouse_button() {
         "E: Inventory",
         "1 to 9: Hotbar slot",
         "Wheel: Next slot",
+        "F1: Hide interface",
         "F5: Camera",
         "Left Ctrl + Wheel: Zoom",
         "Escape: Menu",

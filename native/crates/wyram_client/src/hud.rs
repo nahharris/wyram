@@ -65,6 +65,7 @@ const CONTROLS: &[(&str, &str)] = &[
     ("E", "Inventory"),
     ("1 to 9", "Hotbar slot"),
     ("Wheel", "Next slot"),
+    ("F1", "Hide interface"),
     ("F5", "Camera"),
     ("Left Ctrl + Wheel", "Zoom"),
     ("Escape", "Menu"),

@@ -25,6 +25,8 @@ defmodule Wyram.Ability.Edge do
   # How high above an edge the hands start to feel for it.
   @above 0.05
   @same 1.0e-6
+  # A liquid this deep, as a part of the standing height, carries a creature.
+  @deep 0.75
   # One question can go 8 blocks far.
   @reach 8.0
 
@@ -64,11 +66,18 @@ defmodule Wyram.Ability.Edge do
   Abilities that climb share this rule, so they agree without knowing each other. Something else, such
   as a flight, can carry a creature higher than its reach. Then the height follows it. Ground that
   throws the creature up again counts too, although it never stands there.
-  """
-  @spec ground(Turn.t(), number() | nil, number()) :: number()
-  def ground(%{creature: %{position: {_, y, _}, grounded: true}}, _before, _reach), do: y
 
-  def ground(%{creature: %{position: {_, y, _}}} = turn, before, reach),
+  `afloat` is what `afloat?/2` says. The surface takes the place of the ground then.
+  """
+  @spec ground(Turn.t(), number() | nil, number(), boolean()) :: number()
+  def ground(turn, before, reach, afloat \\ false)
+
+  def ground(%{creature: %{position: {_, y, _}}, contact: contact}, _before, _reach, true),
+    do: y + contact.immersion.depth
+
+  def ground(%{creature: %{position: {_, y, _}, grounded: true}}, _before, _reach, _), do: y
+
+  def ground(%{creature: %{position: {_, y, _}}} = turn, before, reach, _),
     do: if(before == nil or thrown?(turn), do: y, else: max(before, y - reach))
 
   @doc "Whether the ground threw the creature up in the last step, as a `Wyram.Ability.Bounce` does."
@@ -76,6 +85,18 @@ defmodule Wyram.Ability.Edge do
   # A jump leaves the ground before the step touches it, so only a bounce meets it on the way up.
   def thrown?(%{creature: %{grounded: grounded, velocity: {_, up, _}}, contact: contact}),
     do: up > 0 and not grounded and contact != nil and contact.grounded
+
+  @doc """
+  Whether a liquid carries the creature. That begins where the liquid is too deep to wade in or the
+  creature is all under, and ends when it stands or is out. `before` is what this gave in the step
+  before.
+  """
+  @spec afloat?(Turn.t(), boolean()) :: boolean()
+  def afloat?(%{creature: %{grounded: false}, contact: %{immersion: %{} = wet}} = turn, before),
+    do:
+      before or wet.part == 1.0 or wet.depth >= @deep * elem(turn.creature.body.postures.stand, 0)
+
+  def afloat?(_turn, _before), do: false
 
   @doc """
   Questions about the wall that the creature leans on in this direction, and whether it has an edge up

@@ -1,5 +1,8 @@
 //! Pictures of what a player sees at different speeds and after impacts, drawn as in the game but
 //! without a window. All of them are taken from the same spot. See `docs/testing.md`.
+use crate::effects::Feel;
+use crate::replica::Snapshot;
+use crate::world::Vertex;
 use crate::{Game, Graphics, Target, camera, decode_packet, hud, overlay, pose_sheets};
 use glam::Vec3;
 use serde_json::{Value, json};
@@ -14,6 +17,7 @@ const DIRT: u16 = 2;
 const STONE: u16 = 3;
 const WOOD: u16 = 4;
 const LEAVES: u16 = 5;
+const WATER: u16 = 6;
 
 fn graphics() -> Graphics {
     let instance = wgpu::Instance::default();
@@ -114,13 +118,18 @@ struct Player {
 }
 impl Player {
     fn new(block: fn(i32, i32, i32) -> u16) -> Self {
+        let models = include_str!("fixtures/dwarves.json");
+        Self::inside(serde_json::from_str(models).unwrap(), block)
+    }
+    /// In a world of these blocks, with these models and poses.
+    fn inside(catalog: Value, block: impl Fn(i32, i32, i32) -> u16) -> Self {
         let mut game = Game::new();
         game.graphics = Some(graphics());
-        let dwarves: Value = serde_json::from_str(include_str!("fixtures/dwarves.json")).unwrap();
-        let hello = json!({"type":"hello","descriptors":{},"noncolliding":[],"placeable":[],
-            "colors":{"1":[96,140,62],"2":[122,88,60],"3":[122,122,120],"4":[92,66,42],"5":[58,104,48]},
-            "models":dwarves["models"],"poses":dwarves["poses"],
-            "characters":[]});
+        let water = json!({"opacity":180,"emissive":false,"height":1.,"liquid":WATER});
+        let hello = json!({"type":"hello","descriptors":{"6":water},"noncolliding":[WATER],
+            "placeable":[],"colors":{"1":[96,140,62],"2":[122,88,60],"3":[122,122,120],
+            "4":[92,66,42],"5":[58,104,48],"6":[30,112,152]},
+            "models":catalog["models"],"poses":catalog["poses"],"characters":[]});
         game.apply_server_packet(decode_packet(&serde_json::to_vec(&hello).unwrap()).unwrap());
         for x in -4..4 {
             for y in 0..2 {
@@ -169,16 +178,34 @@ impl Player {
             self.game.look(TICK);
         }
     }
+    /// Lets the player see what the engine reported.
+    fn follow(&mut self, state: &Value) {
+        let state: Snapshot = serde_json::from_value(state.clone()).unwrap();
+        self.game.position = Vec3::from_array(state.feet) + Vec3::Y * state.eye_height;
+        (self.game.yaw, self.game.pitch) = (state.yaw, state.pitch);
+        self.game.accept_characters(vec![state]);
+        self.game.look(TICK);
+    }
     fn picture(&mut self) -> Vec<[u8; 3]> {
         let (view, feel, (characters, seen)) = self.game.look(0.);
-        let mood = self.game.sky.mood();
-        let fov = self.game.hud.settings.field_of_view;
         self.game.hud.screen = hud::Screen::Play;
         self.game.hud.captured = true;
         self.game.hud.crosshair = self.game.camera.mode != camera::Mode::Front;
         let interface = overlay::Frame::picture(&mut self.game.hud, SIZE.map(|side| side as u32));
+        self.draw(&view, &feel, &characters, seen, interface)
+    }
+    fn draw(
+        &mut self,
+        view: &camera::View,
+        feel: &Feel,
+        characters: &[Vertex],
+        seen: usize,
+        interface: overlay::Frame,
+    ) -> Vec<[u8; 3]> {
+        let mood = self.game.sky.mood();
+        let fov = self.game.hud.settings.field_of_view;
         let graphics = self.game.graphics.as_mut().unwrap();
-        graphics.render(&view, fov, &feel, mood, (&characters, seen), interface);
+        graphics.render(view, fov, feel, mood, (characters, seen), interface);
         let Target::Picture(picture) = &graphics.target else {
             unreachable!()
         };
@@ -256,6 +283,95 @@ fn draw_the_view_at_every_speed() {
         player.see(&falling, TICK);
         player.see(&json!({"velocity":[0., 0., 0.]}), 0.08);
         save(&format!("landing-{name}.png"), SIZE, &player.picture());
+    }
+}
+
+/// Draws the moves in water of `scripts/export-moves.exs` into the folder `WYRAM_VIEW_OUTPUT`: several
+/// moments of each in one picture, cut open at the side, and what the player sees meanwhile.
+#[test]
+#[ignore = "draws pictures for people to look at"]
+fn draw_the_moves_in_water() {
+    let read = |name: &str| {
+        let path = std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
+        std::fs::read_to_string(path).unwrap()
+    };
+    let folder = std::env::var("WYRAM_VIEW_OUTPUT").expect("set WYRAM_VIEW_OUTPUT");
+    let folder = std::path::PathBuf::from(folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let catalog: Value = serde_json::from_str(&read("WYRAM_POSE_MODELS")).unwrap();
+    let moves: Vec<pose_sheets::Move> = serde_json::from_str(&read("WYRAM_POSE_MOVES")).unwrap();
+    // The world of the client begins above the bottom of these pools.
+    const UP: f32 = 16.;
+    for shown in moves.iter().filter(|shown| shown.water.is_some()) {
+        let within = |[low, high]: &[[f32; 3]; 2], at: [i32; 3]| {
+            (0..3).all(|i| at[i] as f32 >= low[i] && (at[i] as f32) < high[i])
+        };
+        let block = |x: i32, y: i32, z: i32| {
+            let at = [x, y - UP as i32, z];
+            // Nothing stands between the camera and the character.
+            if x > 1 {
+                0
+            } else if shown.boxes.iter().any(|solid| within(solid, at)) {
+                [STONE, WOOD][(at[1].rem_euclid(2)) as usize]
+            } else if shown.water.as_ref().is_some_and(|water| within(water, at)) {
+                WATER
+            } else {
+                0
+            }
+        };
+        let mut player = Player::inside(catalog.clone(), block);
+        let mut eyes = Vec::new();
+        let mut moments = Vec::new();
+        let last = shown.snapshots.len() - 1;
+        let mut before = Vec3::MAX;
+        let (mut low, mut high) = (Vec3::MAX, Vec3::MIN);
+        for (at, state) in shown.snapshots.iter().enumerate() {
+            let mut state = state.clone();
+            state["y"] = json!(state["y"].as_f64().unwrap() as f32 + UP);
+            state["feet"][1] = json!(state["feet"][1].as_f64().unwrap() as f32 + UP);
+            player.follow(&state);
+            let feet = player.game.position;
+            (low, high) = (low.min(feet), high.max(feet));
+            // They hardly cover each other this far apart.
+            if feet.distance(before) > 1.3 || at == last {
+                before = feet;
+                player.game.camera.mode = camera::Mode::Third;
+                let (_, _, (characters, _)) = player.game.look(0.);
+                moments.extend(characters);
+            }
+            if at % (last / 5).max(1) == 0 && eyes.len() < 6 {
+                player.game.camera.mode = camera::Mode::First;
+                eyes.push(player.picture());
+            }
+        }
+        let middle = (low + high) * 0.5;
+        let away = (high - low).length() * 0.62 + 2.6;
+        let view = camera::View {
+            position: middle + Vec3::new(away, away * 0.12, 0.),
+            direction: Vec3::new(-1., -0.12, 0.).normalize(),
+            show_player: true,
+        };
+        let seen = moments.len();
+        let interface = overlay::Frame::default();
+        let picture = player.draw(&view, &Feel::default(), &moments, seen, interface);
+        let save = |name: String, size, pixels: &[[u8; 3]]| {
+            std::fs::write(folder.join(name), pose_sheets::png(size, pixels)).unwrap();
+        };
+        save(format!("{}.png", shown.name), SIZE, &picture);
+        // Two rows of three.
+        let mut sheet = Vec::new();
+        for row in eyes.chunks(3) {
+            for line in 0..SIZE[1] {
+                for picture in row {
+                    sheet.extend(&picture[line * SIZE[0]..][..SIZE[0]]);
+                }
+            }
+        }
+        save(
+            format!("{}-eyes.png", shown.name),
+            [SIZE[0] * 3, SIZE[1] * 2],
+            &sheet,
+        );
     }
 }
 
