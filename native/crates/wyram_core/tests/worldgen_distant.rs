@@ -156,7 +156,7 @@ fn even_the_coarsest_ring_keeps_the_upper_bands_of_the_cliff() {
     settings.carvers.clear();
     let g = Generator::new(2026, settings).unwrap();
     for cell in [2, 4, 8, 16] {
-        let mut cliffs = 0;
+        let (mut ledges, mut walls) = (0, 0);
         for key in [
             [768 / (32 * cell), 768 / (32 * cell)],
             [1024 / (32 * cell), 640 / (32 * cell)],
@@ -166,9 +166,11 @@ fn even_the_coarsest_ring_keeps_the_upper_bands_of_the_cliff() {
                 let (cx, cz) = (i % 32, i / 32);
                 let x = (key[0] * 32 + cx) * cell + cell / 2;
                 let z = (key[1] * 32 + cz) * cell + cell / 2;
-                if g.column(x, z).height == 96 {
-                    cliffs += 1;
-                    for y in 80..=96 {
+                let column = g.column(x, z);
+                if column.height == 96 || column.exposed {
+                    ledges += usize::from(column.height == 96);
+                    walls += usize::from(column.exposed);
+                    for y in column.height - 16..=column.height {
                         assert_eq!(
                             at(tile.column(cx, cz), y),
                             g.voxel([x, y, z]),
@@ -178,7 +180,10 @@ fn even_the_coarsest_ring_keeps_the_upper_bands_of_the_cliff() {
                 }
             }
         }
-        assert!(cliffs > 0, "cell {cell}");
+        assert!(
+            ledges > 0 && walls > 0,
+            "cell {cell}: {ledges} ledges, {walls} walls"
+        );
     }
 }
 
