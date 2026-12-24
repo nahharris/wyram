@@ -270,13 +270,16 @@ defmodule Wyram.Engine.CharacterSwingTerrainTest do
     tables = BlockRegistry.tables(registry, %{"stone" => 1})
     surfaces = Surfaces.table([%{id: "bouncy", descriptor: surface}], %{"bouncy" => 2})
 
+    id = fn
+      {_, 10, _} -> 1
+      at -> if block.(at), do: 2, else: 0
+    end
+
     chunks =
       for cx <- -1..1, cy <- -2..1, cz <- -2..1 do
         data =
           for y <- 0..15, z <- 0..15, x <- 0..15, into: <<>> do
-            at = {cx * 16 + x, cy * 16 + y, cz * 16 + z}
-            id = if elem(at, 1) == 10, do: 1, else: if(block.(at), do: 2, else: 0)
-            <<id::little-16>>
+            <<id.({cx * 16 + x, cy * 16 + y, cz * 16 + z})::little-16>>
           end
 
         {{cx, cy, cz}, data}

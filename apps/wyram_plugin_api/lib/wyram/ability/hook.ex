@@ -111,10 +111,7 @@ defmodule Wyram.Ability.Hook do
     rope = turn |> rope() |> follow(turn) |> measure(turn, free)
     air = if free, do: state.air + turn.dt, else: 0.0
     swings = state.swings and free and match?(%{state: :attached}, rope)
-
-    press =
-      if input.jump and not state.held and not input.cancel_actions,
-        do: press(swings, air, turn.settings.late)
+    press = if pressed?(turn), do: press(swings, air, turn.settings.late)
 
     state = %{
       request: max(state.request, input.hook_request),
@@ -126,10 +123,15 @@ defmodule Wyram.Ability.Hook do
       swing: nil
     }
 
-    # The action keeps this press from the abilities that would jump with it.
-    turn = show(%{turn | state: state})
-    if press == :release, do: Turn.start(turn, :release), else: turn
+    release(show(%{turn | state: state}))
   end
+
+  # The action keeps this press from the abilities that would jump with it.
+  defp release(%{state: %{press: :release}} = turn), do: Turn.start(turn, :release)
+  defp release(turn), do: turn
+
+  defp pressed?(%{input: input, state: state}),
+    do: input.jump and not state.held and not input.cancel_actions
 
   @doc false
   # Whose press of jump this is. It lets go of a rope that carries the creature. Just after it left the
