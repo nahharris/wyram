@@ -3,6 +3,10 @@
 use super::{Column, Generator, Realm, Structure, noise, runs::Runs};
 use crate::BLOCK_COUNT;
 
+#[cfg(kani)]
+#[path = "../../../../../verification/kani/structures.rs"]
+mod proofs;
+
 #[derive(Clone, Copy, Default)]
 pub(super) struct Wear {
     seed: u64,
@@ -71,6 +75,22 @@ impl Placed {
         let loss = wear.depth(p, radius);
         radius > loss && distance_squared <= (radius.max(thickness) - loss).powi(2)
     }
+
+    /// Candidate heights in a distant column, and the minimum drawing radius.
+    fn span(&self, x: i32, z: i32, bottom: i32, thickness: f64) -> Option<(i32, i32, f64)> {
+        let grow = if self.block > 0 { thickness } else { 0.0 };
+        let near = |axis: usize, at: i32| {
+            let at = f64::from(at) + 0.5;
+            at >= self.bounds.low[axis] - grow && at <= self.bounds.high[axis] + grow
+        };
+        if !near(0, x) || !near(2, z) {
+            return None;
+        }
+        // The lowest layer always remains.
+        let first = ((self.bounds.low[1] - grow).floor() as i32).max(bottom + 1);
+        let last = (self.bounds.high[1] + grow).ceil() as i32;
+        Some((first, last, grow))
+    }
 }
 
 pub struct Instance {
@@ -78,32 +98,55 @@ pub struct Instance {
     pub parts: Vec<Placed>,
     pub(super) wear: Wear,
 }
+/// 16 intervals on either side of the origin, plus the two rightmost samples.
+const GRID: usize = 34;
 /// Sample the ground once per chunk corner touched by a joint. Linear
 /// interpolation keeps shared endpoints together without tracing every stair.
 struct Ground<'a> {
     generator: &'a Generator,
     origin: [i32; 3],
-    heights: [[i16; 34]; 34],
+    heights: [[i16; GRID]; GRID],
 }
 impl Ground<'_> {
     fn height(&mut self, dx: f64, dz: f64) -> f64 {
+        let ([a, b], [left, right, far_left, far_right]) = Self::corners(dx, dz, |i, j| {
+            Self::cached(&mut self.heights[i][j], || {
+                let sx = self.origin[0] + (i as i32 - 16) * 16;
+                let sz = self.origin[2] + (j as i32 - 16) * 16;
+                (self.generator.column(sx, sz).height + 1) as i16
+            })
+        });
+        let row = |l, r| l * (1.0 - a) + r * a;
+        row(left, right) * (1.0 - b) + row(far_left, far_right) * b
+    }
+
+    fn cached(height: &mut i16, sample: impl FnOnce() -> i16) -> f64 {
+        if *height == i16::MIN {
+            *height = sample();
+        }
+        f64::from(*height)
+    }
+
+    fn corners(
+        dx: f64,
+        dz: f64,
+        mut sample: impl FnMut(usize, usize) -> f64,
+    ) -> ([f64; 2], [f64; 4]) {
         let cell = |d: f64| {
             let u = d / 16.0 + 16.0;
             (u.floor() as usize, u.fract())
         };
         let (x, a) = cell(dx);
         let (z, b) = cell(dz);
-        let mut sample = |i: usize, j: usize| {
-            let height = &mut self.heights[i][j];
-            if *height == i16::MIN {
-                let sx = self.origin[0] + (i as i32 - 16) * 16;
-                let sz = self.origin[2] + (j as i32 - 16) * 16;
-                *height = (self.generator.column(sx, sz).height + 1) as i16;
-            }
-            f64::from(*height)
-        };
-        let mut row = |j| sample(x, j) * (1.0 - a) + sample(x + 1, j) * a;
-        row(z) * (1.0 - b) + row(z + 1) * b
+        (
+            [a, b],
+            [
+                sample(x, z),
+                sample(x + 1, z),
+                sample(x, z + 1),
+                sample(x + 1, z + 1),
+            ],
+        )
     }
 }
 
@@ -127,7 +170,7 @@ impl Instance {
         let mut ground = Ground {
             generator: g,
             origin: anchor,
-            heights: [[i16::MIN; 34]; 34],
+            heights: [[i16::MIN; GRID]; GRID],
         };
         let mut place = |[x, y, z]: [f64; 3]| {
             let (dx, dz) = ((x * cos - z * sin) * scale, (x * sin + z * cos) * scale);
@@ -331,8 +374,40 @@ impl Population {
     }
 }
 
-/// Resolve the *same* winner for the entire cell before clipping to a query.
-/// A rejected candidate outside a chunk can precede the one inside it.
+/// Resolve the same winner for the entire cell before clipping to a query.
+/// A suitable candidate outside a chunk can precede the one inside it.
+fn winner<T>(
+    search: bool,
+    draw: impl Fn(i32) -> ([i32; 2], u64),
+    near: impl Fn([i32; 2]) -> bool,
+    choose: impl Fn([i32; 2], u64) -> Option<T>,
+) -> Option<(T, u64)> {
+    let attempts = if search { 32 } else { 1 };
+    if !(0..attempts).any(|i| near(draw(i).0)) {
+        return None;
+    }
+    for i in 0..attempts {
+        let (pos, hash) = draw(i);
+        if let Some(site) = choose(pos, hash) {
+            return near(pos).then_some((site, hash));
+        }
+    }
+    None
+}
+
+fn cells(
+    low: i32,
+    high: i32,
+    margin: i32,
+    index: impl Fn(i32) -> i32,
+) -> std::ops::RangeInclusive<i32> {
+    index(low - margin)..=index(high + margin)
+}
+
+fn near([x, z]: [i32; 2], min: [i32; 2], max: [i32; 2], m: i32) -> bool {
+    x + m >= min[0] && x - m <= max[0] && z + m >= min[1] && z - m <= max[1]
+}
+
 fn anchors<'a>(
     g: &'a Generator,
     min: [i32; 2],
@@ -341,25 +416,18 @@ fn anchors<'a>(
     mut visit: impl FnMut(&'a Structure, Site, u64),
 ) {
     for p in &g.populations {
-        let s = p.spacing;
+        let index = |at: i32| at.div_euclid(p.spacing);
         let m = if include_parts { p.reach } else { 0 };
-        let near = |[x, z]: [i32; 2]| {
-            x + m >= min[0] && x - m <= max[0] && z + m >= min[1] && z - m <= max[1]
-        };
-        for gz in (min[1] - m).div_euclid(s)..=(max[1] + m).div_euclid(s) {
-            for gx in (min[0] - m).div_euclid(s)..=(max[0] + m).div_euclid(s) {
-                let attempts = if p.search { 32 } else { 1 };
-                let draws = (0..attempts).map(|i| p.candidate(g.seed, gx, gz, i));
-                if !draws.clone().any(|(pos, _)| near(pos)) {
-                    continue;
-                }
-                for (pos, hash) in draws {
-                    if let Some((structure, site)) = p.choose(g, pos, hash) {
-                        if near(pos) {
-                            visit(structure, site, hash);
-                        }
-                        break;
-                    }
+        for gz in cells(min[1], max[1], m, index) {
+            for gx in cells(min[0], max[0], m, index) {
+                let found = winner(
+                    p.search,
+                    |i| p.candidate(g.seed, gx, gz, i),
+                    |pos| near(pos, min, max, m),
+                    |pos, hash| p.choose(g, pos, hash),
+                );
+                if let Some(((structure, site), hash)) = found {
+                    visit(structure, site, hash);
                 }
             }
         }
@@ -393,6 +461,11 @@ pub fn block(instances: &[Instance], p: [i32; 3]) -> u16 {
         .unwrap_or(0)
 }
 
+/// A cell's farthest column is half a diagonal from its sample.
+fn minimum_radius(cell: i32) -> f64 {
+    f64::from(cell) * std::f64::consts::FRAC_1_SQRT_2
+}
+
 /// Lays the structures over the blocks at `x` and `z`. Parts thinner than a cell are
 /// widened, so they do not break up into separate pieces. `own` is scratch space.
 pub fn add_column(
@@ -402,23 +475,14 @@ pub fn add_column(
     own: &mut Runs,
     blocks: &mut Runs,
 ) {
-    // A cell's farthest column is half a diagonal from its sample.
-    let thickness = f64::from(cell) * std::f64::consts::FRAC_1_SQRT_2;
+    let thickness = minimum_radius(cell);
     // Later instances never replace earlier ones.
     for instance in instances.iter().rev() {
         own.clear_like(blocks);
         for part in &instance.parts {
-            let grow = if part.block > 0 { thickness } else { 0.0 };
-            let near = |axis: usize, at: i32| {
-                let at = f64::from(at) + 0.5;
-                at >= part.bounds.low[axis] - grow && at <= part.bounds.high[axis] + grow
-            };
-            if !near(0, x) || !near(2, z) {
+            let Some((first, last, grow)) = part.span(x, z, blocks.low(), thickness) else {
                 continue;
-            }
-            // The lowest layer always remains.
-            let first = ((part.bounds.low[1] - grow).floor() as i32).max(blocks.low() + 1);
-            let last = (part.bounds.high[1] + grow).ceil() as i32;
+            };
             own.change(first, last, |y, id| {
                 if part.reaches([x, y, z], grow, instance.wear) {
                     part.block
@@ -471,4 +535,24 @@ pub fn chunk(instances: &[Instance], origin: [i32; 3]) -> Option<Vec<u16>> {
         }
     }
     blocks
+}
+
+#[test]
+fn a_joint_has_one_height_at_the_limit_of_the_ground_grid() {
+    let generator = Generator::new(2026, super::Settings::default()).unwrap();
+    let mut ground = Ground {
+        generator: &generator,
+        origin: [-59, 0, 13],
+        heights: [[i16::MIN; GRID]; GRID],
+    };
+    for (x, z) in [(256, 0), (-256, 0), (0, 256), (0, -256)] {
+        let expected = generator.column(x - 59, z + 13).height + 1;
+        assert_eq!(
+            ground.height(f64::from(x), f64::from(z)),
+            f64::from(expected)
+        );
+    }
+    let joint = ground.height(-3.25, 47.125);
+    ground.height(15.25, 51.0);
+    assert_eq!(ground.height(-3.25, 47.125).to_bits(), joint.to_bits());
 }
