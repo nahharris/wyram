@@ -149,8 +149,6 @@ const NONE: Box = Box {
     most: 0.0,
 };
 struct Ghost {
-    /// First lookup in the single column compared by the plain chunk check.
-    bed: Cell<Option<(i32, i32, u16)>>,
     /// One for each carver.
     boxes: Cell<[Box; 4]>,
     seed: Cell<u64>,
@@ -171,7 +169,6 @@ struct Ghost {
 }
 unsafe impl Sync for Ghost {}
 static GHOST: Ghost = Ghost {
-    bed: Cell::new(None),
     boxes: Cell::new([NONE; 4]),
     seed: Cell::new(0),
     chunk: Cell::new([[0; 3]; 2]),
@@ -601,36 +598,48 @@ fn a_plain_fill_cannot_erase_an_interior_bed() {
     std::mem::forget(g);
 }
 
-/// Only the interval law proved by rock_at_world_height_uses_the_last_declared_bed.
-/// The first lookup can give any non-air rock up to any inclusive end. The
-/// next lookup in this same column may disagree anywhere outside that interval.
-fn known_bed<'a>(_: &Layers<'a>, y: i32) -> (u16, i32)
-where
-    'a: 'a,
-{
-    if let Some((start, end, id)) = GHOST.bed.get()
-        && start <= y
-        && y <= end
-    {
-        return (id, end);
+/// Compare the real fill and full lookup in any column, including chunks
+/// that cross the roof of the underworld. Carvers and decorations come later.
+#[kani::proof]
+#[kani::unwind(8)]
+fn plain_rock_agrees_with_every_layer() {
+    let mut g = any_generator(vec![]);
+    let (min, max, p) = any_place(&g);
+    let column = any_column(&g);
+    let (bands, n) = bands::ordered::<6>();
+    let mut table = Vec::from(bands);
+    table.truncate(n);
+    g.settings.biomes[column.land].bands = table;
+    if let Some((Filling::Rock(id), _)) = plain::part(&g, [min[1], max[1]], &column) {
+        let layers = g.layers(&column);
+        kani::cover!(
+            n == 6
+                && min[1] > layers.roof
+                && max[1] <= layers.rock_top()
+                && id != layers.ground.rock,
+            "a whole bed"
+        );
+        kani::cover!(
+            min[1] <= layers.roof && layers.roof < max[1] && n > 0,
+            "a bed continues across the roof"
+        );
+        assert!(
+            g.layer(p[1], &column).is_some_and(|(block, _)| block == id),
+            "a place in a plain chunk holds another block"
+        );
     }
-    let (id, end): (u16, i32) = kani::any();
-    kani::assume(id > 0 && end >= y);
-    GHOST.bed.set(Some((y, end, id)));
-    (id, end)
+    std::mem::forget((g, column));
 }
 
 /// Every place in a plain chunk holds its block, whichever column it is in.
 #[kani::proof]
 #[kani::unwind(26)]
-#[kani::stub(Layers::bed, known_bed)]
 #[kani::stub(plain::may_carve, known_carving)]
 #[kani::stub(Generator::carved, known_carved)]
 #[kani::stub(features::Instance::sampled_block, any_feature_block)]
 #[kani::stub(structures::Instance::touches, known_touch)]
 fn a_plain_chunk_holds_one_block_everywhere() {
     let g = any_generator(vec![]);
-    GHOST.bed.set(None);
     let (min, max, p) = any_place(&g);
     let feature = any_feature();
     GHOST.structure_touches.set(kani::any());
@@ -653,12 +662,6 @@ fn a_plain_chunk_holds_one_block_everywhere() {
         kani::cover!(id > 0 && p[1] > column.height, "water or an island");
         kani::cover!(id > 0 && p[1] < column.height, "rock");
         let deep = column.underworld.is_some_and(|(roof, _)| p[1] <= roof);
-        kani::cover!(
-            !deep
-                && GHOST.bed.get() == Some((min[1], max[1], id))
-                && id != g.settings.biomes[column.land].rock,
-            "a whole bed"
-        );
         kani::cover!(deep, "rock of the underworld");
         kani::cover!(
             area.features[0].in_water() && Some(id) == column.sea,

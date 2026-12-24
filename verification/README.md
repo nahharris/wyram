@@ -156,11 +156,12 @@ know about everything at once:
 - For banded rock, `rock_at_world_height_uses_the_last_declared_bed` compares
   the binary search with a scan of up to 32 ordered starts. A bed ends just
   below the next declaration, even if it repeats the material. Without a
-  following declaration the world ceiling is the end. The plain chunk check
-  uses only the consequence that the same column keeps that nonzero block
-  from the queried height through the reported end, within the world.
-  `a_plain_fill_cannot_erase_an_interior_bed` also calls the real lookup
-  through `plain::part` with two starts, including a one-block bed.
+  following declaration the world ceiling is the end.
+  `plain_rock_agrees_with_every_layer` compares the real plain fill with
+  the full lookup for any place in a chunk and up to six ordered starts.
+  This includes chunks crossing the roof of the underworld.
+  `a_plain_fill_cannot_erase_an_interior_bed` exercises a one-block bed
+  between equal ends and a whole bed that fills a chunk.
 - `no_cave_is_missed` and `no_rift_is_missed` cover the two kinds of carvers. If
   one cannot reach a box, it opens no place in it. `no_carver_is_forgotten`
   shows that all of up to four carvers are asked.
