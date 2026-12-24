@@ -4,6 +4,8 @@ This plan tracks the reusable character foundation. The [game design roadmap](ga
 
 [Roadmap #9](https://github.com/nahharris/wyram/issues/9) tracks richer voxel movement and character presentation. Each slice ships from an isolated worktree through a PR to `main`, with `mise run check`, `mise run test` and Windows CI. Existing work in another checkout must stay separate.
 
+Try movement in the [playground](playground.md): `mise run playground` opens a separate world with a course for each move.
+
 ## Feasibility and delivery order
 
 Walking, Ctrl-running and Space-jumping already exist. Their tuning was hard-coded in the native client, whose original frame-step collision checks sampled body corners. The authority slice replaces that solver with fixed-step Elixir state and packed swept-AABB queries. The posture slice adds variable character bodies. Fluid semantics remain future work. Editable original rigs now render both the player and a second character through a shared pipeline. A continuous jump apex of 1.225 blocks does not establish that the existing collision solver reliably clears a one-block obstacle.

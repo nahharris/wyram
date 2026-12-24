@@ -23,9 +23,17 @@ defmodule Wyram.Engine.World do
 
   def surface_definitions(definitions) do
     case generation() do
+      %{spawn: spawn} -> spawn_around(spawn, definitions)
       %{resource: nil} -> definitions
       %{resource: resource} -> place_definitions(resource, definitions)
     end
+  end
+
+  defp spawn_around({x, y, z}, definitions) do
+    Enum.map(definitions, fn definition ->
+      {dx, _, dz} = definition.position
+      %{definition | position: {x + dx, y + 0.05, z + dz}}
+    end)
   end
 
   defp place_definitions(resource, definitions) do

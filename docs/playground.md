@@ -1,0 +1,83 @@
+# Playground
+
+The playground is a flat world with a course for each move. Use it to try a movement change in seconds.
+
+```powershell
+mise run playground
+```
+
+The ground is at Y=0, so the Y in the corner of the screen is your height above it. Courses stand side by side, from left to right. Each one starts on the near side and runs away from you.
+
+| Course | What it holds |
+| --- | --- |
+| `jump_gaps` | Trenches 2, 3, 4, 5, 6 and 7 blocks wide. A step in the corner leads back out. |
+| `walls` | Walls 1, 2, 3, 4 and 5 blocks high. Each row of blocks has its own look. |
+| `low_tunnels` | Tunnels one block high: a short one, a long one and one with two corners. |
+| `track` | A straight running track of 120 blocks, with a line every 10 blocks. |
+| `platforms` | A stair with wooden platforms at 3, 6, 9, 12, 18 and 24 blocks. Step off the right side to fall. |
+
+## Options
+
+Start at a course:
+
+```powershell
+mise run playground -- -Course walls
+```
+
+Restore the original playground. This deletes your edits in it:
+
+```powershell
+mise run playground -- -Reset
+```
+
+Add `-Profile perf` for an optimized client. The options can be combined.
+
+The playground keeps your edits between runs. When its courses have changed since it was built, the command says so in the terminal and opens it as it was. Use `-Reset` to get the new courses.
+
+## Where it lives
+
+The playground has its own data directory, `playground`, inside the normal game data directory. It has its own world, plugins and client settings. Normal worlds, saves and installed plugins are never opened or changed. The first run copies your client settings.
+
+It is a development tool, so the packaged game does not include it.
+
+## Add a course
+
+1. Write a module with a `course/0` function in `apps/wyram_engine/playground/courses/`.
+2. Add it to the end of `@courses` in `apps/wyram_engine/playground/playground.ex`. Courses before it keep their place.
+3. Add a row to the table above.
+
+A course is plain data in its own coordinates:
+
+```elixir
+defmodule Wyram.Playground.Courses.Pit do
+  @moduledoc "A pit with a wooden floor."
+  alias Wyram.Playground.Course
+
+  def course do
+    %Course{
+      id: "pit",
+      starts: [{"edge", {2.5, 0.0, 3.5}}],
+      boxes: [
+        {0..4, -4..-1, -5..-1, :air},
+        {0..4, -5..-5, -5..-1, "wyram:wood"}
+      ]
+    }
+  end
+end
+```
+
+- The top of the ground is `y = 0`. The character looks along `-Z`, and `X` runs to its right.
+- A box is three ranges of cells and a block name. `:air` digs into the ground. The last box wins where boxes overlap.
+- A start is a name and a feet position. Play begins at the first one. The starts must be free places to stand; a test checks this for every course.
+- Keep courses between Y=-64 and Y=127.
+
+Tests use the same course as terrain:
+
+```elixir
+course = Wyram.Playground.course("walls")
+chunks = Wyram.Playground.Course.terrain(course)
+collision = &Wyram.Engine.Native.sweep_bodies(chunks, &1)
+body = State.new(profile, Wyram.Playground.Course.start(course, 3))
+```
+
+By default every block in these chunks is a solid block with the handle 1. Give `terrain/2` a function from a block name to a handle when blocks must differ, for example for liquids or slippery ground.
