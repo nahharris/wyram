@@ -29,7 +29,7 @@ defmodule Wyram.Character.FlightTest do
     body = %{State.new(%{Definition.player() | position: {0.5, 0.0, 0.5}}) | grounded: true}
     ordinary = step(body, %{Input.idle() | jump: true, flight_request: 1})
     assert ordinary.mode == :walk
-    assert ordinary.transition == :jump_start
+    assert ordinary.transition == :takeoff
     enabled = %{flyer({0.5, 0.0, 0.5}) | grounded: true}
     jumping = step(enabled, %{Input.idle() | jump: true})
     assert jumping.mode == :walk

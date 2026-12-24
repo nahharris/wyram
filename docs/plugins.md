@@ -176,7 +176,7 @@ These are the built-in abilities:
 | Ability | What it does | Settings and defaults |
 | --- | --- | --- |
 | `Wyram.Ability.Walk` | Walking, running and steering in the air | `walk_speed` 5.0, `run_speed` 9.0, `landing_duration` 0.08, and the [settings for momentum](#momentum) |
-| `Wyram.Ability.Jump` | A jump from the ground | `speed` 9.4 at takeoff, `delay` 0.04 before it |
+| `Wyram.Ability.Jump` | A jump from the ground, and a lower hop for a short press | `height` 1.6 of a full jump, `hop` 0.7 as a part of that height, `late` 0.1 after leaving an edge, `early` 0.1 before landing |
 | `Wyram.Ability.Sneak` | Moving crouched. Needs the posture `:crouch` | `speed` 2.0 |
 | `Wyram.Ability.Crawl` | Moving flat on the ground. Needs the posture `:prone` | `speed` 0.65 |
 | `Wyram.Ability.Slide` | A crouched slide out of a run or a landing | `entry_speed` 6.0 to start one, `friction` 6.0, `exit_speed` 2.0 where it ends |
@@ -331,7 +331,7 @@ defcharacter Gecko do
     poses: %{cling: TestCreature.Poses.Cling},
     abilities: [
       %TestCreature.Cling{},
-      %Wyram.Ability.Jump{speed: 11.0},
+      %Wyram.Ability.Jump{height: 1.7},
       %Wyram.Ability.Walk{}
     ]
   }
@@ -493,7 +493,7 @@ Select the active game with `WYRAM_GAME_PLUGIN` (or the engine's `game:` startup
 
 Game configurations allow at most 16 models and 16 character instances; each model has at most 32 bones and 64 cuboids. Definitions bind unique character IDs to a model and to a body with at most 16 abilities, with one `player`. Ordered bone parents, semantic roles, pivots, cuboids, and attachments remain reusable through the public character API. See `plugins/wyram/lib/models/dwarf_builder.ex` for the original editable dwarf rigs.
 
-Flight is the `Wyram.Ability.Fly` ability, 12 blocks/s with an acceleration of 40 blocks/s^2 by default. Wyram gives it to the player and leaves the companion grounded. Native input detects two separate Space presses within 300 ms and sends a monotonic `flight_request` counter, retained when controls are released so pose coalescing cannot lose the gesture. The shared Elixir owner consumes each request once within the current teleport epoch and approves flight only for creatures with the ability. Space rises, Left Shift descends, and the combined direction is normalized to the configured speed. Flight uses the normal batched voxel collision sweeps; downward contact or a stationary foot support probe restores walking. Walls and ceilings keep the character flying. Flight goes on while controls are released or terrain is missing. Teleports reset flight and the request counter.
+Flight is the `Wyram.Ability.Fly` ability, 12 blocks/s with an acceleration of 40 blocks/s^2 by default. Wyram gives it to the player and leaves the companion grounded. V switches it on and off. The client counts the presses in `flight_request` and sends the count with every packet, also when controls are released, so a short press can't get lost. The shared Elixir owner uses each request once within the current teleport epoch and approves flight only for creatures with the ability. Switching it off in the air keeps the speed and lets the character fall. Presses of Space are counted the same way in `jump_request`; abilities only need `input.jump`, which is true for at least one step after every press. Space rises, Left Shift descends, and the combined direction is normalized to the configured speed. Flight uses the normal batched voxel collision sweeps; downward contact or a stationary foot support probe restores walking. Walls and ceilings keep the character flying. Flight goes on while controls are released or terrain is missing. Teleports reset flight and the request counter.
 
 The engine sends models and poses in a client initialization batch and character snapshots carry model IDs and approved movement state. Native animation retargets semantic roles. Character physics remains independent of presentation, and no game plugin imports engine internals.
 

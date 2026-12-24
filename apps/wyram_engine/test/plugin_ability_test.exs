@@ -53,8 +53,9 @@ defmodule Wyram.Engine.PluginAbilityTest do
       assert %{kind: :cling} = State.snapshot(hd(crossing)).action
       assert elem(hd(crossing).position, 0) < 2.0
       assert Enum.all?(crossing, &(&1.mode == :cling))
-      # The body is 0.6 blocks tall and hangs from the roof at 2.0.
-      heights = crossing |> tl() |> Enum.map(&elem(&1.position, 1))
+      # The body is 0.6 blocks tall and hangs from the roof at 2.0. It takes hold up to 0.1 blocks
+      # below and pulls itself up in at most five steps.
+      heights = crossing |> Enum.drop(5) |> Enum.map(&elem(&1.position, 1))
       assert {low, high} = Enum.min_max(heights)
       assert_in_delta low, 1.4, 1.0e-6
       assert_in_delta high, 1.4, 1.0e-6

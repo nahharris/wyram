@@ -87,8 +87,8 @@ defmodule Wyram.Engine.CharacterRollTest do
     assert {:ok, _} = Jason.encode(State.snapshot(active))
     jumped = step(active, %{Input.idle() | jump: true}, collision)
     assert jumped.action == nil
-    assert jumped.transition == :jump_start
-    assert elem(step(jumped, %{Input.idle() | jump: true}, collision).velocity, 1) > 0
+    assert jumped.transition == :takeoff
+    assert elem(jumped.velocity, 1) > 0
     cancelled = step(active, %{Input.idle() | cancel_actions: true}, collision)
     assert cancelled.action == nil
     disabled = initial(without: [Roll])

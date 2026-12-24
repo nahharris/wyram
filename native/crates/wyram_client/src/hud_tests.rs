@@ -178,7 +178,7 @@ fn the_controls_name_every_key_and_mouse_button() {
         "Left Shift: Sneak",
         "C: Crawl",
         "Q: Roll",
-        "Space twice: Fly",
+        "V: Fly",
         "Left click: Break block",
         "Right click: Place block",
         "E: Inventory",

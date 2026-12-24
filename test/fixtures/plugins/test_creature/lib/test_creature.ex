@@ -136,7 +136,7 @@ defmodule TestCreature.Characters do
       poses: %{cling: TestCreature.Poses.Cling},
       abilities: [
         %TestCreature.Cling{},
-        %Wyram.Ability.Jump{speed: 11.0},
+        %Wyram.Ability.Jump{height: 1.7},
         %Wyram.Ability.Walk{}
       ]
     }
@@ -148,7 +148,7 @@ defmodule TestCreature.Characters do
       body: %Wyram.Character.Body{radius: 0.3, postures: %{stand: {0.6, 0.45}}},
       abilities: [
         %TestCreature.Cling{speed: 4.0, at_edge: :let_go},
-        %Wyram.Ability.Jump{speed: 11.0},
+        %Wyram.Ability.Jump{height: 1.7},
         %Wyram.Ability.Walk{}
       ]
     }

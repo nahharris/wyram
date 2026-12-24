@@ -45,5 +45,7 @@ true = landed.mode == :walk
 true = landed.grounded
 true = abs(elem(landed.position, 1) - floor_y) < 0.001
 true = step.(landed, request).mode == :walk
-true = step.(landed, %{request | flight_request: 2}).mode == :fly
-IO.puts("Packaged player flight, packed collision landing and consumed gesture smoke passed")
+again = step.(landed, %{request | flight_request: 2})
+true = again.mode == :fly
+true = step.(again, %{request | flight_request: 3}).mode == :walk
+IO.puts("Packaged player flight, packed collision landing and flight request smoke passed")

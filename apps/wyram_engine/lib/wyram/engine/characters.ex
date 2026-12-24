@@ -39,6 +39,7 @@ defmodule Wyram.Engine.Characters do
     state = %{
       bodies: bodies,
       input: Input.idle(),
+      seen: Input.unseen(),
       received_at: 0,
       active: false,
       collision: Keyword.get(options, :collision, &Collision.sweep/1),
@@ -74,7 +75,9 @@ defmodule Wyram.Engine.Characters do
   def handle_cast(:connect, state), do: {:noreply, notify(%{state | active: true})}
 
   def handle_cast(:disconnect, state),
-    do: {:noreply, %{state | active: false, input: Input.idle(), notified: false}}
+    do:
+      {:noreply,
+       %{state | active: false, input: Input.idle(), seen: Input.unseen(), notified: false}}
 
   def handle_cast(:acknowledge, state), do: {:noreply, %{state | notified: false}}
 
@@ -108,7 +111,8 @@ defmodule Wyram.Engine.Characters do
 
       next = State.teleport(body, position, {yaw / 1, pitch / 1}, epoch)
       idle = %{Input.idle() | epoch: next.epoch, yaw: next.yaw, pitch: next.pitch}
-      state = %{state | bodies: Map.put(state.bodies, "player", next), input: idle}
+      bodies = Map.put(state.bodies, "player", next)
+      state = %{state | bodies: bodies, input: idle, seen: Input.unseen()}
       {:reply, :ok, notify(state)}
     else
       _ -> {:reply, {:error, :blocked_destination}, state}
@@ -130,6 +134,7 @@ defmodule Wyram.Engine.Characters do
     stale = System.monotonic_time(:millisecond) - state.received_at > 250
 
     input = if stale, do: Input.release(state.input), else: state.input
+    {input, seen} = Input.press(input, state.seen)
 
     entries =
       Enum.map(state.bodies, fn {id, body} ->
@@ -146,7 +151,7 @@ defmodule Wyram.Engine.Characters do
           Map.new(state.bodies, fn {id, body} -> {id, State.freeze(body)} end)
       end
 
-    notify(%{state | bodies: bodies})
+    notify(%{state | bodies: bodies, seen: seen})
   end
 
   defp notify(state) do

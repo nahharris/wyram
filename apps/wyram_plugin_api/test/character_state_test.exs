@@ -59,13 +59,11 @@ defmodule Wyram.Character.StateTest do
   test "jump is edge-triggered only while grounded and ceiling hits cancel ascent" do
     state = %{State.new(%{Definition.player() | position: {0.5, 0.0, 0.5}}) | grounded: true}
     input = %{Input.idle() | jump: true}
-    waiting = step(state, input, &ground/1)
-    assert waiting.grounded
-    assert waiting.transition == :jump_start
-    jumping = step(waiting, input, &ground/1)
+    jumping = step(state, input, &ground/1)
+    assert jumping.transition == :takeoff
     assert elem(jumping.velocity, 1) > 0
     assert elem(jumping.position, 1) > 0
-    hit = step(waiting, input, &roof/1)
+    hit = step(state, input, &roof/1)
     assert elem(hit.velocity, 1) == 0.0
     held = step(%{hit | grounded: true}, input, &free/1)
     assert elem(held.velocity, 1) < 0

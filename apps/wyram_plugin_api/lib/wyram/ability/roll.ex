@@ -40,9 +40,7 @@ defmodule Wyram.Ability.Roll do
   defp interrupted?(input),
     do: input.cancel_actions or input.jump or input.crawling or input.climbing
 
-  # A jump that already winds up goes first.
-  defp ready?(%{action: action, state: state, creature: creature}),
-    do: action == nil and state.cooldown <= 0 and creature.transition != :jump_start
+  defp ready?(%{action: action, state: state}), do: action == nil and state.cooldown <= 0
 
   defp enter(%{input: %{yaw: yaw}, settings: settings, creature: creature} = turn) do
     {forward, right, name} = local_direction(turn.input)
