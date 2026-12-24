@@ -177,22 +177,24 @@ defmodule Wyram.Ability.Hang do
   defp landing(%{state: %{edge: edge}, creature: %{radius: radius}} = turn),
     do: Edge.place(edge, {edge.face + min(radius, 0.5), Edge.side(edge, turn)}, edge.top)
 
-  defp wanted(%{creature: %{grounded: false} = creature, input: input} = turn) do
-    {_, up, _} = creature.velocity
-
-    if not (input.sneaking or input.crawling or input.cancel_actions) and
-         up >= -turn.settings.catch_speed do
-      cond do
-        afloat?(turn) -> if turn.free, do: ashore(turn)
-        turn.action == nil -> Edge.toward(input) || ahead(input)
-        true -> nil
-      end
+  # The direction in which the hands reach for an edge.
+  defp wanted(turn) do
+    cond do
+      not reaches?(turn) -> nil
+      afloat?(turn) -> ashore(turn)
+      turn.action == nil -> Edge.toward(turn.input) || ahead(turn.input)
+      true -> nil
     end
   end
 
-  defp wanted(_), do: nil
+  defp reaches?(%{creature: %{grounded: grounded, velocity: {_, up, _}}, input: input} = turn) do
+    lets_go = input.sneaking or input.crawling or input.cancel_actions
+    not grounded and not lets_go and up >= -turn.settings.catch_speed
+  end
 
   # A swimmer climbs out only with its head above the surface, where it looks and a wall stops it.
+  defp ashore(%{free: false}), do: nil
+
   defp ashore(%{input: input, contact: %{immersion: %{part: part}} = contact}) do
     into = Edge.toward(input)
     if part < 1.0 and into != nil and not away?(into, input) and stopped?(into, contact), do: into
