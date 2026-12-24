@@ -7,7 +7,8 @@ defmodule Wyram.Engine.CharacterArrivalTest do
 
   # The abilities below use only the public contract, as a plugin would.
 
-  # Never leaves a ledge while crouched.
+  # Never leaves a ledge while crouched. It refuses only a step from ground to no ground, so it
+  # falls when its ground disappears.
   defmodule Careful do
     use Wyram.Ability
 
@@ -17,17 +18,32 @@ defmodule Wyram.Engine.CharacterArrivalTest do
     @impl true
     def arrival_queries(turn) do
       if careful?(turn),
-        do: %{floor: Query.support(turn, from: turn.arrival.position)},
+        do: %{here: Query.support(turn), there: Query.support(turn, from: turn.arrival.position)},
         else: %{}
     end
 
     @impl true
     def arrive(turn) do
-      if careful?(turn) and not turn.answers.floor.grounded, do: Turn.stay(turn), else: turn
+      if careful?(turn) and turn.answers.here.grounded and not turn.answers.there.grounded,
+        do: Turn.stay(turn),
+        else: turn
     end
 
     defp careful?(%{creature: creature}),
       do: creature.posture == :crouch and creature.grounded and elem(creature.velocity, 1) <= 0
+  end
+
+  # Refuses every place without ground as long as it stands, also when it has lost its own ground.
+  defmodule Timid do
+    use Wyram.Ability
+
+    @impl true
+    def arrival_queries(turn), do: %{floor: Query.support(turn, from: turn.arrival.position)}
+
+    @impl true
+    def arrive(%{creature: creature, answers: answers} = turn) do
+      if creature.grounded and not answers.floor.grounded, do: Turn.stay(turn), else: turn
+    end
   end
 
   # A rope that never gets longer than its length. A wall may already decide some axes, so the
@@ -225,6 +241,20 @@ defmodule Wyram.Engine.CharacterArrivalTest do
       assert elem(advance(careful, upright, platform, 100).position, 1) < -1.0
     end
 
+    test "falls when the ground below it disappears" do
+      sneak = %{Input.idle() | right: 1.0, sneaking: true}
+
+      for guard <- [%Careful{}, %Timid{}] do
+        held = advance(creature([guard, %Walk{}]), sneak, ledge(), 100)
+        assert held.grounded
+        assert elem(held.position, 0) > 1.2
+
+        steps = trace(held, %{Input.idle() | sneaking: true}, terrain(fn _ -> false end), 20)
+        refute hd(steps).grounded, inspect(guard)
+        assert elem(List.last(steps).position, 1) < -1.0, inspect(guard)
+      end
+    end
+
     test "can keep a rope from getting longer, in the open and against a wall" do
       fall = %{creature([%Rope{}]) | position: {4.5, 8.0, 0.5}, grounded: false}
 
@@ -313,6 +343,11 @@ defmodule Wyram.Engine.CharacterArrivalTest do
       assert stayed.velocity == {0.0, 0.0, 0.0}
       assert stayed.grounded
       assert looks() == 3
+
+      # Staying doesn't make ground.
+      hanging = advance(restless, Input.idle(), terrain(fn _ -> false end))
+      assert hanging.position == {0.5, 0.0, 0.5}
+      refute hanging.grounded
     end
 
     test "a correction that every ability must accept can't push one off its ledge" do
@@ -410,7 +445,7 @@ defmodule Wyram.Engine.CharacterArrivalTest do
 
     entries = walkers ++ for id <- 1..5, do: {{:careful, id}, careful, crouched}
     assert {:ok, _} = Step.advance(entries, counted)
-    assert batches() == [15, 5]
+    assert batches() == [15, 10]
   end
 
   test "an ability that fails there changes nothing, and the others keep moving" do

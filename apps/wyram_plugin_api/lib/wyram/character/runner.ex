@@ -7,6 +7,7 @@ defmodule Wyram.Character.Runner do
   alias Wyram.Character.{Action, Body, Contact, Input, Motion, Plain, Query, State, Turn}
   @dt State.tick_ms() / 1000
   @still {0.0, 0.0, 0.0}
+  @below {0.0, -0.05, 0.0}
   @turn_size map_size(Turn.__struct__())
 
   # An ability of a living creature. `calls` holds the callbacks it has, `failed` lasts until the
@@ -201,11 +202,22 @@ defmodule Wyram.Character.Runner do
   defp destination?(destination),
     do: destination in [nil, :stay] or Plain.vector?(destination)
 
-  # The creature at rest where it came from, and the contact for that. Whoever stood there before
-  # still stands.
+  # The creature at rest where it came from, and the sweep that finds out what is below it there.
   def stay(creature) do
     {%{creature | velocity: @still},
-     %Contact{position: creature.position, grounded: creature.grounded, impact: @still}}
+     {creature.position, @below, creature.radius, creature.height}}
+  end
+
+  # The contact of a creature that stayed. It still stands if it stood before and has ground.
+  def stayed(creature, result) do
+    below = Contact.new(result, @below)
+
+    %Contact{
+      position: creature.position,
+      grounded: creature.grounded and below.grounded,
+      impact: @still,
+      unavailable: below.unavailable
+    }
   end
 
   # The engine has decided the position. Abilities can change the velocity that is left, not where
