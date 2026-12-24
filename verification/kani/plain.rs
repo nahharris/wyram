@@ -446,6 +446,7 @@ fn any_instance(feature: &Feature, sea_level: i32) -> features::Instance<'_> {
         feature,
         realm: any_realm(),
         sea_level,
+        water: None,
     }
 }
 

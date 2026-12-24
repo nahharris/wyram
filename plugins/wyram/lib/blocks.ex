@@ -8,5 +8,6 @@ defmodule Wyram.Blocks do
   include Wyram.Blocks.Remains
   include Wyram.Blocks.Wooden
   include Wyram.Blocks.Liquids
+  include Wyram.Blocks.Skies
   include Wyram.Blocks.CrystalDark
 end
