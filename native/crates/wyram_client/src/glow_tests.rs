@@ -142,6 +142,40 @@ fn the_eye_enters_glowing_liquid_at_its_flow_height() {
 }
 
 #[test]
+fn external_cameras_can_cross_flowing_water_while_the_character_stays_dry() {
+    use crate::camera::Camera;
+
+    let mut world = VoxelWorld::default();
+    let flow = RenderDescriptor {
+        liquid: WATER,
+        opacity: 180,
+        height: 0.5,
+        ..Default::default()
+    };
+    let id = 4;
+    world.set_descriptors(HashMap::from([(id.to_string(), flow)]), vec![id]);
+    world.receive_packed(HOME, 1, data(|at| if at.y == 3 { id } else { 0 }));
+    let mut glow = Glow::new();
+    glow.set_kinds(Kinds::new(
+        &HashMap::from([(id, [30, 112, 152])]),
+        &world.descriptors(),
+    ));
+    let eye = Vec3::new(8., 3.75, 8.);
+    let wet = |camera: &Camera, pitch| {
+        let view = camera.view(eye, Vec3::new(0., pitch, 1.).normalize(), &world, 0.28);
+        glow.liquid_at(&world, view.position).is_some()
+    };
+    let mut camera = Camera::default();
+    assert!(!wet(&camera, 0.2));
+    camera.cycle();
+    assert!(wet(&camera, 0.2));
+    assert!(!wet(&camera, 0.0));
+    camera.cycle();
+    assert!(wet(&camera, -0.2));
+    assert!(!wet(&camera, 0.0));
+}
+
+#[test]
 fn the_eye_is_only_in_water_below_its_surface() {
     let mut world = VoxelWorld::default();
     world.receive_packed(HOME, 1, data(|at| if at.y < 4 { WATER } else { 0 }));
