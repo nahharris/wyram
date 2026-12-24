@@ -5,13 +5,12 @@ defmodule Wyram.Engine.WorldSave do
   A world keeps the seed and complete generator settings it was created with, so
   content updates change new worlds without touching terrain around existing edits.
   A world this version cannot open is never modified: play continues in the next
-  free name (`default`, `default-2`, ...).
+  free name (`default`, `default-2`, ...), and `notices/1` tells the player why.
   """
   require Logger
   alias Wyram.Engine.{RegionSave, WorldGenerator}
 
   @format 3
-  @region_side 4
   @max_names 100
   @max_seed 18_446_744_073_709_551_615
 
@@ -21,7 +20,12 @@ defmodule Wyram.Engine.WorldSave do
           blocks: %{String.t() => pos_integer()},
           generator: WorldGenerator.description()
         }
-  @type world :: %{name: String.t(), directory: Path.t(), metadata: metadata() | nil}
+  @type world :: %{
+          name: String.t(),
+          directory: Path.t(),
+          metadata: metadata() | nil,
+          refused: [{String.t(), reason :: String.t()}]
+        }
 
   @doc "Seed for a new world: the game's own for `default`, otherwise derived from the name."
   @spec default_seed(String.t(), non_neg_integer()) :: non_neg_integer()
@@ -54,29 +58,30 @@ defmodule Wyram.Engine.WorldSave do
           {:ok, map(), world()} | {:error, term()}
   def select(root, name, build) do
     if Regex.match?(~r/\A[A-Za-z0-9_-]{1,64}\z/, name) do
-      with :ok <- import_single_file(root, name, build), do: select(root, name, build, 1)
+      select(root, name, build, 1, single_file(root, name))
     else
       {:error, {:invalid_world_name, name}}
     end
   end
 
-  defp select(_root, name, _build, attempt) when attempt > @max_names,
+  defp select(_root, name, _build, attempt, _refused) when attempt > @max_names,
     do: {:error, {:no_usable_world, name}}
 
-  defp select(root, base, build, attempt) do
+  defp select(root, base, build, attempt, refused) do
     name = if attempt == 1, do: base, else: "#{base}-#{attempt}"
     directory = Path.join(root, name)
 
     case open(directory, build) do
       {:ok, registry, metadata} ->
-        {:ok, registry, %{name: name, directory: directory, metadata: metadata}}
+        world = %{name: name, directory: directory, metadata: metadata}
+        {:ok, registry, Map.put(world, :refused, Enum.reverse(refused))}
 
       {:incompatible, reason} ->
         Logger.warning(
           "World #{name} cannot be opened by this version (#{reason}). It is unchanged in #{directory}."
         )
 
-        select(root, base, build, attempt + 1)
+        select(root, base, build, attempt + 1, [{name, reason} | refused])
 
       {:error, reason} ->
         {:error, reason}
@@ -121,6 +126,15 @@ defmodule Wyram.Engine.WorldSave do
       Version.compare(active, saved) == :lt
     else
       :error -> true
+    end
+  end
+
+  @doc "Tells the player which worlds were refused before this one, and why."
+  @spec notices(world()) :: [String.t()]
+  def notices(world) do
+    for {name, reason} <- world.refused do
+      "World \"#{name}\" cannot be opened: #{reason}. " <>
+        "It is unchanged. You play in \"#{world.name}\"."
     end
   end
 
@@ -214,7 +228,7 @@ defmodule Wyram.Engine.WorldSave do
       settings = :erlang.binary_to_term(bytes, [:safe])
       {:ok, %{algorithm: algorithm, bounds: {low, high}, settings: settings}}
     else
-      {:supported, false} -> {:incompatible, "terrain generator #{algorithm} is not available"}
+      {:supported, false} -> {:incompatible, unsupported(algorithm, high - low + 1)}
       :error -> :error
     end
   rescue
@@ -223,89 +237,26 @@ defmodule Wyram.Engine.WorldSave do
 
   defp decode_generator(_), do: :error
 
+  defp unsupported("density-2", height),
+    do: "it comes from an older version and is #{height} blocks tall"
+
+  defp unsupported(algorithm, _), do: "terrain generator #{algorithm} is not available"
+
   defp valid_seed?(seed), do: is_integer(seed) and seed in 0..@max_seed
   defp metadata_path(directory), do: Path.join(directory, "world.json")
   defp time_path(directory), do: Path.join(directory, "time.json")
 
-  # Before format 3 the only world was one file, identified by a hash of its settings.
-  defp import_single_file(root, "default", build) do
+  # The first versions kept their only world in one file.
+  defp single_file(root, "default") do
     path = Path.join(root, "world.json")
-    directory = Path.join(root, "default")
 
-    if File.exists?(path) and not File.exists?(metadata_path(directory)) do
-      case convert(path, directory, build) do
-        :ok ->
-          Logger.info("Imported #{path} as world default. The original file is unchanged.")
-
-        {:incompatible, reason} ->
-          Logger.warning("#{path} cannot be opened (#{reason}). It is unchanged.")
-
-        {:error, reason} ->
-          {:error, reason}
-      end
+    if File.exists?(path) and not File.exists?(metadata_path(Path.join(root, "default"))) do
+      Logger.warning("#{path} comes from an older version and cannot be opened. It is unchanged.")
+      [{"world.json", "it comes from an older version"}]
     else
-      :ok
+      []
     end
   end
 
-  defp import_single_file(_root, _name, _build), do: :ok
-
-  defp convert(path, directory, build) do
-    with {:ok, bytes} <- File.read(path),
-         {:ok, data} <- decode_single_file(bytes, path),
-         {:ok, registry} <- build_saved(data["blocks"], build),
-         :ok <- same_terrain(data["generator"], registry.worldgen),
-         :ok <- plugins_available(data["plugins"], registry.versions),
-         {:ok, chunks} <- decode_chunks(data["chunks"], path),
-         :ok <- write_regions(directory, chunks) do
-      # Metadata goes last: until it exists, an interrupted import starts over.
-      legacy = %{registry | worldgen: WorldGenerator.legacy_settings(registry.worldgen)}
-      write(directory, new(legacy, data["seed"]))
-    end
-  end
-
-  defp decode_single_file(bytes, path) do
-    case Jason.decode(bytes) do
-      {:ok, %{"format" => 1}} ->
-        {:incompatible, "it uses the original layered terrain"}
-
-      {:ok, %{"format" => 2, "blocks" => blocks, "plugins" => plugins, "seed" => seed} = data}
-      when is_map(blocks) and is_map(plugins) and seed in 0..@max_seed ->
-        {:ok, data}
-
-      _ ->
-        {:error, {:invalid_save, path}}
-    end
-  end
-
-  defp same_terrain(identity, config) do
-    if identity == WorldGenerator.legacy_identity(config),
-      do: :ok,
-      else: {:incompatible, "it was made with different terrain settings"}
-  end
-
-  defp decode_chunks(chunks, path) do
-    {:ok,
-     Map.new(chunks, fn {name, %{"data" => data, "revision" => revision}} ->
-       [cx, cy, cz] = name |> String.split(",") |> Enum.map(&String.to_integer/1)
-       {{cx, cy, cz}, %{data: Base.decode64!(data), revision: revision}}
-     end)}
-  rescue
-    _ -> {:error, {:invalid_save, path}}
-  end
-
-  defp write_regions(directory, chunks) do
-    chunks
-    |> Enum.group_by(fn {{cx, _, cz}, _} ->
-      {Integer.floor_div(cx, @region_side), Integer.floor_div(cz, @region_side)}
-    end)
-    |> Enum.reduce_while(:ok, fn {region, owned}, :ok ->
-      save = %{chunks: Map.new(owned), pending: [], clean: false}
-
-      case RegionSave.write(RegionSave.path(directory, region), save) do
-        :ok -> {:cont, :ok}
-        error -> {:halt, error}
-      end
-    end)
-  end
+  defp single_file(_root, _name), do: []
 end

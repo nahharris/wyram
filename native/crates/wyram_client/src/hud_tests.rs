@@ -145,6 +145,28 @@ fn f1_hides_everything_over_the_world_until_it_is_pressed_again() {
 }
 
 #[test]
+fn a_notice_stays_until_the_player_had_time_to_read_it() {
+    let notice = "World \"old\" cannot be opened: it is 512 blocks tall. You play in \"new\".";
+    let mut player = Player::new(Settings::default());
+    player.hud.notices = vec![notice.to_owned()];
+    // It waits for a player who has not begun yet.
+    for _ in 0..300 {
+        player.frame(vec![]);
+    }
+    let place = player.find(notice);
+    assert!((place.x - player.size.x / 2.0).abs() <= 1.0, "{place}");
+    player.hud.captured = true;
+    for _ in 0..100 {
+        player.frame(vec![]);
+    }
+    player.find(notice);
+    for _ in 0..100 {
+        player.frame(vec![]);
+    }
+    assert!(!player.texts().iter().any(|text| text == notice));
+}
+
+#[test]
 fn menus_and_the_inventory_show_while_the_interface_is_hidden() {
     let mut player = Player::new(Settings::default());
     player.hud.press(KeyCode::F1);

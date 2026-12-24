@@ -16,6 +16,10 @@ pub use runs::{Run, Runs, change, cover, thicken};
 pub use settings::{
     Biome, Carver, Feature, Field, Islands, Settings, Structure, StructurePart, Terrain,
 };
+/// The climate of elevation counts from this depth below the sea, over this many blocks. It
+/// is the same in worlds of every height, so each biome keeps its place.
+const SEA_DEPTH: f64 = 192.0;
+const ELEVATION_SPAN: f64 = 512.0;
 #[derive(Debug)]
 pub struct Column {
     pub height: i32,
@@ -68,13 +72,13 @@ impl Generator {
             + (f[5] - 0.5) * (12.0 + inland * 20.0);
         let h =
             f64::from(self.settings.sea_level) + terrain::height(self, p, geology, inland, f[1]);
+        let elevation = h - f64::from(self.settings.sea_level) + SEA_DEPTH;
         let climate = [
             (f[3] - geology.max(0.0) * 0.0015).clamp(0.0, 1.0),
             (f[4] + (1.0 - inland) * 0.08).clamp(0.0, 1.0),
             f[0],
             f[1],
-            ((h - f64::from(self.settings.min_y)) / f64::from(self.settings.height))
-                .clamp(0.0, 1.0),
+            (elevation / ELEVATION_SPAN).clamp(0.0, 1.0),
             f[2],
         ];
         let weights = self.weights(climate);

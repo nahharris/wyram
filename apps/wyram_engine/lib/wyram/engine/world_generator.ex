@@ -12,7 +12,7 @@ defmodule Wyram.Engine.WorldGenerator do
   alias Wyram.Engine.{ChunkData, Native}
   alias Wyram.WorldGen.{Biome, Config, Structure, Weather}
   @layers "layers-1"
-  @density "density-2"
+  @density "density-3"
 
   @type description :: %{
           algorithm: String.t(),
@@ -37,28 +37,6 @@ defmodule Wyram.Engine.WorldGenerator do
       end)
 
     %{config | biomes: biomes}
-  end
-
-  @doc "Fingerprint that single-file saves used in place of the settings themselves."
-  def legacy_identity(nil), do: "legacy-v1"
-
-  def legacy_identity(config) do
-    config = normalize(config)
-
-    config
-    |> Map.from_struct()
-    |> Map.drop([:seed, :borders])
-    |> Map.put(:biomes, Enum.map(config.biomes, &Map.drop(&1, [:structures, :weather])))
-    |> then(&:erlang.term_to_binary({:density_v2, &1}, [:deterministic]))
-    |> then(&:crypto.hash(:sha256, &1))
-    |> Base.encode16(case: :lower)
-  end
-
-  @doc "The settings that a single-file save with this configuration was made with."
-  def legacy_settings(nil), do: nil
-
-  def legacy_settings(config) do
-    %{config | borders: nil, biomes: Enum.map(config.biomes, &%{&1 | structures: []})}
   end
 
   def compile(config, seed, palette, blocks),

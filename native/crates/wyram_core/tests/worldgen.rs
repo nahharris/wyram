@@ -403,6 +403,51 @@ fn worlds_of_any_height_end_exactly_at_their_bounds() {
 }
 
 #[test]
+fn climate_and_land_do_not_depend_on_the_height_of_the_world() {
+    let with_biomes = |min_y, height| {
+        let mut s = of_height(min_y, height);
+        let mut high = s.biomes[0].clone();
+        // Prefers land that lies higher than the first biome does.
+        high.climate[4] = 0.6;
+        s.biomes[0].climate[4] = 0.3;
+        high.surface = 7;
+        s.biomes.push(high);
+        Generator::new(2026, s).unwrap()
+    };
+    let usual = with_biomes(-192, 512);
+    let mut biomes = [0; 2];
+    for (min_y, height) in [(-1024, 2048), (-256, 1024)] {
+        let other = with_biomes(min_y, height);
+        for (x, z) in (-16..16).flat_map(|x| (-16..16).map(move |z| (x * 128, z * 128))) {
+            let (a, b) = (usual.column(x, z), other.column(x, z));
+            assert_eq!(a.climate, b.climate);
+            assert_eq!((a.height, a.biome), (b.height, b.biome));
+            biomes[a.biome] += 1;
+        }
+    }
+    assert!(biomes.iter().all(|count| *count > 20), "{biomes:?}");
+}
+
+#[test]
+fn elevation_grows_by_one_in_512_blocks_and_is_the_same_at_every_sea() {
+    let elevation = |sea_level| {
+        let mut s = of_height(-1024, 2048);
+        s.islands = None;
+        s.sea_level = sea_level;
+        let g = Generator::new(2026, s).unwrap();
+        (0..64)
+            .map(|x| (g.column(x * 64, 0).climate[4] * 512.0).floor() as i32 - 192)
+            .collect()
+    };
+    let (low, high): (Vec<i32>, Vec<i32>) = (elevation(0), elevation(300));
+    let g = Generator::new(2026, of_height(-1024, 2048)).unwrap();
+    let above_sea: Vec<_> = (0..64).map(|x| g.column(x * 64, 0).height).collect();
+    // Rounding may differ by one.
+    assert!(low.iter().zip(&above_sea).all(|(a, b)| (a - b).abs() <= 1));
+    assert!(low.iter().zip(&high).all(|(a, b)| (a - b).abs() <= 1));
+}
+
+#[test]
 fn limits_of_carvers_beyond_the_world_open_no_more_than_the_world() {
     let world = |kind, min_y, max_y| {
         let mut s = of_height(-32, 64);

@@ -16,7 +16,8 @@ defmodule Wyram.Engine.ClientPort do
     PlayerEdit,
     PluginManager,
     Sky,
-    World
+    World,
+    WorldSave
   }
 
   @chunk_side 16
@@ -74,7 +75,8 @@ defmodule Wyram.Engine.ClientPort do
       placeable: PluginManager.placeable() |> Enum.sort() |> Enum.map(&elem(&1, 1)),
       characters: Characters.latest(),
       distant: distant_view(state),
-      models: PluginManager.character_models()
+      models: PluginManager.character_models(),
+      notices: WorldSave.notices(PluginManager.world())
     })
 
     Characters.connect()
