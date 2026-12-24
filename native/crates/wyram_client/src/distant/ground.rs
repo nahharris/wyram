@@ -120,13 +120,17 @@ impl Slots {
     }
 
     /// Names each place whose heights must go.
-    pub fn clear(&mut self, mut write: impl FnMut([i32; 2])) {
-        for (index, slot) in self.0.iter_mut().enumerate() {
-            if *slot == Slot::Outdated {
-                *slot = Slot::Clear;
-                write(Self::place(index));
-            }
-        }
+    pub fn clear(&mut self, write: impl FnMut([i32; 2])) {
+        (0..self.0.len())
+            .filter_map(|index| self.clear_one(index))
+            .for_each(write);
+    }
+
+    pub fn clear_one(&mut self, index: usize) -> Option<[i32; 2]> {
+        (self.0[index] == Slot::Outdated).then(|| {
+            self.0[index] = Slot::Clear;
+            Self::place(index)
+        })
     }
 }
 
