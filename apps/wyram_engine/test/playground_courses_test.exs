@@ -274,6 +274,44 @@ defmodule Wyram.Playground.CoursesTest do
     assert %{kind: :swim} = List.last(fall).action
   end
 
+  test "every platform of the diving course ends in deep water, and the last one doesn't" do
+    course = Playground.course("dive")
+    pool = liquid(course)
+    dive = %{Input.idle() | forward: 1.0, running: true, pitch: -1.2}
+    heavy? = &(&1.transition == :landing and &1.transition_time > 0.15)
+    heights = for {height, _} <- course.starts, is_integer(height), do: height
+    assert Enum.min(heights) <= 4 and Enum.max(heights) >= 20
+
+    deepest =
+      for height <- heights do
+        steps = Enum.scan(1..110, body(course, height), fn _, body -> step(body, dive, pool) end)
+        refute Enum.any?(steps, heavy?), "#{height} high"
+        # How deep it gets in the first half second in the water.
+        wet = Enum.filter(steps, & &1.contact.immersion)
+        wet |> Enum.at(25) |> Map.fetch!(:position) |> elem(1)
+      end
+
+    assert deepest == Enum.sort(deepest, :desc)
+    assert hd(deepest) < -3.0 and List.last(deepest) < -7.0
+
+    steps = Enum.scan(1..80, body(course, "shallow"), fn _, body -> step(body, dive, pool) end)
+    assert Enum.any?(steps, heavy?)
+  end
+
+  test "the banks of the diving course can be climbed up to three blocks" do
+    course = Playground.course("dive")
+    pool = liquid(course)
+    climb = %{Input.idle() | forward: 1.0, jump: true}
+
+    for height <- 0..5 do
+      start = TestCreature.new(Course.start(course, "bank_#{height}"))
+      out = until(%{start | grounded: true}, climb, pool, &(elem(&1.position, 2) < -24.0), 400)
+      high = out && until(out, climb, pool, &(&1.grounded and &1.action == nil), 200)
+      assert high != nil == height <= 3, "#{height} high"
+      if high, do: assert(elem(high.position, 1) == height)
+    end
+  end
+
   test "crossing the lava takes much longer than crossing water" do
     course = Playground.course("lava_pool")
     walk = %{Input.idle() | forward: 1.0}
@@ -396,8 +434,8 @@ defmodule Wyram.Playground.CoursesTest do
     bodies["player"]
   end
 
-  defp until(body, input, collision, done?) do
-    1..1000
+  defp until(body, input, collision, done?, most \\ 1000) do
+    1..most
     |> Stream.scan(body, fn _, body -> step(body, input, collision) end)
     |> Enum.find(done?)
   end

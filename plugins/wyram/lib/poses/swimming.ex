@@ -308,4 +308,86 @@ defmodule Wyram.Poses.Swimming do
       ]
     }
   end
+
+  # Out of the water in an arc, with the arms ahead. The part is the way it goes: 0 straight up, a
+  # half when level and 1 straight down.
+  defpose Leap do
+    %{
+      touching: :nothing,
+      blend: 0.2,
+      frames: [
+        {0.0,
+         %{
+           root: 4,
+           torso: -4,
+           head: -14,
+           left_arm: {174, 5},
+           right_arm: {174, 5},
+           left_lower_arm: 4,
+           right_lower_arm: 4,
+           left_leg: {-2, 3},
+           right_leg: {-8, 3},
+           left_lower_leg: -8,
+           right_lower_leg: -14,
+           left_foot: -62,
+           right_foot: -62
+         }},
+        {0.5,
+         %{
+           root: 66,
+           torso: 6,
+           head: -46,
+           left_arm: {160, 8},
+           right_arm: {160, 8},
+           left_lower_arm: 8,
+           right_lower_arm: 8,
+           left_leg: {-14, 4},
+           right_leg: {-4, 4},
+           left_lower_leg: -34,
+           right_lower_leg: -22
+         }},
+        {1.0,
+         %{
+           root: 150,
+           torso: 0,
+           head: -20,
+           left_arm: {174, 5},
+           right_arm: {174, 5},
+           left_lower_arm: 0,
+           right_lower_arm: 0,
+           left_leg: {-2, 3},
+           right_leg: {-6, 3},
+           left_lower_leg: -6,
+           right_lower_leg: -12
+         }}
+      ]
+    }
+  end
+
+  # Head first through the air, along the look: hands together ahead and legs straight behind.
+  defpose Plunge do
+    %{
+      touching: :nothing,
+      look: :body,
+      blend: 0.22,
+      frames: [
+        {0.0,
+         %{
+           root: 88,
+           torso: 4,
+           head: -26,
+           left_arm: {176, -4},
+           right_arm: {176, -4},
+           left_lower_arm: 4,
+           right_lower_arm: 4,
+           left_leg: {-2, 2},
+           right_leg: {-6, 2},
+           left_lower_leg: -4,
+           right_lower_leg: -10,
+           left_foot: -66,
+           right_foot: -66
+         }}
+      ]
+    }
+  end
 end

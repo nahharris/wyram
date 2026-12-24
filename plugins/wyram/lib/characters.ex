@@ -28,7 +28,9 @@ defmodule Wyram.Characters do
         dive: Poses.Dive,
         hover: Poses.Hover,
         rise: Poses.Rise,
-        sink: Poses.Sink
+        sink: Poses.Sink,
+        leap: Poses.Leap,
+        plunge: Poses.Plunge
       },
       body: %Body{
         radius: Units.pixels(3),
@@ -76,7 +78,9 @@ defmodule Wyram.Characters do
         dive: Poses.Dive,
         hover: Poses.Hover,
         rise: Poses.Rise,
-        sink: Poses.Sink
+        sink: Poses.Sink,
+        leap: Poses.Leap,
+        plunge: Poses.Plunge
       },
       body: %Body{
         radius: Units.pixels(3),
@@ -89,7 +93,7 @@ defmodule Wyram.Characters do
       abilities: [
         %Roll{distance: 2.0},
         %Hang{reach: 2},
-        %Swim{speed: 2.8, fast_speed: 4.4},
+        %Swim{speed: 2.8, fast_speed: 4.4, leap_speed: 10.0},
         %Jump{},
         %Land{},
         %Crawl{},

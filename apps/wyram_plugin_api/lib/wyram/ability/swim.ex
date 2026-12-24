@@ -49,8 +49,9 @@ defmodule Wyram.Ability.Swim do
       bob: {0.04, {:number, 0.0, 0.5}}
     ],
     # `phase` outlives the action, which ends when the player lets go of the controls. `depth` is how
-    # far the feet are below the surface. `time` drives the bobbing.
-    state: %{phase: nil, depth: 0.0, time: 0.0}
+    # far the feet are below the surface. `time` drives the bobbing. `air` is what it does above the
+    # surface: it leaps out or plunges in.
+    state: %{phase: nil, depth: 0.0, time: 0.0, air: nil}
 
   alias Wyram.Character.Immersion
 
@@ -81,6 +82,10 @@ defmodule Wyram.Ability.Swim do
   @stroke 0.6
   # So fast it still falls when it gets into the liquid.
   @plunge 2.0
+  # How far below its feet a creature that dives through the air looks for water, in blocks.
+  @notice 8.0
+  # A speed sideways that tilts a leap as if it was at least this fast.
+  @tilt 3.0
   @same 1.0e-6
 
   @impl true
@@ -103,19 +108,35 @@ defmodule Wyram.Ability.Swim do
     }
   end
 
-  def queries(_), do: %{}
+  # A creature that goes down head first in the air wants to know whether there is water.
+  def queries(turn),
+    do: if(plunges?(turn), do: %{below: Query.sweep(turn, {0.0, -@notice, 0.0})}, else: %{})
+
+  defp plunges?(%{creature: %{grounded: grounded, velocity: {_, up, _}}, input: input} = turn),
+    do:
+      not grounded and turn.action == nil and up < @plunge and input.forward > 0 and
+        not input.sneaking and down?(turn)
 
   @impl true
   def update(%{answers: %{here: %{unavailable: false}}} = turn) do
     # An earlier ability that acts moves the creature itself.
     phase = if turn.free, do: phase(turn, before(turn))
     time = if phase, do: turn.state.time + turn.dt, else: 0.0
-    state = %{phase: phase, depth: depth(turn), time: time}
-    act(%{turn | state: state}, phase)
+    # What it did in the air goes on until it swims.
+    air = if phase == nil and not turn.creature.grounded, do: turn.state.air
+    act(%{turn | state: %{phase: phase, depth: depth(turn), time: time, air: air}}, phase)
   end
 
   def update(turn),
-    do: act(%{turn | state: %{phase: nil, depth: 0.0, time: 0.0}}, nil)
+    do: act(%{turn | state: %{phase: nil, depth: 0.0, time: 0.0, air: air(turn)}}, nil)
+
+  defp air(%{answers: %{below: %{immersion: %{part: 1.0}}}}), do: :plunge
+
+  defp air(%{creature: %{grounded: false, velocity: {_, up, _}}, state: state} = turn)
+       when up > -@plunge,
+       do: if(before(turn) == :leap or state.air == :leap, do: :leap)
+
+  defp air(_), do: nil
 
   defp act(turn, nil), do: Turn.stop(turn)
 
@@ -210,8 +231,21 @@ defmodule Wyram.Ability.Swim do
 
   @impl true
   def move(%{state: %{phase: phase}} = turn) do
-    if Turn.acting?(turn), do: turn |> Turn.pose(pose(turn, phase)) |> swim(phase), else: turn
+    if Turn.acting?(turn),
+      do: turn |> show(phase) |> swim(phase),
+      else: show(turn, turn.state.air)
   end
+
+  defp show(turn, nil), do: turn
+
+  # A leap goes over in an arc: the part is 0 straight up, a half when level and 1 straight down.
+  defp show(%{creature: %{velocity: {x, y, z}}} = turn, :leap) do
+    angle = :math.atan2(y, max(@tilt, :math.sqrt(x * x + z * z)))
+    Turn.pose(turn, :leap, part: 0.5 - angle / :math.pi())
+  end
+
+  defp show(turn, :plunge), do: Turn.pose(turn, :plunge)
+  defp show(turn, phase), do: Turn.pose(turn, pose(turn, phase))
 
   # A creature that glides ahead or swims that way makes strokes, but not one that a wall stops.
   defp pose(%{input: input, creature: %{velocity: {x, y, z}}}, phase) do
@@ -226,7 +260,6 @@ defmodule Wyram.Ability.Swim do
       :surface when y < -@plunge -> :sink
       :surface -> if strokes, do: :swim, else: :tread
       :dive -> if strokes, do: :dive, else: drift(y)
-      :leap -> :leap
     end
   end
 

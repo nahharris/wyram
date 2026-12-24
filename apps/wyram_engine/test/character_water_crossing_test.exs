@@ -46,6 +46,52 @@ defmodule Wyram.Engine.CharacterWaterCrossingTest do
     end
   end
 
+  describe "speed" do
+    test "carries a dive deep, and fades gradually" do
+      # Off a platform, the head first with the look, or the feet.
+      [head, feet] =
+        for input <- [%{@forward | pitch: -1.2}, @idle] do
+          for height <- [4, 8, 16] do
+            steps = trace(creature({0.5, height / 1, 12.5}), input, lake(14), 110)
+            wet = Enum.filter(steps, & &1.contact.immersion)
+            speeds = Enum.map(wet, &speed/1)
+            # It enters as fast as it fell, and never stops at once.
+            assert hd(speeds) > 0.9 * :math.sqrt(2 * @dwarf.gravity * height)
+            slower = Enum.zip_with(Enum.take(speeds, 25), tl(speeds), &(&2 / &1))
+            assert Enum.all?(slower, &(&1 > 0.75))
+            # Where its fall has turned into swimming.
+            wet |> Enum.find(List.last(wet), &(elem(&1.velocity, 1) > -5.0)) |> feet()
+          end
+        end
+
+      assert head == Enum.sort(head, :desc) and feet == Enum.sort(feet, :desc)
+      assert Enum.zip_with(head, feet, &(&1 < &2 - 1.0)) |> Enum.all?()
+      assert Enum.at(feet, 1) < -2.0 and Enum.at(head, 1) < -6.0
+    end
+
+    test "of a run or a slide off a bank carries into the water" do
+      # A bank with the water in front of it.
+      shore =
+        TestTerrain.build(fn
+          {_, y, z} when y < -8 or (y < 0 and z >= 0) -> :stone
+          {_, y, _} when y < 0 -> :water
+          _ -> nil
+        end)
+
+      run = %{@forward | running: true}
+
+      for input <- [run, %{run | sneaking: true}] do
+        fast = %{creature({0.5, 0.0, 1.5}, velocity: {0.0, 0.0, -10.0}) | grounded: true}
+        steps = trace(fast, input, shore, 80)
+        wet = steps |> Enum.filter(&(&1.contact.immersion != nil)) |> Enum.map(&speed/1)
+        assert hd(wet) > 8.0
+        # Half a second later it is still faster than it swims.
+        assert Enum.at(wet, 12) > 6.0
+        assert Enum.at(wet, 25) > 5.5 and Enum.at(wet, 25) < 9.0
+      end
+    end
+  end
+
   describe "a leap out of the water" do
     test "follows from swimming up fast, from a few blocks deep" do
       up = %{@idle | jump: true, running: true}
@@ -266,6 +312,50 @@ defmodule Wyram.Engine.CharacterWaterCrossingTest do
       assert %{kind: :hang} = List.last(again).action
     end
   end
+
+  describe "poses in the air" do
+    @dive %{@forward | running: true, pitch: -1.0}
+
+    test "show a dive only over deep water, and only for who aims at it" do
+      for {input, depth, shown} <- [
+            {@dive, 6, ["plunge", "dive"]},
+            {@forward, 6, []},
+            {%{@idle | pitch: -1.0}, 6, []},
+            {@dive, 1, []}
+          ] do
+        steps = trace(posed({0.5, 9.0, 12.5}), input, lake(depth), 45)
+        if shown != [], do: assert(Enum.take(Enum.filter(shown(steps), & &1), 2) == shown)
+        dry = Enum.filter(steps, &(feet(&1) > 0.0))
+        assert "plunge" in shown(dry) == (shown != []), "#{depth} deep, #{inspect(input)}"
+      end
+    end
+
+    test "show a leap until it falls, and a dive back in" do
+      up = %{@forward | jump: true, running: true, pitch: 0.7}
+      steps = trace(posed({0.5, -5.0, 12.5}), up, lake(14), 90)
+      assert ["dive", "leap", nil | _] = Enum.drop_while(shown(steps), &(&1 != "dive"))
+
+      # Looking down at the top turns it into a dive.
+      top = Enum.find(steps, &(feet(&1) > 0.2))
+      assert ["leap", "plunge", "dive"] = shown([top | trace(top, @dive, lake(14), 40)])
+    end
+
+    test "end with a landing on a bank" do
+      steps = trace(posed({0.5, 9.0, -2.0}), @dive, bank(1), 80)
+      assert %{grounded: true} = List.last(steps)
+      refute "plunge" in shown(Enum.drop(steps, 60))
+    end
+  end
+
+  # A creature with poses for the water.
+  defp posed(position) do
+    names = ["swim", "tread", "dive", "hover", "rise", "sink", "leap", "plunge"]
+    %{creature(position) | poses: Map.new(names, &{&1, &1})}
+  end
+
+  # The poses these steps show, without repeating.
+  defp shown(bodies),
+    do: bodies |> Enum.map(&get_in(State.snapshot(&1), [:pose, :id])) |> Enum.dedup()
 
   # Water eight blocks deep, and a bank behind z = -3 that is this high above it.
   defp bank(top, liquid \\ :water) do
