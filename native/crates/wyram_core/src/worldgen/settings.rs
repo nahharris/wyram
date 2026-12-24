@@ -210,7 +210,7 @@ impl Settings {
     pub fn valid(&self) -> bool {
         (-4096..=3584).contains(&self.min_y)
             && self.min_y % 16 == 0
-            && (64..=512).contains(&self.height)
+            && (64..=2048).contains(&self.height)
             && self.height % 16 == 0
             && (self.min_y + 8..=self.min_y + self.height - 8).contains(&self.sea_level)
             && (0..=192).contains(&self.relief)
