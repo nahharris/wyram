@@ -123,6 +123,74 @@ fn the_view_dips_on_landing_more_for_harder_impacts_and_comes_back() {
     }
 }
 
+/// The feel in each frame of a fall into water, which slows a body by this part each second.
+fn dive(speed: f32, drag: f32, floor: Option<f32>) -> Vec<Feel> {
+    let mut effects = Effects::default();
+    let dt = 1. / 60.;
+    for _ in 0..60 {
+        effects.advance(Some(&falling(speed)), None, true, dt);
+    }
+    let mut feels = vec![effects.feel()];
+    let mut now = speed;
+    for _ in 0..120 {
+        now *= (-drag * dt).exp();
+        let landed = floor.is_some_and(|floor| now <= floor);
+        let state = if landed {
+            snapshot(&json!({}))
+        } else {
+            falling(now)
+        };
+        effects.advance(Some(&state), None, true, dt);
+        feels.push(effects.feel());
+    }
+    feels
+}
+
+#[test]
+fn water_takes_the_speed_out_of_the_view_little_by_little_and_without_an_impact() {
+    let feels = dive(30., 4., None);
+    assert!(feels[0].zoom > 1.25 && feels[0].lines > 0.3);
+    for pair in feels.windows(2) {
+        // No jolt at the surface: the view only narrows, and never by much in one frame.
+        let narrower = pair[0].zoom - pair[1].zoom;
+        assert!((0. ..0.04).contains(&narrower), "{narrower}");
+        assert!(pair[1].lines <= pair[0].lines);
+        assert_eq!(pair[1].dip, 0.);
+    }
+    assert!(feels[10].zoom > 1.1, "{}", feels[10].zoom);
+    assert!(feels[119].zoom < 1.02 && feels[119].lines == 0.);
+    // The floor of the pool counts with the speed that the water left.
+    let deepest = |floor| {
+        let dips = dive(30., 4., Some(floor)).into_iter().map(|feel| feel.dip);
+        dips.fold(0., f32::max)
+    };
+    assert_eq!(deepest(4.), 0.);
+    assert!(deepest(20.) > 0.1);
+}
+
+#[test]
+fn leaping_and_climbing_out_do_not_jolt_the_view() {
+    let mut effects = Effects::default();
+    let dt = 1. / 60.;
+    // Up out of the water at full speed, over the top, and down on a bank.
+    for frame in 0..40 {
+        let up = 9. - 36. * dt * frame as f32;
+        let state = snapshot(&json!({"velocity":[0., up.max(-8.), -5.], "grounded":false}));
+        let before = effects.feel();
+        effects.advance(Some(&state), None, true, dt);
+        let after = effects.feel();
+        assert!((after.zoom - before.zoom).abs() < 0.02 && after.dip == 0.);
+    }
+    // Pulled over a bank, a character arrives without a fall.
+    let mut effects = Effects::default();
+    for _ in 0..30 {
+        let state = snapshot(&json!({"velocity":[0., 5., 0.], "grounded":false}));
+        effects.advance(Some(&state), None, true, dt);
+    }
+    effects.advance(Some(&moving(3.)), None, true, dt);
+    assert_eq!((effects.feel().dip, effects.feel().zoom), (0., 1.));
+}
+
 #[test]
 fn effects_are_the_same_at_every_frame_rate() {
     let [slow, usual, fast] = [30., 60., 240.].map(|rate| landing(25., rate));
