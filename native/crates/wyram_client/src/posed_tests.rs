@@ -80,6 +80,7 @@ impl<'a> Actor<'a> {
             id: id.into(),
             elapsed: 0.,
             seconds,
+            part: None,
         });
     }
     /// The corners of every box after one more frame.
@@ -96,7 +97,7 @@ impl<'a> Actor<'a> {
         let pose = self
             .animator
             .sample(rig, &self.poses, state, FRAME, self.time - sent);
-        rig.vertices(self.feet, state.yaw, height, &pose)
+        rig.vertices(self.feet, self.animator.yaw(), height, &pose)
             .iter()
             .map(|v| Vec3::from_array(v.position))
             .collect()
@@ -598,4 +599,93 @@ fn a_wrong_pose_is_left_out_with_a_reason_and_the_others_stay() {
             .unwrap_err()
             .contains("too many")
     );
+}
+
+/// Which way a box looks, as a yaw. Its corners say where its front is.
+fn yaw(part: &[Vec3]) -> f32 {
+    let front = part[..6].iter().sum::<Vec3>() / 6. - middle(part);
+    front.x.atan2(-front.z)
+}
+
+#[test]
+fn a_body_that_holds_on_to_something_turns_only_its_head_with_the_look() {
+    let rig = dwarf();
+    let pose = source(
+        "game:hang",
+        json!({"touching":"nothing","frames":[{"at":0.0,"joints":{"left_arm":[150,0,0]}}]}),
+    );
+    let mut actor = Actor::new(&rig, vec![pose]);
+    actor.show("game:hang", None);
+    actor.state.facing = Some(0.);
+    let mut look = |yaw_of: f32, facing: Option<f32>, seconds: f32| {
+        actor.state.yaw = yaw_of;
+        actor.state.facing = facing;
+        let vertices = actor.after(seconds);
+        [
+            yaw(part(&rig, "torso", &vertices)),
+            yaw(part(&rig, "head", &vertices)),
+        ]
+    };
+    for turn in [0., 0.8, -0.8] {
+        let [torso, head] = look(turn, Some(0.), 0.5);
+        assert!(torso.abs() < 0.01, "{torso}");
+        assert!((head - turn).abs() < 0.01, "{head} {turn}");
+    }
+    // The neck doesn't turn all the way to the back, and doesn't flip over there.
+    let [torso, head] = look(3., Some(0.), 0.5);
+    assert!(torso.abs() < 0.01 && (1.0..1.5).contains(&head), "{head}");
+    let mut last = head;
+    for _ in 0..100 {
+        let [_, head] = look(-3., Some(0.), FRAME);
+        assert!((head - last).abs() < 0.3, "{last} {head}");
+        last = head;
+    }
+    assert!((-1.5..-1.0).contains(&last), "{last}");
+
+    // It lets go: the body turns to the look quickly, but never at once.
+    let mut last = 0.;
+    for _ in 0..100 {
+        let [torso, _] = look(-3., None, FRAME);
+        assert!((torso - last).abs() < 0.35, "{last} {torso}");
+        last = torso;
+    }
+    assert!((last + 3.).abs() < 0.01, "{last}");
+    // From then on it follows the look at once, as before.
+    let [torso, head] = look(-2., None, FRAME);
+    assert!((torso + 2.).abs() < 0.01 && (head + 2.).abs() < 0.01);
+}
+
+#[test]
+fn a_pose_goes_as_far_as_the_engine_says_and_goes_on_between_two_reports() {
+    let rig = dwarf();
+    let frames = json!([{"at":0.0,"joints":{"left_arm":[0,0,0]}},
+        {"at":0.9,"joints":{"left_arm":[90,0,0]}},
+        {"at":1.0,"joints":{"left_arm":[100,0,0]}}]);
+    let pose = source("game:pull", json!({"length":0.02,"frames":frames}));
+    let mut actor = Actor::new(&rig, vec![pose]);
+    actor.show("game:pull", None);
+    let mut angle = |part_of: &dyn Fn(f32) -> f32| {
+        let time = actor.time + FRAME;
+        let sent = ((time / 0.02) as u64) as f32 * 0.02;
+        actor.state.pose.as_mut().unwrap().part = Some(part_of(sent));
+        let arm = down(part(&rig, "left_arm", &actor.frame()));
+        (time, (-arm.z).atan2(-arm.y).to_degrees())
+    };
+    // However long it lasts, a part that stays holds the pose still.
+    for _ in 0..100 {
+        angle(&|_| 0.25);
+    }
+    let held = angle(&|_| 0.25).1;
+    assert!((held - 25.).abs() < 0.1, "{held}");
+    let start = angle(&|_| 0.25).0;
+    let rising = |time: f32| (0.25 + (time - start) * 2.).clamp(0., 1.);
+    for frame in 0..60 {
+        let (time, shown) = angle(&rising);
+        // The first report doesn't tell yet how fast it goes.
+        if frame > 8 {
+            let wanted = rising(time) * 100.;
+            assert!((shown - wanted).abs() < 0.5, "{frame}: {shown} {wanted}");
+        }
+    }
+    assert!((angle(&rising).1 - 85.).abs() < 1.);
 }

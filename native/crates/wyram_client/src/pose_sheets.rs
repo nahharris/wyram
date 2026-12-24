@@ -58,9 +58,9 @@ fn animations() -> Vec<(&'static str, f32, Value)> {
         ),
         ("landing", 0.03, json!({"transition":"landing"})),
         (
-            "climb",
+            "hang",
             0.03,
-            json!({"grounded":false,"action":{"kind":"climb","phase":"rise"}}),
+            json!({"grounded":false,"action":{"kind":"hang","phase":"rise"}}),
         ),
         (
             "slide",
@@ -258,7 +258,7 @@ fn scenery(animation: &str, touching: &Value, height: f32) -> Vec<Vertex> {
     if touching == "ceiling" {
         slab([0., height + 0.03, 0.], [1.5, 0.06, 1.5], [128, 128, 122]);
     }
-    if matches!(animation, "climb" | "wall-slide") {
+    if matches!(animation, "hang" | "wall-slide") {
         slab([0., 0.7, -0.435], [1.1, 1.4, 0.12], [128, 128, 122]);
     }
     vertices
@@ -272,7 +272,7 @@ fn strip(rig: &Rig, sources: &[Value], name: &str, step: f32, changes: &Value) -
         .find(|pose| pose["id"] == changes["pose"]["id"]);
     let touching = shown.map_or(&Value::Null, |pose| &pose["touching"]);
     let scenery = scenery(name, touching, height);
-    // A wall would hide a climber from the front.
+    // A wall would hide who holds on to it from the front.
     let wall = scenery.len() > 36;
     let corner = if wall {
         0.7

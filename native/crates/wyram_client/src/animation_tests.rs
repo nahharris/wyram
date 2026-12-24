@@ -126,7 +126,7 @@ fn landing_recovers_and_traversal_clips_have_finite_role_poses() {
         a.sample(&r, &Poses::default(), &s, 0.02, 0.);
     }
     assert_eq!(a.clip, Clip::Idle);
-    for kind in ["climb", "slide", "wall_slide"] {
+    for kind in ["hang", "slide", "wall_slide"] {
         s.action = Some(serde_json::from_value(json!({"kind":kind,"phase":"active"})).unwrap());
         let poses = a.sample(&r, &Poses::default(), &s, 0.02, 0.);
         assert!(
@@ -151,7 +151,7 @@ fn an_approved_landing_has_a_short_pose_of_its_own() {
 }
 
 #[test]
-fn rolls_tip_toward_the_approved_direction_and_climbing_reaches_forward() {
+fn rolls_tip_toward_the_approved_direction_and_hanging_reaches_forward() {
     let r = rig("direction");
     let mut s = state();
     for (direction, expected) in [
@@ -167,7 +167,7 @@ fn rolls_tip_toward_the_approved_direction_and_climbing_reaches_forward() {
             "{direction}"
         );
     }
-    s.action = Some(serde_json::from_value(json!({"kind":"climb","phase":"rise"})).unwrap());
+    s.action = Some(serde_json::from_value(json!({"kind":"hang","phase":"rise"})).unwrap());
     let p = Animator::default().sample(&r, &Poses::default(), &s, 0.02, 0.);
     for role in ["left_arm", "right_arm"] {
         let hand = p[r.role(role).unwrap()].rotation * Vec3::NEG_Y;

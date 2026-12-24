@@ -65,16 +65,11 @@ impl Scene {
                 continue;
             };
             let feet = replica.sample(world) - Vec3::Y * state.eye_height;
-            let poses = self.animators.entry(state.id.clone()).or_default().sample(
-                model,
-                &self.poses,
-                state,
-                dt,
-                replica.age(),
-            );
+            let animator = self.animators.entry(state.id.clone()).or_default();
+            let poses = animator.sample(model, &self.poses, state, dt, replica.age());
             vertices.extend(model.vertices(
                 feet,
-                state.yaw,
+                animator.yaw(),
                 state.standing_height.unwrap_or(model.source.base_height),
                 &poses,
             ));

@@ -149,7 +149,6 @@ struct Intent {
     flight_request: u64,
     sneaking: bool,
     crawling: bool,
-    climbing: bool,
     rolling: bool,
     cancel_actions: bool,
 }
@@ -1165,7 +1164,6 @@ impl Game {
             flight_request: self.presses.flight,
             sneaking: self.pressed.contains(&KeyCode::ShiftLeft),
             crawling: self.pressed.contains(&KeyCode::KeyC),
-            climbing: false,
             rolling: self.pressed.contains(&KeyCode::KeyQ),
             cancel_actions: self.cancel_actions,
         };
@@ -1682,7 +1680,6 @@ mod tests {
         assert_eq!(packet["running"], false);
         assert_eq!(packet["sneaking"], false);
         assert_eq!(packet["crawling"], false);
-        assert_eq!(packet["climbing"], false);
         assert_eq!(packet["rolling"], false);
         assert_eq!(packet["cancel_actions"], true);
         assert_eq!(packet["forward"], 0.0);

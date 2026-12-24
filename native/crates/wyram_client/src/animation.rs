@@ -20,7 +20,7 @@ pub enum Clip {
     Jump,
     Fall,
     Land,
-    Climb,
+    Hang,
     Slide,
     WallSlide,
     Roll,
@@ -32,7 +32,7 @@ impl Clip {
         }
         if let Some(action) = &s.action {
             match action.kind.as_str() {
-                "climb" => return Self::Climb,
+                "hang" => return Self::Hang,
                 "slide" => return Self::Slide,
                 "wall_slide" => return Self::WallSlide,
                 "roll" => return Self::Roll,
@@ -84,6 +84,51 @@ pub struct Animator {
     space: f32,
     blend: Blend,
     through_rest: bool,
+    heading: Heading,
+}
+/// Where the body and the head turn. A body follows the look at once, and takes a moment only
+/// where it starts or stops holding on to something.
+#[derive(Default)]
+struct Heading {
+    facing: Option<f32>,
+    yaw: f32,
+    /// How far the body still has to turn.
+    behind: f32,
+    /// How far the head turns from the body.
+    neck: f32,
+}
+impl Heading {
+    fn follow(&mut self, state: &Snapshot, dt: f32) {
+        if self.facing != state.facing {
+            self.behind = around(self.yaw - state.heading());
+            self.facing = state.facing;
+        }
+        let close = |value: &mut f32, to: f32, speed: f32| {
+            *value = to + (*value - to) * (-speed * dt).exp();
+            if (*value - to).abs() < 1e-3 {
+                *value = to;
+            }
+        };
+        close(&mut self.behind, 0., TURN);
+        self.yaw = state.heading() + self.behind;
+        close(
+            &mut self.neck,
+            around(state.yaw - self.yaw).clamp(-SHOULDER, SHOULDER),
+            LOOK,
+        );
+        if self.facing.is_none() && self.behind == 0. {
+            self.neck = 0.;
+        }
+    }
+}
+/// How fast a body and a head turn, as a part of the way per second.
+const TURN: f32 = 18.;
+const LOOK: f32 = 20.;
+/// How far a head turns to the side, in radians.
+const SHOULDER: f32 = 1.3;
+/// The same angle within half a turn.
+fn around(angle: f32) -> f32 {
+    (angle + PI).rem_euclid(TAU) - PI
 }
 struct Shown {
     id: String,
@@ -93,6 +138,36 @@ struct Shown {
     /// How much of a loop passed on the way.
     travelled: f32,
     blend: f32,
+    progress: Option<Progress>,
+}
+/// How much of a pose is done, where the engine says that.
+struct Progress {
+    sequence: u64,
+    reported: f32,
+    /// How much more it is each second.
+    speed: f32,
+}
+impl Progress {
+    fn next(before: Option<Self>, part: Option<f32>, sequence: u64) -> Option<Self> {
+        let reported = part?;
+        let speed = match before {
+            Some(before) if before.sequence == sequence => return Some(before),
+            Some(before) => {
+                let steps = sequence.saturating_sub(before.sequence).max(1);
+                (reported - before.reported) / (steps as f32 * 0.02)
+            }
+            None => 0.,
+        };
+        Some(Self {
+            sequence,
+            reported,
+            speed,
+        })
+    }
+    /// The body goes on between two snapshots, and so does its pose.
+    fn part(&self, age: f32) -> f32 {
+        (self.reported + self.speed * age.clamp(0., 0.04)).clamp(0., 1.)
+    }
 }
 /// A change from the pose that was drawn last. It never jumps, also when it is interrupted.
 struct Blend {
@@ -152,6 +227,10 @@ impl Blend {
 /// Seconds in which one pose changes into another.
 const BLEND: f32 = 0.12;
 impl Animator {
+    /// Where the body faces in the pose that was drawn last.
+    pub fn yaw(&self) -> f32 {
+        self.heading.yaw
+    }
     pub fn sample(
         &mut self,
         rig: &Rig,
@@ -166,7 +245,13 @@ impl Animator {
             self.landing = 0.;
             self.falling = 0.;
             self.shown = None;
+            self.heading = Heading {
+                facing: state.facing,
+                yaw: state.heading(),
+                ..Heading::default()
+            };
         }
+        self.heading.follow(state, dt);
         let body = Body::find(rig);
         let mut clip = Clip::select(state);
         if !reset && matches!(self.clip, Clip::Jump | Clip::Fall) && state.grounded {
@@ -215,8 +300,11 @@ impl Animator {
         let mut target = match (motion, &self.shown, &body) {
             (Some(motion), Some(shown), _) => {
                 let seconds = state.pose.as_ref().and_then(|pose| pose.seconds);
-                let part = motion.part(shown.time, seconds, shown.travelled);
-                motion.pose(rig, state.pitch, part)
+                let part = match &shown.progress {
+                    Some(progress) => progress.part(age),
+                    None => motion.part(shown.time, seconds, shown.travelled),
+                };
+                motion.pose(rig, [state.pitch, self.heading.neck], part)
             }
             (_, _, Some(body)) if rig.is_humanoid() => {
                 body.pose(state, clip, self.phase, self.clock, self.falling)
@@ -261,6 +349,7 @@ impl Animator {
             && shown.reported <= pose.elapsed + 0.001
         {
             shown.reported = pose.elapsed;
+            shown.progress = Progress::next(shown.progress.take(), pose.part, state.sequence);
             shown.time = shown.time.max(time);
             shown.travelled = (shown.travelled + motion.travel(state, way)).rem_euclid(1.);
             return false;
@@ -271,6 +360,7 @@ impl Animator {
             time,
             travelled: 0.,
             blend: motion.blend,
+            progress: Progress::next(None, pose.part, state.sequence),
         });
         true
     }
@@ -363,7 +453,7 @@ fn pose(rig: &Rig, s: &Snapshot, clip: Clip, phase: f32) -> Pose {
             angles[4] = 0.35;
             angles[5] = -0.2;
         }
-        Clip::Climb => {
+        Clip::Hang => {
             angles[2] = PI * 0.65 + swing * 0.25;
             angles[3] = PI * 0.65 - swing * 0.25;
             angles[4] = 0.8;
@@ -404,7 +494,8 @@ fn pose(rig: &Rig, s: &Snapshot, clip: Clip, phase: f32) -> Pose {
         let pivot = Vec3::Y * rig.source.base_height * 0.5;
         p[at].offset = pivot - root * pivot;
     }
-    let local_velocity = Quat::from_rotation_y(s.yaw) * Vec3::new(s.velocity[0], 0., s.velocity[2]);
+    let local_velocity =
+        Quat::from_rotation_y(s.heading()) * Vec3::new(s.velocity[0], 0., s.velocity[2]);
     let gait_axis = Vec3::new(-local_velocity.z, 0., local_velocity.x).normalize_or_zero();
     for (role, angle) in [
         "torso",
@@ -431,7 +522,7 @@ fn pose(rig: &Rig, s: &Snapshot, clip: Clip, phase: f32) -> Pose {
     // These poses were made for straight limbs; elbows only soften them.
     let elbow = match clip {
         Clip::Run => 1.2,
-        Clip::Crawl | Clip::Climb => 0.,
+        Clip::Crawl | Clip::Hang => 0.,
         _ => 0.35,
     };
     for role in ["left_lower_arm", "right_lower_arm"] {

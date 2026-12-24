@@ -207,7 +207,6 @@ mod tests {
                 flight_request: 0,
                 sneaking: false,
                 crawling: false,
-                climbing: false,
                 rolling: false,
                 cancel_actions: false,
             },
