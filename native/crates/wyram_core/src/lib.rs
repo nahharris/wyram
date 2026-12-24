@@ -122,3 +122,6 @@ mod tests {
 #[cfg(test)]
 #[path = "collision_tests.rs"]
 mod collision_tests;
+
+#[cfg(test)]
+mod oracle_tests;
