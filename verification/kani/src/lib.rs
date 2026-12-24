@@ -1,19 +1,33 @@
-#[cfg(kani)]
-#[kani::proof]
-fn packed_address() {
-    use wyram_core::{ChunkError, index};
+#![cfg(kani)]
+#![allow(dead_code, reason = "the proofs use only parts of the included files")]
+//! What each harness promises stands in the coverage table of the verify-wyram skill.
+mod client;
+mod immersion;
+mod packed;
+mod sweep;
 
-    let (x, y, z): (usize, usize, usize) = kani::any();
-    let result = index(x, y, z);
-    if x < 16 && y < 16 && z < 16 {
-        let i = result.expect("valid coordinate rejected");
-        assert!(i < 4096, "outside the chunk");
-        // Same inverse as Packed.decode, independent of the production formula.
-        assert!((i % 16, i / 256, (i / 16) % 16) == (x, y, z), "wrong voxel");
-    } else {
-        assert!(
-            matches!(result, Err(ChunkError::OutOfBounds)),
-            "invalid coordinate accepted"
-        );
+// The files of the client itself, so that they can't drift. They name each other from the root.
+#[path = "../../../native/crates/wyram_client/src/double_tap.rs"]
+mod double_tap;
+#[path = "../../../native/crates/wyram_client/src/effects.rs"]
+mod effects;
+#[path = "../../../native/crates/wyram_client/src/replica.rs"]
+mod replica;
+
+/// Stands in for the terrain of the client, which the proofs of the sweep cover.
+mod world {
+    pub struct VoxelWorld;
+    impl VoxelWorld {
+        /// Hands back the way that it was asked to look along.
+        pub fn predict_body(
+            &self,
+            _feet: [f32; 3],
+            delta: glam::Vec3,
+            _radius: f32,
+            _height: f32,
+            _eye_height: f32,
+        ) -> Option<glam::Vec3> {
+            Some(delta)
+        }
     }
 }

@@ -6,6 +6,10 @@ publish = false
 
 [dependencies]
 wyram_core = { path = "../../native/crates/wyram_core" }
+# The client is a program without a library, so `src/client.rs` includes its modules as they are.
+glam = "0.30"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
