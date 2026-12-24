@@ -8,6 +8,7 @@ mod film;
 mod flight_input;
 mod fog;
 mod frustum;
+mod glow;
 mod gpu_timer;
 mod hotbar;
 mod hud;
@@ -878,6 +879,7 @@ struct Game {
     /// Settings as last applied and saved.
     applied: Settings,
     meshing: MeshPipeline,
+    glow: glow::Glow,
     telemetry: FrameTelemetry,
     decode_ms: f64,
     last_redraw: Instant,
@@ -943,6 +945,7 @@ impl Game {
                     graphics.device.limits().max_texture_array_layers as usize
                 });
                 let descriptors = self.world.descriptors();
+                self.glow.set_kinds(glow::Kinds::new(&colors, &descriptors));
                 let palette = paint::Palette::new(&colors, &descriptors, &textures, limit);
                 if let Some(graphics) = self.graphics.as_mut() {
                     graphics
@@ -1059,6 +1062,7 @@ impl Game {
             settings_file: None,
             applied: Settings::default(),
             meshing: MeshPipeline::new(),
+            glow: glow::Glow::new(),
             telemetry: FrameTelemetry::from_env(),
             decode_ms: 0.0,
             last_redraw: Instant::now(),
@@ -1444,6 +1448,11 @@ impl ApplicationHandler<UserEvent> for Game {
                         .update(&mut self.world, center, |key, vertices| {
                             graphics.replace_mesh(key, vertices)
                         });
+                    self.glow
+                        .update(&mut self.world, self.position, |key, brick| {
+                            graphics.light.set_brick(&graphics.queue, key, brick)
+                        });
+                    graphics.light.set_glowing(self.glow.is_lit());
                     let render_stats = graphics.render(
                         view.position,
                         view.direction,

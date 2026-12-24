@@ -11,7 +11,7 @@ const SHADOW_STEP: f32 = 0.2 * PI / 180.0;
 /// How far the path of the sun leans to the side.
 const TILT: f32 = 32.0 * PI / 180.0;
 /// Exposure of the picture during the day.
-const DAYLIGHT: f32 = 0.64;
+pub const DAYLIGHT: f32 = 0.64;
 /// Speed at which the sky approaches what the engine says, per second.
 const CATCH_UP: f32 = 2.0;
 /// The clocks may differ by this many hours in either direction. Beyond that, the time

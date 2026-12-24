@@ -39,11 +39,11 @@ impl Vertex {
     }
 }
 
-struct Chunk {
+pub struct Chunk {
     revision: u64,
-    data: Vec<u8>,
+    pub data: Vec<u8>,
     /// The block that fills the whole chunk, if there is only one.
-    uniform: Option<u16>,
+    pub uniform: Option<u16>,
 }
 
 impl Chunk {
@@ -130,6 +130,8 @@ pub struct VoxelWorld {
     noncolliding: Arc<Vec<u16>>,
     generations: HashMap<[i32; 3], u64>,
     dirty: HashSet<[i32; 3]>,
+    /// Chunks that came, changed or went since the light last looked.
+    changes: HashSet<[i32; 3]>,
     epoch: u64,
 }
 
@@ -206,12 +208,14 @@ impl VoxelWorld {
         }
         self.chunks
             .insert(key, Arc::new(Chunk::new(revision, bytes)));
+        self.changes.insert(key);
         self.invalidate_neighborhood(key);
         true
     }
 
     pub fn forget(&mut self, key: [i32; 3]) {
         self.chunks.remove(&key);
+        self.changes.insert(key);
         self.generations.remove(&key);
         self.dirty.remove(&key);
         self.invalidate_neighborhood(key);
@@ -317,6 +321,14 @@ impl VoxelWorld {
             }
         }
         work
+    }
+
+    pub fn take_changes(&mut self) -> HashSet<[i32; 3]> {
+        std::mem::take(&mut self.changes)
+    }
+
+    pub fn chunk(&self, key: [i32; 3]) -> Option<&Arc<Chunk>> {
+        self.chunks.get(&key)
     }
 
     pub fn chunk_count(&self) -> usize {

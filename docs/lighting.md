@@ -22,9 +22,17 @@ The map from above tells how much of the sky a place sees: the shader looks at 1
 
 ## Surfaces
 
-`light.wgsl` adds up three parts and multiplies them with the color from `paint.wgsl`: the sun or the moon, the light of the sky and the ground as far as the place sees the sky, and a little light that reaches every place. Emissive blocks ignore all of them and are brighter than white. They do not light their surroundings yet.
+`light.wgsl` adds up three parts and multiplies them with the color from `paint.wgsl`: the sun or the moon, the light of the sky and the ground as far as the place sees the sky, and a little light that reaches every place. Emissive blocks ignore all of them and are brighter than white.
 
 The top of a clear liquid mirrors the sky more the flatter one looks at it. The ripples are 4 by 4 squares per block and calm down with distance.
+
+## Light from blocks
+
+Emissive blocks such as lava light what is up to 15 blocks away. `glow.rs` works this out on two threads for the 8 by 8 by 8 chunks around the player. It groups glowing faces that lie close together into sources. From every open block it follows a straight line to each source, so walls keep the light out. This gives one color and one direction for each block, which the shaders look up in a small volume. Fog shines in it too.
+
+A chunk is worked out again when it, or a chunk next to it, changes near something that glows. Light therefore follows blocks and flowing lava a moment later. Places without glowing blocks nearby cost nothing. The chunk above a lake that fills the whole view takes 15 ms of a thread; most chunks take far less.
+
+A block shines in the average color that the plugin gives it, only paler. When the eye has adapted to the dark, glowing blocks are drawn less bright, so that lava keeps its color at night.
 
 ## Sky
 
@@ -53,7 +61,7 @@ In a storm, lightning may strike every 8 seconds. The bolt appears in the sky, a
 
 ## Film
 
-The world is drawn into a picture that can hold light brighter than white. `film.rs` turns it into screen colors before the interface is drawn. At night it exposes longer and takes some color out, as eyes do.
+The world is drawn into a picture that can hold light brighter than white. `film.rs` turns it into screen colors before the interface is drawn. At night it exposes longer and takes some color out of dark places, as eyes do.
 
 ## Cost
 

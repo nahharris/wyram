@@ -1,0 +1,211 @@
+use std::time::{Duration, Instant};
+
+use super::*;
+use crate::world::RenderDescriptor;
+use wyram_core::BYTE_COUNT;
+
+const STONE: u16 = 1;
+const LAVA: u16 = 2;
+const HOME: Key = [0, 0, 0];
+
+fn kinds() -> Kinds {
+    let lava = RenderDescriptor {
+        emissive: true,
+        liquid: LAVA,
+        ..Default::default()
+    };
+    let descriptors = Descriptors::new([(LAVA, lava)].into_iter());
+    let colors = HashMap::from([(STONE, [128; 3]), (LAVA, [255, 128, 0])]);
+    Kinds::new(&colors, &descriptors)
+}
+
+fn data(block: impl Fn(IVec3) -> u16) -> Vec<u8> {
+    (0..BLOCK_COUNT as i32)
+        .map(|i| IVec3::new(i % SIDE, i / (SIDE * SIDE), i / SIDE % SIDE))
+        .flat_map(|at| block(at).to_le_bytes())
+        .collect()
+}
+
+/// The light in the chunk at the origin, in a world given by coordinates.
+fn brick(block: impl Fn(IVec3) -> u16) -> Option<Brick> {
+    let mut world = VoxelWorld::default();
+    for key in around(HOME) {
+        let corner = IVec3::from(key) * SIDE;
+        world.receive_packed(key, 1, data(|at| block(corner + at)));
+    }
+    let chunks = around(HOME).map(|key| world.chunk(key).cloned());
+    Area::new(&chunks, &kinds()).brick()
+}
+
+fn at(x: i32, y: i32, z: i32) -> usize {
+    ((y * SIDE + z) * SIDE + x) as usize
+}
+
+/// A pool of lava on top of solid ground.
+fn pool(low: IVec3, at: IVec3) -> u16 {
+    let inside = |v: i32, low: i32| (low..low + 2).contains(&v);
+    if at.y > low.y {
+        0
+    } else if at.y == low.y && inside(at.x, low.x) && inside(at.z, low.z) {
+        LAVA
+    } else {
+        STONE
+    }
+}
+
+#[test]
+fn lava_lights_what_is_near_in_its_own_color() {
+    let brick = brick(|place| pool(IVec3::new(4, 2, 8), place)).unwrap();
+    let light = |x, y, z| brick.light[at(x, y, z)];
+    assert!(light(5, 4, 8)[0] > light(8, 4, 8)[0]);
+    assert!(light(8, 4, 8)[0] > light(12, 4, 8)[0]);
+    let [r, g, b, a] = light(6, 4, 8);
+    assert!(r > g && g > 0 && b == 0 && a == 255);
+    assert_eq!(light(5, 2, 12), [0; 4], "stone has no light of its own");
+}
+
+#[test]
+fn light_knows_where_it_comes_from() {
+    let brick = brick(|place| pool(IVec3::new(4, 2, 8), place)).unwrap();
+    let [x, y, z, _] = brick.toward[at(12, 4, 8)];
+    assert!(x < -100 && y < 0 && z.abs() < 20, "{:?}", [x, y, z]);
+}
+
+#[test]
+fn walls_keep_the_light_out() {
+    let room = |wall: bool| {
+        brick(move |place| {
+            if wall && place.x == 8 {
+                STONE
+            } else {
+                pool(IVec3::new(4, 2, 8), place)
+            }
+        })
+        .unwrap()
+    };
+    assert!(room(false).light[at(11, 4, 8)][0] > 0);
+    assert_eq!(room(true).light[at(11, 4, 8)][..3], [0; 3]);
+    assert_eq!(
+        room(true).light[at(6, 4, 8)],
+        room(false).light[at(6, 4, 8)]
+    );
+}
+
+#[test]
+fn light_crosses_the_borders_of_chunks_and_ends_before_it_needs_more_of_them() {
+    let near = |x: i32| brick(move |place| pool(IVec3::new(x, 2, 8), place));
+    // The pool is in the next chunk, right behind the border.
+    let brick = near(16).unwrap();
+    assert!(brick.light[at(15, 4, 8)][0] > brick.light[at(8, 4, 8)][0]);
+    assert!(brick.light[at(8, 4, 8)][0] > 0);
+    assert_eq!(brick.light[at(0, 4, 8)][..3], [0; 3]);
+    // Every place gets the same light wherever the borders are.
+    let moved = near(12).unwrap();
+    for x in 0..12 {
+        let [a, b] = [&brick.light[at(x + 4, 4, 8)], &moved.light[at(x, 4, 8)]];
+        assert!((0..3).all(|i| a[i].abs_diff(b[i]) <= 1), "{a:?} {b:?}");
+    }
+}
+
+#[test]
+fn worlds_without_lava_have_no_bricks() {
+    assert!(brick(|place| if place.y < 3 { STONE } else { 0 }).is_none());
+    // Buried lava does not shine through.
+    assert!(
+        brick(|place| if place == IVec3::splat(8) {
+            LAVA
+        } else {
+            STONE
+        })
+        .is_none()
+    );
+}
+
+/// Runs until no work is left and returns the last brick of every chunk that got one.
+fn settle(glow: &mut Glow, world: &mut VoxelWorld, eye: Vec3) -> HashMap<Key, bool> {
+    let mut shown = HashMap::new();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        glow.update(world, eye, |key, brick| {
+            let lit = brick.light.iter().any(|light| light[0] > 0);
+            shown.insert(key, lit);
+        });
+        if glow.busy == 0 && glow.slots.iter().all(|slot| !slot.stale) {
+            return shown;
+        }
+        assert!(Instant::now() < deadline, "workers did not finish");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+fn lava_world() -> (Glow, VoxelWorld) {
+    let mut world = VoxelWorld::default();
+    for key in around(HOME) {
+        world.receive_packed(key, 1, vec![0; BYTE_COUNT]);
+    }
+    let lava = data(|at| if at == IVec3::splat(8) { LAVA } else { 0 });
+    world.receive_packed(HOME, 2, lava);
+    let mut glow = Glow::new();
+    glow.set_kinds(kinds());
+    (glow, world)
+}
+
+#[test]
+fn light_follows_placed_and_removed_blocks() {
+    let (mut glow, mut world) = lava_world();
+    let eye = Vec3::splat(8.0);
+    let shown = settle(&mut glow, &mut world, eye);
+    assert!(shown[&HOME] && shown[&[1, 0, 0]] && glow.is_lit());
+    assert!(!shown.contains_key(&[2, 0, 0]));
+
+    // Nothing changed, so nothing is worked out again.
+    assert!(settle(&mut glow, &mut world, eye).is_empty());
+    // Filling a chunk nearby takes its light away.
+    world.receive_packed([1, 0, 0], 2, data(|_| STONE));
+    assert!(!settle(&mut glow, &mut world, eye)[&[1, 0, 0]]);
+    world.receive_packed(HOME, 3, vec![0; BYTE_COUNT]);
+    assert!(!settle(&mut glow, &mut world, eye)[&HOME]);
+    assert!(!glow.is_lit());
+}
+
+#[test]
+fn light_is_cleared_when_its_place_in_the_volume_is_reused() {
+    let (mut glow, mut world) = lava_world();
+    settle(&mut glow, &mut world, Vec3::splat(8.0));
+    // This far away, the same slots stand for other chunks.
+    let far = Vec3::splat(8.0 + (CHUNKS * SIDE) as f32);
+    let shown = settle(&mut glow, &mut world, far);
+    assert!(!shown.is_empty() && shown.values().all(|lit| !lit));
+    assert!(shown.contains_key(&[CHUNKS, CHUNKS, CHUNKS]));
+    assert!(!glow.is_lit());
+    // The light is there again on the way back.
+    assert!(settle(&mut glow, &mut world, Vec3::splat(8.0))[&HOME]);
+}
+
+#[test]
+fn chunks_that_leave_take_their_light_along() {
+    let (mut glow, mut world) = lava_world();
+    settle(&mut glow, &mut world, Vec3::splat(8.0));
+    world.forget(HOME);
+    assert!(!settle(&mut glow, &mut world, Vec3::splat(8.0))[&HOME]);
+    assert!(!glow.is_lit());
+}
+
+/// Prints how long a worker needs for the chunk above a lake of lava.
+#[test]
+#[ignore = "measures time"]
+fn benchmark_a_lake_of_lava() {
+    let mut world = VoxelWorld::default();
+    for key in around(HOME) {
+        let corner = IVec3::from(key) * SIDE;
+        let lake = data(|at| if (corner + at).y < 2 { LAVA } else { 0 });
+        world.receive_packed(key, 1, lake);
+    }
+    let chunks = around(HOME).map(|key| world.chunk(key).cloned());
+    let kinds = kinds();
+    let start = Instant::now();
+    for _ in 0..10 {
+        assert!(Area::new(&chunks, &kinds).brick().is_some());
+    }
+    println!("{:.1} ms", start.elapsed().as_secs_f64() * 100.0);
+}

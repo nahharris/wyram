@@ -45,7 +45,9 @@ fn noise(pixel: vec2<f32>) -> f32 {
   open /= total;
   light = light * mix(0.42, 1.0, open * open) * fog.a + fog.rgb;
   var color = curve(light * mood.x);
-  color = mix(vec3<f32>(dot(color, vec3<f32>(0.25, 0.65, 0.10))), color, mood.y);
+  // Eyes lose color in the dark, but not where something shines.
+  let bright = dot(color, vec3<f32>(0.25, 0.65, 0.10));
+  color = mix(vec3<f32>(bright), color, mix(mood.y, 1.0, smoothstep(0.2, 0.6, bright)));
   // A little noise hides the steps between colors.
   return vec4<f32>(color + (noise(position.xy) - 0.5) / 255.0, 1.0);
 }
