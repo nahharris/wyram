@@ -1,7 +1,8 @@
 //! What a player sees of the shipped dwarves: every check reads their drawn vertices.
 use crate::animation::Animator;
+use crate::posed::Poses;
 use crate::replica::Snapshot;
-use crate::rig::{Rig, Source};
+use crate::rig::{Catalog, Rig, Source};
 use glam::{Quat, Vec3};
 use serde_json::json;
 
@@ -10,7 +11,9 @@ const PIXEL: f32 = 0.125;
 const FRAME: f32 = 0.005;
 
 pub fn sources() -> Vec<Source> {
-    serde_json::from_str(include_str!("fixtures/dwarves.json")).unwrap()
+    serde_json::from_str::<Catalog>(include_str!("fixtures/dwarves.json"))
+        .unwrap()
+        .models
 }
 fn dwarves() -> Vec<Rig> {
     sources()
@@ -71,7 +74,9 @@ impl<'a> Actor<'a> {
         self.feet += Vec3::from_array(state.velocity) * FRAME;
         state.sequence = (self.time / 0.02) as u64;
         let age = self.time - state.sequence as f32 * 0.02;
-        let pose = self.animator.sample(self.rig, state, FRAME, age);
+        let pose = self
+            .animator
+            .sample(self.rig, &Poses::default(), state, FRAME, age);
         self.rig
             .vertices(self.feet, state.yaw, 1.375, &pose)
             .iter()

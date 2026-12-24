@@ -92,6 +92,8 @@ const BREATH: f32 = 3.2;
 /// until they are open.
 const ARMS_WAIT: f32 = 0.45;
 const ARMS_OPEN: f32 = 0.3;
+/// The cosine of half the angle up to which a joint takes the short way.
+const NEAR: f32 = 0.7;
 
 fn gait(clip: Clip) -> &'static Gait {
     match clip {
@@ -112,10 +114,24 @@ fn slant(offset: Vec3) -> f32 {
     (-offset.z).atan2(-offset.y)
 }
 
-/// Part of the way from one turn of a joint to another. It leads through the resting pose,
-/// because the short way may bend a limb through the back.
+/// The sign of the turn `to` that a joint takes on its way from another turn. It leads through
+/// the resting pose, because the short way may bend a limb through the back, unless that is a
+/// long way around for a small step.
+pub fn toward(from: Quat, to: Quat) -> Quat {
+    let direct = signed(to, Quat::IDENTITY);
+    if signed(from, Quat::IDENTITY).dot(direct) < -NEAR {
+        -direct
+    } else {
+        direct
+    }
+}
+/// The same turn with the sign that is closer to another one.
+pub fn signed(turn: Quat, near: Quat) -> Quat {
+    if turn.dot(near) < 0. { -turn } else { turn }
+}
+/// Part of the way from one turn of a joint to another, whose sign says which way around.
 pub fn turn(from: Quat, to: Quat, part: f32) -> Quat {
-    let [from, to] = [from, to].map(|turn| if turn.w < 0. { -turn } else { turn });
+    let from = signed(from, Quat::IDENTITY);
     let angle = from.dot(to).clamp(-1., 1.).acos();
     if angle.sin() < 0.001 {
         return to;
@@ -321,8 +337,7 @@ impl Path {
     }
 }
 
-/// A pose in the making. All turns are given as seen from the feet, not from the parent, so
-/// it does not matter which bone carries which.
+/// A pose in the making. All turns are given as seen from the feet, not from the parent.
 struct Figure<'a> {
     body: &'a Body<'a>,
     turns: Vec<Option<Quat>>,
@@ -343,16 +358,7 @@ impl Figure<'_> {
     }
     fn finish(self) -> Pose {
         let rig = self.body.rig;
-        let mut pose = Pose::resting(rig);
-        let mut turns: Vec<Quat> = Vec::with_capacity(self.turns.len());
-        for (at, turn) in self.turns.iter().enumerate() {
-            let parent = rig
-                .parent(at)
-                .map_or(Quat::IDENTITY, |parent| turns[parent]);
-            let turn = turn.unwrap_or(parent);
-            pose.bones[at].rotation = (parent.inverse() * turn).normalize();
-            turns.push(turn);
-        }
+        let (mut pose, turns) = Pose::turned(rig, &self.turns);
         let root = rig.role("root").map_or(Quat::IDENTITY, |at| turns[at]);
         if let Some(at) = rig.role("root") {
             pose.bones[at].offset = self.middle - root * self.middle + Vec3::Z * self.seat;
