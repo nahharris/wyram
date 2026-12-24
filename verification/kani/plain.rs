@@ -581,7 +581,7 @@ fn any_cover_noise(_: u64, _: Field, _: [f64; 3]) -> f64 {
 /// Every place in a plain chunk holds its block, whichever column it is in, whatever rooms
 /// open in it and whatever covers their rock.
 #[kani::proof]
-#[kani::unwind(7)]
+#[kani::unwind(26)]
 #[kani::stub(plain::may_carve, known_carving)]
 #[kani::stub(Generator::opened, known_opened)]
 #[kani::stub(noise::sample, any_cover_noise)]
