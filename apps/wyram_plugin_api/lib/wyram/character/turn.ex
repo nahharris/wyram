@@ -22,6 +22,7 @@ defmodule Wyram.Character.Turn do
   - `shown`: what the ability publishes for presentation; see `show/3`.
   - `posture`: the posture the ability wants, in `update/1`.
   - `pose`: the pose the ability wants, or nil when it asks for nothing; see `pose/3`.
+  - `facing`: where the ability turns the body, or nil when it follows the look; see `face/2`.
   - `motion`: the proposed `Wyram.Character.Motion`, in `move/1` and `settle/1`.
   - `destination`: another end for this step, in `arrive/1`; see `redirect/2` and `stay/1`.
 
@@ -40,6 +41,7 @@ defmodule Wyram.Character.Turn do
     :shown,
     :posture,
     :pose,
+    :facing,
     :motion,
     :contact,
     :arrival,
@@ -59,7 +61,8 @@ defmodule Wyram.Character.Turn do
           action: Action.t() | nil,
           shown: {atom(), map()} | nil,
           posture: Body.posture() | nil,
-          pose: {atom(), number() | nil} | :none | nil,
+          pose: {atom(), number() | nil, number() | nil} | :none | nil,
+          facing: number() | nil,
           motion: Motion.t() | nil,
           contact: Contact.t() | nil,
           arrival: Contact.t() | nil,
@@ -127,6 +130,9 @@ defmodule Wyram.Character.Turn do
   With `seconds` the pose starts from its beginning and stays that long without asking again. A pose
   that plays once is stretched to fill that time. Asking for another pose, or for nil, ends it early.
 
+  With `part` the ability says itself how far through a pose without a loop the creature is, from 0 to
+  1. Use it for a pose that follows a height or an angle instead of the time, and give it in every step.
+
   The names belong to the ability. A creature lists in `poses` which `Wyram.Character.Pose` it has
   for them. During an action only its owner decides. Otherwise the first ability in the list with a
   pose does. Without a pose, or when the creature has none for the name, the client shows a standard
@@ -137,9 +143,19 @@ defmodule Wyram.Character.Turn do
   def pose(turn, nil, _options), do: %{turn | pose: :none}
 
   def pose(turn, name, options) do
-    [seconds: seconds] = Keyword.validate!(options, seconds: nil)
-    %{turn | pose: {name, seconds}}
+    options = Keyword.validate!(options, seconds: nil, part: nil)
+    %{turn | pose: {name, options[:seconds], options[:part]}}
   end
+
+  @doc """
+  Turn the body to a yaw in radians for this step, in any callback that returns a turn. Ask again every
+  step to keep it. Otherwise the body turns with the look.
+
+  A creature that holds on to a wall can so look around freely. The head still follows the look, as far
+  as the neck turns. The same ability decides as for `pose/3`. It never affects the simulation.
+  """
+  @spec face(t(), number()) :: t()
+  def face(turn, yaw), do: %{turn | facing: yaw}
 
   @doc "Change fields of the proposed motion, in `move/1` or `settle/1`."
   @spec move(t(), keyword()) :: t()

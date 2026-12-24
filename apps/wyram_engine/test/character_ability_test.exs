@@ -186,6 +186,25 @@ defmodule Wyram.Engine.CharacterAbilityTest do
     def message(_), do: throw(:nothing_to_say)
   end
 
+  # Feels for the top of a shelf in front of the creature.
+  defmodule Feel do
+    use Wyram.Ability
+
+    @impl true
+    def queries(turn) do
+      from = {1.2, 1.8, 0.5}
+
+      %{
+        hand: Query.sweep(turn, {0.0, -1.0, 0.0}, from: from, size: {0.1, 0.2}),
+        body: Query.sweep(turn, {0.0, -1.0, 0.0}, from: from)
+      }
+    end
+
+    @impl true
+    def update(%{answers: %{hand: hand, body: body}} = turn),
+      do: Turn.show(turn, :felt, hand: hand.position, body: body.blocked == {true, true, true})
+  end
+
   # Holds the creature in the air while climbing is pressed, and notes each call.
   defmodule Hold do
     use Wyram.Ability,
@@ -404,6 +423,14 @@ defmodule Wyram.Engine.CharacterAbilityTest do
       assert_received {:batch, 30}
       assert_received {:batch, 10}
       refute_received {:batch, _}
+    end
+
+    test "can be about a smaller body, such as a hand" do
+      # A shelf with one free block above it, too low for the creature.
+      solid = fn {x, y, _} -> y < 0 or (x >= 1 and y != 1) end
+      found = advance(creature([%Feel{}]), Input.idle(), terrain(solid))
+      assert [%{kind: :felt, data: data}] = State.snapshot(found).shown
+      assert data == %{hand: [1.2, 1.0, 0.5], body: true}
     end
 
     test "larger than one terrain batch are split" do
