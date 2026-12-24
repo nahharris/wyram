@@ -1,7 +1,22 @@
 defmodule Wyram.Characters do
   @moduledoc false
   use Wyram.Plugin.Catalog, kind: :character
-  alias Wyram.Ability.{Crawl, Fly, Hang, Jump, Land, Roll, Slide, Sneak, Swim, Walk, WallSlide}
+
+  alias Wyram.Ability.{
+    Bounce,
+    Crawl,
+    Fly,
+    Hang,
+    Jump,
+    Land,
+    Roll,
+    Slide,
+    Sneak,
+    Swim,
+    Walk,
+    WallSlide
+  }
+
   alias Wyram.Character.Body
   alias Wyram.{Models, Poses, Units}
 
@@ -40,6 +55,7 @@ defmodule Wyram.Characters do
       },
       abilities: [
         %Fly{},
+        %Bounce{},
         %Roll{},
         %WallSlide{},
         %Hang{},
@@ -87,6 +103,7 @@ defmodule Wyram.Characters do
         }
       },
       abilities: [
+        %Bounce{},
         %Roll{distance: 2.0},
         %Hang{reach: 2},
         %Swim{speed: 2.8, fast_speed: 4.4},
