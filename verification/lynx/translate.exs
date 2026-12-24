@@ -1,9 +1,10 @@
-# Compile the whole production module in isolation, preserving its private functions.
+# Compile the whole production modules in isolation, preserving their private functions.
 # ChunkData comes along because World calls it while compiling. World's other callbacks
 # reference engine modules outside the address call graph.
 [output] = System.argv()
 engine = Path.expand("../../apps/wyram_engine/lib/wyram/engine", __DIR__)
-sources = Enum.map(["chunk_data.ex", "world.ex"], &Path.join(engine, &1))
+files = ["chunk_data.ex", "chunk_stream.ex", "distant_terrain.ex", "world.ex"]
+sources = Enum.map(files, &Path.join(engine, &1))
 
 Code.compiler_options(
   debug_info: true,
@@ -20,15 +21,25 @@ Code.compiler_options(
 {:ok, modules, _} =
   Kernel.ParallelCompiler.compile_to_path(sources, output, return_diagnostics: true)
 
-[Wyram.Engine.ChunkData, Wyram.Engine.World] = Enum.sort(modules)
+alias Wyram.Engine.{ChunkData, ChunkStream, DistantTerrain, World}
+[ChunkData, ChunkStream, DistantTerrain, World] = Enum.sort(modules)
 
 Code.prepend_path(output)
 
 # A stale BEAM already loaded from a dependency must never satisfy this proof.
-beam = Path.join(output, "Elixir.Wyram.Engine.World.beam")
-^beam = List.to_string(:code.which(Wyram.Engine.World))
+for module <- modules do
+  beam = Path.join(output, "#{module}.beam")
+  ^beam = List.to_string(:code.which(module))
+end
 
-reports = Lynx.translate([{Wyram.Engine.World, :address, 1}], output, cache: false)
+roots = [
+  {World, :address, 1},
+  {ChunkStream, :box, 4},
+  {ChunkStream, :loaded?, 3},
+  {DistantTerrain, :least_rings, 1}
+]
+
+reports = Lynx.translate(roots, output, cache: false)
 
 for report <- reports do
   IO.puts("Lynx #{report.module} — #{report.status}")
@@ -38,7 +49,9 @@ for report <- reports do
   end
 end
 
-unless Enum.any?(reports, &(&1.module == "Elixir.Wyram.Engine.World")) and
-         Enum.all?(reports, &(&1.status == :ok)) do
-  raise "Lynx did not translate World.address/1 and its dependencies"
+translated = for %{status: :ok, module: module} <- reports, do: module
+missing = for {module, _, _} <- roots, to_string(module) not in translated, do: module
+
+if missing != [] or length(translated) != length(reports) do
+  raise "Lynx did not translate all roots and their dependencies: #{inspect(missing)}"
 end

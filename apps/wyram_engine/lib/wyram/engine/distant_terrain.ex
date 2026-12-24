@@ -53,13 +53,14 @@ defmodule Wyram.Engine.DistantTerrain do
 
   @doc """
   The fewest rings around a near radius. They reach at least 352 blocks, so the ground stays
-  in sight from high above. The client applies the same rule in `settings.rs`.
+  in sight from high above. The client applies the same rule in `rings.rs`, and
+  `verification/lean/Near.lean` proves it.
   """
   @spec least_rings(pos_integer()) :: 1..4
-  def least_rings(near), do: least_rings(near * 2, 1)
-
-  defp least_rings(reach, rings) when reach >= @least_reach or rings == @most_rings, do: rings
-  defp least_rings(reach, rings), do: least_rings(reach * 2, rings + 1)
+  def least_rings(near) when near * 2 >= @least_reach, do: 1
+  def least_rings(near) when near * 4 >= @least_reach, do: 2
+  def least_rings(near) when near * 8 >= @least_reach, do: 3
+  def least_rings(_near), do: @most_rings
 
   @spec rings(pos_integer(), 0..4) :: [ring()]
   def rings(near, count),

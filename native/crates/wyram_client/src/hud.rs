@@ -5,6 +5,7 @@ use winit::keyboard::KeyCode;
 use crate::hotbar::{Hotbar, SLOTS};
 use crate::icon::Icon;
 use crate::pixel;
+use crate::rings;
 use crate::settings::{self, Settings};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -351,7 +352,7 @@ impl Hud {
 
             let shown = s.shown_rings();
             let label = format!("Far terrain rings: {shown}");
-            let range = settings::least_rings(s.near).into()..=settings::MOST_RINGS.into();
+            let range = rings::least_rings(s.near).into()..=rings::MOST_RINGS.into();
             let rings = pixel::slider(ui, &label, shown.into(), range, 1.0) as u8;
             // A small near radius may show more rings than wanted. Only the player changes that.
             if rings != shown {

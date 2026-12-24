@@ -62,10 +62,12 @@ fetch() {
   (
     cd "$scratch"
     lean -o Elixir/Integer.olean Elixir/Integer.lean
-    lean -o Elixir/Wyram/Engine/World.olean Elixir/Wyram/Engine/World.lean
+    for module in World ChunkStream DistantTerrain; do
+      lean -o "Elixir/Wyram/Engine/$module.olean" "Elixir/Wyram/Engine/$module.lean"
+    done
   )
   cd lean
-  for module in Packed Address Runs; do
+  for module in Packed Address Runs Near; do
     lean -DwarningAsError=true -o "$scratch/$module.olean" "$module.lean"
   done
   lean -DwarningAsError=true Audit.lean | tee "$scratch/lean.log"
