@@ -68,13 +68,20 @@ pub struct Structure {
     /// Steepest ground, as rise over distance, that the structure leans to follow.
     pub max_slope: f64,
     pub parts: Vec<StructurePart>,
+    pub alternatives: Vec<Vec<StructurePart>>,
+    /// Search several sites per cell across biomes sharing a salt.
+    pub search: bool,
+    pub follow_ground: bool,
 }
 impl Structure {
+    pub(super) fn choices(&self) -> impl Iterator<Item = &Vec<StructurePart>> {
+        std::iter::once(&self.parts).chain(&self.alternatives)
+    }
     /// Largest horizontal distance from the anchor at any scale and rotation.
     pub(super) fn reach(&self) -> f64 {
         let reach = |p: [f64; 3], r: f64| (p[0] * p[0] + p[2] * p[2]).sqrt() + r;
-        self.parts
-            .iter()
+        self.choices()
+            .flatten()
             .map(|part| reach(part.from, part.radius[0]).max(reach(part.to, part.radius[1])))
             .fold(0.0, f64::max)
             * self.scale[1]
@@ -82,12 +89,13 @@ impl Structure {
     /// Blocks from the anchor up to the highest part, at any scale.
     pub(super) fn rise(&self) -> i32 {
         let part = |p: &StructurePart| (p.from[1] + p.radius[0]).max(p.to[1] + p.radius[1]);
-        let top = self.parts.iter().map(part).fold(0.0, f64::max);
+        let top = self.choices().flatten().map(part).fold(0.0, f64::max);
         (top * self.scale[1]).ceil() as i32 + self.offset
     }
     fn valid(&self) -> bool {
-        (1..=1024).contains(&self.parts.len())
-            && self.parts.iter().all(|part| {
+        self.alternatives.len() <= 15
+            && self.choices().all(|parts| (1..=1024).contains(&parts.len()))
+            && self.choices().flatten().all(|part| {
                 part.from
                     .iter()
                     .chain(&part.to)
@@ -99,7 +107,7 @@ impl Structure {
             && self.reach() <= 256.0
             // Bounds how many anchors one chunk has to consider.
             && self.reach() <= f64::from(self.spacing)
-            && (64..=4096).contains(&self.spacing)
+            && (64..=if self.search { 5734 } else { 4096 }).contains(&self.spacing)
             && (0.0..=1.0).contains(&self.density)
             && self.salt <= u32::MAX as u64
             && (-256..=256).contains(&self.offset)

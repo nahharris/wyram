@@ -32,7 +32,12 @@ impl Generator {
         let max = [sample(0, SIDE - 1), high, sample(1, SIDE - 1)];
         // Caves are left out, and their plants with them, unless they open the surface.
         let features = features::instances_where(self, min, max, |r| r != Realm::Underworld);
-        let structures = structures::instances(self, min, max);
+        // Include parts widened into the outermost samples, also on adjacent tiles.
+        let structures = structures::instances(
+            self,
+            [min[0] - cell, low, min[2] - cell],
+            [max[0] + cell, high, max[2] + cell],
+        );
         let mut bytes = (low as i16).to_le_bytes().to_vec();
         let open = |id| id == 0 || self.settings.biomes.iter().any(|b| b.water == id);
         let (mut blocks, mut scratch) = (Runs::default(), Runs::default());

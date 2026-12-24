@@ -30,23 +30,7 @@ true = Enum.all?(columns, &(&1.roof <= -100 and &1.roof <= &1.height - 32))
 {:error, :out_of_world} = World.set_block(0, -1025, 0, 0)
 {:error, :out_of_world} = World.set_block(0, 1024, 0, 0)
 
-# A colossus stands within reach of the start and spans several regions.
-{:ok, anchors} = Native.structure_anchors(context.resource, {-2048, -2048}, {2048, 2048})
-{ax, ay, az} = Enum.min_by(anchors, fn {x, _, z} -> x * x + z * z end)
-bones = for name <- ["wyram:bone", "wyram:horn"], do: PluginManager.blocks()[name]
-
-bone_regions =
-  for x <- -12..12, z <- -12..12, y <- 0..3 do
-    {Integer.floor_div(ax, 16) + x, Integer.floor_div(ay, 16) + y, Integer.floor_div(az, 16) + z}
-  end
-  |> Enum.chunk_every(256)
-  |> Enum.flat_map(&World.get_chunks/1)
-  |> Enum.filter(fn {_, data} ->
-    Enum.any?(for(<<id::little-16 <- data>>, do: id), &(&1 in bones))
-  end)
-  |> Enum.uniq_by(fn {{x, _, z}, _} -> {Integer.floor_div(x, 4), Integer.floor_div(z, 4)} end)
-
-true = length(bone_regions) >= 4
+Code.require_file("test-sixpeak.exs", __DIR__)
 
 # Digging into plain rock and building in plain air last beyond a restart of their region.
 {px, pz} = {8192, -8192}

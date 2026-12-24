@@ -263,6 +263,34 @@ defmodule Wyram.WorldGenConfigTest do
     assert bent |> Enum.map(fn {{x, _, _}, _, _, _} -> x end) |> Enum.max() > 8
   end
 
+  test "one distance covers every alternative and every block reference" do
+    bone = Ref.new!("game", "bone")
+    other = Ref.new!("game", "other")
+
+    attrs = %{
+      distance: 1300,
+      preference: 0.2,
+      parts: [Part.new!(%{block: bone})],
+      alternatives: [[Part.new!(%{block: other, to: {149, 0, 0}})]]
+    }
+
+    structure = Structure.new!(attrs)
+    assert Structure.references(structure) == [bone, other]
+    assert Structure.reach(structure) == 150
+
+    for invalid <- [
+          %{distance: 0},
+          %{distance: 4097},
+          %{preference: 1.1},
+          %{spacing: 100},
+          %{density: 0.5},
+          %{alternatives: [[]]},
+          %{alternatives: [[Part.new!(%{to: {256, 0, 0}})]]}
+        ] do
+      assert_raise ArgumentError, fn -> Structure.new!(Map.merge(attrs, invalid)) end
+    end
+  end
+
   test "structures stay within the size that generation can place" do
     ref = Ref.new!("game", "bone")
     part = fn attrs -> Part.new!(Map.merge(%{block: ref, to: {100, 0, 0}, radius: 4}, attrs)) end
