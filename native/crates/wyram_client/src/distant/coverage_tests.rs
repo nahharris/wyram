@@ -314,42 +314,52 @@ fn columns_are_unfinished_until_terrain_of_the_right_detail_draws_them() {
         waiting,
         near,
     };
+    let columns = |coverage: &mut Coverage, x| {
+        let view = View {
+            center: [x, 0, 0],
+            near: 2,
+            ball: false,
+            rings: 1,
+            layers: [-1, 1],
+        };
+        coverage.unfinished(view, |_| false)
+    };
     // Around the center, 13 columns lie within 2 chunks and 49 within 4.
     let mut coverage = Coverage::new(3, 2);
-    assert_eq!(coverage.unfinished([0, 0], 2, 1), count(49, 49, 13));
+    assert_eq!(columns(&mut coverage, 0), count(49, 49, 13));
     // One missing place is enough to leave a hole.
     coverage.mark([0, -1, 0]);
     coverage.mark([0, 0, 0]);
-    assert_eq!(coverage.unfinished([0, 0], 2, 1), count(49, 49, 13));
+    assert_eq!(columns(&mut coverage, 0), count(49, 49, 13));
     coverage.mark([0, 1, 0]);
-    assert_eq!(coverage.unfinished([0, 0], 2, 1), count(48, 48, 12));
+    assert_eq!(columns(&mut coverage, 0), count(48, 48, 12));
     for x in -1..=0 {
         for z in -1..=0 {
             coverage.add_tile([4, x, z]);
         }
     }
-    assert_eq!(coverage.unfinished([0, 0], 2, 1), count(0, 48, 12));
+    assert_eq!(columns(&mut coverage, 0), count(0, 48, 12));
     for x in -2..2 {
         for z in -2..2 {
             coverage.add_tile([2, x, z]);
         }
     }
-    assert_eq!(coverage.unfinished([0, 0], 2, 1), count(0, 12, 12));
+    assert_eq!(columns(&mut coverage, 0), count(0, 12, 12));
     for x in -2..=2 {
         for z in -2..=2 {
             mark_column(&mut coverage, x, z);
         }
     }
-    assert_eq!(coverage.unfinished([0, 0], 2, 1), count(0, 0, 0));
+    assert_eq!(columns(&mut coverage, 0), count(0, 0, 0));
     coverage.leave([0, 0, 0]);
     coverage.release([0, 0], 4);
-    assert_eq!(coverage.unfinished([0, 0], 2, 1), count(0, 1, 1));
+    assert_eq!(columns(&mut coverage, 0), count(0, 1, 1));
     // Only the column at [4, 0] of this tile is near enough to matter.
     take_tile(&mut coverage, [2, 1, 0]);
-    assert_eq!(coverage.unfinished([0, 0], 2, 1), count(0, 2, 1));
+    assert_eq!(columns(&mut coverage, 0), count(0, 2, 1));
     take_tile(&mut coverage, [4, 0, 0]);
-    assert_eq!(coverage.unfinished([0, 0], 2, 1), count(1, 2, 1));
-    assert_eq!(coverage.unfinished([-64, 0], 2, 1), count(49, 49, 13));
+    assert_eq!(columns(&mut coverage, 0), count(1, 2, 1));
+    assert_eq!(columns(&mut coverage, -64), count(49, 49, 13));
 }
 
 #[test]
@@ -477,4 +487,67 @@ fn loading_editing_and_dropping_chunks_never_uncovers_a_place() {
     }
     assert!(places.iter().all(|key| client.chunks.contains(key)));
     assert!(client.coverage.leaving.is_empty() && !client.tiles.contains(&tiles[0]));
+}
+
+#[test]
+fn a_finished_ball_needs_no_chunks_above_and_below() {
+    let count = |undrawn, waiting, near| Unfinished {
+        undrawn,
+        waiting,
+        near,
+    };
+    let view = View {
+        center: [0, 1, 0],
+        near: 2,
+        ball: true,
+        rings: 1,
+        layers: [-8, 7],
+    };
+    let none = |_| false;
+    let mut coverage = Coverage::new(16, 2);
+    assert_eq!(coverage.unfinished(view, none), count(49, 49, 13));
+    let around: Vec<[i32; 3]> = (-2..=2)
+        .flat_map(|x| (-2..=2).flat_map(move |y| (-2..=2).map(move |z| [x, y, z])))
+        .filter(|[x, y, z]| x * x + y * y + z * z <= 4)
+        .collect();
+    assert_eq!(around.len(), 33);
+    for [x, y, z] in &around {
+        coverage.mark([*x, y + 1, *z]);
+    }
+    // All chunks are there, but the land above and below them is not.
+    assert_eq!(coverage.unfinished(view, none), count(49, 49, 0));
+    for x in -1..=0 {
+        for z in -1..=0 {
+            coverage.add_tile([4, x, z]);
+        }
+    }
+    // Coarse land stands in where finer land is wanted.
+    assert_eq!(coverage.unfinished(view, none), count(0, 49, 0));
+    for x in -2..2 {
+        for z in -2..2 {
+            coverage.add_tile([2, x, z]);
+        }
+    }
+    assert_eq!(coverage.unfinished(view, none), count(0, 0, 0));
+
+    // One step up, the upper half of the ball is new: one chunk in each column.
+    let mut higher = View {
+        center: [0, 2, 0],
+        ..view
+    };
+    assert_eq!(coverage.unfinished(higher, none), count(0, 13, 13));
+    // Water at the upper edge waits for a chunk outside the ball, so it is not missing.
+    let edge = |[x, y, z]: [i32; 3]| x * x + (y - 2) * (y - 2) + z * z <= 4 && y > 2;
+    assert_eq!(coverage.unfinished(higher, edge), count(0, 4, 4));
+    // No chunk exists above the world.
+    higher.layers = [-8, 1];
+    coverage = Coverage::new(10, 2);
+    for x in -2..=2i32 {
+        for z in -2..=2i32 {
+            for y in [0, 1] {
+                coverage.mark([x, y, z]);
+            }
+        }
+    }
+    assert_eq!(coverage.unfinished(higher, none).near, 0);
 }

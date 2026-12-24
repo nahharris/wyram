@@ -1,5 +1,15 @@
 defmodule Wyram.Engine.ChunkStream do
-  @moduledoc "Finite full-height residency, ordered near the observer for bounded transport batches."
+  @moduledoc """
+  The chunks loaded around the player, nearest first.
+
+  Worlds with distant terrain load a ball. Its size does not depend on the height of the
+  world. Other worlds have nothing to show beyond the loaded chunks, so they load a circle
+  of full columns.
+  """
+
+  @type shape :: :ball | :columns
+  @type key :: {integer(), integer(), integer()}
+
   def forget_packets(keys, 1) do
     keys
     |> Enum.chunk_every(16)
@@ -16,16 +26,28 @@ defmodule Wyram.Engine.ChunkStream do
     end
   end
 
-  def keys({cx, cy, cz}, {low, high}, radius) do
+  @doc "The chunks to load around a center, from the lowest to the highest block of the world."
+  @spec keys(key(), {integer(), integer()}, pos_integer(), shape()) :: [key()]
+  def keys({cx, cy, cz}, {low, high}, radius, shape) do
+    {low, high} = {Integer.floor_div(low, 16), Integer.floor_div(high, 16)}
+
+    layers =
+      case shape do
+        :ball -> max(low, cy - radius)..min(high, cy + radius)//1
+        :columns -> low..high
+      end
+
     keys =
       for x <- (cx - radius)..(cx + radius),
           z <- (cz - radius)..(cz + radius),
-          (x - cx) * (x - cx) + (z - cz) * (z - cz) <= radius * radius,
-          y <- Integer.floor_div(low, 16)..Integer.floor_div(high, 16),
-          do: {x, y, z}
+          y <- layers,
+          loaded?(shape, {x - cx, y - cy, z - cz}, radius),
+          distance = (x - cx) * (x - cx) + (y - cy) * (y - cy) + (z - cz) * (z - cz),
+          do: {distance, y, x, z}
 
-    Enum.sort_by(keys, fn {x, y, z} ->
-      {(x - cx) * (x - cx) + (y - cy) * (y - cy) + (z - cz) * (z - cz), y, x, z}
-    end)
+    keys |> Enum.sort() |> Enum.map(fn {_, y, x, z} -> {x, y, z} end)
   end
+
+  defp loaded?(:ball, {x, y, z}, radius), do: x * x + y * y + z * z <= radius * radius
+  defp loaded?(:columns, {x, _, z}, radius), do: x * x + z * z <= radius * radius
 end

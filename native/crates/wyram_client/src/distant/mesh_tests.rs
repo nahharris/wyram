@@ -90,6 +90,23 @@ fn steps_show_walls_and_overhangs_show_their_underside() {
     assert!(west.contains(&[[6.0, 7.0, 6.0], [6.0, 9.0, 8.0]]));
 }
 
+/// Seen from below, the underside of an island in the next ring can lie a little higher.
+#[test]
+fn undersides_have_skirts_at_seams_too() {
+    let heights = |cell, top| {
+        let runs = vec![(-1, 1), (19, 0), (top, 2)];
+        let mesh = mesh([cell, 0, 0], &columns(|_, _| runs.clone()));
+        let walls = faces(&mesh, 0).into_iter().map(span);
+        let heights = walls.map(|[low, high]| [low[1] as i32, high[1] as i32]);
+        heights
+            .filter(|[low, _]| *low >= 20)
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    assert_eq!(heights(2, 40), [[20, 24], [37, 41]].into());
+    assert_eq!(heights(4, 40), [[20, 28], [33, 41]].into());
+    assert_eq!(heights(2, 24), [[20, 25]].into());
+}
+
 /// Beside a loaded chunk only a part of the ground may be drawn. Its real height can differ
 /// a little, so the ground closes at the border between two chunks.
 #[test]
