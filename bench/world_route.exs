@@ -24,8 +24,6 @@ defmodule Wyram.Bench.WorldRoute do
     System.put_env("WYRAM_NEAR_VIEW_RADIUS", to_string(workload.near))
     System.put_env("WYRAM_DISTANT_RINGS", to_string(workload.rings))
 
-    quiet = usage([])
-    Process.sleep(2_000)
     before = usage([System.pid()], ["-Computer"])
 
     launched = now()
@@ -77,7 +75,7 @@ defmodule Wyram.Bench.WorldRoute do
       |> Map.merge(memory(loaded, done))
       |> Map.put("loading.engine_started_ms", started - launched)
 
-    others = %{before: busy_percent(quiet, before), during: others_percent(before, done)}
+    others = %{loading: others_percent(before, loaded), flight: others_percent(loaded, done)}
     other_games = Enum.any?([before, loaded, done], &(&1["other_games"] > 0))
 
     result = %{
@@ -87,7 +85,7 @@ defmodule Wyram.Bench.WorldRoute do
       commit: git(["rev-parse", "HEAD"]),
       dirty_worktree: git(["status", "--porcelain"]) != "",
       build_profile: hd(frames)["build_profile"],
-      busy: other_games or others.before > @busy_percent or others.during > @busy_percent,
+      busy: other_games or Enum.any?(Map.values(others), &(&1 > @busy_percent)),
       other_games: other_games,
       other_programs_percent: others,
       computer:
@@ -240,16 +238,11 @@ defmodule Wyram.Bench.WorldRoute do
         do: {"#{program}.#{name}", Enum.at(usage["processes"], index)[field]}
   end
 
-  defp busy_percent(from, to),
-    do: percent(to["busy_s"] - from["busy_s"], to["total_s"] - from["total_s"])
-
   defp others_percent(from, to) do
     own = fn usage -> usage["processes"] |> Enum.map(& &1["cpu_s"]) |> Enum.sum() end
     busy = to["busy_s"] - from["busy_s"] - (own.(to) - own.(from))
-    percent(busy, to["total_s"] - from["total_s"])
+    Float.round(100 * busy / (to["total_s"] - from["total_s"]), 1)
   end
-
-  defp percent(part, whole), do: Float.round(100 * part / whole, 1)
 
   defp read_json(path), do: path |> File.read!() |> Jason.decode!()
 
