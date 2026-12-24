@@ -2,13 +2,17 @@
 mod distant;
 mod edits;
 mod features;
+mod layers;
 mod noise;
 mod plain;
+mod runs;
 mod settings;
 mod structures;
 mod terrain;
 use crate::{BYTE_COUNT, CHUNK_SIDE, SINGLE_BYTE_COUNT};
 pub use distant::{TILE_CELLS, TileColumns};
+pub use layers::{Layers, solid_below};
+pub use runs::{Run, Runs, change, cover, thicken};
 pub use settings::{
     Biome, Carver, Feature, Field, Islands, Settings, Structure, StructurePart, Terrain,
 };
@@ -20,8 +24,6 @@ pub struct Column {
     pub biome: usize,
     pub island: Option<(i32, i32)>,
 }
-/// How far the surface block and soil reach down from the top of the ground.
-const SOIL_DEPTH: i32 = 4;
 /// Everything that the chunks above and below each other share.
 struct Area<'a> {
     /// Rows along X, one after the other along Z.
@@ -164,11 +166,15 @@ impl Generator {
             .0
     }
     fn carved(&self, p: [i32; 3], surface: i32) -> bool {
+        self.carver(p, surface).is_some()
+    }
+    /// A carver that opens the block, if the top of the ground there is `surface`.
+    fn carver(&self, p: [i32; 3], surface: i32) -> Option<&Carver> {
         if p[1] == self.settings.min_y {
-            return false;
+            return None;
         }
-        self.settings.carvers.iter().any(|c| {
-            if p[1] < c.min_y || p[1] > c.max_y || p[1] > surface - c.surface_buffer {
+        self.settings.carvers.iter().find(|c| {
+            if !c.reaches(p[1], surface) {
                 return false;
             }
             let point = p.map(f64::from);
@@ -189,27 +195,20 @@ impl Generator {
     }
     /// The block before carving, and the top of the ground or island it belongs to.
     fn layer(&self, y: i32, column: &Column) -> Option<(u16, Option<i32>)> {
-        let (low, high) = self.bounds();
-        if y < low || y > high {
-            return None;
-        }
+        self.layers(column).block(y)
+    }
+    fn layers(&self, column: &Column) -> Layers {
         let b = &self.settings.biomes[column.biome];
-        let surface = if y <= column.height {
-            Some(column.height)
-        } else {
-            column
-                .island
-                .filter(|(bottom, top)| y >= *bottom && y <= *top)
-                .map(|(_, top)| top)
-        };
-        let id = match surface {
-            Some(top) if y == top && top >= self.settings.sea_level => b.surface,
-            Some(top) if y > top - SOIL_DEPTH => b.soil,
-            Some(_) => b.rock,
-            None if y <= self.settings.sea_level => b.water,
-            None => return None,
-        };
-        Some((id, surface))
+        Layers {
+            bounds: self.bounds(),
+            sea_level: self.settings.sea_level,
+            ground: column.height,
+            island: column.island,
+            surface: b.surface,
+            soil: b.soil,
+            rock: b.rock,
+            water: b.water,
+        }
     }
     pub fn voxel(&self, p: [i32; 3]) -> u16 {
         if !valid_position(p) {

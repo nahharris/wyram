@@ -1,12 +1,14 @@
 import Lean
 import Packed
 import Address
+import Runs
 
 -- Register each claimed theorem here, including those in new modules.
 open Lean in
 run_cmd do
   for name in [``Packed.splitAxis, ``Packed.roundTrip, ``Packed.distinct,
-               ``Address.address, ``Address.fromLocal] do
+               ``Address.address, ``Address.fromLocal,
+               ``Runs.change_is_visited, ``Runs.cover_is_visited, ``Runs.borders_are_visited] do
     let .thmInfo _ ← getConstInfo name | throwError "{name} is not a theorem"
     let deps ← collectAxioms name
     for dep in deps do
