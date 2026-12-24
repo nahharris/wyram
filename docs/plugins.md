@@ -450,6 +450,31 @@ Profiles validate movement tuning and body dimensions. Game configurations allow
 
 Flight is the `Wyram.Ability.Fly` ability, 12 blocks/s with an acceleration of 40 blocks/s^2 by default. A profile adds it with `fly_enabled`. Wyram enables it for the player and leaves the companion grounded. Native input detects two separate Space presses within 300 ms and sends a monotonic `flight_request` counter, retained when controls are released so pose coalescing cannot lose the gesture. The shared Elixir owner consumes each request once within the current teleport epoch and approves flight only for creatures with the ability. Space rises, Left Shift descends, and the combined direction is normalized to the configured speed. Flight uses the normal batched voxel collision sweeps; downward contact or a stationary foot support probe restores walking. Walls and ceilings keep the character flying. Flight goes on while controls are released or terrain is missing. Teleports reset flight and the request counter.
 
+### Body roles
+
+A bone's role tells the client which part of the body it is, so one set of animations fits every creature. The name of the bone is up to you. A role can be used once per model.
+
+| Role | Part | Hangs from |
+| --- | --- | --- |
+| `root` | The whole body; its pivot is between the feet | |
+| `hips` | Belt or pelvis | `root` |
+| `torso` | Chest | `hips` |
+| `head` | Head; its pivot is the neck | `torso` |
+| `left_arm`, `right_arm` | Upper arm, or the whole arm | `torso` |
+| `left_lower_arm`, `right_lower_arm` | Forearm and hand; the pivot is the elbow | The arm of that side |
+| `left_leg`, `right_leg` | Thigh, or the whole leg | `hips` |
+| `left_lower_leg`, `right_lower_leg` | Shin; the pivot is the knee | The leg of that side |
+| `left_foot`, `right_foot` | Foot; the pivot is the ankle | The lower leg of that side |
+
+Every role is optional, and a bone without a role has `role: ""`. A missing part is left alone while the rest moves:
+
+- Without lower legs, the legs swing as straight pieces. If only one leg has a knee, both stay straight.
+- Without feet, the character walks on the ends of its lower legs.
+- Without lower arms, the arms stay straight.
+- A lower part must hang from its upper part, directly or through bones without a role. Otherwise the client ignores the joint.
+
+Characters look toward negative Z. Build the model standing upright with straight arms and legs, and let the boxes overlap a little at each joint, so that no gap opens when it bends. The length of the whole leg sets the length of a step. Give the model the `"humanoid"` capability, or it stays in its resting pose.
+
 The engine sends models in a client initialization batch and character snapshots carry model IDs and approved movement state. Native animation retargets semantic roles. Character physics remains independent of presentation, and no game plugin imports engine internals.
 
 Valid saved logical IDs retain their numeric handles when new content is added. Invalid, duplicate, unknown, or exhausted mappings are never reinterpreted. Saves also retain the plugin release versions they need; see [world compatibility](world-generation.md#persistence-and-inspection). The remaining capability phases are tracked in [plugin-framework-plan.md](plugin-framework-plan.md).
