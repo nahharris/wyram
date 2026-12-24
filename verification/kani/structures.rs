@@ -77,3 +77,55 @@ fn a_reachable_cell_is_searched() {
     kani::cover!(at < 0 && hi < at);
     assert!(cells(lo, hi, m, s).contains(&at.div_euclid(s)));
 }
+
+// Validated reach is 256 including radii. Allow a whole extra block in either
+// direction on each axis after scaling and rotation, even at the four corners.
+fn displacement() -> f64 {
+    let v = kani::any();
+    kani::assume((-257.0..=257.0).contains(&v));
+    v
+}
+
+#[kani::proof]
+fn ground_grid_covers_rounded_endpoints() {
+    let (dx, dz) = (displacement(), displacement());
+    Ground::interpolate(dx, dz, |i, j| {
+        assert!(i < GRID && j < GRID, "ground sample outside grid");
+        0.0
+    });
+    kani::cover!(dx > 256.0 && dz < -256.0, "rounding beyond both ends");
+}
+
+#[kani::proof]
+fn ground_cache_returns_the_same_corner() {
+    let terrain: i16 = kani::any();
+    let mut slot = if kani::any() { terrain } else { i16::MIN };
+    let a = Ground::cached(&mut slot, || terrain);
+    let b = Ground::cached(&mut slot, || terrain);
+    assert!(slot == terrain && a == f64::from(terrain) && a.to_bits() == b.to_bits());
+}
+
+#[kani::proof]
+fn ground_shared_joints_use_identical_heights() {
+    let (dx, dz) = (displacement(), displacement());
+    let heights: [i16; 4] = kani::any();
+    // Arbitrary previously sampled subset of these same four corners.
+    let mask: u8 = kani::any();
+    let read = |cached: u8| {
+        let mut n = 0;
+        let h = Ground::interpolate(dx, dz, |_, _| {
+            let value = heights[n];
+            let mut slot = if cached & (1 << n) == 0 {
+                i16::MIN
+            } else {
+                value
+            };
+            n += 1;
+            Ground::cached(&mut slot, || value)
+        });
+        assert!(n == 4);
+        h.to_bits()
+    };
+    kani::cover!(dx == 256.0 && dz == -256.0 && mask == 5);
+    assert!(read(mask) == read(15), "joint changed after caching");
+}

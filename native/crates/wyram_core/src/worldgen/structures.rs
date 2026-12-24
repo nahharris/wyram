@@ -53,28 +53,37 @@ pub struct Instance {
 }
 /// Sample the ground once per chunk corner touched by a joint. Linear
 /// interpolation keeps shared endpoints together without tracing every stair.
+const GRID: usize = 34;
 struct Ground<'a> {
     generator: &'a Generator,
     origin: [i32; 3],
-    heights: [[i16; 34]; 34],
+    heights: [[i16; GRID]; GRID],
 }
 impl Ground<'_> {
     fn height(&mut self, dx: f64, dz: f64) -> f64 {
+        Self::interpolate(dx, dz, |i, j| {
+            Self::cached(&mut self.heights[i][j], || {
+                let sx = self.origin[0] + (i as i32 - 16) * 16;
+                let sz = self.origin[2] + (j as i32 - 16) * 16;
+                (self.generator.column(sx, sz).height + 1) as i16
+            })
+        })
+    }
+
+    fn cached(height: &mut i16, sample: impl FnOnce() -> i16) -> f64 {
+        if *height == i16::MIN {
+            *height = sample();
+        }
+        f64::from(*height)
+    }
+
+    fn interpolate(dx: f64, dz: f64, mut sample: impl FnMut(usize, usize) -> f64) -> f64 {
         let cell = |d: f64| {
             let u = d / 16.0 + 16.0;
             (u.floor() as usize, u.fract())
         };
         let (x, a) = cell(dx);
         let (z, b) = cell(dz);
-        let mut sample = |i: usize, j: usize| {
-            let height = &mut self.heights[i][j];
-            if *height == i16::MIN {
-                let sx = self.origin[0] + (i as i32 - 16) * 16;
-                let sz = self.origin[2] + (j as i32 - 16) * 16;
-                *height = (self.generator.column(sx, sz).height + 1) as i16;
-            }
-            f64::from(*height)
-        };
         let mut row = |j| sample(x, j) * (1.0 - a) + sample(x + 1, j) * a;
         row(z) * (1.0 - b) + row(z + 1) * b
     }
@@ -100,7 +109,7 @@ impl Instance {
         let mut ground = Ground {
             generator: g,
             origin: anchor,
-            heights: [[i16::MIN; 34]; 34],
+            heights: [[i16::MIN; GRID]; GRID],
         };
         let mut place = |[x, y, z]: [f64; 3]| {
             let (dx, dz) = ((x * cos - z * sin) * scale, (x * sin + z * cos) * scale);
