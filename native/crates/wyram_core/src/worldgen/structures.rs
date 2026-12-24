@@ -67,9 +67,10 @@ pub struct Instance {
     pub realm: Realm,
     pub parts: Vec<Placed>,
 }
+/// 16 intervals on either side of the origin, plus the two rightmost samples.
+const GRID: usize = 34;
 /// Sample the ground once per chunk corner touched by a joint. Linear
 /// interpolation keeps shared endpoints together without tracing every stair.
-const GRID: usize = 34;
 struct Ground<'a> {
     generator: &'a Generator,
     origin: [i32; 3],
@@ -77,13 +78,15 @@ struct Ground<'a> {
 }
 impl Ground<'_> {
     fn height(&mut self, dx: f64, dz: f64) -> f64 {
-        Self::interpolate(dx, dz, |i, j| {
+        let ([a, b], [left, right, far_left, far_right]) = Self::corners(dx, dz, |i, j| {
             Self::cached(&mut self.heights[i][j], || {
                 let sx = self.origin[0] + (i as i32 - 16) * 16;
                 let sz = self.origin[2] + (j as i32 - 16) * 16;
                 (self.generator.column(sx, sz).height + 1) as i16
             })
-        })
+        });
+        let row = |l, r| l * (1.0 - a) + r * a;
+        row(left, right) * (1.0 - b) + row(far_left, far_right) * b
     }
 
     fn cached(height: &mut i16, sample: impl FnOnce() -> i16) -> f64 {
@@ -93,15 +96,26 @@ impl Ground<'_> {
         f64::from(*height)
     }
 
-    fn interpolate(dx: f64, dz: f64, mut sample: impl FnMut(usize, usize) -> f64) -> f64 {
+    fn corners(
+        dx: f64,
+        dz: f64,
+        mut sample: impl FnMut(usize, usize) -> f64,
+    ) -> ([f64; 2], [f64; 4]) {
         let cell = |d: f64| {
             let u = d / 16.0 + 16.0;
             (u.floor() as usize, u.fract())
         };
         let (x, a) = cell(dx);
         let (z, b) = cell(dz);
-        let mut row = |j| sample(x, j) * (1.0 - a) + sample(x + 1, j) * a;
-        row(z) * (1.0 - b) + row(z + 1) * b
+        (
+            [a, b],
+            [
+                sample(x, z),
+                sample(x + 1, z),
+                sample(x, z + 1),
+                sample(x + 1, z + 1),
+            ],
+        )
     }
 }
 

@@ -92,7 +92,7 @@ fn displacement() -> f64 {
 #[kani::proof]
 fn ground_grid_covers_rounded_endpoints() {
     let (dx, dz) = (displacement(), displacement());
-    Ground::interpolate(dx, dz, |i, j| {
+    Ground::corners(dx, dz, |i, j| {
         assert!(i < GRID && j < GRID, "ground sample outside grid");
         0.0
     });
@@ -116,7 +116,9 @@ fn ground_shared_joints_use_identical_heights() {
     let mask: u8 = kani::any();
     let read = |cached: u8| {
         let mut n = 0;
-        let h = Ground::interpolate(dx, dz, |_, _| {
+        let mut addresses = [[0; 2]; 4];
+        let (weights, samples) = Ground::corners(dx, dz, |i, j| {
+            addresses[n] = [i, j];
             let value = heights[n];
             let mut slot = if cached & (1 << n) == 0 {
                 i16::MIN
@@ -127,7 +129,13 @@ fn ground_shared_joints_use_identical_heights() {
             Ground::cached(&mut slot, || value)
         });
         assert!(n == 4);
-        h.to_bits()
+        // Identical coordinates and bit-identical operands for the two
+        // rows and final interpolation, including either sign of zero.
+        (
+            addresses,
+            weights.map(f64::to_bits),
+            samples.map(f64::to_bits),
+        )
     };
     kani::cover!(dx == 256.0 && dz == -256.0 && mask == 5);
     assert!(read(mask) == read(15), "joint changed after caching");
