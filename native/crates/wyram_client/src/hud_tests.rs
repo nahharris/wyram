@@ -130,6 +130,39 @@ fn keys_open_and_close_screens_one_level_at_a_time() {
 }
 
 #[test]
+fn f1_hides_everything_over_the_world_until_it_is_pressed_again() {
+    let mut player = Player::new(Settings::default());
+    player.hud.position = Some([1, 2, 3]);
+    player.hud.crosshair = true;
+    for captured in [false, true] {
+        player.hud.captured = captured;
+        assert!(!player.draw(vec![]).is_empty());
+        player.hud.press(KeyCode::F1);
+        assert!(player.draw(vec![]).is_empty());
+        player.hud.press(KeyCode::F1);
+        assert!(!player.draw(vec![]).is_empty());
+    }
+}
+
+#[test]
+fn menus_and_the_inventory_show_while_the_interface_is_hidden() {
+    let mut player = Player::new(Settings::default());
+    player.hud.press(KeyCode::F1);
+    player.hud.press(KeyCode::Digit2);
+    assert_eq!(player.hud.hotbar.selected, 1);
+    player.hud.press(KeyCode::Escape);
+    player.find("Resume");
+    // The key belongs to the world, so it does nothing in a menu.
+    player.hud.press(KeyCode::F1);
+    player.hud.press(KeyCode::Escape);
+    assert!(player.draw(vec![]).is_empty());
+    player.hud.press(KeyCode::KeyE);
+    assert!(!player.texts().is_empty());
+    player.hud.press(KeyCode::KeyE);
+    assert!(player.draw(vec![]).is_empty());
+}
+
+#[test]
 fn the_menu_leads_to_settings_and_back_to_the_game() {
     let mut player = Player::new(Settings::default());
     player.hud.press(KeyCode::Escape);
