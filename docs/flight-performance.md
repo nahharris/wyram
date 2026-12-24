@@ -93,3 +93,18 @@ To build native profiles use `MIX_ENV=dev`/`prod` with `mix compile --force` bef
 Raw artifacts are ignored under `.tools/flight-pass/`: `route-{debug,perf}-{0,1,2}/`, `route-near-{debug,perf}-{0,1,2,3}/` (only the matching profile/index combinations exist), `actors-{debug,release}-{serial,parallel}-{0,1,2}/`, `inventory/result.log`, and `summary.json`. Exploratory and unverified-profile engine runs in other subdirectories are excluded. Generated captures, packages, DLLs and isolated world data are not committed.
 
 Local validation passed: `mise run check`, `mise run test`, optimized client unit tests (58 passed, two manual benchmarks ignored), all ten recorded route phase checks, and byte parity in all twelve profile-verified actor experiments. These checks do not replace the workload-specific validation gates listed for future optimizations.
+
+## World loading at the speed caps
+
+Measured on 2026-12-24 with `bench/speed_route.exs`, on the same kind of machine, with the perf client, the release NIF, the full view of 11 chunks and fresh worlds. Another build was running on the computer in part of the runs, so take the frame times as an upper limit.
+
+| Route, 15 seconds straight ahead | Blocks flown | Steps per second | Nearest chunk not sent yet | Most chunks waiting to be meshed | Frame p95, ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 30 blocks/second, three runs | 408–440 | 47.6–50.0 | 157–158 blocks | 1136–1185 | 8.5–16.7 |
+| 12 blocks/second (flying today), one run | 179 | 50.0 | 159 blocks | 1220 | 16.7 |
+
+The terrain ahead was never closer to its end at 30 blocks/second than at 12. No step found terrain missing. Half of the frames had no chunk waiting to be meshed.
+
+Falls from the top of the world reached 40 blocks/second in every run, over 68 to 81 blocks, with 50 to 51 steps per second and no missing terrain. A column is always loaded in its full height, so a fall needs no new chunks.
+
+So the limits stay at 30 blocks/second sideways and 40 falling.

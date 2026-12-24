@@ -167,21 +167,42 @@ Every setting has a default, so write only what differs. `%Wyram.Ability.Jump{}`
 | `postures` | `stand: {1.8, 1.62}`, `crouch: {1.0, 0.85}`, `prone: {0.6, 0.45}` | Height and eye height of each posture. `:stand` is required. If you set `postures`, the ones you leave out don't exist |
 | `gravity` | 36.0 | How fast a fall speeds up |
 | `max_speed` | 30.0 | Limit of the speed sideways and up |
-| `max_fall_speed` | 25.0 | Limit of the speed of a fall |
+| `max_fall_speed` | 40.0 | Limit of the speed of a fall |
 
 These are the built-in abilities:
 
 | Ability | What it does | Settings and defaults |
 | --- | --- | --- |
-| `Wyram.Ability.Walk` | Walking, running and steering in the air | `walk_speed` 5.0, `run_speed` 9.0, `ground_acceleration` 40.0, `ground_deceleration` 55.0, `air_acceleration` 12.0, `landing_duration` 0.08 |
+| `Wyram.Ability.Walk` | Walking, running and steering in the air | `walk_speed` 5.0, `run_speed` 9.0, `landing_duration` 0.08, and the [settings for momentum](#momentum) |
 | `Wyram.Ability.Jump` | A jump from the ground | `speed` 9.4 at takeoff, `delay` 0.04 before it |
 | `Wyram.Ability.Sneak` | Moving crouched. Needs the posture `:crouch` | `speed` 2.0 |
 | `Wyram.Ability.Crawl` | Moving flat on the ground. Needs the posture `:prone` | `speed` 0.65 |
-| `Wyram.Ability.Slide` | A crouched slide out of a run | `entry_speed` 6.0 to start one, `friction` 10.0, `duration` 0.6 at most |
+| `Wyram.Ability.Slide` | A crouched slide out of a run or a landing | `entry_speed` 6.0 to start one, `friction` 6.0, `exit_speed` 2.0 where it ends |
 | `Wyram.Ability.Roll` | A roll on the ground | `distance` 3.0, `duration` 0.35, `cooldown` 0.8 from one start to the next |
 | `Wyram.Ability.WallSlide` | Slowing a fall against a wall | `speed` 2.0 |
 | `Wyram.Ability.Climb` | Going up to an edge and over it | `height` 3 (1 to 3 blocks), `speed` 6.0, `landing_duration` 0.08 |
 | `Wyram.Ability.Fly` | Flying in all directions | `speed` 12.0, `acceleration` 40.0, `landing_speed` 5.0, `landing_duration` 0.08 |
+
+#### Momentum
+
+Up to its `walk_speed` a creature is precise. Above it, `Wyram.Ability.Walk` gives it weight. These settings say how much, in blocks per second squared unless noted:
+
+| Setting | Default | More of it means |
+| --- | --- | --- |
+| `ground_acceleration` | 40.0 | Walking starts quicker |
+| `ground_deceleration` | 55.0 | Walking stops quicker |
+| `run_acceleration` | 8.5 | Full running speed comes sooner |
+| `run_deceleration` | 25.0 | Stopping and sharp turns bite harder, with less skidding |
+| `extra_deceleration` | 8.0 | Speed above `run_speed` fades sooner on the ground |
+| `turn_acceleration` | 40.0 | Tighter curves at speed |
+| `sharp_turn` | 30.0 degrees | Turns can be sharper before they cost speed |
+| `air_acceleration` | 12.0 | Stronger steering in the air. It never slows a creature that is faster than `run_speed` |
+
+A light, nimble creature has high values for all of them. A heavy one that is hard to stop has a low `run_acceleration`, `run_deceleration` and `turn_acceleration`.
+
+Your own ability can give a creature any speed up to the limits of its body. `Walk` then lets it fade on the ground and keeps it in the air.
+
+#### Choosing abilities
 
 Each module's documentation explains more. A creature that has them all lists them in this order: `Fly`, `Roll`, `WallSlide`, `Climb`, `Jump`, `Crawl`, `Sneak`, `Walk`, `Slide`. Leave out what your creature can't do. `plugins/wyram/lib/characters.ex` declares the player and the companion this way.
 
