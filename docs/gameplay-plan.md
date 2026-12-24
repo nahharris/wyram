@@ -115,7 +115,7 @@ Ground motion accelerates at 40 blocks/s² and brakes at 55 blocks/s²; airborne
 
 A full jump lasts 0.6 seconds and a hop 0.45 seconds, with a brief 80 ms landing transition at the end. Letting go of Space slows the way up with at most four times the normal gravity, so a hop ends smoothly. Snapshots expose the approved transition phase for presentation. Held Space can assist climbing two/three-block obstacles only after a grounded launch and current contact, with supported landing and complete swept clearance. Heights are capped relative to launch, so jumping does not grant a fourth block. Release, lower posture, missing terrain or lost support interrupt assistance.
 
-Third person aims at the same six-block target as editing, even during visual eye-height blends. Collision sweeps cover the complete shoulder offset. Posture eye-height changes blend over a few frames, with small takeoff/landing dips; approved translation and teleport epochs remain immediate.
+Third person aims at the same six-block target as editing, even during visual eye-height blends. Collision sweeps cover the complete shoulder offset. Posture eye-height changes blend over a few frames, with a small dip on landing; approved translation and teleport epochs remain immediate.
 
 ## Blocks and design pixels
 

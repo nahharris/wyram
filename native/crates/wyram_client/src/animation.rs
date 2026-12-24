@@ -39,10 +39,7 @@ impl Clip {
                 _ => {}
             }
         }
-        if matches!(s.transition.as_str(), "jump_start" | "landing")
-            && s.grounded
-            && s.posture != "prone"
-        {
+        if s.transition == "landing" && s.grounded && s.posture != "prone" {
             return Self::Land;
         }
         if !s.grounded {

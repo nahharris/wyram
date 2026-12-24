@@ -54,12 +54,8 @@ impl Camera {
             return approved;
         };
         let height = s.eye_height;
-        let target = height
-            + match s.transition.as_str() {
-                "jump_start" => -0.025,
-                "landing" => -0.035,
-                _ => 0.,
-            };
+        let dip = if s.transition == "landing" { 0.035 } else { 0. };
+        let target = height - dip;
         let old = self
             .visual_eye
             .filter(|(epoch, _)| *epoch == s.epoch)
