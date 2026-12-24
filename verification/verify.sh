@@ -61,18 +61,24 @@ fetch() {
   export LEAN_PATH="$scratch:$MIX_DEPS_PATH/lynx/Lean/.lake/build/lib/lean"
   (
     cd "$scratch"
-    lean -o Elixir/Integer.olean Elixir/Integer.lean
-    for module in World ChunkStream DistantTerrain; do
-      lean -o "Elixir/Wyram/Engine/$module.olean" "Elixir/Wyram/Engine/$module.lean"
+    # Each file after the ones that it imports.
+    for module in Integer String/Chars/_cutoffs ArgumentError/_cutoffs \
+      Wyram/Engine/{World,ChunkData,ChunkStream,DistantTerrain}; do
+      lean -o "Elixir/$module.olean" "Elixir/$module.lean"
     done
   )
   cd lean
-  for module in Packed Address Runs Near; do
+  for module in Packed Address ChunkData Noise Columns Runs Near; do
     lean -DwarningAsError=true -o "$scratch/$module.olean" "$module.lean"
   done
   lean -DwarningAsError=true Audit.lean | tee "$scratch/lean.log"
   grep -q 'checked with axioms' "$scratch/lean.log" ||
     { echo 'No Lean theorems audited' >&2; exit 1; }
+
+  # The noise theorem is about definitions in Lean. Compare them with the Rust code.
+  rustc --edition 2024 -O -A dead_code -o "$scratch/noise" ../noise/main.rs
+  "$scratch/noise" > "$scratch/noise.txt"
+  LEAN_PATH="$scratch:$LEAN_PATH" lean --run NoiseCheck.lean "$scratch/noise.txt"
 ) 9>"$cache/lynx.lock"
 
 jar=tla2tools-1.8.0.jar
@@ -94,6 +100,11 @@ if [[ ! -x "$cache/kani-0.69.0/bin/cargo-kani" ]]; then
 fi
 cd kani
 cargo metadata --locked --format-version 1 >/dev/null
-cargo kani --output-format terse | tee "$scratch/kani.log"
+cargo kani -Z stubbing -j 2 --output-format terse | tee "$scratch/kani.log"
 grep -Eq 'Complete - [1-9][0-9]* successfully verified harnesses, 0 failures' "$scratch/kani.log" ||
   { echo 'Missing successful Kani harnesses' >&2; exit 1; }
+# A proof that never reaches its case says nothing. Lines may start with "Thread 1:".
+awk 'match($0, /[0-9]+ of [0-9]+ cover properties satisfied/) {
+  split(substr($0, RSTART), n, " ")
+  if (n[1] != n[3]) { print "Unreached case in Kani: " $0; bad = 1 }
+} END { exit bad }' "$scratch/kani.log" >&2
