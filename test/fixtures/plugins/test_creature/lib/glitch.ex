@@ -1,6 +1,10 @@
 defmodule TestCreature.Glitch do
   @moduledoc "An ability with a bug: it rises when roll is pressed, and fails after 0.2 seconds."
-  use Wyram.Ability, settings: [bug: {:raise, {:one_of, [:raise, :nonsense]}}]
+  use Wyram.Ability, settings: [bug: {:raise, {:one_of, [:raise, :nonsense, :check]}}]
+
+  @impl true
+  def check(%{bug: :check}), do: raise("slipped during validation")
+  def check(_), do: :ok
 
   @impl true
   def update(turn) do

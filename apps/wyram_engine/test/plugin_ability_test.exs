@@ -165,6 +165,22 @@ defmodule Wyram.Engine.PluginAbilityTest do
   end
 
   describe "an installed package" do
+    test "a crash in check/1 names the ability and leaves the running game alone" do
+      manager = Process.whereis(PluginManager)
+      versions = PluginManager.plugin_versions()
+      blocks = PluginManager.blocks()
+      package = change_cling(fn _ -> %{__struct__: TestCreature.Glitch, bug: :check} end)
+
+      assert {:error, {:invalid_ability, reason}} = install(package)
+      assert reason =~ "TestCreature.Glitch.check/1"
+      assert reason =~ "slipped during validation"
+      assert loaded() == []
+      assert Process.whereis(PluginManager) == manager
+      assert PluginManager.plugin_versions() == versions
+      assert PluginManager.blocks() == blocks
+      assert Map.has_key?(creatures(), "player")
+    end
+
     test "whose own ability has wrong settings is refused, and its code is unloaded" do
       for {change, message} <- [
             {&%{&1 | speed: 500.0},

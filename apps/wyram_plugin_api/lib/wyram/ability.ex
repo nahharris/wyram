@@ -255,14 +255,21 @@ defmodule Wyram.Ability do
   def validate(%module{} = settings) do
     if ability?(module) do
       with :ok <- Settings.check(settings, module.__wyram_ability__().settings),
-           {:error, message} <- module.check(settings),
-           do: {:error, "#{inspect(module)}: #{message}"}
+           do: check_settings(module, settings)
     else
       {:error, "#{inspect(module)} is not an ability"}
     end
   end
 
   def validate(other), do: {:error, "#{inspect(other)} is not an ability"}
+
+  defp check_settings(module, settings) do
+    with {:error, message} <- module.check(settings),
+         do: {:error, "#{inspect(module)}: #{message}"}
+  catch
+    kind, reason ->
+      {:error, "#{inspect(module)}.check/1 failed: #{Exception.format_banner(kind, reason)}"}
+  end
 
   @doc false
   def initial_state(%module{}), do: module.__wyram_ability__().state
