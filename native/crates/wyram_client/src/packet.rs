@@ -1,0 +1,64 @@
+//! What the client tells the engine.
+use serde::Serialize;
+
+/// Counts the presses of keys that act once per press, until the character is teleported. Every
+/// packet carries the counts, so a press between two packets or steps isn't lost.
+#[derive(Default)]
+pub struct Presses {
+    pub jump: u64,
+    pub flight: u64,
+    pub hook: u64,
+}
+
+#[derive(Clone, Copy, PartialEq, Serialize)]
+pub struct Intent {
+    pub forward: f32,
+    pub right: f32,
+    pub yaw: f32,
+    pub pitch: f32,
+    pub running: bool,
+    pub jump: bool,
+    pub jump_request: u64,
+    pub flight_request: u64,
+    pub hook_request: u64,
+    /// Whether the key of the hook is still held.
+    pub hook: bool,
+    pub sneaking: bool,
+    pub crawling: bool,
+    pub rolling: bool,
+    pub cancel_actions: bool,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ClientPacket {
+    Capabilities {
+        chunk_protocol: u8,
+        forget_protocol: u8,
+        distant_protocol: u8,
+    },
+    /// How far the player wants to see: chunks in full detail, then rings beyond.
+    View {
+        near: i32,
+        rings: u8,
+    },
+    /// Lets hours pass at once.
+    PassTime {
+        hours: f32,
+    },
+    SetWeather {
+        weather: &'static str,
+    },
+    Input {
+        sequence: u64,
+        epoch: u64,
+        #[serde(flatten)]
+        intent: Intent,
+    },
+    Edit {
+        x: i32,
+        y: i32,
+        z: i32,
+        id: u16,
+    },
+}

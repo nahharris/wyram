@@ -1,0 +1,122 @@
+use super::*;
+use crate::packet::{Intent, Presses};
+
+/// The key of the hook goes down and up in turn.
+fn held(sequence: u64) -> bool {
+    !sequence.is_multiple_of(2)
+}
+
+fn input(sequence: u64, presses: &Presses) -> ClientPacket {
+    ClientPacket::Input {
+        sequence,
+        epoch: 0,
+        intent: Intent {
+            forward: 0.,
+            right: 0.,
+            yaw: 0.,
+            pitch: 0.,
+            running: false,
+            jump: false,
+            jump_request: presses.jump,
+            flight_request: presses.flight,
+            hook_request: presses.hook,
+            hook: held(sequence),
+            sneaking: false,
+            crawling: false,
+            rolling: false,
+            cancel_actions: false,
+        },
+    }
+}
+
+/// The queue looks only at the kinds of packets, so these are all things that can happen to it in
+/// eight steps: an input, an edit, a new view distance, other wishes, or a packet that is sent.
+#[test]
+fn every_order_of_packets_keeps_the_presses_and_the_edits() {
+    const KINDS: u32 = 5;
+    for order in 0..KINDS.pow(8) {
+        let mut queue = Queue::default();
+        let mut presses = Presses::default();
+        let (mut inputs, mut edits, mut views, mut wishes) = (0, 0, 0, 0);
+        let mut sent: Vec<ClientPacket> = Vec::new();
+        for step in 0..8 {
+            let packet = match order / KINDS.pow(step) % KINDS {
+                0 => {
+                    inputs += 1;
+                    // Each step presses another key, so that no count can stand in for another.
+                    presses.jump += 1;
+                    presses.flight += u64::from(step) * 100;
+                    presses.hook += u64::from(step) * 10_000;
+                    input(inputs, &presses)
+                }
+                1 => {
+                    edits += 1;
+                    let (x, y, z, id) = (edits, 0, 0, 1);
+                    ClientPacket::Edit { x, y, z, id }
+                }
+                2 => {
+                    views += 1;
+                    let (near, rings) = (views, 1);
+                    ClientPacket::View { near, rings }
+                }
+                3 => {
+                    wishes += 1;
+                    let hours = wishes as f32;
+                    ClientPacket::PassTime { hours }
+                }
+                _ => {
+                    sent.extend(queue.pop().map(|next| next.packet));
+                    continue;
+                }
+            };
+            assert_eq!(queue.push(packet, Instant::now()), Ok(()));
+            let waiting = queue.pending.iter();
+            let inputs = waiting.filter(|p| matches!(p.packet, ClientPacket::Input { .. }));
+            assert!(inputs.count() <= 1);
+        }
+        sent.extend(std::iter::from_fn(|| queue.pop()).map(|next| next.packet));
+        assert_eq!((queue.len(), queue.edits), (0, 0));
+
+        let mut last = (0, [0; 3]);
+        let (mut placed, mut seen, mut passed) = (0, 0, 0);
+        for packet in sent {
+            match packet {
+                ClientPacket::Input {
+                    sequence, intent, ..
+                } => {
+                    assert!(sequence > last.0);
+                    // A key that was let go is not held in the packet that arrives.
+                    assert_eq!(intent.hook, held(sequence));
+                    let (jump, flight) = (intent.jump_request, intent.flight_request);
+                    last = (sequence, [jump, flight, intent.hook_request]);
+                }
+                ClientPacket::Edit { x, .. } => {
+                    placed += 1;
+                    assert_eq!(x, placed);
+                }
+                ClientPacket::View { near, .. } => {
+                    assert!(near > seen);
+                    seen = near;
+                }
+                _ => passed += 1,
+            }
+        }
+        assert_eq!(last, (inputs, [presses.jump, presses.flight, presses.hook]));
+        assert_eq!((placed, seen, passed), (edits, views, wishes));
+    }
+}
+
+#[test]
+fn a_full_queue_refuses_edits_but_never_an_input() {
+    let mut queue = Queue::default();
+    let (x, y, z, id) = (0, 0, 0, 1);
+    let edit = || ClientPacket::Edit { x, y, z, id };
+    for _ in 0..EDIT_CAPACITY {
+        assert_eq!(queue.push(edit(), Instant::now()), Ok(()));
+    }
+    assert_eq!(queue.push(edit(), Instant::now()), Err(Full));
+    let presses = Presses::default();
+    assert_eq!(queue.push(input(1, &presses), Instant::now()), Ok(()));
+    queue.pop();
+    assert_eq!(queue.push(edit(), Instant::now()), Ok(()));
+}

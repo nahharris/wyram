@@ -67,7 +67,7 @@ fetch() {
     lean -o Elixir/Wyram/Ability/Hook.olean Elixir/Wyram/Ability/Hook.lean
   )
   cd lean
-  for module in Packed Address Swing Rope Shots; do
+  for module in Packed Address Sweep Ray Swing Rope Shots; do
     lean -DwarningAsError=true -o "$scratch/$module.olean" "$module.lean"
   done
   lean -DwarningAsError=true Audit.lean | tee "$scratch/lean.log"
@@ -94,6 +94,7 @@ if [[ ! -x "$cache/kani-0.69.0/bin/cargo-kani" ]]; then
 fi
 cd kani
 cargo metadata --locked --format-version 1 >/dev/null
-cargo kani --output-format terse | tee "$scratch/kani.log"
+# Some proofs replace the clock or say only what any exponential does.
+cargo kani -Z stubbing -j 4 --output-format terse | tee "$scratch/kani.log"
 grep -Eq 'Complete - [1-9][0-9]* successfully verified harnesses, 0 failures' "$scratch/kani.log" ||
   { echo 'Missing successful Kani harnesses' >&2; exit 1; }

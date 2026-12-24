@@ -119,6 +119,24 @@ the Rust function directly, while correspondence of the two specifications
 is a review obligation. Keep the verification lockfile aligned with the
 native dependencies used by the harness.
 
+The client is a program without a library. [The crate](kani/src/lib.rs)
+includes its small modules by path, so the proofs run on the files of the
+game. Only the terrain of the client has a stand-in there. A module that is
+included this way may name other modules only if the crate has them too.
+
+Additions of 64-bit floats are hard for a solver when a position can be of
+any size, and divisions are harder. Two things keep them within a few
+seconds. Prove one step along one axis, and take the case where rounding is
+worst: the outer half of the world, where neighboring floats lie the
+furthest apart. [Sweep](lean/Sweep.lean) then covers every place and any
+number of blocks. It assumes only what the standard for floats promises,
+and one fact about `EPSILON` that Kani checks everywhere. Split a harness by
+cases before you shorten its ranges. A harness that ends for lack of time or
+memory has proved nothing.
+
+What Kani can't hold, such as the queue of outgoing packets, has a test that
+runs every case up to a stated size. The coverage table calls it a test.
+
 ### Concurrent behavior in TLA+
 
 Put a module and matching configuration in [tla](tla/). The command runs
@@ -160,11 +178,11 @@ A sample can disprove a claim. Passing samples give conformance evidence.
 
 ## Handoff for the feature branches
 
-- **Movement.** Specify the allowed proposal, authoritative commit and
-  collision assumptions. Start with one property such as rejection of input
-  from an earlier teleport epoch. Replay against the actual character owner.
-  A proof about integers or reals needs separate evidence for rounding,
-  missing terrain and the native sweep before claiming collision safety.
+- **Movement.** The sweep, the ray and immersion have proofs of their own.
+  Specify the allowed proposal and authoritative commit on top of them.
+  Start with one property such as rejection of input from an earlier teleport
+  epoch. Replay against the actual character owner. The proofs of the sweep
+  begin with a body that is free, and with the chunks that the engine gathered.
 - **Living world.** Specify when a near chunk is ready and when distant
   coverage may be removed. Model late uploads, edits, unload and reload.
   Check single coverage at the handover and replay the trace against the

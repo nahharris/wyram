@@ -1,6 +1,8 @@
 import Lean
 import Packed
 import Address
+import Sweep
+import Ray
 import Swing
 import Rope
 import Shots
@@ -10,6 +12,10 @@ open Lean in
 run_cmd do
   for name in [``Packed.splitAxis, ``Packed.roundTrip, ``Packed.distinct,
                ``Address.address, ``Address.fromLocal,
+               ``Sweep.sweepStaysOutside, ``Sweep.neverPasses, ``Sweep.everyCellIsLookedAt,
+               ``Sweep.stoppedByABlock, ``Sweep.oneBlockDecides, ``Sweep.numbersFit,
+               ``Sweep.roundingExists, ``Ray.firstBlock, ``Ray.timesGrow, ``Ray.roomIsEnough,
+               ``Ray.anExample,
                ``Swing.flight, ``Swing.place, ``Swing.along, ``Swing.caught, ``Swing.around,
                ``Swing.atMost_le, ``Swing.step, ``Swing.pump, ``Swing.pumped,
                ``Swing.swinging, ``Swing.pumping,

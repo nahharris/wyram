@@ -20,11 +20,13 @@ mod light;
 mod meshing;
 mod outbound;
 mod overlay;
+mod packet;
 mod paint;
 mod pixel;
 #[cfg(test)]
 mod pose_sheets;
 mod posed;
+mod queue;
 mod refresh;
 mod replica;
 mod rig;
@@ -44,7 +46,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use glam::{Mat4, Vec3};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use wgpu::util::DeviceExt;
 use winit::application::ApplicationHandler;
 use winit::event::{DeviceEvent, ElementState, MouseButton, MouseScrollDelta, WindowEvent};
@@ -55,6 +57,7 @@ use winit::window::{CursorGrabMode, Window, WindowId};
 use crate::double_tap::DoubleTap;
 use crate::hud::Screen;
 use crate::meshing::MeshPipeline;
+use crate::packet::{ClientPacket, Intent, Presses};
 use crate::replica::{Replica, Snapshot};
 use crate::settings::Settings;
 use crate::telemetry::{FrameSample, FrameTelemetry};
@@ -136,68 +139,6 @@ struct ChunkPacket {
     key: [i32; 3],
     revision: u64,
     data: String,
-}
-
-/// Counts the presses of keys that act once per press, until the character is teleported. Every
-/// packet carries the counts, so a press between two packets or steps isn't lost.
-#[derive(Default)]
-struct Presses {
-    jump: u64,
-    flight: u64,
-    hook: u64,
-}
-
-#[derive(Clone, Copy, PartialEq, Serialize)]
-struct Intent {
-    forward: f32,
-    right: f32,
-    yaw: f32,
-    pitch: f32,
-    running: bool,
-    jump: bool,
-    jump_request: u64,
-    flight_request: u64,
-    hook_request: u64,
-    /// Whether the key of the hook is still held.
-    hook: bool,
-    sneaking: bool,
-    crawling: bool,
-    rolling: bool,
-    cancel_actions: bool,
-}
-
-#[derive(Serialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-enum ClientPacket {
-    Capabilities {
-        chunk_protocol: u8,
-        forget_protocol: u8,
-        distant_protocol: u8,
-    },
-    /// How far the player wants to see: chunks in full detail, then rings beyond.
-    View {
-        near: i32,
-        rings: u8,
-    },
-    /// Lets hours pass at once.
-    PassTime {
-        hours: f32,
-    },
-    SetWeather {
-        weather: &'static str,
-    },
-    Input {
-        sequence: u64,
-        epoch: u64,
-        #[serde(flatten)]
-        intent: Intent,
-    },
-    Edit {
-        x: i32,
-        y: i32,
-        z: i32,
-        id: u16,
-    },
 }
 
 #[derive(Debug)]
@@ -1204,9 +1145,9 @@ impl Game {
                 KeyCode::Space => self.presses.jump += 1,
                 KeyCode::KeyV => self.presses.flight += 1,
                 KeyCode::KeyF => self.presses.hook += 1,
-                // Someone who sneaks taps along an edge, and mustn't run off it.
-                KeyCode::KeyW if !self.pressed.contains(&KeyCode::ShiftLeft) => {
-                    self.forward.press(Instant::now());
+                KeyCode::KeyW => {
+                    let sneaking = self.pressed.contains(&KeyCode::ShiftLeft);
+                    self.forward.press(Instant::now(), sneaking);
                 }
                 _ => {}
             }
