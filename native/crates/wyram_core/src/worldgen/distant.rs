@@ -58,7 +58,7 @@ impl Generator {
 
     /// The lowest height that is certainly open if a place in the ground or an island is,
     /// with everything between.
-    fn open_down_to(&self, p: [i32; 3], top: i32, column: &Column) -> Option<i32> {
+    pub(super) fn open_down_to(&self, p: [i32; 3], top: i32, column: &Column) -> Option<i32> {
         if let Some([low, _]) = column.opening(p[1]) {
             return Some(low);
         }

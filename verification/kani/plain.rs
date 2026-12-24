@@ -2,6 +2,9 @@
 //!
 //! Noise is arbitrary here, except for `Noise.limits_hold` in Lean: a value in a box
 //! passes the limits of that box by at most `SLACK`.
+//!
+//! What rooms open is arbitrary too. `caverns.rs` beside this file shows that nothing of it
+//! lies above the ground.
 use super::*;
 use plain::{Filling, Part};
 use std::cell::Cell;
@@ -29,11 +32,11 @@ struct Ghost {
     /// One for each carver.
     boxes: Cell<[Box; 4]>,
     seed: Cell<u64>,
-    /// The chunk that every question about it has to name.
+    /// The chunk or box that every question about it has to name.
     chunk: Cell<[[i32; 3]; 2]>,
     structure_touches: Cell<bool>,
-    /// What `may_carve` was asked and said.
-    carving: Cell<(i32, bool)>,
+    /// What `may_carve` was asked, how far the box reached beyond the chunk, and the answer.
+    carving: Cell<(i32, i32, bool)>,
     /// The part that was asked for last, and what is known about all of them.
     last: Cell<Option<Part>>,
     known: Cell<Option<Part>>,
@@ -50,7 +53,7 @@ static GHOST: Ghost = Ghost {
     seed: Cell::new(0),
     chunk: Cell::new([[0; 3]; 2]),
     structure_touches: Cell::new(false),
-    carving: Cell::new((0, false)),
+    carving: Cell::new((0, 0, false)),
     last: Cell::new(None),
     known: Cell::new(None),
     columns: Cell::new((std::ptr::null(), 0)),
@@ -122,6 +125,25 @@ fn any_carver(salt: u64) -> Carver {
     }
 }
 
+/// Another block next to the caves of the underworld.
+fn any_cover() -> Cover {
+    Cover {
+        ceiling: kani::any(),
+        block: kani::any(),
+        field: Field {
+            scale: 48.0,
+            octaves: 2,
+            salt: 0,
+        },
+        threshold: 0.5,
+        depth: kani::any(),
+    }
+}
+
+fn is_thin(cover: &Cover) -> bool {
+    cover.block > 0 && cover.depth >= 1 && cover.depth <= 4
+}
+
 /// What `Generator::new` promises about the settings that the decision and `natural_block`
 /// read.
 fn in_range(s: &Settings) -> bool {
@@ -142,7 +164,7 @@ fn in_range(s: &Settings) -> bool {
         })
         && s.biomes
             .iter()
-            .all(|b| b.surface > 0 && b.soil > 0 && b.rock > 0)
+            .all(|b| b.surface > 0 && b.soil > 0 && b.rock > 0 && b.cover.iter().all(is_thin))
 }
 
 fn any_realm() -> Realm {
@@ -224,7 +246,9 @@ fn any_verdicts(_: &[Feature]) -> bool {
 #[kani::stub(settings::Structure::valid, any_verdict)]
 #[kani::stub(settings::valid_features, any_verdicts)]
 fn accepted_settings_are_in_range() {
-    if let Ok(g) = Generator::new(kani::any(), any_settings(vec![any_carver(0)])) {
+    let mut settings = any_settings(vec![any_carver(0)]);
+    settings.biomes[0].cover = vec![any_cover()];
+    if let Ok(g) = Generator::new(kani::any(), settings) {
         kani::cover!(true, "some settings are accepted");
         assert!(in_range(&g.settings), "a world beyond the proofs");
         std::mem::forget(g);
@@ -246,7 +270,8 @@ fn any_biome() -> usize {
 
 /// Any biomes and heights that `Generator::column` can give. It keeps the underworld below
 /// the ground. The plugin API keeps islands above the sea. If one lay below, its rock would
-/// have to be another block than the water, which every sensible world has.
+/// have to be another block than the water, which every sensible world has. Two openings
+/// may lie anywhere below the top of the ground, also across each other.
 fn any_column(g: &Generator) -> Column {
     let (height, land) = (any_height(), any_biome());
     let water = g.settings.biomes[land].water;
@@ -257,6 +282,12 @@ fn any_column(g: &Generator) -> Column {
     let above_sea = island.is_none_or(|(low, _)| low > g.settings.sea_level);
     let rock = skies.map(|biome| g.settings.biomes[biome].rock);
     kani::assume(above_sea || rock != Some(water));
+    // `openings_keep_the_lowest_layer_and_the_lid_near_the_sea` shows it.
+    let opening = || {
+        let [low, high] = [any_height(), any_height()];
+        kani::assume(high <= height);
+        [low, high]
+    };
     Column {
         height,
         exposed: kani::any(),
@@ -266,7 +297,7 @@ fn any_column(g: &Generator) -> Column {
         underworld,
         island,
         skies,
-        openings: vec![],
+        openings: vec![opening(), opening()],
     }
 }
 
@@ -279,6 +310,20 @@ fn any_place(g: &Generator) -> ([i32; 3], [i32; 3], [i32; 3]) {
     GHOST.chunk.set([min, max]);
     let p: [i32; 3] = kani::any();
     kani::assume((0..3).all(|i| min[i] <= p[i] && p[i] <= max[i]));
+    (min, max, p)
+}
+
+/// The box that `decide` asks carvers about: a chunk, and what is near enough above and
+/// below it to be covered. Any place in it.
+fn any_box(g: &Generator) -> ([i32; 3], [i32; 3], [i32; 3]) {
+    let (mut min, mut max, mut p) = any_place(g);
+    let near: i32 = kani::any();
+    kani::assume(near >= 0 && near <= 4);
+    min[1] -= near;
+    max[1] += near;
+    p[1] = kani::any();
+    kani::assume(min[1] <= p[1] && p[1] <= max[1]);
+    GHOST.chunk.set([min, max]);
     (min, max, p)
 }
 
@@ -421,35 +466,55 @@ fn every_column_of_a_plain_chunk_counts() {
 }
 
 fn known_carving(_: &Generator, min: [i32; 3], max: [i32; 3], top: i32) -> bool {
-    assert!([min, max] == GHOST.chunk.get(), "asked for another chunk");
+    let [low, high] = GHOST.chunk.get();
+    let near = low[1] - min[1];
+    assert!(near >= 0 && near <= 4, "a box beyond the proofs");
+    let (below, above) = (low[1] - near, high[1] + near);
+    assert!(min == [low[0], below, low[2]], "asked for another chunk");
+    assert!(max == [high[0], above, high[2]], "asked for another chunk");
     let answer = kani::any();
-    GHOST.carving.set((top, answer));
+    GHOST.carving.set((top, near, answer));
     answer
 }
 
 /// What `no_carver_is_forgotten` promises, and nothing else.
 fn known_carved(_: &Generator, p: [i32; 3], surface: i32) -> bool {
-    let [min, max] = GHOST.chunk.get();
-    let (top, may_carve) = GHOST.carving.get();
+    let [mut min, mut max] = GHOST.chunk.get();
+    let (top, near, may_carve) = GHOST.carving.get();
+    min[1] -= near;
+    max[1] += near;
     let inside = (0..3).all(|i| min[i] <= p[i] && p[i] <= max[i]);
     let whole = !may_carve && inside && surface <= top;
     !whole && kani::any()
 }
 
-/// Every place in a plain chunk holds its block, whichever column it is in.
+fn any_cover_noise(_: u64, _: Field, _: [f64; 3]) -> f64 {
+    any_noise()
+}
+
+/// Every place in a plain chunk holds its block, whichever column it is in, whatever rooms
+/// open in it and whatever covers their rock.
 #[kani::proof]
 #[kani::unwind(26)]
 #[kani::stub(plain::may_carve, known_carving)]
 #[kani::stub(Generator::carved, known_carved)]
+#[kani::stub(noise::sample, any_cover_noise)]
 #[kani::stub(features::Instance::sampled_block, any_feature_block)]
 #[kani::stub(structures::Instance::touches, known_touch)]
 fn a_plain_chunk_holds_one_block_everywhere() {
-    let g = any_generator(vec![]);
+    let mut g = any_generator(vec![]);
+    for biome in &mut g.settings.biomes {
+        let cover = any_cover();
+        kani::assume(is_thin(&cover));
+        if kani::any() {
+            biome.cover = vec![cover];
+        }
+    }
     let (min, max, p) = any_place(&g);
     let feature = any_feature();
     GHOST.structure_touches.set(kani::any());
     // Until `may_carve` is asked, anything may be carved.
-    GHOST.carving.set((0, true));
+    GHOST.carving.set((0, 0, true));
     let area = Area {
         columns: vec![],
         features: vec![any_instance(&feature, g.settings.sea_level)],
@@ -468,6 +533,9 @@ fn a_plain_chunk_holds_one_block_everywhere() {
         kani::cover!(id > 0 && p[1] < column.height, "rock");
         let deep = column.underworld.is_some_and(|(roof, _)| p[1] <= roof);
         kani::cover!(deep, "rock of the underworld");
+        let [low, high] = column.openings[0];
+        kani::cover!(deep && low <= high && low > max[1], "rock below a room");
+        kani::cover!(id == 0 && high == column.height, "air above a chasm");
         kani::cover!(
             area.features[0].in_water() && Some(id) == column.sea,
             "an ocean"
@@ -489,7 +557,7 @@ fn a_plain_chunk_holds_one_block_everywhere() {
 fn no_place_is_opened(carver: Carver) {
     let g = any_generator(vec![carver]);
     let c = &g.settings.carvers[0];
-    let (min, max, p) = any_place(&g);
+    let (min, max, p) = any_box(&g);
     let (surface, top) = (any_height(), any_height());
     kani::assume(surface <= top);
     if !plain::may_open(&g, c, min, max, top) {
@@ -561,7 +629,7 @@ fn known_open(_: &Generator, c: &Carver, p: [i32; 3], surface: i32) -> bool {
 #[kani::stub(Generator::opens, known_open)]
 fn no_carver_is_forgotten() {
     let g = any_generator((0..4).map(any_carver).collect());
-    let (min, max, p) = any_place(&g);
+    let (min, max, p) = any_box(&g);
     let (surface, top) = (any_height(), any_height());
     kani::assume(surface <= top);
     GHOST.top.set(top);
