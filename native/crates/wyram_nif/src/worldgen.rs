@@ -1,13 +1,18 @@
 use super::binary_from_bytes;
 use rustler::{Binary, Env, NifMap, ResourceArc};
 use wyram_core::worldgen::{
-    Biome, Carver, Feature, Field, Generator, Islands, Realm, Realms, Settings, Structure,
-    StructurePart, Terrain,
+    Biome, Carver, Caverns, Cover, Feature, Field, Generator, Islands, Realm, Realms, Rooms,
+    Settings, Structure, StructurePart, Terrain,
 };
 type FieldWire = (f64, u32, u64);
 type CarverWire = (u8, FieldWire, f64, i32, i32, i32);
 type IslandsWire = (FieldWire, i32, i32, i32, f64);
-type FeatureWire = (u8, u16, u16, i32, f64, (i32, i32, u64, i32));
+type FeatureWire = (u8, u16, u16, i32, f64, (i32, i32, u64, i32, bool));
+/// Spacing, height of a level, chance that a level is closed, salt.
+type CavernsWire = (i32, i32, f64, u64);
+/// Chances of a room, a passage, a ramp and an entrance. Then the radius and the height.
+type RoomsWire = ((f64, f64, f64, f64), (i32, i32), (i32, i32));
+type CoverWire = (bool, u16, FieldWire, f64, i32);
 type RealmsWire = (i32, i32, (i32, i32), (i32, i32));
 type Point = (f64, f64, f64);
 type PartWire = (Point, Point, (f64, f64), u16);
@@ -33,6 +38,8 @@ struct BiomeWire {
     bands: Vec<(i32, u16)>,
     features: Vec<FeatureWire>,
     structures: Vec<StructureWire>,
+    rooms: Option<RoomsWire>,
+    cover: Vec<CoverWire>,
 }
 #[derive(NifMap)]
 struct SettingsWire {
@@ -46,6 +53,7 @@ struct SettingsWire {
     terrain: (f64, f64, f64, i32, f64),
     fields: Vec<FieldWire>,
     carvers: Vec<CarverWire>,
+    caverns: Option<CavernsWire>,
     islands: Option<IslandsWire>,
     biomes: Vec<BiomeWire>,
 }
@@ -85,6 +93,15 @@ fn structure(
         alternatives: choices.collect(),
     }
 }
+fn cover((ceiling, block, f, threshold, depth): CoverWire) -> Cover {
+    Cover {
+        ceiling,
+        block,
+        field: field(f),
+        threshold,
+        depth,
+    }
+}
 pub struct Generation(Generator);
 
 #[rustler::resource_impl]
@@ -120,7 +137,7 @@ fn compile_generator(
                         accent,
                         spacing,
                         density,
-                        (radius, height, salt, support_depth),
+                        (radius, height, salt, support_depth, hangs),
                     )| {
                         Feature {
                             kind,
@@ -132,6 +149,7 @@ fn compile_generator(
                             height,
                             salt,
                             support_depth,
+                            hangs,
                         }
                     },
                 )
@@ -148,6 +166,15 @@ fn compile_generator(
                 bands: b.bands,
                 features,
                 structures: b.structures.into_iter().map(structure).collect(),
+                rooms: b.rooms.map(|(chances, radius, height)| Rooms {
+                    density: chances.0,
+                    passages: chances.1,
+                    ramps: chances.2,
+                    entrances: chances.3,
+                    radius: radius.into(),
+                    height: height.into(),
+                }),
+                cover: b.cover.into_iter().map(cover).collect(),
             })
         })
         .collect::<Result<Vec<_>, &'static str>>()?;
@@ -198,6 +225,12 @@ fn compile_generator(
         underworld_fields: [fields[6], fields[7]],
         skies_fields: [fields[8], fields[9]],
         carvers,
+        caverns: wire.caverns.map(|(spacing, level, closed, salt)| Caverns {
+            spacing,
+            level,
+            closed,
+            salt,
+        }),
         islands,
         biomes,
     };
@@ -306,6 +339,41 @@ fn structure_anchors(
     }
     let anchors = g.0.structure_anchors([min.0, min.1], [max.0, max.1]);
     Ok(anchors.into_iter().map(|[x, y, z]| (x, y, z)).collect())
+}
+#[derive(NifMap)]
+struct RoomWire {
+    /// The lowest place in its middle.
+    place: ChunkKey,
+    radius: i32,
+    height: i32,
+    /// Only rooms of the same group are joined.
+    group: (i32, i32),
+    /// Where a way from the ground begins.
+    entrance: Option<ChunkKey>,
+}
+#[rustler::nif(schedule = "DirtyCpu")]
+fn cave_rooms(
+    g: ResourceArc<Generation>,
+    min: (i32, i32),
+    max: (i32, i32),
+) -> Result<Vec<RoomWire>, &'static str> {
+    let corners = [min.0, min.1, max.0, max.1];
+    if corners.iter().any(|v| v.unsigned_abs() > 1_000_000)
+        || max.0 - min.0 > 8_192
+        || max.1 - min.1 > 8_192
+    {
+        return Err("invalid area of rooms");
+    }
+    let rooms = g.0.rooms([min.0, min.1], [max.0, max.1]).into_iter();
+    Ok(rooms
+        .map(|room| RoomWire {
+            place: room.place.into(),
+            radius: room.radius,
+            height: room.height,
+            group: room.group.into(),
+            entrance: room.entrance.map(Into::into),
+        })
+        .collect())
 }
 #[rustler::nif(schedule = "DirtyCpu")]
 fn generator_spawn(g: ResourceArc<Generation>) -> (i32, i32, i32) {
