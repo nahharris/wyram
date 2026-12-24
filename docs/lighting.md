@@ -110,7 +110,7 @@ The shaders are checked without a graphics card. One more test draws a floor bel
 mise exec -- cargo test --manifest-path native/Cargo.toml -p wyram_client a_roof_throws_a_shadow --locked -- --ignored
 ```
 
-Four tests in `distant/underground_tests.rs` need a card too. They look and measure light in a world without any loaded cover:
+Five tests in `distant/underground_tests.rs` need a card too. They look and measure light in a world without any loaded cover:
 
 ```powershell
 mise exec -- cargo test --manifest-path native/Cargo.toml -p wyram_client underground --locked -- --ignored
