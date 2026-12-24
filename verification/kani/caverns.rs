@@ -127,9 +127,13 @@ fn any_spacing() -> i32 {
     between(160, 256)
 }
 
-/// Any place that a middle can have, as worlds end at a million blocks.
-fn any_middle() -> [f64; 2] {
-    [real(-2e6, 2e6), real(-2e6, 2e6)]
+/// Any place that a middle can have, as worlds end at a million blocks. Along one axis it is
+/// arbitrary, along the other 0. `Part::new` never mixes the two, and a solver that has to
+/// find that out takes many minutes.
+fn any_middle(axis: usize) -> [f64; 2] {
+    let mut middle = [0.0; 2];
+    middle[axis] = real(-2e6, 2e6);
+    middle
 }
 
 /// The part lies less than the ring and ten blocks beyond the box around two places.
@@ -145,7 +149,11 @@ fn is_close(part: &Part, ends: [[f64; 2]; 2], ring: f64) -> bool {
 #[kani::proof]
 #[kani::unwind(4)]
 fn a_room_stays_close_to_its_middle() {
-    let (spacing, middle) = (any_spacing(), any_middle());
+    check_room(0);
+    check_room(1);
+}
+fn check_room(axis: usize) {
+    let (spacing, middle) = (any_spacing(), any_middle(axis));
     let part = Part::new(Kind::Room {
         middle,
         base: 0.0,
@@ -161,7 +169,11 @@ fn a_room_stays_close_to_its_middle() {
 #[kani::proof]
 #[kani::unwind(4)]
 fn a_ramp_stays_close_to_its_middle() {
-    let middle = any_middle();
+    check_ramp(0);
+    check_ramp(1);
+}
+fn check_ramp(axis: usize) {
+    let middle = any_middle(axis);
     let ring = f64::from(any_spacing()) * RING;
     let part = Part::new(Kind::Ramp {
         middle,
@@ -187,7 +199,11 @@ fn any_winding() -> Winding {
 #[kani::proof]
 #[kani::unwind(4)]
 fn a_way_to_a_ramp_stays_close_to_its_middle() {
-    let middle = any_middle();
+    check_way(0);
+    check_way(1);
+}
+fn check_way(axis: usize) {
+    let middle = any_middle(axis);
     let ring = f64::from(any_spacing()) * RING;
     let toward = if kani::any() {
         any_winding().start()
@@ -210,9 +226,13 @@ fn a_way_to_a_ramp_stays_close_to_its_middle() {
 #[kani::proof]
 #[kani::unwind(4)]
 fn a_passage_stays_close_to_its_ends() {
-    let from = any_middle();
-    // Any length along each axis, as `Part::new` multiplies both.
-    let toward = any_middle();
+    check_passage(0);
+    check_passage(1);
+}
+fn check_passage(axis: usize) {
+    let from = any_middle(axis);
+    // Any length along the axis, as `Part::new` multiplies both.
+    let toward = any_middle(axis);
     let part = Part::new(Kind::Passage {
         from,
         toward,
