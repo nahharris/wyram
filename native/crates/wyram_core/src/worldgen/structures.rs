@@ -39,6 +39,12 @@ impl Bounds {
     fn touches(&self, min: [i32; 3], max: [i32; 3]) -> bool {
         (0..3).all(|i| self.low[i] <= f64::from(max[i]) + 1.0 && self.high[i] >= f64::from(min[i]))
     }
+
+    fn in_chunk(&self, origin: [i32; 3]) -> ([i32; 3], [i32; 3]) {
+        let low = std::array::from_fn(|i| (self.low[i].floor() as i32 - origin[i]).max(0));
+        let high = std::array::from_fn(|i| (self.high[i].ceil() as i32 - origin[i]).min(15));
+        (low, high)
+    }
 }
 
 /// A tapered capsule in world space.
@@ -510,10 +516,7 @@ pub fn chunk(instances: &[Instance], origin: [i32; 3]) -> Option<Vec<u16>> {
             .iter()
             .filter(|p| p.bounds.touches(origin, max))
         {
-            let low: [i32; 3] =
-                std::array::from_fn(|i| (part.bounds.low[i].floor() as i32 - origin[i]).max(0));
-            let high: [i32; 3] =
-                std::array::from_fn(|i| (part.bounds.high[i].ceil() as i32 - origin[i]).min(15));
+            let (low, high) = part.bounds.in_chunk(origin);
             for y in low[1]..=high[1] {
                 for z in low[2]..=high[2] {
                     for x in low[0]..=high[0] {
