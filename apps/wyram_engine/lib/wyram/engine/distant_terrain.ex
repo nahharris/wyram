@@ -1,12 +1,13 @@
 defmodule Wyram.Engine.DistantTerrain do
   @moduledoc """
-  Plans and requests the coarse terrain that surrounds the loaded chunks.
+  Plans and requests the coarse terrain around the player and beyond the loaded chunks.
 
-  Terrain beyond the near view is drawn in rings. Each ring reaches twice as far as the
-  one inside it, with cells twice as wide. A tile is 32 cells wide and named by its cell
-  size and position in tiles. Tiles come from the world generator and the saved edits:
-  they create no regions and take no part in simulation. A tile is made again shortly
-  after an edit inside it.
+  Distant terrain is drawn in rings. The first one also covers the area of the loaded
+  chunks, and the client leaves out every place where it can draw a chunk. Each further
+  ring reaches twice as far as the one inside it, with cells twice as wide. A tile is 32
+  cells wide and named by its cell size and position in tiles. Tiles come from the world
+  generator and the saved edits: they create no regions and take no part in simulation. A
+  tile is made again shortly after an edit inside it.
 
   Distances are in chunk columns.
   """
@@ -44,7 +45,10 @@ defmodule Wyram.Engine.DistantTerrain do
 
   @spec rings(pos_integer(), 0..4) :: [ring()]
   def rings(near, count),
-    do: for(ring <- 1..count//1, do: {2 ** ring, near * 2 ** (ring - 1), near * 2 ** ring})
+    do: for(ring <- 1..count//1, do: {2 ** ring, first(near, ring), near * 2 ** ring})
+
+  defp first(_near, 1), do: 0
+  defp first(near, ring), do: near * 2 ** (ring - 1)
 
   def new(near, count), do: %__MODULE__{rings: rings(near, count)}
 

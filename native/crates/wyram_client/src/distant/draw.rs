@@ -3,8 +3,9 @@ use std::collections::HashMap;
 
 use glam::{Mat4, Vec3};
 
-use super::coverage::{Coverage, SIDE, TileKey, ring};
+use super::coverage::Coverage;
 use super::mesh::{Quad, TileMesh};
+use super::place::{LAYERS, SIDE, TileKey, ring};
 use crate::frustum::Frustum;
 use crate::light;
 use crate::telemetry::FrameSample;
@@ -22,7 +23,8 @@ pub struct Renderer {
     solid: wgpu::RenderPipeline,
     liquid: wgpu::RenderPipeline,
     view: wgpu::Buffer,
-    owners: wgpu::Texture,
+    /// The rings that own each column, then the marks of loaded chunks.
+    columns: [wgpu::Texture; 2],
     group: wgpu::BindGroup,
     /// Two triangles per quad, shared by all tiles.
     indices: Option<(wgpu::Buffer, u32)>,
@@ -30,8 +32,22 @@ pub struct Renderer {
     pub bytes: usize,
 }
 
-/// The view of distant terrain and the owners of all columns.
+/// A number for each ring, and four times 32 marks.
+const COLUMN_FORMATS: [wgpu::TextureFormat; 2] =
+    [wgpu::TextureFormat::R8Uint, wgpu::TextureFormat::Rgba32Uint];
+
+/// The view of distant terrain, then what `coverage.wgsl` reads.
 pub fn layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    let column = |binding| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Uint,
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        },
+        count: None,
+    };
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("Distant layout"),
         entries: &[
@@ -45,16 +61,8 @@ pub fn layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
                 },
                 count: None,
             },
-            wgpu::BindGroupLayoutEntry {
-                binding: 1,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Uint,
-                    view_dimension: wgpu::TextureViewDimension::D2,
-                    multisampled: false,
-                },
-                count: None,
-            },
+            column(1),
+            column(2),
         ],
     })
 }
@@ -74,20 +82,25 @@ impl Renderer {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let owners = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("Column owners"),
-            size: wgpu::Extent3d {
-                width: SIDE as u32,
-                height: SIDE as u32,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::R8Uint,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
+        let columns = COLUMN_FORMATS.map(|format| {
+            device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("Distant columns"),
+                size: wgpu::Extent3d {
+                    width: SIDE as u32,
+                    height: SIDE as u32,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            })
         });
+        let [owners, marks] = columns
+            .each_ref()
+            .map(|t| t.create_view(&Default::default()));
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("Distant"),
             layout,
@@ -98,9 +111,11 @@ impl Renderer {
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
-                    resource: wgpu::BindingResource::TextureView(
-                        &owners.create_view(&wgpu::TextureViewDescriptor::default()),
-                    ),
+                    resource: wgpu::BindingResource::TextureView(&owners),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(&marks),
                 },
             ],
         });
@@ -109,7 +124,8 @@ impl Renderer {
             bind_group_layouts: &[Some(layout), Some(paint), Some(light)],
             immediate_size: 0,
         });
-        let shader = light::shader(device, "Distant shader", include_str!("far.wgsl"));
+        let source = [super::COVERAGE, include_str!("far.wgsl")].concat();
+        let shader = light::shader(device, "Distant shader", &source);
         let pipeline = |liquid: bool| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("Distant pipeline"),
@@ -151,7 +167,7 @@ impl Renderer {
             solid: pipeline(false),
             liquid: pipeline(true),
             view,
-            owners,
+            columns,
             group,
             indices: None,
             tiles: HashMap::new(),
@@ -216,8 +232,7 @@ impl Renderer {
         self.tiles.len()
     }
 
-    /// Fog starts and ends at the two given distances. Returns whether columns changed
-    /// owners.
+    /// Fog starts and ends at the two given distances. Returns whether places changed hands.
     pub fn prepare(
         &self,
         queue: &wgpu::Queue,
@@ -231,33 +246,35 @@ impl Renderer {
         view[16..20].copy_from_slice(&eye.extend(start).to_array());
         view[20..24].copy_from_slice(&[end, 0.0, 0.0, 0.0]);
         queue.write_buffer(&self.view, 0, bytemuck::cast_slice(&view));
-        let Some((rows, owners)) = coverage.take_changes() else {
-            return false;
-        };
-        queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &self.owners,
-                mip_level: 0,
-                origin: wgpu::Origin3d {
-                    x: 0,
-                    y: rows.start as u32,
-                    z: 0,
-                },
-                aspect: wgpu::TextureAspect::All,
-            },
-            owners,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(SIDE as u32),
-                rows_per_image: None,
-            },
-            wgpu::Extent3d {
-                width: SIDE as u32,
-                height: rows.len() as u32,
-                depth_or_array_layers: 1,
-            },
-        );
-        true
+        let changes = coverage.take_changes();
+        for rows in &changes {
+            let (owners, marks) = coverage.rows(rows.clone());
+            let bytes = [owners, bytemuck::cast_slice(marks)];
+            for ((texture, bytes), size) in self.columns.iter().zip(bytes).zip([1, LAYERS / 8]) {
+                queue.write_texture(
+                    wgpu::TexelCopyTextureInfo {
+                        origin: wgpu::Origin3d {
+                            x: 0,
+                            y: rows.start as u32,
+                            z: 0,
+                        },
+                        ..texture.as_image_copy()
+                    },
+                    bytes,
+                    wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some((SIDE * size) as u32),
+                        rows_per_image: None,
+                    },
+                    wgpu::Extent3d {
+                        width: SIDE as u32,
+                        height: rows.len() as u32,
+                        depth_or_array_layers: 1,
+                    },
+                );
+            }
+        }
+        !changes.is_empty()
     }
 
     /// Draws the solid or the clear part of tiles that `reach` keeps.
@@ -342,3 +359,7 @@ impl Renderer {
         self.indices = Some((buffer, quads));
     }
 }
+
+#[cfg(test)]
+#[path = "draw_tests.rs"]
+mod tests;

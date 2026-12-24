@@ -1,9 +1,10 @@
 //! Turns the columns of a distant tile into quads.
 use std::collections::BTreeMap;
 
+use wyram_core::CHUNK_SIDE;
 use wyram_core::worldgen::{TILE_CELLS, TileColumns};
 
-use super::coverage::TileKey;
+use super::place::TileKey;
 use crate::chunk_mesh::FACES;
 use crate::paint::Paint;
 use crate::world::{Descriptors, Vertex};
@@ -56,6 +57,15 @@ pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> Til
                     }
                 } else if id != 0 && above == 0 {
                     floor(UP, top);
+                }
+                if solid(id) && key[0] == 2 {
+                    let [up, down] = lids(runs, i, tile.low(), key[0] * 2, &solid);
+                    if let Some(y) = up.filter(|y| (bottom..=top).contains(y)) {
+                        floor(UP, y);
+                    }
+                    if let Some(y) = down.filter(|y| (bottom..=top).contains(y)) {
+                        floor(DOWN, y);
+                    }
                 }
                 if solid(id) {
                     for face in [0, 1, 4, 5] {
@@ -177,6 +187,29 @@ fn surface(runs: &[(i32, u16)], solid: &impl Fn(u16) -> bool) -> i32 {
         .take_while(|run| solid(run.1))
         .last()
         .map_or(i32::MIN / 2, |run| run.0)
+}
+
+/// Blocks inside the ground that need a face at a border between chunks. The chunk on the
+/// other side may be loaded, with a surface that lies a little lower or an underside that
+/// lies a little higher than here. This returns the block below the border next to the
+/// surface and the one above the border next to the underside, if they are that close.
+fn lids(
+    runs: &[(i32, u16)],
+    run: usize,
+    low: i32,
+    depth: i32,
+    solid: &impl Fn(u16) -> bool,
+) -> [Option<i32>; 2] {
+    let side = CHUNK_SIDE as i32;
+    let surface = surface(&runs[run..], solid);
+    let border = surface.div_euclid(side) * side;
+    let up = (surface + 1 - border <= depth).then_some(border - 1);
+    // Nothing is seen from below the world.
+    let below = runs[..run].iter().rfind(|run| !solid(run.1));
+    let underside = below.map_or(low, |run| run.0 + 1);
+    let border = (underside.div_euclid(side) + 1) * side;
+    let down = (below.is_some() && border - underside <= depth).then_some(border);
+    [up, down]
 }
 
 /// Parts of a run beside something other than solid blocks, or above `skirt`.

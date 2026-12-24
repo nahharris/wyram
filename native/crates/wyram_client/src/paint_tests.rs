@@ -169,12 +169,17 @@ fn shaders_are_valid_without_a_graphics_card() {
     };
     for source in [
         lit(include_str!("shader.wgsl")),
-        lit(include_str!("distant/far.wgsl")),
+        lit(&[crate::distant::COVERAGE, include_str!("distant/far.wgsl")].concat()),
         lit(include_str!("backdrop.wgsl")),
         lit(include_str!("rain.wgsl")),
         lit(include_str!("fog.wgsl")),
-        [include_str!("paint.wgsl"), include_str!("water.wgsl")].concat(),
-        include_str!("shadow.wgsl").to_owned(),
+        [
+            include_str!("paint.wgsl"),
+            crate::distant::COVERAGE,
+            include_str!("water.wgsl"),
+        ]
+        .concat(),
+        [crate::distant::COVERAGE, include_str!("shadow.wgsl")].concat(),
         include_str!("film.wgsl").to_owned(),
     ] {
         let module = wgsl::parse_str(&source)

@@ -1,5 +1,5 @@
 use super::*;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn job(data: Vec<u8>) -> MeshJob {
     let mut world = VoxelWorld::default();
@@ -274,6 +274,53 @@ fn distinct_blocks_do_not_merge() {
     assert_eq!(job.build().len(), 60);
 }
 
+/// Faces with a free place in front of them, and those inside the ground.
+fn seen_and_buried(world: &VoxelWorld, vertices: &[Vertex]) -> [BTreeSet<UnitFace>; 2] {
+    let (seen, buried) = coverage(vertices)
+        .into_iter()
+        .partition(|(position, normal, _)| {
+            let [x, y, z] = std::array::from_fn(|i| position[i] + normal[i].min(0));
+            world.block(x, y, z) == 0
+        });
+    [seen, buried]
+}
+
+pub(super) fn seen(world: &VoxelWorld, vertices: &[Vertex]) -> BTreeSet<UnitFace> {
+    let [seen, _] = seen_and_buried(world, vertices);
+    seen
+}
+
+/// Until the next chunk is drawn, distant terrain with a slightly lower surface may be in
+/// its place.
+#[test]
+fn ground_at_the_border_of_a_chunk_closes_cracks_below_its_surface() {
+    let buried = |height: usize, above: usize| {
+        let mut world = VoxelWorld::default();
+        let filled = |rows: usize| bytes(move |i| u16::from(i / 256 < rows));
+        world.receive_packed([0, 0, 0], 0, filled(height));
+        for offset in NEIGHBORS {
+            let rows = if offset[1] > 0 { above } else { 16 };
+            world.receive_packed(offset, 0, filled(rows));
+        }
+        let vertices = world.mesh_job([0, 0, 0]).unwrap().build();
+        let [_, buried] = seen_and_buried(&world, &vertices);
+        let mut rows = BTreeMap::new();
+        for (position, normal, _) in buried {
+            *rows.entry((normal[1], position[1])).or_insert(0) += 1;
+        }
+        rows.into_iter().collect::<Vec<_>>()
+    };
+    // Four rows of walls on four sides, below a surface at 10.
+    let walls = |rows: std::ops::Range<i32>| rows.map(|y| ((0, y), 4 * 16)).collect::<Vec<_>>();
+    assert_eq!(buried(10, 0), walls(6..10));
+    // The ground goes on in the chunk above, for so many blocks.
+    let lid = [((1, 16), 256)];
+    assert_eq!(buried(16, 1), [&walls(13..16)[..], &lid].concat());
+    assert_eq!(buried(16, 3), [&walls(15..16)[..], &lid].concat());
+    assert_eq!(buried(16, 4), lid);
+    assert_eq!(buried(16, 5), []);
+}
+
 #[test]
 fn seam_and_edit_coverage_matches_the_simple_mesher() {
     let key = [-2, 3, -4];
@@ -293,7 +340,7 @@ fn seam_and_edit_coverage_matches_the_simple_mesher() {
     }
     let before = world.mesh_job(key).unwrap();
     assert_eq!(
-        coverage(&before.build()),
+        seen(&world, &before.build()),
         coverage(&before.snapshot.mesh_chunk(key))
     );
     let edited = wyram_core::write_block(&world.chunks[&key].data, 0, 12, 0, 0).unwrap();
@@ -304,7 +351,7 @@ fn seam_and_edit_coverage_matches_the_simple_mesher() {
     );
     let after = world.mesh_job(key).unwrap();
     assert_eq!(
-        coverage(&after.build()),
+        seen(&world, &after.build()),
         coverage(&after.snapshot.mesh_chunk(key))
     );
     assert!(!world.mesh_is_current(before.key, before.generation));
@@ -584,9 +631,44 @@ fn liquids_have_no_wall_towards_chunks_that_are_not_loaded() {
             .count()
     };
     assert_eq!(water(&mut world), 0);
+    // Nor is there a floor of water at the edge of what is loaded.
+    let floor = |v: &Vertex| v.paint.is_clear() && v.position[1] == 0.0;
+    assert!(!world.mesh_job([0, 0, 0]).unwrap().build().iter().any(floor));
     // A loaded neighbor without water does show the wall.
     world.receive_packed([1, 0, 0], 0, bytes(|_| 0));
     assert_eq!(water(&mut world), 9 * 16);
+}
+
+#[test]
+fn water_waits_for_the_chunk_above_to_know_whether_it_ends() {
+    let busy = HashSet::new();
+    let mut world = liquid_world();
+    world.set_top(1);
+    let surface = |world: &mut VoxelWorld| {
+        let mut work = world.next_mesh_jobs([0, 0, 0], &busy, 4);
+        assert!(work.empty.is_empty());
+        let job = work.jobs.pop()?;
+        let above = |v: &Vertex| v.position[1] == (job.key[1] as f32 + 1.0) * 16.0;
+        Some(job.build().iter().any(above))
+    };
+    // Water that ends below the border does not depend on the chunk above.
+    world.receive_packed([0, 0, 0], 0, bytes(|i| if i / 256 < 15 { 10 } else { 0 }));
+    assert_eq!(surface(&mut world), Some(false));
+    world.receive_packed([0, 0, 0], 1, bytes(|i| if i / 256 == 15 { 10 } else { 1 }));
+    assert_eq!(surface(&mut world), None);
+    assert_eq!(world.dirty_count(), 0);
+    world.receive_packed([0, 1, 0], 0, bytes(|_| 0));
+    let mut work = world.next_mesh_jobs([0, 0, 0], &busy, 4);
+    assert_eq!(work.empty, [[0, 1, 0]]);
+    let water = work.jobs.pop().unwrap().build();
+    assert!(
+        water
+            .iter()
+            .any(|v| v.paint.is_clear() && v.position[1] == 16.0)
+    );
+    // No chunk can lie above the highest one.
+    world.receive_packed([5, 1, 5], 0, bytes(|_| 10));
+    assert_eq!(surface(&mut world), Some(true));
 }
 
 #[test]
@@ -685,7 +767,7 @@ fn skipped_chunks_would_have_had_empty_meshes() {
 }
 
 #[test]
-fn an_edit_in_plain_rock_or_air_adds_exactly_its_six_faces_across_chunk_borders() {
+fn an_edit_in_plain_rock_or_air_opens_exactly_its_six_faces_across_chunk_borders() {
     let single = |id: u16| id.to_le_bytes().to_vec();
     let keys = || NEIGHBORS.into_iter().chain([[0, 0, 0]]);
     // Everything that would be drawn, as the client schedules it.
@@ -693,7 +775,7 @@ fn an_edit_in_plain_rock_or_air_adds_exactly_its_six_faces_across_chunk_borders(
         let work = world.next_mesh_jobs([0, 0, 0], &HashSet::new(), 7);
         assert_eq!(work.jobs.len() + work.empty.len(), 7);
         let faces = work.jobs.iter().map(|job| {
-            let faces = coverage(&job.build());
+            let faces = seen(world, &job.build());
             assert_eq!(faces, coverage(&job.snapshot.mesh_chunk(job.key)));
             faces.len()
         });

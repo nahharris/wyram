@@ -1,4 +1,7 @@
 #[cfg(kani)]
+mod place;
+
+#[cfg(kani)]
 #[kani::proof]
 fn packed_address() {
     use wyram_core::{ChunkError, index};

@@ -1,6 +1,6 @@
 # Distant terrain
 
-Beyond the loaded chunks, the client draws coarse terrain in rings. With the default near radius of 11 chunks, the first ring uses cells of 2 blocks and reaches 352 blocks. The settings menu selects 0 to 4 rings; `WYRAM_DISTANT_RINGS` overrides the saved choice. Each further ring doubles both the cell size and the distance, up to cells of 16 blocks at 2,816 blocks.
+Wherever a chunk is not loaded, the client draws coarse terrain. It comes in rings around the player. With the default near radius of 11 chunks, the first ring uses cells of 2 blocks, begins at the player and reaches 352 blocks. The settings menu selects 0 to 4 rings; `WYRAM_DISTANT_RINGS` overrides the saved choice. Each further ring doubles both the cell size and the distance, up to cells of 16 blocks at 2,816 blocks.
 
 ## Data
 
@@ -22,10 +22,26 @@ About a second after an edit, the tiles that show it are made again. The old one
 
 One client thread turns tiles into quads. The render thread uploads them within 1.5 ms per frame.
 
-Each chunk column has one owner: the loaded chunks once all of their layers are ready, otherwise the finest ready tile. A small texture passes the owners to the shader, which discards everything else. Old terrain therefore stays until its replacement can be drawn, and nothing is drawn twice. Walls reach slightly below the surface where two owners can meet, which closes cracks between cell sizes.
+Distant terrain also covers the area of the loaded chunks and gives way to them one chunk at a time. `Coverage` in `distant/coverage.rs` keeps track of both sides:
+
+- A loaded chunk marks its place as soon as its mesh can be drawn, even if it holds only air. Distant terrain leaves out exactly the marked places.
+- In every other place the finest ready tile of the column is drawn.
+- When the engine drops a chunk, the client draws it until a tile is ready in its column or it is out of view. Only then does it remove the mark and the mesh, in the same frame.
+- When the engine drops a tile, the client draws it until each column under it has another ready tile, has only marked places or is out of view.
+
+Every place is therefore drawn once, and nothing in view disappears before its replacement is ready. The rules for one place are in `distant/place.rs`. [Proofs](../verification/README.md) cover them and the order of events.
+
+Two textures of 512 by 512 columns pass this to the shaders: the ring that each column shows, and 128 bits for the marks of its layers. Both repeat, after 8,192 blocks sideways and 2,048 blocks up, which is more than the widest view and the highest world. `distant/coverage.wgsl` holds the only lookup. The picture, all shadow maps and the map of water use it, so light and picture always agree. A face on the border between two places belongs to the block behind it.
+
+Loaded chunks and tiles can differ in height by a few blocks. Extra faces inside the ground close the cracks where they meet:
+
+- Walls reach 4 blocks below the surface at each border between chunk columns, and further between coarser rings.
+- Where the ground crosses the border between two layers of chunks less than 4 blocks below its surface, it has a lid there. Undersides have one too.
+
+Clear water at the top of a chunk either ends there or goes on in the chunk above. Such a chunk is drawn once the one above is loaded. Until then distant terrain stays.
 
 Distant faces name their block and direction like those of loaded chunks, and both read colors and drawings from the same tables.
 
-Fog hides the edge of the distant terrain. It follows the nearest column that is still missing and never covers the loaded chunks. Depth is reversed and has no far limit, which keeps it precise at every distance.
+Fog hides the edge of the distant terrain. It follows the nearest column in which nothing is drawn yet and never covers the loaded chunks. Depth is reversed and has no far limit, which keeps it precise at every distance.
 
 Frame captures (see [benchmarking.md](benchmarking.md)) record `distant_draws`, `distant_quads`, `distant_tiles`, `distant_bytes` and `distant_cpu_ms`.
