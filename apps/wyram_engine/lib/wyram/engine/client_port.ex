@@ -64,6 +64,7 @@ defmodule Wyram.Engine.ClientPort do
       blocks: PluginManager.blocks(),
       colors: PluginManager.block_colors(),
       textures: PluginManager.block_textures(),
+      icons: PluginManager.block_icons(),
       descriptors: PluginManager.render_descriptors(),
       noncolliding: PluginManager.noncolliding(),
       placeable: PluginManager.placeable() |> Enum.sort() |> Enum.map(&elem(&1, 1)),

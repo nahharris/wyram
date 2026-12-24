@@ -33,6 +33,10 @@ defmodule Wyram.Engine.PluginCatalog do
            Map.new(states, fn block ->
              {Map.fetch!(block_ids, block.id), Tuple.to_list(block.descriptor.material.color)}
            end),
+         icons:
+           for %{descriptor: %{material: %{icon: icon}}} = block <- blocks, into: %{} do
+             {block_ids[block.id], Base.encode64(icon)}
+           end,
          palette: generation_palette(game.palette, block_ids),
          worldgen: game.worldgen,
          spawn_policy: game.spawn,

@@ -19,6 +19,8 @@ defmodule Wyram.Engine.PluginManager do
   @atom_limit_reserve 10_000
   @default_seed 2026
   @catalog_schema_modules [
+    Wyram.Block.Drawing,
+    Wyram.Block.Icon,
     Wyram.Block.Ref,
     Wyram.Block.Texture,
     Wyram.Capability.Collision,
@@ -74,6 +76,10 @@ defmodule Wyram.Engine.PluginManager do
   @doc "Drawings of textured blocks in the form that clients read."
   @spec block_textures() :: %{pos_integer() => map()}
   def block_textures, do: GenServer.call(__MODULE__, :block_textures)
+
+  @doc "Inventory pictures of placeable blocks as Base64 RGBA pixels."
+  @spec block_icons() :: %{pos_integer() => String.t()}
+  def block_icons, do: GenServer.call(__MODULE__, :block_icons)
 
   def spawn_policy, do: GenServer.call(__MODULE__, :spawn_policy)
   def worldgen, do: GenServer.call(__MODULE__, :worldgen)
@@ -151,6 +157,7 @@ defmodule Wyram.Engine.PluginManager do
   def handle_call(:placeable, _from, state), do: {:reply, state.placeable, state}
   def handle_call(:block_colors, _from, state), do: {:reply, state.colors, state}
   def handle_call(:block_textures, _from, state), do: {:reply, state.textures, state}
+  def handle_call(:block_icons, _from, state), do: {:reply, state.icons, state}
   def handle_call(:palette, _from, state), do: {:reply, state.palette, state}
   def handle_call(:plugin_versions, _from, state), do: {:reply, state.versions, state}
 

@@ -1,7 +1,7 @@
 defmodule Wyram.Blocks.Liquids do
   @moduledoc false
   use Wyram.Plugin.Catalog, kind: :block
-  alias Wyram.Block.Texture
+  alias Wyram.Block.{Icon, Texture}
   alias Wyram.Capability.{Liquid, Material}
 
   defblock Water do
@@ -9,6 +9,35 @@ defmodule Wyram.Blocks.Liquids do
     capability %Liquid{flow_ms: 200, max_level: 7}
 
     capability %Material{
+      icon: %Icon{
+        palette: %{
+          a: {30, 112, 152},
+          b: {64, 150, 188},
+          w: {168, 220, 236},
+          o: {40, 42, 52},
+          M: {146, 152, 164},
+          L: {196, 202, 212},
+          D: {100, 106, 120}
+        },
+        drawing: """
+        ......oooo......
+        ....ooLLLLoo....
+        ...oLLooooLLo...
+        ..oLoo....ooLo..
+        ..oLLLLLLLLLLo..
+        .oLawbaaaabbaDo.
+        .oLaabbwaaabaDo.
+        .oLLaaaaaaaaDDo.
+        .oLMDDDDDDDDDDo.
+        ..oLMMMMMMMDDo..
+        ..oLMMMMMMMDDo..
+        ..oDDDDDDDDDDo..
+        ...oLMMMMMDDo...
+        ...oLMMMMMDDo...
+        ....oLMMMDDo....
+        .....oooooo.....
+        """
+      },
       mode: :blended,
       opacity: 180,
       texture: %Texture{
@@ -46,6 +75,35 @@ defmodule Wyram.Blocks.Liquids do
     capability %Liquid{flow_ms: 800, max_level: 3}
 
     capability %Material{
+      icon: %Icon{
+        palette: %{
+          a: {236, 82, 16},
+          b: {255, 150, 40},
+          w: {255, 220, 120},
+          o: {40, 42, 52},
+          M: {146, 152, 164},
+          L: {196, 202, 212},
+          D: {100, 106, 120}
+        },
+        drawing: """
+        ......oooo......
+        ....ooLLLLoo....
+        ...oLLooooLLo...
+        ..oLoo....ooLo..
+        ..oLLLLLLLLLLo..
+        .oLawbaaaabbaDo.
+        .oLaabbwaaabaDo.
+        .oLLaaaaaaaaDDo.
+        .oLMDDDDDDDDDDo.
+        ..oLMMMMMMMDDo..
+        ..oLMMMMMMMDDo..
+        ..oDDDDDDDDDDo..
+        ...oLMMMMMDDo...
+        ...oLMMMMMDDo...
+        ....oLMMMDDo....
+        .....oooooo.....
+        """
+      },
       mode: :emissive,
       texture: %Texture{
         palette: %{
