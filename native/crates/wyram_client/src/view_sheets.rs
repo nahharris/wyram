@@ -68,7 +68,7 @@ fn block(x: i32, y: i32, z: i32) -> u16 {
     if y < top {
         return match () {
             () if y < top - 3 => STONE,
-            () if x.abs() < 2 && luck(x, z) % 5 > 0 => DIRT,
+            () if x.abs() < 2 && !luck(x, z).is_multiple_of(5) => DIRT,
             () if luck(x, z).is_multiple_of(23) => STONE,
             () if y == top - 1 => GRASS,
             () => DIRT,

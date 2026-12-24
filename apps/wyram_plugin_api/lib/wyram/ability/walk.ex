@@ -96,30 +96,38 @@ defmodule Wyram.Ability.Walk do
 
   defp stand(turn), do: %{turn | state: %{skid: nil, time: 0.0}}
 
-  defp skid(%{state: %{skid: skid, time: time} = state, settings: settings} = turn) do
+  defp skid(%{state: %{time: time} = state} = turn) do
     {x, _, z} = turn.motion.velocity
-    speed = length({x, z})
-    least = least(skid, time, settings)
     {wish, wanted} = wish(turn.input, 1.0)
-    brakes = speed > least and resistance(elem(facing({x, z}, wish, speed), 0), settings) >= @hard
-    lasts = if wanted == 0, do: @skid_stopping, else: @skid_moving
-    state = %{state | time: time + turn.dt}
+    later = %{turn | state: %{state | time: time + turn.dt}}
 
-    cond do
-      brakes and (skid != nil or state.time > @skid_after + @same) ->
-        side = Side.of({x, z}, turn.input.yaw, skid)
-        show(%{turn | state: %{skid: side, time: if(skid, do: state.time, else: 0.0)}})
-
-      brakes ->
-        %{turn | state: state}
-
-      skid != nil and state.time < lasts - @same ->
-        show(%{turn | state: state})
-
-      true ->
-        stand(turn)
-    end
+    if brakes?(turn, {x, z}, wish),
+      do: brake(later, {x, z}),
+      else: ease(later, if(wanted == 0, do: @skid_stopping, else: @skid_moving))
   end
+
+  defp brakes?(%{state: state, settings: settings}, velocity, wish) do
+    speed = length(velocity)
+
+    speed > least(state.skid, state.time, settings) and
+      resistance(elem(facing(velocity, wish, speed), 0), settings) >= @hard
+  end
+
+  defp brake(%{state: %{skid: nil, time: time}} = turn, _velocity)
+       when time <= @skid_after + @same,
+       do: turn
+
+  defp brake(%{state: %{skid: skid, time: time}} = turn, velocity) do
+    side = Side.of(velocity, turn.input.yaw, skid)
+    show(%{turn | state: %{skid: side, time: if(skid, do: time, else: 0.0)}})
+  end
+
+  # A skid that began shows for a moment, so that it never flickers.
+  defp ease(%{state: %{skid: skid, time: time}} = turn, lasts)
+       when skid != nil and time < lasts - @same,
+       do: show(turn)
+
+  defp ease(turn, _lasts), do: stand(turn)
 
   # How fast a creature has to be to brake into a skid, to go on braking, and to go on skidding.
   defp least(nil, time, settings) when time > 0, do: settings.walk_speed

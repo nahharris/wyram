@@ -1,6 +1,6 @@
 defmodule Wyram.Engine.CharacterLandingTest do
   use ExUnit.Case, async: true
-  alias Wyram.Ability.{Jump, Land, Roll, Sneak, Slide, Walk}
+  alias Wyram.Ability.{Jump, Land, Roll, Slide, Sneak, Walk}
   alias Wyram.Character.{Body, Definition, Input, State, Step}
   alias Wyram.Engine.Native
 
@@ -266,15 +266,16 @@ defmodule Wyram.Engine.CharacterLandingTest do
   defp world(queries, solid) do
     chunks =
       for x <- -1..0, y <- -1..0, z <- -2..0 do
-        blocks =
-          for by <- 0..15, bz <- 0..15, bx <- 0..15, into: <<>> do
-            id = if solid.({x * 16 + bx, y * 16 + by, z * 16 + bz}), do: 1, else: 0
-            <<id::little-16>>
-          end
-
-        {{x, y, z}, blocks}
+        {{x, y, z}, blocks({x * 16, y * 16, z * 16}, solid)}
       end
 
     Native.sweep_bodies(chunks, queries)
+  end
+
+  defp blocks({x, y, z}, solid) do
+    for by <- 0..15, bz <- 0..15, bx <- 0..15, into: <<>> do
+      id = if solid.({x + bx, y + by, z + bz}), do: 1, else: 0
+      <<id::little-16>>
+    end
   end
 end
