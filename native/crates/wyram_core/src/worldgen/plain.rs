@@ -1,27 +1,58 @@
 //! Recognizes chunks that certainly hold one kind of block, before any block is computed.
 //! Whatever is not certain is left to the full computation.
-use super::{Area, Column, Generator, layers::SOIL_DEPTH, noise};
+use super::{Area, Carver, Column, Generator, layers::SOIL_DEPTH, noise};
 
 /// What fills the part of a column that lies in a chunk.
 #[derive(Clone, Copy, PartialEq)]
-enum Filling {
+pub enum Filling {
     Rock(u16),
     /// Water, or air if the block is 0.
     Open(u16),
 }
 
+/// What fills the chunk's part of some columns, and the highest top of the ground or
+/// island there.
+pub type Part = (Filling, i32);
+
 /// The block that fills the chunk between two corners.
 pub fn block(g: &Generator, min: [i32; 3], max: [i32; 3], area: &Area<'_>) -> Option<u16> {
     let heights = [min[1], max[1]];
-    let mut fillings = area.columns.iter().map(|c| filling(g, heights, c));
-    let first = fillings.next()??;
-    if !fillings.all(|other| other == Some(first))
-        || area.structures.iter().any(|s| s.touches(min, max))
-    {
+    let mut parts = area.columns.iter().map(|c| part(g, heights, c));
+    let first = parts.next()??;
+    let (filling, top) = parts.try_fold(first, join)?;
+    decide(g, min, max, area, filling, top)
+}
+
+/// What fills two parts, and the higher of their tops, if both have the same filling.
+pub fn join((filling, top): Part, other: Option<Part>) -> Option<Part> {
+    let (other, other_top) = other?;
+    (filling == other).then_some((filling, top.max(other_top)))
+}
+
+/// What fills the chunk's part of a column, and the top of the ground or island there.
+pub fn part(g: &Generator, heights: [i32; 2], column: &Column) -> Option<Part> {
+    let top = match column.island {
+        Some((_, top)) if heights[0] > column.height => top,
+        _ => column.height,
+    };
+    Some((filling(g, heights, column)?, top))
+}
+
+/// Whether nothing changes a chunk with the same filling in every column. No ground or
+/// island in it reaches higher than `top`.
+pub fn decide(
+    g: &Generator,
+    min: [i32; 3],
+    max: [i32; 3],
+    area: &Area<'_>,
+    filling: Filling,
+    top: i32,
+) -> Option<u16> {
+    if area.structures.iter().any(|s| s.touches(min, max)) {
         return None;
     }
-    match first {
-        Filling::Rock(id) => (!may_carve(g, min, max, &area.columns)).then_some(id),
+    match filling {
+        Filling::Rock(id) => (!may_carve(g, min, max, top)).then_some(id),
         // Plants fill only empty places.
         Filling::Open(id) => {
             (id > 0 || !area.features.iter().any(|f| f.touches(min, max))).then_some(id)
@@ -47,29 +78,29 @@ fn filling(g: &Generator, [low, high]: [i32; 2], column: &Column) -> Option<Fill
     (low > g.settings.sea_level).then_some(Filling::Open(0))
 }
 
-/// Whether a carver could open any place between two corners inside solid ground.
-fn may_carve(g: &Generator, min: [i32; 3], max: [i32; 3], columns: &[Column]) -> bool {
+/// Whether a carver could open any place between two corners, in solid ground that
+/// reaches no higher than `top`.
+pub fn may_carve(g: &Generator, min: [i32; 3], max: [i32; 3], top: i32) -> bool {
+    let mut carvers = g.settings.carvers.iter();
+    carvers.any(|c| may_open(g, c, min, max, top))
+}
+
+/// `may_carve` for one carver.
+pub fn may_open(g: &Generator, c: &Carver, min: [i32; 3], max: [i32; 3], top: i32) -> bool {
     // Sums may round differently than in the computation of a single block.
     const MARGIN: f64 = 1e-9;
-    let top = |c: &Column| match c.island {
-        Some((_, top)) if min[1] > c.height => top,
-        _ => c.height,
-    };
-    let top = columns.iter().map(top).max().unwrap_or(max[1]);
-    g.settings.carvers.iter().any(|c| {
-        let low = min[1].max(c.min_y);
-        let high = max[1].min(c.max_y).min(top - c.surface_buffer);
-        if low > high {
-            return false;
-        }
-        let flat = c.kind != 0;
-        let corner = |p: [i32; 3], y: i32| [p[0], if flat { 0 } else { y }, p[2]].map(f64::from);
-        let (least, most) = noise::limits(g.seed, c.field, corner(min, low), corner(max, high));
-        if flat {
-            let width = (1.0 - c.threshold) * 0.08 + MARGIN;
-            least < 0.5 + width && most > 0.5 - width
-        } else {
-            most > c.threshold - MARGIN
-        }
-    })
+    let low = min[1].max(c.min_y);
+    let high = max[1].min(c.max_y).min(top - c.surface_buffer);
+    if low > high {
+        return false;
+    }
+    let flat = c.kind != 0;
+    let corner = |p: [i32; 3], y: i32| [p[0], if flat { 0 } else { y }, p[2]].map(f64::from);
+    let (least, most) = noise::limits(g.seed, c.field, corner(min, low), corner(max, high));
+    if flat {
+        let width = c.rift_width() + MARGIN;
+        least < 0.5 + width && most > 0.5 - width
+    } else {
+        most > c.threshold - MARGIN
+    }
 }

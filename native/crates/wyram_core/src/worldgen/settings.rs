@@ -113,6 +113,10 @@ impl Carver {
     pub fn reaches(&self, y: i32, surface: i32) -> bool {
         y >= self.min_y && y <= self.max_y && y <= surface - self.surface_buffer
     }
+    /// A rift opens where its noise is closer to one half than this.
+    pub fn rift_width(&self) -> f64 {
+        (1.0 - self.threshold) * 0.08
+    }
     /// The lowest height that is open too where the carver opens `y`. Rifts are the
     /// same at every height.
     pub fn open_down_to(&self, y: i32) -> i32 {
@@ -276,8 +280,7 @@ impl Settings {
     }
 }
 fn valid_features(features: &[Feature]) -> bool {
-    let mut salts = std::collections::HashSet::new();
-    features.iter().all(|f| {
+    features.iter().enumerate().all(|(index, f)| {
         f.kind <= 2
             && (0..=64).contains(&f.support_depth)
             && f.domain <= 1
@@ -288,6 +291,6 @@ fn valid_features(features: &[Feature]) -> bool {
             && (1..=16).contains(&f.radius)
             && (1..=64).contains(&f.height)
             && f.salt <= u32::MAX as u64
-            && salts.insert(f.salt)
+            && features[..index].iter().all(|other| other.salt != f.salt)
     })
 }
