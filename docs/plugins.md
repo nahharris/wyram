@@ -285,6 +285,45 @@ The ability listed earlier wins:
 
 Some rules must hold during every action. A rope is no action, because its creature walks, jumps and climbs with it, but none of that may make it longer. Write such an ability with `use Wyram.Ability, guard: true`. Its `arrival_queries/1` and `arrive/1` then also run during the actions of others. It can refuse or correct a place there, but moving the creature is still up to the owner of the action. `Wyram.Ability.Hook` is written this way.
 
+A move that others may take over at any time can be an action for one step only. The swing on a rope is one: `Hook` starts it in `move/1` and ends it in `settle/1`, as long as the rope carries the creature. So nothing else steers within the step, and in the next one an edge, a wall or water can begin its own action as in a fall. `Wyram.Ability.Rope` has the rules of such a rope for your own abilities. It keeps the creature within its length, turns a fall sideways, and never adds energy:
+
+```elixir
+@impl true
+def move(%{motion: motion, creature: %{position: {x, y, z} = from}} = turn) do
+  rope = %Rope{center: turn.state.branch, length: 6.0, gravity: motion.gravity, dt: turn.dt}
+  swing = Rope.swing(rope, from, motion.velocity)
+  {to_x, to_y, to_z} = swing.place
+  velocity = {(to_x - x) / turn.dt, (to_y - y) / turn.dt, (to_z - z) / turn.dt}
+
+  put_in(turn.state.swing, {rope, swing})
+  |> Turn.start(:dangle)
+  |> Turn.move(velocity: velocity, gravity: 0.0, mode: :swing)
+end
+
+@impl true
+def settle(%{state: %{swing: {rope, swing}}, contact: contact, motion: motion} = turn) do
+  velocity = Rope.kept(rope, swing, contact.position, motion.velocity)
+  turn |> Turn.move(velocity: velocity) |> Turn.stop()
+end
+```
+
+The `center` is where the feet of the creature would be if its end of the rope were at the anchor.
+
+`Hook` has these settings. The jump of a creature with a hook needs the same `late` as its `Jump`:
+
+| Setting | Standard | A higher value means |
+| --- | --- | --- |
+| `range` | 32.0 blocks | The hook goes further, and there is more rope |
+| `speed` | 60.0 blocks per second | The hook gets there sooner |
+| `let_out` | 6.0 blocks per second | Sneaking lets out rope faster |
+| `pump` | 12.0 blocks per second squared | Moving speeds a swing up sooner |
+| `brake` | 4.0 blocks per second squared | Moving against a swing stops it sooner |
+| `pump_speed` | 20.0 blocks per second | Moving alone makes a swing faster at its lowest point |
+| `turned` | 0.8 | A larger part of a fall turns sideways when the rope gets tight |
+| `drag` | 0.15 per second | A swing dies down sooner |
+| `kick` | 6.0 blocks per second | Letting go with jump throws the creature higher |
+| `late` | 0.1 seconds | Jump still jumps longer after an edge, before it lets go |
+
 An ability that raises or returns something invalid loses its own action, starts again with fresh state, and isn't called again in that step. Other abilities and creatures keep moving, and the log names the ability once. There is no time limit: a slow callback holds up every creature, so never wait or read files in one.
 
 `Turn.show/3` publishes a small piece of plain data for the client, such as a rope and its anchor, with or without an action. It arrives in the snapshot under `shown`, as a list of `kind` and `data`. The client draws `:rope` from any ability that shows the fields listed in `Wyram.Ability.Hook`. It has no drawing for other kinds yet.

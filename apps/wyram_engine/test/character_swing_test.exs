@@ -129,6 +129,41 @@ defmodule Wyram.Engine.CharacterSwingTest do
     end
   end
 
+  # The example of docs/plugins.md: a creature that dangles from a branch without any hook.
+  defmodule Dangle do
+    use Wyram.Ability, state: %{branch: {0.5, 0.0, 0.5}, swing: nil}
+    alias Wyram.Ability.Rope
+
+    @impl true
+    def move(%{motion: motion, creature: %{position: {x, y, z} = from}} = turn) do
+      rope = %Rope{center: turn.state.branch, length: 6.0, gravity: motion.gravity, dt: turn.dt}
+      swing = Rope.swing(rope, from, motion.velocity)
+      {to_x, to_y, to_z} = swing.place
+      velocity = {(to_x - x) / turn.dt, (to_y - y) / turn.dt, (to_z - z) / turn.dt}
+
+      put_in(turn.state.swing, {rope, swing})
+      |> Turn.start(:dangle)
+      |> Turn.move(velocity: velocity, gravity: 0.0, mode: :swing)
+    end
+
+    @impl true
+    def settle(%{state: %{swing: {rope, swing}}, contact: contact, motion: motion} = turn) do
+      velocity = Rope.kept(rope, swing, contact.position, motion.velocity)
+      turn |> Turn.move(velocity: velocity) |> Turn.stop()
+    end
+  end
+
+  test "an ability of a plugin can hang a creature from a rope of its own" do
+    body = State.new(%Wyram.Character.Body{}, [%Dangle{}, %Wyram.Ability.Walk{}], {0.5, 0.0, 6.5})
+    steps = trace(body, @idle, open(), 500)
+    places = for %{position: {x, y, z}} <- steps, do: magnitude({x - 0.5, y, z - 0.5})
+    assert Enum.all?(places, &(&1 <= 6.0 + @near))
+    {low, high} = steps |> Enum.map(&elem(&1.position, 2)) |> Enum.min_max()
+    # Without drag it always comes back to where it began.
+    assert low < -5.3 and high > 6.3
+    assert Enum.all?(steps, &(speed(&1) ** 2 + 2 * @gravity * elem(&1.position, 1) < 0.01))
+  end
+
   describe "sneaking" do
     test "lets out rope steadily, up to the range of the hook" do
       body = hanging(6.0, @down, @still, range: 14.0)
