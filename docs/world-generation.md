@@ -4,7 +4,7 @@ This document describes implemented generation contracts. The [world vision](gam
 
 Wyram uses sea level **Y=0** in a **2,048-block** world: **-1,024 through 1,023**, inclusive. Chunk coordinates span **-64 through 63** vertically. The bounds and the sea level belong to the selected game plugin, rather than the renderer. Rock with caves reaches down to Y=-1,016.
 
-A plugin chooses its own `min_y` and `height`. The height is a multiple of 16 from 64 to 2,048, and the world lies between -4,096 and 4,095. The shape of the land, its climate and its biomes follow from the sea level and don't change with the height of the world. Blocks can be placed and dug from the lowest layer to the highest one. Wyram has one plain biome in each [realm](#realms) so far; desert, jungle, snow, fire and transition biomes will be authored separately.
+A plugin chooses its own `min_y` and `height`. The height is a multiple of 16 from 64 to 2,048, and the world lies between -4,096 and 4,095. The shape of the land, its climate and its biomes follow from the sea level and don't change with the height of the world. Blocks can be placed and dug from the lowest layer to the highest one. Wyram has two surface biomes, woodland and red desert. Other [realms](#realms) choose their own biomes.
 
 ## Pipeline and ownership
 
@@ -159,8 +159,14 @@ at 80%. The coast and the roof of the underworld stay in place.
 
 Each band starts at an absolute world Y and lasts until the next one. The example
 uses ochre at Y=29 through 32, even on cliffs of different heights. Below the
-first band the usual rock remains. Except on the exposed walls between ledges, the surface and three blocks of soil still
-cover the rock. Use up to 32 bands in increasing order, from -4096 to 4095.
+first band the usual rock remains. The surface and three blocks of soil cover
+the rock except on exposed walls between ledges. Use up to 32 bands in
+increasing order, from -4096 to 4095.
+
+Try seed 67 for a start among the mesas of Wyram's red desert. Ochre and
+ironstone bands cross the valley. Cacti grow on the sand. At the woodland
+edge, grass grows in patches among the sand. Trees and cacti both thin out
+and the warm haze fades.
 Distant tiles keep the bands at their original heights, including at the rim.
 
 ### Weather
@@ -215,7 +221,10 @@ A part runs from `from` to `to` with a `radius`, or a `{start, finish}` pair tha
 
 On land and on the seabed, a structure leans with the average slope of the ground around it, and places steeper than `max_slope` (0 to 1, default 0.5) get none. It does not follow smaller hills and dips, so extend parts below the anchor where they should reach the ground. Structures on islands and in the underworld stay level. A structure may extend at most 256 blocks, and no further than its spacing, from its anchor, and may have at most 1,024 segments (a bent part uses eight). A biome can have four structures with different salts. `Wyram.Engine.Native.structure_anchors/3` finds anchors in an area when testing content.
 
-Wyram's red desert has ochre and ironstone bands, cacti and warm haze. Its drier air mixes with that of the woodland. The smaller border field puts patches of grass among the sand, so both trees and cacti thin out across the margin. Try seed 67 for a start among mesas. Wyram's biomes also exercise ordinary trees, 48-block trees, boulders, island rocks and one colossal skeleton about 300 blocks long. The skeleton validates structures and is not settled content; the default seed places one about 160 blocks from the start, near X=731, Z=824. Crystal placement is wired as a native primitive, with crystal materials and specific biome distribution left to future content. Jungle density, different deserts, snow, volcanic materials and their transitions are also content work ahead.
+Wyram's biomes also use ordinary trees, 48-block trees, boulders and island rocks.
+A horned skeleton about 300 blocks long tests large structures. On seed 2026,
+look near X=443, Z=1357. The generator supports crystal placement. Crystal
+materials and their distribution are still open.
 
 ## Bounds, streaming and spawning
 
