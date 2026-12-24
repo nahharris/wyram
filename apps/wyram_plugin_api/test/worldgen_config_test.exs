@@ -10,6 +10,7 @@ defmodule Wyram.WorldGenConfigTest do
     Cover,
     Feature,
     Field,
+    Islands,
     Part,
     Realms,
     Rooms,
@@ -170,18 +171,18 @@ defmodule Wyram.WorldGenConfigTest do
     assert config.realms == %Realms{}
     assert %{highest_land: 500, deepest_sea: -300} = config.realms
     assert %{underworld: {-1000, -100}, skies: {500, 1000}} = config.realms
-    assert WorldGenConfig.island_base(config) == nil
+    assert WorldGenConfig.island_layers(config) == nil
 
     [wilds] = config.biomes
     meadow = %{wilds | id: "meadow", realm: :skies, water: nil}
     config = %{config | biomes: [wilds, meadow]}
     assert :ok = WorldGenConfig.validate(config)
     assert WorldGenConfig.biomes(config, :skies) == [meadow]
-    # Islands begin where the skies do.
-    assert WorldGenConfig.island_base(config) - config.islands.thickness > 500
+    # Without layers of their own, islands lie anywhere in the skies.
+    assert WorldGenConfig.island_layers(config) == [{500, 1000}]
 
     lower = Realms.new!(%{skies: {200, 400}})
-    assert WorldGenConfig.island_base(%{config | realms: lower}) < 250
+    assert WorldGenConfig.island_layers(%{config | realms: lower, sea_level: 10}) == [{210, 410}]
 
     for bad <- [
           %{skies: {400, 200}},
@@ -198,6 +199,54 @@ defmodule Wyram.WorldGenConfigTest do
 
     assert_raise ArgumentError, ~r/skies of this world end at 495/, fn ->
       WorldGenConfig.new!(%{min_y: -16, height: 512, biomes: [wilds, meadow]})
+    end
+  end
+
+  test "islands lie in layers that leave the heights between them free" do
+    config = generator()
+    [wilds] = config.biomes
+    meadow = %{wilds | id: "meadow", realm: :skies, water: nil}
+    layers = [{500, 585}, {615, 735}, {765, 935}, {965, 1000}]
+    islands = Islands.new!(%{layers: layers})
+    config = %{config | biomes: [wilds, meadow], islands: islands}
+    assert :ok = WorldGenConfig.validate(config)
+    assert WorldGenConfig.island_layers(config) == layers
+    # Layers are heights above the sea, like the realms.
+    assert hd(WorldGenConfig.island_layers(%{config | sea_level: -20})) == {480, 565}
+
+    for bad <- [
+          [],
+          [{500, 507}],
+          [{600, 700}, {500, 590}],
+          [{500, 600}, {600, 700}],
+          [[500, 600]],
+          List.duplicate({500, 600}, 9),
+          {500, 600}
+        ],
+        do: assert_raise(ArgumentError, fn -> Islands.new!(%{layers: bad}) end)
+
+    assert_raise ArgumentError, ~r/a layer lies from 400 to 585, but the skies/, fn ->
+      WorldGenConfig.new!(%{
+        biomes: [wilds, meadow],
+        islands: Islands.new!(%{layers: [{400, 585}]})
+      })
+    end
+
+    assert_raise ArgumentError, fn -> Islands.new!(%{field: Field.new!(%{scale: 32})}) end
+  end
+
+  test "a waterfall belongs to the skies and reaches far enough for distant terrain" do
+    ref = Ref.new!("game", "stone")
+    ground = %{id: "b", surface: ref, soil: ref, rock: ref}
+    fall = %{kind: :waterfall, block: ref, accent: ref, radius: 12, height: 64}
+    assert Feature.kinds() == [:tree, :boulder, :crystal, :cactus, :cluster, :waterfall]
+    assert %{kind: :waterfall} = feature = Feature.new!(fall)
+    assert Biome.new!(Map.merge(ground, %{realm: :skies, features: [feature]})).realm == :skies
+    assert_raise ArgumentError, fn -> Feature.new!(%{fall | radius: 7}) end
+    assert_raise ArgumentError, fn -> Feature.new!(Map.put(fall, :support_depth, 1)) end
+
+    assert_raise ArgumentError, ~r/only biomes of the realm :skies/, fn ->
+      Biome.new!(Map.merge(ground, %{realm: :surface, features: [feature]}))
     end
   end
 
