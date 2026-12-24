@@ -64,6 +64,22 @@ defmodule Wyram.Engine.ChunkStreamTest do
     assert Enum.uniq(keys) == keys
   end
 
+  test "a ball holds exactly the chunks within its radius that lie in the world" do
+    # `verification/lean/Near.lean` proves the parts of this for all numbers.
+    for radius <- 1..11, {cx, cy, cz} = center <- [{0, 0, 0}, {-7, 12, 40}], low <- [-12, 5] do
+      expected =
+        for x <- -13..13,
+            y <- -13..13,
+            z <- -13..13,
+            x * x + y * y + z * z <= radius * radius,
+            (cy + y) in low..19,
+            do: {cx + x, cy + y, cz + z}
+
+      keys = ChunkStream.keys(center, {low * 16, 19 * 16 + 15}, radius, :ball)
+      assert Enum.sort(keys) == Enum.sort(expected)
+    end
+  end
+
   test "a ball ends at the ends of the world" do
     keys = ChunkStream.keys({0, 19, 0}, {-192, 319}, 2, :ball)
     # 33 points lie within 2 of a point, 10 of them above it.

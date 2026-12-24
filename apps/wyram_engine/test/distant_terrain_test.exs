@@ -14,7 +14,7 @@ defmodule Wyram.Engine.DistantTerrainTest do
   end
 
   test "distant terrain always reaches at least 352 blocks" do
-    # The client has the same table in `settings.rs`.
+    # The client has the same table in `settings.rs`. `verification` proves the rule.
     least = %{1 => 4, 2 => 4, 3 => 3, 4 => 3, 5 => 3, 6 => 2, 10 => 2, 11 => 1}
     for {near, rings} <- least, do: assert(DistantTerrain.least_rings(near) == rings)
     for near <- 2..11, do: assert(near * 16 * 2 ** DistantTerrain.least_rings(near) >= 352)
