@@ -50,6 +50,16 @@ fn write_block<'a>(
 
 type Position = (f64, f64, f64);
 type Touched = Option<(u16, Atom, f64)>;
+/// Where a body ended up, which axes were blocked, whether terrain was missing, and what it touched on
+/// each axis.
+type Swept = (
+    Position,
+    (bool, bool, bool),
+    bool,
+    (Touched, Touched, Touched),
+);
+/// A block that a line met, with its side unless the line started inside of it, and its cell.
+type Met = (u16, Option<Atom>, (i32, i32, i32));
 
 /// A body to move, or a line to look along, which starts with the atom `ray`.
 #[derive(NifUntaggedEnum)]
@@ -58,18 +68,11 @@ enum Query {
     Ray((Atom, Position, Position)),
 }
 
-/// A line has the block it met, with its side unless the line started inside of it, and its cell.
 #[derive(NifUntaggedEnum)]
 enum QueryResult {
-    Sweep(
-        (
-            Position,
-            (bool, bool, bool),
-            bool,
-            (Touched, Touched, Touched),
-        ),
-    ),
-    Ray((Position, Option<(u16, Option<Atom>, (i32, i32, i32))>, bool)),
+    Sweep(Swept),
+    /// Where the line ended, what it met, and whether terrain was missing.
+    Ray((Position, Option<Met>, bool)),
 }
 
 mod sides {
