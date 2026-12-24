@@ -459,3 +459,34 @@ fn a_character_breathes_while_its_feet_stay_put() {
         assert!((0.02..0.2).contains(&most), "{most} pixels");
     }
 }
+
+#[test]
+fn arms_open_only_in_a_fall_that_lasts_longer_than_a_jump() {
+    for rig in &dwarves() {
+        let width = |vertices: &[Vec3]| {
+            let hand = part(rig, "left_lower_arm", vertices);
+            hand.iter().map(|v| v.x.abs()).fold(0., f32::max) / PIXEL
+        };
+        let mut actor = Actor::new(rig);
+        for _ in 0..40 {
+            actor.frame(&mut standing());
+        }
+        let mut air = |rise: f32, seconds: f32| {
+            let mut state = standing();
+            state.grounded = false;
+            state.velocity[1] = rise;
+            (0..(seconds / FRAME) as usize)
+                .map(|_| width(&actor.frame(&mut state)))
+                .fold(0., f32::max)
+        };
+        let up = air(5., 0.35);
+        let down = air(-5., 0.4);
+        assert!(down < 4.8, "a jump opens the arms to {down} pixels ({up})");
+        let long = air(-15., 0.6);
+        assert!(long > 5.5, "a long fall opens the arms to {long} pixels");
+        // The next fall starts over.
+        air(5., 0.35);
+        let again = air(-5., 0.4);
+        assert!(again < 4.8, "the next jump opens the arms to {again}");
+    }
+}

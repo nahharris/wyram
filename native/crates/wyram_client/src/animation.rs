@@ -77,6 +77,8 @@ pub struct Animator {
     clip: Clip,
     phase: f32,
     landing: f32,
+    /// How long the character has been coming down, in seconds.
+    falling: f32,
     clock: f64,
     blend_from: Pose,
     blend_elapsed: f32,
@@ -87,6 +89,7 @@ impl Animator {
         let dt = dt.clamp(0., 0.05);
         if reset {
             self.landing = 0.;
+            self.falling = 0.;
         }
         let body = Body::find(rig);
         let mut clip = Clip::select(state);
@@ -97,6 +100,9 @@ impl Animator {
             clip = Clip::Land;
         }
         self.landing = (self.landing - dt).max(0.);
+        if clip != Clip::Fall {
+            self.falling = 0.;
+        }
         // Advance a continuous distance phase; speed changes never rephase the feet.
         let clock = state.sequence as f64 * 0.02 + f64::from(age.clamp(0., 0.04));
         if reset {
@@ -104,6 +110,7 @@ impl Animator {
             self.clock = clock;
         } else if age <= 0.25 && !state.unavailable {
             let elapsed = (clock - self.clock).clamp(0., 0.05) as f32;
+            self.falling += elapsed;
             let speed = Vec3::new(state.velocity[0], 0., state.velocity[2]).length();
             let scale =
                 state.standing_height.unwrap_or(rig.source.base_height) / rig.source.base_height;
@@ -120,7 +127,9 @@ impl Animator {
             self.clock = self.clock.max(clock);
         }
         let target = match &body {
-            Some(body) if rig.is_humanoid() => body.pose(state, clip, self.phase, self.clock),
+            Some(body) if rig.is_humanoid() => {
+                body.pose(state, clip, self.phase, self.clock, self.falling)
+            }
             _ => pose(rig, state, clip, self.phase),
         };
         if reset || self.pose.len() != target.len() {
