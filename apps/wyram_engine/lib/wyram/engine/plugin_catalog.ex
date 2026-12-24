@@ -526,10 +526,15 @@ defmodule Wyram.Engine.PluginCatalog do
       %{manifest: manifest, catalog: %{catalog: %{game: %Config{} = game}}}, :ok ->
         allowed_plugins = [manifest["id"] | manifest["dependencies"]]
 
-        if valid_game_refs?(game, allowed_plugins, blocks) do
-          {:cont, :ok}
-        else
-          {:halt, {:error, :invalid_game_configuration}}
+        cond do
+          not valid_game_refs?(game, allowed_plugins, blocks) ->
+            {:halt, {:error, :invalid_game_configuration}}
+
+          liquid_waterfall?(game, blocks) ->
+            {:halt, {:error, :liquid_waterfall}}
+
+          true ->
+            {:cont, :ok}
         end
 
       %{catalog: %{catalog: %{game: nil}}}, :ok ->
@@ -539,6 +544,18 @@ defmodule Wyram.Engine.PluginCatalog do
         {:halt, {:error, :invalid_game_configuration}}
     end)
   end
+
+  # A waterfall made of a liquid would flow on from its foot and flood the land below.
+  defp liquid_waterfall?(%{worldgen: %{biomes: biomes}}, blocks) do
+    liquids = for %{id: id, descriptor: %{liquid: _}} <- blocks, into: MapSet.new(), do: id
+    falls = for biome <- biomes, %{kind: :waterfall} = feature <- biome.features, do: feature
+
+    Enum.any?(falls, fn fall ->
+      Enum.any?([fall.block, fall.accent], &(Ref.canonical_id(&1) in liquids))
+    end)
+  end
+
+  defp liquid_waterfall?(_game, _blocks), do: false
 
   defp valid_game_refs?(game, allowed_plugins, blocks) do
     Config.validate(game) == :ok and

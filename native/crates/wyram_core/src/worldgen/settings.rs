@@ -1,4 +1,5 @@
-use super::{caverns, noise, realms::Realms};
+pub use super::islands::Islands;
+use super::{caverns, realms::Realms};
 /// No world reaches further than this.
 const LOWEST: i32 = -4096;
 const HIGHEST: i32 = 4095;
@@ -69,6 +70,7 @@ pub struct Structure {
     pub scale: [f64; 2],
     /// Steepest ground, as rise over distance, that the structure leans to follow.
     pub max_slope: f64,
+    pub wear: f64,
     pub parts: Vec<StructurePart>,
     pub alternatives: Vec<Vec<StructurePart>>,
     /// Search several sites per cell across biomes sharing a salt.
@@ -114,6 +116,7 @@ impl Structure {
             && self.salt <= u32::MAX as u64
             && (-256..=256).contains(&self.offset)
             && (0.0..=1.0).contains(&self.max_slope)
+            && (0.0..=1.0).contains(&self.wear)
     }
 }
 /// The rooms of an underworld biome. They lie on the grid of `Caverns`.
@@ -229,27 +232,6 @@ impl Carver {
         if self.kind == 0 { y } else { self.min_y }
     }
 }
-#[derive(Clone, Debug)]
-pub struct Islands {
-    pub field: Field,
-    pub base_y: i32,
-    pub thickness: i32,
-    pub relief: i32,
-    pub threshold: f64,
-}
-impl Islands {
-    /// The lowest and highest block of the island at a place.
-    pub(super) fn at(&self, seed: u64, p: [f64; 3]) -> Option<(i32, i32)> {
-        let n = noise::sample(seed, self.field, p);
-        if n < self.threshold {
-            return None;
-        }
-        let strength = (n - self.threshold) / (1.0 - self.threshold);
-        let top = self.base_y + (strength * f64::from(self.relief)).floor() as i32;
-        let depth = (strength.sqrt() * f64::from(self.thickness)).floor() as i32 + 1;
-        Some((top - depth, top))
-    }
-}
 #[derive(Clone, Copy, Debug)]
 pub struct Terrain {
     pub roughness: f64,
@@ -355,9 +337,9 @@ impl Default for Settings {
             }),
             islands: Some(Islands {
                 field: Field::new(384.0, 97),
-                base_y: 541,
+                layers: vec![[500, 585], [615, 735], [765, 935], [965, 1000]],
                 thickness: 40,
-                relief: 32,
+                relief: 8,
                 threshold: 0.62,
             }),
             biomes: Realm::ALL.map(plain).into(),
@@ -397,15 +379,8 @@ impl Settings {
             })
     }
     fn valid_islands(&self) -> bool {
-        self.islands.as_ref().is_none_or(|i| {
-            i.field.valid()
-                && (LOWEST..=HIGHEST).contains(&i.base_y)
-                && (4..=96).contains(&i.thickness)
-                && (0..=64).contains(&i.relief)
-                && (0.5..=0.9).contains(&i.threshold)
-                && i.base_y - i.thickness >= self.min_y
-                && i.base_y + i.relief < self.min_y + self.height
-        })
+        let (low, high) = (self.min_y, self.min_y + self.height - 1);
+        self.islands.as_ref().is_none_or(|i| i.valid(low, high))
     }
     fn valid_biomes(&self) -> bool {
         let of = |realm| self.biomes.iter().filter(move |b| b.realm == realm);
@@ -418,34 +393,39 @@ impl Settings {
                     && b.surface > 0
                     && b.soil > 0
                     && b.rock > 0
-                    && (-64..=64).contains(&b.elevation_offset)
-                    && (b.realm == Realm::Surface || (b.mesas.is_none() && b.bands.is_empty()))
-                    && b.mesas.is_none_or(|(f, h)| f.valid() && (1..=500).contains(&h))
-                    && b.bands.len() <= 32
-                    && b.bands.iter().all(|(y, id)| (LOWEST..=HIGHEST).contains(y) && *id > 0)
-                    && b.bands.windows(2).all(|pair| pair[0].0 < pair[1].0)
-                    && b.features.len() <= 8
-                    && valid_features(&b.features)
-                    // Nothing tells how far a cave goes on below a floor.
-                    && (b.realm != Realm::Underworld
-                        || b.features.iter().all(|f| f.support_depth == 0))
-                    && b.structures.len() <= 4
-                    && b.structures.iter().all(Structure::valid)
-                    && b.cover.len() <= 4
-                    && b.cover.iter().all(Cover::valid)
-                    && b.rooms
-                        .as_ref()
-                        .is_none_or(|rooms| rooms.valid(self.caverns.as_ref()))
-                    && (b.realm == Realm::Underworld
-                        || (b.rooms.is_none()
-                            && b.cover.is_empty()
-                            && b.features.iter().all(|f| !f.hangs)))
+                    && valid_content(b, self.caverns.as_ref())
             })
     }
 }
+fn valid_content(b: &Biome, caverns: Option<&Caverns>) -> bool {
+    (-64..=64).contains(&b.elevation_offset)
+        && (b.realm == Realm::Surface || (b.mesas.is_none() && b.bands.is_empty()))
+        && b.mesas.is_none_or(|(f, h)| f.valid() && (1..=500).contains(&h))
+        && b.bands.len() <= 32
+        && b.bands.iter().all(|(y, id)| (LOWEST..=HIGHEST).contains(y) && *id > 0)
+        && b.bands.windows(2).all(|pair| pair[0].0 < pair[1].0)
+        && b.features.len() <= 8
+        && valid_features(&b.features)
+        // Nothing tells how far a cave goes on below a floor.
+        && (b.realm != Realm::Underworld
+            || b.features.iter().all(|f| f.support_depth == 0))
+        && b.structures.len() <= 4
+        && b.structures.iter().all(Structure::valid)
+        // Only islands have brooks.
+        && b.features.iter().all(|f| super::waterfalls::valid(f, b.realm))
+        && b.cover.len() <= 4
+        && b.cover.iter().all(Cover::valid)
+        && b.rooms
+            .as_ref()
+            .is_none_or(|rooms| rooms.valid(caverns))
+        && (b.realm == Realm::Underworld
+            || (b.rooms.is_none()
+                && b.cover.is_empty()
+                && b.features.iter().all(|f| !f.hangs)))
+}
 fn valid_features(features: &[Feature]) -> bool {
     features.iter().enumerate().all(|(index, f)| {
-        f.kind <= 4
+        f.kind <= super::waterfalls::KIND
             && (0..=64).contains(&f.support_depth)
             && f.block > 0
             && f.accent > 0

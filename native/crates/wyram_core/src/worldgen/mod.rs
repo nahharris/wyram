@@ -3,6 +3,7 @@ mod caverns;
 mod distant;
 mod edits;
 mod features;
+mod islands;
 mod layers;
 mod noise;
 mod plain;
@@ -15,10 +16,12 @@ mod runs;
 mod settings;
 mod structures;
 mod terrain;
+mod waterfalls;
 use crate::{BYTE_COUNT, CHUNK_SIDE, SINGLE_BYTE_COUNT};
 use caverns::Nearby;
 pub use caverns::Room;
 pub use distant::{TILE_CELLS, TileColumns};
+pub use islands::{Brook, Isle};
 pub use layers::{Ground, Layers, solid_below};
 pub use realms::Realms;
 pub use runs::{Run, Runs, change, cover, thicken};
@@ -30,6 +33,9 @@ pub use settings::{
 /// is the same in worlds of every height, so each biome keeps its place.
 const SEA_DEPTH: f64 = 192.0;
 const ELEVATION_SPAN: f64 = 512.0;
+fn elevation(above_sea: f64) -> f64 {
+    ((above_sea + SEA_DEPTH) / ELEVATION_SPAN).clamp(0.0, 1.0)
+}
 #[derive(Debug)]
 pub struct Column {
     pub height: i32,
@@ -158,7 +164,7 @@ impl Generator {
             (f[4] + (1.0 - inland) * 0.08).clamp(0.0, 1.0),
             f[0],
             f[1],
-            ((land + SEA_DEPTH) / ELEVATION_SPAN).clamp(0.0, 1.0),
+            elevation(land),
             f[2],
         ];
         Land {

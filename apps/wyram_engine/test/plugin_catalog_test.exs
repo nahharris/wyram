@@ -6,7 +6,7 @@ defmodule Wyram.Engine.PluginCatalogTest do
   alias Wyram.Engine.PluginCatalog
   alias Wyram.Game.Config
   alias Wyram.Plugin.{Declaration, SourceLocation}
-  alias Wyram.WorldGen.Biome
+  alias Wyram.WorldGen.{Biome, Feature}
   alias Wyram.WorldGen.Config, as: WorldGenConfig
 
   test "world generation references are revalidated on installed catalogs" do
@@ -30,6 +30,36 @@ defmodule Wyram.Engine.PluginCatalogTest do
 
     packaged = package("test_game", [block("test_game", "grass", {1, 2, 3})], [], game)
     assert {:error, :invalid_game_configuration} = PluginCatalog.build([packaged])
+  end
+
+  test "a game whose waterfall is made of a liquid is refused" do
+    ref = &Ref.new!("test_game", &1)
+    water = block("test_game", "water", {40, 100, 220})
+    flowing = Map.put(water.descriptor, :liquid, %{flow_ms: 200, max_level: 3})
+    water = %{water | descriptor: %{flowing | collision: %{primitive: :none}}}
+
+    blocks = [
+      block("test_game", "grass", {1, 2, 3}),
+      block("test_game", "brook", {4, 5, 6}),
+      water
+    ]
+
+    ground = %{surface: ref.("grass"), soil: ref.("grass"), rock: ref.("grass")}
+
+    build = fn block, accent ->
+      fall =
+        Feature.new!(%{kind: :waterfall, block: ref.(block), accent: ref.(accent), radius: 8})
+
+      sky = Map.merge(ground, %{id: "sky", realm: :skies, features: [fall]})
+      biomes = [Biome.new!(Map.merge(ground, %{id: "land", realm: :surface})), Biome.new!(sky)]
+      worldgen = WorldGenConfig.new!(%{biomes: biomes})
+      game = %{game_config("test_game") | palette: nil, worldgen: worldgen}
+      PluginCatalog.build([package("test_game", blocks, [], game)])
+    end
+
+    assert {:ok, _} = build.("brook", "brook")
+    assert {:error, :liquid_waterfall} = build.("water", "brook")
+    assert {:error, :liquid_waterfall} = build.("brook", "water")
   end
 
   test "liquid variants keep logical identities across registry growth and save reload" do

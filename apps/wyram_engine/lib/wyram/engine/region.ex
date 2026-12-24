@@ -358,13 +358,15 @@ defmodule Wyram.Engine.Region do
   defp forget_unasked(state) do
     kept =
       Map.filter(state.chunks, fn {key, chunk} ->
-        chunk.revision > 0 or MapSet.member?(state.asked, key)
+        keep_chunk?(chunk.revision, MapSet.member?(state.asked, key))
       end)
 
     # The data lies outside the process, which frees it only when it collects garbage.
     if map_size(kept) < map_size(state.chunks), do: send(self(), :collect_garbage)
     %{state | chunks: kept}
   end
+
+  defp keep_chunk?(revision, asked), do: revision > 0 or asked
 
   defp ensure_chunk(state, key) do
     state = ensure_chunks(state, [key])

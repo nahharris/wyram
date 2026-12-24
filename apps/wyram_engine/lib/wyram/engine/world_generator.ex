@@ -10,7 +10,7 @@ defmodule Wyram.Engine.WorldGenerator do
   """
   alias Wyram.Block.Ref
   alias Wyram.Engine.{ChunkData, Native}
-  alias Wyram.WorldGen.{Air, Biome, Clouds, Config, Realms, Structure, Weather}
+  alias Wyram.WorldGen.{Air, Biome, Clouds, Config, Feature, Realms, Structure, Weather}
   @layers "layers-1"
   @density "density-4"
   # The air of the skies begins this far below them. Same as in the generator.
@@ -160,7 +160,7 @@ defmodule Wyram.Engine.WorldGenerator do
       fields: Enum.map(@field_order, &field(config.fields[&1])),
       carvers: Enum.map(config.carvers, &carver/1),
       caverns: caverns(config.caverns),
-      islands: islands(config.islands, Config.island_base(config)),
+      islands: islands(config.islands, Config.island_layers(config)),
       clouds: Clouds.heights(config.clouds),
       biomes: Enum.map(config.biomes, &biome(&1, blocks))
     }
@@ -178,8 +178,8 @@ defmodule Wyram.Engine.WorldGenerator do
 
   defp islands(_, nil), do: nil
 
-  defp islands(value, base),
-    do: {field(value.field), base, value.thickness, value.relief, value.threshold / 1}
+  defp islands(value, layers),
+    do: {field(value.field), layers, value.thickness, value.relief, value.threshold / 1}
 
   defp realm(biome), do: Enum.find_index(Realms.names(), &(&1 == biome.realm))
 
@@ -217,9 +217,8 @@ defmodule Wyram.Engine.WorldGenerator do
 
   defp feature(value, blocks),
     do:
-      {Enum.find_index([:tree, :boulder, :crystal, :cactus, :cluster], &(&1 == value.kind)),
-       handle(value.block, blocks), handle(value.accent, blocks), value.spacing,
-       value.density / 1,
+      {Enum.find_index(Feature.kinds(), &(&1 == value.kind)), handle(value.block, blocks),
+       handle(value.accent, blocks), value.spacing, value.density / 1,
        {value.radius, value.height, value.salt, value.support_depth, value.hangs}}
 
   defp rooms(nil), do: nil
@@ -246,7 +245,7 @@ defmodule Wyram.Engine.WorldGenerator do
     {spacing, density, search} = Structure.grid(value)
 
     {spacing, density / 1, {search, value.follow_ground}, value.salt, value.offset,
-     floats({smallest, largest, value.max_slope}), parts}
+     {smallest / 1, largest / 1, value.max_slope / 1, value.wear / 1}, parts}
   end
 
   defp floats({a, b}), do: {a / 1, b / 1}

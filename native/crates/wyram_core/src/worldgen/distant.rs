@@ -10,6 +10,22 @@ pub const TILE_CELLS: i32 = 32;
 /// Tiles also hold the nearest cells of their neighbors, so each can be drawn alone.
 const SIDE: i32 = TILE_CELLS + 2;
 
+#[cfg(kani)]
+#[path = "../../../../../verification/kani/tile.rs"]
+mod proofs;
+
+fn sample(place: i32, cell: i32) -> i32 {
+    place * cell + cell / 2
+}
+
+/// Include parts widened into the outermost samples, also on adjacent tiles.
+fn structure_area(min: [i32; 3], max: [i32; 3], cell: i32) -> ([i32; 3], [i32; 3]) {
+    (
+        [min[0] - cell, min[1], min[2] - cell],
+        [max[0] + cell, max[1], max[2] + cell],
+    )
+}
+
 impl Generator {
     /// Packs one tile of cells that are 2, 4, 8 or 16 blocks wide. See `TileColumns`.
     /// `edits` may include chunks outside the tile.
@@ -25,27 +41,23 @@ impl Generator {
         }
         let (low, high) = self.bounds();
         let place = |axis: usize, i: i32| key[axis] * TILE_CELLS + i - 1;
-        let sample = |axis: usize, i: i32| place(axis, i) * cell + cell / 2;
+        let at = |axis: usize, i: i32| sample(place(axis, i), cell);
         let reach = [0, SIDE - 1].map(|i| [place(0, i), place(1, i)]);
         let changes = Changes::new(self, cell, reach, edits)?;
-        let min = [sample(0, 0), low, sample(1, 0)];
-        let max = [sample(0, SIDE - 1), high, sample(1, SIDE - 1)];
+        let min = [at(0, 0), low, at(1, 0)];
+        let max = [at(0, SIDE - 1), high, at(1, SIDE - 1)];
         // Caves are left out, and their plants with them, unless they open the surface.
         let nearby = Nearby::new(self, min, max);
         let on_top = |realm| realm != Realm::Underworld;
         let features = features::instances_where(self, min, max, &nearby, on_top);
-        // Include parts widened into the outermost samples, also on adjacent tiles.
-        let structures = structures::instances(
-            self,
-            [min[0] - cell, low, min[2] - cell],
-            [max[0] + cell, high, max[2] + cell],
-        );
+        let (from, to) = structure_area(min, max, cell);
+        let structures = structures::instances(self, from, to);
         let mut bytes = (low as i16).to_le_bytes().to_vec();
         let open = |id| id == 0 || self.settings.biomes.iter().any(|b| b.water == id);
         let (mut blocks, mut scratch) = (Runs::default(), Runs::default());
         for row in 0..SIDE {
             for i in 0..SIDE {
-                let (x, z) = (sample(0, i), sample(1, row));
+                let (x, z) = (at(0, i), at(1, row));
                 let keep = self.surface_column([x, z], cell, (&features, &nearby), &mut blocks);
                 structures::add_column(&structures, [x, z], cell, &mut scratch, &mut blocks);
                 changes.apply([place(0, i), place(1, row)], &mut blocks);
@@ -72,7 +84,7 @@ impl Generator {
     }
 
     /// Returns the last height that the smoothing of distant slopes must leave alone.
-    fn surface_column(
+    pub(super) fn surface_column(
         &self,
         [x, z]: [i32; 2],
         cell: i32,
@@ -81,21 +93,38 @@ impl Generator {
     ) -> i32 {
         let mut column = self.column(x, z);
         nearby.open([x, z], &mut column);
+        self.surface_blocks([x, z], &column, cell, features, blocks);
+        if self.settings.biomes[column.land].bands.is_empty() {
+            self.bounds().0 - 1
+        } else {
+            column.height
+        }
+    }
+
+    /// Drawing the runs leaves the sampled ground and its protected height unchanged.
+    pub(super) fn surface_blocks(
+        &self,
+        [x, z]: [i32; 2],
+        column: &Column,
+        cell: i32,
+        features: &[features::Instance<'_>],
+        blocks: &mut Runs,
+    ) {
         // Carvers only matter where they open the surface.
         let floor = |top: i32, bottom: i32| {
-            solid_below(top, bottom, |y| self.open_down_to([x, y, z], top, &column))
+            solid_below(top, bottom, |y| self.open_down_to([x, y, z], top, column))
         };
         let ground = floor(column.height, self.bounds().0);
         let island = column.island.map_or(ground, |(bottom, top)| {
             floor(top, bottom.max(column.height + 1))
         });
         blocks.restart(self.bounds().0);
-        self.layers(&column)
+        self.layers(column)
             .runs([ground, island], |top, id| blocks.push(top, id));
         let near = self.cover_depth();
         if near > 0 && column.underworld.is_some_and(|(roof, _)| ground < roof) {
             // One can see the floor of the underworld from the sky.
-            blocks.change(ground - near, ground, |y, _| self.base([x, y, z], &column));
+            blocks.change(ground - near, ground, |y, _| self.base([x, y, z], column));
         }
         let deep = match column.underworld {
             Some((roof, _)) if ground < roof => {
@@ -112,13 +141,8 @@ impl Generator {
             }
             let [low, high] = instance.heights();
             blocks.change(low, high, |y, id| {
-                instance.grown(id, [x, y, z], &column, cell)
+                instance.grown(id, [x, y, z], column, cell)
             });
-        }
-        if self.settings.biomes[column.land].bands.is_empty() {
-            self.bounds().0 - 1
-        } else {
-            column.height
         }
     }
 }
