@@ -8,9 +8,10 @@ A tile is 32 by 32 cells of the full world height. Each cell holds the column of
 
 The generator makes these runs directly (`worldgen/distant.rs`). It asks for the ground only at the few heights where it can change, and for single blocks only within the reach of plants, structures and edits. So the cost of a tile follows from what is in its columns, and not from the height of the world. New content must keep this rule:
 
-- A border between layers of ground, such as a new kind of soil or a deeper realm, belongs in `Generator::layer_tops`, next to `layer`. A border that is missing there makes the layer too thick or hides it in the distance.
+- A border between layers of ground, such as a new kind of soil or a deeper realm, belongs in `Layers::tops`, next to `Layers::block`. A border that is missing there makes the layer too thick or hides it in the distance.
 - Whatever places single blocks changes only its own reach, with `Runs::change`.
 - Add a world with the new content to `tests/worlds/mod.rs`. The tests there compare tiles and plain chunks with the blocks of each chunk.
+- Add the new cases to the checks in `verification/kani/src/columns.rs`. They prove that a column made as runs equals the column visited block by block.
 
 Median times for one tile, in ms, with trees and a large structure, before and after runs were made directly. Both were measured in turn, three times each, while other programs kept the computer partly busy:
 
