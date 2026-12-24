@@ -489,8 +489,8 @@ fn known_carving(_: &Generator, min: [i32; 3], max: [i32; 3], top: i32) -> bool 
     let near = low[1] - min[1];
     assert!(near >= 0 && near <= 4, "a box beyond the proofs");
     let (below, above) = (low[1] - near, high[1] + near);
-    assert!(min == [low[0], below, low[2]], "asked for another chunk");
-    assert!(max == [high[0], above, high[2]], "asked for another chunk");
+    let expected = [[low[0], below, low[2]], [high[0], above, high[2]]];
+    assert!([min, max] == expected, "asked for another chunk");
     let answer = kani::any();
     GHOST.carving.set((top, near, answer));
     answer
