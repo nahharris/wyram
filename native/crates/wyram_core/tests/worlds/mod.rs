@@ -63,9 +63,19 @@ fn carver(kind: u8, threshold: f64, surface_buffer: i32) -> Carver {
     }
 }
 
+/// The usual world with 512 blocks. Tests that visit every block of a column take much
+/// longer in taller worlds, and few of them depend on the height.
+pub fn low() -> Settings {
+    Settings {
+        min_y: -192,
+        height: 512,
+        ..Settings::default()
+    }
+}
+
 /// Worlds that differ in everything that can disturb a plain chunk.
 pub fn worlds() -> Vec<(&'static str, Settings)> {
-    let usual = Settings::default();
+    let usual = low();
     let biome = usual.biomes[0].clone();
     let islands = Islands {
         threshold: 0.5,

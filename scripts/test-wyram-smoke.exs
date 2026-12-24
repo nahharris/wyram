@@ -4,6 +4,7 @@ Code.require_file("test-liquids.exs", __DIR__)
 Code.require_file("test-worldgen.exs", __DIR__)
 Code.require_file("test-flight.exs", __DIR__)
 Code.require_file("test-near-chunks.exs", __DIR__)
+Code.require_file("test-heights.exs", __DIR__)
 
 package = Path.join(System.fetch_env!("WYRAM_DATA_DIR"), "plugins/wyram.wyrplug")
 {:ok, files} = :zip.extract(String.to_charlist(package), [:memory])
@@ -25,7 +26,7 @@ true = PluginManager.plugin_versions() == %{"wyram" => "0.1.0"}
 
 true = is_nil(PluginManager.palette())
 
-true = World.get_block(0, -192, 0) == blocks["wyram:stone"]
+true = World.get_block(0, -1024, 0) == blocks["wyram:stone"]
 
 true = PluginManager.player_profile() == artifact.catalog.game.profile
 

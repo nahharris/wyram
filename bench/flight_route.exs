@@ -25,7 +25,8 @@ player = wait.(wait, 300)
 
 altitude =
   case System.get_env("WYRAM_FLIGHT_HEIGHT_OFFSET") do
-    nil -> high - 8.0
+    # The top of worlds from before they became taller, so that results still compare.
+    nil -> min(high - 8.0, 311.0)
     offset -> min(player.y + String.to_integer(offset), high - 8.0)
   end
 

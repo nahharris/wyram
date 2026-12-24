@@ -1,11 +1,15 @@
 defmodule Wyram.WorldGen.Carver do
-  @moduledoc "A bounded density carver, applied before surfaces and features. Kinds: caves or rift."
+  @moduledoc """
+  A bounded density carver, applied before surfaces and features. Kinds: caves or rift.
+
+  `min_y` and `max_y` may lie beyond the world. The lowest layer of a world is never opened.
+  """
   alias Wyram.WorldGen.{Field, Schema}
 
   defstruct kind: :caves,
             field: %Field{scale: 48.0, octaves: 2, salt: 71},
             threshold: 0.68,
-            min_y: -184,
+            min_y: -1016,
             max_y: 176,
             surface_buffer: 8
 

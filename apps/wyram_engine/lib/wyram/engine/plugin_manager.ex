@@ -102,7 +102,8 @@ defmodule Wyram.Engine.PluginManager do
           name: String.t(),
           directory: Path.t(),
           metadata: WorldSave.metadata(),
-          saved: WorldSave.metadata() | nil
+          saved: WorldSave.metadata() | nil,
+          refused: [{String.t(), String.t()}]
         }
   def world, do: GenServer.call(__MODULE__, :world)
 

@@ -2,7 +2,7 @@ defmodule Wyram.Engine.WorldSaveTest do
   use ExUnit.Case, async: true
   import ExUnit.CaptureLog
   alias Wyram.Block.Ref
-  alias Wyram.Engine.{RegionSave, WorldGenerator, WorldSave}
+  alias Wyram.Engine.{WorldGenerator, WorldSave}
   alias Wyram.WorldGen.{Biome, Config}
 
   @moduletag :tmp_dir
@@ -99,6 +99,34 @@ defmodule Wyram.Engine.WorldSaveTest do
     end)
   end
 
+  test "a world from before the tall worlds stays as it is, and the player is told why", %{
+    tmp_dir: dir
+  } do
+    old = registry(%{worldgen: config(%{min_y: -192, height: 512})})
+    metadata = WorldSave.new(old, 1)
+    generator = %{metadata.generator | algorithm: "density-2"}
+    :ok = WorldSave.write(Path.join(dir, "default"), %{metadata | generator: generator})
+    saved = File.read!(Path.join(dir, "default/world.json"))
+
+    {result, log} = with_log(fn -> WorldSave.select(dir, "default", build(registry())) end)
+    assert {:ok, _, %{name: "default-2", metadata: nil} = world} = result
+
+    assert WorldSave.notices(world) == [
+             "World \"default\" cannot be opened: it comes from an older version and is " <>
+               "512 blocks tall. It is unchanged. You play in \"default-2\"."
+           ]
+
+    assert log =~ "512 blocks tall"
+    assert File.read!(Path.join(dir, "default/world.json")) == saved
+    assert File.ls!(dir) == ["default"]
+  end
+
+  test "nothing is said about a world that opens", %{tmp_dir: dir} do
+    create(dir, "default", registry(), 1)
+    {:ok, _, world} = WorldSave.select(dir, "default", build(registry()))
+    assert WorldSave.notices(world) == []
+  end
+
   test "each new world name has its own repeatable seed" do
     assert WorldSave.default_seed("default", 2026) == 2026
     seed = WorldSave.default_seed("mountains", 2026)
@@ -128,53 +156,23 @@ defmodule Wyram.Engine.WorldSaveTest do
     end
   end
 
-  test "a matching single-file world is imported and the original kept", %{tmp_dir: dir} do
-    data = :binary.copy(<<1, 0>>, 4096)
+  test "the single file of the first versions is left alone", %{tmp_dir: dir} do
+    path = Path.join(dir, "world.json")
 
-    legacy = %{
-      format: 2,
-      generator: WorldGenerator.legacy_identity(config()),
-      seed: 9,
-      plugins: %{"game" => "0.2.0"},
-      blocks: @blocks,
-      chunks: %{"-1,2,5" => %{revision: 4, data: Base.encode64(data)}}
-    }
+    for old <- [~s({"format":1,"blocks":{"game:stone":1}}), ~s({"format":2,"seed":9}), "damaged"] do
+      File.write!(path, old)
+      {result, log} = with_log(fn -> WorldSave.select(dir, "default", build(registry())) end)
+      assert {:ok, _, %{name: "default", metadata: nil} = world} = result
+      assert [notice] = WorldSave.notices(world)
+      assert notice =~ "world.json"
+      assert log =~ "world.json"
+      assert File.read!(path) == old
+      assert File.ls!(dir) == ["world.json"]
+    end
 
-    File.write!(Path.join(dir, "world.json"), Jason.encode!(legacy))
-
-    capture_log(fn ->
-      assert {:ok, _, %{name: "default", metadata: %{seed: 9}} = world} =
-               WorldSave.select(dir, "default", build(registry()))
-
-      assert {:ok, %{chunks: chunks, clean: false}} =
-               RegionSave.read(RegionSave.path(world.directory, {-1, 1}))
-
-      assert chunks == %{{-1, 2, 5} => %{revision: 4, data: data}}
-      assert world.metadata.generator.settings.borders == nil
-    end)
-
-    assert File.exists?(Path.join(dir, "world.json"))
-  end
-
-  test "an imported world keeps its terrain without settings that came later" do
-    # The fingerprint that the last single-file version wrote for these settings.
-    assert WorldGenerator.legacy_identity(config()) ==
-             "6bececc7aae314a1f2dc81ae9d938796209d37ca65d65e19ac50d28a0942de2e"
-
-    assert config().borders
-    assert WorldGenerator.legacy_settings(config()).borders == nil
-  end
-
-  test "an old single-file world with other terrain is left alone", %{tmp_dir: dir} do
-    File.write!(Path.join(dir, "world.json"), ~s({"format":1,"blocks":{"game:stone":1}}))
-
-    log =
-      capture_log(fn ->
-        assert {:ok, _, %{name: "default", metadata: nil}} =
-                 WorldSave.select(dir, "default", build(registry()))
-      end)
-
-    assert log =~ "world.json"
-    assert File.ls!(dir) == ["world.json"]
+    # Once a new world is saved, the old file is no news any more.
+    create(dir, "default", registry(), 1)
+    {:ok, _, world} = WorldSave.select(dir, "default", build(registry()))
+    assert WorldSave.notices(world) == []
   end
 end

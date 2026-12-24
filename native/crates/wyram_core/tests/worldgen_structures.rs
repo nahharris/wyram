@@ -47,7 +47,11 @@ fn skeleton() -> Structure {
 }
 
 fn settings(structure: Structure) -> Settings {
-    let mut settings = Settings::default();
+    let mut settings = Settings {
+        min_y: -192,
+        height: 512,
+        ..Settings::default()
+    };
     settings.biomes[0].structures.push(structure);
     settings
 }

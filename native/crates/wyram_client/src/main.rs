@@ -85,6 +85,8 @@ enum ServerPacket {
         models: Vec<rig::Source>,
         #[serde(default)]
         distant: distant::Config,
+        #[serde(default)]
+        notices: Vec<String>,
     },
     Chunk {
         key: [i32; 3],
@@ -950,6 +952,7 @@ impl Game {
                 characters,
                 models,
                 distant,
+                notices,
             } => {
                 self.world.set_descriptors(descriptors, noncolliding);
                 self.world.set_top(distant.top());
@@ -993,6 +996,7 @@ impl Game {
                         .collect(),
                 );
                 self.characters.models(models);
+                self.hud.notices = notices;
                 self.accept_characters(characters);
             }
             ServerPacket::Sky(message) => self.sky.receive(message),
