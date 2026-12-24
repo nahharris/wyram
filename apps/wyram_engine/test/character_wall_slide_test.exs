@@ -1,7 +1,7 @@
 defmodule Wyram.Engine.CharacterWallSlideTest do
   use ExUnit.Case, async: true
   alias Wyram.Ability.WallSlide
-  alias Wyram.Character.{Input, Step}
+  alias Wyram.Character.{Input, State, Step}
   alias Wyram.Engine.Native
   alias Wyram.TestCreature
 
@@ -24,6 +24,34 @@ defmodule Wyram.Engine.CharacterWallSlideTest do
       assert elem(next.velocity, 1) == -2.0
       assert_in_delta elem(next.position, 1), 2.8, 1.0e-8
       assert next.action.kind == :wall_slide
+    end
+  end
+
+  test "the body turns to the wall it presses harder against and lets go of it again" do
+    # Yaw 0 looks to -z, and a quarter turn to the right is positive.
+    quarter = :math.pi() / 2
+
+    for {position, right, forward, yaw} <- [
+          {{0.72, 3.0, 0.5}, 1.0, 0.0, quarter},
+          {{0.28, 3.0, 0.5}, -1.0, 0.0, -quarter},
+          {{0.5, 3.0, 0.28}, 0.0, 1.0, 0.0},
+          {{0.5, 3.0, 0.72}, 0.0, -1.0, 2 * quarter},
+          {{0.72, 3.0, 0.28}, 1.0, 0.5, quarter},
+          {{0.72, 3.0, 0.28}, 0.5, 1.0, 0.0}
+        ] do
+      shaft = terrain(fn {x, y, z} -> y < 0 or ({x, z} != {0, 0} and y < 6) end)
+      body = %{TestCreature.new(position) | velocity: {0.0, -10.0, 0.0}}
+      input = %{Input.idle() | sneaking: true, right: right, forward: forward}
+
+      sliding =
+        Enum.reduce(1..10, body, fn _, body ->
+          next = step(body, input, shaft)
+          assert next.mode == :wall_slide
+          assert_in_delta State.snapshot(next).facing, yaw, 1.0e-6
+          next
+        end)
+
+      assert State.snapshot(step(sliding, Input.idle(), shaft)).facing == nil
     end
   end
 

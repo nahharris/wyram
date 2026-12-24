@@ -7,7 +7,7 @@ defmodule Wyram.Ability.WallSlide do
 
   The creature has to earn the slide in every step: the action ends before the step and goes on
   after it if the creature still moved into a wall. So another ability, like `Wyram.Ability.Walk`,
-  steers.
+  steers. While it slides, the body turns to the wall, and the head still follows the look.
   """
   use Wyram.Ability,
     settings: [speed: {2.0, {:number, 0.01, 100.0}}],
@@ -70,8 +70,18 @@ defmodule Wyram.Ability.WallSlide do
         turn
         |> Turn.start(:wall_slide, elapsed: state.elapsed)
         |> Turn.move(velocity: {x, state.fall, z}, mode: :wall_slide)
+        |> Turn.face(facing(contact))
     end
   end
 
   def settle(turn), do: turn
+
+  # In a corner the body faces the wall that it presses harder against.
+  defp facing(%{blocked: {hit_x, _, hit_z}, impact: {x, _, z}}) do
+    cond do
+      not hit_x or (hit_z and abs(z) > abs(x)) -> if(z > 0, do: :math.pi(), else: 0.0)
+      x > 0 -> :math.pi() / 2
+      true -> -:math.pi() / 2
+    end
+  end
 end
