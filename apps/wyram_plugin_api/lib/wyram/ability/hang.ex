@@ -12,10 +12,10 @@ defmodule Wyram.Ability.Hang do
 
   Holding forward and jump goes over the edge without stopping, and keeps most of the speed.
 
-  An edge can be `reach` blocks above the ground the jump started from. The hands have to get there first:
-  by a jump, or higher up by a `Wyram.Ability.Scramble`. Nothing the creature does here
-  takes it higher, so leaping between two walls is no way up. One that something else carried higher
-  than that, such as a flight, can grab the edges it falls past.
+  An edge can be `reach` blocks above the ground the jump started from. The hands have to get there: by
+  a jump, or higher up by a `Wyram.Ability.Scramble`. Nothing the creature does here takes it higher,
+  so leaping between two walls is no way up. One that something else carried higher than that, such as
+  a flight, can grab the edges it falls past.
 
   The body of the creature decides where it hangs. The hands reach up to `arms` above the feet, as a
   part of the standing height. The edge is `grip` above the feet while it hangs, as a part of the

@@ -54,18 +54,21 @@ defmodule Wyram.Ability.Scramble do
   end
 
   # The direction of the wall that the creature wants up.
-  defp wanted(%{creature: %{grounded: false, unavailable: false} = creature} = turn) do
-    %{input: input, settings: settings} = turn
-    {_, up, _} = creature.velocity
-    ready = turn.action == nil and up <= settings.speed and up >= -settings.catch_speed
-
-    if input.jump and not (input.sneaking or input.crawling or input.cancel_actions) and
-         creature.body.gravity > 0 and turn.state.left > @moment and
-         (ready or Turn.acting?(turn)),
-       do: Edge.toward(input)
+  defp wanted(%{input: %{jump: true} = input, state: %{left: left}} = turn) when left > @moment do
+    if not (input.sneaking or input.crawling or input.cancel_actions) and ready?(turn),
+      do: Edge.toward(input)
   end
 
   defp wanted(_), do: nil
+
+  defp ready?(%{creature: %{grounded: grounded, unavailable: unavailable}})
+       when grounded or unavailable,
+       do: false
+
+  defp ready?(%{creature: %{velocity: {_, up, _}, body: body}, settings: settings} = turn) do
+    slow = up <= settings.speed and up >= -settings.catch_speed
+    body.gravity > 0 and (Turn.acting?(turn) or (turn.action == nil and slow))
+  end
 
   defp arms(%{creature: creature, settings: settings}),
     do: settings.arms * elem(creature.body.postures.stand, 0)
