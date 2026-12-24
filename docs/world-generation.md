@@ -220,12 +220,26 @@ Distant tiles keep the bands at their original heights, including at the rim.
 
 | Field | Default | Meaning |
 | --- | ---: | --- |
-| `clouds` | 0.35 | share of the sky they cover while it is dry |
+| `clouds` | 0.35 | how cloudy it is while it is dry |
 | `rain` | 0.2 | share of the time with rain |
 | `storms` | 0.3 | share of the rain that comes with lightning |
 | `fog` | 0.15 | share of the time with fog |
 
 Weather comes in spells of four hours, which last four minutes, and each one takes a minute to become the next. It is a function of the seed and the time, so nothing but the time is saved. All biomes use the same draws: a spell that brings rain to a dry biome also brings it to every wetter one, and near borders the weather of the neighbors mixes. Like other settings, the weather of a saved world stays as it was; it changes only how the world looks. The weather above a player is that of the realm they are in, so the underworld can be dry while it rains on the land.
+
+The clouds of a weather belong to three layers. Up to 0.5, all are scattered clouds and veils. Above that, rain clouds gather and the scattered ones become fewer. From 0.85 on, rain clouds cover the whole sky. Rain and lightning never exceed the rain clouds, so the sky closes before the first drop falls. In the skies, the rain clouds, the rain and the storms of the land below stay as they are, so a storm does not end because someone rises through it.
+
+### Clouds
+
+`clouds: Wyram.WorldGen.Clouds.new!(%{...})` in the world's configuration sets how high each layer of clouds begins, in blocks above the sea:
+
+| Field | Default | Meaning |
+| --- | ---: | --- |
+| `rain` | 600 | heavy clouds; rain falls only below this height |
+| `scattered` | 750 | single clouds |
+| `veils` | 950 | thin stripes |
+
+Heights go from 1 to 4096, and each layer lies at least 64 blocks above the one below. Layers that are close together become thinner. They may lie above the top of the world. Clouds never change the terrain. With the default heights, all islands lie below the rain clouds and get wet. Worlds that were saved without this setting use the defaults. See [lighting](lighting.md#clouds) for how clouds look.
 
 ### Air
 
