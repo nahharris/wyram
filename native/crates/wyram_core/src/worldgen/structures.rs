@@ -3,8 +3,8 @@
 use super::{Column, Generator, Realm, Structure, noise, runs::Runs};
 use crate::BLOCK_COUNT;
 
-#[derive(Clone, Copy)]
-struct Wear {
+#[derive(Clone, Copy, Default)]
+pub(super) struct Wear {
     seed: u64,
     amount: f64,
 }
@@ -76,7 +76,7 @@ impl Placed {
 pub struct Instance {
     pub realm: Realm,
     pub parts: Vec<Placed>,
-    wear: Wear,
+    pub(super) wear: Wear,
 }
 /// Sample the ground once per chunk corner touched by a joint. Linear
 /// interpolation keeps shared endpoints together without tracing every stair.
