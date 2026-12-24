@@ -76,10 +76,11 @@ for circular hypotheses, hidden assumptions and vacuous implications.
 ### Elixir implementations in Lynx
 
 [The isolated Mix project](lynx/mix.exs) keeps proof tooling out of the
-game. [The translator](lynx/translate.exs) compiles the production World
-module with debug information into a fresh directory. Lynx starts at the
-private `address/1` function and follows its calls into Elixir's Integer
-module. It requires no public wrapper or running world. Lean checks the
+game. [The translator](lynx/translate.exs) compiles the production modules
+with debug information into a fresh directory. Lynx starts at private
+functions such as `address/1` in World and follows their calls into
+Elixir's Integer module. It requires no public wrapper or running world.
+Lean checks the
 generated definitions and [the address proof](lean/Address.lean) together.
 
 For every integer triple, `Address.address` proves the function returns
@@ -88,6 +89,15 @@ the floor quotients and nonnegative remainders in X, Y, Z order.
 a position from any chunk and three offsets in 0 through 15 recovers
 that exact address. For example, X = -1 belongs to chunk -1 at offset 15.
 Truncation towards zero would send it to chunk 0.
+
+[Near](lean/Near.lean) proves which chunks the engine loads and how many rings
+it shows. `Near.InBall` and `Near.Fewest` are the written rules. The engine
+follows them for every integer, and the [harnesses](kani/src/near.rs) check the
+real client files against the same two rules. That both state the same rules
+is a review obligation. `Near.Listed` stands for the loops in
+`ChunkStream.keys/4`, which are not translated. A test compares the finished
+list with the rule for each radius. Functions that Lynx should translate take
+and return plain numbers: a `Range` brings along Elixir's code for printing.
 
 Extend the translation roots and compile the generated dependencies in
 import order in [the runner](verify.sh). Register the new theorem in the

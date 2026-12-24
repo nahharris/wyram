@@ -3,11 +3,9 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::rings::{MOST_RINGS, least_rings};
+
 pub const NEAR: std::ops::RangeInclusive<i32> = 2..=11;
-/// The most rings. `least_rings` gives the fewest.
-pub const MOST_RINGS: u8 = 4;
-/// Distant terrain always reaches this many chunks, so the ground stays in sight from high above.
-const LEAST_REACH: i32 = 22;
 pub const FIELD_OF_VIEW: std::ops::RangeInclusive<f32> = 50.0..=110.0;
 /// The step after the last one means no limit.
 pub const FPS_LIMIT: std::ops::RangeInclusive<u16> = 30..=240;
@@ -15,14 +13,6 @@ pub const FPS_STEP: u16 = 10;
 pub const SENSITIVITY: std::ops::RangeInclusive<f32> = 0.1..=3.0;
 /// Files without a version are older than three rings of distant terrain.
 const VERSION: u32 = 1;
-
-/// The fewest rings around a near radius. The engine applies the same rule in
-/// `distant_terrain.ex`.
-pub fn least_rings(near: i32) -> u8 {
-    (1..MOST_RINGS)
-        .find(|rings| near << rings >= LEAST_REACH)
-        .unwrap_or(MOST_RINGS)
-}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]

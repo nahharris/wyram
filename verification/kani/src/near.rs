@@ -1,0 +1,51 @@
+//! Which chunks are loaded, and how many rings of distant terrain surround them. The engine
+//! decides the same in Elixir, and `verification/lean/Near.lean` proves it against the same
+//! two rules.
+#[path = "../../../native/crates/wyram_client/src/distant/place.rs"]
+#[allow(dead_code)]
+mod place;
+#[path = "../../../native/crates/wyram_client/src/rings.rs"]
+mod rings;
+
+/// Chunk positions of all blocks with 32-bit coordinates.
+const FARTHEST: i32 = 1 << 27;
+
+/// `InBall` in Lean: x*x + y*y + z*z <= radius*radius, and the layer lies in the world.
+#[kani::proof]
+fn the_client_expects_the_ball() {
+    let radius: i32 = kani::any();
+    kani::assume((1..=11).contains(&radius));
+    let [center, low, layer]: [i32; 3] = kani::any();
+    for at in [center, low, layer] {
+        kani::assume((-FARTHEST..FARTHEST).contains(&at));
+    }
+    let layers: i32 = kani::any();
+    kani::assume((1..=128).contains(&layers));
+    let high = low + layers - 1;
+    // Stands for x*x + z*z of any column. Numbers that are no such sum are checked too.
+    let across: i32 = kani::any();
+    kani::assume(across >= 0);
+
+    let y = i64::from(layer) - i64::from(center);
+    let in_ball = i64::from(across) + y * y <= i64::from(radius * radius);
+    let inside = in_ball && low <= layer && layer <= high;
+    let loaded = place::loaded(true, across, radius, center, [low, high]);
+    kani::cover!(inside && y == 11);
+    kani::cover!(in_ball && !inside);
+    assert!(loaded.contains(&layer) == inside, "another ball");
+}
+
+/// `Fewest` in Lean: the smallest number from 1 to 4 that reaches 22 chunks.
+#[kani::proof]
+#[kani::unwind(5)]
+fn the_client_shows_the_fewest_rings_that_reach_far_enough() {
+    let near: i32 = kani::any();
+    kani::assume((2..=11).contains(&near));
+    let count = rings::least_rings(near);
+    assert!((1..=4).contains(&count), "impossible number");
+    assert!(near * 2i32.pow(count.into()) >= 22, "too near");
+    let fewer: u8 = kani::any();
+    kani::assume((1..count).contains(&fewer));
+    kani::cover!(count == 4);
+    assert!(near * 2i32.pow(fewer.into()) < 22, "too many");
+}

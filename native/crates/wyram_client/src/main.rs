@@ -22,6 +22,7 @@ mod pixel;
 mod refresh;
 mod replica;
 mod rig;
+mod rings;
 mod settings;
 mod sky;
 mod telemetry;

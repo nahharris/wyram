@@ -15,7 +15,7 @@ The settings menu selects up to 4 rings, and 3 are the default. Distant terrain 
 | 3 to 5 | 3 |
 | 2 | 4 |
 
-`WYRAM_DISTANT_RINGS` overrides the saved choice. The client and the engine both apply this rule (`least_rings` in `settings.rs` and `distant_terrain.ex`).
+`WYRAM_DISTANT_RINGS` overrides the saved choice. The client and the engine both apply this rule (`least_rings` in `rings.rs` and `distant_terrain.ex`).
 
 Games without a native generator have no distant terrain. They load a circle of full columns instead, from the lowest to the highest chunk (`Wyram.Engine.ChunkStream`).
 
