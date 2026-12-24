@@ -156,6 +156,16 @@ them is `Noise.limits_hold`, with the same slack of 2^-35. The decision itself
 allows 1e-9, which is more. `accepted_settings_are_in_range` shows that the
 settings in these proofs leave out no world that the game accepts.
 
+[The realm harnesses](kani/realms.rs) compare two worlds at the same place. One
+realm has other biomes in the second world, and one more of them. The real
+`Generator::column` and `base` run in both. A block may differ only where one of
+the worlds has a block of the changed realm. The choice within a realm and the
+shape of the land are replaced there. Other proofs run the real ones with a list of
+biomes that lies nowhere in memory, so reading any biome of another realm fails.
+[Air](lean/Air.lean) proves that the shares of all biomes add up to 1, with every
+rounding, for up to 32 biomes in each realm. It is about a copy of the few lines in
+Rust. The solver behind Kani finds such sums of fractions too hard.
+
 A replaced function (`kani::stub`) must allow at least everything that the
 real one does. Say why next to it. Use `kani::cover!` for the cases that a
 proof is about. The runner fails if one of them is never reached. "Failed"

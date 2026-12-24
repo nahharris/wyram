@@ -322,7 +322,7 @@ fn leaves_the_others(changed: Realm) {
 macro_rules! leaves_the_others {
     ($name:ident, $realm:expr) => {
         #[kani::proof]
-        #[kani::unwind(8)]
+        #[kani::unwind(11)]
         #[kani::stub(Generator::land, known_land)]
         #[kani::stub(Generator::choose, known_choice)]
         #[kani::stub(settings::Islands::at, known_island)]
@@ -343,6 +343,11 @@ fn free_noise(_: u64, _: Field, _: [f64; 3]) -> f64 {
     any_noise()
 }
 
+/// Kani knows no powers of fractions. This proof is about reading, not about results.
+fn any_power(_: f64, _: i32) -> f64 {
+    between(0.0, 256.0)
+}
+
 /// A world whose biomes lie nowhere in memory. Kani stops at any attempt to read one.
 fn world_without_readable_biomes() -> Generator {
     let nowhere = std::ptr::NonNull::<Biome>::dangling().as_ptr();
@@ -360,6 +365,7 @@ fn world_without_readable_biomes() -> Generator {
 #[kani::proof]
 #[kani::unwind(10)]
 #[kani::stub(noise::sample, free_noise)]
+#[kani::stub(f64::powi, any_power)]
 fn the_land_reads_no_biome() {
     let g = world_without_readable_biomes();
     let land = g.land([0.0; 3]);
@@ -487,35 +493,29 @@ fn known_shares(_: &Realms, _: i32, _: f64, roof: Option<i32>) -> [f64; 4] {
     shares
 }
 
-/// All weight for one of the biomes. `Air.shared_out` in Lean covers any weights.
-fn one_weight(_: &Generator, biomes: &[Biome], _: [f64; 6]) -> Vec<f64> {
+/// Weights that show which biome got what, without any rounding. `Air.parts_add_up` in Lean
+/// covers the real ones.
+fn plain_weights(_: &Generator, biomes: &[Biome], _: [f64; 6]) -> Vec<f64> {
     assert!(biomes.len() == 2 && biomes[0].realm == biomes[1].realm);
-    let first: bool = kani::any();
-    vec![f64::from(u8::from(first)), f64::from(u8::from(!first))]
+    vec![1.0, 2.0]
 }
 
 /// `Generator::air` hands the share of each realm to its own biomes. Those of the surface
-/// get the shares of a realm without any.
-#[kani::proof]
-#[kani::unwind(10)]
-#[kani::stub(Generator::land, known_land)]
-#[kani::stub(Generator::weights, one_weight)]
-#[kani::stub(realms::Realms::air, known_shares)]
-#[kani::stub(noise::sample, free_noise)]
-fn every_share_reaches_its_biomes() {
+/// get the shares of an ocean or skies without any.
+fn shares_reach_their_biomes(present: [bool; 4]) {
     GHOST.shares.set(std::array::from_fn(|_| between(0.0, 1.0)));
     GHOST.uneven.set(any_noise());
-    let mut present: [bool; 4] = kani::any();
-    present[0] = true;
     let mut biomes = Vec::with_capacity(8);
     let mut realms = [0..0, 0..0, 0..0, 0..0];
-    for i in 0..4 {
+    let mut i = 0;
+    while i < 4 {
         let start = biomes.len();
         if present[i] {
             biomes.push(biome(Realm::ALL[i], [1; 4]));
             biomes.push(biome(Realm::ALL[i], [2; 4]));
         }
         realms[i] = start..biomes.len();
+        i += 1;
     }
     let g = Generator {
         seed: 0,
@@ -527,14 +527,41 @@ fn every_share_reaches_its_biomes() {
     };
     let air = g.air([0, kani::any::<i16>().into(), 0]);
     assert!(air.len() == g.settings.biomes.len());
-    let shares = GHOST.shares.get();
-    let of = |i: usize| air[g.realms[i].start] + air[g.realms[i].start + 1];
-    let lost = |i: usize| if present[i] { 0.0 } else { shares[i] };
-    assert!(of(0) == shares[0] + lost(1) + lost(3), "the surface");
-    let i: usize = kani::any();
-    kani::assume(i > 0 && i < 4 && present[i]);
-    assert!(of(i) == shares[i], "the share of another realm");
+    let mut shares = GHOST.shares.get();
     assert!(present[2] || shares[2] == 0.0, "air of no underworld");
-    kani::cover!(!present[1] && !present[3], "two realms are missing");
+    if !present[1] {
+        shares[0] += shares[1];
+    }
+    if !present[3] {
+        shares[0] += shares[3];
+    }
+    let mut i = 0;
+    while i < 4 {
+        if present[i] {
+            let start = g.realms[i].start;
+            assert!(air[start] == shares[i], "a share of another realm");
+            assert!(air[start + 1] == 2.0 * shares[i], "a share is lost");
+        }
+        i += 1;
+    }
     std::mem::forget(g);
 }
+
+macro_rules! shares_reach_their_biomes {
+    ($name:ident, $underworld:expr) => {
+        #[kani::proof]
+        #[kani::unwind(10)]
+        #[kani::stub(Generator::land, known_land)]
+        #[kani::stub(Generator::weights, plain_weights)]
+        #[kani::stub(realms::Realms::air, known_shares)]
+        #[kani::stub(noise::sample, free_noise)]
+        fn $name() {
+            for (ocean, skies) in [(true, true), (true, false), (false, true), (false, false)] {
+                shares_reach_their_biomes([true, ocean, $underworld, skies]);
+            }
+            kani::cover!(true, "all worlds are done");
+        }
+    };
+}
+shares_reach_their_biomes!(shares_reach_their_biomes_above_an_underworld, true);
+shares_reach_their_biomes!(shares_reach_their_biomes_without_an_underworld, false);

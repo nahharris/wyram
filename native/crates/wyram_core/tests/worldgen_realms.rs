@@ -273,6 +273,36 @@ fn the_air_changes_smoothly_and_belongs_to_one_realm_in_its_middle() {
     assert!(mixed[0] > 10 && mixed[2] > 10 && mixed[3] > 10, "{mixed:?}");
 }
 
+/// Carvers stay away from the top of the ground, which biomes lift or lower. The
+/// underworld lies so deep that this never reaches it.
+#[test]
+fn caves_near_the_roof_of_the_underworld_do_not_depend_on_the_sea_floor() {
+    let with_floor = |elevation_offset| {
+        let mut settings = usual();
+        settings.biomes[1].elevation_offset = elevation_offset;
+        settings.carvers[0].threshold = 0.5;
+        settings.carvers[0].surface_buffer = 32;
+        Generator::new(2026, settings).unwrap()
+    };
+    let (lifted, lowered) = (with_floor(64), with_floor(-64));
+    let mut caves = 0;
+    for (x, z) in (-64..64).flat_map(|x| (-64..64).map(move |z| (x * 96, z * 96))) {
+        let (high, low) = (lifted.column(x, z), lowered.column(x, z));
+        if high.height > -200 {
+            continue;
+        }
+        let (roof, _) = high.underworld.unwrap();
+        assert_eq!(Some(roof), low.underworld.map(|(roof, _)| roof));
+        assert!(high.height > low.height + 40);
+        for y in roof - 24..=roof {
+            let id = lifted.voxel([x, y, z]);
+            assert_eq!(id, lowered.voxel([x, y, z]), "{x} {y} {z}");
+            caves += usize::from(id == 0);
+        }
+    }
+    assert!(caves > 200, "{caves}");
+}
+
 /// Where the land is high, these skies begin right above the underworld.
 #[test]
 fn the_air_is_shared_out_where_the_underworld_meets_the_skies() {
