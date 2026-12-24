@@ -113,6 +113,35 @@ The implementation tests also exercise unloading and reloading the same
 revision. An already displayed mesh may remain visible while work is pending.
 This property concerns acceptance of new results.
 
+In [Handover](tla/Handover.tla), chunks and distant tiles draw one place in turn.
+The engine sends and forgets chunks and the tiles of two rings in any order.
+Packets keep their order and may wait. Mesh and tile workers finish at any
+time. A frame takes its steps in the order of the client: packets, finished
+meshes, finished tiles, letting go of dropped terrain, drawing. The place may
+leave the view and return in any frame. The model promises:
+
+- `NeverTwice`: a chunk and a tile never draw the place together.
+- `NeverLost`: a place that was drawn and is in view is drawn again.
+- `NoGhost`: dropped terrain that is still drawn waits to go.
+
+The bounds are six packets, four mesh generations and two waiting packets.
+Six packets are enough to load a chunk and a tile, drop both, load the chunk
+again and get a coarser tile. The model has one layer, two rings and only
+checks safety. It leaves out the limit of 16,384 chunks that may wait at once.
+Beyond it, the farthest go early.
+
+The model decides with the same rules as [place.rs](../native/crates/wyram_client/src/distant/place.rs).
+The [harnesses for places](kani/src/place.rs) read that very file and check
+the rules for all marks, layers and rings. In
+`native/crates/wyram_client/src/distant/coverage_tests.rs`, one test tries every event in
+all 27 states of a column with two layers and two rings. Another sends random
+packets through the real world, mesh workers and marks.
+
+The shader that leaves out marked places is outside both tools. The test
+`the_shader_finds_the_same_owner_and_mark_as_the_client` asks the graphics
+card about 262,144 random faces. It needs a card and is run by hand with
+`cargo test --manifest-path native/Cargo.toml -p wyram_client -- --ignored the_shader_finds`.
+
 ### Executable evidence
 
 Test the highest stable behavior available. In Elixir, use StreamData or
@@ -130,11 +159,9 @@ A sample can disprove a claim. Passing samples give conformance evidence.
   from an earlier teleport epoch. Replay against the actual character owner.
   A proof about integers or reals needs separate evidence for rounding,
   missing terrain and the native sweep before claiming collision safety.
-- **Living world.** Specify when a near chunk is ready and when distant
-  coverage may be removed. Model late uploads, edits, unload and reload.
-  Check single coverage at the handover and replay the trace against the
-  renderer. Verify the plain-chunk shortcut against full generation
-  separately. The existing stale mesh model establishes neither claim.
+- **Living world.** `Handover` covers the change between near chunks and
+  distant terrain. A change to what is loaded or drawn must keep it in step.
+  Verify the plain-chunk shortcut against full generation separately.
 
 Include this evidence in each feature PR. For a change without a formal
 claim, explain why and name the validation used instead.

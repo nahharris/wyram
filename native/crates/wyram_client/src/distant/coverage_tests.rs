@@ -424,6 +424,14 @@ fn loading_editing_and_dropping_chunks_never_uncovers_a_place() {
         client.release(CENTER, 22);
         let drawn: HashSet<_> = places.iter().filter(|key| client.draws(**key)).collect();
         assert!(before.is_subset(&drawn));
+        // What the engine has dropped is on its way out.
+        for key in &client.chunks {
+            let loaded = world.chunk(*key).is_some();
+            assert!(
+                loaded || client.coverage.leaving.contains(key),
+                "{key:?} stays"
+            );
+        }
         *before = drawn;
         meshing.in_flight()
     };

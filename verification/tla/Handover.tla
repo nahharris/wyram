@@ -166,5 +166,8 @@ Next == \/ SendChunk \/ ForgetChunk
 NeverTwice == ~(near /\ distant)
 \* A place that was drawn and is still in view is drawn again.
 NeverLost == step = "drawn" /\ before => near \/ distant
-MarkMeansMesh == mark = mesh
+MarkMeansMesh == mark = mesh /\ ready = buffer
+\* Terrain that the engine has dropped waits to go, so it cannot stay forever.
+NoGhost == /\ mark => current # 0 \/ leaving
+           /\ ready \subseteq wanted \cup leavingTiles
 =============================================================================
