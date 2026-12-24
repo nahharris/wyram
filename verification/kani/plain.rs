@@ -147,6 +147,16 @@ fn is_thin(cover: &Cover) -> bool {
     cover.block > 0 && cover.depth >= 1 && cover.depth <= 4
 }
 
+/// `Settings::valid` asks this of every cover, so `is_thin` leaves out none.
+#[kani::proof]
+fn accepted_covers_are_thin() {
+    let cover = any_cover();
+    if cover.valid() {
+        kani::cover!(cover.depth == 4, "the deepest cover");
+        assert!(is_thin(&cover), "a cover beyond the proofs");
+    }
+}
+
 /// What `Generator::new` promises about the settings that the decision and `natural_block`
 /// read.
 fn in_range(s: &Settings) -> bool {
@@ -167,7 +177,7 @@ fn in_range(s: &Settings) -> bool {
         })
         && s.biomes
             .iter()
-            .all(|b| b.surface > 0 && b.soil > 0 && b.rock > 0 && b.cover.iter().all(is_thin))
+            .all(|b| b.surface > 0 && b.soil > 0 && b.rock > 0)
 }
 
 fn any_realm() -> Realm {
@@ -199,7 +209,7 @@ fn any_settings(carvers: Vec<Carver>) -> Settings {
         carvers,
         islands: None,
         biomes: vec![biome(), biome()],
-        ..Settings::default()
+        ..without_biomes()
     }
 }
 
@@ -216,6 +226,14 @@ fn any_generator(carvers: Vec<Carver>) -> Generator {
         realms: std::array::from_fn(|_| 0..0),
         populations: vec![],
     }
+}
+
+/// The default settings for proofs that bring their own biomes. Those of the default are
+/// never destroyed, as Kani would follow the lists in each of their structures.
+pub fn without_biomes() -> Settings {
+    let mut settings = Settings::default();
+    std::mem::forget(std::mem::take(&mut settings.biomes));
+    settings
 }
 
 fn usual_generator() -> Generator {
@@ -249,9 +267,7 @@ fn any_verdicts(_: &[Feature]) -> bool {
 #[kani::stub(settings::Structure::valid, any_verdict)]
 #[kani::stub(settings::valid_features, any_verdicts)]
 fn accepted_settings_are_in_range() {
-    let mut settings = any_settings(vec![any_carver(0)]);
-    settings.biomes[0].cover = vec![any_cover()];
-    if let Ok(g) = Generator::new(kani::any(), settings) {
+    if let Ok(g) = Generator::new(kani::any(), any_settings(vec![any_carver(0)])) {
         kani::cover!(true, "some settings are accepted");
         assert!(in_range(&g.settings), "a world beyond the proofs");
         std::mem::forget(g);
@@ -565,7 +581,7 @@ fn any_cover_noise(_: u64, _: Field, _: [f64; 3]) -> f64 {
 /// Every place in a plain chunk holds its block, whichever column it is in, whatever rooms
 /// open in it and whatever covers their rock.
 #[kani::proof]
-#[kani::unwind(26)]
+#[kani::unwind(7)]
 #[kani::stub(plain::may_carve, known_carving)]
 #[kani::stub(Generator::opened, known_opened)]
 #[kani::stub(noise::sample, any_cover_noise)]
@@ -668,7 +684,7 @@ fn rifts_are_narrow() {
 }
 
 #[kani::proof]
-#[kani::unwind(26)]
+#[kani::unwind(5)]
 #[kani::stub(noise::limits, any_limits)]
 #[kani::stub(noise::sample, any_sample)]
 #[kani::stub(settings::Carver::rift_width, known_width)]

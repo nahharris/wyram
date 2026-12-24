@@ -178,7 +178,7 @@ pub struct Cover {
 /// The deepest cover.
 pub const MOST_COVER: i32 = 4;
 impl Cover {
-    fn valid(&self) -> bool {
+    pub(super) fn valid(&self) -> bool {
         self.block > 0
             && self.field.valid()
             && (0.0..=1.0).contains(&self.threshold)
