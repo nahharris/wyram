@@ -41,7 +41,7 @@ defmodule Wyram.Blocks.Liquids do
       mode: :blended,
       opacity: 180,
       texture: %Texture{
-        motion: 2,
+        motion: 0.75,
         palette: %{a: {22, 98, 136}, b: {30, 112, 152}, c: {64, 144, 180}},
         side: [
           {3,
