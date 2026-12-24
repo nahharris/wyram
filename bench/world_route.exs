@@ -13,7 +13,8 @@ defmodule Wyram.Bench.WorldRoute do
   @patience_ms 180_000
   @pitch -0.35
   # Work of other programs, in percent of all processors, that makes a result unreliable.
-  @busy_percent 10
+  # An otherwise idle computer shows about 9, mostly from drawing the window.
+  @busy_percent 15
 
   def run do
     capture = System.fetch_env!("WYRAM_CLIENT_METRICS")
@@ -29,6 +30,7 @@ defmodule Wyram.Bench.WorldRoute do
 
     launched = now()
     {:ok, _} = Application.ensure_all_started(:wyram_engine)
+    started = now()
     bounds = World.generation().bounds
     route = WorldRun.route(bounds)
     :ok = ClientPort.teleport(route.x, route.start, route.z, 0.0, @pitch)
@@ -67,7 +69,12 @@ defmodule Wyram.Bench.WorldRoute do
 
     frames = capture |> File.stream!() |> Enum.map(&Jason.decode!/1)
     adapter = capture |> String.replace_suffix(".jsonl", ".adapter.json") |> read_json()
-    metrics = Map.merge(WorldRun.summary(frames, marks), memory(loaded, done))
+
+    metrics =
+      WorldRun.summary(frames, marks)
+      |> Map.merge(memory(loaded, done))
+      |> Map.put("loading.engine_started_ms", started - launched)
+
     others = %{before: busy_percent(quiet, before), during: others_percent(before, done)}
 
     result = %{
@@ -102,19 +109,24 @@ defmodule Wyram.Bench.WorldRoute do
 
   # The player hovers meanwhile, because gravity never waits.
   defp wait_until_drawn(capture, phase) do
-    deadline = now() + @patience_ms
-    wait_until_drawn(capture, phase, deadline)
+    wait_until_drawn(capture, phase, now())
   end
 
-  defp wait_until_drawn(capture, phase, deadline) do
+  defp wait_until_drawn(capture, phase, since) do
     steer(%{})
     Process.sleep(@tick)
     frame = last_frame(capture)
 
     cond do
-      frame && WorldRun.finished?(frame) -> :ok
-      now() > deadline -> raise "#{phase} never finished; last frame: #{inspect(frame)}"
-      true -> wait_until_drawn(capture, phase, deadline)
+      # Older frames may still show the previous phase.
+      frame && frame["at_ms"] >= since && WorldRun.finished?(frame) ->
+        :ok
+
+      now() > since + @patience_ms ->
+        raise "#{phase} never finished; last frame: #{inspect(frame)}"
+
+      true ->
+        wait_until_drawn(capture, phase, since)
     end
   end
 

@@ -22,7 +22,7 @@ defmodule Wyram.Engine.BenchmarkWorldRunTest do
     )
   end
 
-  test "loading ends once every column has its own terrain and no mesh is outstanding" do
+  test "loading counts from the first frame and ends once every column has its own terrain and no mesh is outstanding" do
     frames = [
       frame(1_300, undrawn_columns: nil, waiting_columns: nil, waiting_near_columns: nil),
       frame(1_400, undrawn_columns: 9, waiting_columns: 30, waiting_near_columns: 5),
@@ -37,8 +37,9 @@ defmodule Wyram.Engine.BenchmarkWorldRunTest do
     metrics = WorldRun.summary(frames, [{"loading", 1_000}, {"rest", 2_000}, {"end", 3_000}])
 
     assert metrics["loading.first_frame_ms"] == 300
-    assert metrics["loading.near_drawn_ms"] == 600
-    assert metrics["loading.drawn_ms"] == 800
+    assert metrics["loading.near_drawn_ms"] == 300
+    assert metrics["loading.drawn_ms"] == 500
+    assert metrics["loading.total_ms"] == 800
   end
 
   test "each phase reports its own frame times and what was missing" do
@@ -111,6 +112,9 @@ defmodule Wyram.Engine.BenchmarkWorldRunTest do
 
     holes = %{new | "up.undrawn_columns" => 200}
     assert "up.undrawn_columns" in WorldRun.compare(result(old), result(holes)).worse
+
+    short = &result(%{"up.undrawn_ms" => &1})
+    assert WorldRun.compare(short.(0), short.(200)).worse == ["up.undrawn_ms"]
   end
 
   test "a comparison warns about results that cannot be trusted together" do

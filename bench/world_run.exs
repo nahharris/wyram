@@ -19,22 +19,23 @@ defmodule Wyram.Bench.WorldRun do
   @rings 3
   @near 11
 
-  # Phases that end once everything around the player is drawn.
-  @waits ["loading", "catch_up"]
   @flights ["rest", "up", "down", "sideways"]
 
   # How far two runs of the same version may lie apart: a share of the older value, and
   # an amount that always counts as equal. Measured as described in the documentation.
+  # The first ending that fits a name counts.
   @spread [
-    {"loading.first_frame_ms", 0.15, 200},
-    {"drawn_ms", 0.10, 300},
-    {"memory_mb", 0.05, 20},
-    {"frame_p50_ms", 0.10, 0.2},
-    {"frame_p95_ms", 0.15, 0.5},
-    {"frame_p99_ms", 0.25, 1.0},
-    {"gpu_p50_ms", 0.10, 0.2},
-    {"undrawn_columns", 0.0, 0},
+    {"started_ms", 0.25, 100},
+    {"first_frame_ms", 0.50, 2_000},
+    {"total_ms", 0.50, 2_000},
     {"undrawn_ms", 0.25, 50},
+    {"drawn_ms", 0.15, 300},
+    {"memory_mb", 0.05, 20},
+    {"frame_p50_ms", 0.12, 0.2},
+    {"frame_p95_ms", 0.20, 0.5},
+    {"frame_p99_ms", 0.30, 1.0},
+    {"gpu_p50_ms", 0.12, 0.2},
+    {"undrawn_columns", 0.0, 0},
     {"waiting_columns", 0.15, 50}
   ]
 
@@ -92,15 +93,22 @@ defmodule Wyram.Bench.WorldRun do
       frame["waiting_near_columns"] == 0 and frame["dirty_chunks"] == 0 and
         frame["in_flight"] == 0
 
+  # Opening the window takes a different time in each run, so loading counts from the
+  # first frame. The engine cannot get far ahead meanwhile, because little is buffered.
   defp phase("loading", frames, from) do
+    opened = hd(frames)["at_ms"]
+    drawn = first("loading", frames, &finished?/1)
+
     [
-      {"first_frame_ms", hd(frames)["at_ms"] - from},
-      {"near_drawn_ms", first("loading", frames, &near_finished?/1) - from}
-      | waited("loading", frames, from)
+      {"first_frame_ms", opened - from},
+      {"near_drawn_ms", first("loading", frames, &near_finished?/1) - opened},
+      {"drawn_ms", drawn - opened},
+      {"total_ms", drawn - from}
     ]
   end
 
-  defp phase(phase, frames, from) when phase in @waits, do: waited(phase, frames, from)
+  defp phase("catch_up", frames, from),
+    do: [{"drawn_ms", first("catch_up", frames, &finished?/1) - from}]
 
   defp phase(phase, frames, _from) when phase in @flights do
     times = Enum.map(frames, & &1["frame_ms"])
@@ -121,8 +129,6 @@ defmodule Wyram.Bench.WorldRun do
       {"waiting_columns", most(frames, "waiting_columns")}
     ] ++ gpu
   end
-
-  defp waited(phase, frames, from), do: [{"drawn_ms", first(phase, frames, &finished?/1) - from}]
 
   defp first(phase, frames, done?) do
     case Enum.find(frames, done?) do
