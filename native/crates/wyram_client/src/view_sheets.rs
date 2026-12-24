@@ -410,14 +410,14 @@ fn draw_a_grappling_hook() {
         for step in 1..=8 {
             let at = eye + way * (step as f32 * 1.2);
             let mut flying = shown(
-                json!({"state":"flying","hook":at.to_array(),"way":way.to_array(),"speed":60.}),
+                json!({"state":"flying","hook":at.to_array(),"way":way.to_array(),"speed":60.,"range":32.}),
             );
             let elapsed = step as f32 * TICK;
             flying["pose"] = json!({"id":"wyram:shoot","elapsed":elapsed,"seconds":0.35});
             let stage = if step == 8 { "flying" } else { "shot" };
             take(stage, &flying, TICK);
         }
-        let rope = |length: f32| json!({"state":"attached","hook":tip.to_array(),"way":way.to_array(),"length":length});
+        let rope = |length: f32| json!({"state":"attached","hook":tip.to_array(),"way":way.to_array(),"length":length,"range":32.});
         take("slack", &shown(rope(32.)), 2.);
         take("tight", &shown(rope(eye.distance(tip))), 2.);
         player.look = [-0.7, 0.1];

@@ -149,8 +149,7 @@ defmodule Wyram.Ability.Hook do
     turn = if shoots, do: Turn.pose(turn, :shoot, seconds: @shot), else: turn
     free = free?(turn)
     holding = holding(turn)
-    rope = turn |> rope(shoots) |> follow(turn) |> measure(turn, free)
-    rope = if lets_go?(holding, turn.settings.hold), do: nil, else: rope
+    rope = if not lets_go?(holding, turn.settings.hold), do: rope(turn, shoots, free)
     air = if free, do: state.air + turn.dt, else: 0.0
     swings = state.swings and free and match?(%{state: :attached}, rope)
     press = if pressed?(turn), do: press(swings, air, turn.settings.late)
@@ -187,13 +186,16 @@ defmodule Wyram.Ability.Hook do
   defp free?(%{creature: creature, action: action}),
     do: not creature.grounded and not creature.unavailable and action == nil
 
-  # The rope as the presses of this step leave it. Any press ends the old one.
-  defp rope(%{state: %{rope: rope}} = turn, shoots) do
-    cond do
-      presses(turn) == 0 -> rope
-      shoots -> shot(turn)
-      true -> nil
-    end
+  # The rope as the presses of this step and the terrain leave it. Any press ends the old one.
+  defp rope(%{state: %{rope: rope}} = turn, shoots, free) do
+    rope =
+      cond do
+        presses(turn) == 0 -> rope
+        shoots -> shot(turn)
+        true -> nil
+      end
+
+    rope |> follow(turn) |> measure(turn, free)
   end
 
   defp shot(turn), do: %{state: :flying, hook: eyes(turn), way: look(turn.input)}
