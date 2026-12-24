@@ -176,6 +176,24 @@ The shader that leaves out marked places is outside both tools. The test
 card about 262,144 random faces. It needs a card and is run by hand with
 `cargo test --manifest-path native/Cargo.toml -p wyram_client -- --ignored the_shader_finds`.
 
+In [Heights](tla/Heights.tla), two distant tiles share one place in the texture that
+tells how high the ground is. Tiles arrive and are dropped in any order between two
+frames, and a worker turns them into heights. A frame first clears what is no longer
+wanted, then writes any number of finished tiles, then draws. The model promises:
+
+- `LastWanted`: a frame sees the last tile that was written and not dropped since, or nothing.
+- `NothingDropped`: it never sees heights of a tile that is not wanted.
+- `Newest`: an older version of a tile only stays while a newer one is being made.
+- `Present`: a wanted tile is there once it is made, if the engine never wants both at once.
+
+The bound is six packets. Each step of the slots is proven on the real
+[ground.rs](../native/crates/wyram_client/src/distant/ground.rs) by the
+[harnesses for heights](kani/src/heights.rs), from any state. They also check the rule
+for the ground and the rock over its caves for columns of up to six runs. The solver
+does not finish the loop over all 256 places, so it checks one arbitrary step of it.
+The test `heights_come_and_go_with_their_tiles` sends the orders of the model through the
+real worker and graphics card. It is run by hand, like the other tests that need a card.
+
 ### Executable evidence
 
 Test the highest stable behavior available. In Elixir, use StreamData or
