@@ -196,7 +196,7 @@ defmodule Wyram.Engine.CharacterHangTest do
       end
     end
 
-    test "leads to a place to climb up" do
+    test "leads to a place to go up" do
       # A shelf keeps the first blocks of the edge low.
       terrain = terrain(fn {x, y, z} -> y < 0 or (x >= 1 and (y < 2 or (y == 3 and z < 2))) end)
       hanging = hang(2, terrain)
@@ -381,10 +381,10 @@ defmodule Wyram.Engine.CharacterHangTest do
         end
       end)
 
-    refute log =~ "failed"
+    refute log =~ "Wyram.Ability.Hang"
   end
 
-  test "creatures that hang, climb and walk share one batch" do
+  test "creatures that hang, go over an edge and walk share one batch" do
     alone = trace(standing({0.5, 0.0, 0.5}), @jump, wall(3), 40)
 
     entries =

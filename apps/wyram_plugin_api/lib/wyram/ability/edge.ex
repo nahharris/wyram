@@ -4,15 +4,15 @@ defmodule Wyram.Ability.Edge do
   not an ability itself. It uses only the public contract.
 
   `into` is the direction from the creature into the wall, along the X or the Z axis. `face` is where
-  the wall begins in that direction, and `top` how high the edge is. Two small bodies in place of the
-  hands feel for it, so the creature's own body has to fit only where it goes.
+  the wall begins in that direction, and `top` how high the edge is, once that is known. Two small
+  bodies in place of the hands feel for it, so the creature's own body has to fit only where it goes.
   """
   alias Wyram.Character.{Contact, Query, Turn}
 
   @enforce_keys [:into, :face, :top]
   defstruct [:into, :face, :top]
 
-  @type t :: %__MODULE__{into: {float(), float()}, face: float(), top: float()}
+  @type t :: %__MODULE__{into: {float(), float()}, face: float(), top: float() | nil}
   @type vector :: {number(), number(), number()}
 
   # How close a wall has to be before the hands reach for it.
@@ -118,7 +118,7 @@ defmodule Wyram.Ability.Edge do
   def side(edge, turn), do: edge |> split(turn.creature.position) |> elem(1)
 
   @doc "Questions about the edge under both hands of a creature that is `side` along the wall."
-  @spec hold(Turn.t(), t(), number()) :: %{left: Query.t(), right: Query.t()}
+  @spec hold(Turn.t(), t(), number()) :: %{atom() => Query.t()}
   def hold(turn, edge, side), do: feel(turn, edge, side, {edge.top + @above, 2 * @above})
 
   defp feel(turn, edge, side, height) do
