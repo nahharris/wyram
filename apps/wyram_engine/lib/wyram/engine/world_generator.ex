@@ -194,10 +194,14 @@ defmodule Wyram.Engine.WorldGenerator do
     {smallest, largest} = value.scale
 
     parts =
-      for {from, to, radius, block} <- Structure.segments(value),
-          do: {floats(from), floats(to), floats(radius), handle(block, blocks)}
+      for choice <- Structure.choices(value) do
+        for {from, to, radius, block} <- Structure.segments(%{value | parts: choice}),
+            do: {floats(from), floats(to), floats(radius), handle(block, blocks)}
+      end
 
-    {value.spacing, value.density / 1, value.salt, value.offset,
+    {spacing, density, search} = Structure.grid(value)
+
+    {spacing, density / 1, {search, value.follow_ground}, value.salt, value.offset,
      floats({smallest, largest, value.max_slope}), parts}
   end
 

@@ -66,6 +66,7 @@ struct Area<'a> {
 pub struct Generator {
     seed: u64,
     settings: Settings,
+    populations: Vec<structures::Population>,
     /// Which of the biomes belong to each realm.
     realms: [std::ops::Range<usize>; 4],
 }
@@ -90,6 +91,7 @@ impl Generator {
         }
         Ok(Self {
             seed,
+            populations: structures::populations(&settings.biomes),
             settings,
             realms,
         })
