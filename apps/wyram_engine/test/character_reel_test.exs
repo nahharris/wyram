@@ -222,6 +222,19 @@ defmodule Wyram.Engine.CharacterReelTest do
     end
   end
 
+  test "does nothing while the key of the hook is down after it let go" do
+    body = hanging(14.0, {0.0, -1.0, 0.0}, {0.0, 0.0, -12.0})
+    reeled = body |> trace(@pull, open(), 20) |> List.last()
+    press = %{@let_go | hook: true}
+    # Along the press and the whole hold it falls as without the other key.
+    [with_key, without] =
+      for r <- [true, false], do: trace(reeled, %{press | reeling: r}, open(), 40)
+
+    assert Enum.map(with_key, & &1.position) == Enum.map(without, & &1.position)
+    assert Enum.all?(with_key, &(&1.mode != :swing))
+    assert [%{state: :waiting} | _] = Enum.map(with_key, &rope/1)
+  end
+
   describe "an edge at the end" do
     test "can be grabbed and climbed, as high as the hook is" do
       # Twenty blocks up, with the hook anywhere in the upper half of the last block.
