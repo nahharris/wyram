@@ -153,6 +153,14 @@ know about everything at once:
   same filling, and none reaches higher than the next part is told.
 - `a_plain_chunk_holds_one_block_everywhere` takes any such column and any
   place in it. The block computed there is the block of the chunk.
+- For banded rock, `rock_at_world_height_uses_the_last_declared_bed` compares
+  the binary search with a scan of up to 32 ordered starts. A bed ends just
+  below the next declaration, even if it repeats the material. Without a
+  following declaration the world ceiling is the end. The plain chunk check
+  uses only the consequence that the same column keeps that nonzero block
+  from the queried height through the reported end, within the world.
+  `a_plain_fill_cannot_erase_an_interior_bed` also calls the real lookup
+  through `plain::part` with two starts, including a one-block bed.
 - `no_cave_is_missed` and `no_rift_is_missed` cover the two kinds of carvers. If
   one cannot reach a box, it opens no place in it. `no_carver_is_forgotten`
   shows that all of up to four carvers are asked.
@@ -173,6 +181,15 @@ small. The functions hand their result to a callback, so the harness needs no
 growing list. It follows a single arbitrary height through the call. A loop over
 the height of the world is checked for one arbitrary step, and
 [Runs](lean/Runs.lean) proves by induction what the repeated step gives.
+
+For distant bands, check the layer step with zero to six ordered starts,
+including bare walls and the roof of the underworld. The height returned by
+`surface_column` is checked apart from drawing. The sampled height and biome
+stand in for terrain generation. Drawing can write the output runs but cannot
+change the borrowed column or settings. `thicken_shows_the_surface` checks
+at any height in five runs that smoothing preserves the protected part.
+The Rust tests compare real cells of width 2, 4, 8 and 16 with the same
+locations up close. They also exercise longer columns than the harness.
 
 ### Concurrent behavior in TLA+
 
