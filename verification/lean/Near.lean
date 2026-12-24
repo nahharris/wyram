@@ -65,14 +65,15 @@ def Listed (cx cy cz low high radius x y z : Int) : Prop :=
         (.tuple #[.integer x, .integer y, .integer z]) (.integer radius) =
       .ok (.atom "true")
 
+private theorem square (a : Int) : 0 ≤ a * a := by
+  rcases Int.le_total 0 a with h | h
+  · exact Int.mul_nonneg h h
+  · exact Int.mul_nonneg_of_nonpos_of_nonpos h h
+
 /-- For a world from block `low` to block `high`, any player and any radius. -/
 theorem ball (cx cy cz low high radius x y z : Int) (hr : 0 ≤ radius) :
     Listed cx cy cz low high radius x y z ↔
       InBall (low / 16) (high / 16) cy radius x y z := by
-  have square (a : Int) : 0 ≤ a * a := by
-    rcases Int.le_total 0 a with h | h
-    · exact Int.mul_nonneg h h
-    · exact Int.mul_nonneg_of_nonpos_of_nonpos h h
   have := square x
   have := square y
   have := square z
@@ -93,6 +94,59 @@ theorem ball (cx cy cz low high radius x y z : Int) (hr : 0 ≤ radius) :
     · omega
     · omega
     · simp [inside]
+
+/-- The engine applies this to previously sent chunks, already within the world. -/
+def Kept (cx cy cz radius x y z : Int) : Prop :=
+  Elixir.Wyram.Engine.ChunkStream.«keep?/4» (.atom "ball")
+    (.tuple #[.integer x, .integer y, .integer z])
+    (.tuple #[.integer cx, .integer cy, .integer cz]) (.integer radius) = .ok (.atom "true")
+
+theorem keepBound (cx cy cz radius x y z : Int) :
+    Kept cx cy cz radius x y z ↔
+      (x - cx) * (x - cx) + (y - cy) * (y - cy) + (z - cz) * (z - cz) ≤
+        (radius + 2) * (radius + 2) := by
+  simp [Kept, Elixir.Wyram.Engine.ChunkStream.«keep?/4», loaded]
+
+-- A step along one axis adds at most 4r + 4 to the squared distance.
+private theorem step (a d rest r : Int) (hr : 0 ≤ r) (hs : 0 ≤ rest)
+    (inside : a * a + rest ≤ r * r) (move : -2 ≤ d ∧ d ≤ 2) :
+    (a - d) * (a - d) + rest ≤ (r + 2) * (r + 2) := by
+  have := within hr hs inside
+  have expand : (r + 2) * (r + 2) = r * r + 4 * r + 4 := by grind
+  have change : (a - d) * (a - d) = a * a - 2 * d * a + d * d := by grind
+  have cases : d = -2 ∨ d = -1 ∨ d = 0 ∨ d = 1 ∨ d = 2 := by omega
+  rcases cases with rfl | rfl | rfl | rfl | rfl <;> omega
+
+/-- Moving the center up to two chunks along any one axis keeps the entire old ball. -/
+theorem keepAfterMove (cx cy cz low high r x y z dx dy dz : Int) (hr : 0 ≤ r)
+    (listed : Listed cx cy cz low high r (x - cx) (y - cy) (z - cz))
+    (move : (dy = 0 ∧ dz = 0 ∧ -2 ≤ dx ∧ dx ≤ 2) ∨
+            (dx = 0 ∧ dz = 0 ∧ -2 ≤ dy ∧ dy ≤ 2) ∨
+            (dx = 0 ∧ dy = 0 ∧ -2 ≤ dz ∧ dz ≤ 2)) :
+    Kept (cx + dx) (cy + dy) (cz + dz) r x y z := by
+  have inside := ((ball _ _ _ _ _ _ _ _ _ hr).mp listed).1
+  have sx := square (x - cx)
+  have sy := square (y - cy)
+  have sz := square (z - cz)
+  rw [keepBound, ← Int.sub_sub, ← Int.sub_sub, ← Int.sub_sub]
+  rcases move with ⟨rfl, rfl, h⟩ | ⟨rfl, rfl, h⟩ | ⟨rfl, rfl, h⟩
+  · have := step (x - cx) dx ((y - cy) * (y - cy) + (z - cz) * (z - cz)) r hr
+      (by omega) (by omega) h
+    simp only [Int.sub_zero]
+    omega
+  · have := step (y - cy) dy ((x - cx) * (x - cx) + (z - cz) * (z - cz)) r hr
+      (by omega) (by omega) h
+    simp only [Int.sub_zero]
+    omega
+  · have := step (z - cz) dz ((x - cx) * (x - cx) + (y - cy) * (y - cy)) r hr
+      (by omega) (by omega) h
+    simp only [Int.sub_zero]
+    omega
+
+theorem keepCurrent (cx cy cz low high r x y z : Int) (hr : 0 ≤ r)
+    (listed : Listed cx cy cz low high r (x - cx) (y - cy) (z - cz)) :
+    Kept cx cy cz r x y z := by
+  simpa using keepAfterMove cx cy cz low high r x y z 0 0 0 hr listed (by decide)
 
 /-- The written rule for rings: the smallest number from 1 to 4 that reaches 22 chunks. Each
 ring reaches twice as far as the one before. -/

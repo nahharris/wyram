@@ -14,6 +14,7 @@ fn cacti_grow_upright_with_raised_arms_and_shorter_neighbors() {
         height: 8,
         salt: 209,
         support_depth: 0,
+        hangs: false,
     });
     let g = Generator::new(2026, settings).unwrap();
     let mut heights = std::collections::BTreeSet::new();

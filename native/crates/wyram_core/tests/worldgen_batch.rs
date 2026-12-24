@@ -14,6 +14,7 @@ fn decorated() -> Generator {
             height: 32,
             salt: 109 + biome as u64,
             support_depth: 24,
+            hangs: false,
         });
     }
     Generator::new(2026, settings).unwrap()

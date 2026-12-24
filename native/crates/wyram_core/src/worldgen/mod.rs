@@ -1,4 +1,5 @@
 //! Version 1 data-driven generation. Elixir resolves policy and refs; native loops own packed operations.
+mod caverns;
 mod distant;
 mod edits;
 mod features;
@@ -18,12 +19,15 @@ mod settings;
 mod structures;
 mod terrain;
 use crate::{BYTE_COUNT, CHUNK_SIDE, SINGLE_BYTE_COUNT};
+use caverns::Nearby;
+pub use caverns::Room;
 pub use distant::{TILE_CELLS, TileColumns};
 pub use layers::{Ground, Layers, solid_below};
 pub use realms::Realms;
 pub use runs::{Run, Runs, change, cover, thicken};
 pub use settings::{
-    Biome, Carver, Feature, Field, Islands, Realm, Settings, Structure, StructurePart, Terrain,
+    Biome, Carver, Caverns, Cover, Feature, Field, Islands, Realm, Rooms, Settings, Structure,
+    StructurePart, Terrain,
 };
 /// The climate of elevation counts from this depth below the sea, over this many blocks. It
 /// is the same in worlds of every height, so each biome keeps its place.
@@ -45,12 +49,33 @@ pub struct Column {
     pub island: Option<(i32, i32)>,
     /// The biome of the island, if there is one.
     pub skies: Option<usize>,
+    /// What rooms, passages and ramps open below the ground, each from its lowest to its
+    /// highest place. `Generator::column` leaves it empty, see `Nearby::open`.
+    pub openings: Vec<[i32; 2]>,
 }
 impl Column {
     fn has(&self, biome: usize) -> bool {
         self.land == biome
             || self.skies == Some(biome)
             || self.underworld.is_some_and(|(_, deep)| deep == biome)
+    }
+    /// The opening that holds a height.
+    fn opening(&self, y: i32) -> Option<[i32; 2]> {
+        let mut openings = self.openings.iter();
+        openings
+            .find(|[low, high]| (*low..=*high).contains(&y))
+            .copied()
+    }
+    /// Whether a height carries the floor of an opening, which carvers must not take away.
+    fn is_floor(&self, y: i32) -> bool {
+        const THICK: i32 = 3;
+        let mut openings = self.openings.iter();
+        openings.any(|[low, _]| (low - THICK..*low).contains(&y))
+    }
+    /// The top of the ground, below what is open to the sky.
+    fn open_top(&self) -> i32 {
+        let below = |y: i32| self.opening(y).map(|[low, _]| low);
+        solid_below(self.height, i32::MIN + 2, below)
     }
 }
 /// The shape of the land at a place, before any biome is chosen.
@@ -60,6 +85,14 @@ struct Land {
     climate: [f64; 6],
     /// Blocks above the sea.
     shaped: f64,
+}
+/// The highest block of the ground at a place, and the biome that it belongs to.
+struct Top {
+    land: usize,
+    in_sea: bool,
+    height: i32,
+    /// Bare rock, see `Column.exposed`.
+    exposed: bool,
 }
 /// Everything that the chunks above and below each other share.
 struct Area<'a> {
@@ -144,17 +177,8 @@ impl Generator {
             climate,
             shaped,
         } = self.land(p);
-        let in_sea = shaped < 0.0 && self.has(Realm::Ocean);
-        let realm = if in_sea { Realm::Ocean } else { Realm::Surface };
-        let (land, offset, weight) = self.pick(realm, || climate, p);
-        let (low, high) = self.bounds();
-        let ground = self.settings.realms.ground(shaped, offset);
-        let (height, exposed) = self.settings.biomes[land]
-            .mesas
-            .map_or((ground, false), |(field, summit)| {
-                terrain::mesas(self.seed, p, field, summit, ground, weight)
-            });
-        let height = self.settings.sea_level + height.min(self.settings.realms.highest_land);
+        let ground = self.ground(climate, shaped, p);
+        let land = ground.land;
         let roof = self.roof(shaped, fields[5]);
         let island = self
             .settings
@@ -163,11 +187,11 @@ impl Generator {
             .and_then(|i| i.at(self.seed, p));
         let own = |realm| move || self.own_climate(realm, p);
         Column {
-            height: height.clamp(low + 4, high - 2),
-            exposed,
+            height: ground.height,
+            exposed: ground.exposed,
             climate,
             land,
-            sea: in_sea.then(|| self.settings.biomes[land].water),
+            sea: ground.in_sea.then(|| self.settings.biomes[land].water),
             underworld: roof.map(|roof| {
                 (
                     roof,
@@ -176,7 +200,34 @@ impl Generator {
             }),
             island,
             skies: island.map(|_| self.pick(Realm::Skies, own(Realm::Skies), p).0),
+            openings: vec![],
         }
+    }
+    /// The ground at a place, before anything opens it.
+    fn ground(&self, climate: [f64; 6], shaped: f64, p: [f64; 3]) -> Top {
+        let in_sea = shaped < 0.0 && self.has(Realm::Ocean);
+        let realm = if in_sea { Realm::Ocean } else { Realm::Surface };
+        let (land, offset, weight) = self.pick(realm, || climate, p);
+        let ground = self.settings.realms.ground(shaped, offset);
+        let (height, exposed) = self.settings.biomes[land]
+            .mesas
+            .map_or((ground, false), |(field, summit)| {
+                terrain::mesas(self.seed, p, field, summit, ground, weight)
+            });
+        let height = self.settings.sea_level + height.min(self.settings.realms.highest_land);
+        let (low, high) = self.bounds();
+        Top {
+            land,
+            in_sea,
+            height: height.clamp(low + 4, high - 2),
+            exposed,
+        }
+    }
+    /// The same as `column(x, z).height`, for less work.
+    fn ground_height(&self, x: i32, z: i32) -> i32 {
+        let p = [f64::from(x), 0.0, f64::from(z)];
+        let land = self.land(p);
+        self.ground(land.climate, land.shaped, p).height
     }
     fn has(&self, realm: Realm) -> bool {
         !self.realms[realm as usize].is_empty()
@@ -342,12 +393,36 @@ impl Generator {
                 < c.rift_width()
         }
     }
+    /// Whether a place in the ground or an island is open, if the top there is `top`.
+    fn opened(&self, p: [i32; 3], top: i32, column: &Column) -> bool {
+        column.opening(p[1]).is_some() || (!column.is_floor(p[1]) && self.carved(p, top))
+    }
     fn base(&self, p: [i32; 3], column: &Column) -> u16 {
         match self.layer(p[1], column) {
-            Some((_, Some(top))) if self.carved(p, top) => 0,
-            Some((id, _)) => id,
+            Some((_, Some(top))) if self.opened(p, top, column) => 0,
+            Some((id, Some(_))) => self.covered(p, id, column),
+            Some((id, None)) => id,
             None => 0,
         }
+    }
+    /// The block that covers the rock of the underworld next to a cave, or the rock.
+    fn covered(&self, p: [i32; 3], rock: u16, column: &Column) -> u16 {
+        let Some((_, deep)) = column.underworld.filter(|(roof, _)| p[1] <= *roof) else {
+            return rock;
+        };
+        let covers = |c: &&Cover| {
+            let way = if c.ceiling { -1 } else { 1 };
+            let open = |step| self.opened([p[0], p[1] + way * step, p[2]], column.height, column);
+            (1..=c.depth).any(open)
+                && noise::sample(self.seed, c.field, p.map(f64::from)) > c.threshold
+        };
+        let mut all = self.settings.biomes[deep].cover.iter();
+        all.find(covers).map_or(rock, |c| c.block)
+    }
+    /// How far from a cave rock may be covered.
+    fn cover_depth(&self) -> i32 {
+        let covers = self.settings.biomes.iter().flat_map(|b| &b.cover);
+        covers.map(|c| c.depth).max().unwrap_or(0)
     }
     /// The block before carving, and the top of the ground or island it belongs to.
     fn layer(&self, y: i32, column: &Column) -> Option<(u16, Option<i32>)> {
@@ -395,12 +470,14 @@ impl Generator {
                 return id;
             }
         }
-        let column = self.column(p[0], p[2]);
+        let nearby = Nearby::new(self, p, p);
+        let mut column = self.column(p[0], p[2]);
+        nearby.open([p[0], p[2]], &mut column);
         let id = self.base(p, &column);
         if p[1] < self.bounds().0 || p[1] > self.bounds().1 || !features::may_grow(id, p, &column) {
             return id;
         }
-        features::grow(&features::instances(self, p, p), id, p, &column)
+        features::grow(&features::instances(self, p, p, &nearby), id, p, &column)
     }
     /// The data of one chunk: a single block if the chunk certainly holds nothing else,
     /// otherwise one block for every place. See `ChunkData`.
@@ -455,12 +532,18 @@ impl Generator {
     /// What the chunks of a column share that lie from the first to the last layer.
     fn area(&self, [x, z]: [i32; 2], layers: (i32, i32)) -> Area<'_> {
         let (min, max) = (corners([x, layers.0, z]).0, corners([x, layers.1, z]).1);
+        let nearby = Nearby::new(self, min, max);
+        let mut columns: Vec<_> = (min[2]..=max[2])
+            .flat_map(|z| (min[0]..=max[0]).map(move |x| [x, z]))
+            .map(|[x, z]| ([x, z], self.column(x, z)))
+            .collect();
+        // Nothing opens the air above the ground.
+        if columns.iter().any(|(_, c)| c.height >= min[1]) {
+            nearby.open_all(&mut columns);
+        }
         Area {
-            columns: (min[2]..=max[2])
-                .flat_map(|z| (min[0]..=max[0]).map(move |x| (x, z)))
-                .map(|(x, z)| self.column(x, z))
-                .collect(),
-            features: features::instances(self, min, max),
+            columns: columns.into_iter().map(|(_, column)| column).collect(),
+            features: features::instances(self, min, max, &nearby),
             structures: structures::instances(self, min, max),
         }
     }
@@ -529,8 +612,9 @@ impl Generator {
                     }
                     let x = x * 32;
                     let z = z * 32;
-                    let c = self.column(x, z);
+                    let c = self.open_column(x, z);
                     if c.height > self.settings.sea_level + 4
+                        && c.open_top() == c.height
                         && c.height + 66 < self.bounds().1
                         && self.top_structure_block(x, z, c.height).is_none()
                     {
@@ -541,10 +625,22 @@ impl Generator {
         }
         [0, self.surface_spawn_height(0, 0), 0]
     }
+    /// A column with what rooms, passages and ramps open in it.
+    fn open_column(&self, x: i32, z: i32) -> Column {
+        let mut column = self.column(x, z);
+        let height = column.height;
+        Nearby::new(self, [x, height, z], [x, height, z]).open([x, z], &mut column);
+        column
+    }
     pub fn surface_spawn_height(&self, x: i32, z: i32) -> i32 {
-        let c = self.column(x, z);
-        let mut top = c.height.max(self.settings.sea_level);
-        for instance in features::instances(self, [x, top + 1, z], [x, top + 64, z]) {
+        let c = self.open_column(x, z);
+        let mut top = match c.open_top() {
+            // A chasm is dry, however deep it is.
+            top if top < c.height => top,
+            top => top.max(self.settings.sea_level),
+        };
+        let (min, max) = ([x, top + 1, z], [x, top + 64, z]);
+        for instance in features::instances(self, min, max, &Nearby::new(self, min, max)) {
             for y in (top + 1..=top + 64).rev() {
                 if instance.grown(0, [x, y, z], &c, 1) > 0 {
                     top = top.max(y);
@@ -569,6 +665,10 @@ impl Generator {
     /// Where structures stand within a horizontal area, for tools and tests.
     pub fn structure_anchors(&self, min: [i32; 2], max: [i32; 2]) -> Vec<[i32; 3]> {
         structures::anchors_in(self, min, max)
+    }
+    /// The planned rooms whose middle lies within a horizontal area, for tools and tests.
+    pub fn rooms(&self, min: [i32; 2], max: [i32; 2]) -> Vec<Room> {
+        caverns::rooms_in(self, min, max)
     }
 }
 fn check_keys(keys: &[[i32; 3]]) -> Result<(), &'static str> {

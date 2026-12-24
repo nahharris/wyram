@@ -4,7 +4,9 @@ Wherever a chunk is not loaded, the client draws coarse terrain. It comes in rin
 
 ## Near and far
 
-The loaded chunks form a ball around the player's eyes. With the default near radius of 11 it holds 5,575 chunks, however high the world is. When the player enters another chunk, also straight above or below, the engine sends the nearest missing chunks first and drops those outside the ball. Distant terrain covers everything above, below and around it.
+The engine loads a ball around the chunk that holds the player's eyes. At the default radius of 11 it holds 5,575 chunks unless the world ends sooner. When the player crosses a chunk border, even straight up or down, the engine requests only missing chunks in the ball, nearest first.
+
+The client keeps chunks it has already received up to two chunks beyond the current radius. A swing across a border and back needs no reload. These chunks still receive edits and take the place of distant terrain wherever they are drawn. Reducing the view distance also shrinks the area kept. At the default setting the client can hold at most 9,171 chunks within radius 13.
 
 The settings menu selects up to 4 rings, and 3 are the default. Distant terrain can't be turned off. It always reaches at least 352 blocks, so the ground stays visible from high above. A smaller near radius therefore needs more rings:
 
@@ -17,13 +19,13 @@ The settings menu selects up to 4 rings, and 3 are the default. Distant terrain 
 
 `WYRAM_DISTANT_RINGS` overrides the saved choice. The client and the engine both apply this rule (`least_rings` in `rings.rs` and `distant_terrain.ex`).
 
-Games without a native generator have no distant terrain. They load a circle of full columns instead, from the lowest to the highest chunk (`Wyram.Engine.ChunkStream`).
+Games without a native generator have no distant terrain. They load a circle of full columns from the lowest to the highest chunk. The same two-chunk margin applies to the circle.
 
 The simulation does not depend on the ball. Collision, liquids and edits ask the regions, which make a chunk when they need it. The client only predicts movement through chunks that it has, and waits for the engine otherwise.
 
 ## Data
 
-A tile is 32 by 32 cells of the full world height. Each cell holds the column of blocks in its middle as runs of equal blocks, so islands, overhangs, trees and structures survive. Trunks and structure parts thinner than a cell are widened. Caves appear only where they open the surface, with the plants of the underworld on the floors that one can see from there.
+A tile is 32 by 32 cells of the full world height. Each cell holds the column of blocks in its middle as runs of equal blocks, so islands, overhangs, trees and structures survive. Trunks and structure parts thinner than a cell are widened. Caves and [chasms](world-generation.md#rooms) appear only where they open the surface, with the plants of the underworld on the floors that one can see from there.
 
 The generator makes these runs directly (`worldgen/distant.rs`). It asks for the ground only at the few heights where it can change, and for single blocks only within the reach of plants, structures and edits. So the cost of a tile follows from what is in its columns, and not from the height of the world. New content must keep this rule:
 

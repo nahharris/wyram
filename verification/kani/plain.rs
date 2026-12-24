@@ -164,6 +164,8 @@ fn any_settings(carvers: Vec<Carver>) -> Settings {
         bands: vec![],
         features: vec![],
         structures: vec![],
+        rooms: None,
+        cover: vec![],
     };
     Settings {
         min_y: kani::any(),
@@ -267,6 +269,7 @@ fn any_column(g: &Generator) -> Column {
         underworld,
         island,
         skies: island.map(|_| any_biome()),
+        openings: vec![],
     }
 }
 
@@ -293,6 +296,7 @@ fn any_feature() -> Feature {
         height: kani::any(),
         salt: 1,
         support_depth: kani::any(),
+        hangs: kani::any(),
     };
     // As `valid_features` demands.
     kani::assume(feature.radius >= 1 && feature.radius <= 16);
@@ -640,6 +644,7 @@ fn a_feature_stays_within_its_reach() {
         underworld: kani::any(),
         island: kani::any::<bool>().then(|| (any_height(), any_height())),
         skies: kani::any(),
+        openings: vec![],
     };
     if !instance.touches(min, max) {
         kani::cover!(true, "a place beyond its reach");
