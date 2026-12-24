@@ -6,13 +6,14 @@ defmodule Wyram.Character.Query do
 
   Queries use the creature's own body where it stands before the step. Options:
 
-  - `from:` asks at another position of the feet, at most 64 blocks away.
+  - `from:` asks at another position of the feet, at most 64 blocks away. Terrain past the end of
+    the world, 1 000 000 blocks from its origin, is always missing.
   - `posture:` asks for the body in another posture, which `creature.body.postures` must have.
 
   Make queries with the functions here and don't look inside them. Later versions add functions for
   other kinds of questions, each with its own kind of answer.
   """
-  alias Wyram.Character.{Contact, Plain, State, Turn}
+  alias Wyram.Character.{Contact, State, Turn}
 
   @enforce_keys [:kind, :args]
   defstruct [:kind, :args]
@@ -76,12 +77,12 @@ defmodule Wyram.Character.Query do
 
   # A new kind of question gets a clause here, and its own terrain call and answer in answer/2.
   defp valid?(
-         %__MODULE__{kind: :sweep, args: {{x, y, z} = from, by, radius, height}} = query,
+         %__MODULE__{kind: :sweep, args: {{x, y, z}, by, radius, height}} = query,
          {a, b, c}
        )
        when map_size(query) == 3 and is_near(x, a) and is_near(y, b) and is_near(z, c) and
               is_size(radius, 2) and is_size(height, 8),
-       do: Plain.vector?(from) and step?(by)
+       do: step?(by)
 
   defp valid?(_, _), do: false
 

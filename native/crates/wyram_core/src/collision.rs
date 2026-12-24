@@ -1,6 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
 const EPSILON: f64 = 1e-9;
+/// The world ends this far from its origin on every axis.
+const LIMIT: f64 = 1_000_000.0;
 
 pub struct PackedWorld<'a> {
     chunks: HashMap<[i32; 3], &'a [u8]>,
@@ -46,6 +48,7 @@ impl<'a> PackedWorld<'a> {
     }
 
     /// Query packed voxels only: this does not select gameplay actions or advance time.
+    /// The end of the world blocks like a wall, and terrain past it is unavailable.
     pub fn sweep(
         &self,
         position: [f64; 3],
@@ -53,9 +56,7 @@ impl<'a> PackedWorld<'a> {
         radius: f64,
         height: f64,
     ) -> Result<Sweep, &'static str> {
-        if !position
-            .iter()
-            .all(|v| v.is_finite() && v.abs() <= 1_000_000.0)
+        if !position.iter().all(|v| v.is_finite())
             || !delta.iter().all(|v| v.is_finite() && v.abs() <= 8.0)
             || !radius.is_finite()
             || !(0.1..=2.0).contains(&radius)
@@ -69,14 +70,19 @@ impl<'a> PackedWorld<'a> {
         let mut result = Sweep {
             position,
             blocked: [false; 3],
-            unavailable: false,
+            unavailable: position.iter().any(|v| v.abs() > LIMIT),
         };
+        if result.unavailable {
+            return Ok(result);
+        }
+        let reach: [f64; 3] =
+            std::array::from_fn(|i| delta[i].clamp(-LIMIT - position[i], LIMIT - position[i]));
         let mut cells = Vec::new();
         let start: [i32; 3] = std::array::from_fn(|i| {
-            (position[i].min(position[i] + delta[i]) + lower[i] + EPSILON).floor() as i32
+            (position[i].min(position[i] + reach[i]) + lower[i] + EPSILON).floor() as i32
         });
         let end: [i32; 3] = std::array::from_fn(|i| {
-            (position[i].max(position[i] + delta[i]) + upper[i] - EPSILON).floor() as i32
+            (position[i].max(position[i] + reach[i]) + upper[i] - EPSILON).floor() as i32
         });
         let count: i64 = (0..3).map(|i| i64::from(end[i] - start[i] + 1)).product();
         if count > 4096 {
@@ -109,7 +115,7 @@ impl<'a> PackedWorld<'a> {
             return Ok(result);
         }
         for axis in [0, 2, 1] {
-            let mut allowed = delta[axis];
+            let mut allowed = reach[axis];
             for cell in &cells {
                 if !(0..3)
                     .filter(|i| *i != axis)

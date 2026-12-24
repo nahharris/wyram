@@ -55,6 +55,23 @@ fn missing_chunks_are_unavailable_and_never_treated_as_air() {
 }
 
 #[test]
+fn the_end_of_the_world_blocks_and_past_it_is_unavailable() {
+    let air = vec![0; crate::BYTE_COUNT];
+    let keys = [[62_499, 0, 0], [62_500, 0, 0]];
+    let world = PackedWorld::new(keys.iter().map(|key| (*key, air.as_slice()))).unwrap();
+    let sweep = |x, by| world.sweep([x, 2.0, 0.5], [by, 0.0, 0.0], 0.28, 1.8).unwrap();
+
+    let stopped = sweep(999_999.9, 8.0);
+    assert_eq!(stopped.position, [1_000_000.0, 2.0, 0.5]);
+    assert_eq!(stopped.blocked, [true, false, false]);
+    assert_eq!(sweep(1_000_000.0, -1.0).position[0], 999_999.0);
+
+    let past = sweep(1_000_000.5, -1.0);
+    assert!(past.unavailable);
+    assert_eq!(past.position[0], 1_000_000.5);
+}
+
+#[test]
 fn all_body_cells_and_negative_coordinates_are_checked() {
     let mut data = chunks();
     let chunk = data

@@ -13,11 +13,13 @@ defmodule Wyram.Character.Step do
   @batch 256
   # How often abilities can correct where one step ends.
   @corrections 2
+  # The world ends this far from its origin on every axis. Terrain blocks there like a wall.
+  @limit 1.0e6
 
   # Creatures that still have a flat profile share the batches, but choose their moves in `Actions`.
   def advance(entries, terrain) do
     collision = &sweep(&1, terrain)
-    {profiled, able} = Enum.split_with(entries, &profiled?/1)
+    {profiled, able} = entries |> Enum.map(&inside/1) |> Enum.split_with(&profiled?/1)
 
     with {:ok, able} <- update(able, collision),
          {:ok, entries} <- postures(requests(profiled) ++ able, collision),
@@ -39,6 +41,16 @@ defmodule Wyram.Character.Step do
   end
 
   defp profiled?({_, body, _}), do: body.profile != nil
+
+  # Brings back a creature that is past the end of the world, where it could never move again.
+  defp inside({_, %{position: {x, y, z}}, _} = entry)
+       when abs(x) <= @limit and abs(y) <= @limit and abs(z) <= @limit,
+       do: entry
+
+  defp inside({id, %{position: {x, y, z}} = creature, input}),
+    do: {id, %{creature | position: {inside(x), inside(y), inside(z)}}, input}
+
+  defp inside(value), do: value |> max(-@limit) |> min(@limit)
 
   defp sweep([], _terrain), do: {:ok, []}
 
