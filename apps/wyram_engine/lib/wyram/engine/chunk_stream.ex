@@ -58,4 +58,9 @@ defmodule Wyram.Engine.ChunkStream do
 
   defp loaded?(:ball, {x, y, z}, radius), do: x * x + y * y + z * z <= radius * radius
   defp loaded?(:columns, {x, _, z}, radius), do: x * x + z * z <= radius * radius
+
+  @doc "Keep a sent chunk through a swing of up to two chunks, without loading the margin."
+  @spec keep?(shape(), key(), key(), pos_integer()) :: boolean()
+  def keep?(shape, {x, y, z}, {cx, cy, cz}, radius),
+    do: loaded?(shape, {x - cx, y - cy, z - cz}, radius + 2)
 end

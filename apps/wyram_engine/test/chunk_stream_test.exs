@@ -1,6 +1,72 @@
 defmodule Wyram.Engine.ChunkStreamTest do
   use ExUnit.Case, async: true
-  alias Wyram.Engine.ChunkStream
+  alias Wyram.Engine.{ChunkLoader, ChunkStream, ClientPort, DistantTerrain}
+
+  test "crossing one or two borders and coming back never requests a sent chunk twice" do
+    for shape <- [:ball, :columns], axis <- 0..2 do
+      start = {0, 0, 0}
+      initial = visit(client(shape), start, 2)
+      assert initial.loader.pending == ChunkStream.keys(start, initial.bounds, 2, shape)
+      initial = deliver(initial)
+
+      away =
+        Enum.reduce([1, 2], initial, fn step, state ->
+          center = put_elem(start, axis, step)
+          next = visit(state, center, 2)
+          assert next.sent == state.sent
+
+          assert next.loader.pending ==
+                   ChunkStream.keys(center, state.bounds, 2, shape) -- MapSet.to_list(state.sent)
+
+          deliver(next)
+        end)
+
+      edge = put_elem(start, axis, -2)
+      edited = publish(away, edge, 1)
+      assert edited.loader.revisions[edge] == 1
+      back = visit(edited, start, 2)
+      assert back.loader.pending == []
+      assert back.loader.revisions[edge] == 1
+
+      far = visit(back, {12, 0, 0}, 2)
+      assert MapSet.size(far.sent) == 0
+      assert far.loader.revisions == %{}
+      assert visit(far, start, 2).loader.pending == initial.loader.pending
+    end
+  end
+
+  # Drive the view packet without a native window. Deliver every requested key as
+  # a publication before the next view, just as an edit can beat a snapshot.
+  defp client(shape) do
+    %{
+      port: make_ref(),
+      bounds: {-64, 79},
+      center: nil,
+      shape: shape,
+      view_radius: 2,
+      loader: ChunkLoader.new(),
+      sent: MapSet.new(),
+      forget_protocol: 1,
+      stream_ref: nil,
+      distant: DistantTerrain.new(2, 0)
+    }
+  end
+
+  defp visit(state, center, radius) do
+    packet = Jason.encode!(%{type: "view", near: radius, rings: 0})
+
+    {:noreply, next} =
+      ClientPort.handle_info({state.port, {:data, packet}}, %{state | center: center})
+
+    next
+  end
+
+  defp deliver(state), do: Enum.reduce(state.loader.pending, state, &publish(&2, &1, 0))
+
+  defp publish(state, key, revision) do
+    {:noreply, next} = ClientPort.handle_cast({:publish_chunk, key, revision, <<0, 0>>}, state)
+    next
+  end
 
   test "unloads are bounded batches for capable clients and preserve legacy messages" do
     keys = for y <- -12..19, do: {11, y, 0}

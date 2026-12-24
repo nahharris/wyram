@@ -4,6 +4,9 @@ use super::*;
 /// Columns of distant tiles.
 #[path = "src/columns.rs"]
 mod columns;
+/// Heights of the ground, as the client keeps them.
+#[path = "src/heights.rs"]
+mod heights;
 /// Near chunks and rings of the client.
 #[path = "src/near.rs"]
 mod near;
