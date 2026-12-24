@@ -28,22 +28,21 @@ defmodule Wyram.Character.Settings do
     end
   end
 
-  @spec check(struct(), [{atom(), {term(), rule()}}]) :: :ok | {:error, String.t()}
-  def check(%module{} = settings, rules) do
-    names = [:__struct__ | Keyword.keys(rules)]
+  @doc "Check settings against their rules. `others` are fields that the caller checks."
+  @spec check(struct(), [{atom(), {term(), rule()}}], [atom()]) :: :ok | {:error, String.t()}
+  def check(%module{} = settings, rules, others \\ []) do
+    names = [:__struct__ | Keyword.keys(rules)] ++ others
 
     if Enum.sort(Map.keys(settings)) == Enum.sort(names) do
-      Enum.find_value(rules, :ok, fn {name, {_default, rule}} ->
-        value = Map.fetch!(settings, name)
-
-        if not valid?(value, rule),
-          do:
-            {:error,
-             "#{inspect(module)}: #{name} must be #{describe(rule)}, got #{inspect(value)}"}
-      end)
+      Enum.find_value(rules, :ok, &broken(module, Map.fetch!(settings, elem(&1, 0)), &1))
     else
       {:error, "#{inspect(module)}: its settings don't match this version of the module"}
     end
+  end
+
+  defp broken(module, value, {name, {_default, rule}}) do
+    if not valid?(value, rule),
+      do: {:error, "#{inspect(module)}: #{name} must be #{describe(rule)}, got #{inspect(value)}"}
   end
 
   defp valid?(value, {:number, min, max}),

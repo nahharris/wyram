@@ -315,6 +315,9 @@ defmodule Wyram.Engine.CharacterAbilityTest do
 
       assert_in_delta elapsed, 0.02, 1.0e-9
 
+      # Nothing sets a mode here once the dash is over.
+      assert advance(creature([%Dash{}]), input, ground(), 20).mode == :walk
+
       last = List.last(steps)
       assert last.mode == :walk
       assert elem(last.velocity, 2) < 0

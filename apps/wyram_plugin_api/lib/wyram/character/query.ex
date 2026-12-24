@@ -6,7 +6,7 @@ defmodule Wyram.Character.Query do
   Queries use the creature's own body where it stands now. Options:
 
   - `from:` asks at another position of the feet, at most 64 blocks away.
-  - `posture:` asks for the body in another posture.
+  - `posture:` asks for the body in another posture, which `creature.body.postures` must have.
   """
   alias Wyram.Character.{Contact, Turn}
 
@@ -53,17 +53,20 @@ defmodule Wyram.Character.Query do
 
   def valid?(_, _), do: false
 
-  defp valid_query?(%__MODULE__{kind: :sweep, from: {_, _, _}, by: {_, _, _}} = query, at) do
-    [Tuple.to_list(query.from), Tuple.to_list(query.by), Tuple.to_list(at)]
-    |> Enum.zip()
-    |> Enum.all?(fn {from, by, at} ->
-      is_number(from) and is_number(by) and abs(by) <= 8 and abs(from - at) <= @reach and
-        abs(from) <= 1_000_000
-    end) and is_number(query.radius) and query.radius >= 0.1 and query.radius <= 2 and
-      is_number(query.height) and query.height >= 0.1 and query.height <= 8
-  end
+  defp valid_query?(%__MODULE__{kind: :sweep} = query, at),
+    do:
+      vector?(query.from, &(abs(&1) <= 1_000_000)) and vector?(query.by, &(abs(&1) <= 8)) and
+        near?(query.from, at) and within?(query.radius, 0.1, 2) and within?(query.height, 0.1, 8)
 
   defp valid_query?(_, _), do: false
+
+  defp vector?({x, y, z}, allowed), do: Enum.all?([x, y, z], &(is_number(&1) and allowed.(&1)))
+  defp vector?(_, _), do: false
+
+  defp near?({x, y, z}, {a, b, c}),
+    do: Enum.all?([x - a, y - b, z - c], &(abs(&1) <= @reach))
+
+  defp within?(value, min, max), do: is_number(value) and value >= min and value <= max
 
   @doc false
   # Answers every query, in order, with as few terrain calls as possible. A new kind of query

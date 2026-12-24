@@ -77,7 +77,7 @@ defmodule Wyram.Character.Runner do
         transition: transition,
         transition_time: time,
         last_posture: creature.posture,
-        mode: motion.mode || creature.mode,
+        mode: motion.mode || :walk,
         yaw: input.yaw,
         pitch: input.pitch,
         input_sequence: input.sequence

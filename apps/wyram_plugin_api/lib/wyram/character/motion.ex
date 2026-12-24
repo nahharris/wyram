@@ -6,7 +6,8 @@ defmodule Wyram.Character.Motion do
   - `gravity` starts as the body's gravity. Set 0.0 to follow `velocity` exactly, or a negative
     value to float up.
   - `pace` is nil, or a speed limit that an earlier ability gives to ordinary movement.
-  - `mode` names the kind of movement for presentation, such as `:run`.
+  - `mode` names the kind of movement for presentation, such as `:run`. It is `:walk` when no
+    ability sets it.
   - `cue` is nil, or a short transition to show, as `{name, seconds}`.
   """
   alias Wyram.Character.{Action, Body}

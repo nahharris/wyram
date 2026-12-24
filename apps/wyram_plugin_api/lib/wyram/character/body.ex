@@ -44,9 +44,9 @@ defmodule Wyram.Character.Body do
   end
 
   @spec validate(term()) :: :ok | {:error, String.t()}
-  def validate(%__MODULE__{postures: postures} = body) do
-    with :ok <- Settings.check(body, @rules ++ [postures: {nil, {:one_of, [postures]}}]),
-         {:error, message} <- check_postures(postures),
+  def validate(%__MODULE__{} = body) do
+    with :ok <- Settings.check(body, @rules, [:postures]),
+         {:error, message} <- check_postures(body.postures),
          do: {:error, "#{inspect(__MODULE__)}: #{message}"}
   end
 

@@ -1,7 +1,7 @@
 defmodule Wyram.Plugin.ContentCompiler do
   @moduledoc false
-  alias Wyram.Block.Ref
   alias Wyram.Ability
+  alias Wyram.Block.Ref
   alias Wyram.Character.{Body, Definition, Model, Profile}
   alias Wyram.Plugin.{Content, Diagnostic}
   alias Wyram.Plugin.DSL.StructLiteral
