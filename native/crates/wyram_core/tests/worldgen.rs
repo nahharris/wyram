@@ -161,7 +161,7 @@ fn default_spawn_finds_dry_land_above_sea_level() {
 #[test]
 fn extreme_island_coordinates_are_rejected_without_arithmetic_overflow() {
     let mut s = Settings::default();
-    s.islands.as_mut().unwrap().base_y = i32::MIN;
+    s.islands.as_mut().unwrap().layers = vec![[i32::MIN, i32::MAX]];
     assert!(Generator::new(0, s).is_err());
 }
 
@@ -370,7 +370,10 @@ fn of_height(min_y: i32, height: i32) -> Settings {
         min_y,
         height,
         sea_level: if fits(8) && fits(-8) { 0 } else { min_y + 32 },
-        islands: usual.islands.clone().filter(|i| fits(i.base_y + i.relief)),
+        islands: usual
+            .islands
+            .clone()
+            .filter(|i| i.layers.iter().all(|l| fits(l[1]))),
         ..usual
     }
 }

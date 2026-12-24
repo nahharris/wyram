@@ -14,6 +14,23 @@ pub const DEEP_ROCK: u16 = 23;
 pub const DEEP_OTHER_ROCK: u16 = 24;
 pub const KELP: u16 = 25;
 pub const CRYSTAL: u16 = 26;
+pub const FALL: u16 = 27;
+pub const MIST: u16 = 28;
+
+/// Water that falls from every brook of the islands.
+pub fn waterfall() -> Feature {
+    Feature {
+        kind: 3,
+        block: FALL,
+        accent: MIST,
+        spacing: 64,
+        density: 1.0,
+        radius: 10,
+        height: 40,
+        salt: 401,
+        support_depth: 0,
+    }
+}
 
 /// `stream` keeps features of the same kind apart.
 fn feature(kind: u8, stream: u64, support_depth: i32) -> Feature {
@@ -82,7 +99,7 @@ pub fn low() -> Settings {
             ..usual.realms
         },
         islands: usual.islands.clone().map(|islands| Islands {
-            base_y: 224,
+            layers: vec![[184, 256]],
             ..islands
         }),
         ..usual
@@ -177,7 +194,7 @@ pub fn worlds() -> Vec<(&'static str, Settings)> {
             "low islands and plants",
             Settings {
                 islands: Some(Islands {
-                    base_y: 120,
+                    layers: vec![[30, 152]],
                     thickness: 90,
                     ..islands.clone()
                 }),
@@ -186,7 +203,7 @@ pub fn worlds() -> Vec<(&'static str, Settings)> {
                         b.features = vec![feature(0, 0, 24), feature(2, 0, 0)];
                     }),
                     Realm::Skies,
-                    |b| b.features = vec![feature(1, 1, 24)],
+                    |b| b.features = vec![feature(1, 1, 24), waterfall()],
                 )
             },
         ),
@@ -211,7 +228,7 @@ pub fn worlds() -> Vec<(&'static str, Settings)> {
             Settings {
                 carvers: vec![carver(1, 0.6, 0), carver(0, 0.62, 0)],
                 islands: Some(Islands {
-                    base_y: 40,
+                    layers: vec![[0, 72]],
                     ..islands
                 }),
                 ..usual.clone()

@@ -2,6 +2,7 @@
 mod distant;
 mod edits;
 mod features;
+mod islands;
 mod layers;
 mod noise;
 mod plain;
@@ -14,8 +15,10 @@ mod runs;
 mod settings;
 mod structures;
 mod terrain;
+mod waterfalls;
 use crate::{BYTE_COUNT, CHUNK_SIDE, SINGLE_BYTE_COUNT};
 pub use distant::{TILE_CELLS, TileColumns};
+pub use islands::{Brook, Isle};
 pub use layers::{Ground, Layers, solid_below};
 pub use realms::Realms;
 pub use runs::{Run, Runs, change, cover, thicken};

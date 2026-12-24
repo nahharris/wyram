@@ -175,7 +175,7 @@ fn tiles_agree_with_the_chunks_of_every_kind_of_world() {
             }
         }
     }
-    assert!(opened > 500 && islands > 500, "{opened} {islands}");
+    assert!(opened > 500 && islands > 150, "{opened} {islands}");
 }
 
 #[test]

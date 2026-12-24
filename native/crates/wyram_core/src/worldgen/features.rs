@@ -1,9 +1,11 @@
-use super::{Column, Feature, Generator, Realm, noise};
+use super::{Column, Feature, Generator, Realm, noise, waterfalls};
 pub struct Instance<'a> {
     pub anchor: [i32; 3],
     pub feature: &'a Feature,
     pub realm: Realm,
     pub sea_level: i32,
+    /// The brook that a waterfall belongs to.
+    pub water: Option<waterfalls::Water>,
 }
 /// Whether any feature may take the place of a block: they fill air, and those of the
 /// ocean also its water.
@@ -58,6 +60,15 @@ impl Instance<'_> {
     /// crown always shows its trunk, even if the trunk lies between two samples.
     pub fn sampled_block(&self, p: [i32; 3], column: &Column, cell: i32) -> u16 {
         let [x, y, z] = std::array::from_fn(|i| p[i] - self.anchor[i]);
+        if let Some(water) = &self.water {
+            let f = self.feature;
+            let near = y >= 0 && y < f.height && x.abs() <= f.radius && z.abs() <= f.radius;
+            return if near {
+                water.block(f, p, column, cell)
+            } else {
+                0
+            };
+        }
         let base = self.shape([x, 0, z], cell);
         if base > 0 && self.feature.support_depth > 0 {
             let ground = match self.realm {
@@ -126,6 +137,10 @@ pub fn instances_where(
             continue;
         }
         for f in b.features.iter().filter(|f| f.density > 0.0) {
+            if f.kind == waterfalls::KIND {
+                waterfalls::instances(g, biome, f, min, max, &mut out);
+                continue;
+            }
             let s = f.spacing;
             for gz in (min[2] - f.radius).div_euclid(s)..=(max[2] + f.radius).div_euclid(s) {
                 for gx in (min[0] - f.radius).div_euclid(s)..=(max[0] + f.radius).div_euclid(s) {
@@ -148,6 +163,7 @@ pub fn instances_where(
                                 feature: f,
                                 realm: b.realm,
                                 sea_level: g.settings.sea_level,
+                                water: None,
                             });
                         }
                     };
