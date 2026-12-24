@@ -33,6 +33,8 @@ defmodule Wyram.WorldGen.Biome do
             weather: %Weather{},
             air: %Air{}
 
+  @type t :: %__MODULE__{}
+
   def axes, do: @axes
 
   def new!(attrs) do

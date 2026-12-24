@@ -47,7 +47,7 @@ defmodule Wyram.WorldGen.Config do
   def validate(value), do: Schema.result(problem(value) == nil)
 
   @doc "The biomes of one realm."
-  @spec biomes(t(), Realms.name()) :: [%Biome{}]
+  @spec biomes(t(), Realms.name()) :: [Biome.t()]
   def biomes(value, realm), do: Enum.filter(value.biomes, &(&1.realm == realm))
 
   @doc "The height that the lowest islands reach, or nil in a world without any."
