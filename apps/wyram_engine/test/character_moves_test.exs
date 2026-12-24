@@ -93,20 +93,46 @@ defmodule Wyram.Engine.CharacterMovesTest do
     assert run(creature([%Walk{}]), roll, ground(), 1).action == nil
   end
 
-  test "rolls and slides stop at a ledge without another ability that guards it" do
+  test "a roll stops at a ledge without another ability that guards it" do
     ledge = terrain(fn {x, y, _} -> y < 0 and x < 3 end)
     rolling = %{Input.idle() | right: 1.0, rolling: true}
     rolled = run(creature([%Roll{}, %Walk{}]), rolling, ledge, 1)
     rolled = run(rolled, Input.idle(), ledge, 30)
     assert %{grounded: true, action: nil} = rolled
     assert elem(rolled.position, 0) > 3.0 and elem(rolled.position, 0) < 3.28
+  end
 
+  test "a slide flies off a ledge with its speed, and goes on where it lands" do
+    # A step down of two blocks at x = 3.
+    ledge = terrain(fn {x, y, _} -> y < -2 or (y < 0 and x < 3) end)
     run = %{Input.idle() | right: 1.0, running: true}
-    fast = run(creature([%Walk{}, %Slide{}], {-4.5, 0.0, 0.5}), run, ledge, 40)
-    slid = trace(fast, %{run | sneaking: true}, ledge, 40)
-    stopped = Enum.find(slid, &(&1.action == nil))
-    assert stopped.grounded
-    assert elem(stopped.position, 0) > 3.0 and elem(stopped.position, 0) < 3.28
+    slide = %{run | sneaking: true}
+
+    # Sneaking guards ledges, but not against a slide.
+    abilities = [%Jump{}, %Sneak{}, %Walk{}, %Slide{}]
+    fast = run(creature(abilities, {-4.5, 0.0, 0.5}), run, ledge, 40)
+    steps = trace(fast, slide, ledge, 60)
+    {sliding, rest} = Enum.split_while(steps, & &1.grounded)
+    {flying, landed} = Enum.split_while(rest, &(not &1.grounded))
+    assert Enum.all?(sliding, &(&1.action.kind == :slide))
+    assert Enum.all?(flying, &(&1.action == nil))
+    {left, _, _} = List.last(sliding).velocity
+    assert_in_delta elem(List.last(flying).velocity, 0), left, 0.2
+    assert [_, %{action: %{kind: :slide}, velocity: {speed, _, _}} | _] = landed
+    assert speed > left - 0.6
+    assert elem(hd(landed).position, 1) == -2.0
+
+    # A press just after the edge still jumps, with that speed.
+    jumped = run(Enum.at(flying, 1), %{slide | jump: true}, ledge, 1)
+    assert %{velocity: {kept, up, _}} = jumped
+    assert up > 5.0 and kept > left - 0.3
+    late = run(Enum.at(flying, 7), %{slide | jump: true}, ledge, 1)
+    assert elem(late.velocity, 1) < 0
+
+    # Without enough speed there is no slide, and sneaking still guards the edge.
+    slow = trace(creature(abilities), %{slide | running: false}, ledge, 150)
+    assert %{grounded: true, position: {x, +0.0, _}} = List.last(slow)
+    assert x < 3.28
   end
 
   test "sliding down a wall limits the fall only for a creature with that ability" do
