@@ -4,7 +4,7 @@ This document describes implemented generation contracts. The [world vision](gam
 
 Wyram uses sea level **Y=0** in a **2,048-block** world: **-1,024 through 1,023**, inclusive. Chunk coordinates span **-64 through 63** vertically. The bounds and the sea level belong to the selected game plugin, rather than the renderer. Rock with caves reaches down to Y=-1,016.
 
-A plugin chooses its own `min_y` and `height`. The height is a multiple of 16 from 64 to 2,048, and the world lies between -4,096 and 4,095. The shape of the land, its climate and its biomes follow from the sea level and don't change with the height of the world. Blocks can be placed and dug from the lowest layer to the highest one. Wyram has two surface biomes, woodland and red desert. Other [realms](#realms) choose their own biomes. Its skies are the [high meadows](#islands).
+A plugin chooses its own `min_y` and `height`. The height is a multiple of 16 from 64 to 2,048, and the world lies between -4,096 and 4,095. The shape of the land, its climate and its biomes follow from the sea level and don't change with the height of the world. Blocks can be placed and dug from the lowest layer to the highest one. Wyram has two surface biomes, woodland and red desert. Its underworld is the [crystal dark](#rooms) and its skies are the [high meadows](#islands). The ocean, another of the [realms](#realms), has one plain biome.
 
 ## Pipeline and ownership
 
@@ -13,9 +13,9 @@ A plugin chooses its own `min_y` and `height`. The height is a multiple of 16 fr
 3. Combine continental elevation and ridged uplift with erosion-weighted plains, narrow valley cuts, buildable shelves and finer local relief into ground height; altitude cools temperature and the coast affects humidity.
 4. Fix the coast, the depth of the sea and the roof of the underworld. No biome changes them.
 5. For each realm on its own, compute normalized weights of its biomes from the climate and pick one biome per column, shifted by smooth noise so that each biome forms connected areas. The surface and the ocean use six dimensions: temperature, humidity, continentalness, erosion, elevation and tectonics. Elevation counts from the sea: 0 is 192 blocks below it, 0.375 is the sea level, and 1 is 320 blocks above. The underworld and the skies have a temperature and a humidity of their own. Blend elevation offsets continuously. Add disconnected floating islands in the skies.
-6. Apply bounded cave or rift carvers, preserving the bottom layer and each carver's surface buffer.
-7. Fill the underworld with the rock of its biome, apply the surface/soil/rock layers of the ground and the islands, and fill the sea with the liquid source block of the ocean biome.
-8. Place seeded features on dry land, on the sea floor, on the floor of caves in the underworld and on islands.
+6. Open the [rooms](#rooms) of the underworld and the ways between them and down to them. Then apply bounded cave or rift carvers, preserving the bottom layer and each carver's surface buffer.
+7. Fill the underworld with the rock of its biome and put [cover](#cover) beside its caves, apply the surface/soil/rock layers of the ground and the islands, and fill the sea with the liquid source block of the ocean biome.
+8. Place seeded features on dry land, on the sea floor, on the floors and ceilings of caves in the underworld and on islands.
 9. Place seeded structures, which replace terrain, water and features. Dense voxel loops and packed writes stay native.
 
 Elixir owns the validated public contracts, block identity resolution, world seed, save compatibility and region ownership. A single immutable native resource is shared by region actors. No callback runs per block, and no process is created per feature or voxel. Region generation and renderer transport run in bounded batches.
@@ -123,7 +123,8 @@ The realm decides which fields a biome needs:
 | `climate` | all axes | all axes | temperature, humidity | temperature, humidity |
 | `elevation_offset` | yes | yes | no | no |
 | `mesas`, `bands` | optional | no | no | no |
-| `features` stand | on dry land | on the sea floor, in the water | on the floor of caves | on islands |
+| `features` stand | on dry land | on the sea floor, in the water | on the floor of caves, or hang from the ceiling | on islands |
+| `rooms`, `cover` | no | no | yes | no |
 | `structures` stand | on dry land | on the sea floor | at any depth, inside the rock | on islands |
 
 A field that is missing or means nothing in the realm fails the build. So does a biome in no realm or in an unknown one: `invalid biome Elixir.MyGame.Biomes.Wilderness: unknown realm :sky; expected one of :surface, :ocean, :underworld, :skies`. Each realm can have 32 biomes with 64 features in total.
@@ -134,9 +135,53 @@ A field that is missing or means nothing in the realm fails the build. So does a
 
 `terrain: Wyram.WorldGen.Terrain.new!(%{...})` tunes the balance between buildable land and rugged detail. `roughness` (0..32, default 12) controls finer relief; `valley_depth` (0..64, default 20) cuts narrow erosion channels. `plains_strength` (0..1, default 0.8) suppresses channels and fine roughness in high-erosion regions. `shelf_height` (2..16, default 8) and `shelf_strength` (0..1, default 0.65) form broad, smoothly connected shelves. The detail field sets local scales, while erosion controls where rugged or gentler terrain occurs. Setting roughness, valley depth and shelf strength to zero restores the broad terrain profile. These are procedural shape controls, not physical erosion simulation.
 
-Each field has scale in blocks, octave count and a salt. Ten required field names are checked, so misspellings fail during plugin compilation. Four of them are `underworld_temperature`, `underworld_humidity`, `skies_temperature` and `skies_humidity`. Carvers have their own fields, thresholds, vertical limits and surface buffers. The limits may lie beyond the world, so the default caves fit into a world of any height. The lowest layer is never opened. [Islands](#islands) have settings of their own; `islands: nil` disables them. Empty `carvers` disables carving. Biomes can add an elevation offset between -64 and 64 blocks.
+Each field has scale in blocks, octave count and a salt. Ten required field names are checked, so misspellings fail during plugin compilation. Four of them are `underworld_temperature`, `underworld_humidity`, `skies_temperature` and `skies_humidity`. Carvers have their own fields, thresholds, vertical limits and surface buffers. The limits may lie beyond the world, so the default caves fit into a world of any height. The lowest layer is never opened, and neither are the three blocks below the floor of a [room](#rooms) or a way. `caverns` is the grid of the rooms. [Islands](#islands) have settings of their own; `islands: nil` disables them. Empty `carvers` disables carving. Biomes can add an elevation offset between -64 and 64 blocks.
 
-Feature kinds are trees, boulders, crystal spires, cacti and [waterfalls](#islands). Use `:cactus` for a stem half to all of its configured height, with the accent at its tips. Stems at least five blocks high can turn arms up at the given radius when it is at least two. Coarse cells leave out the arms. Their block and accent materials remain logical plugin references. Placement has spacing, density, size and salt, and the realm of the biome decides where they stand. Radius is bounded to 16 blocks and height to 64. Each grid anchor evaluates in global coordinates; adjacent chunks recompute all anchors whose footprints touch them. This supports large trees crossing chunk and region boundaries without depending on generation order. Biomes sort by realm and ID, features sort by salt, and overlaps use that stable priority. A salt must be unique within its biome. Features fill empty cells and do not overwrite terrain. Those of the ocean also take the place of its water, but end at its surface. Those of the underworld end at its roof, stand on any floor with air above it and have no `support_depth`. `support_depth` defaults to **0**, which preserves gaps and overhangs (for fallen logs and other intentionally suspended features). A positive value up to 64 extends only the base footprint downward with the feature's block material: tree trunks, rock bases or crystal bases, never canopies. Supports stop at the local terrain or island surface, preserving caves below it. Unsupported footprint columns beyond the configured depth, or beyond an island edge, are trimmed rather than left floating. The expanded vertical footprint participates in chunk overlap, so support fill is independent of chunk generation order. Wyram opts its living trees and boulders into support fill.
+Feature kinds are `:tree`, `:boulder`, `:crystal` for a single spire, `:cactus`, `:cluster` for slender shards that lean out from one place, and `:waterfall` for the water of [islands](#islands). A `:cactus` is a stem half to all of its configured height, with the accent at its tips. Stems at least five blocks high can turn arms up at the given radius when it is at least two. Coarse cells leave out the arms. Their block and accent materials remain logical plugin references. Placement has spacing, density, size and salt, and the realm of the biome decides where they stand. Radius is bounded to 16 blocks and height to 64. Each grid anchor evaluates in global coordinates; adjacent chunks recompute all anchors whose footprints touch them. This supports large trees crossing chunk and region boundaries without depending on generation order. Biomes sort by realm and ID, features sort by salt, and overlaps use that stable priority. A salt must be unique within its biome. Features fill empty cells and do not overwrite terrain. Those of the ocean also take the place of its water, but end at its surface. Those of the underworld end at its roof, stand on any floor with air above it and have no `support_depth`. With `hangs: true` they hang from the ceiling instead, upside down. This works only in the underworld. `support_depth` defaults to **0**, which preserves gaps and overhangs (for fallen logs and other intentionally suspended features). A positive value up to 64 extends only the base footprint downward with the feature's block material: tree trunks, rock bases or crystal bases, never canopies. Supports stop at the local terrain or island surface, preserving caves below it. Unsupported footprint columns beyond the configured depth, or beyond an island edge, are trimmed rather than left floating. The expanded vertical footprint participates in chunk overlap, so support fill is independent of chunk generation order. Wyram opts its living trees and boulders into support fill.
+
+### Rooms
+
+A biome of the underworld can have caves that one walks through: rooms, passages and ramps between them, and ways down from the ground. Unlike the caves of carvers, they are planned, so every floor can be walked and every room has the size it should have.
+
+```elixir
+rooms: %Wyram.WorldGen.Rooms{
+  density: 0.75, radius: {18, 48}, height: {16, 60},
+  passages: 0.55, ramps: 0.4, entrances: 0.35
+}
+```
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `density` | 0.7 | chance that a cell of the grid holds a room on a level |
+| `radius` | `{16, 48}` | the least and the most, in blocks |
+| `height` | `{14, 60}` | the least and the most, in blocks |
+| `passages` | 0.5 | chance that two rooms beside each other in a group are joined |
+| `ramps` | 0.4 | chance that a ramp leads up to the room above |
+| `entrances` | 0.3 | chance that a chasm leads down to the uppermost room of a cell |
+
+All rooms lie on one grid, `caverns: %Wyram.WorldGen.Caverns{}` in the world generation settings. A cell is `spacing` (192) blocks wide, and a level is `level` (100) blocks high. The biome in the middle of a cell decides about it. The build fails if a biome wants larger rooms than the grid has space for: a radius of 48 and a height of 60 with the default grid.
+
+- **Not one maze.** Two by two cells form a group. Passages and ramps join only rooms of the same group, so there is always rock between two groups. `closed` (0.35) is the chance that nothing joins two levels of a group. Whoever wants to go on has to dig, or finds another way down.
+- **The way down.** A chasm winds down around its room. It is open to the sky for the first 30 to 70 blocks and goes on as a cave. Some are wide bowls and some narrow clefts. It rises half a block per block, so nobody has to jump or dig. Ground less than three blocks above the sea is never opened, so no water stands over a hole. Where no dry land lies above a room, it has no way down.
+- **What stays closed.** Rooms, passages and ramps end at the roof of the underworld. A way below the sea or a valley keeps eight blocks of rock above it. The lowest layer is never opened.
+- Players never start above a chasm, and no tree stands over one. No chasm opens below a [structure](#structures).
+- Each part opens at most one stretch of a column. The cost therefore follows from the number of columns and not of blocks, and a chunk that no part touches stays [plain](#plain-chunks).
+
+`Wyram.Engine.Native.cave_rooms/3` lists the rooms in an area and where their ways down begin, for testing content. In Wyram, `carvers` only make small caves above Y=-96. The rooms take their place below.
+
+### Cover
+
+`cover` puts another block in the place of the rock where it touches a cave, for example moss on the floor or crystals in the ceiling. A biome of the underworld can have four, and the first one that fits a place wins.
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `on` | `:floor` | `:floor` or `:ceiling` |
+| `block` | | what takes the place of the rock |
+| `field` | scale 16 | the noise that shapes the patches |
+| `threshold` | 0.5 | 0 covers everything, 0.5 about half, and hardly anything lies above 0.8 |
+| `depth` | 1 | how far it reaches into the rock, up to 4 blocks |
+
+The crystal dark of Wyram uses all of this. Its rock is dark, and nothing but its crystals gives light: clusters of shards on the floor and on the ceiling, and rock with small crystals in it as cover. See `plugins/wyram/lib/biomes/underworld.ex`.
 
 ### Mesas and bands
 
@@ -280,7 +325,7 @@ Generated ocean cells are stable source blocks. They do not enqueue entire ocean
 Most chunks of a world hold only air, only water or only one kind of rock. The generator recognizes most of them from their columns, before it computes any block:
 
 - Air lies above the ground and the sea, between or beyond islands, and away from plants.
-- Rock lies at least four blocks below the top of the ground or of an island, in biomes with the same rock. No carver may reach it. The largest value of the noise in a chunk follows from its values at a few corners, see `noise::limits`.
+- Rock lies at least four blocks below the top of the ground or of an island, in biomes with the same rock. No carver may reach it, and no [room](#rooms) or way may come near enough to open or [cover](#cover) it. The largest value of the noise in a chunk follows from its values at a few corners, see `noise::limits`.
 - Water lies between the ground and the sea level.
 - No structure may touch the chunk.
 

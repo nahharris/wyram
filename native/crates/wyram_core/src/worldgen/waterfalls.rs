@@ -9,7 +9,7 @@ use super::{
 };
 
 /// The kind of feature that this is.
-pub const KIND: u8 = 4;
+pub const KIND: u8 = 5;
 /// Its reach has to hold a pond, and the middle of the coarsest cell that shows the fall.
 pub const LEAST_RADIUS: i32 = 8;
 

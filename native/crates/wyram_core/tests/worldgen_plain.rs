@@ -20,7 +20,14 @@ struct Counts {
 fn compare_columns(name: &str, settings: &Settings, seed: u64, count: u32) -> Counts {
     let mut counts = Counts::default();
     let g = Generator::new(seed, settings.clone()).unwrap();
-    for [x, z] in places(seed, count) {
+    // Few random places lie in a chasm, so some of its chunks are visited on purpose.
+    let ways = g.rooms([-600; 2], [600; 2]).into_iter();
+    let ways = ways.filter_map(|room| room.entrance).take(3);
+    let near = ways.flat_map(|[x, _, z]| {
+        let [x, z] = [x, z].map(|v| v.div_euclid(16));
+        [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]].map(|[dx, dz]| [x + dx, z + dz])
+    });
+    for [x, z] in places(seed, count).chain(near) {
         let keys: Vec<_> = (-13..=20).map(|y| [x, y, z]).collect();
         let island = g.column(x * 16, z * 16).island;
         for (key, data) in keys.iter().zip(g.chunks(&keys).unwrap()) {

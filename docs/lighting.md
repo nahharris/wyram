@@ -33,6 +33,8 @@ A roof counts as ground if there is at least as much rock as air above the solid
 - **Light.** The sky fades out between 64 and 96 blocks below the ground. It also ends where the ground reaches near the start of the map from above or higher, because the map misses the rock there. The sun fades out from 64 blocks on, or earlier if it stands so low that it could shine in below the end of the land. Below 24 blocks, the little light that reaches every place slowly becomes the same at any time of day.
 - **Looking.** For each line of sight, the fog pass goes from chunk to chunk. If the line enters a chunk that is not drawn, more than 4 blocks below the ground, everything behind is black. This hides the end of the loaded chunks, and chunks that still load. Before that, darkness closes in: it begins at 70% of the near distance and is complete half a chunk before its end. It only counts places in the ground or well below its top, so the way out of a cave nearby stays bright, and so does the land under an overhang.
 
+The client also tells the shaders the highest ground of all tiles, and how far around the eye every chunk is drawn. No place above that height is covered. A line of sight that stays above it, or that ends before the darkness begins, meets nothing. There the shaders skip the search, which changes no result.
+
 A tunnel that players dug shows in the distant terrain if it is at least two blocks wide, so it is not black while its chunks load. A shaft of one block is dark from 64 blocks on, because no tile shows it.
 
 Until the first tiles arrive, the ground counts as 32 blocks below the sea. A game that starts deep down is therefore dark from the first moment. Places beyond the end of the map from above count as open until then, because whoever is that far above them looks from outside. Games without distant terrain load full columns and don't use any of this.
@@ -117,7 +119,7 @@ The shaders are checked without a graphics card. One more test draws a floor bel
 mise exec -- cargo test --manifest-path native/Cargo.toml -p wyram_client a_roof_throws_a_shadow --locked -- --ignored
 ```
 
-Five tests in `distant/underground_tests.rs` and four in `distant/height_tests.rs` need a card too. They look and measure light in a world without any loaded cover, deep in the ground and far above it. The drops of rain themselves have no test:
+Six tests in `distant/underground_tests.rs` and four in `distant/height_tests.rs` need a card too. They look and measure light in a world without any loaded cover, deep in the ground and far above it. The drops of rain themselves have no test:
 
 ```powershell
 mise exec -- cargo test --manifest-path native/Cargo.toml -p wyram_client --locked -- --ignored underground height_tests

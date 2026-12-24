@@ -137,6 +137,7 @@ defmodule Wyram.Engine.WorldGenerator do
          config.terrain.shelf_strength / 1},
       fields: Enum.map(@field_order, &field(config.fields[&1])),
       carvers: Enum.map(config.carvers, &carver/1),
+      caverns: caverns(config.caverns),
       islands: islands(config.islands, Config.island_layers(config)),
       biomes: Enum.map(config.biomes, &biome(&1, blocks))
     }
@@ -148,6 +149,9 @@ defmodule Wyram.Engine.WorldGenerator do
     do:
       {Enum.find_index([:caves, :rift], &(&1 == value.kind)), field(value.field),
        value.threshold / 1, value.min_y, value.max_y, value.surface_buffer}
+
+  defp caverns(nil), do: nil
+  defp caverns(value), do: {value.spacing, value.level, value.closed / 1, value.salt}
 
   defp islands(_, nil), do: nil
 
@@ -169,6 +173,8 @@ defmodule Wyram.Engine.WorldGenerator do
       bands: Enum.map(value.bands, &{&1.from, handle(&1.block, blocks)}),
       features: Enum.map(value.features, &feature(&1, blocks)),
       structures: Enum.map(value.structures, &structure(&1, blocks)),
+      rooms: rooms(value.rooms),
+      cover: Enum.map(value.cover, &cover(&1, blocks)),
       weather: weather(value.weather),
       air: air(value.air)
     }
@@ -188,9 +194,22 @@ defmodule Wyram.Engine.WorldGenerator do
 
   defp feature(value, blocks),
     do:
-      {Enum.find_index(Feature.kinds(), &(&1 == value.kind)), handle(value.block, blocks),
-       handle(value.accent, blocks), value.spacing, value.density / 1,
-       {value.radius, value.height, value.salt, value.support_depth}}
+      {Enum.find_index(Feature.kinds(), &(&1 == value.kind)),
+       handle(value.block, blocks), handle(value.accent, blocks), value.spacing,
+       value.density / 1,
+       {value.radius, value.height, value.salt, value.support_depth, value.hangs}}
+
+  defp rooms(nil), do: nil
+
+  defp rooms(value) do
+    chances = {value.density, value.passages, value.ramps, value.entrances}
+    {floats(chances), value.radius, value.height}
+  end
+
+  defp cover(value, blocks),
+    do:
+      {value.on == :ceiling, handle(value.block, blocks), field(value.field), value.threshold / 1,
+       value.depth}
 
   defp structure(value, blocks) do
     {smallest, largest} = value.scale
@@ -209,6 +228,7 @@ defmodule Wyram.Engine.WorldGenerator do
 
   defp floats({a, b}), do: {a / 1, b / 1}
   defp floats({a, b, c}), do: {a / 1, b / 1, c / 1}
+  defp floats({a, b, c, d}), do: {a / 1, b / 1, c / 1, d / 1}
 
   defp handle(nil, _), do: 0
   defp handle(ref, blocks), do: Map.fetch!(blocks, Ref.canonical_id(ref))

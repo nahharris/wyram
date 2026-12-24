@@ -14,13 +14,16 @@ defmodule Wyram.WorldGen.Biome do
   | `structures` | on dry land | on the sea floor | at any depth in the rock | on islands |
   | `climate` | all axes | all axes | `temperature`, `humidity` | `temperature`, `humidity` |
 
+  Biomes of the underworld can also have `rooms`, and `cover` on the floors and ceilings of their
+  caves. See `Wyram.WorldGen.Rooms` and `Wyram.WorldGen.Cover`.
+
   `elevation_offset` lifts or lowers the ground of the surface and the ocean, and fades out
   toward the shore. `weather` and `air` tell what it is like to be there.
 
   A surface biome can raise `mesas` with a noise `field` and a summit `height` above sea
   level. Its `bands` change the rock from each named world height up to the next band.
   """
-  alias Wyram.WorldGen.{Air, Feature, Field, Realms, Schema, Structure, Weather}
+  alias Wyram.WorldGen.{Air, Cover, Feature, Field, Realms, Rooms, Schema, Structure, Weather}
   @axes [:temperature, :humidity, :continentalness, :erosion, :elevation, :tectonics]
   @own_axes [:temperature, :humidity]
   defstruct id: nil,
@@ -35,6 +38,8 @@ defmodule Wyram.WorldGen.Biome do
             bands: [],
             features: [],
             structures: [],
+            rooms: nil,
+            cover: [],
             weather: %Weather{},
             air: %Air{}
 
@@ -53,7 +58,7 @@ defmodule Wyram.WorldGen.Biome do
   def problem(value) do
     if Schema.complete?(value, __MODULE__) do
       realm_problem(value) || ground_problem(value) || climate_problem(value) ||
-        terrain_problem(value) || content_problem(value)
+        terrain_problem(value) || content_problem(value) || cave_problem(value)
     else
       "fields are missing or unknown"
     end
@@ -65,6 +70,7 @@ defmodule Wyram.WorldGen.Biome do
         [value.surface, value.soil, value.rock, value.water] ++
           Enum.map(value.bands, & &1.block) ++
           Enum.flat_map(value.features, &[&1.block, &1.accent]) ++
+          Enum.map(value.cover, & &1.block) ++
           Enum.flat_map(value.structures, &Structure.references/1),
         &is_nil/1
       )
@@ -179,6 +185,29 @@ defmodule Wyram.WorldGen.Biome do
 
       true ->
         nil
+    end
+  end
+
+  defp cave_problem(%{realm: :underworld} = value) do
+    cond do
+      not (is_nil(value.rooms) or Rooms.validate(value.rooms) == :ok) ->
+        "rooms: takes a valid %Wyram.WorldGen.Rooms{}"
+
+      not (is_list(value.cover) and length(value.cover) <= 4 and
+               Enum.all?(value.cover, &(Cover.validate(&1) == :ok))) ->
+        "cover: takes up to 4 valid %Wyram.WorldGen.Cover{}"
+
+      true ->
+        nil
+    end
+  end
+
+  defp cave_problem(value) do
+    cond do
+      value.rooms != nil -> "rooms: works only in the realm :underworld"
+      value.cover != [] -> "cover: works only in the realm :underworld"
+      Enum.any?(value.features, & &1.hangs) -> "hangs: works only in the realm :underworld"
+      true -> nil
     end
   end
 

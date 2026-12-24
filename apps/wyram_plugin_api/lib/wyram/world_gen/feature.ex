@@ -1,10 +1,11 @@
 defmodule Wyram.WorldGen.Feature do
   @moduledoc """
-  A seeded placement rule. Trees, boulders, crystal spires, cacti and waterfalls are native bulk
-  primitives; block refs remain plugin-owned.
+  A seeded placement rule. Trees, boulders, crystal spires, cacti, clusters of leaning shards
+  and waterfalls are native bulk primitives; block refs remain plugin-owned.
 
   The realm of the biome decides where features stand: on dry land, on the sea floor, on the
-  floor of caves or on islands. Those of the ocean stand in the water and end at its surface.
+  floor of caves or on islands. In the underworld, `hangs: true` puts them on the ceiling.
+  Those of the ocean stand in the water and end at its surface.
 
   ## Waterfalls
 
@@ -25,7 +26,7 @@ defmodule Wyram.WorldGen.Feature do
   """
   alias Wyram.WorldGen.Schema
 
-  @kinds [:tree, :boulder, :crystal, :cactus, :waterfall]
+  @kinds [:tree, :boulder, :crystal, :cactus, :cluster, :waterfall]
 
   defstruct kind: :boulder,
             block: nil,
@@ -35,7 +36,8 @@ defmodule Wyram.WorldGen.Feature do
             radius: 3,
             height: 6,
             salt: 1,
-            support_depth: 0
+            support_depth: 0,
+            hangs: false
 
   @doc "The kinds of features, in the order in which the generator numbers them."
   def kinds, do: @kinds
@@ -51,7 +53,7 @@ defmodule Wyram.WorldGen.Feature do
   end
 
   defp valid_placement?(value) do
-    Schema.integer?(value.support_depth, 0, 64) and
+    is_boolean(value.hangs) and Schema.integer?(value.support_depth, 0, 64) and
       Schema.integer?(value.spacing, 16, 128) and
       Schema.number?(value.density, 0, 1) and Schema.integer?(value.radius, 1, 16) and
       Schema.integer?(value.height, 1, 64) and Schema.integer?(value.salt, 0, 4_294_967_295)

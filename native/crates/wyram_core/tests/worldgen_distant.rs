@@ -1,5 +1,5 @@
 mod worlds;
-use worlds::{BONE, CRYSTAL, places, worlds};
+use worlds::{BONE, CEILING, CRYSTAL, FLOOR, places, worlds};
 use wyram_core::{
     ChunkData,
     worldgen::{Feature, Generator, Settings, Structure, StructurePart, TILE_CELLS, TileColumns},
@@ -129,6 +129,8 @@ fn blocks(chunks: &[Vec<u8>], x: usize, z: usize) -> Vec<u16> {
 fn tiles_agree_with_the_chunks_of_every_kind_of_world() {
     // Trunks and thin parts are widened, so they may stand where a chunk has none.
     const WIDENED: [u16; 2] = [5, BONE];
+    // What only caves have, which tiles leave out below the surface.
+    const HIDDEN: [u16; 4] = [0, CRYSTAL, CEILING, FLOOR];
     let (mut opened, mut islands) = (0, 0);
     for (name, settings) in worlds() {
         let liquid = |id| id == 0 || settings.biomes.iter().any(|b| b.water == id);
@@ -163,7 +165,7 @@ fn tiles_agree_with_the_chunks_of_every_kind_of_world() {
                     if !covered && (liquid(id) || liquid(above)) && !WIDENED.contains(&found) {
                         assert_eq!(id, found, "{place}");
                     }
-                    if surface >= 2 && ![0, CRYSTAL].contains(&id) && !WIDENED.contains(&found) {
+                    if surface >= 2 && !HIDDEN.contains(&id) && !WIDENED.contains(&found) {
                         assert_eq!(id, found, "below the surface in {place}");
                     }
                     surface = if liquid(found) { 0 } else { surface + 1 };
@@ -388,6 +390,7 @@ fn tree() -> Feature {
         height: 18,
         salt: 3,
         support_depth: 16,
+        hangs: false,
     }
 }
 

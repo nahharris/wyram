@@ -3,7 +3,21 @@ defmodule Wyram.WorldGenConfigTest do
   alias Wyram.Block.Ref
   alias Wyram.Game.Config
 
-  alias Wyram.WorldGen.{Air, Biome, Feature, Field, Islands, Part, Realms, Structure, Weather}
+  alias Wyram.WorldGen.{
+    Air,
+    Biome,
+    Caverns,
+    Cover,
+    Feature,
+    Field,
+    Islands,
+    Part,
+    Realms,
+    Rooms,
+    Structure,
+    Weather
+  }
+
   alias Wyram.WorldGen.Config, as: WorldGenConfig
 
   test "legacy games explicitly opt out of the world generator" do
@@ -225,7 +239,7 @@ defmodule Wyram.WorldGenConfigTest do
     ref = Ref.new!("game", "stone")
     ground = %{id: "b", surface: ref, soil: ref, rock: ref}
     fall = %{kind: :waterfall, block: ref, accent: ref, radius: 12, height: 64}
-    assert Feature.kinds() == [:tree, :boulder, :crystal, :cactus, :waterfall]
+    assert Feature.kinds() == [:tree, :boulder, :crystal, :cactus, :cluster, :waterfall]
     assert %{kind: :waterfall} = feature = Feature.new!(fall)
     assert Biome.new!(Map.merge(ground, %{realm: :skies, features: [feature]})).realm == :skies
     assert_raise ArgumentError, fn -> Feature.new!(%{fall | radius: 7}) end
@@ -233,6 +247,47 @@ defmodule Wyram.WorldGenConfigTest do
 
     assert_raise ArgumentError, ~r/only biomes of the realm :skies/, fn ->
       Biome.new!(Map.merge(ground, %{realm: :surface, features: [feature]}))
+    end
+  end
+
+  test "biomes of the underworld have rooms and cover, and things that hang" do
+    ref = Ref.new!("game", "stone")
+    glow = Ref.new!("game", "glow")
+    cover = Cover.new!(%{on: :ceiling, block: glow, depth: 3})
+    crystals = Feature.new!(%{kind: :cluster, block: ref, accent: ref, hangs: true})
+    caves = %{rooms: Rooms.new!(%{height: {20, 60}}), cover: [cover], features: [crystals]}
+    deep = Biome.new!(Map.merge(%{id: "deep", realm: :underworld, rock: ref}, caves))
+    assert glow in Biome.references(deep)
+
+    ground = %{id: "b", realm: :surface, surface: ref, soil: ref, rock: ref}
+
+    for {field, message} <- [rooms: ~r/rooms:/, cover: ~r/cover:/, features: ~r/hangs:/] do
+      fields = Map.put(ground, field, caves[field])
+      assert_raise ArgumentError, message, fn -> Biome.new!(fields) end
+    end
+
+    for bad <- [%{density: 2}, %{radius: {30, 20}}, %{radius: 20}, %{height: {6, 89}}],
+        do: assert_raise(ArgumentError, fn -> Rooms.new!(bad) end)
+
+    for bad <- [%{on: :wall}, %{block: nil}, %{depth: 5}, %{threshold: -1}],
+        do: assert_raise(ArgumentError, fn -> Cover.new!(Map.merge(%{block: ref}, bad)) end)
+
+    assert_raise ArgumentError, ~r/up to 4 valid/, fn ->
+      Biome.new!(%{id: "b", realm: :underworld, rock: ref, cover: List.duplicate(cover, 5)})
+    end
+
+    biomes = generator().biomes ++ [deep]
+    assert :ok = WorldGenConfig.validate(WorldGenConfig.new!(%{biomes: biomes}))
+    low = Caverns.new!(%{level: 80})
+
+    for {caverns, message} <- [
+          {nil, ~r/rooms: of the biome deep need caverns:/},
+          {low, ~r/rooms: of the biome deep are too large .* a height of 40/},
+          {%{low | spacing: 100}, ~r/caverns:.* out of bounds/}
+        ] do
+      assert_raise ArgumentError, message, fn ->
+        WorldGenConfig.new!(%{biomes: biomes, caverns: caverns})
+      end
     end
   end
 

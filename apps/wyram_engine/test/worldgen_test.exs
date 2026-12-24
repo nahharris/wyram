@@ -2,7 +2,20 @@ defmodule Wyram.Engine.WorldGenTest do
   use ExUnit.Case, async: true
   alias Wyram.Block.Ref
   alias Wyram.Engine.{Native, WorldGenerator}
-  alias Wyram.WorldGen.{Air, Biome, Config, Feature, Islands, Part, Realms, Structure, Weather}
+
+  alias Wyram.WorldGen.{
+    Air,
+    Biome,
+    Config,
+    Cover,
+    Feature,
+    Islands,
+    Part,
+    Realms,
+    Rooms,
+    Structure,
+    Weather
+  }
 
   test "shared native generation preserves seed, datum, finite height and block handles" do
     config = config()
@@ -158,6 +171,48 @@ defmodule Wyram.Engine.WorldGenTest do
 
              holds?.(3) and holds?.(4)
            end)
+  end
+
+  test "rooms, their cover and what hangs in them reach the native generator" do
+    names = ~w(stone water deep glow crystal)
+    blocks = names |> Enum.with_index(1) |> Map.new(fn {name, id} -> {"game:" <> name, id} end)
+    crystal = Ref.new!("game", "crystal")
+    hanging = %{kind: :cluster, block: crystal, accent: crystal, hangs: true}
+    # Every place where a cluster can hang has one.
+    hanging = Map.merge(hanging, %{spacing: 16, density: 1, radius: 3, height: 6})
+
+    deep =
+      Biome.new!(%{
+        id: "deep",
+        realm: :underworld,
+        rock: Ref.new!("game", "deep"),
+        rooms: Rooms.new!(%{density: 1, height: {40, 60}}),
+        cover: [Cover.new!(%{on: :floor, block: Ref.new!("game", "glow"), threshold: 0})],
+        features: [Feature.new!(hanging)]
+      })
+
+    config = config()
+    config = %{config | biomes: config.biomes ++ [deep], carvers: []}
+    assert {:ok, context} = WorldGenerator.compile(config, 2026, nil, blocks)
+    assert {:ok, [_ | _] = rooms} = Native.cave_rooms(context.resource, {-400, -400}, {400, 400})
+    assert Enum.all?(rooms, &(&1.height in 40..60))
+    %{place: {x, y, z}, height: height} = hd(rooms)
+    from = Integer.floor_div(y - 8, 16)
+    {cx, cz} = {Integer.floor_div(x, 16), Integer.floor_div(z, 16)}
+
+    keys = for cy <- from..(from + 5), dx <- -1..1, dz <- -1..1, do: {cx + dx, cy, cz + dz}
+
+    found =
+      for keys <- Enum.chunk_every(keys, 32),
+          {_, chunk} <- WorldGenerator.chunks(context, keys),
+          places = for(x <- 0..15, y <- 0..15, z <- 0..15, do: {x, y, z}),
+          {:ok, ids} = Native.read_blocks(chunk, places),
+          id <- ids,
+          uniq: true,
+          do: id
+
+    assert height > 0 and Enum.sort(found) == [0, 3, 4, 5]
+    assert {:error, _} = Native.cave_rooms(context.resource, {0, 0}, {100_000, 0})
   end
 
   test "a world keeps the weather of its biomes and simple layers get the usual one" do

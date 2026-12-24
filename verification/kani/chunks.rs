@@ -4,12 +4,18 @@ use super::*;
 /// Columns of distant tiles.
 #[path = "src/columns.rs"]
 mod columns;
+/// Heights of the ground, as the client keeps them.
+#[path = "src/heights.rs"]
+mod heights;
 /// Near chunks and rings of the client.
 #[path = "src/near.rs"]
 mod near;
 /// The rules of the client for places. They need nothing from this crate.
 #[path = "src/place.rs"]
 mod places;
+/// The highest ground that the client tells the light. It needs nothing from this crate.
+#[path = "src/top.rs"]
+mod top;
 
 /// The place of an index in full data. Same inverse as `Packed.decode` in Lean,
 /// independent of the production formula.

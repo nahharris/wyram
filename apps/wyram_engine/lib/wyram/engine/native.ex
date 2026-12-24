@@ -45,6 +45,10 @@ defmodule Wyram.Engine.Native do
   def air_at(_resource, _position), do: :erlang.nif_error(:nif_not_loaded)
   def distant_tiles(_resource, _cell, _keys, _edits), do: :erlang.nif_error(:nif_not_loaded)
   def structure_anchors(_resource, _min, _max), do: :erlang.nif_error(:nif_not_loaded)
+
+  @doc "The rooms of the underworld in an area, and where ways down to them begin."
+  def cave_rooms(_resource, _min, _max), do: :erlang.nif_error(:nif_not_loaded)
+
   def generator_spawn(_resource), do: :erlang.nif_error(:nif_not_loaded)
   def surface_heights(_resource, _positions), do: :erlang.nif_error(:nif_not_loaded)
 

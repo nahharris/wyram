@@ -20,6 +20,22 @@ const FLOOR: &str = "
 }
 ";
 
+/// A tile of cells of 2 blocks whose columns differ along Z.
+fn columns(z: i32, column: &impl Fn(i32) -> Vec<(i16, u16)>) -> TileColumns {
+    let mut bytes = (-1000i16).to_le_bytes().to_vec();
+    for row in -1..=TILE_CELLS {
+        for _ in -1..=TILE_CELLS {
+            let runs = column((z * TILE_CELLS + row) * 2 + 1);
+            bytes.extend((runs.len() as u16).to_le_bytes());
+            for (top, id) in runs {
+                bytes.extend(top.to_le_bytes());
+                bytes.extend(id.to_le_bytes());
+            }
+        }
+    }
+    TileColumns::decode(&bytes).unwrap()
+}
+
 /// A world whose columns differ along Z. No chunk above the eye casts any shadow, as if none
 /// of them was loaded.
 pub(super) struct World {
@@ -30,6 +46,8 @@ pub(super) struct World {
     renderer: Renderer,
     light: light::Light,
     coverage: Coverage,
+    /// Whether the light is told where it need not search, as in the game.
+    pub shortcuts: bool,
     pub hour: f32,
     pub weather: sky::Weather,
 }
@@ -59,18 +77,7 @@ impl World {
         );
         let mut slots = ground::Slots::default();
         for (x, z) in (-6..6).flat_map(|x| (-6..6).map(move |z| (x, z))) {
-            let mut bytes = (-1000i16).to_le_bytes().to_vec();
-            for row in -1..=TILE_CELLS {
-                for _ in -1..=TILE_CELLS {
-                    let runs = column((z * TILE_CELLS + row) * 2 + 1);
-                    bytes.extend((runs.len() as u16).to_le_bytes());
-                    for (top, id) in runs {
-                        bytes.extend(top.to_le_bytes());
-                        bytes.extend(id.to_le_bytes());
-                    }
-                }
-            }
-            let tile = TileColumns::decode(&bytes).unwrap();
+            let tile = columns(z, &column);
             let place = slots.insert([ground::CELL, x, z]).unwrap();
             shared.write_heights(&queue, place, &ground::measure(&tile, &|id| id != 0));
         }
@@ -82,6 +89,7 @@ impl World {
             renderer,
             light,
             coverage: Coverage::new(128, 4),
+            shortcuts: true,
             hour: 10.0,
             weather: Default::default(),
         }
@@ -118,6 +126,14 @@ impl World {
             ahead,
             reach: [0.1; 2],
         };
+        let drawn = super::super::drawn(coverage, eye, NEAR);
+        let highest = f32::from(self.shared.highest_ground());
+        let free = [highest, drawn];
+        self.light.set_free(if self.shortcuts {
+            free
+        } else {
+            [f32::MAX, 0.0]
+        });
         self.light.prepare(queue, &mood, &view);
         let mut encoder = self.device.create_command_encoder(&Default::default());
         let nothing = |_: &mut wgpu::RenderPass<'_>, _: &light::Reach| {};
@@ -467,4 +483,146 @@ fn the_darkness_finds_the_same_marks_as_the_client() {
         world.load(eye, &[next]);
         assert_eq!(world.see(eye, ahead, Some(22.0)), BLACK, "{chunk:?}");
     }
+}
+
+/// The orders of `verification/tla/Heights.tla`, through the real worker and texture.
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn heights_come_and_go_with_their_tiles() {
+    use super::super::{Config, Distant, Shape, Tile};
+
+    // Both lie at the same place in the texture. One has high land, the other a deep valley.
+    let (high, deep) = ([2, 0, 0], [2, 16, 0]);
+    let tile = |key: TileKey| Tile {
+        key,
+        columns: columns(0, &|_| vec![(if key == high { 99 } else { -201 }, 1)]),
+    };
+    let mut world = World::new(plain);
+    let config = Config {
+        near: NEAR,
+        shape: Shape::Ball,
+        rings: 3,
+        layers: [-63, 64],
+    };
+    let layouts = [&world.painter.layout, &world.light.layout];
+    let mut distant = Distant::new(
+        &world.device,
+        film::FORMAT,
+        &world.shared,
+        layouts,
+        config,
+        Default::default(),
+    )
+    .unwrap();
+    fn frame(distant: &mut Distant, world: &World) {
+        let view = (Mat4::IDENTITY, CENTER);
+        let (device, queue) = (&world.device, &world.queue);
+        distant.prepare(device, queue, &world.shared, view, &mut Default::default());
+    }
+    // The worker keeps the order, so all earlier tiles are done together with this one.
+    let settle = |distant: &mut Distant, world: &World| {
+        let last = [2, 5, 5];
+        distant.receive(tile(last));
+        while !distant.heights.0.contains(&ground::Slot::Shown(last)) {
+            frame(distant, world);
+        }
+        distant.forget(last);
+    };
+    // Below high land it is dark. Without heights the ground counts as 32 blocks below zero.
+    let shown = |world: &mut World| {
+        let [zero, valley] = [0.0, -200.0].map(|y| world.floor(Vec3::new(8.0, y, 8.0))[0] > 1.0);
+        match (zero, valley) {
+            (false, false) => Some(high),
+            (true, true) => Some(deep),
+            (true, false) => None,
+            other => panic!("{other:?}"),
+        }
+    };
+
+    frame(&mut distant, &world);
+    assert_eq!(shown(&mut world), None, "an earlier world stays");
+    distant.receive(tile(high));
+    settle(&mut distant, &world);
+    assert_eq!(shown(&mut world), Some(high));
+    distant.forget(high);
+    frame(&mut distant, &world);
+    assert_eq!(shown(&mut world), None, "a dropped tile stays");
+
+    distant.receive(tile(high));
+    distant.forget(high);
+    settle(&mut distant, &world);
+    assert_eq!(shown(&mut world), None, "dropped while it was made");
+
+    distant.receive(tile(high));
+    settle(&mut distant, &world);
+    distant.forget(high);
+    distant.receive(tile(high));
+    settle(&mut distant, &world);
+    assert_eq!(shown(&mut world), Some(high), "wanted again");
+
+    for (old, new) in [(high, deep), (deep, high)] {
+        distant.receive(tile(new));
+        settle(&mut distant, &world);
+        distant.forget(old);
+        frame(&mut distant, &world);
+        assert_eq!(
+            shown(&mut world),
+            Some(new),
+            "dropped after its place was taken"
+        );
+        distant.forget(new);
+        distant.receive(tile(old));
+        distant.forget(old);
+        distant.receive(tile(new));
+        settle(&mut distant, &world);
+        assert_eq!(shown(&mut world), Some(new), "replaced between two frames");
+    }
+}
+
+/// The light is told above which height nothing is covered, and how far all chunks are
+/// drawn. It skips its search there. The search itself must give the same.
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn the_shortcuts_of_the_search_change_no_picture() {
+    // Land with a tunnel far below, a plain, and a valley beyond a cliff.
+    let mut world = World::new(|z| match z {
+        ..-32 => vec![(-210, 1), (-200, 0), (0, 1)],
+        -32..32 => vec![(0, 1)],
+        _ => vec![(-110, 1)],
+    });
+    let mut random = 11u64;
+    let mut pick = |from: i32, to: i32| {
+        random = random.wrapping_mul(6364136223846793005).wrapping_add(1);
+        from + ((random >> 33) % (to - from) as u64) as i32
+    };
+    let mut taken = [0; 2];
+    for round in 0..60 {
+        // Above the land, in the valley, in the tunnel and inside the ground.
+        let eye = [pick(-90, 90), pick(-230, 70), pick(-90, 90)].map(|v| v as f32 + 0.5);
+        let eye = Vec3::from(eye);
+        let ahead = Vec3::from([(); 3].map(|_| pick(-100, 101) as f32));
+        // Every other time a chunk nearby has not arrived yet, and the eye looks there.
+        let gap = [eye.x, eye.y, eye.z].map(|v| (v / 16.0).floor() as i32 + pick(-3, 4));
+        let missing = round % 2 == 0;
+        let gaps = [gap];
+        world.load(eye, if missing { &gaps } else { &[] });
+        let there = Vec3::from(gap.map(|v| v as f32 * 16.0 + 8.0)) - eye;
+        let ahead = if missing { there } else { ahead };
+        let ahead = ahead.try_normalize().unwrap_or(Vec3::X);
+        let near = there.length() + pick(-8, 30) as f32;
+        let far = [None, Some(near.max(2.0)), Some(pick(60, 400) as f32)];
+        // The large maps take turns to follow the eye, so they settle first.
+        world.floor(eye);
+        let mut look = |shortcuts| {
+            world.shortcuts = shortcuts;
+            (far.map(|far| world.see(eye, ahead, far)), world.floor(eye))
+        };
+        let (with, without) = (look(true), look(false));
+        assert_eq!(with, without, "{eye} {ahead} {far:?}");
+        taken[0] += u32::from(eye.y > f32::from(world.shared.highest_ground()));
+        let drawn = super::super::drawn(&world.coverage, eye, NEAR);
+        taken[1] += u32::from(drawn > 0.0 && eye.y < 0.0);
+    }
+    // Both shortcuts had their turn.
+    assert!(taken[0] > 5 && taken[1] > 5, "{taken:?}");
 }

@@ -8,6 +8,7 @@ mod mesh;
 #[cfg(test)]
 mod mesh_tests;
 mod place;
+mod top;
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -143,8 +144,8 @@ pub struct Distant {
     coverage: Coverage,
     renderer: draw::Renderer,
     heights: ground::Slots,
-    /// Heights to clear with the next frame, because their tiles are not wanted any longer.
-    cleared: Vec<[i32; 2]>,
+    /// What `Light::set_free` takes, as of the last frame.
+    free: [f32; 2],
     /// Tiles that the engine wants shown, including those still being meshed.
     wanted: HashSet<TileKey>,
     jobs: Sender<Tile>,
@@ -192,7 +193,7 @@ impl Distant {
             coverage: Coverage::new(config.height() as u32, MAX_RINGS),
             renderer: draw::Renderer::new(device, format, shared, paint, light),
             heights: ground::Slots::default(),
-            cleared: ground::Slots::all(),
+            free: [f32::MAX, 0.0],
             wanted: HashSet::new(),
             jobs,
             meshes,
@@ -221,7 +222,7 @@ impl Distant {
         if self.wanted.remove(&key) {
             self.coverage.leave_tile(key);
             // It is drawn for a while longer, but too far away to matter for the light.
-            self.cleared.extend(self.heights.remove(key));
+            self.heights.remove(key);
         }
     }
 
@@ -247,9 +248,8 @@ impl Distant {
         stats: &mut FrameSample,
     ) -> (bool, Vec<[i32; 3]>) {
         let start = Instant::now();
-        for place in self.cleared.drain(..) {
-            shared.clear_heights(queue, place);
-        }
+        self.heights
+            .clear(|place| shared.clear_heights(queue, place));
         while start.elapsed() < UPLOAD_TIME {
             let Ok((key, mesh)) = self.meshes.try_recv() else {
                 break;
@@ -259,7 +259,7 @@ impl Distant {
                 if let Some(place) = self.heights.insert(key) {
                     shared.write_heights(queue, place, &mesh.heights);
                 }
-                self.coverage.add_tile(key);
+                self.coverage.add_tile(key, &mesh.faces);
                 self.frontier.outdated = true;
             }
         }
@@ -269,6 +269,13 @@ impl Distant {
             .iter()
             .for_each(|key| self.renderer.remove(key));
         self.frontier.outdated |= !released.is_empty();
+        let ball = self.config.shape == Shape::Ball;
+        let drawn = if ball {
+            drawn(&self.coverage, eye, self.config.near)
+        } else {
+            0.0
+        };
+        self.free = [f32::from(shared.highest_ground()), drawn];
         let fog = self.fog(eye);
         let changed = self
             .renderer
@@ -282,6 +289,12 @@ impl Distant {
     /// How far chunks, heights of the ground and all land reach, in blocks.
     pub fn depths(&self) -> [f32; 3] {
         self.config.depths()
+    }
+
+    /// The highest ground that the light can read of, and how far all chunks around the eye
+    /// are drawn, in blocks.
+    pub fn free(&self) -> [f32; 2] {
+        self.free
     }
 
     /// What is still missing around the player's chunk. `awaits` tells whether a loaded chunk
@@ -305,13 +318,14 @@ impl Distant {
         self.renderer.cast(pass, reach, &self.coverage);
     }
 
+    /// Draws what is in sight of the eye.
     pub fn draw(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
-        frustum: &Frustum,
+        sight: (&Frustum, Vec3),
         stats: &mut FrameSample,
     ) {
-        self.renderer.draw(pass, frustum, &self.coverage, stats);
+        self.renderer.draw(pass, sight, &self.coverage, stats);
     }
 
     /// Fog follows the nearest missing terrain and never covers loaded chunks.
@@ -335,6 +349,15 @@ impl Distant {
         let start = (self.horizon * (1.0 - FOG_DEPTH)).max(near);
         [start, self.horizon.max(start + 1.0)]
     }
+}
+
+/// How far from the eye every place lies in a drawn chunk, in blocks. Chunks are loaded up
+/// to `near` chunks from the eye.
+fn drawn(coverage: &Coverage, eye: Vec3, near: i32) -> f32 {
+    let center = eye.to_array().map(|v| (v.floor() as i32).div_euclid(16));
+    // The eye and the place may lie anywhere in their chunks, which takes up to the diagonal
+    // of a chunk from the distance between the two.
+    (coverage.drawn_around(center, near) - 2.0).max(0.0) * 16.0
 }
 
 /// The chunk column that holds a point.

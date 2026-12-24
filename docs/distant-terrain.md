@@ -25,7 +25,7 @@ The simulation does not depend on the ball. Collision, liquids and edits ask the
 
 ## Data
 
-A tile is 32 by 32 cells of the full world height. Each cell holds the column of blocks in its middle as runs of equal blocks, so islands, overhangs, trees and structures survive. Trunks and structure parts thinner than a cell are widened. Caves appear only where they open the surface, with the plants of the underworld on the floors that one can see from there.
+A tile is 32 by 32 cells of the full world height. Each cell holds the column of blocks in its middle as runs of equal blocks, so islands, overhangs, trees and structures survive. Trunks and structure parts thinner than a cell are widened. Caves and [chasms](world-generation.md#rooms) appear only where they open the surface, with the plants of the underworld on the floors that one can see from there.
 
 The generator makes these runs directly (`worldgen/distant.rs`). It asks for the ground only at the few heights where it can change, and for single blocks only within the reach of plants, structures and edits. So the cost of a tile follows from what is in its columns, and not from the height of the world. New content must keep this rule:
 
@@ -76,6 +76,8 @@ Distant terrain also covers the area of the loaded chunks and gives way to them 
 Every place is therefore drawn once, and nothing in view disappears before its replacement is ready. The rules for one place are in `distant/place.rs`. [Proofs](../verification/README.md) cover them and the order of events.
 
 Two textures of 512 by 512 columns pass this to the shaders: the ring that each column shows, and 128 bits for the marks of its layers. Both repeat, after 8,192 blocks sideways and 2,048 blocks up, which is more than the widest view and the highest world. `distant/coverage.wgsl` holds the only lookup. The picture, all shadow maps and the map of water use it, so light and picture always agree. A face on the border between two places belongs to the block behind it.
+
+A tile is not drawn at all while marks cover every block behind its faces, in all columns that show it. `distant/mesh.rs` tells where these blocks are for each column of a tile. The shaders leave such faces out anyway, so the picture stays the same. Chunks and tiles are drawn from near to far. A pixel of a tile that gives way is left before it is lit.
 
 Loaded chunks and tiles can differ in height by a few blocks. Extra faces inside the ground close the cracks where they meet:
 

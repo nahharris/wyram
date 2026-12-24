@@ -28,7 +28,7 @@ true = PluginManager.plugin_versions() == %{"wyram" => "0.1.0"}
 
 true = is_nil(PluginManager.palette())
 
-true = World.get_block(0, -1024, 0) == blocks["wyram:stone"]
+true = World.get_block(0, -1024, 0) == blocks["wyram:dark_rock"]
 
 true = PluginManager.player_profile() == artifact.catalog.game.profile
 
