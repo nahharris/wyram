@@ -50,17 +50,12 @@ defmodule Wyram.Ability.Bounce do
     {_, up, _} = creature.velocity
     pressed = input.jump and not state.held and not creature.grounded
 
-    push =
-      pressed and state.late > @moment and turn.action == nil and leaves?(state.last, creature)
-
-    early =
-      cond do
-        push -> 0.0
-        pressed -> turn.settings.early
-        true -> max(0.0, state.early - turn.dt)
-      end
-
-    late = if push or turn.action != nil, do: 0.0, else: max(0.0, state.late - turn.dt)
+    # Another action ends the chance to boost the last bounce.
+    late = if turn.action == nil, do: state.late, else: 0.0
+    push = pressed and late > @moment and leaves?(state.last, creature)
+    late = if push, do: 0.0, else: max(0.0, late - turn.dt)
+    early = if pressed, do: turn.settings.early, else: max(0.0, state.early - turn.dt)
+    early = if push, do: 0.0, else: early
     state = %{state | from: {y, up}, held: input.jump, push: push, early: early, late: late}
     %{turn | state: state}
   end
