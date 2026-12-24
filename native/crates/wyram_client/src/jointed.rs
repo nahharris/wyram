@@ -88,6 +88,10 @@ const HIP_TURN: f32 = 0.7;
 const CRAWL: f32 = 0.42;
 /// Seconds of one breath.
 const BREATH: f32 = 3.2;
+/// Seconds of coming down before the arms open, longer than any jump on level ground, and seconds
+/// until they are open.
+const ARMS_WAIT: f32 = 0.45;
+const ARMS_OPEN: f32 = 0.3;
 
 fn gait(clip: Clip) -> &'static Gait {
     match clip {
@@ -260,7 +264,7 @@ impl<'a> Body<'a> {
         let path = Path::of(self.rig, state);
         self.pace(clip, path.forward(), path.speed).0
     }
-    pub fn pose(&self, state: &Snapshot, clip: Clip, phase: f32, time: f64) -> Pose {
+    pub fn pose(&self, state: &Snapshot, clip: Clip, phase: f32, time: f64, falling: f32) -> Pose {
         let mut figure = Figure {
             body: self,
             turns: vec![None; self.rig.source.bones.len()],
@@ -276,7 +280,7 @@ impl<'a> Body<'a> {
             Clip::Crawl => figure.crawl(state, phase),
             Clip::Land => figure.land(),
             Clip::Jump => figure.jump(),
-            Clip::Fall => figure.fall(),
+            Clip::Fall => figure.fall(falling),
             Clip::Climb => figure.climb(),
             Clip::Slide => figure.slide(),
             Clip::WallSlide => figure.wall_slide(),
@@ -497,11 +501,15 @@ impl Figure<'_> {
         self.arm(0, [-0.6, 0.5, 0.2], Quat::IDENTITY);
         self.arm(1, [1.5, 2.5, 0.1], Quat::IDENTITY);
     }
-    fn fall(&mut self) {
+    fn fall(&mut self, falling: f32) {
         self.legs([[0.55, -0.5, -0.25], [0.1, -0.75, -0.55]], Quat::IDENTITY);
         self.trunk(pitch(-0.12), pitch(self.look));
+        // Coming down from a jump keeps the arms close. Only a longer fall opens them.
+        let open = ((falling - ARMS_WAIT) / ARMS_OPEN).clamp(0., 1.);
+        let open = open * open * (3. - 2. * open);
+        let out = 0.2 + (1.15 - 0.2) * open;
         for side in 0..2 {
-            self.arm(side, [0.35, 0.8, 1.15], Quat::IDENTITY);
+            self.arm(side, [0.35, 0.8, out], Quat::IDENTITY);
         }
     }
     fn climb(&mut self) {
