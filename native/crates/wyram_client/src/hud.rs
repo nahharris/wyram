@@ -329,7 +329,20 @@ impl Hud {
             let range = settings::SENSITIVITY;
             s.sensitivity = pixel::slider(ui, &label, s.sensitivity, range, 0.05);
 
+            let (low, high) = settings::FPS_LIMIT.into_inner();
+            let unlimited = high + settings::FPS_STEP;
+            let label = match s.fps_limit {
+                Some(limit) => format!("FPS limit: {limit}"),
+                None if s.vsync => "FPS limit: screen".to_owned(),
+                None => "FPS limit: unlimited".to_owned(),
+            };
+            let limit = f32::from(s.fps_limit.unwrap_or(unlimited));
+            let range = low.into()..=unlimited.into();
+            let limit = pixel::slider(ui, &label, limit, range, settings::FPS_STEP.into());
+            s.fps_limit = Some(limit as u16).filter(|limit| *limit < unlimited);
+
             for (name, on) in [
+                ("V-sync", &mut s.vsync),
                 ("Show FPS", &mut s.show_fps),
                 ("Show coordinates", &mut s.show_position),
             ] {

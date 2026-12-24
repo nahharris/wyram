@@ -173,6 +173,24 @@ fn sliders_change_the_view_distance() {
 }
 
 #[test]
+fn frames_can_be_limited_or_set_free() {
+    let mut player = Player::new(Settings::default());
+    player.hud.screen = Screen::Settings;
+    let slider = player.find("FPS limit: screen");
+    let edge = vec2(MENU / 2.0, 0.0);
+    player.drag(slider, slider - edge);
+    assert_eq!(player.hud.settings.fps_limit, Some(30));
+    player.find("FPS limit: 30");
+    player.drag(slider, slider + edge);
+    assert_eq!(player.hud.settings.fps_limit, None);
+
+    let vsync = player.find("V-sync: on");
+    player.click(vsync, PointerButton::Primary);
+    assert!(!player.hud.settings.vsync);
+    player.find("FPS limit: unlimited");
+}
+
+#[test]
 fn settings_can_be_reset_without_losing_the_hotbar() {
     let mut player = Player::new(Settings {
         near: 4,

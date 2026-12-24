@@ -14,6 +14,7 @@ mod outbound;
 mod overlay;
 mod paint;
 mod pixel;
+mod refresh;
 mod replica;
 mod rig;
 mod settings;
@@ -285,6 +286,7 @@ struct Graphics {
     characters: wgpu::Buffer,
     distant: Option<distant::Distant>,
     overlay: overlay::Renderer,
+    modes: Vec<wgpu::PresentMode>,
 }
 
 impl Graphics {
@@ -324,6 +326,7 @@ impl Graphics {
             .get_default_config(&adapter, size.width.max(1), size.height.max(1))
             .ok_or("GPU surface is unavailable")?;
         config.desired_maximum_frame_latency = 2;
+        let modes = surface.get_capabilities(&adapter).present_modes;
         surface.configure(&device, &config);
         let culling = std::env::var("WYRAM_FRUSTUM_CULLING").as_deref() != Ok("0");
         if let Some(path) = std::env::var_os("WYRAM_CLIENT_METRICS") {
@@ -445,6 +448,7 @@ impl Graphics {
             characters,
             distant: None,
             overlay,
+            modes,
         })
     }
 
@@ -475,6 +479,13 @@ impl Graphics {
         self.config.height = height.max(1);
         self.surface.configure(&self.device, &self.config);
         self.depth = Self::create_depth(&self.device, &self.config);
+    }
+
+    fn show_frames(&mut self, mode: wgpu::PresentMode) {
+        if self.config.present_mode != mode {
+            self.config.present_mode = mode;
+            self.surface.configure(&self.device, &self.config);
+        }
     }
 
     fn replace_mesh(&mut self, key: [i32; 3], vertices: &[Vertex]) {
@@ -689,6 +700,7 @@ struct Game {
     telemetry: FrameTelemetry,
     decode_ms: f64,
     last_redraw: Instant,
+    pace: refresh::Pace,
     outbound: Option<outbound::Outbound>,
     outbound_error: Option<outbound::SendError>,
 }
@@ -858,6 +870,7 @@ impl Game {
             telemetry: FrameTelemetry::from_env(),
             decode_ms: 0.0,
             last_redraw: Instant::now(),
+            pace: refresh::Pace::new(),
             outbound: None,
             outbound_error: None,
         }
@@ -1106,7 +1119,11 @@ impl ApplicationHandler<UserEvent> for Game {
         }
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::Focused(true) => {
+                self.pace.focus(true);
+            }
             WindowEvent::Focused(false) => {
+                self.pace.focus(false);
                 if self.hud.captured {
                     self.hud.screen = Screen::Menu;
                     self.capture(false);
@@ -1179,6 +1196,12 @@ impl ApplicationHandler<UserEvent> for Game {
                 }
             }
             WindowEvent::RedrawRequested => {
+                // Waiting first lets the frame use the latest input and packets.
+                if let Some(graphics) = &mut self.graphics {
+                    let vsync = self.hud.settings.vsync;
+                    graphics.show_frames(self.pace.mode(vsync, &graphics.modes));
+                }
+                self.pace.wait(self.hud.settings.fps_limit);
                 let start = Instant::now();
                 let frame_ms = (start - self.last_redraw).as_secs_f64() * 1000.0;
                 self.last_redraw = start;
