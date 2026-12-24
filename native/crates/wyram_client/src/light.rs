@@ -34,8 +34,21 @@ const VISIBLE: wgpu::ShaderStages = wgpu::ShaderStages::VERTEX_FRAGMENT;
 pub struct View {
     pub eye: Vec3,
     pub ahead: Vec3,
+    /// Which way the top of the picture points, more or less.
+    pub up: Vec3,
     /// How far the picture reaches to the right and up, one block ahead of the eye.
     pub reach: [f32; 2],
+}
+
+impl View {
+    /// Where the picture reaches from its middle, to the right and up.
+    pub fn sides(&self) -> [Vec3; 2] {
+        let right = self.ahead.cross(self.up).normalize_or(Vec3::X);
+        [
+            right * self.reach[0],
+            right.cross(self.ahead) * self.reach[1],
+        ]
+    }
 }
 
 /// Turns the world into the space of each map.
@@ -553,9 +566,8 @@ impl Light {
     }
 
     pub fn prepare(&mut self, queue: &wgpu::Queue, mood: &Mood, view: &View) {
-        let View { eye, ahead, reach } = *view;
-        let right = ahead.cross(Vec3::Y).normalize_or_zero();
-        let up = right.cross(ahead);
+        let View { eye, ahead, .. } = *view;
+        let [right, up] = view.sides();
         self.due = self.plan.step(maps(eye, ahead, mood.toward));
         for (matrix, map) in self.plan.matrices.iter().zip(&self.maps) {
             queue.write_buffer(
@@ -581,7 +593,7 @@ impl Light {
             body: mood.body.extend(mood.moon).to_array(),
             heaven: [mood.clouds, mood.stars, mood.seconds, f32::from(self.glows)],
             weather: [mood.fog, mood.rain, mood.flash, mood.bolt],
-            rays: [ahead, right * reach[0], up * reach[1]].map(|ray| ray.extend(0.0).to_array()),
+            rays: [ahead, right, up].map(|ray| ray.extend(0.0).to_array()),
             liquid: self.eye_liquid.map_or([0.0; 4], |liquid| {
                 liquid
                     .color
