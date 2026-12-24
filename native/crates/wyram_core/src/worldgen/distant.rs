@@ -62,12 +62,13 @@ impl Generator {
         if let Some([low, _]) = column.opening(p[1]) {
             return Some(low);
         }
-        if column.is_floor(p[1]) {
+        if column.is_kept(p[1]) {
             return None;
         }
         let lowest = self.carver(p, top)?.open_down_to(p[1]);
-        // The floor of an opening stops carvers.
+        // The floor of an opening stops carvers, and so does the rock around a sealed cavern.
         let floors = column.openings.iter().map(|[low, _]| *low);
+        let floors = floors.chain(column.sealed.iter().map(|[_, high]| *high + 1));
         Some(floors.filter(|low| *low <= p[1]).fold(lowest, i32::max))
     }
 

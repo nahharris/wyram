@@ -23,7 +23,7 @@ pub use layers::{Ground, Layers, solid_below};
 pub use realms::Realms;
 pub use runs::{Run, Runs, change, cover, thicken};
 pub use settings::{
-    Biome, Carver, Caverns, Cover, Feature, Field, Islands, Realm, Rooms, Settings, Structure,
+    Biome, Carver, Caverns, Cover, Feature, Field, Islands, Realm, Rooms, Sealed, Settings, Structure,
     StructurePart, Terrain,
 };
 /// The climate of elevation counts from this depth below the sea, over this many blocks. It
@@ -49,6 +49,8 @@ pub struct Column {
     /// What rooms, passages and ramps open below the ground, each from its lowest to its
     /// highest place. `Generator::column` leaves it empty, see `Nearby::open`.
     pub openings: Vec<[i32; 2]>,
+    /// The heights of sealed caverns with the rock around them. Nothing else opens them.
+    pub sealed: Vec<[i32; 2]>,
 }
 impl Column {
     fn has(&self, biome: usize) -> bool {
@@ -68,6 +70,15 @@ impl Column {
         const THICK: i32 = 3;
         let mut openings = self.openings.iter();
         openings.any(|[low, _]| (low - THICK..*low).contains(&y))
+    }
+    /// Whether a height belongs to a sealed cavern or the rock around it.
+    fn is_sealed(&self, y: i32) -> bool {
+        let mut sealed = self.sealed.iter();
+        sealed.any(|[low, high]| (*low..=*high).contains(&y))
+    }
+    /// Whether carvers must leave a height alone.
+    fn is_kept(&self, y: i32) -> bool {
+        self.is_floor(y) || self.is_sealed(y)
     }
     /// The top of the ground, below what is open to the sky.
     fn open_top(&self) -> i32 {
@@ -198,6 +209,7 @@ impl Generator {
             island,
             skies: island.map(|_| self.pick(Realm::Skies, own(Realm::Skies), p).0),
             openings: vec![],
+            sealed: vec![],
         }
     }
     /// The ground at a place, before anything opens it.
@@ -380,7 +392,7 @@ impl Generator {
     }
     /// Whether a place in the ground or an island is open, if the top there is `top`.
     fn opened(&self, p: [i32; 3], top: i32, column: &Column) -> bool {
-        column.opening(p[1]).is_some() || (!column.is_floor(p[1]) && self.carved(p, top))
+        column.opening(p[1]).is_some() || (!column.is_kept(p[1]) && self.carved(p, top))
     }
     fn base(&self, p: [i32; 3], column: &Column) -> u16 {
         match self.layer(p[1], column) {

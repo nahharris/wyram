@@ -130,6 +130,8 @@ pub struct Rooms {
     pub ramps: f64,
     /// The chance that a way from the ground leads down to an uppermost cell.
     pub entrances: f64,
+    /// Without it, only chance leaves a room closed, and nothing tells of it.
+    pub sealed: Option<Sealed>,
 }
 impl Rooms {
     fn valid(&self, caverns: Option<&Caverns>) -> bool {
@@ -143,6 +145,32 @@ impl Rooms {
                 within(self.radius, 8, caverns::widest_room(c.spacing))
                     && within(self.height, 6, caverns::highest_room(c.level))
             })
+            && self.sealed.as_ref().is_none_or(Sealed::valid)
+    }
+}
+/// Rooms that nothing leads to, and the trail in the rock around them.
+#[derive(Clone, Debug)]
+pub struct Sealed {
+    /// About how far one of them is from the next, in blocks.
+    pub distance: i32,
+    /// The block of the trail, or 0 for none.
+    pub trail: u16,
+    /// The trail begins at most this far from the cavern.
+    pub reach: i32,
+    pub salt: u64,
+    /// What grows only in sealed caverns.
+    pub features: Vec<Feature>,
+}
+/// How far a trail can reach, at least and at most.
+pub const REACH: [i32; 2] = [24, 96];
+impl Sealed {
+    fn valid(&self) -> bool {
+        (128..=1024).contains(&self.distance)
+            && (REACH[0]..=REACH[1]).contains(&self.reach)
+            && self.salt <= u32::MAX as u64
+            && self.features.len() <= 4
+            && valid_features(&self.features)
+            && self.features.iter().all(|f| f.support_depth == 0)
     }
 }
 /// The grid that rooms, passages and ramps of all underworld biomes lie on.
