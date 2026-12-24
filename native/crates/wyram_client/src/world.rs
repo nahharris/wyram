@@ -295,7 +295,7 @@ impl VoxelWorld {
 
     /// Whether clear water reaches the top of a chunk while the one above is still missing.
     /// Its surface may be there or not, so nothing can be drawn yet.
-    fn awaits_surface(&self, key: [i32; 3]) -> bool {
+    pub fn awaits_surface(&self, key: [i32; 3]) -> bool {
         let above = [key[0], key[1] + 1, key[2]];
         let clear = |id: u16| self.descriptors.is_clear_liquid(id);
         key[1] < self.top
@@ -331,7 +331,7 @@ impl VoxelWorld {
             .collect();
         keys.sort_unstable_by_key(|key| {
             let distance: i64 = (0..3)
-                .map(|i| (i64::from(key[i]) - i64::from(center[i])).abs())
+                .map(|i| (i64::from(key[i]) - i64::from(center[i])).pow(2))
                 .sum();
             (distance, *key)
         });

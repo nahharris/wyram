@@ -62,7 +62,7 @@ pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> Til
                     floor(UP, top);
                 }
                 if solid(id) && key[0] == 2 {
-                    let [up, down] = lids(runs, i, tile.low(), key[0] * 2, &solid);
+                    let [up, down] = lids(runs, i, key[0] * 2, &solid);
                     if let Some(y) = up.filter(|y| (bottom..=top).contains(y)) {
                         floor(UP, y);
                     }
@@ -79,12 +79,14 @@ pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> Til
                             || nz.div_euclid(step) != z.div_euclid(step);
                         let depth = if seam { key[0] * 2 } else { 0 };
                         let skirt = surface(&runs[i..], &solid) - depth + 1;
+                        // Nothing is seen from below the world, so its bottom needs none.
+                        let hem = underside(runs, i, &solid).map_or(i32::MIN, |y| y + depth - 1);
                         let (at, along) = if offset[0] != 0 { (x, z) } else { (z, x) };
                         for (bottom, top) in open(
                             tile.column(nx, nz),
                             tile.low(),
                             [bottom, top],
-                            skirt,
+                            [hem, skirt],
                             &solid,
                         ) {
                             *walls
@@ -197,6 +199,12 @@ fn surface(runs: &[(i32, u16)], solid: &impl Fn(u16) -> bool) -> i32 {
         .map_or(i32::MIN / 2, |run| run.0)
 }
 
+/// Bottom of the solid blocks that a run belongs to, unless they reach the bottom of the world.
+fn underside(runs: &[(i32, u16)], run: usize, solid: &impl Fn(u16) -> bool) -> Option<i32> {
+    let below = runs[..run].iter().rfind(|run| !solid(run.1));
+    below.map(|run| run.0 + 1)
+}
+
 /// Blocks inside the ground that need a face at a border between chunks. The chunk on the
 /// other side may be loaded, with a surface that lies a little lower or an underside that
 /// lies a little higher than here. This returns the block below the border next to the
@@ -204,7 +212,6 @@ fn surface(runs: &[(i32, u16)], solid: &impl Fn(u16) -> bool) -> i32 {
 fn lids(
     runs: &[(i32, u16)],
     run: usize,
-    low: i32,
     depth: i32,
     solid: &impl Fn(u16) -> bool,
 ) -> [Option<i32>; 2] {
@@ -213,19 +220,19 @@ fn lids(
     let border = surface.div_euclid(side) * side;
     let up = (surface + 1 - border <= depth).then_some(border - 1);
     // Nothing is seen from below the world.
-    let below = runs[..run].iter().rfind(|run| !solid(run.1));
-    let underside = below.map_or(low, |run| run.0 + 1);
-    let border = (underside.div_euclid(side) + 1) * side;
-    let down = (below.is_some() && border - underside <= depth).then_some(border);
+    let down = underside(runs, run, solid).and_then(|underside| {
+        let border = (underside.div_euclid(side) + 1) * side;
+        (border - underside <= depth).then_some(border)
+    });
     [up, down]
 }
 
-/// Parts of a run beside something other than solid blocks, or above `skirt`.
+/// Parts of a run beside something other than solid blocks, up to `hem` or from `skirt` on.
 fn open(
     neighbor: &[(i32, u16)],
     low: i32,
     [bottom, top]: [i32; 2],
-    skirt: i32,
+    [hem, skirt]: [i32; 2],
     solid: &impl Fn(u16) -> bool,
 ) -> Vec<(i32, i32)> {
     let mut parts: Vec<(i32, i32)> = Vec::new();
@@ -247,6 +254,7 @@ fn open(
             continue;
         }
         if solid(id) {
+            add(from, to.min(hem));
             add(from.max(skirt), to);
         } else {
             add(from, to);

@@ -2,7 +2,7 @@ use std::io::{self, Read};
 
 fn main() {
     let mut input = io::stdin().lock();
-    // Drain the initial 5x5x32 full-height view, ignoring coalesced character snapshots.
+    // Drain the first 800 chunks of the view, ignoring coalesced character snapshots.
     // Chunk batches and individual updates share the same data field.
     let mut chunks = 0;
     while chunks < 800 {

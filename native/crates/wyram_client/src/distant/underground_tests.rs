@@ -218,7 +218,8 @@ impl World {
     fn floor_from(&mut self, place: Vec3, height: f32) -> [f32; 3] {
         // The large maps take turns to follow the eye.
         for _ in 0..3 {
-            self.prepare(place.with_y(height), Vec3::Z);
+            let maps = self.prepare(place.with_y(height), Vec3::Z);
+            self.queue.submit([maps.finish()]);
         }
         let mut encoder = self.prepare(place.with_y(height), Vec3::Z);
         let paint = f32::from_bits(bytemuck::cast(Paint::block(1, 2, false)));

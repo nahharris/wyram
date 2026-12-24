@@ -44,7 +44,7 @@ The route is the same in every world whose top is at least 224. A lower world ge
 
 A result also holds the commit, the computer, the route, the height of the world, and how much of the processor other programs used while loading and flying. Above 15 percent, or if another game runs, it is marked `busy`. Don't rely on such a result: stop builds and tests and run again.
 
-The client counts the columns in `Coverage::unfinished`. A column near the player is finished once each of its chunks is drawn. It has a hole if a chunk is missing and no distant tile stands in for it. Once near chunks are no longer full columns, this has to follow, so that the names keep their meaning.
+The client counts the columns in `Coverage::unfinished`. A column near the player is finished once each of its chunks inside the ball is drawn, and the finest distant tile draws the places above and below. A column has a hole if any of its places has neither a chunk nor a tile. Water at the upper edge of the ball may wait for a chunk that is not loaded. Distant terrain draws it, so it counts as finished.
 
 ### Main before the living world
 
@@ -91,7 +91,7 @@ Even on the busy computer, memory stayed within 5 percent, frame p50 while resti
 
 ## Other benchmarks
 
-The default render view is a horizontal circle of radius 11 chunks. `WYRAM_NEAR_VIEW_RADIUS` selects an integer radius from 1 to 11; missing or invalid values use 11. The game's 512-block height spans 32 vertical layers, so the default 377 columns contain 12,064 chunks. Chunk requests remain nearest-first and transport batches remain capped at 16. Incoming packets are admitted in FIFO order with a 32-packet and 1 ms frame budget; negotiated unload batches contain at most 16 keys.
+The default render view is a ball with a radius of 11 chunks, which holds 5,575 chunks. `WYRAM_NEAR_VIEW_RADIUS` selects an integer radius from 1 to 11; missing or invalid values use 11. Games without a native generator load 377 full columns instead. Chunk requests remain nearest-first and transport batches remain capped at 16. Incoming packets are admitted in FIFO order with a 32-packet and 1 ms frame budget; negotiated unload batches contain at most 16 keys.
 
 Historical flight reports used a radius-4 square containing 2,592 chunks. The immutable world-generation comparison retains that fixed workload independently of renderer residency. New desktop snapshots record the circular radius and column count, and desktop comparisons require matching residency; historical square desktop snapshots cannot serve as matched circle baselines.
 

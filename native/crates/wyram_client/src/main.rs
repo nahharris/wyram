@@ -1155,7 +1155,7 @@ impl Game {
         // The engine learns the distance before it sends distant terrain.
         self.send_packet(ClientPacket::View {
             near: settings.near,
-            rings: settings.rings,
+            rings: settings.shown_rings(),
         });
         self.hud = hud::Hud::new(settings);
     }
@@ -1166,7 +1166,7 @@ impl Game {
         if settings == self.applied {
             return;
         }
-        let distance = |settings: &Settings| (settings.near, settings.rings);
+        let distance = |settings: &Settings| (settings.near, settings.shown_rings());
         if distance(&settings) != distance(&self.applied) {
             let (near, rings) = distance(&settings);
             self.send_packet(ClientPacket::View { near, rings });
@@ -1474,7 +1474,10 @@ impl ApplicationHandler<UserEvent> for Game {
                         interface,
                     );
                     let unfinished = (self.telemetry.is_on())
-                        .then(|| Some(graphics.distant.as_mut()?.unfinished(view.position)))
+                        .then(|| {
+                            let distant = graphics.distant.as_mut()?;
+                            Some(distant.unfinished(center, |key| self.world.awaits_surface(key)))
+                        })
                         .flatten();
                     let outbound = self
                         .outbound

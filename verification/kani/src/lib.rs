@@ -1,4 +1,7 @@
 #[cfg(kani)]
+mod columns;
+
+#[cfg(kani)]
 mod place;
 
 #[cfg(kani)]

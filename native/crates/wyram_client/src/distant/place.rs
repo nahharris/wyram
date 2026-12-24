@@ -45,6 +45,20 @@ pub fn bit(layer: i32) -> u128 {
     1 << layer.rem_euclid(LAYERS)
 }
 
+/// Layers of a column that are loaded within `near` chunks of the player, out of all
+/// `layers` of the world. `distance` is the square of the distance to the column.
+pub fn loaded(ball: bool, distance: i32, near: i32, center: i32, layers: [i32; 2]) -> Range<i32> {
+    let [low, high] = [layers[0], layers[1] + 1];
+    if distance > near * near {
+        return low..low;
+    }
+    if !ball {
+        return low..high;
+    }
+    let reach = (near * near - distance).isqrt();
+    low.max(center - reach)..high.min(center + reach + 1)
+}
+
 /// Whether loaded chunks draw all layers of a column.
 pub fn is_full(marks: u128, layers: u32) -> bool {
     marks.count_ones() == layers

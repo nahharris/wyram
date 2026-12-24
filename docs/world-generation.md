@@ -121,7 +121,7 @@ The first Wyram palette exercises ordinary trees, 48-block trees, boulders, isla
 
 ## Bounds, streaming and spawning
 
-Generation produces air outside the configured range, and ordinary block edits outside it are rejected. Native chunk keys and field samples are bounded to the game's supported horizontal coordinate limit of roughly one million blocks. Generation validates dimensions before allocating packed chunks. The native batch cap is 32 chunks; client streaming progresses 16 chunks per turn and prioritizes proximity to the observer. The current two-chunk horizontal view radius contains 800 chunks across all 32 vertical layers, or at most 6.25 MiB of packed voxel data (much less with [plain chunks](#plain-chunks)) before metadata, meshing and transport. Height support does not by itself establish an FPS result; view distance and GPU costs need separate measurement.
+Generation produces air outside the configured range, and ordinary block edits outside it are rejected. Native chunk keys and field samples are bounded to the game's supported horizontal coordinate limit of roughly one million blocks. Generation validates dimensions before allocating packed chunks. The native batch cap is 32 chunks; client streaming progresses 16 chunks per turn and prioritizes proximity to the observer. The default view is a ball of 5,575 chunks at any height of the world, or at most 44 MiB of packed voxel data (much less with [plain chunks](#plain-chunks)) before metadata, meshing and transport. See [distant terrain](distant-terrain.md). Height support does not by itself establish an FPS result; view distance and GPU costs need separate measurement.
 
 Wyram opts into `spawn: :surface` on its public game config: characters are relocated to dry ground near the initial seed's origin, with surface/feature clearance and their relative X/Z offsets. The default `spawn: :configured` preserves authored character positions, including for other games with a custom generator. Spawning in a configured world with no dry ground falls back to the sea surface; fully oceanic games should supply an appropriate starting environment before relying on walking locomotion.
 
@@ -136,7 +136,7 @@ Most chunks of a world hold only air, only water or only one kind of rock. The g
 - Water lies between the ground and the sea level.
 - No structure may touch the chunk.
 
-If any of this is not certain, every block is computed. New content that can change a block must therefore be added to `worldgen/plain.rs` as well. The tests in `worldgen_plain.rs` compare plain chunks with the full computation. After a change to the rules, also run the long comparison:
+If any of this is not certain, every block is computed. New content that can change a block must therefore be added to `worldgen/plain.rs` as well. Distant tiles have a rule of their own, see [distant-terrain.md](distant-terrain.md#data). The tests in `worldgen_plain.rs` compare plain chunks with the full computation. After a change to the rules, also run the long comparison:
 
 ```powershell
 mise exec -- cargo test --release --manifest-path native/Cargo.toml -p wyram_core --test worldgen_plain -- --ignored
@@ -161,6 +161,6 @@ A world needs its native algorithm, every block name it uses, and its plugins at
 
 Older versions kept one world in `worlds/world.json`. A format 2 file made with the current settings is imported into `default` once; any other file is reported and left unchanged.
 
-`mise exec -- mix run scripts/worldgen-atlas.exs` exports a 256 by 256 sample of actual generation fields over an 8192-block square, plus a measured generation time for the full-height residency window. Output defaults to `.tools/worldgen-atlas.json`; pass an output path as the script argument to change it. Select Wyram in a clean `WYRAM_DATA_DIR` containing its package, and use a missing `WYRAM_CLIENT` path for a headless run. Generated outputs stay out of source control.
+`mise exec -- mix run scripts/worldgen-atlas.exs` exports a 256 by 256 sample of actual generation fields over an 8192-block square, plus a measured generation time for full columns within two chunks. Output defaults to `.tools/worldgen-atlas.json`; pass an output path as the script argument to change it. Select Wyram in a clean `WYRAM_DATA_DIR` containing its package, and use a missing `WYRAM_CLIENT` path for a headless run. Generated outputs stay out of source control.
 
 Tests cover the coordinate datum, finite bounds, negative coordinates, independent seed streams, normalized biome weights, chunk-order/seam consistency, connected biome areas, optional grounded feature support and overhangs across boundaries, structures across regions, sampled buildable patches and rugged relief, cave disabling, dry-land spawning, compiled block reference ownership, native batch validation, liquid behavior, and reopening saved seeds and settings.

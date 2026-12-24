@@ -223,7 +223,10 @@ pub fn slider(
     let at = at.clamp(0.0, steps);
 
     ui.painter().add(raised(rect, HOLE, outline(ui, &response)));
-    let middle = pos2(track.left() + track.width() * at / steps, rect.center().y);
+    let middle = pos2(
+        track.left() + track.width() * at / steps.max(1.0),
+        rect.center().y,
+    );
     let handle = Rect::from_center_size(middle, vec2(HANDLE, BUTTON_HEIGHT - 2.0));
     let colors = if response.hovered() {
         BUTTON_HOVERED

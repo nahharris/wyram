@@ -257,7 +257,7 @@ defmodule Wyram.Engine.ClientPort do
 
   defp handle_packet(%{"type" => "view", "near" => near, "rings" => rings}, state)
        when near in 1..11 and rings in 0..4 do
-    rings = if World.generation().resource, do: rings, else: 0
+    rings = if state.shape == :ball, do: max(rings, DistantTerrain.least_rings(near)), else: 0
     distant = DistantTerrain.resize(state.distant, near, rings)
     state = %{state | view_radius: near, distant: distant}
     send_packet(state.port, %{type: "view", distant: distant_view(state)})
@@ -304,8 +304,10 @@ defmodule Wyram.Engine.ClientPort do
 
     generation = World.generation()
     view_radius = ChunkStream.view_radius()
-    # Only generated worlds can be sampled far from the loaded chunks.
-    rings = if generation.resource, do: DistantTerrain.ring_count(), else: 0
+    # Only native generators can sample a world far from the loaded chunks. Without distant
+    # terrain, everything above and below the player has to be loaded.
+    shape = if generation.resource, do: :ball, else: :columns
+    rings = if shape == :ball, do: DistantTerrain.ring_count(view_radius), else: 0
 
     %{
       port: port,
@@ -314,6 +316,7 @@ defmodule Wyram.Engine.ClientPort do
       loader: ChunkLoader.new(),
       stream_ref: nil,
       bounds: generation.bounds,
+      shape: shape,
       view_radius: view_radius,
       distant: DistantTerrain.new(view_radius, rings),
       player: nil,
@@ -335,7 +338,7 @@ defmodule Wyram.Engine.ClientPort do
   defp stream(%{port: nil} = state, _), do: state
 
   defp stream(state, center) do
-    keys = ChunkStream.keys(center, state.bounds, state.view_radius)
+    keys = ChunkStream.keys(center, state.bounds, state.view_radius, state.shape)
     wanted = MapSet.new(keys)
 
     state.sent
@@ -359,7 +362,8 @@ defmodule Wyram.Engine.ClientPort do
   defp distant_view(state) do
     {low, high} = state.bounds
     layers = [Integer.floor_div(low, @chunk_side), Integer.floor_div(high, @chunk_side)]
-    %{near: state.view_radius, rings: length(state.distant.rings), layers: layers}
+    rings = length(state.distant.rings)
+    %{near: state.view_radius, shape: state.shape, rings: rings, layers: layers}
   end
 
   # Loaded chunks come first. One task at a time keeps the horizon growing meanwhile.

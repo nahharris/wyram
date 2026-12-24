@@ -11,10 +11,21 @@ defmodule Wyram.Engine.DistantTerrainTest do
     assert DistantTerrain.rings(11, 0) == []
     assert DistantTerrain.rings(11, 1) == [{2, 0, 22}]
     assert DistantTerrain.rings(11, 4) == [{2, 0, 22}, {4, 22, 44}, {8, 44, 88}, {16, 88, 176}]
-    assert DistantTerrain.ring_count("0") == 0
-    assert DistantTerrain.ring_count("4") == 4
-    assert DistantTerrain.ring_count("5") == DistantTerrain.ring_count(nil)
-    assert DistantTerrain.ring_count("far") == DistantTerrain.ring_count(nil)
+  end
+
+  test "distant terrain always reaches at least 352 blocks" do
+    # The client has the same table in `settings.rs`.
+    least = %{1 => 4, 2 => 4, 3 => 3, 4 => 3, 5 => 3, 6 => 2, 10 => 2, 11 => 1}
+    for {near, rings} <- least, do: assert(DistantTerrain.least_rings(near) == rings)
+    for near <- 2..11, do: assert(near * 16 * 2 ** DistantTerrain.least_rings(near) >= 352)
+  end
+
+  test "three rings are the default and fewer than needed are refused" do
+    for value <- [nil, "5", "far"], do: assert(DistantTerrain.ring_count(11, value) == 3)
+    assert DistantTerrain.ring_count(11, "4") == 4
+    assert DistantTerrain.ring_count(11, "0") == 1
+    assert DistantTerrain.ring_count(6, "1") == 2
+    assert DistantTerrain.ring_count(2, nil) == 4
   end
 
   test "every column between the player and the horizon has a tile" do
