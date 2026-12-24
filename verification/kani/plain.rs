@@ -635,6 +635,7 @@ fn a_feature_stays_within_its_reach() {
         underworld: kani::any(),
         island: kani::any::<bool>().then(|| (any_height(), any_height())),
         skies: kani::any(),
+        openings: vec![],
     };
     if !instance.touches(min, max) {
         kani::cover!(true, "a place beyond its reach");
