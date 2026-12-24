@@ -25,7 +25,7 @@ defmodule Wyram.Engine.ClientLifecycleTest do
       shape: shape,
       view_radius: near,
       sent: MapSet.new(keys),
-      loader: ChunkLoader.new(),
+      loader: %ChunkLoader{wanted: MapSet.new(keys), revisions: Map.new(keys, &{&1, 0})},
       stream_ref: nil,
       forget_protocol: 1,
       distant_protocol: 0
@@ -40,11 +40,16 @@ defmodule Wyram.Engine.ClientLifecycleTest do
 
   test "the client changes its view distance within limits" do
     for shape <- [:ball, :columns] do
-      state = playing(make_ref(), shape, 3)
+      state = playing(make_ref(), shape, 5)
       nearer = ask(state, 2, 4)
       assert nearer.view_radius == 2
-      assert nearer.sent == MapSet.new(ChunkStream.keys({0, 16, 0}, {0, 511}, 2, shape))
-      assert length(ask(state, 4, 4).loader.pending) > MapSet.size(state.sent)
+      assert nearer.sent == MapSet.new(ChunkStream.keys(state.center, state.bounds, 4, shape))
+      assert nearer.loader.pending == []
+      assert ask(nearer, 4, 4).loader.pending == []
+
+      assert ask(nearer, 5, 4).loader.pending ==
+               ChunkStream.keys(state.center, state.bounds, 5, shape) --
+                 MapSet.to_list(nearer.sent)
 
       for {near, rings} <- [{0, 1}, {12, 1}, {5, 9}, {2.5, 1}],
           do: assert(ask(state, near, rings) == state)
