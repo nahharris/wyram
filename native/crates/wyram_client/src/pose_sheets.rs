@@ -323,11 +323,13 @@ fn strip(rig: &Rig, sources: &[Value], name: &str, step: f32, changes: &Value) -
 /// What the engine reported while a character moved around these blocks, from
 /// `scripts/export-moves.exs`.
 #[derive(serde::Deserialize)]
-struct Move {
-    name: String,
+pub struct Move {
+    pub name: String,
     /// The low and the high corner of each box of blocks.
-    boxes: Vec<[[f32; 3]; 2]>,
-    snapshots: Vec<Value>,
+    pub boxes: Vec<[[f32; 3]; 2]>,
+    /// The same for the water, wherever there are no blocks.
+    pub water: Option<[[f32; 3]; 2]>,
+    pub snapshots: Vec<Value>,
 }
 const STEPS: usize = 8;
 /// Frames of a real move from left to right, seen from the side, from behind and from above the
@@ -375,6 +377,19 @@ fn film(rig: &Rig, sources: &[Value], shown: &Move) -> Picture {
                         }
                     }
                 }
+            }
+        }
+        // Only the surface of the water, as a thin sheet beside the character.
+        if let Some([low, high]) = shown.water {
+            let ahead = (low[2] - feet.z).max(-1.6)..(high[2] - feet.z).min(1.6);
+            let up = high[1] - feet.y;
+            if ahead.start < ahead.end && up.abs() < 2.4 {
+                let part = Cuboid {
+                    center: [-0.9, up - 0.02, (ahead.start + ahead.end) * 0.5],
+                    size: [0.9, 0.04, ahead.end - ahead.start],
+                    color: [64, 144, 180],
+                };
+                rig::cuboid(&mut vertices, &part, Mat4::IDENTITY);
             }
         }
         // The side view cuts the blocks in front of the character away.

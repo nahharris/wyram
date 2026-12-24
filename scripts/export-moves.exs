@@ -1,11 +1,31 @@
 # Writes what the engine reports while a player of a packed plugin moves around real blocks, so that
 # the poses can be drawn there. See docs/testing.md.
 alias Wyram.Character.{Input, State, Step}
-alias Wyram.Engine.Native
+alias Wyram.Engine.{BlockRegistry, Collision}
 [package, destination] = System.argv()
 {:ok, files} = :zip.extract(String.to_charlist(package), [:memory])
 {_, bytes} = Enum.find(files, fn {name, _} -> name == ~c"catalog.term" end)
 [player | _] = :erlang.binary_to_term(bytes).catalog.game.characters
+
+# Block 1 is stone, and block 2 is water as deep as a whole block.
+descriptor = fn shape ->
+  %{
+    geometry: %{primitive: :cube},
+    collision: %{primitive: shape},
+    material: %{color: {1, 2, 3}, mode: :opaque}
+  }
+end
+
+liquid = %{flow_ms: 200, max_level: 1, thickness: 1.0, buoyancy: 1.0}
+
+registry =
+  BlockRegistry.expand([
+    %{id: "stone", descriptor: descriptor.(:cube)},
+    %{id: "water", descriptor: Map.put(descriptor.(:none), :liquid, liquid)}
+  ])
+
+handles = registry |> Enum.map(& &1.id) |> Enum.with_index(1) |> Map.new()
+tables = BlockRegistry.tables(registry, handles)
 
 # The look is along -Z, at a wall from z = 0 on.
 look = Input.idle()
@@ -18,7 +38,18 @@ wall = fn height -> [ground, [[-4, 0, -4], [4, height, 0]]] end
 # The first steps end where the character hangs from the edge.
 hang = [{%{look | jump: true}, 4}, {look, 36}]
 
-# The name, the blocks as corners of boxes, what comes first, and what is drawn.
+# Water of six blocks, a platform on the near side and a bank on the far side.
+pool = [[-3, -6, -9], [3, 0, 0]]
+shore = [[[-4, -7, -12], [4, -6, 4]], [[-4, -6, 0], [4, 0, 4]], [[-4, -6, -12], [4, 0, -9]]]
+platform = [[-4, 0, 0], [4, 6, 4]]
+bank = fn height -> shore ++ [[[-4, 0, -12], [4, height, -9]]] end
+dash = %{go | running: true}
+dive = %{dash | pitch: -1.1}
+leap = %{dash | jump: true, pitch: 0.9}
+afloat = [{look, 60}]
+
+# The name, the blocks as corners of boxes, what comes first, and what is drawn. A move in water also
+# says where that is, and where it starts.
 moves = [
   {"hang-grab", wall.(2), [{look, 2}], hang},
   {"hang-grab-high", wall.(3), [{look, 2}], [{%{look | jump: true}, 50}]},
@@ -29,26 +60,38 @@ moves = [
   {"hang-over-2", wall.(2), [{go, 4}], [{%{up | running: true}, 26}]},
   {"hang-over-3", wall.(3), [{go, 4}], [{%{up | running: true}, 34}]},
   {"hang-leap", wall.(2), hang ++ [{away, 10}], [{%{away | jump: true}, 20}]},
-  {"hang-drop", wall.(2), hang, [{%{look | sneaking: true}, 20}]}
+  {"hang-drop", wall.(2), hang, [{%{look | sneaking: true}, 20}]},
+  {"water-dive", [platform | shore], [{dive, 10}], [{dive, 40}], {pool, {0.5, 6.0, 0.9}}},
+  {"water-drop", [platform | shore], [{go, 20}], [{go, 4}, {look, 50}], {pool, {0.5, 6.0, 0.9}}},
+  {"water-leap", shore, [{look, 5}], [{leap, 30}, {dash, 20}], {pool, {0.5, -5.0, -1.0}}},
+  {"water-leap-dive", shore, [{look, 5}], [{leap, 29}, {dive, 28}], {pool, {0.5, -5.0, -1.0}}},
+  {"water-out-0", shore, afloat ++ [{go, 18}], [{go, 32}], {pool, {0.5, -1.0, -7.0}}},
+  {"water-out-1", bank.(1), afloat ++ [{go, 18}], [{go, 36}], {pool, {0.5, -1.0, -7.0}}},
+  {"water-out-3", bank.(3), afloat ++ [{up, 18}], [{up, 50}], {pool, {0.5, -1.0, -7.0}}}
 ]
 
-terrain = fn boxes ->
-  solid? = fn at ->
-    Enum.any?(boxes, fn [low, high] ->
-      Enum.zip_with([at, low, high], fn [v, a, b] -> v >= a and v < b end) |> Enum.all?()
-    end)
+terrain = fn boxes, water ->
+  inside? = fn at, [low, high] ->
+    Enum.zip_with([at, low, high], fn [v, a, b] -> v >= a and v < b end) |> Enum.all?()
+  end
+
+  block = fn at ->
+    cond do
+      Enum.any?(boxes, &inside?.(at, &1)) -> handles["stone"]
+      water != nil and inside?.(at, water) -> handles["water"]
+      true -> 0
+    end
   end
 
   chunks =
     for x <- -1..0, y <- -1..0, z <- -1..0 do
       {{x, y, z},
        for by <- 0..15, bz <- 0..15, bx <- 0..15, into: <<>> do
-         id = if solid?.([x * 16 + bx, y * 16 + by, z * 16 + bz]), do: 1, else: 0
-         <<id::little-16>>
+         <<block.([x * 16 + bx, y * 16 + by, z * 16 + bz])::little-16>>
        end}
     end
 
-  &Native.sweep_bodies(chunks, &1)
+  &Collision.sweep(chunks, &1, tables)
 end
 
 steps = fn body, inputs, world ->
@@ -61,17 +104,19 @@ steps = fn body, inputs, world ->
 end
 
 lines =
-  Enum.map_join(moves, ",\n", fn {name, boxes, before, shown} ->
+  Enum.map_join(moves, ",\n", fn move ->
+    {name, boxes, before, shown} = {elem(move, 0), elem(move, 1), elem(move, 2), elem(move, 3)}
     # A run up starts further away.
     from = if String.contains?(name, "over"), do: 0.9, else: 0.5
-    world = terrain.(boxes)
-    start = %{State.new(%{player | position: {0.5, 0.0, from}, pitch: 0.0}) | grounded: true}
+    {water, from} = if tuple_size(move) == 5, do: elem(move, 4), else: {nil, {0.5, 0.0, from}}
+    world = terrain.(boxes, water)
+    start = %{State.new(%{player | position: from, pitch: 0.0}) | grounded: water == nil}
     start = List.last(steps.(start, before, world))
 
     snapshots =
       for state <- steps.(start, shown, world), do: Map.put(State.snapshot(state), :id, "player")
 
-    Jason.encode!(%{name: name, boxes: boxes, snapshots: snapshots})
+    Jason.encode!(%{name: name, boxes: boxes, water: water, snapshots: snapshots})
   end)
 
 File.write!(destination, "[\n#{lines}\n]\n")
