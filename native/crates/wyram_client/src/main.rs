@@ -41,7 +41,9 @@ use winit::application::ApplicationHandler;
 use winit::event::{DeviceEvent, ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy};
 use winit::keyboard::{KeyCode, PhysicalKey};
-use winit::window::{CursorGrabMode, Window, WindowId};
+#[cfg(windows)]
+use winit::platform::windows::WindowAttributesExtWindows;
+use winit::window::{CursorGrabMode, Icon, Window, WindowId};
 
 use crate::hud::Screen;
 use crate::meshing::MeshPipeline;
@@ -1281,10 +1283,19 @@ impl ApplicationHandler<UserEvent> for Game {
         if self.window.is_some() {
             return;
         }
+        let icon = Icon::from_rgba(
+            include_bytes!(concat!(env!("OUT_DIR"), "/wyram.rgba")).to_vec(),
+            72,
+            72,
+        )
+        .expect("valid Sixpeak icon");
         let attributes = Window::default_attributes()
             .with_title("Wyram")
+            .with_window_icon(Some(icon.clone()))
             .with_inner_size(winit::dpi::LogicalSize::new(1280.0, 720.0))
             .with_min_inner_size(winit::dpi::PhysicalSize::new(480, 360));
+        #[cfg(windows)]
+        let attributes = attributes.with_taskbar_icon(Some(icon));
         match event_loop.create_window(attributes) {
             Ok(window) => {
                 let window = Arc::new(window);
@@ -1575,6 +1586,46 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(windows)]
+    #[test]
+    fn executable_contains_the_application_icon() {
+        use winit::platform::windows::IconExtWindows;
+
+        super::Icon::from_resource(1, None).expect("Windows can load the embedded icon");
+    }
+
+    #[test]
+    fn sixpeak_icon_preserves_the_sprite_and_transparent_padding() {
+        use std::io::Cursor;
+
+        let png = include_bytes!(concat!(env!("OUT_DIR"), "/wyram.png"));
+        let sprite = ico::IconImage::read_png(Cursor::new(png)).unwrap();
+        assert_eq!((sprite.width(), sprite.height()), (72, 48));
+        assert_eq!(sprite.rgba_data()[3], 0);
+        let mut expected = vec![0; 72 * 72 * 4];
+        expected[12 * 72 * 4..60 * 72 * 4].copy_from_slice(sprite.rgba_data());
+        assert_eq!(
+            include_bytes!(concat!(env!("OUT_DIR"), "/wyram.rgba")).as_slice(),
+            expected
+        );
+
+        let ico = include_bytes!(concat!(env!("OUT_DIR"), "/wyram.ico"));
+        let icons = ico::IconDir::read(Cursor::new(ico)).unwrap();
+        for size in [16, 32, 48, 72, 256] {
+            let entry = icons.entries().iter().find(|e| e.width() == size).unwrap();
+            let frame = entry.decode().unwrap();
+            assert_eq!(frame.height(), size);
+            let (pixels, remainder) = frame.rgba_data().as_chunks::<4>();
+            assert!(remainder.is_empty());
+            assert!(pixels.iter().any(|p| p[3] == 255));
+            assert!(pixels.iter().all(|p| matches!(p[3], 0 | 255)));
+            assert_eq!(pixels[0][3], 0);
+            if size == 72 {
+                assert_eq!(frame.rgba_data(), expected);
+            }
+        }
+    }
+
     #[test]
     fn unload_batches_are_bounded_and_keep_legacy_support() {
         let packet = serde_json::json!({"type":"forget_chunks","keys":[[-1,-12,0],[0,19,0]]});
