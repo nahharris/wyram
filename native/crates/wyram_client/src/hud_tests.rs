@@ -256,6 +256,7 @@ fn the_controls_name_every_key_and_mouse_button() {
         "Shift in water: Dive",
         "W A S D on rope: Swing",
         "Space on rope: Let go",
+        "Hold F on rope: Let go",
         "Shift on rope: Go down",
         "Left click: Break block",
         "Right click: Place block",

@@ -206,6 +206,7 @@ mod tests {
                 jump_request: 0,
                 flight_request: 0,
                 hook_request: 0,
+                hook: false,
                 sneaking: false,
                 crawling: false,
                 rolling: false,

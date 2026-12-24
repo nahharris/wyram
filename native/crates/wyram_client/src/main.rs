@@ -158,6 +158,8 @@ struct Intent {
     jump_request: u64,
     flight_request: u64,
     hook_request: u64,
+    /// Whether the key of the hook is still held.
+    hook: bool,
     sneaking: bool,
     crawling: bool,
     rolling: bool,
@@ -1233,6 +1235,7 @@ impl Game {
             jump_request: self.presses.jump,
             flight_request: self.presses.flight,
             hook_request: self.presses.hook,
+            hook: self.pressed.contains(&KeyCode::KeyF),
             sneaking: self.pressed.contains(&KeyCode::ShiftLeft),
             crawling: self.pressed.contains(&KeyCode::KeyC),
             rolling: self.pressed.contains(&KeyCode::KeyQ),
@@ -1383,12 +1386,8 @@ impl Game {
     /// Where the player sees the block that a hook would hold on to, from the middle of the window to
     /// the right and down, in halves of its height.
     fn landing(&self, view: &camera::View, up: Vec3, field_of_view: f32) -> Option<[f32; 2]> {
-        let Some(rope::Rope::Ready { range }) =
-            self.replica.state.as_ref().and_then(rope::Rope::of)
-        else {
-            return None;
-        };
-        let range = range.clamp(0., 64.);
+        let rope = self.replica.state.as_ref().and_then(rope::Rope::of)?;
+        let range = rope.range().clamp(0., 64.);
         let place = self
             .world
             .hook_landing(self.position, self.direction(), range)?;
@@ -1977,12 +1976,18 @@ mod tests {
         assert!(x.abs() > 0.005 && x.abs() < 0.3, "{x}");
         // In front of the player, who looks at the camera, it is out of view.
         assert_eq!(see(&mut game, Mode::Front, ready(32.)), None);
-        // Out of reach, without the ability, and with a hook that is already out.
+        // Out of reach, and without the ability.
         assert_eq!(see(&mut game, Mode::First, ready(20.)), None);
         assert_eq!(see(&mut game, Mode::First, serde_json::json!([])), None);
-        let flying = serde_json::json!([{"kind":"rope","data":{"state":"flying",
-            "hook":[0.5,1.62,-3.0],"way":[0,0,-1],"speed":60.0}}]);
-        assert_eq!(see(&mut game, Mode::First, flying), None);
+        // While a hook is out the next press shoots there too, if it holds.
+        let out = |state, range| {
+            serde_json::json!([{"kind":"rope","data":{"state":state,
+                "hook":[0.5,1.62,-3.0],"way":[0,0,-1],"speed":60.0,"length":8.0,"range":range}}])
+        };
+        for state in ["flying", "attached"] {
+            assert!(see(&mut game, Mode::First, out(state, 32.)).is_some());
+            assert_eq!(see(&mut game, Mode::First, out(state, 20.)), None);
+        }
         // On the ice.
         game.yaw = -0.2;
         assert_eq!(see(&mut game, Mode::First, ready(32.)), None);
@@ -2003,6 +2008,7 @@ mod tests {
                 game.release_key(code);
                 let intent = game.sent();
                 assert_eq!(intent[name], taps);
+                assert_eq!(intent["hook"], false);
                 assert_eq!(intent["jump"], false);
                 assert_eq!(intent["cancel_actions"], false);
             }
@@ -2026,6 +2032,7 @@ mod tests {
         assert_eq!(intent["jump_request"], 1);
         assert_eq!(intent["flight_request"], 1);
         assert_eq!(intent["hook_request"], 1);
+        assert_eq!(intent["hook"], true);
         for _ in 0..3 {
             game.release_key(KeyCode::Space);
             game.press_key(KeyCode::Space, false);

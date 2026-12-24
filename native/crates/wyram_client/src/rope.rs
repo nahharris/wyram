@@ -18,15 +18,28 @@ pub enum Rope {
         hook: [f32; 3],
         way: [f32; 3],
         speed: f32,
+        #[serde(default)]
+        range: f32,
     },
     Attached {
         hook: [f32; 3],
         way: [f32; 3],
         /// How much rope there is at most.
         length: f32,
+        #[serde(default)]
+        range: f32,
     },
 }
 impl Rope {
+    /// How far the next hook would go. The rope of a plugin may leave it out while a hook is out.
+    pub fn range(&self) -> f32 {
+        match *self {
+            Self::Ready { range } | Self::Flying { range, .. } | Self::Attached { range, .. } => {
+                range
+            }
+        }
+    }
+
     pub fn of(state: &Snapshot) -> Option<Self> {
         let shown = state.shown.iter().find(|shown| shown.kind == "rope")?;
         Self::deserialize(&shown.data).ok()
@@ -109,14 +122,18 @@ impl Line {
         }
         let rope = Rope::of(state);
         let (tip, way, slack) = match rope {
-            Some(Rope::Flying { hook, way, speed }) => {
+            Some(Rope::Flying {
+                hook, way, speed, ..
+            }) => {
                 let (hook, way) = (Vec3::from_array(hook), Vec3::from_array(way));
                 // A hook goes on between two snapshots, but Elixir says where it holds.
                 let ahead = way * speed * age.clamp(0., 0.04);
                 let tip = world.ray(hook, ahead).position;
                 (tip, way, 0.4)
             }
-            Some(Rope::Attached { hook, way, length }) => {
+            Some(Rope::Attached {
+                hook, way, length, ..
+            }) => {
                 let hook = Vec3::from_array(hook);
                 let left = length - hook.distance(hand.place);
                 let slack = (left / TIGHTENS).clamp(0., 1.);
