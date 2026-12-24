@@ -57,6 +57,8 @@ theorem shoots (n : Nat) (out holds : Bool) :
   have some : (n : Int) + 1 ≠ 0 := by omega
   cases holds
   · rw [afterNothing]
+    have same : ((n : Int) + 1).tmod 2 = ((n : Int) + 1) % 2 :=
+      Int.tmod_eq_emod_of_nonneg (by omega)
     have parity : (n + 1) % 2 = 0 ∧ ((n : Int) + 1).tmod 2 = 0 ∨
         (n + 1) % 2 = 1 ∧ ((n : Int) + 1).tmod 2 = 1 := by omega
     rcases parity with ⟨h, i⟩ | ⟨h, i⟩ <;> cases out <;>
@@ -82,8 +84,11 @@ theorem found (n : Nat) (attached : Bool) (held dt : Term) :
     Elixir.Wyram.Ability.Hook.«holding/4» (.integer (n + 1)) (bool attached) held dt =
       .ok (if n = 0 ∧ attached then .float ⟨false, 0, 0⟩ else .atom "nil") := by
   have some : (n : Int) + 1 ≠ 0 := by omega
-  by_cases one : n = 0 <;> cases attached <;>
-    simp [Elixir.Wyram.Ability.Hook.«holding/4», bool, one, some]
+  by_cases one : n = 0
+  · subst one
+    cases attached <;> simp [Elixir.Wyram.Ability.Hook.«holding/4», bool]
+  · have more : (n : Int) + 1 ≠ 1 := by omega
+    cases attached <;> simp [Elixir.Wyram.Ability.Hook.«holding/4», bool, one, some, more]
 
 -- Without a new press the time only goes on, and where no hold began none begins.
 theorem holding (attached dt : Term) (held : Int) (step : Int) :

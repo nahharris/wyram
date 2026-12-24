@@ -144,12 +144,17 @@ defmodule Wyram.Ability.Hook do
   end
 
   @impl true
-  def update(%{input: input, state: state} = turn) do
+  def update(turn) do
     shoots = shoots?(turn)
     turn = if shoots, do: Turn.pose(turn, :shoot, seconds: @shot), else: turn
     free = free?(turn)
     holding = holding(turn)
     rope = if not lets_go?(holding, turn.settings.hold), do: rope(turn, shoots, free)
+    carry(turn, rope, free, holding)
+  end
+
+  # Whether the rope still carries the creature, and what a press of jump means then.
+  defp carry(%{input: input, state: state} = turn, rope, free, holding) do
     air = if free, do: state.air + turn.dt, else: 0.0
     swings = state.swings and free and match?(%{state: :attached}, rope)
     press = if pressed?(turn), do: press(swings, air, turn.settings.late)
