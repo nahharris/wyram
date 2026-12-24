@@ -286,16 +286,22 @@ defmodule Wyram.Ability.Swim do
   defp drift(_), do: :hover
 
   defp swim(%{input: input, contact: %{immersion: immersion}} = turn, phase) do
-    {x, y, z} = turn.motion.velocity
-    {to_x, to_y, to_z} = to = direction(input, phase)
-    push = pace(turn, to_y) / immersion.thickness * (1 - Immersion.kept(immersion, turn.dt))
-    pushed = {x + to_x * push, y + to_y * push, z + to_z * push}
+    {_, to_y, _} = to = direction(input, phase)
+    speed = pace(turn, to_y) / immersion.thickness
+    pushed = push(turn.motion.velocity, to, speed, Immersion.kept(immersion, turn.dt))
 
     case phase do
       :surface -> Turn.move(turn, velocity: float(pushed, turn), gravity: 0.0, mode: :swim)
       :dive -> Turn.move(turn, velocity: pushed, gravity: still(turn, to), mode: :dive)
       :leap -> Turn.move(turn, velocity: pushed, gravity: leave(turn), mode: :dive)
     end
+  end
+
+  # What swimming adds to the speed that the liquid leaves. Together they never pass the faster of the
+  # speed before and `speed`.
+  defp push({x, y, z}, {to_x, to_y, to_z}, speed, kept) do
+    push = speed * (1 - kept)
+    {x + to_x * push, y + to_y * push, z + to_z * push}
   end
 
   # The steeper it swims up in a hurry, the faster it gets.

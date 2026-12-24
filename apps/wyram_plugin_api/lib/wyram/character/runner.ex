@@ -428,14 +428,16 @@ defmodule Wyram.Character.Runner do
 
       next ->
         with :invalid <- accept.(turn, next, value),
-             do: {:failed, "it returned something invalid"}
+             do: {:failed, :invalid}
     end
   catch
-    kind, reason -> {:failed, describe(kind, reason, __STACKTRACE__)}
+    kind, reason -> {:failed, {kind, reason, __STACKTRACE__}}
   end
 
   # An error of a plugin can fail again while it says what is wrong.
-  defp describe(kind, reason, stacktrace) do
+  defp describe(:invalid), do: "it returned something invalid"
+
+  defp describe({kind, reason, stacktrace}) do
     Exception.format(kind, reason, stacktrace)
   catch
     _, _ -> "it raised an error that can't be shown"
@@ -474,7 +476,7 @@ defmodule Wyram.Character.Runner do
     if not entry.reported,
       do:
         Logger.warning(
-          "#{inspect(entry.ability)}.#{phase}/1 failed, so its action ended: #{problem}"
+          "#{inspect(entry.ability)}.#{phase}/1 failed, so its action ended: #{describe(problem)}"
         )
 
     state = Ability.initial_state(entry.settings)
