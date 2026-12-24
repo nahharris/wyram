@@ -81,7 +81,8 @@ defmodule Wyram.Engine.CharacterSwimTest do
     down = run(diver, %{@idle | sneaking: true}, lake(), 70)
     assert_in_delta elem(up.velocity, 1), 3.5, 0.05
     assert_in_delta elem(down.velocity, 1), -3.5, 0.05
-    assert elem(run(diver, %{@idle | jump: true, running: true}, lake(), 70).velocity, 1) > 5.4
+    # Swimming up fast gathers the speed for a leap.
+    assert elem(run(diver, %{@idle | jump: true, running: true}, lake(), 30).velocity, 1) > 9.0
 
     {_, y, z} = run(diver, %{@forward | sneaking: true}, lake(), 70).velocity
     assert y < -1.5 and z < -2.0
@@ -314,12 +315,15 @@ defmodule Wyram.Engine.CharacterSwimTest do
   test "other moves don't get in the way of swimming" do
     afloat = run(creature({0.5, -1.0, 0.5}), @idle, lake(), 100)
     diver = run(creature({0.5, -8.0, 0.5}), @idle, lake(), 5)
+    # So deep that swimming up doesn't end in a leap here.
+    deep = run(creature({0.5, -18.0, 0.5}), @idle, lake(), 5)
 
-    for start <- [afloat, diver],
+    for start <- [afloat, deep],
         key <- [:jump, :rolling, :crawling, :sneaking],
         body <- trace(start, Map.put(%{@forward | running: true}, key, true), lake(), 60) do
       assert %{kind: :swim} = body.action
-      assert speed(body) < 7.0, "#{key}"
+      up = key == :jump and start == deep
+      assert speed(body) < if(up, do: 12.0, else: 7.0), "#{key}"
     end
 
     # Flying takes over at once and swimming goes on after it.

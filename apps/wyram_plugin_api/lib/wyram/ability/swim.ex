@@ -43,6 +43,7 @@ defmodule Wyram.Ability.Swim do
     settings: [
       speed: {3.5, {:number, 0.01, 100.0}},
       fast_speed: {5.5, {:number, 0.01, 100.0}},
+      leap_speed: {12.0, {:number, 0.01, 100.0}},
       waterline: {0.7, {:number, 0.1, 1.0}},
       dive_angle: {35.0, {:number, 0.0, 90.0}},
       bob: {0.04, {:number, 0.0, 0.5}}
@@ -72,6 +73,10 @@ defmodule Wyram.Ability.Swim do
   # Seconds for bobbing up and down once, and the speed from which on it doesn't bob.
   @wave 2.6
   @calm 1.0
+  # It leaps out when it is fast enough to rise by this part of its height without the liquid.
+  @leap 0.25
+  # The sine of the angle from which on it swims up with all its `leap_speed`.
+  @steep 0.5
   # From this speed on, in blocks per second, it shows strokes.
   @stroke 0.6
   # So fast it still falls when it gets into the liquid.
@@ -81,6 +86,9 @@ defmodule Wyram.Ability.Swim do
   @impl true
   def check(%{speed: speed, fast_speed: fast}) when fast < speed,
     do: {:error, "fast_speed must be at least speed (#{speed}), got #{fast}"}
+
+  def check(%{leap_speed: leap, fast_speed: fast}) when leap < fast,
+    do: {:error, "leap_speed must be at least fast_speed (#{fast}), got #{leap}"}
 
   def check(_), do: :ok
 
@@ -117,7 +125,7 @@ defmodule Wyram.Ability.Swim do
         do: %{turn | action: %{turn.action | phase: phase}},
         else: Turn.start(turn, :swim, phase: phase)
 
-    if phase == :dive, do: Turn.posture(turn, :prone), else: turn
+    if phase in [:dive, :leap], do: Turn.posture(turn, :prone), else: turn
   end
 
   # What the creature did in the last step, as long as no other ability took over since.
@@ -125,9 +133,26 @@ defmodule Wyram.Ability.Swim do
     do: if(Turn.acting?(turn) or turn.action == nil, do: turn.state.phase)
 
   defp phase(turn, before) do
-    if swims?(turn, before),
-      do: if(surface?(turn, before), do: :surface, else: :dive)
+    leaps = leaps?(turn, before)
+
+    cond do
+      before != nil and leaps and out?(turn) -> :leap
+      not swims?(turn, before) -> nil
+      not leaps and surface?(turn, before) -> :surface
+      true -> :dive
+    end
   end
+
+  # Whether the speed up carries it out of the liquid. A leap goes on until that speed is spent.
+  defp leaps?(%{creature: %{velocity: {_, up, _}}}, :leap), do: up > 0
+
+  defp leaps?(%{creature: %{velocity: {_, up, _}, body: body}} = turn, _before),
+    do: up > 0 and up * up > 2 * body.gravity * height(turn) * @leap
+
+  defp out?(turn), do: near?(turn) and Contact.clear?(turn.answers.here) and not down?(turn)
+
+  # Whether the back of a creature that lies flat is at the surface.
+  defp near?(turn), do: depth(turn) <= line(turn, @start)
 
   # All under a ceiling there is nothing to stand up for.
   defp swims?(%{answers: %{here: here}, contact: %{immersion: %{part: part}}} = turn, nil),
@@ -147,7 +172,7 @@ defmodule Wyram.Ability.Swim do
   defp surface?(%{answers: %{here: here}} = turn, before) do
     near =
       if before == :dive,
-        do: depth(turn) <= line(turn, @start),
+        do: near?(turn),
         else: depth(turn) < height(turn) + @above - @same
 
     near and Contact.clear?(here) and not down?(turn) and held_up?(turn)
@@ -201,6 +226,7 @@ defmodule Wyram.Ability.Swim do
       :surface when y < -@plunge -> :sink
       :surface -> if strokes, do: :swim, else: :tread
       :dive -> if strokes, do: :dive, else: drift(y)
+      :leap -> :leap
     end
   end
 
@@ -208,18 +234,30 @@ defmodule Wyram.Ability.Swim do
   defp drift(y) when y < -@stroke, do: :sink
   defp drift(_), do: :hover
 
-  defp swim(%{settings: settings, input: input, contact: %{immersion: immersion}} = turn, phase) do
-    speed = if input.running, do: settings.fast_speed, else: settings.speed
-    push = speed / immersion.thickness * (1 - Immersion.kept(immersion, turn.dt))
+  defp swim(%{input: input, contact: %{immersion: immersion}} = turn, phase) do
     {x, y, z} = turn.motion.velocity
     {to_x, to_y, to_z} = to = direction(input, phase)
+    push = pace(turn, to_y) / immersion.thickness * (1 - Immersion.kept(immersion, turn.dt))
     pushed = {x + to_x * push, y + to_y * push, z + to_z * push}
 
     case phase do
       :surface -> Turn.move(turn, velocity: float(pushed, turn), gravity: 0.0, mode: :swim)
       :dive -> Turn.move(turn, velocity: pushed, gravity: still(turn, to), mode: :dive)
+      :leap -> Turn.move(turn, velocity: pushed, gravity: leave(turn), mode: :dive)
     end
   end
+
+  # The steeper it swims up in a hurry, the faster it gets.
+  defp pace(%{settings: settings, input: %{running: true}}, up) do
+    steep = up |> Kernel./(@steep) |> max(0.0) |> min(1.0)
+    settings.fast_speed + (settings.leap_speed - settings.fast_speed) * steep
+  end
+
+  defp pace(%{settings: settings}, _up), do: settings.speed
+
+  # The liquid carries what is still in it.
+  defp leave(%{creature: %{body: body}, contact: %{immersion: %{part: part}}} = turn),
+    do: body.gravity * (1 - min(1.0, lift(turn)) * part)
 
   # A creature that reaches the ground faster than it swims has fallen there. The liquid was not deep
   # enough to stop it, so this is a landing like any other.
@@ -249,7 +287,7 @@ defmodule Wyram.Ability.Swim do
   # Where the input points, at most 1 long.
   defp direction(input, :surface), do: aim(%{input | pitch: 0.0}) |> shorten()
 
-  defp direction(input, :dive) do
+  defp direction(input, _phase) do
     {x, y, z} = aim(input)
     up = if(input.jump, do: 1.0, else: 0.0) - if(input.sneaking, do: 1.0, else: 0.0)
     shorten({x, y + up, z})
