@@ -20,8 +20,9 @@ struct Input {
 struct Output {
   // Light from the fog, then the share of the light behind it that gets through.
   @location(0) fog: vec4<f32>,
-  // How open a surface is: corners get less light.
-  @location(1) open: f32,
+  // How open a surface is: corners get less light. Then what the darkness underground leaves
+  // of the farthest of the four pixels that this one stands for.
+  @location(1) open: vec2<f32>,
 }
 
 fn ahead(depth: f32) -> f32 { return 0.05 / max(depth, 0.0000001); }
@@ -105,7 +106,9 @@ fn openness(pixel: vec2<i32>, world: vec3<f32>, dir: vec3<f32>, jitter: f32) -> 
   let line = ray(input.at);
   let dir = normalize(line);
   let reach = select(ahead(depth) * length(line), FARTHEST, depth == 0.0);
-  let far = min(reach, FARTHEST);
+  // Behind the last chunk underground there is only darkness.
+  let edge = edge_along(dir, reach);
+  let far = min(edge.distance, FARTHEST);
   let jitter = dither(half);
   // Fog is brightest when one looks towards the light.
   let phase = 0.35 + 0.17 / pow(1.36 - 1.2 * dot(dir, light.toward.xyz), 1.5);
@@ -118,8 +121,11 @@ fn openness(pixel: vec2<i32>, world: vec3<f32>, dir: vec3<f32>, jitter: f32) -> 
     let next = far * pow(f32(i + 1) / f32(STEPS), 1.8);
     let p = light.eye.xyz + dir * mix(last, next, jitter);
     var thick = density(p);
-    var sunny = direct * sun_reaches(p);
-    var shady = around * (0.06 + 0.94 * sky_reaches(p));
+    let roof = roof_over(p);
+    var sunny = vec3<f32>(0.0);
+    if roof.sun > 0.0 { sunny = direct * roof.sun * sun_reaches(p); }
+    var shady = around * 0.06 * (1.0 - roof.deep);
+    if roof.sky > 0.0 { shady += around * 0.94 * roof.sky * sky_reaches(p); }
     var own = vec3<f32>(1.0);
     if light.water.w > 0.0 {
       // What one sees from inside water is water, up to its surface.
@@ -135,9 +141,18 @@ fn openness(pixel: vec2<i32>, world: vec3<f32>, dir: vec3<f32>, jitter: f32) -> 
     through *= passed;
     last = next;
   }
+  through *= 1.0 - edge.dark;
   var open = 1.0;
   if reach < 160.0 {
     open = mix(openness(half * 2, light.eye.xyz + dir * reach, dir, jitter), 1.0, smoothstep(90.0, 160.0, reach));
   }
-  return Output(vec4<f32>(glow, through), open);
+  var farthest = depth;
+  for (var i = 1; i < 4; i++) {
+    farthest = min(farthest, textureLoad(depths, half * 2 + vec2<i32>(i & 1, i >> 1u), 0));
+  }
+  var dark = edge.dark;
+  if farthest < depth * 0.9 {
+    dark = edge_along(dir, select(ahead(farthest) * length(line), FARTHEST, farthest == 0.0)).dark;
+  }
+  return Output(vec4<f32>(glow, through), vec2<f32>(open, 1.0 - dark));
 }

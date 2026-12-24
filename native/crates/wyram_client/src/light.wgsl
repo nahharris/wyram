@@ -18,6 +18,9 @@ struct Light {
   heaven: vec4<f32>,
   // Fog, rain, lightning and the direction of its bolt.
   weather: vec4<f32>,
+  // How far chunks, heights of the ground and all land reach, and how bright the deepest
+  // places are. See underground.wgsl.
+  deep: vec4<f32>,
   // Middle, right and upper edge of the picture, one block ahead of the eye.
   rays: array<vec4<f32>, 3>,
   // Color of the water that the eye is in, then 1 if there is any.
@@ -171,18 +174,23 @@ fn lit(world: vec3<f32>, paint: u32) -> vec4<f32> {
   if (paint & PLAIN) == 0u && distance(world, light.eye.xyz) < 40.0 {
     place = mix((floor(world * 8.0) + 0.5) / 8.0, world, abs(normal));
   }
+  let roof = roof_over(place + normal * 0.5);
+  let dark = darkest(roof);
   let facing = dot(normal, light.toward.xyz);
   var sun = 0.0;
-  if facing > 0.0 { sun = facing * sunlight(place, normal) * cloud_shade(world); }
-  let open = skylight(place + normal * 0.3);
+  if facing > 0.0 && roof.sun > 0.0 {
+    sun = facing * roof.sun * sunlight(place, normal) * cloud_shade(world);
+  }
+  var open = 0.0;
+  if roof.sky > 0.0 { open = roof.sky * skylight(place + normal * 0.3); }
   if color.a < 1.0 && normal.y > 0.5 && light.eye.y > world.y {
-    let water = mirrored(world, color, motion_of(surface_of(paint)), sun, open);
+    let water = mirrored(world, color, motion_of(surface_of(paint)), sun, open, dark);
     return vec4<f32>(water.rgb + color.rgb * glowlight(world, normal) * 0.5, water.a);
   }
   let around = mix(light.ground.rgb, light.sky.rgb, normal.y * 0.5 + 0.5) + LIGHTNING * light.weather.z;
   let water = water_above(place + normal * 0.2);
   let sunny = light.sun.rgb * sun * through_water(water, water.depth / max(light.toward.y, 0.35));
-  let shady = (around * open + light.dark.rgb) * through_water(water, water.depth);
+  let shady = (around * open + dark) * through_water(water, water.depth);
   let wet = select(light.weather.y * open * max(normal.y, 0.0), 0.0, water.depth > 0.0);
   var shown = color.rgb * (1.0 - 0.35 * wet) * (sunny + shady + glowlight(place, normal));
   if wet > 0.0 {

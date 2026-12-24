@@ -307,7 +307,7 @@ struct Graphics {
     rain: wgpu::RenderPipeline,
     fog: fog::Fog,
     film: film::Film,
-    distant_layout: wgpu::BindGroupLayout,
+    distant_shared: distant::Shared,
     meshes: HashMap<[i32; 3], (wgpu::Buffer, u32)>,
     culling: bool,
     gpu_timer: Option<gpu_timer::GpuTimer>,
@@ -403,8 +403,8 @@ impl Graphics {
         });
         let painter = paint::Painter::new(&device, &queue, &paint::Palette::default());
         let mood = sky::Sky::default().mood();
-        let distant_layout = distant::layout(&device);
-        let light = light::Light::new(&device, &distant_layout, &painter.layout);
+        let distant_shared = distant::Shared::new(&device);
+        let light = light::Light::new(&device, &distant_shared, &painter.layout);
         let depth = Self::create_depth(&device, &config);
         let size = [config.width, config.height];
         let fog = fog::Fog::new(&device, &light.layout, &depth, size);
@@ -489,7 +489,7 @@ impl Graphics {
             rain,
             fog,
             film,
-            distant_layout,
+            distant_shared,
             meshes: HashMap::new(),
             culling,
             gpu_timer,
@@ -696,8 +696,14 @@ impl Graphics {
             bytemuck::cast_slice(&matrix.to_cols_array()),
         );
         if let Some(distant) = &mut self.distant {
-            let (changed, released) =
-                distant.prepare(&self.device, &self.queue, matrix, position, &mut stats);
+            let (changed, released) = distant.prepare(
+                &self.device,
+                &self.queue,
+                &self.distant_shared,
+                (matrix, position),
+                &mut stats,
+            );
+            self.light.set_depths(distant.depths());
             released.into_iter().for_each(|key| self.remove_mesh(key));
             if changed {
                 self.light.changed();
@@ -965,11 +971,8 @@ impl Game {
                     graphics.distant = distant::Distant::new(
                         &graphics.device,
                         film::FORMAT,
-                        [
-                            &graphics.distant_layout,
-                            &graphics.painter.layout,
-                            &graphics.light.layout,
-                        ],
+                        &graphics.distant_shared,
+                        [&graphics.painter.layout, &graphics.light.layout],
                         distant,
                         descriptors,
                     );

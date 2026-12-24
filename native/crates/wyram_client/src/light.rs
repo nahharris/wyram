@@ -147,21 +147,27 @@ struct Uniform {
     heaven: [f32; 4],
     /// Fog, rain, lightning and the direction of its bolt.
     weather: [f32; 4],
+    /// How far chunks, heights of the ground and all land reach, and the light that the
+    /// deepest places keep.
+    deep: [f32; 4],
     /// Middle, right and upper edge of the picture, one block ahead of the eye.
     rays: [[f32; 4]; 3],
     /// Color of the water that the eye is in, then 1 if there is any.
     water: [f32; 4],
 }
 
-/// Compiles a shader that can use `sky.wgsl`, `light.wgsl` and `paint.wgsl`. The last two
-/// have bindings in groups 2 and 1.
+/// Compiles a shader that can use `sky.wgsl`, `light.wgsl`, `underground.wgsl` and
+/// `paint.wgsl`. They have bindings in group 2, and the last one in group 1.
 pub fn shader(device: &wgpu::Device, label: &str, source: &str) -> wgpu::ShaderModule {
-    crate::paint::shader(
-        device,
-        label,
-        &[include_str!("sky.wgsl"), include_str!("light.wgsl"), source].concat(),
-    )
+    crate::paint::shader(device, label, &[SOURCE, source].concat())
 }
+
+/// What every shader that lights something starts with, after `paint.wgsl`.
+pub const SOURCE: &str = concat!(
+    include_str!("sky.wgsl"),
+    include_str!("light.wgsl"),
+    include_str!("underground.wgsl"),
+);
 
 fn uniform_entry(visibility: wgpu::ShaderStages) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {
@@ -200,15 +206,18 @@ pub struct Light {
     water_views: [wgpu::TextureView; 2],
     /// Color of the water that the eye is in.
     eye_water: Option<Vec3>,
+    /// How far chunks, heights of the ground and all land reach, in blocks.
+    depths: [f32; 3],
 }
 
 impl Light {
     /// Distant terrain needs its own group 0 to know where it gives way.
     pub fn new(
         device: &wgpu::Device,
-        distant: &wgpu::BindGroupLayout,
+        shared: &crate::distant::Shared,
         paint: &wgpu::BindGroupLayout,
     ) -> Self {
+        let distant = &shared.layout;
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("Shadow maps"),
             size: wgpu::Extent3d {
@@ -321,6 +330,8 @@ impl Light {
                 },
                 flat(6, wgpu::TextureSampleType::Float { filterable: false }),
                 flat(7, wgpu::TextureSampleType::Depth),
+                flat(8, wgpu::TextureSampleType::Uint),
+                flat(9, wgpu::TextureSampleType::Sint),
             ],
         });
         let all = texture.create_view(&wgpu::TextureViewDescriptor {
@@ -345,6 +356,7 @@ impl Light {
             ..Default::default()
         });
         let volumes = glow.each_ref().map(|t| t.create_view(&Default::default()));
+        let underground = shared.underground();
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("Light"),
             layout: &layout,
@@ -380,6 +392,14 @@ impl Light {
                 wgpu::BindGroupEntry {
                     binding: 7,
                     resource: wgpu::BindingResource::TextureView(&water_views[1]),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 8,
+                    resource: wgpu::BindingResource::TextureView(&underground[0]),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 9,
+                    resource: wgpu::BindingResource::TextureView(&underground[1]),
                 },
             ],
         });
@@ -507,6 +527,7 @@ impl Light {
             water,
             water_views,
             eye_water: None,
+            depths: [0.0; 3],
             sun: [false, true].map(|far| pipeline(false, far)),
             overhead: [false, true].map(|far| pipeline(true, far)),
             layout,
@@ -533,6 +554,12 @@ impl Light {
     /// Tells the color of the water that the eye is in.
     pub fn set_water(&mut self, color: Option<Vec3>) {
         self.eye_water = color;
+    }
+
+    /// Tells how far chunks, heights of the ground and all land reach. While these are 0, as
+    /// without distant terrain, every place counts as open.
+    pub fn set_depths(&mut self, depths: [f32; 3]) {
+        self.depths = depths;
     }
 
     /// Replaces the light of glowing blocks in one chunk.
@@ -577,6 +604,7 @@ impl Light {
                 bytemuck::cast_slice(&matrix.to_cols_array()),
             );
         }
+        let [chunks, ground, land] = self.depths;
         let uniform = Uniform {
             maps: self.plan.matrices.map(|matrix| matrix.to_cols_array()),
             texels: SUN_BOXES.map(|half| half * 2.0 / SIDE as f32),
@@ -594,6 +622,13 @@ impl Light {
             body: mood.body.extend(mood.moon).to_array(),
             heaven: [mood.clouds, mood.stars, mood.seconds, f32::from(self.glows)],
             weather: [mood.fog, mood.rain, mood.flash, mood.bolt],
+            // The maps end this far towards the sun, even if there is more land.
+            deep: [
+                chunks,
+                ground,
+                (land * 0.8).min(DEPTH * 0.8),
+                sky::DAYLIGHT / mood.exposure,
+            ],
             rays: [ahead, right * reach[0], up * reach[1]].map(|ray| ray.extend(0.0).to_array()),
             water: self
                 .eye_water
