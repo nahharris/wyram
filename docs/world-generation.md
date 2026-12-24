@@ -275,7 +275,29 @@ For ground-following structures, each of the eight slopes sampled from the cente
 
 A biome can also set `structures: {Wyram.Crownbacks, :woodland}`. The named zero-argument function must belong to the plugin. It runs at catalog compilation and returns a list of `%Structure{}` values. Use block modules in parts just as in a literal declaration. The compiler resolves and checks the references before saving the data. No generator callback runs in play.
 
-The [Crownbacks builder](../plugins/wyram/lib/crownbacks.ex) assembles the [Sixpeak](game-design/art/crownbacks/README.md) in three poses. Its standing length ranges from 150 to 300 blocks. Six plates have fallen and two remain fused to the hips. All bones are cracked ivory (`wyram:bone`). The red desert uses `structures: {Wyram.Crownbacks, :desert}`. A suitable desert site always wins if reached. In woodland each site has a 15% chance. Both lists use the same salt and a distance of 1,300 blocks. `Wyram.Engine.Native.structure_anchors/3` finds anchors in an area for content tests.
+The compiler groups consecutive segments of a builder that use the same block.
+Use `Structure.segments/1` to read the straight parts in their original order.
+
+Set `wear` on a structure to a number from 0 to 1. Zero is the default and keeps
+every part intact. For example, `%{structure | wear: 0.7}` pits the surface and
+can break off thin ends. The seed and world coordinates fix the pattern.
+Increasing wear deepens those same pits. Openings never shrink. Placement uses
+the original reach, so the site, heading and scale stay the same. Distant cells
+widen thin parts before applying wear.
+
+The [Crownbacks builder](../plugins/wyram/lib/crownbacks.ex) uses the same
+[Sixpeak anatomy](game-design/art/crownbacks/README.md) for three populations.
+
+| Generation | Remains | Material | Salt | Distance |
+| --- | --- | --- | ---: | ---: |
+| First | Half-buried skull, six rib arches, thigh bone or shoulder plate up to 500 blocks across | Gray, pitted `wyram:weathered_bone` | 500 | 3,000 |
+| Second | Nearly whole skeleton, 150–300 blocks long, in three poses | Cracked ivory `wyram:bone` | 501 | 1,300 |
+| Third | Whole skeleton, 30–60 blocks long, or just the forequarters after the plates and hindquarters were taken | Warm, smooth `wyram:bright_bone` | 502 | 500 |
+
+The red desert uses `structures: {Wyram.Crownbacks, :desert}`. A suitable desert
+site always wins if reached. In woodland each site has a 15% chance. Add breeds
+to the alternatives of each generation to share the sites.
+`Wyram.Engine.Native.structure_anchors/3` finds anchors in an area for content tests.
 
 ## Bounds, streaming and spawning
 

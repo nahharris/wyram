@@ -225,7 +225,10 @@ defmodule Wyram.Plugin.ContentCompiler do
       )
     end
 
-    module |> apply(function, []) |> structure_literals() |> materialize(state, active, source)
+    {structures, state, refs} =
+      module |> apply(function, []) |> structure_literals() |> materialize(state, active, source)
+
+    {Enum.map(structures, &Structure.compact/1), state, refs}
   end
 
   defp field(key, {:__wyram_module__, module}, state, active, source) do

@@ -341,6 +341,7 @@ fn structure_without_parts() -> structures::Instance {
     structures::Instance {
         parts: vec![],
         realm: any_realm(),
+        wear: Default::default(),
     }
 }
 

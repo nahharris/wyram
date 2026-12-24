@@ -69,6 +69,7 @@ pub struct Structure {
     pub scale: [f64; 2],
     /// Steepest ground, as rise over distance, that the structure leans to follow.
     pub max_slope: f64,
+    pub wear: f64,
     pub parts: Vec<StructurePart>,
     pub alternatives: Vec<Vec<StructurePart>>,
     /// Search several sites per cell across biomes sharing a salt.
@@ -114,6 +115,7 @@ impl Structure {
             && self.salt <= u32::MAX as u64
             && (-256..=256).contains(&self.offset)
             && (0.0..=1.0).contains(&self.max_slope)
+            && (0.0..=1.0).contains(&self.wear)
     }
 }
 /// The rooms of an underworld biome. They lie on the grid of `Caverns`.

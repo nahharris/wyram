@@ -28,12 +28,17 @@ defmodule Wyram.Crownbacks.Geometry do
 
   def parts(bones, block, length) do
     k = length / 100
+    # At the smallest scale a thin rib can pass between block centers.
+    # Give it a one-block outline while keeping nasal passages open.
+    minimum = if length <= 60, do: 0.66, else: 0
 
     for bone <- List.flatten(bones) do
+      size = fn r -> if bone.block == :cut, do: r * k, else: max(r * k, minimum) end
+
       radius =
         case bone.radius do
-          {a, b} -> {a * k, b * k}
-          r -> r * k
+          {a, b} -> {size.(a), size.(b)}
+          r -> size.(r)
         end
 
       %{
