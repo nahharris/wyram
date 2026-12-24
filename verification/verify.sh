@@ -79,9 +79,9 @@ fetch() {
     { echo 'No Lean theorems audited' >&2; exit 1; }
 ) 9>"$cache/lynx.lock"
 
-jar=tla2tools-1.8.0.jar
+jar=tla2tools-1.8.0-704bd66f.jar
 fetch https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar \
-  "$jar" 146093074e502bcb04763af8c32bb70d29f7ce7bc1a0f1107b139725385dcf89
+  "$jar" 704bd66f31a55be2ae09fa9cda863360711b1bbbb8b24a843911d2e467205cd0
 cp tla/*.tla tla/*.cfg "$scratch/"
 (
   cd "$scratch"
