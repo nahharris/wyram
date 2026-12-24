@@ -20,6 +20,7 @@ defmodule Wyram.Engine.PluginManager do
   @default_seed 2026
   @catalog_schema_modules [
     Wyram.Block.Ref,
+    Wyram.Block.Texture,
     Wyram.Capability.Collision,
     Wyram.Capability.Geometry,
     Wyram.Capability.Material,
@@ -69,6 +70,10 @@ defmodule Wyram.Engine.PluginManager do
 
   @spec block_colors() :: %{pos_integer() => [integer()]}
   def block_colors, do: GenServer.call(__MODULE__, :block_colors)
+
+  @doc "Drawings of textured blocks in the form that clients read."
+  @spec block_textures() :: %{pos_integer() => map()}
+  def block_textures, do: GenServer.call(__MODULE__, :block_textures)
 
   def spawn_policy, do: GenServer.call(__MODULE__, :spawn_policy)
   def worldgen, do: GenServer.call(__MODULE__, :worldgen)
@@ -145,6 +150,7 @@ defmodule Wyram.Engine.PluginManager do
   def handle_call(:noncolliding, _from, state), do: {:reply, state.noncolliding, state}
   def handle_call(:placeable, _from, state), do: {:reply, state.placeable, state}
   def handle_call(:block_colors, _from, state), do: {:reply, state.colors, state}
+  def handle_call(:block_textures, _from, state), do: {:reply, state.textures, state}
   def handle_call(:palette, _from, state), do: {:reply, state.palette, state}
   def handle_call(:plugin_versions, _from, state), do: {:reply, state.versions, state}
 

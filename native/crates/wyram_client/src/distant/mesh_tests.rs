@@ -1,9 +1,10 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use wyram_core::worldgen::{Generator, Settings, TILE_CELLS, TileColumns};
 
 use super::mesh::{Quad, TileMesh, build};
 use crate::chunk_mesh::FACES;
+use crate::paint::Paint;
 use crate::world::{Descriptors, RenderDescriptor};
 
 const WATER: u16 = 9;
@@ -35,8 +36,7 @@ fn columns(column: impl Fn(i32, i32) -> Vec<(i32, u16)>) -> TileColumns {
 }
 
 fn mesh(key: [i32; 3], tile: &TileColumns) -> TileMesh {
-    let colors = HashMap::from([(1, [200, 100, 50]), (2, [10, 20, 30]), (WATER, [0, 0, 200])]);
-    build(key, tile, &colors, &descriptors())
+    build(key, tile, &descriptors())
 }
 
 /// Smallest and largest corner of a quad.
@@ -47,10 +47,10 @@ fn span(quad: &Quad) -> [[f32; 3]; 2] {
     [pick(f32::min), pick(f32::max)]
 }
 
-fn faces(mesh: &TileMesh, face: u8) -> Vec<&Quad> {
+fn faces(mesh: &TileMesh, face: usize) -> Vec<&Quad> {
     mesh.solid
         .iter()
-        .filter(|q| q[0].color[3] == face)
+        .filter(|q| q[0].paint.face() == face)
         .collect()
 }
 
@@ -61,7 +61,7 @@ fn level_ground_is_one_quad_with_skirts_only_at_seams() {
     let up = faces(&mesh, 2);
     assert_eq!(up.len(), 1);
     assert_eq!(span(up[0]), [[64.0, 8.0, -64.0], [128.0, 8.0, 0.0]]);
-    assert_eq!(up[0][0].color, [10, 20, 30, 2]);
+    assert_eq!(up[0][0].paint, Paint::block(2, 2, false));
     assert!(faces(&mesh, 3).is_empty() && mesh.liquid.is_empty());
     // Four seams of merged skirts per direction, in the two upper materials.
     for face in [0, 1, 4, 5] {
@@ -105,7 +105,7 @@ fn liquids_show_their_lowered_surface_and_the_ground_below() {
         span(&mesh.liquid[0]),
         [[0.0, 0.875, 0.0], [60.0, 0.875, 128.0]]
     );
-    assert_eq!(mesh.liquid[0][0].color[3], 160);
+    assert_eq!(mesh.liquid[0][0].paint, Paint::block(WATER, 2, true));
     let up: HashSet<_> = faces(&mesh, 2)
         .iter()
         .map(|q| span(q)[0][1] as i32)
@@ -121,7 +121,7 @@ fn liquids_show_their_lowered_surface_and_the_ground_below() {
 
 /// Area of all faces that point in one direction, by material color.
 fn area(mesh: &TileMesh, face: usize) -> f32 {
-    faces(mesh, face as u8)
+    faces(mesh, face)
         .iter()
         .map(|quad| {
             let [low, high] = span(quad);
@@ -146,7 +146,7 @@ fn generated_terrain_is_covered_completely_and_wound_outwards() {
             liquid: 1,
         };
         let descriptors = Descriptors::new([(water, descriptor)].into_iter());
-        let mesh = build([cell, x, z], &tile, &HashMap::new(), &descriptors);
+        let mesh = build([cell, x, z], &tile, &descriptors);
         let solid = |id: u16| id != 0 && id != water;
         let mut tops = 0;
         for (x, z) in (0..TILE_CELLS).flat_map(|x| (0..TILE_CELLS).map(move |z| (x, z))) {
@@ -162,7 +162,7 @@ fn generated_terrain_is_covered_completely_and_wound_outwards() {
         for quad in &mesh.solid {
             let p = quad.map(|v| glam::Vec3::from_array(v.position));
             let normal = (p[1] - p[0]).cross(p[2] - p[0]).normalize();
-            let face = FACES[usize::from(quad[0].color[3])].0.map(|v| v as f32);
+            let face = FACES[quad[0].paint.face()].0.map(|v| v as f32);
             assert_eq!(normal.to_array().map(|v| v + 0.0), face);
         }
     }

@@ -4,9 +4,11 @@ use std::collections::HashMap;
 use glam::{Mat4, Vec3};
 
 use super::coverage::{Coverage, SIDE, TileKey, ring};
-use super::mesh::{FarVertex, Quad, TileMesh};
+use super::mesh::{Quad, TileMesh};
 use crate::frustum::Frustum;
+use crate::paint;
 use crate::telemetry::FrameSample;
+use crate::world::Vertex;
 
 struct Buffers {
     vertices: wgpu::Buffer,
@@ -29,7 +31,12 @@ pub struct Renderer {
 }
 
 impl Renderer {
-    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
+    /// Draws need the paint with that layout in group 1.
+    pub fn new(
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+        paint: &wgpu::BindGroupLayout,
+    ) -> Self {
         let view = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Distant view"),
             size: 96,
@@ -93,10 +100,10 @@ impl Renderer {
         });
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("Distant pipeline layout"),
-            bind_group_layouts: &[Some(&layout)],
+            bind_group_layouts: &[Some(&layout), Some(paint)],
             immediate_size: 0,
         });
-        let shader = device.create_shader_module(wgpu::include_wgsl!("far.wgsl"));
+        let shader = paint::shader(device, "Distant shader", include_str!("far.wgsl"));
         let pipeline = |liquid: bool| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("Distant pipeline"),
@@ -105,11 +112,7 @@ impl Renderer {
                     module: &shader,
                     entry_point: Some("vs_main"),
                     compilation_options: Default::default(),
-                    buffers: &[Some(wgpu::VertexBufferLayout {
-                        array_stride: size_of::<FarVertex>() as u64,
-                        step_mode: wgpu::VertexStepMode::Vertex,
-                        attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Unorm8x4],
-                    })],
+                    buffers: &[Some(Vertex::layout())],
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,

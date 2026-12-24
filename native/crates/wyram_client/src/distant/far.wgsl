@@ -12,22 +12,20 @@ struct View {
 struct Output {
   @builtin(position) position: vec4<f32>,
   @location(0) world: vec3<f32>,
-  @location(1) color: vec4<f32>,
+  @location(1) @interpolate(flat) paint: u32,
   @location(2) @interpolate(flat) ring: u32,
-  @location(3) @interpolate(flat) face: u32,
 }
 
 @vertex fn vs_main(
   @location(0) position: vec3<f32>,
-  @location(1) color: vec4<f32>,
+  @location(1) paint: u32,
   @builtin(instance_index) ring: u32,
 ) -> Output {
   var output: Output;
   output.position = view.view_projection * vec4<f32>(position, 1.0);
   output.world = position;
-  output.color = color;
+  output.paint = paint;
   output.ring = ring;
-  output.face = u32(round(color.a * 255.0));
   return output;
 }
 
@@ -42,9 +40,10 @@ fn fogged(color: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
 }
 
 @fragment fn fs_solid(input: Output) -> @location(0) vec4<f32> {
+  let color = painted(input.world, input.paint);
   // A wall between two columns belongs to the one behind it.
   var inward = vec2<f32>(0.0);
-  switch input.face {
+  switch face_of(input.paint) {
     case 0u: { inward.x = -0.5; }
     case 1u: { inward.x = 0.5; }
     case 4u: { inward.y = -0.5; }
@@ -52,10 +51,11 @@ fn fogged(color: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
     default: {}
   }
   if hidden(input.world.xz + inward, input.ring) { discard; }
-  return vec4<f32>(fogged(input.color.rgb, input.world), 1.0);
+  return vec4<f32>(fogged(color.rgb, input.world), 1.0);
 }
 
 @fragment fn fs_liquid(input: Output) -> @location(0) vec4<f32> {
+  let color = painted(input.world, input.paint);
   if hidden(input.world.xz, input.ring) { discard; }
-  return vec4<f32>(fogged(input.color.rgb, input.world), input.color.a);
+  return vec4<f32>(fogged(color.rgb, input.world), color.a);
 }

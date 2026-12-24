@@ -18,7 +18,7 @@ impl Player {
                 .map(|(name, id)| Block {
                     id,
                     name: format!("game:{name}"),
-                    color: [90, 80, 70],
+                    icon: Icon::plain([90, 80, 70]),
                 })
                 .collect(),
         );
@@ -271,6 +271,7 @@ fn every_screen_is_drawn_in_whole_square_pixels() {
                     vec![rect.rect.min, rect.rect.max]
                 }
                 Shape::Text(text) => vec![text.pos],
+                Shape::Mesh(mesh) => mesh.vertices.iter().map(|v| v.pos).collect(),
                 other => panic!("{screen:?} draws {other:?}"),
             };
             for corner in corners {

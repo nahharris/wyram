@@ -1,22 +1,14 @@
 //! Turns the columns of a distant tile into quads.
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
-use bytemuck::{Pod, Zeroable};
 use wyram_core::worldgen::{TILE_CELLS, TileColumns};
 
 use super::coverage::TileKey;
 use crate::chunk_mesh::FACES;
-use crate::world::Descriptors;
+use crate::paint::Paint;
+use crate::world::{Descriptors, Vertex};
 
-#[repr(C)]
-#[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
-pub struct FarVertex {
-    pub position: [f32; 3],
-    /// Color, then the index in `FACES` for solid faces or the opacity for liquids.
-    pub color: [u8; 4],
-}
-
-pub type Quad = [FarVertex; 4];
+pub type Quad = [Vertex; 4];
 
 #[derive(Debug, Default)]
 pub struct TileMesh {
@@ -40,12 +32,7 @@ struct Wall {
     id: u16,
 }
 
-pub fn build(
-    key: TileKey,
-    tile: &TileColumns,
-    colors: &HashMap<u16, [u8; 3]>,
-    descriptors: &Descriptors,
-) -> TileMesh {
+pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> TileMesh {
     let solid = |id: u16| id != 0 && descriptors.get(id).liquid == 0;
     let mut floors: BTreeMap<(usize, i32, u16), [u32; TILE_CELLS as usize]> = BTreeMap::new();
     let mut walls: BTreeMap<Wall, u32> = BTreeMap::new();
@@ -109,26 +96,11 @@ pub fn build(
         ..TileMesh::default()
     };
     let mut add = |face: usize, id: u16, base: [f32; 3], extent: [f32; 3]| {
-        let descriptor = descriptors.get(id);
         let liquid = descriptors.is_clear_liquid(id);
-        let shade = if descriptor.emissive {
-            1.0
-        } else {
-            FACES[face].2
-        };
-        let [r, g, b] = colors
-            .get(&id)
-            .copied()
-            .unwrap_or([255, 0, 255])
-            .map(|value| (f32::from(value) * shade).round() as u8);
-        let last = if liquid {
-            descriptor.opacity
-        } else {
-            face as u8
-        };
-        let quad = FACES[face].1.map(|corner| FarVertex {
+        let paint = Paint::block(id, face, liquid);
+        let quad = FACES[face].1.map(|corner| Vertex {
             position: std::array::from_fn(|i| base[i] + corner[i] * extent[i]),
-            color: [r, g, b, last],
+            paint,
         });
         mesh.low = mesh.low.min(base[1]);
         mesh.high = mesh.high.max(base[1] + extent[1]);

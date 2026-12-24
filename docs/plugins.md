@@ -177,7 +177,48 @@ end
 
 This creates `MyPlugin.Blocks.Amber`. Ordinary Elixir code calls `Amber.ref/0` to obtain a validated `Wyram.Block.Ref`; the persistent identity is `my_plugin:amber`. Numeric handles are assigned only by the engine. Templates have no persistent ID or placement reference. Registered blocks can also serve as templates.
 
-Duplicate capabilities fail compilation. `override: true` requires an existing capability from the same provider and replaces its complete configuration. Defaults fill missing geometry, collision, and material after authored composition; defaults are not override targets. The backend supports cube geometry, cube or explicitly absent collision, opaque/blended/emissive RGB materials, and finite liquid states. Other shapes, general authored state schemas, propagated light, and movement effects remain unsupported.
+Duplicate capabilities fail compilation. `override: true` requires an existing capability from the same provider and replaces its complete configuration. Defaults fill missing geometry, collision, and material after authored composition; defaults are not override targets. The backend supports cube geometry, cube or explicitly absent collision, opaque/blended/emissive materials with a color or [drawings](#textures), and finite liquid states. Other shapes, general authored state schemas, propagated light, and movement effects remain unsupported.
+
+## Textures
+
+```elixir
+alias Wyram.Block.Texture
+alias Wyram.Capability.Material
+
+defblock Stone do
+  capability %Material{
+    texture: %Texture{
+      palette: %{k: {126, 128, 134}, n: {80, 82, 92}},
+      side: [
+        {7, """
+        kkkkkkkk
+        kkkkkkkk
+        kkkkkkkk
+        kkkkkkkk
+        kkkkkkkk
+        kkkkkkkk
+        kkkkkkkk
+        kkkkkkkk
+        """},
+        {1, """
+        kknkkkkk
+        kkknkkkk
+        kkknnkkk
+        kkkkknnk
+        kkknkkkn
+        kknkkkkk
+        knkkkkkk
+        nkkkkkkk
+        """}
+      ]
+    }
+  }
+end
+```
+
+A drawing is eight lines of eight letters, and the palette gives each letter from `a` to `z` and `A` to `Z` a color. A face takes one drawing or a list of `{weight, drawing}` pairs whose weights add up to 16 at most. Each block shows one of them, chosen by its place in the world, so one block in eight is cracked in this example. `top` falls back to `side`, and `bottom` to `top`.
+
+Blocks turn and mirror their drawings at random. Set `upright: true` for sides that must keep their direction, such as bark; whole columns then mirror together, so lines continue from block to block. `color` is optional for textured blocks and defaults to the average of the top. Blocks smaller than a screen pixel show the average of the face instead of its drawings.
 
 ## Liquids
 
@@ -187,7 +228,7 @@ alias Wyram.Capability.{Collision, Liquid, Material}
 defblock Water, id: "water" do
   capability %Collision{shape: :none}
   capability %Liquid{flow_ms: 200, max_level: 7}
-  capability %Material{color: {40, 105, 220}, mode: :blended, opacity: 160}
+  capability %Material{color: {24, 101, 140}, mode: :blended, opacity: 180}
 end
 ```
 

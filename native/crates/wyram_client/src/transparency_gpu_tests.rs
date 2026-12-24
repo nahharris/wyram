@@ -1,6 +1,8 @@
 use super::BlendedMeshes;
-use crate::world::Vertex;
+use crate::paint::{self, Paint, Painter, Palette};
+use crate::world::{Descriptors, RenderDescriptor, Vertex};
 use glam::{Mat4, Vec3};
+use std::collections::HashMap;
 use wgpu::util::DeviceExt;
 
 #[test]
@@ -41,12 +43,20 @@ fn resident_blended_draw_matches_vertex_reference_pixels() {
             resource: camera.as_entire_binding(),
         }],
     });
+    let clear = RenderDescriptor {
+        opacity: 128,
+        ..Default::default()
+    };
+    let colors = HashMap::from([(1, [0, 180, 255]), (2, [255, 50, 0]), (3, [0, 255, 25])]);
+    let descriptors = Descriptors::new((1..4).map(|id| (id, clear)));
+    let palette = Palette::new(&colors, &descriptors, &HashMap::new(), 1);
+    let painter = Painter::new(&device, &queue, &palette);
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("Parity pipeline layout"),
-        bind_group_layouts: &[Some(&camera_layout)],
+        bind_group_layouts: &[Some(&camera_layout), Some(&painter.layout)],
         immediate_size: 0,
     });
-    let shader = device.create_shader_module(wgpu::include_wgsl!("shader.wgsl"));
+    let shader = paint::shader(&device, "Parity", include_str!("shader.wgsl"));
     let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("Parity pipeline"),
         layout: Some(&layout),
@@ -95,7 +105,7 @@ fn resident_blended_draw_matches_vertex_reference_pixels() {
         usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         mapped_at_creation: false,
     });
-    let quad = |x: f32, z: f32, color| {
+    let quad = |x: f32, z: f32, id| {
         [
             [x - 0.55, -0.75, z],
             [x + 0.55, -0.75, z],
@@ -106,20 +116,19 @@ fn resident_blended_draw_matches_vertex_reference_pixels() {
         ]
         .map(|position| Vertex {
             position,
-            color,
-            opacity: 0.5,
+            paint: Paint::block(id, 4, true),
         })
     };
     let mut scene = BlendedMeshes::default();
-    scene.replace([1, 0, 0], &quad(0.25, 0.6, [0.0, 0.7, 1.0]));
-    scene.replace([0, 0, 0], &quad(-0.25, 0.6, [1.0, 0.2, 0.0]));
+    scene.replace([1, 0, 0], &quad(0.25, 0.6, 1));
+    scene.replace([0, 0, 0], &quad(-0.25, 0.6, 2));
     let mut previous = None;
     for (step, eye) in [Vec3::ZERO, -Vec3::X * 4.0, Vec3::X * 4.0, Vec3::ZERO]
         .into_iter()
         .enumerate()
     {
         if step == 2 {
-            scene.replace([0, 0, 0], &quad(-0.25, 0.4, [0.0, 1.0, 0.1]));
+            scene.replace([0, 0, 0], &quad(-0.25, 0.4, 3));
         } else if step == 3 {
             scene.replace([1, 0, 0], &[]);
         }
@@ -164,6 +173,7 @@ fn resident_blended_draw_matches_vertex_reference_pixels() {
                 });
                 pass.set_pipeline(&pipeline);
                 pass.set_bind_group(0, &group, &[]);
+                pass.set_bind_group(1, &painter.group, &[]);
                 if index == 0 {
                     pass.set_vertex_buffer(0, buffer.slice(..));
                     pass.draw(0..reference.len() as u32 * 6, 0..1);

@@ -1,7 +1,7 @@
 # Resident blended geometry
 
 Camera movement changes the ordering of transparent faces. It does not change
-their positions, colors or opacity. The client now retains the vertex stream
+their positions or look. The client now retains the vertex stream
 and uploads a globally ordered `u32` index stream when the camera moves.
 
 Chunk replacement or removal rebuilds the resident stream and its cached face

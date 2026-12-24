@@ -6,7 +6,7 @@ mod mesh;
 #[cfg(test)]
 mod mesh_tests;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
@@ -85,8 +85,6 @@ fn take<const N: usize>(bytes: &mut &[u8]) -> Option<[u8; N]> {
     Some(*value)
 }
 
-type Look = (Arc<HashMap<u16, [u8; 3]>>, Arc<Descriptors>);
-
 pub struct Distant {
     config: Config,
     coverage: Coverage,
@@ -113,8 +111,9 @@ impl Distant {
     pub fn new(
         device: &wgpu::Device,
         format: wgpu::TextureFormat,
+        paint: &wgpu::BindGroupLayout,
         config: Config,
-        (colors, descriptors): Look,
+        descriptors: Arc<Descriptors>,
     ) -> Option<Self> {
         if !config.valid() {
             return None;
@@ -124,7 +123,7 @@ impl Distant {
         // Ends when either channel closes together with this view.
         std::thread::spawn(move || {
             for tile in tiles {
-                let mesh = mesh::build(tile.key, &tile.columns, &colors, &descriptors);
+                let mesh = mesh::build(tile.key, &tile.columns, &descriptors);
                 if results.send((tile.key, mesh)).is_err() {
                     break;
                 }
@@ -134,7 +133,7 @@ impl Distant {
             config,
             // More rings may follow, and a missing ring has no tiles.
             coverage: Coverage::new(config.layers, MAX_RINGS),
-            renderer: draw::Renderer::new(device, format),
+            renderer: draw::Renderer::new(device, format, paint),
             wanted: HashSet::new(),
             jobs,
             meshes,

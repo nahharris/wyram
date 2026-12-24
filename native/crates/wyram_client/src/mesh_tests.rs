@@ -3,11 +3,6 @@ use std::collections::BTreeSet;
 
 fn job(data: Vec<u8>) -> MeshJob {
     let mut world = VoxelWorld::default();
-    world.set_palette(HashMap::from([
-        ("1".into(), [12, 80, 140]),
-        ("2".into(), [160, 40, 8]),
-        ("3".into(), [12, 80, 140]),
-    ]));
     world.receive_chunk(
         [-2, 3, -4],
         0,
@@ -19,10 +14,6 @@ fn job(data: Vec<u8>) -> MeshJob {
 #[test]
 fn liquid_mesh_keeps_solid_banks_visible_and_uses_flow_height_and_opacity() {
     let mut world = VoxelWorld::default();
-    world.set_palette(HashMap::from([
-        ("1".into(), [80, 80, 80]),
-        ("10".into(), [40, 100, 220]),
-    ]));
     world.set_descriptors(
         HashMap::from([(
             "10".into(),
@@ -50,26 +41,18 @@ fn liquid_mesh_keeps_solid_banks_visible_and_uses_flow_height_and_opacity() {
         &base64::engine::general_purpose::STANDARD.encode(data),
     );
     let vertices = world.mesh_job([0, 0, 0]).unwrap().build();
-    assert_eq!(vertices.iter().filter(|v| v.opacity == 1.0).count(), 36);
-    let water: Vec<_> = vertices.iter().filter(|v| v.opacity < 1.0).collect();
+    assert_eq!(vertices.iter().filter(|v| !v.paint.is_clear()).count(), 36);
+    let water: Vec<_> = vertices.iter().filter(|v| v.paint.is_clear()).collect();
     assert!(!water.is_empty());
     assert!(water.iter().all(|v| v.position[1] <= 0.5));
-    assert!(
-        water
-            .iter()
-            .all(|v| (v.opacity - 160.0 / 255.0).abs() < 1e-6)
-    );
+    assert!(water.iter().all(|v| v.paint.id() == 10));
     let before = world.camera_eye(Vec3::new(0.5, 0.3, 0.5), Vec3::X * 1.5);
     assert!(before.is_some());
 }
 
 #[test]
-fn same_liquid_family_culls_shared_faces_and_emissive_faces_are_unshaded() {
+fn same_liquid_family_culls_shared_faces() {
     let mut world = VoxelWorld::default();
-    world.set_palette(HashMap::from([
-        ("10".into(), [240, 80, 10]),
-        ("11".into(), [240, 80, 10]),
-    ]));
     world.set_descriptors(
         HashMap::from([
             (
@@ -107,11 +90,6 @@ fn same_liquid_family_culls_shared_faces_and_emissive_faces_are_unshaded() {
         })),
     );
     let vertices = world.mesh_job([0, 0, 0]).unwrap().build();
-    assert!(
-        vertices
-            .iter()
-            .all(|v| v.color == [240.0 / 255.0, 80.0 / 255.0, 10.0 / 255.0])
-    );
     // The higher cell exposes only the strip above its lower neighbor, from both sides.
     let interface: Vec<_> = vertices
         .as_chunks::<6>()
@@ -205,7 +183,7 @@ fn bytes(mut material: impl FnMut(usize) -> u16) -> Vec<u8> {
         .collect()
 }
 
-type UnitFace = ([i32; 3], [i32; 3], [u32; 3]);
+type UnitFace = ([i32; 3], [i32; 3], Paint);
 
 fn coverage(vertices: &[Vertex]) -> BTreeSet<UnitFace> {
     assert_eq!(vertices.len() % 6, 0);
@@ -230,15 +208,16 @@ fn coverage(vertices: &[Vertex]) -> BTreeSet<UnitFace> {
             std::array::from_fn(|i| quad.iter().map(|p| p.position[i] as i32).min().unwrap());
         let high: [i32; 3] =
             std::array::from_fn(|i| quad.iter().map(|p| p.position[i] as i32).max().unwrap());
-        let color = quad[0].color.map(f32::to_bits);
-        assert!(quad.iter().all(|p| p.color.map(f32::to_bits) == color));
+        let paint = quad[0].paint;
+        assert!(quad.iter().all(|p| p.paint == paint));
+        assert_eq!(crate::chunk_mesh::FACES[paint.face()].0, normal);
         for x in low[u]..high[u] {
             for y in low[v]..high[v] {
                 let mut position = low;
                 position[u] = x;
                 position[v] = y;
                 assert!(
-                    faces.insert((position, normal, color)),
+                    faces.insert((position, normal, paint)),
                     "duplicate surface coverage"
                 );
             }
@@ -254,7 +233,7 @@ fn solid_chunk_merges_to_six_quads() {
 }
 
 #[test]
-fn greedy_preserves_oriented_surface_and_color_coverage() {
+fn greedy_preserves_oriented_surface_and_paint_coverage() {
     let mut random = 42u64;
     let mut cases = vec![
         bytes(|_| 0),
@@ -286,7 +265,7 @@ fn greedy_preserves_oriented_surface_and_color_coverage() {
 }
 
 #[test]
-fn equal_colors_do_not_merge_distinct_materials() {
+fn distinct_blocks_do_not_merge() {
     let job = job(bytes(|i| match i {
         0 => 1,
         1 => 3,
@@ -405,7 +384,6 @@ fn outward(triangle: &[Vertex], center: Vec3) -> bool {
 
 fn single_block(descriptor: RenderDescriptor) -> Vec<Vertex> {
     let mut world = VoxelWorld::default();
-    world.set_palette(HashMap::from([("1".into(), [80, 80, 80])]));
     world.set_descriptors(HashMap::from([("1".into(), descriptor)]), vec![]);
     let data = bytes(|i| u16::from(i == 0));
     world.receive_packed([0, 0, 0], 0, data);
@@ -469,15 +447,6 @@ const WATER: RenderDescriptor = RenderDescriptor {
 /// Water source 10 with flow levels 11 and 12, lava 20, glass 4, and stone 1 and 2.
 fn liquid_world() -> VoxelWorld {
     let mut world = VoxelWorld::default();
-    world.set_palette(HashMap::from([
-        ("1".into(), [80, 80, 80]),
-        ("2".into(), [90, 70, 50]),
-        ("4".into(), [200, 220, 230]),
-        ("10".into(), [40, 100, 220]),
-        ("11".into(), [40, 100, 220]),
-        ("12".into(), [40, 100, 220]),
-        ("20".into(), [240, 80, 10]),
-    ]));
     let level = |height| RenderDescriptor { height, ..WATER };
     let lava = RenderDescriptor {
         opacity: 255,
@@ -503,7 +472,7 @@ fn liquid_world() -> VoxelWorld {
     world
 }
 
-type LiquidFace = ([i32; 3], [i32; 3], [u32; 2], [u32; 4]);
+type LiquidFace = ([i32; 3], [i32; 3], [u32; 2], Paint);
 
 /// Splits quads into single-block faces with their exact lower and upper heights.
 fn liquid_faces(vertices: &[Vertex]) -> Vec<LiquidFace> {
@@ -518,8 +487,6 @@ fn liquid_faces(vertices: &[Vertex]) -> Vec<LiquidFace> {
             std::array::from_fn(|i| quad.iter().map(|p| p.position[i]).fold(f32::MAX, f32::min));
         let high: [f32; 3] =
             std::array::from_fn(|i| quad.iter().map(|p| p.position[i]).fold(f32::MIN, f32::max));
-        let [r, g, b] = quad[0].color.map(f32::to_bits);
-        let look = [r, g, b, quad[0].opacity.to_bits()];
         let cells = |i: usize| {
             low[i].floor() as i32..(high[i].ceil() as i32).max(low[i].floor() as i32 + 1)
         };
@@ -527,7 +494,7 @@ fn liquid_faces(vertices: &[Vertex]) -> Vec<LiquidFace> {
             for y in cells(1) {
                 for z in cells(2) {
                     let heights = [low[1].max(y as f32), high[1].min(y as f32 + 1.0)];
-                    faces.push(([x, y, z], normal, heights.map(f32::to_bits), look));
+                    faces.push(([x, y, z], normal, heights.map(f32::to_bits), quad[0].paint));
                 }
             }
         }
@@ -547,7 +514,7 @@ fn simple_liquids(world: &VoxelWorld, key: [i32; 3]) -> Vec<Vertex> {
         if d.liquid == 0 {
             continue;
         }
-        for (offset, corners, shade) in crate::chunk_mesh::FACES {
+        for (face, (offset, corners)) in crate::chunk_mesh::FACES.into_iter().enumerate() {
             let adjacent = world.block(p[0] + offset[0], p[1] + offset[1], p[2] + offset[2]);
             let other = world.descriptors.get(adjacent);
             let same = adjacent != 0 && d.liquid == other.liquid;
@@ -564,8 +531,6 @@ fn simple_liquids(world: &VoxelWorld, key: [i32; 3]) -> Vec<Vertex> {
             {
                 continue;
             }
-            let shade = if d.emissive { 1.0 } else { shade };
-            let color = world.colors[&id].map(|c| f32::from(c) / 255.0 * shade);
             let order: &[usize] = if d.opacity == 255 {
                 &[0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]
             } else {
@@ -579,8 +544,7 @@ fn simple_liquids(world: &VoxelWorld, key: [i32; 3]) -> Vec<Vertex> {
                         p[1] as f32 + lower + c[1] * (d.height - lower),
                         p[2] as f32 + c[2],
                     ],
-                    color,
-                    opacity: f32::from(d.opacity) / 255.0,
+                    paint: Paint::block(id, face, d.opacity < 255),
                 }
             }));
         }
@@ -613,7 +577,7 @@ fn liquids_have_no_wall_towards_chunks_that_are_not_loaded() {
     world.receive_packed([0, 0, 0], 0, bytes(sea));
     let water = |world: &mut VoxelWorld| {
         let mut vertices = world.mesh_job([0, 0, 0]).unwrap().build();
-        vertices.retain(|v| v.opacity < 1.0);
+        vertices.retain(|v| v.paint.is_clear());
         liquid_faces(&vertices)
             .into_iter()
             .filter(|(_, normal, ..)| normal[1] == 0)
@@ -649,7 +613,7 @@ fn merged_liquids_cover_exactly_the_faces_of_single_blocks() {
             world.receive_packed(std::array::from_fn(|i| key[i] + offset[i]), 0, data);
         }
         let reference = simple_liquids(&world, key);
-        let is_liquid = |v: &Vertex| v.opacity == 160.0 / 255.0 || v.color[0] == 240.0 / 255.0;
+        let is_liquid = |v: &Vertex| v.paint.id() >= 10;
         let merged: Vec<_> = world
             .mesh_job(key)
             .unwrap()

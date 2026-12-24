@@ -3,6 +3,7 @@ use egui::{Align2, Rect, Response, Sense, Ui, Vec2, vec2};
 use winit::keyboard::KeyCode;
 
 use crate::hotbar::{Hotbar, SLOTS};
+use crate::paint::Icon;
 use crate::pixel;
 use crate::settings::{self, Settings};
 
@@ -19,7 +20,7 @@ pub struct Block {
     pub id: u16,
     /// Full name, such as `wyram:stone`.
     pub name: String,
-    pub color: [u8; 3],
+    pub icon: Icon,
 }
 
 impl Block {
@@ -182,7 +183,7 @@ impl Hud {
             let selected = i == self.hotbar.selected;
             let hovered = open && response.contains_pointer();
             let block = self.hotbar.slots[i].and_then(|id| self.block(id));
-            pixel::slot(ui.painter(), rect, block.map(|b| b.color), hovered);
+            pixel::slot(ui.painter(), rect, block.map(|b| &b.icon), hovered);
             let color = if selected { pixel::ACCENT } else { pixel::TEXT };
             let number = (i + 1).to_string();
             let place = rect.left_center() - vec2(4.0, 0.0);
@@ -250,7 +251,7 @@ impl Hud {
                                     ui.allocate_exact_size(CELL, Sense::click_and_drag());
                                 let icon = Rect::from_min_size(rect.min, Vec2::splat(pixel::SLOT));
                                 let hovered = response.hovered();
-                                pixel::slot(ui.painter(), icon, Some(block.color), hovered);
+                                pixel::slot(ui.painter(), icon, Some(&block.icon), hovered);
                                 let color = if hovered { pixel::ACCENT } else { pixel::TEXT };
                                 let place = icon.right_center() + vec2(4.0, 0.0);
                                 let painter = ui.painter().with_clip_rect(rect);
@@ -283,7 +284,7 @@ impl Hud {
             && let Some(at) = ui.ctx().pointer_latest_pos()
         {
             let layer = egui::LayerId::new(egui::Order::Tooltip, ui.scope_id().with("dragged"));
-            pixel::cube(&ui.ctx().layer_painter(layer), at, block.color);
+            pixel::cube(&ui.ctx().layer_painter(layer), at, &block.icon);
         }
     }
 

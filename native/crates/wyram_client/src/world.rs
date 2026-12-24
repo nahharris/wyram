@@ -9,12 +9,13 @@ use serde::Deserialize;
 use wyram_core::BLOCK_COUNT;
 use wyram_core::{BYTE_COUNT, CHUNK_SIDE};
 
+use crate::paint::Paint;
+
 #[repr(C)]
-#[derive(Clone, Copy, PartialEq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
 pub struct Vertex {
     pub(crate) position: [f32; 3],
-    pub(crate) color: [f32; 3],
-    pub(crate) opacity: f32,
+    pub(crate) paint: Paint,
 }
 
 impl Vertex {
@@ -31,12 +32,7 @@ impl Vertex {
                 wgpu::VertexAttribute {
                     offset: 12,
                     shader_location: 1,
-                    format: wgpu::VertexFormat::Float32x3,
-                },
-                wgpu::VertexAttribute {
-                    offset: 24,
-                    shader_location: 2,
-                    format: wgpu::VertexFormat::Float32,
+                    format: wgpu::VertexFormat::Uint32,
                 },
             ],
         }
@@ -130,7 +126,6 @@ pub struct MeshWork {
 #[derive(Default)]
 pub struct VoxelWorld {
     chunks: HashMap<[i32; 3], Arc<Chunk>>,
-    colors: Arc<HashMap<u16, [u8; 3]>>,
     descriptors: Arc<Descriptors>,
     noncolliding: Arc<Vec<u16>>,
     generations: HashMap<[i32; 3], u64>,
@@ -150,7 +145,6 @@ impl MeshJob {
         crate::chunk_mesh::build(
             chunk(self.key).expect("mesh snapshot has its chunk"),
             self.key,
-            &self.snapshot.colors,
             &self.snapshot.descriptors,
             neighbors(self.key).map(chunk),
         )
@@ -187,26 +181,9 @@ impl VoxelWorld {
             self.invalidate(key);
         }
     }
-    pub fn set_palette(&mut self, colors: HashMap<String, [u8; 3]>) {
-        self.colors = Arc::new(
-            colors
-                .into_iter()
-                .filter_map(|(key, value)| key.parse::<u16>().ok().map(|id| (id, value)))
-                .collect(),
-        );
-        let keys: Vec<_> = self.chunks.keys().copied().collect();
-        for key in keys {
-            self.invalidate(key);
-        }
-    }
 
-    /// What meshing needs to draw blocks.
-    pub fn look(&self) -> (Arc<HashMap<u16, [u8; 3]>>, Arc<Descriptors>) {
-        (Arc::clone(&self.colors), Arc::clone(&self.descriptors))
-    }
-
-    pub fn has_block_id(&self, id: u16) -> bool {
-        self.colors.contains_key(&id)
+    pub fn descriptors(&self) -> Arc<Descriptors> {
+        Arc::clone(&self.descriptors)
     }
 
     pub fn receive_chunk(&mut self, key: [i32; 3], revision: u64, data: &str) -> bool {
@@ -277,7 +254,6 @@ impl VoxelWorld {
             generation,
             snapshot: Self {
                 chunks,
-                colors: Arc::clone(&self.colors),
                 descriptors: Arc::clone(&self.descriptors),
                 noncolliding: Arc::clone(&self.noncolliding),
                 ..Self::default()
@@ -482,16 +458,10 @@ impl VoxelWorld {
                 let x = (index % CHUNK_SIDE) as i32 + key[0] * CHUNK_SIDE as i32;
                 let y = (index / (CHUNK_SIDE * CHUNK_SIDE)) as i32 + key[1] * CHUNK_SIDE as i32;
                 let z = ((index / CHUNK_SIDE) % CHUNK_SIDE) as i32 + key[2] * CHUNK_SIDE as i32;
-                let base = self.colors.get(&id).copied().unwrap_or([255, 0, 255]);
-                for (offset, corners, shade) in FACES {
+                for (face, (offset, corners)) in FACES.into_iter().enumerate() {
                     if self.block(x + offset[0], y + offset[1], z + offset[2]) != 0 {
                         continue;
                     }
-                    let color = [
-                        base[0] as f32 / 255.0 * shade,
-                        base[1] as f32 / 255.0 * shade,
-                        base[2] as f32 / 255.0 * shade,
-                    ];
                     for corner in [0, 1, 2, 0, 2, 3] {
                         result.push(Vertex {
                             position: [
@@ -499,8 +469,7 @@ impl VoxelWorld {
                                 y as f32 + corners[corner][1],
                                 z as f32 + corners[corner][2],
                             ],
-                            color,
-                            opacity: 1.0,
+                            paint: Paint::block(id, face, false),
                         });
                     }
                 }
@@ -566,7 +535,7 @@ mod tests {
     }
 
     #[test]
-    fn unload_reload_and_palette_changes_reject_old_results() {
+    fn unload_reload_and_descriptor_changes_reject_old_results() {
         let mut world = VoxelWorld::default();
         world.receive_chunk([0, 0, 0], 7, &encoded_block(0));
         let job = world.mesh_job([0, 0, 0]).unwrap();
@@ -575,7 +544,7 @@ mod tests {
         world.receive_chunk([0, 0, 0], 7, &encoded_block(0));
         assert!(!world.mesh_is_current(job.key, job.generation));
         let job = world.mesh_job([0, 0, 0]).unwrap();
-        world.set_palette(HashMap::from([("1".into(), [1, 2, 3])]));
+        world.set_descriptors(HashMap::new(), vec![]);
         assert!(!world.mesh_is_current(job.key, job.generation));
         assert!(!world.receive_chunk([0, 0, 0], 6, &encoded_block(0)));
         assert!(!world.receive_chunk([0, 0, 0], 7, &encoded_block(0)));
