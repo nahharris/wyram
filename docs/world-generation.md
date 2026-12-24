@@ -142,7 +142,7 @@ Most chunks of a world hold only air, only water or only one kind of rock. The g
 - Water lies between the ground and the sea level.
 - No structure may touch the chunk.
 
-If any of this is not certain, every block is computed. New content that can change a block must therefore be added to `worldgen/plain.rs` as well. Distant tiles have a rule of their own, see [distant-terrain.md](distant-terrain.md#data). The tests in `worldgen_plain.rs` compare plain chunks with the full computation. After a change to the rules, also run the long comparison:
+If any of this is not certain, every block is computed. New content that can change a block must therefore be added to `worldgen/plain.rs` as well. Distant tiles have a rule of their own, see [distant-terrain.md](distant-terrain.md#data). `mise run verify` proves that a plain chunk holds what the full computation gives, for every place and any noise within its limits, see `verification/kani/plain.rs`. Extend that proof along with the rules. The tests in `worldgen_plain.rs` compare plain chunks with the full computation. After a change to the rules, also run the long comparison:
 
 ```powershell
 mise exec -- cargo test --release --manifest-path native/Cargo.toml -p wyram_core --test worldgen_plain -- --ignored

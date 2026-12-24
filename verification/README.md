@@ -65,6 +65,18 @@ For local coordinates, decoding the slot recovers the original triple.
 Applying that inverse to two equal slots proves the triples equal. This
 argument needs neither enumeration nor a trusted native evaluator.
 
+In [Noise](lean/Noise.lean) the noise of world generation stays within the
+limits that the generator works out for a box. `Noise.limits_hold` covers one
+to five octaves, any random numbers from 0 to 1, any scale and any box. It
+includes every rounding: a sample passes the limits by at most 2^-35. It
+assumes that each floating point operation gives a nearest double, that
+integers and `floor` are exact, and that lattice positions fit in 32 bits.
+These definitions are written in Lean, so they could drift from the Rust code.
+[A small program](noise/main.rs) built from the real `noise.rs` therefore
+prints 2,000 samples and limits, and [NoiseCheck](lean/NoiseCheck.lean) runs
+the Lean definitions on the same input and compares every bit. That is a
+test, not a proof.
+
 Add the theorem to [Audit](lean/Audit.lean). For a separate module compile
 it to the runner's scratch directory before its importers and import it in
 the audit. The kernel must accept every proof with warnings treated as
@@ -90,6 +102,13 @@ a position from any chunk and three offsets in 0 through 15 recovers
 that exact address. For example, X = -1 belongs to chunk -1 at offset 15.
 Truncation towards zero would send it to chunk 0.
 
+[The chunk data proofs](lean/ChunkData.lean) are about the translated
+`Wyram.Engine.ChunkData.full/1`. Full data stays as it is, two bytes fill all
+4,096 places with their block, and anything else raises an error, including
+data that ends within a byte. The translation leaves out how the text of that
+error is built. Such cutoffs are listed in the translator; use them only for
+code that cannot change a result.
+
 [Near](lean/Near.lean) proves which chunks the engine loads and how many rings
 it shows. `Near.InBall` and `Near.Fewest` are the written rules. The engine
 follows them for every integer, and the [harnesses](kani/src/near.rs) check the
@@ -109,14 +128,43 @@ If translation fails, report the unsupported operation and the open claim.
 
 ### Real Rust behavior in Kani
 
-Add proof harnesses under [the verification crate](kani/src/lib.rs). Import
-production code by path dependency. Start with arbitrary inputs. Assert
+Add proof harnesses to the files in [kani](kani/). The verification crate
+there builds the production `wyram_core` itself. A production module includes
+its harnesses with `#[cfg(kani)] #[path = "..."] mod proofs;`, so they reach
+private functions, and no other build sees them. Start with arbitrary inputs. Assert
 the error contract as well as success. Explain each assumption, numeric
 width, loop bound and reachable branch. Check unwinding and arithmetic.
 The packed harness uses the same independent inverse as Lean. Kani checks
 the Rust function directly, while correspondence of the two specifications
 is a review obligation. Keep the verification lockfile aligned with the
 native dependencies used by the harness.
+
+[The chunk harnesses](kani/chunks.rs) cover data sizes, edits and simple hills.
+They also include the harnesses for distant terrain in `kani/src`.
+[The world harnesses](kani/plain.rs) prove that a plain chunk holds what
+computing each block gives. The decision has parts, so no proof has to
+know about everything at once:
+
+- `every_column_of_a_plain_chunk_counts` shows that all 256 columns are joined,
+  `joined_columns_agree` what one such step keeps, and
+  [Columns](lean/Columns.lean) by induction what follows: all columns have the
+  same filling, and none reaches higher than the next part is told.
+- `a_plain_chunk_holds_one_block_everywhere` takes any such column and any
+  place in it. The block computed there is the block of the chunk.
+- `no_cave_is_missed` and `no_rift_is_missed` cover the two kinds of carvers. If
+  one cannot reach a box, it opens no place in it. `no_carver_is_forgotten`
+  shows that all of up to four carvers are asked.
+
+Noise is replaced by arbitrary numbers there. The only thing assumed about
+them is `Noise.limits_hold`, with the same slack of 2^-35. The decision itself
+allows 1e-9, which is more. `accepted_settings_are_in_range` shows that the
+settings in these proofs leave out no world that the game accepts.
+
+A replaced function (`kani::stub`) must allow at least everything that the
+real one does. Say why next to it. Use `kani::cover!` for the cases that a
+proof is about. The runner fails if one of them is never reached. "Failed"
+without a failed check means that the solver ran out of memory. Then avoid
+unknown positions in large data, or split the proof.
 
 The [columns](kani/src/columns.rs) of distant tiles show how to keep such a check
 small. The functions hand their result to a callback, so the harness needs no
@@ -213,7 +261,8 @@ A sample can disprove a claim. Passing samples give conformance evidence.
   missing terrain and the native sweep before claiming collision safety.
 - **Living world.** `Handover` covers the change between near chunks and
   distant terrain. A change to what is loaded or drawn must keep it in step.
-  Verify the plain-chunk shortcut against full generation separately.
+  A plain chunk is proven to hold what the full computation gives, see the
+  world harnesses above.
 
 Include this evidence in each feature PR. For a change without a formal
 claim, explain why and name the validation used instead.

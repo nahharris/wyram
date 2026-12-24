@@ -38,10 +38,15 @@ pub fn write_block(
     id: u16,
 ) -> Result<Vec<u8>, ChunkError> {
     let data = ChunkData::parse(data)?;
-    let at = index(x, y, z)? * 2;
+    let at = index(x, y, z)?;
     let mut result = data.to_vec();
-    result[at..at + 2].copy_from_slice(&id.to_le_bytes());
+    put(&mut result, at, id);
     Ok(result)
+}
+
+/// Sets one place of full data.
+fn put(data: &mut [u8], index: usize, id: u16) {
+    [data[2 * index], data[2 * index + 1]] = id.to_le_bytes();
 }
 
 fn hash(seed: u64, x: i32, z: i32) -> u32 {
@@ -64,15 +69,34 @@ pub fn terrain_height(seed: u64, x: i32, z: i32) -> i32 {
 /// Limits of `terrain_height`.
 const HEIGHTS: [i32; 2] = [56, 64];
 
+/// The block at a height, where the ground reaches up to `surface`.
+fn hill_block(y: i32, surface: i32, palette: [u16; 3]) -> u16 {
+    if y > surface {
+        0
+    } else if y == surface {
+        palette[0]
+    } else if y > surface - 4 {
+        palette[1]
+    } else {
+        palette[2]
+    }
+}
+
+/// The block that fills a chunk from height `low` on, wherever the ground ends.
+fn plain_hill(low: i32, palette: [u16; 3]) -> Option<u16> {
+    let high = low + CHUNK_SIDE as i32 - 1;
+    if low > HEIGHTS[1] {
+        Some(0)
+    } else {
+        (high <= HEIGHTS[0] - 4).then_some(palette[2])
+    }
+}
+
 /// Data of one chunk, as described by `ChunkData`.
 pub fn generate_chunk(seed: u64, cx: i32, cy: i32, cz: i32, palette: [u16; 3]) -> Vec<u8> {
     let low = cy * CHUNK_SIDE as i32;
-    let high = low + CHUNK_SIDE as i32 - 1;
-    if low > HEIGHTS[1] {
-        return vec![0; SINGLE_BYTE_COUNT];
-    }
-    if high <= HEIGHTS[0] - 4 {
-        return palette[2].to_le_bytes().to_vec();
+    if let Some(id) = plain_hill(low, palette) {
+        return id.to_le_bytes().to_vec();
     }
     let mut result = vec![0; BYTE_COUNT];
     for z in 0..CHUNK_SIDE {
@@ -81,16 +105,7 @@ pub fn generate_chunk(seed: u64, cx: i32, cy: i32, cz: i32, palette: [u16; 3]) -
             let world_z = cz * CHUNK_SIDE as i32 + z as i32;
             let surface = terrain_height(seed, world_x, world_z);
             for y in 0..CHUNK_SIDE {
-                let world_y = cy * CHUNK_SIDE as i32 + y as i32;
-                let id = if world_y > surface {
-                    0
-                } else if world_y == surface {
-                    palette[0]
-                } else if world_y > surface - 4 {
-                    palette[1]
-                } else {
-                    palette[2]
-                };
+                let id = hill_block(low + y as i32, surface, palette);
                 let at = index(x, y, z).expect("coordinates are in range") * 2;
                 result[at..at + 2].copy_from_slice(&id.to_le_bytes());
             }
@@ -150,7 +165,40 @@ mod tests {
             Err(ChunkError::OutOfBounds)
         );
     }
+
+    #[test]
+    fn an_edit_reaches_every_corner_and_leaves_all_other_places_alone() {
+        let plain = 7u16.to_le_bytes().to_vec();
+        let full = plain.repeat(BLOCK_COUNT);
+        for data in [plain, full] {
+            for (x, y, z) in [(0, 0, 0), (15, 0, 0), (0, 15, 0), (0, 0, 15), (15, 15, 15)] {
+                let edited = write_block(&data, x, y, z, 0x0102).unwrap();
+                let at = 2 * (x + 16 * (z + 16 * y));
+                let mut expected = [7, 0].repeat(BLOCK_COUNT);
+                expected[at..at + 2].copy_from_slice(&[2, 1]);
+                assert!(edited == expected, "wrong edit at {x}, {y}, {z}");
+            }
+        }
+    }
+
+    #[test]
+    fn data_of_any_other_size_is_refused() {
+        let zeros = vec![0; 3 * BYTE_COUNT];
+        for size in (0..3 * BYTE_COUNT).filter(|size| ![2, 8192].contains(size)) {
+            let data = &zeros[..size];
+            assert_eq!(read_block(data, 0, 0, 0), Err(ChunkError::BadLength));
+            assert_eq!(write_block(data, 0, 0, 0, 1), Err(ChunkError::BadLength));
+        }
+    }
 }
+
+/// Proofs that see this crate from outside call it by its name.
+#[cfg(kani)]
+extern crate self as wyram_core;
+/// Proofs about the functions above, see `verification/README.md`.
+#[cfg(kani)]
+#[path = "../../../../verification/kani/chunks.rs"]
+mod proofs;
 
 #[cfg(test)]
 #[path = "collision_tests.rs"]

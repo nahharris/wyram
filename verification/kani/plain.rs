@@ -1,0 +1,552 @@
+//! Plain chunks against the full computation. Part of `worldgen` for Kani only.
+//!
+//! Noise is arbitrary here, except for `Noise.limits_hold` in Lean: a value in a box
+//! passes the limits of that box by at most `SLACK`.
+use super::*;
+use plain::{Filling, Part};
+use std::cell::Cell;
+
+/// `Noise.slack` in Lean, 2^-35.
+const SLACK: f64 = 1.0 / 34_359_738_368.0;
+
+/// What `noise::limits` answered in this run.
+#[derive(Clone, Copy)]
+struct Box {
+    known: bool,
+    low: [f64; 3],
+    high: [f64; 3],
+    least: f64,
+    most: f64,
+}
+const NONE: Box = Box {
+    known: false,
+    low: [0.0; 3],
+    high: [0.0; 3],
+    least: 0.0,
+    most: 0.0,
+};
+struct Ghost {
+    /// One for each carver.
+    boxes: Cell<[Box; 4]>,
+    seed: Cell<u64>,
+    /// The chunk that every question about it has to name.
+    chunk: Cell<[[i32; 3]; 2]>,
+    structure_touches: Cell<bool>,
+    /// What `may_carve` was asked and said.
+    carving: Cell<(i32, bool)>,
+    /// The part that was asked for last, and what is known about all of them.
+    last: Cell<Option<Part>>,
+    known: Cell<Option<Part>>,
+    /// The first column, and how many were asked for.
+    columns: Cell<(*const Column, usize)>,
+    /// What `may_open` was told about the ground, and its answer for each carver.
+    top: Cell<i32>,
+    may_open: Cell<[bool; 4]>,
+    rift_width: Cell<f64>,
+}
+unsafe impl Sync for Ghost {}
+static GHOST: Ghost = Ghost {
+    boxes: Cell::new([NONE; 4]),
+    seed: Cell::new(0),
+    chunk: Cell::new([[0; 3]; 2]),
+    structure_touches: Cell::new(false),
+    carving: Cell::new((0, false)),
+    last: Cell::new(None),
+    known: Cell::new(None),
+    columns: Cell::new((std::ptr::null(), 0)),
+    top: Cell::new(0),
+    may_open: Cell::new([false; 4]),
+    rift_width: Cell::new(0.0),
+};
+
+fn any_noise() -> f64 {
+    let value: f64 = kani::any();
+    kani::assume(value >= -SLACK && value <= 1.0 + SLACK);
+    value
+}
+
+fn any_limits(seed: u64, field: Field, low: [f64; 3], high: [f64; 3]) -> (f64, f64) {
+    // What `Noise.limits_hold` needs.
+    assert!(seed == GHOST.seed.get());
+    assert!((0..3).all(|i| low[i] <= high[i]), "an empty box");
+    let (least, most) = (any_noise(), any_noise());
+    let mut boxes = GHOST.boxes.get();
+    boxes[field.salt as usize] = Box {
+        known: true,
+        low,
+        high,
+        least,
+        most,
+    };
+    GHOST.boxes.set(boxes);
+    (least, most)
+}
+
+fn any_sample(seed: u64, field: Field, p: [f64; 3]) -> f64 {
+    assert!(seed == GHOST.seed.get());
+    let value = any_noise();
+    let b = GHOST.boxes.get()[field.salt as usize];
+    if b.known && (0..3).all(|i| b.low[i] <= p[i] && p[i] <= b.high[i]) {
+        kani::assume(value >= b.least - SLACK && value <= b.most + SLACK);
+    }
+    value
+}
+
+/// Any shape at all, as `touches` already has to keep the feature away.
+fn any_feature_block<'a>(_: &features::Instance<'a>, _: [i32; 3], _: &Column) -> u16
+where
+    'a: 'a,
+{
+    kani::any()
+}
+
+fn known_touch(_: &structures::Instance, min: [i32; 3], max: [i32; 3]) -> bool {
+    assert!([min, max] == GHOST.chunk.get(), "asked for another chunk");
+    GHOST.structure_touches.get()
+}
+
+/// The salt says which carver of the world it is. Carvers that share a salt know even
+/// more about their noise than these.
+fn any_carver(salt: u64) -> Carver {
+    Carver {
+        kind: kani::any(),
+        field: Field {
+            scale: 48.0,
+            octaves: 2,
+            salt,
+        },
+        threshold: kani::any(),
+        min_y: kani::any(),
+        max_y: kani::any(),
+        surface_buffer: kani::any(),
+    }
+}
+
+/// What `Generator::new` promises about the settings that the decision and `natural_block`
+/// read.
+fn in_range(s: &Settings) -> bool {
+    s.min_y >= -4096
+        && s.min_y <= 4095
+        && s.min_y % 16 == 0
+        && s.height >= 64
+        && s.height <= 2048
+        && s.min_y + s.height <= 4096
+        && s.height % 16 == 0
+        && s.sea_level > s.min_y
+        && s.sea_level < s.min_y + s.height
+        && s.carvers.iter().all(|c| {
+            c.threshold >= 0.5
+                && c.threshold <= 0.95
+                && c.surface_buffer >= 0
+                && c.surface_buffer <= 32
+        })
+        && s.biomes
+            .iter()
+            .all(|b| b.surface > 0 && b.soil > 0 && b.rock > 0)
+}
+
+fn any_settings(carvers: Vec<Carver>) -> Settings {
+    let biome = || Biome {
+        climate: [0.5; 6],
+        surface: kani::any(),
+        soil: kani::any(),
+        rock: kani::any(),
+        water: kani::any(),
+        elevation_offset: 0,
+        features: vec![],
+        structures: vec![],
+    };
+    Settings {
+        min_y: kani::any(),
+        height: kani::any(),
+        sea_level: kani::any(),
+        carvers,
+        islands: None,
+        biomes: vec![biome(), biome()],
+        ..Settings::default()
+    }
+}
+
+/// Any world with two biomes. Settings that nothing here reads keep their defaults.
+fn any_generator(carvers: Vec<Carver>) -> Generator {
+    let settings = any_settings(carvers);
+    kani::assume(in_range(&settings));
+    let seed = kani::any();
+    GHOST.seed.set(seed);
+    Generator { seed, settings }
+}
+
+/// Any answer at all, as nothing here depends on it.
+fn any_verdict(_: &Structure) -> bool {
+    kani::any()
+}
+fn any_verdicts(_: &[Feature]) -> bool {
+    kani::any()
+}
+
+/// So `any_generator` leaves out no world that the game can have.
+#[kani::proof]
+#[kani::unwind(7)]
+#[kani::stub(settings::Structure::valid, any_verdict)]
+#[kani::stub(settings::valid_features, any_verdicts)]
+fn accepted_settings_are_in_range() {
+    if let Ok(g) = Generator::new(kani::any(), any_settings(vec![any_carver(0)])) {
+        kani::cover!(true, "some settings are accepted");
+        assert!(in_range(&g.settings), "a world beyond the proofs");
+        std::mem::forget(g);
+    }
+}
+
+/// Heights far beyond those that `Generator::column` can give.
+fn any_height() -> i32 {
+    let y = kani::any();
+    kani::assume(y >= -1_000_000 && y <= 1_000_000);
+    y
+}
+
+fn any_column() -> Column {
+    let biome: usize = kani::any();
+    kani::assume(biome < 2);
+    Column {
+        height: any_height(),
+        climate: [0.0; 6],
+        weights: vec![],
+        biome,
+        island: kani::any::<bool>().then(|| (any_height(), any_height())),
+    }
+}
+
+/// Any chunk that `chunks` asks the decision for, and any place in it.
+fn any_place(g: &Generator) -> ([i32; 3], [i32; 3], [i32; 3]) {
+    let key: [i32; 3] = kani::any();
+    kani::assume(check_keys(&[key]).is_ok());
+    let (min, max) = corners(key);
+    kani::assume(!g.is_outside(min, max));
+    GHOST.chunk.set([min, max]);
+    let p: [i32; 3] = kani::any();
+    kani::assume((0..3).all(|i| min[i] <= p[i] && p[i] <= max[i]));
+    (min, max, p)
+}
+
+fn any_feature() -> Feature {
+    let feature = Feature {
+        kind: kani::any(),
+        block: 5,
+        accent: 6,
+        spacing: 24,
+        density: 1.0,
+        radius: kani::any(),
+        height: kani::any(),
+        salt: 1,
+        domain: kani::any(),
+        support_depth: kani::any(),
+    };
+    // As `valid_features` demands.
+    kani::assume(feature.radius >= 1 && feature.radius <= 16);
+    kani::assume(feature.height >= 1 && feature.height <= 64);
+    kani::assume(feature.support_depth >= 0 && feature.support_depth <= 64);
+    feature
+}
+
+fn any_instance(feature: &Feature) -> features::Instance<'_> {
+    let anchor = [any_height() * 2, any_height(), any_height() * 2];
+    features::Instance { anchor, feature }
+}
+
+/// Marks a part. `plain::block` hands parts on without looking inside, so knowing which
+/// one it is suffices.
+fn mark(joined: bool, number: usize) -> Option<Part> {
+    let filling = if joined {
+        Filling::Open(0)
+    } else {
+        Filling::Rock(0)
+    };
+    kani::any::<bool>().then_some((filling, number as i32))
+}
+
+/// Some part or none, but only for the next column.
+fn next_part(_: &Generator, _: [i32; 2], column: &Column) -> Option<Part> {
+    let (first, number) = GHOST.columns.get();
+    assert!(
+        std::ptr::eq(column, first.wrapping_add(number)),
+        "a skipped column"
+    );
+    GHOST.columns.set((first, number + 1));
+    let part = mark(false, number);
+    GHOST.last.set(part);
+    if number == 0 {
+        GHOST.known.set(part);
+    }
+    part
+}
+
+fn any_part() -> Option<Part> {
+    let id = kani::any();
+    let filling = if kani::any() {
+        Filling::Rock(id)
+    } else {
+        Filling::Open(id)
+    };
+    kani::any::<bool>().then(|| (filling, kani::any()))
+}
+
+/// Some result or none, but only for the column that comes next and all that is known so far.
+fn any_join(known: Part, other: Option<Part>) -> Option<Part> {
+    assert!(Some(known) == GHOST.known.get(), "earlier columns are lost");
+    assert!(other == GHOST.last.get(), "a column is lost");
+    let result = mark(true, GHOST.columns.get().1);
+    GHOST.known.set(result);
+    result
+}
+
+fn checked_decide(
+    _: &Generator,
+    min: [i32; 3],
+    max: [i32; 3],
+    _: &Area<'_>,
+    filling: Filling,
+    top: i32,
+) -> Option<u16> {
+    kani::cover!(true, "a chunk may be plain");
+    assert!([min, max] == GHOST.chunk.get(), "another chunk");
+    assert!(GHOST.columns.get().1 == 256, "not all columns were asked");
+    assert!(Some((filling, top)) == GHOST.known.get(), "another result");
+    kani::any()
+}
+
+/// `Columns.Step` in Lean: two parts join only if they have the same filling, and the
+/// result is as high as both.
+#[kani::proof]
+fn joined_columns_agree() {
+    let (known, other) = (any_part(), any_part());
+    kani::assume(known.is_some());
+    let known = known.unwrap();
+    let joined = plain::join(known, other);
+    kani::cover!(joined.is_some(), "columns that agree");
+    if let Some((filling, top)) = joined {
+        assert!(other.is_some(), "a column that is not plain was ignored");
+        let other = other.unwrap();
+        assert!(filling == known.0 && filling == other.0, "another filling");
+        assert!(
+            top >= known.1 && top >= other.1,
+            "a higher column was ignored"
+        );
+    }
+}
+
+/// `plain::block` joins all 256 columns, one after the other. `Columns.all_count` in
+/// Lean concludes that the filling and top given to `decide` are right for each.
+#[kani::proof]
+#[kani::unwind(258)]
+#[kani::stub(plain::part, next_part)]
+#[kani::stub(plain::join, any_join)]
+#[kani::stub(plain::decide, checked_decide)]
+fn every_column_of_a_plain_chunk_counts() {
+    let g = Generator {
+        seed: 0,
+        settings: Settings::default(),
+    };
+    let (min, max): ([i32; 3], [i32; 3]) = kani::any();
+    GHOST.chunk.set([min, max]);
+    // Nothing here reads the columns, so they stay fresh memory. Writing them would cost
+    // the solver too much.
+    let mut columns = Vec::with_capacity(256);
+    unsafe { columns.set_len(256) };
+    let area = Area {
+        columns,
+        features: vec![],
+        structures: vec![],
+    };
+    GHOST.columns.set((area.columns.as_ptr(), 0));
+    plain::block(&g, min, max, &area);
+    std::mem::forget((g, area));
+}
+
+fn known_carving(_: &Generator, min: [i32; 3], max: [i32; 3], top: i32) -> bool {
+    assert!([min, max] == GHOST.chunk.get(), "asked for another chunk");
+    let answer = kani::any();
+    GHOST.carving.set((top, answer));
+    answer
+}
+
+/// What `no_carver_is_forgotten` promises, and nothing else.
+fn known_carved(_: &Generator, p: [i32; 3], surface: i32) -> bool {
+    let [min, max] = GHOST.chunk.get();
+    let (top, may_carve) = GHOST.carving.get();
+    let inside = (0..3).all(|i| min[i] <= p[i] && p[i] <= max[i]);
+    let whole = !may_carve && inside && surface <= top;
+    !whole && kani::any()
+}
+
+/// Every place in a plain chunk holds its block, whichever column it is in.
+#[kani::proof]
+#[kani::unwind(26)]
+#[kani::stub(plain::may_carve, known_carving)]
+#[kani::stub(Generator::carved, known_carved)]
+#[kani::stub(features::Instance::block, any_feature_block)]
+#[kani::stub(structures::Instance::touches, known_touch)]
+fn a_plain_chunk_holds_one_block_everywhere() {
+    let g = any_generator(vec![]);
+    let (min, max, p) = any_place(&g);
+    let feature = any_feature();
+    GHOST.structure_touches.set(kani::any());
+    // Until `may_carve` is asked, anything may be carved.
+    GHOST.carving.set((0, true));
+    let area = Area {
+        columns: vec![],
+        features: vec![any_instance(&feature)],
+        // `known_touch` answers for it, so it needs no parts.
+        structures: vec![unsafe { std::mem::transmute::<Vec<u64>, structures::Instance>(vec![]) }],
+    };
+    let column = any_column();
+    // `Columns.all_count` in Lean gives these two for each column.
+    let top = any_height();
+    if let Some((filling, own_top)) = plain::part(&g, [min[1], max[1]], &column)
+        && own_top <= top
+        && let Some(id) = plain::decide(&g, min, max, &area, filling, top)
+    {
+        kani::cover!(id == 0, "air");
+        kani::cover!(id > 0 && p[1] > column.height, "water or an island");
+        kani::cover!(id > 0 && p[1] < column.height, "rock");
+        assert!(!GHOST.structure_touches.get(), "a structure is missing");
+        let near = &area.features[0];
+        let real = if near.touches(min, max) {
+            g.natural_block(p, &column, &[near])
+        } else {
+            g.natural_block(p, &column, &[])
+        };
+        assert!(real == id, "a place in a plain chunk holds another block");
+    }
+    std::mem::forget((g, area));
+}
+
+/// If `may_open` says no, the carver opens no place in the box, below any ground that is
+/// not higher than `may_open` was told.
+fn no_place_is_opened(carver: Carver) {
+    let g = any_generator(vec![carver]);
+    let c = &g.settings.carvers[0];
+    let (min, max, p) = any_place(&g);
+    let (surface, top) = (any_height(), any_height());
+    kani::assume(surface <= top);
+    if !plain::may_open(&g, c, min, max, top) {
+        kani::cover!(GHOST.boxes.get()[0].known, "a carver near the box");
+        assert!(!g.opens(c, p, surface), "a cave is missed");
+    }
+    std::mem::forget(g);
+}
+
+#[kani::proof]
+#[kani::unwind(26)]
+#[kani::stub(noise::limits, any_limits)]
+#[kani::stub(noise::sample, any_sample)]
+fn no_cave_is_missed() {
+    no_place_is_opened(Carver {
+        kind: 0,
+        ..any_carver(0)
+    });
+}
+
+fn known_width(_: &Carver) -> f64 {
+    GHOST.rift_width.get()
+}
+
+/// All that `no_rift_is_missed` needs to know about the width.
+fn may_be_width(width: f64) -> bool {
+    width >= 0.0 && width <= 0.05
+}
+
+#[kani::proof]
+fn rifts_are_narrow() {
+    let carver = any_carver(0);
+    kani::assume(carver.threshold >= 0.5 && carver.threshold <= 0.95);
+    assert!(may_be_width(carver.rift_width()));
+}
+
+#[kani::proof]
+#[kani::unwind(26)]
+#[kani::stub(noise::limits, any_limits)]
+#[kani::stub(noise::sample, any_sample)]
+#[kani::stub(settings::Carver::rift_width, known_width)]
+fn no_rift_is_missed() {
+    let width = kani::any();
+    kani::assume(may_be_width(width));
+    GHOST.rift_width.set(width);
+    let carver = any_carver(0);
+    kani::assume(carver.kind != 0);
+    no_place_is_opened(carver);
+}
+
+fn known_opening(_: &Generator, c: &Carver, min: [i32; 3], max: [i32; 3], top: i32) -> bool {
+    assert!([min, max] == GHOST.chunk.get(), "asked for another chunk");
+    assert!(top == GHOST.top.get(), "asked for another height");
+    GHOST.may_open.get()[c.field.salt as usize]
+}
+
+/// What the two proofs above promise, and nothing else.
+fn known_open(_: &Generator, c: &Carver, p: [i32; 3], surface: i32) -> bool {
+    let [min, max] = GHOST.chunk.get();
+    let inside = (0..3).all(|i| min[i] <= p[i] && p[i] <= max[i]);
+    let may_open = GHOST.may_open.get()[c.field.salt as usize];
+    (may_open || !inside || surface > GHOST.top.get()) && kani::any()
+}
+
+/// If `may_carve` says no, `carved` says no, with the most carvers that a world can have.
+#[kani::proof]
+#[kani::unwind(26)]
+#[kani::stub(plain::may_open, known_opening)]
+#[kani::stub(Generator::opens, known_open)]
+fn no_carver_is_forgotten() {
+    let g = any_generator((0..4).map(any_carver).collect());
+    let (min, max, p) = any_place(&g);
+    let (surface, top) = (any_height(), any_height());
+    kani::assume(surface <= top);
+    GHOST.top.set(top);
+    GHOST.may_open.set(kani::any());
+    if !plain::may_carve(&g, min, max, top) {
+        kani::cover!(true, "no carver near the box");
+        assert!(!g.carved(p, surface), "a carver is forgotten");
+    }
+    std::mem::forget(g);
+}
+
+/// A structure that does not touch a chunk leaves it alone.
+#[kani::proof]
+#[kani::unwind(26)]
+#[kani::stub(structures::Instance::touches, known_touch)]
+fn far_structures_change_nothing() {
+    let g = Generator {
+        seed: 0,
+        settings: Settings::default(),
+    };
+    let key: [i32; 3] = kani::any();
+    kani::assume(check_keys(&[key]).is_ok());
+    let (min, max) = corners(key);
+    GHOST.chunk.set([min, max]);
+    let instances = [unsafe { std::mem::transmute::<Vec<u64>, structures::Instance>(vec![]) }];
+    let before: [u8; 8] = kani::any();
+    let mut bytes = before;
+    assert!(structures::chunk(&instances, min).is_none());
+    g.add_structures(&mut bytes, &instances, min);
+    assert!(bytes == before, "a structure changed a chunk far away");
+}
+
+/// Outside its reach a feature has no blocks, so `touches` may skip it.
+#[kani::proof]
+fn a_feature_stays_within_its_reach() {
+    let feature = any_feature();
+    let instance = any_instance(&feature);
+    let (min, max): ([i32; 3], [i32; 3]) = kani::any();
+    let p: [i32; 3] = kani::any();
+    kani::assume((0..3).all(|i| min[i] <= p[i] && p[i] <= max[i]));
+    kani::assume((0..3).all(|i| min[i] >= -2_000_000 && max[i] <= 2_000_000));
+    if !instance.touches(min, max) {
+        assert!(instance.block(p, &any_column()) == 0, "beyond its reach");
+    }
+}
+
+/// `Noise.Unit` in Lean: the random numbers lie between 0 and 1.
+#[kani::proof]
+fn random_numbers_lie_between_0_and_1() {
+    let number = noise::unit(kani::any());
+    assert!(number >= 0.0 && number < 1.0);
+}
