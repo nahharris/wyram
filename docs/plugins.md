@@ -178,6 +178,7 @@ These are the built-in abilities:
 | --- | --- | --- |
 | `Wyram.Ability.Walk` | Walking, running and steering in the air | `walk_speed` 5.0, `run_speed` 9.0, `landing_duration` 0.08, and the [settings for momentum](#momentum) |
 | `Wyram.Ability.Jump` | A jump from the ground, and a lower hop for a short press | `height` 1.6 of a full jump, `hop` 0.7 as a part of that height, `late` 0.1 after leaving an edge, `early` 0.1 before landing |
+| `Wyram.Ability.Land` | Heavy and rolling landings after a long fall | `heavy` 20.5 and `hardest` 40.0 as speeds of the impact, `kept` 0.6 and `kept_least` 0.2 as parts of the speed, `heavy_duration` 0.5, `early` 0.2 before landing, `duration` 0.4 and `rolling_speed` 5.0 of a roll |
 | `Wyram.Ability.Sneak` | Moving crouched. Needs the posture `:crouch` | `speed` 2.0 |
 | `Wyram.Ability.Crawl` | Moving flat on the ground. Needs the posture `:prone` | `speed` 0.65 |
 | `Wyram.Ability.Slide` | A crouched slide out of a run or a landing | `entry_speed` 6.0 to start one, `friction` 6.0, `exit_speed` 2.0 where it ends |
@@ -229,7 +230,7 @@ It asks for the [poses](#write-your-own-pose) `:hang`, `:hang_side`, `:pull_up` 
 
 #### Choosing abilities
 
-Each module's documentation explains more. A creature that has them all lists them in this order: `Fly`, `Roll`, `WallSlide`, `Hang`, `Swim`, `Jump`, `Crawl`, `Sneak`, `Walk`, `Slide`. Leave out what your creature can't do. `plugins/wyram/lib/characters.ex` declares the player and the companion this way.
+Each module's documentation explains more. A creature that has them all lists them in this order: `Fly`, `Roll`, `WallSlide`, `Hang`, `Swim`, `Jump`, `Land`, `Crawl`, `Sneak`, `Walk`, `Slide`. Leave out what your creature can't do. `plugins/wyram/lib/characters.ex` declares the player and the companion this way.
 
 A game built with `Wyram.Game.Provider` that lists no `characters` gets `Wyram.Character.Definition.player/1`: a standard body with all of these except `Fly`.
 
@@ -719,6 +720,13 @@ Turn.pose(turn, if(elem(turn.creature.velocity, 1) > 0, do: :leap, else: :dive))
 - Find the `length` from the step. The gecko's paw is 0.28 blocks from its shoulder, seen from the side. From 30 to -30 degrees it goes 0.28 blocks. It does that in 0.6 of the loop, so the loop is 0.28 / 0.6 = 0.46 blocks long.
 
 **Other examples.** A soft landing plays once: `touching: :feet`, `length: 0.45`, legs at `{0.3, %{left_leg: 75, left_lower_leg: -115, left_foot: 40, ...}}`, and everything back to 0 at 1.0. A foot stays flat when the angles of its leg add up to 0. A dive along the look is one frame with `root: 90` and both arms at 172, with `look: :body` and `touching: :nothing`.
+
+**Poses for Wyram's abilities.** These abilities ask for poses too, so your creature can have its own. Without them it shows standard ones.
+
+| Ability | Names |
+| --- | --- |
+| `Walk` | `skid`, `skid_back`, `skid_left` and `skid_right`, for the way it slides when it stops or turns hard at a run, as it sees it itself |
+| `Land` | `heavy_landing`, and `rolling_landing`, `rolling_landing_back`, `rolling_landing_left` and `rolling_landing_right` for the way it rolls |
 
 **Limits.** A pose has 1 to 24 frames, a creature up to 64 names, and a game up to 128 poses. The build checks all fields and names the frame and the joint that are wrong. The client checks them again; it leaves out a pose it can't use and says why in its output. The standard animations of Wyram are not poses, and can't be changed from a plugin. A creature whose model doesn't have the `"humanoid"` capability gets no standard animation, but it shows its poses.
 

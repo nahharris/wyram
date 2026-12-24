@@ -236,6 +236,11 @@ impl Animator {
     pub fn yaw(&self) -> f32 {
         self.heading.yaw
     }
+    /// The part of its present stride that a character on foot made.
+    pub fn stride(&self) -> Option<f32> {
+        let walks = matches!(self.clip, Clip::Walk | Clip::Run) && self.shown.is_none();
+        walks.then_some(self.phase / TAU)
+    }
     pub fn sample(
         &mut self,
         rig: &Rig,

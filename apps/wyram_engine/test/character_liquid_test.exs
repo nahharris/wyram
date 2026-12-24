@@ -148,8 +148,10 @@ defmodule Wyram.Engine.CharacterLiquidTest do
 
   # Water four blocks deep, up to the top of a bank at -8.
   defp banked_pool do
-    TestTerrain.build(fn {_, y, z} ->
-      if y < -4 or (z < -8 and y < 0), do: :stone, else: if(y < 0, do: :water)
+    TestTerrain.build(fn
+      {_, y, z} when y < -4 or (z < -8 and y < 0) -> :stone
+      {_, y, _} when y < 0 -> :water
+      _ -> nil
     end)
   end
 

@@ -1,7 +1,7 @@
 defmodule Wyram.Characters do
   @moduledoc false
   use Wyram.Plugin.Catalog, kind: :character
-  alias Wyram.Ability.{Crawl, Fly, Hang, Jump, Roll, Slide, Sneak, Swim, Walk, WallSlide}
+  alias Wyram.Ability.{Crawl, Fly, Hang, Jump, Land, Roll, Slide, Sneak, Swim, Walk, WallSlide}
   alias Wyram.Character.Body
   alias Wyram.{Models, Poses, Units}
 
@@ -14,6 +14,15 @@ defmodule Wyram.Characters do
         hang_side: Poses.HangSide,
         pull_up: Poses.PullUp,
         go_over: Poses.GoOver,
+        skid: Poses.Skid,
+        skid_back: Poses.SkidBack,
+        skid_left: Poses.SkidLeft,
+        skid_right: Poses.SkidRight,
+        heavy_landing: Poses.HeavyLanding,
+        rolling_landing: Poses.RollingLanding,
+        rolling_landing_back: Poses.RollingLandingBack,
+        rolling_landing_left: Poses.RollingLandingLeft,
+        rolling_landing_right: Poses.RollingLandingRight,
         swim: Poses.Swim,
         tread: Poses.Tread,
         dive: Poses.Dive,
@@ -36,6 +45,7 @@ defmodule Wyram.Characters do
         %Hang{},
         %Swim{},
         %Jump{},
+        %Land{},
         %Crawl{},
         %Sneak{},
         %Walk{run_speed: 10.0, run_acceleration: 10.5},
@@ -52,6 +62,15 @@ defmodule Wyram.Characters do
         hang_side: Poses.HangSide,
         pull_up: Poses.PullUp,
         go_over: Poses.GoOver,
+        skid: Poses.Skid,
+        skid_back: Poses.SkidBack,
+        skid_left: Poses.SkidLeft,
+        skid_right: Poses.SkidRight,
+        heavy_landing: Poses.HeavyLanding,
+        rolling_landing: Poses.RollingLanding,
+        rolling_landing_back: Poses.RollingLandingBack,
+        rolling_landing_left: Poses.RollingLandingLeft,
+        rolling_landing_right: Poses.RollingLandingRight,
         swim: Poses.Swim,
         tread: Poses.Tread,
         dive: Poses.Dive,
@@ -72,6 +91,7 @@ defmodule Wyram.Characters do
         %Hang{reach: 2},
         %Swim{speed: 2.8, fast_speed: 4.4},
         %Jump{},
+        %Land{},
         %Crawl{},
         %Sneak{},
         %Walk{walk_speed: 3.2, run_speed: 6.5},

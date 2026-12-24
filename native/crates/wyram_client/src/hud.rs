@@ -399,6 +399,7 @@ impl Hud {
 
             for (name, on) in [
                 ("V-sync", &mut s.vsync),
+                ("Camera effects", &mut s.camera_effects),
                 ("Show FPS", &mut s.show_fps),
                 ("Show coordinates", &mut s.show_position),
             ] {

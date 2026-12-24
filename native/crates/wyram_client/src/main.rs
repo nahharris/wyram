@@ -5,6 +5,7 @@ mod chunk_mesh;
 mod chunk_wire;
 mod distant;
 mod double_tap;
+mod effects;
 mod film;
 mod fog;
 mod frustum;
@@ -30,6 +31,8 @@ mod settings;
 mod sky;
 mod telemetry;
 mod transparency;
+#[cfg(test)]
+mod view_sheets;
 mod world;
 
 use std::collections::{HashMap, HashSet};
@@ -301,8 +304,25 @@ pub(crate) const DEPTH_COMPARE: wgpu::CompareFunction = wgpu::CompareFunction::G
 const DROPS: u32 = 6000;
 const SPLASHES: u32 = 1500;
 
+/// Where the finished picture goes.
+enum Target {
+    Window(wgpu::Surface<'static>),
+    /// Tests draw without a window and read the picture back.
+    #[cfg(test)]
+    Picture(wgpu::Texture),
+}
+impl Target {
+    fn configure(&self, device: &wgpu::Device, config: &wgpu::SurfaceConfiguration) {
+        match self {
+            Self::Window(surface) => surface.configure(device, config),
+            #[cfg(test)]
+            Self::Picture(_) => {}
+        }
+    }
+}
+
 struct Graphics {
-    surface: wgpu::Surface<'static>,
+    target: Target,
     device: wgpu::Device,
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
@@ -362,12 +382,24 @@ impl Graphics {
         }))
         .map_err(|error| error.to_string())?;
         let size = window.inner_size();
-        let mut config = surface
+        let config = surface
             .get_default_config(&adapter, size.width.max(1), size.height.max(1))
             .ok_or("GPU surface is unavailable")?;
-        config.desired_maximum_frame_latency = 2;
         let modes = surface.get_capabilities(&adapter).present_modes;
-        surface.configure(&device, &config);
+        let target = Target::Window(surface);
+        Self::build(target, &adapter, (device, queue), config, modes, timing)
+    }
+
+    fn build(
+        target: Target,
+        adapter: &wgpu::Adapter,
+        (device, queue): (wgpu::Device, wgpu::Queue),
+        mut config: wgpu::SurfaceConfiguration,
+        modes: Vec<wgpu::PresentMode>,
+        timing: bool,
+    ) -> Result<Self, String> {
+        config.desired_maximum_frame_latency = 2;
+        target.configure(&device, &config);
         let culling = std::env::var("WYRAM_FRUSTUM_CULLING").as_deref() != Ok("0");
         if let Some(path) = std::env::var_os("WYRAM_CLIENT_METRICS") {
             let info = adapter.get_info();
@@ -484,7 +516,7 @@ impl Graphics {
             mapped_at_creation: false,
         });
         Ok(Self {
-            surface,
+            target,
             device,
             queue,
             config,
@@ -620,7 +652,7 @@ impl Graphics {
     fn resize(&mut self, width: u32, height: u32) {
         self.config.width = width.max(1);
         self.config.height = height.max(1);
-        self.surface.configure(&self.device, &self.config);
+        self.target.configure(&self.device, &self.config);
         self.depth = Self::create_depth(&self.device, &self.config);
         let size = [self.config.width, self.config.height];
         self.fog.resize(&self.device, &self.depth, size);
@@ -631,7 +663,7 @@ impl Graphics {
     fn show_frames(&mut self, mode: wgpu::PresentMode) {
         if self.config.present_mode != mode {
             self.config.present_mode = mode;
-            self.surface.configure(&self.device, &self.config);
+            self.target.configure(&self.device, &self.config);
         }
     }
 
@@ -672,13 +704,15 @@ impl Graphics {
 
     fn render(
         &mut self,
-        position: Vec3,
-        direction: Vec3,
+        view: &camera::View,
         field_of_view: f32,
+        feel: &effects::Feel,
         mood: sky::Mood,
         (characters, seen): (&[Vertex], usize),
         mut interface: overlay::Frame,
     ) -> FrameSample {
+        let (position, direction) = (view.position, view.direction);
+        let field_of_view = feel.field_of_view(field_of_view);
         let mut stats = FrameSample::default();
         self.overlay
             .prepare(&self.device, &self.queue, &mut interface);
@@ -714,6 +748,7 @@ impl Graphics {
             reach: [height * aspect, height],
         };
         self.light.prepare(&self.queue, &self.mood, &view);
+        self.film.rush(&self.queue, &view, feel);
         let blended_start = Instant::now();
         let distant = self.distant.as_ref();
         let shows = |key| distant.is_none_or(|distant| distant.shows_chunk(key));
@@ -727,24 +762,32 @@ impl Graphics {
         stats.blended_quads = blended.quads;
         stats.blended_prepare_cpu_ms = blended_start.elapsed().as_secs_f64() * 1000.0;
         let acquire_start = Instant::now();
-        let acquired = self.surface.get_current_texture();
+        let acquired = match &self.target {
+            Target::Window(surface) => Some(surface.get_current_texture()),
+            #[cfg(test)]
+            Target::Picture(_) => None,
+        };
         stats.surface_acquire_ms = acquire_start.elapsed().as_secs_f64() * 1000.0;
-        let frame = match acquired {
-            wgpu::CurrentSurfaceTexture::Success(frame) => frame,
+        let frame = acquired.map(|acquired| match acquired {
+            wgpu::CurrentSurfaceTexture::Success(frame) => Some(frame),
             wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
-                self.surface.configure(&self.device, &self.config);
-                frame
+                self.target.configure(&self.device, &self.config);
+                Some(frame)
             }
             wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-                self.surface.configure(&self.device, &self.config);
-                return stats;
+                self.target.configure(&self.device, &self.config);
+                None
             }
+            _ => None,
+        });
+        let texture = match (&self.target, &frame) {
+            (_, Some(Some(frame))) => &frame.texture,
+            #[cfg(test)]
+            (Target::Picture(texture), _) => texture,
             _ => return stats,
         };
         let encode_start = Instant::now();
-        let view = frame
-            .texture
-            .create_view(&wgpu::TextureViewDescriptor::default());
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -865,7 +908,9 @@ impl Graphics {
         if let Some(timer) = &mut self.gpu_timer {
             timer.submitted();
         }
-        self.queue.present(frame);
+        if let Some(Some(frame)) = frame {
+            self.queue.present(frame);
+        }
         stats.render_submit_cpu_ms = submit_start.elapsed().as_secs_f64() * 1000.0;
         stats
     }
@@ -886,6 +931,7 @@ struct Game {
     replica: Replica,
     characters: characters::Scene,
     camera: camera::Camera,
+    effects: effects::Effects,
     last_intent: Option<Intent>,
     input_sequence: u64,
     last_input: Instant,
@@ -1072,6 +1118,7 @@ impl Game {
             replica: Replica::default(),
             characters: characters::Scene::default(),
             camera: camera::Camera::default(),
+            effects: effects::Effects::default(),
             last_intent: None,
             input_sequence: 0,
             last_input: Instant::now() - Duration::from_secs(1),
@@ -1297,6 +1344,28 @@ impl Game {
         self.update_input(false);
         self.position = self.replica.sample(&self.world);
     }
+
+    /// The view of this frame, what it feels like, and the vertices of everyone in it.
+    fn look(&mut self, seconds: f32) -> (camera::View, effects::Feel, (Vec<Vertex>, usize)) {
+        let direction = self.direction();
+        let state = self.replica.state.as_ref();
+        let radius = state.map_or(0.28, |s| s.radius);
+        let on = self.hud.settings.camera_effects;
+        self.effects
+            .advance(state, self.characters.stride(), on, seconds);
+        let feel = self.effects.feel();
+        let eye = self
+            .camera
+            .eye(self.position, state, seconds, &self.world, &feel);
+        let target = self.world.aim_point(self.position, direction);
+        let view = self
+            .camera
+            .view_at(eye, direction, target, &self.world, radius, feel.back);
+        let characters =
+            self.characters
+                .vertices(&self.replica, &self.world, view.show_player, seconds);
+        (view, feel, characters)
+    }
     fn edit(&mut self, place: bool) {
         let Some(id) = (if place {
             self.hud.hotbar.block()
@@ -1445,28 +1514,8 @@ impl ApplicationHandler<UserEvent> for Game {
                 self.last_redraw = start;
                 self.receive_packets();
                 self.step();
-                let direction = self.direction();
-                let radius = self.replica.state.as_ref().map_or(0.28, |s| s.radius);
-                let eye = self.camera.eye(
-                    self.position,
-                    self.replica.state.as_ref(),
-                    (frame_ms / 1000.) as f32,
-                    &self.world,
-                );
-                let view = self.camera.view_at(
-                    eye,
-                    direction,
-                    self.world.aim_point(self.position, direction),
-                    &self.world,
-                    radius,
-                );
-                let (characters, seen) = self.characters.vertices(
-                    &self.replica,
-                    &self.world,
-                    view.show_player,
-                    (frame_ms / 1000.) as f32,
-                );
                 let seconds = (frame_ms / 1000.) as f32;
+                let (view, feel, (characters, seen)) = self.look(seconds);
                 self.sky.advance(seconds);
                 let Some(interface) = self.draw_interface(seconds) else {
                     return;
@@ -1490,9 +1539,9 @@ impl ApplicationHandler<UserEvent> for Game {
                     let liquid = self.glow.liquid_at(&self.world, view.position);
                     graphics.light.set_liquid(liquid);
                     let render_stats = graphics.render(
-                        view.position,
-                        view.direction,
+                        &view,
                         self.hud.settings.field_of_view,
+                        &feel,
                         self.sky.mood(),
                         (&characters, seen),
                         interface,
@@ -1793,6 +1842,47 @@ mod tests {
             assert_eq!(targets[0], targets[1]);
             assert_eq!(targets[0], targets[2]);
             assert_eq!(targets[0]["z"], if place { 5 } else { 4 });
+        }
+    }
+    #[test]
+    fn camera_effects_change_the_view_but_never_the_aim_and_can_be_off() {
+        let mut game = Game::new();
+        for x in -1..2 {
+            for z in -1..2 {
+                let empty = vec![0; wyram_core::BYTE_COUNT];
+                game.world.receive_packed([x, 0, z], 1, empty);
+            }
+        }
+        let mut sequence = 0;
+        let mut look = |game: &mut Game, velocity: [f32; 3], grounded: bool| {
+            sequence += 1;
+            let state = serde_json::json!({"id":"player","x":8.,"y":6.,"z":8.,
+                "feet":[8.,4.875,8.],"velocity":velocity,"radius":0.375,"height":1.375,
+                "eye_height":1.125,"yaw":0.,"pitch":0.,"sequence":sequence,"epoch":1,
+                "unavailable":false,"grounded":grounded,"mode":"run"});
+            game.accept_characters(vec![serde_json::from_value(state).unwrap()]);
+            let (view, feel, _) = game.look(0.02);
+            (view.position, view.direction, feel)
+        };
+        let target = Vec3::new(8., 6., 2.);
+        for on in [true, false] {
+            game.hud.settings.camera_effects = on;
+            let mut moved = false;
+            for frame in 0..60 {
+                let velocity = if frame < 30 {
+                    [0., -30., -20.]
+                } else {
+                    [0., 0., -20.]
+                };
+                let (eye, ahead, feel) = look(&mut game, velocity, frame >= 30);
+                // Editing starts here, and the crosshair stays on what it hits.
+                assert_eq!(game.position, Vec3::new(8., 6., 8.));
+                assert!(game.direction().abs_diff_eq(Vec3::NEG_Z, 1e-6));
+                assert!(ahead.dot((target - eye).normalize()) > 0.99999);
+                moved |= eye != game.position && feel.field_of_view(70.) > 75.;
+                assert!(on || (eye == game.position && feel == effects::Feel::default()));
+            }
+            assert_eq!(moved, on);
         }
     }
     #[test]
