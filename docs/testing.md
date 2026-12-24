@@ -20,7 +20,7 @@ Outbound IPC tests gate a writer to prove queue admission completes while I/O is
 
 ## Animation coverage
 
-Client tests animate the two shipped dwarves and check the vertices that would be drawn: feet on the ground don't slide in any direction, knees and elbows bend, low postures fit under their ceilings, changing between any two moves never jumps, and bodies without some roles still work. They read `native/crates/wyram_client/src/fixtures/dwarves.json`. The Wyram smoke test fails if that file differs from the models of the plugin. After changing a model or a pose, run it and copy `.tools/character-models.json` over the fixture.
+Client tests animate the two shipped dwarves and check the vertices that would be drawn: feet on the ground don't slide in any direction, and neither do the knees and hands of a crawl, boots never pass through each other, legs point along the way while the head looks ahead, knees and elbows bend, low postures fit under their ceilings, changing between any two moves never jumps, and bodies without some roles still work. They read `native/crates/wyram_client/src/fixtures/dwarves.json`. The Wyram smoke test fails if that file differs from the models of the plugin. After changing a model or a pose, run it and copy `.tools/character-models.json` over the fixture.
 
 Poses from plugins have their own tests, in `posed_tests.rs`: joints turn the way the plugin guide says, loops follow the way and run backward, feet and paws that hold on don't slip, no change ever jumps, bodies without some joints look sane, and a wrong pose is left out with a reason. They draw the gecko of the packaged test plugin from `fixtures/gecko.json`. The engine tests fail if that file differs from the plugin. After changing it, draw its poses as shown below and copy `.tools/poses/test_creature/characters.json` over the fixture.
 
@@ -31,7 +31,7 @@ $env:WYRAM_POSE_OUTPUT = "$PWD\.tools\poses\after"
 mise exec -- cargo test --manifest-path native/Cargo.toml -p wyram_client -- --ignored draw_every_animation
 ```
 
-This writes one PNG for each model and animation, with frames from left to right, from the side and from a corner. The layout is always the same, so pictures drawn before and after a change can be compared one by one. Add new animations to the list in `native/crates/wyram_client/src/pose_sheets.rs`.
+This writes one PNG for each model and animation, with frames from left to right. The rows show the side, a corner, the front, the back, a view from above, and the legs alone from above. The marks on the ground stay in place, so a sliding foot shows. Pictures with `-change-` in their name show one move turning into another. `WYRAM_POSE_ONLY` draws only the names that contain one of its parts, for example `player-walk,change-`. The layout is always the same, so pictures drawn before and after a change can be compared one by one. Add new animations to `animations` and `changes` in `native/crates/wyram_client/src/pose_sheets.rs`.
 
 Another test draws what the player sees at 0, 5, 10, 15 and 25 blocks/s in first and third person, and just after three landings. It needs a graphics adapter, but opens no window:
 
@@ -52,7 +52,7 @@ mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/draw-po
 
 This packs the plugin and draws every model with every pose into `.tools/poses/<name>`, next to the standard animations. A pose that plays once starts from standing, and a loop goes around once. A pose whose whole body follows the look is also drawn looking up and down. `-straight` pictures show the same body without elbows, knees and ankles. Creatures of any size are drawn equally large. `WYRAM_POSE_MODELS` names the exported file if you draw by hand.
 
-For Wyram it also draws the moves in `scripts/export-moves.exs` at real blocks, from what the engine reports while the player hangs, goes over an edge, and bounces off a floor and a wall. These pictures have `-move-` in their name and show the side, the back and a view from above. Tests in `posed_tests.rs` check that the hands stay at the edge and that nothing goes through the block.
+For Wyram it also draws the moves in `scripts/export-moves.exs` at real blocks, from what the engine reports while the player walks to a side, turns, jumps, lands, slides, rolls, crawls, hangs, goes over an edge, and bounces off a floor and a wall. These pictures have `-move-` in their name and show the side, the back and a view from above. Tests in `posed_tests.rs` check that the hands stay at the edge and that nothing goes through the block.
 
 ## Playground coverage
 
