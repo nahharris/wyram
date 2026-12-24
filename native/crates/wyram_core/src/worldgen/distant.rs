@@ -34,7 +34,12 @@ impl Generator {
         let nearby = Nearby::new(self, min, max);
         let on_top = |realm| realm != Realm::Underworld;
         let features = features::instances_where(self, min, max, &nearby, on_top);
-        let structures = structures::instances(self, min, max);
+        // Include parts widened into the outermost samples, also on adjacent tiles.
+        let structures = structures::instances(
+            self,
+            [min[0] - cell, low, min[2] - cell],
+            [max[0] + cell, high, max[2] + cell],
+        );
         let mut bytes = (low as i16).to_le_bytes().to_vec();
         let open = |id| id == 0 || self.settings.biomes.iter().any(|b| b.water == id);
         let (mut blocks, mut scratch) = (Runs::default(), Runs::default());

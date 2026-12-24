@@ -16,7 +16,15 @@ type CoverWire = (bool, u16, FieldWire, f64, i32);
 type RealmsWire = (i32, i32, (i32, i32), (i32, i32));
 type Point = (f64, f64, f64);
 type PartWire = (Point, Point, (f64, f64), u16);
-type StructureWire = (i32, f64, u64, i32, (f64, f64, f64), Vec<PartWire>);
+type StructureWire = (
+    i32,
+    f64,
+    (bool, bool),
+    u64,
+    i32,
+    (f64, f64, f64),
+    Vec<Vec<PartWire>>,
+);
 #[derive(NifMap)]
 struct BiomeWire {
     realm: usize,
@@ -54,16 +62,12 @@ fn field((scale, octaves, salt): FieldWire) -> Field {
         salt,
     }
 }
-fn structure((spacing, density, salt, offset, size, parts): StructureWire) -> Structure {
+fn structure(
+    (spacing, density, (search, follow_ground), salt, offset, size, choices): StructureWire,
+) -> Structure {
     let point = |(x, y, z): Point| [x, y, z];
-    Structure {
-        spacing,
-        density,
-        salt,
-        offset,
-        scale: [size.0, size.1],
-        max_slope: size.2,
-        parts: parts
+    let mut choices = choices.into_iter().map(|parts| {
+        parts
             .into_iter()
             .map(|(from, to, radius, block)| StructurePart {
                 from: point(from),
@@ -71,7 +75,19 @@ fn structure((spacing, density, salt, offset, size, parts): StructureWire) -> St
                 radius: radius.into(),
                 block,
             })
-            .collect(),
+            .collect()
+    });
+    Structure {
+        spacing,
+        density,
+        search,
+        follow_ground,
+        salt,
+        offset,
+        scale: [size.0, size.1],
+        max_slope: size.2,
+        parts: choices.next().unwrap_or_default(),
+        alternatives: choices.collect(),
     }
 }
 fn cover((ceiling, block, f, threshold, depth): CoverWire) -> Cover {

@@ -36,7 +36,7 @@ pub fn boulder() -> Feature {
     feature(1, 0, 24)
 }
 
-fn structure(stream: u64, offset: i32) -> Structure {
+pub fn structure(stream: u64, offset: i32) -> Structure {
     let part = |from, to, radius, block| StructurePart {
         from,
         to,
@@ -44,6 +44,9 @@ fn structure(stream: u64, offset: i32) -> Structure {
         block,
     };
     Structure {
+        alternatives: vec![],
+        search: false,
+        follow_ground: stream % 2 == 1,
         spacing: 160,
         density: 1.0,
         salt: 5 + stream,

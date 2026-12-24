@@ -5,7 +5,7 @@
 //! Every part opens at most one stretch of a column. Its floor rises or falls by less than
 //! one block from a column to the next, so one can walk along it. The cost of a chunk
 //! follows from its columns, not from its blocks.
-use super::{Column, Generator, noise, settings::Rooms};
+use super::{Column, Generator, noise, settings::Rooms, structures};
 use std::cell::OnceCell;
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
 
@@ -506,13 +506,26 @@ impl<'a> Plan<'a> {
 
     fn entrance(&self, site: &Site<'_>, room: &Placed) -> Option<Entrance> {
         let first = self.winding(site, 0);
-        (0..4).find_map(|i| {
+        let entrance = (0..4).find_map(|i| {
             let winding = Winding {
                 quarter: first.quarter + i,
                 hand: if i % 2 == 0 { first.hand } else { -first.hand },
             };
             self.climb(site, room, winding)
-        })
+        });
+        entrance.filter(|_| !self.lies_below_a_structure(site))
+    }
+
+    /// Structures follow the ground as if nothing were open, so they would hang over a chasm.
+    fn lies_below_a_structure(&self, site: &Site<'_>) -> bool {
+        let settings = &self.g.settings;
+        let reach = self.ring() + CHASM;
+        let [x, z] = site.middle;
+        let lowest = settings.sea_level;
+        let highest = lowest + settings.realms.highest_land;
+        let low = [(x - reach) as i32, lowest, (z - reach) as i32];
+        let high = [(x + reach) as i32, highest, (z + reach) as i32];
+        !structures::instances(self.g, low, high).is_empty()
     }
 
     /// Follows a ramp until it comes out on dry land.

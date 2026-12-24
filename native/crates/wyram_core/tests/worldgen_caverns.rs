@@ -1,7 +1,7 @@
 //! Rooms, passages and ramps of the underworld, and the ways down to them on foot.
 mod worlds;
 use std::collections::{HashMap, HashSet, VecDeque};
-use worlds::{CEILING, CRYSTAL, DEEP_ROCK, FLOOR, WATER, caverns, places};
+use worlds::{BONE, CEILING, CRYSTAL, DEEP_ROCK, FLOOR, WATER, caverns, places};
 use wyram_core::{
     ChunkData,
     worldgen::{Generator, Room, TILE_CELLS, TileColumns},
@@ -274,6 +274,34 @@ fn chasms_stay_dry_and_no_plant_or_start_hangs_above_them() {
     }
     let seen = [open, middle, near_sea];
     assert!(seen.iter().all(|count| *count > 30), "{seen:?}");
+}
+
+#[test]
+fn no_chasm_opens_below_a_structure() {
+    let mut settings = caverns();
+    settings.biomes[0].structures = vec![wyram_core::worldgen::Structure {
+        spacing: 640,
+        ..worlds::structure(1, 0)
+    }];
+    settings.biomes[2].rooms.as_mut().unwrap().entrances = 1.0;
+    let g = Generator::new(2026, settings).unwrap();
+    let mut blocks = Blocks::new(&g);
+    let (mut open, mut bones) = (0, 0);
+    let anchors = g.structure_anchors([-3000; 2], [3000; 2]);
+    // All around each anchor, further than its bones and a chasm beside them reach.
+    for [ax, _, az] in anchors.into_iter().take(8) {
+        for [x, z] in (0..54 * 54).map(|i| [ax + i % 54 * 6 - 160, az + i / 54 * 6 - 160]) {
+            let ground = g.column(x, z).height;
+            let bone = (ground - 20..ground + 50).any(|y| blocks.at([x, y, z]) == BONE);
+            bones += usize::from(bone);
+            // The blocks below the soil, because bones and carved caves hide the top.
+            if ground > 4 && (4..12).all(|down| blocks.is_open([x, ground - down, z])) {
+                open += 1;
+                assert!(!bone, "a bone over a chasm at {x} {z}");
+            }
+        }
+    }
+    assert!(open > 100 && bones > 100, "{open} {bones}");
 }
 
 #[test]

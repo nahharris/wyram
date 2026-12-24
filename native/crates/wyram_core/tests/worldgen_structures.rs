@@ -35,6 +35,9 @@ fn skeleton() -> Structure {
         }
     }
     Structure {
+        alternatives: vec![],
+        search: false,
+        follow_ground: false,
         spacing: 512,
         density: 1.0,
         salt: 5,
@@ -115,6 +118,61 @@ fn a_structure_is_whole_across_chunks_and_regions_in_any_order() {
             ])
         );
     }
+}
+
+#[test]
+fn remains_share_a_distance_across_biomes_and_prefer_their_home() {
+    let mut home = skeleton();
+    home.salt = 501;
+    home.search = true;
+    home.spacing = 1820;
+    let mut world = settings(home);
+    let mut away = world.biomes[0].clone();
+    world.biomes[0].climate[0] = 0.4;
+    away.climate[0] = 0.6;
+    away.structures[0].density = 0.15;
+    world.biomes.insert(1, away);
+    let g = Generator::new(2026, world).unwrap();
+    let anchors = g.structure_anchors([-32768; 2], [32768; 2]);
+    let mut counts = [0; 2];
+    let mut sum = 0.0;
+    for &[x, _, z] in &anchors {
+        if x.abs().max(z.abs()) > 28_000 {
+            continue;
+        }
+        counts[g.column(x, z).land] += 1;
+        let nearest = anchors
+            .iter()
+            .filter(|[a, _, b]| (*a, *b) != (x, z))
+            .map(|[a, _, b]| i64::from(x - a).pow(2) + i64::from(z - b).pow(2))
+            .min()
+            .unwrap();
+        sum += (nearest as f64).sqrt();
+    }
+    let mean = sum / f64::from(counts[0] + counts[1]);
+    println!("mean {mean}, counts {counts:?}");
+    assert!(counts[0] > 2 * counts[1] && counts[1] > 30);
+    assert!((1170.0..1430.0).contains(&mean));
+}
+
+#[test]
+fn querying_regions_separately_never_places_a_second_skeleton_in_the_same_cell() {
+    let mut remains = skeleton();
+    remains.search = true;
+    remains.spacing = 1820;
+    remains.density = 0.5;
+    let g = Generator::new(2026, settings(remains)).unwrap();
+    let mut whole = g.structure_anchors([-4096; 2], [4095; 2]);
+    assert!(whole.len() > 8);
+    let mut split = vec![];
+    for x in (-4096..4096).step_by(64) {
+        for z in (-4096..4096).step_by(64) {
+            split.extend(g.structure_anchors([x, z], [x + 63, z + 63]));
+        }
+    }
+    split.sort_unstable();
+    whole.sort_unstable();
+    assert_eq!(split, whole);
 }
 
 #[test]
@@ -203,6 +261,38 @@ fn structures_lean_with_the_ground_below_them() {
     }
     assert!(columns > 100);
     assert!(leaning * 4 < level * 3, "{leaning} leaning, {level} level");
+}
+
+#[test]
+fn scattered_parts_rest_on_local_ground_even_in_a_dip() {
+    let mut s = skeleton();
+    s.scale = [1.0; 2];
+    s.follow_ground = true;
+    s.parts = [-96.0, 0.0, 96.0]
+        .map(|x| part([x, 0.0, 0.0], [x, 0.0, 0.0], [2.5; 2], BONE))
+        .into();
+    let g = Generator::new(2026, settings(s)).unwrap();
+    let mut supported = 0;
+    let mut total = 0;
+    for [x, _, z] in g
+        .structure_anchors([-2048; 2], [2048; 2])
+        .into_iter()
+        .take(12)
+    {
+        // Search the ground along the circle on which either outer part can land.
+        let mut hits = [false; 4];
+        for i in 0..360 {
+            let angle = f64::from(i).to_radians();
+            let a = x + (96.0 * angle.cos()).round() as i32;
+            let b = z + (96.0 * angle.sin()).round() as i32;
+            if g.voxel([a, g.column(a, b).height + 1, b]) == BONE {
+                hits[i as usize / 90] = true;
+            }
+        }
+        supported += hits.into_iter().filter(|v| *v).count().min(2);
+        total += 2;
+    }
+    assert!(supported * 5 >= total * 4, "{supported} of {total}");
 }
 
 #[test]
