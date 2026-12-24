@@ -28,6 +28,10 @@ Walking, Ctrl-running and Space-jumping already exist. Their tuning was hard-cod
 
 The requested second-person camera is implemented as a front-facing external view looking back at the character. Character facing still controls movement and the head-origin edit ray in every view.
 
+## Bodies and abilities
+
+Movement is moving from flat profiles to creatures made of a body plus abilities ([ADR 0001](adr/0001-creatures-are-bodies-plus-abilities.md)). `Wyram.Ability` is the public contract. Walking with running, and jumping, are the first abilities. `Wyram.Character.Step` gathers the terrain questions of all creatures into one batch, runs the abilities, and resolves all bodies in one more batch. Creatures with a flat profile run their walking and jumping through the same two abilities. Their other moves still run beside them until they become abilities too.
+
 ## Shared locomotion policy
 
 `Wyram.Character.Profile` is a public immutable Elixir value loaded through the game's optional `player_profile/0` callback. Plugins without that callback retain default tuning. Validation rejects unsafe speeds and body geometry; each character uses its own profile.

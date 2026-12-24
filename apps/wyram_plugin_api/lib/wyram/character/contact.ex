@@ -1,0 +1,43 @@
+defmodule Wyram.Character.Contact do
+  @moduledoc """
+  What a body met in the terrain, after a step or as the answer to a query.
+
+  - `position` is where the body ended up.
+  - `blocked` says for x, y and z whether terrain stopped it.
+  - `grounded` is true when terrain stopped it from below.
+  - `landed` is true in the step in which a creature reaches the ground.
+  - `impact` is the velocity just before the terrain stopped it. It is nil in answers.
+  - `unavailable` is true when terrain was missing. The rest then says nothing.
+  """
+  defstruct position: {0.0, 0.0, 0.0},
+            blocked: {false, false, false},
+            grounded: false,
+            landed: false,
+            impact: nil,
+            unavailable: false
+
+  @type vector :: {number(), number(), number()}
+  @type t :: %__MODULE__{
+          position: vector(),
+          blocked: {boolean(), boolean(), boolean()},
+          grounded: boolean(),
+          landed: boolean(),
+          impact: vector() | nil,
+          unavailable: boolean()
+        }
+
+  @doc "Whether the body had room all the way. Missing terrain never counts as room."
+  @spec clear?(t()) :: boolean()
+  def clear?(%__MODULE__{} = contact),
+    do: contact.blocked == {false, false, false} and not contact.unavailable
+
+  @doc false
+  def new({position, {_, down, _} = blocked, unavailable}, {_, dy, _}) do
+    %__MODULE__{
+      position: position,
+      blocked: blocked,
+      grounded: down and dy < 0 and not unavailable,
+      unavailable: unavailable
+    }
+  end
+end

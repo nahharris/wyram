@@ -1,12 +1,13 @@
 defmodule Wyram.Plugin.ContentCompiler do
   @moduledoc false
+  alias Wyram.Ability
   alias Wyram.Block.Ref
-  alias Wyram.Character.{Definition, Model, Profile}
+  alias Wyram.Character.{Body, Definition, Model, Profile}
   alias Wyram.Plugin.{Content, Diagnostic}
   alias Wyram.Plugin.DSL.StructLiteral
   alias Wyram.WorldGen.{Biome, Carver, Config, Feature, Field, Islands, Part, Structure, Terrain}
 
-  @schemas [Feature, Field, Carver, Islands, Part, Structure, Terrain]
+  @schemas [Body, Feature, Field, Carver, Islands, Part, Structure, Terrain]
   @block_fields [:surface, :soil, :rock, :water, :block, :accent]
 
   def compile(plugin, declarations, catalog, dependencies) do
@@ -227,6 +228,17 @@ defmodule Wyram.Plugin.ContentCompiler do
     end)
   end
 
+  defp field(:abilities, values, state, active, source) when is_list(values) do
+    Enum.reduce(values, {[], state, []}, fn
+      %StructLiteral{module: module, fields: fields}, {values, state, refs} ->
+        {fields, state, more} = materialize(fields, state, active, source)
+        {values ++ [Ability.new!(module, fields)], state, refs ++ more}
+
+      other, _acc ->
+        raise ArgumentError, "#{inspect(other)} is not an ability"
+    end)
+  end
+
   defp field(key, value, _state, _active, source)
        when key in [:model, :profile] or (key in @block_fields and not is_nil(value)),
        do:
@@ -339,16 +351,20 @@ defmodule Wyram.Plugin.ContentCompiler do
   end
 
   defp build_character(fields, id) do
-    if Enum.sort(Map.keys(fields)) != [:model, :profile],
+    if Enum.sort(Map.keys(fields)) not in [[:model, :profile], [:abilities, :body, :model]],
       do:
         raise(
           ArgumentError,
-          "characters require only :model and :profile; instance settings belong in game spawns"
+          "characters require :model with :body and :abilities, or with :profile alone; " <>
+            "instance settings belong in game spawns"
         )
 
     data = struct!(Definition, Map.put(fields, :id, id))
-    unless Definition.valid?(data), do: raise(ArgumentError, "invalid character definition")
-    data
+
+    case Definition.validate(data) do
+      :ok -> data
+      {:error, message} -> raise ArgumentError, message
+    end
   end
 
   defp validated_struct(module, fields) do

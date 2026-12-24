@@ -1,10 +1,24 @@
 defmodule Wyram.Character.State do
   @moduledoc "Pure fixed-step character authority, independent of actor ownership and presentation."
-  alias Wyram.Character.{Flight, Input, Motion, Profile}
+  alias Wyram.Character.{
+    Action,
+    Body,
+    Contact,
+    Definition,
+    Flight,
+    Input,
+    Legacy,
+    Profile,
+    Runner
+  }
+
   @tick_ms 20
   defstruct position: {0.5, 71.38, 0.5},
             velocity: {0.0, 0.0, 0.0},
             profile: nil,
+            body: nil,
+            abilities: [],
+            contact: nil,
             model: "default",
             grounded: false,
             jump_held: false,
@@ -34,7 +48,10 @@ defmodule Wyram.Character.State do
   @type t :: %__MODULE__{
           position: vector(),
           velocity: vector(),
-          profile: Profile.t(),
+          profile: Profile.t() | nil,
+          body: Body.t(),
+          abilities: [map()],
+          contact: Contact.t() | nil,
           model: String.t(),
           grounded: boolean(),
           jump_held: boolean(),
@@ -47,7 +64,7 @@ defmodule Wyram.Character.State do
           climb_held: boolean(),
           roll_held: boolean(),
           roll_cooldown: number(),
-          action: map() | nil,
+          action: Action.t() | map() | nil,
           unavailable: boolean(),
           mode: atom(),
           posture: atom(),
@@ -62,15 +79,34 @@ defmodule Wyram.Character.State do
         }
   @type query :: {vector(), vector(), number(), number()}
   @type result :: {vector(), {boolean(), boolean(), boolean()}, boolean()}
-  @spec new(Profile.t(), vector()) :: t()
-  def new(profile, position),
-    do: %__MODULE__{
-      profile: profile,
+  @doc "A creature made of a body and abilities, in the order in which they run."
+  @spec new(Body.t(), [Wyram.Ability.settings()], vector()) :: t()
+  def new(%Body{} = body, abilities, position) do
+    {height, eye} = body.postures.stand
+
+    %__MODULE__{
+      body: body,
+      abilities: Runner.entries(abilities),
       position: position,
-      radius: profile.radius,
-      height: profile.standing_height,
-      eye_height: profile.standing_eye
+      radius: body.radius,
+      height: height,
+      eye_height: eye
     }
+  end
+
+  @spec new(Definition.t()) :: t()
+  def new(%Definition{} = definition) do
+    state =
+      if definition.profile,
+        do: new(definition.profile, definition.position),
+        else: new(definition.body, definition.abilities, definition.position)
+
+    %{state | model: definition.model, yaw: definition.yaw, pitch: definition.pitch}
+  end
+
+  @spec new(Profile.t(), vector()) :: t()
+  def new(%Profile{} = profile, position),
+    do: %{new(Legacy.body(profile), [], position) | profile: profile}
 
   @doc "The authoritative timestep; render frequency never changes jump integration."
   @spec tick_ms() :: pos_integer()
@@ -79,38 +115,53 @@ defmodule Wyram.Character.State do
   @spec prepare(t(), Input.t()) :: {t(), query()}
   def prepare(state, input) do
     state = Flight.begin(state, input)
-    if state.mode == :fly, do: Flight.prepare(state, input), else: prepare_ground(state, input)
-  end
-
-  defp prepare_ground(state, input) do
-    motion = Profile.motion(state.profile, input.running)
-
-    motion = posture_motion(state, motion)
-
-    Motion.prepare(state, input, motion)
+    if state.mode == :fly, do: Flight.prepare(state, input), else: Legacy.move(state, input)
   end
 
   @spec finish(t(), result()) :: t()
-  def finish(state, {position, {hit_x, hit_y, hit_z}, unavailable}) do
-    {vx, vy, vz} = state.velocity
+  def finish(state, {_, _, _} = result) do
+    next = Legacy.settle(state, result)
+    Flight.landed(next, next.grounded)
+  end
 
-    velocity =
-      if unavailable,
-        do: {0.0, 0.0, 0.0},
-        else:
-          {if(hit_x, do: 0.0, else: vx), if(hit_y, do: 0.0, else: vy),
-           if(hit_z, do: 0.0, else: vz)}
+  @doc "Hold the creature in place for a step in which terrain could not be read."
+  @spec freeze(t()) :: t()
+  def freeze(state) do
+    %{
+      state
+      | velocity: {0.0, 0.0, 0.0},
+        grounded: false,
+        unavailable: true,
+        action: nil,
+        sequence: state.sequence + 1
+    }
+  end
 
-    grounded = not unavailable and hit_y and vy < 0
-    state = %{state | velocity: velocity} |> Flight.landed(grounded) |> Motion.landed(grounded)
-
+  @doc "Put the creature somewhere else, at rest, with everything its abilities remember reset."
+  @spec teleport(t(), vector(), {number(), number()}, non_neg_integer()) :: t()
+  def teleport(state, position, {yaw, pitch}, epoch) do
     %{
       state
       | position: position,
-        velocity: state.velocity,
-        grounded: grounded,
-        unavailable: unavailable,
-        sequence: state.sequence + 1
+        velocity: {0.0, 0.0, 0.0},
+        grounded: false,
+        contact: nil,
+        abilities: state.abilities |> Enum.map(& &1.settings) |> Runner.entries(),
+        jump_held: false,
+        flight_request: 0,
+        mode: :walk,
+        jump_pending: nil,
+        jump_origin: nil,
+        transition: :idle,
+        transition_time: 0.0,
+        climb_held: false,
+        roll_held: false,
+        action: nil,
+        sequence: state.sequence + 1,
+        input_sequence: 0,
+        epoch: epoch,
+        yaw: yaw,
+        pitch: pitch
     }
   end
 
@@ -124,7 +175,7 @@ defmodule Wyram.Character.State do
       z: z,
       feet: Tuple.to_list(state.position),
       model: state.model,
-      standing_height: state.profile.standing_height,
+      standing_height: elem(state.body.postures.stand, 0),
       velocity: Tuple.to_list(state.velocity),
       eye_height: state.eye_height,
       height: state.height,
@@ -143,14 +194,16 @@ defmodule Wyram.Character.State do
     }
   end
 
-  defp posture_motion(%{posture: :crouch, profile: p}, motion),
-    do: %{motion | mode: :sneak, speed: p.sneak_speed}
-
-  defp posture_motion(%{posture: :prone, profile: p}, motion),
-    do: %{motion | mode: :crawl, speed: p.crawl_speed}
-
-  defp posture_motion(_, motion), do: motion
   defp snapshot_action(nil), do: nil
+
+  # The client reads a missing field as its default, but can't read an empty one.
+  defp snapshot_action(%Action{} = action) do
+    action
+    |> Map.from_struct()
+    |> Map.delete(:owner)
+    |> Map.reject(fn {_, value} -> value == nil end)
+    |> snapshot_action()
+  end
 
   defp snapshot_action(action) do
     Map.new(action, fn {key, value} ->

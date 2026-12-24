@@ -91,7 +91,7 @@ defmodule Wyram.Game.Config do
   defp valid_catalog(models, characters) do
     if bounded_structs?(models, Model) and bounded_structs?(characters, Definition) and
          Enum.all?(models, &complete_model_maps?/1) and
-         Enum.all?(characters, &(valid_profile(&1.profile) == :ok)),
+         Enum.all?(characters, &(is_nil(&1.profile) or valid_profile(&1.profile) == :ok)),
        do: Catalog.validate(models, characters),
        else: {:error, :invalid_character_catalog}
   end

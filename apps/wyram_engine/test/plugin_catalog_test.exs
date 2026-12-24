@@ -1,8 +1,9 @@
 defmodule Wyram.Engine.PluginCatalogTest do
   use ExUnit.Case, async: true
 
+  alias Wyram.Ability.{Jump, Walk}
   alias Wyram.Block.Ref
-  alias Wyram.Character.Profile
+  alias Wyram.Character.{Body, Definition, Model, Profile}
   alias Wyram.Engine.PluginCatalog
   alias Wyram.Game.Config
   alias Wyram.Plugin.{Declaration, SourceLocation}
@@ -495,6 +496,50 @@ defmodule Wyram.Engine.PluginCatalogTest do
 
     assert {:error, :invalid_content_catalog} =
              PluginCatalog.build([with_content(package, [content, content])])
+  end
+
+  test "a creature of built-in abilities is registered, and changed settings are rejected" do
+    package = package("game", [block("game", "grass", {1, 2, 3})], [], game_config("game"))
+
+    model = %{
+      id: "game:dwarf",
+      plugin_id: "game",
+      local_id: "dwarf",
+      kind: :model,
+      module: "Elixir.Forest.Models.Dwarf",
+      data: %{Model.fallback() | id: "game:dwarf"},
+      references: []
+    }
+
+    hero = %{
+      id: "game:hero",
+      plugin_id: "game",
+      local_id: "hero",
+      kind: :character,
+      module: "Elixir.Forest.Characters.Hero",
+      data: %Definition{
+        id: "game:hero",
+        model: "game:dwarf",
+        body: %Body{},
+        abilities: [%Jump{}, %Walk{}]
+      },
+      references: [Map.take(model, [:id, :plugin_id, :kind, :module])]
+    }
+
+    package = Enum.reduce([model, hero], package, &with_owned_module(&2, &1.module))
+    assert {:ok, registry} = PluginCatalog.build([with_content(package, [hero, model])])
+    assert registry.content[{:character, "game:hero"}] == hero.data
+
+    for data <- [
+          %{hero.data | abilities: [%Walk{walk_speed: -1}]},
+          %{hero.data | abilities: [Map.put(%Walk{}, :extra, 1)]},
+          %{hero.data | abilities: [%Walk{}, %Walk{}]},
+          %{hero.data | body: %Body{radius: 50}},
+          %{hero.data | profile: Profile.default()}
+        ] do
+      assert {:error, :invalid_content_catalog} =
+               PluginCatalog.build([with_content(package, [%{hero | data: data}, model])])
+    end
   end
 
   test "runtime rejects changed typed bindings despite a refreshed interface fingerprint" do

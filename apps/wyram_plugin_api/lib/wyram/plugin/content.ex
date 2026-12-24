@@ -86,7 +86,7 @@ defmodule Wyram.Plugin.Content do
   defp valid_data?(:character, data, id),
     do:
       Schema.complete?(data, Definition) and Definition.valid?(data) and
-        Schema.complete?(data.profile, Profile) and data.id == id
+        (is_nil(data.profile) or Schema.complete?(data.profile, Profile)) and data.id == id
 
   defp valid_data?(_kind, _data, _id), do: false
 
@@ -113,6 +113,9 @@ defmodule Wyram.Plugin.Content do
     case Enum.sort_by(references, & &1.kind) do
       [%{kind: :model, data: model}, %{kind: :profile, data: profile}] ->
         data.model == model.id and data.profile == profile
+
+      [%{kind: :model, data: model}] ->
+        data.model == model.id and is_nil(data.profile)
 
       _ ->
         false

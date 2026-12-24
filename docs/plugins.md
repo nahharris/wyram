@@ -101,7 +101,7 @@ The API exports formatter rules. A plugin's `.formatter.exs` can use them with:
 | `:shaping` | `defshaping` | `Wyram.WorldGen.Terrain` landscape tuning |
 | `:profile` | `defprofile` | `Wyram.Character.Profile` |
 | `:model` | `defmodel` | `Wyram.Character.Model` |
-| `:character` | `defcharacter` | Profile/model binding |
+| `:character` | `defcharacter` | A model with a body and abilities, or with a profile |
 | `:worldgen` | `defworldgen` | `Wyram.WorldGen.Config` |
 
 Declarations take a symbol and optional options. The local ID defaults to its snake_case name: `defblock MossStone` has ID `"moss_stone"`. Set `id: "stable_name"` to choose a different identity or preserve it when renaming the symbol. Explicit IDs must be literal strings. Templates have no persistent ID. Non-block bodies are literal maps of domain fields; bodies may be omitted to use schema defaults. Unknown fields, invalid values, unsupported nested structs, and invalid references fail the build, including for unselected content. Refer to other declarations using module aliases inside the DSL; do not call `ref/0`. References are checked against their expected kind and direct dependency ownership. Declaration modules expose `ref/0` returning a kind-tagged `Wyram.Plugin.ContentRef`; blocks retain `Wyram.Block.Ref`. Numeric handles remain engine-owned.
@@ -141,7 +141,47 @@ defmodel Dwarf, build: {Forest.Models.DwarfBuilder, :build}
 
 The builder must belong to the same compiled application and export `build/1`. It receives the canonical ID, such as `"forest:dwarf"`, and returns a valid `Wyram.Character.Model` with that ID. Every model is checked, including nested bone/cuboid fields and budgets. The compiler executes this trusted Elixir code and validates its output; it does not prove arbitrary builder behavior or determinism. Runtime consumes the resulting model data without calling the builder. Helper BEAM hashes and compiled output participate in dependency fingerprints.
 
-Characters declare only profile/model bindings. Positions, yaw, pitch, and instance IDs belong to game spawns:
+### Bodies and abilities
+
+A creature is a body plus a list of abilities. Each ability is one way to move, with its own settings:
+
+```elixir
+defcharacter Hero do
+  %{
+    model: Forest.Models.Dwarf,
+    body: %Wyram.Character.Body{
+      radius: Wyram.Units.pixels(3),
+      postures: %{stand: {1.375, 1.125}, crouch: {1.25, 0.875}}
+    },
+    abilities: [
+      %Wyram.Ability.Jump{},
+      %Wyram.Ability.Walk{walk_speed: 3.2, run_speed: 6.5}
+    ]
+  }
+end
+```
+
+`Wyram.Character.Body` holds the size, postures, gravity and speed limits. Heights and eye heights are in blocks. `:stand` is required; the other postures are optional. Everything else belongs to an ability. A creature can only do what its abilities allow.
+
+| Ability | Settings |
+| --- | --- |
+| `Wyram.Ability.Walk` | `walk_speed`, `run_speed`, `ground_acceleration`, `ground_deceleration`, `air_acceleration`, `landing_duration` |
+| `Wyram.Ability.Jump` | `speed`, `delay` |
+
+The order of the list matters. Abilities run in that order, and an ability listed earlier can take over from one listed later. A wrong setting fails the build with a message that names the ability and the setting, for example `Wyram.Ability.Walk: walk_speed must be a number from 0.01 to 100.0, got -3.0`.
+
+An ability is a module that says `use Wyram.Ability`. The built-in ones use the same contract as yours. Each 20 ms step runs these callbacks, all optional:
+
+1. `queries/1` asks about terrain. The engine answers the questions of all creatures in one batch.
+2. `update/1` reads the input and the answers, keeps private state, asks for a posture, and starts or ends an action.
+3. `move/1` proposes a velocity. During an action only the ability that owns it moves the creature. Otherwise every ability changes the same proposal in turn.
+4. `settle/1` runs after collision. It sees what was touched and can change the speed that is left.
+
+The engine applies gravity and the body's limits, resolves collision and decides the final position. An ability that raises or returns something invalid loses its own action and starts again with fresh state. Other abilities and creatures keep moving, and the log names the ability once. See `Wyram.Ability` for the full contract.
+
+Sneaking, crawling, sliding, rolling, wall sliding, climbing and flying aren't abilities yet. A character that needs them binds a flat `profile:` instead of `body:` and `abilities:`. Profiles go away when those moves become abilities. A plugin's own ability compiles, but a packaged plugin that uses one doesn't load yet ([#94](https://github.com/nahharris/wyram/issues/94)).
+
+Positions, yaw, pitch, and instance IDs belong to game spawns:
 
 ```elixir
 defmodule Forest.Game do
@@ -268,7 +308,7 @@ A game plugin names an explicit `game Module` composition or procedural `Wyram.G
 
 Select the active game with `WYRAM_GAME_PLUGIN` (or the engine's `game:` startup option). Without explicit selection, exactly one installed plugin must provide game configuration. Zero or multiple candidates fail instead of relying on package filename ordering.
 
-Profiles validate movement tuning and body dimensions. Game configurations allow at most 16 models and 16 character instances; each model has at most 32 bones and 64 cuboids. Definitions bind unique character IDs to model IDs and profiles, with one `player`. Ordered bone parents, semantic roles, pivots, cuboids, and attachments remain reusable through the public character API. See `plugins/wyram/lib/models/dwarf_builder.ex` for the original editable dwarf rigs.
+Profiles validate movement tuning and body dimensions. Game configurations allow at most 16 models and 16 character instances; each model has at most 32 bones and 64 cuboids. Definitions bind unique character IDs to a model and to a body with at most 16 abilities, or to a profile, with one `player`. Ordered bone parents, semantic roles, pivots, cuboids, and attachments remain reusable through the public character API. See `plugins/wyram/lib/models/dwarf_builder.ex` for the original editable dwarf rigs.
 
 Flight is an opt-in public profile capability: `fly_enabled` defaults to `false`; `fly_speed` defaults to 12 blocks/s and `fly_acceleration` to 40 blocks/s^2. Wyram enables it for the player and leaves the companion grounded. Native input detects two separate Space presses within 300 ms and sends a monotonic `flight_request` counter, retained when controls are released so pose coalescing cannot lose the gesture. The shared Elixir owner consumes each request once within the current teleport epoch and approves flight only for enabled profiles. Space rises, Left Shift descends, and the combined direction is normalized to the configured speed. Flight uses the normal batched voxel collision sweeps; downward contact or a stationary foot support probe restores walking. Walls and ceilings keep the character flying. Teleports reset flight and the request counter.
 
