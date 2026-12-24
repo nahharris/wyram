@@ -13,19 +13,30 @@ const DARK = 96.0;
 const UNKNOWN = -32.0;
 const NOWHERE = -30000.0;
 // What the deepest places keep, so that one can still make out the walls.
-const FAINT = vec3<f32>(0.040, 0.044, 0.058);
+const FAINT = vec3<f32>(0.085, 0.092, 0.115);
 
 // Heights right above the ground: in a cell, the lowest around it, and the lowest with the
-// rock over caves.
-struct Ground { own: f32, floor: f32, cover: f32 }
+// rock over caves. Then the underside of that rock.
+struct Ground { own: f32, floor: f32, cover: f32, under: f32 }
 
 fn ground_at(place: vec2<f32>) -> Ground {
   // Farther away the texture repeats. Games without distant terrain have no heights.
   let away = abs(place - light.eye.xz);
-  if max(away.x, away.y) >= light.deep.y { return Ground(NOWHERE, NOWHERE, NOWHERE); }
+  if max(away.x, away.y) >= light.deep.y { return Ground(NOWHERE, NOWHERE, NOWHERE, -NOWHERE); }
   let found = textureLoad(grounds, vec2<i32>(floor(place / 2.0)) & vec2<i32>(511), 0);
-  if found.w == 0 { return Ground(UNKNOWN, UNKNOWN, UNKNOWN); }
-  return Ground(f32(found.x), f32(found.y), f32(found.z));
+  if f32(found.x) < NOWHERE { return Ground(UNKNOWN, UNKNOWN, UNKNOWN, -NOWHERE); }
+  return Ground(f32(found.x), f32(found.y), f32(found.z), f32(found.w));
+}
+
+// Whether distant terrain has solid ground at a height, or closed caves that it leaves out.
+// It closes the uppermost 4 blocks itself.
+fn is_inside(ground: Ground, height: f32) -> bool {
+  return height < ground.own - 4.0 || (height > ground.under + 1.0 && height < ground.cover - 4.0);
+}
+
+// How far darkness may close in at a height. Places below an overhang stay open.
+fn below(ground: Ground, height: f32) -> f32 {
+  return max(smoothstep(6.0, 12.0, ground.floor - height), smoothstep(24.0, 40.0, ground.cover - height));
 }
 
 // Whether a loaded chunk is drawn, or known to be empty.
@@ -44,9 +55,10 @@ fn roof_over(world: vec3<f32>) -> Roof {
   let buried = cover - world.y;
   if buried < 4.0 { return Roof(1.0, 1.0, 0.0); }
   var sky = 1.0 - smoothstep(DIM, DARK, buried);
-  // The map from above starts at this height and misses all rock above it.
+  // The map from above starts at this height and misses all rock above it. The land may rise
+  // steeply between this place and the ones around it that `skylight` looks at.
   let start = -light.maps[OVERHEAD][3][2] / light.maps[OVERHEAD][1][2];
-  if cover > start { sky *= 1.0 - smoothstep(4.0, 12.0, buried); }
+  sky *= 1.0 - smoothstep(start - 48.0, start - 24.0, cover) * smoothstep(4.0, 12.0, buried);
   // A low sun could shine in below the end of the land.
   let steep = light.toward.y / max(length(light.toward.xz), 0.001);
   let limit = clamp(light.deep.z * steep, 24.0, DIM);
@@ -81,9 +93,10 @@ fn edge_along(dir: vec3<f32>, reach: f32) -> Edge {
   for (var i = 0; i < 48; i++) {
     let place = eye + dir * (distance + 0.05);
     let ground = ground_at(place.xz);
-    if ground.floor - place.y > 6.0 { dark = max(dark, darkness(distance)); }
-    // Distant terrain closes the uppermost 4 blocks of the ground itself.
-    if ground.own - place.y > 4.0 && !is_drawn(vec3<i32>(chunk)) { return Edge(distance, 1.0); }
+    dark = max(dark, darkness(distance) * below(ground, place.y));
+    let missing = is_inside(ground, place.y) && !is_drawn(vec3<i32>(chunk));
+    // Fog behind the darkness must not shine through it.
+    if missing || dark >= 1.0 { return Edge(distance, 1.0); }
     distance = min(next.x, min(next.y, next.z));
     if distance + 0.25 >= end { break; }
     let crossed = next <= vec3<f32>(distance);
@@ -92,7 +105,7 @@ fn edge_along(dir: vec3<f32>, reach: f32) -> Edge {
   }
   if reach <= end {
     let last = eye + dir * (reach - 0.3);
-    if ground_at(last.xz).floor - last.y > 6.0 { dark = max(dark, darkness(reach)); }
+    dark = max(dark, darkness(reach) * below(ground_at(last.xz), last.y));
   }
   return Edge(reach, dark);
 }

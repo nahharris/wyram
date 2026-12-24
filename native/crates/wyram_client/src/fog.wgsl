@@ -20,8 +20,9 @@ struct Input {
 struct Output {
   // Light from the fog, then the share of the light behind it that gets through.
   @location(0) fog: vec4<f32>,
-  // How open a surface is: corners get less light.
-  @location(1) open: f32,
+  // How open a surface is: corners get less light. Then what the darkness underground leaves
+  // of the farthest of the four pixels that this one stands for.
+  @location(1) open: vec2<f32>,
 }
 
 fn ahead(depth: f32) -> f32 { return 0.05 / max(depth, 0.0000001); }
@@ -145,5 +146,13 @@ fn openness(pixel: vec2<i32>, world: vec3<f32>, dir: vec3<f32>, jitter: f32) -> 
   if reach < 160.0 {
     open = mix(openness(half * 2, light.eye.xyz + dir * reach, dir, jitter), 1.0, smoothstep(90.0, 160.0, reach));
   }
-  return Output(vec4<f32>(glow, through), open);
+  var farthest = depth;
+  for (var i = 1; i < 4; i++) {
+    farthest = min(farthest, textureLoad(depths, half * 2 + vec2<i32>(i & 1, i >> 1u), 0));
+  }
+  var dark = edge.dark;
+  if farthest < depth * 0.9 {
+    dark = edge_along(dir, select(ahead(farthest) * length(line), FARTHEST, farthest == 0.0)).dark;
+  }
+  return Output(vec4<f32>(glow, through), vec2<f32>(open, 1.0 - dark));
 }

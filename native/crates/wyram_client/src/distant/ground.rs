@@ -14,18 +14,27 @@ const TILES: i32 = 16;
 /// Heights along each side of the texture that keeps them.
 pub const SIDE: i32 = TILES * TILE_CELLS;
 
-/// Heights in one cell, as read by `underground.wgsl`. Each is the first place above the
-/// ground: of the cell itself, and of the lowest cell around it. Then the same for the ground
-/// together with the rock over caves, and 1 to tell it from places without a tile.
+/// Heights in one cell, as read by `underground.wgsl`:
+///
+/// - the first place above the ground of the cell itself
+/// - the first place above the lowest ground in the cells around it
+/// - the same for the ground together with the rock over its caves
+/// - the underside of that rock in the cell itself, or `NO_ROOF`
 pub type Heights = [i16; 4];
 
-/// The ground of a column, and the top of what covers its caves. A layer above air belongs to
-/// the cover if there is at least as much rock as air above the ground up to there. So the
-/// rock over a tunnel covers it, and an island or a bridge does not cover the land below.
-fn column(low: i32, runs: &[(i32, u16)], solid: &impl Fn(u16) -> bool) -> [i32; 2] {
+/// For places without a tile.
+pub const UNKNOWN: Heights = [i16::MIN; 4];
+const NO_ROOF: i32 = i16::MAX as i32;
+
+/// The ground of a column, the top of what covers its caves, and the underside of that. A
+/// layer above air belongs to the cover if there is at least as much rock as air above the
+/// ground up to there. So the rock over a tunnel covers it, and an island or a bridge does
+/// not cover the land below.
+fn column(low: i32, runs: &[(i32, u16)], solid: &impl Fn(u16) -> bool) -> [i32; 3] {
     let mut bottom = low;
     let [mut rock, mut air] = [0, 0];
     let [mut floor, mut cover] = [low; 2];
+    let mut under = NO_ROOF;
     for &(top, id) in runs {
         let thick = top + 1 - bottom;
         bottom = top + 1;
@@ -34,13 +43,14 @@ fn column(low: i32, runs: &[(i32, u16)], solid: &impl Fn(u16) -> bool) -> [i32; 
         } else if air == 0 {
             [floor, cover] = [bottom; 2];
         } else {
+            under = under.min(bottom - thick);
             rock += thick;
             if rock >= air {
                 cover = bottom;
             }
         }
     }
-    [floor, cover]
+    [floor, cover, if cover > floor { under } else { NO_ROOF }]
 }
 
 /// The heights in each cell of a tile, in rows along X.
@@ -55,11 +65,10 @@ pub fn measure(tile: &TileColumns, solid: &impl Fn(u16) -> bool) -> Vec<Heights>
         .flat_map(|z| (0..TILE_CELLS).map(move |x| (x, z)))
         .map(|(x, z)| {
             // The lowest cell around ignores trunks, and leaves the face of a cliff open.
-            let around = (z - 1..=z + 1).flat_map(|z| (x - 1..=x + 1).map(move |x| at(x, z)));
-            let [floor, cover] = around
-                .reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1])])
-                .expect("a cell has cells around it");
-            [at(x, z)[0] as i16, floor as i16, cover as i16, 1]
+            let around = || (z - 1..=z + 1).flat_map(|z| (x - 1..=x + 1).map(move |x| at(x, z)));
+            let lowest = |i: usize| around().map(|heights| heights[i]).min().unwrap_or(0);
+            let [own, _, under] = at(x, z);
+            [own, lowest(0), lowest(1), under].map(|height| height as i16)
         })
         .collect()
 }

@@ -22,6 +22,21 @@ A pixel uses the finest map from the sun that covers it. Within 40 blocks, shado
 
 The map from above tells how much of the sky a place sees: the shader looks at 16 places above and around it. This makes caves dark. It starts 96 blocks above the eye, and undersides near that height dissolve, because light still reaches the land below a floating island from the sides.
 
+## Underground
+
+Shadow maps only know land that is loaded and not too far above the eye. Deeper down, the height of the ground decides. The worker thread of the [distant terrain](distant-terrain.md) measures it for each cell of the finest tiles, and `distant/ground.rs` keeps it in a texture that repeats every 1,024 blocks. A new tile replaces the heights about a second after somebody digs.
+
+A roof counts as ground if there is at least as much rock as air above the solid ground up to its top. So the rock over a tunnel covers it, while an island or a bridge does not cover the land below. Water never counts. Each cell takes the lowest value around it, so that trunks and the faces of cliffs stay lit.
+
+`underground.wgsl` holds the rules, which the surfaces, the fog and the rain share:
+
+- **Light.** The sky fades out between 64 and 96 blocks below the ground. It also ends where the ground reaches near the start of the map from above or higher, because the map misses the rock there. The sun fades out from 64 blocks on, or earlier if it stands so low that it could shine in below the end of the land. Below 24 blocks, the little light that reaches every place slowly becomes the same at any time of day.
+- **Looking.** For each line of sight, the fog pass goes from chunk to chunk. If the line enters a chunk that is not drawn, more than 4 blocks below the ground, everything behind is black. This hides the end of the loaded chunks, and chunks that still load. Before that, darkness closes in: it begins at 70% of the near distance and is complete half a chunk before its end. It only counts places in the ground or well below its top, so the way out of a cave nearby stays bright, and so does the land under an overhang.
+
+A tunnel that players dug shows in the distant terrain if it is at least two blocks wide, so it is not black while its chunks load. A shaft of one block is dark from 64 blocks on, because no tile shows it.
+
+Until the first tiles arrive, the ground counts as 32 blocks below the sea. A game that starts deep down is therefore dark from the first moment. Games without distant terrain load full columns and don't use any of this.
+
 ## Surfaces
 
 `light.wgsl` adds up three parts and multiplies them with the color from `paint.wgsl`: the sun or the moon, the light of the sky and the ground as far as the place sees the sky, and a little light that reaches every place. Emissive blocks ignore all of them and are brighter than white.
@@ -60,14 +75,14 @@ The pause menu shows the time and the weather. A click lets three hours pass, or
 
 `fog.wgsl` runs once the world is drawn, because both of its jobs only need to know how far away each pixel is. It works at half the size of the picture.
 
-- **Fog.** It walks 24 steps along each line of sight, up to 420 blocks, and asks the shadow maps at every step whether the sun and the sky reach that place. This gives shafts of light between trees and keeps fog in caves dark. Fog lies low and drifts in wisps. Every biome has a little of it, which grows at dawn and in the rain.
+- **Fog.** It walks 24 steps along each line of sight, up to 420 blocks or to the [darkness underground](#underground), and asks the shadow maps at every step whether the sun and the sky reach that place. This gives shafts of light between trees and keeps fog in caves dark. Fog lies low and drifts in wisps. Every biome has a little of it, which grows at dawn and in the rain.
 - **Shade in corners.** Twelve tries around each surface tell how much stands close to it. This stops at 160 blocks.
 
 The film scales both up again. It only mixes values from about the same distance, so that fog does not leak over edges.
 
 ## Rain and lightning
 
-`rain.wgsl` moves 6,000 drops and 1,500 splashes without any data from the processor. The drops fill a box of 36 blocks around the eye. The map from above says what is under a roof and how high the ground is, so rain stays out of caves and houses. Wet ground is darker and mirrors some of the sky.
+`rain.wgsl` moves 6,000 drops and 1,500 splashes without any data from the processor. The drops fill a box of 36 blocks around the eye. The map from above says what is under a roof and how high the ground is, and the [depth](#underground) says the rest, so rain stays out of caves and houses. Wet ground is darker and mirrors some of the sky.
 
 In a storm, lightning may strike every 8 seconds. The bolt appears in the sky, and its light reaches the clouds, the fog and everything that sees the sky. The flash is adjusted to how much the eye has adapted, so that it does not blind at night.
 
@@ -93,4 +108,10 @@ The shaders are checked without a graphics card. One more test draws a floor bel
 
 ```powershell
 mise exec -- cargo test --manifest-path native/Cargo.toml -p wyram_client a_roof_throws_a_shadow --locked -- --ignored
+```
+
+Four tests in `distant/underground_tests.rs` need a card too. They look and measure light in a world without any loaded cover:
+
+```powershell
+mise exec -- cargo test --manifest-path native/Cargo.toml -p wyram_client underground --locked -- --ignored
 ```

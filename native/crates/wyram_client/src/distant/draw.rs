@@ -85,7 +85,7 @@ impl Shared {
 
     /// Forgets the heights of one tile.
     pub fn clear_heights(&self, queue: &wgpu::Queue, place: [i32; 2]) {
-        let unknown = [Heights::default(); (TILE_CELLS * TILE_CELLS) as usize];
+        let unknown = [ground::UNKNOWN; (TILE_CELLS * TILE_CELLS) as usize];
         self.write_heights(queue, place, &unknown);
     }
 }

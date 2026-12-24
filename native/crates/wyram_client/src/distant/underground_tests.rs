@@ -20,8 +20,8 @@ const FLOOR: &str = "
 }
 ";
 
-/// A world of rock up to a height that differs along Z. No chunk above the eye casts any
-/// shadow, as if none of them was loaded.
+/// A world whose columns differ along Z. No chunk above the eye casts any shadow, as if none
+/// of them was loaded.
 struct World {
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -34,7 +34,7 @@ struct World {
 }
 
 impl World {
-    fn new(top: impl Fn(i32) -> i32) -> Self {
+    fn new(column: impl Fn(i32) -> Vec<(i16, u16)>) -> Self {
         let instance = wgpu::Instance::default();
         let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
         let (device, queue) =
@@ -61,10 +61,12 @@ impl World {
             let mut bytes = (-1000i16).to_le_bytes().to_vec();
             for row in -1..=TILE_CELLS {
                 for _ in -1..=TILE_CELLS {
-                    let top = top((z * TILE_CELLS + row) * 2 + 1) as i16;
-                    bytes.extend(1u16.to_le_bytes());
-                    bytes.extend(top.to_le_bytes());
-                    bytes.extend(1u16.to_le_bytes());
+                    let runs = column((z * TILE_CELLS + row) * 2 + 1);
+                    bytes.extend((runs.len() as u16).to_le_bytes());
+                    for (top, id) in runs {
+                        bytes.extend(top.to_le_bytes());
+                        bytes.extend(id.to_le_bytes());
+                    }
                 }
             }
             let tile = TileColumns::decode(&bytes).unwrap();
@@ -209,7 +211,16 @@ impl World {
 
     /// The light on a white floor, seen from right above it.
     fn floor(&mut self, place: Vec3) -> [f32; 3] {
-        let mut encoder = self.prepare(place + Vec3::Y * 2.0, Vec3::Z);
+        self.floor_from(place, place.y + 2.0)
+    }
+
+    /// The light on a white floor while the eye is at some height.
+    fn floor_from(&mut self, place: Vec3, height: f32) -> [f32; 3] {
+        // The large maps take turns to follow the eye.
+        for _ in 0..3 {
+            self.prepare(place.with_y(height), Vec3::Z);
+        }
+        let mut encoder = self.prepare(place.with_y(height), Vec3::Z);
         let paint = f32::from_bits(bytemuck::cast(Paint::block(1, 2, false)));
         let middle = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
@@ -307,10 +318,35 @@ fn is_dark([r, g, b]: [u8; 3]) -> bool {
     r.max(g).max(b) <= 12
 }
 
+fn plain(_: i32) -> Vec<(i16, u16)> {
+    vec![(0, 1)]
+}
+
+/// Until the next chunk arrives, distant terrain draws the tunnel in its place, but not the
+/// natural cave above it.
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn a_missing_chunk_is_dark_except_where_distant_terrain_knows_the_cave() {
+    let mut world = World::new(|_| vec![(-210, 1), (-200, 0), (0, 1)]);
+    for (y, dark) in [(-152.0, true), (-184.0, true), (-204.0, false)] {
+        let eye = Vec3::new(8.0, y, 8.0);
+        world.load(eye, &[[1, (y / 16.0_f32).floor() as i32, 0]]);
+        let seen = world.see(eye, Vec3::X, Some(20.0));
+        assert_eq!(seen == BLACK, dark, "{y}: {seen:?}");
+        world.load(eye, &[]);
+        assert_eq!(world.see(eye, Vec3::X, None), BLACK, "{y}");
+    }
+    // The land under a bridge is not inside of anything.
+    let mut world = World::new(|_| vec![(-110, 1), (-60, 0), (-50, 1)]);
+    let eye = Vec3::new(8.0, -100.0, 8.0);
+    world.load(eye, &[]);
+    assert!(world.see(eye, Vec3::X, None)[0] > 150);
+}
+
 #[test]
 #[ignore = "requires a graphics adapter"]
 fn nobody_sees_the_end_of_the_loaded_chunks_underground() {
-    let mut world = World::new(|_| 0);
+    let mut world = World::new(plain);
     world.load(CENTER, &[]);
     let directions = [
         Vec3::X,
@@ -345,7 +381,7 @@ fn nobody_sees_the_end_of_the_loaded_chunks_underground() {
 #[ignore = "requires a graphics adapter"]
 fn views_over_land_and_out_of_a_cave_stay_bright() {
     // A cliff 24 blocks ahead of a cave 100 blocks below the land above it.
-    let mut world = World::new(|z| if z < 32 { 0 } else { -110 });
+    let mut world = World::new(|z| vec![(if z < 32 { 0 } else { -110 }, 1)]);
     let cave = Vec3::new(8.0, -100.0, 8.0);
     world.load(cave, &[]);
     assert!(world.see(cave, Vec3::Z, None)[0] > 150, "out of the cave");
@@ -370,7 +406,7 @@ fn views_over_land_and_out_of_a_cave_stay_bright() {
 #[test]
 #[ignore = "requires a graphics adapter"]
 fn no_light_falls_through_ground_that_is_not_loaded() {
-    let mut world = World::new(|_| 0);
+    let mut world = World::new(plain);
     let deep = Vec3::new(8.0, -150.0, 8.0);
     let mut faint = Vec::new();
     for hour in [7.0, 12.0, 17.5, 0.0] {
@@ -381,6 +417,16 @@ fn no_light_falls_through_ground_that_is_not_loaded() {
         assert!((open[0] / full - 1.0).abs() < 0.05, "{hour}: {open:?}");
         faint.push(world.floor(deep).map(|v| v * mood.exposure));
     }
+    // The map from above starts 96 blocks over the eye. This cave is not deep, but the map
+    // misses the land above it as soon as the eye is well below.
+    world.hour = 12.0;
+    let cave = Vec3::new(8.0, -30.0, 8.0);
+    let mood = sky::mood(12.0, Default::default());
+    let sunny = mood.sun.x * mood.toward.y;
+    let near = world.floor_from(cave, cave.y + 2.0)[0];
+    let far = world.floor_from(cave, cave.y - 60.0)[0];
+    assert!(near > sunny + mood.sky.x * 0.9, "{near}");
+    assert!(far < sunny + mood.dark.x + 0.01, "{far}");
     // The depths look the same at any time of day.
     for seen in &faint {
         for (a, b) in seen.iter().zip(&faint[0]) {
@@ -398,7 +444,7 @@ fn no_light_falls_through_ground_that_is_not_loaded() {
 #[test]
 #[ignore = "requires a graphics adapter"]
 fn the_darkness_finds_the_same_marks_as_the_client() {
-    let mut world = World::new(|_| 0);
+    let mut world = World::new(plain);
     let mut random = 7u64;
     let mut pick = |from: i32, to: i32| {
         random = random.wrapping_mul(6364136223846793005).wrapping_add(1);
