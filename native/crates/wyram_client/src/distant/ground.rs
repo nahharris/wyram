@@ -1,8 +1,7 @@
 //! How high the ground is around the eye. Chunks above a cave may not be loaded, so the
 //! light cannot see them. It asks here instead how deep a place lies. The finest tiles know
-//! this for each of their cells, with all changes that players made.
-use std::collections::HashMap;
-
+//! this for each of their cells, with all changes that players made. The proofs in
+//! `verification/kani` read this very file.
 use wyram_core::worldgen::{TILE_CELLS, TileColumns};
 
 use super::place::TileKey;
@@ -29,8 +28,8 @@ const NO_ROOF: i32 = i16::MAX as i32;
 /// The ground of a column, the top of what covers its caves, and the underside of that. A
 /// layer above air belongs to the cover if there is at least as much rock as air above the
 /// ground up to there. So the rock over a tunnel covers it, and an island or a bridge does
-/// not cover the land below.
-fn column(low: i32, runs: &[(i32, u16)], solid: &impl Fn(u16) -> bool) -> [i32; 3] {
+/// not cover the land below. Worlds are low enough for 16 bits, see `Settings::valid`.
+pub fn column(low: i32, runs: &[(i32, u16)], solid: &impl Fn(u16) -> bool) -> [i16; 3] {
     let mut bottom = low;
     let [mut rock, mut air] = [0, 0];
     let [mut floor, mut cover] = [low; 2];
@@ -50,7 +49,8 @@ fn column(low: i32, runs: &[(i32, u16)], solid: &impl Fn(u16) -> bool) -> [i32; 
             }
         }
     }
-    [floor, cover, if cover > floor { under } else { NO_ROOF }]
+    let under = if cover > floor { under } else { NO_ROOF };
+    [floor, cover, under].map(|height| height as i16)
 }
 
 /// The heights in each cell of a tile, in rows along X.
@@ -68,43 +68,65 @@ pub fn measure(tile: &TileColumns, solid: &impl Fn(u16) -> bool) -> Vec<Heights>
             let around = || (z - 1..=z + 1).flat_map(|z| (x - 1..=x + 1).map(move |x| at(x, z)));
             let lowest = |i: usize| around().map(|heights| heights[i]).min().unwrap_or(0);
             let [own, _, under] = at(x, z);
-            [own, lowest(0), lowest(1), under].map(|height| height as i16)
+            [own, lowest(0), lowest(1), under]
         })
         .collect()
 }
 
-/// Remembers which tile each part of the texture shows.
-#[derive(Default)]
-pub struct Slots(HashMap<[i32; 2], TileKey>);
+/// What one part of the texture holds.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Slot {
+    /// Heights that nobody wants any longer. The next frame clears them.
+    Outdated,
+    Clear,
+    Shown(TileKey),
+}
+
+/// Remembers what each part of the texture holds. Before the first frame that may be heights
+/// of another world.
+pub struct Slots(pub [Slot; (TILES * TILES) as usize]);
+
+impl Default for Slots {
+    fn default() -> Self {
+        Self([Slot::Outdated; (TILES * TILES) as usize])
+    }
+}
 
 impl Slots {
-    /// Where the heights of all tiles lie.
-    pub fn all() -> Vec<[i32; 2]> {
-        (0..TILES * TILES)
-            .map(|i| [i % TILES, i / TILES].map(|v| v * TILE_CELLS))
-            .collect()
+    fn index([_, x, z]: TileKey) -> usize {
+        (z.rem_euclid(TILES) * TILES + x.rem_euclid(TILES)) as usize
     }
 
-    fn place([_, x, z]: TileKey) -> [i32; 2] {
-        [x, z].map(|v| v.rem_euclid(TILES) * TILE_CELLS)
+    fn place(index: usize) -> [i32; 2] {
+        let index = index as i32;
+        [index % TILES, index / TILES].map(|v| v * TILE_CELLS)
     }
 
     /// Where to write the heights of a tile, if it has any.
     pub fn insert(&mut self, key: TileKey) -> Option<[i32; 2]> {
-        let place = Self::place(key);
+        let index = Self::index(key);
         (key[0] == CELL).then(|| {
-            self.0.insert(place, key);
-            place
+            self.0[index] = Slot::Shown(key);
+            Self::place(index)
         })
     }
 
-    /// What to clear for a dropped tile, unless another one is already there.
-    pub fn remove(&mut self, key: TileKey) -> Option<[i32; 2]> {
-        let place = Self::place(key);
-        (self.0.get(&place) == Some(&key)).then(|| {
-            self.0.remove(&place);
-            place
-        })
+    /// Notes that a tile is dropped. Heights of another tile at its place stay.
+    pub fn remove(&mut self, key: TileKey) {
+        let slot = &mut self.0[Self::index(key)];
+        if *slot == Slot::Shown(key) {
+            *slot = Slot::Outdated;
+        }
+    }
+
+    /// Names each place whose heights must go.
+    pub fn clear(&mut self, mut write: impl FnMut([i32; 2])) {
+        for (index, slot) in self.0.iter_mut().enumerate() {
+            if *slot == Slot::Outdated {
+                *slot = Slot::Clear;
+                write(Self::place(index));
+            }
+        }
     }
 }
 
