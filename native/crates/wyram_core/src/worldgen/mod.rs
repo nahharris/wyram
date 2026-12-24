@@ -31,7 +31,7 @@ pub use settings::{
 /// is the same in worlds of every height, so each biome keeps its place.
 const SEA_DEPTH: f64 = 192.0;
 const ELEVATION_SPAN: f64 = 512.0;
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Column {
     pub height: i32,
     /// A cliff between mesa ledges, where rock reaches the surface.

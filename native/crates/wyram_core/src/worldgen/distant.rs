@@ -85,7 +85,7 @@ impl Generator {
     }
 
     /// Returns the last height that the smoothing of distant slopes must leave alone.
-    fn surface_column(
+    pub(super) fn surface_column(
         &self,
         [x, z]: [i32; 2],
         cell: i32,
@@ -94,21 +94,39 @@ impl Generator {
     ) -> i32 {
         let mut column = self.column(x, z);
         nearby.open([x, z], &mut column);
+        self.surface_blocks([x, z], &column, cell, features, blocks);
+        if self.settings.biomes[column.land].bands.is_empty() {
+            self.bounds().0 - 1
+        } else {
+            column.height
+        }
+    }
+
+    /// Drawing the runs leaves the sampled ground and its protected height unchanged.
+    pub(super) fn surface_blocks(
+        &self,
+        [x, z]: [i32; 2],
+        column: &Column,
+        cell: i32,
+        features: &[features::Instance<'_>],
+        blocks: &mut Runs,
+    ) {
         // Carvers only matter where they open the surface.
         let floor = |top: i32, bottom: i32| {
-            solid_below(top, bottom, |y| self.open_down_to([x, y, z], top, &column))
+            solid_below(top, bottom, |y| self.open_down_to([x, y, z], top, column))
         };
         let ground = floor(column.height, self.bounds().0);
         let island = column.island.map_or(ground, |(bottom, top)| {
             floor(top, bottom.max(column.height + 1))
         });
         blocks.restart(self.bounds().0);
-        self.layers(&column)
+        self.layers(column)
             .runs([ground, island], |top, id| blocks.push(top, id));
         let near = self.cover_depth().max(i32::from(self.has_trails()));
         if near > 0 && column.underworld.is_some_and(|(roof, _)| ground < roof) {
             // One can see the floor of the underworld from the sky, with the trail in it.
             let (min, max) = ([x, ground - near, z], [x, ground, z]);
+            let mut column = column.clone();
             Nearby::new(self, min, max).trails(min, max, |[_, y, _], block| {
                 column.trail.push((y, block));
             });
@@ -129,13 +147,8 @@ impl Generator {
             }
             let [low, high] = instance.heights();
             blocks.change(low, high, |y, id| {
-                instance.grown(id, [x, y, z], &column, cell)
+                instance.grown(id, [x, y, z], column, cell)
             });
-        }
-        if self.settings.biomes[column.land].bands.is_empty() {
-            self.bounds().0 - 1
-        } else {
-            column.height
         }
     }
 }
