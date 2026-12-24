@@ -27,6 +27,11 @@ true = Enum.all?(columns, &(&1.roof <= -100 and &1.roof <= &1.height - 32))
 {:error, :out_of_world} = World.set_block(0, -1025, 0, 0)
 {:error, :out_of_world} = World.set_block(0, 1024, 0, 0)
 
+# Halls lie below, and some of them can be reached on foot.
+{:ok, rooms} = Native.cave_rooms(context.resource, {-2048, -2048}, {2048, 2048})
+true = Enum.any?(rooms, &(&1.height >= 50))
+true = Enum.any?(rooms, & &1.entrance)
+
 # A colossus stands within reach of the start and spans several regions.
 {:ok, anchors} = Native.structure_anchors(context.resource, {-2048, -2048}, {2048, 2048})
 {ax, ay, az} = Enum.min_by(anchors, fn {x, _, z} -> x * x + z * z end)
@@ -48,6 +53,7 @@ true = length(bone_regions) >= 4
 # Digging into plain rock and building in plain air last beyond a restart of their region.
 {px, pz} = {8192, -8192}
 stone = PluginManager.blocks()["wyram:stone"]
+dark_rock = PluginManager.blocks()["wyram:dark_rock"]
 
 plain = fn id ->
   Enum.find(-63..62, fn cy -> World.get_chunk(512, cy, -512).data == <<id::little-16>> end)
@@ -58,7 +64,7 @@ end
 {:ok, 1} = World.set_block(px, rock, pz, 0)
 {:ok, 1} = World.set_block(px, sky, pz, stone)
 # The same at the very ends of the world.
-true = World.get_block(px, lowest, pz) == stone
+true = World.get_block(px, lowest, pz) == dark_rock
 {:ok, 1} = World.set_block(px, lowest, pz, 0)
 {:ok, 1} = World.set_block(px, highest, pz, stone)
 owner = World.region_pid(512, -512)
@@ -68,7 +74,7 @@ true = World.get_block(px + 1, rock, pz) == stone
 true = World.get_block(px, sky, pz) == stone
 true = World.get_block(px + 1, sky, pz) == 0
 true = World.get_block(px, lowest, pz) == 0
-true = World.get_block(px + 1, lowest, pz) == stone
+true = World.get_block(px + 1, lowest, pz) == dark_rock
 true = World.get_block(px, highest, pz) == stone
 true = World.get_block(px + 1, highest, pz) == 0
 
