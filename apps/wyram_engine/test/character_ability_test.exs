@@ -168,7 +168,12 @@ defmodule Wyram.Engine.CharacterAbilityTest do
     use Wyram.Ability
 
     @impl true
-    def move(turn), do: put_in(turn.creature.position, {0.5, 50.0, 0.5})
+    def move(turn) do
+      # It would find the private state of other abilities here.
+      turn = if turn.creature.abilities == [], do: turn, else: Turn.move(turn, mode: :peeking)
+      put_in(turn.creature.position, {0.5, 50.0, 0.5})
+    end
+
     @impl true
     def settle(turn), do: put_in(turn.creature.position, {0.5, 50.0, 0.5})
   end
@@ -359,8 +364,9 @@ defmodule Wyram.Engine.CharacterAbilityTest do
 
   describe "the engine keeps authority" do
     test "abilities can't place a creature or pass the limits of its body" do
-      assert advance(creature([%Cheat{}, %Walk{}]), Input.idle(), ground(), 5).position ==
-               {0.5, 0.0, 0.5}
+      cheated = advance(creature([%Cheat{}, %Walk{}]), Input.idle(), ground(), 5)
+      assert cheated.position == {0.5, 0.0, 0.5}
+      assert cheated.mode == :walk
 
       body = %Body{max_speed: 12.0, max_fall_speed: 10.0}
       reckless = %{creature([%Reckless{}], body) | position: {0.5, 5.0, 0.5}, grounded: false}
