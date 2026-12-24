@@ -292,6 +292,7 @@ defmodule Wyram.Engine.ClientPort do
     watch =
       if port != nil do
         {:os_pid, pid} = Port.info(port, :os_pid)
+        prefer_game(pid)
 
         case Native.watch_process(pid) do
           {:ok, watch} ->
@@ -325,6 +326,15 @@ defmodule Wyram.Engine.ClientPort do
       forget_protocol: 0,
       distant_protocol: 0
     }
+  end
+
+  # The engine and its client. The game also runs without this, only less evenly on a busy computer.
+  defp prefer_game(client) do
+    engine = System.pid() |> String.to_integer()
+
+    for pid <- [engine, client], {:error, reason} <- [Native.prefer_process(pid)] do
+      Logger.debug("Process #{pid} keeps its priority: #{reason}")
+    end
   end
 
   defp center(player),

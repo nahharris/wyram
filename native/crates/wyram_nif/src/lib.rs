@@ -1,3 +1,4 @@
+mod process_priority;
 mod process_watch;
 mod timer_resolution;
 mod worldgen;

@@ -95,6 +95,15 @@ defmodule Wyram.Engine.Native do
   @spec raise_timer_resolution() :: reference()
   def raise_timer_resolution, do: :erlang.nif_error(:nif_not_loaded)
 
+  @doc """
+  Lets this OS process go before background work, one step above other programs, until it ends.
+
+  Windows prefers only the active window. A game that shares a busy computer would freeze without this:
+  the engine has no window at all, and the client loses its own preference behind another window.
+  """
+  @spec prefer_process(non_neg_integer()) :: {:ok, {}} | {:error, String.t()}
+  def prefer_process(_pid), do: :erlang.nif_error(:nif_not_loaded)
+
   @spec watch_process(non_neg_integer()) :: {:ok, reference()} | {:error, String.t()}
   def watch_process(_pid), do: :erlang.nif_error(:nif_not_loaded)
   @spec process_status(reference()) :: {:ok, nil | non_neg_integer()} | {:error, String.t()}

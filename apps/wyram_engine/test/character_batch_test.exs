@@ -73,4 +73,25 @@ defmodule Wyram.Engine.CharacterBatchTest do
       assert {:error, _} = Native.watch_process(0)
     end
   end
+
+  test "a process of the game goes before background work, and a missing one is an error" do
+    if :os.type() == {:win32, :nt} do
+      port =
+        Port.open({:spawn_executable, System.find_executable("cmd")}, [:binary, args: ["/q"]])
+
+      {:os_pid, pid} = Port.info(port, :os_pid)
+
+      priority = fn ->
+        script = "(Get-Process -Id #{pid}).PriorityClass"
+        {answer, 0} = System.cmd("powershell", ["-NoProfile", "-Command", script])
+        String.trim(answer)
+      end
+
+      assert priority.() == "Normal"
+      assert Native.prefer_process(pid) == {:ok, {}}
+      assert priority.() == "AboveNormal"
+      Port.close(port)
+      assert {:error, _} = Native.prefer_process(0)
+    end
+  end
 end
