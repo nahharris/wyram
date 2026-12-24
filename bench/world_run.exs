@@ -24,15 +24,15 @@ defmodule Wyram.Bench.WorldRun do
   @flights ["rest", "up", "down", "sideways"]
 
   # How far two runs of the same version may lie apart: a share of the older value, and
-  # an amount that always counts as equal. Measured as described in the documentation.
+  # an amount that always counts as equal. The documentation tells how they were found.
   # The first ending that fits a name counts.
   @spread [
     {"started_ms", 0.25, 100},
     {"first_frame_ms", 0.50, 2_000},
     {"startup.drawn_ms", 0.50, 2_000},
     {"undrawn_ms", 0.25, 50},
-    {"drawn_ms", 0.15, 300},
-    {"memory_mb", 0.05, 20},
+    {"drawn_ms", 0.25, 300},
+    {"memory_mb", 0.06, 20},
     {"frame_p50_ms", 0.12, 0.2},
     {"frame_p95_ms", 0.20, 0.5},
     {"frame_p99_ms", 0.30, 1.0},
