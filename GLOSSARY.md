@@ -69,7 +69,7 @@ One way a creature can move, such as jumping or swimming, with its own settings.
 _Avoid_: Mechanic, skill, capability (capabilities belong to blocks)
 
 **Action**:
-An **Ability** in progress, such as a roll that has not finished.
+Exclusive control of movement by one **Ability**, such as a roll that has not finished. A guard can still constrain where the creature ends up.
 _Avoid_: Move
 
 **Hop**:
@@ -87,7 +87,7 @@ Holding an edge by the hands, until the character pulls up, drops or leaps away.
 _Avoid_: Ledge grab, attach
 
 **Heavy landing**:
-A landing hard enough to cost the character its speed.
+A landing hard enough to cost the character part of its sideways speed.
 _Avoid_: Hard landing, crash
 
 **Rolling landing**:
@@ -96,7 +96,7 @@ A roll timed on impact that keeps the speed a **Heavy landing** would have cost.
 ## Grappling hook
 
 **Grappling hook**:
-A hook on a rope that a character shoots at the terrain. Attaching it does not move the character; a **Swing** or a **Reel** does.
+A hook on a rope that a character shoots at the terrain. A **Swing** or a **Reel** moves the character once it holds. With a hook out, pressing F lets go. A tap also shoots at the next target.
 _Avoid_: Grapple, graplin
 
 **Anchor**:
@@ -131,7 +131,7 @@ Moving through a liquid at its surface or under it.
 **Swimming** under the surface, in whatever direction the character looks.
 
 **Turbidity**:
-How quickly water hides what is farther away. Like the water's color, it belongs to the biome and mixes across borders.
+How quickly water hides what is farther away. The current fog pass uses a fixed range for water. Biome-dependent color and turbidity are planned.
 _Avoid_: Turbidness, murkiness, visibility
 
 **Buoyancy**:

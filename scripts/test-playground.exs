@@ -28,6 +28,7 @@ smooth = PluginManager.blocks()["test_playground:smooth"]
 
 case step do
   "edit" ->
+    Code.require_file("test-playground-moves.exs", __DIR__)
     ^grass = edited
     {:ok, _} = World.set_block(elem(floor, 0), -1, elem(floor, 2), 0)
     :ok = World.save()

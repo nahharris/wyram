@@ -157,7 +157,7 @@ defcharacter Hero do
 end
 ```
 
-`defcharacter` takes exactly these three fields. The body says how big and heavy the creature is and how fast it can ever be. Everything else belongs to an ability. A creature can only do what its abilities allow.
+`defcharacter` also accepts an optional `poses` map from ability pose names to pose declarations. The body says how big and heavy the creature is and how fast it can ever be. Everything else belongs to an ability. A creature can only do what its abilities allow.
 
 Every setting has a default, so write only what differs. `%Wyram.Ability.Jump{}` is a normal jump. Lengths are in blocks, times in seconds and speeds in blocks per second. Accelerations and friction are in blocks per second squared.
 
@@ -189,6 +189,7 @@ These are the built-in abilities:
 | `Wyram.Ability.Swim` | Swimming at the surface of a liquid, diving along the look and leaping out | `speed` 3.5 and `fast_speed` 5.5 in water, `leap_speed` 12.0 in place of `fast_speed` for swimming up steeply, which says how high it leaps out, `waterline` 0.7 of its height that is in the water at the surface, `dive_angle` 35 degrees down from which on it dives, `bob` 0.04 blocks up and down at rest |
 | `Wyram.Ability.Bounce` | Being thrown back by [bouncy sides](#surfaces) | `least` 4.0, the slowest bounce that still happens, `boost` 7.0 more for a jump at the contact, `highest` 20.0 that boosts lead up to, `late` 0.1 and `early` 0.1 seconds for the press after and before the contact |
 | `Wyram.Ability.Fly` | Flying in all directions | `speed` 12.0, `acceleration` 40.0, `landing_speed` 5.0, `landing_duration` 0.08 |
+| `Wyram.Ability.Hook` | Shoot, swing and reel | See the [rope settings](#choosing-abilities) below |
 
 #### Momentum
 
@@ -238,7 +239,7 @@ A creature with `Wyram.Ability.Hang` alone grabs what its jump reaches. `Wyram.A
 
 | Setting | Default | More of it means |
 | --- | --- | --- |
-| `reach` | 4 | Higher edges, measured from the ground the jump started from. The feet never get higher than this |
+| `reach` | 4 | Higher edges, measured from the ground the jump started from. This limits which edge the hands may take. The feet can rise above it during a pull-up |
 | `arms` | 1.05 | The hands get to an edge earlier. How far they reach above the feet, as a part of the standing height |
 | `speed` | 5.0 blocks per second | The way up is quicker, and higher in the same time |
 | `duration` | 0.3 seconds | More kicks between two times on the ground |
@@ -327,7 +328,7 @@ The `center` is where the feet of the creature would be if its end of the rope w
 | `drag` | 0.15 per second | A swing dies down sooner |
 | `kick` | 6.0 blocks per second | Letting go with jump throws the creature higher |
 | `late` | 0.1 seconds | Jump still jumps longer after an edge, before it lets go |
-| `hold` | 0.25 seconds | A slower press of the hook's key still is a tap, which throws the next hook. A longer one only lets go |
+| `hold` | 0.25 seconds | With a hook out, pressing lets go immediately. Releasing before this time also shoots at the target seen at the press, if it holds hooks |
 
 An ability that raises or returns something invalid loses its own action, starts again with fresh state, and isn't called again in that step. Other abilities and creatures keep moving, and the log names the ability once. There is no time limit: a slow callback holds up every creature, so never wait or read files in one.
 
@@ -478,7 +479,7 @@ How it works, in the order you would write it:
 
 Every callback is optional, and all except the two that ask questions return the turn they got, with changes.
 
-`turn.input` has `forward` and `right` from -1 to 1, the look as `yaw` and `pitch` in radians, and `running`, `jump`, `sneaking`, `crawling` and `rolling` as true or false. `hook_request` counts the presses of F, so none gets lost between two steps; compare it with the last count in your `state`. `hook` says whether F is held, which tells a tap from a hold, and `reeling` whether R is. A held button stays true, so keep the last value in `state` if you need the moment it is pressed. A yaw of 0 looks toward -z.
+`turn.input` has `forward` and `right` from -1 to 1, the look as `yaw` and `pitch` in radians, and `running`, `jump`, `jump_held`, `sneaking`, `crawling` and `rolling` as true or false. A rising edge of `jump` means one press. Use `jump_held` for continuous input. `hook_request` counts the presses of F, so none gets lost between two steps; compare it with the last count in your `state`. `hook` says whether F is held, which tells a tap from a hold, and `reeling` whether R is. A held button stays true, so keep the last value in `state` if you need the moment it is pressed. A yaw of 0 looks toward -z.
 
 Things to know:
 
@@ -683,6 +684,8 @@ Block bodies accept only `template` and `capability` entries. Configuration expr
 Extension providers implement `Wyram.Plugin.Provider` and register through explicit `provider Module` declarations. They declare their named configuration struct, supported kinds, configuration schema, and owned descriptor fields, then validate and lower configurations. All registered declarations, templates, and providers are public automatically; there is no export list or visibility option. A reference to another plugin requires its application as a direct Mix dependency.
 
 ## Building and packaging
+
+**Rebuild plugins packaged before the [ability contract (#93)](https://github.com/nahharris/wyram/issues/93).** Replace flat movement profiles with a body and a list of abilities, rebuild dependencies first, then package each plugin against the current API. Existing worlds keep their block IDs.
 
 Mix names the entry module with `wyram_plugin: MyPlugin`. The build compiler derives identity and direct plugin dependencies from the Mix project. See the game and example projects for local compiler and path-dependency configuration.
 

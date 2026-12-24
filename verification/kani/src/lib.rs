@@ -7,6 +7,8 @@ mod packed;
 mod sweep;
 
 // The files of the client itself, so that they can't drift. They name each other from the root.
+#[path = "../../../native/crates/wyram_client/src/camera.rs"]
+mod camera;
 #[path = "../../../native/crates/wyram_client/src/double_tap.rs"]
 mod double_tap;
 #[path = "../../../native/crates/wyram_client/src/effects.rs"]
@@ -40,6 +42,11 @@ mod rope {
 mod world {
     pub struct VoxelWorld;
     impl VoxelWorld {
+        // The shoulder check ends before the terrain sweep.
+        pub fn camera_eye(&self, eye: glam::Vec3, by: glam::Vec3) -> Option<glam::Vec3> {
+            Some(eye + by)
+        }
+
         /// Hands back the way that it was asked to look along.
         pub fn predict_body(
             &self,

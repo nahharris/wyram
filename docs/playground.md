@@ -25,6 +25,8 @@ The ground is at Y=0, so the Y in the corner of the screen is your height above 
 | `swing` | Beams to swing from, in four lanes. Shoot the beam ahead and walk off the edge. On the way up shoot the next beam, or let go. The first lane leads over 24 blocks to an island, and then needs two swings in a row to the next. In the second the swing dips into a pool, and a leap out of the water begins another. In the third a trampoline throws the swing back, and the rope goes through a plate. The fourth is a row of five beams over 100 blocks, with one press of F for each. |
 | `reel` | Places to reel up to with R, in three lanes. The first is a cliff of 24 blocks: hook its highest block, reel up and climb over the edge. The second has a roof 20 blocks up that sticks far out of its cliff, and a reel ends right below it. In the third a swing under a beam leads to a wall 8 blocks above the platform. Swinging alone doesn't get onto it, but reeling in on the way does. |
 
+With the hook out, press F to let go. Release it before 0.25 seconds to shoot again at the target you aimed at when you pressed. Hold it longer to stay free. Space kicks off a swing, Left Shift lets out rope, and R reels in. Hold Left Ctrl to run or tap W twice within 0.3 seconds and hold the second press. V toggles flight.
+
 The smooth block is not part of the game. It comes from a small plugin, `test/fixtures/plugins/test_playground`, that only the playground installs.
 
 ## Options
@@ -55,7 +57,7 @@ It is a development tool, so the packaged game does not include it.
 
 1. Write a module with a `course/0` function in `apps/wyram_engine/playground/courses/`.
 2. Add it to the end of `@courses` in `apps/wyram_engine/playground/playground.ex`. Courses before it keep their place.
-3. Add a row to the table above.
+3. Add a row to the table above and a route in `scripts/test-playground-moves.exs`.
 
 A course is plain data in its own coordinates:
 

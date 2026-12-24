@@ -1,5 +1,21 @@
 # Benchmarks
 
+## Movement comparison on Windows, 24 December 2026
+
+Three pairs alternated the last main revision before movement (`7ceecca`) with `e9ce76f`'s simulation. Each cell gives median / p95 milliseconds per step. CPU is machine-wide busy time over the command, including startup. Other sessions were active.
+
+| Pair | CPU before / after | Before | All 14 abilities | With hooks attached | Jump and walk | Nine abilities |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 91% / 81% | 1.95 / 4.10 | 13.31 / 21.09 | 15.15 / 19.46 | 3.99 / 4.71 | 12.49 / 37.27 |
+| 2 | 89% / 80% | 1.64 / 2.87 | 13.31 / 19.05 | 14.44 / 18.84 | 4.50 / 6.76 | 9.93 / 15.46 |
+| 3 | 88% / 67% | 1.43 / 1.84 | 9.22 / 13.31 | 13.11 / 22.32 | 2.76 / 4.40 | 6.76 / 10.65 |
+
+Use `mise run bench:abilities` with the default 200 samples. The old revision predates that task. For it, use the same `Wyram.Bench.Abilities` module from `bench/abilities.exs` with its metrics helper and call `measure(&State.new(%Profile{fly_enabled: true}, &1), 200)` in a fresh task. Both run 256 creatures in circles on the same packed ground at the default running speed of 9 blocks/s. Timing covers `Step.advance/2` after 100 warmup steps. It excludes world loading, region messages, liquid queries and rendering.
+
+The old fixed dispatch and the new full list both take one native batch per step here. A hook adds a second batch to check the anchor. The new runner keeps per-ability state, dispatches callbacks in several phases and validates their proposals. Even seven passive abilities above jump and walk cost time without adding a single terrain question. Eight support questions per creature take the nine-ability case to nine batches and medians of 17.61, 15.97 and 15.26 ms. The spread rules out a reliable multiplier or attribution to individual callbacks. The increase is clear, and all three nine-ability medians missed the 5 ms goal on this busy machine.
+
+## Other measurements
+
 The default render view is a horizontal circle of radius 11 chunks. `WYRAM_NEAR_VIEW_RADIUS` selects an integer radius from 1 to 11; missing or invalid values use 11. The game's 512-block height spans 32 vertical layers, so the default 377 columns contain 12,064 chunks. Chunk requests remain nearest-first and transport batches remain capped at 16. Incoming packets are admitted in FIFO order with a 32-packet and 1 ms frame budget; negotiated unload batches contain at most 16 keys.
 
 Historical flight reports used a radius-4 square containing 2,592 chunks. The immutable world-generation comparison retains that fixed workload independently of renderer residency. New desktop snapshots record the circular radius and column count, and desktop comparisons require matching residency; historical square desktop snapshots cannot serve as matched circle baselines.

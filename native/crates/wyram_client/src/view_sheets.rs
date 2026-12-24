@@ -12,6 +12,58 @@ const SIZE: [usize; 2] = [960, 540];
 const TICK: f32 = 0.02;
 const GROUND: i32 = 8;
 
+#[test]
+#[ignore = "needs a graphics adapter and WYRAM_VIEW_OUTPUT"]
+fn draw_the_shoulder_at_a_pillar() {
+    let mut player = Player::new(|x, y, z| {
+        if x == 0 && z == -1 {
+            if y % 3 == 0 { WOOD } else { STONE }
+        } else if y < 2 {
+            GRASS
+        } else {
+            0
+        }
+    });
+    player.game.camera.mode = camera::Mode::Third;
+    player.game.hud.settings.camera_effects = false;
+    let mut rows = vec![];
+    for angle in [34_f32, 57., 69., 77.] {
+        let pictures = [angle, -angle].map(|pitch| {
+            let pitch = pitch.to_radians();
+            player.look = [0., pitch];
+            player.see(
+                &json!({"pitch":pitch, "grounded":false, "mode":"swing",
+                "pose":{"id":"wyram:swing","part":0.5,"elapsed":0.5},
+                "shown":[{"kind":"rope","data":{"state":"attached","range":32.,
+                  "hook":[0.5,16.,0.],"length":7.,"way":[0.,1.,0.]}}]}),
+                0.6,
+            );
+            player.picture()
+        });
+        for row in 0..SIZE[1] {
+            for picture in &pictures {
+                rows.extend(&picture[row * SIZE[0]..][..SIZE[0]]);
+            }
+        }
+    }
+    save("pillar.png", [SIZE[0] * 2, SIZE[1] * 4], &rows);
+}
+
+#[test]
+#[ignore = "needs a graphics adapter and WYRAM_VIEW_OUTPUT"]
+fn draw_the_controls() {
+    let mut player = Player::new(block);
+    player.see(&json!({}), 0.2);
+    player.game.hud.screen = hud::Screen::Controls;
+    let (view, feel, (characters, seen)) = player.game.look(0.);
+    let frame = overlay::Frame::picture(&mut player.game.hud, SIZE.map(|side| side as u32));
+    save(
+        "controls.png",
+        SIZE,
+        &player.draw(&view, &feel, &characters, seen, frame),
+    );
+}
+
 const GRASS: u16 = 1;
 const DIRT: u16 = 2;
 const STONE: u16 = 3;

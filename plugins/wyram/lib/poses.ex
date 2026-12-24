@@ -642,6 +642,7 @@ defmodule Wyram.Poses do
 
   # The arms fly up, the body drops deep onto one hand, holds a moment and rises again. A creature
   # that goes on leaves it while it is still low.
+  # Bend at the hips so the belt follows the shirt. Counter that bend in each thigh.
   defpose HeavyLanding do
     %{
       length: 0.5,
@@ -650,13 +651,13 @@ defmodule Wyram.Poses do
       frames: [
         {0.0,
          %{
-           left_leg: 40,
+           left_leg: 52,
            left_lower_leg: -60,
            left_foot: 20,
-           right_leg: 20,
+           right_leg: 32,
            right_lower_leg: -60,
            right_foot: 40,
-           torso: 12,
+           hips: 12,
            head: -8,
            left_arm: {30, 75},
            left_lower_arm: 40,
@@ -665,13 +666,13 @@ defmodule Wyram.Poses do
          }},
         {0.2,
          %{
-           left_leg: 88,
+           left_leg: 130,
            left_lower_leg: -112,
            left_foot: 24,
-           right_leg: 34,
+           right_leg: 76,
            right_lower_leg: -118,
            right_foot: 62,
-           torso: {42, 0, -16},
+           hips: {42, 0, -16},
            head: {-26, 0, 12},
            left_arm: {-50, 55},
            left_lower_arm: 15,
@@ -680,25 +681,25 @@ defmodule Wyram.Poses do
          }},
         {0.45,
          %{
-           left_leg: 84,
+           left_leg: 124,
            left_lower_leg: -106,
            left_foot: 22,
-           right_leg: 34,
+           right_leg: 74,
            right_lower_leg: -112,
            right_foot: 58,
-           torso: {40, 0, -14},
+           hips: {40, 0, -14},
            left_arm: {-45, 45},
            right_arm: {38, 8}
          }},
         {1.0,
          %{
-           left_leg: 12,
+           left_leg: 16,
            left_lower_leg: -18,
            left_foot: 6,
-           right_leg: 4,
+           right_leg: 8,
            right_lower_leg: -14,
            right_foot: 10,
-           torso: {4, 0, -2},
+           hips: {4, 0, -2},
            head: 0,
            left_arm: {0, 8},
            left_lower_arm: 14,

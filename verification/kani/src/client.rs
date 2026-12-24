@@ -6,6 +6,24 @@ use crate::world::VoxelWorld;
 use glam::Vec3;
 use std::time::{Duration, Instant};
 
+/// In horizontal coordinates a target on the look ray adds only forward distance.
+/// The shoulder must not grow relative to the horizontal part of the look as it
+/// shrinks. Check the actual float terms before camera zoom and collision.
+#[kani::proof]
+fn the_shoulder_follows_the_horizontal_look() {
+    let horizontal: f32 = kani::any();
+    kani::assume((0.02..=1.000001).contains(&horizontal));
+    let rise = within(1.);
+    let distance: f32 = kani::any();
+    kani::assume((1.0..=6.0).contains(&distance));
+    let [side, back, _] = crate::camera::shoulder(horizontal, rise, distance);
+    assert!(side <= 0.75 * horizontal, "steep look turns sideways");
+    assert!(side >= 0.5 * horizontal, "lost the shoulder");
+    assert!(back >= 0., "moved the view towards the target");
+    assert!(rise.abs() < 0.9 || back > 0.5, "camera directly under the head");
+    kani::cover!(horizontal < 0.03 && rise > 0.99, "looking up");
+}
+
 /// Any moment that a clock can show, counted from its start.
 fn clock(since: Duration) -> Instant {
     // On Linux an `Instant` is plain seconds and nanoseconds, and zero is one of them.
