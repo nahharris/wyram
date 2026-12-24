@@ -447,9 +447,31 @@ fn known_carved(_: &Generator, p: [i32; 3], surface: i32) -> bool {
     !whole && kani::any()
 }
 
+// With no cover rules, cover_depth takes its default of zero and covered
+// finds no replacement. Fail if a biome in this harness gains a rule.
+fn empty_cover_depth(g: &Generator) -> i32 {
+    assert!(g.settings.biomes.iter().all(|b| b.cover.is_empty()));
+    0
+}
+
+fn uncovered_rock(g: &Generator, _: [i32; 3], rock: u16, _: &Column) -> u16 {
+    empty_cover_depth(g);
+    rock
+}
+
+// The test point is outside the box. Even entering the shard calculation is a bug.
+fn no_cluster<'a>(_: &features::Instance<'a>, _: [i32; 3]) -> u16
+where
+    'a: 'a,
+{
+    unreachable!("computed a crystal outside its box")
+}
+
 /// Every place in a plain chunk holds its block, whichever column it is in.
 #[kani::proof]
-#[kani::unwind(7)]
+#[kani::unwind(26)]
+#[kani::stub(Generator::covered, uncovered_rock)]
+#[kani::stub(Generator::cover_depth, empty_cover_depth)]
 #[kani::stub(plain::may_carve, known_carving)]
 #[kani::stub(Generator::carved, known_carved)]
 #[kani::stub(features::Instance::sampled_block, any_feature_block)]
@@ -538,7 +560,7 @@ fn rifts_are_narrow() {
 }
 
 #[kani::proof]
-#[kani::unwind(5)]
+#[kani::unwind(26)]
 #[kani::stub(noise::limits, any_limits)]
 #[kani::stub(noise::sample, any_sample)]
 #[kani::stub(settings::Carver::rift_width, known_width)]
@@ -622,6 +644,7 @@ where
 
 /// So `any_shape` allows all that the real shapes do.
 #[kani::proof]
+#[kani::stub(features::Instance::cluster, no_cluster)]
 fn a_feature_stays_in_its_box() {
     let feature = any_feature();
     let instance = any_instance(&feature, kani::any());
