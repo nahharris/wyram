@@ -142,6 +142,8 @@ mise run dev -- -World mountains2 -Seed 41  # a chosen seed
 
 A world needs its native algorithm, every block name it uses, and its plugins at the saved version or newer. If one is missing, the game logs the reason, leaves that world unchanged and plays the next free name instead (`default-2`, and so on). Damaged world metadata stops the game with an error, and a damaged region file is renamed and logged rather than overwritten. When native code would generate different terrain from the same settings, give the algorithm a new name in `Wyram.Engine.WorldGenerator`, and keep the old implementation only if its worlds should keep opening. A new optional setting needs no new name if worlds saved without it get a default that keeps their terrain.
 
+The [playground](playground.md) uses the algorithm `flat-1`: endless flat ground with its top at Y=0 and a saved place to start. Plugins cannot choose it for a game.
+
 Older versions kept one world in `worlds/world.json`. A format 2 file made with the current settings is imported into `default` once; any other file is reported and left unchanged.
 
 `mise exec -- mix run scripts/worldgen-atlas.exs` exports a 256 by 256 sample of actual generation fields over an 8192-block square, plus a measured generation time for the full-height residency window. Output defaults to `.tools/worldgen-atlas.json`; pass an output path as the script argument to change it. Select Wyram in a clean `WYRAM_DATA_DIR` containing its package, and use a missing `WYRAM_CLIENT` path for a headless run. Generated outputs stay out of source control.

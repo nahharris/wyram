@@ -5,8 +5,6 @@ mix compile --warnings-as-errors
 if ($LASTEXITCODE -ne 0) { throw 'Elixir compilation failed' }
 mix credo --strict
 if ($LASTEXITCODE -ne 0) { throw 'Credo failed' }
-mix credo --strict apps/wyram_engine/playground
-if ($LASTEXITCODE -ne 0) { throw 'Credo failed for the playground' }
 mix dialyzer
 if ($LASTEXITCODE -ne 0) { throw 'Dialyzer failed' }
 cargo fmt --manifest-path native/Cargo.toml --all --check

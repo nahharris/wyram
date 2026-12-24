@@ -16,6 +16,10 @@ Liquid surfaces merge like solid ones where their heights allow it, and are comp
 
 Outbound IPC tests gate a writer to prove queue admission completes while I/O is blocked, enforce the edit capacity plus reserved latest pose, decode framed packets to check edit order and pose coalescing, and reject submissions after a single failure notification. Windows-only tests exercise real delayed and closed anonymous pipes. The matched slow-receiver benchmark is opt-in via `mise run bench:outbound`; CI runs correctness tests without timing thresholds. See [the design](outbound-ipc.md) for disconnect and shutdown delivery limits.
 
+## Playground coverage
+
+Movement tests can walk the same courses as a player. `Wyram.Playground.course/1` returns a course and `Wyram.Playground.Course.terrain/2` turns it into chunks for the native collision; see [the playground](playground.md#add-a-course). Engine tests check that each start is a free place to stand, that each course has the shape it promises, and that a reset restores the original. `scripts/test-playground.ps1` runs the real launcher three times and checks that edits stay, that a reset removes them, and that normal game data is unchanged.
+
 ## Liquid coverage
 
 `mise run test` also runs `scripts/test-liquids.exs` inside the packaged Wyram smoke game. It checks source placement, falling, flow across the x=64 region boundary, noncollision, owner restart, persistence, and drainage after source removal in a sealed channel. Unit tests cover invalid declarations, registry growth and rejected state mappings, horizontal attenuation, material height/opacity, liquid seam culling, conditional native batch writes, and transparent face sorting.
