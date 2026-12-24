@@ -110,7 +110,7 @@ none = List.duplicate(0, 14)
 samples = System.get_env("WYRAM_BENCH_SAMPLES", "200") |> String.to_integer()
 
 cases = [
-  {"flat profile", &State.new(Profile.default(), &1), samples},
+  {"all built-in abilities", &State.new(%{Profile.default() | fly_enabled: true}, &1), samples},
   {"jump and walk", able.([%Jump{}, %Walk{}]), samples},
   {"nine abilities", able.(passive.(7, none) ++ [%Jump{}, %Walk{}]), samples},
   {"nine abilities, eight questions",

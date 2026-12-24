@@ -167,6 +167,17 @@ end
 | --- | --- |
 | `Wyram.Ability.Walk` | `walk_speed`, `run_speed`, `ground_acceleration`, `ground_deceleration`, `air_acceleration`, `landing_duration` |
 | `Wyram.Ability.Jump` | `speed`, `delay` |
+| `Wyram.Ability.Sneak` | `speed` |
+| `Wyram.Ability.Crawl` | `speed` |
+| `Wyram.Ability.Slide` | `entry_speed`, `friction`, `duration` |
+| `Wyram.Ability.Roll` | `distance`, `duration`, `cooldown` |
+| `Wyram.Ability.WallSlide` | `speed` |
+| `Wyram.Ability.Climb` | `height`, `speed`, `landing_duration` |
+| `Wyram.Ability.Fly` | `speed`, `acceleration`, `landing_speed`, `landing_duration` |
+
+Each module's documentation explains its settings. A creature that has them all lists them in this order: `Fly`, `Roll`, `WallSlide`, `Climb`, `Jump`, `Crawl`, `Sneak`, `Walk`, `Slide`. Leave out what your creature can't do.
+
+Sneaking, crawling, rolling and sliding stop at ledges. Your own ability can do the same with `Wyram.Ability.Ledge`. It only holds back a step from solid ground to nowhere, so a creature still falls when the ground under it is removed.
 
 The order of the list matters. Abilities run in that order, and an ability listed earlier can take over from one listed later. A wrong setting fails the build with a message that names the ability and the setting, for example `Wyram.Ability.Walk: walk_speed must be a number from 0.01 to 100.0, got -3.0`.
 
@@ -176,14 +187,14 @@ An ability is a module that says `use Wyram.Ability`. The built-in ones use the 
 2. `update/1` reads the input and the answers, keeps private state, asks for a posture, and starts or ends an action.
 3. `move/1` proposes a velocity. During an action only the ability that owns it moves the creature. Otherwise every ability changes the same proposal in turn.
 4. `arrive/1` runs after collision and looks at where the creature would end up. It keeps that place, refuses it with `Turn.stay/1`, or corrects it with `Turn.redirect/2`. `arrival_queries/1` asks about the place first, also in one batch. A creature without `arrive/1` skips this.
-5. `settle/1` sees what was touched and can change the speed that is left.
+5. `settle/1` sees what was touched and can change the speed that is left and the `mode` to show.
 
 The engine applies gravity and the body's limits, resolves collision and decides the final position. A corrected place goes through the same collision and limits, and then the abilities look again. After two corrections that an ability still wants to change, the creature stays where it was. So an ability can rely on its own rule: a crouching creature never leaves its ledge, and a rope never gets longer than it is.
 
 The ability listed earlier wins:
 
 - It can take over the action of a later one. While an action is in progress, only its owner moves the creature, corrects its place and changes its speed after contact.
-- Without an action, the first ability that changes the speed or the cue in `settle/1` decides both. List a bounce before `Walk`, because `Walk` shows a landing.
+- Without an action, the first ability that changes the speed, the mode or the cue in `settle/1` decides all three. List a bounce before `Walk`, because `Walk` shows a landing.
 - Without an action, the first ability that wants another place decides it. The others look at the result.
 
 An ability that raises or returns something invalid loses its own action, starts again with fresh state, and isn't called again in that step. Other abilities and creatures keep moving, and the log names the ability once. There is no time limit: a slow callback holds up every creature, so never wait or read files in one.
@@ -192,7 +203,7 @@ An ability that raises or returns something invalid loses its own action, starts
 
 Later versions add kinds of queries and fields of contacts. Make queries with the functions of `Wyram.Character.Query` and read contact fields by name, and your ability keeps working. See `Wyram.Ability` for the full contract.
 
-Sneaking, crawling, sliding, rolling, wall sliding, climbing and flying aren't abilities yet. A character that needs them binds a flat `profile:` instead of `body:` and `abilities:`. Profiles go away when those moves become abilities. A plugin's own ability compiles, but a packaged plugin that uses one doesn't load yet ([#94](https://github.com/nahharris/wyram/issues/94)).
+A character can still bind a flat `profile:` instead of `body:` and `abilities:`. The engine turns it into the same body and abilities. Profiles go away soon ([#93](https://github.com/nahharris/wyram/issues/93)). A plugin's own ability compiles, but a packaged plugin that uses one doesn't load yet ([#94](https://github.com/nahharris/wyram/issues/94)).
 
 Positions, yaw, pitch, and instance IDs belong to game spawns:
 
@@ -323,7 +334,7 @@ Select the active game with `WYRAM_GAME_PLUGIN` (or the engine's `game:` startup
 
 Profiles validate movement tuning and body dimensions. Game configurations allow at most 16 models and 16 character instances; each model has at most 32 bones and 64 cuboids. Definitions bind unique character IDs to a model and to a body with at most 16 abilities, or to a profile, with one `player`. Ordered bone parents, semantic roles, pivots, cuboids, and attachments remain reusable through the public character API. See `plugins/wyram/lib/models/dwarf_builder.ex` for the original editable dwarf rigs.
 
-Flight is an opt-in public profile capability: `fly_enabled` defaults to `false`; `fly_speed` defaults to 12 blocks/s and `fly_acceleration` to 40 blocks/s^2. Wyram enables it for the player and leaves the companion grounded. Native input detects two separate Space presses within 300 ms and sends a monotonic `flight_request` counter, retained when controls are released so pose coalescing cannot lose the gesture. The shared Elixir owner consumes each request once within the current teleport epoch and approves flight only for enabled profiles. Space rises, Left Shift descends, and the combined direction is normalized to the configured speed. Flight uses the normal batched voxel collision sweeps; downward contact or a stationary foot support probe restores walking. Walls and ceilings keep the character flying. Teleports reset flight and the request counter.
+Flight is the `Wyram.Ability.Fly` ability, 12 blocks/s with an acceleration of 40 blocks/s^2 by default. A profile adds it with `fly_enabled`. Wyram enables it for the player and leaves the companion grounded. Native input detects two separate Space presses within 300 ms and sends a monotonic `flight_request` counter, retained when controls are released so pose coalescing cannot lose the gesture. The shared Elixir owner consumes each request once within the current teleport epoch and approves flight only for creatures with the ability. Space rises, Left Shift descends, and the combined direction is normalized to the configured speed. Flight uses the normal batched voxel collision sweeps; downward contact or a stationary foot support probe restores walking. Walls and ceilings keep the character flying. Flight goes on while controls are released or terrain is missing. Teleports reset flight and the request counter.
 
 The engine sends models in a client initialization batch and character snapshots carry model IDs and approved movement state. Native animation retargets semantic roles. Character physics remains independent of presentation, and no game plugin imports engine internals.
 

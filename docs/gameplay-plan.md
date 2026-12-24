@@ -30,7 +30,7 @@ The requested second-person camera is implemented as a front-facing external vie
 
 ## Bodies and abilities
 
-Movement is moving from flat profiles to creatures made of a body plus abilities ([ADR 0001](adr/0001-creatures-are-bodies-plus-abilities.md)). `Wyram.Ability` is the public contract. Walking with running, and jumping, are the first abilities. `Wyram.Character.Step` gathers the terrain questions of all creatures into one batch, runs the abilities, and resolves all bodies in one more batch. Abilities that need it can then look at where their creature would end up and refuse or correct that; the engine sweeps every correction. An ability listed earlier wins over a later one, and an action's owner wins over everyone. Creatures with a flat profile run their walking and jumping through the same two abilities. Their other moves still run beside them until they become abilities too.
+Creatures are made of a body plus abilities ([ADR 0001](adr/0001-creatures-are-bodies-plus-abilities.md)). `Wyram.Ability` is the public contract. Every move is an ability on it: walking with running, jumping, sneaking, crawling, sliding, rolling, wall sliding, climbing and flying. The engine knows none of them by name, and a creature can only do what it has an ability for. `Wyram.Character.Step` gathers the terrain questions of all creatures into one batch, runs the abilities, and resolves all bodies in one more batch. Abilities that need it can then look at where their creature would end up and refuse or correct that; the engine sweeps every correction. An ability listed earlier wins over a later one, and an action's owner wins over everyone. A flat profile is a shorter way to write such a creature, until profiles are removed (#93).
 
 ## Shared locomotion policy
 
@@ -65,26 +65,26 @@ Space uses a grounded input edge: release and press again after landing to jump 
 
 ### Ledge climbing
 
-Hold Space with a movement direction while jumping into a nearby two/three-block ledge to assist climbing. The ordinary one-block jump remains ballistic. The dominant world direction resolves diagonal input; ties prefer the horizontal X axis. Elixir searches the lowest reachable height, checks a complete vertical rise, a horizontal crossing and supported destination before entry, then advances those phases at profile climb speed (default 6 blocks/second). The default maximum is three; profiles can disable climbing with maximum zero. Space starts with a short takeoff phase; assistance requires a nearby wall and a destination no more than three blocks above launch.
+Hold Space with a movement direction while jumping into a nearby two/three-block ledge to assist climbing. The ordinary one-block jump remains ballistic. The dominant world direction resolves diagonal input; ties prefer the horizontal X axis. Elixir searches the lowest reachable height, checks a complete vertical rise, a horizontal crossing and supported destination before entry, then advances those phases at profile climb speed (default 6 blocks/second). The default maximum is three; a creature without the ability can't climb. Space starts with a short takeoff phase; assistance requires a nearby wall and a destination no more than three blocks above launch.
 
 Release Space, request a lower posture, teleport, loss of landing support, blocked path or unavailable terrain cancels traversal. A held Space does not re-enter after a climb until released. Legacy plugin climb intent remains supported, but E is no longer a player binding. Each active step rechecks destination support and sweeps actual displacement; camera and future animation follow approved `action`, `phase` and position snapshots. No mesh or animation owns traversal displacement.
 
 
 ### Floor sliding
 
-While running with Ctrl, press Shift to slide if grounded and already moving at least the profile entry speed (default 6 blocks/second). Slide preserves the entry direction, shrinks to the approved crouched body, and decelerates with friction (default 10 blocks/second squared) for at most 0.6 seconds. Slow entry falls back to ordinary sneaking. Profiles can disable sliding.
+While running with Ctrl, press Shift to slide if grounded and already moving at least the profile entry speed (default 6 blocks/second). Slide preserves the entry direction, shrinks to the approved crouched body, and decelerates with friction (default 10 blocks/second squared) for at most 0.6 seconds. Slow entry falls back to ordinary sneaking.
 
-Releasing Ctrl/Shift, jumping, crawling, climbing, wall contact, lost support, or unavailable terrain ends the slide. Grounded ledge protection prevents sliding off an edge. On exit, standing still requires clearance; a low tunnel retains crouching. Holding the controls does not repeatedly restart the slide. Timers and displacement share authoritative fixed steps; presentation consumes the approved action independently.
+Releasing Ctrl/Shift, jumping, crawling, climbing, wall contact, lost support, or unavailable terrain ends the slide. A slide stops at a ledge. On exit, standing still requires clearance; a low tunnel retains crouching. Holding the controls does not repeatedly restart the slide. Timers and displacement share authoritative fixed steps; presentation consumes the approved action independently.
 
 
 ### Wall sliding
 
-While descending, hold Shift and push a movement direction into a wall to cap fall speed (default 2 blocks/second). Every fixed step probes current horizontal contact in a batch; prior contact cannot keep the character attached to a removed wall. Steering away, releasing Shift, requesting another action, lost contact, landing and unavailable terrain end the state. Ascending contact does not activate it. Space does not introduce a wall jump. Profiles can disable wall sliding or tune the descent cap, and presentation follows the approved action.
+While descending, hold Shift and push a movement direction into a wall to cap fall speed (default 2 blocks/second). Every fixed step needs a new push into the wall; prior contact cannot keep the character attached to a removed wall. Steering away, releasing Shift, requesting another action, lost contact, landing and unavailable terrain end the state. Ascending contact does not activate it. Space does not introduce a wall jump. Presentation follows the approved action.
 
 
 ### Four-direction rolling
 
-Press Q with WASD to roll forward, backward, left or right relative to character facing. The dominant local axis resolves diagonals; ties and Q alone select forward. Default tuning covers 3 blocks over 0.35 seconds, with a 0.8-second cooldown measured from entry. Profiles can disable or tune the action. It uses the approved prone body and preserves its entry direction. A normal Q release allows completion; jumping, other traversal requests, focus/Escape release, teleport, walls, ledges, lost support and unavailable terrain interrupt it. Low tunnels retain prone posture when standing remains blocked.
+Press Q with WASD to roll forward, backward, left or right relative to character facing. The dominant local axis resolves diagonals; ties and Q alone select forward. Default tuning covers 3 blocks over 0.35 seconds, with a 0.8-second cooldown measured from entry. A roll waits for a jump that is already winding up. It uses the approved prone body and preserves its entry direction. A normal Q release allows completion; jumping, other traversal requests, focus/Escape release, teleport, walls, ledges, lost support and unavailable terrain interrupt it. Low tunnels retain prone posture when standing remains blocked.
 
 Input edges and cooldown prevent held/repeated Q from restarting it. A sticky cancellation flag survives input coalescing until a new key press; stale engine input also cancels the action. Prediction stays within the approved target. The action snapshot exposes direction, phase, elapsed time and duration for future reusable animation. Rolling adds no combat or invulnerability semantics.
 
