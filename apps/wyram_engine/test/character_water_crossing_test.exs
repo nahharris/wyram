@@ -2,6 +2,7 @@ defmodule Wyram.Engine.CharacterWaterCrossingTest do
   use ExUnit.Case, async: true
 
   alias Wyram.Ability.{
+    Bounce,
     Crawl,
     Fly,
     Hang,
@@ -26,6 +27,7 @@ defmodule Wyram.Engine.CharacterWaterCrossingTest do
   }
   @abilities [
     %Fly{},
+    %Bounce{},
     %Roll{},
     %WallSlide{},
     %Hang{},

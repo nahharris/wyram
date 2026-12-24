@@ -492,8 +492,34 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
              %{top: 0.25, bottom: 0.0, north: 1.0, south: 0.5, east: 0.5, west: 0.5}
   end
 
+  test "each side of a block can bounce back, and the rest of a surface keeps its defaults" do
+    blocks = """
+    defblock Moss
+      defblock Drum do
+        capability %Wyram.Capability.Surface{bounciness: %{top: 0.75}}
+      end
+      defblock Cushion do
+        capability %Wyram.Capability.Surface{bounciness: 0.5, slipperiness: %{side: 0.25}}
+      end
+    """
+
+    artifact =
+      compile_plugin!(String.replace(content_source(), "defblock Moss, id: \"moss\"\n", blocks))
+
+    surfaces = Map.new(artifact.catalog.blocks, &{&1.id, &1.descriptor[:surface]})
+    none = %{top: 0.0, bottom: 0.0, north: 0.0, south: 0.0, east: 0.0, west: 0.0}
+    assert surfaces["forest:moss"] == nil
+    assert surfaces["forest:drum"] == %{bounciness: %{none | top: 0.75}, slipperiness: none}
+    cushion = surfaces["forest:cushion"]
+    assert cushion.bounciness |> Map.values() |> Enum.uniq() == [0.5]
+    assert cushion.slipperiness.top == 0.0 and cushion.slipperiness.west == 0.25
+  end
+
   test "mistakes in a surface name the field and what it takes" do
     for {surface, message} <- [
+          {"bounciness: 1.0", "bounciness must be a number from 0.0 to 0.9, got 1.0"},
+          {"bounciness: %{side: -1}",
+           "bounciness: side must be a number from 0.0 to 0.9, got -1"},
           {"slipperiness: 1.5", "slipperiness must be a number from 0.0 to 1.0, got 1.5"},
           {"slipperiness: %{top: -0.1}",
            "slipperiness: top must be a number from 0.0 to 1.0, got -0.1"},

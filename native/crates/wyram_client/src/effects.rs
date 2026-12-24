@@ -110,7 +110,9 @@ impl Effects {
         }
         let dt = dt.clamp(0., 0.1);
         let velocity = Vec3::from_array(state.velocity);
-        if state.grounded {
+        // A bouncy floor throws the character up before it ever stands.
+        let thrown = state.transition == "bounce" && velocity.y > 0.;
+        if state.grounded || thrown {
             // Its lowest point is this far down.
             let deep = (self.fall - SOFT).max(0.) * DIP;
             self.sinking += deep * SPRING * E;

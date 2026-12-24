@@ -839,7 +839,10 @@ fn a_scrambling_dwarf_kicks_the_wall_with_both_feet_and_reaches_up_with_both_han
         let hands = hands(&rig, vertices).map(reach);
         assert!(hands[0].min(hands[1]) < 0.06, "{hands:?}");
     }
-    assert!(on_wall > 50, "the feet are at the wall in {on_wall} of 80 frames");
+    assert!(
+        on_wall > 50,
+        "the feet are at the wall in {on_wall} of 80 frames"
+    );
 
     // Two loops hold two kicks of each foot, and each hand reaches past the eyes and comes back.
     let span = |of: &dyn Fn(&[Vec3]) -> f32| {
@@ -853,9 +856,8 @@ fn a_scrambling_dwarf_kicks_the_wall_with_both_feet_and_reaches_up_with_both_han
         assert!(high - low > 0.15, "{role}: {low} to {high}");
     }
     for side in 0..2 {
-        let [low, high] = span(&|v| {
-            height(v, hands(&rig, v)[side]) - height(v, part(&rig, "head", v))
-        });
+        let [low, high] =
+            span(&|v| height(v, hands(&rig, v)[side]) - height(v, part(&rig, "head", v)));
         assert!(low < 0. && high > 0.05, "hand {side}: {low} to {high}");
     }
 }

@@ -2,6 +2,7 @@ defmodule Wyram.Character.DefinitionTest do
   use ExUnit.Case, async: true
 
   alias Wyram.Ability.{
+    Bounce,
     Crawl,
     Fly,
     Hang,
@@ -23,7 +24,20 @@ defmodule Wyram.Character.DefinitionTest do
     assert Definition.validate(player) == :ok
 
     assert Enum.sort(Enum.map(player.abilities, & &1.__struct__)) ==
-             [Crawl, Hang, Jump, Land, Roll, Scramble, Slide, Sneak, Swim, Walk, WallSlide]
+             [
+               Bounce,
+               Crawl,
+               Hang,
+               Jump,
+               Land,
+               Roll,
+               Scramble,
+               Slide,
+               Sneak,
+               Swim,
+               Walk,
+               WallSlide
+             ]
 
     assert %Walk{walk_speed: 5.0, run_speed: 9.0} = ability(player, Walk)
     assert %Jump{height: 1.6} = ability(player, Jump)
@@ -42,6 +56,8 @@ defmodule Wyram.Character.DefinitionTest do
           {%Land{}, heavy: [0, 40.0, "hard"], hardest: [20.5, 101], early: [-0.1, 0.6]},
           {%Land{}, kept: [-0.1, 1.1, 0.1], kept_least: [-0.1, 0.7], heavy_duration: [0, 4]},
           {%Land{}, duration: [0, 4], rolling_speed: [0]},
+          {%Bounce{}, least: [0, "low"], boost: [-1, 101], highest: [0, 101]},
+          {%Bounce{}, late: [-0.1, 0.6], early: [-0.1, 0.6]},
           {%Sneak{}, speed: [0]},
           {%Swim{}, speed: [0, 6.0], fast_speed: [101, 3.0], waterline: [0, 1.1]},
           {%Swim{}, dive_angle: [-1, 91], bob: [-0.1, 0.6]},

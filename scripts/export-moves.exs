@@ -1,7 +1,9 @@
 # Writes what the engine reports while a player of a packed plugin moves around real blocks, so that
 # the poses can be drawn there. See docs/testing.md.
 alias Wyram.Character.{Input, State, Step}
-alias Wyram.Engine.{BlockRegistry, Collision}
+alias Wyram.Capability.Surface
+alias Wyram.Engine.{BlockRegistry, Collision, Surfaces}
+alias Wyram.Plugin.Providers
 [package, destination] = System.argv()
 {:ok, files} = :zip.extract(String.to_charlist(package), [:memory])
 {_, bytes} = Enum.find(files, fn {name, _} -> name == ~c"catalog.term" end)
@@ -71,10 +73,23 @@ moves = [
   {"water-leap-dive", shore, [{look, 5}], [{leap, 29}, {dive, 28}], {pool, {0.5, -5.0, -1.0}}},
   {"water-out-0", shore, afloat ++ [{go, 18}], [{go, 32}], {pool, {0.5, -1.0, -7.0}}},
   {"water-out-1", bank.(1), afloat ++ [{go, 18}], [{go, 36}], {pool, {0.5, -1.0, -7.0}}},
-  {"water-out-3", bank.(3), afloat ++ [{up, 18}], [{up, 50}], {pool, {0.5, -1.0, -7.0}}}
+  {"water-out-3", bank.(3), afloat ++ [{up, 18}], [{up, 50}], {pool, {0.5, -1.0, -7.0}}},
+  {"bounce-floor", [ground], [{look, 15}], [{look, 60}]},
+  {"bounce-wall", wall.(6), [{%{go | running: true}, 13}, {%{up | running: true}, 6}],
+   [{%{go | running: true}, 26}]}
 ]
 
-terrain = fn boxes, water ->
+# Where a move without water starts, if not at the wall.
+starts = %{
+  "bounce-floor" => {0.5, 4.0, 2.5},
+  "bounce-wall" => {0.5, 0.0, 3.5}
+}
+
+# Every block of a bounce is as bouncy as a trampoline.
+{:ok, bouncy} = Providers.Surface.lower(%Surface{bounciness: 0.75}, %{})
+bouncy = Surfaces.table([%{id: "bouncy", descriptor: bouncy}], %{"bouncy" => handles["stone"]})
+
+terrain = fn name, boxes, water ->
   inside? = fn at, [low, high] ->
     Enum.zip_with([at, low, high], fn [v, a, b] -> v >= a and v < b end) |> Enum.all?()
   end
@@ -95,6 +110,7 @@ terrain = fn boxes, water ->
        end}
     end
 
+  tables = if String.starts_with?(name, "bounce"), do: %{tables | surfaces: bouncy}, else: tables
   &Collision.sweep(chunks, &1, tables)
 end
 
@@ -112,9 +128,15 @@ lines =
     {name, boxes, before, shown} = {elem(move, 0), elem(move, 1), elem(move, 2), elem(move, 3)}
     # A run up starts further away.
     from = if String.contains?(name, ["over", "scramble"]), do: 0.9, else: 0.5
-    {water, from} = if tuple_size(move) == 5, do: elem(move, 4), else: {nil, {0.5, 0.0, from}}
-    world = terrain.(boxes, water)
-    start = %{State.new(%{player | position: from, pitch: 0.0}) | grounded: water == nil}
+    position = Map.get(starts, name, {0.5, 0.0, from})
+    {water, position} = if tuple_size(move) == 5, do: elem(move, 4), else: {nil, position}
+    world = terrain.(name, boxes, water)
+
+    start = %{
+      State.new(%{player | position: position, pitch: 0.0})
+      | grounded: water == nil and elem(position, 1) == 0
+    }
+
     start = List.last(steps.(start, before, world))
 
     snapshots =

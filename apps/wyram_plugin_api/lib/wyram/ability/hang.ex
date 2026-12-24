@@ -15,7 +15,8 @@ defmodule Wyram.Ability.Hang do
   An edge can be `reach` blocks above the ground the jump started from. The hands have to get there: by
   a jump, or higher up by a `Wyram.Ability.Scramble`. Nothing the creature does here takes it higher,
   so leaping between two walls is no way up. One that something else carried higher than that, such as
-  a flight, can grab the edges it falls past.
+  a flight, can grab the edges it falls past. A bounce off the ground takes the hands further: to
+  whatever they touch at its highest point.
 
   ## Out of a liquid
 
@@ -70,6 +71,8 @@ defmodule Wyram.Ability.Hang do
       afloat: false,
       wet: false,
       high: false,
+      # Whether the creature still rises from a bounce.
+      bounced: false,
       left: nil,
       speed: {0.0, 0.0},
       jump: false,
@@ -221,13 +224,18 @@ defmodule Wyram.Ability.Hang do
     do: min(settings.grip * elem(creature.body.postures.stand, 1), arms(turn))
 
   @impl true
-  def update(%{state: state, input: input} = turn) do
+  def update(%{input: input} = turn) do
     afloat = afloat?(turn)
-
-    ground = Edge.ground(turn, state.ground, turn.settings.reach, afloat)
-
+    %{state: state} = turn = put_in(turn.state.bounced, bounced?(turn))
     left = if not afloat, do: left(turn)
-    surroundings = %{ground: ground, left: left, afloat: afloat, high: not state.high}
+
+    surroundings = %{
+      ground: ground(turn, afloat),
+      left: left,
+      afloat: afloat,
+      high: not state.high
+    }
+
     next = %{turn | state: Map.merge(state, surroundings)}
 
     next =
@@ -240,6 +248,20 @@ defmodule Wyram.Ability.Hang do
 
     %{next | state: %{next.state | jump: input.jump, forward: input.forward > 0}}
   end
+
+  defp ground(%{state: state, settings: %{reach: reach}} = turn, afloat) do
+    ground = Edge.ground(turn, state.ground, reach, afloat)
+    if state.bounced, do: max(ground, highest(turn) + arms(turn) - reach), else: ground
+  end
+
+  # How high the feet get in this flight.
+  defp highest(%{creature: %{position: {_, y, _}, velocity: {_, up, _}, body: body}}),
+    do: y + up * up / (2 * body.gravity)
+
+  defp bounced?(%{creature: %{velocity: {_, up, _}, body: body}} = turn),
+    do:
+      up > 0 and body.gravity > 0 and
+        (Edge.thrown?(turn) or (turn.state.bounced and turn.action == nil))
 
   defp left(%{creature: %{grounded: true}}), do: nil
   defp left(%{state: state}), do: state.left

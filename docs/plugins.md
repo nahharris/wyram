@@ -187,6 +187,7 @@ These are the built-in abilities:
 | `Wyram.Ability.Hang` | Grabbing an edge, hanging from it and going over it | `reach` 4 blocks above the ground or the surface of a liquid, and the [settings for hanging](#hanging) |
 | `Wyram.Ability.Scramble` | A few kicks up a wall, to an edge that a jump doesn't reach | `reach` 4 blocks above the ground, and the [settings for scrambling](#scrambling) |
 | `Wyram.Ability.Swim` | Swimming at the surface of a liquid, diving along the look and leaping out | `speed` 3.5 and `fast_speed` 5.5 in water, `leap_speed` 12.0 in place of `fast_speed` for swimming up steeply, which says how high it leaps out, `waterline` 0.7 of its height that is in the water at the surface, `dive_angle` 35 degrees down from which on it dives, `bob` 0.04 blocks up and down at rest |
+| `Wyram.Ability.Bounce` | Being thrown back by [bouncy sides](#surfaces) | `least` 4.0, the slowest bounce that still happens, `boost` 7.0 more for a jump at the contact, `highest` 20.0 that boosts lead up to, `late` 0.1 and `early` 0.1 seconds for the press after and before the contact |
 | `Wyram.Ability.Fly` | Flying in all directions | `speed` 12.0, `acceleration` 40.0, `landing_speed` 5.0, `landing_duration` 0.08 |
 
 #### Momentum
@@ -250,7 +251,7 @@ Your own climbing ability can work with the hang in the same way. `Wyram.Ability
 
 #### Choosing abilities
 
-Each module's documentation explains more. A creature that has them all lists them in this order: `Fly`, `Roll`, `WallSlide`, `Hang`, `Scramble`, `Swim`, `Jump`, `Land`, `Crawl`, `Sneak`, `Walk`, `Slide`. Leave out what your creature can't do. `plugins/wyram/lib/characters.ex` declares the player and the companion this way.
+Each module's documentation explains more. A creature that has them all lists them in this order: `Fly`, `Bounce`, `Roll`, `WallSlide`, `Hang`, `Scramble`, `Swim`, `Jump`, `Land`, `Crawl`, `Sneak`, `Walk`, `Slide`. Leave out what your creature can't do. `plugins/wyram/lib/characters.ex` declares the player and the companion this way.
 
 A game built with `Wyram.Game.Provider` that lists no `characters` gets `Wyram.Character.Definition.player/1`: a standard body with all of these except `Fly`.
 
@@ -279,14 +280,14 @@ The world ends 1 000 000 blocks from its origin in every direction. A creature s
 The ability listed earlier wins:
 
 - It can take over the action of a later one. While an action is in progress, only its owner moves the creature, corrects its place and changes its speed after contact.
-- Without an action, the first ability that changes the speed, the mode or the cue in `settle/1` decides all three. List a bounce before `Walk`, because `Walk` shows a landing.
+- Without an action, the first ability that changes the speed, the mode or the cue in `settle/1` decides all three. `Bounce` stands before `Land` and `Walk` for this reason, because they show a landing.
 - Without an action, the first ability that wants another place decides it. The others look at the result.
 
 An ability that raises or returns something invalid loses its own action, starts again with fresh state, and isn't called again in that step. Other abilities and creatures keep moving, and the log names the ability once. There is no time limit: a slow callback holds up every creature, so never wait or read files in one.
 
 `Turn.show/3` publishes a small piece of plain data for the client, such as a rope and its anchor, with or without an action. It arrives in the snapshot under `shown`, as a list of `kind` and `data`.
 
-A `Wyram.Character.Contact` also says which block was touched. `Contact.ground/1` gives the ground and `Contact.wall/1` the wall, each as a `Wyram.Character.Touch` with the `block`, its `side` and its `slipperiness`. `Touch.grip/1` is the part of the grip that is left, from 1.0 to 0.0. Multiply by it whatever your ability does by holding on to the terrain:
+A `Wyram.Character.Contact` also says which block was touched. `Contact.ground/1` gives the ground and `Contact.wall/1` the wall, each as a `Wyram.Character.Touch` with the `block`, its `side`, its `slipperiness` and its `bounciness`. `Touch.grip/1` is the part of the grip that is left, from 1.0 to 0.0. Multiply by it whatever your ability does by holding on to the terrain:
 
 ```elixir
 def move(turn) do
@@ -466,7 +467,7 @@ end
 
 This creates `MyPlugin.Blocks.Amber`. Ordinary Elixir code calls `Amber.ref/0` to obtain a validated `Wyram.Block.Ref`; the persistent identity is `my_plugin:amber`. Numeric handles are assigned only by the engine. Templates have no persistent ID or placement reference. Registered blocks can also serve as templates.
 
-Duplicate capabilities fail compilation. `override: true` requires an existing capability from the same provider and replaces its complete configuration. Defaults fill missing geometry, collision, and material after authored composition; defaults are not override targets. The backend supports cube geometry, cube or explicitly absent collision, opaque/blended/emissive materials with a color or [drawings](#textures), finite liquid states, and [slippery sides](#surfaces). Other shapes, general authored state schemas, and other movement effects remain unsupported.
+Duplicate capabilities fail compilation. `override: true` requires an existing capability from the same provider and replaces its complete configuration. Defaults fill missing geometry, collision, and material after authored composition; defaults are not override targets. The backend supports cube geometry, cube or explicitly absent collision, opaque/blended/emissive materials with a color or [drawings](#textures), finite liquid states, and [slippery and bouncy sides](#surfaces). Other shapes, general authored state schemas, and other movement effects remain unsupported.
 
 ## Textures
 
@@ -544,7 +545,24 @@ Above about 0.9 a character can hardly start or stop. At 1.0 it can't walk at al
 
 A character that touches several blocks at once feels the one it covers the most of. Of equal ones it is the one with the lowest x, then y, then z. So the edge of a rink changes the feel at one clear point.
 
-`override: true` replaces the whole capability, as with every other: sides of the template that the new one leaves out have full grip again.
+`bounciness` is the part of the impact speed that a side gives back, from 0.0, none, to 0.9. It takes a number or a map of sides in the same way:
+
+```elixir
+defblock Trampoline do
+  template MyPlugin.Blocks.Solid
+  capability %Surface{bounciness: %{top: 0.75}}
+end
+```
+
+What a bouncy side does:
+
+- It throws back a character that has `Wyram.Ability.Bounce`, whether it is a floor, a wall or a ceiling. For every other character it is an ordinary side.
+- A harder impact gives a stronger bounce, and always less than it brought. So a character comes to rest.
+- Jumping at the contact makes a bounce off a floor or a wall stronger. Sneaking cancels it.
+
+With 0.75, a fall gives back a bit more than half of its height, and with 0.6 about a third. Slipperiness and bounciness go together on one side.
+
+`override: true` replaces the whole capability, as with every other: sides of the template that the new one leaves out have full grip and don't bounce.
 
 ## Liquids
 

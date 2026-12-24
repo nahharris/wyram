@@ -28,6 +28,7 @@ defmodule Wyram.Engine.PluginManager do
     Wyram.Capability.Material,
     Wyram.Capability.Liquid,
     Wyram.Capability.Surface,
+    Wyram.Ability.Bounce,
     Wyram.Ability.Crawl,
     Wyram.Ability.Fly,
     Wyram.Ability.Hang,

@@ -7,7 +7,7 @@ defmodule Wyram.Plugin.Providers.Surface do
   @upright [:north, :south, :east, :west]
   @sides [:top, :bottom | @upright]
   # Fields with a value for each side, and the lowest and highest value each can have.
-  @per_side %{slipperiness: {0.0, 1.0}}
+  @per_side %{slipperiness: {0.0, 1.0}, bounciness: {0.0, 0.9}}
 
   @impl true
   def config_module, do: Surface
