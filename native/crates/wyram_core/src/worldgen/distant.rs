@@ -3,7 +3,7 @@
 //! leaves out caves that do not reach the surface.
 use super::edits::{Changes, Edit};
 use super::runs::{Run, Runs};
-use super::{Generator, Realm, features, solid_below, structures};
+use super::{Column, Generator, Realm, features, solid_below, structures};
 
 /// Cells along each side of a tile.
 pub const TILE_CELLS: i32 = 32;
@@ -55,7 +55,7 @@ impl Generator {
     }
 
     /// Returns the last height that the smoothing of distant slopes must leave alone.
-    fn surface_column(
+    pub(super) fn surface_column(
         &self,
         [x, z]: [i32; 2],
         cell: i32,
@@ -63,6 +63,23 @@ impl Generator {
         blocks: &mut Runs,
     ) -> i32 {
         let column = self.column(x, z);
+        self.surface_blocks([x, z], &column, cell, features, blocks);
+        if self.settings.biomes[column.land].bands.is_empty() {
+            self.bounds().0 - 1
+        } else {
+            column.height
+        }
+    }
+
+    /// Drawing the runs leaves the sampled ground and its protected height unchanged.
+    pub(super) fn surface_blocks(
+        &self,
+        [x, z]: [i32; 2],
+        column: &Column,
+        cell: i32,
+        features: &[features::Instance<'_>],
+        blocks: &mut Runs,
+    ) {
         // Carvers only matter where they open the surface.
         let floor = |top: i32, bottom: i32| {
             let carver = |y| self.carver([x, y, z], top);
@@ -73,7 +90,7 @@ impl Generator {
             floor(top, bottom.max(column.height + 1))
         });
         blocks.restart(self.bounds().0);
-        self.layers(&column)
+        self.layers(column)
             .runs([ground, island], |top, id| blocks.push(top, id));
         let deep = match column.underworld {
             Some((roof, _)) if ground < roof => {
@@ -89,13 +106,8 @@ impl Generator {
                 continue;
             }
             blocks.change(ay - f.support_depth, ay + f.height - 1, |y, id| {
-                instance.grown(id, [x, y, z], &column, cell)
+                instance.grown(id, [x, y, z], column, cell)
             });
-        }
-        if self.settings.biomes[column.land].bands.is_empty() {
-            self.bounds().0 - 1
-        } else {
-            column.height
         }
     }
 }
