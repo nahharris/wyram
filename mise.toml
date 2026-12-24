@@ -25,9 +25,9 @@ run = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check.ps1"
 run = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1"
 
 [tasks.verify]
-description = "Check Lean theorems, TLC models and Kani harnesses"
+description = "Check Lean, Lynx, TLC and Kani on GitHub-hosted runners only"
 run = "bash verification/verify.sh"
-run_windows = 'wsl.exe --exec bash -lc "bash verification/verify.sh"'
+run_windows = '''powershell -NoProfile -Command "throw 'Proofs require a GitHub-hosted runner. Open a PR or push a branch under proofs/.'"'''
 
 [tasks.dev]
 run = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev.ps1"
