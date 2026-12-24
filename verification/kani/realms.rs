@@ -4,6 +4,7 @@
 //! Two worlds are compared at the same place. They have the same seed and settings, except
 //! that one realm has other biomes, and one more of them.
 use super::*;
+use proofs::without_biomes;
 use realms::{lift, ramp};
 use std::cell::Cell;
 
@@ -11,9 +12,8 @@ use std::cell::Cell;
 const SLACK: f64 = 1.0 / 34_359_738_368.0;
 /// No ground is anywhere near as high or deep as this.
 const FAR: f64 = 1_000_000.0;
-/// The ids of a biome: surface, soil, rock and water. Then the summit of its mesas, or 0
-/// for none.
-type Ids = [u16; 5];
+/// The ids of a biome: surface, soil, rock and water.
+type Ids = [u16; 4];
 
 /// What both worlds have in common at the place.
 struct Ghost {
@@ -30,6 +30,8 @@ struct Ghost {
     noise: Cell<[(f64, Option<[f64; 3]>); 5]>,
     /// The choice of each realm and the climate that it was made in.
     choices: Cell<[Option<(usize, f64, f64, [f64; 6])>; 4]>,
+    /// How high the mesas of the surface reach.
+    summits: Cell<[i32; 3]>,
     /// The first mesa: its summit, the ground, the share of the biome, and what came out.
     mesa: Cell<Option<(i32, i32, f64, (i32, bool))>>,
     lift: Cell<Option<(f64, f64, f64)>>,
@@ -41,7 +43,7 @@ struct Ghost {
 unsafe impl Sync for Ghost {}
 static GHOST: Ghost = Ghost {
     changed: Cell::new(Realm::Surface),
-    biomes: Cell::new([[[0; 5]; 2]; 4]),
+    biomes: Cell::new([[[0; 4]; 2]; 4]),
     place: Cell::new([0.0; 3]),
     climate: Cell::new([0.0; 6]),
     shaped: Cell::new(0.0),
@@ -50,6 +52,7 @@ static GHOST: Ghost = Ghost {
     rift_width: Cell::new(0.0),
     noise: Cell::new([(0.0, None); 5]),
     choices: Cell::new([None; 4]),
+    summits: Cell::new([0; 3]),
     mesa: Cell::new(None),
     lift: Cell::new(None),
     roof: Cell::new(0),
@@ -106,7 +109,7 @@ fn known_noise(_: u64, field: Field, p: [f64; 3]) -> f64 {
 /// Any choice, but the same for the same biomes in the same climate. The real one looks at
 /// nothing else: `choosing_reads_no_other_biome`.
 fn known_choice(
-    _: &Generator,
+    g: &Generator,
     realm: Realm,
     biomes: &[Biome],
     climate: impl Fn() -> [f64; 6],
@@ -120,13 +123,9 @@ fn known_choice(
         return (index, offset, weight);
     }
     assert!(biomes.len() == 2, "biomes of another realm");
-    let own = GHOST.biomes.get()[realm as usize];
-    let summit = |b: &Biome| b.mesas.map_or(0, |(_, summit)| summit as u16);
-    let ids = |b: &Biome| [b.surface, b.soil, b.rock, b.water, summit(b)];
-    assert!(
-        ids(&biomes[0]) == own[0] && ids(&biomes[1]) == own[1],
-        "biomes of another realm"
-    );
+    // `world` puts the same biomes there in both worlds.
+    let own = &g.settings.biomes[g.realms[realm as usize].start];
+    assert!(std::ptr::eq(&biomes[0], own), "biomes of another realm");
     let climate = climate();
     let mut choices = GHOST.choices.get();
     let (index, offset, weight, first) =
@@ -166,9 +165,9 @@ fn may_be_ground(realms: &Realms, shaped: f64, roof: i32, ground: i32) -> bool {
     } else {
         (0, realms.highest_land)
     };
+    let inside = low <= ground && ground <= high && roof < ground;
     // Land that a mesa can still raise is as far from the underworld as moved ground.
-    let far = shaped < 0.0 || ground == high || roof <= ground - 32;
-    low <= ground && ground <= high && roof < ground && far
+    inside && (shaped < 0.0 || ground == high || roof <= ground - 32)
 }
 
 /// Biomes may move the ground, but then it stays further above the underworld than any
@@ -262,9 +261,7 @@ fn known_roof(_: &Realms, shaped: f64, uneven: f64) -> i32 {
     GHOST.roof.get()
 }
 
-/// Only the surface has mesas, as in `Settings::valid`.
-fn biome(realm: Realm, [surface, soil, rock, water, summit]: Ids) -> Biome {
-    let mesa = realm == Realm::Surface && summit > 0;
+fn biome(realm: Realm, [surface, soil, rock, water]: Ids) -> Biome {
     Biome {
         realm,
         climate: [0.5; 6],
@@ -273,7 +270,7 @@ fn biome(realm: Realm, [surface, soil, rock, water, summit]: Ids) -> Biome {
         rock,
         water,
         elevation_offset: 0,
-        mesas: mesa.then(|| (Field::new(400.0, 1), summit.into())),
+        mesas: None,
         bands: vec![],
         features: vec![],
         structures: vec![],
@@ -319,7 +316,17 @@ fn world(settings: &Settings, present: [bool; 4], others: Option<[Ids; 3]>) -> G
             (true, true) => start + 3,
         }
     });
-    let islands = Settings::default().islands;
+    // Only the surface may have mesas. A biome without any is like one whose mesas all stay
+    // flat, which `known_mesas` allows.
+    let mut summits = GHOST.summits.get();
+    if others.is_some() && GHOST.changed.get() == Realm::Surface {
+        summits = kani::any();
+    }
+    let count = if others.is_some() { 3 } else { 2 };
+    for (own, summit) in biomes[..count].iter_mut().zip(summits) {
+        own.mesas = Some((Field::new(400.0, 1), summit));
+    }
+    let islands = without_biomes().islands;
     Generator {
         seed: 0,
         settings: Settings {
@@ -431,7 +438,7 @@ fn any_settings() -> Settings {
         carvers: vec![carver],
         islands: None,
         biomes: vec![],
-        ..Settings::default()
+        ..without_biomes()
     }
 }
 
@@ -440,6 +447,7 @@ fn any_pair() -> Pair {
     let changed = any_realm();
     GHOST.changed.set(changed);
     GHOST.biomes.set(kani::any());
+    GHOST.summits.set(kani::any());
     let settings = any_settings();
     let mut present: [bool; 4] = kani::any();
     // Without a biome, the surface takes the place of a realm. So one that has any keeps one.
@@ -595,7 +603,7 @@ fn world_without_readable_biomes() -> Generator {
         settings: Settings {
             borders: kani::any::<bool>().then(|| Field::new(96.0, 211)),
             biomes: unsafe { Vec::from_raw_parts(nowhere, 8, 8) },
-            ..Settings::default()
+            ..without_biomes()
         },
         realms: [0..2, 2..4, 4..6, 6..8],
         populations: vec![],
@@ -618,9 +626,9 @@ fn the_land_reads_no_biome() {
 fn weighing_reads_no_other_biome() {
     let g = world_without_readable_biomes();
     let mut own = [
-        biome(Realm::Skies, [1; 5]),
-        biome(Realm::Skies, [2; 5]),
-        biome(Realm::Skies, [3; 5]),
+        biome(Realm::Skies, [1; 4]),
+        biome(Realm::Skies, [2; 4]),
+        biome(Realm::Skies, [3; 4]),
     ];
     own[1].climate = [0.6; 6];
     assert!(g.weights(&own, [0.5; 6]).len() == 3);
@@ -639,7 +647,7 @@ fn any_weights(_: &Generator, biomes: &[Biome], _: [f64; 6]) -> Vec<f64> {
 fn choosing_reads_no_other_biome() {
     let g = world_without_readable_biomes();
     let realm = any_realm();
-    let own = [biome(realm, [1; 5]), biome(realm, [2; 5])];
+    let own = [biome(realm, [1; 4]), biome(realm, [2; 4])];
     let count = if kani::any() { 1 } else { 2 };
     let (index, ..) = g.choose(realm, &own[..count], || [0.5; 6], [0.0; 3]);
     kani::cover!(count == 2 && g.settings.borders.is_some(), "a border");
@@ -658,19 +666,25 @@ fn accepted(_: &Settings) -> bool {
     true
 }
 
+/// The biomes here have no structures.
+fn no_populations(_: &[Biome]) -> Vec<structures::Population> {
+    vec![]
+}
+
 /// `Generator::new` puts every biome into the range of its realm, in the order in which
 /// the plugins list them.
 #[kani::proof]
 #[kani::unwind(6)]
 #[kani::stub(settings::Settings::valid, accepted)]
+#[kani::stub(structures::populations, no_populations)]
 fn every_biome_belongs_to_its_realm() {
     let listed: [usize; 3] = kani::any();
     kani::assume(listed.iter().all(|realm| *realm < 4));
-    let one = |i: usize| biome(Realm::ALL[listed[i]], [i as u16; 5]);
+    let one = |i: usize| biome(Realm::ALL[listed[i]], [i as u16; 4]);
     let settings = Settings {
         biomes: vec![one(0), one(1), one(2)],
         carvers: vec![],
-        ..Settings::default()
+        ..without_biomes()
     };
     let Ok(g) = Generator::new(0, settings) else {
         unreachable!()
@@ -754,8 +768,8 @@ fn shares_reach_their_biomes(present: [bool; 4]) {
     while i < 4 {
         let start = biomes.len();
         if present[i] {
-            biomes.push(biome(Realm::ALL[i], [1; 5]));
-            biomes.push(biome(Realm::ALL[i], [2; 5]));
+            biomes.push(biome(Realm::ALL[i], [1; 4]));
+            biomes.push(biome(Realm::ALL[i], [2; 4]));
         }
         realms[i] = start..biomes.len();
         i += 1;
@@ -764,7 +778,7 @@ fn shares_reach_their_biomes(present: [bool; 4]) {
         seed: 0,
         settings: Settings {
             biomes,
-            ..Settings::default()
+            ..without_biomes()
         },
         realms,
         populations: vec![],

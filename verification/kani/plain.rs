@@ -172,7 +172,7 @@ fn any_settings(carvers: Vec<Carver>) -> Settings {
         carvers,
         islands: None,
         biomes: vec![biome(), biome()],
-        ..Settings::default()
+        ..without_biomes()
     }
 }
 
@@ -189,6 +189,14 @@ fn any_generator(carvers: Vec<Carver>) -> Generator {
         realms: std::array::from_fn(|_| 0..0),
         populations: vec![],
     }
+}
+
+/// The default settings for proofs that bring their own biomes. Those of the default are
+/// never destroyed, as Kani would follow the lists in each of their structures.
+pub fn without_biomes() -> Settings {
+    let mut settings = Settings::default();
+    std::mem::forget(std::mem::take(&mut settings.biomes));
+    settings
 }
 
 fn usual_generator() -> Generator {
