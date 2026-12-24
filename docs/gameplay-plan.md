@@ -304,6 +304,8 @@ Wyram's newer moves are poses written as data, in `plugins/wyram/lib/poses.ex` a
 
 ### Cameras
 
+In third person the camera moves from the right shoulder towards a point behind the character as the look gets steeper. This keeps a nearby target from turning the scene sideways when looking up or down.
+
 Press F5 to cycle first person, third person over the right shoulder and a front-facing view looking back at the character. Mouse look still changes character facing and pitch. In external views, hold Left Ctrl and turn the captured mouse wheel to adjust distance from 1 to 6 blocks (default 3). The wheel alone scrolls the hotbar. The camera follows the approved eye height as the posture changes. While the character hangs from an edge, an external camera turns around a point a little above the eyes, so that it sees over the edge and keeps out of the wall. A small camera body probes a straight line against the cached packed voxel replica, stopping before walls or ceilings; at most 60 probes share one borrowed packed world. Unknown terrain or insufficient room falls back to first person and hides the player body. No renderer request waits on Elixir.
 
 Movement remains relative to character facing. Both breaking and placement always cast from the character's head along character look, retaining the existing six-block reach; switching to an external view never moves that ray to the camera. In front view the character's forward direction points away from the camera. F5 ignores key repeats and does not change held gameplay intent. Mouse capture and Escape retain their existing behavior. Translation follows immediately; local eye-height changes ease briefly and collision retracts the camera.
