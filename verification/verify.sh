@@ -5,7 +5,7 @@ if [[ $(uname -sm) != 'Linux x86_64' ]]; then
   echo 'Use x86-64 Linux or WSL with Java 21, curl, zstd and rustup.' >&2
   exit 1
 fi
-for tool in java curl zstd rustup cargo unzip flock; do
+for tool in java curl zstd rustup cargo unzip flock make; do
   command -v "$tool" >/dev/null || { echo "Missing prerequisite: $tool" >&2; exit 1; }
 done
 
@@ -59,16 +59,22 @@ fetch() {
     mix run translate.exs "$scratch"
   )
   export LEAN_PATH="$scratch:$MIX_DEPS_PATH/lynx/Lean/.lake/build/lib/lean"
+  # Each Lean file waits for the ones it imports: the translated modules and the proofs about them.
+  cp lean/*.lean "$scratch/"
   (
     cd "$scratch"
-    lean -o Elixir/Integer.olean Elixir/Integer.lean
-    lean -o Elixir/Wyram/Engine/World.olean Elixir/Wyram/Engine/World.lean
+    find Elixir Erlang ./*.lean -name '*.lean' 2>/dev/null | sed 's|^\./||' | sort -u | while read -r file; do
+      strict=''
+      [[ $file == */* ]] || strict='-DwarningAsError=true'
+      printf 'all: %s\n%s: %s' "${file%.lean}.olean" "${file%.lean}.olean" "$file"
+      sed -nE 's/^(public )?(meta )?import (all )?([^ ]+).*/\4/p' "$file" | sed 's|\.|/|g; s/[«»]//g' |
+        while read -r import; do
+          [[ ! -f "$import.lean" ]] || printf ' %s' "$import.olean"
+        done
+      printf '\n\tlean %s -o $@ $<\n' "$strict"
+    done > proofs.mk
+    make --silent --jobs="${LEAN_JOBS:-4}" --output-sync -f proofs.mk all | tee lean.log
   )
-  cd lean
-  for module in Packed Address; do
-    lean -DwarningAsError=true -o "$scratch/$module.olean" "$module.lean"
-  done
-  lean -DwarningAsError=true Audit.lean | tee "$scratch/lean.log"
   grep -q 'checked with axioms' "$scratch/lean.log" ||
     { echo 'No Lean theorems audited' >&2; exit 1; }
 ) 9>"$cache/lynx.lock"
@@ -79,10 +85,12 @@ fetch https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar 
 cp tla/*.tla tla/*.cfg "$scratch/"
 (
   cd "$scratch"
+  # Of several configurations of one module each has a name of its own after a dash.
   for config in *.cfg; do
     grep -Eq '^[[:space:]]*INVARIANTS?[[:space:]]+[^[:space:]]' "$config" ||
       { echo "Missing invariant in $config" >&2; exit 1; }
-    java -XX:+UseParallelGC -cp "$cache/$jar" tlc2.TLC -workers 1 -config "$config" "${config%.cfg}"
+    module=${config%.cfg}
+    java -XX:+UseParallelGC -cp "$cache/$jar" tlc2.TLC -workers auto -config "$config" "${module%%-*}"
   done
 )
 
