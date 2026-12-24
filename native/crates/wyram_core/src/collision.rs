@@ -1,9 +1,10 @@
+use crate::ChunkData;
 use std::collections::{HashMap, HashSet};
 
 const EPSILON: f64 = 1e-9;
 
 pub struct PackedWorld<'a> {
-    chunks: HashMap<[i32; 3], &'a [u8]>,
+    chunks: HashMap<[i32; 3], ChunkData<'a>>,
     noncolliding: HashSet<u16>,
 }
 
@@ -21,10 +22,12 @@ impl<'a> PackedWorld<'a> {
             noncolliding: HashSet::new(),
         };
         for (key, bytes) in chunks {
-            if bytes.len() != crate::BYTE_COUNT || world.chunks.len() >= 4096 {
-                return Err("invalid collision chunk batch");
+            const INVALID: &str = "invalid collision chunk batch";
+            let data = ChunkData::parse(bytes).map_err(|_| INVALID)?;
+            if world.chunks.len() >= 4096 {
+                return Err(INVALID);
             }
-            if world.chunks.insert(key, bytes).is_some() {
+            if world.chunks.insert(key, data).is_some() {
                 return Err("duplicate collision chunk");
             }
         }
@@ -38,10 +41,9 @@ impl<'a> PackedWorld<'a> {
 
     fn solid(&self, cell: [i32; 3]) -> Option<bool> {
         let key = cell.map(|v| v.div_euclid(16));
-        let bytes = self.chunks.get(&key)?;
+        let data = self.chunks.get(&key)?;
         let [x, y, z] = cell.map(|v| v.rem_euclid(16) as usize);
-        let index = ((y * 16 + z) * 16 + x) * 2;
-        let id = u16::from_le_bytes([bytes[index], bytes[index + 1]]);
+        let id = data.get((y * 16 + z) * 16 + x);
         Some(id != 0 && !self.noncolliding.contains(&id))
     }
 

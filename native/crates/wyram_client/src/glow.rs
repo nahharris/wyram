@@ -84,16 +84,9 @@ impl Kinds {
     fn glows(&self, chunk: &Chunk) -> bool {
         match chunk.uniform {
             Some(id) => self.get(id).light.is_some(),
-            None => blocks(&chunk.data).any(|id| self.get(id).light.is_some()),
+            None => chunk.data().blocks().any(|id| self.get(id).light.is_some()),
         }
     }
-}
-
-fn blocks(data: &[u8]) -> impl Iterator<Item = u16> {
-    data.as_chunks::<2>()
-        .0
-        .iter()
-        .map(|bytes| u16::from_le_bytes(*bytes))
 }
 
 /// The light in one chunk, ready for the graphics card. Solid places have no light and an
@@ -167,7 +160,7 @@ impl Area {
             let Some(chunk) = chunk else { continue };
             let i = i as i32;
             let corner = IVec3::new(i % 3, i / 9, i / 3 % 3) * SIDE;
-            for (i, id) in blocks(&chunk.data).enumerate() {
+            for (i, id) in chunk.data().blocks().enumerate() {
                 let i = i as i32;
                 let at = corner + IVec3::new(i % SIDE, i / (SIDE * SIDE), i / SIDE % SIDE);
                 let kind = kinds.get(id);

@@ -765,3 +765,46 @@ fn skipped_chunks_would_have_had_empty_meshes() {
         }
     }
 }
+
+#[test]
+fn an_edit_in_plain_rock_or_air_adds_exactly_its_six_faces_across_chunk_borders() {
+    let single = |id: u16| id.to_le_bytes().to_vec();
+    let keys = || NEIGHBORS.into_iter().chain([[0, 0, 0]]);
+    // Everything that would be drawn, as the client schedules it.
+    let faces = |world: &mut VoxelWorld| -> usize {
+        let work = world.next_mesh_jobs([0, 0, 0], &HashSet::new(), 7);
+        assert_eq!(work.jobs.len() + work.empty.len(), 7);
+        let faces = work.jobs.iter().map(|job| {
+            let faces = coverage(&job.build());
+            assert_eq!(faces, coverage(&job.snapshot.mesh_chunk(job.key)));
+            faces.len()
+        });
+        faces.sum()
+    };
+    for (filling, placed) in [(1, 0), (0, 1)] {
+        for [x, y, z] in [[0, 0, 0], [15, 15, 15], [15, 7, 0], [8, 0, 3], [6, 9, 15]] {
+            let mut world = VoxelWorld::default();
+            for key in keys() {
+                assert!(world.receive_packed(key, 0, single(filling)));
+            }
+            let before = faces(&mut world);
+            let edited = wyram_core::write_block(&single(filling), x, y, z, placed).unwrap();
+            assert!(world.receive_packed([0, 0, 0], 1, edited));
+            assert_eq!(world.block(x as i32, y as i32, z as i32), placed);
+            assert_eq!(faces(&mut world), before + 6, "{filling} at {x} {y} {z}");
+        }
+    }
+}
+
+#[test]
+fn a_chunk_filled_by_an_edit_is_kept_as_a_single_block() {
+    let mut world = VoxelWorld::default();
+    world.receive_packed([0, 0, 0], 0, bytes(|i| u16::from(i != 5)));
+    assert_eq!(world.chunks[&[0, 0, 0]].uniform, None);
+    world.receive_packed([0, 0, 0], 1, bytes(|_| 1));
+    assert!(matches!(
+        world.chunks[&[0, 0, 0]].data(),
+        wyram_core::ChunkData::Single(1)
+    ));
+    assert!(!world.receive_packed([0, 0, 0], 2, vec![1; 3]));
+}

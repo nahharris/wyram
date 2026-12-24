@@ -227,7 +227,7 @@ fn start_reader(proxy: EventLoopProxy<UserEvent>) -> std::sync::mpsc::Receiver<R
 
 fn decode_packet(bytes: &[u8]) -> Option<ServerPacket> {
     use base64::Engine;
-    if bytes.starts_with(b"WYC1") {
+    if bytes.starts_with(chunk_wire::MAGIC) {
         return chunk_wire::decode(bytes)
             .ok()
             .map(|chunks| ServerPacket::PackedChunks { chunks });
@@ -1567,7 +1567,7 @@ fn main() {
     game.load_settings();
     if std::env::var("WYRAM_CHUNK_PROTOCOL").as_deref() != Ok("0") {
         game.send_packet(ClientPacket::Capabilities {
-            chunk_protocol: 1,
+            chunk_protocol: 2,
             forget_protocol: 1,
             distant_protocol: 1,
         });
@@ -1638,7 +1638,7 @@ mod tests {
         assert_eq!(chunks[0].key, [-1, -12, 0]);
         assert_eq!(chunks[0].revision, 9);
         assert_eq!(chunks[0].data, data);
-        assert!(super::decode_packet(b"WYC1\0\x01").is_none());
+        assert!(super::decode_packet(b"WYC2\0\x01").is_none());
     }
 
     #[test]

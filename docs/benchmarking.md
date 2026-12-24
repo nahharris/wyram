@@ -18,7 +18,7 @@ Without `-Output`, the result goes to a new file in `bench/results`. The compari
 
 1. The game starts with seed 2026, 11 near chunks, three rings of distant terrain and clear weather, 4,096 blocks away from the measured place. The run waits until everything there is drawn.
 2. The player is moved to x 896.5, z 768.5, 120 blocks above the sea, over hills with floating islands in view. Both programs already run, so the time until everything is drawn doesn't depend on how long the window took to open.
-3. The player rests for 5 seconds, then flies 96 blocks up, 96 down and 144 sideways at full speed, through real movement and collision.
+3. The player rests for 5 seconds, then flies 96 blocks up, 96 down and 152 sideways at full speed, through real movement and collision.
 4. The run waits until everything is drawn again and stops the game.
 
 The window doesn't wait for the screen, and runs at full speed behind other windows too. The numbers therefore show how long frames take, not how often the screen refreshes. At 120 FPS a frame takes 8.3 ms. Don't type in the window or resize it.
@@ -48,7 +48,7 @@ The client counts the columns in `Coverage::unfinished`. A column near the playe
 
 ### Main before the living world
 
-**Provisional.** Other builds ran on this computer all the time and used 23 to 83 percent of the processor. Record these numbers again on a quiet computer before judging loading times or slow frames by them.
+**Provisional.** Other builds ran on this computer all the time and used 23 to 83 percent of the processor. Record these numbers again on a quiet computer before judging loading times or slow frames by them. They come from a flight 144 blocks sideways, which ended at a chunk border and made `catch_up` a matter of chance.
 
 Medians of five runs of main at `aee5845` with this tool added, on 2026-12-24. The computer is a laptop with an Intel Core Ultra 7 155H, 32 GB of memory and an NVIDIA GeForce RTX 4050 Laptop GPU (driver 610.91), on mains power, with a window of 2240 by 1260 pixels and Windows 11.
 

@@ -6,8 +6,8 @@ use bytemuck::{Pod, Zeroable};
 use glam::Vec3;
 use serde::Deserialize;
 #[cfg(test)]
-use wyram_core::BLOCK_COUNT;
-use wyram_core::{BYTE_COUNT, CHUNK_SIDE};
+use wyram_core::BYTE_COUNT;
+use wyram_core::{BLOCK_COUNT, CHUNK_SIDE, ChunkData, ChunkError};
 
 use crate::paint::Paint;
 
@@ -41,25 +41,28 @@ impl Vertex {
 
 pub struct Chunk {
     revision: u64,
-    pub data: Vec<u8>,
+    /// A single block if `uniform`, so that open sky and deep ground take no space.
+    data: Vec<u8>,
     /// The block that fills the whole chunk, if there is only one.
     pub uniform: Option<u16>,
 }
 
 impl Chunk {
-    fn new(revision: u64, data: Vec<u8>) -> Self {
-        let first = [data[0], data[1]];
-        let uniform = data
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .all(|block| *block == first)
-            .then(|| u16::from_le_bytes(first));
-        Self {
+    fn new(revision: u64, data: Vec<u8>) -> Result<Self, ChunkError> {
+        let blocks = ChunkData::parse(&data)?;
+        let first = blocks.get(0);
+        // An edit can fill the last hole in a chunk that arrives as full data.
+        let uniform = blocks.blocks().all(|id| id == first).then_some(first);
+        let data = uniform.map_or(data, |id| id.to_le_bytes().to_vec());
+        Ok(Self {
             revision,
             data,
             uniform,
-        }
+        })
+    }
+
+    pub fn data(&self) -> ChunkData<'_> {
+        ChunkData::parse(&self.data).expect("chunk data is checked when it arrives")
     }
 }
 
@@ -145,7 +148,7 @@ pub struct MeshJob {
 
 impl MeshJob {
     pub fn build(&self) -> Vec<Vertex> {
-        let chunk = |key| self.snapshot.chunks.get(&key).map(|c| c.data.as_slice());
+        let chunk = |key| self.snapshot.chunks.get(&key).map(|c| c.data());
         crate::chunk_mesh::build(
             chunk(self.key).expect("mesh snapshot has its chunk"),
             self.key,
@@ -210,11 +213,10 @@ impl VoxelWorld {
         {
             return false;
         }
-        if bytes.len() != BYTE_COUNT {
+        let Ok(chunk) = Chunk::new(revision, bytes) else {
             return false;
-        }
-        self.chunks
-            .insert(key, Arc::new(Chunk::new(revision, bytes)));
+        };
+        self.chunks.insert(key, Arc::new(chunk));
         self.changes.insert(key);
         self.invalidate_neighborhood(key);
         true
@@ -299,9 +301,10 @@ impl VoxelWorld {
         key[1] < self.top
             && !self.chunks.contains_key(&above)
             && self.chunks.get(&key).is_some_and(|chunk| {
-                let layer = &chunk.data[BYTE_COUNT - BYTE_COUNT / CHUNK_SIDE..];
-                let blocks = layer.as_chunks::<2>().0;
-                blocks.iter().any(|id| clear(u16::from_le_bytes(*id)))
+                let layer = BLOCK_COUNT - BLOCK_COUNT / CHUNK_SIDE..BLOCK_COUNT;
+                layer
+                    .into_iter()
+                    .any(|place| clear(chunk.data().get(place)))
             })
     }
 
@@ -374,8 +377,7 @@ impl VoxelWorld {
         let lx = x.rem_euclid(CHUNK_SIDE as i32) as usize;
         let ly = y.rem_euclid(CHUNK_SIDE as i32) as usize;
         let lz = z.rem_euclid(CHUNK_SIDE as i32) as usize;
-        let at = ((ly * CHUNK_SIDE + lz) * CHUNK_SIDE + lx) * 2;
-        u16::from_le_bytes([chunk.data[at], chunk.data[at + 1]])
+        chunk.data().get((ly * CHUNK_SIDE + lz) * CHUNK_SIDE + lx)
     }
 
     /// Same six-block ray as editing; the shoulder view converges on its first solid sample.
@@ -486,8 +488,7 @@ impl VoxelWorld {
         let mut result = Vec::new();
         if let Some(chunk) = self.chunks.get(&key) {
             for index in 0..BLOCK_COUNT {
-                let at = index * 2;
-                let id = u16::from_le_bytes([chunk.data[at], chunk.data[at + 1]]);
+                let id = chunk.data().get(index);
                 if id == 0 {
                     continue;
                 }
@@ -598,7 +599,7 @@ mod tests {
         let data = wyram_core::generate_chunk(3, -1, 3, -1, [1, 2, 3]);
         world
             .chunks
-            .insert([-1, 3, -1], Arc::new(Chunk::new(0, data)));
+            .insert([-1, 3, -1], Arc::new(Chunk::new(0, data).unwrap()));
         assert_eq!(world.block(-1, 48, -1), 3);
         assert!(world.collides(Vec3::new(-0.5, 49.0, -0.5)));
     }

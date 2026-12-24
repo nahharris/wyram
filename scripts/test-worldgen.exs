@@ -40,6 +40,24 @@ bone_regions =
 
 true = length(bone_regions) >= 4
 
+# Digging into plain rock and building in plain air last beyond a restart of their region.
+{px, pz} = {8192, -8192}
+stone = PluginManager.blocks()["wyram:stone"]
+
+plain = fn id ->
+  Enum.find(-12..19, fn cy -> World.get_chunk(512, cy, -512).data == <<id::little-16>> end)
+end
+
+{rock, sky} = {plain.(stone) * 16, plain.(0) * 16}
+{:ok, 1} = World.set_block(px, rock, pz, 0)
+{:ok, 1} = World.set_block(px, sky, pz, stone)
+owner = World.region_pid(512, -512)
+:ok = DynamicSupervisor.terminate_child(Wyram.Engine.RegionSupervisor, owner)
+true = World.get_block(px, rock, pz) == 0
+true = World.get_block(px + 1, rock, pz) == stone
+true = World.get_block(px, sky, pz) == stone
+true = World.get_block(px + 1, sky, pz) == 0
+
 player = Characters.snapshot()
 
 {:ok, [{_, {false, false, false}, false}]} =

@@ -17,7 +17,9 @@ defmodule Wyram.Bench.WorldRun do
   # The game starts here, too far away to share any terrain with the place.
   @away {4992.5, 768.5}
   @climb 96
-  @sideways 144
+  # Every flight ends in the middle of a chunk. At a border, it is chance whether the next
+  # chunks are asked for in time to be counted.
+  @sideways 152
   @rings 3
   @near 11
 

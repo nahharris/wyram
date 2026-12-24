@@ -121,11 +121,28 @@ The first Wyram palette exercises ordinary trees, 48-block trees, boulders, isla
 
 ## Bounds, streaming and spawning
 
-Generation produces air outside the configured range, and ordinary block edits outside it are rejected. Native chunk keys and field samples are bounded to the game's supported horizontal coordinate limit of roughly one million blocks. Generation validates dimensions before allocating packed chunks. The native batch cap is 32 chunks; client streaming progresses 16 chunks per turn and prioritizes proximity to the observer. The current two-chunk horizontal view radius contains 800 chunks across all 32 vertical layers, or 6.25 MiB of packed voxel data before metadata, meshing and transport. Height support does not by itself establish an FPS result; view distance and GPU costs need separate measurement.
+Generation produces air outside the configured range, and ordinary block edits outside it are rejected. Native chunk keys and field samples are bounded to the game's supported horizontal coordinate limit of roughly one million blocks. Generation validates dimensions before allocating packed chunks. The native batch cap is 32 chunks; client streaming progresses 16 chunks per turn and prioritizes proximity to the observer. The current two-chunk horizontal view radius contains 800 chunks across all 32 vertical layers, or at most 6.25 MiB of packed voxel data (much less with [plain chunks](#plain-chunks)) before metadata, meshing and transport. Height support does not by itself establish an FPS result; view distance and GPU costs need separate measurement.
 
 Wyram opts into `spawn: :surface` on its public game config: characters are relocated to dry ground near the initial seed's origin, with surface/feature clearance and their relative X/Z offsets. The default `spawn: :configured` preserves authored character positions, including for other games with a custom generator. Spawning in a configured world with no dry ground falls back to the sea surface; fully oceanic games should supply an appropriate starting environment before relying on walking locomotion.
 
 Generated ocean cells are stable source blocks. They do not enqueue entire oceans in the liquid simulation; nearby edits wake liquid neighborhoods. Existing liquid movement limitations still apply.
+
+## Plain chunks
+
+Most chunks of a world hold only air, only water or only one kind of rock. The generator recognizes most of them from their columns, before it computes any block:
+
+- Air lies above the ground and the sea, between or beyond islands, and away from plants.
+- Rock lies at least four blocks below the top of the ground or of an island, in biomes with the same rock. No carver may reach it. The largest value of the noise in a chunk follows from its values at a few corners, see `noise::limits`.
+- Water lies between the ground and the sea level.
+- No structure may touch the chunk.
+
+If any of this is not certain, every block is computed. New content that can change a block must therefore be added to `worldgen/plain.rs` as well. The tests in `worldgen_plain.rs` compare plain chunks with the full computation. After a change to the rules, also run the long comparison:
+
+```powershell
+mise exec -- cargo test --release --manifest-path native/Cargo.toml -p wyram_core --test worldgen_plain -- --ignored
+```
+
+A plain chunk is kept and sent as its single block of two bytes, any other chunk as 8,192 bytes. `Wyram.Engine.ChunkData` and the native `ChunkData` describe both. Native calls accept either and always return full data after an edit. Saves hold full data. Code that reads places out of the data itself has to call `Wyram.Engine.ChunkData.full/1` first.
 
 ## Persistence and inspection
 

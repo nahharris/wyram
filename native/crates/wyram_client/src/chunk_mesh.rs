@@ -1,6 +1,6 @@
 use crate::paint::Paint;
 use crate::world::{Descriptors, Vertex};
-use wyram_core::CHUNK_SIDE;
+use wyram_core::{CHUNK_SIDE, ChunkData};
 
 /// Direction and corners of the faces. `Paint` and its shader rely on this order.
 pub(crate) const FACES: [([i32; 3], [[f32; 3]; 4]); 6] = [
@@ -30,9 +30,8 @@ pub(crate) const FACES: [([i32; 3], [[f32; 3]; 4]); 6] = [
     ),
 ];
 
-pub(crate) fn read(data: &[u8], p: [usize; 3]) -> u16 {
-    let at = ((p[1] * CHUNK_SIDE + p[2]) * CHUNK_SIDE + p[0]) * 2;
-    u16::from_le_bytes([data[at], data[at + 1]])
+fn read(data: ChunkData<'_>, p: [usize; 3]) -> u16 {
+    data.get((p[1] * CHUNK_SIDE + p[2]) * CHUNK_SIDE + p[0])
 }
 
 /// Whether the face of `id` towards `adjacent` can be seen, and the height within
@@ -78,8 +77,8 @@ const SKIRT: i32 = 4;
 /// Until that one is drawn too, distant terrain takes its place, and its surface may lie a
 /// little lower. The face closes the crack. Ceilings need the same.
 fn closes_crack(
-    data: &[u8],
-    neighbors: [Option<&[u8]>; 6],
+    data: ChunkData<'_>,
+    neighbors: [Option<ChunkData<'_>>; 6],
     descriptors: &Descriptors,
     p: [usize; 3],
     face: usize,
@@ -117,14 +116,14 @@ struct Cell {
     tall: bool,
 }
 
-/// `neighbors` holds the packed data of adjacent chunks in the order of `FACES`.
+/// `neighbors` holds the adjacent chunks in the order of `FACES`.
 pub fn build(
-    data: &[u8],
+    data: ChunkData<'_>,
     key: [i32; 3],
     descriptors: &Descriptors,
-    neighbors: [Option<&[u8]>; 6],
+    neighbors: [Option<ChunkData<'_>>; 6],
 ) -> Vec<Vertex> {
-    if data.iter().all(|byte| *byte == 0) {
+    if matches!(data, ChunkData::Single(0)) {
         return Vec::new();
     }
     let origin = key.map(|v| v * CHUNK_SIDE as i32);

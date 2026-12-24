@@ -1,4 +1,5 @@
 use super::*;
+use std::slice::from_ref;
 
 const CENTER: [i32; 2] = [0, 0];
 
@@ -154,10 +155,10 @@ fn tiles_hidden_by_better_terrain_are_not_drawn() {
 #[test]
 fn changes_report_the_rows_to_upload_once() {
     let mut coverage = Coverage::new(3, 1);
-    assert_eq!(coverage.take_changes(), [0..512]);
+    assert_eq!(coverage.take_changes(), from_ref(&(0..512)));
     assert!(coverage.take_changes().is_empty());
     coverage.set_tile([2, 0, 2], true);
-    assert_eq!(coverage.take_changes(), [8..12]);
+    assert_eq!(coverage.take_changes(), from_ref(&(8..12)));
     let (owners, marks) = coverage.rows(8..12);
     assert_eq!((owners.len(), marks.len()), (4 * 512, 4 * 512));
     assert_eq!(owners[..5], [1, 1, 1, 1, NOBODY]);

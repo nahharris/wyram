@@ -1,6 +1,6 @@
 defmodule Wyram.Engine.Region do
   @moduledoc """
-  Owns dense chunk binaries for one 4 by 4 chunk-column region.
+  Owns the chunk data (`Wyram.Engine.ChunkData`) for one 4 by 4 chunk-column region.
 
   Edits are saved to the region's own file in the background, at most about a second
   after they are made. An orderly stop also records which liquids still have work; after
