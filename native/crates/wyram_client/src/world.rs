@@ -133,6 +133,8 @@ pub struct VoxelWorld {
     /// Chunks that came, changed or went since the light last looked.
     changes: HashSet<[i32; 3]>,
     epoch: u64,
+    /// No chunk lies above this layer.
+    top: i32,
 }
 
 pub struct MeshJob {
@@ -182,6 +184,11 @@ impl VoxelWorld {
         for key in keys {
             self.invalidate(key);
         }
+    }
+
+    /// Tells the highest layer of chunks in this world.
+    pub fn set_top(&mut self, layer: i32) {
+        self.top = layer;
     }
 
     pub fn descriptors(&self) -> Arc<Descriptors> {
@@ -284,7 +291,22 @@ impl VoxelWorld {
         }
     }
 
-    /// Takes dirty chunks nearest first, up to `limit` that need a mesh job.
+    /// Whether clear water reaches the top of a chunk while the one above is still missing.
+    /// Its surface may be there or not, so nothing can be drawn yet.
+    fn awaits_surface(&self, key: [i32; 3]) -> bool {
+        let above = [key[0], key[1] + 1, key[2]];
+        let clear = |id: u16| self.descriptors.is_clear_liquid(id);
+        key[1] < self.top
+            && !self.chunks.contains_key(&above)
+            && self.chunks.get(&key).is_some_and(|chunk| {
+                let layer = &chunk.data[BYTE_COUNT - BYTE_COUNT / CHUNK_SIDE..];
+                let blocks = layer.as_chunks::<2>().0;
+                blocks.iter().any(|id| clear(u16::from_le_bytes(*id)))
+            })
+    }
+
+    /// Takes dirty chunks nearest first, up to `limit` that need a mesh job. Those that
+    /// await the chunk above become dirty again when it arrives.
     pub fn next_mesh_jobs(
         &mut self,
         center: [i32; 3],
@@ -314,6 +336,8 @@ impl VoxelWorld {
             if self.has_no_faces(key) {
                 self.dirty.remove(&key);
                 work.empty.push(key);
+            } else if self.awaits_surface(key) {
+                self.dirty.remove(&key);
             } else if work.jobs.len() < limit {
                 work.jobs.extend(self.mesh_job(key));
             } else {

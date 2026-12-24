@@ -584,9 +584,44 @@ fn liquids_have_no_wall_towards_chunks_that_are_not_loaded() {
             .count()
     };
     assert_eq!(water(&mut world), 0);
+    // Nor is there a floor of water at the edge of what is loaded.
+    let floor = |v: &Vertex| v.paint.is_clear() && v.position[1] == 0.0;
+    assert!(!world.mesh_job([0, 0, 0]).unwrap().build().iter().any(floor));
     // A loaded neighbor without water does show the wall.
     world.receive_packed([1, 0, 0], 0, bytes(|_| 0));
     assert_eq!(water(&mut world), 9 * 16);
+}
+
+#[test]
+fn water_waits_for_the_chunk_above_to_know_whether_it_ends() {
+    let busy = HashSet::new();
+    let mut world = liquid_world();
+    world.set_top(1);
+    let surface = |world: &mut VoxelWorld| {
+        let mut work = world.next_mesh_jobs([0, 0, 0], &busy, 4);
+        assert!(work.empty.is_empty());
+        let job = work.jobs.pop()?;
+        let above = |v: &Vertex| v.position[1] == (job.key[1] as f32 + 1.0) * 16.0;
+        Some(job.build().iter().any(above))
+    };
+    // Water that ends below the border does not depend on the chunk above.
+    world.receive_packed([0, 0, 0], 0, bytes(|i| if i / 256 < 15 { 10 } else { 0 }));
+    assert_eq!(surface(&mut world), Some(false));
+    world.receive_packed([0, 0, 0], 1, bytes(|i| if i / 256 == 15 { 10 } else { 1 }));
+    assert_eq!(surface(&mut world), None);
+    assert_eq!(world.dirty_count(), 0);
+    world.receive_packed([0, 1, 0], 0, bytes(|_| 0));
+    let mut work = world.next_mesh_jobs([0, 0, 0], &busy, 4);
+    assert_eq!(work.empty, [[0, 1, 0]]);
+    let water = work.jobs.pop().unwrap().build();
+    assert!(
+        water
+            .iter()
+            .any(|v| v.paint.is_clear() && v.position[1] == 16.0)
+    );
+    // No chunk can lie above the highest one.
+    world.receive_packed([5, 1, 5], 0, bytes(|_| 10));
+    assert_eq!(surface(&mut world), Some(true));
 }
 
 #[test]

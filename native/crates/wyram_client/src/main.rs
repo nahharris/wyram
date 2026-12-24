@@ -945,6 +945,7 @@ impl Game {
                 distant,
             } => {
                 self.world.set_descriptors(descriptors, noncolliding);
+                self.world.set_top(distant.top());
                 let (colors, textures) = (by_id(colors), by_id(textures));
                 let icons = by_id(icons);
                 let limit = self.graphics.as_ref().map_or(0, |graphics| {

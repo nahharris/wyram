@@ -120,8 +120,9 @@ pub fn build(
                     p[axis] = beside_layer;
                     let adjacent = match beside {
                         Some(data) => read(data, p),
-                        // Clear water continues beyond the loaded chunks, so it has no wall there.
-                        None if axis != 1 && descriptors.is_clear_liquid(id) => continue,
+                        // Clear water continues beyond the loaded chunks, so it has no wall or
+                        // floor there. Only the highest chunk is drawn without the one above.
+                        None if offset[1] != 1 && descriptors.is_clear_liquid(id) => continue,
                         None => 0,
                     };
                     if let Some(lower) = visible(descriptors, id, adjacent, offset) {

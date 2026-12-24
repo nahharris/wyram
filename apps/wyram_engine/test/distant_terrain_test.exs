@@ -9,21 +9,21 @@ defmodule Wyram.Engine.DistantTerrainTest do
 
   test "rings double the cell size and the distance" do
     assert DistantTerrain.rings(11, 0) == []
-    assert DistantTerrain.rings(11, 1) == [{2, 11, 22}]
-    assert DistantTerrain.rings(11, 4) == [{2, 11, 22}, {4, 22, 44}, {8, 44, 88}, {16, 88, 176}]
+    assert DistantTerrain.rings(11, 1) == [{2, 0, 22}]
+    assert DistantTerrain.rings(11, 4) == [{2, 0, 22}, {4, 22, 44}, {8, 44, 88}, {16, 88, 176}]
     assert DistantTerrain.ring_count("0") == 0
     assert DistantTerrain.ring_count("4") == 4
     assert DistantTerrain.ring_count("5") == DistantTerrain.ring_count(nil)
     assert DistantTerrain.ring_count("far") == DistantTerrain.ring_count(nil)
   end
 
-  test "every column between the loaded chunks and the horizon has a tile" do
+  test "every column between the player and the horizon has a tile" do
     for count <- 1..4, {cx, cz} = center <- [{0, 0}, {-7, 45}] do
       tiles = MapSet.new(DistantTerrain.keys(center, DistantTerrain.rings(11, count)))
       last = Enum.at(@ends, count - 1)
 
       for {dx, dz} <- [{1, 0}, {0, -1}, {-0.7, 0.7}, {0.8, 0.6}, {-0.3, -0.95}],
-          distance <- 11..(last - 1) do
+          distance <- 0..(last - 1) do
         {x, z} = {cx + round(dx * distance), cz + round(dz * distance)}
         ring = Enum.find_index(@ends, &(distance < &1))
         # At the edge of a ring, the tile of either side will do.
@@ -95,10 +95,11 @@ defmodule Wyram.Engine.DistantTerrainTest do
     {stream, []} = DistantTerrain.move(stream, {0, 0})
     {stream, _} = drain(DistantTerrain.dispatch(stream, fetch), fetch)
 
-    # The player's surroundings have no tiles.
-    assert DistantTerrain.changed(stream, {1, 0, 1}) == stream
+    # There are no tiles this far away.
+    assert DistantTerrain.changed(stream, {500, 0, 1}) == stream
 
-    # Inside a fine tile, on the border of two, and inside a coarse one.
+    # Under the player, inside a fine tile, on the border of two, and inside a coarse one.
+    stream = DistantTerrain.changed(stream, {1, 0, 1})
     stream = DistantTerrain.changed(stream, {17, 3, 1})
     stream = DistantTerrain.changed(stream, {17, 4, 1})
     stream = DistantTerrain.changed(stream, {15, 3, -6})
@@ -109,6 +110,7 @@ defmodule Wyram.Engine.DistantTerrainTest do
     {stream, again} = drain(DistantTerrain.dispatch(stream, fetch), fetch)
 
     assert Enum.sort(again) == [
+             {2, 0, 0},
              {2, 3, -2},
              {2, 4, -2},
              {2, 4, 0},
