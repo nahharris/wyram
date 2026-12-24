@@ -36,7 +36,7 @@ defmodule Wyram.Playground.CoursesTest do
 
   test "a full jump gets onto a wall of one block, and over two to four without a stop" do
     course = Playground.course("walls")
-    collision = terrain(course, %{"wyram:ice" => 0.8})
+    collision = terrain(course, %{"wyram:ice" => %Surface{slipperiness: 0.8}})
     go = %{Input.idle() | forward: 1.0, running: true, jump: true}
 
     for {height, without, top} <- [
