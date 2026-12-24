@@ -17,7 +17,7 @@ function mix {
 function Get-Contents([string]$Directory) {
   Get-ChildItem -LiteralPath $Directory -Recurse -File |
     Where-Object { -not $_.FullName.StartsWith((Join-Path $Directory 'playground')) } |
-    ForEach-Object { $_.FullName + ' ' + (Get-FileHash -LiteralPath $_.FullName).Hash } | Out-String
+    ForEach-Object { $_.FullName + ' ' + [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)) } | Out-String
 }
 try {
   $data = Join-Path $root ('.tools\playground-test\' + [guid]::NewGuid().ToString('N'))
