@@ -6,12 +6,14 @@ import Noise
 import Columns
 import Runs
 import Near
+import Region
 
 -- Register each claimed theorem here, including those in new modules.
 open Lean in
 run_cmd do
   for name in [``Packed.splitAxis, ``Packed.roundTrip, ``Packed.distinct,
                ``Address.address, ``Address.fromLocal,
+               ``Region.keep,
                ``ChunkData.fullStays, ``ChunkData.singleFills, ``ChunkData.othersFail,
                ``Noise.roundingExists, ``Noise.limits_hold,
                ``Columns.all_count, ``Columns.step_exists,
