@@ -76,7 +76,7 @@ Two textures of 512 by 512 columns pass this to the shaders: the ring that each 
 
 Loaded chunks and tiles can differ in height by a few blocks. Extra faces inside the ground close the cracks where they meet:
 
-- Walls reach 4 blocks below the surface at each border between chunk columns, and further between coarser rings.
+- Walls reach 4 blocks below the surface and above each underside at every border between chunk columns, and further between coarser rings.
 - Where the ground crosses the border between two layers of chunks less than 4 blocks below its surface, it has a lid there. Undersides have one too.
 
 Clear water at the top of a chunk either ends there or goes on in the chunk above. Such a chunk is drawn once the one above is loaded. Until then distant terrain stays, also at the upper edge of the ball.
