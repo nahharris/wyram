@@ -34,9 +34,9 @@ Accessible fragile bone supports societies with simpler tools and can be useful 
 
 Use suitable bone as a decisive contribution to exceptional creations. Other material families retain complementary roles. Top-tier potential must be experienced in what players can make; presentation and lore alone cannot establish it.
 
-These brainstorm examples illustrate possible breadth. Their names and behaviors are provisional:
+These are the four lineages. Their names and characters are settled, their exact behavior is not:
 
-| Working lineage | Possible material character | Possible applications |
+| Lineage | Possible material character | Possible applications |
 | --- | --- | --- |
 | Crownbacks | Tough, resilient, hard to shape | Weapons, armor, gates, strong machine components. |
 | Stormwings | Responds to vibration or stores force | Mechanisms, instruments, actuators, unusual weapons. |
