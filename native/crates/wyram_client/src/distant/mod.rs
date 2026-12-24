@@ -1,5 +1,6 @@
-//! Coarse terrain beyond the loaded chunks. The engine sends columns of blocks for
-//! square tiles in rings of growing cell size; this module meshes and draws them.
+//! Coarse terrain around and beyond the loaded chunks. The engine sends columns of blocks
+//! for square tiles in rings of growing cell size; this module meshes them and draws them
+//! wherever no loaded chunk is drawn.
 mod coverage;
 mod draw;
 mod mesh;
@@ -24,6 +25,8 @@ pub use draw::layout;
 use mesh::TileMesh;
 
 pub const MAGIC: &[u8] = b"WYD1";
+/// Every shader that draws distant terrain starts with this.
+pub const COVERAGE: &str = include_str!("coverage.wgsl");
 const MAX_BATCH: u16 = 16;
 const MAX_RINGS: u8 = 4;
 /// Time that uploads may take from one frame.
@@ -40,13 +43,32 @@ pub struct Config {
     near: i32,
     /// Number of rings, each twice as far as the one before.
     rings: u8,
-    /// Chunks in a full column.
-    layers: u32,
+    /// Lowest and highest chunk of a column.
+    layers: [i32; 2],
 }
 
 impl Config {
     fn valid(&self) -> bool {
-        self.rings <= MAX_RINGS && (1..=11).contains(&self.near)
+        self.rings <= MAX_RINGS
+            && (1..=11).contains(&self.near)
+            && (1..=coverage::LAYERS).contains(&self.height())
+    }
+
+    /// Chunks in a full column.
+    fn height(&self) -> i32 {
+        self.layers[1]
+            .saturating_sub(self.layers[0])
+            .saturating_add(1)
+    }
+
+    /// How far the player sees, in chunks.
+    fn reach(&self) -> i32 {
+        self.near << self.rings
+    }
+
+    /// No chunk lies above this layer.
+    pub fn top(&self) -> i32 {
+        self.layers[1]
     }
 }
 
@@ -134,7 +156,7 @@ impl Distant {
         Some(Self {
             config,
             // More rings may follow, and a missing ring has no tiles.
-            coverage: Coverage::new(config.layers, MAX_RINGS),
+            coverage: Coverage::new(config.height() as u32, MAX_RINGS),
             renderer: draw::Renderer::new(device, format, layout, paint, light),
             wanted: HashSet::new(),
             jobs,
@@ -167,16 +189,19 @@ impl Distant {
         }
     }
 
-    pub fn set_chunk(&mut self, key: [i32; 3], ready: bool) {
-        self.coverage.set_chunk(key, ready);
+    /// Notes that a loaded chunk is drawn from now on, even if it is empty.
+    pub fn mark(&mut self, key: [i32; 3]) {
+        self.coverage.mark(key);
         self.frontier.outdated = true;
     }
 
-    pub fn shows_chunk(&self, key: [i32; 3]) -> bool {
-        self.coverage.shows_chunk(key)
+    /// Notes that the engine has dropped a chunk. Keep drawing it until `prepare` names it.
+    pub fn leave(&mut self, key: [i32; 3]) {
+        self.coverage.leave(key);
     }
 
-    /// Uploads new tiles and the view. Returns whether columns changed owners.
+    /// Uploads new tiles and the view. Returns whether places changed hands, and dropped
+    /// chunks that must not be drawn any longer.
     pub fn prepare(
         &mut self,
         device: &wgpu::Device,
@@ -184,7 +209,7 @@ impl Distant {
         matrix: Mat4,
         eye: Vec3,
         stats: &mut FrameSample,
-    ) -> bool {
+    ) -> (bool, Vec<[i32; 3]>) {
         let start = Instant::now();
         while start.elapsed() < UPLOAD_TIME {
             let Ok((key, mesh)) = self.meshes.try_recv() else {
@@ -196,6 +221,8 @@ impl Distant {
                 self.frontier.outdated = true;
             }
         }
+        let released = self.coverage.release(column(eye), self.config.reach());
+        self.frontier.outdated |= !released.is_empty();
         let fog = self.fog(eye);
         let changed = self
             .renderer
@@ -203,7 +230,7 @@ impl Distant {
         stats.distant_tiles = self.renderer.len();
         stats.distant_bytes = self.renderer.bytes;
         stats.distant_cpu_ms = start.elapsed().as_secs_f64() * 1000.0;
-        changed
+        (changed, released)
     }
 
     /// What is still missing around the eye. Only frame captures ask for it.
@@ -229,7 +256,7 @@ impl Distant {
     fn fog(&mut self, eye: Vec3) -> [f32; 2] {
         let center = column(eye);
         if self.frontier.outdated || self.frontier.center != Some(center) {
-            let last = self.config.near << self.config.rings;
+            let last = self.config.reach();
             // One chunk less allows for the position within the chunk.
             let chunks = (self.coverage.frontier(center, last) - 1.0).max(0.0);
             self.frontier = Frontier {

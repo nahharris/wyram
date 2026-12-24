@@ -203,7 +203,7 @@ pub struct Light {
 }
 
 impl Light {
-    /// Distant terrain needs its own group 0 to know which columns it owns.
+    /// Distant terrain needs its own group 0 to know where it gives way.
     pub fn new(
         device: &wgpu::Device,
         distant: &wgpu::BindGroupLayout,
@@ -411,7 +411,14 @@ impl Light {
                 }
             })
             .collect();
-        let shader = device.create_shader_module(wgpu::include_wgsl!("shadow.wgsl"));
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("Shadow shader"),
+            source: wgpu::ShaderSource::Wgsl(
+                [crate::distant::COVERAGE, include_str!("shadow.wgsl")]
+                    .concat()
+                    .into(),
+            ),
+        });
         let pipeline = |overhead: bool, far: bool| {
             let entry = match (overhead, far) {
                 (false, false) => None,
@@ -457,7 +464,11 @@ impl Light {
                 cache: None,
             })
         };
-        let shader = crate::paint::shader(device, "Water from above", include_str!("water.wgsl"));
+        let shader = crate::paint::shader(
+            device,
+            "Water from above",
+            &[crate::distant::COVERAGE, include_str!("water.wgsl")].concat(),
+        );
         let water = [false, true].map(|far| {
             let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("Water layout"),

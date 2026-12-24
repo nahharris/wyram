@@ -623,7 +623,7 @@ impl Graphics {
     fn replace_mesh(&mut self, key: [i32; 3], vertices: &[Vertex]) {
         self.light.changed();
         if let Some(distant) = &mut self.distant {
-            distant.set_chunk(key, true);
+            distant.mark(key);
         }
         self.blended.replace(key, vertices);
         let opaque: Vec<_> = vertices
@@ -646,13 +646,18 @@ impl Graphics {
         }
     }
 
+    /// A dropped chunk is drawn until distant terrain takes its place.
     fn forget_mesh(&mut self, key: [i32; 3]) {
+        match &mut self.distant {
+            Some(distant) => distant.leave(key),
+            None => self.remove_mesh(key),
+        }
+    }
+
+    fn remove_mesh(&mut self, key: [i32; 3]) {
         self.light.changed();
         self.meshes.remove(&key);
         self.blended.replace(key, &[]);
-        if let Some(distant) = &mut self.distant {
-            distant.set_chunk(key, false);
-        }
     }
 
     fn render(
@@ -687,11 +692,13 @@ impl Graphics {
             0,
             bytemuck::cast_slice(&matrix.to_cols_array()),
         );
-        if let Some(distant) = &mut self.distant
-            && distant.prepare(&self.device, &self.queue, matrix, position, &mut stats)
-        {
-            self.blended.invalidate();
-            self.light.changed();
+        if let Some(distant) = &mut self.distant {
+            let (changed, released) =
+                distant.prepare(&self.device, &self.queue, matrix, position, &mut stats);
+            released.into_iter().for_each(|key| self.remove_mesh(key));
+            if changed {
+                self.light.changed();
+            }
         }
         let view = light::View {
             eye: position,
@@ -701,10 +708,7 @@ impl Graphics {
         self.light.prepare(&self.queue, &self.mood, &view);
         let blended_start = Instant::now();
         let distant = self.distant.as_ref();
-        let shows = |key| distant.is_none_or(|distant| distant.shows_chunk(key));
-        let blended = self
-            .blended
-            .prepare(&self.device, &self.queue, position, shows);
+        let blended = self.blended.prepare(&self.device, &self.queue, position);
         stats.blended_write_bytes = blended.bytes;
         stats.blended_collect_cpu_ms = blended.collect_ms;
         stats.blended_sort_cpu_ms = blended.sort_ms;
@@ -746,7 +750,7 @@ impl Graphics {
                 }
                 for (key, (buffer, count)) in &self.meshes {
                     let low = key.map(|chunk| chunk as f32 * 16.0);
-                    if reach.touches(low, low.map(|v| v + 16.0)) && shows(*key) {
+                    if reach.touches(low, low.map(|v| v + 16.0)) {
                         pass.set_vertex_buffer(0, buffer.slice(..));
                         pass.draw(0..*count, 0..1);
                     }
@@ -797,9 +801,6 @@ impl Graphics {
             pass.set_bind_group(2, &self.light.group, &[]);
             for (key, (buffer, count)) in &self.meshes {
                 if self.culling && !frustum.intersects_chunk(*key) {
-                    continue;
-                }
-                if self.distant.as_ref().is_some_and(|d| !d.shows_chunk(*key)) {
                     continue;
                 }
                 pass.set_vertex_buffer(0, buffer.slice(..));
