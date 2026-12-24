@@ -59,6 +59,10 @@ moves = [
   {"hang-pull-up", wall.(2), hang, [{go, 28}]},
   {"hang-over-2", wall.(2), [{go, 4}], [{%{up | running: true}, 26}]},
   {"hang-over-3", wall.(3), [{go, 4}], [{%{up | running: true}, 34}]},
+  {"scramble", wall.(4), [{go, 4}, {up, 6}], [{up, 16}]},
+  {"scramble-over", wall.(4), [{go, 4}], [{%{up | running: true}, 38}]},
+  {"scramble-hang", wall.(4), [{go, 4}, {up, 20}], [{go, 30}]},
+  {"scramble-too-high", wall.(5), [{go, 4}], [{up, 48}]},
   {"hang-leap", wall.(2), hang ++ [{away, 10}], [{%{away | jump: true}, 20}]},
   {"hang-drop", wall.(2), hang, [{%{look | sneaking: true}, 20}]},
   {"water-dive", [platform | shore], [{dive, 10}], [{dive, 40}], {pool, {0.5, 6.0, 0.9}}},
@@ -107,7 +111,7 @@ lines =
   Enum.map_join(moves, ",\n", fn move ->
     {name, boxes, before, shown} = {elem(move, 0), elem(move, 1), elem(move, 2), elem(move, 3)}
     # A run up starts further away.
-    from = if String.contains?(name, "over"), do: 0.9, else: 0.5
+    from = if String.contains?(name, ["over", "scramble"]), do: 0.9, else: 0.5
     {water, from} = if tuple_size(move) == 5, do: elem(move, 4), else: {nil, {0.5, 0.0, from}}
     world = terrain.(boxes, water)
     start = %{State.new(%{player | position: from, pitch: 0.0}) | grounded: water == nil}

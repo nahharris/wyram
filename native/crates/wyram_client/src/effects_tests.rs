@@ -164,7 +164,7 @@ fn water_takes_the_speed_out_of_the_view_little_by_little_and_without_an_impact(
         let dips = dive(30., 4., Some(floor)).into_iter().map(|feel| feel.dip);
         dips.fold(0., f32::max)
     };
-    assert_eq!(deepest(4.), 0.);
+    assert_eq!(deepest(3.), 0.);
     assert!(deepest(20.) > 0.1);
 }
 

@@ -12,9 +12,10 @@ defmodule Wyram.Ability.Hang do
 
   Holding forward and jump goes over the edge without stopping, and keeps most of the speed.
 
-  An edge can be `reach` blocks above the ground the jump started from. Nothing the creature does here
-  takes it higher, so leaping between two walls is no way up. One that something else carried higher
-  than that, such as a flight, can grab the edges it falls past.
+  An edge can be `reach` blocks above the ground the jump started from. The hands have to get there: by
+  a jump, or higher up by a `Wyram.Ability.Scramble`. Nothing the creature does here takes it higher,
+  so leaping between two walls is no way up. One that something else carried higher than that, such as
+  a flight, can grab the edges it falls past.
 
   The body of the creature decides where it hangs. The hands reach up to `arms` above the feet, as a
   part of the standing height. The edge is `grip` above the feet while it hangs, as a part of the
@@ -36,7 +37,7 @@ defmodule Wyram.Ability.Hang do
   """
   use Wyram.Ability,
     settings: [
-      reach: {3, {:number, 0.5, 8}},
+      reach: {4, {:number, 0.5, 8}},
       arms: {1.05, {:number, 0.5, 2.0}},
       grip: {0.95, {:number, 0.3, 1.5}},
       side_speed: {1.8, {:number, 0.01, 100.0}},
@@ -93,8 +94,6 @@ defmodule Wyram.Ability.Hang do
   @press 0.2
   # Something is in the way of a creature that takes this many steps to its place.
   @patience 40
-  # A liquid this deep, as a part of the standing height, carries a creature.
-  @deep 0.75
   # How the creature can be on top.
   @postures [:stand, :crouch]
   # Time that the takeoff of a leap shows.
@@ -188,13 +187,7 @@ defmodule Wyram.Ability.Hang do
 
   defp stopped?({x, _}, %{blocked: {hit_x, _, hit_z}}), do: if(x == 0, do: hit_z, else: hit_x)
 
-  # Whether a liquid carries the creature. It does so until the creature stands or is out again.
-  defp afloat?(
-         %{creature: %{grounded: false, body: body}, contact: %{immersion: %{} = wet}} = turn
-       ),
-       do: turn.state.afloat or wet.depth >= @deep * elem(body.postures.stand, 0)
-
-  defp afloat?(_), do: false
+  defp afloat?(turn), do: Edge.afloat?(turn, turn.state.afloat)
 
   # Jump alone reaches for the edge the creature looks at.
   defp ahead(%{jump: true} = input), do: Edge.toward(%{input | forward: 1.0, right: 0.0})
@@ -220,7 +213,9 @@ defmodule Wyram.Ability.Hang do
   @impl true
   def update(%{state: state, input: input} = turn) do
     afloat = afloat?(turn)
-    ground = if afloat, do: surface(turn), else: ground(turn)
+
+    ground = Edge.ground(turn, state.ground, turn.settings.reach, afloat)
+
     left = if not afloat, do: left(turn)
     surroundings = %{ground: ground, left: left, afloat: afloat, high: not state.high}
     next = %{turn | state: Map.merge(state, surroundings)}
@@ -235,15 +230,6 @@ defmodule Wyram.Ability.Hang do
 
     %{next | state: %{next.state | jump: input.jump, forward: input.forward > 0}}
   end
-
-  defp ground(%{creature: %{position: {_, y, _}, grounded: true}}), do: y
-
-  defp ground(%{creature: %{position: {_, y, _}}, state: state, settings: settings}),
-    do: max(state.ground || y, y - settings.reach)
-
-  # Afloat, the surface takes the place of the ground.
-  defp surface(%{creature: %{position: {_, y, _}}, contact: %{immersion: %{depth: depth}}}),
-    do: y + depth
 
   defp left(%{creature: %{grounded: true}}), do: nil
   defp left(%{state: state}), do: state.left

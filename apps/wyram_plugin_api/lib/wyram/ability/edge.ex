@@ -7,7 +7,7 @@ defmodule Wyram.Ability.Edge do
   the wall begins in that direction, and `top` how high the edge is, once that is known. Two small
   bodies in place of the hands feel for it, so the creature's own body has to fit only where it goes.
   """
-  alias Wyram.Character.{Contact, Query, Turn}
+  alias Wyram.Character.{Contact, Query, Touch, Turn}
 
   @enforce_keys [:into, :face, :top]
   defstruct [:into, :face, :top]
@@ -17,12 +17,16 @@ defmodule Wyram.Ability.Edge do
 
   # How close a wall has to be before the hands reach for it.
   @near 0.25
+  # How close a wall has to be for the feet to kick it.
+  @against 0.05
   # The half width and the height of a hand, and how far behind the face it feels.
   @hand 0.1
   @behind 0.11
   # How high above an edge the hands start to feel for it.
   @above 0.05
   @same 1.0e-6
+  # A liquid this deep, as a part of the standing height, carries a creature.
+  @deep 0.75
   # One question can go 8 blocks far.
   @reach 8.0
 
@@ -54,6 +58,67 @@ defmodule Wyram.Ability.Edge do
   @spec place(t(), {number(), number()}, number()) :: vector()
   def place(%{into: {dx, dz}}, {far, side}, y),
     do: {far * dx - side * dz, y, far * dz + side * dx}
+
+  @doc """
+  The height from which a creature's reach counts: the ground it was on last. `before` is what this
+  gave in the step before, or nil. Keep it in the ability's own state and ask in every step.
+
+  Abilities that climb share this rule, so they agree without knowing each other. Something else, such
+  as a flight, can carry a creature higher than its reach. Then the height follows it.
+
+  `afloat` is what `afloat?/2` says. The surface takes the place of the ground then.
+  """
+  @spec ground(Turn.t(), number() | nil, number(), boolean()) :: number()
+  def ground(turn, before, reach, afloat \\ false)
+
+  def ground(%{creature: %{position: {_, y, _}}, contact: contact}, _before, _reach, true),
+    do: y + contact.immersion.depth
+
+  def ground(%{creature: %{position: {_, y, _}, grounded: true}}, _before, _reach, _), do: y
+
+  def ground(%{creature: %{position: {_, y, _}}}, before, reach, _),
+    do: max(before || y, y - reach)
+
+  @doc """
+  Whether a liquid carries the creature. That begins where the liquid is too deep to wade in or the
+  creature is all under, and ends when it stands or is out. `before` is what this gave in the step
+  before.
+  """
+  @spec afloat?(Turn.t(), boolean()) :: boolean()
+  def afloat?(%{creature: %{grounded: false}, contact: %{immersion: %{} = wet}} = turn, before),
+    do:
+      before or wet.part == 1.0 or wet.depth >= @deep * elem(turn.creature.body.postures.stand, 0)
+
+  def afloat?(_turn, _before), do: false
+
+  @doc """
+  Questions about the wall that the creature leans on in this direction, and whether it has an edge up
+  to `height` blocks above the feet.
+  """
+  @spec lean(Turn.t(), {float(), float()}, number()) :: %{atom() => Query.t()}
+  def lean(%{creature: %{position: {_, y, _}}} = turn, into, height) do
+    {edge, _} = wall(turn, into)
+    height = min(height, @reach)
+    hands = feel(turn, edge, side(edge, turn), {y + height, height})
+
+    hands
+    |> Map.take([:left, :right])
+    |> Map.put(:wall, Query.sweep(turn, place(edge, {@against, 0.0}, 0.0)))
+  end
+
+  @doc """
+  The wall that the answers to `lean/3` show, with the `Wyram.Character.Touch` of its blocks, or nil.
+  Its `top` is nil when it has no edge up to that height.
+  """
+  @spec leaned(Turn.t(), {float(), float()}) :: {t(), Touch.t()} | nil
+  def leaned(%{answers: %{wall: %{unavailable: false} = wall} = answers} = turn, into) do
+    if wall.blocked != {false, false, false} do
+      {edge, _} = wall(turn, into)
+      {%{edge | top: top(answers)}, Contact.wall(wall)}
+    end
+  end
+
+  def leaned(_turn, _into), do: nil
 
   @doc """
   Questions about an edge in this direction, up to `arms` blocks above the feet, at which the creature

@@ -11,7 +11,7 @@ The ground is at Y=0, so the Y in the corner of the screen is your height above 
 | Course | What it holds |
 | --- | --- |
 | `jump_gaps` | Trenches 2, 3, 4, 5, 6 and 7 blocks wide. A step in the corner leads back out. |
-| `walls` | Walls 1, 2, 3, 4 and 5 blocks high. Each row of blocks has its own look. |
+| `walls` | Walls 1, 2, 3, 4 and 5 blocks high. Each row of blocks has its own look. Holding W and Space leads over all but the last. Next to them is an icy wall of 4 blocks, which is too slippery to scramble up. |
 | `low_tunnels` | Tunnels one block high: a short one, a long one and one with two corners. |
 | `track` | A straight running track of 120 blocks, with a line every 10 blocks. |
 | `platforms` | A stair with wooden platforms at 3, 6, 9, 12, 18 and 24 blocks, each long enough for a run-up. Step or run off the right side to fall. From 3 blocks you land lightly, and from 6 heavily, or in a roll if you press Q just before the ground. |

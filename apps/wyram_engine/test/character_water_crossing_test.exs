@@ -1,6 +1,21 @@
 defmodule Wyram.Engine.CharacterWaterCrossingTest do
   use ExUnit.Case, async: true
-  alias Wyram.Ability.{Crawl, Fly, Hang, Jump, Land, Roll, Slide, Sneak, Swim, Walk, WallSlide}
+
+  alias Wyram.Ability.{
+    Crawl,
+    Fly,
+    Hang,
+    Jump,
+    Land,
+    Roll,
+    Scramble,
+    Slide,
+    Sneak,
+    Swim,
+    Walk,
+    WallSlide
+  }
+
   alias Wyram.Character.{Body, Input, State, Step}
   alias Wyram.TestTerrain
 
@@ -14,6 +29,7 @@ defmodule Wyram.Engine.CharacterWaterCrossingTest do
     %Roll{},
     %WallSlide{},
     %Hang{},
+    %Scramble{},
     %Swim{},
     %Jump{},
     %Land{},
@@ -260,12 +276,33 @@ defmodule Wyram.Engine.CharacterWaterCrossingTest do
       assert Enum.find(steps, & &1.grounded) |> feet() == 2.0
     end
 
+    test "is no easier to scramble up than from the ground, whatever came before" do
+      up = %{@forward | jump: true, running: true}
+
+      for top <- [4, 5], terrain = bank(top), pitch <- [0.0, 1.0] do
+        # A fall from far up, a leap against the wall, and a long wait at the surface.
+        deep = List.last(trace(high(terrain, []), %{@idle | sneaking: true}, terrain, 90))
+        near = List.last(trace(deep, %{@forward | pitch: -0.1}, terrain, 250))
+
+        for start <- [near, high(terrain, []), afloat(terrain)] do
+          steps = trace(start, %{up | pitch: pitch}, terrain, 400)
+          wet = Enum.drop_while(steps, &(&1.contact.immersion == nil))
+          if top == 5, do: refute(Enum.any?(wet, & &1.grounded))
+          assert peak(wet) < 4.1
+          # Under water there are strokes, and no kicks.
+          for step <- wet, step.contact.immersion, step.contact.immersion.part == 1.0 do
+            refute match?(%{kind: :scramble}, step.action)
+          end
+        end
+      end
+    end
+
     test "is measured from the surface, however deep the water and high the fall before" do
       # Long arms, and strokes that carry it higher than the banks here.
       long = [with: [%Hang{arms: 2.0}, %Swim{leap_speed: 17.0}]]
       leap = %{@forward | jump: true, running: true, pitch: 1.0}
 
-      for {top, out} <- [{3, true}, {4, false}],
+      for {top, out} <- [{4, true}, {5, false}],
           terrain = bank(top),
           start <- [diver(6.0, [at: 1.5] ++ long), high(terrain, long)] do
         # It touches the floor, or comes from a platform far up.
@@ -274,16 +311,38 @@ defmodule Wyram.Engine.CharacterWaterCrossingTest do
         # It swims to the bank below the surface.
         near = trace(down, %{@forward | pitch: -0.1}, terrain, 250) |> List.last()
         steps = trace(near, leap, terrain, 150)
-        assert peak(steps) < 4.0 and peak(steps) > 1.5
+        assert peak(steps) < 5.0 and peak(steps) > 1.5
         assert Enum.any?(steps, & &1.grounded) == out, "#{top} high"
       end
     end
 
+    test "gives a leap the same kicks up the wall each time, measured from the surface" do
+      leap = %{@forward | jump: true, running: true, pitch: 1.0}
+      # Kicks that would go on all the way, for who fell from a platform eleven blocks up.
+      long = [with: [%Scramble{duration: 3.0}]]
+
+      for {options, highest} <- [{long, 4.0}, {[], 4.0}] do
+        terrain = bank(9)
+
+        {peaks, _} =
+          Enum.map_reduce(1..3, high(terrain, options), fn _, start ->
+            down = List.last(trace(start, %{@idle | sneaking: true}, terrain, 90))
+            near = List.last(trace(down, %{@forward | pitch: -0.1}, terrain, 150))
+            steps = trace(near, leap, terrain, 100)
+            assert Enum.any?(steps, &match?(%{kind: :scramble}, &1.action))
+            {peak(steps), List.last(steps)}
+          end)
+
+        assert Enum.all?(peaks, &(&1 > 1.5 and &1 < highest)), inspect(peaks)
+        assert Enum.max(peaks) - Enum.min(peaks) < 0.5, inspect(peaks)
+      end
+    end
+
     test "behind water to wade in is as high as from its floor" do
-      # Three blocks above the water are four above the ground.
+      # Four blocks above the water are five above the ground.
       puddle =
         TestTerrain.build(fn
-          {_, y, z} when y < -1 or (z < -3 and y < 3) -> :stone
+          {_, y, z} when y < -1 or (z < -3 and y < 4) -> :stone
           {_, -1, _} -> :water
           _ -> nil
         end)
@@ -368,9 +427,11 @@ defmodule Wyram.Engine.CharacterWaterCrossingTest do
     end)
   end
 
-  # Rests at the surface near the bank.
-  defp afloat(terrain, options \\ []),
-    do: creature({0.5, -1.0, -1.0}, options) |> trace(@idle, terrain, 60) |> List.last()
+  # Rests at the surface near the bank. It stood somewhere before, so it has kicks for a scramble.
+  defp afloat(terrain, options \\ []) do
+    body = %{creature({0.5, -1.0, -1.0}, options) | grounded: true}
+    body |> trace(@idle, terrain, 60) |> List.last()
+  end
 
   # Walks off a platform eleven blocks up.
   defp high(terrain, options) do
