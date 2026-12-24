@@ -354,6 +354,83 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     end
   end
 
+  test "a creature names the poses of its abilities, and the game brings them along" do
+    artifact = compile_plugin!(posed_source())
+    game = artifact.catalog.game
+
+    assert hd(game.characters).poses == %{"glide" => "forest:spread", "land" => "forest:crouch"}
+
+    # Written short, and complete in the catalog. The client gets the angles as written.
+    [crouch, spread] = Enum.sort_by(game.poses, & &1.id)
+
+    assert Map.from_struct(spread) == %{
+             id: "forest:spread",
+             loop: :seconds,
+             length: 1.5,
+             touching: :nothing,
+             look: :body,
+             blend: 0.3,
+             frames: [
+               %{at: 0.0, joints: %{"root" => [90, 0, 0], "left_arm" => [0, 80, 0]}},
+               %{at: 0.5, joints: %{"left_arm" => [0, 95, -10]}}
+             ]
+           }
+
+    assert %{id: "forest:crouch", loop: nil, touching: :ground, look: :head} = crouch
+  end
+
+  test "mistakes in a pose name the pose, the frame and the joint" do
+    for {from, to, messages} <- [
+          {"loop: :seconds", "loop: :steps", ["loop must be nil or one of", ":blocks_forward"]},
+          {"length: 1.5", "length: 0", ["length must be a number from 0.02 to 60"]},
+          {"length: 1.5", "lenght: 1.5", ["no field :lenght", ":length"]},
+          {"touching: :nothing", "touching: :wall", ["touching must be one of", ":ceiling"]},
+          {"look: :body", "look: true", ["look must be one of", ":none"]},
+          {"blend: 0.3", "blend: 9", ["blend must be a number from 0.05 to 2"]},
+          {"{0.5, %{left_arm: {0, 95, -10}}}", "{0.5, %{left_elbow: 5}}",
+           ["frame 2", ":left_elbow", ":left_lower_arm"]},
+          {"{0, 95, -10}", "{0, 950, 0}", ["frame 2", "left_arm", "from -360 to 360"]},
+          {"{0, 95, -10}", "\"up\"", ["frame 2", "left_arm", "{forward, out, turn}"]},
+          {"{0.5, %{", "{0.0, %{", ["frame 2", "later than the one before"]},
+          {"{0.5, %{", "{1.0, %{", ["frame 2", "a loop ends where it starts"]},
+          {"{0.5, %{", "{1.5, %{", ["frame 2", "from 0 to 1"]},
+          {"{0.5, %{left_arm: {0, 95, -10}}}", "5", ["frame 2", "{part, joints}"]}
+        ] do
+      source = posed_source()
+      assert source =~ from
+      assert {:error, [diagnostic]} = compile_plugin(String.replace(source, from, to))
+      assert diagnostic.code == :invalid_content_configuration
+
+      for message <- ["Forest.Poses.Spread" | messages],
+          do: assert(diagnostic.message =~ message)
+    end
+
+    frames = for at <- 0..24, do: "{#{at / 25}, %{head: 1}}"
+    many = "defpose Crouch do\n    %{frames: [#{Enum.join(frames, ", ")}]}"
+
+    for {frames, message} <- [
+          {many, "1 to 24 frames"},
+          {"defpose Crouch do\n    %{frames: []}", "1 to 24 frames"},
+          {"defpose Crouch do\n    %{frames: [{0.0, %{}}]}", "at least one joint"}
+        ] do
+      source = String.replace(posed_source(), ~r/defpose Crouch do\n\s*%{.*}/, frames)
+      assert {:error, [%{message: found}]} = compile_plugin(source)
+      assert found =~ "Forest.Poses.Crouch"
+      assert found =~ message
+    end
+  end
+
+  test "a creature can only name poses that exist, by a plain name" do
+    for {to, code} <- [
+          {"glide: Forest.Poses.Missing", :unresolved_content_reference},
+          {"glide: Forest.Models.Dwarf", :content_reference_kind_mismatch},
+          {"glide: 5", :content_reference_kind_mismatch}
+        ] do
+      source = String.replace(posed_source(), "glide: Forest.Poses.Spread", to)
+      assert {:error, [%{code: ^code}]} = compile_plugin(source)
+    end
+  end
+
   defmodule Stray do
     use Wyram.Ability
   end
@@ -610,6 +687,50 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
       end
     end
     """
+  end
+
+  defp posed_source do
+    creature_source()
+    |> String.replace("  catalog Forest.Profiles\n", """
+      catalog Forest.Profiles
+      catalog Forest.Poses
+      catalog Forest.Blocks
+      game Forest.Game
+    """)
+    |> String.replace("abilities: [", """
+    poses: %{glide: Forest.Poses.Spread, land: Forest.Poses.Crouch},
+    abilities: [\
+    """)
+    |> Kernel.<>("""
+    defmodule Forest.Blocks do
+      use Wyram.Plugin.Catalog, kind: :block
+      defblock Moss
+    end
+    defmodule Forest.Poses do
+      use Wyram.Plugin.Catalog, kind: :pose
+      defpose Spread do
+        %{
+          loop: :seconds,
+          length: 1.5,
+          touching: :nothing,
+          look: :body,
+          blend: 0.3,
+          frames: [
+            {0.0, %{root: 90, left_arm: {0, 80}}},
+            {0.5, %{left_arm: {0, 95, -10}}}
+          ]
+        }
+      end
+      defpose Crouch do
+        %{frames: [{0.0, %{left_leg: 60}}]}
+      end
+    end
+    defmodule Forest.Game do
+      use Wyram.Game
+      palette surface: Forest.Blocks.Moss, soil: Forest.Blocks.Moss, rock: Forest.Blocks.Moss
+      player Forest.Characters.Hero
+    end
+    """)
   end
 
   defp compile_plugin!(source, options \\ []) do

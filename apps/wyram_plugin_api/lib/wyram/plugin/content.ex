@@ -1,7 +1,7 @@
 defmodule Wyram.Plugin.Content do
   @moduledoc "Data-only validation of compiled content and its typed reference bindings."
   alias Wyram.Block.Ref
-  alias Wyram.Character.{Definition, Model, Profile}
+  alias Wyram.Character.{Definition, Model, Pose, Profile}
   alias Wyram.Plugin.{Kind, ModuleName}
   alias Wyram.WorldGen.{Biome, Config, Schema, Terrain}
 
@@ -83,6 +83,9 @@ defmodule Wyram.Plugin.Content do
       Schema.complete?(data, Model) and Model.validate(data) == :ok and data.id == id and
         model_fields?(data)
 
+  defp valid_data?(:pose, data, id),
+    do: Schema.complete?(data, Pose) and Pose.validate(data) == :ok and data.id == id
+
   defp valid_data?(:character, data, id),
     do:
       Schema.complete?(data, Definition) and Definition.valid?(data) and
@@ -100,7 +103,7 @@ defmodule Wyram.Plugin.Content do
   defp fields?(value, fields) when is_map(value), do: Enum.sort(Map.keys(value)) == fields
   defp fields?(_value, _fields), do: false
 
-  defp bindings_valid?(kind, _data, references) when kind in [:profile, :model, :shaping],
+  defp bindings_valid?(kind, _data, references) when kind in [:profile, :model, :pose, :shaping],
     do: references == []
 
   defp bindings_valid?(:biome, data, references) do
@@ -110,16 +113,10 @@ defmodule Wyram.Plugin.Content do
   end
 
   defp bindings_valid?(:character, data, references) do
-    case Enum.sort_by(references, & &1.kind) do
-      [%{kind: :model, data: model}, %{kind: :profile, data: profile}] ->
-        data.model == model.id and data.profile == profile
+    {poses, others} = Enum.split_with(references, &(&1.kind == :pose))
 
-      [%{kind: :model, data: model}] ->
-        data.model == model.id and is_nil(data.profile)
-
-      _ ->
-        false
-    end
+    MapSet.new(poses, & &1.id) == MapSet.new(Map.values(data.poses)) and
+      character_valid?(data, Enum.sort_by(others, & &1.kind))
   end
 
   defp bindings_valid?(:worldgen, data, references) do
@@ -130,4 +127,12 @@ defmodule Wyram.Plugin.Content do
       Enum.sort_by(biomes, & &1.id) == Enum.sort_by(data.biomes, & &1.id) and
       (shaping == [] or match?([%{data: value}] when value == data.terrain, shaping))
   end
+
+  defp character_valid?(data, [%{kind: :model, data: model}, %{kind: :profile, data: profile}]),
+    do: data.model == model.id and data.profile == profile
+
+  defp character_valid?(data, [%{kind: :model, data: model}]),
+    do: data.model == model.id and is_nil(data.profile)
+
+  defp character_valid?(_data, _references), do: false
 end

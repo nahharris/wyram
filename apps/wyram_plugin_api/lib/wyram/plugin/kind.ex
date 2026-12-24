@@ -8,6 +8,7 @@ defmodule Wyram.Plugin.Kind do
     shaping: "Shaping",
     profile: "Profiles",
     model: "Models",
+    pose: "Poses",
     character: "Characters",
     worldgen: "WorldGen"
   }
