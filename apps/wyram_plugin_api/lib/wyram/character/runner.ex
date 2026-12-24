@@ -268,9 +268,8 @@ defmodule Wyram.Character.Runner do
 
   # Calls one phase of every ability in the listed order. `accept` checks what an ability returned
   # and gives `{:ok, turn, value}`, `:same` or `:invalid`. It runs under the same protection as the
-  # callback.
-  # One that fails changes nothing. While an action is in progress only its owner gets the phases
-  # that move the creature.
+  # callback. An ability that fails changes nothing. While an action is in progress only its owner
+  # gets the phases that move the creature.
   defp run(creature, turn, phase, value, answers \\ [], accept) do
     only = if phase in [:move, :arrival_queries, :arrive], do: owner(creature.action), else: :all
 

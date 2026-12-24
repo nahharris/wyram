@@ -69,21 +69,24 @@ defmodule Wyram.Character.Query do
     if valid?(query, at), do: read(rest, at, [key | keys], [query | queries]), else: :invalid
   end
 
-  defguardp is_step(value) when is_float(value) and value >= -8 and value <= 8
+  # Terrain only takes floats.
+  defguardp is_near(value, at) when is_float(value) and abs(value - at) <= @reach
+  defguardp is_size(value, max) when is_float(value) and value >= 0.1 and value <= max
+  defguardp is_step(value) when is_float(value) and abs(value) <= 8
 
   # A new kind of question gets a clause here, and its own terrain call and answer in answer/2.
   defp valid?(
-         %__MODULE__{kind: :sweep, args: {{x, y, z} = from, {dx, dy, dz}, radius, height}} = query,
+         %__MODULE__{kind: :sweep, args: {{x, y, z} = from, by, radius, height}} = query,
          {a, b, c}
        )
-       when map_size(query) == 3 and is_float(x) and is_float(y) and is_float(z) and
-              abs(x - a) <= @reach and abs(y - b) <= @reach and abs(z - c) <= @reach and
-              is_step(dx) and is_step(dy) and is_step(dz) and
-              is_float(radius) and radius >= 0.1 and radius <= 2 and
-              is_float(height) and height >= 0.1 and height <= 8,
-       do: Plain.vector?(from)
+       when map_size(query) == 3 and is_near(x, a) and is_near(y, b) and is_near(z, c) and
+              is_size(radius, 2) and is_size(height, 8),
+       do: Plain.vector?(from) and step?(by)
 
   defp valid?(_, _), do: false
+
+  defp step?({x, y, z}), do: is_step(x) and is_step(y) and is_step(z)
+  defp step?(_), do: false
 
   @doc false
   # Answers every query, in order, with one terrain call for all of them.

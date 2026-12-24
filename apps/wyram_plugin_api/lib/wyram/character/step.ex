@@ -136,28 +136,29 @@ defmodule Wyram.Character.Step do
         {{id, creature, input, sweep, contact}, queries, asked}
       end)
 
-    with {:ok, asked} <- answer(asked, collision) do
-      {done, moves} =
-        Enum.reduce(asked, {done, []}, fn {{id, creature, input, sweep, contact}, answers},
-                                          {done, moves} ->
-          case Runner.arrive(creature, input, contact, sweep, answers) do
-            {:keep, creature} ->
-              {[{id, creature, input, sweep, contact} | done], moves}
+    with {:ok, asked} <- answer(asked, collision),
+         {kept, moves} = asked |> Enum.map(&decide(&1, corrections)) |> Enum.split_with(&kept?/1),
+         {:ok, results} <- collision.(Enum.map(moves, &elem(&1, 3))),
+         {:ok, moves} <- arrive(met(moves, results), collision, corrections - 1),
+         do: {:ok, moves ++ kept ++ done}
+  end
 
-            {:redirect, creature, sweep} when corrections > 0 ->
-              {done, [{id, creature, input, sweep} | moves]}
+  # Gives the move with its contact when it is final, and without one when it needs a new sweep.
+  defp decide({{id, creature, input, sweep, contact}, answers}, corrections) do
+    case Runner.arrive(creature, input, contact, sweep, answers) do
+      {:keep, creature} ->
+        {id, creature, input, sweep, contact}
 
-            refused ->
-              {creature, contact} = refused |> elem(1) |> Runner.stay()
-              {[{id, creature, input, sweep, contact} | done], moves}
-          end
-        end)
+      {:redirect, creature, sweep} when corrections > 0 ->
+        {id, creature, input, sweep}
 
-      with {:ok, results} <- collision.(Enum.map(moves, &elem(&1, 3))),
-           {:ok, moves} <- arrive(met(moves, results), collision, corrections - 1),
-           do: {:ok, moves ++ done}
+      refused ->
+        {creature, contact} = refused |> elem(1) |> Runner.stay()
+        {id, creature, input, sweep, contact}
     end
   end
+
+  defp kept?(move), do: tuple_size(move) == 5
 
   defp postures(requests, collision) do
     expanding =

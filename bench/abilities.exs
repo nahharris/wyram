@@ -128,7 +128,7 @@ results =
     result = Task.async(fn -> Abilities.measure(build, samples) end) |> Task.await(:infinity)
 
     IO.puts(
-      String.pad_trailing(name, 36) <>
+      String.pad_trailing(name, 38) <>
         "median #{:erlang.float_to_binary(result.p50_ms, decimals: 2)}  " <>
         "p95 #{:erlang.float_to_binary(result.p95_ms, decimals: 2)}  " <>
         "native calls #{round(result.native_calls_per_step)}"

@@ -58,10 +58,13 @@ defmodule Wyram.Engine.CharacterArrivalTest do
 
         true ->
           scale = :math.sqrt((rope.length * rope.length - fixed) / free)
-          place = for {part, blocked} <- parts, do: if(blocked, do: part, else: part * scale)
-          Turn.redirect(turn, place |> Enum.zip_with(anchor, &(&1 + &2)) |> List.to_tuple())
+          place = Enum.zip_with(parts, anchor, &(shorten(&1, scale) + &2))
+          Turn.redirect(turn, List.to_tuple(place))
       end
     end
+
+    defp shorten({part, true}, _scale), do: part
+    defp shorten({part, false}, scale), do: part * scale
   end
 
   # Always wants to be somewhere else.
