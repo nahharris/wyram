@@ -185,6 +185,7 @@ fn any_generator(carvers: Vec<Carver>) -> Generator {
         settings,
         // Only choosing a biome reads them.
         realms: std::array::from_fn(|_| 0..0),
+        populations: vec![],
     }
 }
 
@@ -193,6 +194,7 @@ fn usual_generator() -> Generator {
         seed: 0,
         settings: Settings::default(),
         realms: std::array::from_fn(|_| 0..0),
+        populations: vec![],
     }
 }
 
