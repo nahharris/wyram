@@ -305,13 +305,14 @@ impl Distant {
         self.renderer.cast(pass, reach, &self.coverage);
     }
 
+    /// Draws what is in sight of the eye.
     pub fn draw(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
-        frustum: &Frustum,
+        sight: (&Frustum, Vec3),
         stats: &mut FrameSample,
     ) {
-        self.renderer.draw(pass, frustum, &self.coverage, stats);
+        self.renderer.draw(pass, sight, &self.coverage, stats);
     }
 
     /// Fog follows the nearest missing terrain and never covers loaded chunks.

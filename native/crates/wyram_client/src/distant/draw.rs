@@ -8,7 +8,7 @@ use super::coverage::Coverage;
 use super::ground::{self, Heights};
 use super::mesh::{Quad, TileMesh};
 use super::place::{SIDE, TileKey, ring};
-use crate::frustum::Frustum;
+use crate::frustum::{Frustum, distance_squared, nearest_first};
 use crate::light;
 use crate::telemetry::FrameSample;
 use crate::world::Vertex;
@@ -346,23 +346,26 @@ impl Renderer {
         }
     }
 
+    /// Draws the tiles in sight, those nearest to the eye first.
     pub fn draw(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
-        frustum: &Frustum,
+        (frustum, eye): (&Frustum, Vec3),
         coverage: &Coverage,
         stats: &mut FrameSample,
     ) {
         let Some((indices, _)) = &self.indices else {
             return;
         };
-        let visible: Vec<_> = self
+        let visible = self
             .tiles
             .iter()
             .filter(|(key, tile)| {
                 coverage.shows(key) && frustum.intersects_box(tile.low, tile.high)
             })
+            .map(|(key, tile)| (distance_squared(eye, tile.low, tile.high), (key, tile)))
             .collect();
+        let visible = nearest_first(visible);
         pass.set_bind_group(0, &self.group, &[]);
         pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
         for (pipeline, liquid) in [(&self.solid, false), (&self.liquid, true)] {

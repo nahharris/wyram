@@ -259,7 +259,7 @@ impl Scene {
             pass.set_bind_group(2, &self.light.group, &[]);
             self.renderer.draw(
                 &mut pass,
-                &Frustum::new(matrix),
+                (&Frustum::new(matrix), eye),
                 &self.coverage,
                 &mut FrameSample::default(),
             );
