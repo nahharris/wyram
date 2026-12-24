@@ -11,7 +11,11 @@ pub struct DoubleTap {
 }
 
 impl DoubleTap {
-    pub fn press(&mut self, now: Instant) {
+    /// Someone who sneaks taps along an edge, and mustn't run off it, so such a press doesn't count.
+    pub fn press(&mut self, now: Instant, sneaking: bool) {
+        if sneaking {
+            return;
+        }
         self.held = self
             .last
             .is_some_and(|last| now.duration_since(last) <= WINDOW);
@@ -37,19 +41,19 @@ mod tests {
         let start = Instant::now();
         let at = |milliseconds| start + Duration::from_millis(milliseconds);
         let mut key = DoubleTap::default();
-        key.press(at(0));
+        key.press(at(0), false);
         assert!(!key.held());
         key.release();
-        key.press(at(200));
+        key.press(at(200), false);
         assert!(key.held());
         key.release();
         assert!(!key.held());
         // Too late after the last press.
-        key.press(at(501));
+        key.press(at(501), false);
         assert!(!key.held());
         // A long walk before the second press is no tap either.
         key.release();
-        key.press(at(2000));
+        key.press(at(2000), false);
         assert!(!key.held());
     }
 }
