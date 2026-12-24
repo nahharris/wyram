@@ -90,6 +90,52 @@ fn moving_and_posture_sized_targets_keep_camera_independent_of_aim() {
 }
 
 #[test]
+fn looking_up_or_down_does_not_turn_the_view_further_sideways() {
+    let world = world(None);
+    let eye = Vec3::splat(8.);
+    let mut camera = Camera::default();
+    camera.cycle();
+    for zoom in 0..=20 {
+        camera.distance = 1. + zoom as f32 * 0.25;
+        // The edit ray tries one point every tenth of a block.
+        for step in 1..=60 {
+            let reach = step as f32 * 0.1;
+            let measure = |pitch: f32| {
+                let aim = Vec3::new(0., pitch.sin(), -pitch.cos());
+                let target = eye + aim * reach;
+                let offset = camera.offset(aim, -1., 1.);
+                let direction = target - (eye + offset);
+                // Also sweep the camera at the ends and middle of the zoom range.
+                if matches!(zoom, 0 | 8 | 20) && matches!(step, 1 | 5 | 30 | 60) {
+                    let v = camera.view_at(eye, aim, target, &world, 0.375, 1.);
+                    assert!(v.show_player);
+                    assert!(v.position.distance(eye) <= 6.001);
+                    assert!(v.direction.dot(direction.normalize()) > 0.99999);
+                }
+                direction.x.abs().atan2(-direction.z).to_degrees()
+            };
+            let level = measure(0.);
+            let mut previous = measure(-1.55);
+            assert!(previous <= level + 0.1);
+            for i in -154..=155 {
+                let pitch = i as f32 * 0.01;
+                let turn = measure(pitch);
+                assert!(
+                    turn <= level + 0.1,
+                    "at {pitch} rad, zoom {}, target {reach}: {turn} vs {level}",
+                    camera.distance
+                );
+                assert!(
+                    (turn - previous).abs() < 1.,
+                    "step from {previous} to {turn}"
+                );
+                previous = turn;
+            }
+        }
+    }
+}
+
+#[test]
 fn steep_pitch_large_bodies_and_negative_chunk_edges_use_safe_fallbacks() {
     let mut c = Camera::default();
     c.cycle();

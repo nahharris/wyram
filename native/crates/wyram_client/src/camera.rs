@@ -24,6 +24,21 @@ pub struct Camera {
 /// Who holds on to an edge has their eyes close above it. A camera there would look along the
 /// ground, or end up in the wall when the player looks away from it.
 const ABOVE_EDGE: f32 = 0.45;
+
+/// Sideways, backward and upward in the horizontal frame of the look.
+/// At steep pitch carry the shoulder around behind the player. The sideways
+/// part shrinks with the horizontal look, so it cannot dominate the heading.
+/// The extra setback and lift together are perpendicular to the aim.
+pub(crate) fn shoulder(horizontal: f32, rise: f32, distance: f32) -> [f32; 3] {
+    // Close in, an arm longer than the zoom distance would reverse a small pitch.
+    let around = (0.75 * distance).min(1.5) * rise;
+    [
+        0.75 * horizontal,
+        around * rise,
+        0.125 + around * horizontal,
+    ]
+}
+
 impl Default for Camera {
     fn default() -> Self {
         Self {
@@ -105,7 +120,10 @@ impl Camera {
         if self.mode != Mode::Third {
             return aim * sign * distance;
         }
-        let shoulder = aim.cross(Vec3::Y).normalize_or_zero() * 0.75 + Vec3::Y * 0.125;
+        let right = aim.cross(Vec3::Y);
+        let [side, behind, lift] = shoulder(right.length(), aim.y, distance);
+        let right = right.normalize_or_zero();
+        let shoulder = right * side + right.cross(Vec3::Y) * behind + Vec3::Y * lift;
         // Keep the whole offset within the bounded collision-query reach, even at steep pitch.
         (aim * sign * distance + shoulder).normalize_or_zero() * distance
     }
