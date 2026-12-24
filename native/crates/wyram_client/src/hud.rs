@@ -57,6 +57,8 @@ const CONTROLS: &[(&str, &str)] = &[
     ("C", "Crawl"),
     ("Q", "Roll"),
     ("V", "Fly"),
+    ("Space in water", "Rise"),
+    ("Shift in water", "Dive"),
     ("Left click", "Break block"),
     ("Right click", "Place block"),
     ("E", "Inventory"),

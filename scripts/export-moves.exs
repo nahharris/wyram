@@ -30,6 +30,10 @@ moves = [
   {"hang-pull-up", wall.(2), hang, [{go, 28}]},
   {"hang-over-2", wall.(2), [{go, 4}], [{%{up | running: true}, 26}]},
   {"hang-over-3", wall.(3), [{go, 4}], [{%{up | running: true}, 34}]},
+  {"scramble", wall.(4), [{go, 4}, {up, 6}], [{up, 16}]},
+  {"scramble-over", wall.(4), [{go, 4}], [{%{up | running: true}, 38}]},
+  {"scramble-hang", wall.(4), [{go, 4}, {up, 20}], [{go, 30}]},
+  {"scramble-too-high", wall.(5), [{go, 4}], [{up, 48}]},
   {"hang-leap", wall.(2), hang ++ [{away, 10}], [{%{away | jump: true}, 20}]},
   {"hang-drop", wall.(2), hang, [{%{look | sneaking: true}, 20}]},
   {"side-start", [ground], [{look, 2}], [{right, 16}]},
@@ -79,7 +83,7 @@ end
 lines =
   Enum.map_join(moves, ",\n", fn {name, boxes, before, shown} ->
     # A run up starts further away, and a long fall high up.
-    from = if String.contains?(name, "over"), do: 0.9, else: 0.5
+    from = if String.contains?(name, ["over", "scramble"]), do: 0.9, else: 0.5
     high = if String.contains?(name, "landing"), do: 11.0, else: 0.0
     world = terrain.(boxes)
 

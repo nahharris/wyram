@@ -16,6 +16,33 @@ defmodule Wyram.LiquidContractsTest do
     end
   end
 
+  test "a liquid says how thick it is and how much it carries" do
+    config = struct(Wyram.Capability.Liquid, thickness: 3.0, buoyancy: 1.2)
+    assert {:ok, %{liquid: liquid}} = Liquid.lower(config, context())
+    assert %{thickness: 3.0, buoyancy: 1.2} = liquid
+
+    descriptor = %{
+      geometry: %{primitive: :cube},
+      collision: %{primitive: :none},
+      material: %{color: {40, 100, 220}, mode: :opaque},
+      liquid: liquid
+    }
+
+    assert Descriptor.valid?(descriptor)
+    refute Descriptor.valid?(put_in(descriptor.liquid.thickness, -1.0))
+
+    # Water is the measure for both.
+    assert {:ok, %{liquid: %{thickness: 1.0, buoyancy: 1.0}}} =
+             Liquid.lower(struct(Wyram.Capability.Liquid), context())
+
+    for {name, wrong} <- [thickness: 0, thickness: 21, buoyancy: -0.1, buoyancy: "light"] do
+      assert {:error, [%Diagnostic{code: :invalid_liquid, message: message}]} =
+               Liquid.validate(struct(Wyram.Capability.Liquid, [{name, wrong}]), context())
+
+      assert message =~ to_string(name)
+    end
+  end
+
   test "noncolliding liquid and blended material are supported end to end" do
     assert {:ok, %{collision: %{primitive: :none}}} =
              Wyram.Plugin.Providers.Collision.lower(

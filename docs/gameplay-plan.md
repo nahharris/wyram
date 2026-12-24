@@ -17,10 +17,10 @@ Walking, Ctrl-running and Space-jumping already exist. Their tuning was hard-cod
 | Sneaking | Implemented; reduced height, slow movement, safe ledges | [#12](https://github.com/nahharris/wyram/issues/12) |
 | Prone crawling | Implemented through shared posture clearance | [#13](https://github.com/nahharris/wyram/issues/13) |
 | Guaranteed one-block jumping | Collision-backed clearance and landing verified across render schedules | [#14](https://github.com/nahharris/wyram/issues/14) |
-| Hanging from edges and going over them, up to three blocks | Implemented; see [Hanging from edges](#hanging-from-edges) | [#15](https://github.com/nahharris/wyram/issues/15) |
+| Hanging from edges and going over them, up to four blocks with a scramble | Implemented; see [Hanging from edges](#hanging-from-edges) and [Scrambling](#scrambling) | [#15](https://github.com/nahharris/wyram/issues/15) |
 | Floor sliding | Implemented with crouched momentum and swept interruption | [#16](https://github.com/nahharris/wyram/issues/16) |
 | Wall sliding | Implemented with fresh deliberate contact and a descent cap | [#17](https://github.com/nahharris/wyram/issues/17) |
-| Swimming and diving | The [view inside liquids](lighting.md#water) follows the camera in every mode. Swimming controls are separate work. | [#18](https://github.com/nahharris/wyram/issues/18), [#110](https://github.com/nahharris/wyram/issues/110) |
+| Swimming and diving | [Implemented](#swimming-and-diving) as an ability, for every liquid. The [view inside liquids](lighting.md#water) follows the camera in every mode. Leaping and climbing out are separate work. | [#18](https://github.com/nahharris/wyram/issues/18), [#110](https://github.com/nahharris/wyram/issues/110) |
 | Four-direction rolling | Implemented as a timed four-direction swept action | [#19](https://github.com/nahharris/wyram/issues/19) |
 | Reusable body, rig and models | Implemented; original role-based rigs and a second character | [#20](https://github.com/nahharris/wyram/issues/20) |
 | Reusable animations | Implemented; original procedural clips retarget by semantic roles | [#21](https://github.com/nahharris/wyram/issues/21) |
@@ -30,7 +30,7 @@ The requested second-person camera is implemented as a front-facing external vie
 
 ## Bodies and abilities
 
-Creatures are made of a body plus abilities ([ADR 0001](adr/0001-creatures-are-bodies-plus-abilities.md)). `Wyram.Ability` is the public contract. Every move is an ability on it: walking with running, jumping, sneaking, crawling, sliding, rolling, wall sliding, hanging from edges and flying. The engine knows none of them by name, and a creature can only do what it has an ability for. `Wyram.Character.Step` gathers the terrain questions of all creatures into one batch, runs the abilities, and resolves all bodies in one more batch. Abilities that need it can then look at where their creature would end up and refuse or correct that; the engine sweeps every correction. An ability listed earlier wins over a later one, and an action's owner wins over everyone.
+Creatures are made of a body plus abilities ([ADR 0001](adr/0001-creatures-are-bodies-plus-abilities.md)). `Wyram.Ability` is the public contract. Every move is an ability on it: walking with running, jumping, sneaking, crawling, sliding, rolling, wall sliding, scrambling, hanging from edges and flying. The engine knows none of them by name, and a creature can only do what it has an ability for. `Wyram.Character.Step` gathers the terrain questions of all creatures into one batch, runs the abilities, and resolves all bodies in one more batch. Abilities that need it can then look at where their creature would end up and refuse or correct that; the engine sweeps every correction. An ability listed earlier wins over a later one, and an action's owner wins over everyone.
 
 ## Shared locomotion policy
 
@@ -74,6 +74,7 @@ Ice has 0.8, so a fifth of the grip is left:
 - Stopping from a run takes nearly 9 blocks. Curves are wide.
 - A slide from a run goes about 40 blocks, five times as far as on stone.
 - Holding on to a wall of ice slows a fall to 10 blocks/second only, where stone gives 2.
+- A wall of ice can't be [scrambled](#scrambling) up.
 
 Jumping and steering in the air stay the same, so a jump is the way to turn or stop quickly. Top speeds don't change either.
 
@@ -110,11 +111,23 @@ Jump at an edge and the character grabs it. That works while moving toward the w
 
 Pulling up takes a new press, so W may stay held from the approach. Holding W and Space goes over the edge in one motion that never stops, and keeps 80% of the speed.
 
-An edge can be 3 blocks above the ground the jump started from. This reach doesn't grow in the air: a leap never lifts the feet above the edge it left, and the next edge counts from the same ground. So two facing walls without edges are no way up.
+A jump alone brings the hands to an edge 3 blocks up, and a [scramble](#scrambling) to one 4 blocks up. The reach is measured from the ground the jump started from, and doesn't grow in the air: a leap never lifts the feet above the edge it left, and the next edge counts from the same ground. So two facing walls without edges are no way up.
 
 Moving along an edge stops at its end, at a corner, and where something is in the way of the body. The hands only need one block, so a wall one block thick or a single column will do. A roof right on top of a wall leaves no edge. Under a roof one block higher, a character that is too tall to crouch there still hangs, and can look for a better place. If the block under one hand is removed, the character shifts to the other one, and without any block it falls. Opening a menu keeps the hold. Terrain that isn't loaded ends it.
 
 The body faces the wall and the head follows the look. The eyes are a little above the edge, so the player sees what is on top. The hang is one ability, `Wyram.Ability.Hang`, and its poses are data of the Wyram plugin.
+
+### Scrambling
+
+Hold W toward a wall and Space, and a few quick kicks carry the character on when its jump gets slow. The hands reach an edge 4 blocks up that way. With both keys held it goes over that edge in one motion, as it does over lower ones. It needs no timing: jumping next to the wall works, and so does jumping up to about 2 blocks away from it while walking and nearly 4 while running.
+
+An edge that the jump reaches is grabbed directly, without kicks. Letting go of W or Space ends the scramble. So do an edge, a ceiling and Left Shift. The kicks last 0.3 seconds, and only standing on the ground brings them back.
+
+Five blocks are always out of reach. The kicks end when the hands are 4 blocks above the ground the jump started from, and that ground counts until the character stands on another one. A run-up, more presses in the air, a leap from a hang or a second wall don't change that. There is no wall jump and no stamina.
+
+The kicks need grip. On a [slippery wall](#slippery-surfaces) they are weaker, so the scramble is shorter: at a slipperiness of 0.4 it rises about 0.9 blocks above the jump instead of 1.3. On Ice the feet slip and the character doesn't get higher than its jump.
+
+The scramble is its own ability, `Wyram.Ability.Scramble`, so a creature can hang without scrambling, like the companion. It only goes up and ends at an edge. The hang then grabs that edge as it does after a jump.
 
 ### Floor sliding
 
@@ -129,6 +142,26 @@ Letting go of running or Shift, jumping, crawling, wall contact, or unavailable 
 
 While descending, hold Shift and push a movement direction into a wall to cap fall speed (default 2 blocks/second, and faster on a [slippery wall](#slippery-surfaces)). Every fixed step needs a new push into the wall; prior contact cannot keep the character attached to a removed wall. Steering away, releasing Shift, requesting another action, lost contact, landing and unavailable terrain end the state. Ascending contact does not activate it. Space does not introduce a wall jump. Presentation follows the approved action.
 
+
+### Swimming and diving
+
+A liquid works on every body in it: it takes speed gradually, and it carries weight. `Wyram.Ability.Swim` adds the strokes. [plugins.md](plugins.md#bodies-in-liquids) lists the settings of liquids and bodies.
+
+**Where it starts.** Water one block deep is for walking, about a quarter slower than on land. A dwarf starts to swim where the water is deeper than 1.07 blocks and stands again where it is less deep than 1.01, so it never changes back and forth at the border.
+
+**At the surface** the keys work as in walking, whatever the player looks at. The eyes stay above the water. A dwarf that rests treads water and bobs a little. Holding Space lifts it higher, onto ground one block below the surface.
+
+**Diving** starts with Shift, or by swimming while looking down by more than 35 degrees. The dwarf then swims where the player looks. Space goes up and Shift goes down. It comes back to the surface as soon as it gets there, unless it still swims down.
+
+**Speed.** A dwarf swims at 3.5 blocks/second, and at 5.5 while it runs. The companion does 2.8 and 4.4. Lava allows a third of that. The body speeds up and glides out over about a quarter of a second each, and speed from before fades the same way: a fall from the board of the playground, 7 blocks up, ends with the feet nearly 5 blocks below the surface.
+
+**Without input** a dwarf below the surface floats up at half a block per second.
+
+**Narrow places.** A diving dwarf lies flat in the prone body, which fits through a gap of one block. It stays flat, also at rest, until there is room to stand up at the surface. The eyes stay inside that body. A tunnel that is only half full is for crawling.
+
+**With other moves.** Swimming comes after flying, rolling, wall sliding and hanging in the list, and before jumping and crouching. Rolls, slides, crouching and crawling work as on land where the water is shallow. Losing the focus of the window lets go of all keys, and the dwarf floats up and treads water.
+
+The eye moves more gently from one height to the other in water than on land, because the body changes from standing to lying there.
 
 ### Four-direction rolling
 

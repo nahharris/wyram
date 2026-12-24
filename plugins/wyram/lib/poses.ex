@@ -2,6 +2,76 @@ defmodule Wyram.Poses do
   @moduledoc false
   use Wyram.Plugin.Catalog, kind: :pose
 
+  # Each foot kicks once in 0.2 seconds: the sole lands high on the wall, pushes down, and swings back
+  # up behind the other one. The palms go up the wall in turn. The body leans back a little, so
+  # that the short legs reach the wall. The angles fit a body that touches it with its chest.
+  defpose Scramble do
+    %{
+      loop: :seconds,
+      length: 0.2,
+      touching: :nothing,
+      blend: 0.06,
+      frames: [
+        {0.0,
+         %{
+           root: {-8, -3},
+           left_leg: {87, 4},
+           left_lower_leg: -112,
+           left_foot: 62,
+           left_arm: {52, 4},
+           left_lower_arm: 110,
+           right_arm: {137, 4},
+           right_lower_arm: 0
+         }},
+        {0.15,
+         %{
+           left_leg: {57, 4},
+           left_lower_leg: -78,
+           left_foot: 46,
+           right_leg: {52, 4},
+           right_lower_leg: -130,
+           right_foot: 50
+         }},
+        {0.25,
+         %{
+           left_arm: {80, 4},
+           left_lower_arm: 95,
+           right_arm: {88, 4},
+           right_lower_arm: 76
+         }},
+        {0.35, %{left_leg: {27, 4}, left_lower_leg: -27, left_foot: 22}},
+        {0.5,
+         %{
+           root: {-8, 3},
+           right_leg: {87, 4},
+           right_lower_leg: -112,
+           right_foot: 62,
+           left_arm: {137, 4},
+           left_lower_arm: 0,
+           right_arm: {52, 4},
+           right_lower_arm: 110
+         }},
+        {0.65,
+         %{
+           right_leg: {57, 4},
+           right_lower_leg: -78,
+           right_foot: 46,
+           left_leg: {52, 4},
+           left_lower_leg: -130,
+           left_foot: 50
+         }},
+        {0.75,
+         %{
+           right_arm: {80, 4},
+           right_lower_arm: 95,
+           left_arm: {88, 4},
+           left_lower_arm: 76
+         }},
+        {0.85, %{right_leg: {27, 4}, right_lower_leg: -27, right_foot: 22}}
+      ]
+    }
+  end
+
   # A dwarf hangs with the edge 1.07 blocks above its feet. The angles of the arms put both hands on
   # that edge and fit only this body. docs/testing.md says how to look at them at real blocks.
 

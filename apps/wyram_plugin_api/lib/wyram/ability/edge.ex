@@ -7,7 +7,7 @@ defmodule Wyram.Ability.Edge do
   the wall begins in that direction, and `top` how high the edge is, once that is known. Two small
   bodies in place of the hands feel for it, so the creature's own body has to fit only where it goes.
   """
-  alias Wyram.Character.{Contact, Query, Turn}
+  alias Wyram.Character.{Contact, Query, Touch, Turn}
 
   @enforce_keys [:into, :face, :top]
   defstruct [:into, :face, :top]
@@ -17,6 +17,8 @@ defmodule Wyram.Ability.Edge do
 
   # How close a wall has to be before the hands reach for it.
   @near 0.25
+  # How close a wall has to be for the feet to kick it.
+  @against 0.05
   # The half width and the height of a hand, and how far behind the face it feels.
   @hand 0.1
   @behind 0.11
@@ -54,6 +56,48 @@ defmodule Wyram.Ability.Edge do
   @spec place(t(), {number(), number()}, number()) :: vector()
   def place(%{into: {dx, dz}}, {far, side}, y),
     do: {far * dx - side * dz, y, far * dz + side * dx}
+
+  @doc """
+  The height from which a creature's reach counts: the ground it was on last. `before` is what this
+  gave in the step before, or nil. Keep it in the ability's own state and ask in every step.
+
+  Abilities that climb share this rule, so they agree without knowing each other. Something else, such
+  as a flight, can carry a creature higher than its reach. Then the height follows it.
+  """
+  @spec ground(Turn.t(), number() | nil, number()) :: number()
+  def ground(%{creature: %{position: {_, y, _}, grounded: true}}, _before, _reach), do: y
+
+  def ground(%{creature: %{position: {_, y, _}}}, before, reach),
+    do: max(before || y, y - reach)
+
+  @doc """
+  Questions about the wall that the creature leans on in this direction, and whether it has an edge up
+  to `height` blocks above the feet.
+  """
+  @spec lean(Turn.t(), {float(), float()}, number()) :: %{atom() => Query.t()}
+  def lean(%{creature: %{position: {_, y, _}}} = turn, into, height) do
+    {edge, _} = wall(turn, into)
+    height = min(height, @reach)
+    hands = feel(turn, edge, side(edge, turn), {y + height, height})
+
+    hands
+    |> Map.take([:left, :right])
+    |> Map.put(:wall, Query.sweep(turn, place(edge, {@against, 0.0}, 0.0)))
+  end
+
+  @doc """
+  The wall that the answers to `lean/3` show, with the `Wyram.Character.Touch` of its blocks, or nil.
+  Its `top` is nil when it has no edge up to that height.
+  """
+  @spec leaned(Turn.t(), {float(), float()}) :: {t(), Touch.t()} | nil
+  def leaned(%{answers: %{wall: %{unavailable: false} = wall} = answers} = turn, into) do
+    if wall.blocked != {false, false, false} do
+      {edge, _} = wall(turn, into)
+      {%{edge | top: top(answers)}, Contact.wall(wall)}
+    end
+  end
+
+  def leaned(_turn, _into), do: nil
 
   @doc """
   Questions about an edge in this direction, up to `arms` blocks above the feet, at which the creature

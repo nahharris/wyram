@@ -34,6 +34,13 @@ fn approved_states_select_clips_and_unknown_modes_fall_back() {
     assert_eq!(Clip::select(&s), Clip::Fall);
     s.action = Some(serde_json::from_value(json!({"kind":"wall_slide","phase":"active"})).unwrap());
     assert_eq!(Clip::select(&s), Clip::WallSlide);
+    // A swimmer without poses of its own crawls through the water, or walks in it.
+    s.action = Some(serde_json::from_value(json!({"kind":"swim","phase":"dive"})).unwrap());
+    assert_eq!(Clip::select(&s), Clip::Crawl);
+    s.posture = "stand".into();
+    assert_eq!(Clip::select(&s), Clip::Walk);
+    s.velocity = [0.; 3];
+    assert_eq!(Clip::select(&s), Clip::Idle);
     s.action = None;
     s.grounded = true;
     s.posture = "stand".into();
