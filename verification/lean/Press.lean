@@ -28,22 +28,21 @@ theorem gt_integers (a b : Int) : Erlang.erlang.«>/2» (.integer a) (.integer b
   rw [Erlang.erlang.«>/2_integers»]
   rfl
 
-/-- Letting go of the controls forgets the hold and the presses so far. -/
-theorem released {input before : Term} {jump : Bool} {request : Int}
+/-- Letting go of the controls does not spend a pending press. -/
+theorem released {input : Term} {held jump : Bool} {request count : Int}
     (hi : Input input true jump request) :
-    Elixir.Wyram.Character.Input.«press/2» input before = .ok (.tuple ⟨[input, seen false request]⟩) := by
-  obtain ⟨hs, hc, -, hr⟩ := hi
+    Elixir.Wyram.Character.Input.«press/2» input (seen held count) =
+      .ok (.tuple ⟨[input, seen false count]⟩) := by
+  obtain ⟨hs, hc, -, -⟩ := hi
   have two := hs.cons hc
-  unfold Has at hr
-  simp only [Elixir.Wyram.Character.Input.«press/2», two, hr, ite_true, Except.pure_eq_ok, Except.ok_bind]
-  rfl
+  simp [Elixir.Wyram.Character.Input.«press/2», two, seen]
 
 /-- A press that no step saw makes a new jump, unless Space was still seen held. Then this step sees it
 released, so that the next one sees the press. -/
 theorem pressed {input : Term} {held jump : Bool} {request count : Int}
     (hi : Input input false jump request) (new : count < request) :
     ∃ next, Elixir.Wyram.Character.Input.«press/2» input (seen held count) =
-        .ok (.tuple ⟨[next, if held then seen false count else seen true request]⟩) ∧
+        .ok (.tuple ⟨[next, if held then seen false count else seen true (count + 1)]⟩) ∧
       Has next "jump" (flag (!held)) := by
   obtain ⟨hs, hc, hj, hr⟩ := hi
   have two := hs.cons hc
@@ -53,16 +52,20 @@ theorem pressed {input : Term} {held jump : Bool} {request count : Int}
   cases held <;>
     simp_all [Elixir.Wyram.Character.Input.«press/2», seen, flag]
 
-/-- Without a new press the step sees whether Space is held now. -/
+/-- Without a new press only an uninterrupted hold can keep jump true. -/
 theorem unchanged {input : Term} {held jump : Bool} {request count : Int}
     (hi : Input input false jump request) (old : request ≤ count) :
-    Elixir.Wyram.Character.Input.«press/2» input (seen held count) =
-      .ok (.tuple ⟨[input, seen jump count]⟩) := by
+    ∃ next, Elixir.Wyram.Character.Input.«press/2» input (seen held count) =
+        .ok (.tuple ⟨[next, seen (held && jump) count]⟩) ∧
+      Has next "jump" (flag (held && jump)) := by
   obtain ⟨hs, hc, hj, hr⟩ := hi
   have two := hs.cons hc
   have three := hs.cons hr
   have no : ¬ count < request := by omega
+  obtain ⟨next, put, has, map⟩ := hj.update (flag (held && jump))
+  refine ⟨next, ?_, has⟩
   unfold Has at hs hj
-  simp_all [Elixir.Wyram.Character.Input.«press/2», seen, flag]
+  cases held <;> cases jump <;>
+    simp_all [Elixir.Wyram.Character.Input.«press/2», seen, flag]
 
 end Press

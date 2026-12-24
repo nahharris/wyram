@@ -20,10 +20,10 @@ VARIABLES
     held, request,
     \* Observers. used is the packet of the last step. heardJumps and
     \* heardSwitches are the presses in accepted packets since the teleport.
-    \* switched counts what Fly or Hook took for a new press. credit is how often
-    \* Jump may still see a new press: once for every press, and once more when
-    \* Space stays down while the controls are let go or during a teleport.
-    \* waiting is the steps since a press that Jump has not seen yet, or -1 without
+    \* switched counts what Fly or Hook took for a new press. credit is the
+    \* number of distinct new presses this client has reported minus the
+    \* rising edges that an ability has observed.
+    \* waiting counts active steps with a press still pending, or -1 without
     \* one, or -2 until a new client has started, which takes longer than a step.
     used, heardJumps, heardSwitches, switched, credit, waiting
 
@@ -108,12 +108,12 @@ Receive(packet) ==
 
 \* Input.press/2
 Press(in) ==
-    IF in.cancel THEN [jump |-> FALSE, held |-> FALSE, count |-> in.jumps]
+    IF in.cancel THEN [jump |-> FALSE, held |-> FALSE, count |-> seen.count]
     ELSE IF in.jumps > seen.count
     THEN IF seen.held
          THEN [jump |-> FALSE, held |-> FALSE, count |-> seen.count]
-         ELSE [jump |-> TRUE, held |-> TRUE, count |-> in.jumps]
-    ELSE [jump |-> in.down, held |-> in.down, count |-> seen.count]
+         ELSE [jump |-> TRUE, held |-> TRUE, count |-> seen.count + 1]
+    ELSE [jump |-> seen.held /\ in.down, held |-> seen.held /\ in.down, count |-> seen.count]
 
 \* The controls are also let go when no packet came for a while.
 Step(stale) ==
@@ -123,11 +123,10 @@ Step(stale) ==
         new == out.jump /\ ~held
     IN  /\ seen' = [held |-> out.held, count |-> out.count]
         /\ held' = out.jump
-        /\ credit' = credit + (IF held /\ in.cancel /\ input.client # 0
-                                 THEN 1 ELSE 0)
-                             - (IF new THEN 1 ELSE 0)
-        /\ waiting' = IF waiting < 0 \/ new \/ in.cancel THEN -1
-                      ELSE waiting + 1
+        /\ credit' = credit - (IF new THEN 1 ELSE 0)
+        /\ waiting' = IF credit' = 0 THEN -1
+                      ELSE IF new THEN 0
+                      ELSE IF in.cancel THEN waiting ELSE waiting + 1
         /\ switched' = switched + Max(0, in.switches - request)
         /\ request' = Max(request, in.switches)
         /\ used' = input
@@ -154,7 +153,7 @@ Teleport ==
 SeeTeleport ==
     /\ client.epoch < epoch
     /\ client' = [client EXCEPT !.epoch = epoch, !.jumps = {}, !.switches = {}]
-    /\ credit' = credit + (IF client.down THEN 1 ELSE 0)
+    /\ UNCHANGED credit
     /\ UNCHANGED <<sent, epoch, input, seen, earlier, held, request, used,
                    heardJumps, heardSwitches, switched, waiting>>
 
@@ -168,8 +167,9 @@ Reconnect ==
     /\ earlier' = input.switches
     /\ seen' = [held |-> FALSE, count |-> 0]
     /\ waiting' = -2
+    /\ credit' = 0
     /\ UNCHANGED <<epoch, held, request, used, heardJumps, heardSwitches,
-                   switched, credit>>
+                   switched>>
 
 Next ==
     \/ PressSpace \/ ReleaseSpace \/ PressSwitch
@@ -192,10 +192,9 @@ SwitchesOnce ==
     /\ switched <= Cardinality(heardSwitches)
     /\ used = input /\ input.client # 0 => switched = Cardinality(heardSwitches)
 
-\* Jump never sees more new presses than there were, apart from a Space that
-\* stays down while the controls are let go.
-JumpsOnce == credit >= 0
+\* Every rising edge spends a real press. No count is silently consumed.
+JumpsOnce == credit >= 0 /\ credit + seen.count = input.jumps
 
-\* It sees a press at the latest in the second step after the packet.
+\* While presses wait, the next one appears within two steps with controls.
 JumpsSoon == waiting < 2
 =============================================================================

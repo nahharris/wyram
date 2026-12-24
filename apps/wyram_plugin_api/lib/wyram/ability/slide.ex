@@ -50,7 +50,7 @@ defmodule Wyram.Ability.Slide do
   defp enter(turn, _speed), do: %{turn | state: nil}
 
   defp held?(input),
-    do: input.running and input.sneaking and not input.jump and not input.crawling
+    do: input.running and input.sneaking and not input.jump_held and not input.crawling
 
   defp speed({x, _, z}), do: :math.sqrt(x * x + z * z)
 

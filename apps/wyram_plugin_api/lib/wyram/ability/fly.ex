@@ -66,7 +66,7 @@ defmodule Wyram.Ability.Fly do
   end
 
   defp direction(%{yaw: yaw, forward: forward, right: right} = input) do
-    up = if(input.jump, do: 1.0, else: 0.0) - if(input.sneaking, do: 1.0, else: 0.0)
+    up = if(input.jump_held, do: 1.0, else: 0.0) - if(input.sneaking, do: 1.0, else: 0.0)
 
     {:math.sin(yaw) * forward + :math.cos(yaw) * right, up,
      -:math.cos(yaw) * forward + :math.sin(yaw) * right}

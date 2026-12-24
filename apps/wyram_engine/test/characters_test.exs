@@ -190,20 +190,24 @@ defmodule Wyram.Engine.CharactersTest do
     assert snapshot.input_sequence == 0
   end
 
+  defmodule CountJumps do
+    use Wyram.Ability, state: %{held: false, count: 0}
+
+    @impl true
+    def update(%{input: input, state: state} = turn) do
+      count = if input.jump and not state.held, do: state.count + 1, else: state.count
+      Turn.show(%{turn | state: %{held: input.jump, count: count}}, :presses, count: count)
+    end
+  end
+
   describe "a press of the jump key" do
     setup do
-      floor = fn queries ->
-        {:ok,
-         Enum.map(queries, fn {{x, y, z}, {dx, dy, dz}, _, _} ->
-           {{x + dx, max(0.0, y + dy), z + dz}, {false, y + dy < 0, false}, false,
-            {nil, nil, nil}}
-         end)}
-      end
+      floor = Wyram.TestTerrain.build(fn {_, y, _} -> if y < 0, do: :stone end)
 
       jumper = %Definition{
         position: {0.5, 0.0, 0.5},
         body: %Body{},
-        abilities: [%Fly{}, %Jump{}, %Walk{}]
+        abilities: [%Fly{}, %Jump{}, %Walk{}, %CountJumps{}]
       }
 
       pid =
@@ -241,6 +245,20 @@ defmodule Wyram.Engine.CharactersTest do
       assert Enum.take(heights, -10) == List.duplicate(0.0, 10)
     end
 
+    test "a plugin sees each press in a pause once, even in one packet", %{
+      pid: pid,
+      send: send,
+      step: step
+    } do
+      send.(2, true, 1)
+      assert [%{data: %{count: 1}}] = step.().shown
+      :sys.replace_state(pid, &%{&1 | received_at: System.monotonic_time(:millisecond) - 300})
+      assert [%{data: %{count: 1}}] = step.().shown
+      send.(3, true, 3)
+      counts = for _ <- 1..5, do: hd(step.().shown).data.count
+      assert counts == [2, 2, 3, 3, 3]
+    end
+
     test "counts again when the release got lost between two steps", %{send: send, step: step} do
       send.(2, true, 1)
       steps = for _ <- 1..60, do: step.()
@@ -250,7 +268,50 @@ defmodule Wyram.Engine.CharactersTest do
       assert Enum.any?(1..2, fn _ -> not step.().grounded end)
     end
 
-    test "is forgotten with the controls", %{send: send, step: step} = context do
+    test "held through a pause, menu or teleport never jumps twice", %{
+      pid: pid,
+      send: send,
+      step: step
+    } do
+      send.(2, true, 1)
+      assert Enum.max(for _ <- 1..60, do: Enum.at(step.().feet, 1)) > 1.5
+
+      :sys.replace_state(pid, &%{&1 | received_at: System.monotonic_time(:millisecond) - 300})
+      assert step.().grounded
+      send.(3, true, 1)
+      assert Enum.all?(1..5, fn _ -> step.().grounded end)
+
+      Characters.input(
+        Map.merge(intent(4, 0), %{"cancel_actions" => true, "jump_request" => 1}),
+        pid
+      )
+
+      assert step.().grounded
+      send.(5, true, 1)
+      assert Enum.all?(1..5, fn _ -> step.().grounded end)
+
+      assert :ok = Characters.teleport(0.5, 1.62, 0.5, 0.0, 0.0, pid)
+      assert step.().grounded
+      Characters.input(Map.merge(intent(6, 1), %{"jump" => true, "jump_request" => 0}), pid)
+      assert Enum.all?(1..5, fn _ -> step.().grounded end)
+      Characters.input(Map.merge(intent(7, 1), %{"jump" => true, "jump_request" => 1}), pid)
+      refute step.().grounded
+    end
+
+    test "resumes rising in flight even when the count is still zero", %{pid: pid, step: step} do
+      assert :ok = Characters.teleport(0.5, 8.0, 0.5, 0.0, 0.0, pid)
+      fly = Map.merge(intent(2, 1), %{"jump" => true, "jump_request" => 0, "flight_request" => 1})
+      Characters.input(fly, pid)
+      assert %{mode: :fly, velocity: [_, up, _]} = step.()
+      assert up > 0
+      :sys.replace_state(pid, &%{&1 | received_at: System.monotonic_time(:millisecond) - 300})
+      assert step.().velocity == [0.0, 0.0, 0.0]
+      Characters.input(%{fly | "sequence" => 3}, pid)
+      assert Enum.at(step.().velocity, 1) > 0
+    end
+
+    test "waits through a menu if the release packet carries the first news of it",
+         %{send: send, step: step} = context do
       Characters.input(
         Map.merge(intent(2, 0), %{"jump_request" => 1, "cancel_actions" => true}),
         context.pid
@@ -258,7 +319,8 @@ defmodule Wyram.Engine.CharactersTest do
 
       assert step.().grounded
       send.(3, false, 1)
-      assert Enum.all?(1..5, fn _ -> step.().grounded end)
+      refute step.().grounded
+      assert Enum.all?(Enum.drop(for(_ <- 1..60, do: step.()), 40), & &1.grounded)
 
       for bad <- [-1, 1.5, "1"], do: send.(4, false, bad)
       assert step.().input_sequence == 3

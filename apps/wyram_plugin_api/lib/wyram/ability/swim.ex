@@ -219,7 +219,7 @@ defmodule Wyram.Ability.Swim do
 
   # Only a creature that floats stays at the surface without swimming.
   defp held_up?(%{input: input} = turn),
-    do: lift(turn) > 1.0 + @same or input.jump or input.forward != 0 or input.right != 0
+    do: lift(turn) > 1.0 + @same or input.jump_held or input.forward != 0 or input.right != 0
 
   # What the liquid carries of a creature that is all under.
   defp lift(%{contact: %{immersion: immersion}, creature: %{body: body}} = turn),
@@ -334,7 +334,7 @@ defmodule Wyram.Ability.Swim do
   defp float({x, y, z}, %{state: state, settings: settings} = turn) do
     rest = max(0.0, 1 - :math.sqrt(x * x + z * z) / @calm)
     wave = settings.bob * rest * :math.sin(2 * :math.pi() * state.time / @wave)
-    kick = if turn.input.jump, do: @kick, else: 0.0
+    kick = if turn.input.jump_held, do: @kick, else: 0.0
     line = height(turn) * (settings.waterline - kick) + wave
     pull = @spring * @spring * (state.depth - line)
     pull = pull |> min(@pull) |> max(-turn.creature.body.gravity)
@@ -346,7 +346,7 @@ defmodule Wyram.Ability.Swim do
 
   defp direction(input, _phase) do
     {x, y, z} = aim(input)
-    up = if(input.jump, do: 1.0, else: 0.0) - if(input.sneaking, do: 1.0, else: 0.0)
+    up = if(input.jump_held, do: 1.0, else: 0.0) - if(input.sneaking, do: 1.0, else: 0.0)
     shorten({x, y + up, z})
   end
 

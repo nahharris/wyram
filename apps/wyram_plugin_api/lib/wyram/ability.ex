@@ -14,7 +14,7 @@ defmodule Wyram.Ability do
         def move(turn) do
           {x, y, z} = turn.motion.velocity
 
-          if turn.input.jump and not turn.creature.grounded,
+          if turn.input.jump_held and not turn.creature.grounded,
             do: Turn.move(turn, velocity: {x, max(y, -turn.settings.fall_speed), z}, gravity: 0.0),
             else: turn
         end

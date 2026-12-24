@@ -205,7 +205,7 @@ defmodule Wyram.Ability.Hang do
   defp afloat?(turn), do: Edge.afloat?(turn, turn.state.afloat)
 
   # Jump alone reaches for the edge the creature looks at.
-  defp ahead(%{jump: true} = input), do: Edge.toward(%{input | forward: 1.0, right: 0.0})
+  defp ahead(%{jump_held: true} = input), do: Edge.toward(%{input | forward: 1.0, right: 0.0})
   defp ahead(_), do: nil
 
   defp arms(%{creature: creature, settings: settings}),
@@ -214,7 +214,7 @@ defmodule Wyram.Ability.Hang do
   # A kick with the legs lifts a creature from a liquid to a bank, and a jump to a higher one. It
   # looks for both in turn, because something can be in the way above the lower one.
   defp grasp(%{settings: settings, state: %{high: high}} = turn) do
-    bank = if turn.input.jump and high, do: settings.high_bank, else: settings.bank
+    bank = if turn.input.jump_held and high, do: settings.high_bank, else: settings.bank
 
     if afloat?(turn),
       do: max(arms(turn), turn.contact.immersion.depth + bank),
@@ -328,7 +328,7 @@ defmodule Wyram.Ability.Hang do
 
   # Moving into the wall with jump held. Out of a liquid it goes without jump.
   defp flows?(%{state: %{edge: edge, wet: wet}, input: input} = turn),
-    do: (input.jump or wet) and not away?(turn) and Edge.toward(input) == edge.into
+    do: (input.jump_held or wet) and not away?(turn) and Edge.toward(input) == edge.into
 
   defp jumps?(turn), do: turn.input.jump and not turn.state.jump
   defp pressed?(turn), do: jumps?(turn) or (turn.input.forward > 0 and not turn.state.forward)

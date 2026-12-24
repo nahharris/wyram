@@ -1879,6 +1879,13 @@ mod tests {
         assert_eq!(counted(&mut game), [1, 1, 1]);
         game.accept_characters(vec![snapshot(1, 1)]);
         assert_eq!(counted(&mut game), [0, 0, 0]);
+        // Key repeat restores the hold, even though this epoch has seen no press.
+        game.press_key(KeyCode::Space, true);
+        assert_eq!(game.sent()["jump"], true);
+        assert_eq!(counted(&mut game), [0, 0, 0]);
+        game.release_key(KeyCode::Space);
+        game.press_key(KeyCode::Space, false);
+        assert_eq!(counted(&mut game), [1, 0, 0]);
     }
     #[test]
     fn a_hint_shows_where_a_hook_would_hold() {

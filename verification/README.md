@@ -201,9 +201,11 @@ its packets. Packets arrive in any order, more than once or never, while steps,
 teleports and new clients come at any time. An observer counts the presses in
 the packets that arrived. Every step sees a packet of the current epoch, and
 never an older one than before. Flying and the hook count each press once. A
-press of jump is seen within two steps and never twice, with one known
-exception: Space that stays down while the controls are let go, or during a
-teleport, counts once more. The model takes for granted that a new client
+jump press gives exactly one rising edge. While presses wait, the next one
+appears within two steps with controls. A menu or a timeout releases the
+controls without spending a press. A hold can resume even with a zero count
+after a teleport. It gives no rising edge. Teleport and reconnect discard
+pending jump presses. The model takes for granted that a new client
 needs longer than a step to start, and that the packets of a lost client don't
 arrive after the new one has connected. Presses between a teleport and the
 moment the client sees it are not counted. `Input.press/2` is proved to do

@@ -21,7 +21,7 @@ defmodule TestCreature.Cling do
   @impl true
   def update(turn) do
     cond do
-      not turn.input.jump or not ceiling?(turn.answers.ceiling) -> Turn.stop(turn)
+      not turn.input.jump_held or not ceiling?(turn.answers.ceiling) -> Turn.stop(turn)
       Turn.acting?(turn) or turn.creature.grounded -> turn
       true -> Turn.start(turn, :cling)
     end

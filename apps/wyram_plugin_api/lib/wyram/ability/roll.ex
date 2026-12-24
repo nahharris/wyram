@@ -38,7 +38,7 @@ defmodule Wyram.Ability.Roll do
   defp cooldown(turn), do: max(0.0, turn.state.cooldown - turn.dt)
 
   defp interrupted?(input),
-    do: input.cancel_actions or input.jump or input.crawling
+    do: input.cancel_actions or input.jump_held or input.crawling
 
   defp ready?(%{action: action, state: state}), do: action == nil and state.cooldown <= 0
 

@@ -38,7 +38,7 @@ defmodule Wyram.Character.Runner do
     # Letting go of the controls ends every action.
     if input.cancel_actions,
       do: {%{creature | action: nil}, Input.release(input)},
-      else: {creature, input}
+      else: {creature, %{input | jump_held: input.jump_held or input.jump}}
   end
 
   defp recover(creature) do

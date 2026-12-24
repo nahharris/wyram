@@ -34,7 +34,7 @@ defmodule Wyram.Ability.Jump do
     pressed = input.jump and not state.held
     launch = launch?(turn, pressed) and creature.body.gravity > 0
     from = if rising?(turn), do: state.from
-    cut = from != nil and (state.cut or not input.jump)
+    cut = from != nil and (state.cut or not input.jump_held)
     late = if creature.grounded, do: state.late, else: max(0.0, state.late - turn.dt)
     state = %{state | held: input.jump, launch: launch, from: from, cut: cut, late: late}
     %{turn | state: %{state | early: if(launch, do: 0.0, else: early(turn, pressed))}}
@@ -64,7 +64,7 @@ defmodule Wyram.Ability.Jump do
     {_, y, _} = creature.position
     speed = :math.sqrt(2 * creature.body.gravity * turn.settings.height)
 
-    Turn.move(%{turn | state: %{state | from: y, cut: not turn.input.jump, late: 0.0}},
+    Turn.move(%{turn | state: %{state | from: y, cut: not turn.input.jump_held, late: 0.0}},
       velocity: {x, speed, z},
       cue: {:takeoff, @takeoff}
     )

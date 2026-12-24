@@ -2,9 +2,9 @@ defmodule Wyram.Character.Input do
   @moduledoc """
   Validated, sequenced character intent. Client positions and speeds are never inputs.
 
-  `jump` and the other controls say what is held down now. `jump_request`, `flight_request` and
-  `hook_request` count key presses, so that a press between two packets or steps isn't lost. An ability only needs `jump`:
-  the owner of the creature makes sure that it sees every press there for at least one step. Each new
+  A change of `jump` from false to true is one press, even for taps between packets.
+  For continuous movement use `jump_held`. It resumes after a menu, a pause in packets
+  or a teleport without another press. Only the owner needs `jump_request`. Each new
   `flight_request` switches flight on or off. Each new `hook_request` shoots the grappling hook or lets
   it go, and `hook` says whether that key is still held.
   """
@@ -16,6 +16,7 @@ defmodule Wyram.Character.Input do
             pitch: 0.0,
             running: false,
             jump: false,
+            jump_held: false,
             jump_request: 0,
             flight_request: 0,
             hook_request: 0,
@@ -34,6 +35,7 @@ defmodule Wyram.Character.Input do
           pitch: number(),
           running: boolean(),
           jump: boolean(),
+          jump_held: boolean(),
           jump_request: non_neg_integer(),
           flight_request: non_neg_integer(),
           hook_request: non_neg_integer(),
@@ -70,18 +72,23 @@ defmodule Wyram.Character.Input do
   `seen` is what this function returned for the step before, or `unseen/0` at first.
   """
   @spec press(t(), seen()) :: {t(), seen()}
-  # Letting go of the controls forgets presses.
-  def press(%__MODULE__{cancel_actions: true} = input, _seen),
-    do: {input, {false, input.jump_request}}
+  # Don't spend a new press while the controls are off.
+  def press(%__MODULE__{cancel_actions: true} = input, {_, count}),
+    do: {input, {false, count}}
 
   def press(%__MODULE__{jump_request: request} = input, {held, count}) when request > count do
     # The key was up in between, so abilities see that first.
     if held,
       do: {%{input | jump: false}, {false, count}},
-      else: {%{input | jump: true}, {true, request}}
+      else: {%{input | jump: true}, {true, count + 1}}
   end
 
-  def press(%__MODULE__{} = input, {_held, count}), do: {input, {input.jump, count}}
+  # A count of zero after a teleport can still come with Space held. So can an
+  # old count after a menu or a timeout. Neither starts another press.
+  def press(%__MODULE__{} = input, {held, count}) do
+    jump = held and input.jump
+    {%{input | jump: jump}, {jump, count}}
+  end
 
   @doc "What `press/2` takes before the first step."
   @spec unseen() :: seen()
@@ -118,6 +125,7 @@ defmodule Wyram.Character.Input do
          pitch: pitch,
          running: running,
          jump: jump,
+         jump_held: jump,
          jump_request: jumps,
          flight_request: flights,
          hook_request: hooks,
