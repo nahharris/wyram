@@ -190,6 +190,7 @@ fn an_island_of_water_below_the_sea_is_not_plain_where_plants_grow() {
     let settings = worlds::with(settings, Realm::Skies, |b| b.rock = WATER);
     let settings = worlds::with(settings, Realm::Ocean, |b| {
         b.features = vec![Feature {
+            hangs: false,
             kind: 1,
             block: 5,
             accent: 5,

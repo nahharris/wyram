@@ -4,7 +4,7 @@ use std::{collections::HashSet, rc::Rc};
 use worlds::{CRYSTAL, DEEP_OTHER_ROCK, DEEP_ROCK, KELP, WATER, places, realms};
 use wyram_core::{
     ChunkData,
-    worldgen::{Column, Cover, Field, Generator, Islands, Realm, Realms, Settings},
+    worldgen::{Column, Cover, Field, Generator, Islands, Realm, Realms, Rooms, Settings},
 };
 
 /// The blocks of a chunk column, from the lowest one up, with the place of each.
@@ -50,11 +50,64 @@ fn realm_at(column: &Column, y: i32) -> Realm {
     }
 }
 
+/// Rooms, passages, ramps and cover in both biomes of the underworld. Only entrances may
+/// open the ground above, so there are none.
+fn realms_with_rooms() -> Settings {
+    let mut settings = realms();
+    // Room for two levels, one of them below nearly all land.
+    (settings.min_y, settings.height) = (-320, 640);
+    settings.realms.underworld = [-310, -30];
+    // Plants on the highest land stay below the skies, see `realm_at`.
+    settings.realms.highest_land = 90;
+    for b in &mut settings.biomes[4..6] {
+        b.rooms = Some(Rooms {
+            entrances: 0.0,
+            ..worlds::rooms()
+        });
+        b.cover = [false, true]
+            .map(|ceiling| Cover {
+                ceiling,
+                block: b.rock + 1,
+                field: Field::new(16.0, 83),
+                threshold: 0.5,
+                depth: 2,
+            })
+            .into();
+    }
+    settings
+}
+
 #[test]
 fn changing_the_biomes_of_one_realm_leaves_the_blocks_of_the_others() {
+    changes_stay_in_their_realm(realms, places(5, 12));
+}
+
+#[test]
+fn only_entrances_let_the_biomes_of_one_realm_open_another() {
+    // Where rooms lie, and where ways down would begin if there were any.
+    let mut opened = realms_with_rooms();
+    for b in &mut opened.biomes[4..6] {
+        b.rooms.as_mut().unwrap().entrances = 1.0;
+    }
+    let rooms = Generator::new(2026, opened)
+        .unwrap()
+        .rooms([-3000, -3000], [3000, 3000]);
+    let entrances: Vec<_> = rooms.iter().filter_map(|room| room.entrance).collect();
+    let found = [rooms.len(), entrances.len()];
+    assert!(found[0] > 20 && found[1] > 8, "{found:?}");
+    let middles = rooms
+        .iter()
+        .map(|room| room.place)
+        .step_by(rooms.len() / 10);
+    let places = middles.chain(entrances.into_iter().take(8));
+    let places = places.map(|[x, _, z]| [x.div_euclid(16), z.div_euclid(16)]);
+    changes_stay_in_their_realm(realms_with_rooms, places);
+}
+
+fn changes_stay_in_their_realm(realms: fn() -> Settings, places: impl Iterator<Item = [i32; 2]>) {
     let before = Generator::new(2026, realms()).unwrap();
     let before = &before;
-    let old: Vec<_> = places(5, 12).map(|at| (at, blocks(before, at))).collect();
+    let old: Vec<_> = places.map(|at| (at, blocks(before, at))).collect();
     let compare = &|changed: Realm| {
         let mut settings = realms();
         let mut third = settings.biomes[2 * changed as usize].clone();
@@ -65,6 +118,10 @@ fn changing_the_biomes_of_one_realm_leaves_the_blocks_of_the_others() {
             (b.features[0].block, b.features[0].accent) = (150, 150);
             (b.features[0].height, b.features[0].density) = (50, 1.0);
             b.climate[0] = 1.0 - b.climate[0];
+            if let Some(rooms) = &mut b.rooms {
+                (rooms.density, rooms.passages, rooms.ramps) = (1.0, 1.0, 1.0);
+                (rooms.radius, rooms.height) = ([40, 48], [40, 60]);
+            }
             if matches!(changed, Realm::Surface | Realm::Ocean) {
                 b.elevation_offset = if b.surface % 20 == 0 { 60 } else { -60 };
             }
