@@ -4,6 +4,16 @@ pub struct Instance<'a> {
     pub feature: &'a Feature,
 }
 impl Instance<'_> {
+    /// Whether any block of the feature can lie between two corners.
+    pub fn touches(&self, min: [i32; 3], max: [i32; 3]) -> bool {
+        let f = self.feature;
+        let beside =
+            |i: usize| self.anchor[i] + f.radius >= min[i] && self.anchor[i] - f.radius <= max[i];
+        beside(0)
+            && beside(2)
+            && self.anchor[1] - f.support_depth <= max[1]
+            && self.anchor[1] + f.height > min[1]
+    }
     pub fn block(&self, p: [i32; 3], column: &Column) -> u16 {
         self.sampled_block(p, column, 1)
     }

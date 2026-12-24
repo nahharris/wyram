@@ -3,10 +3,11 @@ mod distant;
 mod edits;
 mod features;
 mod noise;
+mod plain;
 mod settings;
 mod structures;
 mod terrain;
-use crate::{BYTE_COUNT, CHUNK_SIDE};
+use crate::{BYTE_COUNT, CHUNK_SIDE, SINGLE_BYTE_COUNT};
 pub use distant::{TILE_CELLS, TileColumns};
 pub use settings::{
     Biome, Carver, Feature, Field, Islands, Settings, Structure, StructurePart, Terrain,
@@ -18,6 +19,15 @@ pub struct Column {
     pub weights: Vec<f64>,
     pub biome: usize,
     pub island: Option<(i32, i32)>,
+}
+/// How far the surface block and soil reach down from the top of the ground.
+const SOIL_DEPTH: i32 = 4;
+/// Everything that the chunks above and below each other share.
+struct Area<'a> {
+    /// Rows along X, one after the other along Z.
+    columns: Vec<Column>,
+    features: Vec<features::Instance<'a>>,
+    structures: Vec<structures::Instance>,
 }
 pub struct Generator {
     seed: u64,
@@ -194,7 +204,7 @@ impl Generator {
         };
         let id = match surface {
             Some(top) if y == top && top >= self.settings.sea_level => b.surface,
-            Some(top) if y > top - 4 => b.soil,
+            Some(top) if y > top - SOIL_DEPTH => b.soil,
             Some(_) => b.rock,
             None if y <= self.settings.sea_level => b.water,
             None => return None,
@@ -222,32 +232,80 @@ impl Generator {
             .find(|id| *id > 0)
             .unwrap_or(0)
     }
+    /// The data of one chunk: a single block if the chunk certainly holds nothing else,
+    /// otherwise one block for every place. See `ChunkData`.
     pub fn chunk(&self, key: [i32; 3]) -> Result<Vec<u8>, &'static str> {
-        if key.iter().any(|c| c.unsigned_abs() > 62_500) {
-            return Err("world coordinate out of bounds");
+        Ok(self.chunks(&[key])?.remove(0))
+    }
+
+    /// Reuse horizontal fields and feature anchors within one native batch.
+    /// Cache lifetime is the call: no shared locks, mutable generator state or
+    /// persistent memory growth across region requests.
+    pub fn chunks(&self, keys: &[[i32; 3]]) -> Result<Vec<Vec<u8>>, &'static str> {
+        check_keys(keys)?;
+        let mut areas = std::collections::HashMap::new();
+        let chunk = |key: &[i32; 3]| {
+            let (min, max) = corners(*key);
+            if self.is_outside(min, max) {
+                return vec![0; SINGLE_BYTE_COUNT];
+            }
+            let area = areas
+                .entry([key[0], key[2]])
+                .or_insert_with(|| self.area(key[0], key[2]));
+            match plain::block(self, min, max, area) {
+                Some(id) => id.to_le_bytes().to_vec(),
+                None => self.compute(min, max, area),
+            }
+        };
+        Ok(keys.iter().map(chunk).collect())
+    }
+
+    /// Full data of one chunk, made block by block even if the chunk is plain. Tests
+    /// compare it with `chunk`, which has to give the same blocks.
+    pub fn computed_chunk(&self, key: [i32; 3]) -> Result<Vec<u8>, &'static str> {
+        check_keys(&[key])?;
+        let (min, max) = corners(key);
+        if self.is_outside(min, max) {
+            return Ok(vec![0; BYTE_COUNT]);
         }
-        let origin = key.map(|v| v * 16);
-        let max = origin.map(|v| v + 15);
+        Ok(self.compute(min, max, &self.area(key[0], key[2])))
+    }
+
+    /// Whether a chunk lies above or below the world. Bounds never cut through a chunk.
+    fn is_outside(&self, min: [i32; 3], max: [i32; 3]) -> bool {
+        max[1] < self.bounds().0 || min[1] > self.bounds().1
+    }
+
+    fn area(&self, x: i32, z: i32) -> Area<'_> {
+        let min = [x * 16, self.bounds().0, z * 16];
+        let max = [x * 16 + 15, self.bounds().1, z * 16 + 15];
+        Area {
+            columns: (min[2]..=max[2])
+                .flat_map(|z| (min[0]..=max[0]).map(move |x| (x, z)))
+                .map(|(x, z)| self.column(x, z))
+                .collect(),
+            features: features::instances(self, min, max),
+            structures: structures::instances(self, min, max),
+        }
+    }
+
+    fn compute(&self, min: [i32; 3], max: [i32; 3], area: &Area<'_>) -> Vec<u8> {
         let mut bytes = vec![0; BYTE_COUNT];
-        if max[1] < self.bounds().0 || origin[1] > self.bounds().1 {
-            return Ok(bytes);
-        }
-        let instances = features::instances(self, origin, max);
-        let structures = structures::instances(self, origin, max);
+        let features: Vec<_> = area
+            .features
+            .iter()
+            .filter(|f| f.touches(min, max))
+            .collect();
         for z in 0..CHUNK_SIDE {
             for x in 0..CHUNK_SIDE {
-                let column = self.column(origin[0] + x as i32, origin[2] + z as i32);
+                let column = &area.columns[z * CHUNK_SIDE + x];
                 for y in 0..CHUNK_SIDE {
-                    let p = [
-                        origin[0] + x as i32,
-                        origin[1] + y as i32,
-                        origin[2] + z as i32,
-                    ];
-                    let mut id = self.base(p, &column);
-                    if id == 0 && p[1] >= self.bounds().0 && p[1] <= self.bounds().1 {
-                        id = instances
+                    let p = [min[0] + x as i32, min[1] + y as i32, min[2] + z as i32];
+                    let mut id = self.base(p, column);
+                    if id == 0 {
+                        id = features
                             .iter()
-                            .map(|i| i.block(p, &column))
+                            .map(|f| f.block(p, column))
                             .find(|id| *id > 0)
                             .unwrap_or(0);
                     }
@@ -256,8 +314,8 @@ impl Generator {
                 }
             }
         }
-        self.add_structures(&mut bytes, &structures, origin);
-        Ok(bytes)
+        self.add_structures(&mut bytes, &area.structures, min);
+        bytes
     }
 
     /// Structures replace terrain, water and features, so buried parts can be dug out.
@@ -278,106 +336,6 @@ impl Generator {
                 bytes[index * 2..index * 2 + 2].copy_from_slice(&id.to_le_bytes());
             }
         }
-    }
-
-    /// Reuse horizontal fields and feature anchors within one native batch.
-    /// Cache lifetime is the call: no shared locks, mutable generator state or
-    /// persistent memory growth across region requests.
-    pub fn chunks(&self, keys: &[[i32; 3]]) -> Result<Vec<Vec<u8>>, &'static str> {
-        use std::collections::HashMap;
-        if keys.iter().flatten().any(|c| c.unsigned_abs() > 62_500) {
-            return Err("world coordinate out of bounds");
-        }
-        let mut counts = HashMap::new();
-        for [x, _, z] in keys {
-            *counts.entry([*x, *z]).or_insert(0usize) += 1;
-        }
-        let mut prepared = HashMap::new();
-        for (&[x, z], &count) in &counts {
-            if count < 2 {
-                continue;
-            }
-            let columns: Vec<_> = (0..16)
-                .flat_map(|dz| (0..16).map(move |dx| (dx, dz)))
-                .map(|(dx, dz)| self.column(x * 16 + dx, z * 16 + dz))
-                .collect();
-            let instances = features::instances(
-                self,
-                [x * 16, self.bounds().0, z * 16],
-                [x * 16 + 15, self.bounds().1, z * 16 + 15],
-            );
-            let structures = structures::instances(
-                self,
-                [x * 16, self.bounds().0, z * 16],
-                [x * 16 + 15, self.bounds().1, z * 16 + 15],
-            );
-            prepared.insert([x, z], (columns, instances, structures));
-        }
-        keys.iter()
-            .map(|&key| match prepared.get(&[key[0], key[2]]) {
-                Some((columns, instances, structures)) => {
-                    let mut bytes = self.prepared_chunk(key, columns, instances);
-                    self.add_structures(&mut bytes, structures, key.map(|v| v * 16));
-                    Ok(bytes)
-                }
-                None => self.chunk(key),
-            })
-            .collect()
-    }
-
-    fn prepared_chunk(
-        &self,
-        key: [i32; 3],
-        columns: &[Column],
-        instances: &[features::Instance<'_>],
-    ) -> Vec<u8> {
-        let origin = key.map(|v| v * 16);
-        let max = origin.map(|v| v + 15);
-        let mut bytes = vec![0; BYTE_COUNT];
-        if max[1] < self.bounds().0 || origin[1] > self.bounds().1 {
-            return bytes;
-        }
-        let instances: Vec<_> = instances
-            .iter()
-            .filter(|i| {
-                i.anchor[1] - i.feature.support_depth <= max[1]
-                    && i.anchor[1] + i.feature.height > origin[1]
-            })
-            .collect();
-        // Conservative absence proof. Carvers only remove material; islands,
-        // water and every intersecting feature remain accounted for.
-        if instances.is_empty()
-            && columns.iter().all(|c| {
-                c.height < origin[1]
-                    && self.settings.sea_level < origin[1]
-                    && c.island.is_none_or(|(_, top)| top < origin[1])
-            })
-        {
-            return bytes;
-        }
-        for z in 0..CHUNK_SIDE {
-            for x in 0..CHUNK_SIDE {
-                let column = &columns[z * CHUNK_SIDE + x];
-                for y in 0..CHUNK_SIDE {
-                    let p = [
-                        origin[0] + x as i32,
-                        origin[1] + y as i32,
-                        origin[2] + z as i32,
-                    ];
-                    let mut id = self.base(p, column);
-                    if id == 0 && p[1] >= self.bounds().0 && p[1] <= self.bounds().1 {
-                        id = instances
-                            .iter()
-                            .map(|i| i.block(p, column))
-                            .find(|id| *id > 0)
-                            .unwrap_or(0);
-                    }
-                    let at = ((y * 16 + z) * 16 + x) * 2;
-                    bytes[at..at + 2].copy_from_slice(&id.to_le_bytes());
-                }
-            }
-        }
-        bytes
     }
     pub fn spawn(&self) -> [i32; 3] {
         for radius in 0i32..=64 {
@@ -428,6 +386,17 @@ impl Generator {
     pub fn structure_anchors(&self, min: [i32; 2], max: [i32; 2]) -> Vec<[i32; 3]> {
         structures::anchors_in(self, min, max)
     }
+}
+fn check_keys(keys: &[[i32; 3]]) -> Result<(), &'static str> {
+    if keys.iter().flatten().any(|c| c.unsigned_abs() > 62_500) {
+        return Err("world coordinate out of bounds");
+    }
+    Ok(())
+}
+/// The lowest and highest places of a chunk.
+fn corners(key: [i32; 3]) -> ([i32; 3], [i32; 3]) {
+    let min = key.map(|v| v * 16);
+    (min, min.map(|v| v + 15))
 }
 fn valid_position(p: [i32; 3]) -> bool {
     p.iter().all(|v| v.unsigned_abs() <= 1_000_000)

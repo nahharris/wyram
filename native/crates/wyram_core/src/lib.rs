@@ -1,6 +1,8 @@
 pub mod batch;
+mod chunk_data;
 pub mod collision;
 pub mod worldgen;
+pub use chunk_data::{ChunkData, SINGLE_BYTE_COUNT};
 pub use collision::PackedWorld;
 
 pub const CHUNK_SIDE: usize = 16;
@@ -23,13 +25,11 @@ pub fn index(x: usize, y: usize, z: usize) -> Result<usize, ChunkError> {
 }
 
 pub fn read_block(data: &[u8], x: usize, y: usize, z: usize) -> Result<u16, ChunkError> {
-    if data.len() != BYTE_COUNT {
-        return Err(ChunkError::BadLength);
-    }
-    let at = index(x, y, z)? * 2;
-    Ok(u16::from_le_bytes([data[at], data[at + 1]]))
+    let data = ChunkData::parse(data)?;
+    Ok(data.get(index(x, y, z)?))
 }
 
+/// The changed chunk, always as full data.
 pub fn write_block(
     data: &[u8],
     x: usize,
@@ -37,9 +37,7 @@ pub fn write_block(
     z: usize,
     id: u16,
 ) -> Result<Vec<u8>, ChunkError> {
-    if data.len() != BYTE_COUNT {
-        return Err(ChunkError::BadLength);
-    }
+    let data = ChunkData::parse(data)?;
     let at = index(x, y, z)? * 2;
     let mut result = data.to_vec();
     result[at..at + 2].copy_from_slice(&id.to_le_bytes());
@@ -63,7 +61,19 @@ pub fn terrain_height(seed: u64, x: i32, z: i32) -> i32 {
     56 + coarse as i32 + detail as i32
 }
 
+/// Limits of `terrain_height`.
+const HEIGHTS: [i32; 2] = [56, 64];
+
+/// Data of one chunk, as described by `ChunkData`.
 pub fn generate_chunk(seed: u64, cx: i32, cy: i32, cz: i32, palette: [u16; 3]) -> Vec<u8> {
+    let low = cy * CHUNK_SIDE as i32;
+    let high = low + CHUNK_SIDE as i32 - 1;
+    if low > HEIGHTS[1] {
+        return vec![0; SINGLE_BYTE_COUNT];
+    }
+    if high <= HEIGHTS[0] - 4 {
+        return palette[2].to_le_bytes().to_vec();
+    }
     let mut result = vec![0; BYTE_COUNT];
     for z in 0..CHUNK_SIDE {
         for x in 0..CHUNK_SIDE {
@@ -101,6 +111,31 @@ mod tests {
         assert_ne!(one, generate_chunk(7, 0, 3, 0, palette));
         assert_eq!(one.len(), BYTE_COUNT);
         assert_eq!(read_block(&one, 0, 0, 0), Ok(palette[2]));
+    }
+
+    #[test]
+    fn layers_above_and_below_the_surface_are_single_blocks() {
+        let palette = [17, 29, 43];
+        for (cx, cz) in [(-1, 0), (7, -90), (300, 12)] {
+            let layers = (-1..7).map(|cy| (cy, generate_chunk(7, cx, cy, cz, palette)));
+            let mut singles = 0;
+            for (cy, data) in layers {
+                singles += usize::from(data.len() == SINGLE_BYTE_COUNT);
+                for index in 0..BLOCK_COUNT {
+                    let [x, y, z] = [index % 16, index / 256, index / 16 % 16];
+                    let surface = terrain_height(7, cx * 16 + x as i32, cz * 16 + z as i32);
+                    let depth = surface - (cy * 16 + y as i32);
+                    let expected = match depth {
+                        ..0 => 0,
+                        0 => palette[0],
+                        1..4 => palette[1],
+                        _ => palette[2],
+                    };
+                    assert_eq!(read_block(&data, x, y, z), Ok(expected));
+                }
+            }
+            assert_eq!(singles, 6);
+        }
     }
 
     #[test]

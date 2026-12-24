@@ -91,7 +91,7 @@ impl Instance {
         Self { parts }
     }
 
-    fn touches(&self, min: [i32; 3], max: [i32; 3]) -> bool {
+    pub fn touches(&self, min: [i32; 3], max: [i32; 3]) -> bool {
         self.parts
             .iter()
             .any(|part| part.block > 0 && part.bounds.touches(min, max))
