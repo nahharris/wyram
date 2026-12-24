@@ -259,7 +259,7 @@ impl Distant {
                 if let Some(place) = self.heights.insert(key) {
                     shared.write_heights(queue, place, &mesh.heights);
                 }
-                self.coverage.add_tile(key);
+                self.coverage.add_tile(key, &mesh.faces);
                 self.frontier.outdated = true;
             }
         }

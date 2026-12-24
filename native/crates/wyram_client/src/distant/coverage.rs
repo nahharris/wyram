@@ -51,12 +51,30 @@ impl Released {
     }
 }
 
+/// A tile that can be drawn.
+#[derive(Default)]
+struct Ready {
+    /// Columns that show it: it owns them, and no loaded chunks hide all of it there.
+    shown: u32,
+    /// Where it has faces, as in `TileMesh::faces`.
+    faces: Vec<u128>,
+}
+
+impl Ready {
+    /// Whether a column with these marks shows the tile. Without knowing its faces, any
+    /// place could hold one.
+    fn shows(&self, key: TileKey, column: [i32; 2], marks: u128) -> bool {
+        let faces = self.faces.get(within(key, column)).copied();
+        !is_hidden(faces.unwrap_or(u128::MAX), marks)
+    }
+}
+
 pub struct Coverage {
     /// Chunks in a full column.
     layers: u32,
     rings: u8,
-    /// Ready tiles, with the number of columns that each one shows.
-    tiles: HashMap<TileKey, u32>,
+    /// Ready tiles.
+    tiles: HashMap<TileKey, Ready>,
     /// Ring of the finest ready tile in each column.
     owners: Vec<u8>,
     /// One bit for each layer of a column, set where a loaded chunk is drawn.
@@ -102,11 +120,19 @@ impl Coverage {
         }
     }
 
-    /// Notes that a tile can be drawn from now on.
-    pub fn add_tile(&mut self, key: TileKey) {
+    /// Notes that a tile can be drawn from now on. `faces` tells where it has any, as
+    /// `TileMesh::faces` does.
+    pub fn add_tile(&mut self, key: TileKey, faces: &[u128]) {
         self.leaving_tiles.remove(&key);
-        self.tiles.entry(key).or_insert(0);
+        self.tiles.entry(key).or_default().faces = faces.to_vec();
         self.assign(key);
+        // A tile that comes again may have other faces in columns that stay as they are.
+        let shown = columns(key).filter(|column| {
+            let state = (self.owner(*column), self.marks[index(*column)]);
+            self.showing(*column, state) == Some(key)
+        });
+        let shown = shown.count() as u32;
+        self.tiles.entry(key).or_default().shown = shown;
     }
 
     /// Notes that the engine has dropped a tile. Keep drawing it until `release` names it.
@@ -198,7 +224,7 @@ impl Coverage {
 
     /// Whether any place shows this tile.
     pub fn shows(&self, key: &TileKey) -> bool {
-        self.tiles.get(key).is_some_and(|columns| *columns > 0)
+        self.tiles.get(key).is_some_and(|tile| tile.shown > 0)
     }
 
     /// Groups of rows of `SIDE` columns that changed since the last call.
@@ -280,6 +306,16 @@ impl Coverage {
         unfinished.near += usize::from(missing);
     }
 
+    /// The tile that a column with an owner and marks shows, if any.
+    fn showing(&self, column: [i32; 2], (owner, marks): (u8, u128)) -> Option<TileKey> {
+        if owner == NOBODY {
+            return None;
+        }
+        let key = tile(owner, column);
+        let shows = |tile: &Ready| tile.shows(key, column, marks);
+        self.tiles.get(&key).is_some_and(shows).then_some(key)
+    }
+
     /// Changes a column, and which tile it shows.
     fn set(&mut self, column: [i32; 2], owner: u8, marks: u128) {
         let index = index(column);
@@ -287,12 +323,16 @@ impl Coverage {
         if old == (owner, marks) {
             return;
         }
-        for ((owner, marks), shown) in [(old, false), ((owner, marks), true)] {
-            if owner != NOBODY
-                && !is_full(marks, self.layers)
-                && let Some(columns) = self.tiles.get_mut(&tile(owner, column))
+        for (state, shown) in [(old, false), ((owner, marks), true)] {
+            if let Some(tile) = self
+                .showing(column, state)
+                .and_then(|key| self.tiles.get_mut(&key))
             {
-                *columns = if shown { *columns + 1 } else { *columns - 1 };
+                tile.shown = if shown {
+                    tile.shown + 1
+                } else {
+                    tile.shown - 1
+                };
             }
         }
         self.owners[index] = owner;

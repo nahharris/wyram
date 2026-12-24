@@ -19,9 +19,9 @@ fn take_tile(coverage: &mut Coverage, key: TileKey) {
 fn distant_terrain_gives_way_to_single_chunks() {
     let mut coverage = Coverage::new(3, 2);
     assert_eq!(coverage.owner([-1, -1]), NOBODY);
-    coverage.add_tile([4, -1, -1]);
+    coverage.add_tile([4, -1, -1], &[]);
     assert_eq!(coverage.owner([-1, -1]), 2);
-    coverage.add_tile([2, -1, -1]);
+    coverage.add_tile([2, -1, -1], &[]);
     assert_eq!(coverage.owner([-1, -1]), 1);
     assert_eq!(coverage.owner([-5, -1]), 2);
 
@@ -43,7 +43,7 @@ fn a_dropped_chunk_is_drawn_until_distant_terrain_is_ready() {
     coverage.leave([1, 0, 1]);
     assert!(coverage.release(CENTER, 22).is_empty());
     assert!(coverage.is_marked([1, 0, 1]));
-    coverage.add_tile([2, 0, 0]);
+    coverage.add_tile([2, 0, 0], &[]);
     assert_eq!(coverage.release(CENTER, 22).chunks, [[1, 0, 1]]);
     assert!(!coverage.is_marked([1, 0, 1]));
     assert!(coverage.release(CENTER, 22).is_empty());
@@ -69,7 +69,7 @@ fn a_chunk_that_returns_stays() {
     coverage.mark([1, 0, 1]);
     coverage.leave([1, 0, 1]);
     coverage.mark([1, 0, 1]);
-    coverage.add_tile([2, 0, 0]);
+    coverage.add_tile([2, 0, 0], &[]);
     assert!(coverage.release(CENTER, 22).is_empty());
     assert!(coverage.is_marked([1, 0, 1]));
 }
@@ -114,7 +114,7 @@ impl Client {
             Event::Leave(key) => self.coverage.leave(key),
             Event::AddTile(key) => {
                 self.tiles.insert(key);
-                self.coverage.add_tile(key);
+                self.coverage.add_tile(key, &[]);
             }
             Event::LeaveTile(key) => self.coverage.leave_tile(key),
         }
@@ -251,22 +251,79 @@ fn marks_repeat_only_beyond_the_widest_view() {
     }
 }
 
+/// A tile is left out once loaded chunks draw every place where it has a face. The places
+/// above and below never need a chunk.
 #[test]
-fn tiles_hidden_by_better_terrain_are_not_drawn() {
-    let mut coverage = Coverage::new(3, 1);
-    coverage.add_tile([2, 0, 0]);
-    assert!(coverage.shows(&[2, 0, 0]));
+fn tiles_hidden_by_loaded_chunks_are_not_drawn() {
+    let mut coverage = Coverage::new(8, 1);
+    // Ground in layer 0 everywhere, and a hill that reaches layer 1 in one column.
+    let mut faces = [bit(0); 16];
+    faces[2 * 4 + 3] |= bit(1);
+    coverage.add_tile([2, 0, 0], &faces);
     for x in 0..4 {
         for z in 0..4 {
             assert!(coverage.shows(&[2, 0, 0]));
-            mark_column(&mut coverage, x, z);
+            coverage.mark([x, 0, z]);
         }
     }
+    // The top of the hill is not loaded yet.
+    assert!(coverage.shows(&[2, 0, 0]));
+    coverage.mark([3, 1, 2]);
     assert!(!coverage.shows(&[2, 0, 0]));
-    coverage.leave([3, 1, 3]);
+    coverage.mark([0, 5, 0]);
+    assert!(!coverage.shows(&[2, 0, 0]));
+    coverage.leave([3, 0, 3]);
     coverage.release(CENTER, 22);
     assert!(coverage.shows(&[2, 0, 0]));
     assert!(!coverage.shows(&[2, 1, 0]));
+}
+
+/// After an edit the engine sends a tile again. Its new faces count from then on.
+#[test]
+fn a_tile_that_comes_again_is_hidden_by_what_covers_its_new_faces() {
+    let mut coverage = Coverage::new(8, 1);
+    let ground = [bit(0); 16];
+    let mut tower = ground;
+    tower[5] |= bit(3);
+    for x in 0..4 {
+        for z in 0..4 {
+            coverage.mark([x, 0, z]);
+        }
+    }
+    coverage.add_tile([2, 0, 0], &ground);
+    assert!(!coverage.shows(&[2, 0, 0]));
+    coverage.add_tile([2, 0, 0], &tower);
+    assert!(coverage.shows(&[2, 0, 0]));
+    coverage.mark([1, 3, 1]);
+    assert!(!coverage.shows(&[2, 0, 0]));
+    coverage.add_tile([2, 0, 0], &ground);
+    coverage.leave([1, 3, 1]);
+    coverage.release(CENTER, 22);
+    assert!(!coverage.shows(&[2, 0, 0]));
+}
+
+/// Where a finer tile owns a column, a coarser one is not drawn, whatever is loaded. A tile
+/// whose faces are not known counts as having faces everywhere.
+#[test]
+fn tiles_show_only_in_columns_that_they_own() {
+    let mut coverage = Coverage::new(8, 2);
+    coverage.add_tile([4, 0, 0], &[]);
+    assert!(coverage.shows(&[4, 0, 0]));
+    for x in 0..2 {
+        for z in 0..2 {
+            coverage.add_tile([2, x, z], &[bit(0); 16]);
+        }
+    }
+    assert!(!coverage.shows(&[4, 0, 0]));
+    assert!(coverage.shows(&[2, 1, 1]));
+    for x in 4..8 {
+        for z in 4..8 {
+            coverage.mark([x, 0, z]);
+        }
+    }
+    assert!(!coverage.shows(&[2, 1, 1]));
+    take_tile(&mut coverage, [2, 1, 1]);
+    assert!(coverage.shows(&[4, 0, 0]));
 }
 
 #[test]
@@ -274,12 +331,12 @@ fn changes_report_the_rows_to_upload_once() {
     let mut coverage = Coverage::new(3, 1);
     assert_eq!(coverage.take_changes(), from_ref(&(0..512)));
     assert!(coverage.take_changes().is_empty());
-    coverage.add_tile([2, 0, 2]);
+    coverage.add_tile([2, 0, 2], &[]);
     assert_eq!(coverage.take_changes(), from_ref(&(8..12)));
     let (owners, marks) = coverage.rows(8..12);
     assert_eq!((owners.len(), marks.len()), (4 * 512, 4 * 512));
     assert_eq!(owners[..5], [1, 1, 1, 1, NOBODY]);
-    coverage.add_tile([2, 0, 2]);
+    coverage.add_tile([2, 0, 2], &[]);
     assert!(coverage.take_changes().is_empty());
 
     // Rows on both sides of zero lie at the two ends.
@@ -296,7 +353,7 @@ fn the_frontier_is_the_nearest_gap() {
     assert_eq!(coverage.frontier([0, 0], 22), 0.0);
     for x in -6..6 {
         for z in -6..6 {
-            coverage.add_tile([2, x, z]);
+            coverage.add_tile([2, x, z], &[]);
         }
     }
     assert_eq!(coverage.frontier([0, 0], 22), 22.0);
@@ -335,13 +392,13 @@ fn columns_are_unfinished_until_terrain_of_the_right_detail_draws_them() {
     assert_eq!(columns(&mut coverage, 0), count(48, 48, 12));
     for x in -1..=0 {
         for z in -1..=0 {
-            coverage.add_tile([4, x, z]);
+            coverage.add_tile([4, x, z], &[]);
         }
     }
     assert_eq!(columns(&mut coverage, 0), count(0, 48, 12));
     for x in -2..2 {
         for z in -2..2 {
-            coverage.add_tile([2, x, z]);
+            coverage.add_tile([2, x, z], &[]);
         }
     }
     assert_eq!(columns(&mut coverage, 0), count(0, 12, 12));
@@ -365,12 +422,12 @@ fn columns_are_unfinished_until_terrain_of_the_right_detail_draws_them() {
 #[test]
 fn a_dropped_tile_is_drawn_until_others_draw_its_places() {
     let mut coverage = Coverage::new(3, 2);
-    coverage.add_tile([2, 0, 0]);
+    coverage.add_tile([2, 0, 0], &[]);
     coverage.leave_tile([2, 0, 0]);
     assert_eq!(coverage.release(CENTER, 22), Released::default());
     assert_eq!(coverage.owner([1, 1]), 1);
     // A coarser one takes over.
-    coverage.add_tile([4, 0, 0]);
+    coverage.add_tile([4, 0, 0], &[]);
     let released = coverage.release(CENTER, 22);
     assert_eq!(
         (released.chunks.len(), released.tiles),
@@ -387,9 +444,9 @@ fn a_dropped_tile_is_drawn_until_others_draw_its_places() {
     }
     assert_eq!(coverage.release(CENTER, 22).tiles, [[4, 0, 0]]);
     // Nothing waits out of view, and a tile that returns stays.
-    coverage.add_tile([2, 5, 0]);
+    coverage.add_tile([2, 5, 0], &[]);
     coverage.leave_tile([2, 5, 0]);
-    coverage.add_tile([2, 5, 0]);
+    coverage.add_tile([2, 5, 0], &[]);
     assert!(coverage.release([99, 0], 22).tiles.is_empty());
     coverage.leave_tile([2, 5, 0]);
     assert_eq!(coverage.release([99, 0], 22).tiles, [[2, 5, 0]]);
@@ -518,14 +575,14 @@ fn a_finished_ball_needs_no_chunks_above_and_below() {
     assert_eq!(coverage.unfinished(view, none), count(49, 49, 0));
     for x in -1..=0 {
         for z in -1..=0 {
-            coverage.add_tile([4, x, z]);
+            coverage.add_tile([4, x, z], &[]);
         }
     }
     // Coarse land stands in where finer land is wanted.
     assert_eq!(coverage.unfinished(view, none), count(0, 49, 0));
     for x in -2..2 {
         for z in -2..2 {
-            coverage.add_tile([2, x, z]);
+            coverage.add_tile([2, x, z], &[]);
         }
     }
     assert_eq!(coverage.unfinished(view, none), count(0, 0, 0));
