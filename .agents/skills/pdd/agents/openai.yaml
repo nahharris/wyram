@@ -1,0 +1,4 @@
+interface:
+  display_name: "Proof-Driven Development"
+  short_description: "Use proofs and counterexamples to guide software design"
+  default_prompt: "Use $pdd to state the guarantee, challenge the design with a counterexample, and verify the implementation."
