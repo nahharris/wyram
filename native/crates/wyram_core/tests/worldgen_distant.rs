@@ -151,6 +151,38 @@ fn tiles_agree_with_the_chunks_of_every_kind_of_world() {
 }
 
 #[test]
+fn even_the_coarsest_ring_keeps_the_upper_bands_of_the_cliff() {
+    let mut settings = worlds::mesas();
+    settings.carvers.clear();
+    let g = Generator::new(2026, settings).unwrap();
+    for cell in [2, 4, 8, 16] {
+        let mut cliffs = 0;
+        for key in [
+            [768 / (32 * cell), 768 / (32 * cell)],
+            [1024 / (32 * cell), 640 / (32 * cell)],
+        ] {
+            let tile = tile(&g, cell, key);
+            for i in 0..1024 {
+                let (cx, cz) = (i % 32, i / 32);
+                let x = (key[0] * 32 + cx) * cell + cell / 2;
+                let z = (key[1] * 32 + cz) * cell + cell / 2;
+                if g.column(x, z).height == 96 {
+                    cliffs += 1;
+                    for y in 80..=96 {
+                        assert_eq!(
+                            at(tile.column(cx, cz), y),
+                            g.voxel([x, y, z]),
+                            "cell {cell} at {x} {y} {z}"
+                        );
+                    }
+                }
+            }
+        }
+        assert!(cliffs > 0, "cell {cell}");
+    }
+}
+
+#[test]
 fn neighboring_tiles_share_the_cells_along_their_border() {
     let g = Generator::new(2026, settings()).unwrap();
     for cell in [2, 4, 8, 16] {

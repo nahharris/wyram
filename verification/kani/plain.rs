@@ -160,6 +160,8 @@ fn any_settings(carvers: Vec<Carver>) -> Settings {
         rock: kani::any(),
         water: kani::any(),
         elevation_offset: 0,
+        mesas: None,
+        bands: vec![],
         features: vec![],
         structures: vec![],
     };

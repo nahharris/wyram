@@ -116,6 +116,10 @@ pub struct Biome {
     pub rock: u16,
     pub water: u16,
     pub elevation_offset: i32,
+    /// Footprint and summit height above sea level.
+    pub mesas: Option<(Field, i32)>,
+    /// The first world height and material of each new bed of rock.
+    pub bands: Vec<(i32, u16)>,
     pub features: Vec<Feature>,
     pub structures: Vec<Structure>,
 }
@@ -222,6 +226,8 @@ impl Default for Settings {
             rock: 3,
             water: 4,
             elevation_offset: 0,
+            mesas: None,
+            bands: vec![],
             features: vec![],
             structures: vec![],
         };
@@ -321,6 +327,11 @@ impl Settings {
                     && b.soil > 0
                     && b.rock > 0
                     && (-64..=64).contains(&b.elevation_offset)
+                    && (b.realm == Realm::Surface || (b.mesas.is_none() && b.bands.is_empty()))
+                    && b.mesas.is_none_or(|(f, h)| f.valid() && (1..=500).contains(&h))
+                    && b.bands.len() <= 32
+                    && b.bands.iter().all(|(y, id)| (LOWEST..=HIGHEST).contains(y) && *id > 0)
+                    && b.bands.windows(2).all(|pair| pair[0].0 < pair[1].0)
                     && b.features.len() <= 8
                     && valid_features(&b.features)
                     // Nothing tells how far a cave goes on below a floor.

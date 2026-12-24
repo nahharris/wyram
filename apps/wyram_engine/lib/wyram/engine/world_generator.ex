@@ -83,6 +83,16 @@ defmodule Wyram.Engine.WorldGenerator do
        }}
 
   def open(%{algorithm: @density, bounds: bounds, settings: settings}, seed) do
+    # Edited worlds saved before surface biomes could raise mesas keep their ground.
+    settings =
+      Map.update!(
+        settings,
+        :biomes,
+        &Enum.map(&1, fn b ->
+          Map.merge(%{mesas: nil, bands: []}, b)
+        end)
+      )
+
     with {:ok, resource} <- Native.compile_generator(seed, settings) do
       {:ok,
        %{
@@ -165,6 +175,8 @@ defmodule Wyram.Engine.WorldGenerator do
       rock: handle(value.rock, blocks),
       water: handle(value.water, blocks),
       elevation_offset: value.elevation_offset,
+      mesas: if(value.mesas, do: {field(value.mesas.field), value.mesas.height}),
+      bands: Enum.map(value.bands, &{&1.from, handle(&1.block, blocks)}),
       features: Enum.map(value.features, &feature(&1, blocks)),
       structures: Enum.map(value.structures, &structure(&1, blocks)),
       weather: weather(value.weather),

@@ -139,9 +139,14 @@ impl Generator {
         } = self.land(p);
         let in_sea = shaped < 0.0 && self.has(Realm::Ocean);
         let realm = if in_sea { Realm::Ocean } else { Realm::Surface };
-        let (land, offset) = self.pick(realm, || climate, p);
+        let (land, offset, weight) = self.pick(realm, || climate, p);
         let (low, high) = self.bounds();
-        let height = self.settings.sea_level + self.settings.realms.ground(shaped, offset);
+        let mut ground = self.settings.realms.ground(shaped, offset);
+        if let Some((field, summit)) = self.settings.biomes[land].mesas {
+            ground = terrain::mesas(self.seed, p, field, summit, ground, weight)
+                .min(self.settings.realms.highest_land);
+        }
+        let height = self.settings.sea_level + ground;
         let roof = self.roof(shaped, fields[5]);
         let island = self
             .settings
@@ -183,13 +188,12 @@ impl Generator {
         }
         climate
     }
-    /// The biome of a realm at a place, and how far the biomes there lift the ground. It
-    /// depends on no other realm.
-    fn pick(&self, realm: Realm, climate: impl Fn() -> [f64; 6], p: [f64; 3]) -> (usize, f64) {
+    /// The chosen biome, the blended offset and the chosen biome's share of the climate.
+    fn pick(&self, realm: Realm, climate: impl Fn() -> [f64; 6], p: [f64; 3]) -> (usize, f64, f64) {
         let range = self.realms[realm as usize].clone();
         let biomes = &self.settings.biomes[range.clone()];
         if let [only] = biomes {
-            return (range.start, f64::from(only.elevation_offset));
+            return (range.start, f64::from(only.elevation_offset), 1.0);
         }
         let weights = self.weights(biomes, climate());
         let offsets = biomes.iter().zip(&weights);
@@ -203,7 +207,7 @@ impl Generator {
             }
             None => self.scattered_biome(&weights, realm, p),
         };
-        (range.start + index, offset)
+        (range.start + index, offset, weights[index])
     }
     /// How much each biome counts for the weather and the air at a place, in the order of
     /// `settings`. The weights add up to 1.
@@ -328,7 +332,7 @@ impl Generator {
     fn layer(&self, y: i32, column: &Column) -> Option<(u16, Option<i32>)> {
         self.layers(column).block(y)
     }
-    fn layers(&self, column: &Column) -> Layers {
+    fn layers(&self, column: &Column) -> Layers<'_> {
         let biome = |index: usize| &self.settings.biomes[index];
         let ground = |top: i32, b: &Biome| Ground {
             top,
@@ -354,6 +358,7 @@ impl Generator {
             roof,
             deep,
             ground: floor,
+            bands: &land.bands,
             island: island.map(|((low, top), skies)| (low, ground(top, biome(skies)))),
             water: land.water,
         }

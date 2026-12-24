@@ -117,6 +117,8 @@ pub fn realms() -> Settings {
             rock,
             water: WATER,
             elevation_offset: 0,
+            mesas: None,
+            bands: vec![],
             features: vec![Feature {
                 block: plant,
                 accent: plant,
@@ -148,6 +150,13 @@ pub fn realms() -> Settings {
     }
 }
 
+pub fn mesas() -> Settings {
+    with(low(), Realm::Surface, |land| {
+        land.mesas = Some((Field::new(112.0, 201), 96));
+        land.bands = vec![(-16, 32), (0, ROCK), (32, 30), (45, 31), (50, 30), (89, 32)];
+    })
+}
+
 /// Worlds that differ in everything that can disturb a plain chunk.
 pub fn worlds() -> Vec<(&'static str, Settings)> {
     let usual = low();
@@ -170,6 +179,7 @@ pub fn worlds() -> Vec<(&'static str, Settings)> {
     let borders = Some(Field::new(96.0, 211));
     vec![
         ("usual", usual.clone()),
+        ("banded mesas", mesas()),
         (
             "low islands and plants",
             Settings {

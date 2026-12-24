@@ -21,6 +21,8 @@ struct BiomeWire {
     rock: u16,
     water: u16,
     elevation_offset: i32,
+    mesas: Option<(FieldWire, i32)>,
+    bands: Vec<(i32, u16)>,
     features: Vec<FeatureWire>,
     structures: Vec<StructureWire>,
 }
@@ -125,6 +127,8 @@ fn compile_generator(
                 rock: b.rock,
                 water: b.water,
                 elevation_offset: b.elevation_offset,
+                mesas: b.mesas.map(|(f, height)| (field(f), height)),
+                bands: b.bands,
                 features,
                 structures: b.structures.into_iter().map(structure).collect(),
             })

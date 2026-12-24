@@ -73,11 +73,12 @@ fn filling(g: &Generator, [low, high]: [i32; 2], column: &Column) -> Option<Fill
     if high <= layers.roof {
         return Some(Filling::Rock(layers.deep));
     }
-    if low <= layers.roof && layers.deep != layers.ground.rock {
-        return None;
-    }
     if low <= column.height {
-        return rock(layers.ground);
+        let (id, end) = layers.bed(low.max(layers.roof + 1));
+        if high > end || (low <= layers.roof && layers.deep != id) {
+            return None;
+        }
+        return (high <= column.height - SOIL_DEPTH).then_some(Filling::Rock(id));
     }
     if let Some((bottom, island)) = layers.island
         && low <= island.top
