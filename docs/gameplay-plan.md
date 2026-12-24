@@ -57,7 +57,7 @@ Walking is precise. Up to 5 blocks/second a creature starts at 40 blocks/s² and
 - Running builds up to 10 blocks/second in about 0.6 seconds. Hold Ctrl, or tap W and hold it at the second press within 0.3 seconds, which lasts until W is released and leaves the hand free for Shift. Taps while sneaking do not count.
 - Letting go or pulling back brakes at 25 blocks/s². A full stop from a run takes about 0.3 seconds and less than two blocks.
 - A creature turns with 40 blocks/s² to the side, so faster means a wider curve. Up to 30 degrees away from its direction a turn costs nothing. A sharper one brakes as well. A quarter turn at full speed costs about a third of it, and going from W to W and D together costs nothing you notice.
-- Speed above 10 is extra. It comes from a fall, a slide and later a swing or a bounce. While you keep going, the ground takes away 8 blocks/s², so 20 blocks/second fade to a run in about 1.3 seconds.
+- Speed above 10 is extra. It comes from a fall, a slide, a bounce and later a swing. While you keep going, the ground takes away 8 blocks/s², so 20 blocks/second fade to a run in about 1.3 seconds.
 
 In the air, steering uses 12 blocks/s². It can cut an ordinary jump short. Above running speed it only turns the flight and never slows it down. Pressing Shift in the air costs no speed either.
 
@@ -80,6 +80,27 @@ Ice has 0.8, so a fifth of the grip is left:
 Jumping and steering in the air stay the same, so a jump is the way to turn or stop quickly. Top speeds don't change either.
 
 When a body touches several blocks at once, the one it covers the most of decides. You can place Ice, but no biome uses it.
+
+### Bouncy surfaces
+
+Each side of a block also has a bounciness from 0 to 0.9. A side gives back that part of the speed a character hits it with. Floors, walls and ceilings all do. `Wyram.Ability.Bounce` decides what happens, and [plugins.md](plugins.md#surfaces) shows how to make a block bouncy.
+
+| Block | Bouncy sides | Bounciness |
+| --- | --- | --- |
+| Trampoline | The top. The other sides are ordinary and solid | 0.75 |
+| Puffcap | All | 0.6 |
+
+- **Always less.** A bounce is slower than the impact, so each one is lower than the last. A bounce below 4 blocks/s doesn't happen. The character then stands and walks as on any other block.
+- **Jump for more.** A new press of Space at the contact adds 7 blocks/s off a floor or a wall. It counts up to 0.1 seconds before the contact and 0.1 after it, as for other jumps, and both lead to the same height. A ceiling can't be pushed off.
+- **The highest bounce.** Jumping at every contact lifts a character up to 20 blocks/s, which is about 5.5 blocks. After a deeper fall a boosted bounce keeps 95% of the impact, so it gets lower each time until it is back there.
+- **Sneak to stay.** Holding Shift at the contact cancels the bounce. A floor is then landed on, heavily if the fall was long.
+- **The way goes on.** The speed along the side stays, so a run over trampolines keeps its speed. The limits of 30 blocks/s sideways and up, and 40 falling, still count.
+
+A bounce is never a heavy landing. It costs no speed for running and needs no roll. A wall only throws back and never up, so two bouncy walls are no way to climb.
+
+A bounce can carry the hands to an edge that a jump never reaches. After one, the edges in reach are those the hands touch at the highest point of the flight. [Kicks up a wall](#scrambling) add nothing to that. They still end 4 blocks above the ground, and bouncy ground counts as ground.
+
+You can place both blocks, but no biome uses them.
 
 ### Sneaking
 
@@ -204,7 +225,7 @@ How it goes together with other moves:
 - **Slide.** Running and Shift held at a heavy landing pay first and then slide, if at least 6 blocks/s are left. Otherwise a held key would beat a roll, which takes timing.
 - **Wall slide.** It slows the fall, so the landing is light.
 
-A bounce or water can have a landing for itself: an ability listed before `Land` that gives the motion a cue or an upward speed in `settle/1` takes it over. Damage from falls belongs into `land/1` there, next to the cost in speed.
+A bounce has no landing, because `Wyram.Ability.Bounce` takes it over. Your own ability can do the same: an ability listed before `Land` that gives the motion a cue or an upward speed in `settle/1` takes it over. Damage from falls belongs into `land/1` there, next to the cost in speed.
 
 ### Models and reusable rigs
 
@@ -215,7 +236,7 @@ The public `Wyram.Character.Model`, `Definition` and `Catalog` values describe b
 Collision remains feet-space authority with the body's dimensions. Rig evaluation anchors geometry at the approved feet and uses the approved standing height as an immutable uniform scale; meshes cannot choose collision or gameplay displacement. First person hides the player's body and renders the companion. External views reveal the player body, and state-driven animation retargets poses to both characters.
 ### State-driven animation
 
-Rust selects original procedural idle, walk, run, sneak, crawl, jump, fall, landing, hang, floor-slide, wall-slide and four-direction roll poses from accepted snapshots. Semantic roles retarget the same poses onto both original rigs. Quaternion blending softens state changes; epoch/model changes reset blending. Landing recovery is a short presentation-only pose. The arms open only in a fall that lasts longer than a jump. Unsupported modes or rigs without humanoid capability use a rest-pose fallback. Missing individual roles safely remain at rest. Bodies with knees have their own poses, in `native/crates/wyram_client/src/jointed.rs`; bodies with straight legs keep the poses in `animation.rs`.
+Rust selects original procedural idle, walk, run, sneak, crawl, jump, fall, landing, hang, floor-slide, wall-slide and four-direction roll poses from accepted snapshots. Semantic roles retarget the same poses onto both original rigs. Quaternion blending softens state changes; epoch/model changes reset blending. Landing recovery is a short presentation-only pose. The arms open only in a fall that lasts longer than a jump. A bounce shows the same poses as a jump and a fall. Unsupported modes or rigs without humanoid capability use a rest-pose fallback. Missing individual roles safely remain at rest. Bodies with knees have their own poses, in `native/crates/wyram_client/src/jointed.rs`; bodies with straight legs keep the poses in `animation.rs`.
 
 Gait phase integrates approved speed over authoritative sequence time with at most 40 ms extrapolation and freezes during stale snapshots. Stride length comes from the whole leg, from hip to sole. A straight leg swings with a linear backward stance stroke and an eased return. A leg with a knee is placed from the ground up: the foot stands flat, stays where it is while the body passes over it, rolls onto its toes and swings forward. A walk always has a foot on the ground, and a run leaps between steps. Slow characters take shorter steps. Above a full run the legs keep their pace of 4.4 strides a second. The leaps grow longer instead, and the body leans further forward. On a diagonal path the hips turn toward it. Speed changes retain continuous phase; only clip transitions blend for 120 ms, so fast steps are not filtered away. Rolls use approved elapsed time, duration and local direction. No animation translates a character root in gameplay; posed geometry remains anchored to approved feet, and only the leap of a run lifts it a little above them. Cuboids retain their lengths and right angles across poses; only rigid bone rotations and translations change posture. Roll rotation pivots around the body and follows the approved direction. Swimming/diving clips await fluid gameplay. Plugins add poses as data for what their abilities do; see [the plugin guide](plugins.md#write-your-own-pose). They travel once, with the models, and a snapshot names the one to show and how long it has been going on. The client falls back to the clips above. These are editable prototype animations, with visual polish still requiring playtesting.
 Wyram's newer moves are poses written as data, in `plugins/wyram/lib/poses.ex`. The first is the skid. It shows when a character brakes hard at a run: it lets go, pulls back or turns by more than about 65 degrees. The body leans away from the way it slides, so there is one pose for each side. It takes 0.06 seconds of braking to start, which hides short taps, and then lasts at least 0.16 seconds, or 0.34 when the character comes to a stop. `Wyram.Ability.Walk` decides when. It changes nothing about the movement. On ice the character brakes less, so a skid lasts longer.
@@ -236,7 +257,7 @@ The camera shows how fast the character goes and how hard it lands. The setting 
 | Falling back | Outside | The camera stands up to a fifth further away, at most 6 blocks |
 | Step bob | First person | The eye moves 3 hundredths of a block with every third step. It grows from a walk to a run, and stops in the air and in a skid. |
 | Lines | All | Faint streaks along the way of the character at the edges, from 12 blocks/s and strongest at 26 |
-| Dip | All | A landing pushes the eye down for a moment: about 0.06 blocks after a jump, 0.14 after 6 blocks and 0.3 after the longest fall |
+| Dip | All | A landing pushes the eye down for a moment: about 0.06 blocks after a jump, 0.14 after 6 blocks and 0.3 after the longest fall. A bounce off a floor does the same while it throws the character up |
 
 The effects follow the real speed, so a sharp turn or a wall is felt too. A fall counts from 6 blocks/s, so a jump changes nothing but a long fall does. They only change the picture. Editing still starts at the character's eye, and the crosshair stays on the same block. They ease in the same way at every frame rate and start over after a teleport.
 

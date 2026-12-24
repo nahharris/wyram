@@ -18,6 +18,7 @@ The ground is at Y=0, so the Y in the corner of the screen is your height above 
 | `ice` | A rink with posts to skate around, a slide lane of 60 blocks with a mark every 10, and a high wall that is icy on the left and stone on the right. A stair leads to a platform in front of it. Jump against the wall and hold Shift and W to slide down. |
 | `edges` | Edges to hang from: a long shelf with a post in the way, a thin wall and a single column, an edge under a roof, a gap whose far side only the hands reach, two walls to leap between, and a shaft that leads nowhere. |
 | `pool` | A pool 1, 2 and 6 blocks deep, with posts, a wall with three holes of one block below the surface, a wooden cover on the water and steps out at the far end. A stair on the right leads to a board above the deep part. |
+| `bounce` | Three parts, from left to right. A stair with platforms at 3, 6 and 12 blocks, each with a trampoline beside it: step off the right side. A Puffcap ceiling to jump against and a Puffcap wall to run into. A chain of trampolines over a trench with gaps of 4 and 6 blocks, which ends at a wall of 4 blocks: press Space at every contact to get there. |
 | `lava_pool` | A lava pool 1 and 4 blocks deep with two posts, and a platform beside it. |
 | `hook` | Targets for the grappling hook, 8, 16, 24, 31 and 36 blocks away. The last one is out of reach. The lower half of the sixth is smooth, and hooks don't hold on it. On the right a wooden beam runs 16 blocks above free ground, in front of a platform with a stair. |
 

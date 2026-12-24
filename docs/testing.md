@@ -52,7 +52,7 @@ mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/draw-po
 
 This packs the plugin and draws every model with every pose into `.tools/poses/<name>`, next to the standard animations. A pose that plays once starts from standing, and a loop goes around once. A pose whose whole body follows the look is also drawn looking up and down. `-straight` pictures show the same body without elbows, knees and ankles. Creatures of any size are drawn equally large. `WYRAM_POSE_MODELS` names the exported file if you draw by hand.
 
-For Wyram it also draws the moves in `scripts/export-moves.exs` at real blocks, from what the engine reports while the player jumps, hangs and goes over an edge. These pictures have `-move-` in their name and show the side, the back and a view from above. Tests in `posed_tests.rs` check that the hands stay at the edge and that nothing goes through the block.
+For Wyram it also draws the moves in `scripts/export-moves.exs` at real blocks, from what the engine reports while the player hangs, goes over an edge, and bounces off a floor and a wall. These pictures have `-move-` in their name and show the side, the back and a view from above. Tests in `posed_tests.rs` check that the hands stay at the edge and that nothing goes through the block.
 
 ## Playground coverage
 
@@ -74,6 +74,8 @@ World generation regression tests also cover optional feature foundation fill, p
 
 Jump tests cover the height of hops and full jumps with different gravities, late and early presses step by step, and the playground's gaps and walls. Client and actor tests check that a press shorter than a packet or a step still arrives.
 
-Surface tests run the real step on slippery floors and walls: starting, stopping, turning, floor slides, wall slides, sides that differ, and which block decides at a border. `scripts/test-surfaces.exs`, part of the Wyram smoke test, checks that Ice can be placed, that no biome uses it, and that a world saved before it existed keeps the number of every block.
+Surface tests run the real step on slippery floors and walls: starting, stopping, turning, floor slides, wall slides, sides that differ, and which block decides at a border. `scripts/test-surfaces.exs`, part of the Wyram smoke test, checks that Ice, the Trampoline and the Puffcap can be placed, that no biome uses them, and that a world saved before they existed keeps the number of every block.
+
+Bounce tests run the real step against bouncy floors, walls and ceilings: how high bounces go and that they end, boosts step by step around the contact, sneaking, and what jumps, hangs, rolls, slides, flying and water do with them. Client tests check that the view dips.
 
 Flight tests cover switching on and off, held and repeated keys, input coalescing after a release, capability validation, normalized movement, posture/action arbitration, floor contact, hover clearance, walls, ceilings and unavailable terrain. Actor tests verify request consumption and teleport epoch isolation. The packaged Wyram smoke test exercises ascent and automatic landing against real packed voxel collision and confirms that a used request cannot restart flight and that a new one ends it.

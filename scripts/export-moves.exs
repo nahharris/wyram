@@ -1,7 +1,9 @@
 # Writes what the engine reports while a player of a packed plugin moves around real blocks, so that
 # the poses can be drawn there. See docs/testing.md.
 alias Wyram.Character.{Input, State, Step}
-alias Wyram.Engine.Native
+alias Wyram.Capability.Surface
+alias Wyram.Engine.{Native, Surfaces}
+alias Wyram.Plugin.Providers
 [package, destination] = System.argv()
 {:ok, files} = :zip.extract(String.to_charlist(package), [:memory])
 {_, bytes} = Enum.find(files, fn {name, _} -> name == ~c"catalog.term" end)
@@ -33,10 +35,23 @@ moves = [
   {"scramble-hang", wall.(4), [{go, 4}, {up, 20}], [{go, 30}]},
   {"scramble-too-high", wall.(5), [{go, 4}], [{up, 48}]},
   {"hang-leap", wall.(2), hang ++ [{away, 10}], [{%{away | jump: true}, 20}]},
-  {"hang-drop", wall.(2), hang, [{%{look | sneaking: true}, 20}]}
+  {"hang-drop", wall.(2), hang, [{%{look | sneaking: true}, 20}]},
+  {"bounce-floor", [ground], [{look, 15}], [{look, 60}]},
+  {"bounce-wall", wall.(6), [{%{go | running: true}, 13}, {%{up | running: true}, 6}],
+   [{%{go | running: true}, 26}]}
 ]
 
-terrain = fn boxes ->
+# Where a move starts, if not at the wall.
+starts = %{
+  "bounce-floor" => {0.5, 4.0, 2.5},
+  "bounce-wall" => {0.5, 0.0, 3.5}
+}
+
+# Every block of a bounce is as bouncy as a trampoline.
+{:ok, bouncy} = Providers.Surface.lower(%Surface{bounciness: 0.75}, %{})
+bouncy = Surfaces.table([%{id: "bouncy", descriptor: bouncy}], %{"bouncy" => 1})
+
+terrain = fn name, boxes ->
   solid? = fn at ->
     Enum.any?(boxes, fn [low, high] ->
       Enum.zip_with([at, low, high], fn [v, a, b] -> v >= a and v < b end) |> Enum.all?()
@@ -52,7 +67,8 @@ terrain = fn boxes ->
        end}
     end
 
-  &Native.sweep_bodies(chunks, &1)
+  surfaces = if String.starts_with?(name, "bounce"), do: bouncy, else: %{}
+  &Native.sweep_bodies(chunks, &1, [], surfaces)
 end
 
 steps = fn body, inputs, world ->
@@ -68,8 +84,14 @@ lines =
   Enum.map_join(moves, ",\n", fn {name, boxes, before, shown} ->
     # A run up starts further away.
     from = if String.contains?(name, ["over", "scramble"]), do: 0.9, else: 0.5
-    world = terrain.(boxes)
-    start = %{State.new(%{player | position: {0.5, 0.0, from}, pitch: 0.0}) | grounded: true}
+    world = terrain.(name, boxes)
+    position = Map.get(starts, name, {0.5, 0.0, from})
+
+    start = %{
+      State.new(%{player | position: position, pitch: 0.0})
+      | grounded: elem(position, 1) == 0
+    }
+
     start = List.last(steps.(start, before, world))
 
     snapshots =

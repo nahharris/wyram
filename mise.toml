@@ -24,6 +24,11 @@ run = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check.ps1"
 [tasks.test]
 run = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1"
 
+[tasks.verify]
+description = "Check Lean theorems, TLC models and Kani harnesses"
+run = "bash verification/verify.sh"
+run_windows = 'wsl.exe --exec bash -lc "bash verification/verify.sh"'
+
 [tasks.dev]
 run = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev.ps1"
 

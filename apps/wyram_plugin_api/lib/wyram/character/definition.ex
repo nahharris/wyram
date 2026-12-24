@@ -10,6 +10,7 @@ defmodule Wyram.Character.Definition do
   alias Wyram.Ability
 
   alias Wyram.Ability.{
+    Bounce,
     Crawl,
     Hang,
     Hook,
@@ -60,6 +61,7 @@ defmodule Wyram.Character.Definition do
       model: model,
       body: %Body{},
       abilities: [
+        %Bounce{},
         %Hook{},
         %Roll{},
         %WallSlide{},

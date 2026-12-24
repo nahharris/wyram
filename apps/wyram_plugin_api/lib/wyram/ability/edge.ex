@@ -62,13 +62,20 @@ defmodule Wyram.Ability.Edge do
   gave in the step before, or nil. Keep it in the ability's own state and ask in every step.
 
   Abilities that climb share this rule, so they agree without knowing each other. Something else, such
-  as a flight, can carry a creature higher than its reach. Then the height follows it.
+  as a flight, can carry a creature higher than its reach. Then the height follows it. Ground that
+  throws the creature up again counts too, although it never stands there.
   """
   @spec ground(Turn.t(), number() | nil, number()) :: number()
   def ground(%{creature: %{position: {_, y, _}, grounded: true}}, _before, _reach), do: y
 
-  def ground(%{creature: %{position: {_, y, _}}}, before, reach),
-    do: max(before || y, y - reach)
+  def ground(%{creature: %{position: {_, y, _}}} = turn, before, reach),
+    do: if(before == nil or thrown?(turn), do: y, else: max(before, y - reach))
+
+  @doc "Whether the ground threw the creature up in the last step, as a `Wyram.Ability.Bounce` does."
+  @spec thrown?(Turn.t()) :: boolean()
+  # A jump leaves the ground before the step touches it, so only a bounce meets it on the way up.
+  def thrown?(%{creature: %{grounded: grounded, velocity: {_, up, _}}, contact: contact}),
+    do: up > 0 and not grounded and contact != nil and contact.grounded
 
   @doc """
   Questions about the wall that the creature leans on in this direction, and whether it has an edge up

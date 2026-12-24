@@ -1,12 +1,20 @@
-# Runs inside the packaged Wyram game: Ice is there to place, feels slippery to the real dwarf, isn't
-# part of the generated world, and leaves the blocks of older worlds alone.
+# Runs inside the packaged Wyram game: Ice, the Trampoline and the Puffcap are there to place, feel right
+# to the real dwarf, aren't part of the generated world, and leave the blocks of older worlds alone.
 alias Wyram.Character.{Contact, Input, State, Step}
 alias Wyram.Engine.{Collision, PluginCatalog, PluginManager, World}
 
-ice = Map.fetch!(PluginManager.placeable(), "wyram:ice")
+names = ["ice", "trampoline", "puffcap"]
+
+[ice, trampoline, puffcap] =
+  for name <- names, do: Map.fetch!(PluginManager.placeable(), "wyram:" <> name)
+
 stone = Map.fetch!(PluginManager.placeable(), "wyram:stone")
-true = Map.has_key?(PluginManager.block_icons(), ice)
-false = PluginManager.worldgen() |> inspect(limit: :infinity) |> String.contains?("\"ice\"")
+generated = inspect(PluginManager.worldgen(), limit: :infinity)
+
+for {name, block} <- Enum.zip(names, [ice, trampoline, puffcap]) do
+  true = Map.has_key?(PluginManager.block_icons(), block)
+  false = String.contains?(generated, inspect(name))
+end
 
 # The blocks that a world made before Ice was saved with.
 before = %{
@@ -44,8 +52,12 @@ installed = %{
 
 {:ok, opened} = PluginCatalog.build([installed], saved_block_ids: before)
 true = Map.take(opened.blocks, Map.keys(before)) == before
-true = opened.blocks["wyram:ice"] not in Map.values(before)
-true = opened.surfaces[opened.blocks["wyram:ice"]].top.block == "wyram:ice"
+
+for name <- names do
+  block = opened.blocks["wyram:" <> name]
+  true = block not in Map.values(before)
+  true = opened.surfaces[block].top.block == "wyram:" <> name
+end
 
 # A line that ends exactly between two chunks also finds the block on the other side.
 {:ok, _} = World.set_block(600, 250, 447, stone)
@@ -77,4 +89,36 @@ true = opened.surfaces[opened.blocks["wyram:ice"]].top.block == "wyram:ice"
 true = grip == 0.0
 true = slippery > 0.5
 true = long > short * 2
-IO.puts("Ice is placeable, slippery, not generated and safe for older worlds")
+
+# A floor of each block with a wall of it at the far end, high up in the air.
+[on_trampoline, on_puffcap] =
+  for {block, x} <- [{trampoline, 620}, {puffcap, 630}] do
+    for dx <- 0..1, z <- 492..500, do: {:ok, _} = World.set_block(x + dx, 250, z, block)
+    for dx <- 0..1, y <- 251..256, do: {:ok, _} = World.set_block(x + dx, y, 492, block)
+
+    steps = fn body, input ->
+      Enum.scan(1..60, body, fn _, body ->
+        {:ok, %{"player" => next}} =
+          Step.advance([{"player", body, input}], &Collision.sweep/1)
+
+        false = next.unavailable
+        next
+      end)
+    end
+
+    body = State.new(%{player | position: {x + 1.0, 254.0, 498.5}})
+    dropped = steps.(body, Input.idle())
+    thrown = steps.(%{body | velocity: {0.0, 0.0, -20.0}}, Input.idle())
+    # How high it comes after the first contact, and how fast it comes back from the wall.
+    {_, up} = Enum.split_while(dropped, &(elem(&1.velocity, 1) <= 0))
+    highest = up |> Enum.map(&(elem(&1.position, 1) - 251.0)) |> Enum.max(fn -> 0.0 end)
+    {highest, thrown |> Enum.map(&elem(&1.velocity, 2)) |> Enum.max()}
+  end
+
+# A drop of 3 blocks. The wall of the trampoline is solid, and all of the cap is soft.
+{high, +0.0} = on_trampoline
+{low, back} = on_puffcap
+true = high > 1.4 and high < 2.5
+true = low > 0.7 and low < high
+true = back > 8.0
+IO.puts("Ice, Trampoline and Puffcap are placeable, not generated and safe for older worlds")
