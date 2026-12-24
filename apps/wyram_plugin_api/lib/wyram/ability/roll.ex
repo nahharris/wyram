@@ -24,13 +24,13 @@ defmodule Wyram.Ability.Roll do
 
   @impl true
   def update(%{state: state, input: input} = turn) do
-    ready = turn.action == nil and input.rolling and not state.held
+    pressed = input.rolling and not state.held
     turn = %{turn | state: %{state | held: input.rolling, cooldown: cooldown(turn)}}
 
     cond do
       not turn.creature.grounded or interrupted?(input) -> Turn.stop(turn)
       Turn.acting?(turn) -> Turn.posture(turn, :prone)
-      ready and turn.state.cooldown <= 0 and not jumping?(turn) -> enter(turn)
+      pressed and ready?(turn) -> enter(turn)
       true -> turn
     end
   end
@@ -41,7 +41,8 @@ defmodule Wyram.Ability.Roll do
     do: input.cancel_actions or input.jump or input.crawling or input.climbing
 
   # A jump that already winds up goes first.
-  defp jumping?(turn), do: turn.creature.transition == :jump_start
+  defp ready?(%{action: action, state: state, creature: creature}),
+    do: action == nil and state.cooldown <= 0 and creature.transition != :jump_start
 
   defp enter(%{input: %{yaw: yaw}, settings: settings, creature: creature} = turn) do
     {forward, right, name} = local_direction(turn.input)

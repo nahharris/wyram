@@ -104,31 +104,24 @@ defmodule Wyram.Ability.Climb do
   defp sign(value), do: if(value < 0, do: -1.0, else: 1.0)
 
   @impl true
-  def update(%{creature: creature, input: input, state: state} = turn) do
-    holds = input.climbing or input.jump
-
-    next =
-      cond do
-        Turn.acting?(turn) ->
-          if holds and stands?(input) and edge?(turn.answers.edge),
-            do: turn,
-            else: Turn.stop(turn)
-
-        turn.action == nil ->
-          enter(turn)
-
-        true ->
-          turn
-      end
-
+  def update(%{creature: creature, state: state} = turn) do
+    next = if Turn.acting?(turn), do: go_on(turn), else: enter(turn)
     ground = if creature.grounded, do: creature.position, else: state.ground
-    held = holds and (state.held or Turn.acting?(next))
+    held = holds?(turn.input) and (state.held or Turn.acting?(next))
     # The action of another ability, such as flying, is not part of the jump anymore.
     origin = if next.action == nil or Turn.acting?(next), do: origin(turn)
     %{next | state: %{ground: ground, origin: origin, held: held}}
   end
 
-  defp enter(%{answers: %{wall: wall, up: up}} = turn) do
+  defp holds?(input), do: input.climbing or input.jump
+
+  defp go_on(%{input: input} = turn) do
+    if holds?(input) and stands?(input) and edge?(turn.answers.edge),
+      do: turn,
+      else: Turn.stop(turn)
+  end
+
+  defp enter(%{action: nil, answers: %{wall: wall, up: up}} = turn) do
     {_, reach, _} = up.position
     near = turn.creature.grounded or touches?(wall)
 
