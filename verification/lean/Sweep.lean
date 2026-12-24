@@ -20,10 +20,13 @@ structure Rounding (B E D W : Int) (fl : Int → Int) (isFloat : Int → Prop) :
   zero : isFloat 0
   /-- Whole blocks are floats. -/
   whole : ∀ c, -W ≤ c * B → c * B ≤ W → isFloat (c * B)
-  /-- The overlap asks in one way, the limit and the search for cells in another, whether a body is in front of a block or behind it.
-  Kani checks on the real floats that they agree, in `both_ways_to_be_beside_a_block_agree`. -/
-  front : ∀ top c, isFloat top → (top ≤ fl (c * B + E) ↔ fl (top - E) ≤ c * B)
-  behind : ∀ low c, isFloat low → (fl ((c + 1) * B - E) ≤ low ↔ (c + 1) * B ≤ fl (low + E))
+  /-- Whether a body is in front of a block or behind it, the overlap asks in one way, and the limit
+  and the search for cells in another. Kani checks on all floats up to `W` that both agree, in
+  `both_ways_to_be_beside_a_block_agree`. -/
+  front : ∀ top c, isFloat top → -W ≤ top → top ≤ W → -W ≤ c * B → (c + 1) * B ≤ W →
+    (top ≤ fl (c * B + E) ↔ fl (top - E) ≤ c * B)
+  behind : ∀ low c, isFloat low → -W ≤ low → low ≤ W → -W ≤ c * B → (c + 1) * B ≤ W →
+    (fl ((c + 1) * B - E) ≤ low ↔ (c + 1) * B ≤ fl (low + E))
 
 section
 variable (B E : Int) (fl : Int → Int)
@@ -107,7 +110,7 @@ theorem staysInFront (r : Rounding B E D W fl isFloat) {U S : Int} (hU : U + 5 *
     have := r.mono (p + m) p (by omega)
     have := r.mono (fl (p + m) + s.high) (p + s.high) (by omega)
     omega
-  have seen := (r.front _ c (r.rounded (p + s.high))).mp h
+  have seen := (r.front _ c (r.rounded (p + s.high)) (by omega) (by omega) (by omega) (by omega)).mp h
   have := r.near (p + m) (by unfold Shorter at far; omega) (by unfold Shorter at far; omega)
   have := r.near (fl (p + m) + s.high)
     (by unfold Shorter at far; omega) (by unfold Shorter at far; omega)
@@ -139,7 +142,7 @@ theorem staysBehind (r : Rounding B E D W fl isFloat) {U S : Int} (hU : U + 5 * 
   · have := r.mono p (p + m) (by omega)
     have := r.mono (p + s.low) (fl (p + m) + s.low) (by omega)
     omega
-  have seen := (r.behind _ c (r.rounded (p + s.low))).mp h
+  have seen := (r.behind _ c (r.rounded (p + s.low)) (by omega) (by omega) (by omega) (by omega)).mp h
   have := r.near (p + m) (by unfold Shorter at far; omega) (by unfold Shorter at far; omega)
   have := r.near (fl (p + m) + s.low)
     (by unfold Shorter at far; omega) (by unfold Shorter at far; omega)
@@ -186,16 +189,23 @@ theorem allowedByAll (r : Rounding B E D W fl isFloat) (s : Span) {p S K : Int} 
 
 /-- `Span::cells`: a cell that a body shares space with anywhere on its way is not before the first one
 nor after the last one. A whole number is up to a floor exactly when it is up to the number itself. -/
-theorem everyCellIsLookedAt (r : Rounding B E D W fl isFloat) {s : Span} {p least most c : Int}
-    (h : least ≤ p ∧ p ≤ most) (front : ¬ InFront B E fl s p c) (behind : ¬ Behind B E fl s p c) :
+theorem everyCellIsLookedAt (r : Rounding B E D W fl isFloat) {U S : Int}
+    (hU : U + 5 * S + 4 * E ≤ W) {s : Span} {p least most c : Int}
+    (ul : -S ≤ s.low ∧ s.low ≤ S) (uh : -S ≤ s.high ∧ s.high ≤ S)
+    (uc : -(U + 3 * S) ≤ c * B ∧ (c + 1) * B ≤ U + 3 * S)
+    (up : -U ≤ least ∧ most ≤ U) (h : least ≤ p ∧ p ≤ most)
+    (front : ¬ InFront B E fl s p c) (behind : ¬ Behind B E fl s p c) :
     ¬ (c + 1) * B ≤ fl (fl (least + s.low) + E) ∧ ¬ fl (fl (most + s.high) - E) < c * B := by
+  have ⟨hB, hD, hE⟩ := r.sizes
+  have L := r.near (least + s.low) (by omega) (by omega)
+  have H := r.near (most + s.high) (by omega) (by omega)
   constructor
   · intro before
-    have := (r.behind (fl (least + s.low)) c (r.rounded _)).mpr before
+    have := (r.behind (fl (least + s.low)) c (r.rounded _) (by omega) (by omega) (by omega) (by omega)).mpr before
     have := r.mono (least + s.low) (p + s.low) (by omega)
     unfold Behind at behind; omega
   · intro after
-    have := (r.front (fl (most + s.high)) c (r.rounded _)).mpr (by omega)
+    have := (r.front (fl (most + s.high)) c (r.rounded _) (by omega) (by omega) (by omega) (by omega)).mpr (by omega)
     have := r.mono (p + s.high) (most + s.high) (by omega)
     unfold InFront at front; omega
 
@@ -291,21 +301,21 @@ noncomputable def sweep (reach : Place) (cells : List Place) (p : Place) : Place
 end
 
 /-- What the checks at the start of the sweep give, and `within_world` for the way. -/
-structure Ready (B E W U S : Int) (isFloat : Int → Prop) (body : Fin 3 → Span) (reach : Place)
+structure Ready (B E W U S : Int) (fl : Int → Int) (isFloat : Int → Prop) (body : Fin 3 → Span) (reach : Place)
     (cells : List Place) (start : Place) : Prop where
   room : 0 ≤ S ∧ U + 5 * S + 4 * E ≤ W
   sizes : ∀ i, (-S ≤ (body i).low ∧ (body i).low ≤ S) ∧ (-S ≤ (body i).high ∧ (body i).high ≤ S)
   way : ∀ i, isFloat (reach i) ∧ -S ≤ reach i ∧ reach i ≤ S
   begin' : ∀ i, isFloat (start i) ∧ -U ≤ start i ∧ start i ≤ U
-  arrive : ∀ i, -U ≤ start i + reach i ∧ start i + reach i ≤ U
-  limits : isFloat U ∧ isFloat (-U)
+  /-- `a_way_ends_inside_the_world` in Kani. -/
+  arrive : ∀ i, -U ≤ fl (start i + reach i) ∧ fl (start i + reach i) ≤ U
   near : ∀ c ∈ cells, ∀ i, -(U + 3 * S) ≤ c i * B ∧ (c i + 1) * B ≤ U + 3 * S
 
 variable {U S : Int} {body : Fin 3 → Span} {reach start : Place} {cells : List Place}
 
 /-- On the axis it moves along, a body that starts beside a block stays on the same side of it. -/
 theorem neverPasses (r : Rounding B E D W fl isFloat)
-    (g : Ready B E W U S isFloat body reach cells start) {p : Place} {axis : Fin 3}
+    (g : Ready B E W U S fl isFloat body reach cells start) {p : Place} {axis : Fin 3}
     (hp : isFloat (p axis) ∧ -U ≤ p axis ∧ p axis ≤ U)
     {c : Place} (hc : c ∈ cells) (hb : Beside B E fl body p c axis) :
     let next := slide B E fl body reach cells p axis
@@ -330,7 +340,7 @@ theorem neverPasses (r : Rounding B E D W fl isFloat)
     fun h => staysBehind r room.2 hp.1 hgo hp.2 size.1 ug (g.near c hc axis) h short⟩
 
 theorem slideStaysOutside (r : Rounding B E D W fl isFloat)
-    (g : Ready B E W U S isFloat body reach cells start) {p : Place} {axis : Fin 3}
+    (g : Ready B E W U S fl isFloat body reach cells start) {p : Place} {axis : Fin 3}
     (hp : isFloat (p axis) ∧ -U ≤ p axis ∧ p axis ≤ U)
     (free : ∀ c ∈ cells, Outside B E fl body p c) :
     ∀ c ∈ cells, Outside B E fl body (slide B E fl body reach cells p axis) c := by
@@ -348,7 +358,7 @@ theorem slideStaysOutside (r : Rounding B E D W fl isFloat)
 
 /-- The way on an axis that has had no turn yet is still inside the world. -/
 theorem slideStaysInWorld (r : Rounding B E D W fl isFloat)
-    (g : Ready B E W U S isFloat body reach cells start) {p : Place} (axis : Fin 3)
+    (g : Ready B E W U S fl isFloat body reach cells start) {p : Place} (axis : Fin 3)
     (hp : p axis = start axis) :
     let next := slide B E fl body reach cells p axis
     isFloat (next axis) ∧ -U ≤ next axis ∧ next axis ≤ U := by
@@ -363,13 +373,17 @@ theorem slideStaysInWorld (r : Rounding B E D W fl isFloat)
   have s := g.begin' axis
   have a := g.arrive axis
   simp only [slide, ite_true]
-  refine ⟨r.rounded _, ?_, ?_⟩
-  · rw [← r.same _ g.limits.2]; apply r.mono; unfold Shorter at way; omega
-  · rw [← r.same _ g.limits.1]; apply r.mono; unfold Shorter at way; omega
+  have low : -U ≤ fl (start axis) := by rw [r.same _ s.1]; exact s.2.1
+  have high : fl (start axis) ≤ U := by rw [r.same _ s.1]; exact s.2.2
+  refine ⟨r.rounded _, ?_⟩
+  unfold Shorter at way
+  rcases way with way | way
+  · exact ⟨Int.le_trans low (r.mono _ _ (by omega)), Int.le_trans (r.mono _ _ (by omega)) a.2⟩
+  · exact ⟨Int.le_trans a.1 (r.mono _ _ (by omega)), Int.le_trans (r.mono _ _ (by omega)) high⟩
 
 /-- **A body that starts outside of all blocks ends outside of all blocks, and inside the world.** -/
 theorem sweepStaysOutside (r : Rounding B E D W fl isFloat)
-    (g : Ready B E W U S isFloat body reach cells start)
+    (g : Ready B E W U S fl isFloat body reach cells start)
     (free : ∀ c ∈ cells, Outside B E fl body start c) :
     let there := sweep B E fl body reach cells start
     (∀ c ∈ cells, Outside B E fl body there c) ∧ ∀ i, -U ≤ there i ∧ there i ≤ U := by
