@@ -3,7 +3,7 @@ defmodule Wyram.Character.Touch do
   The side of a block that stopped a body.
 
   - `slipperiness` goes from 0.0, full grip, to 1.0, no grip.
-  - `block` is the name of the block, such as `"wyram:ice"`. It is nil at the end of the world.
+  - `block` is the name of the block, such as `"wyram:ice"`.
   - `side` is the side of the block: `:top` when a body stands on it, `:bottom` when it hits its
     head, and otherwise `:north`, `:south`, `:east` or `:west`. North faces -z and east +x.
   - `area` is how much of that side the body covers, in square blocks.
