@@ -12,6 +12,10 @@ const SHADOW_STEP: f32 = 0.2 * PI / 180.0;
 const TILT: f32 = 32.0 * PI / 180.0;
 /// Exposure of the picture during the day.
 pub const DAYLIGHT: f32 = 0.64;
+/// Height of the clouds. Same as in `sky.wgsl`.
+const CLOUDS_AT: f32 = 420.0;
+/// The light changes this far around them for an eye that flies through.
+const CLOUDS_AROUND: f32 = 40.0;
 /// Speed at which the sky approaches what the engine says, per second.
 const CATCH_UP: f32 = 2.0;
 /// The clocks may differ by this many hours in either direction. Beyond that, the time
@@ -124,13 +128,27 @@ impl Sky {
             .map(|goal| (goal.hour, goal.weather.as_str()))
     }
 
-    pub fn mood(&self) -> Mood {
+    /// What an eye at some height sees. Above the clouds, they and their rain no longer take
+    /// anything from the light. One still sees them from there.
+    pub fn mood(&self, height: f32) -> Mood {
         if self.goal.is_none() {
             return mood(10.0, Weather::default());
         }
         let (flash, bolt) = lightning(self.seconds);
-        let mood = mood(self.hour, self.now);
+        let above = ramp(CLOUDS_AT - CLOUDS_AROUND, CLOUDS_AT + CLOUDS_AROUND, height);
+        let below = mood(self.hour, self.now);
+        let mood = mood(
+            self.hour,
+            Weather {
+                clouds: self.now.clouds * (1.0 - above),
+                rain: self.now.rain * (1.0 - above),
+                ..self.now
+            },
+        );
         Mood {
+            clouds: below.clouds,
+            rain: below.rain,
+            fog: below.fog,
             // Eyes that are used to the dark see the same flash much brighter.
             flash: flash * self.now.storm * DAYLIGHT / mood.exposure,
             bolt,

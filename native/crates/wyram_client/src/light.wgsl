@@ -94,7 +94,9 @@ fn skylight(world: vec3<f32>) -> f32 {
     let radius = sqrt((f32(i) + 0.5) / 16.0) * 5.5;
     // Farther around, only what is well above still counts.
     let lift = vec3<f32>(cos(angle) * radius, radius * 0.8, sin(angle) * radius);
-    sum += open_at(mapped(start + lift, OVERHEAD), OVERHEAD);
+    let place = mapped(start + lift, OVERHEAD);
+    // Below its end the map knows nothing. `roof_over` does.
+    sum += select(open_at(place, OVERHEAD), 1.0, place.z >= 1.0);
   }
   return mix(sum / 16.0, 1.0, edge);
 }
@@ -114,7 +116,7 @@ fn water_above(world: vec3<f32>) -> Water {
   // far above it.
   let ground = textureLoad(shadow_maps, vec2<i32>(place.xy * SHADOW_SIDE), OVERHEAD, 0);
   let height = -1.0 / light.maps[OVERHEAD][1][2];
-  if ground > top && (place.z - ground) * height > 12.0 { return none; }
+  if ground < 1.0 && ground > top && (place.z - ground) * height > 12.0 { return none; }
   return Water(color.rgb, (place.z - top) * height);
 }
 
@@ -191,7 +193,7 @@ fn lit(world: vec3<f32>, paint: u32) -> vec4<f32> {
   let water = water_above(place + normal * 0.2);
   let sunny = light.sun.rgb * sun * through_water(water, water.depth / max(light.toward.y, 0.35));
   let shady = (around * open + dark) * through_water(water, water.depth);
-  let wet = select(light.weather.y * open * max(normal.y, 0.0), 0.0, water.depth > 0.0);
+  let wet = select(rain_at(world.y) * open * max(normal.y, 0.0), 0.0, water.depth > 0.0);
   var shown = color.rgb * (1.0 - 0.35 * wet) * (sunny + shady + glowlight(place, normal));
   if wet > 0.0 {
     // Wet ground mirrors the air when one looks along it.

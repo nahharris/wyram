@@ -17,15 +17,16 @@ const FAINT = vec3<f32>(0.085, 0.092, 0.115);
 
 // Heights right above the ground: in a cell, the lowest around it, and the lowest with the
 // rock over caves. Then the underside of that rock.
-struct Ground { own: f32, floor: f32, cover: f32, under: f32 }
+// `known` is false where a tile will tell all this but has not come yet.
+struct Ground { own: f32, floor: f32, cover: f32, under: f32, known: bool }
 
 fn ground_at(place: vec2<f32>) -> Ground {
   // Farther away the texture repeats. Games without distant terrain have no heights.
   let away = abs(place - light.eye.xz);
-  if max(away.x, away.y) >= light.deep.y { return Ground(NOWHERE, NOWHERE, NOWHERE, -NOWHERE); }
+  if max(away.x, away.y) >= light.deep.y { return Ground(NOWHERE, NOWHERE, NOWHERE, -NOWHERE, true); }
   let found = textureLoad(grounds, vec2<i32>(floor(place / 2.0)) & vec2<i32>(511), 0);
-  if f32(found.x) < NOWHERE { return Ground(UNKNOWN, UNKNOWN, UNKNOWN, -NOWHERE); }
-  return Ground(f32(found.x), f32(found.y), f32(found.z), f32(found.w));
+  if f32(found.x) < NOWHERE { return Ground(UNKNOWN, UNKNOWN, UNKNOWN, -NOWHERE, false); }
+  return Ground(f32(found.x), f32(found.y), f32(found.z), f32(found.w), true);
 }
 
 // Whether distant terrain has solid ground at a height, or closed caves that it leaves out.
@@ -51,14 +52,20 @@ fn is_drawn(chunk: vec3<i32>) -> bool {
 struct Roof { sky: f32, sun: f32, deep: f32 }
 
 fn roof_over(world: vec3<f32>) -> Roof {
-  let cover = ground_at(world.xz).cover;
+  let ground = ground_at(world.xz);
+  let cover = ground.cover;
   let buried = cover - world.y;
-  if buried < 4.0 { return Roof(1.0, 1.0, 0.0); }
+  // The map from above ends more than 1,000 blocks below the eye. Down there, only the heights
+  // of the ground tell what is covered. Without them the eye most likely looks from outside.
+  let map = light.maps[OVERHEAD];
+  let beyond = world.y < (1.0 - map[3][2]) / map[1][2];
+  if buried < 4.0 || (beyond && !ground.known) { return Roof(1.0, 1.0, 0.0); }
   var sky = 1.0 - smoothstep(DIM, DARK, buried);
   // The map from above starts at this height and misses all rock above it. The land may rise
   // steeply between this place and the ones around it that `skylight` looks at.
-  let start = -light.maps[OVERHEAD][3][2] / light.maps[OVERHEAD][1][2];
-  sky *= 1.0 - smoothstep(start - 48.0, start - 24.0, cover) * smoothstep(4.0, 12.0, buried);
+  let start = -map[3][2] / map[1][2];
+  let missed = select(smoothstep(start - 48.0, start - 24.0, cover), 1.0, beyond);
+  sky *= 1.0 - missed * smoothstep(4.0, 12.0, buried);
   // A low sun could shine in below the end of the land.
   let steep = light.toward.y / max(length(light.toward.xz), 0.001);
   let limit = clamp(light.deep.z * steep, 24.0, DIM);

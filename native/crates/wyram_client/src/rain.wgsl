@@ -38,7 +38,7 @@ fn hidden() -> Drop { return Drop(vec4<f32>(0.0, 0.0, 2.0, 1.0), vec4<f32>(0.0))
     // The map from above knows how high the ground is.
     let depth = textureLoad(shadow_maps, vec2<i32>(above.xy * SHADOW_SIDE), OVERHEAD, 0);
     let ground = eye.y + (depth - above.z) / light.maps[OVERHEAD][1][2];
-    if depth >= 1.0 || abs(ground - eye.y) > AROUND * 0.5 { return hidden(); }
+    if depth >= 1.0 || abs(ground - eye.y) > AROUND * 0.5 || ground > CLOUDS_AT { return hidden(); }
     if roof_over(vec3<f32>(place.x, ground, place.y)).sky < 0.5 { return hidden(); }
     let size = 0.015 + 0.03 * life;
     let world = vec3<f32>(place.x, ground + 0.03 + 0.12 * life, place.y) + (right * side.x + vec3<f32>(0.0, side.y * 0.6, 0.0)) * size;
@@ -46,6 +46,7 @@ fn hidden() -> Drop { return Drop(vec4<f32>(0.0, 0.0, 2.0, 1.0), vec4<f32>(0.0))
   }
   let fall = vec3<f32>(3.0, -17.0 - own.x * 5.0, 1.0) * time;
   let place = eye + (fract(own + (fall - eye) / AROUND) - 0.5) * AROUND;
+  if place.y > CLOUDS_AT { return hidden(); }
   let away = distance(place, eye);
   let covered = open_at(mapped(place, OVERHEAD), OVERHEAD) * roof_over(place).sky;
   let seen = 0.34 * covered * smoothstep(18.0, 8.0, away) * smoothstep(0.8, 2.0, away);
