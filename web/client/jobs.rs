@@ -3,6 +3,7 @@
 use serde::{Serialize, de::DeserializeOwned};
 use std::cell::OnceCell;
 use std::sync::Arc;
+use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 
 use super::fail;
@@ -11,13 +12,14 @@ use crate::{ServerPacket, by_id, distant, glow, meshing, world::Descriptors};
 #[wasm_bindgen(module = "/jobs.js")]
 extern "C" {
     type Jobs;
-    #[wasm_bindgen(constructor, catch)]
-    fn new(
+    /// One `Jobs` for each pipeline, or none if any of them cannot start.
+    #[wasm_bindgen(catch)]
+    fn launch(
         module: JsValue,
         catalog: &js_sys::Uint8Array,
-        pipeline: &str,
+        pipelines: &js_sys::Array,
         error: JsValue,
-    ) -> Result<Jobs, JsValue>;
+    ) -> Result<js_sys::Array, JsValue>;
     #[wasm_bindgen(method)]
     fn initialized(this: &Jobs) -> bool;
     #[wasm_bindgen(method)]
@@ -40,19 +42,29 @@ pub fn start(hello: &[u8]) -> Result<(), &'static str> {
             return Err("The engine started a second world on the same page.");
         }
         let catalog = js_sys::Uint8Array::from(hello);
-        let launch = |name| {
-            let error = Closure::<dyn Fn(String)>::new(|reason: String| fail(&reason));
-            Jobs::new(
-                wasm_bindgen::module(),
-                &catalog,
-                name,
-                error.into_js_value(),
-            )
-            .map_err(|_| "The browser could not start a rendering worker.")
-        };
-        let workers = [launch("mesh")?, launch("glow")?, launch("tile")?];
-        pool.set(workers)
-            .map_err(|_| "The rendering workers are already running.")
+        // In the order of `Worker`.
+        let pipelines = js_sys::Array::of3(&"mesh".into(), &"glow".into(), &"tile".into());
+        let error = Closure::<dyn Fn(String)>::new(|reason: String| fail(&reason));
+        let workers: Vec<Jobs> = launch(
+            wasm_bindgen::module(),
+            &catalog,
+            &pipelines,
+            error.into_js_value(),
+        )
+        .map_err(|_| "The browser could not start a rendering worker.")?
+        .iter()
+        .map(JsCast::unchecked_into)
+        .collect();
+        // Workers that the session cannot keep must not outlive this call.
+        let stop = |workers: &[Jobs]| workers.iter().for_each(Jobs::stop);
+        let workers: [Jobs; 3] = workers.try_into().map_err(|workers: Vec<Jobs>| {
+            stop(&workers);
+            "The browser could not start a rendering worker."
+        })?;
+        pool.set(workers).map_err(|workers| {
+            stop(&workers);
+            "The rendering workers are already running."
+        })
     })
 }
 

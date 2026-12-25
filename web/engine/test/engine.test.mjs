@@ -107,12 +107,74 @@ test("an acknowledgement for nothing sent ends the session", () => {
   assert.equal(worker.terminated, 1);
 });
 
-test("a world packet reaches the page and is acknowledged for the engine's own window", () => {
+test("a world packet reaches the page and is answered at once with its size, for the engine's own window", () => {
   const { received, worker } = open();
   const packet = Uint8Array.of(1, 2, 3);
   worker.say(packet);
   assert.deepEqual(received, [packet]);
-  assert.deepEqual(worker.posted, ["consumed"]);
+  assert.deepEqual(worker.posted, [3]);
+  worker.say(new Uint8Array(0));
+  assert.deepEqual(worker.posted, [3, 0]);
+});
+
+/** A receiver that takes packets and lets the engine wait for as long as the test says. */
+function slowPage() {
+  const errors = [];
+  const received = [];
+  let wait;
+  const engine = openEngine(packet => {
+    received.push(packet);
+    return wait?.promise;
+  }, error => errors.push(error));
+  engines.push(engine);
+  return {
+    engine, errors, received, worker: workers.at(-1),
+    fallBehind() { wait = Promise.withResolvers(); },
+    catchUp() { wait.resolve(); wait = undefined; },
+    fail(error) { wait.reject(error); },
+  };
+}
+const turn = () => new Promise(resolve => setImmediate(resolve));
+
+test("a page that falls behind answers for nothing, and for every packet once it has caught up", async () => {
+  const page = slowPage();
+  page.worker.say(Uint8Array.of(1));
+  page.fallBehind();
+  // The engine's window lets 16 packets through before it waits for an answer.
+  for (let size = 2; size <= 17; size++) page.worker.say(new Uint8Array(size));
+  await turn();
+  assert.equal(page.received.length, 17);
+  assert.deepEqual(page.worker.posted, [1]);
+  page.catchUp();
+  await turn();
+  assert.deepEqual(page.worker.posted, [1, ...Array.from({ length: 16 }, (_, i) => i + 2)]);
+  // From here on the page keeps up again.
+  page.worker.say(new Uint8Array(40));
+  assert.equal(page.worker.posted.at(-1), 40);
+  assert.deepEqual(page.errors, []);
+});
+
+test("a page that stops while the engine waits for it answers for nothing later", async () => {
+  const page = slowPage();
+  page.fallBehind();
+  page.worker.say(Uint8Array.of(1));
+  page.engine.stop();
+  page.catchUp();
+  await turn();
+  assert.deepEqual(page.worker.posted, []);
+  assert.deepEqual(page.errors, []);
+});
+
+test("a receiver that fails while the engine waits ends the session once", async () => {
+  const page = slowPage();
+  page.fallBehind();
+  page.worker.say(Uint8Array.of(1));
+  page.worker.say(Uint8Array.of(2));
+  page.fail(new Error("The browser client stopped."));
+  await turn();
+  assert.deepEqual(page.errors.map(error => error.message), ["The browser client stopped."]);
+  assert.equal(page.worker.terminated, 1);
+  assert.deepEqual(page.worker.posted, []);
 });
 
 test("stopping twice, or before the engine is ready, terminates one worker and delivers nothing later", async () => {

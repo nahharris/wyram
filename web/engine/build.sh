@@ -19,4 +19,4 @@ mkdir -p "$stage/ebin"
 )
 mix run --no-start --no-compile catalog.exs
 mix popcorn.cook --out-dir ../dist/engine
-cp engine.js outbox.js worker.js ../dist/engine/
+cp engine.js outbox.js window.js worker.js ../dist/engine/

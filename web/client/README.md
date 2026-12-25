@@ -21,6 +21,28 @@ startup. Each `Uint8Array` in either direction contains one desktop packet
 without the port's length prefix. The client reports a terminal error on
 invalid input or inbox overflow. Retry by reloading the page.
 
+`receive` returns nothing while the client keeps up. From 512 waiting
+packets or 16 MiB it returns a promise, the same one for every packet until
+it resolves at 384 packets and 8 MiB. The engine waits for it
+([packets to the page](../engine/README.md#packets-to-the-page)). A hidden
+page gets no frames and admits its packets one batch per event instead, so
+the promise resolves there too. The inbox and its limits are plain Rust:
+
+```sh
+cargo test --locked --manifest-path web/client/inbox/Cargo.toml
+```
+
+`stop` destroys the WebGPU device at once, also when it comes while WebGPU
+is still starting or after a handler has panicked. A device that arrives
+after `stop` is destroyed on arrival. Losing focus never ends the session.
+
+The three workers start together or not at all: if one cannot start, the
+ones already running are terminated before the error is reported.
+
+```sh
+node --test "web/client/test/*.test.mjs"
+```
+
 The page can go offline from `onReady`. This requires a rendered world,
 an available player and three initialized module workers. Starting a worker
 only when its first job arrives can require a network fetch long after play

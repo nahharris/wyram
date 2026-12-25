@@ -4,13 +4,32 @@
 //! A visible page admits packets only in its frames, within the same budget
 //! as the Windows client. A hidden page gets no frames, so it drains with one
 //! event at a time from the high-water mark. Each event admits one batch.
+//!
+//! A page that admits less than the engine sends makes the engine wait. From
+//! a hold mark on it answers for no packet until it is back at a resume mark.
+//! The engine sends on while fewer than 16 packets and 8 MiB are unanswered
+//! (`web/engine/window.js`), so no more than `HOLD + 15` packets and
+//! `HOLD_BYTES` + 8 MiB + one packet ever wait here. Both are less than half
+//! of what ends the session.
 use std::collections::VecDeque;
+
+mod lease;
+pub use lease::Lease;
 
 /// Beyond either limit the session ends. Nothing is dropped to make room.
 pub const PACKETS: usize = 2048;
 pub const BYTES: usize = 64 * 1024 * 1024;
+/// The largest packet the client takes from the engine.
+pub const PACKET: usize = 4 * 1024 * 1024;
 /// A hidden page starts to drain at this many waiting packets.
 pub const HIGH_WATER: usize = 64;
+/// The engine waits from this many waiting packets or bytes on.
+pub const HOLD: usize = 512;
+pub const HOLD_BYTES: usize = 16 * 1024 * 1024;
+/// It sends again once no more than these wait. The marks are a few frames
+/// apart, so a page that is only a little slow makes it wait briefly.
+pub const RESUME: usize = 384;
+pub const RESUME_BYTES: usize = 8 * 1024 * 1024;
 
 /// The page is not keeping up with the world.
 #[derive(Debug, PartialEq, Eq)]
@@ -20,6 +39,7 @@ pub struct Inbox<P> {
     packets: VecDeque<(P, usize)>,
     bytes: usize,
     drain_posted: bool,
+    holding: bool,
 }
 
 impl<P> Default for Inbox<P> {
@@ -28,6 +48,7 @@ impl<P> Default for Inbox<P> {
             packets: VecDeque::new(),
             bytes: 0,
             drain_posted: false,
+            holding: false,
         }
     }
 }
@@ -52,7 +73,24 @@ impl<P> Inbox<P> {
         }
         self.bytes += bytes;
         self.packets.push_back((packet, bytes));
+        self.holding |= self.packets.len() >= HOLD || self.bytes >= HOLD_BYTES;
         Ok(())
+    }
+
+    /// Whether the engine has to wait for the page. Ask after each push. The
+    /// caller answers for no packet while this holds, whatever becomes of the
+    /// packet: one that a later snapshot replaces still gets its answer.
+    pub fn holds(&self) -> bool {
+        self.holding
+    }
+
+    /// Whether the page has caught up since it made the engine wait. True
+    /// once. The caller then answers for every packet it kept back. Ask after
+    /// each pop.
+    pub fn resumes(&mut self) -> bool {
+        let resumes = self.holding && self.packets.len() <= RESUME && self.bytes <= RESUME_BYTES;
+        self.holding &= !resumes;
+        resumes
     }
 
     pub fn pop(&mut self) -> Option<P> {
@@ -76,9 +114,12 @@ impl<P> Inbox<P> {
     }
 
     /// Whether the caller must post one drain event now. Ask after each push
-    /// and after each batch that a drain admitted.
+    /// and after each batch that a drain admitted. Nothing arrives while the
+    /// engine waits, so then ask also when the page hides and when it gets
+    /// its renderer.
     pub fn wants_drain(&mut self, hidden: bool) -> bool {
-        let post = hidden && !self.drain_posted && self.packets.len() >= HIGH_WATER;
+        let behind = self.holding || self.packets.len() >= HIGH_WATER;
+        let post = hidden && !self.drain_posted && behind;
         self.drain_posted |= post;
         post
     }

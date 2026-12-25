@@ -91,8 +91,7 @@ revision rejection and wire encoders come from the desktop sources.
 The Rust bridge sends each existing batch as the external term for a list
 of positional arguments and decodes the returned term. A single owner keeps
 one invocation in flight. This can delay simulation behind terrain work.
-The renderer continues independently. At 16 outstanding packets the port
-waits for consumption.
+The renderer continues independently.
 
 ## Waiting behind the one instance
 
@@ -121,6 +120,18 @@ never returns ends the session after 60 seconds in
 seconds to confirm a delivered packet. These are limits read from the
 source. No measurement on a quiet machine stands behind them yet.
 
+## Packets to the page
+
+The page answers for each packet with its size, and
+[`window.js`](window.js) makes the port wait while 16 packets or 8 MiB are
+unanswered. `onPacket` answers by returning. A receiver that is behind
+returns a promise instead and answers when it resolves. The game client
+does so from 512 waiting packets or 16 MiB until it is back at 384 packets
+and 8 MiB ([`web/client/inbox`](../client/inbox/src/lib.rs)). So at most
+527 packets and 28 MiB wait on the page, against the 2048 packets and
+64 MiB that end a session. A waiting port costs the player time only. It
+reads no input while it waits, and the page keeps the newest input for it.
+
 ## Packets to the engine
 
 The port acknowledges each packet it reads. [`outbox.js`](outbox.js) lets
@@ -145,6 +156,8 @@ acknowledgement for a packet that was never sent ends the session.
 ```sh
 node --test "web/engine/test/*.test.mjs"
 ```
+
+These also cover `window.js` and the page's side of both waits.
 
 ## Check a static build
 

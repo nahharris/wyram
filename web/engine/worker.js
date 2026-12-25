@@ -1,11 +1,11 @@
 import { Popcorn } from "./index.mjs";
 import initCore, { invoke } from "../core/core.js";
+import { Window } from "./window.js";
 
 // This worker owns both the Rust instance (including its generator handles) and the
 // Popcorn JS callbacks. The VM runs in Popcorn's nested workers. No Wasm on the UI thread.
 let vm;
-let outstanding = 0;
-let resume;
+const page = new Window();
 
 function fail(reason) {
   self.postMessage({ error: String(reason) });
@@ -22,19 +22,23 @@ self.invoke = (operation, args) => {
   }
 };
 
-// The single ClientPort waits only when the page has a full window of packets.
-// A slow or backgrounded page must not accumulate an unlimited stream of snapshots.
+// The single ClientPort waits only when the page owes answers for a full window of
+// packets. A slow or backgrounded page must not accumulate an unlimited stream.
 self.output = packet => {
   const bytes = packet.subarray(1);
+  // The buffer leaves with the message and is empty here afterwards.
+  const size = bytes.byteLength;
   self.postMessage(bytes, [bytes.buffer]);
-  if (++outstanding === 16) return new Promise(resolve => { resume = resolve; });
+  return page.sent(size);
 };
 
 self.onmessage = ({ data }) => {
-  if (data === "consumed") {
-    outstanding--;
-    resume?.();
-    resume = undefined;
+  if (typeof data === "number") {
+    try {
+      page.answered(data);
+    } catch (error) {
+      fail(error);
+    }
   } else {
     vm.send("Elixir.Wyram.Engine.ClientPort", data).catch(fail);
   }

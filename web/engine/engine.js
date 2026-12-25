@@ -4,6 +4,12 @@ import { Outbox } from "./outbox.js";
  * Start one fresh world. `send` and `stop` work at once: packets wait in order
  * until the engine can read them. `ready` settles when startup ends. Packet
  * callbacks can run before then. `onError` runs at most once, for any failure.
+ *
+ * The engine sends on while `onPacket` has returned for all but a few packets
+ * (window.js). A receiver that is behind returns a promise instead, and the
+ * engine counts the packet as taken when the promise resolves. It waits
+ * meanwhile, which costs the player nothing but time. A rejection ends the
+ * session.
  */
 export function openEngine(onPacket, onError) {
   let worker;
@@ -54,8 +60,12 @@ export function openEngine(onPacket, onError) {
         } else if (data === "received") {
           outbox.acknowledged();
         } else if (data instanceof Uint8Array) {
-          onPacket(data);
-          worker.postMessage("consumed");
+          // Read the size first. The receiver may keep or move the bytes.
+          const size = data.byteLength;
+          const answer = () => { if (!stopped) worker.postMessage(size); };
+          const behind = onPacket(data);
+          if (typeof behind?.then === "function") behind.then(answer, fail);
+          else answer();
         } else {
           fail(new Error(data.error));
         }
