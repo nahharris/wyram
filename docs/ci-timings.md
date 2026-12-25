@@ -17,8 +17,11 @@ python scripts/ci-report.py --logs baseline=51737559512,51749270618,51755156470,
 ```
 
 Append groups such as `cold=ID` and `warm=ID,ID` with your own IDs in the
-same command. A bare ID works too. Set `GH_REPO=nahharris/wyram` if your
-checkout points to a fork. Omit `--logs` for a faster report.
+same command. A case labels only attempt 1 unless you specify an attempt
+with `ID.2`, `ID.3`, etc. The report still includes every attempt once.
+Bare IDs and attempts without a label appear as `unclassified`. Set
+`GH_REPO=nahharris/wyram` if your checkout points to a fork. Omit `--logs`
+for a faster report.
 
 - **Check comparability first.** Confirm the same inputs, check coverage
   and runner types. Label each case from its actual cache state. A tool
@@ -59,15 +62,17 @@ audit to judge correctness.
 ## Check a partial retry
 
 ```sh
-python scripts/ci-report.py --logs cold=51800073479 base=51783622514
+python scripts/ci-report.py --logs cold=51800073479 warm=51800073479.2 base=51783622514
 ```
 
 [264.1](https://github.com/nahharris/wyram/actions/runs/51800073479/attempts/1)
 and [257.1](https://github.com/nahharris/wyram/actions/runs/51783622514/attempts/1)
 used 154.1 and 144.9 runner-minutes respectively. Each timed 178 Kani
-harnesses. [264.2](https://github.com/nahharris/wyram/actions/runs/51800073479/attempts/2)
-retried Windows alone. Its cost includes any completed `measurement` job.
-The 120.9 minutes of proof work and audit belong to 264.1 alone.
+harnesses. Windows missed the PLT, Hex and Cargo caches in 264.1 and
+restored all three in [264.2](https://github.com/nahharris/wyram/actions/runs/51800073479/attempts/2).
+That warm retry failed at package download after 19:01. It used 19.1
+runner-minutes including `measurement`. The 120.9 minutes of proof work
+and audit belong to 264.1 alone.
 
 GitHub can copy earlier jobs into a retry with new IDs, attempt numbers
 and creation times. The reporter checks job start and finish times against
@@ -77,7 +82,38 @@ and both job timestamps to measure its cost. Archive logs are matched by
 job name. A retry is partial if a gate or any required job seen in the
 job lists lacks a measured run, even when both gates reran. The latest-only
 `--windows-logs` report reads the initial job list to check for omissions.
-Use the retry's timings and test counts only for jobs that ran again.
+Partial medians group attempts by the exact names of the checks measured
+again. The optional reporter contributes to cost only.
+
+To exercise the case where **both gates rerun**, replay the job metadata
+in Bash. GitHub copied the first Kani shard from job `160140995641` to
+`160154408810` with attempt 2 and the original execution times. Leave all
+those copies intact and move just the nine-second audit into the retry.
+This changes only the report input in memory. Exclude this example from
+hosted measurements.
+
+```sh
+(cd scripts && python - <<'PY'
+import json, runpy
+from collections import defaultdict
+
+ci = runpy.run_path("ci-report.py")
+def read(suffix):
+    return json.loads(ci["api"]("51800073479" + suffix))
+
+retry = read("/attempts/2")
+jobs = {j["name"]: j for j in read("/attempts/2/jobs")["jobs"]}
+jobs["verification"].update(started_at="2026-12-25T15:06:00Z", completed_at="2026-12-25T15:06:09Z")
+fresh = list(ci["attempt_jobs"](retry, jobs.values()))
+groups = defaultdict(list)
+ci["report"](retry, fresh, ci["timestamp"](read("")["created_at"]), "replay", groups, jobs.keys() - {"measurement"})
+ci["compare"](groups)
+PY
+)
+```
+
+Expect a partial row listing only `verification` and `windows`, 19.3
+runner-minutes including the reporter, and `?` for slowest Kani shard.
 
 ## Read the cache evidence
 

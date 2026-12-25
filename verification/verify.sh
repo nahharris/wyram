@@ -299,20 +299,11 @@ run_batch() {
     split(substr($0, RSTART), n, " ")
     if (n[1] != n[3]) { print "Unreached case in Kani: " $0; bad = 1 }
   } END { exit bad }' "$log" >&2
-  # Only the fallback -j 2 command interleaves workers in one log.
-  awk '
-    { worker = ($1 == "Thread" ? $2 : "single"); sub(/^Thread [0-9]+: /, "") }
-    /^Checking harness .+\.\.\.$/ { sub(/\.\.\.$/, ""); name[worker] = $3 }
-    /^Verification Time: [0-9]+(\.[0-9]+)?s$/ && (worker in name) {
-      ms = int($3 * 1000 + 0.5)
-      printf "%s\t%d\n", name[worker], (ms > 0 ? ms : 1)
-      delete name[worker]
-    }
-  ' "$log" | sort > "$scratch/$group.tsv"
 }
 
 run_group() {
   local jobs=$1 group=$2 report="$reports/proof-$2" count start=$SECONDS
+  local -a logs=("$scratch/$group.log")
   count=$(wc -l < "$scratch/$group")
   # Without a measurement for this shard, keep Kani's shared work queue.
   if [[ $jobs == 2 && $count -gt 1 ]] && grep -Fxqf "$scratch/$group" "$scratch/timed"; then
@@ -329,7 +320,7 @@ run_group() {
     if (( status != 0 )); then return "$status"; fi
     sort "$scratch/$group.0.ran" "$scratch/$group.1.ran" > "$scratch/$group.ran"
     diff -u "$scratch/$group" "$scratch/$group.ran"
-    sort "$scratch/$group.0.tsv" "$scratch/$group.1.tsv" > "$scratch/$group.tsv"
+    logs=("$scratch/$group.0.log" "$scratch/$group.1.log")
   else
     run_batch "$jobs" "$group"
   fi
@@ -338,9 +329,10 @@ run_group() {
   identity "$group" > "$report/identity"
   cp "$scratch/all" "$report/all"
   cp "$scratch/$group.ran" "$report/ran"
-  cp "$scratch/$group.tsv" "$report/timings.tsv"
   printf '| %s | %s | %s | %s |\n' "$group" "$count" "$setup_seconds" "$elapsed" > "$report/shard"
-  if ! cut -f1 "$report/timings.tsv" | diff -q "$report/ran" -; then
+  # Timing data is optional. Each raw log has its own worker namespace.
+  if ! python3 ../../scripts/kani_timings.py "${logs[@]}" | sort > "$report/timings.tsv" ||
+     ! cut -f1 "$report/timings.tsv" | diff -q "$report/ran" -; then
     echo "::warning::Incomplete Kani timings for $group. Review before refreshing estimates."
   fi
 }
