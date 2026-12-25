@@ -39,6 +39,32 @@ defmodule Wyram.Engine.WorldGenTest do
     assert {:error, _} = WorldGenerator.open(%{described | algorithm: "unknown"}, 1)
   end
 
+  test "an earlier density-4 tree still opens with the same blocks" do
+    game = config()
+    [land] = game.biomes
+
+    tree =
+      Feature.new!(%{
+        kind: :tree,
+        block: land.rock,
+        accent: land.rock,
+        radius: 6,
+        height: 14,
+        density: 1,
+        support_depth: 4
+      })
+
+    game = %{game | biomes: [%{land | features: [tree]}]}
+    desc = WorldGenerator.describe(game, nil, %{"game:stone" => 42, "game:water" => 17})
+    [biome] = desc.settings.biomes
+    earlier = [{0, 42, 42, 32, 1.0, {6, 14, 1, 4, false}}]
+    saved = put_in(desc.settings.biomes, [%{biome | features: earlier}])
+    assert {:ok, old} = WorldGenerator.open(saved, 2026)
+    assert {:ok, current} = WorldGenerator.open(desc, 2026)
+    keys = for x <- 40..42, z <- 40..42, y <- 0..2, do: {x, y, z}
+    assert WorldGenerator.chunks(old, keys) == WorldGenerator.chunks(current, keys)
+  end
+
   test "native decoder rejects invalid field counts and oversized generation batches" do
     wire = WorldGenerator.wire(config(), %{"game:stone" => 42, "game:water" => 17})
     assert {:error, _} = Native.compile_generator(1, %{wire | fields: []})

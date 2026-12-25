@@ -100,7 +100,8 @@ fn compare_columns(name: &str, settings: &Settings, seed: u64, count: u32) -> Co
 }
 
 fn compare_worlds(seeds: &[u64], count: u32) {
-    let worlds = worlds();
+    let mut worlds = worlds();
+    worlds.push(("woodland", worlds::forest()));
     let mut sum = Counts::default();
     std::thread::scope(|scope| {
         let compare = |(name, settings)| {
@@ -229,6 +230,8 @@ fn an_island_of_water_below_the_sea_is_not_plain_where_plants_grow() {
     let settings = worlds::with(settings, Realm::Skies, |b| b.rock = WATER);
     let settings = worlds::with(settings, Realm::Ocean, |b| {
         b.features = vec![Feature {
+            root: 0,
+            branch: 0,
             hangs: false,
             kind: 1,
             block: 5,

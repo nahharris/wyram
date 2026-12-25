@@ -266,7 +266,8 @@ defmodule Wyram.Engine.WorldGenerator do
     do:
       {Enum.find_index(Feature.kinds(), &(&1 == value.kind)), handle(value.block, blocks),
        handle(value.accent, blocks), value.spacing, value.density / 1,
-       {value.radius, value.height, value.salt, value.support_depth, value.hangs}}
+       {value.radius, value.height, value.salt, value.support_depth, value.hangs,
+        handle(value.root, blocks), handle(value.branch, blocks)}}
 
   defp rooms(nil, _), do: nil
 

@@ -20,6 +20,7 @@ mod settings;
 mod structures;
 mod terrain;
 mod trails;
+mod trees;
 mod waterfalls;
 use crate::{BYTE_COUNT, CHUNK_SIDE, SINGLE_BYTE_COUNT};
 use caverns::Nearby;

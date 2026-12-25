@@ -14,6 +14,8 @@ fn decorated() -> Generator {
             height: 32,
             salt: 109 + biome as u64,
             support_depth: 24,
+            root: 0,
+            branch: 0,
             hangs: false,
         });
     }
