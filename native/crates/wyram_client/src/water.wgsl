@@ -21,8 +21,7 @@ struct Output {
 fn tint(paint: u32) -> vec4<f32> {
   let surface = surface_of(paint);
   if (surface.look & LIQUID) == 0u { discard; }
-  let color = to_light(unpack4x8unorm(surface.color).rgb);
-  return vec4<f32>(color / max(max(color.r, color.g), max(color.b, 0.001)), 1.0);
+  return vec4<f32>(liquid_tint(surface), 1.0);
 }
 
 @fragment fn fs_near(input: Output) -> @location(0) vec4<f32> { return tint(input.paint); }

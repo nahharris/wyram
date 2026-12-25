@@ -164,6 +164,13 @@ impl Ground<'_> {
     }
 }
 
+impl Structure {
+    fn form(&self, hash: u64) -> &[super::StructurePart] {
+        let choice = noise::hash(hash, 7, 0, 0) % (self.alternatives.len() as u64 + 1);
+        self.choices().nth(choice as usize).unwrap()
+    }
+}
+
 impl Instance {
     fn new(g: &Generator, structure: &Structure, site: Site, hash: u64) -> Self {
         let Site {
@@ -200,11 +207,8 @@ impl Instance {
                 f64::from(anchor[2]) + 0.5 + dz,
             ]
         };
-        let choice = noise::hash(hash, 7, 0, 0) % (structure.alternatives.len() as u64 + 1);
         let parts = structure
-            .choices()
-            .nth(choice as usize)
-            .unwrap()
+            .form(hash)
             .iter()
             .map(|part| {
                 let (from, to) = (place(part.from), place(part.to));

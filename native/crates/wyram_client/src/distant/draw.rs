@@ -7,12 +7,13 @@ use wyram_core::worldgen::TILE_CELLS;
 
 use super::coverage::Coverage;
 use super::ground::{self, Heights};
-use super::mesh::{Quad, TileMesh};
+use super::mesh::{Quad, TileMesh, TileVertex};
 use super::place::{SIDE, TileKey, ring};
 use super::top::{self, Tops};
 use crate::frustum::{Frustum, distance_squared, nearest_first};
 use crate::light;
 use crate::telemetry::FrameSample;
+#[cfg(test)]
 use crate::world::Vertex;
 
 struct Buffers {
@@ -220,7 +221,7 @@ impl Renderer {
                     module: &shader,
                     entry_point: Some("vs_main"),
                     compilation_options: Default::default(),
-                    buffers: &[Some(Vertex::layout())],
+                    buffers: &[Some(TileVertex::layout())],
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,

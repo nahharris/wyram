@@ -26,6 +26,7 @@ use crate::world::Descriptors;
 use coverage::{Coverage, Unfinished, View};
 pub use draw::Shared;
 use mesh::TileMesh;
+pub use mesh::TileVertex;
 use place::TileKey;
 
 pub const MAGIC: &[u8] = b"WYD1";

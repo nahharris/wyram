@@ -18,9 +18,11 @@ defmodule Wyram.WorldGen.Feature do
   ## Kelp
 
   A `:kelp` stalk rises from the sea floor. Use submerged blocks in the biome's water
-  for the stalk (`block`) and its blades (`accent`). Set `radius` to 1. Each blade
-  touches the stalk. Spacing can be as small as 4. Nearby stalks tend to grow
-  together, leaving clearings. Height is a limit, even in deep water.
+  for the stalk (`block`) and its blades (`accent`). Set `radius` from 1 to 3.
+  Each blade touches a stalk. The spacing must fit the full width and be at
+  least 4. With the same spacing the first kelp feature to sprout claims the
+  square. Heights up to 6 grow low fans. Taller plants bend into the current
+  and spread near the surface. Height is a limit, even in deep water.
 
   ## Waterfalls
 
@@ -73,7 +75,8 @@ defmodule Wyram.WorldGen.Feature do
     do: value.radius >= 8 and value.support_depth == 0
 
   defp valid_kind?(%{kind: :kelp} = value) do
-    value.radius == 1 and value.support_depth == 0 and not value.hangs and
+    value.radius <= 3 and value.spacing > 2 * value.radius and
+      value.support_depth == 0 and not value.hangs and
       is_struct(value.block, Wyram.Block.Submerged) and
       is_struct(value.accent, Wyram.Block.Submerged)
   end
