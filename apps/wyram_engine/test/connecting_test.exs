@@ -93,6 +93,34 @@ defmodule Wyram.Engine.ConnectingTest do
     end
   end
 
+  test "the hook drops when the arm under its tip retracts" do
+    rail = fn anchor ->
+      terrain(fn
+        {0, 1, -4} -> 2
+        {1, 1, -4} -> anchor
+        {_, -1, _} -> 1
+        _ -> 0
+      end)
+    end
+
+    body = State.new(%Body{}, [%Wyram.Ability.Hook{}, %Walk{}], {0.875, 0.0, 0.5})
+    input = %{Input.idle() | hook_request: 1}
+
+    step = fn body, terrain ->
+      {:ok, %{one: next}} = Step.advance([{:one, body, input}], terrain)
+      next
+    end
+
+    before = rail.(3)
+    held = Enum.reduce(1..8, body, fn _, body -> step.(body, before) end)
+
+    assert [%{shown: {:rope, %{state: :attached, hook: {0.875, 1.62, -3.25}}}} | _] =
+             held.abilities
+
+    after_edit = step.(held, rail.(0))
+    assert [%{shown: {:rope, %{state: :ready}}} | _] = after_edit.abilities
+  end
+
   defp terrain(block) do
     chunks = TestTerrain.chunks(block)
     tables = tables(4)

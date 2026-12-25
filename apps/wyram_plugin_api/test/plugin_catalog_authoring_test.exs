@@ -863,7 +863,10 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
         defmodule Grove do
           use Wyram.Plugin, tags: ["wood"]
         end
-        """, app: :grove, entry: Grove)
+        """,
+        app: :grove,
+        entry: Grove
+      )
 
     source = """
     defmodule Forest do

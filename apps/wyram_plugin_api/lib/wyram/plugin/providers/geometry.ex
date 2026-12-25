@@ -4,8 +4,8 @@ defmodule Wyram.Plugin.Providers.Geometry do
 
   alias Wyram.Capability.Geometry
   alias Wyram.Plugin.{Diagnostic, SourceLocation}
-  alias Wyram.Shape.{Connecting, Cube}
   alias Wyram.Plugin.Providers.Tags
+  alias Wyram.Shape.{Connecting, Cube}
 
   @impl true
   def config_module, do: Geometry
