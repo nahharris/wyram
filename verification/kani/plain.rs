@@ -377,7 +377,7 @@ pub fn without_biomes() -> Settings {
     settings
 }
 
-fn usual_generator() -> Generator {
+pub(super) fn usual_generator() -> Generator {
     Generator {
         seed: 0,
         settings: Settings::default(),
@@ -510,6 +510,9 @@ fn any_feature() -> Feature {
     };
     // As `valid_features` demands.
     kani::assume(feature.valid_limbs());
+    if feature.kind == kelp::KIND {
+        kani::assume(!feature.hangs && kelp::valid(&feature, Realm::Ocean));
+    }
     kani::assume(feature.radius >= 1 && feature.radius <= 16);
     kani::assume(feature.height >= 1 && feature.height <= 64);
     kani::assume(feature.support_depth >= 0 && feature.support_depth <= 64);
@@ -525,14 +528,16 @@ fn any_instance(feature: &Feature, sea_level: i32) -> features::Instance<'_> {
     features::Instance {
         anchor,
         feature,
-        realm: if feature.root != 0 {
+        realm: if feature.kind == kelp::KIND {
+            Realm::Ocean
+        } else if feature.root != 0 {
             Realm::Surface
         } else {
             any_realm()
         },
         sea_level,
         tree: (feature.root != 0).then(trees::proofs::empty),
-        kelp: None,
+        kelp: (feature.kind == kelp::KIND).then(kelp::proofs::masks),
         water: (feature.kind == waterfalls::KIND && !feature.hangs && kani::any())
             .then(waterfalls::proofs::any_water),
     }
@@ -915,8 +920,35 @@ fn a_plain_chunk_holds_one_block_everywhere() {
     let top = any_height();
     if let Some((filling, own_top)) = plain::part(&g, [min[1], max[1]], &column)
         && own_top <= top
-        && let Some(id) = plain::decide(&g, min, max, &area, filling, top)
     {
+        let decision = plain::decide(&g, min, max, &area, filling, top);
+        let plant = &area.features[0];
+        if matches!(filling, Filling::Open(water) if water != 0) && plant.kelp.is_some() {
+            let [x, y, z] = plant.anchor;
+            let reaches = plant.touches(min, max);
+            let clear = !GHOST.structure_touches.get();
+            kani::cover!(
+                clear && reaches && y < min[1] && y + feature.height > max[1] + 1,
+                "water halfway up a stem"
+            );
+            kani::cover!(
+                clear
+                    && reaches
+                    && x + feature.radius == min[0]
+                    && z + feature.radius == min[2]
+                    && y + feature.height - 1 == min[1],
+                "one corner of a crown"
+            );
+            assert!(
+                !reaches || decision.is_none(),
+                "plain water may hide a plant"
+            );
+            kani::cover!(decision.is_some(), "plain sea beside a plant");
+        }
+        let Some(id) = decision else {
+            std::mem::forget((g, area));
+            return;
+        };
         kani::cover!(id == 0, "air");
         kani::cover!(id > 0 && p[1] > column.height, "water or an island");
         kani::cover!(id > 0 && p[1] < column.height, "rock");
@@ -1113,6 +1145,10 @@ fn a_feature_stays_within_its_reach() {
         kani::cover!(true, "a place beyond its reach");
         kani::cover!(instance.water.is_some(), "a waterfall beyond its reach");
         kani::cover!(instance.tree.is_some(), "a tree beyond its reach");
+        kani::cover!(
+            instance.kelp.is_some() && p[1] == instance.anchor[1] + 63 && feature.height == 64,
+            "beside the highest crown"
+        );
         let (id, cell): (u16, i32) = kani::any();
         kani::assume((1..=16).contains(&cell));
         assert!(
