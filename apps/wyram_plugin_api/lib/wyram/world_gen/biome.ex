@@ -200,9 +200,17 @@ defmodule Wyram.WorldGen.Biome do
         "a :waterfall falls from an island, so only biomes of the realm :skies can have one"
 
       true ->
-        nil
+        Enum.find_value(value.features, &kelp_problem(&1, value))
     end
   end
+
+  defp kelp_problem(%Feature{kind: :kelp} = plant, biome) do
+    unless biome.realm == :ocean and plant.block.liquid == biome.water and
+             plant.accent.liquid == biome.water,
+           do: "both blocks of :kelp must be submerged in the water of an ocean biome"
+  end
+
+  defp kelp_problem(_, _), do: nil
 
   defp settings_problem(value) do
     cond do
