@@ -309,3 +309,41 @@ fn benchmark_a_lake_of_lava() {
     }
     println!("{:.1} ms", start.elapsed().as_secs_f64() * 100.0);
 }
+
+#[test]
+fn glow_passes_beside_thin_rails() {
+    let mut descriptors = Descriptors::new(
+        [(
+            LAVA,
+            RenderDescriptor {
+                emissive: true,
+                ..Default::default()
+            },
+        )]
+        .into_iter(),
+    );
+    descriptors.shapes = wyram_core::shape::Shapes::new(vec![(4, 4, vec![])]).unwrap();
+    let kinds = Kinds::new(
+        &HashMap::from([(LAVA, [255, 128, 0]), (4, [128; 3])]),
+        &descriptors,
+    );
+    let mut world = VoxelWorld::default();
+    world.receive_packed(
+        HOME,
+        1,
+        data(|p| {
+            if p.x == 8 {
+                4
+            } else {
+                pool(IVec3::new(4, 2, 8), p)
+            }
+        }),
+    );
+    let chunks = around(HOME).map(|key| world.chunk(key).cloned());
+    let area = Area::new(&chunks, &kinds);
+    let cell = |x, y| IVec3::new(x, y, 8) + SIDE;
+    assert!(area.passes(cell(7, 3), cell(9, 3)).is_none());
+    assert!(area.passes(cell(7, 3), cell(9, 4)).is_some());
+    let light = area.brick().unwrap().light;
+    assert!(light[at(11, 4, 8)][0] > 0);
+}

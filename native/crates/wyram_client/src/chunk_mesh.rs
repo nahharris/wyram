@@ -41,6 +41,10 @@ fn visible(descriptors: &Descriptors, id: u16, adjacent: u16, offset: [i32; 3]) 
         return None;
     }
     let block = descriptors.get(id);
+    // Even a matching arm can leave part of this face exposed.
+    if descriptors.shapes.get(adjacent).is_some() {
+        return Some(0.);
+    }
     let other = descriptors.get(adjacent);
     if block.liquid == 0 {
         let hidden = adjacent != 0
@@ -85,7 +89,7 @@ fn closes_crack(
 ) -> bool {
     let solid = |id: u16| {
         let block = descriptors.get(id);
-        id != 0 && block.liquid == 0 && block.opacity == 255
+        id != 0 && block.liquid == 0 && block.opacity == 255 && descriptors.shapes.get(id).is_none()
     };
     let side = CHUNK_SIDE as i32;
     let open = |y: i32| {
@@ -152,6 +156,21 @@ pub fn build(
                     p[v] = j;
                     let id = read(data, p);
                     if id == 0 {
+                        continue;
+                    }
+                    if let Some(rule) = descriptors.shapes.get(id) {
+                        if face == 0 {
+                            connecting(
+                                &mut vertices,
+                                descriptors,
+                                id,
+                                rule,
+                                origin,
+                                p,
+                                data,
+                                neighbors,
+                            );
+                        }
                         continue;
                     }
                     p[axis] = beside_layer;
@@ -228,4 +247,58 @@ pub fn build(
         }
     }
     vertices
+}
+
+// Only the six face neighbors are needed. A missing chunk leaves a cap until
+// it arrives and invalidates the mesh. Partial neighbors never hide a full face.
+#[allow(clippy::too_many_arguments)]
+fn connecting(
+    vertices: &mut Vec<Vertex>,
+    descriptors: &Descriptors,
+    id: u16,
+    rule: &wyram_core::shape::Connecting,
+    origin: [i32; 3],
+    p: [usize; 3],
+    data: ChunkData<'_>,
+    neighbors: [Option<ChunkData<'_>>; 6],
+) {
+    let side = CHUNK_SIDE as i32;
+    let cell = p.map(|x| x as i32);
+    let adjacent = |at: [i32; 3]| {
+        let chunk = match at.iter().position(|&x| !(0..side).contains(&x)) {
+            None => Some(data),
+            Some(axis) => neighbors[axis * 2 + usize::from(at[axis] < 0)],
+        };
+        chunk.map_or(0, |c| read(c, at.map(|x| x.rem_euclid(side) as usize)))
+    };
+    let spans = rule
+        .at(cell, |at| Some(adjacent(at)))
+        .expect("missing neighbors are air");
+    for (face, (offset, corners)) in FACES.into_iter().enumerate() {
+        let axis = face / 2;
+        let plane = spans[axis];
+        let reaches = if face % 2 == 0 {
+            plane.high == f64::from(cell[axis] + 1)
+        } else {
+            plane.low == f64::from(cell[axis])
+        };
+        if reaches {
+            let other = adjacent(std::array::from_fn(|i| cell[i] + offset[i]));
+            if visible(descriptors, id, other, offset).is_none() {
+                continue;
+            }
+        }
+        let paint = Paint::block(id, face, descriptors.get(id).opacity < 255);
+        vertices.extend([0, 1, 2, 0, 2, 3].map(|corner| Vertex {
+            position: std::array::from_fn(|i| {
+                let edge = if corners[corner][i] == 0. {
+                    spans[i].low
+                } else {
+                    spans[i].high
+                };
+                origin[i] as f32 + edge as f32
+            }),
+            paint,
+        }));
+    }
 }

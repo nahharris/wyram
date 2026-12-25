@@ -808,3 +808,95 @@ fn a_chunk_filled_by_an_edit_is_kept_as_a_single_block() {
     ));
     assert!(!world.receive_packed([0, 0, 0], 2, vec![1; 3]));
 }
+
+#[test]
+fn drawing_prediction_and_aim_agree_on_all_27_pieces_for_all_64_connections() {
+    let mut world = VoxelWorld::default();
+    world.set_catalog(
+        HashMap::from([(
+            "2".into(),
+            RenderDescriptor {
+                opacity: 160,
+                ..Default::default()
+            },
+        )]),
+        vec![],
+        Shapes::new(vec![(1, 4, vec![2])]).unwrap(),
+    );
+    let center = [15, 15, 15];
+    for mask in 0u8..64 {
+        let mut chunks = HashMap::from([([0; 3], vec![0; BYTE_COUNT])]);
+        let mut put = |at: [i32; 3], id| {
+            let key = at.map(|n| n.div_euclid(16));
+            let [x, y, z] = at.map(|n| n.rem_euclid(16) as usize);
+            let chunk = chunks.entry(key).or_insert_with(|| vec![0; BYTE_COUNT]);
+            chunk[wyram_core::index(x, y, z).unwrap() * 2] = id;
+        };
+        put(center, 1);
+        for (i, at) in neighbors(center).into_iter().enumerate() {
+            put(at, if mask & (1 << i) != 0 { 2 } else { 0 });
+        }
+        for (key, data) in chunks {
+            world.receive_packed(key, u64::from(mask), data);
+        }
+        let vertices = world.mesh_job([0; 3]).unwrap().build();
+        let rail: Vec<_> = vertices.iter().filter(|v| v.paint.id() == 1).collect();
+        let mut low = [f32::INFINITY; 3];
+        let mut high = [f32::NEG_INFINITY; 3];
+        for v in rail {
+            for i in 0..3 {
+                low[i] = low[i].min(v.position[i]);
+                high[i] = high[i].max(v.position[i]);
+            }
+        }
+        for x in 0..3 {
+            for y in 0..3 {
+                for z in 0..3 {
+                    // Independent table of required neighbors for each slice.
+                    let needed = [2, 0, 1][x] | [8, 0, 4][y] | [32, 0, 16][z];
+                    let filled = mask & needed == needed;
+                    let p = [x, y, z].map(|s| 15. + [0.125, 0.5, 0.875][s]);
+                    let drawn = (0..3).all(|i| (low[i]..high[i]).contains(&p[i]));
+                    let ray = world.ray(Vec3::from(p), Vec3::ZERO);
+                    let feet = [p[0], p[1] - 0.05, p[2]];
+                    let eye = world
+                        .predict_body(feet, Vec3::X * 0.005, 0.1, 0.1, 0.05)
+                        .unwrap();
+                    assert_eq!(
+                        [drawn, ray.hit.is_some(), eye.x == p[0]],
+                        [filled; 3],
+                        "mask {mask}, point {p:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn edits_use_the_inset_face_and_a_missed_rail_leaves_the_next_block_selectable() {
+    let mut world = VoxelWorld::default();
+    world.set_catalog(
+        HashMap::new(),
+        vec![],
+        Shapes::new(vec![(1, 3, vec![1])]).unwrap(),
+    );
+    world.receive_packed(
+        [0; 3],
+        1,
+        bytes(|i| match i {
+            273 => 1,
+            274 => 2,
+            _ => 0,
+        }),
+    );
+    let from = Vec3::new(0.5, 1.5, 1.5);
+    assert_eq!(world.aim_point(from, Vec3::X).x, 1.3125);
+    assert_eq!(world.edit_target(from, Vec3::X, false), Some([1, 1, 1]));
+    assert_eq!(world.edit_target(from, Vec3::X, true), Some([0, 1, 1]));
+    let beside = Vec3::new(0.5, 1.25, 1.5);
+    assert_eq!(world.edit_target(beside, Vec3::X, false), Some([2, 1, 1]));
+    assert_eq!(world.hook_landing(beside, Vec3::X, 6.).unwrap().x, 2.);
+    let vertices = world.mesh_job([0; 3]).unwrap().build();
+    assert_eq!(vertices.iter().filter(|v| v.paint.id() == 2).count(), 36);
+}

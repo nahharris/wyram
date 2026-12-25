@@ -96,6 +96,8 @@ enum ServerPacket {
         descriptors: HashMap<String, RenderDescriptor>,
         noncolliding: Vec<u16>,
         #[serde(default)]
+        connecting: Vec<(u16, u8, Vec<u16>)>,
+        #[serde(default)]
         refusing_hooks: Vec<u16>,
         placeable: Vec<u16>,
         characters: Vec<Snapshot>,
@@ -973,6 +975,7 @@ impl Game {
                 icons,
                 descriptors,
                 noncolliding,
+                connecting,
                 refusing_hooks,
                 placeable,
                 characters,
@@ -981,7 +984,10 @@ impl Game {
                 distant,
                 notices,
             } => {
-                self.world.set_descriptors(descriptors, noncolliding);
+                let Ok(shapes) = wyram_core::shape::Shapes::new(connecting) else {
+                    return;
+                };
+                self.world.set_catalog(descriptors, noncolliding, shapes);
                 self.world.set_top(distant.top());
                 self.world.set_refusing_hooks(refusing_hooks);
                 let (colors, textures) = (by_id(colors), by_id(textures));
@@ -1375,25 +1381,11 @@ impl Game {
         }) else {
             return;
         };
-        let mut previous = None;
-        for step in 1..=60 {
-            let point = self.position + self.direction() * (step as f32 * 0.1);
-            let key = (
-                point.x.floor() as i32,
-                point.y.floor() as i32,
-                point.z.floor() as i32,
-            );
-            if self.world.selects(point) {
-                let target = if place { previous.unwrap_or(key) } else { key };
-                self.send_packet(ClientPacket::Edit {
-                    x: target.0,
-                    y: target.1,
-                    z: target.2,
-                    id,
-                });
-                break;
-            }
-            previous = Some(key);
+        if let Some([x, y, z]) = self
+            .world
+            .edit_target(self.position, self.direction(), place)
+        {
+            self.send_packet(ClientPacket::Edit { x, y, z, id });
         }
     }
 }

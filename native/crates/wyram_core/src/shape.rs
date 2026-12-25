@@ -26,9 +26,10 @@ pub fn bounds(width: u8, reaches: [bool; 6]) -> [[u8; 2]; 3] {
 }
 
 /// These are rules from the catalog, never connections from a chunk.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Shapes(Vec<(u16, Connecting)>);
 
+#[derive(Clone)]
 pub struct Connecting {
     width: u8,
     holds: Vec<u16>,

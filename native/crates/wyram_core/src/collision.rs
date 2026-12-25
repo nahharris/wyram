@@ -121,7 +121,11 @@ pub fn ray_with(
 
 // Intersect the three intervals of time spent between opposite faces. Like the
 // grid walk, a start on a face counts only when entering, and the endpoint counts.
-fn intersect(from: [f64; 3], by: [f64; 3], bounds: [Span; 3]) -> Option<([f64; 3], Option<Side>)> {
+pub fn intersect(
+    from: [f64; 3],
+    by: [f64; 3],
+    bounds: [Span; 3],
+) -> Option<([f64; 3], Option<Side>)> {
     let mut enter = 0.;
     let mut exit = f64::INFINITY;
     let mut face = None;
