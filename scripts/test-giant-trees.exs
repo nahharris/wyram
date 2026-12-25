@@ -1,5 +1,4 @@
 alias Wyram.Engine.{Native, PluginManager, World, WorldGenerator}
-alias Wyram.WorldGen.Structure
 
 config = WorldGenerator.normalize(PluginManager.worldgen())
 blocks = PluginManager.blocks()
@@ -69,19 +68,17 @@ distances = Enum.map(woods.structures, & &1.distance)
 true = Enum.uniq(distances) == distances
 true = living.distance < hollow.distance and hollow.distance < 2400
 
-# A surviving arm is a heavy living limb coming out of the dead trunk.
-# The little trees on its shoulders all have slim stems.
-survivors =
-  for parts <- Structure.choices(hollow) do
-    segments = Structure.segments(%{hollow | parts: parts})
+# The shipped relief, shelf and roughness put the highest ground below
+# 290. A dry site's center is above sea level. See Hollow.lean.
+true = config.relief == 140 and config.terrain == %Wyram.WorldGen.Terrain{}
 
-    Enum.count(segments, fn {_, _, {a, _}, b} ->
-      not is_nil(b) and Wyram.Block.Ref.canonical_id(b) == "wyram:wood" and a >= 4
-    end)
-  end
+for biome <- config.biomes, biome.realm == :surface do
+  true = biome.elevation_offset == 0
+  true = is_nil(biome.mesas) or biome.mesas.height < 290
+end
 
-true = Enum.all?(survivors, &(&1 in 0..1))
-true = Enum.sum(survivors) > 0 and Enum.sum(survivors) * 2 < length(survivors)
+Code.require_file("test-hollow-forms.exs", __DIR__)
+HollowForms.check(hollow)
 
 {old, [home | _]} = alone.(hollow)
 {_, ground, _} = home
@@ -158,6 +155,7 @@ end
 # continuous floor keeps the sweep from passing across a hole in midair.
 body = hd(PluginManager.character_definitions()).body
 {height, _} = body.postures.stand
+true = body.radius <= 0.375 and height <= 1.375
 
 for {x, y, z, steps, material} <- [{-2489, 4, -2356, 23, dead}, {330, 49, 1292, 28, wood}] do
   for dz <- 0..steps do
