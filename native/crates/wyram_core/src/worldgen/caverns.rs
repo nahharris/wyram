@@ -5,7 +5,14 @@
 //! Every part opens at most one stretch of a column. Its floor rises or falls by less than
 //! one block from a column to the next, so one can walk along it. The cost of a chunk
 //! follows from its columns, not from its blocks.
-use super::{Column, Generator, noise, settings::Rooms, structures, trails::Trail};
+use super::{
+    Column, Generator,
+    halls::{self, Bed},
+    noise,
+    settings::Rooms,
+    structures,
+    trails::Trail,
+};
 use std::cell::OnceCell;
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
 /// Proofs about private parts of this module, see `verification/README.md`.
@@ -38,7 +45,7 @@ const SKY: [f64; 2] = [32.0, 72.0];
 /// How steep the walls of a chasm are, from wide bowls to narrow clefts.
 const WALL: [f64; 2] = [2.2, 5.0];
 /// Rock that nothing opens around a sealed cavern.
-const SHELL: i32 = 4;
+pub(super) const SHELL: i32 = 4;
 /// How far the widest chasm reaches beyond the line of its ramp.
 const CHASM: f64 = 52.0;
 /// The ground stays closed this close to the sea or lower.
@@ -177,7 +184,13 @@ fn mix([from, to]: [i32; 2], share: f64) -> f64 {
 }
 
 /// Smooth noise from 0 to 1 that depends on the place only.
-fn flat_noise(g: &Generator, scale: f64, octaves: u32, salt: u64, [x, z]: [i32; 2]) -> f64 {
+pub(super) fn flat_noise(
+    g: &Generator,
+    scale: f64,
+    octaves: u32,
+    salt: u64,
+    [x, z]: [i32; 2],
+) -> f64 {
     let salt = salt ^ g.settings.caverns.map_or(0, |c| c.salt << 8);
     let field = super::Field {
         scale,
@@ -377,7 +390,7 @@ fn may_open_to_the_sky(g: &Generator, column: &Column) -> bool {
 
 /// What is left of an opening. Whatever a part asks for, the lowest layer stays whole, and
 /// ground that may not open to the sky keeps a lid.
-fn kept(g: &Generator, [low, high]: [i32; 2], column: &Column) -> Option<[i32; 2]> {
+pub(super) fn kept(g: &Generator, [low, high]: [i32; 2], column: &Column) -> Option<[i32; 2]> {
     let lid = if may_open_to_the_sky(g, column) {
         0
     } else {
@@ -388,7 +401,7 @@ fn kept(g: &Generator, [low, high]: [i32; 2], column: &Column) -> Option<[i32; 2
 }
 
 /// Caves below the roof of the underworld end there.
-fn below_roof([low, high]: [f64; 2], column: &Column) -> Option<[i32; 2]> {
+pub(super) fn below_roof([low, high]: [f64; 2], column: &Column) -> Option<[i32; 2]> {
     let (roof, _) = column.underworld?;
     let opening = [low.round() as i32, (high.round() as i32).min(roof)];
     (opening[0] <= opening[1]).then_some(opening)
@@ -412,7 +425,7 @@ fn apart(a: [f64; 2], b: [f64; 2]) -> f64 {
 
 /// What a room opens in a column, counted from its lowest place. `away` is 0 in its middle
 /// and 1 where it ends at the latest.
-fn room(g: &Generator, at: [i32; 2], away: f64, height: f64) -> Option<[f64; 2]> {
+pub(super) fn room(g: &Generator, at: [i32; 2], away: f64, height: f64) -> Option<[f64; 2]> {
     if away >= 1.0 {
         return None;
     }
@@ -835,12 +848,13 @@ impl<'a> Plan<'a> {
 }
 
 /// The parts near a box, which are found only once somebody asks for them. It reaches far
-/// enough for all plants that touch the box.
+/// enough for all plants that touch the box. With them come the trails to sealed caverns and
+/// the beds of structures, which keep and open rock as well.
 pub struct Nearby<'a> {
     g: &'a Generator,
     min: [i32; 3],
     max: [i32; 3],
-    found: OnceCell<(Vec<Part>, Vec<Trail>)>,
+    found: OnceCell<(Vec<Part>, Vec<Trail>, Vec<Bed>)>,
 }
 impl<'a> Nearby<'a> {
     pub fn new(g: &'a Generator, min: [i32; 3], max: [i32; 3]) -> Self {
@@ -853,11 +867,17 @@ impl<'a> Nearby<'a> {
             found: OnceCell::new(),
         }
     }
-    fn found(&self) -> &(Vec<Part>, Vec<Trail>) {
-        self.found.get_or_init(|| parts(self.g, self.min, self.max))
+    fn found(&self) -> &(Vec<Part>, Vec<Trail>, Vec<Bed>) {
+        self.found.get_or_init(|| {
+            let (parts, trails) = parts(self.g, self.min, self.max);
+            (parts, trails, structures::beds(self.g, self.min, self.max))
+        })
     }
     fn parts(&self) -> &[Part] {
         &self.found().0
+    }
+    fn beds(&self) -> &[Bed] {
+        &self.found().2
     }
     /// Hands the blocks of all trails to sealed caverns between two corners, which must lie
     /// within the box, to `push`. The lowest layer of the world stays as it is.
@@ -870,6 +890,7 @@ impl<'a> Nearby<'a> {
     /// Whether any part may open a place in a column.
     pub fn reaches(&self, at: [i32; 2]) -> bool {
         self.parts().iter().any(|part| part.is_near(at))
+            || self.beds().iter().any(|bed| bed.opens_near(at))
     }
     /// Whether any part belongs to a sealed cavern.
     pub fn has_sealed(&self) -> bool {
@@ -879,9 +900,10 @@ impl<'a> Nearby<'a> {
     /// Finds what is open in a column.
     pub fn open(&self, at: [i32; 2], column: &mut Column) {
         open(self.g, self.parts(), at, column);
+        halls::lay(self.g, self.beds(), at, column);
     }
     pub fn open_all(&self, columns: &mut [([i32; 2], Column)]) {
-        if !self.parts().is_empty() {
+        if !self.parts().is_empty() || !self.beds().is_empty() {
             for (at, column) in columns {
                 self.open(*at, column);
             }
@@ -984,6 +1006,18 @@ pub fn rooms_in(g: &Generator, min: [i32; 2], max: [i32; 2]) -> Vec<Room> {
         }
     }
     rooms
+}
+
+/// The lowest places of the rooms in the cell around a column that ways may lead to.
+pub(super) fn floors_near(g: &Generator, at: [i32; 2]) -> Vec<i32> {
+    let Some(plan) = Plan::new(g) else {
+        return vec![];
+    };
+    let Some(site) = plan.site(at.map(|v| v.div_euclid(plan.spacing))) else {
+        return vec![];
+    };
+    let rooms = (0..plan.levels()).filter_map(|level| plan.joined_room(&site, level));
+    rooms.map(|room| room.base).collect()
 }
 
 /// The highest rooms that fit between two levels.

@@ -125,7 +125,7 @@ The realm decides which fields a biome needs:
 | `mesas`, `bands` | optional | no | no | no |
 | `features` stand | on dry land | on the sea floor, in the water | on the floor of caves, or hang from the ceiling | on islands |
 | `rooms`, `cover` | no | no | yes | no |
-| `structures` stand | on dry land | on the sea floor | at any depth, inside the rock | on islands |
+| `structures` stand | on dry land | on the sea floor, in the water | at any depth: inside the rock, or in a [hall](#halls) | on islands that hold all of them |
 
 A field that is missing or means nothing in the realm fails the build. So does a biome in no realm or in an unknown one: `invalid biome Elixir.MyGame.Biomes.Wilderness: unknown realm :sky; expected one of :surface, :ocean, :underworld, :skies`. Each realm can have 32 biomes with 64 features in total.
 
@@ -245,7 +245,7 @@ rooms: %Wyram.WorldGen.Rooms{
 - **The trail.** Veins of the block run through the rock around the cavern. From every side they become more frequent and thicker toward it. Each vein is a chain of blocks that touch face to face and ends inside the cavern, so whoever follows one gets there. A vein also shows in the floor or the wall of another cave that it meets.
 - **Very low caverns** can have a floor that rises above the place where the veins meet. Such a cavern gets no trail. With rooms 6 blocks high that is one in about 4,000. None was found with rooms from 14 blocks.
 - **The trail block** should be solid and look unlike the rock and its [cover](#cover). It replaces only the rock of the underworld. The trail ends at the roof of the underworld and leaves the lowest layer alone.
-- **For new generator code:** whatever opens rock must respect `Column::is_kept`, as `Column::opened` does for carvers. Otherwise it could open a sealed cavern.
+- **For new generator code:** whatever opens rock must respect `Column::is_kept`, as `Column::opened` does for carvers and `halls::lay` for [halls](#halls). Otherwise it could open a sealed cavern.
 - Only planned caverns count. A room that happens to have no way in is not listed as sealed and has no trail.
 - Distant tiles leave out these caverns. They show a trail only on floors that one can see from the sky.
 
@@ -396,9 +396,50 @@ Choose one way to place a structure.
 - Set `distance` (64 to 4096) for an approximate mean distance to the nearest neighbor in blocks. All biomes of one realm with the same distance and salt share one population. The generator tries up to 32 sites in the inner 80% of each square of side `round(distance * 1.4)`. Each suitable site has a chance of acceptance given by its biome's `preference` (0 to 1, default 1). The first accepted site wins. Sparse islands, steep land and very low preferences can leave empty squares and increase the distance.
 - For direct control, set `spacing` (64 to 4096, default 512) and `density` (0 to 1, default 0.5). Each square of that side has one candidate and that chance of using it. The two fields cannot be used with `distance`.
 
-A biome can have six structures with different salts. A structure's reach must fit within one grid spacing. On land and on the seabed a structure leans with the slope around it. Places steeper than `max_slope` (0 to 1, default 0.5) get none. With `follow_ground: true`, endpoints follow local slopes instead. The generator interpolates ground heights sampled every 16 blocks around the anchor. Parts on islands and in the underworld stay level.
+A biome can have six structures with different salts. A structure's reach must fit within one grid spacing. On land and on the seabed a structure leans with the slope around it. Places steeper than `max_slope` (0 to 1, default 0.5) get none. With `follow_ground: true`, endpoints follow local slopes instead. The generator interpolates ground heights sampled every 16 blocks around the anchor. Parts in the underworld stay level.
 
 For ground-following structures, each of the eight slopes sampled from the center must also fit `max_slope`. This keeps opposing cliffs from cancelling out in the average. Smaller dips between samples can still bury parts.
+
+The realm of the biome decides where a structure stands.
+
+- **On the sea floor** it stands as on land. Its solid blocks replace the water, and water fills every place that it leaves free, so no air is caught between its parts. A block that is not a whole cube needs `Wyram.Block.Submerged` to stand in water.
+- **On an island** it stands only if the island holds all of it. The anchor and the whole reach of the structure, at its largest size and at every heading, must lie inside the circle that the outline of the island never leaves. That circle has about two thirds of the radius of the island. So only structures much smaller than an island stand in the skies, and no part hangs over the rim. A structure stays level there. With `follow_ground: true` its endpoints follow the top of the island, sampled every 8 blocks, or every 16 for a structure that reaches more than 120 blocks.
+- **In the underworld** it lies level in the rock at any depth below the roof, and a cave meets it only by chance. Give it a [hall](#halls) to decide what lies around it.
+
+Distances count for each realm on its own. A population of the underworld does not thin out the one above it.
+
+#### Halls
+
+Set `hall` on a structure of the underworld:
+
+```elixir
+alias Wyram.WorldGen.{Hall, Structure}
+
+%Structure{
+  distance: 500,
+  salt: 502,
+  hall: %Hall{open: 0.6, partly: 0.25, margin: {8, 32}, headroom: {6, 16}},
+  parts: [...]
+}
+```
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `open` | 0.6 | the share of sites where a hall holds all of the structure |
+| `partly` | 0.25 | the share where a hall holds one end, 45% of the longer side, and the rest sticks in the rock |
+| `margin` | `{8, 32}` | the least and the most blocks between the structure and the walls, 4 to 48 |
+| `headroom` | `{6, 16}` | the least and the most blocks between the top of the structure and the ceiling, 4 to 48 |
+
+The two shares add up to 1 at most. The sites that are left are buried: four blocks of rock stay closed on every side, and no room, passage, ramp or carver opens them. One has to dig.
+
+- **The shape.** A hall follows the outline of its structure. Its walls come nearer and stand back in bays about 56 blocks wide, anywhere between the two margins, so a wide range gives deep bays. The floor and the ceiling are those of a [room](#rooms): banks along the walls, bumps on the floor and an uneven vault. Each site draws its headroom once. A hall is at least 10 blocks high in the middle.
+- **The ground.** The structure lies on the level of the floor. Four blocks of rock below it stay whole, also below a part that reaches deeper. Rooms, passages, ramps, carvers and the hall itself end on that rock. So no part hangs over a pit.
+- **A way in.** A structure with a hall lies on the floor of a room that ways lead to, in its own square of the room grid, if such a floor fits between the lowest layer and the roof. Its hall opens into that room. Where none fits, it lies at any depth, and its hall may have no way in.
+- **Light.** A hall is part of the caves. The `cover` and the features of the biome grow in it, between the parts of the structure too. In a biome with glowing crystals they are the light by which one sees it.
+- **Limits.** A hall keeps below the roof of the underworld and above the lowest layer, and the sea stays out, as for every cave. It never opens a [sealed cavern](#sealed-caverns): where the two would meet, the hall ends.
+- `hall` in another realm fails the build: `hall: works only in the realm :underworld`.
+
+`Generator::structures_lying` in `wyram_core` tells tools and tests how each structure of an area lies.
 
 A biome can also set `structures: {Wyram.Crownbacks, :woodland}`. The named zero-argument function must belong to the plugin. It runs at catalog compilation and returns a list of `%Structure{}` values. Use block modules in parts just as in a literal declaration. The compiler resolves and checks the references before saving the data. No generator callback runs in play.
 
@@ -453,7 +494,28 @@ A suitable desert site always wins if reached. In woodland each site has a 15%
 chance. Add breeds to the alternatives of each generation to share the sites.
 Keep the same maximum reach to keep the slope samples in the same places.
 
-The oldest trees stand beside them. The [builder of the stone trunks](../plugins/wyram/lib/stone_trunks.ex)
+The Crownbacks lie in every realm, and each realm counts its own distances.
+[`Wyram.Remains`](../plugins/wyram/lib/remains.ex) lists them for each biome.
+
+| Realm | Biomes | Generations | Chance of a site | How they lie |
+| --- | --- | --- | ---: | --- |
+| Surface | red desert | all three | 100% | on the ground, half buried |
+| Surface | woodland | all three | 15% | on the ground, half buried |
+| Underworld | crystal dark | all three | 100% | 55% in a hall, 30% with one end in a hall, 15% buried |
+| Ocean | open sea, kelp forest | all three | 3% | on the sea floor, in the water |
+| Skies | high meadows | only the third | 50% | on the meadow of an island that holds all of it |
+
+The underworld is their country: below the ground lie more of them than on it, because a
+site there needs no flat land. A few strays sank to the sea floor, and some of the youngest
+lie on the islands. Each square is tried up to 32 times, so a chance of 3% still leaves
+about a quarter as many in the sea as below the ground. In the square that reaches 1,500
+blocks from the start of world 2026 there are 23 in the underworld, 4 in the ocean and 2 in
+the skies.
+
+The halls of the Crownbacks are wide, with walls 8 to 40 blocks away and 8 to 24 blocks
+above the back. The crystals of the cavern grow between the ribs and light them.
+
+On the surface the oldest trees stand beside them. The [builder of the stone trunks](../plugins/wyram/lib/stone_trunks.ex)
 makes ten sites from short recipes: trunks that still stand up to 176 blocks
 high, stumps, trunks on the ground in pieces, slabs and chips. A trunk is up to
 60 blocks wide. Its roots flare at the foot, its top is torn off at a slant,

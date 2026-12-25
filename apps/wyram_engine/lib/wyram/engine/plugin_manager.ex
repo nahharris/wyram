@@ -11,7 +11,7 @@ defmodule Wyram.Engine.PluginManager do
 
   alias Wyram.Character.{Model, Pose}
   alias Wyram.Engine.{PluginCatalog, Surfaces, WorldSave}
-  alias Wyram.Plugin.ModuleName
+  alias Wyram.Plugin.{ModuleName, SharedParts}
 
   @max_package_bytes 16 * 1024 * 1024
   @max_files 128
@@ -48,6 +48,7 @@ defmodule Wyram.Engine.PluginManager do
                               Wyram.WorldGen.Caverns,
                               Wyram.WorldGen.Cover,
                               Wyram.WorldGen.Feature,
+                              Wyram.WorldGen.Hall,
                               Wyram.WorldGen.Clouds,
                               Wyram.WorldGen.Islands,
                               Wyram.WorldGen.Part,
@@ -71,6 +72,7 @@ defmodule Wyram.Engine.PluginManager do
                               Wyram.Plugin.Diagnostic,
                               Wyram.Plugin.ModuleName,
                               Wyram.Plugin.Provider,
+                              SharedParts,
                               Wyram.Plugin.Providers.Collision,
                               Wyram.Plugin.Providers.Geometry,
                               Wyram.Plugin.Providers.Tags,
@@ -388,7 +390,7 @@ defmodule Wyram.Engine.PluginManager do
   defp decode_catalog(<<131, 80, _::binary>>), do: {:error, :compressed_catalog_not_supported}
 
   defp decode_catalog(bytes) when is_binary(bytes) do
-    {:ok, :erlang.binary_to_term(bytes, [:safe])}
+    bytes |> :erlang.binary_to_term([:safe]) |> SharedParts.unpack()
   rescue
     _ -> {:error, :invalid_catalog_term}
   end

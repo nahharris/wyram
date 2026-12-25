@@ -15,11 +15,22 @@ defmodule Wyram.WorldGen.Structure do
   Set `wear` from 0 to 1 to pit the surface and break off thin ends. At zero
   every part keeps its shape. Openings stay open at every setting.
 
-  The realm of the biome decides where they stand: on dry land, on the sea floor or on
-  islands. In the underworld they lie level at any depth, inside the rock and its caves. A
-  large structure may reach into the realm above or below.
+  The realm of the biome decides where they stand: on dry land or on the sea floor, where
+  `follow_ground` lays every joint on the ground below it. Water stays where a structure on
+  the sea floor leaves room, so give it whole blocks, or blocks in the water with
+  `Wyram.Block.Submerged`.
+
+  On islands a structure stands only where the island certainly reaches below all of its
+  parts, at every heading and size. So only structures much smaller than an island stand
+  there, and none hangs over the edge. `follow_ground` lays them on the meadow.
+
+  In the underworld they lie level at any depth, inside the rock and its caves. Set `hall`
+  to a `Wyram.WorldGen.Hall` to keep the rock below them whole and to choose how often a
+  cave opens around them. A large structure may reach into the realm above or below.
+
+  Distances count for each realm on its own.
   """
-  alias Wyram.WorldGen.{Part, Schema}
+  alias Wyram.WorldGen.{Hall, Part, Schema}
 
   defstruct parts: [],
             alternatives: [],
@@ -31,6 +42,7 @@ defmodule Wyram.WorldGen.Structure do
             wear: 0.0,
             max_slope: 0.5,
             follow_ground: false,
+            hall: nil,
             offset: 0,
             salt: 1
 
@@ -46,10 +58,14 @@ defmodule Wyram.WorldGen.Structure do
     cond do
       not Schema.complete?(value, __MODULE__) -> "fields are missing or unknown"
       not Schema.number?(value.wear, 0, 1) -> "wear must be a number from 0 to 1"
+      value.hall != nil and Hall.validate(value.hall) != :ok -> "hall: #{hall_problem(value)}"
       validate(value) != :ok -> "invalid parts or placement"
       true -> nil
     end
   end
+
+  defp hall_problem(%{hall: %Hall{} = hall}), do: Hall.problem(hall)
+  defp hall_problem(_), do: "takes a %Wyram.WorldGen.Hall{} or nil"
 
   def validate(value) do
     Schema.result(
@@ -109,7 +125,8 @@ defmodule Wyram.WorldGen.Structure do
     valid_grid?(value) and Schema.integer?(value.offset, -256, 256) and
       Schema.integer?(value.salt, 0, 4_294_967_295) and valid_scale?(value.scale) and
       Schema.number?(value.max_slope, 0, 1) and is_boolean(value.follow_ground) and
-      Schema.number?(value.wear, 0, 1)
+      Schema.number?(value.wear, 0, 1) and
+      (is_nil(value.hall) or Hall.validate(value.hall) == :ok)
   end
 
   defp valid_grid?(%{distance: nil} = value) do

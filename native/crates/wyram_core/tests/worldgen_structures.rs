@@ -37,6 +37,7 @@ fn skeleton() -> Structure {
     }
     Structure {
         alternatives: vec![],
+        hall: None,
         search: false,
         follow_ground: false,
         wear: 0.0,

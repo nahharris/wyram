@@ -27,6 +27,10 @@ _Avoid_: Ruins (ruins belong to buildings), fossil
 **Wear**:
 How much time has eaten away from **Remains**.
 
+**Hall**:
+A cave of the underworld that opened around **Remains** and has their shape. Remains with no hall around any part of them are buried.
+_Avoid_: Tomb, chamber, crypt (nobody built it)
+
 **Decline**:
 The shrinking of land, life and trees over the **Generations**. It shaped the world that the player finds and does not go on during play.
 _Avoid_: Death of the world, apocalypse

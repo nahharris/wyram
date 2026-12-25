@@ -1,5 +1,5 @@
 alias Wyram.Engine.{Native, PluginManager, World, WorldGenerator}
-alias Wyram.WorldGen.Structure
+alias Wyram.WorldGen.{Hall, Structure}
 
 config = WorldGenerator.normalize(PluginManager.worldgen())
 context = World.generation()
@@ -24,6 +24,30 @@ surveys =
     desert = Enum.find(biomes, &(&1.id == "wyram:red_desert"))
     [%Structure{distance: ^distance, preference: 1.0} = remains] = desert.structures
     true = wood.structures == [%{remains | preference: 0.15}]
+
+    # The same remains lie in every realm: most below the ground, strays in the sea, and
+    # on islands only those that are small enough.
+    [deep] = Enum.filter(biomes, &(&1.realm == :underworld))
+    [%Structure{hall: %Hall{open: open, partly: partly}} = below] = deep.structures
+    true = %{below | hall: nil} == remains and open + partly > 0.7 and open + partly < 1
+    seas = Enum.filter(biomes, &(&1.realm == :ocean))
+
+    true =
+      length(seas) == 2 and Enum.all?(seas, &(&1.structures == [%{remains | preference: 0.03}]))
+
+    [sky] = Enum.filter(biomes, &(&1.realm == :skies))
+    true = sky.structures == if(salt == 502, do: [%{remains | preference: 0.5}], else: [])
+
+    # Distances count for each realm on its own, so each is surveyed without the others.
+    only = fn realm ->
+      for biome <- biomes do
+        if biome.realm == realm, do: biome, else: %{biome | structures: []}
+      end
+    end
+
+    biomes = only.(:surface)
+    wood = Enum.find(biomes, &(&1.id == "wyram:woodland"))
+    desert = Enum.find(biomes, &(&1.id == "wyram:red_desert"))
 
     # Each breed gets the same number of equally likely slots as the grazer.
     per_breed = if salt == 501, do: 3, else: 4
@@ -73,6 +97,43 @@ surveys =
     IO.puts("#{name}: #{inspect(counts)}, #{length(nearest)} interior sites, mean #{round(mean)}")
     true = length(nearest) > if(salt == 500, do: 100, else: 500)
     true = abs(mean - distance) < distance / 10
+
+    elsewhere =
+      for realm <- [:underworld, :ocean, :skies], into: %{} do
+        {:ok, one} =
+          WorldGenerator.compile(%{config | biomes: only.(realm)}, context.seed, nil, blocks)
+
+        found =
+          for x <- -extent..(extent - 1)//16_384, z <- -extent..(extent - 1)//16_384 do
+            {:ok, found} =
+              Native.structure_anchors(one.resource, {x, z}, {x + 16_383, z + 16_383})
+
+            found
+          end
+
+        found = List.flatten(found)
+
+        nearest =
+          for {x, _, z} = p <- found, max(abs(x), abs(z)) < extent - 2 * distance do
+            distances = for {a, _, b} = q <- found, p != q, do: (x - a) ** 2 + (z - b) ** 2
+            :math.sqrt(Enum.min(distances, fn -> 0 end))
+          end
+
+        mean = if nearest == [], do: nil, else: round(Enum.sum(nearest) / length(nearest))
+        IO.puts("#{name} in the #{realm}: #{length(found)} sites, mean #{inspect(mean)}")
+        {realm, {length(found), mean}}
+      end
+
+    # Below the ground they lie as close together as the generation says. The sea and
+    # the islands have a few strays, each further from the next.
+    {below, apart} = elsewhere.underworld
+    true = below > length(anchors) and abs(apart - distance) < distance / 10
+    {sunk, far} = elsewhere.ocean
+    true = sunk > 0 and sunk * 3 < below and far > distance
+    {high, further} = elsewhere.skies
+
+    true =
+      if(salt == 502, do: high > 0 and high * 3 < below and further > distance, else: high == 0)
 
     # The full world actually places this material around the surveyed site.
     {x, y, z} = anchor = Enum.min_by(anchors, fn {x, _, z} -> x * x + z * z end)

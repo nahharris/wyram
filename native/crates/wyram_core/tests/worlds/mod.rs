@@ -1,7 +1,7 @@
 //! Worlds shared by the tests that compare two ways to make the same blocks.
 #![allow(dead_code)]
 use wyram_core::worldgen::{
-    Biome, Carver, Cover, Feature, Field, Islands, Realm, Realms, Rooms, Sealed, Settings,
+    Biome, Carver, Cover, Feature, Field, Hall, Islands, Realm, Realms, Rooms, Sealed, Settings,
     Structure, StructurePart, Terrain,
 };
 
@@ -145,6 +145,7 @@ pub fn structure(stream: u64, offset: i32) -> Structure {
     };
     Structure {
         alternatives: vec![],
+        hall: None,
         search: false,
         follow_ground: stream % 2 == 1,
         wear: if stream % 2 == 1 { 0.4 } else { 0.0 },
@@ -480,6 +481,33 @@ pub fn worlds() -> Vec<(&'static str, Settings)> {
                     rooms.sealed = Some(sealed());
                 })
             },
+        ),
+        (
+            "remains in halls and in rock",
+            with(
+                Settings {
+                    realms: Realms {
+                        underworld: [-190, -10],
+                        ..usual.realms
+                    },
+                    carvers: vec![carver(0, 0.62, 0)],
+                    ..with_rooms(caverns_in(usual.clone()), |rooms| {
+                        rooms.sealed = Some(sealed());
+                    })
+                },
+                Realm::Underworld,
+                |b| {
+                    b.structures = vec![Structure {
+                        hall: Some(Hall {
+                            open: 0.5,
+                            partly: 0.3,
+                            margin: [6, 30],
+                            headroom: [6, 20],
+                        }),
+                        ..structure(2, -3)
+                    }];
+                },
+            ),
         ),
         (
             "everything",

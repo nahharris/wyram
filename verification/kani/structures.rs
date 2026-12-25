@@ -39,6 +39,7 @@ fn five_forms_have_five_slots() {
         wear: 0.04,
         search: true,
         follow_ground: true,
+        hall: None,
     };
     let hash: u64 = kani::any();
     let form = tree.form(hash);

@@ -299,9 +299,12 @@ defmodule Wyram.Engine.WorldGenerator do
 
     {spacing, density, search} = Structure.grid(value)
 
-    {spacing, density / 1, {search, value.follow_ground}, value.salt, value.offset,
-     {smallest / 1, largest / 1, value.max_slope / 1, value.wear / 1}, parts}
+    {spacing, density / 1, {search, value.follow_ground, hall(value.hall)}, value.salt,
+     value.offset, {smallest / 1, largest / 1, value.max_slope / 1, value.wear / 1}, parts}
   end
+
+  defp hall(nil), do: nil
+  defp hall(value), do: {value.open / 1, value.partly / 1, value.margin, value.headroom}
 
   defp floats({a, b}), do: {a / 1, b / 1}
   defp floats({a, b, c}), do: {a / 1, b / 1, c / 1}

@@ -1,7 +1,7 @@
 use super::binary_from_bytes;
 use rustler::{Binary, Env, NifMap, ResourceArc};
 use wyram_core::worldgen::{
-    Biome, Carver, Caverns, Cover, Feature, Field, Generator, Islands, Realm, Realms, Rooms,
+    Biome, Carver, Caverns, Cover, Feature, Field, Generator, Hall, Islands, Realm, Realms, Rooms,
     Sealed, Settings, Structure, StructurePart, Terrain,
 };
 type FieldWire = (f64, u32, u64);
@@ -29,10 +29,12 @@ type CoverWire = (bool, u16, FieldWire, f64, i32);
 type RealmsWire = (i32, i32, (i32, i32), (i32, i32));
 type Point = (f64, f64, f64);
 type PartWire = (Point, Point, (f64, f64), u16);
+/// The chances that a hall holds all or one end of a structure, its margin and its headroom.
+type HallWire = (f64, f64, (i32, i32), (i32, i32));
 type StructureWire = (
     i32,
     f64,
-    (bool, bool),
+    (bool, bool, Option<HallWire>),
     u64,
     i32,
     (f64, f64, f64, f64),
@@ -78,7 +80,7 @@ fn field((scale, octaves, salt): FieldWire) -> Field {
     }
 }
 fn structure(
-    (spacing, density, (search, follow_ground), salt, offset, size, choices): StructureWire,
+    (spacing, density, (search, follow_ground, hall), salt, offset, size, choices): StructureWire,
 ) -> Structure {
     let point = |(x, y, z): Point| [x, y, z];
     let mut choices = choices.into_iter().map(|parts| {
@@ -97,6 +99,12 @@ fn structure(
         density,
         search,
         follow_ground,
+        hall: hall.map(|(open, partly, margin, headroom)| Hall {
+            open,
+            partly,
+            margin: margin.into(),
+            headroom: headroom.into(),
+        }),
         salt,
         offset,
         scale: [size.0, size.1],

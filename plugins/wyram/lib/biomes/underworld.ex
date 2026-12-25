@@ -120,6 +120,7 @@ defmodule Wyram.Biomes.Underworld do
           salt: 305
         }
       ],
+      structures: {Wyram.Remains, :underworld},
       weather: %Weather{clouds: 0, rain: 0, fog: 0.3},
       air: %Air{haze: 3, color: {150, 180, 235}}
     }

@@ -1,6 +1,11 @@
 //! Structures larger than chunks and regions. Every query derives the same placement
 //! from the seed, so no chunk depends on another having been generated first.
-use super::{Column, Generator, Realm, Structure, noise, runs::Runs};
+use super::{
+    Column, Generator, Realm, Structure, caverns,
+    halls::{self, Bed, Laid, Lying},
+    noise,
+    runs::Runs,
+};
 use crate::BLOCK_COUNT;
 
 #[cfg(kani)]
@@ -111,6 +116,8 @@ pub struct Instance {
     pub realm: Realm,
     pub parts: Vec<Placed>,
     pub(super) wear: Wear,
+    /// What carries it in the underworld and what opens around it, if it has a hall.
+    pub(super) bed: Option<Bed>,
 }
 /// 16 intervals on either side of the origin, plus the two rightmost samples.
 const GRID: usize = 34;
@@ -130,6 +137,28 @@ impl Ground<'_> {
                 (self.generator.column(sx, sz).height + 1) as i16
             })
         });
+        let row = |l, r| l * (1.0 - a) + r * a;
+        row(left, right) * (1.0 - b) + row(far_left, far_right) * b
+    }
+
+    /// The same for the top of the island that the origin lies on. Where the island ends,
+    /// it is as high as at the origin. Meadows rise and fall over fewer blocks than the
+    /// ground, so the samples lie `step` blocks apart: 16, or 8 within 128 blocks.
+    fn island_top(&mut self, dx: f64, dz: f64, step: i32) -> f64 {
+        let finer = f64::from(16 / step);
+        let ([a, b], [left, right, far_left, far_right]) =
+            Self::corners(dx * finer, dz * finer, |i, j| {
+                Self::cached(&mut self.heights[i][j], || {
+                    let sx = self.origin[0] + (i as i32 - 16) * step;
+                    let sz = self.origin[2] + (j as i32 - 16) * step;
+                    let g = self.generator;
+                    let islands = g.settings.islands.as_ref();
+                    let isle =
+                        islands.and_then(|i| i.isle(g.seed, [self.origin[0], self.origin[2]]));
+                    let island = isle.and_then(|isle| isle.column([sx, sz]));
+                    island.map_or(self.origin[1], |(_, top)| top + 1) as i16
+                })
+            });
         let row = |l, r| l * (1.0 - a) + r * a;
         row(left, right) * (1.0 - b) + row(far_left, far_right) * b
     }
@@ -177,6 +206,7 @@ impl Instance {
             anchor,
             slope,
             realm,
+            lying,
         } = site;
         let random = |n| noise::unit(noise::hash(hash, n, 0, 0));
         let scale = structure.scale[0] + (structure.scale[1] - structure.scale[0]) * random(3);
@@ -198,6 +228,8 @@ impl Instance {
             let base = if structure.follow_ground && matches!(realm, Realm::Surface | Realm::Ocean)
             {
                 ground.height(dx, dz)
+            } else if structure.follow_ground && realm == Realm::Skies {
+                ground.island_top(dx, dz, if structure.reach() <= 120.0 { 8 } else { 16 })
             } else {
                 f64::from(anchor[1]) + slope[0] * dx + slope[1] * dz
             };
@@ -207,8 +239,45 @@ impl Instance {
                 f64::from(anchor[2]) + 0.5 + dz,
             ]
         };
-        let parts = structure
-            .form(hash)
+        let chosen = structure.form(hash);
+        let bed = structure
+            .hall
+            .as_ref()
+            .zip(lying)
+            .and_then(|(hall, lying)| {
+                // The corners between which the solid parts lie before they are turned.
+                let (mut low, mut high) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+                let (mut bottom, mut top) = (0.0, 0.0);
+                let solid = chosen.iter().filter(|part| part.block > 0);
+                for (end, radius) in
+                    solid.flat_map(|p| [(p.from, p.radius[0]), (p.to, p.radius[1])])
+                {
+                    for (i, axis) in [0, 2].into_iter().enumerate() {
+                        low[i] = low[i].min((end[axis] - radius) * scale);
+                        high[i] = high[i].max((end[axis] + radius) * scale);
+                    }
+                    bottom = f64::min(bottom, (end[1] - radius) * scale);
+                    top = f64::max(top, (end[1] + radius) * scale);
+                }
+                let height = |above: f64| anchor[1] + structure.offset + above as i32;
+                let (bottom, top) = (height(bottom.floor()), height(top.ceil()));
+                low[0].is_finite().then(|| {
+                    Bed::new(
+                        hall,
+                        Laid {
+                            anchor,
+                            turn: [cos, sin],
+                            low,
+                            high,
+                            bottom,
+                            top,
+                            lying,
+                            hash,
+                        },
+                    )
+                })
+            });
+        let parts = chosen
             .iter()
             .map(|part| {
                 let (from, to) = (place(part.from), place(part.to));
@@ -235,6 +304,7 @@ impl Instance {
                 seed: hash,
                 amount: structure.wear,
             },
+            bed,
         }
     }
 
@@ -303,11 +373,15 @@ struct Site {
     realm: Realm,
     anchor: [i32; 3],
     slope: [f64; 2],
+    /// How it lies in the underworld, if it has a hall.
+    lying: Option<Lying>,
 }
 impl Site {
     /// Fits a plane to the ground around the anchor. Floating islands end too abruptly
-    /// for that, so structures stay level on them. In the underworld they lie level at any
-    /// depth, inside the rock and its caves.
+    /// for that, so structures stay level on them, and only where the island certainly
+    /// reaches below all of their parts. In the underworld they lie level at any depth,
+    /// inside the rock and its caves. One with a hall lies on the floor of a room that
+    /// ways lead to, if there is one around it, so that its hall opens into that room.
     fn find(
         g: &Generator,
         structure: &Structure,
@@ -321,18 +395,42 @@ impl Site {
             realm,
             anchor: [x, y, z],
             slope: [0.0; 2],
+            lying: None,
         };
         let ground = match realm {
             Realm::Surface if column.height > level => column.height,
             Realm::Ocean if column.height < level => column.height,
-            Realm::Skies => return Some(at(column.island?.1 + 1)),
+            Realm::Skies => {
+                let (_, top) = column.island?;
+                let isle = g.settings.islands.as_ref()?.isle(g.seed, [x, z])?;
+                let [dx, dz] = [f64::from(x) - isle.center[0], f64::from(z) - isle.center[1]];
+                // A part reaches into columns that begin almost a block further out.
+                let furthest = (dx * dx + dz * dz).sqrt() + structure.reach() + 1.0;
+                return (furthest <= isle.inner()).then(|| at(top + 1));
+            }
             Realm::Underworld => {
-                let lowest = (level + g.settings.realms.underworld[0]).max(g.bounds().0 + 1);
-                let highest = column.underworld?.0 - structure.rise();
+                let lying = structure.hall.as_ref().map(|hall| Lying::draw(hall, hash));
+                // Rock stays below a bed, and a hall has its ceiling below the roof.
+                let (below, above) = match (&structure.hall, lying) {
+                    (Some(_), Some(Lying::Buried)) => (caverns::SHELL, caverns::SHELL),
+                    (Some(hall), _) => (caverns::SHELL, hall.headroom[1]),
+                    _ => (0, 0),
+                };
+                let lowest =
+                    (level + g.settings.realms.underworld[0]).max(g.bounds().0 + 1) + below;
+                let highest = column.underworld?.0 - structure.rise() - above;
                 let room = u64::try_from(highest - lowest + 1)
                     .ok()
                     .filter(|r| *r > 0)?;
-                return Some(at(lowest + (noise::hash(hash, 6, 0, 0) % room) as i32));
+                let anywhere = lowest + (noise::hash(hash, 6, 0, 0) % room) as i32;
+                let mut floors = match lying {
+                    Some(Lying::Open | Lying::Partly) => caverns::floors_near(g, [x, z]),
+                    _ => vec![],
+                };
+                floors.retain(|floor| (lowest..=highest).contains(floor));
+                let pick = noise::hash(hash, 12, 0, 0) % floors.len().max(1) as u64;
+                let y = floors.get(pick as usize).copied().unwrap_or(anywhere);
+                return Some(Self { lying, ..at(y) });
             }
             _ => return None,
         };
@@ -366,6 +464,7 @@ impl Site {
             realm,
             anchor: [x, (total / 9.0).round() as i32 + 1, z],
             slope,
+            lying: None,
         })
     }
 }
@@ -378,6 +477,8 @@ pub(super) struct Population {
     spacing: i32,
     search: bool,
     reach: i32,
+    /// How far the beds of its structures reach, if any of them has a hall.
+    beds: Option<i32>,
     members: Vec<(usize, usize)>,
 }
 
@@ -386,6 +487,7 @@ pub(super) fn populations(biomes: &[super::Biome]) -> Vec<Population> {
     for (i, b) in biomes.iter().enumerate() {
         for (j, s) in b.structures.iter().enumerate() {
             let reach = s.reach().ceil() as i32 + 1;
+            let beds = s.hall.as_ref().map(|hall| halls::reach(s.reach(), hall));
             if s.search
                 && let Some(group) = out.iter_mut().find(|p| {
                     p.search && p.realm == b.realm && p.salt == s.salt && p.spacing == s.spacing
@@ -393,6 +495,7 @@ pub(super) fn populations(biomes: &[super::Biome]) -> Vec<Population> {
             {
                 group.members.push((i, j));
                 group.reach = group.reach.max(reach);
+                group.beds = group.beds.max(beds);
             } else {
                 out.push(Population {
                     realm: b.realm,
@@ -400,6 +503,7 @@ pub(super) fn populations(biomes: &[super::Biome]) -> Vec<Population> {
                     spacing: s.spacing,
                     search: s.search,
                     reach,
+                    beds,
                     members: vec![(i, j)],
                 });
             }
@@ -470,16 +574,18 @@ fn near([x, z]: [i32; 2], min: [i32; 2], max: [i32; 2], m: i32) -> bool {
     x + m >= min[0] && x - m <= max[0] && z + m >= min[1] && z - m <= max[1]
 }
 
+/// Visits the anchors of every population for which `reach` gives a distance: all those
+/// that lie no further from the area.
 fn anchors<'a>(
     g: &'a Generator,
     min: [i32; 2],
     max: [i32; 2],
-    include_parts: bool,
+    reach: impl Fn(&Population) -> Option<i32>,
     mut visit: impl FnMut(&'a Structure, Site, u64),
 ) {
     for p in &g.populations {
         let index = |at: i32| at.div_euclid(p.spacing);
-        let m = if include_parts { p.reach } else { 0 };
+        let Some(m) = reach(p) else { continue };
         for gz in cells(min[1], max[1], m, index) {
             for gx in cells(min[0], max[0], m, index) {
                 let found = winner(
@@ -499,19 +605,60 @@ fn anchors<'a>(
 pub fn instances(g: &Generator, min: [i32; 3], max: [i32; 3]) -> Vec<Instance> {
     let mut out = vec![];
     let area = ([min[0], min[2]], [max[0], max[2]]);
-    anchors(g, area.0, area.1, true, |structure, site, hash| {
-        let instance = Instance::new(g, structure, site, hash);
-        if instance.touches(min, max) {
-            out.push(instance);
-        }
-    });
+    anchors(
+        g,
+        area.0,
+        area.1,
+        |p| Some(p.reach),
+        |structure, site, hash| {
+            let instance = Instance::new(g, structure, site, hash);
+            if instance.touches(min, max) {
+                out.push(instance);
+            }
+        },
+    );
+    out
+}
+
+/// The beds of structures with a hall that keep or open anything between two corners.
+pub fn beds(g: &Generator, min: [i32; 3], max: [i32; 3]) -> Vec<Bed> {
+    let mut out = vec![];
+    let area = ([min[0], min[2]], [max[0], max[2]]);
+    anchors(
+        g,
+        area.0,
+        area.1,
+        |p| p.beds,
+        |structure, site, hash| {
+            if site.lying.is_none() {
+                return;
+            }
+            let bed = Instance::new(g, structure, site, hash).bed;
+            out.extend(bed.filter(|bed| bed.touches(min, max)));
+        },
+    );
+    out
+}
+
+/// How the structures with a hall lie whose anchors are inside a horizontal area.
+pub fn lying_in(g: &Generator, min: [i32; 2], max: [i32; 2]) -> Vec<([i32; 3], Lying)> {
+    let mut out = vec![];
+    anchors(
+        g,
+        min,
+        max,
+        |p| p.beds.map(|_| 0),
+        |_, site, _| {
+            out.extend(site.lying.map(|lying| (site.anchor, lying)));
+        },
+    );
     out
 }
 
 /// Anchors inside a horizontal area.
 pub fn anchors_in(g: &Generator, min: [i32; 2], max: [i32; 2]) -> Vec<[i32; 3]> {
     let mut out = vec![];
-    anchors(g, min, max, false, |_, site, _| out.push(site.anchor));
+    anchors(g, min, max, |_| Some(0), |_, site, _| out.push(site.anchor));
     out
 }
 

@@ -12,6 +12,7 @@ fn settings() -> Settings {
     let mut settings = worlds::low();
     settings.biomes[0].structures.push(Structure {
         alternatives: vec![],
+        hall: None,
         search: false,
         follow_ground: false,
         wear: 0.0,

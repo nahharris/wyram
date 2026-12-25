@@ -12,7 +12,8 @@ defmodule Wyram.Biomes.Ocean do
       surface: Blocks.Dirt,
       soil: Blocks.Dirt,
       rock: Blocks.Stone,
-      water: Blocks.Water
+      water: Blocks.Water,
+      structures: {Wyram.Remains, :ocean}
     }
   end
 
@@ -67,6 +68,7 @@ defmodule Wyram.Biomes.Ocean do
           salt: 704
         }
       ],
+      structures: {Wyram.Remains, :ocean},
       weather: %Weather{clouds: 0.26, rain: 0.16, storms: 0.18, fog: 0.24},
       air: %Air{haze: 1.8, color: {194, 248, 240}}
     }
