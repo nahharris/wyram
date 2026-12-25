@@ -42,7 +42,8 @@ run_cmd do
     cmd := "elixir"
     args := #["-r", src ++ "block/ref.ex", "-r", src ++ "world_gen/schema.ex",
               "-r", src ++ "world_gen/part.ex", "-r", src ++ "world_gen/structure.ex",
-              "-e", "ExUnit.start()", "-r", api ++ "test/structure_compaction_test.exs"] }
+              "-e", "ExUnit.start()", "-r", api ++ "test/structure_compaction_test.exs",
+              "-r", "crownbacks_test.exs"] }
   if result.exitCode != 0 then
     throwError "Structure compaction failed: {result.stdout}{result.stderr}"
   logInfo m!"Structure compaction against Elixir: {result.stdout}"
