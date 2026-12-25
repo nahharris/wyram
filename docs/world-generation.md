@@ -459,11 +459,11 @@ The woodland also has two younger generations. Each has its own grid.
 
 | Tree | Salt | Typical distance | Wear |
 | --- | ---: | ---: | ---: |
-| Second generation, hollow | 511 | 1,450 | 0.12 |
+| Second generation, hollow | 511 | 1,450 | 0.04 |
 | Third generation, living | 512 | 640 | 0 |
 
-The hollow trees carry small trees on their broken limbs. One of five forms
-has a living branch of its own. Both roots and branches grip
+Small trees grow on the broken rim and in the forks of the old limbs.
+One of five hollow forms has a living branch of its own. Roots and branches grip
 `wyram:dead_wood` through the `wyram:log` tag.
 
 To grow your own, return a list of `Wyram.WorldGen.Structure` values from a
@@ -472,8 +472,9 @@ See [the two builders](../plugins/wyram/lib/giant_trees.ex). Join tapered
 `Wyram.WorldGen.Part` pieces at common endpoints, set `follow_ground: true`
 and sink the feet below the slope. Use solid logs for the heavy limbs and
 connecting blocks at their tips. Put parts without a block last to cut a
-shaft and doors through all the wood. A shaft of radius 12 or more at the
-smallest scale includes a sample even on the widest distant cells.
+shaft and doors through all the wood. Keep the shaft straight even if the
+trunk bends. A radius of 14 at scale 0.84 leaves 11.76 blocks clear, enough
+to include the nearest sample on a grid of 16-block cells.
 
 Woodland features give way to solid parts. An opening leaves the ground and
 any ordinary trees inside it alone. Where remains overlap, the earlier

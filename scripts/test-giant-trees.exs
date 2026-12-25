@@ -28,9 +28,9 @@ alone = fn tree ->
   {world, Enum.sort_by(sites, fn {x, _, z} -> x * x + z * z end)}
 end
 
-around = fn world, {x, y, z}, height ->
+around = fn world, {x, y, z}, radius, height ->
   keys =
-    for cx <- -2..2, cz <- -2..2, cy <- -1..height do
+    for cx <- -radius..radius, cz <- -radius..radius, cy <- -1..height do
       {Integer.floor_div(x, 16) + cx, Integer.floor_div(y, 16) + cy,
        Integer.floor_div(z, 16) + cz}
     end
@@ -47,7 +47,7 @@ end
 [living] = Enum.filter(woods.structures, &(&1.salt == 512))
 {young, [place | _]} = alone.(living)
 {_, ground, _} = place
-chunks = around.(young, place, 5)
+chunks = around.(young, place, 2, 5)
 
 count = fn chunks, id, low, high ->
   for {{_, cy, _}, data} <- chunks,
@@ -85,11 +85,29 @@ true = Enum.sum(survivors) > 0 and Enum.sum(survivors) * 2 < length(survivors)
 
 {old, [home | _]} = alone.(hollow)
 {_, ground, _} = home
-chunks = around.(old, home, 8)
+chunks = around.(old, home, 3, 8)
 true = count.(chunks, dead, ground + 30, ground + 65) > 5000
 true = count.(chunks, grass, ground + 28, ground + 115) > 50
 true = count.(chunks, wood, ground + 28, ground + 115) > 50
 true = count.(chunks, leaves, ground + 28, ground + 125) > 500
+
+# The old crown still reaches out over the forest, even above the little
+# trees on its lower shoulders. A tall straight tube cannot satisfy this.
+{hx, _, hz} = home
+
+high_limbs =
+  for {{cx, cy, cz}, data} <- chunks,
+      cy * 16 + 15 >= ground + 70,
+      {^dead, i} <- Enum.with_index(for(<<b::little-16 <- data>>, do: b)),
+      cy * 16 + div(i, 256) >= ground + 70,
+      x = cx * 16 + rem(i, 16) - hx,
+      z = cz * 16 + rem(div(i, 16), 16) - hz,
+      x * x + z * z > 30 * 30,
+      reduce: 0 do
+    n -> n + 1
+  end
+
+true = high_limbs > 100
 
 # Read the center sample and its neighbors from the public distant tile.
 # Each column has a run count followed by {inclusive top, block} pairs.
@@ -130,7 +148,7 @@ for {world, {x, y, z}, bark} <- [{old, home, dead}, {young, place, wood}],
         hits != []
       end)
 
-    true = Enum.all?((y + 12)..(y + 115), &(at.(runs, &1) == 0))
+    true = Enum.all?((y + 12)..(y + 150), &(at.(runs, &1) == 0))
   else
     true = Enum.any?((y + 35)..(y + 90), &(at.(runs, &1) == leaves))
   end

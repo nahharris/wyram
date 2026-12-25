@@ -12,15 +12,23 @@ defmodule Wyram.GiantTrees do
         salt: 511,
         distance: 1450,
         scale: {0.84, 1.0},
-        wear: 0.12,
+        wear: 0.04,
         max_slope: 0.3,
         follow_ground: true,
-        parts: hollow(92, 0, false),
+        # Rim height, direction of lean, and the remaining forks.
+        # Each fork gives its heading, shoulder height, reach, break and twist.
+        parts:
+          hollow(79, 75, [{74, 70, 35, 114, 15}, {228, 57, 48, 78, -18}, {334, 44, 42, 65, 22}]),
         alternatives: [
-          hollow(84, 27, false),
-          hollow(98, -65, false),
-          hollow(88, 103, true),
-          hollow(81, 152, false)
+          hollow(63, 178, [{159, 55, 48, 95, -14}, {315, 47, 45, 85, 12}]),
+          hollow(91, 296, [{296, 85, 29, 127, 13}, {145, 62, 39, 99, 19}, {24, 40, 46, 58, -21}]),
+          hollow(
+            76,
+            230,
+            [{225, 66, 38, 114, -16}, {32, 56, 46, 83, 19}, {303, 38, 42, 62, -13}],
+            true
+          ),
+          hollow(69, 35, [{39, 61, 47, 99, 18}, {135, 54, 37, 79, -18}, {256, 33, 48, 55, 14}])
         ]
       },
       %Structure{
@@ -59,7 +67,7 @@ defmodule Wyram.GiantTrees do
         arm(angle + lift * rem(y, 5), y, reach + spread, top + lift, turn)
       end
 
-    List.flatten([trunk, roots(Blocks.Wood, 0), arms])
+    List.flatten([trunk, roots(), arms])
   end
 
   defp arm(angle, y, reach, top, turn) do
@@ -85,7 +93,7 @@ defmodule Wyram.GiantTrees do
     ]
   end
 
-  defp roots(block, extra) do
+  defp roots do
     for {angle, reach, height, turn} <- [
           {28, 20, 14, 12},
           {84, 26, 19, -14},
@@ -94,95 +102,112 @@ defmodule Wyram.GiantTrees do
           {247, 21, 12, -11},
           {306, 27, 16, 10}
         ] do
-      # The hollow opens to east and west. Keep its main feet clear.
-      angle = if extra > 0 and angle == 195, do: 213, else: angle
-      knee = polar(angle, extra + reach * 0.65, height * 0.58)
-      foot = polar(angle + turn, extra + reach, 1)
-      tip = polar(angle + turn * 2, extra + reach + 5, -3)
+      knee = polar(angle, reach * 0.65, height * 0.58)
+      foot = polar(angle + turn, reach, 1)
+      tip = polar(angle + turn * 2, reach + 5, -3)
 
       [
-        beam(block, {0, height + extra, 0}, knee, 5 + extra / 4, 3),
-        beam(block, knee, foot, 3, 2),
-        beam(block, foot, up(foot, -10), 2, 1.5),
+        beam(Blocks.Wood, {0, height, 0}, knee, 5, 3),
+        beam(Blocks.Wood, knee, foot, 3, 2),
+        beam(Blocks.Wood, foot, up(foot, -10), 2, 1.5),
         beam(Blocks.Root, foot, tip, 1.5, 1.25),
-        beam(Blocks.Root, up(foot, 1), polar(angle, extra + reach + 4, -4), 1.5, 1)
+        beam(Blocks.Root, up(foot, 1), polar(angle, reach + 4, -4), 1.5, 1)
       ]
     end
   end
 
-  # Splintered shell, with new trees taking root on the broken limbs.
-  # One of the five silhouettes still feeds a living arm.
-  defp hollow(height, turn, alive) do
+  # The shell bends around a plumb shaft. A long split on the low side
+  # leaves the collar of the highest limb standing above the other side.
+  defp hollow(height, lean, forks, alive \\ false) do
+    waist = polar(lean - 75, 2, 30)
+    crown = polar(lean, 3, height)
+
     shell = [
-      beam(Blocks.DeadWood, {0, -18, 0}, {0, height, 0}, 22, 18),
-      # Take off the rounded cap before planting the rim.
-      beam(nil, {0, height, 0}, {0, height - 1 / 128, 0}, 20, 0),
-      beam(nil, polar(turn, 19, height), polar(turn + 12, 19, height - 28), 11, 1),
-      beam(nil, polar(turn + 158, 18, height), polar(turn + 163, 18, height - 12), 9, 2)
+      beam(Blocks.DeadWood, {0, -12, 0}, waist, 29, 20),
+      beam(Blocks.DeadWood, waist, crown, 20, 19),
+      beam(nil, crown, up(crown, -1 / 128), 21, 0),
+      beam(nil, polar(lean + 165, 17, height + 1), polar(lean + 184, 18, height - 26), 17, 3),
+      beam(nil, polar(lean + 85, 17, height), polar(lean + 92, 17, height - 13), 11, 1),
+      beam(nil, polar(lean - 62, 19, height), polar(lean - 71, 18, height - 19), 8, 1)
     ]
 
-    # Deep folds in the grain open into two crooked windows. Light from
-    # above still reaches the forest floor through the central shaft.
+    # Pairs of long, twisting flutes between the high folds of bark.
     fissures =
       for {angle, y, length, depth} <- [
-            {93, 8, 32, 4},
-            {162, 23, 29, 5},
-            {252, 31, 35, 4},
-            {8, 43, 17, 5},
-            {285, 44, 26, 7},
-            {100, 54, 22, 7}
+            {162, 24, 25, 6},
+            {252, 22, 26, 4},
+            {285, 39, 24, 7},
+            {100, 42, 22, 7}
           ] do
-        waist = polar(turn + angle, 14, y + div(length, 2))
+        center = polar(lean + angle, 17, y + div(length, 2))
 
         [
-          beam(nil, polar(turn + angle - 9, 13, y), waist, 1, depth),
-          beam(nil, waist, polar(turn + angle + 5, 14, y + length), depth, 1)
+          beam(nil, polar(lean + angle - 9, 16, y), center, 1, depth),
+          beam(nil, center, polar(lean + angle + 5, 17, y + length), depth, 1)
         ]
       end
 
-    spires =
-      for {angle, rise, width} <- [{40, 12, 4}, {63, 6, 3}, {119, 17, 4}, {261, 9, 4}] do
-        beam(
-          Blocks.DeadWood,
-          polar(turn + angle, 16, height - 18),
-          polar(turn + angle + 7, 19, height + rise),
-          width,
-          1
-        )
-      end
+    limbs = Enum.map(forks, &broken_arm/1)
+    last = if alive, do: arm(126, 34, 46, 59, -12), else: []
 
-    ledges =
-      for {angle, y, reach, size} <- [
-            {70, height - 6, 26, 11},
-            {205, height - 19, 29, 15},
-            {315, height - 33, 32, 13},
-            {128, 41, 36, 12}
-          ] do
-        ledge(turn + angle, y, reach, size)
-      end
-
-    snag = polar(turn + 23, 35, 48)
-
-    last =
-      if alive do
-        arm(turn + 23, 34, 46, 59, -12)
-      else
-        [
-          beam(Blocks.DeadWood, {0, 31, 0}, snag, 7, 3.5),
-          beam(Blocks.DeadWood, snag, polar(turn + 37, 44, 61), 3.5, 1.5),
-          beam(Blocks.DeadWood, snag, polar(turn + 15, 41, 51), 3, 1)
-        ]
-      end
-
-    # Cut last. Even on the coarsest tile a widened limb cannot refill
-    # the shaft. The opposed clefts reach below the roots and overlap it.
+    # The nearest 16-wide cell samples within 11.314 blocks. The smallest
+    # shaft radius is 14 * 0.84 = 11.76. No later part can grow back inside.
     cuts = [
-      beam(nil, {0, -32, 0}, {0, 150, 0}, 14, 14),
       gate(1, 32),
-      gate(-1, 23)
+      gate(-1, 23),
+      beam(nil, {0, -32, 0}, {0, 150, 0}, 14, 14)
     ]
 
-    List.flatten([shell, fissures, spires, roots(Blocks.DeadWood, 13), ledges, last, cuts])
+    List.flatten([
+      shell,
+      buttresses(height),
+      fissures,
+      limbs,
+      last,
+      grove(height, lean, forks),
+      cuts
+    ])
+  end
+
+  # Each fold rises from a buried heel, turns inwards and runs up the trunk.
+  # The two paths into the hollow lie along the X axis.
+  defp buttresses(height) do
+    for {angle, reach, turn, rise} <- [
+          {37, 42, 17, 48},
+          {85, 36, -17, 34},
+          {139, 45, -11, 57},
+          {218, 39, 16, 39},
+          {259, 46, 12, 52},
+          {319, 38, -19, 63}
+        ] do
+      heel = polar(angle, reach, -6)
+      knee = polar(angle + turn, 26, 12)
+      ridge = polar(angle + turn, 19, 29)
+
+      [
+        beam(Blocks.DeadWood, heel, knee, 4, 7),
+        beam(Blocks.DeadWood, knee, ridge, 7, 6),
+        beam(Blocks.DeadWood, ridge, polar(angle + 2 * turn, 18, min(rise, height - 6)), 6, 2),
+        beam(Blocks.Root, polar(angle, reach - 6, 0), polar(angle - turn, reach + 4, -5), 2, 1.25)
+      ]
+    end
+  end
+
+  defp broken_arm({angle, y, reach, top, turn}) do
+    shoulder = polar(angle, 22, y)
+    elbow = polar(angle + turn, reach - 6, y + div(top - y, 2))
+    tip = polar(angle + turn, reach, top)
+    tine = polar(angle - turn, reach + 3, top - 9)
+
+    [
+      beam(Blocks.DeadWood, polar(angle, 14, y - 22), shoulder, 11, 9),
+      beam(Blocks.DeadWood, shoulder, elbow, 9, 6),
+      beam(Blocks.DeadWood, elbow, tip, 6, 3),
+      beam(Blocks.DeadWood, shoulder, tine, 6, 3),
+      beam(Blocks.DeadWood, up(tip, -3), polar(angle + turn + 5, reach, top + 10), 3, 0.75),
+      beam(Blocks.DeadWood, tip, polar(angle + turn - 5, reach + 5, top + 4), 2.5, 1),
+      beam(Blocks.DeadWood, tine, polar(angle - turn, reach + 7, top + 2), 3, 0.75)
+    ]
   end
 
   defp gate(side, height) do
@@ -197,23 +222,54 @@ defmodule Wyram.GiantTrees do
     end
   end
 
-  defp ledge(angle, y, reach, size) do
-    elbow = polar(angle - 11, 21, y - 9)
-    seat = polar(angle, reach, y)
-    neighbor = polar(angle + 14, reach - 4, y - 1)
-    trailing = polar(angle, reach + 4, y + 3)
+  # Paint the beds together, then the saplings and trailing leaves.
+  # This order also packs consecutive spans of one block into a single run.
+  defp grove(height, lean, forks) do
+    beds = [
+      {polar(lean - 31, 19, height - 1), lean, 17},
+      {polar(lean + 34, 17, height - 2), lean + 60, 9}
+      | Enum.flat_map(forks, fn {angle, y, reach, top, turn} ->
+          # The sheltered crotch collects soil. Some of the little trees
+          # grow here in the lee of a splinter, others right out at the break.
+          inside = polar(angle, 26, y + 6)
+          end_of_fork = polar(angle - turn, reach + 3, top - 7)
 
-    [
-      beam(Blocks.DeadWood, {0, y - 21, 0}, elbow, 8, 6),
-      beam(Blocks.DeadWood, elbow, seat, 6, 4.5),
-      beam(Blocks.DeadWood, elbow, neighbor, 5, 3.5),
-      beam(Blocks.Grass, up(seat, 3), up(neighbor, 3), 3, 2.5),
-      beam(Blocks.Leaves, up(neighbor, 5), polar(angle + 19, reach, y + 4), 2, 2.5),
-      beam(Blocks.Leaves, up(seat, 4), trailing, 2, 2.5),
-      beam(Blocks.Leaves, trailing, up(trailing, -size + 3), 2, 1.25),
-      sapling(seat, size, angle),
-      sapling(neighbor, size - 4, angle + 115)
+          case rem(y, 3) do
+            0 -> [{inside, angle, 15}, {end_of_fork, angle - turn, 8}]
+            1 -> [{inside, angle, 11}]
+            2 -> [{end_of_fork, angle, 13}, {inside, angle - turn, 7}]
+          end
+        end)
     ]
+
+    growth =
+      for {{seat, angle, size}, i} <- Enum.with_index(beds) do
+        {x, y, z} = seat
+        {dx, _, dz} = polar(angle + 90, 4, 0)
+        neighbor = {x + dx, y - 1, z + dz}
+        fringe = {x - dx, y + 1, z - dz}
+
+        [
+          beam(Blocks.DeadWood, up(seat, -4), up(neighbor, -2), 4, 3),
+          beam(Blocks.Grass, seat, neighbor, 3, 2.5),
+          beam(Blocks.Leaves, up(seat, 2), fringe, 2, 2.5),
+          beam(Blocks.Leaves, fringe, up(fringe, -size - 2), 2.5, 1.25),
+          sapling(up(seat, -3), size, angle),
+          if(i > 0 and size > 8, do: sapling(up(neighbor, -3), size - 5, angle + 85), else: [])
+        ]
+      end
+
+    layers = growth |> List.flatten() |> Enum.group_by(& &1.block)
+
+    for block <- [
+          Blocks.DeadWood,
+          Blocks.Grass,
+          Blocks.Root,
+          Blocks.Leaves,
+          Blocks.Branch,
+          Blocks.Wood
+        ],
+        do: Map.fetch!(layers, block)
   end
 
   defp sapling({x, y, z} = foot, size, angle) do
