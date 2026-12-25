@@ -45,7 +45,7 @@ Each shoulder blade slides in muscle. A ball joint leads to a backward elbow, th
 
 Build shafts from two or three tapered rounds and wider joint ends with a visible step. Leave a seam at each mobile joint. A plate needs one domed slab, a scooped edge and a thick rounded lip. At small sizes keep the outline and air between parts before the groove. At G3 scale a thin edge may occupy a single block. The dense ivory wall takes a durable cutting edge. A smith can follow the curve of a shoulder plate to make armour, at the cost of cutting into a ready-made roof.
 
-**G1** leaves only pitted, weathered, half-buried pieces up to 500 blocks across. **G2** leaves nearly whole cracked ivory skeletons 150–300 blocks long. **G3** leaves pristine skeletons 30–60 blocks long. The dwarf in each study stands 1.7 blocks tall. Only the small descendants described below live today.
+**G1** leaves weathered pieces up to 500 blocks across. A hillside can swallow one end, and islands of soil and plants cling to the exposed bone. **G2** leaves cracked ivory sections of 150–300 block animals. Only **G3** leaves whole skeletons, 30–60 blocks long, alongside picked-over remains. Most finds lie beneath soil, rock or the sea floor. The dwarf in each study stands 1.7 blocks tall. Only the small descendants described below live today.
 
 ## A · Sixpeak
 
@@ -82,7 +82,7 @@ A low grazing head hangs ahead of towering shoulders. A ligament from the skull 
 The shoulder dome stands well up the side of the hump. Its lower corner reaches down in front of the blade. The scooped margin gives the blade room to swing back. The tall spines run between the shields.
 
 - **G1.** A single pitted shoulder plate lies half buried across two banks of red sand. At 100 blocks across, its original breadth is 80 and its thickest section 16. The two low corners rest on the banks. Clearing sand from the scoop opens a doorway into a hall under the vault. Elsewhere a half-buried stretch of six weathered rib arches can run for 480 blocks.
-- **G2.** A nearly whole 220-block cracked ivory skeleton lies on one shoulder. One 55-block plate is wedged beneath the blade. Its mate has slipped against the outside of the ribs. The high spines are exposed between them. A nasal gallery 4% of L wide admits a cart through nearly nine blocks of clear space.
+- **G2.** The high spines of a Sixpeak stand above the sand. Half the barrel of ribs lies beneath them in the ground. One shoulder blade is still in place. Elsewhere a skull trails a line of broken neck and chest bones, or a foreleg lies alone.
 - **G3.** A pristine 52-block skeleton has six separate collars and a 13-block shoulder plate beside the chest. The same gallery is just over two blocks wide. A dwarf can stand between the rib arches.
 - **Living descendant.** A goat-sized grazer with bare cinnamon folds, a high shoulder arch, six low backward buds and three round nails on each pad. The broad shoulder pair rocks gently above the smaller back plates as it crops a swath of grass.
 
@@ -122,7 +122,7 @@ A low, level-backed digger with clay-red hide and a pale stripe above the belly.
 The low shoulder rim arches over the whole stroke of the upper arm. An extra back pair divides the long, nearly level run into short sections. A shoulder can advance independently while the opposite forefoot holds the ground. The tail base stays bare.
 
 - **G1.** A 430-block piece of pitted forequarter lies half buried in a cavern floor. The projecting elbow and three claw beds emerge from the grit. A fallen shoulder shield, itself half buried, makes a low covered way beside the arm. Its scooped rim follows the old elbow arc.
-- **G2.** A nearly whole 280-block cracked ivory skeleton rests belly down. The tail runs almost 90 blocks beyond the hips. The fused caps still flank its root. Two loose plates lean against the braced elbows, with smaller ones scattered down both sides of the chest.
+- **G2.** The spine of an overturned Furrowhorn lies underfoot. Broken ribs curl up from the ground, some shorter than their partners. A second kind of find preserves the hindquarters and the base of the heavy tail. A third preserves the skull and neck.
 - **G3.** A pristine 40-block skeleton leaves a seven-block shoulder shield upturned beside three smooth foreclaws. The four short horn cores sit in two neat files. The exposed wrist and long elbow give the forelimb the outline of a folded digging tool.
 - **Living descendant.** A goat-sized root grubber with a bare pale-striped flank, four short rearward cones and five low shields along either side. It rocks onto its tail to rake earth, then noses down the groove.
 
@@ -161,7 +161,7 @@ A high browser with a pale throat and two cream bands across bare chestnut shoul
 The forward corners stop behind the last neck joint. The long diagonal blade slides beneath the largest plate. The other domes diminish rapidly down the back, keeping the front of the neck free even when the head drops between the forefeet.
 
 - **G1.** A 450-block run of pitted neck bones lies half buried across a cavern cleft. The unequal rear flares form ledges beside the openings. A separate, half-buried wedge of shoulder plate marks the high end of the slope.
-- **G2.** A nearly whole cracked ivory skeleton lies down a 190-block slope. A spinal canal 3% of L across leaves nearly six blocks of headroom in aligned neck bones. Gaps between joints admit daylight. One 38-block shoulder plate has slid downhill past the ribs, leaving the blade exposed.
+- **G2.** The ribs of a Windcomb lie on their side. One row arcs above the slope while the other disappears into it. The other finds are a foreleg and a skull with the long neck still attached.
 - **G3.** In a pristine 31-block skeleton the neck passages narrow to less than one block. The ribcage still shelters a dwarf. A loose shoulder plate spans about six blocks and even the longer horn is only 1.55 blocks long.
 - **Living descendant.** A goat-sized browser with a slender, bare cream throat, paired pale shoulder bands and divided hooves. Four short horn tips point back in two tiers. A little row of rounded wedges descends from each high shoulder as it stretches for leaves.
 

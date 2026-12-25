@@ -9,6 +9,20 @@ mod layers;
 #[path = "structures/wear.rs"]
 mod wear;
 
+// The tallest solid endpoint is at most (256 + 64) * 2 above the bed.
+#[kani::proof]
+fn burial_covers_the_top_without_lifting_deeper_parts() {
+    let (offset, top, cover): (i32, i32, i32) = kani::any();
+    kani::assume((-256..=256).contains(&offset));
+    kani::assume((-512..=640).contains(&top));
+    kani::assume((1..=256).contains(&cover));
+    let placed = burial_offset(offset, top, cover);
+    assert!(placed <= offset && placed + top <= -cover);
+    assert!(placed == offset || placed + top == -cover);
+    kani::cover!(placed == offset && placed + top < -cover);
+    kani::cover!(placed < offset && top == 640);
+}
+
 // Accept every possible output of the choice draw. Keep the actual
 // iterator over the first form and alternatives, including their order.
 fn draw(value: u64, x: i32, y: i32, z: i32) -> u64 {
@@ -41,6 +55,9 @@ fn five_forms_have_five_slots() {
         search: true,
         follow_ground: true,
         hall: None,
+        burial: None,
+        water_depth: None,
+        overgrowth: (0.0, 0),
     };
     let hash: u64 = kani::any();
     let form = tree.form(hash);

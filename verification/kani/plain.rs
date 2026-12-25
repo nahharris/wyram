@@ -394,6 +394,8 @@ fn structure_without_parts() -> structures::Instance {
         parts: vec![],
         realm: any_realm(),
         wear: Default::default(),
+        buried: kani::any(),
+        planting: kani::any(),
         bed: kani::any::<bool>().then(crate::worldgen::halls::proofs::any_bed),
     }
 }

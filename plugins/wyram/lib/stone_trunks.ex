@@ -9,26 +9,29 @@ defmodule Wyram.StoneTrunks do
   They are a population of their own, with one distance and one salt for the red
   desert and for the strays of the woodland. The Crownbacks keep theirs.
   """
+  alias Wyram.Blocks
   alias Wyram.StoneTrunks.Grove
   alias Wyram.WorldGen.Structure
 
-  def desert, do: [sites(1.0)]
-  def woodland, do: [sites(0.15)]
+  def desert, do: [sites(1.0, 0.38, Blocks.Cactus)]
+  def woodland, do: [sites(0.15, 0.56, Blocks.Leaves)]
 
-  defp sites(preference) do
+  defp sites(preference, soil_cover, sprout) do
     [first | rest] =
       for {recipe, seed} <- Enum.with_index(recipes(), 1), do: Grove.parts(seed, recipe)
 
     %Structure{
       salt: 510,
-      # With the usual view of 1,400 blocks, one place in four has a site in
-      # sight. From one site the next is a walk of some minutes away.
       distance: 2400,
       preference: preference,
       # The widest trunk measures 60 blocks at the largest size.
       scale: {0.6, 1.0},
       max_slope: 0.25,
       follow_ground: true,
+      # One bed for the whole grove, including the fallen pieces and chips.
+      burial: {0.72, 14},
+      soil_cover: soil_cover,
+      sprout: sprout,
       # Stone outlasts bone: the colossi of this generation have a wear of 1.
       wear: 0.3,
       parts: first,

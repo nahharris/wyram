@@ -10,30 +10,35 @@ defmodule Wyram.CrownbacksTest do
   alias Wyram.Crownbacks.{Furrowhorn, Sixpeak, Windcomb}
   alias Wyram.WorldGen.Structure
 
-  test "each surface population keeps its placement, reach and original first third" do
-    [pieces, old, young] = desert = Crownbacks.desert()
-    assert Crownbacks.woodland() === Enum.map(desert, &%{&1 | preference: 0.15})
+  test "each surface population keeps equal breed slots and the reach of its first third" do
+    [pieces, old, young] = Crownbacks.desert()
 
-    check(pieces, 500, 3000, {0.4, 2.0}, 0.25, 1.0, Blocks.WeatheredBone, [
+    assert Crownbacks.woodland() === [
+             %{pieces | preference: 0.15, soil_cover: 0.56, sprout: Blocks.Leaves},
+             %{old | preference: 0.15, soil_cover: 0.37, sprout: Blocks.Leaves},
+             %{young | preference: 0.15}
+           ]
+
+    check(pieces, 500, 3000, {0.4, 2.0}, 0.65, 1.0, {0.72, 14}, Blocks.WeatheredBone, [
       [skull: 710, arches: 700, thigh: 1486, shield: 875],
       [arm: 960, claws: 1590, skull: 950, shield: 1180],
       [neck: 620, joint: 1710, skull: 915, shield: 980]
     ])
 
-    check(old, 501, 1300, {0.75, 1.5}, 0.25, 0.0, Blocks.Bone, [
-      [kneeling: 200, side: 200, curled: 200],
-      [furrow: 200, braced: 200, banked: 200],
-      [stretch: 200, loop: 200, reclined: 200]
+    check(old, 501, 1300, {0.75, 1.5}, 0.25, 0.32, {0.66, 7}, Blocks.Bone, [
+      [skull_and_neck: 200, ribcage: 200, foreleg: 200],
+      [skull_and_neck: 200, upturned: 200, hindquarters: 200],
+      [skull_and_neck: 200, rolled: 200, foreleg: 200]
     ])
 
-    check(young, 502, 500, {0.75, 1.0}, 0.35, 0.0, Blocks.BrightBone, [
+    check(young, 502, 500, {0.75, 1.0}, 0.35, 0.0, {0.60, 3}, Blocks.BrightBone, [
       [kneeling: 60, side: 52, curled: 40, picked_over: 52],
       [furrow: 55, braced: 52, banked: 40, picked_over: 52],
       [stretch: 53, loop: 50, reclined: 40, picked_over: 52]
     ])
   end
 
-  defp check(pop, salt, distance, scale, slope, wear, block, forms) do
+  defp check(pop, salt, distance, scale, slope, wear, burial, block, forms) do
     assert %{pop | parts: [], alternatives: []} === %Structure{
              salt: salt,
              distance: distance,
@@ -41,7 +46,10 @@ defmodule Wyram.CrownbacksTest do
              max_slope: slope,
              follow_ground: true,
              offset: -1,
-             wear: wear
+             wear: wear,
+             burial: burial,
+             soil_cover: %{500 => 0.38, 501 => 0.23, 502 => 0.0}[salt],
+             sprout: if(salt != 502, do: Blocks.Cactus)
            }
 
     choices = Structure.choices(pop)

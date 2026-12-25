@@ -139,6 +139,20 @@ defmodule Wyram.Engine.WorldGenTest do
     assert Enum.sort(bytes) == Enum.to_list(0..8)
     assert chunks.(old.(full)) == generated
 
+    # Named maps from before burial must still regenerate the same chunks.
+    earlier =
+      update_in(current.settings.biomes, fn biomes ->
+        for b <- biomes do
+          %{
+            b
+            | structures:
+                Enum.map(b.structures, &Map.drop(&1, [:burial, :water_depth, :overgrowth]))
+          }
+        end
+      end)
+
+    assert chunks.(earlier) == generated
+
     # Still earlier, trees had neither roots nor branches.
     bare = &%{&1 | root: 0, branch: 0}
 

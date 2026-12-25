@@ -13,6 +13,9 @@ fn settings() -> Settings {
     settings.biomes[0].structures.push(Structure {
         alternatives: vec![],
         hall: None,
+        burial: None,
+        water_depth: None,
+        overgrowth: (0.0, 0),
         search: false,
         follow_ground: false,
         wear: 0.0,

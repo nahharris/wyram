@@ -20,6 +20,17 @@ defmodule Wyram.WorldGen.Structure do
   the sea floor leaves room, so give it whole blocks, or blocks in the water with
   `Wyram.Block.Submerged`.
 
+  On land and the seabed, `burial: {chance, cover}` lets rising ground overtake
+  the structure. Joints follow falling ground but stay at most as high as the
+  bed at the center. At the chosen fraction of sites, sink the highest solid
+  part under another `cover` blocks of that bed. Caves and sharp drops can
+  expose the result. Requires `follow_ground`. On the seabed `water_depth`
+  limits the depth of the water at the center to an inclusive range.
+
+  On the surface, `soil_cover` from 0 (none) to 1 (continuous) lets soil collect
+  in patches on the highest exposed parts. Set `sprout` to a block for low
+  plants. Each column uses the local biome's settings for the same salt.
+
   On islands a structure stands only where the island certainly reaches below all of its
   parts, at every heading and size. So only structures much smaller than an island stand
   there, and none hangs over the edge. `follow_ground` lays them on the meadow.
@@ -42,6 +53,10 @@ defmodule Wyram.WorldGen.Structure do
             wear: 0.0,
             max_slope: 0.5,
             follow_ground: false,
+            burial: nil,
+            water_depth: nil,
+            soil_cover: 0.0,
+            sprout: nil,
             hall: nil,
             offset: 0,
             salt: 1
@@ -66,6 +81,11 @@ defmodule Wyram.WorldGen.Structure do
         {:scale, &scale?/1, "{least, most} from 0.25 to 2"},
         Schema.number(:max_slope, 0, 1),
         {:follow_ground, &is_boolean/1, "true or false"},
+        {:burial, &burial_problem(&1, value.follow_ground)},
+        {:water_depth, &depth?/1, "nil or {least, most} from 1 to 4096 blocks"},
+        Schema.number(:soil_cover, 0, 1),
+        {:sprout, &(is_nil(&1) or (value.soil_cover > 0 and Schema.ref?(&1))),
+         "nil or a block with positive soil_cover"},
         Schema.number(:wear, 0, 1),
         Schema.optional(:hall, Hall),
         {:parts, &parts_problem(value, &1)},
@@ -73,7 +93,10 @@ defmodule Wyram.WorldGen.Structure do
       ]
   end
 
-  def references(value), do: for(parts <- choices(value), part <- parts, do: part.block)
+  def references(value) do
+    blocks = for parts <- choices(value), part <- parts, do: part.block
+    if value.sprout, do: [value.sprout | blocks], else: blocks
+  end
 
   def choices(value), do: [value.parts | value.alternatives]
 
@@ -140,6 +163,20 @@ defmodule Wyram.WorldGen.Structure do
 
   defp scale?({low, high}), do: Schema.number?(low, 0.25, 2) and Schema.number?(high, low, 2)
   defp scale?(_), do: false
+
+  defp burial_problem(nil, _), do: nil
+  defp burial_problem(_, false), do: "requires follow_ground: true"
+
+  defp burial_problem({chance, cover}, true) do
+    unless Schema.number?(chance, 0, 1) and Schema.integer?(cover, 1, 256),
+      do: "takes a chance from 0 to 1 and 1 to 256 whole blocks of cover"
+  end
+
+  defp burial_problem(_, _), do: "takes nil or {chance, cover}"
+
+  defp depth?(nil), do: true
+  defp depth?({low, high}), do: Schema.integer?(low, 1, 4096) and Schema.integer?(high, low, 4096)
+  defp depth?(_), do: false
 
   defp alternatives_problem(value, lists) when is_list(lists) and length(lists) <= 15 do
     lists

@@ -508,7 +508,12 @@ impl Generator {
             return 0;
         }
         if p[1] > self.bounds().0 && p[1] <= self.bounds().1 {
-            let id = structures::block(&structures::instances(self, p, p), p);
+            let instances = structures::instances(self, p, p);
+            let id = structures::block(&instances, p);
+            if id > 0 {
+                return id;
+            }
+            let id = structures::cover_at(self, &instances, p);
             if id > 0 {
                 return id;
             }
@@ -640,10 +645,11 @@ impl Generator {
         instances: &[structures::Instance],
         origin: [i32; 3],
     ) {
-        let Some(blocks) = structures::chunk(instances, origin) else {
+        let Some(mut blocks) = structures::chunk(instances, origin) else {
             return;
         };
         let (low, high) = self.bounds();
+        structures::cover_chunk(self, instances, origin, &mut blocks);
         for (index, id) in blocks.into_iter().enumerate() {
             let y = origin[1] + (index / 256) as i32;
             if id > 0 && y > low && y <= high {
@@ -706,9 +712,10 @@ impl Generator {
         if instances.is_empty() {
             return None;
         }
-        (above + 1..=high)
+        let solid = (above + 1..=high)
             .rev()
-            .find(|y| structures::block(&instances, [x, *y, z]) > 0)
+            .find(|y| structures::block(&instances, [x, *y, z]) > 0);
+        solid.max(structures::cover_top(self, &instances, [x, z]).filter(|y| *y > above))
     }
     /// Where structures stand within a horizontal area, for tools and tests.
     pub fn structure_anchors(&self, min: [i32; 2], max: [i32; 2]) -> Vec<[i32; 3]> {

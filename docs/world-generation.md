@@ -53,7 +53,7 @@ Wyram has these biomes:
 | Biome | Where | What one finds there |
 | --- | --- | --- |
 | Woodland | cool, damp land | trees with roots and branches, living and hollow giant trees, now and then bones or a stone trunk |
-| Red desert | warm, dry land | sand, banded mesas up to 111 blocks high, cacti, the most bones and stone trunks of all biomes, in the open |
+| Red desert | warm, dry land | sand, banded mesas up to 111 blocks high, cacti, the most bones and stone trunks of all biomes, often buried |
 | Open sea | cold and deep water away from the coasts | a wide, dark floor of silt with a few boulders and thin sea grass, now and then a pale coral as the only light, remains half sunk in the silt; the sky is gray and often misty |
 | Kelp forest | warm, shallow water along the coasts, on a floor lifted by up to 32 blocks | shell sand, kelp up to the surface, coral, sea grass |
 | Crystal dark | -100 down to the bottom of the world | halls of dark rock lit by blue crystals, chasms from the land, remains with halls around them, sealed caverns behind violet veins |
@@ -64,19 +64,21 @@ Wyram has these biomes:
 A new world with seed 2026 has everything close together. The coordinates are those in the corner of the screen. V switches flying on and off.
 
 1. **Woodland**, `672 12 672`, near the start. Walk between the trees and look up: the islands hang above.
-2. **Red desert**, `800 36 835`. The trees end at banded hills. The bones of a Furrowhorn lie at the border near `760 48 840`.
+2. **Red desert**, `800 36 835`. The trees end at banded hills. An upturned Furrowhorn ribcage lies at the border near `711 32 804`.
 3. **Chasm**, `849 96 998`. A way down begins here. One can walk it without a fall, to a hall at `863 -200 1054`.
 4. **Crystal dark**, the hall itself. Blue crystals are the only light.
 5. **Sealed cavern**. Violet veins show in the rock near `870 -233 1064`. Dig along them, down to the hall around `863 -293 1054`.
 6. **Kelp forest**, `850 -8 462`. Dive between the stems. The pale coral shines at night. Where the floor drops into the dark and turns to silt, the open sea begins.
 7. **Islands**, `168 600 544`. Fly up beside it, at `300 0 700`, through the rain clouds, which lie from 600 to 664 above the sea. Water runs from the pond over the rim.
 
-The remains lie farther out. These are one of each kind, all to be reached over land or in flight:
+Look for these remains in the same world. The strays call for diving or a trip underground.
 
 - **Youngest generation**, `371 33 1056`. A small Sixpeak kneels between the trees, with bright, whole bones.
-- **Second generation**, the Furrowhorn at `760 48 840` from above. Its ivory is cracked.
-- **First generation**, `-1521 88 -760`. The gray, pitted neck of a Windcomb, one joint behind the other.
-- **Stone trunk**, `-842 27 -2470`. It stands higher than any hill around.
+- **Second generation**, `711 32 804`. The spine is below your feet. Follow the broken ends of the ribs through the slope.
+- **First generation**, `-1727 119 416`. Look down over the weathered claws of a Furrowhorn.
+- **Off the coast**, `-1277 -30 2516`. Dive to the bright forequarters of a young Furrowhorn.
+- **Underground**, `2251 -492 -4153`. A hall has opened around a second-generation ribcage.
+- **Stone trunk**, `-696 222 -5835`. Look down over the grass and leaves on the broken top. The rings show through the gaps.
 - **Hollow giant**, `1536 53 -200`. One can go in at the foot and look up the shaft.
 
 `scripts/test-realms.exs` visits the same places in the packaged game and fails if a realm or its blocks are missing. Change both together.
@@ -440,6 +442,30 @@ A biome can have six structures with different salts. A structure's reach must f
 
 For ground-following structures, each of the eight slopes sampled from the center must also fit `max_slope`. This keeps opposing cliffs from cancelling out in the average. Smaller dips between samples can still bury parts.
 
+On land and the sea floor, `follow_ground: true` also accepts `burial: {chance, cover}`.
+The ground can rise around such a structure. Its ends follow falling ground, but
+their bed never rises above the ground at the center. At the chosen share of
+sites (0 to 1), the generator sinks the whole find until its highest solid
+endpoint, including its scaled radius, has at least `cover` blocks above it
+(1 to 256). A deeper offset stays deeper. Cuts and unchosen alternatives do
+not count toward the height. Sharp drops between samples or caves may still
+expose parts. Distant tiles keep buried parts at their true thickness.
+
+Surface structures can carry `soil_cover` (0 to 1, default 0) and an optional
+`sprout` block. A higher threshold lets more of a continuous noise field
+collect soil. The edge of a patch has one surface block. Its center can
+carry subsoil, a surface block and a plant. The highest surviving solid in
+the column supports the patch, even across a chunk boundary. A cut that
+tapers to a point below its wide end can leave an upward-facing break.
+Soil can settle there if a solid block remains directly under the break.
+Open shafts, submerged columns and finds chosen for burial get no growth. The local
+biome supplies its own surface and soil and the planting rule with the
+same structure salt. If that rule is absent the column stays bare.
+
+The sea floor also accepts `water_depth: {least, most}` in whole blocks from
+1 to 4096. Both limits count. The depth is measured at the center before
+placing anything. A long part can still cross the beach.
+
 The realm of the biome decides where a structure stands.
 
 - **On the sea floor** it stands as on land. Its solid blocks replace the water, and water fills every place that it leaves free, so no air is caught between its parts. A block that is not a whole cube needs `Wyram.Block.Submerged` to stand in water.
@@ -493,7 +519,7 @@ every part intact. For example, `%{structure | wear: 0.7}` pits the surface and
 can break off thin ends. The seed and world coordinates fix the pattern.
 Increasing wear deepens those same pits. Openings never shrink. Placement uses
 the original reach, so the site, heading and scale stay the same. Distant cells
-widen thin parts before applying wear.
+widen thin parts before applying wear except on finds chosen for burial.
 
 A part that tapers to nothing over a hundredth of a block ends flat at its wide
 end, because beyond the narrow end it has no width. As a cut it is half a ball
@@ -528,9 +554,24 @@ in a sweep or a tight curve.
 
 | Generation | Remains | Material | Salt | Distance |
 | --- | --- | --- | ---: | ---: |
-| First | Half-buried pieces up to 500 blocks across. Each breed leaves skulls and shoulder plates; a plate stands on edge, with its hollow side open. Look for Sixpeak rib arches and thighs, Furrowhorn arms and claws, or Windcomb neck joints alone or in a row. | Gray, pitted `wyram:weathered_bone` | 500 | 3,000 |
-| Second | Nearly whole skeleton, 150–300 blocks long, in three poses per breed | Cracked ivory `wyram:bone` | 501 | 1,300 |
-| Third | Whole skeleton, 30–60 blocks long, or just the forequarters after the plates and hindquarters were taken | Warm, smooth `wyram:bright_bone` | 502 | 500 |
+| First | Fragments up to 500 blocks across, with cracked skulls, torn plates, broken rib arches, claws, long bones or spinal joints | Gray, pitted `wyram:weathered_bone` | 500 | 3,000 |
+| Second | A skull with attached spine, a broken ribcage or a limb section from a 150–300 block adult | Cracked ivory `wyram:bone` | 501 | 1,300 |
+| Third | A whole 30–60 block skeleton or the forequarters of one | Warm, smooth `wyram:bright_bone` and its shaft, slender and tip shapes | 502 | 500 |
+
+G1 can lodge in a hillside with a slope up to 0.65. G2 has less wear and
+keeps the spine above, below or to one side of the ribs. There are no whole
+G2 bodies. In G3 the shafts, smaller bones and tips have connecting cores
+6, 4 and 2 pixels wide. The skull and large joints keep solid walls. All
+these shapes share the same bright bone texture and bone tag.
+
+On land and on the seabed the chance of burying the whole find is 72% for
+G1, 66% for G2 and 60% for G3. The target cover is 14, 7 and 3 blocks respectively.
+The other finds straddle the bed at the height of the particular pose.
+
+Woodland grass, dirt and leaves collect on G1 and G2 at thresholds of 0.56
+and 0.37. In red desert the thresholds are 0.38 and 0.23, with sand and
+occasional cactus shoots. One long bone can carry both landscapes. G3
+keeps its fine ribs exposed wherever the ground leaves them clear.
 
 A suitable desert site always wins if reached. In woodland each site has a 15%
 chance. Add breeds to the alternatives of each generation to share the sites.
@@ -541,18 +582,16 @@ The Crownbacks lie in every realm, and each realm counts its own distances.
 
 | Realm | Biomes | Generations | Chance of a site | How they lie |
 | --- | --- | --- | ---: | --- |
-| Surface | red desert | all three | 100% | on the ground, half buried |
-| Surface | woodland | all three | 15% | on the ground, half buried |
-| Underworld | crystal dark | all three | 100% | 55% in a hall, 30% with one end in a hall, 15% buried |
-| Ocean | open sea, kelp forest | all three | 3% | on the sea floor, in the water |
-| Skies | high meadows | only the third | 50% | on the meadow of an island that holds all of it |
+| Surface | red desert | all three | 100% | in the sand and banks of the mesas |
+| Surface | woodland | all three | 15% | among the roots or under the ground |
+| Underworld | crystal dark | all three | 0.5% | 12% in a hall, 23% with one end in a hall, 65% buried |
+| Ocean | open sea, kelp forest | all three | 4% | in the coastal shelf, 1–48 blocks of water for G1 and G2, 24–48 for G3 |
+| Skies | high meadows | only the third | 15% | on the meadow of an island that holds all of it |
 
-The underworld is their country: below the ground lie more of them than on it, because a
-site there needs no flat land. A few strays sank to the sea floor, and some of the youngest
-lie on the islands. Each square is tried up to 32 times, so a chance of 3% still leaves
-about a quarter as many in the sea as below the ground. In the square that reaches 1,500
-blocks from the start of world 2026 there are 23 in the underworld, 4 in the ocean and 2 in
-the skies.
+The surface is the home of Crownbacks. These chances apply to each of up
+to 32 attempts per square. The survey in `scripts/test-sixpeak.exs` counts
+the winners in seed 2026. For each generation the surface has more sites
+than the other three realms combined, including finds that take digging.
 
 The halls of the Crownbacks are wide, with walls 8 to 40 blocks away and 8 to 24 blocks
 above the back. The crystals of the cavern grow between the ribs and light them.
@@ -570,8 +609,15 @@ with a little faded color.
 | --- | ---: | ---: | ---: |
 | Trunks turned to stone, first generation | 0.3 | 510 | 2,400 |
 
-They are a population of their own and move no colossus. With the usual view
-of 1,408 blocks, about one place in four has a site in sight. Stone outlasts
+A petrified grove shares a bed. As with G1 bones, 72% of groves are selected
+for burial with 14 blocks of cover above the tallest solid part. Short
+stumps, chips and fallen trunks in the same grove can lie much deeper.
+At exposed sites, banks can enclose the lower pieces. Soil collects on the
+broken tops and logs, with woodland leaves or desert cactus shoots according
+to the biome beneath each patch. The two younger generations keep their own
+roots, branches and foliage.
+
+The groves have a grid of their own and move no colossus. Stone outlasts
 bone, so they are less worn than the colossi of their generation. The red
 desert uses `structures: {Wyram.Remains, :desert}`, which joins both builders.
 A biome holds up to six structures.

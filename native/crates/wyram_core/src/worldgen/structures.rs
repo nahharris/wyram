@@ -7,6 +7,9 @@ use super::{
     runs::Runs,
 };
 use crate::BLOCK_COUNT;
+
+mod overgrowth;
+pub(super) use overgrowth::{cover_at, cover_chunk, cover_top};
 use std::sync::Mutex;
 
 #[cfg(kani)]
@@ -117,6 +120,10 @@ pub struct Instance {
     pub realm: Realm,
     pub parts: Vec<Placed>,
     pub(super) wear: Wear,
+    /// Widening thin parts for distant tiles would bring them back above the bed.
+    pub(super) buried: bool,
+    /// Salt of the local biome's planting rule for an exposed surface find.
+    pub(super) planting: Option<u64>,
     /// What carries it in the underworld and what opens around it, if it has a hall.
     pub(super) bed: Option<Bed>,
 }
@@ -201,6 +208,13 @@ impl Structure {
     }
 }
 
+// A low ribcage and a high plate need different drops. Use the highest
+// solid endpoint of the drawn form, including the radius at that end.
+// Both height and radius interpolate linearly between those endpoints.
+fn burial_offset(offset: i32, top: i32, cover: i32) -> i32 {
+    offset.min(-top - cover)
+}
+
 impl Instance {
     fn new(g: &Generator, structure: &Structure, site: Site, hash: u64) -> Self {
         let Site {
@@ -224,11 +238,28 @@ impl Instance {
             origin: anchor,
             heights: [[i16::MIN; GRID]; GRID],
         };
+        let chosen = structure.form(hash);
+        let ceiling = structure.burial.map(|_| ground.height(0.0, 0.0));
+        // Its own draw keeps burial independent of form (7) and hall (8).
+        let cover = structure.burial.filter(|&(chance, _)| random(15) < chance);
+        let offset = if let Some((_, cover)) = cover {
+            let top = chosen
+                .iter()
+                .filter(|p| p.block != 0)
+                .map(|p| (p.from[1] + p.radius[0]).max(p.to[1] + p.radius[1]))
+                .reduce(f64::max)
+                .unwrap_or(0.0);
+            burial_offset(structure.offset, (top * scale).ceil() as i32, cover)
+        } else {
+            structure.offset
+        };
         let mut place = |[x, y, z]: [f64; 3]| {
             let (dx, dz) = ((x * cos - z * sin) * scale, (x * sin + z * cos) * scale);
             let base = if structure.follow_ground && matches!(realm, Realm::Surface | Realm::Ocean)
             {
-                ground.height(dx, dz)
+                // Follow drops for support. A rising bank can enclose one end.
+                let local = ground.height(dx, dz);
+                local.min(ceiling.unwrap_or(local))
             } else if structure.follow_ground && realm == Realm::Skies {
                 ground.island_top(dx, dz, if structure.reach() <= 120.0 { 8 } else { 16 })
             } else {
@@ -236,11 +267,10 @@ impl Instance {
             };
             [
                 f64::from(anchor[0]) + 0.5 + dx,
-                base + f64::from(structure.offset) + y * scale,
+                base + f64::from(offset) + y * scale,
                 f64::from(anchor[2]) + 0.5 + dz,
             ]
         };
-        let chosen = structure.form(hash);
         let bed = structure
             .hall
             .as_ref()
@@ -301,6 +331,8 @@ impl Instance {
         Self {
             realm,
             parts,
+            buried: cover.is_some(),
+            planting: (cover.is_none() && structure.overgrowth.0 > 0.0).then_some(structure.salt),
             wear: Wear {
                 seed: hash,
                 amount: structure.wear,
@@ -309,18 +341,25 @@ impl Instance {
         }
     }
 
-    pub fn touches(&self, min: [i32; 3], max: [i32; 3]) -> bool {
+    pub fn touches(&self, mut min: [i32; 3], max: [i32; 3]) -> bool {
+        // A patch can enter a chunk even when its support is in the one below.
+        if self.planting.is_some() {
+            min[1] -= overgrowth::HEIGHT;
+        }
         self.parts
             .iter()
             .any(|part| part.block > 0 && part.bounds.touches(min, max))
     }
 
-    fn block(&self, p: [i32; 3]) -> u16 {
+    fn part_at(&self, p: [i32; 3]) -> Option<&Placed> {
         self.parts
             .iter()
             .rev()
             .find(|part| part.reaches(p, 0.0, self.wear))
-            .map_or(0, |part| part.block)
+    }
+
+    fn block(&self, p: [i32; 3]) -> u16 {
+        self.part_at(p).map_or(0, |part| part.block)
     }
 
     // Wear is keyed by the world position, even for chunk-local writes.
@@ -400,7 +439,16 @@ impl Site {
         };
         let ground = match realm {
             Realm::Surface if column.height > level => column.height,
-            Realm::Ocean if column.height < level => column.height,
+            Realm::Ocean if column.height < level => {
+                let depth = level - column.height;
+                if structure
+                    .water_depth
+                    .is_some_and(|(low, high)| !(low..=high).contains(&depth))
+                {
+                    return None;
+                }
+                column.height
+            }
             Realm::Skies => {
                 let (_, top) = column.island?;
                 let isle = g.settings.islands.as_ref()?.isle(g.seed, [x, z])?;
@@ -743,15 +791,20 @@ fn minimum_radius(cell: i32) -> f64 {
 /// A part of another block inside an earlier one shows only a whole cell deep.
 /// `own` is scratch space.
 pub fn add_column(
+    g: &Generator,
     instances: &[Instance],
     [x, z]: [i32; 2],
     cell: i32,
     own: &mut Runs,
     blocks: &mut Runs,
 ) {
-    let thickness = minimum_radius(cell);
     // Later instances never replace earlier ones.
     for instance in instances.iter().rev() {
+        let thickness = if instance.buried {
+            0.0
+        } else {
+            minimum_radius(cell)
+        };
         own.clear_like(blocks);
         for part in &instance.parts {
             let Some((first, last, grow)) = part.span(x, z, blocks.low(), thickness) else {
@@ -760,6 +813,9 @@ pub fn add_column(
             own.change(first, last, |y, id| {
                 instance.column_step(part, [x, z], grow, cell, y, id)
             });
+        }
+        if let Some(salt) = instance.planting {
+            overgrowth::cover_column(g, salt, [x, z], own, blocks);
         }
         blocks.cover(own);
     }
@@ -825,6 +881,9 @@ fn a_world_knows_its_highest_hall_also_among_structures_that_share_places() {
         wear: 0.0,
         search: true,
         follow_ground: false,
+        burial: None,
+        water_depth: None,
+        overgrowth: (0.0, 0),
         hall,
     };
     let mut biome = super::Settings::default().biomes.remove(0);

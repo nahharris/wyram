@@ -2,7 +2,8 @@ defmodule Wyram.Blocks.Remains do
   @moduledoc "Old gray bone and the warm sheen of the youngest Crownbacks."
   use Wyram.Plugin.Catalog, kind: :block
   alias Wyram.Block.{Icon, Texture}
-  alias Wyram.Capability.Material
+  alias Wyram.Capability.{Geometry, Material}
+  alias Wyram.Shape.Connecting
 
   defblock WeatheredBone do
     template Wyram.Blocks.Solid
@@ -152,5 +153,25 @@ defmodule Wyram.Blocks.Remains do
                  }
                },
                override: true
+  end
+
+  # Bright bone thinner than a block, for shafts and ribs, for fine ribs and toes, and for
+  # points. They meet every other bone and the ground, and leave the rest of their place open.
+  defblock BrightBoneShaft do
+    template Wyram.Blocks.BrightBone
+
+    capability %Geometry{shape: %Connecting{width: 6, holds: ["wyram:bone", "wyram:soil"]}}
+  end
+
+  defblock BrightBoneSlender do
+    template Wyram.Blocks.BrightBone
+
+    capability %Geometry{shape: %Connecting{width: 4, holds: ["wyram:bone", "wyram:soil"]}}
+  end
+
+  defblock BrightBoneTip do
+    template Wyram.Blocks.BrightBone
+
+    capability %Geometry{shape: %Connecting{width: 2, holds: ["wyram:bone", "wyram:soil"]}}
   end
 end

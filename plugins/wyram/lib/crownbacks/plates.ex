@@ -1,6 +1,7 @@
 defmodule Wyram.Crownbacks.Plates do
   @moduledoc "Vaulted shields. The long front corner and scooped trailing edge survive a fall."
   import Wyram.Crownbacks.Geometry
+  alias Wyram.Crownbacks.Breaks
 
   # Cross sections from front to rear. Each pair describes the two sides of the lip.
   @sections [
@@ -79,7 +80,7 @@ defmodule Wyram.Crownbacks.Plates do
     end
 
     # Twice the strips, because wear would open the seams of a plate that stands alone.
-    plate(hd(body.loose), at, between(@outlines[body.breed]))
+    [plate(hd(body.loose), at, between(@outlines[body.breed])), Breaks.shield(body, at)]
   end
 
   def shield(body, size, at), do: plate(size, at, @outlines[body.breed])
@@ -111,6 +112,6 @@ defmodule Wyram.Crownbacks.Plates do
     edge = fn p -> add(p, sub(at.({0, thick * 0.25, 0}), at.({0, 0, 0}))) end
     outline = Enum.map(sections, &hd/1) ++ Enum.map(Enum.reverse(sections), &List.last/1)
     rim = Enum.map(outline, edge)
-    [slab, chain(for p <- rim ++ [hd(rim)], do: {p, lip})]
+    solid([slab, chain(for p <- rim ++ [hd(rim)], do: {p, lip})])
   end
 end

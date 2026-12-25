@@ -19,17 +19,31 @@ ids =
 true = ids == MapSet.new([root, branch])
 
 # In water or lava, a root or a branch holds the same blocks and is held like in air.
+variants = fn thin -> [thin | Enum.map(~w(water lava), &"#{thin}#in_wyram:#{&1}")] end
+fine = Enum.flat_map(~w(bright_bone_shaft bright_bone_slender bright_bone_tip), variants)
+
 for {thin, names} <- [
       {"root",
-       ~w(wood dead_wood grass dirt sand shell_sand silt stone bone bright_bone weathered_bone)},
+       ~w(wood dead_wood grass dirt sand shell_sand silt stone bone bright_bone weathered_bone) ++
+         fine},
       {"branch", ~w(wood dead_wood leaves)}
     ] do
-  states = [thin | Enum.map(~w(water lava), &"#{thin}#in_wyram:#{&1}")]
+  states = variants.(thin)
   expected = Enum.sort(Enum.map(states ++ names, &Map.fetch!(blocks, "wyram:" <> &1)))
 
   for state <- states do
     {_, 4, holds} = List.keyfind(rules, Map.fetch!(blocks, "wyram:" <> state), 0)
     true = Enum.sort(holds) == expected
+  end
+end
+
+# A young skeleton keeps its taper and its joints when flooded.
+for {part, width} <- [{"shaft", 6}, {"slender", 4}, {"tip", 2}],
+    state <- variants.("bright_bone_" <> part) do
+  {_, ^width, holds} = List.keyfind(rules, Map.fetch!(blocks, "wyram:" <> state), 0)
+
+  for other <- ~w(bright_bone bone weathered_bone dirt sand) ++ fine do
+    true = Map.fetch!(blocks, "wyram:" <> other) in holds
   end
 end
 

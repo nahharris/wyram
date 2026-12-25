@@ -148,24 +148,30 @@ In other words: cut the block at 2 and 6 pixels in each direction. Each of the 2
 
 ### Generations
 
+The Crownback revision supersedes the original whole G2 poses and underworld
+home. Keep the anatomy, scale and materials. A find tells its age through
+which bones survived, their wear and the depth of the overlying ground.
+
 | | Colossi | Trees |
 | --- | --- | --- |
 | G1 | Single pieces up to 500 blocks across: a skull, a ribcage, a bone. Gray, pitted, crumbling, half buried. | Trunks up to 60 blocks wide. Turned to stone, broken off, many still standing, with bark and rings one can recognize. |
-| G2 | Nearly whole skeletons of 150 to 300 blocks. Ivory with cracks. | Hollow giants, mostly dead, with small forests growing on them. A few carry one last green branch. |
+| G2 | Large broken sections of 150 to 300 block animals. Skull and spine, ribcage or limbs in cracked ivory. | Hollow giants, mostly dead, with small forests growing on them. A few carry one last green branch. |
 | G3 | Whole skeletons of 30 to 60 blocks, some half used up. Smooth, bright, with a hint of the color of the lineage. | Alive, and clearly bigger than the trees of today. |
 
 Trees live longer than animals, so those of a generation are half a step better preserved than its colossi.
 
-- Each lineage has one bone block per generation. Newer means less material of better quality, which crafting will use later.
+- Each lineage has one bone material per generation. G3 uses several block shapes of that material to keep ribs and small shafts distinct. Newer means less material of better quality, which crafting will use later.
 - Remains in the generator get a setting for **wear**, which eats into the surface and breaks off thin ends. G1 has much, G3 none.
-- Average distances to start with: 3,000 blocks between G1 pieces, 1,300 between G2 skeletons, 500 between G3 finds. *Author's call:* these are typical distances between neighbors on the map, counted for each realm on its own, so remains deep below do not use up those on the surface. All lineages share them, so later lineages make remains more varied and not more frequent. Trees have distances of their own. Homes of a lineage have more of its remains, other places a few strays.
+- Average distances to start with: 3,000 blocks between G1 pieces, 1,300 between G2 sections, 500 between G3 finds. *Author's call:* these are typical distances between neighbors on the map, counted for each realm on its own, so remains deep below do not use up those on the surface. All lineages share them, so later lineages make remains more varied and not more frequent. Trees have distances of their own. Homes of a lineage have more of its remains, other places a few strays.
 - Remains may stand on land, on the floor of the sea and of caverns, on islands, or lie inside rock.
-- **Halls below ground.** Most large remains in the underworld lie in a hall that opens around them, or stick out into a cave. Some are buried completely.
+- **Burial.** Most finds lie under the land or seabed. Some show through, from massive G1 fragments embedded in slopes to shallow G3 skeletons. In the underworld a hall can expose a section or the whole find. Most stay in rock.
+- **Overgrowth.** Exposed G1 and G2 bones can carry patches of local soil and plants. Leave bare bone between patches and keep land plants off the sea floor.
+- **Petrified groves.** G1 trees share the burial and overgrowth rules of G1 bones. Sink the whole grove together. Leave gaps in the soil on broken faces so the rings remain visible and keep the hollows open. G2 and G3 trees retain their existing growth and placement.
 - Ordinary trees also get roots and branches.
 
 ### Crownbacks
 
-Tough, dense bone. At home in deserts and the underworld. Marks of the whole lineage:
+Tough, dense bone. Each lineage has one main realm. Crownbacks dominated the surface, especially deserts. Strays reach coastal waters, the underworld and, for the youngest, islands. Marks of the whole lineage:
 
 - four legs and a broad skull,
 - small horns that point backward, like a crown at the back of the head, which gives them their name,
@@ -174,7 +180,7 @@ Tough, dense bone. At home in deserts and the underworld. Marks of the whole lin
 
 A lineage has many **breeds**, which gives the game diversity. The Crownbacks start with three: a grazer with towering shoulders, a low digger with claws and a heavy tail, and a tall browser with a long neck. Step 2 starts with the grazer in all three generations. The other two follow within the step once that one looks right.
 
-The breeds are called Sixpeak, Furrowhorn and Windcomb. The skeletons follow the [approved drawings and tables](../../game-design/art/crownbacks/README.md): same bones, same counts, same proportions in every generation, so that a single G1 bone, horn or plate can be recognized. Loose plates lie around the remains.
+The breeds are called Sixpeak, Furrowhorn and Windcomb. The [approved drawings and tables](../../game-design/art/crownbacks/README.md) set the anatomy and proportions so that a single G1 bone, horn or plate can be recognized. Loose plates lie around the remains. At G3 scale, draw fewer ribs and spines where adjacent bones would fuse. A canal narrower than a block can close in a small Windcomb neck.
 
 The horned test skeleton is removed.
 

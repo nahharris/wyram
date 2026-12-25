@@ -597,6 +597,56 @@ defmodule Wyram.WorldGenConfigTest do
     end
   end
 
+  test "burial belongs to a ground bed and water depth to the sea" do
+    ref = Ref.new!("game", "bone")
+    attrs = %{parts: [Part.new!(%{block: ref})], follow_ground: true}
+    ground = %{id: "b", realm: :surface, surface: ref, soil: ref, rock: ref}
+    site = Structure.new!(Map.put(attrs, :burial, {0.7, 8}))
+    assert Biome.new!(Map.put(ground, :structures, [site])).structures == [site]
+    sea = %{site | water_depth: {1, 48}}
+    assert Biome.new!(Map.merge(ground, %{realm: :ocean, water: ref, structures: [sea]}))
+
+    for bad <- [0.5, {1.1, 5}, {-1, 5}, {1, 0}, {0, 257}, {1, 1.5}] do
+      assert_raise ArgumentError, ~r/burial/, fn ->
+        Structure.new!(Map.put(attrs, :burial, bad))
+      end
+    end
+
+    for bad <- [24, {0, 10}, {8, 7}, {8, 4097}, {1.5, 10}] do
+      assert_raise ArgumentError, ~r/water_depth/, fn ->
+        Structure.new!(Map.put(attrs, :water_depth, bad))
+      end
+    end
+
+    assert_raise ArgumentError, ~r/follow_ground/, fn ->
+      Structure.new!(Map.merge(attrs, %{follow_ground: false, burial: {1, 4}}))
+    end
+
+    assert_raise ArgumentError, ~r/burial/, fn ->
+      Biome.new!(Map.merge(ground, %{realm: :skies, structures: [site]}))
+    end
+
+    assert_raise ArgumentError, ~r/water_depth/, fn ->
+      Biome.new!(Map.put(ground, :structures, [sea]))
+    end
+  end
+
+  test "soil and sprouts on structures belong to surface biomes" do
+    bone = Ref.new!("game", "bone")
+    plant = Ref.new!("game", "plant")
+    attrs = %{parts: [Part.new!(%{block: bone})], sprout: plant, soil_cover: 0.5}
+    site = Structure.new!(attrs)
+    assert plant in Structure.references(site)
+
+    for bad <- [%{soil_cover: 0}, %{soil_cover: 1.1}, %{sprout: "unknown"}] do
+      assert_raise ArgumentError, fn -> Structure.new!(Map.merge(attrs, bad)) end
+    end
+
+    assert_raise ArgumentError, ~r/soil_cover/, fn ->
+      Biome.new!(%{id: "deep", realm: :underworld, rock: bone, structures: [site]})
+    end
+  end
+
   test "a structure of the underworld can lie in a hall, partly in one or in solid rock" do
     ref = Ref.new!("game", "bone")
     attrs = %{parts: [Part.new!(%{block: ref, to: {40, 0, 0}, radius: 3})]}

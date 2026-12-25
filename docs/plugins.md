@@ -593,7 +593,9 @@ roots can hold, as Wyram does for dirt, grass, sand and stone.
 | Branch | `wyram:branch` | `wyram:log`, `wyram:branch`, `wyram:leaves` |
 
 All three generations of bone carry `wyram:bone`. Each root and branch has
-a four-pixel core. A game can define its own tags, blocks and widths too.
+a four-pixel core. The bright bone shapes for shafts, slender bones and
+tips have cores of six, four and two pixels. They join bone and soil, even
+under water. A game can define its own tags, blocks and widths too.
 Give a biome of the surface or the skies a [tree with roots](world-generation.md#trees-with-roots)
 with those blocks. The generator chooses the paths. The tags decide which
 faces meet, including after someone builds or digs.

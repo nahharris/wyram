@@ -60,6 +60,10 @@ struct StructureWire {
     density: f64,
     search: bool,
     follow_ground: bool,
+    burial: Option<(f64, i32)>,
+    water_depth: Option<(i32, i32)>,
+    #[serde(default)]
+    overgrowth: (f64, u16),
     hall: Option<HallWire>,
     salt: u64,
     offset: i32,
@@ -125,6 +129,9 @@ fn structure(wire: StructureWire) -> Structure {
         density: wire.density,
         search: wire.search,
         follow_ground: wire.follow_ground,
+        burial: wire.burial,
+        water_depth: wire.water_depth,
+        overgrowth: wire.overgrowth,
         hall: wire.hall.map(|hall| Hall {
             open: hall.open,
             partly: hall.partly,

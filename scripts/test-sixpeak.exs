@@ -23,20 +23,39 @@ surveys =
     wood = Enum.find(biomes, &(&1.id == "wyram:woodland"))
     desert = Enum.find(biomes, &(&1.id == "wyram:red_desert"))
     [%Structure{distance: ^distance, preference: 1.0} = remains] = desert.structures
-    true = wood.structures == [%{remains | preference: 0.15}]
+    [forest] = wood.structures
+    bare = %{remains | soil_cover: 0.0, sprout: nil}
+    true = %{forest | soil_cover: 0.0, sprout: nil} == %{bare | preference: 0.15}
 
-    # The same remains lie in every realm: most below the ground, strays in the sea, and
-    # on islands only those that are small enough.
+    if salt == 502 do
+      true = forest.sprout == nil and remains.sprout == nil
+    else
+      true = forest.soil_cover > remains.soil_cover and remains.soil_cover > 0
+      true = forest.sprout.local_id == "leaves" and remains.sprout.local_id == "cactus"
+    end
+
+    # The same breeds have strays in other realms. A hall or an island has
+    # its own floor. Only the sea has water around the finer young bones.
+    {chance, cover} = remains.burial
+    true = chance > 0.5 and chance < 1.0 and cover == %{500 => 14, 501 => 7, 502 => 3}[salt]
     [deep] = Enum.filter(biomes, &(&1.realm == :underworld))
     [%Structure{hall: %Hall{open: open, partly: partly}} = below] = deep.structures
-    true = %{below | hall: nil} == remains and open + partly > 0.7 and open + partly < 1
+    true = below == %{bare | hall: below.hall, preference: 0.005, burial: nil}
+    true = open > 0 and partly > 0 and open + partly < 0.5
     seas = Enum.filter(biomes, &(&1.realm == :ocean))
 
-    true =
-      length(seas) == 2 and Enum.all?(seas, &(&1.structures == [%{remains | preference: 0.03}]))
+    [first, second] = seas
+    [sunk] = first.structures
+    true = first.structures == second.structures
+    true = sunk.burial == remains.burial and sunk.preference == 0.04
+    true = Structure.reach(sunk) == Structure.reach(remains)
+    {least, most} = sunk.water_depth
 
     [sky] = Enum.filter(biomes, &(&1.realm == :skies))
-    true = sky.structures == if(salt == 502, do: [%{remains | preference: 0.5}], else: [])
+
+    true =
+      sky.structures ==
+        if(salt == 502, do: [%{remains | preference: 0.15, burial: nil}], else: [])
 
     # Distances count for each realm on its own, so each is surveyed without the others.
     only = fn realm ->
@@ -59,7 +78,7 @@ surveys =
     # A wider slope sample could move a winner even with the same salt.
     original =
       for biome <- biomes do
-        structures = for site <- biome.structures, do: %{grazer | preference: site.preference}
+        structures = for site <- biome.structures, do: %{site | alternatives: grazer.alternatives}
         %{biome | structures: structures}
       end
 
@@ -67,7 +86,7 @@ surveys =
       WorldGenerator.compile(%{config | biomes: original}, context.seed, nil, blocks)
 
     true = Structure.reach(remains) <= 256
-    true = if salt == 500, do: remains.wear > 0, else: remains.wear == 0
+    true = remains.wear == %{500 => 1.0, 501 => 0.32, 502 => 0.0}[salt]
     id = Map.fetch!(blocks, name)
     {:ok, one} = WorldGenerator.compile(%{config | biomes: biomes}, context.seed, nil, blocks)
 
@@ -113,6 +132,11 @@ surveys =
 
         found = List.flatten(found)
 
+        if realm == :ocean do
+          {:ok, beds} = Native.sample_world(one.resource, for({x, _, z} <- found, do: {x, z}))
+          true = Enum.all?(beds, &((config.sea_level - &1.height) in least..most))
+        end
+
         nearest =
           for {x, _, z} = p <- found, max(abs(x), abs(z)) < extent - 2 * distance do
             distances = for {a, _, b} = q <- found, p != q, do: (x - a) ** 2 + (z - b) ** 2
@@ -124,23 +148,25 @@ surveys =
         {realm, {length(found), mean}}
       end
 
-    # Below the ground they lie as close together as the generation says. The sea and
-    # the islands have a few strays, each further from the next.
+    # Count the actual winners after all 32 tries per square. The surface
+    # must have more Crownbacks than the other three realms combined.
     {below, apart} = elsewhere.underworld
-    true = below > length(anchors) and abs(apart - distance) < distance / 10
-    {sunk, far} = elsewhere.ocean
-    true = sunk > 0 and sunk * 3 < below and far > distance
+    {at_sea, far} = elsewhere.ocean
     {high, further} = elsewhere.skies
-
-    true =
-      if(salt == 502, do: high > 0 and high * 3 < below and further > distance, else: high == 0)
+    true = below > 0 and apart > distance and at_sea > 0 and far > distance
+    true = if(salt == 502, do: high > 0 and further > distance, else: high == 0)
+    true = length(anchors) > below + at_sea + high
 
     # The full world actually places this material around the surveyed site.
     {x, y, z} = anchor = Enum.min_by(anchors, fn {x, _, z} -> x * x + z * z end)
 
     keys =
-      for dy <- -3..5,
-          do: {Integer.floor_div(x, 16), Integer.floor_div(y, 16) + dy, Integer.floor_div(z, 16)}
+      for dx <- -2..2,
+          dz <- -2..2,
+          dy <- -4..5,
+          do:
+            {Integer.floor_div(x, 16) + dx, Integer.floor_div(y, 16) + dy,
+             Integer.floor_div(z, 16) + dz}
 
     true =
       Enum.any?(WorldGenerator.chunks(context, keys), fn {_, data} ->

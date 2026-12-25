@@ -47,7 +47,7 @@ defmodule Wyram.Engine.WorldGenerator.Earlier do
   defp structure({spacing, density, {search, follow_ground, hall}, salt, offset, size, choices}) do
     {smallest, largest, max_slope, wear} = size
 
-    %{
+    structure(%{
       spacing: spacing,
       density: density,
       search: search,
@@ -59,10 +59,15 @@ defmodule Wyram.Engine.WorldGenerator.Earlier do
       max_slope: max_slope,
       wear: wear,
       choices: choices
-    }
+    })
   end
 
-  defp structure(%{} = structure), do: structure
+  defp structure(%{} = structure) do
+    structure
+    |> Map.put_new(:burial, nil)
+    |> Map.put_new(:water_depth, nil)
+    |> Map.put_new(:overgrowth, {0.0, 0})
+  end
 
   defp hall(nil), do: nil
 

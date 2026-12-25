@@ -11,7 +11,7 @@ defmodule Wyram.Plugin.ContentCompiler do
 
   @schemas [Air, Body, Feature, Field, Carver, Caverns, Clouds, Cover, Hall, Islands, Part] ++
              [Realms, Rooms, Sealed, Structure, Terrain, Weather]
-  @block_fields [:surface, :soil, :rock, :water, :block, :accent, :root, :branch, :trail]
+  @block_fields [:surface, :soil, :rock, :water, :block, :accent, :root, :branch, :trail, :sprout]
 
   def compile(plugin, declarations, catalog, dependencies) do
     with :ok <- unique(declarations), :ok <- validate_members(declarations, plugin) do
@@ -321,6 +321,7 @@ defmodule Wyram.Plugin.ContentCompiler do
       |> Map.update!(:parts, &structure_literals/1)
       |> Map.update!(:alternatives, &structure_literals/1)
       |> Map.update!(:hall, &hall_literal/1)
+      |> Map.update!(:sprout, &block_literal/1)
 
     %StructLiteral{module: Structure, fields: fields}
   end

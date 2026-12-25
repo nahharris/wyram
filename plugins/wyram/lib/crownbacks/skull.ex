@@ -9,13 +9,15 @@ defmodule Wyram.Crownbacks.Skull do
 
     # Bore through the face before adding the rims, teeth and jaw.
     [
-      beam(p.({-4, 0.5, -5}), p.({4, 0.5, -5}), 5.4),
-      beam(p.({0, 1, -7}), p.({0, -1.5, -19}), {6, 5}),
-      for(s <- [-1, 1], do: cheek(p, s)),
+      core([
+        beam(p.({-4, 0.5, -5}), p.({4, 0.5, -5}), 5.4),
+        beam(p.({0, 1, -7}), p.({0, -1.5, -19}), {6, 5}),
+        for(s <- [-1, 1], do: cheek(p, s))
+      ]),
       for(s <- [-1, 1], do: openings(p, s)),
       cut(p.({0, 0, 2}), p.({0, 0, -6}), 2.3),
       for s <- [-1, 1] do
-        [jaw(p, s, body.jaw), crown(p, s, body.horns)]
+        [jaw(body, p, s), crown(p, s, body.horns)]
       end
     ]
   end
@@ -27,13 +29,15 @@ defmodule Wyram.Crownbacks.Skull do
     side = width / 2 - 1.7
 
     [
-      beam(at.({-side + 2, 0, -4}), at.({side - 2, 0, -4}), 3.7),
-      beam(at.({0, roof - 1, -6}), at.({0, -1, -length + 3}), {3.7, 3}),
-      beam(at.({-lip, -1.6, -length + 1.5}), at.({lip, -1.6, -length + 1.5}), 1.5),
+      core([
+        beam(at.({-side + 2, 0, -4}), at.({side - 2, 0, -4}), 3.7),
+        beam(at.({0, roof - 1, -6}), at.({0, -1, -length + 3}), {3.7, 3}),
+        beam(at.({-lip, -1.6, -length + 1.5}), at.({lip, -1.6, -length + 1.5}), 1.5)
+      ]),
       for s <- [-1, 1] do
         p = fn x, y, z -> at.({s * x, y, z}) end
 
-        [
+        core([
           chain([
             {p.(side, 0, -2), 1.7},
             {p.(side, -1.4, -7), 1.45},
@@ -44,7 +48,7 @@ defmodule Wyram.Crownbacks.Skull do
             {p.(side - 0.4, brow - 0.4, -8), 1.45},
             {p.(lip, 0, -length + 2), 1.75}
           ])
-        ]
+        ])
       end,
       cut(at.({0, 0, 2}), at.({0, 0, -6}), 1.8),
       for s <- [-1, 1] do
@@ -60,26 +64,28 @@ defmodule Wyram.Crownbacks.Skull do
       end,
       for s <- [-1, 1] do
         [
-          mandible(at, s, side, body.jaw, shovel),
+          mandible(body, at, s, side, shovel),
           crown(at, s, body.horns, side, brow, shovel)
         ]
       end
     ]
   end
 
-  defp mandible(at, s, side, length, shovel) do
+  defp mandible(%{jaw: length} = body, at, s, side, shovel) do
     chin = if shovel, do: 1.05, else: 1.85
     y = if shovel, do: -4.6, else: -5.8
 
     [
-      chain([
-        {at.({s * side, -1, -2}), 1.45},
-        {at.({s * side, y, -2.6}), 1.55},
-        {at.({s * (side - 1), y, -13}), 1.1},
-        {at.({s * 2, y, -length - 1}), chin},
-        {at.({0, y, -length - 1}), chin}
-      ]),
-      for i <- 0..6 do
+      solid(
+        chain([
+          {at.({s * side, -1, -2}), 1.45},
+          {at.({s * side, y, -2.6}), 1.55},
+          {at.({s * (side - 1), y, -13}), 1.1},
+          {at.({s * 2, y, -length - 1}), chin},
+          {at.({0, y, -length - 1}), chin}
+        ])
+      ),
+      for i <- 0..6//every(body, 1.45) do
         x = s * (side - 0.2 * i)
         z = -5.5 - 1.45 * i
         beam(at.({x, -2.1, z}), at.({x, y, z}), {0.59, 0.51})
@@ -95,7 +101,13 @@ defmodule Wyram.Crownbacks.Skull do
       dir = unit(sub(at.({s * (x + 0.13), y + if(shovel, do: 0.09, else: 0.31), -1}), base))
       collar = add(base, mul(dir, len * 0.23))
       tip = add(base, mul(dir, len))
-      [beam(base, collar, {1.42, 1.22}), beam(collar, tip, {0.97, 0.12})]
+      point = mix(collar, tip, 0.55)
+
+      [
+        solid(beam(base, collar, {1.42, 1.22})),
+        beam(collar, point, {0.97, 0.5}),
+        beam(point, tip, {0.5, 0.12})
+      ]
     end
   end
 
@@ -121,16 +133,18 @@ defmodule Wyram.Crownbacks.Skull do
     ]
   end
 
-  defp jaw(p, s, length) do
+  defp jaw(%{jaw: length} = body, p, s) do
     [
-      chain([
-        {p.({s * 6.5, -1, -3}), 1.95},
-        {p.({s * 6.7, -6.0, -4.1}), 2.65},
-        {p.({s * 5.1, -7.9, -13}), 1.55},
-        {p.({s * 2.7, -7, -length}), 1.55},
-        {p.({0, -6.7, -length - 0.5}), 1.55}
-      ]),
-      for i <- 0..6 do
+      solid(
+        chain([
+          {p.({s * 6.5, -1, -3}), 1.95},
+          {p.({s * 6.7, -6.0, -4.1}), 2.65},
+          {p.({s * 5.1, -7.9, -13}), 1.55},
+          {p.({s * 2.7, -7, -length}), 1.55},
+          {p.({0, -6.7, -length - 0.5}), 1.55}
+        ])
+      ),
+      for i <- 0..6//every(body, 1.6) do
         t = i / 6
 
         beam(

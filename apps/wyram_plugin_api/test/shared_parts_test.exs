@@ -41,8 +41,18 @@ defmodule Wyram.SharedPartsTest do
     artifact = artifact()
     packed = SharedParts.pack(artifact)
 
-    assert length(packed.shared) == 2
-    assert bytes(packed) < bytes(packed.shared) + 20_000
+    # Check every reference directly. The size of the rest of the catalog
+    # also includes placement settings repeated in each biome and interface.
+    first = {"wyram:shared", 0}
+    second = {"wyram:shared", 1}
+
+    references =
+      artifact(fn preference ->
+        %{remains(preference) | parts: first, alternatives: [second, first]}
+      end)
+
+    assert packed.shared === [skeleton(1), skeleton(2)]
+    assert Map.delete(packed, :shared) === references
     assert bytes(packed) * 20 < bytes(artifact)
     assert {:ok, unpacked} = SharedParts.unpack(packed)
     assert unpacked === artifact

@@ -38,6 +38,9 @@ fn skeleton() -> Structure {
     Structure {
         alternatives: vec![],
         hall: None,
+        burial: None,
+        water_depth: None,
+        overgrowth: (0.0, 0),
         search: false,
         follow_ground: false,
         wear: 0.0,
@@ -386,6 +389,212 @@ fn ground_following_bones_avoid_mesa_edges_even_when_slopes_cancel() {
             }
         }
     }
+}
+
+#[test]
+fn burial_uses_the_chosen_scaled_solid_and_keeps_the_same_sites() {
+    // A high cut and another form must not drive a short find deep underground.
+    let shape = |y, id| {
+        let at = [0.0, y, 0.0];
+        vec![
+            part(at, at, [2.0; 2], id),
+            part([0.0, 90.0, 0.0], [0.0, 91.0, 0.0], [3.0; 2], 0),
+        ]
+    };
+    let sites = |biome, chance| {
+        let s = Structure {
+            parts: shape(4.0, BONE),
+            alternatives: vec![shape(18.0, MARROW)],
+            scale: [1.5; 2],
+            search: true,
+            follow_ground: true,
+            burial: Some((chance, 3)),
+            water_depth: (biome == 1).then_some((8, 40)),
+            ..skeleton()
+        };
+        Generator::new(2026, settings_of(biome, s)).unwrap()
+    };
+
+    for biome in [0, 1] {
+        let (exposed, mixed, buried) = (sites(biome, 0.0), sites(biome, 0.68), sites(biome, 1.0));
+        let survey = |g: &Generator| g.structure_anchors([-4096; 2], [4096; 2]);
+        let anchors = survey(&exposed);
+        assert_eq!(survey(&buried), anchors);
+        assert_eq!(survey(&mixed), anchors);
+        let (mut covered, mut short) = (0, 0);
+        for &[x, _, z] in &anchors {
+            let ground = exposed.column(x, z).height;
+            if biome == 1 {
+                assert!((8..=40).contains(&-ground));
+            }
+            let (top, id) = if exposed.voxel([x, ground + 9, z]) == BONE {
+                short += 1;
+                (ground + 9, BONE)
+            } else {
+                (ground + 30, MARROW)
+            };
+            assert_eq!(exposed.voxel([x, top, z]), id);
+            assert_eq!(buried.voxel([x, ground - 3, z]), id);
+            assert_ne!(buried.voxel([x, ground - 2, z]), id);
+            assert_ne!(buried.voxel([x, top, z]), id);
+            if mixed.voxel([x, top, z]) != id {
+                covered += 1;
+                assert_eq!(mixed.voxel([x, ground - 3, z]), id);
+            }
+        }
+        assert!(short > 0 && short < anchors.len());
+        assert!(
+            covered * 2 > anchors.len() && covered < anchors.len(),
+            "{covered}/{}",
+            anchors.len()
+        );
+    }
+}
+
+#[test]
+fn a_rising_bank_swallows_the_end_instead_of_lifting_it() {
+    // Compare identical headings and sites, with and without a bank.
+    let make = |burial| {
+        let ends = [-90.0, 90.0].map(|x| part([x, 0.0, 0.0], [x, 0.0, 0.0], [4.0; 2], BONE));
+        let s = Structure {
+            scale: [1.0; 2],
+            follow_ground: true,
+            burial,
+            parts: ends.into(),
+            ..skeleton()
+        };
+        Generator::new(2026, settings(s)).unwrap()
+    };
+    let (draped, banked) = (make(None), make(Some((0.0, 3))));
+    let mut uphill = false;
+    let mut downhill = false;
+    for [x, _, z] in draped.structure_anchors([-4096; 2], [4096; 2]) {
+        let center = draped.column(x, z).height;
+        for degree in (0..360).step_by(2) {
+            let a = f64::from(degree).to_radians();
+            let px = x + (90.0 * a.cos()).round() as i32;
+            let pz = z + (90.0 * a.sin()).round() as i32;
+            let local = draped.column(px, pz).height;
+            let p = [px, local, pz];
+            if (local - center).abs() > 10 && draped.voxel(p) == BONE {
+                if local > center {
+                    assert_ne!(banked.voxel(p), BONE);
+                    // The end is still there, in the rock, at the level of the center.
+                    uphill |= banked.voxel([px, center, pz]) == BONE;
+                } else {
+                    assert_eq!(banked.voxel(p), BONE);
+                    downhill = true;
+                }
+            }
+        }
+        if uphill && downhill {
+            return;
+        }
+    }
+    panic!("missing uphill or downhill example");
+}
+
+#[test]
+fn a_thin_buried_find_does_not_resurface_on_distant_tiles() {
+    let s = Structure {
+        scale: [1.0; 2],
+        follow_ground: true,
+        burial: Some((1.0, 3)),
+        parts: vec![part([0.0; 3], [0.0; 3], [2.0; 2], BONE)],
+        ..skeleton()
+    };
+    let g = Generator::new(2026, settings(s)).unwrap();
+    let [x, _, z] = g.structure_anchors([-2048; 2], [2048; 2])[0];
+    let top = g.column(x, z).height - 3;
+    assert_eq!(g.voxel([x, top, z]), BONE);
+    for cell in [2, 4, 8, 16] {
+        let [cx, cz] = [x, z].map(|v| v.div_euclid(cell));
+        let key = [cx, cz].map(|v| v.div_euclid(TILE_CELLS));
+        let tile = TileColumns::decode(&g.distant_tile(cell, key, &[]).unwrap()).unwrap();
+        let runs = tile.column(cx.rem_euclid(TILE_CELLS), cz.rem_euclid(TILE_CELLS));
+        assert!(runs.iter().all(|&(y, id)| id != BONE || y <= top));
+    }
+}
+
+#[test]
+fn tops_carry_soil_and_plants_across_chunk_boundaries() {
+    let make = |chance, overgrowth| {
+        let s = Structure {
+            scale: [1.0; 2],
+            follow_ground: true,
+            burial: Some((chance, 4)),
+            overgrowth,
+            parts: vec![part([0.0, 6.5, 0.0], [0.0, 6.5, 0.0], [2.0; 2], BONE)],
+            ..skeleton()
+        };
+        Generator::new(2026, settings(s)).unwrap()
+    };
+    let plants = (1.0, 12);
+    let (grown, bare, buried) = (make(0.0, plants), make(0.0, (0.0, 0)), make(1.0, plants));
+    let mut crossed = false;
+    for [x, _, z] in grown.structure_anchors([-8192; 2], [8192; 2]) {
+        let top = grown.column(x, z).height + 9;
+        if top.rem_euclid(16) != 15 {
+            continue;
+        }
+        assert_eq!(grown.voxel([x, top, z]), BONE);
+        assert_eq!(bare.voxel([x, top, z]), BONE);
+        assert_eq!(bare.voxel([x, top + 1, z]), 0);
+        assert_eq!(buried.voxel([x, top - 13, z]), BONE);
+        assert_ne!(buried.voxel([x, top - 12, z]), BONE);
+        let above = [x, top + 1, z].map(|v| v.div_euclid(16));
+        let chunk = grown.chunk(above).unwrap();
+        for dy in 0..3 {
+            let p = [x, top + 1 + dy, z];
+            assert_eq!(
+                grown.voxel(p),
+                read_block(
+                    &chunk,
+                    x.rem_euclid(16) as usize,
+                    dy as usize,
+                    z.rem_euclid(16) as usize
+                )
+                .unwrap()
+            );
+        }
+        if grown.voxel([x, top + 3, z]) == 12 {
+            assert_eq!(grown.voxel([x, top + 2, z]), 1);
+            assert_eq!(grown.voxel([x, top + 1, z]), 2);
+            assert_eq!(grown.surface_spawn_height(x, z), top + 4);
+            crossed = true;
+            break;
+        }
+    }
+    assert!(crossed, "plant above a seam");
+}
+
+#[test]
+fn soil_rests_on_a_broken_trunk_but_not_across_its_hollow() {
+    let s = Structure {
+        scale: [1.0; 2],
+        follow_ground: true,
+        overgrowth: (1.0, 12),
+        parts: vec![
+            part([0., 0., 0.], [0., 24., 0.], [8.; 2], BONE),
+            part([0., 0., 0.], [0., 24., 0.], [6.; 2], HEART),
+            // A flat break across all the layers, followed by the shaft.
+            part([0., 24., 0.], [0., 23.99, 0.], [10., 0.], 0),
+            part([0., -3., 0.], [0., 27., 0.], [2.; 2], 0),
+        ],
+        ..skeleton()
+    };
+    let g = Generator::new(2026, settings(s)).unwrap();
+    let [x, _, z] = g.structure_anchors([-2048; 2], [2048; 2])[0];
+    let top = g.column(x, z).height + 24;
+    assert_eq!(g.voxel([x, top, z]), 0);
+    assert_eq!(g.voxel([x, top + 1, z]), 0);
+    assert_eq!(g.voxel([x + 4, top, z]), HEART);
+    let above = [x + 4, top + 1, z];
+    let soil = g.voxel(above);
+    assert!(matches!(soil, 1 | 2));
+    let chunk = g.chunk(above.map(|n| n.div_euclid(16))).unwrap();
+    let [a, b, c] = above.map(|n| n.rem_euclid(16) as usize);
+    assert_eq!(read_block(&chunk, a, b, c), Ok(soil));
 }
 
 #[test]
@@ -763,6 +972,14 @@ fn unbounded_structures_are_rejected() {
     reject(|s| s.wear = -0.1);
     reject(|s| s.wear = 1.1);
     reject(|s| s.wear = f64::NAN);
+    reject(|s| s.burial = Some((0.5, 3)));
+    reject(|s| {
+        s.follow_ground = true;
+        s.burial = Some((f64::NAN, 3));
+    });
+    reject(|s| s.water_depth = Some((1, 48)));
+    reject(|s| s.overgrowth = (1.2, 0));
+    reject(|s| s.overgrowth = (0.0, 5));
 }
 
 #[test]
