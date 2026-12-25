@@ -206,8 +206,8 @@ defmodule Wyram.WorldGen.Biome do
 
   defp settings_problem(value) do
     cond do
-      not content?(value.structures, Structure, 4) ->
-        "structures: takes up to 4 valid structures, each with a salt of its own"
+      not content?(value.structures, Structure, 6) ->
+        "structures: takes up to 6 valid structures, each with a salt of its own"
 
       Weather.validate(value.weather) != :ok ->
         "weather: takes a %Wyram.WorldGen.Weather{}"
