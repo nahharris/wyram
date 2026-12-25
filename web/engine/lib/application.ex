@@ -3,7 +3,7 @@ defmodule Wyram.Engine.Application do
   use Application
 
   alias Wyram.Engine.{Characters, ClientPort, LiquidSimulation, PluginManager, Sky, World}
-  alias Wyram.Web.{Core, SessionStore}
+  alias Wyram.Web.{Core, Lifetime, SessionStore}
 
   @impl true
   def start(_type, _args) do
@@ -21,9 +21,10 @@ defmodule Wyram.Engine.Application do
       ClientPort
     ]
 
-    # A new store in a running world would silently lose edits. End that session instead.
-    with {:ok, pid} = result <-
-           Supervisor.start_link(children, strategy: :one_for_one, max_restarts: 0) do
+    # A new store or Wasm instance in a running world would silently lose edits, and the
+    # page's client cannot take a second catalog. End the session with any of them. The
+    # other processes restart as on desktop.
+    with {:ok, pid} = result <- Lifetime.start_link(children, [SessionStore, Core, ClientPort]) do
       spawn(fn ->
         ref = Process.monitor(pid)
 

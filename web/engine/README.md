@@ -44,9 +44,29 @@ and three distant rings. The normal view packet can change these.
 Every call creates an independent worker with a Rust instance, a Popcorn VM
 and a fresh page store. A lost store must end the session. Restarting it
 would make unloaded edits disappear while the player was still in the
-world. The supervisor allows zero restarts and its monitor reports failure
-to the page. Startup errors also reject the startup promise. Stopping the
-worker discards the VM and generator handles.
+world. The same holds for the process in front of the Rust instance. The
+page's client has already received its catalog and cannot take a second
+one, so a lost client port ends the session too. The supervisor shuts down
+with any of the three ([`lifetime.ex`](lib/lifetime.ex)) and its monitor
+reports failure to the page.
+
+The other processes restart one at a time as on desktop: the plugin
+manager, world, sky, regions, liquids and characters. They read regions and
+the clock back from the store. An abrupt region crash can lose the edits
+since its last snapshot, as on desktop, and restarted characters begin at
+the spawn again. A process that fails more than three times in five seconds
+ends the session. A restart is only as good as the client port's patience:
+a call into a process that is down still stops the port and the world.
+Nothing has measured how often that happens in a browser.
+
+Startup errors also reject the startup promise. Stopping the worker
+discards the VM and generator handles.
+
+```sh
+cd web/engine
+elixir test/lifetime_test.exs
+elixir test/specs_test.exs
+```
 
 ## What stays shared
 

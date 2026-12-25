@@ -2,9 +2,10 @@
 
 Compile `web/session/lib` in the Popcorn project in place of the desktop
 `Wyram.Engine.Paths`, `WorldSave` and `RegionSave`. Start
-`Wyram.Web.SessionStore` first in the browser supervisor with
-`max_restarts: 0`. Losing the store must end play. A replacement store would
-make the next unloaded region appear pristine.
+`Wyram.Web.SessionStore` first in the browser supervisor and name it among
+the processes that end the session (`Wyram.Web.Lifetime`). Losing the store
+must end play. A replacement store would make the next unloaded region
+appear pristine. A game process that restarts reads the store as it left it.
 
 Give every page a separate engine VM. Open the bundled catalog once, with
 `WorldSave.new(registry, registry.worldgen.seed)` as the metadata,

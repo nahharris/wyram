@@ -1,8 +1,8 @@
 defmodule Wyram.Web.SessionStore do
   @moduledoc """
   One store per page VM. Start it before the engine and keep it alive until
-  the page ends. The browser supervisor ends the session on failure
-  (max_restarts: 0) so a new empty table cannot silently replace it.
+  the page ends. The browser supervisor ends the session with it
+  (`Wyram.Web.Lifetime`), so a new empty table cannot silently replace it.
   """
   use GenServer
 
