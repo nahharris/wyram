@@ -48,6 +48,39 @@ A world has four realms above each other. Each one picks its biomes on its own, 
 - A realm without biomes costs nothing. Without ocean biomes, the biomes of the surface go on below the sea, with their soil on top, and their `water` fills it. Without biomes of the underworld, the rock of the ground goes on to the bottom. Without biomes of the skies there are no islands. A world always needs a biome of the surface, where players start.
 - A large structure may reach into the realm above or below. Everything else stays in its own.
 
+Wyram has these biomes:
+
+| Biome | Where | What one finds there |
+| --- | --- | --- |
+| Woodland | cool, damp land | trees with roots and branches, living and hollow giant trees, now and then bones or a stone trunk |
+| Red desert | warm, dry land | sand, banded mesas up to 111 blocks high, cacti, the most bones and stone trunks of all biomes, in the open |
+| Open sea | cold and deep water | a plain floor, remains half sunk in it |
+| Kelp forest | warm, shallow water, on a floor lifted by up to 32 blocks | shell sand, kelp up to the surface, coral, sea grass |
+| Crystal dark | -100 down to the bottom of the world | halls of dark rock lit by blue crystals, chasms from the land, remains with halls around them, sealed caverns behind violet veins |
+| High meadows | islands from 500 to 1,000 | meadows with trees and bushes, ponds, brooks that fall into mist, the youngest remains |
+
+### A walk through the realms
+
+A new world with seed 2026 has everything close together. The coordinates are those in the corner of the screen. V switches flying on and off.
+
+1. **Woodland**, `672 12 672`, near the start. Walk between the trees and look up: the islands hang above.
+2. **Red desert**, `800 36 835`. The trees end at banded hills. The bones of a Furrowhorn lie at the border near `760 48 840`.
+3. **Chasm**, `849 96 998`. A way down begins here. One can walk it without a fall, to a hall at `863 -200 1054`.
+4. **Crystal dark**, the hall itself. Blue crystals are the only light.
+5. **Sealed cavern**. Violet veins show in the rock near `870 -233 1064`. Dig along them, down to the hall around `863 -293 1054`.
+6. **Kelp forest**, `850 -8 462`. Dive between the stems. The pale coral shines at night.
+7. **Islands**, `168 600 544`. Fly up beside it, at `300 0 700`, through the rain clouds, which lie from 600 to 664 above the sea. Water runs from the pond over the rim.
+
+The remains lie farther out. These are one of each kind, all to be reached over land or in flight:
+
+- **Youngest generation**, `371 33 1056`. A small Sixpeak kneels between the trees, with bright, whole bones.
+- **Second generation**, the Furrowhorn at `760 48 840` from above. Its ivory is cracked.
+- **First generation**, `-1521 88 -760`. The gray, pitted neck of a Windcomb, one joint behind the other.
+- **Stone trunk**, `-842 27 -2470`. It stands higher than any hill around.
+- **Hollow giant**, `1536 53 -200`. One can go in at the foot and look up the shaft.
+
+`scripts/test-realms.exs` visits the same places in the packaged game and fails if a realm or its blocks are missing. Change both together.
+
 A game can use biomes from every plugin that it depends on. The [example plugin](../plugins/example/lib/example/world_gen.ex) adds biomes to the underworld and the skies of Wyram's world.
 
 ## Public authoring API
@@ -441,6 +474,8 @@ The two shares add up to 1 at most. The sites that are left are buried: four blo
 
 `Generator::structures_lying` in `wyram_core` tells tools and tests how each structure of an area lies.
 
+#### Builders
+
 A biome can also set `structures: {Wyram.Crownbacks, :woodland}`. The named zero-argument function must belong to the plugin. It runs at catalog compilation and returns a list of `%Structure{}` values. Use block modules in parts just as in a literal declaration. The compiler resolves and checks the references before saving the data. No generator callback runs in play.
 
 The compiler groups consecutive segments of a builder that use the same block.
@@ -486,7 +521,7 @@ in a sweep or a tight curve.
 
 | Generation | Remains | Material | Salt | Distance |
 | --- | --- | --- | ---: | ---: |
-| First | Half-buried pieces up to 500 blocks across. Each breed leaves skulls and shoulder plates. Look for Sixpeak rib arches and thighs, Furrowhorn arms and claws, or Windcomb neck joints alone or in a row. | Gray, pitted `wyram:weathered_bone` | 500 | 3,000 |
+| First | Half-buried pieces up to 500 blocks across. Each breed leaves skulls and shoulder plates; a plate stands on edge, with its hollow side open. Look for Sixpeak rib arches and thighs, Furrowhorn arms and claws, or Windcomb neck joints alone or in a row. | Gray, pitted `wyram:weathered_bone` | 500 | 3,000 |
 | Second | Nearly whole skeleton, 150–300 blocks long, in three poses per breed | Cracked ivory `wyram:bone` | 501 | 1,300 |
 | Third | Whole skeleton, 30–60 blocks long, or just the forequarters after the plates and hindquarters were taken | Warm, smooth `wyram:bright_bone` | 502 | 500 |
 
@@ -534,6 +569,61 @@ bone, so they are less worn than the colossi of their generation. The red
 desert uses `structures: {Wyram.Remains, :desert}`, which joins both builders.
 A biome holds up to six structures.
 `Wyram.Engine.Native.structure_anchors/3` finds anchors in an area for content tests.
+
+#### Remains of your own
+
+A lineage is a builder that returns one structure per generation. The
+[Coilbacks](../plugins/example/lib/example/coilbacks.ex) of the example plugin are a small one:
+long bodies in a coil, in three generations. They lie in its amber caves and on its amber islands.
+
+```elixir
+defmodule MyGame.Coilbacks do
+  alias MyGame.Blocks
+  alias Wyram.WorldGen.{Hall, Structure}
+
+  # One function for each kind of biome.
+  def desert, do: generations(1.0)
+  def woodland, do: generations(0.15)
+
+  def caves do
+    for remains <- generations(1.0), do: %{remains | hall: %Hall{open: 0.6, partly: 0.25}}
+  end
+
+  # Only the youngest are small enough for an island.
+  def islands, do: [List.last(generations(0.6))]
+
+  defp generations(preference) do
+    [
+      %Structure{salt: 900, distance: 2400, wear: 0.9, scale: {1.4, 2.0},
+                 parts: arches(Blocks.OldBone), alternatives: [skull(Blocks.OldBone)]},
+      %Structure{salt: 901, distance: 1100, wear: 0.2, scale: {1.0, 1.4}, parts: whole(Blocks.Bone)},
+      %Structure{salt: 902, distance: 450, scale: {0.25, 0.35}, parts: whole(Blocks.YoungBone)}
+    ]
+    |> Enum.map(&%{&1 | preference: preference, follow_ground: true, max_slope: 0.3, offset: -1})
+  end
+
+  # arches/1, skull/1 and whole/1 return lists of %Part{}.
+end
+```
+
+- **Generations.** Write each shape once, as a function of its block, and call it for every age. Give the older ones a larger `scale`, a larger `distance` and more `wear`. Let the oldest leave single pieces: put each piece in `alternatives`.
+- **Blocks.** Give every generation a block of its own, so that one can tell its age up close. Take none that is the ground or the rock of a biome where they lie, or nobody will find them there.
+- **Salts.** Use one salt per generation, and the same one in every biome of that lineage. Two lineages with the same salt and distance in one realm share their sites. Wyram uses 500 to 502 and 510 to 512.
+- **Places.** The biome decides where they lie: on land, on the sea floor, in the rock or on an island. Only `hall` needs the underworld. On the default islands keep the largest reach under 45 blocks: at 60 only a few places are left, and beyond 80 none.
+- **Shape.** A piece needs an outline that nothing else in the world has, such as arches, horns or a row of joints. A lump of gray blocks looks like a rock.
+- **Trees** are made in the same way. See [woodland giants](#woodland-giants) for trunks, roots and branches.
+
+A biome only shows its remains in a world that lists it under `biomes:`, and only a plugin with
+a `game` starts a world. To see your lineage, let the `worldgen` of your game list your biome.
+Then ask for the anchors around the start in a running engine, and fly to one of them:
+
+```elixir
+alias Wyram.Engine.{Native, World}
+{:ok, places} = Native.structure_anchors(World.generation().resource, {-2000, -2000}, {2000, 2000})
+```
+
+The list holds `{x, y, z}` for the structures of all biomes in that area, at most 16,384 blocks
+on each side.
 
 ### Woodland giants
 

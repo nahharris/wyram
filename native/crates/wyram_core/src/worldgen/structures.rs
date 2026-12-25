@@ -7,6 +7,7 @@ use super::{
     runs::Runs,
 };
 use crate::BLOCK_COUNT;
+use std::sync::Mutex;
 
 #[cfg(kani)]
 #[path = "../../../../../verification/kani/structures.rs"]
@@ -480,6 +481,41 @@ pub(super) struct Population {
     /// How far the beds of its structures reach, if any of them has a hall.
     beds: Option<i32>,
     members: Vec<(usize, usize)>,
+    memory: Memory,
+}
+
+/// The structure that stands in one cell of a population, by its place in the settings.
+#[derive(Clone, Copy)]
+struct Found {
+    member: (usize, usize),
+    site: Site,
+    hash: u64,
+}
+
+/// What the last search of a cell found. Many chunks ask for the same cells, and one search
+/// samples the ground up to 288 times. A cell always gives the same answer, so another one
+/// may take its slot at any time. The table never grows.
+struct Memory(Vec<Mutex<Option<Remembered>>>);
+type Remembered = ([i32; 2], Option<Found>);
+/// Rows and columns of neighboring cells that never share a slot.
+const REMEMBERED: i32 = 16;
+impl Memory {
+    fn new() -> Self {
+        let slots = REMEMBERED * REMEMBERED;
+        Self((0..slots).map(|_| Mutex::new(None)).collect())
+    }
+    /// The answer for a cell, from `search` if it is not known. Two threads may search the
+    /// same cell at once, so none waits for the search of another.
+    fn recall(&self, cell: [i32; 2], search: impl FnOnce() -> Option<Found>) -> Option<Found> {
+        let [x, z] = cell.map(|v| v.rem_euclid(REMEMBERED));
+        let slot = &self.0[(z * REMEMBERED + x) as usize];
+        if let Some((_, found)) = slot.lock().unwrap().filter(|(at, _)| *at == cell) {
+            return found;
+        }
+        let found = search();
+        *slot.lock().unwrap() = Some((cell, found));
+        found
+    }
 }
 
 pub(super) fn populations(biomes: &[super::Biome]) -> Vec<Population> {
@@ -505,6 +541,7 @@ pub(super) fn populations(biomes: &[super::Biome]) -> Vec<Population> {
                     reach,
                     beds,
                     members: vec![(i, j)],
+                    memory: Memory::new(),
                 });
             }
         }
@@ -522,21 +559,30 @@ impl Population {
         ([gx * s + draw(1), gz * s + draw(2)], hash)
     }
 
-    fn choose<'a>(
-        &self,
-        g: &'a Generator,
-        pos: [i32; 2],
-        hash: u64,
-    ) -> Option<(&'a Structure, Site)> {
+    fn choose(&self, g: &Generator, pos: [i32; 2], hash: u64) -> Option<Found> {
         let chance = noise::unit(hash);
         let column = g.column(pos[0], pos[1]);
-        let &(i, j) = self.members.iter().find(|(i, _)| column.has(*i))?;
+        let &member = self.members.iter().find(|(i, _)| column.has(*i))?;
+        let (i, j) = member;
         let structure = &g.settings.biomes[i].structures[j];
         if chance >= structure.density {
             return None;
         }
         let site = Site::find(g, structure, self.realm, pos, &column, hash)?;
-        Some((structure, site))
+        Some(Found { member, site, hash })
+    }
+
+    /// The structure of a cell, wherever in the cell it stands.
+    fn found(&self, g: &Generator, [gx, gz]: [i32; 2]) -> Option<Found> {
+        self.memory.recall([gx, gz], || {
+            let anywhere = winner(
+                self.search,
+                |i| self.candidate(g.seed, gx, gz, i),
+                |_| true,
+                |pos, hash| self.choose(g, pos, hash),
+            );
+            anywhere.map(|(found, _)| found)
+        })
     }
 }
 
@@ -592,10 +638,11 @@ fn anchors<'a>(
                     p.search,
                     |i| p.candidate(g.seed, gx, gz, i),
                     |pos| near(pos, min, max, m),
-                    |pos, hash| p.choose(g, pos, hash),
+                    |_, hash| p.found(g, [gx, gz]).filter(|found| found.hash == hash),
                 );
-                if let Some(((structure, site), hash)) = found {
-                    visit(structure, site, hash);
+                if let Some((Found { member, site, .. }, hash)) = found {
+                    let (biome, structure) = member;
+                    visit(&g.settings.biomes[biome].structures[structure], site, hash);
                 }
             }
         }

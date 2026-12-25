@@ -44,6 +44,7 @@ veined = Native.generate_world_chunks(context.resource, around) |> elem(1)
 true = Enum.any?(veined, fn {_, data} -> :binary.match(data, <<vein::little-16>>) != :nomatch end)
 
 Code.require_file("test-sixpeak.exs", __DIR__)
+Code.require_file("test-crownback-finds.exs", __DIR__)
 Code.require_file("test-stone-trunks.exs", __DIR__)
 Code.require_file("test-trees.exs", __DIR__)
 Code.require_file("test-giant-trees.exs", __DIR__)

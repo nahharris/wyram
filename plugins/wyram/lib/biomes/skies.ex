@@ -25,12 +25,24 @@ defmodule Wyram.Biomes.Skies do
           kind: :tree,
           block: Blocks.Wood,
           accent: Blocks.Leaves,
-          spacing: 48,
-          density: 0.3,
+          spacing: 32,
+          density: 0.35,
           radius: 4,
           height: 13,
           support_depth: 4,
           salt: 402
+        },
+        # Bushes stay low, out of the wind, and stand closer together than the trees.
+        %Feature{
+          kind: :boulder,
+          block: Blocks.Leaves,
+          accent: Blocks.Leaves,
+          spacing: 18,
+          density: 0.35,
+          radius: 2,
+          height: 2,
+          support_depth: 4,
+          salt: 404
         },
         %Feature{
           kind: :boulder,

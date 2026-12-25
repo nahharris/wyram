@@ -120,4 +120,23 @@ defmodule Example.Blocks do
                },
                override: true
   end
+
+  # Bones of the Coilbacks, from young to old. None is the rock they lie in.
+  defblock BrightAmber do
+    template Wyram.Blocks.Solid
+    capability %Tags{names: ["example:amber"]}
+    capability %Material{color: {255, 236, 178}}, override: true
+  end
+
+  defblock PaleAmber do
+    template Wyram.Blocks.Solid
+    capability %Tags{names: ["example:amber"]}
+    capability %Material{color: {214, 178, 118}}, override: true
+  end
+
+  defblock DullAmber do
+    template Wyram.Blocks.Solid
+    capability %Tags{names: ["example:amber"]}
+    capability %Material{color: {138, 122, 100}}, override: true
+  end
 end

@@ -19,6 +19,7 @@ defmodule Example.Biomes do
           height: 9
         }
       ],
+      structures: {Example.Coilbacks, :underworld},
       weather: %Weather{clouds: 0, rain: 0, fog: 0},
       air: %Air{haze: 4, color: {255, 205, 140}}
     }
@@ -30,7 +31,8 @@ defmodule Example.Biomes do
       climate: %{temperature: 0.8},
       surface: Wyram.Blocks.Grass,
       soil: Wyram.Blocks.Dirt,
-      rock: Example.Blocks.Amber
+      rock: Example.Blocks.Amber,
+      structures: {Example.Coilbacks, :skies}
     }
   end
 end
