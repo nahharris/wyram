@@ -419,7 +419,7 @@ private theorem min_eq (a b : FiniteFloat) :
     simp [lt, this]
   · by_cases eq : a.toRat = b.toRat
     · have : a.toRat ≤ b.toRat := by grind
-      simp [lt, eq]
+      simp [eq]
     · have : ¬ a.toRat ≤ b.toRat := by grind
       simp [lt, eq, this]
 
@@ -438,18 +438,31 @@ private theorem sub_ok {a b : FiniteFloat} {t : Term}
   | none => simp [e] at h
   | some v => simp [e] at h; exact ⟨v, rfl, h.symm⟩
 
+-- For any integer, so that nothing unfolds how a certain one becomes a float.
+set_option maxRecDepth 4000 in
+private theorem int_sub_ok {n : Int} {u b : FiniteFloat} {t : Term}
+    (hu : FiniteFloat.ofInt n = some u)
+    (h : Erlang.erlang.«-/2» (.integer n) (.float b) = .ok t) :
+    ∃ v, u.sub b = some v ∧ t = .float v := by
+  have plain : Erlang.erlang.«-/2» (.integer n) (.float b) =
+      (FiniteFloat.ofInt n >>= fun x => x.sub b).elim
+        (throw (.error (.atom "badarith")) : Except Lynx.Exception Term)
+        fun value => .ok (.float value) := rfl
+  have bound (f : FiniteFloat → Option FiniteFloat) : (some u >>= f) = f u := rfl
+  rw [plain, hu, bound] at h
+  generalize u.sub b = found at h ⊢
+  cases found with
+  | none => cases h
+  | some v => cases h; exact ⟨v, rfl, rfl⟩
+
 private theorem one_minus {b : FiniteFloat} {t : Term} (ieee : SumsRound)
     (h : Erlang.erlang.«-/2» (.integer 1) (.float b) = .ok t) :
     ∃ v, Nearest (1 - b.toRat) v ∧ t = .float v := by
   obtain ⟨u, hu, value⟩ := FiniteFloat.ofInt_exact 1 (by decide)
-  simp only [Erlang.erlang.«-/2», hu] at h
-  cases e : u.sub b with
-  | none => simp [e] at h
-  | some v =>
-    simp [e] at h
-    have := ieee.sub e
-    rw [value] at this
-    exact ⟨v, this, h.symm⟩
+  obtain ⟨v, e, ht⟩ := int_sub_ok hu h
+  have near := ieee.sub e
+  rw [value] at near
+  exact ⟨v, near, ht⟩
 
 private theorem div_ok {a b : FiniteFloat} {t : Term}
     (h : Erlang.erlang.«//2» (.float a) (.float b) = .ok t) :
@@ -478,10 +491,10 @@ private theorem add_ok {a b : FiniteFloat} {t : Term}
 /-! ## Sharing clouds out: `clouded/1` -/
 
 /-- The numbers in the code: 0.5, 0.35, 0.6 and 1.5. -/
-private abbrev half : FiniteFloat := ⟨false, 1022, 0⟩
-private abbrev span : FiniteFloat := ⟨false, 1021, 1801439850948198⟩
-private abbrev lot : FiniteFloat := ⟨false, 1022, 900719925474099⟩
-private abbrev more : FiniteFloat := ⟨false, 1023, 2251799813685248⟩
+private def half : FiniteFloat := ⟨false, 1022, 0⟩
+private def span : FiniteFloat := ⟨false, 1021, 1801439850948198⟩
+private def lot : FiniteFloat := ⟨false, 1022, 900719925474099⟩
+private def more : FiniteFloat := ⟨false, 1023, 2251799813685248⟩
 
 private theorem half_eq : half.toRat = 1 / 2 := by decide +kernel
 private theorem span_near : 3499 / 10000 ≤ span.toRat ∧ span.toRat ≤ 3501 / 10000 := by
@@ -492,13 +505,13 @@ private theorem more_eq : more.toRat = 3 / 2 := by decide +kernel
 
 /-- What `clouded/1` does with the three amounts, step by step. -/
 private structure Steps (c r s heavy scattered veils rain storm : FiniteFloat) : Prop where
-  heavy : ∃ less q, c.sub half = some less ∧ less.div span = some q ∧
+  heavyIs : ∃ less q, c.sub half = some less ∧ less.div span = some q ∧
     heavy = lower (higher q zero) one
-  scattered : ∃ thin rest, lot.mul heavy = some thin ∧
+  scatteredIs : ∃ thin rest, lot.mul heavy = some thin ∧
     Erlang.erlang.«-/2» (.integer 1) (.float thin) = .ok (.float rest) ∧ c.mul rest = some scattered
-  veils : ∃ full, c.mul more = some full ∧ veils = lower full lot
-  rain : r.mul heavy = some rain
-  storm : s.mul heavy = some storm
+  veilsIs : ∃ full, c.mul more = some full ∧ veils = lower full lot
+  rainIs : r.mul heavy = some rain
+  stormIs : s.mul heavy = some storm
 
 private theorem sub_float {t u : Term} (h : Erlang.erlang.«-/2» (.integer 1) t = .ok u)
     {a : FiniteFloat} (ht : t = .float a) : ∃ v, u = .float v := by
@@ -555,7 +568,7 @@ private theorem steps {weather result : Term} {c r s : FiniteFloat}
   subst returned
   refine ⟨_, scattered, _, rain, storm,
     ⟨⟨less, q, h1, h2, rfl⟩, ⟨thin, rest, h3, h4, h5⟩, ⟨full, h6, rfl⟩, h7, h8⟩, ?_, ?_, ?_, ?_, ?_⟩ <;>
-    exact ⟨_, rfl, by simp⟩
+    exact ⟨_, rfl, by simp <;> rfl⟩
 
 def Amount (a : FiniteFloat) : Prop := 0 ≤ a.toRat ∧ a.toRat ≤ 1
 
@@ -582,11 +595,11 @@ theorem rain_needs_clouds {weather result : Term} {c r s : FiniteFloat}
       Has result "storm" storm ∧ rain.toRat ≤ clouds.toRat ∧ storm.toRat ≤ clouds.toRat := by
   obtain ⟨heavy, _, _, rain', storm', done, h1, _, _, h2, h3⟩ := steps hc hr hs returned
   have : Amount heavy := by
-    obtain ⟨_, q, _, _, rfl⟩ := done.heavy
+    obtain ⟨_, q, _, _, rfl⟩ := done.heavyIs
     exact cut q
   exact ⟨heavy, rain', storm', h1, h2, h3,
-    le_of_nearest (FiniteFloat.mul_nearest done.rain) (unit rain this).2.2,
-    le_of_nearest (FiniteFloat.mul_nearest done.storm) (unit storm this).2.2⟩
+    le_of_nearest (FiniteFloat.mul_nearest done.rainIs) (unit rain this).2.2,
+    le_of_nearest (FiniteFloat.mul_nearest done.stormIs) (unit storm this).2.2⟩
 
 private theorem product {a b p : FiniteFloat} (ha : Amount a) (hb : Amount b)
     (h : a.mul b = some p) : Amount p := by
@@ -609,23 +622,23 @@ theorem clouded_amounts (ieee : SumsRound) {weather result : Term} {c r s : Fini
   obtain ⟨heavy, scattered, veils, rain', storm', done, h1, h2, h3, h4, h5⟩ :=
     steps hc hr hs returned
   have heavyAmount : Amount heavy := by
-    obtain ⟨_, q, _, _, rfl⟩ := done.heavy
+    obtain ⟨_, q, _, _, rfl⟩ := done.heavyIs
     exact cut q
   have scatteredAmount : Amount scattered := by
-    obtain ⟨thin, rest, ht, hrest, hsc⟩ := done.scattered
+    obtain ⟨thin, rest, ht, hrest, hsc⟩ := done.scatteredIs
     obtain ⟨_, near, same⟩ := one_minus ieee hrest
     cases same
     have : Amount lot := by have := lot_near; unfold Amount; grind
     exact product clouds (rest_amount (product this heavyAmount ht) near) hsc
   have veilsAmount : Amount veils := by
-    obtain ⟨full, hf, rfl⟩ := done.veils
+    obtain ⟨full, hf, rfl⟩ := done.veilsIs
     have := lot_near
-    have := nonneg (FiniteFloat.mul_nearest hf) (Rat.mul_nonneg clouds.1 (by rw [more_eq]; decide))
+    have := nonneg (FiniteFloat.mul_nearest hf) (Rat.mul_nonneg clouds.1 (by rw [more_eq]; decide +kernel))
     unfold Amount lower
     split <;> grind
   simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
   exact ⟨⟨_, h1, heavyAmount⟩, ⟨_, h2, scatteredAmount⟩, ⟨_, h3, veilsAmount⟩,
-    ⟨_, h4, product rain heavyAmount done.rain⟩, ⟨_, h5, product storm heavyAmount done.storm⟩⟩
+    ⟨_, h4, product rain heavyAmount done.rainIs⟩, ⟨_, h5, product storm heavyAmount done.stormIs⟩⟩
 
 /-! ## No jumps -/
 
@@ -742,15 +755,15 @@ theorem clouded_never_jumps (ieee : SumsRound) {before after result result' : Te
     steps hc' hr' hs' returned'
   have t := tiny_small
   have room : 0 ≤ clouds ∧ 0 ≤ rain := by unfold Within at nc nr; constructor <;> grind
-  have ah : Amount heavy := by obtain ⟨_, q, _, _, rfl⟩ := done.heavy; exact cut q
-  have ah' : Amount heavy' := by obtain ⟨_, q, _, _, rfl⟩ := done'.heavy; exact cut q
-  have nh := heavy_within ieee ac ac' nc done.heavy done'.heavy
+  have ah : Amount heavy := by obtain ⟨_, q, _, _, rfl⟩ := done.heavyIs; exact cut q
+  have ah' : Amount heavy' := by obtain ⟨_, q, _, _, rfl⟩ := done'.heavyIs; exact cut q
+  have nh := heavy_within ieee ac ac' nc done.heavyIs done'.heavyIs
   have wide {d : Rat} {a a' : FiniteFloat} (h : Within d a a')
       (fits : d ≤ 3 * clouds + rain + 16 * tiny) : Within (3 * clouds + rain + slack) a a' := by
     rw [slack_eq]; unfold Within at h ⊢; grind
   have ns' : Within (3 * clouds + rain + slack) scattered scattered' := by
-    obtain ⟨thin, rest, ht, hrest, hsc⟩ := done.scattered
-    obtain ⟨thin', rest', ht', hrest', hsc'⟩ := done'.scattered
+    obtain ⟨thin, rest, ht, hrest, hsc⟩ := done.scatteredIs
+    obtain ⟨thin', rest', ht', hrest', hsc'⟩ := done'.scatteredIs
     obtain ⟨_, nrest, same⟩ := one_minus ieee hrest
     cases same
     obtain ⟨_, nrest', same⟩ := one_minus ieee hrest'
@@ -784,8 +797,8 @@ theorem clouded_never_jumps (ieee : SumsRound) {before after result result' : Te
       unfold Within; constructor <;> grind
     exact wide (times_within ac ac' rt rt' nc nr hsc hsc') (by grind)
   have nv : Within (3 * clouds + rain + slack) veils veils' := by
-    obtain ⟨full, hf, rfl⟩ := done.veils
-    obtain ⟨full', hf', rfl⟩ := done'.veils
+    obtain ⟨full, hf, rfl⟩ := done.veilsIs
+    obtain ⟨full', hf', rfl⟩ := done'.veilsIs
     have m := more_eq
     unfold Amount at ac ac'
     have c1 := close (FiniteFloat.mul_nearest hf) (by rw [m]; constructor <;> grind)
@@ -798,8 +811,8 @@ theorem clouded_never_jumps (ieee : SumsRound) {before after result result' : Te
     all_goals grind
   simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
   exact ⟨⟨_, _, h1, h1', wide nh (by grind)⟩, ⟨_, _, h2, h2', ns'⟩, ⟨_, _, h3, h3', nv⟩,
-    ⟨_, _, h4, h4', wide (times_within ar ar' ah ah' nr nh done.rain done'.rain) (by grind)⟩,
-    ⟨_, _, h5, h5', wide (times_within as as' ah ah' ns nh done.storm done'.storm) (by grind)⟩⟩
+    ⟨_, _, h4, h4', wide (times_within ar ar' ah ah' nr nh done.rainIs done'.rainIs) (by grind)⟩,
+    ⟨_, _, h5, h5', wide (times_within as as' ah ah' ns nh done.stormIs done'.stormIs) (by grind)⟩⟩
 
 /-! ## The skies above some land: `above/2` -/
 
