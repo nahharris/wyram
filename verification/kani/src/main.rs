@@ -51,6 +51,9 @@ mod paint {
         pub fn block(_id: u16, _face: usize, _clear: bool) -> Self {
             Self
         }
+        pub fn submerged(self) -> Self {
+            self
+        }
     }
 }
 
