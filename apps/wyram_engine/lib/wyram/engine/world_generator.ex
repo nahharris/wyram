@@ -43,12 +43,18 @@ defmodule Wyram.Engine.WorldGenerator do
         %{
           biome
           | features: Enum.sort_by(biome.features, & &1.salt),
-            structures: Enum.sort_by(biome.structures, & &1.salt)
+            structures: Enum.sort_by(biome.structures, & &1.salt),
+            rooms: normalize_rooms(biome.rooms)
         }
       end)
 
     %{config | biomes: biomes}
   end
+
+  defp normalize_rooms(%{sealed: %{features: features} = sealed} = rooms),
+    do: %{rooms | sealed: %{sealed | features: Enum.sort_by(features, & &1.salt)}}
+
+  defp normalize_rooms(rooms), do: rooms
 
   def compile(config, seed, palette, blocks),
     do: config |> describe(palette, blocks) |> open(seed)
@@ -173,7 +179,7 @@ defmodule Wyram.Engine.WorldGenerator do
       bands: Enum.map(value.bands, &{&1.from, handle(&1.block, blocks)}),
       features: Enum.map(value.features, &feature(&1, blocks)),
       structures: Enum.map(value.structures, &structure(&1, blocks)),
-      rooms: rooms(value.rooms),
+      rooms: rooms(value.rooms, blocks),
       cover: Enum.map(value.cover, &cover(&1, blocks)),
       weather: weather(value.weather),
       air: air(value.air)
@@ -198,12 +204,19 @@ defmodule Wyram.Engine.WorldGenerator do
        handle(value.accent, blocks), value.spacing, value.density / 1,
        {value.radius, value.height, value.salt, value.support_depth, value.hangs}}
 
-  defp rooms(nil), do: nil
+  defp rooms(nil, _), do: nil
 
-  defp rooms(value) do
+  defp rooms(value, blocks) do
     chances = {value.density, value.passages, value.ramps, value.entrances}
-    {floats(chances), value.radius, value.height}
+    {floats(chances), value.radius, value.height, sealed(value.sealed, blocks)}
   end
+
+  defp sealed(nil, _), do: nil
+
+  defp sealed(value, blocks),
+    do:
+      {value.distance, handle(value.trail, blocks), value.reach, value.salt,
+       Enum.map(value.features, &feature(&1, blocks))}
 
   defp cover(value, blocks),
     do:

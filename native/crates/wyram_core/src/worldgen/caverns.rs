@@ -5,7 +5,7 @@
 //! Every part opens at most one stretch of a column. Its floor rises or falls by less than
 //! one block from a column to the next, so one can walk along it. The cost of a chunk
 //! follows from its columns, not from its blocks.
-use super::{Column, Generator, noise, settings::Rooms, structures};
+use super::{Column, Generator, noise, settings::Rooms, structures, trails::Trail};
 use std::cell::OnceCell;
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
 /// Proofs about private parts of this module, see `verification/README.md`.
@@ -37,6 +37,8 @@ const LEVEL_ENDS: f64 = 7.0;
 const SKY: [f64; 2] = [32.0, 72.0];
 /// How steep the walls of a chasm are, from wide bowls to narrow clefts.
 const WALL: [f64; 2] = [2.2, 5.0];
+/// Rock that nothing opens around a sealed cavern.
+const SHELL: i32 = 4;
 /// How far the widest chasm reaches beyond the line of its ramp.
 const CHASM: f64 = 52.0;
 /// The ground stays closed this close to the sea or lower.
@@ -63,6 +65,8 @@ pub struct Room {
     pub group: [i32; 2],
     /// Where a way from the ground to this room begins.
     pub entrance: Option<[i32; 3]>,
+    /// Rock on every side, in any world. Other rooms may be closed by chance.
+    pub sealed: bool,
 }
 
 /// How deep a chasm is open to the sky, and how steep its walls are.
@@ -78,6 +82,7 @@ enum Kind {
         base: f64,
         radius: f64,
         height: f64,
+        sealed: bool,
     },
     /// Level near both ends, and sloping between them.
     Passage {
@@ -196,7 +201,11 @@ impl Part {
                 base,
                 radius,
                 height,
-            } => around(*middle, *radius, *base, base + height),
+                sealed,
+            } => {
+                let shell = if *sealed { f64::from(SHELL) } else { 0.0 };
+                around(*middle, radius + shell, base - shell, base + height + shell)
+            }
             Kind::Passage {
                 from,
                 toward,
@@ -249,6 +258,22 @@ impl Part {
         (self.low[0]..=self.high[0]).contains(&x) && (self.low[2]..=self.high[2]).contains(&z)
     }
 
+    /// The heights in a column that it closes to all others: a sealed cavern and its shell.
+    fn sealed(&self, at: [i32; 2]) -> Option<[i32; 2]> {
+        match self.kind {
+            Kind::Room {
+                middle,
+                radius,
+                sealed: true,
+                ..
+            } => {
+                let away = apart(at.map(|v| f64::from(v) + 0.5), middle);
+                (away <= radius + f64::from(SHELL)).then_some([self.low[1], self.high[1]])
+            }
+            _ => None,
+        }
+    }
+
     /// The lowest and highest place that it opens in a column.
     fn opening(&self, g: &Generator, at: [i32; 2], column: &Column) -> Option<[i32; 2]> {
         if !self.is_near(at) {
@@ -261,10 +286,12 @@ impl Part {
                 base,
                 radius,
                 height,
+                sealed,
             } => {
                 let away = apart(place, middle) / radius;
                 let [low, high] = room(g, at, away, height)?;
-                below_roof([base + low, base + high], column)
+                let opening = below_roof([base + low, base + high], column)?;
+                (!sealed || is_buried(g, at, opening[1])).then_some(opening)
             }
             Kind::Passage {
                 from,
@@ -367,6 +394,17 @@ fn below_roof([low, high]: [f64; 2], column: &Column) -> Option<[i32; 2]> {
     (opening[0] <= opening[1]).then_some(opening)
 }
 
+/// Whether rock lies beside and above a place in the columns next to it. The roof of the
+/// underworld says nothing about them: a rough sea floor can fall below it in one step.
+fn is_buried(g: &Generator, [x, z]: [i32; 2], y: i32) -> bool {
+    let top = y + SHELL;
+    // The ground never lies deeper than this.
+    top <= g.settings.sea_level + g.settings.realms.deepest_sea
+        || [[1, 0], [-1, 0], [0, 1], [0, -1]]
+            .into_iter()
+            .all(|[dx, dz]| g.ground_height(x + dx, z + dz) >= top)
+}
+
 fn apart(a: [f64; 2], b: [f64; 2]) -> f64 {
     let [x, z] = [a[0] - b[0], a[1] - b[1]];
     (x * x + z * z).sqrt()
@@ -398,6 +436,27 @@ fn room(g: &Generator, at: [i32; 2], away: f64, height: f64) -> Option<[f64; 2]>
     (high - low >= 3.0).then_some([low, high])
 }
 
+/// A chance that grows with a size from 0 to 1. It is `share` on average, if all sizes are as
+/// likely: the power of the size that has this average.
+fn more_often(size: f64, share: f64) -> f64 {
+    if share >= 1.0 {
+        return 1.0;
+    }
+    // Between two whole powers, so that it is the same on every computer.
+    let power = (1.0 / share - 1.0).floor();
+    let [lower, higher] = [1.0 / (power + 1.0), 1.0 / (power + 2.0)];
+    let part = (lower - share) / (lower - higher);
+    let (mut product, mut square, mut left) = (1.0, size, power as u32);
+    while left > 0 {
+        if left % 2 == 1 {
+            product *= square;
+        }
+        square *= square;
+        left /= 2;
+    }
+    product * (1.0 - part + part * size)
+}
+
 /// One cell of the grid seen from above.
 struct Site<'a> {
     key: [i32; 2],
@@ -411,6 +470,7 @@ struct Placed {
     base: i32,
     radius: f64,
     height: f64,
+    sealed: bool,
 }
 
 /// The way from the ground down to a room.
@@ -503,6 +563,44 @@ impl<'a> Plan<'a> {
             base: self.bottom(level) + RAISED[0] + raised as i32,
             radius: mix(rooms.radius, size),
             height: mix(rooms.height, tall),
+            sealed: !wanted && self.is_sealed(site, level, size),
+        })
+    }
+
+    /// A room that ways may lead to.
+    fn joined_room(&self, site: &Site<'_>, level: i32) -> Option<Placed> {
+        self.room(site, level).filter(|room| !room.sealed)
+    }
+
+    /// The larger a room, from 0 to 1, the more often it is sealed. `distance` decides how
+    /// often that happens on average.
+    fn is_sealed(&self, site: &Site<'_>, level: i32, size: f64) -> bool {
+        // How far the nearest of many random points is on average, if there is one in each
+        // unit of space, and a little more, because the underworld is not endlessly deep.
+        const NEAREST: f64 = 0.62;
+        let Some(sealed) = &site.rooms.sealed else {
+            return false;
+        };
+        let cell = f64::from(self.spacing) * f64::from(self.spacing) * f64::from(self.level);
+        let wanted = cell * (NEAREST / f64::from(sealed.distance)).powi(3);
+        let share = wanted / site.rooms.density;
+        let hash = noise::hash(site.hash ^ sealed.salt << 8, 22, level, 0);
+        noise::unit(hash) < more_often(size, share)
+    }
+
+    /// The trail that leads to a sealed room.
+    fn trail(&self, site: &Site<'_>, level: i32, room: &Placed) -> Option<Trail> {
+        let sealed = site.rooms.sealed.as_ref().filter(|s| s.trail > 0)?;
+        // Always open: nothing rises or hangs far in the middle of a room.
+        let up = room.height * 0.45;
+        let [x, z] = site.middle;
+        Some(Trail {
+            hub: [x, f64::from(room.base) + up, z],
+            radius: room.radius,
+            heights: [up, room.height - up],
+            reach: f64::from(sealed.reach),
+            block: sealed.trail,
+            hash: noise::hash(site.hash ^ sealed.salt << 8, 23, level, 0),
         })
     }
 
@@ -588,7 +686,15 @@ impl<'a> Plan<'a> {
 
     /// The sites whose parts may reach a box, in rows along X, and the first of them.
     fn sites(&self, min: [i32; 3], max: [i32; 3]) -> Vec<Vec<Option<Site<'a>>>> {
-        let reach = (self.ring() + CHASM) as i32 + self.spacing / 16;
+        let rooms = self
+            .g
+            .settings
+            .biomes
+            .iter()
+            .filter_map(|b| b.rooms.as_ref());
+        let trail = |r: &Rooms| Some(r.radius[1] + r.sealed.as_ref()?.reach);
+        let trail = rooms.filter_map(trail).max().unwrap_or(0);
+        let reach = trail.max((self.ring() + CHASM) as i32) + self.spacing / 16;
         let cells = |i: usize| {
             // Passages lead to the next cell along an axis.
             let half = self.spacing / 2;
@@ -607,7 +713,7 @@ impl<'a> Plan<'a> {
         next: [Option<&Site<'a>>; 2],
         top: i32,
         wanted: impl Fn(&Part) -> bool,
-        parts: &mut Vec<Part>,
+        (parts, trails): (&mut Vec<Part>, &mut Vec<Trail>),
     ) {
         let mut push = |kind: Kind| {
             let part = Part::new(kind);
@@ -635,7 +741,12 @@ impl<'a> Plan<'a> {
                 base,
                 radius: room.radius,
                 height: room.height,
+                sealed: room.sealed,
             });
+            if room.sealed {
+                trails.extend(self.trail(site, level, &room));
+                continue;
+            }
             for (axis, next) in (0..).zip(&next) {
                 let joins = |next: &&&Site<'a>| {
                     Self::group(next.key) == Self::group(site.key)
@@ -644,7 +755,7 @@ impl<'a> Plan<'a> {
                 let Some(next) = next.as_ref().filter(joins) else {
                     continue;
                 };
-                let Some(other) = self.room(next, level) else {
+                let Some(other) = self.joined_room(next, level) else {
                     continue;
                 };
                 let length = apart(site.middle, next.middle);
@@ -697,7 +808,7 @@ impl<'a> Plan<'a> {
             {
                 continue;
             }
-            let Some(above) = self.room(site, level - 1) else {
+            let Some(above) = self.joined_room(site, level - 1) else {
                 continue;
             };
             let climb = f64::from(above.base - room.base);
@@ -727,7 +838,7 @@ pub struct Nearby<'a> {
     g: &'a Generator,
     min: [i32; 3],
     max: [i32; 3],
-    parts: OnceCell<Vec<Part>>,
+    found: OnceCell<(Vec<Part>, Vec<Trail>)>,
 }
 impl<'a> Nearby<'a> {
     pub fn new(g: &'a Generator, min: [i32; 3], max: [i32; 3]) -> Self {
@@ -737,18 +848,35 @@ impl<'a> Nearby<'a> {
             g,
             min: std::array::from_fn(|i| min[i] - far[i]),
             max: std::array::from_fn(|i| max[i] + far[i]),
-            parts: OnceCell::new(),
+            found: OnceCell::new(),
         }
     }
+    fn found(&self) -> &(Vec<Part>, Vec<Trail>) {
+        self.found.get_or_init(|| parts(self.g, self.min, self.max))
+    }
     fn parts(&self) -> &[Part] {
-        self.parts.get_or_init(|| parts(self.g, self.min, self.max))
+        &self.found().0
+    }
+    /// Hands the blocks of all trails to sealed caverns between two corners, which must lie
+    /// within the box, to `push`. The lowest layer of the world stays as it is.
+    pub fn trails(&self, mut min: [i32; 3], max: [i32; 3], mut push: impl FnMut([i32; 3], u16)) {
+        min[1] = min[1].max(self.g.settings.min_y + 1);
+        for trail in self.found().1.iter().filter(|t| t.touches(min, max)) {
+            trail.blocks(min, max, |p| push(p, trail.block));
+        }
     }
     /// Whether any part may open a place in a column.
     pub fn reaches(&self, at: [i32; 2]) -> bool {
         self.parts().iter().any(|part| part.is_near(at))
     }
+    /// Whether any part belongs to a sealed cavern.
+    pub fn has_sealed(&self) -> bool {
+        let sealed = |part: &Part| matches!(part.kind, Kind::Room { sealed: true, .. });
+        self.parts().iter().any(sealed)
+    }
     /// Finds what is open in a column.
     pub fn open(&self, at: [i32; 2], column: &mut Column) {
+        column.sealed = self.parts().iter().filter_map(|p| p.sealed(at)).collect();
         column.openings = openings(self.g, self.parts(), at, column);
     }
     pub fn open_all(&self, columns: &mut [([i32; 2], Column)]) {
@@ -762,19 +890,23 @@ impl<'a> Nearby<'a> {
 
 /// What parts open in a column, each from its lowest to its highest place.
 fn openings(g: &Generator, parts: &[Part], at: [i32; 2], column: &Column) -> Vec<[i32; 2]> {
-    let opening = |part: &Part| kept(g, part.opening(g, at, column)?, column);
-    parts.iter().filter_map(opening).collect()
+    let open = |part: &Part| {
+        let [low, high] = kept(g, part.opening(g, at, column)?, column)?;
+        // Ways keep away from sealed caverns. Should one come near, it ends there.
+        let meets = |[from, to]: &[i32; 2]| *from <= high && *to >= low;
+        let free = part.sealed(at).is_some() || !column.sealed.iter().any(meets);
+        free.then_some([low, high])
+    };
+    parts.iter().filter_map(open).collect()
 }
 
-/// The parts of caves that can open a place between two corners.
-fn parts(g: &Generator, min: [i32; 3], max: [i32; 3]) -> Vec<Part> {
-    let mut parts = vec![];
-    let Some(plan) = Plan::new(g) else {
-        return parts;
+/// The parts of caves that can open a place between two corners, and the trails that reach
+/// between them.
+fn parts(g: &Generator, min: [i32; 3], max: [i32; 3]) -> (Vec<Part>, Vec<Trail>) {
+    let (mut parts, mut trails) = (vec![], vec![]);
+    let Some(plan) = Plan::new(g).filter(|plan| plan.levels() > 0) else {
+        return (parts, trails);
     };
-    if plan.levels() == 0 {
-        return parts;
-    }
     let sites = plan.sites(min, max);
     for (z, row) in sites.iter().enumerate() {
         for (x, site) in row.iter().enumerate() {
@@ -788,11 +920,12 @@ fn parts(g: &Generator, min: [i32; 3], max: [i32; 3]) -> Vec<Part> {
                 next,
                 max[1],
                 |part| part.touches(min, max),
-                &mut parts,
+                (&mut parts, &mut trails),
             );
         }
     }
-    parts
+    trails.retain(|trail| trail.touches(min, max));
+    (parts, trails)
 }
 
 /// The rooms whose middle lies within a horizontal area.
@@ -826,6 +959,7 @@ pub fn rooms_in(g: &Generator, min: [i32; 2], max: [i32; 2]) -> Vec<Room> {
                 height: room.height.ceil() as i32,
                 group: Plan::group(site.key),
                 entrance: entrance.map(|entrance| entrance.ground),
+                sealed: room.sealed,
             });
         }
     }

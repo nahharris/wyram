@@ -74,10 +74,12 @@ fn sampled_column(_: &Generator, height: i32, land: i32) -> Column {
         island: None,
         skies: None,
         openings: vec![],
+        sealed: vec![],
+        trail: vec![],
     }
 }
 
-/// Nearby::open writes only the openings. The height decision never reads them.
+/// Nearby::open writes only the openings and the sealed heights. The height decision never reads them.
 fn no_openings<'a>(_: &Nearby<'a>, _: [i32; 2], _: &mut Column)
 where
     'a: 'a,
@@ -447,6 +449,8 @@ fn any_column(g: &Generator) -> Column {
         island,
         skies,
         openings: vec![opening(), opening()],
+        sealed: vec![],
+        trail: vec![],
     }
 }
 
@@ -702,6 +706,8 @@ fn whole_ground(height: i32) -> Column {
         island: None,
         skies: None,
         openings: vec![],
+        sealed: vec![],
+        trail: vec![],
     }
 }
 
@@ -1064,6 +1070,8 @@ fn a_feature_stays_within_its_reach() {
         island: kani::any::<bool>().then(|| (any_height(), any_height())),
         skies: kani::any(),
         openings: vec![],
+        sealed: vec![],
+        trail: vec![],
     };
     if !instance.touches(min, max) {
         kani::cover!(true, "a place beyond its reach");

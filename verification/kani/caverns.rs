@@ -50,6 +50,8 @@ fn any_column(g: &Generator) -> Column {
         island: None,
         skies: None,
         openings: vec![],
+        sealed: vec![],
+        trail: vec![],
     }
 }
 
@@ -64,6 +66,7 @@ fn some_part() -> Part {
             base: 0.0,
             radius: 0.0,
             height: 0.0,
+            sealed: false,
         },
         low: [0; 3],
         high: [0; 3],
@@ -160,6 +163,7 @@ fn check_room(axis: usize) {
         // `Rooms::valid` allows no wider ones.
         radius: real(0.0, f64::from(widest_room(spacing))),
         height: 6.0,
+        sealed: kani::any(),
     });
     let ring = f64::from(spacing) * RING;
     assert!(is_close(&part, [middle; 2], ring), "a room reaches too far");
@@ -277,6 +281,7 @@ where
         base: between(-4096, 4096),
         radius: real(8.0, 60.0),
         height: real(6.0, 88.0),
+        sealed: kani::any(),
     })
 }
 
@@ -401,6 +406,7 @@ fn a_site_joins_only_cells_of_its_group() {
         passages: real(0.0, 1.0),
         ramps: real(0.0, 1.0),
         entrances: real(0.0, 1.0),
+        sealed: None,
     };
     let plan = Plan {
         g: &g,
@@ -430,7 +436,7 @@ fn a_site_joins_only_cells_of_its_group() {
         kani::any::<bool>().then_some(&z),
     ];
     // Nothing is kept, as `checked_part` has seen it.
-    plan.add(&own, next, kani::any(), |_| false, &mut vec![]);
+    plan.add(&own, next, kani::any(), |_| false, (&mut vec![], &mut vec![]));
     std::mem::forget(g);
 }
 

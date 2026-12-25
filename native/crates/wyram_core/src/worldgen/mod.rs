@@ -16,6 +16,7 @@ mod runs;
 mod settings;
 mod structures;
 mod terrain;
+mod trails;
 mod waterfalls;
 use crate::{BYTE_COUNT, CHUNK_SIDE, SINGLE_BYTE_COUNT};
 use caverns::Nearby;
@@ -26,8 +27,8 @@ pub use layers::{Ground, Layers, solid_below};
 pub use realms::Realms;
 pub use runs::{Run, Runs, change, cover, thicken};
 pub use settings::{
-    Biome, Carver, Caverns, Cover, Feature, Field, Islands, Realm, Rooms, Settings, Structure,
-    StructurePart, Terrain,
+    Biome, Carver, Caverns, Cover, Feature, Field, Islands, Realm, Rooms, Sealed, Settings,
+    Structure, StructurePart, Terrain,
 };
 /// The climate of elevation counts from this depth below the sea, over this many blocks. It
 /// is the same in worlds of every height, so each biome keeps its place.
@@ -36,7 +37,7 @@ const ELEVATION_SPAN: f64 = 512.0;
 fn elevation(above_sea: f64) -> f64 {
     ((above_sea + SEA_DEPTH) / ELEVATION_SPAN).clamp(0.0, 1.0)
 }
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Column {
     pub height: i32,
     /// A cliff between mesa ledges, where rock reaches the surface.
@@ -55,6 +56,11 @@ pub struct Column {
     /// What rooms, passages and ramps open below the ground, each from its lowest to its
     /// highest place. `Generator::column` leaves it empty, see `Nearby::open`.
     pub openings: Vec<[i32; 2]>,
+    /// The heights of sealed caverns with the rock around them. Nothing else opens them.
+    pub sealed: Vec<[i32; 2]>,
+    /// Heights where a trail to a sealed cavern replaces the rock of the underworld, and the
+    /// block that does. `Nearby::trails` finds it.
+    pub trail: Vec<(i32, u16)>,
 }
 impl Column {
     fn has(&self, biome: usize) -> bool {
@@ -74,6 +80,19 @@ impl Column {
         const THICK: i32 = 3;
         let mut openings = self.openings.iter();
         openings.any(|[low, _]| (low - THICK..*low).contains(&y))
+    }
+    /// Whether a height belongs to a sealed cavern or the rock around it.
+    fn is_sealed(&self, y: i32) -> bool {
+        let mut sealed = self.sealed.iter();
+        sealed.any(|[low, high]| (*low..=*high).contains(&y))
+    }
+    fn trail_at(&self, y: i32) -> Option<u16> {
+        let mut trail = self.trail.iter();
+        trail.find(|(at, _)| *at == y).map(|(_, block)| *block)
+    }
+    /// Whether carvers must leave a height alone.
+    fn is_kept(&self, y: i32) -> bool {
+        self.is_floor(y) || self.is_sealed(y)
     }
     /// The top of the ground, below what is open to the sky.
     fn open_top(&self) -> i32 {
@@ -204,6 +223,8 @@ impl Generator {
             island,
             skies: island.map(|_| self.pick(Realm::Skies, own(Realm::Skies), p).0),
             openings: vec![],
+            sealed: vec![],
+            trail: vec![],
         }
     }
     /// The ground at a place, before anything opens it.
@@ -386,7 +407,7 @@ impl Generator {
     }
     /// Whether a place in the ground or an island is open, if the top there is `top`.
     fn opened(&self, p: [i32; 3], top: i32, column: &Column) -> bool {
-        column.opening(p[1]).is_some() || (!column.is_floor(p[1]) && self.carved(p, top))
+        column.opening(p[1]).is_some() || (!column.is_kept(p[1]) && self.carved(p, top))
     }
     fn base(&self, p: [i32; 3], column: &Column) -> u16 {
         match self.layer(p[1], column) {
@@ -401,6 +422,10 @@ impl Generator {
         let Some((_, deep)) = column.underworld.filter(|(roof, _)| p[1] <= *roof) else {
             return rock;
         };
+        // First of all, so that the last crystal of a trail shows the cavern behind it.
+        if let Some(crystal) = column.trail_at(p[1]) {
+            return crystal;
+        }
         let covers = |c: &&Cover| {
             let way = if c.ceiling { -1 } else { 1 };
             let open = |step| self.opened([p[0], p[1] + way * step, p[2]], column.height, column);
@@ -414,6 +439,11 @@ impl Generator {
     fn cover_depth(&self) -> i32 {
         let covers = self.settings.biomes.iter().flat_map(|b| &b.cover);
         covers.map(|c| c.depth).max().unwrap_or(0)
+    }
+    fn has_trails(&self) -> bool {
+        let rooms = self.settings.biomes.iter().filter_map(|b| b.rooms.as_ref());
+        let mut sealed = rooms.filter_map(|r| r.sealed.as_ref());
+        sealed.any(|s| s.trail > 0)
     }
     /// The block before carving, and the top of the ground or island it belongs to.
     fn layer(&self, y: i32, column: &Column) -> Option<(u16, Option<i32>)> {
@@ -464,6 +494,7 @@ impl Generator {
         let nearby = Nearby::new(self, p, p);
         let mut column = self.column(p[0], p[2]);
         nearby.open([p[0], p[2]], &mut column);
+        nearby.trails(p, p, |_, block| column.trail.push((p[1], block)));
         let id = self.base(p, &column);
         if p[1] < self.bounds().0 || p[1] > self.bounds().1 || !features::may_grow(id, p, &column) {
             return id;
@@ -531,6 +562,10 @@ impl Generator {
         // Nothing opens the air above the ground.
         if columns.iter().any(|(_, c)| c.height >= min[1]) {
             nearby.open_all(&mut columns);
+            nearby.trails(min, max, |[x, y, z], block| {
+                let index = (z - min[2]) as usize * CHUNK_SIDE + (x - min[0]) as usize;
+                columns[index].1.trail.push((y, block));
+            });
         }
         Area {
             columns: columns.into_iter().map(|(_, column)| column).collect(),
