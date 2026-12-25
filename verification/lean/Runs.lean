@@ -562,7 +562,9 @@ def unpack (record : Record) : Span := fun i => .grid (signed (record i))
 
 theorem signed_word (n : Int) (lo : -32768 ≤ n) (hi : n < 32768) :
     signed ⟨(n % 65536).toNat, by omega⟩ = n := by
-  unfold signed
+  -- Expose the value of the bounded word to integer arithmetic.
+  change (if (n % 65536).toNat < 32768 then ((n % 65536).toNat : Int)
+          else ((n % 65536).toNat : Int) - 65536) = n
   split <;> omega
 
 -- Allow ANY proposal, even one that wraps, loses precision, drops a
