@@ -24,6 +24,10 @@ def timestamp(value):
         return int(datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp())
 
 
+def elapsed(start, end):
+    return end - start if start is not None else None
+
+
 def duration(seconds):
     if seconds is None or seconds < 0:
         return "?"
@@ -71,7 +75,7 @@ def phases(job):
             continue
         if not windows(job) and job["name"] != "verification" and "cache" not in name.lower():
             continue
-        start, end = timestamp(step["started_at"]), timestamp(step["completed_at"])
+        start, end = timestamp(step.get("started_at")), timestamp(step.get("completed_at"))
         if start and end:
             yield f"{label(name.split('@')[0])} {duration(end - start)}"
 
@@ -80,7 +84,7 @@ def first_failure(jobs):
     for job in jobs:
         if job["conclusion"] in ("failure", "timed_out", "startup_failure"):
             failed = [(timestamp(s["completed_at"]), s["name"]) for s in job["steps"]
-                      if s["conclusion"] == "failure" and s["completed_at"]]
+                      if s["conclusion"] == "failure" and s.get("completed_at")]
             if failed or job["end"]:
                 time, step = min(failed, default=(job["end"], "job end"))
                 yield time, job["name"], step
@@ -180,9 +184,10 @@ def windows_evidence(jobs):
     show_actions(rows)
 
 
-def log_evidence(path):
+def log_evidence(path, jobs):
     """Read the attempt's job logs in memory. Never unpack or execute log content."""
     raw = api(path + "/logs", "--allow-escape-sequences")
+    job_names = {j["name"].replace("/", "_") for j in jobs}
     harnesses, exunit, rust, rows = [], [], [], []
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
         if sum(f.file_size for f in archive.infolist()) > 64 * 1024 * 1024:
@@ -190,7 +195,7 @@ def log_evidence(path):
             return
         for file in archive.infolist():
             job = re.fullmatch(r"\d+_([^/]+)\.txt", file.filename)
-            if not job:  # Skip duplicate per-step logs.
+            if not job or job[1] not in job_names:  # Skip per-step and carried-over logs.
                 continue
             text = log_text(archive.read(file))
             name = label(job[1].replace(" _ ", " / "))
@@ -226,56 +231,75 @@ def log_evidence(path):
     print("\n</details>\n")
 
 
-def report(run, jobs, created, case, groups):
+def attempt_jobs(run, jobs):
+    retry = run["run_attempt"] > 1
+    start = timestamp(run.get("run_started_at")) if retry else None
+    for job in jobs:
+        if job["run_attempt"] != run["run_attempt"]:
+            continue
+        job["start"] = timestamp(job.get("started_at"))
+        job["end"] = timestamp(job.get("completed_at"))
+        if retry:
+            # GitHub copies earlier results with fresh IDs, attempt numbers and
+            # creation times. Only execution timestamps identify rerun work.
+            times = [t for t in (job["start"], job["end"]) if t is not None]
+            if start is None or not times or min(times) < start:
+                continue
+        yield job
+
+
+def report(run, jobs, created, case, groups, expected):
     attempt = run["run_attempt"]
-    start = created if attempt == 1 else timestamp(run["run_started_at"])
+    start = created if attempt == 1 else timestamp(run.get("run_started_at"))
     status = run["conclusion"] or run["status"]
     print(f"## [{run['name']} #{run['run_number']}.{attempt}]({run['html_url']}/attempts/{attempt}) "
           f"{run['head_sha'][:12]} ({case}, {status})\n")
-    for job in jobs:
-        job["start"] = timestamp(job["started_at"])
-        job["end"] = timestamp(job["completed_at"])
+    if attempt > 1 and start is None:
+        print("Retry start unavailable. Cannot attribute work to this attempt.\n")
     active = [j for j in jobs if j["runner_id"] and j["start"] and j["end"]]
     for job in active:
         job["seconds"] = job["end"] - job["start"]
     minutes = active_time(active) / 60
     # Count the reporter's cost after it finishes, but never let it set feedback time.
     work = [j for j in active if j["name"] != "measurement"]
-    runners = ", ".join(sorted({tag for j in work for tag in j["labels"]}))
-    print(f"{run['event']} on {label(runners or 'unknown runners')}.\n")
+    checks = [j for j in jobs if j["name"] != "measurement"]
+    tags = {tag for j in checks if j["runner_id"] for tag in j["labels"]}
+    runners = ", ".join(sorted(tags)) or "unknown runners"
+    print(f"{run['event']} on {label(runners)}.\n")
     missing = [f"{label(j['name'])} ({j['conclusion'] or j['status']})" for j in jobs if j not in active]
     if missing:
         print("Outside measured runner time " + ", ".join(missing) + ".\n")
-    failure = min(first_failure(j for j in jobs if j["name"] != "measurement"), default=None)
+    failure = min(first_failure(checks), default=None)
+    feedback = elapsed(start, failure[0]) if failure else None
     if failure:
         time, name, step = failure
-        print(f"First failure **{duration(time - created)}** from creation, "
-              f"{duration(time - start)} into attempt, "
+        print(f"First failure **{duration(elapsed(created, time))}** from creation, "
+              f"{duration(feedback)} into attempt, "
               f"{label(name)} / {label(step)}.\n")
     elif status == "failure":
         print("First failure time unavailable.\n")
     gates = {"windows", "verification"} if run["name"] == "CI" else {"verification"}
-    absent = gates.difference(j["name"] for j in work)
     kind = "initial" if attempt == 1 else "retry"
-    if absent or any(j["name"] != "measurement" and j not in active for j in jobs):
+    partial = not (expected | gates).issubset(j["name"] for j in work)
+    if partial:
         kind += " (partial)"
+        print("Partial attempt. Timings cover only the observed work.\n")
     group = groups[case, run["name"], run["event"], runners, kind, status]
     if not work:
-        print(f"No completed checks with runner timings ({minutes:.1f} measured runner-min).\n")
-        group.append((None, None, None, None, minutes if active else None))
+        cost = f" ({minutes:.1f} measured runner-min)" if active else ""
+        print(f"No completed checks with runner timings{cost}.\n")
+        group.append((None, None, feedback, None, minutes if active else None))
         return
-    if absent:
-        print("Observed span only. No timing for " + ", ".join(sorted(absent)) + " in this attempt.\n")
-    results = work if absent else [j for j in work if j["name"] in gates]
+    results = work if partial else [j for j in work if j["name"] in gates]
     last = max(results, key=lambda j: j["end"])
     first = min(j["start"] for j in work)
     longest = max((chain(j, work, "seconds") for j in results), key=active_time)
     slowest = max((j["seconds"] for j in work if re.search(r"\(kani-\d+\)", j["name"])),
                   default=None)
-    group.append((last["end"] - start, last["end"] - first,
-                  failure[0] - start if failure else None, slowest, minutes))
-    print(f"From creation **{duration(last['end'] - created)}**, "
-          f"from attempt **{duration(last['end'] - start)}**, "
+    span = elapsed(start, last["end"])
+    group.append((span, last["end"] - first, feedback, slowest, minutes))
+    print(f"From creation **{duration(elapsed(created, last['end']))}**, "
+          f"from attempt **{duration(span)}**, "
           f"from first job **{duration(last['end'] - first)}**, "
           f"**{minutes:.1f} runner-min**.\n")
     print(f"Finished last {describe(chain(last, work, 'end'))}. "
@@ -285,11 +309,13 @@ def report(run, jobs, created, case, groups):
     print("|---|---|---:|---:|---:|---:|---|")
     for job in active:
         ready = max((j["end"] for j in inputs(job, work)), default=start)
-        queued = timestamp(job["created_at"])
-        gap = max(0, queued - ready) if queued else job["start"] - ready
-        queue = job["start"] - max(ready, queued) if queued else None
+        queued = timestamp(job.get("created_at"))
+        gap = queue = None
+        if ready is not None:
+            gap = max(0, queued - ready) if queued else job["start"] - ready
+            queue = job["start"] - max(ready, queued) if queued else None
         print(f"| [{label(job['name'])}]({job['html_url']}) | {job['conclusion']} "
-              f"| {duration(ready - start)} | {duration(gap)} | {duration(queue)} "
+              f"| {duration(elapsed(start, ready))} | {duration(gap)} | {duration(queue)} "
               f"| {duration(job['seconds'])} | {', '.join(phases(job))} |")
     print()
 
@@ -330,20 +356,28 @@ def main():
         run = json.loads(api(run_id))
         if run["name"] not in ("CI", "Proofs"):
             parser.error(f"run {run_id} is outside Wyram CI and Proofs")
-        first = run["run_attempt"] if args.windows_logs else 1
-        for number in range(first, run["run_attempt"] + 1):
+        # Even a latest-only report needs the original check names to spot
+        # a partial retry when both gates ran but some parts were omitted.
+        last = run["run_attempt"]
+        numbers = [1, last] if args.windows_logs and last > 1 else range(1, last + 1)
+        expected = set()
+        for number in numbers:
             path = f"{run_id}/attempts/{number}"
-            attempt = run if number == run["run_attempt"] else json.loads(api(path))
             pages = json.loads(api(path + "/jobs?per_page=100", "--paginate", "--slurp"))
-            jobs = [j for page in pages for j in page["jobs"] if j["run_attempt"] == number]
-            report(attempt, jobs, timestamp(run["created_at"]), case, groups)
+            listed = [j for page in pages for j in page["jobs"]]
+            expected.update(j["name"] for j in listed if j["name"] != "measurement")
+            if args.windows_logs and number != last:
+                continue
+            attempt = run if number == last else json.loads(api(path))
+            jobs = list(attempt_jobs(attempt, listed))
+            report(attempt, jobs, timestamp(run.get("created_at")), case, groups, expected)
             if args.windows_logs:
                 windows_evidence(jobs)
             elif args.logs and attempt["status"] != "completed":
                 print("Attempt still in progress. Skipping attempt logs.\n")
-            elif args.logs:
+            elif args.logs and jobs:
                 try:
-                    log_evidence(path)
+                    log_evidence(path, jobs)
                 except (subprocess.CalledProcessError, zipfile.BadZipFile):
                     print("Attempt logs unavailable. Cache, test and harness evidence unknown.\n")
     if sum(map(len, groups.values())) > 1:
