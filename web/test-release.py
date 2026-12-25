@@ -11,6 +11,10 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+WEB = Path(__file__).parent
+CHECK = WEB / "check-archive.py"
+SESSION = WEB / "engine/test/session.mjs"
+
 
 def check_page(page, url, revision):
     bad_assets = []
@@ -57,6 +61,14 @@ def check_page(page, url, revision):
     assert not bad_assets, bad_assets
 
 
+def check_session(page, url):
+    """Play through the shipped engine worker alone: a world, an edit and a walk."""
+    page.goto(url)
+    page.wait_for_function("crossOriginIsolated")
+    check = SESSION.read_text(encoding="utf-8").partition("export ")[2]
+    print("Engine session:", page.evaluate(f"({check})()"))
+
+
 def open_game(url, revision):
     with sync_playwright() as playwright:
         # Exercise WebGPU on GPU-less Ubuntu runners using SwiftShader.
@@ -69,8 +81,12 @@ def open_game(url, revision):
                 "--use-angle=vulkan",
             ]
         )
-        page = browser.new_page(viewport={"width": 960, "height": 600})
+        context = browser.new_context(viewport={"width": 960, "height": 600})
+        page = context.new_page()
         check_page(page, url, revision)
+        # Leaving the page ends its world, so the next engine has the machine to itself.
+        page.close()
+        check_session(context.new_page(), url)
         browser.close()
 
 
@@ -78,6 +94,7 @@ def check_release(revision):
     release = Path("web/release")
     archive = f"wyram-web-{revision}.tar.gz"
     subprocess.run(["sha256sum", "--check", f"{archive}.sha256"], cwd=release, check=True)
+    subprocess.run([sys.executable, CHECK, release / archive, revision], check=True)
 
     with tempfile.TemporaryDirectory() as root:
         with tarfile.open(release / archive) as bundle:
