@@ -73,7 +73,7 @@ defmodule Wyram.Engine.Evidence do
         save = Enum.find(Enum.reverse(edits), &(&1.kind == :save))
         native = tail("WYRAM_CLIENT_EVENTS")
         stages = Enum.filter(native.rows, &(&1["chunk"] == chunk and &1["revision"] == rev))
-        present = Enum.find(stages, &(&1["kind"] == "present"))
+        present = Enum.find(stages, &(&1["kind"] in ["present", "present_empty"]))
 
         %{
           ok: true,
@@ -87,6 +87,7 @@ defmodule Wyram.Engine.Evidence do
           lost: history.lost,
           persistence: if(save, do: save.outcome, else: :unavailable),
           presentation: if(present, do: present["frame_id"], else: :unavailable),
+          presentation_kind: if(present, do: present["kind"], else: :unavailable),
           capture: Map.delete(native, :rows)
         }
 

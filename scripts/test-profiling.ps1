@@ -66,11 +66,12 @@ try {
   Save-Result sweep $sweep
   $denied=Get-Reply @{op='player_edit';x=123456;y=4;z=90;block=0}
   Save-Result rejected (Get-Reply @{op='edit';event=$denied.event})
-  $floor=Get-Reply @{op='set_block';x=0;y=997;z=3;block='wyram:stone'}
-  $move=Get-Reply @{op='teleport';x=0.5;y=1000.0;z=3.5;yaw=0;pitch=0}
+  # Keep the floor one chunk below the edited block so removing it empties its mesh.
+  $floor=Get-Reply @{op='set_block';x=0;y=991;z=3;block='wyram:stone'}
+  $move=Get-Reply @{op='teleport';x=0.5;y=994.0;z=3.5;yaw=0;pitch=0}
   if (!$floor.ok -or !$move.ok) { throw 'Could not prepare the view' }
   Start-Sleep -Seconds 2
-  $edit=Get-Reply @{op='player_edit';x=0;y=999;z=0;block='wyram:stone'}
+  $edit=Get-Reply @{op='player_edit';x=0;y=993;z=0;block='wyram:stone'}
   if (!$edit.ok) { throw "Player edit refused $($edit.error)" }
   $deadline=[DateTime]::UtcNow.AddSeconds(12)
   do {
@@ -88,6 +89,17 @@ try {
   if (!$seam.ok -or $sweep.outcome -ne 'blocked' -or $sweep.contacts[0].revision -ne $seam.revision) {throw 'Missing collision evidence'}
   if ($denied.error -ne 'out_of_reach' -or $receipt.persistence -ne 'saved' -or !$frame.ok -or !$packets.events.Count) {throw 'Missing edit, frame or input evidence'}
   if ($frame.frame.frame_id -ne $receipt.presentation -or $frame.gpu.frame_id -ne $receipt.presentation) { throw 'Wrong frame attribution' }
+  $remove=Get-Reply @{op='player_edit';x=0;y=993;z=0;block=0}
+  if (!$remove.ok) { throw "Player removal refused $($remove.error)" }
+  $deadline=[DateTime]::UtcNow.AddSeconds(12)
+  do {
+    Start-Sleep -Milliseconds 200
+    $empty=Get-Reply @{op='edit';event=$remove.event}
+  } until ($empty.presentation_kind -eq 'present_empty' -or [DateTime]::UtcNow -gt $deadline)
+  Save-Result removal $empty
+  if ($receipt.presentation_kind -ne 'present' -or $empty.presentation_kind -ne 'present_empty' -or
+      $empty.presentation -le $receipt.presentation -or $empty.revision -le $receipt.revision) { throw 'Missing or obsolete mesh removal' }
+  Write-Host "Last block removed on frame $($empty.presentation)."
   if (!$stacks.engine.known.recovered -or !$stacks.native.samples) {throw 'Missing CPU stack evidence'}
   [xml]$graph = Get-Content -LiteralPath $stacks.files.flame_graph -Raw
   # Optimized builds can inline chunk_mesh::layers into MeshJob::build.

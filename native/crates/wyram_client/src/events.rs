@@ -122,22 +122,43 @@ pub fn mesh(kind: &str, chunk: [i32; 3], revision: u64, generation: u64, frame: 
 // after upload and before the draw. Recheck the generation on presentation.
 #[derive(Default)]
 pub struct Receipts {
-    uploaded: std::collections::HashMap<[i32; 3], (u64, u64, bool)>,
+    uploaded: std::collections::HashMap<[i32; 3], Upload>,
+}
+
+struct Upload {
+    revision: u64,
+    generation: u64,
+    empty: bool,
+    seen: bool,
 }
 
 impl Receipts {
     pub fn upload(&mut self, key: [i32; 3], revision: u64, generation: u64, bytes: usize) {
-        if bytes == 0 || revision == 0 {
+        if revision == 0 {
             self.forget(key);
-            mesh("empty", key, revision, generation, None);
             return;
         }
-        let presented = self
+        let seen = self
             .uploaded
             .get(&key)
-            .is_some_and(|(prior, _, seen)| *prior == revision && *seen);
-        self.uploaded.insert(key, (revision, generation, presented));
-        mesh("upload", key, revision, generation, None);
+            .is_some_and(|prior| prior.revision == revision && prior.seen);
+        let empty = bytes == 0;
+        self.uploaded.insert(
+            key,
+            Upload {
+                revision,
+                generation,
+                empty,
+                seen,
+            },
+        );
+        mesh(
+            if empty { "empty" } else { "upload" },
+            key,
+            revision,
+            generation,
+            None,
+        );
     }
 
     pub fn forget(&mut self, key: [i32; 3]) {
@@ -148,12 +169,30 @@ impl Receipts {
         &mut self,
         world: &crate::world::VoxelWorld,
         frame: u64,
-        drawn: impl Fn(&[i32; 3]) -> bool,
+        view: &crate::frustum::Frustum,
+        has_geometry: impl Fn(&[i32; 3]) -> bool,
     ) {
-        for (&key, &mut (revision, generation, ref mut seen)) in &mut self.uploaded {
-            if !*seen && frame > 0 && world.mesh_is_current(key, generation) && drawn(&key) {
-                mesh("present", key, revision, generation, Some(frame));
-                *seen = true;
+        for (&key, upload) in &mut self.uploaded {
+            // The transparent pass submits its entire buffer, including off-screen
+            // chunks. A removal becomes observable when the old mesh is gone.
+            if !upload.seen
+                && frame > 0
+                && world.mesh_is_current(key, upload.generation)
+                && view.intersects_chunk(key)
+                && has_geometry(&key) != upload.empty
+            {
+                mesh(
+                    if upload.empty {
+                        "present_empty"
+                    } else {
+                        "present"
+                    },
+                    key,
+                    upload.revision,
+                    upload.generation,
+                    Some(frame),
+                );
+                upload.seen = true;
             }
         }
     }
@@ -164,6 +203,37 @@ mod tests {
     use super::*;
     use crate::world::VoxelWorld;
 
+    fn view(direction: glam::Vec3) -> crate::frustum::Frustum {
+        use glam::{Mat4, Vec3};
+        crate::frustum::Frustum::new(
+            Mat4::perspective_infinite_reverse_rh(1.0, 1.0, 0.05)
+                * Mat4::look_to_rh(Vec3::new(0.0, 8.0, 8.0), direction, Vec3::Y),
+        )
+    }
+
+    #[test]
+    fn offscreen_blended_geometry_and_empty_replacements_wait_for_the_view() {
+        let mut receipts = Receipts::default();
+        let mut world = VoxelWorld::default();
+        let key = [2, 0, 0];
+        let toward = view(glam::Vec3::X);
+        let away = view(glam::Vec3::NEG_X);
+        assert!(world.receive_packed(key, 1, vec![1, 0]));
+        receipts.upload(key, 1, world.mesh_stamp(key).unwrap().1, 16);
+        // The shared transparent buffer includes this mixed chunk in both frames.
+        receipts.present(&world, 1, &away, |_| true);
+        assert!(!receipts.uploaded[&key].seen);
+        receipts.present(&world, 2, &toward, |_| true);
+        assert!(receipts.uploaded[&key].seen);
+        assert!(world.receive_packed(key, 2, vec![0, 0]));
+        receipts.upload(key, 2, world.mesh_stamp(key).unwrap().1, 0);
+        receipts.present(&world, 3, &away, |_| false);
+        receipts.present(&world, 4, &toward, |_| true);
+        assert!(!receipts.uploaded[&key].seen);
+        receipts.present(&world, 5, &toward, |_| false);
+        assert!(receipts.uploaded[&key].seen);
+    }
+
     #[test]
     fn old_geometry_cannot_acknowledge_a_replacement() {
         let mut receipts = Receipts::default();
@@ -173,14 +243,14 @@ mod tests {
         let (_, old) = world.mesh_stamp(key).unwrap();
         receipts.upload(key, 1, old, 16);
         assert!(world.receive_packed(key, 2, vec![2, 0]));
-        receipts.present(&world, 4, |_| true);
-        assert!(!receipts.uploaded[&key].2);
+        receipts.present(&world, 4, &view(glam::Vec3::X), |_| true);
+        assert!(!receipts.uploaded[&key].seen);
         let (_, new) = world.mesh_stamp(key).unwrap();
         receipts.upload(key, 2, new, 16);
-        receipts.present(&world, 5, |_| false);
-        assert!(!receipts.uploaded[&key].2);
-        receipts.present(&world, 6, |_| true);
-        assert!(receipts.uploaded[&key].2);
+        receipts.present(&world, 5, &view(glam::Vec3::X), |_| false);
+        assert!(!receipts.uploaded[&key].seen);
+        receipts.present(&world, 6, &view(glam::Vec3::X), |_| true);
+        assert!(receipts.uploaded[&key].seen);
         receipts.forget(key);
         assert!(receipts.uploaded.is_empty());
     }

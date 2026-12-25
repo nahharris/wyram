@@ -9,7 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 #[derive(Default, Serialize)]
 pub struct FrameSample {
     #[serde(skip)]
-    pub opaque_chunks: Vec<[i32; 3]>,
+    pub view: Option<crate::frustum::Frustum>,
     pub frame_id: u64,
     #[serde(flatten)]
     pub report: Option<crate::gpu::ledger::FrameReport>,

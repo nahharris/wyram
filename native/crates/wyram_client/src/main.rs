@@ -929,10 +929,6 @@ impl Graphics {
                     frustum.intersects_chunk(**key)
                 })
                 .map(|(key, mesh)| {
-                    #[cfg(diagnostics)]
-                    if events::enabled() {
-                        self.sample.opaque_chunks.push(*key);
-                    }
                     let low = key.map(|chunk| chunk as f32 * 16.0);
                     let high = low.map(|v| v + 16.0);
                     (frustum::distance_squared(position, low, high), mesh)
@@ -996,6 +992,7 @@ impl Graphics {
             #[cfg(diagnostics)]
             {
                 self.sample.presented = true;
+                self.sample.view = Some(frustum);
             }
         }
         #[cfg(diagnostics)]
@@ -1526,11 +1523,11 @@ impl Game {
         }
         if drawn.presented {
             self.replica.presented();
-            if events::enabled() {
+            if let Some(view) = drawn.view.take().filter(|_| events::enabled()) {
                 self.meshing
                     .receipts
-                    .present(&self.world, drawn.frame_id, |key| {
-                        drawn.opaque_chunks.contains(key) || graphics.blended.draws(key)
+                    .present(&self.world, drawn.frame_id, &view, |key| {
+                        graphics.meshes.contains_key(key) || graphics.blended.draws(key)
                     });
             }
         }
