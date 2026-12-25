@@ -35,7 +35,13 @@ defmodule Wyram.Engine.DistantTerrain do
   @type key :: {cell :: pos_integer(), integer(), integer()}
   @type ring :: {cell :: pos_integer(), first :: number(), last :: number()}
 
-  def ring_count(value \\ System.get_env("WYRAM_DISTANT_RINGS")) do
+  if Mix.env() == :prod do
+    def ring_count, do: @default_rings
+  else
+    def ring_count, do: ring_count(System.get_env("WYRAM_DISTANT_RINGS"))
+  end
+
+  def ring_count(value) do
     case Integer.parse(value || "") do
       {count, ""} when count in 0..4 -> count
       _ -> @default_rings

@@ -17,7 +17,7 @@ defmodule Wyram.Engine.MixProject do
 
   # The playground is a development world, so releases leave it out.
   defp elixirc_paths(:prod), do: ["lib"]
-  defp elixirc_paths(_), do: ["lib", "playground"]
+  defp elixirc_paths(_), do: ["lib", "playground", "development"]
 
   def application do
     [mod: {Wyram.Engine.Application, []}, extra_applications: [:logger, :crypto]]

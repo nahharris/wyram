@@ -2,15 +2,24 @@ defmodule Wyram.Engine.Control do
   @moduledoc "Opt-in loopback JSON command socket for local automation."
   use GenServer
 
-  alias Wyram.Engine.{ClientPort, PluginManager, Sky, World}
+  alias Wyram.Engine.{ClientPort, PluginManager, Sky, Trace, World}
 
   @max_radius 3
+  @build Mix.env()
   @coordinate_limit 2_147_483_647
+
+  def attach(children, directory) do
+    case System.get_env("WYRAM_CONTROL_PORT") do
+      nil -> children
+      port -> children ++ [{__MODULE__, directory: directory, port: String.to_integer(port)}]
+    end
+  end
 
   def start_link(options), do: GenServer.start_link(__MODULE__, options)
 
   @impl true
   def init(options) do
+    Trace.open(Keyword.get(options, :capacity, 512))
     directory = Keyword.fetch!(options, :directory)
     port = Keyword.fetch!(options, :port)
 
@@ -19,6 +28,8 @@ defmodule Wyram.Engine.Control do
         :binary,
         packet: :line,
         packet_size: 16_384,
+        send_timeout: 5_000,
+        send_timeout_close: true,
         active: false,
         ip: {127, 0, 0, 1}
       ])
@@ -52,7 +63,8 @@ defmodule Wyram.Engine.Control do
             _ -> error("invalid_request")
           end
 
-        :gen_tcp.send(socket, Jason.encode!(response) <> "\n")
+        reply = response |> Jason.encode!() |> String.replace(token, "[redacted]")
+        :gen_tcp.send(socket, reply <> "\n")
         :gen_tcp.close(socket)
         accept_loop(listener, token)
 
@@ -66,10 +78,44 @@ defmodule Wyram.Engine.Control do
 
   defp handle_request(line, token) do
     case Jason.decode(line) do
-      {:ok, %{"token" => ^token} = request} -> dispatch(request)
+      {:ok, %{"token" => ^token} = request} -> execute(Map.delete(request, "token"))
       {:ok, _} -> error("unauthorized")
       _ -> error("invalid_request")
     end
+  end
+
+  # Actor names describe trusted local callers, not credentials. Keep only
+  # selected fields so neither tokens nor arbitrary input enter the history.
+  defp execute(%{"op" => op} = request) when op in ~w(teleport set_sky set_block) do
+    actor = Map.get(request, "actor", "local")
+
+    {label, result} =
+      if is_binary(actor) and byte_size(actor) in 1..64,
+        do: {actor, dispatch(request)},
+        else: {"invalid", error("invalid_actor")}
+
+    Map.put(result, :event, Trace.intervention(label, op, request, result))
+  end
+
+  defp execute(request), do: dispatch(request)
+
+  defp dispatch(%{"op" => "trace"} = request),
+    do: Trace.read(Map.get(request, "after", 0), request["kind"], request["cause"])
+
+  defp dispatch(%{"op" => "capture", "focus" => focus}), do: Trace.capture(focus)
+
+  defp dispatch(%{"op" => "session"}) do
+    connected = ClientPort.snapshot().connected
+    operations = ~w(session status inspect set_block set_sky trace capture)
+
+    %{
+      ok: true,
+      build: @build,
+      mode: if(connected, do: :interactive, else: :headless),
+      profile: System.get_env("WYRAM_DEV_PROFILE", "unknown"),
+      plugins: PluginManager.plugin_versions(),
+      operations: if(connected, do: ["teleport" | operations], else: operations)
+    }
   end
 
   defp dispatch(%{"op" => "status"}) do
