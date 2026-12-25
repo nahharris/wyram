@@ -8,7 +8,9 @@ defmodule Wyram.Biomes.Ocean do
   defbiome OpenSea, id: "open_sea" do
     %{
       realm: :ocean,
-      climate: %{elevation: 0.14, temperature: 0.44},
+      # Far from the climate of the kelp forest: deep and away from the coasts. So the sea is
+      # wide instead of a patchwork of both.
+      climate: %{elevation: 0.14, continentalness: 0.12, temperature: 0.44},
       surface: Blocks.Dirt,
       soil: Blocks.Dirt,
       rock: Blocks.Stone,
@@ -20,7 +22,7 @@ defmodule Wyram.Biomes.Ocean do
   defbiome KelpForest, id: "kelp_forest" do
     %{
       realm: :ocean,
-      climate: %{elevation: 0.36, temperature: 0.56},
+      climate: %{elevation: 0.48, continentalness: 0.66, temperature: 0.56},
       elevation_offset: 32,
       surface: Blocks.ShellSand,
       soil: Blocks.ShellSand,
