@@ -893,21 +893,29 @@ fn shares_reach_their_biomes(present: [bool; 4]) {
     std::mem::forget(g);
 }
 
-macro_rules! shares_reach_their_biomes {
-    ($name:ident, $underworld:expr) => {
-        #[kani::proof]
-        #[kani::unwind(10)]
-        #[kani::stub(Generator::land, known_land)]
-        #[kani::stub(Generator::weights, plain_weights)]
-        #[kani::stub(realms::Realms::air, known_shares)]
-        #[kani::stub(noise::sample, free_noise)]
-        fn $name() {
-            for (ocean, skies) in [(true, true), (true, false), (false, true), (false, false)] {
-                shares_reach_their_biomes([true, ocean, $underworld, skies]);
-            }
-            kani::cover!(true, "all worlds are done");
-        }
-    };
+fn shares_reach_their_biomes_in_every_world(underworld: bool) {
+    for (ocean, skies) in [(true, true), (true, false), (false, true), (false, false)] {
+        shares_reach_their_biomes([true, ocean, underworld, skies]);
+    }
+    kani::cover!(true, "all worlds are done");
 }
-shares_reach_their_biomes!(shares_reach_their_biomes_above_an_underworld, true);
-shares_reach_their_biomes!(shares_reach_their_biomes_without_an_underworld, false);
+
+#[kani::proof]
+#[kani::unwind(10)]
+#[kani::stub(Generator::land, known_land)]
+#[kani::stub(Generator::weights, plain_weights)]
+#[kani::stub(realms::Realms::air, known_shares)]
+#[kani::stub(noise::sample, free_noise)]
+fn shares_reach_their_biomes_above_an_underworld() {
+    shares_reach_their_biomes_in_every_world(true);
+}
+
+#[kani::proof]
+#[kani::unwind(10)]
+#[kani::stub(Generator::land, known_land)]
+#[kani::stub(Generator::weights, plain_weights)]
+#[kani::stub(realms::Realms::air, known_shares)]
+#[kani::stub(noise::sample, free_noise)]
+fn shares_reach_their_biomes_without_an_underworld() {
+    shares_reach_their_biomes_in_every_world(false);
+}
