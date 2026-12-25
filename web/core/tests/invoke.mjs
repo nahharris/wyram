@@ -1,8 +1,9 @@
-// The packaged engine sends one ETF call at a time over an Erlang packet-4 port.
+// An engine sends one ETF call at a time over an Erlang packet-4 port. The
+// module is the one web/build.sh packs, so no test runs an older copy.
 import { readFile } from "node:fs/promises";
-import init, { invoke } from "../../../dist/core/core.js";
+import init, { invoke } from "../../dist/core/core.js";
 
-await init({ module_or_path: await readFile(new URL("../../../dist/core/core_bg.wasm", import.meta.url)) });
+await init({ module_or_path: await readFile(new URL("../../dist/core/core_bg.wasm", import.meta.url)) });
 
 let pending = Buffer.alloc(0);
 for await (const bytes of process.stdin) {

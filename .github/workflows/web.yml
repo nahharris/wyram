@@ -20,6 +20,18 @@ jobs:
         with:
           version: '2026.9.17'
           install: true
+      # The engine's JavaScript tests and the world checks run in Node.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Install Chromium for the page and release tests
+        run: |
+          python3 -m venv "$RUNNER_TEMP/browser"
+          "$RUNNER_TEMP/browser/bin/python" -m pip install playwright==1.63.0
+          "$RUNNER_TEMP/browser/bin/python" -m playwright install --with-deps --only-shell chromium
+          echo "$RUNNER_TEMP/browser/bin" >>"$GITHUB_PATH"
+      - name: Check the browser sources
+        run: mise exec -- bash web/check.sh
       - name: Prepare the Popcorn build
         run: |
           command -v make
@@ -28,13 +40,14 @@ jobs:
           mise exec -- mix local.rebar --force
       - name: Build the static game
         run: mise exec -- bash web/build.sh
+      - name: Run desktop world checks on the built engine
+        working-directory: web/engine
+        env:
+          MIX_ENV: prod
+          MIX_BUILD_PATH: ${{ github.workspace }}/web/engine/_build/prod
+        run: mise exec -- mix run --no-start --no-compile ../core/tests/world.exs open-sea kelp skies
       - name: Open the archive under /wyram/ in Chromium
-        run: |
-          python3 -m venv "$RUNNER_TEMP/browser"
-          source "$RUNNER_TEMP/browser/bin/activate"
-          python -m pip install playwright==1.63.0
-          python -m playwright install --with-deps --only-shell chromium
-          python web/test-release.py "$GITHUB_SHA"
+        run: python web/test-release.py "$GITHUB_SHA"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: wyram-web-${{ github.sha }}

@@ -15,6 +15,34 @@ export RUSTUP_TOOLCHAIN=1.98.1
 target=wasm32-unknown-unknown
 rustup target add --toolchain "$RUSTUP_TOOLCHAIN" "$target"
 
+# Rust keeps the path of every source file for its panic messages. In the two
+# Wasm modules, give the folders of the builder neutral names. The last
+# matching prefix wins, and Cargo's folder can lie inside either of the others.
+remap=()
+for folder in "$HOME=/builder" "$(pwd -P)=/wyram" "${CARGO_HOME:-$HOME/.cargo}=/cargo"; do
+  remap+=("--remap-path-prefix=$folder")
+done
+
+# With --target these flags reach the Wasm crates only. Build scripts, macros
+# and `cargo install` keep the builder's own. Cargo reads flags from the
+# environment before its configuration, so extend whichever is in use.
+build_neutral() {
+  local flags=${CARGO_ENCODED_RUSTFLAGS-} words
+  if [[ -z $flags && -n ${RUSTFLAGS-} ]]; then
+    read -ra words <<<"$RUSTFLAGS"
+    flags=$(IFS=$'\x1f'; printf '%s' "${words[*]}")
+  fi
+  if [[ -n $flags ]]; then
+    CARGO_ENCODED_RUSTFLAGS=$flags$(printf '\x1f%s' "${remap[@]}") cargo build "$@"
+  else
+    cargo build "$@" --config "$(python3 - "$target" "${remap[@]}" <<'PY'
+import json, sys
+print("target.%s.rustflags=%s" % (sys.argv[1], json.dumps(sys.argv[2:])))
+PY
+    )"
+  fi
+}
+
 # Keep the CLI local to each lock version. The two crates can upgrade separately.
 build_wasm() (
   name=$1
@@ -34,7 +62,7 @@ PY
     cargo install wasm-bindgen-cli --version "=$version" --locked --bin wasm-bindgen --root "$tools"
   fi
 
-  cargo build --manifest-path "$dir/Cargo.toml" --locked --release \
+  build_neutral --manifest-path "$dir/Cargo.toml" --locked --release \
     --target "$target" --target-dir "$dir/target"
   wasm-bindgen "$dir/target/$target/release/$crate.wasm" \
     --target web --out-dir "web/dist/$name" --out-name "$name"
@@ -43,6 +71,7 @@ PY
 # An overlay would carry workers and other files removed since the last build.
 rm -rf -- web/dist
 mkdir -p web/dist web/release
+# web/site/.gitattributes keeps the tests of the page out of this export.
 git archive "$revision:web/site" | tar -x -C web/dist
 client=native/crates/wyram_client
 cp LICENSE "$client/assets/sixpeak.txt" "$client/fonts/Jersey10-Regular.ttf" \
@@ -80,7 +109,10 @@ done
 )
 
 archive="wyram-web-$revision.tar.gz"
+rm -f -- "web/release/$archive" "web/release/$archive.sha256"
 tar --sort=name --mtime="@$(git show -s --format=%ct "$revision")" \
   --owner=0 --group=0 --numeric-owner -czf "web/release/$archive" -C web/dist .
+# An archive with tests or folders of the builder in it gets no checksum.
+python3 web/check-archive.py "web/release/$archive" "$revision"
 cd web/release
 sha256sum "$archive" | tee "$archive.sha256"

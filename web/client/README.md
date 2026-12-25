@@ -32,9 +32,16 @@ the promise resolves there too. The inbox and its limits are plain Rust:
 cargo test --locked --manifest-path web/client/inbox/Cargo.toml
 ```
 
-`stop` destroys the WebGPU device at once, also when it comes while WebGPU
-is still starting or after a handler has panicked. A device that arrives
-after `stop` is destroyed on arrival. Losing focus never ends the session.
+Call `stop()` when the page ends the session, for example after an engine
+error, a startup timeout or `pagehide`. It is safe at any time and any number
+of times, including before `start` and after the client reported an error of
+its own. The first ending stops the three workers and the page listeners and
+destroys the WebGPU device at once, also while WebGPU is still starting or
+after a handler has panicked. A device that arrives later is destroyed on
+arrival. The event loop then wakes, also in a hidden tab that draws no
+frames, to exit. From then on `receive` ignores packets and no later failure
+reaches `onError`. A session reports at most one error, and a stop by the
+page reports none. Losing focus never ends the session.
 
 The three workers start together or not at all: if one cannot start, the
 ones already running are terminated before the error is reported.
@@ -47,6 +54,15 @@ The page can go offline from `onReady`. This requires a rendered world,
 an available player and three initialized module workers. Starting a worker
 only when its first job arrives can require a network fetch long after play
 starts, for example when placing a luminous block for the first time.
+
+## The run key
+
+Browsers close the tab on Ctrl+W and switch tabs on Ctrl+1 to 9, and a page
+cannot prevent either. On Windows Left Ctrl runs and zooms while W and the
+number keys are in use. In the browser **Z** takes its place: hold it to run
+and turn the wheel with it to zoom. Left Ctrl does nothing there. The
+controls screen and the landing page name Z. Tapping W twice runs on both.
+The Windows client keeps Left Ctrl.
 
 ## Work in flight
 
@@ -63,12 +79,21 @@ waiting update per wanted tile. Admission happens on the canvas thread.
   or replacement invalidates the old position in the worker's FIFO. The
   later result for the same key can still be admitted.
 
+The light rule shows no brick older than the last change near it. In
+exchange, a slot gets new light only when a job finishes between two such
+changes. The engine advances liquids every 100 ms, a change near a light
+makes up to 27 slots wait, and one worker answers in order with at most 8
+jobs ahead. Beside a running flow, light can therefore stay as it was until
+the flow pauses for that long. Windows shows the intermediate bricks
+instead. Nobody has measured how often a browser reaches this.
+
 ## Check the page boundary
 
 Use a clean browser profile with WebGPU and the official engine. After the
 canvas takes focus, go offline, click to capture, then move with W. Release
 pointer lock while holding W. Movement must stop, the menu must appear and
-resuming must allow fresh movement. Open and close inventory with E, cycle
+resuming must allow fresh movement. Hold Z while moving to run, and check
+that Left Ctrl changes nothing. Open and close inventory with E, cycle
 the camera with F5, resize the page, then aim down and place and remove a
 blue crystal with the mouse. Check both edits in the scene. Watch for worker
 fetches after startup and for uncaught errors or device loss.
