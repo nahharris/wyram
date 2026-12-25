@@ -211,10 +211,9 @@ realm has other biomes in the second world, and one more of them. The real
 `Generator::column` and `base` run in both. A block may differ only where one of
 the worlds has a block of the changed realm. The entrances to rooms of the
 underworld and the shells of sealed caverns are left out, as they change the ground
-on purpose. The choice within a
-realm, the shape of the land and the caves are replaced there. Other proofs run the
-real ones with a list of biomes that lies nowhere in memory, so reading any biome of
-another realm fails.
+on purpose. The choice within a realm, the shape of the land and the caves are
+replaced there. Other proofs run the real ones with a list of biomes that lies
+nowhere in memory, so reading any biome of another realm fails.
 [Air](lean/Air.lean) proves that the shares of all biomes add up to 1, with every
 rounding, for up to 32 biomes in each realm. It is about a copy of the few lines in
 Rust. The solver behind Kani finds such sums of fractions too hard.
