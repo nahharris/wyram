@@ -480,6 +480,8 @@ pub(super) struct Population {
     reach: i32,
     /// How far the beds of its structures reach, if any of them has a hall.
     beds: Option<i32>,
+    /// How high the halls of its structures are at most.
+    halls: i32,
     members: Vec<(usize, usize)>,
     memory: Memory,
 }
@@ -524,6 +526,8 @@ pub(super) fn populations(biomes: &[super::Biome]) -> Vec<Population> {
         for (j, s) in b.structures.iter().enumerate() {
             let reach = s.reach().ceil() as i32 + 1;
             let beds = s.hall.as_ref().map(|hall| halls::reach(s.reach(), hall));
+            let hall = s.hall.as_ref();
+            let hall = hall.map_or(0, |hall| halls::highest(s.rise(), hall));
             if s.search
                 && let Some(group) = out.iter_mut().find(|p| {
                     p.search && p.realm == b.realm && p.salt == s.salt && p.spacing == s.spacing
@@ -532,6 +536,7 @@ pub(super) fn populations(biomes: &[super::Biome]) -> Vec<Population> {
                 group.members.push((i, j));
                 group.reach = group.reach.max(reach);
                 group.beds = group.beds.max(beds);
+                group.halls = group.halls.max(hall);
             } else {
                 out.push(Population {
                     realm: b.realm,
@@ -540,6 +545,7 @@ pub(super) fn populations(biomes: &[super::Biome]) -> Vec<Population> {
                     search: s.search,
                     reach,
                     beds,
+                    halls: hall,
                     members: vec![(i, j)],
                     memory: Memory::new(),
                 });
@@ -547,6 +553,11 @@ pub(super) fn populations(biomes: &[super::Biome]) -> Vec<Population> {
         }
     }
     out
+}
+
+/// No hall opens more blocks above each other than this.
+pub(super) fn highest_hall(g: &Generator) -> i32 {
+    g.populations.iter().map(|p| p.halls).max().unwrap_or(0)
 }
 
 impl Population {
@@ -783,6 +794,45 @@ pub fn chunk(instances: &[Instance], origin: [i32; 3]) -> Option<Vec<u16>> {
         }
     }
     blocks
+}
+
+#[test]
+fn a_world_knows_its_highest_hall_also_among_structures_that_share_places() {
+    let hall = super::Hall {
+        open: 1.0,
+        partly: 0.0,
+        margin: [8, 8],
+        headroom: [4, 9],
+    };
+    let tower = |high: f64, salt, hall| Structure {
+        parts: vec![super::StructurePart {
+            from: [0.0; 3],
+            to: [0.0, high, 0.0],
+            radius: [2.0; 2],
+            block: 1,
+        }],
+        alternatives: vec![],
+        salt,
+        spacing: 512,
+        density: 1.0,
+        offset: -3,
+        scale: [1.0, 2.0],
+        max_slope: 0.3,
+        wear: 0.0,
+        search: true,
+        follow_ground: false,
+        hall,
+    };
+    let mut biome = super::Settings::default().biomes.remove(0);
+    biome.realm = Realm::Underworld;
+    biome.structures = vec![
+        tower(20.0, 1, Some(hall)),
+        tower(150.0, 1, Some(hall)),
+        tower(250.0, 2, None),
+    ];
+    let halls: Vec<_> = populations(&[biome]).iter().map(|p| p.halls).collect();
+    // Twice 152 blocks, less 3 for the offset, the block of the anchor and the headroom.
+    assert_eq!(halls, [304 - 3 + 1 + 9, 0]);
 }
 
 #[test]

@@ -52,6 +52,9 @@ const CHASM: f64 = 52.0;
 const SHORE: i32 = 3;
 /// Rock that remains above a way that is not open to the sky.
 const COVER: i32 = 8;
+/// No room, passage or ramp opens more blocks above each other than this. A chasm is the
+/// deepest of them.
+const DEEPEST: i32 = 96;
 /// An entrance looks for the ground after each of these turns, in radians.
 const STEP: f64 = 0.1;
 const STEP_TURN: [f64; 2] = [0.995_004_165_278_025_8, 0.099_833_416_646_828_15];
@@ -269,6 +272,10 @@ impl Part {
     /// Whether it may open any place of a column.
     pub fn is_near(&self, [x, z]: [i32; 2]) -> bool {
         (self.low[0]..=self.high[0]).contains(&x) && (self.low[2]..=self.high[2]).contains(&z)
+    }
+
+    fn is_sealed(&self) -> bool {
+        matches!(self.kind, Kind::Room { sealed: true, .. })
     }
 
     /// The heights in a column that it closes to all others: a sealed cavern and its shell.
@@ -854,6 +861,8 @@ pub struct Nearby<'a> {
     g: &'a Generator,
     min: [i32; 3],
     max: [i32; 3],
+    /// How much further up and down it knows sealed caverns.
+    shells: i32,
     found: OnceCell<(Vec<Part>, Vec<Trail>, Vec<Bed>)>,
 }
 impl<'a> Nearby<'a> {
@@ -864,14 +873,23 @@ impl<'a> Nearby<'a> {
             g,
             min: std::array::from_fn(|i| min[i] - far[i]),
             max: std::array::from_fn(|i| max[i] + far[i]),
+            shells: DEEPEST.max(structures::highest_hall(g)),
             found: OnceCell::new(),
         }
     }
     fn found(&self) -> &(Vec<Part>, Vec<Trail>, Vec<Bed>) {
         self.found.get_or_init(|| {
-            let (parts, trails) = parts(self.g, self.min, self.max);
+            let (parts, trails) = parts(self.g, self.min, self.max, |part| self.wants(part));
             (parts, trails, structures::beds(self.g, self.min, self.max))
         })
+    }
+    /// Whether it has to know a part: one that can open a place in the box, or a sealed
+    /// cavern that can close such an opening. An opening that meets the rock around one is
+    /// lost as a whole, so the cavern may lie as far beyond the box as an opening is high.
+    fn wants(&self, part: &Part) -> bool {
+        let further = if part.is_sealed() { self.shells } else { 0 };
+        let ([west, low, north], [east, high, south]) = (self.min, self.max);
+        part.touches([west, low - further, north], [east, high + further, south])
     }
     fn parts(&self) -> &[Part] {
         &self.found().0
@@ -892,9 +910,9 @@ impl<'a> Nearby<'a> {
         self.parts().iter().any(|part| part.is_near(at))
             || self.beds().iter().any(|bed| bed.opens_near(at))
     }
-    /// Whether any part belongs to a sealed cavern.
+    /// Whether any place in the box belongs to a sealed cavern.
     pub fn has_sealed(&self) -> bool {
-        let sealed = |part: &Part| matches!(part.kind, Kind::Room { sealed: true, .. });
+        let sealed = |part: &Part| part.is_sealed() && part.touches(self.min, self.max);
         self.parts().iter().any(sealed)
     }
     /// Finds what is open in a column.
@@ -942,9 +960,13 @@ fn opened_by(part: &Part, g: &Generator, at: [i32; 2], column: &Column) -> Optio
     met.all(|other| Some(*other) == own).then_some([low, high])
 }
 
-/// The parts of caves that can open a place between two corners, and the trails that reach
-/// between them.
-fn parts(g: &Generator, min: [i32; 3], max: [i32; 3]) -> (Vec<Part>, Vec<Trail>) {
+/// The wanted parts of caves near two corners, and the trails that reach between them.
+fn parts(
+    g: &Generator,
+    min: [i32; 3],
+    max: [i32; 3],
+    wanted: impl Fn(&Part) -> bool,
+) -> (Vec<Part>, Vec<Trail>) {
     let (mut parts, mut trails) = (vec![], vec![]);
     let Some(plan) = Plan::new(g).filter(|plan| plan.levels() > 0) else {
         return (vec![], vec![]);
@@ -957,13 +979,7 @@ fn parts(g: &Generator, min: [i32; 3], max: [i32; 3]) -> (Vec<Part>, Vec<Trail>)
                 row.get(x + 1).and_then(Option::as_ref),
                 sites.get(z + 1).and_then(|row| row[x].as_ref()),
             ];
-            plan.add(
-                site,
-                next,
-                max[1],
-                |part| part.touches(min, max),
-                (&mut parts, &mut trails),
-            );
+            plan.add(site, next, max[1], &wanted, (&mut parts, &mut trails));
         }
     }
     trails.retain(|(trail, cavern)| trail.touches(min, max) && leads_inside(g, trail, cavern));
