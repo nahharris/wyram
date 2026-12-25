@@ -125,7 +125,7 @@ defmodule Forest.WorldGen do
 end
 ```
 
-Supported nested world-generation structs are `Feature`, `Structure`, `Part`, `Weather`, `Air`, `Field`, `Carver`, `Caverns`, `Rooms`, `Sealed`, `Cover`, `Islands`, `Realms`, `Clouds`, and `Terrain`. Literal `Wyram.Units.pixels/1` and `blocks/1,2` computations are allowed. Arbitrary calls, variables, and anonymous functions are rejected in data bodies.
+Supported nested world-generation structs are `Feature`, `Structure`, `Part`, `Hall`, `Weather`, `Air`, `Field`, `Carver`, `Caverns`, `Rooms`, `Sealed`, `Cover`, `Islands`, `Realms`, `Clouds`, and `Terrain`. Literal `Wyram.Units.pixels/1` and `blocks/1,2` computations are allowed. Arbitrary calls, variables, and anonymous functions are rejected in data bodies.
 
 Every biome names its realm with `realm: :surface`, `:ocean`, `:underworld` or `:skies`. It brings the ground, plants, structures, weather and air of that realm, and never changes another one. A world needs at least one biome of the surface. See [realms](world-generation.md#realms) for what each realm needs and for its heights.
 
