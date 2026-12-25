@@ -3,7 +3,10 @@
 # reference engine modules outside the address call graph.
 [output] = System.argv()
 engine = Path.expand("../../apps/wyram_engine/lib/wyram/engine", __DIR__)
-files = ["chunk_data.ex", "chunk_stream.ex", "distant_terrain.ex", "region.ex", "world.ex"]
+
+files =
+  ~w(chunk_data.ex chunk_stream.ex distant_terrain.ex region.ex weather.ex world.ex)
+
 sources = Enum.map(files, &Path.join(engine, &1))
 
 Code.compiler_options(
@@ -22,8 +25,8 @@ Code.compiler_options(
 {:ok, modules, _} =
   Kernel.ParallelCompiler.compile_to_path(sources, output, return_diagnostics: true)
 
-alias Wyram.Engine.{ChunkData, ChunkStream, DistantTerrain, Region, World}
-[ChunkData, ChunkStream, DistantTerrain, Region, World] = Enum.sort(modules)
+alias Wyram.Engine.{ChunkData, ChunkStream, DistantTerrain, Region, Weather, World}
+[ChunkData, ChunkStream, DistantTerrain, Region, Weather, World] = Enum.sort(modules)
 
 Code.prepend_path(output)
 
@@ -40,7 +43,10 @@ roots = [
   {ChunkStream, :box, 4},
   {ChunkStream, :loaded?, 3},
   {ChunkStream, :keep?, 4},
-  {DistantTerrain, :least_rings, 1}
+  {DistantTerrain, :least_rings, 1},
+  {Weather, :clouded, 1},
+  {Weather, :above, 2},
+  {Weather, :sum, 3}
 ]
 
 # Building the text of an error is left out. A function that gets there still never returns.

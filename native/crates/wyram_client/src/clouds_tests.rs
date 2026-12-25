@@ -1,3 +1,4 @@
+use super::heights::{Order, PASSING};
 use super::*;
 
 const USUAL: Heights = Heights([600.0, 750.0, 950.0]);
