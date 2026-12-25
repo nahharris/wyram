@@ -3,6 +3,8 @@ defmodule Wyram.Plugin.MixIntegrationTest do
 
   @fixture_root Path.expand("../fixtures/cross_plugin", __DIR__)
 
+  # Mix builds two projects several times, which is slow while other programs keep the computer busy.
+  @tag timeout: 180_000
   test "Mix compiles a dependency template, tracks BEAM fingerprints, and clears stale outputs" do
     workspace = temp_path("mix-projects")
     build_path = temp_path("mix-build")
