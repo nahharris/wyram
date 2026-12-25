@@ -16,6 +16,7 @@ defmodule Wyram.WorldGen do
         Biomes.RedDesert,
         # ocean
         Biomes.OpenSea,
+        Biomes.KelpForest,
         # underworld
         Biomes.CrystalDark,
         # skies

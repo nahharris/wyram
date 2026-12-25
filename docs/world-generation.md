@@ -4,7 +4,7 @@ This document describes implemented generation contracts. The [world vision](gam
 
 Wyram uses sea level **Y=0** in a **2,048-block** world: **-1,024 through 1,023**, inclusive. Chunk coordinates span **-64 through 63** vertically. The bounds and the sea level belong to the selected game plugin, rather than the renderer. Rock with caves reaches down to Y=-1,016.
 
-A plugin chooses its own `min_y` and `height`. The height is a multiple of 16 from 64 to 2,048, and the world lies between -4,096 and 4,095. The shape of the land, its climate and its biomes follow from the sea level and don't change with the height of the world. Blocks can be placed and dug from the lowest layer to the highest one. Wyram has two surface biomes, woodland and red desert. Its underworld is the [crystal dark](#rooms) and its skies are the [high meadows](#islands). The ocean, another of the [realms](#realms), has one plain biome.
+A plugin chooses its own `min_y` and `height`. The height is a multiple of 16 from 64 to 2,048, and the world lies between -4,096 and 4,095. The shape of the land, its climate and its biomes follow from the sea level and don't change with the height of the world. Blocks can be placed and dug from the lowest layer to the highest one. Wyram has two surface biomes, woodland and red desert. Its underworld is the [crystal dark](#rooms) and its skies are the [high meadows](#islands). The ocean has open sea and [kelp forests](#kelp-forests).
 
 ## Pipeline and ownership
 
@@ -137,7 +137,26 @@ A field that is missing or means nothing in the realm fails the build. So does a
 
 Each field has scale in blocks, octave count and a salt. Ten required field names are checked, so misspellings fail during plugin compilation. Four of them are `underworld_temperature`, `underworld_humidity`, `skies_temperature` and `skies_humidity`. Carvers have their own fields, thresholds, vertical limits and surface buffers. The limits may lie beyond the world, so the default caves fit into a world of any height. The lowest layer is never opened, and neither are the three blocks below the floor of a [room](#rooms) or a way. `caverns` is the grid of the rooms. [Islands](#islands) have settings of their own; `islands: nil` disables them. Empty `carvers` disables carving. Biomes can add an elevation offset between -64 and 64 blocks.
 
-Feature kinds are `:tree`, `:boulder`, `:crystal` for a single spire, `:cactus`, `:cluster` for slender shards that lean out from one place, and `:waterfall` for the water of [islands](#islands). A `:cactus` is a stem half to all of its configured height, with the accent at its tips. Stems at least five blocks high can turn arms up at the given radius when it is at least two. Coarse cells leave out the arms. Their block and accent materials remain logical plugin references. Placement has spacing, density, size and salt, and the realm of the biome decides where they stand. Radius is bounded to 16 blocks and height to 64. Each grid anchor evaluates in global coordinates; adjacent chunks recompute all anchors whose footprints touch them. This supports large trees crossing chunk and region boundaries without depending on generation order. Biomes sort by realm and ID, features sort by salt, and overlaps use that stable priority. A salt must be unique within its biome. Features fill empty cells. The buried ends of [roots](#woodland-trees) can also replace ground. Those of the ocean also take the place of its water, but end at its surface. Those of the underworld end at its roof, stand on any floor with air above it and have no `support_depth`. With `hangs: true` they hang from the ceiling instead, upside down. This works only in the underworld. `support_depth` defaults to **0**, which preserves gaps and overhangs (for fallen logs and other intentionally suspended features). A positive value up to 64 extends only the base footprint downward with the feature's block material: tree trunks, rock bases or crystal bases, never canopies. Supports stop at the local terrain or island surface, preserving caves below it. Unsupported footprint columns beyond the configured depth, or beyond an island edge, are trimmed rather than left floating. The expanded vertical footprint participates in chunk overlap, so support fill is independent of chunk generation order. Wyram opts its island trees and boulders into support fill.
+Feature kinds are `:tree`, `:boulder`, `:crystal` for a single spire, `:cactus`, `:cluster` for slender shards that lean out from one place, `:waterfall` for the water of [islands](#islands) and `:kelp` for the [kelp forests](#kelp-forests). A `:cactus` is a stem half to all of its configured height, with the accent at its tips. Stems at least five blocks high can turn arms up at the given radius when it is at least two. Coarse cells leave out the arms. Their block and accent materials remain logical plugin references. Placement has spacing, density, size and salt, and the realm of the biome decides where they stand. Radius is bounded to 16 blocks and height to 64. Each grid anchor evaluates in global coordinates; adjacent chunks recompute all anchors whose footprints touch them. This supports large trees crossing chunk and region boundaries without depending on generation order. Biomes sort by realm and ID, features sort by salt, and overlaps use that stable priority. A salt must be unique within its biome. Features fill empty cells. The buried ends of [roots](#woodland-trees) can also replace ground. Those of the ocean also take the place of its water, but end at its surface. Those of the underworld end at its roof, stand on any floor with air above it and have no `support_depth`. With `hangs: true` they hang from the ceiling instead, upside down. This works only in the underworld. `support_depth` defaults to **0**, which preserves gaps and overhangs (for fallen logs and other intentionally suspended features). A positive value up to 64 extends only the base footprint downward with the feature's block material: tree trunks, rock bases or crystal bases, never canopies. Supports stop at the local terrain or island surface, preserving caves below it. Unsupported footprint columns beyond the configured depth, or beyond an island edge, are trimmed rather than left floating. The expanded vertical footprint participates in chunk overlap, so support fill is independent of chunk generation order. Wyram opts its island trees and boulders into support fill.
+
+### Kelp forests
+
+On seed 2026, start at X 950, Z 455 and head west. The shore slopes into a shelf of pale shell sand. Look for the red and turquoise light of fire coral and moon coral between the stalks. In deep water the forest gives way to open sea.
+
+An ocean biome can grow kelp with two thin blocks. Give them a shared tag to hold on to one another. The stalk also holds the tag of the seabed.
+
+```elixir
+%Wyram.WorldGen.Feature{
+  kind: :kelp,
+  block: %Wyram.Block.Submerged{block: Blocks.Kelp, liquid: Blocks.Water},
+  accent: %Wyram.Block.Submerged{block: Blocks.KelpBlade, liquid: Blocks.Water},
+  spacing: 5, density: 0.52, radius: 1, height: 52, salt: 701
+}
+```
+
+- Both blocks must carry the water of their biome. Distant tiles keep that water. Taking out a stalk or blade leaves its source in place.
+- Set `spacing` from 4 to 128. Each square has room for one stalk. A patch of neighboring squares shares part of the draw against `density`, so groves alternate with clearings.
+- The stalk rises from the local floor. Its height varies up to the lower of `height` and the water surface. The blades turn around the stalk and gather at its tip. Each touches the stalk directly, so `radius` must be 1 and `support_depth` must be 0.
 
 ### Woodland trees
 
@@ -219,7 +238,7 @@ rooms: %Wyram.WorldGen.Rooms{
 | `trail` | `nil` | the block that leads there, or none |
 | `reach` | 60 | how far from the cavern the trail begins, 24 to 96 blocks |
 | `salt` | 601 | gives other caverns and veins in the same world |
-| `features` | `[]` | up to four features that grow only in sealed caverns, before those of the biome, but no waterfalls |
+| `features` | `[]` | up to four features that grow only in sealed caverns, before those of the biome, but no waterfalls or kelp |
 
 - **Large ones first.** The larger a room, the more often it is sealed. The grid and the `density` of the rooms limit how close sealed caverns can be.
 - **The trail.** Veins of the block run through the rock around the cavern. From every side they become more frequent and thicker toward it. Each vein is a chain of blocks that touch face to face and ends inside the cavern, so whoever follows one gets there. A vein also shows in the floor or the wall of another cave that it meets.

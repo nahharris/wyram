@@ -43,9 +43,17 @@ pub fn block(f: &Feature, [x, base, z]: [i32; 3], sea: i32, [dx, y, dz]: [i32; 3
     let curl = (shape >> 8) as i32 & 3;
     let turn = if shape & 1024 == 0 { 1 } else { -1 };
     let step = 4 + ((shape >> 12) as i32 & 3);
-    let face = (curl + turn * (below / step)) & 3;
-    let crown = below < 3 && (side == face || (below == 1 && side == (face + 2) % 4));
-    let blade = below >= step && below % step <= 1 && side == face;
+    let whorl = below / step;
+    let face = (curl + turn * whorl) & 3;
+    let crown = (side == curl && below < 3)
+        || (side == (curl + 2) % 4 && (1..=2).contains(&below))
+        || (side == ((curl + turn) & 3) && below == 0);
+    // Vary both ends of the blades so they don't form an even ladder.
+    // Height is at most 64 and step at least 4, so this shifts by at most 59.
+    let buds = (shape >> (14 + whorl * 3)) as i32;
+    let start = buds & 1;
+    let length = (buds >> 1) & 3;
+    let blade = whorl > 0 && side == face && (start..start + length).contains(&(below % step));
     if y > 0 && (crown || blade) {
         f.accent
     } else {
