@@ -1,0 +1,58 @@
+# WebGPU client
+
+[Build and check the static release](../README.md) to play. The standalone
+Cargo project compiles the Windows client's game loop, packet codecs, egui
+interface, renderer and shaders for `wasm32-unknown-unknown`. The Windows
+workspace has no dependency on this project. For a client-only rebuild from
+the repository root, use the wasm-bindgen CLI matching this lockfile.
+
+```sh
+cargo build --locked --manifest-path web/client/Cargo.toml --release --target wasm32-unknown-unknown
+wasm-bindgen web/client/target/wasm32-unknown-unknown/release/client.wasm \
+  --target web --out-name client --out-dir web/dist/client
+```
+
+Keep the generated `snippets/` directory alongside the glue and Wasm. Load
+the module once per page and await its default initializer. Call
+`start(canvas, onPacket, onError, onReady)` once. Have the outbound queue
+ready first, since the client immediately sends the view and capabilities.
+`receive(bytes)` can run as soon as `start` returns, including during WebGPU
+startup. Each `Uint8Array` in either direction contains one desktop packet
+without the port's length prefix. The client reports a terminal error on
+invalid input or inbox overflow. Retry by reloading the page.
+
+The page can go offline from `onReady`. This requires a rendered world,
+an available player and three initialized module workers. Starting a worker
+only when its first job arrives can require a network fetch long after play
+starts, for example when placing a luminous block for the first time.
+
+## Work in flight
+
+Each worker owns its own memory and catalog and replies in submission order.
+The client counts queued work and replies awaiting collection against limits
+of 16 chunk meshes, 8 light bricks and 8 distant meshes. It keeps at most one
+waiting update per wanted tile. Admission happens on the canvas thread.
+
+* A chunk must still have the dispatched generation at upload.
+* A light slot must still identify the requested chunk and turn, with no
+  pending invalidation.
+* A distant tile can leave view and return at the same key while its first
+  job is running. Membership alone would accept the old heights. A forget
+  or replacement invalidates the old position in the worker's FIFO. The
+  later result for the same key can still be admitted.
+
+## Check the page boundary
+
+Use a clean browser profile with WebGPU and the official engine. After the
+canvas takes focus, go offline, click to capture, then move with W. Release
+pointer lock while holding W. Movement must stop, the menu must appear and
+resuming must allow fresh movement. Open and close inventory with E, cycle
+the camera with F5, resize the page, then aim down and place and remove a
+blue crystal with the mouse. Check both edits in the scene. Watch for worker
+fetches after startup and for uncaught errors or device loss.
+
+Repeat the [travel and return checks](../session/acceptance.md) against the
+same revision on Windows. Record browser, adapter, viewport, focus, startup
+and frame intervals. Browser callback intervals measure scheduling.
+These checks sample real sessions. They do not cover every
+worker interleaving or establish a timing guarantee.

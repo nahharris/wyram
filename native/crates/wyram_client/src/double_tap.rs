@@ -1,4 +1,7 @@
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::{Duration, Instant};
+#[cfg(target_arch = "wasm32")]
+use web_time::{Duration, Instant};
 
 /// The longest time from one press to the next that still counts as a double tap.
 const WINDOW: Duration = Duration::from_millis(300);

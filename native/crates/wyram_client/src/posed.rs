@@ -362,6 +362,7 @@ fn read(source: serde_json::Value) -> Result<(String, Motion), String> {
     let source: Source = serde_json::from_value(source).map_err(|error| error.to_string())?;
     Motion::import(source)
 }
+#[cfg(not(target_arch = "wasm32"))]
 pub fn validate(sources: Vec<serde_json::Value>) -> Result<usize, String> {
     let count = sources.len();
     if count > MAX_POSES {

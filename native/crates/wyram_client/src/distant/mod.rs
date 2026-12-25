@@ -1,6 +1,11 @@
 //! Coarse terrain around and beyond the loaded chunks. The engine sends columns of blocks
 //! for square tiles in rings of growing cell size; this module meshes them and draws them
 //! wherever no loaded chunk is drawn.
+#[cfg(target_arch = "wasm32")]
+#[path = "../../../../../web/client/tiles.rs"]
+mod tiles;
+#[cfg(target_arch = "wasm32")]
+pub use tiles::build;
 mod coverage;
 mod draw;
 mod ground;
@@ -13,8 +18,12 @@ mod wet;
 
 use std::collections::HashSet;
 use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::mpsc::{self, Receiver, Sender};
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::{Duration, Instant};
+#[cfg(target_arch = "wasm32")]
+use web_time::{Duration, Instant};
 
 use glam::{Mat4, Vec3};
 use serde::Deserialize;
@@ -105,8 +114,12 @@ impl Config {
 }
 
 #[derive(Debug)]
+#[cfg_attr(target_arch = "wasm32", derive(serde::Serialize, serde::Deserialize))]
 pub struct Tile {
+    #[cfg(target_arch = "wasm32")]
+    columns: Vec<u8>,
     key: TileKey,
+    #[cfg(not(target_arch = "wasm32"))]
     columns: TileColumns,
 }
 
@@ -128,6 +141,9 @@ pub fn decode(bytes: &[u8]) -> Option<Vec<Tile>> {
             i32::from_be_bytes(take(&mut bytes)?),
         ];
         let size = u32::from_be_bytes(take(&mut bytes)?) as usize;
+        #[cfg(target_arch = "wasm32")]
+        let columns = bytes.get(..size)?.to_vec();
+        #[cfg(not(target_arch = "wasm32"))]
         let columns = TileColumns::decode(bytes.get(..size)?)?;
         bytes = &bytes[size..];
         tiles.push(Tile { key, columns });
@@ -150,7 +166,11 @@ pub struct Distant {
     free: [f32; 2],
     /// Tiles that the engine wants shown, including those still being meshed.
     wanted: HashSet<TileKey>,
+    #[cfg(target_arch = "wasm32")]
+    meshes: tiles::Tiles,
+    #[cfg(not(target_arch = "wasm32"))]
     jobs: Sender<Tile>,
+    #[cfg(not(target_arch = "wasm32"))]
     meshes: Receiver<(TileKey, TileMesh)>,
     /// Where the fog ends now, in blocks.
     horizon: f32,
@@ -178,18 +198,26 @@ impl Distant {
         if !config.valid() {
             return None;
         }
-        let (jobs, tiles) = mpsc::channel::<Tile>();
-        let (results, meshes) = mpsc::channel();
-        // Ends when either channel closes together with this view.
-        std::thread::spawn(move || {
-            for tile in tiles {
-                let mesh = mesh::build(tile.key, &tile.columns, &descriptors);
-                if results.send((tile.key, mesh)).is_err() {
-                    break;
+        #[cfg(target_arch = "wasm32")]
+        let _ = descriptors;
+        #[cfg(not(target_arch = "wasm32"))]
+        let (jobs, meshes) = {
+            let (jobs, tiles) = mpsc::channel::<Tile>();
+            let (results, meshes) = mpsc::channel();
+            // Ends when either channel closes together with this view.
+            std::thread::spawn(move || {
+                for tile in tiles {
+                    let mesh = mesh::build(tile.key, &tile.columns, &descriptors);
+                    if results.send((tile.key, mesh)).is_err() {
+                        break;
+                    }
                 }
-            }
-        });
+            });
+            (jobs, meshes)
+        };
         Some(Self {
+            #[cfg(target_arch = "wasm32")]
+            meshes: tiles::Tiles::new(),
             config,
             // More rings may follow, and a missing ring has no tiles.
             coverage: Coverage::new(config.height() as u32, MAX_RINGS),
@@ -197,7 +225,9 @@ impl Distant {
             heights: ground::Slots::default(),
             free: [f32::MAX, 0.0],
             wanted: HashSet::new(),
+            #[cfg(not(target_arch = "wasm32"))]
             jobs,
+            #[cfg(not(target_arch = "wasm32"))]
             meshes,
             horizon: 0.0,
             frontier: Frontier::default(),
@@ -215,13 +245,18 @@ impl Distant {
 
     pub fn receive(&mut self, tile: Tile) {
         self.wanted.insert(tile.key);
+        #[cfg(target_arch = "wasm32")]
+        self.meshes.receive(tile);
         // The worker only stops with this view.
+        #[cfg(not(target_arch = "wasm32"))]
         let _ = self.jobs.send(tile);
     }
 
     /// Notes that the engine has dropped a tile. It is drawn until others draw its places.
     pub fn forget(&mut self, key: TileKey) {
         if self.wanted.remove(&key) {
+            #[cfg(target_arch = "wasm32")]
+            self.meshes.forget(key);
             self.coverage.leave_tile(key);
             // It is drawn for a while longer, but too far away to matter for the light.
             self.heights.remove(key);
@@ -252,6 +287,8 @@ impl Distant {
         let start = Instant::now();
         self.heights
             .clear(|place| shared.clear_heights(queue, place));
+        #[cfg(target_arch = "wasm32")]
+        self.meshes.dispatch();
         while start.elapsed() < UPLOAD_TIME {
             let Ok((key, mesh)) = self.meshes.try_recv() else {
                 break;

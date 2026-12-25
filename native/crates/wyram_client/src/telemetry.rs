@@ -1,9 +1,15 @@
 use serde::Serialize;
+#[cfg(not(target_arch = "wasm32"))]
 use std::fs::File;
+#[cfg(not(target_arch = "wasm32"))]
 use std::io::{self, BufWriter, Write};
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::mpsc::{self, SyncSender};
+#[cfg(not(target_arch = "wasm32"))]
 use std::thread::JoinHandle;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Default, Serialize)]
@@ -60,6 +66,7 @@ pub struct FrameSample {
     pub outbound_write_max_ms: f64,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 pub struct FrameTelemetry {
     sender: Option<SyncSender<FrameSample>>,
@@ -67,6 +74,7 @@ pub struct FrameTelemetry {
     dropped: u64,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl FrameTelemetry {
     pub fn from_env() -> Self {
         match std::env::var_os("WYRAM_CLIENT_METRICS") {
@@ -128,6 +136,7 @@ impl FrameTelemetry {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Drop for FrameTelemetry {
     fn drop(&mut self) {
         self.sender.take();
@@ -137,6 +146,18 @@ impl Drop for FrameTelemetry {
     }
 }
 
+#[cfg(target_arch = "wasm32")]
+pub struct FrameTelemetry;
+#[cfg(target_arch = "wasm32")]
+impl FrameTelemetry {
+    pub fn from_env() -> Self {
+        Self
+    }
+    pub fn is_on(&self) -> bool {
+        false
+    }
+    pub fn record(&mut self, _: FrameSample) {}
+}
 #[cfg(test)]
 mod tests {
     use super::*;

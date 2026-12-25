@@ -1,23 +1,32 @@
 use std::collections::{HashMap, HashSet, VecDeque};
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::mpsc::{self, Receiver, SyncSender};
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::{Arc, Mutex};
+#[cfg(not(target_arch = "wasm32"))]
 use std::thread::JoinHandle;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::{Duration, Instant};
+#[cfg(target_arch = "wasm32")]
+use web_time::{Duration, Instant};
 
 use crate::world::{MeshJob, Vertex, VoxelWorld};
 
 // Includes queued jobs, active jobs and completed results awaiting admission.
 // A bounded window lets workers refill without waiting for a redraw.
+#[cfg(not(target_arch = "wasm32"))]
 const MAX_JOBS: usize = 128;
 const MAX_UPLOADS: usize = 64;
 const MAX_UPLOAD_BYTES: usize = 2 * 1024 * 1024;
 const UPLOAD_TIME: Duration = Duration::from_millis(1);
 
 /// Terrain generation and the operating system need most cores while a view loads.
+#[cfg(not(target_arch = "wasm32"))]
 fn worker_count() -> usize {
     std::thread::available_parallelism().map_or(2, |cores| (cores.get() / 4).clamp(2, 4))
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub fn upload_limit() -> usize {
     std::env::var("WYRAM_MESH_UPLOAD_LIMIT")
         .ok()
@@ -26,6 +35,10 @@ pub fn upload_limit() -> usize {
         .unwrap_or(MAX_UPLOADS)
 }
 
+#[cfg(target_arch = "wasm32")]
+const MAX_JOBS: usize = 16;
+
+#[cfg_attr(target_arch = "wasm32", derive(serde::Serialize, serde::Deserialize))]
 struct MeshResult {
     key: [i32; 3],
     generation: u64,
@@ -75,15 +88,44 @@ impl UploadBudget {
 }
 
 pub struct MeshPipeline {
+    #[cfg(target_arch = "wasm32")]
+    receiver: crate::browser::jobs::Worker,
+    #[cfg(not(target_arch = "wasm32"))]
     sender: Option<SyncSender<MeshJob>>,
+    #[cfg(not(target_arch = "wasm32"))]
     workers: Vec<JoinHandle<()>>,
+    #[cfg(not(target_arch = "wasm32"))]
     receiver: Receiver<MeshResult>,
     in_flight: HashMap<[i32; 3], u64>,
     deferred: VecDeque<MeshResult>,
     upload_limit: usize,
 }
 
+#[cfg(target_arch = "wasm32")]
+pub fn build(bytes: &[u8], descriptors: &std::sync::Arc<crate::world::Descriptors>) -> Vec<u8> {
+    let job = MeshJob::received(bytes, descriptors.clone());
+    let start = Instant::now();
+    bincode::serialize(&MeshResult {
+        key: job.key,
+        generation: job.generation,
+        vertices: job.build(),
+        mesh_ms: start.elapsed().as_secs_f64() * 1000.0,
+    })
+    .expect("chunk mesh")
+}
+
 impl MeshPipeline {
+    #[cfg(target_arch = "wasm32")]
+    pub fn new() -> Self {
+        Self {
+            receiver: crate::browser::jobs::Worker::Mesh,
+            in_flight: HashMap::new(),
+            deferred: VecDeque::new(),
+            upload_limit: MAX_UPLOADS,
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn new() -> Self {
         let (sender, jobs) = mpsc::sync_channel::<MeshJob>(MAX_JOBS);
         let jobs = Arc::new(Mutex::new(jobs));
@@ -180,6 +222,9 @@ impl MeshPipeline {
         }
         for job in work.jobs {
             self.in_flight.insert(job.key, job.generation);
+            #[cfg(target_arch = "wasm32")]
+            job.dispatch(&self.receiver);
+            #[cfg(not(target_arch = "wasm32"))]
             if self
                 .sender
                 .as_ref()
@@ -194,6 +239,7 @@ impl MeshPipeline {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Drop for MeshPipeline {
     fn drop(&mut self) {
         self.sender.take();

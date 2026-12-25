@@ -1,3 +1,10 @@
+#[cfg(target_arch = "wasm32")]
+#[path = "../../../../web/client/browser.rs"]
+mod browser;
+#[cfg(target_arch = "wasm32")]
+use browser::UserEvent;
+#[cfg(target_arch = "wasm32")]
+use winit::window::{Window, WindowId};
 mod animation;
 mod bearing;
 mod camera;
@@ -20,6 +27,7 @@ mod icon;
 mod jointed;
 mod light;
 mod meshing;
+#[cfg(not(target_arch = "wasm32"))]
 mod outbound;
 mod overlay;
 mod packet;
@@ -28,7 +36,9 @@ mod pixel;
 #[cfg(test)]
 mod pose_sheets;
 mod posed;
+#[cfg(not(target_arch = "wasm32"))]
 mod queue;
+#[cfg(not(target_arch = "wasm32"))]
 mod refresh;
 mod replica;
 mod rig;
@@ -43,20 +53,28 @@ mod view_sheets;
 mod world;
 
 use std::collections::{HashMap, HashSet};
+#[cfg(not(target_arch = "wasm32"))]
 use std::io::{self, Read};
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::{Duration, Instant};
+#[cfg(target_arch = "wasm32")]
+use web_time::{Duration, Instant};
 
 use glam::{Mat4, Vec3};
 use serde::Deserialize;
 use wgpu::util::DeviceExt;
 use winit::application::ApplicationHandler;
 use winit::event::{DeviceEvent, ElementState, MouseButton, MouseScrollDelta, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy};
+use winit::event_loop::ActiveEventLoop;
+#[cfg(not(target_arch = "wasm32"))]
+use winit::event_loop::{EventLoop, EventLoopProxy};
 use winit::keyboard::{KeyCode, PhysicalKey};
 #[cfg(windows)]
 use winit::platform::windows::WindowAttributesExtWindows;
+#[cfg(not(target_arch = "wasm32"))]
 use winit::window::{CursorGrabMode, Icon, Window, WindowId};
 
 use crate::double_tap::DoubleTap;
@@ -70,9 +88,12 @@ use crate::world::{RenderDescriptor, Vertex, VoxelWorld};
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "packets are few and handled at once"
+#[cfg_attr(
+    not(target_arch = "wasm32"),
+    expect(
+        clippy::large_enum_variant,
+        reason = "packets are few and handled at once"
+    )
 )]
 enum ServerPacket {
     CharacterStates {
@@ -150,6 +171,7 @@ struct ChunkPacket {
     data: String,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug)]
 enum UserEvent {
     PacketReady,
@@ -163,6 +185,7 @@ struct ReceivedPacket {
     queued_at: Instant,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn start_reader(proxy: EventLoopProxy<UserEvent>) -> std::sync::mpsc::Receiver<ReceivedPacket> {
     let (sender, receiver) = std::sync::mpsc::sync_channel(32);
     std::thread::spawn(move || {
@@ -304,10 +327,12 @@ struct Graphics {
     characters: wgpu::Buffer,
     distant: Option<distant::Distant>,
     overlay: overlay::Renderer,
+    #[cfg(not(target_arch = "wasm32"))]
     modes: Vec<wgpu::PresentMode>,
 }
 
 impl Graphics {
+    #[cfg(not(target_arch = "wasm32"))]
     fn new(window: Arc<Window>) -> Result<Self, String> {
         let instance = wgpu::Instance::default();
         let surface = instance
@@ -350,15 +375,19 @@ impl Graphics {
 
     fn build(
         target: Target,
-        adapter: &wgpu::Adapter,
+        #[cfg(not(target_arch = "wasm32"))] adapter: &wgpu::Adapter,
         (device, queue): (wgpu::Device, wgpu::Queue),
         mut config: wgpu::SurfaceConfiguration,
-        modes: Vec<wgpu::PresentMode>,
+        #[cfg(not(target_arch = "wasm32"))] modes: Vec<wgpu::PresentMode>,
         timing: bool,
     ) -> Result<Self, String> {
         config.desired_maximum_frame_latency = 2;
         target.configure(&device, &config);
+        #[cfg(target_arch = "wasm32")]
+        let culling = true;
+        #[cfg(not(target_arch = "wasm32"))]
         let culling = std::env::var("WYRAM_FRUSTUM_CULLING").as_deref() != Ok("0");
+        #[cfg(not(target_arch = "wasm32"))]
         if let Some(path) = std::env::var_os("WYRAM_CLIENT_METRICS") {
             let info = adapter.get_info();
             let metadata = serde_json::json!({ "adapter": info.name, "vendor": info.vendor,
@@ -498,6 +527,7 @@ impl Graphics {
             characters,
             distant: None,
             overlay,
+            #[cfg(not(target_arch = "wasm32"))]
             modes,
         })
     }
@@ -618,6 +648,7 @@ impl Graphics {
             .resize(&self.device, size, &self.depth, &self.fog.views);
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     fn show_frames(&mut self, mode: wgpu::PresentMode) {
         if self.config.present_mode != mode {
             self.config.present_mode = mode;
@@ -893,8 +924,11 @@ impl Graphics {
 }
 
 struct Game {
+    #[cfg(target_arch = "wasm32")]
+    browser: browser::Browser,
     window: Option<Arc<Window>>,
     graphics: Option<Graphics>,
+    #[cfg(not(target_arch = "wasm32"))]
     inbound: Option<std::sync::mpsc::Receiver<ReceivedPacket>>,
     inbound_decode_ms: f64,
     inbound_wire_bytes: usize,
@@ -918,6 +952,7 @@ struct Game {
     hud: hud::Hud,
     interface: Option<overlay::Input>,
     wheel: hotbar::Wheel,
+    #[cfg(not(target_arch = "wasm32"))]
     settings_file: Option<PathBuf>,
     /// Settings as last applied and saved.
     applied: Settings,
@@ -926,8 +961,11 @@ struct Game {
     telemetry: FrameTelemetry,
     decode_ms: f64,
     last_redraw: Instant,
+    #[cfg(not(target_arch = "wasm32"))]
     pace: refresh::Pace,
+    #[cfg(not(target_arch = "wasm32"))]
     outbound: Option<outbound::Outbound>,
+    #[cfg(not(target_arch = "wasm32"))]
     outbound_error: Option<outbound::SendError>,
 }
 
@@ -940,7 +978,11 @@ impl Game {
             if start.elapsed() >= Duration::from_millis(1) {
                 break;
             }
-            let Some(packet) = self.inbound.as_ref().and_then(|r| r.try_recv().ok()) else {
+            #[cfg(not(target_arch = "wasm32"))]
+            let packet = self.inbound.as_ref().and_then(|r| r.try_recv().ok());
+            #[cfg(target_arch = "wasm32")]
+            let packet = browser::next_packet();
+            let Some(packet) = packet else {
                 break;
             };
             self.inbound_decode_ms += packet.decode_cpu_ms;
@@ -1086,10 +1128,13 @@ impl Game {
         }
     }
 
-    fn new() -> Self {
+    fn new(#[cfg(target_arch = "wasm32")] browser: browser::Browser) -> Self {
         Self {
+            #[cfg(target_arch = "wasm32")]
+            browser,
             window: None,
             graphics: None,
+            #[cfg(not(target_arch = "wasm32"))]
             inbound: None,
             inbound_decode_ms: 0.0,
             inbound_wire_bytes: 0,
@@ -1105,7 +1150,10 @@ impl Game {
             effects: effects::Effects::default(),
             last_intent: None,
             input_sequence: 0,
+            #[cfg(not(target_arch = "wasm32"))]
             last_input: Instant::now() - Duration::from_secs(1),
+            #[cfg(target_arch = "wasm32")]
+            last_input: Instant::now(),
             pressed: HashSet::new(),
             presses: Presses::default(),
             forward: DoubleTap::default(),
@@ -1113,6 +1161,7 @@ impl Game {
             hud: hud::Hud::default(),
             interface: None,
             wheel: hotbar::Wheel::default(),
+            #[cfg(not(target_arch = "wasm32"))]
             settings_file: None,
             applied: Settings::default(),
             meshing: MeshPipeline::new(),
@@ -1120,8 +1169,11 @@ impl Game {
             telemetry: FrameTelemetry::from_env(),
             decode_ms: 0.0,
             last_redraw: Instant::now(),
+            #[cfg(not(target_arch = "wasm32"))]
             pace: refresh::Pace::new(),
+            #[cfg(not(target_arch = "wasm32"))]
             outbound: None,
+            #[cfg(not(target_arch = "wasm32"))]
             outbound_error: None,
         }
     }
@@ -1134,6 +1186,7 @@ impl Game {
         )
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     fn send_packet(&mut self, packet: ClientPacket) {
         if let Some(outbound) = &self.outbound
             && let Err(error) = outbound.send(packet)
@@ -1236,10 +1289,15 @@ impl Game {
         }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     fn load_settings(&mut self) {
         self.settings_file = settings::path();
         let settings = Settings::load(self.settings_file.as_deref())
             .with_environment(|name| std::env::var(name).ok());
+        self.install_settings(settings);
+    }
+
+    fn install_settings(&mut self, settings: Settings) {
         self.applied = settings.clone();
         // The engine learns the distance before it sends distant terrain.
         self.send_packet(ClientPacket::View {
@@ -1260,6 +1318,7 @@ impl Game {
             let (near, rings) = distance(&settings);
             self.send_packet(ClientPacket::View { near, rings });
         }
+        #[cfg(not(target_arch = "wasm32"))]
         if let Some(path) = &self.settings_file
             && let Err(error) = settings.save(path)
         {
@@ -1269,6 +1328,7 @@ impl Game {
     }
 
     /// Locks the mouse to the window to steer the view, or frees it.
+    #[cfg(not(target_arch = "wasm32"))]
     fn capture(&mut self, on: bool) {
         self.hud.captured = false;
         let Some(window) = &self.window else {
@@ -1389,6 +1449,17 @@ impl Game {
 }
 
 impl ApplicationHandler<UserEvent> for Game {
+    #[cfg(target_arch = "wasm32")]
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        self.start_graphics(event_loop);
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
+        self.browser_event(event_loop, event);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.window.is_some() {
             return;
@@ -1430,6 +1501,7 @@ impl ApplicationHandler<UserEvent> for Game {
         }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
         match event {
             UserEvent::PacketReady => {
@@ -1450,9 +1522,11 @@ impl ApplicationHandler<UserEvent> for Game {
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::Focused(true) => {
+                #[cfg(not(target_arch = "wasm32"))]
                 self.pace.focus(true);
             }
             WindowEvent::Focused(false) => {
+                #[cfg(not(target_arch = "wasm32"))]
                 self.pace.focus(false);
                 if self.hud.captured {
                     self.hud.screen = Screen::Menu;
@@ -1467,6 +1541,10 @@ impl ApplicationHandler<UserEvent> for Game {
             }
             WindowEvent::KeyboardInput { event, .. } => {
                 if let PhysicalKey::Code(code) = event.physical_key {
+                    #[cfg(target_arch = "wasm32")]
+                    if !self.browser_key(code, event.repeat) {
+                        return;
+                    }
                     match event.state {
                         ElementState::Pressed => self.press_key(code, event.repeat),
                         ElementState::Released => self.release_key(code),
@@ -1504,15 +1582,25 @@ impl ApplicationHandler<UserEvent> for Game {
             }
             WindowEvent::RedrawRequested => {
                 // Waiting first lets the frame use the latest input and packets.
+                #[cfg(target_arch = "wasm32")]
+                if self.graphics.is_none() || !self.browser.frame_due(self.hud.settings.fps_limit) {
+                    return;
+                }
+                #[cfg(not(target_arch = "wasm32"))]
                 if let Some(graphics) = &mut self.graphics {
                     let vsync = self.hud.settings.vsync;
                     graphics.show_frames(self.pace.mode(vsync, &graphics.modes));
                 }
+                #[cfg(not(target_arch = "wasm32"))]
                 self.pace.wait(self.hud.settings.fps_limit);
                 let start = Instant::now();
                 let frame_ms = (start - self.last_redraw).as_secs_f64() * 1000.0;
                 self.last_redraw = start;
                 self.receive_packets();
+                #[cfg(target_arch = "wasm32")]
+                if self.world.chunk_count() == 0 && !self.browser.playing() {
+                    return;
+                }
                 self.step();
                 let seconds = (frame_ms / 1000.) as f32;
                 let (view, feel, (characters, seen)) = self.look(seconds);
@@ -1552,6 +1640,14 @@ impl ApplicationHandler<UserEvent> for Game {
                             Some(distant.unfinished(center, |key| self.world.awaits_surface(key)))
                         })
                         .flatten();
+                    #[cfg(target_arch = "wasm32")]
+                    if !self.browser.playing()
+                        && render_stats.opaque_draws > 0
+                        && self.replica.state.as_ref().is_some_and(|s| !s.unavailable)
+                    {
+                        self.browser.ready();
+                    }
+                    #[cfg(not(target_arch = "wasm32"))]
                     let outbound = self
                         .outbound
                         .as_ref()
@@ -1576,10 +1672,15 @@ impl ApplicationHandler<UserEvent> for Game {
                         undrawn_columns: unfinished.map(|columns| columns.undrawn),
                         waiting_columns: unfinished.map(|columns| columns.waiting),
                         waiting_near_columns: unfinished.map(|columns| columns.near),
+                        #[cfg(not(target_arch = "wasm32"))]
                         outbound_queued: outbound.queued,
+                        #[cfg(not(target_arch = "wasm32"))]
                         outbound_sent: outbound.sent,
+                        #[cfg(not(target_arch = "wasm32"))]
                         outbound_coalesced_inputs: outbound.coalesced_inputs,
+                        #[cfg(not(target_arch = "wasm32"))]
                         outbound_queue_max_ms: outbound.queue_max_ms,
+                        #[cfg(not(target_arch = "wasm32"))]
                         outbound_write_max_ms: outbound.write_max_ms,
                         ..render_stats
                     });
@@ -1605,6 +1706,13 @@ impl ApplicationHandler<UserEvent> for Game {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        #[cfg(target_arch = "wasm32")]
+        if browser::failed() {
+            self.capture(false);
+            event_loop.exit();
+            return;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         if self.outbound_error.is_some() {
             event_loop.exit();
             return;
@@ -1615,6 +1723,7 @@ impl ApplicationHandler<UserEvent> for Game {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn main() {
     let args: Vec<_> = std::env::args().collect();
     if args.get(1).is_some_and(|arg| arg == "--validate-models") {
