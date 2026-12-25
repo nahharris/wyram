@@ -279,6 +279,15 @@ impl Isle {
         (rim < 1.0).then_some(rim.max(0.0))
     }
 
+    /// Blocks from the meadow down to the underside: steep at the edge, then a cone that
+    /// hangs below the middle.
+    fn depth(&self, inward: f64, p: [f64; 2]) -> i32 {
+        let shape = 0.5 * inward.sqrt() + 0.5 * inward * inward;
+        let rough = 0.7 + 0.6 * self.noise(13.0, 2, 4, p);
+        let teeth = ((self.noise(4.5, 1, 5, p) - 0.7) / 0.3).max(0.0) * 0.35 * inward;
+        (self.thickness * (shape * rough + teeth)).floor() as i32 + 1
+    }
+
     /// The lowest and highest block of the island in a column.
     pub fn column(&self, at: [i32; 2]) -> Option<(i32, i32)> {
         let inward = 1.0 - self.rim(at)?;
@@ -286,11 +295,7 @@ impl Isle {
         let hills = self.noise(26.0 + self.radius * 0.2, 2, 3, p) * 2.0 - 1.0;
         let hills = hills * self.relief;
         let natural = self.meadow + hills.round() as i32;
-        // Steep at the edge, then a cone that hangs below the middle.
-        let shape = 0.5 * inward.sqrt() + 0.5 * inward * inward;
-        let rough = 0.7 + 0.6 * self.noise(13.0, 2, 4, p);
-        let teeth = ((self.noise(4.5, 1, 5, p) - 0.7) / 0.3).max(0.0) * 0.35 * inward;
-        let depth = (self.thickness * (shape * rough + teeth)).floor() as i32 + 1;
+        let depth = self.depth(inward, p);
         // The lower of the meadow and the valleys, as one smooth ground: rounding each on
         // its own would leave single blocks standing where they meet.
         let top = self

@@ -3,7 +3,7 @@ defmodule Wyram.Engine.PluginCatalog do
 
   alias Wyram.Block.Ref
   alias Wyram.Character.Definition
-  alias Wyram.Engine.BlockRegistry
+  alias Wyram.Engine.{BlockRegistry, LiquidFlow}
   alias Wyram.Game.Config
   alias Wyram.Plugin.{Content, Declaration, Descriptor, ModuleName, SourceLocation}
 
@@ -30,9 +30,11 @@ defmodule Wyram.Engine.PluginCatalog do
          :ok <- validate_all_game_refs(packages, blocks, graph.by_id),
          {:ok, game_id, game} <- select_game(packages, Keyword.get(options, :game)),
          states <- BlockRegistry.expand(blocks),
-         {:ok, block_ids} <- assign_block_ids(states, Keyword.get(options, :saved_block_ids, %{})) do
+         {:ok, block_ids} <- assign_block_ids(states, Keyword.get(options, :saved_block_ids, %{})),
+         tables <- BlockRegistry.tables(states, block_ids),
+         :ok <- validate_waterfalls(packages, block_ids, tables.liquids) do
       {:ok,
-       Map.merge(BlockRegistry.tables(states, block_ids), %{
+       Map.merge(tables, %{
          blocks: block_ids,
          content: Map.new(content, &{{&1.kind, &1.id}, &1.data}),
          placeable: Map.new(blocks, &{&1.id, block_ids[&1.id]}),
@@ -584,15 +586,10 @@ defmodule Wyram.Engine.PluginCatalog do
         allowed_plugins = [manifest["id"] | manifest["dependencies"]]
         game = without_plugin_abilities(game, ability_modules(package, by_id))
 
-        cond do
-          not valid_game_refs?(game, allowed_plugins, blocks) ->
-            {:halt, {:error, :invalid_game_configuration}}
-
-          liquid_waterfall?(game, blocks) ->
-            {:halt, {:error, :liquid_waterfall}}
-
-          true ->
-            {:cont, :ok}
+        if valid_game_refs?(game, allowed_plugins, blocks) do
+          {:cont, :ok}
+        else
+          {:halt, {:error, :invalid_game_configuration}}
         end
 
       %{catalog: %{catalog: %{game: nil}}}, :ok ->
@@ -603,17 +600,20 @@ defmodule Wyram.Engine.PluginCatalog do
     end)
   end
 
-  # A waterfall made of a liquid would flow on from its foot and flood the land below.
-  defp liquid_waterfall?(%{worldgen: %{biomes: biomes}}, blocks) do
-    liquids = for %{id: id, descriptor: %{liquid: _}} <- blocks, into: MapSet.new(), do: id
-    falls = for biome <- biomes, %{kind: :waterfall} = feature <- biome.features, do: feature
+  # A waterfall made of a liquid would flow on from its foot and flood the land below. The
+  # question goes to the flow itself, with the numbers and the table that it will get.
+  defp validate_waterfalls(packages, ids, liquids) do
+    blocks =
+      for %{catalog: %{catalog: %{game: %{worldgen: %{biomes: biomes}}}}} <- packages,
+          biome <- biomes,
+          %{kind: :waterfall} = fall <- biome.features,
+          ref <- [fall.block, fall.accent],
+          do: Map.fetch!(ids, Ref.canonical_id(ref))
 
-    Enum.any?(falls, fn fall ->
-      Enum.any?([fall.block, fall.accent], &(Ref.canonical_id(&1) in liquids))
-    end)
+    if Enum.all?(blocks, &LiquidFlow.still?(&1, liquids)),
+      do: :ok,
+      else: {:error, :liquid_waterfall}
   end
-
-  defp liquid_waterfall?(_game, _blocks), do: false
 
   defp valid_game_refs?(game, allowed_plugins, blocks) do
     Config.validate(game) == :ok and

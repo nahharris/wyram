@@ -1,8 +1,20 @@
 defmodule Wyram.Engine.LiquidFlow do
-  @moduledoc "Pure source-driven flow rules over a single immutable neighborhood."
+  @moduledoc """
+  Pure source-driven flow rules over a single immutable neighborhood.
+
+  The rules use plain recursion and no protocols, so the proofs in
+  `verification/lean/Liquid.lean` are about this very code.
+  """
+
+  @doc """
+  Whether a block never flows: it is not air, and the table of liquids does not know it.
+  `next/4` leaves such a block as it is, whatever lies around it. The catalog asks this of
+  the blocks of every waterfall, with the same table.
+  """
+  def still?(id, table), do: id != 0 and is_nil(Map.get(table, id))
 
   def next(id, above, sides, table) do
-    current = table[id]
+    current = Map.get(table, id)
 
     cond do
       current && current.level == 0 -> id
@@ -12,32 +24,44 @@ defmodule Wyram.Engine.LiquidFlow do
   end
 
   defp supplied(current, above, sides, table) do
-    top = table[above]
+    top = Map.get(table, above)
 
     if top && same_liquid?(current, top) do
-      List.last(top.variants)
+      last(top.variants)
     else
-      sides
-      |> Enum.flat_map(&side_supply(&1, current, table))
-      |> Enum.min(fn -> {0, "", 0} end)
-      |> elem(2)
+      case strongest(sides, current, table, nil) do
+        nil -> 0
+        {_level, _identity, id} -> id
+      end
     end
   end
 
-  defp side_supply({neighbor, below}, current, table) do
-    side = table[neighbor]
+  # The strongest supply from the sides: the lowest level, then the order of the sources.
+  defp strongest([], _current, _table, best), do: best
 
-    if side && same_liquid?(current, side) && supported?(below, table[below]),
+  defp strongest([{neighbor, below} | rest], current, table, best) do
+    offer = side_supply(neighbor, below, current, table)
+    strongest(rest, current, table, stronger(offer, best))
+  end
+
+  defp stronger(nil, best), do: best
+  defp stronger(offer, nil), do: offer
+  defp stronger(offer, best), do: min(offer, best)
+
+  defp side_supply(neighbor, below, current, table) do
+    side = Map.get(table, neighbor)
+
+    if side && same_liquid?(current, side) && supported?(below, Map.get(table, below)),
       do: attenuate(side),
-      else: []
+      else: nil
   end
 
   defp attenuate(side) do
     level = if side.falling, do: 1, else: side.level + 1
 
     if level <= side.max_level,
-      do: [{level, Map.get(side, :identity, side.source), Enum.at(side.variants, level)}],
-      else: []
+      do: {level, Map.get(side, :identity, side.source), at(side.variants, level)},
+      else: nil
   end
 
   defp same_liquid?(nil, _), do: true
@@ -45,4 +69,12 @@ defmodule Wyram.Engine.LiquidFlow do
   defp supported?(0, _), do: false
   defp supported?(_, nil), do: true
   defp supported?(_, liquid), do: liquid.level == 0
+
+  defp last([]), do: nil
+  defp last([id]), do: id
+  defp last([_ | rest]), do: last(rest)
+
+  defp at([], _), do: nil
+  defp at([id | _], 0), do: id
+  defp at([_ | rest], index), do: at(rest, index - 1)
 end
