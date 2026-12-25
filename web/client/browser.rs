@@ -84,10 +84,17 @@ pub fn receive(bytes: &[u8]) {
     let Some(packet) = decode_packet(bytes) else {
         return fail("The browser client could not decode a game packet.");
     };
-    if matches!(packet, ServerPacket::Hello { .. })
-        && let Err(reason) = jobs::start(bytes)
-    {
-        return fail(reason);
+    if let ServerPacket::Hello { connecting, .. } = &packet {
+        // The game refuses these shapes too, but it draws no frame before the
+        // workers are ready, and they cannot start with them.
+        if let Err(reason) = wyram_core::shape::Shapes::new(connecting.clone()) {
+            return fail(&format!(
+                "The browser client could not read the shapes of connecting blocks. {reason}"
+            ));
+        }
+        if let Err(reason) = jobs::start(bytes) {
+            return fail(reason);
+        }
     }
     let received = ReceivedPacket {
         packet,
