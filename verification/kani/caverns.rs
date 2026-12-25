@@ -758,11 +758,15 @@ fn no_openings(_: &Generator, _: &[Part], _: [i32; 2], column: &Column) -> Vec<[
     vec![]
 }
 
-/// A column knows the shell of every sealed cavern before it asks what is open.
+/// A column knows the shell of every sealed cavern before it asks what is open, and before
+/// a hall is laid there. A hall opens nothing in a column where it would meet a shell that
+/// it is told of, as `a_hall_opens_nothing_that_must_stay_closed` in the proofs of `halls`
+/// shows.
 #[kani::proof]
 #[kani::unwind(8)]
 #[kani::stub(Part::sealed, known_sealed)]
 #[kani::stub(openings, no_openings)]
+#[kani::stub(crate::worldgen::halls::lay, counted_lay)]
 fn a_column_knows_every_shell() {
     let g = world();
     ANSWERS.sealed.set(kani::any());
@@ -774,7 +778,12 @@ fn a_column_knows_every_shell() {
         found: OnceCell::from((parts, vec![], vec![])),
     };
     let mut column = any_column(&g);
+    BEDS.shells.set(usize::MAX);
     nearby.open([0; 2], &mut column);
+    assert!(
+        BEDS.shells.get() == column.sealed.len(),
+        "a hall is laid before the shells are known"
+    );
     let i: usize = kani::any();
     kani::assume(i < 3);
     if let Some(shell) = ANSWERS.sealed.get()[i] {
@@ -783,6 +792,55 @@ fn a_column_knows_every_shell() {
         assert!(sealed.any(|v| is_same(*v, shell)), "a shell is forgotten");
     }
     std::mem::forget((nearby, column));
+}
+
+/// How many beds `halls::lay` was handed, and how many sealed heights the column had then.
+struct Beds {
+    beds: Cell<usize>,
+    shells: Cell<usize>,
+}
+unsafe impl Sync for Beds {}
+static BEDS: Beds = Beds {
+    beds: Cell::new(0),
+    shells: Cell::new(0),
+};
+
+fn counted_lay(_: &Generator, beds: &[halls::Bed], _: [i32; 2], column: &mut Column) {
+    BEDS.beds.set(beds.len());
+    BEDS.shells.set(column.sealed.len());
+}
+
+fn no_parts(_: &Generator, _: &[Part], _: [i32; 2], _: &mut Column) {}
+
+/// A column knows every bed of remains near it, also where no room, passage or ramp is
+/// near. Without it a chunk beside a hall would be made of plain rock.
+#[kani::proof]
+#[kani::unwind(8)]
+#[kani::stub(open, no_parts)]
+#[kani::stub(crate::worldgen::halls::lay, counted_lay)]
+fn a_column_knows_every_bed() {
+    let g = world();
+    let parts = if kani::any() {
+        vec![some_part()]
+    } else {
+        vec![]
+    };
+    let beds = vec![halls::proofs::any_bed(), halls::proofs::any_bed()];
+    let nearby = Nearby {
+        g: &g,
+        min: [0; 3],
+        max: [0; 3],
+        found: OnceCell::from((parts, vec![], beds)),
+    };
+    let mut columns = vec![([0; 2], any_column(&g))];
+    BEDS.beds.set(0);
+    nearby.open_all(&mut columns);
+    kani::cover!(nearby.parts().is_empty(), "no cave near the bed");
+    assert!(
+        BEDS.beds.get() == 2,
+        "a column does not know the beds near it"
+    );
+    std::mem::forget((nearby, columns));
 }
 
 /// Where a sealed cavern or the rock around it lies, a place is open only if an opening of
@@ -906,14 +964,15 @@ fn any_arch(_: f64) -> f64 {
     real(0.0, 1.0)
 }
 
-/// What `known_room` takes for granted.
+/// What `known_room` takes for granted, here and in the proofs of `halls`. A room is at most
+/// 88 blocks high. A hall is as high as its structure with the headroom above it.
 #[kani::proof]
 #[kani::unwind(8)]
 #[kani::stub(flat_noise, any_flat_noise)]
 #[kani::stub(arch, any_arch)]
 fn a_room_stays_within_its_height() {
     let g = world();
-    let height = real(6.0, 88.0);
+    let height = real(6.0, 4096.0);
     if let Some([low, high]) = room(&g, [0; 2], real(0.0, 1e6), height) {
         kani::cover!(low > 0.0, "a bank");
         assert!(low >= 0.0, "below its floor");

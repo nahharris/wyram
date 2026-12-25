@@ -31,6 +31,7 @@ import Runner
 import Anchor
 import Liquid
 import Submerged
+import Halls
 
 -- Register each claimed theorem here, including those in new modules.
 open Lean in
@@ -56,6 +57,7 @@ run_cmd do
                ``Near.box, ``Near.loaded, ``Near.ball, ``Near.rings, ``Near.oneFewest,
                ``Near.keepBound, ``Near.keepAfterMove, ``Near.keepCurrent,
                ``Groups.rockBetween, ``Groups.chasmsStayClear, ``Groups.placesExist,
+               ``Halls.within, ``Halls.walls, ``Halls.turned, ``Halls.island_holds,
                ``Liquid.stillMeans, ``Liquid.stays, ``Liquid.quiet, ``Liquid.waterStays,
                ``Liquid.noSource,
                ``Submerged.takenOut, ``Submerged.stands, ``Submerged.givesBack,
