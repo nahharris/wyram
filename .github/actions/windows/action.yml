@@ -1,54 +1,68 @@
 name: Prepare Windows
 description: Install the pinned toolchain and restore dependencies for a Windows job.
 inputs:
-  quality:
-    description: Install rustfmt and Clippy, check formatting early and restore Dialyzer's PLT.
-    default: 'false'
-  hex:
-    description: Restore Hex package downloads for Mix builds.
-    default: 'false'
+  suite:
+    description: Windows workload (engine, native or package).
+    required: true
   cargo-scope:
     description: Profiles and feature set built by this job. Leave empty to skip Cargo caching.
     default: ''
+outputs:
+  prepared:
+    description: Suite whose required tools and early checks ran successfully.
+    value: >-
+      ${{ steps.tools.outcome == 'success' && steps.hex.outcome == 'success' &&
+          (inputs.suite == 'package' ||
+           (inputs.suite == 'engine' && steps.elixir.outcome == 'success') ||
+           (inputs.suite == 'native' && steps.components.outcome == 'success' && steps.rust.outcome == 'success'))
+          && inputs.suite || '' }}
 runs:
   using: composite
   steps:
-    - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+    - id: tools
+      uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       with:
         version: '2026.9.17'
         install: true
         cache: true
 
-    # Both formatters can run from a clean checkout. Keep mise run check intact
-    # so the full local check still runs in CI after setup.
-    - name: Check Elixir formatting
-      if: inputs.quality == 'true'
-      shell: pwsh
-      run: mise exec -- mix format --check-formatted
+    # Report format errors before restoring build caches or compiling anything.
     - name: Install Rust quality components
-      if: inputs.quality == 'true'
+      id: components
+      if: inputs.suite == 'native'
       shell: pwsh
       run: mise exec -- rustup component add rustfmt clippy
     - name: Check Rust formatting
-      if: inputs.quality == 'true'
+      id: rust
+      if: inputs.suite == 'native'
       shell: pwsh
       run: mise exec -- cargo fmt --manifest-path native/Cargo.toml --all --check
+    # Even the perf launcher and the release job pack a plugin on a cold runner.
+    - name: Install Hex
+      id: hex
+      shell: pwsh
+      run: mise exec -- mix local.hex --force
+    - name: Check Elixir formatting
+      id: elixir
+      if: inputs.suite == 'engine'
+      shell: pwsh
+      run: mise exec -- mix format --check-formatted
 
     # The project PLT includes the core tables. Omit .plt.hash so Dialyxir
     # checks the modules against the current build before running analysis.
     - name: Cache Dialyzer dependency table
-      if: inputs.quality == 'true'
+      if: inputs.suite == 'engine'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: _build/dev/dialyxir_*.plt
         key: plt-windows-2022-${{ runner.arch }}-dev-${{ hashFiles('mise.lock', 'mise.toml', 'mix.lock', 'mix.exs', 'apps/*/mix.exs', 'config/**') }}
 
     - name: Cache Hex package archives
-      if: inputs.hex == 'true'
+      if: inputs.suite == 'engine' || inputs.suite == 'package'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.hex/packages/hexpm
-        key: hex-windows-2022-${{ runner.arch }}-${{ hashFiles('mise.lock', 'mix.lock') }}
+        key: hex-windows-2022-${{ runner.arch }}-${{ inputs.suite }}-${{ hashFiles('mise.lock', 'mix.lock') }}
 
     # Keep only third-party dependencies in Cargo's own profile directories.
     # Include the virtual workspace's profiles and lock in the restore prefix

@@ -1,6 +1,8 @@
 # Integration tests
 
-Run `mise run setup` once, then `mise run test`. The Windows CI workflow runs the same test task.
+Run `mise run setup` once, then `mise run test`. Locally, `mise run check` and `mise run test` each run both suites.
+
+Windows CI runs the engine and native suites in separate checkouts. The engine suite keeps the plugin archives, debug launcher, smoke tests, ExUnit, benchmark and model import together because they share staging directories and generated fixtures. The native suite runs Clippy and the Rust workspace tests, then builds the `perf` client through the launcher test so the optimized client tests can reuse that build. A third checkout builds and tests the release, uploads it and repeats the smoke test on the downloaded package. The `windows` result requires all three jobs to finish their checks for the same revision.
 
 The engine tests install two compiled packages from `test/fixtures/plugins` into a fresh data directory for each run. `test_terrain` supplies three deliberately non-game block names and the layered terrain palette; `test_addon` depends on it and adds a block. These packages are test fixtures and are never included in the game release. A third one, `test_creature`, is a small game whose creatures have abilities of their own. `plugin_ability_test.exs` installs it from `dist/` in a temporary folder, and `scripts/test-plugin-ability.ps1` plays it in the running engine. A fourth one, `test_playground`, has a block that refuses grappling hooks, for the [playground](playground.md).
 

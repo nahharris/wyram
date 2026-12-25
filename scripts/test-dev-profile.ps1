@@ -1,3 +1,4 @@
+param([ValidateSet('dev', 'perf')][string[]]$Profiles = @('dev', 'perf'))
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $previousData = $env:WYRAM_DATA_DIR
@@ -24,7 +25,7 @@ try {
   $env:WYRAM_SEED = $null
   $expectedWorld = 'mountains'
   $expectedSeed = '41'
-  foreach ($profile in @('dev', 'perf')) {
+  foreach ($profile in $Profiles) {
     $env:WYRAM_DATA_DIR = Join-Path $root ('.tools\dev-profile-test\' + [guid]::NewGuid().ToString('N'))
     $env:WYRAM_CLIENT = $null
     $probe.Calls = 0
@@ -38,13 +39,15 @@ try {
     if ($env:ELIXIR_ERL_OPTIONS -ne $previousErlOptions) { throw 'Launcher did not restore Erlang options' }
     if ($probe.Calls -ne 1) { throw 'Launcher did not invoke the game exactly once' }
   }
-  $expectedWorld = ''
-  $expectedSeed = ''
-  $env:WYRAM_CLIENT = 'C:\missing\custom-client.exe'
-  $expectedClient = $env:WYRAM_CLIENT
-  $probe.Calls = 0
-  & (Join-Path $PSScriptRoot 'dev.ps1') -Profile dev
-  if ($probe.Calls -ne 1 -or $env:WYRAM_CLIENT -ne $expectedClient) { throw 'Launcher did not preserve explicit client override' }
+  if ($Profiles -contains 'dev') {
+    $expectedWorld = ''
+    $expectedSeed = ''
+    $env:WYRAM_CLIENT = 'C:\missing\custom-client.exe'
+    $expectedClient = $env:WYRAM_CLIENT
+    $probe.Calls = 0
+    & (Join-Path $PSScriptRoot 'dev.ps1') -Profile dev
+    if ($probe.Calls -ne 1 -or $env:WYRAM_CLIENT -ne $expectedClient) { throw 'Launcher did not preserve explicit client override' }
+  }
 } finally {
   $env:WYRAM_DATA_DIR = $previousData
   $env:WYRAM_CLIENT = $previousClient
@@ -52,4 +55,8 @@ try {
   $env:WYRAM_WORLD = $previousWorld
   $env:WYRAM_SEED = $previousSeed
 }
-Write-Host 'Debug and optimized development launchers passed'
+if ($Profiles.Count -eq 1) {
+  Write-Host "Development launcher passed ($Profiles)"
+} else {
+  Write-Host 'Debug and optimized development launchers passed'
+}

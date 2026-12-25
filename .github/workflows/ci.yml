@@ -34,32 +34,105 @@ jobs:
         env:
           PROOF_REPORTS: ${{ runner.temp }}/reports
 
-  windows:
+  # A skipped step can leave a job green. Only report a revision when all
+  # required phases ran, including the checks inside the preparation action.
+  engine:
+    name: Windows engine and integration
     runs-on: windows-2022
     timeout-minutes: 55
     env:
       WYRAM_DATA_DIR: ${{ github.workspace }}\.ci-data
       WYRAM_CLIENT: C:\missing\wyram_client.exe
+    outputs:
+      checked: >-
+        ${{ steps.checkout.outcome == 'success' && steps.prepare.outcome == 'success' &&
+            steps.prepare.outputs.prepared == 'engine' && steps.setup.outcome == 'success' &&
+            steps.analysis.outcome == 'success' && steps.tests.outcome == 'success' &&
+            steps.checkout.outputs.commit || '' }}
     steps:
-      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
-      - name: Check formatting and prepare Windows dependencies
+      - id: checkout
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+      - name: Check Elixir formatting and prepare dependencies
+        id: prepare
         uses: ./.github/actions/windows
         with:
-          quality: 'true'
-          hex: 'true'
-          cargo-scope: dev-test-perf-release-default
-      - name: Setup
-        run: mise run setup
+          suite: engine
+          cargo-scope: dev-test-release-default
+      - name: Setup engine, debug client and plugin
+        id: setup
+        run: mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup.ps1 -HexInstalled
         shell: pwsh
-      - name: Format and analysis
-        run: mise run check
+      - name: Compile with warnings as errors, Credo and Dialyzer
+        id: analysis
+        run: mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check.ps1 -Suite engine
         shell: pwsh
-      - name: Tests
-        run: mise run test
+      - name: Plugins, debug launcher, ExUnit, benchmark and model import
+        id: tests
+        run: mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1 -Suite engine
+        shell: pwsh
+
+  native:
+    name: Windows native and optimized client
+    runs-on: windows-2022
+    timeout-minutes: 55
+    env:
+      WYRAM_DATA_DIR: ${{ github.workspace }}\.ci-data
+      WYRAM_CLIENT: C:\missing\wyram_client.exe
+    outputs:
+      checked: >-
+        ${{ steps.checkout.outcome == 'success' && steps.prepare.outcome == 'success' &&
+            steps.prepare.outputs.prepared == 'native' && steps.clippy.outcome == 'success' &&
+            steps.workspace.outcome == 'success' && steps.launcher.outcome == 'success' &&
+            steps.optimized.outcome == 'success' && steps.checkout.outputs.commit || '' }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+      - name: Check Rust formatting and prepare dependencies
+        id: prepare
+        uses: ./.github/actions/windows
+        with:
+          suite: native
+          cargo-scope: dev-test-perf-default
+      - name: Clippy
+        id: clippy
+        run: mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check.ps1 -Suite native
+        shell: pwsh
+      - name: Rust workspace tests
+        id: workspace
+        run: mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1 -Suite native
+        shell: pwsh
+      - name: Optimized launcher and client build
+        id: launcher
+        run: mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-dev-profile.ps1 -Profiles perf
         shell: pwsh
       - name: Optimized client tests
+        id: optimized
         run: mise exec -- cargo test --manifest-path native/Cargo.toml -p wyram_client --profile perf --locked
         shell: pwsh
+
+  package:
+    name: Windows release package
+    runs-on: windows-2022
+    timeout-minutes: 55
+    env:
+      WYRAM_DATA_DIR: ${{ github.workspace }}\.ci-data
+      WYRAM_CLIENT: C:\missing\wyram_client.exe
+    outputs:
+      checked: >-
+        ${{ steps.checkout.outcome == 'success' && steps.prepare.outcome == 'success' &&
+            steps.prepare.outputs.prepared == 'package' && steps.package.outcome == 'success' &&
+            steps.upload.outcome == 'success' && steps.download.outcome == 'success' &&
+            steps.roundtrip.outcome == 'success' && steps.roundtrip.outputs.sha == steps.checkout.outputs.commit &&
+            steps.roundtrip.outputs.sha || '' }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+      - name: Prepare release dependencies
+        id: prepare
+        uses: ./.github/actions/windows
+        with:
+          suite: package
+          cargo-scope: release-default
       - name: Package
         id: package
         shell: pwsh
@@ -105,6 +178,29 @@ jobs:
           ./scripts/test-package.ps1 -Package $env:PACKAGE
           "Verified wyram-windows $env:ARTIFACT_ID ($env:ARTIFACT_DIGEST) for $env:GITHUB_SHA, run $env:GITHUB_RUN_ID attempt $env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_STEP_SUMMARY
           "sha=$env:GITHUB_SHA" >> $env:GITHUB_OUTPUT
+
+  windows:
+    needs: [engine, native, package]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require every Windows check for this revision
+        shell: python
+        env:
+          JOBS: ${{ toJSON(needs) }}
+        run: |
+          import json, os, sys
+
+          jobs = json.loads(os.environ["JOBS"])
+          sha = os.environ["GITHUB_SHA"]
+          if jobs.keys() != {"engine", "native", "package"}:
+              sys.exit(f"Unexpected Windows jobs for {sha} - {sorted(jobs)}")
+          for name, job in jobs.items():
+              result = job.get("result")
+              checked = (job.get("outputs") or {}).get("checked")
+              if result != "success" or checked != sha:
+                  sys.exit(f"{name} did not verify {sha} (result {result}, checked {checked!r})")
 
   measurement:
     needs: [windows, verification]
