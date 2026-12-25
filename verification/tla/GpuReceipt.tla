@@ -41,4 +41,3 @@ Spec == Init /\ [][Next]_vars
 Attribution == pending = 0 => origin = (IF valid THEN submitted ELSE 0)
 Positive == valid => origin \in 1..frame
 =============================================================================
-

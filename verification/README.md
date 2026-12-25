@@ -629,6 +629,18 @@ payload or receipt semantics are modeled. The separate receipt key has one
 writer, the client port. The frame tests cover that assumption at the protocol
 boundary. An unconditional slot replacement lets writer 1 overwrite writer 3.
 
+[GpuReceipt](tla/GpuReceipt.tla) follows one independent GPU readback slot
+through at most five frames. A submission owns the slot until collection.
+Advancing without submitting represents a skipped frame. A successful
+collection names the submitting frame, even after intervening advances.
+A failed collection has no valid sample. Substituting the collecting frame
+violates `Attribution` after submission on frame 1 and collection on frame 2.
+The [hosted runs](../docs/development-verification.md#phase-2-verification)
+also check a positive frame ID. This projection assumes atomic submission
+and collection. It excludes cross-slot aliasing, pass order, timing accuracy,
+eventual completion and presentation. Rust tests exercise all four slots,
+out-of-order completion, saturation and unusable timestamps.
+
 In [Handover](tla/Handover.tla), chunks and distant tiles draw one place in turn.
 The engine sends and forgets chunks and the tiles of two rings in any order.
 Packets keep their order and may wait. Mesh and tile workers finish at any
