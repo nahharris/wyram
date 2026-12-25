@@ -9,6 +9,7 @@ Set WYRAM_BROWSER_CHANNEL=chrome to use an installed Chrome.
 
 import http.server
 import os
+import re
 import sys
 import threading
 import traceback
@@ -23,6 +24,7 @@ STUBS = {
     "engine/engine.js": SITE / "test/stubs/engine.js",
     "sixpeak.txt": ROOT / "native/crates/wyram_client/assets/sixpeak.txt",
 }
+ICON = ROOT / "native/crates/wyram_client/build.rs"
 TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml"}
 FIRST = "a" * 40
 SECOND = "b" * 40
@@ -31,11 +33,15 @@ SECOND = "b" * 40
 class Site(http.server.ThreadingHTTPServer):
     revision = FIRST
     revisions_read = 0
+    missing = frozenset()
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         name = self.path.partition("?")[0].removeprefix("/wyram/") or "index.html"
+        if name in self.server.missing:
+            self.send_error(404)
+            return
         if name == "REVISION":
             self.server.revisions_read += 1
             body = (self.server.revision + "\n").encode()
@@ -62,8 +68,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
 class Game:
     """One fresh tab on the landing page."""
 
-    def __init__(self, browser, site, hold_init=False, clock=False):
+    def __init__(self, browser, site, hold_init=False, clock=False, missing=(), gpu=True, playable=True):
         site.revision = FIRST
+        site.missing = frozenset(missing)
         self.site = site
         self.context = browser.new_context(viewport={"width": 960, "height": 600})
         self.page = self.context.new_page()
@@ -74,8 +81,8 @@ class Game:
         # The scripted client needs no adapter. The page only asks whether WebGPU exists.
         self.page.add_init_script(
             "window.wyramTest = { log: [], holdInit: %s };"
-            "if (!navigator.gpu) Object.defineProperty(navigator, 'gpu', { value: {} });"
-            % ("true" if hold_init else "false")
+            "Object.defineProperty(navigator, 'gpu', { value: %s });"
+            % ("true" if hold_init else "false", "{}" if gpu else "undefined")
         )
         self.page.goto(f"http://127.0.0.1:{site.server_port}/wyram/")
         self.play = self.page.get_by_role("button", name="Play Wyram")
@@ -83,7 +90,8 @@ class Game:
         self.retry = self.page.locator("#retry")
         self.canvas = self.page.get_by_role("application", name="Wyram")
         self.landing = self.page.locator("#landing")
-        expect(self.play).to_be_visible()
+        if playable:
+            expect(self.play).to_be_visible()
 
     def start(self):
         self.play.click()
@@ -101,6 +109,14 @@ class Game:
     def run(self, script):
         return self.page.evaluate(script)
 
+    def expect_no_game(self, message):
+        """The landing page explains itself and nothing of the game has run."""
+        expect(self.status).to_have_text(message)
+        expect(self.retry).to_have_text("Try again")
+        expect(self.play).to_be_hidden()
+        expect(self.canvas).to_be_hidden()
+        assert self.log() == [], self.log()
+
     def expect_stopped(self, message, link="Try again"):
         expect(self.status).to_have_text(message)
         expect(self.retry).to_have_text(link)
@@ -114,6 +130,57 @@ class Game:
     def close(self):
         self.context.close()
         assert not self.errors, self.errors
+
+
+def the_icon_is_the_square_that_windows_embeds(game):
+    # The palette and the rows of padding are written out in both builds.
+    build = ICON.read_text(encoding="utf-8")
+    colors = {pixel: [int(value) for value in color.split(",")] for pixel, color in re.findall(r"b'(.)' => \[([\d, ]+)\]", build)}
+    above, side = map(int, re.search(r"square\[\(y \+ (\d+)\) \* (\d+) \+ x\]", build).groups())
+    assert len(colors) == 7 and side == 72, "Read the palette and padding of build.rs again"
+    rows = STUBS["sixpeak.txt"].read_text(encoding="utf-8").split()
+    blank = ["." * side]
+    padded = blank * above + rows + blank * (side - above - len(rows))
+    square = [value for row in padded for pixel in row for value in colors[pixel]]
+
+    game.page.wait_for_function("document.querySelector('#sixpeak').src.startsWith('data:image/png')")
+    drawn = game.run(
+        """async () => {
+            const image = document.querySelector("#sixpeak");
+            await image.decode();
+            const canvas = document.createElement("canvas");
+            canvas.width = image.naturalWidth;
+            canvas.height = image.naturalHeight;
+            const context = canvas.getContext("2d");
+            context.drawImage(image, 0, 0);
+            return {
+                size: [canvas.width, canvas.height],
+                pixels: Array.from(context.getImageData(0, 0, canvas.width, canvas.height).data),
+                tab: document.querySelector("link[rel=icon]").href === image.src,
+            };
+        }"""
+    )
+    assert drawn["size"] == [side, side] and drawn["tab"], drawn["size"]
+    wrong = [at // 4 for at in range(0, len(square), 4) if drawn["pixels"][at : at + 4] != square[at : at + 4]]
+    assert not wrong, "%d pixels differ from the Windows icon, first at %s" % (len(wrong), divmod(wrong[0], side)[::-1])
+
+
+def a_browser_without_webgpu_is_told_what_the_game_needs(game):
+    game.expect_no_game(
+        "Wyram needs a desktop browser with WebGPU, WebAssembly, web workers and mouse capture."
+        " Check that graphics acceleration is enabled."
+    )
+    assert game.site.revisions_read == 0
+
+
+def a_site_without_its_revision_offers_no_game(game):
+    game.expect_no_game("Wyram couldn’t load the game version. Check your connection and try again.")
+
+
+def a_game_file_that_fails_to_load_ends_startup(game):
+    game.play.click()
+    game.expect_no_game("Wyram couldn’t load. Check your connection and try again.")
+    expect(game.retry).to_be_focused()
 
 
 def a_ready_game_takes_focus_and_needs_no_network(game):
@@ -230,6 +297,10 @@ def leaving_the_page_stops_both_sides(game):
 
 
 CHECKS = [
+    (the_icon_is_the_square_that_windows_embeds, {}),
+    (a_browser_without_webgpu_is_told_what_the_game_needs, {"gpu": False, "playable": False}),
+    (a_site_without_its_revision_offers_no_game, {"missing": ["REVISION"], "playable": False}),
+    (a_game_file_that_fails_to_load_ends_startup, {"missing": ["client/client.js"]}),
     (a_ready_game_takes_focus_and_needs_no_network, {}),
     (both_sides_talk_before_the_engine_is_ready, {}),
     (a_deployment_during_startup_asks_for_a_reload, {}),
