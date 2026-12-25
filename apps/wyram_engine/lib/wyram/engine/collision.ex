@@ -1,7 +1,9 @@
 defmodule Wyram.Engine.Collision do
   @moduledoc "One packed collision query batch over immutable region-owned chunk snapshots."
   alias Wyram.Character.{Immersion, State}
-  alias Wyram.Engine.{Native, PluginManager, Surfaces, World}
+  alias Wyram.Engine.CollisionProbe, warn: false
+  alias Wyram.Engine.{Native, PluginManager, Surfaces}
+  alias Wyram.Engine.World, warn: false
 
   @typedoc "What the handles of blocks mean for a body; see `BlockRegistry.tables/2`."
   @type blocks :: %{
@@ -14,6 +16,25 @@ defmodule Wyram.Engine.Collision do
 
   @near 1.0e-6
 
+  defmacrop run_sweep(keys, queries, blocks) do
+    if Mix.env() == :prod do
+      quote do
+        sweep(World.get_chunks(unquote(keys)), unquote(queries), unquote(blocks))
+      end
+    else
+      quote do
+        CollisionProbe.sweep(unquote(keys), unquote(queries), unquote(blocks))
+      end
+    end
+  end
+
+  if Mix.env() != :prod do
+    def keys(queries, blocks) do
+      border = if Map.get(blocks, :connecting, []) == [], do: 0, else: 1
+      queries |> Enum.flat_map(&chunk_keys(&1, border)) |> Enum.uniq()
+    end
+  end
+
   @spec sweep([State.query()]) :: {:ok, [State.result()]} | {:error, term()}
   def sweep(queries) do
     blocks = PluginManager.collision()
@@ -21,7 +42,7 @@ defmodule Wyram.Engine.Collision do
     keys = queries |> Enum.flat_map(&chunk_keys(&1, border)) |> Enum.uniq()
 
     if length(keys) <= 4096 and length(queries) <= 256 do
-      sweep(World.get_chunks(keys), queries, blocks)
+      run_sweep(keys, queries, blocks)
     else
       {:error, :oversized_character_batch}
     end

@@ -10,6 +10,7 @@ defmodule Wyram.PluginApi.MixProject do
       deps_path: "../../deps",
       lockfile: "../../mix.lock",
       elixir: "~> 1.20",
+      elixirc_paths: if(Mix.env() == :prod, do: ["lib"], else: ["lib", "development"]),
       deps: []
     ]
   end
