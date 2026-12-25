@@ -3,7 +3,9 @@
 Open **measurement** in an Actions run summary for a first look at the
 completed jobs. This optional job runs after the required results. It can
 still be waiting for a runner when those results are ready. A superseded
-run may have no summary.
+run may have no summary. CI uses `--windows-logs` to include cache evidence
+from completed Windows jobs in the latest attempt. It reads at most five
+job logs, allowing 10 seconds and 4 MiB each. Unavailable logs leave gaps.
 
 From a Wyram checkout, use Python 3.10+ and a current GitHub CLI signed in
 with read access to Actions. Copy numeric run IDs from the URLs. This reads
@@ -22,7 +24,8 @@ checkout points to a fork. Omit `--logs` for a faster report.
   and runner types. Label each case from its actual cache state. A tool
   restore alone says nothing about a warm build. With `--logs`, inspect
   cache restores, misses and saves, ExUnit and Rust pass counts, and the
-  Kani table. Its digest covers sorted timed names including duplicates.
+  Kani table. Rust ignored counts include repeated suite runs across
+  profiles. The Kani digest covers sorted timed names including duplicates.
   Counts can flag changes but cannot establish equivalent coverage. The
   baseline grew from 164 to 178 timed harnesses in run 254.
 - **Read the clocks in minutes and seconds.** Each attempt links to its
@@ -34,18 +37,45 @@ checkout points to a fork. Omit `--logs` for a faster report.
   log output, a slightly later boundary.
 - **Separate waiting from work.** The last chain follows the last finishing
   input into `verification` (proof parts) or `windows` (Windows runners).
-  These are the only dependencies inferred. Queue estimates run from job
+  The optional reporter waits for the required results. These are the only
+  dependencies inferred. Queue estimates run from job
   creation or dependency completion, whichever came later, to job start.
   Other pre-start gaps are unexplained. For example, [run 252](https://github.com/nahharris/wyram/actions/runs/51759446966)
   waited 13:09 for a six-second audit job.
 - **Compare costs alongside latency.** Runner-minutes sum completed job
   durations, including overlapping work. The baseline median was 134.8.
-  Rerun the command after completion to include the reporter's own cost.
+  Rerun the command after completion to see the reporter's own row and
+  include its cost. It never determines the last required result.
   Compare the medians for successful initial runs separately from failures,
   cancellations, retries and partial samples. Add the individual attempt
   costs for the full cost of a retried revision.
 
 `?` means unknown or inapplicable. Missing or expired logs, changed log
-formats and archives over 64 MiB can leave gaps. Kani times come from its
+formats and archives over 64 MiB can leave gaps. `--logs` reads only
+completed attempts' archives. Kani times come from its
 per-worker verification output. Use the required results and inventory
 audit to judge correctness.
+
+## Read the cache evidence
+
+The action outcome and milliseconds cover the whole action, including
+setup or cleanup. A successful action can miss. The cache column reports
+explicit restore, miss and save messages. A partial hit restored a fallback
+key. A skipped post-job cache action did not run. An action that ran but
+emitted no recognized result shows `unknown`, even if it started an upload.
+Key prefixes can coincide. Check the full keys in Actions before inferring
+that two jobs used the same entry.
+
+To check the report against two historical attempts, run
+
+```sh
+python scripts/ci-report.py --logs failed=51792397202 base=51783622514
+```
+
+In [260.1](https://github.com/nahharris/wyram/actions/runs/51792397202/attempts/1),
+Windows restored mise, missed the Dialyzer, Hex and Cargo caches and skipped
+all three post-job saves. Cargo took 5,204 ms. The reporter ran for nine
+seconds after a 13-second queue. In
+[257.1](https://github.com/nahharris/wyram/actions/runs/51783622514/attempts/1),
+Windows missed and saved mise during setup. Substitute `--windows-logs`
+to check the same Windows evidence through the hosted report's job-log path.
