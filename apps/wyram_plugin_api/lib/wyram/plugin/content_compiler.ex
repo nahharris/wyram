@@ -162,7 +162,9 @@ defmodule Wyram.Plugin.ContentCompiler do
       module: name,
       kind: declaration.kind,
       data: data,
-      references: Enum.uniq(references)
+      # Map traversal order can differ across VMs. References are a set in
+      # the interface fingerprint, even when the authored fields have order.
+      references: Enum.sort(Enum.uniq(references))
     }
 
     unless Content.valid_record?(record),
