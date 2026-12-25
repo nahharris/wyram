@@ -57,6 +57,23 @@ pub fn feature(kind: u8, stream: u64, support_depth: i32) -> Feature {
 pub const ROOT: u16 = 71;
 pub const BRANCH: u16 = 72;
 
+pub const BLADE: u16 = 73;
+
+pub fn kelp_forest() -> Settings {
+    with(low(), Realm::Ocean, |b| {
+        b.features = vec![Feature {
+            block: KELP,
+            accent: BLADE,
+            spacing: 5,
+            density: 0.48,
+            radius: 1,
+            height: 52,
+            salt: 701,
+            ..feature(6, 0, 0)
+        }];
+    })
+}
+
 pub fn forest() -> Settings {
     with(low(), Realm::Surface, |b| {
         b.features = vec![Feature {

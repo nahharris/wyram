@@ -1,7 +1,7 @@
 use super::{
     Column, Feature, Generator, Realm,
     caverns::Nearby,
-    noise,
+    kelp, noise,
     trees::{self, Tree},
     waterfalls,
 };
@@ -100,6 +100,9 @@ impl Instance<'_> {
         }
         if self.feature.hangs {
             return self.shape([x, -y, z], cell);
+        }
+        if self.feature.kind == kelp::KIND {
+            return kelp::block(self.feature, self.anchor, self.sea_level, [x, y, z]);
         }
         let base = self.shape([x, 0, z], cell);
         if base > 0 && self.feature.support_depth > 0 {
@@ -257,6 +260,10 @@ pub fn instances_where<'a>(
         let all = sealed.map(|f| (f, true));
         let all = all.chain(b.features.iter().map(|f| (f, false)));
         for (f, only_sealed) in all.filter(|(f, _)| f.density > 0.0) {
+            // Both parts of kelp are submerged. Distant runs keep the water.
+            if f.kind == kelp::KIND && (cell > 1 || min[1] > g.settings.sea_level) {
+                continue;
+            }
             if f.kind == waterfalls::KIND {
                 waterfalls::instances(g, biome, f, min, max, &mut out);
                 continue;
@@ -267,11 +274,18 @@ pub fn instances_where<'a>(
                     let hash = noise::hash(g.seed ^ f.salt, gx, 0, gz);
                     // Each floor of the caves draws for itself.
                     let in_caves = b.realm == Realm::Underworld;
-                    if !in_caves && noise::unit(hash) >= f.density {
+                    let draw = if f.kind == kelp::KIND {
+                        kelp::grove(g.seed ^ f.salt, gx, gz, hash)
+                    } else {
+                        noise::unit(hash)
+                    };
+                    if !in_caves && draw >= f.density {
                         continue;
                     }
-                    // Leave room for the roots of neighboring woodland trees.
-                    let margin = if f.root == 0 {
+                    // Keep the blades of neighboring stalks and the roots of trees apart.
+                    let margin = if f.kind == kelp::KIND {
+                        1
+                    } else if f.root == 0 {
                         0
                     } else {
                         f.radius.min(trees::REACH)

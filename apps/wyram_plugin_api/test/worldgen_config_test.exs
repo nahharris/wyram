@@ -260,11 +260,29 @@ defmodule Wyram.WorldGenConfigTest do
     assert_raise ArgumentError, fn -> Islands.new!(%{field: Field.new!(%{scale: 32})}) end
   end
 
+  test "kelp grows close together in its ocean's own liquid" do
+    sand = Ref.new!("game", "sand")
+    water = Ref.new!("game", "water")
+    wet = %Wyram.Block.Submerged{block: Ref.new!("game", "kelp"), liquid: water}
+    attrs = %{kind: :kelp, block: wet, accent: wet, spacing: 4, radius: 1}
+    plant = Feature.new!(attrs)
+    ground = %{id: "sea", surface: sand, soil: sand, rock: sand, water: water, features: [plant]}
+    assert Biome.new!(Map.put(ground, :realm, :ocean)).realm == :ocean
+    assert_raise ArgumentError, ~r/kelp/, fn -> Biome.new!(Map.put(ground, :realm, :surface)) end
+
+    assert_raise ArgumentError, ~r/kelp/, fn ->
+      Biome.new!(Map.merge(ground, %{realm: :ocean, water: Ref.new!("game", "brine")}))
+    end
+
+    for bad <- [%{spacing: 3}, %{radius: 2}, %{support_depth: 1}, %{accent: sand}, %{kind: :tree}],
+        do: assert_raise(ArgumentError, fn -> Feature.new!(Map.merge(attrs, bad)) end)
+  end
+
   test "a waterfall belongs to the skies and reaches far enough for distant terrain" do
     ref = Ref.new!("game", "stone")
     ground = %{id: "b", surface: ref, soil: ref, rock: ref}
     fall = %{kind: :waterfall, block: ref, accent: ref, radius: 12, height: 64}
-    assert Feature.kinds() == [:tree, :boulder, :crystal, :cactus, :cluster, :waterfall]
+    assert Feature.kinds() == [:tree, :boulder, :crystal, :cactus, :cluster, :waterfall, :kelp]
     assert %{kind: :waterfall} = feature = Feature.new!(fall)
     assert Biome.new!(Map.merge(ground, %{realm: :skies, features: [feature]})).realm == :skies
     assert_raise ArgumentError, fn -> Feature.new!(%{fall | radius: 7}) end

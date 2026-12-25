@@ -10,6 +10,7 @@ defmodule Wyram.Blocks do
   include Wyram.Blocks.Wooden
   include Wyram.Blocks.Trees
   include Wyram.Blocks.DeadTrees
+  include Wyram.Blocks.Ocean
   include Wyram.Blocks.Liquids
   include Wyram.Blocks.Skies
   include Wyram.Blocks.CrystalDark

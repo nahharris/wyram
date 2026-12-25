@@ -1,0 +1,279 @@
+defmodule Wyram.Blocks.Ocean do
+  @moduledoc "The shell beds, kelp and luminous corals of the shallows."
+  use Wyram.Plugin.Catalog, kind: :block
+  alias Wyram.Block.{Icon, Texture}
+  alias Wyram.Capability.{Geometry, Material, Tags}
+  alias Wyram.Shape.Connecting
+
+  defblock ShellSand do
+    template Wyram.Blocks.Solid
+    capability %Tags{names: ["wyram:soil"]}
+
+    capability %Material{
+                 texture: %Texture{
+                   palette: %{
+                     s: {172, 151, 117},
+                     b: {206, 187, 148},
+                     p: {222, 206, 167},
+                     h: {247, 232, 197}
+                   },
+                   side: [
+                     {8,
+                      """
+                      bbbppppb
+                      pppbbbbb
+                      bbbbbssb
+                      ssbbbbbb
+                      bbbppppp
+                      pppbbbbb
+                      bbbbbsbb
+                      bbbsbbbb
+                      """},
+                     {5,
+                      """
+                      ppbbbbbp
+                      bbbbbppb
+                      bppppbbb
+                      bbbbbbsb
+                      bbbssbbb
+                      ppbbbbbp
+                      bbpppppb
+                      bbbbbbbb
+                      """},
+                     {2,
+                      """
+                      bbbbbppp
+                      pbpppbbb
+                      bbbbbbsb
+                      bsshppbb
+                      bbhphsbb
+                      pbbssbbp
+                      bppppppb
+                      bbbbbbsb
+                      """}
+                   ]
+                 }
+               },
+               override: true
+  end
+
+  defblock Kelp do
+    template Wyram.Blocks.Solid
+    capability %Tags{names: ["wyram:kelp"]}
+    capability %Geometry{shape: %Connecting{width: 2, holds: ["wyram:kelp", "wyram:soil"]}}
+
+    capability %Material{
+                 icon: %Icon{
+                   palette: %{
+                     s: {23, 55, 37},
+                     b: {60, 121, 57},
+                     p: {139, 179, 62},
+                     h: {219, 216, 92}
+                   },
+                   drawing: """
+                   ..........sss...
+                   .........spps...
+                   ........sphbs...
+                   ..sss..sphbs....
+                   ..spps.sphbs....
+                   ..sbhpsspbs.....
+                   ...sbppshbs.sss.
+                   ....ssbspbsspps.
+                   ......sshbsphbs.
+                   ..ssss.spbphbs..
+                   ..sphpsshbbss...
+                   ...sbppspbs.....
+                   ....ssbshbs.....
+                   ......sspbs.....
+                   .......shbs.....
+                   .......ssss.....
+                   """
+                 },
+                 texture: %Texture{
+                   upright: true,
+                   palette: %{
+                     s: {29, 66, 40},
+                     b: {54, 103, 46},
+                     p: {100, 142, 48},
+                     h: {158, 174, 63}
+                   },
+                   side: """
+                   sbpbpsbb
+                   sbbppssb
+                   bsbppbsb
+                   bsbphbsb
+                   bspphbsb
+                   sbppbbsb
+                   sbpbpsbb
+                   sbpbpsbb
+                   """
+                 }
+               },
+               override: true
+  end
+
+  defblock KelpBlade do
+    template Wyram.Blocks.Solid
+    capability %Tags{names: ["wyram:kelp"]}
+    capability %Geometry{shape: %Connecting{width: 3, holds: ["wyram:kelp"]}}
+
+    capability %Material{
+                 icon: %Icon{
+                   palette: %{
+                     s: {23, 55, 37},
+                     b: {60, 121, 57},
+                     p: {139, 179, 62},
+                     h: {219, 216, 92}
+                   },
+                   drawing: """
+                   ................
+                   ..........sssss.
+                   ........ssppphs.
+                   .......sppphhbs.
+                   ......sppphppbs.
+                   .....sppphbpbs..
+                   ....sppphbpbs...
+                   ....spphbppbs...
+                   ....sphbppbs....
+                   ...sphbbsss.....
+                   ...shbss........
+                   ..shbs..........
+                   ..sbs...........
+                   .sbs............
+                   .ss.............
+                   ................
+                   """
+                 },
+                 texture: %Texture{
+                   upright: true,
+                   palette: %{
+                     s: {47, 100, 38},
+                     b: {98, 144, 42},
+                     p: {159, 190, 50},
+                     h: {225, 218, 82}
+                   },
+                   side: """
+                   sbphppbs
+                   sbpphpps
+                   ssbphpbs
+                   sbphppbs
+                   bpphpbsb
+                   bphppbss
+                   sbhppbbs
+                   sbphppbs
+                   """
+                 }
+               },
+               override: true
+  end
+
+  defblock FireCoral do
+    template Wyram.Blocks.Solid
+    capability %Tags{names: ["wyram:coral"]}
+    capability %Geometry{shape: %Connecting{width: 3, holds: ["wyram:coral", "wyram:soil"]}}
+
+    capability %Material{
+                 mode: :emissive,
+                 icon: %Icon{
+                   palette: %{
+                     s: {97, 34, 55},
+                     b: {202, 58, 65},
+                     p: {252, 117, 72},
+                     h: {255, 220, 135}
+                   },
+                   drawing: """
+                   .......ss.......
+                   ......shps......
+                   ......spbs...ss.
+                   ..ss..spbs..shps
+                   .shps.spbs..spbs
+                   .spbs.spbs..spbs
+                   .spbs.spbssspbbs
+                   .spbs.spbpppbbs.
+                   .spbssspbbssss..
+                   .spbppppbs......
+                   ..ssbbbpbs.ss...
+                   ....ssspbsspps..
+                   ......spbppbs...
+                   .....spbbbss....
+                   ....spbbbbs.....
+                   ....sssssss.....
+                   """
+                 },
+                 texture: %Texture{
+                   palette: %{
+                     s: {132, 29, 52},
+                     b: {198, 51, 48},
+                     p: {239, 97, 50},
+                     h: {254, 174, 88}
+                   },
+                   side: """
+                   bbsbppbb
+                   bpbphspb
+                   pshbppbb
+                   bppbbsbp
+                   bsbppbbp
+                   bbphsppb
+                   ppbppbhs
+                   bhsbbbpp
+                   """
+                 }
+               },
+               override: true
+  end
+
+  defblock MoonCoral do
+    template Wyram.Blocks.Solid
+    capability %Tags{names: ["wyram:coral"]}
+    capability %Geometry{shape: %Connecting{width: 5, holds: ["wyram:coral", "wyram:soil"]}}
+
+    capability %Material{
+                 mode: :emissive,
+                 icon: %Icon{
+                   palette: %{
+                     s: {31, 54, 91},
+                     b: {47, 135, 163},
+                     p: {75, 211, 203},
+                     h: {193, 255, 210}
+                   },
+                   drawing: """
+                   ................
+                   ................
+                   ......ssss......
+                   ....ssphhpss....
+                   ...sphpppphps...
+                   ...spbbppbbps...
+                   .ssspbshpsbpsss.
+                   sphspbppppbpshps
+                   spbsbppbbppbsbps
+                   spbpbbbbbbbbpbps
+                   .sbppbbppbbppbs.
+                   ..sbbpphhppbbs..
+                   ...ssbbbbbbss...
+                   .....ssssss.....
+                   ................
+                   ................
+                   """
+                 },
+                 texture: %Texture{
+                   palette: %{
+                     s: {34, 74, 122},
+                     b: {42, 127, 163},
+                     p: {61, 190, 187},
+                     h: {126, 235, 201}
+                   },
+                   side: """
+                   bbpppbbb
+                   bphbhppb
+                   ppbsbbhp
+                   bpsbpbbp
+                   bbphppbb
+                   pbbbpbhp
+                   hppbbpsb
+                   bbphbbpb
+                   """
+                 }
+               },
+               override: true
+  end
+end
