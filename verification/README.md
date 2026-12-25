@@ -489,6 +489,13 @@ opens around most of them. The [hall harnesses](kani/halls.rs) run the real `hal
   distance of the middle of the anchor's block and rounds them as `Bed::new` does. The
   box ends within `blocks` of that distance, so `structures::beds` finds the anchor from
   every box that the bed touches.
+- A hall can be higher than any cave: Wyram's highest have about 340 blocks. It opens
+  nothing in a column where it meets a sealed cavern, so a chunk at one end of it must
+  know a cavern at the other. `a_box_knows_every_shell_that_closes_a_place_in_it` runs the
+  real `Nearby::new` and `Nearby::wants` for any box, cavern and opening. The height of the
+  highest hall comes from the settings, and `a_bed_keeps_and_opens_only_what_its_box_holds`
+  shows that no hall is higher. `no_room_or_passage_opens_more_than_a_box_expects` and
+  `a_wide_way_down_is_open_to_the_sky` show that no other cave opens more than 96 blocks.
 - `a_column_knows_every_bed` in the [cavern harnesses](kani/caverns.rs) shows that
   `Nearby::open_all` hands every bed to `lay`, also where no room is near. The harnesses
   for [plain chunks](kani/plain.rs) take a structure with any bed and three sealed heights.
@@ -504,7 +511,8 @@ is about rooms, passages, ramps and chasms only.
 
 Each population of structures [remembers what it found](kani/structures.rs) in 256 cells.
 `a_remembered_cell_equals_a_fresh_search` runs the real `Memory::recall` with any two
-cells and any earlier questions about both. A question about the other cell may fall into
+cells and any earlier questions about both, beginning with the 256 empty slots that
+`a_new_memory_has_256_slots_and_knows_nothing` finds. A question about the other cell may fall into
 the search, as one from another thread could. The answer is the right one. Afterwards each
 slot holds nothing or the right answer for the cell that it names, so the next question
 starts from the same place. This gives an induction over any number of questions and cells.
