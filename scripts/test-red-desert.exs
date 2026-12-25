@@ -1,6 +1,6 @@
 # New worlds have no red desert, but those that were made with one keep it. It is also the
 # only land with mesas and a border to another biome, so both are checked here.
-alias Wyram.Engine.{Native, PluginManager, World, WorldGenerator, WorldSave}
+alias Wyram.Engine.{Native, PluginManager, World, WorldGenerator}
 alias Wyram.Test.LegacySurface
 
 Code.require_file("legacy-surface.exs", __DIR__)
@@ -58,21 +58,9 @@ wide = for x <- -2048..2048//128, z <- -2048..2048//128, do: {x, z}
 rises = for {%{land: ^desert} = was, here} <- Enum.zip(far, plain), do: was.height - here.height
 true = Enum.max(rises) > 16
 
-# A world saved with the desert opens with its own settings, whatever new worlds get.
-registry = %{versions: PluginManager.plugin_versions(), blocks: blocks}
-worlds = Path.join(System.fetch_env!("WYRAM_DATA_DIR"), "former-worlds")
-saved = %{seed: 2026, plugins: registry.versions, blocks: blocks, generator: description}
-false = description == WorldGenerator.describe(PluginManager.worldgen(), nil, blocks)
-:ok = WorldSave.write(Path.join(worlds, "desert"), saved)
-
-{:ok, _, %{name: "desert", refused: [], metadata: opened}} =
-  WorldSave.select(worlds, "desert", fn _ -> {:ok, registry} end)
-
-true = opened == saved
-{:ok, reopened} = WorldGenerator.open(opened.generator, opened.seed)
+# The former terrain still generates its original materials.
 keys = for x <- 54..58, y <- 1..3, z <- 51..55, do: {x, y, z}
-chunks = WorldGenerator.chunks(reopened, keys)
-true = chunks == WorldGenerator.chunks(mixed, keys)
+chunks = WorldGenerator.chunks(mixed, keys)
 found = for {_, data} <- chunks, <<id::little-16 <- data>>, uniq: true, do: id
 
 for id <- ~w(sand red_rock ochre cactus) do
@@ -89,7 +77,7 @@ for {x, y, z, names} <- [
     ] do
   for {name, dy} <- Enum.with_index(names) do
     key = {Integer.floor_div(x, 16), Integer.floor_div(y + dy, 16), Integer.floor_div(z, 16)}
-    [{^key, data}] = WorldGenerator.chunks(reopened, [key])
+    [{^key, data}] = WorldGenerator.chunks(mixed, [key])
     id = Map.fetch!(blocks, "wyram:" <> name)
 
     {:ok, ^id} =

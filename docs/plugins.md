@@ -585,7 +585,7 @@ A connecting block leaves room in its place, so [a liquid can share it](#blocks-
 
 An add-on that depends on `:wyram` can use its six tags. Put `wyram:log` on
 a trunk and `wyram:leaves` on its leaves. Put `wyram:soil` on ground that
-roots can hold, as Wyram does for dirt, grass, sand and stone.
+roots can hold, as Wyram does for grass, forest loam, granite, dirt, sand and stone.
 
 | Block | Tag | Holds |
 | --- | --- | --- |

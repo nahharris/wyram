@@ -1,6 +1,6 @@
 # The thin rail of one plugin in the liquids of another, in the real engine. Each run opens the
 # same world again. The middle of each channel is at the border of two regions, x = 64.
-alias Wyram.Engine.{PluginManager, World}
+alias Wyram.Engine.{Collision, PluginManager, World}
 
 blocks = PluginManager.blocks()
 liquids = PluginManager.liquids()
@@ -59,6 +59,24 @@ case stage do
       wet = submerged.(source)
       # The number from before still means the same liquid.
       ^source = at.(63, z)
+
+      # Both oak parts keep their thin collision top inside either source.
+      {liquid, _} = Enum.find(blocks, &(elem(&1, 1) == source))
+      body = hd(PluginManager.character_definitions()).body
+      {height, _} = body.postures.stand
+
+      for part <- ~w(wyram:mantle_oak_root wyram:mantle_oak_branch) do
+        expected = Map.fetch!(blocks, part <> "#in_" <> liquid)
+        ^expected = set.(63, z, Map.fetch!(blocks, part))
+        center = z + 0.5
+
+        {:ok, [{contact, %{liquid: ^liquid, depth: 0.25}}]} =
+          Collision.sweep([{{63.5, 82.0, center}, {0.0, -2.0, 0.0}, body.radius, height}])
+
+        {{63.5, 80.75, ^center}, {false, true, false}, false, {_, %{block: ^part}, _}} = contact
+        ^source = set.(63, z, 0)
+      end
+
       ^wet = set.(63, z, rail)
 
       # Only a source stays. In a stream the rail takes the whole place and stops it.

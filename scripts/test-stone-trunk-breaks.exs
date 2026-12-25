@@ -5,7 +5,7 @@
 alias Wyram.StoneTrunks
 alias Wyram.WorldGen.Structure
 
-[trunks] = StoneTrunks.desert()
+[trunks] = StoneTrunks.woodland()
 {smallest, largest} = trunks.scale
 recipes = StoneTrunks.recipes()
 sites = for parts <- Structure.choices(trunks), do: Structure.segments(%{trunks | parts: parts})

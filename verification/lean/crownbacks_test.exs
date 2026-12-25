@@ -11,13 +11,7 @@ defmodule Wyram.CrownbacksTest do
   alias Wyram.WorldGen.Structure
 
   test "each surface population keeps equal breed slots and the reach of its first third" do
-    [pieces, old, young] = Crownbacks.desert()
-
-    assert Crownbacks.woodland() === [
-             %{pieces | preference: 0.30, soil_cover: 0.56, sprout: Blocks.MantleOakLeaves},
-             %{old | preference: 0.30, soil_cover: 0.37, sprout: Blocks.MantleOakLeaves},
-             %{young | preference: 0.30}
-           ]
+    [pieces, old, young] = Crownbacks.woodland()
 
     check(pieces, 500, 3000, {0.4, 2.0}, 0.65, 1.0, {0.72, 14}, Blocks.WeatheredBone, [
       [skull: 710, arches: 700, thigh: 1486, shield: 875],
@@ -42,14 +36,15 @@ defmodule Wyram.CrownbacksTest do
     assert %{pop | parts: [], alternatives: []} === %Structure{
              salt: salt,
              distance: distance,
+             preference: 0.30,
              scale: scale,
              max_slope: slope,
              follow_ground: true,
              offset: -1,
              wear: wear,
              burial: burial,
-             soil_cover: %{500 => 0.38, 501 => 0.23, 502 => 0.0}[salt],
-             sprout: if(salt != 502, do: Blocks.Cactus)
+             soil_cover: %{500 => 0.56, 501 => 0.37, 502 => 0.0}[salt],
+             sprout: if(salt != 502, do: Blocks.MantleOakLeaves)
            }
 
     choices = Structure.choices(pop)

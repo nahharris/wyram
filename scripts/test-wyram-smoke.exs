@@ -1,7 +1,5 @@
 alias Wyram.Engine.{PluginManager, World}
 
-# The former land of the surface, for tests of worlds that still have it.
-Code.require_file("legacy-surface.exs", __DIR__)
 Code.require_file("test-liquids.exs", __DIR__)
 Code.require_file("test-worldgen.exs", __DIR__)
 Code.require_file("test-kelp.exs", __DIR__)

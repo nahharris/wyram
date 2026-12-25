@@ -12,25 +12,25 @@ defmodule Wyram.StoneTrunks do
   alias Wyram.StoneTrunks.Grove
   alias Wyram.WorldGen.Structure
 
-  def desert, do: [sites(1.0, 0.38, Blocks.Cactus)]
-  def woodland, do: [sites(0.30, 0.56, Blocks.MantleOakLeaves)]
+  def woodland, do: [sites()]
 
-  defp sites(preference, soil_cover, sprout) do
+  defp sites do
     [first | rest] =
       for {recipe, seed} <- Enum.with_index(recipes(), 1), do: Grove.parts(seed, recipe)
 
     %Structure{
       salt: 510,
       distance: 2400,
-      preference: preference,
+      # Calibrated with Crownbacks.woodland/0 for a single Surface biome.
+      preference: 0.30,
       # The widest trunk measures 60 blocks at the largest size.
       scale: {0.6, 1.0},
       max_slope: 0.25,
       follow_ground: true,
       # One bed for the whole grove, including the fallen pieces and chips.
       burial: {0.72, 14},
-      soil_cover: soil_cover,
-      sprout: sprout,
+      soil_cover: 0.56,
+      sprout: Blocks.MantleOakLeaves,
       # Stone outlasts bone: the colossi of this generation have a wear of 1.
       wear: 0.3,
       parts: first,
