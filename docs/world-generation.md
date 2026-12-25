@@ -64,12 +64,20 @@ Wyram has these biomes:
 A new world with seed 2026 has everything close together. The coordinates are those in the corner of the screen. V switches flying on and off.
 
 1. **Woodland**, `672 12 672`, near the start. Walk between the trees and look up: the islands hang above.
-2. **Red desert**, `800 36 835`. The trees end at banded hills. The bones of a Sixpeak lie at the border near `760 48 840`.
+2. **Red desert**, `800 36 835`. The trees end at banded hills. The bones of a Furrowhorn lie at the border near `760 48 840`.
 3. **Chasm**, `849 96 998`. A way down begins here. One can walk it without a fall, to a hall at `863 -200 1054`.
 4. **Crystal dark**, the hall itself. Blue crystals are the only light.
 5. **Sealed cavern**. Violet veins show in the rock near `870 -233 1064`. Dig along them, down to the hall around `863 -293 1054`.
 6. **Kelp forest**, `850 -8 462`. Dive between the stems. The pale coral shines at night.
 7. **Islands**, `168 600 544`. Fly up beside it, at `300 0 700`, through the rain clouds, which lie from 600 to 664 above the sea. Water runs from the pond over the rim.
+
+The remains lie farther out. These are one of each kind, all to be reached over land or in flight:
+
+- **Youngest generation**, `371 33 1056`. A small Sixpeak kneels between the trees, with bright, whole bones.
+- **Second generation**, the Furrowhorn at `760 48 840` from above. Its ivory is cracked.
+- **First generation**, `-1521 88 -760`. The gray, pitted neck of a Windcomb, one joint behind the other.
+- **Stone trunk**, `-842 27 -2470`. It stands higher than any hill around.
+- **Hollow giant**, `1536 53 -200`. One can go in at the foot and look up the shaft.
 
 `scripts/test-realms.exs` visits the same places in the packaged game and fails if a realm or its blocks are missing. Change both together.
 

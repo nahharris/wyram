@@ -42,3 +42,10 @@ visit.("sealed cavern", :underworld, {863, -293, 1054}, ~w(dark_rock violet_vein
 visit.("hall with remains", :underworld, {560, -481, -240}, ~w(dark_rock bone))
 visit.("kelp forest", :ocean, {850, -8, 462}, ~w(kelp#in_wyram:water))
 visit.("islands", :skies, {168, 572, 560}, ~w(grass brook))
+
+# The remains along the walk, one of each generation and both kinds of old trees.
+visit.("youngest colossus", :surface, {371, 33, 1056}, ~w(bright_bone))
+visit.("colossus of the second generation", :surface, {760, 48, 840}, ~w(bone))
+visit.("piece of an old colossus", :surface, {-1521, 88, -760}, ~w(weathered_bone))
+visit.("trunk turned to stone", :surface, {-842, 27, -2470}, ~w(petrified_bark petrified_wood))
+visit.("hollow giant", :surface, {1536, 53, -200}, ~w(dead_wood))
