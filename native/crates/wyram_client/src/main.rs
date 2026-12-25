@@ -1381,10 +1381,7 @@ impl Game {
         }) else {
             return;
         };
-        if let Some([x, y, z]) = self
-            .world
-            .edit_target(self.position, self.direction(), place)
-        {
+        if let Some([x, y, z]) = self.world.edit_target(self.position, self.direction(), id) {
             self.send_packet(ClientPacket::Edit { x, y, z, id });
         }
     }

@@ -8,7 +8,7 @@ defmodule Wyram.Engine.WorldGenerator do
   setting can instead get a default in `open/2` that keeps the terrain of worlds saved
   without it.
   """
-  alias Wyram.Block.Ref
+  alias Wyram.Block.Submerged
   alias Wyram.Engine.{ChunkData, Native}
   alias Wyram.WorldGen.{Air, Biome, Clouds, Config, Feature, Realms, Structure, Weather}
   @layers "layers-1"
@@ -308,5 +308,5 @@ defmodule Wyram.Engine.WorldGenerator do
   defp floats({a, b, c, d}), do: {a / 1, b / 1, c / 1, d / 1}
 
   defp handle(nil, _), do: 0
-  defp handle(ref, blocks), do: Map.fetch!(blocks, Ref.canonical_id(ref))
+  defp handle(place, blocks), do: Map.fetch!(blocks, Submerged.canonical_id(place))
 end

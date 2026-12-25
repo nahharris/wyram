@@ -579,6 +579,8 @@ Hang and Scramble need whole blocks for handholds and kicks. Distant terrain
 draws placed blocks whole. See `Example.Blocks.AmberRail` for a textured rail that
 joins other rails and amber blocks.
 
+A connecting block leaves room in its place, so [a liquid can share it](#blocks-in-liquids).
+
 ### Roots and branches
 
 An add-on that depends on `:wyram` can use its six tags. Put `wyram:log` on
@@ -734,6 +736,50 @@ This works for every creature, with or without abilities:
 - A liquid softens a fall only by slowing it. The speed that is left at the floor decides about the landing, so shallow water doesn't help.
 
 A creature without `Wyram.Ability.Swim` drifts at the surface of deep water. It can steer a little, but not dive. With `Wyram.Ability.Hang` it climbs out over a bank, up to the same height as a creature that swims. Only a leap goes higher, and that needs `Swim`. A creature with `Swim` swims as soon as the water is too deep to stand with the head well above it. A [pose](#write-your-own-pose) for each way of swimming goes under the names `:swim`, `:tread`, `:dive`, `:hover`, `:rise` and `:sink`. In the air there are `:leap` for leaping out and `:plunge` for diving in head first.
+
+### Blocks in liquids
+
+A block that doesn't fill its place can share it with a liquid. Today those are the
+[connecting blocks](#tags-and-connecting-blocks). The engine does this for every such block and
+every liquid, also when their plugins don't know each other. A plugin declares nothing.
+
+- Put such a block into still liquid, which is a source, and the liquid stays around it. Take the
+  block out, and the source is still there. The next edit can take that too.
+- **Only a source stays.** In flowing liquid the block takes the whole place, as every block does,
+  and stops the stream there. Otherwise taking it out would leave a source where none was.
+- A block that fills its place replaces the liquid, and so does another liquid.
+- Liquid flows out of the place as out of the source alone. No stream takes the place.
+- The block connects, stops bodies, holds hooks and feels as it does in air. Its name in a
+  `Wyram.Character.Touch` is the same too. Swimming, the view, the fog and the light treat the
+  whole place as liquid. Distant terrain shows only the liquid.
+- Pouring a liquid over a block that already stands there is not possible. The liquid goes beside
+  it.
+
+The mouse follows from this. A thin block goes into the still liquid that the player aims at, and
+every other block goes in front of it. Under water the player aims through the water at what is
+in it. The liquid around a block is never selected.
+
+World generation names both blocks, wherever a feature or a part of a structure takes one:
+
+```elixir
+alias Wyram.Block.Submerged
+
+%Wyram.WorldGen.Feature{
+  kind: :cactus,
+  block: %Submerged{block: Blocks.Reed, liquid: Blocks.Water},
+  accent: %Submerged{block: Blocks.Reed, liquid: Blocks.Water}
+}
+```
+
+In an ocean biome such a feature ends at the surface of the sea, however tall it is. Everywhere
+else the liquid comes along with the block, also into the air. Use it there only inside a pool.
+A game that names a block without room, or something that is no liquid, is refused with
+`:invalid_submerged_block`.
+
+The registry allocates one more handle for each pair of a thin block and a liquid. Ten thin blocks
+and three liquids need 30 of the 65,535 handles. Saves keep them under names such as
+`example:amber_rail#in_wyram:water`. Like flow levels, they can't be chosen or placed directly, and
+a world is left unopened if they are gone, for example because a block now fills its place.
 
 ### How liquids look and flow
 

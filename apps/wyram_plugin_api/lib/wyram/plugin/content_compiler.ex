@@ -1,7 +1,7 @@
 defmodule Wyram.Plugin.ContentCompiler do
   @moduledoc false
   alias Wyram.Ability
-  alias Wyram.Block.Ref
+  alias Wyram.Block.{Ref, Submerged}
   alias Wyram.Character.{Body, Definition, Model, Pose}
   alias Wyram.Plugin.{Content, Diagnostic, Kind}
   alias Wyram.Plugin.DSL.StructLiteral
@@ -247,6 +247,18 @@ defmodule Wyram.Plugin.ContentCompiler do
     reference(module, expected_kind(key, source), state, active, source)
   end
 
+  # Two blocks, which may come from different plugins.
+  defp field(key, %StructLiteral{module: Submerged, fields: fields}, state, active, source)
+       when key in [:block, :accent] do
+    {fields, state, references} =
+      Enum.reduce(fields, {%{}, state, []}, fn {name, block}, {fields, state, refs} ->
+        {block, state, more} = field(:block, block, state, active, source)
+        {Map.put(fields, name, block), state, refs ++ more}
+      end)
+
+    {Submerged.new!(fields), state, references}
+  end
+
   defp field(:biomes, values, state, active, source) when is_list(values) do
     Enum.reduce(values, {[], state, []}, fn
       {:__wyram_module__, module}, {values, state, refs} ->
@@ -312,9 +324,18 @@ defmodule Wyram.Plugin.ContentCompiler do
   end
 
   defp structure_literals(%Part{} = part) do
-    block = if part.block != nil, do: {:__wyram_module__, part.block}
-    %StructLiteral{module: Part, fields: Map.from_struct(%{part | block: block})}
+    fields = Map.from_struct(%{part | block: block_literal(part.block)})
+    %StructLiteral{module: Part, fields: fields}
   end
+
+  defp block_literal(nil), do: nil
+
+  defp block_literal(%Submerged{block: block, liquid: liquid}) do
+    fields = %{block: block_literal(block), liquid: block_literal(liquid)}
+    %StructLiteral{module: Submerged, fields: fields}
+  end
+
+  defp block_literal(module), do: {:__wyram_module__, module}
 
   # An installed plugin only gets the modules of itself and its direct dependencies.
   defp ability_modules(plugin, dependencies) do

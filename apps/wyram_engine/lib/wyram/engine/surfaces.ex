@@ -8,7 +8,11 @@ defmodule Wyram.Engine.Surfaces do
   @doc "The touches of installed blocks, ready for the collision results."
   @spec table([map()], %{String.t() => pos_integer()}) :: table()
   def table(blocks, ids),
-    do: Map.new(blocks, &{Map.fetch!(ids, &1.id), touches(&1.id, &1.descriptor)})
+    do:
+      Map.new(
+        blocks,
+        &{Map.fetch!(ids, &1.id), touches(Map.get(&1, :submerged, &1.id), &1.descriptor)}
+      )
 
   defp touches(name, descriptor) do
     surface = descriptor[:surface]

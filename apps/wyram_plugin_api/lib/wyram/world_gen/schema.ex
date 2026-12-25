@@ -1,6 +1,6 @@
 defmodule Wyram.WorldGen.Schema do
   @moduledoc false
-  alias Wyram.Block.Ref
+  alias Wyram.Block.{Ref, Submerged}
 
   def new!(module, attrs) when is_map(attrs) do
     fields = Map.keys(module.__struct__()) -- [:__struct__]
@@ -32,6 +32,12 @@ defmodule Wyram.WorldGen.Schema do
     do: complete?(ref, Ref) and match?({:ok, _}, Ref.new(ref.plugin_id, ref.local_id))
 
   def ref?(_), do: false
+
+  @doc "Whether something can grow or stand in the world: a block, or one in a liquid."
+  def place?(%Submerged{} = place),
+    do: complete?(place, Submerged) and ref?(place.block) and ref?(place.liquid)
+
+  def place?(ref), do: ref?(ref)
   def result(true), do: :ok
   def result(_), do: {:error, :invalid_worldgen}
 end

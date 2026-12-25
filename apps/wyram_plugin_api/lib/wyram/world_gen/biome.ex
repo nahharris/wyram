@@ -23,6 +23,8 @@ defmodule Wyram.WorldGen.Biome do
   A surface biome can raise `mesas` with a noise `field` and a summit `height` above sea
   level. Its `bands` change the rock from each named world height up to the next band.
   """
+  alias Wyram.Block.Submerged
+
   alias Wyram.WorldGen.{
     Air,
     Cover,
@@ -76,7 +78,12 @@ defmodule Wyram.WorldGen.Biome do
     end
   end
 
-  def references(value),
+  @doc "Every block that the biome names, also the liquids around submerged ones."
+  def references(value), do: value |> places() |> Enum.flat_map(&Submerged.references/1)
+
+  @doc false
+  # What the biome puts into the world: blocks, and blocks in a liquid.
+  def places(value),
     do:
       Enum.reject(
         [value.surface, value.soil, value.rock, value.water] ++
@@ -199,8 +206,8 @@ defmodule Wyram.WorldGen.Biome do
 
   defp settings_problem(value) do
     cond do
-      not content?(value.structures, Structure, 4) ->
-        "structures: takes up to 4 valid structures, each with a salt of its own"
+      not content?(value.structures, Structure, 6) ->
+        "structures: takes up to 6 valid structures, each with a salt of its own"
 
       Weather.validate(value.weather) != :ok ->
         "weather: takes a %Wyram.WorldGen.Weather{}"

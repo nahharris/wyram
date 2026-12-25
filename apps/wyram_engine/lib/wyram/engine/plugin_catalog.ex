@@ -1,11 +1,12 @@
 defmodule Wyram.Engine.PluginCatalog do
   @moduledoc "Validates installed compiled catalogs and builds immutable engine lookup tables."
 
-  alias Wyram.Block.Ref
+  alias Wyram.Block.{Ref, Submerged}
   alias Wyram.Character.Definition
   alias Wyram.Engine.{BlockRegistry, LiquidFlow}
   alias Wyram.Game.Config
   alias Wyram.Plugin.{Content, Declaration, Descriptor, ModuleName, SourceLocation}
+  alias Wyram.WorldGen.Biome
 
   @id_pattern ~r/^[a-z][a-z0-9_-]*$/
   @sha256_pattern ~r/^[0-9a-f]{64}$/
@@ -32,6 +33,7 @@ defmodule Wyram.Engine.PluginCatalog do
          states <- BlockRegistry.expand(blocks),
          {:ok, block_ids} <- assign_block_ids(states, Keyword.get(options, :saved_block_ids, %{})),
          tables <- BlockRegistry.tables(states, block_ids),
+         :ok <- validate_submerged(packages, block_ids),
          :ok <- validate_waterfalls(packages, block_ids, tables.liquids) do
       {:ok,
        Map.merge(tables, %{
@@ -600,15 +602,30 @@ defmodule Wyram.Engine.PluginCatalog do
     end)
   end
 
+  # A full block has no room for a liquid, and only a liquid can be around a thin one. The
+  # registry has a state for each pair that can be.
+  defp validate_submerged(packages, ids) do
+    places = Enum.flat_map(biomes(packages), &Biome.places/1)
+
+    if Enum.all?(places, &Map.has_key?(ids, Submerged.canonical_id(&1))),
+      do: :ok,
+      else: {:error, :invalid_submerged_block}
+  end
+
+  defp biomes(packages) do
+    for %{catalog: %{catalog: %{game: %{worldgen: %{biomes: biomes}}}}} <- packages,
+        biome <- biomes,
+        do: biome
+  end
+
   # A waterfall made of a liquid would flow on from its foot and flood the land below. The
   # question goes to the flow itself, with the numbers and the table that it will get.
   defp validate_waterfalls(packages, ids, liquids) do
     blocks =
-      for %{catalog: %{catalog: %{game: %{worldgen: %{biomes: biomes}}}}} <- packages,
-          biome <- biomes,
+      for biome <- biomes(packages),
           %{kind: :waterfall} = fall <- biome.features,
-          ref <- [fall.block, fall.accent],
-          do: Map.fetch!(ids, Ref.canonical_id(ref))
+          place <- [fall.block, fall.accent],
+          do: Map.fetch!(ids, Submerged.canonical_id(place))
 
     if Enum.all?(blocks, &LiquidFlow.still?(&1, liquids)),
       do: :ok,
@@ -692,6 +709,14 @@ defmodule Wyram.Engine.PluginCatalog do
       [id] -> valid_id?(id)
       [id, "falling"] -> valid_id?(id)
       [id, "flow_" <> level] -> valid_id?(id) and level in ~w(1 2 3 4 5 6 7)
+      [id, "in_" <> liquid] -> valid_id?(id) and valid_block_id?(liquid)
+      _ -> false
+    end
+  end
+
+  defp valid_block_id?(id) do
+    case String.split(id, ":") do
+      [plugin_id, local_id] -> valid_id?(plugin_id) and valid_id?(local_id)
       _ -> false
     end
   end

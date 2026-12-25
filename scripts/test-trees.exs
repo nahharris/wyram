@@ -18,12 +18,18 @@ ids =
 
 true = ids == MapSet.new([root, branch])
 
-for {id, names} <- [
-      {root, ~w(root wood grass dirt sand stone bone bright_bone weathered_bone)},
-      {branch, ~w(branch wood leaves)}
+# In water or lava, a root or a branch holds the same blocks and is held like in air.
+for {thin, names} <- [
+      {"root", ~w(wood dead_wood grass dirt sand stone bone bright_bone weathered_bone)},
+      {"branch", ~w(wood dead_wood leaves)}
     ] do
-  {^id, 4, holds} = List.keyfind(rules, id, 0)
-  true = Enum.sort(holds) == Enum.sort(Enum.map(names, &Map.fetch!(blocks, "wyram:" <> &1)))
+  states = [thin | Enum.map(~w(water lava), &"#{thin}#in_wyram:#{&1}")]
+  expected = Enum.sort(Enum.map(states ++ names, &Map.fetch!(blocks, "wyram:" <> &1)))
+
+  for state <- states do
+    {_, 4, holds} = List.keyfind(rules, Map.fetch!(blocks, "wyram:" <> state), 0)
+    true = Enum.sort(holds) == expected
+  end
 end
 
 # The dwarf's left edge passes at 7/8, inside the cell but clear of the root.

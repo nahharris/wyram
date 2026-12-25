@@ -75,6 +75,40 @@ pub fn boulder() -> Feature {
     feature(1, 0, 24)
 }
 
+/// A full biome. The last two populations put a hollow and a high crown
+/// across the borders used in the plain-chunk and distant-column comparisons.
+fn woodland_structures() -> Vec<Structure> {
+    let upright = |low, high, radius, block| StructurePart {
+        from: [0.0, low, 0.0],
+        to: [0.0, high, 0.0],
+        radius: [radius; 2],
+        block,
+    };
+    let mut sites: Vec<_> = (0..4).map(|i| structure(i, 40)).collect();
+    for (stream, parts) in [
+        (
+            4,
+            vec![
+                upright(-12.0, 90.0, 21.0, BONE),
+                upright(-24.0, 120.0, 14.0, 0),
+            ],
+        ),
+        (
+            5,
+            vec![upright(-8.0, 52.0, 6.0, 5), upright(48.0, 58.0, 19.0, 6)],
+        ),
+    ] {
+        sites.push(Structure {
+            parts,
+            search: true,
+            follow_ground: true,
+            wear: 0.0,
+            ..structure(stream, 0)
+        });
+    }
+    sites
+}
+
 pub fn structure(stream: u64, offset: i32) -> Structure {
     let part = |from, to, radius, block| StructurePart {
         from,
@@ -428,7 +462,7 @@ pub fn worlds() -> Vec<(&'static str, Settings)> {
                 biomes: land(vec![
                     Biome {
                         features: vec![feature(0, 0, 24)],
-                        structures: vec![structure(0, 40)],
+                        structures: woodland_structures(),
                         ..biome
                     },
                     Biome {

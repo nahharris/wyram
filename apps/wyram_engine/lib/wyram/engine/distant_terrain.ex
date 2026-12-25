@@ -11,7 +11,7 @@ defmodule Wyram.Engine.DistantTerrain do
 
   Distances are in chunk columns.
   """
-  alias Wyram.Engine.{Native, World}
+  alias Wyram.Engine.{Native, PluginManager, Submerged, World}
 
   @default_rings 3
   @most_rings 4
@@ -202,7 +202,8 @@ defmodule Wyram.Engine.DistantTerrain do
 
   defp generate(cell, keys) do
     edits = keys |> Enum.flat_map(&regions(cell, &1)) |> Enum.uniq() |> World.edited_chunks()
-    Native.distant_tiles(World.generation().resource, cell, keys, edits)
+    submerged = Submerged.liquids(PluginManager.liquids())
+    Native.distant_tiles(World.generation().resource, cell, keys, edits, submerged)
   end
 
   # Regions under a tile and the cells around it.

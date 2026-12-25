@@ -46,6 +46,7 @@ true = Enum.any?(veined, fn {_, data} -> :binary.match(data, <<vein::little-16>>
 Code.require_file("test-sixpeak.exs", __DIR__)
 Code.require_file("test-stone-trunks.exs", __DIR__)
 Code.require_file("test-trees.exs", __DIR__)
+Code.require_file("test-giant-trees.exs", __DIR__)
 
 # Digging into plain rock and building in plain air last beyond a restart of their region.
 {px, pz} = {8192, -8192}

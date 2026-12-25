@@ -470,6 +470,7 @@ fn loading_editing_and_dropping_chunks_never_uncovers_a_place() {
         emissive: false,
         height: 0.875,
         liquid: 1,
+        block: 0,
     };
     world.set_descriptors(HashMap::from([("2".into(), water)]), vec![2]);
     world.set_top(1);

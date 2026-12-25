@@ -8,12 +8,14 @@ defmodule Wyram.WorldGen.Part do
   places the part that many times, each moved by `step` from the previous one.
 
   Later parts replace earlier ones. A part without a block removes them, for openings
-  and hollow interiors; it never removes terrain.
+  and hollow interiors; it never removes terrain. A thin block that stands in a liquid names
+  that too, as a `Wyram.Block.Submerged`.
 
   A part that tapers to zero over a tiny length ends flat at its wide end: beyond the
   narrow end it has no width. Without a block it is half a ball with a flat face, which
   breaks a thick part off straight. It removes the side away from `to`.
   """
+  alias Wyram.Block.{Ref, Submerged}
   alias Wyram.WorldGen.Schema
 
   defstruct block: nil,
@@ -26,11 +28,12 @@ defmodule Wyram.WorldGen.Part do
             step: {0, 0, 0}
 
   @type point :: {number(), number(), number()}
-  @type segment :: {point(), point(), {number(), number()}, Wyram.Block.Ref.t() | nil}
+  @type block :: Ref.t() | Submerged.t() | nil
+  @type segment :: {point(), point(), {number(), number()}, block()}
   @type t ::
           %__MODULE__{}
           | %{
-              block: Wyram.Block.Ref.t() | nil,
+              block: block(),
               spans: binary() | [{point(), point(), {number(), number()}}]
             }
 
@@ -66,7 +69,7 @@ defmodule Wyram.WorldGen.Part do
 
   def validate(%{block: block, spans: spans} = run) when map_size(run) == 2 do
     Schema.result(
-      (is_nil(block) or Schema.ref?(block)) and is_list(spans) and spans != [] and
+      (is_nil(block) or Schema.place?(block)) and is_list(spans) and spans != [] and
         Enum.all?(spans, fn
           {from, to, {a, b}} -> point?(from) and point?(to) and radius?({a, b})
           _ -> false
@@ -76,7 +79,8 @@ defmodule Wyram.WorldGen.Part do
 
   def validate(value) do
     Schema.result(
-      Schema.complete?(value, __MODULE__) and (is_nil(value.block) or Schema.ref?(value.block)) and
+      Schema.complete?(value, __MODULE__) and
+        (is_nil(value.block) or Schema.place?(value.block)) and
         Enum.all?([value.from, value.to, value.step], &point?/1) and bend?(value.via) and
         radius?(value.radius) and is_boolean(value.mirror) and
         Schema.integer?(value.repeat, 1, 64)

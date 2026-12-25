@@ -49,7 +49,10 @@ defmodule Wyram.Engine.Native do
   @doc "How much the weather and the air of each biome count at a place. The weights add up to 1."
   @spec air_at(reference(), {integer(), integer(), integer()}) :: [float()]
   def air_at(_resource, _position), do: :erlang.nif_error(:nif_not_loaded)
-  def distant_tiles(_resource, _cell, _keys, _edits), do: :erlang.nif_error(:nif_not_loaded)
+  @doc "`submerged` holds the handles of submerged blocks, each with that of its liquid."
+  def distant_tiles(_resource, _cell, _keys, _edits, _submerged),
+    do: :erlang.nif_error(:nif_not_loaded)
+
   def structure_anchors(_resource, _min, _max), do: :erlang.nif_error(:nif_not_loaded)
 
   @doc """

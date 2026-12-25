@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -76,6 +77,10 @@ pub struct RenderDescriptor {
     pub emissive: bool,
     pub height: f32,
     pub liquid: u16,
+    /// The thin block that stands in the liquid of a submerged place. All else here then
+    /// describes the liquid, which fills the place around it.
+    #[serde(default)]
+    pub block: u16,
 }
 
 impl Default for RenderDescriptor {
@@ -85,6 +90,7 @@ impl Default for RenderDescriptor {
             emissive: false,
             height: 1.0,
             liquid: 0,
+            block: 0,
         }
     }
 }
@@ -223,14 +229,25 @@ impl VoxelWorld {
         self.trace(from, by, false)
     }
 
-    // Editing also selects noncolliding blocks and the filled part of liquids.
+    // Editing also selects noncolliding blocks and the filled part of liquids. A line that is
+    // in a liquid goes on through it, so one can build and dig under water. It gets in where
+    // the eye is in the liquid, and beside a submerged block, whose liquid is never selected.
     fn trace(&self, from: Vec3, by: Vec3, edit: bool) -> Ray {
+        let within = Cell::new(if edit { self.liquid_around(from) } else { 0 });
         let ray = wyram_core::collision::ray_with(
             from.as_dvec3().to_array(),
             by.as_dvec3().to_array(),
             |cell| {
                 let id = self.loaded_block(cell)?;
+                if id != 0 && edit {
+                    let RenderDescriptor { liquid, block, .. } = self.descriptors.get(id);
+                    if liquid != 0 && block == 0 && liquid == within.get() {
+                        return Some((0, None));
+                    }
+                    within.set(if block == 0 { 0 } else { liquid });
+                }
                 if id == 0 || (!edit && self.noncolliding.contains(&id)) {
+                    within.set(0);
                     return Some((0, None));
                 }
                 let bounds = if let Some(rule) = self.descriptors.shapes.get(id) {
@@ -248,6 +265,17 @@ impl VoxelWorld {
         Ray {
             position: Vec3::from_array(ray.position.map(|v| v as f32)),
             hit: ray.hit,
+        }
+    }
+
+    /// The source of the liquid that a place lies in, or 0.
+    fn liquid_around(&self, place: Vec3) -> u16 {
+        let cell = place.floor().as_ivec3().to_array();
+        let block = self.descriptors.get(self.loaded_block(cell).unwrap_or(0));
+        if place.y - place.y.floor() < block.top() {
+            block.liquid
+        } else {
+            0
         }
     }
 
@@ -445,11 +473,15 @@ impl VoxelWorld {
         self.trace(eye, aim * 6., true).position
     }
 
-    pub fn edit_target(&self, eye: Vec3, aim: Vec3, place: bool) -> Option<[i32; 3]> {
+    /// The place that an edit is about, which puts a block there or takes one out with 0. A
+    /// block goes in front of the one that is aimed at. Thin ones go into still liquid.
+    pub fn edit_target(&self, eye: Vec3, aim: Vec3, block: u16) -> Option<[i32; 3]> {
         use wyram_core::Side;
         let hit = self.trace(eye, aim * 6., true).hit?;
         let mut target = hit.cell;
-        if place {
+        let source = self.descriptors.get(hit.block).liquid == hit.block;
+        let goes_in = source && self.descriptors.shapes.get(block).is_some();
+        if block != 0 && !goes_in {
             match hit.side? {
                 Side::East => target[0] += 1,
                 Side::West => target[0] -= 1,
