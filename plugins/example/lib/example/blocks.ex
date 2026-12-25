@@ -2,10 +2,53 @@ defmodule Example.Blocks do
   @moduledoc false
   use Wyram.Plugin.Catalog, kind: :block
   alias Wyram.Block.{Icon, Texture}
-  alias Wyram.Capability.Material
+  alias Wyram.Capability.{Geometry, Material, Tags}
+
+  defblock AmberRail do
+    capability %Tags{names: ["example:amber"]}
+    capability %Geometry{shape: %Wyram.Shape.Connecting{holds: ["example:amber"]}}
+
+    capability %Material{
+      texture: %Texture{
+        palette: %{a: {213, 130, 43}, b: {231, 156, 54}, c: {183, 97, 33}, d: {255, 201, 95}},
+        side: """
+        aaaabbaa
+        acaabbba
+        ccaaabba
+        aaabdaaa
+        aaabaaca
+        baaaacca
+        bbaaaabb
+        abbaaaba
+        """
+      },
+      icon: %Icon{
+        palette: %{o: {93, 47, 24}, a: {227, 136, 36}, h: {255, 207, 93}, c: {165, 78, 22}},
+        drawing: """
+        ................
+        ......oooo......
+        .....ohhhho.....
+        .....oaaaco.....
+        .....oaaaco.....
+        .oooooaaacooooo.
+        ohhhhhaaachhhhho
+        oaaaaaaaacaaaaao
+        occcccaaacccccco
+        .oooooaaacooooo.
+        .....oaaaco.....
+        .....oaaaco.....
+        .....oaaaco.....
+        .....occcco.....
+        ......oooo......
+        ................
+        """
+      }
+    }
+  end
 
   defblock Amber, id: "amber" do
     template Wyram.Blocks.Solid
+    capability %Tags{names: ["example:amber"]}
 
     capability %Material{
                  icon: %Icon{
