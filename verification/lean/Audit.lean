@@ -5,6 +5,7 @@ import ChunkData
 import Noise
 import Columns
 import Runs
+import Hollow
 import Near
 import Air
 import Groups
@@ -43,6 +44,8 @@ run_cmd do
                ``Structure.every_choice, ``Structure.signed_word, ``Structure.fallback,
                ``Structure.record_boundary, ``Structure.packed_choices,
                ``Crownbacks.same_sites, ``Crownbacks.thirds, ``Crownbacks.surviving_form,
+               ``Hollow.land, ``Hollow.shaft_height, ``Hollow.upright, ``Hollow.shaft, ``Hollow.body,
+               ``Hollow.gate, ``Hollow.headroom, ``Hollow.taper, ``Hollow.opening, ``Hollow.fifths,
                ``Wear.cut, ``Wear.hit_mono, ``Wear.wider, ``Wear.readers,
                ``Wear.zero_exact, ``Wear.only_loses, ``Wear.tile_keeps_solid,
                ``Wear.outer_loses_more, ``Wear.layers_keep_order,
