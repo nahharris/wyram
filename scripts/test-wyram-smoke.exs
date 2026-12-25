@@ -1,9 +1,12 @@
 alias Wyram.Engine.{PluginManager, World}
 
+# The former land of the surface, for tests of worlds that still have it.
+Code.require_file("legacy-surface.exs", __DIR__)
 Code.require_file("test-liquids.exs", __DIR__)
 Code.require_file("test-worldgen.exs", __DIR__)
 Code.require_file("test-kelp.exs", __DIR__)
 Code.require_file("test-open-sea.exs", __DIR__)
+Code.require_file("test-woodland.exs", __DIR__)
 Code.require_file("test-red-desert.exs", __DIR__)
 Code.require_file("test-flight.exs", __DIR__)
 Code.require_file("test-near-chunks.exs", __DIR__)
@@ -33,6 +36,11 @@ true =
   )
 
 true = Enum.sort(artifact.plugin.owned_modules) == manifest["modules"]
+
+# The woodland is the only biome of the surface that is installed.
+false = "Elixir.Wyram.Biomes.RedDesert" in manifest["modules"]
+land = for %{kind: :biome, data: %{realm: :surface, id: id}} <- artifact.catalog.content, do: id
+["wyram:woodland"] = land
 
 # The settings of the world are by far the largest thing that the engine holds. They are kept
 # once, however many processes use them.

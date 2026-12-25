@@ -3,16 +3,19 @@ alias Wyram.Engine.{Native, PluginManager, World, WorldGenerator}
 
 config = WorldGenerator.normalize(PluginManager.worldgen())
 index = fn id -> Enum.find_index(config.biomes, &(&1.id == "wyram:" <> id)) end
-[sea, forest, woods, desert] = Enum.map(~w(open_sea kelp_forest woodland red_desert), index)
+[sea, forest, woods] = Enum.map(~w(open_sea kelp_forest woodland), index)
 game = World.generation()
 
 # Its weather and its air are its own.
-for own <- [game.air, game.weather], other <- [forest, woods, desert] do
+for own <- [game.air, game.weather], other <- [forest, woods] do
   true = Enum.at(own, sea) != Enum.at(own, other)
 end
 
 blocks = PluginManager.blocks()
-[water, silt, stone, dirt] = Enum.map(~w(water silt stone dirt), &blocks["wyram:" <> &1])
+
+[water, silt, stone, dirt, loam] =
+  Enum.map(~w(water silt stone dirt forest_loam), &blocks["wyram:" <> &1])
+
 wet = fn name -> blocks["wyram:#{name}#in_wyram:water"] end
 [grass, coral, kelp] = Enum.map(~w(sea_grass moon_coral kelp), wet)
 
@@ -46,7 +49,7 @@ counts =
   end)
 
 count = &Map.get(counts, &1, 0)
-true = count.(silt) > 20_000 and count.(dirt) == 0
+true = count.(silt) > 20_000 and count.(dirt) == 0 and count.(loam) == 0
 true = count.(stone) > 0
 # Something grows there and something shines, but far less than in the forest.
 area = 12 * 12

@@ -20,7 +20,9 @@ defmodule Wyram.Crownbacks do
   alias Wyram.WorldGen.{Hall, Structure}
 
   def desert, do: surface(1.0, Blocks.Cactus, 0.38, 0.23)
-  def woodland, do: surface(0.15, Blocks.Leaves, 0.56, 0.37)
+  # The woodland now carries the entire surface population. Keep the spacing
+  # of the three generations when a square has fewer suitable places.
+  def woodland, do: surface(0.30, Blocks.MantleOakLeaves, 0.56, 0.37)
 
   defp surface(preference, sprout, old, middle) do
     [pieces, portions, young] = remains(preference)

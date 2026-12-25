@@ -54,8 +54,14 @@ visit = fn name, realm, {x, y, z}, wanted ->
   IO.puts("Visited the #{name}")
 end
 
-visit.("woodland", :surface, {672, 12, 672}, ~w(grass wood leaves root))
-visit.("desert", :surface, {900, 40, 860}, ~w(sand cactus ochre))
+visit.(
+  "woodland",
+  :surface,
+  {672, 12, 672},
+  ~w(grass mantle_oak_log mantle_oak_leaves mantle_oak_root)
+)
+
+visit.("former mesa", :surface, {800, 36, 835}, ~w(grass forest_loam granite mantle_oak_log))
 visit.("crystal dark", :underworld, {863, -200, 1054}, ~w(dark_rock blue_crystal))
 visit.("sealed cavern", :underworld, {863, -293, 1054}, ~w(dark_rock violet_vein))
 visit.("hall with remains", :underworld, {2251, -492, -4153}, ~w(dark_rock bone))
@@ -70,7 +76,7 @@ visit.(
   ~w(bright_bone bright_bone_shaft bright_bone_slender bright_bone_tip)
 )
 
-visit.("colossus of the second generation", :surface, {711, 32, 804}, ~w(bone))
+visit.("colossus of the second generation", :surface, {1238, 38, -600}, ~w(bone))
 visit.("piece of an old colossus", :surface, {-1727, 119, 416}, ~w(weathered_bone))
 
 visit.(
@@ -83,8 +89,8 @@ visit.(
 visit.(
   "trunk turned to stone",
   :surface,
-  {-696, 222, -5835},
-  ~w(petrified_bark petrified_wood grass leaves)
+  {-749, 90, 2691},
+  ~w(petrified_bark petrified_wood grass mantle_oak_leaves)
 )
 
-visit.("hollow giant", :surface, {1536, 53, -200}, ~w(dead_wood))
+visit.("hollow giant", :surface, {233, 12, 898}, ~w(dead_wood))

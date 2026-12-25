@@ -6,15 +6,14 @@ defmodule Wyram.StoneTrunks do
   trunks on the ground in pieces, and slabs. Every site is one of the recipes
   below, turned and sized anew at each place.
 
-  They are a population of their own, with one distance and one salt for the red
-  desert and for the strays of the woodland. The Crownbacks keep theirs.
+  Their distance and salt are independent of the Crownbacks.
   """
   alias Wyram.Blocks
   alias Wyram.StoneTrunks.Grove
   alias Wyram.WorldGen.Structure
 
   def desert, do: [sites(1.0, 0.38, Blocks.Cactus)]
-  def woodland, do: [sites(0.15, 0.56, Blocks.Leaves)]
+  def woodland, do: [sites(0.30, 0.56, Blocks.MantleOakLeaves)]
 
   defp sites(preference, soil_cover, sprout) do
     [first | rest] =

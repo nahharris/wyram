@@ -13,7 +13,6 @@ defmodule Wyram.WorldGen do
       biomes: [
         # surface
         Biomes.Woodland,
-        Biomes.RedDesert,
         # ocean
         Biomes.OpenSea,
         Biomes.KelpForest,

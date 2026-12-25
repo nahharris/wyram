@@ -14,9 +14,9 @@ defmodule Wyram.CrownbacksTest do
     [pieces, old, young] = Crownbacks.desert()
 
     assert Crownbacks.woodland() === [
-             %{pieces | preference: 0.15, soil_cover: 0.56, sprout: Blocks.Leaves},
-             %{old | preference: 0.15, soil_cover: 0.37, sprout: Blocks.Leaves},
-             %{young | preference: 0.15}
+             %{pieces | preference: 0.30, soil_cover: 0.56, sprout: Blocks.MantleOakLeaves},
+             %{old | preference: 0.30, soil_cover: 0.37, sprout: Blocks.MantleOakLeaves},
+             %{young | preference: 0.30}
            ]
 
     check(pieces, 500, 3000, {0.4, 2.0}, 0.65, 1.0, {0.72, 14}, Blocks.WeatheredBone, [

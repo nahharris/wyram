@@ -1,8 +1,8 @@
 alias Wyram.Engine.{Collision, PluginManager, World}
 
 blocks = PluginManager.blocks()
-root = Map.fetch!(blocks, "wyram:root")
-branch = Map.fetch!(blocks, "wyram:branch")
+root = Map.fetch!(blocks, "wyram:mantle_oak_root")
+branch = Map.fetch!(blocks, "wyram:mantle_oak_branch")
 rules = PluginManager.collision().connecting
 
 # The installed woodland uses the same two blocks for generation and building.
@@ -22,13 +22,13 @@ true = ids == MapSet.new([root, branch])
 variants = fn thin -> [thin | Enum.map(~w(water lava), &"#{thin}#in_wyram:#{&1}")] end
 fine = Enum.flat_map(~w(bright_bone_shaft bright_bone_slender bright_bone_tip), variants)
 
-for {thin, names} <- [
-      {"root",
-       ~w(wood dead_wood grass dirt sand shell_sand silt stone bone bright_bone weathered_bone) ++
+for {parts, names} <- [
+      {~w(root mantle_oak_root),
+       ~w(wood mantle_oak_log dead_wood grass dirt forest_loam sand shell_sand silt stone granite bone bright_bone weathered_bone) ++
          fine},
-      {"branch", ~w(wood dead_wood leaves)}
+      {~w(branch mantle_oak_branch), ~w(wood mantle_oak_log dead_wood leaves mantle_oak_leaves)}
     ] do
-  states = variants.(thin)
+  states = Enum.flat_map(parts, variants)
   expected = Enum.sort(Enum.map(states ++ names, &Map.fetch!(blocks, "wyram:" <> &1)))
 
   for state <- states do

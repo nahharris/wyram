@@ -4,7 +4,7 @@ This document describes implemented generation contracts. The [world vision](gam
 
 Wyram uses sea level **Y=0** in a **2,048-block** world: **-1,024 through 1,023**, inclusive. Chunk coordinates span **-64 through 63** vertically. The bounds and the sea level belong to the selected game plugin, rather than the renderer. Rock with caves reaches down to Y=-1,016.
 
-A plugin chooses its own `min_y` and `height`. The height is a multiple of 16 from 64 to 2,048, and the world lies between -4,096 and 4,095. The shape of the land, its climate and its biomes follow from the sea level and don't change with the height of the world. Blocks can be placed and dug from the lowest layer to the highest one. Wyram has two surface biomes, woodland and red desert. Its underworld is the [crystal dark](#rooms) and its skies are the [high meadows](#islands). The ocean has open sea and [kelp forests](#kelp-forests).
+A plugin chooses its own `min_y` and `height`. The height is a multiple of 16 from 64 to 2,048, and the world lies between -4,096 and 4,095. The shape of the land, its climate and its biomes follow from the sea level and don't change with the height of the world. Blocks can be placed and dug from the lowest layer to the highest one. New Wyram worlds have one Surface biome, Woodland. The [first Woodland build](superpowers/specs/2026-12-25-woodland-surface.md) keeps the other realms. Its underworld is the [crystal dark](#rooms) and its skies are the [high meadows](#islands). The ocean has open sea and [kelp forests](#kelp-forests).
 
 ## Pipeline and ownership
 
@@ -52,8 +52,7 @@ Wyram has these biomes:
 
 | Biome | Where | What one finds there |
 | --- | --- | --- |
-| Woodland | cool, damp land | trees with roots and branches, living and hollow giant trees, now and then bones or a stone trunk |
-| Red desert | warm, dry land | sand, banded mesas up to 111 blocks high, cacti, the most bones and stone trunks of all biomes, often buried |
+| Woodland | all Surface land | mantle oaks with their own logs, leaves, roots and branches, forest loam, granite boulders and bedrock, living and hollow giants, Crownback remains and petrified groves |
 | Open sea | cold and deep water away from the coasts | a wide, dark floor of silt with a few boulders and thin sea grass, now and then a pale coral as the only light, remains half sunk in the silt; the sky is gray and often misty |
 | Kelp forest | warm, shallow water along the coasts, on a floor lifted by up to 32 blocks | shell sand, kelp up to the surface, coral, sea grass |
 | Crystal dark | -100 down to the bottom of the world | halls of dark rock lit by blue crystals, chasms from the land, remains with halls around them, sealed caverns behind violet veins |
@@ -64,7 +63,7 @@ Wyram has these biomes:
 A new world with seed 2026 has everything close together. The coordinates are those in the corner of the screen. V switches flying on and off.
 
 1. **Woodland**, `672 12 672`, near the start. Walk between the trees and look up: the islands hang above.
-2. **Red desert**, `800 36 835`. The trees end at banded hills. An upturned Furrowhorn ribcage lies at the border near `711 32 804`.
+2. **Oak woodland**, `800 36 835`. Look beneath the grass for forest loam and granite. Older worlds can still have mesas here.
 3. **Chasm**, `849 96 998`. A way down begins here. One can walk it without a fall, to a hall at `863 -200 1054`.
 4. **Crystal dark**, the hall itself. Blue crystals are the only light.
 5. **Sealed cavern**. Violet veins show in the rock near `870 -233 1064`. Dig along them, down to the hall around `863 -293 1054`.
@@ -74,12 +73,12 @@ A new world with seed 2026 has everything close together. The coordinates are th
 Look for these remains in the same world. The strays call for diving or a trip underground.
 
 - **Youngest generation**, `371 33 1056`. A small Sixpeak kneels between the trees, with bright, whole bones.
-- **Second generation**, `711 32 804`. The spine is below your feet. Follow the broken ends of the ribs through the slope.
+- **Second generation**, `1238 38 -600`. Follow the exposed bone down toward the slope.
 - **First generation**, `-1727 119 416`. Look down over the weathered claws of a Furrowhorn.
 - **Off the coast**, `-1277 -30 2516`. Dive to the bright forequarters of a young Furrowhorn.
 - **Underground**, `2251 -492 -4153`. A hall has opened around a second-generation ribcage.
-- **Stone trunk**, `-696 222 -5835`. Look down over the grass and leaves on the broken top. The rings show through the gaps.
-- **Hollow giant**, `1536 53 -200`. One can go in at the foot and look up the shaft.
+- **Stone trunk**, `-749 90 2691`. Look down over the grass and leaves on the broken top. The rings show through the gaps.
+- **Hollow giant**, `233 12 898`. One can go in at the foot and look up the shaft.
 
 `scripts/test-realms.exs` visits the same places in the packaged game and fails if a realm or its blocks are missing. Change both together.
 
@@ -332,10 +331,9 @@ first band the usual rock remains. The surface and three blocks of soil cover
 the rock except on exposed walls between ledges. Use up to 32 bands in
 increasing order, from -4096 to 4095.
 
-Try seed 67 for a start among the mesas of Wyram's red desert. Ochre and
-ironstone bands cross the valley. Cacti grow on the sand. At the woodland
-edge, grass grows in patches among the sand. Trees and cacti both thin out
-and the warm haze fades.
+In a world saved with the earlier Red Desert biome, seed 67 starts among
+mesas. The same seed in a new world starts in Woodland. The mesa and band
+settings remain available to plugins and the desert blocks remain placeable.
 Distant tiles keep the bands at their original heights, including at the rim.
 
 ### Islands
@@ -568,13 +566,12 @@ On land and on the seabed the chance of burying the whole find is 72% for
 G1, 66% for G2 and 60% for G3. The target cover is 14, 7 and 3 blocks respectively.
 The other finds straddle the bed at the height of the particular pose.
 
-Woodland grass, dirt and leaves collect on G1 and G2 at thresholds of 0.56
-and 0.37. In red desert the thresholds are 0.38 and 0.23, with sand and
-occasional cactus shoots. One long bone can carry both landscapes. G3
-keeps its fine ribs exposed wherever the ground leaves them clear.
+Forest loam, grass and mantle oak leaves collect on G1 and G2 at thresholds
+of 0.56 and 0.37. G3 keeps its fine ribs exposed wherever the ground leaves
+them clear. In new worlds, a suitable Woodland site gets a 30% chance on each
+attempt. That keeps [the distance between finds](superpowers/specs/2026-12-25-woodland-surface.md#spacing) near the original targets.
 
-A suitable desert site always wins if reached. In woodland each site has a 15%
-chance. Add breeds to the alternatives of each generation to share the sites.
+Add breeds to the alternatives of each generation to share the sites.
 Keep the same maximum reach to keep the slope samples in the same places.
 
 The Crownbacks lie in every realm, and each realm counts its own distances.
@@ -582,8 +579,7 @@ The Crownbacks lie in every realm, and each realm counts its own distances.
 
 | Realm | Biomes | Generations | Chance of a site | How they lie |
 | --- | --- | --- | ---: | --- |
-| Surface | red desert | all three | 100% | in the sand and banks of the mesas |
-| Surface | woodland | all three | 15% | among the roots or under the ground |
+| Surface | Woodland | all three | 30% | among the roots or under the ground |
 | Underworld | crystal dark | all three | 0.5% | 12% in a hall, 23% with one end in a hall, 65% buried |
 | Ocean | open sea, kelp forest | all three | 4% | in the coastal shelf, 1–48 blocks of water for G1 and G2, 24–48 for G3 |
 | Skies | high meadows | only the third | 15% | on the meadow of an island that holds all of it |
@@ -613,13 +609,12 @@ A petrified grove shares a bed. As with G1 bones, 72% of groves are selected
 for burial with 14 blocks of cover above the tallest solid part. Short
 stumps, chips and fallen trunks in the same grove can lie much deeper.
 At exposed sites, banks can enclose the lower pieces. Soil collects on the
-broken tops and logs, with woodland leaves or desert cactus shoots according
-to the biome beneath each patch. The two younger generations keep their own
+broken tops and logs, with oak leaves where the cover is thickest. The two younger generations keep their own
 roots, branches and foliage.
 
 The groves have a grid of their own and move no colossus. Stone outlasts
-bone, so they are less worn than the colossi of their generation. The red
-desert uses `structures: {Wyram.Remains, :desert}`, which joins both builders.
+bone, so they are less worn than the colossi of their generation. Woodland
+uses `structures: {Wyram.Remains, :woodland}` to join all three builders.
 A biome holds up to six structures.
 `Wyram.Engine.Native.structure_anchors/3` finds anchors in an area for content tests.
 

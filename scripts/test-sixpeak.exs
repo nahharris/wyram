@@ -21,17 +21,14 @@ surveys =
       end
 
     wood = Enum.find(biomes, &(&1.id == "wyram:woodland"))
-    desert = Enum.find(biomes, &(&1.id == "wyram:red_desert"))
-    [%Structure{distance: ^distance, preference: 1.0} = remains] = desert.structures
-    [forest] = wood.structures
+    [%Structure{distance: ^distance, preference: 0.30} = remains] = wood.structures
     bare = %{remains | soil_cover: 0.0, sprout: nil}
-    true = %{forest | soil_cover: 0.0, sprout: nil} == %{bare | preference: 0.15}
+    true = remains.soil_cover == %{500 => 0.56, 501 => 0.37, 502 => 0.0}[salt]
 
     if salt == 502 do
-      true = forest.sprout == nil and remains.sprout == nil
+      true = is_nil(remains.sprout)
     else
-      true = forest.soil_cover > remains.soil_cover and remains.soil_cover > 0
-      true = forest.sprout.local_id == "leaves" and remains.sprout.local_id == "cactus"
+      "mantle_oak_leaves" = remains.sprout.local_id
     end
 
     # The same breeds have strays in other realms. A hall or an island has
@@ -65,8 +62,6 @@ surveys =
     end
 
     biomes = only.(:surface)
-    wood = Enum.find(biomes, &(&1.id == "wyram:woodland"))
-    desert = Enum.find(biomes, &(&1.id == "wyram:red_desert"))
 
     # Each breed gets the same number of equally likely slots as the grazer.
     per_breed = if salt == 501, do: 3, else: 4
@@ -103,7 +98,7 @@ surveys =
 
     {:ok, sites} = Native.sample_world(one.resource, for({x, _, z} <- anchors, do: {x, z}))
     counts = Enum.frequencies_by(sites, &Enum.at(biomes, &1.land).id)
-    true = Map.fetch!(counts, desert.id) > Map.fetch!(counts, wood.id)
+    true = counts == %{wood.id => length(anchors)}
 
     # Count interior neighbors so a find just outside the survey isn't missed.
     nearest =

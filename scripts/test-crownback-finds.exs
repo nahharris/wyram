@@ -7,8 +7,8 @@ config = WorldGenerator.normalize(PluginManager.worldgen())
 blocks = PluginManager.blocks()
 bone = Map.fetch!(blocks, "wyram:weathered_bone")
 seed = World.generation().seed
-desert = Enum.find(config.biomes, &(&1.id == "wyram:red_desert"))
-[old] = Enum.filter(desert.structures, &(&1.salt == 500))
+woodland = Enum.find(config.biomes, &(&1.id == "wyram:woodland"))
+[old] = Enum.filter(woodland.structures, &(&1.salt == 500))
 [_, _, thigh, sixpeak, _, claws, _, furrowhorn, _, joint, _, windcomb] = Structure.choices(old)
 
 # None may reach further or stand higher than the thigh and the rib arches do. Every site
@@ -44,7 +44,7 @@ sites = fn parts, count ->
 
   biomes =
     for biome <- config.biomes do
-      here = if biome.id in ["wyram:red_desert", "wyram:woodland"], do: [one], else: []
+      here = if biome.id == woodland.id, do: [one], else: []
       %{biome | features: [], structures: here}
     end
 
@@ -160,12 +160,12 @@ IO.puts("lone claws: three toes above ground on #{counted} of #{length(found)} s
 true = Enum.all?(shields, fn {good, all} -> all == 8 and good * 4 >= all * 3 end)
 true = length(found) == 12 and counted * 4 >= length(found) * 3
 
-# One claw crosses a biome edge. A woodland patch spans a vertical chunk seam.
+# Loam on one claw runs across a vertical chunk seam.
 2026 = seed
 
 for {x, y, z, layers} <- [
-      {-1776, 111, 453, ~w(weathered_bone dirt grass leaves)},
-      {-1740, 115, 463, ~w(weathered_bone sand)}
+      {-1776, 111, 453, ~w(weathered_bone forest_loam grass mantle_oak_leaves)},
+      {-1740, 115, 463, ~w(weathered_bone forest_loam grass mantle_oak_leaves)}
     ] do
   for {name, dy} <- Enum.with_index(layers) do
     true = World.get_block(x, y + dy, z) == Map.fetch!(blocks, "wyram:" <> name)

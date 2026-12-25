@@ -80,7 +80,7 @@ end
 Code.require_file("test-hollow-forms.exs", __DIR__)
 HollowForms.check(hollow)
 
-{old, [home | _]} = alone.(hollow)
+{old, [home, inland | _]} = alone.(hollow)
 {_, ground, _} = home
 chunks = around.(old, home, 3, 8)
 true = count.(chunks, dead, ground + 30, ground + 65) > 5000
@@ -157,7 +157,7 @@ body = hd(PluginManager.character_definitions()).body
 {height, _} = body.postures.stand
 true = body.radius <= 0.375 and height <= 1.375
 
-for {x, y, z, steps, material} <- [{-2489, 4, -2356, 23, dead}, {330, 49, 1292, 28, wood}] do
+for {x, y, z, steps, material} <- [{-2489, 4, -2356, 23, dead}, {-342, 57, 1348, 28, wood}] do
   for dz <- 0..steps do
     true = World.get_block(x, y - 1, z - dz) != 0
   end
@@ -184,14 +184,17 @@ end
 # opening, but the wall wins where the living leaves would cross it.
 biomes = for b <- config.biomes, do: %{b | structures: []}
 {:ok, bare} = WorldGenerator.compile(%{config | biomes: biomes}, context.seed, nil, blocks)
-[{_, data}] = WorldGenerator.chunks(bare, [{97, 4, -15}])
-{:ok, ^leaves} = Native.read_block(data, 0, 0, 2)
-^dead = World.get_block(1552, 64, -238)
-^wood = World.get_block(1532, 58, -236)
+oak_leaves = Map.fetch!(blocks, "wyram:mantle_oak_leaves")
+oak_log = Map.fetch!(blocks, "wyram:mantle_oak_log")
+[{_, data}] = WorldGenerator.chunks(bare, [{16, 0, 56}])
+{:ok, ^oak_leaves} = Native.read_block(data, 0, 12, 3)
+^dead = World.get_block(256, 12, 899)
+^oak_log = World.get_block(234, 16, 899)
 
 # On a slope, the shell and the living trunk continue through the ground
-# on both sides. Test the standing wood separately from the high arch.
-for {world, {x, _, z}, bark, radius} <- [{old, home, dead, 18}, {young, place, wood, 4}] do
+# on both sides. Use the inland shell. At the coastal site this ring
+# crosses a two-block opening with the arch three blocks above the grass.
+for {world, {x, _, z}, bark, radius} <- [{old, inland, dead, 18}, {young, place, wood, 4}] do
   positions =
     for i <- 0..15,
         angle = :math.pi() * i / 8,

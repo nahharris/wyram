@@ -119,6 +119,20 @@ defmodule Wyram.Engine.PluginManagerArtifactTest do
              PluginManager.verify_beam_modules(manifest, stale, contents)
   end
 
+  test "the package file budget includes the manifest and catalog" do
+    path = Path.join(System.tmp_dir!(), "wyram-files-#{System.unique_integer([:positive])}.zip")
+    on_exit(fn -> File.rm(path) end)
+
+    files = for n <- 1..254, do: {~c"ebin/Elixir.Block#{n}.beam", <<1>>}
+    full = [{~c"manifest.json", "{}"}, {~c"catalog.term", <<1>>} | files]
+    assert {:ok, _} = :zip.create(String.to_charlist(path), full)
+    assert :ok = PluginManager.validate_archive(path)
+
+    overflow = [{~c"ebin/Elixir.OneMore.beam", <<1>>} | full]
+    assert {:ok, _} = :zip.create(String.to_charlist(path), overflow)
+    assert {:error, :invalid_or_oversized_archive} = PluginManager.validate_archive(path)
+  end
+
   test "rejects a real ZIP whose expanded files exceed the package budget" do
     path =
       Path.join(System.tmp_dir!(), "wyram-expanded-#{System.unique_integer([:positive])}.zip")
