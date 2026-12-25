@@ -5,7 +5,7 @@ Build this crate from the repository root with the project's Rust toolchain, the
 
 ```powershell
 cargo build --manifest-path web/core/Cargo.toml --locked --target wasm32-unknown-unknown --release
-wasm-bindgen web/core/target/wasm32-unknown-unknown/release/wyram_web_core.wasm --target web --out-name core --out-dir dist/core
+wasm-bindgen web/core/target/wasm32-unknown-unknown/release/wyram_web_core.wasm --target web --out-name core --out-dir web/dist/core
 ```
 
 Initialize `core.js` once in the worker running the engine. Call
