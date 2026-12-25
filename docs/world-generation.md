@@ -53,7 +53,7 @@ Wyram has these biomes:
 | Biome | Where | What one finds there |
 | --- | --- | --- |
 | Woodland | cool, damp land | trees with roots and branches, living and hollow giant trees, now and then bones or a stone trunk |
-| Red desert | warm, dry land | sand, banded mesas up to 111 blocks high, cacti, the most bones and stone trunks of all biomes, in the open |
+| Red desert | warm, dry land | sand, banded mesas up to 111 blocks high, cacti, the most bones and stone trunks of all biomes, often buried |
 | Open sea | cold and deep water away from the coasts | a wide, dark floor of silt with a few boulders and thin sea grass, now and then a pale coral as the only light, remains half sunk in the silt; the sky is gray and often misty |
 | Kelp forest | warm, shallow water along the coasts, on a floor lifted by up to 32 blocks | shell sand, kelp up to the surface, coral, sea grass |
 | Crystal dark | -100 down to the bottom of the world | halls of dark rock lit by blue crystals, chasms from the land, remains with halls around them, sealed caverns behind violet veins |
@@ -78,7 +78,7 @@ Look for these remains in the same world. The strays call for diving or a trip u
 - **First generation**, `-1727 119 416`. Look down over the weathered claws of a Furrowhorn.
 - **Off the coast**, `-1277 -30 2516`. Dive to the bright forequarters of a young Furrowhorn.
 - **Underground**, `2251 -492 -4153`. A hall has opened around a second-generation ribcage.
-- **Stone trunk**, `-842 27 -2470`. It stands higher than any hill around.
+- **Stone trunk**, `-696 222 -5835`. Look down over the grass and leaves on the broken top. The rings show through the gaps.
 - **Hollow giant**, `1536 53 -200`. One can go in at the foot and look up the shaft.
 
 `scripts/test-realms.exs` visits the same places in the packaged game and fails if a realm or its blocks are missing. Change both together.
@@ -455,8 +455,10 @@ Surface structures can carry `soil_cover` (0 to 1, default 0) and an optional
 `sprout` block. A higher threshold lets more of a continuous noise field
 collect soil. The edge of a patch has one surface block. Its center can
 carry subsoil, a surface block and a plant. The highest surviving solid in
-the column supports the patch, even across a chunk boundary. Open cuts,
-submerged columns and finds chosen for burial get no growth. The local
+the column supports the patch, even across a chunk boundary. A cut that
+tapers to a point below its wide end can leave an upward-facing break.
+Soil can settle there if a solid block remains directly under the break.
+Open shafts, submerged columns and finds chosen for burial get no growth. The local
 biome supplies its own surface and soil and the planting rule with the
 same structure salt. If that rule is absent the column stays bare.
 
@@ -607,8 +609,15 @@ with a little faded color.
 | --- | ---: | ---: | ---: |
 | Trunks turned to stone, first generation | 0.3 | 510 | 2,400 |
 
-They are a population of their own and move no colossus. With the usual view
-of 1,408 blocks, about one place in four has a site in sight. Stone outlasts
+A petrified grove shares a bed. As with G1 bones, 72% of groves are selected
+for burial with 14 blocks of cover above the tallest solid part. Short
+stumps, chips and fallen trunks in the same grove can lie much deeper.
+At exposed sites, banks can enclose the lower pieces. Soil collects on the
+broken tops and logs, with woodland leaves or desert cactus shoots according
+to the biome beneath each patch. The two younger generations keep their own
+roots, branches and foliage.
+
+The groves have a grid of their own and move no colossus. Stone outlasts
 bone, so they are less worn than the colossi of their generation. The red
 desert uses `structures: {Wyram.Remains, :desert}`, which joins both builders.
 A biome holds up to six structures.

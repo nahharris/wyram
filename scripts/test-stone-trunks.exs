@@ -18,7 +18,27 @@ woods = Enum.find(config.biomes, &(&1.id == "wyram:woodland"))
 
 # A population of its own, with strays in the woodland, and less worn than
 # the colossi of the same generation.
-true = Enum.filter(woods.structures, &(&1.salt == 510)) == [%{trunks | preference: 0.15}]
+[woodland] = Enum.filter(woods.structures, &(&1.salt == 510))
+[woodland_bones] = Enum.filter(woods.structures, &(&1.salt == 500))
+
+# The petrified grove sinks as a whole. The exposed pieces collect the
+# same local soil and plants as G1 bones in each biome.
+{_, cover} = trunks.burial
+true = trunks.burial == colossi.burial
+true = trunks.soil_cover == colossi.soil_cover and trunks.sprout == colossi.sprout
+
+true =
+  woodland == %{
+    trunks
+    | preference: 0.15,
+      soil_cover: woodland_bones.soil_cover,
+      sprout: woodland_bones.sprout
+  }
+
+for younger <- Enum.filter(woods.structures, &(&1.salt in [511, 512])) do
+  true = younger.burial == nil and younger.soil_cover == 0.0 and younger.sprout == nil
+end
+
 true = trunks.preference == 1.0 and trunks.distance == 2400
 true = trunks.distance not in for(other <- desert.structures, other != trunks, do: other.distance)
 true = trunks.wear > 0 and trunks.wear < colossi.wear
@@ -113,12 +133,26 @@ IO.puts("petrified trunks: #{inspect(counts)}, #{length(nearest)} interior, mean
 true = length(nearest) > 150
 true = abs(mean - trunks.distance) < trunks.distance / 10
 
-# The world holds all four blocks at the nearest site, up to the height of a
-# standing trunk, and the same ones in whatever order its chunks are made.
+# At a biome edge, the same exposed grove holds two kinds of soil.
+# A broken face high up on a ridge also catches soil above its cut.
+for {x, y, z, base, layers} <- [
+      {-3796, 50, -2734, bark, ~w(dirt grass leaves)},
+      {-3798, 50, -2735, wood, ~w(red_rock sand cactus)},
+      {-696, 217, -5835, bark, ~w(dirt grass leaves)}
+    ] do
+  ^base = World.get_block(x, y, z)
+
+  for {name, dy} <- Enum.with_index(layers, 1) do
+    true = World.get_block(x, y + dy, z) == Map.fetch!(blocks, "wyram:" <> name)
+  end
+end
+
+# The nearest grove is buried. Find all four layers below ground and
+# check they survive generating the chunks in reverse order.
 {x, y, z} = Enum.min_by(anchors, fn {x, _, z} -> x * x + z * z end)
 
 keys =
-  for cx <- -4..4, cz <- -4..4, cy <- -1..6 do
+  for cx <- -4..4, cz <- -4..4, cy <- -5..1 do
     {Integer.floor_div(x, 16) + cx, Integer.floor_div(y, 16) + cy, Integer.floor_div(z, 16) + cz}
   end
 
@@ -135,6 +169,13 @@ seen =
   found |> Map.values() |> Enum.flat_map(&for(<<id::little-16 <- &1>>, do: id)) |> Enum.uniq()
 
 true = Enum.all?(stone, &(&1 in seen))
+
+for {{_, cy, _}, data} <- found,
+    {id, i} <- Enum.with_index(for(<<id::little-16 <- data>>, do: id)),
+    id in stone do
+  true = cy * 16 + div(i, 256) <= y - cover
+end
+
 reverse = found |> Map.keys() |> Enum.sort() |> Enum.reverse()
 ^found = WorldGenerator.chunks(context, reverse) |> Map.new()
 

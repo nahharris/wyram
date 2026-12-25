@@ -80,5 +80,11 @@ visit.(
   ~w(bright_bone bright_bone_shaft#in_wyram:water)
 )
 
-visit.("trunk turned to stone", :surface, {-842, 27, -2470}, ~w(petrified_bark petrified_wood))
+visit.(
+  "trunk turned to stone",
+  :surface,
+  {-696, 222, -5835},
+  ~w(petrified_bark petrified_wood grass leaves)
+)
+
 visit.("hollow giant", :surface, {1536, 53, -200}, ~w(dead_wood))

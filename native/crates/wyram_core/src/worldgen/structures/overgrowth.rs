@@ -1,4 +1,4 @@
-//! Soil catches on the uppermost exposed bone in a column. Use the local
+//! Soil catches on the uppermost exposed surface in a column. Use the local
 //! biome even when a long structure crosses a boundary. The cap belongs to
 //! the structure and is clipped only after finding its support.
 use super::{Generator, Instance, Runs, noise};
@@ -67,8 +67,7 @@ fn patch(g: &Generator, salt: u64, [x, z]: [i32; 2], top: i32) -> Option<Patch> 
 }
 
 impl Instance {
-    // Look down only through the spans that meet this column. If a cut
-    // removed the highest candidate, leave the opening clear.
+    // Look down only through the spans that meet this column.
     fn patch(&self, g: &Generator, [x, z]: [i32; 2]) -> Option<Patch> {
         let salt = self.planting?;
         let mut top = g.settings.sea_level;
@@ -83,8 +82,23 @@ impl Instance {
                 top = y;
             }
         }
-        if top <= g.settings.sea_level || self.block([x, top, z]) == 0 {
+        if top <= g.settings.sea_level {
             return None;
+        }
+        let end = self.part_at([x, top, z])?;
+        if end.block == 0 {
+            // A cut tapering to a point below its wide end leaves an
+            // upward-facing break. Only that face can carry soil. Skip
+            // other openings, including a hollow through the break.
+            if end.radius[1] != 0.0 || end.along[1] >= 0.0 {
+                return None;
+            }
+            top = (g.settings.sea_level + 1..top)
+                .rev()
+                .find(|&y| !end.reaches([x, y, z], 0.0, self.wear))?;
+            if self.block([x, top, z]) == 0 {
+                return None;
+            }
         }
         patch(g, salt, [x, z], top)
     }

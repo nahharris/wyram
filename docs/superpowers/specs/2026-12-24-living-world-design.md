@@ -166,6 +166,7 @@ Trees live longer than animals, so those of a generation are half a step better 
 - Remains may stand on land, on the floor of the sea and of caverns, on islands, or lie inside rock.
 - **Burial.** Most finds lie under the land or seabed. Some show through, from massive G1 fragments embedded in slopes to shallow G3 skeletons. In the underworld a hall can expose a section or the whole find. Most stay in rock.
 - **Overgrowth.** Exposed G1 and G2 bones can carry patches of local soil and plants. Leave bare bone between patches and keep land plants off the sea floor.
+- **Petrified groves.** G1 trees share the burial and overgrowth rules of G1 bones. Sink the whole grove together. Leave gaps in the soil on broken faces so the rings remain visible and keep the hollows open. G2 and G3 trees retain their existing growth and placement.
 - Ordinary trees also get roots and branches.
 
 ### Crownbacks

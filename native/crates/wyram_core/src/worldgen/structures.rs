@@ -351,12 +351,15 @@ impl Instance {
             .any(|part| part.block > 0 && part.bounds.touches(min, max))
     }
 
-    fn block(&self, p: [i32; 3]) -> u16 {
+    fn part_at(&self, p: [i32; 3]) -> Option<&Placed> {
         self.parts
             .iter()
             .rev()
             .find(|part| part.reaches(p, 0.0, self.wear))
-            .map_or(0, |part| part.block)
+    }
+
+    fn block(&self, p: [i32; 3]) -> u16 {
+        self.part_at(p).map_or(0, |part| part.block)
     }
 
     // Wear is keyed by the world position, even for chunk-local writes.

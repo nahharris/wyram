@@ -569,6 +569,35 @@ fn tops_carry_soil_and_plants_across_chunk_boundaries() {
 }
 
 #[test]
+fn soil_rests_on_a_broken_trunk_but_not_across_its_hollow() {
+    let s = Structure {
+        scale: [1.0; 2],
+        follow_ground: true,
+        overgrowth: (1.0, 12),
+        parts: vec![
+            part([0., 0., 0.], [0., 24., 0.], [8.; 2], BONE),
+            part([0., 0., 0.], [0., 24., 0.], [6.; 2], HEART),
+            // A flat break across all the layers, followed by the shaft.
+            part([0., 24., 0.], [0., 23.99, 0.], [10., 0.], 0),
+            part([0., -3., 0.], [0., 27., 0.], [2.; 2], 0),
+        ],
+        ..skeleton()
+    };
+    let g = Generator::new(2026, settings(s)).unwrap();
+    let [x, _, z] = g.structure_anchors([-2048; 2], [2048; 2])[0];
+    let top = g.column(x, z).height + 24;
+    assert_eq!(g.voxel([x, top, z]), 0);
+    assert_eq!(g.voxel([x, top + 1, z]), 0);
+    assert_eq!(g.voxel([x + 4, top, z]), HEART);
+    let above = [x + 4, top + 1, z];
+    let soil = g.voxel(above);
+    assert!(matches!(soil, 1 | 2));
+    let chunk = g.chunk(above.map(|n| n.div_euclid(16))).unwrap();
+    let [a, b, c] = above.map(|n| n.rem_euclid(16) as usize);
+    assert_eq!(read_block(&chunk, a, b, c), Ok(soil));
+}
+
+#[test]
 fn places_steeper_than_the_limit_have_no_structure() {
     let anchors = |max_slope| {
         let mut structure = skeleton();
