@@ -1,5 +1,5 @@
 //! One path at a time, before other trees, terrain or later structures obscure it.
-//! The terrain oracle may give each step a different biome, slope and set of openings.
+//! The terrain queries may give each step a different biome, slope and set of openings.
 use super::*;
 
 /// For the plain and reach proofs. Both membership queries are stubbed there.
@@ -68,66 +68,77 @@ fn a_landing_has_solid_footing() {
 #[kani::proof]
 #[kani::unwind(7)]
 fn a_root_stops_at_the_first_bad_landing_and_digs_in() {
-    let mut tree = empty();
-    tree.roots = Vec::with_capacity(5);
     let support = between(2, 64);
     let reach = between(4, 16).min(REACH);
     let hash: u64 = kani::any();
     let mut refused = false;
-    let mut ground = [-1; 6];
-    let mut places = [[0, 0]; 6];
-    let mut n = 0usize;
-    tree.root(between(0, 3), hash, reach, support, |at, previous| {
-        assert!(!refused, "continued past a bad landing");
-        assert!(previous == ground[n], "wrong slope");
-        let bed = Bed {
-            ground: between(-2_000_000, 2_000_000),
-            sea: between(-2_000_000, 2_000_000),
-            same_land: kani::any(),
-            exposed: kani::any(),
-        };
-        if !bed.accepts(previous, support) || kani::any::<bool>() {
-            refused = true;
-            return None;
-        }
-        n += 1;
-        ground[n] = bed.ground;
-        places[n] = at;
-        Some(bed.ground)
-    });
-    assert!(tree.roots.len() == n, "one span for each accepted landing");
-    assert!(
-        refused || n == 3 + (hash % (reach - 2) as u64) as usize,
-        "stopped early"
-    );
-    kani::cover!(refused && n == 0, "no path");
-    kani::cover!(refused && n > 0, "refused after a good landing");
-    kani::cover!(n == 5, "full reach");
-    let trunk = Span {
+    let mut top = -1;
+    let (mut rise, mut drop) = (false, false);
+    let (mut n, mut emitted) = (0, 0);
+    let mut last = Span {
         at: [0, 0],
         low: 0,
         high: 7,
     };
-    let mut last = &trunk;
-    let (mut rise, mut drop) = (false, false);
-    for (i, span) in tree.roots.iter().enumerate() {
-        let top = ground[i + 1];
-        assert!(
-            span.at == places[i + 1] && joined(last, span),
-            "root lost a face"
-        );
-        assert!(span.high >= top + 1 && span.high <= 3 && span.low >= -support);
-        assert!(span.at[0].abs() + span.at[1].abs() == (i + 1) as i32);
-        rise |= i > 0 && top == ground[i] + 2;
-        drop |= top == ground[i] - 2;
-        if i + 1 < n {
-            assert!(span.low == top + 1);
+    // Compare the emitted span to its accepted landing at an arbitrary index.
+    // This needs only one pair even when all five landings are good.
+    let index = between(1, 5);
+    let (mut accepted, mut recorded) = (None, None);
+    Tree::root(
+        between(0, 3),
+        hash,
+        reach,
+        support,
+        |at, previous| {
+            assert!(!refused, "continued past a bad landing");
+            assert!(previous == top, "wrong slope");
+            let bed = Bed {
+                ground: between(-2_000_000, 2_000_000),
+                sea: between(-2_000_000, 2_000_000),
+                same_land: kani::any(),
+                exposed: kani::any(),
+            };
+            if !bed.accepts(previous, support) || kani::any::<bool>() {
+                refused = true;
+                return None;
+            }
+            rise |= n > 0 && bed.ground == previous + 2;
+            drop |= bed.ground == previous - 2;
+            n += 1;
+            top = bed.ground;
+            if n == index {
+                accepted = Some((at, top));
+            }
+            Some(top)
+        },
+        |span| {
+            emitted += 1;
+            assert!(joined(&last, &span), "root lost a face");
+            assert!(span.high <= 3 && span.low >= -support);
+            assert!(span.at[0].abs() + span.at[1].abs() == emitted);
+            if emitted == index {
+                recorded = Some((span.at, span.low, span.high));
+            }
+            last = span;
+        },
+    );
+    assert!(emitted == n && n <= 5, "one span for each accepted landing");
+    assert!(
+        refused || n == 3 + (hash % (reach - 2) as u64) as i32,
+        "stopped early"
+    );
+    if let Some((at, ground)) = accepted {
+        let (place, low, high) = recorded.unwrap();
+        assert!(at == place && high > ground, "missed a landing");
+        if index < n {
+            assert!(low == ground + 1);
         }
-        last = span;
     }
+    kani::cover!(refused && n == 0, "no path");
+    kani::cover!(refused && n > 0, "refused after a good landing");
+    kani::cover!(n == 5, "full reach");
     kani::cover!(rise && drop, "upward elbow and downhill step");
     if n > 0 {
-        let top = ground[n];
         assert!(
             last.low < top && last.low - 1 >= top - 5,
             "tip above ground or without footing"
