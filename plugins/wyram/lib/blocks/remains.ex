@@ -6,6 +6,7 @@ defmodule Wyram.Blocks.Remains do
 
   defblock WeatheredBone do
     template Wyram.Blocks.Solid
+    capability %Wyram.Capability.Tags{names: ["wyram:bone"]}
 
     capability %Material{
                  icon: %Icon{
@@ -86,6 +87,7 @@ defmodule Wyram.Blocks.Remains do
 
   defblock BrightBone do
     template Wyram.Blocks.Solid
+    capability %Wyram.Capability.Tags{names: ["wyram:bone"]}
 
     capability %Material{
                  icon: %Icon{

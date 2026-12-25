@@ -81,7 +81,7 @@ defmodule Wyram.WorldGen.Biome do
       Enum.reject(
         [value.surface, value.soil, value.rock, value.water] ++
           Enum.map(value.bands, & &1.block) ++
-          Enum.flat_map(value.features, &[&1.block, &1.accent]) ++
+          Enum.flat_map(value.features, &[&1.block, &1.accent, &1.root, &1.branch]) ++
           Enum.map(value.cover, & &1.block) ++
           Sealed.references(value.rooms && value.rooms.sealed) ++
           Enum.flat_map(value.structures, &Structure.references/1),
@@ -182,6 +182,9 @@ defmodule Wyram.WorldGen.Biome do
     cond do
       not content?(value.features, Feature, 8) ->
         "features: takes up to 8 valid features, each with a salt of its own"
+
+      value.realm != :surface and Enum.any?(value.features, &(not is_nil(&1.root))) ->
+        "only a tree on the surface can have a root and branch"
 
       value.realm == :underworld and Enum.any?(value.features, &(&1.support_depth > 0)) ->
         "features of the realm :underworld cannot have a support_depth"

@@ -576,8 +576,25 @@ Changing a neighbor changes the box immediately, even across chunk borders.
 The box sets the visible shape, aim, hook target and solid collision. Leave
 collision at its default. A creature can stand on the box or walk beside it.
 Hang and Scramble need whole blocks for handholds and kicks. Distant terrain
-draws the block whole. See `Example.Blocks.AmberRail` for a textured rail that
+draws placed blocks whole. See `Example.Blocks.AmberRail` for a textured rail that
 joins other rails and amber blocks.
+
+### Roots and branches
+
+An add-on that depends on `:wyram` can use its six tags. Put `wyram:log` on
+a trunk and `wyram:leaves` on its leaves. Put `wyram:soil` on ground that
+roots can hold, as Wyram does for dirt, grass, sand and stone.
+
+| Block | Tag | Holds |
+| --- | --- | --- |
+| Root | `wyram:root` | `wyram:log`, `wyram:root`, `wyram:soil`, `wyram:bone` |
+| Branch | `wyram:branch` | `wyram:log`, `wyram:branch`, `wyram:leaves` |
+
+All three generations of bone carry `wyram:bone`. Each root and branch has
+a four-pixel core. A game can define its own tags, blocks and widths too.
+Give its surface biome a [woodland tree](world-generation.md#woodland-trees)
+with those blocks. The generator chooses the paths. The tags decide which
+faces meet, including after someone builds or digs.
 
 ## Textures
 

@@ -137,7 +137,40 @@ A field that is missing or means nothing in the realm fails the build. So does a
 
 Each field has scale in blocks, octave count and a salt. Ten required field names are checked, so misspellings fail during plugin compilation. Four of them are `underworld_temperature`, `underworld_humidity`, `skies_temperature` and `skies_humidity`. Carvers have their own fields, thresholds, vertical limits and surface buffers. The limits may lie beyond the world, so the default caves fit into a world of any height. The lowest layer is never opened, and neither are the three blocks below the floor of a [room](#rooms) or a way. `caverns` is the grid of the rooms. [Islands](#islands) have settings of their own; `islands: nil` disables them. Empty `carvers` disables carving. Biomes can add an elevation offset between -64 and 64 blocks.
 
-Feature kinds are `:tree`, `:boulder`, `:crystal` for a single spire, `:cactus`, `:cluster` for slender shards that lean out from one place, and `:waterfall` for the water of [islands](#islands). A `:cactus` is a stem half to all of its configured height, with the accent at its tips. Stems at least five blocks high can turn arms up at the given radius when it is at least two. Coarse cells leave out the arms. Their block and accent materials remain logical plugin references. Placement has spacing, density, size and salt, and the realm of the biome decides where they stand. Radius is bounded to 16 blocks and height to 64. Each grid anchor evaluates in global coordinates; adjacent chunks recompute all anchors whose footprints touch them. This supports large trees crossing chunk and region boundaries without depending on generation order. Biomes sort by realm and ID, features sort by salt, and overlaps use that stable priority. A salt must be unique within its biome. Features fill empty cells and do not overwrite terrain. Those of the ocean also take the place of its water, but end at its surface. Those of the underworld end at its roof, stand on any floor with air above it and have no `support_depth`. With `hangs: true` they hang from the ceiling instead, upside down. This works only in the underworld. `support_depth` defaults to **0**, which preserves gaps and overhangs (for fallen logs and other intentionally suspended features). A positive value up to 64 extends only the base footprint downward with the feature's block material: tree trunks, rock bases or crystal bases, never canopies. Supports stop at the local terrain or island surface, preserving caves below it. Unsupported footprint columns beyond the configured depth, or beyond an island edge, are trimmed rather than left floating. The expanded vertical footprint participates in chunk overlap, so support fill is independent of chunk generation order. Wyram opts its living trees and boulders into support fill.
+Feature kinds are `:tree`, `:boulder`, `:crystal` for a single spire, `:cactus`, `:cluster` for slender shards that lean out from one place, and `:waterfall` for the water of [islands](#islands). A `:cactus` is a stem half to all of its configured height, with the accent at its tips. Stems at least five blocks high can turn arms up at the given radius when it is at least two. Coarse cells leave out the arms. Their block and accent materials remain logical plugin references. Placement has spacing, density, size and salt, and the realm of the biome decides where they stand. Radius is bounded to 16 blocks and height to 64. Each grid anchor evaluates in global coordinates; adjacent chunks recompute all anchors whose footprints touch them. This supports large trees crossing chunk and region boundaries without depending on generation order. Biomes sort by realm and ID, features sort by salt, and overlaps use that stable priority. A salt must be unique within its biome. Features fill empty cells. The buried ends of [roots](#woodland-trees) can also replace ground. Those of the ocean also take the place of its water, but end at its surface. Those of the underworld end at its roof, stand on any floor with air above it and have no `support_depth`. With `hangs: true` they hang from the ceiling instead, upside down. This works only in the underworld. `support_depth` defaults to **0**, which preserves gaps and overhangs (for fallen logs and other intentionally suspended features). A positive value up to 64 extends only the base footprint downward with the feature's block material: tree trunks, rock bases or crystal bases, never canopies. Supports stop at the local terrain or island surface, preserving caves below it. Unsupported footprint columns beyond the configured depth, or beyond an island edge, are trimmed rather than left floating. The expanded vertical footprint participates in chunk overlap, so support fill is independent of chunk generation order. Wyram opts its island trees and boulders into support fill.
+
+### Woodland trees
+
+For a tree with roots and branches, give a surface biome a feature like this one.
+The four blocks belong to the plugin. See [tags and connecting blocks](plugins.md#roots-and-branches)
+for how to make them meet.
+
+```elixir
+%Wyram.WorldGen.Feature{
+  kind: :tree, block: Blocks.Wood, accent: Blocks.Leaves,
+  root: Blocks.Root, branch: Blocks.Branch,
+  spacing: 19, density: 0.8, radius: 8, height: 22, support_depth: 8, salt: 101
+}
+```
+
+- Set both `root` and `branch`, or omit both for the straight trunk and round
+  crown. Earlier saved trees keep that shape. The new form uses dry land in
+  the surface realm. Allow 4 to 16 blocks of radius, 10 to 64 of height and
+  2 to 64 of `support_depth` below the first log. These are limits.
+- Each tree takes a height, spread and turn from its seed and grid square.
+  Three to five branches climb in steps from the trunk. Each ends in a tuft
+  of leaves. The center has a crown of its own.
+- Roots try the four sides of the first logs. They turn and follow the slope
+  for up to five steps. They stop before a rise or drop over two blocks, an
+  exposed cliff, the shore, a change of biome or an opening in the top six
+  blocks. A blocked first step leaves that side bare. A root buries its end
+  in the last safe column, down to at most four blocks below the surface.
+  It stays inside `support_depth`. Structures still take precedence.
+- A chunk plans the same paths from the same anchor even when a tip crosses
+  a region border. The plain rock shortcut skips chunks that a root can reach.
+  Distant tiles keep the trunk and leaf clusters. They leave out generated
+  thin wood and show the original ground over buried tips. This keeps a root
+  from turning into a ridge as wide as a distant cell.
 
 ### Rooms
 

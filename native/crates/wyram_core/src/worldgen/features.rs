@@ -1,16 +1,24 @@
-use super::{Column, Feature, Generator, Realm, caverns::Nearby, noise, waterfalls};
+use super::{
+    Column, Feature, Generator, Realm,
+    caverns::Nearby,
+    noise,
+    trees::{self, Tree},
+    waterfalls,
+};
 pub struct Instance<'a> {
     pub anchor: [i32; 3],
     pub feature: &'a Feature,
     pub realm: Realm,
     pub sea_level: i32,
+    pub tree: Option<Box<Tree>>,
     /// The brook that a waterfall belongs to.
     pub water: Option<waterfalls::Water>,
 }
-/// Whether any feature may take the place of a block: they fill air, and those of the
-/// ocean also its water.
+/// Features fill air, ocean plants also water, and roots the upper layers of ground.
 pub fn may_grow(id: u16, p: [i32; 3], column: &Column) -> bool {
-    id == 0 || (p[1] > column.height && column.sea == Some(id))
+    id == 0
+        || (p[1] > column.height && column.sea == Some(id))
+        || (column.height - trees::BURIAL..=column.height).contains(&p[1])
 }
 /// The block at a place after features have grown there. The first of them wins.
 pub fn grow<'a>(
@@ -37,6 +45,19 @@ impl Instance<'_> {
     /// their realm: those of the ocean below its surface, those of the underworld below
     /// its roof.
     pub fn grown(&self, id: u16, p: [i32; 3], column: &Column, cell: i32) -> u16 {
+        if let Some(tree) = &self.tree {
+            if !self.touches(p, p) {
+                return id;
+            }
+            let offset = std::array::from_fn(|i| p[i] - self.anchor[i]);
+            return tree.grown(
+                self.feature,
+                offset,
+                id,
+                cell,
+                column.height - self.anchor[1],
+            );
+        }
         let here = match self.realm {
             Realm::Ocean => {
                 let in_sea = p[1] > column.height && p[1] <= self.sea_level;
@@ -213,7 +234,7 @@ pub fn instances<'a>(
     max: [i32; 3],
     nearby: &Nearby<'_>,
 ) -> Vec<Instance<'a>> {
-    instances_where(g, min, max, nearby, |_| true)
+    instances_where(g, min, max, nearby, 1, |_| true)
 }
 /// The features of some realms that can reach between two corners.
 pub fn instances_where<'a>(
@@ -221,6 +242,7 @@ pub fn instances_where<'a>(
     min: [i32; 3],
     max: [i32; 3],
     nearby: &Nearby<'_>,
+    cell: i32,
     wanted: impl Fn(Realm) -> bool,
 ) -> Vec<Instance<'a>> {
     let mut out = vec![];
@@ -248,8 +270,17 @@ pub fn instances_where<'a>(
                     if !in_caves && noise::unit(hash) >= f.density {
                         continue;
                     }
-                    let x = gx * s + (noise::hash(hash, 1, 0, 0) % s as u64) as i32;
-                    let z = gz * s + (noise::hash(hash, 2, 0, 0) % s as u64) as i32;
+                    // Leave room for the roots of neighboring woodland trees.
+                    let margin = if f.root == 0 {
+                        0
+                    } else {
+                        f.radius.min(trees::REACH)
+                    };
+                    let offset = |axis| {
+                        margin + (noise::hash(hash, axis, 0, 0) % (s - 2 * margin) as u64) as i32
+                    };
+                    let x = gx * s + offset(1);
+                    let z = gz * s + offset(2);
                     if in_caves && !g.may_have_caves([x, z], [min[1], max[1]], nearby) {
                         continue;
                     }
@@ -265,6 +296,22 @@ pub fn instances_where<'a>(
                                 feature: f,
                                 realm: b.realm,
                                 sea_level: g.settings.sea_level,
+                                tree: (f.root != 0).then(|| {
+                                    let mut tree = Tree::new(f, hash, cell == 1);
+                                    // Even a tip beyond this chunk needs the same cave data as
+                                    // the trunk. Two root lengths fit in Nearby's 17-block margin.
+                                    let near = |v: i32, i: usize| {
+                                        v >= min[i] - trees::REACH && v <= max[i] + trees::REACH
+                                    };
+                                    if cell == 1
+                                        && near(x, 0)
+                                        && near(z, 2)
+                                        && min[1] <= y + trees::SHOULDER
+                                    {
+                                        tree.roots(g, nearby, f, [x, y, z], hash, biome);
+                                    }
+                                    Box::new(tree)
+                                }),
                                 water: None,
                             });
                         }
@@ -276,6 +323,11 @@ pub fn instances_where<'a>(
                     match b.realm {
                         // Nothing stands above a chasm.
                         Realm::Surface if column.opening(column.height).is_some() => {}
+                        Realm::Surface
+                            if f.root != 0
+                                && (column.height + f.height > g.bounds().1
+                                    || g.opened([x, column.height, z], column.height, &column)) => {
+                        }
                         Realm::Surface
                             if !column.exposed && column.height > g.settings.sea_level + 1 =>
                         {

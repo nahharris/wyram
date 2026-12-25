@@ -52,6 +52,8 @@ fn any_waterfall() -> Feature {
         height: kani::any(),
         salt: kani::any(),
         support_depth: 0,
+        root: 0,
+        branch: 0,
         hangs: false,
     };
     kani::assume(f.block > 0 && f.accent > 0);

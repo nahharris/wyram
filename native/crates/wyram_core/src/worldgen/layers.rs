@@ -95,6 +95,8 @@ impl Layers<'_> {
     }
 
     /// The fixed borders. Within the rock, `next_top` also stops at each band.
+    /// Roots replace ground only in near chunks. Distant runs keep the original
+    /// ground through the buried tips, so they need no extra border here.
     fn tops(&self) -> [i32; 10] {
         let ground = self.ground.top;
         let (bottom, top) = self

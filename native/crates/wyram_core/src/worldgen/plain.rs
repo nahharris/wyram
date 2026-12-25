@@ -58,6 +58,14 @@ pub fn decide(
     }
     match filling {
         Filling::Rock(id) => {
+            // A taproot can pass through the soil into the first bed of rock.
+            if area
+                .features
+                .iter()
+                .any(|f| f.feature.root != 0 && f.touches(min, max))
+            {
+                return None;
+            }
             let near = g.cover_depth();
             let (below, above) = (min[1] - near, max[1] + near);
             let (min, max) = ([min[0], below, min[2]], [max[0], above, max[2]]);
