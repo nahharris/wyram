@@ -758,11 +758,15 @@ fn no_openings(_: &Generator, _: &[Part], _: [i32; 2], column: &Column) -> Vec<[
     vec![]
 }
 
-/// A column knows the shell of every sealed cavern before it asks what is open.
+/// A column knows the shell of every sealed cavern before it asks what is open, and before
+/// a hall is laid there. A hall opens nothing in a column where it would meet a shell that
+/// it is told of, as `a_hall_opens_nothing_that_must_stay_closed` in the proofs of `halls`
+/// shows.
 #[kani::proof]
 #[kani::unwind(8)]
 #[kani::stub(Part::sealed, known_sealed)]
 #[kani::stub(openings, no_openings)]
+#[kani::stub(crate::worldgen::halls::lay, counted_lay)]
 fn a_column_knows_every_shell() {
     let g = world();
     ANSWERS.sealed.set(kani::any());
@@ -774,7 +778,12 @@ fn a_column_knows_every_shell() {
         found: OnceCell::from((parts, vec![], vec![])),
     };
     let mut column = any_column(&g);
+    BEDS.shells.set(usize::MAX);
     nearby.open([0; 2], &mut column);
+    assert!(
+        BEDS.shells.get() == column.sealed.len(),
+        "a hall is laid before the shells are known"
+    );
     let i: usize = kani::any();
     kani::assume(i < 3);
     if let Some(shell) = ANSWERS.sealed.get()[i] {
@@ -785,13 +794,20 @@ fn a_column_knows_every_shell() {
     std::mem::forget((nearby, column));
 }
 
-/// How many beds `halls::lay` was handed.
-struct Beds(Cell<usize>);
+/// How many beds `halls::lay` was handed, and how many sealed heights the column had then.
+struct Beds {
+    beds: Cell<usize>,
+    shells: Cell<usize>,
+}
 unsafe impl Sync for Beds {}
-static BEDS: Beds = Beds(Cell::new(0));
+static BEDS: Beds = Beds {
+    beds: Cell::new(0),
+    shells: Cell::new(0),
+};
 
-fn counted_lay(_: &Generator, beds: &[halls::Bed], _: [i32; 2], _: &mut Column) {
-    BEDS.0.set(beds.len());
+fn counted_lay(_: &Generator, beds: &[halls::Bed], _: [i32; 2], column: &mut Column) {
+    BEDS.beds.set(beds.len());
+    BEDS.shells.set(column.sealed.len());
 }
 
 fn no_parts(_: &Generator, _: &[Part], _: [i32; 2], _: &mut Column) {}
@@ -817,10 +833,13 @@ fn a_column_knows_every_bed() {
         found: OnceCell::from((parts, vec![], beds)),
     };
     let mut columns = vec![([0; 2], any_column(&g))];
-    BEDS.0.set(0);
+    BEDS.beds.set(0);
     nearby.open_all(&mut columns);
     kani::cover!(nearby.parts().is_empty(), "no cave near the bed");
-    assert!(BEDS.0.get() == 2, "a column does not know the beds near it");
+    assert!(
+        BEDS.beds.get() == 2,
+        "a column does not know the beds near it"
+    );
     std::mem::forget((nearby, columns));
 }
 

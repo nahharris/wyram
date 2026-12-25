@@ -322,11 +322,14 @@ pub fn lay(g: &Generator, beds: &[Bed], at: [i32; 2], column: &mut Column) {
     let kept = beds.iter().filter_map(|bed| bed.kept(g, at));
     column.sealed.extend(kept);
     let kept = &column.sealed[before..];
-    column.openings.retain_mut(|opening| {
-        let left = ends_on(*opening, kept);
-        *opening = left.unwrap_or(*opening);
-        left.is_some()
-    });
+    let mut left = 0;
+    for i in 0..column.openings.len() {
+        if let Some(opening) = ends_on(column.openings[i], kept) {
+            column.openings[left] = opening;
+            left += 1;
+        }
+    }
+    column.openings.truncate(left);
 }
 
 #[cfg(test)]
