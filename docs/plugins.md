@@ -754,7 +754,8 @@ alias Wyram.Block.Submerged
 }
 ```
 
-The liquid comes along wherever the generator puts the block, so use this in the sea or in a pool.
+In an ocean biome such a feature ends at the surface of the sea, however tall it is. Everywhere
+else the liquid comes along with the block, also into the air. Use it there only inside a pool.
 A game that names a block without room, or something that is no liquid, is refused with
 `:invalid_submerged_block`.
 
