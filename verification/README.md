@@ -511,12 +511,14 @@ is about rooms, passages, ramps and chasms only.
 
 Each population of structures [remembers what it found](kani/structures.rs) in 256 cells.
 `a_remembered_cell_equals_a_fresh_search` runs the real `Memory::recall` with any two
-cells and any earlier questions about both, beginning with the 256 empty slots that
-`a_new_memory_has_256_slots_and_knows_nothing` finds. A question about the other cell may fall into
-the search, as one from another thread could. The answer is the right one. Afterwards each
-slot holds nothing or the right answer for the cell that it names, so the next question
-starts from the same place. This gives an induction over any number of questions and cells.
-Review that a search depends on nothing but the cell and the generator, which never changes.
+cells and any earlier questions about both. The cells have any slots, the same one or not,
+as the solver ran out of memory with 256 of them. That every cell has one of these, and
+that they begin empty, is `a_new_memory_has_256_slots_and_knows_nothing`. A question about
+the other cell may fall into the search, as one from another thread could. The answer is
+the right one. Afterwards each slot holds nothing or the right answer for the cell that it
+names, so the next question starts from the same place. This gives an induction over any
+number of questions and cells. Review that a search depends on nothing but the cell and the
+generator, which never changes.
 
 [Halls](lean/Halls.lean) has the numbers that the solver behind Kani finds too hard.
 `within` shows that a part lies within the reach of its structure along each axis at any

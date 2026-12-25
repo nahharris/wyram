@@ -2,6 +2,7 @@
 //! The attempt number names the entire (position, site, structure) record.
 //! Noise gives the pose hash. Biome, density and terrain decide suitability.
 use super::*;
+use std::cell::Cell;
 
 #[path = "structures/layers.rs"]
 mod layers;
@@ -234,18 +235,40 @@ fn found(hash: u64) -> Found {
 
 type Key = ((usize, usize), [i32; 3], u64);
 
+/// The two cells that the proof about a memory asks for, and whether they share a slot.
+struct Slots {
+    asked: Cell<[i32; 2]>,
+    other: Cell<[i32; 2]>,
+    shared: Cell<bool>,
+}
+unsafe impl Sync for Slots {}
+static SLOTS: Slots = Slots {
+    asked: Cell::new([0; 2]),
+    other: Cell::new([0; 2]),
+    shared: Cell::new(true),
+};
+
+fn any_slot(cell: [i32; 2]) -> usize {
+    if cell == SLOTS.asked.get() {
+        return 0;
+    }
+    assert!(cell == SLOTS.other.get(), "the slot of an unknown cell");
+    usize::from(!SLOTS.shared.get())
+}
+
 fn key(found: Option<Found>) -> Option<Key> {
     found.map(|f| (f.member, f.site.anchor, f.hash))
 }
 
-/// A new memory is the one that `a_remembered_cell_equals_a_fresh_search` begins with.
+/// Every cell has one of the slots of a new memory, and they are all empty. With that
+/// `a_remembered_cell_equals_a_fresh_search` begins.
 #[kani::proof]
 #[kani::unwind(258)]
 fn a_new_memory_has_256_slots_and_knows_nothing() {
     let mut memory = Memory::new();
     assert!(memory.0.len() == 256, "another number of slots");
-    let slot: usize = kani::any();
-    kani::assume(slot < 256);
+    let slot = Memory::slot(kani::any());
+    assert!(slot < 256, "a cell without a slot");
     let empty = memory.0[slot].get_mut().unwrap().is_none();
     kani::cover!(slot == 255, "the last slot");
     assert!(empty, "a new memory knows a cell");
@@ -257,12 +280,22 @@ fn a_new_memory_has_256_slots_and_knows_nothing() {
 /// right answer for one of the cells that share it, and that stays so. The question of another
 /// thread can only fall between looking up and writing down, as both hold the lock. Here it
 /// falls there: the search itself asks for any other cell.
+///
+/// The two cells have any slots, the same one or not. The solver ran out of memory with the
+/// real place of a cell among 256 slots, and nothing here depends on it: two cells touch at
+/// most two slots.
 #[kani::proof]
-#[kani::unwind(4)]
+#[kani::unwind(10)]
+#[kani::stub(Memory::slot, any_slot)]
 fn a_remembered_cell_equals_a_fresh_search() {
-    let memory = Memory(Vec::from([const { Mutex::new(None) }; 256]));
+    let memory = Memory(vec![Mutex::new(None), Mutex::new(None)]);
     let cells: [[i32; 2]; 2] = kani::any();
     let [asked, other] = cells;
+    let shared: bool = kani::any();
+    kani::assume(shared || asked != other);
+    SLOTS.asked.set(asked);
+    SLOTS.other.set(other);
+    SLOTS.shared.set(shared);
     // The right answers. Equal cells have equal ones.
     let first = kani::any::<bool>().then(|| found(1));
     let second = if asked == other {
@@ -270,15 +303,13 @@ fn a_remembered_cell_equals_a_fresh_search() {
     } else {
         kani::any::<bool>().then(|| found(2))
     };
-    let slot = |[x, z]: [i32; 2]| (z.rem_euclid(16) * 16 + x.rem_euclid(16)) as usize;
-    let shared = slot(asked) == slot(other);
     // Any earlier questions about either cell.
     let before: u8 = kani::any();
     if before & 1 != 0 {
-        *memory.0[slot(other)].lock().unwrap() = Some((other, second));
+        *memory.0[any_slot(other)].lock().unwrap() = Some((other, second));
     }
     if before & 2 != 0 {
-        *memory.0[slot(asked)].lock().unwrap() = Some((asked, first));
+        *memory.0[any_slot(asked)].lock().unwrap() = Some((asked, first));
     }
     let known = before & 2 != 0;
     let meanwhile: bool = kani::any();
@@ -294,7 +325,7 @@ fn a_remembered_cell_equals_a_fresh_search() {
     assert!(key(answer) == key(first), "wrong structure for a cell");
     assert!(searched || known || asked == other, "made an answer up");
     for (cell, right) in [(asked, first), (other, second)] {
-        if let Some((at, found)) = *memory.0[slot(cell)].lock().unwrap() {
+        if let Some((at, found)) = *memory.0[any_slot(cell)].lock().unwrap() {
             assert!(at == asked || at == other, "an unknown cell");
             let right = if at == cell {
                 right
