@@ -136,8 +136,14 @@ fn known_sealed(part: &Part, _: [i32; 2]) -> Option<[i32; 2]> {
     ANSWERS.sealed.get()[part.low[0] as usize]
 }
 
-/// Each opening of a column is what `kept` has left of what one of the parts asks for, also
-/// where sealed caverns lie. The parts, what is kept and what is sealed are arbitrary.
+/// Comparing whole arrays would add a loop over their bytes.
+fn is_same(a: [i32; 2], b: [i32; 2]) -> bool {
+    a[0] == b[0] && a[1] == b[1]
+}
+
+/// Each opening of a column is what `kept` has left of what one of the parts asks for. It
+/// meets no sealed heights except those of this very part. The parts, what is kept and what
+/// is sealed are arbitrary.
 #[kani::proof]
 #[kani::unwind(9)]
 #[kani::stub(Part::opening, numbered_opening)]
@@ -155,9 +161,22 @@ fn openings_hold_only_what_is_kept() {
     kani::cover!(found.len() == 3, "all parts open something");
     let i: usize = kani::any();
     if i < found.len() {
+        let [low, high] = found[i];
         let (asks, kept) = (ANSWERS.asks.get(), ANSWERS.kept.get());
-        let left = |part: usize| asks[part] && kept[part] == Some(found[i]);
+        let left = |part: usize| asks[part] && kept[part].is_some_and(|v| is_same(v, [low, high]));
         assert!(left(0) || left(1) || left(2), "an opening that is not kept");
+        let k: usize = kani::any();
+        kani::assume(k < 2);
+        let shell = column.sealed[k];
+        if shell[0] <= high && low <= shell[1] {
+            let own = ANSWERS.sealed.get();
+            let itself = |part: usize| left(part) && own[part].is_some_and(|v| is_same(v, shell));
+            kani::cover!(itself(1), "a sealed cavern");
+            assert!(
+                itself(0) || itself(1) || itself(2),
+                "something else opens a sealed cavern"
+            );
+        }
     }
     std::mem::forget((g, column, found));
 }
@@ -709,21 +728,20 @@ fn any_carved(_: &Generator, _: [i32; 3], _: i32) -> bool {
     kani::any()
 }
 
-/// Where a sealed cavern or the rock around it lies, a place is open only if that cavern
-/// opens it. Three parts of any kind may ask for any heights and seal any others, and
-/// carvers may open anything. This is what `Nearby::open` notes in a column, and what
-/// `opened` makes of it. `what_is_kept_spares_the_lowest_layer_and_the_lid_near_the_sea`
-/// shows that a part never gets more than it asks for.
+fn no_openings(_: &Generator, _: &[Part], _: [i32; 2], column: &Column) -> Vec<[i32; 2]> {
+    let parts = ANSWERS.sealed.get();
+    let known = parts.iter().flatten().count();
+    assert!(column.sealed.len() == known, "openings know other shells");
+    vec![]
+}
+
+/// A column knows the shell of every sealed cavern before it asks what is open.
 #[kani::proof]
-#[kani::unwind(9)]
-#[kani::stub(Part::opening, numbered_opening)]
+#[kani::unwind(8)]
 #[kani::stub(Part::sealed, known_sealed)]
-#[kani::stub(kept, known_kept)]
-#[kani::stub(Generator::carved, any_carved)]
-fn nothing_but_a_sealed_cavern_opens_its_shell() {
+#[kani::stub(openings, no_openings)]
+fn a_column_knows_every_shell() {
     let g = world();
-    ANSWERS.asks.set(kani::any());
-    ANSWERS.kept.set(kani::any());
     ANSWERS.sealed.set(kani::any());
     let parts = vec![marked_part(0), marked_part(1), marked_part(2)];
     let nearby = Nearby {
@@ -734,29 +752,42 @@ fn nothing_but_a_sealed_cavern_opens_its_shell() {
     };
     let mut column = any_column(&g);
     nearby.open([0; 2], &mut column);
-    let p = [0, kani::any(), 0];
-    let holds = |range: [i32; 2]| range[0] <= p[1] && p[1] <= range[1];
-    let (ranges, asks, kept) = (ANSWERS.sealed.get(), ANSWERS.asks.get(), ANSWERS.kept.get());
-    let opens = |i: usize| asks[i] && kept[i].is_some_and(holds);
-    let is_open = g.opened(p, column.height, &column);
-    kani::cover!(
-        is_open && ranges.iter().flatten().count() == 1,
-        "an open place in a sealed cavern"
-    );
-    kani::cover!(
-        opens(1) && ranges[1].is_none() && !is_open,
-        "a way ends at a shell"
-    );
     let i: usize = kani::any();
     kani::assume(i < 3);
-    if is_open && ranges[i].is_some_and(holds) {
-        let itself = |j: usize| ranges[j] == ranges[i] && opens(j);
-        assert!(
-            itself(0) || itself(1) || itself(2),
-            "something else opens a sealed cavern"
-        );
+    if let Some(shell) = ANSWERS.sealed.get()[i] {
+        kani::cover!(column.sealed.len() == 3, "three shells");
+        let mut sealed = column.sealed.iter();
+        assert!(sealed.any(|v| is_same(*v, shell)), "a shell is forgotten");
     }
     std::mem::forget((nearby, column));
+}
+
+/// Where a sealed cavern or the rock around it lies, a place is open only if an opening of
+/// the column holds it, whatever carvers open. `openings_hold_only_what_is_kept` shows that
+/// this opening belongs to that cavern, and `a_column_knows_every_shell` that none is missing.
+#[kani::proof]
+#[kani::unwind(8)]
+#[kani::stub(Generator::carved, any_carved)]
+fn nothing_but_an_opening_opens_a_shell() {
+    let g = world();
+    let mut column = any_column(&g);
+    column.openings = kani::any::<[[i32; 2]; 3]>().to_vec();
+    column.sealed = kani::any::<[[i32; 2]; 3]>().to_vec();
+    let p: [i32; 3] = kani::any();
+    let i: usize = kani::any();
+    kani::assume(i < 3);
+    let holds = |[low, high]: [i32; 2]| low <= p[1] && p[1] <= high;
+    if holds(column.sealed[i]) {
+        let is_open = g.opened(p, column.height, &column);
+        kani::cover!(is_open, "an open place in a sealed cavern");
+        kani::cover!(!is_open, "rock around it");
+        let opens = |i: usize| holds(column.openings[i]);
+        assert!(
+            !is_open || opens(0) || opens(1) || opens(2),
+            "a carver opens a sealed cavern"
+        );
+    }
+    std::mem::forget((g, column));
 }
 
 /// `beside` lies one block from the asked column, so its distance differs by one at most.
