@@ -22,6 +22,42 @@ Elixir 1.20.4, OTP 29.1.1 and TLC 1.7.4. It builds Lynx 0.4.0 and installs
 the locked Kani 0.69.0 launcher. The action caches the Lynx build and
 translates fresh game code on each run.
 
+### Kani placement and timings
+
+Each Kani runner lists the compiled harnesses and compares their count with the
+source declarations. The four memory-intensive harnesses named in
+[`large`](verify.sh) each keep a runner. For the rest, the runner reads
+[estimated milliseconds](kani-times.tsv) from the checked-out commit. It
+assigns the longest remaining harness to the lightest shard. Ties go to the
+first full name in byte order and the lower shard number. Two workers share
+each ordinary shard, so the estimated work can exceed the elapsed time.
+
+A new name gets 13 seconds, the rounded median of the 174 ordinary harnesses
+in [CI run 254](https://github.com/nahharris/wyram/actions/runs/51777914912).
+That run had two 35-harness jobs lasting 25m30s and 12m32s. The scheduler
+ignores obsolete names. If the snapshot is missing, contains a malformed row
+or lists a name twice, equal weights restore round robin.
+Retrying a job uses the same snapshot, even after another run has finished.
+
+Each Kani part compares the executed names with its assignment, checks the
+success count and requires every cover property to be reached. The audit
+checks the run ID, commit and part of each report, reconstructs the assignments
+and compares the combined results with the shared inventory including duplicates. Earlier
+successful parts of the same run stay valid on a partial retry.
+
+To refresh estimates, open **Kani verification times** in the `verification`
+summary of a successful hosted run. Copy the first block, including the run
+link, into [kani-times.tsv](kani-times.tsv). Review outliers, additions and
+removals before committing. Keep one full name, a tab and a positive integer
+in milliseconds per row. Lines starting with `#` record the source. Each
+`proof-*` Kani artifact also has a `timings.tsv` to compare with its `ran`
+file. The timings pair Kani's harness and verification time on the same
+worker. They exclude setup and compilation. The summary reports setup and
+inventory separately from the wall time of the proof command, which includes
+its own compilation. Review those times alongside job start and finish times.
+
+### Before a pull request
+
 For feedback before a PR, commit the candidate and pick an unused branch
 name for your work. For example, to check the current commit, run
 
