@@ -16,30 +16,14 @@ for {name, block} <- Enum.zip(names, [ice, trampoline, puffcap]) do
   false = String.contains?(generated, inspect(name))
 end
 
-# The blocks that a world made before Ice was saved with.
-before = %{
-  "wyram:bone" => 1,
-  "wyram:dirt" => 2,
-  "wyram:grass" => 3,
-  "wyram:horn" => 4,
-  "wyram:lava" => 5,
-  "wyram:lava#falling" => 6,
-  "wyram:lava#flow_1" => 7,
-  "wyram:lava#flow_2" => 8,
-  "wyram:lava#flow_3" => 9,
-  "wyram:leaves" => 10,
-  "wyram:stone" => 11,
-  "wyram:water" => 12,
-  "wyram:water#falling" => 13,
-  "wyram:water#flow_1" => 14,
-  "wyram:water#flow_2" => 15,
-  "wyram:water#flow_3" => 16,
-  "wyram:water#flow_4" => 17,
-  "wyram:water#flow_5" => 18,
-  "wyram:water#flow_6" => 19,
-  "wyram:water#flow_7" => 20,
-  "wyram:wood" => 21
-}
+# The blocks that a world made before these three was saved with.
+before =
+  PluginManager.blocks()
+  |> Map.drop(Enum.map(names, &("wyram:" <> &1)))
+  |> Map.keys()
+  |> Enum.sort()
+  |> Enum.with_index(1)
+  |> Map.new()
 
 package = Path.join(System.fetch_env!("WYRAM_DATA_DIR"), "plugins/wyram.wyrplug")
 {:ok, files} = :zip.extract(String.to_charlist(package), [:memory])

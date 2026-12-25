@@ -175,22 +175,19 @@ defmodule Wyram.Engine.WorldGenerator do
     end)
   end
 
-  defp flat_chunk(cy, [surface, soil, rock], {low, _}) do
-    layers =
-      for y <- (cy * 16)..(cy * 16 + 15) do
-        cond do
-          y >= 0 or y < low -> 0
-          y == -1 -> surface
-          y >= -4 -> soil
-          true -> rock
-        end
-      end
+  defp flat_chunk(cy, blocks, {low, _}) do
+    layers = Enum.map((cy * 16)..(cy * 16 + 15), &flat_layer(&1, blocks, low))
 
     case Enum.uniq(layers) do
       [id] -> <<id::little-16>>
       _ -> for id <- layers, into: <<>>, do: :binary.copy(<<id::little-16>>, 256)
     end
   end
+
+  defp flat_layer(y, _blocks, low) when y >= 0 or y < low, do: 0
+  defp flat_layer(-1, [surface, _, _], _), do: surface
+  defp flat_layer(y, [_, soil, _], _) when y >= -4, do: soil
+  defp flat_layer(_, [_, _, rock], _), do: rock
 
   def wire(config, blocks) do
     %{

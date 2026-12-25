@@ -27,7 +27,7 @@ defmodule Wyram.Engine.ChunkDataTest do
     chunks = [{{0, -1, 0}, <<1, 0>>}, {{0, 0, 0}, ChunkData.air()}]
     query = {{8.0, 0.5, 8.0}, {1.0, -2.0, 0.0}, 0.3, 1.8}
     assert {:ok, [result]} = Native.sweep_bodies(chunks, [query])
-    assert {{9.0, y, 8.0}, {false, true, false}, false} = result
+    assert {{9.0, y, 8.0}, {false, true, false}, false, {nil, %{side: :top}, nil}} = result
     assert_in_delta y, 0.0, 1.0e-6
   end
 
