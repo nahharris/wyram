@@ -68,7 +68,7 @@ theorem body (x z : Rat) (hx : -7 / 8 ≤ x ∧ x ≤ 7 / 8) (hz : -7 / 8 ≤ z 
 -- Each point is in the bore or one of the three vertical cuts, with
 -- room for the body, touched voxels and an extra quarter block.
 theorem gate (s x : Rat) (small : 84 / 100 ≤ s) (start : 0 ≤ x) (stop : x ≤ 37 * s) :
-    x + 7 / 4 ≤ 14 * s ∨
+    (-(14 * s - 7 / 4) ≤ x ∧ x + 7 / 4 ≤ 14 * s) ∨
     ∃ c : Rat, (c = 15 ∨ c = 24 ∨ c = 33) ∧
       -(8 * s - 7 / 4) ≤ x - c * s ∧ x - c * s ≤ 8 * s - 7 / 4 := by
   by_cases h : x ≤ 10 * s
@@ -123,7 +123,7 @@ theorem opening (r : Noise.Rounding) (cell amount : Rat) (shows : Wear.Sample �
       exact ih (fun t ht => last t (by simp [ht]))
   have result : (earlier ++ p :: later).foldl (Wear.paint test) 0 = 0 := by
     rw [List.foldl_append, List.foldl_cons]
-    simp only [Wear.paint, yes, if_true, empty]
+    simp only [Wear.paint, yes, ite_true, empty]
     exact remains
   exact ⟨result, (Wear.readers test _ 0).symm.trans result,
     (Wear.layers_keep_solid test shows _ 0).mpr result⟩
