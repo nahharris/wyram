@@ -2,8 +2,8 @@ defmodule Wyram.Engine.CharacterSwingTerrainTest do
   # What terrain and the other abilities do with a creature on a rope.
   use ExUnit.Case, async: true
 
-  alias Wyram.Ability.{Fly, Hook}
-  alias Wyram.Character.{Definition, Input, State, Step}
+  alias Wyram.Ability.{Fly, Hang, Hook, Walk}
+  alias Wyram.Character.{Body, Definition, Input, State, Step}
   alias Wyram.Engine.{BlockRegistry, Collision, Surfaces}
   alias Wyram.Plugin.Providers
   alias Wyram.{TestCreature, TestTerrain}
@@ -82,7 +82,46 @@ defmodule Wyram.Engine.CharacterSwingTerrainTest do
     end
   end
 
+  # Lifts a creature on something that holds it like a rope, or on nothing, and lets go up there.
+  defmodule Lift do
+    use Wyram.Ability, settings: [holds: {true, :boolean}], state: %{steps: 0}
+
+    @impl true
+    def update(turn), do: put_in(turn.state.steps, turn.state.steps + 1)
+
+    @impl true
+    def move(%{state: %{steps: steps}} = turn) when steps <= 40 do
+      Turn.move(turn,
+        velocity: {0.0, 10.0, 0.0},
+        gravity: 0.0,
+        mode: :lift,
+        carried: turn.settings.holds
+      )
+    end
+
+    def move(turn), do: turn
+  end
+
   describe "other moves" do
+    test "count their reach from any rope of a plugin, whatever its movement is called" do
+      # The edge is 9 blocks up, and nobody jumps that high.
+      terrain =
+        once(:tower, fn
+          {_, -1, _} -> :stone
+          {_, y, z} when z < 0 and y < 9 -> :stone
+          _ -> nil
+        end)
+
+      for holds <- [true, false] do
+        lift = struct!(Lift, holds: holds)
+        start = State.new(%Body{}, [lift, %Hang{}, %Walk{}], {0.5, 0.0, 0.3})
+        steps = trace(%{start | grounded: true}, @ahead, terrain, 80)
+        assert hd(steps).mode == :lift and hd(steps).carried == holds
+        assert Enum.any?(steps, &match?(%{kind: :hang}, &1.action)) == holds
+        refute List.last(steps).carried
+      end
+    end
+
     test "take over from a swing: an edge can be grabbed and climbed" do
       # A ledge on the far side, which the hands reach at the end of the swing.
       terrain =

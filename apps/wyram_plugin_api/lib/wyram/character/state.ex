@@ -26,6 +26,7 @@ defmodule Wyram.Character.State do
             action: nil,
             unavailable: false,
             mode: :walk,
+            carried: false,
             posture: :stand,
             radius: 0.28,
             height: 1.8,
@@ -52,6 +53,7 @@ defmodule Wyram.Character.State do
           action: Action.t() | nil,
           unavailable: boolean(),
           mode: atom(),
+          carried: boolean(),
           posture: atom(),
           radius: number(),
           height: number(),
@@ -106,6 +108,7 @@ defmodule Wyram.Character.State do
       state
       | velocity: {0.0, 0.0, 0.0},
         grounded: false,
+        carried: false,
         unavailable: true,
         action: nil,
         sequence: state.sequence + 1
@@ -124,6 +127,7 @@ defmodule Wyram.Character.State do
         contact: nil,
         abilities: state.abilities |> Enum.map(& &1.settings) |> Runner.entries(),
         mode: :walk,
+        carried: false,
         transition: :idle,
         transition_time: 0.0,
         action: nil,

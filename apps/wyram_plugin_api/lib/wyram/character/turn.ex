@@ -4,7 +4,8 @@ defmodule Wyram.Character.Turn do
 
   To read:
 
-  - `creature`: position, velocity, `grounded`, posture, look and `body`. Changes to it are ignored.
+  - `creature`: position, velocity, `grounded`, `carried`, posture, look and `body`. Changes to it are
+    ignored.
   - `input`: what the player or controller wants.
   - `settings`: the ability's own struct.
   - `dt`: the length of a step in seconds.
@@ -131,6 +132,9 @@ defmodule Wyram.Character.Turn do
 
   During an action only its owner's wish counts. Otherwise the first ability in the list that asks
   decides. Without a wish the creature stands. It stays as it is while there is no room.
+
+  An ability that needs a key for something else can keep it from changing the posture. It asks for
+  `:stand` and is listed before the ability of that key, as `Wyram.Ability.Hook` is for sneaking.
   """
   @spec posture(t(), Body.posture()) :: t()
   def posture(turn, posture), do: %{turn | posture: posture}

@@ -6,6 +6,8 @@ defmodule Wyram.Ability.Side do
       Side.of({x, z}, turn.input.yaw)
   """
 
+  alias Wyram.Ability.Vector
+
   @type t :: :forward | :back | :left | :right
 
   # How much of the way must still go to the side it had before.
@@ -18,8 +20,7 @@ defmodule Wyram.Ability.Side do
   """
   @spec of({number(), number()}, number(), t() | nil) :: t()
   def of({x, z}, yaw, before \\ nil) do
-    {sin, cos} = {:math.sin(yaw), :math.cos(yaw)}
-    {ahead, right} = {sin * x - cos * z, cos * x + sin * z}
+    {ahead, right} = Vector.split(yaw, {x, z})
     sides = [forward: ahead, back: -ahead, left: -right, right: right]
 
     if before && sides[before] >= @same * :math.sqrt(x * x + z * z),

@@ -64,7 +64,7 @@ defmodule Wyram.Ability.Walk do
     state: %{skid: nil, time: 0.0}
 
   import Kernel, except: [length: 1]
-  alias Wyram.Ability.Side
+  alias Wyram.Ability.{Side, Vector}
   alias Wyram.Character.Touch
 
   # How much deep, thick liquid holds back walking. Water up to the chest takes about a quarter.
@@ -187,13 +187,10 @@ defmodule Wyram.Ability.Walk do
   # Where the input points, as a direction, and how fast it wants to go there.
   defp wish(%{forward: forward, right: right, yaw: yaw}, speed) do
     pushed = length({forward, right})
-    {sin, cos} = {:math.sin(yaw), :math.cos(yaw)}
 
     if pushed == 0,
       do: {{0.0, 0.0}, 0.0},
-      else:
-        {scale({sin * forward + cos * right, sin * right - cos * forward}, 1 / pushed),
-         min(1.0, pushed) * speed}
+      else: {yaw |> Vector.level(forward, right) |> scale(1 / pushed), min(1.0, pushed) * speed}
   end
 
   # Up to walking speed: straight to what the creature wants.

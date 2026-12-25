@@ -14,7 +14,7 @@ defmodule Wyram.Ability.Roll do
     ],
     state: %{held: false, cooldown: 0.0, direction: nil}
 
-  alias Wyram.Ability.Ledge
+  alias Wyram.Ability.{Ledge, Vector}
 
   @impl true
   def check(%{cooldown: cooldown, duration: duration}) when cooldown < duration,
@@ -44,8 +44,7 @@ defmodule Wyram.Ability.Roll do
 
   defp enter(%{input: %{yaw: yaw}, settings: settings, creature: creature} = turn) do
     {forward, right, name} = local_direction(turn.input)
-    dx = :math.sin(yaw) * forward + :math.cos(yaw) * right
-    dz = -:math.cos(yaw) * forward + :math.sin(yaw) * right
+    {dx, dz} = Vector.level(yaw, forward, right)
     {x, y, z} = creature.position
 
     %{turn | state: %{turn.state | cooldown: settings.cooldown, direction: {dx, dz}}}

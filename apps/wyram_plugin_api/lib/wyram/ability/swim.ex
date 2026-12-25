@@ -71,6 +71,7 @@ defmodule Wyram.Ability.Swim do
     # surface: it leaps out or plunges in.
     state: %{phase: nil, depth: 0.0, time: 0.0, air: nil}
 
+  alias Wyram.Ability.Vector
   alias Wyram.Character.Immersion
 
   # How far above its head a creature still notices the surface, and how far below its feet the
@@ -351,14 +352,8 @@ defmodule Wyram.Ability.Swim do
   end
 
   # Where the movement keys point along the look.
-  defp aim(%{yaw: yaw, pitch: pitch, forward: forward, right: right}) do
-    ahead = forward * :math.cos(pitch)
-
-    shorten(
-      {:math.sin(yaw) * ahead + :math.cos(yaw) * right, forward * :math.sin(pitch),
-       :math.sin(yaw) * right - :math.cos(yaw) * ahead}
-    )
-  end
+  defp aim(%{yaw: yaw, pitch: pitch, forward: forward, right: right}),
+    do: yaw |> Vector.aim(pitch, forward, right) |> shorten()
 
   defp shorten({x, y, z}) do
     length = max(1.0, :math.sqrt(x * x + y * y + z * z))

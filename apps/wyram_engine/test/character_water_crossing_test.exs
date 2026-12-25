@@ -374,6 +374,29 @@ defmodule Wyram.Engine.CharacterWaterCrossingTest do
     end
   end
 
+  test "a leap off an edge under water carries the creature away from it" do
+    # An edge with no room on top. Water rises over the creature that hangs there.
+    wall = fn y, z -> y < -8 or (z < -3 and y != 1) end
+
+    rising = fn level ->
+      TestTerrain.build(fn {_, y, z} ->
+        if wall.(y, z), do: :stone, else: if(y < level, do: :water)
+      end)
+    end
+
+    small = %Body{@dwarf | postures: Map.delete(@dwarf.postures, :crouch)}
+    dry = rising.(0)
+    hanging = dry |> afloat(body: small) |> trace(@forward, dry, 200) |> List.last()
+    assert %{kind: :hang, phase: :hold} = hanging.action
+
+    leap = %{@idle | jump: true, yaw: :math.pi()}
+    wet = hanging |> trace(@idle, rising.(4), 3) |> List.last()
+    assert %{kind: :hang} = wet.action
+    [leapt] = trace(wet, leap, rising.(4), 1)
+    assert leapt.contact.immersion.part == 1.0
+    assert elem(leapt.velocity, 2) > 5.0
+  end
+
   describe "poses in the air" do
     @dive %{@forward | running: true, pitch: -1.0}
 

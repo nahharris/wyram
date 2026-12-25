@@ -18,6 +18,8 @@ defmodule Wyram.Ability.Fly do
     # is missing. A creature in the air should not drop then.
     state: %{request: 0, flying: false, lift: nil}
 
+  alias Wyram.Ability.Vector
+
   @lift 2.0
   @floor 0.001
 
@@ -59,17 +61,17 @@ defmodule Wyram.Ability.Fly do
 
   defp steer(%{input: input, settings: settings} = turn, velocity) do
     target = direction(input)
-    target = scale(target, settings.speed / max(1.0, magnitude(target)))
-    change = subtract(target, velocity)
-    amount = min(1.0, settings.acceleration * turn.dt / max(1.0e-9, magnitude(change)))
-    add(velocity, scale(change, amount))
+    target = Vector.scale(target, settings.speed / max(1.0, Vector.size(target)))
+    change = Vector.sub(target, velocity)
+    amount = min(1.0, settings.acceleration * turn.dt / max(1.0e-9, Vector.size(change)))
+    Vector.add(velocity, Vector.scale(change, amount))
   end
 
   defp direction(%{yaw: yaw, forward: forward, right: right} = input) do
     up = if(input.jump_held, do: 1.0, else: 0.0) - if(input.sneaking, do: 1.0, else: 0.0)
 
-    {:math.sin(yaw) * forward + :math.cos(yaw) * right, up,
-     -:math.cos(yaw) * forward + :math.sin(yaw) * right}
+    {x, z} = Vector.level(yaw, forward, right)
+    {x, up, z}
   end
 
   # A creature that hovers right above the ground lands too, or one that has no room to rise.
@@ -93,7 +95,7 @@ defmodule Wyram.Ability.Fly do
   @impl true
   def settle(%{contact: %{grounded: true}, state: %{flying: true}} = turn) do
     {x, _, z} = turn.motion.velocity
-    kept = min(1.0, turn.settings.landing_speed / max(1.0e-9, magnitude({x, 0.0, z})))
+    kept = min(1.0, turn.settings.landing_speed / max(1.0e-9, Vector.size({x, 0.0, z})))
 
     %{turn | state: %{turn.state | flying: false}}
     |> Turn.move(
@@ -105,9 +107,4 @@ defmodule Wyram.Ability.Fly do
   end
 
   def settle(turn), do: turn
-
-  defp magnitude({x, y, z}), do: :math.sqrt(x * x + y * y + z * z)
-  defp scale({x, y, z}, by), do: {x * by, y * by, z * by}
-  defp add({x, y, z}, {a, b, c}), do: {x + a, y + b, z + c}
-  defp subtract({x, y, z}, {a, b, c}), do: {x - a, y - b, z - c}
 end

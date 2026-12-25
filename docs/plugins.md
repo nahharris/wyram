@@ -298,7 +298,7 @@ def move(%{motion: motion, creature: %{position: {x, y, z} = from}} = turn) do
 
   put_in(turn.state.swing, {rope, swing})
   |> Turn.start(:dangle)
-  |> Turn.move(velocity: velocity, gravity: 0.0, mode: :swing)
+  |> Turn.move(velocity: velocity, gravity: 0.0, mode: :swing, carried: true)
 end
 
 @impl true

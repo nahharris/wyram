@@ -7,6 +7,7 @@ defmodule Wyram.Ability.Edge do
   the wall begins in that direction, and `top` how high the edge is, once that is known. Two small
   bodies in place of the hands feel for it, so the creature's own body has to fit only where it goes.
   """
+  alias Wyram.Ability.Vector
   alias Wyram.Character.{Contact, Query, Touch, Turn}
 
   @enforce_keys [:into, :face, :top]
@@ -35,8 +36,7 @@ defmodule Wyram.Ability.Edge do
   def toward(%{forward: forward, right: right}) when forward == 0 and right == 0, do: nil
 
   def toward(%{yaw: yaw, forward: forward, right: right}) do
-    x = :math.sin(yaw) * forward + :math.cos(yaw) * right
-    z = :math.sin(yaw) * right - :math.cos(yaw) * forward
+    {x, z} = Vector.level(yaw, forward, right)
     if abs(x) >= abs(z), do: {sign(x), 0.0}, else: {0.0, sign(z)}
   end
 
@@ -65,8 +65,8 @@ defmodule Wyram.Ability.Edge do
 
   Abilities that climb share this rule, so they agree without knowing each other. Something else, such
   as a flight, can carry a creature higher than its reach. Then the height follows it. Ground that
-  throws the creature up again counts too, although it never stands there. A rope that carries the
-  creature is as good as ground under its feet.
+  throws the creature up again counts too, although it never stands there. What carries the
+  creature, such as a rope, is as good as ground under its feet; see `carried?/1`.
 
   `afloat` is what `afloat?/2` says. The surface takes the place of the ground then.
   """
@@ -79,7 +79,7 @@ defmodule Wyram.Ability.Edge do
   def ground(%{creature: %{position: {_, y, _}, grounded: true}}, _before, _reach, _), do: y
 
   def ground(%{creature: %{position: {_, y, _}}} = turn, before, reach, _),
-    do: if(before == nil or thrown?(turn) or roped?(turn), do: y, else: max(before, y - reach))
+    do: if(before == nil or thrown?(turn) or carried?(turn), do: y, else: max(before, y - reach))
 
   @doc "Whether the ground threw the creature up in the last step, as a `Wyram.Ability.Bounce` does."
   @spec thrown?(Turn.t()) :: boolean()
@@ -87,9 +87,12 @@ defmodule Wyram.Ability.Edge do
   def thrown?(%{creature: %{grounded: grounded, velocity: {_, up, _}}, contact: contact}),
     do: up > 0 and not grounded and contact != nil and contact.grounded
 
-  @doc "Whether a rope carried the creature in the last step, as that of a `Wyram.Ability.Hook` does."
-  @spec roped?(Turn.t()) :: boolean()
-  def roped?(%{creature: %{grounded: grounded, mode: mode}}), do: mode == :swing and not grounded
+  @doc """
+  Whether something carried the creature through the air in the last step, as the rope of a
+  `Wyram.Ability.Hook` does. An ability says so with `carried: true` in `Wyram.Character.Turn.move/2`.
+  """
+  @spec carried?(Turn.t()) :: boolean()
+  def carried?(%{creature: %{grounded: grounded, carried: carried}}), do: carried and not grounded
 
   @doc """
   Whether a liquid carries the creature. That begins where the liquid is too deep to wade in or the

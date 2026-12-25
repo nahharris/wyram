@@ -154,6 +154,7 @@ defmodule Wyram.Character.Runner do
         transition_time: time,
         last_posture: creature.posture,
         mode: motion.mode || :walk,
+        carried: motion.carried,
         yaw: input.yaw,
         pitch: input.pitch,
         input_sequence: input.sequence
@@ -271,6 +272,7 @@ defmodule Wyram.Character.Runner do
         sequence: creature.sequence + 1,
         velocity: @still,
         grounded: false,
+        carried: false,
         unavailable: true,
         action: nil
     }

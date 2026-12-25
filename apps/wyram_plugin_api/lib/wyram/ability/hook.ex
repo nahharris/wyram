@@ -30,7 +30,8 @@ defmodule Wyram.Ability.Hook do
   - Moving pumps: it speeds the swing up by `pump` blocks per second squared, or slows it down by
     `brake` when it goes against it. So holding one direction is enough. Pumping alone never brings a
     creature above `pump_speed` at the lowest point of its rope.
-  - Sneaking lets out rope, `let_out` blocks per second up to `range`.
+  - Sneaking lets out rope, `let_out` blocks per second up to `range`. The creature doesn't crouch then, also
+    where the rope is slack. On the ground it sneaks as ever.
   - The next `hook_request` lets go, and the creature flies on with its speed, also while the next hook
     is on its way. A new press of jump lets go too, and adds `kick` blocks per second upward.
   - Within `late` seconds after leaving the ground a press of jump is still a jump. Give this the same
@@ -75,7 +76,7 @@ defmodule Wyram.Ability.Hook do
 
   A shot asks for the pose `:shoot`, a swing for `:swing` and a reel for `:reel`. The part of the last two
   says where the hook is, seen the way the creature looks: 0 behind it, a half above it and 1 ahead of it.
-  The mode is `:swing` during both. It tells the abilities that climb that a rope carries the creature. List the ability early, right
+  The mode is `:swing` during both, and the motion says that the creature is `carried`. List the ability early, right
   after `Wyram.Ability.Fly` and `Wyram.Ability.Bounce`, so that others don't hide its poses, and before
   `Wyram.Ability.Jump`.
   """
@@ -118,7 +119,8 @@ defmodule Wyram.Ability.Hook do
       swing: nil
     }
 
-  alias Wyram.Ability.Rope
+  import Wyram.Ability.Vector, only: [add: 2, dot: 2, scale: 2, sub: 2]
+  alias Wyram.Ability.{Rope, Vector}
 
   # One question about terrain goes this far, in blocks.
   @piece 8.0
@@ -250,8 +252,20 @@ defmodule Wyram.Ability.Hook do
       swing: nil
     }
 
-    release(show(%{turn | state: state}))
+    %{turn | state: state} |> show() |> release() |> stand()
   end
+
+  # In the air the key that sneaks belongs to the rope.
+  defp stand(
+         %{
+           state: %{rope: %{locked: true}},
+           creature: %{grounded: false},
+           input: %{sneaking: true, crawling: false}
+         } = turn
+       ),
+       do: Turn.posture(turn, :stand)
+
+  defp stand(turn), do: turn
 
   # A reel that lifts a creature off the ground leaves no late jump. So a press of jump lets go at once.
   defp air(_turn, false), do: 0.0
@@ -448,7 +462,8 @@ defmodule Wyram.Ability.Hook do
       |> Turn.move(
         velocity: {(to_x - x) / dt, (to_y - y) / dt, (to_z - z) / dt},
         gravity: 0.0,
-        mode: :swing
+        mode: :swing,
+        carried: true
       )
     else
       turn
@@ -483,8 +498,7 @@ defmodule Wyram.Ability.Hook do
 
   # Where the movement keys point, at most 1 long.
   defp wish(%{forward: forward, right: right, yaw: yaw}) do
-    {sin, cos} = {:math.sin(yaw), :math.cos(yaw)}
-    {x, z} = {sin * forward + cos * right, sin * right - cos * forward}
+    {x, z} = Vector.level(yaw, forward, right)
     scale({x, 0.0, z}, 1 / max(1.0, :math.sqrt(x * x + z * z)))
   end
 
@@ -578,7 +592,7 @@ defmodule Wyram.Ability.Hook do
 
   # How far the hook is ahead of the creature the way it looks: 0 behind it, a half above it, 1 ahead.
   defp part({x, _, z}, {from_x, _, from_z}, length, yaw) do
-    ahead = :math.sin(yaw) * (x - from_x) - :math.cos(yaw) * (z - from_z)
+    {ahead, _} = Vector.split(yaw, {x - from_x, z - from_z})
     (0.5 + ahead / max(length, @near) / 2) |> max(0.0) |> min(1.0)
   end
 
@@ -613,15 +627,5 @@ defmodule Wyram.Ability.Hook do
 
   # The look can go on between the press and the step.
   defp aimed(%{hook_yaw: yaw, hook_pitch: pitch} = input),
-    do: look(%{yaw: yaw || input.yaw, pitch: pitch || input.pitch})
-
-  defp look(%{yaw: yaw, pitch: pitch}) do
-    level = :math.cos(pitch)
-    {:math.sin(yaw) * level, :math.sin(pitch), -:math.cos(yaw) * level}
-  end
-
-  defp scale({x, y, z}, by), do: {x * by, y * by, z * by}
-  defp add({x, y, z}, {a, b, c}), do: {x + a, y + b, z + c}
-  defp sub({x, y, z}, {a, b, c}), do: {x - a, y - b, z - c}
-  defp dot({x, y, z}, {a, b, c}), do: x * a + y * b + z * c
+    do: Vector.look(yaw || input.yaw, pitch || input.pitch)
 end

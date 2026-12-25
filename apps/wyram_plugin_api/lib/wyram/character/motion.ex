@@ -10,12 +10,20 @@ defmodule Wyram.Character.Motion do
   - `mode` names the kind of movement for presentation, such as `:run`. It is `:walk` when no
     ability sets it.
   - `cue` is nil, or a short transition to show, as `{name, seconds}` with at most 60 seconds.
+  - `carried` is true when something carries the creature in this step, such as a rope or a balloon.
+    Abilities that climb then measure their reach from where it brings the creature. Set it in every
+    step. The next one reads it as `turn.creature.carried`.
 
   In `settle/1` only `velocity`, `mode` and `cue` count. `mode` starts there as `move/1` left it.
   """
   alias Wyram.Character.{Body, Immersion, Plain}
 
-  defstruct velocity: {0.0, 0.0, 0.0}, gravity: 0.0, pace: nil, mode: nil, cue: nil
+  defstruct velocity: {0.0, 0.0, 0.0},
+            gravity: 0.0,
+            pace: nil,
+            mode: nil,
+            cue: nil,
+            carried: false
 
   @type vector :: {number(), number(), number()}
   @type t :: %__MODULE__{
@@ -23,7 +31,8 @@ defmodule Wyram.Character.Motion do
           gravity: number(),
           pace: number() | nil,
           mode: atom(),
-          cue: {atom(), number()} | nil
+          cue: {atom(), number()} | nil,
+          carried: boolean()
         }
 
   # Positions closer than this count as the same.
@@ -31,10 +40,16 @@ defmodule Wyram.Character.Motion do
 
   @doc false
   def valid?(
-        %__MODULE__{velocity: velocity, gravity: gravity, pace: pace, mode: mode, cue: cue} =
-          motion
+        %__MODULE__{
+          velocity: velocity,
+          gravity: gravity,
+          pace: pace,
+          mode: mode,
+          cue: cue,
+          carried: carried
+        } = motion
       )
-      when map_size(motion) == 6 do
+      when map_size(motion) == 7 and is_boolean(carried) do
     Plain.vector?(velocity) and Plain.number?(gravity) and
       (pace == nil or Plain.number?(pace, 0, 1.0e6)) and (mode == nil or Plain.name?(mode)) and
       cue?(cue)

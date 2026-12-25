@@ -33,6 +33,8 @@ defmodule Wyram.Ability.Rope do
   `spin` radians per second. One that turns faster already goes on turning as it does, and so gets
   slower as the rope gets shorter; see `spun/4`. `take/3` and `wind/4` say how a rope is reeled in.
   """
+  import Wyram.Ability.Vector, only: [add: 2, dot: 2, scale: 2]
+
   @enforce_keys [:center, :length, :gravity, :dt]
   defstruct [:center, :length, :gravity, :dt, rate: 0.0, turned: 0.0, spin: 4.0]
 
@@ -272,7 +274,4 @@ defmodule Wyram.Ability.Rope do
   end
 
   defp square(vector), do: dot(vector, vector)
-  defp dot({x, y, z}, {a, b, c}), do: x * a + y * b + z * c
-  defp add({x, y, z}, {a, b, c}), do: {x + a, y + b, z + c}
-  defp scale({x, y, z}, by), do: {x * by, y * by, z * by}
 end

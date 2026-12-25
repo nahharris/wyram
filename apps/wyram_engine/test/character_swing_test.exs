@@ -194,6 +194,44 @@ defmodule Wyram.Engine.CharacterSwingTest do
     end
   end
 
+  describe "sneaking on the rope" do
+    test "never crouches, with or without reeling" do
+      for more <- [%{}, %{reeling: true}] do
+        body = hanging(6.0, @down, {0.0, 0.0, -9.0}, range: 14.0)
+        steps = trace(body, Map.merge(%{@shoot | sneaking: true}, more), open(), 60)
+        assert Enum.all?(steps, &(&1.posture == :stand and &1.eye_height == body.eye_height))
+      end
+    end
+
+    test "ends with the ground or with the rope, and then crouches as ever" do
+      sneak = %{@shoot | sneaking: true}
+      # Down to the floor on its rope.
+      steps = trace(hanging(5.74, @down, @still), sneak, floor(), 200)
+      landed = Enum.find_index(steps, & &1.grounded)
+      assert landed > 3 and steps |> Enum.take(landed) |> Enum.all?(&(&1.posture == :stand))
+      assert List.last(steps).grounded and List.last(steps).posture == :crouch
+
+      # In the air without a rope, as before.
+      body = hanging(6.0, @down, @still)
+      free = trace(body, %{@release | sneaking: true}, open(), 3)
+      assert List.last(free).posture == :crouch
+
+      # On the ground with the hook out, also while the player reels.
+      for reeling <- [false, true] do
+        standing = hooked(gorge())
+        [crouched | _] = steps = trace(standing, %{sneak | reeling: reeling}, gorge(), 5)
+        assert crouched.posture == :crouch
+        assert Enum.all?(steps, &(&1.position == standing.position))
+      end
+    end
+
+    test "leaves crawling alone" do
+      body = hanging(6.0, @down, @still)
+      [flat] = trace(body, %{@shoot | sneaking: true, crawling: true}, open(), 1)
+      assert flat.posture == :prone
+    end
+  end
+
   describe "letting go" do
     test "with the key of the hook keeps the speed" do
       for ahead <- [-14.0, 14.0], steps <- [1, 6, 10] do

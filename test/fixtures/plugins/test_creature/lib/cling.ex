@@ -11,6 +11,8 @@ defmodule TestCreature.Cling do
       at_edge: {:stop, {:one_of, [:stop, :let_go]}}
     ]
 
+  alias Wyram.Ability.Vector
+
   @reach 0.1
 
   # Is there a ceiling right above?
@@ -64,7 +66,7 @@ defmodule TestCreature.Cling do
 
   defp direction(%{forward: forward, right: right, yaw: yaw}) do
     length = max(1.0, :math.sqrt(forward * forward + right * right))
-    {sin, cos} = {:math.sin(yaw), :math.cos(yaw)}
-    {(sin * forward + cos * right) / length, (sin * right - cos * forward) / length}
+    {x, z} = Vector.level(yaw, forward, right)
+    {x / length, z / length}
   end
 end

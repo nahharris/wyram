@@ -48,7 +48,7 @@ defmodule Wyram.Ability.Land do
     # action has started. `heavy` is how long the pose of a heavy landing lasts already.
     state: %{rolling: false, jumping: false, early: 0.0, velocity: nil, begun: false, heavy: nil}
 
-  alias Wyram.Ability.Side
+  alias Wyram.Ability.{Side, Vector}
 
   # How long a heavy landing shows when the creature goes on, in seconds. Longer than this the
   # legs would visibly drag.
@@ -173,8 +173,8 @@ defmodule Wyram.Ability.Land do
   defp way(_velocity, _speed, least, %{forward: forward, right: right, yaw: yaw}) do
     pushed = :math.sqrt(forward * forward + right * right)
     {forward, right} = if pushed == 0, do: {1, 0}, else: {forward / pushed, right / pushed}
-    {sin, cos} = {:math.sin(yaw), :math.cos(yaw)}
-    {(sin * forward + cos * right) * least, (sin * right - cos * forward) * least}
+    {x, z} = Vector.level(yaw, forward, right)
+    {x * least, z * least}
   end
 
   defp land_heavily(%{settings: settings} = turn, impact) do

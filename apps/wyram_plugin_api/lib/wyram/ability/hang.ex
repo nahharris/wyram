@@ -93,7 +93,7 @@ defmodule Wyram.Ability.Hang do
       late: 0
     }
 
-  alias Wyram.Ability.Edge
+  alias Wyram.Ability.{Edge, Vector}
 
   @same 1.0e-6
   # Looking away starts a little behind the shoulder, so that a look along the wall doesn't.
@@ -264,7 +264,7 @@ defmodule Wyram.Ability.Hang do
   defp bounced?(%{creature: %{velocity: {_, up, _}, body: body}} = turn),
     do:
       up > 0 and body.gravity > 0 and
-        (Edge.thrown?(turn) or Edge.roped?(turn) or (turn.state.bounced and turn.action == nil))
+        (Edge.thrown?(turn) or Edge.carried?(turn) or (turn.state.bounced and turn.action == nil))
 
   defp left(%{creature: %{grounded: true}}), do: nil
   defp left(%{state: state}), do: state.left
@@ -298,7 +298,7 @@ defmodule Wyram.Ability.Hang do
 
   defp grab(%{state: state, input: input, creature: %{velocity: {x, _, z}}} = turn, flow) do
     %{edge: edge} = state
-    {sin, cos} = {:math.sin(input.yaw), :math.cos(input.yaw)}
+    right = Vector.level(input.yaw, 0.0, 1.0)
 
     speed =
       if Edge.into(edge, state.speed) > Edge.into(edge, {x, z}), do: state.speed, else: {x, z}
@@ -312,7 +312,7 @@ defmodule Wyram.Ability.Hang do
               speed: speed,
               flow: flow,
               # A key that brought the creature to the wall doesn't move it along the wall as well.
-              locked: input.right != 0 and abs(Edge.into(edge, {cos, sin})) > 0.7,
+              locked: input.right != 0 and abs(Edge.into(edge, right)) > 0.7,
               behind: away?(turn),
               aside: 0,
               goal: goal(turn, Edge.grip(turn, edge)),
@@ -325,7 +325,7 @@ defmodule Wyram.Ability.Hang do
   end
 
   defp away?(%{state: %{edge: edge}, input: input}), do: away?(edge.into, input)
-  defp away?({x, z}, %{yaw: yaw}), do: x * :math.sin(yaw) - z * :math.cos(yaw) < @away
+  defp away?(into, %{yaw: yaw}), do: elem(Vector.split(yaw, into), 0) < @away
 
   # Moving into the wall with jump held. Out of a liquid it goes without jump.
   defp flows?(%{state: %{edge: edge, wet: wet}, input: input} = turn),
@@ -435,11 +435,10 @@ defmodule Wyram.Ability.Hang do
     end
   end
 
-  defp velocity(
-         :leap,
-         %{input: %{yaw: yaw}, settings: %{leap_speed: speed}, motion: motion} = turn
-       ),
-       do: {{:math.sin(yaw) * speed, leap(turn), -:math.cos(yaw) * speed}, motion.gravity}
+  defp velocity(:leap, %{input: input, settings: settings, motion: motion} = turn) do
+    {x, z} = Vector.level(input.yaw, settings.leap_speed, 0.0)
+    {{x, leap(turn), z}, motion.gravity}
+  end
 
   defp velocity(:drop, %{motion: motion}), do: {{0.0, 0.0, 0.0}, motion.gravity}
 
@@ -476,7 +475,8 @@ defmodule Wyram.Ability.Hang do
   # How fast a leap goes up. The feet stay below the edge.
   defp leap(%{creature: %{position: {_, y, _}}, state: %{edge: edge}, settings: settings} = turn) do
     height = settings.leap_height |> min((edge.top - y) * 0.9) |> max(0.0)
-    :math.sqrt(2 * turn.motion.gravity * height)
+    # A liquid can carry more than the weight.
+    :math.sqrt(2 * max(0.0, turn.motion.gravity) * height)
   end
 
   # Along the wall up to the edge, and no further.
