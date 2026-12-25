@@ -464,20 +464,26 @@ fn valid_content(b: &Biome, caverns: Option<&Caverns>) -> bool {
                 && b.cover.is_empty()
                 && b.features.iter().all(|f| !f.hangs)))
 }
+impl Feature {
+    pub(super) fn valid_limbs(&self) -> bool {
+        (self.root == 0 && self.branch == 0)
+            || (self.kind == 0
+                && self.root > 0
+                && self.branch > 0
+                && !self.hangs
+                && self.radius >= 4
+                && self.height >= 10
+                && self.support_depth >= 2)
+    }
+}
+
 fn valid_features(features: &[Feature]) -> bool {
     features.iter().enumerate().all(|(index, f)| {
         f.kind <= super::waterfalls::KIND
             && (0..=64).contains(&f.support_depth)
             && f.block > 0
             && f.accent > 0
-            && ((f.root == 0 && f.branch == 0)
-                || (f.kind == 0
-                    && f.root > 0
-                    && f.branch > 0
-                    && !f.hangs
-                    && f.radius >= 4
-                    && f.height >= 10
-                    && f.support_depth >= 2))
+            && f.valid_limbs()
             && (16..=128).contains(&f.spacing)
             && (0.0..=1.0).contains(&f.density)
             && (1..=16).contains(&f.radius)
