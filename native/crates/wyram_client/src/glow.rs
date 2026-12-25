@@ -59,12 +59,16 @@ struct Kind {
 
 /// Every kind of block by ID.
 #[derive(Default)]
-pub struct Kinds(Vec<Kind>, wyram_core::shape::Shapes);
+pub struct Kinds {
+    by_id: Vec<Kind>,
+    /// The blocks that fill only a part of their place.
+    shapes: wyram_core::shape::Shapes,
+}
 
 impl Kinds {
     pub fn new(colors: &HashMap<u16, [u8; 3]>, descriptors: &Descriptors) -> Self {
         let last = colors.keys().copied().max().unwrap_or(0);
-        let kinds = (0..=last).map(|id| {
+        let by_id = (0..=last).map(|id| {
             let block = descriptors.get(id);
             let liquid = colors.get(&id).filter(|_| block.liquid != 0);
             // In a clear liquid, the light meets the thin block that stands there.
@@ -90,11 +94,14 @@ impl Kinds {
                 }),
             }
         });
-        Self(kinds.collect(), descriptors.shapes.clone())
+        Self {
+            by_id: by_id.collect(),
+            shapes: descriptors.shapes.clone(),
+        }
     }
 
     fn get(&self, id: u16) -> Kind {
-        self.0.get(usize::from(id)).copied().unwrap_or(Kind {
+        self.by_id.get(usize::from(id)).copied().unwrap_or(Kind {
             solid: id != 0,
             ..Default::default()
         })
@@ -204,7 +211,7 @@ impl Area {
                     color * (-WATER_DIMS).exp()
                 });
                 cells[index(at)] = if kind.solid
-                    && let Some(rule) = kinds.1.get(id)
+                    && let Some(rule) = kinds.shapes.get(id)
                     // An opaque liquid around a block fills the whole place.
                     && (kind.liquid.is_none() || filter.is_some())
                 {
