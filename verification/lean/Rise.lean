@@ -2,9 +2,10 @@ module
 
 public import Limits
 public import Elixir.Wyram.Ability.Hang
+public import Elixir.Wyram.Ability.Jump
 public import Elixir.Wyram.Ability.Scramble
 
--- The speeds upward that hanging and scrambling propose, and how high they lead.
+-- The speeds upward that jumping, hanging and scrambling propose, and how high they lead.
 @[expose] public section
 
 namespace Rise
@@ -54,7 +55,12 @@ theorem leap {turn creature settings state edge motion a feet c lh top gravity r
   generalize Term.float ⟨false, 1022, 3602879701896397⟩ = ninety at h npart
   have nought := num_nought
   generalize Term.float ⟨false, 0, 0⟩ = zero at h nought
-  obtain ⟨way, hway, some, hsome, low, hlow, height, hheight, two, htwo, p, hp', h⟩ := h
+  obtain ⟨way, hway, some, hsome, low, hlow, height, hheight, pull, hpull, two, htwo, p, hp', h⟩ := h
+  -- What a liquid leaves of the weight, which is more than nothing here.
+  rw [max_num nought ng] at hpull
+  cases hpull
+  have ng := Num.ite (p := g ≤ 0) nought ng
+  rw [show (if g ≤ 0 then 0 else g) = g by grind] at ng
   obtain ⟨way, nway, rway⟩ := sub_near nt ny hway (by grind) (by grind)
   have eway := rway.error 2000000 (by grind) (by grind) (by grind)
   have up := Rat.mul_nonneg spart.1 (show 0 ≤ 3000000 - way by grind)
@@ -92,6 +98,88 @@ theorem leap {turn creature settings state edge motion a feet c lh top gravity r
   have := Rat.mul_le_mul_of_nonneg_left small (show 0 ≤ g by grind)
   unfold slack
   grind
+
+/-- `Jump.takeoff/2`: a jump leads up to its height. -/
+theorem takeoff {gravity height r : Term} {g h : Rat} (ng : Num gravity g) (sg : Heavy g)
+    (nh : Num height h) (sh : 0 ≤ h ∧ h ≤ 128)
+    (done : Elixir.Wyram.Ability.Jump.«takeoff/2» gravity height = .ok r) :
+    ∃ v, Num r v ∧ 0 ≤ v ∧ v * v ≤ 2 * g * (h + slack) := by
+  have sg' := sg
+  unfold Heavy at sg'
+  unfold Elixir.Wyram.Ability.Jump.«takeoff/2» at done
+  obtain ⟨two, htwo, done⟩ := peel done
+  obtain ⟨p, hp, done⟩ := peel done
+  obtain ⟨two, ntwo, rtwo⟩ := mul_near num_integer_two ng htwo (by grind) (by grind)
+  have etwo := rtwo.error 2000 (by grind) (by grind) (by grind)
+  have size := mul_abs_le (p := two) (e := h) (P := 2001) (E := 128) (by grind) (by grind)
+  obtain ⟨p, np, rp⟩ := mul_near ntwo nh hp (by grind) (by grind)
+  obtain ⟨v, nv, rv⟩ := sqrt_root np done
+  refine ⟨v, nv, rv.nonneg, ?_⟩
+  have fast := speed_up sg sh rtwo rp rv
+  unfold slack
+  grind
+
+/-- `Jump.brake/4`: letting go never makes a jump higher, since the gravity is then that of the body or
+more. It is at most four times that, and never turns the way up into a fall. -/
+theorem cut {gravity up rest dt r : Term} {g u l d : Rat} (ng : Num gravity g) (sg : Heavy g)
+    (nu : Num up u) (su : 0 ≤ u ∧ u ≤ 100) (nl : Num rest l) (sl : -1000 ≤ l ∧ l ≤ 1000)
+    (nd : Num dt d) (short : Short d)
+    (done : Elixir.Wyram.Ability.Jump.«brake/4» gravity up rest dt = .ok r) :
+    ∃ v, Num r v ∧ g ≤ v ∧ v ≤ 4 * g + slack ∧ (v = g ∨ v * d ≤ u + slack) := by
+  have sg' := sg
+  unfold Heavy at sg'
+  unfold Short at short
+  have nquad : Num (.float ⟨false, 1025, 0⟩) 4 := .inl ⟨_, rfl, by decide +kernel⟩
+  unfold Elixir.Wyram.Ability.Jump.«brake/4» at done
+  generalize Term.float ⟨false, 1025, 0⟩ = quad at done nquad
+  obtain ⟨wanted, hwanted, done⟩ := peel done
+  obtain ⟨four, hfour, done⟩ := peel done
+  obtain ⟨low, hlow, done⟩ := peel done
+  obtain ⟨still, hstill, done⟩ := peel done
+  obtain ⟨some, hsome, done⟩ := peel done
+  obtain ⟨four, nfour, rfour⟩ := mul_near nquad ng hfour (by grind) (by grind)
+  have efour := rfour.error 4000 (by grind) (by grind) (by grind)
+  obtain ⟨wanted, nwanted⟩ : ∃ w, Num wanted w := by
+    obtain ⟨t, ht, hw⟩ := peel hwanted
+    rw [gt_num nl num_zero] at ht
+    cases ht
+    by_cases positive : 0 < l
+    · simp only [positive, ite_true, Term.true] at hw
+      obtain ⟨square, hsquare, hw⟩ := peel hw
+      obtain ⟨twice, htwice, hw⟩ := peel hw
+      have size := mul_abs_le (p := u) (e := u) (P := 100) (E := 100) (by grind) (by grind)
+      obtain ⟨_, nsquare, -⟩ := mul_near nu nu hsquare (by grind) (by grind)
+      obtain ⟨_, ntwice, -⟩ := mul_near num_integer_two nl htwice (by grind) (by grind)
+      obtain ⟨-, w, nw, -⟩ := div_near nsquare ntwice hw
+      exact ⟨w, nw⟩
+    · simp only [positive, ite_false, Term.false] at hw
+      obtain ⟨w, nw, -⟩ := mul_near nquad ng hw (by grind) (by grind)
+      exact ⟨w, nw⟩
+  obtain ⟨-, still, nstill, rstill⟩ := div_near nu nd hstill
+  have quotient : u / d * d = u := Rat.div_mul_cancel (by grind)
+  have part0 : 0 ≤ u / d := div_nonneg su.1 (by grind)
+  generalize u / d = part at rstill quotient part0
+  have part1 := Rat.mul_nonneg part0 (show 0 ≤ d - 1 / 100 by grind)
+  have estill := (rstill.error 10000 (by grind) (by grind) (by grind)).2
+  have near := Rat.mul_le_mul_of_nonneg_right estill (show 0 ≤ d by grind)
+  rw [min_num nwanted nfour] at hlow
+  cases hlow
+  rw [min_num (.ite nwanted nfour) nstill] at hsome
+  cases hsome
+  rw [max_num (.ite (.ite nwanted nfour) nstill) ng] at done
+  cases done
+  refine ⟨_, .ite (.ite (.ite nwanted nfour) nstill) ng, ?_⟩
+  generalize small : (if wanted ≤ four then wanted else four) = low
+  have least : low ≤ four := by grind
+  generalize smaller : (if low ≤ still then low else still) = some
+  have most : some ≤ low ∧ some ≤ still := by grind
+  have way := Rat.mul_le_mul_of_nonneg_right most.2 (show 0 ≤ d by grind)
+  unfold slack
+  by_cases more : g ≤ some
+  · rw [ite_eq_left more]
+    exact ⟨more, by grind, .inr (by grind)⟩
+  · rw [ite_eq_right more]
+    exact ⟨by grind, by grind, .inl rfl⟩
 
 /-- A creature that ends a step at the speed `v`, having gone up by `v * d`, gets no higher than `far`
 from where it was, however it comes down. -/

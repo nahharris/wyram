@@ -171,29 +171,45 @@ theorem act {turn before creature action r value : Term} {key : String}
     exact update_other kept.2 (update_other kept.1 h first) second
 
 /-- `visit/5`: an ability that raises an error or returns something invalid leaves nothing behind but
-the end of its own action. The next ability sees the motion as if this one didn't exist. -/
-theorem visit (dispatch : Dispatcher) {entry turn passed value phase only answers accept r : Term}
+the end of its own action. The action of another ability goes on, and the next one sees the motion as if
+this one didn't exist. Of one that worked, `carry/3` decides what the next one sees. -/
+theorem visit (dispatch : Dispatcher) {entry turn passed value phase only answers accept r before ability : Term}
+    (ha : Has turn "action" before) (he : Has entry "ability" ability)
     (h : Elixir.Wyram.Character.Runner.«visit/5» dispatch entry turn passed value
       (.tuple ⟨[phase, only, answers, accept]⟩) = .ok r) :
     ∃ mine reply entry' turn' value', r = .tuple ⟨[entry', turn', value']⟩ ∧
       Elixir.Wyram.Character.Runner.«attempt/4» dispatch mine phase value accept = .ok reply ∧
       ((∃ problem, reply = .tuple ⟨[.atom "failed", problem]⟩) → value' = value ∧
-        ∃ action, Elixir.Wyram.Character.Runner.«act/2» turn action = .ok turn') ∧
+        ∃ owner own, Elixir.Wyram.Character.Runner.«owner/1» before = .ok owner ∧
+          Erlang.erlang.«==/2» owner ability = .ok (flag own) ∧
+          Elixir.Wyram.Character.Runner.«act/2» turn (if own then .atom "nil" else before) = .ok turn') ∧
+      (∀ next, reply = .tuple ⟨[.atom "ok", next, value']⟩ →
+        Elixir.Wyram.Character.Runner.«carry/3» turn next phase = .ok turn') ∧
       (reply = .atom "same" → entry' = entry ∧ turn' = turn ∧ value' = value) := by
-  unfold Elixir.Wyram.Character.Runner.«visit/5» at h
-  simp only [Except.bind_eq_ok] at h
-  obtain ⟨_, -, _, -, _, -, _, -, _, -, _, -, _, -, _, -, mine, -, reply, tried, h⟩ := h
+  unfold Has at ha he
+  simp only [Elixir.Wyram.Character.Runner.«visit/5», ha, he, Except.pure_eq_ok, Except.ok_bind] at h
   split at h
-  · cases h
-    exact ⟨mine, _, _, _, _, rfl, tried, by simp, by simp⟩
   · simp only [Except.bind_eq_ok] at h
-    obtain ⟨_, -, _, -, _, -, _, -, _, -, _, -, _, -, _, -, _, -, h⟩ := h
-    cases h
-    exact ⟨mine, _, _, _, _, rfl, tried, by simp, by simp⟩
-  · simp only [Except.bind_eq_ok] at h
-    obtain ⟨_, -, _, -, _, -, action, -, entry', -, turn', acted, h⟩ := h
-    cases h
-    exact ⟨mine, _, _, _, _, rfl, tried, fun _ => ⟨rfl, action, acted⟩, by simp⟩
+    obtain ⟨_, -, _, -, mine, -, reply, tried, h⟩ := h
+    split at h
+    · cases h
+      exact ⟨mine, _, _, _, _, rfl, tried, by simp, by simp, by simp⟩
+    · simp only [Except.bind_eq_ok] at h
+      obtain ⟨_, -, turn', carried, h⟩ := h
+      cases h
+      refine ⟨mine, _, _, _, _, rfl, tried, by simp, fun next same => ?_, by simp⟩
+      cases same
+      exact carried
+    · simp only [Except.bind_eq_ok] at h
+      obtain ⟨owner, owned, action, ends, entry', -, turn', acted, h⟩ := h
+      cases h
+      obtain ⟨own, same⟩ := equal_flag owner ability
+      refine ⟨mine, _, _, _, _, rfl, tried, fun _ => ⟨rfl, owner, own, owned, same, ?_⟩, by simp, by simp⟩
+      obtain ⟨_, eq, ends⟩ := ends
+      rw [same] at eq
+      cases eq
+      cases own <;> (simp [flag] at ends; subst ends; simpa using acted)
+    · cases h
   · cases h
 
 /-- `action?/2`: an ability can start an action only where the turn is free for it or in its own
@@ -242,6 +258,105 @@ theorem react (dispatch : Dispatcher) {turn next decided r : Term}
     exact .inl rfl
   · exact .inr ((Except.andAlso_eq_true _ _ _).mp judged).1
   · cases h
+
+theorem true_truth : Lynx.Except.andAlso (Erlang.erlang.«/=/2» (.atom "true") (.atom "nil"))
+    (Erlang.erlang.«/=/2» (.atom "true") (.atom "false")) = .ok (.atom "true") := by
+  simp [differ_atoms, flag, Except.andAlso_eq]
+
+theorem false_truth : Lynx.Except.andAlso (Erlang.erlang.«/=/2» (.atom "false") (.atom "nil"))
+    (Erlang.erlang.«/=/2» (.atom "false") (.atom "false")) = .ok (.atom "false") := by
+  simp [differ_atoms, flag, Except.andAlso_eq]
+
+/-- What others see of a motion after the step. -/
+structure Shown (motion velocity cue mode : Term) : Prop where
+  velocity : Has motion "velocity" velocity
+  cue : Has motion "cue" cue
+  mode : Has motion "mode" mode
+
+/-- `same_reaction?/2` compares just that. -/
+theorem same_reaction {before motion v c m v' c' m' : Term} (hb : Shown before v c m)
+    (hn : Shown motion v' c' m') :
+    ∃ same, Elixir.Wyram.Character.Runner.«same_reaction?/2» before motion = .ok (flag same) ∧
+      (same = Bool.true → Erlang.erlang.«==/2» v v' = .ok (.atom "true") ∧
+        Erlang.erlang.«==/2» c c' = .ok (.atom "true") ∧ Erlang.erlang.«==/2» m m' = .ok (.atom "true")) := by
+  obtain ⟨hv, hc, hm⟩ := hb
+  obtain ⟨hv', hc', hm'⟩ := hn
+  unfold Has at hv hc hm hv' hc' hm'
+  obtain ⟨one, first⟩ := equal_flag v v'
+  obtain ⟨two, second⟩ := equal_flag c c'
+  obtain ⟨three, third⟩ := equal_flag m m'
+  refine ⟨one && two && three, ?_, ?_⟩
+  · simp only [Elixir.Wyram.Character.Runner.«same_reaction?/2», hv, hc, hm, hv', hc', hm', first,
+      second, third, Except.pure_eq_ok, Except.ok_bind]
+    cases one <;> cases two <;> cases three <;> simp [flag, Except.andAlso_eq]
+  · rw [first, second, third]
+    cases one <;> cases two <;> cases three <;> simp [flag]
+
+/-- `react/3`: during the action of another ability, and once an ability has decided, no other one changes
+the speed, the mode or the cue. It neither owns the action now nor when it returns. -/
+theorem kept (dispatch : Dispatcher)
+    {turn next decided r before after motion motion' v c m v' c' m' : Term}
+    (hm : Has turn "motion" motion) (hn : Has next "motion" motion')
+    (ha : Has turn "action" before) (hna : Has next "action" after)
+    (hs : Shown motion v c m) (hs' : Shown motion' v' c' m')
+    (stranger : Elixir.Wyram.Character.Turn.«acting?/1» turn = .ok (.atom "false"))
+    (still : ∀ turn', Erlang.maps.«update/3» (.atom "action") after turn = .ok turn' →
+      Elixir.Wyram.Character.Turn.«acting?/1» turn' = .ok (.atom "false"))
+    (busy : Erlang.erlang.«==/2» before (.atom "nil") = .ok (.atom "false") ∨ decided = .atom "true")
+    (h : Elixir.Wyram.Character.Runner.«react/3» dispatch turn next decided = .ok r) :
+    r = .atom "invalid" ∨ ∃ next', r = .tuple ⟨[.atom "ok", next', decided]⟩ ∧
+      (Has next' "motion" motion ∨ next' = next ∧ Erlang.erlang.«==/2» v v' = .ok (.atom "true") ∧
+        Erlang.erlang.«==/2» c c' = .ok (.atom "true") ∧ Erlang.erlang.«==/2» m m' = .ok (.atom "true")) := by
+  obtain ⟨same, compared, means⟩ := same_reaction hs hs'
+  obtain ⟨turn', put, -, map⟩ := ha.update after
+  have still := still turn' put
+  obtain ⟨next', put', has, map'⟩ := hn.update motion
+  have taken : Lynx.Except.andAlso (Erlang.erlang.«==/2» before (.atom "nil"))
+      (Erlang.erlang.«not/1» decided) = .ok (.atom "false") := by
+    rcases busy with other | rfl
+    · rw [other]
+      rfl
+    · obtain ⟨c, hc⟩ := equal_flag before (.atom "nil")
+      rw [hc]
+      cases c <;> rfl
+  unfold Has at hm hn ha hna
+  simp only [Elixir.Wyram.Character.Runner.«react/3», hm, hn, ha, hna, map, map', put, put', stranger,
+    still, compared, taken, guard_true, Except.pure_eq_ok, Except.ok_bind] at h
+  obtain ⟨fine, -, h⟩ := peel h
+  split at h
+  · cases h
+    exact .inl rfl
+  · cases same with
+    | true =>
+      simp only [flag, ite_true, true_truth, guard_true] at h
+      cases h
+      obtain ⟨one, two, three⟩ := means rfl
+      exact .inr ⟨_, rfl, .inr ⟨rfl, one, two, three⟩⟩
+    | false =>
+      have neither : ∀ strict, Lynx.Except.orElse (.ok (.atom "false")) (.ok (.atom "false")) strict =
+          .ok (.atom "false") := by intro strict; cases strict <;> rfl
+      simp only [flag, Bool.false_eq_true, ite_false, false_truth, guard_false, neither,
+        Except.ok_bind] at h
+      cases h
+      exact .inr ⟨_, rfl, .inl has⟩
+  · cases h
+
+/-- `carry/3` after `arrive/1`: an ability that looks where the step ends, such as a guard during the
+action of another one, changes that end and the action. The rest of the turn stays, also the motion. -/
+theorem arrives {turn next r before after creature old to : Term} (ha : Has turn "action" before)
+    (hc : Has turn "creature" creature) (hd : Has turn "destination" old) (hna : Has next "action" after)
+    (hnd : Has next "destination" to)
+    (h : Elixir.Wyram.Character.Runner.«carry/3» turn next (.atom "arrive") = .ok r) {key : String}
+    {value : Term} (other : key ≠ "destination" ∧ key ≠ "action" ∧ key ≠ "creature")
+    (has : Has turn key value) : Has r key value := by
+  obtain ⟨turn', put, -, map⟩ := hd.update to
+  have no : isMember (.atom "arrive") [.atom "move", .atom "settle"] = .atom "false" := by rfl
+  have ha' := update_other (by decide) ha put
+  have hc' := update_other (by decide) hc put
+  unfold Has at hna hnd
+  simp only [Elixir.Wyram.Character.Runner.«carry/3», no, hna, hnd, map, put, guard_false, guard_true,
+    Except.pure_eq_ok, Except.ok_bind] at h
+  exact act other.2 ha' hc' (update_other other.1 has put) h
 
 /-- `stay/1`: when an ability asks for it, the creature stays where the step began, at rest. Nothing else
 about it changes. -/

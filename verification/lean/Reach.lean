@@ -27,8 +27,8 @@ theorem ground_standing {turn creature a c feet before reach r : Term} {y : Rat}
   simp only [Elixir.Wyram.Ability.Edge.«ground/4», hc, both, Except.pure_eq_ok] at h
   exact (Except.ok.inj h).symm
 
-/-- `Edge.ground/4` in the air, unless the ground threw the creature up or something carries it: the height stays, or it is
-no more than the reach below the feet. -/
+/-- `Edge.ground/4` in the air, unless the ground threw the creature up or something carries it: the
+height stays, or it is no more than the reach below the feet. -/
 theorem ground_air {turn creature a c feet before reach r : Term} {y b R : Rat}
     (hc : Has turn "creature" creature) (hg : Has creature "grounded" (.atom "false"))
     (hp : Has creature "position" (.tuple ⟨[a, feet, c]⟩)) (ny : Num feet y) (sy : Sane y)

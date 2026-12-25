@@ -1,4 +1,5 @@
 import Elixir.Wyram.Ability.Rope
+import Elixir.Wyram.Ability.Vector
 import Elixir.Wyram.Ability.Hook
 
 -- The decisions of the rope and the hook, proved on the functions that the game runs.
@@ -103,8 +104,8 @@ theorem pump (x y z a b c most : Int) :
         .ok (.tuple #[x, y, z])) := by
   by_cases below : (x + a) * (x + a) + (y + b) * (y + b) + (z + c) * (z + c) ≤
       max (x * x + y * y + z * z) most <;>
-    simp [Elixir.Wyram.Ability.Rope.«pump/3», Elixir.Wyram.Ability.Rope.«add/2»,
-      Elixir.Wyram.Ability.Rope.«square/1», Elixir.Wyram.Ability.Rope.«dot/2»,
-      Elixir.Wyram.Ability.Rope.«at_most/2», Elixir.Wyram.Ability.Rope.«scale/2», below]
+    simp [Elixir.Wyram.Ability.Rope.«pump/3», Elixir.Wyram.Ability.Vector.«add/2»,
+      Elixir.Wyram.Ability.Rope.«square/1», Elixir.Wyram.Ability.Vector.«dot/2»,
+      Elixir.Wyram.Ability.Rope.«at_most/2», Elixir.Wyram.Ability.Vector.«scale/2», below]
 
 end Rope

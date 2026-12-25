@@ -115,13 +115,16 @@ The proofs about single functions name the function in their statement.
 that hands may take, and the speeds upward of a leap, a scramble and a climb.
 [Trace](lean/Trace.lean) puts them together. Each kind of its steps has just
 the bounds that those theorems give, and induction over any sequence of steps
-gives the promise about the reach. That a step of the engine is one of these
+gives the promise about the reach, as long as a jump is no higher than the
+reach. The player jumps 1.6 blocks and reaches 4. That a step of the engine is one of these
 steps is argued and tested, not proved. The
 [promises test](../apps/wyram_engine/test/character_promises_test.exs) lets
 creatures play at random with all abilities to check it.
 
 [Runner](lean/Runner.lean) holds for abilities that do anything at all, since
-the dispatcher that calls them is arbitrary. The translator cuts off sine,
+the dispatcher that calls them is arbitrary. During an action only its owner
+is asked to move the creature. Guards still look at where a step ends, and may
+ask for another end. That is what they are for. The translator cuts off sine,
 cosine, `exp`, logging and the text of errors. A call to one of these has no
 result in Lean, so a theorem of the form "if it returns, then" says nothing
 about what comes after it.
@@ -138,13 +141,17 @@ tolerance. `Swing.swinging` and `Swing.pumping` say what an error of that size
 in each step can add up to.
 
 [Reel](lean/Reel.lean) covers `take/3`, `wind/4` and `spun/4`, which decide how a rope
-is reeled in, on the floats of the game. A reel does work, so a swing gains
+is reeled in, on the floats of the game. A reel slows down by at most twice its
+acceleration, unless the creature comes closer to the hook by itself. The rope
+then stops sooner, as it must not get shorter than `least`. A reel does work, so a swing gains
 energy. `Swing.work` and `Swing.reeling` bound it: apart from the lift, all the
 reeling together never brings a creature above the energy of `spin` on its
 longest rope, unless it had more before.
 
 [Hold](lean/Hold.lean) is about `Hook.arrive/1`, the last word on where a step on the
-rope ends, whatever moved the creature. It covers the floats of the game.
+rope ends, whatever moved the creature. It covers the floats of the game. A
+rope that isn't tight leaves the end of the step alone. [Anchor](lean/Anchor.lean) says
+when a hook holds on: only while its block is there and still the same.
 
 ### Real Rust behavior in Kani
 
@@ -155,7 +162,8 @@ width, loop bound and reachable branch. Check unwinding and arithmetic.
 The packed harness uses the same independent inverse as Lean. Kani checks
 the Rust function directly, while correspondence of the two specifications
 is a review obligation. Keep the verification lockfile aligned with the
-native dependencies used by the harness.
+native dependencies used by the harness. [The runner](verify.sh) knows how many
+harnesses there are, so that none disappears unnoticed.
 
 The client is a program without a library. [The crate](kani/src/lib.rs)
 includes its small modules by path, so the proofs run on the files of the
@@ -208,17 +216,26 @@ jump press gives exactly one rising edge. While presses wait, the next one
 appears within two steps with controls. A menu or a timeout releases the
 controls without spending a press. A hold can resume even with a zero count
 after a teleport. It gives no rising edge. Teleport and reconnect discard
-pending jump presses. The model takes for granted that a new client
-needs longer than a step to start, and that the packets of a lost client don't
-arrive after the new one has connected. Presses between a teleport and the
-moment the client sees it are not counted. `Input.press/2` is proved to do
-what `Press` in the model does, in [Press](lean/Press.lean).
+pending jump presses. A new client may connect before the next step. The
+terrain around the player may be missing in any step, and presses then wait
+for one with terrain. The model takes for granted that the packets of a lost
+client don't arrive after the new one has connected, since the owner ignores
+the old port. Presses between a teleport and the moment the client sees it are
+not counted. `Input.edge/4` is proved to do what `Press` in the model does, in
+[Press](lean/Press.lean). It decides for jump and roll alike.
 
 A module can have several configurations, such as `Presses-twice.cfg`. The
 part before the dash names the module.
 
+[Edit](tla/Edit.tla) is about blocks that players place. A step reads the
+terrain and then moves the bodies, and the owner of the characters decides
+edits only between two steps. So no block ends up in a body. With
+`OwnerDecides = FALSE` the port of the client decides, as it did before, and
+TLC finds a body that moves in between.
+
 [Press](tla/Press.tla) follows one jump key through the hook and the jump, which
-both read it in each step. The player, the terrain and the other abilities may do
+both read it in each step, the hook first and both with the same `late`. A plugin
+that lists them otherwise doesn't build. The player, the terrain and the other abilities may do
 anything. One press must never both jump and let go of the rope, also when
 it waits for the ground. A reel can lift the creature off the ground at any time. The times are 5 steps of 20 ms, as in the game, and
 the model ends after three presses. It checks safety only.

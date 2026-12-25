@@ -108,5 +108,7 @@ cd kani
 cargo metadata --locked --format-version 1 >/dev/null
 # Some proofs replace the clock or say only what any exponential does.
 cargo kani -Z stubbing -j 4 --output-format terse | tee "$scratch/kani.log"
-grep -Eq 'Complete - [1-9][0-9]* successfully verified harnesses, 0 failures' "$scratch/kani.log" ||
-  { echo 'Missing successful Kani harnesses' >&2; exit 1; }
+# A harness that is no longer built must not go unnoticed. Change the number with the harnesses.
+harnesses=20
+grep -Fq "Complete - $harnesses successfully verified harnesses, 0 failures" "$scratch/kani.log" ||
+  { echo "Not all of the $harnesses Kani harnesses succeeded" >&2; exit 1; }

@@ -2,6 +2,7 @@ module
 
 public import Limits
 public import Elixir.Wyram.Ability.Hook
+public import Elixir.Wyram.Ability.Vector
 
 -- Whatever moves a creature on an attached rope, it ends no step further from the hook than the rope is
 -- long, or than it was before. `Hook.arrive/1` either keeps the place where a step ends, or asks for
@@ -36,7 +37,7 @@ theorem distance {p q r : Term} {x y z a b c : Rat} (np : Vector p x y z) (nq : 
   obtain ⟨v, hv, h⟩ := peel h
   obtain ⟨w, hw, h⟩ := peel h
   obtain ⟨t, ht, h⟩ := peel h
-  unfold Elixir.Wyram.Ability.Rope.«square/1» Elixir.Wyram.Ability.Rope.«dot/2» at ht
+  unfold Elixir.Wyram.Ability.Rope.«square/1» Elixir.Wyram.Ability.Vector.«dot/2» at ht
   obtain ⟨uu, huu, ht⟩ := peel ht
   obtain ⟨vv, hvv, ht⟩ := peel ht
   obtain ⟨s, hs, ht⟩ := peel ht
@@ -172,8 +173,8 @@ theorem stopped {turn old r : Term} (hd : Has turn "destination" old)
 /-- `Rope.reaches?/2` allows a millionth of a block more than the length, up to rounding. -/
 theorem reaches {length far t : Term} {l f : Rat} (nl : Num length l) (nf : Num far f)
     (size : 0 ≤ l ∧ l ≤ 4000000) (h : Elixir.Wyram.Ability.Rope.«reaches?/2» length far = .ok t) :
-    ∃ most, most ≤ l + 1 / 900000 ∧ t = .atom (if f ≤ most then "true" else "false") := by
-  obtain ⟨near, nnear, snear⟩ : ∃ e, Num (.float ⟨false, 1003, 218766855499149⟩) e ∧ 0 ≤ e ∧
+    ∃ most, most ≤ l + 1 / 900000 ∧ l + 1 / 2000000 ≤ most ∧ t = .atom (if f ≤ most then "true" else "false") := by
+  obtain ⟨near, nnear, snear⟩ : ∃ e, Num (.float ⟨false, 1003, 218766855499149⟩) e ∧ 1 / 1500000 ≤ e ∧
       e ≤ 1 / 1000000 + 1 / 2 ^ 60 := ⟨_, num_float _, by decide +kernel, by decide +kernel⟩
   unfold Elixir.Wyram.Ability.Rope.«reaches?/2» at h
   generalize Term.float ⟨false, 1003, 218766855499149⟩ = close at h nnear
@@ -182,11 +183,12 @@ theorem reaches {length far t : Term} {l f : Rat} (nl : Num length l) (nf : Num 
   have emost := rmost.error 4000001 (by grind) (by grind) (by grind)
   rw [le_num nf nmost] at h
   cases h
-  refine ⟨most, by grind, ?_⟩
+  refine ⟨most, by grind, by grind, ?_⟩
   split <;> rfl
 
 /-- `Hook.arrive/1` on an attached rope. If it keeps the place, that is no further from the hook than
-the rope is long, or than the creature was. `m` is any bound of both. -/
+the rope is long, or than the creature was. `m` is any bound of both. It always keeps a place within the
+length `l` of the rope, so a rope that isn't tight leaves the creature alone. -/
 theorem arrive {turn creature state rope arrival center length old a from' b start to' r : Term}
     {x y z tx ty tz cx cy cz l m : Rat}
     (hd : Has turn "destination" old) (ha : Has turn "arrival" arrival) (hc : Has turn "creature" creature)
@@ -199,7 +201,8 @@ theorem arrive {turn creature state rope arrival center length old a from' b sta
     (scx : Sane cx) (scy : Sane cy) (scz : Sane cz) (sl : 0 ≤ l ∧ l ≤ 100)
     (long : l ≤ m) (before : apart x y z cx cy cz ≤ m * m)
     (h : Elixir.Wyram.Ability.Hook.«arrive/1» turn = .ok r) :
-    Has r "destination" old ∧ apart tx ty tz cx cy cz ≤ (m + 1 / 400000) * (m + 1 / 400000) ∨ Elsewhere r := by
+    (Has r "destination" old ∧ apart tx ty tz cx cy cz ≤ (m + 1 / 400000) * (m + 1 / 400000) ∨
+      Elsewhere r) ∧ (apart tx ty tz cx cy cz ≤ l * l → Has r "destination" old) := by
   have two := hc.cons hs
   have hold' := fun {x y z length} => @hold turn arrival creature a from' b to' x y z length old r hd ha hc
     (shape ▸ hp) ht
@@ -209,25 +212,25 @@ theorem arrive {turn creature state rope arrival center length old a from' b sta
     Except.ok_bind, Except.bind_eq_ok] at h
   obtain ⟨tight, htight, used, hused, far, hfar, t, hfits, h⟩ := h
   obtain ⟨tight, ntight, t0, tmax, -, tbound⟩ := distance np nc sx sy sz scx scy scz htight
-  obtain ⟨far, nfar, f0, fmax, fbound, -⟩ := distance nt nc stx sty stz scx scy scz hfar
+  obtain ⟨far, nfar, f0, fmax, fbound, loose⟩ := distance nt nc stx sty stz scx scy scz hfar
   have tbound := tbound m (by grind) before
-  obtain ⟨used, nused, u0, umax, ubound⟩ : ∃ u, Num used u ∧ 0 ≤ u ∧ u ≤ 4000000 ∧ u ≤ m + slack := by
+  obtain ⟨used, nused, u0, umax, ubound, least⟩ :
+      ∃ u, Num used u ∧ 0 ≤ u ∧ u ≤ 4000000 ∧ u ≤ m + slack ∧ l ≤ u := by
     obtain ⟨c, hc, hused⟩ := hused
-    obtain ⟨_, _, rfl⟩ := reaches nl ntight (by grind) hc
+    obtain ⟨_, _, _, rfl⟩ := reaches nl ntight (by grind) hc
     unfold slack at tbound ⊢
     split at hused
     · simp only [true_member, guard_false] at hused
       cases hused
-      exact ⟨_, nl, by grind, by grind, by grind⟩
+      exact ⟨_, nl, by grind, by grind, by grind, by grind⟩
     · simp only [false_member, guard_true] at hused
       cases hused
-      exact ⟨_, ntight, by grind, by grind, by grind⟩
-  obtain ⟨most, bound, rfl⟩ := reaches nused nfar (by grind) hfits
+      exact ⟨_, ntight, by grind, by grind, by grind, by grind⟩
+  obtain ⟨most, bound, room, rfl⟩ := reaches nused nfar (by grind) hfits
   by_cases fits : far ≤ most
-  · left
-    simp only [fits, ite_true] at h
-    refine ⟨?_, Rat.le_trans fbound ?_⟩
-    · obtain ⟨ground, -, h⟩ := peel h
+  · simp only [fits, ite_true] at h
+    have kept : Has r "destination" old := by
+      obtain ⟨ground, -, h⟩ := peel h
       obtain ⟨c, hc⟩ := truthy ground
       simp only [hc] at h
       cases c with
@@ -235,10 +238,13 @@ theorem arrive {turn creature state rope arrival center length old a from' b sta
       | false =>
         cases h
         exact hd
-    · unfold slack at ubound ⊢
-      exact mul_le (by grind) (by grind) (by grind) (by grind)
-  · right
-    simp only [fits, ite_false] at h
-    exact hold' h
+    refine ⟨.inl ⟨kept, Rat.le_trans fbound ?_⟩, fun _ => kept⟩
+    unfold slack at ubound ⊢
+    exact mul_le (by grind) (by grind) (by grind) (by grind)
+  · simp only [fits, ite_false] at h
+    refine ⟨.inr (hold' h), fun near => absurd ?_ fits⟩
+    have := loose l sl.1 near
+    unfold slack at this
+    grind
 
 end Hold

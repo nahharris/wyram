@@ -1,7 +1,9 @@
 ------------------------------ MODULE Press ------------------------------
 EXTENDS Naturals
-\* One jump key that two abilities read in every step: Hook first, then Jump.
-\* Times count steps of 20 ms. Late and Early are 0.1 seconds in the game.
+\* One jump key that two abilities read in every step: Hook first, then Jump. The
+\* build refuses the other order, and a Hook and a Jump with another late.
+\* Times count steps of 20 ms. Late and Early are 0.1 seconds in the game, as
+\* the settings of both abilities say. A change there needs one here.
 Late == 5
 Early == 5
 Presses == 3

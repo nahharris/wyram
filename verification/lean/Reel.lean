@@ -47,11 +47,13 @@ theorem always {length : Nat → Rat} {m : Rat}
   | succ n ih => have := each n; grind
 
 /-- `Rope.wind/4`: the reel turns no faster than it did or than the player wants, never above `most`,
-never backward, and gets faster by no more than `change`. -/
+never backward, and gets faster by no more than `change`. It gets slower by no more than that as well,
+unless it is at `most`. `stops` says what that means at the end of the rope. -/
 theorem wind {speed wanted change most r : Term} {s w c m : Rat} (ns : Num speed s) (nw : Num wanted w)
     (nc : Num change c) (nm : Num most m) (ss : 0 ≤ s ∧ s ≤ 1000) (sw : 0 ≤ w) (sc : 0 ≤ c ∧ c ≤ 1000)
     (sm : 0 ≤ m) (h : Elixir.Wyram.Ability.Rope.«wind/4» speed wanted change most = .ok r) :
-    ∃ v, Num r v ∧ 0 ≤ v ∧ v ≤ m ∧ (v ≤ s ∨ v ≤ w) ∧ v ≤ s + c + slack := by
+    ∃ v, Num r v ∧ 0 ≤ v ∧ v ≤ m ∧ (v ≤ s ∨ v ≤ w) ∧ v ≤ s + c + slack ∧
+      (s - c - slack ≤ v ∨ v = m) := by
   unfold Elixir.Wyram.Ability.Rope.«wind/4» at h
   obtain ⟨more, hmore, h⟩ := peel h
   obtain ⟨more, nmore, rmore⟩ := add_near ns nc hmore (by grind) (by grind)
@@ -64,6 +66,7 @@ theorem wind {speed wanted change most r : Term} {s w c m : Rat} (ns : Num speed
   obtain ⟨less, hless, h⟩ := peel h
   obtain ⟨less, nless, rless⟩ := sub_near ns nc hless (by grind) (by grind)
   have below := rless.le ns (by grind)
+  have eless := rless.error 2000 (by grind) (by grind) (by grind)
   obtain ⟨some, hsome, h⟩ := peel h
   rw [max_num nupto nless] at hsome
   cases hsome
@@ -75,14 +78,29 @@ theorem wind {speed wanted change most r : Term} {s w c m : Rat} (ns : Num speed
   clear rmore rless
   grind
 
+/-- A reel that turns at `s` still stops in time, so `s * s` is no more than twice the acceleration times the
+rope that is left. After a step at that speed the same rule allows it `m`. That is slower by no more than
+twice what the acceleration changes in a step. Only when something else brings the creature closer to the
+hook, the reel can stop at once, because then it has nothing left to take in. -/
+theorem stops {a d room s m : Rat} (pa : 0 ≤ a) (pd : 0 ≤ d) (pm : 0 ≤ m)
+    (now : s * s ≤ 2 * a * room) (next : m * m = 2 * a * (room - s * d)) : s - 2 * (a * d) ≤ m := by
+  apply Decidable.byContradiction
+  intro far
+  have pc := Rat.mul_nonneg pa pd
+  rw [show 2 * a * (room - s * d) = 2 * a * room - 2 * (a * d) * s by grind] at next
+  generalize a * d = c at *
+  generalize 2 * a * room = most at *
+  have less := Rat.mul_pos (show 0 < s - 2 * c - m by grind) (show 0 < s - 2 * c + m by grind)
+  have rest := Rat.mul_nonneg pc (show 0 ≤ s - 2 * c by grind)
+  grind
+
 /-- `Rope.spun/4`: a creature around the center gets faster by no more than the shorter rope explains, as
-a skater does. And it turns no faster than `spin` or than it did, so its speed stays below that of
-`spin` on the shorter rope, or below what it was. -/
+a skater does. And it turns no faster than `spin` or than it did, in radians per second. -/
 theorem spun {speed length shorter spin r : Term} {s l q w : Rat} (ns : Num speed s) (nl : Num length l)
     (nq : Num shorter q) (nw : Num spin w) (ss : 0 ≤ s ∧ s ≤ 100) (sq : 1 / 20 ≤ q) (ql : q ≤ l)
     (sl : l ≤ 100) (sw : 0 ≤ w ∧ w ≤ 100)
     (h : Elixir.Wyram.Ability.Rope.«spun/4» speed length shorter spin = .ok r) :
-    ∃ v, Num r v ∧ 0 ≤ v ∧ v * q ≤ s * l + slack ∧ (v ≤ w * q + slack ∨ v ≤ s + slack) := by
+    ∃ v, Num r v ∧ 0 ≤ v ∧ v * q ≤ s * l + slack ∧ (v ≤ w * q + slack ∨ v * l ≤ s * q + slack) := by
   have sl0 := mul_le ss.1 ss.2 (show 0 ≤ l by grind) sl
   have sl1 := Rat.mul_nonneg ss.1 (show 0 ≤ l by grind)
   have wq0 := mul_le sw.1 sw.2 (show 0 ≤ q by grind) (show q ≤ 100 by grind)
@@ -143,8 +161,20 @@ theorem spun {speed length shorter spin r : Term} {s l q w : Rat} (ns : Num spee
     clear ra rb rc rd re
     unfold slack
     grind
-  · clear ra rb rc rd re bq quotient quotient' sqsl
-    unfold slack
-    grind
+  · by_cases slower : e ≤ c
+    · left
+      have : (if b ≤ if e ≤ c then c else e then b else if e ≤ c then c else e) ≤ c := by
+        split <;> grind
+      clear ra rb rc rd re bq quotient quotient' sqsl
+      unfold slack
+      grind
+    · right
+      have bound : (if b ≤ if e ≤ c then c else e then b else if e ≤ c then c else e) ≤ e := by
+        split <;> grind
+      have := Rat.mul_le_mul_of_nonneg_right bound (show 0 ≤ l by grind)
+      have := Rat.mul_le_mul_of_nonneg_right ee.2 (show 0 ≤ l by grind)
+      clear ra rb rc rd re bq quotient sqsl
+      unfold slack
+      grind
 
 end Reel
