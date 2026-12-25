@@ -843,12 +843,23 @@ fn drawing_prediction_and_aim_agree_on_all_27_pieces_for_all_64_connections() {
         let rail: Vec<_> = vertices.iter().filter(|v| v.paint.id() == 1).collect();
         let mut low = [f32::INFINITY; 3];
         let mut high = [f32::NEG_INFINITY; 3];
+        let mut counts = [0; 6];
         for v in rail {
+            let face = v.paint.face();
+            counts[face] += 1;
+            let plane = match (face % 2, mask & (1 << face) != 0) {
+                (0, true) => 16.,
+                (0, false) => 15.75,
+                (_, true) => 15.,
+                (_, false) => 15.25,
+            };
+            assert_eq!(v.position[face / 2], plane, "mask {mask}, face {face}");
             for i in 0..3 {
                 low[i] = low[i].min(v.position[i]);
                 high[i] = high[i].max(v.position[i]);
             }
         }
+        assert_eq!(counts, [6; 6]);
         for x in 0..3 {
             for y in 0..3 {
                 for z in 0..3 {

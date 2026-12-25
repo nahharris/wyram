@@ -6,9 +6,9 @@ defmodule Wyram.Engine.ConnectingTest do
   alias Wyram.Engine.{BlockRegistry, Collision}
   alias Wyram.TestTerrain
 
-  defp tables(width) do
+  defp tables(width, holds \\ ["test:rail", "test:post"]) do
     solid = %{material: %{mode: :opaque}, collision: %{primitive: :cube}}
-    rail = %{primitive: :connecting, width: width, holds: ["test:rail", "test:post"]}
+    rail = %{primitive: :connecting, width: width, holds: holds}
 
     blocks = [
       %{id: "test:rock", descriptor: solid},
@@ -73,6 +73,28 @@ defmodule Wyram.Engine.ConnectingTest do
     assert x > 2 and other > 2
   end
 
+  test "a dwarf fits through a seven pixel gap but stops at a five pixel gap" do
+    for width <- [1, 3] do
+      path =
+        terrain(
+          fn
+            {3, 0, z} when z in [0, 1] -> 2
+            {_, -1, _} -> 1
+            _ -> 0
+          end,
+          tables(width, ["test:post"])
+        )
+
+      assert %{0 => %{position: {x, +0.0, _}}} = List.last(trace(path, [{0.5, 0.0, 1.0}], false))
+
+      if width == 1 do
+        assert x > 4
+      else
+        assert_in_delta x, 3.3125 - 0.375, 1.0e-6
+      end
+    end
+  end
+
   test "a connecting post stops a body but gives neither handholds nor scramble kicks" do
     for height <- [2, 4] do
       terrain =
@@ -121,9 +143,8 @@ defmodule Wyram.Engine.ConnectingTest do
     assert [%{shown: {:rope, %{state: :ready}}} | _] = after_edit.abilities
   end
 
-  defp terrain(block) do
+  defp terrain(block, tables \\ tables(4)) do
     chunks = TestTerrain.chunks(block)
-    tables = tables(4)
     &Collision.sweep(chunks, &1, tables)
   end
 
