@@ -32,6 +32,14 @@ $reports = @(foreach ($run in Get-ChildItem -LiteralPath $Directory -Directory |
   $markers = Get-Content -LiteralPath $phasePath -Raw | ConvertFrom-Json
   $metadata = Get-Content -LiteralPath (Join-Path $run.FullName 'metadata.json') -Raw | ConvertFrom-Json
   $frames = @(Get-Content -LiteralPath (Join-Path $run.FullName 'frames.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })
+  # Join across the whole capture before splitting it into phases.
+  if ($frames[0].PSObject.Properties.Name -contains 'timing_results') {
+    $issued = @{}
+    foreach ($row in $frames) {
+      foreach ($receipt in $row.timing_results) { $issued[[string]$receipt.frame_id] = $receipt.render_ms }
+    }
+    foreach ($row in $frames) { $row | Add-Member -Force NoteProperty gpu_render_ms $issued[[string]$row.frame_id] }
+  }
   $last = $frames[-1]
   if ($frames[0].build_profile -ne $metadata.profile) { throw "Client profile mismatch: $($run.Name)" }
   $adapterPath = Join-Path $run.FullName 'frames.adapter.json'

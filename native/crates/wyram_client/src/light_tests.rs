@@ -144,12 +144,14 @@ fn a_roof_throws_a_shadow_and_water_colors_the_light() {
     use crate::paint::{Paint, Painter, Palette};
     use crate::world::{Descriptors, RenderDescriptor};
     use std::collections::HashMap;
+    #[cfg(not(diagnostics))]
     use wgpu::util::DeviceExt;
 
     const PIXELS: u32 = 64;
     let instance = wgpu::Instance::default();
     let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
-    let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+    let (device, queue) =
+        crate::gpu::plain(pollster::block_on(adapter.request_device(&Default::default())).unwrap());
     let slab = |id: u16, low: [f32; 2], high: [f32; 2], y: f32| {
         let corners = [
             [low[0], y, low[1]],
@@ -422,7 +424,8 @@ fn the_air_and_its_mirror_have_a_color_straight_up_and_down() {
     let source = [include_str!("paint.wgsl"), SOURCE, probe].concat();
     let instance = wgpu::Instance::default();
     let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
-    let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+    let (device, queue) =
+        crate::gpu::plain(pollster::block_on(adapter.request_device(&Default::default())).unwrap());
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: None,
         source: wgpu::ShaderSource::Wgsl(source.into()),
@@ -465,14 +468,14 @@ fn the_air_and_its_mirror_have_a_color_straight_up_and_down() {
                 resource: buffer.as_entire_binding(),
             }],
         });
-        pass.set_bind_group(index, &group, &[]);
+        pass.set_bind_group(index, &group as &wgpu::BindGroup, &[]);
     }
     let empty = device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: None,
         layout: &pipeline.get_bind_group_layout(1),
         entries: &[],
     });
-    pass.set_bind_group(1, &empty, &[]);
+    pass.set_bind_group(1, &empty as &wgpu::BindGroup, &[]);
     pass.dispatch_workgroups(256, 1024, 1);
     drop(pass);
     encoder.copy_buffer_to_buffer(&wrong, 0, &read, 0, 8);

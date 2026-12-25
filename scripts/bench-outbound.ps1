@@ -19,4 +19,11 @@ try {
     Write-Host ('async={0}: admission p95={1:F6} p99={2:F6} ms; drained mean={3:F3} ms' -f $async, $p95, $p99, ($runs.drained_ms | Measure-Object -Average).Average)
   }
   Write-Host "Raw samples: $Output"
+  $previousEvents = $env:WYRAM_CLIENT_EVENTS
+  try {
+    $env:WYRAM_CLIENT_EVENTS = "$Output.events.jsonl"
+    cargo test --manifest-path (Join-Path $root 'native/Cargo.toml') --profile $Profile --locked -p wyram_client outbound::tests::capture_stalled_connection -- --ignored --exact
+    if ($LASTEXITCODE -ne 0) { throw 'Packet fate verification failed' }
+    Write-Host "Per-packet evidence: $env:WYRAM_CLIENT_EVENTS"
+  } finally { $env:WYRAM_CLIENT_EVENTS = $previousEvents }
 } finally { $env:WYRAM_OUTBOUND_BENCH_OUTPUT = $previous }

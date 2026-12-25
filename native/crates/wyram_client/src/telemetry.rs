@@ -9,6 +9,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 #[derive(Default, Serialize)]
 pub struct FrameSample {
     #[serde(skip)]
+    pub opaque_chunks: Vec<[i32; 3]>,
+    pub frame_id: u64,
+    #[serde(flatten)]
+    pub report: Option<crate::gpu::ledger::FrameReport>,
+    #[serde(skip)]
     pub presented: bool,
     /// Milliseconds since 1970, a clock that the engine shares.
     pub at_ms: f64,
@@ -38,7 +43,6 @@ pub struct FrameSample {
     pub distant_tiles: usize,
     pub distant_bytes: usize,
     pub distant_cpu_ms: f64,
-    pub gpu_render_ms: Option<f64>,
     pub uploaded_meshes: usize,
     pub uploaded_bytes: usize,
     pub stale_meshes: usize,

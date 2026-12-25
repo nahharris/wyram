@@ -112,6 +112,14 @@ defmodule Wyram.Engine.BenchmarkWorldRunTest do
     assert metrics["catch_up.drawn_ms"] == 250
   end
 
+  test "a GPU result received after a phase boundary stays in the issuing phase" do
+    first = frame(1000, frame_id: 1, timing_results: [])
+    second = frame(2000, frame_id: 2, timing_results: [%{"frame_id" => 1, "render_ms" => 7.0}])
+    metrics = WorldRun.summary([first, second], [{"up", 0}, {"down", 2000}, {"end", 3000}])
+    assert metrics["up.gpu_p50_ms"] == 7.0
+    refute Map.has_key?(metrics, "down.gpu_p50_ms")
+  end
+
   test "a capture that lost frames or never finished is refused" do
     marks = [{"loading", 0}, {"end", 2_000}]
 

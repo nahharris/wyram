@@ -107,6 +107,11 @@ pub struct MeshJob {
 }
 
 impl MeshJob {
+    #[cfg(diagnostics)]
+    pub fn revision(&self) -> u64 {
+        self.snapshot.chunks[&self.key].revision
+    }
+
     #[cfg(target_arch = "wasm32")]
     pub fn dispatch(self, worker: &crate::browser::jobs::Worker) {
         worker.send(&(self.key, self.generation, self.snapshot.chunks));
@@ -264,6 +269,8 @@ impl VoxelWorld {
         self.chunks.insert(key, Arc::new(chunk));
         self.changes.insert(key);
         self.invalidate_neighborhood(key);
+        #[cfg(diagnostics)]
+        crate::events::mesh("replica", key, revision, self.generations[&key], None);
         true
     }
 
@@ -291,6 +298,14 @@ impl VoxelWorld {
         for neighbor in neighbors(key) {
             self.invalidate(neighbor);
         }
+    }
+
+    #[cfg(diagnostics)]
+    pub fn mesh_stamp(&self, key: [i32; 3]) -> Option<(u64, u64)> {
+        Some((
+            self.chunks.get(&key)?.revision,
+            *self.generations.get(&key)?,
+        ))
     }
 
     pub fn mesh_is_current(&self, key: [i32; 3], generation: u64) -> bool {

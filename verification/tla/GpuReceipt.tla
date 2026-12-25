@@ -1,5 +1,5 @@
 --------------------------- MODULE GpuReceipt ---------------------------
-\* One nonblocking timestamp readback slot per renderer. Begin advances
+\* Projection onto one independent readback slot. Begin advances
 \* the presentation candidate even when a prior query is in flight.
 \* At Collect, the sampler must label a valid sample with its submitter.
 \* Skip covers unsupported or busy frames. Failed maps produce no sample.

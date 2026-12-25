@@ -4,6 +4,7 @@ use super::*;
 use crate::paint::{Painter, Palette};
 use crate::world::{Descriptors, RenderDescriptor, VoxelWorld};
 use std::sync::Arc;
+#[cfg(not(diagnostics))]
 use wgpu::util::DeviceExt;
 use wyram_core::worldgen::{Generator, Settings, TileColumns};
 
@@ -22,15 +23,15 @@ const NEAR: &str = "
 
 /// Draws generated land from above, with a part of its chunks loaded.
 struct Scene {
-    device: wgpu::Device,
-    queue: wgpu::Queue,
+    device: crate::gpu::Device,
+    queue: crate::gpu::Queue,
     painter: Painter,
     light: light::Light,
     shared: Shared,
     renderer: Renderer,
     coverage: Coverage,
-    near: wgpu::RenderPipeline,
-    chunks: HashMap<[i32; 3], (wgpu::Buffer, u32)>,
+    near: crate::gpu::RenderPipeline,
+    chunks: HashMap<[i32; 3], (crate::gpu::Buffer, u32)>,
     marked: Vec<[i32; 3]>,
     middle: Vec3,
 }
@@ -43,8 +44,9 @@ impl Scene {
     fn with_palette(palette: &Palette) -> Self {
         let instance = wgpu::Instance::default();
         let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
-        let (device, queue) =
-            pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        let (device, queue) = crate::gpu::plain(
+            pollster::block_on(adapter.request_device(&Default::default())).unwrap(),
+        );
         let painter = Painter::new(&device, &queue, palette);
         let shared = Shared::new(&device);
         let light = light::Light::new(&device, &queue, &shared, &painter.layout);
@@ -142,7 +144,11 @@ impl Scene {
     }
 
     /// Finishes the work and returns the picture.
-    fn read(&self, mut encoder: wgpu::CommandEncoder, image: &wgpu::Texture) -> Vec<[u8; 4]> {
+    fn read(
+        &self,
+        mut encoder: crate::gpu::CommandEncoder,
+        image: &crate::gpu::Texture,
+    ) -> Vec<[u8; 4]> {
         let readback = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
             size: u64::from(PIXELS * PIXELS * 4),
@@ -170,7 +176,11 @@ impl Scene {
         bytes.as_chunks::<4>().0.to_vec()
     }
 
-    fn texture(&self, format: wgpu::TextureFormat, usage: wgpu::TextureUsages) -> wgpu::Texture {
+    fn texture(
+        &self,
+        format: wgpu::TextureFormat,
+        usage: wgpu::TextureUsages,
+    ) -> crate::gpu::Texture {
         self.device.create_texture(&wgpu::TextureDescriptor {
             label: None,
             size: wgpu::Extent3d {

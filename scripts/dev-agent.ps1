@@ -11,6 +11,7 @@
 # control.ps1 -DataDir, or lists the running sessions with dev-agent-sessions.ps1.
 param(
   [ValidateSet('dev','perf')][string]$Profile = 'dev',
+  [ValidateSet('minimal','summary','deep')][string]$Capture = 'minimal',
   [string]$World,
   [string]$Seed,
   [string]$CopySave,
@@ -41,6 +42,9 @@ if ($DataDir) {
 $session = $null
 $previousData = $env:WYRAM_DATA_DIR
 $previousPort = $env:WYRAM_CONTROL_PORT
+$previousMetrics = $env:WYRAM_CLIENT_METRICS
+$previousEvents = $env:WYRAM_CLIENT_EVENTS
+$previousStacks = $env:WYRAM_STACKS
 $global:LASTEXITCODE = 0
 try {
   $session = Open-AgentExperiment -DataDirectory $DataDir -Persist:$Persist -Reset:$Reset -CopySave $CopySave -World $World
@@ -48,10 +52,26 @@ try {
   Write-Host $(if ($session.persist) { 'This experiment is kept. Continue it with -DataDir.' } else { 'This experiment is removed when the game exits. Keep one with -Persist.' })
   $env:WYRAM_DATA_DIR = $session.dataDir
   $env:WYRAM_CONTROL_PORT = '0'
+  # A capture path inherited from a different session can return stale receipts.
+  $env:WYRAM_CLIENT_METRICS = $null
+  $env:WYRAM_CLIENT_EVENTS = $null
+  $env:WYRAM_STACKS = $null
+  if ($Capture -ne 'minimal') {
+    # New paths on every launch, including continued experiments.
+    $directory = Join-Path $session.dataDir ('captures\' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $directory -Force | Out-Null
+    $env:WYRAM_CLIENT_METRICS = Join-Path $directory 'frames.jsonl'
+    $env:WYRAM_CLIENT_EVENTS = Join-Path $directory 'events.jsonl'
+    if ($Capture -eq 'deep') { $env:WYRAM_STACKS = Join-Path $directory 'stacks.jsonl' }
+    Write-Host "Capture directory $directory"
+  }
   & $Launcher -Profile $Profile -World $World -Seed $Seed
 } finally {
   $env:WYRAM_DATA_DIR = $previousData
   $env:WYRAM_CONTROL_PORT = $previousPort
+  $env:WYRAM_CLIENT_METRICS = $previousMetrics
+  $env:WYRAM_CLIENT_EVENTS = $previousEvents
+  $env:WYRAM_STACKS = $previousStacks
   if ($session) { Close-AgentExperiment $session }
   if ($lock) { $lock.ReleaseMutex(); $lock.Dispose() }
 }
