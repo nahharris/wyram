@@ -195,37 +195,46 @@ impl Tree {
         let reach = f.radius.min(REACH);
         for side in 0..4 {
             let hash = noise::hash(seed, side, 23, 0);
-            self.root(side, hash, reach, f.support_depth, |at, previous| {
-                let [a, b] = [x + at[0], z + at[1]];
-                let mut column = g.column(a, b);
-                let top = column.height;
-                let bed = Bed {
-                    ground: top - y,
-                    sea: g.settings.sea_level - y,
-                    same_land: column.land == biome,
-                    exposed: column.exposed,
-                };
-                if !bed.accepts(previous, f.support_depth) {
-                    return None;
-                }
-                nearby.open([a, b], &mut column);
-                bed.landing(|h| g.opened([a, y + h, b], top, &column))
-            });
+            Self::root(
+                side,
+                hash,
+                reach,
+                f.support_depth,
+                |at, previous| {
+                    let [a, b] = [x + at[0], z + at[1]];
+                    let mut column = g.column(a, b);
+                    let top = column.height;
+                    let bed = Bed {
+                        ground: top - y,
+                        sea: g.settings.sea_level - y,
+                        same_land: column.land == biome,
+                        exposed: column.exposed,
+                    };
+                    if !bed.accepts(previous, f.support_depth) {
+                        return None;
+                    }
+                    nearby.open([a, b], &mut column);
+                    bed.landing(|h| g.opened([a, y + h, b], top, &column))
+                },
+                |span| self.roots.push(span),
+            );
         }
     }
 
+    /// Keep just the unfinished span. The next landing may raise its elbow,
+    /// or a refusal may turn it into the buried tip.
     fn root(
-        &mut self,
         side: i32,
         hash: u64,
         reach: i32,
         support: i32,
         mut landing: impl FnMut([i32; 2], i32) -> Option<i32>,
+        mut emit: impl FnMut(Span),
     ) {
         let length = 3 + (hash % (reach - 2) as u64) as i32;
         let bend = ((hash >> 6) % 3) as i32 - 1;
         let mut previous = -1;
-        let start = self.roots.len();
+        let mut pending: Option<Span> = None;
         for step in 1..=length {
             let across = if step > length / 2 { bend } else { 0 };
             let at = turn(side, step - across.abs(), across);
@@ -234,22 +243,22 @@ impl Tree {
             };
             let low = ground + 1;
             let mut high = low.max(previous + 1);
-            if step == 1 {
-                high = high.max(1 + ((hash >> 8) % 2) as i32);
-            } else {
+            if let Some(mut last) = pending {
                 if step == 2 && length >= 4 {
                     high = high.max(1);
                 }
-                // On a rise, extend the previous span up to the next one.
-                let last = self.roots.last_mut().unwrap();
                 last.high = last.high.max(low);
+                emit(last);
+            } else {
+                high = high.max(1 + ((hash >> 8) % 2) as i32);
             }
-            self.roots.push(Span { at, low, high });
+            pending = Some(Span { at, low, high });
             previous = ground;
         }
-        if let Some(last) = self.roots[start..].last_mut() {
+        if let Some(mut last) = pending {
             let depth = 1 + ((hash >> 10) % BURIAL as u64) as i32;
             last.low = (previous - depth).max(-support);
+            emit(last);
         }
     }
 
