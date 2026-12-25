@@ -108,6 +108,18 @@ defmodule Wyram.Bench.WorldRun do
     frame["column"] == [floor(x / 16), floor(z / 16)]
   end
 
+  @doc "What the player of the run asked for before it flies: nothing."
+  def grounded, do: %{requests: 0, waited: 0}
+
+  @doc """
+  Asks for flight in one tick of the run. Each request switches flight on or off, so nothing
+  more is asked while the player flies. One that had no answer after five ticks was lost,
+  because the ground was not loaded.
+  """
+  def ask_to_fly(asked, :fly), do: %{asked | waited: 0}
+  def ask_to_fly(%{waited: 0} = asked, _), do: %{requests: asked.requests + 1, waited: 5}
+  def ask_to_fly(asked, _), do: %{asked | waited: asked.waited - 1}
+
   defp near_finished?(frame),
     do:
       frame["waiting_near_columns"] == 0 and frame["dirty_chunks"] == 0 and

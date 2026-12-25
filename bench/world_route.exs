@@ -111,7 +111,7 @@ defmodule Wyram.Bench.WorldRoute do
 
   defp move(x, y, z) do
     :ok = ClientPort.teleport(x, y, z, 0.0, @pitch)
-    Process.put(:flight, {Characters.snapshot().epoch, 1_000_000})
+    Process.put(:flight, {Characters.snapshot().epoch, 1_000_000, WorldRun.grounded()})
   end
 
   defp now, do: System.system_time(:microsecond) / 1000
@@ -186,8 +186,9 @@ defmodule Wyram.Bench.WorldRoute do
   end
 
   defp steer(controls) do
-    {epoch, sequence} = Process.get(:flight)
-    Process.put(:flight, {epoch, sequence + 1})
+    {epoch, sequence, asked} = Process.get(:flight)
+    asked = WorldRun.ask_to_fly(asked, Characters.snapshot().mode)
+    Process.put(:flight, {epoch, sequence + 1, asked})
 
     %{
       "forward" => 0.0,
@@ -196,8 +197,7 @@ defmodule Wyram.Bench.WorldRoute do
       "pitch" => @pitch,
       "running" => true,
       "jump" => false,
-      # A new request each time, because one is lost while the ground is not loaded.
-      "flight_request" => sequence
+      "flight_request" => asked.requests
     }
     |> Map.merge(controls)
     |> Map.merge(%{"sequence" => sequence, "epoch" => epoch})
