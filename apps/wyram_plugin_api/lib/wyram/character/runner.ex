@@ -379,14 +379,16 @@ defmodule Wyram.Character.Runner do
         is_map_key(entry.calls, phase)
 
   defp visit(entry, turn, passed, value, {phase, _, answers, accept}) do
+    %{ability: ability, settings: settings, state: state, shown: shown} = entry
+
     mine = %{
       turn
-      | ability: entry.ability,
-        settings: entry.settings,
-        state: entry.state,
-        shown: entry.shown,
+      | ability: ability,
+        settings: settings,
+        state: state,
+        shown: shown,
         free: turn.action == nil or not passed,
-        answers: answers(answers, entry.ability)
+        answers: answers(answers, ability)
     }
 
     case attempt(mine, phase, value, accept) do
@@ -394,18 +396,31 @@ defmodule Wyram.Character.Runner do
         {entry, turn, value}
 
       {:ok, next, value} ->
-        {%{
-           entry
-           | state: next.state,
-             shown: next.shown,
-             pose: wish(entry.pose, next.pose),
-             facing: next.facing || entry.facing
-         }, carry(turn, next, phase), value}
+        {keep(entry, next), carry(turn, next, phase), value}
 
       {:failed, problem} ->
         action = if owner(turn.action) == entry.ability, do: nil, else: turn.action
         {fail(entry, phase, problem), act(turn, action), value}
     end
+  end
+
+  # What an ability keeps of a call for the next one.
+  defp keep(%{state: state, shown: shown} = entry, %{
+         state: state,
+         shown: shown,
+         pose: nil,
+         facing: nil
+       }),
+       do: entry
+
+  defp keep(entry, next) do
+    %{
+      entry
+      | state: next.state,
+        shown: next.shown,
+        pose: wish(entry.pose, next.pose),
+        facing: next.facing || entry.facing
+    }
   end
 
   defp answers([], _ability), do: %{}
@@ -452,11 +467,11 @@ defmodule Wyram.Character.Runner do
   end
 
   # Checks what every phase can change. Fields the engine only reads are never taken back.
-  defp allowed?(turn, %Turn{} = next) do
-    Map.keys(next) == Map.keys(turn) and
-      (next.shown == turn.shown or Plain.shown?(next.shown)) and
-      (next.pose == nil or pose?(next.pose)) and facing?(next.facing) and
-      action?(turn, next.action)
+  defp allowed?(turn, %Turn{shown: shown, pose: pose, facing: facing, action: action} = next) do
+    Turn.whole?(next) and
+      (shown == turn.shown or Plain.shown?(shown)) and
+      (pose == nil or pose?(pose)) and (facing == nil or Plain.number?(facing, -1000, 1000)) and
+      action?(turn, action)
   end
 
   defp allowed?(_, _), do: false
@@ -469,8 +484,6 @@ defmodule Wyram.Character.Runner do
         (part == nil or Plain.number?(part, 0, 1))
 
   defp pose?(_), do: false
-
-  defp facing?(yaw), do: yaw == nil or Plain.number?(yaw, -1000, 1000)
 
   defp action?(%{action: same}, same), do: true
   defp action?(turn, nil), do: Turn.acting?(turn)

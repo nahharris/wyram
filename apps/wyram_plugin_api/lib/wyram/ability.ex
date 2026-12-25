@@ -109,7 +109,13 @@ defmodule Wyram.Ability do
 
   `arrival_queries/1` and `arrive/1` of a guard then also run while another ability acts, in the listed
   order. The action goes on, and its owner looks at the corrected place too. `move/1` still belongs to
-  the owner alone, so a guard limits where a creature ends up but can't push it. A guard that doesn't
+  the owner alone, so a guard limits where a creature ends up but can't push it.
+
+  In `arrive/1` a guard keeps, corrects or refuses the place, and changes its own state and what it
+  shows. It can't change or end the action of another ability. Listed before the owner, it can replace
+  that action with its own by `Turn.start/3`, as in every callback.
+
+  A guard that doesn't
   need the arrival in this step returns `%{}` and the turn it got, which costs almost nothing.
 
   ## Failure

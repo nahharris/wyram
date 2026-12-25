@@ -72,6 +72,20 @@ defmodule Wyram.Character.Turn do
           free: boolean()
         }
 
+  # A turn that an ability returned has to have exactly the fields it got.
+  @fields [
+    :__struct__
+    | [:ability, :creature, :input, :settings, :state, :action, :shown] ++
+        [:posture, :pose, :facing, :motion, :contact, :arrival, :destination, :dt] ++
+        [:answers, :free]
+  ]
+
+  @doc false
+  def whole?(%{unquote_splicing(Enum.map(@fields, &{&1, quote(do: _)}))} = turn),
+    do: map_size(turn) == unquote(length(@fields))
+
+  def whole?(_), do: false
+
   @doc "Whether this ability's own action is in progress."
   @spec acting?(t()) :: boolean()
   def acting?(%__MODULE__{action: %Action{owner: owner}, ability: ability}), do: owner == ability
@@ -159,7 +173,10 @@ defmodule Wyram.Character.Turn do
 
   @doc "Change fields of the proposed motion, in `move/1` or `settle/1`."
   @spec move(t(), keyword()) :: t()
-  def move(turn, changes), do: %{turn | motion: struct!(turn.motion, changes)}
+  def move(turn, changes), do: %{turn | motion: change(turn.motion, changes)}
+
+  defp change(motion, []), do: motion
+  defp change(motion, [{field, value} | rest]), do: change(%{motion | field => value}, rest)
 
   @doc """
   End this step at another position of the feet, in `arrive/1`.
