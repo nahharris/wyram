@@ -25,9 +25,9 @@ fn in_liquid(paint: u32) -> bool { return (paint & (PLAIN | WET)) == WET; }
 // Faces come in pairs along X, Y and Z, the positive direction first.
 fn normal_of(paint: u32) -> vec3<f32> {
   let face = face_of(paint);
-  var normal = vec3<f32>(0.0);
-  normal[face / 2u] = 1.0 - 2.0 * f32(face % 2u);
-  return normal;
+  // FXC cannot write a vector component through a runtime index.
+  let axis = vec3<u32>(0u, 1u, 2u) == vec3<u32>(face / 2u);
+  return select(vec3<f32>(0.0), vec3<f32>(1.0 - 2.0 * f32(face % 2u)), axis);
 }
 
 fn surface_of(paint: u32) -> Surface {
