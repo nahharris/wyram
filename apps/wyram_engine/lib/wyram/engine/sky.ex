@@ -44,14 +44,16 @@ defmodule Wyram.Engine.Sky do
 
   def pass(_, _), do: {:error, :invalid_time}
 
-  @doc "Waits until the day next reaches `hour`."
-  @spec set_hour(number(), GenServer.server()) :: :ok | {:error, :invalid_time}
-  def set_hour(hour, server \\ __MODULE__)
+  if Mix.env() != :prod do
+    @doc "Waits until the day next reaches `hour`."
+    @spec set_hour(number(), GenServer.server()) :: :ok | {:error, :invalid_time}
+    def set_hour(hour, server \\ __MODULE__)
 
-  def set_hour(hour, server) when is_number(hour) and hour >= 0 and hour < 24,
-    do: GenServer.call(server, {:set_hour, hour})
+    def set_hour(hour, server) when is_number(hour) and hour >= 0 and hour < 24,
+      do: GenServer.call(server, {:set_hour, hour})
 
-  def set_hour(_, _), do: {:error, :invalid_time}
+    def set_hour(_, _), do: {:error, :invalid_time}
+  end
 
   @doc "Keeps one weather everywhere until the game ends, or lets it change again."
   @spec set_weather(String.t(), GenServer.server()) :: :ok | {:error, :unknown_weather}
@@ -106,10 +108,12 @@ defmodule Wyram.Engine.Sky do
   def handle_call({:pass, hours}, _from, state),
     do: {:reply, :ok, %{state | time: state.time + hours * @hour}}
 
-  def handle_call({:set_hour, hour}, _from, state) do
-    ahead = hour - hour(time(state))
-    ahead = if ahead < 0, do: ahead + 24, else: ahead
-    {:reply, :ok, %{state | time: state.time + ahead * @hour}}
+  if Mix.env() != :prod do
+    def handle_call({:set_hour, hour}, _from, state) do
+      ahead = hour - hour(time(state))
+      ahead = if ahead < 0, do: ahead + 24, else: ahead
+      {:reply, :ok, %{state | time: state.time + ahead * @hour}}
+    end
   end
 
   def handle_call({:set_weather, name}, _from, state),

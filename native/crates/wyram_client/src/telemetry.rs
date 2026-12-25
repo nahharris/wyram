@@ -8,6 +8,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Default, Serialize)]
 pub struct FrameSample {
+    #[serde(skip)]
+    pub presented: bool,
     /// Milliseconds since 1970, a clock that the engine shares.
     pub at_ms: f64,
     pub build_profile: &'static str,

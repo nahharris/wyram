@@ -1,4 +1,9 @@
-[destination, ebin] = System.argv()
+[destination, ebin, profile] = System.argv()
+
+unless Atom.to_string(Mix.env()) == profile do
+  Mix.raise("plugin was built as #{Mix.env()}, not as #{profile}")
+end
+
 project = Mix.Project.config()
 artifact_path = Path.join(Mix.Project.app_path(), "priv/wyram/catalog.term")
 artifact_bytes = File.read!(artifact_path)

@@ -1,8 +1,13 @@
-alias Wyram.Engine.{ChunkData, Control, PluginManager, World}
+alias Wyram.Engine.{ChunkData, ChunkStream, Control, DistantTerrain, Paths, PluginManager, World}
 
 {:ok, _} = Application.ensure_all_started(:wyram_engine)
-true = List.keymember?(Supervisor.which_children(Wyram.Engine.Supervisor), Control, 0)
+false = List.keymember?(Supervisor.which_children(Wyram.Engine.Supervisor), Control, 0)
+false = Code.ensure_loaded?(Control)
+false = Code.ensure_loaded?(Wyram.Engine.Trace)
 false = Code.ensure_loaded?(Wyram.Playground.Course)
+false = File.exists?(Path.join(Paths.data_dir(), "control.json"))
+11 = ChunkStream.view_radius()
+3 = DistantTerrain.ring_count(11)
 ["wyram"] = Map.keys(PluginManager.plugin_versions())
 
 %{height: 2048, sea_level: 0} = PluginManager.worldgen()
@@ -20,6 +25,8 @@ false = Code.ensure_loaded?(Wyram.Playground.Course)
 :ok = World.save()
 Code.require_file("test-realms.exs", __DIR__)
 
+# The release has no model validation switch. Check the loaded production catalog
+# against the same models and poses that the native client tests import.
 catalog = %{models: PluginManager.character_models(), poses: PluginManager.character_poses()}
-path = Path.join(System.fetch_env!("WYRAM_DATA_DIR"), "character-models.json")
-File.write!(path, Jason.encode!(catalog))
+fixture = Path.expand("../native/crates/wyram_client/src/fixtures/dwarves.json", __DIR__)
+true = Jason.decode!(Jason.encode!(catalog)) == Jason.decode!(File.read!(fixture))

@@ -3,6 +3,7 @@ use crate::queue::{Full, Queue};
 use std::io::{self, Write};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
+#[cfg(diagnostics)]
 use std::time::Instant;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -11,6 +12,7 @@ pub enum SendError {
     Closed,
 }
 
+#[cfg(diagnostics)]
 #[derive(Clone, Copy, Default)]
 pub struct Snapshot {
     pub queued: usize,
@@ -24,6 +26,7 @@ struct State {
     queue: Queue,
     closing: bool,
     failed: bool,
+    #[cfg(diagnostics)]
     stats: Snapshot,
 }
 
@@ -47,6 +50,7 @@ impl Outbound {
                 queue: Queue::default(),
                 closing: false,
                 failed: false,
+                #[cfg(diagnostics)]
                 stats: Snapshot::default(),
             }),
             ready: Condvar::new(),
@@ -62,32 +66,42 @@ impl Outbound {
                     let Some(pending) = state.queue.pop() else {
                         break;
                     };
-                    state.stats.queued = state.queue.len();
-                    state.stats.queue_max_ms = state
-                        .stats
-                        .queue_max_ms
-                        .max(pending.queued_at.elapsed().as_secs_f64() * 1000.0);
+                    #[cfg(diagnostics)]
+                    {
+                        state.stats.queued = state.queue.len();
+                        state.stats.queue_max_ms = state
+                            .stats
+                            .queue_max_ms
+                            .max(pending.queued_at.elapsed().as_secs_f64() * 1000.0);
+                    }
                     pending
                 };
                 // No queue lock is held while serializing, writing or flushing.
+                #[cfg(diagnostics)]
                 let start = Instant::now();
                 if let Err(error) = write_packet(&mut output, &pending.packet) {
                     {
                         let mut state = worker_shared.state.lock().unwrap();
                         state.failed = true;
                         state.queue.clear();
-                        state.stats.queued = 0;
+                        #[cfg(diagnostics)]
+                        {
+                            state.stats.queued = 0;
+                        }
                     }
                     let returned = io::Error::new(error.kind(), error.to_string());
                     on_error(error);
                     return Err(returned);
                 }
-                let mut state = worker_shared.state.lock().unwrap();
-                state.stats.sent += 1;
-                state.stats.write_max_ms = state
-                    .stats
-                    .write_max_ms
-                    .max(start.elapsed().as_secs_f64() * 1000.0);
+                #[cfg(diagnostics)]
+                {
+                    let mut state = worker_shared.state.lock().unwrap();
+                    state.stats.sent += 1;
+                    state.stats.write_max_ms = state
+                        .stats
+                        .write_max_ms
+                        .max(start.elapsed().as_secs_f64() * 1000.0);
+                }
             }
             Ok(output)
         });
@@ -99,17 +113,18 @@ impl Outbound {
         if state.failed || state.closing {
             return Err(SendError::Closed);
         }
-        state
-            .queue
-            .push(packet, Instant::now())
-            .map_err(|Full| SendError::Full)?;
-        state.stats.coalesced_inputs = state.queue.coalesced_inputs;
-        state.stats.queued = state.queue.len();
+        state.queue.push(packet).map_err(|Full| SendError::Full)?;
+        #[cfg(diagnostics)]
+        {
+            state.stats.coalesced_inputs = state.queue.coalesced_inputs;
+            state.stats.queued = state.queue.len();
+        }
         drop(state);
         self.shared.ready.notify_one();
         Ok(())
     }
 
+    #[cfg(diagnostics)]
     pub fn snapshot(&self) -> Snapshot {
         self.shared.state.lock().unwrap().stats
     }
@@ -137,7 +152,7 @@ mod tests {
     use super::*;
     use crate::queue::EDIT_CAPACITY;
     use std::sync::mpsc;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     fn edit(x: i32) -> ClientPacket {
         ClientPacket::Edit {
@@ -150,6 +165,8 @@ mod tests {
 
     fn input(sequence: u64, running: bool) -> ClientPacket {
         ClientPacket::Input {
+            #[cfg(diagnostics)]
+            jump_frame: None,
             sequence,
             epoch: 0,
             intent: crate::Intent {
@@ -195,6 +212,10 @@ mod tests {
         }
     }
 
+    fn waiting(outbound: &Outbound) -> usize {
+        outbound.shared.state.lock().unwrap().queue.len()
+    }
+
     fn decode(mut bytes: &[u8]) -> Vec<serde_json::Value> {
         let mut packets = Vec::new();
         while !bytes.is_empty() {
@@ -227,7 +248,8 @@ mod tests {
                 outbound.send(input(x as u64, x % 2 == 0)).unwrap();
             }
             assert_eq!(outbound.send(edit(999)), Err(SendError::Full));
-            assert_eq!(outbound.snapshot().queued, EDIT_CAPACITY + 1);
+            assert_eq!(waiting(&outbound), EDIT_CAPACITY + 1);
+            #[cfg(diagnostics)]
             assert_eq!(
                 outbound.snapshot().coalesced_inputs,
                 EDIT_CAPACITY as u64 - 1
@@ -282,7 +304,7 @@ mod tests {
                 })
                 .unwrap();
         }
-        assert_eq!(outbound.snapshot().queued, 1);
+        assert_eq!(waiting(&outbound), 1);
         release_tx.send(()).unwrap();
         drop(outbound);
         let packets = decode(&worker.join().unwrap().unwrap().bytes);

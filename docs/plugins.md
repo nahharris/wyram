@@ -14,7 +14,7 @@ Wyram plugins declare content through the public `wyram_plugin_api`. The compile
   wyram_plugin: Forest,
   deps: [
     {:wyram_plugin_api, path: "../../apps/wyram_plugin_api"},
-    {:wyram, path: "../wyram"}
+    {:wyram, path: "../wyram", env: Mix.env()}
   ]
 ]
 ```
@@ -806,6 +806,13 @@ Mix names the entry module with `wyram_plugin: MyPlugin`. The build compiler der
 A `.wyrplug` is a ZIP containing generated `manifest.json`, `catalog.term`, and exactly the manifest-listed owned `ebin/Elixir.*.beam` files. The manifest records the plugin ID, release version, dependencies, entry, owned module names, catalog SHA256, OTP major, and Elixir minor. The catalog contains descriptors, declaration identity summaries, BEAM hashes, and required dependency fingerprints. Before hashing and packaging, the compiler normalizes only the serialization order of Elixir checker metadata; executable and literal chunks remain unchanged. Runtime verifies the exact packaged BEAM bytes. The file stores each list of structure parts once, however many biomes, worlds and copies of the interface hold it, and readers put the lists back before they check anything (`Wyram.Plugin.SharedParts`). The limit of 16 MiB holds for the file. The full authoring IR is stored as an opaque compiler payload: dependency builds decode it after validating the interface, while runtime consumes only the summaries and lowered data. Fingerprints bind both the compiler payload and the compiled block/content/game output. Rebuilding a dependency's plugin-owned implementation invalidates downstream catalogs, including changes to provider lowering or helper code. Changes to the shared core compiler or built-in providers require rebuilding all packages; dependency fingerprints do not provide cross-version compatibility for those semantics.
 
 The loader checks archive budgets and paths, runtime compatibility, ownership, BEAM identity/hashes, dependency order/fingerprints, descriptor support, and game configuration before it loads any plugin code. The settings of a plugin's own abilities are checked right after that, because only their modules know the rules. A package that fails there is unloaded again. Plugin BEAM code is trusted and runs with the engine's OS permissions. Install only plugins you trust.
+
+The default development pack writes `dist\<name>.wyrplug`. Use `-Profile prod`
+for a fresh production build and archive under `dist\prod`. Put development
+contributions in sources excluded by the production project's `elixirc_paths`.
+Declare path dependencies on other plugins with `env: Mix.env()` so that each
+addon records the interface fingerprint of the matching build. Rebuild both
+sides after changing a dependency or the shared compiler.
 
 Run `scripts/pack-plugin.ps1` through `mise exec` to compile and package the provided projects. For your own, put it in `plugins/<name>` and add the name to the list at the top of the script. Install the `.wyrplug` in `%LOCALAPPDATA%\Wyram\plugins` or `WYRAM_DATA_DIR\plugins`, then restart. Rebuild all pre-alpha packages after this API replacement. Use `wyram_plugin: Entry` in Mix, `catalog Module` in the entrypoint, and a single `kind:` option in each catalog. Remove repeated `plugin:` options. Procedural game configurations replace the old `terrain:` palette with `palette:` and supply either that palette or `worldgen:`. Previous authoring syntax and compiled packages are incompatible; there are no compatibility adapters or schema-version migrations.
 

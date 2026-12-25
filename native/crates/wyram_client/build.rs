@@ -12,6 +12,14 @@ fn main() {
         .and_then(|name| name.to_str())
         .expect("Cargo output contains profile directory");
     println!("cargo:rustc-env=WYRAM_NATIVE_PROFILE={profile}");
+    // `cfg(diagnostics)` keeps the developer tools of the client. Only these profiles have them, so a
+    // release or a new profile goes without. Cargo's own PROFILE calls the perf profile a release too.
+    println!("cargo:rustc-check-cfg=cfg(diagnostics)");
+    // The proofs compile some of these files as well.
+    println!("cargo:rustc-check-cfg=cfg(kani)");
+    if matches!(profile, "debug" | "perf") {
+        println!("cargo:rustc-cfg=diagnostics");
+    }
     println!(
         "cargo:rustc-env=WYRAM_OPT_LEVEL={}",
         std::env::var("OPT_LEVEL").expect("Cargo supplies OPT_LEVEL")

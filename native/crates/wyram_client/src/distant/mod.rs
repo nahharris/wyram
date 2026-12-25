@@ -22,9 +22,12 @@ use wyram_core::worldgen::TileColumns;
 
 use crate::frustum::Frustum;
 use crate::light::Reach;
+#[cfg(diagnostics)]
 use crate::telemetry::FrameSample;
 use crate::world::Descriptors;
-use coverage::{Coverage, Unfinished, View};
+use coverage::Coverage;
+#[cfg(diagnostics)]
+use coverage::{Unfinished, View};
 pub use draw::Shared;
 use mesh::TileMesh;
 pub use mesh::TileVertex;
@@ -156,6 +159,8 @@ pub struct Distant {
     horizon: f32,
     frontier: Frontier,
     last_frame: Instant,
+    #[cfg(diagnostics)]
+    prepare_ms: f64,
 }
 
 /// The nearest missing terrain, measured again after something changed.
@@ -202,6 +207,8 @@ impl Distant {
             horizon: 0.0,
             frontier: Frontier::default(),
             last_frame: Instant::now(),
+            #[cfg(diagnostics)]
+            prepare_ms: 0.0,
         })
     }
 
@@ -247,7 +254,6 @@ impl Distant {
         queue: &wgpu::Queue,
         shared: &Shared,
         (matrix, eye): (Mat4, Vec3),
-        stats: &mut FrameSample,
     ) -> (bool, Vec<[i32; 3]>) {
         let start = Instant::now();
         self.heights
@@ -282,9 +288,10 @@ impl Distant {
         let changed = self
             .renderer
             .prepare(queue, shared, &mut self.coverage, matrix, eye, fog);
-        stats.distant_tiles = self.renderer.len();
-        stats.distant_bytes = self.renderer.bytes;
-        stats.distant_cpu_ms = start.elapsed().as_secs_f64() * 1000.0;
+        #[cfg(diagnostics)]
+        {
+            self.prepare_ms = start.elapsed().as_secs_f64() * 1000.0;
+        }
         (changed, released.chunks)
     }
 
@@ -301,6 +308,7 @@ impl Distant {
 
     /// What is still missing around the player's chunk. `awaits` tells whether a loaded chunk
     /// can't be drawn before the one above. Only frame captures ask for this.
+    #[cfg(diagnostics)]
     pub fn unfinished(
         &mut self,
         center: [i32; 3],
@@ -316,18 +324,27 @@ impl Distant {
         self.coverage.unfinished(view, awaits)
     }
 
+    /// What the last preparation did.
+    #[cfg(diagnostics)]
+    pub fn report_prepared(&self, sample: &mut FrameSample) {
+        sample.distant_tiles = self.renderer.len();
+        sample.distant_bytes = self.renderer.bytes;
+        sample.distant_cpu_ms = self.prepare_ms;
+    }
+
+    /// What the last picture drew.
+    #[cfg(diagnostics)]
+    pub fn report_drawn(&self, sample: &mut FrameSample) {
+        [sample.distant_draws, sample.distant_quads] = self.renderer.drawn.get();
+    }
+
     pub fn cast(&self, pass: &mut wgpu::RenderPass<'_>, reach: &Reach) {
         self.renderer.cast(pass, reach, &self.coverage);
     }
 
     /// Draws what is in sight of the eye.
-    pub fn draw(
-        &self,
-        pass: &mut wgpu::RenderPass<'_>,
-        sight: (&Frustum, Vec3),
-        stats: &mut FrameSample,
-    ) {
-        self.renderer.draw(pass, sight, &self.coverage, stats);
+    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, sight: (&Frustum, Vec3)) {
+        self.renderer.draw(pass, sight, &self.coverage);
     }
 
     /// Fog follows the nearest missing terrain and never covers loaded chunks.

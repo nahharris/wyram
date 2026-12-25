@@ -291,9 +291,8 @@ fn a_roof_throws_a_shadow_and_water_colors_the_light() {
     });
     let mut encoder = device.create_command_encoder(&Default::default());
     light.cast(
-        &mut encoder,
+        crate::Recorder::new(&mut encoder),
         &painter.group,
-        None,
         |pass, reach| {
             let slabs = [
                 &floor, &roof, &branch, &island, &rock, &lake, &sea, &sound, &beyond,
