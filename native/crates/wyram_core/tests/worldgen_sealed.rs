@@ -543,3 +543,30 @@ fn sealed_caverns_that_do_not_fit_are_refused() {
     // Only islands have brooks.
     assert!(refused(|s| s.features = vec![worlds::feature(5, 14, 0)]));
 }
+
+/// In the smallest caverns the floor can rise above the place where the veins meet. About one
+/// in 4,000 is like the first room here.
+#[test]
+fn a_trail_ends_in_an_open_place_even_in_the_smallest_caverns() {
+    let settings = worlds::with_rooms(sealed_caverns(), |rooms| {
+        rooms.density = 1.0;
+        rooms.radius = [8, 8];
+        rooms.height = [6, 6];
+        rooms.entrances = 0.0;
+    });
+    let g = Generator::new(55_434, settings).unwrap();
+    let mut blocks = Blocks::new(&g);
+    let mut rooms = g.rooms([-1500, 1500], [-500, 2500]);
+    rooms.retain(|room| room.sealed);
+    assert!(rooms.iter().any(|room| room.place == [-1052, -301, 2017]));
+    let mut led = 0;
+    for room in rooms {
+        let [x, y, z] = room.place;
+        // The veins meet at 0.45 of its height.
+        let end = blocks.at([x, y + 2, z]);
+        assert!(end != TRAIL, "a trail ends in rock: {room:?}");
+        let above = |i: i32| [x + i % 16 - 8, y + 8, z + i / 16 - 8];
+        led += usize::from((0..256).any(|i| blocks.at(above(i)) == TRAIL));
+    }
+    assert!(led > 20, "only {led} caverns have a trail");
+}
