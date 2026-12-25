@@ -34,14 +34,10 @@ PY
     cargo install wasm-bindgen-cli --version "=$version" --locked --bin wasm-bindgen --root "$tools"
   fi
 
-  if [[ $name == client && -f web/client/build.sh ]]; then
-    bash web/client/build.sh
-  else
-    cargo build --manifest-path "$dir/Cargo.toml" --locked --release \
-      --target "$target" --target-dir "$dir/target"
-    wasm-bindgen "$dir/target/$target/release/$crate.wasm" \
-      --target web --out-dir "web/dist/$name" --out-name "$name"
-  fi
+  cargo build --manifest-path "$dir/Cargo.toml" --locked --release \
+    --target "$target" --target-dir "$dir/target"
+  wasm-bindgen "$dir/target/$target/release/$crate.wasm" \
+    --target web --out-dir "web/dist/$name" --out-name "$name"
 )
 
 # An overlay would carry workers and other files removed since the last build.

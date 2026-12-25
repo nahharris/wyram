@@ -6,10 +6,12 @@ defmodule Wyram.Web.SessionStore do
   """
   use GenServer
 
+  @spec start_link(term()) :: GenServer.on_start()
   def start_link(options), do: GenServer.start_link(__MODULE__, options, name: __MODULE__)
 
   # Distant tiles probe many unloaded regions, most of them untouched.
   # A miss needs neither a round trip to the owner nor a new entry.
+  @spec get(term()) :: term() | nil
   def get(key) do
     case :ets.lookup(__MODULE__, key) do
       [] -> nil
@@ -17,6 +19,8 @@ defmodule Wyram.Web.SessionStore do
     end
   end
 
+  @doc "Stores a value, or forgets the key for `nil`."
+  @spec put(term(), term()) :: :ok
   def put(key, value), do: GenServer.call(__MODULE__, {:put, key, value})
 
   @impl true

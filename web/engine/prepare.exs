@@ -105,27 +105,41 @@ defmodule BrowserSources do
     # Forward exactly the positional arguments declared by each voxel NIF. Retain the
     # Elixir sweep_bodies wrapper, including the engine's conversion to surface contacts.
     {:defmodule, _, [_, [do: {:__block__, _, forms}]]} = Code.string_to_quoted!(text)
+    windows_only = [:raise_timer_resolution, :prefer_process, :watch_process, :process_status]
 
-    functions =
-      for {:def, _, [{name, _, args}, body]} = form <- forms,
-          name not in [:raise_timer_resolution, :prefer_process, :watch_process, :process_status] do
-        case body do
-          [do: {{:., _, [:erlang, :nif_error]}, _, [:nif_not_loaded]}] ->
-            args = Macro.generate_arguments(length(args), nil)
+    # A function keeps the documentation and typespec declared just before it.
+    {functions, []} =
+      Enum.flat_map_reduce(forms, [], fn
+        {:@, _, [{kind, _, _}]} = attribute, described when kind in [:doc, :spec] ->
+          {[], described ++ [generator_handle(attribute)]}
 
-            quote do
-              def unquote(name)(unquote_splicing(args)),
-                do: Wyram.Web.Core.invoke(unquote(Atom.to_string(name)), unquote(args))
+        {:def, _, [{name, _, args}, body]} = form, described ->
+          function =
+            case body do
+              [do: {{:., _, [:erlang, :nif_error]}, _, [:nif_not_loaded]}] ->
+                args = Macro.generate_arguments(length(args || []), nil)
+
+                quote do
+                  def unquote(name)(unquote_splicing(args)),
+                    do: Wyram.Web.Core.invoke(unquote(Atom.to_string(name)), unquote(args))
+                end
+
+              _ ->
+                form
             end
 
-          _ ->
-            form
-        end
-      end
+          {if(name in windows_only, do: [], else: described ++ [function]), []}
+
+        _other, _described ->
+          {[], []}
+      end)
 
     quote do
       defmodule Wyram.Engine.Native do
+        @moduledoc "Packed voxel operations in this page's Wasm instance."
         alias Wyram.Engine.Surfaces
+
+        @spec raise_timer_resolution() :: nil
         def raise_timer_resolution, do: nil
         unquote_splicing(functions)
       end
@@ -134,6 +148,15 @@ defmodule BrowserSources do
   end
 
   defp adapt(_, text), do: text
+
+  # The desktop generator is a NIF resource. The browser's is the number its Wasm
+  # instance gave it, counted from one.
+  defp generator_handle(spec) do
+    Macro.prewalk(spec, fn
+      {:reference, meta, []} -> {:pos_integer, meta, []}
+      other -> other
+    end)
+  end
 end
 
 BrowserSources.prepare()

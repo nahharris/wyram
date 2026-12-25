@@ -1,7 +1,7 @@
 defmodule Wyram.Engine.WorldSave do
   @moduledoc """
   A new world from the bundled catalog. The page VM owns its lifetime.
-  There is no saved block table, world selection UI or resumable metadata.
+  There is no saved block table, world selection, seed entry or resumable metadata.
   """
   alias Wyram.Engine.WorldGenerator
   alias Wyram.Web.SessionStore
@@ -23,30 +23,18 @@ defmodule Wyram.Engine.WorldSave do
     }
   end
 
-  def select(root, "default", build) do
-    with {:ok, registry} <- build.(%{}) do
-      {:ok, registry,
-       %{name: "default", directory: root <> "/default", metadata: nil, refused: []}}
-    end
-  end
-
-  def select(_root, name, _build), do: {:error, {:invalid_world_name, name}}
-
-  def default_seed("default", seed), do: seed
-
-  def parse_seed(text) do
-    case Integer.parse(text) do
-      {seed, ""} when seed in 0..18_446_744_073_709_551_615 -> {:ok, seed}
-      _ -> {:error, {:invalid_seed, text}}
-    end
-  end
-
+  @doc "No other world can have been refused before this one."
+  @spec notices(map()) :: [String.t()]
   def notices(_world), do: []
 
   # World already owns the metadata, including the large generator settings.
   # Acknowledge preparation without copying them into another process.
+  @spec write(String.t(), metadata()) :: :ok
   def write(_directory, _metadata), do: :ok
 
+  @spec write_time(String.t(), number()) :: :ok
   def write_time(directory, time), do: SessionStore.put({:time, directory}, time)
+
+  @spec read_time(String.t()) :: number() | nil
   def read_time(directory), do: SessionStore.get({:time, directory})
 end
