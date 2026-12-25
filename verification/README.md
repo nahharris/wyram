@@ -368,6 +368,12 @@ Starting with the log, the checks follow every span to the tip.
   closed, including the block below the deepest possible tip. Once a landing
   fails there are no more steps. A rise can extend the preceding span and a
   drop can extend the new one. Even a clipped tip must end below the top.
+- A tree on an island asks about the island of each column instead of the land.
+  `a_root_on_an_island_stays_above_its_underside_and_out_of_its_brooks` runs the real
+  `Plot::landing`. The island must reach five blocks below its top, and the top must
+  lie above the water of that island. A tip ends at most four blocks below the top,
+  so a block of the island stays below every root. Every bed lies below the water,
+  which the island harnesses show, so no root lies in one.
 - For a branch, every hash can give any result. The check chooses any branch
   of a full-size plan, from height 10 to 64 and radius 4 to 16. The last
   block and the block above it must be inside that branch's own tuft.
@@ -375,7 +381,8 @@ Starting with the log, the checks follow every span to the tip.
   may answer anything. The real growth rules still have to stay inside
   the tree's box and keep every other feature out of solid ground. A tree
   that could reach a rock chunk rules out the shortcut, even if the only
-  change would be one buried tip.
+  change would be one buried tip. The tree may stand on land or on an island. Whatever
+  a root answers, it changes only the ground of its own realm in that column.
 
 These checks rely on the terrain queries to report the actual surface and
 openings. They do not prove that every instance is found, that different
@@ -495,6 +502,14 @@ and its walls stand up to 48 blocks from its structure. Nothing keeps it out of 
 passages or ramps of a second group, so a hall may join two groups. `Groups.rockBetween`
 is about rooms, passages, ramps and chasms only.
 
+Each population of structures [remembers what it found](kani/structures.rs) in 256 cells.
+`a_remembered_cell_equals_a_fresh_search` runs the real `Memory::recall` with any two
+cells and any earlier questions about both. A question about the other cell may fall into
+the search, as one from another thread could. The answer is the right one. Afterwards each
+slot holds nothing or the right answer for the cell that it names, so the next question
+starts from the same place. This gives an induction over any number of questions and cells.
+Review that a search depends on nothing but the cell and the generator, which never changes.
+
 [Halls](lean/Halls.lean) has the numbers that the solver behind Kani finds too hard.
 `within` shows that a part lies within the reach of its structure along each axis at any
 size. `walls` shows that the walls of a hall around one end lie within those of a hall
@@ -538,7 +553,8 @@ for whatever these give:
   layers, a place, and a meadow that leaves its hills room below the top of the layer.
 - `an_island_keeps_to_its_layer_and_rises_above_its_water` takes any such island and
   any column. The ground that `Isle::column` gives lies in the layer. Outside the
-  water of the brooks it is higher than the water of each of them.
+  water of the brooks it is higher than their water, and in every bed it is lower. All
+  brooks of an island have the same level.
 - `a_fall_ends_in_mist_within_its_height` runs `Water::new`: water and mist together
   are no longer than the feature is high.
 - `water_never_stands_above_the_level_of_its_brook` runs `Water::block` for any brook
