@@ -3,7 +3,7 @@
 // The air in a direction, without anything in it. Far land fades into this.
 fn air(dir: vec3<f32>) -> vec3<f32> {
   let height = max(dir.y, 0.0);
-  let color = mix(light.horizon.rgb, light.zenith.rgb, 1.0 - pow(1.0 - height, 3.5));
+  let color = mix(light.horizon.rgb, light.zenith.rgb, 1.0 - pow(1.0 - saturate(height), 3.5));
   let toward = max(dot(dir, light.body.xyz), 0.0);
   return color + light.sun.rgb * (0.12 * pow(toward, 6.0) + 0.20 * pow(toward, 60.0));
 }
@@ -88,7 +88,7 @@ fn mirrored(world: vec3<f32>, color: vec4<f32>, motion: f32, sun: f32, open: f32
     (noise2(square * 1.6 - vec2<f32>(0.4, -0.3) * time) - 0.5) * rough,
   ));
   let bounce = reflect(dir, normal);
-  let mirror = 0.03 + 0.97 * pow(1.0 - max(dot(-dir, normal), 0.0), 5.0);
+  let mirror = 0.03 + 0.97 * pow(1.0 - saturate(dot(-dir, normal)), 5.0);
   let glint = pow(max(dot(bounce, light.body.xyz), 0.0), 220.0) * 6.0;
   let inside = color.rgb * (light.sun.rgb * sun * 0.35 + light.sky.rgb * open * 0.5 + dark);
   let shown = mix(inside, air(vec3<f32>(bounce.x, abs(bounce.y), bounce.z)) * open, mirror);
