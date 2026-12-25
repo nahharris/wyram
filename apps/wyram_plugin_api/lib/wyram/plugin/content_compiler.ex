@@ -164,7 +164,9 @@ defmodule Wyram.Plugin.ContentCompiler do
       module: name,
       kind: declaration.kind,
       data: data,
-      references: Enum.uniq(references)
+      # The game and an add-on may compile this interface in separate VMs.
+      # Traversal order of a large map must not affect its fingerprint.
+      references: references |> Enum.uniq() |> Enum.sort_by(&{&1.kind, &1.id})
     }
 
     unless Content.valid_record?(record),

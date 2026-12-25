@@ -338,6 +338,23 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     assert hd(game.characters).abilities == [%Wyram.Ability.Walk{}]
   end
 
+  test "block references in dependency interfaces have a stable order across compilations" do
+    # The game and an add-on build their copies of a dependency in separate VMs.
+    # Field traversal order must not decide the order of a biome's block references.
+    for {surface, ground} <- [{"Moss", "Amber"}, {"Amber", "Moss"}] do
+      artifact =
+        content_source()
+        |> String.replace("defblock Moss,", "defblock Amber\n    defblock Moss,")
+        |> String.replace("surface: Forest.Blocks.Moss", "surface: Forest.Blocks.#{surface}")
+        |> String.replace("soil: Forest.Blocks.Moss", "soil: Forest.Blocks.#{ground}")
+        |> String.replace("rock: Forest.Blocks.Moss", "rock: Forest.Blocks.#{ground}")
+        |> compile_plugin!()
+
+      biome = Enum.find(artifact.catalog.content, &(&1.kind == :biome))
+      assert Enum.map(biome.references, & &1.id) == ["forest:amber", "forest:moss"]
+    end
+  end
+
   test "content references reject missing declarations and wrong reference kinds" do
     for {replacement, expected} <- [
           {"Forest.Models.Missing", :unresolved_content_reference},
