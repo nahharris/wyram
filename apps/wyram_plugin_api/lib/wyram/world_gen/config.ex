@@ -80,11 +80,8 @@ defmodule Wyram.WorldGen.Config do
       not valid_vertical?(value) ->
         "min_y:, height: and sea_level: do not describe a world"
 
-      problem = Realms.problem(value.realms) ->
-        "realms: #{problem}"
-
-      problem = Clouds.problem(value.clouds) ->
-        "clouds: #{problem}"
+      problem = heights_problem(value) ->
+        problem
 
       not valid_pipeline?(value) ->
         "relief:, blend:, borders:, terrain:, fields:, carvers:, caverns: or islands: is out of bounds"
@@ -92,6 +89,13 @@ defmodule Wyram.WorldGen.Config do
       true ->
         biomes_problem(value.biomes) || realms_problem(value)
     end
+  end
+
+  defp heights_problem(value) do
+    Enum.find_value([realms: Realms, clouds: Clouds], fn {key, module} ->
+      problem = value |> Map.fetch!(key) |> module.problem()
+      problem && "#{key}: #{problem}"
+    end)
   end
 
   defp valid_vertical?(value) do

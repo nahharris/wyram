@@ -58,9 +58,9 @@ fn a_line_of_sight_meets_the_nearest_layer_first() {
             // How far up or down the eye has to look to where it enters a layer.
             let above = |i: usize| (slabs[i].base - eye).max(0.0);
             let below = |i: usize| (eye - slabs[i].top).max(0.0);
-            for i in 0..LAYERS {
-                assert_eq!(i >= up, slabs[i].top >= eye, "{eye}");
-                assert_eq!(i < down, slabs[i].base < eye, "{eye}");
+            for (i, slab) in slabs.iter().enumerate() {
+                assert_eq!(i >= up, slab.top >= eye, "{eye}");
+                assert_eq!(i < down, slab.base < eye, "{eye}");
             }
             assert!((up + 1..LAYERS).all(|i| above(i - 1) < above(i)));
             assert!((1..down).all(|i| below(i) < below(i - 1)));
