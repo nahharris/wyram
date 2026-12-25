@@ -145,6 +145,23 @@ and the conditional write of the region act like these steps is a review
 obligation. The rule uses plain recursion and `Map.get/2`, so the translation
 holds no code of `Enum` or `Access`.
 
+[Submerged](lean/Submerged.lean) is about blocks that stand in a liquid. It covers
+the translated `Submerged.put/3`, `LiquidFlow.may_write?/3` and `next/4`.
+`Registry` names what the proofs assume about the table of liquids. Air is no
+liquid. A state at level 0 is of one kind with its source, and only the source says
+which blocks can stand in it. Nothing is assumed about the states that flow, so
+every level and the falling state are covered. `Submerged.tablesExist` shows that
+such a table exists. `submerged_test.exs` checks that the registry builds one.
+
+- Edits: `givesBack` puts a thin block into a source and takes it out again.
+  `twice` takes out what any place holds, two times. `wholePlace` covers places
+  without still liquid. `noSpring` says where still liquid can come from.
+- Flow: `mayWrite` says when the region lets a step write, and `flowTakesNone`
+  that no such step takes or makes a source or a block in one. `givesTheSame`
+  compares two worlds, one with thin blocks taken out of their sources. The rule
+  gives the same in both.
+- Both: `noSpringEver` takes any edits and any steps of the flow in any order.
+
 Extend the translation roots. [The runner](verify.sh) compiles the generated
 modules and every file in [lean](lean/) in the order of their imports. Register
 the new theorem in the audit. Keep OTP and Elixir aligned with the game when updating the pinned
@@ -278,6 +295,17 @@ around a centered core. Arbitrary division and rounding of grazing lines
 remain outside that proof. Regression tests include a nonzero crossing
 rounded to zero. [Anchor](lean/Anchor.lean) checks the translated hook
 decision when the cell stays but an arm retracts.
+
+#### Submerged blocks
+
+[The mesher checks](kani/src/submerged.rs) run `filling`, `visible` and `hidden`
+of the client's own `chunk_mesh.rs`. Their catalog holds a liquid, a thin block,
+that block in the liquid and one more block that may be anything. Only the colors
+and the vertex type are stand-ins. A face towards the submerged place, and a face
+of the liquid in it, must be the same as with the source alone. That `layers`
+draws a block and its liquid with these functions, that faces are merged well and
+that chunk borders fit is tested with 40 random mixes in
+[the mesh tests](../native/crates/wyram_client/src/mesh_tests.rs).
 
 #### Coverage and scheduling
 
