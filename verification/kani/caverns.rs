@@ -55,10 +55,6 @@ fn any_column(g: &Generator) -> Column {
     }
 }
 
-fn any_opening(_: &Part, _: &Generator, _: [i32; 2], _: &Column) -> Option<[i32; 2]> {
-    kani::any()
-}
-
 fn some_part() -> Part {
     Part {
         kind: Kind::Room {
@@ -73,33 +69,95 @@ fn some_part() -> Part {
     }
 }
 
-/// Whatever the parts ask for, no opening touches the lowest layer or reaches above the
+/// Carvers may open anything that `Generator::carver` lets them.
+fn any_carver_opens(_: &Generator, _: &Carver, _: [i32; 3], _: i32) -> bool {
+    kani::any()
+}
+
+/// `openings_hold_only_what_is_kept` shows that a column gets nothing but such openings.
+/// So whatever a part asks for, no opening touches the lowest layer or reaches above the
 /// ground, and ground less than three blocks above the sea keeps eight blocks as a lid.
 #[kani::proof]
 #[kani::unwind(8)]
-#[kani::stub(Part::opening, any_opening)]
-fn openings_keep_the_lowest_layer_and_the_lid_near_the_sea() {
+#[kani::stub(Generator::opens, any_carver_opens)]
+fn what_is_kept_spares_the_lowest_layer_and_the_lid_near_the_sea() {
     let g = world();
     let mut column = any_column(&g);
-    let parts = [some_part(), some_part(), some_part()];
-    let at: [i32; 2] = kani::any();
-    column.openings = openings(&g, &parts, at, &column);
     let (height, low_ground) = (column.height, column.height < g.settings.sea_level + 3);
-    kani::cover!(column.openings.len() == 3, "all parts open something");
-    kani::cover!(low_ground && column.openings.len() == 1, "low ground");
-    for [low, high] in &column.openings {
-        kani::cover!(!low_ground && *high == height, "open to the sky");
-        assert!(*low > g.settings.min_y, "the lowest layer is open");
+    if let Some([low, high]) = kept(&g, kani::any(), &column) {
+        kani::cover!(low_ground, "low ground");
+        kani::cover!(!low_ground && high == height, "open to the sky");
+        assert!(low > g.settings.min_y, "the lowest layer is open");
         assert!(low <= high, "an empty opening");
-        assert!(*high <= height, "an opening above the ground");
-        assert!(
-            !low_ground || *high <= height - 8,
-            "low ground lost its lid"
-        );
+        assert!(high <= height, "an opening above the ground");
+        assert!(!low_ground || high <= height - 8, "low ground lost its lid");
+        column.openings = vec![[low, high]];
+        let lowest = [kani::any(), g.settings.min_y, kani::any()];
+        assert!(!g.opened(lowest, height, &column), "a hole in the world");
     }
-    let lowest = [at[0], g.settings.min_y, at[1]];
-    assert!(!g.opened(lowest, height, &column), "a hole in the world");
     std::mem::forget((g, column));
+}
+
+/// What three parts answer, found by the number that `marked_part` gave them.
+struct Answers {
+    /// Whether a part asks for an opening, and what is kept of it.
+    asks: Cell<[bool; 3]>,
+    kept: Cell<[Option<[i32; 2]>; 3]>,
+    sealed: Cell<[Option<[i32; 2]>; 3]>,
+}
+unsafe impl Sync for Answers {}
+static ANSWERS: Answers = Answers {
+    asks: Cell::new([false; 3]),
+    kept: Cell::new([None; 3]),
+    sealed: Cell::new([None; 3]),
+};
+
+fn marked_part(number: i32) -> Part {
+    Part {
+        low: [number, 0, 0],
+        ..some_part()
+    }
+}
+
+/// The number of the part in place of heights, so that `known_kept` knows whose they are.
+fn numbered_opening(part: &Part, _: &Generator, _: [i32; 2], _: &Column) -> Option<[i32; 2]> {
+    let number = part.low[0];
+    ANSWERS.asks.get()[number as usize].then_some([number; 2])
+}
+
+/// Anything at all, which is more than the real one keeps.
+fn known_kept(_: &Generator, [number, _]: [i32; 2], _: &Column) -> Option<[i32; 2]> {
+    ANSWERS.kept.get()[number as usize]
+}
+
+fn known_sealed(part: &Part, _: [i32; 2]) -> Option<[i32; 2]> {
+    ANSWERS.sealed.get()[part.low[0] as usize]
+}
+
+/// Each opening of a column is what `kept` has left of what one of the parts asks for, also
+/// where sealed caverns lie. The parts, what is kept and what is sealed are arbitrary.
+#[kani::proof]
+#[kani::unwind(9)]
+#[kani::stub(Part::opening, numbered_opening)]
+#[kani::stub(Part::sealed, known_sealed)]
+#[kani::stub(kept, known_kept)]
+fn openings_hold_only_what_is_kept() {
+    let g = world();
+    let mut column = any_column(&g);
+    column.sealed = vec![kani::any(), kani::any()];
+    ANSWERS.asks.set(kani::any());
+    ANSWERS.kept.set(kani::any());
+    ANSWERS.sealed.set(kani::any());
+    let parts = [marked_part(0), marked_part(1), marked_part(2)];
+    let found = openings(&g, &parts, [0; 2], &column);
+    kani::cover!(found.len() == 3, "all parts open something");
+    let i: usize = kani::any();
+    if i < found.len() {
+        let (asks, kept) = (ANSWERS.asks.get(), ANSWERS.kept.get());
+        let left = |part: usize| asks[part] && kept[part] == Some(found[i]);
+        assert!(left(0) || left(1) || left(2), "an opening that is not kept");
+    }
+    std::mem::forget((g, column, found));
 }
 
 struct Ghost {
@@ -463,6 +521,12 @@ fn any_angle(_: Winding, _: [f64; 2]) -> f64 {
     real(0.0, 7.0)
 }
 
+/// Only sealed rooms ask for it. Nothing here is about them, but the solver would still
+/// compute the ground in four columns.
+fn any_buried(_: &Generator, _: [i32; 2], _: i32) -> bool {
+    kani::any()
+}
+
 /// A way from the ground, and a place at any distance from it. Its floor may lie at any
 /// height, so nothing is lost if it does not rise.
 fn any_way_down() -> (Part, f64) {
@@ -497,6 +561,7 @@ fn any_way_down() -> (Part, f64) {
 #[kani::stub(flat_noise, any_flat_noise)]
 #[kani::stub(apart, known_distance)]
 #[kani::stub(Winding::angle, any_angle)]
+#[kani::stub(is_buried, any_buried)]
 fn a_wide_way_down_is_open_to_the_sky() {
     let g = world();
     let column = any_column(&g);
@@ -519,6 +584,7 @@ fn a_wide_way_down_is_open_to_the_sky() {
 #[kani::stub(flat_noise, any_flat_noise)]
 #[kani::stub(apart, known_distance)]
 #[kani::stub(Winding::angle, any_angle)]
+#[kani::stub(is_buried, any_buried)]
 fn a_chasm_is_shallow_far_from_its_ramp() {
     let g = world();
     let column = any_column(&g);
