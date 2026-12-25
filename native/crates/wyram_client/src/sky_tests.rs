@@ -6,22 +6,24 @@ fn message(hour: f32) -> Message {
         hours_per_second: 1.0 / 60.0,
         weather: "changing".to_owned(),
         now: Weather {
-            clouds: 0.3,
+            scattered: 0.3,
             ..Weather::default()
         },
         air: Air::default(),
+        cloud_heights: Heights::default(),
     }
 }
 
 fn at(hour: f32) -> Mood {
-    under(hour, 0.3)
+    in_weather(hour, message(hour).now).mood(0.0)
 }
 
-fn under(hour: f32, clouds: f32) -> Mood {
+/// Below some rain clouds.
+fn under(hour: f32, rain_clouds: f32) -> Mood {
     in_weather(
         hour,
         Weather {
-            clouds,
+            rain_clouds,
             ..Weather::default()
         },
     )
@@ -38,7 +40,9 @@ fn in_weather(hour: f32, now: Weather) -> Sky {
 }
 
 const STORM: Weather = Weather {
-    clouds: 1.0,
+    rain_clouds: 1.0,
+    scattered: 0.4,
+    veils: 0.6,
     rain: 1.0,
     storm: 1.0,
     fog: 0.0,
@@ -93,13 +97,13 @@ fn weather_eases_in() {
         now: STORM,
         ..message(12.0)
     });
-    assert!((sky.mood(0.0).clouds - 0.3).abs() < 1e-6);
+    assert_eq!(sky.mood(0.0).clouds, [0.0, 0.3, 0.0]);
     sky.advance(0.1);
-    let soon = sky.mood(0.0).clouds;
-    assert!(soon > 0.3 && soon < 0.5, "{soon}");
+    let soon = sky.mood(0.0).clouds[0];
+    assert!(soon > 0.05 && soon < 0.3, "{soon}");
     assert!((0.05..0.3).contains(&sky.mood(0.0).rain));
     sky.advance(10.0);
-    assert!(sky.mood(0.0).clouds > 0.99 && sky.mood(0.0).rain > 0.99);
+    assert!(sky.mood(0.0).clouds[0] > 0.99 && sky.mood(0.0).rain > 0.99);
 }
 
 #[test]
@@ -126,10 +130,10 @@ fn the_day_is_bright_and_the_night_dark() {
 fn fog_and_rain_thicken_the_air() {
     let fog = |hour, fog, rain| {
         let now = Weather {
-            clouds: 0.5,
+            scattered: 0.5,
             rain,
-            storm: 0.0,
             fog,
+            ..Weather::default()
         };
         in_weather(hour, now).mood(0.0).fog
     };
@@ -170,13 +174,15 @@ fn the_air_of_a_place_eases_in_and_colors_the_distance() {
 
 #[test]
 fn a_message_may_say_nothing_about_the_air() {
-    let text = r#"{"hour":8,"hours_per_second":0.1,"weather":"clear","clouds":0.1,
+    let text = r#"{"hour":8,"hours_per_second":0.1,"weather":"clear","rain_clouds":0,"scattered":0.1,"veils":0.2,
         "rain":0,"storm":0,"fog":0"#;
     let plain: Message = serde_json::from_str(&format!("{text}}}")).unwrap();
     assert_eq!((plain.air.haze, plain.air.tint), (1.0, [1.0; 3]));
-    let air = r#","haze":2.5,"tint":[1,0.5,0]}"#;
+    assert_eq!(plain.cloud_heights, Heights([600.0, 750.0, 950.0]));
+    let air = r#","haze":2.5,"tint":[1,0.5,0],"cloud_heights":[200,300,400]}"#;
     let colored: Message = serde_json::from_str(&format!("{text}{air}")).unwrap();
     assert_eq!((colored.air.haze, colored.air.tint), (2.5, [1.0, 0.5, 0.0]));
+    assert_eq!(colored.cloud_heights, Heights([200.0, 300.0, 400.0]));
 }
 
 #[test]
@@ -266,20 +272,29 @@ fn an_overcast_sky_hides_the_sun_and_the_stars() {
 
 #[test]
 fn the_sky_is_clear_above_the_clouds_of_a_storm() {
-    let storm = in_weather(12.0, STORM);
-    let clear = under(12.0, 0.0);
-    let above = storm.mood(500.0);
-    assert_eq!([above.sun, above.sky], [clear.sun, clear.sky]);
-    assert_eq!([above.horizon, above.zenith], [clear.horizon, clear.zenith]);
-    // One still sees the clouds and the lightning from there, and rain that falls out of them.
-    let below = storm.mood(300.0);
-    assert_eq!([above.clouds, above.rain], [below.clouds, below.rain]);
-    assert!(brightness(below.sun) < brightness(clear.sun) * 0.5);
-    // Nothing jumps on the way through.
-    let mut last = brightness(below.sun);
-    for height in 300..500 {
-        let sun = brightness(storm.mood(height as f32).sun);
-        assert!((0.0..0.1).contains(&(sun - last)), "{height}");
-        last = sun;
+    // Wherever a plugin puts them.
+    for heights in [[600.0, 750.0, 950.0], [200.0, 264.0, 400.0]] {
+        let mut storm = in_weather(12.0, STORM);
+        storm.goal.as_mut().unwrap().cloud_heights = Heights(heights);
+        let clear = under(12.0, 0.0);
+        let slabs = Heights(heights).slabs();
+        let top = slabs[0].top.max(slabs[0].base + 40.0);
+        for height in [top, top + 1.0, heights[2], 3000.0] {
+            let above = storm.mood(height);
+            assert_eq!([above.sun, above.sky], [clear.sun, clear.sky]);
+            assert_eq!([above.horizon, above.zenith], [clear.horizon, clear.zenith]);
+        }
+        // One still sees the clouds from there, and rain that falls out of them.
+        let (below, above) = (storm.mood(heights[0]), storm.mood(top));
+        assert_eq!(above.clouds, below.clouds);
+        assert_eq!(above.rain, below.rain);
+        assert!(brightness(below.sun) < brightness(clear.sun) * 0.5);
+        // Nothing jumps on the way through.
+        let mut last = brightness(below.sun);
+        for step in 0..=((top - heights[0]) as i32 + 100) {
+            let sun = brightness(storm.mood(heights[0] - 50.0 + step as f32).sun);
+            assert!((-0.001..0.1).contains(&(sun - last)), "{step}");
+            last = sun;
+        }
     }
 }

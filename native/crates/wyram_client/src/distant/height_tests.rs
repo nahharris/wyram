@@ -1,11 +1,16 @@
 //! Light, clouds and fog far above the land and far below the eye.
 use super::underground_tests::World;
 use super::*;
-use crate::sky::{self, Weather};
+use crate::{
+    clouds::{self, Heights},
+    sky::{self, Weather},
+};
 
 const LAND: i16 = 0;
 const OVERCAST: Weather = Weather {
-    clouds: 1.0,
+    rain_clouds: 1.0,
+    scattered: 0.0,
+    veils: 0.0,
     rain: 0.0,
     storm: 0.0,
     fog: 0.0,
@@ -30,7 +35,7 @@ fn nothing_above_the_clouds_is_shaded_or_wet() {
     };
     let mood = sky::mood(world.hour, world.weather);
     let open = mood.sun.x * mood.toward.y + mood.sky.x + mood.dark.x;
-    for place in places(500.0) {
+    for place in places(700.0) {
         let found = world.floor(place)[0];
         assert!((found / open - 1.0).abs() < 0.02, "{place}: {found} {open}");
     }
@@ -57,9 +62,63 @@ fn clouds_lie_between_the_eye_and_what_is_behind_them() {
     assert!(hidden(&mut world, 900.0, Vec3::NEG_Y, 899.0) >= 6, "land");
     assert!(hidden(&mut world, 200.0, Vec3::Y, 500.0) >= 6, "a tower");
     // Nothing is hidden before the line of sight has come to them.
-    assert_eq!(hidden(&mut world, 900.0, Vec3::NEG_Y, 400.0), 0);
+    assert_eq!(hidden(&mut world, 900.0, Vec3::NEG_Y, 200.0), 0);
     assert_eq!(hidden(&mut world, 200.0, Vec3::Y, 200.0), 0);
     assert_eq!(hidden(&mut world, 900.0, Vec3::Y, 100.0), 0);
+}
+
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn plugins_choose_the_heights_of_the_clouds() {
+    let mut world = over(LAND);
+    world.hour = 0.0;
+    let mut hidden = |heights: Heights, distance: f32| {
+        world.cloud_heights = heights;
+        let seen = places(900.0).filter(|eye| {
+            world.weather = Weather::default();
+            let clear = world.see(*eye, Vec3::NEG_Y, Some(distance))[0];
+            world.weather = OVERCAST;
+            world.see(*eye, Vec3::NEG_Y, Some(distance))[0] < clear / 2
+        });
+        seen.count()
+    };
+    let low = Heights([200.0, 400.0, 500.0]);
+    assert_eq!(hidden(low, 500.0), 0);
+    assert!(hidden(low, 880.0) >= 6);
+    assert!(hidden(Heights::default(), 500.0) >= 6);
+}
+
+/// Boxes give way to mist around the eye, and nothing shows where one ends and the other begins.
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn from_inside_a_cloud_there_is_only_mist() {
+    // The middle of the thickest cloud, with squares just as thick around it.
+    let picture = clouds::picture();
+    let value = |x: usize, z: usize| {
+        picture[z % clouds::SIDE * clouds::SIDE + x % clouds::SIDE][clouds::RAIN]
+    };
+    let least = |x: usize, z: usize| {
+        let around = (0..=8).flat_map(|dx| (0..=8).map(move |dz| (x + dx, z + dz)));
+        around.map(|(x, z)| value(x, z)).min().unwrap()
+    };
+    let corners = (0..clouds::SIDE).flat_map(|x| (0..clouds::SIDE).map(move |z| (x, z)));
+    let (x, z) = corners.max_by_key(|&(x, z)| least(x, z)).unwrap();
+    assert!(least(x, z) > 230);
+    let middle = |corner: usize| (corner as f32 + 4.5) * clouds::SQUARES[clouds::RAIN];
+    let mut world = over(LAND);
+    world.hour = 12.0;
+    world.weather = OVERCAST;
+    for y in [610.0, 625.0, 640.0] {
+        let eye = Vec3::new(middle(x), y, middle(z));
+        let mut last = None;
+        for step in -10..=10 {
+            let ahead = Vec3::new(1.0, step as f32 * 0.01, 0.3).normalize();
+            let now = world.see(eye, ahead, None)[0];
+            if let Some(last) = last.replace(now) {
+                assert!(now.abs_diff(last) <= 4, "{y} {step}: {last} {now}");
+            }
+        }
+    }
 }
 
 #[test]

@@ -29,7 +29,9 @@ defmodule Wyram.Engine.Sky do
   @doc """
   Hour of the day, how fast it passes, and the weather and the air at a place.
 
-  Weather and air change smoothly between the biomes of a realm and between realms.
+  Weather and air change smoothly between the biomes of a realm and between realms. In the
+  skies, the rain clouds of the land below stay where they are. `cloud_heights` are those of
+  the rain clouds, the scattered ones and the veils.
   """
   def at({x, y, z}, server \\ __MODULE__), do: GenServer.call(server, {:at, {x, y, z}})
 
@@ -88,13 +90,14 @@ defmodule Wyram.Engine.Sky do
 
     sky =
       state
-      |> weather(shares, time)
+      |> weather(shares, place, time)
       |> Map.merge(%{
         hour: hour(time),
         hours_per_second: 1 / @hour,
         weather: state.weather,
         haze: air.haze,
-        tint: [air.red, air.green, air.blue]
+        tint: [air.red, air.green, air.blue],
+        cloud_heights: state.generation.clouds
       })
 
     {:reply, sky, state}
@@ -132,14 +135,27 @@ defmodule Wyram.Engine.Sky do
   defp time(state), do: state.time + (state.now.() - state.started) / 1000
   defp hour(time), do: time / @hour - 24 * floor(time / @day)
 
-  defp weather(%{weather: name}, _, _time) when is_map_key(@chosen, name), do: @chosen[name]
+  defp weather(%{weather: name}, _, _, _time) when is_map_key(@chosen, name),
+    do: Weather.clouded(@chosen[name])
 
-  defp weather(%{generation: generation}, shares, time) do
-    shares
-    |> weigh(generation.weather)
-    |> Enum.map(fn {climate, weight} -> {Weather.at(climate, generation.seed, time), weight} end)
-    |> Weather.blend()
+  defp weather(%{generation: %{skies: skies} = generation}, shares, place, time) do
+    now = Enum.map(generation.weather, &Weather.at(&1, generation.seed, time))
+
+    if skies != nil and in_skies?(skies.biomes, shares) do
+      land =
+        generation |> shares(put_elem(place, 1, skies.below)) |> weigh(now) |> Weather.blend()
+
+      now
+      |> Enum.zip_with(skies.biomes, &if(&2, do: Weather.above(&1, land), else: &1))
+      |> then(&weigh(shares, &1))
+      |> Weather.blend()
+    else
+      shares |> weigh(now) |> Weather.blend()
+    end
   end
+
+  defp in_skies?(biomes, shares),
+    do: biomes |> Enum.zip(shares) |> Enum.any?(fn {sky, share} -> sky and share >= 0.001 end)
 
   defp weigh(shares, values),
     do: values |> Enum.zip(shares) |> Enum.reject(fn {_, weight} -> weight < 0.001 end)
