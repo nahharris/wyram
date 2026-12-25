@@ -15,6 +15,8 @@ Every new Wyram world should let a player explore and build in [Woodland](../../
 
 On seed 2026, the old Woodland preference of 0.15 alone gave mean nearest distances of 1,561 blocks for G2, 565 for G3 and 2,682 for petrified groves. All three exceeded the existing 10% tolerance. With a preference of 0.30 per suitable attempt, the observed means were 2,928, 1,382, 526 and 2,448 blocks for G1, G2, G3 and groves. Targets remain 3,000, 1,300, 500 and 2,400. Keep the existing spacing grids, burial, breed shares and wear. Recheck the preference when more families return.
 
+[Restoring the former Woodland preference](https://github.com/nahharris/wyram/actions/runs/51866449225/job/160353211843) in a disposable build failed the Crownback population check. The Windows survey measures the spacing that led to that preference. The hosted audit checks the recipe the game actually ships.
+
 ## Evidence and boundaries
 
 Check the installed catalog, dry starts for seeds 1 through 128, a sample of former desert ground and the playable [walk through the realms](../../world-generation.md#a-walk-through-the-realms). Survey real anchors, exposed cover, buried trunks and a return across chunk boundaries. Check connection and collision on placed pieces, including submerged forms. Reopen saved settings and compare generated chunks. Keep the file count bounded at 256 including metadata, with the same 16 MiB size budgets.
