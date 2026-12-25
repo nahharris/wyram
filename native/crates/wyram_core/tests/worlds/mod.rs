@@ -30,6 +30,8 @@ pub fn waterfall() -> Feature {
         height: 40,
         salt: 401,
         support_depth: 0,
+        root: 0,
+        branch: 0,
         hangs: false,
     }
 }
@@ -46,8 +48,27 @@ pub fn feature(kind: u8, stream: u64, support_depth: i32) -> Feature {
         height: 30,
         salt: 109 + u64::from(kind) * 2 + stream,
         support_depth,
+        root: 0,
+        branch: 0,
         hangs: false,
     }
+}
+
+pub const ROOT: u16 = 71;
+pub const BRANCH: u16 = 72;
+
+pub fn forest() -> Settings {
+    with(low(), Realm::Surface, |b| {
+        b.features = vec![Feature {
+            root: ROOT,
+            branch: BRANCH,
+            density: 1.0,
+            spacing: 17,
+            height: 22,
+            radius: 8,
+            ..feature(0, 0, 8)
+        }];
+    })
 }
 
 pub fn boulder() -> Feature {

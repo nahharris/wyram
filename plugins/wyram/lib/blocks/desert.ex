@@ -6,6 +6,7 @@ defmodule Wyram.Blocks.Desert do
 
   defblock Sand do
     template Wyram.Blocks.Solid
+    capability %Wyram.Capability.Tags{names: ["wyram:soil"]}
 
     capability %Material{
                  icon: %Icon{

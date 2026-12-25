@@ -7,7 +7,13 @@ use wyram_core::worldgen::{
 type FieldWire = (f64, u32, u64);
 type CarverWire = (u8, FieldWire, f64, i32, i32, i32);
 type IslandsWire = (FieldWire, Vec<(i32, i32)>, i32, i32, f64);
-type FeatureWire = (u8, u16, u16, i32, f64, (i32, i32, u64, i32, bool));
+type FeatureWire = (u8, u16, u16, i32, f64, Placement);
+#[derive(rustler::NifUntaggedEnum)]
+enum Placement {
+    Current((i32, i32, u64, i32, bool, u16, u16)),
+    // Earlier density-4 worlds saved neither root nor branch.
+    Earlier((i32, i32, u64, i32, bool)),
+}
 /// Spacing, height of a level, chance that a level is closed, salt.
 type CavernsWire = (i32, i32, f64, u64);
 /// Chances of a room, a passage, a ramp and an entrance. Then the radius and the height.
@@ -110,11 +116,16 @@ fn cover((ceiling, block, f, threshold, depth): CoverWire) -> Cover {
     }
 }
 fn feature((kind, block, accent, spacing, density, more): FeatureWire) -> Feature {
-    let (radius, height, salt, support_depth, hangs) = more;
+    let (radius, height, salt, support_depth, hangs, root, branch) = match more {
+        Placement::Current(values) => values,
+        Placement::Earlier((r, h, s, d, hangs)) => (r, h, s, d, hangs, 0, 0),
+    };
     Feature {
         kind,
         block,
         accent,
+        root,
+        branch,
         spacing,
         density,
         radius,

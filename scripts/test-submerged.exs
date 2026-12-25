@@ -30,9 +30,14 @@ submerged = fn source ->
   Map.fetch!(blocks, "example:amber_rail#in_" <> name)
 end
 
+# The root of Wyram's trees is thin too. Its number must survive the plugin that comes later.
+wet_root = Map.fetch!(blocks, "wyram:root#in_wyram:water")
+
 case stage do
   "before" ->
-    false = Enum.any?(blocks, fn {name, _} -> name =~ "#in_" end)
+    false = Enum.any?(blocks, fn {name, _} -> name =~ "example:" end)
+    {:ok, _} = World.set_block(63, 80, 540, blocks["wyram:water"])
+    ^wet_root = set.(63, 540, blocks["wyram:root"])
 
     for {source, z} <- channels do
       for x <- 60..67, side <- -1..1 do
@@ -48,6 +53,8 @@ case stage do
     end
 
   "placed" ->
+    ^wet_root = at.(63, 540)
+
     for {source, z} <- channels do
       wet = submerged.(source)
       # The number from before still means the same liquid.
@@ -70,6 +77,8 @@ case stage do
     end
 
   "reopened" ->
+    ^wet_root = at.(63, 540)
+
     for {source, z} <- channels do
       ^rail = blocks["example:amber_rail"]
       true = at.(63, z) == submerged.(source)

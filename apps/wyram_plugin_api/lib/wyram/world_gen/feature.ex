@@ -8,6 +8,13 @@ defmodule Wyram.WorldGen.Feature do
   Those of the ocean stand in the water and end at its surface. A thin block would leave air
   around it there. Name the water with it, as a `Wyram.Block.Submerged`.
 
+  ## Woodland trees
+
+  On the surface give a `:tree` both a `root` and a `branch` block. The log is
+  `block` and the leaves are `accent`. Allow a radius of at least 4, a height
+  of at least 10 and a support depth of at least 2 for the buried tips.
+  Omit both blocks for a straight trunk with a round crown.
+
   ## Waterfalls
 
   A `:waterfall` belongs to the skies. Larger islands have a pond and the bed of a brook, see
@@ -32,6 +39,8 @@ defmodule Wyram.WorldGen.Feature do
   defstruct kind: :boulder,
             block: nil,
             accent: nil,
+            root: nil,
+            branch: nil,
             spacing: 32,
             density: 0.3,
             radius: 3,
@@ -49,8 +58,16 @@ defmodule Wyram.WorldGen.Feature do
     Schema.result(
       Schema.complete?(value, __MODULE__) and value.kind in @kinds and
         Schema.place?(value.block) and Schema.place?(value.accent) and valid_placement?(value) and
+        valid_tree?(value) and
         (value.kind != :waterfall or (value.radius >= 8 and value.support_depth == 0))
     )
+  end
+
+  defp valid_tree?(%{root: nil, branch: nil}), do: true
+
+  defp valid_tree?(value) do
+    value.kind == :tree and Schema.ref?(value.root) and Schema.ref?(value.branch) and
+      value.radius >= 4 and value.height >= 10 and value.support_depth >= 2 and not value.hangs
   end
 
   defp valid_placement?(value) do

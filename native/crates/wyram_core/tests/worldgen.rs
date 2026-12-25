@@ -92,6 +92,8 @@ fn carvers_and_features_are_configurable_and_cross_chunk_boundaries() {
             height: 32,
             salt: 109,
             support_depth: 0,
+            root: 0,
+            branch: 0,
             hangs: false,
         });
     let decorated = Generator::new(2, settings.clone()).unwrap();
@@ -210,6 +212,8 @@ fn boulders_fill_sloping_ground_gaps() {
         height: 8,
         salt: 107,
         support_depth: 24,
+        root: 0,
+        branch: 0,
         hangs: false,
     });
     let decorated = Generator::new(2026, s.clone()).unwrap();
@@ -280,6 +284,8 @@ fn support_opt_out_keeps_gaps_and_enabled_support_preserves_buried_cavities_and_
         height: 8,
         salt: 107,
         support_depth: 0,
+        root: 0,
+        branch: 0,
         hangs: false,
     });
     let suspended = Generator::new(2026, s.clone()).unwrap();
@@ -351,6 +357,8 @@ fn shaping_controls_can_disable_local_relief_and_reject_nonfinite_settings() {
         height: 8,
         salt: 107,
         support_depth: 65,
+        root: 0,
+        branch: 0,
         hangs: false,
     });
     assert!(Generator::new(0, s).is_err());

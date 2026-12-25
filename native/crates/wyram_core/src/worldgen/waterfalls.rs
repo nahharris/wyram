@@ -79,6 +79,7 @@ pub fn instances<'a>(
                         feature: f,
                         realm: g.settings.biomes[biome].realm,
                         sea_level: g.settings.sea_level,
+                        tree: None,
                         water: Some(water),
                     });
                 }

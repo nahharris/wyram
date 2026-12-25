@@ -493,6 +493,8 @@ fn any_feature() -> Feature {
         height: kani::any(),
         salt: 1,
         support_depth: kani::any(),
+        root: 0,
+        branch: 0,
         hangs: kani::any(),
     };
     // As `valid_features` demands.
@@ -512,6 +514,7 @@ fn any_instance(feature: &Feature, sea_level: i32) -> features::Instance<'_> {
         feature,
         realm: any_realm(),
         sea_level,
+        tree: None,
         water: (feature.kind == waterfalls::KIND && !feature.hangs && kani::any())
             .then(waterfalls::proofs::any_water),
     }

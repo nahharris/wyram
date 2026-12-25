@@ -62,7 +62,7 @@ impl Generator {
         // Caves are left out, and their plants with them, unless they open the surface.
         let nearby = Nearby::new(self, min, max);
         let on_top = |realm| realm != Realm::Underworld;
-        let features = features::instances_where(self, min, max, &nearby, on_top);
+        let features = features::instances_where(self, min, max, &nearby, cell, on_top);
         let (from, to) = structure_area(min, max, cell);
         let structures = structures::instances(self, from, to);
         let mut bytes = (low as i16).to_le_bytes().to_vec();
@@ -152,7 +152,7 @@ impl Generator {
             Some((roof, _)) if ground < roof => {
                 let (min, max) = ([x, ground, z], [x, roof, z]);
                 let deep = |realm| realm == Realm::Underworld;
-                features::instances_where(self, min, max, &Nearby::new(self, min, max), deep)
+                features::instances_where(self, min, max, &Nearby::new(self, min, max), cell, deep)
             }
             _ => vec![],
         };

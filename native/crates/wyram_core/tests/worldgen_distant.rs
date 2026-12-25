@@ -463,7 +463,43 @@ fn tree() -> Feature {
         height: 18,
         salt: 3,
         support_depth: 16,
+        root: 0,
+        branch: 0,
         hangs: false,
+    }
+}
+
+#[test]
+fn woodland_tiles_keep_leafy_trunks_without_widening_thin_limbs() {
+    let g = Generator::new(2026, worlds::forest()).unwrap();
+    for cell in [2, 4, 8, 16] {
+        let mut trunks = 0;
+        for offset in 0..3 {
+            let key = [640 / (32 * cell) + offset, 640 / (32 * cell)];
+            let tile = tile(&g, cell, key);
+            for x in 0..32 {
+                for z in 0..32 {
+                    let runs = tile.column(x, z);
+                    assert!(
+                        !runs
+                            .iter()
+                            .any(|r| matches!(r.1, worlds::ROOT | worlds::BRANCH))
+                    );
+                    for (i, &(_, id)) in runs.iter().enumerate() {
+                        if id == 5 {
+                            trunks += 1;
+                            assert_eq!(
+                                runs.get(i + 1).map(|r| r.1),
+                                Some(6),
+                                "missing crown at cell {cell}: {runs:?}"
+                            );
+                            assert_ne!(runs[i - 1].1, 0, "floating trunk at cell {cell}: {runs:?}");
+                        }
+                    }
+                }
+            }
+        }
+        assert!(trunks > 0, "no woodland at cell {cell}");
     }
 }
 

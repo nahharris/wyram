@@ -43,6 +43,8 @@ pub struct Feature {
     pub kind: u8,
     pub block: u16,
     pub accent: u16,
+    pub root: u16,
+    pub branch: u16,
     pub spacing: i32,
     pub density: f64,
     pub radius: i32,
@@ -444,6 +446,7 @@ fn valid_content(b: &Biome, caverns: Option<&Caverns>) -> bool {
         && b.bands.windows(2).all(|pair| pair[0].0 < pair[1].0)
         && b.features.len() <= 8
         && valid_features(&b.features)
+        && (b.realm == Realm::Surface || b.features.iter().all(|f| f.root == 0))
         // Nothing tells how far a cave goes on below a floor.
         && (b.realm != Realm::Underworld
             || b.features.iter().all(|f| f.support_depth == 0))
@@ -467,6 +470,14 @@ fn valid_features(features: &[Feature]) -> bool {
             && (0..=64).contains(&f.support_depth)
             && f.block > 0
             && f.accent > 0
+            && ((f.root == 0 && f.branch == 0)
+                || (f.kind == 0
+                    && f.root > 0
+                    && f.branch > 0
+                    && !f.hangs
+                    && f.radius >= 4
+                    && f.height >= 10
+                    && f.support_depth >= 2))
             && (16..=128).contains(&f.spacing)
             && (0.0..=1.0).contains(&f.density)
             && (1..=16).contains(&f.radius)

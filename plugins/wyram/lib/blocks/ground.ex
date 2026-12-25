@@ -6,6 +6,7 @@ defmodule Wyram.Blocks.Ground do
 
   defblock Grass do
     template Wyram.Blocks.Solid
+    capability %Wyram.Capability.Tags{names: ["wyram:soil"]}
 
     capability %Material{
                  icon: %Icon{
@@ -157,6 +158,7 @@ defmodule Wyram.Blocks.Ground do
 
   defblock Dirt do
     template Wyram.Blocks.Solid
+    capability %Wyram.Capability.Tags{names: ["wyram:soil"]}
 
     capability %Material{
                  icon: %Icon{
@@ -254,6 +256,7 @@ defmodule Wyram.Blocks.Ground do
 
   defblock Stone do
     template Wyram.Blocks.Solid
+    capability %Wyram.Capability.Tags{names: ["wyram:soil"]}
 
     capability %Material{
                  icon: %Icon{
@@ -364,6 +367,7 @@ defmodule Wyram.Blocks.Ground do
   # Bleached by more years than anyone could count.
   defblock Bone do
     template Wyram.Blocks.Solid
+    capability %Wyram.Capability.Tags{names: ["wyram:bone"]}
 
     capability %Material{
                  icon: %Icon{

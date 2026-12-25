@@ -368,6 +368,41 @@ defmodule Wyram.WorldGenConfigTest do
     assert {:error, :invalid_worldgen} = Biome.validate(%{biome | air: nil})
   end
 
+  test "a surface tree can name its own root and branch as a pair" do
+    [wood, leaves, root, branch] = Enum.map(~w(wood leaves root branch), &Ref.new!("game", &1))
+    attrs = %{kind: :tree, block: wood, accent: leaves, radius: 5, height: 13, support_depth: 6}
+    tree = Feature.new!(Map.merge(attrs, %{root: root, branch: branch}))
+    [biome] = generator().biomes
+    land = %{biome | features: [tree]}
+    assert :ok = Biome.validate(land)
+    assert root in Biome.references(land)
+    assert branch in Biome.references(land)
+    assert :ok = Feature.validate(Feature.new!(attrs))
+
+    for bad <- [
+          %{root: nil},
+          %{branch: nil},
+          %{root: 9},
+          %{kind: :boulder},
+          %{support_depth: 1},
+          %{radius: 3},
+          %{height: 9}
+        ] do
+      assert {:error, :invalid_worldgen} = Feature.validate(Map.merge(tree, bad))
+    end
+
+    assert_raise ArgumentError, ~r/surface/, fn ->
+      Biome.new!(%{
+        realm: :skies,
+        id: "grove",
+        surface: wood,
+        soil: wood,
+        rock: wood,
+        features: [tree]
+      })
+    end
+  end
+
   test "feature ground support is optional and bounded" do
     ref = Ref.new!("game", "stone")
     attrs = %{block: ref, accent: ref}

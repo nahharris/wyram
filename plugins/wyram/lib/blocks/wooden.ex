@@ -6,6 +6,7 @@ defmodule Wyram.Blocks.Wooden do
 
   defblock Wood do
     template Wyram.Blocks.Solid
+    capability %Wyram.Capability.Tags{names: ["wyram:log"]}
 
     capability %Material{
                  icon: %Icon{
@@ -117,6 +118,7 @@ defmodule Wyram.Blocks.Wooden do
 
   defblock Leaves do
     template Wyram.Blocks.Solid
+    capability %Wyram.Capability.Tags{names: ["wyram:leaves"]}
 
     capability %Material{
                  icon: %Icon{
