@@ -2,7 +2,7 @@ defmodule Wyram.Biomes.Underworld do
   @moduledoc "Biomes of the rock and the caves below everything."
   use Wyram.Plugin.Catalog, kind: :biome
   alias Wyram.Blocks
-  alias Wyram.WorldGen.{Air, Cover, Feature, Field, Rooms, Weather}
+  alias Wyram.WorldGen.{Air, Cover, Feature, Field, Rooms, Sealed, Weather}
 
   # Halls of dark rock, lit by nothing but the crystals that grow in them.
   defbiome CrystalDark, id: "crystal_dark" do
@@ -15,7 +15,38 @@ defmodule Wyram.Biomes.Underworld do
         height: {16, 60},
         passages: 0.55,
         ramps: 0.4,
-        entrances: 0.35
+        entrances: 0.35,
+        # The largest halls lie behind solid rock. Violet veins lead to them, and the crystals
+        # that nobody ever broke have grown to the size of towers.
+        sealed: %Sealed{
+          distance: 160,
+          trail: Blocks.VioletVein,
+          reach: 60,
+          salt: 601,
+          features: [
+            %Feature{
+              kind: :cluster,
+              block: Blocks.BlueCrystal,
+              accent: Blocks.BlueCrystal,
+              spacing: 44,
+              density: 0.8,
+              radius: 14,
+              height: 44,
+              salt: 611
+            },
+            %Feature{
+              kind: :cluster,
+              block: Blocks.BlueCrystal,
+              accent: Blocks.BlueCrystal,
+              spacing: 36,
+              density: 0.75,
+              radius: 10,
+              height: 30,
+              hangs: true,
+              salt: 612
+            }
+          ]
+        }
       },
       cover: [
         %Cover{

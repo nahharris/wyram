@@ -51,13 +51,21 @@ defmodule Wyram.WorldGen.Config do
   @spec biomes(t(), Realms.name()) :: [Biome.t()]
   def biomes(value, realm), do: Enum.filter(value.biomes, &(&1.realm == realm))
 
-  @doc "The height that the lowest islands reach, or nil in a world without any."
-  @spec island_base(t()) :: integer() | nil
-  def island_base(%{islands: islands} = value) do
-    {lowest, _} = value.realms.skies
+  @doc """
+  The layers of the islands as `{lowest, highest}` heights of the world, or nil in a world
+  without islands. Without `layers:`, the part of the skies that lies in the world is one.
+  """
+  @spec island_layers(t()) :: [{integer(), integer()}] | nil
+  def island_layers(%{islands: islands} = value) do
+    {lowest, highest} = value.realms.skies
+    whole = {lowest, min(highest, elem(bounds(value), 1) - value.sea_level)}
 
     if islands != nil and biomes(value, :skies) != [],
-      do: value.sea_level + lowest + islands.thickness + 1
+      do:
+        for(
+          {low, high} <- islands.layers || [whole],
+          do: {value.sea_level + low, value.sea_level + high}
+        )
   end
 
   @doc false
@@ -136,7 +144,12 @@ defmodule Wyram.WorldGen.Config do
   defp biomes_problem(_), do: "biomes: takes a list of biomes"
 
   defp crowded?(biomes),
-    do: length(biomes) > 32 or Enum.sum(Enum.map(biomes, &length(&1.features))) > 64
+    do: length(biomes) > 32 or Enum.sum(Enum.map(biomes, &features/1)) > 64
+
+  defp features(%{rooms: %{sealed: %{features: more}}} = biome),
+    do: length(biome.features) + length(more)
+
+  defp features(biome), do: length(biome.features)
 
   defp realms_problem(value), do: rooms_problem(value) || islands_problem(value)
 
@@ -148,13 +161,21 @@ defmodule Wyram.WorldGen.Config do
   end
 
   defp islands_problem(value) do
-    if base = island_base(value) do
-      {lowest, highest} = value.realms.skies
-      top = base + value.islands.relief
-      limit = min(value.sea_level + highest, elem(bounds(value), 1))
+    {lowest, highest} = value.realms.skies
+    floor = max(value.sea_level + lowest, value.min_y)
+    limit = min(value.sea_level + highest, elem(bounds(value), 1))
+    fits? = fn {low, high} -> low >= floor and low + 8 <= high and high <= limit end
 
-      if top > limit or value.sea_level + lowest < value.min_y,
-        do: "islands: reach up to #{top}, but the skies of this world end at #{limit}"
+    case Enum.find(island_layers(value) || [], &(not fits?.(&1))) do
+      nil ->
+        nil
+
+      {low, high} when high < low + 8 ->
+        "islands: need 8 blocks above #{low}, but the skies of this world end at #{limit}"
+
+      {low, high} ->
+        "islands: a layer lies from #{low} to #{high}, but the skies of this world reach " <>
+          "from #{floor} to #{limit}"
     end
   end
 end

@@ -23,12 +23,52 @@ defmodule Wyram.WorldGen.Part do
 
   @type point :: {number(), number(), number()}
   @type segment :: {point(), point(), {number(), number()}, Wyram.Block.Ref.t() | nil}
-  @type t :: %__MODULE__{}
+  @type t ::
+          %__MODULE__{}
+          | %{
+              block: Wyram.Block.Ref.t() | nil,
+              spans: binary() | [{point(), point(), {number(), number()}}]
+            }
 
   # A bent part becomes this many straight segments.
   @bends 8
 
   def new!(attrs), do: Schema.new!(__MODULE__, attrs)
+
+  # Eight signed words per segment. Only use the grid when the decoded
+  # spans match exactly. Keep integers and off-grid measurements as authored.
+  @doc false
+  def compact_spans(spans) do
+    packed =
+      for {{x, y, z}, {a, b, c}, {r, s}} <- spans,
+          value <- [x, y, z, a, b, c, r, s],
+          into: <<>>,
+          do: <<round(value * 128)::signed-16>>
+
+    if unpack(packed) === spans, do: packed, else: spans
+  end
+
+  defp unpack(bytes) do
+    for <<x::signed-16, y::signed-16, z::signed-16, a::signed-16, b::signed-16, c::signed-16,
+          r::signed-16, s::signed-16 <- bytes>>,
+        do: {{x / 128, y / 128, z / 128}, {a / 128, b / 128, c / 128}, {r / 128, s / 128}}
+  end
+
+  def validate(%{spans: bytes} = run) when is_binary(bytes) do
+    if rem(byte_size(bytes), 16) == 0,
+      do: validate(%{run | spans: unpack(bytes)}),
+      else: Schema.result(false)
+  end
+
+  def validate(%{block: block, spans: spans} = run) when map_size(run) == 2 do
+    Schema.result(
+      (is_nil(block) or Schema.ref?(block)) and is_list(spans) and spans != [] and
+        Enum.all?(spans, fn
+          {from, to, {a, b}} -> point?(from) and point?(to) and radius?({a, b})
+          _ -> false
+        end)
+    )
+  end
 
   def validate(value) do
     Schema.result(
@@ -41,6 +81,11 @@ defmodule Wyram.WorldGen.Part do
 
   @doc "The straight tapered segments that make up the part."
   @spec segments(t()) :: [segment()]
+  def segments(%{spans: bytes} = run) when is_binary(bytes),
+    do: segments(%{run | spans: unpack(bytes)})
+
+  def segments(%{block: block, spans: spans}), do: for({a, b, r} <- spans, do: {a, b, r, block})
+
   def segments(part) do
     for index <- 0..(part.repeat - 1),
         side <- if(part.mirror, do: [1, -1], else: [1]),
@@ -84,6 +129,6 @@ defmodule Wyram.WorldGen.Part do
   defp point?({x, y, z}), do: Enum.all?([x, y, z], &Schema.number?(&1, -256, 256))
   defp point?(_), do: false
 
-  defp radius?({a, b}), do: radius?(a) and radius?(b)
+  defp radius?({a, b}), do: Schema.number?(a, 0, 64) and Schema.number?(b, 0, 64)
   defp radius?(value), do: Schema.number?(value, 0, 64)
 end

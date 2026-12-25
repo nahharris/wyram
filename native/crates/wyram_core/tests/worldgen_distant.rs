@@ -11,6 +11,7 @@ fn settings() -> Settings {
         alternatives: vec![],
         search: false,
         follow_ground: false,
+        wear: 0.0,
         spacing: 256,
         density: 1.0,
         salt: 5,
@@ -87,6 +88,34 @@ fn a_cell_holds_the_blocks_of_the_column_in_its_middle() {
         trees > 100 && bones > 100 && islands > 10 && holes > 300,
         "{seen:?}"
     );
+}
+
+#[test]
+fn a_pitted_surface_keeps_the_same_holes_in_every_ring() {
+    let mut world = settings();
+    let s = &mut world.biomes[0].structures[0];
+    s.wear = 0.9;
+    s.parts.truncate(1);
+    s.parts[0].radius = [16.0; 2];
+    let g = Generator::new(2026, world).unwrap();
+    let [x, y, z] = g.structure_anchors([-2048; 2], [2048; 2])[0];
+    for cell in [16, 8, 4, 2] {
+        let [cx, cz] = [x, z].map(|v| v.div_euclid(cell));
+        let key = [cx, cz].map(|v| v.div_euclid(TILE_CELLS));
+        let distant = tile(&g, cell, key);
+        let runs = distant.column(cx.rem_euclid(TILE_CELLS), cz.rem_euclid(TILE_CELLS));
+        let mut seen = 0;
+        for h in y + 10..=y + 50 {
+            let p = [cx * cell + cell / 2, h, cz * cell + cell / 2];
+            let bone = g.voxel(p) == BONE;
+            assert_eq!(at(runs, h) == BONE, bone, "cell {cell}, {p:?}");
+            seen += usize::from(bone);
+        }
+        assert!(
+            (1..32).contains(&seen),
+            "expected a worn cross section, got {seen}"
+        );
+    }
 }
 
 #[test]
@@ -177,7 +206,7 @@ fn tiles_agree_with_the_chunks_of_every_kind_of_world() {
             }
         }
     }
-    assert!(opened > 500 && islands > 500, "{opened} {islands}");
+    assert!(opened > 500 && islands > 150, "{opened} {islands}");
 }
 
 #[test]

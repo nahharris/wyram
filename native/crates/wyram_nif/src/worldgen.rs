@@ -2,16 +2,23 @@ use super::binary_from_bytes;
 use rustler::{Binary, Env, NifMap, ResourceArc};
 use wyram_core::worldgen::{
     Biome, Carver, Caverns, Cover, Feature, Field, Generator, Islands, Realm, Realms, Rooms,
-    Settings, Structure, StructurePart, Terrain,
+    Sealed, Settings, Structure, StructurePart, Terrain,
 };
 type FieldWire = (f64, u32, u64);
 type CarverWire = (u8, FieldWire, f64, i32, i32, i32);
-type IslandsWire = (FieldWire, i32, i32, i32, f64);
+type IslandsWire = (FieldWire, Vec<(i32, i32)>, i32, i32, f64);
 type FeatureWire = (u8, u16, u16, i32, f64, (i32, i32, u64, i32, bool));
 /// Spacing, height of a level, chance that a level is closed, salt.
 type CavernsWire = (i32, i32, f64, u64);
 /// Chances of a room, a passage, a ramp and an entrance. Then the radius and the height.
-type RoomsWire = ((f64, f64, f64, f64), (i32, i32), (i32, i32));
+type RoomsWire = (
+    (f64, f64, f64, f64),
+    (i32, i32),
+    (i32, i32),
+    Option<SealedWire>,
+);
+/// Distance, block and reach of the trail, salt, what grows there.
+type SealedWire = (i32, u16, i32, u64, Vec<FeatureWire>);
 type CoverWire = (bool, u16, FieldWire, f64, i32);
 type RealmsWire = (i32, i32, (i32, i32), (i32, i32));
 type Point = (f64, f64, f64);
@@ -22,7 +29,7 @@ type StructureWire = (
     (bool, bool),
     u64,
     i32,
-    (f64, f64, f64),
+    (f64, f64, f64, f64),
     Vec<Vec<PartWire>>,
 );
 #[derive(NifMap)]
@@ -88,6 +95,7 @@ fn structure(
         offset,
         scale: [size.0, size.1],
         max_slope: size.2,
+        wear: size.3,
         parts: choices.next().unwrap_or_default(),
         alternatives: choices.collect(),
     }
@@ -99,6 +107,21 @@ fn cover((ceiling, block, f, threshold, depth): CoverWire) -> Cover {
         field: field(f),
         threshold,
         depth,
+    }
+}
+fn feature((kind, block, accent, spacing, density, more): FeatureWire) -> Feature {
+    let (radius, height, salt, support_depth, hangs) = more;
+    Feature {
+        kind,
+        block,
+        accent,
+        spacing,
+        density,
+        radius,
+        height,
+        salt,
+        support_depth,
+        hangs,
     }
 }
 pub struct Generation(Generator);
@@ -126,33 +149,7 @@ fn compile_generator(
                 .climate
                 .try_into()
                 .map_err(|_| "expected six biome climate axes")?;
-            let features = b
-                .features
-                .into_iter()
-                .map(
-                    |(
-                        kind,
-                        block,
-                        accent,
-                        spacing,
-                        density,
-                        (radius, height, salt, support_depth, hangs),
-                    )| {
-                        Feature {
-                            kind,
-                            block,
-                            accent,
-                            spacing,
-                            density,
-                            radius,
-                            height,
-                            salt,
-                            support_depth,
-                            hangs,
-                        }
-                    },
-                )
-                .collect();
+            let features = b.features.into_iter().map(feature).collect();
             Ok(Biome {
                 realm,
                 climate,
@@ -165,13 +162,20 @@ fn compile_generator(
                 bands: b.bands,
                 features,
                 structures: b.structures.into_iter().map(structure).collect(),
-                rooms: b.rooms.map(|(chances, radius, height)| Rooms {
+                rooms: b.rooms.map(|(chances, radius, height, sealed)| Rooms {
                     density: chances.0,
                     passages: chances.1,
                     ramps: chances.2,
                     entrances: chances.3,
                     radius: radius.into(),
                     height: height.into(),
+                    sealed: sealed.map(|(distance, trail, reach, salt, features)| Sealed {
+                        distance,
+                        trail,
+                        reach,
+                        salt,
+                        features: features.into_iter().map(feature).collect(),
+                    }),
                 }),
                 cover: b.cover.into_iter().map(cover).collect(),
             })
@@ -193,9 +197,9 @@ fn compile_generator(
         .collect();
     let islands = wire
         .islands
-        .map(|(f, base_y, thickness, relief, threshold)| Islands {
+        .map(|(f, layers, thickness, relief, threshold)| Islands {
             field: field(f),
-            base_y,
+            layers: layers.into_iter().map(|(low, high)| [low, high]).collect(),
             thickness,
             relief,
             threshold,
@@ -349,6 +353,8 @@ struct RoomWire {
     group: (i32, i32),
     /// Where a way from the ground begins.
     entrance: Option<ChunkKey>,
+    /// Rock lies on every side.
+    sealed: bool,
 }
 #[rustler::nif(schedule = "DirtyCpu")]
 fn cave_rooms(
@@ -371,6 +377,7 @@ fn cave_rooms(
             height: room.height,
             group: room.group.into(),
             entrance: room.entrance.map(Into::into),
+            sealed: room.sealed,
         })
         .collect())
 }

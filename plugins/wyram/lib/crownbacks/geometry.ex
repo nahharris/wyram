@@ -26,21 +26,31 @@ defmodule Wyram.Crownbacks.Geometry do
     for [{a, r}, {b, s}] <- Enum.chunk_every(points, 2, 1, :discard), do: beam(a, b, {r, s})
   end
 
-  def parts(bones, block, length) do
+  def parts(bones, block, length, breed) do
     k = length / 100
+    # At the smallest scale a thin rib can pass between block centers.
+    # Give it a one-block outline while keeping nasal passages open.
+    minimum = if length <= 60, do: 0.66, else: 0
+
+    # The later studies use a 1/128 block drawing grid. Keep the original
+    # grazer's measurements unrounded at every scale.
+    snap = fn n -> if breed == :sixpeak, do: n, else: round(n * 128) / 128 end
+    point = fn {x, y, z} -> {snap.(x * k), snap.(y * k), snap.(z * k)} end
 
     for bone <- List.flatten(bones) do
+      size = fn r -> snap.(if bone.block == :cut, do: r * k, else: max(r * k, minimum)) end
+
       radius =
         case bone.radius do
-          {a, b} -> {a * k, b * k}
-          r -> r * k
+          {a, b} -> {size.(a), size.(b)}
+          r -> size.(r)
         end
 
       %{
         bone
         | block: if(bone.block != :cut, do: block),
-          from: mul(bone.from, k),
-          to: mul(bone.to, k),
+          from: point.(bone.from),
+          to: point.(bone.to),
           radius: radius
       }
     end

@@ -15,28 +15,47 @@ defmodule Wyram.WorldGen.Rooms do
 
   `radius` and `height` give the least and the most, in blocks. Most rooms are a little smaller,
   because their walls and ceilings are uneven.
+
+  `sealed: %Wyram.WorldGen.Sealed{}` closes some rooms for good, and lets a trail lead to them.
+  Without it, only chance leaves a room closed.
   """
-  alias Wyram.WorldGen.Schema
+  alias Wyram.WorldGen.{Schema, Sealed}
 
   defstruct density: 0.7,
             radius: {16, 48},
             height: {14, 60},
             passages: 0.5,
             ramps: 0.4,
-            entrances: 0.3
+            entrances: 0.3,
+            sealed: nil
 
   @type t :: %__MODULE__{}
 
   def new!(attrs), do: Schema.new!(__MODULE__, attrs)
 
-  def validate(value) do
-    Schema.result(
-      Schema.complete?(value, __MODULE__) and
-        Enum.all?(
-          [value.density, value.passages, value.ramps, value.entrances],
-          &Schema.number?(&1, 0, 1)
-        ) and range?(value.radius, 8, 67) and range?(value.height, 6, 88)
-    )
+  def validate(value), do: Schema.result(problem(value) == nil)
+
+  @doc false
+  def problem(value) do
+    cond do
+      not Schema.complete?(value, __MODULE__) ->
+        "fields are missing or unknown"
+
+      not Enum.all?(
+        [value.density, value.passages, value.ramps, value.entrances],
+        &Schema.number?(&1, 0, 1)
+      ) ->
+        "density:, passages:, ramps: and entrances: take numbers from 0 to 1"
+
+      not (range?(value.radius, 8, 67) and range?(value.height, 6, 88)) ->
+        "radius: and height: take the least and the most, up to 67 and 88 blocks"
+
+      problem = value.sealed && Sealed.problem(value.sealed) ->
+        "sealed: #{problem}"
+
+      true ->
+        nil
+    end
   end
 
   defp range?({least, most}, low, high),

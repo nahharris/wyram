@@ -543,7 +543,7 @@ fn any_simple_pair() -> Pair {
 #[kani::unwind(11)]
 #[kani::stub(Generator::land, known_land)]
 #[kani::stub(Generator::choose, known_choice)]
-#[kani::stub(settings::Islands::at, known_island)]
+#[kani::stub(islands::Islands::at, known_island)]
 #[kani::stub(noise::sample, known_noise)]
 #[kani::stub(realms::Realms::ground, known_ground)]
 #[kani::stub(terrain::mesas, known_mesas)]
@@ -600,6 +600,8 @@ fn free_column(underworld: Option<i32>) -> Column {
         island,
         skies: island.map(|_| 3),
         openings: vec![],
+        sealed: vec![],
+        trail: vec![],
     }
 }
 

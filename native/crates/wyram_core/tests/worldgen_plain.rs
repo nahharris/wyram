@@ -1,10 +1,31 @@
 //! Chunks that hold one kind of block are recognized before their blocks are computed.
 mod worlds;
-use worlds::{OTHER_ROCK, OTHER_WATER, ROCK, WATER, places, worlds};
+use worlds::{OTHER_ROCK, OTHER_WATER, ROCK, TRAIL, WATER, places, worlds};
 use wyram_core::{
     BYTE_COUNT, ChunkData, SINGLE_BYTE_COUNT, read_block,
-    worldgen::{Feature, Generator, Islands, Realm, Settings},
+    worldgen::{Feature, Field, Generator, Islands, Realm, Settings},
 };
+
+#[test]
+fn a_thin_bed_between_equal_ends_prevents_a_plain_fill() {
+    let mut settings = Settings::default();
+    settings.biomes.truncate(1);
+    settings.islands = None;
+    settings.carvers.clear();
+    settings.biomes[0].bands = vec![(-504, OTHER_ROCK), (-502, ROCK)];
+    let g = Generator::new(2026, settings).unwrap();
+    let data = g.chunk([0, -32, 0]).unwrap();
+    let chunk = ChunkData::parse(&data).unwrap();
+    for y in 0..16 {
+        let expected = if (8..10).contains(&y) {
+            OTHER_ROCK
+        } else {
+            ROCK
+        };
+        assert_eq!(chunk.get(y * 256), expected, "height {}", y as i32 - 512);
+    }
+    assert_eq!(g.chunk([0, -33, 0]).unwrap().len(), SINGLE_BYTE_COUNT);
+}
 
 #[derive(Default)]
 struct Counts {
@@ -15,6 +36,8 @@ struct Counts {
     below_islands: usize,
     /// Chunks of one kind of block that were computed nevertheless.
     missed: usize,
+    /// Chunks of rock that only a trail to a sealed cavern keeps from being plain.
+    trails: usize,
 }
 
 fn compare_columns(name: &str, settings: &Settings, seed: u64, count: u32) -> Counts {
@@ -27,7 +50,13 @@ fn compare_columns(name: &str, settings: &Settings, seed: u64, count: u32) -> Co
         let [x, z] = [x, z].map(|v| v.div_euclid(16));
         [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]].map(|[dx, dz]| [x + dx, z + dz])
     });
-    for [x, z] in places(seed, count).chain(near) {
+    // The same goes for the rock around sealed caverns, from their middle to beyond the trail.
+    let sealed = g.rooms([-600; 2], [600; 2]).into_iter();
+    let sealed = sealed.filter(|room| room.sealed).take(6).flat_map(|room| {
+        let [x, _, z] = room.place.map(|v| v.div_euclid(16));
+        [0, 3, 6, 8].map(|away| [x + away, z - away / 2])
+    });
+    for [x, z] in places(seed, count).chain(near).chain(sealed) {
         let keys: Vec<_> = (-13..=20).map(|y| [x, y, z]).collect();
         let island = g.column(x * 16, z * 16).island;
         for (key, data) in keys.iter().zip(g.chunks(&keys).unwrap()) {
@@ -35,7 +64,14 @@ fn compare_columns(name: &str, settings: &Settings, seed: u64, count: u32) -> Co
             assert_eq!(computed.len(), BYTE_COUNT);
             let given = ChunkData::parse(&data).unwrap();
             let place = format!("{name}, seed {seed}, chunk {key:?}");
+            let holds = |id: u16| {
+                ChunkData::parse(&computed)
+                    .unwrap()
+                    .blocks()
+                    .any(|b| b == id)
+            };
             assert!(given.to_vec() == computed, "{place} differs");
+            counts.trails += usize::from(holds(TRAIL) && !holds(0));
             if data.len() != SINGLE_BYTE_COUNT {
                 let uniform = computed.as_chunks::<2>().0.windows(2).all(|b| b[0] == b[1]);
                 counts.missed += usize::from(uniform);
@@ -83,6 +119,7 @@ fn compare_worlds(seeds: &[u64], count: u32) {
                 sum.air += counts.air;
                 sum.below_islands += counts.below_islands;
                 sum.missed += counts.missed;
+                sum.trails += counts.trails;
             }
         }
     });
@@ -92,9 +129,12 @@ fn compare_worlds(seeds: &[u64], count: u32) {
         air,
         below_islands,
         missed,
+        trails,
     } = sum;
     println!("plain: {rock} rock, {water} water, {air} air ({below_islands} below islands)");
     println!("computed although they hold one kind of block: {missed}");
+    println!("rock with a trail: {trails}");
+    assert!(trails > 15);
     assert!(rock > 300 && water > 50 && air > 500 && below_islands > 20);
     assert!(missed * 5 < rock + water + air);
 }
@@ -179,7 +219,8 @@ fn an_island_of_water_below_the_sea_is_not_plain_where_plants_grow() {
     let islands = Settings::default().islands.unwrap();
     let settings = Settings {
         islands: Some(Islands {
-            base_y: -30,
+            field: Field::new(512.0, 97),
+            layers: vec![[-100, 0]],
             thickness: 96,
             relief: 0,
             threshold: 0.5,
@@ -202,9 +243,7 @@ fn an_island_of_water_below_the_sea_is_not_plain_where_plants_grow() {
             support_depth: 0,
         }];
     });
-    for seed in 0..4 {
-        compare_columns("islands of water", &settings, seed, 40);
-    }
+    compare_columns("islands of water", &settings, 1, 200);
 }
 
 #[test]

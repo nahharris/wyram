@@ -1,9 +1,11 @@
-use super::{Column, Feature, Generator, Realm, caverns::Nearby, noise};
+use super::{Column, Feature, Generator, Realm, caverns::Nearby, noise, waterfalls};
 pub struct Instance<'a> {
     pub anchor: [i32; 3],
     pub feature: &'a Feature,
     pub realm: Realm,
     pub sea_level: i32,
+    /// The brook that a waterfall belongs to.
+    pub water: Option<waterfalls::Water>,
 }
 /// Whether any feature may take the place of a block: they fill air, and those of the
 /// ocean also its water.
@@ -66,6 +68,15 @@ impl Instance<'_> {
     /// crown always shows its trunk, even if the trunk lies between two samples.
     pub fn sampled_block(&self, p: [i32; 3], column: &Column, cell: i32) -> u16 {
         let [x, y, z] = std::array::from_fn(|i| p[i] - self.anchor[i]);
+        if let Some(water) = &self.water {
+            let f = self.feature;
+            let near = y >= 0 && y < f.height && x.abs() <= f.radius && z.abs() <= f.radius;
+            return if near {
+                water.block(f, p, column, cell)
+            } else {
+                0
+            };
+        }
         if self.feature.hangs {
             return self.shape([x, -y, z], cell);
         }
@@ -217,7 +228,17 @@ pub fn instances_where<'a>(
         if !wanted(b.realm) {
             continue;
         }
-        for f in b.features.iter().filter(|f| f.density > 0.0) {
+        // What grows only in sealed caverns comes first, so that nothing smaller hides it.
+        let sealed = b.rooms.as_ref().and_then(|rooms| rooms.sealed.as_ref());
+        let sealed = sealed.filter(|_| nearby.has_sealed());
+        let sealed = sealed.into_iter().flat_map(|s| &s.features);
+        let all = sealed.map(|f| (f, true));
+        let all = all.chain(b.features.iter().map(|f| (f, false)));
+        for (f, only_sealed) in all.filter(|(f, _)| f.density > 0.0) {
+            if f.kind == waterfalls::KIND {
+                waterfalls::instances(g, biome, f, min, max, &mut out);
+                continue;
+            }
             let s = f.spacing;
             for gz in (min[2] - f.radius).div_euclid(s)..=(max[2] + f.radius).div_euclid(s) {
                 for gx in (min[0] - f.radius).div_euclid(s)..=(max[0] + f.radius).div_euclid(s) {
@@ -244,6 +265,7 @@ pub fn instances_where<'a>(
                                 feature: f,
                                 realm: b.realm,
                                 sea_level: g.settings.sea_level,
+                                water: None,
                             });
                         }
                     };
@@ -263,7 +285,9 @@ pub fn instances_where<'a>(
                         Realm::Ocean => stand(column.height + 1),
                         Realm::Skies => column.island.iter().for_each(|i| stand(i.1 + 1)),
                         Realm::Underworld => {
-                            ends(g, f, [x, z], &column, hash, [min[1], max[1]]).for_each(stand);
+                            ends(g, f, [x, z], &column, hash, [min[1], max[1]])
+                                .filter(|y| !only_sealed || column.is_sealed(*y))
+                                .for_each(stand);
                         }
                     }
                 }

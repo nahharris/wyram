@@ -5,11 +5,11 @@ defmodule Wyram.Plugin.ContentCompiler do
   alias Wyram.Plugin.{Content, Diagnostic}
   alias Wyram.Plugin.DSL.StructLiteral
   alias Wyram.WorldGen.{Air, Biome, Carver, Caverns, Config, Cover, Feature, Field, Islands}
-  alias Wyram.WorldGen.{Part, Realms, Rooms, Structure, Terrain, Weather}
+  alias Wyram.WorldGen.{Part, Realms, Rooms, Sealed, Structure, Terrain, Weather}
 
   @schemas [Air, Feature, Field, Carver, Caverns, Cover, Islands, Part] ++
-             [Realms, Rooms, Structure, Terrain, Weather]
-  @block_fields [:surface, :soil, :rock, :water, :block, :accent]
+             [Realms, Rooms, Sealed, Structure, Terrain, Weather]
+  @block_fields [:surface, :soil, :rock, :water, :block, :accent, :trail]
 
   def compile(plugin, declarations, catalog, dependencies) do
     with :ok <- unique(declarations), :ok <- validate_members(declarations, plugin) do
@@ -225,7 +225,10 @@ defmodule Wyram.Plugin.ContentCompiler do
       )
     end
 
-    module |> apply(function, []) |> structure_literals() |> materialize(state, active, source)
+    {structures, state, refs} =
+      module |> apply(function, []) |> structure_literals() |> materialize(state, active, source)
+
+    {Enum.map(structures, &Structure.compact/1), state, refs}
   end
 
   defp field(key, {:__wyram_module__, module}, state, active, source) do

@@ -5,7 +5,10 @@ defmodule Wyram.Blocks do
   include Wyram.Blocks.Templates
   include Wyram.Blocks.Ground
   include Wyram.Blocks.Desert
+  include Wyram.Blocks.Remains
   include Wyram.Blocks.Wooden
   include Wyram.Blocks.Liquids
+  include Wyram.Blocks.Skies
   include Wyram.Blocks.CrystalDark
+  include Wyram.Blocks.SealedCaverns
 end

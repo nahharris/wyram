@@ -38,6 +38,7 @@ fn skeleton() -> Structure {
         alternatives: vec![],
         search: false,
         follow_ground: false,
+        wear: 0.0,
         spacing: 512,
         density: 1.0,
         salt: 5,
@@ -350,6 +351,108 @@ fn the_player_spawns_on_open_ground_beside_structures() {
 }
 
 #[test]
+fn wear_only_takes_blocks_from_the_surface_and_never_fills_an_opening() {
+    let mut s = skeleton();
+    let at = [0.0, 48.5, 0.0];
+    s.parts = vec![part(at, at, [12.0; 2], BONE), part(at, at, [5.0; 2], 0)];
+    s.scale = [1.0; 2];
+    let world = |wear| Generator::new(2026, settings(Structure { wear, ..s.clone() })).unwrap();
+    let intact = world(0.0);
+    let [x, y, z] = intact.structure_anchors([-2048; 2], [2048; 2])[0];
+    let center = [x, y + 48, z];
+    let mut keys = vec![];
+    let around = |v: i32| (v - 12).div_euclid(16)..=(v + 12).div_euclid(16);
+    for a in around(x) {
+        for b in around(center[1]) {
+            for c in around(z) {
+                keys.push([a, b, c]);
+            }
+        }
+    }
+    let mut previous = std::collections::HashSet::new();
+    for wear in [0.0, 0.25, 0.6, 1.0] {
+        let g = world(wear);
+        let mut found = std::collections::HashSet::new();
+        keys.reverse();
+        for (key, data) in keys.iter().zip(g.chunks(&keys).unwrap()) {
+            let chunk = wyram_core::ChunkData::parse(&data).unwrap();
+            for i in 0..4096 {
+                let offset = [i % 16, i / 256, i / 16 % 16];
+                let p = std::array::from_fn(|a| key[a] * 16 + offset[a] as i32);
+                let distance: i32 = (0..3).map(|a| (p[a] - center[a]).pow(2)).sum();
+                let bone = chunk.get(i) == BONE;
+                if wear == 0.0 {
+                    assert_eq!(bone, (26..=144).contains(&distance), "{p:?}");
+                }
+                if i % 211 == 0 {
+                    assert_eq!(bone, g.voxel(p) == BONE);
+                }
+                if bone {
+                    found.insert(p);
+                }
+            }
+        }
+        assert!(!found.is_empty());
+        if wear > 0.0 {
+            assert!(found.len() < previous.len() && found.is_subset(&previous));
+        }
+        previous = found;
+    }
+}
+
+#[test]
+fn a_worn_layer_can_reveal_an_opening_or_an_earlier_material() {
+    let mut s = skeleton();
+    let center = [0.0, 48.5, 0.0];
+    let edge = [0.0, 54.5, 0.0];
+    s.scale = [1.0; 2];
+    s.parts = vec![
+        part(center, center, [12.0; 2], BONE),
+        part(center, center, [5.0; 2], 0),
+        part(center, center, [0.0; 2], MARROW),
+        part(edge, edge, [0.0; 2], MARROW),
+    ];
+    let intact = Generator::new(2026, settings(s.clone())).unwrap();
+    let [x, y, z] = intact.structure_anchors([-2048; 2], [2048; 2])[0];
+    s.wear = 1.0;
+    let worn = Generator::new(2026, settings(s)).unwrap();
+    for (h, expected) in [(y + 48, 0), (y + 54, BONE)] {
+        let p = [x, h, z];
+        assert_eq!(intact.voxel(p), MARROW);
+        assert_eq!(worn.voxel(p), expected);
+        let bytes = worn.chunk(p.map(|v| v.div_euclid(16))).unwrap();
+        let offset = p.map(|v| v.rem_euclid(16) as usize);
+        let i = offset[1] * 256 + offset[2] * 16 + offset[0];
+        assert_eq!(
+            wyram_core::ChunkData::parse(&bytes).unwrap().get(i),
+            expected
+        );
+    }
+}
+
+#[test]
+fn wear_breaks_thin_ends_without_severing_the_middle_of_a_thick_arch() {
+    let mut s = skeleton();
+    s.parts = vec![part([0.0, 0.5, 0.0], [0.0, 120.5, 0.0], [4.0, 0.25], BONE)];
+    s.scale = [1.0; 2];
+    let intact = Generator::new(2026, settings(s.clone())).unwrap();
+    s.wear = 1.0;
+    let worn = Generator::new(2026, settings(s)).unwrap();
+    let [x, y, z] = intact.structure_anchors([-2048; 2], [2048; 2])[0];
+    let mut broken = 0;
+    for h in 0..=120 {
+        let p = [x, y + h, z];
+        assert_eq!(intact.voxel(p), BONE);
+        if h <= 64 {
+            assert_eq!(worn.voxel(p), BONE, "lost the core at {p:?}");
+        } else if worn.voxel(p) != BONE {
+            broken += 1;
+        }
+    }
+    assert!(broken > 0);
+}
+
+#[test]
 fn unbounded_structures_are_rejected() {
     let reject = |change: fn(&mut Structure)| {
         let mut structure = skeleton();
@@ -367,6 +470,9 @@ fn unbounded_structures_are_rejected() {
     reject(|s| s.density = 1.5);
     reject(|s| s.offset = 500);
     reject(|s| s.max_slope = 1.5);
+    reject(|s| s.wear = -0.1);
+    reject(|s| s.wear = 1.1);
+    reject(|s| s.wear = f64::NAN);
 }
 
 #[test]

@@ -8,6 +8,9 @@ use wyram_core::worldgen::{
 /// No world reaches further, see `Settings::valid`.
 const FAR: i32 = 4096;
 
+#[path = "bands.rs"]
+mod bands;
+
 fn between(low: i32, high: i32) -> i32 {
     let value = kani::any();
     kani::assume(low <= value && value <= high);
@@ -110,6 +113,7 @@ fn layers_change_only_at_their_borders() {
         let top = between(low + 1, high);
         (between(low, top - 1), top)
     });
+    let (entries, n) = bands::ordered::<6>();
     let layers = Layers {
         bounds: (low, high),
         sea_level: between(low, high),
@@ -117,7 +121,7 @@ fn layers_change_only_at_their_borders() {
         roof: between(low - 1, ground - 1),
         deep: kani::any(),
         ground: any_ground(ground),
-        bands: &[],
+        bands: &entries[..n],
         exposed: kani::any(),
         island: island.map(|(bottom, top)| (bottom, any_ground(top))),
         water: kani::any(),
@@ -146,6 +150,14 @@ fn layers_change_only_at_their_borders() {
     kani::cover!(open && y <= ground, "opened ground");
     kani::cover!(open && y > ground, "opened island");
     kani::cover!(next - last > 1000, "many blocks at once");
+    kani::cover!(
+        n == 6 && last == layers.roof && next == entries[1].0 - 1 && next < ground - 4,
+        "bed above roof"
+    );
+    kani::cover!(
+        n > 0 && layers.exposed && next == ground && entries[0].0 == ground && !open,
+        "bare cliff top"
+    );
     assert!(layers.carved_block(floors, y) == visited, "wrong block");
     assert!(
         layers.carved_block(floors, next) == visited,
@@ -240,6 +252,13 @@ fn thicken_shows_the_surface() {
     }
     let mut reader = Reader::new(low, y);
     thicken(&runs, low, cell, keep, open, |top, id| reader.push(top, id));
+    kani::cover!(
+        y == keep && !open(own) && visited == own && cell == 16,
+        "protected rim"
+    );
+    if y <= keep {
+        assert!(reader.found == Some(own), "painted over a protected band");
+    }
     kani::cover!(visited != own, "thicker surface");
     assert!(reader.found == Some(visited), "wrong block");
     assert!(reader.end == high, "another height");

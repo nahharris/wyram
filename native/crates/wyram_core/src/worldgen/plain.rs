@@ -77,6 +77,9 @@ fn filling(g: &Generator, [low, high]: [i32; 2], column: &Column) -> Option<Fill
     let near = g.cover_depth();
     let opens = |[from, to]: &[i32; 2]| *from <= high + near && *to >= low - near;
     let whole = low > column.height || !column.openings.iter().any(opens);
+    // So may rock near a sealed cavern, wherever its trail passes.
+    let trail = column.trail.iter().any(|(y, _)| (low..=high).contains(y));
+    let whole = whole && !trail;
     let rock = |ground: Ground| {
         (whole && high <= ground.top - SOIL_DEPTH).then_some(Filling::Rock(ground.rock))
     };

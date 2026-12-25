@@ -10,7 +10,7 @@ defmodule Wyram.Engine.WorldGenerator do
   """
   alias Wyram.Block.Ref
   alias Wyram.Engine.{ChunkData, Native}
-  alias Wyram.WorldGen.{Air, Biome, Config, Realms, Structure, Weather}
+  alias Wyram.WorldGen.{Air, Biome, Config, Feature, Realms, Structure, Weather}
   @layers "layers-1"
   @density "density-4"
 
@@ -43,12 +43,18 @@ defmodule Wyram.Engine.WorldGenerator do
         %{
           biome
           | features: Enum.sort_by(biome.features, & &1.salt),
-            structures: Enum.sort_by(biome.structures, & &1.salt)
+            structures: Enum.sort_by(biome.structures, & &1.salt),
+            rooms: normalize_rooms(biome.rooms)
         }
       end)
 
     %{config | biomes: biomes}
   end
+
+  defp normalize_rooms(%{sealed: %{features: features} = sealed} = rooms),
+    do: %{rooms | sealed: %{sealed | features: Enum.sort_by(features, & &1.salt)}}
+
+  defp normalize_rooms(rooms), do: rooms
 
   def compile(config, seed, palette, blocks),
     do: config |> describe(palette, blocks) |> open(seed)
@@ -138,7 +144,7 @@ defmodule Wyram.Engine.WorldGenerator do
       fields: Enum.map(@field_order, &field(config.fields[&1])),
       carvers: Enum.map(config.carvers, &carver/1),
       caverns: caverns(config.caverns),
-      islands: islands(config.islands, Config.island_base(config)),
+      islands: islands(config.islands, Config.island_layers(config)),
       biomes: Enum.map(config.biomes, &biome(&1, blocks))
     }
   end
@@ -155,8 +161,8 @@ defmodule Wyram.Engine.WorldGenerator do
 
   defp islands(_, nil), do: nil
 
-  defp islands(value, base),
-    do: {field(value.field), base, value.thickness, value.relief, value.threshold / 1}
+  defp islands(value, layers),
+    do: {field(value.field), layers, value.thickness, value.relief, value.threshold / 1}
 
   defp realm(biome), do: Enum.find_index(Realms.names(), &(&1 == biome.realm))
 
@@ -173,7 +179,7 @@ defmodule Wyram.Engine.WorldGenerator do
       bands: Enum.map(value.bands, &{&1.from, handle(&1.block, blocks)}),
       features: Enum.map(value.features, &feature(&1, blocks)),
       structures: Enum.map(value.structures, &structure(&1, blocks)),
-      rooms: rooms(value.rooms),
+      rooms: rooms(value.rooms, blocks),
       cover: Enum.map(value.cover, &cover(&1, blocks)),
       weather: weather(value.weather),
       air: air(value.air)
@@ -194,17 +200,23 @@ defmodule Wyram.Engine.WorldGenerator do
 
   defp feature(value, blocks),
     do:
-      {Enum.find_index([:tree, :boulder, :crystal, :cactus, :cluster], &(&1 == value.kind)),
-       handle(value.block, blocks), handle(value.accent, blocks), value.spacing,
-       value.density / 1,
+      {Enum.find_index(Feature.kinds(), &(&1 == value.kind)), handle(value.block, blocks),
+       handle(value.accent, blocks), value.spacing, value.density / 1,
        {value.radius, value.height, value.salt, value.support_depth, value.hangs}}
 
-  defp rooms(nil), do: nil
+  defp rooms(nil, _), do: nil
 
-  defp rooms(value) do
+  defp rooms(value, blocks) do
     chances = {value.density, value.passages, value.ramps, value.entrances}
-    {floats(chances), value.radius, value.height}
+    {floats(chances), value.radius, value.height, sealed(value.sealed, blocks)}
   end
+
+  defp sealed(nil, _), do: nil
+
+  defp sealed(value, blocks),
+    do:
+      {value.distance, handle(value.trail, blocks), value.reach, value.salt,
+       Enum.map(value.features, &feature(&1, blocks))}
 
   defp cover(value, blocks),
     do:
@@ -223,7 +235,7 @@ defmodule Wyram.Engine.WorldGenerator do
     {spacing, density, search} = Structure.grid(value)
 
     {spacing, density / 1, {search, value.follow_ground}, value.salt, value.offset,
-     floats({smallest, largest, value.max_slope}), parts}
+     {smallest / 1, largest / 1, value.max_slope / 1, value.wear / 1}, parts}
   end
 
   defp floats({a, b}), do: {a / 1, b / 1}

@@ -1,8 +1,8 @@
 //! Worlds shared by the tests that compare two ways to make the same blocks.
 #![allow(dead_code)]
 use wyram_core::worldgen::{
-    Biome, Carver, Cover, Feature, Field, Islands, Realm, Realms, Rooms, Settings, Structure,
-    StructurePart,
+    Biome, Carver, Cover, Feature, Field, Islands, Realm, Realms, Rooms, Sealed, Settings,
+    Structure, StructurePart, Terrain,
 };
 
 pub const ROCK: u16 = 3;
@@ -15,6 +15,24 @@ pub const DEEP_ROCK: u16 = 23;
 pub const DEEP_OTHER_ROCK: u16 = 24;
 pub const KELP: u16 = 25;
 pub const CRYSTAL: u16 = 26;
+pub const FALL: u16 = 27;
+pub const MIST: u16 = 28;
+
+/// Water that falls from every brook of the islands.
+pub fn waterfall() -> Feature {
+    Feature {
+        kind: 5,
+        block: FALL,
+        accent: MIST,
+        spacing: 64,
+        density: 1.0,
+        radius: 10,
+        height: 40,
+        salt: 401,
+        support_depth: 0,
+        hangs: false,
+    }
+}
 
 /// `stream` keeps features of the same kind apart.
 pub fn feature(kind: u8, stream: u64, support_depth: i32) -> Feature {
@@ -47,6 +65,7 @@ pub fn structure(stream: u64, offset: i32) -> Structure {
         alternatives: vec![],
         search: false,
         follow_ground: stream % 2 == 1,
+        wear: if stream % 2 == 1 { 0.4 } else { 0.0 },
         spacing: 160,
         density: 1.0,
         salt: 5 + stream,
@@ -88,7 +107,7 @@ pub fn low() -> Settings {
             ..usual.realms
         },
         islands: usual.islands.clone().map(|islands| Islands {
-            base_y: 224,
+            layers: vec![[184, 256]],
             ..islands
         }),
         ..usual
@@ -170,6 +189,7 @@ pub fn rooms() -> Rooms {
         passages: 0.6,
         ramps: 0.5,
         entrances: 0.4,
+        sealed: None,
     }
 }
 
@@ -258,7 +278,7 @@ pub fn worlds() -> Vec<(&'static str, Settings)> {
             "low islands and plants",
             Settings {
                 islands: Some(Islands {
-                    base_y: 120,
+                    layers: vec![[30, 152]],
                     thickness: 90,
                     ..islands.clone()
                 }),
@@ -267,7 +287,7 @@ pub fn worlds() -> Vec<(&'static str, Settings)> {
                         b.features = vec![feature(0, 0, 24), feature(2, 0, 0)];
                     }),
                     Realm::Skies,
-                    |b| b.features = vec![feature(1, 1, 24)],
+                    |b| b.features = vec![feature(1, 1, 24), waterfall()],
                 )
             },
         ),
@@ -292,7 +312,7 @@ pub fn worlds() -> Vec<(&'static str, Settings)> {
             Settings {
                 carvers: vec![carver(1, 0.6, 0), carver(0, 0.62, 0)],
                 islands: Some(Islands {
-                    base_y: 40,
+                    layers: vec![[0, 72]],
                     ..islands
                 }),
                 ..usual.clone()
@@ -366,6 +386,20 @@ pub fn worlds() -> Vec<(&'static str, Settings)> {
             ),
         ),
         (
+            "sealed caverns and their trails",
+            Settings {
+                realms: Realms {
+                    underworld: [-190, -10],
+                    ..usual.realms
+                },
+                carvers: vec![carver(1, 0.9, 0)],
+                ..with_rooms(caverns_in(usual.clone()), |rooms| {
+                    rooms.entrances = 0.1;
+                    rooms.sealed = Some(sealed());
+                })
+            },
+        ),
+        (
             "everything",
             Settings {
                 borders: None,
@@ -398,4 +432,65 @@ pub fn places(seed: u64, count: u32) -> impl Iterator<Item = [i32; 2]> {
         ((state >> 40) % 512) as i32 - 256
     };
     (0..count).map(move |_| [next(), next()])
+}
+
+pub const TRAIL: u16 = 29;
+pub const SHARD: u16 = 33;
+
+/// Sealed caverns with everything that they can have.
+pub fn sealed() -> Sealed {
+    Sealed {
+        distance: 160,
+        trail: TRAIL,
+        reach: 60,
+        salt: 601,
+        features: vec![],
+    }
+}
+
+/// Changes the rooms of the underworld.
+pub fn with_rooms(settings: Settings, change: impl FnOnce(&mut Rooms)) -> Settings {
+    with(settings, Realm::Underworld, |b| {
+        change(b.rooms.as_mut().unwrap());
+    })
+}
+
+/// `caverns`, some of them sealed.
+pub fn sealed_caverns() -> Settings {
+    with_rooms(caverns(), |rooms| rooms.sealed = Some(sealed()))
+}
+
+/// All that could open a sealed cavern, as often as it can be: ways everywhere, caves and
+/// rifts through all of the rock, and a sea floor that falls away from one block to the next.
+pub fn restless_caverns() -> Settings {
+    let mut settings = with_rooms(sealed_caverns(), |rooms| {
+        rooms.density = 1.0;
+        rooms.passages = 1.0;
+        rooms.ramps = 1.0;
+        rooms.entrances = 0.5;
+    });
+    settings.caverns.as_mut().unwrap().closed = 0.0;
+    settings.carvers = vec![
+        Carver {
+            min_y: -1024,
+            max_y: 500,
+            ..carver(0, 0.6, 0)
+        },
+        Carver {
+            min_y: -1024,
+            max_y: 500,
+            ..carver(1, 0.5, 0)
+        },
+    ];
+    settings.relief = 192;
+    settings.terrain = Terrain {
+        roughness: 32.0,
+        valley_depth: 64.0,
+        ..Terrain::default()
+    };
+    for field in &mut settings.fields[..3] {
+        field.scale = 16.0;
+        field.octaves = 5;
+    }
+    settings
 }
