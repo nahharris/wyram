@@ -211,6 +211,6 @@ end
 
 # A Crownback crosses a hollow at this site. The earlier population keeps
 # its bone even where the shell alone would have placed dead wood.
-[{_, shell}] = WorldGenerator.chunks(old, [{541, 5, 1176}])
-{:ok, ^dead} = Native.read_block(shell, 9, 0, 11)
-true = World.get_block(8665, 80, 18_827) == Map.fetch!(blocks, "wyram:bone")
+[{_, shell}] = WorldGenerator.chunks(old, [{539, 2, 1177}])
+{:ok, ^dead} = Native.read_block(shell, 13, 13, 5)
+true = World.get_block(8637, 45, 18_837) == Map.fetch!(blocks, "wyram:bone")

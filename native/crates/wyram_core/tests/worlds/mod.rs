@@ -146,6 +146,9 @@ pub fn structure(stream: u64, offset: i32) -> Structure {
     Structure {
         alternatives: vec![],
         hall: None,
+        burial: None,
+        water_depth: None,
+        overgrowth: (0.0, 0),
         search: false,
         follow_ground: stream % 2 == 1,
         wear: if stream % 2 == 1 { 0.4 } else { 0.0 },

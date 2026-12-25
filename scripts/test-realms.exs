@@ -58,13 +58,27 @@ visit.("woodland", :surface, {672, 12, 672}, ~w(grass wood leaves root))
 visit.("desert", :surface, {900, 40, 860}, ~w(sand cactus ochre))
 visit.("crystal dark", :underworld, {863, -200, 1054}, ~w(dark_rock blue_crystal))
 visit.("sealed cavern", :underworld, {863, -293, 1054}, ~w(dark_rock violet_vein))
-visit.("hall with remains", :underworld, {560, -481, -240}, ~w(dark_rock bone))
+visit.("hall with remains", :underworld, {2251, -492, -4153}, ~w(dark_rock bone))
 visit.("kelp forest", :ocean, {850, -8, 462}, ~w(kelp#in_wyram:water))
 visit.("islands", :skies, {168, 572, 560}, ~w(grass brook))
 
 # The remains along the walk, one of each generation and both kinds of old trees.
-visit.("youngest colossus", :surface, {371, 33, 1056}, ~w(bright_bone))
-visit.("colossus of the second generation", :surface, {760, 48, 840}, ~w(bone))
-visit.("piece of an old colossus", :surface, {-1521, 88, -760}, ~w(weathered_bone))
+visit.(
+  "youngest colossus",
+  :surface,
+  {371, 33, 1056},
+  ~w(bright_bone bright_bone_shaft bright_bone_slender bright_bone_tip)
+)
+
+visit.("colossus of the second generation", :surface, {711, 32, 804}, ~w(bone))
+visit.("piece of an old colossus", :surface, {-1727, 119, 416}, ~w(weathered_bone))
+
+visit.(
+  "coastal skeleton",
+  :ocean,
+  {-1277, -30, 2516},
+  ~w(bright_bone bright_bone_shaft#in_wyram:water)
+)
+
 visit.("trunk turned to stone", :surface, {-842, 27, -2470}, ~w(petrified_bark petrified_wood))
 visit.("hollow giant", :surface, {1536, 53, -200}, ~w(dead_wood))

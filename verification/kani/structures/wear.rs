@@ -128,6 +128,8 @@ fn all_three_readers_use_the_same_wear_key() {
         realm: Realm::Surface,
         wear,
         bed: None,
+        buried: kani::any(),
+        planting: kani::any(),
     };
     let part = &instance.parts[0];
     let offset = kani::any::<[u8; 3]>().map(|v| i32::from(v % 16));

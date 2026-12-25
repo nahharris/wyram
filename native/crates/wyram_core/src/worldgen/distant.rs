@@ -72,7 +72,7 @@ impl Generator {
             for i in 0..SIDE {
                 let (x, z) = (at(0, i), at(1, row));
                 let keep = self.surface_column([x, z], cell, (&features, &nearby), &mut blocks);
-                structures::add_column(&structures, [x, z], cell, &mut scratch, &mut blocks);
+                structures::add_column(self, &structures, [x, z], cell, &mut scratch, &mut blocks);
                 changes.apply([place(0, i), place(1, row)], &mut blocks);
                 if !submerged.is_empty() {
                     blocks.replace(|id| submerged.get(&id).copied().unwrap_or(id));

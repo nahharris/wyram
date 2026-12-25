@@ -28,7 +28,19 @@ cells = for y <- 0..15, z <- 0..15, x <- 0..15, do: {x, y, z}
 
 # The bones of some sites, at the smallest size, which wears the most.
 sites = fn parts, count ->
-  one = %{old | parts: parts, alternatives: [], scale: {0.4, 0.4}, distance: 600}
+  # Isolate the silhouette on gentle ground. The separate placement survey
+  # includes the buried finds and the steep banks that conceal these gaps.
+  one = %{
+    old
+    | parts: parts,
+      alternatives: [],
+      scale: {0.4, 0.4},
+      distance: 600,
+      burial: nil,
+      sprout: nil,
+      soil_cover: 0.0,
+      max_slope: 0.25
+  }
 
   biomes =
     for biome <- config.biomes do
@@ -147,3 +159,15 @@ counted =
 IO.puts("lone claws: three toes above ground on #{counted} of #{length(found)} sites")
 true = Enum.all?(shields, fn {good, all} -> all == 8 and good * 4 >= all * 3 end)
 true = length(found) == 12 and counted * 4 >= length(found) * 3
+
+# One claw crosses a biome edge. A woodland patch spans a vertical chunk seam.
+2026 = seed
+
+for {x, y, z, layers} <- [
+      {-1776, 111, 453, ~w(weathered_bone dirt grass leaves)},
+      {-1740, 115, 463, ~w(weathered_bone sand)}
+    ] do
+  for {name, dy} <- Enum.with_index(layers) do
+    true = World.get_block(x, y + dy, z) == Map.fetch!(blocks, "wyram:" <> name)
+  end
+end

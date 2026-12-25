@@ -326,6 +326,9 @@ defmodule Wyram.Engine.WorldGenerator do
       density: density / 1,
       search: search,
       follow_ground: value.follow_ground,
+      burial: burial(value.burial),
+      water_depth: value.water_depth,
+      overgrowth: {value.soil_cover / 1, handle(value.sprout, blocks)},
       hall: hall(value.hall),
       salt: value.salt,
       offset: value.offset,
@@ -335,6 +338,9 @@ defmodule Wyram.Engine.WorldGenerator do
       choices: choices
     }
   end
+
+  defp burial(nil), do: nil
+  defp burial({chance, cover}), do: {chance / 1, cover}
 
   defp hall(nil), do: nil
 

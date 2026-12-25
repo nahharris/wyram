@@ -10,7 +10,7 @@ Wyram is a sandbox. The world offers places, materials, inhabitants and dependab
 
 ## Populations of mythic colossi
 
-Colossi were populations of mythic beasts from four lineages. The [resource principles](resources-and-creation.md) name them. Each has a home where most of its remains lie: Crownbacks in deserts and the underworld, Petalhorns in forests and plains, Veilborn in the ocean, Stormwings on mountains and in the skies. Strays lie elsewhere, so that any place can bring forth unusual crafts. Each lineage has many breeds that share its marks. Some forms are familiar enough to evoke dragons, leviathans or horned giants; others have much stranger anatomy. A lineage can include related species and individuals of different ages and sizes. Exact taxonomy and species counts remain content decisions.
+Colossi were populations of mythic beasts from four lineages. The [resource principles](resources-and-creation.md) name them. Each lineage dominated one realm. Crownbacks roamed the surface, especially the deserts. A few of their remains lie off the coast, deep in rock or on islands. Petalhorns frequented forests and plains. The Veilborn belong to the ocean and Stormwings to the skies and mountains. Strays let any place yield unusual materials. Each lineage has many breeds that share its marks. Some forms evoke dragons, leviathans or horned giants. Others have much stranger anatomy. Related species and individuals of different ages and sizes can belong to one lineage. Exact taxonomy and species counts remain content decisions.
 
 Repeated anatomical features make relationships discoverable: horns, joints, teeth, branching ribs, plates or wing structures. Herd remains, nesting grounds, migration traces and fossil concentrations suggest populations and former ecosystems. A named individual can acquire a local legend while still belonging to a population.
 
@@ -30,8 +30,14 @@ The world is decaying, but it is not dying. Land, creatures and trees were once 
 | Generation | Colossi | Trees |
 | --- | --- | --- |
 | First | Weathered pieces only, each large enough for a whole city | Colossal trunks, turned to stone |
-| Second | Much smaller, nearly whole | Mostly dead and hollow |
-| Third | Pristine, with room for a couple of houses, or already used up as material | Alive, and bigger than those of today |
+| Second | Large broken sections, such as a skull with its neck or a ribcage | Mostly dead and hollow |
+| Third | Small, sometimes whole, sometimes picked over | Alive, and bigger than those of today |
+
+Most remains lie under the ground, including under the sea floor. An exposed
+ribcage can point up or down. On a slope the high end of an ancient bone
+disappears into rock while the other end stands out like a ledge. Soil collects on top of broad
+bones. Grass and small plants root in it, and a dig through the hill can
+reveal the rest of the bone.
 
 Newer remains hold less material of better quality. The decline is over as far as play is concerned: nothing shrinks or dies while the player watches. Life is everywhere, and some of today's creatures descend from the colossi. The game never says so.
 

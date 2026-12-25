@@ -240,10 +240,29 @@ defmodule Wyram.WorldGen.Biome do
 
   defp kelp_problem(_, _), do: nil
 
-  defp settings_problem(value) do
+  defp structure_problem(value) do
     cond do
       problem = Schema.list_problem(value.structures, Structure, 6) ->
         "structures: #{problem}"
+
+      value.realm not in [:surface, :ocean] and Enum.any?(value.structures, & &1.burial) ->
+        "burial: works only on the surface and the sea floor"
+
+      value.realm != :ocean and Enum.any?(value.structures, & &1.water_depth) ->
+        "water_depth: works only in the realm :ocean"
+
+      value.realm != :surface and Enum.any?(value.structures, &(&1.soil_cover > 0)) ->
+        "soil_cover: works only on the surface"
+
+      true ->
+        nil
+    end
+  end
+
+  defp settings_problem(value) do
+    cond do
+      problem = structure_problem(value) ->
+        problem
 
       Weather.validate(value.weather) != :ok ->
         "weather: takes a %Wyram.WorldGen.Weather{}"

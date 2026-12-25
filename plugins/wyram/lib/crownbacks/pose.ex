@@ -101,6 +101,9 @@ defmodule Wyram.Crownbacks.Pose do
     }
   end
 
+  @doc "Joints along one run of the spine, and the point where it ends."
+  def run(spans, start, curve, direction \\ 1), do: walk(spans, start, curve, direction)
+
   defp walk(run, start, curve, direction \\ 1)
 
   # The browser bends on five long joints between a short atlas and base.

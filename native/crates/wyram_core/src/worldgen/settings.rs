@@ -78,6 +78,12 @@ pub struct Structure {
     /// Search several sites per cell across biomes sharing a salt.
     pub search: bool,
     pub follow_ground: bool,
+    /// Chance and cover in blocks, below the bed at the center or lower ground.
+    pub burial: Option<(f64, i32)>,
+    /// Inclusive depths at which the center can lie on the seabed.
+    pub water_depth: Option<(i32, i32)>,
+    /// Soil patch threshold and optional plant block on exposed tops.
+    pub overgrowth: (f64, u16),
     /// How it lies in the underworld. Without it, it lies anywhere in the rock and its caves.
     pub hall: Option<Hall>,
 }
@@ -146,6 +152,12 @@ impl Structure {
             && (-256..=256).contains(&self.offset)
             && (0.0..=1.0).contains(&self.max_slope)
             && (0.0..=1.0).contains(&self.wear)
+            && self.burial.is_none_or(|(chance, cover)| {
+                self.follow_ground && (0.0..=1.0).contains(&chance) && (1..=256).contains(&cover)
+            })
+            && self.water_depth.is_none_or(|(low, high)| 1 <= low && low <= high && high <= 4096)
+            && (0.0..=1.0).contains(&self.overgrowth.0)
+            && (self.overgrowth.0 > 0.0 || self.overgrowth.1 == 0)
             && self.hall.is_none_or(|hall| hall.valid())
     }
 }
@@ -482,6 +494,10 @@ fn valid_content(b: &Biome, caverns: Option<&Caverns>) -> bool {
             || b.features.iter().all(|f| f.support_depth == 0))
         && b.structures.len() <= 6
         && b.structures.iter().all(Structure::valid)
+        && (matches!(b.realm, Realm::Surface | Realm::Ocean)
+            || b.structures.iter().all(|s| s.burial.is_none()))
+        && (b.realm == Realm::Ocean || b.structures.iter().all(|s| s.water_depth.is_none()))
+        && (b.realm == Realm::Surface || b.structures.iter().all(|s| s.overgrowth.0 == 0.0))
         // Only the underworld has rock for a hall to open.
         && (b.realm == Realm::Underworld || b.structures.iter().all(|s| s.hall.is_none()))
         // Only islands have brooks.
