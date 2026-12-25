@@ -53,26 +53,24 @@ defmodule Wyram.WorldGen.Structure do
 
   def new!(attrs), do: Schema.new!(__MODULE__, attrs)
 
+  def validate(value), do: Schema.result(problem(value) == nil)
+
   @doc false
-  def problem(value) do
-    cond do
-      not Schema.complete?(value, __MODULE__) -> "fields are missing or unknown"
-      not Schema.number?(value.wear, 0, 1) -> "wear must be a number from 0 to 1"
-      value.hall != nil and Hall.validate(value.hall) != :ok -> "hall: #{hall_problem(value)}"
-      validate(value) != :ok -> "invalid parts or placement"
-      true -> nil
-    end
-  end
+  def problem(value), do: Schema.problem(value, __MODULE__, &checks/1)
 
-  defp hall_problem(%{hall: %Hall{} = hall}), do: Hall.problem(hall)
-  defp hall_problem(_), do: "takes a %Wyram.WorldGen.Hall{} or nil"
-
-  def validate(value) do
-    Schema.result(
-      Schema.complete?(value, __MODULE__) and valid_placement?(value) and
-        is_list(value.alternatives) and length(value.alternatives) <= 15 and
-        Enum.all?(choices(value), &(valid_parts?(&1) and valid_size?(value, &1)))
-    )
+  defp checks(value) do
+    grid_checks(value) ++
+      [
+        Schema.whole(:offset, -256, 256),
+        Schema.salt(),
+        {:scale, &scale?/1, "{least, most} from 0.25 to 2"},
+        Schema.number(:max_slope, 0, 1),
+        {:follow_ground, &is_boolean/1, "true or false"},
+        Schema.number(:wear, 0, 1),
+        Schema.optional(:hall, Hall),
+        {:parts, &parts_problem(value, &1)},
+        {:alternatives, &alternatives_problem(value, &1)}
+      ]
   end
 
   def references(value), do: for(parts <- choices(value), part <- parts, do: part.block)
@@ -121,47 +119,74 @@ defmodule Wyram.WorldGen.Structure do
     |> Kernel.*(largest)
   end
 
-  defp valid_placement?(value) do
-    valid_grid?(value) and Schema.integer?(value.offset, -256, 256) and
-      Schema.integer?(value.salt, 0, 4_294_967_295) and valid_scale?(value.scale) and
-      Schema.number?(value.max_slope, 0, 1) and is_boolean(value.follow_ground) and
-      Schema.number?(value.wear, 0, 1) and
-      (is_nil(value.hall) or Hall.validate(value.hall) == :ok)
+  # Without a distance, the spacing and the density of the grid count.
+  defp grid_checks(%{distance: nil}) do
+    [
+      {:preference, &(&1 == 1), "1 without a distance:"},
+      {:spacing, &(is_nil(&1) or Schema.integer?(&1, 64, 4096)),
+       "nil or a whole number from 64 to 4096"},
+      {:density, &(is_nil(&1) or Schema.number?(&1, 0, 1)), "nil or a number from 0 to 1"}
+    ]
   end
 
-  defp valid_grid?(%{distance: nil} = value) do
-    value.preference == 1 and (is_nil(value.spacing) or Schema.integer?(value.spacing, 64, 4096)) and
-      (is_nil(value.density) or Schema.number?(value.density, 0, 1))
+  defp grid_checks(_) do
+    [
+      {:spacing, &is_nil/1, "nil beside a distance:"},
+      {:density, &is_nil/1, "nil beside a distance:"},
+      Schema.whole(:distance, 64, 4096),
+      Schema.number(:preference, 0, 1)
+    ]
   end
 
-  defp valid_grid?(value) do
-    is_nil(value.spacing) and is_nil(value.density) and
-      Schema.integer?(value.distance, 64, 4096) and Schema.number?(value.preference, 0, 1)
+  defp scale?({low, high}), do: Schema.number?(low, 0.25, 2) and Schema.number?(high, low, 2)
+  defp scale?(_), do: false
+
+  defp alternatives_problem(value, lists) when is_list(lists) and length(lists) <= 15 do
+    lists
+    |> Enum.with_index(1)
+    |> Enum.find_value(fn {parts, number} ->
+      problem = parts_problem(value, parts)
+      problem && "number #{number}: #{problem}"
+    end)
   end
 
-  defp valid_scale?({low, high}),
-    do: Schema.number?(low, 0.25, 2) and Schema.number?(high, low, 2)
+  defp alternatives_problem(_, _), do: "takes up to 15 lists of parts"
 
-  defp valid_scale?(_), do: false
+  defp parts_problem(_, []), do: "has no parts"
 
-  defp valid_parts?(parts),
-    do:
-      is_list(parts) and parts != [] and length(parts) <= @max_segments and
-        Enum.sum_by(parts, &span_count/1) <= @max_segments and
-        Enum.all?(parts, &(Part.validate(&1) == :ok))
+  defp parts_problem(value, parts) do
+    if is_list(parts) and Enum.sum_by(parts, &span_count/1) > @max_segments,
+      do: "has too many parts, as at most #{@max_segments} segments are allowed",
+      else:
+        Schema.list_problem(parts, Part, @max_segments) ||
+          size_problem(%{value | parts: parts, alternatives: []})
+  end
 
   defp span_count(%{spans: spans}) when is_list(spans), do: length(spans)
   defp span_count(%{spans: bytes}) when is_binary(bytes), do: div(byte_size(bytes), 16)
   defp span_count(_), do: 1
 
   # The spacing bound limits how many structures one chunk has to consider.
-  defp valid_size?(value, parts) do
-    choice = %{value | parts: parts, alternatives: []}
-    segments = segments(choice)
-    reach = reach(choice)
+  defp size_problem(value) do
+    segments = segments(value)
+    reach = reach(value)
+    most = min(@max_reach, elem(grid(value), 0))
 
-    length(segments) <= @max_segments and reach <= min(@max_reach, elem(grid(value), 0)) and
-      Enum.all?(segments, fn {from, to, _, _} -> inside?(from) and inside?(to) end)
+    cond do
+      length(segments) > @max_segments ->
+        "make #{length(segments)} segments with their bends, copies and repeats, but at most " <>
+          "#{@max_segments} are allowed"
+
+      reach > most ->
+        "reach #{ceil(reach)} blocks from the middle at the largest scale:, but at most " <>
+          "#{most} are allowed"
+
+      not Enum.all?(segments, fn {from, to, _, _} -> inside?(from) and inside?(to) end) ->
+        "lie partly more than 256 blocks from the middle"
+
+      true ->
+        nil
+    end
   end
 
   defp inside?({x, y, z}), do: Enum.all?([x, y, z], &(abs(&1) <= 256))

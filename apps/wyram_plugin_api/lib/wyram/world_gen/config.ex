@@ -83,8 +83,8 @@ defmodule Wyram.WorldGen.Config do
       problem = heights_problem(value) ->
         problem
 
-      not valid_pipeline?(value) ->
-        "relief:, blend:, borders:, terrain:, fields:, carvers:, caverns: or islands: is out of bounds"
+      problem = Schema.problem(value, __MODULE__, &pipeline/1) ->
+        problem
 
       true ->
         biomes_problem(value.biomes) || realms_problem(value)
@@ -105,28 +105,41 @@ defmodule Wyram.WorldGen.Config do
       Schema.integer?(value.sea_level, value.min_y + 8, value.min_y + value.height - 8)
   end
 
-  defp valid_pipeline?(value) do
-    Schema.integer?(value.relief, 0, 192) and Schema.number?(value.blend, 0.01, 1) and
-      optional?(value.borders, Field) and
-      Terrain.validate(value.terrain) == :ok and valid_fields?(value.fields) and
-      valid_carvers?(value.carvers) and
-      optional?(value.caverns, Caverns) and optional?(value.islands, Islands)
+  defp pipeline(_) do
+    [
+      Schema.whole(:relief, 0, 192),
+      Schema.number(:blend, 0.01, 1),
+      Schema.optional(:borders, Field),
+      {:terrain, &Terrain.problem/1},
+      {:fields, &fields_problem/1},
+      {:carvers, &Schema.list_problem(&1, Carver, 4)},
+      Schema.optional(:caverns, Caverns),
+      Schema.optional(:islands, Islands)
+    ]
   end
 
-  defp optional?(nil, _), do: true
-  defp optional?(value, module), do: module.validate(value) == :ok
+  defp fields_problem(fields) when is_map(fields) do
+    lacks = Enum.find(Map.keys(@fields), &(not is_map_key(fields, &1)))
+    unknown = Enum.find(Map.keys(fields), &(not is_map_key(@fields, &1)))
 
-  defp valid_fields?(fields) when is_map(fields),
-    do:
-      Enum.sort(Map.keys(fields)) == Enum.sort(Map.keys(@fields)) and
-        Enum.all?(Map.values(fields), &(Field.validate(&1) == :ok))
+    cond do
+      lacks ->
+        "lacks #{lacks}:"
 
-  defp valid_fields?(_), do: false
+      unknown ->
+        "has no use for #{unknown_name(unknown)}"
 
-  defp valid_carvers?(carvers) when is_list(carvers) and length(carvers) <= 4,
-    do: Enum.all?(carvers, &(Carver.validate(&1) == :ok))
+      true ->
+        Enum.find_value(fields, fn {key, field} ->
+          problem = Field.problem(field)
+          problem && "#{key}: #{problem}"
+        end)
+    end
+  end
 
-  defp valid_carvers?(_), do: false
+  defp fields_problem(_), do: "takes a map of %Wyram.WorldGen.Field{}"
+
+  defp unknown_name(key), do: if(is_atom(key), do: "#{key}:", else: Schema.show(key))
 
   defp biomes_problem(biomes) when is_list(biomes) do
     invalid = Enum.find_value(biomes, &Biome.problem/1)

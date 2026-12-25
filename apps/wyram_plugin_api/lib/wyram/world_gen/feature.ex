@@ -66,37 +66,67 @@ defmodule Wyram.WorldGen.Feature do
 
   def new!(attrs), do: Schema.new!(__MODULE__, attrs)
 
-  def validate(value) do
-    Schema.result(
-      Schema.complete?(value, __MODULE__) and value.kind in @kinds and
-        Schema.place?(value.block) and Schema.place?(value.accent) and valid_placement?(value) and
-        valid_tree?(value) and valid_kind?(value)
-    )
+  def validate(value), do: Schema.result(problem(value) == nil)
+
+  @doc false
+  def problem(value), do: Schema.problem(value, __MODULE__, &checks/1)
+
+  defp checks(%{kind: kind} = value) do
+    place = "a block or a %Wyram.Block.Submerged{}"
+
+    [
+      {:kind, &(&1 in @kinds), "one of #{Enum.map_join(@kinds, ", ", &inspect/1)}"},
+      {:block, &Schema.place?/1, place},
+      {:accent, &Schema.place?/1, place},
+      {:hangs, &is_boolean/1, "true or false"},
+      Schema.whole(:support_depth, 0, 64),
+      Schema.whole(:spacing, if(kind == :kelp, do: 4, else: 16), 128),
+      Schema.number(:density, 0, 1),
+      Schema.whole(:radius, 1, 16),
+      Schema.whole(:height, 1, 64),
+      Schema.salt()
+    ] ++ tree_checks(value) ++ kind_checks(value)
   end
 
-  defp valid_kind?(%{kind: :waterfall} = value),
-    do: value.radius >= 8 and value.support_depth == 0
+  defp tree_checks(%{root: nil, branch: nil}), do: []
 
-  defp valid_kind?(%{kind: :kelp} = value) do
-    value.radius <= 3 and value.spacing > 2 * value.radius and
-      value.support_depth == 0 and not value.hangs and
-      is_struct(value.block, Wyram.Block.Submerged) and
-      is_struct(value.accent, Wyram.Block.Submerged)
+  defp tree_checks(%{kind: :tree}) do
+    pair = "a block, as a tree has root: and branch: or neither"
+    tree = "for a tree with root: and branch:"
+
+    [
+      {:root, &Schema.ref?/1, pair},
+      {:branch, &Schema.ref?/1, pair},
+      {:radius, &(&1 >= 4), "at least 4 #{tree}"},
+      {:height, &(&1 >= 10), "at least 10 #{tree}"},
+      {:support_depth, &(&1 >= 2), "at least 2 #{tree}"},
+      {:hangs, &(not &1), "false #{tree}"}
+    ]
   end
 
-  defp valid_kind?(_), do: true
+  defp tree_checks(_),
+    do: for(key <- [:root, :branch], do: {key, &is_nil/1, "nil for every kind but :tree"})
 
-  defp valid_tree?(%{root: nil, branch: nil}), do: true
-
-  defp valid_tree?(value) do
-    value.kind == :tree and Schema.ref?(value.root) and Schema.ref?(value.branch) and
-      value.radius >= 4 and value.height >= 10 and value.support_depth >= 2 and not value.hangs
+  defp kind_checks(%{kind: :waterfall}) do
+    [
+      {:radius, &(&1 >= 8), "at least 8 for a :waterfall"},
+      {:support_depth, &(&1 == 0), "0 for a :waterfall"}
+    ]
   end
 
-  defp valid_placement?(value) do
-    is_boolean(value.hangs) and Schema.integer?(value.support_depth, 0, 64) and
-      Schema.integer?(value.spacing, if(value.kind == :kelp, do: 4, else: 16), 128) and
-      Schema.number?(value.density, 0, 1) and Schema.integer?(value.radius, 1, 16) and
-      Schema.integer?(value.height, 1, 64) and Schema.integer?(value.salt, 0, 4_294_967_295)
+  defp kind_checks(%{kind: :kelp} = value) do
+    wet = &is_struct(&1, Wyram.Block.Submerged)
+    submerged = "a %Wyram.Block.Submerged{} for :kelp"
+
+    [
+      {:radius, &(&1 <= 3), "at most 3 for :kelp"},
+      {:spacing, &(&1 > 2 * value.radius), "more than twice the radius: for :kelp"},
+      {:support_depth, &(&1 == 0), "0 for :kelp"},
+      {:hangs, &(not &1), "false for :kelp"},
+      {:block, wet, submerged},
+      {:accent, wet, submerged}
+    ]
   end
+
+  defp kind_checks(_), do: []
 end

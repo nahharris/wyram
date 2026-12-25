@@ -605,11 +605,26 @@ defmodule Wyram.Engine.PluginCatalog do
   # A full block has no room for a liquid, and only a liquid can be around a thin one. The
   # registry has a state for each pair that can be.
   defp validate_submerged(packages, ids) do
-    places = Enum.flat_map(biomes(packages), &Biome.places/1)
+    refuse_place(
+      packages,
+      :invalid_submerged_block,
+      &(not Map.has_key?(ids, Submerged.canonical_id(&1))),
+      "only a thin block can stand in a liquid, and only in a liquid"
+    )
+  end
 
-    if Enum.all?(places, &Map.has_key?(ids, Submerged.canonical_id(&1))),
-      do: :ok,
-      else: {:error, :invalid_submerged_block}
+  # An error names the first place of a biome that `wrong?` finds, and where it is written.
+  defp refuse_place(packages, error, wrong?, reason, places \\ &Biome.named_places/1) do
+    Enum.find_value(packages, :ok, fn package ->
+      Enum.find_value(biomes([package]), fn biome ->
+        with {setting, place} <- Enum.find(places.(biome), fn {_, place} -> wrong?.(place) end) do
+          {:error,
+           {error,
+            "plugin #{package.manifest["id"]}, biome #{biome.id}, #{setting} " <>
+              "is #{Biome.show(place)}, but #{reason}"}}
+        end
+      end)
+    end)
   end
 
   defp biomes(packages) do
@@ -621,15 +636,13 @@ defmodule Wyram.Engine.PluginCatalog do
   # A waterfall made of a liquid would flow on from its foot and flood the land below. The
   # question goes to the flow itself, with the numbers and the table that it will get.
   defp validate_waterfalls(packages, ids, liquids) do
-    blocks =
-      for biome <- biomes(packages),
-          %{kind: :waterfall} = fall <- biome.features,
-          place <- [fall.block, fall.accent],
-          do: Map.fetch!(ids, Submerged.canonical_id(place))
-
-    if Enum.all?(blocks, &LiquidFlow.still?(&1, liquids)),
-      do: :ok,
-      else: {:error, :liquid_waterfall}
+    refuse_place(
+      packages,
+      :liquid_waterfall,
+      &(not LiquidFlow.still?(Map.fetch!(ids, Submerged.canonical_id(&1)), liquids)),
+      "a waterfall takes no liquid, as it would flow on and flood the land below",
+      &Biome.named_waterfalls/1
+    )
   end
 
   defp valid_game_refs?(game, allowed_plugins, blocks) do

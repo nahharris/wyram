@@ -774,7 +774,7 @@ alias Wyram.Block.Submerged
 In an ocean biome such a feature ends at the surface of the sea, however tall it is. Everywhere
 else the liquid comes along with the block, also into the air. Use it there only inside a pool.
 A game that names a block without room, or something that is no liquid, is refused with
-`:invalid_submerged_block`.
+`:invalid_submerged_block` and a message that names the plugin, the biome, the feature and the block.
 
 The registry allocates one more handle for each pair of a thin block and a liquid. Ten thin blocks
 and three liquids need 30 of the 65,535 handles. Saves keep them under names such as

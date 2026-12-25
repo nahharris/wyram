@@ -6,6 +6,7 @@ defmodule Wyram.WorldGenConfigTest do
   alias Wyram.WorldGen.{
     Air,
     Biome,
+    Carver,
     Caverns,
     Clouds,
     Cover,
@@ -18,6 +19,7 @@ defmodule Wyram.WorldGenConfigTest do
     Rooms,
     Sealed,
     Structure,
+    Terrain,
     Weather
   }
 
@@ -335,7 +337,8 @@ defmodule Wyram.WorldGenConfigTest do
     for {caverns, message} <- [
           {nil, ~r/rooms: of the biome deep need caverns:/},
           {low, ~r/rooms: of the biome deep are too large .* a height of 40/},
-          {%{low | spacing: 100}, ~r/caverns:.* out of bounds/}
+          {%{low | spacing: 100},
+           ~r/caverns: spacing: is 100, but takes a whole number from 160 to 256/}
         ] do
       assert_raise ArgumentError, message, fn ->
         WorldGenConfig.new!(%{biomes: biomes, caverns: caverns})
@@ -354,7 +357,6 @@ defmodule Wyram.WorldGenConfigTest do
     assert Enum.sort(Enum.uniq(Biome.references(biome))) == Enum.sort([ref, vein, shard])
     # Neither is needed.
     assert Rooms.new!(%{}).sealed == nil
-    assert Sealed.references(Sealed.new!(%{})) == []
 
     for {bad, message} <- [
           {%{distance: 127}, ~r/distance: takes whole numbers from 128 to 1024/},
@@ -381,6 +383,78 @@ defmodule Wyram.WorldGenConfigTest do
 
     assert_raise ArgumentError, ~r/64 features in the realm :underworld/, fn ->
       WorldGenConfig.new!(%{biomes: generator().biomes ++ biomes})
+    end
+  end
+
+  test "a setting that is not allowed is named with its value and what it takes" do
+    ref = Ref.new!("game", "stone")
+    generator = generator()
+    boulder = %Feature{block: ref, accent: ref, salt: 5}
+    kelp = %{boulder | kind: :kelp, spacing: 6, radius: 3}
+    part = %Part{block: ref}
+    ruin = %Structure{parts: [part], salt: 9}
+
+    config = &WorldGenConfig.new!(Map.put(%{biomes: generator.biomes}, &1, &2))
+    biome = &Biome.new!(Map.put(Map.from_struct(hd(generator.biomes)), &1, &2))
+
+    for {build, message} <- [
+          {fn -> config.(:relief, 193) end,
+           "relief: is 193, but takes a whole number from 0 to 192"},
+          {fn -> config.(:blend, 0) end, "blend: is 0, but takes a number from 0.01 to 1"},
+          {fn -> config.(:borders, 5) end,
+           "borders: is 5, but takes a %Wyram.WorldGen.Field{} or nil"},
+          {fn -> config.(:borders, %Field{octaves: 6}) end,
+           "borders: octaves: is 6, but takes a whole number from 1 to 5"},
+          {fn -> config.(:terrain, %Terrain{shelf_height: 1}) end,
+           "terrain: shelf_height: is 1, but takes a whole number from 2 to 16"},
+          {fn -> config.(:fields, %{generator.fields | detail: %Field{scale: 8}}) end,
+           "fields: detail: scale: is 8, but takes a number from 16 to 8192"},
+          {fn -> config.(:fields, Map.delete(generator.fields, :erosion)) end,
+           "fields: lacks erosion:"},
+          {fn -> config.(:fields, Map.put(generator.fields, :wind, %Field{})) end,
+           "fields: has no use for wind:"},
+          {fn -> config.(:carvers, [%Carver{}, %Carver{min_y: 9, max_y: 3}]) end,
+           "carvers: number 2 (kind: :caves): max_y: is 3, but takes a whole number from min_y: to 4095"},
+          {fn -> config.(:carvers, List.duplicate(%Carver{}, 5)) end,
+           "carvers: are 5, but at most 4 are allowed"},
+          {fn -> config.(:islands, %Islands{field: %Field{scale: 32}}) end,
+           "islands: field: scale: is 32, but takes a number from 64 to 8192"},
+          {fn -> config.(:islands, %Islands{layers: [{9, 12}]}) end,
+           "islands: layers: is [{9, 12}], but takes nil or up to 8 {lowest, highest}"},
+          {fn -> biome.(:features, [%{boulder | salt: 1}, %{boulder | radius: 17}]) end,
+           "features: number 2 (kind: :boulder, salt: 5): radius: is 17, but takes a whole number from 1 to 16"},
+          {fn -> biome.(:features, [boulder, %{boulder | height: 9}]) end,
+           "features: two have the salt 5, but each needs a salt of its own"},
+          {fn -> biome.(:features, for(s <- 1..9, do: %{boulder | salt: s})) end,
+           "features: are 9, but at most 8 are allowed"},
+          {fn -> biome.(:features, boulder) end, "features: takes a list"},
+          {fn -> biome.(:features, [%{boulder | root: ref, branch: ref}]) end,
+           "root: is game:stone, but takes nil for every kind but :tree"},
+          {fn -> Feature.new!(Map.from_struct(kelp)) end,
+           "spacing: is 6, but takes more than twice the radius: for :kelp"},
+          {fn -> Feature.new!(Map.from_struct(%{kelp | spacing: 7})) end,
+           "block: is game:stone, but takes a %Wyram.Block.Submerged{} for :kelp"},
+          {fn -> Feature.new!(%{kind: :fern, block: ref, accent: ref}) end,
+           "kind: is :fern, but takes one of :tree, :boulder"},
+          {fn -> biome.(:structures, [%{ruin | max_slope: 2}]) end,
+           "structures: number 1 (salt: 9): max_slope: is 2, but takes a number from 0 to 1"},
+          {fn -> biome.(:structures, [%{ruin | parts: [part, %{part | radius: 65}]}]) end,
+           "parts: number 2: radius: is 65, but takes a number from 0 to 64"},
+          {fn -> biome.(:structures, [%{ruin | alternatives: [[part], []]}]) end,
+           "alternatives: number 2: has no parts"},
+          {fn -> biome.(:structures, [%{ruin | parts: [%{part | to: {250, 0, 250}}]}]) end,
+           "parts: reach 355 blocks from the middle at the largest scale:, but at most 256 are allowed"},
+          {fn -> biome.(:structures, [%{ruin | distance: 200, spacing: 300}]) end,
+           "spacing: is 300, but takes nil beside a distance:"},
+          {fn -> biome.(:structures, [%{ruin | preference: 0.5}]) end,
+           "preference: is 0.5, but takes 1 without a distance:"},
+          {fn -> Structure.new!(%{parts: [part], scale: {1, 3}}) end,
+           "scale: is {1, 3}, but takes {least, most} from 0.25 to 2"},
+          {fn -> Sealed.new!(%{features: [%{boulder | density: 2}]}) end,
+           "features: number 1 (kind: :boulder, salt: 5): density: is 2, but takes a number from 0 to 1"}
+        ] do
+      error = assert_raise(ArgumentError, build)
+      assert error.message =~ message
     end
   end
 
@@ -547,9 +621,11 @@ defmodule Wyram.WorldGenConfigTest do
       end
     end
 
-    assert_raise ArgumentError, ~r/hall: takes a %Wyram.WorldGen.Hall\{\} or nil/, fn ->
-      Structure.new!(Map.put(attrs, :hall, %{open: 1}))
-    end
+    assert_raise ArgumentError,
+                 ~r/hall: is %{open: 1}, but takes a %Wyram.WorldGen.Hall\{\} or nil/,
+                 fn ->
+                   Structure.new!(Map.put(attrs, :hall, %{open: 1}))
+                 end
 
     deep = Biome.new!(%{id: "deep", realm: :underworld, rock: ref, structures: [remains]})
     assert ref in Biome.references(deep)

@@ -10,12 +10,18 @@ defmodule Wyram.WorldGen.Terrain do
 
   def new!(attrs), do: Schema.new!(__MODULE__, attrs)
 
-  def validate(value) do
-    Schema.result(
-      Schema.complete?(value, __MODULE__) and
-        Schema.number?(value.roughness, 0, 32) and Schema.number?(value.valley_depth, 0, 64) and
-        Schema.number?(value.plains_strength, 0, 1) and Schema.integer?(value.shelf_height, 2, 16) and
-        Schema.number?(value.shelf_strength, 0, 1)
-    )
+  def validate(value), do: Schema.result(problem(value) == nil)
+
+  @doc false
+  def problem(value), do: Schema.problem(value, __MODULE__, &checks/1)
+
+  defp checks(_) do
+    [
+      Schema.number(:roughness, 0, 32),
+      Schema.number(:valley_depth, 0, 64),
+      Schema.number(:plains_strength, 0, 1),
+      Schema.whole(:shelf_height, 2, 16),
+      Schema.number(:shelf_strength, 0, 1)
+    ]
   end
 end
