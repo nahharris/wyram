@@ -6,7 +6,11 @@ defmodule Wyram.Plugin.DSL.Entry do
 
   def options!(options, env) do
     options = keyword_options!(options, env, "plugin")
-    reject_unknown!(options, [], env, "plugin")
+    reject_unknown!(options, [:tags], env, "plugin")
+    tags = Keyword.get(options, :tags, [])
+
+    unless is_list(tags) and Enum.all?(tags, &Ref.valid_local_id?/1) and Enum.uniq(tags) == tags,
+      do: error!(env, "tags must be distinct local ID strings")
 
     unless plugin!(env) == env.module,
       do: error!(env, "use Wyram.Plugin belongs in the configured Mix entrypoint")
@@ -20,6 +24,7 @@ defmodule Wyram.Plugin.DSL.Entry do
 
     %{
       id: Atom.to_string(app),
+      tags: tags,
       dependencies: [],
       declaration_modules: [env.module],
       catalogs: [],

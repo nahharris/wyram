@@ -155,7 +155,8 @@ defmodule Wyram.Plugin.Compiler do
   end
 
   defp valid_plugin_metadata_keys?(metadata) do
-    Map.keys(metadata) -- [:id, :dependencies, :declaration_modules, :catalogs, :providers, :game] ==
+    Map.keys(metadata) --
+      [:id, :dependencies, :declaration_modules, :catalogs, :providers, :game, :tags] ==
       []
   end
 

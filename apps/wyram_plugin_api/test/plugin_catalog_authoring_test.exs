@@ -856,6 +856,42 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     assert Enum.any?(diagnostics, &(&1.code == :undeclared_content_dependency))
   end
 
+  test "a connecting shape accepts tags declared here and on a direct dependency" do
+    base =
+      compile_plugin!(
+        """
+        defmodule Grove do
+          use Wyram.Plugin, tags: ["wood"]
+        end
+        """, app: :grove, entry: Grove)
+
+    source = """
+    defmodule Forest do
+      use Wyram.Plugin, tags: ["twig"]
+      defblock Branch do
+        capability %Wyram.Capability.Tags{names: ["forest:twig", "grove:wood"]}
+        capability %Wyram.Capability.Geometry{shape: %Wyram.Shape.Connecting{holds: ["grove:wood"]}}
+      end
+    end
+    """
+
+    opts = [dependencies: %{"grove" => dependency(base)}]
+    [block] = compile_plugin!(source, opts).catalog.blocks
+    assert block.descriptor.tags == ["forest:twig", "grove:wood"]
+    assert block.descriptor.geometry == %{primitive: :connecting, width: 4, holds: ["grove:wood"]}
+    assert block.descriptor.collision.primitive == :connecting
+
+    for {from, to, reason} <- [
+          {"forest:twig", "forest:wood", "unknown tag forest:wood"},
+          {"holds: [\"grove:wood\"]", "holds: [\"grove:bark\"]", "unknown tag grove:bark"},
+          {"holds:", "width: 8, holds:", "width"},
+          {"holds:", "width: 2.5, holds:", "width"}
+        ] do
+      assert {:error, [error | _]} = compile_plugin(String.replace(source, from, to), opts)
+      assert error.message =~ reason
+    end
+  end
+
   defp dependency(artifact),
     do: %{interface: artifact.interface, interface_fingerprint: artifact.interface_fingerprint}
 

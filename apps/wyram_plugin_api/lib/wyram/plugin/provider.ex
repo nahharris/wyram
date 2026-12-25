@@ -19,6 +19,7 @@ defmodule Wyram.Plugin.Provider do
   @spec builtins() :: [module()]
   def builtins do
     [
+      Wyram.Plugin.Providers.Tags,
       Wyram.Plugin.Providers.Geometry,
       Wyram.Plugin.Providers.Collision,
       Wyram.Plugin.Providers.Material,

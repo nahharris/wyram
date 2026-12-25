@@ -47,7 +47,8 @@ defmodule Wyram.Plugin.Linker do
          :ok <- validate_generated_modules(normalized),
          :ok <- validate_templates(normalized),
          {:ok, candidates} <- provider_candidates(normalized),
-         {:ok, expanded} <- expand_declarations(normalized, candidates, budget) do
+         {:ok, expanded} <- expand_declarations(normalized, candidates, budget),
+         :ok <- validate_tags(normalized, expanded) do
       {:ok, build_result(normalized, order, expanded)}
     else
       {:error, %Diagnostic{} = diagnostic} -> {:error, [diagnostic]}
@@ -920,10 +921,30 @@ defmodule Wyram.Plugin.Linker do
   defp maybe_complete_registered(authored, provider_set, declaration) do
     with {:ok, completed} <- add_defaults(authored, provider_set, declaration),
          {:ok, descriptor} <- lower_descriptor(completed, provider_set, declaration),
+         descriptor = match_collision(descriptor),
          :ok <- validate_composition(descriptor, declaration) do
       {:ok, completed, descriptor}
     end
   end
+
+  defp match_collision(
+         %{geometry: %{primitive: :connecting}, collision: %{primitive: :cube}} = descriptor
+       ),
+       do: put_in(descriptor.collision.primitive, :connecting)
+
+  defp match_collision(descriptor), do: descriptor
+
+  defp validate_composition(
+         %{geometry: %{primitive: :connecting}, collision: %{primitive: :none}},
+         declaration
+       ),
+       do:
+         {:error,
+          Diagnostic.new!(
+            :invalid_capability_composition,
+            "connecting geometry requires solid collision",
+            declaration.source
+          )}
 
   defp validate_composition(descriptor, declaration) do
     if Descriptor.valid?(descriptor) do
@@ -1232,7 +1253,7 @@ defmodule Wyram.Plugin.Linker do
   defp validate_lowered_fields(provider, fields, source) do
     owned = Map.keys(provider.owned_fields()) |> Enum.sort()
     keys = Map.keys(fields) |> Enum.sort()
-    unsupported = keys -- [:geometry, :collision, :material, :liquid, :surface]
+    unsupported = keys -- [:geometry, :collision, :material, :liquid, :surface, :tags]
 
     cond do
       keys != owned ->
@@ -1265,6 +1286,37 @@ defmodule Wyram.Plugin.Linker do
   end
 
   defp valid_backend_field?(field, value), do: Descriptor.valid_field?(field, value)
+
+  defp validate_tags(plugins, expanded) do
+    declared =
+      Map.new(plugins, fn plugin ->
+        {plugin.id, Enum.map(Map.get(plugin, :tags, []), &(plugin.id <> ":" <> &1))}
+      end)
+
+    errors =
+      for plugin <- plugins,
+          known = Enum.flat_map([plugin.id | plugin.dependencies], &Map.fetch!(declared, &1)),
+          declaration <- plugin.declarations,
+          contribution <- expanded[declaration.module].authored,
+          contribution.origin == :authored,
+          name <- referenced_tags(contribution.config),
+          name not in known do
+        Diagnostic.new!(
+          :unknown_tag,
+          "unknown tag #{name} (declare it in this plugin or a direct dependency)",
+          contribution.source
+        )
+      end
+
+    if errors == [], do: :ok, else: {:error, errors}
+  end
+
+  defp referenced_tags(%Wyram.Capability.Tags{names: names}), do: names
+
+  defp referenced_tags(%Wyram.Capability.Geometry{shape: %Wyram.Shape.Connecting{holds: holds}}),
+    do: holds
+
+  defp referenced_tags(_), do: []
 
   defp build_result(plugins, order, expanded) do
     by_id = Map.new(plugins, &{&1.id, &1})
