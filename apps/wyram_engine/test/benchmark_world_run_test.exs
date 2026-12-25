@@ -3,7 +3,9 @@ Code.require_file(Path.expand("../../../bench/world_run.exs", __DIR__))
 
 defmodule Wyram.Engine.BenchmarkWorldRunTest do
   use ExUnit.Case, async: true
+  alias Wyram.Ability.{Fly, Walk}
   alias Wyram.Bench.WorldRun
+  alias Wyram.Character.{Definition, Input, State, Step}
 
   defp frame(at, options \\ []) do
     Map.merge(
@@ -22,6 +24,39 @@ defmodule Wyram.Engine.BenchmarkWorldRunTest do
       Map.new(options, fn {key, value} -> {to_string(key), value} end)
     )
   end
+
+  # Every tick of the run is two or three steps of the game. Requests during the first ones
+  # are lost, as they are while the ground is not loaded.
+  test "the player of the run starts to fly and keeps flying" do
+    fly = %Fly{}
+    player = Definition.player()
+    body = State.new(player.body, [fly, %Walk{}], {0.5, 500.0, 0.5})
+
+    air = fn queries ->
+      free = fn {at, by, _, _} -> {add(at, by), {false, false, false}, false, {nil, nil, nil}} end
+      {:ok, Enum.map(queries, free)}
+    end
+
+    {body, _} =
+      Enum.reduce(1..40, {body, WorldRun.grounded()}, fn tick, {body, asked} ->
+        asked = WorldRun.ask_to_fly(asked, body.mode)
+        input = %{Input.idle() | flight_request: asked.requests, jump_held: true}
+
+        body =
+          Enum.reduce(1..3, body, fn _, body ->
+            {:ok, %{"player" => next}} = Step.advance([{"player", body, input}], air)
+            if tick <= 3, do: body, else: next
+          end)
+
+        {body, asked}
+      end)
+
+    assert body.mode == :fly
+    # Full speed for most of 37 ticks with three steps each.
+    assert elem(body.position, 1) > 500 + 0.8 * fly.speed * 37 * 3 * State.tick_ms() / 1000
+  end
+
+  defp add({x, y, z}, {dx, dy, dz}), do: {x + dx, y + dy, z + dz}
 
   test "starting ends once every column has its own terrain and no mesh is outstanding" do
     frames = [

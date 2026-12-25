@@ -40,6 +40,25 @@ end
       do: Enum.min_by(held.(chunks, mist), &elem(&1, 1), fn -> nil end)
   end)
 
+# The meadows are alive: from most places on an island a tree or a bush is close.
+leaves = blocks["wyram:leaves"]
+places = isles |> Enum.sort_by(fn {x, z, _, _} -> :erlang.phash2({x, z}) end) |> Enum.take(48)
+
+green =
+  places
+  |> Task.async_stream(
+    fn {x, z, _, top} ->
+      [cx, cy, cz] = Enum.map([x, top, z], &Integer.floor_div(&1, 16))
+      keys = for dx <- -1..1, dy <- -1..1, dz <- -1..1, do: {cx + dx, cy + dy, cz + dz}
+      held.(WorldGenerator.chunks(context, keys), leaves) != []
+    end,
+    max_concurrency: 4,
+    timeout: 60_000
+  )
+  |> Enum.count(&(&1 == {:ok, true}))
+
+if green < 30, do: raise("Only #{green} of 48 places on islands have a plant close by")
+
 # It ends in the air, far above the land.
 {:ok, [%{height: ground}]} = Native.sample_world(context.resource, [{fx, fz}])
 true = fy - max(ground, 0) > 100
@@ -115,5 +134,5 @@ true =
   |> Enum.all?(&(elem(&1, 1) == 0))
 
 IO.puts(
-  "Islands in four layers and a waterfall at #{fx}, #{fy}, #{fz} that stays as it is smoke passed"
+  "Islands in four layers, #{green} of 48 places near a plant and a waterfall at #{fx}, #{fy}, #{fz} that stays as it is smoke passed"
 )

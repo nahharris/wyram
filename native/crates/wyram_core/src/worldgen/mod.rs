@@ -530,8 +530,8 @@ impl Generator {
     }
 
     /// Reuse horizontal fields and feature anchors within one native batch.
-    /// Cache lifetime is the call: no shared locks, mutable generator state or
-    /// persistent memory growth across region requests.
+    /// That cache lives as long as the call. Between calls the generator only remembers which
+    /// structures stand where, in a table of fixed size that never changes a result.
     pub fn chunks(&self, keys: &[[i32; 3]]) -> Result<Vec<Vec<u8>>, &'static str> {
         check_keys(keys)?;
         let mut areas = std::collections::HashMap::new();
