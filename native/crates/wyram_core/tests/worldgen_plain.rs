@@ -1,6 +1,6 @@
 //! Chunks that hold one kind of block are recognized before their blocks are computed.
 mod worlds;
-use worlds::{OTHER_ROCK, OTHER_WATER, ROCK, WATER, places, worlds};
+use worlds::{OTHER_ROCK, OTHER_WATER, ROCK, TRAIL, WATER, places, worlds};
 use wyram_core::{
     BYTE_COUNT, ChunkData, SINGLE_BYTE_COUNT, read_block,
     worldgen::{Generator, Settings},
@@ -36,6 +36,8 @@ struct Counts {
     below_islands: usize,
     /// Chunks of one kind of block that were computed nevertheless.
     missed: usize,
+    /// Chunks of rock that only a trail to a sealed cavern keeps from being plain.
+    trails: usize,
 }
 
 fn compare_columns(name: &str, settings: &Settings, seed: u64, count: u32) -> Counts {
@@ -48,7 +50,13 @@ fn compare_columns(name: &str, settings: &Settings, seed: u64, count: u32) -> Co
         let [x, z] = [x, z].map(|v| v.div_euclid(16));
         [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]].map(|[dx, dz]| [x + dx, z + dz])
     });
-    for [x, z] in places(seed, count).chain(near) {
+    // The same goes for the rock around sealed caverns, from their middle to beyond the trail.
+    let sealed = g.rooms([-600; 2], [600; 2]).into_iter();
+    let sealed = sealed.filter(|room| room.sealed).take(6).flat_map(|room| {
+        let [x, _, z] = room.place.map(|v| v.div_euclid(16));
+        [0, 3, 6, 8].map(|away| [x + away, z - away / 2])
+    });
+    for [x, z] in places(seed, count).chain(near).chain(sealed) {
         let keys: Vec<_> = (-13..=20).map(|y| [x, y, z]).collect();
         let island = g.column(x * 16, z * 16).island;
         for (key, data) in keys.iter().zip(g.chunks(&keys).unwrap()) {
@@ -56,7 +64,14 @@ fn compare_columns(name: &str, settings: &Settings, seed: u64, count: u32) -> Co
             assert_eq!(computed.len(), BYTE_COUNT);
             let given = ChunkData::parse(&data).unwrap();
             let place = format!("{name}, seed {seed}, chunk {key:?}");
+            let holds = |id: u16| {
+                ChunkData::parse(&computed)
+                    .unwrap()
+                    .blocks()
+                    .any(|b| b == id)
+            };
             assert!(given.to_vec() == computed, "{place} differs");
+            counts.trails += usize::from(holds(TRAIL) && !holds(0));
             if data.len() != SINGLE_BYTE_COUNT {
                 let uniform = computed.as_chunks::<2>().0.windows(2).all(|b| b[0] == b[1]);
                 counts.missed += usize::from(uniform);
@@ -104,6 +119,7 @@ fn compare_worlds(seeds: &[u64], count: u32) {
                 sum.air += counts.air;
                 sum.below_islands += counts.below_islands;
                 sum.missed += counts.missed;
+                sum.trails += counts.trails;
             }
         }
     });
@@ -113,9 +129,12 @@ fn compare_worlds(seeds: &[u64], count: u32) {
         air,
         below_islands,
         missed,
+        trails,
     } = sum;
     println!("plain: {rock} rock, {water} water, {air} air ({below_islands} below islands)");
     println!("computed although they hold one kind of block: {missed}");
+    println!("rock with a trail: {trails}");
+    assert!(trails > 15);
     assert!(rock > 300 && water > 50 && air > 500 && below_islands > 20);
     assert!(missed * 5 < rock + water + air);
 }

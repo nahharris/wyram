@@ -46,6 +46,7 @@ defmodule Wyram.Engine.PluginManager do
     Wyram.WorldGen.Islands,
     Wyram.WorldGen.Part,
     Wyram.WorldGen.Rooms,
+    Wyram.WorldGen.Sealed,
     Wyram.WorldGen.Structure,
     Wyram.WorldGen.Terrain,
     Wyram.Plugin.BlockDefaults,

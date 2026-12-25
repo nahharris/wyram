@@ -134,6 +134,39 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
              compile_plugin(String.replace(source, "Forest.Remains, :strays", "System, :version"))
   end
 
+  test "many joints on the 1/128 block grid fit in a catalog without rounding other parts" do
+    moss = Ref.new!("forest", "moss")
+
+    parts =
+      for i <- 1..1000 do
+        %Wyram.WorldGen.Part{
+          block: moss,
+          from: {-i / 128, 0.0, 12.5},
+          to: {i / 128, 1.5, -32.0},
+          radius: {1.0, 0.125}
+        }
+      end
+
+    cut = %Wyram.WorldGen.Part{from: {0, 0, 0}}
+    off_grid = %{hd(parts) | to: {1 / 3, 0, 25}}
+    raw = %Structure{parts: parts ++ [cut, off_grid, off_grid]}
+    compact = Structure.compact(raw)
+    assert Structure.validate(compact) == :ok
+    assert Structure.segments(compact) === Structure.segments(raw)
+    assert byte_size(:erlang.term_to_binary(compact)) < 20_000
+
+    [run | _] = compact.parts
+
+    for bytes <- [
+          <<>>,
+          <<run.spans::binary, 0>>,
+          <<0::96, -1::signed-16, 0::16>>,
+          :binary.copy(run.spans, 2)
+        ] do
+      assert {:error, _} = Structure.validate(%{compact | parts: [%{run | spans: bytes}]})
+    end
+  end
+
   test "a biome names its realm and brings its own ground, plants, structures, weather and air" do
     caves = """
       defbiome Caves, id: "caves" do

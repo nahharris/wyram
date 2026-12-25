@@ -34,6 +34,14 @@ true = Enum.all?(columns, &(&1.roof <= -100 and &1.roof <= &1.height - 32))
 {:ok, rooms} = Native.cave_rooms(context.resource, {-2048, -2048}, {2048, 2048})
 true = Enum.any?(rooms, &(&1.height >= 50))
 true = Enum.any?(rooms, & &1.entrance)
+# Others are sealed, and violet veins lead there.
+sealed = Enum.filter(rooms, & &1.sealed)
+true = Enum.all?(sealed, &(&1.entrance == nil))
+vein = PluginManager.blocks()["wyram:violet_vein"]
+%{place: {rx, ry, rz}} = Enum.max_by(sealed, & &1.radius)
+around = for dx <- -3..3, dy <- -2..-1, do: {div(rx, 16) + dx, div(ry, 16) + dy, div(rz, 16)}
+veined = Native.generate_world_chunks(context.resource, around) |> elem(1)
+true = Enum.any?(veined, fn {_, data} -> :binary.match(data, <<vein::little-16>>) != :nomatch end)
 
 Code.require_file("test-sixpeak.exs", __DIR__)
 

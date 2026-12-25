@@ -70,16 +70,17 @@ impl Generator {
 
     /// The lowest height that is certainly open if a place in the ground or an island is,
     /// with everything between.
-    fn open_down_to(&self, p: [i32; 3], top: i32, column: &Column) -> Option<i32> {
+    pub(super) fn open_down_to(&self, p: [i32; 3], top: i32, column: &Column) -> Option<i32> {
         if let Some([low, _]) = column.opening(p[1]) {
             return Some(low);
         }
-        if column.is_floor(p[1]) {
+        if column.is_kept(p[1]) {
             return None;
         }
         let lowest = self.carver(p, top)?.open_down_to(p[1]);
-        // The floor of an opening stops carvers.
+        // The floor of an opening stops carvers, and so does the rock around a sealed cavern.
         let floors = column.openings.iter().map(|[low, _]| *low);
+        let floors = floors.chain(column.sealed.iter().map(|[_, high]| *high + 1));
         Some(floors.filter(|low| *low <= p[1]).fold(lowest, i32::max))
     }
 
@@ -121,10 +122,15 @@ impl Generator {
         blocks.restart(self.bounds().0);
         self.layers(column)
             .runs([ground, island], |top, id| blocks.push(top, id));
-        let near = self.cover_depth();
+        let near = self.cover_depth().max(i32::from(self.has_trails()));
         if near > 0 && column.underworld.is_some_and(|(roof, _)| ground < roof) {
-            // One can see the floor of the underworld from the sky.
-            blocks.change(ground - near, ground, |y, _| self.base([x, y, z], column));
+            // One can see the floor of the underworld from the sky, with the trail in it.
+            let (min, max) = ([x, ground - near, z], [x, ground, z]);
+            let mut column = column.clone();
+            Nearby::new(self, min, max).trails(min, max, |[_, y, _], block| {
+                column.trail.push((y, block));
+            });
+            blocks.change(ground - near, ground, |y, _| self.base([x, y, z], &column));
         }
         let deep = match column.underworld {
             Some((roof, _)) if ground < roof => {

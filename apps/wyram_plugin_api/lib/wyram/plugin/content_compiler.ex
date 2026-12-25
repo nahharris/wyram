@@ -5,11 +5,11 @@ defmodule Wyram.Plugin.ContentCompiler do
   alias Wyram.Plugin.{Content, Diagnostic}
   alias Wyram.Plugin.DSL.StructLiteral
   alias Wyram.WorldGen.{Air, Biome, Carver, Caverns, Clouds, Config, Cover, Feature, Field}
-  alias Wyram.WorldGen.{Islands, Part, Realms, Rooms, Structure, Terrain, Weather}
+  alias Wyram.WorldGen.{Islands, Part, Realms, Rooms, Sealed, Structure, Terrain, Weather}
 
   @schemas [Air, Feature, Field, Carver, Caverns, Clouds, Cover, Islands, Part] ++
-             [Realms, Rooms, Structure, Terrain, Weather]
-  @block_fields [:surface, :soil, :rock, :water, :block, :accent]
+             [Realms, Rooms, Sealed, Structure, Terrain, Weather]
+  @block_fields [:surface, :soil, :rock, :water, :block, :accent, :trail]
 
   def compile(plugin, declarations, catalog, dependencies) do
     with :ok <- unique(declarations), :ok <- validate_members(declarations, plugin) do

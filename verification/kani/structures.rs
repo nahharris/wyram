@@ -3,6 +3,9 @@
 //! Noise gives the pose hash. Biome, density and terrain decide suitability.
 use super::*;
 
+#[path = "structures/wear.rs"]
+mod wear;
+
 #[kani::proof]
 #[kani::unwind(33)]
 fn one_winner_per_cell() {

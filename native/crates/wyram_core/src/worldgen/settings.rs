@@ -133,6 +133,8 @@ pub struct Rooms {
     pub ramps: f64,
     /// The chance that a way from the ground leads down to an uppermost cell.
     pub entrances: f64,
+    /// Without it, only chance leaves a room closed, and nothing tells of it.
+    pub sealed: Option<Sealed>,
 }
 impl Rooms {
     fn valid(&self, caverns: Option<&Caverns>) -> bool {
@@ -146,6 +148,36 @@ impl Rooms {
                 within(self.radius, 8, caverns::widest_room(c.spacing))
                     && within(self.height, 6, caverns::highest_room(c.level))
             })
+            && self.sealed.as_ref().is_none_or(Sealed::valid)
+    }
+}
+/// Rooms that nothing leads to, and the trail in the rock around them.
+#[derive(Clone, Debug)]
+pub struct Sealed {
+    /// About how far one of them is from the next, in blocks.
+    pub distance: i32,
+    /// The block of the trail, or 0 for none.
+    pub trail: u16,
+    /// The trail begins at most this far from the cavern.
+    pub reach: i32,
+    pub salt: u64,
+    /// What grows only in sealed caverns.
+    pub features: Vec<Feature>,
+}
+/// How far a trail can reach, at least and at most.
+pub const REACH: [i32; 2] = [24, 96];
+impl Sealed {
+    fn valid(&self) -> bool {
+        (128..=1024).contains(&self.distance)
+            && (REACH[0]..=REACH[1]).contains(&self.reach)
+            && self.salt <= u32::MAX as u64
+            && self.features.len() <= 4
+            && valid_features(&self.features)
+            && self.features.iter().all(|f| f.support_depth == 0)
+            && self
+                .features
+                .iter()
+                .all(|f| super::waterfalls::valid(f, Realm::Underworld))
     }
 }
 /// The grid that rooms, passages and ramps of all underworld biomes lie on.
@@ -181,7 +213,7 @@ pub struct Cover {
 /// The deepest cover.
 pub const MOST_COVER: i32 = 4;
 impl Cover {
-    fn valid(&self) -> bool {
+    pub(super) fn valid(&self) -> bool {
         self.block > 0
             && self.field.valid()
             && (0.0..=1.0).contains(&self.threshold)
@@ -207,6 +239,12 @@ pub struct Biome {
     /// Only biomes of the underworld have rooms and cover.
     pub rooms: Option<Rooms>,
     pub cover: Vec<Cover>,
+}
+impl Biome {
+    fn feature_count(&self) -> usize {
+        let sealed = self.rooms.as_ref().and_then(|rooms| rooms.sealed.as_ref());
+        self.features.len() + sealed.map_or(0, |s| s.features.len())
+    }
 }
 #[derive(Clone, Debug)]
 pub struct Carver {
@@ -386,7 +424,7 @@ impl Settings {
         let of = |realm| self.biomes.iter().filter(move |b| b.realm == realm);
         of(Realm::Surface).count() > 0
             && Realm::ALL.into_iter().all(|realm| {
-                of(realm).count() <= 32 && of(realm).map(|b| b.features.len()).sum::<usize>() <= 64
+                of(realm).count() <= 32 && of(realm).map(Biome::feature_count).sum::<usize>() <= 64
             })
             && self.biomes.iter().all(|b| {
                 b.climate.iter().all(|v| (0.0..=1.0).contains(v))
