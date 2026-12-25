@@ -70,7 +70,7 @@ fn expected(old: u64, i: usize, at: Place, y: i32, add: bool) -> u64 {
     if add && here { old | (1 << y) } else { old }
 }
 
-fn existing(f: &Feature, p: &mut Plant) -> Tip {
+fn existing(f: &Feature, p: &Plant) -> Tip {
     let room = between(1, f.height);
     let tip = Tip {
         at: point(f.radius),
@@ -85,7 +85,7 @@ fn existing(f: &Feature, p: &mut Plant) -> Tip {
 fn a_rise_keeps_the_old_stem_and_stops_at_the_surface() {
     let f = feature();
     let mut p = masks();
-    let old = existing(&f, &mut p);
+    let old = existing(&f, &p);
     let mut tip = old;
     let i = between(0, 48) as usize;
     let (s, b) = (p.stems[i], p.blades[i]);
@@ -96,7 +96,10 @@ fn a_rise_keeps_the_old_stem_and_stops_at_the_surface() {
         "stem left the water"
     );
     assert!(tip.at[0] == old.at[0] && tip.at[1] == old.at[1] && tip.room == old.room);
-    assert!(p.stems[i] == expected(s, i, old.at, tip.y, up) && p.blades[i] == b);
+    assert!(
+        p.stems[i] == expected(s, i, old.at, tip.y, up) && p.blades[i] == b,
+        "rise skipped a stem or changed another block"
+    );
     assert!(p.block(&f, [tip.at[0], tip.y, tip.at[1]]) == f.block);
     kani::cover!(old.y == 62 && up, "last bit");
     kani::cover!(!up && tip.y == 0, "only the root fits");
@@ -113,7 +116,7 @@ fn ground(g: &Generator, _: i32, _: i32) -> i32 {
 fn bends_and_blades_share_a_face_and_stay_in_the_square() {
     let f = feature();
     let mut p = masks();
-    let old = existing(&f, &mut p);
+    let old = existing(&f, &p);
     let mut tip = old;
     let root = point(2_000_000);
     let base = between(-4096, 4095);
@@ -154,7 +157,10 @@ fn bends_and_blades_share_a_face_and_stay_in_the_square() {
             tip.at[0] == at[0] && tip.at[1] == at[1] && tip.y == old.y && tip.room == old.room,
             "bend lost its stem"
         );
-        assert!(p.stems[i] == expected(s, i, next, old.y, moved) && p.blades[i] == b);
+        assert!(
+            p.stems[i] == expected(s, i, next, old.y, moved) && p.blades[i] == b,
+            "bend skipped a stem or changed another block"
+        );
         assert!(p.block(&f, [tip.at[0], tip.y, tip.at[1]]) == f.block);
         kani::cover!(inside && !moved, "blocked by a ridge");
         kani::cover!(moved && old.y == 63, "bend at the surface");
@@ -198,4 +204,20 @@ fn one_plant_claims_an_equal_grid() {
     );
     kani::cover!(i == 7 && wins, "last entry wins");
     kani::cover!(chosen[i] && !wins, "earlier plant wins");
+}
+
+/// Read any position in the declared box, with any overlap of shoots.
+#[kani::proof]
+fn the_sampler_keeps_stems_ahead_of_blades() {
+    let f = feature();
+    let p = masks();
+    let [x, z] = point(f.radius);
+    let y = between(0, f.height - 1);
+    let i = (24 + x + z * 7) as usize;
+    let stem = (p.stems[i] >> y) & 1 == 1;
+    let blade = (p.blades[i] >> y) & 1 == 1;
+    let id = p.block(&f, [x, y, z]);
+    assert!((id == f.block) == stem && (id == f.accent) == (!stem && blade));
+    assert!((id == 0) == (!stem && !blade));
+    kani::cover!(stem && blade && y == 63, "overlap on the last bit");
 }

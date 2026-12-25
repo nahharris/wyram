@@ -5,9 +5,10 @@ mod wet;
 #[kani::proof]
 fn distant_water_keeps_its_handle_and_signed_height() {
     let (id, top, fill): (u16, i32, f32) = kani::any();
-    kani::assume(id != 0 && (-4096..=4095).contains(&top));
+    kani::assume((-4096..=4095).contains(&top));
     kani::assume(0.0 < fill && fill <= 1.0);
     assert!(wet::pack(top, id, None) == 0, "a dry face reports water");
+    kani::assume(id != 0);
     let word = wet::pack(top, id, Some(fill));
     let quarters = (word as i32) >> 16;
     assert!(word as u16 == id, "distant water lost its handle");

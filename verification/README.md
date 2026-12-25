@@ -355,6 +355,31 @@ plans leave each other intact, or that a path survives later structures or
 edits. The [forest tests](../native/crates/wyram_core/tests/worldgen_trees.rs)
 walk connected wood and compare packed chunks with individual blocks.
 
+[Kelp and coral](kani/kelp.rs) have a private tip. Only planting a foot,
+rising or bending can produce a new tip. Each step checks one arbitrary
+word of each 49-word mask, including every bit that must stay as it was.
+The foot occupies the first cell above ground exactly when it has water.
+A rise and a successful bend add a face neighbor. A failed bend leaves the
+tip where it was. A blade can only grow beside the current stem at its
+height. Later stems can cover a blade. They cannot erase a stem.
+
+This gives an induction over any sequence of calls. Review that the two
+callers copy only tips of the same plant and use the same bed throughout.
+The solver need not follow the hash or unroll 64 heights. The winner check
+uses arbitrary draw results for one ordered biome list. Only the first
+successful entry of the same kind and spacing can claim that square.
+The [plain checks](kani/plain.rs) take even impossible masks when reading
+outside a box and reject plain water where any ocean plant box intersects.
+They assume that the generator found the instances.
+
+[Distant water](kani/src/wet.rs) checks the extra word on a distant vertex
+against the signed shift and low half used in `light.wgsl`. Check the
+quarter-block scale in both files when either changes. World limits bound
+the packed value to −16384 through 16384 quarters. The error is relative
+to the f32 surface drawn by the mesh. The ordered keys and the rule that
+extends a vertical run distinguish unequal words. The rest of the mesh
+builder and the shader are exercised by tile and graphics tests.
+
 The [cave harnesses](kani/caverns.rs) show the rest on the real `caverns.rs`:
 
 - `what_is_kept_spares_the_lowest_layer_and_the_lid_near_the_sea` lets a part ask for

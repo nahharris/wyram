@@ -919,8 +919,35 @@ fn a_plain_chunk_holds_one_block_everywhere() {
     let top = any_height();
     if let Some((filling, own_top)) = plain::part(&g, [min[1], max[1]], &column)
         && own_top <= top
-        && let Some(id) = plain::decide(&g, min, max, &area, filling, top)
     {
+        let decision = plain::decide(&g, min, max, &area, filling, top);
+        let plant = &area.features[0];
+        if matches!(filling, Filling::Open(water) if water != 0) && plant.kelp.is_some() {
+            let [x, y, z] = plant.anchor;
+            let reaches = plant.touches(min, max);
+            let clear = !GHOST.structure_touches.get();
+            kani::cover!(
+                clear && reaches && y < min[1] && y + feature.height > max[1] + 1,
+                "water halfway up a stem"
+            );
+            kani::cover!(
+                clear
+                    && reaches
+                    && x + feature.radius == min[0]
+                    && z + feature.radius == min[2]
+                    && y + feature.height - 1 == min[1],
+                "one corner of a crown"
+            );
+            assert!(
+                !reaches || decision.is_none(),
+                "plain water may hide a plant"
+            );
+            kani::cover!(decision.is_some(), "plain sea beside a plant");
+        }
+        let Some(id) = decision else {
+            std::mem::forget((g, area));
+            return;
+        };
         kani::cover!(id == 0, "air");
         kani::cover!(id > 0 && p[1] > column.height, "water or an island");
         kani::cover!(id > 0 && p[1] < column.height, "rock");
@@ -939,10 +966,6 @@ fn a_plain_chunk_holds_one_block_everywhere() {
         );
         assert!(!GHOST.structure_touches.get(), "a structure is missing");
         let near = &area.features[0];
-        if matches!(filling, Filling::Open(water) if water != 0) && near.kelp.is_some() {
-            kani::cover!(true, "plain sea beside a plant");
-            assert!(!near.touches(min, max), "plain water may hide a plant");
-        }
         if matches!(filling, Filling::Rock(_)) && feature.root != 0 {
             kani::cover!(true, "plain rock beyond the roots");
             assert!(!near.touches(min, max), "plain rock may hide a buried root");
