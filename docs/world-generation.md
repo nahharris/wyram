@@ -395,7 +395,7 @@ Choose one way to place a structure.
 - Set `distance` (64 to 4096) for an approximate mean distance to the nearest neighbor in blocks. All biomes of one realm with the same distance and salt share one population. The generator tries up to 32 sites in the inner 80% of each square of side `round(distance * 1.4)`. Each suitable site has a chance of acceptance given by its biome's `preference` (0 to 1, default 1). The first accepted site wins. Sparse islands, steep land and very low preferences can leave empty squares and increase the distance.
 - For direct control, set `spacing` (64 to 4096, default 512) and `density` (0 to 1, default 0.5). Each square of that side has one candidate and that chance of using it. The two fields cannot be used with `distance`.
 
-A biome can have four structures with different salts. A structure's reach must fit within one grid spacing. On land and on the seabed a structure leans with the slope around it. Places steeper than `max_slope` (0 to 1, default 0.5) get none. With `follow_ground: true`, endpoints follow local slopes instead. The generator interpolates ground heights sampled every 16 blocks around the anchor. Parts on islands and in the underworld stay level.
+A biome can have six structures with different salts. A structure's reach must fit within one grid spacing. On land and on the seabed a structure leans with the slope around it. Places steeper than `max_slope` (0 to 1, default 0.5) get none. With `follow_ground: true`, endpoints follow local slopes instead. The generator interpolates ground heights sampled every 16 blocks around the anchor. Parts on islands and in the underworld stay level.
 
 For ground-following structures, each of the eight slopes sampled from the center must also fit `max_slope`. This keeps opposing cliffs from cancelling out in the average. Smaller dips between samples can still bury parts.
 
@@ -469,8 +469,35 @@ They are a population of their own and move no colossus. With the usual view
 of 1,408 blocks, about one place in four has a site in sight. Stone outlasts
 bone, so they are less worn than the colossi of their generation. The red
 desert uses `structures: {Wyram.Remains, :desert}`, which joins both builders.
-A biome holds four structures at most, and these two biomes are now full.
+A biome holds up to six structures.
 `Wyram.Engine.Native.structure_anchors/3` finds anchors in an area for content tests.
+
+### Woodland giants
+
+The woodland also has two younger generations. Each has its own grid.
+
+| Tree | Salt | Typical distance | Wear |
+| --- | ---: | ---: | ---: |
+| Second generation, hollow | 511 | 1,450 | 0.12 |
+| Third generation, living | 512 | 640 | 0 |
+
+The hollow trees carry small trees on their broken limbs. One of five forms
+has a living branch of its own. Both roots and branches grip
+`wyram:dead_wood` through the `wyram:log` tag.
+
+To grow your own, return a list of `Wyram.WorldGen.Structure` values from a
+builder and set `structures: {MyGame.Giants, :woodland}` in your biome.
+See [the two builders](../plugins/wyram/lib/giant_trees.ex). Join tapered
+`Wyram.WorldGen.Part` pieces at common endpoints, set `follow_ground: true`
+and sink the feet below the slope. Use solid logs for the heavy limbs and
+connecting blocks at their tips. Put parts without a block last to cut a
+shaft and doors through all the wood. A shaft of radius 12 or more at the
+smallest scale includes a sample even on the widest distant cells.
+
+Woodland features give way to solid parts. An opening leaves the ground and
+any ordinary trees inside it alone. Where remains overlap, the earlier
+population keeps its blocks. The woodland lists bones and stone trunks
+before the hollow trees, then the living trees.
 
 ## Bounds, streaming and spawning
 

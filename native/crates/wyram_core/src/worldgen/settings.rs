@@ -450,7 +450,7 @@ fn valid_content(b: &Biome, caverns: Option<&Caverns>) -> bool {
         // Nothing tells how far a cave goes on below a floor.
         && (b.realm != Realm::Underworld
             || b.features.iter().all(|f| f.support_depth == 0))
-        && b.structures.len() <= 4
+        && b.structures.len() <= 6
         && b.structures.iter().all(Structure::valid)
         // Only islands have brooks.
         && b.features.iter().all(|f| super::waterfalls::valid(f, b.realm))

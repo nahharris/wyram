@@ -20,8 +20,9 @@ true = ids == MapSet.new([root, branch])
 
 # In water or lava, a root or a branch holds the same blocks and is held like in air.
 for {thin, names} <- [
-      {"root", ~w(wood grass dirt sand shell_sand stone bone bright_bone weathered_bone)},
-      {"branch", ~w(wood leaves)}
+      {"root",
+       ~w(wood dead_wood grass dirt sand shell_sand stone bone bright_bone weathered_bone)},
+      {"branch", ~w(wood dead_wood leaves)}
     ] do
   states = [thin | Enum.map(~w(water lava), &"#{thin}#in_wyram:#{&1}")]
   expected = Enum.sort(Enum.map(states ++ names, &Map.fetch!(blocks, "wyram:" <> &1)))
