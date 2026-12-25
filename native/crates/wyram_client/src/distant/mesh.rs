@@ -35,10 +35,7 @@ impl TileVertex {
 }
 
 fn water(descriptors: &Descriptors, top: i32, id: u16) -> u32 {
-    let fill = descriptors
-        .is_clear_liquid(id)
-        .then(|| descriptors.get(id).top());
-    wet::pack(top, id, fill)
+    wet::pack(top, id, descriptors.get(id))
 }
 
 pub type Quad = [TileVertex; 4];

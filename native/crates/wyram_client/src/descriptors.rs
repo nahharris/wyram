@@ -28,6 +28,10 @@ impl Default for RenderDescriptor {
 }
 
 impl RenderDescriptor {
+    pub fn is_clear_liquid(&self) -> bool {
+        self.liquid != 0 && self.opacity < 255
+    }
+
     /// Height of the drawn shape. Only liquids are drawn partly filled.
     pub fn top(&self) -> f32 {
         if self.liquid == 0 { 1.0 } else { self.height }
@@ -66,7 +70,6 @@ impl Descriptors {
 
     /// Whether the block is a liquid that shows what lies behind it.
     pub fn is_clear_liquid(&self, id: u16) -> bool {
-        let block = self.get(id);
-        block.liquid != 0 && block.opacity < 255
+        self.get(id).is_clear_liquid()
     }
 }

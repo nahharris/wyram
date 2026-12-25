@@ -118,7 +118,11 @@ fn bends_and_blades_share_a_face_and_stay_in_the_square() {
     let mut p = masks();
     let old = existing(&f, &p);
     let mut tip = old;
-    let root = point(2_000_000);
+    // instances_where supplies the same grid origin for X and Z as in
+    // the anchor addition. Allow every origin, even off-grid ones.
+    let square = point(2_000_000);
+    let local = [between(0, f.spacing - 1), between(0, f.spacing - 1)];
+    let root = [square[0] + local[0], square[1] + local[1]];
     let base = between(-4096, 4095);
     let ground_y: i32 = kani::any();
     let mut g = usual_generator();
@@ -127,10 +131,10 @@ fn bends_and_blades_share_a_face_and_stay_in_the_square() {
         g: &g,
         f: &f,
         root,
+        square,
         base,
         floor: [kani::any::<bool>().then_some(ground_y); SIDE * SIDE],
     };
-    let local = root.map(|v| v.rem_euclid(f.spacing));
     let in_grid = |at: Place| {
         (0..2).all(|j| {
             let v = local[j] + at[j];

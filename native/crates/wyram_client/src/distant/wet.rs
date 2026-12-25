@@ -1,10 +1,14 @@
 //! Equal geometry with different water needs separate quads.
 
+use crate::descriptors::RenderDescriptor;
+
 /// The handle and signed height of the surface in quarter blocks. At most
 /// one eighth of a block is lost for flowing water. See light.wgsl.
-pub fn pack(top: i32, id: u16, fill: Option<f32>) -> u32 {
-    let Some(fill) = fill else { return 0 };
-    let height = top as f32 + fill;
+pub fn pack(top: i32, id: u16, block: RenderDescriptor) -> u32 {
+    if !block.is_clear_liquid() {
+        return 0;
+    }
+    let height = top as f32 + block.top();
     u32::from(id) | (((height * 4.0).round() as i32 as u32) << 16)
 }
 

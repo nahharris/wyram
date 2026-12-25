@@ -55,7 +55,13 @@ fn index([x, z]: Place) -> usize {
 }
 
 impl Plant {
-    pub fn grow(g: &Generator, f: &Feature, [x, base, z]: [i32; 3], hash: u64) -> Box<Self> {
+    pub fn grow(
+        g: &Generator,
+        f: &Feature,
+        [x, base, z]: [i32; 3],
+        square: Place,
+        hash: u64,
+    ) -> Box<Self> {
         let (mut plant, foot) = Self::start(f, base, g.settings.sea_level);
         let Some(foot) = foot else { return plant };
         let room = foot.room();
@@ -63,6 +69,7 @@ impl Plant {
             g,
             f,
             root: [x, z],
+            square,
             base,
             floor: [None; SIDE * SIDE],
         };
@@ -193,6 +200,8 @@ struct Bed<'a> {
     g: &'a Generator,
     f: &'a Feature,
     root: Place,
+    // Lower corner of the grid square that supplied this anchor.
+    square: Place,
     base: i32,
     floor: [Option<i32>; SIDE * SIDE],
 }
@@ -202,7 +211,7 @@ impl Bed<'_> {
         // Anchors can be off-center but neighboring plants never overlap.
         (0..2).all(|i| {
             at[i].abs() <= self.f.radius
-                && (0..self.f.spacing).contains(&(self.root[i].rem_euclid(self.f.spacing) + at[i]))
+                && (0..self.f.spacing).contains(&(self.root[i] + at[i] - self.square[i]))
         })
     }
 
@@ -244,6 +253,7 @@ mod tests {
             g: &g,
             f: &f,
             root: [-3, -3],
+            square: [-7, -7],
             base: -63,
             floor: [Some(-64); SIDE * SIDE],
         };

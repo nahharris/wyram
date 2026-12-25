@@ -293,8 +293,9 @@ pub fn instances_where<'a>(
                     let offset = |axis| {
                         margin + (noise::hash(hash, axis, 0, 0) % (s - 2 * margin) as u64) as i32
                     };
-                    let x = gx * s + offset(1);
-                    let z = gz * s + offset(2);
+                    let square = [gx * s, gz * s];
+                    let x = square[0] + offset(1);
+                    let z = square[1] + offset(2);
                     if in_caves && !g.may_have_caves([x, z], [min[1], max[1]], nearby) {
                         continue;
                     }
@@ -327,7 +328,7 @@ pub fn instances_where<'a>(
                                     Box::new(tree)
                                 }),
                                 kelp: (f.kind == kelp::KIND)
-                                    .then(|| kelp::Plant::grow(g, f, [x, y, z], hash)),
+                                    .then(|| kelp::Plant::grow(g, f, [x, y, z], square, hash)),
                                 water: None,
                             });
                         }
