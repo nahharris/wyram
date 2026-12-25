@@ -432,6 +432,8 @@ Wyram opts into `spawn: :surface` on its public game config: characters are relo
 
 Generated ocean cells are stable source blocks. They do not enqueue entire oceans in the liquid simulation; nearby edits wake liquid neighborhoods. Existing liquid movement limitations still apply.
 
+A thin block of a feature or a structure would leave air around it in the sea. Name its water with it, as `%Wyram.Block.Submerged{block: Blocks.Reed, liquid: Blocks.Water}`. The place is then a source like the water around it. See [blocks in liquids](plugins.md#blocks-in-liquids).
+
 ## Plain chunks
 
 Most chunks of a world hold only air, only water or only one kind of rock. The generator recognizes most of them from their columns, before it computes any block:
