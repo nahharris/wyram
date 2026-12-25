@@ -298,7 +298,7 @@ mod tests {
         for _ in 0..1000 {
             outbound
                 .send(ClientPacket::Capabilities {
-                    chunk_protocol: 1,
+                    chunk_protocol: 2,
                     forget_protocol: 1,
                     distant_protocol: 1,
                 })
@@ -310,7 +310,7 @@ mod tests {
         let packets = decode(&worker.join().unwrap().unwrap().bytes);
         assert_eq!(packets.len(), 2);
         assert_eq!(packets[1]["type"], "capabilities");
-        assert_eq!(packets[1]["chunk_protocol"], 1);
+        assert_eq!(packets[1]["chunk_protocol"], 2);
     }
 
     #[test]

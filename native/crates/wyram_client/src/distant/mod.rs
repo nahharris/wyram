@@ -1,10 +1,15 @@
-//! Coarse terrain beyond the loaded chunks. The engine sends columns of blocks for
-//! square tiles in rings of growing cell size; this module meshes and draws them.
+//! Coarse terrain around and beyond the loaded chunks. The engine sends columns of blocks
+//! for square tiles in rings of growing cell size; this module meshes them and draws them
+//! wherever no loaded chunk is drawn.
 mod coverage;
 mod draw;
+mod ground;
 mod mesh;
 #[cfg(test)]
 mod mesh_tests;
+mod place;
+mod top;
+mod wet;
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -20,11 +25,17 @@ use crate::light::Reach;
 #[cfg(diagnostics)]
 use crate::telemetry::FrameSample;
 use crate::world::Descriptors;
-use coverage::{Coverage, TileKey};
-pub use draw::layout;
+use coverage::Coverage;
+#[cfg(diagnostics)]
+use coverage::{Unfinished, View};
+pub use draw::Shared;
 use mesh::TileMesh;
+pub use mesh::TileVertex;
+use place::TileKey;
 
 pub const MAGIC: &[u8] = b"WYD1";
+/// Every shader that draws distant terrain starts with this.
+pub const COVERAGE: &str = include_str!("coverage.wgsl");
 const MAX_BATCH: u16 = 16;
 const MAX_RINGS: u8 = 4;
 /// Time that uploads may take from one frame.
@@ -34,20 +45,65 @@ const FOG_DEPTH: f32 = 0.25;
 /// Seconds in which fog covers most of the way to newly loaded terrain.
 const FOG_DELAY: f32 = 0.4;
 
+/// Which chunks are loaded within the near radius.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Shape {
+    Ball,
+    /// All layers of each column, where there is no distant terrain above and below.
+    #[default]
+    Columns,
+}
+
 /// Distant terrain as announced by the engine. Distances are in chunks.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
 pub struct Config {
     /// Radius of the loaded chunks.
     near: i32,
+    shape: Shape,
     /// Number of rings, each twice as far as the one before.
     rings: u8,
-    /// Chunks in a full column.
-    layers: u32,
+    /// Lowest and highest chunk of a column.
+    layers: [i32; 2],
 }
 
 impl Config {
     fn valid(&self) -> bool {
-        self.rings <= MAX_RINGS && (1..=11).contains(&self.near)
+        self.rings <= MAX_RINGS
+            && (1..=11).contains(&self.near)
+            && (1..=place::LAYERS).contains(&self.height())
+    }
+
+    /// Chunks in a full column.
+    fn height(&self) -> i32 {
+        self.layers[1]
+            .saturating_sub(self.layers[0])
+            .saturating_add(1)
+    }
+
+    /// How far the player sees, in chunks.
+    fn reach(&self) -> i32 {
+        self.near << self.rings
+    }
+
+    /// How far chunks, heights of the ground and all land reach, in blocks. Darkness is
+    /// complete at the first distance, so that it hides the uneven end of the chunks. Full
+    /// columns already hold all that covers a place, and no tile tells their heights.
+    fn depths(&self) -> [f32; 3] {
+        if self.shape == Shape::Columns {
+            return [0.0; 3];
+        }
+        [
+            self.near as f32 - 0.5,
+            (self.near * ground::CELL) as f32,
+            self.reach() as f32,
+        ]
+        .map(|chunks| chunks * 16.0)
+    }
+
+    /// No chunk lies above this layer.
+    pub fn top(&self) -> i32 {
+        self.layers[1]
     }
 }
 
@@ -92,6 +148,9 @@ pub struct Distant {
     config: Config,
     coverage: Coverage,
     renderer: draw::Renderer,
+    heights: ground::Slots,
+    /// What `Light::set_free` takes, as of the last frame.
+    free: [f32; 2],
     /// Tiles that the engine wants shown, including those still being meshed.
     wanted: HashSet<TileKey>,
     jobs: Sender<Tile>,
@@ -116,7 +175,8 @@ impl Distant {
     pub fn new(
         device: &wgpu::Device,
         format: wgpu::TextureFormat,
-        [layout, paint, light]: [&wgpu::BindGroupLayout; 3],
+        shared: &Shared,
+        [paint, light]: [&wgpu::BindGroupLayout; 2],
         config: Config,
         descriptors: Arc<Descriptors>,
     ) -> Option<Self> {
@@ -137,8 +197,10 @@ impl Distant {
         Some(Self {
             config,
             // More rings may follow, and a missing ring has no tiles.
-            coverage: Coverage::new(config.layers, MAX_RINGS),
-            renderer: draw::Renderer::new(device, format, layout, paint, light),
+            coverage: Coverage::new(config.height() as u32, MAX_RINGS),
+            renderer: draw::Renderer::new(device, format, shared, paint, light),
+            heights: ground::Slots::default(),
+            free: [f32::MAX, 0.0],
             wanted: HashSet::new(),
             jobs,
             meshes,
@@ -164,51 +226,102 @@ impl Distant {
         let _ = self.jobs.send(tile);
     }
 
+    /// Notes that the engine has dropped a tile. It is drawn until others draw its places.
     pub fn forget(&mut self, key: TileKey) {
         if self.wanted.remove(&key) {
-            self.renderer.remove(&key);
-            self.coverage.set_tile(key, false);
-            self.frontier.outdated = true;
+            self.coverage.leave_tile(key);
+            // It is drawn for a while longer, but too far away to matter for the light.
+            self.heights.remove(key);
         }
     }
 
-    pub fn set_chunk(&mut self, key: [i32; 3], ready: bool) {
-        self.coverage.set_chunk(key, ready);
+    /// Notes that a loaded chunk is drawn from now on, even if it is empty.
+    pub fn mark(&mut self, key: [i32; 3]) {
+        self.coverage.mark(key);
         self.frontier.outdated = true;
     }
 
-    pub fn shows_chunk(&self, key: [i32; 3]) -> bool {
-        self.coverage.shows_chunk(key)
+    /// Notes that the engine has dropped a chunk. Keep drawing it until `prepare` names it.
+    pub fn leave(&mut self, key: [i32; 3]) {
+        self.coverage.leave(key);
     }
 
-    /// Uploads new tiles and the view. Returns whether columns changed owners.
+    /// Uploads new tiles and the view. Returns whether places changed hands, and dropped
+    /// chunks that must not be drawn any longer.
     pub fn prepare(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
-        matrix: Mat4,
-        eye: Vec3,
-    ) -> bool {
+        shared: &Shared,
+        (matrix, eye): (Mat4, Vec3),
+    ) -> (bool, Vec<[i32; 3]>) {
         let start = Instant::now();
+        self.heights
+            .clear(|place| shared.clear_heights(queue, place));
         while start.elapsed() < UPLOAD_TIME {
             let Ok((key, mesh)) = self.meshes.try_recv() else {
                 break;
             };
             if self.wanted.contains(&key) {
                 self.renderer.insert(device, queue, key, &mesh);
-                self.coverage.set_tile(key, true);
+                if let Some(place) = self.heights.insert(key) {
+                    shared.write_heights(queue, place, &mesh.heights);
+                }
+                self.coverage.add_tile(key, &mesh.faces);
                 self.frontier.outdated = true;
             }
         }
+        let released = self.coverage.release(column(eye), self.config.reach());
+        released
+            .tiles
+            .iter()
+            .for_each(|key| self.renderer.remove(key));
+        self.frontier.outdated |= !released.is_empty();
+        let ball = self.config.shape == Shape::Ball;
+        let drawn = if ball {
+            drawn(&self.coverage, eye, self.config.near)
+        } else {
+            0.0
+        };
+        self.free = [f32::from(shared.highest_ground()), drawn];
         let fog = self.fog(eye);
         let changed = self
             .renderer
-            .prepare(queue, &mut self.coverage, matrix, eye, fog);
+            .prepare(queue, shared, &mut self.coverage, matrix, eye, fog);
         #[cfg(diagnostics)]
         {
             self.prepare_ms = start.elapsed().as_secs_f64() * 1000.0;
         }
-        changed
+        (changed, released.chunks)
+    }
+
+    /// How far chunks, heights of the ground and all land reach, in blocks.
+    pub fn depths(&self) -> [f32; 3] {
+        self.config.depths()
+    }
+
+    /// The highest ground that the light can read of, and how far all chunks around the eye
+    /// are drawn, in blocks.
+    pub fn free(&self) -> [f32; 2] {
+        self.free
+    }
+
+    /// What is still missing around the player's chunk. `awaits` tells whether a loaded chunk
+    /// can't be drawn before the one above. Only frame captures ask for this.
+    #[cfg(diagnostics)]
+    pub fn unfinished(
+        &mut self,
+        center: [i32; 3],
+        awaits: impl Fn([i32; 3]) -> bool,
+    ) -> Unfinished {
+        let view = View {
+            center,
+            near: self.config.near,
+            ball: self.config.shape == Shape::Ball,
+            rings: self.config.rings,
+            layers: self.config.layers,
+        };
+        self.coverage.unfinished(view, awaits)
     }
 
     /// What the last preparation did.
@@ -229,15 +342,16 @@ impl Distant {
         self.renderer.cast(pass, reach, &self.coverage);
     }
 
-    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, frustum: &Frustum) {
-        self.renderer.draw(pass, frustum, &self.coverage);
+    /// Draws what is in sight of the eye.
+    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, sight: (&Frustum, Vec3)) {
+        self.renderer.draw(pass, sight, &self.coverage);
     }
 
     /// Fog follows the nearest missing terrain and never covers loaded chunks.
     fn fog(&mut self, eye: Vec3) -> [f32; 2] {
-        let center = [eye.x, eye.z].map(|v| (v.floor() as i32).div_euclid(16));
+        let center = column(eye);
         if self.frontier.outdated || self.frontier.center != Some(center) {
-            let last = self.config.near << self.config.rings;
+            let last = self.config.reach();
             // One chunk less allows for the position within the chunk.
             let chunks = (self.coverage.frontier(center, last) - 1.0).max(0.0);
             self.frontier = Frontier {
@@ -254,6 +368,20 @@ impl Distant {
         let start = (self.horizon * (1.0 - FOG_DEPTH)).max(near);
         [start, self.horizon.max(start + 1.0)]
     }
+}
+
+/// How far from the eye every place lies in a drawn chunk, in blocks. Chunks are loaded up
+/// to `near` chunks from the eye.
+fn drawn(coverage: &Coverage, eye: Vec3, near: i32) -> f32 {
+    let center = eye.to_array().map(|v| (v.floor() as i32).div_euclid(16));
+    // The eye and the place may lie anywhere in their chunks, which takes up to the diagonal
+    // of a chunk from the distance between the two.
+    (coverage.drawn_around(center, near) - 2.0).max(0.0) * 16.0
+}
+
+/// The chunk column that holds a point.
+pub fn column(point: Vec3) -> [i32; 2] {
+    [point.x, point.z].map(|v| (v.floor() as i32).div_euclid(16))
 }
 
 #[cfg(test)]

@@ -135,9 +135,11 @@ defmodule Wyram.Ability.Edge do
   """
   @spec leaned(Turn.t(), {float(), float()}) :: {t(), Touch.t()} | nil
   def leaned(%{answers: %{wall: %{unavailable: false} = wall} = answers} = turn, into) do
-    if wall.blocked != {false, false, false} do
+    touch = Contact.wall(wall)
+
+    if wall.blocked != {false, false, false} and not touch.connecting do
       {edge, _} = wall(turn, into)
-      {%{edge | top: top(answers)}, Contact.wall(wall)}
+      {%{edge | top: top(answers)}, touch}
     end
   end
 
@@ -262,6 +264,9 @@ defmodule Wyram.Ability.Edge do
   defp held?(edge, contact), do: (top = height(contact)) != nil and abs(top - edge.top) < @same
 
   # What a hand came down on, or nil when there is nothing, no room for it, or missing terrain.
+  # The grip and shimmy rules assume whole cell edges.
+  defp height(%{touched: {_, %Touch{connecting: true}, _}}), do: nil
+
   defp height(%{blocked: {false, true, false}, unavailable: false, position: {_, top, _}}),
     do: top
 

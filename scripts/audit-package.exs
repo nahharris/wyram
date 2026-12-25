@@ -18,7 +18,7 @@ reject.(client, File.read!(client), ~w(
   WYRAM_CLIENT_METRICS WYRAM_CHUNK_PROTOCOL WYRAM_FRUSTUM_CULLING WYRAM_MESH_UPLOAD_LIMIT
   WYRAM_NEAR_VIEW_RADIUS WYRAM_DISTANT_RINGS --validate-models jump_frame trace_jump
   inbound_queue_max_ms worker_mesh_ms blended_sort_cpu_ms distant_cpu_ms outbound_write_max_ms
-  frames.adapter.json
+  waiting_near_columns adapter.json build_profile
 ) ++ ["World GPU timestamps", "GPU timestamp resolve", "GPU timestamp readback"])
 
 lib = Path.join(stage, "engine/lib")

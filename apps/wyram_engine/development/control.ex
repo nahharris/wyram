@@ -2,7 +2,7 @@ defmodule Wyram.Engine.Control do
   @moduledoc "Opt-in loopback JSON command socket for local automation."
   use GenServer
 
-  alias Wyram.Engine.{ClientPort, PluginManager, Sky, Trace, World}
+  alias Wyram.Engine.{ChunkData, ClientPort, PluginManager, Sky, Trace, World}
 
   @max_radius 3
   @build Mix.env()
@@ -184,8 +184,8 @@ defmodule Wyram.Engine.Control do
   defp done(:ok), do: %{ok: true}
   defp done({:error, reason}), do: error(Atom.to_string(reason))
 
-  defp place(nil), do: {0, 0}
-  defp place(%{x: x, z: z}), do: {x, z}
+  defp place(nil), do: {0, 0, 0}
+  defp place(%{x: x, y: y, z: z}), do: {x, y, z}
 
   defp inspect_blocks([cx, cy, cz], radius) do
     positions =
@@ -198,7 +198,7 @@ defmodule Wyram.Engine.Control do
       positions
       |> Enum.map(fn {x, y, z} -> chunk_key(x, y, z) end)
       |> Enum.uniq()
-      |> Map.new(fn {x, y, z} = key -> {key, World.get_chunk(x, y, z).data} end)
+      |> Map.new(fn {x, y, z} = key -> {key, ChunkData.full(World.get_chunk(x, y, z).data)} end)
 
     names = Map.new(PluginManager.blocks(), fn {name, id} -> {id, name} end)
 

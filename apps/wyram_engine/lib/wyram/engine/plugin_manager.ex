@@ -11,7 +11,7 @@ defmodule Wyram.Engine.PluginManager do
 
   alias Wyram.Character.{Model, Pose}
   alias Wyram.Engine.{PluginCatalog, Surfaces, WorldSave}
-  alias Wyram.Plugin.ModuleName
+  alias Wyram.Plugin.{ModuleName, SharedParts}
 
   @max_package_bytes 16 * 1024 * 1024
   @max_files 128
@@ -23,9 +23,12 @@ defmodule Wyram.Engine.PluginManager do
                               Wyram.Block.Drawing,
                               Wyram.Block.Icon,
                               Wyram.Block.Ref,
+                              Wyram.Block.Submerged,
                               Wyram.Block.Texture,
                               Wyram.Capability.Collision,
                               Wyram.Capability.Geometry,
+                              Wyram.Capability.Tags,
+                              Wyram.Shape.Connecting,
                               Wyram.Capability.Material,
                               Wyram.Capability.Liquid,
                               Wyram.Capability.Surface,
@@ -36,12 +39,21 @@ defmodule Wyram.Engine.PluginManager do
                               Wyram.Engine.PluginCatalog,
                               Wyram.Game.Config,
                               Wyram.WorldGen.Config,
+                              Wyram.WorldGen.Air,
+                              Wyram.WorldGen.Realms,
+                              Wyram.WorldGen.Weather,
                               Wyram.WorldGen.Biome,
                               Wyram.WorldGen.Field,
                               Wyram.WorldGen.Carver,
+                              Wyram.WorldGen.Caverns,
+                              Wyram.WorldGen.Cover,
                               Wyram.WorldGen.Feature,
+                              Wyram.WorldGen.Hall,
+                              Wyram.WorldGen.Clouds,
                               Wyram.WorldGen.Islands,
                               Wyram.WorldGen.Part,
+                              Wyram.WorldGen.Rooms,
+                              Wyram.WorldGen.Sealed,
                               Wyram.WorldGen.Structure,
                               Wyram.WorldGen.Terrain,
                               Wyram.Plugin.BlockDefaults,
@@ -60,8 +72,10 @@ defmodule Wyram.Engine.PluginManager do
                               Wyram.Plugin.Diagnostic,
                               Wyram.Plugin.ModuleName,
                               Wyram.Plugin.Provider,
+                              SharedParts,
                               Wyram.Plugin.Providers.Collision,
                               Wyram.Plugin.Providers.Geometry,
+                              Wyram.Plugin.Providers.Tags,
                               Wyram.Plugin.Providers.Material,
                               Wyram.Plugin.Providers.Liquid,
                               Wyram.Plugin.Providers.Surface,
@@ -116,7 +130,8 @@ defmodule Wyram.Engine.PluginManager do
           name: String.t(),
           directory: Path.t(),
           metadata: WorldSave.metadata(),
-          saved: WorldSave.metadata() | nil
+          saved: WorldSave.metadata() | nil,
+          refused: [{String.t(), String.t()}]
         }
   def world, do: GenServer.call(__MODULE__, :world)
 
@@ -148,7 +163,7 @@ defmodule Wyram.Engine.PluginManager do
          :ok <- load_packages(packages, registry.package_order),
          :ok <- check_abilities(packages) do
       Logger.info("Playing world #{world.name} with seed #{world.metadata.seed}")
-      {:ok, registry |> Map.delete(:package_order) |> Map.put(:world, world)}
+      {:ok, registry |> Map.delete(:package_order) |> Map.put(:world, share(world))}
     else
       {:error, reason} -> {:stop, reason}
     end
@@ -176,7 +191,7 @@ defmodule Wyram.Engine.PluginManager do
   def handle_call(:noncolliding, _from, state), do: {:reply, state.noncolliding, state}
 
   def handle_call(:collision, _from, state),
-    do: {:reply, Map.take(state, [:noncolliding, :surfaces, :immersion]), state}
+    do: {:reply, Map.take(state, [:noncolliding, :surfaces, :immersion, :connecting]), state}
 
   def handle_call(:placeable, _from, state), do: {:reply, state.placeable, state}
   def handle_call(:block_colors, _from, state), do: {:reply, state.colors, state}
@@ -375,7 +390,7 @@ defmodule Wyram.Engine.PluginManager do
   defp decode_catalog(<<131, 80, _::binary>>), do: {:error, :compressed_catalog_not_supported}
 
   defp decode_catalog(bytes) when is_binary(bytes) do
-    {:ok, :erlang.binary_to_term(bytes, [:safe])}
+    bytes |> :erlang.binary_to_term([:safe]) |> SharedParts.unpack()
   rescue
     _ -> {:error, :invalid_catalog_term}
   end
@@ -612,6 +627,13 @@ defmodule Wyram.Engine.PluginManager do
       :code.delete(module)
       :code.purge(module)
     end)
+  end
+
+  # The settings of a world with colossi take tens of megabytes. As a persistent term, every
+  # process that asks for them reads the same copy.
+  defp share(world) do
+    :persistent_term.put({__MODULE__, :world}, world)
+    :persistent_term.get({__MODULE__, :world})
   end
 
   defp select_world(directory, options, packages, game) do

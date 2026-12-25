@@ -1,6 +1,6 @@
 use crate::paint::Paint;
 use crate::world::{Descriptors, Vertex};
-use wyram_core::CHUNK_SIDE;
+use wyram_core::{CHUNK_SIDE, ChunkData};
 
 /// Direction and corners of the faces. `Paint` and its shader rely on this order.
 pub(crate) const FACES: [([i32; 3], [[f32; 3]; 4]); 6] = [
@@ -30,19 +30,35 @@ pub(crate) const FACES: [([i32; 3], [[f32; 3]; 4]); 6] = [
     ),
 ];
 
-pub(crate) fn read(data: &[u8], p: [usize; 3]) -> u16 {
-    let at = ((p[1] * CHUNK_SIDE + p[2]) * CHUNK_SIDE + p[0]) * 2;
-    u16::from_le_bytes([data[at], data[at + 1]])
+fn read(data: ChunkData<'_>, p: [usize; 3]) -> u16 {
+    data.get((p[1] * CHUNK_SIDE + p[2]) * CHUNK_SIDE + p[0])
+}
+
+/// What fills a place up to its sides: the block itself, or the liquid around a submerged one.
+pub(crate) fn filling(descriptors: &Descriptors, id: u16) -> u16 {
+    let place = descriptors.get(id);
+    if place.block == 0 { id } else { place.liquid }
 }
 
 /// Whether the face of `id` towards `adjacent` can be seen, and the height within
 /// the block where its visible part starts.
-fn visible(descriptors: &Descriptors, id: u16, adjacent: u16, offset: [i32; 3]) -> Option<f32> {
+pub(crate) fn visible(
+    descriptors: &Descriptors,
+    id: u16,
+    adjacent: u16,
+    offset: [i32; 3],
+    partial: bool,
+) -> Option<f32> {
     if id == 0 {
         return None;
     }
     let block = descriptors.get(id);
+    let adjacent = filling(descriptors, adjacent);
     let other = descriptors.get(adjacent);
+    // Even a matching arm can leave part of this face exposed.
+    if partial && descriptors.shapes.get(adjacent).is_some() {
+        return Some(0.);
+    }
     if block.liquid == 0 {
         let hidden = adjacent != 0
             && other.height >= 1.0
@@ -64,11 +80,49 @@ fn visible(descriptors: &Descriptors, id: u16, adjacent: u16, offset: [i32; 3]) 
 /// Whether a chunk filled with `id` has no visible faces between neighbors that are
 /// each filled with one block, in the order of `FACES`.
 pub fn hidden(descriptors: &Descriptors, id: u16, neighbors: [u16; 6]) -> bool {
-    FACES.iter().zip(neighbors).all(|((offset, ..), neighbor)| {
-        [id, neighbor]
-            .into_iter()
-            .all(|adjacent| visible(descriptors, id, adjacent, *offset).is_none())
-    })
+    descriptors.shapes.get(id).is_none()
+        && FACES.iter().zip(neighbors).all(|((offset, ..), neighbor)| {
+            [id, neighbor]
+                .into_iter()
+                .all(|adjacent| visible(descriptors, id, adjacent, *offset, true).is_none())
+        })
+}
+
+/// Blocks between the surface and the lowest face inside the ground at a border.
+const SKIRT: i32 = 4;
+
+/// Whether ground at the border of a chunk needs a face although the next chunk hides it.
+/// Until that one is drawn too, distant terrain takes its place, and its surface may lie a
+/// little lower. The face closes the crack. Ceilings need the same.
+fn closes_crack(
+    data: ChunkData<'_>,
+    neighbors: [Option<ChunkData<'_>>; 6],
+    descriptors: &Descriptors,
+    p: [usize; 3],
+    face: usize,
+) -> bool {
+    let solid = |id: u16| {
+        let block = descriptors.get(id);
+        id != 0 && block.liquid == 0 && block.opacity == 255 && descriptors.shapes.get(id).is_none()
+    };
+    let side = CHUNK_SIDE as i32;
+    let open = |y: i32| {
+        let chunk = match y.div_euclid(side) {
+            0 => Some(data),
+            1 => neighbors[2],
+            _ => neighbors[3],
+        };
+        let place = [p[0], y.rem_euclid(side) as usize, p[2]];
+        chunk.is_some_and(|chunk| !solid(read(chunk, place)))
+    };
+    // Above and below, the next block is already known to be solid.
+    let (first, way) = match face {
+        2 => (2, 1),
+        3 => (2, -1),
+        _ => (1, 1),
+    };
+    let y = p[1] as i32;
+    solid(read(data, p)) && (first..first + SKIRT).any(|step| open(y + step * way))
 }
 
 /// Equal cells of one layer that form a larger rectangle become one quad.
@@ -78,18 +132,40 @@ struct Cell {
     lower: f32,
     // A partly visible or partly filled block cannot merge with the one above it.
     tall: bool,
+    // A solid face against a clear liquid. The light on it has crossed that liquid.
+    wet: bool,
 }
 
-/// `neighbors` holds the packed data of adjacent chunks in the order of `FACES`.
+/// `neighbors` holds the adjacent chunks in the order of `FACES`.
 pub fn build(
-    data: &[u8],
+    data: ChunkData<'_>,
     key: [i32; 3],
     descriptors: &Descriptors,
-    neighbors: [Option<&[u8]>; 6],
+    neighbors: [Option<ChunkData<'_>>; 6],
 ) -> Vec<Vertex> {
-    if data.iter().all(|byte| *byte == 0) {
+    if matches!(data, ChunkData::Single(0)) {
         return Vec::new();
     }
+    // Specialize the greedy inner loop for whole chunks. At their boundary
+    // only the adjacent block can still be a connecting one.
+    let partial = !descriptors.shapes.is_empty()
+        && match data {
+            ChunkData::Single(id) => descriptors.shapes.get(id).is_some(),
+            ChunkData::Full(_) => data.blocks().any(|id| descriptors.shapes.get(id).is_some()),
+        };
+    if partial {
+        layers::<true>(data, key, descriptors, neighbors)
+    } else {
+        layers::<false>(data, key, descriptors, neighbors)
+    }
+}
+
+fn layers<const PARTIAL: bool>(
+    data: ChunkData<'_>,
+    key: [i32; 3],
+    descriptors: &Descriptors,
+    neighbors: [Option<ChunkData<'_>>; 6],
+) -> Vec<Vertex> {
     let origin = key.map(|v| v * CHUNK_SIDE as i32);
     let mut vertices = Vec::new();
     for (face, ((offset, corners), neighbor)) in FACES.into_iter().zip(neighbors).enumerate() {
@@ -102,7 +178,8 @@ pub fn build(
         for layer in 0..CHUNK_SIDE {
             let mut mask = [Cell::default(); CHUNK_SIDE * CHUNK_SIDE];
             let next = layer as i32 + offset[axis];
-            let (beside, beside_layer) = if (0..CHUNK_SIDE as i32).contains(&next) {
+            let inside = (0..CHUNK_SIDE as i32).contains(&next);
+            let (beside, beside_layer) = if inside {
                 (Some(data), next as usize)
             } else {
                 (neighbor, next.rem_euclid(CHUNK_SIDE as i32) as usize)
@@ -113,20 +190,53 @@ pub fn build(
                     p[axis] = layer;
                     p[u] = i;
                     p[v] = j;
-                    let id = read(data, p);
+                    let mut id = read(data, p);
                     if id == 0 {
                         continue;
+                    }
+                    if PARTIAL && let Some(rule) = descriptors.shapes.get(id) {
+                        if face == 0 {
+                            connecting(
+                                &mut vertices,
+                                descriptors,
+                                id,
+                                rule,
+                                origin,
+                                p,
+                                (data, neighbors),
+                            );
+                        }
+                        // The liquid around it is drawn as if nothing stood in it.
+                        let around = filling(descriptors, id);
+                        if around == id {
+                            continue;
+                        }
+                        id = around;
                     }
                     p[axis] = beside_layer;
                     let adjacent = match beside {
                         Some(data) => read(data, p),
-                        // Clear water continues beyond the loaded chunks, so it has no wall there.
-                        None if axis != 1 && descriptors.is_clear_liquid(id) => continue,
+                        // Clear water continues beyond the loaded chunks, so it has no wall or
+                        // floor there. Only the highest chunk is drawn without the one above.
+                        None if offset[1] != 1 && descriptors.is_clear_liquid(id) => continue,
                         None => 0,
                     };
-                    if let Some(lower) = visible(descriptors, id, adjacent, offset) {
+                    let lower = visible(descriptors, id, adjacent, offset, PARTIAL || !inside)
+                        .or_else(|| {
+                            p[axis] = layer;
+                            (!inside && closes_crack(data, neighbors, descriptors, p, face))
+                                .then_some(0.0)
+                        });
+                    if let Some(lower) = lower {
                         let tall = lower == 0.0 && descriptors.get(id).top() == 1.0;
-                        mask[j * CHUNK_SIDE + i] = Cell { id, lower, tall };
+                        let wet = descriptors.get(id).liquid == 0
+                            && descriptors.is_clear_liquid(filling(descriptors, adjacent));
+                        mask[j * CHUNK_SIDE + i] = Cell {
+                            id,
+                            lower,
+                            tall,
+                            wet,
+                        };
                     }
                 }
             }
@@ -165,6 +275,7 @@ pub fn build(
                         extent[1] = descriptor.top() - cell.lower;
                     }
                     let paint = Paint::block(cell.id, face, descriptor.opacity < 255);
+                    let paint = if cell.wet { paint.wet() } else { paint };
                     // Opaque liquids are back-face culled; add the inside so a submerged
                     // camera sees the liquid instead of looking out through it.
                     let order: &[usize] = if descriptor.liquid != 0 && descriptor.opacity == 255 {
@@ -185,4 +296,68 @@ pub fn build(
         }
     }
     vertices
+}
+
+// Only the six face neighbors are needed. A missing chunk leaves a cap until
+// it arrives and invalidates the mesh. Partial neighbors never hide a full face.
+fn connecting(
+    vertices: &mut Vec<Vertex>,
+    descriptors: &Descriptors,
+    id: u16,
+    rule: &wyram_core::shape::Connecting,
+    origin: [i32; 3],
+    p: [usize; 3],
+    (data, neighbors): (ChunkData<'_>, [Option<ChunkData<'_>>; 6]),
+) {
+    let side = CHUNK_SIDE as i32;
+    let cell = p.map(|x| x as i32);
+    let adjacent = |at: [i32; 3]| {
+        let chunk = match at.iter().position(|&x| !(0..side).contains(&x)) {
+            None => Some(data),
+            Some(axis) => neighbors[axis * 2 + usize::from(at[axis] < 0)],
+        };
+        chunk.map_or(0, |c| read(c, at.map(|x| x.rem_euclid(side) as usize)))
+    };
+    // A submerged block looks as it does in air.
+    let inside = descriptors.get(id).block;
+    let wet = descriptors.is_clear_liquid(filling(descriptors, id));
+    let id = match inside {
+        0 => id,
+        block => block,
+    };
+    let spans = rule
+        .at(cell, |at| Some(adjacent(at)))
+        .expect("missing neighbors are air");
+    for (face, (offset, corners)) in FACES.into_iter().enumerate() {
+        let axis = face / 2;
+        let plane = spans[axis];
+        let reaches = if face % 2 == 0 {
+            plane.high == f64::from(cell[axis] + 1)
+        } else {
+            plane.low == f64::from(cell[axis])
+        };
+        if reaches {
+            let other = adjacent(std::array::from_fn(|i| cell[i] + offset[i]));
+            if visible(descriptors, id, other, offset, true).is_none() {
+                continue;
+            }
+        }
+        let paint = Paint::block(id, face, descriptors.get(id).opacity < 255);
+        let paint = match (inside != 0, wet) {
+            (true, true) => paint.submerged().wet(),
+            (true, false) => paint.submerged(),
+            _ => paint,
+        };
+        vertices.extend([0, 1, 2, 0, 2, 3].map(|corner| Vertex {
+            position: std::array::from_fn(|i| {
+                let edge = if corners[corner][i] == 0. {
+                    spans[i].low
+                } else {
+                    spans[i].high
+                };
+                origin[i] as f32 + edge as f32
+            }),
+            paint,
+        }));
+    }
 }

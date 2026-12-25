@@ -27,6 +27,10 @@ _Avoid_: Ruins (ruins belong to buildings), fossil
 **Wear**:
 How much time has eaten away from **Remains**.
 
+**Hall**:
+A cave of the underworld that opened around **Remains** and has their shape. Remains with no hall around any part of them are buried.
+_Avoid_: Tomb, chamber, crypt (nobody built it)
+
 **Decline**:
 The shrinking of land, life and trees over the **Generations**. It shaped the world that the player finds and does not go on during play.
 _Avoid_: Death of the world, apocalypse
@@ -34,7 +38,7 @@ _Avoid_: Death of the world, apocalypse
 ## The living world
 
 **Realm**:
-One of the four parts of the world: the surface, the underworld, the ocean and the skies. Each holds many biomes, and none matters more than another.
+One of the four parts of the world: the surface, the underworld, the ocean and the skies. Each has biomes of its own, and none matters more than another.
 _Avoid_: Frontier, dimension, layer
 
 **Creature**:
@@ -61,6 +65,14 @@ A sentient **Creature**. The player is one.
 **Race**:
 A people among the **Dwarves**. It says nothing about a dwarf's culture or home.
 _Avoid_: Lineage, species
+
+**Sealed cavern**:
+A cavern of the underworld with rock on every side, in any world. Nothing leads in, so one has to dig.
+_Avoid_: Vault, secret room
+
+**Trail**:
+Veins of a block in the rock around a **Sealed cavern**. They become more frequent toward it, and each one ends inside.
+_Avoid_: Path (nobody walks on it)
 
 ## Movement
 

@@ -1,5 +1,5 @@
-//! Volumetric fog and the shade in corners. Both only need what the depth of the picture
-//! tells, so they run after the world is drawn and at half its size.
+//! Volumetric fog, clouds in front of the land, and the shade in corners. They only need what
+//! the depth of the picture tells, so they run after the world is drawn and at half its size.
 use crate::light;
 
 #[cfg(test)]
@@ -7,11 +7,12 @@ use crate::light;
 mod tests;
 
 const FOG: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
-const CORNERS: wgpu::TextureFormat = wgpu::TextureFormat::R8Unorm;
+const CORNERS: wgpu::TextureFormat = wgpu::TextureFormat::Rg8Unorm;
 
 /// What the film needs of a pass for a picture of one size.
 pub struct Views {
     pub fog: wgpu::TextureView,
+    pub clouds: wgpu::TextureView,
     pub corners: wgpu::TextureView,
     group: wgpu::BindGroup,
 }
@@ -72,7 +73,7 @@ impl Fog {
                 module: &shader,
                 entry_point: Some("fs_main"),
                 compilation_options: Default::default(),
-                targets: &[Some(FOG.into()), Some(CORNERS.into())],
+                targets: &[Some(FOG.into()), Some(CORNERS.into()), Some(FOG.into())],
             }),
             primitive: Default::default(),
             depth_stencil: None,
@@ -115,6 +116,7 @@ impl Fog {
         };
         Views {
             fog: view("Fog", FOG),
+            clouds: view("Clouds", FOG),
             corners: view("Corners", CORNERS),
             group: device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("Fog"),
@@ -145,7 +147,11 @@ impl Fog {
         };
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("Fog"),
-            color_attachments: &[target(&self.views.fog), target(&self.views.corners)],
+            color_attachments: &[
+                target(&self.views.fog),
+                target(&self.views.corners),
+                target(&self.views.clouds),
+            ],
             ..Default::default()
         });
         pass.set_pipeline(&self.pipeline);

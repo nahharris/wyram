@@ -15,6 +15,8 @@ fn main() {
     // `cfg(diagnostics)` keeps the developer tools of the client. Only these profiles have them, so a
     // release or a new profile goes without. Cargo's own PROFILE calls the perf profile a release too.
     println!("cargo:rustc-check-cfg=cfg(diagnostics)");
+    // The proofs compile some of these files as well.
+    println!("cargo:rustc-check-cfg=cfg(kani)");
     if matches!(profile, "debug" | "perf") {
         println!("cargo:rustc-cfg=diagnostics");
     }

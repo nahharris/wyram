@@ -1,14 +1,17 @@
 defmodule Wyram.Plugin.ContentCompiler do
   @moduledoc false
   alias Wyram.Ability
-  alias Wyram.Block.Ref
+  alias Wyram.Block.{Ref, Submerged}
   alias Wyram.Character.{Body, Definition, Model, Pose}
   alias Wyram.Plugin.{Content, Diagnostic, Kind}
   alias Wyram.Plugin.DSL.StructLiteral
-  alias Wyram.WorldGen.{Biome, Carver, Config, Feature, Field, Islands, Part, Structure, Terrain}
+  alias Wyram.WorldGen.{Air, Biome, Carver, Caverns, Clouds, Config, Cover, Feature, Field}
+  alias Wyram.WorldGen.{Hall, Islands, Part, Realms, Rooms, Sealed, Structure, Terrain}
+  alias Wyram.WorldGen.Weather
 
-  @schemas [Body, Feature, Field, Carver, Islands, Part, Structure, Terrain]
-  @block_fields [:surface, :soil, :rock, :water, :block, :accent]
+  @schemas [Air, Body, Feature, Field, Carver, Caverns, Clouds, Cover, Hall, Islands, Part] ++
+             [Realms, Rooms, Sealed, Structure, Terrain, Weather]
+  @block_fields [:surface, :soil, :rock, :water, :block, :accent, :root, :branch, :trail]
 
   def compile(plugin, declarations, catalog, dependencies) do
     with :ok <- unique(declarations), :ok <- validate_members(declarations, plugin) do
@@ -162,9 +165,9 @@ defmodule Wyram.Plugin.ContentCompiler do
       module: name,
       kind: declaration.kind,
       data: data,
-      # Map traversal order can differ across VMs. References are a set in
-      # the interface fingerprint, even when the authored fields have order.
-      references: Enum.sort(Enum.uniq(references))
+      # The game and an add-on may compile this interface in separate VMs.
+      # Traversal order of a large map must not affect its fingerprint.
+      references: references |> Enum.uniq() |> Enum.sort_by(&{&1.kind, &1.id})
     }
 
     unless Content.valid_record?(record),
@@ -224,8 +227,37 @@ defmodule Wyram.Plugin.ContentCompiler do
 
   defp materialize(value, state, _active, _source), do: {value, state, []}
 
+  defp field(:structures, {{:__wyram_module__, module}, function}, state, active, source)
+       when is_atom(function) do
+    unless module in state.plugin.modules and Code.ensure_loaded?(module) and
+             function_exported?(module, function, 0) do
+      fail(
+        :invalid_content_builder,
+        "structure builder must be an owned module exporting #{function}/0",
+        source
+      )
+    end
+
+    {structures, state, refs} =
+      module |> apply(function, []) |> structure_literals() |> materialize(state, active, source)
+
+    {Enum.map(structures, &Structure.compact/1), state, refs}
+  end
+
   defp field(key, {:__wyram_module__, module}, state, active, source) do
     reference(module, expected_kind(key, source), state, active, source)
+  end
+
+  # Two blocks, which may come from different plugins.
+  defp field(key, %StructLiteral{module: Submerged, fields: fields}, state, active, source)
+       when key in [:block, :accent] do
+    {fields, state, references} =
+      Enum.reduce(fields, {%{}, state, []}, fn {name, block}, {fields, state, refs} ->
+        {block, state, more} = field(:block, block, state, active, source)
+        {Map.put(fields, name, block), state, refs ++ more}
+      end)
+
+    {Submerged.new!(fields), state, references}
   end
 
   defp field(:biomes, values, state, active, source) when is_list(values) do
@@ -277,6 +309,40 @@ defmodule Wyram.Plugin.ContentCompiler do
          )
 
   defp field(_key, value, state, active, source), do: materialize(value, state, active, source)
+
+  # Feed generated data through the same ownership and schema checks as literal parts.
+  defp structure_literals(values) when is_list(values),
+    do: Enum.map(values, &structure_literals/1)
+
+  defp structure_literals(%Structure{} = structure) do
+    fields =
+      structure
+      |> Map.from_struct()
+      |> Map.update!(:parts, &structure_literals/1)
+      |> Map.update!(:alternatives, &structure_literals/1)
+      |> Map.update!(:hall, &hall_literal/1)
+
+    %StructLiteral{module: Structure, fields: fields}
+  end
+
+  defp structure_literals(%Part{} = part) do
+    fields = Map.from_struct(%{part | block: block_literal(part.block)})
+    %StructLiteral{module: Part, fields: fields}
+  end
+
+  defp hall_literal(%Hall{} = hall),
+    do: %StructLiteral{module: Hall, fields: Map.from_struct(hall)}
+
+  defp hall_literal(other), do: other
+
+  defp block_literal(nil), do: nil
+
+  defp block_literal(%Submerged{block: block, liquid: liquid}) do
+    fields = %{block: block_literal(block), liquid: block_literal(liquid)}
+    %StructLiteral{module: Submerged, fields: fields}
+  end
+
+  defp block_literal(module), do: {:__wyram_module__, module}
 
   # An installed plugin only gets the modules of itself and its direct dependencies.
   defp ability_modules(plugin, dependencies) do

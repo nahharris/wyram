@@ -3,10 +3,14 @@ defmodule Wyram.Engine.Native do
   use Rustler, otp_app: :wyram_engine, crate: :wyram_nif
   alias Wyram.Engine.Surfaces
 
-  # On Windows, Rustler misses changes in the crates that the NIF crate uses and keeps an old build.
+  # On Windows, Rustler watches only the library's own crate. Without this, the game would
+  # quietly keep an old library after a change in another crate that it is made of.
+  native = Path.expand("../../../../../native", __DIR__)
+
   for file <-
-        Path.wildcard(Path.expand("../../../../../native/crates/wyram_core/**/*.rs", __DIR__)),
-      do: @external_resource(file)
+        ["Cargo.lock", "crates/wyram_core/Cargo.toml", "crates/wyram_core/src/**/*.rs"],
+      path <- Path.wildcard(Path.join(native, file)),
+      do: @external_resource(path)
 
   @spec generate_chunk(
           non_neg_integer(),
@@ -37,8 +41,22 @@ defmodule Wyram.Engine.Native do
   def compile_generator(_seed, _settings), do: :erlang.nif_error(:nif_not_loaded)
   def generate_world_chunks(_resource, _keys), do: :erlang.nif_error(:nif_not_loaded)
   def sample_world(_resource, _positions), do: :erlang.nif_error(:nif_not_loaded)
-  def distant_tiles(_resource, _cell, _keys, _edits), do: :erlang.nif_error(:nif_not_loaded)
+
+  @doc "How much the weather and the air of each biome count at a place. The weights add up to 1."
+  @spec air_at(reference(), {integer(), integer(), integer()}) :: [float()]
+  def air_at(_resource, _position), do: :erlang.nif_error(:nif_not_loaded)
+  @doc "`submerged` holds the handles of submerged blocks, each with that of its liquid."
+  def distant_tiles(_resource, _cell, _keys, _edits, _submerged),
+    do: :erlang.nif_error(:nif_not_loaded)
+
   def structure_anchors(_resource, _min, _max), do: :erlang.nif_error(:nif_not_loaded)
+
+  @doc """
+  The rooms of the underworld in an area, and where ways down to them begin. `sealed` tells
+  which ones have rock on every side.
+  """
+  def cave_rooms(_resource, _min, _max), do: :erlang.nif_error(:nif_not_loaded)
+
   def generator_spawn(_resource), do: :erlang.nif_error(:nif_not_loaded)
   def surface_heights(_resource, _positions), do: :erlang.nif_error(:nif_not_loaded)
 
@@ -66,10 +84,11 @@ defmodule Wyram.Engine.Native do
           [{{integer(), integer(), integer()}, binary()}],
           [Wyram.Character.State.query()],
           [non_neg_integer()],
-          Surfaces.table()
+          Surfaces.table(),
+          [{pos_integer(), pos_integer(), [pos_integer()]}]
         ) :: {:ok, [Wyram.Character.State.result()]} | {:error, String.t()}
-  def sweep_bodies(chunks, queries, noncolliding \\ [], surfaces \\ %{}) do
-    with {:ok, results} <- sweep_packed(chunks, queries, noncolliding) do
+  def sweep_bodies(chunks, queries, noncolliding \\ [], surfaces \\ %{}, connecting \\ []) do
+    with {:ok, results} <- sweep_packed(chunks, queries, noncolliding, connecting) do
       {:ok,
        Enum.map(results, fn
          {position, blocked, unavailable, {x, y, z}} ->
@@ -89,7 +108,8 @@ defmodule Wyram.Engine.Native do
   end
 
   @doc false
-  def sweep_packed(_chunks, _queries, _noncolliding), do: :erlang.nif_error(:nif_not_loaded)
+  def sweep_packed(_chunks, _queries, _noncolliding, _connecting),
+    do: :erlang.nif_error(:nif_not_loaded)
 
   @doc "Requests 1 ms OS timers until the returned reference is garbage collected."
   @spec raise_timer_resolution() :: reference()

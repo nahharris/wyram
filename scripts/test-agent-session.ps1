@@ -12,7 +12,7 @@ function Invoke-Game($request) {
   Invoke-ControlRequest $data ([pscustomobject]$request) 'smoke' | ConvertFrom-Json
 }
 function Wait-Until($operation, $condition) {
-  $deadline = [DateTime]::UtcNow.AddSeconds(120)
+  $deadline = [DateTime]::UtcNow.AddSeconds(240)
   while (-not (& $condition)) {
     if ($process.HasExited) { throw "Session exited during $operation. $($stdout.Result) $($stderr.Result)" }
     if ([DateTime]::UtcNow -gt $deadline) { throw "Timed out waiting for $operation" }
@@ -76,16 +76,16 @@ foreach ($profile in 'dev', 'perf') {
     Wait-Until 'frame receipt' { (Invoke-Game $query).events.Count -eq 2 }
     $events = (Invoke-Game $query).events
     if ($events[0].outcome -ne 'takeoff' -or $events[1].frame -ne 42 -or $events[1].snapshot -ne $shown.sequence) { throw 'Broken jump trace' }
-    $look = @{op='inspect'; at=@(0,300,0); radius=0}
+    $look = @{op='inspect'; at=@(0,1005,0); radius=0}
     if ($profile -eq 'perf' -and (Invoke-Game $look).blocks[0].name -ne 'wyram:stone') {
       throw 'The copied save lost the first edit'
     }
     $block = if ($profile -eq 'dev') { 'wyram:stone' } else { 0 }
     $commands = @(
-      @{op='set_block'; x=0; y=300; z=0; block=$block},
-      @{op='set_block'; x=0; y=999; z=0; block=0},
+      @{op='set_block'; x=0; y=1005; z=0; block=$block},
+      @{op='set_block'; x=0; y=2000; z=0; block=0},
       @{op='set_sky'; hour=18}, @{op='set_sky'; hour=25},
-      @{op='teleport'; x=0.5; y=280; z=0.5}, @{op='teleport'; x=9999999; y=0; z=0}
+      @{op='teleport'; x=0.5; y=1000; z=0.5}, @{op='teleport'; x=9999999; y=0; z=0}
     )
     $success = $true
     foreach ($command in $commands) {

@@ -2,7 +2,7 @@
 # mode in fresh engine instances. Never apply this experiment to ClientPort.
 Code.require_file(Path.join(__DIR__, "metrics.exs"))
 alias Wyram.Bench.Metrics
-alias Wyram.Engine.{PluginManager, World, WorldGenerator}
+alias Wyram.Engine.{ChunkData, PluginManager, World, WorldGenerator}
 
 output = System.fetch_env!("WYRAM_WORLDGEN_BENCH_OUTPUT")
 false = File.exists?(output)
@@ -14,8 +14,10 @@ true = mode in ["serial", "parallel"]
 keys = for x <- 0..7, z <- 0..7, y <- [0, 8], do: {x, y, z}
 groups = keys |> Enum.group_by(fn {x, _, z} -> {div(x, 4), div(z, 4)} end) |> Map.values()
 
+# Plain chunks count as full data, so that the digest compares with older versions.
 digest = fn chunks ->
   chunks
+  |> Enum.map(fn {key, data} -> {key, ChunkData.full(data)} end)
   |> Enum.sort()
   |> :erlang.term_to_binary()
   |> then(&:crypto.hash(:sha256, &1))
@@ -30,7 +32,7 @@ end
 
 timed = fn worker ->
   {us, chunks} = :timer.tc(worker)
-  Enum.each(chunks, fn {_key, data} -> 8192 = byte_size(data) end)
+  Enum.each(chunks, fn {_key, data} -> true = byte_size(data) in [2, 8192] end)
   {us / 1000, digest.(chunks)}
 end
 

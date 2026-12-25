@@ -1,8 +1,9 @@
 defmodule Wyram.Plugin.CatalogAuthoringTest do
   use ExUnit.Case, async: false
 
-  alias Wyram.Block.Ref
+  alias Wyram.Block.{Ref, Submerged}
   alias Wyram.Plugin.Compiler
+  alias Wyram.WorldGen.{Biome, Structure}
 
   defmodule Project do
     def project, do: Process.get(:catalog_test_project)
@@ -70,6 +71,7 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     structures: [
       %Wyram.WorldGen.Structure{
         offset: -4,
+        wear: 0.75,
         parts: [
           %Wyram.WorldGen.Part{
             block: Forest.Blocks.Moss,
@@ -88,11 +90,174 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     artifact = compile_plugin!(String.replace(source, biome, biome <> structure))
     [compiled] = hd(artifact.catalog.game.worldgen.biomes).structures
     assert [%{block: block, radius: {4, 1.5}}, %{block: nil}] = compiled.parts
+    assert compiled.wear == 0.75
+    invalid = String.replace(structure, "wear: 0.75", "wear: 2")
+    assert {:error, _} = compile_plugin(String.replace(source, biome, biome <> invalid))
     assert block == Ref.new!("forest", "moss")
 
     misplaced = String.replace(structure, "Forest.Blocks.Moss", "Forest.Biomes.Woodland")
 
     assert {:error, _} = compile_plugin(String.replace(source, biome, biome <> misplaced))
+  end
+
+  test "a biome puts a block of one plugin into the liquid of another by naming both" do
+    grove = """
+    defmodule Grove do
+      use Wyram.Plugin
+      defblock Water, id: "water"
+    end
+    """
+
+    opts = [
+      dependencies: %{"grove" => dependency(compile_plugin!(grove, app: :grove, entry: Grove))}
+    ]
+
+    biome = "defbiome Woodland, id: \"woodland\" do\n    %{"
+    reed = "%Wyram.Block.Submerged{block: Forest.Blocks.Moss, liquid: Grove.Blocks.Water}"
+
+    content = fn reed ->
+      """
+      features: [%Wyram.WorldGen.Feature{kind: :cactus, block: #{reed}, accent: #{reed}}],
+      structures: {Forest.Remains, :strays},
+      """
+    end
+
+    remains = """
+    defmodule Forest.Remains do
+      def strays do
+        [%Wyram.WorldGen.Structure{parts: [%Wyram.WorldGen.Part{block: #{reed}, to: {9, 0, 0}}]}]
+      end
+    end
+    """
+
+    source = &(remains <> String.replace(content_source(), biome, biome <> content.(&1)))
+
+    artifact = compile_plugin!(source.(reed), opts)
+    [woodland] = artifact.catalog.game.worldgen.biomes
+    place = %Submerged{block: Ref.new!("forest", "moss"), liquid: Ref.new!("grove", "water")}
+    assert [%{block: ^place, accent: ^place}] = woodland.features
+    assert [%{parts: [%{block: ^place}]}] = woodland.structures
+    # Both plugins must be there for the world to be made.
+    assert place.liquid in Biome.references(woodland)
+
+    for wrong <- [
+          String.replace(reed, "Grove.Blocks.Water", "nil"),
+          String.replace(reed, ", liquid: Grove.Blocks.Water", ""),
+          String.replace(reed, "Grove.Blocks.Water", "Forest.Biomes.Woodland")
+        ],
+        do: assert({:error, _} = compile_plugin(source.(wrong), opts))
+
+    # The ground itself can't be a block in a liquid.
+    ground = String.replace(source.(reed), "surface: Forest.Blocks.Moss", "surface: #{reed}")
+    assert {:error, _} = compile_plugin(ground, opts)
+  end
+
+  test "a structure builder belongs to the plugin and resolves block modules like literals" do
+    biome = "defbiome Woodland, id: \"woodland\" do\n    %{"
+
+    source =
+      """
+      defmodule Forest.Remains do
+        def strays do
+          parts = for i <- 1..100, do: %Wyram.WorldGen.Part{block: Forest.Blocks.Moss, to: {i, 0, 0}}
+          [%Wyram.WorldGen.Structure{distance: 1300, parts: parts ++ [%Wyram.WorldGen.Part{block: nil}] ++ parts}]
+        end
+      end
+      """ <>
+        String.replace(content_source(), biome, biome <> "structures: {Forest.Remains, :strays},")
+
+    artifact = compile_plugin!(source)
+    [compiled] = hd(artifact.catalog.game.worldgen.biomes).structures
+    assert hd(compiled.parts).block == Ref.new!("forest", "moss")
+    moss = Ref.new!("forest", "moss")
+    segments = Structure.segments(compiled)
+    assert length(segments) == 201
+    assert {{0, 0, 0}, {100, 0, 0}, {1, 1}, ^moss} = Enum.at(segments, 99)
+    assert {_, _, _, nil} = Enum.at(segments, 100)
+    assert {_, {1, 0, 0}, _, ^moss} = Enum.at(segments, 101)
+    assert byte_size(:erlang.term_to_binary(compiled)) < 16_000
+
+    assert {:error, _} =
+             compile_plugin(String.replace(source, "Forest.Remains, :strays", "System, :version"))
+  end
+
+  test "many joints on the 1/128 block grid fit in a catalog without rounding other parts" do
+    moss = Ref.new!("forest", "moss")
+
+    parts =
+      for i <- 1..1000 do
+        %Wyram.WorldGen.Part{
+          block: moss,
+          from: {-i / 128, 0.0, 12.5},
+          to: {i / 128, 1.5, -32.0},
+          radius: {1.0, 0.125}
+        }
+      end
+
+    cut = %Wyram.WorldGen.Part{from: {0, 0, 0}}
+    off_grid = %{hd(parts) | to: {1 / 3, 0, 25}}
+    raw = %Structure{parts: parts ++ [cut, off_grid, off_grid]}
+    compact = Structure.compact(raw)
+    assert Structure.validate(compact) == :ok
+    assert Structure.segments(compact) === Structure.segments(raw)
+    assert byte_size(:erlang.term_to_binary(compact)) < 20_000
+
+    [run | _] = compact.parts
+
+    for bytes <- [
+          <<>>,
+          <<run.spans::binary, 0>>,
+          <<0::96, -1::signed-16, 0::16>>,
+          :binary.copy(run.spans, 2)
+        ] do
+      assert {:error, _} = Structure.validate(%{compact | parts: [%{run | spans: bytes}]})
+    end
+  end
+
+  test "a biome names its realm and brings its own ground, plants, structures, weather and air" do
+    caves = """
+      defbiome Caves, id: "caves" do
+        %{
+          realm: :underworld,
+          climate: %{humidity: 0.9},
+          rock: Forest.Blocks.Moss,
+          features: [%Wyram.WorldGen.Feature{block: Forest.Blocks.Moss, accent: Forest.Blocks.Moss}],
+          weather: %Wyram.WorldGen.Weather{rain: 0},
+          air: %Wyram.WorldGen.Air{haze: 3, color: {200, 120, 90}}
+        }
+      end
+    """
+
+    artifact = content_source() |> with_biome(caves, "Caves") |> compile_plugin!()
+    [_, biome] = artifact.catalog.game.worldgen.biomes
+    assert %{id: "forest:caves", realm: :underworld, surface: nil} = biome
+    assert %{weather: %{rain: 0}, air: %{haze: 3, color: {200, 120, 90}}} = biome
+    assert [%{block: %Ref{local_id: "moss"}}] = biome.features
+  end
+
+  test "a biome without a realm, or in an unknown one, does not compile and says why" do
+    moss = "surface: Forest.Blocks.Moss, soil: Forest.Blocks.Moss, rock: Forest.Blocks.Moss"
+
+    for {fields, message} <- [
+          {moss, "it belongs to no realm; set realm: to one of :surface, :ocean"},
+          {"realm: :sky, " <> moss, "unknown realm :sky; expected one of :surface, :ocean"},
+          {"realm: :ocean, " <> moss, "the realm :ocean needs a block for water:"},
+          {"realm: :underworld, " <> moss, "the realm :underworld has no use for surface:"}
+        ] do
+      biome = "defbiome Other, id: \"other\" do\n%{#{fields}}\nend\n"
+      source = with_biome(content_source(), biome, "Other")
+      assert {:error, [diagnostic]} = compile_plugin(source)
+      assert diagnostic.code == :invalid_content_configuration
+      assert diagnostic.message =~ "Forest.Biomes.Other"
+      assert diagnostic.message =~ message
+      assert diagnostic.source
+    end
+  end
+
+  test "a world without a biome of the surface does not compile" do
+    source = String.replace(content_source(), "realm: :surface", "realm: :skies")
+    assert {:error, [diagnostic]} = compile_plugin(source)
+    assert diagnostic.message =~ "needs a biome of the realm :surface"
   end
 
   test "catalog and game ownership comes only from the configured application entry" do
@@ -223,6 +388,23 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     assert hd(game.characters).model == "forest:dwarf"
     assert hd(game.characters).id == "player"
     assert hd(game.characters).abilities == [%Wyram.Ability.Walk{}]
+  end
+
+  test "block references in dependency interfaces have a stable order across compilations" do
+    # The game and an add-on build their copies of a dependency in separate VMs.
+    # Field traversal order must not decide the order of a biome's block references.
+    for {surface, ground} <- [{"Moss", "Amber"}, {"Amber", "Moss"}] do
+      artifact =
+        content_source()
+        |> String.replace("defblock Moss,", "defblock Amber\n    defblock Moss,")
+        |> String.replace("surface: Forest.Blocks.Moss", "surface: Forest.Blocks.#{surface}")
+        |> String.replace("soil: Forest.Blocks.Moss", "soil: Forest.Blocks.#{ground}")
+        |> String.replace("rock: Forest.Blocks.Moss", "rock: Forest.Blocks.#{ground}")
+        |> compile_plugin!()
+
+      biome = Enum.find(artifact.catalog.content, &(&1.kind == :biome))
+      assert Enum.map(biome.references, & &1.id) == ["forest:amber", "forest:moss"]
+    end
   end
 
   test "content references reject missing declarations and wrong reference kinds" do
@@ -743,10 +925,58 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     assert Enum.any?(diagnostics, &(&1.code == :undeclared_content_dependency))
   end
 
+  test "a connecting shape accepts tags declared here and on a direct dependency" do
+    base =
+      compile_plugin!(
+        """
+        defmodule Grove do
+          use Wyram.Plugin, tags: ["wood"]
+        end
+        """,
+        app: :grove,
+        entry: Grove
+      )
+
+    source = """
+    defmodule Forest do
+      use Wyram.Plugin, tags: ["twig"]
+      defblock Branch do
+        capability %Wyram.Capability.Tags{names: ["forest:twig", "grove:wood"]}
+        capability %Wyram.Capability.Geometry{shape: %Wyram.Shape.Connecting{holds: ["grove:wood"]}}
+      end
+    end
+    """
+
+    opts = [dependencies: %{"grove" => dependency(base)}]
+    [block] = compile_plugin!(source, opts).catalog.blocks
+    assert block.descriptor.tags == ["forest:twig", "grove:wood"]
+    assert block.descriptor.geometry == %{primitive: :connecting, width: 4, holds: ["grove:wood"]}
+    assert block.descriptor.collision.primitive == :connecting
+
+    for {from, to, reason} <- [
+          {"forest:twig", "forest:wood", "unknown tag forest:wood"},
+          {"holds: [\"grove:wood\"]", "holds: [\"grove:bark\"]", "unknown tag grove:bark"},
+          {"holds:", "width: 8, holds:", "width"},
+          {"holds:", "width: 2.5, holds:", "width"}
+        ] do
+      assert {:error, [error | _]} = compile_plugin(String.replace(source, from, to), opts)
+      assert error.message =~ reason
+    end
+  end
+
   defp dependency(artifact),
     do: %{interface: artifact.interface, interface_fingerprint: artifact.interface_fingerprint}
 
   defp invoke(module, function, args), do: apply(module, function, args)
+
+  defp with_biome(source, biome, name) do
+    source
+    |> String.replace("  defbiome Woodland", biome <> "  defbiome Woodland")
+    |> String.replace(
+      "[Forest.Biomes.Woodland]",
+      "[Forest.Biomes.Woodland, Forest.Biomes.#{name}]"
+    )
+  end
 
   defp content_source do
     """
@@ -780,7 +1010,7 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     defmodule Forest.Biomes do
       use Wyram.Plugin.Catalog, kind: :biome
       defbiome Woodland, id: "woodland" do
-        %{surface: Forest.Blocks.Moss, soil: Forest.Blocks.Moss, rock: Forest.Blocks.Moss}
+        %{realm: :surface, surface: Forest.Blocks.Moss, soil: Forest.Blocks.Moss, rock: Forest.Blocks.Moss}
       end
     end
     defmodule Forest.WorldGen do

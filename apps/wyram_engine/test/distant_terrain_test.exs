@@ -9,21 +9,32 @@ defmodule Wyram.Engine.DistantTerrainTest do
 
   test "rings double the cell size and the distance" do
     assert DistantTerrain.rings(11, 0) == []
-    assert DistantTerrain.rings(11, 1) == [{2, 11, 22}]
-    assert DistantTerrain.rings(11, 4) == [{2, 11, 22}, {4, 22, 44}, {8, 44, 88}, {16, 88, 176}]
-    assert DistantTerrain.ring_count("0") == 0
-    assert DistantTerrain.ring_count("4") == 4
-    assert DistantTerrain.ring_count("5") == DistantTerrain.ring_count(nil)
-    assert DistantTerrain.ring_count("far") == DistantTerrain.ring_count(nil)
+    assert DistantTerrain.rings(11, 1) == [{2, 0, 22}]
+    assert DistantTerrain.rings(11, 4) == [{2, 0, 22}, {4, 22, 44}, {8, 44, 88}, {16, 88, 176}]
   end
 
-  test "every column between the loaded chunks and the horizon has a tile" do
+  test "distant terrain always reaches at least 352 blocks" do
+    # The client has the same table in `settings.rs`. `verification` proves the rule.
+    least = %{1 => 4, 2 => 4, 3 => 3, 4 => 3, 5 => 3, 6 => 2, 10 => 2, 11 => 1}
+    for {near, rings} <- least, do: assert(DistantTerrain.least_rings(near) == rings)
+    for near <- 2..11, do: assert(near * 16 * 2 ** DistantTerrain.least_rings(near) >= 352)
+  end
+
+  test "three rings are the default and fewer than needed are refused" do
+    for value <- [nil, "5", "far"], do: assert(DistantTerrain.ring_count(11, value) == 3)
+    assert DistantTerrain.ring_count(11, "4") == 4
+    assert DistantTerrain.ring_count(11, "0") == 1
+    assert DistantTerrain.ring_count(6, "1") == 2
+    assert DistantTerrain.ring_count(2, nil) == 4
+  end
+
+  test "every column between the player and the horizon has a tile" do
     for count <- 1..4, {cx, cz} = center <- [{0, 0}, {-7, 45}] do
       tiles = MapSet.new(DistantTerrain.keys(center, DistantTerrain.rings(11, count)))
       last = Enum.at(@ends, count - 1)
 
       for {dx, dz} <- [{1, 0}, {0, -1}, {-0.7, 0.7}, {0.8, 0.6}, {-0.3, -0.95}],
-          distance <- 11..(last - 1) do
+          distance <- 0..(last - 1) do
         {x, z} = {cx + round(dx * distance), cz + round(dz * distance)}
         ring = Enum.find_index(@ends, &(distance < &1))
         # At the edge of a ring, the tile of either side will do.
@@ -95,10 +106,11 @@ defmodule Wyram.Engine.DistantTerrainTest do
     {stream, []} = DistantTerrain.move(stream, {0, 0})
     {stream, _} = drain(DistantTerrain.dispatch(stream, fetch), fetch)
 
-    # The player's surroundings have no tiles.
-    assert DistantTerrain.changed(stream, {1, 0, 1}) == stream
+    # There are no tiles this far away.
+    assert DistantTerrain.changed(stream, {500, 0, 1}) == stream
 
-    # Inside a fine tile, on the border of two, and inside a coarse one.
+    # Under the player, inside a fine tile, on the border of two, and inside a coarse one.
+    stream = DistantTerrain.changed(stream, {1, 0, 1})
     stream = DistantTerrain.changed(stream, {17, 3, 1})
     stream = DistantTerrain.changed(stream, {17, 4, 1})
     stream = DistantTerrain.changed(stream, {15, 3, -6})
@@ -109,6 +121,7 @@ defmodule Wyram.Engine.DistantTerrainTest do
     {stream, again} = drain(DistantTerrain.dispatch(stream, fetch), fetch)
 
     assert Enum.sort(again) == [
+             {2, 0, 0},
              {2, 3, -2},
              {2, 4, -2},
              {2, 4, 0},
@@ -141,6 +154,7 @@ defmodule Wyram.Engine.DistantTerrainTest do
         biomes: [
           Biome.new!(%{
             id: "game:wilds",
+            realm: :surface,
             surface: Ref.new!("game", "stone"),
             soil: Ref.new!("game", "stone"),
             rock: Ref.new!("game", "stone")
@@ -152,7 +166,7 @@ defmodule Wyram.Engine.DistantTerrainTest do
       WorldGenerator.compile(config, 7, nil, %{"game:stone" => 42})
 
     assert {:ok, [{{-3, 4}, first}, {{5, 6}, second}]} =
-             Native.distant_tiles(resource, 4, [{-3, 4}, {5, 6}], [])
+             Native.distant_tiles(resource, 4, [{-3, 4}, {5, 6}], [], [])
 
     bytes =
       IO.iodata_to_binary(DistantWire.encode([{{4, -3, 4}, first}, {{4, 5, 6}, second}]))
@@ -164,12 +178,12 @@ defmodule Wyram.Engine.DistantTerrainTest do
              ^second::binary>> =
              bytes
 
-    assert {:error, _} = Native.distant_tiles(resource, 3, [{0, 0}], [])
-    assert {:error, _} = Native.distant_tiles(resource, 2, List.duplicate({0, 0}, 9), [])
+    assert {:error, _} = Native.distant_tiles(resource, 3, [{0, 0}], [], [])
+    assert {:error, _} = Native.distant_tiles(resource, 2, List.duplicate({0, 0}, 9), [], [])
     wall = String.duplicate(<<99::little-16>>, 4096)
 
     assert {:ok, [{{5, 6}, changed}]} =
-             Native.distant_tiles(resource, 4, [{5, 6}], [{{40, 9, 48}, wall}])
+             Native.distant_tiles(resource, 4, [{5, 6}], [{{40, 9, 48}, wall}], [])
 
     assert changed != second
   end

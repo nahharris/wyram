@@ -2,17 +2,25 @@ defmodule Wyram.Engine.World do
   @moduledoc "Routes chunk operations to region actors and holds the current world's settings."
   use GenServer
 
-  alias Wyram.Engine.{Native, PluginManager, Region, RegionSave, WorldGenerator, WorldSave}
+  alias Wyram.Engine.{
+    ChunkData,
+    Native,
+    PluginManager,
+    Region,
+    RegionSave,
+    WorldGenerator,
+    WorldSave
+  }
 
   @region_side 4
   @chunk_side 16
   @coordinate_limit 1_000_000
-  @air_chunk %{data: :binary.copy(<<0>>, 8192), revision: 0}
+  @air_chunk %{data: ChunkData.air(), revision: 0}
 
   def start_link(options), do: GenServer.start_link(__MODULE__, options, name: __MODULE__)
 
   @spec get_chunk(integer(), integer(), integer()) ::
-          %{data: binary(), revision: non_neg_integer()}
+          %{data: ChunkData.t(), revision: non_neg_integer()}
   def get_chunk(cx, cy, cz) do
     if supported_key?({cx, cy, cz}),
       do: call_region(region(cx, cz), {:chunk, {cx, cy, cz}}),

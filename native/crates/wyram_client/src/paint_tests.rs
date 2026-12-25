@@ -158,23 +158,20 @@ fn paint_names_blocks_and_plain_colors_apart() {
 #[test]
 fn shaders_are_valid_without_a_graphics_card() {
     use wgpu::naga::{front::wgsl, valid};
-    let lit = |source| {
-        [
-            include_str!("paint.wgsl"),
-            include_str!("sky.wgsl"),
-            include_str!("light.wgsl"),
-            source,
-        ]
-        .concat()
-    };
+    let lit = |source| [include_str!("paint.wgsl"), crate::light::SOURCE, source].concat();
     for source in [
         lit(include_str!("shader.wgsl")),
-        lit(include_str!("distant/far.wgsl")),
+        lit(&[crate::distant::COVERAGE, include_str!("distant/far.wgsl")].concat()),
         lit(include_str!("backdrop.wgsl")),
         lit(include_str!("rain.wgsl")),
         lit(include_str!("fog.wgsl")),
-        [include_str!("paint.wgsl"), include_str!("water.wgsl")].concat(),
-        include_str!("shadow.wgsl").to_owned(),
+        [
+            include_str!("paint.wgsl"),
+            crate::distant::COVERAGE,
+            include_str!("water.wgsl"),
+        ]
+        .concat(),
+        [crate::distant::COVERAGE, include_str!("shadow.wgsl")].concat(),
         include_str!("film.wgsl").to_owned(),
     ] {
         let module = wgsl::parse_str(&source)

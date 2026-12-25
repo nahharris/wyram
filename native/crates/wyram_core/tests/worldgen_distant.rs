@@ -1,16 +1,24 @@
-use wyram_core::worldgen::{
-    Feature, Generator, Settings, Structure, StructurePart, TILE_CELLS, TileColumns,
+use std::collections::HashMap;
+mod worlds;
+use worlds::{BONE, CEILING, CRYSTAL, FLOOR, places, worlds};
+use wyram_core::{
+    ChunkData,
+    worldgen::{
+        Feature, Generator, Realm, Settings, Structure, StructurePart, TILE_CELLS, TileColumns,
+    },
 };
 
-const BONE: u16 = 9;
-
 fn settings() -> Settings {
-    let mut settings = Settings::default();
+    let mut settings = worlds::low();
     settings.biomes[0].structures.push(Structure {
+        alternatives: vec![],
+        hall: None,
+        search: false,
+        follow_ground: false,
+        wear: 0.0,
         spacing: 256,
         density: 1.0,
         salt: 5,
-        domain: 0,
         offset: 0,
         scale: [1.0, 1.0],
         max_slope: 1.0,
@@ -87,6 +95,162 @@ fn a_cell_holds_the_blocks_of_the_column_in_its_middle() {
 }
 
 #[test]
+fn a_pitted_surface_keeps_the_same_holes_in_every_ring() {
+    let mut world = settings();
+    let s = &mut world.biomes[0].structures[0];
+    s.wear = 0.9;
+    s.parts.truncate(1);
+    s.parts[0].radius = [16.0; 2];
+    let g = Generator::new(2026, world).unwrap();
+    let [x, y, z] = g.structure_anchors([-2048; 2], [2048; 2])[0];
+    for cell in [16, 8, 4, 2] {
+        let [cx, cz] = [x, z].map(|v| v.div_euclid(cell));
+        let key = [cx, cz].map(|v| v.div_euclid(TILE_CELLS));
+        let distant = tile(&g, cell, key);
+        let runs = distant.column(cx.rem_euclid(TILE_CELLS), cz.rem_euclid(TILE_CELLS));
+        let mut seen = 0;
+        for h in y + 10..=y + 50 {
+            let p = [cx * cell + cell / 2, h, cz * cell + cell / 2];
+            let bone = g.voxel(p) == BONE;
+            assert_eq!(at(runs, h) == BONE, bone, "cell {cell}, {p:?}");
+            seen += usize::from(bone);
+        }
+        assert!(
+            (1..32).contains(&seen),
+            "expected a worn cross section, got {seen}"
+        );
+    }
+}
+
+#[test]
+fn even_a_thin_upright_at_a_cell_corner_survives_every_ring() {
+    let mut world = settings();
+    let s = &mut world.biomes[0].structures[0];
+    s.parts = vec![StructurePart {
+        from: [0.0, 1.0, 0.0],
+        to: [0.0, 16.0, 0.0],
+        radius: [0.9; 2],
+        block: BONE,
+    }];
+    let g = Generator::new(2026, world).unwrap();
+    let anchors = g.structure_anchors([-4096; 2], [4096; 2]);
+    for cell in [2, 4, 8, 16] {
+        let &[x, y, z] = anchors
+            .iter()
+            .find(|[x, _, z]| x.rem_euclid(cell) == 0 && z.rem_euclid(cell) == 0)
+            .unwrap();
+        let [cx, cz] = [x, z].map(|v| v.div_euclid(cell));
+        let key = [cx, cz].map(|v| v.div_euclid(TILE_CELLS));
+        let distant = tile(&g, cell, key);
+        let runs = distant.column(cx.rem_euclid(TILE_CELLS), cz.rem_euclid(TILE_CELLS));
+        assert_eq!(at(runs, y + 8), BONE, "cell {cell}, anchor {x} {z}");
+    }
+}
+
+/// All blocks above one cell of a chunk column, from the lowest one up.
+fn blocks(chunks: &[Vec<u8>], x: usize, z: usize) -> Vec<u16> {
+    let read = |chunk: &Vec<u8>| {
+        let data = ChunkData::parse(chunk).unwrap();
+        (0..16)
+            .map(|y| data.get((y * 16 + z) * 16 + x))
+            .collect::<Vec<_>>()
+    };
+    chunks.iter().flat_map(read).collect()
+}
+
+#[test]
+fn tiles_agree_with_the_chunks_of_every_kind_of_world() {
+    // Trunks and thin parts are widened, so they may stand where a chunk has none.
+    const WIDENED: [u16; 2] = [5, BONE];
+    // What only caves have, which tiles leave out below the surface.
+    const HIDDEN: [u16; 4] = [0, CRYSTAL, CEILING, FLOOR];
+    let (mut opened, mut islands) = (0, 0);
+    for (name, settings) in worlds() {
+        let liquid = |id| id == 0 || settings.biomes.iter().any(|b| b.water == id);
+        let g = Generator::new(2026, settings.clone()).unwrap();
+        let (low, high) = g.bounds();
+        for [x, z] in places(11, 12) {
+            let keys: Vec<_> = (low / 16..=high / 16).map(|y| [x, y, z]).collect();
+            let chunks = g.chunks(&keys).unwrap();
+            let tile = tile(&g, 2, [x.div_euclid(4), z.div_euclid(4)]);
+            for (cx, cz) in (0..8).flat_map(|x| (0..8).map(move |z| (x, z))) {
+                let blocks = blocks(&chunks, cx * 2 + 1, cz * 2 + 1);
+                let column = g.column(x * 16 + cx as i32 * 2 + 1, z * 16 + cz as i32 * 2 + 1);
+                let runs = tile.column(
+                    x.rem_euclid(4) * 8 + cx as i32,
+                    z.rem_euclid(4) * 8 + cz as i32,
+                );
+                // Caves are filled, with the plants in them, below the first block of the ground or of an island.
+                let (mut covered, mut above) = (false, 0);
+                assert!(runs.windows(2).all(|pair| pair[0].1 != pair[1].1));
+                // The surface covers a whole cell, and the usual layers follow below it.
+                let mut surface = 0;
+                for (i, id) in blocks.into_iter().enumerate().rev() {
+                    let y = low + i as i32;
+                    let place = format!("{name}: {x} {z}, cell {cx} {cz}, height {y}");
+                    let island = column
+                        .island
+                        .is_some_and(|(b, t)| y > column.height && (b..=t).contains(&y));
+                    let inside = y <= column.height || island;
+                    covered &= inside;
+                    let found = at(runs, y);
+                    assert!(id == 0 || found > 0, "hole in {place}");
+                    if !covered && (liquid(id) || liquid(above)) && !WIDENED.contains(&found) {
+                        assert_eq!(id, found, "{place}");
+                    }
+                    if surface >= 2 && !HIDDEN.contains(&id) && !WIDENED.contains(&found) {
+                        assert_eq!(id, found, "below the surface in {place}");
+                    }
+                    surface = if liquid(found) { 0 } else { surface + 1 };
+                    opened += usize::from(inside && !covered && id == 0);
+                    islands += usize::from(island && id > 0);
+                    covered |= inside && id > 0;
+                    above = id;
+                }
+            }
+        }
+    }
+    assert!(opened > 500 && islands > 150, "{opened} {islands}");
+}
+
+#[test]
+fn even_the_coarsest_ring_keeps_the_upper_bands_of_the_cliff() {
+    let mut settings = worlds::mesas();
+    settings.carvers.clear();
+    let g = Generator::new(2026, settings).unwrap();
+    for cell in [2, 4, 8, 16] {
+        let (mut ledges, mut walls) = (0, 0);
+        for key in [
+            [768 / (32 * cell), 768 / (32 * cell)],
+            [1024 / (32 * cell), 640 / (32 * cell)],
+        ] {
+            let tile = tile(&g, cell, key);
+            for i in 0..1024 {
+                let (cx, cz) = (i % 32, i / 32);
+                let x = (key[0] * 32 + cx) * cell + cell / 2;
+                let z = (key[1] * 32 + cz) * cell + cell / 2;
+                let column = g.column(x, z);
+                if column.height == 96 || column.exposed {
+                    ledges += usize::from(column.height == 96);
+                    walls += usize::from(column.exposed);
+                    for y in column.height - 16..=column.height {
+                        assert_eq!(
+                            at(tile.column(cx, cz), y),
+                            g.voxel([x, y, z]),
+                            "cell {cell} at {x} {y} {z}"
+                        );
+                    }
+                }
+            }
+        }
+        assert!(
+            ledges > 0 && walls > 0,
+            "cell {cell}: {ledges} ledges, {walls} walls"
+        );
+    }
+}
+
+#[test]
 fn neighboring_tiles_share_the_cells_along_their_border() {
     let g = Generator::new(2026, settings()).unwrap();
     for cell in [2, 4, 8, 16] {
@@ -101,7 +265,7 @@ fn neighboring_tiles_share_the_cells_along_their_border() {
 
 #[test]
 fn the_surface_block_covers_a_whole_cell_so_gentle_slopes_do_not_show_soil() {
-    let g = Generator::new(2026, Settings::default()).unwrap();
+    let g = Generator::new(2026, worlds::low()).unwrap();
     let tile = tile(&g, 16, [1, 1]);
     let mut land = 0;
     for x in 0..TILE_CELLS {
@@ -135,11 +299,15 @@ fn invalid_tiles_are_rejected() {
 const BRICK: u16 = 20;
 const PLANK: u16 = 21;
 
-/// One chunk above or at the ground, its generated data, and the surface height.
+/// One chunk above or at the ground, its full generated data, and the surface height.
 fn site(g: &Generator, above: i32) -> ([i32; 3], Vec<u8>) {
     let ground = g.column(808, 760).height;
     let key = [50, ground.div_euclid(16) + above, 47];
-    (key, g.chunk(key).unwrap())
+    (key, full(g, key))
+}
+
+fn full(g: &Generator, key: [i32; 3]) -> Vec<u8> {
+    ChunkData::parse(&g.chunk(key).unwrap()).unwrap().to_vec()
 }
 
 fn set(data: &mut [u8], [x, y, z]: [usize; 3], id: u16) {
@@ -162,7 +330,7 @@ fn cells(g: &Generator, cell: i32, key: [i32; 3], data: &[u8], y: i32) -> Vec<u1
 
 #[test]
 fn saved_chunks_without_a_difference_leave_the_tile_alone() {
-    let g = Generator::new(2026, Settings::default()).unwrap();
+    let g = Generator::new(2026, worlds::low()).unwrap();
     let (key, data) = site(&g, 0);
     for cell in [2, 4, 8, 16] {
         let tile = [key[0], key[2]].map(|v| v.div_euclid(cell * 2));
@@ -174,8 +342,49 @@ fn saved_chunks_without_a_difference_leave_the_tile_alone() {
 }
 
 #[test]
+fn a_submerged_block_shows_only_its_liquid_from_afar() {
+    let grown = worlds::realms();
+    let mut bare = worlds::realms();
+    for biome in &mut bare.biomes {
+        if biome.realm == Realm::Ocean {
+            biome.features.clear();
+        }
+    }
+    let [grown, bare] = [grown, bare].map(|settings| Generator::new(2026, settings).unwrap());
+    let (none, submerged) = (
+        HashMap::new(),
+        HashMap::from([(worlds::KELP, worlds::WATER)]),
+    );
+    let mut covered = 0;
+    for key in [[0, 0], [10, 10], [-3, 4], [12, 9], [0, -20], [-14, 7]] {
+        for cell in [2, 4, 8, 16] {
+            let show = |g: &Generator, submerged| g.distant_tile_in(cell, key, &[], submerged);
+            let sea = show(&bare, &none).unwrap();
+            covered += usize::from(show(&grown, &none).unwrap() != sea);
+            // Not even the ground under it looks different.
+            assert_eq!(
+                show(&grown, &submerged).unwrap(),
+                sea,
+                "{key:?} with {cell}"
+            );
+        }
+    }
+    assert!(covered > 3, "{covered}");
+
+    // So do those that players put there.
+    let (key, mut data) = site(&bare, 4);
+    (0..256).for_each(|i| set(&mut data, [i % 16, 3, i / 16], worlds::KELP));
+    let tile = [key[0], key[2]].map(|v| v.div_euclid(4));
+    let edits = [(key, &data[..])];
+    let bytes = bare.distant_tile_in(2, tile, &edits, &submerged).unwrap();
+    let [x, z] = [key[0], key[2]].map(|v| v.rem_euclid(4) * 8 + 3);
+    let tile = TileColumns::decode(&bytes).unwrap();
+    assert_eq!(at(tile.column(x, z), key[1] * 16 + 3), worlds::WATER);
+}
+
+#[test]
 fn thin_walls_stay_visible_in_every_ring_but_poles_do_not_swell() {
-    let g = Generator::new(2026, Settings::default()).unwrap();
+    let g = Generator::new(2026, worlds::low()).unwrap();
     let (key, empty) = site(&g, 4);
     assert!(empty.iter().all(|b| *b == 0));
     let mut wall = empty.clone();
@@ -194,7 +403,7 @@ fn thin_walls_stay_visible_in_every_ring_but_poles_do_not_swell() {
 
 #[test]
 fn a_cell_shows_its_most_common_block_and_ignores_air() {
-    let g = Generator::new(2026, Settings::default()).unwrap();
+    let g = Generator::new(2026, worlds::low()).unwrap();
     let (key, mut data) = site(&g, 4);
     for z in 0..16 {
         for x in 0..16 {
@@ -213,10 +422,10 @@ fn a_cell_shows_its_most_common_block_and_ignores_air() {
 
 #[test]
 fn digging_opens_a_cell_once_half_of_it_is_gone() {
-    let g = Generator::new(2026, Settings::default()).unwrap();
+    let g = Generator::new(2026, worlds::low()).unwrap();
     let (mut key, _) = site(&g, 0);
     key[1] -= 1;
-    let solid = g.chunk(key).unwrap();
+    let solid = full(&g, key);
     let dig = |blocks: usize| {
         let mut data = solid.clone();
         for i in 0..blocks {
@@ -231,7 +440,7 @@ fn digging_opens_a_cell_once_half_of_it_is_gone() {
 
 #[test]
 fn edits_of_neighboring_tiles_reach_the_cells_along_the_border() {
-    let g = Generator::new(2026, Settings::default()).unwrap();
+    let g = Generator::new(2026, worlds::low()).unwrap();
     let key = [52, 15, 47];
     let mut data = vec![0; 8192];
     (0..16).for_each(|z| set(&mut data, [0, 2, z], BRICK));
@@ -241,12 +450,11 @@ fn edits_of_neighboring_tiles_reach_the_cells_along_the_border() {
     assert!(g.distant_tile(2, [12, 11], &[(key, &data[1..])]).is_err());
 }
 
-#[test]
-fn trees_never_lose_their_trunks_in_coarse_cells() {
-    const WOOD: u16 = 30;
-    const LEAVES: u16 = 31;
-    let mut settings = Settings::default();
-    settings.biomes[0].features = vec![Feature {
+const WOOD: u16 = 30;
+const LEAVES: u16 = 31;
+
+fn tree() -> Feature {
+    Feature {
         kind: 0,
         block: WOOD,
         accent: LEAVES,
@@ -255,9 +463,51 @@ fn trees_never_lose_their_trunks_in_coarse_cells() {
         radius: 6,
         height: 18,
         salt: 3,
-        domain: 0,
         support_depth: 16,
-    }];
+        root: 0,
+        branch: 0,
+        hangs: false,
+    }
+}
+
+#[test]
+fn woodland_tiles_keep_leafy_trunks_without_widening_thin_limbs() {
+    let g = Generator::new(2026, worlds::forest()).unwrap();
+    for cell in [2, 4, 8, 16] {
+        let mut trunks = 0;
+        for offset in 0..3 {
+            let key = [640 / (32 * cell) + offset, 640 / (32 * cell)];
+            let tile = tile(&g, cell, key);
+            for x in 0..32 {
+                for z in 0..32 {
+                    let runs = tile.column(x, z);
+                    assert!(
+                        !runs
+                            .iter()
+                            .any(|r| matches!(r.1, worlds::ROOT | worlds::BRANCH))
+                    );
+                    for (i, &(_, id)) in runs.iter().enumerate() {
+                        if id == 5 {
+                            trunks += 1;
+                            assert_eq!(
+                                runs.get(i + 1).map(|r| r.1),
+                                Some(6),
+                                "missing crown at cell {cell}: {runs:?}"
+                            );
+                            assert_ne!(runs[i - 1].1, 0, "floating trunk at cell {cell}: {runs:?}");
+                        }
+                    }
+                }
+            }
+        }
+        assert!(trunks > 0, "no woodland at cell {cell}");
+    }
+}
+
+#[test]
+fn trees_never_lose_their_trunks_in_coarse_cells() {
+    let mut settings = worlds::low();
+    settings.biomes[0].features = vec![tree()];
     let g = Generator::new(2026, settings).unwrap();
     for cell in [4, 8, 16] {
         let tiles: Vec<_> = (0..4).map(|x| tile(&g, cell, [x, 32 / cell])).collect();
@@ -283,5 +533,57 @@ fn trees_never_lose_their_trunks_in_coarse_cells() {
             }
         }
         assert!(trees > 5, "{cell}: {trees}");
+    }
+}
+
+/// The same land with much more rock below it and air above it.
+fn taller(settings: &Settings) -> Settings {
+    let Settings { min_y, height, .. } = Settings::default();
+    Settings {
+        min_y,
+        height,
+        ..settings.clone()
+    }
+}
+
+#[test]
+fn more_rock_below_and_air_above_leave_a_tile_unchanged() {
+    let usual = Generator::new(2026, settings()).unwrap();
+    let tall = Generator::new(2026, taller(&settings())).unwrap();
+    for (cell, key) in [(2, [10, 10]), (4, [6, 5]), (8, [-3, 1]), (16, [0, -1])] {
+        let (usual, tall) = (tile(&usual, cell, key), tile(&tall, cell, key));
+        assert_eq!((usual.low(), tall.low()), (-192, -1024));
+        for (x, z) in (-1..=TILE_CELLS).flat_map(|x| (-1..=TILE_CELLS).map(move |z| (x, z))) {
+            assert_eq!(usual.column(x, z), tall.column(x, z), "{cell}: {x} {z}");
+        }
+    }
+}
+
+#[test]
+#[ignore = "prints how long a tile takes; run it with --release and --nocapture"]
+fn benchmark_tiles_of_usual_and_taller_worlds() {
+    let mut content = settings();
+    content.biomes[0].features.push(tree());
+    let worlds = [("512", content.clone()), ("2048", taller(&content))]
+        .map(|(name, settings)| (name, Generator::new(2026, settings).unwrap()));
+    for cell in [2, 4, 8, 16] {
+        let mut times = [vec![], vec![]];
+        for round in 0..12 {
+            for (times, (_, g)) in times.iter_mut().zip(&worlds) {
+                let start = std::time::Instant::now();
+                for x in 0..8 {
+                    std::hint::black_box(g.distant_tile(cell, [x, round % 3], &[]).unwrap());
+                }
+                times.push(start.elapsed().as_secs_f64() * 1000.0 / 8.0);
+            }
+        }
+        for (times, (name, _)) in times.iter_mut().zip(&worlds) {
+            times.sort_by(f64::total_cmp);
+            println!(
+                "cell={cell} height={name} median_ms={:.3} fastest_ms={:.3}",
+                times[times.len() / 2],
+                times[0]
+            );
+        }
     }
 }

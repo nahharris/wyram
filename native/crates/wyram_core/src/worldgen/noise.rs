@@ -37,19 +37,66 @@ fn value(seed: u64, p: [f64; 3]) -> f64 {
         t[1],
     )
 }
-pub fn sample(seed: u64, field: Field, p: [f64; 3]) -> f64 {
+struct Octave {
+    seed: u64,
+    scale: f64,
+    amplitude: f64,
+}
+fn octaves(seed: u64, field: Field) -> impl Iterator<Item = Octave> {
     let mut scale = field.scale;
     let mut amplitude = 1.0;
-    let mut sum = 0.0;
-    let mut total = 0.0;
-    for octave in 0..field.octaves {
-        sum += value(
-            seed ^ field.salt ^ u64::from(octave).wrapping_mul(0x517cc1b727220a95),
-            p.map(|v| v / scale),
-        ) * amplitude;
-        total += amplitude;
+    (0..field.octaves).map(move |octave| {
+        let next = Octave {
+            seed: seed ^ field.salt ^ u64::from(octave).wrapping_mul(0x517cc1b727220a95),
+            scale,
+            amplitude,
+        };
         scale *= 0.5;
         amplitude *= 0.5;
+        next
+    })
+}
+pub fn sample(seed: u64, field: Field, p: [f64; 3]) -> f64 {
+    let mut sum = 0.0;
+    let mut total = 0.0;
+    for octave in octaves(seed, field) {
+        sum += value(octave.seed, p.map(|v| v / octave.scale)) * octave.amplitude;
+        total += octave.amplitude;
     }
     sum / total
+}
+/// Numbers that `sample` stays between within a box. Between two planes of its lattice,
+/// noise only rises or falls along each axis, so its extremes lie where the box or a
+/// plane has a corner.
+pub fn limits(seed: u64, field: Field, low: [f64; 3], high: [f64; 3]) -> (f64, f64) {
+    // A lattice this fine reaches nearly every value, and looking would take long.
+    const MOST_CORNERS: usize = 512;
+    let mut limits = (0.0, 0.0);
+    let mut total = 0.0;
+    for octave in octaves(seed, field) {
+        let axes: [Vec<f64>; 3] = std::array::from_fn(|i| {
+            let (from, to) = (low[i] / octave.scale, high[i] / octave.scale);
+            let planes = (from.floor() as i32 + 1..).map(f64::from);
+            let inside = planes.take_while(|plane| *plane < to);
+            let end = (to > from).then_some(to);
+            std::iter::once(from).chain(inside).chain(end).collect()
+        });
+        let (mut least, mut most) = (0.0, 1.0);
+        if axes.iter().map(Vec::len).product::<usize>() <= MOST_CORNERS {
+            (least, most) = (1.0, 0.0);
+            for &x in &axes[0] {
+                for &y in &axes[1] {
+                    for &z in &axes[2] {
+                        let value = value(octave.seed, [x, y, z]);
+                        least = value.min(least);
+                        most = value.max(most);
+                    }
+                }
+            }
+        }
+        limits.0 += least * octave.amplitude;
+        limits.1 += most * octave.amplitude;
+        total += octave.amplitude;
+    }
+    (limits.0 / total, limits.1 / total)
 }

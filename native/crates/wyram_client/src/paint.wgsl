@@ -15,7 +15,12 @@ const EMISSIVE = 0x1000000u;
 const UPRIGHT = 0x2000000u;
 const LIQUID = 0x4000000u;
 
+// A face against a clear liquid, or of a thin block that stands in one. See paint.rs.
+const WET = 0x200000u;
+
 fn face_of(paint: u32) -> u32 { return (paint >> 16u) & 7u; }
+
+fn in_liquid(paint: u32) -> bool { return (paint & (PLAIN | WET)) == WET; }
 
 // Faces come in pairs along X, Y and Z, the positive direction first.
 fn normal_of(paint: u32) -> vec3<f32> {
@@ -37,6 +42,13 @@ fn glows(paint: u32) -> bool {
 
 fn to_light(color: vec3<f32>) -> vec3<f32> {
   return select(pow((color + 0.055) / 1.055, vec3<f32>(2.4)), color / 12.92, color <= vec3<f32>(0.04045));
+}
+
+// The brightest channel keeps all its light. Used by both the water map
+// and submerged faces of distant terrain beyond the map.
+fn liquid_tint(surface: Surface) -> vec3<f32> {
+  let color = to_light(unpack4x8unorm(surface.color).rgb);
+  return color / max(max(color.r, color.g), max(color.b, 0.001));
 }
 
 // Unrelated numbers for neighboring blocks, always the same for one block.
@@ -76,10 +88,16 @@ fn moved(pixel: vec2<f32>, way: f32, level: bool) -> vec2<f32> {
 // Speed of a drawing in blocks per second.
 fn motion_of(surface: Surface) -> f32 { return f32(surface.look >> 27u) / 8.0; }
 
+// How a place changes from one pixel to the next, to the right and downwards. All pixels of
+// a face must take this before any of them is discarded.
+struct Slopes { across: vec3<f32>, down: vec3<f32> }
+
+fn slopes_of(world: vec3<f32>) -> Slopes { return Slopes(dpdx(world), dpdy(world)); }
+
 // Color and opacity of a face at a place in the world.
-fn painted(world: vec3<f32>, paint: u32, time: f32) -> vec4<f32> {
-  let across = dpdx(world);
-  let down = dpdy(world);
+fn painted(world: vec3<f32>, paint: u32, time: f32, slopes: Slopes) -> vec4<f32> {
+  let across = slopes.across;
+  let down = slopes.down;
   if (paint & PLAIN) != 0u { return vec4<f32>(to_light(unpack4x8unorm(paint).rgb), 1.0); }
 
   let face = face_of(paint);

@@ -1,6 +1,18 @@
 defmodule Wyram do
   @moduledoc "The default creative voxel game, authored through the public plugin API."
-  use Wyram.Plugin
+  use Wyram.Plugin,
+    tags: [
+      "log",
+      "root",
+      "soil",
+      "bone",
+      "branch",
+      "leaves",
+      "kelp",
+      "kelp_blade",
+      "sea_grass",
+      "coral"
+    ]
 
   catalog Wyram.Blocks
   catalog Wyram.Biomes

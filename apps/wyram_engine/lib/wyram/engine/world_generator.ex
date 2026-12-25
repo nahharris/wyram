@@ -5,15 +5,18 @@ defmodule Wyram.Engine.WorldGenerator do
   A description contains everything a world needs to regenerate its terrain. Change
   the algorithm name whenever native code would turn the same settings into different
   terrain, and keep opening older names for as long as their worlds should load. A new
-  setting instead gets a default in `complete/1` that keeps the terrain of worlds saved
+  setting can instead get a default in `open/2` that keeps the terrain of worlds saved
   without it.
   """
-  alias Wyram.Block.Ref
-  alias Wyram.Engine.Native
-  alias Wyram.WorldGen.{Biome, Config, Structure, Weather}
+  alias Wyram.Block.Submerged
+  alias Wyram.Engine.{ChunkData, Native}
+  alias Wyram.Engine.WorldGenerator.Earlier
+  alias Wyram.WorldGen.{Air, Biome, Clouds, Config, Feature, Realms, Structure, Weather}
   @layers "layers-1"
-  @density "density-2"
+  @density "density-4"
   @flat "flat-1"
+  # The air of the skies begins this far below them. Same as in the generator.
+  @high_air 64
 
   @type description :: %{
           algorithm: String.t(),
@@ -21,46 +24,41 @@ defmodule Wyram.Engine.WorldGenerator do
           settings: [pos_integer()] | map()
         }
 
-  @field_order [:continentalness, :erosion, :tectonics, :temperature, :humidity, :detail]
+  @field_order [
+    :continentalness,
+    :erosion,
+    :tectonics,
+    :temperature,
+    :humidity,
+    :detail,
+    :underworld_temperature,
+    :underworld_humidity,
+    :skies_temperature,
+    :skies_humidity
+  ]
 
   def normalize(nil), do: nil
 
   def normalize(config) do
     biomes =
       config.biomes
-      |> Enum.sort_by(& &1.id)
+      |> Enum.sort_by(&{realm(&1), &1.id})
       |> Enum.map(fn biome ->
         %{
           biome
           | features: Enum.sort_by(biome.features, & &1.salt),
-            structures: Enum.sort_by(biome.structures, & &1.salt)
+            structures: Enum.sort_by(biome.structures, & &1.salt),
+            rooms: normalize_rooms(biome.rooms)
         }
       end)
 
     %{config | biomes: biomes}
   end
 
-  @doc "Fingerprint that single-file saves used in place of the settings themselves."
-  def legacy_identity(nil), do: "legacy-v1"
+  defp normalize_rooms(%{sealed: %{features: features} = sealed} = rooms),
+    do: %{rooms | sealed: %{sealed | features: Enum.sort_by(features, & &1.salt)}}
 
-  def legacy_identity(config) do
-    config = normalize(config)
-
-    config
-    |> Map.from_struct()
-    |> Map.drop([:seed, :borders])
-    |> Map.put(:biomes, Enum.map(config.biomes, &Map.drop(&1, [:structures, :weather])))
-    |> then(&:erlang.term_to_binary({:density_v2, &1}, [:deterministic]))
-    |> then(&:crypto.hash(:sha256, &1))
-    |> Base.encode16(case: :lower)
-  end
-
-  @doc "The settings that a single-file save with this configuration was made with."
-  def legacy_settings(nil), do: nil
-
-  def legacy_settings(config) do
-    %{config | borders: nil, biomes: Enum.map(config.biomes, &%{&1 | structures: []})}
-  end
+  defp normalize_rooms(rooms), do: rooms
 
   def compile(config, seed, palette, blocks),
     do: config |> describe(palette, blocks) |> open(seed)
@@ -98,15 +96,26 @@ defmodule Wyram.Engine.WorldGenerator do
          seed: seed,
          palette: palette,
          bounds: bounds,
-         weather: [weather(%Weather{})]
+         weather: [weather(%Weather{})],
+         air: [air(%Air{})],
+         clouds: Clouds.heights(%Clouds{}),
+         skies: nil
        }}
 
   def open(%{algorithm: @density, bounds: bounds, settings: settings}, seed) do
-    settings = complete(settings)
+    settings = Earlier.named(settings)
 
     with {:ok, resource} <- Native.compile_generator(seed, settings) do
-      weather = Enum.map(settings.biomes, & &1.weather)
-      {:ok, %{resource: resource, seed: seed, bounds: bounds, weather: weather}}
+      {:ok,
+       %{
+         resource: resource,
+         seed: seed,
+         bounds: bounds,
+         weather: Enum.map(settings.biomes, & &1.weather),
+         air: Enum.map(settings.biomes, & &1.air),
+         clouds: clouds(settings),
+         skies: skies(settings)
+       }}
     end
   end
 
@@ -119,19 +128,31 @@ defmodule Wyram.Engine.WorldGenerator do
          spawn: settings.spawn,
          seed: seed,
          bounds: bounds,
-         weather: [weather(%Weather{rain: 0.0, fog: 0.0})]
+         weather: [weather(%Weather{rain: 0.0, fog: 0.0})],
+         air: [air(%Air{})],
+         clouds: Clouds.heights(%Clouds{}),
+         skies: nil
        }}
 
   def open(%{algorithm: algorithm}, _seed), do: {:error, {:unsupported_generator, algorithm}}
 
-  defp complete(settings) do
-    missing = %{structures: [], weather: weather(%Weather{})}
-
-    %{borders: nil}
-    |> Map.merge(settings)
-    |> Map.update!(:biomes, fn biomes -> Enum.map(biomes, &Map.merge(missing, &1)) end)
+  # Worlds saved before clouds had heights of their own get the usual ones.
+  defp clouds(settings) do
+    heights = Map.get(settings, :clouds) || Clouds.heights(%Clouds{})
+    Enum.map(heights, &(&1 + settings.sea_level))
   end
 
+  # Which biomes are those of the skies, and a height that still belongs to the land below.
+  defp skies(%{realms: {_, _, _, {lowest, _}}} = settings) do
+    skies = Enum.find_index(Realms.names(), &(&1 == :skies))
+
+    %{
+      biomes: Enum.map(settings.biomes, &(&1.realm == skies)),
+      below: settings.sea_level + lowest - @high_air
+    }
+  end
+
+  @doc "Makes chunks, as `Wyram.Engine.ChunkData`."
   def chunks(%{flat: blocks, bounds: bounds}, keys),
     do: Enum.map(keys, fn {_, cy, _} = key -> {key, flat_chunk(cy, blocks, bounds)} end)
 
@@ -141,7 +162,7 @@ defmodule Wyram.Engine.WorldGenerator do
 
       data =
         if y * 16 + 15 < low or y * 16 > high,
-          do: :binary.copy(<<0>>, 8192),
+          do: ChunkData.air(),
           else: apply(Native, :generate_chunk, [context.seed, x, y, z] ++ context.palette)
 
       {key, data}
@@ -157,25 +178,28 @@ defmodule Wyram.Engine.WorldGenerator do
     end)
   end
 
-  defp flat_chunk(cy, [surface, soil, rock], {low, _}) do
-    for y <- (cy * 16)..(cy * 16 + 15), into: <<>> do
-      id =
-        cond do
-          y >= 0 or y < low -> 0
-          y == -1 -> surface
-          y >= -4 -> soil
-          true -> rock
-        end
+  defp flat_chunk(cy, blocks, {low, _}) do
+    layers = Enum.map((cy * 16)..(cy * 16 + 15), &flat_layer(&1, blocks, low))
 
-      :binary.copy(<<id::little-16>>, 256)
+    case Enum.uniq(layers) do
+      [id] -> <<id::little-16>>
+      _ -> for id <- layers, into: <<>>, do: :binary.copy(<<id::little-16>>, 256)
     end
   end
+
+  defp flat_layer(y, _blocks, low) when y >= 0 or y < low, do: 0
+  defp flat_layer(-1, [surface, _, _], _), do: surface
+  defp flat_layer(y, [_, soil, _], _) when y >= -4, do: soil
+  defp flat_layer(_, [_, _, rock], _), do: rock
 
   def wire(config, blocks) do
     %{
       min_y: config.min_y,
       height: config.height,
       sea_level: config.sea_level,
+      realms:
+        {config.realms.highest_land, config.realms.deepest_sea, config.realms.underworld,
+         config.realms.skies},
       relief: config.relief,
       blend: config.blend / 1,
       borders: if(config.borders, do: field(config.borders)),
@@ -185,7 +209,9 @@ defmodule Wyram.Engine.WorldGenerator do
          config.terrain.shelf_strength / 1},
       fields: Enum.map(@field_order, &field(config.fields[&1])),
       carvers: Enum.map(config.carvers, &carver/1),
-      islands: islands(config.islands),
+      caverns: caverns(config.caverns),
+      islands: islands(config.islands, Config.island_layers(config)),
+      clouds: Clouds.heights(config.clouds),
       biomes: Enum.map(config.biomes, &biome(&1, blocks))
     }
   end
@@ -197,26 +223,37 @@ defmodule Wyram.Engine.WorldGenerator do
       {Enum.find_index([:caves, :rift], &(&1 == value.kind)), field(value.field),
        value.threshold / 1, value.min_y, value.max_y, value.surface_buffer}
 
-  defp islands(nil), do: nil
+  defp caverns(nil), do: nil
+  defp caverns(value), do: {value.spacing, value.level, value.closed / 1, value.salt}
 
-  defp islands(value),
-    do: {field(value.field), value.base_y, value.thickness, value.relief, value.threshold / 1}
+  defp islands(_, nil), do: nil
+
+  defp islands(value, layers),
+    do: {field(value.field), layers, value.thickness, value.relief, value.threshold / 1}
+
+  defp realm(biome), do: Enum.find_index(Realms.names(), &(&1 == biome.realm))
 
   defp biome(value, blocks) do
     %{
+      realm: realm(value),
       climate: Enum.map(Biome.axes(), &(value.climate[&1] / 1)),
-      surface: handle(value.surface, blocks),
-      soil: handle(value.soil, blocks),
+      surface: handle(value.surface || value.rock, blocks),
+      soil: handle(value.soil || value.rock, blocks),
       rock: handle(value.rock, blocks),
       water: handle(value.water, blocks),
       elevation_offset: value.elevation_offset,
+      mesas: if(value.mesas, do: {field(value.mesas.field), value.mesas.height}),
+      bands: Enum.map(value.bands, &{&1.from, handle(&1.block, blocks)}),
       features: Enum.map(value.features, &feature(&1, blocks)),
       structures: Enum.map(value.structures, &structure(&1, blocks)),
-      weather: weather(value.weather)
+      rooms: rooms(value.rooms, blocks),
+      cover: Enum.map(value.cover, &cover(&1, blocks)),
+      weather: weather(value.weather),
+      air: air(value.air)
     }
   end
 
-  # Only the engine reads this part; terrain does not depend on it.
+  # Only the engine reads weather, air and clouds; terrain does not depend on them.
   defp weather(value),
     do: %{
       clouds: value.clouds / 1,
@@ -225,29 +262,93 @@ defmodule Wyram.Engine.WorldGenerator do
       fog: value.fog / 1
     }
 
+  defp air(%{color: {r, g, b}} = value),
+    do: %{haze: value.haze / 1, red: r / 255, green: g / 255, blue: b / 255}
+
   defp feature(value, blocks),
+    do: %{
+      kind: Enum.find_index(Feature.kinds(), &(&1 == value.kind)),
+      block: handle(value.block, blocks),
+      accent: handle(value.accent, blocks),
+      root: handle(value.root, blocks),
+      branch: handle(value.branch, blocks),
+      spacing: value.spacing,
+      density: value.density / 1,
+      radius: value.radius,
+      height: value.height,
+      salt: value.salt,
+      support_depth: value.support_depth,
+      hangs: value.hangs
+    }
+
+  defp rooms(nil, _), do: nil
+
+  defp rooms(value, blocks),
+    do: %{
+      density: value.density / 1,
+      passages: value.passages / 1,
+      ramps: value.ramps / 1,
+      entrances: value.entrances / 1,
+      radius: value.radius,
+      height: value.height,
+      sealed: sealed(value.sealed, blocks)
+    }
+
+  defp sealed(nil, _), do: nil
+
+  defp sealed(value, blocks),
+    do: %{
+      distance: value.distance,
+      trail: handle(value.trail, blocks),
+      reach: value.reach,
+      salt: value.salt,
+      features: Enum.map(value.features, &feature(&1, blocks))
+    }
+
+  defp cover(value, blocks),
     do:
-      {Enum.find_index([:tree, :boulder, :crystal], &(&1 == value.kind)),
-       handle(value.block, blocks), handle(value.accent, blocks), value.spacing,
-       value.density / 1,
-       {value.radius, value.height, value.salt, value.support_depth,
-        Enum.find_index([:surface, :island], &(&1 == value.domain))}}
+      {value.on == :ceiling, handle(value.block, blocks), field(value.field), value.threshold / 1,
+       value.depth}
 
   defp structure(value, blocks) do
     {smallest, largest} = value.scale
 
-    parts =
-      for {from, to, radius, block} <- Structure.segments(value),
-          do: {floats(from), floats(to), floats(radius), handle(block, blocks)}
+    choices =
+      for choice <- Structure.choices(value) do
+        for {from, to, radius, block} <- Structure.segments(%{value | parts: choice}),
+            do: {floats(from), floats(to), floats(radius), handle(block, blocks)}
+      end
 
-    {value.spacing, value.density / 1, value.salt,
-     Enum.find_index([:surface, :island, :seabed], &(&1 == value.domain)), value.offset,
-     floats({smallest, largest, value.max_slope}), parts}
+    {spacing, density, search} = Structure.grid(value)
+
+    %{
+      spacing: spacing,
+      density: density / 1,
+      search: search,
+      follow_ground: value.follow_ground,
+      hall: hall(value.hall),
+      salt: value.salt,
+      offset: value.offset,
+      scale: {smallest / 1, largest / 1},
+      max_slope: value.max_slope / 1,
+      wear: value.wear / 1,
+      choices: choices
+    }
   end
+
+  defp hall(nil), do: nil
+
+  defp hall(value),
+    do: %{
+      open: value.open / 1,
+      partly: value.partly / 1,
+      margin: value.margin,
+      headroom: value.headroom
+    }
 
   defp floats({a, b}), do: {a / 1, b / 1}
   defp floats({a, b, c}), do: {a / 1, b / 1, c / 1}
 
   defp handle(nil, _), do: 0
-  defp handle(ref, blocks), do: Map.fetch!(blocks, Ref.canonical_id(ref))
+  defp handle(place, blocks), do: Map.fetch!(blocks, Submerged.canonical_id(place))
 end

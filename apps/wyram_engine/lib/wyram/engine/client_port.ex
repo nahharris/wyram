@@ -6,6 +6,7 @@ defmodule Wyram.Engine.ClientPort do
 
   alias Wyram.Engine.{
     Characters,
+    ChunkData,
     ChunkLoader,
     ChunkStream,
     ChunkWire,
@@ -15,7 +16,8 @@ defmodule Wyram.Engine.ClientPort do
     Paths,
     PluginManager,
     Sky,
-    World
+    World,
+    WorldSave
   }
 
   @chunk_side 16
@@ -80,12 +82,14 @@ defmodule Wyram.Engine.ClientPort do
       icons: PluginManager.block_icons(),
       descriptors: PluginManager.render_descriptors(),
       noncolliding: PluginManager.noncolliding(),
+      connecting: Enum.map(PluginManager.collision().connecting, &Tuple.to_list/1),
       refusing_hooks: PluginManager.refusing_hooks(),
       placeable: PluginManager.placeable() |> Enum.sort() |> Enum.map(&elem(&1, 1)),
       characters: Characters.latest(),
       distant: distant_view(state),
       models: PluginManager.character_models(),
-      poses: PluginManager.character_poses()
+      poses: PluginManager.character_poses(),
+      notices: WorldSave.notices(PluginManager.world())
     })
 
     Characters.connect()
@@ -257,13 +261,13 @@ defmodule Wyram.Engine.ClientPort do
     state
   end
 
-  defp handle_packet(%{"type" => "capabilities", "chunk_protocol" => 1} = packet, state) do
+  defp handle_packet(%{"type" => "capabilities", "chunk_protocol" => 2} = packet, state) do
     forget_protocol = if packet["forget_protocol"] == 1, do: 1, else: 0
     distant = if packet["distant_protocol"] == 1, do: 1, else: 0
 
     load_distant(%{
       state
-      | chunk_protocol: 1,
+      | chunk_protocol: 2,
         forget_protocol: forget_protocol,
         distant_protocol: distant
     })
@@ -271,7 +275,7 @@ defmodule Wyram.Engine.ClientPort do
 
   defp handle_packet(%{"type" => "view", "near" => near, "rings" => rings}, state)
        when near in 1..11 and rings in 0..4 do
-    rings = if World.generation().resource, do: rings, else: 0
+    rings = if state.shape == :ball, do: max(rings, DistantTerrain.least_rings(near)), else: 0
     distant = DistantTerrain.resize(state.distant, near, rings)
     state = %{state | view_radius: near, distant: distant}
     send_packet(state.port, %{type: "view", distant: distant_view(state)})
@@ -297,7 +301,7 @@ defmodule Wyram.Engine.ClientPort do
   defp handle_packet(_, state), do: state
 
   defp send_sky(%{player: player} = state) do
-    place = if player, do: {player.x, player.z}, else: {0, 0}
+    place = if player, do: {player.x, player.y, player.z}, else: {0, 0, 0}
     send_packet(state.port, place |> Sky.at() |> Map.put(:type, "sky"))
   end
 
@@ -319,8 +323,10 @@ defmodule Wyram.Engine.ClientPort do
 
     generation = World.generation()
     view_radius = ChunkStream.view_radius()
-    # Only generated worlds can be sampled far from the loaded chunks.
-    rings = if generation.resource, do: DistantTerrain.ring_count(), else: 0
+    # Only native generators can sample a world far from the loaded chunks. Without distant
+    # terrain, everything above and below the player has to be loaded.
+    shape = if generation.resource, do: :ball, else: :columns
+    rings = if shape == :ball, do: DistantTerrain.ring_count(view_radius), else: 0
 
     %{
       port: port,
@@ -329,6 +335,7 @@ defmodule Wyram.Engine.ClientPort do
       loader: ChunkLoader.new(),
       stream_ref: nil,
       bounds: generation.bounds,
+      shape: shape,
       view_radius: view_radius,
       distant: DistantTerrain.new(view_radius, rings),
       player: nil,
@@ -359,12 +366,15 @@ defmodule Wyram.Engine.ClientPort do
   defp stream(%{port: nil} = state, _), do: state
 
   defp stream(state, center) do
-    keys = ChunkStream.keys(center, state.bounds, state.view_radius)
-    wanted = MapSet.new(keys)
+    keys = ChunkStream.keys(center, state.bounds, state.view_radius, state.shape)
 
-    state.sent
-    |> MapSet.difference(wanted)
-    |> Enum.to_list()
+    # Only sent chunks can enter the margin. Keep their revisions and forward edits.
+    {margin, forgotten} =
+      state.sent
+      |> MapSet.difference(MapSet.new(keys))
+      |> Enum.split_with(&ChunkStream.keep?(state.shape, &1, center, state.view_radius))
+
+    forgotten
     |> ChunkStream.forget_packets(state.forget_protocol)
     |> Enum.each(&send_packet(state.port, &1))
 
@@ -374,16 +384,17 @@ defmodule Wyram.Engine.ClientPort do
     load_distant(%{
       state
       | center: center,
-        sent: MapSet.intersection(state.sent, wanted),
-        loader: ChunkLoader.reset(state.loader, keys),
+        sent: MapSet.difference(state.sent, MapSet.new(forgotten)),
+        loader: ChunkLoader.reset(state.loader, keys ++ margin),
         stream_ref: ref
     })
   end
 
   defp distant_view(state) do
     {low, high} = state.bounds
-    layers = Integer.floor_div(high, @chunk_side) - Integer.floor_div(low, @chunk_side) + 1
-    %{near: state.view_radius, rings: length(state.distant.rings), layers: layers}
+    layers = [Integer.floor_div(low, @chunk_side), Integer.floor_div(high, @chunk_side)]
+    rings = length(state.distant.rings)
+    %{near: state.view_radius, shape: state.shape, rings: rings, layers: layers}
   end
 
   # Loaded chunks come first. One task at a time keeps the horizon growing meanwhile.
@@ -408,19 +419,23 @@ defmodule Wyram.Engine.ClientPort do
       type: "chunk",
       key: Tuple.to_list(key),
       revision: revision,
-      data: Base.encode64(data)
+      data: data |> ChunkData.full() |> Base.encode64()
     })
   end
 
   defp send_chunks(_state, []), do: :ok
 
-  defp send_chunks(%{chunk_protocol: 1} = state, chunks),
+  defp send_chunks(%{chunk_protocol: 2} = state, chunks),
     do: send_payload(state.port, ChunkWire.encode(chunks))
 
   defp send_chunks(state, chunks) do
     chunks =
       Enum.map(chunks, fn {key, chunk} ->
-        %{key: Tuple.to_list(key), revision: chunk.revision, data: Base.encode64(chunk.data)}
+        %{
+          key: Tuple.to_list(key),
+          revision: chunk.revision,
+          data: chunk.data |> ChunkData.full() |> Base.encode64()
+        }
       end)
 
     send_packet(state.port, %{type: "chunks", chunks: chunks})

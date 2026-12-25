@@ -11,8 +11,10 @@ Use GitHub-hosted runners for every proof and model check, including
 experiments and deliberate failures. The [CI workflow](../.github/workflows/ci.yml)
 runs the `verification` job on PRs and pushes to `main`. The separate
 [Proofs workflow](../.github/workflows/proofs.yml) checks commits pushed to
-`proofs/**` without requiring a PR. Both use the [same action](../.github/actions/prove/action.yml)
-to run `mise run verify` on Ubuntu. Do not run the task or individual proof
+`proofs/**` without requiring a PR. Both use the [same matrix](../.github/workflows/verification-parts.yml).
+One runner checks Lean, Lynx and TLC. The others split the Kani harnesses.
+Each runs `mise run verify <part>` on Ubuntu. Without a part the script runs
+every check. Do not run the task or individual proof
 tools locally, including in WSL.
 
 The [runner script](verify.sh) downloads checksum-pinned Lean 4.36.0,
@@ -61,6 +63,18 @@ For local coordinates, decoding the slot recovers the original triple.
 Applying that inverse to two equal slots proves the triples equal. This
 argument needs neither enumeration nor a trusted native evaluator.
 
+In [Noise](lean/Noise.lean) the noise of world generation stays within the
+limits that the generator works out for a box. `Noise.limits_hold` covers one
+to five octaves, any random numbers from 0 to 1, any scale and any box. It
+includes every rounding: a sample passes the limits by at most 2^-35. It
+assumes that each floating point operation gives a nearest double, that
+integers and `floor` are exact, and that lattice positions fit in 32 bits.
+These definitions are written in Lean, so they could drift from the Rust code.
+[A small program](noise/main.rs) built from the real `noise.rs` therefore
+prints 2,000 samples and limits, and [NoiseCheck](lean/NoiseCheck.lean) runs
+the Lean definitions on the same input and compares every bit. That is a
+test, not a proof.
+
 Add the theorem to [Audit](lean/Audit.lean). For a separate module compile
 it to the runner's scratch directory before its importers and import it in
 the audit. The kernel must accept every proof with warnings treated as
@@ -72,10 +86,11 @@ for circular hypotheses, hidden assumptions and vacuous implications.
 ### Elixir implementations in Lynx
 
 [The isolated Mix project](lynx/mix.exs) keeps proof tooling out of the
-game. [The translator](lynx/translate.exs) compiles the production World
-module with debug information into a fresh directory. Lynx starts at the
-private `address/1` function and follows its calls into Elixir's Integer
-module. It requires no public wrapper or running world. Lean checks the
+game. [The translator](lynx/translate.exs) compiles the production modules
+with debug information into a fresh directory. Lynx starts at private
+functions such as `address/1` in World and follows their calls into
+Elixir's Integer module. It requires no public wrapper or running world.
+Lean checks the
 generated definitions and [the address proof](lean/Address.lean) together.
 
 For every integer triple, `Address.address` proves the function returns
@@ -84,6 +99,68 @@ the floor quotients and nonnegative remainders in X, Y, Z order.
 a position from any chunk and three offsets in 0 through 15 recovers
 that exact address. For example, X = -1 belongs to chunk -1 at offset 15.
 Truncation towards zero would send it to chunk 0.
+
+[The chunk data proofs](lean/ChunkData.lean) are about the translated
+`Wyram.Engine.ChunkData.full/1`. Full data stays as it is, two bytes fill all
+4,096 places with their block, and anything else raises an error, including
+data that ends within a byte. The translation leaves out how the text of that
+error is built. Such cutoffs are listed in the translator; use them only for
+code that cannot change a result.
+
+[Near](lean/Near.lean) proves which chunks the engine loads and how many rings
+it shows. `Near.InBall` and `Near.Fewest` are the written rules. The engine
+follows them for every integer, and the [harnesses](kani/src/near.rs) check the
+real client files against the same two rules. That both state the same rules
+is a review obligation. `Near.Listed` stands for the loops in
+`ChunkStream.keys/4`, which are not translated. A test compares the finished
+list with the rule for each radius. Functions that Lynx should translate take
+and return plain numbers: a `Range` brings along Elixir's code for printing.
+
+`Near.keepBound` checks the translated `ChunkStream.keep?/4` against the squared
+distance to the new center. `Near.keepAfterMove` proves that moving up to two
+chunks along one axis keeps every chunk of the old ball. `Near.keepCurrent`
+covers the current ball. The engine tests cover which previously sent chunks
+receive edits, which requests are skipped and when chunks are dropped.
+
+[Weather](lean/Weather.lean) is about the translated `clouded/1`, `above/2` and
+`sum/3` of `Wyram.Engine.Weather`, with 64-bit floats and their rounding. There is
+never more rain or lightning than rain clouds, amounts lie between 0 and 1, and a
+small change of what goes in makes a small change of what comes out. Lynx proves
+how products and quotients round, but says nothing about `+` and `-`. The theorems
+that need this name `SumsRound` as a condition: sums round to the nearest float,
+as IEEE 754 demands. A check on 1,600 pairs of floats supports it, but proves nothing.
+All theorems speak of calls that return, and of amounts that are floats. `blend/1`
+calls `sum/3` once for each amount. That step and `at/3` around it are only tested.
+
+[Liquid](lean/Liquid.lean) is about the translated `LiquidFlow.next/4` and
+`still?/2`. `Liquid.stillMeans` says what `still?/2` asks of a block: it is not
+air, and the table of liquids does not know it. `Liquid.stays` proves that the
+rule leaves such a block as it is, for any table and whatever lies around it.
+`Liquid.quiet` proves that the rule makes no block where the table knows neither
+the block above nor a block beside: the cell keeps its block or becomes air.
+The world in that file is written in Lean. `Liquid.waterStays` takes any number
+of steps in any order, each with a neighbourhood read at any time, and
+`Liquid.noSource` one round of the simulation. That `LiquidSimulation.advance`
+and the conditional write of the region act like these steps is a review
+obligation. The rule uses plain recursion and `Map.get/2`, so the translation
+holds no code of `Enum` or `Access`.
+
+[Submerged](lean/Submerged.lean) is about blocks that stand in a liquid. It covers
+the translated `Submerged.put/3`, `LiquidFlow.may_write?/3` and `next/4`.
+`Registry` names what the proofs assume about the table of liquids. Air is no
+liquid. A state at level 0 is of one kind with its source, and only the source says
+which blocks can stand in it. Nothing is assumed about the states that flow, so
+every level and the falling state are covered. `Submerged.tablesExist` shows that
+such a table exists. `submerged_test.exs` checks that the registry builds one.
+
+- Edits: `givesBack` puts a thin block into a source and takes it out again.
+  `twice` takes out what any place holds, two times. `wholePlace` covers places
+  without still liquid. `noSpring` says where still liquid can come from.
+- Flow: `mayWrite` says when the region lets a step write, and `flowTakesNone`
+  that no such step takes or makes a source or a block in one. `givesTheSame`
+  compares two worlds, one with thin blocks taken out of their sources. The rule
+  gives the same in both.
+- Both: `noSpringEver` takes any edits and any steps of the flow in any order.
 
 Extend the translation roots. [The runner](verify.sh) compiles the generated
 modules and every file in [lean](lean/) in the order of their imports. Register
@@ -155,19 +232,20 @@ when a hook holds on: only while its block is there and still the same.
 
 ### Real Rust behavior in Kani
 
-Add proof harnesses under [the verification crate](kani/src/lib.rs). Import
-production code by path dependency. Start with arbitrary inputs. Assert
+Add proof harnesses to the files in [kani](kani/). The verification crate
+there builds the production `wyram_core` itself. A production module includes
+its harnesses with `#[cfg(kani)] #[path = "..."] mod proofs;`, so they reach
+private functions, and no other build sees them. Start with arbitrary inputs. Assert
 the error contract as well as success. Explain each assumption, numeric
 width, loop bound and reachable branch. Check unwinding and arithmetic.
 The packed harness uses the same independent inverse as Lean. Kani checks
 the Rust function directly, while correspondence of the two specifications
 is a review obligation. Keep the verification lockfile aligned with the
-native dependencies used by the harness. [The runner](verify.sh) knows how many
-harnesses there are, so that none disappears unnoticed.
+native dependencies used by the harness.
 
-The client is a program without a library. [The crate](kani/src/lib.rs)
-includes its small modules by path, so the proofs run on the files of the
-game. Only the terrain of the client has a stand-in there. A module that is
+The client is a program without a library. [A second target](kani/src/main.rs)
+of the crate includes its small modules by path, so the proofs run on the files
+of the game. Only the terrain of the client has a stand-in there. A module that is
 included this way may name other modules only if the crate has them too.
 
 Additions of 64-bit floats are hard for a solver when a position can be of
@@ -180,8 +258,342 @@ and one fact about `EPSILON` that Kani checks everywhere. Split a harness by
 cases before you shorten its ranges. A harness that ends for lack of time or
 memory has proved nothing.
 
+#### Connecting blocks
+
+[The shape checks](kani/src/connecting.rs) choose any width from 1 to 7,
+all six answers independently and any sixteenth cube. The two cuts per
+axis form 27 pieces with constant membership within each piece. The neighbor
+check classifies coordinates independently of the lookup order. It uses
+one arbitrary matching handle and any six optional handles. Missing data
+must prevent a result. The shape is recomputed on each immutable snapshot.
+
+[Sweep](lean/Sweep.lean) uses inclusive runs of grid slots. A whole cell
+is one block slot or sixteen sixteenth slots. A connecting box takes a
+subinterval per axis. The model follows the candidate search in `sweep_by`
+and the x, z, y fold in `move_body`. `containingCell` links overlap with an
+inset interval to the enclosing whole cell that the search must visit.
+[The span checks](kani/src/sweep.rs) keep the original integer path and
+also exercise the actual floating-point operations on every pair of
+sixteenth edges in a block, with positions in the outer half of the world.
+The epsilon comparison covers every position through 2^20 on both grids.
+The [packed tests](../native/crates/wyram_core/src/collision_tests.rs)
+exercise the loop at all six faces for every width and mask.
+
+[The ray checks](kani/box_ray.rs) ask whether any time in [0, 1] belongs
+to all three slabs. A moving axis includes entry and excludes exit. On
+a parallel axis the lower coordinate belongs to the box, the upper one to
+the next interval, as in the grid walk. Crossing a corner at one instant
+without entering is a miss for a partial box. The whole-cell walk may
+visit a grazed cell when two crossings tie. [Ray](lean/Ray.lean) keeps
+that distinction. Given a contact in the cell, reporting it after the
+cell crossing skips no earlier interior of another qualifying cell.
+
+Kani checks the first face and time for any non-NaN crossing times,
+including infinities. The full division and position calculation is checked
+for unit axial steps of either sign from sixteenth starts between -1 and 2
+around a centered core. Arbitrary division and rounding of grazing lines
+remain outside that proof. Regression tests include a nonzero crossing
+rounded to zero. [Anchor](lean/Anchor.lean) checks the translated hook
+decision when the cell stays but an arm retracts.
+
+#### Submerged blocks
+
+[The mesher checks](kani/src/submerged.rs) run `filling`, `visible` and `hidden`
+of the client's own `chunk_mesh.rs`. Their catalog holds a liquid, a thin block,
+that block in the liquid and one more block that may be anything. Only the colors
+and the vertex type are stand-ins. A face towards the submerged place, and a face
+of the liquid in it, must be the same as with the source alone. That `layers`
+draws a block and its liquid with these functions, that faces are merged well and
+that chunk borders fit is tested with 40 random mixes in
+[the mesh tests](../native/crates/wyram_client/src/mesh_tests.rs).
+
+#### Coverage and scheduling
+
 What Kani can't hold, such as the queue of outgoing packets, has a test that
 runs every case up to a stated size. The coverage table calls it a test.
+
+The runner uses `cargo kani list` to find every harness. It checks the
+count against proof attributes in tracked Rust files under `verification/kani`
+so a missing module declaration fails the run. Each entry in
+`large` in [verify.sh](verify.sh) gets a machine to itself to fit in memory.
+Update that list when renaming one of those harnesses. The script deals the
+remaining names in sorted order across the other runners, two workers per
+runner. Each part checks its own log for the assigned names, zero failures
+and no missed cover cases. The final `verification` job requires every part
+to pass and checks that each compiled harness ran exactly once.
+
+[The chunk harnesses](kani/chunks.rs) cover data sizes, edits and simple hills.
+They also include the harnesses for distant terrain in `kani/src`.
+[The world harnesses](kani/plain.rs) prove that a plain chunk holds what
+computing each block gives. The decision has parts, so no proof has to
+know about everything at once:
+
+- `every_column_of_a_plain_chunk_counts` shows that all 256 columns are joined,
+  `joined_columns_agree` what one such step keeps, and
+  [Columns](lean/Columns.lean) by induction what follows: all columns have the
+  same filling, and none reaches higher than the next part is told.
+- `a_plain_chunk_holds_one_block_everywhere` takes any such column and any
+  place in it. The block computed there is the block of the chunk.
+- For banded rock, `rock_at_world_height_uses_the_last_declared_bed` compares
+  the binary search with a scan of up to 32 ordered starts. A bed ends just
+  below the next declaration, even if it repeats the material. Without a
+  following declaration the world ceiling is the end.
+  `plain_rock_agrees_with_every_layer` compares the real plain fill with
+  the full lookup for any place in a chunk and up to six ordered starts.
+  This includes chunks crossing the roof of the underworld.
+  `a_plain_fill_cannot_erase_an_interior_bed` exercises a one-block bed
+  between equal ends and a whole bed that fills a chunk.
+- `no_cave_is_missed` and `no_rift_is_missed` cover the two kinds of carvers. If
+  one cannot reach a box, it opens no place in it. `no_carver_is_forgotten`
+  shows that all of up to four carvers are asked.
+
+Noise is replaced by arbitrary numbers there. The only thing assumed about
+them is `Noise.limits_hold`, with the same slack of 2^-35. The decision itself
+allows 1e-9, which is more. `accepted_settings_are_in_range` shows that the
+settings in these proofs leave out no world that the game accepts.
+
+What rooms open in a column and what covers their rock are arbitrary there too: two
+openings anywhere below the top of the ground, covers of any depth, and two blocks of
+trails at any height. So a chunk beside a room, a chasm or a covered wall is plain only if
+nothing changes in it. The large proof takes the answers of `opened` and `covered` from two small ones on the real
+functions, `rock_away_from_openings_and_carvers_is_closed` and
+`rock_away_from_caves_is_never_covered`. All at once ran out of memory.
+The [tree harnesses](kani/trees.rs) check one path before anything else
+can cover it. A vertical span contains all its heights. Two such spans share
+a face when their columns are neighbors and their height intervals overlap.
+Starting with the log, the checks follow every span to the tip.
+
+- A root can take up to five steps. For each prospective landing, the ground,
+  biome, exposure and sea can vary. The top through five below it must be
+  closed, including the block below the deepest possible tip. Once a landing
+  fails there are no more steps. A rise can extend the preceding span and a
+  drop can extend the new one. Even a clipped tip must end below the top.
+- A tree on an island asks about the island of each column instead of the land.
+  `a_root_on_an_island_stays_above_its_underside_and_out_of_its_brooks` runs the real
+  `Plot::landing`. The island must reach five blocks below its top, and the top must
+  lie above the water of that island. A tip ends at most four blocks below the top,
+  so a block of the island stays below every root. Every bed lies below the water,
+  which the island harnesses show, so no root lies in one.
+- For a branch, every hash can give any result. The check chooses any branch
+  of a full-size plan, from height 10 to 64 and radius 4 to 16. The last
+  block and the block above it must be inside that branch's own tuft.
+- In [plain.rs](kani/plain.rs), the queries for a root and for a canopy
+  may answer anything. The real growth rules still have to stay inside
+  the tree's box and keep every other feature out of solid ground. A tree
+  that could reach a rock chunk rules out the shortcut, even if the only
+  change would be one buried tip. The tree may stand on land or on an island. Whatever
+  a root answers, it changes only the ground of its own realm in that column.
+
+These checks rely on the terrain queries to report the actual surface and
+openings. They do not prove that every instance is found, that different
+plans leave each other intact, or that a path survives later structures or
+edits. The [forest tests](../native/crates/wyram_core/tests/worldgen_trees.rs)
+walk connected wood and compare packed chunks with individual blocks.
+
+[Kelp and coral](kani/kelp.rs) have a private tip. Only planting a foot,
+rising or bending can produce a new tip. Each step checks one arbitrary
+word of each 49-word mask, including every bit that must stay as it was.
+The foot occupies the first cell above ground exactly when it has water.
+A rise and a successful bend add a face neighbor. A failed bend leaves the
+tip where it was. A blade can only grow beside the current stem at its
+height. Later stems can cover a blade. They cannot erase a stem.
+
+This gives an induction over any sequence of calls. Review that the two
+callers copy only tips of the same plant and use the same bed throughout.
+The solver need not follow the hash or unroll 64 heights. The winner check
+uses arbitrary draw results for one ordered biome list. Only the first
+successful entry of the same kind and spacing can claim that square.
+The generator passes the same grid origin it adds to the anchor offset.
+The offset is the margin plus a remainder less than spacing minus twice
+the margin. The check includes every offset inside the square.
+The [plain checks](kani/plain.rs) take even impossible masks when reading
+outside a box and reject plain water where any ocean plant box intersects.
+They assume that the generator found the instances.
+
+[Distant water](kani/src/wet.rs) checks the extra word on a distant vertex
+against the signed shift and low half used in `light.wgsl`. The real
+descriptor decides whether there is clear liquid. An opaque liquid,
+solid or air must yield zero even for the open sky sentinel. Check the
+quarter-block scale in both files when either changes. World limits bound
+the packed value to −16384 through 16384 quarters. The error is relative
+to the f32 surface drawn by the mesh. The ordered keys and the rule that
+extends a vertical run distinguish unequal words. The rest of the mesh
+builder and the shader are exercised by tile and graphics tests.
+
+The [cave harnesses](kani/caverns.rs) show the rest on the real `caverns.rs`:
+
+- `what_is_kept_spares_the_lowest_layer_and_the_lid_near_the_sea` lets a part ask for
+  anything. What `kept` leaves of it never touches the lowest layer, never reaches above
+  the ground, and stays eight blocks below ground that is lower than three blocks above
+  the sea. `a_part_opens_only_what_is_kept_and_no_other_shell` shows it for what a part opens
+  beside three sealed heights, and `openings_hold_only_what_parts_open` that a column of
+  three parts gets no other openings. All at once took more than six minutes and too much
+  memory.
+- `a_site_joins_only_cells_of_its_group` runs `Plan::add` with arbitrary cells and
+  choices. Each part starts at the middle of its own cell, and a passage ends at a cell of
+  the same group.
+- Four harnesses bound how far each kind of part reaches. With that,
+  [Groups](lean/Groups.lean) concludes that at least 30 blocks lie between two groups.
+- A chasm is wider. `a_wide_way_down_is_open_to_the_sky` shows that it is open up to the
+  ground wherever it is, `a_chasm_is_shallow_far_from_its_ramp` that its rim is at most
+  a lid deep. `Groups.chasmsStayClear` needs a spacing of at least 175 blocks.
+- `the_search_skips_only_open_places` connects openings with the distant tiles: the search
+  for the ground agrees with the single blocks where rooms, floors and carvers meet.
+
+[Sealed caverns](../docs/world-generation.md#sealed-caverns) have rock on every side:
+
+- Three harnesses show that a height that belongs to a sealed cavern or its shell is open
+  only if that very cavern opens it. `a_column_knows_every_shell` runs the real
+  `Nearby::open`. `a_part_opens_only_what_is_kept_and_no_other_shell` shows that an opening
+  meets no shell but that of its own part. `nothing_but_an_opening_opens_a_shell` lets carvers open anything
+  and shows that they stop at shells. All at once had no result after more than ten minutes.
+- `a_shell_surrounds_every_open_place_of_a_sealed_cavern` shows that the shell reaches four
+  blocks above and below each open place and into the four columns beside it, and that the
+  ground there is not lower. Together, no place beside the cavern is open. It takes from
+  geometry that the distance to the middle changes by at most one from a column to the next.
+- `the_search_skips_only_open_places` includes sealed heights, so distant tiles agree.
+
+[Remains in the underworld](../docs/world-generation.md#halls) rest on rock, and a hall
+opens around most of them. The [hall harnesses](kani/halls.rs) run the real `halls.rs`:
+
+- `a_bed_keeps_and_opens_only_what_its_box_holds` builds a bed with the real `Bed::new`
+  and asks the real `Bed::kept` and `Bed::opening` about any column. Below every part the
+  bed keeps at least four blocks of rock, from below the lowest part up to the floor.
+  Around a buried structure it keeps the rock up to four blocks above the highest part
+  and opens nothing. A hall begins on the floor and ends below the roof. Nothing is kept
+  or opened beside the box of the bed or above it. The structure is 16 blocks wide and
+  not turned. Its heights are arbitrary, up to 2,048 blocks above and below the anchor.
+  The same harness takes any box that holds the column. If the bed keeps or opens
+  anything there and the box does not lie above the box of the bed, `Bed::touches` finds
+  the bed. The box of a bed has no lower end for that: an opening that reaches into the
+  kept rock ends on it, however deep it began.
+- `an_opening_ends_on_the_rock_that_beds_keep` runs `ends_on` with the rock of three
+  beds. What is left of an opening meets none of that rock, keeps its top and only loses
+  places at its lower end. An opening that meets no kept rock stays as it is.
+- `remains_rest_on_ground_that_nothing_opens` runs the real `lay`, `hall`, `ends_on` and
+  `caverns::kept` on a column with one room, one sealed cavern and two beds. What the beds
+  keep and what their halls ask for is arbitrary. Carvers may open anything. No place in
+  the kept rock is open afterwards, the sealed cavern is still noted, and whatever is open
+  lies in the room or in a hall that a bed asked for.
+- `a_hall_opens_nothing_that_must_stay_closed` runs the real `hall` and `caverns::kept`
+  beside three sealed caverns. What a hall opens lies within what its bed asked for, above
+  the lowest layer, not above the ground, below the lid of low ground, below the roof, and
+  outside every sealed cavern and its shell. `a_column_knows_every_shell` shows that the
+  column knows every shell by then. So no hall joins a sealed cavern.
+- `a_chunk_misses_nothing_that_a_bed_changes` runs `lay` on one column twice: with a bed
+  that keeps and opens nothing above some height, and without it, in both orders beside
+  another bed. Above that height the open places, the floors and the kept rock are the
+  same. `rock_far_below_changes_no_opening_above_it` shows the same for one opening and
+  three beds in any order.
+- `the_box_of_a_bed_ends_within_its_reach` takes corners that lie anywhere within a
+  distance of the middle of the anchor's block and rounds them as `Bed::new` does. The
+  box ends within `blocks` of that distance, so `structures::beds` finds the anchor from
+  every box that the bed touches.
+- A hall can be higher than any cave: Wyram's highest have about 340 blocks. It opens
+  nothing in a column where it meets a sealed cavern, so a chunk at one end of it must
+  know a cavern at the other. `a_box_knows_every_shell_that_closes_a_place_in_it` runs the
+  real `Nearby::new` and `Nearby::wants` for any box, cavern and opening. The height of the
+  highest hall comes from the settings, and `a_bed_keeps_and_opens_only_what_its_box_holds`
+  shows that no hall is higher. `no_room_opens_more_than_a_box_expects`,
+  `no_passage_opens_more_than_a_box_expects` and `a_wide_way_down_is_open_to_the_sky` show
+  that no other cave opens more than 96 blocks.
+- `a_column_knows_every_bed` in the [cavern harnesses](kani/caverns.rs) shows that
+  `Nearby::open_all` hands every bed to `lay`, also where no room is near. The harnesses
+  for [plain chunks](kani/plain.rs) take a structure with any bed and three sealed heights.
+
+The solver ran out of memory on `lay` with more beds, rooms and sealed caverns at once,
+and on `Vec::retain_mut`. So `lay` is made of small steps with a plain loop, each step is
+shown alone for more of them, and the whole for the small column.
+
+A hall is no part of a group of rooms. It lies on the floor of a room and opens into it,
+and its walls stand up to 48 blocks from its structure. Nothing keeps it out of the rooms,
+passages or ramps of a second group, so a hall may join two groups. `Groups.rockBetween`
+is about rooms, passages, ramps and chasms only.
+
+Each population of structures [remembers what it found](kani/structures.rs) in 256 cells.
+`a_remembered_cell_equals_a_fresh_search` runs the real `Memory::recall` with any two
+cells and any earlier questions about both. The cells have any slots, the same one or not,
+as the solver ran out of memory with 256 of them. That every cell has one of these, and
+that they begin empty, is `a_new_memory_has_256_slots_and_knows_nothing`. A question about
+the other cell may fall into the search, as one from another thread could. The answer is
+the right one. Afterwards each slot holds nothing or the right answer for the cell that it
+names, so the next question starts from the same place. This gives an induction over any
+number of questions and cells. Review that a search depends on nothing but the cell and the
+generator, which never changes.
+
+[Halls](lean/Halls.lean) has the numbers that the solver behind Kani finds too hard.
+`within` shows that a part lies within the reach of its structure along each axis at any
+size. `walls` shows that the walls of a hall around one end lie within those of a hall
+around all of it. `turned` shows that a corner lies at most 1.415 times as far from the
+anchor after any turn. `halls::reach` uses 1.42, which leaves room for the rounding of the
+floats. `island_holds` is about remains on islands: `Site::find` takes an anchor only if
+it lies a block more than the reach of the structure inside `Isle::inner`, and then
+`Isle::rim` counts every column that a part reaches as part of the island. These theorems
+are about numbers. That the Rust code computes them this way is read, and tested by
+`worldgen_remains.rs`.
+
+[The harnesses for veins](kani/trails.rs) are about the trail that leads there.
+`a_vein_has_no_gaps` follows one real step of a vein: it begins at its place, ends at the
+place of the next step, and all blocks between them touch. By induction the vein is one
+piece. The harness lets a step move by up to four blocks along each axis. A real step moves
+by at most three: one along its line, and by less than 1.3 because it wanders (its bends
+differ by at most 2, change by at most 1.5 / 11 of that in a block, and are at most 4 wide,
+and the width grows by 0.12), before both ends are rounded down.
+`every_vein_meets_the_others_at_the_hub` shows where step 0 lies, and
+`a_trail_leads_into_its_cavern` that a trail is kept only if its cavern opens that place.
+
+[The realm harnesses](kani/realms.rs) compare two worlds at the same place. One
+realm has other biomes in the second world, and one more of them. The real
+`Generator::column` and `base` run in both. A block may differ only where one of
+the worlds has a block of the changed realm. The entrances to rooms of the
+underworld and the shells of sealed caverns are left out, as they change the ground
+on purpose. The choice within a realm, the shape of the land and the caves are
+replaced there. Other proofs run the real ones with a list of biomes that lies
+nowhere in memory, so reading any biome of another realm fails.
+[Air](lean/Air.lean) proves that the shares of all biomes add up to 1, with every
+rounding, for up to 32 biomes in each realm. It is about a copy of the few lines in
+Rust. The solver behind Kani finds such sums of fractions too hard.
+
+The [island harnesses](kani/islands.rs) and the [water harnesses](kani/waterfalls.rs)
+run the real `islands.rs` and `waterfalls.rs`. Hashes, noise, the outline, the
+underside and the banks of a brook are arbitrary numbers there, so the proofs hold
+for whatever these give:
+
+- `a_settled_island_keeps_its_hills_below_the_top_of_its_layer` runs `Islands::settle`
+  with any accepted settings of up to eight layers. The island gets one of these
+  layers, a place, and a meadow that leaves its hills room below the top of the layer.
+- `an_island_keeps_to_its_layer_and_rises_above_its_water` takes any such island and
+  any column. The ground that `Isle::column` gives lies in the layer. Outside the
+  water of the brooks it is higher than their water, and in every bed it is lower. All
+  brooks of an island have the same level.
+- `a_fall_ends_in_mist_within_its_height` runs `Water::new`: water and mist together
+  are no longer than the feature is high.
+- `water_never_stands_above_the_level_of_its_brook` runs `Water::block` for any brook
+  and any fall. It gives water, mist or nothing, and nothing above the level.
+- `a_feature_stays_within_its_reach` takes any block at all for the water. Outside the
+  box of its feature nothing is placed, so a plain chunk may skip a waterfall like
+  any other feature.
+
+A replaced function (`kani::stub`) must allow at least everything that the
+real one does. Say why next to it. Use `kani::cover!` for the cases that a
+proof is about. The runner fails if one of them is never reached. "Failed"
+without a failed check means that the solver ran out of memory. Then avoid
+unknown positions in large data, or split the proof.
+
+The [columns](kani/src/columns.rs) of distant tiles show how to keep such a check
+small. The functions hand their result to a callback, so the harness needs no
+growing list. It follows a single arbitrary height through the call. A loop over
+the height of the world is checked for one arbitrary step, and
+[Runs](lean/Runs.lean) proves by induction what the repeated step gives.
+
+For distant bands, check the layer step with zero to six ordered starts,
+including bare walls and the roof of the underworld. The height returned by
+`surface_column` is checked apart from drawing. The sampled height and biome
+stand in for terrain generation. Drawing can write the output runs but cannot
+change the borrowed column or settings. `thicken_shows_the_surface` checks
+at any height in five runs that smoothing preserves the protected part.
+The Rust tests compare real cells of width 2, 4, 8 and 16 with the same
+locations up close. They also exercise longer columns than the harness.
 
 ### Concurrent behavior in TLA+
 
@@ -216,6 +628,75 @@ pending. This checks one read from zero, before filtering. No fairness, restart,
 payload or receipt semantics are modeled. The separate receipt key has one
 writer, the client port. The frame tests cover that assumption at the protocol
 boundary. An unconditional slot replacement lets writer 1 overwrite writer 3.
+
+In [Handover](tla/Handover.tla), chunks and distant tiles draw one place in turn.
+The engine sends and forgets chunks and the tiles of two rings in any order.
+Packets keep their order and may wait. Mesh and tile workers finish at any
+time. A frame takes its steps in the order of the client: packets, finished
+meshes, finished tiles, letting go of dropped terrain, drawing. The place may
+leave the view and return in any frame. The model promises:
+
+- `NeverTwice`: a chunk and a tile never draw the place together.
+- `NeverLost`: a place that was drawn and is in view is drawn again.
+- `NoGhost`: dropped terrain that is still drawn waits to go.
+
+The bounds are six packets, four mesh generations and two waiting packets.
+Six packets are enough to load a chunk and a tile, drop both, load the chunk
+again and get a coarser tile. The model has one layer, two rings and only
+checks safety. It leaves out the limit of 16,384 chunks that may wait at once.
+Beyond it, the farthest go early.
+
+The model decides with the same rules as [place.rs](../native/crates/wyram_client/src/distant/place.rs).
+The [harnesses for places](kani/src/place.rs) read that very file and check
+the rules for all marks, layers and rings. In
+`native/crates/wyram_client/src/distant/coverage_tests.rs`, one test tries every event in
+all 27 states of a column with two layers and two rings. Another sends random
+packets through the real world, mesh workers and marks.
+
+A tile that loaded chunks hide is not drawn. `is_hidden` and `within` in the same
+file decide this. Two more harnesses check them: a hidden tile has no face in an
+open place, and each column of a tile keeps its own faces. Where the faces of a
+tile lie is only tested, in `mesh_tests.rs`.
+
+The [harnesses for the highest ground](kani/src/top.rs) read
+`native/crates/wyram_client/src/distant/top.rs`. Above the highest ground the
+shaders skip the search for cover. The harnesses show that no height in the
+texture is higher than what the light is told. The shortcuts themselves are in
+`underground.wgsl`, outside the tools. The test
+`the_shortcuts_of_the_search_change_no_picture` draws views with and without
+them on a graphics card and compares every value. It is run by hand.
+
+The [harnesses for the sky](kani/src/sky.rs) read two files of the client,
+`clouds/heights.rs` and `sky/weather.rs`. They cover all heights that a plugin may
+choose for the clouds, and any height of the eye. The nearest layer comes first, up
+and down. Neither rain nor the darkness of its clouds is left above them. To keep the
+solver fast, `overhead` is proven on its own, and a stand-in with just these
+properties takes its place where weather is multiplied by it. What `clouds.wgsl` makes of these
+numbers is outside the tools. The tests in `distant/height_tests.rs` ask the graphics
+card and are run by hand.
+
+The shader that leaves out marked places is outside both tools. The test
+`the_shader_finds_the_same_owner_and_mark_as_the_client` asks the graphics
+card about 262,144 random faces. It needs a card and is run by hand with
+`cargo test --manifest-path native/Cargo.toml -p wyram_client -- --ignored the_shader_finds`.
+
+In [Heights](tla/Heights.tla), two distant tiles share one place in the texture that
+tells how high the ground is. Tiles arrive and are dropped in any order between two
+frames, and a worker turns them into heights. A frame first clears what is no longer
+wanted, then writes any number of finished tiles, then draws. The model promises:
+
+- `LastWanted`: a frame sees the last tile that was written and not dropped since, or nothing.
+- `NothingDropped`: it never sees heights of a tile that is not wanted.
+- `Newest`: an older version of a tile only stays while a newer one is being made.
+- `Present`: a wanted tile is there once it is made, if the engine never wants both at once.
+
+The bound is six packets. Each step of the slots is proven on the real
+[ground.rs](../native/crates/wyram_client/src/distant/ground.rs) by the
+[harnesses for heights](kani/src/heights.rs), from any state. They also check the rule
+for the ground and the rock over its caves for columns of up to six runs. The solver
+does not finish the loop over all 256 places, so it checks one arbitrary step of it.
+The test `heights_come_and_go_with_their_tiles` sends the orders of the model through the
+real worker and graphics card. It is run by hand, like the other tests that need a card.
 
 In [Presses](tla/Presses.tla), a client counts the presses of keys and numbers
 its packets. Packets arrive in any order, more than once or never, while steps,
@@ -277,11 +758,10 @@ A sample can disprove a claim. Passing samples give conformance evidence.
   them is only tested: that the abilities work together over a whole step, and
   that the engine hands the sweep the right chunks and a body that is free. The
   rounding within a swing has no proof either.
-- **Living world.** Specify when a near chunk is ready and when distant
-  coverage may be removed. Model late uploads, edits, unload and reload.
-  Check single coverage at the handover and replay the trace against the
-  renderer. Verify the plain-chunk shortcut against full generation
-  separately. The existing stale mesh model establishes neither claim.
+- **Living world.** `Handover` covers the change between near chunks and
+  distant terrain. A change to what is loaded or drawn must keep it in step.
+  A plain chunk is proven to hold what the full computation gives, see the
+  world harnesses above.
 
 Include this evidence in each feature PR. For a change without a formal
 claim, explain why and name the validation used instead.

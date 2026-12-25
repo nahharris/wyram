@@ -1,9 +1,13 @@
-use wyram_core::BYTE_COUNT;
+use wyram_core::{BYTE_COUNT, SINGLE_BYTE_COUNT};
+
+/// Starts every packet of chunks.
+pub const MAGIC: &[u8; 4] = b"WYC2";
 
 #[derive(Debug)]
 pub struct PackedChunk {
     pub key: [i32; 3],
     pub revision: u64,
+    /// See `wyram_core::ChunkData`.
     pub data: Vec<u8>,
 }
 
@@ -18,7 +22,7 @@ fn take<const N: usize>(bytes: &mut &[u8]) -> Result<[u8; N], &'static str> {
 }
 
 pub fn decode(mut bytes: &[u8]) -> Result<Vec<PackedChunk>, &'static str> {
-    if take::<4>(&mut bytes)? != *b"WYC1" {
+    if take::<4>(&mut bytes)? != *MAGIC {
         return Err("unknown chunk protocol");
     }
     let count = u16::from_be_bytes(take(&mut bytes)?) as usize;
@@ -35,8 +39,8 @@ pub fn decode(mut bytes: &[u8]) -> Result<Vec<PackedChunk>, &'static str> {
         let revision = u64::from_be_bytes(take(&mut bytes)?);
         let size = u16::from_be_bytes(take(&mut bytes)?) as usize;
         let data = match size {
-            0 => vec![0; BYTE_COUNT],
-            BYTE_COUNT => {
+            0 => vec![0; SINGLE_BYTE_COUNT],
+            SINGLE_BYTE_COUNT | BYTE_COUNT => {
                 let data = bytes.get(..size).ok_or("truncated chunk data")?.to_vec();
                 bytes = &bytes[size..];
                 data
@@ -58,10 +62,9 @@ pub fn decode(mut bytes: &[u8]) -> Result<Vec<PackedChunk>, &'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wyram_core::BYTE_COUNT;
 
     fn packet(entries: &[([i32; 3], u64, Vec<u8>)]) -> Vec<u8> {
-        let mut bytes = b"WYC1".to_vec();
+        let mut bytes = MAGIC.to_vec();
         bytes.extend_from_slice(&(entries.len() as u16).to_be_bytes());
         for (key, revision, data) in entries {
             for coordinate in key {
@@ -75,17 +78,20 @@ mod tests {
     }
 
     #[test]
-    fn decodes_packed_and_empty_chunks_at_negative_coordinates_and_high_revisions() {
+    fn decodes_full_single_and_empty_chunks_at_negative_coordinates_and_high_revisions() {
         let bytes = vec![7; BYTE_COUNT];
         let wire = packet(&[
             ([-1, -12, 0], u64::MAX, bytes.clone()),
             ([0, 19, 0], 1, vec![]),
+            ([4, -9, -7], 0, vec![3, 1]),
         ]);
         let decoded = decode(&wire).unwrap();
         assert_eq!(decoded[0].key, [-1, -12, 0]);
         assert_eq!(decoded[0].revision, u64::MAX);
         assert_eq!(decoded[0].data, bytes);
-        assert_eq!(decoded[1].data, vec![0; BYTE_COUNT]);
+        assert_eq!(decoded[1].data, [0, 0]);
+        assert_eq!(decoded[2].key, [4, -9, -7]);
+        assert_eq!(decoded[2].data, [3, 1]);
     }
 
     #[test]
@@ -94,11 +100,15 @@ mod tests {
         for length in [0, 3, 5, 6, 20, valid.len() - 1] {
             assert!(decode(&valid[..length]).is_err());
         }
-        assert!(decode(&packet(&[([0, 0, 0], 0, vec![1; 2])])).is_err());
+        for size in [1, 3, 4, BYTE_COUNT - 1, BYTE_COUNT + 1] {
+            assert!(decode(&packet(&[([0, 0, 0], 0, vec![1; size])])).is_err());
+        }
+        let single = packet(&[([0, 0, 0], 0, vec![1; 2])]);
+        assert!(decode(&single[..single.len() - 1]).is_err());
         assert!(decode(&packet(&vec![([0, 0, 0], 0, vec![]); 17])).is_err());
         let mut trailing = valid;
         trailing.push(0);
         assert!(decode(&trailing).is_err());
-        assert!(decode(b"WYC2\0\0").is_err());
+        assert!(decode(b"WYC1\0\0").is_err());
     }
 }

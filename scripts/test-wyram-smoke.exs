@@ -2,8 +2,15 @@ alias Wyram.Engine.{PluginManager, World}
 
 Code.require_file("test-liquids.exs", __DIR__)
 Code.require_file("test-worldgen.exs", __DIR__)
+Code.require_file("test-kelp.exs", __DIR__)
+Code.require_file("test-open-sea.exs", __DIR__)
+Code.require_file("test-red-desert.exs", __DIR__)
 Code.require_file("test-flight.exs", __DIR__)
+Code.require_file("test-near-chunks.exs", __DIR__)
+Code.require_file("test-heights.exs", __DIR__)
+Code.require_file("test-skies.exs", __DIR__)
 Code.require_file("test-surfaces.exs", __DIR__)
+Code.require_file("test-realms.exs", __DIR__)
 
 package = Path.join(System.fetch_env!("WYRAM_DATA_DIR"), "plugins/wyram.wyrplug")
 {:ok, files} = :zip.extract(String.to_charlist(package), [:memory])
@@ -18,15 +25,30 @@ true =
   manifest["catalog_sha256"] == Base.encode16(:crypto.hash(:sha256, catalog_bytes), case: :lower)
 
 artifact = :erlang.binary_to_term(catalog_bytes, [:safe])
-true = Enum.all?(artifact.catalog.content, &(&1.references == Enum.sort(&1.references)))
+
+true =
+  Enum.all?(
+    artifact.catalog.content,
+    &(&1.references == Enum.sort_by(&1.references, fn ref -> {ref.kind, ref.id} end))
+  )
+
 true = Enum.sort(artifact.plugin.owned_modules) == manifest["modules"]
+
+# The settings of the world are by far the largest thing that the engine holds. They are kept
+# once, however many processes use them.
+for server <- [PluginManager, World] do
+  pid = Process.whereis(server)
+  :erlang.garbage_collect(pid)
+  {:memory, bytes} = Process.info(pid, :memory)
+  if bytes > 25_000_000, do: raise("#{inspect(server)} holds #{div(bytes, 1_000_000)} MB")
+end
 
 blocks = PluginManager.blocks()
 true = PluginManager.plugin_versions() == %{"wyram" => "0.1.0"}
 
 true = is_nil(PluginManager.palette())
 
-true = World.get_block(0, -192, 0) == blocks["wyram:stone"]
+true = World.get_block(0, -1024, 0) == blocks["wyram:dark_rock"]
 
 true = PluginManager.character_definitions() == artifact.catalog.game.characters
 

@@ -8,7 +8,7 @@ const CLIENT: &str = env!("CARGO_BIN_EXE_wyram_client");
 
 /// Text that only diagnostics need. An executable without it can't read the switch, name the
 /// measurement or label the GPU resource.
-const TRACES: [&str; 22] = [
+const TRACES: [&str; 23] = [
     "trace_jump",
     "jump_frame",
     // Switches.
@@ -30,6 +30,7 @@ const TRACES: [&str; 22] = [
     "worker_mesh_ms",
     "blended_sort_cpu_ms",
     "distant_cpu_ms",
+    "waiting_near_columns",
     "outbound_write_max_ms",
     // The timer on the GPU.
     "World GPU timestamps",
@@ -82,7 +83,8 @@ fn launch(folder: &Path) -> Vec<serde_json::Value> {
             .env("WYRAM_CHUNK_PROTOCOL", "0")
             .env("WYRAM_MESH_UPLOAD_LIMIT", "1")
             .env("WYRAM_NEAR_VIEW_RADIUS", "3")
-            .env("WYRAM_DISTANT_RINGS", "0")
+            // A radius of 3 needs 3 rings at least, which are also the usual ones.
+            .env("WYRAM_DISTANT_RINGS", "4")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -150,11 +152,12 @@ fn a_launched_release_ignores_every_development_switch() {
     let packed = find("capabilities").is_some();
     if is_release() {
         assert_eq!(files, Vec::<String>::new());
-        assert_ne!((&view["near"], &view["rings"]), (&3.into(), &0.into()));
+        assert_ne!(view["near"], 3);
+        assert_ne!(view["rings"], 4);
         assert!(packed);
     } else {
         assert_eq!(files, ["frames.adapter.json", "frames.jsonl"]);
-        assert_eq!((&view["near"], &view["rings"]), (&3.into(), &0.into()));
+        assert_eq!((&view["near"], &view["rings"]), (&3.into(), &4.into()));
         assert!(!packed);
     }
 }

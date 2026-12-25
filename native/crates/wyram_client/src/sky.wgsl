@@ -1,30 +1,11 @@
-// The sky, its clouds and what water mirrors of it. Uses `light` from light.wgsl.
-const CLOUDS_AT = 420.0;
-const CLOUD_CELL = 14.0;
+// The sky and what water mirrors of it. Uses `light` from light.wgsl.
 
 // The air in a direction, without anything in it. Far land fades into this.
 fn air(dir: vec3<f32>) -> vec3<f32> {
   let height = max(dir.y, 0.0);
-  let color = mix(light.horizon.rgb, light.zenith.rgb, 1.0 - pow(1.0 - height, 3.5));
+  let color = mix(light.horizon.rgb, light.zenith.rgb, 1.0 - pow(1.0 - saturate(height), 3.5));
   let toward = max(dot(dir, light.body.xyz), 0.0);
   return color + light.sun.rgb * (0.12 * pow(toward, 6.0) + 0.20 * pow(toward, 60.0));
-}
-
-// How thick the clouds are above a place at their height. They are made of squares.
-fn clouds(place: vec2<f32>) -> f32 {
-  let cover = light.heaven.x;
-  let time = light.heaven.z;
-  let at = floor((place + vec2<f32>(5.0, 1.7) * time) / CLOUD_CELL) * CLOUD_CELL;
-  let n = noise2(at / 310.0) * 0.55 + noise2(at / 120.0) * 0.3 + noise2(at / 45.0) * 0.15;
-  let edge = mix(0.80, 0.12, cover);
-  return smoothstep(edge, edge + 0.07, n);
-}
-
-// How much of the sun gets through the clouds to a place in the world.
-fn cloud_shade(world: vec3<f32>) -> f32 {
-  let toward = light.body.xyz;
-  let above = max(CLOUDS_AT - world.y, 0.0) / max(toward.y, 0.12);
-  return 1.0 - 0.7 * clouds(world.xz + toward.xz * above);
 }
 
 // Small squares on the inside of a cube around the world.
@@ -67,11 +48,13 @@ fn bolt_part(aside: f32, ends: vec2<f32>, thick: f32) -> f32 {
   return f32(aside > min(ends.x, ends.y) - thick && aside < max(ends.x, ends.y) + thick);
 }
 
-// The sky as the eye sees it: stars, a square sun or moon, and clouds.
+// The sky as the eye sees it: stars, a square sun or moon, and clouds above the eye. The fog
+// pass draws all others, because they hide the land.
 fn heavens(dir: vec3<f32>) -> vec3<f32> {
   var color = air(dir);
   let body = light.body.xyz;
   let moon = light.body.w;
+  let above = light.eye.y > clouds_begin(RAIN_CLOUDS);
   let stars = light.heaven.y * smoothstep(0.0, 0.25, dir.y);
   if stars > 0.01 { color += starlight(dir) * stars; }
   let side = normalize(cross(vec3<f32>(0.0, 1.0, 0.0), body));
@@ -84,42 +67,30 @@ fn heavens(dir: vec3<f32>) -> vec3<f32> {
     let bright = light.sun.rgb / max(light.sun.r, 0.001) * 6.0;
     color += mix(bright, vec3<f32>(0.9, 0.95, 1.05) * (1.0 - crater), moon) * rise;
   }
-  if dir.y > 0.01 {
-    let place = light.eye.xz + dir.xz / dir.y * (CLOUDS_AT - light.eye.y);
-    let cover = clouds(place) * smoothstep(0.02, 0.16, dir.y);
-    if cover > 0.0 {
-      // Clouds are darker where there is more of them on the way to the sun.
-      let thick = clouds(place + body.xz * 40.0);
-      let toward = pow(max(dot(dir, body), 0.0), 4.0);
-      let heavy = smoothstep(0.6, 1.0, light.heaven.x);
-      let bright = light.horizon.rgb * 0.8 + light.sun.rgb * (0.20 + 0.30 * toward);
-      let dark = mix(light.zenith.rgb, light.horizon.rgb, 0.6) * mix(0.8, 0.5, heavy);
-      color = mix(color, mix(bright, dark, thick * (0.45 + 0.4 * heavy)), cover * 0.93);
-      color += LIGHTNING * light.weather.z * cover;
-    }
-  }
-  if light.weather.z > 0.02 { color += lightning_bolt(dir) * light.weather.z; }
+  let clouds = clouds_on_sky(dir);
+  color = color * (1.0 - clouds.a) + clouds.rgb;
+  if !above && light.weather.z > 0.02 { color += lightning_bolt(dir) * light.weather.z; }
   return color;
 }
 
 // Light from the top of a clear liquid: its own color below a mirror of the sky. The ripples
 // follow the speed of its drawing.
-fn mirrored(world: vec3<f32>, color: vec4<f32>, motion: f32, sun: f32, open: f32) -> vec4<f32> {
+fn mirrored(world: vec3<f32>, color: vec4<f32>, motion: f32, sun: f32, open: f32, dark: vec3<f32>) -> vec4<f32> {
   let away = world - light.eye.xyz;
   let reach = length(away);
   let dir = away / reach;
   let square = floor(world.xz * 4.0) / 4.0;
   let time = light.heaven.z * (0.15 + 0.6 * motion);
-  let rough = (0.22 + 0.25 * light.weather.y) * exp(-reach / 90.0);
+  let rough = (0.22 + 0.25 * rain_at(world.y)) * exp(-reach / 90.0);
   let normal = normalize(vec3<f32>(
     (noise2(square * 0.55 + vec2<f32>(0.35, 0.2) * time) - 0.5) * rough,
     1.0,
     (noise2(square * 1.6 - vec2<f32>(0.4, -0.3) * time) - 0.5) * rough,
   ));
   let bounce = reflect(dir, normal);
-  let mirror = 0.03 + 0.97 * pow(1.0 - max(dot(-dir, normal), 0.0), 5.0);
+  let mirror = 0.03 + 0.97 * pow(1.0 - saturate(dot(-dir, normal)), 5.0);
   let glint = pow(max(dot(bounce, light.body.xyz), 0.0), 220.0) * 6.0;
-  let inside = color.rgb * (light.sun.rgb * sun * 0.35 + light.sky.rgb * open * 0.5 + light.dark.rgb);
+  let inside = color.rgb * (light.sun.rgb * sun * 0.35 + light.sky.rgb * open * 0.5 + dark);
   let shown = mix(inside, air(vec3<f32>(bounce.x, abs(bounce.y), bounce.z)) * open, mirror);
   return vec4<f32>(shown + light.sun.rgb * glint * sun, mix(color.a, 1.0, mirror));
 }

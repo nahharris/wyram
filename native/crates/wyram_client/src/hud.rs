@@ -5,6 +5,7 @@ use winit::keyboard::KeyCode;
 use crate::hotbar::{Hotbar, SLOTS};
 use crate::icon::Icon;
 use crate::pixel;
+use crate::rings;
 use crate::settings::{self, Settings};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -102,6 +103,10 @@ pub struct Hud {
     /// Hour of the day and the name of the chosen weather.
     pub sky: Option<(f32, String)>,
     pub wish: Option<Wish>,
+    /// What the engine has to tell the player, such as why a world did not open.
+    pub notices: Vec<String>,
+    /// Seconds of play since the notices came.
+    noticed: f32,
     /// Whether nothing is drawn over the world while playing.
     hidden: bool,
     fps: Fps,
@@ -111,6 +116,8 @@ pub struct Hud {
 const EDGE: f32 = 6.0;
 /// Inner width of the menus.
 const MENU: f32 = 220.0;
+/// How long notices stay, in seconds of play.
+const NOTICE_SECONDS: f32 = 15.0;
 
 impl Hud {
     pub fn new(settings: Settings) -> Self {
@@ -195,6 +202,7 @@ impl Hud {
         match self.screen {
             Screen::Play => {
                 self.draw_hotbar(ui, screen);
+                self.draw_notices(ui, screen, seconds);
                 if !self.captured {
                     let place = screen.center() + vec2(0.0, 24.0);
                     let text = "Click to play";
@@ -223,6 +231,20 @@ impl Hud {
             Screen::Menu => self.draw_menu(ui),
             Screen::Settings => self.draw_settings(ui),
             Screen::Controls => self.draw_controls(ui),
+        }
+    }
+
+    /// Notices wait for the player, then leave after a while.
+    fn draw_notices(&mut self, ui: &Ui, screen: Rect, seconds: Option<f32>) {
+        if self.captured {
+            self.noticed += seconds.unwrap_or(0.0);
+        }
+        if self.noticed > NOTICE_SECONDS {
+            return;
+        }
+        let mut place = screen.center_top() + vec2(0.0, 2.0 * pixel::LINE);
+        for notice in &self.notices {
+            place.y += pixel::paragraph(ui.painter(), place, notice, 1.5 * MENU, pixel::ACCENT);
         }
     }
 
@@ -393,10 +415,14 @@ impl Hud {
             let near = pixel::slider(ui, &label, s.near as f32, low as f32..=high as f32, 1.0);
             s.near = near as i32;
 
-            let label = format!("Far terrain rings: {}", s.rings);
-            let (low, high) = settings::RINGS.into_inner();
-            let rings = pixel::slider(ui, &label, s.rings.into(), low.into()..=high.into(), 1.0);
-            s.rings = rings as u8;
+            let shown = s.shown_rings();
+            let label = format!("Far terrain rings: {shown}");
+            let range = rings::least_rings(s.near).into()..=rings::MOST_RINGS.into();
+            let rings = pixel::slider(ui, &label, shown.into(), range, 1.0) as u8;
+            // A small near radius may show more rings than wanted. Only the player changes that.
+            if rings != shown {
+                s.rings = rings;
+            }
 
             let reach = format!("You see up to {} blocks far.", s.reach());
             pixel::note(ui, &reach, pixel::QUIET);

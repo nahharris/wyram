@@ -16,7 +16,7 @@ fn inside(matrix: Mat4, place: Vec3) -> bool {
 }
 
 #[test]
-fn every_map_covers_the_ground_around_and_mostly_ahead_of_the_eye() {
+fn the_sun_maps_favor_the_view_ahead_and_the_overhead_map_covers_both_sides() {
     let maps = maps(EYE, ahead(), toward());
     for (i, half) in SUN_BOXES.into_iter().enumerate() {
         assert!(inside(maps[i], EYE), "eye in map {i}");
@@ -24,8 +24,8 @@ fn every_map_covers_the_ground_around_and_mostly_ahead_of_the_eye() {
         assert!(!inside(maps[i], EYE - ahead() * half * 1.5), "behind {i}");
     }
     let level = Vec3::new(ahead().x, 0.0, ahead().z).normalize();
-    assert!(inside(maps[OVERHEAD], EYE + level * OVERHEAD_BOX * 1.2));
-    assert!(inside(maps[OVERHEAD], EYE - level * OVERHEAD_BOX * 0.3));
+    assert!(inside(maps[OVERHEAD], EYE + level * OVERHEAD_BOX));
+    assert!(inside(maps[OVERHEAD], EYE - level * OVERHEAD_BOX));
 }
 
 /// Otherwise the edges of shadows would crawl while the camera moves.
@@ -173,6 +173,25 @@ fn a_roof_throws_a_shadow_and_water_colors_the_light() {
         })
     };
     let [floor, roof, lake] = [buffer(&floor), buffer(&roof), buffer(&lake)];
+    // Same height and water level, but only the island has dry land underneath.
+    let sea = buffer(&slab(2, [5.0, -30.0], [32.0, -10.0], 24.0));
+    let branch = slab(1, [9.0, -24.0], [14.0, -16.0], 18.0);
+    let branch = buffer(&branch.map(|v| Vertex {
+        paint: v.paint.submerged(),
+        ..v
+    }));
+    let island = buffer(&slab(1, [21.0, -24.0], [26.0, -16.0], 18.0));
+    // A rock that hangs in the sea is as high as the island and as solid. Only the bed
+    // below it tells the two apart: it lies against water.
+    let rock = buffer(&slab(1, [-22.0, -30.0], [-17.0, -24.0], 18.0));
+    // Where a rock rises out of the water, the surface has a hole.
+    let sound = buffer(&slab(2, [-30.0, -32.0], [-14.0, -22.0], 24.0));
+    let beyond = buffer(&slab(2, [-11.0, -32.0], [-4.0, -22.0], 24.0));
+    let bed = slab(1, [-30.0, -32.0], [-4.0, -22.0], 0.0);
+    let bed = buffer(&bed.map(|v| Vertex {
+        paint: v.paint.wet(),
+        ..v
+    }));
 
     let water = RenderDescriptor {
         liquid: 2,
@@ -186,7 +205,8 @@ fn a_roof_throws_a_shadow_and_water_colors_the_light() {
         1,
     );
     let painter = Painter::new(&device, &queue, &palette);
-    let mut light = Light::new(&device, &crate::distant::layout(&device), &painter.layout);
+    let shared = crate::distant::Shared::new(&device);
+    let mut light = Light::new(&device, &queue, &shared, &painter.layout);
     let mood = crate::sky::mood(10.0, Default::default());
     let view = View {
         eye: Vec3::new(0.0, 5.0, 0.0),
@@ -274,8 +294,10 @@ fn a_roof_throws_a_shadow_and_water_colors_the_light() {
         crate::Recorder::new(&mut encoder),
         &painter.group,
         |pass, reach| {
-            let slabs = [&floor, &roof, &lake];
-            let shown = if reach.clear { 2..3 } else { 0..2 };
+            let slabs = [
+                &floor, &roof, &branch, &island, &rock, &lake, &sea, &sound, &beyond,
+            ];
+            let shown = if reach.clear { 5..9 } else { 0..5 };
             for slab in &slabs[shown] {
                 pass.set_vertex_buffer(0, slab.slice(..));
                 pass.draw(0..6, 0..1);
@@ -298,8 +320,10 @@ fn a_roof_throws_a_shadow_and_water_colors_the_light() {
         pass.set_bind_group(0, &camera_group, &[]);
         pass.set_bind_group(1, &painter.group, &[]);
         pass.set_bind_group(2, &light.group, &[]);
-        pass.set_vertex_buffer(0, floor.slice(..));
-        pass.draw(0..6, 0..1);
+        for slab in [&floor, &bed] {
+            pass.set_vertex_buffer(0, slab.slice(..));
+            pass.draw(0..6, 0..1);
+        }
     }
     encoder.copy_texture_to_buffer(
         image.as_image_copy(),
@@ -337,6 +361,19 @@ fn a_roof_throws_a_shadow_and_water_colors_the_light() {
     let deep = red(-25.5, 0.5);
     assert!((deep - mood.dark.x).abs() < 0.005, "deep: {deep}");
 
+    let wet = red(11.5, -20.5);
+    let dry = red(23.5, -20.5);
+    assert!(
+        dry > 0.01 && wet < dry * 0.1,
+        "below a branch {wet}, below an island {dry}"
+    );
+    let [open, hidden, pierced] = [red(-8.5, -27.5), red(-19.5, -27.5), red(-12.5, -27.5)];
+    assert!(
+        open < dry * 0.1 && hidden <= open && pierced < dry * 0.1,
+        "a bed in open water {open}, below a rock in the water {hidden}, \
+         and below one that rises out of it {pierced}"
+    );
+
     // The light of the sun falls at a slant, so it crosses more water.
     let depth = 3.8;
     let slant = depth / mood.toward.y;
@@ -350,4 +387,98 @@ fn a_roof_throws_a_shadow_and_water_colors_the_light() {
         let found = color(25.5, 25.5)[i];
         assert!((found / expected - 1.0).abs() < 0.03, "{found} {expected}");
     }
+}
+
+#[test]
+fn loaded_seabeds_fit_the_water_map_even_when_looking_down() {
+    // Eleven loaded chunks and two retained ones, with the eye at the
+    // opposite edge of its own chunk.
+    for ahead in [Vec3::NEG_Y, Vec3::X] {
+        let map = maps(EYE, ahead, toward())[OVERHEAD];
+        for side in [Vec3::X, Vec3::Z, Vec3::NEG_X, Vec3::NEG_Z] {
+            assert!(inside(map, EYE + side * 224.0 - Vec3::Y * 20.0));
+        }
+    }
+}
+
+/// Rounding can leave a direction a little longer than 1. A power of the negative number that
+/// remains is not a number, and such a pixel spreads into the glare around it.
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn the_air_and_its_mirror_have_a_color_straight_up_and_down() {
+    let probe = "
+        @group(0) @binding(9) var<storage, read_write> wrong: array<atomic<u32>, 2>;
+        fn is_number(color: vec3<f32>) -> bool {
+          return all((bitcast<vec3<u32>>(color) & vec3<u32>(0x7fffffffu)) < vec3<u32>(0x7f800000u));
+        }
+        @compute @workgroup_size(64) fn probe(@builtin(global_invocation_id) id: vec3<u32>) {
+          let up = normalize(vec3<f32>(
+            f32(id.x % 257u) * 0.00002, 0.3 + f32(id.y) * 0.00137, f32(id.x / 257u) * 0.00003));
+          if !is_number(air(up)) { atomicAdd(&wrong[0], 1u); }
+          let place = light.eye.xyz - up * (1.0 + f32(id.y) * 0.1);
+          let shown = mirrored(place, vec4<f32>(0.2, 0.4, 0.5, 0.6), 0.0, 1.0, 1.0, vec3<f32>(0.0));
+          if !is_number(shown.rgb) { atomicAdd(&wrong[1], 1u); }
+        }";
+    let source = [include_str!("paint.wgsl"), SOURCE, probe].concat();
+    let instance = wgpu::Instance::default();
+    let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: None,
+        source: wgpu::ShaderSource::Wgsl(source.into()),
+    });
+    let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        label: None,
+        layout: None,
+        module: &module,
+        entry_point: None,
+        compilation_options: Default::default(),
+        cache: None,
+    });
+    let buffer = |size, usage| {
+        device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size,
+            usage,
+            mapped_at_creation: false,
+        })
+    };
+    let wrong = buffer(
+        8,
+        wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+    );
+    let read = buffer(
+        8,
+        wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+    );
+    // No light at all is enough, because nothing times a wrong number is still wrong.
+    let light = buffer(4096, wgpu::BufferUsages::UNIFORM);
+    let mut encoder = device.create_command_encoder(&Default::default());
+    let mut pass = encoder.begin_compute_pass(&Default::default());
+    pass.set_pipeline(&pipeline);
+    for (index, binding, buffer) in [(0, 9, &wrong), (2, 0, &light)] {
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &pipeline.get_bind_group_layout(index),
+            entries: &[wgpu::BindGroupEntry {
+                binding,
+                resource: buffer.as_entire_binding(),
+            }],
+        });
+        pass.set_bind_group(index, &group, &[]);
+    }
+    let empty = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: None,
+        layout: &pipeline.get_bind_group_layout(1),
+        entries: &[],
+    });
+    pass.set_bind_group(1, &empty, &[]);
+    pass.dispatch_workgroups(256, 1024, 1);
+    drop(pass);
+    encoder.copy_buffer_to_buffer(&wrong, 0, &read, 0, 8);
+    queue.submit([encoder.finish()]);
+    read.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+    let _ = device.poll(wgpu::PollType::wait_indefinitely());
+    let found = read.slice(..).get_mapped_range().unwrap().to_vec();
+    assert_eq!(bytemuck::cast_slice::<u8, u32>(&found), [0, 0]);
 }

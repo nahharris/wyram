@@ -280,3 +280,105 @@ fn a_ray_says_when_terrain_on_its_way_is_missing() {
     assert!(end.unavailable && end.hit.is_none());
     assert_eq!(end.position[0], 1_000_000.0);
 }
+
+#[test]
+fn connecting_rays_obey_the_cell_walk_at_both_faces() {
+    use crate::collision::{Side, intersect};
+    use crate::span::Span;
+    let unit = [Span::from(0); 3];
+    let mut rail = unit;
+    rail[1] = Span {
+        low: 0.3125,
+        high: 0.6875,
+    };
+    for (from, by, face) in [
+        ([0., 0.5, 0.5], [1., 0., 0.], Some(Side::West)),
+        ([1., 0.5, 0.5], [-1., 0., 0.], Some(Side::East)),
+        ([-1., 0.5, 0.5], [1., 0., 0.], Some(Side::West)),
+        ([2., 0.5, 0.5], [-1., 0., 0.], Some(Side::East)),
+        ([f64::from_bits(1), 0.5, 0.5], [-8., 0., 0.], None),
+        ([f64::from_bits(1), 0.5, 0.5], [8., 0., 0.], None),
+    ] {
+        let walked = ray(from, by, |p| Some(u16::from(p == [0; 3])));
+        assert_eq!(walked.hit.unwrap().side, face);
+        assert_eq!(
+            intersect(from, by, rail),
+            Some((walked.position, face)),
+            "{from:?} {by:?}"
+        );
+    }
+    // A stationary coordinate owns the low side, never the high one.
+    for y in [0.3125, 0.5, 0.6875] {
+        for step in [0., -0.] {
+            assert_eq!(
+                intersect([0.5, y, 0.5], [0., step, 0.], rail).is_some(),
+                y < 0.6875
+            );
+            assert_eq!(
+                intersect([-1., y, 0.5], [1., step, 0.], rail).is_some(),
+                y < 0.6875
+            );
+        }
+    }
+    assert!(intersect([0., 0.5, 0.5], [-1., 0., 0.], rail).is_none());
+    assert!(intersect([1., 0.5, 0.5], [1., 0., 0.], rail).is_none());
+    // Touching at one instant without entering the box is a miss.
+    assert!(intersect([-1., 0.1875, 0.5], [2., 1., 0.], rail).is_none());
+}
+
+#[test]
+fn connecting_sweeps_stop_at_each_live_face_in_x_z_y_order() {
+    use crate::shape::Shapes;
+
+    for width in 1..=7 {
+        let shapes = Shapes::new(vec![(1, width, vec![2])]).unwrap();
+        for mask in 0..64 {
+            let mut data = vec![0; BYTE_COUNT];
+            let mut put = |x, y, z, id| data[2 * index(x, y, z).unwrap()] = id;
+            put(4, 4, 4, 1);
+            let neighbors = [
+                (5, 4, 4),
+                (3, 4, 4),
+                (4, 5, 4),
+                (4, 3, 4),
+                (4, 4, 5),
+                (4, 4, 3),
+            ];
+            for (i, (x, y, z)) in neighbors.into_iter().enumerate() {
+                if mask & (1 << i) != 0 {
+                    put(x, y, z, 2);
+                }
+            }
+            let world = PackedWorld::new([([0; 3], data.as_slice())].into_iter())
+                .unwrap()
+                .with_shapes(&shapes)
+                .with_noncolliding(&[2]);
+            for face in 0..6 {
+                let axis = face / 2;
+                let sign = if face % 2 == 0 { 1. } else { -1. };
+                let half = if mask & (1 << face) != 0 {
+                    0.5
+                } else {
+                    f64::from(width) / 16.
+                };
+                // Earlier axes have to arrive first for this one to be stopped.
+                let mut at = [4.5, 4.375, 4.5];
+                let mut by = [0.; 3];
+                for i in [0, 2, 1] {
+                    at[i] += sign * 2.;
+                    by[i] = -sign * 2.;
+                    if i == axis {
+                        break;
+                    }
+                }
+                by[axis] *= 2.;
+                let hit = world.sweep(at, by, 0.125, 0.25).unwrap();
+                let mut stop = [4.5, 4.375, 4.5];
+                stop[axis] += sign * (half + 0.125);
+                assert!(!hit.unavailable);
+                assert_eq!(hit.position, stop, "width {width} mask {mask} face {face}");
+                assert_eq!(hit.touched[axis].unwrap().block, 1);
+            }
+        }
+    }
+}

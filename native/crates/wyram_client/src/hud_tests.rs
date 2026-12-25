@@ -147,6 +147,28 @@ fn f1_hides_everything_over_the_world_until_it_is_pressed_again() {
 }
 
 #[test]
+fn a_notice_stays_until_the_player_had_time_to_read_it() {
+    let notice = "World \"old\" cannot be opened: it is 512 blocks tall. You play in \"new\".";
+    let mut player = Player::new(Settings::default());
+    player.hud.notices = vec![notice.to_owned()];
+    // It waits for a player who has not begun yet.
+    for _ in 0..300 {
+        player.frame(vec![]);
+    }
+    let place = player.find(notice);
+    assert!((place.x - player.size.x / 2.0).abs() <= 1.0, "{place}");
+    player.hud.captured = true;
+    for _ in 0..100 {
+        player.frame(vec![]);
+    }
+    player.find(notice);
+    for _ in 0..100 {
+        player.frame(vec![]);
+    }
+    assert!(!player.texts().iter().any(|text| text == notice));
+}
+
+#[test]
 fn menus_and_the_inventory_show_while_the_interface_is_hidden() {
     let mut player = Player::new(Settings::default());
     player.hud.press(KeyCode::F1);
@@ -342,7 +364,7 @@ fn the_controls_fit_the_smallest_window() {
 fn sliders_change_the_view_distance() {
     let mut player = Player::new(Settings::default());
     player.hud.screen = Screen::Settings;
-    let middle = player.find("Far terrain rings: 1");
+    let middle = player.find("Far terrain rings: 3");
     player.drag(middle, middle + vec2(MENU / 2.0, 0.0));
     assert_eq!(player.hud.settings.rings, 4);
     assert_eq!(player.hud.settings.near, 11);
@@ -355,13 +377,30 @@ fn sliders_change_the_view_distance() {
         modifiers: Default::default(),
     };
     player.click(middle, PointerButton::Primary);
-    assert_eq!(player.hud.settings.rings, 2);
+    assert_eq!(player.hud.settings.rings, 3);
     for key in [key(egui::Key::Tab), key(egui::Key::Tab)] {
         player.frame(vec![key]);
         player.frame(vec![]);
     }
     player.frame(vec![key(egui::Key::ArrowRight)]);
-    assert_eq!(player.hud.settings.rings, 3);
+    assert_eq!(player.hud.settings.rings, 4);
+}
+
+#[test]
+fn a_small_near_radius_brings_the_rings_it_needs() {
+    let mut player = Player::new(Settings::default());
+    player.hud.screen = Screen::Settings;
+    let near = player.find("Full detail: 176 blocks");
+    let edge = vec2(MENU / 2.0, 0.0);
+    player.drag(near, near - edge);
+    assert_eq!(player.hud.settings.near, 2);
+    // Only four rings are left to choose.
+    let rings = player.find("Far terrain rings: 4");
+    player.drag(rings, rings - edge);
+    player.find("Far terrain rings: 4");
+    player.find("You see up to 512 blocks far.");
+    player.drag(near, near + edge);
+    player.find("Far terrain rings: 3");
 }
 
 #[test]
@@ -413,7 +452,7 @@ fn camera_effects_can_be_turned_off() {
 #[test]
 fn settings_can_be_reset_without_losing_the_hotbar() {
     let mut player = Player::new(Settings {
-        near: 4,
+        near: 6,
         rings: 2,
         hotbar: vec![None, Some("game:glass".into())],
         ..Settings::default()
@@ -421,14 +460,14 @@ fn settings_can_be_reset_without_losing_the_hotbar() {
     player.hud.screen = Screen::Settings;
     let texts = player.texts();
     assert!(
-        texts.contains(&"You see up to 256 blocks far.".into()),
+        texts.contains(&"You see up to 384 blocks far.".into()),
         "{texts:?}"
     );
     let reset = player.find("Reset to defaults");
     player.click(reset, PointerButton::Primary);
     assert_eq!(
         (player.hud.settings.near, player.hud.settings.rings),
-        (11, 1)
+        (11, 3)
     );
     assert_eq!(player.hud.settings.hotbar[1].as_deref(), Some("game:glass"));
 }

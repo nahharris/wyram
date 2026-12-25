@@ -15,3 +15,7 @@ serde_json = "1.0"
 [profile.perf]
 inherits = "release"
 debug = 1
+
+# The tests of the generator visit millions of blocks. Overflow checks stay on.
+[profile.test.package.wyram_core]
+opt-level = 2

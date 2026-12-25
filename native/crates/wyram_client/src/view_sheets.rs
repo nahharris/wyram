@@ -246,7 +246,7 @@ impl Player {
         seen: usize,
         interface: overlay::Frame,
     ) -> Vec<[u8; 3]> {
-        let mood = self.game.sky.mood();
+        let mood = self.game.sky.mood(view.position.y);
         let fov = self.game.hud.settings.field_of_view;
         let graphics = self.game.graphics.as_mut().unwrap();
         graphics.render(view, fov, feel, mood, (characters, seen), interface);

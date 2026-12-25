@@ -1,10 +1,10 @@
 //! Shows changes made by players in distant terrain. Saved chunks are compared with
 //! what the generator made, so untouched ground keeps its usual shape around them.
-use super::Generator;
-use crate::{BYTE_COUNT, CHUNK_SIDE};
+use super::{Generator, runs::Runs};
+use crate::{CHUNK_SIDE, ChunkData, ChunkError};
 use std::collections::HashMap;
 
-/// A chunk that differs from the generated one: its key and packed blocks.
+/// A chunk that differs from the generated one: its key and data.
 pub type Edit<'a> = ([i32; 3], &'a [u8]);
 
 struct Change {
@@ -33,15 +33,18 @@ impl Changes {
                 start <= last[i] && start + side / cell > first[i]
             })
         };
-        let edits: Vec<_> = edits.iter().filter(|(key, _)| near(key)).collect();
-        if edits.iter().any(|(_, data)| data.len() != BYTE_COUNT) {
-            return Err("invalid edited chunk");
-        }
+        let edits: Vec<_> = edits
+            .iter()
+            .filter(|(key, _)| near(key))
+            .map(|(key, data)| Ok((*key, ChunkData::parse(data)?)))
+            .collect::<Result<_, ChunkError>>()
+            .map_err(|_| "invalid edited chunk")?;
         let mut changes = Self::default();
         for batch in edits.chunks(32) {
             let keys: Vec<_> = batch.iter().map(|(key, _)| *key).collect();
             for ((key, data), generated) in batch.iter().zip(g.chunks(&keys)?) {
-                changes.compare(cell, *key, data, &generated);
+                let generated = ChunkData::parse(&generated).map_err(|_| "invalid chunk")?;
+                changes.compare(cell, *key, &data.to_vec(), &generated.to_vec());
             }
         }
         Ok(changes)
@@ -73,17 +76,16 @@ impl Changes {
         }
     }
 
-    /// Changes one column of blocks that starts at height `low`.
-    pub fn apply(&self, place: [i32; 2], low: i32, ids: &mut [u16]) {
+    /// Changes the blocks of one cell.
+    pub fn apply(&self, place: [i32; 2], blocks: &mut Runs) {
         for change in self.0.get(&place).into_iter().flatten() {
-            let id = usize::try_from(change.y - low)
-                .ok()
-                .and_then(|y| ids.get_mut(y));
-            if let Some(id) = id
-                && (change.fills || *id > 0)
-            {
-                *id = change.id;
-            }
+            blocks.change(change.y, change.y, |_, id| {
+                if change.fills || id > 0 {
+                    change.id
+                } else {
+                    id
+                }
+            });
         }
     }
 }

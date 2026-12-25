@@ -1,4 +1,4 @@
-use glam::{Mat4, Vec4};
+use glam::{Mat4, Vec3, Vec4};
 
 pub struct Frustum([Vec4; 6]);
 
@@ -33,10 +33,41 @@ impl Frustum {
     }
 }
 
+/// The square of the distance from a point to a box.
+pub fn distance_squared(point: Vec3, low: [f32; 3], high: [f32; 3]) -> f32 {
+    point.distance_squared(point.clamp(low.into(), high.into()))
+}
+
+/// Sorts things by their distance, nearest first. Land is drawn in this order, so that the
+/// graphics card can leave out what lies behind land that it has already drawn.
+pub fn nearest_first<T>(mut things: Vec<(f32, T)>) -> Vec<T> {
+    things.sort_by(|a, b| a.0.total_cmp(&b.0));
+    things.into_iter().map(|(_, thing)| thing).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use glam::{Mat4, Vec3};
+
+    #[test]
+    fn boxes_are_sorted_by_their_nearest_point() {
+        let eye = Vec3::new(1.0, 2.0, 3.0);
+        let distance = |low: [f32; 3], high: [f32; 3]| distance_squared(eye, low, high);
+        assert_eq!(distance([0.0; 3], [16.0; 3]), 0.0);
+        assert_eq!(distance([4.0, 0.0, 0.0], [9.0, 16.0, 16.0]), 9.0);
+        assert_eq!(
+            distance([-9.0, -9.0, -9.0], [0.0, 0.0, 1.0]),
+            1.0 + 4.0 + 4.0
+        );
+        let boxes = [
+            [4.0, 0.0, 0.0],
+            [0.0; 3],
+            [40.0, 0.0, 0.0],
+            [-9.0, 0.0, 0.0],
+        ];
+        let things = boxes.map(|low| (distance(low, low.map(|v| v + 8.0)), low[0]));
+        assert_eq!(nearest_first(things.to_vec()), [0.0, -9.0, 4.0, 40.0]);
+    }
 
     fn view(eye: Vec3) -> Mat4 {
         Mat4::perspective_rh(70f32.to_radians(), 16.0 / 9.0, 0.05, 512.0)

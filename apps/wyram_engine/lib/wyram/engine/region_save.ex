@@ -6,7 +6,9 @@ defmodule Wyram.Engine.RegionSave do
   liquid cell that still had work. Otherwise saved liquids need a fresh check.
   """
 
-  @chunk_bytes 8192
+  import Wyram.Engine.ChunkData, only: [is_full: 1]
+  alias Wyram.Engine.ChunkData
+
   @type key :: {integer(), integer(), integer()}
   @type t :: %{
           chunks: %{key() => %{data: binary(), revision: pos_integer()}},
@@ -27,7 +29,12 @@ defmodule Wyram.Engine.RegionSave do
   end
 
   @spec write(Path.t(), t()) :: :ok | {:error, atom()}
-  def write(path, %{chunks: _, pending: _, clean: _} = save) do
+  def write(path, %{chunks: chunks, pending: _, clean: _} = save) do
+    # Every version of the game reads full data.
+    chunks =
+      Map.new(chunks, fn {key, chunk} -> {key, update_in(chunk.data, &ChunkData.full/1)} end)
+
+    save = %{save | chunks: chunks}
     write_atomic(path, :erlang.term_to_binary({:wyram_region, 1, save}, compressed: 1))
   end
 
@@ -54,7 +61,7 @@ defmodule Wyram.Engine.RegionSave do
   end
 
   defp chunk?({key, %{data: data, revision: revision}}),
-    do: position?(key) and byte_size(data) == @chunk_bytes and is_integer(revision)
+    do: position?(key) and is_full(data) and is_integer(revision)
 
   defp chunk?(_), do: false
 

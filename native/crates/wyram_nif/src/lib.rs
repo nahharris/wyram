@@ -3,13 +3,14 @@ mod process_watch;
 mod timer_resolution;
 mod worldgen;
 
-use rustler::{Atom, Binary, Env, NifUntaggedEnum, OwnedBinary};
+use rustler::{Atom, Binary, Env, NewBinary, NifUntaggedEnum};
 use wyram_core::Side;
 
 fn binary_from_bytes<'a>(env: Env<'a>, bytes: &[u8]) -> Binary<'a> {
-    let mut result = OwnedBinary::new(bytes.len()).expect("failed to allocate chunk binary");
+    // Single blocks are small enough to live on the heap of the process.
+    let mut result = NewBinary::new(env, bytes.len());
     result.as_mut_slice().copy_from_slice(bytes);
-    result.release(env)
+    result.into()
 }
 
 #[rustler::nif(schedule = "DirtyCpu")]
@@ -127,18 +128,13 @@ fn liquid_positions(
     data: Binary<'_>,
     ids: Vec<u16>,
 ) -> Result<Vec<(usize, usize, usize)>, &'static str> {
-    if data.len() != wyram_core::BYTE_COUNT {
-        return Err("invalid chunk");
-    }
+    let data = wyram_core::ChunkData::parse(data.as_slice()).map_err(|_| "invalid chunk")?;
     let ids: std::collections::HashSet<_> = ids.into_iter().collect();
     Ok(data
-        .as_slice()
-        .as_chunks::<2>()
-        .0
-        .iter()
+        .blocks()
         .enumerate()
-        .filter_map(|(i, bytes)| {
-            ids.contains(&u16::from_le_bytes([bytes[0], bytes[1]]))
+        .filter_map(|(i, id)| {
+            ids.contains(&id)
                 .then_some((i % 16, i / 256, (i / 16) % 16))
         })
         .collect())
@@ -149,6 +145,7 @@ fn sweep_packed(
     chunks: Vec<((i32, i32, i32), Binary<'_>)>,
     queries: Vec<Query>,
     noncolliding: Vec<u16>,
+    connecting: Vec<(u16, u8, Vec<u16>)>,
 ) -> Result<Vec<QueryResult>, &'static str> {
     if queries.len() > 256 {
         return Err("oversized character batch");
@@ -159,6 +156,8 @@ fn sweep_packed(
             .map(|(key, bytes)| ([key.0, key.1, key.2], bytes.as_slice())),
     )?
     .with_noncolliding(&noncolliding);
+    let shapes = wyram_core::shape::Shapes::new(connecting)?;
+    let world = world.with_shapes(&shapes);
     queries
         .into_iter()
         .map(|query| match query {
