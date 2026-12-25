@@ -15,6 +15,9 @@ defmodule Wyram.StoneTrunks.Pieces do
 
   # At the smallest site a ring is still one block wide.
   @ring 1.8
+  # The farthest terrain draws every part at least 11.4 blocks in radius, and a
+  # cut no wider than it is. That is 19 here at the smallest site.
+  @widest 19
   @full 2 * :math.pi()
 
   @doc "The layers of a trunk from the bark inward, as `{block, radius}`."
@@ -54,9 +57,10 @@ defmodule Wyram.StoneTrunks.Pieces do
     count = fn name, most -> Keyword.get(options, name, trunc(draw(seed, name) * (most + 1))) end
 
     # The trunk ends at its highest break, and that cut reaches around its
-    # rounded end. Otherwise a dome would stay above the break.
+    # rounded end, also where distant terrain draws a thin trunk wider.
+    # Otherwise a dome would stay above the break.
     cuts =
-      [flat(top, {0, 1, 0}, crown + 2)] ++
+      [flat(top, {0, 1, 0}, max(crown + 2, @widest))] ++
         scoops(top, crown, height, seed, Keyword.get(options, :scoops, 1 + count.(:scoop, 1))) ++
         splits(at, top, radius, crown, seed, count.(:splits, 2)) ++
         scars(at, radius, height, seed, count.(:scars, 2)) ++
