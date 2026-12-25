@@ -211,6 +211,37 @@ fn querying_regions_separately_never_places_a_second_skeleton_in_the_same_cell()
     assert_eq!(split, whole);
 }
 
+/// A generator remembers what it found. Whoever comes back after a long journey finds the
+/// same structures as somebody who never left.
+#[test]
+fn a_long_journey_changes_no_structure() {
+    let world = settings(Structure {
+        search: true,
+        spacing: 128,
+        ..skeleton()
+    });
+    let traveller = Generator::new(2026, world.clone()).unwrap();
+    // Far enough apart for places to take the memory of others, on both sides of zero.
+    let stops: Vec<_> = (-24..24).map(|i| [i * 40, (i % 7) * 40]).collect();
+    let visit = |g: &Generator, [x, z]: [i32; 2]| {
+        let anchors = g.structure_anchors([x * 16, z * 16], [x * 16 + 255, z * 16 + 255]);
+        (anchors, g.chunk([x, 3, z]).unwrap())
+    };
+    let first: Vec<_> = stops.iter().map(|stop| visit(&traveller, *stop)).collect();
+    assert!(
+        first
+            .iter()
+            .filter(|(anchors, _)| !anchors.is_empty())
+            .count()
+            > 24
+    );
+    for (stop, seen) in stops.iter().zip(&first).rev() {
+        assert_eq!(&visit(&traveller, *stop), seen);
+        let newcomer = Generator::new(2026, world.clone()).unwrap();
+        assert_eq!(&visit(&newcomer, *stop), seen);
+    }
+}
+
 #[test]
 fn structures_reach_into_the_ground_and_never_replace_the_lowest_layer() {
     let mut structure = skeleton();
