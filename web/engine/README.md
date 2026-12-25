@@ -126,11 +126,16 @@ The page answers for each packet with its size, and
 [`window.js`](window.js) makes the port wait while 16 packets or 8 MiB are
 unanswered. `onPacket` answers by returning. A receiver that is behind
 returns a promise instead and answers when it resolves. The game client
-does so from 512 waiting packets or 16 MiB until it is back at 384 packets
-and 8 MiB ([`web/client/inbox`](../client/inbox/src/lib.rs)). So at most
-527 packets and 28 MiB wait on the page, against the 2048 packets and
-64 MiB that end a session. A waiting port costs the player time only. It
-reads no input while it waits, and the page keeps the newest input for it.
+does so while 512 packets or 16 MiB wait for its frames
+([`web/client/inbox`](../client/inbox/src/lib.rs)). So at most 527 packets
+and 28 MiB wait on the page, against the 2048 packets and 64 MiB that end a
+session.
+
+A waiting port reads no input, and the page keeps the newest input for it.
+The wait ends once the client has admitted the packets it kept back, 16 at
+most, which a frame that keeps up does at once. A page that needs longer
+than 250 ms for them sees its character let go of the keys until the port
+reads again. Such a page was already more than 512 packets behind.
 
 The engine's 180 seconds for startup count only while the page is visible,
 like the page's own 240 seconds. Popcorn's limits inside the worker, 60

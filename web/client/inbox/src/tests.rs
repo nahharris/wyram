@@ -195,19 +195,23 @@ impl Engine {
 }
 
 #[test]
-fn the_engine_waits_from_the_hold_mark_until_the_page_has_caught_up() {
+fn the_engine_waits_from_the_hold_mark_until_the_page_is_under_it_again() {
     let mut inbox = Inbox::default();
     for i in 0..HOLD as u32 - 1 {
         push(&mut inbox, Packet::Chunk(i));
         assert!(!inbox.holds(), "the engine waited at {i} packets");
     }
-    push(&mut inbox, Packet::Chunk(0));
-    assert!(inbox.holds());
-    while inbox.len() > RESUME + 1 {
+    // The packet that reaches the mark, and two that were on their way.
+    for i in 0..3 {
+        push(&mut inbox, Packet::Chunk(i));
+        assert!(inbox.holds());
+    }
+    for _ in 0..2 {
         inbox.pop();
         assert!(!inbox.resumes() && inbox.holds());
     }
     inbox.pop();
+    assert_eq!(inbox.len(), HOLD - 1);
     assert!(inbox.resumes());
     // Only once, and the engine may send again.
     assert!(!inbox.resumes() && !inbox.holds());
@@ -222,12 +226,30 @@ fn a_few_large_packets_make_the_engine_wait_too() {
     }
     assert_eq!(inbox.push(Packet::Chunk(0), PACKET, replaces), Ok(()));
     assert!(inbox.holds());
-    while inbox.len() > RESUME_BYTES / PACKET + 1 {
-        inbox.pop();
-        assert!(!inbox.resumes());
-    }
     inbox.pop();
     assert!(inbox.resumes());
+}
+
+/// While the engine waits, its port reads no input, and a character lets go
+/// of its keys after 250 ms without one. So the wait ends with the packets
+/// that caused it: the page admits as many as it kept back, and no more.
+#[test]
+fn the_engine_waits_no_longer_than_the_page_takes_for_what_it_kept_back() {
+    for bytes in [10, 64 * 1024, PACKET] {
+        let mut inbox = Inbox::default();
+        let mut engine = Engine::default();
+        while engine.may_send() {
+            engine.send(&mut inbox, Packet::Chunk(0), bytes);
+        }
+        let kept_back = engine.packets;
+        assert!((1..=Engine::PACKETS).contains(&kept_back));
+        let mut admitted = 0;
+        while !engine.may_send() {
+            assert!(engine.admit(&mut inbox).is_some());
+            admitted += 1;
+        }
+        assert_eq!(admitted, kept_back, "with packets of {bytes} bytes");
+    }
 }
 
 #[test]

@@ -23,7 +23,7 @@ invalid input or inbox overflow. Retry by reloading the page.
 
 `receive` returns nothing while the client keeps up. From 512 waiting
 packets or 16 MiB it returns a promise, the same one for every packet until
-it resolves at 384 packets and 8 MiB. The engine waits for it
+it resolves, which is as soon as fewer wait again. The engine waits for it
 ([packets to the page](../engine/README.md#packets-to-the-page)). A hidden
 page gets no frames and admits its packets one batch per event instead, so
 the promise resolves there too. The inbox and its limits are plain Rust:

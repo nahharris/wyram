@@ -6,11 +6,15 @@
 //! event at a time from the high-water mark. Each event admits one batch.
 //!
 //! A page that admits less than the engine sends makes the engine wait. From
-//! a hold mark on it answers for no packet until it is back at a resume mark.
+//! a hold mark on it answers for no packet until it is under the mark again.
 //! The engine sends on while fewer than 16 packets and 8 MiB are unanswered
 //! (`web/engine/window.js`), so no more than `HOLD + 15` packets and
 //! `HOLD_BYTES` + 8 MiB + one packet ever wait here. Both are less than half
 //! of what ends the session.
+//!
+//! The engine's port reads no input while it waits, so the wait is as short
+//! as the limit allows: it ends once the page has admitted as many packets
+//! as it kept back, 16 at most. There is no lower mark to reach first.
 use std::collections::VecDeque;
 
 mod lease;
@@ -23,13 +27,9 @@ pub const BYTES: usize = 64 * 1024 * 1024;
 pub const PACKET: usize = 4 * 1024 * 1024;
 /// A hidden page starts to drain at this many waiting packets.
 pub const HIGH_WATER: usize = 64;
-/// The engine waits from this many waiting packets or bytes on.
+/// The engine waits while this many packets or bytes wait here, or more.
 pub const HOLD: usize = 512;
 pub const HOLD_BYTES: usize = 16 * 1024 * 1024;
-/// It sends again once no more than these wait. The marks are a few frames
-/// apart, so a page that is only a little slow makes it wait briefly.
-pub const RESUME: usize = 384;
-pub const RESUME_BYTES: usize = 8 * 1024 * 1024;
 
 /// The page is not keeping up with the world.
 #[derive(Debug, PartialEq, Eq)]
@@ -73,7 +73,7 @@ impl<P> Inbox<P> {
         }
         self.bytes += bytes;
         self.packets.push_back((packet, bytes));
-        self.holding |= self.packets.len() >= HOLD || self.bytes >= HOLD_BYTES;
+        self.holding |= self.over();
         Ok(())
     }
 
@@ -84,13 +84,17 @@ impl<P> Inbox<P> {
         self.holding
     }
 
-    /// Whether the page has caught up since it made the engine wait. True
-    /// once. The caller then answers for every packet it kept back. Ask after
-    /// each pop.
+    /// Whether the page is under the mark again since it made the engine
+    /// wait. True once. The caller then answers for every packet it kept
+    /// back. Ask after each pop.
     pub fn resumes(&mut self) -> bool {
-        let resumes = self.holding && self.packets.len() <= RESUME && self.bytes <= RESUME_BYTES;
+        let resumes = self.holding && !self.over();
         self.holding &= !resumes;
         resumes
+    }
+
+    fn over(&self) -> bool {
+        self.packets.len() >= HOLD || self.bytes >= HOLD_BYTES
     }
 
     pub fn pop(&mut self) -> Option<P> {
