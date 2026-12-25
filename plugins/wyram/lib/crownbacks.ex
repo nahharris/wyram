@@ -96,8 +96,7 @@ defmodule Wyram.Crownbacks do
   defp bones(body, :arches), do: Axial.arches(body)
   defp bones(body, :thigh), do: Limbs.thigh(body)
 
-  defp bones(body, :shield),
-    do: Plates.shield(body, hd(body.loose), Geometry.frame({0, -1.3, 0}, 0, 0.14))
+  defp bones(body, :shield), do: Plates.standing(body)
 
   # Someone has taken the plates and the hindquarters. The fresh edges
   # have the same finish as the rest of the animal.

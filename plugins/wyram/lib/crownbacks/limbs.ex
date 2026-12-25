@@ -5,11 +5,25 @@ defmodule Wyram.Crownbacks.Limbs do
 
   def thigh(body) do
     half = elem(body.hindleg, 0) / 2
-    shaft({0, -0.4, -half}, {0, 0.4, half}, 1.56)
+    # It lies on its two broad ends, so there is air below the shaft.
+    shaft({0, 1.2, -half}, {0, 1.6, half}, 1.56)
   end
 
   def claws(body) do
-    foot({0, 0.2, 4}, {0, 0, -1}, {1, 0, 0}, elem(body.foreleg, 3), body.foot, :furrowhorn, 1)
+    # The wrist has sunk and the hide is gone, so the toes have spread. They arch out of the
+    # ground and only the points of the claws touch it again.
+    dry = {0.55, 0.36}
+
+    foot(
+      {0, 0.2, 4},
+      {0, 0, -1},
+      {1, 0, 0},
+      elem(body.foreleg, 3),
+      body.foot,
+      :furrowhorn,
+      1,
+      dry
+    )
   end
 
   def arm(body) do
@@ -130,14 +144,18 @@ defmodule Wyram.Crownbacks.Limbs do
     ]
   end
 
-  defp foot(wrist, toes, out, long, {joint, count, chain}, breed, sign) do
+  # `lift` raises the long bones from the wrist, and `splay` spreads the toes.
+  defp foot(wrist, toes, out, long, bones, breed, sign, set \\ {0, 0.21}) do
+    {joint, count, chain} = bones
+    {lift, splay} = set
+
     [
       beam(sub(wrist, out), add(wrist, out), joint / 2),
       for i <- 1..count do
         offset = i - (count + 1) / 2
         start = add(wrist, mul(out, offset * 1.3))
-        direction = unit(add(toes, mul(out, offset * 0.21)))
-        knuckle = add(start, mul(direction, long))
+        direction = unit(add(toes, mul(out, offset * splay)))
+        knuckle = add(start, mul(add(direction, {0, lift, 0}), long))
 
         [
           beam(start, knuckle, {0.65, 0.78}),
