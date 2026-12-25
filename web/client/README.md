@@ -21,10 +21,28 @@ startup. Each `Uint8Array` in either direction contains one desktop packet
 without the port's length prefix. The client reports a terminal error on
 invalid input or inbox overflow. Retry by reloading the page.
 
+Call `stop()` when the page ends the session, for example after an engine
+error, a startup timeout or `pagehide`. It is safe at any time and any number
+of times, including before `start` and after the client reported an error of
+its own. The first ending stops the three workers and the page listeners at
+once. It then wakes the event loop, also in a hidden tab that draws no
+frames, to release the WebGPU device. From then on `receive` ignores packets
+and no later failure reaches `onError`. A session reports at most one error,
+and a stop by the page reports none.
+
 The page can go offline from `onReady`. This requires a rendered world,
 an available player and three initialized module workers. Starting a worker
 only when its first job arrives can require a network fetch long after play
 starts, for example when placing a luminous block for the first time.
+
+## The run key
+
+Browsers close the tab on Ctrl+W and switch tabs on Ctrl+1 to 9, and a page
+cannot prevent either. On Windows Left Ctrl runs and zooms while W and the
+number keys are in use. In the browser **Z** takes its place: hold it to run
+and turn the wheel with it to zoom. Left Ctrl does nothing there. The
+controls screen and the landing page name Z. Tapping W twice runs on both.
+The Windows client keeps Left Ctrl.
 
 ## Work in flight
 
@@ -46,7 +64,8 @@ waiting update per wanted tile. Admission happens on the canvas thread.
 Use a clean browser profile with WebGPU and the official engine. After the
 canvas takes focus, go offline, click to capture, then move with W. Release
 pointer lock while holding W. Movement must stop, the menu must appear and
-resuming must allow fresh movement. Open and close inventory with E, cycle
+resuming must allow fresh movement. Hold Z while moving to run, and check
+that Left Ctrl changes nothing. Open and close inventory with E, cycle
 the camera with F5, resize the page, then aim down and place and remove a
 blue crystal with the mouse. Check both edits in the scene. Watch for worker
 fetches after startup and for uncaught errors or device loss.
