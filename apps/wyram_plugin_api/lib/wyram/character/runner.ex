@@ -245,12 +245,20 @@ defmodule Wyram.Character.Runner do
      {creature.position, @below, creature.radius, creature.height}}
   end
 
-  # The contact of a creature that stayed. It still stands if it stood before and has ground.
-  def stayed(creature, {_, by, _, _}, result) do
-    below = Contact.new(result, by)
+  # The contact of a creature that stayed, from what a body meets `here` and `below`. It still stands if
+  # it stood before and has ground.
+  def stayed(creature, {_, by, _, _}, {here, below}) do
+    below = Contact.new(below, by)
     grounded = creature.grounded and below.grounded
     touched = if grounded, do: below.touched, else: {nil, nil, nil}
-    %Contact{position: creature.position, grounded: grounded, impact: @still, touched: touched}
+
+    %Contact{
+      position: creature.position,
+      grounded: grounded,
+      impact: @still,
+      touched: touched,
+      immersion: Contact.new(here, @still).immersion
+    }
   end
 
   # The engine has decided the position. Abilities can change the velocity that is left, not where
@@ -303,7 +311,7 @@ defmodule Wyram.Character.Runner do
     cond do
       not (allowed?(turn, next) and Motion.valid?(next.motion)) -> :invalid
       same_reaction?(turn.motion, next.motion) -> {:ok, next, decided}
-      Turn.acting?(turn) or Turn.acting?(next) -> {:ok, next, true}
+      Turn.acting?(turn) or Turn.acting?(%{turn | action: next.action}) -> {:ok, next, true}
       turn.action == nil and not decided -> {:ok, next, true}
       true -> {:ok, %{next | motion: turn.motion}, decided}
     end

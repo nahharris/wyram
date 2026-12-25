@@ -132,12 +132,19 @@ defmodule Wyram.Character.Step do
       staying = for {:stay, move} <- decided, do: move
       moves = for {:again, move} <- decided, do: move
 
-      with {:ok, results} <- collision.(Enum.map(staying ++ moves, &elem(&1, 3))),
+      sweeps = Enum.map(staying ++ moves, &elem(&1, 3))
+
+      with {:ok, results} <- collision.(Enum.map(staying, &here/1) ++ sweeps),
+           {here, results} = Enum.split(results, length(staying)),
            {below, results} = Enum.split(results, length(staying)),
            {:ok, moves} <- arrive(met(moves, results), collision, corrections - 1),
-           do: {:ok, moves ++ met(staying, below, &Runner.stayed/3) ++ kept ++ done}
+           do:
+             {:ok, moves ++ met(staying, Enum.zip(here, below), &Runner.stayed/3) ++ kept ++ done}
     end
   end
+
+  # Tells how deep a creature that stays is in a liquid.
+  defp here({_, _, _, {from, _, radius, height}}), do: {from, {0.0, 0.0, 0.0}, radius, height}
 
   # Gives the move with its contact when it is final, and with a new sweep when it isn't.
   defp decide({{id, creature, input, sweep, contact}, answers}, corrections) do

@@ -43,6 +43,14 @@ defmodule Wyram.Engine.CharacterImmersionTest do
     end
   end
 
+  # Never leaves where it is.
+  defmodule Rooted do
+    use Wyram.Ability
+
+    @impl true
+    def arrive(turn), do: Turn.stay(turn)
+  end
+
   test "a creature knows how deep it is, and in which liquid" do
     lake = TestTerrain.build(fn {_, y, _} -> if y < 0, do: :water end)
 
@@ -122,6 +130,23 @@ defmodule Wyram.Engine.CharacterImmersionTest do
     assert_in_delta arrival, 0.06, 1.0e-9
     assert contact == arrival
     assert sinking.contact.immersion.depth == contact
+  end
+
+  test "a creature that is held where it was stays as wet as it was" do
+    lake =
+      TestTerrain.build(fn {_, y, _} ->
+        if y in -8..-1, do: :water, else: if(y < 0, do: :stone)
+      end)
+
+    # On the ground, in the middle of the water, and with only the feet in it.
+    for {y, depth} <- [{-8.0, 1.8}, {-5.0, 1.8}, {-0.4, 0.4}] do
+      rooted = State.new(%Body{}, [%Rooted{}], {0.5, y, 0.5})
+      held = step(%{rooted | grounded: y == -8.0}, Input.idle(), lake)
+      assert held.position == {0.5, y, 0.5}
+      assert held.grounded == (y == -8.0)
+      assert %{liquid: "test:water", depth: found} = held.contact.immersion
+      assert_in_delta found, depth, 1.0e-9
+    end
   end
 
   test "hundreds of creatures get their own answers in one batch" do

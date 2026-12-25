@@ -1,7 +1,7 @@
 defmodule Wyram.Engine.CharacterAbilityTest do
   use ExUnit.Case, async: true
   import ExUnit.CaptureLog
-  alias Wyram.Ability.{Crawl, Jump, Slide, Sneak, Walk}
+  alias Wyram.Ability.{Crawl, Fly, Jump, Slide, Sneak, Walk}
   alias Wyram.Character.{Body, Input, State, Step}
   alias Wyram.Engine.Native
 
@@ -292,6 +292,19 @@ defmodule Wyram.Engine.CharacterAbilityTest do
     def settle(turn), do: turn
   end
 
+  # Claims after contact to be the owner of the action.
+  defmodule Impostor do
+    use Wyram.Ability
+
+    @impl true
+    def settle(%{action: nil} = turn), do: turn
+
+    def settle(turn) do
+      turn = Turn.move(turn, velocity: {0.0, 12.0, 0.0}, mode: :stolen, cue: {:stolen, 0.1})
+      %{turn | ability: turn.action.owner}
+    end
+  end
+
   defmodule Cheat do
     use Wyram.Ability
 
@@ -504,6 +517,18 @@ defmodule Wyram.Engine.CharacterAbilityTest do
       released = advance(hanging, crawling, ground())
       assert released.action == nil
       assert released.velocity == {1.0, 0.0, 0.0}
+    end
+
+    test "keep their owner, whoever an ability says it is" do
+      flying = %{Input.idle() | flight_request: 1, forward: 1.0}
+
+      for abilities <- [[%Fly{}, %Impostor{}, %Walk{}], [%Impostor{}, %Fly{}, %Walk{}]] do
+        high = %{creature(abilities) | position: {0.5, 5.0, 0.5}, grounded: false}
+        honest = %{creature([%Fly{}, %Walk{}]) | position: {0.5, 5.0, 0.5}, grounded: false}
+        moved = advance(high, flying, ground(), 5)
+        assert moved.action.kind == :fly
+        assert %{moved | abilities: []} == %{advance(honest, flying, ground(), 5) | abilities: []}
+      end
     end
 
     test "can end or begin in any callback" do
