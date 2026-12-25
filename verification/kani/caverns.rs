@@ -785,6 +785,45 @@ fn a_column_knows_every_shell() {
     std::mem::forget((nearby, column));
 }
 
+/// How many beds `halls::lay` was handed.
+struct Beds(Cell<usize>);
+unsafe impl Sync for Beds {}
+static BEDS: Beds = Beds(Cell::new(0));
+
+fn counted_lay(_: &Generator, beds: &[halls::Bed], _: [i32; 2], _: &mut Column) {
+    BEDS.0.set(beds.len());
+}
+
+fn no_parts(_: &Generator, _: &[Part], _: [i32; 2], _: &mut Column) {}
+
+/// A column knows every bed of remains near it, also where no room, passage or ramp is
+/// near. Without it a chunk beside a hall would be made of plain rock.
+#[kani::proof]
+#[kani::unwind(8)]
+#[kani::stub(open, no_parts)]
+#[kani::stub(halls::lay, counted_lay)]
+fn a_column_knows_every_bed() {
+    let g = world();
+    let parts = if kani::any() {
+        vec![some_part()]
+    } else {
+        vec![]
+    };
+    let beds = vec![halls::proofs::any_bed(), halls::proofs::any_bed()];
+    let nearby = Nearby {
+        g: &g,
+        min: [0; 3],
+        max: [0; 3],
+        found: OnceCell::from((parts, vec![], beds)),
+    };
+    let mut columns = vec![([0; 2], any_column(&g))];
+    BEDS.0.set(0);
+    nearby.open_all(&mut columns);
+    kani::cover!(nearby.parts().is_empty(), "no cave near the bed");
+    assert!(BEDS.0.get() == 2, "a column does not know the beds near it");
+    std::mem::forget((nearby, columns));
+}
+
 /// Where a sealed cavern or the rock around it lies, a place is open only if an opening of
 /// the column holds it, whatever carvers open. This opening belongs to that very cavern, as
 /// `a_part_opens_only_what_is_kept_and_no_other_shell` shows, and `a_column_knows_every_shell`

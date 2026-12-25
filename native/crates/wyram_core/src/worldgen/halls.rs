@@ -391,4 +391,56 @@ mod tests {
         }
         assert_eq!(column.opening(-100), Some([-100, -90]));
     }
+
+    #[test]
+    fn a_hall_stays_out_of_a_sealed_cavern_and_the_rock_around_it() {
+        let g = Generator::new(2026, Settings::default()).unwrap();
+        let bed = plus(Lying::Open);
+        let mut column = g.column(0, 0);
+        column.underworld = Some((-40, 0));
+        column.openings = vec![];
+        column.sealed = vec![];
+        let mut alone = column.clone();
+        lay(&g, std::slice::from_ref(&bed), [0, 0], &mut alone);
+        let [floor, ceiling] = alone.opening(-100).expect("a hall around the middle");
+        assert_eq!(floor, -100);
+        // The rock around a sealed cavern begins where the hall would end.
+        column.sealed = vec![[ceiling, ceiling + 20]];
+        lay(&g, std::slice::from_ref(&bed), [0, 0], &mut column);
+        assert!(column.openings.is_empty(), "a hall opens a sealed cavern");
+    }
+
+    #[test]
+    fn no_hall_is_higher_than_the_box_of_its_bed() {
+        let g = Generator::new(2026, Settings::default()).unwrap();
+        let mut column = g.column(0, 0);
+        column.underworld = Some((-40, 0));
+        let hall = Hall {
+            headroom: [4, 9],
+            ..hall()
+        };
+        let mut highest = i32::MIN;
+        for hash in 0..64 {
+            let bed = Bed::new(
+                &hall,
+                Laid {
+                    anchor: [0, -100, 0],
+                    turn: [1.0, 0.0],
+                    low: [-20.0; 2],
+                    high: [20.0; 2],
+                    bottom: -100,
+                    top: -95,
+                    lying: Lying::Open,
+                    hash,
+                },
+            );
+            for x in -30..=30 {
+                if let Some([_, high]) = bed.opening(&g, [x, 0], &column) {
+                    assert!(high <= bed.max[1], "a hall of {hash} ends above its box");
+                    highest = highest.max(high - bed.max[1]);
+                }
+            }
+        }
+        assert_eq!(highest, 0, "no hall reaches the top of its box");
+    }
 }

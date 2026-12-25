@@ -446,6 +446,44 @@ The [cave harnesses](kani/caverns.rs) show the rest on the real `caverns.rs`:
   geometry that the distance to the middle changes by at most one from a column to the next.
 - `the_search_skips_only_open_places` includes sealed heights, so distant tiles agree.
 
+[Remains in the underworld](../docs/world-generation.md#halls) rest on rock, and a hall
+opens around most of them. The [hall harnesses](kani/halls.rs) run the real `halls.rs`:
+
+- `a_bed_keeps_and_opens_only_what_its_box_holds` builds a bed with the real `Bed::new`
+  and asks the real `Bed::kept` and `Bed::opening` about any column. Below every part the
+  bed keeps at least four blocks of rock, from below the lowest part up to the floor.
+  Around a buried structure it keeps the rock up to four blocks above the highest part
+  and opens nothing. A hall begins on the floor and ends below the roof. Nothing is kept
+  or opened beside the box of the bed or above it. The structure is 16 blocks wide and
+  not turned. Its heights are arbitrary, up to 2,048 blocks above and below the anchor.
+- `remains_rest_on_ground_that_nothing_opens` runs the real `lay` with three beds in one
+  column. What they keep and what their halls ask for is arbitrary, and so are three
+  openings and two sealed heights from before. Carvers may open anything. No place in the
+  kept rock is open afterwards.
+- `a_hall_opens_nothing_that_must_stay_closed` runs `lay` with two beds and the real
+  `caverns::kept`. A place that is open afterwards and was closed before lies in a hall
+  that asked for it, above the lowest layer, not above the ground, below the lid of low
+  ground, below the roof, and outside every sealed cavern and its shell.
+- `a_chunk_misses_nothing_that_a_bed_changes` compares one column twice: with a bed whose
+  box does not touch the box of the chunk, and without it. At every height of the chunk's
+  box the open places, the floors and the kept rock are the same. This is why the box of
+  a bed has no lower end: an opening that reaches into the kept rock ends on it, however
+  deep it began.
+- `the_box_of_a_bed_ends_within_its_reach` takes corners that lie anywhere within a
+  distance of the anchor and runs `Bed::new`. The box ends within `blocks` of that
+  distance, so `structures::beds` finds the anchor from every box that the bed touches.
+
+[Halls](lean/Halls.lean) has the numbers that the solver behind Kani finds too hard.
+`within` shows that a part lies within the reach of its structure along each axis at any
+size. `walls` shows that the walls of a hall around one end lie within those of a hall
+around all of it. `turned` shows that a corner lies at most 1.415 times as far from the
+anchor after any turn. `halls::reach` uses 1.42, which leaves room for the rounding of the
+floats. `island_holds` is about remains on islands: `Site::find` takes an anchor only if
+it lies a block more than the reach of the structure inside `Isle::inner`, and then
+`Isle::rim` counts every column that a part reaches as part of the island. These theorems
+are about numbers. That the Rust code computes them this way is read, and tested by
+`worldgen_remains.rs`.
+
 [The harnesses for veins](kani/trails.rs) are about the trail that leads there.
 `a_vein_has_no_gaps` follows one real step of a vein: it begins at its place, ends at the
 place of the next step, and all blocks between them touch. By induction the vein is one
