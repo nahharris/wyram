@@ -13,6 +13,47 @@ function unavailable(message, error) {
   retry.hidden = false;
 }
 
+// Runs `expired` once the page has been visible for `limit` milliseconds in
+// all. A hidden page draws no frame, so however healthy its session is, the
+// first frame of the world cannot come. Returns what cancels the wait.
+function afterVisible(limit, expired) {
+  let left = limit;
+  let shown;
+  let timer;
+  function update() {
+    clearTimeout(timer);
+    if (shown !== undefined) left -= performance.now() - shown;
+    shown = document.hidden ? undefined : performance.now();
+    if (shown !== undefined) timer = setTimeout(expired, Math.max(left, 0));
+  }
+  document.addEventListener("visibilitychange", update);
+  update();
+  return () => {
+    clearTimeout(timer);
+    document.removeEventListener("visibilitychange", update);
+  };
+}
+
+// What a failure says about itself decides the advice. The page shows none of
+// its words, which name internals.
+function explain(error, playing) {
+  const reason = String(error);
+  if (/shapes of connecting blocks/i.test(reason)) {
+    return "Wyram couldn’t read this world’s blocks in the browser. Try again or play on Windows.";
+  }
+  if (/could not keep up|no longer reading edits/i.test(reason)) {
+    return "This browser couldn’t keep up with the world. Try again or play on Windows.";
+  }
+  if (playing) return "The game stopped. Try again to start a new world.";
+  if (/WebGPU|graphics adapter/i.test(reason)) {
+    return "Wyram couldn’t start WebGPU. Check graphics acceleration or try another desktop browser.";
+  }
+  if (/timed out|too long/i.test(reason)) {
+    return "Starting the world took too long. Try again or play on Windows.";
+  }
+  return "Wyram couldn’t load. Check your connection and try again.";
+}
+
 async function readRevision() {
   const response = await fetch("./REVISION", { cache: "no-store", signal: AbortSignal.timeout(15000) });
   if (!response.ok) throw new Error("Missing game revision");
@@ -80,14 +121,14 @@ play.addEventListener("click", async () => {
   let client;
   let engine;
   let stopped = false;
-  const deadline = setTimeout(() => fail("Starting the world took too long."), 240_000);
+  const settled = afterVisible(240_000, () => fail("Starting the world took too long."));
 
   // Every ending comes through here once. Both sides hold workers, and the
   // client also holds its frame loop and WebGPU device.
   function stop() {
     if (stopped) return;
     stopped = true;
-    clearTimeout(deadline);
+    settled();
     engine?.stop();
     client?.stop();
     if (document.pointerLockElement === canvas) document.exitPointerLock();
@@ -97,13 +138,7 @@ play.addEventListener("click", async () => {
   function fail(error) {
     if (stopped) return;
     stop();
-    let message = "Wyram couldn’t load. Check your connection and try again.";
-    if (landing.hidden) message = "The game stopped. Try again to start a new world.";
-    else if (/WebGPU|graphics adapter/i.test(String(error))) {
-      message = "Wyram couldn’t start WebGPU. Check graphics acceleration or try another desktop browser.";
-    } else if (/timed out|too long/i.test(String(error))) {
-      message = "Starting the world took too long. Try again or play on Windows.";
-    }
+    const message = explain(error, landing.hidden);
     landing.hidden = false;
     unavailable(message, error);
     retry.focus();
@@ -134,7 +169,7 @@ play.addEventListener("click", async () => {
       updated();
       return;
     }
-    clearTimeout(deadline);
+    settled();
     landing.hidden = true;
     canvas.inert = false;
     canvas.focus({ preventScroll: true });

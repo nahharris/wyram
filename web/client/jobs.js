@@ -14,7 +14,13 @@ export class Jobs {
             else if (data instanceof Uint8Array) this.#results.push(data);
             else error("Wyram " + pipeline + " failed. " + data);
         };
-        worker.postMessage({ module, catalog, pipeline });
+        try {
+            worker.postMessage({ module, catalog, pipeline });
+        } catch (reason) {
+            // Nobody holds this worker yet. It would outlive the session.
+            worker.terminate();
+            throw reason;
+        }
         this.#worker = worker;
     }
 
@@ -35,6 +41,19 @@ export class Jobs {
     stop() {
         this.#worker.terminate();
     }
+}
+
+// All pipelines or none. A browser can refuse the second or third worker, and
+// the ones before it would otherwise run on with nobody to stop them.
+export function launch(module, catalog, pipelines, error) {
+    const started = [];
+    try {
+        for (const pipeline of pipelines) started.push(new Jobs(module, catalog, pipeline, error));
+    } catch (reason) {
+        for (const jobs of started) jobs.stop();
+        throw reason;
+    }
+    return started;
 }
 
 if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScope) {

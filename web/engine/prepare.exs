@@ -72,8 +72,51 @@ defmodule BrowserSources do
         @impl true
       """
     )
+    # A sample of the sky waits in the one Wasm instance behind terrain. The port takes none
+    # itself, so that it goes on reading input (`Wyram.Web.SkySamples`).
+    |> replace(
+      "  def handle_info(:sky, state) do\n",
+      "  def handle_info({:stream_batch, ref}, %{stream_ref: ref, port: port} = state)",
+      """
+        def handle_info(:sky, state) do
+          Process.send_after(self(), :sky, @sky_every)
+          {:noreply, %{state | sky: Wyram.Web.SkySamples.refresh(state.sky, place(state))}}
+        end
+
+        def handle_info(:sky_changed, state),
+          do: {:noreply, %{state | sky: Wyram.Web.SkySamples.changed(state.sky, place(state))}}
+
+        def handle_info({ref, {:sky, sky}}, state) when is_reference(ref) do
+          {samples, sky} = Wyram.Web.SkySamples.complete(state.sky, ref, sky, place(state))
+          if sky, do: send_packet(state.port, Map.put(sky, :type, "sky"))
+          {:noreply, %{state | sky: samples}}
+        end
+
+        def handle_info({:DOWN, ref, :process, _pid, reason}, %{sky: %{task: %{ref: ref}}} = state) do
+          Logger.error("The sky was not sampled: \#{inspect(reason)}")
+          {:noreply, %{state | sky: Wyram.Web.SkySamples.failed(state.sky, ref)}}
+        end
+
+      """
+    )
+    # After a change of time or weather. The handlers of both packets stay as they are.
+    |> replace(
+      "  defp send_sky(%{player: player} = state) do\n",
+      "  defp initial_state(port) do",
+      """
+        defp send_sky(_state), do: send(self(), :sky_changed)
+
+        defp place(%{player: nil}), do: {0, 0, 0}
+        defp place(%{player: player}), do: {player.x, player.y, player.z}
+
+      """
+    )
     |> replace("    watch =\n", "    generation = World.generation()", "")
-    |> replace("      process_watch: watch,", "      chunk_protocol: 0,", "")
+    |> replace(
+      "      process_watch: watch,",
+      "      chunk_protocol: 0,",
+      "      sky: Wyram.Web.SkySamples.new(),\n"
+    )
     |> replace("  # The engine and its client.", "  defp center(player)", "")
     |> replace("  defp send_payload(port, bytes)", "\nend\n", """
       defp send_payload(:wasm, bytes) do
@@ -94,12 +137,57 @@ defmodule BrowserSources do
     )
   end
 
+  # An owner asks the one Wasm instance, where its call can wait behind seconds of terrain.
+  # Giving up after five seconds would end the session or leave a caller to ask again while
+  # the first request is still on its way. An owner that dies still fails its caller at
+  # once, and a call into the instance that never returns ends the session in `Core`.
   defp adapt("world", text) do
-    replace(
-      text,
+    text
+    |> replace(
       "      error -> {:reply, error, state}",
       "    end\n  end\n\n  defp start_region(region)",
       ""
+    )
+    |> replace(
+      "  defp call_region(region, message, timeout \\\\ 5_000) do",
+      "\n    GenServer.call(owner(region), message, timeout)",
+      "  defp call_region(region, message, timeout \\\\ :infinity) do"
+    )
+    |> replace(
+      "      [{pid, _}] -> GenServer.call(pid, :edited_chunks)",
+      "\n      [] -> saved_region(region, directory)",
+      "      [{pid, _}] -> GenServer.call(pid, :edited_chunks, :infinity)"
+    )
+  end
+
+  # The owner of the clock hands out what it knows, and whoever asks works out the sky. The
+  # share of each biome comes from the one Wasm instance and can take seconds there. The
+  # owner must not wait for it: the client port asks it to pass time and to set the weather.
+  defp adapt("sky", text) do
+    text
+    |> replace(
+      "  def at({x, y, z}, server \\\\ __MODULE__), do:",
+      "\n\n  @doc \"Lets up to a day pass at once.\"",
+      """
+        def at({x, y, z}, server \\\\ __MODULE__),
+          do: server |> GenServer.call(:state) |> sample({x, y, z})\
+      """
+    )
+    |> replace(
+      "  @impl true\n  def handle_call({:at, place}, _from, state) do\n",
+      "    time = time(state)\n\n    shares = shares(state.generation, place)",
+      "  defp sample(state, place) do\n"
+    )
+    |> replace(
+      "    {:reply, sky, state}\n  end\n",
+      "\n  def handle_call({:pass, hours}, _from, state),",
+      """
+          sky
+        end
+
+        @impl true
+        def handle_call(:state, _from, state), do: {:reply, state, state}
+      """
     )
   end
 

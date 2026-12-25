@@ -1095,8 +1095,7 @@ impl Game {
             }
             self.apply_server_packet(packet.packet);
         }
-        // Here and not in about_to_wait, so that the loop still handles the
-        // Stop event, which frees the graphics device, before it exits.
+        // End the session even when a hidden page drains outside a frame.
         #[cfg(target_arch = "wasm32")]
         if let Some(reason) = &self.refusal {
             browser::fail(&format!("The session ended: {reason}."));
@@ -1696,6 +1695,10 @@ impl ApplicationHandler<UserEvent> for Game {
         }
     }
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        #[cfg(target_arch = "wasm32")]
+        if browser::failed() {
+            return;
+        }
         if self.window.as_ref().map(|window| window.id()) != Some(id) {
             return;
         }
@@ -1793,6 +1796,11 @@ impl ApplicationHandler<UserEvent> for Game {
                 };
                 if self.hud.quit {
                     event_loop.exit();
+                }
+                // A failed input callback destroys the device during this frame.
+                #[cfg(target_arch = "wasm32")]
+                if browser::failed() {
+                    return;
                 }
                 if let Some(graphics) = self.graphics.as_mut() {
                     let center = [self.position.x, self.position.y, self.position.z]

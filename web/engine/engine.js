@@ -1,9 +1,40 @@
 import { Outbox } from "./outbox.js";
 
 /**
+ * Runs `expired` once the page has been visible for `limit` milliseconds in
+ * all, as the page's own startup clock does (web/site/play.js). A browser can
+ * leave a hidden page little processor time, and nobody is waiting for it.
+ * Without a document, all time counts. Returns what cancels the wait.
+ */
+function afterVisible(limit, expired) {
+  const page = globalThis.document;
+  let left = limit;
+  let shown;
+  let timer;
+  function update() {
+    clearTimeout(timer);
+    if (shown !== undefined) left -= performance.now() - shown;
+    shown = page?.hidden ? undefined : performance.now();
+    if (shown !== undefined) timer = setTimeout(expired, Math.max(left, 0));
+  }
+  page?.addEventListener("visibilitychange", update);
+  update();
+  return () => {
+    clearTimeout(timer);
+    page?.removeEventListener("visibilitychange", update);
+  };
+}
+
+/**
  * Start one fresh world. `send` and `stop` work at once: packets wait in order
  * until the engine can read them. `ready` settles when startup ends. Packet
  * callbacks can run before then. `onError` runs at most once, for any failure.
+ *
+ * The engine sends on while `onPacket` has returned for all but a few packets
+ * (window.js). A receiver that is behind returns a promise instead, and the
+ * engine counts the packet as taken when the promise resolves. It waits
+ * meanwhile, which costs the player nothing but time. A rejection ends the
+ * session.
  */
 export function openEngine(onPacket, onError) {
   let worker;
@@ -12,13 +43,13 @@ export function openEngine(onPacket, onError) {
   const ready = new Promise((resolve, reject) => { settle = { resolve, reject }; });
   // The caller hears every failure through onError, with or without awaiting this.
   ready.catch(() => {});
-  const timer = setTimeout(() => fail(new Error("Wyram startup timed out")), 180_000);
+  const started = afterVisible(180_000, () => fail(new Error("Wyram startup timed out")));
   const outbox = new Outbox(bytes => worker.postMessage(bytes, [bytes.buffer]));
 
   function stop() {
     if (stopped) return;
     stopped = true;
-    clearTimeout(timer);
+    started();
     worker?.terminate();
     settle.reject(new Error("Wyram was stopped"));
   }
@@ -48,14 +79,18 @@ export function openEngine(onPacket, onError) {
       if (stopped) return;
       try {
         if (data === "ready") {
-          clearTimeout(timer);
+          started();
           outbox.open();
           settle.resolve();
         } else if (data === "received") {
           outbox.acknowledged();
         } else if (data instanceof Uint8Array) {
-          onPacket(data);
-          worker.postMessage("consumed");
+          // Read the size first. The receiver may keep or move the bytes.
+          const size = data.byteLength;
+          const answer = () => { if (!stopped) worker.postMessage(size); };
+          const behind = onPacket(data);
+          if (typeof behind?.then === "function") behind.then(answer, fail);
+          else answer();
         } else {
           fail(new Error(data.error));
         }

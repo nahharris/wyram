@@ -2,14 +2,14 @@
 use std::cell::{Cell, OnceCell, RefCell};
 use std::sync::Arc;
 
-use js_sys::{Function, Uint8Array};
+use js_sys::{Function, Promise, Uint8Array};
 use wasm_bindgen::prelude::*;
 use web_sys::HtmlCanvasElement;
 use winit::event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy};
 use winit::keyboard::KeyCode;
 use winit::platform::web::{EventLoopExtWebSys, WindowAttributesExtWebSys};
 use winit::window::Window;
-use wyram_web_inbox::Inbox;
+use wyram_web_inbox::{Inbox, Lease};
 
 use crate::{
     ClientPacket, Game, Graphics, Instant, ReceivedPacket, Screen, ServerPacket, Settings, Target,
@@ -23,6 +23,10 @@ thread_local! {
     static FAILED: Cell<bool> = const { Cell::new(false) };
     static INBOX: RefCell<Inbox<ReceivedPacket>> = RefCell::default();
     static PROXY: OnceCell<EventLoopProxy<UserEvent>> = const { OnceCell::new() };
+    /// The WebGPU device from the moment it exists, for whoever ends the session.
+    static DEVICE: RefCell<Lease<wgpu::Device>> = const { RefCell::new(Lease::new()) };
+    /// What the engine waits for while the page is behind, and how to end the wait.
+    static BEHIND: RefCell<Option<(Promise, Function)>> = const { RefCell::new(None) };
 }
 
 /// The session is over, whether it failed or the page stopped it.
@@ -30,17 +34,28 @@ pub fn failed() -> bool {
     FAILED.get()
 }
 
-/// Whether this call ended the session. The workers go at once. The event
-/// loop wakes, also in a hidden tab without frames, to release the WebGPU
-/// device and exit.
+/// Whether this call ended the session. The workers and the WebGPU device go
+/// at once. The event loop wakes, also in a hidden tab without frames, to
+/// exit. Nothing here waits for it: it can exit before the device exists, and
+/// after a panic in one of its handlers it never runs again.
 fn end() -> bool {
     if FAILED.replace(true) {
         return false;
     }
     jobs::stop();
     unwatch();
+    destroy(DEVICE.with_borrow_mut(Lease::end));
     post(UserEvent::Stop);
     true
+}
+
+/// A browser frees a device only when told to. Dropping the handle does
+/// nothing. The lease is no longer borrowed here, so a callback that the
+/// browser runs for the lost device can end the session again.
+fn destroy(device: Option<wgpu::Device>) {
+    if let Some(device) = device {
+        device.destroy();
+    }
 }
 
 /// End the session and show the reason on the page. Only the first one counts.
@@ -72,31 +87,42 @@ fn post(event: UserEvent) {
 
 /// Incoming packets can precede WebGPU initialization. Keep them ordered until
 /// Game has a device for the catalog. Never wait for space or drop an edit.
+///
+/// Returns nothing while the page keeps up. Once too many packets wait for a
+/// frame, it returns a promise that resolves when the page has caught up. The
+/// engine sends at most a few more packets before that (`web/engine/window.js`).
 #[wasm_bindgen]
-pub fn receive(bytes: &[u8]) {
-    if FAILED.get() {
-        return;
+pub fn receive(bytes: &[u8]) -> Option<Promise> {
+    if !FAILED.get() {
+        match admit(bytes) {
+            Ok(true) => return Some(behind()),
+            Ok(false) => {}
+            Err(reason) => fail(&reason),
+        }
     }
-    if bytes.len() > 4 * 1024 * 1024 {
-        return fail("The engine sent an oversized game packet.");
+    None
+}
+
+/// Whether the engine has to wait for the page from this packet on.
+fn admit(bytes: &[u8]) -> Result<bool, String> {
+    if bytes.len() > wyram_web_inbox::PACKET {
+        return Err("The engine sent an oversized game packet.".into());
     }
     let Some(packet) = decode_packet(bytes) else {
-        return fail("The browser client could not decode a game packet.");
+        return Err("The browser client could not decode a game packet.".into());
     };
     if let ServerPacket::Hello { connecting, .. } = &packet {
         // The game refuses these shapes too, but it draws no frame before the
         // workers are ready, and they cannot start with them.
         if let Err(reason) = wyram_core::shape::Shapes::new(connecting.clone()) {
-            return fail(&format!(
+            return Err(format!(
                 "The browser client could not read the shapes of connecting blocks. {reason}"
             ));
         }
-        if let Err(reason) = jobs::start(bytes) {
-            return fail(reason);
-        }
+        jobs::start(bytes)?;
     }
     let received = ReceivedPacket { packet };
-    let drain = INBOX.with_borrow_mut(|inbox| {
+    let flow = INBOX.with_borrow_mut(|inbox| {
         // A hidden tab can go minutes without a redraw. Consecutive snapshots
         // contain the entire character set, and sky updates are complete too.
         inbox.push(received, bytes.len(), |last, new| {
@@ -108,17 +134,53 @@ pub fn receive(bytes: &[u8]) {
                 ) | (ServerPacket::Sky(_), ServerPacket::Sky(_))
             )
         })?;
-        Ok(inbox.wants_drain(hidden()))
+        Ok((inbox.wants_drain(hidden()), inbox.holds()))
     });
-    match drain {
-        Ok(true) => post(UserEvent::Drain),
-        Ok(false) => {}
-        Err(wyram_web_inbox::Full) => fail("The browser could not keep up with the world stream."),
+    match flow {
+        Ok((drain, holds)) => {
+            if drain {
+                post(UserEvent::Drain);
+            }
+            Ok(holds)
+        }
+        // The engine waits long before this, so only a broken engine gets here.
+        Err(wyram_web_inbox::Full) => {
+            Err("The browser could not keep up with the world stream.".into())
+        }
     }
 }
 
+/// One promise for every packet that arrives while the page is behind.
+fn behind() -> Promise {
+    BEHIND.with_borrow_mut(|behind| {
+        let (promise, _) = behind.get_or_insert_with(|| {
+            let mut resume = None;
+            let promise = Promise::new(&mut |resolve, _| resume = Some(resolve));
+            (
+                promise,
+                resume.expect("a promise runs its executor at once"),
+            )
+        });
+        promise.clone()
+    })
+}
+
 pub fn next_packet() -> Option<ReceivedPacket> {
-    INBOX.with_borrow_mut(Inbox::pop)
+    let (packet, resumes) = INBOX.with_borrow_mut(|inbox| (inbox.pop(), inbox.resumes()));
+    if resumes && let Some((_, resume)) = BEHIND.take() {
+        // The engine hears of it after this frame or drain, not within it.
+        let _ = resume.call0(&JsValue::NULL);
+    }
+    packet
+}
+
+/// Nothing arrives while the engine waits for the page, so no packet asks for
+/// the drain that a hidden page needs. Ask when the page hides and when the
+/// renderer is ready.
+fn drain_if_behind() {
+    if INBOX.with_borrow_mut(|inbox| inbox.wants_drain(hidden())) {
+        post(UserEvent::Drain);
+    }
 }
 
 pub enum UserEvent {
@@ -264,16 +326,10 @@ impl Game {
 
     pub fn browser_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
         if FAILED.get() {
-            // Free the device now, including one that finished starting after
-            // the session ended. The loop exits when this event returns.
-            if let UserEvent::Initialized(result) = event
-                && let Ok(graphics) = *result
-            {
-                graphics.device.destroy();
-            }
-            if let Some(graphics) = self.graphics.take() {
-                graphics.device.destroy();
-            }
+            // Whoever ended the session has destroyed the device, and a
+            // renderer that arrives now was built on a destroyed one. Let go
+            // of what is left. The loop exits when this event returns.
+            self.graphics = None;
             return;
         }
         match event {
@@ -301,6 +357,7 @@ impl Game {
                     self.graphics = Some(graphics);
                     self.last_redraw = Instant::now();
                     window.request_redraw();
+                    drain_if_behind();
                 }
                 Err(error) => {
                     fail(&format!("WebGPU initialization failed. {error}"));
@@ -315,6 +372,9 @@ impl Game {
                 }
                 self.capture(false);
                 self.release_input();
+                // Losing focus ends nothing. A page that is now hidden gets
+                // no frames to admit what waits.
+                drain_if_behind();
             }
         }
     }
@@ -355,6 +415,9 @@ pub fn key_name(name: &str) -> String {
     name.replace("Left Ctrl", RUN.1)
 }
 
+/// Nobody reads this: a session that has ended reports nothing more.
+const ENDED: &str = "The session ended while WebGPU was starting.";
+
 async fn graphics(window: Arc<Window>) -> Result<Graphics, String> {
     let instance = wgpu::Instance::default();
     let surface = instance
@@ -367,6 +430,10 @@ async fn graphics(window: Arc<Window>) -> Result<Graphics, String> {
         })
         .await
         .map_err(|e| format!("No compatible graphics adapter. {e}"))?;
+    // The session can end during either wait. Ask for no device then.
+    if FAILED.get() {
+        return Err(ENDED.into());
+    }
     let (device, queue) = adapter
         .request_device(&wgpu::DeviceDescriptor {
             label: Some("Wyram WebGPU device"),
@@ -378,6 +445,12 @@ async fn graphics(window: Arc<Window>) -> Result<Graphics, String> {
         })
         .await
         .map_err(|e| e.to_string())?;
+    // From here on `end` destroys the device, whether or not a renderer comes
+    // of it. If the session has ended meanwhile, it comes back to go now.
+    destroy(DEVICE.with_borrow_mut(|lease| lease.keep(device.clone())));
+    if FAILED.get() {
+        return Err(ENDED.into());
+    }
     device.on_uncaptured_error(Arc::new(|e| fail(&format!("WebGPU error. {e}"))));
     device.set_device_lost_callback(|_, reason| fail(&format!("Lost the WebGPU device. {reason}")));
     let size = window.inner_size();

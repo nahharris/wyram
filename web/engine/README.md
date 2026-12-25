@@ -66,6 +66,9 @@ discards the VM and generator handles.
 cd web/engine
 elixir test/lifetime_test.exs
 elixir test/specs_test.exs
+elixir test/sky_samples_test.exs
+elixir test/client_port_test.exs
+elixir test/world_test.exs
 ```
 
 ## What stays shared
@@ -88,8 +91,55 @@ revision rejection and wire encoders come from the desktop sources.
 The Rust bridge sends each existing batch as the external term for a list
 of positional arguments and decodes the returned term. A single owner keeps
 one invocation in flight. This can delay simulation behind terrain work.
-The renderer continues independently. At 16 outstanding packets the port
-waits for consumption.
+The renderer continues independently.
+
+## Waiting behind the one instance
+
+On desktop every owner calls Rust from its own thread. Here each call waits
+its turn at the single instance, at times for seconds while terrain is
+made. Three adapters in `prepare.exs` keep that wait from ending a session.
+None changes a rule of the game or a desktop file.
+
+* The client port takes no sky sample itself. One task at a time does
+  ([`sky_samples.ex`](lib/sky_samples.ex)). A regular refresh while a
+  sample is on its way starts no other. A change of time or weather drops
+  the answer on its way and takes exactly one more. The port reads input
+  meanwhile, so the 250 ms after which a character lets go of its keys no
+  longer depend on the sky.
+* The sky's owner hands out its clock and weather, and the caller works out
+  the sample. The owner itself never waits for the instance, so passing
+  time and setting the weather answer at once.
+* `World` waits for a region owner without the desktop's five seconds. A
+  caller that gave up ended the session, or asked again while its first
+  request was still on its way.
+
+Nothing retries by itself. A dead owner still fails its caller at once
+through the monitor of `GenServer.call`. A call into the instance that
+never returns ends the session after 60 seconds in
+[`core.ex`](lib/core.ex), and `worker.js` gives Popcorn the same 60
+seconds to confirm a delivered packet. These are limits read from the
+source. No measurement on a quiet machine stands behind them yet.
+
+## Packets to the page
+
+The page answers for each packet with its size, and
+[`window.js`](window.js) makes the port wait while 16 packets or 8 MiB are
+unanswered. `onPacket` answers by returning. A receiver that is behind
+returns a promise instead and answers when it resolves. The game client
+does so while 512 packets or 16 MiB wait for its frames
+([`web/client/inbox`](../client/inbox/src/lib.rs)). So at most 527 packets
+and 28 MiB wait on the page, against the 2048 packets and 64 MiB that end a
+session.
+
+A waiting port reads no input, and the page keeps the newest input for it.
+The wait ends once the client has admitted the packets it kept back, 16 at
+most, which a frame that keeps up does at once. A page that needs longer
+than 250 ms for them sees its character let go of the keys until the port
+reads again. Such a page was already more than 512 packets behind.
+
+The engine's 180 seconds for startup count only while the page is visible,
+like the page's own 240 seconds. Popcorn's limits inside the worker, 60
+seconds to boot and 90 to start the application, run on regardless.
 
 ## Packets to the engine
 
@@ -115,6 +165,8 @@ acknowledgement for a packet that was never sent ends the session.
 ```sh
 node --test "web/engine/test/*.test.mjs"
 ```
+
+These also cover `window.js` and the page's side of both waits.
 
 ## Check a static build
 

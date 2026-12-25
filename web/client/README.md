@@ -21,14 +21,34 @@ startup. Each `Uint8Array` in either direction contains one desktop packet
 without the port's length prefix. The client reports a terminal error on
 invalid input or inbox overflow. Retry by reloading the page.
 
+`receive` returns nothing while the client keeps up. From 512 waiting
+packets or 16 MiB it returns a promise, the same one for every packet until
+it resolves, which is as soon as fewer wait again. The engine waits for it
+([packets to the page](../engine/README.md#packets-to-the-page)). A hidden
+page gets no frames and admits its packets one batch per event instead, so
+the promise resolves there too. The inbox and its limits are plain Rust:
+
+```sh
+cargo test --locked --manifest-path web/client/inbox/Cargo.toml
+```
+
 Call `stop()` when the page ends the session, for example after an engine
 error, a startup timeout or `pagehide`. It is safe at any time and any number
 of times, including before `start` and after the client reported an error of
-its own. The first ending stops the three workers and the page listeners at
-once. It then wakes the event loop, also in a hidden tab that draws no
-frames, to release the WebGPU device. From then on `receive` ignores packets
-and no later failure reaches `onError`. A session reports at most one error,
-and a stop by the page reports none.
+its own. The first ending stops the three workers and the page listeners and
+destroys the WebGPU device at once, also while WebGPU is still starting or
+after a handler has panicked. A device that arrives later is destroyed on
+arrival. The event loop then wakes, also in a hidden tab that draws no
+frames, to exit. From then on `receive` ignores packets and no later failure
+reaches `onError`. A session reports at most one error, and a stop by the
+page reports none. Losing focus never ends the session.
+
+The three workers start together or not at all: if one cannot start, the
+ones already running are terminated before the error is reported.
+
+```sh
+node --test "web/client/test/*.test.mjs"
+```
 
 The page can go offline from `onReady`. This requires a rendered world,
 an available player and three initialized module workers. Starting a worker
