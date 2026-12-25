@@ -1,6 +1,8 @@
 //! One path at a time, before other trees, terrain or later structures obscure it.
 //! The terrain queries may give each step a different biome, slope and set of openings.
 use super::*;
+use crate::worldgen::Column;
+use std::cell::Cell;
 
 /// For the plain and reach proofs. Both membership queries are stubbed there.
 pub fn empty() -> Box<Tree> {
@@ -212,4 +214,178 @@ fn a_branch_joins_its_trunk_to_its_own_tuft() {
     );
     kani::cover!(x < 0 && z > 0, "quarter turn");
     kani::cover!(x > 0 && z < 0, "reverse bend");
+}
+
+/// What the generator says about the one column that a landing asks for. Heights count
+/// from the first log.
+struct Ghost {
+    /// The column, once it was asked for.
+    at: Cell<Option<[i32; 2]>>,
+    land: Cell<i32>,
+    exposed: Cell<bool>,
+    island: Cell<Option<(i32, i32)>>,
+    same_land: Cell<bool>,
+    level: Cell<Option<i32>>,
+    /// A place that something opens. Others may be open too.
+    open: Cell<i32>,
+    /// Whether any place between two heights was found open.
+    opened: Cell<bool>,
+    /// Whether caves and halls were laid into the column before it was asked what is open.
+    laid: Cell<bool>,
+}
+unsafe impl Sync for Ghost {}
+static GHOST: Ghost = Ghost {
+    at: Cell::new(None),
+    land: Cell::new(0),
+    exposed: Cell::new(false),
+    island: Cell::new(None),
+    same_land: Cell::new(false),
+    level: Cell::new(None),
+    open: Cell::new(0),
+    opened: Cell::new(false),
+    laid: Cell::new(false),
+};
+
+const BIOME: usize = 1;
+
+/// Any ground, any island and any biomes. Each realm answers `Column::has` for itself, and
+/// one answer is enough for it.
+fn any_column(_: &Generator, x: i32, z: i32) -> Column {
+    assert!(GHOST.at.get().is_none(), "asked twice");
+    GHOST.at.set(Some([x, z]));
+    let own = if GHOST.same_land.get() { BIOME } else { 0 };
+    let island = GHOST.island.get();
+    Column {
+        height: GHOST.land.get(),
+        exposed: GHOST.exposed.get(),
+        climate: [0.0; 6],
+        land: own,
+        sea: None,
+        underworld: None,
+        island,
+        skies: island.map(|_| own),
+        openings: vec![],
+        sealed: vec![],
+        trail: vec![],
+    }
+}
+
+/// `Nearby::open` changes only what `opened` reads.
+fn lay<'a>(_: &Nearby<'a>, at: [i32; 2], _: &mut Column)
+where
+    'a: 'a,
+{
+    assert!(GHOST.at.get() == Some(at), "caves of another column");
+    GHOST.laid.set(true);
+}
+
+fn any_opening(_: &Generator, [x, y, z]: [i32; 3], _: i32, _: &Column) -> bool {
+    assert!(GHOST.at.get() == Some([x, z]), "another column");
+    assert!(GHOST.laid.get(), "asked before the caves were laid");
+    let open = y == GHOST.open.get() || kani::any();
+    GHOST.opened.set(GHOST.opened.get() || open);
+    open
+}
+
+/// The water of the island in the same column, not of the one below the trunk.
+fn known_level(_: &Generator, at: [i32; 2]) -> Option<i32> {
+    assert!(GHOST.at.get() == Some(at), "the water of another column");
+    GHOST.level.get()
+}
+
+/// The real question that `Tree::roots` asks about each column. On an island a root goes on
+/// only where the island reaches five blocks below its top, and only above the water of that
+/// island. `an_island_keeps_to_its_layer_and_rises_above_its_water` shows that every bed of a
+/// brook lies below that water. `a_root_stops_at_the_first_bad_landing_and_digs_in` shows that
+/// no span lies in another column, and that a tip ends at most four blocks below the top.
+/// So a block of the island stays below every root.
+#[kani::proof]
+#[kani::unwind(10)]
+#[kani::stub(Generator::column, any_column)]
+#[kani::stub(Nearby::open, lay)]
+#[kani::stub(Generator::opened, any_opening)]
+#[kani::stub(Generator::brook_level, known_level)]
+fn a_root_on_an_island_stays_above_its_underside_and_out_of_its_brooks() {
+    let mut g = super::super::proofs::any_generator(vec![]);
+    let on_island: bool = kani::any();
+    g.settings.biomes[BIOME].realm = if on_island {
+        Realm::Skies
+    } else {
+        Realm::Surface
+    };
+    let height = || between(-1_000_000, 1_000_000);
+    let island = kani::any::<bool>().then(|| (height(), height()));
+    GHOST.at.set(None);
+    GHOST.land.set(height());
+    GHOST.exposed.set(kani::any());
+    GHOST.island.set(island);
+    GHOST.same_land.set(kani::any());
+    GHOST.level.set(kani::any::<bool>().then(height));
+    GHOST.open.set(kani::any());
+    GHOST.opened.set(false);
+    GHOST.laid.set(false);
+    let anchor = [height(), height(), height()];
+    let at = [between(-REACH, REACH), between(-REACH, REACH)];
+    let (previous, support) = (between(-63, 2), between(2, 64));
+    let nearby = Nearby::new(&g, [0; 3], [0; 3]);
+    let plot = Plot {
+        g: &g,
+        nearby: &nearby,
+        anchor,
+        support,
+        biome: BIOME,
+    };
+    let landing = plot.landing(at, previous);
+    assert!(
+        GHOST.at.get() == Some([anchor[0] + at[0], anchor[2] + at[1]]),
+        "looked at another column"
+    );
+    if let Some(ground) = landing {
+        let top = anchor[1] + ground;
+        assert!(GHOST.same_land.get(), "another biome");
+        assert!(!GHOST.opened.get(), "over a cave");
+        assert!(
+            !(top - 5..=top).contains(&GHOST.open.get()),
+            "an open place was not seen"
+        );
+        assert!((ground - previous).abs() <= 2 && ground > -support);
+        if on_island {
+            let (bottom, island_top) = island.expect("a root beside the island");
+            assert!(top == island_top, "not on the top of the island");
+            assert!(bottom <= top - 5, "a root may come out below the island");
+            let level = GHOST.level.get();
+            assert!(
+                level.is_some_and(|level| top > level),
+                "a root in the bed of a brook"
+            );
+            kani::cover!(bottom == top - 5, "the thinnest island that holds a root");
+            kani::cover!(level == Some(top - 1), "the lowest bank");
+        } else {
+            assert!(top == GHOST.land.get(), "not on the ground");
+            assert!(top > g.settings.sea_level && !GHOST.exposed.get());
+            assert!(top - 5 >= g.bounds().0, "below the world");
+            kani::cover!(island.is_some(), "a tree on land, below an island");
+        }
+    }
+    let ground = island.map_or(0, |(_, top)| top) - anchor[1];
+    kani::cover!(
+        on_island
+            && landing.is_none()
+            && !GHOST.opened.get()
+            && GHOST.laid.get()
+            && island.is_some_and(|(bottom, top)| bottom == top - 4),
+        "refused only because the island is too thin"
+    );
+    kani::cover!(
+        on_island
+            && landing.is_none()
+            && GHOST.same_land.get()
+            && ground == previous
+            && ground < 3
+            && ground > -support
+            && GHOST.level.get() == island.map(|(_, top)| top),
+        "refused because of the water"
+    );
+    std::mem::forget(nearby);
+    std::mem::forget(g);
 }

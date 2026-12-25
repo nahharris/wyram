@@ -31,13 +31,21 @@ defmodule Wyram.WorldGen.Islands do
   @type t :: %__MODULE__{}
   def new!(attrs), do: Schema.new!(__MODULE__, attrs)
 
-  def validate(value) do
-    Schema.result(
-      Schema.complete?(value, __MODULE__) and Field.validate(value.field) == :ok and
-        value.field.scale >= 64 and layers?(value.layers) and
-        Schema.integer?(value.thickness, 4, 96) and
-        Schema.integer?(value.relief, 0, 64) and Schema.number?(value.threshold, 0.5, 0.9)
-    )
+  def validate(value), do: Schema.result(problem(value) == nil)
+
+  @doc false
+  def problem(value), do: Schema.problem(value, __MODULE__, &checks/1)
+
+  defp checks(_) do
+    [
+      {:field, &Field.problem(&1, 64)},
+      {:layers, &layers?/1,
+       "nil or up to 8 {lowest, highest} from the lowest layer up, each at least 8 blocks tall, " <>
+         "above the one before it and from -4096 to 4095"},
+      Schema.whole(:thickness, 4, 96),
+      Schema.whole(:relief, 0, 64),
+      Schema.number(:threshold, 0.5, 0.9)
+    ]
   end
 
   defp layers?(nil), do: true

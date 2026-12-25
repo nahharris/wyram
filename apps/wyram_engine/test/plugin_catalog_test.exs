@@ -59,8 +59,14 @@ defmodule Wyram.Engine.PluginCatalogTest do
     end
 
     assert {:ok, _} = build.("brook", "brook")
-    assert {:error, :liquid_waterfall} = build.("water", "brook")
-    assert {:error, :liquid_waterfall} = build.("brook", "water")
+
+    for {block, accent, setting} <- [{"water", "brook", "block:"}, {"brook", "water", "accent:"}] do
+      assert {:error, {:liquid_waterfall, message}} = build.(block, accent)
+
+      assert message =~
+               "plugin test_game, biome sky, features: number 1 (kind: :waterfall, salt: 1): " <>
+                 "#{setting} is test_game:water, but a waterfall takes no liquid"
+    end
   end
 
   test "the surface of a block reaches the collision, and a wrong one is rejected" do
@@ -200,11 +206,17 @@ defmodule Wyram.Engine.PluginCatalogTest do
     settings = WorldGenerator.describe(registry.worldgen, nil, registry.blocks).settings
     sea = Enum.find(settings.biomes, &(&1.features != []))
     id = registry.blocks["rails:rail#in_rails:brine"]
-    assert [{_, ^id, ^id, _, _, _}] = sea.features
+    assert [%{block: ^id, accent: ^id}] = sea.features
 
-    assert {:error, :invalid_submerged_block} = build.("grass", "brine")
-    assert {:error, :invalid_submerged_block} = build.("rail", "grass")
-    assert {:error, :invalid_submerged_block} = build.("brine", "brine")
+    for {block, liquid} <- [{"grass", "brine"}, {"rail", "grass"}, {"brine", "brine"}] do
+      assert {:error, {:invalid_submerged_block, message}} = build.(block, liquid)
+
+      assert message =~
+               "plugin rails, biome sea, features: number 1 (kind: :cactus, salt: 1): " <>
+                 "block: is rails:#{block} in rails:#{liquid}, but only a thin block can stand " <>
+                 "in a liquid, and only in a liquid"
+    end
+
     assert {:error, :invalid_game_configuration} = build.("rail", "nothing")
   end
 

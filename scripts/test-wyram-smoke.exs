@@ -3,6 +3,7 @@ alias Wyram.Engine.{PluginManager, World}
 Code.require_file("test-liquids.exs", __DIR__)
 Code.require_file("test-worldgen.exs", __DIR__)
 Code.require_file("test-kelp.exs", __DIR__)
+Code.require_file("test-open-sea.exs", __DIR__)
 Code.require_file("test-red-desert.exs", __DIR__)
 Code.require_file("test-flight.exs", __DIR__)
 Code.require_file("test-near-chunks.exs", __DIR__)

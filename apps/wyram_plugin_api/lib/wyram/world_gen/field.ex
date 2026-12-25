@@ -5,10 +5,11 @@ defmodule Wyram.WorldGen.Field do
   @type t :: %__MODULE__{scale: number(), octaves: integer(), salt: non_neg_integer()}
   def new!(attrs), do: Schema.new!(__MODULE__, attrs)
 
-  def validate(value) do
-    Schema.result(
-      Schema.complete?(value, __MODULE__) and Schema.number?(value.scale, 16, 8192) and
-        Schema.integer?(value.octaves, 1, 5) and Schema.integer?(value.salt, 0, 4_294_967_295)
-    )
-  end
+  def validate(value), do: Schema.result(problem(value) == nil)
+
+  @doc false
+  def problem(value, least \\ 16), do: Schema.problem(value, __MODULE__, &checks(&1, least))
+
+  defp checks(_, least),
+    do: [Schema.number(:scale, least, 8192), Schema.whole(:octaves, 1, 5), Schema.salt()]
 end

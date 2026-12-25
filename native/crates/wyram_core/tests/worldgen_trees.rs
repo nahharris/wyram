@@ -51,7 +51,7 @@ fn roots_stop_on_the_dry_side_of_a_shore_cliff_or_opening() {
 }
 
 #[test]
-fn only_surface_trees_can_request_limbs() {
+fn only_trees_with_deep_enough_roots_can_have_limbs() {
     for (kind, root, branch, depth) in [
         (1, ROOT, BRANCH, 8),
         (0, ROOT, 0, 8),

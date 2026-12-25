@@ -24,7 +24,7 @@ The tectonics and erosion inputs currently shape noise-based geology. They are n
 
 ## Realms
 
-A world has four realms above each other. Each one picks its biomes on its own, so new biomes in one realm leave all others as they were.
+A world has four realms above each other. Each one picks its biomes on its own, so new biomes in one realm leave all others as they were. There is one exception: the [ways down](#rooms) belong to the surface and the underworld together. A structure above a chasm, or ground of another height, can move the chasm with its ramp or remove it. So a room can lose its only way up when you change the biomes or the structures of the surface.
 
 | Realm | Heights in Wyram | What it is |
 | --- | --- | --- |
@@ -54,10 +54,10 @@ Wyram has these biomes:
 | --- | --- | --- |
 | Woodland | cool, damp land | trees with roots and branches, living and hollow giant trees, now and then bones or a stone trunk |
 | Red desert | warm, dry land | sand, banded mesas up to 111 blocks high, cacti, the most bones and stone trunks of all biomes, in the open |
-| Open sea | cold and deep water | a plain floor, remains half sunk in it |
-| Kelp forest | warm, shallow water, on a floor lifted by up to 32 blocks | shell sand, kelp up to the surface, coral, sea grass |
+| Open sea | cold and deep water away from the coasts | a wide, dark floor of silt with a few boulders and thin sea grass, now and then a pale coral as the only light, remains half sunk in the silt; the sky is gray and often misty |
+| Kelp forest | warm, shallow water along the coasts, on a floor lifted by up to 32 blocks | shell sand, kelp up to the surface, coral, sea grass |
 | Crystal dark | -100 down to the bottom of the world | halls of dark rock lit by blue crystals, chasms from the land, remains with halls around them, sealed caverns behind violet veins |
-| High meadows | islands from 500 to 1,000 | meadows with trees and bushes, ponds, brooks that fall into mist, the youngest remains |
+| High meadows | islands from 500 to 1,000 | meadows with bushes and low, wide trees that hold on with their roots, ponds, brooks that fall into mist, the youngest remains |
 
 ### A walk through the realms
 
@@ -68,7 +68,7 @@ A new world with seed 2026 has everything close together. The coordinates are th
 3. **Chasm**, `849 96 998`. A way down begins here. One can walk it without a fall, to a hall at `863 -200 1054`.
 4. **Crystal dark**, the hall itself. Blue crystals are the only light.
 5. **Sealed cavern**. Violet veins show in the rock near `870 -233 1064`. Dig along them, down to the hall around `863 -293 1054`.
-6. **Kelp forest**, `850 -8 462`. Dive between the stems. The pale coral shines at night.
+6. **Kelp forest**, `850 -8 462`. Dive between the stems. The pale coral shines at night. Where the floor drops into the dark and turns to silt, the open sea begins.
 7. **Islands**, `168 600 544`. Fly up beside it, at `300 0 700`, through the rain clouds, which lie from 600 to 664 above the sea. Water runs from the pond over the rim.
 
 The remains lie farther out. These are one of each kind, all to be reached over land or in flight:
@@ -170,7 +170,7 @@ A field that is missing or means nothing in the realm fails the build. So does a
 
 Each field has scale in blocks, octave count and a salt. Ten required field names are checked, so misspellings fail during plugin compilation. Four of them are `underworld_temperature`, `underworld_humidity`, `skies_temperature` and `skies_humidity`. Carvers have their own fields, thresholds, vertical limits and surface buffers. The limits may lie beyond the world, so the default caves fit into a world of any height. The lowest layer is never opened, and neither are the three blocks below the floor of a [room](#rooms) or a way. `caverns` is the grid of the rooms. [Islands](#islands) have settings of their own; `islands: nil` disables them. Empty `carvers` disables carving. Biomes can add an elevation offset between -64 and 64 blocks.
 
-Feature kinds are `:tree`, `:boulder`, `:crystal` for a single spire, `:cactus`, `:cluster` for slender shards that lean out from one place, `:waterfall` for the water of [islands](#islands) and `:kelp` for the [kelp forests](#kelp-forests). A `:cactus` is a stem half to all of its configured height, with the accent at its tips. Stems at least five blocks high can turn arms up at the given radius when it is at least two. Coarse cells leave out the arms. Their block and accent materials remain logical plugin references. Placement has spacing, density, size and salt, and the realm of the biome decides where they stand. Radius is bounded to 16 blocks and height to 64. Each grid anchor evaluates in global coordinates; adjacent chunks recompute all anchors whose footprints touch them. This supports large trees crossing chunk and region boundaries without depending on generation order. Biomes sort by realm and ID, features sort by salt, and overlaps use that stable priority. A salt must be unique within its biome. Features fill empty cells. The buried ends of [roots](#woodland-trees) can also replace ground. Those of the ocean also take the place of its water, but end at its surface. Those of the underworld end at its roof, stand on any floor with air above it and have no `support_depth`. With `hangs: true` they hang from the ceiling instead, upside down. This works only in the underworld. `support_depth` defaults to **0**, which preserves gaps and overhangs (for fallen logs and other intentionally suspended features). A positive value up to 64 extends only the base footprint downward with the feature's block material: tree trunks, rock bases or crystal bases, never canopies. Supports stop at the local terrain or island surface, preserving caves below it. Unsupported footprint columns beyond the configured depth, or beyond an island edge, are trimmed rather than left floating. The expanded vertical footprint participates in chunk overlap, so support fill is independent of chunk generation order. Wyram opts its island trees and boulders into support fill.
+Feature kinds are `:tree`, `:boulder`, `:crystal` for a single spire, `:cactus`, `:cluster` for slender shards that lean out from one place, `:waterfall` for the water of [islands](#islands) and `:kelp` for the [kelp forests](#kelp-forests). A `:cactus` is a stem half to all of its configured height, with the accent at its tips. Stems at least five blocks high can turn arms up at the given radius when it is at least two. Coarse cells leave out the arms. Their block and accent materials remain logical plugin references. Placement has spacing, density, size and salt, and the realm of the biome decides where they stand. Radius is bounded to 16 blocks and height to 64. Each grid anchor evaluates in global coordinates; adjacent chunks recompute all anchors whose footprints touch them. This supports large trees crossing chunk and region boundaries without depending on generation order. Biomes sort by realm and ID, features sort by salt, and overlaps use that stable priority. A salt must be unique within its biome. Features fill empty cells. The buried ends of [roots](#trees-with-roots) can also replace ground. Those of the ocean also take the place of its water, but end at its surface. Those of the underworld end at its roof, stand on any floor with air above it and have no `support_depth`. With `hangs: true` they hang from the ceiling instead, upside down. This works only in the underworld. `support_depth` defaults to **0**, which preserves gaps and overhangs (for fallen logs and other intentionally suspended features). A positive value up to 64 extends only the base footprint downward with the feature's block material: tree trunks, rock bases or crystal bases, never canopies. Supports stop at the local terrain or island surface, preserving caves below it. Unsupported footprint columns beyond the configured depth, or beyond an island edge, are trimmed rather than left floating. The expanded vertical footprint participates in chunk overlap, so support fill is independent of chunk generation order. Wyram opts its island trees and boulders into support fill.
 
 ### Kelp forests
 
@@ -192,9 +192,9 @@ An ocean biome can grow kelp with two thin blocks. Give them separate tags. Let 
 - Tall plants share part of the draw against `density` with their neighbors, so groves alternate with clearings. Shoots bend with a common current and spread their leaves below the surface. A sideways step stops at a slope. A blade always touches a stalk. The water depth and `height` both limit the tallest shoot.
 - With a configured height of up to 6 the same feature grows a low fan of the stalk material. These plants draw independently. Wyram uses them for small tufts of grass and forks of luminous coral.
 
-### Woodland trees
+### Trees with roots
 
-For a tree with roots and branches, give a surface biome a feature like this one.
+For a tree with roots and branches, give a biome of the surface or the skies a feature like this one.
 The four blocks belong to the plugin. See [tags and connecting blocks](plugins.md#roots-and-branches)
 for how to make them meet.
 
@@ -207,8 +207,8 @@ for how to make them meet.
 ```
 
 - Set both `root` and `branch`, or omit both for the straight trunk and round
-  crown. Earlier saved trees keep that shape. The new form uses dry land in
-  the surface realm. Allow 4 to 16 blocks of radius, 10 to 64 of height and
+  crown. Earlier saved trees keep that shape. The new form needs dry land or
+  the meadow of an island. In the sea and in caves the game refuses it. Allow 4 to 16 blocks of radius, 10 to 64 of height and
   2 to 64 of `support_depth` below the first log. These are limits.
 - Each tree takes a height, spread and turn from its seed and grid square.
   Three to five branches climb in steps from the trunk. Each ends in a tuft
@@ -219,6 +219,13 @@ for how to make them meet.
   blocks. A blocked first step leaves that side bare. A root buries its end
   in the last safe column, down to at most four blocks below the surface.
   It stays inside `support_depth`. Structures still take precedence.
+- On an island, roots stay inside the rock. A root stops where fewer than five blocks
+  lie below the top, so it never comes out underneath or hangs over the rim. It also
+  stops at the bed of a brook, wet or dry, and no such tree stands in a bed. A trunk near
+  the thin rim may have few roots or none.
+- `height` and `radius` shape the tree. Wyram's woodland uses 22 and 8. The high meadows
+  use 12 and 8, which gives low trunks and flat, wide crowns, as if the wind had pressed
+  them down.
 - A chunk plans the same paths from the same anchor even when a tip crosses
   a region border. The plain rock shortcut skips chunks that a root can reach.
   Distant tiles keep the trunk and leaf clusters. They leave out generated
@@ -249,7 +256,7 @@ rooms: %Wyram.WorldGen.Rooms{
 All rooms lie on one grid, `caverns: %Wyram.WorldGen.Caverns{}` in the world generation settings. A cell is `spacing` (192) blocks wide, and a level is `level` (100) blocks high. The biome in the middle of a cell decides about it. The build fails if a biome wants larger rooms than the grid has space for: a radius of 48 and a height of 60 with the default grid.
 
 - **Not one maze.** Two by two cells form a group. Passages and ramps join only rooms of the same group, so there is always rock between two groups. `closed` (0.35) is the chance that nothing joins two levels of a group. Whoever wants to go on has to dig, or finds another way down.
-- **The way down.** A chasm winds down around its room. It is open to the sky for the first 30 to 70 blocks and goes on as a cave. Some are wide bowls and some narrow clefts. It rises half a block per block, so nobody has to jump or dig. Ground less than three blocks above the sea is never opened, so no water stands over a hole. Where no dry land lies above a room, it has no way down.
+- **The way down.** A chasm winds down around its room. It is open to the sky for the first 30 to 70 blocks and goes on as a cave. Some are wide bowls and some narrow clefts. It rises half a block per block, so nobody has to jump or dig. Ground less than three blocks above the sea is never opened, so no water stands over a hole. Where no dry land lies above a room, it has no way down. The way belongs to the surface as well: a structure above it, or ground of another height, can move or remove it with its ramp. A room can lose its only way up like this, so never count on one certain way to a place that players must reach.
 - **What stays closed.** Rooms, passages and ramps end at the roof of the underworld. A way below the sea or a valley keeps eight blocks of rock above it. The lowest layer is never opened.
 - Players never start above a chasm, and no tree stands over one. No chasm opens below a [structure](#structures).
 - Each part opens at most one stretch of a column. The cost therefore follows from the number of columns and not of blocks, and a chunk that no part touches stays [plain](#plain-chunks).
@@ -354,7 +361,7 @@ A `:waterfall` in a biome of the skies fills these beds. The water runs to the r
 
 - `density` is the share of the islands whose brooks carry water. The beds of the others stay dry.
 - `radius` is 8 to 16 and `support_depth` stays 0. `spacing` is not used.
-- `block` is the water and `accent` the mist. **Neither may be a liquid.** A liquid would flow on from the foot of the fall and flood the land below, at the latest when someone builds beside it or the world is opened again. A block that is no liquid stays where the world put it: `Liquid.stays` in `verification/lean/Liquid.lean` proves this of the flow rule. The game refuses to load a waterfall made of a liquid, with the error `:liquid_waterfall`. `scripts/test-skies.exs` checks on a running world that a fall stays as it is.
+- `block` is the water and `accent` the mist. **Neither may be a liquid.** A liquid would flow on from the foot of the fall and flood the land below, at the latest when someone builds beside it or the world is opened again. A block that is no liquid stays where the world put it: `Liquid.stays` in `verification/lean/Liquid.lean` proves this of the flow rule. The game refuses to load a waterfall made of a liquid, with the error `:liquid_waterfall` and a message that names the plugin, the biome, the feature and the block. `scripts/test-skies.exs` checks on a running world that a fall stays as it is.
 - Give both blocks `%Collision{shape: :none}`, a `:blended` material and a texture with `motion`, as Wyram's `Blocks.Brook` and `Blocks.Mist` do. One can't swim in them.
 - The water is a feature like any other: it fills only empty cells, within `radius` of points along the brook. Plain chunks and distant tiles therefore need no rule of their own for it. A distant tile shows a fall as wide as one of its cells.
 

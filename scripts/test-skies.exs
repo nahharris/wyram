@@ -59,6 +59,14 @@ green =
 
 if green < 30, do: raise("Only #{green} of 48 places on islands have a plant close by")
 
+# The trees of the large island near the start hold on with roots and spread their branches.
+grove = for cx <- 8..14, cz <- 31..39, cy <- 35..37, do: {cx, cy, cz}
+grove = WorldGenerator.chunks(context, grove)
+
+for name <- ~w(wood root branch),
+    held.(grove, blocks["wyram:" <> name]) == [],
+    do: raise("No #{name} on the island at 168 572 590")
+
 # It ends in the air, far above the land.
 {:ok, [%{height: ground}]} = Native.sample_world(context.resource, [{fx, fz}])
 true = fy - max(ground, 0) > 100

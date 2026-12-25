@@ -1,6 +1,6 @@
-//! Woodland trees. Plan each limb from the trunk, before clipping it to a chunk.
-//! Coordinates are relative to the first log.
-use super::{Feature, Generator, caverns::Nearby, layers::SOIL_DEPTH, noise};
+//! Trees with roots and branches, on land and on islands. Plan each limb from the trunk,
+//! before clipping it to a chunk. Coordinates are relative to the first log.
+use super::{Feature, Generator, Realm, caverns::Nearby, layers::SOIL_DEPTH, noise};
 
 #[cfg(kani)]
 #[path = "../../../../../verification/kani/trees.rs"]
@@ -183,8 +183,24 @@ impl Tree {
         tree
     }
 
+    /// Only a trunk, with one root straight down below it.
+    #[cfg(test)]
+    pub fn with_a_taproot(depth: i32) -> Self {
+        Self {
+            trunk: 7,
+            crowns: vec![],
+            branches: vec![],
+            roots: vec![Span {
+                at: [0, 0],
+                low: -depth,
+                high: 0,
+            }],
+        }
+    }
+
     pub fn roots(
         &mut self,
+
         g: &Generator,
         nearby: &Nearby<'_>,
         f: &Feature,
@@ -192,30 +208,21 @@ impl Tree {
         seed: u64,
         biome: usize,
     ) {
-        let reach = f.radius.min(REACH);
+        let plot = Plot {
+            g,
+            nearby,
+            anchor: [x, y, z],
+            support: f.support_depth,
+            biome,
+        };
         for side in 0..4 {
             let hash = noise::hash(seed, side, 23, 0);
             Self::root(
                 side,
                 hash,
-                reach,
+                f.radius.min(REACH),
                 f.support_depth,
-                |at, previous| {
-                    let [a, b] = [x + at[0], z + at[1]];
-                    let mut column = g.column(a, b);
-                    let top = column.height;
-                    let bed = Bed {
-                        ground: top - y,
-                        sea: g.settings.sea_level - y,
-                        same_land: column.land == biome,
-                        exposed: column.exposed,
-                    };
-                    if !bed.accepts(previous, f.support_depth) {
-                        return None;
-                    }
-                    nearby.open([a, b], &mut column);
-                    bed.landing(|h| g.opened([a, y + h, b], top, &column))
-                },
+                |at, previous| plot.landing(at, previous),
                 |span| self.roots.push(span),
             );
         }
@@ -306,6 +313,46 @@ impl Tree {
         } else {
             0
         }
+    }
+}
+
+/// The place of one tree, which its roots ask about every column that they come to.
+struct Plot<'a, 'b> {
+    g: &'a Generator,
+    nearby: &'a Nearby<'b>,
+    /// The first log.
+    anchor: [i32; 3],
+    support: i32,
+    biome: usize,
+}
+
+impl Plot<'_, '_> {
+    /// The ground of a column beside the trunk, if a root can go on there from ground at
+    /// `previous`. On an island its top is the ground, its brooks are the sea, and the air
+    /// below it is as open as a cave.
+    fn landing(&self, at: [i32; 2], previous: i32) -> Option<i32> {
+        let Self { g, .. } = self;
+        let [x, y, z] = self.anchor;
+        let [x, z] = [x + at[0], z + at[1]];
+        let mut column = g.column(x, z);
+        let on_island = g.settings.biomes[self.biome].realm == Realm::Skies;
+        let (bottom, top, water) = if on_island {
+            let (bottom, top) = column.island?;
+            (bottom, top, g.brook_level([x, z])?)
+        } else {
+            (g.bounds().0, column.height, g.settings.sea_level)
+        };
+        let bed = Bed {
+            ground: top - y,
+            sea: water - y,
+            same_land: column.has(self.biome),
+            exposed: column.exposed && !on_island,
+        };
+        if !bed.accepts(previous, self.support) {
+            return None;
+        }
+        self.nearby.open([x, z], &mut column);
+        bed.landing(|h| y + h < bottom || g.opened([x, y + h, z], top, &column))
     }
 }
 

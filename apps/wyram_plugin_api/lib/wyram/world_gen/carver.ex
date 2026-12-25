@@ -15,13 +15,19 @@ defmodule Wyram.WorldGen.Carver do
 
   def new!(attrs), do: Schema.new!(__MODULE__, attrs)
 
-  def validate(value) do
-    Schema.result(
-      Schema.complete?(value, __MODULE__) and value.kind in [:caves, :rift] and
-        Field.validate(value.field) == :ok and Schema.number?(value.threshold, 0.5, 0.95) and
-        Schema.integer?(value.min_y, -4096, 4095) and
-        Schema.integer?(value.max_y, value.min_y, 4095) and
-        Schema.integer?(value.surface_buffer, 0, 32)
-    )
+  def validate(value), do: Schema.result(problem(value) == nil)
+
+  @doc false
+  def problem(value), do: Schema.problem(value, __MODULE__, &checks/1)
+
+  defp checks(value) do
+    [
+      {:kind, &(&1 in [:caves, :rift]), ":caves or :rift"},
+      {:field, &Field.problem/1},
+      Schema.number(:threshold, 0.5, 0.95),
+      Schema.whole(:min_y, -4096, 4095),
+      {:max_y, &Schema.integer?(&1, value.min_y, 4095), "a whole number from min_y: to 4095"},
+      Schema.whole(:surface_buffer, 0, 32)
+    ]
   end
 end

@@ -24,13 +24,6 @@ defmodule Wyram.WorldGen.Sealed do
 
   def validate(value), do: Schema.result(problem(value) == nil)
 
-  def references(nil), do: []
-
-  def references(value),
-    do:
-      Enum.reject([value.trail], &is_nil/1) ++
-        Enum.flat_map(value.features, &[&1.block, &1.accent])
-
   @doc false
   def problem(value) do
     cond do
@@ -49,23 +42,16 @@ defmodule Wyram.WorldGen.Sealed do
       not Schema.integer?(value.salt, 0, 4_294_967_295) ->
         "salt: takes whole numbers from 0 to 4294967295"
 
-      not features?(value.features) ->
-        "features: takes up to 4 valid features, each with a salt of its own, without support_depth, waterfalls or kelp"
+      problem = Schema.list_problem(value.features, Feature, 4, &feature_problem/1) ->
+        "features: #{problem}"
 
       true ->
         nil
     end
   end
 
-  defp features?(features) when is_list(features) and length(features) <= 4 do
-    Enum.all?(features, &feature?/1) and
-      length(Enum.uniq_by(features, & &1.salt)) == length(features)
-  end
-
-  defp features?(_), do: false
-
-  defp feature?(feature) do
-    Feature.validate(feature) == :ok and feature.support_depth == 0 and
-      feature.kind not in [:waterfall, :kelp]
+  defp feature_problem(feature) do
+    if feature.support_depth != 0 or feature.kind in [:waterfall, :kelp],
+      do: "sealed caverns take features without support_depth, and no waterfalls or kelp"
   end
 end

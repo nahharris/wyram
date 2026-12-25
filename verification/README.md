@@ -368,6 +368,12 @@ Starting with the log, the checks follow every span to the tip.
   closed, including the block below the deepest possible tip. Once a landing
   fails there are no more steps. A rise can extend the preceding span and a
   drop can extend the new one. Even a clipped tip must end below the top.
+- A tree on an island asks about the island of each column instead of the land.
+  `a_root_on_an_island_stays_above_its_underside_and_out_of_its_brooks` runs the real
+  `Plot::landing`. The island must reach five blocks below its top, and the top must
+  lie above the water of that island. A tip ends at most four blocks below the top,
+  so a block of the island stays below every root. Every bed lies below the water,
+  which the island harnesses show, so no root lies in one.
 - For a branch, every hash can give any result. The check chooses any branch
   of a full-size plan, from height 10 to 64 and radius 4 to 16. The last
   block and the block above it must be inside that branch's own tuft.
@@ -375,7 +381,8 @@ Starting with the log, the checks follow every span to the tip.
   may answer anything. The real growth rules still have to stay inside
   the tree's box and keep every other feature out of solid ground. A tree
   that could reach a rock chunk rules out the shortcut, even if the only
-  change would be one buried tip.
+  change would be one buried tip. The tree may stand on land or on an island. Whatever
+  a root answers, it changes only the ground of its own realm in that column.
 
 These checks rely on the terrain queries to report the actual surface and
 openings. They do not prove that every instance is found, that different
@@ -482,6 +489,14 @@ opens around most of them. The [hall harnesses](kani/halls.rs) run the real `hal
   distance of the middle of the anchor's block and rounds them as `Bed::new` does. The
   box ends within `blocks` of that distance, so `structures::beds` finds the anchor from
   every box that the bed touches.
+- A hall can be higher than any cave: Wyram's highest have about 340 blocks. It opens
+  nothing in a column where it meets a sealed cavern, so a chunk at one end of it must
+  know a cavern at the other. `a_box_knows_every_shell_that_closes_a_place_in_it` runs the
+  real `Nearby::new` and `Nearby::wants` for any box, cavern and opening. The height of the
+  highest hall comes from the settings, and `a_bed_keeps_and_opens_only_what_its_box_holds`
+  shows that no hall is higher. `no_room_opens_more_than_a_box_expects`,
+  `no_passage_opens_more_than_a_box_expects` and `a_wide_way_down_is_open_to_the_sky` show
+  that no other cave opens more than 96 blocks.
 - `a_column_knows_every_bed` in the [cavern harnesses](kani/caverns.rs) shows that
   `Nearby::open_all` hands every bed to `lay`, also where no room is near. The harnesses
   for [plain chunks](kani/plain.rs) take a structure with any bed and three sealed heights.
@@ -494,6 +509,17 @@ A hall is no part of a group of rooms. It lies on the floor of a room and opens 
 and its walls stand up to 48 blocks from its structure. Nothing keeps it out of the rooms,
 passages or ramps of a second group, so a hall may join two groups. `Groups.rockBetween`
 is about rooms, passages, ramps and chasms only.
+
+Each population of structures [remembers what it found](kani/structures.rs) in 256 cells.
+`a_remembered_cell_equals_a_fresh_search` runs the real `Memory::recall` with any two
+cells and any earlier questions about both. The cells have any slots, the same one or not,
+as the solver ran out of memory with 256 of them. That every cell has one of these, and
+that they begin empty, is `a_new_memory_has_256_slots_and_knows_nothing`. A question about
+the other cell may fall into the search, as one from another thread could. The answer is
+the right one. Afterwards each slot holds nothing or the right answer for the cell that it
+names, so the next question starts from the same place. This gives an induction over any
+number of questions and cells. Review that a search depends on nothing but the cell and the
+generator, which never changes.
 
 [Halls](lean/Halls.lean) has the numbers that the solver behind Kani finds too hard.
 `within` shows that a part lies within the reach of its structure along each axis at any
@@ -538,7 +564,8 @@ for whatever these give:
   layers, a place, and a meadow that leaves its hills room below the top of the layer.
 - `an_island_keeps_to_its_layer_and_rises_above_its_water` takes any such island and
   any column. The ground that `Isle::column` gives lies in the layer. Outside the
-  water of the brooks it is higher than the water of each of them.
+  water of the brooks it is higher than their water, and in every bed it is lower. All
+  brooks of an island have the same level.
 - `a_fall_ends_in_mist_within_its_height` runs `Water::new`: water and mist together
   are no longer than the feature is high.
 - `water_never_stands_above_the_level_of_its_brook` runs `Water::block` for any brook

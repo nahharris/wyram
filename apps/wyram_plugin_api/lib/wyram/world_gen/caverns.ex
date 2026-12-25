@@ -17,12 +17,18 @@ defmodule Wyram.WorldGen.Caverns do
 
   def new!(attrs), do: Schema.new!(__MODULE__, attrs)
 
-  def validate(value) do
-    Schema.result(
-      Schema.complete?(value, __MODULE__) and Schema.integer?(value.spacing, 160, 256) and
-        Schema.integer?(value.level, 80, 128) and Schema.number?(value.closed, 0, 1) and
-        Schema.integer?(value.salt, 0, 4_294_967_295)
-    )
+  def validate(value), do: Schema.result(problem(value) == nil)
+
+  @doc false
+  def problem(value), do: Schema.problem(value, __MODULE__, &checks/1)
+
+  defp checks(_) do
+    [
+      Schema.whole(:spacing, 160, 256),
+      Schema.whole(:level, 80, 128),
+      Schema.number(:closed, 0, 1),
+      Schema.salt()
+    ]
   end
 
   @doc "The widest radius and the largest height of a room that this grid has space for."

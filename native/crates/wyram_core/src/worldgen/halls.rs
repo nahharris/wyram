@@ -28,6 +28,12 @@ pub fn reach(reach: f64, hall: &Hall) -> i32 {
     blocks(DIAGONAL * (reach + f64::from(SHELL + hall.margin[1])))
 }
 
+/// No hall opens more blocks above each other than this, if its structure rises at most
+/// `rise` blocks above the anchor.
+pub fn highest(rise: i32, hall: &Hall) -> i32 {
+    (rise + 1 + hall.headroom[1]).max(LOWEST as i32)
+}
+
 /// The whole blocks from an anchor within which the box of its bed ends, if no corner of
 /// the bed lies further than `far` from the middle of the anchor's block along either axis.
 fn blocks(far: f64) -> i32 {
@@ -459,6 +465,7 @@ mod tests {
                 if let Some([_, high]) = bed.opening(&g, [x, 0], &column) {
                     assert!(high <= bed.max[1], "a hall of {hash} ends above its box");
                     highest = highest.max(high - bed.max[1]);
+                    assert!(high - bed.base <= super::highest(5, &hall));
                 }
             }
         }

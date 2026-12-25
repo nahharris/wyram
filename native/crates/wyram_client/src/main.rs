@@ -929,6 +929,8 @@ struct Game {
     pace: refresh::Pace,
     outbound: Option<outbound::Outbound>,
     outbound_error: Option<outbound::SendError>,
+    /// Why the game cannot go on with what the engine sent.
+    refusal: Option<String>,
 }
 
 impl Game {
@@ -937,7 +939,7 @@ impl Game {
     fn receive_packets(&mut self) {
         let start = Instant::now();
         for _ in 0..32 {
-            if start.elapsed() >= Duration::from_millis(1) {
+            if self.refusal.is_some() || start.elapsed() >= Duration::from_millis(1) {
                 break;
             }
             let Some(packet) = self.inbound.as_ref().and_then(|r| r.try_recv().ok()) else {
@@ -985,8 +987,16 @@ impl Game {
                 distant,
                 notices,
             } => {
-                let Ok(shapes) = wyram_core::shape::Shapes::new(connecting) else {
-                    return;
+                let shapes = match wyram_core::shape::Shapes::new(connecting) {
+                    Ok(shapes) => shapes,
+                    // Without them, blocks would look and collide in another way than they do
+                    // for the engine.
+                    Err(reason) => {
+                        self.refusal = Some(format!(
+                            "the engine sent shapes of connecting blocks that this client cannot read: {reason}"
+                        ));
+                        return;
+                    }
                 };
                 self.world.set_catalog(descriptors, noncolliding, shapes);
                 self.world.set_top(distant.top());
@@ -1123,6 +1133,7 @@ impl Game {
             pace: refresh::Pace::new(),
             outbound: None,
             outbound_error: None,
+            refusal: None,
         }
     }
 
@@ -1605,7 +1616,7 @@ impl ApplicationHandler<UserEvent> for Game {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        if self.outbound_error.is_some() {
+        if self.outbound_error.is_some() || self.refusal.is_some() {
             event_loop.exit();
             return;
         }
@@ -1660,6 +1671,10 @@ fn main() {
         eprintln!(
             "engine send queue failed ({error:?}); session ended, pending edits may be undelivered"
         );
+    }
+    if let Some(reason) = game.refusal {
+        eprintln!("session ended: {reason}");
+        std::process::exit(1);
     }
 }
 
@@ -1740,6 +1755,43 @@ mod tests {
         while game.world.chunk_count() > 0 {
             game.receive_packets();
         }
+    }
+
+    #[test]
+    fn shapes_that_cannot_be_read_end_the_session_with_a_reason() {
+        let hello = |connecting: serde_json::Value| {
+            serde_json::json!({"type": "hello", "colors": {}, "descriptors": {},
+                "noncolliding": [], "placeable": [], "characters": [], "connecting": connecting})
+        };
+        let greeted = |connecting| {
+            let (sender, receiver) = std::sync::mpsc::channel();
+            let forget = super::ServerPacket::Forget { key: [0, 0, 0] };
+            let packets = [serde_json::from_value(hello(connecting)).unwrap(), forget];
+            for packet in packets {
+                let packet = super::ReceivedPacket {
+                    packet,
+                    decode_cpu_ms: 0.0,
+                    wire_bytes: 0,
+                    queued_at: std::time::Instant::now(),
+                };
+                sender.send(packet).unwrap();
+            }
+            let mut game = super::Game::new();
+            let air = vec![0; wyram_core::BYTE_COUNT];
+            game.world.receive_packed([0, 0, 0], 0, air);
+            game.inbound = Some(receiver);
+            game.receive_packets();
+            (game.refusal, game.world.chunk_count())
+        };
+        assert_eq!(greeted(serde_json::json!([[4, 3, [4]]])).0, None);
+        let (refusal, chunks) = greeted(serde_json::json!([[4, 3, [4]], [4, 3, [4]]]));
+        assert!(
+            refusal
+                .unwrap()
+                .ends_with("cannot read: duplicate connecting block")
+        );
+        // Nothing that comes after it is used any more.
+        assert_eq!(chunks, 1);
     }
 
     #[test]
