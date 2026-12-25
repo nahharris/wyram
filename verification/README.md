@@ -396,12 +396,17 @@ callers copy only tips of the same plant and use the same bed throughout.
 The solver need not follow the hash or unroll 64 heights. The winner check
 uses arbitrary draw results for one ordered biome list. Only the first
 successful entry of the same kind and spacing can claim that square.
+The generator passes the same grid origin it adds to the anchor offset.
+The offset is the margin plus a remainder less than spacing minus twice
+the margin. The check includes every offset inside the square.
 The [plain checks](kani/plain.rs) take even impossible masks when reading
 outside a box and reject plain water where any ocean plant box intersects.
 They assume that the generator found the instances.
 
 [Distant water](kani/src/wet.rs) checks the extra word on a distant vertex
-against the signed shift and low half used in `light.wgsl`. Check the
+against the signed shift and low half used in `light.wgsl`. The real
+descriptor decides whether there is clear liquid. An opaque liquid,
+solid or air must yield zero even for the open sky sentinel. Check the
 quarter-block scale in both files when either changes. World limits bound
 the packed value to −16384 through 16384 quarters. The error is relative
 to the f32 surface drawn by the mesh. The ordered keys and the rule that
