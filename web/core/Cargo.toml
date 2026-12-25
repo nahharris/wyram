@@ -1,0 +1,20 @@
+[package]
+name = "wyram_web_core"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+erltf = "0.16"
+erltf_serde = { version = "0.16", features = ["elixir-interop"] }
+serde = { version = "1", features = ["derive"] }
+wasm-bindgen = "=0.2.129"
+wyram_core = { path = "../../native/crates/wyram_core" }
+
+[profile.release]
+lto = true
+codegen-units = 1
