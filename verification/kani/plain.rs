@@ -386,13 +386,15 @@ pub(super) fn usual_generator() -> Generator {
     }
 }
 
-/// For proofs in which `known_touch` answers for it.
+/// For proofs in which `known_touch` answers for it. It may bring any bed: what a bed keeps
+/// and opens reaches a chunk only through the openings and the sealed heights of its
+/// columns, and the proofs of `halls` show that every chunk knows those.
 fn structure_without_parts() -> structures::Instance {
     structures::Instance {
         parts: vec![],
         realm: any_realm(),
         wear: Default::default(),
-        bed: None,
+        bed: kani::any::<bool>().then(crate::worldgen::halls::proofs::any_bed),
     }
 }
 
@@ -691,7 +693,8 @@ fn known_opened(_: &Generator, p: [i32; 3], surface: i32, column: &Column) -> bo
 }
 
 /// Where no opening reaches and no carver may open anything, the rock is whole. The same
-/// goes for an island close above an opening, as openings end with the ground.
+/// goes for an island close above an opening, as openings end with the ground. Sealed
+/// heights only keep more rock, however many there are and wherever they lie.
 #[kani::proof]
 #[kani::unwind(8)]
 #[kani::stub(Generator::carved, known_carved)]
@@ -712,7 +715,9 @@ fn rock_away_from_openings_and_carvers_is_closed() {
         [low, high]
     };
     column.openings = vec![opening(), opening(), opening()];
-    column.sealed = vec![[any_height(), any_height()]];
+    // A sealed cavern, and the rock that two beds of remains keep.
+    let kept = || [any_height(), any_height()];
+    column.sealed = vec![kept(), kept(), kept()];
     let p: [i32; 3] = kani::any();
     kani::assume((0..3).all(|i| {
         let reach = if i == 1 { near } else { 0 };

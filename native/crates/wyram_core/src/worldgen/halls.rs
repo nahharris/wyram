@@ -3,6 +3,10 @@
 //! takes its shape from the rooms of `caverns`. A few stay in rock that nothing ever opens.
 use super::{Column, Generator, Hall, caverns, noise};
 
+#[cfg(kani)]
+#[path = "../../../../../verification/kani/halls.rs"]
+pub(super) mod proofs;
+
 /// Rock that stays below a structure, and around one that is buried.
 const SHELL: i32 = caverns::SHELL;
 /// A hall is at least this high in its middle.
@@ -12,11 +16,28 @@ const END: f64 = 0.45;
 /// The walls of a hall come nearer and stand back over about this many blocks.
 const LOBE: f64 = 56.0;
 
+/// A little more than the square root of two: how much further than its sides the corners
+/// of a square lie from its middle.
+const DIAGONAL: f64 = 1.42;
+
 /// No bed keeps or opens anything further from the anchor of a structure that reaches
-/// `reach` blocks, with a hall that has the widest margin. The corners of the outline lie
-/// further out than its sides.
+/// `reach` blocks, with a hall that has the widest margin. The outline of a bed is a
+/// rectangle around all parts, so its corners can lie that much further out than the parts,
+/// whichever way the structure is turned. `Halls.lean` shows that this is enough.
 pub fn reach(reach: f64, hall: &Hall) -> i32 {
-    (1.2 * (reach + f64::from(SHELL + hall.margin[1]))).ceil() as i32 + 2
+    blocks(DIAGONAL * (reach + f64::from(SHELL + hall.margin[1])))
+}
+
+/// The whole blocks from an anchor within which the box of its bed ends, if no corner of
+/// the bed lies further than `far` from the middle of the anchor's block along either axis.
+fn blocks(far: f64) -> i32 {
+    far.ceil() as i32 + 2
+}
+
+/// The first and the last block of a box along one axis, if its corners lie from `least`
+/// to `most`. A block more on each side leaves room for the wandering walls of a hall.
+fn around(least: f64, most: f64) -> [i32; 2] {
+    [least.floor() as i32 - 1, most.ceil() as i32 + 1]
 }
 
 /// How a structure lies in the rock.
@@ -74,7 +95,8 @@ pub struct Bed {
     top: i32,
     lying: Lying,
     vault: Option<Vault>,
-    /// The corners between which the bed keeps or opens anything.
+    /// The corners between which the bed keeps, opens or closes anything. It has no lower
+    /// end: an opening that reaches into the kept rock ends on it, however deep it began.
     min: [i32; 3],
     max: [i32; 3],
 }
@@ -188,12 +210,9 @@ impl Bed {
                 .fold(f64::NEG_INFINITY, f64::max)
         };
         let above = vault.map_or(top + SHELL, |v| (base + v.height.ceil() as i32).max(top));
-        bed.min = [
-            least(0).floor() as i32 - 1,
-            ground,
-            least(1).floor() as i32 - 1,
-        ];
-        bed.max = [most(0).ceil() as i32 + 1, above, most(1).ceil() as i32 + 1];
+        let ([west, east], [north, south]) = (around(least(0), most(0)), around(least(1), most(1)));
+        bed.min = [west, i32::MIN, north];
+        bed.max = [east, above, south];
         bed
     }
 
@@ -269,28 +288,180 @@ impl Bed {
     }
 }
 
+/// What the hall of a bed opens in a column: what `caverns::kept` leaves of it. Sealed
+/// caverns stay sealed, so a hall that would meet one or the rock around it opens nothing
+/// in that column.
+fn hall(g: &Generator, bed: &Bed, at: [i32; 2], column: &Column) -> Option<[i32; 2]> {
+    let hall = bed.opening(g, at, column)?;
+    let [low, high] = caverns::kept(g, hall, column)?;
+    let mut sealed = column.sealed.iter();
+    (!sealed.any(|[from, to]| *from <= high && *to >= low)).then_some([low, high])
+}
+
+/// What the rock that beds keep leaves of an opening. Whatever is open ends on the ground
+/// of a structure, however deep it began.
+fn ends_on(opening: [i32; 2], kept: &[[i32; 2]]) -> Option<[i32; 2]> {
+    kept.iter().try_fold(opening, |[low, high], [from, to]| {
+        if low > *to || high < *from {
+            return Some([low, high]);
+        }
+        (*to < high).then_some([to + 1, high])
+    })
+}
+
 /// Notes in a column what the beds keep and what their halls open. The rooms, passages and
-/// ramps of `caverns` come first. Whatever is open ends on the ground of a structure.
+/// ramps of `caverns` come first.
 pub fn lay(g: &Generator, beds: &[Bed], at: [i32; 2], column: &mut Column) {
-    let meets = |[from, to]: [i32; 2], [low, high]: [i32; 2]| from <= high && to >= low;
     for bed in beds {
-        let hall = bed
-            .opening(g, at, column)
-            .and_then(|hall| caverns::kept(g, hall, column));
-        // Sealed caverns stay sealed.
-        if let Some(hall) = hall.filter(|hall| !column.sealed.iter().any(|s| meets(*s, *hall))) {
+        if let Some(hall) = hall(g, bed, at, column) {
             column.openings.push(hall);
         }
     }
-    let kept: Vec<[i32; 2]> = beds.iter().filter_map(|bed| bed.kept(g, at)).collect();
-    for [from, to] in &kept {
-        column.openings.retain_mut(|[low, high]| {
-            if *low > *to || *high < *from {
-                return true;
-            }
-            *low = to + 1;
-            *low <= *high
-        });
-    }
+    // A hall asks what was sealed before, so the kept rock is noted after all halls.
+    let before = column.sealed.len();
+    let kept = beds.iter().filter_map(|bed| bed.kept(g, at));
     column.sealed.extend(kept);
+    let kept = &column.sealed[before..];
+    let mut left = 0;
+    for i in 0..column.openings.len() {
+        if let Some(opening) = ends_on(column.openings[i], kept) {
+            column.openings[left] = opening;
+            left += 1;
+        }
+    }
+    column.openings.truncate(left);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::worldgen::Settings;
+
+    fn hall() -> Hall {
+        Hall {
+            open: 1.0,
+            partly: 0.0,
+            margin: [8, 8],
+            headroom: [4, 4],
+        }
+    }
+
+    /// Remains in the shape of a plus that reach 60 blocks along both axes, turned by an
+    /// eighth of a circle: the corners of their outline then point along X and Z.
+    fn plus(lying: Lying) -> Bed {
+        let turn = [std::f64::consts::FRAC_1_SQRT_2; 2];
+        Bed::new(
+            &hall(),
+            Laid {
+                anchor: [0, -100, 0],
+                turn,
+                low: [-60.0; 2],
+                high: [60.0; 2],
+                bottom: -100,
+                top: -95,
+                lying,
+                hash: 7,
+            },
+        )
+    }
+
+    #[test]
+    fn no_bed_keeps_or_opens_anything_further_from_its_anchor_than_reach_says() {
+        let g = Generator::new(2026, Settings::default()).unwrap();
+        let far = reach(60.0, &hall());
+        for lying in [Lying::Buried, Lying::Open, Lying::Partly] {
+            let bed = plus(lying);
+            for beyond in far + 1..far + 64 {
+                for at in [[beyond, 0], [-beyond, 0], [0, beyond], [0, -beyond]] {
+                    assert!(!bed.is_near(at), "{lying:?} is near {at:?}, beyond {far}");
+                    assert_eq!(bed.kept(&g, at), None, "{lying:?} keeps rock at {at:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn what_a_bed_closes_far_below_it_is_found_from_there() {
+        let g = Generator::new(2026, Settings::default()).unwrap();
+        let bed = plus(Lying::Buried);
+        let mut column = g.column(0, 0);
+        // An opening that began far below the bed and reached into its rock.
+        column.openings = vec![[-500, -98]];
+        column.sealed = vec![];
+        lay(&g, std::slice::from_ref(&bed), [0, 0], &mut column);
+        assert!(column.openings.is_empty(), "open below remains");
+        assert!(
+            bed.touches([0, -500, 0], [15, -485, 15]),
+            "a chunk far below does not find the bed that closes it"
+        );
+    }
+
+    #[test]
+    fn nothing_opens_the_rock_that_a_bed_keeps() {
+        let g = Generator::new(2026, Settings::default()).unwrap();
+        let bed = plus(Lying::Open);
+        let mut column = g.column(0, 0);
+        column.openings = vec![[-130, -90], [-103, -101]];
+        column.sealed = vec![];
+        lay(&g, std::slice::from_ref(&bed), [0, 0], &mut column);
+        let kept = bed.kept(&g, [0, 0]).unwrap();
+        assert_eq!(kept, [-104, -101]);
+        for y in kept[0]..=kept[1] {
+            assert_eq!(column.opening(y), None, "open at {y}");
+            assert!(column.is_kept(y), "a carver may open {y}");
+        }
+        assert_eq!(column.opening(-100), Some([-100, -90]));
+    }
+
+    #[test]
+    fn a_hall_stays_out_of_a_sealed_cavern_and_the_rock_around_it() {
+        let g = Generator::new(2026, Settings::default()).unwrap();
+        let bed = plus(Lying::Open);
+        let mut column = g.column(0, 0);
+        column.underworld = Some((-40, 0));
+        column.openings = vec![];
+        column.sealed = vec![];
+        let mut alone = column.clone();
+        lay(&g, std::slice::from_ref(&bed), [0, 0], &mut alone);
+        let [floor, ceiling] = alone.opening(-100).expect("a hall around the middle");
+        assert_eq!(floor, -100);
+        // The rock around a sealed cavern begins where the hall would end.
+        column.sealed = vec![[ceiling, ceiling + 20]];
+        lay(&g, std::slice::from_ref(&bed), [0, 0], &mut column);
+        assert!(column.openings.is_empty(), "a hall opens a sealed cavern");
+    }
+
+    #[test]
+    fn no_hall_is_higher_than_the_box_of_its_bed() {
+        let g = Generator::new(2026, Settings::default()).unwrap();
+        let mut column = g.column(0, 0);
+        column.underworld = Some((-40, 0));
+        let hall = Hall {
+            headroom: [4, 9],
+            ..hall()
+        };
+        let mut highest = i32::MIN;
+        for hash in 0..64 {
+            let bed = Bed::new(
+                &hall,
+                Laid {
+                    anchor: [0, -100, 0],
+                    turn: [1.0, 0.0],
+                    low: [-20.0; 2],
+                    high: [20.0; 2],
+                    bottom: -100,
+                    top: -95,
+                    lying: Lying::Open,
+                    hash,
+                },
+            );
+            for x in -30..=30 {
+                if let Some([_, high]) = bed.opening(&g, [x, 0], &column) {
+                    assert!(high <= bed.max[1], "a hall of {hash} ends above its box");
+                    highest = highest.max(high - bed.max[1]);
+                }
+            }
+        }
+        assert_eq!(highest, 0, "no hall reaches the top of its box");
+    }
 }
