@@ -26,6 +26,10 @@ STUBS = {
 TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml"}
 FIRST = "a" * 40
 SECOND = "b" * 40
+WINDOWS = "https://github.com/nahharris/wyram#windows-development"
+CATALOG = "Wyram couldn’t read this world’s blocks in the browser. Try again or play on Windows."
+BEHIND = "This browser couldn’t keep up with the world. Try again or play on Windows."
+SLOW = "Starting the world took too long. Try again or play on Windows."
 
 
 class Site(http.server.ThreadingHTTPServer):
@@ -101,12 +105,35 @@ class Game:
     def run(self, script):
         return self.page.evaluate(script)
 
+    def show(self, visible):
+        """What the browser does when the tab moves to the front or behind another."""
+        self.page.evaluate(
+            """visible => {
+                Object.defineProperty(document, "hidden", { configurable: true, get: () => !visible });
+                Object.defineProperty(document, "visibilityState", {
+                    configurable: true,
+                    get: () => (visible ? "visible" : "hidden"),
+                });
+                document.dispatchEvent(new Event("visibilitychange"));
+            }""",
+            visible,
+        )
+
+    def expect_starting(self):
+        expect(self.status).to_have_text("Generating a new world…")
+        expect(self.canvas).to_be_visible()
+        assert (self.count("engine stop"), self.count("client stop")) == (0, 0), self.log()
+
     def expect_stopped(self, message, link="Try again"):
         expect(self.status).to_have_text(message)
         expect(self.retry).to_have_text(link)
         expect(self.retry).to_be_focused()
         expect(self.landing).to_be_visible()
         expect(self.canvas).to_be_hidden()
+        # Whatever went wrong, the saved game on Windows stays one click away.
+        windows = self.page.get_by_role("link", name="Play on Windows")
+        expect(windows).to_be_visible()
+        expect(windows).to_have_attribute("href", WINDOWS)
         # Exactly one shutdown each, however many ways the session ended.
         assert self.count("engine stop") == self.count("engine open") <= 1, self.log()
         assert self.count("client stop") == 1, self.log()
@@ -189,14 +216,53 @@ def an_engine_failure_during_startup_stops_the_client(game):
 def a_startup_that_takes_too_long_stops_both_sides(game):
     game.start()
     game.page.clock.fast_forward(240_000)
-    game.expect_stopped("Starting the world took too long. Try again or play on Windows.")
+    game.expect_stopped(SLOW)
+
+
+def a_hidden_page_gets_its_whole_startup_time_once_it_shows(game):
+    game.start()
+    game.page.clock.fast_forward(100_000)
+    # A hidden page draws no frame, so the first one cannot come.
+    game.show(False)
+    game.page.clock.fast_forward(3_600_000)
+    game.expect_starting()
+    game.show(True)
+    game.page.clock.fast_forward(100_000)
+    game.expect_starting()
+    # Shown again and still stalled, it ends after the time it had left.
+    game.page.clock.fast_forward(40_000)
+    game.expect_stopped(SLOW)
+
+
+def a_page_hidden_from_the_click_on_starts_once_it_shows(game):
+    game.show(False)
+    game.start()
+    game.page.clock.fast_forward(3_600_000)
+    game.show(True)
+    game.run("wyramTest.engine.ready(); wyramTest.client.onReady()")
+    expect(game.canvas).to_be_focused()
+    game.page.clock.fast_forward(3_600_000)
+    game.show(False)
+    game.show(True)
+    game.page.clock.fast_forward(3_600_000)
+    expect(game.landing).to_be_hidden()
+    assert (game.count("engine stop"), game.count("client stop")) == (0, 0), game.log()
+
+
+def a_failure_while_hidden_still_ends_the_session(game):
+    game.start()
+    game.show(False)
+    game.run("wyramTest.engine.fail('The Wyram world stopped.')")
+    game.show(True)
+    game.page.clock.fast_forward(3_600_000)
+    game.expect_stopped("Wyram couldn’t load. Check your connection and try again.")
 
 
 def a_timeout_while_the_client_loads_never_starts_it(game):
     game.play.click()
     game.wait_for("client init")
     game.page.clock.fast_forward(240_000)
-    expect(game.status).to_have_text("Starting the world took too long. Try again or play on Windows.")
+    expect(game.status).to_have_text(SLOW)
     game.run("wyramTest.finishInit()")
     game.page.wait_for_timeout(300)
     assert game.log() == ["client init"], game.log()
@@ -221,6 +287,39 @@ def a_client_failure_stops_the_engine(game):
     game.expect_stopped("Wyram couldn’t start WebGPU. Check graphics acceleration or try another desktop browser.")
 
 
+def a_catalog_the_client_cannot_read_is_named_without_its_details(game):
+    game.start()
+    game.run(
+        "wyramTest.client.onError('The browser client could not read the shapes of connecting blocks."
+        " shape 7 names side 9')"
+    )
+    game.expect_stopped(CATALOG)
+    assert "shape 7" not in game.page.locator("body").inner_text()
+
+
+def a_catalog_the_game_refuses_is_named_too(game):
+    game.start()
+    game.run(
+        "wyramTest.client.onError('The session ended: the engine sent shapes of connecting blocks"
+        " that this client cannot read: shape 7 names side 9.')"
+    )
+    game.expect_stopped(CATALOG)
+
+
+def a_browser_that_falls_behind_while_starting_is_told_so(game):
+    game.start()
+    game.run("wyramTest.client.onError('The browser could not keep up with the world stream.')")
+    game.expect_stopped(BEHIND)
+
+
+def an_engine_that_stops_reading_edits_in_play_is_named(game):
+    game.start()
+    game.run("wyramTest.engine.ready(); wyramTest.client.onReady()")
+    expect(game.canvas).to_be_focused()
+    game.run("wyramTest.engine.fail('Wyram is no longer reading edits')")
+    game.expect_stopped(BEHIND)
+
+
 def leaving_the_page_stops_both_sides(game):
     game.start()
     game.run("wyramTest.engine.ready(); wyramTest.client.onReady()")
@@ -237,9 +336,16 @@ CHECKS = [
     (losing_the_network_before_the_last_check_ends_startup, {}),
     (an_engine_failure_during_startup_stops_the_client, {}),
     (a_startup_that_takes_too_long_stops_both_sides, {"clock": True}),
+    (a_hidden_page_gets_its_whole_startup_time_once_it_shows, {"clock": True}),
+    (a_page_hidden_from_the_click_on_starts_once_it_shows, {"clock": True}),
+    (a_failure_while_hidden_still_ends_the_session, {"clock": True}),
     (a_timeout_while_the_client_loads_never_starts_it, {"clock": True, "hold_init": True}),
     (a_failure_in_play_stops_both_sides, {}),
     (a_client_failure_stops_the_engine, {}),
+    (a_catalog_the_client_cannot_read_is_named_without_its_details, {}),
+    (a_catalog_the_game_refuses_is_named_too, {}),
+    (a_browser_that_falls_behind_while_starting_is_told_so, {}),
+    (an_engine_that_stops_reading_edits_in_play_is_named, {}),
     (leaving_the_page_stops_both_sides, {}),
 ]
 

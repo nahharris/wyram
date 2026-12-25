@@ -229,6 +229,86 @@ test("an engine that never becomes ready times out and is terminated", async () 
   }
 });
 
+/** The page's document, as far as the engine looks at it. */
+class FakePage extends EventTarget {
+  hidden = false;
+  listening = 0;
+  addEventListener(...listener) {
+    this.listening++;
+    super.addEventListener(...listener);
+  }
+  removeEventListener(...listener) {
+    this.listening--;
+    super.removeEventListener(...listener);
+  }
+  show(visible) {
+    this.hidden = !visible;
+    this.dispatchEvent(new Event("visibilitychange"));
+  }
+}
+
+/** Runs `body` with a page and a clock that only `pass` moves. */
+async function withPage(body) {
+  let now = 0;
+  mock.timers.enable({ apis: ["setTimeout"] });
+  mock.method(performance, "now", () => now);
+  const page = (globalThis.document = new FakePage());
+  try {
+    await body(page, milliseconds => {
+      now += milliseconds;
+      mock.timers.tick(milliseconds);
+    });
+  } finally {
+    delete globalThis.document;
+    mock.restoreAll();
+    mock.timers.reset();
+  }
+}
+
+test("startup time passes only while the page is visible, and what is left still ends a stalled engine", () =>
+  withPage(async (page, pass) => {
+    const { engine, errors, worker } = open();
+    pass(100_000);
+    page.show(false);
+    pass(3_600_000);
+    assert.equal(worker.terminated, 0);
+    page.show(true);
+    pass(79_999);
+    assert.deepEqual([worker.terminated, errors.length], [0, 0]);
+    pass(1);
+    assert.equal(worker.terminated, 1);
+    assert.match(errors[0].message, /timed out/);
+    await assert.rejects(engine.ready, /timed out/);
+    assert.equal(page.listening, 0);
+  }));
+
+test("an engine opened on a hidden page starts its startup time when the page shows", () =>
+  withPage(async (page, pass) => {
+    page.hidden = true;
+    const { errors, worker } = open();
+    pass(3_600_000);
+    page.show(true);
+    pass(179_999);
+    assert.deepEqual([worker.terminated, errors.length], [0, 0]);
+    pass(1);
+    assert.equal(errors.length, 1);
+  }));
+
+test("a ready or stopped engine no longer watches the page", () =>
+  withPage(async (page, pass) => {
+    const ready = open();
+    assert.equal(page.listening, 1);
+    ready.worker.say("ready");
+    assert.equal(page.listening, 0);
+    const stopped = open();
+    stopped.engine.stop();
+    assert.equal(page.listening, 0);
+    page.show(false);
+    page.show(true);
+    pass(3_600_000);
+    assert.deepEqual([ready.errors, stopped.errors, ready.worker.terminated], [[], [], 0]);
+  }));
+
 test("a page without isolation fails without starting a worker", async () => {
   globalThis.crossOriginIsolated = false;
   try {

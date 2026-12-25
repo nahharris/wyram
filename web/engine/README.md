@@ -132,6 +132,10 @@ and 8 MiB ([`web/client/inbox`](../client/inbox/src/lib.rs)). So at most
 64 MiB that end a session. A waiting port costs the player time only. It
 reads no input while it waits, and the page keeps the newest input for it.
 
+The engine's 180 seconds for startup count only while the page is visible,
+like the page's own 240 seconds. Popcorn's limits inside the worker, 60
+seconds to boot and 90 to start the application, run on regardless.
+
 ## Packets to the engine
 
 The port acknowledges each packet it reads. [`outbox.js`](outbox.js) lets
