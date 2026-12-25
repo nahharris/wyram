@@ -82,7 +82,8 @@ defmodule Wyram.Engine.ClientLifecycleTest do
         assert closed.exit_waiters == []
       end)
 
-    refute log =~ "warning"
+    # Other tests log at the same time, so ask only for the message of the client.
+    refute log =~ "Native client exited"
   end
 
   test "failed close retains the native failure status" do
