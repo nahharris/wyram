@@ -52,8 +52,8 @@ Wyram has these biomes:
 
 | Biome | Where | What one finds there |
 | --- | --- | --- |
-| Woodland | cool, damp land | trees with roots and branches, living and hollow giant trees, stone trunks, Crownbacks of all kinds |
-| Red desert | warm, dry land | sand, banded mesas up to 111 blocks high, cacti, bones that lie in the open |
+| Woodland | cool, damp land | trees with roots and branches, living and hollow giant trees, now and then bones or a stone trunk |
+| Red desert | warm, dry land | sand, banded mesas up to 111 blocks high, cacti, the most bones and stone trunks of all biomes, in the open |
 | Open sea | cold and deep water | a plain floor, remains half sunk in it |
 | Kelp forest | warm, shallow water, on a floor lifted by up to 32 blocks | shell sand, kelp up to the surface, coral, sea grass |
 | Crystal dark | -100 down to the bottom of the world | halls of dark rock lit by blue crystals, chasms from the land, remains with halls around them, sealed caverns behind violet veins |
