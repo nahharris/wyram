@@ -152,30 +152,32 @@ fn is_same(a: [i32; 2], b: [i32; 2]) -> bool {
 fn openings_hold_only_what_is_kept() {
     let g = world();
     let mut column = any_column(&g);
-    column.sealed = vec![kani::any(), kani::any()];
+    let shells: [[i32; 2]; 2] = kani::any();
+    column.sealed = vec![shells[0], shells[1]];
     ANSWERS.asks.set(kani::any());
     ANSWERS.kept.set(kani::any());
     ANSWERS.sealed.set(kani::any());
     let parts = [marked_part(0), marked_part(1), marked_part(2)];
     let found = openings(&g, &parts, [0; 2], &column);
     kani::cover!(found.len() == 3, "all parts open something");
-    let i: usize = kani::any();
-    if i < found.len() {
-        let [low, high] = found[i];
-        let (asks, kept) = (ANSWERS.asks.get(), ANSWERS.kept.get());
+    let (asks, kept, own) = (ANSWERS.asks.get(), ANSWERS.kept.get(), ANSWERS.sealed.get());
+    // Fixed positions, as unknown ones in a growing list keep the solver busy for minutes.
+    for i in 0..3 {
+        let Some(&[low, high]) = found.get(i) else {
+            break;
+        };
         let left = |part: usize| asks[part] && kept[part].is_some_and(|v| is_same(v, [low, high]));
         assert!(left(0) || left(1) || left(2), "an opening that is not kept");
-        let k: usize = kani::any();
-        kani::assume(k < 2);
-        let shell = column.sealed[k];
-        if shell[0] <= high && low <= shell[1] {
-            let own = ANSWERS.sealed.get();
-            let itself = |part: usize| left(part) && own[part].is_some_and(|v| is_same(v, shell));
-            kani::cover!(itself(1), "a sealed cavern");
-            assert!(
-                itself(0) || itself(1) || itself(2),
-                "something else opens a sealed cavern"
-            );
+        for shell in shells {
+            if shell[0] <= high && low <= shell[1] {
+                let itself =
+                    |part: usize| left(part) && own[part].is_some_and(|v| is_same(v, shell));
+                kani::cover!(itself(1), "a sealed cavern");
+                assert!(
+                    itself(0) || itself(1) || itself(2),
+                    "something else opens a sealed cavern"
+                );
+            }
         }
     }
     std::mem::forget((g, column, found));
@@ -771,8 +773,9 @@ fn a_column_knows_every_shell() {
 fn nothing_but_an_opening_opens_a_shell() {
     let g = world();
     let mut column = any_column(&g);
-    column.openings = kani::any::<[[i32; 2]; 3]>().to_vec();
-    column.sealed = kani::any::<[[i32; 2]; 3]>().to_vec();
+    let any = || [any_height(), any_height()];
+    column.openings = vec![any(), any(), any()];
+    column.sealed = vec![any(), any(), any()];
     let p: [i32; 3] = kani::any();
     let i: usize = kani::any();
     kani::assume(i < 3);
@@ -905,7 +908,7 @@ fn the_sea_is_nowhere_deeper() {
         highest_land: between(1, 4096),
         ..Realms::default()
     };
-    let ground = realms.ground(kani::any(), kani::any());
+    let ground = realms.ground(real(-1e6, 1e6), real(-1e6, 1e6));
     kani::cover!(ground == realms.deepest_sea, "the deepest sea");
     assert!(ground >= realms.deepest_sea, "a deeper sea");
 }

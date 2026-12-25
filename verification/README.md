@@ -210,9 +210,11 @@ The [cave harnesses](kani/caverns.rs) show the rest on the real `caverns.rs`:
 
 [Sealed caverns](../docs/world-generation.md#sealed-caverns) have rock on every side:
 
-- `nothing_but_a_sealed_cavern_opens_its_shell` runs the real `Nearby::open` and `opened`.
-  Three parts may ask for any heights, and carvers may open anything. A height that belongs
-  to a sealed cavern or its shell is open only if that very cavern opens it.
+- Three harnesses show that a height that belongs to a sealed cavern or its shell is open
+  only if that very cavern opens it. `a_column_knows_every_shell` runs the real
+  `Nearby::open`. `openings_hold_only_what_is_kept` shows that an opening meets no shell but
+  that of its own part. `nothing_but_an_opening_opens_a_shell` lets carvers open anything
+  and shows that they stop at shells. All at once had no result after more than ten minutes.
 - `a_shell_surrounds_every_open_place_of_a_sealed_cavern` shows that the shell reaches four
   blocks above and below each open place and into the four columns beside it, and that the
   ground there is not lower. Together, no place beside the cavern is open. It takes from
