@@ -6,6 +6,7 @@ import Noise
 import Columns
 import Runs
 import Near
+import Air
 import Groups
 import Region
 import Weather
@@ -77,7 +78,9 @@ run_cmd do
                ``Runner.stay,
                ``Anchor.attached, ``Anchor.flying,
                ``Shots.presses, ``Shots.once, ``Shots.taps, ``Shots.split, ``Shots.means,
-               ``Shots.downThrowsNothing, ``Shots.tapThrows, ``Shots.goesUp, ``Shots.staysDown] do
+               ``Shots.downThrowsNothing, ``Shots.tapThrows, ``Shots.goesUp, ``Shots.staysDown,
+               ``Air.shares_add_up, ``Air.weights_add_up, ``Air.parts_add_up, ``Air.adds_up,
+               ``Air.some_realms] do
     let .thmInfo _ ← getConstInfo name | throwError "{name} is not a theorem"
     let deps ← collectAxioms name
     for dep in deps do

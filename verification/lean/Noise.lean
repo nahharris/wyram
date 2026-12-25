@@ -97,13 +97,15 @@ def limits (scale : α) (corners : List (Lattice α)) (low high : α × α × α
 
 /-- What IEEE 754 says about rounding to the nearest `f64`, as far as it is needed: the
 result is a double and no double is nearer. The doubles include all multiples of `2^-49`
-up to 16, as they have 53 bits. How ties are broken does not matter. -/
+up to 16 and of `2^-48` up to 32, as they have 53 bits. How ties are broken does not
+matter. -/
 structure Rounding where
   round : Rat → Rat
   double : Rat → Prop
   isDouble : ∀ x, double (round x)
   nearest : ∀ x d, double d → (round x - x) * (round x - x) ≤ (d - x) * (d - x)
   grid : ∀ k : Int, -2 ^ 53 ≤ k → k ≤ 2 ^ 53 → double (k / 2 ^ 49)
+  coarse : ∀ k : Int, -2 ^ 53 ≤ k → k ≤ 2 ^ 53 → double (k / 2 ^ 48)
 
 /-- Exact numbers, rounded after each operation. Integers in the generator stay far
 below `2^53`, so they are exact, and so are `floor` and comparisons. -/
@@ -134,7 +136,8 @@ private theorem sq_mono {a b : Rat} (h : -b ≤ a ∧ a ≤ b) : a * a ≤ b * b
 /-- Simple rounding to a grid. Shows that the assumptions can be met. -/
 theorem roundingExists : Nonempty Rounding := by
   refine ⟨⟨fun x => ((x * 2 ^ 49 + 1 / 2).floor : Int) / 2 ^ 49,
-    fun d => ∃ k : Int, d = k / 2 ^ 49, fun x => ⟨_, rfl⟩, ?_, fun k _ _ => ⟨k, rfl⟩⟩⟩
+    fun d => ∃ k : Int, d = k / 2 ^ 49, fun x => ⟨_, rfl⟩, ?_, fun k _ _ => ⟨k, rfl⟩,
+    fun k _ _ => ⟨2 * k, by rw [Rat.intCast_mul]; grind⟩⟩⟩
   rintro x _ ⟨k, rfl⟩
   have low := Rat.floor_le (x * 2 ^ 49 + 1 / 2)
   have high := Rat.lt_floor_add_one (x * 2 ^ 49 + 1 / 2)
@@ -204,6 +207,29 @@ theorem Rounding.near (r : Rounding) {x : Rat} (low : -16 ≤ x) (high : x ≤ 1
   have n := r.nearest x _ (r.grid k k1 k2)
   have s := sq_mono (a := (k : Rat) / 2 ^ 49 - x) (b := u) (by unfold u; grind)
   have := sq_le (b := u) (by unfold u; grind) (Rat.le_trans n s)
+  unfold Near; grind
+
+/-- The same for numbers up to 32. -/
+theorem Rounding.near_coarse (r : Rounding) {x : Rat} (low : -32 ≤ x) (high : x ≤ 32) :
+    Near (2 * u) (r.round x) x := by
+  have a := Rat.floor_le (x * 2 ^ 48 + 1 / 2)
+  have b := Rat.lt_floor_add_one (x * 2 ^ 48 + 1 / 2)
+  generalize (x * 2 ^ 48 + 1 / 2).floor = k at a b
+  have k1 : -2 ^ 53 ≤ k := by
+    have : ((-2 ^ 53 - 1 : Int) : Rat) < k := by
+      have : ((-2 ^ 53 - 1 : Int) : Rat) = -2 ^ 53 - 1 := by simp; grind
+      grind
+    have : -2 ^ 53 - 1 < k := by exact_mod_cast this
+    omega
+  have k2 : k ≤ 2 ^ 53 := by
+    have : (k : Rat) < ((2 ^ 53 + 1 : Int) : Rat) := by
+      have : ((2 ^ 53 + 1 : Int) : Rat) = 2 ^ 53 + 1 := by simp; grind
+      grind
+    have : k < 2 ^ 53 + 1 := by exact_mod_cast this
+    omega
+  have n := r.nearest x _ (r.coarse k k1 k2)
+  have s := sq_mono (a := (k : Rat) / 2 ^ 48 - x) (b := 2 * u) (by unfold u; grind)
+  have := sq_le (b := 2 * u) (by unfold u; grind) (Rat.le_trans n s)
   unfold Near; grind
 
 /-! ## Errors of one octave -/

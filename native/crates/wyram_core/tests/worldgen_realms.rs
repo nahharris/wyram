@@ -4,7 +4,7 @@ use std::{collections::HashSet, rc::Rc};
 use worlds::{CRYSTAL, DEEP_OTHER_ROCK, DEEP_ROCK, KELP, WATER, places, realms};
 use wyram_core::{
     ChunkData,
-    worldgen::{Column, Generator, Islands, Realm, Realms, Settings},
+    worldgen::{Column, Cover, Field, Generator, Islands, Realm, Realms, Rooms, Settings},
 };
 
 /// The blocks of a chunk column, from the lowest one up, with the place of each.
@@ -50,11 +50,64 @@ fn realm_at(column: &Column, y: i32) -> Realm {
     }
 }
 
+/// Rooms, passages, ramps and cover in both biomes of the underworld. Only entrances may
+/// open the ground above, so there are none.
+fn realms_with_rooms() -> Settings {
+    let mut settings = realms();
+    // Room for two levels, one of them below nearly all land.
+    (settings.min_y, settings.height) = (-320, 640);
+    settings.realms.underworld = [-310, -30];
+    // Plants on the highest land stay below the skies, see `realm_at`.
+    settings.realms.highest_land = 90;
+    for b in &mut settings.biomes[4..6] {
+        b.rooms = Some(Rooms {
+            entrances: 0.0,
+            ..worlds::rooms()
+        });
+        b.cover = [false, true]
+            .map(|ceiling| Cover {
+                ceiling,
+                block: b.rock + 1,
+                field: Field::new(16.0, 83),
+                threshold: 0.5,
+                depth: 2,
+            })
+            .into();
+    }
+    settings
+}
+
 #[test]
 fn changing_the_biomes_of_one_realm_leaves_the_blocks_of_the_others() {
+    changes_stay_in_their_realm(realms, places(5, 12));
+}
+
+#[test]
+fn only_entrances_let_the_biomes_of_one_realm_open_another() {
+    // Where rooms lie, and where ways down would begin if there were any.
+    let mut opened = realms_with_rooms();
+    for b in &mut opened.biomes[4..6] {
+        b.rooms.as_mut().unwrap().entrances = 1.0;
+    }
+    let rooms = Generator::new(2026, opened)
+        .unwrap()
+        .rooms([-3000, -3000], [3000, 3000]);
+    let entrances: Vec<_> = rooms.iter().filter_map(|room| room.entrance).collect();
+    let found = [rooms.len(), entrances.len()];
+    assert!(found[0] > 20 && found[1] > 8, "{found:?}");
+    let middles = rooms
+        .iter()
+        .map(|room| room.place)
+        .step_by(rooms.len() / 10);
+    let places = middles.chain(entrances.into_iter().take(8));
+    let places = places.map(|[x, _, z]| [x.div_euclid(16), z.div_euclid(16)]);
+    changes_stay_in_their_realm(realms_with_rooms, places);
+}
+
+fn changes_stay_in_their_realm(realms: fn() -> Settings, places: impl Iterator<Item = [i32; 2]>) {
     let before = Generator::new(2026, realms()).unwrap();
     let before = &before;
-    let old: Vec<_> = places(5, 12).map(|at| (at, blocks(before, at))).collect();
+    let old: Vec<_> = places.map(|at| (at, blocks(before, at))).collect();
     let compare = &|changed: Realm| {
         let mut settings = realms();
         let mut third = settings.biomes[2 * changed as usize].clone();
@@ -65,6 +118,10 @@ fn changing_the_biomes_of_one_realm_leaves_the_blocks_of_the_others() {
             (b.features[0].block, b.features[0].accent) = (150, 150);
             (b.features[0].height, b.features[0].density) = (50, 1.0);
             b.climate[0] = 1.0 - b.climate[0];
+            if let Some(rooms) = &mut b.rooms {
+                (rooms.density, rooms.passages, rooms.ramps) = (1.0, 1.0, 1.0);
+                (rooms.radius, rooms.height) = ([40, 48], [40, 60]);
+            }
             if matches!(changed, Realm::Surface | Realm::Ocean) {
                 b.elevation_offset = if b.surface % 20 == 0 { 60 } else { -60 };
             }
@@ -271,6 +328,106 @@ fn the_air_changes_smoothly_and_belongs_to_one_realm_in_its_middle() {
         }
     }
     assert!(mixed[0] > 10 && mixed[2] > 10 && mixed[3] > 10, "{mixed:?}");
+}
+
+/// Carvers stay away from the top of the ground, which biomes lift or lower. The
+/// underworld lies so deep that this never reaches it.
+#[test]
+fn caves_near_the_roof_of_the_underworld_do_not_depend_on_the_sea_floor() {
+    let with_floor = |elevation_offset| {
+        let mut settings = usual();
+        settings.biomes[1].elevation_offset = elevation_offset;
+        settings.carvers[0].threshold = 0.5;
+        settings.carvers[0].surface_buffer = 32;
+        Generator::new(2026, settings).unwrap()
+    };
+    let (lifted, lowered) = (with_floor(64), with_floor(-64));
+    let mut caves = 0;
+    for (x, z) in (-64..64).flat_map(|x| (-64..64).map(move |z| (x * 96, z * 96))) {
+        let (high, low) = (lifted.column(x, z), lowered.column(x, z));
+        if high.height > -200 {
+            continue;
+        }
+        let (roof, _) = high.underworld.unwrap();
+        assert_eq!(Some(roof), low.underworld.map(|(roof, _)| roof));
+        assert!(high.height > low.height + 40);
+        for y in roof - 24..=roof {
+            let id = lifted.voxel([x, y, z]);
+            assert_eq!(id, lowered.voxel([x, y, z]), "{x} {y} {z}");
+            caves += usize::from(id == 0);
+        }
+    }
+    assert!(caves > 200, "{caves}");
+}
+
+/// Cover looks a few blocks above the roof for caves, which stay away from the sea floor.
+/// Only a very deep sea and a high roof bring them this close together.
+#[test]
+fn cover_below_the_roof_of_the_underworld_does_not_depend_on_the_sea_floor() {
+    let with_floor = |elevation_offset| {
+        let mut settings = usual();
+        (settings.min_y, settings.height) = (-2032, 2048);
+        settings.sea_level = 0;
+        settings.realms.deepest_sea = -1900;
+        settings.realms.underworld[0] = -2032;
+        // One octave makes the roof reach its highest place more often.
+        settings.fields[5].octaves = 1;
+        settings.islands = None;
+        settings.biomes[1].elevation_offset = elevation_offset;
+        settings.biomes[2].cover = vec![Cover {
+            ceiling: false,
+            block: 90,
+            field: Field::new(32.0, 73),
+            threshold: 0.0,
+            depth: 4,
+        }];
+        let cave = &mut settings.carvers[0];
+        (cave.min_y, cave.max_y) = (-2032, 0);
+        (cave.threshold, cave.surface_buffer) = (0.5, 32);
+        cave.field = Field::new(16.0, 71);
+        Generator::new(2026, settings).unwrap()
+    };
+    let (lifted, lowered) = (with_floor(64), with_floor(-64));
+    let mut covered = 0;
+    for (x, z) in (-200..200).flat_map(|x| (-200..200).map(move |z| (x * 48, z * 48))) {
+        let low = lowered.column(x, z);
+        let Some((roof, _)) = low.underworld else {
+            continue;
+        };
+        if roof < low.height - 37 {
+            continue;
+        }
+        for y in roof - 3..=roof {
+            let id = lowered.voxel([x, y, z]);
+            assert_eq!(id, lifted.voxel([x, y, z]), "{x} {y} {z}, roof {roof}");
+            covered += usize::from(id == 90);
+        }
+    }
+    assert!(covered > 100, "{covered}");
+}
+
+/// Where the land is high, these skies begin right above the underworld.
+#[test]
+fn the_air_is_shared_out_where_the_underworld_meets_the_skies() {
+    let mut settings = realms();
+    settings.realms.highest_land = 500;
+    settings.realms.underworld = [-190, -1];
+    settings.realms.skies = [4, 400];
+    let g = Generator::new(2026, settings).unwrap();
+    let mut meetings = 0;
+    for (x, z) in (-24..24).flat_map(|x| (-24..24).map(move |z| (x * 96, z * 96))) {
+        for y in (-70..10).step_by(5) {
+            let air = g.air([x, y, z]);
+            assert!(
+                air.iter().all(|share| *share >= 0.0),
+                "{x} {y} {z}: {air:?}"
+            );
+            assert!((air.iter().sum::<f64>() - 1.0).abs() < 1e-12);
+            let (deep, high) = (air[4] + air[5], air[6] + air[7]);
+            meetings += usize::from(deep > 0.1 && high > 0.1);
+        }
+    }
+    assert!(meetings > 20, "{meetings}");
 }
 
 #[test]
