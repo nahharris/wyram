@@ -58,6 +58,11 @@ fn any_unit(_: u64) -> f64 {
     value
 }
 
+/// Comparing whole arrays would add a loop over their bytes.
+fn is_same(a: [i32; 3], b: [i32; 3]) -> bool {
+    a[0] == b[0] && a[1] == b[1] && a[2] == b[2]
+}
+
 /// Whether two blocks share a whole side.
 fn touches(a: [i32; 3], b: [i32; 3]) -> bool {
     a[0].abs_diff(b[0]) + a[1].abs_diff(b[1]) + a[2].abs_diff(b[2]) == 1
@@ -76,14 +81,14 @@ fn a_vein_has_no_gaps() {
     let (trail, vein) = (any_trail(), any_vein());
     let step: i32 = kani::any();
     kani::assume(0 <= step && step <= vein.length as i32);
-    let places: [[i32; 3]; 2] = kani::any();
-    let [first, next] = places;
-    kani::assume((0..3).all(|i| first[i].abs() <= 3_000_000 && next[i].abs_diff(first[i]) <= 4));
+    let [first, next]: [[i32; 3]; 2] = kani::any();
+    let far = -3_000_000..=3_000_000;
+    kani::assume((0..3).all(|i| far.contains(&first[i]) && next[i].abs_diff(first[i]) <= 4));
     GHOST.step.set(step);
-    GHOST.places.set(places);
+    GHOST.places.set([first, next]);
     trail.link(&vein, step, |p| {
         match GHOST.last.get() {
-            None => assert!(p == first, "it begins elsewhere"),
+            None => assert!(is_same(p, first), "it begins elsewhere"),
             Some(last) => assert!(touches(p, last) || touches(p, first), "a gap in a vein"),
         }
         GHOST.last.set(Some(p));
@@ -95,7 +100,7 @@ fn a_vein_has_no_gaps() {
             "a long step"
         );
         assert!(
-            last == next || first == next,
+            is_same(last, next) || is_same(first, next),
             "it does not reach the next step"
         );
     }
@@ -111,7 +116,7 @@ fn every_vein_meets_the_others_at_the_hub() {
     let (trail, vein) = (any_trail(), any_vein());
     let end = trail.place(&vein, 0);
     assert!(
-        end == trail.hub.map(|v| v.floor() as i32),
+        is_same(end, trail.hub.map(|v| v.floor() as i32)),
         "it ends elsewhere"
     );
 }

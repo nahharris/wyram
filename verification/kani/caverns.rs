@@ -715,7 +715,7 @@ fn any_carved(_: &Generator, _: [i32; 3], _: i32) -> bool {
 /// `opened` makes of it. `what_is_kept_spares_the_lowest_layer_and_the_lid_near_the_sea`
 /// shows that a part never gets more than it asks for.
 #[kani::proof]
-#[kani::unwind(8)]
+#[kani::unwind(9)]
 #[kani::stub(Part::opening, numbered_opening)]
 #[kani::stub(Part::sealed, known_sealed)]
 #[kani::stub(kept, known_kept)]
@@ -775,7 +775,7 @@ fn known_ground(_: &Generator, x: i32, z: i32) -> i32 {
     let at = SEALED.at.get();
     let side = SIDES
         .iter()
-        .position(|s| [at[0] + s[0], at[1] + s[1]] == [x, z]);
+        .position(|s| at[0] + s[0] == x && at[1] + s[1] == z);
     SEALED.ground.get()[side.expect("the ground elsewhere")]
 }
 
@@ -886,7 +886,7 @@ fn column_with_any_heights(g: &Generator, x: i32, z: i32) -> Column {
 
 /// A trail that is kept meets in a place that its own cavern opens.
 #[kani::proof]
-#[kani::unwind(6)]
+#[kani::unwind(9)]
 #[kani::stub(Generator::column, column_with_any_heights)]
 #[kani::stub(Part::opening, numbered_opening)]
 #[kani::stub(Part::sealed, known_sealed)]
