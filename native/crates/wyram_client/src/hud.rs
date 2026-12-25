@@ -14,6 +14,7 @@ pub enum Screen {
     Inventory,
     Menu,
     Settings,
+    Controls,
 }
 
 pub struct Block {
@@ -46,6 +47,36 @@ pub enum Wish {
 const WEATHER: [&str; 6] = ["changing", "clear", "cloudy", "fog", "rain", "storm"];
 const SKIP: f32 = 3.0;
 
+/// Every key and mouse button with a short name. The controls screen shows them in this order.
+const CONTROLS: &[(&str, &str)] = &[
+    ("W A S D", "Move"),
+    ("Mouse", "Look"),
+    ("Space", "Jump"),
+    ("Left Ctrl or W W", "Run"),
+    ("Left Shift", "Sneak"),
+    ("C", "Crawl"),
+    ("Q", "Roll"),
+    ("V", "Toggle flight"),
+    ("Space", "Fly up or rise"),
+    ("Left Shift", "Down or dive"),
+    ("F", "Shoot hook"),
+    ("Tap F on rope", "New hook"),
+    ("W A S D on rope", "Swing"),
+    ("R on rope", "Reel in"),
+    ("Space in swing", "Kick off"),
+    ("Hold F on rope", "Let go"),
+    ("Left Shift", "Let out rope"),
+    ("Left click", "Break block"),
+    ("Right click", "Place block"),
+    ("E", "Inventory"),
+    ("1 to 9", "Hotbar slot"),
+    ("Wheel", "Scroll slots"),
+    ("F1", "Hide interface"),
+    ("F5", "Camera"),
+    ("Left Ctrl + Wheel", "Zoom"),
+    ("Escape", "Menu"),
+];
+
 /// Something being dragged onto a hotbar slot.
 #[derive(Clone, Copy)]
 enum Drag {
@@ -60,6 +91,9 @@ pub struct Hud {
     pub hotbar: Hotbar,
     pub blocks: Vec<Block>,
     pub crosshair: bool,
+    /// Where a hook would hold, from the middle of the window to the right and down, in halves of its
+    /// height.
+    pub landing: Option<[f32; 2]>,
     /// The block that the player stands in.
     pub position: Option<[i32; 3]>,
     /// Whether the mouse steers the view.
@@ -119,7 +153,7 @@ impl Hud {
             KeyCode::Digit9,
         ];
         self.screen = match (key, self.screen) {
-            (KeyCode::Escape, Screen::Play | Screen::Settings) => Screen::Menu,
+            (KeyCode::Escape, Screen::Play | Screen::Settings | Screen::Controls) => Screen::Menu,
             (KeyCode::Escape, _) | (KeyCode::KeyE, Screen::Inventory) => Screen::Play,
             (KeyCode::KeyE, Screen::Play) => Screen::Inventory,
             (_, screen) => screen,
@@ -171,8 +205,14 @@ impl Hud {
                         text,
                         pixel::TEXT,
                     );
-                } else if self.crosshair {
-                    pixel::crosshair(ui.painter(), screen.center());
+                } else {
+                    if self.crosshair {
+                        pixel::crosshair(ui.painter(), screen.center());
+                    }
+                    if let Some([x, y]) = self.landing {
+                        let place = screen.center() + vec2(x, y) * screen.height() * 0.5;
+                        pixel::corners(ui.painter(), place);
+                    }
                 }
             }
             Screen::Inventory => {
@@ -182,6 +222,7 @@ impl Hud {
             }
             Screen::Menu => self.draw_menu(ui),
             Screen::Settings => self.draw_settings(ui),
+            Screen::Controls => self.draw_controls(ui),
         }
     }
 
@@ -321,6 +362,9 @@ impl Hud {
             if pixel::button(ui, "Settings") {
                 self.screen = Screen::Settings;
             }
+            if pixel::button(ui, "Controls") {
+                self.screen = Screen::Controls;
+            }
             if let Some((hour, weather)) = &self.sky {
                 ui.add_space(6.0);
                 let minutes = (hour * 60.0) as u32;
@@ -380,6 +424,7 @@ impl Hud {
 
             for (name, on) in [
                 ("V-sync", &mut s.vsync),
+                ("Camera effects", &mut s.camera_effects),
                 ("Show FPS", &mut s.show_fps),
                 ("Show coordinates", &mut s.show_position),
             ] {
@@ -394,6 +439,31 @@ impl Hud {
                     ..Settings::default()
                 };
             }
+            if pixel::button(ui, "Back") {
+                self.screen = Screen::Menu;
+            }
+        });
+    }
+
+    fn draw_controls(&mut self, ui: &mut Ui) {
+        const COLUMN: f32 = 190.0;
+        pixel::panel(ui, "controls", "Controls", 2.0 * COLUMN, |ui| {
+            // Two columns, each read from top to bottom, fit the smallest window.
+            let rows = CONTROLS.len().div_ceil(2);
+            let size = vec2(2.0 * COLUMN, rows as f32 * pixel::LINE);
+            let (list, _) = ui.allocate_exact_size(size, Sense::hover());
+            for (i, (button, name)) in CONTROLS.iter().enumerate() {
+                let cell = vec2((i / rows) as f32 * COLUMN, (i % rows) as f32 * pixel::LINE);
+                let label = format!("{button}: {name}");
+                pixel::text(
+                    ui.painter(),
+                    list.min + cell,
+                    Align2::LEFT_TOP,
+                    &label,
+                    pixel::TEXT,
+                );
+            }
+            ui.add_space(6.0);
             if pixel::button(ui, "Back") {
                 self.screen = Screen::Menu;
             }

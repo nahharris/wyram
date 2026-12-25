@@ -10,7 +10,7 @@ if [[ $(uname -sm) != 'Linux x86_64' ]]; then
   echo 'Use a GitHub-hosted x86-64 Linux runner.' >&2
   exit 1
 fi
-for tool in java curl zstd rustup cargo unzip flock; do
+for tool in java curl zstd rustup cargo unzip flock make; do
   command -v "$tool" >/dev/null || { echo "Missing prerequisite: $tool" >&2; exit 1; }
 done
 
@@ -64,30 +64,39 @@ fetch() {
     mix run translate.exs "$scratch"
   )
   export LEAN_PATH="$scratch:$MIX_DEPS_PATH/lynx/Lean/.lake/build/lib/lean"
+  # Each Lean file waits for the ones it imports: the translated modules and the proofs about them.
+  cp lean/*.lean "$scratch/"
   (
     cd "$scratch"
-    lean -o Elixir/Integer.olean Elixir/Integer.lean
-    lean -o Elixir/Wyram/Engine/World.olean Elixir/Wyram/Engine/World.lean
+    find Elixir Erlang ./*.lean -name '*.lean' 2>/dev/null | sed 's|^\./||' | sort -u | while read -r file; do
+      strict=''
+      [[ $file == */* ]] || strict='-DwarningAsError=true'
+      printf 'all: %s\n%s: %s' "${file%.lean}.olean" "${file%.lean}.olean" "$file"
+      sed -nE 's/^(public )?(meta )?import (all )?([^ ]+).*/\4/p' "$file" | sed 's|\.|/|g; s/[«»]//g' |
+        while read -r import; do
+          [[ ! -f "$import.lean" ]] || printf ' %s' "$import.olean"
+        done
+      printf '\n\tlean %s -o $@ $<\n' "$strict"
+    done > proofs.mk
+    make --silent --jobs="${LEAN_JOBS:-4}" --output-sync -f proofs.mk all | tee lean.log
   )
-  cd lean
-  for module in Packed Address; do
-    lean -DwarningAsError=true -o "$scratch/$module.olean" "$module.lean"
-  done
-  lean -DwarningAsError=true Audit.lean | tee "$scratch/lean.log"
   grep -q 'checked with axioms' "$scratch/lean.log" ||
     { echo 'No Lean theorems audited' >&2; exit 1; }
 ) 9>"$cache/lynx.lock"
 
-jar=tla2tools-1.8.0.jar
-fetch https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar \
-  "$jar" 146093074e502bcb04763af8c32bb70d29f7ce7bc1a0f1107b139725385dcf89
+# The newest stable release. The files of 1.8.0 are still being replaced upstream.
+jar=tla2tools-1.7.4.jar
+fetch https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar \
+  "$jar" 936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
 cp tla/*.tla tla/*.cfg "$scratch/"
 (
   cd "$scratch"
+  # Of several configurations of one module each has a name of its own after a dash.
   for config in *.cfg; do
     grep -Eq '^[[:space:]]*INVARIANTS?[[:space:]]+[^[:space:]]' "$config" ||
       { echo "Missing invariant in $config" >&2; exit 1; }
-    java -XX:+UseParallelGC -cp "$cache/$jar" tlc2.TLC -workers 1 -config "$config" "${config%.cfg}"
+    module=${config%.cfg}
+    java -XX:+UseParallelGC -cp "$cache/$jar" tlc2.TLC -workers auto -config "$config" "${module%%-*}"
   done
 )
 
@@ -97,6 +106,9 @@ if [[ ! -x "$cache/kani-0.69.0/bin/cargo-kani" ]]; then
 fi
 cd kani
 cargo metadata --locked --format-version 1 >/dev/null
-cargo kani --output-format terse | tee "$scratch/kani.log"
-grep -Eq 'Complete - [1-9][0-9]* successfully verified harnesses, 0 failures' "$scratch/kani.log" ||
-  { echo 'Missing successful Kani harnesses' >&2; exit 1; }
+# Some proofs replace the clock or say only what any exponential does.
+cargo kani -Z stubbing -j 4 --output-format terse | tee "$scratch/kani.log"
+# A harness that is no longer built must not go unnoticed. Change the number with the harnesses.
+harnesses=20
+grep -Fq "Complete - $harnesses successfully verified harnesses, 0 failures" "$scratch/kani.log" ||
+  { echo "Not all of the $harnesses Kani harnesses succeeded" >&2; exit 1; }

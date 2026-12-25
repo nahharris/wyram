@@ -1,0 +1,183 @@
+# Writes what the engine reports while a player of a packed plugin moves around real blocks, so that
+# the poses can be drawn there. See docs/testing.md.
+alias Wyram.Character.{Input, State, Step}
+alias Wyram.Capability.Surface
+alias Wyram.Engine.{BlockRegistry, Collision, Surfaces}
+alias Wyram.Plugin.Providers
+[package, destination] = System.argv()
+{:ok, files} = :zip.extract(String.to_charlist(package), [:memory])
+{_, bytes} = Enum.find(files, fn {name, _} -> name == ~c"catalog.term" end)
+[player | _] = :erlang.binary_to_term(bytes).catalog.game.characters
+
+# Block 1 is stone, and block 2 is water as deep as a whole block.
+descriptor = fn shape ->
+  %{
+    geometry: %{primitive: :cube},
+    collision: %{primitive: shape},
+    material: %{color: {1, 2, 3}, mode: :opaque}
+  }
+end
+
+liquid = %{flow_ms: 200, max_level: 1, thickness: 1.0, buoyancy: 1.0}
+
+registry =
+  BlockRegistry.expand([
+    %{id: "stone", descriptor: descriptor.(:cube)},
+    %{id: "water", descriptor: Map.put(descriptor.(:none), :liquid, liquid)}
+  ])
+
+handles = registry |> Enum.map(& &1.id) |> Enum.with_index(1) |> Map.new()
+tables = BlockRegistry.tables(registry, handles)
+
+# The look is along -Z, at a wall from z = 0 on.
+look = Input.idle()
+go = %{look | forward: 1.0}
+up = %{go | jump: true}
+away = %{look | yaw: :math.pi()}
+right = %{look | right: 1.0}
+ground = [[-16, -1, -16], [16, 0, 16]]
+run = %{go | running: true}
+strafe = %{right | running: true}
+wall = fn height -> [ground, [[-4, 0, -4], [4, height, 0]]] end
+# The first steps end where the character hangs from the edge.
+hang = [{%{look | jump: true}, 4}, {look, 36}]
+
+# Water of six blocks, a platform on the near side and a bank on the far side.
+pool = [[-3, -6, -9], [3, 0, 0]]
+shore = [[[-4, -7, -12], [4, -6, 4]], [[-4, -6, 0], [4, 0, 4]], [[-4, -6, -12], [4, 0, -9]]]
+platform = [[-4, 0, 0], [4, 6, 4]]
+bank = fn height -> shore ++ [[[-4, 0, -12], [4, height, -9]]] end
+dash = %{go | running: true}
+dive = %{dash | pitch: -1.1}
+leap = %{dash | jump: true, pitch: 0.9}
+afloat = [{look, 60}]
+
+# A beam to hook on to, over nothing.
+beam = [[[-1, 9, -2], [2, 10, 1]]]
+hook = %{look | hook_request: 1, pitch: 0.78}
+swing = %{hook | forward: 1.0, pitch: 0.1}
+
+# The name, the blocks as corners of boxes, what comes first, and what is drawn. A move in water also
+# says where that is, and where it starts.
+moves = [
+  {"hang-grab", wall.(2), [{look, 2}], hang},
+  {"hang-grab-high", wall.(3), [{look, 2}], [{%{look | jump: true}, 50}]},
+  {"hang-right", wall.(2), hang, [{right, 30}]},
+  {"hang-left", wall.(2), hang, [{%{look | right: -1.0}, 30}]},
+  {"hang-look", wall.(2), hang, [{%{look | yaw: 1.2, pitch: 0.4}, 20}]},
+  {"hang-pull-up", wall.(2), hang, [{go, 28}]},
+  {"hang-over-2", wall.(2), [{go, 4}], [{%{up | running: true}, 26}]},
+  {"hang-over-3", wall.(3), [{go, 4}], [{%{up | running: true}, 34}]},
+  {"scramble", wall.(4), [{go, 4}, {up, 6}], [{up, 16}]},
+  {"scramble-over", wall.(4), [{go, 4}], [{%{up | running: true}, 38}]},
+  {"scramble-hang", wall.(4), [{go, 4}, {up, 20}], [{go, 30}]},
+  {"scramble-too-high", wall.(5), [{go, 4}], [{up, 48}]},
+  {"hang-leap", wall.(2), hang ++ [{away, 10}], [{%{away | jump: true}, 20}]},
+  {"hang-drop", wall.(2), hang, [{%{look | sneaking: true}, 20}]},
+  {"water-dive", [platform | shore], [{dive, 10}], [{dive, 40}], {pool, {0.5, 6.0, 0.9}}},
+  {"water-drop", [platform | shore], [{go, 20}], [{go, 4}, {look, 50}], {pool, {0.5, 6.0, 0.9}}},
+  {"water-leap", shore, [{look, 5}], [{leap, 30}, {dash, 20}], {pool, {0.5, -5.0, -1.0}}},
+  {"water-leap-dive", shore, [{look, 5}], [{leap, 29}, {dive, 28}], {pool, {0.5, -5.0, -1.0}}},
+  {"water-out-0", shore, afloat ++ [{go, 18}], [{go, 32}], {pool, {0.5, -1.0, -7.0}}},
+  {"water-out-1", bank.(1), afloat ++ [{go, 18}], [{go, 36}], {pool, {0.5, -1.0, -7.0}}},
+  {"water-out-3", bank.(3), afloat ++ [{up, 18}], [{up, 50}], {pool, {0.5, -1.0, -7.0}}},
+  {"bounce-floor", [ground], [{look, 15}], [{look, 60}]},
+  {"bounce-wall", wall.(6), [{%{go | running: true}, 13}, {%{up | running: true}, 6}],
+   [{%{go | running: true}, 26}]},
+  {"swing", beam, [{hook, 16}], [{swing, 90}]},
+  {"swing-aside", beam, [{%{hook | yaw: 0.6}, 16}], [{%{swing | yaw: 0.6, right: 1.0}, 110}]},
+  {"swing-kick", beam, [{hook, 16}, {swing, 46}],
+   [{%{swing | jump: true}, 4}, {%{swing | jump: false}, 24}]},
+  {"reel", beam, [{hook, 16}], [{%{hook | reeling: true}, 60}]},
+  {"reel-cliff", wall.(12), [{%{hook | pitch: 1.05}, 16}],
+   [{%{hook | reeling: true, pitch: 1.05, forward: 1.0}, 75}]},
+  {"side-start", [ground], [{look, 2}], [{right, 16}]},
+  {"side-turn", [ground], [{right, 20}], [{%{right | right: -1.0}, 20}]},
+  {"side-run-stop", [ground], [{strafe, 30}], [{look, 20}]},
+  {"run-turn", [ground], [{run, 30}], [{strafe, 24}]},
+  {"run-jump", [ground], [{run, 30}], [{%{run | jump: true}, 12}, {run, 34}]},
+  {"hop", [ground], [{look, 2}], [{%{look | jump: true}, 3}, {look, 32}]},
+  {"run-slide", [ground], [{run, 45}], [{%{run | sneaking: true}, 40}]},
+  {"run-roll", [ground], [{run, 30}], [{%{run | rolling: true}, 26}]},
+  {"sneak-crawl", [ground], [{%{go | sneaking: true}, 20}], [{%{go | crawling: true}, 24}]},
+  {"wall-slide", wall.(6), [{%{go | jump: true}, 28}], [{%{go | sneaking: true}, 24}]},
+  {"wall-slide-side", wall.(6), [{%{right | yaw: -1.57, jump: true}, 28}],
+   [{%{right | yaw: -1.57, sneaking: true}, 24}]},
+  {"heavy-landing", [ground], [{go, 36}], [{go, 14}, {look, 26}]},
+  {"rolling-landing", [ground], [{go, 36}], [{go, 5}, {%{go | rolling: true}, 40}]}
+]
+
+# Where a move without water starts, if not at the wall.
+starts = %{
+  "bounce-floor" => {0.5, 4.0, 2.5},
+  "bounce-wall" => {0.5, 0.0, 3.5},
+  "swing" => {0.5, 2.0, 6.5},
+  "swing-aside" => {-3.5, 2.0, 5.5},
+  "swing-kick" => {0.5, 2.0, 6.5},
+  "reel" => {0.5, 0.0, 6.5},
+  "reel-cliff" => {0.5, 0.0, 5.5},
+  "heavy-landing" => {0.5, 11.0, 0.5},
+  "rolling-landing" => {0.5, 11.0, 0.5}
+}
+
+# Every block of a bounce is as bouncy as a trampoline.
+{:ok, bouncy} = Providers.Surface.lower(%Surface{bounciness: 0.75}, %{})
+bouncy = Surfaces.table([%{id: "bouncy", descriptor: bouncy}], %{"bouncy" => handles["stone"]})
+
+terrain = fn name, boxes, water ->
+  inside? = fn at, [low, high] ->
+    Enum.zip_with([at, low, high], fn [v, a, b] -> v >= a and v < b end) |> Enum.all?()
+  end
+
+  block = fn at ->
+    cond do
+      Enum.any?(boxes, &inside?.(at, &1)) -> handles["stone"]
+      water != nil and inside?.(at, water) -> handles["water"]
+      true -> 0
+    end
+  end
+
+  chunks =
+    for x <- -1..0, y <- -1..0, z <- -1..0 do
+      {{x, y, z},
+       for by <- 0..15, bz <- 0..15, bx <- 0..15, into: <<>> do
+         <<block.([x * 16 + bx, y * 16 + by, z * 16 + bz])::little-16>>
+       end}
+    end
+
+  tables = if String.starts_with?(name, "bounce"), do: %{tables | surfaces: bouncy}, else: tables
+  &Collision.sweep(chunks, &1, tables)
+end
+
+steps = fn body, inputs, world ->
+  inputs
+  |> Enum.flat_map(fn {input, count} -> List.duplicate(input, count) end)
+  |> Enum.scan(body, fn input, body ->
+    {:ok, %{"player" => next}} = Step.advance([{"player", body, input}], world)
+    next
+  end)
+end
+
+lines =
+  Enum.map_join(moves, ",\n", fn move ->
+    {name, boxes, before, shown} = {elem(move, 0), elem(move, 1), elem(move, 2), elem(move, 3)}
+    # A run up starts further away.
+    from = if String.contains?(name, ["over", "scramble"]), do: 0.9, else: 0.5
+    position = Map.get(starts, name, {0.5, 0.0, from})
+    {water, position} = if tuple_size(move) == 5, do: elem(move, 4), else: {nil, position}
+    world = terrain.(name, boxes, water)
+
+    start = %{
+      State.new(%{player | position: position, pitch: 0.0})
+      | grounded: water == nil and elem(position, 1) == 0
+    }
+
+    start = List.last(steps.(start, before, world))
+
+    snapshots =
+      for state <- steps.(start, shown, world), do: Map.put(State.snapshot(state), :id, "player")
+
+    Jason.encode!(%{name: name, boxes: boxes, water: water, snapshots: snapshots})
+  end)
+
+File.write!(destination, "[\n#{lines}\n]\n")

@@ -1,5 +1,21 @@
 # Benchmarks
 
+## Movement comparison on Windows, 24 December 2026
+
+Three pairs alternated the last main revision before movement (`7ceecca`) with `e9ce76f`'s simulation. Each cell gives median / p95 milliseconds per step. CPU is machine-wide busy time over the command, including startup. Other sessions were active.
+
+| Pair | CPU before / after | Before | All 14 abilities | With hooks attached | Jump and walk | Nine abilities |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 91% / 81% | 1.95 / 4.10 | 13.31 / 21.09 | 15.15 / 19.46 | 3.99 / 4.71 | 12.49 / 37.27 |
+| 2 | 89% / 80% | 1.64 / 2.87 | 13.31 / 19.05 | 14.44 / 18.84 | 4.50 / 6.76 | 9.93 / 15.46 |
+| 3 | 88% / 67% | 1.43 / 1.84 | 9.22 / 13.31 | 13.11 / 22.32 | 2.76 / 4.40 | 6.76 / 10.65 |
+
+Use `mise run bench:abilities` with the default 200 samples. The old revision predates that task. For it, use the same `Wyram.Bench.Abilities` module from `bench/abilities.exs` with its metrics helper and call `measure(&State.new(%Profile{fly_enabled: true}, &1), 200)` in a fresh task. Both run 256 creatures in circles on the same packed ground at the default running speed of 9 blocks/s. Timing covers `Step.advance/2` after 100 warmup steps. It excludes world loading, region messages, liquid queries and rendering.
+
+The old fixed dispatch and the new full list both take one native batch per step here. A hook adds a second batch to check the anchor. The new runner keeps per-ability state, dispatches callbacks in several phases and validates their proposals. Even seven passive abilities above jump and walk cost time without adding a single terrain question. Eight support questions per creature take the nine-ability case to nine batches and medians of 17.61, 15.97 and 15.26 ms. The spread rules out a reliable multiplier or attribution to individual callbacks. The increase is clear, and all three nine-ability medians missed the 5 ms goal on this busy machine.
+
+## Other measurements
+
 The default render view is a horizontal circle of radius 11 chunks. `WYRAM_NEAR_VIEW_RADIUS` selects an integer radius from 1 to 11; missing or invalid values use 11. The game's 512-block height spans 32 vertical layers, so the default 377 columns contain 12,064 chunks. Chunk requests remain nearest-first and transport batches remain capped at 16. Incoming packets are admitted in FIFO order with a 32-packet and 1 ms frame budget; negotiated unload batches contain at most 16 keys.
 
 Historical flight reports used a radius-4 square containing 2,592 chunks. The immutable world-generation comparison retains that fixed workload independently of renderer residency. New desktop snapshots record the circular radius and column count, and desktop comparisons require matching residency; historical square desktop snapshots cannot serve as matched circle baselines.
@@ -8,9 +24,13 @@ The [2026-10-03 flight investigation](flight-performance.md) measures real game 
 
 `mise run bench:outbound` compares synchronous sends with background writer admission using the same 64 ordered edit packets and a receiver that delays each flush by 2 ms. Six rounds alternate order, assert packet count/order, and record raw admission latencies and complete drain time under `bench/results/`. Use `-- -Profile dev` for debug or `-- -Output path.jsonl` for a chosen new output. This measures producer responsiveness under controlled backpressure, not faster engine delivery or ordinary FPS. See [outbound design](outbound-ipc.md) for capacity and failure policy. Frame captures now include outbound queue depth, sent/coalesced counters and lifetime queue/write maxima; `perf:report` prints these separately from frame percentiles.
 
+`mise run bench:abilities` times one simulation step of 256 running creatures with real native collision: with all built-in abilities, with a grappling hook attached, with walking and jumping, and with nine and sixteen abilities, with and without terrain questions. It takes about 15 seconds and starts no engine, so it opens no game data. The goal is at most 5 ms in the median with nine abilities. Use `-- -Samples 400` for steadier numbers and `-- -Output path.json` to keep the raw samples. Run it while nothing else is building.
+
 `mise run bench:mesh` compares the retained simple mesher and greedy mesher on identical empty, solid, terrain and checkerboard chunks. Both implementations run in the same optimized profile, with warmup and 30 alternating-order rounds of 10 iterations. Results contain raw milliseconds per mesh, vertex counts, compiled profile/optimization level, commit and dirty-worktree state. Run `mise run bench:mesh -- -Profile dev` for a separate debug-profile comparison. The benchmark asserts oriented unit-face coverage and color parity before timing. It is an isolated CPU/geometry benchmark, not GPU execution time or full-game throughput. Generated outputs stay under `bench/results/`.
 
 Use `mise run dev:perf` or `mise run dev:agent:perf` for optimized native development with symbols. They share plugin staging/cleanup with debug development and select `native/target/perf/wyram_client.exe`. Ordinary `dev` selects the debug client. An explicit `WYRAM_CLIENT` override remains authoritative for both commands; unset it to use the selected built client. Frame samples record `build_profile` and `opt_level` compiled into the executable; release packaging still uses Cargo's release profile.
+
+`bench/speed_route.exs` tells whether world loading keeps up with a character at the speed limits. It opens the game window, flies straight ahead for 15 seconds at 30 blocks/second and then falls from the top of the world. That takes about a minute. It reports the speed that was reached, the steps per second (50 is full speed; less means that the simulation waited for terrain), and how close the player came to a chunk that was not sent yet. Start it like `flight_route.exs`, with a fresh `WYRAM_DATA_DIR` and a new `WYRAM_CLIENT_METRICS`, and a new file in `WYRAM_ROUTE_OUTPUT`. `WYRAM_ROUTE_SPEED` and `WYRAM_ROUTE_SECONDS` change the flight. The [latest results](flight-performance.md#world-loading-at-the-speed-caps) are with the flight report.
 
 For a repeatable desktop stress route, `bench/renderer_route.exs` performs eight teleports at fixed 800 ms intervals after waiting for the client and warming up for two seconds. It shuts down the isolated engine afterward. Run it with `mise exec -- mix run bench/renderer_route.exs`, setting `WYRAM_DATA_DIR` to a fresh directory containing `plugins/wyram.wyrplug`, `WYRAM_CLIENT` to the chosen executable, and `WYRAM_CLIENT_METRICS` to a new capture path. Use the same plugin, seed, window size, route, profile and machine for baseline/candidate captures. Repeat with alternating order while no builds/tests are running. This stress route is not a walking route or a substitute for GPU timing; issue #8 remains open.
 

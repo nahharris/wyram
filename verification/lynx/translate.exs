@@ -1,7 +1,8 @@
-# Compile the whole production module in isolation, preserving its private functions.
-# Its other callbacks reference engine modules outside the address call graph.
+# Compile the production modules in isolation, preserving their private functions.
+# Callbacks of the world outside the address call graph reference other engine modules.
 [output] = System.argv()
-source = Path.expand("../../apps/wyram_engine/lib/wyram/engine/world.ex", __DIR__)
+engine = Path.expand("../../apps/wyram_engine/lib/wyram/engine/world.ex", __DIR__)
+api = Path.expand("../../apps/wyram_plugin_api/lib/wyram", __DIR__)
 
 Code.compiler_options(
   debug_info: true,
@@ -15,16 +16,90 @@ Code.compiler_options(
   ]
 )
 
-{:ok, [Wyram.Engine.World], _} =
-  Kernel.ParallelCompiler.compile_to_path([source], output, return_diagnostics: true)
+sources = [engine | Path.wildcard(Path.join(api, "**/*.ex"))]
+
+{:ok, compiled, _} =
+  Kernel.ParallelCompiler.compile_to_path(sources, output, return_diagnostics: true)
 
 Code.prepend_path(output)
 
-# A stale BEAM already loaded from a dependency must never satisfy this proof.
-beam = Path.join(output, "Elixir.Wyram.Engine.World.beam")
-^beam = List.to_string(:code.which(Wyram.Engine.World))
+roots = [
+  {Wyram.Engine.World, :address, 1},
+  {Wyram.Character.Motion, :integrate, 3},
+  {Wyram.Character.Motion, :limit, 2},
+  {Wyram.Character.Motion, :redirect, 7},
+  {Wyram.Character.Runner, :walk, 5},
+  {Wyram.Character.Runner, :react, 3},
+  {Wyram.Character.Runner, :carry, 3},
+  {Wyram.Character.Runner, :stay, 1},
+  {Wyram.Character.Input, :edge, 4},
+  {Wyram.Ability.Edge, :ground, 4},
+  {Wyram.Ability.Hang, :in_reach?, 2},
+  {Wyram.Ability.Hang, :leap, 1},
+  {Wyram.Ability.Hang, :climb, 1},
+  {Wyram.Ability.Scramble, :highest, 1},
+  {Wyram.Ability.Bounce, :boosted, 3},
+  {Wyram.Ability.Bounce, :speed, 3},
+  {Wyram.Ability.Bounce, :bounces, 1},
+  {Wyram.Ability.Hook, :arrive, 1},
+  {Wyram.Ability.Hook, :press, 3},
+  {Wyram.Ability.Hook, :presses, 2},
+  {Wyram.Ability.Hook, :out?, 3},
+  {Wyram.Ability.Hook, :means, 4},
+  {Wyram.Ability.Hook, :wait, 3},
+  {Wyram.Ability.Hook, :follow, 2},
+  {Wyram.Ability.Rope, :pay, 3},
+  {Wyram.Ability.Rope, :energy, 3},
+  {Wyram.Ability.Rope, :left, 3},
+  {Wyram.Ability.Rope, :pump, 3},
+  {Wyram.Ability.Rope, :take, 3},
+  {Wyram.Ability.Rope, :wind, 4},
+  {Wyram.Ability.Rope, :spun, 4},
+  {Wyram.Ability.Jump, :takeoff, 2},
+  {Wyram.Ability.Jump, :brake, 4},
+  {Wyram.Ability.Swim, :push, 4}
+]
 
-reports = Lynx.translate([{Wyram.Engine.World, :address, 1}], output, cache: false)
+# A stale BEAM already loaded from a dependency must never satisfy this proof.
+for module <- roots |> Enum.map(&elem(&1, 0)) |> Enum.uniq() do
+  true = module in compiled
+  beam = Path.join(output, "#{module}.beam")
+  ^beam = List.to_string(:code.which(module))
+end
+
+# What a proof can't follow. A call to one of these never returns in Lean, so nothing is proved
+# about the code behind it. These are transcendental functions, log messages, the text of errors, and
+# the kinds of collections that the abilities don't use.
+cutoffs = [
+  {:math, :sin, 1},
+  {:math, :cos, 1},
+  {:math, :atan2, 2},
+  {:math, :exp, 1},
+  {:math, :pi, 0},
+  {Kernel, :inspect, 2},
+  ArgumentError,
+  Exception,
+  Inspect,
+  IO,
+  KeyError,
+  Logger,
+  String.Chars,
+  Enum.EmptyError,
+  Protocol.UndefinedError,
+  Enumerable.Date.Range,
+  Enumerable.File.Stream,
+  Enumerable.Function,
+  Enumerable.GenEvent.Stream,
+  Enumerable.HashDict,
+  Enumerable.HashSet,
+  Enumerable.IO.Stream,
+  Enumerable.JSON,
+  Enumerable.MapSet,
+  Enumerable.Range,
+  Enumerable.Stream
+]
+
+reports = Lynx.translate(roots, output, cache: false, cutoffs: cutoffs)
 
 for report <- reports do
   IO.puts("Lynx #{report.module} — #{report.status}")
@@ -34,7 +109,10 @@ for report <- reports do
   end
 end
 
-unless Enum.any?(reports, &(&1.module == "Elixir.Wyram.Engine.World")) and
-         Enum.all?(reports, &(&1.status == :ok)) do
-  raise "Lynx did not translate World.address/1 and its dependencies"
+for {module, _, _} <- roots do
+  unless Enum.any?(reports, &(&1.module == "#{module}")),
+    do: raise("Lynx did not translate #{inspect(module)}")
 end
+
+unless Enum.all?(reports, &(&1.status == :ok)),
+  do: raise("Lynx did not translate everything the proofs need")

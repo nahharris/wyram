@@ -20,12 +20,12 @@ This is a source-inspected baseline. The readiness gate below still requires exe
 
 | Area | Present at the inspected baseline | Boundary for world delivery |
 | --- | --- | --- |
-| Plugins and content | Compiled typed catalogs for blocks, biomes, shaping, profiles, models, characters and worldgen; public capability providers. | Items, recipes, resource properties, settlements, machines and spells need their own contracts as introduced. An existing declaration compiler does not supply their runtime behavior. |
+| Plugins and content | Compiled typed catalogs for blocks, biomes, shaping, models, characters and worldgen; public capability providers. | Items, recipes, resource properties, settlements, machines and spells need their own contracts as introduced. An existing declaration compiler does not supply their runtime behavior. |
 | Terrain | Seeded 512-block world, sea level zero, terrain/climate fields, caves, floating islands, biome blending and bounded features. | One wilderness palette. Specialized environments and meaningful frontier ecology remain content work. Feature kinds are trees, boulders and crystal spires. Structures up to 512 blocks across carry colossal anatomy. One horned beast in the wilderness validates them; it does not settle the first lineage or its materials. |
 | World edits and saves | Region-owned packed chunks, placement/removal, durable edits, restart recovery and generation fingerprints. | The creative editor supplies selected blocks. Resource collection, inventories, processing and crafting are not a demonstrated progression loop. Generation changes need an explicit existing-world policy. |
-| Dwarf traversal | Elixir-authoritative movement/collision, postures, jumps, climbing, slides, rolling and opt-in double-tap flight. | Swimming/diving remain future work. The creative flight capability does not settle progression travel, its costs or aerial habitation. |
+| Dwarf traversal | Elixir-authoritative movement/collision, plugin abilities, momentum, postures, jumps, heavy and rolling landings, scrambling, hanging from edges, slides, slippery and bouncy surfaces, swimming, diving, a grappling hook for swinging and reeling, and flight on V. | The creative flight capability does not settle progression travel, its costs or aerial habitation. |
 | Presentation | Original reusable dwarf rigs, state-driven animation, 8×8 block textures, day and night with cast shadows, clouds, volumetric fog, rain and lightning, dark caves, water that mirrors the sky, lava that lights its surroundings and external cameras. | Sound, world ambience and rich habitat presentation need scoped work. |
-| Liquids | Water/lava sources, bounded falling/flow/drainage and noncollision, with persistence checks. | Swimming, fluid contact damage and mixing reactions remain open implementation work. Water volume alone does not establish an ocean gameplay frontier. |
+| Liquids | Water/lava sources, bounded falling/flow/drainage and noncollision, with persistence checks. Each liquid has its own thickness and buoyancy for bodies. | Fluid contact damage and mixing reactions remain open implementation work. Water volume alone does not establish an ocean gameplay frontier. |
 | Life and creation | A reusable character roster with an idle companion. | Resource gameplay, combat/health, spells, machines, settlement inhabitants and ecology are future slices. A second rendered character does not establish population simulation. |
 | Performance | Bounded native batches, background outbound IPC and asynchronous mesh workers, with tests and capture tooling. | Streaming, transport, saves, GPU work and large scenery have separate measurements and ongoing work. See the performance plan; no full-game performance target is declared achieved here. |
 
@@ -105,7 +105,7 @@ Acceptance: the player can understand the community's boundaries, use the new ma
 
 Introduce connected cave/cavern environments with distinctive materials, exposed colossus anatomy or population traces, a scoped ecosystem or community and a local danger. Include a reason to establish a workshop or dwelling below ground. Select the lighting/visibility behavior that makes the released routes readable.
 
-Acceptance: a player can reach the region from the surface, pursue a new creation opportunity, establish a usable home/workshop, save/reload it and travel back. Underground work has benefits beyond supplying a single surface recipe. A flooded route may foreshadow ocean access while underwater traversal remains deferred until supported.
+Acceptance: a player can reach the region from the surface, pursue a new creation opportunity, establish a usable home/workshop, save/reload it and travel back. Underground work has benefits beyond supplying a single surface recipe. A flooded route can already use swimming, diving and climbs out of water.
 
 ### R1: revisit surface and underground, connect creation domains
 
@@ -117,7 +117,7 @@ Acceptance: an existing creation gains a useful new combination, established mat
 
 Start with a manageable coastal/reef scope connected to the surface or underground. Add aquatic lineage remains, marine resources and scoped life/danger. Provide an initial habitation option and a project that benefits from the aquatic environment.
 
-Prerequisites: validated swimming/diving, underwater controls and presentation, and the selected exposure/breathing or protective rules. Costs and hazards remain design decisions until scoped; underwater access must work before promising deep-ocean settlement gameplay.
+Swimming, diving and the underwater view are implemented. This stage still needs exposure, breathing or protective rules. Costs and hazards remain design decisions until scoped; underwater access must work before promising deep-ocean settlement gameplay.
 
 Acceptance: the player can prepare, enter, navigate, gather, create, occupy the selected dwelling/workshop and return. Validate collision, visibility, edits and persistence across dry/flooded boundaries. Abyssal societies and more demanding depth environments are future ocean expansions.
 
@@ -152,7 +152,7 @@ Large colossi need deterministic placement across chunk/region boundaries, repea
 - The first combat, engineering and magic demonstrations, including their order and cross-domain interactions.
 - Bone yields, processing, useful quantities, depletion/replenishment and extraction near settlements.
 - Encounter behavior, local friendliness, settlement boundaries and any early trade.
-- Swimming, exposure, underwater building and sky travel/habitation rules when those scopes approach.
+- Exposure, underwater building and sky travel/habitation rules when those scopes approach.
 - Scene scale, presentation assets, tested performance budgets and save compatibility for each release.
 
 The extinction's explanation, a complete species taxonomy and every future biome can remain unresolved while these playable decisions are made.

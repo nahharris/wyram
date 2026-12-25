@@ -1,7 +1,9 @@
 pub mod batch;
 pub mod collision;
+pub mod immersion;
+pub mod span;
 pub mod worldgen;
-pub use collision::PackedWorld;
+pub use collision::{Hit, PackedWorld, Ray, Side, Touch, ray};
 
 pub const CHUNK_SIDE: usize = 16;
 pub const BLOCK_COUNT: usize = CHUNK_SIDE * CHUNK_SIDE * CHUNK_SIDE;
@@ -120,3 +122,6 @@ mod tests {
 #[cfg(test)]
 #[path = "collision_tests.rs"]
 mod collision_tests;
+
+#[cfg(test)]
+mod oracle_tests;

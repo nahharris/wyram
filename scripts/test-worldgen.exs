@@ -42,7 +42,7 @@ true = length(bone_regions) >= 4
 
 player = Characters.snapshot()
 
-{:ok, [{_, {false, false, false}, false}]} =
+{:ok, [{_, {false, false, false}, false, _}]} =
   Wyram.Engine.Collision.sweep([
     {List.to_tuple(player.feet), {0.0, 0.0, 0.0}, player.radius, player.height}
   ])

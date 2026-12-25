@@ -1,6 +1,8 @@
 //! The world is drawn with light that may be brighter than a screen can show. This turns
 //! the finished picture into colors for the screen.
+use crate::effects::Feel;
 use crate::fog::{self, depth_entry, texture_entry};
+use crate::light::View;
 use crate::sky::Mood;
 
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
@@ -43,7 +45,7 @@ impl Film {
         });
         let mood = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Exposure"),
-            size: 16,
+            size: 80,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -152,6 +154,19 @@ impl Film {
     pub fn expose(&self, queue: &wgpu::Queue, mood: &Mood) {
         let values = [mood.exposure, mood.saturation, 0.0, 0.0];
         queue.write_buffer(&self.mood, 0, bytemuck::cast_slice(&values));
+    }
+
+    /// Where the lines of a rush run across this view.
+    pub fn rush(&self, queue: &wgpu::Queue, view: &View, feel: &Feel) {
+        let [right, up] = view.sides();
+        let values = [
+            right.extend(feel.lines),
+            up.extend(feel.travelled),
+            view.ahead.extend(0.0),
+            feel.way.extend(0.0),
+        ]
+        .map(|value| value.to_array());
+        queue.write_buffer(&self.mood, 16, bytemuck::cast_slice(&values));
     }
 
     pub fn develop(

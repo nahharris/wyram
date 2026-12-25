@@ -42,9 +42,13 @@ Water takes some colors out of the light that crosses it. Each block of clear li
 
 - **Light from above.** `water.wgsl` draws clear liquids into a map of their own. Its height tells the shaders how much water lies above a place, and its color what the water does to the light. Sunlight falls at a slant and crosses more of it. The map holds a color for every place, so water may look different from place to place.
 - **Light from blocks.** The lines that `glow.rs` follows collect the color of the water between a place and a source.
-- **Inside water.** While the eye is in water, the fog takes its density and its color, up to the surface.
+- **Inside water.** Fog takes the liquid's average color. The same shadow and water maps that light the ground also light the fog. Water gets darker with depth and stays dark at night and under a roof.
 
 A place more than 12 blocks below the ground of a lake counts as dry. This keeps caves, and the land under a floating lake, in their natural colors.
+
+The client checks the block at the camera once per frame. It uses the height of the drawn surface, including the lower levels of flowing liquids. An external camera can enter the water while the character stays dry, or the other way around.
+
+In water, about 5% of the light from 24 blocks away reaches the camera. The fog pass takes 12 steps up to the first surface or 48 blocks, whichever comes first. In lava, less than 1% gets through three blocks. Lava gives off its own light, so the shader can draw its glow in one step even in a sealed pool.
 
 ## Sky
 
@@ -60,7 +64,7 @@ The pause menu shows the time and the weather. A click lets three hours pass, or
 
 `fog.wgsl` runs once the world is drawn, because both of its jobs only need to know how far away each pixel is. It works at half the size of the picture.
 
-- **Fog.** It walks 24 steps along each line of sight, up to 420 blocks, and asks the shadow maps at every step whether the sun and the sky reach that place. This gives shafts of light between trees and keeps fog in caves dark. Fog lies low and drifts in wisps. Every biome has a little of it, which grows at dawn and in the rain.
+- **Fog.** In air it walks 24 steps along each line of sight, up to 420 blocks, and asks the shadow maps at every step whether the sun and the sky reach that place. This gives shafts of light between trees and keeps fog in caves dark. Fog lies low and drifts in wisps. Every biome has a little of it, which grows at dawn and in the rain.
 - **Shade in corners.** Twelve tries around each surface tell how much stands close to it. This stops at 160 blocks.
 
 The film scales both up again. It only mixes values from about the same distance, so that fog does not leak over edges.
@@ -84,13 +88,17 @@ The world is drawn into a picture that can hold light brighter than white. `film
 | Clear, no limit | 4.7 ms | 4.9 ms |
 | Storm, no limit | 5.4 ms | 5.2 ms |
 | Either, following a 120 Hz screen | 8.3 ms | 4.3 ms |
+| Above a deep lake, no limit | 5.8 ms | 5.9 ms |
+| Under its water, no limit | 4.9 ms | 5.0 ms |
+
+The last two rows are from one session, four times 3 seconds each by turns, 12 blocks below the surface and 5 above it, with the same look. The water hides what is far away, so the view inside costs less than the one outside. Compare them with each other rather than with the rows before.
 
 The card lowers its clock when it has little to do, which can double such numbers, so compare only captures taken in the same way. A window behind others always follows the screen, even without a limit, so keep it in front while measuring.
 
 ## Tests
 
-The shaders are checked without a graphics card. One more test draws a floor below a roof and below water, and reads the light there. It needs a card, so run it by hand after changing the shaders:
+The shaders are checked without a graphics card. Two tests need a card. One reads the light on a floor below a roof and below water. The other measures the contrast of a wall through water and lava, and checks the view at depth, at night and under a roof. Run them by hand after changing the shaders.
 
 ```powershell
-mise exec -- cargo test --manifest-path native/Cargo.toml -p wyram_client a_roof_throws_a_shadow --locked -- --ignored
+mise exec -- cargo test --manifest-path native/Cargo.toml -p wyram_client --locked -- --ignored a_roof_throws_a_shadow the_view_inside_liquids
 ```

@@ -1,25 +1,32 @@
 defmodule Wyram.Character.State do
   @moduledoc "Pure fixed-step character authority, independent of actor ownership and presentation."
-  alias Wyram.Character.{Flight, Input, Motion, Profile}
+  alias Wyram.Character.{
+    Action,
+    Body,
+    Contact,
+    Definition,
+    Immersion,
+    Plain,
+    Runner,
+    Touch
+  }
+
   @tick_ms 20
   defstruct position: {0.5, 71.38, 0.5},
             velocity: {0.0, 0.0, 0.0},
-            profile: nil,
+            body: nil,
+            abilities: [],
+            poses: %{},
+            contact: nil,
             model: "default",
             grounded: false,
-            jump_held: false,
-            flight_request: 0,
-            jump_pending: nil,
-            jump_origin: nil,
             transition: :idle,
             transition_time: 0.0,
             last_posture: :stand,
-            climb_held: false,
-            roll_held: false,
-            roll_cooldown: 0.0,
             action: nil,
             unavailable: false,
             mode: :walk,
+            carried: false,
             posture: :stand,
             radius: 0.28,
             height: 1.8,
@@ -34,22 +41,19 @@ defmodule Wyram.Character.State do
   @type t :: %__MODULE__{
           position: vector(),
           velocity: vector(),
-          profile: Profile.t(),
+          body: Body.t(),
+          abilities: [map()],
+          poses: %{String.t() => String.t()},
+          contact: Contact.t() | nil,
           model: String.t(),
           grounded: boolean(),
-          jump_held: boolean(),
-          flight_request: non_neg_integer(),
-          jump_pending: number() | nil,
-          jump_origin: vector() | nil,
           transition: atom(),
           transition_time: number(),
           last_posture: atom(),
-          climb_held: boolean(),
-          roll_held: boolean(),
-          roll_cooldown: number(),
-          action: map() | nil,
+          action: Action.t() | nil,
           unavailable: boolean(),
           mode: atom(),
+          carried: boolean(),
           posture: atom(),
           radius: number(),
           height: number(),
@@ -60,57 +64,78 @@ defmodule Wyram.Character.State do
           input_sequence: non_neg_integer(),
           epoch: non_neg_integer()
         }
-  @type query :: {vector(), vector(), number(), number()}
-  @type result :: {vector(), {boolean(), boolean(), boolean()}, boolean()}
-  @spec new(Profile.t(), vector()) :: t()
-  def new(profile, position),
-    do: %__MODULE__{
-      profile: profile,
+  @typedoc "A body to move, or a line to look along, from one point by a distance."
+  @type query :: {vector(), vector(), number(), number()} | {:ray, vector(), vector()}
+  @type touched :: {Touch.t() | nil, Touch.t() | nil, Touch.t() | nil}
+  @typedoc "What a sweep found, with an immersion where the body ends up in a liquid."
+  @type result ::
+          {vector(), {boolean(), boolean(), boolean()}, boolean(), touched()}
+          | {result(), Immersion.t()}
+  @doc "A creature made of a body and abilities, in the order in which they run."
+  @spec new(Body.t(), [Wyram.Ability.settings()], vector()) :: t()
+  def new(%Body{} = body, abilities, position) do
+    {height, eye} = body.postures.stand
+
+    %__MODULE__{
+      body: body,
+      abilities: Runner.entries(abilities),
       position: position,
-      radius: profile.radius,
-      height: profile.standing_height,
-      eye_height: profile.standing_eye
+      radius: body.radius,
+      height: height,
+      eye_height: eye
     }
+  end
+
+  @spec new(Definition.t()) :: t()
+  def new(%Definition{} = definition) do
+    %{
+      new(definition.body, definition.abilities, definition.position)
+      | model: definition.model,
+        poses: definition.poses,
+        yaw: definition.yaw,
+        pitch: definition.pitch
+    }
+  end
 
   @doc "The authoritative timestep; render frequency never changes jump integration."
   @spec tick_ms() :: pos_integer()
   def tick_ms, do: @tick_ms
 
-  @spec prepare(t(), Input.t()) :: {t(), query()}
-  def prepare(state, input) do
-    state = Flight.begin(state, input)
-    if state.mode == :fly, do: Flight.prepare(state, input), else: prepare_ground(state, input)
+  @doc "Hold the creature in place for a step in which terrain could not be read."
+  @spec freeze(t()) :: t()
+  def freeze(state) do
+    %{
+      state
+      | velocity: {0.0, 0.0, 0.0},
+        grounded: false,
+        carried: false,
+        unavailable: true,
+        action: nil,
+        sequence: state.sequence + 1
+    }
   end
 
-  defp prepare_ground(state, input) do
-    motion = Profile.motion(state.profile, input.running)
-
-    motion = posture_motion(state, motion)
-
-    Motion.prepare(state, input, motion)
-  end
-
-  @spec finish(t(), result()) :: t()
-  def finish(state, {position, {hit_x, hit_y, hit_z}, unavailable}) do
-    {vx, vy, vz} = state.velocity
-
-    velocity =
-      if unavailable,
-        do: {0.0, 0.0, 0.0},
-        else:
-          {if(hit_x, do: 0.0, else: vx), if(hit_y, do: 0.0, else: vy),
-           if(hit_z, do: 0.0, else: vz)}
-
-    grounded = not unavailable and hit_y and vy < 0
-    state = %{state | velocity: velocity} |> Flight.landed(grounded) |> Motion.landed(grounded)
-
+  @doc "Put the creature somewhere else, at rest, with everything its abilities remember reset."
+  @spec teleport(t(), vector(), {number(), number()}, non_neg_integer()) :: t()
+  def teleport(state, position, {yaw, pitch}, epoch) do
     %{
       state
       | position: position,
-        velocity: state.velocity,
-        grounded: grounded,
-        unavailable: unavailable,
-        sequence: state.sequence + 1
+        velocity: {0.0, 0.0, 0.0},
+        grounded: false,
+        unavailable: false,
+        contact: nil,
+        abilities: state.abilities |> Enum.map(& &1.settings) |> Runner.entries(),
+        mode: :walk,
+        carried: false,
+        transition: :idle,
+        transition_time: 0.0,
+        action: nil,
+        sequence: state.sequence + 1,
+        input_sequence: 0,
+        epoch: epoch,
+        yaw: yaw,
+        pitch: pitch
     }
   end
 
@@ -124,7 +149,7 @@ defmodule Wyram.Character.State do
       z: z,
       feet: Tuple.to_list(state.position),
       model: state.model,
-      standing_height: state.profile.standing_height,
+      standing_height: elem(state.body.postures.stand, 0),
       velocity: Tuple.to_list(state.velocity),
       eye_height: state.eye_height,
       height: state.height,
@@ -138,23 +163,41 @@ defmodule Wyram.Character.State do
       unavailable: state.unavailable,
       mode: state.mode,
       action: snapshot_action(state.action),
+      shown: snapshot_shown(state.abilities),
+      pose: snapshot_pose(state),
+      facing: Runner.facing(state),
       posture: state.posture,
       transition: state.transition
     }
   end
 
-  defp posture_motion(%{posture: :crouch, profile: p}, motion),
-    do: %{motion | mode: :sneak, speed: p.sneak_speed}
-
-  defp posture_motion(%{posture: :prone, profile: p}, motion),
-    do: %{motion | mode: :crawl, speed: p.crawl_speed}
-
-  defp posture_motion(_, motion), do: motion
   defp snapshot_action(nil), do: nil
 
-  defp snapshot_action(action) do
-    Map.new(action, fn {key, value} ->
-      {key, if(is_tuple(value), do: Tuple.to_list(value), else: value)}
-    end)
+  # The client reads a missing field as its default, but can't read an empty one.
+  defp snapshot_action(%Action{} = action) do
+    action
+    |> Map.from_struct()
+    |> Map.delete(:owner)
+    |> Map.reject(fn {_, value} -> value == nil end)
+    |> encode()
   end
+
+  defp snapshot_shown(abilities),
+    do: for(%{shown: {kind, data}} <- abilities, do: %{kind: kind, data: encode(data)})
+
+  defp snapshot_pose(%{poses: poses}) when poses == %{}, do: nil
+
+  # The client knows poses by their ID. A name that this creature has no pose for shows none.
+  defp snapshot_pose(state) do
+    with {name, seconds, elapsed, part} <- Runner.pose(state),
+         {:ok, id} <- Map.fetch(state.poses, Atom.to_string(name)) do
+      Map.reject(%{id: id, elapsed: elapsed, seconds: seconds, part: part}, fn {_, value} ->
+        value == nil
+      end)
+    else
+      _ -> nil
+    end
+  end
+
+  defp encode(fields), do: Map.new(fields, fn {key, value} -> {key, Plain.encode(value)} end)
 end

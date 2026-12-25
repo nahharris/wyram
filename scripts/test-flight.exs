@@ -1,24 +1,26 @@
+alias Wyram.Ability.Fly
 alias Wyram.Character.{Input, State, Step}
 alias Wyram.Engine.{Characters, Collision, Native, PluginManager, World}
 
-profile = PluginManager.player_profile()
-true = profile.fly_enabled
-companion = Enum.find(PluginManager.character_definitions(), &(&1.id == "companion"))
-false = companion.profile.fly_enabled
+[%{id: "player"} = dwarf, %{id: "companion"} = companion] = PluginManager.character_definitions()
+can_fly = fn creature -> Enum.any?(creature.abilities, &is_struct(&1, Fly)) end
+true = can_fly.(dwarf)
+false = can_fly.(companion)
+radius = dwarf.body.radius
 player = Characters.snapshot()
 [x, _, z] = player.feet
 context = World.generation()
 
 {:ok, heights} =
   Native.surface_heights(context.resource, [
-    {floor(x - profile.radius), floor(z - profile.radius)},
-    {floor(x + profile.radius), floor(z - profile.radius)},
-    {floor(x - profile.radius), floor(z + profile.radius)},
-    {floor(x + profile.radius), floor(z + profile.radius)}
+    {floor(x - radius), floor(z - radius)},
+    {floor(x + radius), floor(z - radius)},
+    {floor(x - radius), floor(z + radius)},
+    {floor(x + radius), floor(z + radius)}
   ])
 
 floor_y = Enum.max(heights) * 1.0
-body = State.new(profile, {x, floor_y + 4.0, z})
+body = State.new(%{dwarf | position: {x, floor_y + 4.0, z}})
 request = %{Input.idle() | flight_request: 1}
 
 step = fn body, input ->
@@ -43,5 +45,7 @@ true = landed.mode == :walk
 true = landed.grounded
 true = abs(elem(landed.position, 1) - floor_y) < 0.001
 true = step.(landed, request).mode == :walk
-true = step.(landed, %{request | flight_request: 2}).mode == :fly
-IO.puts("Packaged player flight, packed collision landing and consumed gesture smoke passed")
+again = step.(landed, %{request | flight_request: 2})
+true = again.mode == :fly
+true = step.(again, %{request | flight_request: 3}).mode == :walk
+IO.puts("Packaged player flight, packed collision landing and flight request smoke passed")

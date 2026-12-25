@@ -32,12 +32,38 @@ pub struct Snapshot {
     pub epoch: u64,
     pub unavailable: bool,
     pub action: Option<Action>,
+    #[serde(default)]
+    pub pose: Option<ShownPose>,
+    /// Where the body faces while it holds on to something. The look is free then.
+    #[serde(default)]
+    pub facing: Option<f32>,
+    /// What abilities publish for presentation.
+    #[serde(default)]
+    pub shown: Vec<Shown>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Shown {
+    pub kind: String,
+    pub data: serde_json::Value,
+}
+
+/// The pose from a plugin that the engine asks for.
+#[derive(Debug, Deserialize)]
+pub struct ShownPose {
+    pub id: String,
+    /// Seconds since it began.
+    pub elapsed: f32,
+    /// How long it is shown, if that is known.
+    pub seconds: Option<f32>,
+    /// How much of it is done, if something else than time decides that.
+    #[serde(default)]
+    pub part: Option<f32>,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct Action {
     pub kind: String,
-    pub phase: String,
     pub target: Option<[f32; 3]>,
     #[serde(default)]
     pub elapsed: f32,
@@ -48,17 +74,14 @@ pub struct Action {
 }
 
 impl Snapshot {
+    /// Where the body faces.
+    pub fn heading(&self) -> f32 {
+        self.facing.unwrap_or(self.yaw)
+    }
+    /// How far the body gets in this time. It never passes the place where its action ends.
     fn approved_delta(&self, seconds: f32) -> Vec3 {
         let delta = Vec3::from_array(self.velocity) * seconds;
-        let Some(action) = &self.action else {
-            return delta;
-        };
-        if !matches!(action.kind.as_str(), "climb" | "roll")
-            || !matches!(action.phase.as_str(), "rise" | "cross" | "active")
-        {
-            return delta;
-        }
-        let Some(target) = action.target else {
+        let Some(target) = self.action.as_ref().and_then(|action| action.target) else {
             return delta;
         };
         let remaining = Vec3::from_array(target) - Vec3::from_array(self.feet);

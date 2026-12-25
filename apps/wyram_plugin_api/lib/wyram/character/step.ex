@@ -1,69 +1,181 @@
 defmodule Wyram.Character.Step do
-  @moduledoc "Reusable batched simulation phases; owners inject packed collision queries."
-  alias Wyram.Character.{Actions, Flight, Posture}
+  @moduledoc """
+  One simulation step for many creatures at once. The owner injects terrain as a function that
+  answers a batch of packed sweeps and rays.
 
-  def advance(entries, collision) do
-    entries = Actions.begin(entries)
+  Each phase gathers the questions of all creatures into one batch: what abilities ask, room for a
+  new posture, the sweep that moves the bodies, and what abilities ask and correct about the
+  arrival. See `Wyram.Ability` for what runs in between.
+  """
+  alias Wyram.Character.{Posture, Query, Runner}
 
-    with {:ok, entries} <- postures(entries, collision),
-         {:ok, entries} <- Actions.choose(entries, collision),
-         prepared =
-           Enum.map(entries, fn {id, body, input} ->
-             {next, query} = Actions.prepare(body, input)
-             {id, body, next, query}
-           end),
-         {:ok, results} <- collision.(Enum.map(prepared, &elem(&1, 3))),
-         {:ok, results} <- edges(prepared, results, collision) do
-      bodies =
-        Enum.zip(prepared, results)
-        |> Map.new(fn {{id, _, body, _}, result} -> {id, Actions.finish(body, result)} end)
+  # How many sweeps and rays one terrain call takes.
+  @batch 256
+  # How often abilities can correct where one step ends.
+  @corrections 2
+  # The world ends this far from its origin on every axis. Terrain blocks there like a wall.
+  @limit 1.0e6
 
-      Flight.ground(bodies, collision)
+  def advance(entries, terrain) do
+    collision = &sweep(&1, terrain)
+    entries = Enum.map(entries, &inside/1)
+
+    with {:ok, wishes} <- update(entries, collision),
+         {:ok, ready} <- postures(wishes, collision),
+         moves = Enum.map(ready, &move/1),
+         {:ok, results} <- collision.(Enum.map(moves, &elem(&1, 3))),
+         {:ok, moves} <- arrive(met(moves, results), collision, @corrections) do
+      {:ok, Map.new(moves, &settle(&1, entries))}
     end
   end
 
-  defp postures(entries, collision) do
-    requests =
-      Enum.map(entries, fn {id, body, input} ->
-        {wanted, query} = Posture.request(body, input)
-        {id, body, wanted, input, query}
+  # Where terrain is missing the step did not happen. Abilities forget what they made of it, so that no
+  # press of a key is lost.
+  defp settle({id, _, input, _, %{unavailable: true} = contact}, entries) do
+    {_, creature, _} = List.keyfind(entries, id, 0)
+    {id, Runner.settle(creature, input, contact)}
+  end
+
+  defp settle({id, creature, input, _, contact}, _entries),
+    do: {id, Runner.settle(creature, input, contact)}
+
+  # Brings back a creature that is past the end of the world, where it could never move again.
+  defp inside({_, %{position: {x, y, z}}, _} = entry)
+       when abs(x) <= @limit and abs(y) <= @limit and abs(z) <= @limit,
+       do: entry
+
+  defp inside({id, %{position: {x, y, z}} = creature, input}),
+    do: {id, %{creature | position: {inside(x), inside(y), inside(z)}}, input}
+
+  defp inside(value), do: value |> max(-@limit) |> min(@limit)
+
+  defp sweep([], _terrain), do: {:ok, []}
+
+  defp sweep(sweeps, terrain) do
+    case Enum.split(sweeps, @batch) do
+      {batch, []} ->
+        terrain.(batch)
+
+      {batch, others} ->
+        with {:ok, results} <- terrain.(batch),
+             {:ok, rest} <- sweep(others, terrain),
+             do: {:ok, results ++ rest}
+    end
+  end
+
+  defp update(entries, collision) do
+    asked =
+      Enum.map(entries, fn {id, creature, input} ->
+        {creature, input} = Runner.begin(creature, input)
+        {creature, queries, asked} = Runner.queries(creature, input)
+        {{id, creature, input}, queries, asked}
       end)
 
+    with {:ok, asked} <- answer(asked, collision) do
+      {:ok,
+       Enum.map(asked, fn {{id, creature, input}, answers} ->
+         {creature, posture} = Runner.update(creature, input, answers)
+         {wanted, query} = Posture.change(creature, posture)
+         {id, creature, wanted, input, query}
+       end)}
+    end
+  end
+
+  # Answers the questions of all creatures together and hands each creature its own.
+  defp answer(asked, collision) do
+    queries = Enum.flat_map(asked, &elem(&1, 1))
+
+    with {:ok, answers} <- Query.answer(queries, collision) do
+      {answered, []} =
+        Enum.map_reduce(asked, answers, fn {entry, _, asked}, answers ->
+          {mine, others} = Runner.deliver(asked, answers)
+          {{entry, mine}, others}
+        end)
+
+      {:ok, answered}
+    end
+  end
+
+  defp move({id, creature, input}) do
+    {next, sweep} = Runner.move(creature, input)
+    {id, next, input, sweep}
+  end
+
+  defp met(moves, results, contact \\ &Runner.contact/3) do
+    Enum.zip_with(moves, results, fn {id, creature, input, sweep}, result ->
+      {id, creature, input, sweep, contact.(creature, sweep, result)}
+    end)
+  end
+
+  # Abilities look at where a creature would end up. A correction is swept like any other move, and
+  # then all of them look again. A creature that finds no place all agree on stays where it was, and
+  # stands there only if there is still ground.
+  defp arrive(moves, collision, corrections) do
+    {looking, done} =
+      Enum.split_with(moves, fn {_, creature, _, _, contact} ->
+        Runner.arrives?(creature, contact)
+      end)
+
+    if looking == [], do: {:ok, moves}, else: look(looking, done, collision, corrections)
+  end
+
+  defp look(looking, done, collision, corrections) do
+    asked =
+      Enum.map(looking, fn {id, creature, input, sweep, contact} ->
+        {creature, queries, asked} = Runner.arrival_queries(creature, input, contact)
+        {{id, creature, input, sweep, contact}, queries, asked}
+      end)
+
+    with {:ok, asked} <- answer(asked, collision) do
+      decided = Enum.map(asked, &decide(&1, corrections))
+      kept = for {:keep, move} <- decided, do: move
+      staying = for {:stay, move} <- decided, do: move
+      moves = for {:again, move} <- decided, do: move
+
+      sweeps = Enum.map(staying ++ moves, &elem(&1, 3))
+
+      with {:ok, results} <- collision.(Enum.map(staying, &here/1) ++ sweeps),
+           {here, results} = Enum.split(results, length(staying)),
+           {below, results} = Enum.split(results, length(staying)),
+           {:ok, moves} <- arrive(met(moves, results), collision, corrections - 1),
+           do:
+             {:ok, moves ++ met(staying, Enum.zip(here, below), &Runner.stayed/3) ++ kept ++ done}
+    end
+  end
+
+  # Tells how deep a creature that stays is in a liquid.
+  defp here({_, _, _, {from, _, radius, height}}), do: {from, {0.0, 0.0, 0.0}, radius, height}
+
+  # Gives the move with its contact when it is final, and with a new sweep when it isn't.
+  defp decide({{id, creature, input, sweep, contact}, answers}, corrections) do
+    case Runner.arrive(creature, input, contact, sweep, answers) do
+      {:keep, creature} ->
+        {:keep, {id, creature, input, sweep, contact}}
+
+      {:again, creature, sweep} when corrections > 0 ->
+        {:again, {id, creature, input, sweep}}
+
+      refused ->
+        {creature, sweep} = refused |> elem(1) |> Runner.stay()
+        {:stay, {id, creature, input, sweep}}
+    end
+  end
+
+  defp postures(requests, collision) do
     expanding =
       Enum.filter(requests, fn {_, body, wanted, _, _} -> wanted.height > body.height end)
 
-    with {:ok, results} <- query(collision, Enum.map(expanding, &elem(&1, 4))) do
+    with {:ok, results} <- collision.(Enum.map(expanding, &elem(&1, 4))) do
       approvals =
         Enum.zip(expanding, results) |> Map.new(fn {{id, _, _, _, _}, result} -> {id, result} end)
 
       {:ok,
        Enum.map(requests, fn {id, body, wanted, input, _} ->
-         result = Map.get(approvals, id, {body.position, {false, false, false}, false})
+         result =
+           Map.get(approvals, id, {body.position, {false, false, false}, false, {nil, nil, nil}})
+
          {id, Posture.approve(body, wanted, result), input}
        end)}
     end
   end
-
-  defp edges(prepared, results, collision) do
-    pairs = Enum.zip(prepared, results)
-
-    guarded =
-      Enum.filter(pairs, fn {{_, body, next, _}, _} -> Posture.edge_guard?(body, next) end)
-
-    queries =
-      Enum.map(guarded, fn {{_, _, next, _}, result} -> Posture.support_query(next, result) end)
-
-    with {:ok, supports} <- query(collision, queries) do
-      protected =
-        Enum.zip(guarded, supports)
-        |> Map.new(fn {{{id, body, next, _}, result}, support} ->
-          {id, Posture.protect_edge(body, next, result, support)}
-        end)
-
-      {:ok, Enum.map(pairs, fn {{id, _, _, _}, result} -> Map.get(protected, id, result) end)}
-    end
-  end
-
-  defp query(_collision, []), do: {:ok, []}
-  defp query(collision, queries), do: collision.(queries)
 end

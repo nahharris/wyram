@@ -73,7 +73,7 @@ defmodule Wyram.Blocks.Liquids do
 
   defblock Lava do
     template Wyram.Blocks.Fluid
-    capability %Liquid{flow_ms: 800, max_level: 3}
+    capability %Liquid{flow_ms: 800, max_level: 3, thickness: 3.0, buoyancy: 1.1}
 
     capability %Material{
       icon: %Icon{

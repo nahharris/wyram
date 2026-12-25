@@ -4,8 +4,10 @@
 const STEPS = 24;
 const FARTHEST = 420.0;
 const CORNERS = 12;
-// Density of water.
-const MURKY = 0.05;
+// About 5% of the light behind 24 blocks of water reaches the eye.
+const WATER_RANGE = 24.0;
+const WATER_STEPS = 12;
+const LAVA_DENSITY = 1.6;
 
 struct Input {
   @builtin(position) position: vec4<f32>,
@@ -105,7 +107,19 @@ fn openness(pixel: vec2<i32>, world: vec3<f32>, dir: vec3<f32>, jitter: f32) -> 
   let line = ray(input.at);
   let dir = normalize(line);
   let reach = select(ahead(depth) * length(line), FARTHEST, depth == 0.0);
-  let far = min(reach, FARTHEST);
+  if light.liquid.w < 0.0 {
+    // The liquid itself shines, even where no glowing face is exposed. Integrate
+    // it in one step, with slow variations in brightness close to the eye.
+    let passed = exp(-LAVA_DENSITY * reach);
+    let near = light.eye.xyz + dir * min(reach, 1.0);
+    let heat = noise3(near * 2.5 - vec3<f32>(0.0, light.heaven.z * 0.3, 0.0));
+    let emission = light.liquid.rgb * GLOW * light.eye.w * (0.18 + 0.34 * heat);
+    return Output(vec4<f32>((1.0 - passed) * emission, passed), 1.0);
+  }
+  let submerged = light.liquid.w > 0.0;
+  // Beyond twice the range less than one part in 400 gets through.
+  let far = min(reach, select(FARTHEST, 2.0 * WATER_RANGE, submerged));
+  let steps = select(STEPS, WATER_STEPS, submerged);
   let jitter = dither(half);
   // Fog is brightest when one looks towards the light.
   let phase = 0.35 + 0.17 / pow(1.36 - 1.2 * dot(dir, light.toward.xyz), 1.5);
@@ -114,20 +128,21 @@ fn openness(pixel: vec2<i32>, world: vec3<f32>, dir: vec3<f32>, jitter: f32) -> 
   var through = 1.0;
   var glow = vec3<f32>(0.0);
   var last = 0.0;
-  for (var i = 0; i < STEPS; i++) {
-    let next = far * pow(f32(i + 1) / f32(STEPS), 1.8);
+  for (var i = 0; i < steps; i++) {
+    let next = far * pow(f32(i + 1) / f32(steps), 1.8);
     let p = light.eye.xyz + dir * mix(last, next, jitter);
-    var thick = density(p);
+    var thick = 3.0 / WATER_RANGE;
     var sunny = direct * sun_reaches(p);
     var shady = around * (0.06 + 0.94 * sky_reaches(p));
     var own = vec3<f32>(1.0);
-    if light.water.w > 0.0 {
+    if submerged {
       // What one sees from inside water is water, up to its surface.
       let water = water_above(p);
-      thick = MURKY;
       sunny *= through_water(water, water.depth / max(light.toward.y, 0.35));
       shady *= through_water(water, water.depth);
-      own = mix(vec3<f32>(1.0), light.water.rgb, 0.7);
+      own = mix(vec3<f32>(1.0), light.liquid.rgb, 0.7);
+    } else {
+      thick = density(p);
     }
     let passed = exp(-thick * (next - last));
     let lit = (sunny + shady + glow_at(p).light * 0.2) * own;

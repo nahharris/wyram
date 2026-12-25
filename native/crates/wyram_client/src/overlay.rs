@@ -4,10 +4,38 @@ use crate::pixel;
 use winit::window::Window;
 
 /// One drawn interface, ready for the GPU.
+#[derive(Default)]
 pub struct Frame {
     shapes: Vec<egui::ClippedPrimitive>,
     textures: egui::TexturesDelta,
     pixels_per_point: f32,
+}
+
+impl Frame {
+    /// The interface in a window of this size, for pictures without a window.
+    #[cfg(test)]
+    pub fn picture(hud: &mut Hud, size: [u32; 2]) -> Self {
+        let context = pixel::context();
+        let scale = pixel::scale(size) as f32;
+        let screen = egui::vec2(size[0] as f32, size[1] as f32) / scale;
+        let mut input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, screen)),
+            ..Default::default()
+        };
+        let window = input.viewports.entry(egui::ViewportId::ROOT).or_default();
+        window.native_pixels_per_point = Some(scale);
+        // A panel uses its first pass to measure the layout. Keep both texture
+        // updates and paint the shapes from the second pass.
+        input.time = Some(0.);
+        let mut output = context.run_ui(input.clone(), |ui| hud.draw(ui, None));
+        input.time = Some(1.);
+        output.append(context.run_ui(input, |ui| hud.draw(ui, None)));
+        Self {
+            shapes: context.tessellate(output.shapes, output.pixels_per_point),
+            textures: output.textures_delta,
+            pixels_per_point: output.pixels_per_point,
+        }
+    }
 }
 
 /// Collects window events and draws the interface from them.

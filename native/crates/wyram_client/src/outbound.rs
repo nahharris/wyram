@@ -1,11 +1,9 @@
-use crate::ClientPacket;
-use std::collections::VecDeque;
+use crate::packet::ClientPacket;
+use crate::queue::{Full, Queue};
 use std::io::{self, Write};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::Instant;
-
-const EDIT_CAPACITY: usize = 128;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum SendError {
@@ -22,15 +20,8 @@ pub struct Snapshot {
     pub write_max_ms: f64,
 }
 
-struct Pending {
-    packet: ClientPacket,
-    queued_at: Instant,
-}
-
 struct State {
-    pending: VecDeque<Pending>,
-    edits: usize,
-    capabilities_announced: bool,
+    queue: Queue,
     closing: bool,
     failed: bool,
     stats: Snapshot,
@@ -53,9 +44,7 @@ impl Outbound {
     {
         let shared = Arc::new(Shared {
             state: Mutex::new(State {
-                pending: VecDeque::with_capacity(EDIT_CAPACITY + 2),
-                edits: 0,
-                capabilities_announced: false,
+                queue: Queue::default(),
                 closing: false,
                 failed: false,
                 stats: Snapshot::default(),
@@ -67,16 +56,13 @@ impl Outbound {
             loop {
                 let pending = {
                     let mut state = worker_shared.state.lock().unwrap();
-                    while state.pending.is_empty() && !state.closing {
+                    while state.queue.len() == 0 && !state.closing {
                         state = worker_shared.ready.wait(state).unwrap();
                     }
-                    let Some(pending) = state.pending.pop_front() else {
+                    let Some(pending) = state.queue.pop() else {
                         break;
                     };
-                    if matches!(pending.packet, ClientPacket::Edit { .. }) {
-                        state.edits -= 1;
-                    }
-                    state.stats.queued = state.pending.len();
+                    state.stats.queued = state.queue.len();
                     state.stats.queue_max_ms = state
                         .stats
                         .queue_max_ms
@@ -89,8 +75,7 @@ impl Outbound {
                     {
                         let mut state = worker_shared.state.lock().unwrap();
                         state.failed = true;
-                        state.pending.clear();
-                        state.edits = 0;
+                        state.queue.clear();
                         state.stats.queued = 0;
                     }
                     let returned = io::Error::new(error.kind(), error.to_string());
@@ -114,42 +99,12 @@ impl Outbound {
         if state.failed || state.closing {
             return Err(SendError::Closed);
         }
-        match packet {
-            ClientPacket::Capabilities { .. } => {
-                if state.capabilities_announced {
-                    return Ok(());
-                }
-                state.capabilities_announced = true;
-            }
-            // Only the latest view distance matters.
-            ClientPacket::View { .. } => {
-                state
-                    .pending
-                    .retain(|p| !matches!(p.packet, ClientPacket::View { .. }));
-            }
-            ClientPacket::PassTime { .. } | ClientPacket::SetWeather { .. } => {}
-            ClientPacket::Input { .. } => {
-                if let Some(index) = state
-                    .pending
-                    .iter()
-                    .position(|p| matches!(p.packet, ClientPacket::Input { .. }))
-                {
-                    state.pending.remove(index);
-                    state.stats.coalesced_inputs += 1;
-                }
-            }
-            ClientPacket::Edit { .. } => {
-                if state.edits == EDIT_CAPACITY {
-                    return Err(SendError::Full);
-                }
-                state.edits += 1;
-            }
-        }
-        state.pending.push_back(Pending {
-            packet,
-            queued_at: Instant::now(),
-        });
-        state.stats.queued = state.pending.len();
+        state
+            .queue
+            .push(packet, Instant::now())
+            .map_err(|Full| SendError::Full)?;
+        state.stats.coalesced_inputs = state.queue.coalesced_inputs;
+        state.stats.queued = state.queue.len();
         drop(state);
         self.shared.ready.notify_one();
         Ok(())
@@ -180,6 +135,7 @@ fn write_packet(output: &mut impl Write, packet: &ClientPacket) -> io::Result<()
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::queue::EDIT_CAPACITY;
     use std::sync::mpsc;
     use std::time::Duration;
 
@@ -203,10 +159,16 @@ mod tests {
                 pitch: 0.0,
                 running,
                 jump: false,
+                jump_request: 0,
+                roll_request: 0,
                 flight_request: 0,
+                hook_request: 0,
+                hook_yaw: 0.0,
+                hook_pitch: 0.0,
+                hook: false,
+                reeling: false,
                 sneaking: false,
                 crawling: false,
-                climbing: false,
                 rolling: false,
                 cancel_actions: false,
             },
@@ -330,7 +292,7 @@ mod tests {
     }
 
     #[test]
-    fn flight_requests_survive_coalescing_with_a_released_space_key() {
+    fn counted_presses_survive_coalescing_with_released_keys() {
         let (entered_tx, entered_rx) = mpsc::channel();
         let (release_tx, release_rx) = mpsc::channel();
         let (outbound, worker) = Outbound::start(
@@ -346,12 +308,18 @@ mod tests {
         let mut pressed = input(1, false);
         if let ClientPacket::Input { intent, .. } = &mut pressed {
             intent.jump = true;
+            intent.jump_request = 1;
+            intent.roll_request = 1;
             intent.flight_request = 1;
+            intent.hook_request = 1;
         }
         outbound.send(pressed).unwrap();
         let mut released = input(2, false);
         if let ClientPacket::Input { intent, .. } = &mut released {
+            intent.jump_request = 1;
+            intent.roll_request = 1;
             intent.flight_request = 1;
+            intent.hook_request = 1;
         }
         outbound.send(released).unwrap();
         release_tx.send(()).unwrap();
@@ -359,7 +327,10 @@ mod tests {
         let packets = decode(&worker.join().unwrap().unwrap().bytes);
         assert_eq!(packets.len(), 2);
         assert_eq!(packets[1]["sequence"], 2);
+        assert_eq!(packets[1]["jump_request"], 1);
+        assert_eq!(packets[1]["roll_request"], 1);
         assert_eq!(packets[1]["flight_request"], 1);
+        assert_eq!(packets[1]["hook_request"], 1);
         assert_eq!(packets[1]["jump"], false);
     }
 

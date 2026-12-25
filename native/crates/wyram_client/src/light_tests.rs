@@ -191,6 +191,7 @@ fn a_roof_throws_a_shadow_and_water_colors_the_light() {
     let view = View {
         eye: Vec3::new(0.0, 5.0, 0.0),
         ahead: Vec3::NEG_Y,
+        up: Vec3::Y,
         reach: [1.0; 2],
     };
     light.prepare(&queue, &mood, &view);

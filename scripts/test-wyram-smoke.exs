@@ -3,6 +3,7 @@ alias Wyram.Engine.{PluginManager, World}
 Code.require_file("test-liquids.exs", __DIR__)
 Code.require_file("test-worldgen.exs", __DIR__)
 Code.require_file("test-flight.exs", __DIR__)
+Code.require_file("test-surfaces.exs", __DIR__)
 
 package = Path.join(System.fetch_env!("WYRAM_DATA_DIR"), "plugins/wyram.wyrplug")
 {:ok, files} = :zip.extract(String.to_charlist(package), [:memory])
@@ -26,7 +27,7 @@ true = is_nil(PluginManager.palette())
 
 true = World.get_block(0, -192, 0) == blocks["wyram:stone"]
 
-true = PluginManager.player_profile() == artifact.catalog.game.profile
+true = PluginManager.character_definitions() == artifact.catalog.game.characters
 
 models = PluginManager.character_models()
 true = length(models) == 2
@@ -36,38 +37,61 @@ true = Enum.all?(source_models, &(Wyram.Character.Model.validate(&1) == :ok))
 [first, second] = source_models
 true = Wyram.Character.Model.compatible?(first, second)
 File.mkdir_p!(".tools")
-File.write!(".tools/character-models.json", Jason.encode!(models))
+poses = PluginManager.character_poses()
+File.write!(".tools/character-models.json", Jason.encode!(%{models: models, poses: poses}))
 
-profile = PluginManager.player_profile()
-true = profile.standing_height == Wyram.Units.blocks(1, 3)
-true = Wyram.Units.blocks(1, 4) - profile.standing_height == Wyram.Units.pixels(1)
-true = profile.standing_eye < profile.standing_height
-true = profile.crouch_height == Wyram.Units.pixels(10)
-true = profile.prone_height == Wyram.Units.pixels(7)
-true = Enum.all?(source_models, &(&1.base_height == profile.standing_height))
+body = hd(PluginManager.character_definitions()).body
+{height, eye_height} = body.postures.stand
+true = height == Wyram.Units.blocks(1, 3)
+true = Wyram.Units.blocks(1, 4) - height == Wyram.Units.pixels(1)
+true = elem(body.postures.crouch, 0) == Wyram.Units.pixels(10)
+true = elem(body.postures.prone, 0) == Wyram.Units.pixels(7)
+true = Enum.all?(source_models, &(&1.base_height == height))
 
+pixels = &Wyram.Units.pixels/1
 y_min = fn box -> Enum.at(box.center, 1) - Enum.at(box.size, 1) / 2 end
 y_max = fn box -> Enum.at(box.center, 1) + Enum.at(box.size, 1) / 2 end
+near = fn a, b -> abs(a - b) < 1.0e-9 end
 
 for model <- source_models do
-  [belt] = Enum.find(model.bones, &(&1.role == "hips")).boxes
-  [shirt] = Enum.find(model.bones, &(&1.role == "torso")).boxes
+  bone = fn role -> Enum.find(model.bones, &(&1.role == role)) end
+  height = fn role -> Enum.at(bone.(role).pivot, 1) end
+  [belt] = bone.("hips").boxes
+  [shirt] = bone.("torso").boxes
   true = y_min.(shirt) >= y_max.(belt)
 
-  for role <- ["left_leg", "right_leg"] do
-    leg = Enum.find(model.bones, &(&1.role == role))
-    true = Enum.all?(leg.boxes, &(y_max.(&1) < y_min.(belt)))
+  # The approved body: 3.75 pixels of leg, 3.75 of body and 3.5 of head.
+  [skull | face] = bone.("head").boxes
+  true = near.(height.("hips"), pixels.(3.75))
+  true = near.(height.("head"), pixels.(3.75))
+  true = near.(Enum.at(skull.size, 1), pixels.(3.5))
+  true = Enum.all?(face, &(Enum.at(&1.size, 2) < pixels.(0.1)))
+
+  for side <- ["left", "right"] do
+    [upper, lower, foot] =
+      for part <- ["leg", "lower_leg", "foot"], do: bone.(side <> "_" <> part)
+
+    true = lower.parent == upper.name and foot.parent == lower.name
+    true = bone.(side <> "_lower_arm").parent == bone.(side <> "_arm").name
+
+    # The boxes of a leg meet at every joint, so bending it opens no gap.
+    [[thigh], [shin], [boot]] = Enum.map([upper, lower, foot], & &1.boxes)
+    true = y_min.(thigh) < Enum.at(lower.pivot, 1) and y_max.(shin) > 0
+    true = y_min.(shin) < Enum.at(foot.pivot, 1) and y_max.(boot) > 0
+
+    sole = height.("hips") + Enum.sum(Enum.map([upper, lower, foot], &Enum.at(&1.pivot, 1)))
+    true = near.(sole + y_min.(boot), 0.0)
   end
 
-  head = Enum.find(model.bones, &(&1.role == "head"))
-  [skull | face] = head.boxes
-  true = Enum.at(skull.size, 1) > model.base_height / 2
-  true = Enum.all?(face, &(Enum.at(&1.size, 2) < Wyram.Units.pixels(0.1)))
-  true = Wyram.Character.Profile.validate(profile) == :ok
+  true = Map.keys(model.attachments) == ["head", "left_hand", "right_hand"]
 end
 
+# The client tests animate these very models. After changing one, export it as docs/testing.md says.
+fixture = File.read!("native/crates/wyram_client/src/fixtures/dwarves.json")
+true = Jason.decode!(fixture) == Jason.decode!(File.read!(".tools/character-models.json"))
+
 snapshot = Wyram.Engine.Characters.snapshot()
-true = snapshot.height == profile.standing_height
-true = snapshot.eye_height == profile.standing_eye
-true = snapshot.radius == profile.radius
-true = Enum.all?(Wyram.Engine.Characters.latest(), &(&1.height == profile.standing_height))
+true = snapshot.height == height
+true = snapshot.eye_height == eye_height
+true = snapshot.radius == body.radius
+true = Enum.all?(Wyram.Engine.Characters.latest(), &(&1.height == height))

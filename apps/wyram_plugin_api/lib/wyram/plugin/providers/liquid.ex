@@ -1,5 +1,5 @@
 defmodule Wyram.Plugin.Providers.Liquid do
-  @moduledoc "Validates and lowers bounded liquid flow settings."
+  @moduledoc "Validates and lowers the bounded settings of a liquid."
   @behaviour Wyram.Plugin.Provider
   alias Wyram.Capability.Liquid
   alias Wyram.Plugin.{Descriptor, Diagnostic, SourceLocation}
@@ -9,7 +9,15 @@ defmodule Wyram.Plugin.Providers.Liquid do
   @impl true
   def kinds, do: [:block]
   @impl true
-  def config_schema, do: %{flow_ms: {:integer, 100..5000}, max_level: {:integer, 1..7}}
+  def config_schema do
+    %{
+      flow_ms: {:integer, 100..5000},
+      max_level: {:integer, 1..7},
+      thickness: {:number, 0.1, 20},
+      buoyancy: {:number, 0, 10}
+    }
+  end
+
   @impl true
   def owned_fields, do: %{liquid: :exclusive}
 
@@ -40,7 +48,8 @@ defmodule Wyram.Plugin.Providers.Liquid do
      [
        Diagnostic.new!(
          :invalid_liquid,
-         "liquid requires flow_ms in 100..5000 and max_level in 1..7",
+         "liquid requires flow_ms in 100..5000, max_level in 1..7, thickness from 0.1 to 20 " <>
+           "and buoyancy from 0 to 10",
          source
        )
      ]}

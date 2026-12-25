@@ -1,13 +1,17 @@
 //! Original procedural poses. Approved snapshots choose clips; poses never move authority.
+//! The poses here suit straight limbs. Bodies with knees take theirs from `jointed`.
 use crate::{
+    bearing::Bearing,
+    jointed::{self, Body, Moment},
+    posed::{Motion, Poses},
     replica::Snapshot,
-    rig::{BonePose, Rig},
+    rig::{Pose, Rig},
 };
 use glam::{Quat, Vec3};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-enum Clip {
+pub enum Clip {
     #[default]
     Idle,
     Walk,
@@ -17,8 +21,9 @@ enum Clip {
     Jump,
     Fall,
     Land,
-    Climb,
+    Hang,
     Slide,
+    SlideBack,
     WallSlide,
     Roll,
 }
@@ -29,17 +34,19 @@ impl Clip {
         }
         if let Some(action) = &s.action {
             match action.kind.as_str() {
-                "climb" => return Self::Climb,
+                "hang" => return Self::Hang,
                 "slide" => return Self::Slide,
                 "wall_slide" => return Self::WallSlide,
                 "roll" => return Self::Roll,
+                "swim" if s.posture == "prone" => return Self::Crawl,
+                "swim" if Vec3::from_array(s.velocity).length_squared() < 0.01 => {
+                    return Self::Idle;
+                }
+                "swim" => return Self::Walk,
                 _ => {}
             }
         }
-        if matches!(s.transition.as_str(), "jump_start" | "landing")
-            && s.grounded
-            && s.posture != "prone"
-        {
+        if s.transition == "landing" && s.grounded && s.posture != "prone" {
             return Self::Land;
         }
         if !s.grounded {
@@ -71,71 +78,349 @@ impl Clip {
 pub struct Animator {
     epoch: Option<u64>,
     model: String,
-    poses: Vec<BonePose>,
+    pose: Pose,
     clip: Clip,
     phase: f32,
     landing: f32,
+    /// How long the character has been coming down, in seconds.
+    falling: f32,
     clock: f64,
-    blend_from: Vec<BonePose>,
-    blend_elapsed: f32,
+    /// The pose from a plugin that is shown now.
+    shown: Option<Shown>,
+    /// How tall the space of the character is, in units of its model.
+    space: f32,
+    blend: Blend,
+    through_rest: bool,
+    heading: Heading,
+    bearing: Bearing,
 }
+/// Where the body and the head turn. A body follows the look at once, and takes a moment only
+/// where it starts or stops holding on to something.
+#[derive(Default)]
+struct Heading {
+    facing: Option<f32>,
+    yaw: f32,
+    /// How far the body still has to turn.
+    behind: f32,
+    /// How far the head turns from the body.
+    neck: f32,
+}
+impl Heading {
+    fn follow(&mut self, state: &Snapshot, dt: f32) {
+        if self.facing != state.facing {
+            self.behind = around(self.yaw - state.heading());
+            self.facing = state.facing;
+        }
+        let close = |value: &mut f32, to: f32, speed: f32| {
+            *value = to + (*value - to) * (-speed * dt).exp();
+            if (*value - to).abs() < 1e-3 {
+                *value = to;
+            }
+        };
+        close(&mut self.behind, 0., TURN);
+        self.yaw = state.heading() + self.behind;
+        close(
+            &mut self.neck,
+            around(state.yaw - self.yaw).clamp(-SHOULDER, SHOULDER),
+            LOOK,
+        );
+        if self.facing.is_none() && self.behind == 0. {
+            self.neck = 0.;
+        }
+    }
+}
+/// How fast a body and a head turn, as a part of the way per second.
+const TURN: f32 = 18.;
+const LOOK: f32 = 20.;
+/// How far a head turns to the side, in radians.
+const SHOULDER: f32 = 1.3;
+/// The same angle within half a turn.
+fn around(angle: f32) -> f32 {
+    (angle + PI).rem_euclid(TAU) - PI
+}
+struct Shown {
+    id: String,
+    /// What the engine said last, and the time that is shown.
+    reported: f32,
+    time: f64,
+    /// How much of a loop passed on the way.
+    travelled: f32,
+    blend: f32,
+    /// Whether the pose decides about the legs too.
+    whole: bool,
+    progress: Option<Progress>,
+}
+/// How much of a pose is done, where the engine says that.
+struct Progress {
+    sequence: u64,
+    reported: f32,
+    /// How much more it is each second.
+    speed: f32,
+}
+impl Progress {
+    fn next(before: Option<Self>, part: Option<f32>, sequence: u64) -> Option<Self> {
+        let reported = part?;
+        let speed = match before {
+            Some(before) if before.sequence == sequence => return Some(before),
+            Some(before) => {
+                let steps = sequence.saturating_sub(before.sequence).max(1);
+                (reported - before.reported) / (steps as f32 * 0.02)
+            }
+            None => 0.,
+        };
+        Some(Self {
+            sequence,
+            reported,
+            speed,
+        })
+    }
+    /// The body goes on between two snapshots, and so does its pose.
+    fn part(&self, age: f32) -> f32 {
+        (self.reported + self.speed * age.clamp(0., 0.04)).clamp(0., 1.)
+    }
+}
+/// A change from the pose that was drawn last. It never jumps, also when it is interrupted.
+struct Blend {
+    from: Pose,
+    /// The turns it led to in the last frame, which keeps every joint on its way around.
+    aims: Vec<Quat>,
+    elapsed: f32,
+    length: f32,
+}
+impl Default for Blend {
+    fn default() -> Self {
+        Self {
+            from: Pose::default(),
+            aims: Vec::new(),
+            elapsed: 0.,
+            length: BLEND,
+        }
+    }
+}
+impl Blend {
+    fn start(&mut self, from: Pose, length: f32) {
+        *self = Self {
+            from,
+            length,
+            ..Self::default()
+        };
+    }
+    fn apply(&mut self, pose: &mut Pose, dt: f32, through_rest: bool) {
+        self.elapsed += dt;
+        let part = (self.elapsed / self.length).clamp(0., 1.);
+        if part >= 1. || self.from.is_empty() {
+            self.from = Pose::default();
+            return;
+        }
+        let from = &self.from;
+        if self.aims.is_empty() {
+            let bones = from.iter().zip(pose.iter());
+            self.aims = bones
+                .map(|(from, to)| jointed::toward(from.rotation, to.rotation))
+                .collect();
+        }
+        let bones = pose.bones.iter_mut().zip(from.iter());
+        for ((new, old), aim) in bones.zip(&mut self.aims) {
+            *aim = jointed::signed(new.rotation, *aim);
+            new.rotation = if through_rest {
+                jointed::turn(old.rotation, *aim, part)
+            } else {
+                old.rotation.slerp(new.rotation, part).normalize()
+            };
+            new.offset = old.offset.lerp(new.offset, part);
+        }
+        let target = pose.clone();
+        (pose.lift, pose.room, pose.hold) = (from.lift, from.room, from.hold);
+        pose.move_toward(&target, part);
+    }
+}
+/// Seconds in which one pose changes into another.
+const BLEND: f32 = 0.12;
+/// The same to and from a pose close to the ground, which is a longer way.
+const LOW_BLEND: f32 = 0.15;
 impl Animator {
-    pub fn sample(&mut self, rig: &Rig, state: &Snapshot, dt: f32, age: f32) -> Vec<BonePose> {
+    fn leaps(&self) -> bool {
+        matches!(self.clip, Clip::Jump | Clip::Fall)
+    }
+    /// Where the body faces in the pose that was drawn last.
+    pub fn yaw(&self) -> f32 {
+        self.heading.yaw
+    }
+    /// The part of its present stride that a character on foot made.
+    pub fn stride(&self) -> Option<f32> {
+        let walks = matches!(self.clip, Clip::Walk | Clip::Run)
+            && self.shown.as_ref().is_none_or(|shown| !shown.whole);
+        walks.then_some(self.phase / TAU)
+    }
+    pub fn sample(
+        &mut self,
+        rig: &Rig,
+        poses: &Poses,
+        state: &Snapshot,
+        dt: f32,
+        age: f32,
+    ) -> Pose {
         let reset = self.epoch != Some(state.epoch) || self.model != rig.source.id;
         let dt = dt.clamp(0., 0.05);
         if reset {
             self.landing = 0.;
+            self.falling = 0.;
+            self.shown = None;
+            self.heading = Heading {
+                facing: state.facing,
+                yaw: state.heading(),
+                ..Heading::default()
+            };
         }
+        self.heading.follow(state, dt);
+        let scale = jointed::scale(rig, state);
+        if reset {
+            self.bearing = Bearing::settled(state, scale, rig.source.base_height);
+        }
+        self.bearing
+            .follow(state, scale, rig.source.base_height, dt);
+        let body = Body::find(rig);
         let mut clip = Clip::select(state);
-        if !reset && matches!(self.clip, Clip::Jump | Clip::Fall) && state.grounded {
+        if !reset && self.leaps() && state.grounded {
             self.landing = 0.12;
         }
         if self.landing > 0. && clip == Clip::Idle {
             clip = Clip::Land;
         }
         self.landing = (self.landing - dt).max(0.);
+        if body.is_some() && rig.is_humanoid() {
+            clip = Body::clip(clip, state, &self.bearing);
+            if self.leaps() && !matches!(clip, Clip::Jump | Clip::Fall) {
+                self.phase = Body::touchdown(self.phase);
+            }
+        }
+        if clip != Clip::Fall {
+            self.falling = 0.;
+        }
         // Advance a continuous distance phase; speed changes never rephase the feet.
+        let mut way = Vec3::ZERO;
         let clock = state.sequence as f64 * 0.02 + f64::from(age.clamp(0., 0.04));
         if reset {
             self.phase = 0.;
             self.clock = clock;
         } else if age <= 0.25 && !state.unavailable {
             let elapsed = (clock - self.clock).clamp(0., 0.05) as f32;
+            self.falling += elapsed;
             let speed = Vec3::new(state.velocity[0], 0., state.velocity[2]).length();
-            let scale =
-                state.standing_height.unwrap_or(rig.source.base_height) / rig.source.base_height;
-            let stride =
-                4. * rig.leg_length() * scale * gait_amplitude(clip).sin() * gait_base(clip).cos();
+            way = Vec3::from_array(state.velocity) * elapsed / scale;
+            let stride = scale
+                * match &body {
+                    Some(body) => body.stride(clip, state, self.bearing.legs),
+                    None => {
+                        4. * rig.leg_length() * gait_amplitude(clip).sin() * gait_base(clip).cos()
+                    }
+                };
             self.phase = (self.phase + speed * elapsed / stride.max(0.01) * TAU).rem_euclid(TAU);
             self.clock = self.clock.max(clock);
         } else {
             self.clock = self.clock.max(clock);
         }
-        let target = pose(rig, state, clip, self.phase);
-        if reset || self.poses.len() != target.len() {
-            self.poses = target;
-            self.blend_from.clear();
-        } else {
-            if self.clip != clip {
-                self.blend_from = self.poses.clone();
-                self.blend_elapsed = 0.;
+        let motion = state
+            .pose
+            .as_ref()
+            .filter(|_| !state.unavailable)
+            .and_then(|shown| poses.get(&shown.id))
+            .filter(|motion| motion.suits(rig));
+        let before = self.shown.as_ref().map(|shown| shown.blend);
+        let begins = self.follow(state, motion, way, age);
+        let standard = || match &body {
+            Some(body) if rig.is_humanoid() => {
+                let moment = Moment {
+                    phase: self.phase,
+                    time: self.clock,
+                    falling: self.falling,
+                    neck: self.heading.neck,
+                    bearing: &self.bearing,
+                };
+                body.pose(state, clip, moment)
             }
-            self.blend_elapsed += dt;
-            let alpha = (self.blend_elapsed / 0.12).clamp(0., 1.);
-            self.poses = target;
-            if alpha < 1. {
-                for (new, old) in self.poses.iter_mut().zip(&self.blend_from) {
-                    new.rotation = old.rotation.slerp(new.rotation, alpha).normalize();
-                    new.offset = old.offset.lerp(new.offset, alpha);
+            _ => pose(rig, state, clip, self.phase),
+        };
+        let mut target = match (motion, &self.shown) {
+            (Some(motion), Some(shown)) => {
+                let seconds = state.pose.as_ref().and_then(|pose| pose.seconds);
+                let part = match &shown.progress {
+                    Some(progress) => progress.part(age),
+                    None => motion.part(shown.time, seconds, shown.travelled),
+                };
+                let pose = motion.pose(rig, [state.pitch, self.heading.neck], part);
+                if motion.is_part() {
+                    motion.over(rig, &pose, standard())
+                } else {
+                    pose
                 }
-            } else {
-                self.blend_from.clear();
             }
+            _ => standard(),
+        };
+        let space = state.height / scale;
+        target.room = space - rig.source.base_height;
+        let moves = self.clip != clip || (body.is_some() && self.bearing.turned);
+        let changes = match (before, motion) {
+            (None, None) => moves,
+            (Some(_), None) => true,
+            (_, Some(motion)) => begins || self.space != space || motion.is_part() && moves,
+        };
+        if reset || self.pose.len() != target.len() {
+            self.blend = Blend::default();
+        } else {
+            if changes {
+                let after = motion.map(|motion| motion.blend);
+                let length = before.unwrap_or(0.).max(after.unwrap_or(0.));
+                let low = |clip| {
+                    matches!(
+                        clip,
+                        Clip::Crawl | Clip::Slide | Clip::SlideBack | Clip::Roll
+                    )
+                };
+                let length = match length > 0. {
+                    true => length,
+                    false if body.is_some() && (low(self.clip) || low(clip)) => LOW_BLEND,
+                    false => BLEND,
+                };
+                self.blend.start(self.pose.clone(), length);
+                self.through_rest = body.is_some() || before.is_some() || after.is_some();
+            }
+            self.blend.apply(&mut target, dt, self.through_rest);
         }
+        self.pose = target;
+        self.space = space;
         self.epoch = Some(state.epoch);
         self.model = rig.source.id.clone();
         self.clip = clip;
-        self.poses.clone()
+        self.pose.clone()
+    }
+    /// Keeps the time of the pose from a plugin, and says whether it begins now.
+    fn follow(&mut self, state: &Snapshot, motion: Option<&Motion>, way: Vec3, age: f32) -> bool {
+        let (Some(motion), Some(pose)) = (motion, &state.pose) else {
+            self.shown = None;
+            return false;
+        };
+        let time = f64::from(pose.elapsed) + f64::from(age.clamp(0., 0.04));
+        if let Some(shown) = &mut self.shown
+            && shown.id == pose.id
+            && shown.reported <= pose.elapsed + 0.001
+        {
+            shown.reported = pose.elapsed;
+            shown.progress = Progress::next(shown.progress.take(), pose.part, state.sequence);
+            shown.time = shown.time.max(time);
+            shown.travelled = (shown.travelled + motion.travel(state, way)).rem_euclid(1.);
+            return false;
+        }
+        self.shown = Some(Shown {
+            id: pose.id.clone(),
+            reported: pose.elapsed,
+            time,
+            travelled: 0.,
+            blend: motion.blend,
+            whole: !motion.is_part(),
+            progress: Progress::next(None, pose.part, state.sequence),
+        });
+        true
     }
 }
 fn gait_amplitude(clip: Clip) -> f32 {
@@ -163,14 +448,16 @@ fn leg_angle(phase: f32, amplitude: f32, base: f32) -> f32 {
         .clamp(-1., 1.)
         .asin()
 }
-fn pose(rig: &Rig, s: &Snapshot, clip: Clip, phase: f32) -> Vec<BonePose> {
-    let mut p = vec![BonePose::default(); rig.source.bones.len()];
-    if !rig.source.capabilities.iter().any(|c| c == "humanoid") {
-        return p;
+/// Poses for bodies whose legs have no knees.
+fn pose(rig: &Rig, s: &Snapshot, clip: Clip, phase: f32) -> Pose {
+    let mut pose = Pose::resting(rig);
+    let p = &mut pose.bones;
+    if !rig.is_humanoid() {
+        return pose;
     }
     let speed = Vec3::new(s.velocity[0], 0., s.velocity[2]).length();
     let swing = if speed < 0.1 { 0. } else { phase.sin() };
-    let mut angles = [0.; 6]; // torso, head, left/right arms, left/right legs
+    let mut angles = [0.; 6]; // torso, head, right/left arms, right/left legs
     angles[1] = s.pitch;
     let mut root = Quat::IDENTITY;
     match clip {
@@ -224,13 +511,13 @@ fn pose(rig: &Rig, s: &Snapshot, clip: Clip, phase: f32) -> Vec<BonePose> {
             angles[4] = 0.35;
             angles[5] = -0.2;
         }
-        Clip::Climb => {
+        Clip::Hang => {
             angles[2] = PI * 0.65 + swing * 0.25;
             angles[3] = PI * 0.65 - swing * 0.25;
             angles[4] = 0.8;
             angles[5] = -0.3;
         }
-        Clip::Slide => {
+        Clip::Slide | Clip::SlideBack => {
             root = Quat::from_rotation_x(0.65);
             angles[4] = -1.1;
             angles[5] = -1.1;
@@ -265,15 +552,16 @@ fn pose(rig: &Rig, s: &Snapshot, clip: Clip, phase: f32) -> Vec<BonePose> {
         let pivot = Vec3::Y * rig.source.base_height * 0.5;
         p[at].offset = pivot - root * pivot;
     }
-    let local_velocity = Quat::from_rotation_y(s.yaw) * Vec3::new(s.velocity[0], 0., s.velocity[2]);
+    let local_velocity =
+        Quat::from_rotation_y(s.heading()) * Vec3::new(s.velocity[0], 0., s.velocity[2]);
     let gait_axis = Vec3::new(-local_velocity.z, 0., local_velocity.x).normalize_or_zero();
     for (role, angle) in [
         "torso",
         "head",
-        "left_arm",
         "right_arm",
-        "left_leg",
+        "left_arm",
         "right_leg",
+        "left_leg",
     ]
     .into_iter()
     .zip(angles)
@@ -289,6 +577,17 @@ fn pose(rig: &Rig, s: &Snapshot, clip: Clip, phase: f32) -> Vec<BonePose> {
             };
         }
     }
+    // These poses were made for straight limbs; elbows only soften them.
+    let elbow = match clip {
+        Clip::Run => 1.2,
+        Clip::Crawl | Clip::Hang => 0.,
+        _ => 0.35,
+    };
+    for role in ["left_lower_arm", "right_lower_arm"] {
+        if let Some(at) = rig.role(role) {
+            p[at].rotation = Quat::from_rotation_x(elbow);
+        }
+    }
     if clip == Clip::Crawl
         && let Some(head) = rig.role("head")
     {
@@ -299,7 +598,7 @@ fn pose(rig: &Rig, s: &Snapshot, clip: Clip, phase: f32) -> Vec<BonePose> {
             .map_or(rig.source.base_height * 0.25, |part| part.size[2]);
         p[head].offset = Vec3::new(0., depth * 0.5, -rig.leg_length() * 0.7);
     }
-    p
+    pose
 }
 #[cfg(test)]
 #[path = "animation_tests.rs"]

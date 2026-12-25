@@ -13,7 +13,6 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     defmodule Forest do
       use Wyram.Plugin
       catalog GroundFamily
-      catalog Forest.ProfileFamily
       catalog Forest.ModelFamily
       catalog Forest.CharacterFamily
       game Forest.Startup
@@ -25,10 +24,6 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
       defblock OldName, id: "stable_name"
       defblock Solid, template: true
     end
-    defmodule Forest.ProfileFamily do
-      use Wyram.Plugin.Catalog, kind: :profile
-      defprofile Walker
-    end
     defmodule Forest.ModelFamily do
       use Wyram.Plugin.Catalog, kind: :model
       defmodel Rig, build: {Forest.RigFactory, :build}
@@ -39,7 +34,7 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     defmodule Forest.CharacterFamily do
       use Wyram.Plugin.Catalog, kind: :character
       defcharacter Hero do
-        %{profile: Forest.Profiles.Walker, model: Forest.Models.Rig}
+        %{model: Forest.Models.Rig, body: %Wyram.Character.Body{}, abilities: [%Wyram.Ability.Walk{}]}
       end
     end
     defmodule Forest.Startup do
@@ -57,7 +52,7 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
              "forest:stable_name"
            ]
 
-    assert Enum.any?(artifact.catalog.content, &(&1.id == "forest:walker"))
+    assert Enum.any?(artifact.catalog.content, &(&1.id == "forest:hero"))
     assert invoke(GroundFamily, :__wyram_catalog__, []).plugin == Forest
     assert artifact.catalog.game.palette.surface == Ref.new!("forest", "moss")
   end
@@ -117,7 +112,7 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
   end
 
   test "unregistered catalogs are not discovered through their namespace or files" do
-    source = String.replace(content_source(), "  catalog Forest.Profiles\n", "")
+    source = String.replace(content_source(), "  catalog Forest.Models\n", "")
     assert {:error, diagnostics} = compile_plugin(source)
     assert Enum.any?(diagnostics, &(&1.code == :unresolved_content_reference))
   end
@@ -171,7 +166,7 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     for {body, family_kind, owner, expected} <- [
           {"include Forest.Blocks", :block, "Forest", :catalog_cycle},
           {"include Forest.Family\ninclude Forest.Family", :block, "Forest", :duplicate_catalog},
-          {"include Forest.Family", :profile, "Forest", :catalog_kind_mismatch},
+          {"include Forest.Family", :biome, "Forest", :catalog_kind_mismatch},
           {"include Forest.Family", :block, "Foreign", :catalog_ownership_mismatch}
         ] do
       source = """
@@ -208,7 +203,7 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     for source <- [
           "defmodule Forest do\nuse Wyram.Plugin, id: \"forest\"\nend",
           "defmodule Forest.Catalog do\nuse Wyram.Plugin.Catalog, kind: :typo\nend",
-          "defmodule Forest.Catalog do\nuse Wyram.Plugin.Catalog, kind: :profile\nrequire Wyram.Plugin.Declarations\nWyram.Plugin.Declarations.defblock Moss, id: \"moss\"\nend"
+          "defmodule Forest.Catalog do\nuse Wyram.Plugin.Catalog, kind: :model\nrequire Wyram.Plugin.Declarations\nWyram.Plugin.Declarations.defblock Moss, id: \"moss\"\nend"
         ] do
       assert_raise CompileError, fn -> compile_plugin(source) end
     end
@@ -218,22 +213,22 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     artifact = compile_plugin!(content_source())
 
     assert Enum.sort(Enum.map(artifact.catalog.content, & &1.kind)) ==
-             [:biome, :character, :model, :profile, :shaping, :worldgen]
+             [:biome, :character, :model, :shaping, :worldgen]
 
     game = artifact.catalog.game
-    assert game.profile.fly_enabled
     assert game.spawn == :surface
     assert is_nil(game.palette)
     assert hd(game.worldgen.biomes).id == "forest:woodland"
     assert hd(game.models).id == "forest:dwarf"
     assert hd(game.characters).model == "forest:dwarf"
     assert hd(game.characters).id == "player"
+    assert hd(game.characters).abilities == [%Wyram.Ability.Walk{}]
   end
 
   test "content references reject missing declarations and wrong reference kinds" do
     for {replacement, expected} <- [
           {"Forest.Models.Missing", :unresolved_content_reference},
-          {"Forest.Profiles.Walker", :content_reference_kind_mismatch}
+          {"Forest.Biomes.Woodland", :content_reference_kind_mismatch}
         ] do
       source =
         String.replace(content_source(), "model: Forest.Models.Dwarf", "model: #{replacement}")
@@ -245,7 +240,11 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
 
   test "invalid unselected content is rejected and configuration expressions do not execute" do
     source =
-      String.replace(content_source(), "fly_enabled: true", "fly_enabled: true, radius: -1")
+      String.replace(
+        content_source(),
+        "%Wyram.Ability.Walk{}",
+        "%Wyram.Ability.Walk{walk_speed: -1}"
+      )
 
     assert {:error, diagnostics} = compile_plugin(source)
     assert Enum.any?(diagnostics, &(&1.code == :invalid_content_configuration))
@@ -253,8 +252,8 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     source =
       String.replace(
         content_source(),
-        "fly_enabled: true",
-        "fly_enabled: send(self(), :executed)"
+        "%Wyram.Ability.Walk{}",
+        "%Wyram.Ability.Walk{walk_speed: send(self(), :executed)}"
       )
 
     assert_raise CompileError, fn -> compile_plugin(source) end
@@ -265,8 +264,8 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     source =
       content_source()
       |> String.replace(
-        "%{fly_enabled: true}",
-        "%{fly_enabled: true, radius: Wyram.Units.pixels(3)}"
+        "%Wyram.Character.Body{}",
+        "%Wyram.Character.Body{radius: Wyram.Units.pixels(3)}"
       )
       |> String.replace(
         ~r/defmodel Dwarf, id: "dwarf" do.*?\n      end/s,
@@ -282,16 +281,369 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
         """
 
     artifact = compile_plugin!(source)
-    assert artifact.catalog.game.profile.radius == 0.375
+    assert hd(artifact.catalog.game.characters).body.radius == 0.375
     assert hd(artifact.catalog.game.models).id == "forest:dwarf"
+  end
+
+  test "a character is declared as a body with abilities, including one of the plugin's own" do
+    source =
+      creature_source()
+      |> String.replace("  catalog Forest.Models\n", """
+        catalog Forest.Models
+        catalog Forest.Blocks
+        game Forest.Game
+      """)
+      |> Kernel.<>("""
+      defmodule Forest.Blocks do
+        use Wyram.Plugin.Catalog, kind: :block
+        defblock Moss
+      end
+      defmodule Forest.Game do
+        use Wyram.Game
+        palette surface: Forest.Blocks.Moss, soil: Forest.Blocks.Moss, rock: Forest.Blocks.Moss
+        player Forest.Characters.Hero
+      end
+      """)
+
+    artifact = compile_plugin!(source)
+    [hero] = artifact.catalog.game.characters
+
+    assert hero.id == "player"
+    assert hero.model == "forest:dwarf"
+    assert hero.body.radius == 0.375
+    assert hero.body.postures == %{stand: {1.375, 1.125}}
+    assert [glide, %Wyram.Ability.Jump{height: 1.6}, walk] = hero.abilities
+    assert %{__struct__: Forest.Glide, fall_speed: 2.0} = glide
+    assert %Wyram.Ability.Walk{walk_speed: 3.0, run_speed: 9.0} = walk
+
+    character = Enum.find(artifact.catalog.content, &(&1.kind == :character))
+    assert character.data.abilities == hero.abilities
+  end
+
+  test "mistakes in a creature name the ability and the setting" do
+    for {from, to, messages} <- [
+          {"walk_speed: 3.0", "walk_speed: -3.0",
+           ["Wyram.Ability.Walk", "walk_speed must be a number from 0.01 to 100.0, got -3.0"]},
+          {"walk_speed: 3.0", "wlak_speed: 3.0",
+           ["Wyram.Ability.Walk", "no setting :wlak_speed", ":walk_speed"]},
+          {"walk_speed: 3.0", "walk_speed: 9.5",
+           ["Wyram.Ability.Walk", "run_speed must be at least walk_speed"]},
+          {"%Wyram.Ability.Jump{}", "%Wyram.Ability.Slide{entry_speed: 2.0}",
+           ["Wyram.Ability.Slide", "entry_speed must be more than exit_speed"]},
+          {"%Forest.Glide{}", "%Forest.Glide{fall_speed: \"slow\"}",
+           ["Forest.Glide", "fall_speed must be a number from 0.1 to 25.0, got \"slow\""]},
+          {"radius: 0.375", "radius: 9", ["Wyram.Character.Body", "radius must be a number"]},
+          {"stand: {1.375, 1.125}", "crouch: {1.375, 1.125}", ["postures", ":stand"]},
+          {"stand: {1.375, 1.125}", "stand: {1.375, 2.0}", ["postures stand", "height"]},
+          {"%Wyram.Ability.Jump{}", "%Wyram.Ability.Walk{}",
+           ["Wyram.Ability.Walk", "more than once"]},
+          {"[%Forest.Glide{}, %Wyram.Ability.Jump{}, %Wyram.Ability.Walk{walk_speed: 3.0}]",
+           "[%Wyram.Ability.Jump{}, %Wyram.Ability.Walk{walk_speed: 3.0}, %Forest.Glide{}]",
+           ["Forest.Glide", "must be listed before Wyram.Ability.Walk"]},
+          {"%Wyram.Ability.Jump{}", "%Forest.RigFactory{}",
+           ["Forest.RigFactory", "is not an ability"]},
+          {"%Wyram.Ability.Jump{}", "5", ["5 is not an ability"]}
+        ] do
+      source = creature_source()
+      assert source =~ from
+      assert {:error, [diagnostic]} = compile_plugin(String.replace(source, from, to))
+      assert diagnostic.code == :invalid_content_configuration
+
+      for message <- ["Forest.Characters.Hero" | messages],
+          do: assert(diagnostic.message =~ message)
+    end
+  end
+
+  test "a creature names the poses of its abilities, and the game brings them along" do
+    artifact = compile_plugin!(posed_source())
+    game = artifact.catalog.game
+
+    assert hd(game.characters).poses == %{"glide" => "forest:spread", "land" => "forest:crouch"}
+
+    # Written short, and complete in the catalog. The client gets the angles as written.
+    [crouch, spread] = Enum.sort_by(game.poses, & &1.id)
+
+    assert Map.from_struct(spread) == %{
+             id: "forest:spread",
+             loop: :seconds,
+             length: 1.5,
+             touching: :nothing,
+             look: :body,
+             others: :rest,
+             blend: 0.3,
+             frames: [
+               %{at: 0.0, joints: %{"root" => [90, 0, 0], "left_arm" => [0, 80, 0]}},
+               %{at: 0.5, joints: %{"left_arm" => [0, 95, -10]}}
+             ]
+           }
+
+    assert %{id: "forest:crouch", loop: nil, touching: :ground, look: :head} = crouch
+  end
+
+  test "mistakes in a pose name the pose, the frame and the joint" do
+    for {from, to, messages} <- [
+          {"loop: :seconds", "loop: :steps", ["loop must be nil or one of", ":blocks_forward"]},
+          {"length: 1.5", "length: 0", ["length must be a number from 0.02 to 60"]},
+          {"length: 1.5", "lenght: 1.5", ["no field :lenght", ":length"]},
+          {"touching: :nothing", "touching: :wall", ["touching must be one of", ":ceiling"]},
+          {"look: :body", "look: true", ["look must be one of", ":none"]},
+          {"look: :body", "others: :stop", ["others must be one of :rest, :move"]},
+          {"blend: 0.3", "blend: 9", ["blend must be a number from 0.05 to 2"]},
+          {"{0.5, %{left_arm: {0, 95, -10}}}", "{0.5, %{left_elbow: 5}}",
+           ["frame 2", ":left_elbow", ":left_lower_arm"]},
+          {"{0, 95, -10}", "{0, 950, 0}", ["frame 2", "left_arm", "from -360 to 360"]},
+          {"{0, 95, -10}", "\"up\"", ["frame 2", "left_arm", "{forward, out, turn}"]},
+          {"{0.5, %{", "{0.0, %{", ["frame 2", "later than the one before"]},
+          {"{0.5, %{", "{1.0, %{", ["frame 2", "a loop ends where it starts"]},
+          {"{0.5, %{", "{1.5, %{", ["frame 2", "from 0 to 1"]},
+          {"{0.5, %{left_arm: {0, 95, -10}}}", "5", ["frame 2", "{part, joints}"]}
+        ] do
+      source = posed_source()
+      assert source =~ from
+      assert {:error, [diagnostic]} = compile_plugin(String.replace(source, from, to))
+      assert diagnostic.code == :invalid_content_configuration
+
+      for message <- ["Forest.Poses.Spread" | messages],
+          do: assert(diagnostic.message =~ message)
+    end
+
+    frames = for at <- 0..24, do: "{#{at / 25}, %{head: 1}}"
+    many = "defpose Crouch do\n    %{frames: [#{Enum.join(frames, ", ")}]}"
+
+    for {frames, message} <- [
+          {many, "1 to 24 frames"},
+          {"defpose Crouch do\n    %{frames: []}", "1 to 24 frames"},
+          {"defpose Crouch do\n    %{frames: [{0.0, %{}}]}", "at least one joint"}
+        ] do
+      source = String.replace(posed_source(), ~r/defpose Crouch do\n\s*%{.*}/, frames)
+      assert {:error, [%{message: found}]} = compile_plugin(source)
+      assert found =~ "Forest.Poses.Crouch"
+      assert found =~ message
+    end
+  end
+
+  test "a creature can only name poses that exist, by a plain name" do
+    for {to, code} <- [
+          {"glide: Forest.Poses.Missing", :unresolved_content_reference},
+          {"glide: Forest.Models.Dwarf", :content_reference_kind_mismatch},
+          {"glide: 5", :content_reference_kind_mismatch}
+        ] do
+      source = String.replace(posed_source(), "glide: Forest.Poses.Spread", to)
+      assert {:error, [%{code: ^code}]} = compile_plugin(source)
+    end
+  end
+
+  test "an old profile declaration points to bodies and abilities" do
+    catalog = """
+    defmodule Forest.Profiles do
+      use Wyram.Plugin.Catalog, kind: :profile
+      defprofile Walker do
+        %{walk_speed: 3.0}
+      end
+    end
+    """
+
+    error = assert_raise CompileError, fn -> compile_plugin(catalog) end
+
+    source =
+      String.replace(
+        creature_source(),
+        ~r/body: .*?walk_speed: 3.0}\]/s,
+        "profile: Forest.Profiles.Walker"
+      )
+
+    assert source =~ "profile:"
+    assert {:error, [diagnostic]} = compile_plugin(source)
+    assert diagnostic.message =~ "Forest.Characters.Hero"
+
+    for message <- [Exception.message(error), diagnostic.message],
+        hint <- ["defcharacter", ":body", ":abilities", "docs/plugins.md"],
+        do: assert(message =~ hint)
+  end
+
+  defmodule Stray do
+    use Wyram.Ability
+  end
+
+  test "each side of a block can have its own slipperiness, and templates share it" do
+    blocks = """
+    defblock Moss
+      defblock Glazed, template: true do
+        capability %Wyram.Capability.Surface{slipperiness: 0.75}
+      end
+      defblock Glass do
+        template Forest.Blocks.Glazed
+      end
+      defblock Tray do
+        template Forest.Blocks.Glazed
+        capability %Wyram.Capability.Surface{slipperiness: %{side: 0.5, north: 1, top: 0.25}},
+          override: true
+      end
+    """
+
+    artifact =
+      compile_plugin!(String.replace(content_source(), "defblock Moss, id: \"moss\"\n", blocks))
+
+    surfaces = Map.new(artifact.catalog.blocks, &{&1.id, &1.descriptor[:surface]})
+
+    # Only what an author sets is there. A block without it has full grip everywhere.
+    assert surfaces["forest:moss"] == nil
+
+    assert surfaces["forest:glass"].slipperiness ==
+             %{top: 0.75, bottom: 0.75, north: 0.75, south: 0.75, east: 0.75, west: 0.75}
+
+    # A single side wins over `side`, and a side without a value has full grip.
+    assert surfaces["forest:tray"].slipperiness ==
+             %{top: 0.25, bottom: 0.0, north: 1.0, south: 0.5, east: 0.5, west: 0.5}
+  end
+
+  test "a block can refuse hooks as a whole, next to what its sides feel like" do
+    blocks = """
+    defblock Moss, id: "moss" do
+        capability %Wyram.Capability.Surface{slipperiness: 0.5}
+      end
+      defblock Glass, id: "glass" do
+        capability %Wyram.Capability.Surface{hooks: false, slipperiness: %{top: 0.25}}
+      end
+    """
+
+    artifact =
+      compile_plugin!(String.replace(content_source(), "defblock Moss, id: \"moss\"\n", blocks))
+
+    surfaces = Map.new(artifact.catalog.blocks, &{&1.id, &1.descriptor[:surface]})
+    assert %{hooks: true, slipperiness: %{top: 0.5}} = surfaces["forest:moss"]
+    assert %{hooks: false, slipperiness: %{top: 0.25, west: west}} = surfaces["forest:glass"]
+    assert west == 0.0
+  end
+
+  test "each side of a block can bounce back
+, and the rest of a surface keeps its defaults" do
+    blocks = """
+    defblock Moss
+      defblock Drum do
+        capability %Wyram.Capability.Surface{bounciness: %{top: 0.75}}
+      end
+      defblock Cushion do
+        capability %Wyram.Capability.Surface{bounciness: 0.5, slipperiness: %{side: 0.25}}
+      end
+    """
+
+    artifact =
+      compile_plugin!(String.replace(content_source(), "defblock Moss, id: \"moss\"\n", blocks))
+
+    surfaces = Map.new(artifact.catalog.blocks, &{&1.id, &1.descriptor[:surface]})
+    none = %{top: 0.0, bottom: 0.0, north: 0.0, south: 0.0, east: 0.0, west: 0.0}
+    assert surfaces["forest:moss"] == nil
+
+    assert surfaces["forest:drum"] == %{
+             bounciness: %{none | top: 0.75},
+             slipperiness: none,
+             hooks: true
+           }
+
+    cushion = surfaces["forest:cushion"]
+    assert cushion.bounciness |> Map.values() |> Enum.uniq() == [0.5]
+    assert cushion.slipperiness.top == 0.0 and cushion.slipperiness.west == 0.25
+  end
+
+  test "mistakes in a surface name the field and what it takes" do
+    for {surface, message} <- [
+          {"bounciness: 1.0", "bounciness must be a number from 0.0 to 0.9, got 1.0"},
+          {"bounciness: %{side: -1}",
+           "bounciness: side must be a number from 0.0 to 0.9, got -1"},
+          {"slipperiness: 1.5", "slipperiness must be a number from 0.0 to 1.0, got 1.5"},
+          {"slipperiness: %{top: -0.1}",
+           "slipperiness: top must be a number from 0.0 to 1.0, got -0.1"},
+          {"slipperiness: %{left: 0.5}",
+           "slipperiness: unknown side :left; use top, bottom, side, north, south, east or west"},
+          {"hooks: 1", "hooks must be true or false for the whole block, got 1"},
+          {"hooks: %{top: false}",
+           "hooks must be true or false for the whole block, got %{top: false}"},
+          {"slipperiness: nil", "slipperiness must be a number from 0.0 to 1.0, got nil"}
+        ] do
+      block = "defblock Moss do\n capability %Wyram.Capability.Surface{#{surface}}\n end\n"
+      source = String.replace(content_source(), "defblock Moss, id: \"moss\"\n", block)
+      assert {:error, [%{code: :invalid_surface, message: ^message}]} = compile_plugin(source)
+    end
+  end
+
+  test "an ability must come from the plugin, a direct dependency or Wyram" do
+    stray = inspect(Stray)
+    source = String.replace(creature_source(), "%Forest.Glide{}", "%#{stray}{}")
+    assert {:error, [diagnostic]} = compile_plugin(source)
+    assert diagnostic.code == :undeclared_content_dependency
+    assert diagnostic.message =~ stray
+    assert diagnostic.message =~ "direct plugin dependency"
+  end
+
+  test "the guide shows the ability, the creature and the pose that the tests use" do
+    root = Path.expand("../../..", __DIR__)
+    plugin = Path.join(root, "test/fixtures/plugins/test_creature/lib")
+    # The creature stands inside a module there, so indentation differs.
+    lines = fn text ->
+      text |> String.split(["\r\n", "\n"]) |> Enum.map_join("\n", &String.trim/1)
+    end
+
+    guide = lines.(File.read!(Path.join(root, "docs/plugins.md")))
+
+    assert guide =~ lines.(File.read!(Path.join(plugin, "cling.ex")))
+
+    creature = lines.(File.read!(Path.join(plugin, "test_creature.ex")))
+
+    for start <- ["defcharacter Gecko do", "defpose Cling do"] do
+      [listing] = Regex.run(~r/^#{start}.*?^end$/ms, creature)
+      assert guide =~ listing
+    end
+  end
+
+  test "an ability that asks about terrain must read the answers" do
+    for {asking, reading} <- [queries: :update, arrival_queries: :arrive] do
+      source = """
+      defmodule Forest.Curious do
+        use Wyram.Ability
+        @impl true
+        def #{asking}(turn), do: %{floor: Query.support(turn)}
+      end
+      """
+
+      assert_raise CompileError,
+                   ~r"Forest.Curious has #{asking}/1 but no #{reading}/1",
+                   fn -> Code.compile_string(source) end
+    end
+  end
+
+  test "an ability that guards must look at the arrival, and options have no typos" do
+    for {options, callback, message} <- [
+          {"guard: true", "update", ~r"Forest.Strict guards its creature but has no arrive/1"},
+          {"guard: :yes", "arrive", ~r"Forest.Strict: guard must be true or false, got :yes"},
+          {"gaurd: true", "arrive", ~r"Forest.Strict: unknown options \[:gaurd\]"},
+          {"before: Wyram.Ability.Walk", "update",
+           ~r"Forest.Strict: before must be a list of abilities, got Wyram.Ability.Walk"},
+          {"after: [:walk, 1]", "update",
+           ~r"Forest.Strict: after must be a list of abilities, got \[:walk, 1\]"},
+          {"settings: [speed: {1, :boolean}], matches: [{Wyram.Ability.Walk, [:sped]}]", "update",
+           ~r"Forest.Strict: matches names the setting :sped, which it doesn't have"},
+          {"matches: [Wyram.Ability.Walk]", "update",
+           ~r"Forest.Strict: matches must be a list of abilities with names of settings"}
+        ] do
+      source = """
+      defmodule Forest.Strict do
+        use Wyram.Ability, #{options}
+        @impl true
+        def #{callback}(turn), do: turn
+      end
+      """
+
+      assert_raise CompileError, message, fn -> Code.compile_string(source) end
+    end
   end
 
   test "content symbol collisions are rejected" do
     source =
       String.replace(
         content_source(),
-        "defprofile Walker, id: \"walker\" do",
-        "defprofile Walker, id: \"another\"\n      defprofile Walker, id: \"walker\" do"
+        "defshaping Default, id: \"default\"",
+        "defshaping Default, id: \"another\"\n      defshaping Default, id: \"default\""
       )
 
     assert {:error, diagnostics} = compile_plugin(source)
@@ -300,7 +652,7 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
 
   test "missing generated content modules are rejected" do
     assert {:error, diagnostics} =
-             compile_plugin(content_source(), missing_module: Forest.Profiles.Walker)
+             compile_plugin(content_source(), missing_module: Forest.Shaping.Default)
 
     assert Enum.any?(diagnostics, &(&1.code == :module_ownership_mismatch))
   end
@@ -334,7 +686,7 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     defmodule Middle.Characters do
       use Wyram.Plugin.Catalog, kind: :character
       defcharacter Hero, id: "hero" do
-        %{profile: CatalogBase.Profiles.Walker, model: CatalogBase.Models.Dwarf}
+        %{model: CatalogBase.Models.Dwarf, body: %Wyram.Character.Body{}, abilities: [%Wyram.Ability.Walk{}]}
       end
     end
     """
@@ -401,7 +753,6 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     defmodule Forest do
       use Wyram.Plugin
       catalog Forest.Blocks
-      catalog Forest.Profiles
       catalog Forest.Models
       catalog Forest.Characters
       catalog Forest.Biomes
@@ -413,12 +764,6 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
       use Wyram.Plugin.Catalog, kind: :block
       defblock Moss, id: "moss"
     end
-    defmodule Forest.Profiles do
-      use Wyram.Plugin.Catalog, kind: :profile
-      defprofile Walker, id: "walker" do
-        %{fly_enabled: true}
-      end
-    end
     defmodule Forest.Models do
       use Wyram.Plugin.Catalog, kind: :model
       defmodel Dwarf, id: "dwarf" do
@@ -429,7 +774,7 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     defmodule Forest.Characters do
       use Wyram.Plugin.Catalog, kind: :character
       defcharacter Hero, id: "hero" do
-        %{profile: Forest.Profiles.Walker, model: Forest.Models.Dwarf}
+        %{model: Forest.Models.Dwarf, body: %Wyram.Character.Body{}, abilities: [%Wyram.Ability.Walk{}]}
       end
     end
     defmodule Forest.Biomes do
@@ -455,6 +800,82 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
       spawn_policy :surface
     end
     """
+  end
+
+  # Only what a creature needs, because each mistake compiles a whole plugin.
+  defp creature_source do
+    """
+    defmodule Forest do
+      use Wyram.Plugin
+      catalog Forest.Models
+      catalog Forest.Characters
+    end
+    defmodule Forest.Models do
+      use Wyram.Plugin.Catalog, kind: :model
+      defmodel Dwarf, build: {Forest.RigFactory, :build}
+    end
+    defmodule Forest.RigFactory do
+      defstruct []
+      def build(id), do: %{Wyram.Character.Model.fallback() | id: id}
+    end
+    defmodule Forest.Glide do
+      use Wyram.Ability, before: [Wyram.Ability.Walk], settings: [fall_speed: {2.0, {:number, 0.1, 25.0}}]
+    end
+    defmodule Forest.Characters do
+      use Wyram.Plugin.Catalog, kind: :character
+      defcharacter Hero do
+        %{
+          model: Forest.Models.Dwarf,
+          body: %Wyram.Character.Body{radius: 0.375, postures: %{stand: {1.375, 1.125}}},
+          abilities: [%Forest.Glide{}, %Wyram.Ability.Jump{}, %Wyram.Ability.Walk{walk_speed: 3.0}]
+        }
+      end
+    end
+    """
+  end
+
+  defp posed_source do
+    creature_source()
+    |> String.replace("  catalog Forest.Characters\n", """
+      catalog Forest.Characters
+      catalog Forest.Poses
+      catalog Forest.Blocks
+      game Forest.Game
+    """)
+    |> String.replace("abilities: [", """
+    poses: %{glide: Forest.Poses.Spread, land: Forest.Poses.Crouch},
+    abilities: [\
+    """)
+    |> Kernel.<>("""
+    defmodule Forest.Blocks do
+      use Wyram.Plugin.Catalog, kind: :block
+      defblock Moss
+    end
+    defmodule Forest.Poses do
+      use Wyram.Plugin.Catalog, kind: :pose
+      defpose Spread do
+        %{
+          loop: :seconds,
+          length: 1.5,
+          touching: :nothing,
+          look: :body,
+          blend: 0.3,
+          frames: [
+            {0.0, %{root: 90, left_arm: {0, 80}}},
+            {0.5, %{left_arm: {0, 95, -10}}}
+          ]
+        }
+      end
+      defpose Crouch do
+        %{frames: [{0.0, %{left_leg: 60}}]}
+      end
+    end
+    defmodule Forest.Game do
+      use Wyram.Game
+      palette surface: Forest.Blocks.Moss, soil: Forest.Blocks.Moss, rock: Forest.Blocks.Moss
+      player Forest.Characters.Hero
+    end
+    """)
   end
 
   defp compile_plugin!(source, options \\ []) do

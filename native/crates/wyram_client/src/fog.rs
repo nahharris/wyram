@@ -2,6 +2,10 @@
 //! tells, so they run after the world is drawn and at half its size.
 use crate::light;
 
+#[cfg(test)]
+#[path = "fog_tests.rs"]
+mod tests;
+
 const FOG: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const CORNERS: wgpu::TextureFormat = wgpu::TextureFormat::R8Unorm;
 
