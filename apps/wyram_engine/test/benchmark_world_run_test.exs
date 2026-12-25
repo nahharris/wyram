@@ -3,8 +3,9 @@ Code.require_file(Path.expand("../../../bench/world_run.exs", __DIR__))
 
 defmodule Wyram.Engine.BenchmarkWorldRunTest do
   use ExUnit.Case, async: true
+  alias Wyram.Ability.{Fly, Walk}
   alias Wyram.Bench.WorldRun
-  alias Wyram.Character.{Input, State, Step}
+  alias Wyram.Character.{Definition, Input, State, Step}
 
   defp frame(at, options \\ []) do
     Map.merge(
@@ -27,9 +28,9 @@ defmodule Wyram.Engine.BenchmarkWorldRunTest do
   # Every tick of the run is two or three steps of the game. Requests during the first ones
   # are lost, as they are while the ground is not loaded.
   test "the player of the run starts to fly and keeps flying" do
-    fly = %Wyram.Ability.Fly{}
-    player = Wyram.Character.Definition.player()
-    body = State.new(player.body, [fly, %Wyram.Ability.Walk{}], {0.5, 500.0, 0.5})
+    fly = %Fly{}
+    player = Definition.player()
+    body = State.new(player.body, [fly, %Walk{}], {0.5, 500.0, 0.5})
 
     air = fn queries ->
       free = fn {at, by, _, _} -> {add(at, by), {false, false, false}, false, {nil, nil, nil}} end
