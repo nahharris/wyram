@@ -174,7 +174,7 @@ impl Sealed {
             && (REACH[0]..=REACH[1]).contains(&self.reach)
             && self.salt <= u32::MAX as u64
             && self.features.len() <= 4
-            && valid_features(&self.features)
+            && valid_features(&self.features, Realm::Underworld)
             && self.features.iter().all(|f| f.support_depth == 0)
             && self
                 .features
@@ -445,7 +445,7 @@ fn valid_content(b: &Biome, caverns: Option<&Caverns>) -> bool {
         && b.bands.iter().all(|(y, id)| (LOWEST..=HIGHEST).contains(y) && *id > 0)
         && b.bands.windows(2).all(|pair| pair[0].0 < pair[1].0)
         && b.features.len() <= 8
-        && valid_features(&b.features)
+        && valid_features(&b.features, b.realm)
         && (b.realm == Realm::Surface || b.features.iter().all(|f| f.root == 0))
         // Nothing tells how far a cave goes on below a floor.
         && (b.realm != Realm::Underworld
@@ -464,9 +464,12 @@ fn valid_content(b: &Biome, caverns: Option<&Caverns>) -> bool {
                 && b.cover.is_empty()
                 && b.features.iter().all(|f| !f.hangs)))
 }
-fn valid_features(features: &[Feature]) -> bool {
+fn valid_features(features: &[Feature], realm: Realm) -> bool {
     features.iter().enumerate().all(|(index, f)| {
-        f.kind <= super::waterfalls::KIND
+        let kelp = f.kind == super::kelp::KIND;
+        let spacing = if kelp { 4 } else { 16 };
+        f.kind <= super::kelp::KIND
+            && (!kelp || (realm == Realm::Ocean && f.radius == 1 && f.support_depth == 0))
             && (0..=64).contains(&f.support_depth)
             && f.block > 0
             && f.accent > 0
@@ -478,7 +481,7 @@ fn valid_features(features: &[Feature]) -> bool {
                     && f.radius >= 4
                     && f.height >= 10
                     && f.support_depth >= 2))
-            && (16..=128).contains(&f.spacing)
+            && (spacing..=128).contains(&f.spacing)
             && (0.0..=1.0).contains(&f.density)
             && (1..=16).contains(&f.radius)
             && (1..=64).contains(&f.height)

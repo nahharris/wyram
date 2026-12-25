@@ -4,6 +4,7 @@ mod distant;
 mod edits;
 mod features;
 mod islands;
+mod kelp;
 mod layers;
 mod noise;
 mod plain;

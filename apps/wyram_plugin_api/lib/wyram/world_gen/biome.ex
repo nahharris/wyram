@@ -199,6 +199,13 @@ defmodule Wyram.WorldGen.Biome do
       value.realm != :skies and Enum.any?(value.features, &(&1.kind == :waterfall)) ->
         "a :waterfall falls from an island, so only biomes of the realm :skies can have one"
 
+      Enum.any?(value.features, fn f ->
+        f.kind == :kelp and
+            (value.realm != :ocean or f.block.liquid != value.water or
+               f.accent.liquid != value.water)
+      end) ->
+        "both blocks of :kelp must be submerged in the water of an ocean biome"
+
       true ->
         nil
     end

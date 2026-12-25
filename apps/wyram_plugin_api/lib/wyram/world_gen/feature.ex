@@ -1,6 +1,6 @@
 defmodule Wyram.WorldGen.Feature do
   @moduledoc """
-  A seeded placement rule. Trees, boulders, crystal spires, cacti, clusters of leaning shards
+  A seeded placement rule. Trees, boulders, crystal spires, cacti, clusters of leaning shards, kelp
   and waterfalls are native bulk primitives; block refs remain plugin-owned.
 
   The realm of the biome decides where features stand: on dry land, on the sea floor, on the
@@ -14,6 +14,13 @@ defmodule Wyram.WorldGen.Feature do
   `block` and the leaves are `accent`. Allow a radius of at least 4, a height
   of at least 10 and a support depth of at least 2 for the buried tips.
   Omit both blocks for a straight trunk with a round crown.
+
+  ## Kelp
+
+  A `:kelp` stalk rises from the sea floor. Use submerged blocks in the biome's water
+  for the stalk (`block`) and its blades (`accent`). Set `radius` to 1. Each blade
+  touches the stalk. Spacing can be as small as 4. Nearby stalks tend to grow
+  together, leaving clearings. Height is a limit, even in deep water.
 
   ## Waterfalls
 
@@ -34,7 +41,7 @@ defmodule Wyram.WorldGen.Feature do
   """
   alias Wyram.WorldGen.Schema
 
-  @kinds [:tree, :boulder, :crystal, :cactus, :cluster, :waterfall]
+  @kinds [:tree, :boulder, :crystal, :cactus, :cluster, :waterfall, :kelp]
 
   defstruct kind: :boulder,
             block: nil,
@@ -58,10 +65,18 @@ defmodule Wyram.WorldGen.Feature do
     Schema.result(
       Schema.complete?(value, __MODULE__) and value.kind in @kinds and
         Schema.place?(value.block) and Schema.place?(value.accent) and valid_placement?(value) and
-        valid_tree?(value) and
+        valid_tree?(value) and valid_kelp?(value) and
         (value.kind != :waterfall or (value.radius >= 8 and value.support_depth == 0))
     )
   end
+
+  defp valid_kelp?(%{kind: :kelp} = value) do
+    value.radius == 1 and value.support_depth == 0 and not value.hangs and
+      is_struct(value.block, Wyram.Block.Submerged) and
+      is_struct(value.accent, Wyram.Block.Submerged)
+  end
+
+  defp valid_kelp?(_), do: true
 
   defp valid_tree?(%{root: nil, branch: nil}), do: true
 
@@ -72,7 +87,7 @@ defmodule Wyram.WorldGen.Feature do
 
   defp valid_placement?(value) do
     is_boolean(value.hangs) and Schema.integer?(value.support_depth, 0, 64) and
-      Schema.integer?(value.spacing, 16, 128) and
+      Schema.integer?(value.spacing, if(value.kind == :kelp, do: 4, else: 16), 128) and
       Schema.number?(value.density, 0, 1) and Schema.integer?(value.radius, 1, 16) and
       Schema.integer?(value.height, 1, 64) and Schema.integer?(value.salt, 0, 4_294_967_295)
   end
