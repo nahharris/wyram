@@ -90,27 +90,22 @@ fn corner_bounds(p: [i32; 3]) -> Bounds {
     }
 }
 
-// Keep symbolic floats out of three nested loops. The following proof
-// establishes this exact replacement for the box in the reader check.
-fn corner(_: &Bounds, _: [i32; 3]) -> ([i32; 3], [i32; 3]) {
-    ([15; 3], [15; 3])
-}
-
+// The last point on every axis must still be included in the loop.
 #[kani::proof]
 fn the_last_block_has_one_visit() {
     let p = [coordinate(), coordinate(), coordinate()];
     let origin = p.map(|v| v - 15);
     let bounds = corner_bounds(p);
     assert!(bounds.touches(origin, p));
-    assert!(bounds.in_chunk(origin) == corner(&bounds, origin));
+    assert!(bounds.in_chunk(origin) == ([15; 3], [15; 3]));
 }
 
-/// Observe one point at the far corner of a chunk and at the top of a
-/// two-block column. The cell width may differ. The wear key may not.
+/// One arbitrary step of each writer, including overwriting with a cut.
+/// The cell width may differ. The wear key may not. Runs.lean covers
+/// repetition of the writes independently of the chosen query order.
 #[kani::proof]
 #[kani::unwind(8)]
 #[kani::stub(Placed::reaches, observe)]
-#[kani::stub(Bounds::in_chunk, corner)]
 fn all_three_readers_use_the_same_wear_key() {
     let wear = Wear {
         seed: kani::any(),
@@ -121,28 +116,32 @@ fn all_three_readers_use_the_same_wear_key() {
     let cell = i32::from(kani::any::<u8>());
     kani::assume(matches!(cell, 2 | 4 | 8 | 16));
     let hit: bool = kani::any();
-    let mut part = ball(7, 0.0);
+    let mut part = ball(kani::any(), 0.0);
     part.from = p.map(f64::from);
     part.along = [
         f64::from_bits(wear.seed),
         wear.amount,
         if hit { 1.0 } else { 0.0 },
     ];
-    part.bounds = corner_bounds(p);
-    let instances = [Instance {
+    let instance = Instance {
         parts: vec![part],
         realm: Realm::Surface,
         wear,
-    }];
-    let wanted = if hit { 7 } else { 0 };
-    assert!(block(&instances, p) == wanted);
-    let data = chunk(&instances, p.map(|v| v - 15)).unwrap();
-    assert!(data[BLOCK_COUNT - 1] == wanted);
-    let mut blocks = Runs::default();
-    blocks.restart(y - 1);
-    blocks.push(y, 0);
-    add_column(&instances, [x, z], cell, &mut Runs::default(), &mut blocks);
-    assert!(blocks.runs().last() == Some(&(y, wanted)));
-    kani::cover!(hit && x < 0 && z > 0 && cell == 16 && wear.amount == 1.0);
+    };
+    let part = &instance.parts[0];
+    let offset = kani::any::<[u8; 3]>().map(|v| i32::from(v % 16));
+    let origin = std::array::from_fn(|i| p[i] - offset[i]);
+    let old = kani::any::<u16>();
+    let grow = if part.block == 0 {
+        0.0
+    } else {
+        minimum_radius(cell)
+    };
+    assert!(instance.block(p) == if hit { part.block } else { 0 });
+    assert!(instance.chunk_hit(part, origin, offset) == hit);
+    let column = instance.column_block(part, [x, z], grow, y, old);
+    assert!(column == if hit { part.block } else { old });
+    kani::cover!(hit && offset == [15; 3] && x < 0 && z > 0 && cell == 16 && wear.amount == 1.0);
+    kani::cover!(hit && part.block == 0 && old != 0);
     kani::cover!(!hit && cell == 2);
 }
