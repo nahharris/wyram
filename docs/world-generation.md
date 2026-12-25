@@ -190,6 +190,7 @@ rooms: %Wyram.WorldGen.Rooms{
 
 - **Large ones first.** The larger a room, the more often it is sealed. The grid and the `density` of the rooms limit how close sealed caverns can be.
 - **The trail.** Veins of the block run through the rock around the cavern. From every side they become more frequent and thicker toward it. Each vein is a chain of blocks that touch face to face and ends inside the cavern, so whoever follows one gets there. A vein also shows in the floor or the wall of another cave that it meets.
+- **Very low caverns** can have a floor that rises above the place where the veins meet. Such a cavern gets no trail. With rooms 6 blocks high that is one in about 4,000. None was found with rooms from 14 blocks.
 - **The trail block** should be solid and look unlike the rock and its [cover](#cover). It replaces only the rock of the underworld. The trail ends at the roof of the underworld and leaves the lowest layer alone.
 - **For new generator code:** whatever opens rock must respect `Column::is_kept`, as `Column::opened` does for carvers. Otherwise it could open a sealed cavern.
 - Only planned caverns count. A room that happens to have no way in is not listed as sealed and has no trail.

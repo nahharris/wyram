@@ -184,9 +184,9 @@ allows 1e-9, which is more. `accepted_settings_are_in_range` shows that the
 settings in these proofs leave out no world that the game accepts.
 
 What rooms open in a column and what covers their rock are arbitrary there too: two
-openings anywhere below the top of the ground, and covers of any depth. So a chunk
-beside a room, a chasm or a covered wall is plain only if nothing changes in it. The
-large proof takes the answers of `opened` and `covered` from two small ones on the real
+openings anywhere below the top of the ground, covers of any depth, and two blocks of
+trails at any height. So a chunk beside a room, a chasm or a covered wall is plain only if
+nothing changes in it. The large proof takes the answers of `opened` and `covered` from two small ones on the real
 functions, `rock_away_from_openings_and_carvers_is_closed` and
 `rock_away_from_caves_is_never_covered`. All at once ran out of memory.
 The [cave harnesses](kani/caverns.rs) show the rest on the real `caverns.rs`:
@@ -194,9 +194,10 @@ The [cave harnesses](kani/caverns.rs) show the rest on the real `caverns.rs`:
 - `what_is_kept_spares_the_lowest_layer_and_the_lid_near_the_sea` lets a part ask for
   anything. What `kept` leaves of it never touches the lowest layer, never reaches above
   the ground, and stays eight blocks below ground that is lower than three blocks above
-  the sea. `openings_hold_only_what_is_kept` shows that a column gets no other openings,
-  for three parts and two sealed heights. Both at once took more than six minutes and too
-  much memory.
+  the sea. `a_part_opens_only_what_is_kept_and_no_other_shell` shows it for what a part opens
+  beside three sealed heights, and `openings_hold_only_what_parts_open` that a column of
+  three parts gets no other openings. All at once took more than six minutes and too much
+  memory.
 - `a_site_joins_only_cells_of_its_group` runs `Plan::add` with arbitrary cells and
   choices. Each part starts at the middle of its own cell, and a passage ends at a cell of
   the same group.
@@ -207,6 +208,29 @@ The [cave harnesses](kani/caverns.rs) show the rest on the real `caverns.rs`:
   a lid deep. `Groups.chasmsStayClear` needs a spacing of at least 175 blocks.
 - `the_search_skips_only_open_places` connects openings with the distant tiles: the search
   for the ground agrees with the single blocks where rooms, floors and carvers meet.
+
+[Sealed caverns](../docs/world-generation.md#sealed-caverns) have rock on every side:
+
+- Three harnesses show that a height that belongs to a sealed cavern or its shell is open
+  only if that very cavern opens it. `a_column_knows_every_shell` runs the real
+  `Nearby::open`. `a_part_opens_only_what_is_kept_and_no_other_shell` shows that an opening
+  meets no shell but that of its own part. `nothing_but_an_opening_opens_a_shell` lets carvers open anything
+  and shows that they stop at shells. All at once had no result after more than ten minutes.
+- `a_shell_surrounds_every_open_place_of_a_sealed_cavern` shows that the shell reaches four
+  blocks above and below each open place and into the four columns beside it, and that the
+  ground there is not lower. Together, no place beside the cavern is open. It takes from
+  geometry that the distance to the middle changes by at most one from a column to the next.
+- `the_search_skips_only_open_places` includes sealed heights, so distant tiles agree.
+
+[The harnesses for veins](kani/trails.rs) are about the trail that leads there.
+`a_vein_has_no_gaps` follows one real step of a vein: it begins at its place, ends at the
+place of the next step, and all blocks between them touch. By induction the vein is one
+piece. The harness lets a step move by up to four blocks along each axis. A real step moves
+by at most three: one along its line, and by less than 1.3 because it wanders (its bends
+differ by at most 2, change by at most 1.5 / 11 of that in a block, and are at most 4 wide,
+and the width grows by 0.12), before both ends are rounded down.
+`every_vein_meets_the_others_at_the_hub` shows where step 0 lies, and
+`a_trail_leads_into_its_cavern` that a trail is kept only if its cavern opens that place.
 
 A replaced function (`kani::stub`) must allow at least everything that the
 real one does. Say why next to it. Use `kani::cover!` for the cases that a

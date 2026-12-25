@@ -449,9 +449,16 @@ fn any_column(g: &Generator) -> Column {
         island,
         skies,
         openings: vec![opening(), opening()],
+        // Only `opened` reads it.
         sealed: vec![],
-        trail: vec![],
+        trail: any_trail(),
     }
+}
+
+/// Trails to sealed caverns may hold any two heights, also in open places, above the roof or
+/// in another chunk. `opened` and `covered` have to know what to do with them.
+fn any_trail() -> Vec<(i32, u16)> {
+    vec![(any_height(), kani::any()), (any_height(), kani::any())]
 }
 
 /// Any chunk that `chunks` asks the decision for, and any place in it.
@@ -682,6 +689,7 @@ fn rock_away_from_openings_and_carvers_is_closed() {
         [low, high]
     };
     column.openings = vec![opening(), opening(), opening()];
+    column.sealed = vec![[any_height(), any_height()]];
     let p: [i32; 3] = kani::any();
     kani::assume((0..3).all(|i| {
         let reach = if i == 1 { near } else { 0 };
@@ -794,6 +802,7 @@ fn known_covered(_: &Generator, p: [i32; 3], rock: u16, column: &Column) -> u16 
     let (top, _, may_carve) = GHOST.carving.get();
     let inside = (0..3).all(|i| min[i] <= p[i] && p[i] <= max[i]);
     let clear = GHOST.clear.get() || p[1] > column.height;
+    let clear = clear && column.trail_at(p[1]).is_none();
     if clear && !may_carve && inside && column.height <= top {
         rock
     } else {
@@ -802,8 +811,8 @@ fn known_covered(_: &Generator, p: [i32; 3], rock: u16, column: &Column) -> u16 
 }
 
 /// Covers look no further than `cover_depth` says, so rock stays rock if nothing is open
-/// that near. Nothing covers an island, which lies above the underworld. Two covers of any
-/// depth in each biome.
+/// that near and no trail runs through it. Nothing covers an island, which lies above the
+/// underworld. Two covers of any depth in each biome, and a trail at any other height.
 #[kani::proof]
 #[kani::unwind(8)]
 #[kani::stub(Generator::opened, known_opened)]
@@ -828,6 +837,8 @@ fn rock_away_from_caves_is_never_covered() {
             .underworld
             .is_none_or(|(roof, _)| roof < column.height),
     );
+    column.trail = any_trail();
+    kani::assume(column.trail_at(p[1]).is_none());
     let (top, rock) = (any_height(), kani::any());
     kani::assume(column.height <= top);
     let clear = kani::any();
@@ -853,7 +864,7 @@ where
 }
 
 /// Every place in a plain chunk holds its block, whichever column it is in, whatever rooms
-/// open in it and whatever covers their rock.
+/// open in it, whatever covers their rock and wherever trails run.
 #[kani::proof]
 #[kani::unwind(26)]
 #[kani::stub(plain::may_carve, known_carving)]
@@ -891,6 +902,10 @@ fn a_plain_chunk_holds_one_block_everywhere() {
         kani::cover!(id > 0 && p[1] < column.height, "rock");
         let deep = column.underworld.is_some_and(|(roof, _)| p[1] <= roof);
         kani::cover!(deep, "rock of the underworld");
+        kani::cover!(
+            deep && column.trail[0].0 == max[1] + 1,
+            "rock below a trail"
+        );
         let [low, high] = column.openings[0];
         kani::cover!(deep && low <= high && low > max[1], "rock below a room");
         kani::cover!(id == 0 && high == column.height, "air above a chasm");
