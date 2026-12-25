@@ -19,8 +19,8 @@ ids =
 true = ids == MapSet.new([root, branch])
 
 for {id, names} <- [
-      {root, ~w(root wood grass dirt sand stone bone bright_bone weathered_bone)},
-      {branch, ~w(branch wood leaves)}
+      {root, ~w(root wood dead_wood grass dirt sand stone bone bright_bone weathered_bone)},
+      {branch, ~w(branch wood dead_wood leaves)}
     ] do
   {^id, 4, holds} = List.keyfind(rules, id, 0)
   true = Enum.sort(holds) == Enum.sort(Enum.map(names, &Map.fetch!(blocks, "wyram:" <> &1)))
