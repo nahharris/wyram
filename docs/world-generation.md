@@ -54,8 +54,8 @@ Wyram has these biomes:
 | --- | --- | --- |
 | Woodland | cool, damp land | trees with roots and branches, living and hollow giant trees, now and then bones or a stone trunk |
 | Red desert | warm, dry land | sand, banded mesas up to 111 blocks high, cacti, the most bones and stone trunks of all biomes, in the open |
-| Open sea | cold and deep water | a plain floor, remains half sunk in it |
-| Kelp forest | warm, shallow water, on a floor lifted by up to 32 blocks | shell sand, kelp up to the surface, coral, sea grass |
+| Open sea | cold and deep water away from the coasts | a wide, dark floor of silt with a few boulders and thin sea grass, now and then a pale coral as the only light, remains half sunk in the silt; the sky is gray and often misty |
+| Kelp forest | warm, shallow water along the coasts, on a floor lifted by up to 32 blocks | shell sand, kelp up to the surface, coral, sea grass |
 | Crystal dark | -100 down to the bottom of the world | halls of dark rock lit by blue crystals, chasms from the land, remains with halls around them, sealed caverns behind violet veins |
 | High meadows | islands from 500 to 1,000 | meadows with bushes and low, wide trees that hold on with their roots, ponds, brooks that fall into mist, the youngest remains |
 
@@ -68,7 +68,7 @@ A new world with seed 2026 has everything close together. The coordinates are th
 3. **Chasm**, `849 96 998`. A way down begins here. One can walk it without a fall, to a hall at `863 -200 1054`.
 4. **Crystal dark**, the hall itself. Blue crystals are the only light.
 5. **Sealed cavern**. Violet veins show in the rock near `870 -233 1064`. Dig along them, down to the hall around `863 -293 1054`.
-6. **Kelp forest**, `850 -8 462`. Dive between the stems. The pale coral shines at night.
+6. **Kelp forest**, `850 -8 462`. Dive between the stems. The pale coral shines at night. Where the floor drops into the dark and turns to silt, the open sea begins.
 7. **Islands**, `168 600 544`. Fly up beside it, at `300 0 700`, through the rain clouds, which lie from 600 to 664 above the sea. Water runs from the pond over the rim.
 
 The remains lie farther out. These are one of each kind, all to be reached over land or in flight:

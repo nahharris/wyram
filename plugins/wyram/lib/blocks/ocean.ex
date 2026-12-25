@@ -1,9 +1,63 @@
 defmodule Wyram.Blocks.Ocean do
-  @moduledoc "The shell beds, kelp and luminous corals of the shallows."
+  @moduledoc "The silt of the open sea, and the shell beds, kelp and luminous corals of the shallows."
   use Wyram.Plugin.Catalog, kind: :block
   alias Wyram.Block.{Icon, Texture}
   alias Wyram.Capability.{Geometry, Material, Tags}
   alias Wyram.Shape.Connecting
+
+  # Dark and cool, so that pale bones stand out on it.
+  defblock Silt do
+    template Wyram.Blocks.Solid
+    capability %Tags{names: ["wyram:soil"]}
+
+    capability %Material{
+                 texture: %Texture{
+                   palette: %{
+                     s: {49, 57, 61},
+                     b: {63, 73, 75},
+                     p: {77, 89, 88},
+                     h: {104, 117, 111}
+                   },
+                   side: [
+                     {8,
+                      """
+                      bbbbppbb
+                      ppbbbbbb
+                      bbbbbbss
+                      ssbbbbbb
+                      bbbbpppb
+                      pbbbbbbb
+                      bbbssbbb
+                      bbbbbbbb
+                      """},
+                     {5,
+                      """
+                      bbbbbbbb
+                      bppbbbsb
+                      bbbbbbbb
+                      bbbsbbpp
+                      ssbbbbbb
+                      bbbpppbb
+                      bbbbbbbb
+                      bsbbbbbb
+                      """},
+                     # Something small sank here.
+                     {1,
+                      """
+                      bbbbbppb
+                      bpbbbbbb
+                      bbbshbbb
+                      bbshpsbb
+                      bbbssbbb
+                      ppbbbbbs
+                      bbbbppbb
+                      bbbbbbbb
+                      """}
+                   ]
+                 }
+               },
+               override: true
+  end
 
   defblock ShellSand do
     template Wyram.Blocks.Solid
