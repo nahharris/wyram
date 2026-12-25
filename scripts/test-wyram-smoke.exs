@@ -25,6 +25,15 @@ true =
 artifact = :erlang.binary_to_term(catalog_bytes, [:safe])
 true = Enum.sort(artifact.plugin.owned_modules) == manifest["modules"]
 
+# The settings of the world are by far the largest thing that the engine holds. They are kept
+# once, however many processes use them.
+for server <- [PluginManager, World] do
+  pid = Process.whereis(server)
+  :erlang.garbage_collect(pid)
+  {:memory, bytes} = Process.info(pid, :memory)
+  if bytes > 25_000_000, do: raise("#{inspect(server)} holds #{div(bytes, 1_000_000)} MB")
+end
+
 blocks = PluginManager.blocks()
 true = PluginManager.plugin_versions() == %{"wyram" => "0.1.0"}
 

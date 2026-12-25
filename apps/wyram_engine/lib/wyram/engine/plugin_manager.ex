@@ -163,7 +163,7 @@ defmodule Wyram.Engine.PluginManager do
          :ok <- load_packages(packages, registry.package_order),
          :ok <- check_abilities(packages) do
       Logger.info("Playing world #{world.name} with seed #{world.metadata.seed}")
-      {:ok, registry |> Map.delete(:package_order) |> Map.put(:world, world)}
+      {:ok, registry |> Map.delete(:package_order) |> Map.put(:world, share(world))}
     else
       {:error, reason} -> {:stop, reason}
     end
@@ -627,6 +627,13 @@ defmodule Wyram.Engine.PluginManager do
       :code.delete(module)
       :code.purge(module)
     end)
+  end
+
+  # The settings of a world with colossi take tens of megabytes. As a persistent term, every
+  # process that asks for them reads the same copy.
+  defp share(world) do
+    :persistent_term.put({__MODULE__, :world}, world)
+    :persistent_term.get({__MODULE__, :world})
   end
 
   defp select_world(directory, options, packages, game) do
