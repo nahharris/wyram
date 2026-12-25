@@ -62,7 +62,7 @@ defmodule Wyram.Ability.Jump do
   def move(%{state: %{launch: true} = state, creature: creature} = turn) do
     {x, _, z} = turn.motion.velocity
     {_, y, _} = creature.position
-    speed = :math.sqrt(2 * creature.body.gravity * turn.settings.height)
+    speed = takeoff(creature.body.gravity, turn.settings.height)
 
     Turn.move(%{turn | state: %{state | from: y, cut: not turn.input.jump_held, late: 0.0}},
       velocity: {x, speed, z},
@@ -78,6 +78,9 @@ defmodule Wyram.Ability.Jump do
   end
 
   def move(turn), do: turn
+
+  # The speed that leads up to a height.
+  defp takeoff(gravity, height), do: :math.sqrt(2 * gravity * height)
 
   # The gravity that ends the way up after `rest` more blocks, without turning it into a fall.
   defp brake(gravity, up, rest, dt) do

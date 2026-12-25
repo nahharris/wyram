@@ -88,6 +88,10 @@ The world is drawn into a picture that can hold light brighter than white. `film
 | Clear, no limit | 4.7 ms | 4.9 ms |
 | Storm, no limit | 5.4 ms | 5.2 ms |
 | Either, following a 120 Hz screen | 8.3 ms | 4.3 ms |
+| Above a deep lake, no limit | 5.8 ms | 5.9 ms |
+| Under its water, no limit | 4.9 ms | 5.0 ms |
+
+The last two rows are from one session, four times 3 seconds each by turns, 12 blocks below the surface and 5 above it, with the same look. The water hides what is far away, so the view inside costs less than the one outside. Compare them with each other rather than with the rows before.
 
 The card lowers its clock when it has little to do, which can double such numbers, so compare only captures taken in the same way. A window behind others always follows the screen, even without a limit, so keep it in front while measuring.
 
