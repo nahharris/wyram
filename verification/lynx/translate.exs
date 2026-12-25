@@ -5,7 +5,7 @@
 engine = Path.expand("../../apps/wyram_engine/lib/wyram/engine", __DIR__)
 
 files =
-  ~w(chunk_data.ex chunk_stream.ex distant_terrain.ex region.ex weather.ex world.ex)
+  ~w(chunk_data.ex chunk_stream.ex distant_terrain.ex liquid_flow.ex region.ex weather.ex world.ex)
 
 api = Path.expand("../../apps/wyram_plugin_api/lib/wyram", __DIR__)
 
@@ -37,6 +37,8 @@ roots = [
   {Wyram.Engine.ChunkStream, :loaded?, 3},
   {Wyram.Engine.ChunkStream, :keep?, 4},
   {Wyram.Engine.DistantTerrain, :least_rings, 1},
+  {Wyram.Engine.LiquidFlow, :still?, 2},
+  {Wyram.Engine.LiquidFlow, :next, 4},
   {Wyram.Engine.Weather, :clouded, 1},
   {Wyram.Engine.Weather, :above, 2},
   {Wyram.Engine.Weather, :sum, 3},

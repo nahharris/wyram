@@ -6,6 +6,7 @@ import Noise
 import Columns
 import Runs
 import Near
+import Air
 import Groups
 import Region
 import Weather
@@ -27,6 +28,7 @@ import Press
 import Swim
 import Runner
 import Anchor
+import Liquid
 
 -- Register each claimed theorem here, including those in new modules.
 open Lean in
@@ -50,6 +52,8 @@ run_cmd do
                ``Near.box, ``Near.loaded, ``Near.ball, ``Near.rings, ``Near.oneFewest,
                ``Near.keepBound, ``Near.keepAfterMove, ``Near.keepCurrent,
                ``Groups.rockBetween, ``Groups.chasmsStayClear, ``Groups.placesExist,
+               ``Liquid.stillMeans, ``Liquid.stays, ``Liquid.quiet, ``Liquid.waterStays,
+               ``Liquid.noSource,
                ``Weather.rain_needs_clouds, ``Weather.clouded_amounts,
                ``Weather.clouded_never_jumps, ``Weather.above, ``Weather.above_never_jumps,
                ``Weather.mix_keeps_order, ``Weather.change_amounts,
@@ -77,7 +81,9 @@ run_cmd do
                ``Runner.stay,
                ``Anchor.attached, ``Anchor.flying,
                ``Shots.presses, ``Shots.once, ``Shots.taps, ``Shots.split, ``Shots.means,
-               ``Shots.downThrowsNothing, ``Shots.tapThrows, ``Shots.goesUp, ``Shots.staysDown] do
+               ``Shots.downThrowsNothing, ``Shots.tapThrows, ``Shots.goesUp, ``Shots.staysDown,
+               ``Air.shares_add_up, ``Air.weights_add_up, ``Air.parts_add_up, ``Air.adds_up,
+               ``Air.some_realms] do
     let .thmInfo _ ← getConstInfo name | throwError "{name} is not a theorem"
     let deps ← collectAxioms name
     for dep in deps do

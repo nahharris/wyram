@@ -132,6 +132,19 @@ as IEEE 754 demands. A check on 1,600 pairs of floats supports it, but proves no
 All theorems speak of calls that return, and of amounts that are floats. `blend/1`
 calls `sum/3` once for each amount. That step and `at/3` around it are only tested.
 
+[Liquid](lean/Liquid.lean) is about the translated `LiquidFlow.next/4` and
+`still?/2`. `Liquid.stillMeans` says what `still?/2` asks of a block: it is not
+air, and the table of liquids does not know it. `Liquid.stays` proves that the
+rule leaves such a block as it is, for any table and whatever lies around it.
+`Liquid.quiet` proves that the rule makes no block where the table knows neither
+the block above nor a block beside: the cell keeps its block or becomes air.
+The world in that file is written in Lean. `Liquid.waterStays` takes any number
+of steps in any order, each with a neighbourhood read at any time, and
+`Liquid.noSource` one round of the simulation. That `LiquidSimulation.advance`
+and the conditional write of the region act like these steps is a review
+obligation. The rule uses plain recursion and `Map.get/2`, so the translation
+holds no code of `Enum` or `Access`.
+
 Extend the translation roots. [The runner](verify.sh) compiles the generated
 modules and every file in [lean](lean/) in the order of their imports. Register
 the new theorem in the audit. Keep OTP and Elixir aligned with the game when updating the pinned
@@ -319,6 +332,37 @@ differ by at most 2, change by at most 1.5 / 11 of that in a block, and are at m
 and the width grows by 0.12), before both ends are rounded down.
 `every_vein_meets_the_others_at_the_hub` shows where step 0 lies, and
 `a_trail_leads_into_its_cavern` that a trail is kept only if its cavern opens that place.
+
+[The realm harnesses](kani/realms.rs) compare two worlds at the same place. One
+realm has other biomes in the second world, and one more of them. The real
+`Generator::column` and `base` run in both. A block may differ only where one of
+the worlds has a block of the changed realm. The entrances to rooms of the
+underworld and the shells of sealed caverns are left out, as they change the ground
+on purpose. The choice within a realm, the shape of the land and the caves are
+replaced there. Other proofs run the real ones with a list of biomes that lies
+nowhere in memory, so reading any biome of another realm fails.
+[Air](lean/Air.lean) proves that the shares of all biomes add up to 1, with every
+rounding, for up to 32 biomes in each realm. It is about a copy of the few lines in
+Rust. The solver behind Kani finds such sums of fractions too hard.
+
+The [island harnesses](kani/islands.rs) and the [water harnesses](kani/waterfalls.rs)
+run the real `islands.rs` and `waterfalls.rs`. Hashes, noise, the outline, the
+underside and the banks of a brook are arbitrary numbers there, so the proofs hold
+for whatever these give:
+
+- `a_settled_island_keeps_its_hills_below_the_top_of_its_layer` runs `Islands::settle`
+  with any accepted settings of up to eight layers. The island gets one of these
+  layers, a place, and a meadow that leaves its hills room below the top of the layer.
+- `an_island_keeps_to_its_layer_and_rises_above_its_water` takes any such island and
+  any column. The ground that `Isle::column` gives lies in the layer. Outside the
+  water of the brooks it is higher than the water of each of them.
+- `a_fall_ends_in_mist_within_its_height` runs `Water::new`: water and mist together
+  are no longer than the feature is high.
+- `water_never_stands_above_the_level_of_its_brook` runs `Water::block` for any brook
+  and any fall. It gives water, mist or nothing, and nothing above the level.
+- `a_feature_stays_within_its_reach` takes any block at all for the water. Outside the
+  box of its feature nothing is placed, so a plain chunk may skip a waterfall like
+  any other feature.
 
 A replaced function (`kani::stub`) must allow at least everything that the
 real one does. Say why next to it. Use `kani::cover!` for the cases that a

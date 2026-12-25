@@ -11,6 +11,9 @@ mod plain;
 #[cfg(kani)]
 #[path = "../../../../../verification/kani/plain.rs"]
 mod proofs;
+#[cfg(kani)]
+#[path = "../../../../../verification/kani/realms.rs"]
+mod realm_proofs;
 mod realms;
 mod runs;
 mod settings;
@@ -272,12 +275,24 @@ impl Generator {
         }
         climate
     }
-    /// The chosen biome, the blended offset and the chosen biome's share of the climate.
+    /// The biome of a realm at a place, how far the biomes there lift the ground, and the
+    /// biome's share of the climate. It depends on no other realm.
     fn pick(&self, realm: Realm, climate: impl Fn() -> [f64; 6], p: [f64; 3]) -> (usize, f64, f64) {
         let range = self.realms[realm as usize].clone();
-        let biomes = &self.settings.biomes[range.clone()];
+        let (index, offset, weight) =
+            self.choose(realm, &self.settings.biomes[range.clone()], climate, p);
+        (range.start + index, offset, weight)
+    }
+    /// `pick` among the biomes of the realm, which are the only ones that it knows.
+    fn choose(
+        &self,
+        realm: Realm,
+        biomes: &[Biome],
+        climate: impl Fn() -> [f64; 6],
+        p: [f64; 3],
+    ) -> (usize, f64, f64) {
         if let [only] = biomes {
-            return (range.start, f64::from(only.elevation_offset), 1.0);
+            return (0, f64::from(only.elevation_offset), 1.0);
         }
         let weights = self.weights(biomes, climate());
         let offsets = biomes.iter().zip(&weights);
@@ -291,7 +306,7 @@ impl Generator {
             }
             None => self.scattered_biome(&weights, realm, p),
         };
-        (range.start + index, offset, weights[index])
+        (index, offset, weights[index])
     }
     /// How much each biome counts for the weather and the air at a place, in the order of
     /// `settings`. The weights add up to 1.
@@ -419,16 +434,19 @@ impl Generator {
     }
     /// The block that covers the rock of the underworld next to a cave, or the rock.
     fn covered(&self, p: [i32; 3], rock: u16, column: &Column) -> u16 {
-        let Some((_, deep)) = column.underworld.filter(|(roof, _)| p[1] <= *roof) else {
+        let Some((roof, deep)) = column.underworld.filter(|(roof, _)| p[1] <= *roof) else {
             return rock;
         };
         // First of all, so that the last crystal of a trail shows the cavern behind it.
         if let Some(crystal) = column.trail_at(p[1]) {
             return crystal;
         }
+        // Carvers may stay away from the ground even above the roof. Count it no higher than
+        // it is with every biome, so that none of them changes the cover.
+        let top = column.height.min(roof + realms::MOST_BUFFER);
         let covers = |c: &&Cover| {
             let way = if c.ceiling { -1 } else { 1 };
-            let open = |step| self.opened([p[0], p[1] + way * step, p[2]], column.height, column);
+            let open = |step| self.opened([p[0], p[1] + way * step, p[2]], top, column);
             (1..=c.depth).any(open)
                 && noise::sample(self.seed, c.field, p.map(f64::from)) > c.threshold
         };

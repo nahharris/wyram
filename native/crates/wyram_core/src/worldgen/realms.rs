@@ -5,9 +5,14 @@
 const USUAL_DEPTH: f64 = 107.0;
 /// Biomes lift or lower the ground by nearly their whole offset this far from the sea.
 const SHORE: f64 = 64.0;
-/// Blocks between the ground and the underworld. No biome lowers the ground by more than
-/// 64 of them.
-const COVER: i32 = 96;
+/// The most blocks by which biomes lift or lower the ground.
+const MOST_LIFT: f64 = 64.0;
+/// The furthest that carvers may stay away from the top of the ground.
+pub(super) const MOST_BUFFER: i32 = 32;
+/// Blocks between the ground and the underworld: 64 by which a biome may lower the ground,
+/// and those that carvers may stay away from its top. So which caves open in the
+/// underworld never depends on the biomes above it.
+const COVER: i32 = 64 + MOST_BUFFER;
 /// The air of the underworld takes over within this many blocks below its roof.
 const DEEP_AIR: f64 = 32.0;
 /// The air of the skies takes over within this many blocks below them.
@@ -64,9 +69,7 @@ impl Realms {
     /// The top block of the ground, once its biomes have moved it by `offset`. The shore
     /// stays where it is: land never sinks below the sea, and no sea floor rises above it.
     pub fn ground(&self, shaped: f64, offset: f64) -> i32 {
-        let away = shaped.abs();
-        let moved = shaped + offset * away / (away + SHORE);
-        let height = moved.floor() as i32;
+        let height = (shaped + lift(shaped, offset)).floor() as i32;
         if shaped < 0.0 {
             height.clamp(self.deepest_sea, -1)
         } else {
@@ -87,12 +90,20 @@ impl Realms {
         let high = high.min(1.0 - deep);
         let sea = ramp((SHORE_AIR - shaped) / (2.0 * SHORE_AIR));
         let between = 1.0 - deep - high;
-        [between * (1.0 - sea), between * sea, deep, high]
+        let wet = (between * sea).min(between);
+        [between - wet, wet, deep, high]
     }
 }
 
-/// Rises smoothly from 0 to 1.
-fn ramp(x: f64) -> f64 {
+/// How far biomes move the ground: by their whole offset inland, and not at all at the
+/// shore.
+pub(super) fn lift(shaped: f64, offset: f64) -> f64 {
+    let away = shaped.abs();
+    (offset * away / (away + SHORE)).clamp(-MOST_LIFT, MOST_LIFT)
+}
+
+/// Rises smoothly from 0 to 1, and never beyond.
+pub(super) fn ramp(x: f64) -> f64 {
     let x = x.clamp(0.0, 1.0);
-    x * x * (3.0 - 2.0 * x)
+    (x * x * (3.0 - 2.0 * x)).min(1.0)
 }

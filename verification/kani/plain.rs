@@ -419,20 +419,15 @@ fn any_biome() -> usize {
     biome
 }
 
-/// Any biomes and heights that `Generator::column` can give. It keeps the underworld below
-/// the ground. The plugin API keeps islands above the sea. If one lay below, its rock would
-/// have to be another block than the water, which every sensible world has. Two openings
-/// may lie anywhere below the top of the ground, also across each other.
+/// Any biomes and heights that `Generator::column` can give. That it keeps the underworld
+/// below the ground is part of `Pair::same_underworld` in `realms.rs`. Two openings may lie
+/// anywhere below the top of the ground, also across each other.
 fn any_column(g: &Generator) -> Column {
     let (height, land) = (any_height(), any_biome());
     let water = g.settings.biomes[land].water;
     let underworld = kani::any::<bool>().then(|| (any_height(), any_biome()));
     kani::assume(underworld.is_none_or(|(roof, _)| roof < height));
     let island = kani::any::<bool>().then(|| (any_height(), any_height()));
-    let skies = island.map(|_| any_biome());
-    let above_sea = island.is_none_or(|(low, _)| low > g.settings.sea_level);
-    let rock = skies.map(|biome| g.settings.biomes[biome].rock);
-    kani::assume(above_sea || rock != Some(water));
     // `what_is_kept_spares_the_lowest_layer_and_the_lid_near_the_sea` shows it.
     let opening = || {
         let [low, high] = [any_height(), any_height()];
@@ -447,7 +442,7 @@ fn any_column(g: &Generator) -> Column {
         sea: kani::any::<bool>().then_some(water),
         underworld,
         island,
-        skies,
+        skies: island.map(|_| any_biome()),
         openings: vec![opening(), opening()],
         // Only `opened` reads it.
         sealed: vec![],
@@ -508,7 +503,8 @@ fn any_feature() -> Feature {
 }
 
 /// `features::instances_where` is the only place that makes them, and it always takes the
-/// sea level of the world.
+/// sea level of the world. Only waterfalls carry water, and `valid_content` keeps them
+/// from hanging.
 fn any_instance(feature: &Feature, sea_level: i32) -> features::Instance<'_> {
     let anchor = [any_height() * 2, any_height(), any_height() * 2];
     features::Instance {
@@ -516,7 +512,8 @@ fn any_instance(feature: &Feature, sea_level: i32) -> features::Instance<'_> {
         feature,
         realm: any_realm(),
         sea_level,
-        water: None,
+        water: (feature.kind == waterfalls::KIND && !feature.hangs && kani::any())
+            .then(waterfalls::proofs::any_water),
     }
 }
 
@@ -1064,9 +1061,17 @@ fn a_feature_stays_in_its_box() {
     assert!(instance.shape(offset, cell) == 0, "outside its box");
 }
 
-/// Outside its reach a feature has no blocks, so `touches` may skip it.
+/// Any water at all, in its box and outside. The harnesses in `waterfalls.rs` are about
+/// the real one.
+fn any_water_block(_: &waterfalls::Water, _: &Feature, _: [i32; 3], _: &Column, _: i32) -> u16 {
+    kani::any()
+}
+
+/// Outside its reach a feature has no blocks, so `touches` may skip it. This holds for
+/// the water of an island too, whatever its brook and its fall are like.
 #[kani::proof]
 #[kani::stub(features::Instance::shape, any_shape)]
+#[kani::stub(waterfalls::Water::block, any_water_block)]
 fn a_feature_stays_within_its_reach() {
     let feature = any_feature();
     let instance = any_instance(&feature, kani::any());
@@ -1090,6 +1095,7 @@ fn a_feature_stays_within_its_reach() {
     };
     if !instance.touches(min, max) {
         kani::cover!(true, "a place beyond its reach");
+        kani::cover!(instance.water.is_some(), "a waterfall beyond its reach");
         let block = instance.sampled_block(p, &column, 1);
         assert!(block == 0, "beyond its reach");
     }
