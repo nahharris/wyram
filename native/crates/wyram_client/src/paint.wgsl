@@ -39,6 +39,13 @@ fn to_light(color: vec3<f32>) -> vec3<f32> {
   return select(pow((color + 0.055) / 1.055, vec3<f32>(2.4)), color / 12.92, color <= vec3<f32>(0.04045));
 }
 
+// The brightest channel keeps all its light. Used by both the water map
+// and submerged faces of distant terrain beyond the map.
+fn liquid_tint(surface: Surface) -> vec3<f32> {
+  let color = to_light(unpack4x8unorm(surface.color).rgb);
+  return color / max(max(color.r, color.g), max(color.b, 0.001));
+}
+
 // Unrelated numbers for neighboring blocks, always the same for one block.
 fn dice(block: vec3<i32>) -> u32 {
   let p = bitcast<vec3<u32>>(block);

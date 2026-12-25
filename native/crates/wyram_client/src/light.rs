@@ -12,7 +12,9 @@ use wyram_core::CHUNK_SIDE;
 const SIDE: u32 = 2048;
 /// Half the width of each box seen from the sun, in blocks.
 const SUN_BOXES: [f32; 4] = [24.0, 90.0, 350.0, 1600.0];
-const OVERHEAD_BOX: f32 = 160.0;
+// Cover all 13 retained chunk radii, including the snap to whole texels.
+// One water texel spans half a block. Distant faces carry their own depth.
+const OVERHEAD_BOX: f32 = 256.0;
 /// The map seen from above comes after those seen from the sun.
 const OVERHEAD: usize = SUN_BOXES.len();
 const MAPS: usize = OVERHEAD + 1;
@@ -72,8 +74,7 @@ fn maps(eye: Vec3, ahead: Vec3, toward: Vec3) -> [Mat4; MAPS] {
             let center = eye + ahead * half * 0.6;
             return fitted(sun, center, *half, texels, [DEPTH; 2]);
         }
-        let center = eye + Vec3::new(ahead.x, 0.0, ahead.z) * OVERHEAD_BOX * 0.5;
-        fitted(down, center, OVERHEAD_BOX, texels, [CEILING, DEPTH])
+        fitted(down, eye, OVERHEAD_BOX, texels, [CEILING, DEPTH])
     })
 }
 
@@ -502,6 +503,13 @@ impl Light {
                     .into(),
             ),
         });
+        let vertices = |far| {
+            if far {
+                crate::distant::TileVertex::layout()
+            } else {
+                Vertex::layout()
+            }
+        };
         let pipeline = |overhead: bool, far: bool| {
             let entry = match (overhead, far) {
                 (false, false) => None,
@@ -525,7 +533,7 @@ impl Light {
                         (false, false) => "vs_near",
                     }),
                     compilation_options: Default::default(),
-                    buffers: &[Some(Vertex::layout())],
+                    buffers: &[Some(vertices(far))],
                 },
                 fragment: entry.map(|entry| wgpu::FragmentState {
                     module: &shader,
@@ -569,7 +577,7 @@ impl Light {
                     module: &shader,
                     entry_point: Some("vs_main"),
                     compilation_options: Default::default(),
-                    buffers: &[Some(Vertex::layout())],
+                    buffers: &[Some(vertices(far))],
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,

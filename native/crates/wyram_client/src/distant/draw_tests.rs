@@ -37,11 +37,15 @@ struct Scene {
 
 impl Scene {
     fn new() -> Self {
+        Self::with_palette(&Palette::default())
+    }
+
+    fn with_palette(palette: &Palette) -> Self {
         let instance = wgpu::Instance::default();
         let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
         let (device, queue) =
             pollster::block_on(adapter.request_device(&Default::default())).unwrap();
-        let painter = Painter::new(&device, &queue, &Palette::default());
+        let painter = Painter::new(&device, &queue, palette);
         let shared = Shared::new(&device);
         let light = light::Light::new(&device, &queue, &shared, &painter.layout);
         let format = wgpu::TextureFormat::Rgba8Unorm;
@@ -186,7 +190,7 @@ impl Scene {
     /// Counts places that show nothing at all, seen against a direction. Faces only show
     /// their front, so a crack shows nothing even with other land behind it. A block is
     /// about 8 pixels wide. Single empty pixels occur wherever long faces meet short ones.
-    fn holes(&mut self, toward: Vec3) -> usize {
+    fn picture(&mut self, toward: Vec3) -> Vec<[u8; 4]> {
         let eye = self.middle + toward.normalize() * 600.0;
         let up = if toward.x == 0.0 && toward.z == 0.0 {
             Vec3::Z
@@ -264,7 +268,11 @@ impl Scene {
                 &mut FrameSample::default(),
             );
         }
-        let pixels = self.read(encoder, &image);
+        self.read(encoder, &image)
+    }
+
+    fn holes(&mut self, toward: Vec3) -> usize {
+        let pixels = self.picture(toward);
         let empty = |x: usize, y: usize| pixels[y * PIXELS as usize + x][3] == 0;
         let inside = 1..PIXELS as usize - 1;
         inside
@@ -273,6 +281,69 @@ impl Scene {
             .filter(|(x, y)| (y - 1..=y + 1).all(|y| (x - 1..=x + 1).all(|x| empty(x, y))))
             .count()
     }
+}
+
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn distant_water_colors_the_floor_beyond_the_overhead_map() {
+    let liquid = RenderDescriptor {
+        liquid: 2,
+        opacity: 160,
+        ..Default::default()
+    };
+    let descriptors = Descriptors::new([(2, liquid)].into_iter());
+    let palette = Palette::new(
+        &HashMap::from([(1, [255; 3]), (2, [64, 128, 255])]),
+        &descriptors,
+        &HashMap::new(),
+        1,
+    );
+    let mut scene = Scene::with_palette(&palette);
+    // The light map stays at the player. Look straight down at the tile
+    // 352 blocks away to read the two halves of the same white floor.
+    let key = [2, 5, 0];
+    let tile = super::super::mesh_tests::columns(|x, _| {
+        if x < 16 {
+            vec![(-2, 1), (23, 2)]
+        } else {
+            vec![(-2, 1)]
+        }
+    });
+    let mut mesh = super::super::mesh::build(key, &tile, &descriptors);
+    // Read the light falling on the floor without a reflection in front of it.
+    mesh.liquid.clear();
+    scene
+        .renderer
+        .insert(&scene.device, &scene.queue, key, &mesh);
+    scene.coverage.add_tile(key, &mesh.faces);
+    scene.middle = Vec3::new(352., -1., 32.);
+    let view = light::View {
+        eye: Vec3::Y * 5.,
+        ahead: Vec3::X,
+        up: Vec3::Y,
+        reach: [1.; 2],
+    };
+    scene.light.prepare(
+        &scene.queue,
+        &crate::sky::mood(12., Default::default()),
+        &view,
+    );
+    let mut encoder = scene.device.create_command_encoder(&Default::default());
+    scene.light.cast(
+        &mut encoder,
+        &scene.painter.group,
+        None,
+        |_, _| {},
+        |_, _| {},
+    );
+    scene.queue.submit([encoder.finish()]);
+    let pixels = scene.picture(Vec3::Y);
+    let center = (PIXELS * (PIXELS / 2) + PIXELS / 2) as usize;
+    let [wet, dry] = [pixels[center + 100], pixels[center - 100]];
+    assert!(
+        dry[0] > 100 && wet[0] < dry[0] / 10 && wet[2] > 50,
+        "wet {wet:?}, dry {dry:?}"
+    );
 }
 
 const TOWARD: [Vec3; 5] = [

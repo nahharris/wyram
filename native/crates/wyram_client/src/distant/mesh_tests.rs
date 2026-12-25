@@ -22,7 +22,7 @@ fn descriptors() -> Descriptors {
     Descriptors::new([(WATER, water)].into_iter())
 }
 
-fn columns(column: impl Fn(i32, i32) -> Vec<(i32, u16)>) -> TileColumns {
+pub(super) fn columns(column: impl Fn(i32, i32) -> Vec<(i32, u16)>) -> TileColumns {
     let mut bytes = (LOW as i16).to_le_bytes().to_vec();
     for z in -1..=TILE_CELLS {
         for x in -1..=TILE_CELLS {
@@ -164,12 +164,17 @@ fn liquids_show_their_lowered_surface_and_the_ground_below() {
         .map(|q| span(q)[0][1] as i32)
         .collect();
     assert_eq!(up, HashSet::from([-1, 4]));
-    // The shore is a wall down to the sea floor.
-    assert!(
-        faces(&mesh, 1)
+    // The shore is continuous down to the sea floor. Only the part
+    // alongside the water run needs a water height.
+    let shore = faces(&mesh, 1);
+    let wall = |low, high| {
+        let part = shore
             .iter()
-            .any(|q| span(q) == [[60.0, -1.0, 0.0], [60.0, 4.0, 128.0]])
-    );
+            .find(|q| span(q) == [[60.0, low, 0.0], [60.0, high, 128.0]]);
+        part.unwrap()[0].water
+    };
+    assert_eq!(wall(-1.0, 1.0) as u16, WATER);
+    assert_eq!(wall(1.0, 4.0), 0);
 }
 
 /// Area of all faces that point in one direction, by material color.
@@ -322,5 +327,34 @@ fn the_faces_of_generated_tiles_lie_where_the_tiles_tell() {
         places.retain(|[px, _, pz]| inside(*px, x) && inside(*pz, z));
         assert!(!places.is_empty());
         assert_eq!(told(key, &land), places, "{key:?}");
+    }
+}
+
+#[test]
+fn farther_water_keeps_a_lake_bed_separate_from_dry_ground_below_an_island() {
+    let tile = columns(|x, _| match x {
+        ..16 => vec![(-2, 1), (24, WATER)],
+        _ => vec![(-2, 1), (15, 0), (18, 2), (24, WATER)],
+    });
+    let mesh = mesh([4, 8, 0], &tile);
+    let bed: Vec<_> = faces(&mesh, 2)
+        .into_iter()
+        .filter(|q| q[0].paint.id() == 1)
+        .collect();
+    assert_eq!(
+        bed.len(),
+        2,
+        "wet and dry floor need different light outside the map"
+    );
+    for quad in bed {
+        let wet = span(quad)[0][0] < 1088.0;
+        for v in quad {
+            if wet {
+                assert_eq!(v.water as u16, WATER);
+                assert_eq!(v.water >> 16, 25 * 4);
+            } else {
+                assert_eq!(v.water, 0);
+            }
+        }
     }
 }
