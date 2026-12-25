@@ -173,6 +173,14 @@ fn a_roof_throws_a_shadow_and_water_colors_the_light() {
         })
     };
     let [floor, roof, lake] = [buffer(&floor), buffer(&roof), buffer(&lake)];
+    // Same height and water level, but only the island has dry land underneath.
+    let sea = buffer(&slab(2, [5.0, -30.0], [32.0, -10.0], 24.0));
+    let branch = slab(1, [9.0, -24.0], [14.0, -16.0], 18.0);
+    let branch = buffer(&branch.map(|v| Vertex {
+        paint: v.paint.submerged(),
+        ..v
+    }));
+    let island = buffer(&slab(1, [21.0, -24.0], [26.0, -16.0], 18.0));
 
     let water = RenderDescriptor {
         liquid: 2,
@@ -276,8 +284,8 @@ fn a_roof_throws_a_shadow_and_water_colors_the_light() {
         &painter.group,
         None,
         |pass, reach| {
-            let slabs = [&floor, &roof, &lake];
-            let shown = if reach.clear { 2..3 } else { 0..2 };
+            let slabs = [&floor, &roof, &branch, &island, &lake, &sea];
+            let shown = if reach.clear { 4..6 } else { 0..4 };
             for slab in &slabs[shown] {
                 pass.set_vertex_buffer(0, slab.slice(..));
                 pass.draw(0..6, 0..1);
@@ -338,6 +346,13 @@ fn a_roof_throws_a_shadow_and_water_colors_the_light() {
     assert!(shaded < sky, "shadow: {shaded}");
     let deep = red(-25.5, 0.5);
     assert!((deep - mood.dark.x).abs() < 0.005, "deep: {deep}");
+
+    let wet = red(11.5, -20.5);
+    let dry = red(23.5, -20.5);
+    assert!(
+        dry > 0.01 && wet < dry * 0.1,
+        "below a branch {wet}, below an island {dry}"
+    );
 
     // The light of the sun falls at a slant, so it crosses more water.
     let depth = 3.8;

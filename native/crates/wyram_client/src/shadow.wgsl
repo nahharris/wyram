@@ -5,6 +5,18 @@
   return map * vec4<f32>(position, 1.0);
 }
 
+// Water depth for surfaces and fog uses this map to find the lake bed.
+// Clip submerged solids here only. They still cast shadows towards the sun.
+@vertex fn vs_near_overhead(
+  @location(0) position: vec3<f32>,
+  @location(1) paint: u32,
+) -> @builtin(position) vec4<f32> {
+  let plain = 0x80000000u;
+  let submerged = 0x100000u;
+  if (paint & (plain | submerged)) == submerged { return vec4<f32>(0.0, 0.0, -1.0, 1.0); }
+  return map * vec4<f32>(position, 1.0);
+}
+
 // Distant tiles only cast where they are shown, as in distant/far.wgsl.
 struct Output {
   @builtin(position) position: vec4<f32>,

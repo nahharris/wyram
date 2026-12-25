@@ -519,7 +519,11 @@ impl Light {
                 layout: Some(&layout),
                 vertex: wgpu::VertexState {
                     module: &shader,
-                    entry_point: Some(if far { "vs_far" } else { "vs_near" }),
+                    entry_point: Some(match (overhead, far) {
+                        (_, true) => "vs_far",
+                        (true, false) => "vs_near_overhead",
+                        (false, false) => "vs_near",
+                    }),
                     compilation_options: Default::default(),
                     buffers: &[Some(Vertex::layout())],
                 },
