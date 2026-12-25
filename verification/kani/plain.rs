@@ -433,7 +433,7 @@ fn any_column(g: &Generator) -> Column {
     let above_sea = island.is_none_or(|(low, _)| low > g.settings.sea_level);
     let rock = skies.map(|biome| g.settings.biomes[biome].rock);
     kani::assume(above_sea || rock != Some(water));
-    // `openings_keep_the_lowest_layer_and_the_lid_near_the_sea` shows it.
+    // `what_is_kept_spares_the_lowest_layer_and_the_lid_near_the_sea` shows it.
     let opening = || {
         let [low, high] = [any_height(), any_height()];
         kani::assume(high <= height);
