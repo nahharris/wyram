@@ -50,7 +50,8 @@ defmodule Wyram.CrownbacksTest do
     assert length(Enum.uniq(choices)) == length(choices)
     packed = Structure.compact(pop)
     [first | rest] = Enum.take(choices, width)
-    assert Structure.reach(packed) === Structure.reach(%{pop | parts: first, alternatives: rest})
+    old_reach = Structure.reach(%{pop | parts: first, alternatives: rest})
+    assert Structure.reach(packed) === old_reach
 
     breeds = Enum.zip([Sixpeak, Furrowhorn, Windcomb], forms)
 
@@ -59,6 +60,7 @@ defmodule Wyram.CrownbacksTest do
       parts = Crownbacks.skeleton(breed.body(), pose, block, size)
       slot = group * width + index
       assert Enum.at(choices, slot) === parts
+      assert Structure.reach(%{pop | parts: parts, alternatives: []}) <= old_reach
       actual = Enum.at(Structure.choices(packed), slot)
 
       assert Structure.segments(%{pop | parts: actual}) ===
