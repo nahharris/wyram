@@ -27,7 +27,11 @@ pub fn bounds(width: u8, reaches: [bool; 6]) -> [[u8; 2]; 3] {
 
 /// These are rules from the catalog, never connections from a chunk.
 #[derive(Default, Clone)]
-pub struct Shapes(Vec<(u16, Connecting)>);
+pub struct Shapes {
+    // Compact index by handle. A snapshot with no connecting types allocates nothing.
+    index: Vec<u16>,
+    rules: Vec<Connecting>,
+}
 
 #[derive(Clone)]
 pub struct Connecting {
@@ -37,26 +41,34 @@ pub struct Connecting {
 
 impl Shapes {
     pub fn new(entries: Vec<(u16, u8, Vec<u16>)>) -> Result<Self, &'static str> {
-        let mut shapes = Vec::with_capacity(entries.len());
+        let mut index = Vec::new();
+        let mut rules = Vec::with_capacity(entries.len());
         for (id, width, mut holds) in entries {
             if id == 0 || !(1..=7).contains(&width) || holds.contains(&0) {
                 return Err("invalid connecting block");
             }
             holds.sort_unstable();
-            shapes.push((id, Connecting { width, holds }));
+            let id = usize::from(id);
+            if id >= index.len() {
+                index.resize(id + 1, 0);
+            }
+            if index[id] != 0 {
+                return Err("duplicate connecting block");
+            }
+            rules.push(Connecting { width, holds });
+            index[id] = rules.len() as u16; // Unique nonzero handles.
         }
-        Ok(Self(shapes))
+        Ok(Self { index, rules })
     }
 
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.index.is_empty()
     }
 
+    #[inline]
     pub fn get(&self, id: u16) -> Option<&Connecting> {
-        self.0
-            .iter()
-            .find(|(key, _)| *key == id)
-            .map(|(_, rule)| rule)
+        let slot = self.index.get(usize::from(id))?.checked_sub(1)?;
+        self.rules.get(usize::from(slot))
     }
 
     pub fn at(

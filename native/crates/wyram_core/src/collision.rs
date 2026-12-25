@@ -276,18 +276,14 @@ impl<'a> PackedWorld<'a> {
             low: 0.0,
             high: height,
         };
-        if let Some(shapes) = self.shapes {
-            return sweep_by(
-                position,
-                delta,
-                [side, upright, side],
-                |cell| self.solid(cell),
-                |cell, id| shapes.at(id, cell, |p| self.block(p)),
-            );
-        }
-        sweep(position, delta, [side, upright, side], |cell| {
-            self.solid(cell)
-        })
+        sweep_by(
+            position,
+            delta,
+            [side, upright, side],
+            |cell| self.solid(cell),
+            self.shapes,
+            |cell| self.block(cell),
+        )
     }
 }
 
@@ -300,15 +296,16 @@ pub fn sweep(
     body: [Span; 3],
     solid: impl Fn([i32; 3]) -> Option<u16>,
 ) -> Result<Sweep, &'static str> {
-    sweep_by(position, delta, body, solid, |cell, _| Some(cell))
+    sweep_by(position, delta, body, &solid, None, &solid)
 }
 
-fn sweep_by<C: Copy + Into<Span>>(
+fn sweep_by(
     position: [f64; 3],
     delta: [f64; 3],
     body: [Span; 3],
     solid: impl Fn([i32; 3]) -> Option<u16>,
-    bounds: impl Fn([i32; 3], u16) -> Option<[C; 3]>,
+    shapes: Option<&Shapes>,
+    block: impl Fn([i32; 3]) -> Option<u16>,
 ) -> Result<Sweep, &'static str> {
     let mut result = Sweep {
         position,
@@ -339,23 +336,44 @@ fn sweep_by<C: Copy + Into<Span>>(
                         return Ok(result);
                     }
                     Some(0) => {}
-                    Some(block) => {
-                        let Some(shape) = bounds(cell, block) else {
-                            result.unavailable = true;
-                            return Ok(result);
-                        };
-                        cells.push((shape, block));
-                    }
+                    Some(block) => cells.push((cell, block)),
                 }
             }
         }
     }
+    // Keep compact integer cells and the original sweep unless a queried
+    // block actually needs its neighbors.
+    if let Some(shapes) = shapes
+        && cells.iter().any(|&(_, id)| shapes.get(id).is_some())
+    {
+        let mut boxes = Vec::with_capacity(cells.len());
+        for (cell, id) in cells {
+            let Some(bounds) = shapes.at(id, cell, &block) else {
+                result.unavailable = true;
+                return Ok(result);
+            };
+            boxes.push((bounds, id));
+        }
+        move_body(&mut result, delta, reach, body, &boxes);
+    } else {
+        move_body(&mut result, delta, reach, body, &cells);
+    }
+    Ok(result)
+}
+
+fn move_body<C: Copy + Into<Span>>(
+    result: &mut Sweep,
+    delta: [f64; 3],
+    reach: [f64; 3],
+    body: [Span; 3],
+    cells: &[([C; 3], u16)],
+) {
     if cells
         .iter()
-        .any(|(cell, _)| (0..3).all(|i| body[i].overlaps(position[i], cell[i])))
+        .any(|(cell, _)| (0..3).all(|i| body[i].overlaps(result.position[i], cell[i])))
     {
         result.blocked = [true; 3];
-        return Ok(result);
+        return;
     }
     for axis in [0, 2, 1] {
         let at = result.position;
@@ -368,10 +386,9 @@ fn sweep_by<C: Copy + Into<Span>>(
         result.blocked[axis] = (allowed - delta[axis]).abs() > EPSILON;
         result.position[axis] += allowed;
         if result.blocked[axis] {
-            result.touched[axis] = touch(&cells, result.position, body, axis, delta[axis] > 0.0);
+            result.touched[axis] = touch(cells, result.position, body, axis, delta[axis] > 0.0);
         }
     }
-    Ok(result)
 }
 
 /// The part of a way along one axis that ends at the end of the world.

@@ -36,13 +36,19 @@ fn read(data: ChunkData<'_>, p: [usize; 3]) -> u16 {
 
 /// Whether the face of `id` towards `adjacent` can be seen, and the height within
 /// the block where its visible part starts.
-fn visible(descriptors: &Descriptors, id: u16, adjacent: u16, offset: [i32; 3]) -> Option<f32> {
+fn visible(
+    descriptors: &Descriptors,
+    id: u16,
+    adjacent: u16,
+    offset: [i32; 3],
+    partial: bool,
+) -> Option<f32> {
     if id == 0 {
         return None;
     }
     let block = descriptors.get(id);
     // Even a matching arm can leave part of this face exposed.
-    if descriptors.shapes.get(adjacent).is_some() {
+    if partial && descriptors.shapes.get(adjacent).is_some() {
         return Some(0.);
     }
     let other = descriptors.get(adjacent);
@@ -70,7 +76,7 @@ pub fn hidden(descriptors: &Descriptors, id: u16, neighbors: [u16; 6]) -> bool {
     FACES.iter().zip(neighbors).all(|((offset, ..), neighbor)| {
         [id, neighbor]
             .into_iter()
-            .all(|adjacent| visible(descriptors, id, adjacent, *offset).is_none())
+            .all(|adjacent| visible(descriptors, id, adjacent, *offset, true).is_none())
     })
 }
 
@@ -130,6 +136,26 @@ pub fn build(
     if matches!(data, ChunkData::Single(0)) {
         return Vec::new();
     }
+    // Specialize the greedy inner loop for whole chunks. At their boundary
+    // only the adjacent block can still be a connecting one.
+    let partial = !descriptors.shapes.is_empty()
+        && match data {
+            ChunkData::Single(id) => descriptors.shapes.get(id).is_some(),
+            ChunkData::Full(_) => data.blocks().any(|id| descriptors.shapes.get(id).is_some()),
+        };
+    if partial {
+        layers::<true>(data, key, descriptors, neighbors)
+    } else {
+        layers::<false>(data, key, descriptors, neighbors)
+    }
+}
+
+fn layers<const PARTIAL: bool>(
+    data: ChunkData<'_>,
+    key: [i32; 3],
+    descriptors: &Descriptors,
+    neighbors: [Option<ChunkData<'_>>; 6],
+) -> Vec<Vertex> {
     let origin = key.map(|v| v * CHUNK_SIDE as i32);
     let mut vertices = Vec::new();
     for (face, ((offset, corners), neighbor)) in FACES.into_iter().zip(neighbors).enumerate() {
@@ -158,7 +184,7 @@ pub fn build(
                     if id == 0 {
                         continue;
                     }
-                    if let Some(rule) = descriptors.shapes.get(id) {
+                    if PARTIAL && let Some(rule) = descriptors.shapes.get(id) {
                         if face == 0 {
                             connecting(
                                 &mut vertices,
@@ -167,8 +193,7 @@ pub fn build(
                                 rule,
                                 origin,
                                 p,
-                                data,
-                                neighbors,
+                                (data, neighbors),
                             );
                         }
                         continue;
@@ -181,11 +206,12 @@ pub fn build(
                         None if offset[1] != 1 && descriptors.is_clear_liquid(id) => continue,
                         None => 0,
                     };
-                    let lower = visible(descriptors, id, adjacent, offset).or_else(|| {
-                        p[axis] = layer;
-                        (!inside && closes_crack(data, neighbors, descriptors, p, face))
-                            .then_some(0.0)
-                    });
+                    let lower = visible(descriptors, id, adjacent, offset, PARTIAL || !inside)
+                        .or_else(|| {
+                            p[axis] = layer;
+                            (!inside && closes_crack(data, neighbors, descriptors, p, face))
+                                .then_some(0.0)
+                        });
                     if let Some(lower) = lower {
                         let tall = lower == 0.0 && descriptors.get(id).top() == 1.0;
                         mask[j * CHUNK_SIDE + i] = Cell { id, lower, tall };
@@ -251,7 +277,6 @@ pub fn build(
 
 // Only the six face neighbors are needed. A missing chunk leaves a cap until
 // it arrives and invalidates the mesh. Partial neighbors never hide a full face.
-#[allow(clippy::too_many_arguments)]
 fn connecting(
     vertices: &mut Vec<Vertex>,
     descriptors: &Descriptors,
@@ -259,8 +284,7 @@ fn connecting(
     rule: &wyram_core::shape::Connecting,
     origin: [i32; 3],
     p: [usize; 3],
-    data: ChunkData<'_>,
-    neighbors: [Option<ChunkData<'_>>; 6],
+    (data, neighbors): (ChunkData<'_>, [Option<ChunkData<'_>>; 6]),
 ) {
     let side = CHUNK_SIDE as i32;
     let cell = p.map(|x| x as i32);
@@ -284,7 +308,7 @@ fn connecting(
         };
         if reaches {
             let other = adjacent(std::array::from_fn(|i| cell[i] + offset[i]));
-            if visible(descriptors, id, other, offset).is_none() {
+            if visible(descriptors, id, other, offset, true).is_none() {
                 continue;
             }
         }
