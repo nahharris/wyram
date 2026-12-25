@@ -10,6 +10,7 @@ defmodule Wyram.Plugin.Compiler do
     GameCompiler,
     Linker,
     ModuleName,
+    SharedParts,
     SourceLocation
   }
 
@@ -337,6 +338,7 @@ defmodule Wyram.Plugin.Compiler do
   defp serialize_interface(interface) do
     compile_data =
       %{declarations: interface.declarations, plugins: interface.plugins}
+      |> SharedParts.pack()
       |> :erlang.term_to_binary([:deterministic])
 
     interface
@@ -361,8 +363,9 @@ defmodule Wyram.Plugin.Compiler do
       else: {:error, oversized_catalog()}
   end
 
+  # The limit holds for the file, in which each list of structure parts is stored once.
   defp validate_export_size(payload) when is_map(payload) do
-    if byte_size(:erlang.term_to_binary(payload, [:deterministic])) <= @max_catalog_bytes,
+    if byte_size(packed_bytes(payload)) <= @max_catalog_bytes,
       do: :ok,
       else: {:error, oversized_catalog()}
   end
@@ -378,8 +381,11 @@ defmodule Wyram.Plugin.Compiler do
   defp maybe_module_name(nil), do: nil
   defp maybe_module_name(module) when is_atom(module), do: Atom.to_string(module)
 
+  defp packed_bytes(artifact),
+    do: artifact |> SharedParts.pack() |> :erlang.term_to_binary([:deterministic])
+
   defp write_artifact(path, artifact) do
-    bytes = :erlang.term_to_binary(artifact, [:deterministic])
+    bytes = packed_bytes(artifact)
 
     if byte_size(bytes) <= @max_catalog_bytes do
       File.mkdir_p!(Path.dirname(path))

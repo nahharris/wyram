@@ -388,7 +388,7 @@ defmodule Wyram.Engine.PluginManager do
   defp decode_catalog(<<131, 80, _::binary>>), do: {:error, :compressed_catalog_not_supported}
 
   defp decode_catalog(bytes) when is_binary(bytes) do
-    {:ok, :erlang.binary_to_term(bytes, [:safe])}
+    bytes |> :erlang.binary_to_term([:safe]) |> Wyram.Plugin.SharedParts.unpack()
   rescue
     _ -> {:error, :invalid_catalog_term}
   end

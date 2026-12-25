@@ -1,7 +1,7 @@
 defmodule Wyram.Plugin.Compiler.DependencyArtifacts do
   @moduledoc false
 
-  alias Wyram.Plugin.{Compiler, Declaration, Diagnostic, SourceLocation}
+  alias Wyram.Plugin.{Compiler, Declaration, Diagnostic, SharedParts, SourceLocation}
 
   @magic :wyram_plugin_catalog
   @max_compile_data_bytes 16 * 1024 * 1024
@@ -171,7 +171,7 @@ defmodule Wyram.Plugin.Compiler.DependencyArtifacts do
   end
 
   defp decode_artifact(bytes) do
-    {:ok, :erlang.binary_to_term(bytes, [:safe])}
+    bytes |> :erlang.binary_to_term([:safe]) |> SharedParts.unpack()
   rescue
     error -> {:error, error}
   end
@@ -309,8 +309,8 @@ defmodule Wyram.Plugin.Compiler.DependencyArtifacts do
   defp reject_compressed_compile_data(_bytes), do: {:error, invalid_compile_data()}
 
   defp decode_compile_data(bytes) do
-    case :erlang.binary_to_term(bytes, [:safe]) do
-      %{declarations: declarations, plugins: plugins} = data
+    case bytes |> :erlang.binary_to_term([:safe]) |> SharedParts.unpack() do
+      {:ok, %{declarations: declarations, plugins: plugins} = data}
       when map_size(data) == 2 ->
         {:ok, %{declarations: declarations, plugins: plugins}}
 

@@ -31,7 +31,11 @@ file = fn name -> files |> List.keyfind(name, 0) |> elem(1) end
 
 installed = %{
   manifest: Jason.decode!(file.(~c"manifest.json")),
-  catalog: :erlang.binary_to_term(file.(~c"catalog.term"), [:safe])
+  catalog:
+    file.(~c"catalog.term")
+    |> :erlang.binary_to_term([:safe])
+    |> Wyram.Plugin.SharedParts.unpack()
+    |> elem(1)
 }
 
 {:ok, opened} = PluginCatalog.build([installed], saved_block_ids: before)
