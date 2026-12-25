@@ -906,14 +906,15 @@ fn any_arch(_: f64) -> f64 {
     real(0.0, 1.0)
 }
 
-/// What `known_room` takes for granted.
+/// What `known_room` takes for granted, here and in the proofs of `halls`. A room is at most
+/// 88 blocks high. A hall is as high as its structure with the headroom above it.
 #[kani::proof]
 #[kani::unwind(8)]
 #[kani::stub(flat_noise, any_flat_noise)]
 #[kani::stub(arch, any_arch)]
 fn a_room_stays_within_its_height() {
     let g = world();
-    let height = real(6.0, 88.0);
+    let height = real(6.0, 4096.0);
     if let Some([low, high]) = room(&g, [0; 2], real(0.0, 1e6), height) {
         kani::cover!(low > 0.0, "a bank");
         assert!(low >= 0.0, "below its floor");

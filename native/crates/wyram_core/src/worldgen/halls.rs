@@ -3,6 +3,10 @@
 //! takes its shape from the rooms of `caverns`. A few stay in rock that nothing ever opens.
 use super::{Column, Generator, Hall, caverns, noise};
 
+#[cfg(kani)]
+#[path = "../../../../../verification/kani/halls.rs"]
+pub(super) mod proofs;
+
 /// Rock that stays below a structure, and around one that is buried.
 const SHELL: i32 = caverns::SHELL;
 /// A hall is at least this high in its middle.
@@ -12,11 +16,22 @@ const END: f64 = 0.45;
 /// The walls of a hall come nearer and stand back over about this many blocks.
 const LOBE: f64 = 56.0;
 
+/// A little more than the square root of two: how much further than its sides the corners
+/// of a square lie from its middle.
+const DIAGONAL: f64 = 1.42;
+
 /// No bed keeps or opens anything further from the anchor of a structure that reaches
-/// `reach` blocks, with a hall that has the widest margin. The corners of the outline lie
-/// further out than its sides.
+/// `reach` blocks, with a hall that has the widest margin. The outline of a bed is a
+/// rectangle around all parts, so its corners can lie that much further out than the parts,
+/// whichever way the structure is turned. `Halls.lean` shows that this is enough.
 pub fn reach(reach: f64, hall: &Hall) -> i32 {
-    (1.2 * (reach + f64::from(SHELL + hall.margin[1]))).ceil() as i32 + 2
+    blocks(DIAGONAL * (reach + f64::from(SHELL + hall.margin[1])))
+}
+
+/// The whole blocks from an anchor within which the box of its bed ends, if no corner of
+/// the bed lies further than `far` from the middle of the anchor's block along either axis.
+fn blocks(far: f64) -> i32 {
+    far.ceil() as i32 + 2
 }
 
 /// How a structure lies in the rock.
@@ -74,7 +89,8 @@ pub struct Bed {
     top: i32,
     lying: Lying,
     vault: Option<Vault>,
-    /// The corners between which the bed keeps or opens anything.
+    /// The corners between which the bed keeps, opens or closes anything. It has no lower
+    /// end: an opening that reaches into the kept rock ends on it, however deep it began.
     min: [i32; 3],
     max: [i32; 3],
 }
@@ -190,7 +206,7 @@ impl Bed {
         let above = vault.map_or(top + SHELL, |v| (base + v.height.ceil() as i32).max(top));
         bed.min = [
             least(0).floor() as i32 - 1,
-            ground,
+            i32::MIN,
             least(1).floor() as i32 - 1,
         ];
         bed.max = [most(0).ceil() as i32 + 1, above, most(1).ceil() as i32 + 1];
@@ -293,4 +309,86 @@ pub fn lay(g: &Generator, beds: &[Bed], at: [i32; 2], column: &mut Column) {
         });
     }
     column.sealed.extend(kept);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::worldgen::Settings;
+
+    fn hall() -> Hall {
+        Hall {
+            open: 1.0,
+            partly: 0.0,
+            margin: [8, 8],
+            headroom: [4, 4],
+        }
+    }
+
+    /// Remains in the shape of a plus that reach 60 blocks along both axes, turned by an
+    /// eighth of a circle: the corners of their outline then point along X and Z.
+    fn plus(lying: Lying) -> Bed {
+        let turn = [std::f64::consts::FRAC_1_SQRT_2; 2];
+        Bed::new(
+            &hall(),
+            Laid {
+                anchor: [0, -100, 0],
+                turn,
+                low: [-60.0; 2],
+                high: [60.0; 2],
+                bottom: -100,
+                top: -95,
+                lying,
+                hash: 7,
+            },
+        )
+    }
+
+    #[test]
+    fn no_bed_keeps_or_opens_anything_further_from_its_anchor_than_reach_says() {
+        let g = Generator::new(2026, Settings::default()).unwrap();
+        let far = reach(60.0, &hall());
+        for lying in [Lying::Buried, Lying::Open, Lying::Partly] {
+            let bed = plus(lying);
+            for beyond in far + 1..far + 64 {
+                for at in [[beyond, 0], [-beyond, 0], [0, beyond], [0, -beyond]] {
+                    assert!(!bed.is_near(at), "{lying:?} is near {at:?}, beyond {far}");
+                    assert_eq!(bed.kept(&g, at), None, "{lying:?} keeps rock at {at:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn what_a_bed_closes_far_below_it_is_found_from_there() {
+        let g = Generator::new(2026, Settings::default()).unwrap();
+        let bed = plus(Lying::Buried);
+        let mut column = g.column(0, 0);
+        // An opening that began far below the bed and reached into its rock.
+        column.openings = vec![[-500, -98]];
+        column.sealed = vec![];
+        lay(&g, std::slice::from_ref(&bed), [0, 0], &mut column);
+        assert!(column.openings.is_empty(), "open below remains");
+        assert!(
+            bed.touches([0, -500, 0], [15, -485, 15]),
+            "a chunk far below does not find the bed that closes it"
+        );
+    }
+
+    #[test]
+    fn nothing_opens_the_rock_that_a_bed_keeps() {
+        let g = Generator::new(2026, Settings::default()).unwrap();
+        let bed = plus(Lying::Open);
+        let mut column = g.column(0, 0);
+        column.openings = vec![[-130, -90], [-103, -101]];
+        column.sealed = vec![];
+        lay(&g, std::slice::from_ref(&bed), [0, 0], &mut column);
+        let kept = bed.kept(&g, [0, 0]).unwrap();
+        assert_eq!(kept, [-104, -101]);
+        for y in kept[0]..=kept[1] {
+            assert_eq!(column.opening(y), None, "open at {y}");
+            assert!(column.is_kept(y), "a carver may open {y}");
+        }
+        assert_eq!(column.opening(-100), Some([-100, -90]));
+    }
 }
