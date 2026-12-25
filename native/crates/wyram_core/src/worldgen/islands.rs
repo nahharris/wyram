@@ -4,6 +4,11 @@
 //! leaves the heights between the layers free for clouds.
 use super::{Field, noise};
 
+/// Proofs about the islands, see `verification/README.md`.
+#[cfg(kani)]
+#[path = "../../../../../verification/kani/islands.rs"]
+pub(super) mod proofs;
+
 /// Radius of the largest island of a cell, as a share of the cell's side.
 const WIDEST: f64 = 0.33;
 /// The outline lies between these shares of the radius.
