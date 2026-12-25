@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" preserveAspectRatio="none" shape-rendering="crispEdges">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#252852"/>
+      <stop offset=".26" stop-color="#99577c"/>
+      <stop offset=".46" stop-color="#f68b70"/>
+      <stop offset=".65" stop-color="#ffcf84"/>
+    </linearGradient>
+    <linearGradient id="water" x2="0" y2="1">
+      <stop stop-color="#86d2d3"/>
+      <stop offset="1" stop-color="#9eeaf1" stop-opacity="0"/>
+    </linearGradient>
+    <path id="star" fill="#ffe4ad" d="M-2 0h2v-2h1v2h2v1H1v2H0V1h-2z"/>
+    <g id="cloud">
+      <path fill="#e28c91" d="M0 8h9V6h8V2h10V0h13v4h9v3h10v2h8v2H0z"/>
+      <path fill="#ffb997" d="M0 10h17V8h7V6h4v2h16v1h14v1h9v1H0zM10 14h21v1H10z"/>
+    </g>
+    <path id="fir" fill="currentColor" d="M-1 0h2v-5h7v-2H6v-3H4v-2h2v-2H4v-3H2v-2h2v-2H2v-4H1v-4h-2v4h-1v4h-2v2h2v2h-2v3h-2v2h2v2h-2v3h-2v2h7z"/>
+    <g id="forest">
+      <use href="#fir" x="0"/>
+      <use href="#fir" transform="translate(10) scale(.7)"/>
+      <use href="#fir" transform="translate(19) scale(1.2)"/>
+      <use href="#fir" transform="translate(31) scale(.8)"/>
+      <use href="#fir" x="42"/>
+    </g>
+    <g id="island">
+      <path fill="#41304c" d="M0 0h58v7h-6v6h-5v4h-7v8h-3v4h-4v-7h-8v-3h-7v6h-4v-9H7v-6H3V6H0z"/>
+      <path fill="#875064" d="M0 2h22v5h-4v5h-4v4H7v-6H3V6H0zM31 8h6v10h-3v-5h-3z"/>
+      <path fill="#cf7263" d="M0 2h13v5H9v3H3V6H0z"/>
+      <path fill="#514954" d="M0 0v-3h9v-3h27v2h14v2h8v7H42V3H23v2H9V3H0z"/>
+      <path fill="#efac6d" d="M0 0v-3h9v-3h27v2H19v3h-8v2H6V0z"/>
+      <path fill="url(#water)" d="M23 -2h8v87h-8z"/>
+      <path fill="#b9edef" d="M24 -2h2v23h-2zM28 9h1v19h-1zM24 26h1v9h-1z"/>
+      <g color="#38334d">
+        <use href="#fir" x="37" y="-3"/>
+        <use href="#fir" transform="translate(46 -3) scale(.6)"/>
+        <use href="#fir" transform="translate(14 -5) scale(.5)"/>
+      </g>
+      <path fill="#594053" d="M44 23h4v4h-4zM19 31h2v3h-2zM10 21h2v2h-2z"/>
+    </g>
+    <g id="grass">
+      <path fill="#ab744b" d="M0 0v-5h2v2h2v-5h1v7h3v-3h4v-2h2v5h2v-2h2v4H0z"/>
+      <path fill="#f8b856" d="M1 -7h1v2H1zM7 -10h2v2H7zM11 -6h3v2h-3z"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h480v270H0z"/>
+  <path stroke="#ffe5ba" stroke-dasharray="1 27 1 6 1 42 1 64 1 20 1 17 1 38 1 4" d="M171 12h307m-246 9h236M163 44h292m-253 16h260M179 5h297m-231 27h133"/>
+  <use href="#star" x="309" y="21"/>
+  <use href="#star" x="240" y="68"/>
+  <use href="#star" x="370" y="46"/>
+  <use href="#star" x="444" y="13"/>
+  <path fill="#ffdf90" d="M249 93h4v-5h6v-3h11v3h6v5h4v15h-4v5h-6v3h-11v-3h-6v-5h-4z"/>
+  <path fill="#ffe9af" d="M249 93h4v-5h6v-3h11v3h6v5h4v7h-31z"/>
+  <g opacity=".55">
+    <use href="#cloud" x="268" y="66"/>
+    <use href="#cloud" transform="translate(437 38) scale(1.6)"/>
+    <use href="#cloud" x="184" y="42"/>
+  </g>
+  <use href="#cloud" x="207" y="98"/>
+  <use href="#cloud" x="336" y="88"/>
+  <use href="#cloud" x="416" y="101"/>
+  <path fill="#ffbf89" d="M202 116h47v2h-47zM275 103h31v2h-31zM304 100h11v1h-11zM405 93h32v2h-32z"/>
+  <use href="#island" transform="translate(301 92) scale(.46)" opacity=".7"/>
+  <use href="#island" x="375" y="62"/>
+  <path fill="#bb6370" d="M80 118h81v-18h36v14h13v9h14v9h12v6h21v7h13v-5h12v-9h9v-6h7v-9h9v8h7v8h23v-13h12v-11h21v16h11v9h18v-10h17v-9h31v-9h33v135H80z"/>
+  <path fill="#894e69" d="M105 99h66v17h21v11h15v9h10v8h16v8h16v10h25v-11h13v-6h16v-11h10v-8h13v10h7v8h14v13h21v-7h18v-5h9v-13h16v-8h13v-6h19v-7h37v127H105z"/>
+  <path fill="#614260" d="M101 107h43v11h18v7h12v16h31v10h10v9h12v6h22v8h32v-5h24v-9h15v-9h15v-6h43v-7h18v-10h22v-17h16V92h13V82h33v159H101z"/>
+  <path fill="#fcad79" d="M181 183h148v46H181z"/>
+  <path fill="#ffe397" d="M253 184h20v2h-20zM245 188h35v2h-35zM249 193h23v1h-23zM235 196h21v2h-21zM265 200h13v2h-13z"/>
+  <g color="#393452">
+    <use href="#forest" x="164" y="171"/>
+    <use href="#forest" transform="translate(202 182) scale(.7)"/>
+    <use href="#forest" transform="translate(279 181) scale(.75)"/>
+    <use href="#forest" x="410" y="161"/>
+    <path fill="currentColor" d="M0 141h153v12h26v9h30v10h28v7h14v7H0zM265 184v-6h28v-8h31v-8h109v-14h47v36z"/>
+  </g>
+  <g color="#20263e">
+    <use href="#forest" transform="translate(132 184) scale(1.7)"/>
+    <use href="#forest" x="200" y="201"/>
+    <use href="#forest" transform="translate(418 202) scale(1.9)"/>
+    <use href="#fir" transform="translate(470 190) scale(3.5)"/>
+    <path fill="currentColor" d="M0 164h175v12h28v10h19v8h20v6h13v5h56v-7h94v-18h75v90H0z"/>
+  </g>
+  <!-- A shelf of turf and layered rock beneath the Sixpeak. -->
+  <path fill="#121827" d="M0 173h156v14h25v8h26v9h20v10h22v9h20v9h16v-11h-7v-15h16v-5h37v5h61v-5h16v-5h28v-6h44v80H0z"/>
+  <path fill="#4e3243" d="M278 208h47v13h-10v11h-9v10h-4v-15h-9v-4h-9v-4h-6zM331 211h29v8h-19v11h-6v-7h-4zM390 206h34v6h-23v8h-6v-7h-5zM429 203h21v15h-9v10h-4v-17h-8z"/>
+  <path fill="#875045" d="M278 208h18v6h-5v5h-13zM303 215h9v6h-9zM372 211h13v5h-13zM409 202h21v5h-21z"/>
+  <path fill="#835743" d="M276 205h15v-5h23v3h18v4h37v-4h30v-6h33v-5h48v7h-28v4h-28v-1h-13v6h-21v4h-58v-2h-27v-4h-14v5h-15z"/>
+  <path fill="#eeaa58" d="M276 205h14v-5h24v3h-19v4h-7v2h-12zM399 197h18v3h-18zM431 192h13v2h-13z"/>
+  <use href="#grass" x="295" y="200"/>
+  <use href="#grass" x="396" y="198"/>
+  <use href="#grass" transform="translate(422 196) scale(1.7)"/>
+  <use href="#grass" transform="translate(279 205) scale(.6)"/>
+  <g color="#101727">
+    <use href="#forest" transform="translate(131 220) scale(2.5)"/>
+    <use href="#forest" transform="translate(209 260) scale(1.9)"/>
+    <use href="#fir" transform="translate(474 270) scale(3)"/>
+  </g>
+  <path fill="#ffcf6f" d="M243 207h2v2h-2zM267 218h1v1h-1zM286 179h2v2h-2zM253 230h1v1h-1zM420 175h2v2h-2zM434 160h1v1h-1z"/>
+</svg>
