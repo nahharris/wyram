@@ -474,6 +474,8 @@ The two shares add up to 1 at most. The sites that are left are buried: four blo
 
 `Generator::structures_lying` in `wyram_core` tells tools and tests how each structure of an area lies.
 
+#### Builders
+
 A biome can also set `structures: {Wyram.Crownbacks, :woodland}`. The named zero-argument function must belong to the plugin. It runs at catalog compilation and returns a list of `%Structure{}` values. Use block modules in parts just as in a literal declaration. The compiler resolves and checks the references before saving the data. No generator callback runs in play.
 
 The compiler groups consecutive segments of a builder that use the same block.
@@ -567,6 +569,61 @@ bone, so they are less worn than the colossi of their generation. The red
 desert uses `structures: {Wyram.Remains, :desert}`, which joins both builders.
 A biome holds up to six structures.
 `Wyram.Engine.Native.structure_anchors/3` finds anchors in an area for content tests.
+
+#### Remains of your own
+
+A lineage is a builder that returns one structure per generation. The
+[Coilbacks](../plugins/example/lib/example/coilbacks.ex) of the example plugin are a small one:
+long bodies in a coil, in three generations. They lie in its amber caves and on its amber islands.
+
+```elixir
+defmodule MyGame.Coilbacks do
+  alias MyGame.Blocks
+  alias Wyram.WorldGen.{Hall, Structure}
+
+  # One function for each kind of biome.
+  def desert, do: generations(1.0)
+  def woodland, do: generations(0.15)
+
+  def caves do
+    for remains <- generations(1.0), do: %{remains | hall: %Hall{open: 0.6, partly: 0.25}}
+  end
+
+  # Only the youngest are small enough for an island.
+  def islands, do: [List.last(generations(0.6))]
+
+  defp generations(preference) do
+    [
+      %Structure{salt: 900, distance: 2400, wear: 0.9, scale: {1.4, 2.0},
+                 parts: arches(Blocks.OldBone), alternatives: [skull(Blocks.OldBone)]},
+      %Structure{salt: 901, distance: 1100, wear: 0.2, scale: {1.0, 1.4}, parts: whole(Blocks.Bone)},
+      %Structure{salt: 902, distance: 450, scale: {0.25, 0.35}, parts: whole(Blocks.YoungBone)}
+    ]
+    |> Enum.map(&%{&1 | preference: preference, follow_ground: true, max_slope: 0.3, offset: -1})
+  end
+
+  # arches/1, skull/1 and whole/1 return lists of %Part{}.
+end
+```
+
+- **Generations.** Write each shape once, as a function of its block, and call it for every age. Give the older ones a larger `scale`, a larger `distance` and more `wear`. Let the oldest leave single pieces: put each piece in `alternatives`.
+- **Blocks.** Give every generation a block of its own, so that one can tell its age up close. Take none that is the ground or the rock of a biome where they lie, or nobody will find them there.
+- **Salts.** Use one salt per generation, and the same one in every biome of that lineage. Two lineages with the same salt and distance in one realm share their sites. Wyram uses 500 to 502 and 510 to 512.
+- **Places.** The biome decides where they lie: on land, on the sea floor, in the rock or on an island. Only `hall` needs the underworld. On the default islands keep the largest reach under 45 blocks: at 60 only a few places are left, and beyond 80 none.
+- **Shape.** A piece needs an outline that nothing else in the world has, such as arches, horns or a row of joints. A lump of gray blocks looks like a rock.
+- **Trees** are made in the same way. See [woodland giants](#woodland-giants) for trunks, roots and branches.
+
+A biome only shows its remains in a world that lists it under `biomes:`, and only a plugin with
+a `game` starts a world. To see your lineage, let the `worldgen` of your game list your biome.
+Then ask for the anchors around the start in a running engine, and fly to one of them:
+
+```elixir
+alias Wyram.Engine.{Native, World}
+{:ok, places} = Native.structure_anchors(World.generation().resource, {-2000, -2000}, {2000, 2000})
+```
+
+The list holds `{x, y, z}` for the structures of all biomes in that area, at most 16,384 blocks
+on each side.
 
 ### Woodland giants
 
