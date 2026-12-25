@@ -287,6 +287,15 @@ fn any_span() -> [i32; 2] {
     span
 }
 
+/// Whether two openings are the same, without the loop that `==` runs over their bytes.
+fn same(a: Option<[i32; 2]>, b: Option<[i32; 2]>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => a[0] == b[0] && a[1] == b[1],
+        (None, None) => true,
+        _ => false,
+    }
+}
+
 /// A list with room for all that `lay` adds, so that the solver need not move it.
 fn roomy(first: [i32; 2]) -> Vec<[i32; 2]> {
     let mut all = Vec::with_capacity(4);
@@ -304,7 +313,11 @@ fn an_opening_ends_on_the_rock_that_beds_keep() {
     let opening = any_span();
     let kept = [any_span(), any_span(), any_span()];
     let meets = |[low, high]: [i32; 2], [from, to]: [i32; 2]| low <= to && high >= from;
-    let met = [0, 1, 2].map(|i| meets(opening, kept[i]));
+    let met = [
+        meets(opening, kept[0]),
+        meets(opening, kept[1]),
+        meets(opening, kept[2]),
+    ];
     let left = ends_on(opening, &kept);
     match left {
         Some(left) => {
@@ -325,7 +338,7 @@ fn an_opening_ends_on_the_rock_that_beds_keep() {
     }
     if !(met[0] || met[1] || met[2]) {
         assert!(
-            left == Some(opening),
+            same(left, Some(opening)),
             "an opening changes that meets no kept rock"
         );
     }
@@ -389,9 +402,8 @@ fn remains_rest_on_ground_that_nothing_opens() {
     }
     kani::cover!(column.openings.len() == 3, "two halls beside a room");
     kani::cover!(
-        kept[0].is_some_and(
-            |[_, to]| room[0] <= to && column.openings.first() == Some(&[to + 1, room[1]])
-        ),
+        kept[0].is_some_and(|[_, to]| room[0] <= to
+            && same(column.openings.first().copied(), Some([to + 1, room[1]]))),
         "a room that ends on the ground"
     );
     kani::cover!(
@@ -540,7 +552,10 @@ fn rock_far_below_changes_no_opening_above_it() {
     let holds = |left: Option<[i32; 2]>| left.is_some_and(|[low, high]| low <= y && y <= high);
     // As `Column::is_floor` has it.
     let floor = |left: Option<[i32; 2]>| left.is_some_and(|[low, _]| low - 3 <= y && y < low);
-    kani::cover!(whole != part, "an opening that ends on the rock far below");
+    kani::cover!(
+        !same(whole, part),
+        "an opening that ends on the rock far below"
+    );
     assert!(
         holds(whole) == holds(part),
         "rock far below changes what is open above it"

@@ -317,13 +317,16 @@ pub fn lay(g: &Generator, beds: &[Bed], at: [i32; 2], column: &mut Column) {
             column.openings.push(hall);
         }
     }
-    let kept: Vec<[i32; 2]> = beds.iter().filter_map(|bed| bed.kept(g, at)).collect();
+    // A hall asks what was sealed before, so the kept rock is noted after all halls.
+    let before = column.sealed.len();
+    let kept = beds.iter().filter_map(|bed| bed.kept(g, at));
+    column.sealed.extend(kept);
+    let kept = &column.sealed[before..];
     column.openings.retain_mut(|opening| {
-        let left = ends_on(*opening, &kept);
+        let left = ends_on(*opening, kept);
         *opening = left.unwrap_or(*opening);
         left.is_some()
     });
-    column.sealed.extend(kept);
 }
 
 #[cfg(test)]
