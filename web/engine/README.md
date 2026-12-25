@@ -70,7 +70,8 @@ elixir test/specs_test.exs
 
 ## What stays shared
 
-`prepare.exs` builds an ignored source tree under `_build/`. It substitutes
+`prepare.exs` builds an ignored source tree under `_build/`. It keeps every engine
+module in its folder and leaves those in subfolders untouched. It substitutes
 the browser startup, transport and voxel calls, removes unreachable disk
 recovery branches and compiles [the session adapters](../session/README.md).
 The build fails if a source boundary is missing or ambiguous. Review the

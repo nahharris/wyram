@@ -5,7 +5,10 @@ defmodule Wyram.Web.SpecsTest do
   use ExUnit.Case, async: false
 
   @engine Path.expand("..", __DIR__)
-  @desktop Path.expand("../../../apps/wyram_engine/lib/wyram/engine/native.ex", __DIR__)
+  @sources Path.expand("../../../apps/wyram_engine/lib/wyram/engine", __DIR__)
+  @desktop Path.join(@sources, "native.ex")
+  # The browser starts a session and keeps its edits in its own way.
+  @replaced ~w(application.ex control.ex paths.ex region_save.ex world_save.ex)
   # Windows process and timer calls. The browser has no counterpart to type.
   @desktop_only [prefer_process: 1, watch_process: 1, process_status: 1]
 
@@ -37,6 +40,23 @@ defmodule Wyram.Web.SpecsTest do
 
       {{name, arity}, text}
     end
+  end
+
+  defp sources(directory) do
+    for path <- Path.wildcard(Path.join(directory, "**/*.ex")),
+        do: Path.relative_to(path, directory)
+  end
+
+  test "every desktop module that the browser does not replace is built, in its own folder" do
+    built = Path.join(@engine, "_build/engine")
+    assert Enum.sort(sources(built)) == Enum.sort(sources(@sources) -- @replaced)
+
+    # The adapters only know the modules on top.
+    nested = Enum.filter(sources(@sources), &(Path.dirname(&1) != "."))
+    assert "world_generator/earlier.ex" in nested
+
+    for path <- nested,
+        do: assert(File.read!(Path.join(built, path)) == File.read!(Path.join(@sources, path)))
   end
 
   # The modules exist only once setup has compiled them.

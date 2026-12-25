@@ -37,27 +37,23 @@ fn binary(bytes: Vec<u8>) -> Term {
     Term::ok_tuple(Term::Binary(bytes))
 }
 
-// OTP uses SMALL_BIG_EXT even for a signed 64-bit coordinate or a 32-bit salt.
-// erltf_serde only accepts BigInt for u64, not i64 or an untagged placement.
-// Leave seeds above i64::MAX as BigInt so their high bit is preserved.
-fn normalize_integers(term: &mut Term) {
-    match term {
-        Term::BigInt(n) if n.digits.len() <= 8 => {
-            let mut bytes = [0; 8];
-            bytes[..n.digits.len()].copy_from_slice(&n.digits);
-            let magnitude = i128::from(u64::from_le_bytes(bytes));
-            let signed = if n.sign.is_negative() {
-                -magnitude
-            } else {
-                magnitude
-            };
-            if let Ok(value) = i64::try_from(signed) {
-                *term = Term::Integer(value);
-            }
+// OTP uses SMALL_BIG_EXT even for a signed 64-bit coordinate, which erltf_serde only
+// accepts for u64. Seeds and salts are u64 and need no help.
+fn normalize_coordinate(term: &mut Term) {
+    if let Term::BigInt(n) = term
+        && n.digits.len() <= 8
+    {
+        let mut bytes = [0; 8];
+        bytes[..n.digits.len()].copy_from_slice(&n.digits);
+        let magnitude = i128::from(u64::from_le_bytes(bytes));
+        let signed = if n.sign.is_negative() {
+            -magnitude
+        } else {
+            magnitude
+        };
+        if let Ok(value) = i64::try_from(signed) {
+            *term = Term::Integer(value);
         }
-        Term::List(items) | Term::Tuple(items) => items.iter_mut().for_each(normalize_integers),
-        Term::Map(map) => map.values_mut().for_each(normalize_integers),
-        _ => {}
     }
 }
 
@@ -69,8 +65,10 @@ pub fn invoke(op: &str, args: &[u8]) -> Result<Vec<u8>, JsValue> {
     else {
         return Err(JsValue::from_str("expected a list of native arguments"));
     };
-    if matches!(op, "air_at" | "compile_generator") {
-        args.iter_mut().for_each(normalize_integers);
+    if op == "air_at"
+        && let Some(Term::Tuple(position)) = args.get_mut(1)
+    {
+        position.iter_mut().for_each(normalize_coordinate);
     }
     let result = dispatch(op, &args)?;
     erltf::encode(&result).map_err(|e| JsValue::from_str(&e.to_string()))

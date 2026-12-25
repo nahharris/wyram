@@ -8,40 +8,66 @@ use wyram_core::worldgen::{
 type FieldWire = (f64, u32, u64);
 type CarverWire = (u8, FieldWire, f64, i32, i32, i32);
 type IslandsWire = (FieldWire, Vec<(i32, i32)>, i32, i32, f64);
-type FeatureWire = (u8, u16, u16, i32, f64, Placement);
 #[derive(Deserialize)]
-#[serde(untagged)]
-enum Placement {
-    Current((i32, i32, u64, i32, bool, u16, u16)),
-    // Earlier density-4 worlds saved neither root nor branch.
-    Earlier((i32, i32, u64, i32, bool)),
+struct FeatureWire {
+    kind: u8,
+    block: u16,
+    accent: u16,
+    root: u16,
+    branch: u16,
+    spacing: i32,
+    density: f64,
+    radius: i32,
+    height: i32,
+    salt: u64,
+    support_depth: i32,
+    hangs: bool,
 }
 /// Spacing, height of a level, chance that a level is closed, salt.
 type CavernsWire = (i32, i32, f64, u64);
-/// Chances of a room, a passage, a ramp and an entrance. Then the radius and the height.
-type RoomsWire = (
-    (f64, f64, f64, f64),
-    (i32, i32),
-    (i32, i32),
-    Option<SealedWire>,
-);
-/// Distance, block and reach of the trail, salt, what grows there.
-type SealedWire = (i32, u16, i32, u64, Vec<FeatureWire>);
+#[derive(Deserialize)]
+struct RoomsWire {
+    density: f64,
+    passages: f64,
+    ramps: f64,
+    entrances: f64,
+    radius: (i32, i32),
+    height: (i32, i32),
+    sealed: Option<SealedWire>,
+}
+#[derive(Deserialize)]
+struct SealedWire {
+    distance: i32,
+    trail: u16,
+    reach: i32,
+    salt: u64,
+    features: Vec<FeatureWire>,
+}
 type CoverWire = (bool, u16, FieldWire, f64, i32);
 type RealmsWire = (i32, i32, (i32, i32), (i32, i32));
 type Point = (f64, f64, f64);
 type PartWire = (Point, Point, (f64, f64), u16);
-/// The chances that a hall holds all or one end of a structure, its margin and its headroom.
-type HallWire = (f64, f64, (i32, i32), (i32, i32));
-type StructureWire = (
-    i32,
-    f64,
-    (bool, bool, Option<HallWire>),
-    u64,
-    i32,
-    (f64, f64, f64, f64),
-    Vec<Vec<PartWire>>,
-);
+#[derive(Deserialize)]
+struct HallWire {
+    open: f64,
+    partly: f64,
+    margin: (i32, i32),
+    headroom: (i32, i32),
+}
+#[derive(Deserialize)]
+struct StructureWire {
+    spacing: i32,
+    density: f64,
+    search: bool,
+    follow_ground: bool,
+    hall: Option<HallWire>,
+    salt: u64,
+    offset: i32,
+    scale: (f64, f64),
+    max_slope: f64,
+    wear: f64,
+    choices: Vec<Vec<PartWire>>,
+}
 #[derive(Deserialize)]
 struct BiomeWire {
     realm: usize,
@@ -81,11 +107,9 @@ fn field((scale, octaves, salt): FieldWire) -> Field {
         salt,
     }
 }
-fn structure(
-    (spacing, density, (search, follow_ground, hall), salt, offset, size, choices): StructureWire,
-) -> Structure {
+fn structure(wire: StructureWire) -> Structure {
     let point = |(x, y, z): Point| [x, y, z];
-    let mut choices = choices.into_iter().map(|parts| {
+    let mut choices = wire.choices.into_iter().map(|parts| {
         parts
             .into_iter()
             .map(|(from, to, radius, block)| StructurePart {
@@ -97,21 +121,21 @@ fn structure(
             .collect()
     });
     Structure {
-        spacing,
-        density,
-        search,
-        follow_ground,
-        hall: hall.map(|(open, partly, margin, headroom)| Hall {
-            open,
-            partly,
-            margin: margin.into(),
-            headroom: headroom.into(),
+        spacing: wire.spacing,
+        density: wire.density,
+        search: wire.search,
+        follow_ground: wire.follow_ground,
+        hall: wire.hall.map(|hall| Hall {
+            open: hall.open,
+            partly: hall.partly,
+            margin: hall.margin.into(),
+            headroom: hall.headroom.into(),
         }),
-        salt,
-        offset,
-        scale: [size.0, size.1],
-        max_slope: size.2,
-        wear: size.3,
+        salt: wire.salt,
+        offset: wire.offset,
+        scale: wire.scale.into(),
+        max_slope: wire.max_slope,
+        wear: wire.wear,
         parts: choices.next().unwrap_or_default(),
         alternatives: choices.collect(),
     }
@@ -125,24 +149,37 @@ fn cover((ceiling, block, f, threshold, depth): CoverWire) -> Cover {
         depth,
     }
 }
-fn feature((kind, block, accent, spacing, density, more): FeatureWire) -> Feature {
-    let (radius, height, salt, support_depth, hangs, root, branch) = match more {
-        Placement::Current(values) => values,
-        Placement::Earlier((r, h, s, d, hangs)) => (r, h, s, d, hangs, 0, 0),
-    };
+fn feature(wire: FeatureWire) -> Feature {
     Feature {
-        kind,
-        block,
-        accent,
-        root,
-        branch,
-        spacing,
-        density,
-        radius,
-        height,
-        salt,
-        support_depth,
-        hangs,
+        kind: wire.kind,
+        block: wire.block,
+        accent: wire.accent,
+        root: wire.root,
+        branch: wire.branch,
+        spacing: wire.spacing,
+        density: wire.density,
+        radius: wire.radius,
+        height: wire.height,
+        salt: wire.salt,
+        support_depth: wire.support_depth,
+        hangs: wire.hangs,
+    }
+}
+fn rooms(wire: RoomsWire) -> Rooms {
+    Rooms {
+        density: wire.density,
+        passages: wire.passages,
+        ramps: wire.ramps,
+        entrances: wire.entrances,
+        radius: wire.radius.into(),
+        height: wire.height.into(),
+        sealed: wire.sealed.map(|sealed| Sealed {
+            distance: sealed.distance,
+            trail: sealed.trail,
+            reach: sealed.reach,
+            salt: sealed.salt,
+            features: sealed.features.into_iter().map(feature).collect(),
+        }),
     }
 }
 
@@ -176,21 +213,7 @@ pub fn compile(seed: u64, wire: SettingsWire) -> Result<Generator, &'static str>
                 bands: b.bands,
                 features,
                 structures: b.structures.into_iter().map(structure).collect(),
-                rooms: b.rooms.map(|(chances, radius, height, sealed)| Rooms {
-                    density: chances.0,
-                    passages: chances.1,
-                    ramps: chances.2,
-                    entrances: chances.3,
-                    radius: radius.into(),
-                    height: height.into(),
-                    sealed: sealed.map(|(distance, trail, reach, salt, features)| Sealed {
-                        distance,
-                        trail,
-                        reach,
-                        salt,
-                        features: features.into_iter().map(feature).collect(),
-                    }),
-                }),
+                rooms: b.rooms.map(rooms),
                 cover: b.cover.into_iter().map(cover).collect(),
             })
         })
