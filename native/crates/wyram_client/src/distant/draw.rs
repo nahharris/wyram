@@ -16,7 +16,7 @@ use crate::light;
 use crate::world::Vertex;
 
 struct Buffers {
-    vertices: wgpu::Buffer,
+    vertices: crate::gpu::Buffer,
     solid: u32,
     liquid: u32,
     low: [f32; 3],
@@ -24,12 +24,12 @@ struct Buffers {
 }
 
 pub struct Renderer {
-    solid: wgpu::RenderPipeline,
-    liquid: wgpu::RenderPipeline,
-    view: wgpu::Buffer,
-    group: wgpu::BindGroup,
+    solid: crate::gpu::RenderPipeline,
+    liquid: crate::gpu::RenderPipeline,
+    view: crate::gpu::Buffer,
+    group: crate::gpu::BindGroup,
     /// Two triangles per quad, shared by all tiles.
-    indices: Option<(wgpu::Buffer, u32)>,
+    indices: Option<(crate::gpu::Buffer, u32)>,
     tiles: HashMap<TileKey, Buffers>,
     #[cfg(diagnostics)]
     pub bytes: usize,
@@ -43,10 +43,10 @@ pub struct Renderer {
 pub struct Shared {
     pub layout: wgpu::BindGroupLayout,
     /// The ring that owns each column.
-    owners: wgpu::Texture,
+    owners: crate::gpu::Texture,
     /// The marks of loaded chunks, four times 32 for each column.
-    marks: wgpu::Texture,
-    heights: wgpu::Texture,
+    marks: crate::gpu::Texture,
+    heights: crate::gpu::Texture,
     /// The highest ground in each tile of `heights`.
     tops: RefCell<Tops>,
 }
@@ -56,7 +56,7 @@ const TILES: i32 = ground::SIDE / TILE_CELLS;
 const _: () = assert!((TILES * TILES) as usize == top::SLOTS);
 
 impl Shared {
-    pub fn new(device: &wgpu::Device) -> Self {
+    pub fn new(device: &crate::gpu::Device) -> Self {
         let texture = |label, side: i32, format| {
             device.create_texture(&wgpu::TextureDescriptor {
                 label: Some(label),
@@ -87,12 +87,12 @@ impl Shared {
     }
 
     /// What `underground.wgsl` reads: marks, then heights.
-    pub fn underground(&self) -> [wgpu::TextureView; 2] {
+    pub fn underground(&self) -> [crate::gpu::TextureView; 2] {
         [&self.marks, &self.heights].map(|t| t.create_view(&Default::default()))
     }
 
     /// Writes the heights of one tile to its place.
-    pub fn write_heights(&self, queue: &wgpu::Queue, [x, y]: [i32; 2], heights: &[Heights]) {
+    pub fn write_heights(&self, queue: &crate::gpu::Queue, [x, y]: [i32; 2], heights: &[Heights]) {
         debug_assert_eq!(heights.len(), (TILE_CELLS * TILE_CELLS) as usize);
         let slot = y / TILE_CELLS * TILES + x / TILE_CELLS;
         self.tops.borrow_mut().write(slot as usize, heights);
@@ -100,7 +100,7 @@ impl Shared {
     }
 
     /// Forgets the heights of one tile.
-    pub fn clear_heights(&self, queue: &wgpu::Queue, place: [i32; 2]) {
+    pub fn clear_heights(&self, queue: &crate::gpu::Queue, place: [i32; 2]) {
         let unknown = [ground::UNKNOWN; (TILE_CELLS * TILE_CELLS) as usize];
         self.write_heights(queue, place, &unknown);
     }
@@ -113,8 +113,8 @@ impl Shared {
 
 /// Writes rows of `width` texels.
 fn write<T: bytemuck::Pod>(
-    texture: &wgpu::Texture,
-    queue: &wgpu::Queue,
+    texture: &crate::gpu::Texture,
+    queue: &crate::gpu::Queue,
     [x, y]: [i32; 2],
     width: i32,
     texels: &[T],
@@ -143,7 +143,7 @@ fn write<T: bytemuck::Pod>(
 }
 
 /// The view of distant terrain, then what `coverage.wgsl` reads.
-fn layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+fn layout(device: &crate::gpu::Device) -> wgpu::BindGroupLayout {
     let column = |binding| wgpu::BindGroupLayoutEntry {
         binding,
         visibility: wgpu::ShaderStages::FRAGMENT,
@@ -176,7 +176,7 @@ fn layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
 impl Renderer {
     /// Draws need the paint and the light with those layouts in groups 1 and 2.
     pub fn new(
-        device: &wgpu::Device,
+        device: &crate::gpu::Device,
         format: wgpu::TextureFormat,
         shared: &Shared,
         paint: &wgpu::BindGroupLayout,
@@ -269,8 +269,8 @@ impl Renderer {
 
     pub fn insert(
         &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
+        device: &crate::gpu::Device,
+        queue: &crate::gpu::Queue,
         key: TileKey,
         mesh: &TileMesh,
     ) {
@@ -333,7 +333,7 @@ impl Renderer {
     /// Fog starts and ends at the two given distances. Returns whether places changed hands.
     pub fn prepare(
         &self,
-        queue: &wgpu::Queue,
+        queue: &crate::gpu::Queue,
         shared: &Shared,
         coverage: &mut Coverage,
         matrix: Mat4,
@@ -356,7 +356,12 @@ impl Renderer {
     }
 
     /// Draws the solid or the clear part of tiles that `reach` keeps.
-    pub fn cast(&self, pass: &mut wgpu::RenderPass<'_>, reach: &light::Reach, coverage: &Coverage) {
+    pub fn cast(
+        &self,
+        pass: &mut crate::gpu::RenderPass<'_>,
+        reach: &light::Reach,
+        coverage: &Coverage,
+    ) {
         let Some((indices, _)) = &self.indices else {
             return;
         };
@@ -379,7 +384,7 @@ impl Renderer {
     /// Draws the tiles in sight, those nearest to the eye first.
     pub fn draw(
         &self,
-        pass: &mut wgpu::RenderPass<'_>,
+        pass: &mut crate::gpu::RenderPass<'_>,
         (frustum, eye): (&Frustum, Vec3),
         coverage: &Coverage,
     ) {
@@ -424,7 +429,12 @@ impl Renderer {
         self.drawn.set(drawn);
     }
 
-    fn reserve_indices(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, quads: u32) {
+    fn reserve_indices(
+        &mut self,
+        device: &crate::gpu::Device,
+        queue: &crate::gpu::Queue,
+        quads: u32,
+    ) {
         if self
             .indices
             .as_ref()

@@ -194,7 +194,7 @@ struct Frontier {
 
 impl Distant {
     pub fn new(
-        device: &wgpu::Device,
+        device: &crate::gpu::Device,
         format: wgpu::TextureFormat,
         shared: &Shared,
         [paint, light]: [&wgpu::BindGroupLayout; 2],
@@ -286,8 +286,8 @@ impl Distant {
     /// chunks that must not be drawn any longer.
     pub fn prepare(
         &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
+        device: &crate::gpu::Device,
+        queue: &crate::gpu::Queue,
         shared: &Shared,
         (matrix, eye): (Mat4, Vec3),
     ) -> (bool, Vec<[i32; 3]>) {
@@ -376,12 +376,12 @@ impl Distant {
         [sample.distant_draws, sample.distant_quads] = self.renderer.drawn.get();
     }
 
-    pub fn cast(&self, pass: &mut wgpu::RenderPass<'_>, reach: &Reach) {
+    pub fn cast(&self, pass: &mut crate::gpu::RenderPass<'_>, reach: &Reach) {
         self.renderer.cast(pass, reach, &self.coverage);
     }
 
     /// Draws what is in sight of the eye.
-    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, sight: (&Frustum, Vec3)) {
+    pub fn draw(&self, pass: &mut crate::gpu::RenderPass<'_>, sight: (&Frustum, Vec3)) {
         self.renderer.draw(pass, sight, &self.coverage);
     }
 

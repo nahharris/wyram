@@ -8,7 +8,11 @@ const CLIENT: &str = env!("CARGO_BIN_EXE_wyram_client");
 
 /// Text that only diagnostics need. An executable without it can't read the switch, name the
 /// measurement or label the GPU resource.
-const TRACES: [&str; 23] = [
+const TRACES: [&str; 27] = [
+    "WYRAM_STACKS",
+    "WYRAM_CLIENT_EVENTS",
+    "dropped_events",
+    "timing_results_omitted",
     "trace_jump",
     "jump_frame",
     // Switches.
@@ -33,7 +37,7 @@ const TRACES: [&str; 23] = [
     "waiting_near_columns",
     "outbound_write_max_ms",
     // The timer on the GPU.
-    "World GPU timestamps",
+    "Pass timestamps",
     "GPU timestamp resolve",
     "GPU timestamp readback",
 ];
@@ -136,9 +140,21 @@ fn check_capture(folder: &Path) {
             .any(|sample| sample[name].as_f64().is_some_and(|value| value > 0.0))
     };
     let adapter: serde_json::Value = serde_json::from_str(&read("frames.adapter.json")).unwrap();
-    let mut names = vec!["redraw_cpu_ms", "render_encode_cpu_ms", "outbound_sent"];
+    let names = ["redraw_cpu_ms", "render_encode_cpu_ms", "outbound_sent"];
     if adapter["timestamp_queries"] == true {
-        names.push("gpu_render_ms");
+        assert!(
+            samples.iter().any(
+                |row| row["timing_results"]
+                    .as_array()
+                    .is_some_and(|results| results.iter().any(|result| {
+                        result["render_ms"].as_f64().is_some_and(|ms| ms > 0.0)
+                            && samples
+                                .iter()
+                                .any(|origin| origin["frame_id"] == result["frame_id"])
+                    }))
+            ),
+            "no GPU timing with an issuing frame"
+        );
     }
     for name in names {
         assert!(measured(name), "no frame measured {name}");

@@ -91,7 +91,7 @@ pub struct Renderer {
 }
 
 impl Renderer {
-    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
+    pub fn new(device: &crate::gpu::Device, format: wgpu::TextureFormat) -> Self {
         Self {
             renderer: egui_wgpu::Renderer::new(device, format, Default::default()),
             unused: Vec::new(),
@@ -99,12 +99,23 @@ impl Renderer {
     }
 
     /// Uploads textures. Call it even if the frame is not drawn, as each is sent once.
-    pub fn prepare(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, frame: &mut Frame) {
+    pub fn prepare(
+        &mut self,
+        device: &crate::gpu::Device,
+        queue: &crate::gpu::Queue,
+        frame: &mut Frame,
+    ) {
         for id in self.unused.drain(..) {
             self.renderer.free_texture(&id);
         }
         for (id, images) in std::mem::take(&mut frame.textures.set) {
             for image in &images {
+                #[cfg(diagnostics)]
+                queue.upload_untracked(
+                    "Interface texture",
+                    1,
+                    (image.image.width() * image.image.height() * 4) as u64,
+                );
                 self.renderer.update_texture(device, queue, id, image);
             }
         }
@@ -113,9 +124,9 @@ impl Renderer {
 
     pub fn draw(
         &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        encoder: &mut wgpu::CommandEncoder,
+        device: &crate::gpu::Device,
+        queue: &crate::gpu::Queue,
+        encoder: &mut crate::gpu::CommandEncoder,
         target: &wgpu::TextureView,
         size: [u32; 2],
         frame: &Frame,
@@ -145,6 +156,8 @@ impl Renderer {
                 multiview_mask: None,
             })
             .forget_lifetime();
+        #[cfg(diagnostics)]
+        pass.unseen(frame.shapes.len());
         self.renderer.render(&mut pass, &frame.shapes, &screen);
     }
 }

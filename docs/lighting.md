@@ -126,7 +126,7 @@ The world is drawn into a picture that can hold light brighter than white. `film
 
 ## Cost
 
-`gpu_render_ms` covers the shadow maps, the world, the fog, the rain and the film. Measured with three rings at 2240 by 1260 on an RTX 4050 laptop:
+The historical `gpu_render_ms` measurement (now `timing_results[].render_ms` for the issuing frame) covers the shadow maps, the world, the fog, the rain and the film. Measured with three rings at 2240 by 1260 on an RTX 4050 laptop:
 
 | | Frame | Graphics card |
 | --- | ---: | ---: |

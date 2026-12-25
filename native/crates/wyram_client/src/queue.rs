@@ -10,6 +10,8 @@ pub struct Pending {
     pub packet: ClientPacket,
     #[cfg(diagnostics)]
     pub queued_at: Instant,
+    #[cfg(diagnostics)]
+    pub evidence: crate::events::Packet,
 }
 
 /// There are too many edits already.
@@ -22,6 +24,8 @@ pub struct Queue {
     capabilities_announced: bool,
     #[cfg(diagnostics)]
     pub coalesced_inputs: u64,
+    #[cfg(diagnostics)]
+    pub bytes: usize,
 }
 
 impl Default for Queue {
@@ -32,12 +36,18 @@ impl Default for Queue {
             capabilities_announced: false,
             #[cfg(diagnostics)]
             coalesced_inputs: 0,
+            #[cfg(diagnostics)]
+            bytes: 0,
         }
     }
 }
 
 impl Queue {
     pub fn push(&mut self, packet: ClientPacket) -> Result<(), Full> {
+        #[cfg(diagnostics)]
+        let queued_at = Instant::now();
+        #[cfg(diagnostics)]
+        let evidence = crate::events::Packet::new(&packet);
         match packet {
             ClientPacket::Capabilities { .. } => {
                 if self.capabilities_announced {
@@ -47,6 +57,16 @@ impl Queue {
             }
             // Only the latest view distance matters.
             ClientPacket::View { .. } => {
+                #[cfg(diagnostics)]
+                if let Some(old) = self
+                    .pending
+                    .iter()
+                    .find(|p| matches!(p.packet, ClientPacket::View { .. }))
+                {
+                    self.bytes -= old.evidence.bytes;
+                    old.evidence
+                        .note(&old.packet, "coalesced", Some(self.bytes), old.queued_at);
+                }
                 self.pending
                     .retain(|p| !matches!(p.packet, ClientPacket::View { .. }));
             }
@@ -58,6 +78,17 @@ impl Queue {
                     .iter()
                     .position(|p| matches!(p.packet, ClientPacket::Input { .. }))
                 {
+                    #[cfg(diagnostics)]
+                    {
+                        let old = &self.pending[index];
+                        self.bytes -= old.evidence.bytes;
+                        old.evidence.note(
+                            &old.packet,
+                            "coalesced",
+                            Some(self.bytes),
+                            old.queued_at,
+                        );
+                    }
                     self.pending.remove(index);
                     #[cfg(diagnostics)]
                     {
@@ -67,21 +98,36 @@ impl Queue {
             }
             ClientPacket::Edit { .. } => {
                 if self.edits == EDIT_CAPACITY {
+                    #[cfg(diagnostics)]
+                    evidence.note(&packet, "dropped_full", Some(self.bytes), queued_at);
                     return Err(Full);
                 }
                 self.edits += 1;
             }
         }
+        #[cfg(diagnostics)]
+        {
+            self.bytes += evidence.bytes;
+            evidence.note(&packet, "queued", Some(self.bytes), queued_at);
+        }
         self.pending.push_back(Pending {
+            #[cfg(diagnostics)]
+            evidence,
             packet,
             #[cfg(diagnostics)]
-            queued_at: Instant::now(),
+            queued_at,
         });
         Ok(())
     }
 
     pub fn pop(&mut self) -> Option<Pending> {
         let next = self.pending.pop_front()?;
+        #[cfg(diagnostics)]
+        {
+            self.bytes -= next.evidence.bytes;
+            next.evidence
+                .note(&next.packet, "writing", Some(self.bytes), next.queued_at);
+        }
         if matches!(next.packet, ClientPacket::Edit { .. }) {
             self.edits -= 1;
         }
@@ -93,6 +139,18 @@ impl Queue {
     }
 
     pub fn clear(&mut self) {
+        #[cfg(diagnostics)]
+        {
+            for pending in &self.pending {
+                pending.evidence.note(
+                    &pending.packet,
+                    "lost_disconnect",
+                    Some(0),
+                    pending.queued_at,
+                );
+            }
+            self.bytes = 0;
+        }
         self.pending.clear();
         self.edits = 0;
     }

@@ -74,7 +74,8 @@ const WATER: u16 = 6;
 fn graphics() -> Graphics {
     let instance = wgpu::Instance::default();
     let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
-    let gpu = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+    let gpu =
+        crate::gpu::plain(pollster::block_on(adapter.request_device(&Default::default())).unwrap());
     let [width, height] = SIZE.map(|side| side as u32);
     let config = wgpu::SurfaceConfiguration {
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,

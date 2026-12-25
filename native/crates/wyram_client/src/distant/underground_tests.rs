@@ -39,8 +39,8 @@ fn columns(z: i32, column: &impl Fn(i32) -> Vec<(i16, u16)>) -> TileColumns {
 /// A world whose columns differ along Z. No chunk above the eye casts any shadow, as if none
 /// of them was loaded.
 pub(super) struct World {
-    device: wgpu::Device,
-    pub queue: wgpu::Queue,
+    device: crate::gpu::Device,
+    pub queue: crate::gpu::Queue,
     painter: Painter,
     pub shared: Shared,
     renderer: Renderer,
@@ -57,8 +57,9 @@ impl World {
     pub fn new(column: impl Fn(i32) -> Vec<(i16, u16)>) -> Self {
         let instance = wgpu::Instance::default();
         let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
-        let (device, queue) =
-            pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        let (device, queue) = crate::gpu::plain(
+            pollster::block_on(adapter.request_device(&Default::default())).unwrap(),
+        );
         let palette = Palette::new(
             &HashMap::from([(1, [255; 3])]),
             &Default::default(),
@@ -119,7 +120,7 @@ impl World {
         }
     }
 
-    fn prepare(&mut self, eye: Vec3, ahead: Vec3) -> wgpu::CommandEncoder {
+    fn prepare(&mut self, eye: Vec3, ahead: Vec3) -> crate::gpu::CommandEncoder {
         let mood = self.mood();
         let (queue, coverage) = (&self.queue, &mut self.coverage);
         self.renderer.prepare(
@@ -146,14 +147,18 @@ impl World {
         });
         self.light.prepare(queue, &mood, &view);
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        let nothing = |_: &mut wgpu::RenderPass<'_>, _: &light::Reach| {};
+        let nothing = |_: &mut crate::gpu::RenderPass<'_>, _: &light::Reach| {};
         let recorder = crate::Recorder::new(&mut encoder);
         self.light
             .cast(recorder, &self.painter.group, nothing, nothing);
         encoder
     }
 
-    fn texture(&self, format: wgpu::TextureFormat, usage: wgpu::TextureUsages) -> wgpu::Texture {
+    fn texture(
+        &self,
+        format: wgpu::TextureFormat,
+        usage: wgpu::TextureUsages,
+    ) -> crate::gpu::Texture {
         self.device.create_texture(&wgpu::TextureDescriptor {
             label: None,
             size: wgpu::Extent3d {
@@ -171,7 +176,11 @@ impl World {
     }
 
     /// Finishes the work and reads the middle of a picture.
-    fn read(&self, mut encoder: wgpu::CommandEncoder, image: &wgpu::Texture) -> Vec<u8> {
+    fn read(
+        &self,
+        mut encoder: crate::gpu::CommandEncoder,
+        image: &crate::gpu::Texture,
+    ) -> Vec<u8> {
         let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
             size: 16,

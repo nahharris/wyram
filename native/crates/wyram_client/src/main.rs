@@ -19,10 +19,13 @@ mod descriptors;
 mod distant;
 mod double_tap;
 mod effects;
+#[cfg(diagnostics)]
+mod events;
 mod film;
 mod fog;
 mod frustum;
 mod glow;
+mod gpu;
 #[cfg(diagnostics)]
 mod gpu_timer;
 mod hotbar;
@@ -51,6 +54,8 @@ mod rope;
 mod settings;
 mod sky;
 #[cfg(diagnostics)]
+mod stacks;
+#[cfg(diagnostics)]
 mod telemetry;
 mod transparency;
 #[cfg(test)]
@@ -70,6 +75,7 @@ use web_time::{Duration, Instant};
 
 use glam::{Mat4, Vec3};
 use serde::Deserialize;
+#[cfg(not(diagnostics))]
 use wgpu::util::DeviceExt;
 use winit::application::ApplicationHandler;
 use winit::event::{DeviceEvent, ElementState, MouseButton, MouseScrollDelta, WindowEvent};
@@ -303,10 +309,10 @@ enum Target {
     Window(wgpu::Surface<'static>),
     /// Tests draw without a window and read the picture back.
     #[cfg(test)]
-    Picture(wgpu::Texture),
+    Picture(crate::gpu::Texture),
 }
 impl Target {
-    fn configure(&self, device: &wgpu::Device, config: &wgpu::SurfaceConfiguration) {
+    fn configure(&self, device: &crate::gpu::Device, config: &wgpu::SurfaceConfiguration) {
         match self {
             Self::Window(surface) => surface.configure(device, config),
             #[cfg(test)]
@@ -315,58 +321,44 @@ impl Target {
     }
 }
 
-/// Where passes of a frame are recorded, and in builds with diagnostics the times to take on the GPU.
 struct Recorder<'a> {
-    encoder: &'a mut wgpu::CommandEncoder,
-    #[cfg(diagnostics)]
-    timestamps: Option<wgpu::RenderPassTimestampWrites<'a>>,
+    encoder: &'a mut crate::gpu::CommandEncoder,
 }
 impl<'a> Recorder<'a> {
-    fn new(encoder: &'a mut wgpu::CommandEncoder) -> Self {
-        Self {
-            encoder,
-            #[cfg(diagnostics)]
-            timestamps: None,
-        }
-    }
-
-    #[cfg(diagnostics)]
-    fn timed(self, timestamps: Option<wgpu::RenderPassTimestampWrites<'a>>) -> Self {
-        Self { timestamps, ..self }
+    fn new(encoder: &'a mut crate::gpu::CommandEncoder) -> Self {
+        Self { encoder }
     }
 }
 
 struct Graphics {
     target: Target,
-    device: wgpu::Device,
-    queue: wgpu::Queue,
+    device: crate::gpu::Device,
+    queue: crate::gpu::Queue,
     config: wgpu::SurfaceConfiguration,
-    pipeline: wgpu::RenderPipeline,
-    blended_pipeline: wgpu::RenderPipeline,
+    pipeline: crate::gpu::RenderPipeline,
+    blended_pipeline: crate::gpu::RenderPipeline,
     blended: transparency::BlendedMeshes,
-    depth: wgpu::TextureView,
-    camera: wgpu::Buffer,
-    camera_group: wgpu::BindGroup,
+    depth: crate::gpu::TextureView,
+    camera: crate::gpu::Buffer,
+    camera_group: crate::gpu::BindGroup,
     painter: paint::Painter,
     mood: sky::Mood,
     light: light::Light,
-    backdrop: wgpu::RenderPipeline,
-    rain: wgpu::RenderPipeline,
+    backdrop: crate::gpu::RenderPipeline,
+    rain: crate::gpu::RenderPipeline,
     fog: fog::Fog,
     film: film::Film,
     distant_shared: distant::Shared,
-    meshes: HashMap<[i32; 3], (wgpu::Buffer, u32)>,
+    meshes: HashMap<[i32; 3], (crate::gpu::Buffer, u32)>,
     #[cfg(diagnostics)]
     culling: bool,
-    #[cfg(diagnostics)]
-    gpu_timer: Option<gpu_timer::GpuTimer>,
     /// Measurements of the last frame.
     #[cfg(diagnostics)]
     sample: FrameSample,
     /// Whether the last frame drew a chunk. The page shows the game from the first such frame.
     #[cfg(target_arch = "wasm32")]
     terrain_drawn: bool,
-    characters: wgpu::Buffer,
+    characters: crate::gpu::Buffer,
     distant: Option<distant::Distant>,
     overlay: overlay::Renderer,
     #[cfg(not(target_arch = "wasm32"))]
@@ -408,6 +400,11 @@ impl Graphics {
             trace: wgpu::Trace::Off,
         }))
         .map_err(|error| error.to_string())?;
+        #[cfg(diagnostics)]
+        let (device, queue) = gpu::watch(
+            (device, queue),
+            std::env::var_os("WYRAM_CLIENT_METRICS").is_some(),
+        );
         let size = window.inner_size();
         let config = surface
             .get_default_config(&adapter, size.width.max(1), size.height.max(1))
@@ -419,7 +416,7 @@ impl Graphics {
 
     fn build(
         target: Target,
-        (device, queue): (wgpu::Device, wgpu::Queue),
+        (device, queue): (crate::gpu::Device, crate::gpu::Queue),
         mut config: wgpu::SurfaceConfiguration,
         #[cfg(not(target_arch = "wasm32"))] modes: Vec<wgpu::PresentMode>,
     ) -> Result<Self, String> {
@@ -447,8 +444,6 @@ impl Graphics {
             }
         }
         let overlay = overlay::Renderer::new(&device, config.format);
-        #[cfg(diagnostics)]
-        let gpu_timer = timing.then(|| gpu_timer::GpuTimer::new(&device, &queue));
         let camera = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("Camera matrix"),
             contents: bytemuck::cast_slice(&Mat4::IDENTITY.to_cols_array()),
@@ -568,8 +563,6 @@ impl Graphics {
             #[cfg(diagnostics)]
             culling,
             #[cfg(diagnostics)]
-            gpu_timer,
-            #[cfg(diagnostics)]
             sample: FrameSample::default(),
             #[cfg(target_arch = "wasm32")]
             terrain_drawn: false,
@@ -582,7 +575,10 @@ impl Graphics {
     }
 
     /// Draws the sky wherever nothing else is.
-    fn backdrop(device: &wgpu::Device, light: &wgpu::BindGroupLayout) -> wgpu::RenderPipeline {
+    fn backdrop(
+        device: &crate::gpu::Device,
+        light: &wgpu::BindGroupLayout,
+    ) -> crate::gpu::RenderPipeline {
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("Sky layout"),
             bind_group_layouts: &[None, None, Some(light)],
@@ -620,10 +616,10 @@ impl Graphics {
 
     /// Drops that fall around the eye, in front of everything that is already drawn.
     fn rain(
-        device: &wgpu::Device,
+        device: &crate::gpu::Device,
         camera: &wgpu::BindGroupLayout,
         light: &wgpu::BindGroupLayout,
-    ) -> wgpu::RenderPipeline {
+    ) -> crate::gpu::RenderPipeline {
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("Rain layout"),
             bind_group_layouts: &[Some(camera), None, Some(light)],
@@ -664,9 +660,9 @@ impl Graphics {
     }
 
     fn create_depth(
-        device: &wgpu::Device,
+        device: &crate::gpu::Device,
         config: &wgpu::SurfaceConfiguration,
-    ) -> wgpu::TextureView {
+    ) -> crate::gpu::TextureView {
         device
             .create_texture(&wgpu::TextureDescriptor {
                 label: Some("Depth"),
@@ -766,9 +762,6 @@ impl Graphics {
         #[cfg(diagnostics)]
         {
             self.sample = FrameSample::default();
-            if let Some(timer) = &mut self.gpu_timer {
-                self.sample.gpu_render_ms = timer.collect(&self.device);
-            }
         }
         if !characters.is_empty() {
             self.queue
@@ -866,8 +859,6 @@ impl Graphics {
                 label: Some("Frame"),
             });
         let recorder = Recorder::new(&mut encoder);
-        #[cfg(diagnostics)]
-        let recorder = recorder.timed(self.gpu_timer.as_ref().and_then(|timer| timer.starts()));
         self.light.cast(
             recorder,
             &self.painter.group,
@@ -979,13 +970,7 @@ impl Graphics {
         }
         self.fog.draw(&mut encoder, &self.light.group);
         let recorder = Recorder::new(&mut encoder);
-        #[cfg(diagnostics)]
-        let recorder = recorder.timed(self.gpu_timer.as_ref().and_then(|timer| timer.ends()));
         self.film.develop(recorder, &view);
-        #[cfg(diagnostics)]
-        if let Some(timer) = &self.gpu_timer {
-            timer.resolve(&mut encoder);
-        }
         self.overlay.draw(
             &self.device,
             &self.queue,
@@ -1002,15 +987,12 @@ impl Graphics {
         #[cfg(diagnostics)]
         let submit_start = Instant::now();
         self.queue.submit(Some(commands));
-        #[cfg(diagnostics)]
-        if let Some(timer) = &mut self.gpu_timer {
-            timer.submitted();
-        }
         if let Some(Some(frame)) = frame {
             self.queue.present(frame);
             #[cfg(diagnostics)]
             {
                 self.sample.presented = true;
+                self.sample.view = Some(frustum);
             }
         }
         #[cfg(diagnostics)]
@@ -1229,6 +1211,8 @@ impl Game {
             }
             ServerPacket::Forget { key } => {
                 self.world.forget(key);
+                #[cfg(diagnostics)]
+                self.meshing.receipts.forget(key);
                 if let Some(graphics) = self.graphics.as_mut() {
                     graphics.forget_mesh(key);
                 }
@@ -1532,9 +1516,20 @@ impl Game {
         let Some(graphics) = &mut self.graphics else {
             return;
         };
-        let drawn = std::mem::take(&mut graphics.sample);
+        let mut drawn = std::mem::take(&mut graphics.sample);
+        if let Some(report) = graphics.device.take_frame() {
+            drawn.frame_id = report.frame_id;
+            drawn.report = Some(report);
+        }
         if drawn.presented {
             self.replica.presented();
+            if let Some(view) = drawn.view.take().filter(|_| events::enabled()) {
+                self.meshing
+                    .receipts
+                    .present(&self.world, drawn.frame_id, &view, |key| {
+                        graphics.meshes.contains_key(key) || graphics.blended.draws(key)
+                    });
+            }
         }
         let unfinished = (self.telemetry.is_on())
             .then(|| {
@@ -1901,6 +1896,10 @@ fn main() {
     if validate_models() {
         return;
     }
+    #[cfg(diagnostics)]
+    let event_writer = events::start();
+    #[cfg(diagnostics)]
+    stacks::start();
     let event_loop = EventLoop::<UserEvent>::with_user_event()
         .build()
         .expect("event loop creation failed");
@@ -1929,6 +1928,10 @@ fn main() {
     event_loop
         .run_app(&mut game)
         .expect("game event loop failed");
+    #[cfg(diagnostics)]
+    if let Some(writer) = event_writer {
+        writer.finish();
+    }
     if let Some(error) = game.outbound_error {
         eprintln!(
             "engine send queue failed ({error:?}); session ended, pending edits may be undelivered"

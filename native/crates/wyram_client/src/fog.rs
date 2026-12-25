@@ -11,15 +11,15 @@ const CORNERS: wgpu::TextureFormat = wgpu::TextureFormat::Rg8Unorm;
 
 /// What the film needs of a pass for a picture of one size.
 pub struct Views {
-    pub fog: wgpu::TextureView,
-    pub clouds: wgpu::TextureView,
-    pub corners: wgpu::TextureView,
-    group: wgpu::BindGroup,
+    pub fog: crate::gpu::TextureView,
+    pub clouds: crate::gpu::TextureView,
+    pub corners: crate::gpu::TextureView,
+    group: crate::gpu::BindGroup,
 }
 
 pub struct Fog {
     layout: wgpu::BindGroupLayout,
-    pipeline: wgpu::RenderPipeline,
+    pipeline: crate::gpu::RenderPipeline,
     pub views: Views,
 }
 
@@ -45,9 +45,9 @@ pub fn texture_entry(
 
 impl Fog {
     pub fn new(
-        device: &wgpu::Device,
+        device: &crate::gpu::Device,
         light: &wgpu::BindGroupLayout,
-        depth: &wgpu::TextureView,
+        depth: &crate::gpu::TextureView,
         size: [u32; 2],
     ) -> Self {
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -90,9 +90,9 @@ impl Fog {
     }
 
     fn views(
-        device: &wgpu::Device,
+        device: &crate::gpu::Device,
         layout: &wgpu::BindGroupLayout,
-        depth: &wgpu::TextureView,
+        depth: &crate::gpu::TextureView,
         [width, height]: [u32; 2],
     ) -> Views {
         let view = |label, format| {
@@ -129,11 +129,16 @@ impl Fog {
         }
     }
 
-    pub fn resize(&mut self, device: &wgpu::Device, depth: &wgpu::TextureView, size: [u32; 2]) {
+    pub fn resize(
+        &mut self,
+        device: &crate::gpu::Device,
+        depth: &crate::gpu::TextureView,
+        size: [u32; 2],
+    ) {
         self.views = Self::views(device, &self.layout, depth, size);
     }
 
-    pub fn draw(&self, encoder: &mut wgpu::CommandEncoder, light: &wgpu::BindGroup) {
+    pub fn draw(&self, encoder: &mut crate::gpu::CommandEncoder, light: &crate::gpu::BindGroup) {
         let target = |view| {
             Some(wgpu::RenderPassColorAttachment {
                 view,

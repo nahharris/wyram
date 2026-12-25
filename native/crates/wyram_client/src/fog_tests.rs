@@ -3,6 +3,7 @@ use crate::world::{RenderDescriptor, VoxelWorld};
 use crate::{film, glow, paint, sky};
 use glam::Vec3;
 use std::collections::HashMap;
+#[cfg(not(diagnostics))]
 use wgpu::util::DeviceExt;
 
 /// Look straight across a lake at a black or white wall a known distance away.
@@ -12,7 +13,8 @@ use wgpu::util::DeviceExt;
 fn the_view_inside_liquids() {
     let instance = wgpu::Instance::default();
     let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
-    let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+    let (device, queue) =
+        crate::gpu::plain(pollster::block_on(adapter.request_device(&Default::default())).unwrap());
     let mut world = VoxelWorld::default();
     let water = RenderDescriptor {
         liquid: 1,

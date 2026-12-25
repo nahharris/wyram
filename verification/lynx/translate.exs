@@ -2,6 +2,7 @@
 # ChunkData while compiling. Other callbacks of the engine reference modules outside of the
 # proven functions.
 [output] = System.argv()
+:prod = Mix.env()
 engine = Path.expand("../../apps/wyram_engine/lib/wyram/engine", __DIR__)
 
 files =

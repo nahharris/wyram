@@ -183,7 +183,7 @@ struct Uniform {
 
 /// Compiles a shader that can use `sky.wgsl`, `clouds.wgsl`, `light.wgsl`, `underground.wgsl`
 /// and `paint.wgsl`. They have bindings in group 2, and the last one in group 1.
-pub fn shader(device: &wgpu::Device, label: &str, source: &str) -> wgpu::ShaderModule {
+pub fn shader(device: &crate::gpu::Device, label: &str, source: &str) -> crate::gpu::ShaderModule {
     crate::paint::shader(device, label, &[SOURCE, source].concat())
 }
 
@@ -209,7 +209,10 @@ fn uniform_entry(visibility: wgpu::ShaderStages) -> wgpu::BindGroupLayoutEntry {
 }
 
 /// A picture that says which squares of each layer hold clouds.
-fn cloud_squares(device: &wgpu::Device, queue: &wgpu::Queue) -> wgpu::TextureView {
+fn cloud_squares(
+    device: &crate::gpu::Device,
+    queue: &crate::gpu::Queue,
+) -> crate::gpu::TextureView {
     let side = clouds::SIDE as u32;
     let size = wgpu::Extent3d {
         width: side,
@@ -240,27 +243,27 @@ fn cloud_squares(device: &wgpu::Device, queue: &wgpu::Queue) -> wgpu::TextureVie
 }
 
 struct Map {
-    view: wgpu::TextureView,
-    matrix: wgpu::Buffer,
-    group: wgpu::BindGroup,
+    view: crate::gpu::TextureView,
+    matrix: crate::gpu::Buffer,
+    group: crate::gpu::BindGroup,
 }
 
 pub struct Light {
     pub layout: wgpu::BindGroupLayout,
-    pub group: wgpu::BindGroup,
-    uniform: wgpu::Buffer,
+    pub group: crate::gpu::BindGroup,
+    uniform: crate::gpu::Buffer,
     maps: Vec<Map>,
     plan: Plan,
     due: [bool; MAPS],
     /// Light from blocks that glow, and where it comes from.
-    glow: [wgpu::Texture; 2],
+    glow: [crate::gpu::Texture; 2],
     glows: bool,
     /// For things made of `Vertex` alone and for distant terrain.
-    sun: [wgpu::RenderPipeline; 2],
-    overhead: [wgpu::RenderPipeline; 2],
-    water: [wgpu::RenderPipeline; 2],
+    sun: [crate::gpu::RenderPipeline; 2],
+    overhead: [crate::gpu::RenderPipeline; 2],
+    water: [crate::gpu::RenderPipeline; 2],
     /// Color and height of the topmost water.
-    water_views: [wgpu::TextureView; 2],
+    water_views: [crate::gpu::TextureView; 2],
     eye_liquid: Option<glow::Liquid>,
     /// How far chunks, heights of the ground and all land reach, in blocks.
     depths: [f32; 3],
@@ -271,8 +274,8 @@ pub struct Light {
 impl Light {
     /// Distant terrain needs its own group 0 to know where it gives way.
     pub fn new(
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
+        device: &crate::gpu::Device,
+        queue: &crate::gpu::Queue,
         shared: &crate::distant::Shared,
         paint: &wgpu::BindGroupLayout,
     ) -> Self {
@@ -651,7 +654,7 @@ impl Light {
     }
 
     /// Replaces the light of glowing blocks in one chunk.
-    pub fn set_brick(&self, queue: &wgpu::Queue, key: [i32; 3], brick: &Brick) {
+    pub fn set_brick(&self, queue: &crate::gpu::Queue, key: [i32; 3], brick: &Brick) {
         let side = CHUNK_SIDE as u32;
         let [x, y, z] = glow::slot(key).map(|v| v * side);
         let parts = [
@@ -680,7 +683,7 @@ impl Light {
         }
     }
 
-    pub fn prepare(&mut self, queue: &wgpu::Queue, mood: &Mood, view: &View) {
+    pub fn prepare(&mut self, queue: &crate::gpu::Queue, mood: &Mood, view: &View) {
         let View { eye, ahead, .. } = *view;
         let [right, up] = view.sides();
         self.due = self.plan.step(maps(eye, ahead, mood.toward));
@@ -757,14 +760,10 @@ impl Light {
     /// map of its own.
     pub fn cast(
         &self,
-        #[cfg_attr(
-            not(diagnostics),
-            expect(unused_mut, reason = "only a measured pass changes it")
-        )]
-        mut recorder: Recorder<'_>,
-        paint: &wgpu::BindGroup,
-        mut near: impl FnMut(&mut wgpu::RenderPass<'_>, &Reach),
-        mut far: impl FnMut(&mut wgpu::RenderPass<'_>, &Reach),
+        recorder: Recorder<'_>,
+        paint: &crate::gpu::BindGroup,
+        mut near: impl FnMut(&mut crate::gpu::RenderPass<'_>, &Reach),
+        mut far: impl FnMut(&mut crate::gpu::RenderPass<'_>, &Reach),
     ) {
         for (i, map) in self.maps.iter().enumerate().filter(|(i, _)| self.due[*i]) {
             let mut pass = recorder
@@ -780,9 +779,6 @@ impl Light {
                         }),
                         stencil_ops: None,
                     }),
-                    #[cfg(diagnostics)]
-                    timestamp_writes: recorder.timestamps.take(),
-                    #[cfg(not(diagnostics))]
                     timestamp_writes: None,
                     occlusion_query_set: None,
                     multiview_mask: None,

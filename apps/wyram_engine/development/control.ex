@@ -2,7 +2,17 @@ defmodule Wyram.Engine.Control do
   @moduledoc "Opt-in loopback JSON command socket for local automation."
   use GenServer
 
-  alias Wyram.Engine.{ChunkData, ClientPort, PluginManager, Sky, Trace, World}
+  alias Wyram.Engine.{
+    Characters,
+    ChunkData,
+    ClientPort,
+    Evidence,
+    PluginManager,
+    Profile,
+    Sky,
+    Trace,
+    World
+  }
 
   @max_radius 3
   @build Mix.env()
@@ -86,7 +96,7 @@ defmodule Wyram.Engine.Control do
 
   # Actor names describe trusted local callers, not credentials. Keep only
   # selected fields so neither tokens nor arbitrary input enter the history.
-  defp execute(%{"op" => op} = request) when op in ~w(teleport set_sky set_block) do
+  defp execute(%{"op" => op} = request) when op in ~w(teleport set_sky set_block player_edit) do
     actor = Map.get(request, "actor", "local")
 
     {label, result} =
@@ -104,9 +114,18 @@ defmodule Wyram.Engine.Control do
 
   defp dispatch(%{"op" => "capture", "focus" => focus}), do: Trace.capture(focus)
 
+  defp dispatch(%{"op" => "sweep"} = request), do: Wyram.Engine.CollisionProbe.run(request)
+  defp dispatch(%{"op" => "profile"} = request), do: Profile.run(request)
+  defp dispatch(%{"op" => "stacks"} = request), do: Wyram.Engine.Stacks.run(request)
+  defp dispatch(%{"op" => "edit", "event" => id}), do: Evidence.edit(id)
+  defp dispatch(%{"op" => "frame"} = request), do: Evidence.frame(request)
+  defp dispatch(%{"op" => "packets"} = request), do: Evidence.packets(request)
+
   defp dispatch(%{"op" => "session"}) do
     connected = ClientPort.snapshot().connected
-    operations = ~w(session status inspect set_block set_sky trace capture)
+
+    operations =
+      ~w(session status inspect set_block player_edit set_sky trace capture profile edit frame packets sweep stacks)
 
     %{
       ok: true,
@@ -146,11 +165,17 @@ defmodule Wyram.Engine.Control do
     end
   end
 
-  defp dispatch(%{"op" => "set_block", "x" => x, "y" => y, "z" => z, "block" => block}) do
+  defp dispatch(%{"op" => op, "x" => x, "y" => y, "z" => z, "block" => block})
+       when op in ~w(set_block player_edit) do
     id = if is_binary(block), do: PluginManager.blocks()[block], else: block
 
     if valid_position?([x, y, z]) and is_integer(id) and id in 0..65_535 do
-      case World.set_block(x, y, z, id) do
+      result =
+        if op == "player_edit",
+          do: GenServer.call(Characters, {:player_edit, {x, y, z}, id}),
+          else: World.set_block(x, y, z, id)
+
+      case result do
         {:ok, revision} -> %{ok: true, revision: revision}
         {:error, reason} -> error(Atom.to_string(reason))
       end

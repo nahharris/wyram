@@ -1,7 +1,9 @@
 defmodule Wyram.Engine.Characters do
   @moduledoc "A shared fixed-step owner of dense character state and coalesced presentation snapshots."
   use GenServer
-  alias Wyram.Character.{Input, State, Step}
+  alias Wyram.Character.{Input, State}
+  alias Wyram.Character.Step, warn: false
+  alias Wyram.Engine.Evidence, warn: false
   alias Wyram.Engine.Trace, warn: false
 
   alias Wyram.Engine.{ClientPort, Collision, Native, PlayerEdit, PluginManager, TickClock, World}
@@ -9,6 +11,24 @@ defmodule Wyram.Engine.Characters do
 
   defmacrop observe(event) do
     if Mix.env() != :prod, do: event
+  end
+
+  defmacrop step(entries, collision, input) do
+    if Mix.env() == :prod do
+      quote do: Step.advance(unquote(entries), unquote(collision))
+    else
+      quote do: Trace.step(unquote(entries), unquote(collision), unquote(input))
+    end
+  end
+
+  defmacrop observe_edit(call, position, id) do
+    if Mix.env() == :prod do
+      call
+    else
+      quote do
+        Evidence.player_edit(unquote(call), unquote(position), unquote(id))
+      end
+    end
   end
 
   def start_link(options) do
@@ -111,8 +131,15 @@ defmodule Wyram.Engine.Characters do
   end
 
   def handle_cast({:edit, position, id}, state) do
-    state.edit.(position, id, snapshots(state.bodies))
+    observe_edit(state.edit.(position, id, snapshots(state.bodies)), position, id)
     {:noreply, state}
+  end
+
+  if Mix.env() != :prod do
+    def handle_cast({:profile_ping, from}, state) do
+      send(from, {:ping, System.monotonic_time(:microsecond)})
+      {:noreply, state}
+    end
   end
 
   @impl true
@@ -121,6 +148,10 @@ defmodule Wyram.Engine.Characters do
 
   if Mix.env() != :prod do
     alias Wyram.Character.Contact
+
+    def handle_call({:player_edit, position, id}, _from, state) do
+      {:reply, state.edit.(position, id, snapshots(state.bodies)), state}
+    end
 
     def handle_call({:teleport, x, y, z, yaw, pitch}, _from, state) do
       body = state.bodies["player"]
@@ -200,7 +231,7 @@ defmodule Wyram.Engine.Characters do
       end)
 
     bodies =
-      case Step.advance(entries, state.collision) do
+      case step(entries, state.collision, input) do
         {:ok, bodies} ->
           bodies
 

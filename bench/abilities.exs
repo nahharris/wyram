@@ -89,7 +89,7 @@ defmodule Wyram.Bench.Abilities do
     Map.put(Metrics.summary(times), :native_calls_per_step, Process.get(:calls) / samples)
   end
 
-  defp step(creatures, number, terrain, input) do
+  def step(creatures, number, terrain, input) do
     run = %{Input.idle() | forward: 1.0, running: true, yaw: rem(number, 63) * 0.1}
     input = Map.merge(run, input)
     entries = Enum.map(creatures, fn {id, creature} -> {id, creature, input} end)
@@ -129,24 +129,31 @@ cases = [
    able.(passive.(14, List.duplicate(8, 14)) ++ [%Jump{}, %Walk{}]), div(samples, 8)}
 ]
 
-IO.puts("256 grounded, running creatures; milliseconds per step")
+if output = System.get_env("WYRAM_DENSE_OUTPUT") do
+  Code.require_file("dense.exs", __DIR__)
+  Wyram.Bench.Dense.run(cases, output)
+else
+  IO.puts("256 grounded, running creatures; milliseconds per step")
 
-results =
-  for entry <- cases do
-    [name | arguments] = Tuple.to_list(entry)
-    result = Task.async(fn -> apply(Abilities, :measure, arguments) end) |> Task.await(:infinity)
+  results =
+    for entry <- cases do
+      [name | arguments] = Tuple.to_list(entry)
 
-    IO.puts(
-      String.pad_trailing(name, 42) <>
-        "median #{:erlang.float_to_binary(result.p50_ms, decimals: 2)}  " <>
-        "p95 #{:erlang.float_to_binary(result.p95_ms, decimals: 2)}  " <>
-        "native calls #{round(result.native_calls_per_step)}"
-    )
+      result =
+        Task.async(fn -> apply(Abilities, :measure, arguments) end) |> Task.await(:infinity)
 
-    {name, result}
+      IO.puts(
+        String.pad_trailing(name, 42) <>
+          "median #{:erlang.float_to_binary(result.p50_ms, decimals: 2)}  " <>
+          "p95 #{:erlang.float_to_binary(result.p95_ms, decimals: 2)}  " <>
+          "native calls #{round(result.native_calls_per_step)}"
+      )
+
+      {name, result}
+    end
+
+  if output = System.get_env("WYRAM_BENCH_OUTPUT") do
+    File.mkdir_p!(Path.dirname(output))
+    File.write!(output, Jason.encode!(Map.new(results)))
   end
-
-if output = System.get_env("WYRAM_BENCH_OUTPUT") do
-  File.mkdir_p!(Path.dirname(output))
-  File.write!(output, Jason.encode!(Map.new(results)))
 end

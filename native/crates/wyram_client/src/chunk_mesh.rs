@@ -176,6 +176,8 @@ fn layers<const PARTIAL: bool>(
         let u = (axis + 1) % 3;
         let v = (axis + 2) % 3;
         for layer in 0..CHUNK_SIDE {
+            #[cfg(diagnostics)]
+            crate::stacks::sample();
             let mut mask = [Cell::default(); CHUNK_SIDE * CHUNK_SIDE];
             let next = layer as i32 + offset[axis];
             let inside = (0..CHUNK_SIDE as i32).contains(&next);

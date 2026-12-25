@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use base64::Engine;
 use serde::Deserialize;
+#[cfg(not(diagnostics))]
 use wgpu::util::DeviceExt;
 
 use crate::icon::Icon;
@@ -252,7 +253,7 @@ fn mips(pixels: &Pixels) -> Vec<u8> {
 }
 
 /// Compiles a shader that can use `paint.wgsl`, whose bindings are in group 1.
-pub fn shader(device: &wgpu::Device, label: &str, source: &str) -> wgpu::ShaderModule {
+pub fn shader(device: &crate::gpu::Device, label: &str, source: &str) -> crate::gpu::ShaderModule {
     device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some(label),
         source: wgpu::ShaderSource::Wgsl([include_str!("paint.wgsl"), source].concat().into()),
@@ -262,11 +263,11 @@ pub fn shader(device: &wgpu::Device, label: &str, source: &str) -> wgpu::ShaderM
 /// The palette on the graphics card.
 pub struct Painter {
     pub layout: wgpu::BindGroupLayout,
-    pub group: wgpu::BindGroup,
+    pub group: crate::gpu::BindGroup,
 }
 
 impl Painter {
-    pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, palette: &Palette) -> Self {
+    pub fn new(device: &crate::gpu::Device, queue: &crate::gpu::Queue, palette: &Palette) -> Self {
         let table = |binding| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -304,16 +305,21 @@ impl Painter {
         Self { layout, group }
     }
 
-    pub fn set(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, palette: &Palette) {
+    pub fn set(
+        &mut self,
+        device: &crate::gpu::Device,
+        queue: &crate::gpu::Queue,
+        palette: &Palette,
+    ) {
         self.group = Self::bind(device, queue, &self.layout, palette);
     }
 
     fn bind(
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
+        device: &crate::gpu::Device,
+        queue: &crate::gpu::Queue,
         layout: &wgpu::BindGroupLayout,
         palette: &Palette,
-    ) -> wgpu::BindGroup {
+    ) -> crate::gpu::BindGroup {
         // Bindings may not be empty, even before the engine has sent any blocks.
         let table = |label, bytes: &[u8]| {
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
