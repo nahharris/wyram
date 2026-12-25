@@ -1,10 +1,40 @@
 # Integration tests
 
-Run `mise run setup` once, then `mise run test`. The Windows CI workflow runs the same test task.
+Run `mise run setup` once, then `mise run check` and `mise run test`. The local
+test command runs the full suite in one checkout.
+
+The `windows` result requires three successful jobs for the same revision.
+Skipping a required step can leave a job green, so each job reports its
+revision only after every required step succeeds. Each checkout has its own
+build directories, plugin staging and saves.
+
+- The engine job runs setup and the full analysis, including Clippy. It keeps
+  the plugin archives, playground, smoke tests, ExUnit, benchmark and model
+  import together so the debug client reads models from the tested plugin.
+- The native job compiles the development engine and runs the Rust workspace
+  tests. The launcher checks build both clients before the real sessions
+  start. One [cold `perf` build took 210 seconds](https://github.com/nahharris/wyram/actions/runs/51783622514/job/160088561379),
+  leaving only 30 seconds for startup if run inside the 240-second wait.
+  The `perf` session edits a copy of the `dev` save and checks that the original
+  is unchanged. The optimized client tests reuse the `perf` build.
+- The package job compiles its own development engine before the production
+  release. That supplies a real Control module from the same revision for
+  the isolation check.
 
 The [development session checks](development-verification.md) exercise fresh games,
 save copies, the CLI and MCP, jump receipts and history loss. The Windows package
-audit runs in `mise run package`. The graphics adapter test is opt-in.
+audit runs in `mise run package`. Before upload, Windows CI requires the audit
+to reject a copy containing that Control module and pass again on the clean
+package. It downloads the artifact by ID, compares every file name and SHA-256
+with the staged copy and repeats the audit and smoke tests in fresh game data.
+
+Both runs start the packaged engine with the production plugin, visit the
+realms, edit and save the world, and compare the loaded models and poses with
+the fixture used by the Rust tests. The release excludes the development
+model validation command. The smoke test launches the shipped client, reads
+its view and protocol packets, closes its input and checks for a clean exit
+without a metrics capture. These packets precede graphics initialization.
+The test that requires rendered frames and a graphics adapter is opt-in.
 
 The engine tests install two compiled packages from `test/fixtures/plugins` into a fresh data directory for each run. `test_terrain` supplies three deliberately non-game block names and the layered terrain palette; `test_addon` depends on it and adds a block. These packages are test fixtures and are never included in the game release. A third one, `test_creature`, is a small game whose creatures have abilities of their own. `plugin_ability_test.exs` installs it from `dist/` in a temporary folder, and `scripts/test-plugin-ability.ps1` plays it in the running engine. A fourth one, `test_playground`, has a block that refuses grappling hooks, for the [playground](playground.md).
 

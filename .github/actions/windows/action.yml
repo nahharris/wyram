@@ -1,0 +1,77 @@
+name: Prepare Windows
+description: Install the pinned toolchain and restore dependencies for a Windows job.
+inputs:
+  suite:
+    description: Windows workload (engine, native or package).
+    required: true
+  cargo-scope:
+    description: Profiles and feature set built by this job. Leave empty to skip Cargo caching.
+    default: ''
+outputs:
+  prepared:
+    description: Suite whose required tools and early checks ran successfully.
+    value: >-
+      ${{ steps.tools.outcome == 'success' && steps.hex.outcome == 'success' &&
+          (inputs.suite == 'package' || inputs.suite == 'native' ||
+           (inputs.suite == 'engine' && steps.elixir.outcome == 'success' &&
+            steps.components.outcome == 'success' && steps.rust.outcome == 'success'))
+          && inputs.suite || '' }}
+runs:
+  using: composite
+  steps:
+    - id: tools
+      uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      with:
+        version: '2026.9.17'
+        install: true
+        cache: true
+
+    # Report format errors before restoring build caches or compiling anything.
+    - name: Install Rust quality components
+      id: components
+      if: inputs.suite == 'engine'
+      shell: pwsh
+      run: mise exec -- rustup component add rustfmt clippy
+    - name: Check Rust formatting
+      id: rust
+      if: inputs.suite == 'engine'
+      shell: pwsh
+      run: mise exec -- cargo fmt --manifest-path native/Cargo.toml --all --check
+    # Every suite compiles the development engine in its own checkout.
+    - name: Install Hex
+      id: hex
+      shell: pwsh
+      run: mise exec -- mix local.hex --force
+    - name: Check Elixir formatting
+      id: elixir
+      if: inputs.suite == 'engine'
+      shell: pwsh
+      run: mise exec -- mix format --check-formatted
+
+    # The project PLT includes the core tables. Omit .plt.hash so Dialyxir
+    # checks the modules against the current build before running analysis.
+    - name: Cache Dialyzer dependency table
+      if: inputs.suite == 'engine'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: _build/dev/dialyxir_*.plt
+        key: plt-windows-2022-${{ runner.arch }}-dev-${{ hashFiles('mise.lock', 'mise.toml', 'mix.lock', 'mix.exs', 'apps/*/mix.exs', 'config/**') }}
+
+    - name: Cache Hex package archives
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.hex/packages/hexpm
+        key: hex-windows-2022-${{ runner.arch }}-${{ hashFiles('mise.lock', 'mix.lock') }}
+
+    # Keep only third-party dependencies in Cargo's own profile directories.
+    # Include the virtual workspace's profiles and lock in the restore prefix
+    # too, so a configuration change cannot fall back to the old archive.
+    - name: Cache Cargo registry and compiled dependencies
+      if: inputs.cargo-scope != ''
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        workspaces: native
+        shared-key: windows-2022-${{ inputs.cargo-scope }}-${{ hashFiles('mise.lock', 'mise.toml', 'native/Cargo.lock', 'native/**/Cargo.toml', '.cargo/config*', 'native/**/.cargo/config*') }}
+        cache-bin: false
+        cache-workspace-crates: false
+        cmd-format: 'mise exec -- {0}'

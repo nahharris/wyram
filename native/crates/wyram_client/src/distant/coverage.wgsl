@@ -12,8 +12,8 @@ fn gives_way(world: vec3<f32>, paint: u32, ring: u32) -> bool {
   // A face between two places belongs to the block behind it. Its direction is in the
   // paint as in paint.wgsl.
   let face = (paint >> 16u) & 7u;
-  var inside = world;
-  inside[face / 2u] += f32(face % 2u) - 0.5;
+  let axis = vec3<u32>(0u, 1u, 2u) == vec3<u32>(face / 2u);
+  let inside = select(world, world + (f32(face % 2u) - 0.5), axis);
   let place = vec3<i32>(floor(inside / 16.0));
   let column = place.xz & vec2<i32>(511);
   if textureLoad(owners, column, 0).r != ring { return true; }

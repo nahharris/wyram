@@ -34,55 +34,261 @@ jobs:
         env:
           PROOF_REPORTS: ${{ runner.temp }}/reports
 
-  windows:
+  # A skipped step can leave a job green. Only report a revision when all
+  # required phases ran, including the checks inside the preparation action.
+  engine:
+    name: Windows engine and integration
     runs-on: windows-2022
     timeout-minutes: 55
     env:
       WYRAM_DATA_DIR: ${{ github.workspace }}\.ci-data
       WYRAM_CLIENT: C:\missing\wyram_client.exe
+    outputs:
+      checked: >-
+        ${{ steps.checkout.outcome == 'success' && steps.prepare.outcome == 'success' &&
+            steps.prepare.outputs.prepared == 'engine' && steps.setup.outcome == 'success' &&
+            steps.analysis.outcome == 'success' && steps.tests.outcome == 'success' &&
+            steps.checkout.outputs.commit || '' }}
     steps:
-      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - id: checkout
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+      - name: Check formatting and prepare dependencies
+        id: prepare
+        uses: ./.github/actions/windows
         with:
-          version: '2026.9.17'
-          install: true
-          cache: true
-      - name: Install Rust quality components
-        run: rustup component add --toolchain 1.98.1 rustfmt clippy
+          suite: engine
+          cargo-scope: dev-test-release-default
+      - name: Setup engine, debug client and plugin
+        id: setup
+        run: mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup.ps1 -HexInstalled
         shell: pwsh
-      - name: Setup
-        run: mise run setup
-        shell: pwsh
-      - name: Format and analysis
+      - name: Compile with warnings as errors, Credo, Dialyzer and Clippy
+        id: analysis
         run: mise run check
         shell: pwsh
-      - name: Tests
-        run: mise run test
+      - name: Plugins, playground, ExUnit, benchmark and model import
+        id: tests
+        run: mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1 -Suite engine
+        shell: pwsh
+
+  native:
+    name: Windows native, launchers and agent sessions
+    runs-on: windows-2022
+    timeout-minutes: 55
+    env:
+      WYRAM_DATA_DIR: ${{ github.workspace }}\.ci-data
+      WYRAM_CLIENT: C:\missing\wyram_client.exe
+    outputs:
+      checked: >-
+        ${{ steps.checkout.outcome == 'success' && steps.prepare.outcome == 'success' &&
+            steps.prepare.outputs.prepared == 'native' && steps.engine.outcome == 'success' &&
+            steps.workspace.outcome == 'success' && steps.launcher.outcome == 'success' &&
+            steps.optimized.outcome == 'success' && steps.checkout.outputs.commit || '' }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+      - name: Prepare native and launcher dependencies
+        id: prepare
+        uses: ./.github/actions/windows
+        with:
+          suite: native
+          cargo-scope: dev-test-perf-release-nif-default
+      - name: Compile the development engine for the launchers
+        id: engine
+        env:
+          MIX_ENV: dev
+        run: mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup.ps1 -HexInstalled -EngineOnly
+        shell: pwsh
+      - name: Rust workspace tests
+        id: workspace
+        run: mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1 -Suite native
+        shell: pwsh
+      - name: Build dev and perf clients through the launchers and test agent sessions
+        id: launcher
+        run: mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1 -Suite launchers
         shell: pwsh
       - name: Optimized client tests
+        id: optimized
         run: mise exec -- cargo test --manifest-path native/Cargo.toml -p wyram_client --profile perf --locked
         shell: pwsh
-      - name: Package
-        run: mise run package
+
+  package:
+    name: Windows release package
+    runs-on: windows-2022
+    timeout-minutes: 55
+    permissions:
+      contents: read
+      actions: read
+    env:
+      WYRAM_DATA_DIR: ${{ github.workspace }}\.ci-data
+      WYRAM_CLIENT: C:\missing\wyram_client.exe
+    outputs:
+      checked: >-
+        ${{ steps.checkout.outcome == 'success' && steps.prepare.outcome == 'success' &&
+            steps.prepare.outputs.prepared == 'package' && steps.fixture.outcome == 'success' &&
+            steps.package.outcome == 'success' && steps.isolation.outcome == 'success' &&
+            steps.clean.outcome == 'success' && steps.upload.outcome == 'success' &&
+            steps.download.outcome == 'success' &&
+            steps.roundtrip.outcome == 'success' && steps.roundtrip.outputs.sha == steps.checkout.outputs.commit &&
+            steps.roundtrip.outputs.sha || '' }}
+      artifact_id: ${{ steps.roundtrip.outputs.artifact_id }}
+      digest: ${{ steps.roundtrip.outputs.digest }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          persist-credentials: false
+      - name: Prepare release dependencies
+        id: prepare
+        uses: ./.github/actions/windows
+        with:
+          suite: package
+          cargo-scope: release-default
+      - name: Compile the development Control module before building the release
+        id: fixture
         shell: pwsh
-      - name: Confirm the package audit rejects a stale development module
+        env:
+          MIX_ENV: dev
+        run: |
+          mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup.ps1 -HexInstalled -EngineOnly
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item -LiteralPath _build/dev/lib/wyram_engine/ebin/Elixir.Wyram.Engine.Control.beam -Destination $env:RUNNER_TEMP
+      - name: Package
+        id: package
+        if: steps.fixture.outcome == 'success'
         shell: pwsh
         run: |
-          $env:PSNativeCommandUseErrorActionPreference = $false
+          $sha = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $sha -cne $env:GITHUB_SHA) { throw "Unexpected package revision $sha" }
+          mise run package
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/package-manifest.ps1 dist/windows | Set-Content "$env:RUNNER_TEMP/verified-package.txt"
+      - name: Confirm the package audit rejects a stale development module
+        id: isolation
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
           $copy = Join-Path $env:RUNNER_TEMP "stale-$([guid]::NewGuid())"
           Copy-Item -LiteralPath dist/windows -Destination $copy -Recurse
           $engine = Get-Item "$copy/engine/lib/wyram_engine-*/ebin"
-          Copy-Item -LiteralPath _build/dev/lib/wyram_engine/ebin/Elixir.Wyram.Engine.Control.beam -Destination $engine.FullName
-          $failure = mise exec -- elixir scripts/audit-package.exs $copy 2>&1 | Out-String
-          if ($LASTEXITCODE -eq 0 -or $failure -notmatch 'development artifact .*Wyram.Engine.Control') {
+          Copy-Item -LiteralPath "$env:RUNNER_TEMP/Elixir.Wyram.Engine.Control.beam" -Destination $engine.FullName
+          $failure = mise exec -- elixir scripts/audit-package.exs $copy 2>&1 | Out-String -Width 4096
+          if ($LASTEXITCODE -eq 0 -or $failure -notmatch 'development artifact in .*Elixir\.Wyram\.Engine\.Control\.beam: Wyram\.Engine\.Control') {
             throw "Stale Control module did not trip the audit. $failure"
           }
           Write-Host $failure
+          # The audit's nonzero exit was required for the contaminated copy.
+          exit 0
+      - name: Recheck the clean Windows package
+        id: clean
+        shell: pwsh
+        run: |
           mise exec -- elixir scripts/audit-package.exs dist/windows
           if ($LASTEXITCODE) { throw "Clean package failed the audit" }
       - name: Upload Windows package
+        id: upload
+        if: >-
+          steps.fixture.outcome == 'success' && steps.package.outcome == 'success' &&
+          steps.isolation.outcome == 'success' && steps.clean.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: wyram-windows
           path: dist/windows/
           if-no-files-found: error
+          overwrite: true
+      - name: Download Windows package
+        id: download
+        if: steps.upload.outputs.artifact-id != '' && steps.upload.outputs.artifact-digest != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          # Use REST by ID. On reruns the internal lookup can miss a replacement it just listed.
+          github-token: ${{ github.token }}
+          artifact-ids: ${{ steps.upload.outputs.artifact-id }}
+          path: ${{ runner.temp }}/wyram-windows-${{ steps.upload.outputs.artifact-id }}
+          digest-mismatch: error
+      - name: Verify downloaded Windows package
+        id: roundtrip
+        shell: pwsh
+        env:
+          PACKAGE: ${{ steps.download.outputs.download-path }}
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ steps.upload.outputs.artifact-digest }}
+        run: |
+          if ('${{ steps.download.outcome }}' -ne 'success' -or !$env:PACKAGE) { throw 'Missing Windows package upload or download' }
+          $expected = Get-Content "$env:RUNNER_TEMP/verified-package.txt"
+          $actual = ./scripts/package-manifest.ps1 $env:PACKAGE
+          $diff = Compare-Object $expected $actual -CaseSensitive
+          if ($diff) {
+            $diff | Format-Table -Wrap
+            throw 'Downloaded files differ from the tested Windows package'
+          }
+          mise exec -- elixir scripts/audit-package.exs $env:PACKAGE
+          if ($LASTEXITCODE -ne 0) { throw 'Downloaded package failed the isolation audit' }
+          ./scripts/test-package.ps1 -Package $env:PACKAGE
+          "Verified wyram-windows $env:ARTIFACT_ID ($env:ARTIFACT_DIGEST) for $env:GITHUB_SHA, run $env:GITHUB_RUN_ID attempt $env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_STEP_SUMMARY
+          "sha=$env:GITHUB_SHA" >> $env:GITHUB_OUTPUT
+          "artifact_id=$env:ARTIFACT_ID" >> $env:GITHUB_OUTPUT
+          "digest=sha256:$env:ARTIFACT_DIGEST" >> $env:GITHUB_OUTPUT
+
+  windows:
+    needs: [engine, native, package]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      actions: read
+    steps:
+      - name: Require every Windows check for this revision
+        shell: python
+        env:
+          JOBS: ${{ toJSON(needs) }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          import json, os, re, subprocess, sys
+
+          jobs = json.loads(os.environ["JOBS"])
+          sha = os.environ["GITHUB_SHA"]
+          if jobs.keys() != {"engine", "native", "package"}:
+              sys.exit(f"Unexpected Windows jobs for {sha} - {sorted(jobs)}")
+          for name, job in jobs.items():
+              result = job.get("result")
+              checked = (job.get("outputs") or {}).get("checked")
+              if result != "success" or checked != sha:
+                  sys.exit(f"{name} did not verify {sha} (result {result}, checked {checked!r})")
+
+          # A retry can carry over package success after the tested upload disappeared.
+          package = jobs["package"]["outputs"]
+          artifact_id = package.get("artifact_id", "")
+          digest = package.get("digest", "")
+          if not re.fullmatch(r"[1-9][0-9]*", artifact_id) or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+              sys.exit(f"Missing tested Windows artifact ID or digest for {sha}")
+          path = f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/artifacts/{artifact_id}"
+          artifact = json.loads(subprocess.check_output(["gh", "api", path], timeout=30))
+          if (artifact["id"] != int(artifact_id) or artifact["name"] != "wyram-windows"
+                  or artifact["workflow_run"]["id"] != int(os.environ["GITHUB_RUN_ID"])
+                  or artifact["expired"] is not False or artifact["digest"] != digest):
+              sys.exit(f"Invalid or expired wyram-windows artifact {artifact_id} for {sha}")
+          print(f"Confirmed wyram-windows artifact {artifact_id} ({digest}) for {sha}")
+
+  measurement:
+    needs: [windows, verification]
+    if: ${{ !cancelled() }}
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/ci-report.py
+            scripts/kani_timings.py
+          sparse-checkout-cone-mode: false
+      - name: Summarize completed checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 scripts/ci-report.py --windows-logs "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"

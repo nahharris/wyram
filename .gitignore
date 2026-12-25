@@ -9,6 +9,7 @@ apps/wyram_engine/priv/native/
 target/
 dist/
 bench/results/
+scripts/__pycache__/
 *.log
 *.crash
 erl_crash.dump
