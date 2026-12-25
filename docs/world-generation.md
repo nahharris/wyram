@@ -453,6 +453,33 @@ desert uses `structures: {Wyram.Remains, :desert}`, which joins both builders.
 A biome holds up to six structures.
 `Wyram.Engine.Native.structure_anchors/3` finds anchors in an area for content tests.
 
+### Woodland giants
+
+The woodland also has two younger generations. Each has its own grid.
+
+| Tree | Salt | Typical distance | Wear |
+| --- | ---: | ---: | ---: |
+| Second generation, hollow | 511 | 1,450 | 0.12 |
+| Third generation, living | 512 | 640 | 0 |
+
+The hollow trees carry small trees on their broken limbs. One of five forms
+has a living branch of its own. Both roots and branches grip
+`wyram:dead_wood` through the `wyram:log` tag.
+
+To grow your own, return a list of `Wyram.WorldGen.Structure` values from a
+builder and set `structures: {MyGame.Giants, :woodland}` in your biome.
+See [the two builders](../plugins/wyram/lib/giant_trees.ex). Join tapered
+`Wyram.WorldGen.Part` pieces at common endpoints, set `follow_ground: true`
+and sink the feet below the slope. Use solid logs for the heavy limbs and
+connecting blocks at their tips. Put parts without a block last to cut a
+shaft and doors through all the wood. A shaft of radius 12 or more at the
+smallest scale includes a sample even on the widest distant cells.
+
+Woodland features give way to solid parts. An opening leaves the ground and
+any ordinary trees inside it alone. Where remains overlap, the earlier
+population keeps its blocks. The woodland lists bones and stone trunks
+before the hollow trees, then the living trees.
+
 ## Bounds, streaming and spawning
 
 Generation produces air outside the configured range, and ordinary block edits outside it are rejected. Native chunk keys and field samples are bounded to the game's supported horizontal coordinate limit of roughly one million blocks. Generation validates dimensions before allocating packed chunks. The native batch cap is 32 chunks. Client streaming requests batches of 16 chunks and prioritizes proximity to the observer. The default view loads up to 5,575 chunks. Including chunks kept along the way, the client holds up to 9,171 chunks, or under 72 MiB of packed voxel data (much less with [plain chunks](#plain-chunks)) before metadata, meshing and transport. See [distant terrain](distant-terrain.md).

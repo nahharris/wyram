@@ -39,10 +39,10 @@ defmodule Wyram.Blocks.DeadTrees do
                  texture: %Texture{
                    upright: true,
                    palette: %{
-                     s: {62, 41, 34},
-                     b: {91, 60, 45},
+                     s: {76, 52, 41},
+                     b: {101, 71, 54},
                      p: {126, 87, 61},
-                     r: {152, 111, 78},
+                     r: {147, 107, 76},
                      t: {180, 143, 101}
                    },
                    side: [
