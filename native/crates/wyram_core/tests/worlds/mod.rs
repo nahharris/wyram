@@ -58,19 +58,29 @@ pub const ROOT: u16 = 71;
 pub const BRANCH: u16 = 72;
 
 pub const BLADE: u16 = 73;
+pub const CORAL: u16 = 74;
 
 pub fn kelp_forest() -> Settings {
     with(low(), Realm::Ocean, |b| {
-        b.features = vec![Feature {
+        let plant = Feature {
             block: KELP,
             accent: BLADE,
-            spacing: 5,
-            density: 0.48,
-            radius: 1,
+            spacing: 7,
+            density: 0.55,
+            radius: 3,
             height: 52,
             salt: 701,
             ..feature(6, 0, 0)
-        }];
+        };
+        let fan = Feature {
+            block: CORAL,
+            accent: CORAL,
+            height: 5,
+            density: 0.65,
+            salt: 702,
+            ..plant.clone()
+        };
+        b.features = vec![plant, fan];
     })
 }
 

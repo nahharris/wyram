@@ -162,7 +162,7 @@ fn remains_share_a_distance_across_biomes_and_prefer_their_home() {
 fn tripling_the_choices_keeps_each_site_and_the_form_within_each_third() {
     // A small ball with a distinct block per slot makes the selected
     // alternative observable through the real instance and voxel readers.
-    for (salt, width) in [(500, 4), (501, 3), (502, 4)] {
+    for (salt, width) in [(500, 4), (501, 3), (502, 4), (511, 5)] {
         let at = [0.0, 0.5, 0.0];
         let marker = |slot: u16| vec![part(at, at, [1.0; 2], 100 + slot)];
         let world = |count| {

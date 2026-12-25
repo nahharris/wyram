@@ -5,6 +5,7 @@ import ChunkData
 import Noise
 import Columns
 import Runs
+import Hollow
 import Near
 import Air
 import Groups
@@ -29,6 +30,7 @@ import Swim
 import Runner
 import Anchor
 import Liquid
+import Submerged
 
 -- Register each claimed theorem here, including those in new modules.
 open Lean in
@@ -43,6 +45,8 @@ run_cmd do
                ``Structure.every_choice, ``Structure.signed_word, ``Structure.fallback,
                ``Structure.record_boundary, ``Structure.packed_choices,
                ``Crownbacks.same_sites, ``Crownbacks.thirds, ``Crownbacks.surviving_form,
+               ``Hollow.land, ``Hollow.shaft_height, ``Hollow.upright, ``Hollow.shaft, ``Hollow.body,
+               ``Hollow.gate, ``Hollow.headroom, ``Hollow.taper, ``Hollow.opening, ``Hollow.fifths,
                ``Wear.cut, ``Wear.hit_mono, ``Wear.wider, ``Wear.readers,
                ``Wear.zero_exact, ``Wear.only_loses, ``Wear.tile_keeps_solid,
                ``Wear.outer_loses_more, ``Wear.layers_keep_order,
@@ -54,6 +58,11 @@ run_cmd do
                ``Groups.rockBetween, ``Groups.chasmsStayClear, ``Groups.placesExist,
                ``Liquid.stillMeans, ``Liquid.stays, ``Liquid.quiet, ``Liquid.waterStays,
                ``Liquid.noSource,
+               ``Submerged.takenOut, ``Submerged.stands, ``Submerged.givesBack,
+               ``Submerged.wholePlace, ``Submerged.twice, ``Submerged.noSpring,
+               ``Submerged.mayWrite, ``Submerged.flowTakesNone, ``Submerged.restsStay,
+               ``Submerged.sameFlow, ``Submerged.givesTheSame, ``Submerged.noSpringEver,
+               ``Submerged.tablesExist,
                ``Weather.rain_needs_clouds, ``Weather.clouded_amounts,
                ``Weather.clouded_never_jumps, ``Weather.above, ``Weather.above_never_jumps,
                ``Weather.mix_keeps_order, ``Weather.change_amounts,
@@ -99,10 +108,12 @@ run_cmd do
   let src := api ++ "lib/wyram/"
   let result ← IO.Process.output {
     cmd := "elixir"
-    args := #["-r", src ++ "block/ref.ex", "-r", src ++ "world_gen/schema.ex",
+    args := #["-r", src ++ "block/ref.ex", "-r", src ++ "block/submerged.ex",
+              "-r", src ++ "world_gen/schema.ex",
               "-r", src ++ "world_gen/part.ex", "-r", src ++ "world_gen/structure.ex",
               "-e", "ExUnit.start()", "-r", api ++ "test/structure_compaction_test.exs",
-              "-r", "crownbacks_test.exs"] }
+              "-r", "crownbacks_test.exs", "-r", "../../plugins/wyram/lib/giant_trees.ex",
+              "-r", "../../scripts/test-hollow-forms.exs", "-r", "giant_trees_test.exs"] }
   if result.exitCode != 0 then
     throwError "Structure compaction failed: {result.stdout}{result.stderr}"
   logInfo m!"Structure compaction against Elixir: {result.stdout}"
@@ -116,7 +127,8 @@ run_cmd do
   let plugin := "../../plugins/wyram/lib/"
   let result ← IO.Process.output {
     cmd := "elixir"
-    args := #["-r", api ++ "block/ref.ex", "-r", api ++ "world_gen/schema.ex",
+    args := #["-r", api ++ "block/ref.ex", "-r", api ++ "block/submerged.ex",
+              "-r", api ++ "world_gen/schema.ex",
               "-r", api ++ "world_gen/part.ex", "-r", api ++ "world_gen/structure.ex",
               "-r", plugin ++ "stone_trunks/pieces.ex", "-r", plugin ++ "stone_trunks/grove.ex",
               "-r", plugin ++ "stone_trunks.ex", "../../scripts/test-stone-trunk-breaks.exs"] }

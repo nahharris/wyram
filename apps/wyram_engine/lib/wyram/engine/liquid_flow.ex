@@ -13,6 +13,20 @@ defmodule Wyram.Engine.LiquidFlow do
   """
   def still?(id, table), do: id != 0 and is_nil(Map.get(table, id))
 
+  @doc """
+  Whether a step of the flow may turn one block into another. Only air and liquid that flows
+  come and go. So the flow takes no source, no submerged block and no solid one, and makes
+  none, even if its answer is about a place that has changed since.
+  """
+  def may_write?(old, new, table), do: flows?(old, table) and flows?(new, table)
+
+  defp flows?(0, _table), do: true
+
+  defp flows?(id, table) do
+    liquid = Map.get(table, id)
+    not is_nil(liquid) and liquid.level > 0
+  end
+
   def next(id, above, sides, table) do
     current = Map.get(table, id)
 

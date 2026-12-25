@@ -145,6 +145,23 @@ and the conditional write of the region act like these steps is a review
 obligation. The rule uses plain recursion and `Map.get/2`, so the translation
 holds no code of `Enum` or `Access`.
 
+[Submerged](lean/Submerged.lean) is about blocks that stand in a liquid. It covers
+the translated `Submerged.put/3`, `LiquidFlow.may_write?/3` and `next/4`.
+`Registry` names what the proofs assume about the table of liquids. Air is no
+liquid. A state at level 0 is of one kind with its source, and only the source says
+which blocks can stand in it. Nothing is assumed about the states that flow, so
+every level and the falling state are covered. `Submerged.tablesExist` shows that
+such a table exists. `submerged_test.exs` checks that the registry builds one.
+
+- Edits: `givesBack` puts a thin block into a source and takes it out again.
+  `twice` takes out what any place holds, two times. `wholePlace` covers places
+  without still liquid. `noSpring` says where still liquid can come from.
+- Flow: `mayWrite` says when the region lets a step write, and `flowTakesNone`
+  that no such step takes or makes a source or a block in one. `givesTheSame`
+  compares two worlds, one with thin blocks taken out of their sources. The rule
+  gives the same in both.
+- Both: `noSpringEver` takes any edits and any steps of the flow in any order.
+
 Extend the translation roots. [The runner](verify.sh) compiles the generated
 modules and every file in [lean](lean/) in the order of their imports. Register
 the new theorem in the audit. Keep OTP and Elixir aligned with the game when updating the pinned
@@ -279,6 +296,17 @@ remain outside that proof. Regression tests include a nonzero crossing
 rounded to zero. [Anchor](lean/Anchor.lean) checks the translated hook
 decision when the cell stays but an arm retracts.
 
+#### Submerged blocks
+
+[The mesher checks](kani/src/submerged.rs) run `filling`, `visible` and `hidden`
+of the client's own `chunk_mesh.rs`. Their catalog holds a liquid, a thin block,
+that block in the liquid and one more block that may be anything. Only the colors
+and the vertex type are stand-ins. A face towards the submerged place, and a face
+of the liquid in it, must be the same as with the source alone. That `layers`
+draws a block and its liquid with these functions, that faces are merged well and
+that chunk borders fit is tested with 40 random mixes in
+[the mesh tests](../native/crates/wyram_client/src/mesh_tests.rs).
+
 #### Coverage and scheduling
 
 What Kani can't hold, such as the queue of outgoing packets, has a test that
@@ -330,6 +358,31 @@ trails at any height. So a chunk beside a room, a chasm or a covered wall is pla
 nothing changes in it. The large proof takes the answers of `opened` and `covered` from two small ones on the real
 functions, `rock_away_from_openings_and_carvers_is_closed` and
 `rock_away_from_caves_is_never_covered`. All at once ran out of memory.
+The [tree harnesses](kani/trees.rs) check one path before anything else
+can cover it. A vertical span contains all its heights. Two such spans share
+a face when their columns are neighbors and their height intervals overlap.
+Starting with the log, the checks follow every span to the tip.
+
+- A root can take up to five steps. For each prospective landing, the ground,
+  biome, exposure and sea can vary. The top through five below it must be
+  closed, including the block below the deepest possible tip. Once a landing
+  fails there are no more steps. A rise can extend the preceding span and a
+  drop can extend the new one. Even a clipped tip must end below the top.
+- For a branch, every hash can give any result. The check chooses any branch
+  of a full-size plan, from height 10 to 64 and radius 4 to 16. The last
+  block and the block above it must be inside that branch's own tuft.
+- In [plain.rs](kani/plain.rs), the queries for a root and for a canopy
+  may answer anything. The real growth rules still have to stay inside
+  the tree's box and keep every other feature out of solid ground. A tree
+  that could reach a rock chunk rules out the shortcut, even if the only
+  change would be one buried tip.
+
+These checks rely on the terrain queries to report the actual surface and
+openings. They do not prove that every instance is found, that different
+plans leave each other intact, or that a path survives later structures or
+edits. The [forest tests](../native/crates/wyram_core/tests/worldgen_trees.rs)
+walk connected wood and compare packed chunks with individual blocks.
+
 The [cave harnesses](kani/caverns.rs) show the rest on the real `caverns.rs`:
 
 - `what_is_kept_spares_the_lowest_layer_and_the_lid_near_the_sea` lets a part ask for

@@ -34,9 +34,15 @@ fn read(data: ChunkData<'_>, p: [usize; 3]) -> u16 {
     data.get((p[1] * CHUNK_SIDE + p[2]) * CHUNK_SIDE + p[0])
 }
 
+/// What fills a place up to its sides: the block itself, or the liquid around a submerged one.
+pub(crate) fn filling(descriptors: &Descriptors, id: u16) -> u16 {
+    let place = descriptors.get(id);
+    if place.block == 0 { id } else { place.liquid }
+}
+
 /// Whether the face of `id` towards `adjacent` can be seen, and the height within
 /// the block where its visible part starts.
-fn visible(
+pub(crate) fn visible(
     descriptors: &Descriptors,
     id: u16,
     adjacent: u16,
@@ -47,13 +53,8 @@ fn visible(
         return None;
     }
     let block = descriptors.get(id);
+    let adjacent = filling(descriptors, adjacent);
     let other = descriptors.get(adjacent);
-    // Around a submerged block, its liquid fills the place up to this face.
-    let adjacent = if other.block == 0 {
-        adjacent
-    } else {
-        other.liquid
-    };
     // Even a matching arm can leave part of this face exposed.
     if partial && descriptors.shapes.get(adjacent).is_some() {
         return Some(0.);
@@ -203,12 +204,12 @@ fn layers<const PARTIAL: bool>(
                                 (data, neighbors),
                             );
                         }
-                        let place = descriptors.get(id);
-                        if place.block == 0 {
+                        // The liquid around it is drawn as if nothing stood in it.
+                        let around = filling(descriptors, id);
+                        if around == id {
                             continue;
                         }
-                        // The liquid around it is drawn as if nothing stood in it.
-                        id = place.liquid;
+                        id = around;
                     }
                     p[axis] = beside_layer;
                     let adjacent = match beside {
@@ -308,7 +309,8 @@ fn connecting(
         chunk.map_or(0, |c| read(c, at.map(|x| x.rem_euclid(side) as usize)))
     };
     // A submerged block looks as it does in air.
-    let id = match descriptors.get(id).block {
+    let inside = descriptors.get(id).block;
+    let id = match inside {
         0 => id,
         block => block,
     };
@@ -330,6 +332,11 @@ fn connecting(
             }
         }
         let paint = Paint::block(id, face, descriptors.get(id).opacity < 255);
+        let paint = if inside != 0 {
+            paint.submerged()
+        } else {
+            paint
+        };
         vertices.extend([0, 1, 2, 0, 2, 3].map(|corner| Vertex {
             position: std::array::from_fn(|i| {
                 let edge = if corners[corner][i] == 0. {

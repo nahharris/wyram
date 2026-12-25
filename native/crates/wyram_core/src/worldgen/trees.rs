@@ -2,6 +2,10 @@
 //! Coordinates are relative to the first log.
 use super::{Feature, Generator, caverns::Nearby, layers::SOIL_DEPTH, noise};
 
+#[cfg(kani)]
+#[path = "../../../../../verification/kani/trees.rs"]
+pub(super) mod proofs;
+
 /// The longest tip reaches the first block of rock beneath the soil.
 pub const BURIAL: i32 = SOIL_DEPTH;
 pub const REACH: i32 = 5;
@@ -57,8 +61,20 @@ fn turn(side: i32, along: i32, across: i32) -> [i32; 2] {
     }
 }
 
-impl Tree {
-    pub fn new(f: &Feature, seed: u64, near: bool) -> Self {
+/// Dimensions shared by the trunk and all of its branches.
+struct Form {
+    height: i32,
+    radius: i32,
+    rise: i32,
+    trunk: i32,
+    wide: bool,
+    tall: bool,
+    count: i32,
+    first: i32,
+}
+
+impl Form {
+    fn new(f: &Feature, seed: u64) -> (Self, Crown) {
         let pick = |i, n| (noise::hash(seed, i, 11, 0) % n as u64) as i32;
         let height = f.height - pick(0, f.height * 2 / 5 + 1).min(f.height - 10);
         let wide = pick(1, 3) == 0;
@@ -72,62 +88,97 @@ impl Tree {
             depth: (radius / 2 + pick(3, 2) - i32::from(tall)).max(2),
             rise,
         };
-        let mut tree = Self {
+        let count = 3 + pick(4, 2) + i32::from(height >= 16);
+        let first = pick(5, 4);
+
+        (
+            Self {
+                height,
+                radius,
+                rise,
+                trunk,
+                wide,
+                tall,
+                count,
+                first,
+            },
+            top,
+        )
+    }
+
+    fn branch(&self, i: i32, seed: u64, near: bool, mut emit: impl FnMut(Span)) -> Crown {
+        let Self {
+            height,
+            radius,
+            rise,
             trunk,
+            wide,
+            tall,
+            count,
+            first,
+        } = *self;
+        let hash = noise::hash(seed, i, 17, 0);
+        let roll = |k, n| (noise::hash(hash, k, 0, 0) % n as u64) as i32;
+        let side = first + 3 * i;
+        let spread = (radius / 3 + roll(1, 2)).clamp(2, 4);
+        let length = (radius
+            - spread
+            - roll(
+                2,
+                if tall {
+                    3
+                } else if wide {
+                    1
+                } else {
+                    2
+                },
+            ))
+        .max(2);
+        let bend = (1 + roll(3, (length / 2).max(1))) * (2 * roll(4, 2) - 1);
+        let first_fork = (height / 3).max(4);
+        let fork = first_fork + i * (trunk - first_fork - 1) / count;
+        let lift = (2 + roll(5, 3)).min(trunk - fork);
+        if near {
+            // Climb at the elbows. Each step shares a face with the next.
+            let steps = length + bend.abs();
+            let mut across: i32 = 0;
+            for step in 1..=steps {
+                let along = step - across.abs();
+                if along > 1 && across != bend && (step % 2 == 1 || along > length) {
+                    across += bend.signum();
+                }
+                emit(Span {
+                    at: turn(side, step - across.abs(), across),
+                    low: fork + (step - 1) * lift / steps,
+                    high: fork + step * lift / steps,
+                });
+            }
+        }
+        let [x, z] = turn(side, length, bend);
+        let leaf_height = (spread - i32::from(!tall)).max(1).min(rise - 1);
+        let width = spread.min(radius - x.abs());
+        let depth = spread.min(radius - z.abs());
+        Crown {
+            center: [x, fork + lift + 1, z],
+            width,
+            depth,
+            rise: leaf_height,
+        }
+    }
+}
+
+impl Tree {
+    pub fn new(f: &Feature, seed: u64, near: bool) -> Self {
+        let (form, top) = Form::new(f, seed);
+        let mut tree = Self {
+            trunk: form.trunk,
             crowns: vec![top],
             branches: vec![],
             roots: vec![],
         };
-        let count = 3 + pick(4, 2) + i32::from(height >= 16);
-        let first = pick(5, 4);
-        for i in 0..count {
-            let hash = noise::hash(seed, i, 17, 0);
-            let roll = |k, n| (noise::hash(hash, k, 0, 0) % n as u64) as i32;
-            let side = first + 3 * i;
-            let spread = (radius / 3 + roll(1, 2)).clamp(2, 4);
-            let length = (radius
-                - spread
-                - roll(
-                    2,
-                    if tall {
-                        3
-                    } else if wide {
-                        1
-                    } else {
-                        2
-                    },
-                ))
-            .max(2);
-            let bend = (1 + roll(3, (length / 2).max(1))) * (2 * roll(4, 2) - 1);
-            let first_fork = (height / 3).max(4);
-            let fork = first_fork + i * (trunk - first_fork - 1) / count;
-            let lift = (2 + roll(5, 3)).min(trunk - fork);
-            if near {
-                // Climb at the elbows. Each step shares a face with the next.
-                let steps = length + bend.abs();
-                let mut across: i32 = 0;
-                for step in 1..=steps {
-                    let along = step - across.abs();
-                    if along > 1 && across != bend && (step % 2 == 1 || along > length) {
-                        across += bend.signum();
-                    }
-                    tree.branches.push(Span {
-                        at: turn(side, step - across.abs(), across),
-                        low: fork + (step - 1) * lift / steps,
-                        high: fork + step * lift / steps,
-                    });
-                }
-            }
-            let [x, z] = turn(side, length, bend);
-            let leaf_height = (spread - i32::from(!tall)).max(1).min(rise - 1);
-            let width = spread.min(radius - x.abs());
-            let depth = spread.min(radius - z.abs());
-            tree.crowns.push(Crown {
-                center: [x, fork + lift + 1, z],
-                width,
-                depth,
-                rise: leaf_height,
-            });
+        for i in 0..form.count {
+            let tuft = form.branch(i, seed, near, |span| tree.branches.push(span));
+            tree.crowns.push(tuft);
         }
         tree
     }
@@ -144,63 +195,95 @@ impl Tree {
         let reach = f.radius.min(REACH);
         for side in 0..4 {
             let hash = noise::hash(seed, side, 23, 0);
-            let length = 3 + (hash % (reach - 2) as u64) as i32;
-            let bend = ((hash >> 6) % 3) as i32 - 1;
-            let mut previous = -1;
-            let start = self.roots.len();
-            for step in 1..=length {
-                let across = if step > length / 2 { bend } else { 0 };
-                let at = turn(side, step - across.abs(), across);
-                let [a, b] = [x + at[0], z + at[1]];
-                let mut column = g.column(a, b);
-                let top = column.height;
-                let ground = top - y;
-                if column.land != biome
-                    || column.exposed
-                    || top <= g.settings.sea_level
-                    || ground > SHOULDER - 1
-                    || ground < 1 - f.support_depth
-                    || (ground - previous).abs() > 2
-                {
-                    break;
-                }
-                nearby.open([a, b], &mut column);
-                // Check the footing too. Do not plug a cave or expose a tip in its roof.
-                if (top - BURIAL - 1..=top).any(|h| g.opened([a, h, b], top, &column)) {
-                    break;
-                }
-                let low = ground + 1;
-                let mut high = low.max(previous + 1);
-                if step == 1 {
-                    high = high.max(1 + ((hash >> 8) % 2) as i32);
-                } else {
-                    if step == 2 && length >= 4 {
-                        high = high.max(1);
+            Self::root(
+                side,
+                hash,
+                reach,
+                f.support_depth,
+                |at, previous| {
+                    let [a, b] = [x + at[0], z + at[1]];
+                    let mut column = g.column(a, b);
+                    let top = column.height;
+                    let bed = Bed {
+                        ground: top - y,
+                        sea: g.settings.sea_level - y,
+                        same_land: column.land == biome,
+                        exposed: column.exposed,
+                    };
+                    if !bed.accepts(previous, f.support_depth) {
+                        return None;
                     }
-                    // On a rise, extend the previous span up to the next one.
-                    let last = self.roots.last_mut().unwrap();
-                    last.high = last.high.max(low);
+                    nearby.open([a, b], &mut column);
+                    bed.landing(|h| g.opened([a, y + h, b], top, &column))
+                },
+                |span| self.roots.push(span),
+            );
+        }
+    }
+
+    /// Keep just the unfinished span. The next landing may raise its elbow,
+    /// or a refusal may turn it into the buried tip.
+    fn root(
+        side: i32,
+        hash: u64,
+        reach: i32,
+        support: i32,
+        mut landing: impl FnMut([i32; 2], i32) -> Option<i32>,
+        mut emit: impl FnMut(Span),
+    ) {
+        let length = 3 + (hash % (reach - 2) as u64) as i32;
+        let bend = ((hash >> 6) % 3) as i32 - 1;
+        let mut previous = -1;
+        let mut pending: Option<Span> = None;
+        for step in 1..=length {
+            let across = if step > length / 2 { bend } else { 0 };
+            let at = turn(side, step - across.abs(), across);
+            let Some(ground) = landing(at, previous) else {
+                break;
+            };
+            let low = ground + 1;
+            let mut high = low.max(previous + 1);
+            if let Some(mut last) = pending {
+                if step == 2 && length >= 4 {
+                    high = high.max(1);
                 }
-                self.roots.push(Span { at, low, high });
-                previous = ground;
+                last.high = last.high.max(low);
+                emit(last);
+            } else {
+                high = high.max(1 + ((hash >> 8) % 2) as i32);
             }
-            if let Some(last) = self.roots[start..].last_mut() {
-                let depth = 1 + ((hash >> 10) % BURIAL as u64) as i32;
-                last.low = (previous - depth).max(-f.support_depth);
-            }
+            pending = Some(Span { at, low, high });
+            previous = ground;
+        }
+        if let Some(mut last) = pending {
+            let depth = 1 + ((hash >> 10) % BURIAL as u64) as i32;
+            last.low = (previous - depth).max(-support);
+            emit(last);
         }
     }
 
     /// Coarse cells keep the same crown and one trunk. Neither roots nor branches
     /// become thick bars across a whole distant cell.
     pub fn grown(&self, f: &Feature, p: [i32; 3], id: u16, cell: i32, ground: i32) -> u16 {
-        let [x, y, z] = p;
-        if cell == 1 && y <= SHOULDER && self.roots.iter().any(|root| root.contains(p)) {
+        // Only the ground can give way to a root. Landings always lie above the sea.
+        if id != 0 && p[1] > ground {
+            return id;
+        }
+        if cell == 1 && p[1] <= SHOULDER && self.root_at(p) {
             return f.root;
         }
         if id != 0 {
             return id;
         }
+        self.canopy(f, p, cell, ground)
+    }
+
+    fn root_at(&self, p: [i32; 3]) -> bool {
+        self.roots.iter().any(|root| root.contains(p))
+    }
+
+    fn canopy(&self, f: &Feature, p: [i32; 3], cell: i32, ground: i32) -> u16 {
+        let [x, y, z] = p;
         let middle = |v: i32| 2 * v > -cell && 2 * v <= cell;
         if middle(x) && middle(z) {
             // The ground and crown at the sampled column can both miss the
@@ -213,7 +296,7 @@ impl Tree {
             }
         }
         if y < 0 {
-            return id;
+            return 0;
         }
         if cell == 1 && self.branches.iter().any(|branch| branch.contains(p)) {
             return f.branch;
@@ -221,7 +304,32 @@ impl Tree {
         if self.crowns.iter().any(|c| c.contains(p)) {
             f.accent
         } else {
-            id
+            0
         }
+    }
+}
+
+/// One prospective landing. Heights are relative to the first log.
+struct Bed {
+    ground: i32,
+    sea: i32,
+    same_land: bool,
+    exposed: bool,
+}
+
+impl Bed {
+    fn accepts(&self, previous: i32, support: i32) -> bool {
+        self.same_land
+            && !self.exposed
+            && self.ground > self.sea
+            && self.ground < SHOULDER
+            && self.ground >= 1 - support
+            && (self.ground - previous).abs() <= 2
+    }
+
+    fn landing(&self, open: impl FnMut(i32) -> bool) -> Option<i32> {
+        // Check the footing too. Do not plug a cave or expose a tip in its roof.
+        let mut column = self.ground - BURIAL - 1..=self.ground;
+        (!column.any(open)).then_some(self.ground)
     }
 }

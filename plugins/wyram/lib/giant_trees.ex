@@ -11,7 +11,9 @@ defmodule Wyram.GiantTrees do
       %Structure{
         salt: 511,
         distance: 1450,
-        scale: {0.84, 1.0},
+        # Store half-size parts so the vertical cut fits the 256-block
+        # coordinate limit even above a high ridge. Placement doubles them.
+        scale: {1.68, 2.0},
         wear: 0.04,
         max_slope: 0.3,
         follow_ground: true,
@@ -155,7 +157,7 @@ defmodule Wyram.GiantTrees do
     cuts = [
       gate(1, 32),
       gate(-1, 23),
-      beam(nil, {0, -32, 0}, {0, 150, 0}, 14, 14)
+      beam(nil, {0, -32, 0}, {0, 510, 0}, 14, 14)
     ]
 
     List.flatten([
@@ -167,6 +169,12 @@ defmodule Wyram.GiantTrees do
       grove(height, lean, forks),
       cuts
     ])
+    |> Enum.map(&half_size/1)
+  end
+
+  defp half_size(%Part{from: a, to: b, radius: {r, s}} = part) do
+    half = fn {x, y, z} -> {x / 2, y / 2, z / 2} end
+    %{part | from: half.(a), to: half.(b), radius: {r / 2, s / 2}}
   end
 
   # Each fold rises from a buried heel, turns inwards and runs up the trunk.

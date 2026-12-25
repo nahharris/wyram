@@ -5,6 +5,7 @@ mod characters;
 mod chunk_mesh;
 mod chunk_wire;
 mod clouds;
+mod descriptors;
 mod distant;
 mod double_tap;
 mod effects;

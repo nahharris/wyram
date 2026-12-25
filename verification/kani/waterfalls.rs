@@ -40,7 +40,7 @@ fn any_brook() -> Brook {
     }
 }
 
-/// Any waterfall that the settings accept: `valid_features` and `valid`.
+/// Include even arbitrary limb IDs. Water placement must be independent of them.
 fn any_waterfall() -> Feature {
     let f = Feature {
         kind: KIND,
@@ -52,14 +52,23 @@ fn any_waterfall() -> Feature {
         height: kani::any(),
         salt: kani::any(),
         support_depth: 0,
-        root: 0,
-        branch: 0,
+        root: kani::any(),
+        branch: kani::any(),
         hangs: false,
     };
     kani::assume(f.block > 0 && f.accent > 0);
     kani::assume(f.radius >= LEAST_RADIUS && f.radius <= 16);
     kani::assume(f.height >= 1 && f.height <= 64);
     f
+}
+
+#[kani::proof]
+fn waterfalls_cannot_request_roots_or_branches() {
+    let mut f = any_waterfall();
+    f.support_depth = kani::any();
+    assert!(f.valid_limbs() == (f.root == 0 && f.branch == 0));
+    kani::cover!(f.valid_limbs(), "ordinary waterfall");
+    kani::cover!(f.root > 0 && f.branch > 0, "both IDs given");
 }
 
 /// Any water along any brook. Its fall and its mist are each 0 to 64 blocks long, which

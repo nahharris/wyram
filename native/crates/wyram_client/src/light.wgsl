@@ -132,6 +132,17 @@ fn water_above(world: vec3<f32>) -> Water {
   return Water(color.rgb, (place.z - top) * height);
 }
 
+// A distant face outside the map knows the run of liquid directly against
+// it. A lake separated from the face by an island cannot be that run.
+fn water_at_face(world: vec3<f32>, run: u32) -> Water {
+  if run != 0u && any(abs(mapped(world, OVERHEAD).xy - 0.5) >= vec2<f32>(0.5)) {
+    let surface = surface_of((run & 0xffffu) | (2u << 16u));
+    let top = f32(bitcast<i32>(run) >> 16u) * 0.25;
+    return Water(liquid_tint(surface), max(top - world.y, 0.0));
+  }
+  return water_above(world);
+}
+
 // The share of light that is left after some blocks of water.
 fn through_water(water: Water, blocks: f32) -> vec3<f32> {
   if water.depth <= 0.0 { return vec3<f32>(1.0); }
@@ -164,10 +175,10 @@ fn glowlight(world: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
 }
 
 // Light and opacity of a face at a place in the world.
-fn lit(world: vec3<f32>, paint: u32) -> vec4<f32> { return lit_at(world, paint, slopes_of(world)); }
+fn lit(world: vec3<f32>, paint: u32) -> vec4<f32> { return lit_at(world, paint, slopes_of(world), 0u); }
 
 // The same for shaders that discard some pixels first.
-fn lit_at(world: vec3<f32>, paint: u32, slopes: Slopes) -> vec4<f32> {
+fn lit_at(world: vec3<f32>, paint: u32, slopes: Slopes, run: u32) -> vec4<f32> {
   var normal = normalize(cross(slopes.across, slopes.down));
   var color = painted(world, paint, light.heaven.z, slopes);
   if glows(paint) {
@@ -175,7 +186,7 @@ fn lit_at(world: vec3<f32>, paint: u32, slopes: Slopes) -> vec4<f32> {
     if light.liquid.w == 0.0 {
       // On its way out to the eye, its light crosses the water too. Lava would look dead with
       // all of it.
-      let water = water_above(world + vec3<f32>(0.0, 0.1, 0.0));
+      let water = water_at_face(world + vec3<f32>(0.0, 0.1, 0.0), run);
       shown *= through_water(water, water.depth * 0.3);
     }
     return vec4<f32>(shown, color.a);
@@ -205,7 +216,7 @@ fn lit_at(world: vec3<f32>, paint: u32, slopes: Slopes) -> vec4<f32> {
     return vec4<f32>(water.rgb + color.rgb * glowlight(world, normal) * 0.5, water.a);
   }
   let around = mix(light.ground.rgb, light.sky.rgb, normal.y * 0.5 + 0.5) + LIGHTNING * flash_at(world.y);
-  let water = water_above(place + normal * 0.2);
+  let water = water_at_face(place + normal * 0.2, run);
   let sunny = light.sun.rgb * sun * through_water(water, water.depth / max(light.toward.y, 0.35));
   let shady = (around * open + dark) * through_water(water, water.depth);
   let wet = select(rain_at(world.y) * open * max(normal.y, 0.0), 0.0, water.depth > 0.0);

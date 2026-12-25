@@ -60,7 +60,10 @@ defmodule Wyram.Blocks.Ocean do
   defblock Kelp do
     template Wyram.Blocks.Solid
     capability %Tags{names: ["wyram:kelp"]}
-    capability %Geometry{shape: %Connecting{width: 2, holds: ["wyram:kelp", "wyram:soil"]}}
+
+    capability %Geometry{
+      shape: %Connecting{width: 2, holds: ["wyram:kelp", "wyram:kelp_blade", "wyram:soil"]}
+    }
 
     capability %Material{
                  icon: %Icon{
@@ -92,10 +95,10 @@ defmodule Wyram.Blocks.Ocean do
                  texture: %Texture{
                    upright: true,
                    palette: %{
-                     s: {29, 66, 40},
-                     b: {54, 103, 46},
-                     p: {100, 142, 48},
-                     h: {158, 174, 63}
+                     s: {47, 100, 13},
+                     b: {112, 169, 16},
+                     p: {178, 211, 28},
+                     h: {239, 234, 55}
                    },
                    side: """
                    sbpbpsbb
@@ -114,8 +117,8 @@ defmodule Wyram.Blocks.Ocean do
 
   defblock KelpBlade do
     template Wyram.Blocks.Solid
-    capability %Tags{names: ["wyram:kelp"]}
-    capability %Geometry{shape: %Connecting{width: 3, holds: ["wyram:kelp"]}}
+    capability %Tags{names: ["wyram:kelp_blade"]}
+    capability %Geometry{shape: %Connecting{width: 4, holds: ["wyram:kelp"]}}
 
     capability %Material{
                  icon: %Icon{
@@ -147,10 +150,10 @@ defmodule Wyram.Blocks.Ocean do
                  texture: %Texture{
                    upright: true,
                    palette: %{
-                     s: {47, 100, 38},
-                     b: {98, 144, 42},
-                     p: {159, 190, 50},
-                     h: {225, 218, 82}
+                     s: {61, 132, 8},
+                     b: {131, 199, 14},
+                     p: {195, 233, 20},
+                     h: {255, 248, 45}
                    },
                    side: """
                    sbphppbs
@@ -161,6 +164,61 @@ defmodule Wyram.Blocks.Ocean do
                    bphppbss
                    sbhppbbs
                    sbphppbs
+                   """
+                 }
+               },
+               override: true
+  end
+
+  defblock SeaGrass do
+    template Wyram.Blocks.Solid
+    capability %Tags{names: ["wyram:sea_grass"]}
+    capability %Geometry{shape: %Connecting{width: 2, holds: ["wyram:sea_grass", "wyram:soil"]}}
+
+    capability %Material{
+                 icon: %Icon{
+                   palette: %{
+                     s: {31, 81, 45},
+                     b: {46, 141, 64},
+                     p: {114, 196, 64},
+                     h: {198, 222, 66}
+                   },
+                   drawing: """
+                   ................
+                   .........ss.....
+                   ........shs.....
+                   ...ss..shs......
+                   ...shs.sps...ss.
+                   ...spssps...shs.
+                   ....spsps..sps..
+                   ....sbsps.sps...
+                   ..ss.sbss.sbs...
+                   ..spssbsssbs....
+                   ...sbssbsbs.sss.
+                   ....sbssbbssps..
+                   ....ssbbbbpbs...
+                   ......sbbbss....
+                   .......sss......
+                   ................
+                   """
+                 },
+                 texture: %Texture{
+                   upright: true,
+                   palette: %{
+                     s: {35, 105, 28},
+                     b: {48, 151, 46},
+                     p: {109, 197, 42},
+                     h: {196, 221, 47}
+                   },
+                   side: """
+                   bpspphsp
+                   bpsphpbp
+                   spbhppbs
+                   bpsppsbp
+                   bpsppsbp
+                   bspbpshp
+                   bspbpshp
+                   bpspphsp
                    """
                  }
                },
@@ -225,7 +283,7 @@ defmodule Wyram.Blocks.Ocean do
   defblock MoonCoral do
     template Wyram.Blocks.Solid
     capability %Tags{names: ["wyram:coral"]}
-    capability %Geometry{shape: %Connecting{width: 5, holds: ["wyram:coral", "wyram:soil"]}}
+    capability %Geometry{shape: %Connecting{width: 2, holds: ["wyram:coral", "wyram:soil"]}}
 
     capability %Material{
                  mode: :emissive,

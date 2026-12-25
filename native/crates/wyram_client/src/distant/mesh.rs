@@ -9,9 +9,41 @@ use super::ground::{self, Heights};
 use super::place::{TileKey, bit, span, within};
 use crate::chunk_mesh::FACES;
 use crate::paint::Paint;
-use crate::world::{Descriptors, Vertex};
+use crate::world::Descriptors;
 
-pub type Quad = [Vertex; 4];
+/// Beyond the overhead map the face itself tells which liquid touches it.
+/// Keep the extra word local to distant meshes.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct TileVertex {
+    pub position: [f32; 3],
+    pub paint: Paint,
+    pub water: u32,
+}
+
+impl TileVertex {
+    pub fn layout() -> wgpu::VertexBufferLayout<'static> {
+        const ATTRIBUTES: [wgpu::VertexAttribute; 3] =
+            wgpu::vertex_attr_array![0 => Float32x3, 1 => Uint32, 2 => Uint32];
+        wgpu::VertexBufferLayout {
+            array_stride: size_of::<Self>() as u64,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &ATTRIBUTES,
+        }
+    }
+}
+
+/// The handle and signed height of the surface in quarter blocks. At most
+/// one eighth of a block is lost for flowing water. See light.wgsl.
+fn water(descriptors: &Descriptors, top: i32, id: u16) -> u32 {
+    if !descriptors.is_clear_liquid(id) {
+        return 0;
+    }
+    let height = top as f32 + descriptors.get(id).top();
+    u32::from(id) | (((height * 4.0).round() as i32 as u32) << 16)
+}
+
+pub type Quad = [TileVertex; 4];
 
 #[derive(Debug, Default)]
 pub struct TileMesh {
@@ -38,11 +70,12 @@ struct Wall {
     bottom: i32,
     top: i32,
     id: u16,
+    water: u32,
 }
 
 pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> TileMesh {
     let solid = |id: u16| id != 0 && descriptors.get(id).liquid == 0;
-    let mut floors: BTreeMap<(usize, i32, u16), [u32; TILE_CELLS as usize]> = BTreeMap::new();
+    let mut floors = BTreeMap::new();
     let mut walls: BTreeMap<Wall, u32> = BTreeMap::new();
     let step = seam(key[0]);
     for z in 0..TILE_CELLS {
@@ -52,26 +85,32 @@ pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> Til
             for (i, &(top, id)) in runs.iter().enumerate() {
                 let above = runs.get(i + 1).map_or(0, |run| run.1);
                 let below = i.checked_sub(1).map(|i| runs[i].1);
-                let mut floor = |face, y| {
-                    floors.entry((face, y, id)).or_default()[z as usize] |= 1 << x;
+                let mut floor = |face, y, wet| {
+                    let rows = floors
+                        .entry((face, y, id, wet))
+                        .or_insert([0u32; TILE_CELLS as usize]);
+                    rows[z as usize] |= 1 << x;
                 };
                 if solid(id) {
                     if !solid(above) {
-                        floor(UP, top);
+                        let wet = runs
+                            .get(i + 1)
+                            .map_or(0, |&(y, id)| water(descriptors, y, id));
+                        floor(UP, top, wet);
                     }
-                    if below.is_some_and(|id| !solid(id)) {
-                        floor(DOWN, bottom);
+                    if let Some(id) = below.filter(|&id| !solid(id)) {
+                        floor(DOWN, bottom, water(descriptors, bottom - 1, id));
                     }
                 } else if id != 0 && above == 0 {
-                    floor(UP, top);
+                    floor(UP, top, 0);
                 }
                 if solid(id) && key[0] == 2 {
                     let [up, down] = lids(runs, i, key[0] * 2, &solid);
                     if let Some(y) = up.filter(|y| (bottom..=top).contains(y)) {
-                        floor(UP, y);
+                        floor(UP, y, 0);
                     }
                     if let Some(y) = down.filter(|y| (bottom..=top).contains(y)) {
-                        floor(DOWN, y);
+                        floor(DOWN, y, 0);
                     }
                 }
                 if solid(id) {
@@ -86,12 +125,13 @@ pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> Til
                         // Nothing is seen from below the world, so its bottom needs none.
                         let hem = underside(runs, i, &solid).map_or(i32::MIN, |y| y + depth - 1);
                         let (at, along) = if offset[0] != 0 { (x, z) } else { (z, x) };
-                        for (bottom, top) in open(
+                        for (bottom, top, water) in open(
                             tile.column(nx, nz),
                             tile.low(),
                             [bottom, top],
                             [hem, skirt],
                             &solid,
+                            descriptors,
                         ) {
                             *walls
                                 .entry(Wall {
@@ -100,6 +140,7 @@ pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> Til
                                     bottom,
                                     top,
                                     id,
+                                    water,
                                 })
                                 .or_default() |= 1 << along;
                         }
@@ -120,12 +161,13 @@ pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> Til
         faces: vec![0; (key[0] * key[0] * 4) as usize],
         ..TileMesh::default()
     };
-    let mut add = |face: usize, id: u16, base: [f32; 3], extent: [f32; 3]| {
+    let mut add = |face: usize, id: u16, water: u32, base: [f32; 3], extent: [f32; 3]| {
         let liquid = descriptors.is_clear_liquid(id);
         let paint = Paint::block(id, face, liquid);
-        let quad = FACES[face].1.map(|corner| Vertex {
+        let quad = FACES[face].1.map(|corner| TileVertex {
             position: std::array::from_fn(|i| base[i] + corner[i] * extent[i]),
             paint,
+            water,
         });
         mesh.low = mesh.low.min(base[1]);
         mesh.high = mesh.high.max(base[1] + extent[1]);
@@ -145,7 +187,7 @@ pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> Til
     let cell = key[0] as f32;
     let origin = [key[1], key[2]].map(|v| (v * TILE_CELLS * key[0]) as f32);
     let place = |x: i32, z: i32| [origin[0] + x as f32 * cell, origin[1] + z as f32 * cell];
-    for ((face, y, id), mut rows) in floors {
+    for ((face, y, id, water), mut rows) in floors {
         // Only the top face of a liquid is lowered; solid blocks are full.
         let height = if face == UP {
             descriptors.get(id).top()
@@ -166,6 +208,7 @@ pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> Til
                 add(
                     face,
                     id,
+                    water,
                     [px, y as f32, pz],
                     [width as f32 * cell, height, depth as f32 * cell],
                 );
@@ -189,6 +232,7 @@ pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> Til
             add(
                 wall.face,
                 wall.id,
+                wall.water,
                 [px, wall.bottom as f32, pz],
                 [dx, height, dz],
             );
@@ -259,16 +303,17 @@ fn open(
     [bottom, top]: [i32; 2],
     [hem, skirt]: [i32; 2],
     solid: &impl Fn(u16) -> bool,
-) -> Vec<(i32, i32)> {
-    let mut parts: Vec<(i32, i32)> = Vec::new();
-    let mut add = |from: i32, to: i32| {
+    descriptors: &Descriptors,
+) -> Vec<(i32, i32, u32)> {
+    let mut parts: Vec<(i32, i32, u32)> = Vec::new();
+    let mut add = |from: i32, to: i32, wet: u32| {
         let (from, to) = (from.max(bottom), to.min(top));
         if from > to {
             return;
         }
         match parts.last_mut() {
-            Some(last) if from <= last.1 + 1 => last.1 = last.1.max(to),
-            _ => parts.push((from, to)),
+            Some(last) if from <= last.1 + 1 && last.2 == wet => last.1 = last.1.max(to),
+            _ => parts.push((from, to, wet)),
         }
     };
     let mut from = low;
@@ -279,10 +324,10 @@ fn open(
             continue;
         }
         if solid(id) {
-            add(from, to.min(hem));
-            add(from.max(skirt), to);
+            add(from, to.min(hem), 0);
+            add(from.max(skirt), to, 0);
         } else {
-            add(from, to);
+            add(from, to, water(descriptors, to, id));
         }
         if to >= top {
             break;

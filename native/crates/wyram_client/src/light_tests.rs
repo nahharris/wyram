@@ -16,7 +16,7 @@ fn inside(matrix: Mat4, place: Vec3) -> bool {
 }
 
 #[test]
-fn every_map_covers_the_ground_around_and_mostly_ahead_of_the_eye() {
+fn the_sun_maps_favor_the_view_ahead_and_the_overhead_map_covers_both_sides() {
     let maps = maps(EYE, ahead(), toward());
     for (i, half) in SUN_BOXES.into_iter().enumerate() {
         assert!(inside(maps[i], EYE), "eye in map {i}");
@@ -24,8 +24,8 @@ fn every_map_covers_the_ground_around_and_mostly_ahead_of_the_eye() {
         assert!(!inside(maps[i], EYE - ahead() * half * 1.5), "behind {i}");
     }
     let level = Vec3::new(ahead().x, 0.0, ahead().z).normalize();
-    assert!(inside(maps[OVERHEAD], EYE + level * OVERHEAD_BOX * 1.2));
-    assert!(inside(maps[OVERHEAD], EYE - level * OVERHEAD_BOX * 0.3));
+    assert!(inside(maps[OVERHEAD], EYE + level * OVERHEAD_BOX));
+    assert!(inside(maps[OVERHEAD], EYE - level * OVERHEAD_BOX));
 }
 
 /// Otherwise the edges of shadows would crawl while the camera moves.
@@ -173,6 +173,14 @@ fn a_roof_throws_a_shadow_and_water_colors_the_light() {
         })
     };
     let [floor, roof, lake] = [buffer(&floor), buffer(&roof), buffer(&lake)];
+    // Same height and water level, but only the island has dry land underneath.
+    let sea = buffer(&slab(2, [5.0, -30.0], [32.0, -10.0], 24.0));
+    let branch = slab(1, [9.0, -24.0], [14.0, -16.0], 18.0);
+    let branch = buffer(&branch.map(|v| Vertex {
+        paint: v.paint.submerged(),
+        ..v
+    }));
+    let island = buffer(&slab(1, [21.0, -24.0], [26.0, -16.0], 18.0));
 
     let water = RenderDescriptor {
         liquid: 2,
@@ -276,8 +284,8 @@ fn a_roof_throws_a_shadow_and_water_colors_the_light() {
         &painter.group,
         None,
         |pass, reach| {
-            let slabs = [&floor, &roof, &lake];
-            let shown = if reach.clear { 2..3 } else { 0..2 };
+            let slabs = [&floor, &roof, &branch, &island, &lake, &sea];
+            let shown = if reach.clear { 4..6 } else { 0..4 };
             for slab in &slabs[shown] {
                 pass.set_vertex_buffer(0, slab.slice(..));
                 pass.draw(0..6, 0..1);
@@ -339,6 +347,13 @@ fn a_roof_throws_a_shadow_and_water_colors_the_light() {
     let deep = red(-25.5, 0.5);
     assert!((deep - mood.dark.x).abs() < 0.005, "deep: {deep}");
 
+    let wet = red(11.5, -20.5);
+    let dry = red(23.5, -20.5);
+    assert!(
+        dry > 0.01 && wet < dry * 0.1,
+        "below a branch {wet}, below an island {dry}"
+    );
+
     // The light of the sun falls at a slant, so it crosses more water.
     let depth = 3.8;
     let slant = depth / mood.toward.y;
@@ -351,5 +366,17 @@ fn a_roof_throws_a_shadow_and_water_colors_the_light() {
         let expected = sun + (mood.sky[i] + mood.dark[i]) * kept(depth);
         let found = color(25.5, 25.5)[i];
         assert!((found / expected - 1.0).abs() < 0.03, "{found} {expected}");
+    }
+}
+
+#[test]
+fn loaded_seabeds_fit_the_water_map_even_when_looking_down() {
+    // Eleven loaded chunks and two retained ones, with the eye at the
+    // opposite edge of its own chunk.
+    for ahead in [Vec3::NEG_Y, Vec3::X] {
+        let map = maps(EYE, ahead, toward())[OVERHEAD];
+        for side in [Vec3::X, Vec3::Z, Vec3::NEG_X, Vec3::NEG_Z] {
+            assert!(inside(map, EYE + side * 224.0 - Vec3::Y * 20.0));
+        }
     }
 }

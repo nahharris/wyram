@@ -494,23 +494,29 @@ fn valid_content(b: &Biome, caverns: Option<&Caverns>) -> bool {
                 && b.cover.is_empty()
                 && b.features.iter().all(|f| !f.hangs)))
 }
+impl Feature {
+    pub(super) fn valid_limbs(&self) -> bool {
+        (self.root == 0 && self.branch == 0)
+            || (self.kind == 0
+                && self.root > 0
+                && self.branch > 0
+                && !self.hangs
+                && self.radius >= 4
+                && self.height >= 10
+                && self.support_depth >= 2)
+    }
+}
+
 fn valid_features(features: &[Feature], realm: Realm) -> bool {
     features.iter().enumerate().all(|(index, f)| {
         let kelp = f.kind == super::kelp::KIND;
         let spacing = if kelp { 4 } else { 16 };
         f.kind <= super::kelp::KIND
-            && (!kelp || (realm == Realm::Ocean && f.radius == 1 && f.support_depth == 0))
+            && (!kelp || super::kelp::valid(f, realm))
             && (0..=64).contains(&f.support_depth)
             && f.block > 0
             && f.accent > 0
-            && ((f.root == 0 && f.branch == 0)
-                || (f.kind == 0
-                    && f.root > 0
-                    && f.branch > 0
-                    && !f.hangs
-                    && f.radius >= 4
-                    && f.height >= 10
-                    && f.support_depth >= 2))
+            && f.valid_limbs()
             && (spacing..=128).contains(&f.spacing)
             && (0.0..=1.0).contains(&f.density)
             && (1..=16).contains(&f.radius)

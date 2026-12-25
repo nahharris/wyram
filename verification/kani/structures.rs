@@ -8,6 +8,47 @@ mod layers;
 #[path = "structures/wear.rs"]
 mod wear;
 
+// Accept every possible output of the choice draw. Keep the actual
+// iterator over the first form and alternatives, including their order.
+fn draw(value: u64, x: i32, y: i32, z: i32) -> u64 {
+    assert!(x == 7 && y == 0 && z == 0);
+    value
+}
+
+#[kani::proof]
+#[kani::unwind(8)]
+#[kani::stub(noise::hash, draw)]
+fn five_forms_have_five_slots() {
+    let marker = |block| {
+        vec![super::super::StructurePart {
+            from: [0.0; 3],
+            to: [0.0; 3],
+            radius: [1.0; 2],
+            block,
+        }]
+    };
+    let tree = Structure {
+        parts: marker(1),
+        alternatives: vec![marker(2), marker(3), marker(4), marker(5)],
+        salt: 511,
+        spacing: 2030,
+        density: 1.0,
+        offset: 0,
+        scale: [1.68, 2.0],
+        max_slope: 0.3,
+        wear: 0.04,
+        search: true,
+        follow_ground: true,
+        hall: None,
+    };
+    let hash: u64 = kani::any();
+    let form = tree.form(hash);
+    assert!(form.len() == 1 && form[0].block == 1 + (hash % 5) as u16);
+    kani::cover!(form[0].block == 4, "last living branch");
+    kani::cover!(form[0].block == 5, "last alternative");
+    std::mem::forget(tree);
+}
+
 #[kani::proof]
 #[kani::unwind(33)]
 fn one_winner_per_cell() {

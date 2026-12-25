@@ -266,6 +266,7 @@ defmodule Wyram.WorldGenConfigTest do
     water = Ref.new!("game", "water")
     wet = %Wyram.Block.Submerged{block: Ref.new!("game", "kelp"), liquid: water}
     attrs = %{kind: :kelp, block: wet, accent: wet, spacing: 4, radius: 1}
+    assert Feature.new!(%{attrs | radius: 3, spacing: 7}).radius == 3
     plant = Feature.new!(attrs)
     ground = %{id: "sea", surface: sand, soil: sand, rock: sand, water: water, features: [plant]}
     assert Biome.new!(Map.put(ground, :realm, :ocean)).realm == :ocean
@@ -275,7 +276,14 @@ defmodule Wyram.WorldGenConfigTest do
       Biome.new!(Map.merge(ground, %{realm: :ocean, water: Ref.new!("game", "brine")}))
     end
 
-    for bad <- [%{spacing: 3}, %{radius: 2}, %{support_depth: 1}, %{accent: sand}, %{kind: :tree}],
+    for bad <- [
+          %{spacing: 3},
+          %{radius: 2},
+          %{radius: 4, spacing: 10},
+          %{support_depth: 1},
+          %{accent: sand},
+          %{kind: :tree}
+        ],
         do: assert_raise(ArgumentError, fn -> Feature.new!(Map.merge(attrs, bad)) end)
   end
 
