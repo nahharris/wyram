@@ -70,18 +70,25 @@ defmodule Wyram.Engine.Weather do
   """
   @spec above(t(), t()) :: t()
   def above(skies, land) do
-    Enum.reduce([:rain_clouds, :rain, :storm], skies, fn key, weather ->
-      %{weather | key => max(skies[key], land[key])}
-    end)
+    %{
+      skies
+      | rain_clouds: max(skies.rain_clouds, land.rain_clouds),
+        rain: max(skies.rain, land.rain),
+        storm: max(skies.storm, land.storm)
+    }
   end
 
   @doc "Mixes weathers, or the airs of several biomes, by their weights."
   @spec blend(nonempty_list({map(), number()})) :: map()
   def blend([{first, _} | _] = parts) do
-    Map.new(first, fn {key, _} ->
-      {key, parts |> Enum.map(fn {part, weight} -> part[key] * weight end) |> Enum.sum()}
-    end)
+    Map.new(first, fn {key, _} -> {key, sum(parts, key, 0.0)} end)
   end
+
+  # Plain enough for `verification/lean/Weather.lean`, which proves it as it stands.
+  defp sum([], _key, sum), do: sum
+
+  defp sum([{part, weight} | parts], key, sum),
+    do: sum(parts, key, sum + Map.fetch!(part, key) * weight)
 
   defp spell(climate, seed, index) do
     draw = fn name -> :erlang.phash2({seed, index, name}, 16_777_216) / 16_777_216 end

@@ -122,6 +122,16 @@ chunks along one axis keeps every chunk of the old ball. `Near.keepCurrent`
 covers the current ball. The engine tests cover which previously sent chunks
 receive edits, which requests are skipped and when chunks are dropped.
 
+[Weather](lean/Weather.lean) is about the translated `clouded/1`, `above/2` and
+`sum/3` of `Wyram.Engine.Weather`, with 64-bit floats and their rounding. There is
+never more rain or lightning than rain clouds, amounts lie between 0 and 1, and a
+small change of what goes in makes a small change of what comes out. Lynx proves
+how products and quotients round, but says nothing about `+` and `-`. The theorems
+that need this name `SumsRound` as a condition: sums round to the nearest float,
+as IEEE 754 demands. A check on 1,600 pairs of floats supports it, but proves nothing.
+All theorems speak of calls that return, and of amounts that are floats. `blend/1`
+calls `sum/3` once for each amount. That step and `at/3` around it are only tested.
+
 Extend the translation roots. [The runner](verify.sh) compiles the generated
 modules and every file in [lean](lean/) in the order of their imports. Register
 the new theorem in the audit. Keep OTP and Elixir aligned with the game when updating the pinned
@@ -391,6 +401,15 @@ texture is higher than what the light is told. The shortcuts themselves are in
 `underground.wgsl`, outside the tools. The test
 `the_shortcuts_of_the_search_change_no_picture` draws views with and without
 them on a graphics card and compares every value. It is run by hand.
+
+The [harnesses for the sky](kani/src/sky.rs) read two files of the client,
+`clouds/heights.rs` and `sky/weather.rs`. They cover all heights that a plugin may
+choose for the clouds, and any height of the eye. The nearest layer comes first, up
+and down. Neither rain nor the darkness of its clouds is left above them. To keep the
+solver fast, `overhead` is proven on its own, and a stand-in with just these
+properties takes its place where weather is multiplied by it. What `clouds.wgsl` makes of these
+numbers is outside the tools. The tests in `distant/height_tests.rs` ask the graphics
+card and are run by hand.
 
 The shader that leaves out marked places is outside both tools. The test
 `the_shader_finds_the_same_owner_and_mark_as_the_client` asks the graphics

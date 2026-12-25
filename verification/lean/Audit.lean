@@ -8,6 +8,7 @@ import Runs
 import Near
 import Groups
 import Region
+import Weather
 import Sums
 import Limits
 import Reach
@@ -45,6 +46,10 @@ run_cmd do
                ``Near.box, ``Near.loaded, ``Near.ball, ``Near.rings, ``Near.oneFewest,
                ``Near.keepBound, ``Near.keepAfterMove, ``Near.keepCurrent,
                ``Groups.rockBetween, ``Groups.chasmsStayClear, ``Groups.placesExist,
+               ``Weather.rain_needs_clouds, ``Weather.clouded_amounts,
+               ``Weather.clouded_never_jumps, ``Weather.above, ``Weather.above_never_jumps,
+               ``Weather.mix_keeps_order, ``Weather.change_amounts,
+               ``Weather.change_never_jumps,
                ``Limits.limit, ``Limits.integrate, ``Limits.redirect,
                ``Reach.ground_standing, ``Reach.ground_air, ``Reach.in_reach,
                ``Rise.takeoff, ``Rise.cut, ``Rise.leap, ``Rise.highest, ``Climb.lift, ``Climb.climb, ``Climb.ease,

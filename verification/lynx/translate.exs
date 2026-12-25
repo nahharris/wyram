@@ -3,7 +3,10 @@
 # proven functions.
 [output] = System.argv()
 engine = Path.expand("../../apps/wyram_engine/lib/wyram/engine", __DIR__)
-files = ["chunk_data.ex", "chunk_stream.ex", "distant_terrain.ex", "region.ex", "world.ex"]
+
+files =
+  ~w(chunk_data.ex chunk_stream.ex distant_terrain.ex region.ex weather.ex world.ex)
+
 api = Path.expand("../../apps/wyram_plugin_api/lib/wyram", __DIR__)
 
 Code.compiler_options(
@@ -34,6 +37,9 @@ roots = [
   {Wyram.Engine.ChunkStream, :loaded?, 3},
   {Wyram.Engine.ChunkStream, :keep?, 4},
   {Wyram.Engine.DistantTerrain, :least_rings, 1},
+  {Wyram.Engine.Weather, :clouded, 1},
+  {Wyram.Engine.Weather, :above, 2},
+  {Wyram.Engine.Weather, :sum, 3},
   {Wyram.Character.Motion, :integrate, 3},
   {Wyram.Character.Motion, :limit, 2},
   {Wyram.Character.Motion, :redirect, 7},
