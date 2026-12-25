@@ -30,7 +30,7 @@ The package includes `wyram.ico` for Windows shortcuts and `wyram.png` for the t
 
 Use `mise run playground` to try movement on a set of courses in a separate flat world. See [the playground](docs/playground.md).
 
-Use `mise run dev:agent` and the [local automation interface](docs/automation.md) to inspect the player and world or send commands from scripts. Use `mise run bench` to record repeatable engine measurements; [benchmarking.md](docs/benchmarking.md) explains the results and comparison tool.
+Use `mise run dev:agent` for a disposable game with [development CLI and MCP access](docs/automation.md). Inspect the world, trace a jump or edit a copy of a save. The release package excludes these tools. Use `mise run bench` to record repeatable engine measurements; [benchmarking.md](docs/benchmarking.md) explains the results and comparison tool.
 
 Use `mise run dev:perf` or `mise run dev:agent:perf` for an optimized native client with debug symbols. These use the same plugin staging and cleanup as ordinary development; normal `dev` keeps the client unoptimized. The engine's native library is always built optimized. `mise run bench:mesh` compares greedy meshing against the simple test oracle in the same optimized profile. The [performance issue plan](docs/performance-plan.md) lists the remaining approaches and verification gates.
 

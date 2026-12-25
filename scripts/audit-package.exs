@@ -1,0 +1,69 @@
+# Read only the assembled distribution. Keep this check outside the release.
+[stage] = System.argv()
+stage = Path.expand(stage)
+
+expected =
+  ~w(FONT-LICENSE.txt LICENSE engine plugins run.ps1 wyram.ico wyram.png wyram_client.exe)
+
+unless Enum.sort(File.ls!(stage)) == expected, do: raise("unexpected distribution contents")
+
+reject = fn path, bytes, markers ->
+  for marker <- markers, String.contains?(bytes, marker) do
+    raise "development artifact in #{path}: #{marker}"
+  end
+end
+
+client = Path.join(stage, "wyram_client.exe")
+reject.(client, File.read!(client), ~w(
+  WYRAM_CLIENT_METRICS WYRAM_CHUNK_PROTOCOL WYRAM_FRUSTUM_CULLING WYRAM_MESH_UPLOAD_LIMIT
+  WYRAM_NEAR_VIEW_RADIUS WYRAM_DISTANT_RINGS --validate-models jump_frame trace_jump
+  inbound_queue_max_ms worker_mesh_ms blended_sort_cpu_ms distant_cpu_ms outbound_write_max_ms
+  frames.adapter.json
+) ++ ["World GPU timestamps", "GPU timestamp resolve", "GPU timestamp readback"])
+
+lib = Path.join(stage, "engine/lib")
+# The shipped applications include OTP and Elixir. Fail closed on an added application.
+allowed =
+  ~w(compiler crypto elixir eex iex jason kernel logger rustler sasl stdlib wyram_engine wyram_plugin_api)
+
+for folder <- File.ls!(lib) do
+  [name | _] = String.split(folder, "-", parts: 2)
+  unless name in allowed, do: raise("unexpected release dependency: #{folder}")
+end
+
+check_beam = fn path, bytes ->
+  {:ok, {module, chunks}} = :beam_lib.chunks(bytes, [:atoms, :exports])
+  atoms = Enum.map_join(chunks[:atoms], "\n", fn {_, atom} -> Atom.to_string(atom) end)
+
+  reject.(
+    path,
+    atoms,
+    ~w(Wyram.Engine.Control Wyram.Engine.Trace Wyram.Playground set_hour trace_jump jump_frame development_probe)
+  )
+
+  reject.(path, bytes, ~w(WYRAM_CONTROL_PORT WYRAM_NEAR_VIEW_RADIUS WYRAM_DISTANT_RINGS))
+
+  if module in [Wyram.Engine.Characters, Wyram.Engine.ClientPort] and
+       Keyword.has_key?(chunks[:exports], :teleport),
+     do: raise("development command in #{path}")
+end
+
+engine = Path.wildcard(Path.join(lib, "wyram_engine-*/ebin/*.beam"))
+if engine == [], do: raise("missing engine")
+for file <- engine, do: check_beam.(file, File.read!(file))
+
+plugins = Path.join(stage, "plugins")
+["wyram.wyrplug"] = File.ls!(plugins)
+{:ok, entries} = :zip.extract(String.to_charlist(Path.join(plugins, "wyram.wyrplug")), [:memory])
+files = Map.new(entries, fn {path, bytes} -> {List.to_string(path), bytes} end)
+%{"id" => "wyram", "modules" => modules} = :json.decode(Map.fetch!(files, "manifest.json"))
+paths = ["catalog.term", "manifest.json" | Enum.map(modules, &"ebin/#{&1}.beam")]
+
+unless length(entries) == length(paths) and Enum.sort(Map.keys(files)) == Enum.sort(paths),
+  do: raise("unexpected plugin payload")
+
+for {"ebin/" <> path, bytes} <- files, do: check_beam.(path, bytes)
+
+IO.puts(
+  "Packaged engine, plugin, native client and protocol passed the development artifact audit."
+)

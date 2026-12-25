@@ -52,6 +52,21 @@ jobs:
       - name: Package
         run: mise run package
         shell: pwsh
+      - name: Confirm the package audit rejects a stale development module
+        shell: pwsh
+        run: |
+          $env:PSNativeCommandUseErrorActionPreference = $false
+          $copy = Join-Path $env:RUNNER_TEMP "stale-$([guid]::NewGuid())"
+          Copy-Item -LiteralPath dist/windows -Destination $copy -Recurse
+          $engine = Get-Item "$copy/engine/lib/wyram_engine-*/ebin"
+          Copy-Item -LiteralPath _build/dev/lib/wyram_engine/ebin/Elixir.Wyram.Engine.Control.beam -Destination $engine.FullName
+          $failure = mise exec -- elixir scripts/audit-package.exs $copy 2>&1 | Out-String
+          if ($LASTEXITCODE -eq 0 -or $failure -notmatch 'development artifact .*Wyram.Engine.Control') {
+            throw "Stale Control module did not trip the audit. $failure"
+          }
+          Write-Host $failure
+          mise exec -- elixir scripts/audit-package.exs dist/windows
+          if ($LASTEXITCODE) { throw "Clean package failed the audit" }
       - name: Upload Windows package
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

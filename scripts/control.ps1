@@ -1,34 +1,27 @@
+# Sends one JSON command to a running agent session and prints its JSON response. The exit code
+# is 1 when the session refuses the command or cannot be reached.
+#
+#   -Json <object>        the command, {"op":"status"} unless given
+#   -RequestFile <path>   read the command from a file instead
+#   -DataDir <path>       the session's data directory. Without it, the only running session.
+#
+# {"op":"session"} describes the session and lists the operations it supports.
 param(
   [string]$Json = '{"op":"status"}',
   [string]$RequestFile,
   [string]$DataDir
 )
 $ErrorActionPreference = 'Stop'
-
-if (-not $DataDir) {
-  $DataDir = if ($env:WYRAM_DATA_DIR) { $env:WYRAM_DATA_DIR } else { Join-Path $env:LOCALAPPDATA 'Wyram' }
-}
-$endpoint = Get-Content -LiteralPath (Join-Path $DataDir 'control.json') -Raw | ConvertFrom-Json
-$requestText = if ($RequestFile) { Get-Content -LiteralPath $RequestFile -Raw } else { $Json }
-$request = ConvertFrom-Json -InputObject $requestText
-if ($request -isnot [pscustomobject]) { throw 'Control request must be a JSON object' }
-$request | Add-Member -NotePropertyName token -NotePropertyValue $endpoint.token -Force
-
-$tcp = [System.Net.Sockets.TcpClient]::new()
+. (Join-Path $PSScriptRoot 'control-client.ps1')
 try {
-  $tcp.Connect('127.0.0.1', [int]$endpoint.port)
-  $tcp.ReceiveTimeout = 5000
-  $tcp.SendTimeout = 5000
-  $stream = $tcp.GetStream()
-  $encoding = [System.Text.UTF8Encoding]::new($false)
-  $writer = [System.IO.StreamWriter]::new($stream, $encoding)
-  $reader = [System.IO.StreamReader]::new($stream, $encoding)
-  $writer.AutoFlush = $true
-  $writer.WriteLine(($request | ConvertTo-Json -Depth 8 -Compress))
-  $line = $reader.ReadLine()
-  if (-not $line) { throw 'Control server returned no response' }
-  Write-Output $line
-  if (-not (ConvertFrom-Json -InputObject $line).ok) { exit 1 }
-} finally {
-  $tcp.Dispose()
+  $requestText = if ($RequestFile) { Get-Content -LiteralPath $RequestFile -Raw -Encoding UTF8 } else { $Json }
+  $request = try { ConvertFrom-Json -InputObject $requestText } catch { $null }
+  if ($request -isnot [pscustomobject]) { throw 'Control request must be a JSON object' }
+  [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+  $response = Invoke-ControlRequest $DataDir $request 'cli'
+} catch {
+  [Console]::Error.WriteLine($_.Exception.Message)
+  exit 1
 }
+Write-Output $response
+if (-not (Test-ControlSuccess $response)) { exit 1 }
