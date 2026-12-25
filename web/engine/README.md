@@ -113,10 +113,12 @@ None changes a rule of the game or a desktop file.
 
 * The client port takes no sky sample itself. One task at a time does
   ([`sky_samples.ex`](lib/sky_samples.ex)). A regular refresh while a
-  sample is on its way starts no other. A change of time or weather drops
-  the answer on its way and takes exactly one more. The port reads input
-  meanwhile, so the 250 ms after which a character lets go of its keys no
-  longer depend on the sky.
+  sample is on its way starts no other. The port checks the three floored
+  coordinates used by `Native.air_at` against the latest player state.
+  A different cell gets one immediate follow-up per refresh. During flight
+  the last sky can remain on screen until one sample finishes in the cell
+  where it started. A time or weather change invalidates even a same-cell
+  sample and requests one fresh reading. The port reads input meanwhile.
 * The sky's owner hands out its clock and weather, and the caller works out
   the sample. The owner itself never waits for the instance, so passing
   time and setting the weather answer at once.
@@ -124,7 +126,7 @@ None changes a rule of the game or a desktop file.
   caller that gave up ended the session, or asked again while its first
   request was still on its way.
 
-Nothing retries by itself. A dead owner still fails its caller at once
+A dead owner still fails its caller at once
 through the monitor of `GenServer.call`. A call into the instance that
 never returns ends the session after 60 seconds in
 [`core.ex`](lib/core.ex), and `worker.js` gives Popcorn the same 60
@@ -133,20 +135,27 @@ source. No measurement on a quiet machine stands behind them yet.
 
 ## Packets to the page
 
-The page answers for each packet with its size, and
-[`window.js`](window.js) makes the port wait while 16 packets or 8 MiB are
-unanswered. `onPacket` answers by returning. A receiver that is behind
-returns a promise instead and answers when it resolves. The game client
-does so while 512 packets or 16 MiB wait for its frames
-([`web/client/inbox`](../client/inbox/src/lib.rs)). So at most 527 packets
-and 28 MiB wait on the page, against the 2048 packets and 64 MiB that end a
-session.
+The page answers for each packet with its size. Both [`window.js`](window.js)
+and the [inbox](../client/inbox/src/lib.rs) charge at least 512 KiB per
+packet. The worker stops sending at 16 unanswered packets or 8 MiB of
+credit. The packet that crosses the limit costs at most 4 MiB, so less
+than 12 MiB of credit can be outstanding.
 
-A waiting port reads no input, and the page keeps the newest input for it.
-The wait ends once the client has admitted the packets it kept back, 16 at
-most, which a frame that keeps up does at once. A page that needs longer
-than 250 ms for them sees its character let go of the keys until the port
-reads again. Such a page was already more than 512 packets behind.
+The inbox answers immediately up to 32 MiB of credit, enough for 64
+ordinary chunk batches. Beyond that, `onPacket` returns a promise per
+packet. FIFO admissions free space for whole answers in order. Replacing
+an adjacent snapshot also frees space and preserves both answers. The
+queued cost minus outstanding credit stays at or below 32 MiB, so less
+than 44 MiB of wire data and at most 87 packets can wait, below the hard
+limits of 64 MiB and 2048 packets. Decoded memory can differ from wire size.
+
+Even a tiny admission frees 512 KiB. To reopen a full window the page
+needs to return at most 4 MiB, plus less than 4 MiB to finish the last
+whole answer. So 16 admissions suffice, even when tiny packets precede
+maximum packets. This assumes delivery of packets and answers and continued
+frames or hidden drains. It gives no time bound. A waiting port reads no
+input. After 250 ms without fresh input the character releases its keys
+until the port reads again.
 
 The engine's 180 seconds for startup count only while the page is visible,
 like the page's own 240 seconds. Popcorn's limits inside the worker, 60
@@ -161,7 +170,7 @@ client's `queue.rs`. A waiting input or view gives way to a newer one,
 which goes to the back of the queue. Each input carries the counted
 presses and the keys still held, so a stalled engine costs intermediate
 motion only, and the last input always arrives. Edits and other requests
-keep their order. The session ends with an error once 128 of them wait,
+keep their order. A 129th waiting ordered request ends the session with an error,
 as the desktop client does, since losing an edit silently would change
 play. Movement alone never ends a session.
 

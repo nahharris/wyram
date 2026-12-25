@@ -11,6 +11,9 @@ rustup component add --toolchain "$RUSTUP_TOOLCHAIN" rustfmt
 rustfmt --edition 2024 --check web/client/browser.rs web/client/tiles.rs
 cargo fmt --check --manifest-path web/client/inbox/Cargo.toml
 cargo fmt --check --manifest-path web/core/Cargo.toml
+WYRAM_WINDOW=$(node --input-type=module -e \
+  'import { PACKETS, BYTES } from "./web/engine/window.js"; console.log(PACKETS, BYTES)')
+export WYRAM_WINDOW
 cargo test --locked --manifest-path web/client/inbox/Cargo.toml
 
 (

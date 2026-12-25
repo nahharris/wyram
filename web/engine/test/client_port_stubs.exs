@@ -55,7 +55,7 @@ end
 defmodule Wyram.Engine.Characters do
   @moduledoc false
   alias Wyram.Web.ClientPortTest.Stage
-  def latest, do: [%{id: "player", x: 8.5, y: 70.0, z: -3.5}]
+  def latest, do: Stage.characters()
   def connect, do: :ok
   def acknowledge, do: :ok
   def input(packet), do: Stage.tell({:input, packet})

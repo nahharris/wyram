@@ -21,12 +21,14 @@ startup. Each `Uint8Array` in either direction contains one desktop packet
 without the port's length prefix. The client reports a terminal error on
 invalid input or inbox overflow. Retry by reloading the page.
 
-`receive` returns nothing while the client keeps up. From 512 waiting
-packets or 16 MiB it returns a promise, the same one for every packet until
-it resolves, which is as soon as fewer wait again. The engine waits for it
-([packets to the page](../engine/README.md#packets-to-the-page)). A hidden
-page gets no frames and admits its packets one batch per event instead, so
-the promise resolves there too. The inbox and its limits are plain Rust:
+`receive` returns nothing while the client keeps up. Each packet costs its
+wire size or 512 KiB, whichever is larger. Above 32 MiB of credit the client
+returns a separate promise for each packet. Admissions free credit for whole
+answers in order ([packets to the page](../engine/README.md#packets-to-the-page)).
+A visible page admits up to 32 packets per frame, checking a 1 ms budget
+before each. A hidden page schedules one such batch per event when 64 packets
+wait or credit is owed. Drains can resume when WebGPU becomes ready.
+The inbox and its limits are plain Rust:
 
 ```sh
 cargo test --locked --manifest-path web/client/inbox/Cargo.toml
@@ -54,6 +56,23 @@ The page can go offline from `onReady`. This requires a rendered world,
 an available player and three initialized module workers. Starting a worker
 only when its first job arrives can require a network fetch long after play
 starts, for example when placing a luminous block for the first time.
+
+## Sending input
+
+The web-only `Game::send_packet` in [browser.rs](browser.rs) serializes
+JSON on the canvas thread and passes the bytes to JavaScript. The
+[Windows IPC contract](../../docs/outbound-ipc.md) puts serialization,
+stdout writes and flushes on a worker. The browser has no stdout pipe.
+Its [packets](../../native/crates/wyram_client/src/packet.rs) have fixed
+fields of bounded size, including counters and a choice of static weather
+names. No world data or user text enters this serialization.
+
+The [outbox](../engine/outbox.js) copies or queues the packet without
+waiting for the engine. Up to 16 travel without acknowledgement. The
+queue keeps the latest waiting input and view at their new positions,
+plus up to 128 ordered requests, including edits. Another ordered request
+ends the session with an error. The engine acknowledges reading a packet
+before applying it. These bounds give no measured frame or input latency.
 
 ## The run key
 

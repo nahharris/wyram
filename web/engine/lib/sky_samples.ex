@@ -8,22 +8,29 @@ defmodule Wyram.Web.SkySamples do
   lets go of its keys, and a port that waited five seconds for an answer ended the session.
 
   So one task at a time takes the sample and sends it to the caller as `{ref, {:sky, sky}}`.
-  A regular refresh while one is on its way starts no other: the one on its way serves.
+  A regular refresh while one is on its way starts no other. If the player has left the
+  sampled cell, try the current cell once. Another miss waits for the next refresh so
+  uninterrupted flight cannot start an endless chain of tasks. A regular refresh during
+  that follow-up allows one more attempt.
   When the time or the weather changes, the one on its way is out of date. Its answer is
   dropped and exactly one more is taken, however many changes came meanwhile. A sample
   that fails frees its place, and the next refresh takes another.
 
-  Nothing here retries by itself or waits for a clock. A sample takes as long as the
-  instance needs. A call into the instance that never returns ends the session after
-  60 seconds, in `Wyram.Web.Core`.
+  A sample takes as long as the instance needs. A call into the instance that never
+  returns ends the session after 60 seconds, in `Wyram.Web.Core`.
   """
   alias Wyram.Engine.Sky
 
-  defstruct task: nil, stale: false
+  defstruct task: nil, cell: nil, stale: false, follow_up: false
 
   @type place :: {number(), number(), number()}
   @type fetch :: (place() -> map())
-  @type t :: %__MODULE__{task: Task.t() | nil, stale: boolean()}
+  @type t :: %__MODULE__{
+          task: Task.t() | nil,
+          cell: {integer(), integer(), integer()} | nil,
+          stale: boolean(),
+          follow_up: boolean()
+        }
 
   @spec new() :: t()
   def new, do: %__MODULE__{}
@@ -32,7 +39,7 @@ defmodule Wyram.Web.SkySamples do
   @spec refresh(t(), place(), fetch()) :: t()
   def refresh(samples, place, fetch \\ &Sky.at/1)
   def refresh(%{task: nil} = samples, place, fetch), do: start(samples, place, fetch)
-  def refresh(samples, _place, _fetch), do: samples
+  def refresh(samples, _place, _fetch), do: %{samples | follow_up: false}
 
   @doc """
   The time or the weather changed. A sample on its way no longer tells the truth, so
@@ -53,9 +60,12 @@ defmodule Wyram.Web.SkySamples do
   def complete(%{task: %{ref: ref}} = samples, ref, sky, place, fetch) do
     Process.demonitor(ref, [:flush])
 
-    if samples.stale,
-      do: {start(samples, place, fetch), nil},
-      else: {new(), sky}
+    cond do
+      samples.stale -> {start(samples, place, fetch), nil}
+      samples.cell == cell(place) -> {new(), sky}
+      samples.follow_up -> {new(), nil}
+      true -> {%{start(samples, place, fetch) | follow_up: true}, nil}
+    end
   end
 
   def complete(samples, _ref, _sky, _place, _fetch), do: {samples, nil}
@@ -65,12 +75,15 @@ defmodule Wyram.Web.SkySamples do
   def failed(%{task: %{ref: ref}}, ref), do: new()
   def failed(samples, _ref), do: samples
 
+  # The coordinates passed to Native.air_at/2 by Wyram.Engine.Sky.shares/2.
+  defp cell({x, y, z}), do: {floor(x), floor(y), floor(z)}
+
   defp start(samples, place, fetch) do
     task =
       Task.Supervisor.async_nolink(Wyram.Engine.StreamSupervisor, fn ->
         {:sky, fetch.(place)}
       end)
 
-    %{samples | task: task, stale: false}
+    %{samples | task: task, cell: cell(place), stale: false, follow_up: false}
   end
 end

@@ -1,5 +1,6 @@
 //! Page lifetime adapter for the same Game and Graphics as the Windows client.
 use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::VecDeque;
 use std::sync::Arc;
 
 use js_sys::{Function, Promise, Uint8Array};
@@ -25,8 +26,8 @@ thread_local! {
     static PROXY: OnceCell<EventLoopProxy<UserEvent>> = const { OnceCell::new() };
     /// The WebGPU device from the moment it exists, for whoever ends the session.
     static DEVICE: RefCell<Lease<wgpu::Device>> = const { RefCell::new(Lease::new()) };
-    /// What the engine waits for while the page is behind, and how to end the wait.
-    static BEHIND: RefCell<Option<(Promise, Function)>> = const { RefCell::new(None) };
+    /// One resolver per unanswered packet, in arrival order (at most 16).
+    static ANSWERS: RefCell<VecDeque<Function>> = const { RefCell::new(VecDeque::new()) };
 }
 
 /// The session is over, whether it failed or the page stopped it.
@@ -88,23 +89,19 @@ fn post(event: UserEvent) {
 /// Incoming packets can precede WebGPU initialization. Keep them ordered until
 /// Game has a device for the catalog. Never wait for space or drop an edit.
 ///
-/// Returns nothing while the page keeps up. Once too many packets wait for a
-/// frame, it returns a promise that resolves when the page has caught up. The
-/// engine sends at most a few more packets before that (`web/engine/window.js`).
+/// Returns a promise only when this packet needs to wait for credit.
 #[wasm_bindgen]
 pub fn receive(bytes: &[u8]) -> Option<Promise> {
     if !FAILED.get() {
         match admit(bytes) {
-            Ok(true) => return Some(behind()),
-            Ok(false) => {}
+            Ok(answer) => return answer,
             Err(reason) => fail(&reason),
         }
     }
     None
 }
 
-/// Whether the engine has to wait for the page from this packet on.
-fn admit(bytes: &[u8]) -> Result<bool, String> {
+fn admit(bytes: &[u8]) -> Result<Option<Promise>, String> {
     if bytes.len() > wyram_web_inbox::PACKET {
         return Err("The engine sent an oversized game packet.".into());
     }
@@ -138,10 +135,16 @@ fn admit(bytes: &[u8]) -> Result<bool, String> {
     });
     match flow {
         Ok((drain, holds)) => {
+            // Register the answer before a drain can release its credit.
+            let answer = holds.then(|| {
+                Promise::new(&mut |resolve, _| {
+                    ANSWERS.with_borrow_mut(|answers| answers.push_back(resolve));
+                })
+            });
             if drain {
                 post(UserEvent::Drain);
             }
-            Ok(holds)
+            Ok(answer)
         }
         // The engine waits long before this, so only a broken engine gets here.
         Err(wyram_web_inbox::Full) => {
@@ -150,26 +153,12 @@ fn admit(bytes: &[u8]) -> Result<bool, String> {
     }
 }
 
-/// One promise for every packet that arrives while the page is behind.
-fn behind() -> Promise {
-    BEHIND.with_borrow_mut(|behind| {
-        let (promise, _) = behind.get_or_insert_with(|| {
-            let mut resume = None;
-            let promise = Promise::new(&mut |resolve, _| resume = Some(resolve));
-            (
-                promise,
-                resume.expect("a promise runs its executor at once"),
-            )
-        });
-        promise.clone()
-    })
-}
-
 pub fn next_packet() -> Option<ReceivedPacket> {
-    let (packet, resumes) = INBOX.with_borrow_mut(|inbox| (inbox.pop(), inbox.resumes()));
-    if resumes && let Some((_, resume)) = BEHIND.take() {
-        // The engine hears of it after this frame or drain, not within it.
-        let _ = resume.call0(&JsValue::NULL);
+    let (packet, answers) = INBOX.with_borrow_mut(|inbox| (inbox.pop(), inbox.answers()));
+    for _ in 0..answers {
+        let answer = ANSWERS.with_borrow_mut(|queue| queue.pop_front().unwrap());
+        // Promise reactions run after this frame or drain.
+        let _ = answer.call0(&JsValue::NULL);
     }
     packet
 }

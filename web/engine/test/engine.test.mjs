@@ -154,6 +154,22 @@ test("a page that falls behind answers for nothing, and for every packet once it
   assert.deepEqual(page.errors, []);
 });
 
+test("returning one packet's credit leaves the next packet outstanding", async () => {
+  const first = Promise.withResolvers();
+  const second = Promise.withResolvers();
+  const engine = openEngine(packet => packet.length === 1 ? first.promise : second.promise, assert.fail);
+  engines.push(engine);
+  const worker = workers.at(-1);
+  worker.say(Uint8Array.of(1));
+  worker.say(Uint8Array.of(2, 3));
+  first.resolve();
+  await turn();
+  assert.deepEqual(worker.posted, [1]);
+  second.resolve();
+  await turn();
+  assert.deepEqual(worker.posted, [1, 2]);
+});
+
 test("a page that stops while the engine waits for it answers for nothing later", async () => {
   const page = slowPage();
   page.fallBehind();

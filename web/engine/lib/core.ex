@@ -5,8 +5,11 @@ defmodule Wyram.Web.Core do
   """
   use GenServer
 
+  @spec start_link(term()) :: GenServer.on_start()
   def start_link(_), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
 
+  # The generated Native functions specify each operation's argument and result types.
+  @spec invoke(String.t(), [term()]) :: term()
   def invoke(op, args) do
     GenServer.call(__MODULE__, {op, :erlang.term_to_binary(args)}, :infinity)
     |> :erlang.binary_to_term()

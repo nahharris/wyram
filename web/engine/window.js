@@ -5,22 +5,26 @@
 
 /** Packets the page may owe an answer for before the engine waits. */
 export const PACKETS = 16;
-/** Their bytes. The packet that reaches this mark is still sent. */
+/** Credit in bytes. The packet that reaches this mark is still sent. */
 export const BYTES = 8 * 1024 * 1024;
+// Even the smallest FIFO admission must return useful space (web/client/inbox).
+const charge = bytes => Math.max(bytes, BYTES / PACKETS);
 
 export class Window {
   #packets = 0;
   #bytes = 0;
+  #credit = 0;
   #wait;
 
   #full() {
-    return this.#packets >= PACKETS || this.#bytes >= BYTES;
+    return this.#packets >= PACKETS || this.#credit >= BYTES;
   }
 
   /** The engine posted a packet. Returns a promise if it has to wait before the next one. */
   sent(bytes) {
     this.#packets++;
     this.#bytes += bytes;
+    this.#credit += charge(bytes);
     if (!this.#full()) return undefined;
     if (!this.#wait) {
       let resume;
@@ -37,6 +41,7 @@ export class Window {
     }
     this.#packets--;
     this.#bytes -= bytes;
+    this.#credit -= charge(bytes);
     if (this.#wait && !this.#full()) {
       this.#wait.resume();
       this.#wait = undefined;

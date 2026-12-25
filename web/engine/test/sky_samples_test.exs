@@ -71,14 +71,36 @@ defmodule Wyram.Web.SkySamplesTest do
     refute_receive {:sampling, _, _}, 50
     assert tasks() == [task]
 
-    # The one on its way serves, and the next refresh samples where the player is by then.
+    # Use the place at completion, even if it changed after the last refresh.
+    ref = answer(task, %{hour: 8.0})
+    assert {samples, nil} = SkySamples.complete(samples, ref, %{hour: 8.0}, {101, 0, 0}, slow())
+    assert {latest, {101, 0, 0}} = sampling()
+    ref = answer(latest, %{hour: 9.0})
+
+    assert {_, %{hour: 9.0}} =
+             SkySamples.complete(samples, ref, %{hour: 9.0}, {101, 0, 0}, slow())
+  end
+
+  test "motion within the same floored cell keeps the sample" do
+    samples = SkySamples.refresh(SkySamples.new(), {-1.0, 4.1, -3.7}, slow())
+    {task, _} = sampling()
     ref = answer(task, %{hour: 8.0})
 
-    assert {samples, %{hour: 8.0}} =
-             SkySamples.complete(samples, ref, %{hour: 8.0}, {100, 0, 0}, slow())
+    assert {_, %{hour: 8.0}} =
+             SkySamples.complete(samples, ref, %{hour: 8.0}, {-0.1, 4.9, -4}, slow())
+  end
 
-    SkySamples.refresh(samples, {101, 0, 0}, slow())
-    assert {_, {101, 0, 0}} = sampling()
+  test "flight across cells gets one immediate follow-up, then waits for a refresh" do
+    samples = SkySamples.refresh(SkySamples.new(), {0, 0, 0}, slow())
+    {task, _} = sampling()
+    ref = answer(task, %{})
+    assert {samples, nil} = SkySamples.complete(samples, ref, %{}, {0, -0.1, 0}, slow())
+    assert {latest, {0, -0.1, 0}} = sampling()
+    ref = answer(latest, %{})
+    assert {samples, nil} = SkySamples.complete(samples, ref, %{}, {0, -0.1, -0.1}, slow())
+    refute_receive {:sampling, _, _}, 50
+    SkySamples.refresh(samples, {0, -1, -2}, slow())
+    assert {_, {0, -1, -2}} = sampling()
   end
 
   test "a sample from before the time changed is dropped, and exactly one more is taken" do

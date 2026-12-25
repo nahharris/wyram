@@ -17,16 +17,17 @@ defmodule Wyram.Web.SpecsTest do
     Code.require_file("prepare.exs", @engine)
     session = Path.wildcard(Path.join(@engine, "../session/lib/*.ex"))
     native = Path.join(@engine, "_build/engine/native.ex")
+    core = Path.join(@engine, "lib/core.ex")
 
     compiled =
       ExUnit.CaptureIO.capture_io(:stderr, fn ->
-        send(self(), {:compiled, Enum.flat_map([native | session], &Code.compile_file/1)})
+        send(self(), {:compiled, Enum.flat_map([core, native | session], &Code.compile_file/1)})
       end)
 
     assert_received {:compiled, modules}
     # Only calls into modules this test leaves out may be unknown.
     refute compiled =~ ~r/undefined|unused|deprecated/ and
-             not (compiled =~ ~r/Wyram\.(Web\.Core|Engine\.(Surfaces|ChunkData|WorldGenerator))/)
+             not (compiled =~ ~r/Popcorn\.JS|Wyram\.Engine\.(Surfaces|ChunkData|WorldGenerator)/)
 
     {:ok, modules: Map.new(modules)}
   end
@@ -69,6 +70,13 @@ defmodule Wyram.Web.SpecsTest do
 
     for {:@, _, [{:spec, _, [{:"::", _, [{name, _, args}, _]}]}]} <- forms,
         do: {name, length(args)}
+  end
+
+  test "the shared bridge accepts a named operation and its positional arguments", %{
+    modules: modules
+  } do
+    assert specs(modules, Wyram.Web.Core)[{:invoke, 2}] ==
+             "invoke(String.t(), [term()]) :: term()"
   end
 
   test "the browser's voxel calls carry the desktop typespecs", %{modules: modules} do

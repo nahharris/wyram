@@ -5,16 +5,16 @@
 //! as the Windows client. A hidden page gets no frames, so it drains with one
 //! event at a time from the high-water mark. Each event admits one batch.
 //!
-//! A page that admits less than the engine sends makes the engine wait. From
-//! a hold mark on it answers for no packet until it is under the mark again.
-//! The engine sends on while fewer than 16 packets and 8 MiB are unanswered
-//! (`web/engine/window.js`), so no more than `HOLD + 15` packets and
-//! `HOLD_BYTES` + 8 MiB + one packet ever wait here. Both are less than half
-//! of what ends the session.
+//! Each packet costs at least one window slot. The inbox answers immediately
+//! up to PREBUFFER. Above it, each answer needs its own space. The total cost
+//! minus unanswered cost never exceeds PREBUFFER, even when snapshots merge.
+//! The worker stops at WINDOW_BYTES, overshooting by less than one PACKET.
+//! Thus less than 44 MiB (at most 87 packets) can wait here.
 //!
-//! The engine's port reads no input while it waits, so the wait is as short
-//! as the limit allows: it ends once the page has admitted as many packets
-//! as it kept back, 16 at most. There is no lower mark to reach first.
+//! A full window needs to recover at most PACKET to send again. Rounding up
+//! to whole FIFO answers costs less than another PACKET. Even 16 tiny pops
+//! free that much. This bounds admissions, assuming messages and answers are
+//! delivered and frames or hidden drains run. It doesn't bound elapsed time.
 use std::collections::VecDeque;
 
 mod lease;
@@ -27,9 +27,15 @@ pub const BYTES: usize = 64 * 1024 * 1024;
 pub const PACKET: usize = 4 * 1024 * 1024;
 /// A hidden page starts to drain at this many waiting packets.
 pub const HIGH_WATER: usize = 64;
-/// The engine waits while this many packets or bytes wait here, or more.
-pub const HOLD: usize = 512;
-pub const HOLD_BYTES: usize = 16 * 1024 * 1024;
+/// Keep one full frame's worth of ordinary packets ready, plus another
+/// frame to absorb bursts. The worker's window is additional.
+const PREBUFFER: usize = 32 * 1024 * 1024;
+const WINDOW_PACKETS: usize = 16;
+const WINDOW_BYTES: usize = 8 * 1024 * 1024;
+
+fn charge(bytes: usize) -> usize {
+    bytes.max(WINDOW_BYTES / WINDOW_PACKETS)
+}
 
 /// The page is not keeping up with the world.
 #[derive(Debug, PartialEq, Eq)]
@@ -39,7 +45,9 @@ pub struct Inbox<P> {
     packets: VecDeque<(P, usize)>,
     bytes: usize,
     drain_posted: bool,
-    holding: bool,
+    cost: usize,
+    unanswered: VecDeque<usize>,
+    debt: usize,
 }
 
 impl<P> Default for Inbox<P> {
@@ -48,7 +56,9 @@ impl<P> Default for Inbox<P> {
             packets: VecDeque::new(),
             bytes: 0,
             drain_posted: false,
-            holding: false,
+            cost: 0,
+            unanswered: VecDeque::new(),
+            debt: 0,
         }
     }
 }
@@ -73,39 +83,45 @@ impl<P> Inbox<P> {
         }
         self.bytes += bytes;
         self.packets.push_back((packet, bytes));
-        self.holding |= self.over();
+        let cost = charge(bytes);
+        self.cost += cost;
+        if self.cost > PREBUFFER || self.holds() {
+            self.unanswered.push_back(cost);
+            self.debt += cost;
+        }
         Ok(())
     }
 
-    /// Whether the engine has to wait for the page. Ask after each push. The
-    /// caller answers for no packet while this holds, whatever becomes of the
-    /// packet: one that a later snapshot replaces still gets its answer.
+    /// Defer this packet's answer if true after a push. A replaced snapshot
+    /// still needs its own answer, even though it no longer takes up space.
     pub fn holds(&self) -> bool {
-        self.holding
+        !self.unanswered.is_empty()
     }
 
-    /// Whether the page is under the mark again since it made the engine
-    /// wait. True once. The caller then answers for every packet it kept
-    /// back. Ask after each pop.
-    pub fn resumes(&mut self) -> bool {
-        let resumes = self.holding && !self.over();
-        self.holding &= !resumes;
-        resumes
-    }
-
-    fn over(&self) -> bool {
-        self.packets.len() >= HOLD || self.bytes >= HOLD_BYTES
+    /// After a pop, return credit for whole packets in arrival order.
+    pub fn answers(&mut self) -> usize {
+        let before = self.unanswered.len();
+        while let Some(&cost) = self.unanswered.front() {
+            if self.cost > PREBUFFER + (self.debt - cost) {
+                break;
+            }
+            self.debt -= cost;
+            self.unanswered.pop_front();
+        }
+        before - self.unanswered.len()
     }
 
     pub fn pop(&mut self) -> Option<P> {
         let (packet, bytes) = self.packets.pop_front()?;
         self.bytes -= bytes;
+        self.cost -= charge(bytes);
         Some(packet)
     }
 
     fn pop_back(&mut self) {
         if let Some((_, bytes)) = self.packets.pop_back() {
             self.bytes -= bytes;
+            self.cost -= charge(bytes);
         }
     }
 
@@ -122,7 +138,7 @@ impl<P> Inbox<P> {
     /// engine waits, so then ask also when the page hides and when it gets
     /// its renderer.
     pub fn wants_drain(&mut self, hidden: bool) -> bool {
-        let behind = self.holding || self.packets.len() >= HIGH_WATER;
+        let behind = self.holds() || self.packets.len() >= HIGH_WATER;
         let post = hidden && !self.drain_posted && behind;
         self.drain_posted |= post;
         post

@@ -32,9 +32,8 @@ function afterVisible(limit, expired) {
  *
  * The engine sends on while `onPacket` has returned for all but a few packets
  * (window.js). A receiver that is behind returns a promise instead, and the
- * engine counts the packet as taken when the promise resolves. It waits
- * meanwhile, which costs the player nothing but time. A rejection ends the
- * session.
+ * engine returns that packet's credit when the promise resolves. The port
+ * cannot read input while the window is full. A rejection ends the session.
  */
 export function openEngine(onPacket, onError) {
   let worker;

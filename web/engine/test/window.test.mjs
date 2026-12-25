@@ -34,6 +34,15 @@ test("a few large packets make the engine wait as well", async () => {
   assert.notEqual(window.sent(large), undefined);
 });
 
+test("small packets spend one slot of credit even ahead of a maximum packet", async () => {
+  const window = new Window();
+  for (let i = 0; i < 8; i++) assert.equal(window.sent(1), undefined);
+  const wait = window.sent(4 * 1024 * 1024);
+  assert.ok(wait);
+  window.answered(1);
+  assert.equal(await settled(wait), true);
+});
+
 test("the engine keeps waiting while the page owes it too many bytes", async () => {
   const window = new Window();
   for (let sent = 0; sent < 3; sent++) window.sent(BYTES);

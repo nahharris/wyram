@@ -9,6 +9,11 @@ defmodule Wyram.Web.ClientPortTest.Stage do
   @moduledoc false
   def put(test), do: :persistent_term.put(__MODULE__, test)
   def tell(message), do: send(:persistent_term.get(__MODULE__), message)
+
+  def move(x, y, z),
+    do: :persistent_term.put({__MODULE__, :player}, %{id: "player", x: x, y: y, z: z})
+
+  def characters, do: [:persistent_term.get({__MODULE__, :player})]
 end
 
 defmodule Wyram.Web.ClientPortTest do
@@ -46,6 +51,7 @@ defmodule Wyram.Web.ClientPortTest do
 
   setup do
     Stage.put(self())
+    Stage.move(8.5, 70.0, -3.5)
     start_supervised!({Task.Supervisor, name: Wyram.Engine.StreamSupervisor})
 
     generation = %{
@@ -108,6 +114,20 @@ defmodule Wyram.Web.ClientPortTest do
     assert_in_delta hour, 8.0, 0.1
     refute_receive {:air_at, _, _}, 100
     assert Process.alive?(port)
+  end
+
+  test "a character update invalidates the old sky without blocking input", %{port: port} do
+    {old, _} = sampling()
+    Stage.move(8.9, 70.0, -4.1)
+    GenServer.cast(port, :characters_ready)
+    assert_receive {:packet, %{"type" => "character_states"}}
+    send(old, :answer)
+    assert {latest, {8, 70, -5}} = sampling()
+    page_sends(port, %{type: "input", sequence: 9})
+    assert_receive {:input, %{"sequence" => 9}}
+    assert skies() == []
+    send(latest, :answer)
+    assert [_one] = skies()
   end
 
   test "a regular refresh while a sample waits starts no other", %{port: port} do
