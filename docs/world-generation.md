@@ -376,7 +376,7 @@ Choose one way to place a structure.
 - Set `distance` (64 to 4096) for an approximate mean distance to the nearest neighbor in blocks. All biomes of one realm with the same distance and salt share one population. The generator tries up to 32 sites in the inner 80% of each square of side `round(distance * 1.4)`. Each suitable site has a chance of acceptance given by its biome's `preference` (0 to 1, default 1). The first accepted site wins. Sparse islands, steep land and very low preferences can leave empty squares and increase the distance.
 - For direct control, set `spacing` (64 to 4096, default 512) and `density` (0 to 1, default 0.5). Each square of that side has one candidate and that chance of using it. The two fields cannot be used with `distance`.
 
-A biome can have four structures with different salts. A structure's reach must fit within one grid spacing. On land and on the seabed a structure leans with the slope around it. Places steeper than `max_slope` (0 to 1, default 0.5) get none. With `follow_ground: true`, endpoints follow local slopes instead. The generator interpolates ground heights sampled every 16 blocks around the anchor. Parts on islands and in the underworld stay level.
+A biome can have six structures with different salts. A structure's reach must fit within one grid spacing. On land and on the seabed a structure leans with the slope around it. Places steeper than `max_slope` (0 to 1, default 0.5) get none. With `follow_ground: true`, endpoints follow local slopes instead. The generator interpolates ground heights sampled every 16 blocks around the anchor. Parts on islands and in the underworld stay level.
 
 For ground-following structures, each of the eight slopes sampled from the center must also fit `max_slope`. This keeps opposing cliffs from cancelling out in the average. Smaller dips between samples can still bury parts.
 
@@ -450,7 +450,7 @@ They are a population of their own and move no colossus. With the usual view
 of 1,408 blocks, about one place in four has a site in sight. Stone outlasts
 bone, so they are less worn than the colossi of their generation. The red
 desert uses `structures: {Wyram.Remains, :desert}`, which joins both builders.
-A biome holds four structures at most, and these two biomes are now full.
+A biome holds up to six structures.
 `Wyram.Engine.Native.structure_anchors/3` finds anchors in an area for content tests.
 
 ## Bounds, streaming and spawning

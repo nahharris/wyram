@@ -776,3 +776,27 @@ fn biome_borders_are_coherent_and_solid_away_from_the_border() {
     assert!(scattered > 0.2, "{scattered}");
     assert!(coherent < 0.02, "{coherent}");
 }
+
+#[test]
+fn six_independent_populations_fit_beside_the_woodland_but_a_seventh_is_refused() {
+    let mut world = settings(skeleton());
+    for salt in 6..=10 {
+        world.biomes[0]
+            .structures
+            .push(Structure { salt, ..skeleton() });
+    }
+    let g = Generator::new(2026, world.clone()).expect("six populations");
+    let area = |g: &Generator| g.structure_anchors([-1024, -1024], [1024, 1024]);
+    let mut expected = vec![];
+    for population in &world.biomes[0].structures {
+        let anchors = area(&Generator::new(2026, settings(population.clone())).unwrap());
+        assert!(!anchors.is_empty());
+        expected.extend(anchors);
+    }
+    assert_eq!(area(&g), expected);
+    world.biomes[0].structures.push(Structure {
+        salt: 11,
+        ..skeleton()
+    });
+    assert!(Generator::new(2026, world).is_err());
+}
