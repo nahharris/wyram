@@ -74,7 +74,8 @@ fn any_carver_opens(_: &Generator, _: &Carver, _: [i32; 3], _: i32) -> bool {
     kani::any()
 }
 
-/// `openings_hold_only_what_is_kept` shows that a column gets nothing but such openings.
+/// `a_part_opens_only_what_is_kept_and_no_other_shell` and
+/// `openings_hold_only_what_parts_open` show that a column gets nothing but such openings.
 /// So whatever a part asks for, no opening touches the lowest layer or reaches above the
 /// ground, and ground less than three blocks above the sea keeps eight blocks as a lid.
 #[kani::proof]
@@ -141,43 +142,63 @@ fn is_same(a: [i32; 2], b: [i32; 2]) -> bool {
     a[0] == b[0] && a[1] == b[1]
 }
 
-/// Each opening of a column is what `kept` has left of what one of the parts asks for. It
-/// meets no sealed heights except those of this very part. The parts, what is kept and what
-/// is sealed are arbitrary.
+/// What a part opens is what `kept` has left of what it asks for, and it meets no sealed
+/// heights except its own. All of these are arbitrary.
 #[kani::proof]
 #[kani::unwind(9)]
 #[kani::stub(Part::opening, numbered_opening)]
 #[kani::stub(Part::sealed, known_sealed)]
 #[kani::stub(kept, known_kept)]
-fn openings_hold_only_what_is_kept() {
+fn a_part_opens_only_what_is_kept_and_no_other_shell() {
     let g = world();
     let mut column = any_column(&g);
-    let shells: [[i32; 2]; 2] = kani::any();
-    column.sealed = vec![shells[0], shells[1]];
+    let shells: [[i32; 2]; 3] = kani::any();
+    column.sealed = shells.to_vec();
     ANSWERS.asks.set(kani::any());
     ANSWERS.kept.set(kani::any());
     ANSWERS.sealed.set(kani::any());
-    let parts = [marked_part(0), marked_part(1), marked_part(2)];
-    let found = openings(&g, &parts, [0; 2], &column);
-    kani::cover!(found.len() == 3, "all parts open something");
-    let (asks, kept, own) = (ANSWERS.asks.get(), ANSWERS.kept.get(), ANSWERS.sealed.get());
-    // Fixed positions, as unknown ones in a growing list keep the solver busy for minutes.
-    for i in 0..3 {
-        let Some(&[low, high]) = found.get(i) else {
-            break;
-        };
-        let left = |part: usize| asks[part] && kept[part].is_some_and(|v| is_same(v, [low, high]));
-        assert!(left(0) || left(1) || left(2), "an opening that is not kept");
+    let found = opened_by(&marked_part(0), &g, [0; 2], &column);
+    if let Some([low, high]) = found {
+        let kept = ANSWERS.kept.get()[0].filter(|_| ANSWERS.asks.get()[0]);
+        assert!(
+            kept.is_some_and(|v| is_same(v, [low, high])),
+            "an opening that is not kept"
+        );
+        let own = ANSWERS.sealed.get()[0];
         for shell in shells {
             if shell[0] <= high && low <= shell[1] {
-                let itself =
-                    |part: usize| left(part) && own[part].is_some_and(|v| is_same(v, shell));
-                kani::cover!(itself(1), "a sealed cavern");
+                kani::cover!(true, "a sealed cavern");
                 assert!(
-                    itself(0) || itself(1) || itself(2),
+                    own.is_some_and(|v| is_same(v, shell)),
                     "something else opens a sealed cavern"
                 );
             }
+        }
+    }
+    std::mem::forget((g, column));
+}
+
+fn known_part(part: &Part, _: &Generator, _: [i32; 2], _: &Column) -> Option<[i32; 2]> {
+    ANSWERS.kept.get()[part.low[0] as usize]
+}
+
+/// The openings of a column are those of its parts, and nothing else.
+#[kani::proof]
+#[kani::unwind(8)]
+#[kani::stub(opened_by, known_part)]
+fn openings_hold_only_what_parts_open() {
+    let g = world();
+    let column = any_column(&g);
+    ANSWERS.kept.set(kani::any());
+    let parts = [marked_part(0), marked_part(1), marked_part(2)];
+    let found = openings(&g, &parts, [0; 2], &column);
+    kani::cover!(found.len() == 3, "all parts open something");
+    let known = ANSWERS.kept.get();
+    // Fixed positions, as unknown ones in a growing list keep the solver busy for minutes.
+    for i in 0..3 {
+        if let Some(opening) = found.get(i) {
+            let is_it = |part: usize| known[part].is_some_and(|v| is_same(v, *opening));
+            assert!(is_it(0) || is_it(1) || is_it(2), "an opening of no part");
         }
     }
     std::mem::forget((g, column, found));
@@ -765,8 +786,9 @@ fn a_column_knows_every_shell() {
 }
 
 /// Where a sealed cavern or the rock around it lies, a place is open only if an opening of
-/// the column holds it, whatever carvers open. `openings_hold_only_what_is_kept` shows that
-/// this opening belongs to that cavern, and `a_column_knows_every_shell` that none is missing.
+/// the column holds it, whatever carvers open. This opening belongs to that very cavern, as
+/// `a_part_opens_only_what_is_kept_and_no_other_shell` shows, and `a_column_knows_every_shell`
+/// that no shell is missing.
 #[kani::proof]
 #[kani::unwind(8)]
 #[kani::stub(Generator::carved, any_carved)]

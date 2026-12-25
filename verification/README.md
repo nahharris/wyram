@@ -194,9 +194,10 @@ The [cave harnesses](kani/caverns.rs) show the rest on the real `caverns.rs`:
 - `what_is_kept_spares_the_lowest_layer_and_the_lid_near_the_sea` lets a part ask for
   anything. What `kept` leaves of it never touches the lowest layer, never reaches above
   the ground, and stays eight blocks below ground that is lower than three blocks above
-  the sea. `openings_hold_only_what_is_kept` shows that a column gets no other openings,
-  for three parts and two sealed heights. Both at once took more than six minutes and too
-  much memory.
+  the sea. `a_part_opens_only_what_is_kept_and_no_other_shell` shows it for what a part opens
+  beside three sealed heights, and `openings_hold_only_what_parts_open` that a column of
+  three parts gets no other openings. All at once took more than six minutes and too much
+  memory.
 - `a_site_joins_only_cells_of_its_group` runs `Plan::add` with arbitrary cells and
   choices. Each part starts at the middle of its own cell, and a passage ends at a cell of
   the same group.
@@ -212,8 +213,8 @@ The [cave harnesses](kani/caverns.rs) show the rest on the real `caverns.rs`:
 
 - Three harnesses show that a height that belongs to a sealed cavern or its shell is open
   only if that very cavern opens it. `a_column_knows_every_shell` runs the real
-  `Nearby::open`. `openings_hold_only_what_is_kept` shows that an opening meets no shell but
-  that of its own part. `nothing_but_an_opening_opens_a_shell` lets carvers open anything
+  `Nearby::open`. `a_part_opens_only_what_is_kept_and_no_other_shell` shows that an opening
+  meets no shell but that of its own part. `nothing_but_an_opening_opens_a_shell` lets carvers open anything
   and shows that they stop at shells. All at once had no result after more than ten minutes.
 - `a_shell_surrounds_every_open_place_of_a_sealed_cavern` shows that the shell reaches four
   blocks above and below each open place and into the four columns beside it, and that the

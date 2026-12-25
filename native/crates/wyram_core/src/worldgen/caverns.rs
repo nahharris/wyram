@@ -906,16 +906,18 @@ fn leads_inside(g: &Generator, trail: &Trail, cavern: &Part) -> bool {
 
 /// What parts open in a column, each from its lowest to its highest place.
 fn openings(g: &Generator, parts: &[Part], at: [i32; 2], column: &Column) -> Vec<[i32; 2]> {
-    let open = |part: &Part| {
-        let [low, high] = kept(g, part.opening(g, at, column)?, column)?;
-        // Everything keeps away from sealed caverns. Should another part come near one, it
-        // ends there.
-        let own = part.sealed(at);
-        let meets = |[from, to]: &&[i32; 2]| *from <= high && *to >= low;
-        let mut met = column.sealed.iter().filter(meets);
-        met.all(|other| Some(*other) == own).then_some([low, high])
-    };
+    let open = |part| opened_by(part, g, at, column);
     parts.iter().filter_map(open).collect()
+}
+
+/// What one part opens. Everything keeps away from sealed caverns. Should another part come
+/// near one, it ends there.
+fn opened_by(part: &Part, g: &Generator, at: [i32; 2], column: &Column) -> Option<[i32; 2]> {
+    let [low, high] = kept(g, part.opening(g, at, column)?, column)?;
+    let own = part.sealed(at);
+    let meets = |[from, to]: &&[i32; 2]| *from <= high && *to >= low;
+    let mut met = column.sealed.iter().filter(meets);
+    met.all(|other| Some(*other) == own).then_some([low, high])
 }
 
 /// The parts of caves that can open a place between two corners, and the trails that reach
