@@ -79,7 +79,7 @@ run_cmd do
                ``Runner.strangers, ``Runner.failed, ``Runner.alone, ``Runner.act, ``Runner.visit,
                ``Runner.action, ``Runner.react, ``Runner.kept, ``Runner.arrives,
                ``Runner.stay,
-               ``Anchor.attached, ``Anchor.flying,
+               ``Anchor.attached, ``Anchor.release, ``Anchor.tip, ``Anchor.flying,
                ``Shots.presses, ``Shots.once, ``Shots.taps, ``Shots.split, ``Shots.means,
                ``Shots.downThrowsNothing, ``Shots.tapThrows, ``Shots.goesUp, ``Shots.staysDown,
                ``Air.shares_add_up, ``Air.weights_add_up, ``Air.parts_add_up, ``Air.adds_up,
