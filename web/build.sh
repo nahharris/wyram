@@ -55,7 +55,7 @@ bash web/engine/build.sh
 
 check_source
 for file in web/dist/{index.html,core/core.js,core/core_bg.wasm,client/client.js,client/client_bg.wasm} \
-  web/dist/engine/{engine.js,worker.js,index.mjs,worker.mjs,beam.emu.mjs,beam.wasm,otp/manifest.json} \
+  web/dist/engine/{engine.js,outbox.js,worker.js,index.mjs,worker.mjs,beam.emu.mjs,beam.wasm,otp/manifest.json} \
   web/dist/engine/otp/lib/{app,deps,stdlib}.*.tar; do
   if [[ ! -s "$file" ]]; then
     echo "Missing web release file: $file" >&2
