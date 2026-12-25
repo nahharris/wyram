@@ -7,6 +7,8 @@ use std::thread::JoinHandle;
 
 #[derive(Default, Serialize)]
 pub struct FrameSample {
+    #[serde(skip)]
+    pub presented: bool,
     pub build_profile: &'static str,
     pub opt_level: &'static str,
     pub frame_ms: f64,

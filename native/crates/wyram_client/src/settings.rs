@@ -72,6 +72,7 @@ impl Settings {
     }
 
     /// Uses view distances from the environment, which development tools set.
+    #[cfg(diagnostics)]
     pub fn with_environment(mut self, read: impl Fn(&str) -> Option<String>) -> Self {
         if let Some(near) = read("WYRAM_NEAR_VIEW_RADIUS").and_then(|v| v.parse().ok()) {
             self.near = near;
@@ -151,6 +152,7 @@ mod tests {
         std::fs::remove_dir_all(directory).unwrap();
     }
 
+    #[cfg(diagnostics)]
     #[test]
     fn the_environment_overrides_view_distances() {
         let read = |name: &str| (name == "WYRAM_DISTANT_RINGS").then(|| "4".to_string());

@@ -8,6 +8,8 @@ fn held(sequence: u64) -> bool {
 
 fn input(sequence: u64, presses: &Presses) -> ClientPacket {
     ClientPacket::Input {
+        #[cfg(diagnostics)]
+        jump_frame: None,
         sequence,
         epoch: 0,
         intent: Intent {
@@ -75,7 +77,7 @@ fn every_order_of_packets_keeps_the_presses_and_the_edits() {
                     continue;
                 }
             };
-            assert_eq!(queue.push(packet, Instant::now()), Ok(()));
+            assert_eq!(queue.push(packet), Ok(()));
             let waiting = queue.pending.iter();
             let inputs = waiting.filter(|p| matches!(p.packet, ClientPacket::Input { .. }));
             assert!(inputs.count() <= 1);
@@ -122,11 +124,11 @@ fn a_full_queue_refuses_edits_but_never_an_input() {
     let (x, y, z, id) = (0, 0, 0, 1);
     let edit = || ClientPacket::Edit { x, y, z, id };
     for _ in 0..EDIT_CAPACITY {
-        assert_eq!(queue.push(edit(), Instant::now()), Ok(()));
+        assert_eq!(queue.push(edit()), Ok(()));
     }
-    assert_eq!(queue.push(edit(), Instant::now()), Err(Full));
+    assert_eq!(queue.push(edit()), Err(Full));
     let presses = Presses::default();
-    assert_eq!(queue.push(input(1, &presses), Instant::now()), Ok(()));
+    assert_eq!(queue.push(input(1, &presses)), Ok(()));
     queue.pop();
-    assert_eq!(queue.push(edit(), Instant::now()), Ok(()));
+    assert_eq!(queue.push(edit()), Ok(()));
 }

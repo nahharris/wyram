@@ -101,15 +101,7 @@ fn graphics() -> Graphics {
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
     });
-    Graphics::build(
-        Target::Picture(picture),
-        &adapter,
-        gpu,
-        config,
-        vec![],
-        false,
-    )
-    .unwrap()
+    Graphics::build(Target::Picture(picture), gpu, config, vec![]).unwrap()
 }
 
 fn luck(x: i32, z: i32) -> u32 {

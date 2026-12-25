@@ -1,8 +1,11 @@
 use crate::world::Vertex;
 use glam::Vec3;
 use std::collections::BTreeMap;
+#[cfg(diagnostics)]
 use std::time::Instant;
 
+/// What the last preparation did.
+#[cfg(diagnostics)]
 #[derive(Default)]
 pub struct PrepareStats {
     pub collect_ms: f64,
@@ -26,14 +29,14 @@ pub struct BlendedMeshes {
     centers: Vec<Vec3>,
     order: Vec<u64>,
     indices: Vec<u32>,
+    #[cfg(diagnostics)]
+    pub stats: PrepareStats,
 }
 
 #[derive(Default)]
 struct UploadPlan {
     vertices: bool,
     indices: bool,
-    collect_ms: f64,
-    sort_ms: f64,
 }
 
 impl BlendedMeshes {
@@ -59,10 +62,18 @@ impl BlendedMeshes {
     }
 
     fn prepare_cpu(&mut self, eye: Vec3, shows: impl Fn([i32; 3]) -> bool) -> UploadPlan {
+        #[cfg(diagnostics)]
+        {
+            self.stats = PrepareStats {
+                quads: self.vertices.len(),
+                ..PrepareStats::default()
+            };
+        }
         if !self.dirty && self.eye == Some(eye) {
             return UploadPlan::default();
         }
         let geometry_changed = self.dirty;
+        #[cfg(diagnostics)]
         let collect = Instant::now();
         self.eye = Some(eye);
         self.dirty = false;
@@ -80,11 +91,14 @@ impl BlendedMeshes {
         }
         self.count = u32::try_from(self.vertices.len() * 6)
             .expect("resident blended vertex count fits GPU indices");
-        let collect_ms = if geometry_changed {
-            collect.elapsed().as_secs_f64() * 1000.0
-        } else {
-            0.0
-        };
+        #[cfg(diagnostics)]
+        {
+            self.stats.quads = self.vertices.len();
+            if geometry_changed {
+                self.stats.collect_ms = collect.elapsed().as_secs_f64() * 1000.0;
+            }
+        }
+        #[cfg(diagnostics)]
         let sort = Instant::now();
         self.order.clear();
         self.order
@@ -111,11 +125,13 @@ impl BlendedMeshes {
             let first = rank as u32 * 6;
             *triangle_pair = [first, first + 1, first + 2, first + 3, first + 4, first + 5];
         }
+        #[cfg(diagnostics)]
+        {
+            self.stats.sort_ms = sort.elapsed().as_secs_f64() * 1000.0;
+        }
         UploadPlan {
             vertices: geometry_changed,
             indices: true,
-            collect_ms,
-            sort_ms: sort.elapsed().as_secs_f64() * 1000.0,
         }
     }
 
@@ -125,20 +141,18 @@ impl BlendedMeshes {
         queue: &wgpu::Queue,
         eye: Vec3,
         shows: impl Fn([i32; 3]) -> bool,
-    ) -> PrepareStats {
+    ) {
         let plan = self.prepare_cpu(eye, shows);
-        let mut stats = PrepareStats {
-            collect_ms: plan.collect_ms,
-            sort_ms: plan.sort_ms,
-            quads: self.vertices.len(),
-            ..PrepareStats::default()
-        };
         if self.count == 0 {
-            return stats;
+            return;
         }
+        #[cfg(diagnostics)]
         let write = Instant::now();
         if plan.vertices {
-            stats.bytes += self.vertices.len() * size_of::<[Vertex; 6]>();
+            #[cfg(diagnostics)]
+            {
+                self.stats.bytes += self.vertices.len() * size_of::<[Vertex; 6]>();
+            }
             upload(
                 device,
                 queue,
@@ -150,7 +164,10 @@ impl BlendedMeshes {
             );
         }
         if plan.indices {
-            stats.bytes += self.indices.len() * size_of::<u32>();
+            #[cfg(diagnostics)]
+            {
+                self.stats.bytes += self.indices.len() * size_of::<u32>();
+            }
             upload(
                 device,
                 queue,
@@ -161,10 +178,10 @@ impl BlendedMeshes {
                 "Ordered blended indices",
             );
         }
+        #[cfg(diagnostics)]
         if plan.vertices || plan.indices {
-            stats.write_ms = write.elapsed().as_secs_f64() * 1000.0;
+            self.stats.write_ms = write.elapsed().as_secs_f64() * 1000.0;
         }
-        stats
     }
 
     pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {

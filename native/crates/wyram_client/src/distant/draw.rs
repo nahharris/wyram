@@ -7,7 +7,6 @@ use super::coverage::{Coverage, SIDE, TileKey, ring};
 use super::mesh::{Quad, TileMesh};
 use crate::frustum::Frustum;
 use crate::light;
-use crate::telemetry::FrameSample;
 use crate::world::Vertex;
 
 struct Buffers {
@@ -27,7 +26,11 @@ pub struct Renderer {
     /// Two triangles per quad, shared by all tiles.
     indices: Option<(wgpu::Buffer, u32)>,
     tiles: HashMap<TileKey, Buffers>,
+    #[cfg(diagnostics)]
     pub bytes: usize,
+    /// Draw calls and quads of the last picture.
+    #[cfg(diagnostics)]
+    pub drawn: std::cell::Cell<[usize; 2]>,
 }
 
 /// The view of distant terrain and the owners of all columns.
@@ -155,7 +158,10 @@ impl Renderer {
             group,
             indices: None,
             tiles: HashMap::new(),
+            #[cfg(diagnostics)]
             bytes: 0,
+            #[cfg(diagnostics)]
+            drawn: Default::default(),
         }
     }
 
@@ -185,7 +191,10 @@ impl Renderer {
             bytemuck::cast_slice(&mesh.liquid),
         );
         self.reserve_indices(device, queue, quads as u32);
-        self.bytes += quads * size_of::<Quad>();
+        #[cfg(diagnostics)]
+        {
+            self.bytes += quads * size_of::<Quad>();
+        }
         let width = (key[0] * wyram_core::worldgen::TILE_CELLS) as f32;
         let corner = |offset: f32, y: f32| {
             [
@@ -207,11 +216,14 @@ impl Renderer {
     }
 
     pub fn remove(&mut self, key: &TileKey) {
-        if let Some(tile) = self.tiles.remove(key) {
+        #[cfg(diagnostics)]
+        if let Some(tile) = self.tiles.get(key) {
             self.bytes -= (tile.solid + tile.liquid) as usize * size_of::<Quad>();
         }
+        self.tiles.remove(key);
     }
 
+    #[cfg(diagnostics)]
     pub fn len(&self) -> usize {
         self.tiles.len()
     }
@@ -281,13 +293,7 @@ impl Renderer {
         }
     }
 
-    pub fn draw(
-        &self,
-        pass: &mut wgpu::RenderPass<'_>,
-        frustum: &Frustum,
-        coverage: &Coverage,
-        stats: &mut FrameSample,
-    ) {
+    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, frustum: &Frustum, coverage: &Coverage) {
         let Some((indices, _)) = &self.indices else {
             return;
         };
@@ -300,6 +306,8 @@ impl Renderer {
             .collect();
         pass.set_bind_group(0, &self.group, &[]);
         pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
+        #[cfg(diagnostics)]
+        let mut drawn = [0; 2];
         for (pipeline, liquid) in [(&self.solid, false), (&self.liquid, true)] {
             pass.set_pipeline(pipeline);
             for (key, tile) in &visible {
@@ -311,13 +319,18 @@ impl Renderer {
                 if range.is_empty() {
                     continue;
                 }
-                stats.distant_draws += 1;
-                stats.distant_quads += range.len() / 6;
+                #[cfg(diagnostics)]
+                {
+                    drawn[0] += 1;
+                    drawn[1] += range.len() / 6;
+                }
                 pass.set_vertex_buffer(0, tile.vertices.slice(..));
                 let ring = u32::from(ring(key[0]));
                 pass.draw_indexed(range, 0, ring..ring + 1);
             }
         }
+        #[cfg(diagnostics)]
+        self.drawn.set(drawn);
     }
 
     fn reserve_indices(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, quads: u32) {

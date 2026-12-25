@@ -110,9 +110,8 @@ fn the_view_inside_liquids() {
         );
         let mut encoder = device.create_command_encoder(&Default::default());
         light.cast(
-            &mut encoder,
+            crate::Recorder::new(&mut encoder),
             &painter.group,
-            None,
             |pass, reach| {
                 let slab = if reach.clear { &surface } else { &roof };
                 pass.set_vertex_buffer(0, slab.slice(..));
@@ -141,7 +140,10 @@ fn the_view_inside_liquids() {
             ..Default::default()
         });
         fog.draw(&mut encoder, &light.group);
-        film.develop(&mut encoder, &screen.create_view(&Default::default()), None);
+        film.develop(
+            crate::Recorder::new(&mut encoder),
+            &screen.create_view(&Default::default()),
+        );
         let mut center = screen.as_image_copy();
         center.origin = wgpu::Origin3d { x: 32, y: 32, z: 0 };
         encoder.copy_texture_to_buffer(
