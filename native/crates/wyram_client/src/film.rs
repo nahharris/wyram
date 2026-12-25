@@ -29,6 +29,7 @@ impl Film {
                 depth_entry(2),
                 texture_entry(3, FLOAT),
                 texture_entry(4, FLOAT),
+                texture_entry(5, FLOAT),
                 wgpu::BindGroupLayoutEntry {
                     binding: 1,
                     visibility: wgpu::ShaderStages::FRAGMENT,
@@ -133,6 +134,10 @@ impl Film {
                     binding: 4,
                     resource: wgpu::BindingResource::TextureView(&fog.corners),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::TextureView(&fog.clouds),
+                },
             ],
         });
         (view, group)
@@ -148,9 +153,11 @@ impl Film {
         (self.view, self.group) = Self::frame(device, &self.layout, &self.mood, size, depth, fog);
     }
 
-    /// Eyes get used to the dark, where they see less color.
-    pub fn expose(&self, queue: &wgpu::Queue, mood: &Mood) {
-        let values = [mood.exposure, mood.saturation, 0.0, 0.0];
+    /// Eyes get used to the dark, where they see less color. Tells also whether clouds come
+    /// before the fog, as they do for an eye above it.
+    pub fn expose(&self, queue: &wgpu::Queue, mood: &Mood, clouds_first: bool) {
+        let first = f32::from(u8::from(clouds_first));
+        let values = [mood.exposure, mood.saturation, first, 0.0];
         queue.write_buffer(&self.mood, 0, bytemuck::cast_slice(&values));
     }
 
