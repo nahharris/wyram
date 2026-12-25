@@ -2,6 +2,10 @@
 
 Run `mise run setup` once, then `mise run test`. The Windows CI workflow runs the same test task.
 
+The [development session checks](development-verification.md) exercise fresh games,
+save copies, the CLI and MCP, jump receipts and history loss. The Windows package
+audit runs in `mise run package`. The graphics adapter test is opt-in.
+
 The engine tests install two compiled packages from `test/fixtures/plugins` into a fresh data directory for each run. `test_terrain` supplies three deliberately non-game block names and the layered terrain palette; `test_addon` depends on it and adds a block. These packages are test fixtures and are never included in the game release. A third one, `test_creature`, is a small game whose creatures have abilities of their own. `plugin_ability_test.exs` installs it from `dist/` in a temporary folder, and `scripts/test-plugin-ability.ps1` plays it in the running engine. A fourth one, `test_playground`, has a block that refuses grappling hooks, for the [playground](playground.md).
 
 Tests can't open your own worlds or plugins. In the test environment the engine starts only when `WYRAM_DATA_DIR` names a folder inside the project, such as `.tools/data`. `mise run test` sets one. For a single file, set it yourself and put `test_terrain` and `test_addon` from `dist/` into its `plugins` folder. Leave `test_creature` out: it is a second game, and the engine wouldn't know which one to play.
