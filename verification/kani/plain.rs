@@ -355,7 +355,7 @@ fn any_settings(carvers: Vec<Carver>) -> Settings {
 }
 
 /// Any world with two biomes. Settings that nothing here reads keep their defaults.
-fn any_generator(carvers: Vec<Carver>) -> Generator {
+pub(super) fn any_generator(carvers: Vec<Carver>) -> Generator {
     let settings = any_settings(carvers);
     kani::assume(in_range(&settings));
     let seed = kani::any();
@@ -533,7 +533,12 @@ fn any_instance(feature: &Feature, sea_level: i32) -> features::Instance<'_> {
         realm: if feature.kind == kelp::KIND {
             Realm::Ocean
         } else if feature.root != 0 {
-            Realm::Surface
+            // As `valid_content` demands.
+            if kani::any() {
+                Realm::Surface
+            } else {
+                Realm::Skies
+            }
         } else {
             any_realm()
         },
@@ -973,7 +978,11 @@ fn a_plain_chunk_holds_one_block_everywhere() {
         assert!(!GHOST.structure_touches.get(), "a structure is missing");
         let near = &area.features[0];
         if matches!(filling, Filling::Rock(_)) && feature.root != 0 {
-            kani::cover!(true, "plain rock beyond the roots");
+            kani::cover!(near.realm == Realm::Surface, "plain rock beyond the roots");
+            kani::cover!(
+                near.realm == Realm::Skies && p[1] > column.height,
+                "plain rock of an island beyond the roots"
+            );
             assert!(!near.touches(min, max), "plain rock may hide a buried root");
         }
         let real = if near.touches(min, max) {
@@ -1188,6 +1197,7 @@ fn sample_column() -> Column {
 
 /// Check the result against the declared box independently of touches. Shapes
 /// and root membership are arbitrary, including false positives out of bounds.
+/// So even a root that would come out below its island replaces nothing there.
 #[kani::proof]
 #[kani::stub(features::Instance::sampled_block, any_feature_block)]
 #[kani::stub(trees::Tree::root_at, any_root)]
@@ -1209,9 +1219,12 @@ fn only_a_root_inside_its_tree_can_replace_ground() {
         );
         kani::cover!(cell == 16, "distant tree");
     }
-    if id != 0 && p[1] <= column.height {
+    // The ground of the land or an island, and not water that a plant may fill.
+    if id != 0 && (p[1] <= column.height || column.sea != Some(id)) {
         let allowed = features::may_grow(id, p, &column);
-        assert!(allowed == (column.height - p[1] <= 4));
+        let is_soil = |top: i32| p[1] <= top && top - p[1] <= 4;
+        let on_island = column.island.is_some_and(|(_, top)| is_soil(top));
+        assert!(allowed == (is_soil(column.height) || on_island));
         kani::cover!(
             allowed && f.root == 0 && instance.in_water(),
             "ocean plant at ground"
@@ -1220,15 +1233,28 @@ fn only_a_root_inside_its_tree_can_replace_ground() {
             allowed && new != id && column.height - p[1] == 4,
             "deepest root"
         );
+        kani::cover!(
+            allowed
+                && new != id
+                && instance.realm == Realm::Skies
+                && column.island.is_some_and(|(_, top)| top - p[1] == 4),
+            "deepest root in an island"
+        );
         if new != id {
             assert!(
-                f.kind == 0
-                    && f.root != 0
-                    && f.branch != 0
-                    && new == f.root
-                    && cell == 1
-                    && instance.realm == Realm::Surface,
+                f.kind == 0 && f.root != 0 && f.branch != 0 && new == f.root && cell == 1,
                 "non-root replaced ground"
+            );
+            // Its own ground: the land, or the island that the column belongs to.
+            assert!(
+                match instance.realm {
+                    Realm::Surface => p[1] <= column.height,
+                    Realm::Skies => column
+                        .island
+                        .is_some_and(|(bottom, top)| bottom <= p[1] && p[1] <= top),
+                    _ => false,
+                },
+                "a root replaced the ground of another realm"
             );
         }
     }

@@ -152,8 +152,9 @@ fn a_settled_island_keeps_its_hills_below_the_top_of_its_layer() {
     kani::cover!(islands.layers.len() == 8, "eight layers");
 }
 
-/// Every block of an island lies in its layer. And in a column outside the water of its
-/// brooks, the ground is higher than that water.
+/// Every block of an island lies in its layer. In a column outside the water of its brooks,
+/// the ground is higher than that water, and in every bed it is lower. So the height of the
+/// ground alone tells whether a column is a bed, which roots rely on.
 #[kani::proof]
 #[kani::unwind(4)]
 #[kani::stub(noise::hash, any_hash)]
@@ -178,6 +179,11 @@ fn an_island_keeps_to_its_layer_and_rises_above_its_water() {
             "water above its bank"
         );
     }
+    assert!(
+        level.is_none_or(|level| level == isle.level()),
+        "a brook with a level of its own"
+    );
+    assert!(!wet || top < isle.level(), "a bed as high as its water");
     kani::cover!(!wet && level.is_some(), "a bank");
     kani::cover!(wet, "a bed");
     kani::cover!(level.is_none(), "an island without a brook");

@@ -218,3 +218,92 @@ fn distant_upright_survives_the_corner() {
         "thin upright vanished"
     );
 }
+
+fn found(hash: u64) -> Found {
+    Found {
+        member: kani::any(),
+        site: Site {
+            realm: Realm::Surface,
+            anchor: kani::any(),
+            slope: [0.0; 2],
+            lying: None,
+        },
+        hash,
+    }
+}
+
+type Key = ((usize, usize), [i32; 3], u64);
+
+fn key(found: Option<Found>) -> Option<Key> {
+    found.map(|f| (f.member, f.site.anchor, f.hash))
+}
+
+/// What a memory answers for a cell is what a search of that cell finds, whatever it was
+/// asked before. By induction over all questions: the slot of the cell holds nothing, or the
+/// right answer for one of the cells that share it, and that stays so. The question of another
+/// thread can only fall between looking up and writing down, as both hold the lock. Here it
+/// falls there: the search itself asks for any other cell.
+#[kani::proof]
+#[kani::unwind(258)]
+fn a_remembered_cell_equals_a_fresh_search() {
+    let memory = Memory::new();
+    let cells: [[i32; 2]; 2] = kani::any();
+    let [asked, other] = cells;
+    // The right answers. Equal cells have equal ones.
+    let first = kani::any::<bool>().then(|| found(1));
+    let second = if asked == other {
+        first
+    } else {
+        kani::any::<bool>().then(|| found(2))
+    };
+    let slot = |[x, z]: [i32; 2]| (z.rem_euclid(16) * 16 + x.rem_euclid(16)) as usize;
+    let shared = slot(asked) == slot(other);
+    // Any earlier questions about either cell.
+    let before: u8 = kani::any();
+    if before & 1 != 0 {
+        *memory.0[slot(other)].lock().unwrap() = Some((other, second));
+    }
+    if before & 2 != 0 {
+        *memory.0[slot(asked)].lock().unwrap() = Some((asked, first));
+    }
+    let known = before & 2 != 0;
+    let meanwhile: bool = kani::any();
+    let mut searched = false;
+    let answer = memory.recall(asked, || {
+        searched = true;
+        if meanwhile {
+            let answer = memory.recall(other, || second);
+            assert!(key(answer) == key(second), "wrong answer meanwhile");
+        }
+        first
+    });
+    assert!(key(answer) == key(first), "wrong structure for a cell");
+    assert!(searched || known || asked == other, "made an answer up");
+    for (cell, right) in [(asked, first), (other, second)] {
+        if let Some((at, found)) = *memory.0[slot(cell)].lock().unwrap() {
+            assert!(at == asked || at == other, "an unknown cell");
+            let right = if at == cell {
+                right
+            } else if at == asked {
+                first
+            } else {
+                second
+            };
+            assert!(key(found) == key(right), "remembered a wrong answer");
+        }
+    }
+    kani::cover!(!searched, "remembered");
+    kani::cover!(
+        searched && shared && asked != other && before & 1 != 0,
+        "another cell held the slot"
+    );
+    kani::cover!(
+        searched && shared && asked != other && meanwhile,
+        "another cell took the slot meanwhile"
+    );
+    kani::cover!(
+        answer.is_none() && !searched,
+        "remembered that nothing stands there"
+    );
+    std::mem::forget(memory);
+}
