@@ -285,7 +285,7 @@ fn a_new_memory_has_256_slots_and_knows_nothing() {
 /// real place of a cell among 256 slots, and nothing here depends on it: two cells touch at
 /// most two slots.
 #[kani::proof]
-#[kani::unwind(10)]
+#[kani::unwind(16)]
 #[kani::stub(Memory::slot, any_slot)]
 fn a_remembered_cell_equals_a_fresh_search() {
     let memory = Memory(vec![Mutex::new(None), Mutex::new(None)]);

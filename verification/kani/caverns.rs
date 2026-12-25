@@ -797,53 +797,64 @@ fn a_column_knows_every_shell() {
     std::mem::forget((nearby, column));
 }
 
-/// No room and no passage opens more blocks above each other than a box expects. The third
-/// kind, ways down, is part of `a_wide_way_down_is_open_to_the_sky`. The height of an opening
-/// does not depend on where a passage leads, so it leads along X.
+/// No passage opens more blocks above each other than a box expects. The height of an
+/// opening does not depend on where a passage leads, so it leads along X.
 #[kani::proof]
 #[kani::unwind(8)]
 #[kani::stub(flat_noise, any_flat_noise)]
 #[kani::stub(arch, any_arch)]
+#[kani::stub(is_buried, any_buried)]
+fn no_passage_opens_more_than_a_box_expects() {
+    let base = f64::from(between(-100_000, 100_000));
+    let high = check_height(Kind::Passage {
+        from: [0.0; 2],
+        toward: [1.0, 0.0],
+        length: 192.0,
+        levels: [base, base + real(-128.0, 128.0)],
+        level_ends: 64.0,
+        bend: 0.0,
+        half: real(3.5, 5.0),
+    });
+    kani::cover!(high > 8, "a high passage");
+}
+
+/// The same for rooms. `a_wide_way_down_is_open_to_the_sky` shows it for ways down, the
+/// third kind.
+#[kani::proof]
+#[kani::unwind(8)]
+#[kani::stub(flat_noise, any_flat_noise)]
 #[kani::stub(room, any_opening_of_a_room)]
 #[kani::stub(is_buried, any_buried)]
 #[kani::stub(apart, known_distance)]
-fn no_room_or_passage_opens_more_than_a_box_expects() {
+fn no_room_opens_more_than_a_box_expects() {
+    GHOST.away.set(real(0.0, 1e6));
+    let high = check_height(Kind::Room {
+        middle: [0.0; 2],
+        base: f64::from(between(-100_000, 100_000)),
+        radius: 48.0,
+        height: real(6.0, f64::from(highest_room(128))),
+        sealed: kani::any(),
+    });
+    kani::cover!(high > 80, "a high room");
+}
+
+/// How many blocks above its lowest one a part opens in any column near it.
+fn check_height(kind: Kind) -> i32 {
     let g = world();
     let column = any_column(&g);
-    GHOST.away.set(real(0.0, 1e6));
-    let passage: bool = kani::any();
-    let base = f64::from(between(-100_000, 100_000));
-    let kind = if passage {
-        Kind::Passage {
-            from: [0.0; 2],
-            toward: [1.0, 0.0],
-            length: 192.0,
-            levels: [base, base + real(-128.0, 128.0)],
-            level_ends: 64.0,
-            bend: 0.0,
-            half: real(3.5, 5.0),
-        }
-    } else {
-        Kind::Room {
-            middle: [0.0; 2],
-            base,
-            radius: 48.0,
-            height: real(6.0, f64::from(highest_room(128))),
-            sealed: kani::any(),
-        }
-    };
     let part = Part {
         kind,
         low: [i32::MIN; 3],
         high: [i32::MAX; 3],
     };
     let at = [between(-64, 256), between(-8, 8)];
-    if let Some([low, high]) = part.opening(&g, at, &column) {
-        kani::cover!(!passage && high - low > 80, "a high room");
-        kani::cover!(passage && high - low > 8, "a high passage");
-        assert!(high - low <= DEEPEST, "a cave higher than a box expects");
-    }
+    let opening = part.opening(&g, at, &column);
     std::mem::forget((g, column));
+    let Some([low, high]) = opening else {
+        return 0;
+    };
+    assert!(high - low <= DEEPEST, "a cave is higher than a box expects");
+    high - low
 }
 
 /// `a_room_stays_within_its_height` shows that it is one of these.
