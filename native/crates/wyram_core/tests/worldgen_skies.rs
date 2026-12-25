@@ -400,6 +400,47 @@ fn chunks_and_single_places_hold_the_same_trees_on_islands() {
     assert!(seen.iter().all(|n| *n > 50), "{seen:?}");
 }
 
+/// The deepest tip lies four blocks below the meadow, in the first bed of rock. The chunk
+/// that ends there would hold nothing but rock without it.
+#[test]
+fn a_buried_tip_breaks_an_otherwise_plain_chunk_of_an_island() {
+    let mut settings = grove();
+    // Thick islands, so that some chunks hold only their rock.
+    let islands = settings.islands.as_mut().unwrap();
+    islands.thickness = 96;
+    islands.relief = 0;
+    let mut bare = settings.clone();
+    bare.biomes[3].features.clear();
+    let [g, bare] = [settings, bare].map(|s| Generator::new(SEED, s).unwrap());
+    let mut broken = 0;
+    for isle in isles(&g, 3000) {
+        let [cx, cz] = isle.center.map(|v| v.round() as i32);
+        let Some((_, top)) = isle.column([cx, cz]) else {
+            continue;
+        };
+        if (top - 4).rem_euclid(16) != 15 {
+            continue;
+        }
+        let reach = isle.inner() as i32 / 16;
+        let y = (top - 4).div_euclid(16);
+        for [x, z] in (-reach..reach).flat_map(|z| (-reach..reach).map(move |x| [x, z])) {
+            let key = [cx.div_euclid(16) + x, y, cz.div_euclid(16) + z];
+            if ChunkData::parse(&bare.chunk(key).unwrap())
+                .unwrap()
+                .blocks()
+                .any(|id| id != 3)
+            {
+                continue;
+            }
+            let data = g.chunk(key).unwrap();
+            assert!(data == g.computed_chunk(key).unwrap(), "{key:?}");
+            let chunk = ChunkData::parse(&data).unwrap();
+            broken += usize::from(chunk.blocks().any(|id| id == ROOT));
+        }
+    }
+    assert!(broken > 0, "no tip in a chunk of rock");
+}
+
 #[test]
 fn a_crown_on_an_island_has_a_trunk_in_the_distance() {
     let mut settings = grove();

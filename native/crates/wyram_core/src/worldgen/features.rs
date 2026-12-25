@@ -55,10 +55,16 @@ impl Instance<'_> {
             }
             let offset = std::array::from_fn(|i| p[i] - self.anchor[i]);
             // Beside its island a cell shows the trunk down to the foot.
-            let ground = match self.realm {
-                Realm::Skies => column.island.map_or(self.anchor[1] - 1, |(_, top)| top),
-                _ => column.height,
+            let (bottom, ground) = match self.realm {
+                Realm::Skies => column
+                    .island
+                    .unwrap_or((self.anchor[1], self.anchor[1] - 1)),
+                _ => (i32::MIN, column.height),
             };
+            // The land and the sea below an island are not its ground.
+            if id != 0 && p[1] < bottom {
+                return id;
+            }
             return tree.grown(self.feature, offset, id, cell, ground - self.anchor[1]);
         }
         let here = match self.realm {
@@ -430,4 +436,49 @@ fn ends<'a>(
             (found && place >= lowest).then_some(place)
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::worldgen::Settings;
+
+    #[test]
+    fn a_tree_on_an_island_leaves_the_land_and_the_sea_below_it_alone() {
+        let g = Generator::new(2026, Settings::default()).unwrap();
+        let tree = Feature {
+            kind: 0,
+            block: 5,
+            accent: 6,
+            root: 7,
+            branch: 8,
+            radius: 5,
+            height: 13,
+            support_depth: 6,
+            salt: 1,
+            spacing: 24,
+            density: 1.0,
+            hangs: false,
+        };
+        let mut column = g.column(0, 0);
+        let foot = 40;
+        // An island three blocks thick, close above other ground.
+        column.island = Some((foot - 3, foot - 1));
+        let instance = Instance {
+            anchor: [0, foot, 0],
+            feature: &tree,
+            realm: Realm::Skies,
+            sea_level: 0,
+            // Even a root that would come out below the island.
+            tree: Some(Box::new(Tree::with_a_taproot(6))),
+            kelp: None,
+            water: None,
+        };
+        for y in foot - 6..foot {
+            let new = instance.grown(3, [0, y, 0], &column, 1);
+            assert_eq!(new, if y < foot - 3 { 3 } else { 7 }, "{y}");
+        }
+        column.island = None;
+        assert_eq!(instance.grown(3, [0, foot - 1, 0], &column, 1), 3);
+    }
 }
