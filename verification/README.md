@@ -86,8 +86,9 @@ for circular hypotheses, hidden assumptions and vacuous implications.
 ### Elixir implementations in Lynx
 
 [The isolated Mix project](lynx/mix.exs) keeps proof tooling out of the
-game. [The translator](lynx/translate.exs) compiles the production modules
-with debug information into a fresh directory. Lynx starts at private
+game. [The translator](lynx/translate.exs) requires `MIX_ENV=prod` so that
+ability and region macros expand exactly as in the release. It preserves
+debug information in a fresh output directory. Lynx starts at private
 functions such as `address/1` in World and follows their calls into
 Elixir's Integer module. It requires no public wrapper or running world.
 Lean checks the
