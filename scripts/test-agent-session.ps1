@@ -63,6 +63,16 @@ foreach ($profile in 'dev', 'perf') {
     } finally { $tcp.Dispose() }
     & (Join-Path $PSScriptRoot 'test-control-adapters.ps1') -DataDir $data
     Wait-Until 'grounded player' { (Invoke-Game @{op='status'}).player.grounded }
+    $stall = Invoke-Game @{op='profile';owner='workload';duration_ms=300}
+    if (!$stall.ok -or $stall.mailbox_us -lt 20000 -or !$stall.gc.completed) { throw 'Stall did not expose mailbox and collection evidence' }
+    # The copied save already contains a block at the origin of the save test.
+    $lane = if ($profile -eq 'dev') { 2 } else { 4 }
+    $wall = Invoke-Game @{op='set_block';x=-1;y=1005;z=$lane;block='wyram:stone'}
+    $hit = Invoke-Game @{op='sweep';from=@(0.5,1005,($lane+0.5));by=@(-1,0,0);radius=0.25;height=0.75}
+    if (!$wall.ok -or $hit.outcome -ne 'blocked' -or $hit.contacts[0].revision -ne $wall.revision -or
+        ($hit.contacts[0].cell -join ',') -ne "-1,1005,$lane") { throw "Wrong seam revision: $($hit | ConvertTo-Json -Compress -Depth 6)" }
+    $refused = Invoke-Game @{op='player_edit';x=100000;y=100;z=0;block=0}
+    if ((Invoke-Game @{op='edit';event=$refused.event}).rule -ne 'out_of_reach') { throw 'Missing player edit rule' }
     $player = (Invoke-Game @{op='status'}).player
     $packet = @{type='input'; sequence=1; epoch=$player.epoch; forward=0.0; right=0.0; yaw=0.0; pitch=0.0; running=$false; jump=$false; jump_request=1}
     Send-Input $packet

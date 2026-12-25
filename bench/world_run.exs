@@ -88,6 +88,22 @@ defmodule Wyram.Bench.WorldRun do
     lost = List.last(frames)["dropped_samples"]
     if lost > 0, do: raise("the capture lost #{lost} frames")
 
+    # Align before splitting phases. A result often arrives across a boundary.
+    receipts =
+      for frame <- frames,
+          receipt <- frame["timing_results"] || [],
+          into: %{},
+          do: {receipt["frame_id"], receipt["render_ms"]}
+
+    frames =
+      Enum.map(frames, fn
+        %{"timing_results" => _, "frame_id" => id} = frame ->
+          Map.put(frame, "gpu_render_ms", receipts[id])
+
+        legacy ->
+          legacy
+      end)
+
     marks
     |> Enum.zip(tl(marks))
     |> Enum.flat_map(fn {{phase, from}, {_, to}} ->

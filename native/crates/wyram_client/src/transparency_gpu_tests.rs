@@ -4,6 +4,7 @@ use crate::paint::{Paint, Painter, Palette};
 use crate::world::{Descriptors, RenderDescriptor, Vertex};
 use glam::{Mat4, Vec3};
 use std::collections::HashMap;
+#[cfg(not(diagnostics))]
 use wgpu::util::DeviceExt;
 
 #[test]
@@ -15,8 +16,10 @@ fn resident_blended_draw_matches_vertex_reference_pixels() {
         ..Default::default()
     }))
     .expect("offscreen parity requires a graphics adapter");
-    let (device, queue) = pollster::block_on(adapter.request_device(&Default::default()))
-        .expect("offscreen parity device");
+    let (device, queue) = crate::gpu::plain(
+        pollster::block_on(adapter.request_device(&Default::default()))
+            .expect("offscreen parity device"),
+    );
     println!("offscreen adapter: {:?}", adapter.get_info());
     let camera = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: Some("Parity camera"),

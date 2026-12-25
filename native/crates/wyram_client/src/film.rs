@@ -11,18 +11,18 @@ const FLOAT: wgpu::TextureSampleType = wgpu::TextureSampleType::Float { filterab
 
 pub struct Film {
     layout: wgpu::BindGroupLayout,
-    pipeline: wgpu::RenderPipeline,
-    mood: wgpu::Buffer,
-    pub view: wgpu::TextureView,
-    group: wgpu::BindGroup,
+    pipeline: crate::gpu::RenderPipeline,
+    mood: crate::gpu::Buffer,
+    pub view: crate::gpu::TextureView,
+    group: crate::gpu::BindGroup,
 }
 
 impl Film {
     pub fn new(
-        device: &wgpu::Device,
+        device: &crate::gpu::Device,
         screen: wgpu::TextureFormat,
         size: [u32; 2],
-        depth: &wgpu::TextureView,
+        depth: &crate::gpu::TextureView,
         fog: &fog::Views,
     ) -> Self {
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -89,13 +89,13 @@ impl Film {
     }
 
     fn frame(
-        device: &wgpu::Device,
+        device: &crate::gpu::Device,
         layout: &wgpu::BindGroupLayout,
-        mood: &wgpu::Buffer,
+        mood: &crate::gpu::Buffer,
         [width, height]: [u32; 2],
-        depth: &wgpu::TextureView,
+        depth: &crate::gpu::TextureView,
         fog: &fog::Views,
-    ) -> (wgpu::TextureView, wgpu::BindGroup) {
+    ) -> (crate::gpu::TextureView, crate::gpu::BindGroup) {
         let view = device
             .create_texture(&wgpu::TextureDescriptor {
                 label: Some("Film"),
@@ -148,9 +148,9 @@ impl Film {
 
     pub fn resize(
         &mut self,
-        device: &wgpu::Device,
+        device: &crate::gpu::Device,
         size: [u32; 2],
-        depth: &wgpu::TextureView,
+        depth: &crate::gpu::TextureView,
         fog: &fog::Views,
     ) {
         (self.view, self.group) = Self::frame(device, &self.layout, &self.mood, size, depth, fog);
@@ -158,14 +158,14 @@ impl Film {
 
     /// Eyes get used to the dark, where they see less color. Tells also whether clouds come
     /// before the fog, as they do for an eye above it.
-    pub fn expose(&self, queue: &wgpu::Queue, mood: &Mood, clouds_first: bool) {
+    pub fn expose(&self, queue: &crate::gpu::Queue, mood: &Mood, clouds_first: bool) {
         let first = f32::from(u8::from(clouds_first));
         let values = [mood.exposure, mood.saturation, first, 0.0];
         queue.write_buffer(&self.mood, 0, bytemuck::cast_slice(&values));
     }
 
     /// Where the lines of a rush run across this view.
-    pub fn rush(&self, queue: &wgpu::Queue, view: &View, feel: &Feel) {
+    pub fn rush(&self, queue: &crate::gpu::Queue, view: &View, feel: &Feel) {
         let [right, up] = view.sides();
         let values = [
             right.extend(feel.lines),
@@ -192,9 +192,6 @@ impl Film {
                     },
                 })],
                 depth_stencil_attachment: None,
-                #[cfg(diagnostics)]
-                timestamp_writes: recorder.timestamps,
-                #[cfg(not(diagnostics))]
                 timestamp_writes: None,
                 occlusion_query_set: None,
                 multiview_mask: None,

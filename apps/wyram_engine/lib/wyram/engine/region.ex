@@ -13,6 +13,8 @@ defmodule Wyram.Engine.Region do
   use GenServer, restart: :transient, shutdown: 30_000
   require Logger
 
+  alias Wyram.Engine.Evidence, warn: false
+
   alias Wyram.Engine.{
     ClientPort,
     LiquidFlow,
@@ -29,6 +31,20 @@ defmodule Wyram.Engine.Region do
   @save_ms 1_000
   @retry_ms 5_000
   @new_save %{chunks: %{}, pending: [], clean: true}
+
+  defmacrop observe(event) do
+    if Mix.env() != :prod, do: event
+  end
+
+  defmacrop observe_save(call, contents) do
+    if Mix.env() == :prod do
+      call
+    else
+      quote do
+        Evidence.persisted(unquote(call), unquote(contents).chunks)
+      end
+    end
+  end
 
   def start_link(region) do
     GenServer.start_link(__MODULE__, region,
@@ -249,7 +265,10 @@ defmodule Wyram.Engine.Region do
   defp edited(state), do: Map.filter(state.chunks, fn {_, chunk} -> chunk.revision > 0 end)
 
   defp write(path, contents) do
-    with :ok <- World.prepare_save(), do: RegionSave.write(path, contents)
+    observe_save(
+      with(:ok <- World.prepare_save(), do: RegionSave.write(path, contents)),
+      contents
+    )
   catch
     :exit, reason -> {:error, reason}
   end
@@ -346,6 +365,7 @@ defmodule Wyram.Engine.Region do
   end
 
   defp commit_edit(state, key, revision, data) do
+    observe(Evidence.committed(key, revision))
     ClientPort.publish_chunk(key, revision, data)
     mark_dirty(put_in(state.chunks[key], %{data: data, revision: revision}))
   end

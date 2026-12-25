@@ -31,6 +31,9 @@ function Read-Text($path) { if (Test-Path -LiteralPath $path) { [IO.File]::ReadA
   world = $World
   seed = $Seed
   controlPort = $env:WYRAM_CONTROL_PORT
+  frames = $env:WYRAM_CLIENT_METRICS
+  events = $env:WYRAM_CLIENT_EVENTS
+  stacks = $env:WYRAM_STACKS
   saved = Read-Text (Join-Path $worldDirectory 'world.json')
   terrain = Read-Text (Join-Path $worldDirectory 'regions\0.bin')
   edit = Read-Text (Join-Path $worldDirectory 'edit.txt')
@@ -105,6 +108,21 @@ function Assert-NothingLeft($case) {
 }
 function Assert-Inside($path, $folder) {
   if (-not $path -or -not ([IO.Path]::GetFullPath($path)).StartsWith([IO.Path]::GetFullPath($folder) + '\', [StringComparison]::OrdinalIgnoreCase)) { throw "$path is outside $folder" }
+}
+
+$stale = @{ WYRAM_CLIENT_METRICS='old'; WYRAM_CLIENT_EVENTS='old'; WYRAM_STACKS='old' }
+foreach ($level in 'minimal','summary','deep') {
+  $run = Invoke-Agent "-Capture $level" $stale
+  if ($run.ExitCode) { throw "Capture failed: $($run.Output)" }
+  $seen = Read-Report
+  if ($level -eq 'minimal') {
+    if ($seen.frames -or $seen.events) { throw 'Minimal session inherited captures' }
+  } else {
+    Assert-Inside $seen.frames $run.Data
+    Assert-Inside $seen.events $run.Data
+  }
+  if ($level -eq 'deep') { Assert-Inside $seen.stacks $run.Data }
+  elseif ($seen.stacks) { throw 'Session inherited a stack request' }
 }
 
 # A plain launch plays a new world in a directory of its own, and removes it afterwards.

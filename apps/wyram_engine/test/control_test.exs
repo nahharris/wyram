@@ -4,6 +4,75 @@ defmodule Wyram.Engine.ControlTest do
   alias Wyram.Character.Definition
   alias Wyram.Engine.{Characters, ClientPort, Control, Paths, PluginManager, World}
 
+  test "a delayed GPU sample belongs only to its issuing frame" do
+    ep = connect_session()
+    path = Path.join(Paths.data_dir(), "frame-test.jsonl")
+    previous = System.get_env("WYRAM_CLIENT_METRICS")
+
+    on_exit(fn ->
+      if previous,
+        do: System.put_env("WYRAM_CLIENT_METRICS", previous),
+        else: System.delete_env("WYRAM_CLIENT_METRICS")
+    end)
+
+    System.put_env("WYRAM_CLIENT_METRICS", path)
+    receipt = %{frame_id: 1, render_ms: 4, status: "ready"}
+
+    rows = [
+      %{frame_id: 1, timing: "pending"},
+      %{frame_id: 2, timing: "skipped", timing_results: [receipt], gpu_render_ms: 4}
+    ]
+
+    File.write!(path, [Enum.map(rows, &[Jason.encode!(&1), "\n"]), ~s({"frame_id":3)])
+    assert %{"gpu" => %{"render_ms" => 4}} = request(ep, %{op: "frame", frame_id: 1})
+
+    assert %{"gpu" => %{"render_ms" => nil, "status" => "skipped"}, "frame" => row} =
+             request(ep, %{op: "frame"})
+
+    refute Map.has_key?(row, "gpu_render_ms")
+    assert %{"error" => "frame_unavailable"} = request(ep, %{op: "frame", frame_id: 3})
+  end
+
+  test "profile samples account for a delayed mailbox and the supervised worker exit" do
+    ep = connect_session()
+    assert %{"ok" => false} = request(ep, %{op: "profile", owner: "arbitrary"})
+    assert %{"ok" => false} = request(ep, %{op: "profile", duration_ms: 50_000})
+
+    result = request(ep, %{op: "profile", owner: "workload", duration_ms: 180})
+    assert result["ok"]
+    assert result["mailbox_us"] >= 20_000
+    assert result["elapsed_us"] == Enum.sum(Map.values(result["sampled_us"]))
+    assert result["sampled_us"]["waiting"] > 0
+    assert Enum.any?(result["samples"], &(&1["messages"] > 0))
+    assert Enum.any?(result["supervision"], &(&1["event"] == "down"))
+    assert result["gc"]["completed"] >= 1
+    assert result["gc"]["omitted"] == 0
+
+    for event <- result["gc"]["events"] do
+      assert event["time_us"] in result["time_us"]..(result["time_us"] + result["elapsed_us"])
+    end
+
+    assert result["limitations"] != []
+    assert request(ep, %{op: "profile", owner: "characters"})["mailbox_us"] >= 0
+  end
+
+  test "a persisted revision has a region owner, a rejected player edit has only a rule" do
+    ep = connect_session(64)
+    rejected = request(ep, %{op: "player_edit", x: 10_000, y: 50, z: 0, block: 0})
+    assert rejected["error"] == "out_of_reach"
+    assert %{"events" => []} = request(ep, %{op: "trace", kind: "region_edit"})
+    accepted = request(ep, %{op: "set_block", x: -17, y: 80, z: 3, block: "test_addon:prism"})
+    assert accepted["ok"]
+    assert :ok = World.save()
+    report = request(ep, %{op: "edit", event: accepted["event"]})
+    assert report["revision"] == accepted["revision"]
+    assert report["chunk"] == [-2, 5, 0]
+    assert report["owner"] != nil
+    assert report["persistence"] == "saved"
+    assert report["presentation"] == "unavailable"
+    assert request(ep, %{op: "edit", event: rejected["event"]})["rule"] == "out_of_reach"
+  end
+
   test "a session advertises only available operations and never its token" do
     endpoint = connect_session()
     result = request(endpoint, %{"op" => "session"})

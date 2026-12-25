@@ -179,6 +179,8 @@ lean_checks() (
   export LEAN_NUM_THREADS="${LEAN_NUM_THREADS:-4}"
   (
     cd lynx
+    # Compile the same macro branches that ship, including private ability callbacks.
+    export MIX_ENV=prod
     mix local.hex --if-missing --force
     mix deps.get --check-locked
     mix format --check-formatted mix.exs translate.exs

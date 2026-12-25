@@ -6,6 +6,17 @@ defmodule Wyram.Engine.Trace do
   """
 
   alias Wyram.Ability.Jump
+  alias Wyram.Character.{Profile, Step}
+
+  def step(entries, collision, input) do
+    if enabled?("abilities") do
+      {result, [profile]} = Profile.record(:deep, fn -> Step.advance(entries, collision) end)
+      record(%{kind: :abilities, epoch: input.epoch, input: input.sequence, profile: profile})
+      result
+    else
+      Step.advance(entries, collision)
+    end
+  end
 
   def open(capacity) when capacity in 1..4096 do
     table = :ets.new(__MODULE__, [:named_table, :public, :set])
@@ -13,12 +24,19 @@ defmodule Wyram.Engine.Trace do
     :ets.insert(table, for(slot <- 0..(capacity - 1), do: {slot, 0, nil}))
   end
 
-  def capture(focus) when focus in ~w(off jump set_sky set_block teleport) do
+  def capture(focus)
+      when focus in ~w(off jump set_sky set_block player_edit teleport abilities collision packets) do
     :ets.insert(__MODULE__, {:focus, focus})
     %{ok: true, focus: focus}
   end
 
   def capture(_), do: %{ok: false, error: "invalid_focus"}
+
+  def enabled?(focus) do
+    :ets.lookup(__MODULE__, :focus) == [{:focus, focus}]
+  rescue
+    ArgumentError -> false
+  end
 
   def intervention(actor, op, request, result) do
     event = %{kind: :intervention, actor: actor, op: op, ok: result.ok, error: result[:error]}
@@ -28,6 +46,14 @@ defmodule Wyram.Engine.Trace do
           is_number(value) or (is_binary(value) and byte_size(value) <= 128),
           into: %{},
           do: {key, value}
+
+    event =
+      if op in ~w(set_block player_edit) and result.ok do
+        chunk = Enum.map(~w(x y z), &Integer.floor_div(request[&1], 16))
+        Map.merge(event, %{chunk: chunk, revision: result.revision})
+      else
+        event
+      end
 
     record(event, op, fields)
   end
@@ -49,6 +75,10 @@ defmodule Wyram.Engine.Trace do
   # The owner sees a sequence gap when the native queue drops older packets.
   # A packet accepted since the last step can also be replaced inside the owner.
   def input(previous, current, player) do
+    if enabled?("packets") do
+      record(%{kind: :received_input, epoch: current.epoch, input: current.sequence})
+    end
+
     if previous.sequence > player.input_sequence do
       record(%{
         kind: :coalesced_input,
@@ -73,6 +103,16 @@ defmodule Wyram.Engine.Trace do
   # actual launch and early window, never a cue left over from an earlier tick.
   def jump({_, before}, {_, count}, input, previous, player) do
     table = :ets.whereis(__MODULE__)
+
+    if input.sequence > previous.input_sequence and enabled?("packets") do
+      record(%{
+        kind: :step_input,
+        epoch: input.epoch,
+        input: input.sequence,
+        snapshot: player.sequence,
+        unavailable: player.unavailable
+      })
+    end
 
     if table != :undefined and not player.unavailable do
       pending = :ets.lookup(table, :buffered)
@@ -189,7 +229,7 @@ defmodule Wyram.Engine.Trace do
 
   def acknowledge(_), do: :ok
 
-  defp record(event, focus \\ nil, detail \\ nil) do
+  def record(event, focus \\ nil, detail \\ nil) do
     table = :ets.whereis(__MODULE__)
     id = :ets.update_counter(table, :cursor, 1)
     slot = rem(id, :ets.lookup_element(table, :capacity, 2))

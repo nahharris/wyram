@@ -45,6 +45,8 @@ struct MeshResult {
     vertices: Vec<Vertex>,
     #[cfg(diagnostics)]
     mesh_ms: f64,
+    #[cfg(diagnostics)]
+    revision: u64,
 }
 
 /// What the last update did.
@@ -111,6 +113,8 @@ pub struct MeshPipeline {
     upload_limit: usize,
     #[cfg(diagnostics)]
     pub stats: MeshStats,
+    #[cfg(diagnostics)]
+    pub receipts: crate::events::Receipts,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -155,6 +159,8 @@ impl MeshPipeline {
                             let result = MeshResult {
                                 key: job.key,
                                 generation: job.generation,
+                                #[cfg(diagnostics)]
+                                revision: job.revision(),
                                 vertices,
                                 #[cfg(diagnostics)]
                                 mesh_ms: start.elapsed().as_secs_f64() * 1000.0,
@@ -179,6 +185,8 @@ impl MeshPipeline {
             upload_limit: upload_limit(),
             #[cfg(diagnostics)]
             stats: MeshStats::default(),
+            #[cfg(diagnostics)]
+            receipts: crate::events::Receipts::default(),
         }
     }
 
@@ -214,6 +222,13 @@ impl MeshPipeline {
                 self.in_flight.remove(&result.key);
                 #[cfg(diagnostics)]
                 {
+                    crate::events::mesh(
+                        "superseded",
+                        result.key,
+                        result.revision,
+                        result.generation,
+                        None,
+                    );
                     self.stats.stale += 1;
                     self.stats.mesh_ms += result.mesh_ms;
                 }
@@ -230,6 +245,10 @@ impl MeshPipeline {
             upload(result.key, &result.vertices);
             #[cfg(diagnostics)]
             {
+                if crate::events::enabled() {
+                    self.receipts
+                        .upload(result.key, result.revision, result.generation, bytes);
+                }
                 self.stats.upload_ms += start.elapsed().as_secs_f64() * 1000.0;
                 self.stats.mesh_ms += result.mesh_ms;
                 self.stats.upload_bytes += bytes;
@@ -244,8 +263,14 @@ impl MeshPipeline {
         let work = world.next_mesh_jobs(center, &busy, available);
         for key in work.empty {
             upload(key, &[]);
+            #[cfg(diagnostics)]
+            if let Some((rev, generation)) = world.mesh_stamp(key) {
+                self.receipts.upload(key, rev, generation, 0);
+            }
         }
         for job in work.jobs {
+            #[cfg(diagnostics)]
+            crate::events::mesh("mesh", job.key, job.revision(), job.generation, None);
             self.in_flight.insert(job.key, job.generation);
             #[cfg(target_arch = "wasm32")]
             job.dispatch(&self.receiver);
@@ -386,6 +411,8 @@ mod tests {
             let result = MeshResult {
                 key: job.key,
                 generation: job.generation,
+                #[cfg(diagnostics)]
+                revision: job.revision(),
                 vertices: Vec::new(),
                 #[cfg(diagnostics)]
                 mesh_ms: 0.0,

@@ -8,6 +8,7 @@ defmodule Wyram.Character.Step do
   arrival. See `Wyram.Ability` for what runs in between.
   """
   alias Wyram.Character.{Posture, Query, Runner}
+  alias Wyram.Character.Profile, warn: false
 
   # How many sweeps and rays one terrain call takes.
   @batch 256
@@ -16,16 +17,46 @@ defmodule Wyram.Character.Step do
   # The world ends this far from its origin on every axis. Terrain blocks there like a wall.
   @limit 1.0e6
 
-  def advance(entries, terrain) do
-    collision = &sweep(&1, terrain)
-    entries = Enum.map(entries, &inside/1)
+  defmacrop instrument(kind, items, call) do
+    if Mix.env() == :prod do
+      call
+    else
+      quote do
+        if Process.get(:wyram_step_profile) do
+          Profile.measure(unquote(kind), unquote(items), fn -> unquote(call) end)
+        else
+          unquote(call)
+        end
+      end
+    end
+  end
 
-    with {:ok, wishes} <- update(entries, collision),
-         {:ok, ready} <- postures(wishes, collision),
-         moves = Enum.map(ready, &move/1),
-         {:ok, results} <- collision.(Enum.map(moves, &elem(&1, 3))),
-         {:ok, moves} <- arrive(met(moves, results), collision, @corrections) do
-      {:ok, Map.new(moves, &settle(&1, entries))}
+  defmacrop profile(entries, do: work) do
+    if Mix.env() == :prod do
+      work
+    else
+      quote do
+        if Process.get(:wyram_step_profile) do
+          Profile.step(unquote(entries), fn -> unquote(work) end)
+        else
+          unquote(work)
+        end
+      end
+    end
+  end
+
+  def advance(entries, terrain) do
+    profile entries do
+      collision = &sweep(&1, terrain)
+      entries = Enum.map(entries, &inside/1)
+
+      with {:ok, wishes} <- update(entries, collision),
+           {:ok, ready} <- postures(wishes, collision),
+           moves = Enum.map(ready, &move/1),
+           {:ok, results} <- collision.(Enum.map(moves, &elem(&1, 3))),
+           {:ok, moves} <- arrive(met(moves, results), collision, @corrections) do
+        {:ok, Map.new(moves, &settle(&1, entries))}
+      end
     end
   end
 
@@ -54,10 +85,10 @@ defmodule Wyram.Character.Step do
   defp sweep(sweeps, terrain) do
     case Enum.split(sweeps, @batch) do
       {batch, []} ->
-        terrain.(batch)
+        instrument(:batch, batch, terrain.(batch))
 
       {batch, others} ->
-        with {:ok, results} <- terrain.(batch),
+        with {:ok, results} <- instrument(:batch, batch, terrain.(batch)),
              {:ok, rest} <- sweep(others, terrain),
              do: {:ok, results ++ rest}
     end
@@ -85,7 +116,7 @@ defmodule Wyram.Character.Step do
   defp answer(asked, collision) do
     queries = Enum.flat_map(asked, &elem(&1, 1))
 
-    with {:ok, answers} <- Query.answer(queries, collision) do
+    with {:ok, answers} <- instrument(:answer, queries, Query.answer(queries, collision)) do
       {answered, []} =
         Enum.map_reduce(asked, answers, fn {entry, _, asked}, answers ->
           {mine, others} = Runner.deliver(asked, answers)

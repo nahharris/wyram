@@ -16,11 +16,11 @@ end
 client = Path.join(stage, "wyram_client.exe")
 program = File.read!(client)
 reject.(client, program, ~w(
-  WYRAM_CLIENT_METRICS WYRAM_CHUNK_PROTOCOL WYRAM_FRUSTUM_CULLING WYRAM_MESH_UPLOAD_LIMIT
+  WYRAM_CLIENT_METRICS WYRAM_CLIENT_EVENTS WYRAM_STACKS WYRAM_CHUNK_PROTOCOL WYRAM_FRUSTUM_CULLING WYRAM_MESH_UPLOAD_LIMIT
   WYRAM_NEAR_VIEW_RADIUS WYRAM_DISTANT_RINGS --validate-models jump_frame trace_jump
   inbound_queue_max_ms worker_mesh_ms blended_sort_cpu_ms distant_cpu_ms outbound_write_max_ms
   waiting_near_columns adapter.json build_profile
-) ++ ["World GPU timestamps", "GPU timestamp resolve", "GPU timestamp readback"])
+) ++ ["Pass timestamps", "GPU timestamp resolve", "GPU timestamp readback"])
 
 # wgpu embeds its own timestamp conversion and validation shaders. Check Wyram's
 # actual embedded sources separately. Its storage bindings are all read-only.
@@ -63,7 +63,8 @@ check_beam = fn path, bytes ->
   reject.(
     path,
     atoms,
-    ~w(Wyram.Engine.Control Wyram.Engine.Trace Wyram.Playground set_hour trace_jump jump_frame development_probe)
+    ~w(Wyram.Engine.Control Wyram.Engine.Trace Wyram.Engine.Evidence Wyram.Engine.Profile Wyram.Engine.Stacks
+       Wyram.Engine.CollisionProbe Wyram.Character.Profile wyram_step_profile Wyram.Playground set_hour trace_jump jump_frame development_probe profile_ping)
   )
 
   reject.(path, bytes, ~w(WYRAM_CONTROL_PORT WYRAM_NEAR_VIEW_RADIUS WYRAM_DISTANT_RINGS))
@@ -76,6 +77,9 @@ end
 engine = Path.wildcard(Path.join(lib, "wyram_engine-*/ebin/*.beam"))
 if engine == [], do: raise("missing engine")
 for file <- engine, do: check_beam.(file, File.read!(file))
+api = Path.wildcard(Path.join(lib, "wyram_plugin_api-*/ebin/*.beam"))
+if api == [], do: raise("missing plugin API")
+for file <- api, do: check_beam.(file, File.read!(file))
 
 plugins = Path.join(stage, "plugins")
 ["wyram.wyrplug"] = File.ls!(plugins)

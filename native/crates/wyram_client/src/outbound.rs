@@ -82,6 +82,13 @@ impl Outbound {
                 if let Err(error) = write_packet(&mut output, &pending.packet) {
                     {
                         let mut state = worker_shared.state.lock().unwrap();
+                        #[cfg(diagnostics)]
+                        pending.evidence.note(
+                            &pending.packet,
+                            "disconnected",
+                            Some(state.queue.bytes),
+                            pending.queued_at,
+                        );
                         state.failed = true;
                         state.queue.clear();
                         #[cfg(diagnostics)]
@@ -96,6 +103,12 @@ impl Outbound {
                 #[cfg(diagnostics)]
                 {
                     let mut state = worker_shared.state.lock().unwrap();
+                    pending.evidence.note(
+                        &pending.packet,
+                        "sent",
+                        Some(state.queue.bytes),
+                        pending.queued_at,
+                    );
                     state.stats.sent += 1;
                     state.stats.write_max_ms = state
                         .stats
@@ -111,6 +124,13 @@ impl Outbound {
     pub fn send(&self, packet: ClientPacket) -> Result<(), SendError> {
         let mut state = self.shared.state.lock().unwrap();
         if state.failed || state.closing {
+            #[cfg(diagnostics)]
+            crate::events::Packet::new(&packet).note(
+                &packet,
+                "closed",
+                Some(state.queue.bytes),
+                Instant::now(),
+            );
             return Err(SendError::Closed);
         }
         state.queue.push(packet).map_err(|Full| SendError::Full)?;
@@ -436,6 +456,46 @@ mod tests {
 
     struct SlowWriter {
         bytes: Vec<u8>,
+    }
+
+    #[cfg(diagnostics)]
+    #[test]
+    #[ignore = "run separately with WYRAM_CLIENT_EVENTS set to a fresh JSONL path"]
+    fn capture_stalled_connection() {
+        let capture = crate::events::start().expect("fresh capture path");
+        blocked_receiver_keeps_admission_bounded_and_edits_ordered();
+        closed_receiver_notifies_once_and_rejects_further_packets();
+        capture.finish();
+        let bytes =
+            std::fs::read_to_string(std::env::var_os("WYRAM_CLIENT_EVENTS").unwrap()).unwrap();
+        let rows: Vec<serde_json::Value> = bytes
+            .lines()
+            .map(|s| serde_json::from_str(s).unwrap())
+            .collect();
+        assert!(rows.iter().all(|row| row["dropped_events"] == 0));
+        let count = |fate: &str| rows.iter().filter(|r| r["fate"] == fate).count();
+        assert_eq!(count("coalesced"), EDIT_CAPACITY - 1);
+        assert_eq!(count("dropped_full"), 1);
+        assert_eq!(count("disconnected"), 1);
+        assert_eq!(count("closed"), 1);
+        assert!(
+            rows.iter()
+                .any(|row| row["queued_bytes"].as_u64().unwrap() > 1000)
+        );
+        for queued in rows.iter().filter(|r| r["fate"] == "queued") {
+            let terminal: Vec<_> = rows
+                .iter()
+                .filter(|r| {
+                    r["packet"] == queued["packet"]
+                        && matches!(
+                            r["fate"].as_str(),
+                            Some("sent" | "disconnected" | "coalesced" | "lost_disconnect")
+                        )
+                })
+                .collect();
+            assert_eq!(terminal.len(), 1);
+            assert!(terminal[0]["age_us"].as_u64() >= queued["age_us"].as_u64());
+        }
     }
     impl Write for SlowWriter {
         fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {

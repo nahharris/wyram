@@ -145,8 +145,9 @@ for circular hypotheses, hidden assumptions and vacuous implications.
 ### Elixir implementations in Lynx
 
 [The isolated Mix project](lynx/mix.exs) keeps proof tooling out of the
-game. [The translator](lynx/translate.exs) compiles the production modules
-with debug information into a fresh directory. Lynx starts at private
+game. [The translator](lynx/translate.exs) requires `MIX_ENV=prod` so that
+ability and region macros expand exactly as in the release. It preserves
+debug information in a fresh output directory. Lynx starts at private
 functions such as `address/1` in World and follows their calls into
 Elixir's Integer module. It requires no public wrapper or running world.
 Lean checks the
@@ -687,6 +688,18 @@ pending. This checks one read from zero, before filtering. No fairness, restart,
 payload or receipt semantics are modeled. The separate receipt key has one
 writer, the client port. The frame tests cover that assumption at the protocol
 boundary. An unconditional slot replacement lets writer 1 overwrite writer 3.
+
+[GpuReceipt](tla/GpuReceipt.tla) follows one independent GPU readback slot
+through at most five frames. A submission owns the slot until collection.
+Advancing without submitting represents a skipped frame. A successful
+collection names the submitting frame, even after intervening advances.
+A failed collection has no valid sample. Substituting the collecting frame
+violates `Attribution` after submission on frame 1 and collection on frame 2.
+The [hosted runs](../docs/development-verification.md#phase-2-verification)
+also check a positive frame ID. This projection assumes atomic submission
+and collection. It excludes cross-slot aliasing, pass order, timing accuracy,
+eventual completion and presentation. Rust tests exercise all four slots,
+out-of-order completion, saturation and unusable timestamps.
 
 In [Handover](tla/Handover.tla), chunks and distant tiles draw one place in turn.
 The engine sends and forgets chunks and the tiles of two rings in any order.

@@ -18,9 +18,9 @@ pub struct PrepareStats {
 #[derive(Default)]
 pub struct BlendedMeshes {
     chunks: BTreeMap<[i32; 3], Vec<[Vertex; 6]>>,
-    buffer: Option<wgpu::Buffer>,
+    buffer: Option<crate::gpu::Buffer>,
     capacity: usize,
-    index_buffer: Option<wgpu::Buffer>,
+    index_buffer: Option<crate::gpu::Buffer>,
     index_capacity: usize,
     count: u32,
     dirty: bool,
@@ -40,6 +40,11 @@ struct UploadPlan {
 }
 
 impl BlendedMeshes {
+    #[cfg(diagnostics)]
+    pub fn draws(&self, key: &[i32; 3]) -> bool {
+        self.count > 0 && self.chunks.contains_key(key)
+    }
+
     pub fn replace(&mut self, key: [i32; 3], vertices: &[Vertex]) {
         let quads: Vec<_> = vertices
             .as_chunks::<6>()
@@ -128,7 +133,7 @@ impl BlendedMeshes {
         }
     }
 
-    pub fn prepare(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, eye: Vec3) {
+    pub fn prepare(&mut self, device: &crate::gpu::Device, queue: &crate::gpu::Queue, eye: Vec3) {
         let plan = self.prepare_cpu(eye);
         if self.count == 0 {
             return;
@@ -171,7 +176,7 @@ impl BlendedMeshes {
         }
     }
 
-    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {
+    pub fn draw(&self, pass: &mut crate::gpu::RenderPass<'_>) {
         if self.count > 0 {
             pass.set_vertex_buffer(
                 0,
@@ -193,9 +198,9 @@ impl BlendedMeshes {
 }
 
 fn upload(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    buffer: &mut Option<wgpu::Buffer>,
+    device: &crate::gpu::Device,
+    queue: &crate::gpu::Queue,
+    buffer: &mut Option<crate::gpu::Buffer>,
     capacity: &mut usize,
     bytes: &[u8],
     usage: wgpu::BufferUsages,

@@ -227,9 +227,24 @@ defmodule Wyram.Engine.ClientPort do
     end
   end
 
+  defmacrop observe_publish(key, revision, accepted) do
+    if Mix.env() != :prod do
+      quote do
+        Trace.record(%{
+          kind: :publish,
+          chunk: Tuple.to_list(unquote(key)),
+          revision: unquote(revision),
+          accepted: unquote(accepted)
+        })
+      end
+    end
+  end
+
   @impl true
   def handle_cast({:publish_chunk, key, revision, data}, state) do
     {loader, accepted} = ChunkLoader.publish(state.loader, key, revision)
+
+    observe_publish(key, revision, accepted)
 
     if accepted do
       send_chunk(state.port, key, revision, data)
@@ -243,6 +258,13 @@ defmodule Wyram.Engine.ClientPort do
   def handle_cast(:characters_restarted, state) do
     if state.port != nil, do: Characters.connect()
     {:noreply, state}
+  end
+
+  if Mix.env() != :prod do
+    def handle_cast({:profile_ping, from}, state) do
+      send(from, {:ping, System.monotonic_time(:microsecond)})
+      {:noreply, state}
+    end
   end
 
   def handle_cast(:characters_ready, state) do

@@ -5,6 +5,7 @@ defmodule Wyram.Character.Runner do
   require Logger
   alias Wyram.Ability
   alias Wyram.Character.{Action, Body, Contact, Input, Motion, Plain, Query, State, Turn}
+  alias Wyram.Character.Profile, warn: false
   @dt State.tick_ms() / 1000
   @still {0.0, 0.0, 0.0}
   @below {0.0, -0.05, 0.0}
@@ -79,6 +80,22 @@ defmodule Wyram.Character.Runner do
   defp shown(%{abilities: abilities, action: %{owner: owner}}, wish),
     do: Enum.find_value(abilities, &(&1.ability == owner && wish.(&1)))
 
+  defmacrop instrument(kind, key, call) do
+    if Mix.env() == :prod do
+      call
+    else
+      quote do
+        case Process.get({Profile, :active}) do
+          %{level: :deep} ->
+            Profile.measure(unquote(kind), unquote(key), fn -> unquote(call) end)
+
+          _ ->
+            unquote(call)
+        end
+      end
+    end
+  end
+
   # Returns the creature, its questions, and who asked them under which keys. deliver/2 turns that
   # and the answers into what update/3 and arrive/5 take.
   def queries(creature, input), do: ask(creature, turn(creature, input), :queries)
@@ -94,7 +111,7 @@ defmodule Wyram.Character.Runner do
   defp ask(creature, turn, phase) do
     {creature, _, {queries, asked}} =
       run(creature, turn, phase, {[], []}, fn turn, asks, {queries, asked} ->
-        case Query.read(asks, turn.creature) do
+        case instrument(:read, nil, Query.read(asks, turn.creature)) do
           {:ok, [], []} -> :same
           {:ok, keys, mine} -> {:ok, turn, {mine ++ queries, [{turn.ability, keys} | asked]}}
           :invalid -> :invalid
@@ -445,7 +462,7 @@ defmodule Wyram.Character.Runner do
     do: %{turn | action: action, creature: %{turn.creature | action: action}}
 
   defp attempt(turn, phase, value, accept) do
-    case apply(turn.ability, phase, [turn]) do
+    case instrument(:callback, {turn.ability, phase}, apply(turn.ability, phase, [turn])) do
       # Most abilities have nothing to say in most steps. Where questions are expected, returning
       # the turn is a mistake.
       ^turn when phase not in [:queries, :arrival_queries] ->

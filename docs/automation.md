@@ -1,5 +1,8 @@
 # Development sessions
 
+For live process, collision, ability, packet, edit, frame and stack requests,
+see [Engine inspection and matched runs](engine-profiling.md).
+
 Run `mise run setup` once. Start a disposable game with `mise run dev:agent` or use
 `mise run dev:agent:perf` for optimized graphics with diagnostics. Both run a
 development engine. The launcher prints the experiment directory. Worlds, plugins,
