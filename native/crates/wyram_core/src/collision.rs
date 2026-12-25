@@ -126,6 +126,34 @@ pub fn intersect(
     by: [f64; 3],
     bounds: [Span; 3],
 ) -> Option<([f64; 3], Option<Side>)> {
+    // A nonzero distance divided by a long step can round to signed zero.
+    // Keep its side of the start, so an interior start cannot become an exit
+    // at time zero or be assigned a face it already crossed.
+    let time = |i: usize, plane: f64| {
+        let t = (plane - from[i]) / by[i];
+        if t == 0. && plane != from[i] {
+            f64::from_bits(1).copysign(t)
+        } else {
+            t
+        }
+    };
+    let (enter, face) = first_face(from, by, bounds, time)?;
+    let mut position = std::array::from_fn(|i| from[i] + enter * by[i]);
+    let side = face.map(|(axis, near)| {
+        position[axis] = near;
+        near_side(axis, by[axis] > 0.)
+    });
+    Some((position, side))
+}
+
+// Compare the crossing times separately from the rounding of division.
+// A parallel line has the same half-open ownership as floor in ray_with.
+fn first_face(
+    from: [f64; 3],
+    by: [f64; 3],
+    bounds: [Span; 3],
+    time: impl Fn(usize, f64) -> f64,
+) -> Option<(f64, Option<(usize, f64)>)> {
     let mut enter = 0.;
     let mut exit = f64::INFINITY;
     let mut face = None;
@@ -138,22 +166,17 @@ pub fn intersect(
             continue;
         }
         let (near, far) = if by[i] > 0. { (low, high) } else { (high, low) };
-        let t = (near - from[i]) / by[i];
+        let t = time(i, near);
         if t > enter || (t == enter && face.is_none()) {
             enter = t;
             face = Some((i, near));
         }
-        exit = exit.min((far - from[i]) / by[i]);
+        exit = exit.min(time(i, far));
     }
     if enter > 1. || enter >= exit {
         return None;
     }
-    let mut position = std::array::from_fn(|i| from[i] + enter * by[i]);
-    let side = face.map(|(axis, near)| {
-        position[axis] = near;
-        near_side(axis, by[axis] > 0.)
-    });
-    Some((position, side))
+    Some((enter, face))
 }
 
 /// Where a line comes to the end of a cell on an axis that it moves along.
@@ -434,3 +457,7 @@ fn touch<C: Copy + Into<Span>>(
     }
     best
 }
+
+#[cfg(kani)]
+#[path = "../../../../verification/kani/box_ray.rs"]
+mod box_ray;
