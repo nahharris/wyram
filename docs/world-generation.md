@@ -332,8 +332,11 @@ the part at the break and let the cut reach around its rounded end, or a dome
 stays above the break. Parts around one axis with smaller and smaller radii
 are layers: whoever breaks or digs the outer one finds the next inside. Wear
 moves all layers inward together, so the outer one still covers the others.
+[Distant terrain](distant-terrain.md) shows an inner layer only a whole cell
+deep, so a thin outer layer keeps its color from far away.
 With `follow_ground`, keep both ends of such a cut in one column or level with
-each other. Then no slope can turn the face over.
+each other. Then no slope can turn the face over. A face with level ends leans
+as much as the ground below it.
 
 The [Crownbacks builder](../plugins/wyram/lib/crownbacks.ex) uses the same
 [Sixpeak anatomy](game-design/art/crownbacks/README.md) for three populations.

@@ -53,6 +53,11 @@ pub struct Placed {
 impl Placed {
     /// Whether the block is inside the part, drawn at least `thickness` in radius.
     fn reaches(&self, p: [i32; 3], thickness: f64, wear: Wear) -> bool {
+        self.reaches_inside(p, thickness, 0.0, wear)
+    }
+
+    /// The same, `inset` further in from the outline.
+    fn reaches_inside(&self, p: [i32; 3], thickness: f64, inset: f64, wear: Wear) -> bool {
         let offset: [f64; 3] = std::array::from_fn(|i| f64::from(p[i]) + 0.5 - self.from[i]);
         let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
         let t = if self.length_squared > 0.0 {
@@ -63,7 +68,8 @@ impl Placed {
         let apart = std::array::from_fn(|i| offset[i] - self.along[i] * t);
         let radius = self.radius[0] + (self.radius[1] - self.radius[0]) * t;
         let distance_squared = dot(apart, apart);
-        if distance_squared > radius.max(thickness).powi(2) {
+        let reach = radius.max(thickness) - inset;
+        if reach < 0.0 || distance_squared > reach * reach {
             return false;
         }
         // Shrinking a cut would put material back into an opening.
@@ -73,7 +79,7 @@ impl Placed {
         // Widen the original outline only. A minimum radius after erosion
         // would fill deep pits back in on distant tiles.
         let loss = wear.depth(p, radius);
-        radius > loss && distance_squared <= (radius.max(thickness) - loss).powi(2)
+        radius > loss && reach > loss && distance_squared <= (reach - loss).powi(2)
     }
 
     /// Candidate heights in a distant column, and the minimum drawing radius.
@@ -467,7 +473,10 @@ fn minimum_radius(cell: i32) -> f64 {
 }
 
 /// Lays the structures over the blocks at `x` and `z`. Parts thinner than a cell are
-/// widened, so they do not break up into separate pieces. `own` is scratch space.
+/// widened, so they do not break up into separate pieces. A part of another block
+/// inside an earlier one shows only a whole cell deep. A neighbour outside the earlier
+/// part is at most a cell away, so the cells at its surface keep its block, however
+/// thin that layer is. `own` is scratch space.
 pub fn add_column(
     instances: &[Instance],
     [x, z]: [i32; 2],
@@ -484,7 +493,9 @@ pub fn add_column(
                 continue;
             };
             own.change(first, last, |y, id| {
-                if part.reaches([x, y, z], grow, instance.wear) {
+                let layered = part.block > 0 && id > 0 && id != part.block;
+                let inset = if layered { f64::from(cell) } else { 0.0 };
+                if part.reaches_inside([x, y, z], grow, inset, instance.wear) {
                     part.block
                 } else {
                     id

@@ -509,6 +509,55 @@ fn a_tapered_cut_breaks_a_trunk_off_flat_and_wear_keeps_its_layers_nested() {
     }
 }
 
+/// The bark is three blocks thick and a distant cell up to sixteen wide. A cell that
+/// samples the wood behind the bark would paint the side of the trunk with wood.
+#[test]
+fn distant_cells_at_the_surface_of_a_layered_trunk_show_its_outer_layer() {
+    let g = Generator::new(2026, settings(trunk(0.0))).unwrap();
+    let [ax, ay, az] = g.structure_anchors([-2048; 2], [2048; 2])[0];
+    for cell in [2, 4, 8, 16] {
+        let mut tiles = std::collections::HashMap::new();
+        let mut at = |cx: i32, cz: i32, y: i32| {
+            let key = [cx, cz].map(|v| v.div_euclid(TILE_CELLS));
+            let tile = tiles.entry(key).or_insert_with(|| {
+                TileColumns::decode(&g.distant_tile(cell, key, &[]).unwrap()).unwrap()
+            });
+            tile.column(cx.rem_euclid(TILE_CELLS), cz.rem_euclid(TILE_CELLS))
+                .iter()
+                .find(|(top, _)| y <= *top)
+                .map_or(0, |(_, id)| *id)
+        };
+        let [mx, mz] = [ax, az].map(|v| v.div_euclid(cell));
+        let reach = 48 / cell;
+        let (mut surface, mut inside) = (0, 0);
+        for cx in mx - reach..=mx + reach {
+            for cz in mz - reach..=mz + reach {
+                for y in [ay + 30, ay + 44, ay + 58] {
+                    let found = at(cx, cz, y);
+                    if ![BONE, MARROW, HEART].contains(&found) {
+                        continue;
+                    }
+                    let open = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+                        .iter()
+                        .any(|[a, b]| at(cx + a, cz + b, y) == 0);
+                    if open {
+                        assert_eq!(found, BONE, "cell {cell} at {cx} {cz} {y}");
+                        surface += 1;
+                    } else {
+                        inside += usize::from(found != BONE);
+                    }
+                }
+            }
+        }
+        assert!(surface >= 12, "cell {cell}: {surface} cells at the surface");
+        // The layers behind still show on the break, until a cell is as wide as they are.
+        assert!(
+            cell > 8 || inside > 0,
+            "cell {cell}: only the outer layer is left"
+        );
+    }
+}
+
 #[test]
 fn unbounded_structures_are_rejected() {
     let reject = |change: fn(&mut Structure)| {
