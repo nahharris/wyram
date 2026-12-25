@@ -25,7 +25,7 @@ The simulation does not depend on the ball. Collision, liquids and edits ask the
 
 ## Data
 
-A tile is 32 by 32 cells of the full world height. Each cell holds the column of blocks in its middle as runs of equal blocks, so islands, overhangs, trees and structures survive. Trunks and structure parts thinner than a cell are widened. A structure part of another block inside an earlier part shows only a whole cell deep, so the cells at the surface keep the block of the outer part, however thin that layer is. Caves and [chasms](world-generation.md#rooms) appear only where they open the surface, with the plants of the underworld on the floors that one can see from there.
+A tile is 32 by 32 cells of the full world height. Each cell holds the column of blocks in its middle as runs of equal blocks, so islands, overhangs, trees and structures survive. Trunks and structure parts thinner than a cell are widened, up to 11.32 blocks in radius in the largest cells. Cuts are not: [a cut that breaks a part off](world-generation.md#structures) has to be as wide as the part is drawn. A structure part of another block inside an earlier part shows only a whole cell deep, so the cells at the surface keep the block of the outer part, however thin that layer is. Caves and [chasms](world-generation.md#rooms) appear only where they open the surface, with the plants of the underworld on the floors that one can see from there.
 
 The generator makes these runs directly (`worldgen/distant.rs`). It asks for the ground only at the few heights where it can change, and for single blocks only within the reach of plants, structures and edits. So the cost of a tile follows from what is in its columns, and not from the height of the world. New content must keep this rule:
 

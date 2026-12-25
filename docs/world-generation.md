@@ -371,7 +371,10 @@ with a flat face, and breaks a thick part off straight:
 
 The cut removes what lies within its radius on the side away from `to`. End
 the part at the break and let the cut reach around its rounded end, or a dome
-stays above the break. Parts around one axis with smaller and smaller radii
+stays above the break. The farthest [distant terrain](distant-terrain.md) draws
+every solid part at least 11.32 blocks in radius and a cut no wider than it
+is. So make such a cut at least that wide at the smallest size of the
+structure, also for a thinner part. Parts around one axis with smaller and smaller radii
 are layers: whoever breaks or digs the outer one finds the next inside. Wear
 moves all layers inward together, so the outer one still covers the others.
 [Distant terrain](distant-terrain.md) shows an inner layer only a whole cell
