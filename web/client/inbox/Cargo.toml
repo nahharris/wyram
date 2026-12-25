@@ -1,0 +1,9 @@
+[package]
+name = "wyram_web_inbox"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+# No dependencies, so the policy also runs in tests on the build machine.
+[dependencies]

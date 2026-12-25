@@ -18,6 +18,7 @@ use wyram_core::span::Span;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
+#[cfg_attr(target_arch = "wasm32", derive(serde::Serialize, serde::Deserialize))]
 pub struct Vertex {
     pub(crate) position: [f32; 3],
     pub(crate) paint: Paint,
@@ -44,6 +45,7 @@ impl Vertex {
     }
 }
 
+#[cfg_attr(target_arch = "wasm32", derive(serde::Serialize, serde::Deserialize))]
 pub struct Chunk {
     revision: u64,
     /// A single block if `uniform`, so that open sky and deep ground take no space.
@@ -105,6 +107,25 @@ pub struct MeshJob {
 }
 
 impl MeshJob {
+    #[cfg(target_arch = "wasm32")]
+    pub fn dispatch(self, worker: &crate::browser::jobs::Worker) {
+        worker.send(&(self.key, self.generation, self.snapshot.chunks));
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub fn received(bytes: &[u8], descriptors: Arc<Descriptors>) -> Self {
+        let (key, generation, chunks) = bincode::deserialize(bytes).expect("mesh snapshot");
+        Self {
+            key,
+            generation,
+            snapshot: VoxelWorld {
+                chunks,
+                descriptors,
+                ..Default::default()
+            },
+        }
+    }
+
     pub fn build(&self) -> Vec<Vertex> {
         let chunk = |key| self.snapshot.chunks.get(&key).map(|c| c.data());
         crate::chunk_mesh::build(
@@ -382,7 +403,7 @@ impl VoxelWorld {
         self.chunks.get(&key)
     }
 
-    #[cfg(any(test, diagnostics))]
+    #[cfg(any(test, diagnostics, target_arch = "wasm32"))]
     pub fn chunk_count(&self) -> usize {
         self.chunks.len()
     }

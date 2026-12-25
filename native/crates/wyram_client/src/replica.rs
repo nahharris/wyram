@@ -1,7 +1,10 @@
 use crate::world::VoxelWorld;
 use glam::Vec3;
 use serde::Deserialize;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
+#[cfg(target_arch = "wasm32")]
+use web_time::Instant;
 
 #[derive(Debug, Deserialize)]
 pub struct Snapshot {

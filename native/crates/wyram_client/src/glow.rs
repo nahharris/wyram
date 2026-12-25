@@ -4,8 +4,12 @@
 //! The result is a small volume that `light.wgsl` looks up. No light spreads step by step,
 //! and nothing but the picture depends on it.
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::Mutex;
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::mpsc::{self, Receiver, SyncSender};
-use std::sync::{Arc, Mutex};
+#[cfg(not(target_arch = "wasm32"))]
 use std::thread::JoinHandle;
 
 use glam::{IVec3, Vec3};
@@ -35,6 +39,7 @@ const SIDE: i32 = CHUNK_SIDE as i32;
 /// Side of a chunk together with those around it.
 const AREA: i32 = SIDE * 3;
 const MAX_JOBS: usize = 8;
+#[cfg(not(target_arch = "wasm32"))]
 const WORKERS: usize = 2;
 
 type Key = [i32; 3];
@@ -117,6 +122,7 @@ impl Kinds {
 
 /// The light in one chunk, ready for the graphics card. Solid places have no light and an
 /// alpha of 0, so that the shader can leave them out when it mixes neighbors.
+#[cfg_attr(target_arch = "wasm32", derive(serde::Serialize, serde::Deserialize))]
 pub struct Brick {
     /// Square root of the light as a share of `MOST`.
     pub light: Vec<[u8; 4]>,
@@ -385,13 +391,16 @@ impl Area {
     }
 }
 
+#[cfg_attr(target_arch = "wasm32", derive(serde::Serialize, serde::Deserialize))]
 struct Job {
     key: Key,
     turn: u64,
     chunks: [Option<Arc<Chunk>>; 27],
+    #[cfg(not(target_arch = "wasm32"))]
     kinds: Arc<Kinds>,
 }
 
+#[cfg_attr(target_arch = "wasm32", derive(serde::Serialize, serde::Deserialize))]
 struct Done {
     key: Key,
     turn: u64,
@@ -419,6 +428,8 @@ fn number(key: Key) -> usize {
 }
 
 pub struct Glow {
+    #[cfg(target_arch = "wasm32")]
+    results: crate::browser::jobs::Worker,
     kinds: Arc<Kinds>,
     /// All loaded chunks with a glowing block.
     glowing: HashSet<Key>,
@@ -426,44 +437,67 @@ pub struct Glow {
     corner: Option<Key>,
     turn: u64,
     busy: usize,
+    #[cfg(not(target_arch = "wasm32"))]
     jobs: Option<SyncSender<Job>>,
+    #[cfg(not(target_arch = "wasm32"))]
     results: Receiver<Done>,
+    #[cfg(not(target_arch = "wasm32"))]
     workers: Vec<JoinHandle<()>>,
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn build(bytes: &[u8], kinds: &Kinds) -> Vec<u8> {
+    let job: Job = bincode::deserialize(bytes).expect("glow snapshot");
+    bincode::serialize(&Done {
+        key: job.key,
+        turn: job.turn,
+        brick: Area::new(&job.chunks, kinds).brick(),
+    })
+    .expect("light brick")
 }
 
 impl Glow {
     pub fn new() -> Self {
-        let (jobs, queue) = mpsc::sync_channel::<Job>(MAX_JOBS);
-        let queue = Arc::new(Mutex::new(queue));
-        let (sender, results) = mpsc::sync_channel(MAX_JOBS);
-        let workers = (0..WORKERS)
-            .map(|_| {
-                let (queue, sender) = (Arc::clone(&queue), sender.clone());
-                std::thread::spawn(move || {
-                    loop {
-                        let job = queue.lock().expect("glow queue poisoned").recv();
-                        let Ok(job) = job else { break };
-                        let done = Done {
-                            key: job.key,
-                            turn: job.turn,
-                            brick: Area::new(&job.chunks, &job.kinds).brick(),
-                        };
-                        if sender.send(done).is_err() {
-                            break;
+        #[cfg(not(target_arch = "wasm32"))]
+        let (jobs, results, workers) = {
+            let (jobs, queue) = mpsc::sync_channel::<Job>(MAX_JOBS);
+            let queue = Arc::new(Mutex::new(queue));
+            let (sender, results) = mpsc::sync_channel(MAX_JOBS);
+            let workers = (0..WORKERS)
+                .map(|_| {
+                    let (queue, sender) = (Arc::clone(&queue), sender.clone());
+                    std::thread::spawn(move || {
+                        loop {
+                            let job = queue.lock().expect("glow queue poisoned").recv();
+                            let Ok(job) = job else { break };
+                            let done = Done {
+                                key: job.key,
+                                turn: job.turn,
+                                brick: Area::new(&job.chunks, &job.kinds).brick(),
+                            };
+                            if sender.send(done).is_err() {
+                                break;
+                            }
                         }
-                    }
+                    })
                 })
-            })
-            .collect();
+                .collect();
+            (jobs, results, workers)
+        };
         Self {
+            #[cfg(target_arch = "wasm32")]
+            results: crate::browser::jobs::Worker::Glow,
             kinds: Arc::default(),
             glowing: HashSet::new(),
             slots: vec![Slot::default(); (CHUNKS * CHUNKS * CHUNKS) as usize],
             corner: None,
             turn: 0,
             busy: 0,
+            #[cfg(not(target_arch = "wasm32"))]
             jobs: Some(jobs),
+            #[cfg(not(target_arch = "wasm32"))]
             results,
+            #[cfg(not(target_arch = "wasm32"))]
             workers,
         }
     }
@@ -496,8 +530,16 @@ impl Glow {
         self.follow(world);
         self.move_to(eye, &mut put);
         while let Ok(done) = self.results.try_recv() {
+            #[cfg(target_arch = "wasm32")]
+            let done: Done = done;
             self.busy -= 1;
             let slot = &mut self.slots[number(done.key)];
+            // A worker can finish after an edit, even before a replacement
+            // gets a place in the queue. Do not relight a dirty browser slot.
+            #[cfg(target_arch = "wasm32")]
+            if slot.stale {
+                continue;
+            }
             if slot.key != Some(done.key) || slot.turn > done.turn {
                 continue;
             }
@@ -587,13 +629,22 @@ impl Glow {
             self.turn += 1;
             self.busy += 1;
             self.slots[number(key)].stale = false;
+            #[cfg(target_arch = "wasm32")]
+            {
+                self.slots[number(key)].turn = self.turn;
+            }
             let job = Job {
                 key,
                 turn: self.turn,
                 chunks: around(key).map(|key| world.chunk(key).cloned()),
+                #[cfg(not(target_arch = "wasm32"))]
                 kinds: Arc::clone(&self.kinds),
             };
+            #[cfg(target_arch = "wasm32")]
+            self.results.send(&job);
+            #[cfg(not(target_arch = "wasm32"))]
             let jobs = self.jobs.as_ref().expect("glow queue open");
+            #[cfg(not(target_arch = "wasm32"))]
             jobs.try_send(job).expect("glow queue has room");
         }
     }
@@ -606,6 +657,7 @@ fn darken(slot: &mut Slot, put: &mut impl FnMut(Key, &Brick)) {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Drop for Glow {
     fn drop(&mut self) {
         self.jobs.take();

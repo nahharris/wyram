@@ -1,13 +1,18 @@
+param([switch]$HexInstalled, [switch]$EngineOnly)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Push-Location $root
 try {
-  mix local.hex --force
-  if ($LASTEXITCODE -ne 0) { throw 'Hex setup failed' }
+  if (-not $HexInstalled) {
+    mix local.hex --force
+    if ($LASTEXITCODE -ne 0) { throw 'Hex setup failed' }
+  }
   mix deps.get
   if ($LASTEXITCODE -ne 0) { throw 'Dependency fetch failed' }
   mix compile --warnings-as-errors
   if ($LASTEXITCODE -ne 0) { throw 'Elixir compile failed' }
+  if ($EngineOnly) { return }
+
   cargo build --manifest-path native/Cargo.toml --locked -p wyram_client
   if ($LASTEXITCODE -ne 0) { throw 'Native client build failed' }
   & (Join-Path $PSScriptRoot 'pack-plugin.ps1') -Name wyram
