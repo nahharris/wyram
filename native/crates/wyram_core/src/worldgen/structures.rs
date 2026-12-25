@@ -269,6 +269,28 @@ impl Instance {
     fn shows_inside(&self, part: &Placed, p: [i32; 3], grow: f64, cell: i32) -> bool {
         part.reaches_inside(p, grow, f64::from(cell), self.wear)
     }
+
+    /// What one part leaves at one height of a distant column. Over an earlier solid
+    /// block of the same structure, another block shows only a whole cell deep. A
+    /// neighbour outside the earlier part is at most a cell away, so the cells at
+    /// its surface keep its block, however thin that layer is.
+    fn column_step(
+        &self,
+        part: &Placed,
+        [x, z]: [i32; 2],
+        grow: f64,
+        cell: i32,
+        y: i32,
+        old: u16,
+    ) -> u16 {
+        let new = self.column_block(part, [x, z], grow, y, old);
+        let layer = old > 0 && new > 0 && new != old;
+        if layer && !self.shows_inside(part, [x, y, z], grow, cell) {
+            old
+        } else {
+            new
+        }
+    }
 }
 
 /// Where a structure stands, and how much the ground rises there along X and Z.
@@ -503,10 +525,10 @@ fn minimum_radius(cell: i32) -> f64 {
 }
 
 /// Lays the structures over the blocks at `x` and `z`. Parts thinner than a cell are
-/// widened, so they do not break up into separate pieces. A part of another block
-/// inside an earlier one shows only a whole cell deep. A neighbour outside the earlier
-/// part is at most a cell away, so the cells at its surface keep its block, however
-/// thin that layer is. `own` is scratch space.
+/// widened, so they do not break up into separate pieces. A cut is never widened,
+/// so one that takes off the end of a part must be as wide as the part is drawn.
+/// A part of another block inside an earlier one shows only a whole cell deep.
+/// `own` is scratch space.
 pub fn add_column(
     instances: &[Instance],
     [x, z]: [i32; 2],
@@ -523,13 +545,7 @@ pub fn add_column(
                 continue;
             };
             own.change(first, last, |y, id| {
-                let new = instance.column_block(part, [x, z], grow, y, id);
-                let layer = id > 0 && new > 0 && new != id;
-                if layer && !instance.shows_inside(part, [x, y, z], grow, cell) {
-                    id
-                } else {
-                    new
-                }
+                instance.column_step(part, [x, z], grow, cell, y, id)
             });
         }
         blocks.cover(own);

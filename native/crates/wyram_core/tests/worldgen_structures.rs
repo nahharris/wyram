@@ -621,6 +621,95 @@ fn distant_cells_at_the_surface_of_a_layered_trunk_show_its_outer_layer() {
     }
 }
 
+/// A distant cell draws a thin trunk wider than it is, up to 11.32 blocks at the
+/// largest cell, and a cut never wider. A cut of 10 blocks would leave the widened
+/// end of the trunk above the break. One of 12 reaches around it at every cell.
+#[test]
+fn distant_cells_show_nothing_above_a_break_wider_than_their_drawing() {
+    let layer = |r, block| part([0.0, -12.0, 0.0], [0.0, 60.0, 0.0], [r, r], block);
+    let thin = Structure {
+        parts: vec![
+            layer(8.0, BONE),
+            layer(6.0, MARROW),
+            layer(2.0, HEART),
+            part([0.0, 60.0, 0.0], [0.0, 59.99, 0.0], [12.0, 0.0], 0),
+        ],
+        ..trunk(0.0)
+    };
+    let g = Generator::new(2026, settings(thin)).unwrap();
+    let [ax, ay, az] = g.structure_anchors([-2048; 2], [2048; 2])[0];
+    for cell in [2, 4, 8, 16] {
+        let [mx, mz] = [ax, az].map(|v| v.div_euclid(cell));
+        let mut seen = 0;
+        for cx in mx - 2..=mx + 2 {
+            for cz in mz - 2..=mz + 2 {
+                let key = [cx, cz].map(|v| v.div_euclid(TILE_CELLS));
+                let tile = TileColumns::decode(&g.distant_tile(cell, key, &[]).unwrap()).unwrap();
+                let runs = tile.column(cx.rem_euclid(TILE_CELLS), cz.rem_euclid(TILE_CELLS));
+                let at = |y| {
+                    runs.iter()
+                        .find(|(top, _)| y <= *top)
+                        .map_or(0, |(_, id)| *id)
+                };
+                for y in ay + 60..ay + 90 {
+                    assert_eq!(at(y), 0, "cell {cell} at {cx} {cz}, {} up", y - ay);
+                }
+                seen += usize::from(at(ay + 50) > 0);
+            }
+        }
+        // The trunk itself is still there, also where it is thinner than a cell.
+        assert!(seen > 0, "cell {cell}: the trunk is gone");
+    }
+}
+
+/// Two layers of one trunk, each built alone at the same place. At full wear the inner
+/// one is left only where the outer one is left too. So wear moves the layers in
+/// together and never lays the inner one bare.
+#[test]
+fn at_full_wear_an_inner_layer_is_left_only_where_the_outer_one_is() {
+    for (outer, inner) in [(20.0, 17.0), (7.0, 6.0), (3.0, 2.0)] {
+        let alone = |radius: f64| {
+            let parts = vec![
+                part([0.0, -12.0, 0.0], [0.0, 60.0, 0.0], [radius; 2], BONE),
+                // The same reach for both, so both find the same place.
+                part([60.0, 0.0, 0.0], [60.0, 4.0, 0.0], [1.0; 2], BONE),
+            ];
+            Generator::new(
+                2026,
+                settings(Structure {
+                    parts,
+                    ..trunk(1.0)
+                }),
+            )
+            .unwrap()
+        };
+        let (around, within) = (alone(outer), alone(inner));
+        let [ax, ay, az] = around.structure_anchors([-2048; 2], [2048; 2])[0];
+        assert_eq!(
+            [ax, ay, az],
+            within.structure_anchors([-2048; 2], [2048; 2])[0]
+        );
+        let reach = outer as i32 + 2;
+        let (mut left, mut worn) = (0, 0);
+        for dx in -reach..=reach {
+            for dz in -reach..=reach {
+                let apart = (f64::from(dx).powi(2) + f64::from(dz).powi(2)).sqrt();
+                for y in ay + 30..ay + 56 {
+                    let p = [ax + dx, y, az + dz];
+                    let (a, b) = (around.voxel(p) == BONE, within.voxel(p) == BONE);
+                    assert!(a || !b, "radius {inner} outside {outer} at {dx} {dz}");
+                    left += usize::from(b);
+                    worn += usize::from(!a && apart < outer - 0.75);
+                }
+            }
+        }
+        assert!(
+            left > 0 && worn > 0,
+            "{outer}: {left} left, {worn} worn away"
+        );
+    }
+}
+
 #[test]
 fn unbounded_structures_are_rejected() {
     let reject = |change: fn(&mut Structure)| {
