@@ -39,7 +39,9 @@ worker removes a private byte that prevents Popcorn from converting valid
 UTF-8 packets into strings. The port's four-byte length belongs only to the
 desktop transport. The client negotiates packed formats with its usual
 `capabilities` packet. The browser starts with a near radius of four chunks
-and three distant rings. The normal view packet can change these.
+and three distant rings. The browser compiles that radius into its copy of
+`ChunkStream` and keeps the production ring rules. The normal view packet
+can change both values during play.
 
 Every call creates an independent worker with a Rust instance, a Popcorn VM
 and a fresh page store. A lost store must end the session. Restarting it
@@ -69,6 +71,8 @@ elixir test/specs_test.exs
 elixir test/sky_samples_test.exs
 elixir test/client_port_test.exs
 elixir test/world_test.exs
+# Or load all five suites in one VM.
+elixir -r 'test/*_test.exs' -e ''
 ```
 
 ## What stays shared
@@ -81,12 +85,19 @@ The build fails if a source boundary is missing or ambiguous. Review the
 generated files after changing any of those sections in the desktop engine.
 The desktop project has no dependency on this tree.
 
-Mix compiles the official plugin through its own public API and runs the
-desktop manifest generator's module and hash checks. `catalog.exs` runs
+Each build clears the browser's production build, plugin stage and engine
+output. Mix compiles the engine and official plugin in `prod` using only
+the public plugin API. The desktop manifest generator checks the profile,
+module ownership and hashes. `catalog.exs` runs
 `PluginCatalog.build` and `check_abilities` before packaging the lookup
 tables. The browser uses `WorldSave.new` with the game's seed, without
 scanning folders. Region owners, character steps, collision decisions,
 revision rejection and wire encoders come from the desktop sources.
+
+After Popcorn packages the engine, `elixir test/production.exs` checks the
+shipped plugin modules against the manifest and checks the engine BEAMs
+for development services, trace calls, teleportation and clock controls.
+The player can still pass time and choose the weather.
 
 The Rust bridge sends each existing batch as the external term for a list
 of positional arguments and decodes the returned term. A single owner keeps

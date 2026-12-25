@@ -8,7 +8,7 @@ defmodule Wyram.Web.SpecsTest do
   @sources Path.expand("../../../apps/wyram_engine/lib/wyram/engine", __DIR__)
   @desktop Path.join(@sources, "native.ex")
   # The browser starts a session and keeps its edits in its own way.
-  @replaced ~w(application.ex control.ex paths.ex region_save.ex world_save.ex)
+  @replaced ~w(application.ex paths.ex region_save.ex world_save.ex)
   # Windows process and timer calls. The browser has no counterpart to type.
   @desktop_only [prefer_process: 1, watch_process: 1, process_status: 1]
 

@@ -1,4 +1,4 @@
-# Run from web/engine with `elixir test/client_port_test.exs`. It needs neither Mix nor Popcorn.
+# Run from web/engine with `elixir test/client_port_test.exs`. No dependencies are needed.
 #
 # The browser's client port and sky as `prepare.exs` builds them, with the page, the Wasm
 # instance and the other owners played by the test. The page talks to the port in the two ways
@@ -11,69 +11,6 @@ defmodule Wyram.Web.ClientPortTest.Stage do
   def tell(message), do: send(:persistent_term.get(__MODULE__), message)
 end
 
-defmodule Popcorn.JS do
-  @moduledoc false
-  alias Wyram.Web.ClientPortTest.Stage
-  def send(event), do: Stage.tell({:event, event})
-
-  def run!(_code, %{packet: <<255, packet::binary>>}, timeout: :infinity),
-    do: Stage.tell({:packet, JSON.decode!(packet)})
-end
-
-defmodule Jason do
-  @moduledoc false
-  defdelegate decode(bytes), to: JSON
-  defdelegate encode!(term), to: JSON
-end
-
-defmodule Wyram.Engine.Native do
-  @moduledoc "The one Wasm instance. A sample waits here for as long as the test keeps it."
-  alias Wyram.Web.ClientPortTest.Stage
-
-  def air_at(1, place) do
-    Stage.tell({:air_at, self(), place})
-
-    receive do
-      :answer -> [1.0]
-      :crash -> exit(:instance_lost)
-    end
-  end
-end
-
-defmodule Wyram.Engine.PluginManager do
-  @moduledoc false
-  for name <- ~w(blocks placeable world)a, do: def(unquote(name)(), do: %{})
-  def collision, do: %{connecting: []}
-
-  for name <-
-        ~w(block_colors block_textures block_icons render_descriptors noncolliding
-           refusing_hooks character_models character_poses)a,
-      do: def(unquote(name)(), do: [])
-end
-
-defmodule Wyram.Engine.WorldSave do
-  @moduledoc false
-  def notices(_world), do: []
-  def read_time(_directory), do: nil
-  def write_time(_directory, _time), do: :ok
-end
-
-defmodule Wyram.Engine.World do
-  @moduledoc false
-  def generation, do: %{resource: 1, bounds: {0, 511}}
-  # Terrain that the instance has not made yet.
-  def get_chunk_snapshots(_keys), do: Process.sleep(:infinity)
-end
-
-defmodule Wyram.Engine.Characters do
-  @moduledoc false
-  alias Wyram.Web.ClientPortTest.Stage
-  def latest, do: [%{id: "player", x: 8.5, y: 70.0, z: -3.5}]
-  def connect, do: :ok
-  def acknowledge, do: :ok
-  def input(packet), do: Stage.tell({:input, packet})
-end
-
 defmodule Wyram.Web.ClientPortTest do
   use ExUnit.Case, async: false
 
@@ -83,9 +20,18 @@ defmodule Wyram.Web.ClientPortTest do
   @engine Path.expand("..", __DIR__)
 
   setup_all do
+    # Compile the same branches of the desktop modules as the page, even under MIX_ENV=dev.
+    Mix.start()
+    previous = Mix.env()
+    Mix.env(:prod)
+    on_exit(fn -> Mix.env(previous) end)
     Code.put_compiler_option(:ignore_module_conflict, true)
     Code.require_file("prepare.exs", @engine)
     built = Path.join(@engine, "_build/engine")
+
+    # The world and specs tests compile the real World, WorldSave and Native.
+    # Install the page's stand-ins here so the order of the suites doesn't matter.
+    Code.compile_file("client_port_stubs.exs", __DIR__)
 
     # Only modules that these tests never reach are missing.
     ExUnit.CaptureIO.capture_io(:stderr, fn ->
@@ -113,11 +59,20 @@ defmodule Wyram.Web.ClientPortTest do
 
     start_supervised!({Sky, generation: generation, directory: "session"})
     port = start_supervised!(ClientPort)
-    assert_receive {:packet, %{"type" => "hello"}}
-    {:ok, port: port}
+    assert_receive {:packet, %{"type" => "hello", "distant" => view}}
+    {:ok, port: port, view: view}
   end
 
   defp page_sends(port, packet), do: send(port, {:wasm, JSON.encode!(packet)})
+
+  test "the browser starts at radius four with three rings and accepts view changes", %{
+    port: port,
+    view: view
+  } do
+    assert %{"near" => 4, "rings" => 3} = view
+    page_sends(port, %{type: "view", near: 6, rings: 4})
+    assert_receive {:packet, %{"type" => "view", "distant" => %{"near" => 6, "rings" => 4}}}
+  end
 
   # The regular sample, on its way and waiting in the instance.
   defp sampling do

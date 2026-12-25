@@ -6,7 +6,7 @@ defmodule BrowserSources do
   """
   @src Path.expand("../../apps/wyram_engine/lib/wyram/engine", __DIR__)
   @out Path.expand("_build/engine", __DIR__)
-  @omit ~w(application control paths region_save world_save)
+  @omit ~w(application paths region_save world_save)
 
   # A module in a folder keeps its place and its text. Only those on top have adapters.
   def prepare do
@@ -48,6 +48,17 @@ defmodule BrowserSources do
       """
     )
     |> replace("  defp scan(directory)", "\nend\n", "")
+  end
+
+  # Production ignores the worker environment. Start with less terrain to make
+  # in the page's one Wasm instance. Keep the ordinary view packet and ring rules.
+  defp adapt("chunk_stream", text) do
+    replace(
+      text,
+      "  if Mix.env() == :prod do\n    def view_radius, do: 11\n",
+      "  def view_radius(value) do",
+      "  def view_radius, do: 4\n\n"
+    )
   end
 
   defp adapt("client_port", text) do

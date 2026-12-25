@@ -49,7 +49,6 @@ try {
   vm = await Popcorn.init({
     beam: {
       otpAssetsRoot: new URL("./otp/", import.meta.url).href,
-      env: { WYRAM_NEAR_VIEW_RADIUS: "4", WYRAM_DISTANT_RINGS: "3" },
     },
     // Popcorn confirms a delivered packet on this thread, which one Rust call can
     // occupy for as long as Wyram.Web.Core allows it: 60 seconds. Popcorn's own

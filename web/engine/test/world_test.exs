@@ -9,6 +9,8 @@ defmodule Wyram.Web.WorldTest do
   use ExUnit.Case, async: false
 
   alias Wyram.Engine.World
+  # The prepared module is compiled in setup_all.
+  @compile {:no_warn_undefined, World}
 
   @engine Path.expand("..", __DIR__)
   # Longer than a desktop caller waits for a region.

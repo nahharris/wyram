@@ -19,8 +19,11 @@ cargo test --locked --manifest-path web/client/inbox/Cargo.toml
     "../session/lib/**/*.ex" "../core/tests/*.exs"
   elixir test/lifetime_test.exs
   elixir test/specs_test.exs
+  elixir test/sky_samples_test.exs
+  elixir test/client_port_test.exs
+  elixir test/world_test.exs
 )
-node --test "web/engine/test/*.test.mjs"
+node --test "web/engine/test/*.test.mjs" "web/client/test/*.test.mjs"
 
 python3 web/check-archive.test.py
 python3 web/site/test/play.py

@@ -1,7 +1,10 @@
 # Run from web/engine with `elixir test/sky_samples_test.exs`. It needs neither Mix nor Popcorn.
 ExUnit.start()
 
+# Every sample in this suite supplies its own fetch function.
+previous = Code.compiler_options(no_warn_undefined: [Wyram.Engine.Sky])
 Code.require_file("../lib/sky_samples.ex", __DIR__)
+Code.compiler_options(previous)
 
 defmodule Wyram.Web.SkySamplesTest do
   use ExUnit.Case, async: false
@@ -121,6 +124,7 @@ defmodule Wyram.Web.SkySamplesTest do
     assert tasks() == [task]
   end
 
+  @tag capture_log: true
   test "a sample that fails frees its place, and only the next refresh takes another" do
     samples = SkySamples.refresh(SkySamples.new(), {0, 0, 0}, slow())
     {task, _} = sampling()
