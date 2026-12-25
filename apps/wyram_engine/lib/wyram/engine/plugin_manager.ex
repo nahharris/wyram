@@ -188,7 +188,7 @@ defmodule Wyram.Engine.PluginManager do
   def handle_call(:noncolliding, _from, state), do: {:reply, state.noncolliding, state}
 
   def handle_call(:collision, _from, state),
-    do: {:reply, Map.take(state, [:noncolliding, :surfaces, :immersion]), state}
+    do: {:reply, Map.take(state, [:noncolliding, :surfaces, :immersion, :connecting]), state}
 
   def handle_call(:placeable, _from, state), do: {:reply, state.placeable, state}
   def handle_call(:block_colors, _from, state), do: {:reply, state.colors, state}

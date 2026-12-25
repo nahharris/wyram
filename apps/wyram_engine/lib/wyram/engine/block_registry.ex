@@ -80,10 +80,23 @@ defmodule Wyram.Engine.BlockRegistry do
       liquids: liquids,
       render: render,
       noncolliding: noncolliding,
+      connecting: connecting(blocks, ids),
       surfaces: Surfaces.table(blocks, ids),
       textures: textures,
       immersion: immersion(liquids)
     }
+  end
+
+  # Resolve names once, after every plugin and liquid variant has a handle.
+  defp connecting(blocks, ids) do
+    for %{descriptor: %{geometry: %{primitive: :connecting} = shape}} = block <- blocks do
+      holds =
+        for other <- blocks,
+            Enum.any?(Map.get(other.descriptor, :tags, []), &(&1 in shape.holds)),
+            do: Map.fetch!(ids, other.id)
+
+      {Map.fetch!(ids, block.id), shape.width, holds}
+    end
   end
 
   # How much of its cell a liquid fills from below.

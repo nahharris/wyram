@@ -2,6 +2,7 @@ pub mod batch;
 mod chunk_data;
 pub mod collision;
 pub mod immersion;
+pub mod shape;
 pub mod span;
 pub mod worldgen;
 pub use chunk_data::{ChunkData, SINGLE_BYTE_COUNT};

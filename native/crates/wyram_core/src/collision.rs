@@ -1,4 +1,5 @@
 use crate::ChunkData;
+use crate::shape::Shapes;
 use crate::span::{EPSILON, Span};
 use std::collections::{HashMap, HashSet};
 
@@ -8,6 +9,7 @@ pub(crate) const LIMIT: f64 = 1_000_000.0;
 pub struct PackedWorld<'a> {
     chunks: HashMap<[i32; 3], ChunkData<'a>>,
     noncolliding: HashSet<u16>,
+    shapes: Option<&'a Shapes>,
 }
 
 /// A side of a block. North faces -z and east +x.
@@ -59,6 +61,15 @@ pub struct Ray {
 /// Follows a straight line from cell to cell until `solid` names a block. It answers 0 where the
 /// line can go on, and nothing where terrain is missing.
 pub fn ray(from: [f64; 3], by: [f64; 3], solid: impl Fn([i32; 3]) -> Option<u16>) -> Ray {
+    ray_with(from, by, |cell| Some((solid(cell)?, None)))
+}
+
+/// The usual cell traversal, clipping the line against the actual bounds of partial blocks.
+pub fn ray_with(
+    from: [f64; 3],
+    by: [f64; 3],
+    solid: impl Fn([i32; 3]) -> Option<(u16, Option<[Span; 3]>)>,
+) -> Ray {
     let mut ray = Ray {
         position: from,
         hit: None,
@@ -83,8 +94,15 @@ pub fn ray(from: [f64; 3], by: [f64; 3], solid: impl Fn([i32; 3]) -> Option<u16>
                 ray.unavailable = true;
                 return ray;
             }
-            Some(0) => {}
-            Some(block) => {
+            Some((0, _)) => {}
+            Some((block, Some(bounds))) => {
+                if let Some((position, side)) = intersect(from, by, bounds) {
+                    ray.position = position;
+                    ray.hit = Some(Hit { block, cell, side });
+                    return ray;
+                }
+            }
+            Some((block, None)) => {
                 ray.hit = Some(Hit { block, cell, side });
                 return ray;
             }
@@ -99,6 +117,39 @@ pub fn ray(from: [f64; 3], by: [f64; 3], solid: impl Fn([i32; 3]) -> Option<u16>
         cell[axis] += if by[axis] > 0.0 { 1 } else { -1 };
         side = Some(near_side(axis, by[axis] > 0.0));
     }
+}
+
+// Intersect the three intervals of time spent between opposite faces. Like the
+// grid walk, a start on a face counts only when entering, and the endpoint counts.
+fn intersect(from: [f64; 3], by: [f64; 3], bounds: [Span; 3]) -> Option<([f64; 3], Option<Side>)> {
+    let mut enter = 0.;
+    let mut exit = f64::INFINITY;
+    let mut face = None;
+    for i in 0..3 {
+        let Span { low, high } = bounds[i];
+        if by[i] == 0. {
+            if !(low..high).contains(&from[i]) {
+                return None;
+            }
+            continue;
+        }
+        let (near, far) = if by[i] > 0. { (low, high) } else { (high, low) };
+        let t = (near - from[i]) / by[i];
+        if t > enter || (t == enter && face.is_none()) {
+            enter = t;
+            face = Some((i, near));
+        }
+        exit = exit.min((far - from[i]) / by[i]);
+    }
+    if enter > 1. || enter >= exit {
+        return None;
+    }
+    let mut position = std::array::from_fn(|i| from[i] + enter * by[i]);
+    let side = face.map(|(axis, near)| {
+        position[axis] = near;
+        near_side(axis, by[axis] > 0.)
+    });
+    Some((position, side))
 }
 
 /// Where a line comes to the end of a cell on an axis that it moves along.
@@ -132,6 +183,7 @@ impl<'a> PackedWorld<'a> {
         let mut world = Self {
             chunks: HashMap::new(),
             noncolliding: HashSet::new(),
+            shapes: None,
         };
         for (key, bytes) in chunks {
             const INVALID: &str = "invalid collision chunk batch";
@@ -144,6 +196,11 @@ impl<'a> PackedWorld<'a> {
             }
         }
         Ok(world)
+    }
+
+    pub fn with_shapes(mut self, shapes: &'a Shapes) -> Self {
+        self.shapes = (!shapes.is_empty()).then_some(shapes);
+        self
     }
 
     pub fn with_noncolliding(mut self, ids: &[u16]) -> Self {
@@ -176,6 +233,16 @@ impl<'a> PackedWorld<'a> {
         {
             return Err("invalid collision query");
         }
+        if let Some(shapes) = self.shapes {
+            return Ok(ray_with(from, by, |cell| {
+                let id = self.solid(cell)?;
+                let bounds = match shapes.get(id) {
+                    Some(rule) => Some(rule.at(cell, |p| self.block(p))?),
+                    None => None,
+                };
+                Some((id, bounds))
+            }));
+        }
         Ok(ray(from, by, |cell| self.solid(cell)))
     }
 
@@ -205,6 +272,15 @@ impl<'a> PackedWorld<'a> {
             low: 0.0,
             high: height,
         };
+        if let Some(shapes) = self.shapes {
+            return sweep_by(
+                position,
+                delta,
+                [side, upright, side],
+                |cell| self.solid(cell),
+                |cell, id| shapes.at(id, cell, |p| self.block(p)),
+            );
+        }
         sweep(position, delta, [side, upright, side], |cell| {
             self.solid(cell)
         })
@@ -219,6 +295,16 @@ pub fn sweep(
     delta: [f64; 3],
     body: [Span; 3],
     solid: impl Fn([i32; 3]) -> Option<u16>,
+) -> Result<Sweep, &'static str> {
+    sweep_by(position, delta, body, solid, |cell, _| Some(cell))
+}
+
+fn sweep_by<C: Copy + Into<Span>>(
+    position: [f64; 3],
+    delta: [f64; 3],
+    body: [Span; 3],
+    solid: impl Fn([i32; 3]) -> Option<u16>,
+    bounds: impl Fn([i32; 3], u16) -> Option<[C; 3]>,
 ) -> Result<Sweep, &'static str> {
     let mut result = Sweep {
         position,
@@ -249,7 +335,13 @@ pub fn sweep(
                         return Ok(result);
                     }
                     Some(0) => {}
-                    Some(block) => cells.push((cell, block)),
+                    Some(block) => {
+                        let Some(shape) = bounds(cell, block) else {
+                            result.unavailable = true;
+                            return Ok(result);
+                        };
+                        cells.push((shape, block));
+                    }
                 }
             }
         }
@@ -284,7 +376,7 @@ pub fn within_world(at: f64, by: f64) -> f64 {
 }
 
 /// Whether a body would meet a cell when it moves along an axis.
-fn beside(body: [Span; 3], at: [f64; 3], cell: [i32; 3], axis: usize) -> bool {
+fn beside<C: Copy + Into<Span>>(body: [Span; 3], at: [f64; 3], cell: [C; 3], axis: usize) -> bool {
     (0..3)
         .filter(|i| *i != axis)
         .all(|i| body[i].overlaps(at[i], cell[i]))
@@ -293,8 +385,8 @@ fn beside(body: [Span; 3], at: [f64; 3], cell: [i32; 3], axis: usize) -> bool {
 /// Which of the blocks right against a body on one axis decides how the contact feels: the one the
 /// body covers the most of. Of equal ones it is the one with the lowest x, then y, then z, because
 /// `cells` come in that order.
-fn touch(
-    cells: &[([i32; 3], u16)],
+fn touch<C: Copy + Into<Span>>(
+    cells: &[([C; 3], u16)],
     at: [f64; 3],
     body: [Span; 3],
     axis: usize,

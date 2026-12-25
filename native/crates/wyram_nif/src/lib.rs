@@ -145,6 +145,7 @@ fn sweep_packed(
     chunks: Vec<((i32, i32, i32), Binary<'_>)>,
     queries: Vec<Query>,
     noncolliding: Vec<u16>,
+    connecting: Vec<(u16, u8, Vec<u16>)>,
 ) -> Result<Vec<QueryResult>, &'static str> {
     if queries.len() > 256 {
         return Err("oversized character batch");
@@ -155,6 +156,8 @@ fn sweep_packed(
             .map(|(key, bytes)| ([key.0, key.1, key.2], bytes.as_slice())),
     )?
     .with_noncolliding(&noncolliding);
+    let shapes = wyram_core::shape::Shapes::new(connecting)?;
+    let world = world.with_shapes(&shapes);
     queries
         .into_iter()
         .map(|query| match query {

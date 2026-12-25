@@ -71,6 +71,7 @@ defmodule Wyram.Engine.ClientPort do
       icons: PluginManager.block_icons(),
       descriptors: PluginManager.render_descriptors(),
       noncolliding: PluginManager.noncolliding(),
+      connecting: Enum.map(PluginManager.collision().connecting, &Tuple.to_list/1),
       refusing_hooks: PluginManager.refusing_hooks(),
       placeable: PluginManager.placeable() |> Enum.sort() |> Enum.map(&elem(&1, 1)),
       characters: Characters.latest(),

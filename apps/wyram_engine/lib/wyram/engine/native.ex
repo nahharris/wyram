@@ -85,10 +85,11 @@ defmodule Wyram.Engine.Native do
           [{{integer(), integer(), integer()}, binary()}],
           [Wyram.Character.State.query()],
           [non_neg_integer()],
-          Surfaces.table()
+          Surfaces.table(),
+          [{pos_integer(), pos_integer(), [pos_integer()]}]
         ) :: {:ok, [Wyram.Character.State.result()]} | {:error, String.t()}
-  def sweep_bodies(chunks, queries, noncolliding \\ [], surfaces \\ %{}) do
-    with {:ok, results} <- sweep_packed(chunks, queries, noncolliding) do
+  def sweep_bodies(chunks, queries, noncolliding \\ [], surfaces \\ %{}, connecting \\ []) do
+    with {:ok, results} <- sweep_packed(chunks, queries, noncolliding, connecting) do
       {:ok,
        Enum.map(results, fn
          {position, blocked, unavailable, {x, y, z}} ->
@@ -108,7 +109,8 @@ defmodule Wyram.Engine.Native do
   end
 
   @doc false
-  def sweep_packed(_chunks, _queries, _noncolliding), do: :erlang.nif_error(:nif_not_loaded)
+  def sweep_packed(_chunks, _queries, _noncolliding, _connecting),
+    do: :erlang.nif_error(:nif_not_loaded)
 
   @doc "Requests 1 ms OS timers until the returned reference is garbage collected."
   @spec raise_timer_resolution() :: reference()
