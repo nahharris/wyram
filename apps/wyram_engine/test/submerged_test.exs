@@ -90,6 +90,40 @@ defmodule Wyram.Engine.SubmergedTest do
            ]
   end
 
+  # `Registry` in `verification/lean/Submerged.lean` takes no more than this for granted.
+  test "the tables are what the proofs take for granted" do
+    {ids, %{liquids: table}} = registry()
+    refute is_map_key(table, 0)
+
+    for {id, liquid} <- table do
+      assert id > 0 and liquid.level >= 0
+      source = table[liquid.source]
+      assert %{level: 0, source: at, submerged: held} = source
+      assert at == liquid.source
+
+      # Every state of a liquid has the same settings, so flow can't tell them apart.
+      same = [:source, :variants, :identity, :max_level]
+      assert Map.take(liquid, same) == Map.take(source, same)
+      if liquid.level == 0, do: refute(liquid.falling)
+      # The states that flow, and the falling one, are the variants after the source.
+      if liquid.level > 0, do: assert(Enum.at(source.variants, liquid.level) == id)
+
+      for {thin, wet} <- held do
+        refute is_map_key(table, thin)
+        assert wet != at and wet != 0
+        assert %{level: 0, source: ^at} = table[wet]
+      end
+    end
+
+    # Level 0 is a source or a block in it, and nothing else.
+    resting = for {id, %{level: 0}} <- table, do: id
+    held = for {_, %{submerged: held}} <- table, wet <- Map.values(held), do: wet
+    sources = for {id, %{source: id}} <- table, do: id
+    assert Enum.sort(resting) == Enum.sort(sources ++ held)
+    assert map_size(table) == 2 + 2 + (7 + 1) + (3 + 1)
+    assert map_size(ids) == map_size(table) + 2
+  end
+
   test "putting a thin block into a source and taking it out gives back the source" do
     {ids, %{liquids: table}} = registry()
     rail = ids["rails:rail"]
@@ -133,6 +167,47 @@ defmodule Wyram.Engine.SubmergedTest do
       dry = LiquidFlow.next(bare.(id), bare.(above), [{bare.(side), bare.(below)}], table)
       assert bare.(next) == dry
       if bare.(id) != id, do: assert(next == id)
+    end
+  end
+
+  test "the flow writes only over air and what flows, and only air and what flows" do
+    {ids, %{liquids: table}} = registry()
+    flows = fn id -> id == 0 or match?(%{level: level} when level > 0, table[id]) end
+
+    for old <- [0 | Map.values(ids)], new <- [0 | Map.values(ids)] do
+      assert LiquidFlow.may_write?(old, new, table) == (flows.(old) and flows.(new))
+    end
+
+    for name <- ["sea:brine", "rails:rail#in_sea:brine", "rails:rail", "rails:stone"] do
+      refute LiquidFlow.may_write?(ids[name], 0, table)
+      refute LiquidFlow.may_write?(ids[name], ids["sea:brine#falling"], table)
+      refute LiquidFlow.may_write?(0, ids[name], table)
+    end
+  end
+
+  test "by any play, a place holds only a source that was there or was poured" do
+    {ids, %{liquids: table}} = registry()
+    rest = fn id -> if match?(%{level: 0}, table[id]), do: table[id].source end
+    all = [0 | Map.values(ids)]
+    placeable = for name <- ~w(rails:rail rails:stone sea:brine sea:magma), do: ids[name]
+    :rand.seed(:exsss, {1, 3, 1})
+
+    for first <- all do
+      Enum.reduce(1..200, {first, [rest.(first)]}, fn _, {old, known} ->
+        put = Enum.random([0 | placeable])
+
+        {new, known} =
+          if :rand.uniform(2) == 1 do
+            {Submerged.put(put, old, table), [rest.(put) | known]}
+          else
+            around = for _ <- 1..4, do: {Enum.random(all), Enum.random(all)}
+            next = LiquidFlow.next(old, Enum.random(all), around, table)
+            {if(LiquidFlow.may_write?(old, next, table), do: next, else: old), known}
+          end
+
+        assert rest.(new) in [nil | known]
+        {new, known}
+      end)
     end
   end
 
