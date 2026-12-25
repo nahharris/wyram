@@ -1,12 +1,14 @@
 //! The packets that wait to be sent, and which of them a newer one replaces.
 use crate::packet::ClientPacket;
 use std::collections::VecDeque;
+#[cfg(diagnostics)]
 use std::time::Instant;
 
 pub const EDIT_CAPACITY: usize = 128;
 
 pub struct Pending {
     pub packet: ClientPacket,
+    #[cfg(diagnostics)]
     pub queued_at: Instant,
 }
 
@@ -18,6 +20,7 @@ pub struct Queue {
     pending: VecDeque<Pending>,
     edits: usize,
     capabilities_announced: bool,
+    #[cfg(diagnostics)]
     pub coalesced_inputs: u64,
 }
 
@@ -27,13 +30,14 @@ impl Default for Queue {
             pending: VecDeque::with_capacity(EDIT_CAPACITY + 2),
             edits: 0,
             capabilities_announced: false,
+            #[cfg(diagnostics)]
             coalesced_inputs: 0,
         }
     }
 }
 
 impl Queue {
-    pub fn push(&mut self, packet: ClientPacket, now: Instant) -> Result<(), Full> {
+    pub fn push(&mut self, packet: ClientPacket) -> Result<(), Full> {
         match packet {
             ClientPacket::Capabilities { .. } => {
                 if self.capabilities_announced {
@@ -55,7 +59,10 @@ impl Queue {
                     .position(|p| matches!(p.packet, ClientPacket::Input { .. }))
                 {
                     self.pending.remove(index);
-                    self.coalesced_inputs += 1;
+                    #[cfg(diagnostics)]
+                    {
+                        self.coalesced_inputs += 1;
+                    }
                 }
             }
             ClientPacket::Edit { .. } => {
@@ -67,7 +74,8 @@ impl Queue {
         }
         self.pending.push_back(Pending {
             packet,
-            queued_at: now,
+            #[cfg(diagnostics)]
+            queued_at: Instant::now(),
         });
         Ok(())
     }

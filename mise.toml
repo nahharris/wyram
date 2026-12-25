@@ -41,6 +41,12 @@ run = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/playground.ps
 [tasks.control]
 run = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/control.ps1"
 
+[tasks."dev:agent:sessions"]
+run = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev-agent-sessions.ps1"
+
+[tasks."dev:agent:mcp"]
+run = "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File scripts/mcp-server.ps1"
+
 [tasks."dev:perf"]
 run = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev.ps1 -Profile perf"
 

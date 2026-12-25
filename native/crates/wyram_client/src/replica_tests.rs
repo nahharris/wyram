@@ -70,3 +70,21 @@ fn snapshots_tell_the_facing_of_the_body_and_how_far_a_pose_is() {
     assert_eq!(read(&value).heading(), -1.5);
     assert_eq!(read(&value).pose.unwrap().part, Some(0.5));
 }
+#[cfg(diagnostics)]
+#[test]
+fn the_first_presented_frame_retains_the_actual_snapshot_across_coalescing() {
+    let mut replica = super::Replica::default();
+    let mut state = snapshot(12, 3);
+    state.trace_jump = Some(8);
+    assert!(replica.accept(state));
+    assert_eq!(replica.jump_frame(), None);
+    replica.presented();
+    assert_eq!(replica.jump_frame(), Some([8, 12, 1]));
+    let mut later = snapshot(14, 3);
+    later.trace_jump = Some(8);
+    assert!(replica.accept(later));
+    replica.presented();
+    assert_eq!(replica.jump_frame(), Some([8, 12, 1]));
+    assert!(replica.accept(snapshot(1, 4)));
+    assert_eq!(replica.jump_frame(), None);
+}

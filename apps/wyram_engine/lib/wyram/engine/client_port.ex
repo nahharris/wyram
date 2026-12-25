@@ -1,6 +1,7 @@
 defmodule Wyram.Engine.ClientPort do
   @moduledoc "Bounded binary transport to the native graphics client."
   use GenServer
+  alias Wyram.Engine.Trace, warn: false
   require Logger
 
   alias Wyram.Engine.{
@@ -23,6 +24,14 @@ defmodule Wyram.Engine.ClientPort do
   # The client fills in what happens between two messages.
   @sky_every 1_000
 
+  defmacrop for_client(batch) do
+    if Mix.env() == :prod, do: batch, else: quote(do: Trace.annotate(unquote(batch)))
+  end
+
+  defmacrop observe_frame(packet) do
+    if Mix.env() != :prod, do: quote(do: Trace.acknowledge(unquote(packet)))
+  end
+
   def start_link(_), do: GenServer.start_link(__MODULE__, [], name: __MODULE__)
 
   @spec publish_chunk({integer(), integer(), integer()}, non_neg_integer(), binary()) :: :ok
@@ -35,8 +44,10 @@ defmodule Wyram.Engine.ClientPort do
   @spec await_exit() :: {:ok, non_neg_integer()} | {:error, :client_unavailable}
   def await_exit, do: GenServer.call(__MODULE__, :await_exit, :infinity)
 
-  def teleport(x, y, z, yaw, pitch),
-    do: GenServer.call(__MODULE__, {:teleport, x, y, z, yaw, pitch})
+  if Mix.env() != :prod do
+    def teleport(x, y, z, yaw, pitch),
+      do: GenServer.call(__MODULE__, {:teleport, x, y, z, yaw, pitch})
+  end
 
   @impl true
   def init(_) do
@@ -199,18 +210,20 @@ defmodule Wyram.Engine.ClientPort do
     {:noreply, %{state | exit_waiters: [from | state.exit_waiters]}}
   end
 
-  def handle_call({:teleport, _, _, _, _, _}, _from, %{port: nil} = state) do
-    {:reply, {:error, :client_unavailable}, state}
-  end
+  if Mix.env() != :prod do
+    def handle_call({:teleport, _, _, _, _, _}, _from, %{port: nil} = state) do
+      {:reply, {:error, :client_unavailable}, state}
+    end
 
-  def handle_call({:teleport, x, y, z, yaw, pitch}, _from, state) do
-    case Characters.teleport(x, y, z, yaw, pitch) do
-      :ok ->
-        send_packet(state.port, %{type: "character_states", characters: Characters.latest()})
-        {:reply, :ok, state}
+    def handle_call({:teleport, x, y, z, yaw, pitch}, _from, state) do
+      case Characters.teleport(x, y, z, yaw, pitch) do
+        :ok ->
+          send_packet(state.port, %{type: "character_states", characters: Characters.latest()})
+          {:reply, :ok, state}
 
-      error ->
-        {:reply, error, state}
+        error ->
+          {:reply, error, state}
+      end
     end
   end
 
@@ -235,7 +248,7 @@ defmodule Wyram.Engine.ClientPort do
   def handle_cast(:characters_ready, state) do
     batch = Characters.latest()
     Characters.acknowledge()
-    send_packet(state.port, %{type: "character_states", characters: batch})
+    send_packet(state.port, %{type: "character_states", characters: for_client(batch)})
     player = Enum.find(batch, &(&1.id == "player"))
     center = center(player)
     next = if state.center != center, do: stream(state, center), else: state
@@ -243,6 +256,7 @@ defmodule Wyram.Engine.ClientPort do
   end
 
   defp handle_packet(%{"type" => "input"} = packet, state) do
+    observe_frame(packet)
     Characters.input(packet)
     state
   end

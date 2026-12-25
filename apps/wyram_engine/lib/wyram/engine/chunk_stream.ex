@@ -19,7 +19,13 @@ defmodule Wyram.Engine.ChunkStream do
   def forget_packets(keys, _protocol),
     do: Enum.map(keys, &%{type: "forget", key: Tuple.to_list(&1)})
 
-  def view_radius(value \\ System.get_env("WYRAM_NEAR_VIEW_RADIUS")) do
+  if Mix.env() == :prod do
+    def view_radius, do: 11
+  else
+    def view_radius, do: view_radius(System.get_env("WYRAM_NEAR_VIEW_RADIUS"))
+  end
+
+  def view_radius(value) do
     case Integer.parse(value || "11") do
       {radius, ""} when radius in 1..11 -> radius
       _ -> 11

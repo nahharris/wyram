@@ -1,9 +1,15 @@
 defmodule Wyram.Engine.Characters do
   @moduledoc "A shared fixed-step owner of dense character state and coalesced presentation snapshots."
   use GenServer
-  alias Wyram.Character.{Contact, Input, State, Step}
+  alias Wyram.Character.{Input, State, Step}
+  alias Wyram.Engine.Trace, warn: false
+
   alias Wyram.Engine.{ClientPort, Collision, Native, PlayerEdit, PluginManager, TickClock, World}
   @table :wyram_character_snapshots
+
+  defmacrop observe(event) do
+    if Mix.env() != :prod, do: event
+  end
 
   def start_link(options) do
     case Keyword.get(options, :name, __MODULE__) do
@@ -26,8 +32,10 @@ defmodule Wyram.Engine.Characters do
   def acknowledge, do: GenServer.cast(__MODULE__, :acknowledge)
   def latest, do: :ets.lookup_element(@table, :latest, 2)
 
-  def teleport(x, y, z, yaw, pitch, server \\ __MODULE__),
-    do: GenServer.call(server, {:teleport, x, y, z, yaw, pitch})
+  if Mix.env() != :prod do
+    def teleport(x, y, z, yaw, pitch, server \\ __MODULE__),
+      do: GenServer.call(server, {:teleport, x, y, z, yaw, pitch})
+  end
 
   @impl true
   def init(options) do
@@ -92,10 +100,12 @@ defmodule Wyram.Engine.Characters do
 
     case Input.decode(packet) do
       {:ok, input} when input.epoch == body.epoch and input.sequence > state.input.sequence ->
+        observe(Trace.input(state.input, input, body))
         input = Input.continue(input, state.earlier)
         {:noreply, %{state | input: input, received_at: System.monotonic_time(:millisecond)}}
 
       _ ->
+        observe(Trace.rejected(packet, body.epoch, state.input.sequence))
         {:noreply, state}
     end
   end
@@ -109,35 +119,42 @@ defmodule Wyram.Engine.Characters do
   def handle_call(:snapshot, _from, state),
     do: {:reply, State.snapshot(state.bodies["player"]), state}
 
-  def handle_call({:teleport, x, y, z, yaw, pitch}, _from, state) do
-    body = state.bodies["player"]
-    position = {x / 1, y / 1 - body.eye_height, z / 1}
-    query = {position, {0.0, 0.0, 0.0}, body.radius, body.height}
+  if Mix.env() != :prod do
+    alias Wyram.Character.Contact
 
-    with true <- Enum.all?([x, y, z], &(is_number(&1) and abs(&1) <= 1_000_000)),
-         {:ok, [result]} <- state.collision.([query]),
-         true <- result |> Contact.new({0.0, 0.0, 0.0}) |> Contact.clear?() do
-      epoch =
-        if state.table == @table,
-          do: System.unique_integer([:positive, :monotonic]),
-          else: body.epoch + 1
+    def handle_call({:teleport, x, y, z, yaw, pitch}, _from, state) do
+      body = state.bodies["player"]
+      position = {x / 1, y / 1 - body.eye_height, z / 1}
+      query = {position, {0.0, 0.0, 0.0}, body.radius, body.height}
 
-      next = State.teleport(body, position, {yaw / 1, pitch / 1}, epoch)
-      idle = %{Input.idle() | epoch: next.epoch, yaw: next.yaw, pitch: next.pitch}
-      bodies = Map.put(state.bodies, "player", next)
-      seen = Input.unseen()
+      with true <- Enum.all?([x, y, z], &(is_number(&1) and abs(&1) <= 1_000_000)),
+           {:ok, [result]} <- state.collision.([query]),
+           true <-
+             result
+             |> Contact.new({0.0, 0.0, 0.0})
+             |> Contact.clear?() do
+        epoch =
+          if state.table == @table,
+            do: System.unique_integer([:positive, :monotonic]),
+            else: body.epoch + 1
 
-      state = %{
-        state
-        | bodies: bodies,
-          input: idle,
-          seen: seen,
-          earlier: Input.spent(seen)
-      }
+        next = State.teleport(body, position, {yaw / 1, pitch / 1}, epoch)
+        idle = %{Input.idle() | epoch: next.epoch, yaw: next.yaw, pitch: next.pitch}
+        bodies = Map.put(state.bodies, "player", next)
+        seen = Input.unseen()
 
-      {:reply, :ok, notify(state)}
-    else
-      _ -> {:reply, {:error, :blocked_destination}, state}
+        state = %{
+          state
+          | bodies: bodies,
+            input: idle,
+            seen: seen,
+            earlier: Input.spent(seen)
+        }
+
+        {:reply, :ok, notify(state)}
+      else
+        _ -> {:reply, {:error, :blocked_destination}, state}
+      end
     end
   end
 
@@ -193,6 +210,17 @@ defmodule Wyram.Engine.Characters do
 
     # No ability of the player ran in a step without terrain, so the next one sees the same presses.
     seen = if missing?(bodies), do: state.seen, else: seen
+
+    observe(
+      Trace.jump(
+        state.seen.jump_request,
+        seen.jump_request,
+        input,
+        state.bodies["player"],
+        bodies["player"]
+      )
+    )
+
     notify(%{state | bodies: bodies, seen: seen})
   end
 

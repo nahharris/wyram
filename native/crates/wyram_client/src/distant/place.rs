@@ -47,6 +47,7 @@ pub fn bit(layer: i32) -> u128 {
 
 /// Layers of a column that are loaded within `near` chunks of the player, out of all
 /// `layers` of the world. `distance` is the square of the distance to the column.
+#[cfg(any(test, kani, diagnostics))]
 pub fn loaded(ball: bool, distance: i32, near: i32, center: i32, layers: [i32; 2]) -> Range<i32> {
     let [low, high] = [layers[0], layers[1] + 1];
     if distance > near * near {
