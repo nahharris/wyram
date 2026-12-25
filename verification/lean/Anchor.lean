@@ -42,8 +42,47 @@ theorem attached {rope turn answers anchor touch block found r : Term}
     cases there <;> cases same <;> simp [flag] at h
     · exact .inl h.symm
     · exact .inl h.symm
-    · exact .inl h.symm
-    · exact .inr ⟨h.symm, gone, second⟩
+    · obtain ⟨newCell, -, h⟩ := peel h
+      obtain ⟨oldCell, -, h⟩ := peel h
+      obtain ⟨sameCell, eq⟩ := equal_flag newCell oldCell
+      cases sameCell <;> simp [eq, flag] at h <;> exact .inl h.symm
+    · obtain ⟨newCell, -, h⟩ := peel h
+      obtain ⟨oldCell, -, h⟩ := peel h
+      obtain ⟨sameCell, eq⟩ := equal_flag newCell oldCell
+      cases sameCell <;> simp [eq, flag] at h
+      · exact .inl h.symm
+      · obtain ⟨connecting, -, h⟩ := peel h
+        obtain ⟨holds, -, h⟩ := peel h
+        split at h
+        · cases h
+          exact .inl rfl
+        · cases h
+          exact .inr ⟨rfl, gone, second⟩
+        · cases h
+
+/-- On a connecting block the reply must still name the exact tip. A remaining
+core in the same cell does not hold a hook on a retracted arm. -/
+theorem tip {rope turn answers anchor touch block found r old new tip point : Term}
+    (hs : Has rope "state" (.atom "attached")) (hb : Has rope "block" block)
+    (hc : Has rope "connecting" (.atom "true")) (ho : Has rope "cell" old)
+    (hk : Has rope "hook" tip) (ha : Has turn "answers" answers)
+    (hn : Has answers "anchor" anchor) (ht : Has anchor "touch" touch)
+    (hf : Has touch "block" found) (hnc : Has anchor "cell" new)
+    (hp : Has anchor "position" point)
+    (h : Elixir.Wyram.Ability.Hook.«follow/2» rope turn = .ok r) (kept : r ≠ .atom "nil") :
+    Erlang.erlang.«==/2» new old = .ok (.atom "true") ∧
+    Erlang.erlang.«==/2» point tip = .ok (.atom "true") := by
+  have two := hb.cons hs
+  obtain ⟨entries, rfl⟩ := out hs
+  obtain ⟨there, hthere⟩ := differ_flag touch (.atom "nil")
+  obtain ⟨same, hsame⟩ := equal_flag found block
+  obtain ⟨cell, hcell⟩ := equal_flag new old
+  obtain ⟨atTip, hatTip⟩ := equal_flag point tip
+  unfold Has at ha hn ht hf hc ho hk hnc hp
+  simp only [Elixir.Wyram.Ability.Hook.«follow/2», two, ha, hn, ht, hf, hc, ho, hk, hnc, hp,
+    hthere, hsame, hcell, hatTip, Except.pure_eq_ok, Except.ok_bind, Except.andAlso_eq] at h
+  cases there <;> cases same <;> cases cell <;> cases atTip <;> simp [flag] at h
+  all_goals first | exact False.elim (kept h.symm) | exact ⟨hcell, hatTip⟩
 
 /-- `Hook.follow/2` on a hook in flight, which has no block yet: where the terrain isn't loaded, or where
 it meets a block that holds no hook, it is gone. Only one that met nothing flies on. -/
