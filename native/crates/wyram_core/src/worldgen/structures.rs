@@ -39,6 +39,12 @@ impl Bounds {
     fn touches(&self, min: [i32; 3], max: [i32; 3]) -> bool {
         (0..3).all(|i| self.low[i] <= f64::from(max[i]) + 1.0 && self.high[i] >= f64::from(min[i]))
     }
+
+    fn in_chunk(&self, origin: [i32; 3]) -> ([i32; 3], [i32; 3]) {
+        let low = std::array::from_fn(|i| (self.low[i].floor() as i32 - origin[i]).max(0));
+        let high = std::array::from_fn(|i| (self.high[i].ceil() as i32 - origin[i]).min(15));
+        (low, high)
+    }
 }
 
 /// A tapered capsule in world space.
@@ -63,7 +69,9 @@ impl Placed {
         let apart = std::array::from_fn(|i| offset[i] - self.along[i] * t);
         let radius = self.radius[0] + (self.radius[1] - self.radius[0]) * t;
         let distance_squared = dot(apart, apart);
-        if distance_squared > radius.max(thickness).powi(2) {
+        // Use one rounded multiplication for each squared boundary.
+        let drawn = radius.max(thickness);
+        if distance_squared > drawn * drawn {
             return false;
         }
         // Shrinking a cut would put material back into an opening.
@@ -73,7 +81,8 @@ impl Placed {
         // Widen the original outline only. A minimum radius after erosion
         // would fill deep pits back in on distant tiles.
         let loss = wear.depth(p, radius);
-        radius > loss && distance_squared <= (radius.max(thickness) - loss).powi(2)
+        let remaining = drawn - loss;
+        radius > loss && distance_squared <= remaining * remaining
     }
 
     /// Candidate heights in a distant column, and the minimum drawing radius.
@@ -232,6 +241,23 @@ impl Instance {
             .rev()
             .find(|part| part.reaches(p, 0.0, self.wear))
             .map_or(0, |part| part.block)
+    }
+
+    // Wear is keyed by the world position, even for chunk-local writes.
+    fn chunk_hit(&self, part: &Placed, origin: [i32; 3], [x, y, z]: [i32; 3]) -> bool {
+        part.reaches(
+            [origin[0] + x, origin[1] + y, origin[2] + z],
+            0.0,
+            self.wear,
+        )
+    }
+
+    fn column_block(&self, part: &Placed, [x, z]: [i32; 2], grow: f64, y: i32, old: u16) -> u16 {
+        if part.reaches([x, y, z], grow, self.wear) {
+            part.block
+        } else {
+            old
+        }
     }
 }
 
@@ -484,11 +510,7 @@ pub fn add_column(
                 continue;
             };
             own.change(first, last, |y, id| {
-                if part.reaches([x, y, z], grow, instance.wear) {
-                    part.block
-                } else {
-                    id
-                }
+                instance.column_block(part, [x, z], grow, y, id)
             });
         }
         blocks.cover(own);
@@ -507,18 +529,11 @@ pub fn chunk(instances: &[Instance], origin: [i32; 3]) -> Option<Vec<u16>> {
             .iter()
             .filter(|p| p.bounds.touches(origin, max))
         {
-            let low: [i32; 3] =
-                std::array::from_fn(|i| (part.bounds.low[i].floor() as i32 - origin[i]).max(0));
-            let high: [i32; 3] =
-                std::array::from_fn(|i| (part.bounds.high[i].ceil() as i32 - origin[i]).min(15));
+            let (low, high) = part.bounds.in_chunk(origin);
             for y in low[1]..=high[1] {
                 for z in low[2]..=high[2] {
                     for x in low[0]..=high[0] {
-                        if part.reaches(
-                            [origin[0] + x, origin[1] + y, origin[2] + z],
-                            0.0,
-                            instance.wear,
-                        ) {
+                        if instance.chunk_hit(part, origin, [x, y, z]) {
                             own[((y * 16 + z) * 16 + x) as usize] = part.block;
                         }
                     }
