@@ -1,9 +1,10 @@
 //! The islands of the skies and the water that falls from them.
 mod worlds;
-use worlds::{FALL, MIST, waterfall};
+use std::collections::{HashMap, HashSet};
+use worlds::{BRANCH, FALL, MIST, ROOT, waterfall};
 use wyram_core::{
     ChunkData,
-    worldgen::{Brook, Generator, Isle, Realm, Settings, TILE_CELLS, TileColumns},
+    worldgen::{Brook, Feature, Generator, Isle, Realm, Settings, TILE_CELLS, TileColumns},
 };
 
 const SEED: u64 = 2026;
@@ -252,5 +253,201 @@ fn every_ring_of_distant_tiles_shows_the_fall_and_its_mist() {
                 }
             }
         }
+    }
+}
+
+/// Islands full of trees with roots and branches, and with water in every brook.
+fn grove() -> Settings {
+    worlds::with(Settings::default(), Realm::Skies, |b| {
+        let tree = Feature {
+            density: 1.0,
+            spacing: 17,
+            height: 13,
+            radius: 8,
+            ..worlds::forest().biomes[0].features[0].clone()
+        };
+        b.features = vec![waterfall(), tree];
+    })
+}
+
+const SIDES: [[i32; 3]; 6] = [
+    [1, 0, 0],
+    [-1, 0, 0],
+    [0, 1, 0],
+    [0, -1, 0],
+    [0, 0, 1],
+    [0, 0, -1],
+];
+
+/// The chunks that hold an island and the trees on it.
+fn chunks_of(isle: &Isle) -> Vec<[i32; 3]> {
+    let reach = isle.reach() as i32 + 8;
+    let across = |i: usize| {
+        let middle = isle.center[i] as i32;
+        (middle - reach).div_euclid(16)..=(middle + reach).div_euclid(16)
+    };
+    let layer = |x: i32, z: i32| isle.column([x, z]);
+    let [cx, cz] = isle.center.map(|v| v.round() as i32);
+    let (bottom, top) = layer(cx, cz).unwrap();
+    let up = (bottom - 8).div_euclid(16)..=(top + 40).div_euclid(16);
+    across(1)
+        .flat_map(|z| across(0).map(move |x| (x, z)))
+        .flat_map(|(x, z)| up.clone().map(move |y| [x, y, z]))
+        .collect()
+}
+
+#[test]
+fn trees_on_islands_hold_on_with_roots_that_stay_inside() {
+    let g = Generator::new(SEED, grove()).unwrap();
+    // Below an island there is air, so a root that comes out would hang in the open.
+    let (mut lying, mut buried, mut branches, mut beside_water) = (0, 0, 0, 0);
+    // Mostly those with a brook, because a root must stop at its bed.
+    let (wet, dry): (Vec<_>, Vec<_>) = isles(&g, 2500)
+        .into_iter()
+        .filter(|isle| isle.radius < 50.0)
+        .partition(|isle| isle.brooks().next().is_some());
+    for isle in wet.into_iter().take(24).chain(dry.into_iter().take(6)) {
+        let level = isle.brooks().next().map(|brook| brook.level);
+        let mut wood = HashMap::new();
+        for keys in chunks_of(&isle).chunks(32) {
+            for (key, bytes) in keys.iter().zip(g.chunks(keys).unwrap()) {
+                let chunk = ChunkData::parse(&bytes).unwrap();
+                for (i, id) in chunk.blocks().enumerate() {
+                    if [ROOT, BRANCH, 5, 6].contains(&id) {
+                        let i = i as i32;
+                        let local = [i % 16, i / 256, i / 16 % 16];
+                        let p: [i32; 3] = std::array::from_fn(|a| key[a] * 16 + local[a]);
+                        wood.insert(p, id);
+                    }
+                }
+            }
+        }
+        for (&p, &id) in &wood {
+            if id == 6 || id == BRANCH {
+                branches += usize::from(id == BRANCH);
+                continue;
+            }
+            let [x, y, z] = p;
+            let (bottom, top) = isle
+                .column([x, z])
+                .unwrap_or_else(|| panic!("{id} beside the island at {p:?}"));
+            assert!(
+                level.is_none_or(|level| top > level),
+                "{id} in a bed at {p:?}"
+            );
+            if id != ROOT {
+                continue;
+            }
+            assert!(top - bottom > 4, "in an island too thin for it at {p:?}");
+            assert!(y > bottom, "comes out below at {p:?}");
+            let below = g.voxel([x, y - 1, z]);
+            assert!([1, 2, 3, ROOT].contains(&below), "{below} below {p:?}");
+            if y > top {
+                lying += 1;
+            } else {
+                buried += 1;
+            }
+            let near = |[dx, _, dz]: &[i32; 3]| isle.column([x + dx, z + dz]);
+            let wet = |side: &[i32; 3]| near(side).is_some_and(|c| Some(c.1) < level);
+            beside_water += usize::from(level.is_some() && SIDES.iter().any(wet));
+        }
+        // Every root and every branch hangs together with a trunk. The leaves of a tree may
+        // hide a piece of its neighbor's branch.
+        let mut seen: HashSet<[i32; 3]> = HashSet::new();
+        let mut todo: Vec<_> = wood.iter().filter(|w| *w.1 == 5).map(|w| *w.0).collect();
+        while let Some(p) = todo.pop() {
+            if seen.insert(p) {
+                let next = SIDES.map(|side| std::array::from_fn(|i| p[i] + side[i]));
+                todo.extend(next.iter().filter(|p| wood.contains_key(*p)));
+            }
+        }
+        let loose = wood.iter().find(|(p, id)| **id != 6 && !seen.contains(*p));
+        assert_eq!(loose, None);
+    }
+    let counts = [lying, buried, branches, beside_water];
+    assert!(counts.iter().all(|n| *n > 0), "{counts:?}");
+}
+
+#[test]
+fn chunks_and_single_places_hold_the_same_trees_on_islands() {
+    let g = Generator::new(SEED, grove()).unwrap();
+    let mut seen = [0; 2];
+    for isle in isles(&g, 900).into_iter().take(3) {
+        let keys = chunks_of(&isle);
+        for keys in keys.chunks(32) {
+            let chunks = g.chunks(keys).unwrap();
+            let mut reverse = keys.to_vec();
+            reverse.reverse();
+            assert!(g.chunks(&reverse).unwrap().iter().rev().eq(&chunks));
+            for (key, bytes) in keys.iter().zip(&chunks) {
+                let chunk = ChunkData::parse(bytes).unwrap();
+                assert!(chunk.to_vec() == g.computed_chunk(*key).unwrap(), "{key:?}");
+                for (i, id) in chunk.blocks().enumerate() {
+                    // All wood, and every tenth of the other places.
+                    if ![ROOT, BRANCH].contains(&id) && i % 11 != 0 {
+                        continue;
+                    }
+                    let i = i as i32;
+                    let local = [i % 16, i / 256, i / 16 % 16];
+                    let p: [i32; 3] = std::array::from_fn(|a| key[a] * 16 + local[a]);
+                    assert_eq!(id, g.voxel(p), "{p:?}");
+                    seen[0] += usize::from(id == ROOT);
+                    seen[1] += usize::from(id == BRANCH);
+                }
+            }
+        }
+    }
+    assert!(seen.iter().all(|n| *n > 50), "{seen:?}");
+}
+
+#[test]
+fn a_crown_on_an_island_has_a_trunk_in_the_distance() {
+    let mut settings = grove();
+    // Far enough apart that no crown hides the trunk of another tree.
+    settings.biomes[3].features[1].spacing = 48;
+    let g = Generator::new(SEED, settings).unwrap();
+    let mut beside = 0;
+    for isle in isles(&g, 900).into_iter().take(14) {
+        let mut trunks = HashSet::new();
+        for keys in chunks_of(&isle).chunks(32) {
+            for (key, bytes) in keys.iter().zip(g.chunks(keys).unwrap()) {
+                let chunk = ChunkData::parse(&bytes).unwrap();
+                for (i, _) in chunk.blocks().enumerate().filter(|(_, id)| *id == 5) {
+                    let i = i as i32;
+                    trunks.insert([key[0] * 16 + i % 16, key[2] * 16 + i / 16 % 16]);
+                }
+            }
+        }
+        for [x, z] in trunks {
+            for cell in [2, 4, 8] {
+                let [cx, cz] = [x, z].map(|v| v.div_euclid(cell));
+                let key = [cx, cz].map(|v| v.div_euclid(TILE_CELLS));
+                let tile = TileColumns::decode(&g.distant_tile(cell, key, &[]).unwrap()).unwrap();
+                let runs = tile.column(cx.rem_euclid(TILE_CELLS), cz.rem_euclid(TILE_CELLS));
+                let sampled = [cx, cz].map(|v| v * cell + cell / 2);
+                assert!(
+                    (400..1000).any(|y| at(runs, y) == 5),
+                    "no trunk at {x} {z} in a cell of {cell}"
+                );
+                beside += usize::from(isle.column(sampled).is_none());
+            }
+        }
+    }
+    assert!(
+        beside > 0,
+        "no trunk whose cell is sampled beside its island"
+    );
+}
+
+#[test]
+fn only_dry_land_and_islands_have_trees_with_roots() {
+    for realm in Realm::ALL {
+        let settings = worlds::with(Settings::default(), realm, |b| {
+            let mut tree = worlds::forest().biomes[0].features[0].clone();
+            tree.support_depth = 2;
+            b.features = vec![tree];
+        });
+        let allowed = matches!(realm, Realm::Surface | Realm::Skies);
+        assert_eq!(Generator::new(SEED, settings).is_ok(), allowed, "{realm:?}");
     }
 }

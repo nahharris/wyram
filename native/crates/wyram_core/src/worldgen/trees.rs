@@ -1,6 +1,6 @@
-//! Woodland trees. Plan each limb from the trunk, before clipping it to a chunk.
-//! Coordinates are relative to the first log.
-use super::{Feature, Generator, caverns::Nearby, layers::SOIL_DEPTH, noise};
+//! Trees with roots and branches, on land and on islands. Plan each limb from the trunk,
+//! before clipping it to a chunk. Coordinates are relative to the first log.
+use super::{Feature, Generator, Realm, caverns::Nearby, layers::SOIL_DEPTH, noise};
 
 #[cfg(kani)]
 #[path = "../../../../../verification/kani/trees.rs"]
@@ -193,6 +193,13 @@ impl Tree {
         biome: usize,
     ) {
         let reach = f.radius.min(REACH);
+        // On an island, its top is the ground and its brooks are the sea.
+        let on_island = g.settings.biomes[biome].realm == Realm::Skies;
+        let water = if on_island {
+            g.brook_level([x, z]).unwrap_or(i32::MAX)
+        } else {
+            g.settings.sea_level
+        };
         for side in 0..4 {
             let hash = noise::hash(seed, side, 23, 0);
             Self::root(
@@ -203,18 +210,23 @@ impl Tree {
                 |at, previous| {
                     let [a, b] = [x + at[0], z + at[1]];
                     let mut column = g.column(a, b);
-                    let top = column.height;
+                    let (bottom, top) = if on_island {
+                        column.island?
+                    } else {
+                        (g.bounds().0, column.height)
+                    };
                     let bed = Bed {
                         ground: top - y,
-                        sea: g.settings.sea_level - y,
-                        same_land: column.land == biome,
-                        exposed: column.exposed,
+                        sea: water - y,
+                        same_land: column.has(biome),
+                        exposed: column.exposed && !on_island,
                     };
                     if !bed.accepts(previous, f.support_depth) {
                         return None;
                     }
                     nearby.open([a, b], &mut column);
-                    bed.landing(|h| g.opened([a, y + h, b], top, &column))
+                    // The air below an island is as open as a cave.
+                    bed.landing(|h| y + h < bottom || g.opened([a, y + h, b], top, &column))
                 },
                 |span| self.roots.push(span),
             );

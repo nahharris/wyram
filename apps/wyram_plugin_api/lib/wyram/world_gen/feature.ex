@@ -8,12 +8,15 @@ defmodule Wyram.WorldGen.Feature do
   Those of the ocean stand in the water and end at its surface. A thin block would leave air
   around it there. Name the water with it, as a `Wyram.Block.Submerged`.
 
-  ## Woodland trees
+  ## Trees with roots and branches
 
-  On the surface give a `:tree` both a `root` and a `branch` block. The log is
+  On land and on islands give a `:tree` both a `root` and a `branch` block. The log is
   `block` and the leaves are `accent`. Allow a radius of at least 4, a height
   of at least 10 and a support depth of at least 2 for the buried tips.
   Omit both blocks for a straight trunk with a round crown.
+
+  On an island, roots go only where they stay inside it and out of its brooks. Near the thin
+  rim a tree has fewer of them, or none. Such a tree never stands in the bed of a brook.
 
   ## Kelp
 

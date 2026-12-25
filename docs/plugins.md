@@ -594,7 +594,7 @@ roots can hold, as Wyram does for dirt, grass, sand and stone.
 
 All three generations of bone carry `wyram:bone`. Each root and branch has
 a four-pixel core. A game can define its own tags, blocks and widths too.
-Give its surface biome a [woodland tree](world-generation.md#woodland-trees)
+Give a biome of the surface or the skies a [tree with roots](world-generation.md#trees-with-roots)
 with those blocks. The generator chooses the paths. The tags decide which
 faces meet, including after someone builds or digs.
 

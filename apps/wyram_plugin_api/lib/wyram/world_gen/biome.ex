@@ -190,8 +190,8 @@ defmodule Wyram.WorldGen.Biome do
       not content?(value.features, Feature, 8) ->
         "features: takes up to 8 valid features, each with a salt of its own"
 
-      value.realm != :surface and Enum.any?(value.features, &(not is_nil(&1.root))) ->
-        "only a tree on the surface can have a root and branch"
+      value.realm in [:ocean, :underworld] and Enum.any?(value.features, &(not is_nil(&1.root))) ->
+        "only trees of the realms :surface and :skies can have a root and a branch"
 
       value.realm == :underworld and Enum.any?(value.features, &(&1.support_depth > 0)) ->
         "features of the realm :underworld cannot have a support_depth"
