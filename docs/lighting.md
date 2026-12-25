@@ -112,6 +112,8 @@ The pause menu shows the time and the weather. A click lets three hours pass, or
 
 The film scales both up again. It only mixes values from about the same distance, so that fog does not leak over edges.
 
+Each half-size pixel uses the depth and the viewing ray of the same full-size pixel at the top left of its group. A final unpaired row or column gets its own sample. Using a ray through the middle of the group instead tilts the estimated surface normal and shades flat ground, especially at odd window sizes.
+
 ## Rain and lightning
 
 `rain.wgsl` moves 6,000 drops and 1,500 splashes without any data from the processor. The drops fill a box of 36 blocks around the eye. The map from above says what is under a roof and how high the ground is, and the [depth](#underground) says the rest, so rain stays out of caves and houses. All of it comes from the base of the rain clouds, and none falls above it. Wet ground is darker and mirrors some of the sky.
@@ -123,6 +125,8 @@ From above, a storm flickers inside its clouds every few seconds. About one flic
 ## Film
 
 The world is drawn into a picture that can hold light brighter than white. `film.rs` turns it into screen colors before the interface is drawn. At night it exposes longer and takes some color out of dark places, as eyes do.
+
+The film writes linear colors. Windows uses an sRGB surface. WebGPU uses an sRGB view of its UNORM canvas so that the same conversion happens on the way to the screen. The interface renderer uses the same view format.
 
 ## Cost
 

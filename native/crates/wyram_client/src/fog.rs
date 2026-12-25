@@ -100,8 +100,8 @@ impl Fog {
                 .create_texture(&wgpu::TextureDescriptor {
                     label: Some(label),
                     size: wgpu::Extent3d {
-                        width: (width / 2).max(1),
-                        height: (height / 2).max(1),
+                        width: width.div_ceil(2).max(1),
+                        height: height.div_ceil(2).max(1),
                         depth_or_array_layers: 1,
                     },
                     mip_level_count: 1,
