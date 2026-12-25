@@ -89,9 +89,6 @@ impl Instance<'_> {
     /// crown always shows its trunk, even if the trunk lies between two samples.
     pub fn sampled_block(&self, p: [i32; 3], column: &Column, cell: i32) -> u16 {
         let [x, y, z] = std::array::from_fn(|i| p[i] - self.anchor[i]);
-        if self.feature.kind == kelp::KIND {
-            return kelp::block(self.feature, self.anchor, self.sea_level, [x, y, z]);
-        }
         if let Some(water) = &self.water {
             let f = self.feature;
             let near = y >= 0 && y < f.height && x.abs() <= f.radius && z.abs() <= f.radius;
@@ -103,6 +100,9 @@ impl Instance<'_> {
         }
         if self.feature.hangs {
             return self.shape([x, -y, z], cell);
+        }
+        if self.feature.kind == kelp::KIND {
+            return kelp::block(self.feature, self.anchor, self.sea_level, [x, y, z]);
         }
         let base = self.shape([x, 0, z], cell);
         if base > 0 && self.feature.support_depth > 0 {
@@ -282,7 +282,7 @@ pub fn instances_where<'a>(
                     if !in_caves && draw >= f.density {
                         continue;
                     }
-                    // Leave room for the roots of neighboring woodland trees.
+                    // Keep the blades of neighboring stalks and the roots of trees apart.
                     let margin = if f.kind == kelp::KIND {
                         1
                     } else if f.root == 0 {
