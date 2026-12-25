@@ -110,6 +110,7 @@ run_cmd do
     cmd := "elixir"
     args := #["-r", src ++ "block/ref.ex", "-r", src ++ "block/submerged.ex",
               "-r", src ++ "world_gen/schema.ex",
+              "-r", src ++ "world_gen/hall.ex",
               "-r", src ++ "world_gen/part.ex", "-r", src ++ "world_gen/structure.ex",
               "-e", "ExUnit.start()", "-r", api ++ "test/structure_compaction_test.exs",
               "-r", "crownbacks_test.exs", "-r", "../../plugins/wyram/lib/giant_trees.ex",
@@ -129,6 +130,7 @@ run_cmd do
     cmd := "elixir"
     args := #["-r", api ++ "block/ref.ex", "-r", api ++ "block/submerged.ex",
               "-r", api ++ "world_gen/schema.ex",
+              "-r", api ++ "world_gen/hall.ex",
               "-r", api ++ "world_gen/part.ex", "-r", api ++ "world_gen/structure.ex",
               "-r", plugin ++ "stone_trunks/pieces.ex", "-r", plugin ++ "stone_trunks/grove.ex",
               "-r", plugin ++ "stone_trunks.ex", "../../scripts/test-stone-trunk-breaks.exs"] }

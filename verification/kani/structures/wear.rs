@@ -127,6 +127,7 @@ fn all_three_readers_use_the_same_wear_key() {
         parts: vec![part],
         realm: Realm::Surface,
         wear,
+        bed: None,
     };
     let part = &instance.parts[0];
     let offset = kani::any::<[u8; 3]>().map(|v| i32::from(v % 16));
