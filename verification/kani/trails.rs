@@ -70,8 +70,8 @@ fn touches(a: [i32; 3], b: [i32; 3]) -> bool {
 #[kani::proof]
 #[kani::unwind(6)]
 #[kani::stub(Trail::place, known_place)]
-#[kani::stub(super::noise::hash, any_hash)]
-#[kani::stub(super::noise::unit, any_unit)]
+#[kani::stub(crate::worldgen::noise::hash, any_hash)]
+#[kani::stub(crate::worldgen::noise::unit, any_unit)]
 fn a_vein_has_no_gaps() {
     let (trail, vein) = (any_trail(), any_vein());
     let step: i32 = kani::any();
@@ -105,8 +105,8 @@ fn a_vein_has_no_gaps() {
 /// this place is open.
 #[kani::proof]
 #[kani::unwind(4)]
-#[kani::stub(super::noise::hash, any_hash)]
-#[kani::stub(super::noise::unit, any_unit)]
+#[kani::stub(crate::worldgen::noise::hash, any_hash)]
+#[kani::stub(crate::worldgen::noise::unit, any_unit)]
 fn every_vein_meets_the_others_at_the_hub() {
     let (trail, vein) = (any_trail(), any_vein());
     let end = trail.place(&vein, 0);

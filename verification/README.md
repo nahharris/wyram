@@ -208,7 +208,41 @@ The [cave harnesses](kani/caverns.rs) show the rest on the real `caverns.rs`:
 - `the_search_skips_only_open_places` connects openings with the distant tiles: the search
   for the ground agrees with the single blocks where rooms, floors and carvers meet.
 
-A replaced function (`kani::stub`) must allow at least everything that the
+[Sealed caverns](../docs/world-generation.md#sealed-caverns) have rock on every side:
+
+- `nothing_but_a_sealed_cavern_opens_its_shell` runs the real `Nearby::open` and `opened`.
+  Three parts may ask for any heights, and carvers may open anything. A height that belongs
+  to a sealed cavern or its shell is open only if that very cavern opens it.
+- `a_shell_surrounds_every_open_place_of_a_sealed_cavern` shows that the shell reaches four
+  blocks above and below each open place and into the four columns beside it, and that the
+  ground there is not lower. Together, no place beside the cavern is open. It takes from
+  geometry that the distance to the middle changes by at most one from a column to the next.
+- `the_search_skips_only_open_places` includes sealed heights, so distant tiles agree.
+
+[The harnesses for veins](kani/trails.rs) are about the trail that leads there.
+`a_vein_has_no_gaps` follows one real step of a vein: it begins at its place, ends at the
+place of the next step, and all blocks between them touch. By induction the vein is one
+piece. The harness lets a step move by up to four blocks along each axis. A real step moves
+by at most three: one along its line, and by less than 1.3 because it wanders (its bends
+differ by at most 2, change by at most 1.5 / 11 of that in a block, and are at most 4 wide,
+and the width grows by 0.12), before both ends are rounded down.
+`every_vein_meets_the_others_at_the_hub` shows where step 0 lies, and
+`a_trail_leads_into_its_cavern` that a trail is kept only if its cavern opens that place.
+
+A replaced function (`kani::stub`) must allow at least everything""")
+s = r.(s, "openings anywhere below the top of the ground, and covers of any depth. So a chunk
+", "openings anywhere below the top of the ground, covers of any depth, and two blocks of
+trails at any height. So a chunk
+")
+File.write!(f, s)
+f = ".agents/skills/verify-wyram/SKILL.md"
+s = File.read!(f)
+[line] = Regex.run(~r/^| No part of a cave joins two groups of rooms..*
+/m, s)
+s = r.(s, line, line <> """
+| Nothing but a sealed cavern itself opens a place in its shell. Otherwise the reward stands open, and nobody has to dig. | `native/crates/wyram_core/src/worldgen/caverns.rs` — `Nearby::open`, `openings`, `Part::sealed`, `Part::opening`, `is_buried`, `room`. `mod.rs` — `opened`, `is_kept`. `distant.rs` — `open_down_to`. `realms.rs` — `ground` | Kani on the real functions: `nothing_but_a_sealed_cavern_opens_its_shell` (three parts that ask for and seal anything, any answer of the carvers), `a_shell_surrounds_every_open_place_of_a_sealed_cavern` (radius 8 to 60, height 6 to 88, any ground), `a_room_stays_within_its_height`, `the_sea_is_nowhere_deeper`, `the_search_skips_only_open_places` (two sealed ranges). Assumes that a distance changes by at most one per block, that a box knows every part that touches it, and that mesas only raise the ground. Rust test `nothing_opens_a_sealed_cavern_even_in_a_world_full_of_holes`. | `BASE` |
+| Every vein of a trail is one piece and ends in an open place of its cavern. Otherwise whoever follows it digs in vain. | `native/crates/wyram_core/src/worldgen/trails.rs` — `link`, `place`. `caverns.rs` — `leads_inside` | Kani `a_vein_has_no_gaps` (one step, up to four blocks along each axis), `every_vein_meets_the_others_at_the_hub`, `a_trail_leads_into_its_cavern`. By calculation only: a real step moves by at most three blocks. Excludes that `within` finds all steps that touch a box, and that veins end at the roof and above the lowest layer. Rust tests `whoever_digs_after_the_crystals_gets_to_the_cavern`, `a_trail_ends_in_an_open_place_even_in_the_smallest_caverns`. | `BASE` |
+ that the
 real one does. Say why next to it. Use `kani::cover!` for the cases that a
 proof is about. The runner fails if one of them is never reached. "Failed"
 without a failed check means that the solver ran out of memory. Then avoid
