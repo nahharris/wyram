@@ -59,6 +59,14 @@ try {
   Assert-True 'slower: ratio near 1.5' ([Math]::Abs($v.levels.minimal.metrics.p50_ms.ratio - 1.5) -lt 0.05)
   $v = Get-MatchedVerdict (New-Evidence 'faster' (Get-Scaled 0.7) -Policy @{ budget_ms = 9; tail_budget_ms = 5 }); Assert-Verdict 'faster' 'improved' '' $v
   Assert-True 'faster: budgets' ($v.budget.baseline.p50_ms.verdict -eq 'missed' -and $v.budget.candidate.p50_ms.verdict -eq 'met' -and $v.budget.candidate.p95_ms.verdict -eq 'missed')
+  Assert-True 'tail budget blocks success' (!$v.accepted -and (Get-MatchedExitCode $v) -eq 6)
+  $soaked = Get-MatchedVerdict (New-Evidence 'growth' $fast {
+    param($run, $r)
+    $r.scenario = 'soak'
+    $r.details.soak = @{ verdict = if ($run.variant -eq 'candidate') { 'growth' } else { 'stable_reuse' } }
+  } { param($e) $e.scenario = 'soak' })
+  Assert-True 'growing soak blocks a relative win' ($soaked.verdict -eq 'improved' -and $soaked.soak.candidate -contains 'growth' -and (Get-MatchedExitCode $soaked) -eq 6)
+  Assert-True 'unchanged within budget passes' ((Get-MatchedExitCode (Get-MatchedVerdict (New-Evidence 'steady' $usual -Policy @{budget_ms = 15}))) -eq 0)
   $minimal = $v.levels.minimal
   Assert-True 'faster: variability, tail and throughput' ($minimal.variants.candidate.p50_ms.run_spread -gt 0 -and $minimal.variants.candidate.p99_ms.median -gt 0 -and
     $minimal.variants.candidate.throughput_per_second -gt $minimal.variants.baseline.throughput_per_second -and $minimal.metrics.p95_ms.tolerance -eq 0.10)

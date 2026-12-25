@@ -21,9 +21,24 @@ $Output = [IO.Path]::GetFullPath($Output)
 if (Test-Path -LiteralPath $Output) { throw 'Keep each experiment in a new directory' }
 $roots = @{baseline = (Resolve-Path -LiteralPath $Baseline).Path; candidate = (Resolve-Path -LiteralPath $Candidate).Path}
 $drivers = @{}
+$workload = switch ($Scenario) {
+  'abilities' { 'bench/abilities.exs', 'bench/dense.exs' }
+  'world' { 'bench/world_updates.exs' }
+  default {
+    'bench/scene.exs', 'bench/route_session.exs', 'bench/world_run.exs', 'bench/soak.exs'
+    if ($Scenario -eq 'soak') { 'scripts/measure-scene.ps1' }
+  }
+}
 foreach ($variant in $script:MatchedVariants) {
   $path = Join-Path $roots[$variant] "scripts/measure-$Scenario.ps1"
-  $drivers[$variant] = @{path = $path; sha256 = Get-MatchedFileHash $path}
+  $files = [ordered]@{}
+  foreach ($file in @("scripts/measure-$Scenario.ps1", 'bench/metrics.exs') + @($workload)) {
+    $files[$file] = Get-MatchedFileHash (Join-Path $roots[$variant] $file)
+  }
+  $drivers[$variant] = @{path = $path; files = $files; sha256 = Get-MatchedTextHash ($files | ConvertTo-Json -Compress)}
+}
+if ($Pairs % 2 -or $Pairs -lt 4 -or $Samples -lt 20) {
+  Write-Warning 'This run can collect evidence only. A verdict needs an even number of at least four pairs and 20 samples per trial.'
 }
 New-Item -ItemType Directory -Path (Join-Path $Output 'runs') -Force | Out-Null
 Write-Host "Evidence in $Output"
@@ -53,7 +68,7 @@ function Get-ExperimentBuild([string]$Root) {
     "$file=$hash"
   }
   $index = git -C $Root diff --cached --binary HEAD
-  $artifacts = @('native/target/release/wyram_nif.dll')
+  $artifacts = @('_build/dev/lib/wyram_engine/priv/native/wyram_nif.dll')
   if ($Scenario -ne 'abilities') { $artifacts += 'dist/wyram.wyrplug' }
   if ($Scenario -in 'scene','soak') { $artifacts += 'native/target/perf/wyram_client.exe' }
   [ordered]@{
@@ -61,7 +76,8 @@ function Get-ExperimentBuild([string]$Root) {
     source_sha256 = Get-MatchedTextHash (@($commit, $index, $content) | ConvertTo-Json -Compress)
     artifacts = @(foreach ($artifact in $artifacts) {
       $path = Join-Path $Root $artifact
-      if (Test-Path -LiteralPath $path) { @{path = $artifact; sha256 = Get-ArtifactHash $path} }
+      if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing build artifact $path" }
+      @{path = $artifact; sha256 = Get-ArtifactHash $path}
     })
     changed = $false
   }
@@ -139,4 +155,4 @@ Write-MatchedJson $manifest $evidence
 $verdict = Get-MatchedVerdict $Output
 Write-MatchedJson (Join-Path $Output 'verdict.json') $verdict
 Write-MatchedSummary $verdict
-exit (Get-MatchedExitCode $verdict.verdict)
+exit (Get-MatchedExitCode $verdict)

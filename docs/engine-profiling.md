@@ -33,13 +33,16 @@ takes the same operations. Check `session` before requesting evidence.
 .\scripts\control.ps1 -Json '{"op":"stacks","workload":"known","duration_ms":800}'
 ```
 
-The default `minimal` launch leaves file captures off. `summary` records frames
+The default `minimal` interactive launch leaves file captures off. `summary` records frames
 and events. `deep` also enables native stack requests. Every launch uses fresh
 paths. Keep the experiment to retain files. JSONL files grow with play time.
 Socket queries inspect at most the last 2 MiB per stream, omit partial lines
 and flag truncation. A tail cannot establish what happened before it.
 Check the trace cursor, lost counts, omissions and unavailable values before
-drawing conclusions. Native event time, engine monotonic time and frame wall
+drawing conclusions. A `present_empty` receipt records the first in-view frame
+without the replaced mesh. A `present` receipt requires an in-view chunk with
+current geometry, even when its transparent mesh was submitted off screen.
+Native event time, engine monotonic time and frame wall
 time have different origins. Join by identity.
 
 | Question | Evidence and limits |
@@ -87,7 +90,9 @@ Same-build differences, another client, median prelaunch CPU above 15%,
 missing load, losses, incomplete pairs, fewer than four pairs or fewer than
 20 samples prevent a positive verdict. A busy run can still report a
 descriptive delta. Exit codes are 0 for improved or unchanged, 3 for
-regressed, 4 for inconclusive, 5 for mismatched and 1 for errors.
+regressed, 4 for inconclusive, 5 for mismatched and 1 for errors. A relative
+win or tie returns 6 and `accepted: false` if the candidate failed to meet
+every declared timing budget or to show stable reuse on every minimal soak.
 `scripts/test-matched-judge.ps1` exercises controlled slowdowns, noisy pairs,
 changed work, missing data and a gain confined to deep capture.
 
@@ -107,5 +112,5 @@ mise exec -- pwsh -File scripts/bench-outbound.ps1 -Profile dev
 - **Backpressure** compares renderer admission against a synchronous control with a delayed reader. A separate gated receiver exercises replacement, loss and disconnect. Inspect both JSONL files. Drain and admission measure different waits.
 - **Abilities** runs 256 grounded creatures on the existing circle path with packed terrain. Use `nine`, `questions`, `arrival`, `builtins` or `pair`. Set `WYRAM_ABILITY_VARIANT` for the matched runner. The third-party examples use the public ability contract. Compare warm and final state digests and native batch counts. The budget covers one step only.
 - **World** builds channels across a region boundary, fills them, drains and demolishes them. Every cycle verifies edits, flow levels, clearance and backlog before saving. Polling and liquid ticks affect elapsed time. A failed cycle cannot produce a valid result.
-- **Scene** reuses the [world route](benchmarking.md#world-run) with midday clear and night fog at the same site. Cold means the near view was unloaded. Driver and filesystem caches can remain warm. Each lap measures streaming until settled. Compare the separate held-view frame tails, GPU coverage, resident chunks, uploads and wire traffic.
+- **Scene** reuses the [world route](benchmarking.md#world-run) with midday clear and night fog at the same site. Cold means the near view was unloaded. Driver and filesystem caches can remain warm. Each lap measures streaming until settled. Compare the separate held-view frame tails, GPU coverage, resident chunks, uploads and wire traffic. All levels capture frame data to verify arrival and residency. Deep enables stack requests but the route does not sample stacks.
 - **Soak** repeats the clear route. Read `details.soak` separately from timing verdicts. After two warmups and at least 12 measured cycles, compare three windows of settled readings. Increasing medians exceeding 8 MiB of logical GPU resources or 32 MiB of BEAM memory indicate growth. An isolated excess is unstable. Missing readings, loss or too few cycles make the result incomplete. These are workload budgets, not universal leak thresholds.

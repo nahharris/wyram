@@ -10,4 +10,4 @@ if ($Output) {
   if (Test-Path -LiteralPath $Output) { throw 'Choose a new output path; existing verdicts are preserved' }
   Write-MatchedJson $Output $verdict
 }
-exit (Get-MatchedExitCode $verdict.verdict)
+exit (Get-MatchedExitCode $verdict)

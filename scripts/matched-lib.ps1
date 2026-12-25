@@ -97,7 +97,13 @@ function Read-MatchedResult([string]$Path, [string]$Scenario, [int]$Samples) {
     $sorted = [double[]]::new($values.Count); $values.CopyTo($sorted, 0); [Array]::Sort($sorted)
     $p50 = Get-MatchedPercentile $sorted 50
     if ($p50 -le 0) { throw 'the median sample is below the resolution of the clock' }
+    $soak = if ($Scenario -eq 'soak') {
+      $state = $fields.details.GetProperty('soak').GetProperty('verdict').GetString()
+      if ($state -notin 'growth','unstable','incomplete','stable_reuse') { throw 'Missing soak verdict' }
+      $state
+    }
     [pscustomobject]@{
+      soak = $soak
       level = if ($fields.settings.TryGetProperty('level', [ref]$json) -or $fields.details.TryGetProperty('level', [ref]$json)) { $json.GetString() }
       settings = ConvertTo-MatchedCanonical $fields.settings
       # A driver may record its level as a setting. That is no other workload.
@@ -374,11 +380,26 @@ function Get-MatchedVerdict([string]$Directory) {
       $limitations += "Samples of the $variant overlap: together they last longer than their process. Throughput is one over the mean cost, not work per second of waiting."
     }
   }
+  # A relative improvement can still miss a hard limit. Keep both answers.
+  $budget = if ($minimal) { Get-MatchedBudget $minimal.variants $evidence.policy }
+  $blocked = @($budget.candidate.Values | Where-Object { $_ -and $_.verdict -ne 'met' }).Count -gt 0
+  $soak = if ($evidence.scenario -eq 'soak') {
+    $states = [ordered]@{}
+    foreach ($variant in $script:MatchedVariants) {
+      $states[$variant] = @(foreach ($trial in $runs) {
+        if ($trial.variant -eq $variant -and $trial.level -eq 'minimal') {
+          if ($trial.result.soak) { $trial.result.soak } else { 'incomplete' }
+        }
+      })
+    }
+    if (@($states.candidate | Where-Object { $_ -ne 'stable_reuse' }).Count) { $blocked = $true }
+    $states
+  }
   [ordered]@{
     schema = 1; kind = 'wyram-matched-verdict'; scenario = $evidence.scenario
     verdict = $verdict; claim = $verdict -eq 'improved'; primary = $evidence.policy.primary; reasons = $reasons
     regressed = @(if ($minimal) { $minimal.regressed }); rejected_gains = $rejected
-    budget = if ($minimal) { Get-MatchedBudget $minimal.variants $evidence.policy } else { $null }
+    budget = $budget; soak = $soak; accepted = !$blocked -and $verdict -in 'unchanged','improved'
     levels = $verdicts; observer = $observer; policy = $evidence.policy; inputs = $evidence.inputs
     builds = $evidence.builds; missing = $missing; limitations = $limitations
   }
@@ -394,6 +415,13 @@ function Write-MatchedJson([string]$Path, $Value) {
 function Write-MatchedSummary($Verdict) {
   $c = [cultureinfo]::InvariantCulture
   Write-Host "$($Verdict.scenario): $($Verdict.verdict)"
+  foreach ($variant in $script:MatchedVariants) {
+    foreach ($key in $Verdict.budget.$variant.Keys) {
+      $b = $Verdict.budget[$variant][$key]
+      Write-Host "  $variant $key budget $($b.budget_ms) ms $($b.verdict) ($($b.runs_within)/$($b.runs) within)"
+    }
+    if ($Verdict.soak) { Write-Host "  $variant soak $($Verdict.soak[$variant] -join ', ')" }
+  }
   foreach ($reason in $Verdict.reasons) { Write-Host "  $($reason.code): $($reason.detail)" }
   foreach ($level in $Verdict.levels.Keys) {
     Write-Host "  $level capture: $($Verdict.levels[$level].verdict)"
@@ -413,5 +441,8 @@ function Write-MatchedSummary($Verdict) {
   }
 }
 
-# 0 improved or unchanged, 3 regressed, 4 inconclusive, 5 mismatched. PowerShell uses 1 for errors.
-function Get-MatchedExitCode([string]$Verdict) { @{ improved = 0; unchanged = 0; regressed = 3; inconclusive = 4; mismatched = 5 }[$Verdict] }
+# PowerShell uses 1 for script errors. A budget failure blocks a relative win.
+function Get-MatchedExitCode($Report) {
+  if ($Report.accepted) { return 0 }
+  @{ improved = 6; unchanged = 6; regressed = 3; inconclusive = 4; mismatched = 5 }[$Report.verdict]
+}

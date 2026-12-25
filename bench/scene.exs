@@ -94,7 +94,7 @@ defmodule Wyram.Bench.Scene do
       version: 1,
       settings: settings,
       parity: %{
-        visits: Enum.map(measured, &[&1.hour, &1.weather, &1.warm.column]),
+        visits: Enum.map(measured, &[&1.hour, &1.weather, &1.warm.column, &1.warm.loaded]),
         complete: true
       },
       samples_ms: times,
@@ -108,6 +108,7 @@ defmodule Wyram.Bench.Scene do
         soak: if(scenario == "soak", do: Soak.report(measured, samples, warmup, dropped))
       },
       limitations: [
+        "Even minimal capture uses frame telemetry to verify arrival and GPU coverage. Summary adds the event log. Deep enables stack requests but this route does not sample stacks.",
         "Cold starts after leaving the near view. World generation, shader and OS caches can remain warm.",
         "Site load latency includes polling and telemetry flush delay. Steady frames are measured separately.",
         "GPU allocation counts describe logical resources. Physical VRAM and driver caching are unavailable.",
