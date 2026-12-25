@@ -66,6 +66,9 @@ discards the VM and generator handles.
 cd web/engine
 elixir test/lifetime_test.exs
 elixir test/specs_test.exs
+elixir test/sky_samples_test.exs
+elixir test/client_port_test.exs
+elixir test/world_test.exs
 ```
 
 ## What stays shared
@@ -90,6 +93,33 @@ of positional arguments and decodes the returned term. A single owner keeps
 one invocation in flight. This can delay simulation behind terrain work.
 The renderer continues independently. At 16 outstanding packets the port
 waits for consumption.
+
+## Waiting behind the one instance
+
+On desktop every owner calls Rust from its own thread. Here each call waits
+its turn at the single instance, at times for seconds while terrain is
+made. Three adapters in `prepare.exs` keep that wait from ending a session.
+None changes a rule of the game or a desktop file.
+
+* The client port takes no sky sample itself. One task at a time does
+  ([`sky_samples.ex`](lib/sky_samples.ex)). A regular refresh while a
+  sample is on its way starts no other. A change of time or weather drops
+  the answer on its way and takes exactly one more. The port reads input
+  meanwhile, so the 250 ms after which a character lets go of its keys no
+  longer depend on the sky.
+* The sky's owner hands out its clock and weather, and the caller works out
+  the sample. The owner itself never waits for the instance, so passing
+  time and setting the weather answer at once.
+* `World` waits for a region owner without the desktop's five seconds. A
+  caller that gave up ended the session, or asked again while its first
+  request was still on its way.
+
+Nothing retries by itself. A dead owner still fails its caller at once
+through the monitor of `GenServer.call`. A call into the instance that
+never returns ends the session after 60 seconds in
+[`core.ex`](lib/core.ex), and `worker.js` gives Popcorn the same 60
+seconds to confirm a delivered packet. These are limits read from the
+source. No measurement on a quiet machine stands behind them yet.
 
 ## Packets to the engine
 
