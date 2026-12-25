@@ -32,6 +32,8 @@ pub struct Snapshot {
     pub yaw: f32,
     pub pitch: f32,
     pub sequence: u64,
+    #[cfg(diagnostics)]
+    pub trace_jump: Option<u64>,
     pub epoch: u64,
     pub unavailable: bool,
     pub action: Option<Action>,
@@ -98,12 +100,20 @@ fn default_model() -> String {
 pub struct Replica {
     pub state: Option<Snapshot>,
     received_at: Instant,
+    #[cfg(diagnostics)]
+    frame: u64,
+    #[cfg(diagnostics)]
+    first_present: Option<[u64; 3]>,
 }
 impl Default for Replica {
     fn default() -> Self {
         Self {
             state: None,
             received_at: Instant::now(),
+            #[cfg(diagnostics)]
+            frame: 0,
+            #[cfg(diagnostics)]
+            first_present: None,
         }
     }
 }
@@ -115,12 +125,34 @@ impl Replica {
         }) {
             return false;
         }
+        #[cfg(diagnostics)]
+        if self.epoch() != snapshot.epoch || snapshot.trace_jump.is_none() {
+            self.first_present = None;
+        }
         self.state = Some(snapshot);
         self.received_at = Instant::now();
         true
     }
     pub fn age(&self) -> f32 {
         self.received_at.elapsed().as_secs_f32()
+    }
+
+    // Retain the first presentation until the engine clears the marker.
+    // Regular input packets carry the receipt even if the writer coalesces them.
+    #[cfg(diagnostics)]
+    pub fn presented(&mut self) {
+        self.frame += 1;
+        if let Some(state) = &self.state
+            && let Some(id) = state.trace_jump
+            && self.first_present.is_none_or(|receipt| receipt[0] != id)
+        {
+            self.first_present = Some([id, state.sequence, self.frame]);
+        }
+    }
+
+    #[cfg(diagnostics)]
+    pub fn jump_frame(&self) -> Option<[u64; 3]> {
+        self.first_present
     }
     pub fn epoch(&self) -> u64 {
         self.state.as_ref().map_or(0, |state| state.epoch)

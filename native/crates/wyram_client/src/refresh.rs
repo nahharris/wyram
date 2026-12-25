@@ -128,26 +128,34 @@ pub struct Pace {
     clock: Option<Clock>,
     limiter: Limiter,
     /// Behind other windows, a lower rate is enough and saves power.
-    saves_power: bool,
     focused: bool,
+    /// Measured frames must not depend on which window is in front.
+    #[cfg(diagnostics)]
+    measured: bool,
     sync: Sync,
 }
 
 impl Pace {
     pub fn new() -> Self {
-        // Measured frames must not depend on which window is in front.
-        let saves_power = std::env::var_os("WYRAM_CLIENT_METRICS").is_none();
+        #[cfg(diagnostics)]
+        let measured = std::env::var_os("WYRAM_CLIENT_METRICS").is_some();
         Self {
             clock: Clock::find(),
             limiter: Limiter::default(),
-            saves_power,
-            focused: !saves_power,
+            #[cfg(diagnostics)]
+            focused: measured,
+            #[cfg(not(diagnostics))]
+            focused: false,
+            #[cfg(diagnostics)]
+            measured,
             sync: Sync::Driver,
         }
     }
 
     pub fn focus(&mut self, on: bool) {
-        self.focused = on || !self.saves_power;
+        #[cfg(diagnostics)]
+        let on = on || self.measured;
+        self.focused = on;
         if let Some(clock) = &mut self.clock {
             clock.full(self.focused);
         }

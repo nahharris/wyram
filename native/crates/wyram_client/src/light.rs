@@ -3,6 +3,7 @@
 //! that tells how much of the sky a place sees. `light.wgsl` reads them for every pixel.
 use glam::{Mat4, Vec3, Vec4};
 
+use crate::Recorder;
 use crate::clouds::{self, LAYERS, RAIN};
 use crate::glow::{self, Brick};
 use crate::sky::{self, Mood};
@@ -756,28 +757,36 @@ impl Light {
     /// map of its own.
     pub fn cast(
         &self,
-        encoder: &mut wgpu::CommandEncoder,
+        #[cfg_attr(
+            not(diagnostics),
+            expect(unused_mut, reason = "only a measured pass changes it")
+        )]
+        mut recorder: Recorder<'_>,
         paint: &wgpu::BindGroup,
-        mut writes: Option<wgpu::RenderPassTimestampWrites<'_>>,
         mut near: impl FnMut(&mut wgpu::RenderPass<'_>, &Reach),
         mut far: impl FnMut(&mut wgpu::RenderPass<'_>, &Reach),
     ) {
         for (i, map) in self.maps.iter().enumerate().filter(|(i, _)| self.due[*i]) {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("Shadow"),
-                color_attachments: &[],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &map.view,
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(1.0),
-                        store: wgpu::StoreOp::Store,
+            let mut pass = recorder
+                .encoder
+                .begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("Shadow"),
+                    color_attachments: &[],
+                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                        view: &map.view,
+                        depth_ops: Some(wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(1.0),
+                            store: wgpu::StoreOp::Store,
+                        }),
+                        stencil_ops: None,
                     }),
-                    stencil_ops: None,
-                }),
-                timestamp_writes: writes.take(),
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
+                    #[cfg(diagnostics)]
+                    timestamp_writes: recorder.timestamps.take(),
+                    #[cfg(not(diagnostics))]
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                });
             let reach = Reach::new(self.plan.matrices[i], i < STEADY, false);
             let [solid, distant] = if i == OVERHEAD {
                 &self.overhead
@@ -794,29 +803,31 @@ impl Light {
             return;
         }
         let [color, height] = &self.water_views;
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("Water from above"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: color,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: height,
-                depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(1.0),
-                    store: wgpu::StoreOp::Store,
+        let mut pass = recorder
+            .encoder
+            .begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("Water from above"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: color,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: height,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(1.0),
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
                 }),
-                stencil_ops: None,
-            }),
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
         let reach = Reach::new(self.plan.matrices[OVERHEAD], false, true);
         pass.set_bind_group(1, paint, &[]);
         pass.set_bind_group(2, &self.maps[OVERHEAD].group, &[]);

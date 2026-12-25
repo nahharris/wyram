@@ -77,7 +77,6 @@ pub fn receive(bytes: &[u8]) {
     if FAILED.get() {
         return;
     }
-    let start = Instant::now();
     if bytes.len() > 4 * 1024 * 1024 {
         return fail("The engine sent an oversized game packet.");
     }
@@ -96,12 +95,7 @@ pub fn receive(bytes: &[u8]) {
             return fail(reason);
         }
     }
-    let received = ReceivedPacket {
-        packet,
-        decode_cpu_ms: start.elapsed().as_secs_f64() * 1000.0,
-        wire_bytes: bytes.len(),
-        queued_at: Instant::now(),
-    };
+    let received = ReceivedPacket { packet };
     let drain = INBOX.with_borrow_mut(|inbox| {
         // A hidden tab can go minutes without a redraw. Consecutive snapshots
         // contain the entire character set, and sky updates are complete too.
@@ -390,5 +384,5 @@ async fn graphics(window: Arc<Window>) -> Result<Graphics, String> {
     let config = surface
         .get_default_config(&adapter, size.width.max(1), size.height.max(1))
         .ok_or("The browser cannot display a WebGPU canvas.")?;
-    Graphics::build(Target::Window(surface), (device, queue), config, false)
+    Graphics::build(Target::Window(surface), (device, queue), config)
 }

@@ -60,6 +60,9 @@ pub enum ClientPacket {
     Input {
         sequence: u64,
         epoch: u64,
+        #[cfg(diagnostics)]
+        #[serde(skip_serializing_if = "Option::is_none")]
+        jump_frame: Option<[u64; 3]>,
         #[serde(flatten)]
         intent: Intent,
     },

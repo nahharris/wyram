@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 pub const MAX_VERTICES: usize = 16 * 64 * 36;
 /// The models and poses of a game, as its plugins define them.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(any(test, diagnostics))]
 #[derive(Deserialize)]
 pub struct Catalog {
     pub models: Vec<Source>,
@@ -395,7 +395,7 @@ pub(crate) fn cuboid(vertices: &mut Vec<Vertex>, part: &Cuboid, transform: Mat4)
 #[path = "rig_tests.rs"]
 mod tests;
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(diagnostics)]
 pub fn validate_file(path: &str) -> Result<[usize; 2], String> {
     let bytes = std::fs::read(path).map_err(|error| error.to_string())?;
     let catalog: Catalog = serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;

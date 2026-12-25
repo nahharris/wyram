@@ -23,6 +23,7 @@ mod film;
 mod fog;
 mod frustum;
 mod glow;
+#[cfg(diagnostics)]
 mod gpu_timer;
 mod hotbar;
 mod hud;
@@ -49,6 +50,7 @@ mod rings;
 mod rope;
 mod settings;
 mod sky;
+#[cfg(diagnostics)]
 mod telemetry;
 mod transparency;
 #[cfg(test)]
@@ -86,6 +88,7 @@ use crate::meshing::MeshPipeline;
 use crate::packet::{ClientPacket, Intent, Presses};
 use crate::replica::{Replica, Snapshot};
 use crate::settings::Settings;
+#[cfg(diagnostics)]
 use crate::telemetry::{FrameSample, FrameTelemetry};
 use crate::world::{RenderDescriptor, Vertex, VoxelWorld};
 
@@ -183,8 +186,11 @@ enum UserEvent {
 
 struct ReceivedPacket {
     packet: ServerPacket,
+    #[cfg(diagnostics)]
     decode_cpu_ms: f64,
+    #[cfg(diagnostics)]
     wire_bytes: usize,
+    #[cfg(diagnostics)]
     queued_at: Instant,
 }
 
@@ -209,12 +215,16 @@ fn start_reader(proxy: EventLoopProxy<UserEvent>) -> std::sync::mpsc::Receiver<R
                 let _ = proxy.send_event(UserEvent::Disconnected);
                 break;
             }
+            #[cfg(diagnostics)]
             let start = Instant::now();
             if let Some(packet) = decode_packet(&bytes) {
                 let packet = ReceivedPacket {
                     packet,
+                    #[cfg(diagnostics)]
                     decode_cpu_ms: start.elapsed().as_secs_f64() * 1000.0,
+                    #[cfg(diagnostics)]
                     wire_bytes: length,
+                    #[cfg(diagnostics)]
                     queued_at: Instant::now(),
                 };
                 if sender.send(packet).is_err() || proxy.send_event(UserEvent::PacketReady).is_err()
@@ -305,6 +315,27 @@ impl Target {
     }
 }
 
+/// Where passes of a frame are recorded, and in builds with diagnostics the times to take on the GPU.
+struct Recorder<'a> {
+    encoder: &'a mut wgpu::CommandEncoder,
+    #[cfg(diagnostics)]
+    timestamps: Option<wgpu::RenderPassTimestampWrites<'a>>,
+}
+impl<'a> Recorder<'a> {
+    fn new(encoder: &'a mut wgpu::CommandEncoder) -> Self {
+        Self {
+            encoder,
+            #[cfg(diagnostics)]
+            timestamps: None,
+        }
+    }
+
+    #[cfg(diagnostics)]
+    fn timed(self, timestamps: Option<wgpu::RenderPassTimestampWrites<'a>>) -> Self {
+        Self { timestamps, ..self }
+    }
+}
+
 struct Graphics {
     target: Target,
     device: wgpu::Device,
@@ -325,8 +356,16 @@ struct Graphics {
     film: film::Film,
     distant_shared: distant::Shared,
     meshes: HashMap<[i32; 3], (wgpu::Buffer, u32)>,
+    #[cfg(diagnostics)]
     culling: bool,
+    #[cfg(diagnostics)]
     gpu_timer: Option<gpu_timer::GpuTimer>,
+    /// Measurements of the last frame.
+    #[cfg(diagnostics)]
+    sample: FrameSample,
+    /// Whether the last frame drew a chunk. The page shows the game from the first such frame.
+    #[cfg(target_arch = "wasm32")]
+    terrain_drawn: bool,
     characters: wgpu::Buffer,
     distant: Option<distant::Distant>,
     overlay: overlay::Renderer,
@@ -348,15 +387,17 @@ impl Graphics {
             apply_limit_buckets: false,
         }))
         .map_err(|error| error.to_string())?;
-        let timing = std::env::var_os("WYRAM_CLIENT_METRICS").is_some()
-            && adapter.features().contains(wgpu::Features::TIMESTAMP_QUERY);
+        #[cfg(diagnostics)]
+        let required_features = if std::env::var_os("WYRAM_CLIENT_METRICS").is_some() {
+            adapter.features() & wgpu::Features::TIMESTAMP_QUERY
+        } else {
+            wgpu::Features::empty()
+        };
+        #[cfg(not(diagnostics))]
+        let required_features = wgpu::Features::empty();
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("Wyram device"),
-            required_features: if timing {
-                wgpu::Features::TIMESTAMP_QUERY
-            } else {
-                wgpu::Features::empty()
-            },
+            required_features,
             required_limits: wgpu::Limits {
                 // Every drawing on a block is a layer.
                 max_texture_array_layers: adapter.limits().max_texture_array_layers,
@@ -373,26 +414,24 @@ impl Graphics {
             .ok_or("GPU surface is unavailable")?;
         let modes = surface.get_capabilities(&adapter).present_modes;
         let target = Target::Window(surface);
-        Self::build(target, &adapter, (device, queue), config, modes, timing)
+        Self::build(target, (device, queue), config, modes)
     }
 
     fn build(
         target: Target,
-        #[cfg(not(target_arch = "wasm32"))] adapter: &wgpu::Adapter,
         (device, queue): (wgpu::Device, wgpu::Queue),
         mut config: wgpu::SurfaceConfiguration,
         #[cfg(not(target_arch = "wasm32"))] modes: Vec<wgpu::PresentMode>,
-        timing: bool,
     ) -> Result<Self, String> {
         config.desired_maximum_frame_latency = 2;
         target.configure(&device, &config);
-        #[cfg(target_arch = "wasm32")]
-        let culling = true;
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(diagnostics)]
+        let timing = device.features().contains(wgpu::Features::TIMESTAMP_QUERY);
+        #[cfg(diagnostics)]
         let culling = std::env::var("WYRAM_FRUSTUM_CULLING").as_deref() != Ok("0");
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(diagnostics)]
         if let Some(path) = std::env::var_os("WYRAM_CLIENT_METRICS") {
-            let info = adapter.get_info();
+            let info = device.adapter_info();
             let metadata = serde_json::json!({ "adapter": info.name, "vendor": info.vendor,
                 "device": info.device, "backend": format!("{:?}", info.backend), "driver": info.driver,
                 "driver_info": info.driver_info, "width": config.width, "height": config.height,
@@ -408,6 +447,7 @@ impl Graphics {
             }
         }
         let overlay = overlay::Renderer::new(&device, config.format);
+        #[cfg(diagnostics)]
         let gpu_timer = timing.then(|| gpu_timer::GpuTimer::new(&device, &queue));
         let camera = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("Camera matrix"),
@@ -525,8 +565,14 @@ impl Graphics {
             film,
             distant_shared,
             meshes: HashMap::new(),
+            #[cfg(diagnostics)]
             culling,
+            #[cfg(diagnostics)]
             gpu_timer,
+            #[cfg(diagnostics)]
+            sample: FrameSample::default(),
+            #[cfg(target_arch = "wasm32")]
+            terrain_drawn: false,
             characters,
             distant: None,
             overlay,
@@ -707,15 +753,22 @@ impl Graphics {
         mood: sky::Mood,
         (characters, seen): (&[Vertex], usize),
         mut interface: overlay::Frame,
-    ) -> FrameSample {
+    ) {
         let (position, direction) = (view.position, view.direction);
         let up = feel.up(direction);
         let field_of_view = feel.field_of_view(field_of_view);
-        let mut stats = FrameSample::default();
         self.overlay
             .prepare(&self.device, &self.queue, &mut interface);
-        if let Some(timer) = &mut self.gpu_timer {
-            stats.gpu_render_ms = timer.collect(&self.device);
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.terrain_drawn = false;
+        }
+        #[cfg(diagnostics)]
+        {
+            self.sample = FrameSample::default();
+            if let Some(timer) = &mut self.gpu_timer {
+                self.sample.gpu_render_ms = timer.collect(&self.device);
+            }
         }
         if !characters.is_empty() {
             self.queue
@@ -741,7 +794,6 @@ impl Graphics {
                 &self.queue,
                 &self.distant_shared,
                 (matrix, position),
-                &mut stats,
             );
             self.light.set_depths(distant.depths());
             self.light.set_free(distant.free());
@@ -749,6 +801,10 @@ impl Graphics {
             if changed {
                 self.light.changed();
             }
+        }
+        #[cfg(diagnostics)]
+        if let Some(distant) = &self.distant {
+            distant.report_prepared(&mut self.sample);
         }
         let view = light::View {
             eye: position,
@@ -758,22 +814,31 @@ impl Graphics {
         };
         self.light.prepare(&self.queue, &self.mood, &view);
         self.film.rush(&self.queue, &view, feel);
+        #[cfg(diagnostics)]
         let blended_start = Instant::now();
         let distant = self.distant.as_ref();
-        let blended = self.blended.prepare(&self.device, &self.queue, position);
-        stats.blended_write_bytes = blended.bytes;
-        stats.blended_collect_cpu_ms = blended.collect_ms;
-        stats.blended_sort_cpu_ms = blended.sort_ms;
-        stats.blended_write_cpu_ms = blended.write_ms;
-        stats.blended_quads = blended.quads;
-        stats.blended_prepare_cpu_ms = blended_start.elapsed().as_secs_f64() * 1000.0;
+        self.blended.prepare(&self.device, &self.queue, position);
+        #[cfg(diagnostics)]
+        {
+            let blended = &self.blended.stats;
+            self.sample.blended_write_bytes = blended.bytes;
+            self.sample.blended_collect_cpu_ms = blended.collect_ms;
+            self.sample.blended_sort_cpu_ms = blended.sort_ms;
+            self.sample.blended_write_cpu_ms = blended.write_ms;
+            self.sample.blended_quads = blended.quads;
+            self.sample.blended_prepare_cpu_ms = blended_start.elapsed().as_secs_f64() * 1000.0;
+        }
+        #[cfg(diagnostics)]
         let acquire_start = Instant::now();
         let acquired = match &self.target {
             Target::Window(surface) => Some(surface.get_current_texture()),
             #[cfg(test)]
             Target::Picture(_) => None,
         };
-        stats.surface_acquire_ms = acquire_start.elapsed().as_secs_f64() * 1000.0;
+        #[cfg(diagnostics)]
+        {
+            self.sample.surface_acquire_ms = acquire_start.elapsed().as_secs_f64() * 1000.0;
+        }
         let frame = acquired.map(|acquired| match acquired {
             wgpu::CurrentSurfaceTexture::Success(frame) => Some(frame),
             wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
@@ -790,8 +855,9 @@ impl Graphics {
             (_, Some(Some(frame))) => &frame.texture,
             #[cfg(test)]
             (Target::Picture(texture), _) => texture,
-            _ => return stats,
+            _ => return,
         };
+        #[cfg(diagnostics)]
         let encode_start = Instant::now();
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = self
@@ -799,10 +865,12 @@ impl Graphics {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("Frame"),
             });
+        let recorder = Recorder::new(&mut encoder);
+        #[cfg(diagnostics)]
+        let recorder = recorder.timed(self.gpu_timer.as_ref().and_then(|timer| timer.starts()));
         self.light.cast(
-            &mut encoder,
+            recorder,
             &self.painter.group,
-            self.gpu_timer.as_ref().and_then(|timer| timer.starts()),
             |pass, reach| {
                 if reach.clear {
                     self.blended.draw(pass);
@@ -862,7 +930,13 @@ impl Graphics {
             let in_sight = self
                 .meshes
                 .iter()
-                .filter(|(key, _)| !self.culling || frustum.intersects_chunk(**key))
+                .filter(|(key, _)| {
+                    #[cfg(diagnostics)]
+                    if !self.culling {
+                        return true;
+                    }
+                    frustum.intersects_chunk(**key)
+                })
                 .map(|(key, mesh)| {
                     let low = key.map(|chunk| chunk as f32 * 16.0);
                     let high = low.map(|v| v + 16.0);
@@ -872,15 +946,24 @@ impl Graphics {
             for (buffer, count) in frustum::nearest_first(in_sight) {
                 pass.set_vertex_buffer(0, buffer.slice(..));
                 pass.draw(0..*count, 0..1);
-                stats.opaque_draws += 1;
-                stats.opaque_vertices += *count as usize;
+                #[cfg(diagnostics)]
+                {
+                    self.sample.opaque_draws += 1;
+                    self.sample.opaque_vertices += *count as usize;
+                }
+                #[cfg(target_arch = "wasm32")]
+                {
+                    self.terrain_drawn = true;
+                }
             }
             if seen > 0 {
                 pass.set_vertex_buffer(0, self.characters.slice(..));
                 pass.draw(0..seen as u32, 0..1);
             }
             if let Some(distant) = &self.distant {
-                distant.draw(&mut pass, (&frustum, position), &mut stats);
+                distant.draw(&mut pass, (&frustum, position));
+                #[cfg(diagnostics)]
+                distant.report_drawn(&mut self.sample);
                 pass.set_bind_group(0, &self.camera_group, &[]);
             }
             pass.set_pipeline(&self.backdrop);
@@ -895,11 +978,11 @@ impl Graphics {
             }
         }
         self.fog.draw(&mut encoder, &self.light.group);
-        self.film.develop(
-            &mut encoder,
-            &view,
-            self.gpu_timer.as_ref().and_then(|timer| timer.ends()),
-        );
+        let recorder = Recorder::new(&mut encoder);
+        #[cfg(diagnostics)]
+        let recorder = recorder.timed(self.gpu_timer.as_ref().and_then(|timer| timer.ends()));
+        self.film.develop(recorder, &view);
+        #[cfg(diagnostics)]
         if let Some(timer) = &self.gpu_timer {
             timer.resolve(&mut encoder);
         }
@@ -912,17 +995,28 @@ impl Graphics {
             &interface,
         );
         let commands = encoder.finish();
-        stats.render_encode_cpu_ms = encode_start.elapsed().as_secs_f64() * 1000.0;
+        #[cfg(diagnostics)]
+        {
+            self.sample.render_encode_cpu_ms = encode_start.elapsed().as_secs_f64() * 1000.0;
+        }
+        #[cfg(diagnostics)]
         let submit_start = Instant::now();
         self.queue.submit(Some(commands));
+        #[cfg(diagnostics)]
         if let Some(timer) = &mut self.gpu_timer {
             timer.submitted();
         }
         if let Some(Some(frame)) = frame {
             self.queue.present(frame);
+            #[cfg(diagnostics)]
+            {
+                self.sample.presented = true;
+            }
         }
-        stats.render_submit_cpu_ms = submit_start.elapsed().as_secs_f64() * 1000.0;
-        stats
+        #[cfg(diagnostics)]
+        {
+            self.sample.render_submit_cpu_ms = submit_start.elapsed().as_secs_f64() * 1000.0;
+        }
     }
 }
 
@@ -933,9 +1027,9 @@ struct Game {
     graphics: Option<Graphics>,
     #[cfg(not(target_arch = "wasm32"))]
     inbound: Option<std::sync::mpsc::Receiver<ReceivedPacket>>,
-    inbound_decode_ms: f64,
-    inbound_wire_bytes: usize,
-    inbound_queue_max_ms: f64,
+    /// What happened since the last frame, which becomes part of its sample.
+    #[cfg(diagnostics)]
+    received: FrameSample,
     world: VoxelWorld,
     sky: sky::Sky,
     position: Vec3,
@@ -961,8 +1055,8 @@ struct Game {
     applied: Settings,
     meshing: MeshPipeline,
     glow: glow::Glow,
+    #[cfg(diagnostics)]
     telemetry: FrameTelemetry,
-    decode_ms: f64,
     last_redraw: Instant,
     #[cfg(not(target_arch = "wasm32"))]
     pace: refresh::Pace,
@@ -990,11 +1084,15 @@ impl Game {
             let Some(packet) = packet else {
                 break;
             };
-            self.inbound_decode_ms += packet.decode_cpu_ms;
-            self.inbound_wire_bytes += packet.wire_bytes;
-            self.inbound_queue_max_ms = self
-                .inbound_queue_max_ms
-                .max(packet.queued_at.elapsed().as_secs_f64() * 1000.0);
+            #[cfg(diagnostics)]
+            {
+                self.received.inbound_decode_ms += packet.decode_cpu_ms;
+                self.received.inbound_wire_bytes += packet.wire_bytes;
+                self.received.inbound_queue_max_ms = self
+                    .received
+                    .inbound_queue_max_ms
+                    .max(packet.queued_at.elapsed().as_secs_f64() * 1000.0);
+            }
             self.apply_server_packet(packet.packet);
         }
         // Here and not in about_to_wait, so that the loop still handles the
@@ -1008,12 +1106,16 @@ impl Game {
     fn apply_server_packet(&mut self, packet: ServerPacket) {
         match packet {
             ServerPacket::PackedChunks { chunks } => {
+                #[cfg(diagnostics)]
                 let start = Instant::now();
                 for chunk in chunks {
                     self.world
                         .receive_packed(chunk.key, chunk.revision, chunk.data);
                 }
-                self.decode_ms += start.elapsed().as_secs_f64() * 1000.0;
+                #[cfg(diagnostics)]
+                {
+                    self.received.decode_ms += start.elapsed().as_secs_f64() * 1000.0;
+                }
             }
             ServerPacket::Teleport {
                 x,
@@ -1104,18 +1206,26 @@ impl Game {
                 revision,
                 data,
             } => {
+                #[cfg(diagnostics)]
                 let start = Instant::now();
                 self.world.receive_chunk(key, revision, &data);
-                self.decode_ms += start.elapsed().as_secs_f64() * 1000.0;
+                #[cfg(diagnostics)]
+                {
+                    self.received.decode_ms += start.elapsed().as_secs_f64() * 1000.0;
+                }
             }
             ServerPacket::Chunks { chunks } => {
                 if chunks.len() <= 16 {
+                    #[cfg(diagnostics)]
                     let start = Instant::now();
                     for chunk in chunks {
                         self.world
                             .receive_chunk(chunk.key, chunk.revision, &chunk.data);
                     }
-                    self.decode_ms += start.elapsed().as_secs_f64() * 1000.0;
+                    #[cfg(diagnostics)]
+                    {
+                        self.received.decode_ms += start.elapsed().as_secs_f64() * 1000.0;
+                    }
                 }
             }
             ServerPacket::Forget { key } => {
@@ -1155,9 +1265,8 @@ impl Game {
             graphics: None,
             #[cfg(not(target_arch = "wasm32"))]
             inbound: None,
-            inbound_decode_ms: 0.0,
-            inbound_wire_bytes: 0,
-            inbound_queue_max_ms: 0.0,
+            #[cfg(diagnostics)]
+            received: FrameSample::default(),
             world: VoxelWorld::default(),
             sky: sky::Sky::default(),
             position: Vec3::new(0.5, 73.0, 0.5),
@@ -1185,8 +1294,8 @@ impl Game {
             applied: Settings::default(),
             meshing: MeshPipeline::new(),
             glow: glow::Glow::new(),
+            #[cfg(diagnostics)]
             telemetry: FrameTelemetry::from_env(),
-            decode_ms: 0.0,
             last_redraw: Instant::now(),
             #[cfg(not(target_arch = "wasm32"))]
             pace: refresh::Pace::new(),
@@ -1300,6 +1409,8 @@ impl Game {
         {
             self.input_sequence += 1;
             self.send_packet(ClientPacket::Input {
+                #[cfg(diagnostics)]
+                jump_frame: self.replica.jump_frame(),
                 sequence: self.input_sequence,
                 epoch: self.replica.epoch(),
                 intent,
@@ -1312,8 +1423,9 @@ impl Game {
     #[cfg(not(target_arch = "wasm32"))]
     fn load_settings(&mut self) {
         self.settings_file = settings::path();
-        let settings = Settings::load(self.settings_file.as_deref())
-            .with_environment(|name| std::env::var(name).ok());
+        let settings = Settings::load(self.settings_file.as_deref());
+        #[cfg(diagnostics)]
+        let settings = settings.with_environment(|name| std::env::var(name).ok());
         self.install_settings(settings);
     }
 
@@ -1413,6 +1525,57 @@ impl Game {
                 self.position = Vec3::new(x, y, z);
             }
         }
+    }
+
+    /// Sends the measurements of a frame that is done to the capture.
+    #[cfg(diagnostics)]
+    fn record_frame(&mut self, start: Instant, frame_ms: f64, center: [i32; 3], eye: Vec3) {
+        let Some(graphics) = &mut self.graphics else {
+            return;
+        };
+        let drawn = std::mem::take(&mut graphics.sample);
+        if drawn.presented {
+            self.replica.presented();
+        }
+        let unfinished = (self.telemetry.is_on())
+            .then(|| {
+                let distant = graphics.distant.as_mut()?;
+                Some(distant.unfinished(center, |key| self.world.awaits_surface(key)))
+            })
+            .flatten();
+        let received = std::mem::take(&mut self.received);
+        let meshing = &self.meshing.stats;
+        let outbound = self
+            .outbound
+            .as_ref()
+            .map(|writer| writer.snapshot())
+            .unwrap_or_default();
+        self.telemetry.record(FrameSample {
+            frame_ms,
+            redraw_cpu_ms: start.elapsed().as_secs_f64() * 1000.0,
+            decode_ms: received.decode_ms,
+            inbound_decode_ms: received.inbound_decode_ms,
+            inbound_wire_bytes: received.inbound_wire_bytes,
+            inbound_queue_max_ms: received.inbound_queue_max_ms,
+            worker_mesh_ms: meshing.mesh_ms,
+            upload_cpu_ms: meshing.upload_ms,
+            uploaded_meshes: meshing.uploads,
+            uploaded_bytes: meshing.upload_bytes,
+            stale_meshes: meshing.stale,
+            loaded_chunks: self.world.chunk_count(),
+            dirty_chunks: self.world.dirty_count(),
+            in_flight: self.meshing.in_flight(),
+            column: distant::column(eye),
+            undrawn_columns: unfinished.map(|columns| columns.undrawn),
+            waiting_columns: unfinished.map(|columns| columns.waiting),
+            waiting_near_columns: unfinished.map(|columns| columns.near),
+            outbound_queued: outbound.queued,
+            outbound_sent: outbound.sent,
+            outbound_coalesced_inputs: outbound.coalesced_inputs,
+            outbound_queue_max_ms: outbound.queue_max_ms,
+            outbound_write_max_ms: outbound.write_max_ms,
+            ..drawn
+        });
     }
 
     fn step(&mut self) {
@@ -1634,8 +1797,7 @@ impl ApplicationHandler<UserEvent> for Game {
                 if let Some(graphics) = self.graphics.as_mut() {
                     let center = [self.position.x, self.position.y, self.position.z]
                         .map(|v| (v.floor() as i32).div_euclid(16));
-                    let stats = self
-                        .meshing
+                    self.meshing
                         .update(&mut self.world, center, |key, vertices| {
                             graphics.replace_mesh(key, vertices)
                         });
@@ -1646,7 +1808,7 @@ impl ApplicationHandler<UserEvent> for Game {
                     graphics.light.set_glowing(self.glow.is_lit());
                     let liquid = self.glow.liquid_at(&self.world, view.position);
                     graphics.light.set_liquid(liquid);
-                    let render_stats = graphics.render(
+                    graphics.render(
                         &view,
                         self.hud.settings.field_of_view,
                         &feel,
@@ -1654,56 +1816,15 @@ impl ApplicationHandler<UserEvent> for Game {
                         (&characters, seen),
                         interface,
                     );
-                    let unfinished = (self.telemetry.is_on())
-                        .then(|| {
-                            let distant = graphics.distant.as_mut()?;
-                            Some(distant.unfinished(center, |key| self.world.awaits_surface(key)))
-                        })
-                        .flatten();
                     #[cfg(target_arch = "wasm32")]
                     if !self.browser.playing()
-                        && render_stats.opaque_draws > 0
+                        && graphics.terrain_drawn
                         && self.replica.state.as_ref().is_some_and(|s| !s.unavailable)
                     {
                         self.browser.ready();
                     }
-                    #[cfg(not(target_arch = "wasm32"))]
-                    let outbound = self
-                        .outbound
-                        .as_ref()
-                        .map(|writer| writer.snapshot())
-                        .unwrap_or_default();
-                    self.telemetry.record(FrameSample {
-                        frame_ms,
-                        redraw_cpu_ms: start.elapsed().as_secs_f64() * 1000.0,
-                        decode_ms: std::mem::take(&mut self.decode_ms),
-                        inbound_decode_ms: std::mem::take(&mut self.inbound_decode_ms),
-                        inbound_wire_bytes: std::mem::take(&mut self.inbound_wire_bytes),
-                        inbound_queue_max_ms: std::mem::take(&mut self.inbound_queue_max_ms),
-                        worker_mesh_ms: stats.mesh_ms,
-                        upload_cpu_ms: stats.upload_ms,
-                        uploaded_meshes: stats.uploads,
-                        uploaded_bytes: stats.upload_bytes,
-                        stale_meshes: stats.stale,
-                        loaded_chunks: self.world.chunk_count(),
-                        dirty_chunks: self.world.dirty_count(),
-                        in_flight: self.meshing.in_flight(),
-                        column: distant::column(view.position),
-                        undrawn_columns: unfinished.map(|columns| columns.undrawn),
-                        waiting_columns: unfinished.map(|columns| columns.waiting),
-                        waiting_near_columns: unfinished.map(|columns| columns.near),
-                        #[cfg(not(target_arch = "wasm32"))]
-                        outbound_queued: outbound.queued,
-                        #[cfg(not(target_arch = "wasm32"))]
-                        outbound_sent: outbound.sent,
-                        #[cfg(not(target_arch = "wasm32"))]
-                        outbound_coalesced_inputs: outbound.coalesced_inputs,
-                        #[cfg(not(target_arch = "wasm32"))]
-                        outbound_queue_max_ms: outbound.queue_max_ms,
-                        #[cfg(not(target_arch = "wasm32"))]
-                        outbound_write_max_ms: outbound.write_max_ms,
-                        ..render_stats
-                    });
+                    #[cfg(diagnostics)]
+                    self.record_frame(start, frame_ms, center, view.position);
                 }
             }
             _ => {}
@@ -1743,23 +1864,33 @@ impl ApplicationHandler<UserEvent> for Game {
     }
 }
 
+/// Checks the models of a plugin when a developer asks for that. Returns whether one did.
+#[cfg(diagnostics)]
+fn validate_models() -> bool {
+    let args: Vec<_> = std::env::args().collect();
+    if args.get(1).is_none_or(|arg| arg != "--validate-models") {
+        return false;
+    }
+    match args
+        .get(2)
+        .ok_or("missing model file".to_string())
+        .and_then(|path| rig::validate_file(path))
+    {
+        Ok([models, poses]) => {
+            println!("validated {models} character models and {poses} poses");
+        }
+        Err(reason) => {
+            eprintln!("model import failed: {reason}");
+            std::process::exit(2);
+        }
+    }
+    true
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn main() {
-    let args: Vec<_> = std::env::args().collect();
-    if args.get(1).is_some_and(|arg| arg == "--validate-models") {
-        match args
-            .get(2)
-            .ok_or("missing model file".to_string())
-            .and_then(|path| rig::validate_file(path))
-        {
-            Ok([models, poses]) => {
-                println!("validated {models} character models and {poses} poses");
-            }
-            Err(reason) => {
-                eprintln!("model import failed: {reason}");
-                std::process::exit(2);
-            }
-        }
+    #[cfg(diagnostics)]
+    if validate_models() {
         return;
     }
     let event_loop = EventLoop::<UserEvent>::with_user_event()
@@ -1775,7 +1906,12 @@ fn main() {
     });
     game.outbound = Some(outbound);
     game.load_settings();
-    if std::env::var("WYRAM_CHUNK_PROTOCOL").as_deref() != Ok("0") {
+    // Development can compare the packed protocol with the one before it.
+    #[cfg(diagnostics)]
+    let packed = std::env::var("WYRAM_CHUNK_PROTOCOL").as_deref() != Ok("0");
+    #[cfg(not(diagnostics))]
+    let packed = true;
+    if packed {
         game.send_packet(ClientPacket::Capabilities {
             chunk_protocol: 2,
             forget_protocol: 1,
@@ -1858,8 +1994,11 @@ mod tests {
             sender
                 .send(super::ReceivedPacket {
                     packet: super::ServerPacket::Forget { key: [x, 0, 0] },
+                    #[cfg(diagnostics)]
                     decode_cpu_ms: 0.0,
+                    #[cfg(diagnostics)]
                     wire_bytes: 0,
+                    #[cfg(diagnostics)]
                     queued_at: std::time::Instant::now(),
                 })
                 .unwrap();
@@ -1888,8 +2027,11 @@ mod tests {
             for packet in packets {
                 let packet = super::ReceivedPacket {
                     packet,
+                    #[cfg(diagnostics)]
                     decode_cpu_ms: 0.0,
+                    #[cfg(diagnostics)]
                     wire_bytes: 0,
+                    #[cfg(diagnostics)]
                     queued_at: std::time::Instant::now(),
                 };
                 sender.send(packet).unwrap();

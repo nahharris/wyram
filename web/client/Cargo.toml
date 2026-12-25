@@ -11,6 +11,11 @@ publish = false
 path = "../../native/crates/wyram_client/src/main.rs"
 crate-type = ["cdylib"]
 
+# The renderer's build script names these for the Windows client and sets `diagnostics` in
+# development. Nothing sets either here, so the browser has no developer tools.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(diagnostics)', 'cfg(kani)'] }
+
 [dependencies]
 wyram_core = { path = "../../native/crates/wyram_core" }
 wyram_web_inbox = { path = "inbox" }

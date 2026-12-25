@@ -25,6 +25,13 @@ true =
   manifest["catalog_sha256"] == Base.encode16(:crypto.hash(:sha256, catalog_bytes), case: :lower)
 
 artifact = :erlang.binary_to_term(catalog_bytes, [:safe])
+
+true =
+  Enum.all?(
+    artifact.catalog.content,
+    &(&1.references == Enum.sort_by(&1.references, fn ref -> {ref.kind, ref.id} end))
+  )
+
 true = Enum.sort(artifact.plugin.owned_modules) == manifest["modules"]
 
 # The settings of the world are by far the largest thing that the engine holds. They are kept

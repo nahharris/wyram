@@ -39,9 +39,15 @@ defmodule Wyram.Engine.DistantTerrain do
   @type key :: {cell :: pos_integer(), integer(), integer()}
   @type ring :: {cell :: pos_integer(), first :: number(), last :: number()}
 
+  if Mix.env() == :prod do
+    def ring_count(near), do: max(@default_rings, least_rings(near))
+  else
+    def ring_count(near), do: ring_count(near, System.get_env("WYRAM_DISTANT_RINGS"))
+  end
+
   @doc "The number of rings to begin with. The client asks for another one if it wants."
   @spec ring_count(pos_integer(), String.t() | nil) :: 1..4
-  def ring_count(near, value \\ System.get_env("WYRAM_DISTANT_RINGS")) do
+  def ring_count(near, value) do
     count =
       case Integer.parse(value || "") do
         {count, ""} when count in 0..@most_rings -> count
