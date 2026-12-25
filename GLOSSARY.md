@@ -1,6 +1,6 @@
 # Wyram
 
-The language of Wyram's world and of how characters move through it.
+The language of Wyram's world, how characters move through it and how developers test play.
 
 ## The ancient world
 
@@ -144,3 +144,34 @@ _Avoid_: Viscosity, density, drag
 **Immersion**:
 How deep a body is in a liquid, and in which one.
 _Avoid_: Wetness, submersion
+
+## Playing Wyram
+
+**Play input**:
+A control a human or an agent uses under the same rules as a player, such as pressing jump or trying to place a block.
+
+**Player observation**:
+What the player can perceive from the current viewpoint and interface, subject to distance, light and obstructions. A player may see a shape without recognizing it or see a block the character cannot reach.
+
+**Character knowledge**:
+What a character has learned through play. A remembered discovery describes what the character last knew at a given place and time, even if the world has since changed.
+
+**Controller**:
+The human or agent who currently directs a player character. Changing controllers leaves the character and its **Character knowledge** intact.
+
+## Development play
+
+**Debug intervention**:
+A deliberate change to a running game made with developer privileges, such as moving a character directly to a ledge. A **Debug intervention** is distinguishable from **Play input** in the history of a session.
+
+**Play trace**:
+The recorded history of **Play inputs**, **Debug interventions** and the work they caused, from the game's decisions through what appeared on screen.
+
+**Play checkpoint**:
+A point in a session from which play can resume even in the middle of a jump, with the same momentum, held controls and pending events.
+
+**Play branch**:
+An alternative history that begins at a **Play checkpoint** and leaves the original run available for comparison.
+
+**Play scenario**:
+A repeatable setup, sequence of **Play inputs** and checks on the outcome. A scenario can include explicit **Debug interventions** to set up or vary the experiment.
