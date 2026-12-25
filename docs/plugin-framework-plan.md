@@ -2,6 +2,8 @@
 
 Status: phases 1-3 implement the public contracts, declaration compiler and compiled-package replacement. Authoring derives identity and direct dependencies from Mix and uses typed catalogs for blocks, biomes, shaping, models, characters, and world generation; see [plugins.md](plugins.md). Later runtime capability phases retain their separate acceptance gates.
 
+Overtaken in part, checked on 2026-12-25. [Slippery and bouncy sides](plugins.md#surfaces), [connecting blocks](plugins.md#tags-and-connecting-blocks), [blocks in liquids](plugins.md#blocks-in-liquids) and emissive blocks that [light what is near](lighting.md#light-from-blocks) shipped outside the phase order below. Still unbuilt from phases 4 to 8: authored block states, slabs, stairs and rotation, cutout materials, sticky and harmful surfaces, interactive blocks, data stored with one block, support rules and block gravity. Phase 8 no longer includes propagation, because [light is only presentation](lighting.md). What remains of it is light that depends on a block's state ([#55](https://github.com/nahharris/wyram/issues/55)).
+
 ## Goal and scope
 
 Make Wyram plugins primarily declarations compiled into a game registry. Core and extension plugins provide generic capabilities; content plugins compose them through the public API. Blocks are the first declaration kind. Items, entities, particles, effects, events and GUI should later reuse the declaration compiler, references, dependency linking and diagnostics, while supplying their own domain contracts.
