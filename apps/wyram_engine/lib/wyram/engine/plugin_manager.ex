@@ -9,8 +9,8 @@ defmodule Wyram.Engine.PluginManager do
   require Logger
   import Bitwise
 
-  alias Wyram.Character.Model
-  alias Wyram.Engine.{PluginCatalog, WorldSave}
+  alias Wyram.Character.{Model, Pose}
+  alias Wyram.Engine.{PluginCatalog, Surfaces, WorldSave}
   alias Wyram.Plugin.ModuleName
 
   @max_package_bytes 16 * 1024 * 1024
@@ -18,62 +18,71 @@ defmodule Wyram.Engine.PluginManager do
   @max_beam_atoms 100_000
   @atom_limit_reserve 10_000
   @default_seed 2026
-  @catalog_schema_modules [
-    Wyram.Block.Drawing,
-    Wyram.Block.Icon,
-    Wyram.Block.Ref,
-    Wyram.Block.Texture,
-    Wyram.Capability.Collision,
-    Wyram.Capability.Geometry,
-    Wyram.Capability.Material,
-    Wyram.Capability.Liquid,
-    Wyram.Character.Definition,
-    Wyram.Character.Model,
-    Wyram.Character.Profile,
-    Wyram.Engine.PluginCatalog,
-    Wyram.Game.Config,
-    Wyram.WorldGen.Config,
-    Wyram.WorldGen.Air,
-    Wyram.WorldGen.Realms,
-    Wyram.WorldGen.Weather,
-    Wyram.WorldGen.Biome,
-    Wyram.WorldGen.Field,
-    Wyram.WorldGen.Carver,
-    Wyram.WorldGen.Caverns,
-    Wyram.WorldGen.Cover,
-    Wyram.WorldGen.Feature,
-    Wyram.WorldGen.Clouds,
-    Wyram.WorldGen.Islands,
-    Wyram.WorldGen.Part,
-    Wyram.WorldGen.Rooms,
-    Wyram.WorldGen.Sealed,
-    Wyram.WorldGen.Structure,
-    Wyram.WorldGen.Terrain,
-    Wyram.Plugin.BlockDefaults,
-    Wyram.Plugin.Content,
-    Wyram.Plugin.ContentRef,
-    Wyram.Plugin.Kind,
-    Wyram.Plugin.CapabilityContribution,
-    Wyram.Plugin.Declaration,
-    Wyram.Plugin.Declaration.Template,
-    Wyram.Plugin.DSL.Capability,
-    Wyram.Plugin.DSL.CollectedDeclaration,
-    Wyram.Plugin.DSL.Entry,
-    Wyram.Plugin.DSL.Literal,
-    Wyram.Plugin.DSL.StructLiteral,
-    Wyram.Plugin.Declarations,
-    Wyram.Plugin.Diagnostic,
-    Wyram.Plugin.ModuleName,
-    Wyram.Plugin.Provider,
-    Wyram.Plugin.Providers.Collision,
-    Wyram.Plugin.Providers.Geometry,
-    Wyram.Plugin.Providers.Material,
-    Wyram.Plugin.Providers.Liquid,
-    Wyram.Plugin.Descriptor,
-    Wyram.Plugin.SourceLocation
-  ]
+  @catalog_schema_modules Wyram.Ability.built_in() ++
+                            [
+                              Wyram.Block.Drawing,
+                              Wyram.Block.Icon,
+                              Wyram.Block.Ref,
+                              Wyram.Block.Texture,
+                              Wyram.Capability.Collision,
+                              Wyram.Capability.Geometry,
+                              Wyram.Capability.Material,
+                              Wyram.Capability.Liquid,
+                              Wyram.Capability.Surface,
+                              Wyram.Character.Body,
+                              Wyram.Character.Definition,
+                              Wyram.Character.Model,
+                              Wyram.Character.Pose,
+                              Wyram.Engine.PluginCatalog,
+                              Wyram.Game.Config,
+                              Wyram.WorldGen.Config,
+                              Wyram.WorldGen.Air,
+                              Wyram.WorldGen.Realms,
+                              Wyram.WorldGen.Weather,
+                              Wyram.WorldGen.Biome,
+                              Wyram.WorldGen.Field,
+                              Wyram.WorldGen.Carver,
+                              Wyram.WorldGen.Caverns,
+                              Wyram.WorldGen.Cover,
+                              Wyram.WorldGen.Feature,
+                              Wyram.WorldGen.Clouds,
+                              Wyram.WorldGen.Islands,
+                              Wyram.WorldGen.Part,
+                              Wyram.WorldGen.Rooms,
+                              Wyram.WorldGen.Sealed,
+                              Wyram.WorldGen.Structure,
+                              Wyram.WorldGen.Terrain,
+                              Wyram.Plugin.BlockDefaults,
+                              Wyram.Plugin.Content,
+                              Wyram.Plugin.ContentRef,
+                              Wyram.Plugin.Kind,
+                              Wyram.Plugin.CapabilityContribution,
+                              Wyram.Plugin.Declaration,
+                              Wyram.Plugin.Declaration.Template,
+                              Wyram.Plugin.DSL.Capability,
+                              Wyram.Plugin.DSL.CollectedDeclaration,
+                              Wyram.Plugin.DSL.Entry,
+                              Wyram.Plugin.DSL.Literal,
+                              Wyram.Plugin.DSL.StructLiteral,
+                              Wyram.Plugin.Declarations,
+                              Wyram.Plugin.Diagnostic,
+                              Wyram.Plugin.ModuleName,
+                              Wyram.Plugin.Provider,
+                              Wyram.Plugin.Providers.Collision,
+                              Wyram.Plugin.Providers.Geometry,
+                              Wyram.Plugin.Providers.Material,
+                              Wyram.Plugin.Providers.Liquid,
+                              Wyram.Plugin.Providers.Surface,
+                              Wyram.Plugin.Descriptor,
+                              Wyram.Plugin.SourceLocation
+                            ]
 
-  def start_link(options), do: GenServer.start_link(__MODULE__, options, name: __MODULE__)
+  def start_link(options) do
+    case Keyword.get(options, :name, __MODULE__) do
+      nil -> GenServer.start_link(__MODULE__, options)
+      name -> GenServer.start_link(__MODULE__, options, name: name)
+    end
+  end
 
   @spec blocks() :: %{String.t() => pos_integer()}
   def blocks, do: GenServer.call(__MODULE__, :blocks)
@@ -94,6 +103,14 @@ defmodule Wyram.Engine.PluginManager do
   def liquids, do: GenServer.call(__MODULE__, :liquids)
   def render_descriptors, do: GenServer.call(__MODULE__, :render)
   def noncolliding, do: GenServer.call(__MODULE__, :noncolliding)
+
+  @doc "The blocks that grappling hooks don't hold on to."
+  @spec refusing_hooks() :: [pos_integer()]
+  def refusing_hooks, do: Surfaces.refusing_hooks(collision().surfaces)
+
+  @doc "What bodies meet in the terrain: blocks without collision, surfaces and liquids."
+  @spec collision() :: Wyram.Engine.Collision.blocks()
+  def collision, do: GenServer.call(__MODULE__, :collision)
   def placeable, do: GenServer.call(__MODULE__, :placeable)
 
   @spec palette() :: [pos_integer()] | nil
@@ -101,9 +118,6 @@ defmodule Wyram.Engine.PluginManager do
 
   @spec plugin_versions() :: %{String.t() => String.t()}
   def plugin_versions, do: GenServer.call(__MODULE__, :plugin_versions)
-
-  @spec player_profile() :: map()
-  def player_profile, do: GenServer.call(__MODULE__, :player_profile)
 
   @doc "The chosen world: name, directory, metadata to play with and metadata on disk."
   @spec world() :: %{
@@ -115,8 +129,11 @@ defmodule Wyram.Engine.PluginManager do
         }
   def world, do: GenServer.call(__MODULE__, :world)
 
-  def character_definitions, do: GenServer.call(__MODULE__, :character_definitions)
-  def character_models, do: GenServer.call(__MODULE__, :character_models)
+  def character_definitions(server \\ __MODULE__),
+    do: GenServer.call(server, :character_definitions)
+
+  def character_models(server \\ __MODULE__), do: GenServer.call(server, :character_models)
+  def character_poses(server \\ __MODULE__), do: GenServer.call(server, :character_poses)
 
   @doc false
   def beam_module_name(<<"FOR1", size::unsigned-big-32, "BEAM", chunks::binary>> = beam)
@@ -137,7 +154,8 @@ defmodule Wyram.Engine.PluginManager do
     with {:ok, packages} <- scan(directory),
          {:ok, registry, world} <- select_world(directory, options, packages, game),
          :ok <- validate_load_collisions(packages),
-         :ok <- load_packages(packages, registry.package_order) do
+         :ok <- load_packages(packages, registry.package_order),
+         :ok <- check_abilities(packages) do
       Logger.info("Playing world #{world.name} with seed #{world.metadata.seed}")
       {:ok, registry |> Map.delete(:package_order) |> Map.put(:world, world)}
     else
@@ -148,13 +166,15 @@ defmodule Wyram.Engine.PluginManager do
   end
 
   @impl true
-  def handle_call(:player_profile, _from, state), do: {:reply, state.player_profile, state}
 
   def handle_call(:character_definitions, _from, state),
     do: {:reply, state.character_definitions, state}
 
   def handle_call(:character_models, _from, state),
     do: {:reply, Enum.map(state.character_models, &Model.to_wire/1), state}
+
+  def handle_call(:character_poses, _from, state),
+    do: {:reply, Enum.map(state.character_poses, &Pose.to_wire/1), state}
 
   def handle_call(:spawn_policy, _from, state), do: {:reply, state.spawn_policy, state}
   def handle_call(:worldgen, _from, state), do: {:reply, state.worldgen, state}
@@ -163,6 +183,10 @@ defmodule Wyram.Engine.PluginManager do
   def handle_call(:liquids, _from, state), do: {:reply, state.liquids, state}
   def handle_call(:render, _from, state), do: {:reply, state.render, state}
   def handle_call(:noncolliding, _from, state), do: {:reply, state.noncolliding, state}
+
+  def handle_call(:collision, _from, state),
+    do: {:reply, Map.take(state, [:noncolliding, :surfaces, :immersion]), state}
+
   def handle_call(:placeable, _from, state), do: {:reply, state.placeable, state}
   def handle_call(:block_colors, _from, state), do: {:reply, state.colors, state}
   def handle_call(:block_textures, _from, state), do: {:reply, state.textures, state}
@@ -531,6 +555,18 @@ defmodule Wyram.Engine.PluginManager do
   def load_packages(packages, order) do
     with :ok <- validate_load_collisions(packages) do
       load_validated_packages(packages, order)
+    end
+  end
+
+  # The last check of the catalogs, because it asks the modules of the packages.
+  defp check_abilities(packages) do
+    with {:error, _} = error <- PluginCatalog.check_abilities(packages) do
+      packages
+      |> Enum.flat_map(& &1.manifest["modules"])
+      |> Enum.map(&String.to_existing_atom/1)
+      |> rollback_loaded_modules()
+
+      error
     end
   end
 

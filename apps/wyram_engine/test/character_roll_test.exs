@@ -1,9 +1,12 @@
 defmodule Wyram.Engine.CharacterRollTest do
   use ExUnit.Case, async: true
-  alias Wyram.Character.{Input, Profile, State, Step}
+  alias Wyram.Ability.Roll
+  alias Wyram.Character.{Input, State, Step}
   alias Wyram.Engine.Native
+  alias Wyram.TestCreature
+  alias Wyram.TestTerrain
 
-  test "four relative directions travel the profile distance independently of facing" do
+  test "four relative directions travel the ability's distance independently of facing" do
     collision = terrain(fn {_, y, _} -> y < 0 end)
 
     for yaw <- [0.0, :math.pi() / 2],
@@ -85,11 +88,11 @@ defmodule Wyram.Engine.CharacterRollTest do
     assert {:ok, _} = Jason.encode(State.snapshot(active))
     jumped = step(active, %{Input.idle() | jump: true}, collision)
     assert jumped.action == nil
-    assert jumped.jump_pending != nil
-    assert elem(step(jumped, %{Input.idle() | jump: true}, collision).velocity, 1) > 0
+    assert jumped.transition == :takeoff
+    assert elem(jumped.velocity, 1) > 0
     cancelled = step(active, %{Input.idle() | cancel_actions: true}, collision)
     assert cancelled.action == nil
-    disabled = %{initial() | profile: %{Profile.default() | roll_enabled: false}}
+    disabled = initial(without: [Roll])
     assert step(disabled, pressed, collision).action == nil
     unknown = step(initial(), pressed, &Native.sweep_bodies([], &1))
     assert unknown.unavailable
@@ -99,7 +102,7 @@ defmodule Wyram.Engine.CharacterRollTest do
 
   test "custom distance and duration remain exact across render schedules" do
     collision = terrain(fn {_, y, _} -> y < 0 end)
-    body = %{initial() | profile: %{Profile.default() | roll_distance: 2.0, roll_duration: 0.4}}
+    body = initial(with: [%Roll{distance: 2.0, duration: 0.4}])
     input = %{Input.idle() | rolling: true}
 
     replays =
@@ -123,22 +126,13 @@ defmodule Wyram.Engine.CharacterRollTest do
   defp ticks(body, count, input, collision),
     do: ticks(step(body, input, collision), count - 1, input, collision)
 
-  defp initial, do: %{State.new(Profile.default(), {0.5, 0.0, 0.5}) | grounded: true}
+  defp initial(changes \\ []),
+    do: %{TestCreature.new({0.5, 0.0, 0.5}, changes) | grounded: true}
 
   defp step(body, input, collision) do
     {:ok, bodies} = Step.advance([{"player", body, input}], collision)
     bodies["player"]
   end
 
-  defp terrain(solid) do
-    chunks = for x <- -1..0, y <- -1..0, z <- -1..0, do: {{x, y, z}, chunk({x, y, z}, solid)}
-    &Native.sweep_bodies(chunks, &1)
-  end
-
-  defp chunk({x, y, z}, solid) do
-    for by <- 0..15, bz <- 0..15, bx <- 0..15, into: <<>> do
-      id = if solid.({x * 16 + bx, y * 16 + by, z * 16 + bz}), do: 1, else: 0
-      <<id::little-16>>
-    end
-  end
+  defp terrain(solid), do: TestTerrain.solid(solid)
 end

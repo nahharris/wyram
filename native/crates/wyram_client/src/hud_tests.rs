@@ -134,6 +134,8 @@ fn f1_hides_everything_over_the_world_until_it_is_pressed_again() {
     let mut player = Player::new(Settings::default());
     player.hud.position = Some([1, 2, 3]);
     player.hud.crosshair = true;
+    // Where a hook would hold.
+    player.hud.landing = Some([0.2, 0.1]);
     for captured in [false, true] {
         player.hud.captured = captured;
         assert!(!player.draw(vec![]).is_empty());
@@ -199,6 +201,163 @@ fn the_menu_leads_to_settings_and_back_to_the_game() {
     let resume = player.find("Resume");
     player.click(resume, PointerButton::Primary);
     assert_eq!(player.hud.screen, Screen::Play);
+}
+
+#[test]
+fn the_menu_leads_to_the_controls_and_back() {
+    let mut player = Player::new(Settings::default());
+    player.hud.press(KeyCode::Escape);
+    let controls = player.find("Controls");
+    player.click(controls, PointerButton::Primary);
+    assert_eq!(player.hud.screen, Screen::Controls);
+    let back = player.find("Back");
+    player.click(back, PointerButton::Primary);
+    assert_eq!(player.hud.screen, Screen::Menu);
+
+    let controls = player.find("Controls");
+    player.click(controls, PointerButton::Primary);
+    player.hud.press(KeyCode::Digit4);
+    assert_eq!(player.hud.hotbar.selected, 0);
+    player.hud.press(KeyCode::Escape);
+    assert_eq!(player.hud.screen, Screen::Menu);
+}
+
+#[test]
+fn a_hint_for_the_hook_shows_only_while_playing_and_leaves_the_crosshair_free() {
+    let mut player = Player::new(Settings::default());
+    (player.hud.captured, player.hud.crosshair) = (true, true);
+    player.draw(vec![]);
+    let marks = |player: &mut Player| -> Vec<Rect> {
+        let shapes = player.draw(vec![]);
+        let rects = shapes.iter().map(Shape::visual_bounding_rect);
+        rects
+            .filter(|rect| rect.width() <= 5. && rect.height() <= 5.)
+            .collect()
+    };
+    let without = marks(&mut player).len();
+    let middle = Rect::from_min_size(Pos2::ZERO, player.size).center();
+    for (landing, center) in [([0., 0.], middle), ([0.5, -0.25], middle + vec2(90., -45.))] {
+        player.hud.landing = Some(landing);
+        let found = marks(&mut player);
+        assert!(found.len() > without);
+        let around = found.iter().filter(|rect| {
+            let far = (rect.center() - center).abs();
+            far.x.max(far.y) < 10.
+        });
+        let around: Vec<_> = around.collect();
+        assert_eq!(around.len(), found.len() - without);
+        // The crosshair has arms of 5.5 points with its edge.
+        assert!(around.iter().all(|rect| {
+            let far = (rect.center() - center).abs();
+            far.x.min(far.y) > 5.5
+        }));
+    }
+    player.hud.screen = Screen::Menu;
+    player.draw(vec![]);
+    let menu = player.draw(vec![]).len();
+    player.hud.landing = None;
+    assert_eq!(player.draw(vec![]).len(), menu);
+}
+
+#[test]
+fn the_controls_name_every_key_and_mouse_button() {
+    let mut player = Player::new(Settings::default());
+    player.hud.screen = Screen::Controls;
+    let texts = player.texts();
+    for control in [
+        "W A S D: Move",
+        "Mouse: Look",
+        "Space: Jump",
+        "Left Ctrl or W W: Run",
+        "Left Shift: Sneak",
+        "C: Crawl",
+        "Q: Roll",
+        "V: Toggle flight",
+        "Space: Fly up or rise",
+        "Left Shift: Down or dive",
+        "F: Shoot hook",
+        "Tap F on rope: New hook",
+        "W A S D on rope: Swing",
+        "R on rope: Reel in",
+        "Space in swing: Kick off",
+        "Hold F on rope: Let go",
+        "Left Shift: Let out rope",
+        "Left click: Break block",
+        "Right click: Place block",
+        "E: Inventory",
+        "1 to 9: Hotbar slot",
+        "Wheel: Scroll slots",
+        "F1: Hide interface",
+        "F5: Camera",
+        "Left Ctrl + Wheel: Zoom",
+        "Escape: Menu",
+    ] {
+        assert!(texts.contains(&control.into()), "no {control} in {texts:?}");
+    }
+}
+
+#[test]
+fn movement_keys_on_the_controls_screen_send_the_named_intent() {
+    let mut player = Player::new(Settings::default());
+    player.hud.screen = Screen::Controls;
+    let rows = player.texts();
+    let press = |key, row: &str| {
+        assert!(rows.iter().any(|text| text == row), "missing {row}");
+        let mut game = crate::Game::new();
+        game.press_key(key, false);
+        game.update_input(true);
+        game.last_intent.unwrap()
+    };
+    let movement = "W A S D: Move";
+    assert_eq!(press(KeyCode::KeyW, movement).forward, 1.);
+    assert_eq!(press(KeyCode::KeyS, movement).forward, -1.);
+    assert_eq!(press(KeyCode::KeyA, movement).right, -1.);
+    assert_eq!(press(KeyCode::KeyD, movement).right, 1.);
+    assert!(press(KeyCode::ControlLeft, "Left Ctrl or W W: Run").running);
+    assert!(press(KeyCode::ShiftLeft, "Left Shift: Sneak").sneaking);
+    assert!(press(KeyCode::KeyC, "C: Crawl").crawling);
+    assert!(press(KeyCode::KeyQ, "Q: Roll").rolling);
+    assert_eq!(press(KeyCode::KeyQ, "Q: Roll").roll_request, 1);
+    assert_eq!(press(KeyCode::KeyV, "V: Toggle flight").flight_request, 1);
+    assert_eq!(press(KeyCode::Space, "Space: Jump").jump_request, 1);
+    assert!(press(KeyCode::Space, "Space in swing: Kick off").jump);
+    assert!(press(KeyCode::KeyR, "R on rope: Reel in").reeling);
+    assert!(press(KeyCode::ShiftLeft, "Left Shift: Let out rope").sneaking);
+    assert_eq!(
+        press(KeyCode::KeyF, "Tap F on rope: New hook").hook_request,
+        1
+    );
+    assert!(press(KeyCode::KeyF, "Hold F on rope: Let go").hook);
+}
+
+#[test]
+fn the_controls_fit_the_smallest_window() {
+    let mut player = Player::new(Settings::default());
+    player.size = vec2(480.0, 360.0);
+    player.hud.screen = Screen::Controls;
+    player.hud.settings.show_fps = false;
+    player.draw(vec![]);
+    let window = Rect::from_min_size(Pos2::ZERO, player.size);
+    let mut texts: Vec<(String, Rect)> = Vec::new();
+    for shape in player.draw(vec![]) {
+        let rect = shape.visual_bounding_rect();
+        assert!(
+            !rect.is_positive() || window.contains_rect(rect),
+            "{shape:?}"
+        );
+        if let Shape::Text(text) = shape {
+            texts.push((text.galley.text().to_owned(), rect));
+        }
+    }
+    for (i, (text, rect)) in texts.iter().enumerate() {
+        for (other, place) in &texts[i + 1..] {
+            // Each text lies on its own shadow.
+            assert!(
+                text == other || !rect.intersects(*place),
+                "{text} on {other}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -278,6 +437,16 @@ fn frames_can_be_limited_or_set_free() {
     player.click(vsync, PointerButton::Primary);
     assert!(!player.hud.settings.vsync);
     player.find("FPS limit: unlimited");
+}
+
+#[test]
+fn camera_effects_can_be_turned_off() {
+    let mut player = Player::new(Settings::default());
+    player.hud.screen = Screen::Settings;
+    let effects = player.find("Camera effects: on");
+    player.click(effects, PointerButton::Primary);
+    assert!(!player.hud.settings.camera_effects);
+    player.find("Camera effects: off");
 }
 
 #[test]
@@ -366,6 +535,7 @@ fn every_screen_is_drawn_in_whole_square_pixels() {
         Screen::Inventory,
         Screen::Menu,
         Screen::Settings,
+        Screen::Controls,
     ] {
         player.hud.screen = screen;
         player.draw(vec![]);

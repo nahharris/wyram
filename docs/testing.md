@@ -2,7 +2,9 @@
 
 Run `mise run setup` once, then `mise run test`. The Windows CI workflow runs the same test task.
 
-The engine tests install two compiled packages from `test/fixtures/plugins` into a fresh data directory for each run. `test_terrain` supplies three deliberately non-game block names and the layered terrain palette; `test_addon` depends on it and adds a block. These packages are test fixtures and are never included in the game release.
+The engine tests install two compiled packages from `test/fixtures/plugins` into a fresh data directory for each run. `test_terrain` supplies three deliberately non-game block names and the layered terrain palette; `test_addon` depends on it and adds a block. These packages are test fixtures and are never included in the game release. A third one, `test_creature`, is a small game whose creatures have abilities of their own. `plugin_ability_test.exs` installs it from `dist/` in a temporary folder, and `scripts/test-plugin-ability.ps1` plays it in the running engine. A fourth one, `test_playground`, has a block that refuses grappling hooks, for the [playground](playground.md).
+
+Tests can't open your own worlds or plugins. In the test environment the engine starts only when `WYRAM_DATA_DIR` names a folder inside the project, such as `.tools/data`. `mise run test` sets one. For a single file, set it yourself and put `test_terrain` and `test_addon` from `dist/` into its `plugins` folder. Leave `test_creature` out: it is a second game, and the engine wouldn't know which one to play.
 
 The suite checks package loading, palette-driven native terrain, invalid block rejection, chunk edits and persistence, separate region owners and recovery after a region restart, missing-dependency and duplicate-ID rejection, and preservation of saved block IDs when an addon is installed later. The upgrade check starts the engine twice in separate processes so it exercises actual startup and save loading. A separate smoke run starts with only the Wyram game plugin and verifies its terrain contract.
 
@@ -15,6 +17,69 @@ Development shutdown tests run the real launcher in a child process with a nativ
 Liquid surfaces merge like solid ones where their heights allow it, and are compared with single-block faces in random mixtures. Native mesh tests expand greedy rectangles into oriented unit faces and compare coverage, triangle winding and block faces against the retained simple mesher. Fixtures include mixed materials, cavities, checkerboards, randomized voxels, procedural terrain, seams at negative coordinates and edits. Existing worker-bound, stale-result, unload/reload and collision tests remain active. Windows CI also runs native tests under the optimized `perf` profile. Launcher tests exercise actual builds and plugin staging/restoration for both profiles, replacing only the indefinite final game run; desktop/GPU captures are a separate manual verification surface.
 
 Outbound IPC tests gate a writer to prove queue admission completes while I/O is blocked, enforce the edit capacity plus reserved latest pose, decode framed packets to check edit order and pose coalescing, and reject submissions after a single failure notification. Windows-only tests exercise real delayed and closed anonymous pipes. The matched slow-receiver benchmark is opt-in via `mise run bench:outbound`; CI runs correctness tests without timing thresholds. See [the design](outbound-ipc.md) for disconnect and shutdown delivery limits.
+
+## Animation coverage
+
+Client tests animate the two shipped dwarves and check the vertices that would be drawn: feet on the ground don't slide in any direction, and neither do the knees and hands of a crawl, boots never pass through each other, legs point along the way while the head looks ahead, knees and elbows bend, low postures fit under their ceilings, changing between any two moves never jumps, and bodies without some roles still work. They read `native/crates/wyram_client/src/fixtures/dwarves.json`. The Wyram smoke test fails if that file differs from the models of the plugin. After changing a model or a pose, run it and copy `.tools/character-models.json` over the fixture.
+
+Poses from plugins have their own tests, in `posed_tests.rs`: joints turn the way the plugin guide says, loops follow the way and run backward, feet and paws that hold on don't slip, no change ever jumps, bodies without some joints look sane, and a wrong pose is left out with a reason. They draw the gecko of the packaged test plugin from `fixtures/gecko.json`. The engine tests fail if that file differs from the plugin. After changing it, draw its poses as shown below and copy `.tools/poses/test_creature/characters.json` over the fixture.
+
+To look at the animations, draw them without a window:
+
+```powershell
+$env:WYRAM_POSE_OUTPUT = "$PWD\.tools\poses\after"
+mise exec -- cargo test --manifest-path native/Cargo.toml -p wyram_client -- --ignored draw_every_animation
+```
+
+This writes one PNG for each model and animation, with frames from left to right. The rows show the side, a corner, the front, the back, a view from above, and the legs alone from above. The marks on the ground stay in place, so a sliding foot shows. Pictures with `-change-` in their name show one move turning into another. `WYRAM_POSE_ONLY` draws only the names that contain one of its parts, for example `player-walk,change-`. The layout is always the same, so pictures drawn before and after a change can be compared one by one. Add new animations to `animations` and `changes` in `native/crates/wyram_client/src/pose_sheets.rs`.
+
+Another test draws what the player sees at 0, 5, 10, 15 and 25 blocks/s in first and third person, and just after three landings. It needs a graphics adapter, but opens no window:
+
+```powershell
+$env:WYRAM_VIEW_OUTPUT = "$PWD\.tools\views"
+mise exec -- cargo test --manifest-path native/Cargo.toml -p wyram_client -- --ignored draw_the_view_at_every_speed
+```
+
+All pictures are taken from the same spot, so they can be compared one by one. `speeds.png` shows all speeds together.
+
+`draw_a_grappling_hook` draws into the same folder: the hint where a hook would hold, a hook in flight, a slack and a tight rope, a look away from them, and the hint while F is down, each in first and third person. These pictures also show the crosshair and the hotbar.
+
+To look at the poses of a plugin, name it as for `pack-plugin.ps1`:
+
+```powershell
+mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/draw-poses.ps1 -Name test_creature
+```
+
+This packs the plugin and draws every model with every pose into `.tools/poses/<name>`, next to the standard animations. A pose that plays once starts from standing, and a loop goes around once. A pose whose whole body follows the look is also drawn looking up and down. `-straight` pictures show the same body without elbows, knees and ankles. Creatures of any size are drawn equally large. `WYRAM_POSE_MODELS` names the exported file if you draw by hand.
+
+For Wyram it also draws the moves in `scripts/export-moves.exs` at real blocks, from what the engine reports while the player walks to a side, turns, jumps, lands, slides, rolls, crawls, hangs, goes over an edge, and bounces off a floor and a wall. These pictures have `-move-` in their name and show the side, the back and a view from above. Moves whose name begins with `water-` go into, through and out of water. Moves that begin with `swing` or `reel` are on a rope. `draw_the_moves_in_water_and_on_a_rope` draws both kinds with the real renderer as well, from the side and through the eyes, into `.tools/views`. Tests in `posed_tests.rs` check that the hands stay at the edge and that nothing goes through the block.
+
+For third person, set `WYRAM_VIEW_OUTPUT` to a scratch directory and run the ignored client test `draw_the_shoulder_at_a_pillar`. In `pillar.png` the rows are 34, 57, 69 and 77 degrees. The left column looks up and the right looks down. Check the pillar and the crosshair together. `draw_the_controls` saves the Controls screen in the same directory.
+
+## Playground coverage
+
+`scripts/test-playground-moves.exs` runs once from the packaged playground in `mise run test`. Each `finish/2` clause takes a course name and drives the packaged player with sequenced input packets. The character owner gets a manual tick after each packet. The chunks come from the course, and the handles, surfaces and liquids come from the installed packages. The checks read the same snapshots as the client.
+
+| Course | What the player completes |
+| --- | --- |
+| `jump_gaps` | Run and jump across seven blocks with a late press |
+| `walls` | Scramble over the four-block wall |
+| `low_tunnels` | Crawl around both corners and stand outside |
+| `track` | Run past the 120-block line |
+| `platforms` | Roll on landing from 24 blocks |
+| `ice` | Slide over 30 blocks and run out the lane |
+| `edges` | Hang from the single post and pull up |
+| `pool` | Dive through the middle hole and swim under the cover to the far shore |
+| `lava_pool` | Swim across the deep part and get out |
+| `dive` | Dive from 20 blocks to more than seven blocks deep |
+| `bounce` | Cross the three trampolines and reach the high finish |
+| `hook` | Miss on the smooth block and attach above it |
+| `swing` | Swing across five beams and land on the far platform |
+| `reel` | Reel up the cliff, hang and pull up onto the top |
+
+`combinations/0` keeps the same character and press counts throughout each of two longer routes. One joins a running jump, swing, release, bounce and dive. The other continues from the cliff to a swing and changes anchors with one tap. These are repeatable examples. They check neither the timing of a physical keyboard nor how the moves feel.
+
+Movement tests can walk the same courses as a player. `Wyram.Playground.course/1` returns a course and `Wyram.Playground.Course.terrain/2` turns it into chunks for the native collision; see [the playground](playground.md#add-a-course). Engine tests check that each start is a free place to stand, that each course has the shape it promises, and that a reset restores the original. `scripts/test-playground.ps1` runs the real launcher three times and checks that edits stay, that a reset removes them, and that normal game data is unchanged.
 
 ## Liquid coverage
 
@@ -30,4 +95,10 @@ Distant terrain tests compare tile columns with independent block sampling, chec
 
 World generation regression tests also cover optional feature foundation fill, preserved overhangs and buried cavities, supported chunk seams, and both buildable 12x12 patches and visible 3x3 local relief in a fixed regional sample. These shape checks establish a balance for the current seed, not a universal guarantee for all seeds or a performance benchmark.
 
-Flight tests cover genuine double taps versus held/repeated/slow presses, input coalescing after Space release, capability validation, normalized movement, posture/action arbitration, floor contact, hover clearance, walls, ceilings and unavailable terrain. Actor tests verify request consumption and teleport epoch isolation. The packaged Wyram smoke test exercises ascent and automatic landing against real packed voxel collision and confirms that a consumed gesture cannot restart flight.
+Jump tests cover the height of hops and full jumps with different gravities, late and early presses step by step, and the playground's gaps and walls. Client and actor tests check that a press shorter than a packet or a step still arrives.
+
+Surface tests run the real step on slippery floors and walls: starting, stopping, turning, floor slides, wall slides, sides that differ, and which block decides at a border. `scripts/test-surfaces.exs`, part of the Wyram smoke test, checks that Ice, the Trampoline and the Puffcap can be placed, that no biome uses them, and that a world saved before they existed keeps the number of every block.
+
+Bounce tests run the real step against bouncy floors, walls and ceilings: how high bounces go and that they end, boosts step by step around the contact, sneaking, and what jumps, hangs, rolls, slides, flying and water do with them. Client tests check that the view dips.
+
+Flight tests cover switching on and off, held and repeated keys, input coalescing after a release, capability validation, normalized movement, posture/action arbitration, floor contact, hover clearance, walls, ceilings and unavailable terrain. Actor tests verify request consumption and teleport epoch isolation. The packaged Wyram smoke test exercises ascent and automatic landing against real packed voxel collision and confirms that a used request cannot restart flight and that a new one ends it.

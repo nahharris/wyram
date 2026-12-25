@@ -122,13 +122,73 @@ chunks along one axis keeps every chunk of the old ball. `Near.keepCurrent`
 covers the current ball. The engine tests cover which previously sent chunks
 receive edits, which requests are skipped and when chunks are dropped.
 
-Extend the translation roots and compile the generated dependencies in
-import order in [the runner](verify.sh). Register the new theorem in the
-audit. Keep OTP and Elixir aligned with the game when updating the pinned
+Extend the translation roots. [The runner](verify.sh) compiles the generated
+modules and every file in [lean](lean/) in the order of their imports. Register
+the new theorem in the audit. Keep OTP and Elixir aligned with the game when updating the pinned
 downloads. Inspect regenerated definitions on upgrades. The proof depends
 on the compiler's debug information, Lynx's translation and its model of
 Erlang operations. Routing, native calls and real I/O need their own checks.
 If translation fails, report the unsupported operation and the open claim.
+
+#### Floats
+
+Wyram moves creatures with floats, and Lean's model of Erlang computes them
+exactly, bit by bit. [Sums](lean/Sums.lean) proves that each operation rounds
+the exact result to the nearest float. [Numbers](lean/Numbers.lean) turns this
+into facts about exact fractions: `Num term x` says that a term stands for
+the number `x`, and `Near x v` that `v` is `x` after one rounding. So the
+theorems about movement are about the floats of the game, not about ideal
+numbers. Rounding shows up as a visible tolerance, `slack`, of 1/2^26 blocks
+or blocks per second. Preconditions such as `Sane` say how large the numbers
+may be. Lean's kernel can't open a function whose body holds a float unless
+the proof is in a file that begins with `module`.
+
+#### Movement
+
+The proofs about single functions name the function in their statement.
+[Limits](lean/Limits.lean) covers `Motion.limit/2`, `integrate/3` and
+`redirect/7`. [Reach](lean/Reach.lean), [Rise](lean/Rise.lean) and
+[Climb](lean/Climb.lean) cover the ground that the reach counts from, the edge
+that hands may take, and the speeds upward of a leap, a scramble and a climb.
+[Trace](lean/Trace.lean) puts them together. Each kind of its steps has just
+the bounds that those theorems give, and induction over any sequence of steps
+gives the promise about the reach, as long as a jump is no higher than the
+reach. The player jumps 1.6 blocks and reaches 4. That a step of the engine is one of these
+steps is argued and tested, not proved. The
+[promises test](../apps/wyram_engine/test/character_promises_test.exs) lets
+creatures play at random with all abilities to check it.
+
+[Runner](lean/Runner.lean) holds for abilities that do anything at all, since
+the dispatcher that calls them is arbitrary. During an action only its owner
+is asked to move the creature. Guards still look at where a step ends, and may
+ask for another end. That is what they are for. The translator cuts off sine,
+cosine, `exp`, logging and the text of errors. A call to one of these has no
+result in Lean, so a theorem of the form "if it returns, then" says nothing
+about what comes after it.
+
+[The rope proof](lean/Rope.lean) starts at the small decisions of `Wyram.Ability.Rope`
+and `Wyram.Ability.Hook`. `Rope.pay` covers every float with its rounding.
+`Rope.energy` and `Rope.pump` use whole numbers, where only the root and
+the quotient of `pump/3` round. [Swing](lean/Swing.lean) states the geometry of a
+swing in exact numbers, with every square root given by its square. It is a
+model, not the code. Two things tie it to the game. The names follow the
+functions, and [the swing test](../apps/wyram_engine/test/character_swing_test.exs)
+measures length and energy after each step of real swings against a stated
+tolerance. `Swing.swinging` and `Swing.pumping` say what an error of that size
+in each step can add up to.
+
+[Reel](lean/Reel.lean) covers `take/3`, `wind/4` and `spun/4`, which decide how a rope
+is reeled in, on the floats of the game. A reel slows down by at most twice its
+acceleration, unless the creature comes closer to the hook by itself. The rope
+then stops sooner, as it must not get shorter than `least`. A reel does work, so a swing gains
+energy. `Swing.work` and `Swing.reeling` bound it: apart from the lift, all the
+reeling together never brings a creature above the energy of `spin` on its
+longest rope, unless it had more before.
+
+[Hold](lean/Hold.lean) is about `Hook.arrive/1`, the last word on where a step on the
+rope ends, whatever moved the creature. It covers the floats of the game. A
+rope that isn't tight leaves the end of the step alone. [Anchor](lean/Anchor.lean) says
+when a hook holds on: only while its block is there and still the same.
 
 ### Real Rust behavior in Kani
 
@@ -142,6 +202,24 @@ The packed harness uses the same independent inverse as Lean. Kani checks
 the Rust function directly, while correspondence of the two specifications
 is a review obligation. Keep the verification lockfile aligned with the
 native dependencies used by the harness.
+
+The client is a program without a library. [A second target](kani/src/main.rs)
+of the crate includes its small modules by path, so the proofs run on the files
+of the game. Only the terrain of the client has a stand-in there. A module that is
+included this way may name other modules only if the crate has them too.
+
+Additions of 64-bit floats are hard for a solver when a position can be of
+any size, and divisions are harder. Two things keep them within a few
+seconds. Prove one step along one axis, and take the case where rounding is
+worst: the outer half of the world, where neighboring floats lie the
+furthest apart. [Sweep](lean/Sweep.lean) then covers every place and any
+number of blocks. It assumes only what the standard for floats promises,
+and one fact about `EPSILON` that Kani checks everywhere. Split a harness by
+cases before you shorten its ranges. A harness that ends for lack of time or
+memory has proved nothing.
+
+What Kani can't hold, such as the queue of outgoing packets, has a test that
+runs every case up to a stated size. The coverage table calls it a test.
 
 The runner uses `cargo kani list` to find every harness. It checks the
 count against proof attributes in tracked Rust files under `verification/kani`
@@ -337,6 +415,49 @@ does not finish the loop over all 256 places, so it checks one arbitrary step of
 The test `heights_come_and_go_with_their_tiles` sends the orders of the model through the
 real worker and graphics card. It is run by hand, like the other tests that need a card.
 
+In [Presses](tla/Presses.tla), a client counts the presses of keys and numbers
+its packets. Packets arrive in any order, more than once or never, while steps,
+teleports and new clients come at any time. An observer counts the presses in
+the packets that arrived. Every step sees a packet of the current epoch, and
+never an older one than before. Flying and the hook count each press once. A
+jump press gives exactly one rising edge. While presses wait, the next one
+appears within two steps with controls. A menu or a timeout releases the
+controls without spending a press. A hold can resume even with a zero count
+after a teleport. It gives no rising edge. Teleport and reconnect discard
+pending jump presses. A new client may connect before the next step. The
+terrain around the player may be missing in any step, and presses then wait
+for one with terrain. The model takes for granted that the packets of a lost
+client don't arrive after the new one has connected, since the owner ignores
+the old port. Presses between a teleport and the moment the client sees it are
+not counted. `Input.edge/4` is proved to do what `Press` in the model does, in
+[Press](lean/Press.lean). It decides for jump and roll alike.
+
+A module can have several configurations, such as `Presses-twice.cfg`. The
+part before the dash names the module.
+
+[Edit](tla/Edit.tla) is about blocks that players place. A step reads the
+terrain and then moves the bodies, and the owner of the characters decides
+edits only between two steps. So no block ends up in a body. With
+`OwnerDecides = FALSE` the port of the client decides, as it did before, and
+TLC finds a body that moves in between.
+
+[Press](tla/Press.tla) follows one jump key through the hook and the jump, which
+both read it in each step, the hook first and both with the same `late`. A plugin
+that lists them otherwise doesn't build. The player, the terrain and the other abilities may do
+anything. One press must never both jump and let go of the rope, also when
+it waits for the ground. A reel can lift the creature off the ground at any time. The times are 5 steps of 20 ms, as in the game, and
+the model ends after three presses. It checks safety only.
+
+[Shots](tla/Shots.tla) follows the hook's key from the keyboard over the packets to
+the hook. A newer packet replaces one that waits, so a step can see several
+presses, or a quick press that is already over. A menu can take the key, and packets
+can stay away. An observer notes what became of the last press, how many hooks
+it threw, and whether its player had let go of the key by then. The model assumes
+that a step sees each menu: nobody opens one, closes it and presses a key within
+20 ms. It ends after four presses. Its hold takes 3 steps and that of the game 13,
+which has the same cases. [The Lean proof](lean/Shots.lean) covers the same decisions
+in the code, for any number of presses in one step.
+
 ### Executable evidence
 
 Test the highest stable behavior available. In Elixir, use StreamData or
@@ -349,11 +470,11 @@ A sample can disprove a claim. Passing samples give conformance evidence.
 
 ## Handoff for the feature branches
 
-- **Movement.** Specify the allowed proposal, authoritative commit and
-  collision assumptions. Start with one property such as rejection of input
-  from an earlier teleport epoch. Replay against the actual character owner.
-  A proof about integers or reals needs separate evidence for rounding,
-  missing terrain and the native sweep before claiming collision safety.
+- **Movement.** The rows for movement in the coverage table say what is proved.
+  The abilities and the native sweep have proofs of their own. What connects
+  them is only tested: that the abilities work together over a whole step, and
+  that the engine hands the sweep the right chunks and a body that is free. The
+  rounding within a swing has no proof either.
 - **Living world.** `Handover` covers the change between near chunks and
   distant terrain. A change to what is loaded or drawn must keep it in step.
   A plain chunk is proven to hold what the full computation gives, see the

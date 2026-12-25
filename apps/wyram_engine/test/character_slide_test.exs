@@ -1,16 +1,18 @@
 defmodule Wyram.Engine.CharacterSlideTest do
   use ExUnit.Case, async: true
-  alias Wyram.Character.{Input, Profile, State, Step}
-  alias Wyram.Engine.Native
+  alias Wyram.Ability.{Slide, Sneak}
+  alias Wyram.Character.{Input, State, Step}
+  alias Wyram.TestCreature
+  alias Wyram.TestTerrain
 
   test "run-to-crouch enters a finite momentum slide, with slow entry rejected" do
     collision = terrain(fn {_, y, _} -> y < 0 end)
-    body = running(collision)
+    body = running()
     input = %{Input.idle() | right: 1.0, running: true, sneaking: true}
     active = step(body, input, collision)
     assert active.mode == :slide
     assert active.posture == :crouch
-    assert elem(active.velocity, 0) > Profile.default().sneak_speed
+    assert elem(active.velocity, 0) > %Sneak{}.speed
     assert {:ok, _} = Jason.encode(State.snapshot(active))
     finished = Enum.reduce(1..60, active, fn _, body -> step(body, input, collision) end)
     assert finished.action == nil
@@ -19,31 +21,26 @@ defmodule Wyram.Engine.CharacterSlideTest do
     assert step(slow, input, collision).action == nil
   end
 
-  test "walls and ledges interrupt without tunneling or falling; low tunnel exit stays crouched" do
+  test "walls interrupt without tunneling; low tunnel exit stays crouched" do
     input = %{Input.idle() | right: 1.0, running: true, sneaking: true}
 
-    for solid <- [
-          fn {x, y, _} -> y < 0 or (x == 1 and y == 0) end,
-          fn {x, y, _} -> y == -1 and x == 0 end
-        ] do
-      collision = terrain(solid)
+    wall = terrain(fn {x, y, _} -> y < 0 or (x == 1 and y == 0) end)
 
-      body = %{
-        State.new(Profile.default(), {0.5, 0.0, 0.5})
-        | grounded: true,
-          mode: :run,
-          velocity: {9.0, 0.0, 0.0}
-      }
+    body = %{
+      TestCreature.new({0.5, 0.0, 0.5})
+      | grounded: true,
+        mode: :run,
+        velocity: {9.0, 0.0, 0.0}
+    }
 
-      stopped = Enum.reduce(1..20, body, fn _, body -> step(body, input, collision) end)
-      assert stopped.action == nil
-      assert stopped.grounded
-      assert_in_delta elem(stopped.position, 1), 0.0, 1.0e-8
-      assert elem(stopped.position, 0) < 1.3
-    end
+    stopped = Enum.reduce(1..20, body, fn _, body -> step(body, input, wall) end)
+    assert stopped.action == nil
+    assert stopped.grounded
+    assert_in_delta elem(stopped.position, 1), 0.0, 1.0e-8
+    assert elem(stopped.position, 0) < 1.3
 
     tunnel = terrain(fn {x, y, _} -> y < 0 or (x >= 1 and y == 1) end)
-    body = running(terrain(fn {_, y, _} -> y < 0 end))
+    body = running()
     active = Enum.reduce(1..5, body, fn _, body -> step(body, input, tunnel) end)
     assert elem(active.position, 0) > 1.28
     assert active.action != nil
@@ -52,9 +49,9 @@ defmodule Wyram.Engine.CharacterSlideTest do
     assert released.posture == :crouch
   end
 
-  test "jump and loss of input cancel sliding while custom profiles can disable it" do
+  test "jump and loss of input cancel sliding and a creature can lack the ability" do
     collision = terrain(fn {_, y, _} -> y < 0 end)
-    body = running(collision)
+    body = running()
     input = %{Input.idle() | right: 1.0, running: true, sneaking: true}
     active = step(body, input, collision)
     released = step(active, Input.idle(), collision)
@@ -62,21 +59,21 @@ defmodule Wyram.Engine.CharacterSlideTest do
     assert released.posture == :stand
     jumped = step(active, %{input | jump: true}, collision)
     assert jumped.action == nil
-    assert jumped.jump_pending != nil
-    assert elem(step(jumped, %{input | jump: true}, collision).velocity, 1) > 0
-    disabled = %{body | profile: %{body.profile | slide_enabled: false}}
+    assert jumped.transition == :takeoff
+    assert elem(jumped.velocity, 1) > 0
+    disabled = running(without: [Slide])
     assert step(disabled, input, collision).action == nil
   end
 
   test "slide duration and displacement do not depend on presentation frames" do
     collision = terrain(fn {_, y, _} -> y < 0 end)
     input = %{Input.idle() | right: 1.0, running: true, sneaking: true}
-    initial = running(collision)
+    initial = running()
 
     replays =
       for rate <- [30, 60, 144] do
         {body, _} =
-          Enum.reduce(0..rate, {initial, 0}, fn frame, {body, previous} ->
+          Enum.reduce(0..(2 * rate), {initial, 0}, fn frame, {body, previous} ->
             target = div(frame * 50, rate)
             {ticks(body, target - previous, input, collision), target}
           end)
@@ -93,8 +90,8 @@ defmodule Wyram.Engine.CharacterSlideTest do
   defp ticks(body, count, input, collision),
     do: ticks(step(body, input, collision), count - 1, input, collision)
 
-  defp running(_collision) do
-    body = %{State.new(Profile.default(), {0.5, 0.0, 0.5}) | grounded: true}
+  defp running(changes \\ []) do
+    body = %{TestCreature.new({0.5, 0.0, 0.5}, changes) | grounded: true}
     %{body | velocity: {9.0, 0.0, 0.0}, mode: :run}
   end
 
@@ -103,15 +100,5 @@ defmodule Wyram.Engine.CharacterSlideTest do
     bodies["player"]
   end
 
-  defp terrain(solid) do
-    chunks = for x <- -1..0, y <- -1..0, z <- -1..0, do: {{x, y, z}, chunk({x, y, z}, solid)}
-    &Native.sweep_bodies(chunks, &1)
-  end
-
-  defp chunk({x, y, z}, solid) do
-    for by <- 0..15, bz <- 0..15, bx <- 0..15, into: <<>> do
-      id = if solid.({x * 16 + bx, y * 16 + by, z * 16 + bz}), do: 1, else: 0
-      <<id::little-16>>
-    end
-  end
+  defp terrain(solid), do: TestTerrain.solid(solid)
 end

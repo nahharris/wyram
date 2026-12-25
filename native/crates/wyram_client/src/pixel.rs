@@ -309,6 +309,29 @@ pub fn crosshair(painter: &Painter, center: Pos2) {
     }
 }
 
+/// Four small corners around the place where a grappling hook would hold. They stay out of the
+/// crosshair, which is in the middle of them in first person.
+pub fn corners(painter: &Painter, center: Pos2) {
+    // Whole pixels of the interface, like everything else here.
+    let center = Pos2::new(center.x.round(), center.y.round());
+    let marks = [
+        (2.0, Color32::from_black_alpha(90)),
+        (0.0, Color32::from_white_alpha(200)),
+    ];
+    for (grow, color) in marks {
+        for (x, y) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+            for (size, inward) in [
+                (vec2(3.0, 1.0), vec2(1.0, 0.0)),
+                (vec2(1.0, 3.0), vec2(0.0, 1.0)),
+            ] {
+                let place = center + vec2(x * (8.0 - inward.x), y * (8.0 - inward.y));
+                let rect = Rect::from_center_size(place, size + Vec2::splat(grow));
+                fill(painter, rect, color);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

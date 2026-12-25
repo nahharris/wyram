@@ -10,8 +10,16 @@ publish = false
 name = "wyram_core"
 path = "../../native/crates/wyram_core/src/lib.rs"
 
+# The client, and the core seen from outside.
+[[bin]]
+name = "client"
+path = "src/main.rs"
+
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
+# The client is a program without a library, so `src/main.rs` includes its modules as they are.
+glam = "0.30"
+serde_json = "1.0"
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }

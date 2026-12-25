@@ -1,0 +1,488 @@
+//! Pictures of what a player sees at different speeds and after impacts, drawn as in the game but
+//! without a window. All of them are taken from the same spot. See `docs/testing.md`.
+use crate::effects::Feel;
+use crate::replica::Snapshot;
+use crate::world::Vertex;
+use crate::{Game, Graphics, Target, camera, decode_packet, hud, overlay, pose_sheets};
+use glam::Vec3;
+use serde_json::{Value, json};
+
+const SIZE: [usize; 2] = [960, 540];
+/// Seconds between two snapshots, and so between two frames here.
+const TICK: f32 = 0.02;
+const GROUND: i32 = 8;
+
+#[test]
+#[ignore = "needs a graphics adapter and WYRAM_VIEW_OUTPUT"]
+fn draw_the_shoulder_at_a_pillar() {
+    let mut player = Player::new(|x, y, z| {
+        if x == 0 && z == -1 {
+            if y % 3 == 0 { WOOD } else { STONE }
+        } else if y < 2 {
+            GRASS
+        } else {
+            0
+        }
+    });
+    player.game.camera.mode = camera::Mode::Third;
+    player.game.hud.settings.camera_effects = false;
+    let mut rows = vec![];
+    for angle in [34_f32, 57., 69., 77.] {
+        let pictures = [angle, -angle].map(|pitch| {
+            let pitch = pitch.to_radians();
+            player.look = [0., pitch];
+            player.see(
+                &json!({"pitch":pitch, "grounded":false, "mode":"swing",
+                "pose":{"id":"wyram:swing","part":0.5,"elapsed":0.5},
+                "shown":[{"kind":"rope","data":{"state":"attached","range":32.,
+                  "hook":[0.5,16.,0.],"length":7.,"way":[0.,1.,0.]}}]}),
+                0.6,
+            );
+            player.picture()
+        });
+        for row in 0..SIZE[1] {
+            for picture in &pictures {
+                rows.extend(&picture[row * SIZE[0]..][..SIZE[0]]);
+            }
+        }
+    }
+    save("pillar.png", [SIZE[0] * 2, SIZE[1] * 4], &rows);
+}
+
+#[test]
+#[ignore = "needs a graphics adapter and WYRAM_VIEW_OUTPUT"]
+fn draw_the_controls() {
+    let mut player = Player::new(block);
+    player.see(&json!({}), 0.2);
+    player.game.hud.screen = hud::Screen::Controls;
+    let (view, feel, (characters, seen)) = player.game.look(0.);
+    let frame = overlay::Frame::picture(&mut player.game.hud, SIZE.map(|side| side as u32));
+    save(
+        "controls.png",
+        SIZE,
+        &player.draw(&view, &feel, &characters, seen, frame),
+    );
+}
+
+const GRASS: u16 = 1;
+const DIRT: u16 = 2;
+const STONE: u16 = 3;
+const WOOD: u16 = 4;
+const LEAVES: u16 = 5;
+const WATER: u16 = 6;
+
+fn graphics() -> Graphics {
+    let instance = wgpu::Instance::default();
+    let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
+    let gpu = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+    let [width, height] = SIZE.map(|side| side as u32);
+    let config = wgpu::SurfaceConfiguration {
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        format: wgpu::TextureFormat::Rgba8UnormSrgb,
+        color_space: Default::default(),
+        width,
+        height,
+        present_mode: wgpu::PresentMode::Fifo,
+        desired_maximum_frame_latency: 2,
+        alpha_mode: wgpu::CompositeAlphaMode::Auto,
+        view_formats: vec![],
+    };
+    let picture = gpu.0.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: config.format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    Graphics::build(
+        Target::Picture(picture),
+        &adapter,
+        gpu,
+        config,
+        vec![],
+        false,
+    )
+    .unwrap()
+}
+
+fn luck(x: i32, z: i32) -> u32 {
+    let mixed = (x as u32).wrapping_mul(0x9e37_79b1) ^ (z as u32).wrapping_mul(0x85eb_ca6b);
+    (mixed ^ mixed >> 15).wrapping_mul(0x2c1b_3c6d) >> 16
+}
+/// A path of dirt through a wood with some stones, which shows how fast the ground passes.
+fn block(x: i32, y: i32, z: i32) -> u16 {
+    let rise = |x: i32, z: i32| ((x.abs() - 6).max(0) / 5).min(5) + (z.div_euclid(16) & 1);
+    let ground = |x: i32, z: i32| GROUND + if x.abs() < 7 { 0 } else { rise(x, z) };
+    let top = ground(x, z);
+    if y < top {
+        return match () {
+            () if y < top - 3 => STONE,
+            () if x.abs() < 2 && !luck(x, z).is_multiple_of(5) => DIRT,
+            () if luck(x, z).is_multiple_of(23) => STONE,
+            () if y == top - 1 => GRASS,
+            () => DIRT,
+        };
+    }
+    for tx in x - 2..=x + 2 {
+        for tz in z - 2..=z + 2 {
+            if tx.abs() < 4 || !luck(tx, tz).is_multiple_of(41) {
+                continue;
+            }
+            let up = y - ground(tx, tz);
+            let wide = (tx - x).abs().max((tz - z).abs());
+            if wide == 0 && up < 5 {
+                return WOOD;
+            }
+            if (4..7).contains(&up) && wide < 7 - up.max(4) {
+                return LEAVES;
+            }
+        }
+    }
+    0
+}
+
+/// The same place in front of a cliff with an overhang.
+fn cliff(x: i32, y: i32, z: i32) -> u16 {
+    let wall = (-24..-18).contains(&z) && y < 26;
+    let roof = (-24..-12).contains(&z) && (22..26).contains(&y);
+    if x.abs() < 12 && (wall || roof) {
+        return if luck(x + y * 31, z).is_multiple_of(9) {
+            DIRT
+        } else {
+            STONE
+        };
+    }
+    block(x, y, z)
+}
+
+struct Player {
+    game: Game,
+    sequence: u64,
+    /// Where the player looks.
+    look: [f32; 2],
+}
+impl Player {
+    fn new(block: fn(i32, i32, i32) -> u16) -> Self {
+        let models = include_str!("fixtures/dwarves.json");
+        Self::inside(serde_json::from_str(models).unwrap(), block)
+    }
+    /// In a world of these blocks, with these models and poses.
+    fn inside(catalog: Value, block: impl Fn(i32, i32, i32) -> u16) -> Self {
+        let mut game = Game::new();
+        game.graphics = Some(graphics());
+        let water = json!({"opacity":180,"emissive":false,"height":1.,"liquid":WATER});
+        let hello = json!({"type":"hello","descriptors":{"6":water},"noncolliding":[WATER],
+            "placeable":[],"colors":{"1":[96,140,62],"2":[122,88,60],"3":[122,122,120],
+            "4":[92,66,42],"5":[58,104,48],"6":[30,112,152]},
+            "models":catalog["models"],"poses":catalog["poses"],"characters":[]});
+        game.apply_server_packet(decode_packet(&serde_json::to_vec(&hello).unwrap()).unwrap());
+        for x in -4..4 {
+            for y in 0..2 {
+                for z in -7..2 {
+                    let blocks = (0..wyram_core::BLOCK_COUNT as i32).flat_map(|at| {
+                        let [dx, dy, dz] = [at % 16, at / 256, at / 16 % 16];
+                        block(x * 16 + dx, y * 16 + dy, z * 16 + dz).to_le_bytes()
+                    });
+                    game.world.receive_packed([x, y, z], 1, blocks.collect());
+                }
+            }
+        }
+        for x in -4..4 {
+            for y in 0..2 {
+                for z in -7..2 {
+                    let mesh = game.world.mesh_job([x, y, z]).map(|job| job.build());
+                    let graphics = game.graphics.as_mut().unwrap();
+                    graphics.replace_mesh([x, y, z], &mesh.unwrap_or_default());
+                }
+            }
+        }
+        Self {
+            game,
+            sequence: 0,
+            look: [0., -0.08],
+        }
+    }
+    /// Lets the player see this for some seconds.
+    fn see(&mut self, changes: &Value, seconds: f32) {
+        for _ in 0..(seconds / TICK).round() as usize {
+            self.sequence += 1;
+            let feet = [0.5, GROUND as f32, 0.5];
+            let mut state = json!({"id":"player","model":"wyram:player",
+                "x":feet[0],"y":feet[1] + 1.125,"z":feet[2],"feet":feet,"velocity":[0.,0.,0.],
+                "radius":0.375,"height":1.375,"standing_height":1.375,"eye_height":1.125,"yaw":0.,
+                "pitch":0.,"epoch":1,"sequence":self.sequence,"unavailable":false,"grounded":true,
+                "mode":"run","posture":"stand"});
+            for (key, value) in changes.as_object().unwrap() {
+                state[key] = value.clone();
+            }
+            self.game
+                .accept_characters(vec![serde_json::from_value(state).unwrap()]);
+            self.game.position = Vec3::new(feet[0], feet[1] + 1.125, feet[2]);
+            // The first snapshot turns the view.
+            [self.game.yaw, self.game.pitch] = self.look;
+            self.game.look(TICK);
+        }
+    }
+    /// Lets the player see what the engine reported.
+    fn follow(&mut self, state: &Value) {
+        let state: Snapshot = serde_json::from_value(state.clone()).unwrap();
+        self.game.position = Vec3::from_array(state.feet) + Vec3::Y * state.eye_height;
+        (self.game.yaw, self.game.pitch) = (state.yaw, state.pitch);
+        self.game.accept_characters(vec![state]);
+        self.game.look(TICK);
+    }
+    fn picture(&mut self) -> Vec<[u8; 3]> {
+        let (view, feel, (characters, seen)) = self.game.look(0.);
+        self.game.hud.screen = hud::Screen::Play;
+        self.game.hud.captured = true;
+        self.game.hud.crosshair = self.game.camera.mode != camera::Mode::Front;
+        let interface = overlay::Frame::picture(&mut self.game.hud, SIZE.map(|side| side as u32));
+        self.draw(&view, &feel, &characters, seen, interface)
+    }
+    fn draw(
+        &mut self,
+        view: &camera::View,
+        feel: &Feel,
+        characters: &[Vertex],
+        seen: usize,
+        interface: overlay::Frame,
+    ) -> Vec<[u8; 3]> {
+        let mood = self.game.sky.mood(view.position.y);
+        let fov = self.game.hud.settings.field_of_view;
+        let graphics = self.game.graphics.as_mut().unwrap();
+        graphics.render(view, fov, feel, mood, (characters, seen), interface);
+        let Target::Picture(picture) = &graphics.target else {
+            unreachable!()
+        };
+        let row = (SIZE[0] * 4).next_multiple_of(256);
+        let buffer = graphics.device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: (row * SIZE[1]) as u64,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = graphics.device.create_command_encoder(&Default::default());
+        encoder.copy_texture_to_buffer(
+            picture.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(row as u32),
+                    rows_per_image: None,
+                },
+            },
+            picture.size(),
+        );
+        graphics.queue.submit([encoder.finish()]);
+        buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        let device = &graphics.device;
+        device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+        let bytes = buffer.slice(..).get_mapped_range().unwrap();
+        let rows = bytes.chunks(row).map(|row| &row[..SIZE[0] * 4]);
+        rows.flat_map(|row| row.chunks(4).map(|c| [c[0], c[1], c[2]]))
+            .collect()
+    }
+}
+
+fn save(name: &str, size: [usize; 2], pixels: &[[u8; 3]]) {
+    let folder = std::env::var("WYRAM_VIEW_OUTPUT").expect("set WYRAM_VIEW_OUTPUT");
+    let folder = std::path::PathBuf::from(folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join(name), pose_sheets::png(size, pixels)).unwrap();
+}
+
+/// Draws into the folder `WYRAM_VIEW_OUTPUT`: one picture for each speed and view, and a sheet of
+/// all of them with first person on the left.
+#[test]
+#[ignore = "draws pictures for people to look at"]
+fn draw_the_view_at_every_speed() {
+    let mut player = Player::new(block);
+    let mut rows = Vec::new();
+    for speed in [0, 5, 10, 15, 25] {
+        let mode = ["idle", "walk", "run"][usize::from(speed > 0) + usize::from(speed > 5)];
+        let state = json!({"velocity":[0., 0., -speed], "mode":mode});
+        let views = [
+            ("first", camera::Mode::First),
+            ("third", camera::Mode::Third),
+        ];
+        let pictures = views.map(|(name, mode)| {
+            player.game.camera.mode = mode;
+            player.see(&state, 2.);
+            let picture = player.picture();
+            save(&format!("speed-{speed:02}-{name}.png"), SIZE, &picture);
+            picture
+        });
+        for row in 0..SIZE[1] {
+            for picture in &pictures {
+                rows.extend(&picture[row * SIZE[0]..][..SIZE[0]]);
+            }
+        }
+    }
+    save("speeds.png", [SIZE[0] * 2, SIZE[1] * 5], &rows);
+
+    player.game.camera.mode = camera::Mode::First;
+    for (name, impact) in [("jump", 10.7), ("heavy", 20.8), ("hardest", 40.)] {
+        player.see(&json!({"velocity":[0., 0., 0.]}), 1.);
+        let falling = json!({"velocity":[0., -impact, 0.],"grounded":false});
+        player.see(&falling, TICK);
+        player.see(&json!({"velocity":[0., 0., 0.]}), 0.08);
+        save(&format!("landing-{name}.png"), SIZE, &player.picture());
+    }
+}
+
+/// Draws the moves in water and on a rope of `scripts/export-moves.exs` into the folder
+/// `WYRAM_VIEW_OUTPUT`: several moments of each in one picture, cut open at the side, and what the player
+/// sees meanwhile.
+#[test]
+#[ignore = "draws pictures for people to look at"]
+fn draw_the_moves_in_water_and_on_a_rope() {
+    let read = |name: &str| {
+        let path = std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
+        std::fs::read_to_string(path).unwrap()
+    };
+    let folder = std::env::var("WYRAM_VIEW_OUTPUT").expect("set WYRAM_VIEW_OUTPUT");
+    let folder = std::path::PathBuf::from(folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let catalog: Value = serde_json::from_str(&read("WYRAM_POSE_MODELS")).unwrap();
+    let moves: Vec<pose_sheets::Move> = serde_json::from_str(&read("WYRAM_POSE_MOVES")).unwrap();
+    // The world of the client begins above the bottom of these pools.
+    const UP: f32 = 16.;
+    let drawn = |shown: &&pose_sheets::Move| {
+        shown.water.is_some()
+            || ["swing", "reel"]
+                .iter()
+                .any(|name| shown.name.starts_with(name))
+    };
+    for shown in moves.iter().filter(drawn) {
+        let within = |[low, high]: &[[f32; 3]; 2], at: [i32; 3]| {
+            (0..3).all(|i| at[i] as f32 >= low[i] && (at[i] as f32) < high[i])
+        };
+        let block = |x: i32, y: i32, z: i32| {
+            let at = [x, y - UP as i32, z];
+            // Nothing stands between the camera and the character.
+            if x > 1 {
+                0
+            } else if shown.boxes.iter().any(|solid| within(solid, at)) {
+                [STONE, WOOD][(at[1].rem_euclid(2)) as usize]
+            } else if shown.water.as_ref().is_some_and(|water| within(water, at)) {
+                WATER
+            } else if shown.water.is_none() && y < 2 {
+                // Ground far below a swing shows how the view leans.
+                block(x, GROUND - 1, z)
+            } else {
+                0
+            }
+        };
+        let mut player = Player::inside(catalog.clone(), block);
+        let mut eyes = Vec::new();
+        let mut moments = Vec::new();
+        let last = shown.snapshots.len() - 1;
+        let mut before = Vec3::MAX;
+        let (mut low, mut high) = (Vec3::MAX, Vec3::MIN);
+        for (at, state) in shown.snapshots.iter().enumerate() {
+            let mut state = state.clone();
+            state["y"] = json!(state["y"].as_f64().unwrap() as f32 + UP);
+            state["feet"][1] = json!(state["feet"][1].as_f64().unwrap() as f32 + UP);
+            for shown in state["shown"].as_array_mut().into_iter().flatten() {
+                if let Some(hook) = shown["data"].get_mut("hook") {
+                    hook[1] = json!(hook[1].as_f64().unwrap() as f32 + UP);
+                }
+            }
+            player.follow(&state);
+            let feet = player.game.position;
+            (low, high) = (low.min(feet), high.max(feet));
+            // They hardly cover each other this far apart.
+            if feet.distance(before) > 1.3 || at == last {
+                before = feet;
+                player.game.camera.mode = camera::Mode::Third;
+                let (_, _, (characters, _)) = player.game.look(0.);
+                moments.extend(characters);
+            }
+            if at % (last / 5).max(1) == 0 && eyes.len() < 6 {
+                player.game.camera.mode = camera::Mode::First;
+                eyes.push(player.picture());
+            }
+        }
+        let middle = (low + high) * 0.5;
+        let away = (high - low).length() * 0.62 + 2.6;
+        let view = camera::View {
+            position: middle + Vec3::new(away, away * 0.12, 0.),
+            direction: Vec3::new(-1., -0.12, 0.).normalize(),
+            show_player: true,
+        };
+        let seen = moments.len();
+        let interface = overlay::Frame::default();
+        let picture = player.draw(&view, &Feel::default(), &moments, seen, interface);
+        let save = |name: String, size, pixels: &[[u8; 3]]| {
+            std::fs::write(folder.join(name), pose_sheets::png(size, pixels)).unwrap();
+        };
+        save(format!("{}.png", shown.name), SIZE, &picture);
+        // Two rows of three.
+        let mut sheet = Vec::new();
+        for row in eyes.chunks(3) {
+            for line in 0..SIZE[1] {
+                for picture in row {
+                    sheet.extend(&picture[line * SIZE[0]..][..SIZE[0]]);
+                }
+            }
+        }
+        save(
+            format!("{}-eyes.png", shown.name),
+            [SIZE[0] * 3, SIZE[1] * 2],
+            &sheet,
+        );
+    }
+}
+
+/// Draws a player with a grappling hook into the folder `WYRAM_VIEW_OUTPUT`: the hint where it would
+/// hold, the hook in flight, a slack rope, a tight one, and a look away from it, each in first and third person.
+#[test]
+#[ignore = "draws pictures for people to look at"]
+fn draw_a_grappling_hook() {
+    let mut player = Player::new(cliff);
+    let eye = Vec3::new(0.5, GROUND as f32 + 1.125, 0.5);
+    let shown = |data: Value| json!({"shown":[{"kind":"rope","data":data}]});
+    for (name, mode) in [
+        ("first", camera::Mode::First),
+        ("third", camera::Mode::Third),
+    ] {
+        player.game.camera.mode = mode;
+        player.look = [0., 0.25];
+        let way = Vec3::new(0., 0.25_f32.sin(), -0.25_f32.cos());
+        let tip = eye + way * (18.5 / -way.z);
+        let mut take = |stage: &str, changes: &Value, seconds| {
+            player.see(changes, seconds);
+            save(&format!("hook-{stage}-{name}.png"), SIZE, &player.picture());
+        };
+        take("hint", &shown(json!({"state":"ready","range":32.})), 1.);
+        for step in 1..=8 {
+            let at = eye + way * (step as f32 * 1.2);
+            let mut flying = shown(
+                json!({"state":"flying","hook":at.to_array(),"way":way.to_array(),"speed":60.,"range":32.}),
+            );
+            let elapsed = step as f32 * TICK;
+            flying["pose"] = json!({"id":"wyram:shoot","elapsed":elapsed,"seconds":0.35});
+            let stage = if step == 8 { "flying" } else { "shot" };
+            take(stage, &flying, TICK);
+        }
+        let rope = |length: f32| json!({"state":"attached","hook":tip.to_array(),"way":way.to_array(),"length":length,"range":32.});
+        take("slack", &shown(rope(32.)), 2.);
+        take("tight", &shown(rope(eye.distance(tip))), 2.);
+        player.look = [-0.7, 0.1];
+        player.see(&shown(rope(32.)), 2.);
+        save(&format!("hook-aside-{name}.png"), SIZE, &player.picture());
+        // The key is down, and the look has moved on since the press.
+        player.look = [-0.15, 0.2];
+        let waiting = json!({"state":"waiting","range":32.,"place":tip.to_array()});
+        player.see(&shown(waiting), 1.);
+        save(&format!("hook-waiting-{name}.png"), SIZE, &player.picture());
+    }
+}

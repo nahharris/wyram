@@ -133,6 +133,7 @@ impl World {
         let view = light::View {
             eye,
             ahead,
+            up: Vec3::Y,
             reach: [0.1; 2],
         };
         let drawn = super::super::drawn(coverage, eye, NEAR);

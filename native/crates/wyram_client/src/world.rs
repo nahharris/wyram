@@ -120,6 +120,12 @@ impl Descriptors {
     }
 }
 
+pub struct Ray {
+    /// Where the line ended.
+    pub position: Vec3,
+    pub hit: Option<wyram_core::Hit>,
+}
+
 /// Chunks to mesh now, and dirty chunks found to have no visible faces.
 pub struct MeshWork {
     pub jobs: Vec<MeshJob>,
@@ -131,6 +137,7 @@ pub struct VoxelWorld {
     chunks: HashMap<[i32; 3], Arc<Chunk>>,
     descriptors: Arc<Descriptors>,
     noncolliding: Arc<Vec<u16>>,
+    refusing_hooks: Vec<u16>,
     generations: HashMap<[i32; 3], u64>,
     dirty: HashSet<[i32; 3]>,
     /// Chunks that came, changed or went since the light last looked.
@@ -192,6 +199,42 @@ impl VoxelWorld {
     /// Tells the highest layer of chunks in this world.
     pub fn set_top(&mut self, layer: i32) {
         self.top = layer;
+    }
+
+    /// The blocks that grappling hooks do not hold on to.
+    pub fn set_refusing_hooks(&mut self, blocks: Vec<u16>) {
+        self.refusing_hooks = blocks;
+    }
+
+    /// Follows a line to the first block that stops a body, as the engine does.
+    pub fn ray(&self, from: Vec3, by: Vec3) -> Ray {
+        let ray = wyram_core::ray(
+            from.as_dvec3().to_array(),
+            by.as_dvec3().to_array(),
+            |cell| {
+                let key = cell.map(|v| v.div_euclid(CHUNK_SIDE as i32));
+                if !self.chunks.contains_key(&key) {
+                    return None;
+                }
+                let id = self.block(cell[0], cell[1], cell[2]);
+                Some(if self.noncolliding.contains(&id) {
+                    0
+                } else {
+                    id
+                })
+            },
+        );
+        Ray {
+            position: Vec3::from_array(ray.position.map(|v| v as f32)),
+            hit: ray.hit,
+        }
+    }
+
+    /// Where a hook from these eyes would hold, for a hint. Only the engine decides it.
+    pub fn hook_landing(&self, eye: Vec3, aim: Vec3, range: f32) -> Option<Vec3> {
+        let ray = self.ray(eye, aim * range);
+        let hit = ray.hit?;
+        (!self.refusing_hooks.contains(&hit.block)).then_some(ray.position)
     }
 
     pub fn descriptors(&self) -> Arc<Descriptors> {

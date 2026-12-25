@@ -1,20 +1,73 @@
 defmodule Wyram.Engine.Collision do
   @moduledoc "One packed collision query batch over immutable region-owned chunk snapshots."
-  alias Wyram.Character.State
-  alias Wyram.Engine.{Native, PluginManager, World}
+  alias Wyram.Character.{Immersion, State}
+  alias Wyram.Engine.{Native, PluginManager, Surfaces, World}
+
+  @typedoc "What the handles of blocks mean for a body; see `BlockRegistry.tables/2`."
+  @type blocks :: %{
+          required(:noncolliding) => [pos_integer()],
+          required(:surfaces) => Surfaces.table(),
+          required(:immersion) => %{fills: [tuple()], kinds: %{pos_integer() => map()}},
+          optional(atom()) => term()
+        }
+
+  @near 1.0e-6
 
   @spec sweep([State.query()]) :: {:ok, [State.result()]} | {:error, term()}
   def sweep(queries) do
     keys = queries |> Enum.flat_map(&chunk_keys/1) |> Enum.uniq()
 
     if length(keys) <= 4096 and length(queries) <= 256 do
-      Native.sweep_bodies(World.get_chunks(keys), queries, PluginManager.noncolliding())
+      sweep(World.get_chunks(keys), queries, PluginManager.collision())
     else
       {:error, :oversized_character_batch}
     end
   catch
     :exit, _ -> {:error, :terrain_unavailable}
   end
+
+  @doc """
+  Sweeps bodies and looks along lines through these chunks. The result of a sweep comes with a
+  `Wyram.Character.Immersion`, as `{result, immersion}`, where the body ends up in a liquid.
+  """
+  @spec sweep([{{integer(), integer(), integer()}, binary()}], [State.query()], blocks()) ::
+          {:ok, [State.result()]} | {:error, term()}
+  def sweep(chunks, queries, %{immersion: immersion} = blocks) do
+    with {:ok, results} <-
+           Native.sweep_bodies(chunks, queries, blocks.noncolliding, blocks.surfaces),
+         do: immerse(results, chunks, queries, immersion)
+  end
+
+  defp immerse(results, _chunks, _queries, %{fills: []}), do: {:ok, results}
+
+  defp immerse(results, chunks, queries, %{fills: fills, kinds: kinds}) do
+    # Lines have no depth.
+    bodies =
+      for {result, {_, _, radius, height}} <- Enum.zip(results, queries),
+          do: {elem(result, 0), radius, height}
+
+    with {:ok, depths} <- Native.immerse_bodies(chunks, bodies, fills),
+         do: {:ok, immersed(results, queries, depths, kinds)}
+  end
+
+  defp immersed([], [], [], _kinds), do: []
+
+  defp immersed([result | results], [{:ray, _, _} | queries], depths, kinds),
+    do: [result | immersed(results, queries, depths, kinds)]
+
+  defp immersed([result | results], [_ | queries], [nil | depths], kinds),
+    do: [result | immersed(results, queries, depths, kinds)]
+
+  defp immersed([result | results], [{_, _, _, height} | queries], [depth | depths], kinds) do
+    {liquid, depth} = depth
+    result = {result, Immersion.new(kinds[liquid], depth, height)}
+    [result | immersed(results, queries, depths, kinds)]
+  end
+
+  # A line can enter the block that it ends at, which is in the next chunk when it ends right between
+  # two chunks.
+  defp chunk_keys({:ray, {x, y, z}, by}),
+    do: chunk_keys({{x, y - @near, z}, by, @near, 2 * @near})
 
   defp chunk_keys({position, delta, radius, height}) do
     p = Tuple.to_list(position)

@@ -1,19 +1,26 @@
 defmodule Wyram.Plugin.ContentCompiler do
   @moduledoc false
+  alias Wyram.Ability
   alias Wyram.Block.Ref
-  alias Wyram.Character.{Definition, Model, Profile}
-  alias Wyram.Plugin.{Content, Diagnostic}
+  alias Wyram.Character.{Body, Definition, Model, Pose}
+  alias Wyram.Plugin.{Content, Diagnostic, Kind}
   alias Wyram.Plugin.DSL.StructLiteral
   alias Wyram.WorldGen.{Air, Biome, Carver, Caverns, Clouds, Config, Cover, Feature, Field}
   alias Wyram.WorldGen.{Islands, Part, Realms, Rooms, Sealed, Structure, Terrain, Weather}
 
-  @schemas [Air, Feature, Field, Carver, Caverns, Clouds, Cover, Islands, Part] ++
+  @schemas [Air, Body, Feature, Field, Carver, Caverns, Clouds, Cover, Islands, Part] ++
              [Realms, Rooms, Sealed, Structure, Terrain, Weather]
   @block_fields [:surface, :soil, :rock, :water, :block, :accent, :trail]
 
   def compile(plugin, declarations, catalog, dependencies) do
     with :ok <- unique(declarations), :ok <- validate_members(declarations, plugin) do
-      state = %{plugin: plugin, index: index(catalog, dependencies), compiled: %{}, authored: %{}}
+      state = %{
+        plugin: plugin,
+        index: index(catalog, dependencies),
+        ability_modules: ability_modules(plugin, dependencies),
+        compiled: %{},
+        authored: %{}
+      }
 
       authored =
         Map.new(declarations, &{Atom.to_string(&1.module), Map.put(&1, :plugin_id, plugin.id)})
@@ -142,6 +149,9 @@ defmodule Wyram.Plugin.ContentCompiler do
   defp lower_authored(name, state, active) do
     declaration = state.authored[name]
 
+    if declaration.kind == :character and is_map_key(declaration.data, :profile),
+      do: raise(ArgumentError, Kind.removed_profile())
+
     {fields, state, references} =
       materialize(declaration.data, state, [name | active], declaration.source)
 
@@ -246,8 +256,36 @@ defmodule Wyram.Plugin.ContentCompiler do
     end)
   end
 
+  defp field(:poses, poses, state, active, source) when is_map(poses) do
+    Enum.reduce(poses, {%{}, state, []}, fn
+      {name, {:__wyram_module__, module}}, {values, state, refs} when is_atom(name) ->
+        {value, state, more} = reference(module, :pose, state, active, source)
+        {Map.put(values, Atom.to_string(name), value), state, refs ++ more}
+
+      {name, _}, _acc ->
+        fail(
+          :content_reference_kind_mismatch,
+          "poses require a named pose declaration for #{inspect(name)}",
+          source
+        )
+    end)
+  end
+
+  defp field(:abilities, values, state, active, source) when is_list(values) do
+    Enum.reduce(values, {[], state, []}, fn
+      %StructLiteral{module: module, fields: fields}, {values, state, refs} ->
+        {fields, state, more} = materialize(fields, state, active, source)
+        ability = Ability.new!(module, fields)
+        check_ability_owner!(module, state, source)
+        {values ++ [ability], state, refs ++ more}
+
+      other, _acc ->
+        raise ArgumentError, "#{inspect(other)} is not an ability"
+    end)
+  end
+
   defp field(key, value, _state, _active, source)
-       when key in [:model, :profile] or (key in @block_fields and not is_nil(value)),
+       when key == :model or (key in @block_fields and not is_nil(value)),
        do:
          fail(
            :content_reference_kind_mismatch,
@@ -276,9 +314,25 @@ defmodule Wyram.Plugin.ContentCompiler do
     %StructLiteral{module: Part, fields: Map.from_struct(%{part | block: block})}
   end
 
+  # An installed plugin only gets the modules of itself and its direct dependencies.
+  defp ability_modules(plugin, dependencies) do
+    theirs = Enum.flat_map(dependencies, fn {_id, %{plugin: interface}} -> interface.modules end)
+    MapSet.new(plugin.modules ++ theirs, &module_name/1)
+  end
+
+  defp check_ability_owner!(module, state, source) do
+    unless match?(["Wyram", "Ability" | _], Module.split(module)) or
+             MapSet.member?(state.ability_modules, module_name(module)),
+           do:
+             fail(
+               :undeclared_content_dependency,
+               "ability #{inspect(module)} must belong to this plugin or a direct plugin dependency",
+               source
+             )
+  end
+
   defp expected_kind(key, _source) when key in @block_fields, do: :block
   defp expected_kind(:model, _source), do: :model
-  defp expected_kind(:profile, _source), do: :profile
   defp expected_kind(:shaping, _source), do: :shaping
 
   defp expected_kind(key, source),
@@ -292,7 +346,7 @@ defmodule Wyram.Plugin.ContentCompiler do
 
     {record, state} = lower(name, state, active)
     record = check_reference!(record, kind, state.plugin, source)
-    value = if kind == :model, do: record.data.id, else: record.data
+    value = if kind in [:model, :pose], do: record.data.id, else: record.data
     {value, state, [Map.take(record, [:id, :module, :kind, :plugin_id])]}
   end
 
@@ -347,9 +401,6 @@ defmodule Wyram.Plugin.ContentCompiler do
     id = plugin.id <> ":" <> declaration.local_id
 
     case declaration.kind do
-      :profile ->
-        validated_struct(Profile, fields)
-
       :shaping ->
         Terrain.new!(fields)
 
@@ -361,6 +412,9 @@ defmodule Wyram.Plugin.ContentCompiler do
 
       :model ->
         validated_struct(Model, Map.put(fields, :id, id))
+
+      :pose ->
+        Pose.new!(Map.put(fields, :id, id))
 
       :character ->
         build_character(fields, id)
@@ -377,16 +431,20 @@ defmodule Wyram.Plugin.ContentCompiler do
   end
 
   defp build_character(fields, id) do
-    if Enum.sort(Map.keys(fields)) != [:model, :profile],
+    if Enum.sort(Map.keys(fields) -- [:poses]) != [:abilities, :body, :model],
       do:
         raise(
           ArgumentError,
-          "characters require only :model and :profile; instance settings belong in game spawns"
+          "characters require :model, :body and :abilities, and can have :poses; " <>
+            "instance settings belong in game spawns"
         )
 
     data = struct!(Definition, Map.put(fields, :id, id))
-    unless Definition.valid?(data), do: raise(ArgumentError, "invalid character definition")
-    data
+
+    case Definition.validate(data) do
+      :ok -> data
+      {:error, message} -> raise ArgumentError, message
+    end
   end
 
   defp validated_struct(module, fields) do

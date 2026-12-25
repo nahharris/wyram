@@ -1,8 +1,8 @@
 defmodule Wyram.Engine.Characters do
   @moduledoc "A shared fixed-step owner of dense character state and coalesced presentation snapshots."
   use GenServer
-  alias Wyram.Character.{Definition, Input, State, Step}
-  alias Wyram.Engine.{ClientPort, Collision, Native, PluginManager, TickClock, World}
+  alias Wyram.Character.{Contact, Input, State, Step}
+  alias Wyram.Engine.{ClientPort, Collision, Native, PlayerEdit, PluginManager, TickClock, World}
   @table :wyram_character_snapshots
 
   def start_link(options) do
@@ -15,6 +15,13 @@ defmodule Wyram.Engine.Characters do
   def connect(server \\ __MODULE__), do: GenServer.cast(server, :connect)
   def disconnect(server \\ __MODULE__), do: GenServer.cast(server, :disconnect)
   def input(packet, server \\ __MODULE__), do: GenServer.cast(server, {:input, packet})
+
+  @doc """
+  Ask for a block of the player's at a place. It is decided between two steps, so no body moves or
+  stands up into it.
+  """
+  def edit(position, id, server \\ __MODULE__), do: GenServer.cast(server, {:edit, position, id})
+
   def snapshot(server \\ __MODULE__), do: GenServer.call(server, :snapshot)
   def acknowledge, do: GenServer.cast(__MODULE__, :acknowledge)
   def latest, do: :ets.lookup_element(@table, :latest, 2)
@@ -28,10 +35,7 @@ defmodule Wyram.Engine.Characters do
 
     bodies =
       Map.new(definitions, fn definition ->
-        body = State.new(definition.profile, definition.position)
-
-        {definition.id,
-         %{body | model: definition.model, yaw: definition.yaw, pitch: definition.pitch}}
+        {definition.id, State.new(definition)}
       end)
 
     table =
@@ -42,9 +46,13 @@ defmodule Wyram.Engine.Characters do
     state = %{
       bodies: bodies,
       input: Input.idle(),
+      seen: Input.unseen(),
+      # The presses that clients before this one counted. A client counts from zero.
+      earlier: Input.spent(Input.unseen()),
       received_at: 0,
       active: false,
       collision: Keyword.get(options, :collision, &Collision.sweep/1),
+      edit: Keyword.get(options, :edit, &PlayerEdit.request/3),
       table: table,
       notified: false,
       publish:
@@ -56,7 +64,7 @@ defmodule Wyram.Engine.Characters do
     epoch = if table == @table, do: System.unique_integer([:positive, :monotonic]), else: 0
     bodies = Map.new(state.bodies, fn {id, body} -> {id, %{body | epoch: epoch}} end)
     state = %{state | bodies: bodies, input: %{state.input | epoch: epoch}}
-    batch = Enum.map(bodies, fn {id, body} -> Map.put(State.snapshot(body), :id, id) end)
+    batch = snapshots(bodies)
     :ets.insert(table, {:latest, batch})
 
     if table == @table and Process.whereis(ClientPort),
@@ -74,10 +82,8 @@ defmodule Wyram.Engine.Characters do
   end
 
   @impl true
-  def handle_cast(:connect, state), do: {:noreply, notify(%{state | active: true})}
-
-  def handle_cast(:disconnect, state),
-    do: {:noreply, %{state | active: false, input: Input.idle(), notified: false}}
+  def handle_cast(:connect, state), do: {:noreply, state |> start_over(true) |> notify()}
+  def handle_cast(:disconnect, state), do: {:noreply, start_over(state, false)}
 
   def handle_cast(:acknowledge, state), do: {:noreply, %{state | notified: false}}
 
@@ -86,11 +92,17 @@ defmodule Wyram.Engine.Characters do
 
     case Input.decode(packet) do
       {:ok, input} when input.epoch == body.epoch and input.sequence > state.input.sequence ->
+        input = Input.continue(input, state.earlier)
         {:noreply, %{state | input: input, received_at: System.monotonic_time(:millisecond)}}
 
       _ ->
         {:noreply, state}
     end
+  end
+
+  def handle_cast({:edit, position, id}, state) do
+    state.edit.(position, id, snapshots(state.bodies))
+    {:noreply, state}
   end
 
   @impl true
@@ -103,35 +115,26 @@ defmodule Wyram.Engine.Characters do
     query = {position, {0.0, 0.0, 0.0}, body.radius, body.height}
 
     with true <- Enum.all?([x, y, z], &(is_number(&1) and abs(&1) <= 1_000_000)),
-         {:ok, [{_, {false, false, false}, false}]} <- state.collision.([query]) do
-      next = %{
-        body
-        | position: position,
-          velocity: {0.0, 0.0, 0.0},
-          grounded: false,
-          jump_held: false,
-          flight_request: 0,
-          mode: :walk,
-          jump_pending: nil,
-          jump_origin: nil,
-          transition: :idle,
-          transition_time: 0.0,
-          climb_held: false,
-          roll_held: false,
-          action: nil,
-          sequence: body.sequence + 1,
-          input_sequence: 0,
-          epoch:
-            if(state.table == @table,
-              do: System.unique_integer([:positive, :monotonic]),
-              else: body.epoch + 1
-            ),
-          yaw: yaw / 1,
-          pitch: pitch / 1
+         {:ok, [result]} <- state.collision.([query]),
+         true <- result |> Contact.new({0.0, 0.0, 0.0}) |> Contact.clear?() do
+      epoch =
+        if state.table == @table,
+          do: System.unique_integer([:positive, :monotonic]),
+          else: body.epoch + 1
+
+      next = State.teleport(body, position, {yaw / 1, pitch / 1}, epoch)
+      idle = %{Input.idle() | epoch: next.epoch, yaw: next.yaw, pitch: next.pitch}
+      bodies = Map.put(state.bodies, "player", next)
+      seen = Input.unseen()
+
+      state = %{
+        state
+        | bodies: bodies,
+          input: idle,
+          seen: seen,
+          earlier: Input.spent(seen)
       }
 
-      idle = %{Input.idle() | epoch: next.epoch, yaw: next.yaw, pitch: next.pitch}
-      state = %{state | bodies: Map.put(state.bodies, "player", next), input: idle}
       {:reply, :ok, notify(state)}
     else
       _ -> {:reply, {:error, :blocked_destination}, state}
@@ -149,10 +152,29 @@ defmodule Wyram.Engine.Characters do
     {:noreply, next}
   end
 
+  # Every client numbers its packets and presses from the start, and the one before can have been lost
+  # without a word. What it pressed and no step saw is over, but abilities still see keys as held until
+  # the next step. The new client also gets the characters without asking for more.
+  defp start_over(state, active) do
+    counted = Input.spent(state.seen)
+    input = state.input |> Input.wait(state.seen) |> Input.release()
+
+    %{
+      state
+      | active: active,
+        input: %{input | sequence: 0},
+        earlier: counted,
+        notified: false
+    }
+  end
+
   defp advance(state) do
     stale = System.monotonic_time(:millisecond) - state.received_at > 250
 
     input = if stale, do: Input.release(state.input), else: state.input
+    # Abilities can do nothing with a press while terrain is missing, so it waits.
+    input = if missing?(state.bodies), do: Input.wait(input, state.seen), else: input
+    {input, seen} = Input.press(input, state.seen)
 
     entries =
       Enum.map(state.bodies, fn {id, body} ->
@@ -166,32 +188,29 @@ defmodule Wyram.Engine.Characters do
           bodies
 
         {:error, _} ->
-          Map.new(state.bodies, fn {id, body} ->
-            {id,
-             State.finish(%{body | action: nil}, {body.position, {false, false, false}, true})}
-          end)
+          Map.new(state.bodies, fn {id, body} -> {id, State.freeze(body)} end)
       end
 
-    notify(%{state | bodies: bodies})
+    # No ability of the player ran in a step without terrain, so the next one sees the same presses.
+    seen = if missing?(bodies), do: state.seen, else: seen
+    notify(%{state | bodies: bodies, seen: seen})
   end
 
+  defp missing?(%{"player" => player}), do: player.unavailable
+
   defp notify(state) do
-    batch = Enum.map(state.bodies, fn {id, body} -> Map.put(State.snapshot(body), :id, id) end)
+    batch = snapshots(state.bodies)
     :ets.insert(state.table, {:latest, batch})
     if not state.notified, do: state.publish.(batch)
     %{state | notified: true}
   end
 
+  defp snapshots(bodies),
+    do: Enum.map(bodies, fn {id, body} -> Map.put(State.snapshot(body), :id, id) end)
+
   defp definitions(options) do
     case Keyword.fetch(options, :definitions) do
       {:ok, definitions} -> definitions
-      :error -> profile_definition(options)
-    end
-  end
-
-  defp profile_definition(options) do
-    case Keyword.fetch(options, :profile) do
-      {:ok, profile} -> [Definition.player(profile)]
       :error -> game_definitions()
     end
   end

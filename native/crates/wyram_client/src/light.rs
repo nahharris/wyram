@@ -35,8 +35,21 @@ const VISIBLE: wgpu::ShaderStages = wgpu::ShaderStages::VERTEX_FRAGMENT;
 pub struct View {
     pub eye: Vec3,
     pub ahead: Vec3,
+    /// Which way the top of the picture points, more or less.
+    pub up: Vec3,
     /// How far the picture reaches to the right and up, one block ahead of the eye.
     pub reach: [f32; 2],
+}
+
+impl View {
+    /// Where the picture reaches from its middle, to the right and up.
+    pub fn sides(&self) -> [Vec3; 2] {
+        let right = self.ahead.cross(self.up).normalize_or(Vec3::X);
+        [
+            right * self.reach[0],
+            right.cross(self.ahead) * self.reach[1],
+        ]
+    }
 }
 
 /// Turns the world into the space of each map.
@@ -156,8 +169,8 @@ struct Uniform {
     free: [f32; 4],
     /// Middle, right and upper edge of the picture, one block ahead of the eye.
     rays: [[f32; 4]; 3],
-    /// Color of the water that the eye is in, then 1 if there is any.
-    water: [f32; 4],
+    /// Liquid color, then 0 for air, 1 for ordinary liquid or -1 for glowing liquid.
+    liquid: [f32; 4],
     /// Base, thickness and share of each layer of clouds, and how wide its squares are.
     layers: [[f32; 4]; LAYERS],
     /// How far each has drifted, in squares. Then the order in which they are met.
@@ -246,8 +259,7 @@ pub struct Light {
     water: [wgpu::RenderPipeline; 2],
     /// Color and height of the topmost water.
     water_views: [wgpu::TextureView; 2],
-    /// Color of the water that the eye is in.
-    eye_water: Option<Vec3>,
+    eye_liquid: Option<glow::Liquid>,
     /// How far chunks, heights of the ground and all land reach, in blocks.
     depths: [f32; 3],
     /// The highest ground, and how far all chunks around the eye are drawn, in blocks.
@@ -577,7 +589,7 @@ impl Light {
         Self {
             water,
             water_views,
-            eye_water: None,
+            eye_liquid: None,
             depths: [0.0; 3],
             free: [f32::MAX, 0.0],
             sun: [false, true].map(|far| pipeline(false, far)),
@@ -603,14 +615,13 @@ impl Light {
         self.glows = glows;
     }
 
-    /// Tells the color of the water that the eye is in.
-    pub fn set_water(&mut self, color: Option<Vec3>) {
-        self.eye_water = color;
+    pub fn set_liquid(&mut self, liquid: Option<glow::Liquid>) {
+        self.eye_liquid = liquid;
     }
 
     /// Whether clouds come before all fog for an eye at some height. Water is fog too.
     pub fn clouds_first(&self, mood: &Mood, height: f32) -> bool {
-        self.eye_water.is_none() && height > mood.heights.slabs()[RAIN].base
+        self.eye_liquid.is_none() && height > mood.heights.slabs()[RAIN].base
     }
 
     /// Tells how far chunks, heights of the ground and all land reach. While these are 0, as
@@ -657,9 +668,8 @@ impl Light {
     }
 
     pub fn prepare(&mut self, queue: &wgpu::Queue, mood: &Mood, view: &View) {
-        let View { eye, ahead, reach } = *view;
-        let right = ahead.cross(Vec3::Y).normalize_or_zero();
-        let up = right.cross(ahead);
+        let View { eye, ahead, .. } = *view;
+        let [right, up] = view.sides();
         self.due = self.plan.step(maps(eye, ahead, mood.toward));
         for (matrix, map) in self.plan.matrices.iter().zip(&self.maps) {
             queue.write_buffer(
@@ -704,10 +714,13 @@ impl Light {
                 sky::DAYLIGHT / mood.exposure,
             ],
             free: [self.free[0], self.free[1], 0.0, 0.0],
-            rays: [ahead, right * reach[0], up * reach[1]].map(|ray| ray.extend(0.0).to_array()),
-            water: self
-                .eye_water
-                .map_or([0.0; 4], |color| color.extend(1.0).to_array()),
+            rays: [ahead, right, up].map(|ray| ray.extend(0.0).to_array()),
+            liquid: self.eye_liquid.map_or([0.0; 4], |liquid| {
+                liquid
+                    .color
+                    .extend(if liquid.emissive { -1.0 } else { 1.0 })
+                    .to_array()
+            }),
             layers: std::array::from_fn(|i| {
                 let clouds::Slab { base, top } = slabs[i];
                 [base, top - base, mood.clouds[i], clouds::SQUARES[i]]

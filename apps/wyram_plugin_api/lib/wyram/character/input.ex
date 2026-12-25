@@ -1,104 +1,178 @@
 defmodule Wyram.Character.Input do
-  @moduledoc "Validated, sequenced character intent. Client positions and speeds are never inputs."
-  defstruct sequence: 0,
-            epoch: 0,
-            forward: 0.0,
-            right: 0.0,
-            yaw: 0.0,
-            pitch: 0.0,
-            running: false,
-            jump: false,
-            flight_request: 0,
-            sneaking: false,
-            crawling: false,
-            climbing: false,
-            rolling: false,
-            cancel_actions: false
+  @moduledoc """
+  Validated, sequenced character intent. Client positions and speeds are never inputs.
 
-  @type t :: %__MODULE__{
-          sequence: non_neg_integer(),
-          epoch: non_neg_integer(),
-          forward: number(),
-          right: number(),
-          yaw: number(),
-          pitch: number(),
-          running: boolean(),
-          jump: boolean(),
-          flight_request: non_neg_integer(),
-          sneaking: boolean(),
-          crawling: boolean(),
-          climbing: boolean(),
-          rolling: boolean(),
-          cancel_actions: boolean()
-        }
+  ## Keys that act once per press
+
+  `jump` and `rolling` go from false to true once for each press, even for taps between packets. For
+  continuous movement use `jump_held`. It resumes after a menu, a pause in packets or a teleport
+  without another press.
+
+  Each new `flight_request` switches flight on or off. Each new `hook_request` shoots the grappling hook
+  or lets it go, and `hook` says whether that key is still held. `hook_yaw` and `hook_pitch` are the look
+  at the last of these presses, or nil when it is the same as `yaw` and `pitch`.
+
+  Only the owner of the creature needs `jump_request` and `roll_request`.
+
+  ## Keys that last
+
+  The other flags say whether their key is down now. A tap that begins and ends between two steps does
+  nothing there.
+  """
+
+  # The keys that act once per press. The client counts their presses in the field on the left, so none
+  # is lost between two packets or two steps. The flag on the right shows them to abilities one by one;
+  # see press/2. Without one an ability compares the counts itself.
+  @presses [
+    jump_request: :jump,
+    roll_request: :rolling,
+    flight_request: nil,
+    hook_request: nil
+  ]
+
+  # What a packet can say: the default of each field, and its limits. `jump_held` is its `jump`.
+  @fields [
+            sequence: {0, :count},
+            epoch: {0, :count},
+            forward: {0.0, {-1, 1}},
+            right: {0.0, {-1, 1}},
+            yaw: {0.0, {-1000, 1000}},
+            pitch: {0.0, {-1.55, 1.55}},
+            hook_yaw: {nil, {-1000, 1000}},
+            hook_pitch: {nil, {-1.55, 1.55}}
+          ] ++
+            for({request, _} <- @presses, do: {request, {0, :count}}) ++
+            for(
+              flag <- [
+                :running,
+                :jump,
+                :hook,
+                :reeling,
+                :sneaking,
+                :crawling,
+                :rolling,
+                :cancel_actions
+              ],
+              do: {flag, {false, :flag}}
+            )
+
+  @required ~w(sequence epoch forward right yaw pitch running jump)
+  @most 9_000_000_000_000_000
+
+  defstruct [{:jump_held, false} | for({name, {default, _}} <- @fields, do: {name, default})]
+
+  types =
+    for {name, {default, rule}} <- @fields do
+      type =
+        case rule do
+          :count -> quote(do: non_neg_integer())
+          :flag -> quote(do: boolean())
+          _ when default == nil -> quote(do: number() | nil)
+          _ -> quote(do: number())
+        end
+
+      {name, type}
+    end
+
+  @type t :: %__MODULE__{unquote_splicing([{:jump_held, quote(do: boolean())} | types])}
+  @typedoc "How often each key that counts was pressed."
+  @type counts :: %{atom() => non_neg_integer()}
+  @typedoc """
+  For each key that counts whether the last step saw its flag, and how many presses the steps so far saw.
+  """
+  @type seen :: %{atom() => {boolean(), non_neg_integer()}}
+
   @spec idle() :: t()
   def idle, do: %__MODULE__{}
 
-  @doc "Release all controls while retaining look, epoch and acknowledgement sequence."
+  @doc "Release all controls while retaining look, epoch, counts and acknowledgement sequence."
   @spec release(t()) :: t()
   def release(input),
-    do: %{
+    do:
       idle()
-      | sequence: input.sequence,
-        epoch: input.epoch,
-        yaw: input.yaw,
-        pitch: input.pitch,
-        flight_request: input.flight_request,
-        cancel_actions: true
-    }
+      |> Map.merge(Map.take(input, [:sequence, :epoch, :yaw, :pitch | Keyword.keys(@presses)]))
+      |> Map.put(:cancel_actions, true)
+
+  @doc """
+  The input for the next step, with a flag for each press that the steps before didn't see.
+
+  `seen` is what this function returned for the last step that ran, or `unseen/0` at first.
+  """
+  @spec press(t(), seen()) :: {t(), seen()}
+  def press(%__MODULE__{} = input, seen) do
+    Enum.reduce(@presses, {input, seen}, fn
+      {request, nil}, {input, seen} ->
+        {input, %{seen | request => {false, Map.fetch!(input, request)}}}
+
+      {request, flag}, {input, seen} ->
+        {down, next} =
+          edge(
+            input.cancel_actions,
+            Map.fetch!(input, flag),
+            Map.fetch!(input, request),
+            Map.fetch!(seen, request)
+          )
+
+        {Map.put(input, flag, down), %{seen | request => next}}
+    end)
+  end
+
+  @doc false
+  # What a step sees of one key, and what to remember of it. `down` says whether the key is held.
+  @spec edge(boolean(), boolean(), non_neg_integer(), {boolean(), non_neg_integer()}) ::
+          {boolean(), {boolean(), non_neg_integer()}}
+  # Don't spend a new press while the controls are off.
+  def edge(true, _down, _request, {_, count}), do: {false, {false, count}}
+
+  # The key was up between two presses, so abilities see that first.
+  def edge(false, _down, request, {held, count}) when request > count,
+    do: if(held, do: {false, {false, count}}, else: {true, {true, count + 1}})
+
+  # A count of zero after a teleport can still come with the key held. So can an old count after a menu
+  # or a timeout. Neither starts another press.
+  def edge(false, down, _request, {held, count}) do
+    down = held and down
+    {down, {down, count}}
+  end
+
+  @doc "What `press/2` takes before the first step."
+  @spec unseen() :: seen()
+  def unseen, do: Map.new(@presses, fn {request, _} -> {request, {false, 0}} end)
+
+  @doc "The presses that the steps so far saw."
+  @spec spent(seen()) :: counts()
+  def spent(seen), do: Map.new(seen, fn {request, {_, count}} -> {request, count} end)
+
+  @doc "The input without presses that no step saw yet. They wait."
+  @spec wait(t(), seen()) :: t()
+  def wait(input, seen), do: Map.merge(input, spent(seen))
+
+  @doc "The input of a client that counts from zero, after the presses that others counted before it."
+  @spec continue(t(), counts()) :: t()
+  def continue(input, earlier),
+    do: Map.merge(input, earlier, fn _request, count, before -> before + count end)
 
   @spec decode(term()) :: {:ok, t()} | {:error, :invalid_input}
-  def decode(
-        %{
-          "sequence" => sequence,
-          "epoch" => epoch,
-          "forward" => forward,
-          "right" => right,
-          "yaw" => yaw,
-          "pitch" => pitch,
-          "running" => running,
-          "jump" => jump
-        } = packet
-      )
-      when is_boolean(running) and is_boolean(jump) do
-    values = [{forward, -1, 1}, {right, -1, 1}, {yaw, -1000, 1000}, {pitch, -1.55, 1.55}]
+  def decode(packet) when is_map(packet) do
+    fields = Map.new(@fields, fn {name, {default, _}} -> {name, read(packet, name, default)} end)
 
-    if valid_sequence?(sequence) and valid_sequence?(epoch) and
-         valid_sequence?(Map.get(packet, "flight_request", 0)) and Enum.all?(values, &bounded?/1) and
-         valid_flags?(packet) do
-      {:ok,
-       %__MODULE__{
-         sequence: sequence,
-         epoch: epoch,
-         forward: forward,
-         right: right,
-         yaw: yaw,
-         pitch: pitch,
-         running: running,
-         jump: jump,
-         flight_request: Map.get(packet, "flight_request", 0),
-         sneaking: Map.get(packet, "sneaking", false),
-         crawling: Map.get(packet, "crawling", false),
-         climbing: Map.get(packet, "climbing", false),
-         rolling: Map.get(packet, "rolling", false),
-         cancel_actions: Map.get(packet, "cancel_actions", false)
-       }}
-    else
-      {:error, :invalid_input}
-    end
+    if Enum.all?(@required, &is_map_key(packet, &1)) and Enum.all?(@fields, &valid?(&1, fields)),
+      do: {:ok, struct!(%__MODULE__{jump_held: fields.jump}, fields)},
+      else: {:error, :invalid_input}
   end
 
   def decode(_), do: {:error, :invalid_input}
 
-  defp valid_sequence?(value),
-    do: is_integer(value) and value >= 0 and value <= 9_000_000_000_000_000
+  defp read(packet, name, default), do: Map.get(packet, Atom.to_string(name), default)
 
-  defp bounded?({value, min, max}), do: is_number(value) and value >= min and value <= max
+  defp valid?({name, {default, rule}}, fields) do
+    value = Map.fetch!(fields, name)
+    value === default or allowed?(value, rule)
+  end
 
-  defp valid_flags?(packet),
-    do:
-      Enum.all?(
-        ["sneaking", "crawling", "climbing", "rolling", "cancel_actions"],
-        &is_boolean(Map.get(packet, &1, false))
-      )
+  defp allowed?(value, :count), do: is_integer(value) and value >= 0 and value <= @most
+  defp allowed?(value, :flag), do: is_boolean(value)
+
+  defp allowed?(value, {min, max}),
+    do: is_number(value) and value >= min and value <= max
 end

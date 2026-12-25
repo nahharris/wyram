@@ -246,7 +246,8 @@ defmodule Wyram.PluginContractsTest do
              Wyram.Plugin.Providers.Geometry,
              Wyram.Plugin.Providers.Collision,
              Wyram.Plugin.Providers.Material,
-             Wyram.Plugin.Providers.Liquid
+             Wyram.Plugin.Providers.Liquid,
+             Wyram.Plugin.Providers.Surface
            ]
 
     assert Provider.ownership_conflicts([

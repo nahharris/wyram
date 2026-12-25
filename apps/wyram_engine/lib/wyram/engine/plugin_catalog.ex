@@ -2,6 +2,7 @@ defmodule Wyram.Engine.PluginCatalog do
   @moduledoc "Validates installed compiled catalogs and builds immutable engine lookup tables."
 
   alias Wyram.Block.Ref
+  alias Wyram.Character.Definition
   alias Wyram.Engine.BlockRegistry
   alias Wyram.Game.Config
   alias Wyram.Plugin.{Content, Declaration, Descriptor, ModuleName, SourceLocation}
@@ -11,6 +12,12 @@ defmodule Wyram.Engine.PluginCatalog do
   @max_block_id 65_535
   @max_compile_data_bytes 16 * 1024 * 1024
 
+  @doc """
+  Checks packages without running their code, and builds the lookup tables.
+
+  Only the module of an ability can check its settings. Abilities that belong to a package or its
+  direct dependencies are therefore left to `check_abilities/1`, once the modules are loaded.
+  """
   @spec build([map()], keyword()) :: {:ok, map()} | {:error, atom()}
   def build(packages, options \\ [])
 
@@ -19,8 +26,8 @@ defmodule Wyram.Engine.PluginCatalog do
          {:ok, graph} <- validate_graph(packages),
          :ok <- validate_dependency_interfaces(packages, graph.by_id),
          {:ok, blocks} <- collect_blocks(packages),
-         {:ok, content} <- collect_content(packages, blocks),
-         :ok <- validate_all_game_refs(packages, blocks),
+         {:ok, content} <- collect_content(packages, blocks, graph.by_id),
+         :ok <- validate_all_game_refs(packages, blocks, graph.by_id),
          {:ok, game_id, game} <- select_game(packages, Keyword.get(options, :game)),
          states <- BlockRegistry.expand(blocks),
          {:ok, block_ids} <- assign_block_ids(states, Keyword.get(options, :saved_block_ids, %{})) do
@@ -40,9 +47,9 @@ defmodule Wyram.Engine.PluginCatalog do
          palette: generation_palette(game.palette, block_ids),
          worldgen: game.worldgen,
          spawn_policy: game.spawn,
-         player_profile: game.profile,
          character_definitions: game.characters,
          character_models: game.models,
+         character_poses: game.poses,
          package_order: graph.order,
          versions:
            Map.new(packages, fn package ->
@@ -56,6 +63,27 @@ defmodule Wyram.Engine.PluginCatalog do
   end
 
   def build(_packages, _options), do: {:error, :invalid_plugin_catalog}
+
+  @doc "Checks every creature with all its abilities, after the modules of the packages are loaded."
+  @spec check_abilities([map()]) :: :ok | {:error, {:invalid_ability, String.t()}}
+  def check_abilities(packages) do
+    packages
+    |> Enum.flat_map(&creatures/1)
+    |> Enum.find_value(:ok, fn creature ->
+      case Definition.validate(creature) do
+        :ok -> nil
+        {:error, message} -> {:error, {:invalid_ability, "#{creature.id}: #{message}"}}
+      end
+    end)
+  catch
+    # An ability can bring its own check.
+    kind, reason -> {:error, {:invalid_ability, Exception.format_banner(kind, reason)}}
+  end
+
+  defp creatures(%{catalog: %{catalog: catalog}}) do
+    content = for %{kind: :character, data: creature} <- catalog.content, do: creature
+    if catalog.game, do: catalog.game.characters ++ content, else: content
+  end
 
   defp generation_palette(nil, _block_ids), do: nil
 
@@ -170,7 +198,7 @@ defmodule Wyram.Engine.PluginCatalog do
       not valid_interface?(manifest, plugin, catalog, interface) ->
         {:error, :invalid_catalog_interface}
 
-      not valid_game_data?(catalog[:game], plugin[:game]) ->
+      not matching_game?(catalog[:game], plugin[:game]) ->
         {:error, :invalid_game_configuration}
 
       true ->
@@ -216,11 +244,14 @@ defmodule Wyram.Engine.PluginCatalog do
 
   defp valid_compile_data?(_), do: false
 
-  defp collect_content(packages, blocks) do
+  defp collect_content(packages, blocks, by_id) do
     valid =
       Enum.all?(packages, fn package ->
         Content.valid_records?(
-          package.catalog.catalog[:content],
+          without_plugin_abilities(
+            package.catalog.catalog[:content],
+            ability_modules(package, by_id)
+          ),
           package.manifest["id"],
           package.manifest["modules"]
         )
@@ -241,6 +272,34 @@ defmodule Wyram.Engine.PluginCatalog do
       {:error, :invalid_content_catalog}
     end
   end
+
+  # The modules whose abilities a package may use besides the built-in ones.
+  defp ability_modules(package, by_id) do
+    [package | Enum.map(package.manifest["dependencies"], &by_id[&1])]
+    |> Enum.flat_map(& &1.manifest["modules"])
+    |> MapSet.new()
+  end
+
+  defp without_plugin_abilities(records, modules) when is_list(records),
+    do: Enum.map(records, &without_plugin_abilities(&1, modules))
+
+  defp without_plugin_abilities(%Config{characters: characters} = game, modules),
+    do: %{game | characters: without_plugin_abilities(characters, modules)}
+
+  defp without_plugin_abilities(%{kind: :character, data: creature} = record, modules),
+    do: %{record | data: without_plugin_abilities(creature, modules)}
+
+  defp without_plugin_abilities(%Definition{abilities: abilities} = creature, modules)
+       when is_list(abilities) do
+    %{creature | abilities: Enum.reject(abilities, &plugin_ability?(&1, modules))}
+  end
+
+  defp without_plugin_abilities(other, _modules), do: other
+
+  defp plugin_ability?(%{__struct__: module}, modules) when is_atom(module),
+    do: MapSet.member?(modules, Atom.to_string(module))
+
+  defp plugin_ability?(_ability, _modules), do: false
 
   defp valid_module_hashes?(hashes, modules) when is_map(hashes) do
     Map.keys(hashes) |> Enum.sort() == modules and Enum.all?(Map.values(hashes), &valid_hash?/1)
@@ -283,12 +342,10 @@ defmodule Wyram.Engine.PluginCatalog do
   defp valid_declaration_role?(%Declaration{role: :template, local_id: nil}), do: true
   defp valid_declaration_role?(_), do: false
 
-  defp valid_game_data?(nil, nil), do: true
-
-  defp valid_game_data?(%Config{} = config, module) when is_binary(module),
-    do: Config.validate(config) == :ok
-
-  defp valid_game_data?(_, _), do: false
+  # What the game says is checked in `validate_all_game_refs/3`, when all packages are known.
+  defp matching_game?(nil, nil), do: true
+  defp matching_game?(%Config{}, module), do: is_binary(module)
+  defp matching_game?(_, _), do: false
 
   defp validate_blocks(blocks, plugin_id, modules, interface) when is_list(blocks) do
     declarations = Map.get(interface, :declarations, [])
@@ -521,10 +578,11 @@ defmodule Wyram.Engine.PluginCatalog do
 
   defp select_game(_packages, _id), do: {:error, :invalid_game_selection}
 
-  defp validate_all_game_refs(packages, blocks) do
+  defp validate_all_game_refs(packages, blocks, by_id) do
     Enum.reduce_while(packages, :ok, fn
-      %{manifest: manifest, catalog: %{catalog: %{game: %Config{} = game}}}, :ok ->
+      %{manifest: manifest, catalog: %{catalog: %{game: %Config{} = game}}} = package, :ok ->
         allowed_plugins = [manifest["id"] | manifest["dependencies"]]
+        game = without_plugin_abilities(game, ability_modules(package, by_id))
 
         cond do
           not valid_game_refs?(game, allowed_plugins, blocks) ->

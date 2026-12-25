@@ -76,7 +76,7 @@ true = World.get_block(px + 1, highest, pz) == 0
 
 player = Characters.snapshot()
 
-{:ok, [{_, {false, false, false}, false}]} =
+{:ok, [{_, {false, false, false}, false, _}]} =
   Wyram.Engine.Collision.sweep([
     {List.to_tuple(player.feet), {0.0, 0.0, 0.0}, player.radius, player.height}
   ])

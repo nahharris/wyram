@@ -1,8 +1,10 @@
+mod process_priority;
 mod process_watch;
 mod timer_resolution;
 mod worldgen;
 
-use rustler::{Binary, Env, NewBinary};
+use rustler::{Atom, Binary, Env, NewBinary, NifUntaggedEnum};
+use wyram_core::Side;
 
 fn binary_from_bytes<'a>(env: Env<'a>, bytes: &[u8]) -> Binary<'a> {
     // Single blocks are small enough to live on the heap of the process.
@@ -49,8 +51,50 @@ fn write_block<'a>(
 }
 
 type Position = (f64, f64, f64);
-type Query = (Position, Position, f64, f64);
-type QueryResult = (Position, (bool, bool, bool), bool);
+type Touched = Option<(u16, Atom, f64)>;
+/// Where a body ended up, which axes were blocked, whether terrain was missing, and what it touched on
+/// each axis.
+type Swept = (
+    Position,
+    (bool, bool, bool),
+    bool,
+    (Touched, Touched, Touched),
+);
+/// A block that a line met, with its side unless the line started inside of it, and its cell.
+type Met = (u16, Option<Atom>, (i32, i32, i32));
+
+/// A body to move, or a line to look along, which starts with the atom `ray`.
+#[derive(NifUntaggedEnum)]
+enum Query {
+    Sweep((Position, Position, f64, f64)),
+    Ray((Atom, Position, Position)),
+}
+
+#[derive(NifUntaggedEnum)]
+enum QueryResult {
+    Sweep(Swept),
+    /// Where the line ended, what it met, and whether terrain was missing.
+    Ray((Position, Option<Met>, bool)),
+}
+
+mod sides {
+    rustler::atoms! { top, bottom, north, south, east, west }
+}
+
+fn side(side: Side) -> Atom {
+    match side {
+        Side::Top => sides::top(),
+        Side::Bottom => sides::bottom(),
+        Side::North => sides::north(),
+        Side::South => sides::south(),
+        Side::East => sides::east(),
+        Side::West => sides::west(),
+    }
+}
+
+fn touched(touch: wyram_core::Touch) -> (u16, Atom, f64) {
+    (touch.block, side(touch.side), touch.area)
+}
 
 #[rustler::nif(schedule = "DirtyCpu")]
 fn read_blocks(
@@ -97,7 +141,7 @@ fn liquid_positions(
 }
 
 #[rustler::nif(schedule = "DirtyCpu")]
-fn sweep_bodies(
+fn sweep_packed(
     chunks: Vec<((i32, i32, i32), Binary<'_>)>,
     queries: Vec<Query>,
     noncolliding: Vec<u16>,
@@ -113,12 +157,52 @@ fn sweep_bodies(
     .with_noncolliding(&noncolliding);
     queries
         .into_iter()
-        .map(|(p, d, r, h)| {
-            let result = world.sweep([p.0, p.1, p.2], [d.0, d.1, d.2], r, h)?;
-            let [x, y, z] = result.position;
-            let [a, b, c] = result.blocked;
-            Ok(((x, y, z), (a, b, c), result.unavailable))
+        .map(|query| match query {
+            Query::Sweep((p, d, r, h)) => {
+                let result = world.sweep(p.into(), d.into(), r, h)?;
+                let touched = result.touched.map(|touch| touch.map(touched));
+                Ok(QueryResult::Sweep((
+                    result.position.into(),
+                    result.blocked.into(),
+                    result.unavailable,
+                    touched.into(),
+                )))
+            }
+            Query::Ray((_, from, by)) => {
+                let ray = world.ray(from.into(), by.into())?;
+                let hit = ray
+                    .hit
+                    .map(|hit| (hit.block, hit.side.map(side), hit.cell.into()));
+                Ok(QueryResult::Ray((
+                    ray.position.into(),
+                    hit,
+                    ray.unavailable,
+                )))
+            }
         })
+        .collect()
+}
+
+/// How deep bodies are in liquid. `fills` holds the handle of a block, of its liquid, and how much of
+/// the cell it fills.
+#[rustler::nif(schedule = "DirtyCpu")]
+fn immerse_bodies(
+    chunks: Vec<((i32, i32, i32), Binary<'_>)>,
+    bodies: Vec<((f64, f64, f64), f64, f64)>,
+    fills: Vec<(u16, u16, f64)>,
+) -> Result<Vec<Option<(u16, f64)>>, &'static str> {
+    if bodies.len() > 256 {
+        return Err("oversized character batch");
+    }
+    let fills = wyram_core::immersion::Fills::new(fills.into_iter())?;
+    let world = wyram_core::PackedWorld::new(
+        chunks
+            .iter()
+            .map(|(key, bytes)| ([key.0, key.1, key.2], bytes.as_slice())),
+    )?;
+    bodies
+        .into_iter()
+        .map(|((x, y, z), radius, height)| world.immersion(&fills, [x, y, z], radius, height))
         .collect()
 }
 rustler::init!("Elixir.Wyram.Engine.Native");

@@ -57,6 +57,7 @@ fn resident_blended_draw_matches_vertex_reference_pixels() {
     let view = View {
         eye: Vec3::ZERO,
         ahead: Vec3::Z,
+        up: Vec3::Y,
         reach: [1.0; 2],
     };
     light.prepare(&queue, &crate::sky::mood(10.0, Default::default()), &view);

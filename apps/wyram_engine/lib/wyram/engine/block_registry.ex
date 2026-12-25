@@ -1,5 +1,6 @@
 defmodule Wyram.Engine.BlockRegistry do
   @moduledoc "Finite liquid states share packed handles with blocks and persistent logical names."
+  alias Wyram.Engine.Surfaces
 
   def expand(blocks) do
     Enum.flat_map(blocks, fn block ->
@@ -53,9 +54,7 @@ defmodule Wyram.Engine.BlockRegistry do
         liquid = liquids[id]
 
         height =
-          if liquid && liquid.level > 0 && not liquid.falling,
-            do: (liquid.max_level + 1 - liquid.level) / (liquid.max_level + 1),
-            else: 1.0
+          if liquid, do: fill(liquid), else: 1.0
 
         {id,
          %{
@@ -77,7 +76,35 @@ defmodule Wyram.Engine.BlockRegistry do
         {ids[block.id], wire_texture(texture)}
       end
 
-    %{liquids: liquids, render: render, noncolliding: noncolliding, textures: textures}
+    %{
+      liquids: liquids,
+      render: render,
+      noncolliding: noncolliding,
+      surfaces: Surfaces.table(blocks, ids),
+      textures: textures,
+      immersion: immersion(liquids)
+    }
+  end
+
+  # How much of its cell a liquid fills from below.
+  defp fill(%{level: level, falling: falling, max_level: max}),
+    do: if(level > 0 and not falling, do: (max + 1 - level) / (max + 1), else: 1.0)
+
+  # What characters need to know: the liquid of each block and how much of the cell it fills, and
+  # how each liquid treats what is in it.
+  defp immersion(liquids) do
+    %{
+      fills: for({id, liquid} <- liquids, do: {id, liquid.source, fill(liquid)}),
+      kinds:
+        for {id, %{source: id} = liquid} <- liquids, into: %{} do
+          {id,
+           %{
+             liquid: liquid.identity,
+             thickness: Map.get(liquid, :thickness, 1.0),
+             buoyancy: Map.get(liquid, :buoyancy, 1.0)
+           }}
+        end
+    }
   end
 
   defp wire_texture(texture) do

@@ -1,6 +1,6 @@
 defmodule Wyram.Character.ModelTest do
   use ExUnit.Case, async: true
-  alias Wyram.Character.{Catalog, Definition, Model, Profile}
+  alias Wyram.Character.{Catalog, Definition, Model}
 
   test "original model import validates geometry and ordered skeleton references" do
     model = Model.fallback()
@@ -21,7 +21,7 @@ defmodule Wyram.Character.ModelTest do
   end
 
   test "catalog rejects invalid roster and model substitution" do
-    catalog = %{models: [Model.fallback()], definitions: [Definition.player(Profile.default())]}
+    catalog = %{models: [Model.fallback()], definitions: [Definition.player()]}
     assert [%Definition{id: "player", model: "default"}] = catalog.definitions
     assert :ok = Catalog.validate(catalog.models, catalog.definitions)
     duplicate = catalog.definitions ++ catalog.definitions

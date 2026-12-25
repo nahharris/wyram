@@ -1,10 +1,10 @@
-# Compile the whole production modules in isolation, preserving their private functions.
-# ChunkData comes along because World calls it while compiling. World's other callbacks
-# reference engine modules outside the address call graph.
+# Compile the production modules in isolation, preserving their private functions. World calls
+# ChunkData while compiling. Other callbacks of the engine reference modules outside of the
+# proven functions.
 [output] = System.argv()
 engine = Path.expand("../../apps/wyram_engine/lib/wyram/engine", __DIR__)
 files = ["chunk_data.ex", "chunk_stream.ex", "distant_terrain.ex", "region.ex", "world.ex"]
-sources = Enum.map(files, &Path.join(engine, &1))
+api = Path.expand("../../apps/wyram_plugin_api/lib/wyram", __DIR__)
 
 Code.compiler_options(
   debug_info: true,
@@ -19,32 +19,95 @@ Code.compiler_options(
   ]
 )
 
-{:ok, modules, _} =
-  Kernel.ParallelCompiler.compile_to_path(sources, output, return_diagnostics: true)
+sources = Enum.map(files, &Path.join(engine, &1)) ++ Path.wildcard(Path.join(api, "**/*.ex"))
 
-alias Wyram.Engine.{ChunkData, ChunkStream, DistantTerrain, Region, World}
-[ChunkData, ChunkStream, DistantTerrain, Region, World] = Enum.sort(modules)
+{:ok, compiled, _} =
+  Kernel.ParallelCompiler.compile_to_path(sources, output, return_diagnostics: true)
 
 Code.prepend_path(output)
 
+roots = [
+  {Wyram.Engine.World, :address, 1},
+  {Wyram.Engine.Region, :keep_chunk?, 2},
+  {Wyram.Engine.ChunkData, :full, 1},
+  {Wyram.Engine.ChunkStream, :box, 4},
+  {Wyram.Engine.ChunkStream, :loaded?, 3},
+  {Wyram.Engine.ChunkStream, :keep?, 4},
+  {Wyram.Engine.DistantTerrain, :least_rings, 1},
+  {Wyram.Character.Motion, :integrate, 3},
+  {Wyram.Character.Motion, :limit, 2},
+  {Wyram.Character.Motion, :redirect, 7},
+  {Wyram.Character.Runner, :walk, 5},
+  {Wyram.Character.Runner, :react, 3},
+  {Wyram.Character.Runner, :carry, 3},
+  {Wyram.Character.Runner, :stay, 1},
+  {Wyram.Character.Input, :edge, 4},
+  {Wyram.Ability.Edge, :ground, 4},
+  {Wyram.Ability.Hang, :in_reach?, 2},
+  {Wyram.Ability.Hang, :leap, 1},
+  {Wyram.Ability.Hang, :climb, 1},
+  {Wyram.Ability.Scramble, :highest, 1},
+  {Wyram.Ability.Bounce, :boosted, 3},
+  {Wyram.Ability.Bounce, :speed, 3},
+  {Wyram.Ability.Bounce, :bounces, 1},
+  {Wyram.Ability.Hook, :arrive, 1},
+  {Wyram.Ability.Hook, :press, 3},
+  {Wyram.Ability.Hook, :presses, 2},
+  {Wyram.Ability.Hook, :out?, 3},
+  {Wyram.Ability.Hook, :means, 4},
+  {Wyram.Ability.Hook, :wait, 3},
+  {Wyram.Ability.Hook, :follow, 2},
+  {Wyram.Ability.Rope, :pay, 3},
+  {Wyram.Ability.Rope, :energy, 3},
+  {Wyram.Ability.Rope, :left, 3},
+  {Wyram.Ability.Rope, :pump, 3},
+  {Wyram.Ability.Rope, :take, 3},
+  {Wyram.Ability.Rope, :wind, 4},
+  {Wyram.Ability.Rope, :spun, 4},
+  {Wyram.Ability.Jump, :takeoff, 2},
+  {Wyram.Ability.Jump, :brake, 4},
+  {Wyram.Ability.Swim, :push, 4}
+]
+
 # A stale BEAM already loaded from a dependency must never satisfy this proof.
-for module <- modules do
+for module <- roots |> Enum.map(&elem(&1, 0)) |> Enum.uniq() do
+  true = module in compiled
   beam = Path.join(output, "#{module}.beam")
   ^beam = List.to_string(:code.which(module))
 end
 
-roots = [
-  {World, :address, 1},
-  {Region, :keep_chunk?, 2},
-  {ChunkData, :full, 1},
-  {ChunkStream, :box, 4},
-  {ChunkStream, :loaded?, 3},
-  {ChunkStream, :keep?, 4},
-  {DistantTerrain, :least_rings, 1}
+# What a proof can't follow. A call to one of these never returns in Lean, so nothing is proved
+# about the code behind it. These are transcendental functions, log messages, the text of errors, and
+# the kinds of collections that the abilities don't use.
+cutoffs = [
+  {:math, :sin, 1},
+  {:math, :cos, 1},
+  {:math, :atan2, 2},
+  {:math, :exp, 1},
+  {:math, :pi, 0},
+  {Kernel, :inspect, 2},
+  ArgumentError,
+  Exception,
+  Inspect,
+  IO,
+  KeyError,
+  Logger,
+  String.Chars,
+  Enum.EmptyError,
+  Protocol.UndefinedError,
+  Enumerable.Date.Range,
+  Enumerable.File.Stream,
+  Enumerable.Function,
+  Enumerable.GenEvent.Stream,
+  Enumerable.HashDict,
+  Enumerable.HashSet,
+  Enumerable.IO.Stream,
+  Enumerable.JSON,
+  Enumerable.MapSet,
+  Enumerable.Range,
+  Enumerable.Stream
 ]
 
-# Building the text of an error is left out. A function that gets there still never returns.
-cutoffs = [{String.Chars, :to_string, 1}, {ArgumentError, :exception, 1}]
 reports = Lynx.translate(roots, output, cache: false, cutoffs: cutoffs)
 
 for report <- reports do
@@ -55,9 +118,10 @@ for report <- reports do
   end
 end
 
-translated = for %{status: :ok, module: module} <- reports, do: module
-missing = for {module, _, _} <- roots, to_string(module) not in translated, do: module
-
-if missing != [] or length(translated) != length(reports) do
-  raise "Lynx did not translate all roots and their dependencies: #{inspect(missing)}"
+for {module, _, _} <- roots do
+  unless Enum.any?(reports, &(&1.module == "#{module}")),
+    do: raise("Lynx did not translate #{inspect(module)}")
 end
+
+unless Enum.all?(reports, &(&1.status == :ok)),
+  do: raise("Lynx did not translate everything the proofs need")
