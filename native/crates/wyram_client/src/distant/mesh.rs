@@ -16,6 +16,7 @@ use crate::world::Descriptors;
 /// Keep the extra word local to distant meshes.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
+#[cfg_attr(target_arch = "wasm32", derive(serde::Serialize, serde::Deserialize))]
 pub struct TileVertex {
     pub position: [f32; 3],
     pub paint: Paint,
@@ -41,6 +42,7 @@ fn water(descriptors: &Descriptors, top: i32, id: u16) -> u32 {
 pub type Quad = [TileVertex; 4];
 
 #[derive(Debug, Default)]
+#[cfg_attr(target_arch = "wasm32", derive(serde::Serialize, serde::Deserialize))]
 pub struct TileMesh {
     pub solid: Vec<Quad>,
     pub liquid: Vec<Quad>,

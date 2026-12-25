@@ -30,6 +30,7 @@ pub type Pixels = [[u8; 3]; PIXELS];
 /// The look of one face: a block and an index in `chunk_mesh::FACES`, or a plain color.
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, bytemuck::Pod, bytemuck::Zeroable)]
+#[cfg_attr(target_arch = "wasm32", derive(serde::Serialize, serde::Deserialize))]
 pub struct Paint(u32);
 
 impl Paint {
