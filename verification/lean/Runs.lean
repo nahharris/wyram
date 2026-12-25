@@ -676,4 +676,166 @@ theorem tile_keeps_solid (cell amount : Rat) (hc : 0 ≤ cell) (parts : List Sam
   intro p c
   rw [cut r cell amount p c, cut r 0 amount p c]
 
+/-! Layers around one axis, the cut that breaks them off, and distant columns. -/
+
+-- Wear::depth before the amount, for a part with this half radius. The field
+-- is capped at half the radius, or at one block for a part thinner than two.
+def limit (half : Rat) : Rat := if half ≤ 1 then 1 else half
+
+def capped (field half : Rat) : Rat :=
+  if field ≤ limit half then field else limit half
+
+-- Two parts at one place have the same field. The wider one loses at least
+-- as much as the thinner one, and at most half of what lies between them more.
+theorem outer_loses_more (amount field inner outer : Rat) (ha : 0 ≤ amount)
+    (ha1 : amount ≤ 1) (order : inner ≤ outer) :
+    amount * capped field inner ≤ amount * capped field outer ∧
+    amount * capped field outer - amount * capped field inner ≤ outer - inner := by
+  have caps : limit inner ≤ limit outer ∧ limit outer - limit inner ≤ outer - inner := by
+    unfold limit
+    split <;> split <;> grind
+  have low : 0 ≤ capped field outer - capped field inner := by
+    unfold capped
+    split <;> split <;> grind
+  have high : capped field outer - capped field inner ≤ outer - inner := by
+    unfold capped
+    split <;> split <;> grind
+  have scaled := Rat.mul_nonneg ha low
+  have rest := Rat.mul_nonneg (a := 1 - amount)
+    (b := capped field outer - capped field inner) (by grind) low
+  constructor <;> grind
+
+-- Two solid layers around one axis, seen at one place: the same distance from
+-- the axis in both. The rounded losses differ by no more than what lies
+-- between the layers. outer_loses_more leaves half of that for the rounding.
+-- Then the inner layer is left only where the outer one is left too.
+theorem layers_keep_order (amount : Rat) (inner outer : Sample)
+    (within : inner.block ≠ 0) (thick : 0 ≤ inner.radius)
+    (order : inner.radius ≤ outer.radius) (same : inner.distanceSq = outer.distanceSq)
+    (gap : r.round (amount * outer.depth) - r.round (amount * inner.depth) ≤
+      outer.radius - inner.radius)
+    (h : hit r 0 amount inner = true) : hit r 0 amount outer = true := by
+  have wi : width 0 inner = inner.radius := by unfold width; split <;> grind
+  have wo : width 0 outer = outer.radius := by unfold width; split <;> grind
+  simp only [hit, inside, Bool.and_eq_true, decide_eq_true_eq, wi, wo] at h ⊢
+  refine ⟨?_, ?_⟩
+  · rw [← same]
+    exact Rat.le_trans h.1 (square_mono r thick order)
+  · rcases h.2 with cutout | zero | ⟨tip, boundary⟩
+    · exact absurd cutout within
+    · exact .inr (.inl zero)
+    · refine .inr (.inr ⟨by grind, ?_⟩)
+      rw [← same]
+      exact Rat.le_trans boundary (rounded_mono r (by grind) (by grind))
+
+-- Placed::reaches projects a place onto the axis. For an upright axis from
+-- height a to height b this is the share of the way, kept between the ends.
+def share (a b y : Rat) : Rat :=
+  if (y - a) * (b - a) ≤ 0 then 0
+  else if (b - a) * (b - a) ≤ (y - a) * (b - a) then 1
+  else (y - a) * (b - a) / ((b - a) * (b - a))
+
+-- The squared distance of a place from that axis. `side` is the squared
+-- distance from its column.
+def apart (a b side y : Rat) : Rat :=
+  side + (y - (a + (b - a) * share a b y)) * (y - (a + (b - a) * share a b y))
+
+-- At the height of its top and above, an upright layer measures from its top.
+-- So does a cut that begins at that top and runs down, however short it is.
+theorem same_end (foot top below side y : Rat) (stands : foot < top) (down : below < top)
+    (above : top ≤ y) :
+    apart foot top side y = side + (y - top) * (y - top) ∧
+    apart top below side y = side + (y - top) * (y - top) := by
+  have up := Rat.mul_nonneg (a := y - top) (b := top - foot) (by grind) (by grind)
+  have long := Rat.mul_pos (a := top - foot) (b := top - foot) (by grind) (by grind)
+  have back := Rat.mul_nonneg (a := y - top) (b := top - below) (by grind) (by grind)
+  constructor
+  · have one : share foot top y = 1 := by
+      unfold share
+      split
+      · grind
+      · split <;> grind
+    unfold apart
+    rw [one]
+    grind
+  · have zero : share top below y = 0 := by
+      unfold share
+      split <;> grind
+    unfold apart
+    rw [zero]
+    grind
+
+-- A cut that is at least as wide as a layer is drawn, both measured from one
+-- point as in same_end. Whatever is left of the layer there, at any wear and
+-- any cell size, the cut takes. No dome stays above a break.
+theorem break_takes_the_end (cell amount other : Rat) (layer opening : Sample)
+    (empty : opening.block = 0) (drawn : 0 ≤ width cell layer)
+    (wide : width cell layer ≤ opening.radius)
+    (same : opening.distanceSq = layer.distanceSq)
+    (h : hit r cell amount layer = true) : hit r 0 other opening = true := by
+  have reach : width 0 opening = opening.radius := by unfold width; split <;> grind
+  rw [cut r 0 other opening empty]
+  simp only [hit, inside, Bool.and_eq_true, decide_eq_true_eq] at h ⊢
+  rw [reach, same]
+  exact Rat.le_trans h.1 (square_mono r drawn wide)
+
+-- add_column. Over an earlier solid block of the same structure, a solid part
+-- of another block is kept back unless it also shows inside.
+def layered (test shows : Sample → Bool) (old : Nat) (p : Sample) : Nat :=
+  if old ≠ 0 ∧ paint test old p ≠ 0 ∧ paint test old p ≠ old ∧ shows p = false then old
+  else paint test old p
+
+private theorem layered_solid (test shows : Sample → Bool) (a b : Nat) (p : Sample)
+    (h : a = 0 ↔ b = 0) : layered test shows a p = 0 ↔ paint test b p = 0 := by
+  unfold layered paint
+  by_cases t : test p = true <;> by_cases s : shows p = true <;> grind
+
+-- The rule for layers changes which block a cell shows, and never whether
+-- the cell is solid. `shows` is arbitrary.
+theorem layers_keep_solid (test shows : Sample → Bool) (parts : List Sample) (old : Nat) :
+    parts.foldl (layered test shows) old = 0 ↔ parts.foldl (paint test) old = 0 := by
+  suffices general : ∀ a b : Nat, (a = 0 ↔ b = 0) →
+      (parts.foldl (layered test shows) a = 0 ↔ parts.foldl (paint test) b = 0) from
+    general old old Iff.rfl
+  induction parts with
+  | nil => intro a b h; exact h
+  | cons p ps ih =>
+    intro a b h
+    simp only [List.foldl_cons]
+    exact ih _ _ (layered_solid test shows a b p h)
+
+-- So what is proven of solid cells holds with the rule: where a distant
+-- column is open, the world is open.
+theorem layered_tile_keeps_solid (cell amount : Rat) (hc : 0 ≤ cell)
+    (shows : Sample → Bool) (parts : List Sample) :
+    parts.foldl (layered (hit r cell amount) shows) 0 = 0 →
+    parts.foldl (paint (hit r 0 amount)) 0 = 0 := by
+  intro h
+  exact tile_keeps_solid r cell amount hc parts ((layers_keep_solid _ shows parts 0).mp h)
+
+-- A cell shows an inner layer only a whole cell inside what is drawn of it.
+-- `x` and `z` lead from the axis of an upright part to the sample of the cell,
+-- and the sample of the cell beside it is one cell further along x. That one
+-- is inside what is drawn of the outer layer, which is at least as wide. The
+-- other three sides are the same after turning or mirroring the part. So a
+-- cell with an open side keeps the block of the outer layer.
+theorem shown_has_no_open_side (x z cell inner outer : Rat) (hc : 0 ≤ cell)
+    (order : inner ≤ outer) (deep : cell ≤ inner)
+    (shows : x * x + z * z ≤ (inner - cell) * (inner - cell)) :
+    (x + cell) * (x + cell) + z * z ≤ outer * outer := by
+  have zz : 0 ≤ z * z := by
+    by_cases s : 0 ≤ z
+    · exact Rat.mul_nonneg s s
+    · have := Rat.mul_nonneg (a := -z) (b := -z) (by grind) (by grind)
+      grind
+  have near : x ≤ inner - cell := by
+    by_cases c : x ≤ inner - cell
+    · exact c
+    · have := Rat.mul_pos (a := x - (inner - cell)) (b := x + (inner - cell))
+        (by grind) (by grind)
+      grind
+  have along := Rat.mul_nonneg (a := inner - cell - x) (b := cell) (by grind) hc
+  have spread := Rat.mul_nonneg (a := outer - inner) (b := outer + inner) (by grind) (by grind)
+  grind
+
 end Wear

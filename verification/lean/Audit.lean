@@ -22,6 +22,10 @@ run_cmd do
                ``Structure.every_choice,
                ``Wear.cut, ``Wear.hit_mono, ``Wear.wider, ``Wear.readers,
                ``Wear.zero_exact, ``Wear.only_loses, ``Wear.tile_keeps_solid,
+               ``Wear.outer_loses_more, ``Wear.layers_keep_order,
+               ``Wear.same_end, ``Wear.break_takes_the_end,
+               ``Wear.layers_keep_solid, ``Wear.layered_tile_keeps_solid,
+               ``Wear.shown_has_no_open_side,
                ``Near.box, ``Near.loaded, ``Near.ball, ``Near.rings, ``Near.oneFewest,
                ``Near.keepBound, ``Near.keepAfterMove, ``Near.keepCurrent,
                ``Groups.rockBetween, ``Groups.chasmsStayClear, ``Groups.placesExist] do
@@ -46,3 +50,20 @@ run_cmd do
   if result.exitCode != 0 then
     throwError "Structure compaction failed: {result.stdout}{result.stderr}"
   logInfo m!"Structure compaction against Elixir: {result.stdout}"
+
+-- The rules for breaks and layers in Runs.lean are about any numbers. Put the
+-- numbers of every standing stone trunk into them, from the real builder of
+-- the game plugin. The Windows suite runs the same file.
+open Lean in
+run_cmd do
+  let api := "../../apps/wyram_plugin_api/lib/wyram/"
+  let plugin := "../../plugins/wyram/lib/"
+  let result ← IO.Process.output {
+    cmd := "elixir"
+    args := #["-r", api ++ "block/ref.ex", "-r", api ++ "world_gen/schema.ex",
+              "-r", api ++ "world_gen/part.ex", "-r", api ++ "world_gen/structure.ex",
+              "-r", plugin ++ "stone_trunks/pieces.ex", "-r", plugin ++ "stone_trunks/grove.ex",
+              "-r", plugin ++ "stone_trunks.ex", "../../scripts/test-stone-trunk-breaks.exs"] }
+  if result.exitCode != 0 then
+    throwError "Stone trunk breaks failed: {result.stdout}{result.stderr}"
+  logInfo m!"Stone trunk breaks against Elixir: {result.stdout}"
