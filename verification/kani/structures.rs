@@ -238,15 +238,29 @@ fn key(found: Option<Found>) -> Option<Key> {
     found.map(|f| (f.member, f.site.anchor, f.hash))
 }
 
+/// A new memory is the one that `a_remembered_cell_equals_a_fresh_search` begins with.
+#[kani::proof]
+#[kani::unwind(258)]
+fn a_new_memory_has_256_slots_and_knows_nothing() {
+    let mut memory = Memory::new();
+    assert!(memory.0.len() == 256, "another number of slots");
+    let slot: usize = kani::any();
+    kani::assume(slot < 256);
+    let empty = memory.0[slot].get_mut().unwrap().is_none();
+    kani::cover!(slot == 255, "the last slot");
+    assert!(empty, "a new memory knows a cell");
+    std::mem::forget(memory);
+}
+
 /// What a memory answers for a cell is what a search of that cell finds, whatever it was
 /// asked before. By induction over all questions: the slot of the cell holds nothing, or the
 /// right answer for one of the cells that share it, and that stays so. The question of another
 /// thread can only fall between looking up and writing down, as both hold the lock. Here it
 /// falls there: the search itself asks for any other cell.
 #[kani::proof]
-#[kani::unwind(258)]
+#[kani::unwind(4)]
 fn a_remembered_cell_equals_a_fresh_search() {
-    let memory = Memory::new();
+    let memory = Memory(Vec::from([const { Mutex::new(None) }; 256]));
     let cells: [[i32; 2]; 2] = kani::any();
     let [asked, other] = cells;
     // The right answers. Equal cells have equal ones.

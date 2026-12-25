@@ -152,6 +152,8 @@ struct Heights {
     base: i32,
     bottom: i32,
     top: i32,
+    /// How high a hall can be, for `Structure::rise` as it follows from the top.
+    highest: i32,
 }
 
 /// The bed of a structure that is sixteen blocks wide, lies around the column 0, 0 and is
@@ -161,8 +163,12 @@ fn level_bed(lying: Lying) -> (Bed, Heights) {
     let base = between(-100_000, 100_000);
     let bottom = between(base - 2048, base + 2048);
     let top = between(bottom, base + 2048);
+    let hall = any_hall();
+    // The form that stands there need not be the highest one, nor of the largest size.
+    let rise = between(top - base, 2048);
+    let highest = highest(rise, &hall);
     let bed = Bed::new(
-        &any_hall(),
+        &hall,
         Laid {
             anchor: [0, base, 0],
             turn: [1.0, 0.0],
@@ -174,7 +180,13 @@ fn level_bed(lying: Lying) -> (Bed, Heights) {
             hash: kani::any(),
         },
     );
-    (bed, Heights { base, bottom, top })
+    let heights = Heights {
+        base,
+        bottom,
+        top,
+        highest,
+    };
+    (bed, heights)
 }
 
 /// Any distance from the middle of the hall, if there is a hall.
@@ -198,7 +210,8 @@ fn known_room(_: &Generator, _: [i32; 2], away: f64, height: f64) -> Option<[f64
 /// every part of the structure it keeps rock that is at least a shell thick, from below the
 /// lowest part up to the floor. Around a buried structure it keeps all rock from there to a
 /// shell above the highest part, and opens nothing. A hall begins on the floor and ends
-/// below the roof of the underworld.
+/// below the roof of the underworld. It is never higher than `highest` says, which boxes
+/// rely on to know sealed caverns at its other end.
 ///
 /// The box has no lower end, because an opening that begins far below ends on the kept
 /// rock. So a chunk finds every bed that keeps or opens anything in one of its columns,
@@ -248,6 +261,11 @@ fn a_bed_keeps_and_opens_only_what_its_box_holds() {
         assert!(lying != Lying::Buried, "a buried structure has a hall");
         assert!(low >= heights.base, "a hall opens below its floor");
         assert!(high <= bed.max[1], "a hall opens above the box");
+        assert!(
+            high - low <= heights.highest,
+            "a hall is higher than the world expects"
+        );
+        kani::cover!(high - low > 1000, "a high hall");
         assert!(
             column.underworld.is_some_and(|(roof, _)| high <= roof),
             "a hall opens above the roof"
