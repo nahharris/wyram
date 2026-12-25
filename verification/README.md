@@ -207,6 +207,16 @@ The implementation tests also exercise unloading and reloading the same
 revision. An already displayed mesh may remain visible while work is pending.
 This property concerns acceptance of new results.
 
+In [TraceHistory](tla/TraceHistory.tla), six writers can reserve consecutive
+event IDs before any of them publishes to a two-slot ring. A writer may pause
+across two wraps. A reader samples the cursor once and may pause before each
+lookup. A slot keeps the greatest ID published to it. Every ID through the
+sampled cursor is returned once or counted as lost, even when it is still
+pending. This checks one read from zero, before filtering. No fairness, restart,
+payload or receipt semantics are modeled. The separate receipt key has one
+writer, the client port. The frame tests cover that assumption at the protocol
+boundary. An unconditional slot replacement lets writer 1 overwrite writer 3.
+
 In [Presses](tla/Presses.tla), a client counts the presses of keys and numbers
 its packets. Packets arrive in any order, more than once or never, while steps,
 teleports and new clients come at any time. An observer counts the presses in
