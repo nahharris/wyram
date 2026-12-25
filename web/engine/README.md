@@ -16,16 +16,23 @@ Keep isolation scoped to the game.
 
 ## One session
 
-Import `startEngine` from `./engine/engine.js` relative to the game page.
-Install the packet callback before awaiting startup. It can receive the
-initial catalog while the application is starting.
+Import `openEngine` from `./engine/engine.js` relative to the game page.
+The packet callback can receive the initial catalog while the application
+is starting. `send` and `stop` work at once. Packets sent early wait in
+order until the engine can read them. `ready` rejects if startup fails, and
+`onError` reports any failure once. `stop` can be called at any time, any
+number of times.
 
 ```js
-const engine = await startEngine(onPacket, onError);
+const engine = openEngine(onPacket, onError);
 engine.send(packetBytes);
+await engine.ready;
 // When leaving play
 engine.stop();
 ```
+
+`startEngine(onPacket, onError)` resolves to the same object once the
+engine is ready, for callers that only send after startup.
 
 Both directions use the desktop packet bodies as `Uint8Array` values. The
 worker removes a private byte that prevents Popcorn from converting valid
@@ -61,9 +68,32 @@ The Rust bridge sends each existing batch as the external term for a list
 of positional arguments and decodes the returned term. A single owner keeps
 one invocation in flight. This can delay simulation behind terrain work.
 The renderer continues independently. At 16 outstanding packets the port
-waits for consumption. The page reports an error if 128 inputs pile up
-before the port accepts them, since silently dropping an edit or a key
-release would change play.
+waits for consumption.
+
+## Packets to the engine
+
+The port acknowledges each packet it reads. [`outbox.js`](outbox.js) lets
+16 unacknowledged packets travel and keeps the rest on the page, including
+everything sent before the engine is ready. It follows the desktop
+client's `queue.rs`. A waiting input or view gives way to a newer one,
+which goes to the back of the queue. Each input carries the counted
+presses and the keys still held, so a stalled engine costs intermediate
+motion only, and the last input always arrives. Edits and other requests
+keep their order. The session ends with an error once 128 of them wait,
+as the desktop client does, since losing an edit silently would change
+play. Movement alone never ends a session.
+
+Order rests on Popcorn 1.0.2. Its `send` posts to the VM worker before its
+first `await`, and the VM worker enqueues each message without yielding
+(`index.mjs` `sendBridge`, `worker.mjs` `popcorn:send`). `JS.run!` awaits
+the promise that `self.output` returns, which is what holds the port at 16
+packets. This was read in the bundled runtime. It is not a documented
+guarantee, so recheck it when the Popcorn version changes. An
+acknowledgement for a packet that was never sent ends the session.
+
+```sh
+node --test "web/engine/test/*.test.mjs"
+```
 
 ## Check a static build
 

@@ -1,60 +1,77 @@
-/** Start one fresh world. Packet callbacks can run before the promise resolves. */
-export async function startEngine(onPacket, onError) {
-  return new Promise((resolve, reject) => {
-    let worker;
-    let stopped = false;
-    let pending = 0;
-    const timer = setTimeout(() => fail(new Error("Wyram startup timed out")), 180_000);
+import { Outbox } from "./outbox.js";
 
-    function stop() {
-      stopped = true;
-      clearTimeout(timer);
-      worker?.terminate();
+/**
+ * Start one fresh world. `send` and `stop` work at once: packets wait in order
+ * until the engine can read them. `ready` settles when startup ends. Packet
+ * callbacks can run before then. `onError` runs at most once, for any failure.
+ */
+export function openEngine(onPacket, onError) {
+  let worker;
+  let stopped = false;
+  let settle;
+  const ready = new Promise((resolve, reject) => { settle = { resolve, reject }; });
+  // The caller hears every failure through onError, with or without awaiting this.
+  ready.catch(() => {});
+  const timer = setTimeout(() => fail(new Error("Wyram startup timed out")), 180_000);
+  const outbox = new Outbox(bytes => worker.postMessage(bytes, [bytes.buffer]));
+
+  function stop() {
+    if (stopped) return;
+    stopped = true;
+    clearTimeout(timer);
+    worker?.terminate();
+    settle.reject(new Error("Wyram was stopped"));
+  }
+
+  function fail(error) {
+    if (stopped) return;
+    settle.reject(error);
+    stop();
+    onError(error);
+  }
+
+  function send(bytes) {
+    if (stopped) return;
+    // Copy only the visible bytes. The caller may reuse its Wasm memory immediately.
+    // Movement never fills the queue. Losing an edit silently would change play.
+    if (!outbox.push(new Uint8Array(bytes))) fail(new Error("Wyram is no longer reading edits"));
+  }
+
+  try {
+    if (!self.crossOriginIsolated || typeof SharedArrayBuffer === "undefined") {
+      throw new Error("Wyram requires an isolated page with shared WebAssembly memory");
     }
-
-    function fail(error) {
+    worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
+    worker.onerror = event => fail(new Error(event.message || "Wyram worker failed to load"));
+    worker.onmessageerror = () => fail(new Error("Unreadable Wyram worker message"));
+    worker.onmessage = ({ data }) => {
       if (stopped) return;
-      stop();
-      reject(error);
-      onError(error);
-    }
-
-    function send(bytes) {
-      if (stopped) return;
-      if (pending >= 128) return fail(new Error("Wyram is no longer consuming input"));
-      pending++;
-      // Clone only the visible bytes. The caller may reuse its Wasm memory immediately.
-      const copy = new Uint8Array(bytes);
-      worker.postMessage(copy, [copy.buffer]);
-    }
-
-    try {
-      if (!self.crossOriginIsolated || typeof SharedArrayBuffer === "undefined") {
-        throw new Error("Wyram requires an isolated page with shared WebAssembly memory");
-      }
-      worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
-      worker.onerror = event => fail(new Error(event.message || "Wyram worker failed to load"));
-      worker.onmessageerror = () => fail(new Error("Unreadable Wyram worker message"));
-      worker.onmessage = ({ data }) => {
-        if (stopped) return;
+      try {
         if (data === "ready") {
           clearTimeout(timer);
-          resolve({ send, stop });
+          outbox.open();
+          settle.resolve();
         } else if (data === "received") {
-          pending--;
+          outbox.acknowledged();
         } else if (data instanceof Uint8Array) {
-          try {
-            onPacket(data);
-            worker.postMessage("consumed");
-          } catch (error) {
-            fail(error);
-          }
+          onPacket(data);
+          worker.postMessage("consumed");
         } else {
           fail(new Error(data.error));
         }
-      };
-    } catch (error) {
-      fail(error);
-    }
-  });
+      } catch (error) {
+        fail(error);
+      }
+    };
+  } catch (error) {
+    fail(error);
+  }
+  return { send, stop, ready };
+}
+
+/** As openEngine, for callers that only send once the engine is ready. Rejects if startup fails. */
+export async function startEngine(onPacket, onError) {
+  const engine = openEngine(onPacket, onError);
+  await engine.ready;
+  return engine;
 }
