@@ -43,7 +43,8 @@ fn end() -> bool {
     true
 }
 
-fn fail(reason: &str) {
+/// End the session and show the reason on the page. Only the first one counts.
+pub fn fail(reason: &str) {
     if end() {
         ERROR.with(|callback| {
             if let Some(callback) = callback.get() {

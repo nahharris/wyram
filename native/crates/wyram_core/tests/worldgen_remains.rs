@@ -5,7 +5,10 @@ use std::collections::{HashMap, HashSet};
 use worlds::{BONE, CRYSTAL, WATER, caverns, low, restless_caverns, with};
 use wyram_core::{
     ChunkData,
-    worldgen::{Generator, Hall, Lying, Realm, Realms, Room, Settings, Structure, StructurePart},
+    worldgen::{
+        Generator, Hall, Lying, Realm, Realms, Room, Settings, Structure, StructurePart,
+        TILE_CELLS, TileColumns,
+    },
 };
 
 /// Generated blocks, a chunk at a time.
@@ -446,6 +449,106 @@ fn no_hall_opens_a_sealed_cavern() {
         println!("seed {seed}: {places} places in sealed caverns, {cut} of them small");
         assert!(places > 20_000, "seed {seed}: {places}");
     }
+}
+
+/// A thin tower of about 380 blocks in a hall that is a little higher.
+fn tower() -> Structure {
+    Structure {
+        hall: Some(Hall {
+            open: 1.0,
+            partly: 0.0,
+            margin: [40, 48],
+            headroom: [20, 24],
+        }),
+        scale: [1.5, 1.5],
+        parts: vec![StructurePart {
+            from: [0.0, 0.0, 0.0],
+            to: [0.0, 248.0, 0.0],
+            radius: [4.0, 4.0],
+            block: BONE,
+        }],
+        ..remains(None)
+    }
+}
+
+/// A hall that meets a sealed cavern stays closed in the whole column. The cavern can lie
+/// further from a chunk than any plant reaches, at the other end of a high hall.
+#[test]
+fn all_chunks_of_a_high_hall_know_a_sealed_cavern_at_its_other_end() {
+    let settings = with(worlds::sealed_caverns(), Realm::Underworld, |b| {
+        b.structures = vec![tower()];
+        // They look for a ceiling far above the chunk that they hang into.
+        b.features.push(wyram_core::worldgen::Feature {
+            spacing: 128,
+            height: 64,
+            density: 1.0,
+            hangs: true,
+            block: CRYSTAL,
+            accent: CRYSTAL,
+            ..worlds::feature(4, 20, 0)
+        });
+    });
+    let g = Generator::new(2026, settings).unwrap();
+    let mut sealed = g.rooms([-4100; 2], [4100; 2]);
+    sealed.retain(|room| room.sealed);
+    let layers = g.bounds().0.div_euclid(16)..=g.bounds().1.div_euclid(16);
+    let mut cases = [0; 2];
+    for ([x, y, z], _) in lying(&g, 4000) {
+        for room in &sealed {
+            let [rx, ry, rz] = room.place;
+            // Rock around it, as high as the part of the hall above it is wide enough.
+            let end = match (ry + room.height + 4 - y, ry - 4 - y) {
+                (top, _) if (24..=64).contains(&top) => 0,
+                (_, low) if (272..=330).contains(&low) => 1,
+                _ => continue,
+            };
+            // A column inside both.
+            let away = f64::from((rx - x).pow(2) + (rz - z).pow(2)).sqrt();
+            let share = (28.0 / away.max(1.0)).min(1.0);
+            let at = [(x, rx), (z, rz)].map(|(a, r)| a + (f64::from(r - a) * share) as i32);
+            let beside = (at[0] - rx).pow(2) + (at[1] - rz).pow(2);
+            if cases[end] == 12 || beside >= (room.radius - 4).pow(2) {
+                continue;
+            }
+            cases[end] += 1;
+            let [cx, cz] = at.map(|v| v.div_euclid(16));
+            let keys: Vec<_> = layers.clone().map(|cy| [cx, cy, cz]).collect();
+            // Together they know all that lies in the column.
+            let whole = g.chunks(&keys).unwrap();
+            let block = |y: i32| {
+                let chunk = ChunkData::parse(&whole[(y.div_euclid(16) - keys[0][1]) as usize]);
+                let [x, z] = at.map(|v| v.rem_euclid(16) as usize);
+                chunk
+                    .unwrap()
+                    .get((y.rem_euclid(16) as usize * 16 + z) * 16 + x)
+            };
+            let hall = (y.div_euclid(16) - 5)..=((y + 400).div_euclid(16) + 5);
+            for (key, chunk) in keys.iter().zip(&whole).rev() {
+                if hall.contains(&key[1]) {
+                    assert!(
+                        g.chunk(*key).unwrap() == *chunk,
+                        "chunk {key:?} differs alone, beside {room:?} and remains at {x} {y} {z}"
+                    );
+                }
+            }
+            for y in (y - 60..y + 440).step_by(7) {
+                let p = [at[0], y, at[1]];
+                assert_eq!(g.voxel(p), block(y), "at {p:?} beside {room:?}");
+            }
+            let key = at.map(|v| v.div_euclid(2 * TILE_CELLS));
+            let tile = TileColumns::decode(&g.distant_tile(2, key, &[]).unwrap()).unwrap();
+            let cell = [0, 1].map(|i| at[i].div_euclid(2) - key[i] * TILE_CELLS);
+            let [mx, mz] = at.map(|v| v.div_euclid(2) * 2 + 1);
+            for (top, id) in tile.column(cell[0], cell[1]) {
+                // The top of the ground and everything above it.
+                if *top >= g.column(mx, mz).height - 100 {
+                    assert_eq!(g.voxel([mx, *top, mz]), *id, "from afar at {mx} {top} {mz}");
+                }
+            }
+        }
+    }
+    println!("sealed caverns near the lower and the upper end of a hall: {cases:?}");
+    assert!(cases.iter().all(|count| *count >= 3), "{cases:?}");
 }
 
 #[test]

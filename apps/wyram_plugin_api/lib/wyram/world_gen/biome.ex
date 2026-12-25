@@ -3,8 +3,9 @@ defmodule Wyram.WorldGen.Biome do
   A biome of one realm, used by defbiome declarations and game builders.
 
   `realm` is `:surface`, `:ocean`, `:underworld` or `:skies`. Each realm picks its biome for a
-  place on its own, so a biome never changes what lies in another realm. Everything else
-  follows the realm:
+  place on its own, so a biome never changes what lies in another realm. Only the ways
+  down belong to two: a structure or other ground of the surface can move or remove a chasm.
+  Everything else follows the realm:
 
   | | Surface | Ocean | Underworld | Skies |
   | --- | --- | --- | --- | --- |
@@ -33,7 +34,6 @@ defmodule Wyram.WorldGen.Biome do
     Realms,
     Rooms,
     Schema,
-    Sealed,
     Structure,
     Weather
   }
@@ -83,17 +83,45 @@ defmodule Wyram.WorldGen.Biome do
 
   @doc false
   # What the biome puts into the world: blocks, and blocks in a liquid.
-  def places(value),
-    do:
-      Enum.reject(
-        [value.surface, value.soil, value.rock, value.water] ++
-          Enum.map(value.bands, & &1.block) ++
-          Enum.flat_map(value.features, &[&1.block, &1.accent, &1.root, &1.branch]) ++
-          Enum.map(value.cover, & &1.block) ++
-          Sealed.references(value.rooms && value.rooms.sealed) ++
-          Enum.flat_map(value.structures, &Structure.references/1),
-        &is_nil/1
-      )
+  def places(value), do: Enum.map(named_places(value), &elem(&1, 1))
+
+  @doc false
+  # The same, each with the setting that names it, for messages.
+  def named_places(value) do
+    sealed = value.rooms && value.rooms.sealed
+
+    ground = for key <- [:surface, :soil, :rock, :water], do: {"#{key}:", Map.fetch!(value, key)}
+    bands = for band <- value.bands, do: {"bands: from #{band.from}:", band.block}
+    trail = {"rooms: sealed: trail:", sealed && sealed.trail}
+
+    grown =
+      named_features("features:", value.features) ++
+        named_features("rooms: sealed: features:", (sealed && sealed.features) || [])
+
+    cover =
+      for {cover, i} <- Enum.with_index(value.cover, 1), do: {"cover: number #{i}:", cover.block}
+
+    built =
+      for {structure, i} <- Enum.with_index(value.structures, 1),
+          place <- Structure.references(structure),
+          do: {"structures: #{Schema.member(structure, i)}:", place}
+
+    Enum.reject(ground ++ bands ++ [trail] ++ grown ++ cover ++ built, &is_nil(elem(&1, 1)))
+  end
+
+  @doc false
+  def named_waterfalls(value), do: named_features("features:", value.features, [:waterfall])
+
+  defp named_features(label, features, kinds \\ Feature.kinds()) do
+    for {feature, i} <- Enum.with_index(features, 1),
+        feature.kind in kinds,
+        key <- [:block, :accent, :root, :branch],
+        place = Map.fetch!(feature, key),
+        do: {"#{label} #{Schema.member(feature, i)}: #{key}:", place}
+  end
+
+  @doc false
+  def show(place), do: Schema.show(place)
 
   defp realm_problem(%{realm: nil}),
     do: "it belongs to no realm; set realm: to one of #{realms()}"
@@ -187,11 +215,11 @@ defmodule Wyram.WorldGen.Biome do
 
   defp features_problem(value) do
     cond do
-      not content?(value.features, Feature, 8) ->
-        "features: takes up to 8 valid features, each with a salt of its own"
+      problem = Schema.list_problem(value.features, Feature, 8) ->
+        "features: #{problem}"
 
-      value.realm != :surface and Enum.any?(value.features, &(not is_nil(&1.root))) ->
-        "only a tree on the surface can have a root and branch"
+      value.realm in [:ocean, :underworld] and Enum.any?(value.features, &(not is_nil(&1.root))) ->
+        "only trees of the realms :surface and :skies can have a root and a branch"
 
       value.realm == :underworld and Enum.any?(value.features, &(&1.support_depth > 0)) ->
         "features of the realm :underworld cannot have a support_depth"
@@ -214,8 +242,8 @@ defmodule Wyram.WorldGen.Biome do
 
   defp settings_problem(value) do
     cond do
-      not content?(value.structures, Structure, 6) ->
-        "structures: takes up to 6 valid structures, each with a salt of its own"
+      problem = Schema.list_problem(value.structures, Structure, 6) ->
+        "structures: #{problem}"
 
       Weather.validate(value.weather) != :ok ->
         "weather: takes a %Wyram.WorldGen.Weather{}"
@@ -251,11 +279,4 @@ defmodule Wyram.WorldGen.Biome do
       true -> nil
     end
   end
-
-  defp content?(values, module, most) when is_list(values) and length(values) <= most,
-    do:
-      Enum.all?(values, &(module.validate(&1) == :ok)) and
-        length(Enum.uniq_by(values, & &1.salt)) == length(values)
-
-  defp content?(_, _, _), do: false
 end

@@ -248,7 +248,7 @@ fn lit_at(world: vec3<f32>, paint: u32, slopes: Slopes, run: u32) -> vec4<f32> {
   if wet > 0.0 {
     // Wet ground mirrors the air when one looks along it.
     let dir = normalize(world - light.eye.xyz);
-    shown = mix(shown, air(reflect(dir, normal)), wet * 0.5 * pow(1.0 - max(-dir.y, 0.0), 5.0));
+    shown = mix(shown, air(reflect(dir, normal)), wet * 0.5 * pow(1.0 - saturate(-dir.y), 5.0));
   }
   return vec4<f32>(shown, color.a);
 }

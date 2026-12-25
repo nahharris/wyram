@@ -474,7 +474,9 @@ fn valid_content(b: &Biome, caverns: Option<&Caverns>) -> bool {
         && b.bands.windows(2).all(|pair| pair[0].0 < pair[1].0)
         && b.features.len() <= 8
         && valid_features(&b.features, b.realm)
-        && (b.realm == Realm::Surface || b.features.iter().all(|f| f.root == 0))
+        // Roots need soil that nothing covers: neither the sea nor the roof of a cave.
+        && (matches!(b.realm, Realm::Surface | Realm::Skies)
+            || b.features.iter().all(|f| f.root == 0))
         // Nothing tells how far a cave goes on below a floor.
         && (b.realm != Realm::Underworld
             || b.features.iter().all(|f| f.support_depth == 0))

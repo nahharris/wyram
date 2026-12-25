@@ -322,6 +322,12 @@ impl Isle {
         (bottom <= top).then_some((bottom, top))
     }
 
+    /// The highest block of water in the brooks. The meadow lies above it everywhere, and
+    /// only their beds lie below.
+    pub fn level(&self) -> i32 {
+        self.meadow - self.relief as i32 - 1
+    }
+
     /// The beds that water has cut into the meadow, whether it still runs or not.
     pub fn brooks(&self) -> impl Iterator<Item = Brook> + use<> {
         let isle = *self;
@@ -347,7 +353,7 @@ impl Isle {
                 pond: (isle.radius * 0.18).min(5.0),
                 width: 1.0,
                 // Below every hill of the meadow, so the water never stands above its banks.
-                level: isle.meadow - isle.relief as i32 - 1,
+                level: isle.level(),
                 sway: (isle.radius * 0.1).min(SWAY),
                 hash: noise::hash(isle.hash, index, 2, 0),
             }

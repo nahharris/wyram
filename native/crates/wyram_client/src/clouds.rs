@@ -28,10 +28,12 @@ pub struct Rising {
     pub light: f32,
 }
 
+/// Seconds from one flicker of a storm to the next.
+const EVERY: f32 = 2.6;
+
 /// Light that flickers inside a storm: where, seen from the eye, and how bright. Now and then
 /// a strike rises out of the clouds there.
 pub fn flicker(seconds: f32) -> Rising {
-    const EVERY: f32 = 2.6;
     let turn = (seconds / EVERY).floor();
     let luck = |salt: f32| ((turn * 78.233 + salt).sin() * 43758.547).rem_euclid(1.0);
     let since = seconds - turn * EVERY - luck(1.0) * 1.2;
@@ -53,7 +55,7 @@ pub fn flicker(seconds: f32) -> Rising {
 
 /// Whether the flicker of this moment comes with a strike that rises from the clouds.
 pub fn rises(seconds: f32) -> bool {
-    let turn = (seconds / 2.6).floor();
+    let turn = (seconds / EVERY).floor();
     ((turn * 12.9898 + 5.0).sin() * 43758.547).rem_euclid(1.0) < 0.14
 }
 

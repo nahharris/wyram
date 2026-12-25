@@ -39,6 +39,7 @@ defmodule Wyram.WorldGen.Part do
 
   # A bent part becomes this many straight segments.
   @bends 8
+  @block "a block, a %Wyram.Block.Submerged{} or nil"
 
   def new!(attrs), do: Schema.new!(__MODULE__, attrs)
 
@@ -61,31 +62,44 @@ defmodule Wyram.WorldGen.Part do
         do: {{x / 128, y / 128, z / 128}, {a / 128, b / 128, c / 128}, {r / 128, s / 128}}
   end
 
-  def validate(%{spans: bytes} = run) when is_binary(bytes) do
+  def validate(value), do: Schema.result(problem(value) == nil)
+
+  @doc false
+  def problem(%{spans: bytes} = run) when is_binary(bytes) do
     if rem(byte_size(bytes), 16) == 0,
-      do: validate(%{run | spans: unpack(bytes)}),
-      else: Schema.result(false)
+      do: problem(%{run | spans: unpack(bytes)}),
+      else: "spans: are cut off"
   end
 
-  def validate(%{block: block, spans: spans} = run) when map_size(run) == 2 do
-    Schema.result(
-      (is_nil(block) or Schema.place?(block)) and is_list(spans) and spans != [] and
-        Enum.all?(spans, fn
-          {from, to, {a, b}} -> point?(from) and point?(to) and radius?({a, b})
-          _ -> false
-        end)
-    )
+  def problem(%{block: block, spans: spans} = run) when map_size(run) == 2 do
+    cond do
+      not block?(block) -> "block: is #{Schema.show(block)}, but takes #{@block}"
+      not (is_list(spans) and spans != [] and Enum.all?(spans, &span?/1)) -> "spans: are damaged"
+      true -> nil
+    end
   end
 
-  def validate(value) do
-    Schema.result(
-      Schema.complete?(value, __MODULE__) and
-        (is_nil(value.block) or Schema.place?(value.block)) and
-        Enum.all?([value.from, value.to, value.step], &point?/1) and bend?(value.via) and
-        radius?(value.radius) and is_boolean(value.mirror) and
-        Schema.integer?(value.repeat, 1, 64)
-    )
+  def problem(value), do: Schema.problem(value, __MODULE__, &checks/1)
+
+  defp checks(_) do
+    point = "{x, y, z} with numbers from -256 to 256"
+
+    [
+      {:block, &block?/1, @block},
+      {:from, &point?/1, point},
+      {:to, &point?/1, point},
+      {:step, &point?/1, point},
+      {:via, &bend?/1, "nil or #{point}"},
+      {:radius, &radius?/1, "a number from 0 to 64, or {start, finish} with two of them"},
+      {:mirror, &is_boolean/1, "true or false"},
+      Schema.whole(:repeat, 1, 64)
+    ]
   end
+
+  defp block?(block), do: is_nil(block) or Schema.place?(block)
+
+  defp span?({from, to, {_, _} = radius}), do: point?(from) and point?(to) and radius?(radius)
+  defp span?(_), do: false
 
   @doc "The straight tapered segments that make up the part."
   @spec segments(t()) :: [segment()]

@@ -20,6 +20,9 @@ pub fn may_grow(id: u16, p: [i32; 3], column: &Column) -> bool {
     id == 0
         || (p[1] > column.height && column.sea == Some(id))
         || (column.height - trees::BURIAL..=column.height).contains(&p[1])
+        || column
+            .island
+            .is_some_and(|(_, top)| (top - trees::BURIAL..=top).contains(&p[1]))
 }
 /// The block at a place after features have grown there. The first of them wins.
 pub fn grow<'a>(
@@ -51,13 +54,18 @@ impl Instance<'_> {
                 return id;
             }
             let offset = std::array::from_fn(|i| p[i] - self.anchor[i]);
-            return tree.grown(
-                self.feature,
-                offset,
-                id,
-                cell,
-                column.height - self.anchor[1],
-            );
+            // Beside its island a cell shows the trunk down to the foot.
+            let (bottom, ground) = match self.realm {
+                Realm::Skies => column
+                    .island
+                    .unwrap_or((self.anchor[1], self.anchor[1] - 1)),
+                _ => (i32::MIN, column.height),
+            };
+            // The land and the sea below an island are not its ground.
+            if id != 0 && p[1] < bottom {
+                return id;
+            }
+            return tree.grown(self.feature, offset, id, cell, ground - self.anchor[1]);
         }
         let here = match self.realm {
             Realm::Ocean => {
@@ -352,7 +360,12 @@ pub fn instances_where<'a>(
                         }
                         Realm::Surface => {}
                         Realm::Ocean => stand(column.height + 1),
-                        Realm::Skies => column.island.iter().for_each(|i| stand(i.1 + 1)),
+                        Realm::Skies => {
+                            let top = column.island.map(|(_, top)| top);
+                            let top =
+                                top.filter(|top| f.root == 0 || g.holds([x, *top, z], f, &column));
+                            top.into_iter().for_each(|top| stand(top + 1));
+                        }
                         Realm::Underworld => {
                             ends(g, f, [x, z], &column, hash, [min[1], max[1]])
                                 .filter(|y| !only_sealed || column.is_sealed(*y))
@@ -366,6 +379,19 @@ pub fn instances_where<'a>(
     out
 }
 impl Generator {
+    /// Whether a tree with roots can stand on the top of an island: on ground that nothing
+    /// opens, beside the brooks, and with its crown in the world.
+    fn holds(&self, at: [i32; 3], f: &Feature, column: &Column) -> bool {
+        let [x, top, z] = at;
+        top + f.height <= self.bounds().1
+            && self.brook_level([x, z]).is_some_and(|level| top > level)
+            && !self.opened(at, top, column)
+    }
+    /// The height of the water in the brooks of the island at a place, even if it has none.
+    pub(super) fn brook_level(&self, at: [i32; 2]) -> Option<i32> {
+        let islands = self.settings.islands.as_ref()?;
+        Some(islands.isle(self.seed, at)?.level())
+    }
     /// Whether anything may open a column of the underworld near two heights.
     fn may_have_caves(&self, at: [i32; 2], [low, high]: [i32; 2], nearby: &Nearby<'_>) -> bool {
         // As far as `ends` looks.
@@ -410,4 +436,49 @@ fn ends<'a>(
             (found && place >= lowest).then_some(place)
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::worldgen::Settings;
+
+    #[test]
+    fn a_tree_on_an_island_leaves_the_land_and_the_sea_below_it_alone() {
+        let g = Generator::new(2026, Settings::default()).unwrap();
+        let tree = Feature {
+            kind: 0,
+            block: 5,
+            accent: 6,
+            root: 7,
+            branch: 8,
+            radius: 5,
+            height: 13,
+            support_depth: 6,
+            salt: 1,
+            spacing: 24,
+            density: 1.0,
+            hangs: false,
+        };
+        let mut column = g.column(0, 0);
+        let foot = 40;
+        // An island three blocks thick, close above other ground.
+        column.island = Some((foot - 3, foot - 1));
+        let instance = Instance {
+            anchor: [0, foot, 0],
+            feature: &tree,
+            realm: Realm::Skies,
+            sea_level: 0,
+            // Even a root that would come out below the island.
+            tree: Some(Box::new(Tree::with_a_taproot(6))),
+            kelp: None,
+            water: None,
+        };
+        for y in foot - 6..foot {
+            let new = instance.grown(3, [0, y, 0], &column, 1);
+            assert_eq!(new, if y < foot - 3 { 3 } else { 7 }, "{y}");
+        }
+        column.island = None;
+        assert_eq!(instance.grown(3, [0, foot - 1, 0], &column, 1), 3);
+    }
 }

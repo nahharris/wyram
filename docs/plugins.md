@@ -127,7 +127,7 @@ end
 
 Supported nested world-generation structs are `Feature`, `Structure`, `Part`, `Hall`, `Weather`, `Air`, `Field`, `Carver`, `Caverns`, `Rooms`, `Sealed`, `Cover`, `Islands`, `Realms`, `Clouds`, and `Terrain`. Literal `Wyram.Units.pixels/1` and `blocks/1,2` computations are allowed. Arbitrary calls, variables, and anonymous functions are rejected in data bodies.
 
-Every biome names its realm with `realm: :surface`, `:ocean`, `:underworld` or `:skies`. It brings the ground, plants, structures, weather and air of that realm, and never changes another one. A world needs at least one biome of the surface. See [realms](world-generation.md#realms) for what each realm needs and for its heights. Large remains, in generations, come from a builder: `structures: {MyGame.Coilbacks, :desert}`. See [remains of your own](world-generation.md#remains-of-your-own).
+Every biome names its realm with `realm: :surface`, `:ocean`, `:underworld` or `:skies`. It brings the ground, plants, structures, weather and air of that realm, and never changes another one, except for the [ways down](world-generation.md#realms) between the surface and the underworld. A world needs at least one biome of the surface. See [realms](world-generation.md#realms) for what each realm needs and for its heights. Large remains, in generations, come from a builder: `structures: {MyGame.Coilbacks, :desert}`. See [remains of your own](world-generation.md#remains-of-your-own).
 
 `shaping:` selects landscape tuning; biomes select surface, soil, rock, and water blocks. Named shaping declarations are useful for reusable custom settings. Omit `shaping:` to use defaults. The compiler lowers this field to the existing generation contract's `terrain` field, preserving generation settings.
 
@@ -594,7 +594,7 @@ roots can hold, as Wyram does for dirt, grass, sand and stone.
 
 All three generations of bone carry `wyram:bone`. Each root and branch has
 a four-pixel core. A game can define its own tags, blocks and widths too.
-Give its surface biome a [woodland tree](world-generation.md#woodland-trees)
+Give a biome of the surface or the skies a [tree with roots](world-generation.md#trees-with-roots)
 with those blocks. The generator chooses the paths. The tags decide which
 faces meet, including after someone builds or digs.
 
@@ -774,7 +774,7 @@ alias Wyram.Block.Submerged
 In an ocean biome such a feature ends at the surface of the sea, however tall it is. Everywhere
 else the liquid comes along with the block, also into the air. Use it there only inside a pool.
 A game that names a block without room, or something that is no liquid, is refused with
-`:invalid_submerged_block`.
+`:invalid_submerged_block` and a message that names the plugin, the biome, the feature and the block.
 
 The registry allocates one more handle for each pair of a thin block and a liquid. Ten thin blocks
 and three liquids need 30 of the 65,535 handles. Saves keep them under names such as

@@ -611,11 +611,13 @@ fn a_wide_way_down_is_open_to_the_sky() {
     let column = any_column(&g);
     let (part, beyond) = any_way_down();
     let at = [any_height(), any_height()];
-    if let Some([_, high]) = part.opening(&g, at, &column) {
+    if let Some([low, high]) = part.opening(&g, at, &column) {
         let sky = high == column.height;
         kani::cover!(sky && beyond > 40.0, "a wide chasm");
         kani::cover!(!sky, "a closed way");
         assert!(part.is_near(at), "outside its box");
+        kani::cover!(high - low > 90, "the deepest chasm");
+        assert!(high - low <= DEEPEST, "a chasm deeper than a box expects");
         assert!(sky || beyond < 9.0, "a wide way below the ground");
         assert!(sky || high <= column.height - 8, "a way without a lid");
     }
@@ -758,11 +760,15 @@ fn no_openings(_: &Generator, _: &[Part], _: [i32; 2], column: &Column) -> Vec<[
     vec![]
 }
 
-/// A column knows the shell of every sealed cavern before it asks what is open.
+/// A column knows the shell of every sealed cavern before it asks what is open, and before
+/// a hall is laid there. A hall opens nothing in a column where it would meet a shell that
+/// it is told of, as `a_hall_opens_nothing_that_must_stay_closed` in the proofs of `halls`
+/// shows.
 #[kani::proof]
 #[kani::unwind(8)]
 #[kani::stub(Part::sealed, known_sealed)]
 #[kani::stub(openings, no_openings)]
+#[kani::stub(crate::worldgen::halls::lay, counted_lay)]
 fn a_column_knows_every_shell() {
     let g = world();
     ANSWERS.sealed.set(kani::any());
@@ -771,10 +777,16 @@ fn a_column_knows_every_shell() {
         g: &g,
         min: [0; 3],
         max: [0; 3],
+        shells: 0,
         found: OnceCell::from((parts, vec![], vec![])),
     };
     let mut column = any_column(&g);
+    BEDS.shells.set(usize::MAX);
     nearby.open([0; 2], &mut column);
+    assert!(
+        BEDS.shells.get() == column.sealed.len(),
+        "a hall is laid before the shells are known"
+    );
     let i: usize = kani::any();
     kani::assume(i < 3);
     if let Some(shell) = ANSWERS.sealed.get()[i] {
@@ -783,6 +795,182 @@ fn a_column_knows_every_shell() {
         assert!(sealed.any(|v| is_same(*v, shell)), "a shell is forgotten");
     }
     std::mem::forget((nearby, column));
+}
+
+/// No passage opens more blocks above each other than a box expects. The height of an
+/// opening does not depend on where a passage leads, so it leads along X.
+#[kani::proof]
+#[kani::unwind(8)]
+#[kani::stub(flat_noise, any_flat_noise)]
+#[kani::stub(arch, any_arch)]
+#[kani::stub(is_buried, any_buried)]
+fn no_passage_opens_more_than_a_box_expects() {
+    let base = f64::from(between(-100_000, 100_000));
+    let high = check_height(Kind::Passage {
+        from: [0.0; 2],
+        toward: [1.0, 0.0],
+        length: 192.0,
+        levels: [base, base + real(-128.0, 128.0)],
+        level_ends: 64.0,
+        bend: 0.0,
+        half: real(3.5, 5.0),
+    });
+    kani::cover!(high > 8, "a high passage");
+}
+
+/// The same for rooms. `a_wide_way_down_is_open_to_the_sky` shows it for ways down, the
+/// third kind.
+#[kani::proof]
+#[kani::unwind(8)]
+#[kani::stub(flat_noise, any_flat_noise)]
+#[kani::stub(room, any_opening_of_a_room)]
+#[kani::stub(is_buried, any_buried)]
+#[kani::stub(apart, known_distance)]
+fn no_room_opens_more_than_a_box_expects() {
+    GHOST.away.set(real(0.0, 1e6));
+    let high = check_height(Kind::Room {
+        middle: [0.0; 2],
+        base: f64::from(between(-100_000, 100_000)),
+        radius: 48.0,
+        height: real(6.0, f64::from(highest_room(128))),
+        sealed: kani::any(),
+    });
+    kani::cover!(high > 80, "a high room");
+}
+
+/// How many blocks above its lowest one a part opens in any column near it.
+fn check_height(kind: Kind) -> i32 {
+    let g = world();
+    let column = any_column(&g);
+    let part = Part {
+        kind,
+        low: [i32::MIN; 3],
+        high: [i32::MAX; 3],
+    };
+    let at = [between(-64, 256), between(-8, 8)];
+    let opening = part.opening(&g, at, &column);
+    std::mem::forget((g, column));
+    let Some([low, high]) = opening else {
+        return 0;
+    };
+    assert!(high - low <= DEEPEST, "a cave is higher than a box expects");
+    high - low
+}
+
+/// `a_room_stays_within_its_height` shows that it is one of these.
+fn any_opening_of_a_room(_: &Generator, _: [i32; 2], away: f64, height: f64) -> Option<[f64; 2]> {
+    let opening = [real(0.0, 100.0), real(0.0, 100.0)];
+    kani::assume(opening[1] <= height + 0.001);
+    (away < 1.0 && kani::any()).then_some(opening)
+}
+
+fn known_hall(_: &Generator) -> i32 {
+    GHOST_HALL.0.get()
+}
+struct HallGhost(Cell<i32>);
+unsafe impl Sync for HallGhost {}
+static GHOST_HALL: HallGhost = HallGhost(Cell::new(0));
+
+/// A box knows every sealed cavern that can close a place in it. An opening is lost as a
+/// whole where it meets the rock around one. So take any opening that is no higher than the
+/// highest hall or the deepest cave of the world, and holds any height of the box. If it
+/// meets a sealed cavern anywhere, the box wants that cavern. So two boxes that hold the
+/// same place give the same answer, however far one of them lies from the cavern.
+/// `a_bed_keeps_and_opens_only_what_its_box_holds` in the proofs of `halls` shows that no
+/// hall is higher, and the proofs about rooms, passages and ways down that no cave is.
+#[kani::proof]
+#[kani::unwind(8)]
+#[kani::stub(structures::highest_hall, known_hall)]
+fn a_box_knows_every_shell_that_closes_a_place_in_it() {
+    let g = world();
+    let hall = between(0, 4096);
+    GHOST_HALL.0.set(hall);
+    let min = [any_height(), any_height(), any_height()];
+    let max = [any_height(), any_height(), any_height()];
+    kani::assume((0..3).all(|i| min[i] <= max[i]));
+    let nearby = Nearby::new(&g, min, max);
+
+    let mut cavern = marked_part(0);
+    if let Kind::Room { sealed, .. } = &mut cavern.kind {
+        *sealed = true;
+    }
+    cavern.low = [any_height(), any_height(), any_height()];
+    cavern.high = [any_height(), any_height(), any_height()];
+    // A column that the box looks at, inside or beside the cavern.
+    let at = [any_height(), any_height()];
+    kani::assume(min[0] - 17 <= at[0] && at[0] <= max[0] + 17);
+    kani::assume(min[2] - 17 <= at[1] && at[1] <= max[2] + 17);
+    kani::assume(cavern.is_near(at));
+
+    // Anything that reads the column for the box asks for a height like this one. Plants
+    // look the furthest: 192 blocks up for a ceiling, 65 down for a floor.
+    let y = any_height();
+    kani::assume(min[1] - 256 <= y && y <= max[1] + 256);
+    let [low, high] = [any_height(), any_height()];
+    kani::assume(low <= y && y <= high && high - low <= hall.max(96));
+    if cavern.low[1] <= high && cavern.high[1] >= low {
+        kani::cover!(
+            cavern.low[1] > max[1] + 256 + 300,
+            "a cavern far above, at the other end of a high hall"
+        );
+        kani::cover!(cavern.high[1] < min[1] - 256 - 300, "a cavern far below");
+        assert!(
+            nearby.wants(&cavern),
+            "a box does not know a sealed cavern that closes a place in it"
+        );
+    }
+    std::mem::forget((nearby, cavern));
+    std::mem::forget(g);
+}
+
+/// How many beds `halls::lay` was handed, and how many sealed heights the column had then.
+struct Beds {
+    beds: Cell<usize>,
+    shells: Cell<usize>,
+}
+unsafe impl Sync for Beds {}
+static BEDS: Beds = Beds {
+    beds: Cell::new(0),
+    shells: Cell::new(0),
+};
+
+fn counted_lay(_: &Generator, beds: &[halls::Bed], _: [i32; 2], column: &mut Column) {
+    BEDS.beds.set(beds.len());
+    BEDS.shells.set(column.sealed.len());
+}
+
+fn no_parts(_: &Generator, _: &[Part], _: [i32; 2], _: &mut Column) {}
+
+/// A column knows every bed of remains near it, also where no room, passage or ramp is
+/// near. Without it a chunk beside a hall would be made of plain rock.
+#[kani::proof]
+#[kani::unwind(8)]
+#[kani::stub(open, no_parts)]
+#[kani::stub(crate::worldgen::halls::lay, counted_lay)]
+fn a_column_knows_every_bed() {
+    let g = world();
+    let parts = if kani::any() {
+        vec![some_part()]
+    } else {
+        vec![]
+    };
+    let beds = vec![halls::proofs::any_bed(), halls::proofs::any_bed()];
+    let nearby = Nearby {
+        g: &g,
+        min: [0; 3],
+        max: [0; 3],
+        shells: 0,
+        found: OnceCell::from((parts, vec![], beds)),
+    };
+    let mut columns = vec![([0; 2], any_column(&g))];
+    BEDS.beds.set(0);
+    nearby.open_all(&mut columns);
+    kani::cover!(nearby.parts().is_empty(), "no cave near the bed");
+    assert!(
+        BEDS.beds.get() == 2,
+        "a column does not know the beds near it"
+    );
+    std::mem::forget((nearby, columns));
 }
 
 /// Where a sealed cavern or the rock around it lies, a place is open only if an opening of
@@ -906,14 +1094,15 @@ fn any_arch(_: f64) -> f64 {
     real(0.0, 1.0)
 }
 
-/// What `known_room` takes for granted.
+/// What `known_room` takes for granted, here and in the proofs of `halls`. A room is at most
+/// 88 blocks high. A hall is as high as its structure with the headroom above it.
 #[kani::proof]
 #[kani::unwind(8)]
 #[kani::stub(flat_noise, any_flat_noise)]
 #[kani::stub(arch, any_arch)]
 fn a_room_stays_within_its_height() {
     let g = world();
-    let height = real(6.0, 88.0);
+    let height = real(6.0, 4096.0);
     if let Some([low, high]) = room(&g, [0; 2], real(0.0, 1e6), height) {
         kani::cover!(low > 0.0, "a bank");
         assert!(low >= 0.0, "below its floor");

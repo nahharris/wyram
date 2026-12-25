@@ -10,6 +10,7 @@ defmodule Wyram.Engine.WorldGenerator do
   """
   alias Wyram.Block.Submerged
   alias Wyram.Engine.{ChunkData, Native}
+  alias Wyram.Engine.WorldGenerator.Earlier
   alias Wyram.WorldGen.{Air, Biome, Clouds, Config, Feature, Realms, Structure, Weather}
   @layers "layers-1"
   @density "density-4"
@@ -102,6 +103,8 @@ defmodule Wyram.Engine.WorldGenerator do
        }}
 
   def open(%{algorithm: @density, bounds: bounds, settings: settings}, seed) do
+    settings = Earlier.named(settings)
+
     with {:ok, resource} <- Native.compile_generator(seed, settings) do
       {:ok,
        %{
@@ -263,25 +266,44 @@ defmodule Wyram.Engine.WorldGenerator do
     do: %{haze: value.haze / 1, red: r / 255, green: g / 255, blue: b / 255}
 
   defp feature(value, blocks),
-    do:
-      {Enum.find_index(Feature.kinds(), &(&1 == value.kind)), handle(value.block, blocks),
-       handle(value.accent, blocks), value.spacing, value.density / 1,
-       {value.radius, value.height, value.salt, value.support_depth, value.hangs,
-        handle(value.root, blocks), handle(value.branch, blocks)}}
+    do: %{
+      kind: Enum.find_index(Feature.kinds(), &(&1 == value.kind)),
+      block: handle(value.block, blocks),
+      accent: handle(value.accent, blocks),
+      root: handle(value.root, blocks),
+      branch: handle(value.branch, blocks),
+      spacing: value.spacing,
+      density: value.density / 1,
+      radius: value.radius,
+      height: value.height,
+      salt: value.salt,
+      support_depth: value.support_depth,
+      hangs: value.hangs
+    }
 
   defp rooms(nil, _), do: nil
 
-  defp rooms(value, blocks) do
-    chances = {value.density, value.passages, value.ramps, value.entrances}
-    {floats(chances), value.radius, value.height, sealed(value.sealed, blocks)}
-  end
+  defp rooms(value, blocks),
+    do: %{
+      density: value.density / 1,
+      passages: value.passages / 1,
+      ramps: value.ramps / 1,
+      entrances: value.entrances / 1,
+      radius: value.radius,
+      height: value.height,
+      sealed: sealed(value.sealed, blocks)
+    }
 
   defp sealed(nil, _), do: nil
 
   defp sealed(value, blocks),
-    do:
-      {value.distance, handle(value.trail, blocks), value.reach, value.salt,
-       Enum.map(value.features, &feature(&1, blocks))}
+    do: %{
+      distance: value.distance,
+      trail: handle(value.trail, blocks),
+      reach: value.reach,
+      salt: value.salt,
+      features: Enum.map(value.features, &feature(&1, blocks))
+    }
 
   defp cover(value, blocks),
     do:
@@ -291,7 +313,7 @@ defmodule Wyram.Engine.WorldGenerator do
   defp structure(value, blocks) do
     {smallest, largest} = value.scale
 
-    parts =
+    choices =
       for choice <- Structure.choices(value) do
         for {from, to, radius, block} <- Structure.segments(%{value | parts: choice}),
             do: {floats(from), floats(to), floats(radius), handle(block, blocks)}
@@ -299,16 +321,33 @@ defmodule Wyram.Engine.WorldGenerator do
 
     {spacing, density, search} = Structure.grid(value)
 
-    {spacing, density / 1, {search, value.follow_ground, hall(value.hall)}, value.salt,
-     value.offset, {smallest / 1, largest / 1, value.max_slope / 1, value.wear / 1}, parts}
+    %{
+      spacing: spacing,
+      density: density / 1,
+      search: search,
+      follow_ground: value.follow_ground,
+      hall: hall(value.hall),
+      salt: value.salt,
+      offset: value.offset,
+      scale: {smallest / 1, largest / 1},
+      max_slope: value.max_slope / 1,
+      wear: value.wear / 1,
+      choices: choices
+    }
   end
 
   defp hall(nil), do: nil
-  defp hall(value), do: {value.open / 1, value.partly / 1, value.margin, value.headroom}
+
+  defp hall(value),
+    do: %{
+      open: value.open / 1,
+      partly: value.partly / 1,
+      margin: value.margin,
+      headroom: value.headroom
+    }
 
   defp floats({a, b}), do: {a / 1, b / 1}
   defp floats({a, b, c}), do: {a / 1, b / 1, c / 1}
-  defp floats({a, b, c, d}), do: {a / 1, b / 1, c / 1, d / 1}
 
   defp handle(nil, _), do: 0
   defp handle(place, blocks), do: Map.fetch!(blocks, Submerged.canonical_id(place))

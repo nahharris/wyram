@@ -368,6 +368,12 @@ Starting with the log, the checks follow every span to the tip.
   closed, including the block below the deepest possible tip. Once a landing
   fails there are no more steps. A rise can extend the preceding span and a
   drop can extend the new one. Even a clipped tip must end below the top.
+- A tree on an island asks about the island of each column instead of the land.
+  `a_root_on_an_island_stays_above_its_underside_and_out_of_its_brooks` runs the real
+  `Plot::landing`. The island must reach five blocks below its top, and the top must
+  lie above the water of that island. A tip ends at most four blocks below the top,
+  so a block of the island stays below every root. Every bed lies below the water,
+  which the island harnesses show, so no root lies in one.
 - For a branch, every hash can give any result. The check chooses any branch
   of a full-size plan, from height 10 to 64 and radius 4 to 16. The last
   block and the block above it must be inside that branch's own tuft.
@@ -375,7 +381,8 @@ Starting with the log, the checks follow every span to the tip.
   may answer anything. The real growth rules still have to stay inside
   the tree's box and keep every other feature out of solid ground. A tree
   that could reach a rock chunk rules out the shortcut, even if the only
-  change would be one buried tip.
+  change would be one buried tip. The tree may stand on land or on an island. Whatever
+  a root answers, it changes only the ground of its own realm in that column.
 
 These checks rely on the terrain queries to report the actual surface and
 openings. They do not prove that every instance is found, that different
@@ -446,6 +453,85 @@ The [cave harnesses](kani/caverns.rs) show the rest on the real `caverns.rs`:
   geometry that the distance to the middle changes by at most one from a column to the next.
 - `the_search_skips_only_open_places` includes sealed heights, so distant tiles agree.
 
+[Remains in the underworld](../docs/world-generation.md#halls) rest on rock, and a hall
+opens around most of them. The [hall harnesses](kani/halls.rs) run the real `halls.rs`:
+
+- `a_bed_keeps_and_opens_only_what_its_box_holds` builds a bed with the real `Bed::new`
+  and asks the real `Bed::kept` and `Bed::opening` about any column. Below every part the
+  bed keeps at least four blocks of rock, from below the lowest part up to the floor.
+  Around a buried structure it keeps the rock up to four blocks above the highest part
+  and opens nothing. A hall begins on the floor and ends below the roof. Nothing is kept
+  or opened beside the box of the bed or above it. The structure is 16 blocks wide and
+  not turned. Its heights are arbitrary, up to 2,048 blocks above and below the anchor.
+  The same harness takes any box that holds the column. If the bed keeps or opens
+  anything there and the box does not lie above the box of the bed, `Bed::touches` finds
+  the bed. The box of a bed has no lower end for that: an opening that reaches into the
+  kept rock ends on it, however deep it began.
+- `an_opening_ends_on_the_rock_that_beds_keep` runs `ends_on` with the rock of three
+  beds. What is left of an opening meets none of that rock, keeps its top and only loses
+  places at its lower end. An opening that meets no kept rock stays as it is.
+- `remains_rest_on_ground_that_nothing_opens` runs the real `lay`, `hall`, `ends_on` and
+  `caverns::kept` on a column with one room, one sealed cavern and two beds. What the beds
+  keep and what their halls ask for is arbitrary. Carvers may open anything. No place in
+  the kept rock is open afterwards, the sealed cavern is still noted, and whatever is open
+  lies in the room or in a hall that a bed asked for.
+- `a_hall_opens_nothing_that_must_stay_closed` runs the real `hall` and `caverns::kept`
+  beside three sealed caverns. What a hall opens lies within what its bed asked for, above
+  the lowest layer, not above the ground, below the lid of low ground, below the roof, and
+  outside every sealed cavern and its shell. `a_column_knows_every_shell` shows that the
+  column knows every shell by then. So no hall joins a sealed cavern.
+- `a_chunk_misses_nothing_that_a_bed_changes` runs `lay` on one column twice: with a bed
+  that keeps and opens nothing above some height, and without it, in both orders beside
+  another bed. Above that height the open places, the floors and the kept rock are the
+  same. `rock_far_below_changes_no_opening_above_it` shows the same for one opening and
+  three beds in any order.
+- `the_box_of_a_bed_ends_within_its_reach` takes corners that lie anywhere within a
+  distance of the middle of the anchor's block and rounds them as `Bed::new` does. The
+  box ends within `blocks` of that distance, so `structures::beds` finds the anchor from
+  every box that the bed touches.
+- A hall can be higher than any cave: Wyram's highest have about 340 blocks. It opens
+  nothing in a column where it meets a sealed cavern, so a chunk at one end of it must
+  know a cavern at the other. `a_box_knows_every_shell_that_closes_a_place_in_it` runs the
+  real `Nearby::new` and `Nearby::wants` for any box, cavern and opening. The height of the
+  highest hall comes from the settings, and `a_bed_keeps_and_opens_only_what_its_box_holds`
+  shows that no hall is higher. `no_room_opens_more_than_a_box_expects`,
+  `no_passage_opens_more_than_a_box_expects` and `a_wide_way_down_is_open_to_the_sky` show
+  that no other cave opens more than 96 blocks.
+- `a_column_knows_every_bed` in the [cavern harnesses](kani/caverns.rs) shows that
+  `Nearby::open_all` hands every bed to `lay`, also where no room is near. The harnesses
+  for [plain chunks](kani/plain.rs) take a structure with any bed and three sealed heights.
+
+The solver ran out of memory on `lay` with more beds, rooms and sealed caverns at once,
+and on `Vec::retain_mut`. So `lay` is made of small steps with a plain loop, each step is
+shown alone for more of them, and the whole for the small column.
+
+A hall is no part of a group of rooms. It lies on the floor of a room and opens into it,
+and its walls stand up to 48 blocks from its structure. Nothing keeps it out of the rooms,
+passages or ramps of a second group, so a hall may join two groups. `Groups.rockBetween`
+is about rooms, passages, ramps and chasms only.
+
+Each population of structures [remembers what it found](kani/structures.rs) in 256 cells.
+`a_remembered_cell_equals_a_fresh_search` runs the real `Memory::recall` with any two
+cells and any earlier questions about both. The cells have any slots, the same one or not,
+as the solver ran out of memory with 256 of them. That every cell has one of these, and
+that they begin empty, is `a_new_memory_has_256_slots_and_knows_nothing`. A question about
+the other cell may fall into the search, as one from another thread could. The answer is
+the right one. Afterwards each slot holds nothing or the right answer for the cell that it
+names, so the next question starts from the same place. This gives an induction over any
+number of questions and cells. Review that a search depends on nothing but the cell and the
+generator, which never changes.
+
+[Halls](lean/Halls.lean) has the numbers that the solver behind Kani finds too hard.
+`within` shows that a part lies within the reach of its structure along each axis at any
+size. `walls` shows that the walls of a hall around one end lie within those of a hall
+around all of it. `turned` shows that a corner lies at most 1.415 times as far from the
+anchor after any turn. `halls::reach` uses 1.42, which leaves room for the rounding of the
+floats. `island_holds` is about remains on islands: `Site::find` takes an anchor only if
+it lies a block more than the reach of the structure inside `Isle::inner`, and then
+`Isle::rim` counts every column that a part reaches as part of the island. These theorems
+are about numbers. That the Rust code computes them this way is read, and tested by
+`worldgen_remains.rs`.
+
 [The harnesses for veins](kani/trails.rs) are about the trail that leads there.
 `a_vein_has_no_gaps` follows one real step of a vein: it begins at its place, ends at the
 place of the next step, and all blocks between them touch. By induction the vein is one
@@ -478,7 +564,8 @@ for whatever these give:
   layers, a place, and a meadow that leaves its hills room below the top of the layer.
 - `an_island_keeps_to_its_layer_and_rises_above_its_water` takes any such island and
   any column. The ground that `Isle::column` gives lies in the layer. Outside the
-  water of the brooks it is higher than the water of each of them.
+  water of the brooks it is higher than their water, and in every bed it is lower. All
+  brooks of an island have the same level.
 - `a_fall_ends_in_mist_within_its_height` runs `Water::new`: water and mist together
   are no longer than the feature is high.
 - `water_never_stands_above_the_level_of_its_brook` runs `Water::block` for any brook

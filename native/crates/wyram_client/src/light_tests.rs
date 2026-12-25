@@ -401,3 +401,85 @@ fn loaded_seabeds_fit_the_water_map_even_when_looking_down() {
         }
     }
 }
+
+/// Rounding can leave a direction a little longer than 1. A power of the negative number that
+/// remains is not a number, and such a pixel spreads into the glare around it.
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn the_air_and_its_mirror_have_a_color_straight_up_and_down() {
+    let probe = "
+        @group(0) @binding(9) var<storage, read_write> wrong: array<atomic<u32>, 2>;
+        fn is_number(color: vec3<f32>) -> bool {
+          return all((bitcast<vec3<u32>>(color) & vec3<u32>(0x7fffffffu)) < vec3<u32>(0x7f800000u));
+        }
+        @compute @workgroup_size(64) fn probe(@builtin(global_invocation_id) id: vec3<u32>) {
+          let up = normalize(vec3<f32>(
+            f32(id.x % 257u) * 0.00002, 0.3 + f32(id.y) * 0.00137, f32(id.x / 257u) * 0.00003));
+          if !is_number(air(up)) { atomicAdd(&wrong[0], 1u); }
+          let place = light.eye.xyz - up * (1.0 + f32(id.y) * 0.1);
+          let shown = mirrored(place, vec4<f32>(0.2, 0.4, 0.5, 0.6), 0.0, 1.0, 1.0, vec3<f32>(0.0));
+          if !is_number(shown.rgb) { atomicAdd(&wrong[1], 1u); }
+        }";
+    let source = [include_str!("paint.wgsl"), SOURCE, probe].concat();
+    let instance = wgpu::Instance::default();
+    let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
+    let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: None,
+        source: wgpu::ShaderSource::Wgsl(source.into()),
+    });
+    let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        label: None,
+        layout: None,
+        module: &module,
+        entry_point: None,
+        compilation_options: Default::default(),
+        cache: None,
+    });
+    let buffer = |size, usage| {
+        device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size,
+            usage,
+            mapped_at_creation: false,
+        })
+    };
+    let wrong = buffer(
+        8,
+        wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+    );
+    let read = buffer(
+        8,
+        wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+    );
+    // No light at all is enough, because nothing times a wrong number is still wrong.
+    let light = buffer(4096, wgpu::BufferUsages::UNIFORM);
+    let mut encoder = device.create_command_encoder(&Default::default());
+    let mut pass = encoder.begin_compute_pass(&Default::default());
+    pass.set_pipeline(&pipeline);
+    for (index, binding, buffer) in [(0, 9, &wrong), (2, 0, &light)] {
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &pipeline.get_bind_group_layout(index),
+            entries: &[wgpu::BindGroupEntry {
+                binding,
+                resource: buffer.as_entire_binding(),
+            }],
+        });
+        pass.set_bind_group(index, &group, &[]);
+    }
+    let empty = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: None,
+        layout: &pipeline.get_bind_group_layout(1),
+        entries: &[],
+    });
+    pass.set_bind_group(1, &empty, &[]);
+    pass.dispatch_workgroups(256, 1024, 1);
+    drop(pass);
+    encoder.copy_buffer_to_buffer(&wrong, 0, &read, 0, 8);
+    queue.submit([encoder.finish()]);
+    read.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+    let _ = device.poll(wgpu::PollType::wait_indefinitely());
+    let found = read.slice(..).get_mapped_range().unwrap().to_vec();
+    assert_eq!(bytemuck::cast_slice::<u8, u32>(&found), [0, 0]);
+}
