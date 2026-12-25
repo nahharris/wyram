@@ -3,6 +3,10 @@
 //! `Halls.lean` shows how far the corners of a bed lie from its anchor, whichever way the
 //! structure is turned. Here is the rest: the rounding to whole blocks, the heights, and what
 //! `lay` does to a column that already has openings and sealed heights of any kind.
+//!
+//! The solver cannot hold `lay` with many beds, rooms and sealed caverns at once. So each
+//! step of it is shown alone for more of them, and `lay` as a whole for a column with one
+//! room, one sealed cavern and two beds.
 use super::*;
 use crate::worldgen::{Biome, Settings};
 use std::cell::Cell;
@@ -66,14 +70,11 @@ fn any_column(g: &Generator) -> Column {
 struct Answers {
     kept: Cell<[Option<[i32; 2]>; 3]>,
     hall: Cell<[Option<[i32; 2]>; 3]>,
-    /// How far a corner of a bed may lie from the middle of the anchor's block.
-    far: Cell<f64>,
 }
 unsafe impl Sync for Answers {}
 static ANSWERS: Answers = Answers {
     kept: Cell::new([None; 3]),
     hall: Cell::new([None; 3]),
-    far: Cell::new(0.0),
 };
 
 /// A bed that is known by its number only. `known_kept` and `known_hall` answer for it.
@@ -198,6 +199,10 @@ fn known_room(_: &Generator, _: [i32; 2], away: f64, height: f64) -> Option<[f64
 /// lowest part up to the floor. Around a buried structure it keeps all rock from there to a
 /// shell above the highest part, and opens nothing. A hall begins on the floor and ends
 /// below the roof of the underworld.
+///
+/// The box has no lower end, because an opening that begins far below ends on the kept
+/// rock. So a chunk finds every bed that keeps or opens anything in one of its columns,
+/// unless the whole box of the chunk lies above the box of the bed.
 #[kani::proof]
 #[kani::unwind(10)]
 #[kani::stub(noise::hash, any_hash)]
@@ -217,6 +222,7 @@ fn a_bed_keeps_and_opens_only_what_its_box_holds() {
     assert!(!under || kept.is_some(), "no ground below a part");
     if let Some([from, to]) = kept {
         assert!(bed.is_near(at), "rock is kept beside the box");
+        assert!(from <= to, "the ground of a bed is upside down");
         assert!(
             from <= heights.base - SHELL && from <= heights.bottom - SHELL,
             "the ground is thinner than a shell"
@@ -238,6 +244,7 @@ fn a_bed_keeps_and_opens_only_what_its_box_holds() {
     let hall = bed.opening(&g, at, &column);
     if let Some([low, high]) = hall {
         assert!(bed.is_near(at), "a hall opens beside the box");
+        assert!(low <= high, "a hall is upside down");
         assert!(lying != Lying::Buried, "a buried structure has a hall");
         assert!(low >= heights.base, "a hall opens below its floor");
         assert!(high <= bed.max[1], "a hall opens above the box");
@@ -254,6 +261,18 @@ fn a_bed_keeps_and_opens_only_what_its_box_holds() {
         lying == Lying::Partly && hall.is_some(),
         "a hall around one end"
     );
+
+    // The box that a chunk looks in. It holds the column.
+    let (min, max): ([i32; 3], [i32; 3]) = kani::any();
+    kani::assume(min[0] <= at[0] && at[0] <= max[0] && min[2] <= at[1] && at[1] <= max[2]);
+    kani::assume(min[1] <= max[1]);
+    if (kept.is_some() || hall.is_some()) && min[1] <= bed.max[1] {
+        kani::cover!(max[1] < bed.ground, "a chunk below the ground of a bed");
+        assert!(
+            bed.touches(min, max),
+            "a chunk does not find a bed that changes its heights"
+        );
+    }
     std::mem::forget((g, column));
 }
 
@@ -261,11 +280,74 @@ fn any_carved(_: &Generator, _: [i32; 3], _: i32) -> bool {
     kani::any()
 }
 
-/// Remains rest on ground that nothing opens. Whatever three beds keep in one column,
-/// whatever rooms, passages and ramps opened there before, whatever the halls of the beds
-/// ask for and whatever carvers open: no place in the kept rock is open.
+/// Heights in their order.
+fn any_span() -> [i32; 2] {
+    let span = [any_height(), any_height()];
+    kani::assume(span[0] <= span[1]);
+    span
+}
+
+/// A list with room for all that `lay` adds, so that the solver need not move it.
+fn roomy(first: [i32; 2]) -> Vec<[i32; 2]> {
+    let mut all = Vec::with_capacity(4);
+    all.push(first);
+    all
+}
+
+/// An opening ends on the rock that beds keep. Whatever three beds keep in one column, what
+/// is left of an opening meets none of that rock. It keeps its top and only loses places at
+/// its lower end. An opening that meets no kept rock stays as it is, and only one that meets
+/// kept rock is lost.
 #[kani::proof]
-#[kani::unwind(9)]
+#[kani::unwind(5)]
+fn an_opening_ends_on_the_rock_that_beds_keep() {
+    let opening = any_span();
+    let kept = [any_span(), any_span(), any_span()];
+    let meets = |[low, high]: [i32; 2], [from, to]: [i32; 2]| low <= to && high >= from;
+    let met = [0, 1, 2].map(|i| meets(opening, kept[i]));
+    let left = ends_on(opening, &kept);
+    match left {
+        Some(left) => {
+            assert!(left[1] == opening[1], "an opening changes at its top");
+            assert!(
+                opening[0] <= left[0] && left[0] <= left[1],
+                "an opening grows downward or turns over"
+            );
+            assert!(
+                !meets(left, kept[0]) && !meets(left, kept[1]) && !meets(left, kept[2]),
+                "an opening reaches into the rock below remains"
+            );
+        }
+        None => assert!(
+            met[0] || met[1] || met[2],
+            "an opening is lost that meets no kept rock"
+        ),
+    }
+    if !(met[0] || met[1] || met[2]) {
+        assert!(
+            left == Some(opening),
+            "an opening changes that meets no kept rock"
+        );
+    }
+    kani::cover!(left.is_none(), "an opening that ends in the ground");
+    kani::cover!(
+        met[0] && met[1] && kept[0][1] < kept[1][1] && left.is_some(),
+        "an opening above the ground of two beds"
+    );
+    kani::cover!(
+        met[0] && met[1] && kept[0][1] > kept[1][1] && left.is_some(),
+        "an opening above the ground of two beds, the higher one first"
+    );
+}
+
+/// Remains rest on ground that nothing opens. This runs the real `lay`, `hall`, `ends_on`
+/// and `caverns::kept` for a column with a room and a sealed cavern of any kind, and two
+/// beds that keep and ask for anything. No place in the rock that a bed keeps is open
+/// afterwards, whatever carvers open: it is noted as kept, and no opening holds it. The
+/// sealed cavern is still noted. Whatever is open lies in the room or in a hall that a bed
+/// asked for.
+#[kani::proof]
+#[kani::unwind(8)]
 #[kani::stub(Bed::kept, known_kept)]
 #[kani::stub(Bed::opening, known_hall)]
 #[kani::stub(Generator::carved, any_carved)]
@@ -273,24 +355,18 @@ fn remains_rest_on_ground_that_nothing_opens() {
     let g = world();
     let mut column = any_column(&g);
     let any = || [any_height(), any_height()];
-    column.openings = vec![any(), any(), any()];
-    column.sealed = vec![any(), any()];
-    ANSWERS.kept.set([any_range(), any_range(), any_range()]);
-    ANSWERS.hall.set([any_range(), any_range(), any_range()]);
-    let beds = vec![marked_bed(0), marked_bed(1), marked_bed(2)];
+    let (room, shell) = (any(), any());
+    column.openings = roomy(room);
+    column.sealed = roomy(shell);
+    let (kept, halls) = ([any_range(), any_range()], [any_range(), any_range()]);
+    ANSWERS.kept.set([kept[0], kept[1], None]);
+    ANSWERS.hall.set([halls[0], halls[1], None]);
+    let beds = [marked_bed(0), marked_bed(1)];
     lay(&g, &beds, [0; 2], &mut column);
 
-    let i: usize = kani::any();
-    kani::assume(i < 3);
-    if let Some([from, to]) = ANSWERS.kept.get()[i] {
-        let p: [i32; 3] = kani::any();
-        kani::assume(from <= p[1] && p[1] <= to);
-        kani::cover!(column.openings.len() > 3, "a hall beside the rooms");
-        let mut openings = column.openings.iter();
-        kani::cover!(
-            openings.any(|[low, _]| *low == to + 1),
-            "a room that ends on the ground"
-        );
+    let p = [kani::any(), any_height(), kani::any()];
+    let holds = |[low, high]: [i32; 2]| low <= p[1] && p[1] <= high;
+    if kept[0].is_some_and(holds) || kept[1].is_some_and(holds) {
         assert!(
             column.opening(p[1]).is_none(),
             "an opening in the rock below remains"
@@ -301,51 +377,71 @@ fn remains_rest_on_ground_that_nothing_opens() {
             "a carver opens the rock below remains"
         );
     }
+    assert!(
+        !holds(shell) || column.is_sealed(p[1]),
+        "a sealed cavern is forgotten"
+    );
+    if column.opening(p[1]).is_some() {
+        assert!(
+            holds(room) || halls[0].is_some_and(holds) || halls[1].is_some_and(holds),
+            "open where neither a room nor a hall was"
+        );
+    }
+    kani::cover!(column.openings.len() == 3, "two halls beside a room");
+    kani::cover!(
+        kept[0].is_some_and(
+            |[_, to]| room[0] <= to && column.openings.first() == Some(&[to + 1, room[1]])
+        ),
+        "a room that ends on the ground"
+    );
+    kani::cover!(
+        column.openings.is_empty(),
+        "nothing is left open above the ground"
+    );
     std::mem::forget((g, column, beds));
 }
 
-/// A hall opens nothing that must stay closed. Where a place is open after `lay` that was
-/// closed before, a hall asked for it, and it lies above the lowest layer, below the lid of
-/// low ground, not above the ground, below the roof and outside every sealed cavern and the
-/// rock around it. `a_bed_keeps_and_opens_only_what_its_box_holds` shows that a hall asks
-/// for nothing above the roof.
+/// A hall opens nothing that must stay closed. This runs the real `hall` and
+/// `caverns::kept` for a column with three sealed caverns of any kind. What it opens lies
+/// within what the bed asked for, above the lowest layer, below the lid of low ground, not
+/// above the ground, below the roof, and outside every sealed cavern and the rock around
+/// it. `a_bed_keeps_and_opens_only_what_its_box_holds` shows that a bed asks for nothing
+/// above the roof, and `remains_rest_on_ground_that_nothing_opens` that `lay` opens
+/// nothing else.
 #[kani::proof]
 #[kani::unwind(8)]
-#[kani::stub(Bed::kept, known_kept)]
 #[kani::stub(Bed::opening, known_hall)]
 fn a_hall_opens_nothing_that_must_stay_closed() {
     let g = world();
     let mut column = any_column(&g);
     let any = || [any_height(), any_height()];
-    let (rooms, shells) = ([any(), any()], [any(), any()]);
-    column.openings = rooms.to_vec();
+    let shells = [any(), any(), any()];
     column.sealed = shells.to_vec();
-    let halls = [any_range(), any_range()];
+    let asked = any();
     let roof = column.underworld.map(|(roof, _)| roof);
-    kani::assume(
-        halls
-            .iter()
-            .flatten()
-            .all(|[_, high]| roof.is_some_and(|roof| *high <= roof)),
-    );
-    ANSWERS.hall.set([halls[0], halls[1], None]);
-    ANSWERS.kept.set([any_range(), any_range(), None]);
-    let beds = vec![marked_bed(0), marked_bed(1)];
-    lay(&g, &beds, [0; 2], &mut column);
+    kani::assume(roof.is_some_and(|roof| asked[1] <= roof));
+    ANSWERS.hall.set([Some(asked), None, None]);
+    let bed = marked_bed(0);
+    let opened = hall(&g, &bed, [0; 2], &column);
 
-    let y = any_height();
-    let holds = |[low, high]: [i32; 2]| low <= y && y <= high;
-    let asked = |i: usize| halls[i].is_some_and(holds);
-    let is_open = column.opening(y).is_some();
     kani::cover!(
-        asked(0) && holds(shells[0]) && !is_open,
+        opened.is_none() && caverns::kept(&g, asked, &column).is_some(),
         "a sealed cavern stops a hall"
     );
-    if is_open && !holds(rooms[0]) && !holds(rooms[1]) {
-        kani::cover!(true, "a place that a hall opens");
-        assert!(asked(0) || asked(1), "open where no hall asked for it");
+    kani::cover!(
+        opened.is_some_and(|[low, _]| low > asked[0]),
+        "a hall that ends above the lowest layer"
+    );
+    if let Some([low, high]) = opened {
+        assert!(low <= high, "a hall is upside down");
         assert!(
-            !holds(shells[0]) && !holds(shells[1]),
+            asked[0] <= low && high <= asked[1],
+            "a hall opens what no bed asked for"
+        );
+        let y = between(low, high);
+        let holds = |[from, to]: [i32; 2]| from <= y && y <= to;
+        assert!(
+            !holds(shells[0]) && !holds(shells[1]) && !holds(shells[2]),
             "a hall opens a sealed cavern"
         );
         assert!(y > g.settings.min_y, "a hall opens the lowest layer");
@@ -359,58 +455,55 @@ fn a_hall_opens_nothing_that_must_stay_closed() {
             "a hall opens above the roof"
         );
     }
-    std::mem::forget((g, column, beds));
+    std::mem::forget((g, column, bed));
 }
 
 /// A chunk asks only for the beds whose box touches its own, see `structures::beds`. It
-/// misses nothing by that: at every height of its box, a column in it has the same open
-/// places, the same floors and the same kept rock as with a bed that was left out. The bed
-/// that is left out is real. The other one may keep and open anything.
-/// `a_bed_keeps_and_opens_only_what_its_box_holds` shows what is taken for granted here.
+/// misses nothing by that. `a_bed_keeps_and_opens_only_what_its_box_holds` shows that a bed
+/// that is not found keeps and opens nothing in the columns of the chunk, or only below the
+/// lowest height of its box. Here the real `lay` runs with and without such a bed, in both
+/// orders, beside a bed that keeps and asks for anything. Above what the missed bed keeps
+/// and asks for, the column has the same open places, the same floors and the same kept
+/// rock either way.
 #[kani::proof]
-#[kani::unwind(10)]
-#[kani::stub(noise::hash, any_hash)]
-#[kani::stub(noise::unit, any_unit)]
+#[kani::unwind(8)]
 #[kani::stub(Bed::kept, known_kept)]
 #[kani::stub(Bed::opening, known_hall)]
 fn a_chunk_misses_nothing_that_a_bed_changes() {
     let g = world();
     let mut column = any_column(&g);
-    let any = || [any_height(), any_height()];
-    column.openings = vec![any(), any()];
-    column.sealed = vec![any()];
-    let (mut missed, _) = level_bed(any_lying());
-    missed.base = 1;
-    let at = [between(-100, 100), between(-100, 100)];
-    // The box that the chunk looks in. The column lies in it.
-    let (min, max): ([i32; 3], [i32; 3]) = kani::any();
-    kani::assume((0..3).all(|i| -1_000_000 <= min[i] && min[i] <= max[i] && max[i] <= 1_000_000));
-    kani::assume(min[0] <= at[0] && at[0] <= max[0] && min[2] <= at[1] && at[1] <= max[2]);
-    kani::assume(!missed.touches(min, max));
-    let in_box = |range: Option<[i32; 2]>| {
-        range.is_none_or(|[_, high]| missed.is_near(at) && high <= missed.max[1])
-    };
-    let (kept, hall) = (any_range(), any_range());
-    kani::assume(in_box(kept) && in_box(hall));
-    ANSWERS.kept.set([any_range(), kept, None]);
-    ANSWERS.hall.set([any_range(), hall, None]);
-
-    let found = marked_bed(0);
-    let all = if kani::any() {
-        vec![found.clone(), missed]
-    } else {
-        vec![missed, found.clone()]
-    };
+    let (room, shell) = (any_span(), any_span());
     let mut whole = column.clone();
-    lay(&g, &all, at, &mut whole);
-    lay(&g, std::slice::from_ref(&found), at, &mut column);
+    for column in [&mut column, &mut whole] {
+        column.openings = roomy(room);
+        column.sealed = roomy(shell);
+    }
+    let below = any_height();
+    let ends_below =
+        |range: Option<[i32; 2]>| range.is_none_or(|[low, high]| low <= high && high <= below);
+    let (kept, asked) = (any_range(), any_range());
+    kani::assume(ends_below(kept) && ends_below(asked));
+    ANSWERS.kept.set([any_range(), kept, None]);
+    ANSWERS.hall.set([any_range(), asked, None]);
 
-    let y = between(min[1], max[1]);
-    kani::cover!(kept.is_some(), "rock that is kept below the box");
-    kani::cover!(hall.is_some(), "a hall below the box");
+    let (found, missed) = (marked_bed(0), marked_bed(1));
+    let all = if kani::any() {
+        [found.clone(), missed]
+    } else {
+        [missed, found.clone()]
+    };
+    lay(&g, &all, [0; 2], &mut whole);
+    lay(&g, std::slice::from_ref(&found), [0; 2], &mut column);
+
+    let y = any_height();
+    kani::assume(y > below);
     kani::cover!(
         whole.openings.len() < column.openings.len(),
-        "an opening that ends in the rock below the box"
+        "a room that ends in the rock far below"
+    );
+    kani::cover!(
+        whole.openings.len() > column.openings.len(),
+        "a hall far below"
     );
     assert!(
         whole.opening(y).is_some() == column.opening(y).is_some(),
@@ -427,69 +520,72 @@ fn a_chunk_misses_nothing_that_a_bed_changes() {
     std::mem::forget((g, column, whole, all, found));
 }
 
-/// Any corner that `Halls.turned` allows.
-fn known_corner(bed: &Bed, _: [f64; 2]) -> [f64; 2] {
-    let far = ANSWERS.far.get();
-    [
-        bed.origin[0] + real(-far, far),
-        bed.origin[1] + real(-far, far),
-    ]
+/// The same for one opening and more rock: with two beds that are found and one that is
+/// not, in any order, what is left of an opening is the same above the rock of the missed
+/// bed, and so is the floor below it.
+#[kani::proof]
+#[kani::unwind(5)]
+fn rock_far_below_changes_no_opening_above_it() {
+    let opening = any_span();
+    let found = [any_span(), any_span()];
+    let missed = any_span();
+    let all = match between(0, 2) {
+        0 => [missed, found[0], found[1]],
+        1 => [found[0], missed, found[1]],
+        _ => [found[0], found[1], missed],
+    };
+    let (whole, part) = (ends_on(opening, &all), ends_on(opening, &found));
+    let y = any_height();
+    kani::assume(y > missed[1]);
+    let holds = |left: Option<[i32; 2]>| left.is_some_and(|[low, high]| low <= y && y <= high);
+    // As `Column::is_floor` has it.
+    let floor = |left: Option<[i32; 2]>| left.is_some_and(|[low, _]| low - 3 <= y && y < low);
+    kani::cover!(whole != part, "an opening that ends on the rock far below");
+    assert!(
+        holds(whole) == holds(part),
+        "rock far below changes what is open above it"
+    );
+    assert!(
+        floor(whole) == floor(part),
+        "rock far below changes a floor above it"
+    );
 }
 
-/// The box of a bed ends within `blocks` of its anchor, wherever the anchor lies and however
-/// the corners are rounded to whole blocks. So `structures::beds`, which looks that far,
-/// finds the anchor of every bed that touches a box. `Halls.lean` shows that no corner lies
-/// further out than 1.415 times the reach of the parts with the shell and the widest margin.
-/// `DIAGONAL` is a little more than that, which leaves room for the rounding of the floats.
+/// The box of a bed ends within `blocks` of its anchor along an axis, wherever the anchor
+/// lies and however the corners are rounded to whole blocks. So `structures::beds`, which
+/// looks that far, finds the anchor of every bed that touches a box. `Halls.lean` shows that
+/// no corner lies further from the middle of the anchor's block than 1.415 times the reach
+/// of the parts with the shell and the widest margin. `DIAGONAL` is a little more than
+/// that, which leaves room for the rounding of the floats.
 #[kani::proof]
-#[kani::unwind(10)]
-#[kani::stub(noise::hash, any_hash)]
-#[kani::stub(noise::unit, any_unit)]
-#[kani::stub(Bed::world, known_corner)]
 fn the_box_of_a_bed_ends_within_its_reach() {
     assert!(
         DIAGONAL >= 1.416,
         "the corners of a bed lie further out than its reach"
     );
     let far = real(0.0, 1024.0);
-    ANSWERS.far.set(far);
-    let anchor = [
-        between(-30_000_000, 30_000_000),
-        any_height(),
-        between(-30_000_000, 30_000_000),
-    ];
-    let bed = Bed::new(
-        &any_hall(),
-        Laid {
-            anchor,
-            turn: [1.0, 0.0],
-            low: [0.0; 2],
-            high: [0.0; 2],
-            bottom: anchor[1],
-            top: anchor[1],
-            lying: any_lying(),
-            hash: kani::any(),
-        },
+    let anchor = between(-30_000_000, 30_000_000);
+    let origin = f64::from(anchor) + 0.5;
+    let (least, most) = (
+        real(origin - far, origin + far),
+        real(origin - far, origin + far),
     );
+    kani::assume(least <= most);
+    let [first, last] = around(least, most);
     let reach = blocks(far);
     assert!(
-        anchor[0] - bed.min[0] <= reach && bed.max[0] - anchor[0] <= reach,
-        "the box of a bed ends beyond its reach along X"
+        anchor - first <= reach && last - anchor <= reach,
+        "the box of a bed ends beyond its reach"
     );
-    assert!(
-        anchor[2] - bed.min[2] <= reach && bed.max[2] - anchor[2] <= reach,
-        "the box of a bed ends beyond its reach along Z"
-    );
-    kani::cover!(bed.max[0] - anchor[0] == reach, "a corner at the very end");
+    kani::cover!(last - anchor == reach, "a corner at the very end");
     // What `structures::near` asks of an anchor.
-    let (min, max): ([i32; 3], [i32; 3]) = kani::any();
-    kani::assume((0..3).all(|i| -40_000_000 <= min[i] && max[i] <= 40_000_000));
-    if bed.touches(min, max) {
+    let (min, max) = (
+        between(-40_000_000, 40_000_000),
+        between(-40_000_000, 40_000_000),
+    );
+    if first <= max && last >= min {
         assert!(
-            anchor[0] + reach >= min[0]
-                && anchor[0] - reach <= max[0]
-                && anchor[2] + reach >= min[2]
-                && anchor[2] - reach <= max[2],
+            anchor + reach >= min && anchor - reach <= max,
             "a chunk does not look far enough for a bed"
         );
     }

@@ -801,7 +801,7 @@ fn no_parts(_: &Generator, _: &[Part], _: [i32; 2], _: &mut Column) {}
 #[kani::proof]
 #[kani::unwind(8)]
 #[kani::stub(open, no_parts)]
-#[kani::stub(halls::lay, counted_lay)]
+#[kani::stub(crate::worldgen::halls::lay, counted_lay)]
 fn a_column_knows_every_bed() {
     let g = world();
     let parts = if kani::any() {

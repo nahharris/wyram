@@ -34,6 +34,12 @@ fn blocks(far: f64) -> i32 {
     far.ceil() as i32 + 2
 }
 
+/// The first and the last block of a box along one axis, if its corners lie from `least`
+/// to `most`. A block more on each side leaves room for the wandering walls of a hall.
+fn around(least: f64, most: f64) -> [i32; 2] {
+    [least.floor() as i32 - 1, most.ceil() as i32 + 1]
+}
+
 /// How a structure lies in the rock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Lying {
@@ -204,12 +210,9 @@ impl Bed {
                 .fold(f64::NEG_INFINITY, f64::max)
         };
         let above = vault.map_or(top + SHELL, |v| (base + v.height.ceil() as i32).max(top));
-        bed.min = [
-            least(0).floor() as i32 - 1,
-            i32::MIN,
-            least(1).floor() as i32 - 1,
-        ];
-        bed.max = [most(0).ceil() as i32 + 1, above, most(1).ceil() as i32 + 1];
+        let ([west, east], [north, south]) = (around(least(0), most(0)), around(least(1), most(1)));
+        bed.min = [west, i32::MIN, north];
+        bed.max = [east, above, south];
         bed
     }
 
@@ -285,29 +288,41 @@ impl Bed {
     }
 }
 
+/// What the hall of a bed opens in a column: what `caverns::kept` leaves of it. Sealed
+/// caverns stay sealed, so a hall that would meet one or the rock around it opens nothing
+/// in that column.
+fn hall(g: &Generator, bed: &Bed, at: [i32; 2], column: &Column) -> Option<[i32; 2]> {
+    let hall = bed.opening(g, at, column)?;
+    let [low, high] = caverns::kept(g, hall, column)?;
+    let mut sealed = column.sealed.iter();
+    (!sealed.any(|[from, to]| *from <= high && *to >= low)).then_some([low, high])
+}
+
+/// What the rock that beds keep leaves of an opening. Whatever is open ends on the ground
+/// of a structure, however deep it began.
+fn ends_on(opening: [i32; 2], kept: &[[i32; 2]]) -> Option<[i32; 2]> {
+    kept.iter().try_fold(opening, |[low, high], [from, to]| {
+        if low > *to || high < *from {
+            return Some([low, high]);
+        }
+        (*to < high).then_some([to + 1, high])
+    })
+}
+
 /// Notes in a column what the beds keep and what their halls open. The rooms, passages and
-/// ramps of `caverns` come first. Whatever is open ends on the ground of a structure.
+/// ramps of `caverns` come first.
 pub fn lay(g: &Generator, beds: &[Bed], at: [i32; 2], column: &mut Column) {
-    let meets = |[from, to]: [i32; 2], [low, high]: [i32; 2]| from <= high && to >= low;
     for bed in beds {
-        let hall = bed
-            .opening(g, at, column)
-            .and_then(|hall| caverns::kept(g, hall, column));
-        // Sealed caverns stay sealed.
-        if let Some(hall) = hall.filter(|hall| !column.sealed.iter().any(|s| meets(*s, *hall))) {
+        if let Some(hall) = hall(g, bed, at, column) {
             column.openings.push(hall);
         }
     }
     let kept: Vec<[i32; 2]> = beds.iter().filter_map(|bed| bed.kept(g, at)).collect();
-    for [from, to] in &kept {
-        column.openings.retain_mut(|[low, high]| {
-            if *low > *to || *high < *from {
-                return true;
-            }
-            *low = to + 1;
-            *low <= *high
-        });
-    }
+    column.openings.retain_mut(|opening| {
+        let left = ends_on(*opening, &kept);
+        *opening = left.unwrap_or(*opening);
+        left.is_some()
+    });
     column.sealed.extend(kept);
 }
 
