@@ -191,10 +191,12 @@ functions, `rock_away_from_openings_and_carvers_is_closed` and
 `rock_away_from_caves_is_never_covered`. All at once ran out of memory.
 The [cave harnesses](kani/caverns.rs) show the rest on the real `caverns.rs`:
 
-- `openings_keep_the_lowest_layer_and_the_lid_near_the_sea` lets the parts ask for
+- `what_is_kept_spares_the_lowest_layer_and_the_lid_near_the_sea` lets a part ask for
   anything. What `kept` leaves of it never touches the lowest layer, never reaches above
   the ground, and stays eight blocks below ground that is lower than three blocks above
-  the sea.
+  the sea. `openings_hold_only_what_is_kept` shows that a column gets no other openings,
+  for three parts and two sealed heights. Both at once took more than six minutes and too
+  much memory.
 - `a_site_joins_only_cells_of_its_group` runs `Plan::add` with arbitrary cells and
   choices. Each part starts at the middle of its own cell, and a passage ends at a cell of
   the same group.

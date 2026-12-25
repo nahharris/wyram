@@ -42,7 +42,7 @@ defmodule Wyram.Biomes.Surface do
           salt: 209
         }
       ],
-      structures: {Wyram.Crownbacks, :desert},
+      structures: {Wyram.Remains, :desert},
       weather: %Weather{clouds: 0.1, rain: 0.025, storms: 0.6, fog: 0.03},
       air: %Air{haze: 1.5, color: {255, 224, 194}}
     }
@@ -91,7 +91,7 @@ defmodule Wyram.Biomes.Surface do
           salt: 107
         }
       ],
-      structures: {Wyram.Crownbacks, :woodland}
+      structures: {Wyram.Remains, :woodland}
     }
   end
 end

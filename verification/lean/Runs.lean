@@ -540,7 +540,131 @@ theorem every_choice (choices : List (List (Part α))) :
   | nil => rfl
   | cons ps rest ih => simp only [List.map_cons, expand, ih]
 
+-- Part.compact_spans runs after the bends, repeats and mirrors. A grid
+-- value denotes a float in units of 1/128, including positive zero.
+-- Off-grid floats keep their bit pattern. Equality retains the number
+-- type and the sign of zero, even when numerical comparison would not.
+inductive Measure where
+  | grid (ticks : Int)
+  | integer (n : Int)
+  | offGrid (bits : Nat)
+  | negativeZero
+
+-- Ordered fields x, y, z, a, b, c, r, s. Model each big-endian word by
+-- its unsigned value. The audit also compares the actual bytes.
+abbrev Span := Fin 8 → Measure
+abbrev Record := Fin 8 → Fin 65536
+
+def signed (w : Fin 65536) : Int :=
+  if w.val < 32768 then (w.val : Int) else (w.val : Int) - 65536
+
+def unpack (record : Record) : Span := fun i => .grid (signed (record i))
+
+theorem signed_word (n : Int) (lo : -32768 ≤ n) (hi : n < 32768) :
+    signed ⟨(n % 65536).toNat, by omega⟩ = n := by
+  -- Expose the value of the bounded word to integer arithmetic.
+  change (if (n % 65536).toNat < 32768 then ((n % 65536).toNat : Int)
+          else ((n % 65536).toNat : Int) - 65536) = n
+  split <;> omega
+
+-- Allow ANY proposal, even one that wraps, loses precision, drops a
+-- record or changes the order. Only an exact decoding may replace a list.
+abbrev Stored := Sum (List Span) (List Record)
+
+open Classical in
+noncomputable def store (xs : List Span) (proposal : List Record) : Stored :=
+  if proposal.map unpack = xs then .inr proposal else .inl xs
+
+def read : Stored → List Span
+  | .inl xs => xs
+  | .inr records => records.map unpack
+
+def Fits (m : Measure) : Prop :=
+  ∃ n : Int, -32768 ≤ n ∧ n < 32768 ∧ m = .grid n
+
+theorem fallback (xs : List Span) (proposal : List Record)
+    (span : Span) (member : span ∈ xs) (i : Fin 8) (bad : ¬ Fits (span i)) :
+    store xs proposal = .inl xs := by
+  unfold store
+  split
+  · rename_i exactDecode
+    rw [← exactDecode, List.mem_map] at member
+    obtain ⟨record, _, rfl⟩ := member
+    apply False.elim
+    apply bad
+    have limit := (record i).isLt
+    refine ⟨signed (record i), ?_, ?_, rfl⟩ <;> unfold signed <;> split <;> omega
+  · rfl
+
+-- Validation checks length before decoding, even if the complete
+-- prefix would be a valid list.
+def complete (bytes : Nat) : Prop := bytes % 16 = 0
+
+theorem record_boundary (records tail : Nat) (h : tail < 16) :
+    complete (16 * records + tail) ↔ tail = 0 := by
+  unfold complete
+  omega
+
+noncomputable def roundTrip (encode : List Span → List Record) (p : Part Span) : Part Span :=
+  (p.1, read (store p.2 (encode p.2)))
+
+theorem packed_choices (choices : List (List (Part Span))) (encode : List Span → List Record) :
+    (choices.map fun ps => (compact ps).map (roundTrip encode)).map segments =
+      choices.map segments := by
+  have same : roundTrip encode = id := by
+    funext p
+    obtain ⟨key, xs⟩ := p
+    change (key, read (store xs (encode xs))) = (key, xs)
+    unfold store
+    split
+    · rename_i exactDecode
+      simp only [read, exactDecode]
+    · rfl
+  simpa only [same, List.map_id] using every_choice choices
+
 end Structure
+
+namespace Crownbacks
+
+-- Surface placement uses the maximum horizontal reach for both clipping
+-- and slope sampling. Fix the other inputs (terrain, grid, preference,
+-- seed and query). Any winner function then sees the same reach even if
+-- every new form has a different extent.
+def extend (old : Rat) (extra : List Rat) : Rat :=
+  extra.foldl (fun radius next => if next ≤ radius then radius else next) old
+
+theorem same_sites {α : Type} (winner : Rat → α) (old : Rat) (extra : List Rat)
+    (within : ∀ r ∈ extra, r ≤ old) : winner (extend old extra) = winner old := by
+  induction extra with
+  | nil => rfl
+  | cons r rs ih =>
+    have bound := within r (by simp)
+    have rest : ∀ x ∈ rs, x ≤ old := fun x hx => within x (by simp [hx])
+    simpa only [extend, List.foldl_cons, bound, ite_true] using ih rest
+
+-- Inverse in both directions between slots and (breed, form). This is
+-- a count of choices, with no distribution assumption on the hash.
+theorem thirds (k : Nat) (width : k = 3 ∨ k = 4) :
+    (∀ slot : Nat, slot < 3 * k →
+      slot / k < 3 ∧ slot % k < k ∧ slot / k * k + slot % k = slot) ∧
+    (∀ breed form : Nat, breed < 3 → form < k →
+      breed * k + form < 3 * k ∧ (breed * k + form) / k = breed ∧
+      (breed * k + form) % k = form) := by
+  rcases width with rfl | rfl <;> constructor <;> intros <;> omega
+
+-- Instance::new draws with the same hash after the site has won. The
+-- Sixpeak recipes occupy the original slots, followed by two more thirds.
+theorem surviving_form {α : Type} (old extra : List α) (hash : Nat)
+    (width : old.length = 3 ∨ old.length = 4) (count : extra.length = 2 * old.length)
+    (kept : hash % (old ++ extra).length < old.length) :
+    (old ++ extra)[hash % (old ++ extra).length]? = old[hash % old.length]? := by
+  rw [List.getElem?_append_left kept]
+  have index : hash % (old ++ extra).length = hash % old.length := by
+    rw [List.length_append, count] at kept ⊢
+    rcases width with h | h <;> rw [h] at kept ⊢ <;> omega
+  rw [index]
+
+end Crownbacks
 
 namespace Wear
 

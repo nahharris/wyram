@@ -428,7 +428,7 @@ fn any_column(g: &Generator) -> Column {
     let underworld = kani::any::<bool>().then(|| (any_height(), any_biome()));
     kani::assume(underworld.is_none_or(|(roof, _)| roof < height));
     let island = kani::any::<bool>().then(|| (any_height(), any_height()));
-    // `openings_keep_the_lowest_layer_and_the_lid_near_the_sea` shows it.
+    // `what_is_kept_spares_the_lowest_layer_and_the_lid_near_the_sea` shows it.
     let opening = || {
         let [low, high] = [any_height(), any_height()];
         kani::assume(high <= height);
