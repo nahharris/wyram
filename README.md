@@ -42,6 +42,8 @@ The [gameplay roadmap](docs/gameplay-plan.md) tracks reusable character movement
 
 GitHub-hosted runners check Lean proofs, Elixir implementations translated by Lynx, TLA+ models and Rust Kani harnesses. Use the PR's `verification` job or push to a `proofs/**` branch for earlier feedback. See the [proof guide](verification/README.md) and the [verification skill](.agents/skills/verify-wyram/SKILL.md) for the claims checked before shipping.
 
+[Compare CI and Proofs runs](docs/ci-timings.md) to see time to failure, runner waits, Windows phases, Kani timings and runner-minutes.
+
 ## Plugins
 
 `plugins/wyram` is the default game. `plugins/example` is a separate package adding an amber block. To build the example, run `mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/pack-plugin.ps1 example`, then copy `dist/example.wyrplug` into the game-data `plugins` directory and restart.
