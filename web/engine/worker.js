@@ -1,0 +1,60 @@
+import { Popcorn } from "./index.mjs";
+import initCore, { invoke } from "../core/core.js";
+
+// This worker owns both the Rust instance (including its generator handles) and the
+// Popcorn JS callbacks. The VM runs in Popcorn's nested workers. No Wasm on the UI thread.
+let vm;
+let outstanding = 0;
+let resume;
+
+function fail(reason) {
+  self.postMessage({ error: String(reason) });
+}
+
+self.invoke = (operation, args) => {
+  try {
+    return invoke(operation, args);
+  } catch (error) {
+    // wasm-bindgen can throw strings. Popcorn requires Error instances.
+    const reason = new Error(operation + ": " + error);
+    fail(reason);
+    throw reason;
+  }
+};
+
+// The single ClientPort waits only when the page has a full window of packets.
+// A slow or backgrounded page must not accumulate an unlimited stream of snapshots.
+self.output = packet => {
+  const bytes = packet.subarray(1);
+  self.postMessage(bytes, [bytes.buffer]);
+  if (++outstanding === 16) return new Promise(resolve => { resume = resolve; });
+};
+
+self.onmessage = ({ data }) => {
+  if (data === "consumed") {
+    outstanding--;
+    resume?.();
+    resume = undefined;
+  } else {
+    vm.send("Elixir.Wyram.Engine.ClientPort", data).catch(fail);
+  }
+};
+
+try {
+  await initCore();
+  vm = await Popcorn.init({
+    beam: {
+      otpAssetsRoot: new URL("./otp/", import.meta.url).href,
+      env: { WYRAM_NEAR_VIEW_RADIUS: "4", WYRAM_DISTANT_RINGS: "3" },
+    },
+    timeoutsMs: { boot: 60_000, appStartup: 90_000 },
+    onEvent(event) {
+      if (event === "received") self.postMessage(event);
+      if (event === "engine_stopped") fail("The Wyram world stopped.");
+    },
+    onError: event => fail(event.data ?? event.kind),
+  });
+  self.postMessage("ready");
+} catch (error) {
+  fail(error);
+}
