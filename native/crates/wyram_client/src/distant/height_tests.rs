@@ -2,7 +2,7 @@
 use super::underground_tests::World;
 use super::*;
 use crate::{
-    clouds::Heights,
+    clouds::{self, Heights},
     sky::{self, Weather},
 };
 
@@ -92,11 +92,24 @@ fn plugins_choose_the_heights_of_the_clouds() {
 #[test]
 #[ignore = "requires a graphics adapter"]
 fn from_inside_a_cloud_there_is_only_mist() {
+    // The middle of the thickest cloud, with squares just as thick around it.
+    let picture = clouds::picture();
+    let value = |x: usize, z: usize| {
+        picture[z % clouds::SIDE * clouds::SIDE + x % clouds::SIDE][clouds::RAIN]
+    };
+    let least = |x: usize, z: usize| {
+        let around = (0..=8).flat_map(|dx| (0..=8).map(move |dz| (x + dx, z + dz)));
+        around.map(|(x, z)| value(x, z)).min().unwrap()
+    };
+    let corners = (0..clouds::SIDE).flat_map(|x| (0..clouds::SIDE).map(move |z| (x, z)));
+    let (x, z) = corners.max_by_key(|&(x, z)| least(x, z)).unwrap();
+    assert!(least(x, z) > 230);
+    let middle = |corner: usize| (corner as f32 + 4.5) * clouds::SQUARES[clouds::RAIN];
     let mut world = over(LAND);
     world.hour = 12.0;
     world.weather = OVERCAST;
-    for y in [625.0, 640.0] {
-        let eye = Vec3::new(8.0, y, 8.0);
+    for y in [610.0, 625.0, 640.0] {
+        let eye = Vec3::new(middle(x), y, middle(z));
         let mut last = None;
         for step in -10..=10 {
             let ahead = Vec3::new(1.0, step as f32 * 0.01, 0.3).normalize();
