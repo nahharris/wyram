@@ -71,3 +71,24 @@ jobs:
           name: wyram-windows
           path: dist/windows/
           if-no-files-found: error
+
+  measurement:
+    needs: [windows, verification]
+    if: ${{ !cancelled() }}
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci-report.py
+          sparse-checkout-cone-mode: false
+      - name: Summarize completed checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 scripts/ci-report.py "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
