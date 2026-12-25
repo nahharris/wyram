@@ -344,18 +344,22 @@ Increasing wear deepens those same pits. Openings never shrink. Placement uses
 the original reach, so the site, heading and scale stay the same. Distant cells
 widen thin parts before applying wear.
 
-The [Crownbacks builder](../plugins/wyram/lib/crownbacks.ex) uses the same
-[Sixpeak anatomy](game-design/art/crownbacks/README.md) for three populations.
+The [Crownbacks builder](../plugins/wyram/lib/crownbacks.ex) gives the
+[three breeds](game-design/art/crownbacks/README.md) equal shares of each
+generation. The Sixpeak has high shoulders. The Furrowhorn lies low between
+its claws and a heavy tail. The Windcomb rests its long neck on the ground
+in a sweep or a tight curve.
 
 | Generation | Remains | Material | Salt | Distance |
 | --- | --- | --- | ---: | ---: |
-| First | Half-buried skull, six rib arches, thigh bone or shoulder plate up to 500 blocks across | Gray, pitted `wyram:weathered_bone` | 500 | 3,000 |
-| Second | Nearly whole skeleton, 150–300 blocks long, in three poses | Cracked ivory `wyram:bone` | 501 | 1,300 |
+| First | Half-buried pieces up to 500 blocks across. Each breed leaves skulls and shoulder plates. Look for Sixpeak rib arches and thighs, Furrowhorn arms and claws, or Windcomb neck joints alone or in a row. | Gray, pitted `wyram:weathered_bone` | 500 | 3,000 |
+| Second | Nearly whole skeleton, 150–300 blocks long, in three poses per breed | Cracked ivory `wyram:bone` | 501 | 1,300 |
 | Third | Whole skeleton, 30–60 blocks long, or just the forequarters after the plates and hindquarters were taken | Warm, smooth `wyram:bright_bone` | 502 | 500 |
 
 The red desert uses `structures: {Wyram.Crownbacks, :desert}`. A suitable desert
 site always wins if reached. In woodland each site has a 15% chance. Add breeds
-to the alternatives of each generation to share the sites.
+to the alternatives of each generation to share the sites. Keep the same
+maximum reach to keep the slope samples in the same places.
 `Wyram.Engine.Native.structure_anchors/3` finds anchors in an area for content tests.
 
 ## Bounds, streaming and spawning
