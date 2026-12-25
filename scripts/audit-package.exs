@@ -1,4 +1,4 @@
-# Read only the assembled distribution. Keep this check outside the release.
+# Audit the distribution against the expected game shaders. Keep this check outside the release.
 [stage] = System.argv()
 stage = Path.expand(stage)
 
@@ -14,12 +14,37 @@ reject = fn path, bytes, markers ->
 end
 
 client = Path.join(stage, "wyram_client.exe")
-reject.(client, File.read!(client), ~w(
+program = File.read!(client)
+reject.(client, program, ~w(
   WYRAM_CLIENT_METRICS WYRAM_CHUNK_PROTOCOL WYRAM_FRUSTUM_CULLING WYRAM_MESH_UPLOAD_LIMIT
   WYRAM_NEAR_VIEW_RADIUS WYRAM_DISTANT_RINGS --validate-models jump_frame trace_jump
   inbound_queue_max_ms worker_mesh_ms blended_sort_cpu_ms distant_cpu_ms outbound_write_max_ms
   waiting_near_columns adapter.json build_profile
 ) ++ ["World GPU timestamps", "GPU timestamp resolve", "GPU timestamp readback"])
+
+# wgpu embeds its own timestamp conversion and validation shaders. Check Wyram's
+# actual embedded sources separately. Its storage bindings are all read-only.
+shaders = Path.wildcard(Path.expand("../native/crates/wyram_client/src/**/*.wgsl", __DIR__))
+if shaders == [], do: raise("missing game shaders")
+
+for path <- shaders do
+  source = File.read!(path)
+  unless String.contains?(program, source), do: raise("missing or stale game shader: #{path}")
+  code = String.replace(source, ~r{//[^\n]*|/\*.*?\*/}s, " ")
+
+  if Regex.match?(
+       ~r/\b(?:var\s*<\s*storage\s*,\s*read_write|atomic\s*<|texture_storage_\w+\s*<)/,
+       code
+     ) or
+       Regex.match?(
+         ~r/\b\w*(?:trace|diagnostic|timestamp|telemetry|profiling|debug_counter)\w*\b/i,
+         code
+       ) do
+    raise "unexpected instrumentation or writable storage in game shader: #{path}"
+  end
+end
+
+IO.puts("Checked #{length(shaders)} embedded game shaders.")
 
 lib = Path.join(stage, "engine/lib")
 # The shipped applications include OTP and Elixir. Fail closed on an added application.

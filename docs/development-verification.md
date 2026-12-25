@@ -23,6 +23,14 @@ privileged command for the test. The compiler on main already canonicalizes
 reference order by kind and ID. A smoke assertion checks that order in the
 published catalog.
 
+## Shader audit
+
+The package audit matches each of the 14 WGSL files against the bytes in the
+staged client. It checks the game shaders for diagnostic names, writable
+storage and atomic counters. This is a check for known patterns. wgpu ships
+its own timestamp conversion and validation shaders even when Wyram requests
+no timestamp queries. Those library sources are outside this check.
+
 ## Proof review
 
 **Updated** — TraceHistory covers the new publication and loss rules.
