@@ -30,6 +30,7 @@ import Swim
 import Runner
 import Anchor
 import Liquid
+import Submerged
 
 -- Register each claimed theorem here, including those in new modules.
 open Lean in
@@ -57,6 +58,11 @@ run_cmd do
                ``Groups.rockBetween, ``Groups.chasmsStayClear, ``Groups.placesExist,
                ``Liquid.stillMeans, ``Liquid.stays, ``Liquid.quiet, ``Liquid.waterStays,
                ``Liquid.noSource,
+               ``Submerged.takenOut, ``Submerged.stands, ``Submerged.givesBack,
+               ``Submerged.wholePlace, ``Submerged.twice, ``Submerged.noSpring,
+               ``Submerged.mayWrite, ``Submerged.flowTakesNone, ``Submerged.restsStay,
+               ``Submerged.sameFlow, ``Submerged.givesTheSame, ``Submerged.noSpringEver,
+               ``Submerged.tablesExist,
                ``Weather.rain_needs_clouds, ``Weather.clouded_amounts,
                ``Weather.clouded_never_jumps, ``Weather.above, ``Weather.above_never_jumps,
                ``Weather.mix_keeps_order, ``Weather.change_amounts,

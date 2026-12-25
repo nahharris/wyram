@@ -15,6 +15,7 @@ defmodule Wyram.Engine.Region do
 
   alias Wyram.Engine.{
     ClientPort,
+    LiquidFlow,
     LiquidSimulation,
     Native,
     PluginManager,
@@ -289,7 +290,9 @@ defmodule Wyram.Engine.Region do
     {chunk, state} = ensure_chunk(state, key)
     batch = Enum.map(entries, fn {_, _, {x, y, z}, expected, id} -> {x, y, z, expected, id} end)
 
-    with true <- Enum.all?(entries, &valid_liquid_edit?(&1, state.liquids)),
+    allowed? = fn {_, _, _, old, new} -> LiquidFlow.may_write?(old, new, state.liquids) end
+
+    with true <- Enum.all?(entries, allowed?),
          {:ok, data} <- Native.compare_write_blocks(chunk.data, batch) do
       Enum.each(entries, fn {position, _, _, expected, id} ->
         notify_liquid(position, expected, id, state.liquids)
@@ -301,14 +304,6 @@ defmodule Wyram.Engine.Region do
         LiquidSimulation.changed(Enum.map(entries, &elem(&1, 0)), 100)
         state
     end
-  end
-
-  defp valid_liquid_edit?({_, _, _, expected, id}, table) do
-    old = table[expected]
-    new = table[id]
-
-    (expected == 0 or (not is_nil(old) and old.level > 0)) and
-      (id == 0 or (not is_nil(new) and new.level > 0))
   end
 
   defp notify_liquid(position, old, id, table) do
