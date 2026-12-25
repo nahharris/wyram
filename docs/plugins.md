@@ -127,7 +127,7 @@ end
 
 Supported nested world-generation structs are `Feature`, `Structure`, `Part`, `Hall`, `Weather`, `Air`, `Field`, `Carver`, `Caverns`, `Rooms`, `Sealed`, `Cover`, `Islands`, `Realms`, `Clouds`, and `Terrain`. Literal `Wyram.Units.pixels/1` and `blocks/1,2` computations are allowed. Arbitrary calls, variables, and anonymous functions are rejected in data bodies.
 
-Every biome names its realm with `realm: :surface`, `:ocean`, `:underworld` or `:skies`. It brings the ground, plants, structures, weather and air of that realm, and never changes another one. A world needs at least one biome of the surface. See [realms](world-generation.md#realms) for what each realm needs and for its heights. Large remains, in generations, come from a builder: `structures: {MyGame.Coilbacks, :desert}`. See [remains of your own](world-generation.md#remains-of-your-own).
+Every biome names its realm with `realm: :surface`, `:ocean`, `:underworld` or `:skies`. It brings the ground, plants, structures, weather and air of that realm, and never changes another one, except for the [ways down](world-generation.md#realms) between the surface and the underworld. A world needs at least one biome of the surface. See [realms](world-generation.md#realms) for what each realm needs and for its heights. Large remains, in generations, come from a builder: `structures: {MyGame.Coilbacks, :desert}`. See [remains of your own](world-generation.md#remains-of-your-own).
 
 `shaping:` selects landscape tuning; biomes select surface, soil, rock, and water blocks. Named shaping declarations are useful for reusable custom settings. Omit `shaping:` to use defaults. The compiler lowers this field to the existing generation contract's `terrain` field, preserving generation settings.
 

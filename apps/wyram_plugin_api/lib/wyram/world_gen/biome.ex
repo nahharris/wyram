@@ -3,8 +3,9 @@ defmodule Wyram.WorldGen.Biome do
   A biome of one realm, used by defbiome declarations and game builders.
 
   `realm` is `:surface`, `:ocean`, `:underworld` or `:skies`. Each realm picks its biome for a
-  place on its own, so a biome never changes what lies in another realm. Everything else
-  follows the realm:
+  place on its own, so a biome never changes what lies in another realm. Only the ways
+  down belong to two: a structure or other ground of the surface can move or remove a chasm.
+  Everything else follows the realm:
 
   | | Surface | Ocean | Underworld | Skies |
   | --- | --- | --- | --- | --- |

@@ -24,7 +24,7 @@ The tectonics and erosion inputs currently shape noise-based geology. They are n
 
 ## Realms
 
-A world has four realms above each other. Each one picks its biomes on its own, so new biomes in one realm leave all others as they were.
+A world has four realms above each other. Each one picks its biomes on its own, so new biomes in one realm leave all others as they were. There is one exception: the [ways down](#rooms) belong to the surface and the underworld together. A structure above a chasm, or ground of another height, can move the chasm with its ramp or remove it. So a room can lose its only way up when you change the biomes or the structures of the surface.
 
 | Realm | Heights in Wyram | What it is |
 | --- | --- | --- |
@@ -256,7 +256,7 @@ rooms: %Wyram.WorldGen.Rooms{
 All rooms lie on one grid, `caverns: %Wyram.WorldGen.Caverns{}` in the world generation settings. A cell is `spacing` (192) blocks wide, and a level is `level` (100) blocks high. The biome in the middle of a cell decides about it. The build fails if a biome wants larger rooms than the grid has space for: a radius of 48 and a height of 60 with the default grid.
 
 - **Not one maze.** Two by two cells form a group. Passages and ramps join only rooms of the same group, so there is always rock between two groups. `closed` (0.35) is the chance that nothing joins two levels of a group. Whoever wants to go on has to dig, or finds another way down.
-- **The way down.** A chasm winds down around its room. It is open to the sky for the first 30 to 70 blocks and goes on as a cave. Some are wide bowls and some narrow clefts. It rises half a block per block, so nobody has to jump or dig. Ground less than three blocks above the sea is never opened, so no water stands over a hole. Where no dry land lies above a room, it has no way down.
+- **The way down.** A chasm winds down around its room. It is open to the sky for the first 30 to 70 blocks and goes on as a cave. Some are wide bowls and some narrow clefts. It rises half a block per block, so nobody has to jump or dig. Ground less than three blocks above the sea is never opened, so no water stands over a hole. Where no dry land lies above a room, it has no way down. The way belongs to the surface as well: a structure above it, or ground of another height, can move or remove it with its ramp. A room can lose its only way up like this, so never count on one certain way to a place that players must reach.
 - **What stays closed.** Rooms, passages and ramps end at the roof of the underworld. A way below the sea or a valley keeps eight blocks of rock above it. The lowest layer is never opened.
 - Players never start above a chasm, and no tree stands over one. No chasm opens below a [structure](#structures).
 - Each part opens at most one stretch of a column. The cost therefore follows from the number of columns and not of blocks, and a chunk that no part touches stays [plain](#plain-chunks).
