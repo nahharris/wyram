@@ -1007,8 +1007,11 @@ fn a_submerged_block_is_drawn_as_in_air_and_its_liquid_as_if_it_were_alone() {
         let mut submerged = submerged;
         for v in submerged.iter_mut().filter(|v| is_rail(v.paint.id())) {
             let bare = Paint::block(RAIL, v.paint.face(), v.paint.is_clear());
-            if round <= 2 {
-                assert_eq!(v.paint, bare.submerged());
+            // Lava is not clear, so nothing in it counts as wet.
+            match round {
+                0 | 2 => assert_eq!(v.paint, bare.submerged().wet()),
+                1 => assert_eq!(v.paint, bare.submerged()),
+                _ => {}
             }
             v.paint = bare;
         }
@@ -1098,4 +1101,96 @@ fn a_line_that_leaves_a_liquid_stops_at_the_next_one() {
     assert_eq!(from(2.5), Some([3, 0, 0]));
     assert_eq!(from(3.5), Some([5, 0, 0]));
     assert_eq!(from(5.5), Some([6, 0, 0]));
+}
+
+#[test]
+fn a_face_against_a_liquid_says_so_and_does_not_join_a_dry_one() {
+    // A stone floor. Water one block deep stands on its western half, with a rail in it.
+    // A pillar of stone rises out of the water.
+    let mut world = submerged_world();
+    for key in NEIGHBORS {
+        assert!(world.receive_packed(key, 1, bytes(|_| 0)));
+    }
+    let data = bytes(|i| {
+        let x = i % CHUNK_SIDE;
+        let z = i / CHUNK_SIDE % CHUNK_SIDE;
+        match (i / (CHUNK_SIDE * CHUNK_SIDE), x, z) {
+            (0, ..) | (1..=2, 5, 5) => 1,
+            (1, 3, 3) => WET_RAIL,
+            (1, 0..8, _) => 10,
+            _ => 0,
+        }
+    });
+    assert!(world.receive_packed([0; 3], 1, data));
+    let mesh = world.mesh_job([0; 3]).unwrap().build();
+    let stone: Vec<_> = mesh.as_chunks::<6>().0.iter().collect();
+    let stone = stone.into_iter().filter(|quad| quad[0].paint.id() == 1);
+    let mut seen = [0; 4];
+    for quad in stone {
+        let low = |axis: usize| {
+            quad.iter()
+                .map(|v| v.position[axis])
+                .fold(f32::MAX, f32::min)
+        };
+        let high = |axis: usize| {
+            quad.iter()
+                .map(|v| v.position[axis])
+                .fold(f32::MIN, f32::max)
+        };
+        let wet = quad[0].paint.is_wet();
+        assert!(quad.iter().all(|v| v.paint == quad[0].paint));
+        match (quad[0].paint.face(), low(1), high(1)) {
+            // The floor under the water, under the rail included, and the floor in the air.
+            (2, 1.0, 1.0) => {
+                assert_eq!(wet, high(0) <= 8.0, "{:?}", [low(0), high(0)]);
+                assert!(low(0) >= 8.0 || high(0) <= 8.0);
+                seen[usize::from(wet)] += 1;
+            }
+            // The pillar is wet up to the water line and dry above it.
+            (0 | 1 | 4 | 5, bottom, top) if bottom >= 1.0 => {
+                assert_eq!(
+                    (wet, top),
+                    if bottom == 1.0 {
+                        (true, 2.0)
+                    } else {
+                        (false, 3.0)
+                    }
+                );
+                seen[2 + usize::from(wet)] += 1;
+            }
+            // The sides and the underside of the floor and the top of the pillar touch air.
+            _ => assert!(!wet),
+        }
+    }
+    assert!(
+        seen[0] >= 1 && seen[1] >= 1 && seen[2..] == [4, 4],
+        "{seen:?}"
+    );
+    // The rail stands in the water. The water itself is not in any.
+    let others = mesh.iter().filter(|v| v.paint.id() != 1);
+    assert!(others.clone().any(|v| v.paint.id() == RAIL));
+    assert!(
+        others
+            .clone()
+            .all(|v| v.paint.is_wet() == (v.paint.id() == RAIL))
+    );
+}
+
+#[test]
+fn nothing_against_a_liquid_that_is_not_clear_counts_as_wet() {
+    let mut world = submerged_world();
+    for key in NEIGHBORS {
+        assert!(world.receive_packed(key, 1, bytes(|_| 0)));
+    }
+    // A stone floor under lava, with a rail in the lava.
+    let data = bytes(|i| match i / (CHUNK_SIDE * CHUNK_SIDE) {
+        0 => 1,
+        1 if i % 7 == 0 => HOT_RAIL,
+        1 => 20,
+        _ => 0,
+    });
+    assert!(world.receive_packed([0; 3], 1, data));
+    let mesh = world.mesh_job([0; 3]).unwrap().build();
+    assert!(mesh.iter().any(|v| v.paint.id() == RAIL));
+    assert!(mesh.iter().all(|v| !v.paint.is_wet()));
 }

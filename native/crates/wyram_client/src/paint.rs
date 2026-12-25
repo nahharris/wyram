@@ -15,6 +15,7 @@ const MIPS: u32 = SIDE.ilog2() + 1;
 const PLAIN: u32 = 1 << 31;
 const CLEAR: u32 = 1 << 19;
 const SUBMERGED: u32 = 1 << 20;
+const WET: u32 = 1 << 21;
 const EMISSIVE: u32 = 1 << 24;
 const UPRIGHT: u32 = 1 << 25;
 const LIQUID: u32 = 1 << 26;
@@ -43,6 +44,16 @@ impl Paint {
     /// The solid inside a liquid casts a shadow but is not the bed of the liquid.
     pub fn submerged(self) -> Self {
         Self(self.0 | SUBMERGED)
+    }
+
+    /// The face lies in a clear liquid or against one, so the light on it has crossed it.
+    pub fn wet(self) -> Self {
+        Self(self.0 | WET)
+    }
+
+    #[cfg(test)]
+    pub fn is_wet(self) -> bool {
+        self.0 & (PLAIN | WET) == WET
     }
 
     /// Whether something behind the face shows through.

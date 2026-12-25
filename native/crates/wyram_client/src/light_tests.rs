@@ -181,6 +181,17 @@ fn a_roof_throws_a_shadow_and_water_colors_the_light() {
         ..v
     }));
     let island = buffer(&slab(1, [21.0, -24.0], [26.0, -16.0], 18.0));
+    // A rock that hangs in the sea is as high as the island and as solid. Only the bed
+    // below it tells the two apart: it lies against water.
+    let rock = buffer(&slab(1, [-22.0, -30.0], [-17.0, -24.0], 18.0));
+    // Where a rock rises out of the water, the surface has a hole.
+    let sound = buffer(&slab(2, [-30.0, -32.0], [-14.0, -22.0], 24.0));
+    let beyond = buffer(&slab(2, [-11.0, -32.0], [-4.0, -22.0], 24.0));
+    let bed = slab(1, [-30.0, -32.0], [-4.0, -22.0], 0.0);
+    let bed = buffer(&bed.map(|v| Vertex {
+        paint: v.paint.wet(),
+        ..v
+    }));
 
     let water = RenderDescriptor {
         liquid: 2,
@@ -284,8 +295,10 @@ fn a_roof_throws_a_shadow_and_water_colors_the_light() {
         &painter.group,
         None,
         |pass, reach| {
-            let slabs = [&floor, &roof, &branch, &island, &lake, &sea];
-            let shown = if reach.clear { 4..6 } else { 0..4 };
+            let slabs = [
+                &floor, &roof, &branch, &island, &rock, &lake, &sea, &sound, &beyond,
+            ];
+            let shown = if reach.clear { 5..9 } else { 0..5 };
             for slab in &slabs[shown] {
                 pass.set_vertex_buffer(0, slab.slice(..));
                 pass.draw(0..6, 0..1);
@@ -308,8 +321,10 @@ fn a_roof_throws_a_shadow_and_water_colors_the_light() {
         pass.set_bind_group(0, &camera_group, &[]);
         pass.set_bind_group(1, &painter.group, &[]);
         pass.set_bind_group(2, &light.group, &[]);
-        pass.set_vertex_buffer(0, floor.slice(..));
-        pass.draw(0..6, 0..1);
+        for slab in [&floor, &bed] {
+            pass.set_vertex_buffer(0, slab.slice(..));
+            pass.draw(0..6, 0..1);
+        }
     }
     encoder.copy_texture_to_buffer(
         image.as_image_copy(),
@@ -352,6 +367,12 @@ fn a_roof_throws_a_shadow_and_water_colors_the_light() {
     assert!(
         dry > 0.01 && wet < dry * 0.1,
         "below a branch {wet}, below an island {dry}"
+    );
+    let [open, hidden, pierced] = [red(-8.5, -27.5), red(-19.5, -27.5), red(-12.5, -27.5)];
+    assert!(
+        open < dry * 0.1 && hidden <= open && pierced < dry * 0.1,
+        "a bed in open water {open}, below a rock in the water {hidden}, \
+         and below one that rises out of it {pierced}"
     );
 
     // The light of the sun falls at a slant, so it crosses more water.
