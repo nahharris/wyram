@@ -456,22 +456,44 @@ opens around most of them. The [hall harnesses](kani/halls.rs) run the real `hal
   and opens nothing. A hall begins on the floor and ends below the roof. Nothing is kept
   or opened beside the box of the bed or above it. The structure is 16 blocks wide and
   not turned. Its heights are arbitrary, up to 2,048 blocks above and below the anchor.
-- `remains_rest_on_ground_that_nothing_opens` runs the real `lay` with three beds in one
-  column. What they keep and what their halls ask for is arbitrary, and so are three
-  openings and two sealed heights from before. Carvers may open anything. No place in the
-  kept rock is open afterwards.
-- `a_hall_opens_nothing_that_must_stay_closed` runs `lay` with two beds and the real
-  `caverns::kept`. A place that is open afterwards and was closed before lies in a hall
-  that asked for it, above the lowest layer, not above the ground, below the lid of low
-  ground, below the roof, and outside every sealed cavern and its shell.
-- `a_chunk_misses_nothing_that_a_bed_changes` compares one column twice: with a bed whose
-  box does not touch the box of the chunk, and without it. At every height of the chunk's
-  box the open places, the floors and the kept rock are the same. This is why the box of
-  a bed has no lower end: an opening that reaches into the kept rock ends on it, however
-  deep it began.
+  The same harness takes any box that holds the column. If the bed keeps or opens
+  anything there and the box does not lie above the box of the bed, `Bed::touches` finds
+  the bed. The box of a bed has no lower end for that: an opening that reaches into the
+  kept rock ends on it, however deep it began.
+- `an_opening_ends_on_the_rock_that_beds_keep` runs `ends_on` with the rock of three
+  beds. What is left of an opening meets none of that rock, keeps its top and only loses
+  places at its lower end. An opening that meets no kept rock stays as it is.
+- `remains_rest_on_ground_that_nothing_opens` runs the real `lay`, `hall`, `ends_on` and
+  `caverns::kept` on a column with one room, one sealed cavern and two beds. What the beds
+  keep and what their halls ask for is arbitrary. Carvers may open anything. No place in
+  the kept rock is open afterwards, the sealed cavern is still noted, and whatever is open
+  lies in the room or in a hall that a bed asked for.
+- `a_hall_opens_nothing_that_must_stay_closed` runs the real `hall` and `caverns::kept`
+  beside three sealed caverns. What a hall opens lies within what its bed asked for, above
+  the lowest layer, not above the ground, below the lid of low ground, below the roof, and
+  outside every sealed cavern and its shell. `a_column_knows_every_shell` shows that the
+  column knows every shell by then. So no hall joins a sealed cavern.
+- `a_chunk_misses_nothing_that_a_bed_changes` runs `lay` on one column twice: with a bed
+  that keeps and opens nothing above some height, and without it, in both orders beside
+  another bed. Above that height the open places, the floors and the kept rock are the
+  same. `rock_far_below_changes_no_opening_above_it` shows the same for one opening and
+  three beds in any order.
 - `the_box_of_a_bed_ends_within_its_reach` takes corners that lie anywhere within a
-  distance of the anchor and runs `Bed::new`. The box ends within `blocks` of that
-  distance, so `structures::beds` finds the anchor from every box that the bed touches.
+  distance of the middle of the anchor's block and rounds them as `Bed::new` does. The
+  box ends within `blocks` of that distance, so `structures::beds` finds the anchor from
+  every box that the bed touches.
+- `a_column_knows_every_bed` in the [cavern harnesses](kani/caverns.rs) shows that
+  `Nearby::open_all` hands every bed to `lay`, also where no room is near. The harnesses
+  for [plain chunks](kani/plain.rs) take a structure with any bed and three sealed heights.
+
+The solver ran out of memory on `lay` with more beds, rooms and sealed caverns at once,
+and on `Vec::retain_mut`. So `lay` is made of small steps with a plain loop, each step is
+shown alone for more of them, and the whole for the small column.
+
+A hall is no part of a group of rooms. It lies on the floor of a room and opens into it,
+and its walls stand up to 48 blocks from its structure. Nothing keeps it out of the rooms,
+passages or ramps of a second group, so a hall may join two groups. `Groups.rockBetween`
+is about rooms, passages, ramps and chasms only.
 
 [Halls](lean/Halls.lean) has the numbers that the solver behind Kani finds too hard.
 `within` shows that a part lies within the reach of its structure along each axis at any

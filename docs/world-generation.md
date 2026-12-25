@@ -469,7 +469,7 @@ The two shares add up to 1 at most. The sites that are left are buried: four blo
 - **The ground.** The structure lies on the level of the floor. Four blocks of rock below it stay whole, also below a part that reaches deeper. Rooms, passages, ramps, carvers and the hall itself end on that rock. So no part hangs over a pit.
 - **A way in.** A structure with a hall lies on the floor of a room that ways lead to, in its own square of the room grid, if such a floor fits between the lowest layer and the roof. Its hall opens into that room. Where none fits, it lies at any depth, and its hall may have no way in.
 - **Light.** A hall is part of the caves. The `cover` and the features of the biome grow in it, between the parts of the structure too. In a biome with glowing crystals they are the light by which one sees it.
-- **Limits.** A hall keeps below the roof of the underworld and above the lowest layer, and the sea stays out, as for every cave. It never opens a [sealed cavern](#sealed-caverns): where the two would meet, the hall ends.
+- **Limits.** A hall keeps below the roof of the underworld and above the lowest layer, and the sea stays out, as for every cave. It never opens a [sealed cavern](#sealed-caverns): where the two would meet, the hall ends. A hall is no part of a group of rooms, so a wide one may reach the caves of a neighboring group and join the two.
 - `hall` in another realm fails the build: `hall: works only in the realm :underworld`.
 
 `Generator::structures_lying` in `wyram_core` tells tools and tests how each structure of an area lies.
