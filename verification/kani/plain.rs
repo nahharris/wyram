@@ -531,6 +531,7 @@ fn any_instance(feature: &Feature, sea_level: i32) -> features::Instance<'_> {
         },
         sea_level,
         tree: (feature.root != 0).then(trees::proofs::empty),
+        kelp: None,
         water: (feature.kind == waterfalls::KIND && !feature.hangs && kani::any())
             .then(waterfalls::proofs::any_water),
     }

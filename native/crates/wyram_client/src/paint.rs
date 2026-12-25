@@ -14,6 +14,7 @@ pub const PIXELS: usize = SIDE * SIDE;
 const MIPS: u32 = SIDE.ilog2() + 1;
 const PLAIN: u32 = 1 << 31;
 const CLEAR: u32 = 1 << 19;
+const SUBMERGED: u32 = 1 << 20;
 const EMISSIVE: u32 = 1 << 24;
 const UPRIGHT: u32 = 1 << 25;
 const LIQUID: u32 = 1 << 26;
@@ -37,6 +38,11 @@ impl Paint {
 
     pub fn plain([r, g, b]: [u8; 3]) -> Self {
         Self(PLAIN | u32::from_le_bytes([r, g, b, 0]))
+    }
+
+    /// The solid inside a liquid casts a shadow but is not the bed of the liquid.
+    pub fn submerged(self) -> Self {
+        Self(self.0 | SUBMERGED)
     }
 
     /// Whether something behind the face shows through.

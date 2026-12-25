@@ -482,7 +482,7 @@ fn valid_features(features: &[Feature], realm: Realm) -> bool {
         let kelp = f.kind == super::kelp::KIND;
         let spacing = if kelp { 4 } else { 16 };
         f.kind <= super::kelp::KIND
-            && (!kelp || (realm == Realm::Ocean && f.radius == 1 && f.support_depth == 0))
+            && (!kelp || super::kelp::valid(f, realm))
             && (0..=64).contains(&f.support_depth)
             && f.block > 0
             && f.accent > 0

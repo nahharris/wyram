@@ -78,6 +78,8 @@ Every place is therefore drawn once, and nothing in view disappears before its r
 
 Two textures of 512 by 512 columns pass this to the shaders: the ring that each column shows, and 128 bits for the marks of its layers. Both repeat, after 8,192 blocks sideways and 2,048 blocks up, which is more than the widest view and the highest world. `distant/coverage.wgsl` holds the only lookup. The picture, all shadow maps and the map of water use it, so light and picture always agree. A face on the border between two places belongs to the block behind it.
 
+The overhead map covers the loaded chunks in a square 512 blocks across, centered on the eye. Beyond its edge, a distant face takes its water color and depth from the liquid run touching it. The client keeps wet and dry faces separate when it joins quads. Each distant vertex carries an extra four bytes for the liquid handle and the height of its surface in quarter blocks. The tile sent by the engine already has these runs. A lake on a floating island therefore colors its own bed while ground beneath the island stays dry.
+
 A tile is not drawn at all while marks cover every block behind its faces, in all columns that show it. `distant/mesh.rs` tells where these blocks are for each column of a tile. The shaders leave such faces out anyway, so the picture stays the same. Chunks and tiles are drawn from near to far. A pixel of a tile that gives way is left before it is lit.
 
 Loaded chunks and tiles can differ in height by a few blocks. Extra faces inside the ground close the cracks where they meet:

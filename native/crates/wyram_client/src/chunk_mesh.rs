@@ -308,7 +308,8 @@ fn connecting(
         chunk.map_or(0, |c| read(c, at.map(|x| x.rem_euclid(side) as usize)))
     };
     // A submerged block looks as it does in air.
-    let id = match descriptors.get(id).block {
+    let inside = descriptors.get(id).block;
+    let id = match inside {
         0 => id,
         block => block,
     };
@@ -330,6 +331,11 @@ fn connecting(
             }
         }
         let paint = Paint::block(id, face, descriptors.get(id).opacity < 255);
+        let paint = if inside != 0 {
+            paint.submerged()
+        } else {
+            paint
+        };
         vertices.extend([0, 1, 2, 0, 2, 3].map(|corner| Vertex {
             position: std::array::from_fn(|i| {
                 let edge = if corners[corner][i] == 0. {

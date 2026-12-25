@@ -143,20 +143,21 @@ Feature kinds are `:tree`, `:boulder`, `:crystal` for a single spire, `:cactus`,
 
 On seed 2026, start at X 950, Z 455 and head west. The shore slopes into a shelf of pale shell sand. Look for the red and turquoise light of fire coral and moon coral between the stalks. In deep water the forest gives way to open sea.
 
-An ocean biome can grow kelp with two thin blocks. Give them a shared tag to hold on to one another. The stalk also holds the tag of the seabed.
+An ocean biome can grow kelp with two thin blocks. Give them separate tags. Let the stalk hold both tags and the seabed. Each blade holds only the stalk, leaving water between neighboring leaves.
 
 ```elixir
 %Wyram.WorldGen.Feature{
   kind: :kelp,
   block: %Wyram.Block.Submerged{block: Blocks.Kelp, liquid: Blocks.Water},
   accent: %Wyram.Block.Submerged{block: Blocks.KelpBlade, liquid: Blocks.Water},
-  spacing: 5, density: 0.52, radius: 1, height: 52, salt: 701
+  spacing: 7, density: 0.58, radius: 3, height: 52, salt: 701
 }
 ```
 
 - Both blocks must carry the water of their biome. Distant tiles keep that water. Taking out a stalk or blade leaves its source in place.
-- Set `spacing` from 4 to 128. Each square has room for one stalk. A patch of neighboring squares shares part of the draw against `density`, so groves alternate with clearings.
-- The stalk rises from the local floor. Its height varies up to the lower of `height` and the water surface. The blades turn around the stalk and gather at its tip. Each touches the stalk directly, so `radius` must be 1 and `support_depth` must be 0.
+- Give the plant a `radius` from 1 to 3 and a `support_depth` of 0. Set `spacing` from 4 to 128, large enough for the whole width (twice the radius plus one). The first kelp feature to sprout on a given grid claims that square. Wyram uses the same spacing for kelp, both corals and sea grass so they cannot cut through one another.
+- Tall plants share part of the draw against `density` with their neighbors, so groves alternate with clearings. Shoots bend with a common current and spread their leaves below the surface. A sideways step stops at a slope. A blade always touches a stalk. The water depth and `height` both limit the tallest shoot.
+- With a configured height of up to 6 the same feature grows a low fan of the stalk material. These plants draw independently. Wyram uses them for small tufts of grass and forks of luminous coral.
 
 ### Woodland trees
 

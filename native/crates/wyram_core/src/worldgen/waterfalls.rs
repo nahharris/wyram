@@ -80,6 +80,7 @@ pub fn instances<'a>(
                         realm: g.settings.biomes[biome].realm,
                         sea_level: g.settings.sea_level,
                         tree: None,
+                        kelp: None,
                         water: Some(water),
                     });
                 }
