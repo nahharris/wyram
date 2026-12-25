@@ -147,8 +147,9 @@ impl World {
         self.light.prepare(queue, &mood, &view);
         let mut encoder = self.device.create_command_encoder(&Default::default());
         let nothing = |_: &mut wgpu::RenderPass<'_>, _: &light::Reach| {};
+        let recorder = crate::Recorder::new(&mut encoder);
         self.light
-            .cast(&mut encoder, &self.painter.group, None, nothing, nothing);
+            .cast(recorder, &self.painter.group, nothing, nothing);
         encoder
     }
 
@@ -234,7 +235,10 @@ impl World {
             ..Default::default()
         });
         fog.draw(&mut encoder, &self.light.group);
-        film.develop(&mut encoder, &screen.create_view(&Default::default()), None);
+        film.develop(
+            crate::Recorder::new(&mut encoder),
+            &screen.create_view(&Default::default()),
+        );
         self.read(encoder, &screen)[..3].try_into().unwrap()
     }
 
@@ -528,7 +532,7 @@ fn heights_come_and_go_with_their_tiles() {
     fn frame(distant: &mut Distant, world: &World) {
         let view = (Mat4::IDENTITY, CENTER);
         let (device, queue) = (&world.device, &world.queue);
-        distant.prepare(device, queue, &world.shared, view, &mut Default::default());
+        distant.prepare(device, queue, &world.shared, view);
     }
     // The worker keeps the order, so all earlier tiles are done together with this one.
     let settle = |distant: &mut Distant, world: &World| {

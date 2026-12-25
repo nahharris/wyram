@@ -18,6 +18,7 @@ fn worker_count() -> usize {
     std::thread::available_parallelism().map_or(2, |cores| (cores.get() / 4).clamp(2, 4))
 }
 
+#[cfg(diagnostics)]
 pub fn upload_limit() -> usize {
     std::env::var("WYRAM_MESH_UPLOAD_LIMIT")
         .ok()
@@ -30,9 +31,12 @@ struct MeshResult {
     key: [i32; 3],
     generation: u64,
     vertices: Vec<Vertex>,
+    #[cfg(diagnostics)]
     mesh_ms: f64,
 }
 
+/// What the last update did.
+#[cfg(diagnostics)]
 #[derive(Default)]
 pub struct MeshStats {
     pub uploads: usize,
@@ -46,6 +50,7 @@ struct UploadBudget {
     start: Instant,
     count: usize,
     bytes: usize,
+    #[cfg(diagnostics)]
     limit: usize,
 }
 
@@ -55,15 +60,20 @@ impl UploadBudget {
             start: Instant::now(),
             count: 0,
             bytes: 0,
+            #[cfg(diagnostics)]
             limit: MAX_UPLOADS,
         }
     }
 
     fn allows(&self, bytes: usize) -> bool {
+        #[cfg(diagnostics)]
+        let limit = self.limit;
+        #[cfg(not(diagnostics))]
+        let limit = MAX_UPLOADS;
         // One indivisible oversized mesh must be allowed to progress. The time
         // limit controls admission, not the duration of a driver call.
         self.count == 0
-            || (self.count < self.limit
+            || (self.count < limit
                 && self.bytes + bytes <= MAX_UPLOAD_BYTES
                 && self.start.elapsed() < UPLOAD_TIME)
     }
@@ -80,7 +90,10 @@ pub struct MeshPipeline {
     receiver: Receiver<MeshResult>,
     in_flight: HashMap<[i32; 3], u64>,
     deferred: VecDeque<MeshResult>,
+    #[cfg(diagnostics)]
     upload_limit: usize,
+    #[cfg(diagnostics)]
+    pub stats: MeshStats,
 }
 
 impl MeshPipeline {
@@ -98,12 +111,14 @@ impl MeshPipeline {
                         // admission never locks this mutex or waits for workers.
                         let job = jobs.lock().expect("mesh queue poisoned").recv();
                         if let Ok(job) = job {
+                            #[cfg(diagnostics)]
                             let start = Instant::now();
                             let vertices = job.build();
                             let result = MeshResult {
                                 key: job.key,
                                 generation: job.generation,
                                 vertices,
+                                #[cfg(diagnostics)]
                                 mesh_ms: start.elapsed().as_secs_f64() * 1000.0,
                             };
                             if results.send(result).is_err() {
@@ -122,10 +137,14 @@ impl MeshPipeline {
             receiver,
             in_flight: HashMap::new(),
             deferred: VecDeque::new(),
+            #[cfg(diagnostics)]
             upload_limit: upload_limit(),
+            #[cfg(diagnostics)]
+            stats: MeshStats::default(),
         }
     }
 
+    #[cfg(any(test, diagnostics))]
     pub fn in_flight(&self) -> usize {
         self.in_flight.len()
     }
@@ -135,10 +154,13 @@ impl MeshPipeline {
         world: &mut VoxelWorld,
         center: [i32; 3],
         mut upload: impl FnMut([i32; 3], &[Vertex]),
-    ) -> MeshStats {
-        let mut stats = MeshStats::default();
+    ) {
         let mut budget = UploadBudget::new();
-        budget.limit = self.upload_limit;
+        #[cfg(diagnostics)]
+        {
+            self.stats = MeshStats::default();
+            budget.limit = self.upload_limit;
+        }
         while self.deferred.len() < MAX_JOBS {
             match self.receiver.try_recv() {
                 Ok(result) => self.deferred.push_back(result),
@@ -152,8 +174,11 @@ impl MeshPipeline {
             let result = self.deferred.pop_front().expect("ready result exists");
             if !world.mesh_is_current(result.key, result.generation) {
                 self.in_flight.remove(&result.key);
-                stats.stale += 1;
-                stats.mesh_ms += result.mesh_ms;
+                #[cfg(diagnostics)]
+                {
+                    self.stats.stale += 1;
+                    self.stats.mesh_ms += result.mesh_ms;
+                }
                 continue;
             }
             let bytes = result.vertices.len() * size_of::<Vertex>();
@@ -162,13 +187,17 @@ impl MeshPipeline {
                 continue;
             }
             self.in_flight.remove(&result.key);
+            #[cfg(diagnostics)]
             let start = Instant::now();
             upload(result.key, &result.vertices);
-            stats.upload_ms += start.elapsed().as_secs_f64() * 1000.0;
-            stats.mesh_ms += result.mesh_ms;
-            stats.upload_bytes += bytes;
+            #[cfg(diagnostics)]
+            {
+                self.stats.upload_ms += start.elapsed().as_secs_f64() * 1000.0;
+                self.stats.mesh_ms += result.mesh_ms;
+                self.stats.upload_bytes += bytes;
+                self.stats.uploads += usize::from(bytes > 0);
+            }
             if bytes > 0 {
-                stats.uploads += 1;
                 budget.record(bytes);
             }
         }
@@ -190,7 +219,6 @@ impl MeshPipeline {
                 panic!("mesh worker unavailable or admission bound violated");
             }
         }
-        stats
     }
 }
 
@@ -226,10 +254,9 @@ mod tests {
             world.receive_chunk([x, 0, 0], 0, &block());
         }
         let mut pipeline = MeshPipeline::new();
-        let stats = pipeline.update(&mut world, [0, 0, 0], |_, _| {
+        pipeline.update(&mut world, [0, 0, 0], |_, _| {
             panic!("first update only dispatches")
         });
-        assert_eq!(stats.uploads, 0);
         assert_eq!(pipeline.in_flight(), 3);
         assert_eq!(world.dirty_count(), 0);
         world.forget([0, 0, 0]);
@@ -242,10 +269,12 @@ mod tests {
         let deadline = Instant::now() + Duration::from_secs(10);
         while pipeline.in_flight() != 0 || world.dirty_count() != 0 {
             assert!(Instant::now() < deadline, "workers did not finish");
-            let stats = pipeline.update(&mut world, [0, 0, 0], |key, vertices| {
+            let mut uploads = 0;
+            pipeline.update(&mut world, [0, 0, 0], |key, vertices| {
+                uploads += usize::from(!vertices.is_empty());
                 uploaded.insert(key, vertices.len());
             });
-            assert!(stats.uploads <= MAX_UPLOADS);
+            assert!(uploads <= MAX_UPLOADS);
             assert!(pipeline.in_flight() <= MAX_JOBS);
             std::thread::sleep(Duration::from_millis(1));
         }
@@ -316,16 +345,18 @@ mod tests {
                 key: job.key,
                 generation: job.generation,
                 vertices: Vec::new(),
+                #[cfg(diagnostics)]
                 mesh_ms: 0.0,
             };
             sender.send(result).unwrap();
         }
         pipeline.receiver = receiver;
-        let stats = pipeline.update(&mut world, [0, 0, 0], |_, vertices| {
+        pipeline.update(&mut world, [0, 0, 0], |_, vertices| {
             assert!(vertices.is_empty())
         });
+        #[cfg(diagnostics)]
         assert_eq!(
-            stats.uploads, 0,
+            pipeline.stats.uploads, 0,
             "empty completions cannot consume vertex upload admission"
         );
         assert_eq!(pipeline.in_flight(), 0);
@@ -362,10 +393,14 @@ mod tests {
         let deadline = Instant::now() + Duration::from_secs(10);
         while pipeline.in_flight() > 0 || world.dirty_count() > 0 {
             assert!(Instant::now() < deadline, "bounded queue did not drain");
-            let stats = pipeline.update(&mut world, [0, 0, 0], |key, vertices| {
+            let mut uploads = 0;
+            pipeline.update(&mut world, [0, 0, 0], |key, vertices| {
+                uploads += usize::from(!vertices.is_empty());
                 meshes.insert(key, vertices.len());
             });
-            assert!(stats.uploads <= MAX_UPLOADS);
+            assert!(uploads <= MAX_UPLOADS);
+            #[cfg(diagnostics)]
+            assert_eq!(pipeline.stats.uploads, uploads);
             assert!(pipeline.in_flight() <= MAX_JOBS);
             std::thread::yield_now();
         }
@@ -375,10 +410,10 @@ mod tests {
         world.receive_chunk([0, 0, 0], 1, &air);
         while pipeline.in_flight() > 0 || world.dirty_count() > 0 {
             assert!(Instant::now() < deadline, "empty revision did not drain");
-            let stats = pipeline.update(&mut world, [0, 0, 0], |key, vertices| {
+            pipeline.update(&mut world, [0, 0, 0], |key, vertices| {
+                assert!(vertices.is_empty());
                 meshes.insert(key, vertices.len());
             });
-            assert_eq!(stats.uploads, 0);
             std::thread::yield_now();
         }
         assert_eq!(meshes[&[0, 0, 0]], 0);

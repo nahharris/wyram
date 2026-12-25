@@ -382,9 +382,11 @@ impl VoxelWorld {
         self.chunks.get(&key)
     }
 
+    #[cfg(any(test, diagnostics))]
     pub fn chunk_count(&self) -> usize {
         self.chunks.len()
     }
+    #[cfg(any(test, diagnostics))]
     pub fn dirty_count(&self) -> usize {
         self.dirty.len()
     }

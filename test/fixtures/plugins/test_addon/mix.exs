@@ -10,7 +10,7 @@ defmodule TestAddon.MixProject do
       wyram_plugin: TestAddon,
       deps: [
         {:wyram_plugin_api, path: "../../../../apps/wyram_plugin_api"},
-        {:test_terrain, path: "../test_terrain"}
+        {:test_terrain, path: "../test_terrain", env: Mix.env()}
       ]
     ]
   end

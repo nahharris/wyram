@@ -261,12 +261,8 @@ impl Scene {
             }
             pass.set_bind_group(1, &self.painter.group, &[]);
             pass.set_bind_group(2, &self.light.group, &[]);
-            self.renderer.draw(
-                &mut pass,
-                (&Frustum::new(matrix), eye),
-                &self.coverage,
-                &mut FrameSample::default(),
-            );
+            self.renderer
+                .draw(&mut pass, (&Frustum::new(matrix), eye), &self.coverage);
         }
         self.read(encoder, &image)
     }
@@ -330,9 +326,8 @@ fn distant_water_colors_the_floor_beyond_the_overhead_map() {
     );
     let mut encoder = scene.device.create_command_encoder(&Default::default());
     scene.light.cast(
-        &mut encoder,
+        crate::Recorder::new(&mut encoder),
         &scene.painter.group,
-        None,
         |_, _| {},
         |_, _| {},
     );

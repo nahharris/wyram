@@ -2,10 +2,22 @@ defmodule Wyram.Engine.Application do
   @moduledoc false
   use Application
 
+  alias Wyram.Engine.Control, warn: false
+
+  # Erase the whole expression, including its module reference, in a release.
+  defmacrop session_children(children, directory) do
+    if Mix.env() == :prod do
+      children
+    else
+      quote do
+        Control.attach(unquote(children), unquote(directory))
+      end
+    end
+  end
+
   alias Wyram.Engine.{
     Characters,
     ClientPort,
-    Control,
     LiquidSimulation,
     Paths,
     PluginManager,
@@ -32,12 +44,9 @@ defmodule Wyram.Engine.Application do
       ClientPort
     ]
 
-    children =
-      case System.get_env("WYRAM_CONTROL_PORT") do
-        nil -> children
-        port -> children ++ [{Control, directory: data_dir, port: String.to_integer(port)}]
-      end
-
-    Supervisor.start_link(children, strategy: :one_for_one, name: Wyram.Engine.Supervisor)
+    Supervisor.start_link(session_children(children, data_dir),
+      strategy: :one_for_one,
+      name: Wyram.Engine.Supervisor
+    )
   end
 end

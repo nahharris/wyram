@@ -10,7 +10,7 @@ defmodule Example.MixProject do
       wyram_plugin: Example,
       deps: [
         {:wyram_plugin_api, path: "../../apps/wyram_plugin_api"},
-        {:wyram, path: "../wyram"}
+        {:wyram, path: "../wyram", env: Mix.env()}
       ]
     ]
   end

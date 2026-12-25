@@ -1,6 +1,16 @@
 # Visits every realm of the real game along the route in docs/world-generation.md. Works in
 # the packaged engine too, and fails if a realm or what makes it a place of its own is missing.
-alias Wyram.Engine.{ChunkData, Characters, Native, PluginManager, World, WorldGenerator}
+alias Wyram.Character.Contact
+
+alias Wyram.Engine.{
+  Characters,
+  ChunkData,
+  Collision,
+  Native,
+  PluginManager,
+  World,
+  WorldGenerator
+}
 
 2026 = PluginManager.world().metadata.seed
 %{resource: resource} = World.generation()
@@ -9,9 +19,18 @@ blocks = PluginManager.blocks()
 
 # The player stands at a place, in the air of its realm, with the blocks of its biome around.
 visit = fn name, realm, {x, y, z}, wanted ->
-  # Plants may stand there, so look for the first free place above.
-  stood =
-    Enum.any?(0..15, &(Characters.teleport(x + 0.5, y + &1 + 1.2, z + 0.5, 0.0, 0.0) == :ok))
+  # Ask the same clearance question in one batch. This also works in the
+  # installed engine, where there is no development teleport command.
+  body = Characters.snapshot()
+  still = {0.0, 0.0, 0.0}
+
+  candidates =
+    for dy <- 0..15 do
+      {{x + 0.5, y + dy + 1.2 - body.eye_height, z + 0.5}, still, body.radius, body.height}
+    end
+
+  {:ok, contacts} = Collision.sweep(candidates)
+  stood = Enum.any?(contacts, &Contact.clear?(Contact.new(&1, still)))
 
   if not stood, do: raise("#{name}: no room for a player at #{x}, #{y}, #{z}")
 
