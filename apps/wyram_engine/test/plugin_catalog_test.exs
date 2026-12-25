@@ -200,7 +200,7 @@ defmodule Wyram.Engine.PluginCatalogTest do
     settings = WorldGenerator.describe(registry.worldgen, nil, registry.blocks).settings
     sea = Enum.find(settings.biomes, &(&1.features != []))
     id = registry.blocks["rails:rail#in_rails:brine"]
-    assert [{_, ^id, ^id, _, _, _}] = sea.features
+    assert [%{block: ^id, accent: ^id}] = sea.features
 
     assert {:error, :invalid_submerged_block} = build.("grass", "brine")
     assert {:error, :invalid_submerged_block} = build.("rail", "grass")

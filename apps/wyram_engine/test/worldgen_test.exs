@@ -40,30 +40,114 @@ defmodule Wyram.Engine.WorldGenTest do
     assert {:error, _} = WorldGenerator.open(%{described | algorithm: "unknown"}, 1)
   end
 
-  test "an earlier density-4 tree still opens with the same blocks" do
-    game = config()
-    [land] = game.biomes
+  test "settings saved before they had names still open with the same blocks" do
+    names = ~w(stone water bone leaf root branch trail moss)
+    blocks = names |> Enum.with_index(1) |> Map.new(fn {name, id} -> {"game:" <> name, id} end)
+    ref = &Ref.new!("game", &1)
 
     tree =
       Feature.new!(%{
         kind: :tree,
-        block: land.rock,
-        accent: land.rock,
+        block: ref.("branch"),
+        accent: ref.("leaf"),
+        root: ref.("root"),
+        branch: ref.("branch"),
         radius: 6,
         height: 14,
         density: 1,
-        support_depth: 4
+        support_depth: 4,
+        salt: 3
       })
 
-    game = %{game | biomes: [%{land | features: [tree]}]}
-    desc = WorldGenerator.describe(game, nil, %{"game:stone" => 42, "game:water" => 17})
-    [biome] = desc.settings.biomes
-    earlier = [{0, 42, 42, 32, 1.0, {6, 14, 1, 4, false}}]
-    saved = put_in(desc.settings.biomes, [%{biome | features: earlier}])
-    assert {:ok, old} = WorldGenerator.open(saved, 2026)
-    assert {:ok, current} = WorldGenerator.open(desc, 2026)
-    keys = for x <- 40..42, z <- 40..42, y <- 0..2, do: {x, y, z}
-    assert WorldGenerator.chunks(old, keys) == WorldGenerator.chunks(current, keys)
+    moss = Feature.new!(%{kind: :boulder, block: ref.("moss"), accent: ref.("moss"), density: 1})
+    bone = Part.new!(%{block: ref.("bone"), from: {-30, 4, 0}, to: {30, 4, 0}, radius: {3, 2}})
+
+    remains =
+      Structure.new!(%{parts: [bone], density: 1, scale: {1, 2}, wear: 0.25, hall: %Hall{}})
+
+    rooms =
+      Rooms.new!(%{density: 1, sealed: Sealed.new!(%{trail: ref.("trail"), features: [moss]})})
+
+    ground = Map.new([:surface, :soil, :rock], &{&1, ref.("stone")})
+    land = %{id: "land", realm: :surface, water: ref.("water"), features: [tree]}
+
+    deep = %{
+      id: "deep",
+      realm: :underworld,
+      rock: ref.("stone"),
+      structures: [remains],
+      rooms: rooms
+    }
+
+    biomes = [Biome.new!(Map.merge(ground, land)), Biome.new!(deep)]
+    current = WorldGenerator.describe(Config.new!(%{biomes: biomes}), nil, blocks)
+
+    # How worlds with density-4 were saved at first.
+    old_feature = fn f, more ->
+      size = List.to_tuple([f.radius, f.height, f.salt, f.support_depth, f.hangs | more])
+      {f.kind, f.block, f.accent, f.spacing, f.density, size}
+    end
+
+    full = &old_feature.(&1, [&1.root, &1.branch])
+
+    old = fn feature ->
+      [land, deep] = current.settings.biomes
+      [%{hall: h} = s] = deep.structures
+      %{sealed: hidden} = r = deep.rooms
+      hall = {h.open, h.partly, h.margin, h.headroom}
+      {small, large} = s.scale
+
+      body =
+        {s.spacing, s.density, {s.search, s.follow_ground, hall}, s.salt, s.offset,
+         {small, large, s.max_slope, s.wear}, s.choices}
+
+      hidden =
+        {hidden.distance, hidden.trail, hidden.reach, hidden.salt,
+         Enum.map(hidden.features, full)}
+
+      rooms = {{r.density, r.passages, r.ramps, r.entrances}, r.radius, r.height, hidden}
+
+      put_in(current.settings.biomes, [
+        %{land | features: Enum.map(land.features, feature)},
+        %{deep | structures: [body], rooms: rooms}
+      ])
+    end
+
+    {:ok, %{resource: resource}} = WorldGenerator.open(current, 2026)
+    {:ok, rooms} = Native.cave_rooms(resource, {-1500, -1500}, {1500, 1500})
+    {:ok, anchors} = Native.structure_anchors(resource, {-1500, -1500}, {1500, 1500})
+    places = [{640, 8, 640}, Enum.find(rooms, & &1.sealed).place, hd(anchors)]
+
+    keys =
+      for {x, y, z} <- places, dx <- -2..2, dy <- -1..1, dz <- -2..2 do
+        {Integer.floor_div(x, 16) + dx, Integer.floor_div(y, 16) + dy,
+         Integer.floor_div(z, 16) + dz}
+      end
+
+    chunks = fn description ->
+      assert {:ok, context} = WorldGenerator.open(description, 2026)
+      WorldGenerator.chunks(context, keys)
+    end
+
+    generated = chunks.(current)
+
+    bytes =
+      generated
+      |> Enum.map_join(&elem(&1, 1))
+      |> then(&for <<id::little-16 <- &1>>, uniq: true, do: id)
+
+    assert Enum.sort(bytes) == Enum.to_list(0..8)
+    assert chunks.(old.(full)) == generated
+
+    # Still earlier, trees had neither roots nor branches.
+    bare = &%{&1 | root: 0, branch: 0}
+
+    without =
+      update_in(current.settings.biomes, fn [land, deep] ->
+        [Map.update!(land, :features, fn f -> Enum.map(f, bare) end), deep]
+      end)
+
+    assert chunks.(old.(&old_feature.(&1, []))) == chunks.(without)
   end
 
   test "native decoder rejects invalid field counts and oversized generation batches" do
