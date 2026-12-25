@@ -54,8 +54,10 @@ defmodule Wyram.Playground.Moves do
         view: Characters.snapshot(owner),
         jump: false,
         hook: false,
+        roll: false,
         jumps: 0,
-        hooks: 0
+        hooks: 0,
+        rolls: 0
       }
 
       route.(until(first, [], & &1.grounded))
@@ -68,8 +70,10 @@ defmodule Wyram.Playground.Moves do
     keys = if is_function(keys), do: keys.(player.view), else: keys
     jump = Keyword.get(keys, :jump, false)
     hook = Keyword.get(keys, :hook, false)
+    roll = Keyword.get(keys, :rolling, false)
     jumps = player.jumps + if(jump and not player.jump, do: 1, else: 0)
     hooks = player.hooks + if(hook and not player.hook, do: 1, else: 0)
+    rolls = player.rolls + if(roll and not player.roll, do: 1, else: 0)
     sequence = player.view.input_sequence + 1
 
     packet = %{
@@ -83,6 +87,7 @@ defmodule Wyram.Playground.Moves do
       "jump_request" => jumps,
       "hook" => hook,
       "hook_request" => hooks,
+      "roll_request" => rolls,
       "running" => false
     }
 
@@ -93,7 +98,8 @@ defmodule Wyram.Playground.Moves do
 
     send(player.owner, :tick)
     %{input_sequence: ^sequence, unavailable: false} = view = Characters.snapshot(player.owner)
-    %{player | view: view, jump: jump, hook: hook, jumps: jumps, hooks: hooks}
+    player = %{player | view: view, jump: jump, hook: hook, roll: roll}
+    %{player | jumps: jumps, hooks: hooks, rolls: rolls}
   end
 
   defp until(player, keys, done?, limit \\ 400)

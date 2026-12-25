@@ -76,9 +76,9 @@ defmodule Wyram.Ability.Hook do
 
   A shot asks for the pose `:shoot`, a swing for `:swing` and a reel for `:reel`. The part of the last two
   says where the hook is, seen the way the creature looks: 0 behind it, a half above it and 1 ahead of it.
-  The mode is `:swing` during both, and the motion says that the creature is `carried`. List the ability early, right
-  after `Wyram.Ability.Fly` and `Wyram.Ability.Bounce`, so that others don't hide its poses, and before
-  `Wyram.Ability.Jump`.
+  The mode is `:swing` during both, and the motion says that the creature is `carried`. List the
+  ability early, right after `Wyram.Ability.Fly` and `Wyram.Ability.Bounce`, so that others don't hide
+  its poses, and before `Wyram.Ability.Jump`.
   """
   # The rope must hold during a roll or a climb too.
   use Wyram.Ability,
