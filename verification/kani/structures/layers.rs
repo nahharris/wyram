@@ -231,6 +231,7 @@ fn the_layer_step_changes_no_solid_cell() {
         parts: vec![part],
         realm: Realm::Surface,
         wear,
+        bed: None,
     };
     let part = &instance.parts[0];
     let old = kani::any::<u16>();
@@ -270,6 +271,7 @@ fn a_cell_that_shows_an_inner_layer_has_no_open_side() {
         parts: vec![ball(9, f64::from(outer)), ball(10, f64::from(inner))],
         realm: Realm::Surface,
         wear,
+        bed: None,
     };
     let shows = instance.shows_inside(&instance.parts[1], [x, 0, z], grow, cell);
     let (dx, dz) = match kani::any::<u8>() % 4 {
