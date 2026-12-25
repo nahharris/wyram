@@ -36,7 +36,14 @@ for {{x, z}, %{land: ^forest, height: h}} <- Enum.zip(path, coast) do
 end
 
 # These are generated handles in the installed game. Each real edit must recover the source.
-names = ~w(kelp kelp_blade fire_coral moon_coral)
+names = ~w(kelp kelp_blade fire_coral moon_coral sea_grass)
+stem = Map.fetch!(blocks, "wyram:kelp#in_wyram:water")
+leaf = Map.fetch!(blocks, "wyram:kelp_blade#in_wyram:water")
+connecting = PluginManager.collision().connecting
+{^stem, _, stems_hold} = List.keyfind(connecting, stem, 0)
+{^leaf, _, leaves_hold} = List.keyfind(connecting, leaf, 0)
+true = stem in stems_hold and leaf in stems_hold
+true = stem in leaves_hold and leaf not in leaves_hold
 liquids = PluginManager.liquids()
 render = PluginManager.render_descriptors()
 keys = for cx <- 49..52, cz <- 27..28, cy <- -2..0, do: {cx, cy, cz}

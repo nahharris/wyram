@@ -515,6 +515,7 @@ fn any_instance(feature: &Feature, sea_level: i32) -> features::Instance<'_> {
         realm: any_realm(),
         sea_level,
         tree: None,
+        kelp: None,
         water: (feature.kind == waterfalls::KIND && !feature.hangs && kani::any())
             .then(waterfalls::proofs::any_water),
     }

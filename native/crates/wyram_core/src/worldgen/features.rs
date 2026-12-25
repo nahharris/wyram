@@ -11,6 +11,7 @@ pub struct Instance<'a> {
     pub realm: Realm,
     pub sea_level: i32,
     pub tree: Option<Box<Tree>>,
+    pub kelp: Option<Box<kelp::Plant>>,
     /// The brook that a waterfall belongs to.
     pub water: Option<waterfalls::Water>,
 }
@@ -101,8 +102,8 @@ impl Instance<'_> {
         if self.feature.hangs {
             return self.shape([x, -y, z], cell);
         }
-        if self.feature.kind == kelp::KIND {
-            return kelp::block(self.feature, self.anchor, self.sea_level, [x, y, z]);
+        if let Some(plant) = &self.kelp {
+            return plant.block(self.feature, [x, y, z]);
         }
         let base = self.shape([x, 0, z], cell);
         if base > 0 && self.feature.support_depth > 0 {
@@ -274,17 +275,16 @@ pub fn instances_where<'a>(
                     let hash = noise::hash(g.seed ^ f.salt, gx, 0, gz);
                     // Each floor of the caves draws for itself.
                     let in_caves = b.realm == Realm::Underworld;
-                    let draw = if f.kind == kelp::KIND {
-                        kelp::grove(g.seed ^ f.salt, gx, gz, hash)
-                    } else {
-                        noise::unit(hash)
-                    };
-                    if !in_caves && draw >= f.density {
+                    if f.kind == kelp::KIND {
+                        if !kelp::sprouts(g.seed, &b.features, f, gx, gz) {
+                            continue;
+                        }
+                    } else if !in_caves && noise::unit(hash) >= f.density {
                         continue;
                     }
                     // Keep the blades of neighboring stalks and the roots of trees apart.
                     let margin = if f.kind == kelp::KIND {
-                        1
+                        (f.radius - 1).max(1)
                     } else if f.root == 0 {
                         0
                     } else {
@@ -326,6 +326,8 @@ pub fn instances_where<'a>(
                                     }
                                     Box::new(tree)
                                 }),
+                                kelp: (f.kind == kelp::KIND)
+                                    .then(|| kelp::Plant::grow(g, f, [x, y, z], hash)),
                                 water: None,
                             });
                         }
