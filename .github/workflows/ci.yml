@@ -116,6 +116,9 @@ jobs:
     name: Windows release package
     runs-on: windows-2022
     timeout-minutes: 55
+    permissions:
+      contents: read
+      actions: read
     env:
       WYRAM_DATA_DIR: ${{ github.workspace }}\.ci-data
       WYRAM_CLIENT: C:\missing\wyram_client.exe
@@ -131,6 +134,8 @@ jobs:
     steps:
       - id: checkout
         uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          persist-credentials: false
       - name: Prepare release dependencies
         id: prepare
         uses: ./.github/actions/windows
@@ -194,6 +199,8 @@ jobs:
         if: steps.upload.outputs.artifact-id != '' && steps.upload.outputs.artifact-digest != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          # Use REST by ID. On reruns the internal lookup can miss a replacement it just listed.
+          github-token: ${{ github.token }}
           artifact-ids: ${{ steps.upload.outputs.artifact-id }}
           path: ${{ runner.temp }}/wyram-windows-${{ steps.upload.outputs.artifact-id }}
           digest-mismatch: error
