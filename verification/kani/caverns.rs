@@ -771,7 +771,7 @@ fn a_column_knows_every_shell() {
         g: &g,
         min: [0; 3],
         max: [0; 3],
-        found: OnceCell::from((parts, vec![])),
+        found: OnceCell::from((parts, vec![], vec![])),
     };
     let mut column = any_column(&g);
     nearby.open([0; 2], &mut column);

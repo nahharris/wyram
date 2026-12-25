@@ -263,6 +263,13 @@ impl Isle {
         self.radius * REACH
     }
 
+    /// Every column closer to the middle than this belongs to the island, whatever its
+    /// outline does.
+    pub fn inner(&self) -> f64 {
+        let wander = WOBBLE.min(WANDER / self.radius);
+        self.radius * OUTLINE[0] * (1.0 - wander)
+    }
+
     /// How far a column lies from the middle (0) toward the edge (1) of the island.
     pub fn rim(&self, [x, z]: [i32; 2]) -> Option<f64> {
         let (dx, dz) = (f64::from(x) - self.center[0], f64::from(z) - self.center[1]);

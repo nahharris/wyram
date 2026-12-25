@@ -1,0 +1,296 @@
+//! What lies around a structure of the underworld that has a hall. The rock below it always
+//! stays whole, so the structure rests on ground. Around most of them a cave opens, which
+//! takes its shape from the rooms of `caverns`. A few stay in rock that nothing ever opens.
+use super::{Column, Generator, Hall, caverns, noise};
+
+/// Rock that stays below a structure, and around one that is buried.
+const SHELL: i32 = caverns::SHELL;
+/// A hall is at least this high in its middle.
+const LOWEST: f64 = 10.0;
+/// Where only one end lies in the hall, the hall holds this share of the length.
+const END: f64 = 0.45;
+/// The walls of a hall come nearer and stand back over about this many blocks.
+const LOBE: f64 = 56.0;
+
+/// No bed keeps or opens anything further from the anchor of a structure that reaches
+/// `reach` blocks, with a hall that has the widest margin. The corners of the outline lie
+/// further out than its sides.
+pub fn reach(reach: f64, hall: &Hall) -> i32 {
+    (1.2 * (reach + f64::from(SHELL + hall.margin[1]))).ceil() as i32 + 2
+}
+
+/// How a structure lies in the rock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Lying {
+    /// A hall holds all of it.
+    Open,
+    /// A hall holds one end. The rest sticks out of the rock.
+    Partly,
+    /// Rock on every side.
+    Buried,
+}
+
+impl Lying {
+    pub fn draw(hall: &Hall, hash: u64) -> Self {
+        let draw = noise::unit(noise::hash(hash, 8, 0, 0));
+        if draw < hall.open {
+            Self::Open
+        } else if draw < hall.open + hall.partly {
+            Self::Partly
+        } else {
+            Self::Buried
+        }
+    }
+}
+
+/// The cave of a bed, in the frame of its structure.
+#[derive(Clone, Copy, Debug)]
+struct Vault {
+    middle: [f64; 2],
+    /// Half the length of what it holds along both axes. The walls stand further out.
+    half: [f64; 2],
+    /// Blocks between what it holds and the walls, the least and the most.
+    margin: [f64; 2],
+    height: f64,
+}
+
+/// The place of one structure: what carries it, and what opens around it.
+#[derive(Clone, Debug)]
+pub struct Bed {
+    /// The place that the structure was laid out around, and the heading that it was turned
+    /// to: the cosine and the sine.
+    origin: [f64; 2],
+    turn: [f64; 2],
+    /// The corners between which its solid parts lie before they are turned, with the rock
+    /// that stays around them.
+    low: [f64; 2],
+    high: [f64; 2],
+    /// The lowest height that may be open: the structure lies on the rock below it.
+    base: i32,
+    /// The lowest height that stays closed: the rock below the structure, also where a
+    /// part of it reaches deeper than the height that it lies on.
+    ground: i32,
+    /// The highest block of the structure.
+    top: i32,
+    lying: Lying,
+    vault: Option<Vault>,
+    /// The corners between which the bed keeps or opens anything.
+    min: [i32; 3],
+    max: [i32; 3],
+}
+
+/// What `Bed::new` needs to know about a structure that has been laid out.
+pub struct Laid {
+    /// The anchor, on whose height the structure lies.
+    pub anchor: [i32; 3],
+    /// The cosine and the sine of its heading.
+    pub turn: [f64; 2],
+    /// The corners between which its solid parts lie, counted from the anchor before the
+    /// structure is turned.
+    pub low: [f64; 2],
+    pub high: [f64; 2],
+    /// Its lowest and highest block.
+    pub bottom: i32,
+    pub top: i32,
+    pub lying: Lying,
+    pub hash: u64,
+}
+
+impl Bed {
+    pub fn new(hall: &Hall, laid: Laid) -> Self {
+        let Laid {
+            anchor,
+            turn,
+            low,
+            high,
+            bottom,
+            top,
+            lying,
+            hash,
+        } = laid;
+        let shell = f64::from(SHELL);
+        let (low, high) = (low.map(|v| v - shell), high.map(|v| v + shell));
+        let draw = |n: i32, [least, most]: [i32; 2]| {
+            f64::from(least) + f64::from(most - least) * noise::unit(noise::hash(hash, n, 1, 0))
+        };
+        let base = anchor[1];
+        let ground = base.min(bottom) - SHELL;
+        let middle = [0, 1].map(|i| (low[i] + high[i]) / 2.0);
+        let half = [0, 1].map(|i| (high[i] - low[i]) / 2.0);
+        let margin = hall.margin.map(f64::from);
+        let height = (f64::from(top - base + 1) + draw(10, hall.headroom)).max(LOWEST);
+        let vault = match lying {
+            Lying::Open => Some(Vault {
+                middle,
+                half,
+                margin,
+                height,
+            }),
+            Lying::Partly => {
+                // Around one end of the longer side.
+                let long = usize::from(half[1] > half[0]);
+                let end = if noise::hash(hash, 11, 1, 0) & 1 == 0 {
+                    1.0
+                } else {
+                    -1.0
+                };
+                let mut vault = Vault {
+                    middle,
+                    half,
+                    margin,
+                    height,
+                };
+                vault.middle[long] += end * half[long] * (1.0 - END);
+                vault.half[long] = half[long] * END;
+                Some(vault)
+            }
+            Lying::Buried => None,
+        };
+        let origin = [f64::from(anchor[0]) + 0.5, f64::from(anchor[2]) + 0.5];
+        let mut bed = Self {
+            origin,
+            turn,
+            low,
+            high,
+            base,
+            ground,
+            top,
+            lying,
+            vault,
+            min: [0; 3],
+            max: [0; 3],
+        };
+        // Every corner of what it keeps or opens, turned to the world.
+        let mut corners = vec![];
+        let mut add = |low: [f64; 2], high: [f64; 2]| {
+            for (x, z) in [
+                (low[0], low[1]),
+                (low[0], high[1]),
+                (high[0], low[1]),
+                (high[0], high[1]),
+            ] {
+                corners.push(bed.world([x, z]));
+            }
+        };
+        add(low, high);
+        if let Some(vault) = vault {
+            let far = [0, 1].map(|i| vault.half[i] + vault.margin[1]);
+            add(
+                [0, 1].map(|i| vault.middle[i] - far[i]),
+                [0, 1].map(|i| vault.middle[i] + far[i]),
+            );
+        }
+        let least = |i: usize| corners.iter().map(|c| c[i]).fold(f64::INFINITY, f64::min);
+        let most = |i: usize| {
+            corners
+                .iter()
+                .map(|c| c[i])
+                .fold(f64::NEG_INFINITY, f64::max)
+        };
+        let above = vault.map_or(top + SHELL, |v| (base + v.height.ceil() as i32).max(top));
+        bed.min = [
+            least(0).floor() as i32 - 1,
+            ground,
+            least(1).floor() as i32 - 1,
+        ];
+        bed.max = [most(0).ceil() as i32 + 1, above, most(1).ceil() as i32 + 1];
+        bed
+    }
+
+    fn world(&self, [x, z]: [f64; 2]) -> [f64; 2] {
+        let [cos, sin] = self.turn;
+        [
+            self.origin[0] + x * cos - z * sin,
+            self.origin[1] + x * sin + z * cos,
+        ]
+    }
+
+    /// A column in the frame of the structure.
+    fn local(&self, at: [i32; 2]) -> [f64; 2] {
+        let [cos, sin] = self.turn;
+        let x = f64::from(at[0]) + 0.5 - self.origin[0];
+        let z = f64::from(at[1]) + 0.5 - self.origin[1];
+        [x * cos + z * sin, z * cos - x * sin]
+    }
+
+    pub fn touches(&self, min: [i32; 3], max: [i32; 3]) -> bool {
+        (0..3).all(|i| self.min[i] <= max[i] && self.max[i] >= min[i])
+    }
+
+    /// Whether it may keep or open any place of a column.
+    pub fn is_near(&self, [x, z]: [i32; 2]) -> bool {
+        (self.min[0]..=self.max[0]).contains(&x) && (self.min[2]..=self.max[2]).contains(&z)
+    }
+
+    /// Whether a hall may open in a column.
+    pub fn opens_near(&self, at: [i32; 2]) -> bool {
+        self.vault.is_some() && self.is_near(at)
+    }
+
+    /// How far a column lies from the middle of the hall (0) toward its walls (1), to the
+    /// third power. The floor of a room stays level and its ceiling high until close to
+    /// the walls that way, where a room would already rise and fall.
+    fn away(&self, g: &Generator, at: [i32; 2]) -> Option<f64> {
+        let vault = self.vault?;
+        let place = self.local(at);
+        // The walls come nearer and stand back in wide bays, each of its own depth.
+        let lobe = (caverns::flat_noise(g, LOBE, 2, 31, at) - 0.25) * 2.0;
+        let margin = vault.margin[0] + (vault.margin[1] - vault.margin[0]) * lobe.clamp(0.0, 1.0);
+        let [u, v] =
+            [0, 1].map(|i| ((place[i] - vault.middle[i]) / (vault.half[i] + margin)).abs());
+        // Between an ellipse and a rectangle, so that the corners of the structure fit.
+        Some(u * u * u + v * v * v)
+    }
+
+    /// The heights that nothing opens in a column: the ground that the structure lies on,
+    /// and all of the rock around one that is buried.
+    pub fn kept(&self, g: &Generator, at: [i32; 2]) -> Option<[i32; 2]> {
+        if !self.is_near(at) {
+            return None;
+        }
+        let place = self.local(at);
+        let under = (0..2).all(|i| self.low[i] <= place[i] && place[i] <= self.high[i]);
+        if self.lying == Lying::Buried {
+            return under.then_some([self.ground, self.top + SHELL]);
+        }
+        (under || self.away(g, at).is_some_and(|away| away < 1.0))
+            .then_some([self.ground, self.base - 1])
+    }
+
+    /// The lowest and highest place that the hall opens in a column, before `caverns::kept`.
+    pub fn opening(&self, g: &Generator, at: [i32; 2], column: &Column) -> Option<[i32; 2]> {
+        if !self.opens_near(at) {
+            return None;
+        }
+        let away = self.away(g, at).filter(|away| *away < 1.0)?;
+        let [low, high] = caverns::room(g, at, away, self.vault?.height)?;
+        let base = f64::from(self.base);
+        caverns::below_roof([base + low, base + high], column)
+    }
+}
+
+/// Notes in a column what the beds keep and what their halls open. The rooms, passages and
+/// ramps of `caverns` come first. Whatever is open ends on the ground of a structure.
+pub fn lay(g: &Generator, beds: &[Bed], at: [i32; 2], column: &mut Column) {
+    let meets = |[from, to]: [i32; 2], [low, high]: [i32; 2]| from <= high && to >= low;
+    for bed in beds {
+        let hall = bed
+            .opening(g, at, column)
+            .and_then(|hall| caverns::kept(g, hall, column));
+        // Sealed caverns stay sealed.
+        if let Some(hall) = hall.filter(|hall| !column.sealed.iter().any(|s| meets(*s, *hall))) {
+            column.openings.push(hall);
+        }
+    }
+    let kept: Vec<[i32; 2]> = beds.iter().filter_map(|bed| bed.kept(g, at)).collect();
+    for [from, to] in &kept {
+        column.openings.retain_mut(|[low, high]| {
+            if *low > *to || *high < *from {
+                return true;
+            }
+            *low = to + 1;
+            *low <= *high
+        });
+    }
+    column.sealed.extend(kept);
+}

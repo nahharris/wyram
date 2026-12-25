@@ -78,6 +78,33 @@ pub struct Structure {
     /// Search several sites per cell across biomes sharing a salt.
     pub search: bool,
     pub follow_ground: bool,
+    /// How it lies in the underworld. Without it, it lies anywhere in the rock and its caves.
+    pub hall: Option<Hall>,
+}
+/// The cave that opens around a structure of the underworld. The structure rests on its
+/// floor. Where neither chance comes true, nothing ever opens the rock around the structure.
+#[derive(Clone, Copy, Debug)]
+pub struct Hall {
+    /// The chance that the hall holds all of the structure.
+    pub open: f64,
+    /// The chance that it holds one end only, so that the rest sticks out of the rock.
+    pub partly: f64,
+    /// Blocks between the structure and the walls, the least and the most.
+    pub margin: [i32; 2],
+    /// Blocks between its highest part and the ceiling.
+    pub headroom: [i32; 2],
+}
+impl Hall {
+    /// The widest margin and the most headroom.
+    pub const MOST: i32 = 48;
+    fn valid(&self) -> bool {
+        let within = |[least, most]: [i32; 2]| 4 <= least && least <= most && most <= Self::MOST;
+        (0.0..=1.0).contains(&self.open)
+            && (0.0..=1.0).contains(&self.partly)
+            && self.open + self.partly <= 1.0
+            && within(self.margin)
+            && within(self.headroom)
+    }
 }
 impl Structure {
     pub(super) fn choices(&self) -> impl Iterator<Item = &Vec<StructurePart>> {
@@ -119,6 +146,7 @@ impl Structure {
             && (-256..=256).contains(&self.offset)
             && (0.0..=1.0).contains(&self.max_slope)
             && (0.0..=1.0).contains(&self.wear)
+            && self.hall.is_none_or(|hall| hall.valid())
     }
 }
 /// The rooms of an underworld biome. They lie on the grid of `Caverns`.
@@ -452,6 +480,8 @@ fn valid_content(b: &Biome, caverns: Option<&Caverns>) -> bool {
             || b.features.iter().all(|f| f.support_depth == 0))
         && b.structures.len() <= 6
         && b.structures.iter().all(Structure::valid)
+        // Only the underworld has rock for a hall to open.
+        && (b.realm == Realm::Underworld || b.structures.iter().all(|s| s.hall.is_none()))
         // Only islands have brooks.
         && b.features.iter().all(|f| super::waterfalls::valid(f, b.realm))
         && b.cover.len() <= 4

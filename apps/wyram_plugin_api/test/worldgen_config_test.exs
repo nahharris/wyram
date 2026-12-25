@@ -11,6 +11,7 @@ defmodule Wyram.WorldGenConfigTest do
     Cover,
     Feature,
     Field,
+    Hall,
     Islands,
     Part,
     Realms,
@@ -510,6 +511,51 @@ defmodule Wyram.WorldGenConfigTest do
           %{alternatives: [[Part.new!(%{to: {256, 0, 0}})]]}
         ] do
       assert_raise ArgumentError, fn -> Structure.new!(Map.merge(attrs, invalid)) end
+    end
+  end
+
+  test "a structure of the underworld can lie in a hall, partly in one or in solid rock" do
+    ref = Ref.new!("game", "bone")
+    attrs = %{parts: [Part.new!(%{block: ref, to: {40, 0, 0}, radius: 3})]}
+    assert Structure.new!(attrs).hall == nil
+    assert %Hall{open: 0.6, partly: 0.25, margin: {8, 32}, headroom: {6, 16}} = Hall.new!(%{})
+    hall = Hall.new!(%{open: 0.5, partly: 0.5, margin: {4, 48}, headroom: {10, 10}})
+    remains = Structure.new!(Map.put(attrs, :hall, hall))
+
+    for {bad, message} <- [
+          {%{open: 1.5}, ~r/open: and partly: take numbers from 0 to 1/},
+          {%{open: 0.8, partly: 0.3}, ~r/together at most 1/},
+          {%{margin: {3, 20}}, ~r/margin: takes \{least, most\}/},
+          {%{margin: {20, 10}}, ~r/margin:/},
+          {%{margin: 12}, ~r/margin:/},
+          {%{headroom: {8, 49}}, ~r/headroom: takes \{least, most\}/}
+        ] do
+      assert_raise ArgumentError, message, fn -> Hall.new!(bad) end
+      broken = Map.merge(hall, bad)
+
+      assert_raise ArgumentError, ~r/hall: /, fn ->
+        Structure.new!(Map.put(attrs, :hall, broken))
+      end
+    end
+
+    assert_raise ArgumentError, ~r/hall: takes a %Wyram.WorldGen.Hall\{\} or nil/, fn ->
+      Structure.new!(Map.put(attrs, :hall, %{open: 1}))
+    end
+
+    deep = Biome.new!(%{id: "deep", realm: :underworld, rock: ref, structures: [remains]})
+    assert ref in Biome.references(deep)
+
+    # Only the underworld has rock around a structure.
+    for {realm, ground} <- [
+          surface: %{surface: ref, soil: ref, rock: ref},
+          ocean: %{surface: ref, soil: ref, rock: ref, water: ref},
+          skies: %{surface: ref, soil: ref, rock: ref}
+        ] do
+      fields = Map.merge(%{id: "b", realm: realm, structures: [remains]}, ground)
+
+      assert_raise ArgumentError, ~r/hall: works only in the realm :underworld/, fn ->
+        Biome.new!(fields)
+      end
     end
   end
 

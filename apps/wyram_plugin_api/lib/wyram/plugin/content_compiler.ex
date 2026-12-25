@@ -6,9 +6,10 @@ defmodule Wyram.Plugin.ContentCompiler do
   alias Wyram.Plugin.{Content, Diagnostic, Kind}
   alias Wyram.Plugin.DSL.StructLiteral
   alias Wyram.WorldGen.{Air, Biome, Carver, Caverns, Clouds, Config, Cover, Feature, Field}
-  alias Wyram.WorldGen.{Islands, Part, Realms, Rooms, Sealed, Structure, Terrain, Weather}
+  alias Wyram.WorldGen.{Hall, Islands, Part, Realms, Rooms, Sealed, Structure, Terrain}
+  alias Wyram.WorldGen.Weather
 
-  @schemas [Air, Body, Feature, Field, Carver, Caverns, Clouds, Cover, Islands, Part] ++
+  @schemas [Air, Body, Feature, Field, Carver, Caverns, Clouds, Cover, Hall, Islands, Part] ++
              [Realms, Rooms, Sealed, Structure, Terrain, Weather]
   @block_fields [:surface, :soil, :rock, :water, :block, :accent, :root, :branch, :trail]
 
@@ -319,6 +320,7 @@ defmodule Wyram.Plugin.ContentCompiler do
       |> Map.from_struct()
       |> Map.update!(:parts, &structure_literals/1)
       |> Map.update!(:alternatives, &structure_literals/1)
+      |> Map.update!(:hall, &hall_literal/1)
 
     %StructLiteral{module: Structure, fields: fields}
   end
@@ -327,6 +329,11 @@ defmodule Wyram.Plugin.ContentCompiler do
     fields = Map.from_struct(%{part | block: block_literal(part.block)})
     %StructLiteral{module: Part, fields: fields}
   end
+
+  defp hall_literal(%Hall{} = hall),
+    do: %StructLiteral{module: Hall, fields: Map.from_struct(hall)}
+
+  defp hall_literal(other), do: other
 
   defp block_literal(nil), do: nil
 

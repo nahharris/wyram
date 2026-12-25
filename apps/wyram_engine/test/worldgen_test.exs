@@ -9,6 +9,7 @@ defmodule Wyram.Engine.WorldGenTest do
     Config,
     Cover,
     Feature,
+    Hall,
     Islands,
     Part,
     Realms,
@@ -240,6 +241,45 @@ defmodule Wyram.Engine.WorldGenTest do
 
     assert height > 0 and Enum.sort(found) == [0, 3, 4, 5]
     assert {:error, _} = Native.cave_rooms(context.resource, {0, 0}, {100_000, 0})
+  end
+
+  test "the hall of a structure reaches the native generator" do
+    blocks = %{"game:stone" => 1, "game:water" => 2, "game:deep" => 3, "game:bone" => 9}
+    bone = Ref.new!("game", "bone")
+    spine = Part.new!(%{block: bone, from: {-30, 4, 0}, to: {30, 4, 0}, radius: 3})
+
+    found = fn hall ->
+      remains = Structure.new!(%{parts: [spine], spacing: 128, density: 1, hall: hall})
+      rock = Ref.new!("game", "deep")
+      deep = Biome.new!(%{id: "deep", realm: :underworld, rock: rock, structures: [remains]})
+      config = config()
+      config = %{config | biomes: config.biomes ++ [deep], carvers: []}
+      assert {:ok, context} = WorldGenerator.compile(config, 2026, nil, blocks)
+      assert {:ok, anchors} = Native.structure_anchors(context.resource, {0, 0}, {127, 127})
+      [{x, y, z}] = anchors
+      # Beside the spine, between the floor and the lowest ceiling.
+      key = fn dx ->
+        {Integer.floor_div(x + dx, 16), Integer.floor_div(y, 16), Integer.floor_div(z, 16)}
+      end
+
+      keys =
+        Enum.uniq(
+          for dx <- -16..16//16, dy <- 0..1, {cx, cy, cz} = key.(dx), do: {cx, cy + dy, cz}
+        )
+
+      places = for x <- 0..15, y <- 0..15, z <- 0..15, do: {x, y, z}
+
+      for {_, chunk} <- WorldGenerator.chunks(context, keys),
+          {:ok, ids} = Native.read_blocks(chunk, places),
+          id <- ids,
+          uniq: true,
+          do: id
+    end
+
+    # Without a hall and in solid rock, nothing is open. A hall opens the rock around it.
+    assert Enum.sort(found.(nil)) == [3, 9]
+    assert Enum.sort(found.(Hall.new!(%{open: 0, partly: 0}))) == [3, 9]
+    assert Enum.sort(found.(Hall.new!(%{open: 1, partly: 0}))) == [0, 3, 9]
   end
 
   test "sealed caverns, their trail and what grows in them reach the native generator" do

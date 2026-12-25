@@ -3,6 +3,7 @@ mod caverns;
 mod distant;
 mod edits;
 mod features;
+mod halls;
 mod islands;
 mod kelp;
 mod layers;
@@ -27,12 +28,13 @@ use crate::{BYTE_COUNT, CHUNK_SIDE, SINGLE_BYTE_COUNT};
 use caverns::Nearby;
 pub use caverns::Room;
 pub use distant::{TILE_CELLS, TileColumns};
+pub use halls::Lying;
 pub use islands::{Brook, Isle};
 pub use layers::{Ground, Layers, solid_below};
 pub use realms::Realms;
 pub use runs::{Run, Runs, change, cover, thicken};
 pub use settings::{
-    Biome, Carver, Caverns, Cover, Feature, Field, Islands, Realm, Rooms, Sealed, Settings,
+    Biome, Carver, Caverns, Cover, Feature, Field, Hall, Islands, Realm, Rooms, Sealed, Settings,
     Structure, StructurePart, Terrain,
 };
 /// The climate of elevation counts from this depth below the sea, over this many blocks. It
@@ -711,6 +713,11 @@ impl Generator {
     /// Where structures stand within a horizontal area, for tools and tests.
     pub fn structure_anchors(&self, min: [i32; 2], max: [i32; 2]) -> Vec<[i32; 3]> {
         structures::anchors_in(self, min, max)
+    }
+    /// How the structures with a hall lie whose anchors are within a horizontal area, for
+    /// tools and tests.
+    pub fn structures_lying(&self, min: [i32; 2], max: [i32; 2]) -> Vec<([i32; 3], Lying)> {
+        structures::lying_in(self, min, max)
     }
     /// The planned rooms whose middle lies within a horizontal area, for tools and tests.
     pub fn rooms(&self, min: [i32; 2], max: [i32; 2]) -> Vec<Room> {

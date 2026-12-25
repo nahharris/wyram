@@ -11,7 +11,7 @@ defmodule Wyram.WorldGen.Biome do
   | Ground | `surface`, `soil`, `rock` | the same, as the sea floor | `rock` | `surface`, `soil`, `rock` of the islands |
   | `water` | fills the sea if the world has no ocean biome | fills the sea | none | none |
   | `features` | on dry land | in the water, on the sea floor | on the floor of caves | on islands |
-  | `structures` | on dry land | on the sea floor | at any depth in the rock | on islands |
+  | `structures` | on dry land | on the sea floor | at any depth in the rock, or in a `hall` | on islands that are large enough |
   | `climate` | all axes | all axes | `temperature`, `humidity` | `temperature`, `humidity` |
 
   Biomes of the underworld can also have `rooms`, and `cover` on the floors and ceilings of their
@@ -247,6 +247,7 @@ defmodule Wyram.WorldGen.Biome do
       value.rooms != nil -> "rooms: works only in the realm :underworld"
       value.cover != [] -> "cover: works only in the realm :underworld"
       Enum.any?(value.features, & &1.hangs) -> "hangs: works only in the realm :underworld"
+      Enum.any?(value.structures, & &1.hall) -> "hall: works only in the realm :underworld"
       true -> nil
     end
   end
