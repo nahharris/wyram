@@ -506,11 +506,15 @@ impl Memory {
         let slots = REMEMBERED * REMEMBERED;
         Self((0..slots).map(|_| Mutex::new(None)).collect())
     }
+    /// Where the answer for a cell is kept. Many cells share a slot.
+    fn slot(cell: [i32; 2]) -> usize {
+        let [x, z] = cell.map(|v| v.rem_euclid(REMEMBERED));
+        (z * REMEMBERED + x) as usize
+    }
     /// The answer for a cell, from `search` if it is not known. Two threads may search the
     /// same cell at once, so none waits for the search of another.
     fn recall(&self, cell: [i32; 2], search: impl FnOnce() -> Option<Found>) -> Option<Found> {
-        let [x, z] = cell.map(|v| v.rem_euclid(REMEMBERED));
-        let slot = &self.0[(z * REMEMBERED + x) as usize];
+        let slot = &self.0[Self::slot(cell)];
         if let Some((_, found)) = slot.lock().unwrap().filter(|(at, _)| *at == cell) {
             return found;
         }
