@@ -521,7 +521,7 @@ in a sweep or a tight curve.
 
 | Generation | Remains | Material | Salt | Distance |
 | --- | --- | --- | ---: | ---: |
-| First | Half-buried pieces up to 500 blocks across. Each breed leaves skulls and shoulder plates. Look for Sixpeak rib arches and thighs, Furrowhorn arms and claws, or Windcomb neck joints alone or in a row. | Gray, pitted `wyram:weathered_bone` | 500 | 3,000 |
+| First | Half-buried pieces up to 500 blocks across. Each breed leaves skulls and shoulder plates; a plate stands on edge, with its hollow side open. Look for Sixpeak rib arches and thighs, Furrowhorn arms and claws, or Windcomb neck joints alone or in a row. | Gray, pitted `wyram:weathered_bone` | 500 | 3,000 |
 | Second | Nearly whole skeleton, 150–300 blocks long, in three poses per breed | Cracked ivory `wyram:bone` | 501 | 1,300 |
 | Third | Whole skeleton, 30–60 blocks long, or just the forequarters after the plates and hindquarters were taken | Warm, smooth `wyram:bright_bone` | 502 | 500 |
 

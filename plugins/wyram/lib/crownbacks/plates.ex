@@ -61,8 +61,35 @@ defmodule Wyram.Crownbacks.Plates do
     end
   end
 
-  def shield(body, {length, width, thick}, at) do
-    outline = @outlines[body.breed]
+  # A plate on its own. It stands on the two corners of its scooped edge, sunk into the
+  # ground, and leans back over its hollow side. So the scoop is a way in under the vault,
+  # and the outline of the breed shows from afar.
+  @lean 0.45
+  # How far to turn a plate until both corners are level, and how high they stand.
+  @stands %{sixpeak: {0.385, 4.5}, furrowhorn: {0.146, 3.6}, windcomb: {0.337, 3.5}}
+
+  def standing(body) do
+    {turn, height} = @stands[body.breed]
+    {c, s} = {:math.cos(turn), :math.sin(turn)}
+    {across, up} = {:math.sin(@lean), :math.cos(@lean)}
+
+    at = fn {x, y, z} ->
+      {rise, along} = {x * c - z * s, z * c + x * s}
+      {y * up - rise * across, height + rise * up + y * across, along}
+    end
+
+    # Twice the strips, because wear would open the seams of a plate that stands alone.
+    plate(hd(body.loose), at, between(@outlines[body.breed]))
+  end
+
+  def shield(body, size, at), do: plate(size, at, @outlines[body.breed])
+
+  defp between([{a, b} = first, {c, d} = next | rest]),
+    do: [first, {(a + c) / 2, (b + d) / 2} | between([next | rest])]
+
+  defp between(last), do: last
+
+  defp plate({length, width, thick}, at, outline) do
     lip = thick * 0.50
     span = length - 2 * lip
 

@@ -28,7 +28,9 @@ defmodule Wyram.Crownbacks.Axial do
 
     {bones, _} =
       Enum.map_reduce(lengths, -Enum.sum(lengths) / 2, fn span, z ->
-        at = frame({0, 0.4, z + span / 2}, 0, 0.16)
+        # A joint on its own lies higher, so that one can see and walk through it.
+        height = if which == :single, do: 1.0, else: 0.4
+        at = frame({0, height, z + span / 2}, 0, 0.16)
         {flared(at, span), z + span}
       end)
 
