@@ -104,7 +104,7 @@ fn the_last_block_has_one_visit() {
 /// The cell width may differ. The wear key may not. Runs.lean covers
 /// repetition of the writes independently of the chosen query order.
 #[kani::proof]
-#[kani::unwind(8)]
+#[kani::unwind(26)]
 #[kani::stub(Placed::reaches, observe)]
 fn all_three_readers_use_the_same_wear_key() {
     let wear = Wear {
