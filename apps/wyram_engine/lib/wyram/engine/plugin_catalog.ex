@@ -692,6 +692,14 @@ defmodule Wyram.Engine.PluginCatalog do
       [id] -> valid_id?(id)
       [id, "falling"] -> valid_id?(id)
       [id, "flow_" <> level] -> valid_id?(id) and level in ~w(1 2 3 4 5 6 7)
+      [id, "in_" <> liquid] -> valid_id?(id) and valid_block_id?(liquid)
+      _ -> false
+    end
+  end
+
+  defp valid_block_id?(id) do
+    case String.split(id, ":") do
+      [plugin_id, local_id] -> valid_id?(plugin_id) and valid_id?(local_id)
       _ -> false
     end
   end
