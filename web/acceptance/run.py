@@ -520,6 +520,31 @@ def unsupported(run):
         raise Failed("The page shows no way to the Windows game.")
 
 
+def lighting(run):
+    """A one-pixel resize must not shade the ground on a diagonal."""
+    tab = Tab(run, run.profile(), "lighting")
+    tab.arrive()
+
+    def brightness(frame, region):
+        cells = frame.within(region)
+        return round(sum(sum(rgb) for rgb in cells) / (3 * len(cells)), 1)
+
+    # The default world opens in daylight facing open sky above the sea.
+    sky = brightness(tab.rest("daylight"), (0.30, 0.04, 0.70, 0.19))
+    run.measure("daylight sky brightness (0–255)", sky)
+    tab.take_off()
+    tab.turn(down=350)
+    ground = (0.56, 0.56, 0.94, 0.94)
+    even = brightness(tab.rest("even"), ground)
+    tab.page.set_viewport_size({"width": 1281, "height": 721})
+    odd = brightness(tab.rest("odd"), ground)
+    run.measure("lower right brightness at even and odd sizes", [even, odd])
+    if abs(even - odd) > 8:
+        raise Failed(f"One pixel changed the brightness of the ground from {even} to {odd}.")
+    if sky < 170:
+        raise Failed(f"The morning sky is too dark ({sky}). Check the canvas colour space.")
+
+
 def play(run):
     """A visitor arrives in a world, walks, looks around, digs a block and places one."""
     served = run.host.sent if run.host else 0
@@ -739,6 +764,7 @@ def sessions(run):
 SCENARIOS = {
     "landing": landing,
     "unsupported": unsupported,
+    "lighting": lighting,
     "play": play,
     "focus": focus,
     "offline": offline,

@@ -62,6 +62,7 @@ names the browser and the graphics adapter the page was given.
 | --- | --- |
 | `landing` | A clean profile reaches **Play Wyram** on an isolated page, on the first visit and after a reload. The page says the world is temporary, links to the Windows game and offers no other control. The game's worker covers only the game, and a page outside it loads no game file. |
 | `unsupported` | In a browser started without a GPU the page explains what is missing, links to the Windows game and leaves no loader or dead canvas. |
+| `lighting` | The morning sky has daylight brightness. After takeoff, resizing from 1280 by 720 to 1281 by 721 keeps the lower-right ground within eight brightness levels on a 0–255 scale. |
 | `play` | Play leads to a world that is drawn. Holding W changes the view and releasing it stops. The mouse turns the view. A left click opens a hole under the crosshair and a right click fills it. The game follows a resized window. |
 | `focus` | With W held, Escape releases the mouse and the dwarf stops. Play resumes on request, and the key repeats of the W still down move nothing. Another tab in front takes the mouse and stops the dwarf as well. |
 | `offline` | After the network is cut the world still takes a dig, flies for `--travel` seconds to a different view and follows the mouse there. |

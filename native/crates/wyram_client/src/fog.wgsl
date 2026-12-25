@@ -11,14 +11,9 @@ const WATER_RANGE = 24.0;
 const WATER_STEPS = 12;
 const LAVA_DENSITY = 1.6;
 
-struct Input {
-  @builtin(position) position: vec4<f32>,
-  @location(0) at: vec2<f32>,
-}
-
-@vertex fn vs_main(@builtin(vertex_index) index: u32) -> Input {
+@vertex fn vs_main(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
   let at = vec2<f32>(f32((index << 1u) & 2u), f32(index & 2u)) * 2.0 - 1.0;
-  return Input(vec4<f32>(at, 0.0, 1.0), at);
+  return vec4<f32>(at, 0.0, 1.0);
 }
 
 struct Output {
@@ -72,10 +67,16 @@ fn sky_reaches(p: vec3<f32>) -> f32 {
   return open_at(place, OVERHEAD);
 }
 
+// The depth and the ray must come from the same full-size pixel. The center
+// of a half-size fragment drifts farther away when the window has an odd side.
+fn pixel_ray(pixel: vec2<i32>, size: vec2<i32>) -> vec3<f32> {
+  let at = (vec2<f32>(pixel) + 0.5) / vec2<f32>(size) * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0);
+  return ray(at);
+}
+
 fn world_at(pixel: vec2<i32>, size: vec2<i32>) -> vec3<f32> {
   let inside = clamp(pixel, vec2<i32>(0), size - 1);
-  let at = (vec2<f32>(inside) + 0.5) / vec2<f32>(size) * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0);
-  return light.eye.xyz + ray(at) * ahead(textureLoad(depths, inside, 0));
+  return light.eye.xyz + pixel_ray(inside, size) * ahead(textureLoad(depths, inside, 0));
 }
 
 fn openness(pixel: vec2<i32>, world: vec3<f32>, dir: vec3<f32>, jitter: f32) -> f32 {
@@ -108,10 +109,12 @@ fn openness(pixel: vec2<i32>, world: vec3<f32>, dir: vec3<f32>, jitter: f32) -> 
   return 1.0 - hits / f32(CORNERS);
 }
 
-@fragment fn fs_main(input: Input) -> Output {
-  let half = vec2<i32>(input.position.xy);
-  let depth = textureLoad(depths, half * 2, 0);
-  let line = ray(input.at);
+@fragment fn fs_main(@builtin(position) position: vec4<f32>) -> Output {
+  let half = vec2<i32>(position.xy);
+  let pixel = half * 2;
+  let size = vec2<i32>(textureDimensions(depths));
+  let depth = textureLoad(depths, pixel, 0);
+  let line = pixel_ray(pixel, size);
   let dir = normalize(line);
   let reach = select(ahead(depth) * length(line), ENDLESS, depth == 0.0);
   if light.liquid.w < 0.0 {
@@ -185,11 +188,12 @@ fn openness(pixel: vec2<i32>, world: vec3<f32>, dir: vec3<f32>, jitter: f32) -> 
   through *= 1.0 - edge.dark;
   var open = 1.0;
   if reach < 160.0 {
-    open = mix(openness(half * 2, light.eye.xyz + dir * reach, dir, jitter), 1.0, smoothstep(90.0, 160.0, reach));
+    open = mix(openness(pixel, light.eye.xyz + line * ahead(depth), dir, jitter), 1.0, smoothstep(90.0, 160.0, reach));
   }
   var farthest = depth;
   for (var i = 1; i < 4; i++) {
-    farthest = min(farthest, textureLoad(depths, half * 2 + vec2<i32>(i & 1, i >> 1u), 0));
+    let neighbor = min(pixel + vec2<i32>(i & 1, i >> 1u), size - 1);
+    farthest = min(farthest, textureLoad(depths, neighbor, 0));
   }
   var dark = edge.dark;
   if farthest < depth * 0.9 {

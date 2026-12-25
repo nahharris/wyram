@@ -421,6 +421,15 @@ impl Graphics {
         #[cfg(not(target_arch = "wasm32"))] modes: Vec<wgpu::PresentMode>,
     ) -> Result<Self, String> {
         config.desired_maximum_frame_latency = 2;
+        let screen = config.format;
+        // WebGPU requires a plain UNORM canvas. Let the render target encode
+        // the film's linear output to sRGB, as the native surface already does.
+        #[cfg(target_arch = "wasm32")]
+        let screen = {
+            let srgb = screen.add_srgb_suffix();
+            config.view_formats.push(srgb);
+            srgb
+        };
         target.configure(&device, &config);
         #[cfg(diagnostics)]
         let timing = device.features().contains(wgpu::Features::TIMESTAMP_QUERY);
@@ -443,7 +452,7 @@ impl Graphics {
                 Err(error) => eprintln!("GPU capture metadata unavailable: {error}"),
             }
         }
-        let overlay = overlay::Renderer::new(&device, config.format);
+        let overlay = overlay::Renderer::new(&device, screen);
         let camera = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("Camera matrix"),
             contents: bytemuck::cast_slice(&Mat4::IDENTITY.to_cols_array()),
@@ -477,7 +486,7 @@ impl Graphics {
         let depth = Self::create_depth(&device, &config);
         let size = [config.width, config.height];
         let fog = fog::Fog::new(&device, &light.layout, &depth, size);
-        let film = film::Film::new(&device, config.format, size, &depth, &fog.views);
+        let film = film::Film::new(&device, screen, size, &depth, &fog.views);
         let backdrop = Self::backdrop(&device, &light.layout);
         let rain = Self::rain(&device, &camera_layout, &light.layout);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -852,7 +861,11 @@ impl Graphics {
         };
         #[cfg(diagnostics)]
         let encode_start = Instant::now();
-        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let view = texture.create_view(&wgpu::TextureViewDescriptor {
+            #[cfg(target_arch = "wasm32")]
+            format: Some(self.config.format.add_srgb_suffix()),
+            ..Default::default()
+        });
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
