@@ -4,7 +4,7 @@ import Std
 The sweep of `collision.rs` and `span.rs`, for any number of blocks.
 
 Every finite `f64` is a whole number of units of 2^-1074, so lengths are integers here. Sums are
-exact, and `fl` rounds them as the processor does. A block is `B` long and `E` is `EPSILON`. Up to `W`
+exact, and `fl` rounds them as the processor does. One step on the grid is `B` long (a block or a sixteenth) and `E` is `EPSILON`. Up to `W`
 one rounding is off by at most `D`. For W = 2^20 blocks that is 2^-34 blocks, half of the distance
 between two floats, and six times that is less than `EPSILON`.
 -/
@@ -18,15 +18,29 @@ structure Rounding (B E D W : Int) (fl : Int → Int) (isFloat : Int → Prop) :
   rounded : ∀ x, isFloat (fl x)
   same : ∀ x, isFloat x → fl x = x
   zero : isFloat 0
-  /-- Whole blocks are floats. -/
+  /-- Every grid edge is a float. -/
   whole : ∀ c, -W ≤ c * B → c * B ≤ W → isFloat (c * B)
   /-- Whether a body is in front of a block or behind it, the overlap asks in one way, and the limit
   and the search for cells in another. Kani checks on all floats up to `W` that both agree, in
-  `both_ways_to_be_beside_a_block_agree`. -/
+  `both_ways_to_be_beside_a_block_agree` and `connecting_faces_agree_on_epsilon`. -/
   front : ∀ top c, isFloat top → -W ≤ top → top ≤ W → -W ≤ c * B → (c + 1) * B ≤ W →
     (top ≤ fl (c * B + E) ↔ fl (top - E) ≤ c * B)
   behind : ∀ low c, isFloat low → -W ≤ low → low ≤ W → -W ≤ c * B → (c + 1) * B ≤ W →
     (fl ((c + 1) * B - E) ≤ low ↔ (c + 1) * B ≤ fl (low + E))
+
+/-- A contiguous run, including the first and last grid slots. On the sixteenth grid,
+a whole block at n runs from 16*n to 16*n+15. An inset box uses a subinterval. -/
+structure Interval where
+  first : Int
+  last : Int
+  ordered : first ≤ last
+
+theorem Interval.edges (c : Interval) {B : Int} (h : 0 < B) :
+    c.first * B ≤ c.last * B ∧ (c.first + 1) * B ≤ (c.last + 1) * B ∧
+    (c.last + 1) * B = c.last * B + B := by
+  have := Int.mul_le_mul_of_nonneg_right c.ordered (Int.le_of_lt h)
+  rw [Int.add_mul, Int.add_mul]
+  omega
 
 section
 variable (B E : Int) (fl : Int → Int)
@@ -37,16 +51,16 @@ structure Span where
   high : Int
 
 /-- The two ways of not sharing space in `Span::overlaps`. -/
-def InFront (s : Span) (p c : Int) : Prop := fl (p + s.high) ≤ fl (c * B + E)
-def Behind (s : Span) (p c : Int) : Prop := fl ((c + 1) * B - E) ≤ fl (p + s.low)
+def InFront (s : Span) (p : Int) (c : Interval) : Prop := fl (p + s.high) ≤ fl (c.first * B + E)
+def Behind (s : Span) (p : Int) (c : Interval) : Prop := fl ((c.last + 1) * B - E) ≤ fl (p + s.low)
 
 /-- `Span::limit` -/
-noncomputable def limit (s : Span) (p go c : Int) : Int :=
-  if go > 0 ∧ c * B ≥ fl (fl (p + s.high) - E) ∧ c * B < fl (fl (p + s.high) + go) then
-    max (fl (c * B - fl (p + s.high))) 0
-  else if go < 0 ∧ (c + 1) * B ≤ fl (fl (p + s.low) + E) ∧
-      (c + 1) * B > fl (fl (p + s.low) + go) then
-    min (fl ((c + 1) * B - fl (p + s.low))) 0
+noncomputable def limit (s : Span) (p go : Int) (c : Interval) : Int :=
+  if go > 0 ∧ c.first * B ≥ fl (fl (p + s.high) - E) ∧ c.first * B < fl (fl (p + s.high) + go) then
+    max (fl (c.first * B - fl (p + s.high))) 0
+  else if go < 0 ∧ (c.last + 1) * B ≤ fl (fl (p + s.low) + E) ∧
+      (c.last + 1) * B > fl (fl (p + s.low) + go) then
+    min (fl ((c.last + 1) * B - fl (p + s.low))) 0
   else go
 end
 
@@ -58,33 +72,33 @@ theorem Shorter.trans {a b c : Int} (h : Shorter a b) (k : Shorter b c) : Shorte
 
 variable {B E D W : Int} {fl : Int → Int} {isFloat : Int → Prop}
 
-theorem limitShorter (r : Rounding B E D W fl isFloat) (s : Span) {p go c : Int}
-    (hgo : isFloat go) (lo : -W ≤ c * B) (hi : (c + 1) * B ≤ W) :
+theorem limitShorter (r : Rounding B E D W fl isFloat) (s : Span) {p go : Int} {c : Interval}
+    (hgo : isFloat go) (lo : -W ≤ c.first * B) (hi : (c.last + 1) * B ≤ W) :
     Shorter (limit B E fl s p go c) go ∧ isFloat (limit B E fl s p go c) := by
   have ⟨hB, _, _⟩ := r.sizes
-  have e : (c + 1) * B = c * B + B := by rw [Int.add_mul]; omega
-  have w0 := r.same _ (r.whole c lo (by omega))
-  have w1 := r.same _ (r.whole (c + 1) (by omega) hi)
+  have e := c.edges hB
+  have w0 := r.same _ (r.whole c.first lo (by omega))
+  have w1 := r.same _ (r.whole (c.last + 1) (by omega) hi)
   have g := r.same _ hgo
   have z := r.same _ r.zero
   unfold limit Shorter
   split
   case isTrue h =>
     -- Otherwise the end of the way would round to the side of the block at most.
-    have : c * B < fl (p + s.high) + go := by
-      have := r.mono (fl (p + s.high) + go) (c * B); omega
-    have := r.mono (c * B - fl (p + s.high)) go (by omega)
+    have : c.first * B < fl (p + s.high) + go := by
+      have := r.mono (fl (p + s.high) + go) (c.first * B); omega
+    have := r.mono (c.first * B - fl (p + s.high)) go (by omega)
     refine ⟨by omega, ?_⟩
-    rcases Int.le_total (fl (c * B - fl (p + s.high))) 0 with k | k
+    rcases Int.le_total (fl (c.first * B - fl (p + s.high))) 0 with k | k
     · rw [Int.max_eq_right k]; exact r.zero
     · rw [Int.max_eq_left k]; exact r.rounded _
   split
   case isTrue h =>
-    have : fl (p + s.low) + go < (c + 1) * B := by
-      have := r.mono ((c + 1) * B) (fl (p + s.low) + go); omega
-    have := r.mono go ((c + 1) * B - fl (p + s.low)) (by omega)
+    have : fl (p + s.low) + go < (c.last + 1) * B := by
+      have := r.mono ((c.last + 1) * B) (fl (p + s.low) + go); omega
+    have := r.mono go ((c.last + 1) * B - fl (p + s.low)) (by omega)
     refine ⟨by omega, ?_⟩
-    rcases Int.le_total (fl ((c + 1) * B - fl (p + s.low))) 0 with k | k
+    rcases Int.le_total (fl ((c.last + 1) * B - fl (p + s.low))) 0 with k | k
     · rw [Int.min_eq_left k]; exact r.rounded _
     · rw [Int.min_eq_right k]; exact r.zero
   · exact ⟨by omega, hgo⟩
@@ -92,25 +106,25 @@ theorem limitShorter (r : Rounding B E D W fl isFloat) (s : Span) {p go c : Int}
 /-- A body in front of a block stays there, however much other blocks shorten its way. `U` bounds
 positions, `S` bounds sizes and ways, and no sum leaves the range of `Rounding.near`. -/
 theorem staysInFront (r : Rounding B E D W fl isFloat) {U S : Int} (hU : U + 5 * S + 4 * E ≤ W)
-    {s : Span} {p go c m : Int} (hp : isFloat p) (hgo : isFloat go)
+    {s : Span} {p go m : Int} {c : Interval} (hp : isFloat p) (hgo : isFloat go)
     (up : -U ≤ p ∧ p ≤ U) (uh : -S ≤ s.high ∧ s.high ≤ S) (ug : -S ≤ go ∧ go ≤ S)
-    (uc : -(U + 3 * S) ≤ c * B ∧ (c + 1) * B ≤ U + 3 * S)
+    (uc : -(U + 3 * S) ≤ c.first * B ∧ (c.last + 1) * B ≤ U + 3 * S)
     (h : InFront B E fl s p c) (hm : Shorter m (limit B E fl s p go c)) :
     InFront B E fl s (fl (p + m)) c := by
   have ⟨hB, hD, hE⟩ := r.sizes
-  have e : (c + 1) * B = c * B + B := by rw [Int.add_mul]; omega
-  have short := (limitShorter r s (p := p) hgo (by omega) (by omega : (c + 1) * B ≤ W)).1
+  have e := c.edges hB
+  have short := (limitShorter r s (p := p) (c := c) hgo (by omega) (by omega : (c.last + 1) * B ≤ W)).1
   have far := hm.trans short
   have pp := r.same _ hp
   unfold InFront at *
   have H := r.near (p + s.high) (by omega) (by omega)
-  have C := r.near (c * B + E) (by omega) (by omega)
+  have C := r.near (c.first * B + E) (by omega) (by omega)
   by_cases back : m ≤ 0
   · -- Not moving forward can only add room.
     have := r.mono (p + m) p (by omega)
     have := r.mono (fl (p + m) + s.high) (p + s.high) (by omega)
     omega
-  have seen := (r.front _ c (r.rounded (p + s.high)) (by omega) (by omega) (by omega) (by omega)).mp h
+  have seen := (r.front _ c.first (r.rounded (p + s.high)) (by omega) (by omega) (by omega) (by omega)).mp h
   have := r.near (p + m) (by unfold Shorter at far; omega) (by unfold Shorter at far; omega)
   have := r.near (fl (p + m) + s.high)
     (by unfold Shorter at far; omega) (by unfold Shorter at far; omega)
@@ -119,30 +133,30 @@ theorem staysInFront (r : Rounding B E D W fl isFloat) {U S : Int} (hU : U + 5 *
   split at hm
   · have := r.near (fl (p + s.high) - E) (by omega) (by omega)
     have := r.near (fl (p + s.high) + go) (by omega) (by omega)
-    have := r.near (c * B - fl (p + s.high)) (by omega) (by omega)
+    have := r.near (c.first * B - fl (p + s.high)) (by omega) (by omega)
     omega
   · have := r.near (fl (p + s.high) + go) (by omega) (by omega)
     split at hm <;> omega
 
 theorem staysBehind (r : Rounding B E D W fl isFloat) {U S : Int} (hU : U + 5 * S + 4 * E ≤ W)
-    {s : Span} {p go c m : Int} (hp : isFloat p) (hgo : isFloat go)
+    {s : Span} {p go m : Int} {c : Interval} (hp : isFloat p) (hgo : isFloat go)
     (up : -U ≤ p ∧ p ≤ U) (ul : -S ≤ s.low ∧ s.low ≤ S) (ug : -S ≤ go ∧ go ≤ S)
-    (uc : -(U + 3 * S) ≤ c * B ∧ (c + 1) * B ≤ U + 3 * S)
+    (uc : -(U + 3 * S) ≤ c.first * B ∧ (c.last + 1) * B ≤ U + 3 * S)
     (h : Behind B E fl s p c) (hm : Shorter m (limit B E fl s p go c)) :
     Behind B E fl s (fl (p + m)) c := by
   have ⟨hB, hD, hE⟩ := r.sizes
-  have e : (c + 1) * B = c * B + B := by rw [Int.add_mul]; omega
-  have short := (limitShorter r s (p := p) hgo (by omega) (by omega : (c + 1) * B ≤ W)).1
+  have e := c.edges hB
+  have short := (limitShorter r s (p := p) (c := c) hgo (by omega) (by omega : (c.last + 1) * B ≤ W)).1
   have far := hm.trans short
   have pp := r.same _ hp
   unfold Behind at *
   have L := r.near (p + s.low) (by omega) (by omega)
-  have C := r.near ((c + 1) * B - E) (by omega) (by omega)
+  have C := r.near ((c.last + 1) * B - E) (by omega) (by omega)
   by_cases ahead : 0 ≤ m
   · have := r.mono p (p + m) (by omega)
     have := r.mono (p + s.low) (fl (p + m) + s.low) (by omega)
     omega
-  have seen := (r.behind _ c (r.rounded (p + s.low)) (by omega) (by omega) (by omega) (by omega)).mp h
+  have seen := (r.behind _ c.last (r.rounded (p + s.low)) (by omega) (by omega) (by omega) (by omega)).mp h
   have := r.near (p + m) (by unfold Shorter at far; omega) (by unfold Shorter at far; omega)
   have := r.near (fl (p + m) + s.low)
     (by unfold Shorter at far; omega) (by unfold Shorter at far; omega)
@@ -153,14 +167,14 @@ theorem staysBehind (r : Rounding B E D W fl isFloat) {U S : Int} (hU : U + 5 * 
   · split at hm
     · have := r.near (fl (p + s.low) + E) (by omega) (by omega)
       have := r.near (fl (p + s.low) + go) (by omega) (by omega)
-      have := r.near ((c + 1) * B - fl (p + s.low)) (by omega) (by omega)
+      have := r.near ((c.last + 1) * B - fl (p + s.low)) (by omega) (by omega)
       omega
     · have := r.near (fl (p + s.low) + go) (by omega) (by omega)
       omega
 
 /-- How far all blocks together let a body go: the `fold` in `sweep`. -/
 noncomputable def allowed (B E : Int) (fl : Int → Int) (s : Span) (p : Int) (go : Int)
-    (cells : List Int) : Int :=
+    (cells : List Interval) : Int :=
   cells.foldl (fun go c => limit B E fl s p go c) go
 
 theorem Shorter.bounds {m x U : Int} (h : Shorter m x) (u : -U ≤ x ∧ x ≤ U) : -U ≤ m ∧ m ≤ U := by
@@ -168,8 +182,8 @@ theorem Shorter.bounds {m x U : Int} (h : Shorter m x) (u : -U ≤ x ∧ x ≤ U
 
 /-- Each block had its say, and the ones after it only shortened the way. -/
 theorem allowedByAll (r : Rounding B E D W fl isFloat) (s : Span) {p S K : Int} (hK : K ≤ W) :
-    ∀ (cells : List Int) (go : Int), isFloat go → (-S ≤ go ∧ go ≤ S) →
-      (∀ c ∈ cells, -K ≤ c * B ∧ (c + 1) * B ≤ K) →
+    ∀ (cells : List Interval) (go : Int), isFloat go → (-S ≤ go ∧ go ≤ S) →
+      (∀ c ∈ cells, -K ≤ c.first * B ∧ (c.last + 1) * B ≤ K) →
       Shorter (allowed B E fl s p go cells) go ∧
       ∀ c ∈ cells, ∃ go', isFloat go' ∧ (-S ≤ go' ∧ go' ≤ S) ∧
         Shorter (allowed B E fl s p go cells) (limit B E fl s p go' c) := by
@@ -179,7 +193,7 @@ theorem allowedByAll (r : Rounding B E D W fl isFloat) (s : Span) {p S K : Int} 
   | cons c rest ih =>
     intro go hgo ug uc
     have ucc := uc c (by simp)
-    have one := limitShorter r s (p := p) hgo (by omega) (by omega : (c + 1) * B ≤ W)
+    have one := limitShorter r s (p := p) (c := c) hgo (by omega) (by omega : (c.last + 1) * B ≤ W)
     have next := ih (limit B E fl s p go c) one.2 (one.1.bounds ug)
       (fun d hd => uc d (by simp [hd]))
     refine ⟨next.1.trans one.1, fun d hd => ?_⟩
@@ -190,38 +204,57 @@ theorem allowedByAll (r : Rounding B E D W fl isFloat) (s : Span) {p S K : Int} 
 /-- `Span::cells`: a cell that a body shares space with anywhere on its way is not before the first one
 nor after the last one. A whole number is up to a floor exactly when it is up to the number itself. -/
 theorem everyCellIsLookedAt (r : Rounding B E D W fl isFloat) {U S : Int}
-    (hU : U + 5 * S + 4 * E ≤ W) {s : Span} {p least most c : Int}
+    (hU : U + 5 * S + 4 * E ≤ W) {s : Span} {p least most : Int} {c : Interval}
     (ul : -S ≤ s.low ∧ s.low ≤ S) (uh : -S ≤ s.high ∧ s.high ≤ S)
-    (uc : -(U + 3 * S) ≤ c * B ∧ (c + 1) * B ≤ U + 3 * S)
+    (uc : -(U + 3 * S) ≤ c.first * B ∧ (c.last + 1) * B ≤ U + 3 * S)
     (up : -U ≤ least ∧ most ≤ U) (h : least ≤ p ∧ p ≤ most)
     (front : ¬ InFront B E fl s p c) (behind : ¬ Behind B E fl s p c) :
-    ¬ (c + 1) * B ≤ fl (fl (least + s.low) + E) ∧ ¬ fl (fl (most + s.high) - E) < c * B := by
+    ¬ (c.last + 1) * B ≤ fl (fl (least + s.low) + E) ∧ ¬ fl (fl (most + s.high) - E) < c.first * B := by
   have ⟨hB, hD, hE⟩ := r.sizes
+  have e := c.edges hB
   have L := r.near (least + s.low) (by omega) (by omega)
   have H := r.near (most + s.high) (by omega) (by omega)
   constructor
   · intro before
-    have := (r.behind (fl (least + s.low)) c (r.rounded _) (by omega) (by omega) (by omega) (by omega)).mpr before
+    have := (r.behind (fl (least + s.low)) c.last (r.rounded _) (by omega) (by omega) (by omega) (by omega)).mpr before
     have := r.mono (least + s.low) (p + s.low) (by omega)
     unfold Behind at behind; omega
   · intro after
-    have := (r.front (fl (most + s.high)) c (r.rounded _) (by omega) (by omega) (by omega) (by omega)).mpr (by omega)
+    have := (r.front (fl (most + s.high)) c.first (r.rounded _) (by omega) (by omega) (by omega) (by omega)).mpr (by omega)
     have := r.mono (p + s.high) (most + s.high) (by omega)
     unfold InFront at front; omega
 
+/-- Collision gathers whole cells even when the narrow phase sees only an inset box.
+If any part of that box overlaps, the containing cell passes both search bounds. -/
+theorem containingCell (r : Rounding B E D W fl isFloat) {U S : Int}
+    (hU : U + 5 * S + 4 * E ≤ W) {s : Span} {p least most n : Int} {c : Interval}
+    (ul : -S ≤ s.low ∧ s.low ≤ S) (uh : -S ≤ s.high ∧ s.high ≤ S)
+    (uc : -(U + 3 * S) ≤ c.first * B ∧ (c.last + 1) * B ≤ U + 3 * S)
+    (up : -U ≤ least ∧ most ≤ U) (h : least ≤ p ∧ p ≤ most)
+    (inside : n * 16 ≤ c.first ∧ c.last + 1 ≤ (n + 1) * 16)
+    (front : ¬ InFront B E fl s p c) (behind : ¬ Behind B E fl s p c) :
+    ¬ (n + 1) * (16 * B) ≤ fl (fl (least + s.low) + E) ∧
+    ¬ fl (fl (most + s.high) - E) < n * (16 * B) := by
+  have hB := Int.le_of_lt r.sizes.1
+  have := Int.mul_le_mul_of_nonneg_right inside.1 hB
+  have := Int.mul_le_mul_of_nonneg_right inside.2 hB
+  have := everyCellIsLookedAt r hU ul uh uc up h front behind
+  rw [← Int.mul_assoc, ← Int.mul_assoc]
+  omega
+
 /-- A way that was shortened ends with the body against a block: `Span::touches`. -/
 theorem stoppedByABlock (r : Rounding B E D W fl isFloat) {U S : Int} (hU : U + 5 * S + 4 * E ≤ W)
-    {s : Span} {p go c : Int} (hp : isFloat p) (hgo : isFloat go)
+    {s : Span} {p go : Int} {c : Interval} (hp : isFloat p) (hgo : isFloat go)
     (up : -U ≤ p ∧ p ≤ U) (ul : -S ≤ s.low ∧ s.low ≤ S) (uh : -S ≤ s.high ∧ s.high ≤ S)
-    (ug : -S ≤ go ∧ go ≤ S) (uc : -(U + 3 * S) ≤ c * B ∧ (c + 1) * B ≤ U + 3 * S)
+    (ug : -S ≤ go ∧ go ≤ S) (uc : -(U + 3 * S) ≤ c.first * B ∧ (c.last + 1) * B ≤ U + 3 * S)
     (short : limit B E fl s p go c ≠ go) :
     let there := fl (p + limit B E fl s p go c)
-    (go > 0 → (fl (c * B - fl (there + s.high))).natAbs ≤ 2 * E) ∧
-    (go < 0 → (fl (fl (there + s.low) - (c + 1) * B)).natAbs ≤ 2 * E) := by
+    (go > 0 → (fl (c.first * B - fl (there + s.high))).natAbs ≤ 2 * E) ∧
+    (go < 0 → (fl (fl (there + s.low) - (c.last + 1) * B)).natAbs ≤ 2 * E) := by
   have ⟨hB, hD, hE⟩ := r.sizes
-  have e : (c + 1) * B = c * B + B := by rw [Int.add_mul]; omega
+  have e := c.edges hB
   have pp := r.same _ hp
-  have way := (limitShorter r s (p := p) hgo (by omega) (by omega : (c + 1) * B ≤ W)).1
+  have way := (limitShorter r s (p := p) (c := c) hgo (by omega) (by omega : (c.last + 1) * B ≤ W)).1
   have T := r.near (p + limit B E fl s p go c)
     (by unfold Shorter at way; omega) (by unfold Shorter at way; omega)
   have H := r.near (p + s.high) (by omega) (by omega)
@@ -237,12 +270,12 @@ theorem stoppedByABlock (r : Rounding B E D W fl isFloat) {U S : Int} (hU : U + 
     split at short
     case isFalse h => split at short <;> omega
     case isTrue h =>
-      have l : limit B E fl s p go c = max (fl (c * B - fl (p + s.high))) 0 := by
+      have l : limit B E fl s p go c = max (fl (c.first * B - fl (p + s.high))) 0 := by
         unfold limit; rw [ite_eq_left h]
       have := r.near (fl (p + s.high) - E) (by omega) (by omega)
       have := r.near (fl (p + s.high) + go) (by omega) (by omega)
-      have := r.near (c * B - fl (p + s.high)) (by omega) (by omega)
-      have := r.near (c * B - fl (fl (p + limit B E fl s p go c) + s.high)) (by omega) (by omega)
+      have := r.near (c.first * B - fl (p + s.high)) (by omega) (by omega)
+      have := r.near (c.first * B - fl (fl (p + limit B E fl s p go c) + s.high)) (by omega) (by omega)
       omega
   · intro back
     unfold limit at short
@@ -252,16 +285,16 @@ theorem stoppedByABlock (r : Rounding B E D W fl isFloat) {U S : Int} (hU : U + 
     split at short
     case isFalse h => omega
     case isTrue h =>
-      have l : limit B E fl s p go c = min (fl ((c + 1) * B - fl (p + s.low))) 0 := by
+      have l : limit B E fl s p go c = min (fl ((c.last + 1) * B - fl (p + s.low))) 0 := by
         unfold limit; rw [ite_eq_right no, ite_eq_left h]
       have := r.near (fl (p + s.low) + E) (by omega) (by omega)
       have := r.near (fl (p + s.low) + go) (by omega) (by omega)
-      have := r.near ((c + 1) * B - fl (p + s.low)) (by omega) (by omega)
-      have := r.near (fl (fl (p + limit B E fl s p go c) + s.low) - (c + 1) * B) (by omega) (by omega)
+      have := r.near ((c.last + 1) * B - fl (p + s.low)) (by omega) (by omega)
+      have := r.near (fl (fl (p + limit B E fl s p go c) + s.low) - (c.last + 1) * B) (by omega) (by omega)
       omega
 
 /-- With any number of blocks, one of them decided the way. -/
-theorem oneBlockDecides (s : Span) (p : Int) : ∀ (cells : List Int) (go : Int),
+theorem oneBlockDecides (s : Span) (p : Int) : ∀ (cells : List Interval) (go : Int),
     allowed B E fl s p go cells = go ∨ ∃ c ∈ cells, ∃ go',
       allowed B E fl s p go cells = limit B E fl s p go' c ∧ limit B E fl s p go' c ≠ go' := by
   intro cells
@@ -278,46 +311,47 @@ theorem oneBlockDecides (s : Span) (p : Int) : ∀ (cells : List Int) (go : Int)
 /-! The three axes. -/
 
 abbrev Place := Fin 3 → Int
+abbrev Box := Fin 3 → Interval
 
 section
 variable (B E : Int) (fl : Int → Int) (body : Fin 3 → Span)
 
 /-- The body and a cell don't share space along one axis. -/
-def Apart (p c : Place) (i : Fin 3) : Prop :=
+def Apart (p : Place) (c : Box) (i : Fin 3) : Prop :=
   InFront B E fl (body i) (p i) (c i) ∨ Behind B E fl (body i) (p i) (c i)
 
 /-- The body is not inside of a block in this cell. -/
-def Outside (p c : Place) : Prop := ∃ i, Apart B E fl body p c i
+def Outside (p : Place) (c : Box) : Prop := ∃ i, Apart B E fl body p c i
 
-def Beside (p c : Place) (axis : Fin 3) : Prop := ∀ i, i ≠ axis → ¬ Apart B E fl body p c i
+def Beside (p : Place) (c : Box) (axis : Fin 3) : Prop := ∀ i, i ≠ axis → ¬ Apart B E fl body p c i
 
 /-- One turn of the loop over the axes. -/
-noncomputable def slide (reach : Place) (cells : List Place) (p : Place) (axis : Fin 3) : Place :=
+noncomputable def slide (reach : Place) (cells : List Box) (p : Place) (axis : Fin 3) : Place :=
   let blocks := (cells.filter fun c => decide (Beside B E fl body p c axis)).map (· axis)
   fun i => if i = axis then fl (p i + allowed B E fl (body i) (p i) (reach i) blocks) else p i
 
-noncomputable def sweep (reach : Place) (cells : List Place) (p : Place) : Place :=
+noncomputable def sweep (reach : Place) (cells : List Box) (p : Place) : Place :=
   [(0 : Fin 3), 2, 1].foldl (slide B E fl body reach cells) p
 end
 
 /-- What the checks at the start of the sweep give, and `within_world` for the way. -/
 structure Ready (B E W U S : Int) (fl : Int → Int) (isFloat : Int → Prop) (body : Fin 3 → Span) (reach : Place)
-    (cells : List Place) (start : Place) : Prop where
+    (cells : List Box) (start : Place) : Prop where
   room : 0 ≤ S ∧ U + 5 * S + 4 * E ≤ W
   sizes : ∀ i, (-S ≤ (body i).low ∧ (body i).low ≤ S) ∧ (-S ≤ (body i).high ∧ (body i).high ≤ S)
   way : ∀ i, isFloat (reach i) ∧ -S ≤ reach i ∧ reach i ≤ S
   begin' : ∀ i, isFloat (start i) ∧ -U ≤ start i ∧ start i ≤ U
   /-- `a_way_ends_inside_the_world` in Kani. -/
   arrive : ∀ i, -U ≤ fl (start i + reach i) ∧ fl (start i + reach i) ≤ U
-  near : ∀ c ∈ cells, ∀ i, -(U + 3 * S) ≤ c i * B ∧ (c i + 1) * B ≤ U + 3 * S
+  near : ∀ c ∈ cells, ∀ i, -(U + 3 * S) ≤ (c i).first * B ∧ ((c i).last + 1) * B ≤ U + 3 * S
 
-variable {U S : Int} {body : Fin 3 → Span} {reach start : Place} {cells : List Place}
+variable {U S : Int} {body : Fin 3 → Span} {reach start : Place} {cells : List Box}
 
 /-- On the axis it moves along, a body that starts beside a block stays on the same side of it. -/
 theorem neverPasses (r : Rounding B E D W fl isFloat)
     (g : Ready B E W U S fl isFloat body reach cells start) {p : Place} {axis : Fin 3}
     (hp : isFloat (p axis) ∧ -U ≤ p axis ∧ p axis ≤ U)
-    {c : Place} (hc : c ∈ cells) (hb : Beside B E fl body p c axis) :
+    {c : Box} (hc : c ∈ cells) (hb : Beside B E fl body p c axis) :
     let next := slide B E fl body reach cells p axis
     (InFront B E fl (body axis) (p axis) (c axis) →
       InFront B E fl (body axis) (next axis) (c axis)) ∧
@@ -412,7 +446,7 @@ theorem numbersFit :
     let B : Int := 2 ^ 82
     let E : Int := 4835703278458517
     let D : Int := 2 ^ 48
-    (0 < B ∧ 0 ≤ D ∧ 6 * D ≤ E) ∧ 0 ≤ 8 * B ∧ 1000000 * B + 5 * (8 * B) + 4 * E ≤ 2 ^ 20 * B := by
+    (0 < B ∧ B = 16 * (2 ^ 78) ∧ 0 ≤ D ∧ 6 * D ≤ E) ∧ 0 ≤ 8 * B ∧ 1000000 * B + 5 * (8 * B) + 4 * E ≤ 2 ^ 20 * B := by
   decide
 
 /-- The assumptions about rounding contradict nothing. -/

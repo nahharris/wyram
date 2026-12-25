@@ -187,6 +187,24 @@ theorem firstBlock (solid : Cell → Bool) :
     l.Right solid 0 (l.walk solid (3 * l.room + 1) (fun _ => 0) 0) :=
   l.walkIsRight solid _ _ 0 (fun i => ⟨Int.le_refl _, l.start i⟩) l.length (fun _ => Nat.zero_le _) (by omega)
 
+/-- In `ray_with`, mark a partial cell solid precisely when clipping the line to its
+box succeeds. Reporting the later box contact instead of the cell crossing cannot skip
+the interior of another solid cell. As in `firstBlock`, exact grazes are excluded. -/
+theorem firstBox (solid : Cell → Bool) {c : Cell} {entered contact : Int}
+    (found : l.walk solid (3 * l.room + 1) (fun _ => 0) 0 = .hit c entered)
+    (within : l.In c contact) :
+    ∀ d t, d ≠ c → l.Through d t → 0 ≤ t → solid d → contact ≤ t := by
+  have right := firstBlock l solid
+  rw [found] at right
+  obtain ⟨_, start, _, earliest⟩ := right
+  intro d t other through nonneg block
+  have before := earliest d t through nonneg block
+  rcases Int.le_total contact t with done | later
+  · exact done
+  · have middle : l.In c t := fun i =>
+      ⟨Int.le_trans (start i).1 before, Int.le_trans later (within i).2⟩
+    exact absurd (l.oneCell middle through).symm other
+
 /-- A line that leaves its first cell in the middle and ends in the second one. The block there is
 found, so the theorem is about something. -/
 def example' : Line where

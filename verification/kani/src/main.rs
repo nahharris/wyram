@@ -2,6 +2,7 @@
 //! Proofs that see the core from outside, and those about the client. What each harness
 //! promises stands in the coverage table of the verify-wyram skill.
 mod client;
+mod connecting;
 mod immersion;
 mod sweep;
 

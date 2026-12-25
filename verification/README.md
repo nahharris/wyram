@@ -241,6 +241,46 @@ and one fact about `EPSILON` that Kani checks everywhere. Split a harness by
 cases before you shorten its ranges. A harness that ends for lack of time or
 memory has proved nothing.
 
+#### Connecting blocks
+
+[The shape checks](kani/src/connecting.rs) choose any width from 1 to 7,
+all six answers independently and any sixteenth cube. The two cuts per
+axis form 27 pieces with constant membership within each piece. The neighbor
+check classifies coordinates independently of the lookup order. It uses
+one arbitrary matching handle and any six optional handles. Missing data
+must prevent a result. The shape is recomputed on each immutable snapshot.
+
+[Sweep](lean/Sweep.lean) uses inclusive runs of grid slots. A whole cell
+is one block slot or sixteen sixteenth slots. A connecting box takes a
+subinterval per axis. The model follows the candidate search in `sweep_by`
+and the x, z, y fold in `move_body`. `containingCell` links overlap with an
+inset interval to the enclosing whole cell that the search must visit.
+[The span checks](kani/src/sweep.rs) keep the original integer path and
+also exercise the actual floating-point operations on every pair of
+sixteenth edges in a block, with positions in the outer half of the world.
+The epsilon comparison covers every position through 2^20 on both grids.
+The [packed tests](../native/crates/wyram_core/src/collision_tests.rs)
+exercise the loop at all six faces for every width and mask.
+
+[The ray checks](kani/box_ray.rs) ask whether any time in [0, 1] belongs
+to all three slabs. A moving axis includes entry and excludes exit. On
+a parallel axis the lower coordinate belongs to the box, the upper one to
+the next interval, as in the grid walk. Crossing a corner at one instant
+without entering is a miss for a partial box. The whole-cell walk may
+visit a grazed cell when two crossings tie. [Ray](lean/Ray.lean) keeps
+that distinction. Given a contact in the cell, reporting it after the
+cell crossing skips no earlier interior of another qualifying cell.
+
+Kani checks the first face and time for any non-NaN crossing times,
+including infinities. The full division and position calculation is checked
+for unit axial steps of either sign from sixteenth starts between -1 and 2
+around a centered core. Arbitrary division and rounding of grazing lines
+remain outside that proof. Regression tests include a nonzero crossing
+rounded to zero. [Anchor](lean/Anchor.lean) checks the translated hook
+decision when the cell stays but an arm retracts.
+
+#### Coverage and scheduling
+
 What Kani can't hold, such as the queue of outgoing packets, has a test that
 runs every case up to a stated size. The coverage table calls it a test.
 
