@@ -160,8 +160,11 @@ mod tests {
                 running,
                 jump: false,
                 jump_request: 0,
+                roll_request: 0,
                 flight_request: 0,
                 hook_request: 0,
+                hook_yaw: 0.0,
+                hook_pitch: 0.0,
                 hook: false,
                 reeling: false,
                 sneaking: false,
@@ -306,6 +309,7 @@ mod tests {
         if let ClientPacket::Input { intent, .. } = &mut pressed {
             intent.jump = true;
             intent.jump_request = 1;
+            intent.roll_request = 1;
             intent.flight_request = 1;
             intent.hook_request = 1;
         }
@@ -313,6 +317,7 @@ mod tests {
         let mut released = input(2, false);
         if let ClientPacket::Input { intent, .. } = &mut released {
             intent.jump_request = 1;
+            intent.roll_request = 1;
             intent.flight_request = 1;
             intent.hook_request = 1;
         }
@@ -323,6 +328,7 @@ mod tests {
         assert_eq!(packets.len(), 2);
         assert_eq!(packets[1]["sequence"], 2);
         assert_eq!(packets[1]["jump_request"], 1);
+        assert_eq!(packets[1]["roll_request"], 1);
         assert_eq!(packets[1]["flight_request"], 1);
         assert_eq!(packets[1]["hook_request"], 1);
         assert_eq!(packets[1]["jump"], false);

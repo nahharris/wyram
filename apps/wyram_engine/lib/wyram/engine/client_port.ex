@@ -12,7 +12,6 @@ defmodule Wyram.Engine.ClientPort do
     DistantWire,
     Native,
     Paths,
-    PlayerEdit,
     PluginManager,
     Sky,
     World
@@ -267,7 +266,7 @@ defmodule Wyram.Engine.ClientPort do
 
   defp handle_packet(%{"type" => "edit", "x" => x, "y" => y, "z" => z, "id" => id}, state)
        when is_integer(x) and is_integer(y) and is_integer(z) and is_integer(id) do
-    PlayerEdit.request({x, y, z}, id)
+    Characters.edit({x, y, z}, id)
     state
   end
 

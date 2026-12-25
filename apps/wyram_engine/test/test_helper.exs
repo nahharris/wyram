@@ -38,6 +38,14 @@ defmodule Wyram.TestTerrain do
     &Collision.sweep(chunks, &1, tables)
   end
 
+  # What the native collision answers where no terrain is loaded.
+  def missing(queries), do: {:ok, Enum.map(queries, &nothing/1)}
+
+  defp nothing({:ray, from, _}), do: {from, nil, true}
+
+  defp nothing({from, _, _, _}),
+    do: {from, {false, false, false}, true, {nil, nil, nil}}
+
   # The same for a course of the playground. `name` turns the names of its blocks into those here.
   def course(course, name, options \\ []) do
     %{handles: handles, tables: tables} = registry(Keyword.get(options, :liquids, %{}))

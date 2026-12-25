@@ -21,16 +21,23 @@ defmodule Wyram.Character.Step do
     entries = Enum.map(entries, &inside/1)
 
     with {:ok, wishes} <- update(entries, collision),
-         {:ok, entries} <- postures(wishes, collision),
-         moves = Enum.map(entries, &move/1),
+         {:ok, ready} <- postures(wishes, collision),
+         moves = Enum.map(ready, &move/1),
          {:ok, results} <- collision.(Enum.map(moves, &elem(&1, 3))),
          {:ok, moves} <- arrive(met(moves, results), collision, @corrections) do
-      {:ok,
-       Map.new(moves, fn {id, creature, input, _, contact} ->
-         {id, Runner.settle(creature, input, contact)}
-       end)}
+      {:ok, Map.new(moves, &settle(&1, entries))}
     end
   end
+
+  # Where terrain is missing the step did not happen. Abilities forget what they made of it, so that no
+  # press of a key is lost.
+  defp settle({id, _, input, _, %{unavailable: true} = contact}, entries) do
+    {_, creature, _} = List.keyfind(entries, id, 0)
+    {id, Runner.settle(creature, input, contact)}
+  end
+
+  defp settle({id, creature, input, _, contact}, _entries),
+    do: {id, Runner.settle(creature, input, contact)}
 
   # Brings back a creature that is past the end of the world, where it could never move again.
   defp inside({_, %{position: {x, y, z}}, _} = entry)

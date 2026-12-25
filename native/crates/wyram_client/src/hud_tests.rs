@@ -295,6 +295,7 @@ fn movement_keys_on_the_controls_screen_send_the_named_intent() {
     assert!(press(KeyCode::ShiftLeft, "Left Shift: Sneak").sneaking);
     assert!(press(KeyCode::KeyC, "C: Crawl").crawling);
     assert!(press(KeyCode::KeyQ, "Q: Roll").rolling);
+    assert_eq!(press(KeyCode::KeyQ, "Q: Roll").roll_request, 1);
     assert_eq!(press(KeyCode::KeyV, "V: Toggle flight").flight_request, 1);
     assert_eq!(press(KeyCode::Space, "Space: Jump").jump_request, 1);
     assert!(press(KeyCode::Space, "Space in swing: Kick off").jump);

@@ -163,7 +163,7 @@ defmodule Wyram.Ability.Hook do
 
   # What the look meets within the range. One question goes only so far, so these go on from each other.
   defp aim(%{settings: %{range: range}} = turn) do
-    way = look(turn.input)
+    way = aimed(turn.input)
     pieces = ceil(range / @piece)
     by = scale(way, range / pieces)
 
@@ -288,8 +288,8 @@ defmodule Wyram.Ability.Hook do
 
   defp reels?(input), do: input.reeling and not input.sneaking and not input.cancel_actions
 
-  # A hook that leaves the eyes along the look, or toward a place.
-  defp shot(turn), do: %{state: :flying, hook: eyes(turn), way: look(turn.input)}
+  # A hook that leaves the eyes along the look of the press, or toward a place.
+  defp shot(turn), do: %{state: :flying, hook: eyes(turn), way: aimed(turn.input)}
   defp shot(_turn, nil), do: nil
 
   defp shot(turn, place) do
@@ -610,6 +610,10 @@ defmodule Wyram.Ability.Hook do
   end
 
   defp eyes(%{creature: %{position: {x, y, z}, eye_height: eyes}}), do: {x, y + eyes, z}
+
+  # The look can go on between the press and the step.
+  defp aimed(%{hook_yaw: yaw, hook_pitch: pitch} = input),
+    do: look(%{yaw: yaw || input.yaw, pitch: pitch || input.pitch})
 
   defp look(%{yaw: yaw, pitch: pitch}) do
     level = :math.cos(pitch)

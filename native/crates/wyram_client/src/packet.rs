@@ -6,8 +6,11 @@ use serde::Serialize;
 #[derive(Default)]
 pub struct Presses {
     pub jump: u64,
+    pub roll: u64,
     pub flight: u64,
     pub hook: u64,
+    /// Where the player looked at the last press of the hook, as yaw and pitch.
+    pub hook_look: [f32; 2],
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize)]
@@ -19,8 +22,11 @@ pub struct Intent {
     pub running: bool,
     pub jump: bool,
     pub jump_request: u64,
+    pub roll_request: u64,
     pub flight_request: u64,
     pub hook_request: u64,
+    pub hook_yaw: f32,
+    pub hook_pitch: f32,
     /// Whether the key of the hook is still held.
     pub hook: bool,
     /// Pulls the player to the hook for as long as it is held.

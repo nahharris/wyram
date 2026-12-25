@@ -120,6 +120,7 @@ defmodule Wyram.Character.State do
       | position: position,
         velocity: {0.0, 0.0, 0.0},
         grounded: false,
+        unavailable: false,
         contact: nil,
         abilities: state.abilities |> Enum.map(& &1.settings) |> Runner.entries(),
         mode: :walk,

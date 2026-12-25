@@ -2,7 +2,7 @@ defmodule Wyram.Engine.CharactersTest do
   use ExUnit.Case, async: true
   alias Wyram.Ability.{Fly, Jump, Walk}
   alias Wyram.Character.{Body, Definition}
-  alias Wyram.Engine.Characters
+  alias Wyram.Engine.{Characters, PlayerEdit}
 
   defp intent(sequence, epoch) do
     %{
@@ -325,7 +325,288 @@ defmodule Wyram.Engine.CharactersTest do
       for bad <- [-1, 1.5, "1"], do: send.(4, false, bad)
       assert step.().input_sequence == 3
     end
+
+    test "held over a landing, then pressed again by a new client before the next step, jumps", %{
+      pid: pid,
+      send: send,
+      step: step
+    } do
+      send.(2, true, 1)
+      assert Enum.max(for _ <- 1..60, do: Enum.at(step.().feet, 1)) > 1.5
+      Characters.connect(pid)
+      Characters.input(Map.put(intent(1, 0), "cancel_actions", true), pid)
+      send.(2, true, 1)
+      assert Enum.any?(1..2, fn _ -> not step.().grounded end)
+      landed = for _ <- 1..60, do: step.()
+      assert List.last(landed).grounded
+      assert List.last(landed).shown == [%{kind: :presses, data: %{count: 2}}]
+    end
   end
+
+  # What a creature saw of the keys that count, one line per ability that has a say.
+  defmodule CountPresses do
+    use Wyram.Ability, state: %{jump: false, roll: false, jumps: 0, rolls: 0}
+
+    @impl true
+    def update(%{input: input, state: state} = turn) do
+      state = %{
+        jump: input.jump,
+        roll: input.rolling,
+        jumps: state.jumps + if(input.jump and not state.jump, do: 1, else: 0),
+        rolls: state.rolls + if(input.rolling and not state.roll, do: 1, else: 0)
+      }
+
+      shown = [jumps: state.jumps, rolls: state.rolls, flights: input.flight_request]
+      Turn.show(%{turn | state: state}, :presses, [{:hooks, input.hook_request} | shown])
+    end
+  end
+
+  describe "presses while terrain is missing" do
+    setup do
+      floor = Wyram.TestTerrain.build(fn {_, y, _} -> if y < 0, do: :stone end)
+      missing = :atomics.new(1, [])
+
+      # Terrain can be missing as a whole, or only around the creature.
+      collision = fn queries ->
+        case :atomics.get(missing, 1) do
+          0 -> floor.(queries)
+          1 -> {:error, :terrain_unavailable}
+          2 -> Wyram.TestTerrain.missing(queries)
+        end
+      end
+
+      %{collision: collision, missing: missing}
+    end
+
+    for {how, code} <- [everywhere: 1, around_the_creature: 2] do
+      test "#{how} wait for it and then count once", %{collision: collision, missing: missing} do
+        abilities = [%Wyram.Ability.Hook{}, %CountPresses{}]
+        pid = owner(abilities, collision)
+        presses = Map.new(~w(jump roll flight hook), &{"#{&1}_request", 1})
+        step(pid)
+        :atomics.put(missing, 1, unquote(code))
+
+        packet = Map.merge(presses, %{"jump" => true, "rolling" => true, "pitch" => -1.0})
+        Characters.input(Map.merge(intent(1, 0), packet), pid)
+        assert %{unavailable: true} = step(pid)
+        assert %{unavailable: true} = step(pid)
+        :atomics.put(missing, 1, 0)
+
+        for _ <- 1..5, do: step(pid)
+        assert %{jumps: 1, rolls: 1, flights: 1, hooks: 1} = shown(pid, :presses)
+        assert %{state: :attached} = shown(pid, :rope)
+      end
+
+      test "#{how} still make the creature jump, fly and roll", context do
+        %{collision: collision, missing: missing} = context
+
+        for {ability, name, moves?} <- [
+              {%Jump{}, "jump", &(not &1.grounded)},
+              {%Fly{}, "flight", &(&1.mode == :fly)},
+              {%Wyram.Ability.Roll{}, "roll", &(&1.mode == :roll)}
+            ] do
+          :atomics.put(missing, 1, 0)
+          pid = owner([ability, %Walk{}], collision)
+          step(pid)
+          :atomics.put(missing, 1, unquote(code))
+          packet = %{"#{name}_request" => 1}
+          Characters.input(Map.merge(intent(1, 0), packet), pid)
+          step(pid)
+          :atomics.put(missing, 1, 0)
+          steps = for _ <- 1..60, do: step(pid)
+          assert steps |> Enum.take(3) |> Enum.any?(moves?), name
+
+          # Once: what goes on by itself later is no second press.
+          if name != "flight", do: refute(steps |> Enum.drop(40) |> Enum.any?(moves?), name)
+        end
+      end
+    end
+
+    test "are not kept from a creature that was teleported out of it", context do
+      %{collision: collision, missing: missing} = context
+      pid = owner([%Fly{}, %Walk{}], collision)
+      :atomics.put(missing, 1, 1)
+      assert step(pid).unavailable
+      :atomics.put(missing, 1, 0)
+      assert :ok = Characters.teleport(0.5, 5.0, 0.5, 0.0, 0.0, pid)
+      refute Characters.snapshot(pid).unavailable
+      Characters.input(Map.put(intent(1, 1), "flight_request", 1), pid)
+      assert step(pid).mode == :fly
+    end
+  end
+
+  test "a tap on the key of a roll between two steps rolls once" do
+    floor = Wyram.TestTerrain.build(fn {_, y, _} -> if y < 0, do: :stone end)
+    pid = owner([%Wyram.Ability.Roll{}, %Walk{}], floor)
+    step(pid)
+    Characters.input(Map.merge(intent(1, 0), %{"rolling" => true, "roll_request" => 1}), pid)
+    Characters.input(Map.merge(intent(2, 0), %{"rolling" => false, "roll_request" => 1}), pid)
+    modes = for _ <- 1..80, do: step(pid).mode
+    assert hd(modes) == :roll
+    assert modes |> Enum.dedup() |> Enum.count(&(&1 == :roll)) == 1
+
+    # Held through a menu it is still the same press.
+    Characters.input(Map.merge(intent(3, 0), %{"rolling" => true, "roll_request" => 2}), pid)
+    assert step(pid).mode == :roll
+
+    Characters.input(
+      Map.merge(intent(4, 0), %{"cancel_actions" => true, "roll_request" => 2}),
+      pid
+    )
+
+    for _ <- 1..60, do: step(pid)
+    Characters.input(Map.merge(intent(5, 0), %{"rolling" => true, "roll_request" => 2}), pid)
+    refute Enum.any?(1..5, fn _ -> step(pid).mode == :roll end)
+  end
+
+  test "the next hook flies where the player looked at the press, not at the step" do
+    # A floor to hook, and a ceiling that a hook would meet along the later look.
+    room = Wyram.TestTerrain.build(fn {_, y, _} -> if y < 0 or y > 12, do: :stone end)
+    pid = owner([%Wyram.Ability.Hook{}, %Walk{}], room)
+    hook = &Map.merge(intent(&1, 0), Map.merge(%{"forward" => 0.0}, &2))
+    Characters.input(hook.(1, %{"pitch" => -1.0, "hook_request" => 1}), pid)
+    for _ <- 1..5, do: step(pid)
+    assert %{state: :attached, hook: [_, y, _]} = shown(pid, :rope)
+    assert_in_delta y, 0.0, 1.0e-6
+
+    press = %{"hook_request" => 2, "hook_yaw" => 1.0, "hook_pitch" => -1.0}
+
+    Characters.input(
+      hook.(2, Map.merge(press, %{"yaw" => 1.0, "pitch" => -1.0, "hook" => true})),
+      pid
+    )
+
+    Characters.input(hook.(3, Map.merge(press, %{"yaw" => 0.0, "pitch" => 1.0})), pid)
+    step(pid)
+    assert %{state: :flying, way: [x, y, _]} = shown(pid, :rope)
+    assert x > 0.4 and y < -0.8
+
+    # The first shot does the same.
+    for _ <- 1..5, do: step(pid)
+    let_go = %{"pitch" => 1.0, "hook_request" => 3, "hook" => true}
+    Characters.input(hook.(4, let_go), pid)
+    for _ <- 1..20, do: step(pid)
+    Characters.input(hook.(5, %{"hook_request" => 3}), pid)
+    step(pid)
+    assert %{state: :ready} = shown(pid, :rope)
+    later = %{"pitch" => 1.0, "hook_request" => 4, "hook_yaw" => 0.0, "hook_pitch" => -1.0}
+    Characters.input(hook.(6, later), pid)
+    step(pid)
+    assert %{state: :flying, way: [_, y, _]} = shown(pid, :rope)
+    assert y < -0.8
+  end
+
+  # Edits come at any time, also while a step has looked at the terrain and not moved the body yet.
+  test "a block that the player places never ends up in a body, whatever that does" do
+    {:ok, blocks} = Agent.start_link(fn -> MapSet.new() end)
+    {:ok, plan} = Agent.start_link(fn -> {0, nil} end)
+
+    edit = fn at, id, characters ->
+      current = if Agent.get(blocks, &(at in &1)), do: 1, else: 0
+
+      with :ok <- PlayerEdit.check(at, id, current, characters, []) do
+        change = if id == 0, do: &MapSet.delete/2, else: &MapSet.put/2
+        Agent.update(blocks, &change.(&1, at))
+      end
+    end
+
+    # After so many looks at the terrain the edit is asked for, in the middle of the step.
+    collision = fn queries ->
+      placed = Agent.get(blocks, & &1)
+      solid = fn {_, y, _} = at -> if y < 0 or at in placed, do: :stone end
+      terrain = Process.get(placed) || Wyram.TestTerrain.build(solid)
+      Process.put(placed, terrain)
+      answers = terrain.(queries)
+
+      case Agent.get_and_update(plan, fn {looks, ask} -> {{looks, ask}, {looks - 1, ask}} end) do
+        {1, ask} -> ask.()
+        _ -> :ok
+      end
+
+      answers
+    end
+
+    dwarf = %{Definition.player() | position: {0.5, 0.0, 0.5}, pitch: 0.0}
+
+    pid =
+      start_supervised!(
+        {Characters,
+         name: nil,
+         tick: false,
+         definitions: [dwarf],
+         collision: collision,
+         edit: edit,
+         publish: fn _ -> :ok end}
+      )
+
+    Characters.connect(pid)
+    crawl = %{"forward" => 0.0, "crawling" => true}
+
+    placed =
+      for {keys, at} <- [
+            {%{}, {0, 1, 0}},
+            {%{"jump" => true}, {0, 2, 0}},
+            {%{"forward" => 1.0}, {0, 0, -1}},
+            {%{"rolling" => true}, {0, 0, -1}}
+          ],
+          prone <- [true, false],
+          looks <- 1..4 do
+        Agent.update(blocks, fn _ -> MapSet.new() end)
+        assert :ok = Characters.teleport(0.5, 1.62, 0.5, 0.0, 0.0, pid)
+        epoch = Characters.snapshot(pid).epoch
+        Characters.input(Map.merge(intent(1, epoch), %{crawl | "crawling" => prone}), pid)
+        for _ <- 1..3, do: step(pid)
+
+        counts = %{"jump_request" => 1, "roll_request" => 1, "forward" => 0.0}
+        Characters.input(intent(2, epoch) |> Map.merge(counts) |> Map.merge(keys), pid)
+        Agent.update(plan, fn _ -> {looks, fn -> Characters.edit(at, 1, pid) end} end)
+
+        for _ <- 1..4 do
+          body = step(pid)
+          for cell <- Agent.get(blocks, &MapSet.to_list/1), do: refute(inside?(body, cell))
+        end
+
+        # It is not stuck either.
+        before = Characters.snapshot(pid).feet
+        Characters.input(Map.merge(intent(3, epoch), %{"right" => 1.0, "forward" => 0.0}), pid)
+        for _ <- 1..10, do: step(pid)
+        assert Characters.snapshot(pid).feet != before
+        Agent.get(blocks, &(at in &1))
+      end
+
+    # Edits that hit nobody go through, so refusing all of them is no way out.
+    assert Enum.count(placed, & &1) > 5
+  end
+
+  defp inside?(%{feet: feet, radius: radius, height: height}, cell) do
+    low = Enum.zip_with(feet, [-radius, 0.0, -radius], &+/2)
+    high = Enum.zip_with(feet, [radius, height, radius], &+/2)
+
+    [low, high, Tuple.to_list(cell)]
+    |> Enum.zip_with(fn [a, b, c] -> a < c + 1 - 1.0e-6 and b > c + 1.0e-6 end)
+    |> Enum.all?()
+  end
+
+  defp owner(abilities, collision) do
+    definition = %Definition{position: {0.5, 0.0, 0.5}, body: %Body{}, abilities: abilities}
+
+    pid =
+      start_supervised!(
+        {Characters,
+         name: nil,
+         tick: false,
+         definitions: [definition],
+         collision: collision,
+         publish: fn _ -> :ok end},
+        id: make_ref()
+      )
+
+    Characters.connect(pid)
+    pid
+  end
+
+  defp shown(pid, kind),
+    do: Enum.find_value(Characters.snapshot(pid).shown, &if(&1.kind == kind, do: &1.data))
 
   # The process that owns the client can crash. A new one starts a new client, which counts its
   # packets and presses from zero again. The character flies on in the meantime.
@@ -382,11 +663,11 @@ defmodule Wyram.Engine.CharactersTest do
 
     defp press(sequence, flights, pid),
       do: Characters.input(Map.put(intent(sequence, 0), "flight_request", flights), pid)
+  end
 
-    defp step(pid) do
-      send(pid, :tick)
-      Characters.snapshot(pid)
-    end
+  defp step(pid) do
+    send(pid, :tick)
+    Characters.snapshot(pid)
   end
 
   test "a creature made of abilities is owned, teleported and frozen like any other" do

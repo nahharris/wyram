@@ -1146,7 +1146,11 @@ impl Game {
             match code {
                 KeyCode::Space => self.presses.jump += 1,
                 KeyCode::KeyV => self.presses.flight += 1,
-                KeyCode::KeyF => self.presses.hook += 1,
+                KeyCode::KeyQ => self.presses.roll += 1,
+                KeyCode::KeyF => {
+                    self.presses.hook += 1;
+                    self.presses.hook_look = [self.yaw, self.pitch];
+                }
                 KeyCode::KeyW => {
                     let sneaking = self.pressed.contains(&KeyCode::ShiftLeft);
                     self.forward.press(Instant::now(), sneaking);
@@ -1176,8 +1180,11 @@ impl Game {
             running: self.pressed.contains(&KeyCode::ControlLeft) || self.forward.held(),
             jump: self.pressed.contains(&KeyCode::Space),
             jump_request: self.presses.jump,
+            roll_request: self.presses.roll,
             flight_request: self.presses.flight,
             hook_request: self.presses.hook,
+            hook_yaw: self.presses.hook_look[0],
+            hook_pitch: self.presses.hook_look[1],
             hook: self.pressed.contains(&KeyCode::KeyF),
             reeling: self.pressed.contains(&KeyCode::KeyR),
             sneaking: self.pressed.contains(&KeyCode::ShiftLeft),
@@ -1915,6 +1922,7 @@ mod tests {
         game.press_key(KeyCode::Space, false);
         game.press_key(KeyCode::KeyV, false);
         game.press_key(KeyCode::KeyF, false);
+        game.press_key(KeyCode::KeyQ, false);
         game.accept_characters(vec![snapshot(1, 0)]);
         let feet = game.replica.standing_in(game.position);
         assert_eq!(feet, Some([0, 0, 0]));
@@ -1922,21 +1930,26 @@ mod tests {
         assert_eq!(game.replica.standing_in(below), Some([-1, -1, 0]));
         let counted = |game: &mut Game| {
             let intent = game.sent();
-            ["jump_request", "flight_request", "hook_request"]
-                .map(|name| intent[name].as_u64().unwrap())
+            [
+                "jump_request",
+                "roll_request",
+                "flight_request",
+                "hook_request",
+            ]
+            .map(|name| intent[name].as_u64().unwrap())
         };
-        assert_eq!(counted(&mut game), [1, 1, 1]);
+        assert_eq!(counted(&mut game), [1, 1, 1, 1]);
         game.accept_characters(vec![snapshot(2, 0)]);
-        assert_eq!(counted(&mut game), [1, 1, 1]);
+        assert_eq!(counted(&mut game), [1, 1, 1, 1]);
         game.accept_characters(vec![snapshot(1, 1)]);
-        assert_eq!(counted(&mut game), [0, 0, 0]);
+        assert_eq!(counted(&mut game), [0, 0, 0, 0]);
         // Key repeat restores the hold, even though this epoch has seen no press.
         game.press_key(KeyCode::Space, true);
         assert_eq!(game.sent()["jump"], true);
-        assert_eq!(counted(&mut game), [0, 0, 0]);
+        assert_eq!(counted(&mut game), [0, 0, 0, 0]);
         game.release_key(KeyCode::Space);
         game.press_key(KeyCode::Space, false);
-        assert_eq!(counted(&mut game), [1, 0, 0]);
+        assert_eq!(counted(&mut game), [1, 0, 0, 0]);
     }
     #[test]
     fn a_hint_shows_where_a_hook_would_hold() {
@@ -2018,6 +2031,7 @@ mod tests {
     fn a_tap_between_two_packets_still_arrives() {
         for (code, name) in [
             (KeyCode::Space, "jump_request"),
+            (KeyCode::KeyQ, "roll_request"),
             (KeyCode::KeyV, "flight_request"),
             (KeyCode::KeyF, "hook_request"),
         ] {
@@ -2030,6 +2044,7 @@ mod tests {
                 assert_eq!(intent[name], taps);
                 assert_eq!(intent["hook"], false);
                 assert_eq!(intent["jump"], false);
+                assert_eq!(intent["rolling"], false);
                 assert_eq!(intent["cancel_actions"], false);
             }
             // Losing the focus keeps the count, or the next press would look like an old one.
@@ -2038,12 +2053,30 @@ mod tests {
         }
     }
     #[test]
+    fn a_hook_remembers_where_the_player_looked_at_the_press() {
+        let mut game = Game::new();
+        (game.yaw, game.pitch) = (0.5, -1.0);
+        game.press_key(KeyCode::KeyF, false);
+        game.release_key(KeyCode::KeyF);
+        (game.yaw, game.pitch) = (0.25, 1.0);
+        // Other keys and a held one change nothing about it.
+        game.press_key(KeyCode::KeyV, false);
+        for _ in 0..2 {
+            let intent = game.sent();
+            assert_eq!([&intent["hook_yaw"], &intent["hook_pitch"]], [0.5, -1.0]);
+            assert_eq!([&intent["yaw"], &intent["pitch"]], [0.25, 1.0]);
+        }
+        game.press_key(KeyCode::KeyF, false);
+        assert_eq!(game.sent()["hook_pitch"], 1.0);
+    }
+    #[test]
     fn a_held_key_counts_once_and_only_for_itself() {
         let mut game = Game::new();
         for repeated in [false, true, true] {
             game.press_key(KeyCode::Space, repeated);
             game.press_key(KeyCode::KeyV, repeated);
             game.press_key(KeyCode::KeyF, repeated);
+            game.press_key(KeyCode::KeyQ, repeated);
         }
         // Some systems repeat a key without saying so.
         game.press_key(KeyCode::Space, false);
@@ -2051,6 +2084,7 @@ mod tests {
         assert_eq!(intent["jump"], true);
         assert_eq!(intent["jump_request"], 1);
         assert_eq!(intent["flight_request"], 1);
+        assert_eq!(intent["roll_request"], 1);
         assert_eq!(intent["hook_request"], 1);
         assert_eq!(intent["hook"], true);
         for _ in 0..3 {
@@ -2069,7 +2103,9 @@ mod tests {
         game.press_key(KeyCode::KeyV, false);
         game.press_key(KeyCode::KeyF, false);
         game.press_key(KeyCode::Space, false);
+        game.press_key(KeyCode::KeyQ, false);
         let intent = game.sent();
+        assert_eq!(intent["roll_request"], 0);
         assert_eq!(intent["jump_request"], 0);
         assert_eq!(intent["flight_request"], 0);
         assert_eq!(intent["hook_request"], 0);
