@@ -158,6 +158,39 @@ fn remains_share_a_distance_across_biomes_and_prefer_their_home() {
 }
 
 #[test]
+fn tripling_the_choices_keeps_each_site_and_the_form_within_each_third() {
+    // A small ball with a distinct block per slot makes the selected
+    // alternative observable through the real instance and voxel readers.
+    for (salt, width) in [(500, 4), (501, 3), (502, 4)] {
+        let at = [0.0, 0.5, 0.0];
+        let marker = |slot: u16| vec![part(at, at, [1.0; 2], 100 + slot)];
+        let world = |count| {
+            let s = Structure {
+                salt,
+                search: true,
+                scale: [1.0; 2],
+                parts: marker(0),
+                alternatives: (1..count).map(marker).collect(),
+                ..skeleton()
+            };
+            Generator::new(2026, settings(s)).unwrap()
+        };
+
+        let before = world(width);
+        let after = world(3 * width);
+        let sites = before.structure_anchors([-4096; 2], [4096; 2]);
+        assert_eq!(sites, after.structure_anchors([-4096; 2], [4096; 2]));
+        let mut seen = vec![false; usize::from(3 * width)];
+        for site in sites {
+            let slot = after.voxel(site) - 100;
+            seen[usize::from(slot)] = true;
+            assert_eq!(before.voxel(site), 100 + slot % width);
+        }
+        assert!(seen.iter().all(|&present| present));
+    }
+}
+
+#[test]
 fn querying_regions_separately_never_places_a_second_skeleton_in_the_same_cell() {
     let mut remains = skeleton();
     remains.search = true;
