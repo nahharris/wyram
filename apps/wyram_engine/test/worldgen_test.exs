@@ -256,6 +256,10 @@ defmodule Wyram.Engine.WorldGenTest do
     {:ok, context} = WorldGenerator.open(described, 5)
     assert context.weather == [%{clouds: 0.1, rain: 0.0, storms: 1.0, fog: 0.5}]
 
+    # A world that was saved before its clouds had heights opens with the usual ones.
+    older = %{described | settings: Map.delete(described.settings, :clouds)}
+    assert {:ok, %{clouds: [600, 750, 950]}} = WorldGenerator.open(older, 5)
+
     usual = Map.from_struct(%Weather{})
     layers = WorldGenerator.describe(nil, [1, 2, 3], blocks)
     assert {:ok, %{weather: [^usual]}} = WorldGenerator.open(layers, 5)
