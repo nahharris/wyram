@@ -216,7 +216,6 @@ fn the_edge_of_a_wide_rift_is_not_missed() {
 /// Plants of the ocean take the place of its water, also where an island is made of it.
 #[test]
 fn an_island_of_water_below_the_sea_is_not_plain_where_plants_grow() {
-    let islands = Settings::default().islands.unwrap();
     let settings = Settings {
         islands: Some(Islands {
             field: Field::new(512.0, 97),
@@ -224,7 +223,6 @@ fn an_island_of_water_below_the_sea_is_not_plain_where_plants_grow() {
             thickness: 96,
             relief: 0,
             threshold: 0.5,
-            ..islands
         }),
         ..worlds::low()
     };
