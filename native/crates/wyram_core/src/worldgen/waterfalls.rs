@@ -8,6 +8,11 @@ use super::{
     noise,
 };
 
+/// Proofs about the water, see `verification/README.md`.
+#[cfg(kani)]
+#[path = "../../../../../verification/kani/waterfalls.rs"]
+pub(super) mod proofs;
+
 /// The kind of feature that this is.
 pub const KIND: u8 = 5;
 /// Its reach has to hold a pond, and the middle of the coarsest cell that shows the fall.
