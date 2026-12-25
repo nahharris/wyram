@@ -436,7 +436,13 @@ fn a_site_joins_only_cells_of_its_group() {
         kani::any::<bool>().then_some(&z),
     ];
     // Nothing is kept, as `checked_part` has seen it.
-    plan.add(&own, next, kani::any(), |_| false, (&mut vec![], &mut vec![]));
+    plan.add(
+        &own,
+        next,
+        kani::any(),
+        |_| false,
+        (&mut vec![], &mut vec![]),
+    );
     std::mem::forget(g);
 }
 
