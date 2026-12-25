@@ -59,6 +59,11 @@ pub struct Placed {
 impl Placed {
     /// Whether the block is inside the part, drawn at least `thickness` in radius.
     fn reaches(&self, p: [i32; 3], thickness: f64, wear: Wear) -> bool {
+        self.reaches_inside(p, thickness, 0.0, wear)
+    }
+
+    /// The same, `inset` further in from the outline.
+    fn reaches_inside(&self, p: [i32; 3], thickness: f64, inset: f64, wear: Wear) -> bool {
         let offset: [f64; 3] = std::array::from_fn(|i| f64::from(p[i]) + 0.5 - self.from[i]);
         let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
         let t = if self.length_squared > 0.0 {
@@ -70,8 +75,8 @@ impl Placed {
         let radius = self.radius[0] + (self.radius[1] - self.radius[0]) * t;
         let distance_squared = dot(apart, apart);
         // Use one rounded multiplication for each squared boundary.
-        let drawn = radius.max(thickness);
-        if distance_squared > drawn * drawn {
+        let drawn = radius.max(thickness) - inset;
+        if drawn < 0.0 || distance_squared > drawn * drawn {
             return false;
         }
         // Shrinking a cut would put material back into an opening.
@@ -82,7 +87,7 @@ impl Placed {
         // would fill deep pits back in on distant tiles.
         let loss = wear.depth(p, radius);
         let remaining = drawn - loss;
-        radius > loss && distance_squared <= remaining * remaining
+        radius > loss && drawn > loss && distance_squared <= remaining * remaining
     }
 
     /// Candidate heights in a distant column, and the minimum drawing radius.
@@ -258,6 +263,11 @@ impl Instance {
         } else {
             old
         }
+    }
+
+    /// Whether a part inside another shows in a distant cell: only a whole cell deep.
+    fn shows_inside(&self, part: &Placed, p: [i32; 3], grow: f64, cell: i32) -> bool {
+        part.reaches_inside(p, grow, f64::from(cell), self.wear)
     }
 }
 
@@ -493,7 +503,10 @@ fn minimum_radius(cell: i32) -> f64 {
 }
 
 /// Lays the structures over the blocks at `x` and `z`. Parts thinner than a cell are
-/// widened, so they do not break up into separate pieces. `own` is scratch space.
+/// widened, so they do not break up into separate pieces. A part of another block
+/// inside an earlier one shows only a whole cell deep. A neighbour outside the earlier
+/// part is at most a cell away, so the cells at its surface keep its block, however
+/// thin that layer is. `own` is scratch space.
 pub fn add_column(
     instances: &[Instance],
     [x, z]: [i32; 2],
@@ -510,7 +523,13 @@ pub fn add_column(
                 continue;
             };
             own.change(first, last, |y, id| {
-                instance.column_block(part, [x, z], grow, y, id)
+                let new = instance.column_block(part, [x, z], grow, y, id);
+                let layer = id > 0 && new > 0 && new != id;
+                if layer && !instance.shows_inside(part, [x, y, z], grow, cell) {
+                    id
+                } else {
+                    new
+                }
             });
         }
         blocks.cover(own);

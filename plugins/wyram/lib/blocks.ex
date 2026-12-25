@@ -6,6 +6,7 @@ defmodule Wyram.Blocks do
   include Wyram.Blocks.Ground
   include Wyram.Blocks.Desert
   include Wyram.Blocks.Remains
+  include Wyram.Blocks.Petrified
   include Wyram.Blocks.Wooden
   include Wyram.Blocks.Liquids
   include Wyram.Blocks.Skies

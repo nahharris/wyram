@@ -1,10 +1,11 @@
 use wyram_core::{
     read_block,
-    worldgen::{Field, Generator, Settings, Structure, StructurePart},
+    worldgen::{Field, Generator, Settings, Structure, StructurePart, TILE_CELLS, TileColumns},
 };
 
 const BONE: u16 = 9;
 const MARROW: u16 = 10;
+const HEART: u16 = 11;
 
 fn part(from: [f64; 3], to: [f64; 3], radius: [f64; 2], block: u16) -> StructurePart {
     StructurePart {
@@ -450,6 +451,141 @@ fn wear_breaks_thin_ends_without_severing_the_middle_of_a_thick_arch() {
         }
     }
     assert!(broken > 0);
+}
+
+/// A trunk of three layers. Its top is taken off by a cut that tapers to
+/// nothing over a hundredth of a block, which is half a ball with a flat face.
+fn trunk(wear: f64) -> Structure {
+    let layer = |r, block| part([0.0, -12.0, 0.0], [0.0, 60.0, 0.0], [r, r], block);
+    Structure {
+        scale: [1.0; 2],
+        wear,
+        parts: vec![
+            layer(20.0, BONE),
+            layer(17.0, MARROW),
+            layer(5.0, HEART),
+            part([0.0, 60.0, 0.0], [0.0, 59.99, 0.0], [26.0, 0.0], 0),
+        ],
+        ..skeleton()
+    }
+}
+
+#[test]
+fn a_tapered_cut_breaks_a_trunk_off_flat_and_wear_keeps_its_layers_nested() {
+    let g = Generator::new(2026, settings(trunk(0.3))).unwrap();
+    let [ax, ay, az] = g.structure_anchors([-2048; 2], [2048; 2])[0];
+    let layers = [HEART, MARROW, BONE];
+    let (mut counts, mut bare) = ([0; 3], 0);
+    for dx in -24..=24 {
+        for dz in -24..=24 {
+            let (x, z) = (ax + dx, az + dz);
+            let apart = (f64::from(dx).powi(2) + f64::from(dz).powi(2)).sqrt();
+            // Nothing stays above the break, not even the rounded end of the trunk.
+            for y in ay + 60..ay + 104 {
+                assert_eq!(g.voxel([x, y, z]), 0, "above the break at {dx} {dz}");
+            }
+            for y in [ay + 30, ay + 59] {
+                let found = g.voxel([x, y, z]);
+                // Wear moves every layer inward and never past the next one.
+                let inner = [5.0, 17.0, 20.0];
+                match layers.iter().position(|id| *id == found) {
+                    Some(layer) => {
+                        assert!(apart <= inner[layer] + 0.71, "{found} at {dx} {dz}");
+                        counts[layer] += 1;
+                    }
+                    None => assert!(found == 0 || apart > 20.0, "{found} at {dx} {dz}"),
+                }
+                assert!(found != 0 || apart > 16.0, "a hole at {dx} {dz}");
+                assert!(found == HEART || apart > 3.5, "no heart at {dx} {dz}");
+                let open = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+                    .iter()
+                    .any(|[a, b]| g.voxel([x + a, y, z + b]) == 0);
+                bare += usize::from(found == MARROW && open);
+            }
+            // The face of the break is whole: one can walk across it.
+            assert!(apart > 15.0 || g.voxel([x, ay + 59, z]) > 0);
+        }
+    }
+    assert!(counts.iter().all(|count| *count > 50), "{counts:?}");
+    // The bark stays between the wood and the air around the trunk.
+    assert!(bare * 200 < counts[1], "{bare} of {} bare", counts[1]);
+
+    // Chunks agree with single places across the break.
+    let key = [ax, ay + 59, az].map(|v| v.div_euclid(16));
+    let data = g.chunk(key).unwrap();
+    let chunk = wyram_core::ChunkData::parse(&data).unwrap();
+    for i in 0..4096 {
+        let offset = [i % 16, i / 256, i / 16 % 16];
+        let p = std::array::from_fn(|a| key[a] * 16 + offset[a] as i32);
+        assert_eq!(chunk.get(i), g.voxel(p), "{p:?}");
+    }
+
+    // Every ring of distant tiles shows the same break at the same height.
+    for cell in [2, 4, 8, 16] {
+        let [cx, cz] = [ax, az].map(|v| v.div_euclid(cell));
+        let key = [cx, cz].map(|v| v.div_euclid(TILE_CELLS));
+        let tile = TileColumns::decode(&g.distant_tile(cell, key, &[]).unwrap()).unwrap();
+        let runs = tile.column(cx.rem_euclid(TILE_CELLS), cz.rem_euclid(TILE_CELLS));
+        let at = |y| {
+            runs.iter()
+                .find(|(top, _)| y <= *top)
+                .map_or(0, |(_, id)| *id)
+        };
+        let p = |y| [cx * cell + cell / 2, y, cz * cell + cell / 2];
+        for y in ay + 40..ay + 104 {
+            assert_eq!(at(y) > 0, g.voxel(p(y)) > 0, "cell {cell}, {:?}", p(y));
+        }
+        assert!(at(ay + 59) > 0 && at(ay + 60) == 0, "cell {cell}");
+    }
+}
+
+/// The bark is three blocks thick and a distant cell up to sixteen wide. A cell that
+/// samples the wood behind the bark would paint the side of the trunk with wood.
+#[test]
+fn distant_cells_at_the_surface_of_a_layered_trunk_show_its_outer_layer() {
+    let g = Generator::new(2026, settings(trunk(0.0))).unwrap();
+    let [ax, ay, az] = g.structure_anchors([-2048; 2], [2048; 2])[0];
+    for cell in [2, 4, 8, 16] {
+        let mut tiles = std::collections::HashMap::new();
+        let mut at = |cx: i32, cz: i32, y: i32| {
+            let key = [cx, cz].map(|v| v.div_euclid(TILE_CELLS));
+            let tile = tiles.entry(key).or_insert_with(|| {
+                TileColumns::decode(&g.distant_tile(cell, key, &[]).unwrap()).unwrap()
+            });
+            tile.column(cx.rem_euclid(TILE_CELLS), cz.rem_euclid(TILE_CELLS))
+                .iter()
+                .find(|(top, _)| y <= *top)
+                .map_or(0, |(_, id)| *id)
+        };
+        let [mx, mz] = [ax, az].map(|v| v.div_euclid(cell));
+        let reach = 48 / cell;
+        let (mut surface, mut inside) = (0, 0);
+        for cx in mx - reach..=mx + reach {
+            for cz in mz - reach..=mz + reach {
+                for y in [ay + 30, ay + 44, ay + 58] {
+                    let found = at(cx, cz, y);
+                    if ![BONE, MARROW, HEART].contains(&found) {
+                        continue;
+                    }
+                    let open = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+                        .iter()
+                        .any(|[a, b]| at(cx + a, cz + b, y) == 0);
+                    if open {
+                        assert_eq!(found, BONE, "cell {cell} at {cx} {cz} {y}");
+                        surface += 1;
+                    } else {
+                        inside += usize::from(found != BONE);
+                    }
+                }
+            }
+        }
+        assert!(surface >= 12, "cell {cell}: {surface} cells at the surface");
+        // The layers behind still show on the break, until a cell is as wide as they are.
+        assert!(
+            cell > 8 || inside > 0,
+            "cell {cell}: only the outer layer is left"
+        );
+    }
 }
 
 #[test]
