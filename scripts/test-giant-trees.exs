@@ -110,7 +110,7 @@ for {world, {x, y, z}, bark} <- [{old, home, dead}, {young, place, wood}],
   key = {Integer.floor_div(cx, 32), Integer.floor_div(cz, 32)}
 
   {:ok, [{^key, <<_::16, bytes::binary>>}]} =
-    Native.distant_tiles(world.resource, cell, [key], [])
+    Native.distant_tiles(world.resource, cell, [key], [], [])
 
   center = (Integer.mod(cz, 32) + 1) * 34 + Integer.mod(cx, 32) + 1
   runs = column.(column, bytes, center)
