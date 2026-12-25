@@ -56,6 +56,29 @@ completed attempts' archives. Kani times come from its
 per-worker verification output. Use the required results and inventory
 audit to judge correctness.
 
+## Check a partial retry
+
+```sh
+python scripts/ci-report.py --logs cold=51800073479 base=51783622514
+```
+
+[264.1](https://github.com/nahharris/wyram/actions/runs/51800073479/attempts/1)
+and [257.1](https://github.com/nahharris/wyram/actions/runs/51783622514/attempts/1)
+used 154.1 and 144.9 runner-minutes respectively. Each timed 178 Kani
+harnesses. [264.2](https://github.com/nahharris/wyram/actions/runs/51800073479/attempts/2)
+retried Windows alone. Its cost includes any completed `measurement` job.
+The 120.9 minutes of proof work and audit belong to 264.1 alone.
+
+GitHub can copy earlier jobs into a retry with new IDs, attempt numbers
+and creation times. The reporter checks job start and finish times against
+the retry start before counting work, failures or log evidence. It needs
+at least one execution timestamp and the retry start to attribute a job,
+and both job timestamps to measure its cost. Archive logs are matched by
+job name. A retry is partial if a gate or any required job seen in the
+job lists lacks a measured run, even when both gates reran. The latest-only
+`--windows-logs` report reads the initial job list to check for omissions.
+Use the retry's timings and test counts only for jobs that ran again.
+
 ## Read the cache evidence
 
 The action outcome and milliseconds cover the whole action, including
