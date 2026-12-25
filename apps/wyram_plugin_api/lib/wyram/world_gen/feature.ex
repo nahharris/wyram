@@ -65,18 +65,20 @@ defmodule Wyram.WorldGen.Feature do
     Schema.result(
       Schema.complete?(value, __MODULE__) and value.kind in @kinds and
         Schema.place?(value.block) and Schema.place?(value.accent) and valid_placement?(value) and
-        valid_tree?(value) and valid_kelp?(value) and
-        (value.kind != :waterfall or (value.radius >= 8 and value.support_depth == 0))
+        valid_tree?(value) and valid_kind?(value)
     )
   end
 
-  defp valid_kelp?(%{kind: :kelp} = value) do
+  defp valid_kind?(%{kind: :waterfall} = value),
+    do: value.radius >= 8 and value.support_depth == 0
+
+  defp valid_kind?(%{kind: :kelp} = value) do
     value.radius == 1 and value.support_depth == 0 and not value.hangs and
       is_struct(value.block, Wyram.Block.Submerged) and
       is_struct(value.accent, Wyram.Block.Submerged)
   end
 
-  defp valid_kelp?(_), do: true
+  defp valid_kind?(_), do: true
 
   defp valid_tree?(%{root: nil, branch: nil}), do: true
 
