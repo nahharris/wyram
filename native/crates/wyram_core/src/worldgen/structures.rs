@@ -242,6 +242,23 @@ impl Instance {
             .find(|part| part.reaches(p, 0.0, self.wear))
             .map_or(0, |part| part.block)
     }
+
+    // Wear is keyed by the world position, even for chunk-local writes.
+    fn chunk_hit(&self, part: &Placed, origin: [i32; 3], [x, y, z]: [i32; 3]) -> bool {
+        part.reaches(
+            [origin[0] + x, origin[1] + y, origin[2] + z],
+            0.0,
+            self.wear,
+        )
+    }
+
+    fn column_block(&self, part: &Placed, [x, z]: [i32; 2], grow: f64, y: i32, old: u16) -> u16 {
+        if part.reaches([x, y, z], grow, self.wear) {
+            part.block
+        } else {
+            old
+        }
+    }
 }
 
 /// Where a structure stands, and how much the ground rises there along X and Z.
@@ -493,11 +510,7 @@ pub fn add_column(
                 continue;
             };
             own.change(first, last, |y, id| {
-                if part.reaches([x, y, z], grow, instance.wear) {
-                    part.block
-                } else {
-                    id
-                }
+                instance.column_block(part, [x, z], grow, y, id)
             });
         }
         blocks.cover(own);
@@ -520,11 +533,7 @@ pub fn chunk(instances: &[Instance], origin: [i32; 3]) -> Option<Vec<u16>> {
             for y in low[1]..=high[1] {
                 for z in low[2]..=high[2] {
                     for x in low[0]..=high[0] {
-                        if part.reaches(
-                            [origin[0] + x, origin[1] + y, origin[2] + z],
-                            0.0,
-                            instance.wear,
-                        ) {
+                        if instance.chunk_hit(part, origin, [x, y, z]) {
                             own[((y * 16 + z) * 16 + x) as usize] = part.block;
                         }
                     }
