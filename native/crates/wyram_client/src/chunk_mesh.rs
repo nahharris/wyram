@@ -132,7 +132,7 @@ struct Cell {
     lower: f32,
     // A partly visible or partly filled block cannot merge with the one above it.
     tall: bool,
-    // A solid face against a liquid. The light on it has crossed that liquid.
+    // A solid face against a clear liquid. The light on it has crossed that liquid.
     wet: bool,
 }
 
@@ -230,7 +230,7 @@ fn layers<const PARTIAL: bool>(
                     if let Some(lower) = lower {
                         let tall = lower == 0.0 && descriptors.get(id).top() == 1.0;
                         let wet = descriptors.get(id).liquid == 0
-                            && descriptors.get(filling(descriptors, adjacent)).liquid != 0;
+                            && descriptors.is_clear_liquid(filling(descriptors, adjacent));
                         mask[j * CHUNK_SIDE + i] = Cell {
                             id,
                             lower,
@@ -320,6 +320,7 @@ fn connecting(
     };
     // A submerged block looks as it does in air.
     let inside = descriptors.get(id).block;
+    let wet = descriptors.is_clear_liquid(filling(descriptors, id));
     let id = match inside {
         0 => id,
         block => block,
@@ -342,10 +343,10 @@ fn connecting(
             }
         }
         let paint = Paint::block(id, face, descriptors.get(id).opacity < 255);
-        let paint = if inside != 0 {
-            paint.submerged()
-        } else {
-            paint
+        let paint = match (inside != 0, wet) {
+            (true, true) => paint.submerged().wet(),
+            (true, false) => paint.submerged(),
+            _ => paint,
         };
         vertices.extend([0, 1, 2, 0, 2, 3].map(|corner| Vertex {
             position: std::array::from_fn(|i| {

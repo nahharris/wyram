@@ -1007,8 +1007,11 @@ fn a_submerged_block_is_drawn_as_in_air_and_its_liquid_as_if_it_were_alone() {
         let mut submerged = submerged;
         for v in submerged.iter_mut().filter(|v| is_rail(v.paint.id())) {
             let bare = Paint::block(RAIL, v.paint.face(), v.paint.is_clear());
-            if round <= 2 {
-                assert_eq!(v.paint, bare.submerged());
+            // Lava is not clear, so nothing in it counts as wet.
+            match round {
+                0 | 2 => assert_eq!(v.paint, bare.submerged().wet()),
+                1 => assert_eq!(v.paint, bare.submerged()),
+                _ => {}
             }
             v.paint = bare;
         }
@@ -1163,7 +1166,31 @@ fn a_face_against_a_liquid_says_so_and_does_not_join_a_dry_one() {
         seen[0] >= 1 && seen[1] >= 1 && seen[2..] == [4, 4],
         "{seen:?}"
     );
-    // The liquid and what stands in it keep their marks.
+    // The rail stands in the water. The water itself is not in any.
     let others = mesh.iter().filter(|v| v.paint.id() != 1);
-    assert!(others.clone().count() > 0 && others.clone().all(|v| !v.paint.is_wet()));
+    assert!(others.clone().any(|v| v.paint.id() == RAIL));
+    assert!(
+        others
+            .clone()
+            .all(|v| v.paint.is_wet() == (v.paint.id() == RAIL))
+    );
+}
+
+#[test]
+fn nothing_against_a_liquid_that_is_not_clear_counts_as_wet() {
+    let mut world = submerged_world();
+    for key in NEIGHBORS {
+        assert!(world.receive_packed(key, 1, bytes(|_| 0)));
+    }
+    // A stone floor under lava, with a rail in the lava.
+    let data = bytes(|i| match i / (CHUNK_SIDE * CHUNK_SIDE) {
+        0 => 1,
+        1 if i % 7 == 0 => HOT_RAIL,
+        1 => 20,
+        _ => 0,
+    });
+    assert!(world.receive_packed([0; 3], 1, data));
+    let mesh = world.mesh_job([0; 3]).unwrap().build();
+    assert!(mesh.iter().any(|v| v.paint.id() == RAIL));
+    assert!(mesh.iter().all(|v| !v.paint.is_wet()));
 }

@@ -46,7 +46,7 @@ impl Paint {
         Self(self.0 | SUBMERGED)
     }
 
-    /// The face lies against a liquid, so the light on it has crossed that liquid.
+    /// The face lies in a clear liquid or against one, so the light on it has crossed it.
     pub fn wet(self) -> Self {
         Self(self.0 | WET)
     }

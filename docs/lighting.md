@@ -63,7 +63,7 @@ Water takes some colors out of the light that crosses it. Each block of clear li
 
 A [thin block in a liquid](plugins.md#blocks-in-liquids) changes none of this. The liquid is drawn and lit as if it stood there alone. Only the thin part itself stops light, and it can glow in clear liquid.
 
-A place more than 12 blocks below the ground of a lake counts as dry. This keeps caves, and the land under a floating lake, in their natural colors. A rock that hangs in the water looks like the ground of a lake from above, so a face that lies in a liquid never counts as dry. The mesh says which faces do: a face of a solid block against a liquid carries a mark, and so does a thin block in a liquid. The two kinds of faces don't join into one quad. A distant face knows the liquid against it in the same way. Fog seen from inside a liquid is in it too.
+A place more than 12 blocks below the ground of a lake counts as dry. This keeps caves, and the land under a floating lake, in their natural colors. A rock that hangs in the water looks like the ground of a lake from above, so a face that lies in a liquid never counts as dry. The mesh says which faces do: a face of a solid block against a clear liquid carries a mark, and so does a thin block in one. The two kinds of faces don't join into one quad. A distant face knows the liquid against it in the same way. Fog seen from inside a liquid is in it too.
 
 A rock that rises out of the water hides the surface from the map. A face in the water below it takes the surface beside the rock, up to 12 blocks away. Fog takes the surface over the eye.
 
