@@ -338,6 +338,23 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     assert hd(game.characters).abilities == [%Wyram.Ability.Walk{}]
   end
 
+  test "block references in dependency interfaces have a stable order across compilations" do
+    # The game and an add-on build their copies of a dependency in separate VMs.
+    # Field traversal order must not decide the order of a biome's block references.
+    for {surface, ground} <- [{"Moss", "Amber"}, {"Amber", "Moss"}] do
+      artifact =
+        content_source()
+        |> String.replace("defblock Moss,", "defblock Amber\n    defblock Moss,")
+        |> String.replace("surface: Forest.Blocks.Moss", "surface: Forest.Blocks.#{surface}")
+        |> String.replace("soil: Forest.Blocks.Moss", "soil: Forest.Blocks.#{ground}")
+        |> String.replace("rock: Forest.Blocks.Moss", "rock: Forest.Blocks.#{ground}")
+        |> compile_plugin!()
+
+      biome = Enum.find(artifact.catalog.content, &(&1.kind == :biome))
+      assert Enum.map(biome.references, & &1.id) == ["forest:amber", "forest:moss"]
+    end
+  end
+
   test "content references reject missing declarations and wrong reference kinds" do
     for {replacement, expected} <- [
           {"Forest.Models.Missing", :unresolved_content_reference},
@@ -854,6 +871,45 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
              )
 
     assert Enum.any?(diagnostics, &(&1.code == :undeclared_content_dependency))
+  end
+
+  test "a connecting shape accepts tags declared here and on a direct dependency" do
+    base =
+      compile_plugin!(
+        """
+        defmodule Grove do
+          use Wyram.Plugin, tags: ["wood"]
+        end
+        """,
+        app: :grove,
+        entry: Grove
+      )
+
+    source = """
+    defmodule Forest do
+      use Wyram.Plugin, tags: ["twig"]
+      defblock Branch do
+        capability %Wyram.Capability.Tags{names: ["forest:twig", "grove:wood"]}
+        capability %Wyram.Capability.Geometry{shape: %Wyram.Shape.Connecting{holds: ["grove:wood"]}}
+      end
+    end
+    """
+
+    opts = [dependencies: %{"grove" => dependency(base)}]
+    [block] = compile_plugin!(source, opts).catalog.blocks
+    assert block.descriptor.tags == ["forest:twig", "grove:wood"]
+    assert block.descriptor.geometry == %{primitive: :connecting, width: 4, holds: ["grove:wood"]}
+    assert block.descriptor.collision.primitive == :connecting
+
+    for {from, to, reason} <- [
+          {"forest:twig", "forest:wood", "unknown tag forest:wood"},
+          {"holds: [\"grove:wood\"]", "holds: [\"grove:bark\"]", "unknown tag grove:bark"},
+          {"holds:", "width: 8, holds:", "width"},
+          {"holds:", "width: 2.5, holds:", "width"}
+        ] do
+      assert {:error, [error | _]} = compile_plugin(String.replace(source, from, to), opts)
+      assert error.message =~ reason
+    end
   end
 
   defp dependency(artifact),

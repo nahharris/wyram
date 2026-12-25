@@ -243,6 +243,7 @@ defmodule Wyram.PluginContractsTest do
 
   test "field ownership rejects collisions and extension providers use the same contract" do
     assert Provider.builtins() == [
+             Wyram.Plugin.Providers.Tags,
              Wyram.Plugin.Providers.Geometry,
              Wyram.Plugin.Providers.Collision,
              Wyram.Plugin.Providers.Material,

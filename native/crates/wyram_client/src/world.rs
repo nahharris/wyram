@@ -10,6 +10,10 @@ use wyram_core::BYTE_COUNT;
 use wyram_core::{BLOCK_COUNT, CHUNK_SIDE, ChunkData, ChunkError};
 
 use crate::paint::Paint;
+#[cfg(test)]
+use wyram_core::shape::NEIGHBORS;
+use wyram_core::shape::{Shapes, neighbors};
+use wyram_core::span::Span;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
@@ -94,7 +98,10 @@ impl RenderDescriptor {
 
 /// Descriptors by block ID. Meshing reads one for almost every visible block.
 #[derive(Default)]
-pub struct Descriptors(Vec<RenderDescriptor>);
+pub struct Descriptors {
+    blocks: Vec<RenderDescriptor>,
+    pub shapes: Shapes,
+}
 
 impl Descriptors {
     pub fn new(entries: impl Iterator<Item = (u16, RenderDescriptor)>) -> Self {
@@ -106,11 +113,17 @@ impl Descriptors {
             }
             table[id] = descriptor;
         }
-        Self(table)
+        Self {
+            blocks: table,
+            shapes: Shapes::default(),
+        }
     }
 
     pub fn get(&self, id: u16) -> RenderDescriptor {
-        self.0.get(usize::from(id)).copied().unwrap_or_default()
+        self.blocks
+            .get(usize::from(id))
+            .copied()
+            .unwrap_or_default()
     }
 
     /// Whether the block is a liquid that shows what lies behind it.
@@ -165,30 +178,29 @@ impl MeshJob {
     }
 }
 
-/// Directions to adjacent chunks, in the order of `chunk_mesh::FACES`.
-const NEIGHBORS: [[i32; 3]; 6] = [
-    [1, 0, 0],
-    [-1, 0, 0],
-    [0, 1, 0],
-    [0, -1, 0],
-    [0, 0, 1],
-    [0, 0, -1],
-];
-
-fn neighbors(key: [i32; 3]) -> [[i32; 3]; 6] {
-    NEIGHBORS.map(|offset| std::array::from_fn(|i| key[i] + offset[i]))
-}
-
 impl VoxelWorld {
+    #[cfg(test)]
     pub fn set_descriptors(
         &mut self,
         descriptors: HashMap<String, RenderDescriptor>,
         noncolliding: Vec<u16>,
     ) {
-        self.descriptors =
-            Arc::new(Descriptors::new(descriptors.into_iter().filter_map(
-                |(key, value)| key.parse::<u16>().ok().map(|id| (id, value)),
-            )));
+        self.set_catalog(descriptors, noncolliding, Shapes::default());
+    }
+
+    pub fn set_catalog(
+        &mut self,
+        descriptors: HashMap<String, RenderDescriptor>,
+        noncolliding: Vec<u16>,
+        shapes: Shapes,
+    ) {
+        let mut table = Descriptors::new(
+            descriptors
+                .into_iter()
+                .filter_map(|(key, value)| key.parse::<u16>().ok().map(|id| (id, value))),
+        );
+        table.shapes = shapes;
+        self.descriptors = Arc::new(table);
         self.noncolliding = Arc::new(noncolliding);
         let keys: Vec<_> = self.chunks.keys().copied().collect();
         for key in keys {
@@ -208,20 +220,29 @@ impl VoxelWorld {
 
     /// Follows a line to the first block that stops a body, as the engine does.
     pub fn ray(&self, from: Vec3, by: Vec3) -> Ray {
-        let ray = wyram_core::ray(
+        self.trace(from, by, false)
+    }
+
+    // Editing also selects noncolliding blocks and the filled part of liquids.
+    fn trace(&self, from: Vec3, by: Vec3, edit: bool) -> Ray {
+        let ray = wyram_core::collision::ray_with(
             from.as_dvec3().to_array(),
             by.as_dvec3().to_array(),
             |cell| {
-                let key = cell.map(|v| v.div_euclid(CHUNK_SIDE as i32));
-                if !self.chunks.contains_key(&key) {
-                    return None;
+                let id = self.loaded_block(cell)?;
+                if id == 0 || (!edit && self.noncolliding.contains(&id)) {
+                    return Some((0, None));
                 }
-                let id = self.block(cell[0], cell[1], cell[2]);
-                Some(if self.noncolliding.contains(&id) {
-                    0
+                let bounds = if let Some(rule) = self.descriptors.shapes.get(id) {
+                    Some(rule.at(cell, |at| self.loaded_block(at))?)
+                } else if edit && self.descriptors.get(id).height < 1. {
+                    let mut spans = cell.map(Span::from);
+                    spans[1].high = spans[1].low + f64::from(self.descriptors.get(id).height);
+                    Some(spans)
                 } else {
-                    id
-                })
+                    None
+                };
+                Some((id, bounds))
             },
         );
         Ray {
@@ -409,38 +430,36 @@ impl VoxelWorld {
     }
 
     pub fn block(&self, x: i32, y: i32, z: i32) -> u16 {
-        let key = [
-            x.div_euclid(CHUNK_SIDE as i32),
-            y.div_euclid(CHUNK_SIDE as i32),
-            z.div_euclid(CHUNK_SIDE as i32),
-        ];
-        let Some(chunk) = self.chunks.get(&key) else {
-            return 0;
-        };
-        let lx = x.rem_euclid(CHUNK_SIDE as i32) as usize;
-        let ly = y.rem_euclid(CHUNK_SIDE as i32) as usize;
-        let lz = z.rem_euclid(CHUNK_SIDE as i32) as usize;
-        chunk.data().get((ly * CHUNK_SIDE + lz) * CHUNK_SIDE + lx)
+        self.loaded_block([x, y, z]).unwrap_or(0)
     }
 
-    /// Same six-block ray as editing; the shoulder view converges on its first solid sample.
+    fn loaded_block(&self, cell: [i32; 3]) -> Option<u16> {
+        let key = cell.map(|v| v.div_euclid(CHUNK_SIDE as i32));
+        let chunk = self.chunks.get(&key)?;
+        let [x, y, z] = cell.map(|v| v.rem_euclid(CHUNK_SIDE as i32) as usize);
+        Some(chunk.data().get((y * CHUNK_SIDE + z) * CHUNK_SIDE + x))
+    }
+
+    /// The shoulder view and edits use the same six-block segment.
     pub fn aim_point(&self, eye: Vec3, aim: Vec3) -> Vec3 {
-        for step in 1..=60 {
-            let point = eye + aim * (step as f32 * 0.1);
-            if self.selects(point) {
-                return point;
+        self.trace(eye, aim * 6., true).position
+    }
+
+    pub fn edit_target(&self, eye: Vec3, aim: Vec3, place: bool) -> Option<[i32; 3]> {
+        use wyram_core::Side;
+        let hit = self.trace(eye, aim * 6., true).hit?;
+        let mut target = hit.cell;
+        if place {
+            match hit.side? {
+                Side::East => target[0] += 1,
+                Side::West => target[0] -= 1,
+                Side::Top => target[1] += 1,
+                Side::Bottom => target[1] -= 1,
+                Side::South => target[2] += 1,
+                Side::North => target[2] -= 1,
             }
         }
-        eye + aim * 6.
-    }
-
-    pub fn selects(&self, point: Vec3) -> bool {
-        let id = self.block(
-            point.x.floor() as i32,
-            point.y.floor() as i32,
-            point.z.floor() as i32,
-        );
-        id != 0 && point.y - point.y.floor() < self.descriptors.get(id).height
+        Some(target)
     }
 
     /// Short straight camera sweep, sharing a single borrowed packed world for <=60 probes.
@@ -456,7 +475,8 @@ impl VoxelWorld {
             .filter(|(key, _)| (0..3).all(|i| (key[i] - center[i]).abs() <= 1));
         let packed = wyram_core::PackedWorld::new(chunks.map(|(key, c)| (*key, c.data.as_slice())))
             .ok()?
-            .with_noncolliding(&self.noncolliding);
+            .with_noncolliding(&self.noncolliding)
+            .with_shapes(&self.descriptors.shapes);
         let count = (delta.length() / 0.1).ceil().clamp(1., 60.) as usize;
         let mut position = eye - Vec3::Y * 0.12;
         for step in 1..=count {
@@ -496,7 +516,8 @@ impl VoxelWorld {
         let world =
             wyram_core::PackedWorld::new(chunks.map(|(key, chunk)| (*key, chunk.data.as_slice())))
                 .ok()?
-                .with_noncolliding(&self.noncolliding);
+                .with_noncolliding(&self.noncolliding)
+                .with_shapes(&self.descriptors.shapes);
         let result = world
             .sweep(
                 feet.map(f64::from),

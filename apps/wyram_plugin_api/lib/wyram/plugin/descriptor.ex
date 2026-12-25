@@ -2,7 +2,7 @@ defmodule Wyram.Plugin.Descriptor do
   @moduledoc "Shared compiler/runtime contract for supported native block descriptors."
 
   alias Wyram.Block.{Icon, Texture}
-  alias Wyram.Plugin.Providers.Surface
+  alias Wyram.Plugin.Providers.{Surface, Tags}
 
   @spec valid?(term()) :: boolean()
   def valid?(descriptor) when is_map(descriptor) do
@@ -10,6 +10,8 @@ defmodule Wyram.Plugin.Descriptor do
 
     Enum.all?(required, &Map.has_key?(descriptor, &1)) and
       Enum.all?(descriptor, fn {field, value} -> valid_field?(field, value) end) and
+      descriptor.geometry.primitive == :connecting ==
+        (descriptor.collision.primitive == :connecting) and
       (not Map.has_key?(descriptor, :liquid) or descriptor.collision == %{primitive: :none})
   end
 
@@ -18,8 +20,13 @@ defmodule Wyram.Plugin.Descriptor do
   @spec valid_field?(atom(), term()) :: boolean()
   def valid_field?(:geometry, %{primitive: :cube} = value), do: map_size(value) == 1
 
+  def valid_field?(:geometry, %{primitive: :connecting, width: width, holds: holds} = value),
+    do: map_size(value) == 3 and width in 1..7 and Tags.valid?(holds)
+
+  def valid_field?(:tags, names), do: Tags.valid?(names)
+
   def valid_field?(:collision, %{primitive: primitive} = value)
-      when primitive in [:cube, :none], do: map_size(value) == 1
+      when primitive in [:cube, :none, :connecting], do: map_size(value) == 1
 
   def valid_field?(:material, %{texture: texture} = value) do
     Texture.valid_packed?(texture) and valid_field?(:material, Map.delete(value, :texture))

@@ -6,6 +6,7 @@ defmodule Wyram.Engine.Collision do
   @typedoc "What the handles of blocks mean for a body; see `BlockRegistry.tables/2`."
   @type blocks :: %{
           required(:noncolliding) => [pos_integer()],
+          optional(:connecting) => [{pos_integer(), pos_integer(), [pos_integer()]}],
           required(:surfaces) => Surfaces.table(),
           required(:immersion) => %{fills: [tuple()], kinds: %{pos_integer() => map()}},
           optional(atom()) => term()
@@ -15,10 +16,12 @@ defmodule Wyram.Engine.Collision do
 
   @spec sweep([State.query()]) :: {:ok, [State.result()]} | {:error, term()}
   def sweep(queries) do
-    keys = queries |> Enum.flat_map(&chunk_keys/1) |> Enum.uniq()
+    blocks = PluginManager.collision()
+    border = if Map.get(blocks, :connecting, []) == [], do: 0, else: 1
+    keys = queries |> Enum.flat_map(&chunk_keys(&1, border)) |> Enum.uniq()
 
     if length(keys) <= 4096 and length(queries) <= 256 do
-      sweep(World.get_chunks(keys), queries, PluginManager.collision())
+      sweep(World.get_chunks(keys), queries, blocks)
     else
       {:error, :oversized_character_batch}
     end
@@ -34,7 +37,13 @@ defmodule Wyram.Engine.Collision do
           {:ok, [State.result()]} | {:error, term()}
   def sweep(chunks, queries, %{immersion: immersion} = blocks) do
     with {:ok, results} <-
-           Native.sweep_bodies(chunks, queries, blocks.noncolliding, blocks.surfaces),
+           Native.sweep_bodies(
+             chunks,
+             queries,
+             blocks.noncolliding,
+             blocks.surfaces,
+             Map.get(blocks, :connecting, [])
+           ),
          do: immerse(results, chunks, queries, immersion)
   end
 
@@ -66,10 +75,10 @@ defmodule Wyram.Engine.Collision do
 
   # A line can enter the block that it ends at, which is in the next chunk when it ends right between
   # two chunks.
-  defp chunk_keys({:ray, {x, y, z}, by}),
-    do: chunk_keys({{x, y - @near, z}, by, @near, 2 * @near})
+  defp chunk_keys({:ray, {x, y, z}, by}, border),
+    do: chunk_keys({{x, y - @near, z}, by, @near, 2 * @near}, border)
 
-  defp chunk_keys({position, delta, radius, height}) do
+  defp chunk_keys({position, delta, radius, height}, border) do
     p = Tuple.to_list(position)
     d = Tuple.to_list(delta)
     lower = [-radius, 0.0, -radius]
@@ -78,8 +87,8 @@ defmodule Wyram.Engine.Collision do
     ranges =
       Enum.zip([p, d, lower, upper])
       |> Enum.map(fn {at, change, low, high} ->
-        first = floor((min(at, at + change) + low) / 16)
-        last = floor((max(at, at + change) + high) / 16)
+        first = floor((min(at, at + change) + low - border) / 16)
+        last = floor((max(at, at + change) + high + border) / 16)
         first..last
       end)
 

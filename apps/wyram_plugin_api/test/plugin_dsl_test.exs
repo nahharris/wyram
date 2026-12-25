@@ -21,6 +21,7 @@ defmodule Wyram.PluginDslTest do
     assert Map.drop(entry_module.__wyram_plugin__(), [:catalogs]) == %{
              id: "fixture",
              dependencies: [],
+             tags: [],
              declaration_modules: [Wyram.PluginDslFixture.Entry],
              providers: [Wyram.PluginDslFixture.Provider],
              game: Wyram.PluginDslFixture.Game

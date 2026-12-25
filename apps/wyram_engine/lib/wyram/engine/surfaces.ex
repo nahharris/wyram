@@ -8,12 +8,18 @@ defmodule Wyram.Engine.Surfaces do
   @doc "The touches of installed blocks, ready for the collision results."
   @spec table([map()], %{String.t() => pos_integer()}) :: table()
   def table(blocks, ids),
-    do: Map.new(blocks, &{Map.fetch!(ids, &1.id), touches(&1.id, &1.descriptor[:surface])})
+    do: Map.new(blocks, &{Map.fetch!(ids, &1.id), touches(&1.id, &1.descriptor)})
 
-  defp touches(name, surface) do
+  defp touches(name, descriptor) do
+    surface = descriptor[:surface]
+    connecting = match?(%{primitive: :connecting}, descriptor[:geometry])
     # A line that starts inside of a block meets none of its sides.
     Map.new([nil | Surface.sides()], fn side ->
-      {side, struct!(%Touch{block: name, side: side}, Surface.felt(surface, side))}
+      {side,
+       struct!(
+         %Touch{block: name, side: side, connecting: connecting},
+         Surface.felt(surface, side)
+       )}
     end)
   end
 

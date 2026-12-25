@@ -59,7 +59,7 @@ struct Kind {
 
 /// Every kind of block by ID.
 #[derive(Default)]
-pub struct Kinds(Vec<Kind>);
+pub struct Kinds(Vec<Kind>, wyram_core::shape::Shapes);
 
 impl Kinds {
     pub fn new(colors: &HashMap<u16, [u8; 3]>, descriptors: &Descriptors) -> Self {
@@ -84,7 +84,7 @@ impl Kinds {
                 }),
             }
         });
-        Self(kinds.collect())
+        Self(kinds.collect(), descriptors.shapes.clone())
     }
 
     fn get(&self, id: u16) -> Kind {
@@ -130,13 +130,15 @@ struct Source {
     light: Vec3,
 }
 
-const AIR: u8 = 0;
-const SOLID: u8 = 1;
+const AIR: u16 = 0;
+const SOLID: u16 = 1;
+const THIN: u16 = u16::MAX;
 
 /// A chunk and those around it. Places count from the lowest corner of the area.
 struct Area {
-    /// `AIR`, `SOLID`, or 2 more than the index of a filter.
-    cells: Vec<u8>,
+    /// `AIR`, `SOLID`, `THIN`, or 2 more than the index of a filter.
+    cells: Vec<u16>,
+    thin: HashMap<usize, [wyram_core::span::Span; 3]>,
     /// The share of light that gets through one block of each kind of water.
     filters: Vec<Vec3>,
     sources: Vec<Source>,
@@ -169,6 +171,19 @@ impl Area {
         let mut lights = vec![None; cells.len()];
         let mut filters: Vec<Vec3> = Vec::new();
         let mut glowing = Vec::new();
+        let mut thin = HashMap::new();
+        let block = |cell: [i32; 3]| {
+            let [x, y, z] = cell;
+            if !is_inside(IVec3::from(cell)) {
+                return None;
+            }
+            let chunk = chunks[((y / SIDE) * 9 + (z / SIDE) * 3 + x / SIDE) as usize].as_ref()?;
+            Some(
+                chunk
+                    .data()
+                    .get(((y % SIDE) * SIDE * SIDE + (z % SIDE) * SIDE + x % SIDE) as usize),
+            )
+        };
         for (i, chunk) in chunks.iter().enumerate() {
             let Some(chunk) = chunk else { continue };
             let i = i as i32;
@@ -177,7 +192,16 @@ impl Area {
                 let i = i as i32;
                 let at = corner + IVec3::new(i % SIDE, i / (SIDE * SIDE), i / SIDE % SIDE);
                 let kind = kinds.get(id);
-                cells[index(at)] = if kind.solid {
+                cells[index(at)] = if kind.solid
+                    && let Some(rule) = kinds.1.get(id)
+                {
+                    if let Some(bounds) = rule.at(at.to_array(), block) {
+                        thin.insert(index(at), bounds);
+                        THIN
+                    } else {
+                        SOLID
+                    }
+                } else if kind.solid {
                     SOLID
                 } else if let Some(water) = kind.liquid.filter(|liquid| liquid.clear) {
                     let color = water.color.max(Vec3::splat(0.01)).powf(WATER_COLORS);
@@ -187,7 +211,10 @@ impl Area {
                         filters.push(filter);
                         filters.len() - 1
                     });
-                    u8::try_from(i + 2).unwrap_or(AIR)
+                    u16::try_from(i + 2)
+                        .ok()
+                        .filter(|&v| v != THIN)
+                        .unwrap_or(AIR)
                 } else {
                     AIR
                 };
@@ -229,6 +256,7 @@ impl Area {
         Self {
             sources: sources.collect(),
             cells,
+            thin,
             filters,
         }
     }
@@ -258,6 +286,18 @@ impl Area {
             match self.cells[at as usize] {
                 AIR => {}
                 SOLID => return None,
+                THIN => {
+                    let start = from.as_dvec3() + 0.5;
+                    if wyram_core::collision::intersect(
+                        start.to_array(),
+                        line.as_dvec3().to_array(),
+                        self.thin[&(at as usize)],
+                    )
+                    .is_some()
+                    {
+                        return None;
+                    }
+                }
                 filter => share *= self.filters[usize::from(filter) - 2],
             }
         }

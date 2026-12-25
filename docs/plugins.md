@@ -539,7 +539,45 @@ end
 
 This creates `MyPlugin.Blocks.Amber`. Ordinary Elixir code calls `Amber.ref/0` to obtain a validated `Wyram.Block.Ref`; the persistent identity is `my_plugin:amber`. Numeric handles are assigned only by the engine. Templates have no persistent ID or placement reference. Registered blocks can also serve as templates.
 
-Duplicate capabilities fail compilation. `override: true` requires an existing capability from the same provider and replaces its complete configuration. Defaults fill missing geometry, collision, and material after authored composition; defaults are not override targets. The backend supports cube geometry, cube or explicitly absent collision, opaque/blended/emissive materials with a color or [drawings](#textures), finite liquid states, and [slippery and bouncy sides](#surfaces). Other shapes, general authored state schemas, and other movement effects remain unsupported.
+Duplicate capabilities fail compilation. `override: true` requires an existing capability from the same provider and replaces its complete configuration. Defaults fill missing geometry, collision, and material after authored composition; defaults are not override targets. The backend supports cubes with or without collision, [connecting blocks](#tags-and-connecting-blocks), opaque/blended/emissive materials with a color or [drawings](#textures), finite liquid states, and [slippery and bouncy sides](#surfaces). Other shapes, general authored state schemas, and other movement effects remain unsupported.
+
+## Tags and connecting blocks
+
+Declare tag names on the plugin that owns them. Refer to each tag by its full name, even in the same plugin. A direct Mix dependency makes its tags available too.
+
+```elixir
+defmodule Grove do
+  use Wyram.Plugin, tags: ["log", "branch"]
+  alias Wyram.Capability.{Geometry, Tags}
+  alias Wyram.Shape.Connecting
+
+  defblock Trunk do
+    capability %Tags{names: ["grove:log"]}
+  end
+
+  defblock Branch do
+    capability %Tags{names: ["grove:branch"]}
+    capability %Geometry{shape: %Connecting{holds: ["grove:log", "grove:branch"], width: 4}}
+  end
+end
+```
+
+In this example the Mix app is `:grove`. An add-on that depends on it can put
+`capability %Wyram.Capability.Tags{names: ["grove:log"]}` on its own log.
+The branch reaches that log without knowing which plugin made it. The compiler
+rejects unknown tags and widths outside the integer range 1 to 7.
+
+A block is eight pixels wide. The core sits in the center and defaults to four
+pixels across. Each side extends to the cell boundary when the neighbor on
+that side carries any tag in `holds`. Two sides fill the corner between them.
+Three fill the space between all three. Each block decides independently.
+Changing a neighbor changes the box immediately, even across chunk borders.
+
+The box sets the visible shape, aim, hook target and solid collision. Leave
+collision at its default. A creature can stand on the box or walk beside it.
+Hang and Scramble need whole blocks for handholds and kicks. Distant terrain
+draws the block whole. See `Example.Blocks.AmberRail` for a textured rail that
+joins other rails and amber blocks.
 
 ## Textures
 

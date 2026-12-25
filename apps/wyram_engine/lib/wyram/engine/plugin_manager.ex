@@ -26,6 +26,8 @@ defmodule Wyram.Engine.PluginManager do
                               Wyram.Block.Texture,
                               Wyram.Capability.Collision,
                               Wyram.Capability.Geometry,
+                              Wyram.Capability.Tags,
+                              Wyram.Shape.Connecting,
                               Wyram.Capability.Material,
                               Wyram.Capability.Liquid,
                               Wyram.Capability.Surface,
@@ -70,6 +72,7 @@ defmodule Wyram.Engine.PluginManager do
                               Wyram.Plugin.Provider,
                               Wyram.Plugin.Providers.Collision,
                               Wyram.Plugin.Providers.Geometry,
+                              Wyram.Plugin.Providers.Tags,
                               Wyram.Plugin.Providers.Material,
                               Wyram.Plugin.Providers.Liquid,
                               Wyram.Plugin.Providers.Surface,
@@ -185,7 +188,7 @@ defmodule Wyram.Engine.PluginManager do
   def handle_call(:noncolliding, _from, state), do: {:reply, state.noncolliding, state}
 
   def handle_call(:collision, _from, state),
-    do: {:reply, Map.take(state, [:noncolliding, :surfaces, :immersion]), state}
+    do: {:reply, Map.take(state, [:noncolliding, :surfaces, :immersion, :connecting]), state}
 
   def handle_call(:placeable, _from, state), do: {:reply, state.placeable, state}
   def handle_call(:block_colors, _from, state), do: {:reply, state.colors, state}

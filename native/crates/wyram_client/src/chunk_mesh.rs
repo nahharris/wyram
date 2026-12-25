@@ -36,11 +36,21 @@ fn read(data: ChunkData<'_>, p: [usize; 3]) -> u16 {
 
 /// Whether the face of `id` towards `adjacent` can be seen, and the height within
 /// the block where its visible part starts.
-fn visible(descriptors: &Descriptors, id: u16, adjacent: u16, offset: [i32; 3]) -> Option<f32> {
+fn visible(
+    descriptors: &Descriptors,
+    id: u16,
+    adjacent: u16,
+    offset: [i32; 3],
+    partial: bool,
+) -> Option<f32> {
     if id == 0 {
         return None;
     }
     let block = descriptors.get(id);
+    // Even a matching arm can leave part of this face exposed.
+    if partial && descriptors.shapes.get(adjacent).is_some() {
+        return Some(0.);
+    }
     let other = descriptors.get(adjacent);
     if block.liquid == 0 {
         let hidden = adjacent != 0
@@ -66,7 +76,7 @@ pub fn hidden(descriptors: &Descriptors, id: u16, neighbors: [u16; 6]) -> bool {
     FACES.iter().zip(neighbors).all(|((offset, ..), neighbor)| {
         [id, neighbor]
             .into_iter()
-            .all(|adjacent| visible(descriptors, id, adjacent, *offset).is_none())
+            .all(|adjacent| visible(descriptors, id, adjacent, *offset, true).is_none())
     })
 }
 
@@ -85,7 +95,7 @@ fn closes_crack(
 ) -> bool {
     let solid = |id: u16| {
         let block = descriptors.get(id);
-        id != 0 && block.liquid == 0 && block.opacity == 255
+        id != 0 && block.liquid == 0 && block.opacity == 255 && descriptors.shapes.get(id).is_none()
     };
     let side = CHUNK_SIDE as i32;
     let open = |y: i32| {
@@ -126,6 +136,26 @@ pub fn build(
     if matches!(data, ChunkData::Single(0)) {
         return Vec::new();
     }
+    // Specialize the greedy inner loop for whole chunks. At their boundary
+    // only the adjacent block can still be a connecting one.
+    let partial = !descriptors.shapes.is_empty()
+        && match data {
+            ChunkData::Single(id) => descriptors.shapes.get(id).is_some(),
+            ChunkData::Full(_) => data.blocks().any(|id| descriptors.shapes.get(id).is_some()),
+        };
+    if partial {
+        layers::<true>(data, key, descriptors, neighbors)
+    } else {
+        layers::<false>(data, key, descriptors, neighbors)
+    }
+}
+
+fn layers<const PARTIAL: bool>(
+    data: ChunkData<'_>,
+    key: [i32; 3],
+    descriptors: &Descriptors,
+    neighbors: [Option<ChunkData<'_>>; 6],
+) -> Vec<Vertex> {
     let origin = key.map(|v| v * CHUNK_SIDE as i32);
     let mut vertices = Vec::new();
     for (face, ((offset, corners), neighbor)) in FACES.into_iter().zip(neighbors).enumerate() {
@@ -154,6 +184,20 @@ pub fn build(
                     if id == 0 {
                         continue;
                     }
+                    if PARTIAL && let Some(rule) = descriptors.shapes.get(id) {
+                        if face == 0 {
+                            connecting(
+                                &mut vertices,
+                                descriptors,
+                                id,
+                                rule,
+                                origin,
+                                p,
+                                (data, neighbors),
+                            );
+                        }
+                        continue;
+                    }
                     p[axis] = beside_layer;
                     let adjacent = match beside {
                         Some(data) => read(data, p),
@@ -162,11 +206,12 @@ pub fn build(
                         None if offset[1] != 1 && descriptors.is_clear_liquid(id) => continue,
                         None => 0,
                     };
-                    let lower = visible(descriptors, id, adjacent, offset).or_else(|| {
-                        p[axis] = layer;
-                        (!inside && closes_crack(data, neighbors, descriptors, p, face))
-                            .then_some(0.0)
-                    });
+                    let lower = visible(descriptors, id, adjacent, offset, PARTIAL || !inside)
+                        .or_else(|| {
+                            p[axis] = layer;
+                            (!inside && closes_crack(data, neighbors, descriptors, p, face))
+                                .then_some(0.0)
+                        });
                     if let Some(lower) = lower {
                         let tall = lower == 0.0 && descriptors.get(id).top() == 1.0;
                         mask[j * CHUNK_SIDE + i] = Cell { id, lower, tall };
@@ -228,4 +273,56 @@ pub fn build(
         }
     }
     vertices
+}
+
+// Only the six face neighbors are needed. A missing chunk leaves a cap until
+// it arrives and invalidates the mesh. Partial neighbors never hide a full face.
+fn connecting(
+    vertices: &mut Vec<Vertex>,
+    descriptors: &Descriptors,
+    id: u16,
+    rule: &wyram_core::shape::Connecting,
+    origin: [i32; 3],
+    p: [usize; 3],
+    (data, neighbors): (ChunkData<'_>, [Option<ChunkData<'_>>; 6]),
+) {
+    let side = CHUNK_SIDE as i32;
+    let cell = p.map(|x| x as i32);
+    let adjacent = |at: [i32; 3]| {
+        let chunk = match at.iter().position(|&x| !(0..side).contains(&x)) {
+            None => Some(data),
+            Some(axis) => neighbors[axis * 2 + usize::from(at[axis] < 0)],
+        };
+        chunk.map_or(0, |c| read(c, at.map(|x| x.rem_euclid(side) as usize)))
+    };
+    let spans = rule
+        .at(cell, |at| Some(adjacent(at)))
+        .expect("missing neighbors are air");
+    for (face, (offset, corners)) in FACES.into_iter().enumerate() {
+        let axis = face / 2;
+        let plane = spans[axis];
+        let reaches = if face % 2 == 0 {
+            plane.high == f64::from(cell[axis] + 1)
+        } else {
+            plane.low == f64::from(cell[axis])
+        };
+        if reaches {
+            let other = adjacent(std::array::from_fn(|i| cell[i] + offset[i]));
+            if visible(descriptors, id, other, offset, true).is_none() {
+                continue;
+            }
+        }
+        let paint = Paint::block(id, face, descriptors.get(id).opacity < 255);
+        vertices.extend([0, 1, 2, 0, 2, 3].map(|corner| Vertex {
+            position: std::array::from_fn(|i| {
+                let edge = if corners[corner][i] == 0. {
+                    spans[i].low
+                } else {
+                    spans[i].high
+                };
+                origin[i] as f32 + edge as f32
+            }),
+            paint,
+        }));
+    }
 }
