@@ -77,14 +77,19 @@ play.addEventListener("click", async () => {
   canvas.hidden = false;
   status.classList.add("loading");
   status.textContent = "Loading Wyram…";
+  let client;
   let engine;
   let stopped = false;
   const deadline = setTimeout(() => fail("Starting the world took too long."), 240_000);
 
+  // Every ending comes through here once. Both sides hold workers, and the
+  // client also holds its frame loop and WebGPU device.
   function stop() {
+    if (stopped) return;
     stopped = true;
     clearTimeout(deadline);
     engine?.stop();
+    client?.stop();
     if (document.pointerLockElement === canvas) document.exitPointerLock();
     canvas.hidden = true;
   }
@@ -104,8 +109,31 @@ play.addEventListener("click", async () => {
     retry.focus();
   }
 
-  function ready() {
+  function updated() {
+    stop();
+    unavailable("Wyram was updated. Reload to play the new version.");
+    retry.textContent = "Reload";
+    retry.focus();
+  }
+
+  // The client calls this after its first frame of the world. Every game file
+  // has loaded by then, and from here on play needs no network.
+  async function ready() {
     if (stopped) return;
+    let current;
+    try {
+      // Loading can take minutes. A deployment since the click would have
+      // mixed files from two versions.
+      current = await readRevision();
+    } catch (error) {
+      fail(error);
+      return;
+    }
+    if (stopped) return;
+    if (current !== revision) {
+      updated();
+      return;
+    }
     clearTimeout(deadline);
     landing.hidden = true;
     canvas.inert = false;
@@ -121,55 +149,25 @@ play.addEventListener("click", async () => {
   try {
     // The visitor might have left the landing page open across a deployment.
     if (await readRevision() !== revision) {
-      stop();
-      unavailable("Wyram was updated. Reload to play the new version.");
-      retry.textContent = "Reload";
-      retry.focus();
+      updated();
       return;
     }
-    const [client, { startEngine }] = await Promise.all([
+    const [module, { openEngine }] = await Promise.all([
       import("./client/client.js"),
       import("./engine/engine.js"),
     ]);
-    await client.default();
+    await module.default();
     if (stopped) return;
+    client = module;
     status.textContent = "Generating a new world…";
 
-    // Both endpoints can speak during startup. Keep one FIFO until both
-    // have returned, including any replies produced while draining it.
-    let pending = [];
-    let queuedBytes = 0;
-    function dispatch(deliver, bytes) {
-      if (stopped) return;
-      if (pending) {
-        queuedBytes += bytes.byteLength;
-        if (pending.length >= 1024 || queuedBytes > 32 * 1024 * 1024) {
-          fail("Too many packets while starting Wyram.");
-          return;
-        }
-        pending.push([deliver, bytes.slice()]);
-      } else {
-        try {
-          deliver(bytes);
-        } catch (error) {
-          fail(error);
-        }
-      }
-    }
-
-    const send = bytes => engine.send(bytes);
-    client.start(canvas, bytes => dispatch(send, bytes), fail, ready);
+    // Both endpoints can speak during startup. The engine keeps what the
+    // client sends until it can read, and the client takes packets as soon
+    // as start returns. No worker message can arrive between the two calls.
+    engine = openEngine(bytes => client.receive(bytes), fail);
     if (stopped) return;
-    engine = await startEngine(bytes => dispatch(client.receive, bytes), fail);
-    if (stopped) {
-      engine.stop();
-      return;
-    }
-    for (const [deliver, bytes] of pending) {
-      if (stopped) return;
-      deliver(bytes);
-    }
-    pending = null;
+    client.start(canvas, engine.send, fail, ready);
+    await engine.ready;
   } catch (error) {
     fail(error);
   }

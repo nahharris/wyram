@@ -217,6 +217,7 @@ dependencies = [
  "wgpu",
  "winit",
  "wyram_core",
+ "wyram_web_inbox",
 ]
 
 [[package]]
@@ -2207,6 +2208,10 @@ version = "0.1.0"
 dependencies = [
  "serde",
 ]
+
+[[package]]
+name = "wyram_web_inbox"
+version = "0.1.0"
 
 [[package]]
 name = "xkbcommon-dl"

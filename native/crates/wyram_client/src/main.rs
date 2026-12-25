@@ -1545,9 +1545,9 @@ impl ApplicationHandler<UserEvent> for Game {
             WindowEvent::KeyboardInput { event, .. } => {
                 if let PhysicalKey::Code(code) = event.physical_key {
                     #[cfg(target_arch = "wasm32")]
-                    if !self.browser_key(code, event.repeat) {
+                    let Some(code) = self.browser_key(code, event.repeat) else {
                         return;
-                    }
+                    };
                     match event.state {
                         ElementState::Pressed => self.press_key(code, event.repeat),
                         ElementState::Released => self.release_key(code),

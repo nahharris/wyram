@@ -1,6 +1,5 @@
 //! Page lifetime adapter for the same Game and Graphics as the Windows client.
 use std::cell::{Cell, OnceCell, RefCell};
-use std::collections::VecDeque;
 use std::sync::Arc;
 
 use js_sys::{Function, Uint8Array};
@@ -10,6 +9,7 @@ use winit::event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy};
 use winit::keyboard::KeyCode;
 use winit::platform::web::{EventLoopExtWebSys, WindowAttributesExtWebSys};
 use winit::window::Window;
+use wyram_web_inbox::Inbox;
 
 use crate::{
     ClientPacket, Game, Graphics, Instant, ReceivedPacket, Screen, ServerPacket, Settings, Target,
@@ -21,17 +21,30 @@ pub mod jobs;
 thread_local! {
     static ERROR: OnceCell<Function> = const { OnceCell::new() };
     static FAILED: Cell<bool> = const { Cell::new(false) };
-    static INBOX: RefCell<Inbox> = RefCell::default();
+    static INBOX: RefCell<Inbox<ReceivedPacket>> = RefCell::default();
     static PROXY: OnceCell<EventLoopProxy<UserEvent>> = const { OnceCell::new() };
 }
 
+/// The session is over, whether it failed or the page stopped it.
 pub fn failed() -> bool {
     FAILED.get()
 }
 
+/// Whether this call ended the session. The workers go at once. The event
+/// loop wakes, also in a hidden tab without frames, to release the WebGPU
+/// device and exit.
+fn end() -> bool {
+    if FAILED.replace(true) {
+        return false;
+    }
+    jobs::stop();
+    unwatch();
+    post(UserEvent::Stop);
+    true
+}
+
 fn fail(reason: &str) {
-    if !FAILED.replace(true) {
-        jobs::stop();
+    if end() {
         ERROR.with(|callback| {
             if let Some(callback) = callback.get() {
                 let _ = callback.call1(&JsValue::NULL, &reason.into());
@@ -40,10 +53,20 @@ fn fail(reason: &str) {
     }
 }
 
-#[derive(Default)]
-struct Inbox {
-    packets: VecDeque<ReceivedPacket>,
-    bytes: usize,
+/// The page ends the session, for example after an engine error or a startup
+/// timeout. It can call this at any time and any number of times, also
+/// before `start` and after a failure.
+#[wasm_bindgen]
+pub fn stop() {
+    end();
+}
+
+fn post(event: UserEvent) {
+    PROXY.with(|proxy| {
+        if let Some(proxy) = proxy.get() {
+            let _ = proxy.send_event(event);
+        }
+    });
 }
 
 /// Incoming packets can precede WebGPU initialization. Keep them ordered until
@@ -65,60 +88,44 @@ pub fn receive(bytes: &[u8]) {
     {
         return fail(reason);
     }
-    let queued = INBOX.with_borrow_mut(|queue| {
+    let received = ReceivedPacket {
+        packet,
+        decode_cpu_ms: start.elapsed().as_secs_f64() * 1000.0,
+        wire_bytes: bytes.len(),
+        queued_at: Instant::now(),
+    };
+    let drain = INBOX.with_borrow_mut(|inbox| {
         // A hidden tab can go minutes without a redraw. Consecutive snapshots
         // contain the entire character set, and sky updates are complete too.
-        if let Some(last) = queue.packets.back()
-            && matches!(
-                (&last.packet, &packet),
+        inbox.push(received, bytes.len(), |last, new| {
+            matches!(
+                (&last.packet, &new.packet),
                 (
                     ServerPacket::CharacterStates { .. },
                     ServerPacket::CharacterStates { .. }
                 ) | (ServerPacket::Sky(_), ServerPacket::Sky(_))
             )
-        {
-            queue.bytes -= last.wire_bytes;
-            queue.packets.pop_back();
-        }
-        if queue.packets.len() >= 2048 || queue.bytes + bytes.len() > 64 * 1024 * 1024 {
-            return None;
-        }
-        queue.bytes += bytes.len();
-        queue.packets.push_back(ReceivedPacket {
-            packet,
-            decode_cpu_ms: start.elapsed().as_secs_f64() * 1000.0,
-            wire_bytes: bytes.len(),
-            queued_at: Instant::now(),
-        });
-        Some(queue.packets.len())
+        })?;
+        Ok(inbox.wants_drain(hidden()))
     });
-    let Some(queued) = queued else {
-        return fail("The browser could not keep up with the world stream.");
-    };
-    // Hidden tabs may stop animation frames altogether. At the high-water
-    // mark drain a batch on the event loop without drawing or waiting.
-    if queued >= 64 {
-        PROXY.with(|proxy| {
-            if let Some(proxy) = proxy.get() {
-                let _ = proxy.send_event(UserEvent::Drain);
-            }
-        });
+    match drain {
+        Ok(true) => post(UserEvent::Drain),
+        Ok(false) => {}
+        Err(wyram_web_inbox::Full) => fail("The browser could not keep up with the world stream."),
     }
 }
 
 pub fn next_packet() -> Option<ReceivedPacket> {
-    INBOX.with_borrow_mut(|queue| {
-        let packet = queue.packets.pop_front()?;
-        queue.bytes -= packet.wire_bytes;
-        Some(packet)
-    })
+    INBOX.with_borrow_mut(Inbox::pop)
 }
 
 pub enum UserEvent {
     Initialized(Box<Result<Graphics, String>>),
+    /// A hidden tab gets no frames. One of these at a time admits a batch.
     Drain,
     Pointer(bool),
     Blur,
+    Stop,
 }
 
 pub struct Browser {
@@ -166,6 +173,8 @@ impl Browser {
 #[wasm_bindgen(module = "/page.js")]
 extern "C" {
     fn watch(canvas: &HtmlCanvasElement, pointer: JsValue, blur: JsValue);
+    fn unwatch();
+    fn hidden() -> bool;
     fn capture(canvas: &HtmlCanvasElement, on: bool);
 }
 
@@ -176,6 +185,9 @@ pub fn start(
     on_error: Function,
     on_ready: Function,
 ) {
+    if FAILED.get() {
+        return;
+    }
     if ERROR.with(|cell| cell.set(on_error)).is_err() {
         return fail("Wyram is already running on this page.");
     }
@@ -244,21 +256,37 @@ impl Game {
         };
         self.window = Some(window.clone());
         wasm_bindgen_futures::spawn_local(async move {
-            let result = graphics(window).await;
-            PROXY.with(|proxy| {
-                let _ = proxy
-                    .get()
-                    .unwrap()
-                    .send_event(UserEvent::Initialized(Box::new(result)));
-            });
+            post(UserEvent::Initialized(Box::new(graphics(window).await)));
         });
     }
 
     pub fn browser_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
+        if FAILED.get() {
+            // Free the device now, including one that finished starting after
+            // the session ended. The loop exits when this event returns.
+            if let UserEvent::Initialized(result) = event
+                && let Ok(graphics) = *result
+            {
+                graphics.device.destroy();
+            }
+            if let Some(graphics) = self.graphics.take() {
+                graphics.device.destroy();
+            }
+            return;
+        }
         match event {
+            UserEvent::Stop => {}
             UserEvent::Drain => {
-                if self.graphics.is_some() {
+                let hidden = hidden();
+                if INBOX.with_borrow_mut(|inbox| inbox.drain_arrived(hidden))
+                    && self.graphics.is_some()
+                {
+                    // One batch within the frame budget, then back to the
+                    // browser. Keep going while the backlog is high.
                     self.receive_packets();
+                    if INBOX.with_borrow_mut(|inbox| inbox.wants_drain(hidden)) {
+                        post(UserEvent::Drain);
+                    }
                 }
             }
             UserEvent::Initialized(result) => match *result {
@@ -296,11 +324,33 @@ impl Game {
         capture(&self.browser.canvas, on && self.browser.ready.is_none());
     }
 
-    pub fn browser_key(&self, code: KeyCode, repeat: bool) -> bool {
-        self.browser.ready.is_none()
+    /// The key as the game knows it, or nothing if the page keeps it.
+    pub fn browser_key(&self, code: KeyCode, repeat: bool) -> Option<KeyCode> {
+        let code = game_key(code)?;
+        (self.browser.ready.is_none()
             && (self.hud.screen != Screen::Play || self.hud.captured || code == KeyCode::Escape)
-            && (!repeat || self.pressed.contains(&code))
+            && (!repeat || self.pressed.contains(&code)))
+        .then_some(code)
     }
+}
+
+/// Browsers close the tab on Ctrl+W, switch tabs on Ctrl+1 to 9 and offer no
+/// way to prevent either. Left Ctrl runs and zooms on Windows, where W and the
+/// number keys are also held or pressed. In the browser Z does both instead
+/// and Ctrl does nothing, so the game never asks for those chords.
+const RUN: (KeyCode, &str) = (KeyCode::KeyZ, "Z");
+
+fn game_key(code: KeyCode) -> Option<KeyCode> {
+    match code {
+        KeyCode::ControlLeft => None,
+        code if code == RUN.0 => Some(KeyCode::ControlLeft),
+        code => Some(code),
+    }
+}
+
+/// A key's name on the controls screen.
+pub fn key_name(name: &str) -> String {
+    name.replace("Left Ctrl", RUN.1)
 }
 
 async fn graphics(window: Arc<Window>) -> Result<Graphics, String> {
