@@ -615,22 +615,17 @@ defmodule Wyram.Engine.PluginCatalog do
 
   # An error names the first place of a biome that `wrong?` finds, and where it is written.
   defp refuse_place(packages, error, wrong?, reason, places \\ &Biome.named_places/1) do
-    Enum.find_value(packages, :ok, fn package ->
-      Enum.find_value(biomes([package]), fn biome ->
-        with {setting, place} <- Enum.find(places.(biome), fn {_, place} -> wrong?.(place) end) do
-          {:error,
-           {error,
-            "plugin #{package.manifest["id"]}, biome #{biome.id}, #{setting} " <>
-              "is #{Biome.show(place)}, but #{reason}"}}
-        end
-      end)
-    end)
-  end
+    written =
+      for %{manifest: manifest, catalog: %{catalog: %{game: %{worldgen: %{biomes: biomes}}}}} <-
+            packages,
+          biome <- biomes,
+          {setting, place} <- places.(biome),
+          do: {"plugin #{manifest["id"]}, biome #{biome.id}, #{setting}", place}
 
-  defp biomes(packages) do
-    for %{catalog: %{catalog: %{game: %{worldgen: %{biomes: biomes}}}}} <- packages,
-        biome <- biomes,
-        do: biome
+    case Enum.find(written, fn {_, place} -> wrong?.(place) end) do
+      nil -> :ok
+      {where, place} -> {:error, {error, "#{where} is #{Biome.show(place)}, but #{reason}"}}
+    end
   end
 
   # A waterfall made of a liquid would flow on from its foot and flood the land below. The
