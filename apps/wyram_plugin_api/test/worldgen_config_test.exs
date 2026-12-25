@@ -7,6 +7,7 @@ defmodule Wyram.WorldGenConfigTest do
     Air,
     Biome,
     Caverns,
+    Clouds,
     Cover,
     Feature,
     Field,
@@ -70,6 +71,29 @@ defmodule Wyram.WorldGenConfigTest do
              Biome.validate(%{biome | climate: %{humidity: 0.5}})
 
     assert length(WorldGenConfig.references(config)) == 4
+  end
+
+  test "a world chooses the heights of its clouds" do
+    config = generator()
+    assert Clouds.heights(config.clouds) == [600, 750, 950]
+    low = Clouds.new!(%{rain: 200, scattered: 264, veils: 4096})
+    assert :ok = WorldGenConfig.validate(%{config | clouds: low})
+
+    for {attrs, message} <- [
+          {%{rain: 0}, "from 1 to 4096"},
+          {%{rain: 600.5}, "from 1 to 4096"},
+          {%{veils: 5000}, "from 1 to 4096"},
+          {%{rain: 700}, "at least 64 blocks above rain"},
+          {%{scattered: 900}, "veils as far above scattered"}
+        ] do
+      error = assert_raise ArgumentError, fn -> Clouds.new!(attrs) end
+      assert error.message =~ message
+      forged = %{config | clouds: struct!(Clouds, attrs)}
+      assert {:error, :invalid_worldgen} = WorldGenConfig.validate(forged)
+      assert WorldGenConfig.problem(forged) =~ "clouds: "
+    end
+
+    assert {:error, :invalid_worldgen} = WorldGenConfig.validate(%{config | clouds: nil})
   end
 
   test "worlds have any height from 64 to 2,048 blocks, wherever their carvers end" do

@@ -71,12 +71,25 @@ The engine owns the time and the weather; see [world generation](world-generatio
 
 `sky.wgsl` draws stars and a square sun and moon wherever nothing else is. Distant terrain fades into the color of the air behind it.
 
-The clouds lie in one plane at Y=420 and drift. Everything that depends on them changes there:
+### Clouds
 
-- **Below.** Clouds shade the land and the islands, hide the sky, and rain falls. They also hide what is built above them.
-- **Above.** Nothing is shaded or wet, and the sky stays clear in any weather, because clouds and rain no longer take anything from the light. This light fades in between 40 blocks below and 40 above the plane, as the eye moves. Clouds lie over the land and shine in the sun, and lightning lights them up from below.
+Clouds drift in three layers, and the higher ones are faster. Their heights are [settings of the world](world-generation.md#clouds), and the [weather](world-generation.md#weather) decides how much of the sky each one covers:
 
-The [fog pass](#fog) draws clouds in front of land, because it knows how far away each pixel is. The sky itself draws the ones that only hide the sky. Clouds dissolve closer than 60 blocks to the eye, so one flies through them without a jump.
+| Layer | Begins at | Looks like |
+| --- | ---: | --- |
+| Rain clouds | Y=600 | a wide floor of boxes, up to 64 blocks thick |
+| Scattered clouds | Y=750 | single heaps, up to 34 blocks thick |
+| Veils | Y=950 | thin, flat stripes |
+
+`clouds.rs` holds the rules and paints one small picture for all layers. Each pixel is one square of cloud. The squares with the highest values are filled first, so a layer that should cover a third of the sky covers exactly that, and it grows and shrinks at its edges. `clouds.wgsl` follows each line of sight from square to square through the boxes. Tops catch the sun and throw shadows on their neighbors, and hollows stay dark.
+
+Everything that depends on the rain clouds changes as the eye moves through them:
+
+- **Below.** They shade the land and the islands, hide the sky, and rain falls.
+- **Inside.** There is only mist. Boxes dissolve between 60 and 12 blocks from the eye, and mist takes their place, so no edge shows.
+- **Above.** Nothing is wet or dark, and the sky stays bright in any weather. The clouds lie over the land like a sea. The layers above still throw shadows on it.
+
+The sky draws the layers that lie above the eye and hide nothing but the sky. The [fog pass](#fog) draws all others, because it knows how far away each pixel is. A line of sight always meets the nearest layer first. The [film](#film) puts these clouds before the fog when the eye is above the base of the rain clouds, and behind it otherwise.
 
 The pause menu shows the time and the weather. A click lets three hours pass, or takes the next weather and keeps it until the game ends. The [control socket](automation.md) can do the same.
 
@@ -84,16 +97,18 @@ The pause menu shows the time and the weather. A click lets three hours pass, or
 
 `fog.wgsl` runs once the world is drawn, because both of its jobs only need to know how far away each pixel is. It works at half the size of the picture.
 
-- **Fog.** It walks 24 steps along each line of sight, up to 420 blocks or to the [darkness underground](#underground), and asks the shadow maps at every step whether the sun and the sky reach that place. This gives shafts of light between trees and keeps fog in caves dark. Fog lies low and drifts in wisps. None lies above the clouds, so from up there the walk begins at the clouds, and one sees fog in the valleys from any height. Every biome has a little of it, which grows at dawn and in the rain.
+- **Fog.** It walks 24 steps along each line of sight, up to 420 blocks or to the [darkness underground](#underground), and asks the shadow maps at every step whether the sun and the sky reach that place. This gives shafts of light between trees and keeps fog in caves dark. Fog lies low and drifts in wisps. None lies above the base of the rain clouds, so from up there the walk begins at that height, and one sees fog in the valleys from any height. Every biome has a little of it, which grows at dawn and in the rain.
 - **Shade in corners.** Twelve tries around each surface tell how much stands close to it. This stops at 160 blocks.
 
 The film scales both up again. It only mixes values from about the same distance, so that fog does not leak over edges.
 
 ## Rain and lightning
 
-`rain.wgsl` moves 6,000 drops and 1,500 splashes without any data from the processor. The drops fill a box of 36 blocks around the eye. The map from above says what is under a roof and how high the ground is, and the [depth](#underground) says the rest, so rain stays out of caves and houses. None falls above the clouds. Wet ground is darker and mirrors some of the sky.
+`rain.wgsl` moves 6,000 drops and 1,500 splashes without any data from the processor. The drops fill a box of 36 blocks around the eye. The map from above says what is under a roof and how high the ground is, and the [depth](#underground) says the rest, so rain stays out of caves and houses. All of it comes from the base of the rain clouds, and none falls above it. Wet ground is darker and mirrors some of the sky.
 
 In a storm, lightning may strike every 8 seconds. The bolt appears in the sky, and its light reaches the clouds, the fog and everything that sees the sky. The flash is adjusted to how much the eye has adapted, so that it does not blind at night.
+
+From above, a storm flickers inside its clouds every few seconds. About one flicker in seven sends a bolt up out of them. Both are only for the eye and make no difference in the world.
 
 ## Film
 
@@ -109,6 +124,8 @@ The world is drawn into a picture that can hold light brighter than white. `film
 | Storm, no limit | 5.4 ms | 5.2 ms |
 | Either, following a 120 Hz screen | 8.3 ms | 4.3 ms |
 
+The three layers of clouds take 0.3 ms more of the card than the flat clouds before them, both from the ground in a storm and above it. That was measured while following a 120 Hz screen.
+
 The card lowers its clock when it has little to do, which can double such numbers, so compare only captures taken in the same way. A window behind others always follows the screen, even without a limit, so keep it in front while measuring.
 
 ## Tests
@@ -119,7 +136,7 @@ The shaders are checked without a graphics card. One more test draws a floor bel
 mise exec -- cargo test --manifest-path native/Cargo.toml -p wyram_client a_roof_throws_a_shadow --locked -- --ignored
 ```
 
-Six tests in `distant/underground_tests.rs` and four in `distant/height_tests.rs` need a card too. They look and measure light in a world without any loaded cover, deep in the ground and far above it. The drops of rain themselves have no test:
+Six tests in `distant/underground_tests.rs` and six in `distant/height_tests.rs` need a card too. They look and measure light in a world without any loaded cover, deep in the ground and far above it. The drops of rain themselves have no test:
 
 ```powershell
 mise exec -- cargo test --manifest-path native/Cargo.toml -p wyram_client --locked -- --ignored underground height_tests

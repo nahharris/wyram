@@ -53,7 +53,7 @@ fn resident_blended_draw_matches_vertex_reference_pixels() {
     let palette = Palette::new(&colors, &descriptors, &HashMap::new(), 1);
     let painter = Painter::new(&device, &queue, &palette);
     let shared = crate::distant::Shared::new(&device);
-    let mut light = Light::new(&device, &shared, &painter.layout);
+    let mut light = Light::new(&device, &queue, &shared, &painter.layout);
     let view = View {
         eye: Vec3::ZERO,
         ahead: Vec3::Z,

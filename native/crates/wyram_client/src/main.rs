@@ -3,6 +3,7 @@ mod camera;
 mod characters;
 mod chunk_mesh;
 mod chunk_wire;
+mod clouds;
 mod distant;
 mod film;
 mod flight_input;
@@ -406,7 +407,7 @@ impl Graphics {
         let painter = paint::Painter::new(&device, &queue, &paint::Palette::default());
         let mood = sky::Sky::default().mood(0.0);
         let distant_shared = distant::Shared::new(&device);
-        let light = light::Light::new(&device, &distant_shared, &painter.layout);
+        let light = light::Light::new(&device, &queue, &distant_shared, &painter.layout);
         let depth = Self::create_depth(&device, &config);
         let size = [config.width, config.height];
         let fog = fog::Fog::new(&device, &light.layout, &depth, size);
@@ -685,7 +686,8 @@ impl Graphics {
                 .write_buffer(&self.characters, 0, bytemuck::cast_slice(characters));
         }
         self.mood = mood;
-        self.film.expose(&self.queue, &mood);
+        let clouds_first = self.light.clouds_first(&mood, position.y);
+        self.film.expose(&self.queue, &mood, clouds_first);
         let aspect = self.config.width as f32 / self.config.height as f32;
         let height = (field_of_view.to_radians() / 2.0).tan();
         let matrix =

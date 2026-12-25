@@ -5,6 +5,8 @@ defmodule Wyram.Engine.Weather do
   Time is divided into spells. Each draws its own numbers, and the share of rain and fog
   that a biome asks for decides what they mean there. A spell therefore brings rain to
   the wettest biomes first, and near borders the weather of both sides mixes.
+
+  A weather also tells how much of the sky each of the three layers of clouds covers.
   """
 
   @spell 240
@@ -12,7 +14,14 @@ defmodule Wyram.Engine.Weather do
   @change 60
 
   @type climate :: %{clouds: float(), rain: float(), storms: float(), fog: float()}
-  @type t :: %{clouds: float(), rain: float(), storm: float(), fog: float()}
+  @type t :: %{
+          rain_clouds: float(),
+          scattered: float(),
+          veils: float(),
+          rain: float(),
+          storm: float(),
+          fog: float()
+        }
 
   @doc "The weather that `climate` has `time` seconds after the start of the world."
   @spec at(climate(), non_neg_integer(), number()) :: t()
@@ -21,18 +30,49 @@ defmodule Wyram.Engine.Weather do
     into = time - index * @spell - (@spell - @change)
     share = smooth(max(into, 0) / @change)
 
-    now =
-      if share == 0,
-        do: spell(climate, seed, index),
-        else:
+    if share == 0,
+      do: climate |> spell(seed, index) |> clouded(),
+      else:
+        clouded(
           blend([
             {spell(climate, seed, index), 1 - share},
             {spell(climate, seed, index + 1), share}
           ])
+        )
+  end
 
-    # Clouds gather before the first drop falls.
-    wet = min(max((now.clouds - 0.4) / 0.4, 0.0), 1.0)
-    %{now | rain: now.rain * wet, storm: now.storm * wet}
+  @doc """
+  Shares the clouds of a weather out among the three layers.
+
+  Up to half a sky of them are scattered ones. More of them sink and grow into rain clouds,
+  which thins out the scattered ones above. There is never more rain or lightning than rain
+  clouds, so they gather before the first drop falls.
+  """
+  @spec clouded(%{:clouds => number(), :rain => number(), :storm => number(), atom() => number()}) ::
+          map()
+  def clouded(%{clouds: clouds, rain: rain, storm: storm} = weather) do
+    heavy = min(max((clouds - 0.5) / 0.35, 0.0), 1.0)
+
+    weather
+    |> Map.delete(:clouds)
+    |> Map.merge(%{
+      rain_clouds: heavy,
+      scattered: clouds * (1 - 0.6 * heavy),
+      veils: min(clouds * 1.5, 0.6),
+      rain: rain * heavy,
+      storm: storm * heavy
+    })
+  end
+
+  @doc """
+  The weather of the skies above some land. The land's rain clouds and all that falls from
+  them stay below whoever rises through them, and the skies may add their own.
+  """
+  @spec above(t(), t()) :: t()
+  def above(skies, land) do
+    Enum.reduce([:rain_clouds, :rain, :storm], skies, fn key, weather ->
+      %{weather | key => max(skies[key], land[key])}
+    end)
   end
 
   @doc "Mixes weathers, or the airs of several biomes, by their weights."
