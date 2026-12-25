@@ -23,7 +23,19 @@ defmodule Wyram.WorldGen.Biome do
   A surface biome can raise `mesas` with a noise `field` and a summit `height` above sea
   level. Its `bands` change the rock from each named world height up to the next band.
   """
-  alias Wyram.WorldGen.{Air, Cover, Feature, Field, Realms, Rooms, Schema, Structure, Weather}
+  alias Wyram.WorldGen.{
+    Air,
+    Cover,
+    Feature,
+    Field,
+    Realms,
+    Rooms,
+    Schema,
+    Sealed,
+    Structure,
+    Weather
+  }
+
   @axes [:temperature, :humidity, :continentalness, :erosion, :elevation, :tectonics]
   @own_axes [:temperature, :humidity]
   defstruct id: nil,
@@ -71,6 +83,7 @@ defmodule Wyram.WorldGen.Biome do
           Enum.map(value.bands, & &1.block) ++
           Enum.flat_map(value.features, &[&1.block, &1.accent]) ++
           Enum.map(value.cover, & &1.block) ++
+          Sealed.references(value.rooms && value.rooms.sealed) ++
           Enum.flat_map(value.structures, &Structure.references/1),
         &is_nil/1
       )
@@ -199,8 +212,8 @@ defmodule Wyram.WorldGen.Biome do
 
   defp cave_problem(%{realm: :underworld} = value) do
     cond do
-      not (is_nil(value.rooms) or Rooms.validate(value.rooms) == :ok) ->
-        "rooms: takes a valid %Wyram.WorldGen.Rooms{}"
+      problem = value.rooms && Rooms.problem(value.rooms) ->
+        "rooms: takes a valid %Wyram.WorldGen.Rooms{}, but #{problem}"
 
       not (is_list(value.cover) and length(value.cover) <= 4 and
                Enum.all?(value.cover, &(Cover.validate(&1) == :ok))) ->

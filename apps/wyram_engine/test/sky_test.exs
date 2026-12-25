@@ -3,7 +3,7 @@ defmodule Wyram.Engine.SkyTest do
   import ExUnit.CaptureLog
   alias Wyram.Block.Ref
   alias Wyram.Engine.{Sky, WorldGenerator, WorldSave}
-  alias Wyram.WorldGen.{Air, Biome, Config, Weather}
+  alias Wyram.WorldGen.{Air, Biome, Clouds, Config, Weather}
 
   @moduletag :tmp_dir
   @rainy %{clouds: 1.0, rain: 1.0, storms: 0.0, fog: 0.0}
@@ -19,7 +19,14 @@ defmodule Wyram.Engine.SkyTest do
           name: nil,
           id: make_ref(),
           directory: dir,
-          generation: %{seed: 7, resource: nil, weather: [@rainy], air: [@clear_air]},
+          generation: %{
+            seed: 7,
+            resource: nil,
+            weather: [@rainy],
+            air: [@clear_air],
+            clouds: [600, 750, 950],
+            skies: nil
+          },
           now: fn -> :counters.get(clock, 1) end
         ],
         options
@@ -110,6 +117,42 @@ defmodule Wyram.Engine.SkyTest do
     # The chosen weather is the same everywhere, but the air stays that of the place.
     :ok = Sky.set_weather("storm", sky)
     assert %{rain: 1.0, haze: 9.0} = Sky.at({0, -900, 0}, sky)
+  end
+
+  test "a storm stays below whoever rises above it into dry skies", %{tmp_dir: dir} do
+    stone = Ref.new!("game", "stone")
+    ground = %{surface: stone, soil: stone, rock: stone}
+
+    land =
+      Map.merge(ground, %{
+        id: "land",
+        realm: :surface,
+        weather: Weather.new!(%{rain: 1, storms: 1})
+      })
+
+    dry = Weather.new!(%{clouds: 0.1, rain: 0, fog: 0})
+    skies = Map.merge(ground, %{id: "skies", realm: :skies, weather: dry})
+
+    config =
+      Config.new!(%{
+        biomes: Enum.map([land, skies], &Biome.new!/1),
+        clouds: Clouds.new!(%{rain: 580, scattered: 700, veils: 800})
+      })
+
+    {:ok, context} = WorldGenerator.compile(config, 7, nil, %{"game:stone" => 1})
+    {sky, _} = start(dir, generation: context)
+
+    [below | _] = seen = for y <- 300..900//4, do: Sky.at({0, y, 0}, sky)
+    assert below.storm > 0 and below.rain > 0
+    assert below.cloud_heights == [580, 700, 800]
+
+    for now <- seen,
+        key <- [:rain_clouds, :rain, :storm],
+        do: assert_in_delta(now[key], below[key], 1.0e-6)
+
+    # The other clouds are those of the skies.
+    assert List.last(seen).scattered < 0.2
+    assert below.scattered > 0.3
   end
 
   test "a saved world remembers its time", %{tmp_dir: dir} do

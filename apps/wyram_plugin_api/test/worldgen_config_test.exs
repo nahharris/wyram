@@ -7,6 +7,7 @@ defmodule Wyram.WorldGenConfigTest do
     Air,
     Biome,
     Caverns,
+    Clouds,
     Cover,
     Feature,
     Field,
@@ -14,6 +15,7 @@ defmodule Wyram.WorldGenConfigTest do
     Part,
     Realms,
     Rooms,
+    Sealed,
     Structure,
     Weather
   }
@@ -69,6 +71,29 @@ defmodule Wyram.WorldGenConfigTest do
              Biome.validate(%{biome | climate: %{humidity: 0.5}})
 
     assert length(WorldGenConfig.references(config)) == 4
+  end
+
+  test "a world chooses the heights of its clouds" do
+    config = generator()
+    assert Clouds.heights(config.clouds) == [600, 750, 950]
+    low = Clouds.new!(%{rain: 200, scattered: 264, veils: 4096})
+    assert :ok = WorldGenConfig.validate(%{config | clouds: low})
+
+    for {attrs, message} <- [
+          {%{rain: 0}, "from 1 to 4096"},
+          {%{rain: 600.5}, "from 1 to 4096"},
+          {%{veils: 5000}, "from 1 to 4096"},
+          {%{rain: 700}, "at least 64 blocks above rain"},
+          {%{scattered: 900}, "veils as far above scattered"}
+        ] do
+      error = assert_raise ArgumentError, fn -> Clouds.new!(attrs) end
+      assert error.message =~ message
+      forged = %{config | clouds: struct!(Clouds, attrs)}
+      assert {:error, :invalid_worldgen} = WorldGenConfig.validate(forged)
+      assert WorldGenConfig.problem(forged) =~ "clouds: "
+    end
+
+    assert {:error, :invalid_worldgen} = WorldGenConfig.validate(%{config | clouds: nil})
   end
 
   test "worlds have any height from 64 to 2,048 blocks, wherever their carvers end" do
@@ -288,6 +313,47 @@ defmodule Wyram.WorldGenConfigTest do
       assert_raise ArgumentError, message, fn ->
         WorldGenConfig.new!(%{biomes: biomes, caverns: caverns})
       end
+    end
+  end
+
+  test "rooms can be sealed, with a trail that leads there and things that grow only inside" do
+    ref = Ref.new!("game", "stone")
+    vein = Ref.new!("game", "vein")
+    shard = Ref.new!("game", "shard")
+    grown = Feature.new!(%{kind: :cluster, block: shard, accent: shard})
+    sealed = Sealed.new!(%{distance: 300, trail: vein, reach: 40, features: [grown]})
+    deep = %{id: "deep", realm: :underworld, rock: ref}
+    biome = Biome.new!(Map.put(deep, :rooms, Rooms.new!(%{sealed: sealed})))
+    assert Enum.sort(Enum.uniq(Biome.references(biome))) == Enum.sort([ref, vein, shard])
+    # Neither is needed.
+    assert Rooms.new!(%{}).sealed == nil
+    assert Sealed.references(Sealed.new!(%{})) == []
+
+    for {bad, message} <- [
+          {%{distance: 127}, ~r/distance: takes whole numbers from 128 to 1024/},
+          {%{trail: "vein"}, ~r/trail: is not a block/},
+          {%{reach: 97}, ~r/reach: takes whole numbers from 24 to 96/},
+          {%{salt: -1}, ~r/salt:/},
+          {%{features: [%{grown | kind: :waterfall, radius: 8}]}, ~r/features: .*waterfalls/},
+          {%{features: [grown, grown]}, ~r/features: .* a salt of its own/},
+          {%{features: [%{grown | support_depth: 4}]}, ~r/without support_depth/}
+        ] do
+      assert_raise ArgumentError, message, fn -> Sealed.new!(bad) end
+
+      assert_raise ArgumentError, ~r/rooms: .*sealed: /, fn ->
+        rooms = %{Rooms.new!(%{}) | sealed: struct!(sealed, bad)}
+        Biome.new!(Map.put(deep, :rooms, rooms))
+      end
+    end
+
+    # They count for the most features of a realm.
+    features = for salt <- 1..8, do: %{grown | salt: salt}
+    more = Sealed.new!(%{features: Enum.take(features, 4)})
+    fields = %{rooms: Rooms.new!(%{sealed: more}), features: features}
+    biomes = for i <- 1..6, do: Biome.new!(Map.merge(%{deep | id: "deep#{i}"}, fields))
+
+    assert_raise ArgumentError, ~r/64 features in the realm :underworld/, fn ->
+      WorldGenConfig.new!(%{biomes: generator().biomes ++ biomes})
     end
   end
 

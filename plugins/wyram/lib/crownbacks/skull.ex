@@ -2,7 +2,7 @@ defmodule Wyram.Crownbacks.Skull do
   @moduledoc "Blunt muzzle, paired galleries and grinding jaws under the crown."
   import Wyram.Crownbacks.Geometry
 
-  def bones(body, at) do
+  def bones(%{breed: :sixpeak} = body, at) do
     {depth, width} = body.skull
     # Tip the muzzle toward the ground while leaving the orbit above the cheek.
     p = fn {x, y, z} -> at.({x * width / 20, y * width / 20 + z * 0.085, z * depth / 24}) end
@@ -18,6 +18,85 @@ defmodule Wyram.Crownbacks.Skull do
         [jaw(p, s, body.jaw), crown(p, s, body.horns)]
       end
     ]
+  end
+
+  def bones(body, at) do
+    {length, width} = body.skull
+    shovel = body.breed == :furrowhorn
+    {roof, lip, brow} = if shovel, do: {1.5, 3.9, 2.8}, else: {4.2, 1.6, 5.3}
+    side = width / 2 - 1.7
+
+    [
+      beam(at.({-side + 2, 0, -4}), at.({side - 2, 0, -4}), 3.7),
+      beam(at.({0, roof - 1, -6}), at.({0, -1, -length + 3}), {3.7, 3}),
+      beam(at.({-lip, -1.6, -length + 1.5}), at.({lip, -1.6, -length + 1.5}), 1.5),
+      for s <- [-1, 1] do
+        p = fn x, y, z -> at.({s * x, y, z}) end
+
+        [
+          chain([
+            {p.(side, 0, -2), 1.7},
+            {p.(side, -1.4, -7), 1.45},
+            {p.(lip, -1.9, -length + 2), 1.45}
+          ]),
+          chain([
+            {p.(side - 1, brow, -3), 1.75},
+            {p.(side - 0.4, brow - 0.4, -8), 1.45},
+            {p.(lip, 0, -length + 2), 1.75}
+          ])
+        ]
+      end,
+      cut(at.({0, 0, 2}), at.({0, 0, -6}), 1.8),
+      for s <- [-1, 1] do
+        [
+          cut(
+            at.({s * 9, brow - 2.3, -6.5}),
+            at.({s * 2.6, brow - 2.3, -6.5}),
+            if(shovel, do: 1.65, else: 2.2)
+          ),
+          cut(at.({s * 1.9, -0.4, -length - 1}), at.({s * 1.7, roof - 1, -9}), 1.4),
+          cut(at.({s * 6, -3.25, -7}), at.({s * 3, -3.6, -15}), 1.48)
+        ]
+      end,
+      for s <- [-1, 1] do
+        [
+          mandible(at, s, side, body.jaw, shovel),
+          crown(at, s, body.horns, side, brow, shovel)
+        ]
+      end
+    ]
+  end
+
+  defp mandible(at, s, side, length, shovel) do
+    chin = if shovel, do: 1.05, else: 1.85
+    y = if shovel, do: -4.6, else: -5.8
+
+    [
+      chain([
+        {at.({s * side, -1, -2}), 1.45},
+        {at.({s * side, y, -2.6}), 1.55},
+        {at.({s * (side - 1), y, -13}), 1.1},
+        {at.({s * 2, y, -length - 1}), chin},
+        {at.({0, y, -length - 1}), chin}
+      ]),
+      for i <- 0..6 do
+        x = s * (side - 0.2 * i)
+        z = -5.5 - 1.45 * i
+        beam(at.({x, -2.1, z}), at.({x, y, z}), {0.59, 0.51})
+      end
+    ]
+  end
+
+  defp crown(at, s, side_lengths, side, brow, shovel) do
+    for {len, i} <- Enum.with_index(side_lengths) do
+      x = if shovel, do: side - 2 + i * 1.95, else: side - 1.25 + i * 0.85
+      y = brow + 0.45 - i * if(shovel, do: 1.45, else: 2.55)
+      base = at.({s * x, y, -2})
+      dir = unit(sub(at.({s * (x + 0.13), y + if(shovel, do: 0.09, else: 0.31), -1}), base))
+      collar = add(base, mul(dir, len * 0.23))
+      tip = add(base, mul(dir, len))
+      [beam(base, collar, {1.42, 1.22}), beam(collar, tip, {0.97, 0.12})]
+    end
   end
 
   defp cheek(p, s) do

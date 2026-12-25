@@ -228,7 +228,13 @@ pub fn instances_where<'a>(
         if !wanted(b.realm) {
             continue;
         }
-        for f in b.features.iter().filter(|f| f.density > 0.0) {
+        // What grows only in sealed caverns comes first, so that nothing smaller hides it.
+        let sealed = b.rooms.as_ref().and_then(|rooms| rooms.sealed.as_ref());
+        let sealed = sealed.filter(|_| nearby.has_sealed());
+        let sealed = sealed.into_iter().flat_map(|s| &s.features);
+        let all = sealed.map(|f| (f, true));
+        let all = all.chain(b.features.iter().map(|f| (f, false)));
+        for (f, only_sealed) in all.filter(|(f, _)| f.density > 0.0) {
             if f.kind == waterfalls::KIND {
                 waterfalls::instances(g, biome, f, min, max, &mut out);
                 continue;
@@ -279,7 +285,9 @@ pub fn instances_where<'a>(
                         Realm::Ocean => stand(column.height + 1),
                         Realm::Skies => column.island.iter().for_each(|i| stand(i.1 + 1)),
                         Realm::Underworld => {
-                            ends(g, f, [x, z], &column, hash, [min[1], max[1]]).for_each(stand);
+                            ends(g, f, [x, z], &column, hash, [min[1], max[1]])
+                                .filter(|y| !only_sealed || column.is_sealed(*y))
+                                .for_each(stand);
                         }
                     }
                 }

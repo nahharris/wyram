@@ -1,4 +1,5 @@
 import Std
+import Noise
 
 namespace Runs
 
@@ -497,3 +498,182 @@ theorem borders_are_visited (low : Int) (n : Nat) (next : Int → Int) (block)
   exact eq_visited _ low n _ c l fun y a b => v y a (by omega)
 
 end Runs
+
+namespace Structure
+
+-- One material (none is a cut) and all spans of a builder part, after
+-- bending, repetition and mirroring. A span is opaque, so the equality
+-- includes both endpoints and both radii, with no numerical assumptions.
+variable {α : Type}
+abbrev Part (α : Type) := Option Nat × List α
+
+def segments (parts : List (Part α)) : List (Option Nat × α) :=
+  parts.flatMap fun p => p.2.map fun span => (p.1, span)
+
+-- Group adjacent equal keys from the right. A singleton stays unchanged.
+def join (p : Part α) : List (Part α) → List (Part α)
+  | [] => [p]
+  | q :: rest =>
+    if p.1 = q.1 then (p.1, p.2 ++ q.2) :: rest else p :: q :: rest
+
+def compact (parts : List (Part α)) := parts.foldr join []
+
+theorem expand (parts : List (Part α)) : segments (compact parts) = segments parts := by
+  induction parts with
+  | nil => rfl
+  | cons p ps ih =>
+    have h (tail : List (Part α)) : segments (join p tail) = segments (p :: tail) := by
+      cases tail with
+      | nil => rfl
+      | cons q rest =>
+        by_cases eq : p.1 = q.1
+        · simp [join, eq, segments, List.map_append, List.append_assoc]
+        · simp [join, eq]
+    change segments (join p (compact ps)) = _
+    rw [h]
+    simp only [segments, List.flatMap_cons] at ih ⊢
+    rw [ih]
+
+theorem every_choice (choices : List (List (Part α))) :
+    (choices.map compact).map segments = choices.map segments := by
+  induction choices with
+  | nil => rfl
+  | cons ps rest ih => simp only [List.map_cons, expand, ih]
+
+end Structure
+
+namespace Wear
+
+-- One world position on one placed part, after projection onto its axis.
+-- depth is the capped field value before multiplication by the wear amount.
+-- The same instance seed, position and taper give this input in every reader.
+structure Sample where
+  block : Nat
+  radius : Rat
+  distanceSq : Rat
+  depth : Rat
+  nonnegative : 0 ≤ depth
+
+variable (r : Noise.Rounding)
+
+def square (x : Rat) := r.round (x * x)
+
+def width (cell : Rat) (p : Sample) :=
+  if p.block = 0 ∨ cell ≤ p.radius then p.radius else cell
+
+def inside (cell : Rat) (p : Sample) : Bool :=
+  decide (p.distanceSq ≤ square r (width cell p))
+
+-- Placed::reaches. Keep the outer rejection and the strict tip check.
+def hit (cell amount : Rat) (p : Sample) : Bool :=
+  let loss := r.round (amount * p.depth)
+  inside r cell p && decide (p.block = 0 ∨ amount = 0 ∨
+    (loss < p.radius ∧ p.distanceSq ≤ square r (r.round (width cell p - loss))))
+
+theorem cut (cell amount : Rat) (p : Sample) (h : p.block = 0) :
+    hit r cell amount p = inside r 0 p := by
+  simp [hit, inside, width, h]
+
+private theorem square_mono {x y : Rat} (hx : 0 ≤ x) (h : x ≤ y) :
+    square r x ≤ square r y := by
+  apply r.mono
+  have := Rat.mul_nonneg (a := y - x) (b := y + x) (by grind) (by grind)
+  grind
+
+private theorem rounded_mono {x y : Rat} (hx : 0 ≤ x) (h : x ≤ y) :
+    square r (r.round x) ≤ square r (r.round y) := by
+  have zero : r.round 0 = 0 := by simpa using r.int (k := 0) (by decide) (by decide)
+  exact square_mono r (by have := r.mono hx; grind) (r.mono h)
+
+private theorem radius_le (cell : Rat) (p : Sample) : p.radius ≤ width cell p := by
+  unfold width
+  split <;> grind
+
+theorem hit_mono (cell a b : Rat) (p : Sample) (ha : 0 ≤ a) (hab : a ≤ b)
+    (h : hit r cell b p = true) : hit r cell a p = true := by
+  simp only [hit, Bool.and_eq_true, decide_eq_true_eq] at h ⊢
+  refine ⟨h.1, ?_⟩
+  rcases h.2 with cutout | zero | ⟨tip, boundary⟩
+  · exact .inl cutout
+  · exact .inr (.inl (by grind))
+  · have product : a * p.depth ≤ b * p.depth := by
+      have := Rat.mul_nonneg (a := b - a) (by grind) p.nonnegative
+      grind
+    have loss := r.mono product
+    have wide := radius_le cell p
+    have bound := rounded_mono r (x := width cell p - r.round (b * p.depth))
+      (y := width cell p - r.round (a * p.depth)) (by grind) (by grind)
+    exact .inr (.inr ⟨by grind, Rat.le_trans boundary bound⟩)
+
+-- A distant sample can widen a thin solid. Its loss is taken off the
+-- widened outline and a completely eroded tip cannot come back.
+theorem wider (cell amount : Rat) (p : Sample) (hc : 0 ≤ cell)
+    (h : hit r 0 amount p = true) : hit r cell amount p = true := by
+  have order : width 0 p ≤ width cell p := by unfold width; split <;> split <;> grind
+  by_cases c : p.block = 0
+  · rw [cut r cell amount p c, ← cut r 0 amount p c]
+    exact h
+  have base : 0 ≤ width 0 p := by unfold width; split <;> grind
+  simp only [hit, inside, Bool.and_eq_true, decide_eq_true_eq] at h ⊢
+  refine ⟨Rat.le_trans h.1 (square_mono r base order), ?_⟩
+  rcases h.2 with first | second | ⟨tip, boundary⟩
+  · exact .inl first
+  · exact .inr (.inl second)
+  · have wide := radius_le 0 p
+    exact .inr (.inr ⟨tip, Rat.le_trans boundary (rounded_mono r (by grind) (by grind))⟩)
+
+-- The forward writers replace an earlier block, including with zero.
+def paint (test : Sample → Bool) (old : Nat) (p : Sample) :=
+  if test p then p.block else old
+
+-- The point reader stops at the first hit going backwards, even on a cut.
+theorem readers (test : Sample → Bool) (parts : List Sample) (old : Nat) :
+    parts.foldl (paint test) old =
+      ((parts.reverse.find? test).map Sample.block).getD old := by
+  induction parts generalizing old with
+  | nil => rfl
+  | cons p ps ih =>
+    rw [List.foldl_cons, ih, List.reverse_cons, List.find?_append]
+    cases ps.reverse.find? test <;> cases e : test p <;> simp [paint, e]
+
+theorem zero_exact (cell : Rat) (parts : List Sample) :
+    parts.foldl (paint (hit r cell 0)) 0 =
+      ((parts.reverse.find? (inside r cell)).map Sample.block).getD 0 := by
+  have plain : hit r cell 0 = inside r cell := by funext p; simp [hit]
+  rw [plain, readers]
+
+-- Arbitrary previous materials. The implication is on occupancy only:
+-- a disappearing top layer can expose another material or an opening.
+private theorem subset (f g : Sample → Bool)
+    (less : ∀ p, g p = true → f p = true)
+    (cuts : ∀ p, p.block = 0 → f p = g p)
+    (parts : List Sample) (old new : Nat) (prior : old = 0 → new = 0) :
+    parts.foldl (paint f) old = 0 → parts.foldl (paint g) new = 0 := by
+  induction parts generalizing old new with
+  | nil => exact prior
+  | cons p ps ih =>
+    simp only [List.foldl_cons]
+    apply ih
+    by_cases c : p.block = 0
+    · unfold paint
+      rw [cuts p c]
+      split <;> grind
+    · have same := less p
+      unfold paint
+      split <;> split <;> grind
+
+theorem only_loses (cell a b : Rat) (ha : 0 ≤ a) (hab : a ≤ b) (parts : List Sample) :
+    parts.foldl (paint (hit r cell a)) 0 = 0 →
+    parts.foldl (paint (hit r cell b)) 0 = 0 := by
+  apply subset _ _ (fun p => hit_mono r cell a b p ha hab) _ parts 0 0 (fun h => h)
+  intro p c
+  rw [cut r cell a p c, cut r cell b p c]
+
+theorem tile_keeps_solid (cell amount : Rat) (hc : 0 ≤ cell) (parts : List Sample) :
+    parts.foldl (paint (hit r cell amount)) 0 = 0 →
+    parts.foldl (paint (hit r 0 amount)) 0 = 0 := by
+  apply subset _ _ (fun p => wider r cell amount p hc) _ parts 0 0 (fun h => h)
+  intro p c
+  rw [cut r cell amount p c, cut r 0 amount p c]
+
+end Wear

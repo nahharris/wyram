@@ -402,6 +402,36 @@ fn wear_only_takes_blocks_from_the_surface_and_never_fills_an_opening() {
 }
 
 #[test]
+fn a_worn_layer_can_reveal_an_opening_or_an_earlier_material() {
+    let mut s = skeleton();
+    let center = [0.0, 48.5, 0.0];
+    let edge = [0.0, 54.5, 0.0];
+    s.scale = [1.0; 2];
+    s.parts = vec![
+        part(center, center, [12.0; 2], BONE),
+        part(center, center, [5.0; 2], 0),
+        part(center, center, [0.0; 2], MARROW),
+        part(edge, edge, [0.0; 2], MARROW),
+    ];
+    let intact = Generator::new(2026, settings(s.clone())).unwrap();
+    let [x, y, z] = intact.structure_anchors([-2048; 2], [2048; 2])[0];
+    s.wear = 1.0;
+    let worn = Generator::new(2026, settings(s)).unwrap();
+    for (h, expected) in [(y + 48, 0), (y + 54, BONE)] {
+        let p = [x, h, z];
+        assert_eq!(intact.voxel(p), MARROW);
+        assert_eq!(worn.voxel(p), expected);
+        let bytes = worn.chunk(p.map(|v| v.div_euclid(16))).unwrap();
+        let offset = p.map(|v| v.rem_euclid(16) as usize);
+        let i = offset[1] * 256 + offset[2] * 16 + offset[0];
+        assert_eq!(
+            wyram_core::ChunkData::parse(&bytes).unwrap().get(i),
+            expected
+        );
+    }
+}
+
+#[test]
 fn wear_breaks_thin_ends_without_severing_the_middle_of_a_thick_arch() {
     let mut s = skeleton();
     s.parts = vec![part([0.0, 0.5, 0.0], [0.0, 120.5, 0.0], [4.0, 0.25], BONE)];

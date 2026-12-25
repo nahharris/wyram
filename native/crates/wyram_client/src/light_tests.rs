@@ -187,7 +187,7 @@ fn a_roof_throws_a_shadow_and_water_colors_the_light() {
     );
     let painter = Painter::new(&device, &queue, &palette);
     let shared = crate::distant::Shared::new(&device);
-    let mut light = Light::new(&device, &shared, &painter.layout);
+    let mut light = Light::new(&device, &queue, &shared, &painter.layout);
     let mood = crate::sky::mood(10.0, Default::default());
     let view = View {
         eye: Vec3::new(0.0, 5.0, 0.0),

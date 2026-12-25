@@ -11,4 +11,5 @@ defmodule Wyram.Blocks do
   include Wyram.Blocks.Liquids
   include Wyram.Blocks.Skies
   include Wyram.Blocks.CrystalDark
+  include Wyram.Blocks.SealedCaverns
 end

@@ -43,7 +43,7 @@ impl Scene {
             pollster::block_on(adapter.request_device(&Default::default())).unwrap();
         let painter = Painter::new(&device, &queue, &Palette::default());
         let shared = Shared::new(&device);
-        let light = light::Light::new(&device, &shared, &painter.layout);
+        let light = light::Light::new(&device, &queue, &shared, &painter.layout);
         let format = wgpu::TextureFormat::Rgba8Unorm;
         let renderer = Renderer::new(&device, format, &shared, &painter.layout, &light.layout);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {

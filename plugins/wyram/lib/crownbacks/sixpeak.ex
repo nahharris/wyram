@@ -2,6 +2,7 @@ defmodule Wyram.Crownbacks.Sixpeak do
   @moduledoc "The grazer. Lengths are percentages of standing length, counts are per side."
   def body do
     %{
+      breed: :sixpeak,
       skull: {24, 20},
       jaw: 20,
       horns: [5, 4, 3],
