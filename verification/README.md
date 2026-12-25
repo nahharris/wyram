@@ -29,18 +29,28 @@ source declarations. The four memory-intensive harnesses named in
 [`large`](verify.sh) each keep a runner. For the rest, the runner reads
 [estimated milliseconds](kani-times.tsv) from the checked-out commit. It
 assigns the longest remaining harness to the lightest shard. Ties go to the
-first full name in byte order and the lower shard number. Two workers share
-each ordinary shard, so the estimated work can exceed the elapsed time.
+first full name in byte order and the lower shard number.
+
+Within a timed shard the same rule divides work between workers 0 and 1.
+[Kani 0.69.0 sorts by source location](https://github.com/model-checking/kani/blob/kani-0.69.0/kani-driver/src/harness_runner.rs#L124-L149)
+before dispatch, so changing the order of `--harness` flags cannot control
+which worker gets a slow proof. Each worker runs its own `cargo kani -j 1`
+on the same runner. Worker 0 can reuse the inventory build. Worker 1 builds
+separately because Kani modifies its binaries in place. This costs another
+build and an idle worker cannot take work from its sibling if estimates drift.
 
 A new name gets 13 seconds, the rounded median of the 174 ordinary harnesses
 in [CI run 254](https://github.com/nahharris/wyram/actions/runs/51777914912).
 That run had two 35-harness jobs lasting 25m30s and 12m32s. The scheduler
 ignores obsolete names. If the snapshot is missing, contains a malformed row
 or lists a name twice, equal weights restore round robin.
+An ordinary shard with no matching timings or just one harness keeps a
+single `cargo kani -j 2` invocation.
 Retrying a job uses the same snapshot, even after another run has finished.
 
-Each Kani part compares the executed names with its assignment, checks the
-success count and requires every cover property to be reached. The audit
+Each invocation checks the executed names, success count and cover properties.
+Both workers must succeed and their combined names must match the shard
+assignment before the runner writes its single report. The audit
 checks the run ID, commit and part of each report, reconstructs the assignments
 and compares the combined results with the shared inventory including duplicates. Earlier
 successful parts of the same run stay valid on a partial retry.
@@ -53,8 +63,19 @@ in milliseconds per row. Lines starting with `#` record the source. Each
 `proof-*` Kani artifact also has a `timings.tsv` to compare with its `ran`
 file. The timings pair Kani's harness and verification time on the same
 worker. They exclude setup and compilation. The summary reports setup and
-inventory separately from the wall time of the proof command, which includes
-its own compilation. Review those times alongside job start and finish times.
+inventory separately from shard wall time, which includes compilation and
+counts overlapping work only once. The live log labels workers with
+`Thread 0:` and `Thread 1:` for the [CI reporter](../scripts/ci-report.py).
+
+To check worker balance, compare the two workers' estimated loads and their
+last verification timestamps in each ordinary job. In
+[CI 260, kani-3](https://github.com/nahharris/wyram/actions/runs/51792397202/job/160116577922),
+`a_ramp_stays_close_to_its_middle` started last and took 608 seconds. The
+other worker finished 9m01s earlier despite nearly equal shard estimates.
+For the same inventory and timing snapshot, check that each worker runs
+its assigned names exactly once, the shard still reports the same 34 names,
+and the audit and timing summary both account for all 178. Compare elapsed
+time and runner-minutes across hosted runs before claiming a speedup.
 
 ### Before a pull request
 

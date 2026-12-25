@@ -35,8 +35,7 @@ declare -A large=(
 parallel=(kani-{1..5})
 
 schedule() {
-  local inventory=$1 group weight name i least
-  local -a load=()
+  local inventory=$1 group
   test -s "$inventory"
   sort -cu "$inventory"
   for group in "${!large[@]}"; do
@@ -58,26 +57,34 @@ schedule() {
     echo "No usable Kani timings. Using equal weights."
     : > "$scratch/weights"
   fi
+  cut -f1 "$scratch/weights" > "$scratch/timed"
   # 13 seconds is the rounded median in CI run 254. With no matches the
   # equal weights reduce to round robin over the sorted compiler inventory.
   awk '
     FILENAME == ARGV[1] { ms[$1] = $2; next }
     { weight = ($0 in ms ? ms[$0] : 13000); print weight, $0 }
   ' "$scratch/weights" "$scratch/parallel" | sort -k1,1nr -k2 > "$scratch/ordered"
+  distribute "$scratch/ordered" "${parallel[@]}"
+}
 
-  # Longest processing time first. Keep the lower shard index on ties.
-  for i in "${!parallel[@]}"; do load[i]=0; done
+# Longest processing time first, breaking ties by shard or worker index.
+# Keep each subsequence in weight order for a second pass within the shard.
+distribute() {
+  local ordered=$1 weight name i least group
+  shift
+  local -a groups=("$@") load=()
+  for i in "${!groups[@]}"; do load[i]=0; done
   while read -r weight name; do
     least=0
-    for i in "${!parallel[@]}"; do
+    for i in "${!groups[@]}"; do
       if (( load[i] < load[least] )); then least=$i; fi
     done
-    printf '%s\n' "$name" >> "$scratch/${parallel[least]}"
+    printf '%s %s\n' "$weight" "$name" >> "$scratch/${groups[least]}.ordered"
     (( load[least] += weight ))
-  done < "$scratch/ordered"
-  for i in "${!parallel[@]}"; do
-    group=${parallel[i]}
-    sort -o "$scratch/$group" "$scratch/$group"
+  done < "$ordered"
+  for i in "${!groups[@]}"; do
+    group=${groups[i]}
+    cut -d ' ' -f2- "$scratch/$group.ordered" | sort > "$scratch/$group"
     echo "$group assigned $(wc -l < "$scratch/$group") harnesses, estimated ${load[i]} ms"
   done
 }
@@ -259,8 +266,8 @@ fi
 schedule "$scratch/all"
 setup_seconds=$(( SECONDS - kani_start ))
 
-run_group() {
-  local jobs=$1 group=$2 name log="$scratch/$2.log"
+run_batch() {
+  local jobs=$1 group=$2 lane=${3:-} name log="$scratch/$2.log"
   local -a filters=()
   while read -r name; do
     filters+=(--harness "$name")
@@ -268,23 +275,31 @@ run_group() {
   local count=$((${#filters[@]} / 2))
   if (( count == 0 )); then echo "Empty Kani part: $group" >&2; exit 1; fi
   echo "Checking $count Kani harnesses ($group)"
-  local start=$SECONDS report="$reports/proof-$group"
-  cargo kani -Z stubbing -j "$jobs" --output-format terse --exact "${filters[@]}" | tee "$log"
-  local elapsed=$(( SECONDS - start ))
+  local -a kani=(cargo kani -Z stubbing -j "$jobs" --output-format terse --exact "${filters[@]}")
+  if [[ -n $lane ]]; then
+    # Kani instruments goto files in place. Only worker 0 inherits the finished
+    # inventory build. Keep intermediates under each worker's own target.
+    unset CARGO_BUILD_BUILD_DIR
+    export TMPDIR="$scratch/$group.tmp" CARGO_BUILD_JOBS=1
+    mkdir "$TMPDIR"
+    if [[ $lane == 1 ]]; then
+      kani+=(--target-dir "$scratch/target-1")
+    fi
+    # Keep raw output private for checks. Prefix live lines for ci-report.py.
+    "${kani[@]}" | tee "$log" | stdbuf -oL sed "s/^/Thread $lane: /"
+  else
+    "${kani[@]}" | tee "$log"
+  fi
   grep -Fxq "Complete - $count successfully verified harnesses, 0 failures, $count total." "$log" ||
     { echo "Missing successful Kani harnesses in $group" >&2; exit 1; }
-  sed -nE 's/^(Thread [0-9]+: )?Checking harness (.+)\.\.\.$/\2/p' "$log" | sort > "$scratch/ran"
-  diff -u "$scratch/$group" "$scratch/ran"
+  sed -nE 's/^(Thread [0-9]+: )?Checking harness (.+)\.\.\.$/\2/p' "$log" | sort > "$scratch/$group.ran"
+  diff -u "$scratch/$group" "$scratch/$group.ran"
   # A proof that never reaches its case says nothing.
   awk 'match($0, /[0-9]+ of [0-9]+ cover properties satisfied/) {
     split(substr($0, RSTART), n, " ")
     if (n[1] != n[3]) { print "Unreached case in Kani: " $0; bad = 1 }
   } END { exit bad }' "$log" >&2
-  mkdir -p "$report"
-  identity "$group" > "$report/identity"
-  cp "$scratch/all" "$scratch/ran" "$report/"
-  printf '| %s | %s | %s | %s |\n' "$group" "$count" "$setup_seconds" "$elapsed" > "$report/shard"
-  # Kani interleaves workers. The isolated jobs omit the thread prefix.
+  # Only the fallback -j 2 command interleaves workers in one log.
   awk '
     { worker = ($1 == "Thread" ? $2 : "single"); sub(/^Thread [0-9]+: /, "") }
     /^Checking harness .+\.\.\.$/ { sub(/\.\.\.$/, ""); name[worker] = $3 }
@@ -293,7 +308,38 @@ run_group() {
       printf "%s\t%d\n", name[worker], (ms > 0 ? ms : 1)
       delete name[worker]
     }
-  ' "$log" | sort > "$report/timings.tsv"
+  ' "$log" | sort > "$scratch/$group.tsv"
+}
+
+run_group() {
+  local jobs=$1 group=$2 report="$reports/proof-$2" count start=$SECONDS
+  count=$(wc -l < "$scratch/$group")
+  # Without a measurement for this shard, keep Kani's shared work queue.
+  if [[ $jobs == 2 && $count -gt 1 ]] && grep -Fxqf "$scratch/$group" "$scratch/timed"; then
+    # Kani 0.69 sorts by source location regardless of --harness order.
+    distribute "$scratch/$group.ordered" "$group.0" "$group.1"
+    local first second status=0
+    run_batch 1 "$group.0" 0 &
+    first=$!
+    run_batch 1 "$group.1" 1 &
+    second=$!
+    # Reap both before cleanup. A later success must never hide a failure.
+    wait "$first" || status=$?
+    wait "$second" || status=$?
+    if (( status != 0 )); then return "$status"; fi
+    sort "$scratch/$group.0.ran" "$scratch/$group.1.ran" > "$scratch/$group.ran"
+    diff -u "$scratch/$group" "$scratch/$group.ran"
+    sort "$scratch/$group.0.tsv" "$scratch/$group.1.tsv" > "$scratch/$group.tsv"
+  else
+    run_batch "$jobs" "$group"
+  fi
+  local elapsed=$(( SECONDS - start ))
+  mkdir -p "$report"
+  identity "$group" > "$report/identity"
+  cp "$scratch/all" "$report/all"
+  cp "$scratch/$group.ran" "$report/ran"
+  cp "$scratch/$group.tsv" "$report/timings.tsv"
+  printf '| %s | %s | %s | %s |\n' "$group" "$count" "$setup_seconds" "$elapsed" > "$report/shard"
   if ! cut -f1 "$report/timings.tsv" | diff -q "$report/ran" -; then
     echo "::warning::Incomplete Kani timings for $group. Review before refreshing estimates."
   fi
