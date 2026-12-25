@@ -131,6 +131,8 @@ jobs:
             steps.download.outcome == 'success' &&
             steps.roundtrip.outcome == 'success' && steps.roundtrip.outputs.sha == steps.checkout.outputs.commit &&
             steps.roundtrip.outputs.sha || '' }}
+      artifact_id: ${{ steps.roundtrip.outputs.artifact_id }}
+      digest: ${{ steps.roundtrip.outputs.digest }}
     steps:
       - id: checkout
         uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
@@ -225,19 +227,24 @@ jobs:
           ./scripts/test-package.ps1 -Package $env:PACKAGE
           "Verified wyram-windows $env:ARTIFACT_ID ($env:ARTIFACT_DIGEST) for $env:GITHUB_SHA, run $env:GITHUB_RUN_ID attempt $env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_STEP_SUMMARY
           "sha=$env:GITHUB_SHA" >> $env:GITHUB_OUTPUT
+          "artifact_id=$env:ARTIFACT_ID" >> $env:GITHUB_OUTPUT
+          "digest=sha256:$env:ARTIFACT_DIGEST" >> $env:GITHUB_OUTPUT
 
   windows:
     needs: [engine, native, package]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2
+    permissions:
+      actions: read
     steps:
       - name: Require every Windows check for this revision
         shell: python
         env:
           JOBS: ${{ toJSON(needs) }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          import json, os, sys
+          import json, os, re, subprocess, sys
 
           jobs = json.loads(os.environ["JOBS"])
           sha = os.environ["GITHUB_SHA"]
@@ -248,6 +255,20 @@ jobs:
               checked = (job.get("outputs") or {}).get("checked")
               if result != "success" or checked != sha:
                   sys.exit(f"{name} did not verify {sha} (result {result}, checked {checked!r})")
+
+          # A retry can carry over package success after the tested upload disappeared.
+          package = jobs["package"]["outputs"]
+          artifact_id = package.get("artifact_id", "")
+          digest = package.get("digest", "")
+          if not re.fullmatch(r"[1-9][0-9]*", artifact_id) or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+              sys.exit(f"Missing tested Windows artifact ID or digest for {sha}")
+          path = f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/artifacts/{artifact_id}"
+          artifact = json.loads(subprocess.check_output(["gh", "api", path], timeout=30))
+          if (artifact["id"] != int(artifact_id) or artifact["name"] != "wyram-windows"
+                  or artifact["workflow_run"]["id"] != int(os.environ["GITHUB_RUN_ID"])
+                  or artifact["expired"] is not False or artifact["digest"] != digest):
+              sys.exit(f"Invalid or expired wyram-windows artifact {artifact_id} for {sha}")
+          print(f"Confirmed wyram-windows artifact {artifact_id} ({digest}) for {sha}")
 
   measurement:
     needs: [windows, verification]
@@ -262,7 +283,9 @@ jobs:
       - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
         with:
           persist-credentials: false
-          sparse-checkout: scripts/ci-report.py
+          sparse-checkout: |
+            scripts/ci-report.py
+            scripts/kani_timings.py
           sparse-checkout-cone-mode: false
       - name: Summarize completed checks
         env:

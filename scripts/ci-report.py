@@ -8,9 +8,12 @@ import re
 import subprocess
 import zipfile
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import datetime
 from statistics import median
 from threading import Timer
+
+from kani_timings import kani_timings
 
 
 def api(path, *flags):
@@ -203,16 +206,7 @@ def log_evidence(path, jobs):
             exunit.extend(re.findall(r"^Result: (\d+) passed", text, re.M))
             rust.extend(re.findall(r"^test result: (?:ok|FAILED)\. (\d+) passed; \d+ failed; (\d+) ignored;",
                                    text, re.M))
-            # Kani interleaves workers. Match each duration to its own thread.
-            pending = {}
-            for thread, harness, seconds in re.findall(
-                r"^(?:Thread (\d+): )?(?:Checking harness ([\w:]+)\.\.\.|Verification Time: ([\d.]+)s)",
-                text, re.M
-            ):
-                if harness:
-                    pending[thread] = harness
-                elif thread in pending:
-                    harnesses.append((pending.pop(thread), name, seconds))
+            harnesses.extend((harness, name, seconds) for harness, seconds in kani_timings(text))
 
     passed = sorted((count for count, _ in rust), key=int)
     ignored = sum(int(count) for _, count in rust) if rust else "?"
@@ -248,6 +242,15 @@ def attempt_jobs(run, jobs):
         yield job
 
 
+@dataclass(kw_only=True)
+class Metrics:
+    from_attempt_seconds: int | None = None
+    from_first_job_seconds: int | None = None
+    first_failure_seconds: int | None = None
+    slowest_shard_seconds: int | None = None
+    runner_minutes: float | None = None
+
+
 def report(run, jobs, created, case, groups, expected):
     attempt = run["run_attempt"]
     start = created if attempt == 1 else timestamp(run.get("run_started_at"))
@@ -280,15 +283,15 @@ def report(run, jobs, created, case, groups, expected):
         print("First failure time unavailable.\n")
     gates = {"windows", "verification"} if run["name"] == "CI" else {"verification"}
     kind = "initial" if attempt == 1 else "retry"
-    partial = not (expected | gates).issubset(j["name"] for j in work)
+    measured = tuple(sorted(j["name"] for j in work))
+    partial = not (expected | gates).issubset(measured)
     if partial:
-        kind += " (partial)"
         print("Partial attempt. Timings cover only the observed work.\n")
-    group = groups[case, run["name"], run["event"], runners, kind, status]
+    group = groups[case, run["name"], run["event"], runners, kind, status, measured if partial else None]
     if not work:
         cost = f" ({minutes:.1f} measured runner-min)" if active else ""
         print(f"No completed checks with runner timings{cost}.\n")
-        group.append((None, None, feedback, None, minutes if active else None))
+        group.append(Metrics(first_failure_seconds=feedback, runner_minutes=minutes if active else None))
         return
     results = work if partial else [j for j in work if j["name"] in gates]
     last = max(results, key=lambda j: j["end"])
@@ -297,7 +300,8 @@ def report(run, jobs, created, case, groups, expected):
     slowest = max((j["seconds"] for j in work if re.search(r"\(kani-\d+\)", j["name"])),
                   default=None)
     span = elapsed(start, last["end"])
-    group.append((span, last["end"] - first, feedback, slowest, minutes))
+    group.append(Metrics(from_attempt_seconds=span, from_first_job_seconds=last["end"] - first,
+                         first_failure_seconds=feedback, slowest_shard_seconds=slowest, runner_minutes=minutes))
     print(f"From creation **{duration(elapsed(created, last['end']))}**, "
           f"from attempt **{duration(span)}**, "
           f"from first job **{duration(last['end'] - first)}**, "
@@ -321,14 +325,22 @@ def report(run, jobs, created, case, groups, expected):
 
 
 def compare(groups):
+    def middle(values):
+        return median(values) if None not in values else None
+
     print("## Medians by case (m:ss unless noted)\n")
     print("| Case | Workflow | Runners | Attempt | Result | n | From attempt | From first job | "
           "First failure | Slowest ordinary Kani shard | Runner-min |")
     print("|---|---|---|---|---|---:|---:|---:|---:|---:|---:|")
-    for (case, workflow, event, runners, kind, result), samples in groups.items():
-        *times, cost = [median(col) if None not in col else None for col in zip(*samples)]
+    for (case, workflow, event, runners, kind, result, partial), samples in groups.items():
+        if partial is not None:
+            kind += " (partial) " + (", ".join(map(label, partial)) or "no measured checks")
+        cost = middle([s.runner_minutes for s in samples])
         print(f"| {case} | {workflow} ({event}) | {label(runners)} | {kind} | {result} | {len(samples)} | "
-              + " | ".join(map(duration, times)) + " | "
+              f"{duration(middle([s.from_attempt_seconds for s in samples]))} | "
+              f"{duration(middle([s.from_first_job_seconds for s in samples]))} | "
+              f"{duration(middle([s.first_failure_seconds for s in samples]))} | "
+              f"{duration(middle([s.slowest_shard_seconds for s in samples]))} | "
               + (f"{cost:.1f}" if cost is not None else "?") + " |")
 
 
@@ -339,26 +351,33 @@ def main():
                       help="also inspect cache, test and Kani evidence in completed attempt logs")
     logs.add_argument("--windows-logs", action="store_true",
                       help="report the latest attempt only, including cache evidence from completed Windows jobs")
-    parser.add_argument("runs", nargs="+", metavar="[CASE=]RUN_ID[,RUN_ID...]")
+    syntax = "[CASE=]RUN_ID[.ATTEMPT][,...]"
+    parser.add_argument("runs", nargs="+", metavar=syntax,
+                        help="label one attempt (default 1) per ID, leaving other attempts unclassified")
     args = parser.parse_args()
-    cases = {}
+    cases = defaultdict(dict)
+    item = r"[0-9]+(?:\.[1-9][0-9]*)?"
     for spec in args.runs:
-        if not re.fullmatch(r"(?:[\w-]+=)?[0-9]+(?:,[0-9]+)*", spec):
-            parser.error(f"expected [CASE=]RUN_ID[,RUN_ID...], got {spec!r}")
+        if not re.fullmatch(rf"(?:[\w-]+=)?{item}(?:,{item})*", spec):
+            parser.error(f"expected {syntax}, got {spec!r}")
         case, _, ids = spec.rpartition("=")
-        for run_id in ids.split(","):
-            if run_id in cases:
-                parser.error(f"repeated run {run_id}")
-            cases[run_id] = case or "unclassified"
+        for target in ids.split(","):
+            run_id, _, attempt = target.partition(".")
+            number = int(attempt or 1)
+            if number in cases[run_id]:
+                parser.error(f"repeated attempt {run_id}.{number}")
+            cases[run_id][number] = case or "unclassified"
 
     groups = defaultdict(list)
-    for run_id, case in cases.items():
+    for run_id, labels in cases.items():
         run = json.loads(api(run_id))
         if run["name"] not in ("CI", "Proofs"):
             parser.error(f"run {run_id} is outside Wyram CI and Proofs")
         # Even a latest-only report needs the original check names to spot
         # a partial retry when both gates ran but some parts were omitted.
         last = run["run_attempt"]
+        if max(labels) > last:
+            parser.error(f"run {run_id} has only {last} attempt(s)")
         numbers = [1, last] if args.windows_logs and last > 1 else range(1, last + 1)
         expected = set()
         for number in numbers:
@@ -370,6 +389,7 @@ def main():
                 continue
             attempt = run if number == last else json.loads(api(path))
             jobs = list(attempt_jobs(attempt, listed))
+            case = labels.get(number, "unclassified")
             report(attempt, jobs, timestamp(run.get("created_at")), case, groups, expected)
             if args.windows_logs:
                 windows_evidence(jobs)

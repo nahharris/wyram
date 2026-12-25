@@ -61,8 +61,10 @@ link, into [kani-times.tsv](kani-times.tsv). Review outliers, additions and
 removals before committing. Keep one full name, a tab and a positive integer
 in milliseconds per row. Lines starting with `#` record the source. Each
 `proof-*` Kani artifact also has a `timings.tsv` to compare with its `ran`
-file. The timings pair Kani's harness and verification time on the same
-worker. They exclude setup and compilation. The summary reports setup and
+file. The runner and CI reporter use the [same parser](../scripts/kani_timings.py)
+to pair harnesses and verification times on each worker. Missing timings
+produce a warning and leave the proof checks intact. Timings exclude
+setup and compilation. The summary reports setup and
 inventory separately from shard wall time, which includes compilation and
 counts overlapping work only once. The live log labels workers with
 `Thread 0:` and `Thread 1:` for the [CI reporter](../scripts/ci-report.py).
