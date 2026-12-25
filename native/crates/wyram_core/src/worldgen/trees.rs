@@ -2,6 +2,10 @@
 //! Coordinates are relative to the first log.
 use super::{Feature, Generator, caverns::Nearby, layers::SOIL_DEPTH, noise};
 
+#[cfg(kani)]
+#[path = "../../../../../verification/kani/trees.rs"]
+pub(super) mod proofs;
+
 /// The longest tip reaches the first block of rock beneath the soil.
 pub const BURIAL: i32 = SOIL_DEPTH;
 pub const REACH: i32 = 5;

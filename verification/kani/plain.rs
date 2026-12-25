@@ -237,6 +237,16 @@ where
     kani::any()
 }
 
+/// Arbitrary membership even in water and outside the tree's box. Only the real
+/// growth checks may decide where the plan changes a block.
+fn any_root(_: &trees::Tree, _: [i32; 3]) -> bool {
+    kani::any()
+}
+
+fn any_canopy(_: &trees::Tree, _: &Feature, _: [i32; 3], _: i32, _: i32) -> u16 {
+    kani::any()
+}
+
 fn known_touch(_: &structures::Instance, min: [i32; 3], max: [i32; 3]) -> bool {
     assert!([min, max] == GHOST.chunk.get(), "asked for another chunk");
     GHOST.structure_touches.get()
@@ -493,11 +503,12 @@ fn any_feature() -> Feature {
         height: kani::any(),
         salt: 1,
         support_depth: kani::any(),
-        root: 0,
-        branch: 0,
+        root: kani::any(),
+        branch: kani::any(),
         hangs: kani::any(),
     };
     // As `valid_features` demands.
+    kani::assume(feature.valid_limbs());
     kani::assume(feature.radius >= 1 && feature.radius <= 16);
     kani::assume(feature.height >= 1 && feature.height <= 64);
     kani::assume(feature.support_depth >= 0 && feature.support_depth <= 64);
@@ -508,13 +519,18 @@ fn any_feature() -> Feature {
 /// sea level of the world. Only waterfalls carry water, and `valid_content` keeps them
 /// from hanging.
 fn any_instance(feature: &Feature, sea_level: i32) -> features::Instance<'_> {
-    let anchor = [any_height() * 2, any_height(), any_height() * 2];
+    let anchor: [i32; 3] = kani::any();
+    kani::assume(anchor.iter().all(|v| (-2_000_000..=2_000_000).contains(v)));
     features::Instance {
         anchor,
         feature,
-        realm: any_realm(),
+        realm: if feature.root != 0 {
+            Realm::Surface
+        } else {
+            any_realm()
+        },
         sea_level,
-        tree: None,
+        tree: (feature.root != 0).then(trees::proofs::empty),
         water: (feature.kind == waterfalls::KIND && !feature.hangs && kani::any())
             .then(waterfalls::proofs::any_water),
     }
@@ -872,6 +888,8 @@ where
 #[kani::stub(Generator::covered, known_covered)]
 #[kani::stub(Generator::cover_depth, known_near)]
 #[kani::stub(features::Instance::sampled_block, any_feature_block)]
+#[kani::stub(trees::Tree::root_at, any_root)]
+#[kani::stub(trees::Tree::canopy, any_canopy)]
 #[kani::stub(structures::Instance::touches, known_touch)]
 fn a_plain_chunk_holds_one_block_everywhere() {
     let g = any_generator(vec![]);
@@ -915,6 +933,10 @@ fn a_plain_chunk_holds_one_block_everywhere() {
         );
         assert!(!GHOST.structure_touches.get(), "a structure is missing");
         let near = &area.features[0];
+        if matches!(filling, Filling::Rock(_)) && feature.root != 0 {
+            kani::cover!(true, "plain rock beyond the roots");
+            assert!(!near.touches(min, max), "plain rock may hide a buried root");
+        }
         let real = if near.touches(min, max) {
             g.natural_block(p, &column, &[near])
         } else {
@@ -1075,6 +1097,8 @@ fn any_water_block(_: &waterfalls::Water, _: &Feature, _: [i32; 3], _: &Column, 
 #[kani::proof]
 #[kani::stub(features::Instance::shape, any_shape)]
 #[kani::stub(waterfalls::Water::block, any_water_block)]
+#[kani::stub(trees::Tree::root_at, any_root)]
+#[kani::stub(trees::Tree::canopy, any_canopy)]
 fn a_feature_stays_within_its_reach() {
     let feature = any_feature();
     let instance = any_instance(&feature, kani::any());
@@ -1082,8 +1106,29 @@ fn a_feature_stays_within_its_reach() {
     let p: [i32; 3] = kani::any();
     kani::assume((0..3).all(|i| min[i] <= p[i] && p[i] <= max[i]));
     kani::assume((0..3).all(|i| min[i] >= -2_000_000 && max[i] <= 2_000_000));
-    // Not from `any_column`: a whole world would keep the solver busy for nothing.
-    let column = Column {
+    let column = sample_column();
+    if !instance.touches(min, max) {
+        kani::cover!(true, "a place beyond its reach");
+        kani::cover!(instance.water.is_some(), "a waterfall beyond its reach");
+        kani::cover!(instance.tree.is_some(), "a tree beyond its reach");
+        let (id, cell): (u16, i32) = kani::any();
+        kani::assume((1..=16).contains(&cell));
+        assert!(
+            instance.grown(id, p, &column, cell) == id,
+            "beyond its reach"
+        );
+        if instance.tree.is_none() {
+            assert!(
+                instance.sampled_block(p, &column, 1) == 0,
+                "outside the shape"
+            );
+        }
+    }
+}
+
+// Not from `any_column`: a whole world would keep the solver busy for nothing.
+fn sample_column() -> Column {
+    Column {
         height: any_height(),
         exposed: kani::any(),
         climate: [0.0; 6],
@@ -1095,12 +1140,54 @@ fn a_feature_stays_within_its_reach() {
         openings: vec![],
         sealed: vec![],
         trail: vec![],
-    };
-    if !instance.touches(min, max) {
-        kani::cover!(true, "a place beyond its reach");
-        kani::cover!(instance.water.is_some(), "a waterfall beyond its reach");
-        let block = instance.sampled_block(p, &column, 1);
-        assert!(block == 0, "beyond its reach");
+    }
+}
+
+/// Check the result against the declared box independently of touches. Shapes
+/// and root membership are arbitrary, including false positives out of bounds.
+#[kani::proof]
+#[kani::stub(features::Instance::sampled_block, any_feature_block)]
+#[kani::stub(trees::Tree::root_at, any_root)]
+#[kani::stub(trees::Tree::canopy, any_canopy)]
+fn only_a_root_inside_its_tree_can_replace_ground() {
+    let f = any_feature();
+    let instance = any_instance(&f, any_height());
+    let column = sample_column();
+    let p: [i32; 3] = kani::any();
+    kani::assume(p.iter().all(|v| (-2_000_000..=2_000_000).contains(v)));
+    let (id, cell): (u16, i32) = kani::any();
+    kani::assume((1..=16).contains(&cell));
+    let new = instance.grown(id, p, &column, cell);
+    let [x, y, z] = std::array::from_fn(|i| p[i] - instance.anchor[i]);
+    if new != id && f.root != 0 {
+        assert!(
+            x.abs() <= f.radius && z.abs() <= f.radius && y >= -f.support_depth && y < f.height,
+            "tree changed a block outside its box"
+        );
+        kani::cover!(cell == 16, "distant tree");
+    }
+    if id != 0 && p[1] <= column.height {
+        let allowed = features::may_grow(id, p, &column);
+        assert!(allowed == (column.height - p[1] <= 4));
+        kani::cover!(
+            allowed && f.root == 0 && instance.in_water(),
+            "ocean plant at ground"
+        );
+        kani::cover!(
+            allowed && new != id && column.height - p[1] == 4,
+            "deepest root"
+        );
+        if new != id {
+            assert!(
+                f.kind == 0
+                    && f.root != 0
+                    && f.branch != 0
+                    && new == f.root
+                    && cell == 1
+                    && instance.realm == Realm::Surface,
+                "non-root replaced ground"
+            );
+        }
     }
 }
 
