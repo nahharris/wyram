@@ -8,6 +8,21 @@ defmodule Wyram.Ability.Fly do
   shows, in seconds. List it first, because flying replaces every other way to move.
   """
   use Wyram.Ability,
+    before: [
+      Wyram.Ability.Bounce,
+      Wyram.Ability.Hook,
+      Wyram.Ability.Roll,
+      Wyram.Ability.WallSlide,
+      Wyram.Ability.Hang,
+      Wyram.Ability.Scramble,
+      Wyram.Ability.Swim,
+      Wyram.Ability.Jump,
+      Wyram.Ability.Land,
+      Wyram.Ability.Crawl,
+      Wyram.Ability.Sneak,
+      Wyram.Ability.Walk,
+      Wyram.Ability.Slide
+    ],
     settings: [
       speed: {12.0, {:number, 0.01, 100.0}},
       acceleration: {40.0, {:number, 0.01, 100.0}},

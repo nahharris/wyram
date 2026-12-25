@@ -58,6 +58,8 @@ defmodule Wyram.Ability.Swim do
   dive is below it.
   """
   use Wyram.Ability,
+    after: [Wyram.Ability.Hang],
+    before: [Wyram.Ability.Jump],
     settings: [
       speed: {3.5, {:number, 0.01, 100.0}},
       fast_speed: {5.5, {:number, 0.01, 100.0}},

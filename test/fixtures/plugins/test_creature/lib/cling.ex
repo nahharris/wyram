@@ -9,7 +9,8 @@ defmodule TestCreature.Cling do
     settings: [
       speed: {2.0, {:number, 0.1, 10.0}},
       at_edge: {:stop, {:one_of, [:stop, :let_go]}}
-    ]
+    ],
+    before: [Wyram.Ability.Jump, Wyram.Ability.Walk]
 
   alias Wyram.Ability.Vector
 

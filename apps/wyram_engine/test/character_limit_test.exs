@@ -67,6 +67,16 @@ defmodule Wyram.Engine.CharacterLimitTest do
     end
   end
 
+  test "a roll toward the end of the world goes as far as that" do
+    east = %{Input.idle() | yaw: :math.pi() / 2}
+    start = %{TestCreature.new({@limit - 0.5, 0.0, 0.5}) | grounded: true}
+    rolling = advance(%{it: start}, %{east | rolling: true}, 1)
+    assert %{kind: :roll, target: {@limit, _, _}} = rolling.it.action
+    ended = advance(rolling, east, 30)
+    assert_in_delta elem(ended.it.position, 0), @limit, 1.0e-6
+    assert ended.it.action == nil
+  end
+
   test "a question about a place past the end finds no room there" do
     at = fn x -> creature([%Scout{}, %Walk{}], {x, 0.0, 0.5}) end
     seen = advance(%{near: at.(@limit - 2.0), far: at.(0.5)}, Input.idle(), 2)

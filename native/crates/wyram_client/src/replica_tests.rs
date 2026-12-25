@@ -35,6 +35,16 @@ fn traversal_prediction_stays_within_the_approved_target() {
 }
 
 #[test]
+fn prediction_stops_at_the_target_of_any_action() {
+    let mut value = serde_json::json!({"id":"player","x":0.5,"y":1.62,"z":0.5,"feet":[0.5,0.0,0.5],"velocity":[8.0,-5.0,-3.0],"radius":0.28,"height":1.8,"eye_height":1.62,"yaw":0.0,"pitch":0.0,"sequence":1,"epoch":0,"unavailable":false});
+    value["action"] = serde_json::json!({"kind":"vault","phase":"over","target":[0.6,-0.1,2.0]});
+    let state: Snapshot = serde_json::from_value(value).unwrap();
+    // It stops at the target on the axes that lead there, and doesn't go away from it.
+    let way = state.approved_delta(0.04);
+    assert!(way.abs_diff_eq(Vec3::new(0.1, -0.1, 0.0), 1e-6), "{way}");
+}
+
+#[test]
 fn other_action_snapshots_decode_without_a_target() {
     let mut value = serde_json::to_value(serde_json::json!({"id":"player","x":0.5,"y":1.62,"z":0.5,"feet":[0.5,0.0,0.5],"velocity":[1.0,0.0,0.0],"radius":0.28,"height":1.0,"eye_height":0.85,"yaw":0.0,"pitch":0.0,"sequence":1,"epoch":0,"unavailable":false})).unwrap();
     value["action"] = serde_json::json!({"kind":"slide","phase":"active","elapsed":0.02,"speed":9.0,"direction":[1.0,0.0]});

@@ -235,7 +235,7 @@ It asks for the [poses](#write-your-own-pose) `:hang`, `:hang_side`, `:pull_up` 
 
 #### Scrambling
 
-A creature with `Wyram.Ability.Hang` alone grabs what its jump reaches. `Wyram.Ability.Scramble` brings it higher. It goes up while the player holds toward the wall and jump, and ends when the hands are at an edge, so that the hang can grab it. Give both the same `reach` and `arms`.
+A creature with `Wyram.Ability.Hang` alone grabs what its jump reaches. `Wyram.Ability.Scramble` brings it higher. It goes up while the player holds toward the wall and jump, and ends when the hands are at an edge, so that the hang can grab it. Both need the same `reach` and `arms`, or the build fails.
 
 | Setting | Default | More of it means |
 | --- | --- | --- |
@@ -248,7 +248,7 @@ A creature with `Wyram.Ability.Hang` alone grabs what its jump reaches. `Wyram.A
 
 For a higher `reach` the kicks have to last longer: the rise is about `speed` times `duration`. It asks for the [pose](#write-your-own-pose) `:scramble`.
 
-Your own climbing ability can work with the hang in the same way. `Wyram.Ability.Edge` finds the wall and its edge, its `ground/4` keeps the height that both measure from, and its `afloat?/2` says whether a liquid carries the creature. End your action when the hands are at the edge.
+Your own climbing ability can work with the hang in the same way. `Wyram.Ability.Edge` finds the wall and its edge, its `ground/4` keeps the height that both measure from, its `arms/1` says how far the hands reach, and its `afloat?/2` says whether a liquid carries the creature. End your action when the hands are at the edge.
 
 #### Choosing abilities
 
@@ -258,7 +258,11 @@ A game built with `Wyram.Game.Provider` that lists no `characters` gets `Wyram.C
 
 A slide flies off ledges with its speed. Sneaking, crawling and rolling stop there, and your own ability can do the same with `Wyram.Ability.Ledge`. It only holds back a step from solid ground to nowhere, so a creature still falls when the ground under it is removed.
 
-The order of the list matters. Abilities run in that order, and an ability listed earlier can take over from one listed later. A wrong setting fails the build with a message that names the ability and the setting, for example `Wyram.Ability.Walk: walk_speed must be a number from 0.01 to 100.0, got -3.0`.
+The order of the list matters. Abilities run in that order, and an ability listed earlier can take over from one listed later. The build fails with a message that names the ability
+
+- when a setting is wrong, for example `Wyram.Ability.Walk: walk_speed must be a number from 0.01 to 100.0, got -3.0`;
+- when an order can't work, for example `Wyram.Ability.Hook must be listed before Wyram.Ability.Jump`;
+- when two abilities disagree on a setting they share: `reach` and `arms` of `Hang` and `Scramble`, and `late` of `Hook` and `Jump`.
 
 An ability is a module that says `use Wyram.Ability`. The built-in ones use the same contract as yours. Each 20 ms step runs these callbacks, all optional:
 
@@ -286,6 +290,8 @@ The ability listed earlier wins:
 
 Some rules must hold during every action. A rope is no action, because its creature walks, jumps and climbs with it, but none of that may make it longer. Write such an ability with `use Wyram.Ability, guard: true`. Its `arrival_queries/1` and `arrive/1` then also run during the actions of others. It can refuse or correct a place there, but moving the creature is still up to the owner of the action. `Wyram.Ability.Hook` is written this way.
 
+Something that carries the creature through the air, such as a rope or a balloon, says so with `Turn.move(turn, carried: true)` in every step. `Hang` and `Scramble` then measure their reach from there, as if it had stood on the ground. The next step reads it as `turn.creature.carried`.
+
 A move that others may take over at any time can be an action for one step only. The swing on a rope is one: `Hook` starts it in `move/1` and ends it in `settle/1`, as long as the rope carries the creature. So nothing else steers within the step, and in the next one an edge, a wall or water can begin its own action as in a fall. `Wyram.Ability.Rope` has the rules of such a rope for your own abilities. It keeps the creature within its length, turns a fall sideways, and adds no energy unless you shorten it:
 
 ```elixir
@@ -310,13 +316,13 @@ end
 
 The `center` is where the feet of the creature would be if its end of the rope were at the anchor. To pull the creature in, give the rope the shorter `length` of the end of the step and a negative `rate`. `Rope.take/3` and `Rope.wind/4` say how a reel gets there smoothly.
 
-`Hook` has these settings. The jump of a creature with a hook needs the same `late` as its `Jump`:
+`Hook` has these settings. A creature's `Hook` and `Jump` need the same `late`:
 
 | Setting | Standard | A higher value means |
 | --- | --- | --- |
 | `range` | 32.0 blocks | The hook goes further, and there is more rope |
 | `speed` | 60.0 blocks per second | The hook gets there sooner |
-| `let_out` | 6.0 blocks per second | Sneaking lets out rope faster |
+| `let_out` | 6.0 blocks per second | Sneaking in the air lets out rope faster. The creature doesn't crouch then |
 | `reel` | 14.0 blocks per second | Reeling pulls the creature in faster |
 | `reel_acceleration` | 70.0 blocks per second squared | The reel starts and stops harder |
 | `least` | 0.3 blocks | A reel stops further away from the hook |
@@ -386,7 +392,10 @@ defmodule TestCreature.Cling do
     settings: [
       speed: {2.0, {:number, 0.1, 10.0}},
       at_edge: {:stop, {:one_of, [:stop, :let_go]}}
-    ]
+    ],
+    before: [Wyram.Ability.Jump, Wyram.Ability.Walk]
+
+  alias Wyram.Ability.Vector
 
   @reach 0.1
 
@@ -441,8 +450,8 @@ defmodule TestCreature.Cling do
 
   defp direction(%{forward: forward, right: right, yaw: yaw}) do
     length = max(1.0, :math.sqrt(forward * forward + right * right))
-    {sin, cos} = {:math.sin(yaw), :math.cos(yaw)}
-    {(sin * forward + cos * right) / length, (sin * right - cos * forward) / length}
+    {x, z} = Vector.level(yaw, forward, right)
+    {x / length, z / length}
   end
 end
 ```
@@ -466,7 +475,7 @@ end
 
 The `poses` say how the gecko looks when an ability asks for one. [Write your own pose](#write-your-own-pose) explains them.
 
-`Cling` comes first, so it can take over from the others. While it isn't acting, `Jump` and `Walk` move the gecko.
+`Cling` comes first, so it can take over from the others. It says so with `before:`, and a creature that lists it after `Jump` or `Walk` fails the build. There is `after:` too, and `matches: [{Wyram.Ability.Jump, [:late]}]` for settings that must be equal in both. While it isn't acting, `Jump` and `Walk` move the gecko.
 
 How it works, in the order you would write it:
 
@@ -479,7 +488,9 @@ How it works, in the order you would write it:
 
 Every callback is optional, and all except the two that ask questions return the turn they got, with changes.
 
-`turn.input` has `forward` and `right` from -1 to 1, the look as `yaw` and `pitch` in radians, and `running`, `jump`, `jump_held`, `sneaking`, `crawling` and `rolling` as true or false. A rising edge of `jump` means one press. Use `jump_held` for continuous input. `hook_request` counts the presses of F, so none gets lost between two steps; compare it with the last count in your `state`. `hook` says whether F is held, which tells a tap from a hold, and `reeling` whether R is. A held button stays true, so keep the last value in `state` if you need the moment it is pressed. A yaw of 0 looks toward -z.
+`turn.input` has `forward` and `right` from -1 to 1, the look as `yaw` and `pitch` in radians, and `running`, `jump`, `jump_held`, `sneaking`, `crawling` and `rolling` as true or false. A yaw of 0 looks toward -z. `Wyram.Ability.Vector` turns these into directions in the world, so use it instead of sines and cosines of your own.
+
+The client counts the presses of Space, Q, V and F, so that none gets lost between two steps, however short. A new press of Space or Q makes `jump` or `rolling` true for at least one step, after at least one step in which it is false. So a change from false to true means one press; keep the last value in `state` to see it. Use `jump_held` for as long as Space is held. For F and V you get the counts, `hook_request` and `flight_request`; compare them with the last count in your `state`. `hook` says whether F is held, which tells a tap from a hold, and `hook_yaw` and `hook_pitch` are the look at its last press, or nil. `reeling` says whether R is held. Shift, C, R and Ctrl have no count: they say what is held in this step.
 
 Things to know:
 

@@ -64,7 +64,6 @@ pub struct ShownPose {
 #[derive(Debug, Deserialize)]
 pub struct Action {
     pub kind: String,
-    pub phase: String,
     pub target: Option<[f32; 3]>,
     #[serde(default)]
     pub elapsed: f32,
@@ -79,17 +78,10 @@ impl Snapshot {
     pub fn heading(&self) -> f32 {
         self.facing.unwrap_or(self.yaw)
     }
+    /// How far the body gets in this time. It never passes the place where its action ends.
     fn approved_delta(&self, seconds: f32) -> Vec3 {
         let delta = Vec3::from_array(self.velocity) * seconds;
-        let Some(action) = &self.action else {
-            return delta;
-        };
-        if !matches!(action.kind.as_str(), "hang" | "roll")
-            || !matches!(action.phase.as_str(), "grab" | "rise" | "cross" | "active")
-        {
-            return delta;
-        }
-        let Some(target) = action.target else {
+        let Some(target) = self.action.as_ref().and_then(|action| action.target) else {
             return delta;
         };
         let remaining = Vec3::from_array(target) - Vec3::from_array(self.feet);

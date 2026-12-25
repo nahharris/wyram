@@ -7,6 +7,7 @@ defmodule Wyram.Ability.Roll do
   before abilities that ask for a posture.
   """
   use Wyram.Ability,
+    before: [Wyram.Ability.Crawl, Wyram.Ability.Sneak, Wyram.Ability.Slide],
     settings: [
       distance: {3.0, {:number, 0.01, 8.0}},
       duration: {0.35, {:number, 0.1, 3.0}},

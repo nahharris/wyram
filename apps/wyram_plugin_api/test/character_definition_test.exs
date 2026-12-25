@@ -84,6 +84,70 @@ defmodule Wyram.Character.DefinitionTest do
     end
   end
 
+  test "abilities in an order in which they can't work are rejected" do
+    whole = [%Fly{} | Definition.player().abilities]
+    assert Definition.validate(%{Definition.player() | abilities: whole}) == :ok
+
+    for {earlier, later} <- [
+          {Fly, Bounce},
+          {Fly, Walk},
+          {Bounce, Land},
+          {Bounce, Walk},
+          {Bounce, Hook},
+          {Hook, Jump},
+          {Hook, Sneak},
+          {Roll, Crawl},
+          {Roll, Sneak},
+          {Roll, Slide},
+          {Hang, Swim},
+          {Swim, Jump},
+          {Jump, Land},
+          {Land, Walk},
+          {Crawl, Sneak},
+          {Crawl, Walk},
+          {Sneak, Walk},
+          {Walk, Slide}
+        ] do
+      wrong = %{Definition.player() | abilities: [struct!(later), struct!(earlier)]}
+      assert {:error, message} = Definition.validate(wrong), "#{inspect(later)} first"
+      assert message == "#{inspect(earlier)} must be listed before #{inspect(later)}"
+      # Either of them alone is fine, and so are both in their order.
+      for fine <- [[earlier], [later], [earlier, later]] do
+        assert Definition.validate(%{wrong | abilities: Enum.map(fine, &struct!/1)}) == :ok
+      end
+    end
+  end
+
+  test "settings that two abilities have to share are rejected when they differ" do
+    for {one, other, name} <- [
+          {%Hang{}, %Scramble{reach: 5}, "reach"},
+          {%Hang{arms: 1.2}, %Scramble{}, "arms"},
+          {%Hook{late: 0.2}, %Jump{}, "late"}
+        ] do
+      wrong = %{Definition.player() | abilities: [one, other]}
+      assert {:error, message} = Definition.validate(wrong)
+
+      for part <- [inspect(one.__struct__), inspect(other.__struct__), "the same #{name}"],
+          do: assert(message =~ part)
+    end
+
+    # A whole number is as good.
+    equal = %{Definition.player() | abilities: [%Hang{reach: 4}, %Scramble{reach: 4.0}]}
+    assert Definition.validate(equal) == :ok
+  end
+
+  test "the module lists every built-in ability" do
+    built_in = Wyram.Ability.built_in()
+
+    assert Enum.all?(
+             [Fly | Enum.map(Definition.player().abilities, & &1.__struct__)],
+             &(&1 in built_in)
+           )
+
+    {:ok, modules} = :application.get_key(:wyram_plugin_api, :modules)
+    assert Enum.sort(built_in) == Enum.sort(Enum.filter(modules, &Wyram.Ability.ability?/1))
+  end
+
   test "unsafe bodies are rejected" do
     stand = {1.8, 1.62}
 

@@ -5,6 +5,10 @@ defmodule Wyram.Character.Action do
   The client receives everything except `owner`, to draw the action. Keep anything else in the
   ability's private state, or publish it with `Wyram.Character.Turn.show/3`. The engine counts
   `elapsed`, in seconds.
+
+  `target` is where the feet are when the action ends, or nil. Between two steps the client moves the
+  creature on by itself, and it never draws it past this place, on any axis. So give a target only while
+  the creature moves toward it. `Wyram.Character.Turn.start/3` keeps it inside the world.
   """
   alias Wyram.Character.Plain
 

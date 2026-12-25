@@ -128,6 +128,20 @@ defmodule Wyram.Ability do
   creature, because all of them share one step. Keep callbacks short: no waiting, no calls to other
   processes, no files.
 
+  ## In a list with others
+
+  The order in which a creature lists its abilities matters, and some of them have to agree on a setting.
+  Say so, and a creature that gets it wrong fails the build with a message that names both abilities:
+
+      use Wyram.Ability,
+        settings: [late: {0.1, {:number, 0.0, 0.5}}],
+        before: [Wyram.Ability.Jump],
+        after: [Wyram.Ability.Fly],
+        matches: [{Wyram.Ability.Jump, [:late]}]
+
+  This counts only for a creature that has both. The built-in abilities say it about each other, so name
+  only what your own ability needs.
+
   ## Settings and later versions
 
   Settings are written as `name: {default, rule}`; see `Wyram.Character.Settings` for the rules.
@@ -159,7 +173,14 @@ defmodule Wyram.Ability do
       alias Wyram.Character.{Contact, Query, Turn}, warn: false
 
       @wyram_ability Map.merge(
-                       %{settings: [], state: %{}, guard: false},
+                       %{
+                         settings: [],
+                         state: %{},
+                         guard: false,
+                         before: [],
+                         after: [],
+                         matches: []
+                       },
                        Map.new(unquote(options))
                      )
       defstruct Enum.map(@wyram_ability.settings, fn {name, {default, _}} -> {name, default} end)
@@ -212,11 +233,22 @@ defmodule Wyram.Ability do
   end
 
   defp problem(options, calls) do
-    unknown = Map.keys(options) -- [:settings, :state, :guard]
+    unknown = Map.keys(options) -- [:settings, :state, :guard, :before, :after, :matches]
 
     cond do
       unknown != [] ->
-        ": unknown options #{inspect(unknown)}; use settings, state and guard"
+        ": unknown options #{inspect(unknown)}; " <>
+          "use settings, state, guard, before, after and matches"
+
+      list = Enum.find([:before, :after], &(not modules?(options[&1]))) ->
+        ": #{list} must be a list of abilities, got #{inspect(options[list])}"
+
+      not shares?(options.matches) ->
+        ": matches must be a list of abilities with names of settings, " <>
+          "like [{Wyram.Ability.Jump, [:late]}], got #{inspect(options.matches)}"
+
+      name = Enum.find(shared(options.matches), &(not is_map_key(Map.new(options.settings), &1))) ->
+        ": matches names the setting #{inspect(name)}, which it doesn't have"
 
       not is_boolean(options.guard) ->
         ": guard must be true or false, got #{inspect(options.guard)}"
@@ -229,6 +261,19 @@ defmodule Wyram.Ability do
     end
   end
 
+  defp modules?(list), do: is_list(list) and Enum.all?(list, &module?/1)
+  defp module?(name), do: is_atom(name) and match?("Elixir." <> _, Atom.to_string(name))
+
+  defp shares?(list) do
+    is_list(list) and
+      Enum.all?(list, fn share ->
+        match?({_, [_ | _]}, share) and module?(elem(share, 0)) and
+          Enum.all?(elem(share, 1), &is_atom/1)
+      end)
+  end
+
+  defp shared(matches), do: Enum.flat_map(matches, &elem(&1, 1))
+
   defp names(settings) do
     settings
     |> Enum.flat_map(fn
@@ -237,6 +282,27 @@ defmodule Wyram.Ability do
     end)
     |> Enum.uniq()
   end
+
+  @built_in [
+    Wyram.Ability.Bounce,
+    Wyram.Ability.Crawl,
+    Wyram.Ability.Fly,
+    Wyram.Ability.Hang,
+    Wyram.Ability.Hook,
+    Wyram.Ability.Jump,
+    Wyram.Ability.Land,
+    Wyram.Ability.Roll,
+    Wyram.Ability.Scramble,
+    Wyram.Ability.Slide,
+    Wyram.Ability.Sneak,
+    Wyram.Ability.Swim,
+    Wyram.Ability.Walk,
+    Wyram.Ability.WallSlide
+  ]
+
+  @doc "The abilities that come with Wyram."
+  @spec built_in() :: [module()]
+  def built_in, do: @built_in
 
   @doc "Whether a module is an ability."
   @spec ability?(term()) :: boolean()
@@ -275,6 +341,41 @@ defmodule Wyram.Ability do
   catch
     kind, reason ->
       {:error, "#{inspect(module)}.check/1 failed: #{Exception.format_banner(kind, reason)}"}
+  end
+
+  @doc false
+  # Whether these abilities work together: in this order, and with the settings that two of them share.
+  @spec validate_together([settings()]) :: :ok | {:error, String.t()}
+  def validate_together(abilities) do
+    places = abilities |> Enum.map(& &1.__struct__) |> Enum.with_index() |> Map.new()
+
+    Enum.find_value(abilities, :ok, fn %module{} = settings ->
+      options = Map.merge(%{before: [], after: [], matches: []}, module.__wyram_ability__())
+
+      Enum.find_value(options.before, &misplaced(module, &1, places)) ||
+        Enum.find_value(options.after, &misplaced(&1, module, places)) ||
+        Enum.find_value(options.matches, &mismatched(settings, &1, abilities))
+    end)
+  end
+
+  defp misplaced(earlier, later, places) do
+    case places do
+      %{^earlier => place, ^later => other} when place > other ->
+        {:error, "#{inspect(earlier)} must be listed before #{inspect(later)}"}
+
+      _ ->
+        nil
+    end
+  end
+
+  defp mismatched(%module{} = settings, {other, names}, abilities) do
+    with %{} = others <- Enum.find(abilities, &(&1.__struct__ == other)),
+         name when name != nil <-
+           Enum.find(names, &(Map.get(settings, &1) != Map.get(others, &1))) do
+      {:error,
+       "#{inspect(module)} and #{inspect(other)} must have the same #{name}, " <>
+         "got #{inspect(Map.get(settings, name))} and #{inspect(Map.get(others, name))}"}
+    end
   end
 
   @doc false

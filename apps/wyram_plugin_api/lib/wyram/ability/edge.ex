@@ -81,6 +81,14 @@ defmodule Wyram.Ability.Edge do
   def ground(%{creature: %{position: {_, y, _}}} = turn, before, reach, _),
     do: if(before == nil or thrown?(turn) or carried?(turn), do: y, else: max(before, y - reach))
 
+  @doc """
+  How far the hands of a creature reach above its feet. It is `arms` in the settings of the ability, as a
+  part of the standing height. Abilities that climb together need the same.
+  """
+  @spec arms(Turn.t()) :: number()
+  def arms(%{creature: creature, settings: settings}),
+    do: settings.arms * elem(creature.body.postures.stand, 0)
+
   @doc "Whether the ground threw the creature up in the last step, as a `Wyram.Ability.Bounce` does."
   @spec thrown?(Turn.t()) :: boolean()
   # A jump leaves the ground before the step touches it, so only a bounce meets it on the way up.

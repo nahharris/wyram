@@ -5,7 +5,10 @@ defmodule Wyram.Ability.Sneak do
   The creature stays crouched after the input ends until there is room to stand. List it before
   `Wyram.Ability.Walk`, which does the walking, and after `Wyram.Ability.Crawl`.
   """
-  use Wyram.Ability, settings: [speed: {2.0, {:number, 0.01, 100.0}}]
+  use Wyram.Ability,
+    before: [Wyram.Ability.Walk],
+    settings: [speed: {2.0, {:number, 0.01, 100.0}}]
+
   alias Wyram.Ability.Ledge
 
   @impl true

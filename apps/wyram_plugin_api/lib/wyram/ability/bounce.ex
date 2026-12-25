@@ -24,6 +24,7 @@ defmodule Wyram.Ability.Bounce do
   into a bouncy wall comes back. List it after the ones that should go on, like `Wyram.Ability.Fly`.
   """
   use Wyram.Ability,
+    before: [Wyram.Ability.Hook, Wyram.Ability.Land, Wyram.Ability.Walk],
     settings: [
       least: {4.0, {:number, 0.01, 100.0}},
       boost: {7.0, {:number, 0.0, 100.0}},

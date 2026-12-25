@@ -82,6 +82,8 @@ defmodule Wyram.Ability.Hook do
   """
   # The rope must hold during a roll or a climb too.
   use Wyram.Ability,
+    before: [Wyram.Ability.Jump, Wyram.Ability.Sneak],
+    matches: [{Wyram.Ability.Jump, [:late]}],
     guard: true,
     settings: [
       range: {32.0, {:number, 1.0, 48.0}},

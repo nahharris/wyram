@@ -337,6 +337,9 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
           {"stand: {1.375, 1.125}", "stand: {1.375, 2.0}", ["postures stand", "height"]},
           {"%Wyram.Ability.Jump{}", "%Wyram.Ability.Walk{}",
            ["Wyram.Ability.Walk", "more than once"]},
+          {"[%Forest.Glide{}, %Wyram.Ability.Jump{}, %Wyram.Ability.Walk{walk_speed: 3.0}]",
+           "[%Wyram.Ability.Jump{}, %Wyram.Ability.Walk{walk_speed: 3.0}, %Forest.Glide{}]",
+           ["Forest.Glide", "must be listed before Wyram.Ability.Walk"]},
           {"%Wyram.Ability.Jump{}", "%Forest.RigFactory{}",
            ["Forest.RigFactory", "is not an ability"]},
           {"%Wyram.Ability.Jump{}", "5", ["5 is not an ability"]}
@@ -613,7 +616,15 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     for {options, callback, message} <- [
           {"guard: true", "update", ~r"Forest.Strict guards its creature but has no arrive/1"},
           {"guard: :yes", "arrive", ~r"Forest.Strict: guard must be true or false, got :yes"},
-          {"gaurd: true", "arrive", ~r"Forest.Strict: unknown options \[:gaurd\]"}
+          {"gaurd: true", "arrive", ~r"Forest.Strict: unknown options \[:gaurd\]"},
+          {"before: Wyram.Ability.Walk", "update",
+           ~r"Forest.Strict: before must be a list of abilities, got Wyram.Ability.Walk"},
+          {"after: [:walk, 1]", "update",
+           ~r"Forest.Strict: after must be a list of abilities, got \[:walk, 1\]"},
+          {"settings: [speed: {1, :boolean}], matches: [{Wyram.Ability.Walk, [:sped]}]", "update",
+           ~r"Forest.Strict: matches names the setting :sped, which it doesn't have"},
+          {"matches: [Wyram.Ability.Walk]", "update",
+           ~r"Forest.Strict: matches must be a list of abilities with names of settings"}
         ] do
       source = """
       defmodule Forest.Strict do
@@ -808,7 +819,7 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
       def build(id), do: %{Wyram.Character.Model.fallback() | id: id}
     end
     defmodule Forest.Glide do
-      use Wyram.Ability, settings: [fall_speed: {2.0, {:number, 0.1, 25.0}}]
+      use Wyram.Ability, before: [Wyram.Ability.Walk], settings: [fall_speed: {2.0, {:number, 0.1, 25.0}}]
     end
     defmodule Forest.Characters do
       use Wyram.Plugin.Catalog, kind: :character

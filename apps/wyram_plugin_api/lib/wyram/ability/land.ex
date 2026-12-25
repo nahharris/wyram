@@ -33,6 +33,8 @@ defmodule Wyram.Ability.Land do
   the abilities that walk.
   """
   use Wyram.Ability,
+    after: [Wyram.Ability.Jump],
+    before: [Wyram.Ability.Walk],
     settings: [
       heavy: {20.5, {:number, 0.01, 100.0}},
       hardest: {40.0, {:number, 0.01, 100.0}},

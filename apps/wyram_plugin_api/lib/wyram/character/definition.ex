@@ -106,7 +106,7 @@ defmodule Wyram.Character.Definition do
       modules = Enum.map(abilities, & &1.__struct__)
 
       case modules -- Enum.uniq(modules) do
-        [] -> :ok
+        [] -> Ability.validate_together(abilities)
         [module | _] -> {:error, "#{inspect(module)} is listed more than once"}
       end
     end

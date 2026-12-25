@@ -147,8 +147,8 @@ fn a_prediction_looks_at_most_forty_milliseconds_ahead() {
 fn a_prediction_never_passes_the_target_of_a_move() {
     let target = three(16.);
     let action = Action {
-        kind: if kani::any() { "hang" } else { "roll" }.into(),
-        phase: "rise".into(),
+        // The names of a plugin mean nothing here.
+        kind: "vault".into(),
         target: Some(target),
         elapsed: 0.,
         duration: 0.,

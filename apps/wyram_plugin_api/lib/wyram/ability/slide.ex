@@ -16,6 +16,7 @@ defmodule Wyram.Ability.Slide do
   List it after `Wyram.Ability.Walk`, because its first step replaces the walking of that step.
   """
   use Wyram.Ability,
+    after: [Wyram.Ability.Walk],
     settings: [
       entry_speed: {6.0, {:number, 0.01, 100.0}},
       friction: {6.0, {:number, 0.01, 100.0}},

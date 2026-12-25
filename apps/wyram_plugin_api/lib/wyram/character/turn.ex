@@ -29,7 +29,7 @@ defmodule Wyram.Character.Turn do
 
   Return the turn you got, with changes. A turn with missing or extra fields is invalid.
   """
-  alias Wyram.Character.{Action, Body, Contact, Input, Motion, Query, State}
+  alias Wyram.Character.{Action, Body, Contact, Input, Motion, Plain, Query, State}
 
   @enforce_keys [:ability, :creature, :input, :settings]
   defstruct [
@@ -103,8 +103,10 @@ defmodule Wyram.Character.Turn do
   def start(turn, kind, fields \\ [])
   def start(%__MODULE__{free: false} = turn, _kind, _fields), do: turn
 
-  def start(%__MODULE__{} = turn, kind, fields),
-    do: %{turn | action: struct!(Action, [owner: turn.ability, kind: kind] ++ fields)}
+  def start(%__MODULE__{} = turn, kind, fields) do
+    action = struct!(Action, [owner: turn.ability, kind: kind] ++ fields)
+    %{turn | action: %{action | target: Plain.inside(action.target)}}
+  end
 
   @doc "End this ability's own action. Actions of others are left alone."
   @spec stop(t()) :: t()

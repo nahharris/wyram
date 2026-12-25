@@ -6,7 +6,10 @@ defmodule Wyram.Ability.Crawl do
   `Wyram.Ability.Walk`, which does the walking, and before `Wyram.Ability.Sneak`, so that crawling
   wins when the input asks for both.
   """
-  use Wyram.Ability, settings: [speed: {0.65, {:number, 0.01, 100.0}}]
+  use Wyram.Ability,
+    before: [Wyram.Ability.Sneak, Wyram.Ability.Walk],
+    settings: [speed: {0.65, {:number, 0.01, 100.0}}]
+
   alias Wyram.Ability.Ledge
 
   @impl true

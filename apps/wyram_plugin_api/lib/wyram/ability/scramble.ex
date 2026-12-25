@@ -29,6 +29,7 @@ defmodule Wyram.Ability.Scramble do
   It asks for `:scramble`, and the body faces the wall.
   """
   use Wyram.Ability,
+    matches: [{Wyram.Ability.Hang, [:reach, :arms]}],
     settings: [
       reach: {4, {:number, 0.5, 8}},
       arms: {1.05, {:number, 0.5, 2.0}},
@@ -52,7 +53,7 @@ defmodule Wyram.Ability.Scramble do
   @impl true
   def queries(turn) do
     turn = around(turn)
-    if into = wanted(turn), do: Edge.lean(turn, into, arms(turn) + ahead(turn)), else: %{}
+    if into = wanted(turn), do: Edge.lean(turn, into, Edge.arms(turn) + ahead(turn)), else: %{}
   end
 
   # The feet find no hold while a liquid carries the creature. It gets its kicks back there.
@@ -84,9 +85,6 @@ defmodule Wyram.Ability.Scramble do
     body.gravity > 0 and (Turn.acting?(turn) or (turn.action == nil and slow))
   end
 
-  defp arms(%{creature: creature, settings: settings}),
-    do: settings.arms * elem(creature.body.postures.stand, 0)
-
   # How much higher the hands get: in this step while it kicks, and before that on their own.
   defp ahead(%{creature: %{velocity: {_, up, _}, body: body}, settings: settings, dt: dt} = turn) do
     if Turn.acting?(turn),
@@ -112,7 +110,7 @@ defmodule Wyram.Ability.Scramble do
   defp kicks?(%{state: state, settings: settings, creature: creature} = turn) do
     {{_, y, _}, {_, up, _}} = {creature.position, creature.velocity}
 
-    y + arms(turn) < state.ground + settings.reach and
+    y + Edge.arms(turn) < state.ground + settings.reach and
       (Turn.acting?(turn) or (state.edge.top == nil and up <= settings.speed * state.grip))
   end
 
@@ -160,7 +158,7 @@ defmodule Wyram.Ability.Scramble do
 
     if Turn.acting?(turn) do
       turn = turn |> Turn.pose(:scramble) |> Turn.face(Edge.yaw(edge))
-      there = edge.top != nil and y + arms(turn) >= edge.top
+      there = edge.top != nil and y + Edge.arms(turn) >= edge.top
       if hit or there, do: Turn.stop(turn), else: turn
     else
       turn

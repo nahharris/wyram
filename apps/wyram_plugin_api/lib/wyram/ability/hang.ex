@@ -209,22 +209,19 @@ defmodule Wyram.Ability.Hang do
   defp ahead(%{jump_held: true} = input), do: Edge.toward(%{input | forward: 1.0, right: 0.0})
   defp ahead(_), do: nil
 
-  defp arms(%{creature: creature, settings: settings}),
-    do: settings.arms * elem(creature.body.postures.stand, 0)
-
   # A kick with the legs lifts a creature from a liquid to a bank, and a jump to a higher one. It
   # looks for both in turn, because something can be in the way above the lower one.
   defp grasp(%{settings: settings, state: %{high: high}} = turn) do
     bank = if turn.input.jump_held and high, do: settings.high_bank, else: settings.bank
 
     if afloat?(turn),
-      do: max(arms(turn), turn.contact.immersion.depth + bank),
-      else: arms(turn)
+      do: max(Edge.arms(turn), turn.contact.immersion.depth + bank),
+      else: Edge.arms(turn)
   end
 
   # How far the feet hang below the edge.
   defp drop(%{creature: creature, settings: settings} = turn),
-    do: min(settings.grip * elem(creature.body.postures.stand, 1), arms(turn))
+    do: min(settings.grip * elem(creature.body.postures.stand, 1), Edge.arms(turn))
 
   @impl true
   def update(%{input: input} = turn) do
@@ -254,7 +251,7 @@ defmodule Wyram.Ability.Hang do
 
   defp ground(%{state: state, settings: %{reach: reach}} = turn, afloat) do
     ground = Edge.ground(turn, state.ground, reach, afloat)
-    if state.bounced, do: max(ground, highest(turn) + arms(turn) - reach), else: ground
+    if state.bounced, do: max(ground, highest(turn) + Edge.arms(turn) - reach), else: ground
   end
 
   # How high the feet get in this flight.
@@ -459,7 +456,7 @@ defmodule Wyram.Ability.Hang do
   defp velocity(:grab, %{state: %{flow: true, wet: true}} = turn) do
     {{x, up, z}, gravity} = climb(turn)
     {_, y, _} = turn.creature.position
-    short = max(0.0, turn.state.edge.top - y - arms(turn))
+    short = max(0.0, turn.state.edge.top - y - Edge.arms(turn))
     kick = :math.sqrt(2 * turn.creature.body.gravity * short) / held(turn.contact)
     {{x, max(up, kick), z}, gravity}
   end
@@ -572,7 +569,7 @@ defmodule Wyram.Ability.Hang do
         Turn.pose(turn, :go_over, part: part((far - from) / (a - from)))
 
       _ ->
-        Turn.pose(turn, :pull_up, part: part(1 - (edge.top - y) / arms(turn)))
+        Turn.pose(turn, :pull_up, part: part(1 - (edge.top - y) / Edge.arms(turn)))
     end
   end
 
