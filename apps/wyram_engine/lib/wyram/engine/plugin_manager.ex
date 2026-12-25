@@ -23,6 +23,7 @@ defmodule Wyram.Engine.PluginManager do
                               Wyram.Block.Drawing,
                               Wyram.Block.Icon,
                               Wyram.Block.Ref,
+                              Wyram.Block.Submerged,
                               Wyram.Block.Texture,
                               Wyram.Capability.Collision,
                               Wyram.Capability.Geometry,

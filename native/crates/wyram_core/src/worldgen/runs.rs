@@ -58,6 +58,15 @@ impl Runs {
         self.old = old;
     }
 
+    /// Gives every block another kind.
+    pub fn replace(&mut self, kind: impl Fn(u16) -> u16) {
+        let old = self.take();
+        for &(top, id) in &old {
+            self.push(top, kind(id));
+        }
+        self.old = old;
+    }
+
     /// See `cover`.
     pub fn cover(&mut self, above: &Runs) {
         let old = self.take();

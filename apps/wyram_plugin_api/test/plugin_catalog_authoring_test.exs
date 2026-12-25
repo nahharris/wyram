@@ -1,9 +1,9 @@
 defmodule Wyram.Plugin.CatalogAuthoringTest do
   use ExUnit.Case, async: false
 
-  alias Wyram.Block.Ref
+  alias Wyram.Block.{Ref, Submerged}
   alias Wyram.Plugin.Compiler
-  alias Wyram.WorldGen.Structure
+  alias Wyram.WorldGen.{Biome, Structure}
 
   defmodule Project do
     def project, do: Process.get(:catalog_test_project)
@@ -98,6 +98,58 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     misplaced = String.replace(structure, "Forest.Blocks.Moss", "Forest.Biomes.Woodland")
 
     assert {:error, _} = compile_plugin(String.replace(source, biome, biome <> misplaced))
+  end
+
+  test "a biome puts a block of one plugin into the liquid of another by naming both" do
+    grove = """
+    defmodule Grove do
+      use Wyram.Plugin
+      defblock Water, id: "water"
+    end
+    """
+
+    opts = [
+      dependencies: %{"grove" => dependency(compile_plugin!(grove, app: :grove, entry: Grove))}
+    ]
+
+    biome = "defbiome Woodland, id: \"woodland\" do\n    %{"
+    reed = "%Wyram.Block.Submerged{block: Forest.Blocks.Moss, liquid: Grove.Blocks.Water}"
+
+    content = fn reed ->
+      """
+      features: [%Wyram.WorldGen.Feature{kind: :cactus, block: #{reed}, accent: #{reed}}],
+      structures: {Forest.Remains, :strays},
+      """
+    end
+
+    remains = """
+    defmodule Forest.Remains do
+      def strays do
+        [%Wyram.WorldGen.Structure{parts: [%Wyram.WorldGen.Part{block: #{reed}, to: {9, 0, 0}}]}]
+      end
+    end
+    """
+
+    source = &(remains <> String.replace(content_source(), biome, biome <> content.(&1)))
+
+    artifact = compile_plugin!(source.(reed), opts)
+    [woodland] = artifact.catalog.game.worldgen.biomes
+    place = %Submerged{block: Ref.new!("forest", "moss"), liquid: Ref.new!("grove", "water")}
+    assert [%{block: ^place, accent: ^place}] = woodland.features
+    assert [%{parts: [%{block: ^place}]}] = woodland.structures
+    # Both plugins must be there for the world to be made.
+    assert place.liquid in Biome.references(woodland)
+
+    for wrong <- [
+          String.replace(reed, "Grove.Blocks.Water", "nil"),
+          String.replace(reed, ", liquid: Grove.Blocks.Water", ""),
+          String.replace(reed, "Grove.Blocks.Water", "Forest.Biomes.Woodland")
+        ],
+        do: assert({:error, _} = compile_plugin(source.(wrong), opts))
+
+    # The ground itself can't be a block in a liquid.
+    ground = String.replace(source.(reed), "surface: Forest.Blocks.Moss", "surface: #{reed}")
+    assert {:error, _} = compile_plugin(ground, opts)
   end
 
   test "a structure builder belongs to the plugin and resolves block modules like literals" do

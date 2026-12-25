@@ -166,7 +166,7 @@ defmodule Wyram.Engine.DistantTerrainTest do
       WorldGenerator.compile(config, 7, nil, %{"game:stone" => 42})
 
     assert {:ok, [{{-3, 4}, first}, {{5, 6}, second}]} =
-             Native.distant_tiles(resource, 4, [{-3, 4}, {5, 6}], [])
+             Native.distant_tiles(resource, 4, [{-3, 4}, {5, 6}], [], [])
 
     bytes =
       IO.iodata_to_binary(DistantWire.encode([{{4, -3, 4}, first}, {{4, 5, 6}, second}]))
@@ -178,12 +178,12 @@ defmodule Wyram.Engine.DistantTerrainTest do
              ^second::binary>> =
              bytes
 
-    assert {:error, _} = Native.distant_tiles(resource, 3, [{0, 0}], [])
-    assert {:error, _} = Native.distant_tiles(resource, 2, List.duplicate({0, 0}, 9), [])
+    assert {:error, _} = Native.distant_tiles(resource, 3, [{0, 0}], [], [])
+    assert {:error, _} = Native.distant_tiles(resource, 2, List.duplicate({0, 0}, 9), [], [])
     wall = String.duplicate(<<99::little-16>>, 4096)
 
     assert {:ok, [{{5, 6}, changed}]} =
-             Native.distant_tiles(resource, 4, [{5, 6}], [{{40, 9, 48}, wall}])
+             Native.distant_tiles(resource, 4, [{5, 6}], [{{40, 9, 48}, wall}], [])
 
     assert changed != second
   end

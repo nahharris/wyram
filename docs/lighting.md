@@ -61,6 +61,8 @@ Water takes some colors out of the light that crosses it. Each block of clear li
 - **Light from blocks.** The lines that `glow.rs` follows collect the color of the water between a place and a source.
 - **Inside water.** Fog takes the liquid's average color. The same shadow and water maps that light the ground also light the fog. Water gets darker with depth and stays dark at night and under a roof.
 
+A [thin block in a liquid](plugins.md#blocks-in-liquids) changes none of this. The liquid is drawn and lit as if it stood there alone. Only the thin part itself stops light, and it can glow in clear liquid.
+
 A place more than 12 blocks below the ground of a lake counts as dry. This keeps caves, and the land under a floating lake, in their natural colors.
 
 The client checks the block at the camera once per frame. It uses the height of the drawn surface, including the lower levels of flowing liquids. An external camera can enter the water while the character stays dry, or the other way around.

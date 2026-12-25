@@ -32,6 +32,7 @@ The generator makes these runs directly (`worldgen/distant.rs`). It asks for the
 - A border between layers of ground, such as a new kind of soil or a deeper realm, belongs in `Layers::tops`, next to `Layers::block`. A border that is missing there makes the layer too thick or hides it in the distance.
 - A band of rock starts at the same world height in every ring. Widening thin layers leaves the rock of a banded column intact, right up to the top of an exposed cliff.
 - Whatever places single blocks changes only its own reach, with `Runs::change`.
+- A [submerged block](plugins.md#blocks-in-liquids) becomes its liquid once a column is complete, also where a player put it. So a tile of the sea looks the same with and without kelp.
 - Add a world with the new content to `tests/worlds/mod.rs`. The tests there compare tiles and plain chunks with the blocks of each chunk.
 - Add the new cases to the checks in `verification/kani/src/columns.rs`. They prove that a column made as runs equals the column visited block by block.
 

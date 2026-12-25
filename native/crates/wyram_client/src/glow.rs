@@ -66,10 +66,16 @@ impl Kinds {
         let last = colors.keys().copied().max().unwrap_or(0);
         let kinds = (0..=last).map(|id| {
             let block = descriptors.get(id);
-            let color = colors.get(&id).filter(|_| block.emissive);
             let liquid = colors.get(&id).filter(|_| block.liquid != 0);
+            // In a clear liquid, the light meets the thin block that stands there.
+            let (id, body) = if block.block != 0 && descriptors.is_clear_liquid(id) {
+                (block.block, descriptors.get(block.block))
+            } else {
+                (id, block)
+            };
+            let color = colors.get(&id).filter(|_| body.emissive);
             Kind {
-                solid: id != 0 && block.opacity == 255 && block.top() >= 1.0,
+                solid: id != 0 && body.opacity == 255 && body.top() >= 1.0,
                 // Glowing blocks look paler than they are drawn, and so does their light.
                 light: color
                     .map(|color| Vec3::from(color.map(crate::paint::light)).powf(0.6) * STRENGTH),
@@ -78,7 +84,7 @@ impl Kinds {
                     Liquid {
                         color: color / color.max_element().max(0.001),
                         emissive: block.emissive,
-                        clear: descriptors.is_clear_liquid(id),
+                        clear: block.opacity < 255,
                         top: block.top(),
                     }
                 }),
@@ -138,7 +144,8 @@ const THIN: u16 = u16::MAX;
 struct Area {
     /// `AIR`, `SOLID`, `THIN`, or 2 more than the index of a filter.
     cells: Vec<u16>,
-    thin: HashMap<usize, [wyram_core::span::Span; 3]>,
+    /// The bounds of each thin block, and what water around it lets through.
+    thin: HashMap<usize, ([wyram_core::span::Span; 3], Vec3)>,
     /// The share of light that gets through one block of each kind of water.
     filters: Vec<Vec3>,
     sources: Vec<Source>,
@@ -192,20 +199,24 @@ impl Area {
                 let i = i as i32;
                 let at = corner + IVec3::new(i % SIDE, i / (SIDE * SIDE), i / SIDE % SIDE);
                 let kind = kinds.get(id);
+                let filter = kind.liquid.filter(|liquid| liquid.clear).map(|water| {
+                    let color = water.color.max(Vec3::splat(0.01)).powf(WATER_COLORS);
+                    color * (-WATER_DIMS).exp()
+                });
                 cells[index(at)] = if kind.solid
                     && let Some(rule) = kinds.1.get(id)
+                    // An opaque liquid around a block fills the whole place.
+                    && (kind.liquid.is_none() || filter.is_some())
                 {
                     if let Some(bounds) = rule.at(at.to_array(), block) {
-                        thin.insert(index(at), bounds);
+                        thin.insert(index(at), (bounds, filter.unwrap_or(Vec3::ONE)));
                         THIN
                     } else {
                         SOLID
                     }
                 } else if kind.solid {
                     SOLID
-                } else if let Some(water) = kind.liquid.filter(|liquid| liquid.clear) {
-                    let color = water.color.max(Vec3::splat(0.01)).powf(WATER_COLORS);
-                    let filter = color * (-WATER_DIMS).exp();
+                } else if let Some(filter) = filter {
                     let known = filters.iter().position(|other| *other == filter);
                     let i = known.unwrap_or_else(|| {
                         filters.push(filter);
@@ -288,15 +299,17 @@ impl Area {
                 SOLID => return None,
                 THIN => {
                     let start = from.as_dvec3() + 0.5;
+                    let (bounds, filter) = self.thin[&(at as usize)];
                     if wyram_core::collision::intersect(
                         start.to_array(),
                         line.as_dvec3().to_array(),
-                        self.thin[&(at as usize)],
+                        bounds,
                     )
                     .is_some()
                     {
                         return None;
                     }
+                    share *= filter;
                 }
                 filter => share *= self.filters[usize::from(filter) - 2],
             }
