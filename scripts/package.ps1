@@ -1,5 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'package-hash.ps1')
 Push-Location $root
 try {
   $env:MIX_ENV = 'dev'
@@ -36,9 +37,9 @@ try {
   Copy-Item -LiteralPath (Join-Path $root 'scripts\run-packaged.ps1') -Destination (Join-Path $stage 'run.ps1') -Force
 
   # Debug and perf clients can pass model validation too.
-  $release = Get-FileHash -LiteralPath (Join-Path $root 'native\target\release\wyram_client.exe')
-  $shipped = Get-FileHash -LiteralPath (Join-Path $stage 'wyram_client.exe')
-  if ($release.Hash -ne $shipped.Hash) { throw 'The package must contain the release client' }
+  $releaseHash = Get-PackageFileHash (Join-Path $root 'native\target\release\wyram_client.exe')
+  $shippedHash = Get-PackageFileHash (Join-Path $stage 'wyram_client.exe')
+  if ($releaseHash -cne $shippedHash) { throw 'The package must contain the release client' }
   & (Join-Path $PSScriptRoot 'test-package.ps1') -Package $stage
 } finally {
   $env:MIX_ENV = 'dev'
