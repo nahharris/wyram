@@ -14,10 +14,21 @@ defmodule Wyram.Crownbacks do
     Windcomb
   }
 
-  alias Wyram.WorldGen.Structure
+  alias Wyram.WorldGen.{Hall, Structure}
 
   def desert, do: remains(1.0)
   def woodland, do: remains(0.15)
+
+  # Most of them lie below the ground. A cave has opened around many, some reach into one
+  # with their head or their tail, and a few have never been seen.
+  @hall %Hall{open: 0.55, partly: 0.3, margin: {8, 40}, headroom: {8, 24}}
+  def underworld, do: for(site <- remains(1.0), do: %{site | hall: @hall})
+
+  # A few sank to the floor of the sea: about a quarter as many as lie below the ground.
+  def ocean, do: remains(0.03)
+
+  # Only the youngest are small enough to lie on an island.
+  def skies, do: Enum.filter(remains(0.5), &(&1.salt == 502))
 
   defp remains(preference) do
     # A slot is equally likely at any winning site. Keep four pieces, three

@@ -44,6 +44,7 @@ defmodule Wyram.Biomes.Skies do
           salt: 403
         }
       ],
+      structures: {Wyram.Remains, :skies},
       weather: %Weather{clouds: 0.2, rain: 0.05, fog: 0.1},
       # Thin and clear, with a cold blue far away.
       air: %Air{haze: 0.6, color: {208, 228, 255}}
