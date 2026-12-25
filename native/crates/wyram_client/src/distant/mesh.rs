@@ -7,6 +7,7 @@ use wyram_core::worldgen::{TILE_CELLS, TileColumns};
 
 use super::ground::{self, Heights};
 use super::place::{TileKey, bit, span, within};
+use super::wet::{self, Floor, Wall};
 use crate::chunk_mesh::FACES;
 use crate::paint::Paint;
 use crate::world::Descriptors;
@@ -33,14 +34,11 @@ impl TileVertex {
     }
 }
 
-/// The handle and signed height of the surface in quarter blocks. At most
-/// one eighth of a block is lost for flowing water. See light.wgsl.
 fn water(descriptors: &Descriptors, top: i32, id: u16) -> u32 {
-    if !descriptors.is_clear_liquid(id) {
-        return 0;
-    }
-    let height = top as f32 + descriptors.get(id).top();
-    u32::from(id) | (((height * 4.0).round() as i32 as u32) << 16)
+    let fill = descriptors
+        .is_clear_liquid(id)
+        .then(|| descriptors.get(id).top());
+    wet::pack(top, id, fill)
 }
 
 pub type Quad = [TileVertex; 4];
@@ -62,17 +60,6 @@ pub struct TileMesh {
 const UP: usize = 2;
 const DOWN: usize = 3;
 
-/// Equal faces of one plane. Along X and Z, `at` names the plane in cells.
-#[derive(PartialEq, Eq, PartialOrd, Ord)]
-struct Wall {
-    face: usize,
-    at: i32,
-    bottom: i32,
-    top: i32,
-    id: u16,
-    water: u32,
-}
-
 pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> TileMesh {
     let solid = |id: u16| id != 0 && descriptors.get(id).liquid == 0;
     let mut floors = BTreeMap::new();
@@ -87,7 +74,12 @@ pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> Til
                 let below = i.checked_sub(1).map(|i| runs[i].1);
                 let mut floor = |face, y, wet| {
                     let rows = floors
-                        .entry((face, y, id, wet))
+                        .entry(Floor {
+                            face,
+                            y,
+                            id,
+                            water: wet,
+                        })
                         .or_insert([0u32; TILE_CELLS as usize]);
                     rows[z as usize] |= 1 << x;
                 };
@@ -187,7 +179,7 @@ pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> Til
     let cell = key[0] as f32;
     let origin = [key[1], key[2]].map(|v| (v * TILE_CELLS * key[0]) as f32);
     let place = |x: i32, z: i32| [origin[0] + x as f32 * cell, origin[1] + z as f32 * cell];
-    for ((face, y, id, water), mut rows) in floors {
+    for (Floor { face, y, id, water }, mut rows) in floors {
         // Only the top face of a liquid is lowered; solid blocks are full.
         let height = if face == UP {
             descriptors.get(id).top()
@@ -312,7 +304,7 @@ fn open(
             return;
         }
         match parts.last_mut() {
-            Some(last) if from <= last.1 + 1 && last.2 == wet => last.1 = last.1.max(to),
+            Some(last) if wet::extends(last, from, wet) => last.1 = last.1.max(to),
             _ => parts.push((from, to, wet)),
         }
     };

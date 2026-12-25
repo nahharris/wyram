@@ -2,6 +2,10 @@
 //! time, and only where there is water. Only the tips of leaves can be clipped.
 use super::{Feature, Field, Generator, Realm, noise};
 
+mod growth;
+pub use growth::Plant;
+use growth::Tip;
+
 pub const KIND: u8 = 6;
 const RADIUS: i32 = 3;
 const SIDE: usize = (2 * RADIUS + 1) as usize;
@@ -17,7 +21,7 @@ pub fn valid(f: &Feature, realm: Realm) -> bool {
 /// Tall plants share a draw over several squares, leaving clearings for
 /// smaller fans. Equal grids share a site, even across a chunk boundary.
 pub fn sprouts(seed: u64, features: &[Feature], f: &Feature, x: i32, z: i32) -> bool {
-    let chosen = |other: &&Feature| {
+    let chosen = |other: &Feature| {
         let seed = seed ^ other.salt;
         let single = noise::unit(noise::hash(seed, x, 0, z));
         let draw = if other.height <= 6 {
@@ -33,56 +37,26 @@ pub fn sprouts(seed: u64, features: &[Feature], f: &Feature, x: i32, z: i32) -> 
         };
         draw < other.density
     };
+    wins(features, f, chosen)
+}
+
+fn wins(features: &[Feature], f: &Feature, chosen: impl Fn(&Feature) -> bool) -> bool {
     features
         .iter()
         .filter(|other| other.kind == KIND && other.spacing == f.spacing)
-        .find(chosen)
+        .find(|other| chosen(other))
         .is_some_and(|winner| winner.salt == f.salt)
-}
-
-// One bit per height. A vertical chunk can start halfway up a shoot.
-pub struct Plant {
-    stems: [u64; SIDE * SIDE],
-    blades: [u64; SIDE * SIDE],
 }
 
 fn index([x, z]: Place) -> usize {
     (x + RADIUS) as usize + (z + RADIUS) as usize * SIDE
 }
 
-fn step([x, z]: Place, side: i32) -> Place {
-    match side.rem_euclid(4) {
-        0 => [x + 1, z],
-        1 => [x, z + 1],
-        2 => [x - 1, z],
-        _ => [x, z - 1],
-    }
-}
-
 impl Plant {
-    pub fn block(&self, f: &Feature, [x, y, z]: [i32; 3]) -> u16 {
-        if y < 0 || y >= f.height || x.abs().max(z.abs()) > f.radius {
-            return 0;
-        }
-        let i = index([x, z]);
-        if self.stems[i] & (1 << y) != 0 {
-            f.block
-        } else if self.blades[i] & (1 << y) != 0 {
-            f.accent
-        } else {
-            0
-        }
-    }
-
     pub fn grow(g: &Generator, f: &Feature, [x, base, z]: [i32; 3], hash: u64) -> Box<Self> {
-        let mut plant = Box::new(Self {
-            stems: [0; SIDE * SIDE],
-            blades: [0; SIDE * SIDE],
-        });
-        let room = f.height.min(g.settings.sea_level - base + 1);
-        if room <= 0 {
-            return plant;
-        }
+        let (mut plant, foot) = Self::start(f, base, g.settings.sea_level);
+        let Some(foot) = foot else { return plant };
+        let room = foot.room();
         let mut bed = Bed {
             g,
             f,
@@ -91,7 +65,7 @@ impl Plant {
             floor: [None; SIDE * SIDE],
         };
         if f.height <= 6 {
-            plant.fan(&mut bed, room, hash);
+            plant.fan(&mut bed, foot, hash);
         } else {
             // Nearby crowns drift together. The tallest reach all the way up.
             let current = (noise::hash(g.seed, x.div_euclid(32), 0, z.div_euclid(32)) & 3) as i32;
@@ -103,62 +77,49 @@ impl Plant {
                     1 => height - (dice % (height as u64 / 2 + 1)) as i32,
                     _ => (2 + (dice % (height as u64 / 2 + 1)) as i32).min(height),
                 };
-                plant.shoot(&mut bed, length, current, shoot, dice);
+                plant.shoot(&mut bed, foot, length, current, shoot, dice);
             }
         }
         plant
     }
 
-    fn stem(&mut self, at: Place, y: i32) {
-        self.stems[index(at)] |= 1 << y;
-    }
-
-    fn blade(&mut self, bed: &Bed, at: Place, y: i32, side: i32) {
-        let tip = step(at, side);
-        if bed.fits(tip) {
-            self.blades[index(tip)] |= 1 << y;
-        }
-    }
-
-    fn bend(&mut self, bed: &mut Bed, at: &mut Place, y: i32, side: i32) -> bool {
-        let next = step(*at, side);
-        if !bed.open(next, y) {
-            return false;
-        }
-        *at = next;
-        self.stem(next, y);
-        true
-    }
-
-    fn shoot(&mut self, bed: &mut Bed, length: i32, current: i32, shoot: i32, dice: u64) {
+    fn shoot(
+        &mut self,
+        bed: &mut Bed,
+        mut at: Tip,
+        length: i32,
+        current: i32,
+        shoot: i32,
+        dice: u64,
+    ) {
         let side = if shoot == 1 { current + 1 } else { current - 1 };
-        let mut at = [0, 0];
         let mut drift = current;
         let mut bend = 3 + (dice % 4) as i32;
         for y in 0..length {
-            self.stem(at, y);
+            if y > 0 {
+                self.rise(&mut at);
+            }
             if shoot != 0 && y == 1 {
                 for _ in 0..2 {
-                    if !self.bend(bed, &mut at, y, side) {
+                    if !self.bend(bed, &mut at, side) {
                         break;
                     }
                 }
             }
             if y == bend {
-                self.bend(bed, &mut at, y, drift);
+                self.bend(bed, &mut at, drift);
                 drift += 2;
                 bend += 4 + (noise::hash(dice, 0, y, 0) % 5) as i32;
             }
             let leaf = (dice as i32 & 3) + if dice & 4 == 0 { y } else { -y };
             if y > 0 {
-                self.blade(bed, at, y, leaf);
+                self.blade(bed, at, leaf);
                 if y + 4 >= length {
-                    self.blade(bed, at, y, leaf + 2);
+                    self.blade(bed, at, leaf + 2);
                 }
             }
         }
         if length >= 5 {
-            let y = length - 1;
             for arm in 0..4 {
                 let mut tip = at;
                 let reach = if shoot == 0 {
@@ -169,11 +130,11 @@ impl Plant {
                     1
                 };
                 for _ in 0..reach {
-                    if !self.bend(bed, &mut tip, y, arm) {
+                    if !self.bend(bed, &mut tip, arm) {
                         break;
                     }
-                    self.blade(bed, tip, y, arm + 1);
-                    self.blade(bed, tip, y, arm - 1);
+                    self.blade(bed, tip, arm + 1);
+                    self.blade(bed, tip, arm - 1);
                 }
             }
         }
@@ -181,10 +142,12 @@ impl Plant {
 
     // A fan forks low, then sends smaller branches out of its plane.
     // Stagger their heights to leave water between the fingers.
-    fn fan(&mut self, bed: &mut Bed, room: i32, hash: u64) {
+    fn fan(&mut self, bed: &mut Bed, foot: Tip, hash: u64) {
+        let room = foot.room();
         let height = room - (hash % (room as u64 / 2 + 1)) as i32;
-        for y in 0..height {
-            self.stem([0, 0], y);
+        let mut center = foot;
+        for _ in 1..height {
+            self.rise(&mut center);
         }
         if height == 1 {
             return;
@@ -194,25 +157,28 @@ impl Plant {
             let arm = first + i * 2;
             let dice = noise::hash(hash, i, 0, 0);
             let turn = if dice & 4 == 0 { arm + 1 } else { arm - 1 };
-            let mut at = [0, 0];
+            let mut at = foot;
             let y = if height > 2 { i } else { 0 };
-            if !self.bend(bed, &mut at, y, arm) {
+            if y == 1 {
+                self.rise(&mut at);
+            }
+            if !self.bend(bed, &mut at, arm) {
                 continue;
             }
             if height > 2 {
-                self.bend(bed, &mut at, y, arm);
+                self.bend(bed, &mut at, arm);
             }
             let end = (height - (dice & 1) as i32).max(y + 1);
             for up in y + 1..end {
-                self.stem(at, up);
+                self.rise(&mut at);
                 if up == y + 1 && height > 2 {
                     // A short spur and a longer finger diverge here.
                     let mut spur = at;
-                    if bed.f.height >= 4 && self.bend(bed, &mut spur, up, turn) && up + 1 < height {
-                        self.stem(spur, up + 1);
+                    if bed.f.height >= 4 && self.bend(bed, &mut spur, turn) && up + 1 < height {
+                        self.rise(&mut spur);
                     }
                     if dice & 2 != 0 || i == 0 {
-                        self.bend(bed, &mut at, up, if i == 0 { arm } else { turn + 2 });
+                        self.bend(bed, &mut at, if i == 0 { arm } else { turn + 2 });
                     }
                 }
             }
@@ -247,5 +213,57 @@ impl Bed<'_> {
                 .ground_height(self.root[0] + at[0], self.root[1] + at[1])
         });
         *height < self.base + y
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::worldgen::Settings;
+
+    #[test]
+    fn a_ridge_or_the_next_square_stops_a_bend_without_moving_the_tip() {
+        let g = Generator::new(2026, Settings::default()).unwrap();
+        let f = Feature {
+            kind: KIND,
+            block: 1,
+            accent: 2,
+            root: 0,
+            branch: 0,
+            height: 64,
+            radius: 3,
+            spacing: 7,
+            density: 1.0,
+            salt: 4,
+            hangs: false,
+            support_depth: 0,
+        };
+        let mut bed = Bed {
+            g: &g,
+            f: &f,
+            root: [-3, -3],
+            base: -63,
+            floor: [Some(-64); SIDE * SIDE],
+        };
+        bed.floor[index([1, 0])] = Some(-62);
+        let (mut plant, foot) = Plant::start(&f, bed.base, 0);
+        let mut at = foot.unwrap();
+        plant.rise(&mut at);
+        assert!(!plant.bend(&mut bed, &mut at, 0));
+        plant.rise(&mut at);
+        assert_eq!(plant.block(&f, [0, 2, 0]), 1);
+        assert!(plant.bend(&mut bed, &mut at, 0));
+        assert_eq!(plant.block(&f, [1, 2, 0]), 1);
+        assert!(plant.bend(&mut bed, &mut at, 0));
+        assert!(!plant.bend(&mut bed, &mut at, 0));
+        plant.blade(&bed, at, 0);
+        assert_eq!(plant.block(&f, [3, 2, 0]), 0);
+        for _ in 3..=64 {
+            plant.rise(&mut at);
+        }
+        plant.blade(&bed, at, 1);
+        assert_eq!(plant.block(&f, [2, 63, 0]), 1);
+        assert_eq!(plant.block(&f, [2, 63, 1]), 2);
+        assert_eq!(plant.block(&f, [2, 64, 0]), 0);
     }
 }

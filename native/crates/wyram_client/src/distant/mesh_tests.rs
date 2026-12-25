@@ -358,3 +358,20 @@ fn farther_water_keeps_a_lake_bed_separate_from_dry_ground_below_an_island() {
         }
     }
 }
+
+#[test]
+fn distant_water_keeps_signed_heights_and_all_handle_bits() {
+    use super::wet;
+    for top in [-4096, -2, -1, 0, 4095] {
+        assert_eq!(wet::pack(top, 0, None), 0);
+        for level in 1..=8 {
+            for part in 1..=level {
+                let fill = part as f32 / level as f32;
+                let word = wet::pack(top, u16::MAX, Some(fill));
+                assert_eq!(word as u16, u16::MAX);
+                let surface = (word as i32 >> 16) as f32 * 0.25;
+                assert!((surface - top as f32 - fill).abs() <= 0.125);
+            }
+        }
+    }
+}
