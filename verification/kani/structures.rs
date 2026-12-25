@@ -3,6 +3,8 @@
 //! Noise gives the pose hash. Biome, density and terrain decide suitability.
 use super::*;
 
+#[path = "structures/layers.rs"]
+mod layers;
 #[path = "structures/wear.rs"]
 mod wear;
 

@@ -1,6 +1,8 @@
 alias Wyram.Engine.{Native, PluginManager, World, WorldGenerator}
 alias Wyram.WorldGen.Structure
 
+Code.require_file("test-stone-trunk-breaks.exs", __DIR__)
+
 config = WorldGenerator.normalize(PluginManager.worldgen())
 context = World.generation()
 blocks = PluginManager.blocks()
