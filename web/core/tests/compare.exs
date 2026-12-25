@@ -75,7 +75,15 @@ true = handle != other
 world = fn op, args -> check.(op, [native | args], [handle | args]) end
 
 {_, _, _} = world.(:generator_spawn, [])
-places = [{672, 12, 672}, {863, -200, 1054}, {850, -8, 462}, {168, 572, 560}, {-1521, 88, -760}]
+
+places = [
+  {672, 12, 672},
+  {863, -200, 1054},
+  {850, -8, 462},
+  {168, -44, 560},
+  {168, 572, 560},
+  {-1521, 88, -760}
+]
 
 keys =
   for {x, y, z} <- places,
@@ -84,6 +92,14 @@ keys =
 {:ok, first} = world.(:generate_world_chunks, [keys])
 {:ok, second} = check.(:generate_world_chunks, [other_native, keys], [other, keys])
 true = first != second
+
+# The largest salts travel as big integers.
+salted = fn feature -> %{feature | salt: feature.salt + 0xFFFF_0000} end
+biomes = for biome <- settings.biomes, do: %{biome | features: Enum.map(biome.features, salted)}
+{:ok, high_native} = Native.compile_generator(2026, %{settings | biomes: biomes})
+{:ok, high} = invoke.(:compile_generator, [2026, %{settings | biomes: biomes}])
+{:ok, third} = check.(:generate_world_chunks, [high_native, keys], [high, keys])
+true = first != third
 {:error, _} = world.(:generate_world_chunks, [List.duplicate(hd(keys), 33)])
 
 columns = for {x, _, z} <- places, do: {x, z}

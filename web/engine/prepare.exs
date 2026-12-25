@@ -8,14 +8,16 @@ defmodule BrowserSources do
   @out Path.expand("_build/engine", __DIR__)
   @omit ~w(application control paths region_save world_save)
 
+  # A module in a folder keeps its place and its text. Only those on top have adapters.
   def prepare do
     File.rm_rf!(@out)
-    File.mkdir_p!(@out)
 
-    for path <- Path.wildcard("#{@src}/*.ex"),
-        name = Path.basename(path, ".ex"),
+    for path <- Path.wildcard("#{@src}/**/*.ex"),
+        name = path |> Path.relative_to(@src) |> Path.rootname(),
         name not in @omit do
-      File.write!(Path.join(@out, name <> ".ex"), adapt(name, File.read!(path)))
+      out = Path.join(@out, name <> ".ex")
+      File.mkdir_p!(Path.dirname(out))
+      File.write!(out, adapt(name, File.read!(path)))
     end
   end
 
