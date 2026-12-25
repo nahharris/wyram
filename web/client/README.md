@@ -59,6 +59,14 @@ waiting update per wanted tile. Admission happens on the canvas thread.
   or replacement invalidates the old position in the worker's FIFO. The
   later result for the same key can still be admitted.
 
+The light rule shows no brick older than the last change near it. In
+exchange, a slot gets new light only when a job finishes between two such
+changes. The engine advances liquids every 100 ms, a change near a light
+makes up to 27 slots wait, and one worker answers in order with at most 8
+jobs ahead. Beside a running flow, light can therefore stay as it was until
+the flow pauses for that long. Windows shows the intermediate bricks
+instead. Nobody has measured how often a browser reaches this.
+
 ## Check the page boundary
 
 Use a clean browser profile with WebGPU and the official engine. After the
