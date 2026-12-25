@@ -358,6 +358,28 @@ Increasing wear deepens those same pits. Openings never shrink. Placement uses
 the original reach, so the site, heading and scale stay the same. Distant cells
 widen thin parts before applying wear.
 
+A part that tapers to nothing over a hundredth of a block ends flat at its wide
+end, because beyond the narrow end it has no width. As a cut it is half a ball
+with a flat face, and breaks a thick part off straight:
+
+```elixir
+# a trunk 40 blocks wide, broken off 60 blocks up
+%Part{block: Blocks.Bark, from: {0, -10, 0}, to: {0, 60, 0}, radius: 20},
+%Part{block: Blocks.Wood, from: {0, -10, 0}, to: {0, 60, 0}, radius: 17},
+%Part{from: {0, 60, 0}, to: {0, 59.99, 0}, radius: {22, 0}}
+```
+
+The cut removes what lies within its radius on the side away from `to`. End
+the part at the break and let the cut reach around its rounded end, or a dome
+stays above the break. Parts around one axis with smaller and smaller radii
+are layers: whoever breaks or digs the outer one finds the next inside. Wear
+moves all layers inward together, so the outer one still covers the others.
+[Distant terrain](distant-terrain.md) shows an inner layer only a whole cell
+deep, so a thin outer layer keeps its color from far away.
+With `follow_ground`, keep both ends of such a cut in one column or level with
+each other. Then no slope can turn the face over. A face with level ends leans
+as much as the ground below it.
+
 The [Crownbacks builder](../plugins/wyram/lib/crownbacks.ex) gives the
 [three breeds](game-design/art/crownbacks/README.md) equal shares of each
 generation. The Sixpeak has high shoulders. The Furrowhorn lies low between
@@ -370,10 +392,28 @@ in a sweep or a tight curve.
 | Second | Nearly whole skeleton, 150–300 blocks long, in three poses per breed | Cracked ivory `wyram:bone` | 501 | 1,300 |
 | Third | Whole skeleton, 30–60 blocks long, or just the forequarters after the plates and hindquarters were taken | Warm, smooth `wyram:bright_bone` | 502 | 500 |
 
-The red desert uses `structures: {Wyram.Crownbacks, :desert}`. A suitable desert
-site always wins if reached. In woodland each site has a 15% chance. Add breeds
-to the alternatives of each generation to share the sites. Keep the same
-maximum reach to keep the slope samples in the same places.
+A suitable desert site always wins if reached. In woodland each site has a 15%
+chance. Add breeds to the alternatives of each generation to share the sites.
+Keep the same maximum reach to keep the slope samples in the same places.
+
+The oldest trees stand beside them. The [builder of the stone trunks](../plugins/wyram/lib/stone_trunks.ex)
+makes ten sites from short recipes: trunks that still stand up to 176 blocks
+high, stumps, trunks on the ground in pieces, slabs and chips. A trunk is up to
+60 blocks wide. Its roots flare at the foot, its top is torn off at a slant,
+and some are hollow with a cleft to walk in through. Every break shows the
+rings, because a trunk is made of layers: `wyram:petrified_bark`, pale
+`wyram:petrified_wood`, dark `wyram:petrified_ring` and a `wyram:petrified_heart`
+with a little faded color.
+
+| Remains | Wear | Salt | Distance |
+| --- | ---: | ---: | ---: |
+| Trunks turned to stone, first generation | 0.3 | 510 | 2,400 |
+
+They are a population of their own and move no colossus. With the usual view
+of 1,408 blocks, about one place in four has a site in sight. Stone outlasts
+bone, so they are less worn than the colossi of their generation. The red
+desert uses `structures: {Wyram.Remains, :desert}`, which joins both builders.
+A biome holds four structures at most, and these two biomes are now full.
 `Wyram.Engine.Native.structure_anchors/3` finds anchors in an area for content tests.
 
 ## Bounds, streaming and spawning

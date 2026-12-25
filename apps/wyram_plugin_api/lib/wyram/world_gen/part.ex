@@ -9,6 +9,10 @@ defmodule Wyram.WorldGen.Part do
 
   Later parts replace earlier ones. A part without a block removes them, for openings
   and hollow interiors; it never removes terrain.
+
+  A part that tapers to zero over a tiny length ends flat at its wide end: beyond the
+  narrow end it has no width. Without a block it is half a ball with a flat face, which
+  breaks a thick part off straight. It removes the side away from `to`.
   """
   alias Wyram.WorldGen.Schema
 
