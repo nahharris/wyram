@@ -1,9 +1,12 @@
 //! Preferences of this player, kept beside the worlds in the game data directory.
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::rings::{MOST_RINGS, least_rings};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::rings::MOST_RINGS;
+use crate::rings::least_rings;
 
 pub const NEAR: std::ops::RangeInclusive<i32> = 2..=11;
 pub const FIELD_OF_VIEW: std::ops::RangeInclusive<f32> = 50.0..=110.0;
@@ -44,7 +47,10 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             version: VERSION,
+            #[cfg(not(target_arch = "wasm32"))]
             near: 11,
+            #[cfg(target_arch = "wasm32")]
+            near: 4,
             rings: 3,
             field_of_view: 70.0,
             sensitivity: 1.0,
@@ -60,6 +66,7 @@ impl Default for Settings {
 
 impl Settings {
     /// Reads saved settings. Missing, damaged or impossible values become normal ones.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn load(path: Option<&Path>) -> Self {
         path.and_then(|path| std::fs::read(path).ok())
             .and_then(|bytes| serde_json::from_slice::<Self>(&bytes).ok())
@@ -68,6 +75,7 @@ impl Settings {
             .checked()
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
         let bytes = serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?;
         if let Some(directory) = path.parent() {
@@ -103,6 +111,7 @@ impl Settings {
 
     /// Gives older settings the new number of rings once, because they hold the old one even
     /// if the player never chose it. Who wanted to see further still does.
+    #[cfg(not(target_arch = "wasm32"))]
     fn updated(mut self) -> Self {
         if self.version < VERSION {
             self.rings = self.rings.max(Self::default().rings);
@@ -111,6 +120,7 @@ impl Settings {
         self
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     fn checked(mut self) -> Self {
         let within = |value: f32, range: std::ops::RangeInclusive<f32>, normal: f32| {
             if value.is_finite() {
@@ -130,6 +140,7 @@ impl Settings {
 }
 
 /// The same directory that the engine uses.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn path() -> Option<PathBuf> {
     let data = std::env::var_os("WYRAM_DATA_DIR").map(PathBuf::from);
     let local = || std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("Wyram"));

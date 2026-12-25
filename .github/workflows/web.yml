@@ -1,0 +1,58 @@
+name: Wyram web bundle
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      MISE_LOCKED: '1'
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: '2026.9.17'
+          install: true
+      # The engine's JavaScript tests and the world checks run in Node.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Install Chromium for the page and release tests
+        run: |
+          python3 -m venv "$RUNNER_TEMP/browser"
+          "$RUNNER_TEMP/browser/bin/python" -m pip install playwright==1.63.0
+          "$RUNNER_TEMP/browser/bin/python" -m playwright install --with-deps --only-shell chromium
+          echo "$RUNNER_TEMP/browser/bin" >>"$GITHUB_PATH"
+      - name: Check the browser sources
+        run: mise exec -- bash web/check.sh
+      - name: Prepare the Popcorn build
+        run: |
+          command -v make
+          command -v gcc
+          mise exec -- mix local.hex --force
+          mise exec -- mix local.rebar --force
+      - name: Build the static game
+        run: mise exec -- bash web/build.sh
+      - name: Run desktop world checks on the built engine
+        working-directory: web/engine
+        env:
+          MIX_ENV: prod
+          MIX_BUILD_PATH: ${{ github.workspace }}/web/engine/_build/prod
+        run: mise exec -- mix run --no-start --no-compile ../core/tests/world.exs open-sea kelp skies
+      - name: Open the archive under /wyram/ in Chromium
+        run: python web/test-release.py "$GITHUB_SHA"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: wyram-web-${{ github.sha }}
+          path: |
+            web/release/wyram-web-${{ github.sha }}.tar.gz
+            web/release/wyram-web-${{ github.sha }}.tar.gz.sha256
+          compression-level: 0
+          if-no-files-found: error
