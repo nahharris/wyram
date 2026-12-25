@@ -5,6 +5,7 @@ mod client;
 mod connecting;
 mod immersion;
 mod sweep;
+mod wet;
 
 // The files of the client itself, so that they can't drift. They name each other from the root.
 #[path = "../../../native/crates/wyram_client/src/camera.rs"]

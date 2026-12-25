@@ -5,6 +5,8 @@ use super::{Feature, Field, Generator, Realm, noise};
 mod growth;
 pub use growth::Plant;
 use growth::Tip;
+#[cfg(kani)]
+pub(super) use growth::proofs;
 
 pub const KIND: u8 = 6;
 const RADIUS: i32 = 3;

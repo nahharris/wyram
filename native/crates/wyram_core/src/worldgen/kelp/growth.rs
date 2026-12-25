@@ -2,6 +2,10 @@
 //! its tip, including its height. Even a refused bend leaves a valid tip.
 use super::{Bed, Feature, Place, SIDE, index};
 
+#[cfg(kani)]
+#[path = "../../../../../../verification/kani/kelp.rs"]
+pub(crate) mod proofs;
+
 #[derive(Clone, Copy)]
 pub(super) struct Tip {
     at: Place,
