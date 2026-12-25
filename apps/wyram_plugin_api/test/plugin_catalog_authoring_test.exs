@@ -108,7 +108,10 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     end
     """
 
-    opts = [dependencies: %{"grove" => dependency(compile_plugin!(grove, app: :grove, entry: Grove))}]
+    opts = [
+      dependencies: %{"grove" => dependency(compile_plugin!(grove, app: :grove, entry: Grove))}
+    ]
+
     biome = "defbiome Woodland, id: \"woodland\" do\n    %{"
     reed = "%Wyram.Block.Submerged{block: Forest.Blocks.Moss, liquid: Grove.Blocks.Water}"
 

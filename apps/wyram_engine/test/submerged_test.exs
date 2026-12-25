@@ -83,7 +83,11 @@ defmodule Wyram.Engine.SubmergedTest do
     end
 
     assert tables.render[rail].block == 0
-    assert tables.immersion.kinds |> Map.keys() |> Enum.sort() == [ids["sea:brine"], ids["sea:magma"]]
+
+    assert tables.immersion.kinds |> Map.keys() |> Enum.sort() == [
+             ids["sea:brine"],
+             ids["sea:magma"]
+           ]
   end
 
   test "putting a thin block into a source and taking it out gives back the source" do

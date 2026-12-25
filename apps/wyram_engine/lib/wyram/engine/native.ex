@@ -52,6 +52,7 @@ defmodule Wyram.Engine.Native do
   @doc "`submerged` holds the handles of submerged blocks, each with that of its liquid."
   def distant_tiles(_resource, _cell, _keys, _edits, _submerged),
     do: :erlang.nif_error(:nif_not_loaded)
+
   def structure_anchors(_resource, _min, _max), do: :erlang.nif_error(:nif_not_loaded)
 
   @doc """

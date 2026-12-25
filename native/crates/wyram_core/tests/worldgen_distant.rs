@@ -369,6 +369,16 @@ fn a_submerged_block_shows_only_its_liquid_from_afar() {
         }
     }
     assert!(covered > 3, "{covered}");
+
+    // So do those that players put there.
+    let (key, mut data) = site(&bare, 4);
+    (0..256).for_each(|i| set(&mut data, [i % 16, 3, i / 16], worlds::KELP));
+    let tile = [key[0], key[2]].map(|v| v.div_euclid(4));
+    let edits = [(key, &data[..])];
+    let bytes = bare.distant_tile_in(2, tile, &edits, &submerged).unwrap();
+    let [x, z] = [key[0], key[2]].map(|v| v.rem_euclid(4) * 8 + 3);
+    let tile = TileColumns::decode(&bytes).unwrap();
+    assert_eq!(at(tile.column(x, z), key[1] * 16 + 3), worlds::WATER);
 }
 
 #[test]

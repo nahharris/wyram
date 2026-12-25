@@ -1,0 +1,90 @@
+# The thin rail of one plugin in the liquids of another, in the real engine. Each run opens the
+# same world again. The middle of each channel is at the border of two regions, x = 64.
+alias Wyram.Engine.{PluginManager, World}
+
+blocks = PluginManager.blocks()
+liquids = PluginManager.liquids()
+stone = blocks["wyram:stone"]
+rail = blocks["example:amber_rail"]
+channels = [{blocks["wyram:water"], 500}, {blocks["wyram:lava"], 520}]
+[stage] = System.argv()
+
+wait = fn predicate ->
+  true =
+    Enum.reduce_while(1..200, false, fn _, _ ->
+      if predicate.(), do: {:halt, true}, else: {:cont, Process.sleep(50) && false}
+    end)
+end
+
+at = fn x, z -> World.get_block(x, 80, z) end
+
+set = fn x, z, id ->
+  {:ok, _} = World.set_block(x, 80, z, id)
+  at.(x, z)
+end
+
+flows? = fn id, source -> match?(%{source: ^source, level: level} when level > 0, liquids[id]) end
+
+submerged = fn source ->
+  {name, _} = Enum.find(blocks, &(elem(&1, 1) == source))
+  Map.fetch!(blocks, "example:amber_rail#in_" <> name)
+end
+
+case stage do
+  "before" ->
+    false = Enum.any?(blocks, fn {name, _} -> name =~ "#in_" end)
+
+    for {source, z} <- channels do
+      for x <- 60..67, side <- -1..1 do
+        {:ok, _} = World.set_block(x, 79, z + side, stone)
+        wall = side != 0 or x in [60, 67]
+
+        for y <- 80..82,
+            do: {:ok, _} = World.set_block(x, y, z + side, if(wall, do: stone, else: 0))
+      end
+
+      ^source = set.(63, z, source)
+      wait.(fn -> flows?.(at.(64, z), source) and flows?.(at.(62, z), source) end)
+    end
+
+  "placed" ->
+    for {source, z} <- channels do
+      wet = submerged.(source)
+      # The number from before still means the same liquid.
+      ^source = at.(63, z)
+      ^wet = set.(63, z, rail)
+
+      # Only a source stays. In a stream the rail takes the whole place and stops it.
+      ^rail = set.(64, z, rail)
+      wait.(fn -> at.(65, z) == 0 end)
+      0 = set.(64, z, 0)
+
+      # The stream comes back from the submerged place, across the border, and is no source.
+      wait.(fn -> flows?.(at.(64, z), source) and flows?.(at.(65, z), source) end)
+      ^wet = at.(63, z)
+      {:error, :unknown_block} = World.set_block(62, 80, z, wet)
+
+      # What flows by never takes the place, not even with an outdated look at it.
+      :ok = World.apply_liquid_edits([{{63, 80, z}, wet, Enum.at(liquids[source].variants, 1)}])
+      ^wet = at.(63, z)
+    end
+
+  "reopened" ->
+    for {source, z} <- channels do
+      ^rail = blocks["example:amber_rail"]
+      true = at.(63, z) == submerged.(source)
+      true = flows?.(at.(64, z), source)
+      # Taking the rail out leaves the source, and the next edit takes that.
+      ^source = set.(63, z, 0)
+      0 = set.(63, z, 0)
+      wait.(fn -> Enum.all?(61..66, &(at.(&1, z) == 0)) end)
+      # A full block doesn't keep the liquid.
+      ^source = set.(63, z, source)
+      true = set.(63, z, rail) == submerged.(source)
+      ^stone = set.(63, z, stone)
+      0 = set.(63, z, 0)
+    end
+end
+
+:ok = World.save()
+IO.puts("Submerged blocks: #{stage} passed")

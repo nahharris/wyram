@@ -151,7 +151,9 @@ defmodule Wyram.Engine.PluginCatalogTest do
   end
 
   test "a liquid of an unknown plugin submerges old blocks without moving a saved number" do
-    rails = package("rails", [block("rails", "grass", {1, 2, 3}), rail()], [], game_config("rails"))
+    rails =
+      package("rails", [block("rails", "grass", {1, 2, 3}), rail()], [], game_config("rails"))
+
     assert {:ok, before} = PluginCatalog.build([rails])
     refute Enum.any?(before.blocks, fn {name, _} -> name =~ "#in_" end)
 
