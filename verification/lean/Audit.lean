@@ -6,6 +6,7 @@ import Noise
 import Columns
 import Runs
 import Near
+import Groups
 import Region
 
 -- Register each claimed theorem here, including those in new modules.
@@ -22,7 +23,8 @@ run_cmd do
                ``Wear.cut, ``Wear.hit_mono, ``Wear.wider, ``Wear.readers,
                ``Wear.zero_exact, ``Wear.only_loses, ``Wear.tile_keeps_solid,
                ``Near.box, ``Near.loaded, ``Near.ball, ``Near.rings, ``Near.oneFewest,
-               ``Near.keepBound, ``Near.keepAfterMove, ``Near.keepCurrent] do
+               ``Near.keepBound, ``Near.keepAfterMove, ``Near.keepCurrent,
+               ``Groups.rockBetween, ``Groups.chasmsStayClear, ``Groups.placesExist] do
     let .thmInfo _ ← getConstInfo name | throwError "{name} is not a theorem"
     let deps ← collectAxioms name
     for dep in deps do

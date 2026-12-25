@@ -8,6 +8,10 @@
 use super::{Column, Generator, noise, settings::Rooms, structures};
 use std::cell::OnceCell;
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
+/// Proofs about private parts of this module, see `verification/README.md`.
+#[cfg(kani)]
+#[path = "../../../../../verification/kani/caverns.rs"]
+mod proofs;
 
 /// Cells along each side of a group.
 const GROUP: i32 = 2;
@@ -283,7 +287,7 @@ impl Part {
                     return None;
                 }
                 let floor = levels[0] + (levels[1] - levels[0]) * share;
-                let arch = (1.0 - share_of_half * share_of_half).sqrt();
+                let arch = arch(share_of_half);
                 let top = floor + half * (0.6 + 1.2 * arch) * rough;
                 below_roof([floor, top], column)
             }
@@ -310,13 +314,12 @@ impl Part {
                 let level = LEVEL_ENDS / ring;
                 let floor = base + rise * (turned.min(end) - level).max(0.0);
                 let Some(chasm) = chasm else {
-                    let arch = (1.0 - (side / RAMP[0]).powi(2)).sqrt();
+                    let arch = arch(side / RAMP[0]);
                     return below_roof([floor, floor + RAMP[1] * (0.5 + 0.5 * arch)], column);
                 };
-                let shore = g.settings.sea_level + SHORE;
                 let ragged = flat_noise(g, 24.0, 3, 9, at) - 0.5;
                 let depth = f64::from(column.height) - floor;
-                if column.height >= shore && depth < chasm.depth + ragged * 40.0 {
+                if may_open_to_the_sky(g, column) && depth < chasm.depth + ragged * 40.0 {
                     // The walls stand back in steps.
                     let wall = (side - RAMP[0] + ragged * 6.0).max(0.0) * chasm.wall;
                     let wall = if side < RAMP[0] { 0.0 } else { wall };
@@ -326,13 +329,35 @@ impl Part {
                 if side >= RAMP[0] {
                     return None;
                 }
-                let arch = (1.0 - (side / RAMP[0]).powi(2)).sqrt();
+                let arch = arch(side / RAMP[0]);
                 let top = (floor + RAMP[1] * (0.5 + 0.5 * arch)).round() as i32;
                 let opening = [floor.round() as i32, top.min(column.height - COVER)];
                 (opening[0] <= opening[1]).then_some(opening)
             }
         }
     }
+}
+
+/// The height of a round arch from its middle at 0 to its end at 1.
+fn arch(away: f64) -> f64 {
+    (1.0 - away * away).sqrt()
+}
+
+/// Water would run into ground that is open this close to the sea or lower.
+fn may_open_to_the_sky(g: &Generator, column: &Column) -> bool {
+    column.height >= g.settings.sea_level + SHORE
+}
+
+/// What is left of an opening. Whatever a part asks for, the lowest layer stays whole, and
+/// ground that may not open to the sky keeps a lid.
+fn kept(g: &Generator, [low, high]: [i32; 2], column: &Column) -> Option<[i32; 2]> {
+    let lid = if may_open_to_the_sky(g, column) {
+        0
+    } else {
+        COVER
+    };
+    let opening = [low.max(g.settings.min_y + 1), high.min(column.height - lid)];
+    (opening[0] <= opening[1]).then_some(opening)
 }
 
 /// Caves below the roof of the underworld end there.
@@ -363,7 +388,7 @@ fn room(g: &Generator, at: [i32; 2], away: f64, height: f64) -> Option<[f64; 2]>
         return None;
     }
     let rough = flat_noise(g, 16.0, 3, 3, at);
-    let dome = (1.0 - edge * edge).sqrt();
+    let dome = arch(edge);
     let vault = flat_noise(g, 40.0, 1, 4, at);
     let high = height * dome * (1.0 - 0.3 * vault * edge.min(0.5) * 2.0)
         - (rough - 0.35).max(0.0) * 14.0 * edge.min(0.6);
@@ -737,9 +762,8 @@ impl<'a> Nearby<'a> {
 
 /// What parts open in a column, each from its lowest to its highest place.
 fn openings(g: &Generator, parts: &[Part], at: [i32; 2], column: &Column) -> Vec<[i32; 2]> {
-    let mut openings = vec![];
-    openings.extend(parts.iter().filter_map(|part| part.opening(g, at, column)));
-    openings
+    let opening = |part: &Part| kept(g, part.opening(g, at, column)?, column);
+    parts.iter().filter_map(opening).collect()
 }
 
 /// The parts of caves that can open a place between two corners.
