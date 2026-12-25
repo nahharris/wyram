@@ -22,7 +22,7 @@ center =
   {Integer.floor_div(floor(player.x), 16), Integer.floor_div(floor(player.y), 16),
    Integer.floor_div(floor(player.z), 16)}
 
-keys = ChunkStream.keys(center, context.bounds, 2)
+keys = ChunkStream.keys(center, context.bounds, 2, :columns)
 
 {generate_us, _} =
   :timer.tc(fn -> keys |> Enum.chunk_every(16) |> Enum.each(&World.get_chunk_snapshots/1) end)

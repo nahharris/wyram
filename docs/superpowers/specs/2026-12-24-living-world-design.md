@@ -6,7 +6,7 @@ Status: approved on 2026-12-24. The spec for the work is [#114](https://github.c
 
 The player should feel tiny and amazed in front of a glorious past, and ask what could have ended such powerful beings. Nothing in the game ever answers. The world is decaying, but it is not dying: there is life everywhere, and it is worth living in.
 
-Success is a walk. Hannah walks through each step and likes what she sees and feels.
+Success is a walk. The project owner walks through each step and likes what they see and feel.
 
 ## Goals, non-goals, anti-goals
 
@@ -19,7 +19,7 @@ Success is a walk. Hannah walks through each step and likes what she sees and fe
 ## Way of working
 
 - Small steps. Each one can be played, and each unlocks the next.
-- A step is done when it is merged, holds 120 FPS on Hannah's laptop (RTX 4050, 2240 by 1260), and she has walked it and liked it. Rough art is fine if the feeling is right.
+- A step is done when it is merged, holds 120 FPS on the project owner's laptop (RTX 4050, 2240 by 1260), and the project owner has walked it and liked it. Rough art is fine if the feeling is right.
 - Nobody plays the game yet. A step may break saved worlds and plugin contracts if that makes the game better in the long term. The game must still leave old worlds on disk unchanged and say why it does not open them.
 - Mechanics are generic. The Wyram plugin uses only the public plugin API, and other plugins can use every new mechanic.
 
@@ -47,7 +47,7 @@ The world spans 2,048 blocks, from -1,024 to 1,023, with the sea at 0. It must n
 | B. Full columns, but skip air and plain rock | Least work | The number of chunks still grows with the height: 48,256 of them to track, store and visit. |
 | C. One tree of cells that get coarser in all directions | Far caves for free | Replaces streaming, distant terrain, meshing and light at once. Too large for a first step. |
 
-This was the author's call: Hannah asked for the height and for "very optimized world loading".
+This was the author's call: the project owner asked for the height and for "very optimized world loading".
 
 ### Design
 
@@ -125,7 +125,7 @@ This part is built in step 1, because kelp and corals are the first to use it. I
 | B. A property like `roots_attach: true` on each block | Obvious to read | Every block has to know every plant, pipe and fence that will ever exist. |
 | C. A list of blocks on the shape | No new concept | Plugins cannot work with blocks that they have never heard of. |
 
-Hannah asked for data like Minecraft's tags, or something better. Tags belong to the plugin that declares them, like block names, and other plugins may use them on their own blocks.
+The project owner asked for data like Minecraft's tags, or something better. Tags belong to the plugin that declares them, like block names, and other plugins may use them on their own blocks.
 
 **Shape.** A connecting block has a core of 4 by 4 by 4 pixels in the middle of its 8 by 8 by 8 pixels. It reaches out to each of the six neighbors that it holds on to. Where it reaches two neighbors around a corner, the corner between them is filled, and where it reaches three, so is the space between all three:
 

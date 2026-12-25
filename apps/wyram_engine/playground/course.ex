@@ -12,7 +12,7 @@ defmodule Wyram.Playground.Course do
   `starts` names the places to begin from, as feet positions. The first one is used when
   no name is given.
   """
-  alias Wyram.Engine.WorldGenerator
+  alias Wyram.Engine.{ChunkData, WorldGenerator}
 
   @enforce_keys [:id, :starts, :boxes]
   defstruct [:id, :starts, :boxes]
@@ -107,7 +107,7 @@ defmodule Wyram.Playground.Course do
         Range.disjoint?(bx, xs) or Range.disjoint?(by, ys) or Range.disjoint?(bz, zs)
       end)
 
-    handles = for <<id::little-16 <- data>>, do: id
+    handles = for <<id::little-16 <- ChunkData.full(data)>>, do: id
     cells = for y <- ys, z <- zs, x <- xs, do: {x, y, z}
 
     for {cell, id} <- Enum.zip(cells, handles),

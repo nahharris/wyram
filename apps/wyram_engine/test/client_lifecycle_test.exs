@@ -15,35 +15,54 @@ defmodule Wyram.Engine.ClientLifecycleTest do
     }
   end
 
+  # A connected client in the middle of a world, with every chunk sent.
+  defp playing(port, shape, near) do
+    keys = ChunkStream.keys({0, 16, 0}, {0, 511}, near, shape)
+
+    Map.merge(state(port), %{
+      center: {0, 16, 0},
+      bounds: {0, 511},
+      shape: shape,
+      view_radius: near,
+      sent: MapSet.new(keys),
+      loader: %ChunkLoader{wanted: MapSet.new(keys), revisions: Map.new(keys, &{&1, 0})},
+      stream_ref: nil,
+      forget_protocol: 1,
+      distant_protocol: 0
+    })
+  end
+
+  defp ask(state, near, rings) do
+    packet = Jason.encode!(%{type: "view", near: near, rings: rings})
+    {:noreply, state} = ClientPort.handle_info({state.port, {:data, packet}}, state)
+    state
+  end
+
   test "the client changes its view distance within limits" do
-    port = make_ref()
-    old = ChunkStream.keys({0, 0, 0}, {0, 511}, 3)
+    for shape <- [:ball, :columns] do
+      state = playing(make_ref(), shape, 5)
+      nearer = ask(state, 2, 4)
+      assert nearer.view_radius == 2
+      assert nearer.sent == MapSet.new(ChunkStream.keys(state.center, state.bounds, 4, shape))
+      assert nearer.loader.pending == []
+      assert ask(nearer, 4, 4).loader.pending == []
 
-    state =
-      Map.merge(state(port), %{
-        center: {0, 0, 0},
-        bounds: {0, 511},
-        view_radius: 3,
-        sent: MapSet.new(old),
-        loader: ChunkLoader.new(),
-        stream_ref: nil,
-        forget_protocol: 1,
-        distant_protocol: 0
-      })
+      assert ask(nearer, 5, 4).loader.pending ==
+               ChunkStream.keys(state.center, state.bounds, 5, shape) --
+                 MapSet.to_list(nearer.sent)
 
-    ask = fn near, rings ->
-      packet = Jason.encode!(%{type: "view", near: near, rings: rings})
-      {:noreply, state} = ClientPort.handle_info({port, {:data, packet}}, state)
-      state
+      for {near, rings} <- [{0, 1}, {12, 1}, {5, 9}, {2.5, 1}],
+          do: assert(ask(state, near, rings) == state)
     end
+  end
 
-    nearer = ask.(2, 0)
-    assert nearer.view_radius == 2
-    assert nearer.sent == MapSet.new(ChunkStream.keys({0, 0, 0}, {0, 511}, 2))
-    assert length(ask.(4, 0).loader.pending) > length(old)
-
-    for {near, rings} <- [{0, 1}, {12, 1}, {5, 9}, {2.5, 1}],
-        do: assert(ask.(near, rings) == state)
+  test "distant terrain is always on in generated worlds, and never in others" do
+    rings = fn state -> length(state.distant.rings) end
+    state = playing(make_ref(), :ball, 3)
+    assert rings.(ask(state, 11, 0)) == 1
+    assert rings.(ask(state, 11, 3)) == 3
+    assert rings.(ask(state, 2, 1)) == 4
+    assert rings.(ask(playing(make_ref(), :columns, 3), 11, 3)) == 0
   end
 
   test "normal close releases waiters without warning and retains status for late callers" do
@@ -63,7 +82,8 @@ defmodule Wyram.Engine.ClientLifecycleTest do
         assert closed.exit_waiters == []
       end)
 
-    refute log =~ "warning"
+    # Other tests log at the same time, so ask only for the message of the client.
+    refute log =~ "Native client exited"
   end
 
   test "failed close retains the native failure status" do

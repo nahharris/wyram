@@ -9,7 +9,10 @@ defmodule Wyram.GameConfigTest do
 
   test "generation has one source of truth and a worldgen game needs no fallback palette" do
     ref = Ref.new!("game", "grass")
-    biome = Biome.new!(%{id: "game:woodland", surface: ref, soil: ref, rock: ref})
+
+    biome =
+      Biome.new!(%{id: "game:woodland", realm: :surface, surface: ref, soil: ref, rock: ref})
+
     worldgen = WorldGenConfig.new!(%{biomes: [biome]})
     assert {:ok, config} = Config.new(%{worldgen: worldgen})
     assert is_nil(config.palette)

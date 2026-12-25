@@ -151,6 +151,14 @@ defmodule Wyram.Ability.Hook do
   defp aims(turn), do: Map.merge(fly(turn, shot(turn)), aim(turn))
 
   # What the hook that is out needs to know, or the one that a tap throws now.
+  # A connecting arm can retract without the block in the cell changing.
+  # Look just inside the face from the hook toward the center of its cell.
+  defp follows(%{state: %{rope: %{state: :attached, connecting: true} = rope}} = turn) do
+    {x, y, z} = rope.cell
+    inward = sub({x + 0.5, y + 0.5, z + 0.5}, rope.hook)
+    %{anchor: Query.ray(turn, scale(inward, @near), from: rope.hook)}
+  end
+
   defp follows(%{state: %{rope: %{state: :attached, cell: cell}}} = turn),
     do: %{anchor: Query.block(turn, cell)}
 
@@ -359,7 +367,12 @@ defmodule Wyram.Ability.Hook do
   defp follow(nil, _turn), do: nil
 
   defp follow(%{state: :attached, block: block} = rope, %{answers: %{anchor: anchor}}),
-    do: if(anchor.touch != nil and anchor.touch.block == block, do: rope)
+    do:
+      if(
+        anchor.touch != nil and anchor.cell == rope.cell and anchor.touch.block == block and
+          (not rope.connecting or anchor.position == rope.hook),
+        do: rope
+      )
 
   defp follow(%{state: :flying} = rope, %{answers: %{flight: ray}, settings: settings} = turn) do
     cond do
@@ -380,6 +393,7 @@ defmodule Wyram.Ability.Hook do
           slower: 0.0,
           pressed: false,
           cell: ray.cell,
+          connecting: ray.touch.connecting,
           block: ray.touch.block
         }
 

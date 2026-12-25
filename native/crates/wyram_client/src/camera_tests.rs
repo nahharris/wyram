@@ -163,7 +163,8 @@ fn third_person_offsets_the_shoulder_and_converges_on_the_edit_ray() {
     assert!(view.position.x > eye.x + 0.4);
     let target = w.aim_point(eye, aim);
     assert!(view.direction.dot((target - view.position).normalize()) > 0.99999);
-    assert!(target.z >= 4. && target.z < 5.);
+    assert_eq!(target.z, 5.); // Exact south face of the selected cell.
+    assert_eq!(w.edit_target(eye, aim, 0), Some([8, 3, 4]));
 }
 #[test]
 fn eye_height_blends_without_translation_lag_and_resets_on_teleport() {

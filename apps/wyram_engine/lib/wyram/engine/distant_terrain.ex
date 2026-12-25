@@ -1,18 +1,22 @@
 defmodule Wyram.Engine.DistantTerrain do
   @moduledoc """
-  Plans and requests the coarse terrain that surrounds the loaded chunks.
+  Plans and requests the coarse terrain around the player and beyond the loaded chunks.
 
-  Terrain beyond the near view is drawn in rings. Each ring reaches twice as far as the
-  one inside it, with cells twice as wide. A tile is 32 cells wide and named by its cell
-  size and position in tiles. Tiles come from the world generator and the saved edits:
-  they create no regions and take no part in simulation. A tile is made again shortly
-  after an edit inside it.
+  Distant terrain is drawn in rings. The first one also covers the area of the loaded
+  chunks, and the client leaves out every place where it can draw a chunk. Each further
+  ring reaches twice as far as the one inside it, with cells twice as wide. A tile is 32
+  cells wide and named by its cell size and position in tiles. Tiles come from the world
+  generator and the saved edits: they create no regions and take no part in simulation. A
+  tile is made again shortly after an edit inside it.
 
   Distances are in chunk columns.
   """
-  alias Wyram.Engine.{Native, World}
+  alias Wyram.Engine.{Native, PluginManager, Submerged, World}
 
-  @default_rings 1
+  @default_rings 3
+  @most_rings 4
+  # Distant terrain always reaches this many chunks.
+  @least_reach 22
   @batch 4
   # How far past the edges of its ring a tile is prepared or kept, so that it is ready
   # when the player gets there and is not requested again on the way back.
@@ -35,16 +39,35 @@ defmodule Wyram.Engine.DistantTerrain do
   @type key :: {cell :: pos_integer(), integer(), integer()}
   @type ring :: {cell :: pos_integer(), first :: number(), last :: number()}
 
-  def ring_count(value \\ System.get_env("WYRAM_DISTANT_RINGS")) do
-    case Integer.parse(value || "") do
-      {count, ""} when count in 0..4 -> count
-      _ -> @default_rings
-    end
+  @doc "The number of rings to begin with. The client asks for another one if it wants."
+  @spec ring_count(pos_integer(), String.t() | nil) :: 1..4
+  def ring_count(near, value \\ System.get_env("WYRAM_DISTANT_RINGS")) do
+    count =
+      case Integer.parse(value || "") do
+        {count, ""} when count in 0..@most_rings -> count
+        _ -> @default_rings
+      end
+
+    max(count, least_rings(near))
   end
+
+  @doc """
+  The fewest rings around a near radius. They reach at least 352 blocks, so the ground stays
+  in sight from high above. The client applies the same rule in `rings.rs`, and
+  `verification/lean/Near.lean` proves it.
+  """
+  @spec least_rings(pos_integer()) :: 1..4
+  def least_rings(near) when near * 2 >= @least_reach, do: 1
+  def least_rings(near) when near * 4 >= @least_reach, do: 2
+  def least_rings(near) when near * 8 >= @least_reach, do: 3
+  def least_rings(_near), do: @most_rings
 
   @spec rings(pos_integer(), 0..4) :: [ring()]
   def rings(near, count),
-    do: for(ring <- 1..count//1, do: {2 ** ring, near * 2 ** (ring - 1), near * 2 ** ring})
+    do: for(ring <- 1..count//1, do: {2 ** ring, first(near, ring), near * 2 ** ring})
+
+  defp first(_near, 1), do: 0
+  defp first(near, ring), do: near * 2 ** (ring - 1)
 
   def new(near, count), do: %__MODULE__{rings: rings(near, count)}
 
@@ -179,7 +202,8 @@ defmodule Wyram.Engine.DistantTerrain do
 
   defp generate(cell, keys) do
     edits = keys |> Enum.flat_map(&regions(cell, &1)) |> Enum.uniq() |> World.edited_chunks()
-    Native.distant_tiles(World.generation().resource, cell, keys, edits)
+    submerged = Submerged.liquids(PluginManager.liquids())
+    Native.distant_tiles(World.generation().resource, cell, keys, edits, submerged)
   end
 
   # Regions under a tile and the cells around it.

@@ -8,7 +8,7 @@ defmodule Wyram.Engine.WorldTest do
     assert {:error, :out_of_world} = World.set_block(2_000_000, 0, 0, 0)
     assert World.get_block(2_000_000, 0, 0) == 0
     assert [{_, chunk}] = World.get_chunk_snapshots([{200_000, 0, 0}])
-    assert chunk.data == :binary.copy(<<0>>, 8192)
+    assert chunk.data == <<0, 0>>
     assert World.get_blocks([{2_000_000, 0, 0}]) == %{{2_000_000, 0, 0} => 0}
     assert Registry.count(Wyram.Engine.RegionRegistry) == count
   end
@@ -129,6 +129,51 @@ defmodule Wyram.Engine.WorldTest do
     assert File.exists?(Path.join(world, "world.json"))
     assert {:ok, saved} = RegionSave.read(RegionSave.path(world, {-25, -25}))
     assert saved.chunks[{-100, 3, -100}].revision == next_revision
+  end
+
+  test "edits in plain rock and plain air are saved and survive a restart of their region" do
+    blocks = PluginManager.blocks()
+    {slate, prism} = {blocks["test_terrain:slate"], blocks["test_addon:prism"]}
+    {x, z} = {-3 * 64, 5 * 64}
+    {rock, sky} = {{-12, 1, 20}, {-12, 9, 20}}
+    chunk = fn {cx, cy, cz} -> World.get_chunk(cx, cy, cz) end
+    assert chunk.(rock) == %{data: <<slate::little-16>>, revision: 0}
+    assert chunk.(sky) == %{data: <<0, 0>>, revision: 0}
+
+    # Both lie at a corner, so their neighbors are in other chunks.
+    assert {:ok, 1} = World.set_block(x, 16, z, 0)
+    assert {:ok, 1} = World.set_block(x, 159, z, prism)
+
+    check = fn ->
+      around = for d <- [-1, 1], do: [{x + d, 16, z}, {x, 16 + d, z}, {x, 16, z + d}]
+      assert World.get_block(x, 16, z) == 0
+      assert World.get_blocks(List.flatten(around)) |> Map.values() |> Enum.uniq() == [slate]
+      assert World.get_block(x, 159, z) == prism
+      assert World.get_block(x, 158, z) == 0
+      assert World.get_block(x, 160, z) == 0
+
+      for {key, filling, edit} <- [{rock, slate, 0}, {sky, 0, prism}] do
+        %{data: data, revision: 1} = chunk.(key)
+        assert byte_size(data) == 8192
+
+        assert Enum.frequencies(for <<id::little-16 <- data>>, do: id) == %{
+                 filling => 4095,
+                 edit => 1
+               }
+      end
+    end
+
+    check.()
+    owner = World.region_pid(-12, 20)
+    :ok = DynamicSupervisor.terminate_child(Wyram.Engine.RegionSupervisor, owner)
+    check.()
+
+    # Undoing an edit keeps the chunk among the saved ones.
+    assert {:ok, 2} = World.set_block(x, 16, z, slate)
+    :ok = World.save()
+    directory = Path.join(Paths.data_dir(), "worlds/default")
+    assert {:ok, saved} = RegionSave.read(RegionSave.path(directory, {-3, 5}))
+    assert saved.chunks[rock] == %{data: :binary.copy(<<slate::little-16>>, 4096), revision: 2}
   end
 
   test "regions have separate owners and reload durable edits after a restart" do

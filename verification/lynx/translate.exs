@@ -1,22 +1,29 @@
-# Compile the production modules in isolation, preserving their private functions.
-# Callbacks of the world outside the address call graph reference other engine modules.
+# Compile the production modules in isolation, preserving their private functions. World calls
+# ChunkData while compiling. Other callbacks of the engine reference modules outside of the
+# proven functions.
 [output] = System.argv()
-engine = Path.expand("../../apps/wyram_engine/lib/wyram/engine/world.ex", __DIR__)
+engine = Path.expand("../../apps/wyram_engine/lib/wyram/engine", __DIR__)
+
+files =
+  ~w(chunk_data.ex chunk_stream.ex distant_terrain.ex liquid_flow.ex region.ex submerged.ex) ++
+    ~w(weather.ex world.ex)
+
 api = Path.expand("../../apps/wyram_plugin_api/lib/wyram", __DIR__)
 
 Code.compiler_options(
   debug_info: true,
   no_warn_undefined: [
+    Wyram.Engine.ClientPort,
+    Wyram.Engine.LiquidSimulation,
     Wyram.Engine.Native,
     Wyram.Engine.PluginManager,
-    Wyram.Engine.Region,
     Wyram.Engine.RegionSave,
     Wyram.Engine.WorldGenerator,
     Wyram.Engine.WorldSave
   ]
 )
 
-sources = [engine | Path.wildcard(Path.join(api, "**/*.ex"))]
+sources = Enum.map(files, &Path.join(engine, &1)) ++ Path.wildcard(Path.join(api, "**/*.ex"))
 
 {:ok, compiled, _} =
   Kernel.ParallelCompiler.compile_to_path(sources, output, return_diagnostics: true)
@@ -25,6 +32,19 @@ Code.prepend_path(output)
 
 roots = [
   {Wyram.Engine.World, :address, 1},
+  {Wyram.Engine.Region, :keep_chunk?, 2},
+  {Wyram.Engine.ChunkData, :full, 1},
+  {Wyram.Engine.ChunkStream, :box, 4},
+  {Wyram.Engine.ChunkStream, :loaded?, 3},
+  {Wyram.Engine.ChunkStream, :keep?, 4},
+  {Wyram.Engine.DistantTerrain, :least_rings, 1},
+  {Wyram.Engine.LiquidFlow, :still?, 2},
+  {Wyram.Engine.LiquidFlow, :next, 4},
+  {Wyram.Engine.LiquidFlow, :may_write?, 3},
+  {Wyram.Engine.Submerged, :put, 3},
+  {Wyram.Engine.Weather, :clouded, 1},
+  {Wyram.Engine.Weather, :above, 2},
+  {Wyram.Engine.Weather, :sum, 3},
   {Wyram.Character.Motion, :integrate, 3},
   {Wyram.Character.Motion, :limit, 2},
   {Wyram.Character.Motion, :redirect, 7},

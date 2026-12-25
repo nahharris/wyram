@@ -1,15 +1,20 @@
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use base64::Engine;
 use bytemuck::{Pod, Zeroable};
 use glam::Vec3;
-use serde::Deserialize;
 #[cfg(test)]
-use wyram_core::BLOCK_COUNT;
-use wyram_core::{BYTE_COUNT, CHUNK_SIDE};
+use wyram_core::BYTE_COUNT;
+use wyram_core::{BLOCK_COUNT, CHUNK_SIDE, ChunkData, ChunkError};
 
+pub use crate::descriptors::{Descriptors, RenderDescriptor};
 use crate::paint::Paint;
+#[cfg(test)]
+use wyram_core::shape::NEIGHBORS;
+use wyram_core::shape::{Shapes, neighbors};
+use wyram_core::span::Span;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
@@ -41,79 +46,28 @@ impl Vertex {
 
 pub struct Chunk {
     revision: u64,
-    pub data: Vec<u8>,
+    /// A single block if `uniform`, so that open sky and deep ground take no space.
+    data: Vec<u8>,
     /// The block that fills the whole chunk, if there is only one.
     pub uniform: Option<u16>,
 }
 
 impl Chunk {
-    fn new(revision: u64, data: Vec<u8>) -> Self {
-        let first = [data[0], data[1]];
-        let uniform = data
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .all(|block| *block == first)
-            .then(|| u16::from_le_bytes(first));
-        Self {
+    fn new(revision: u64, data: Vec<u8>) -> Result<Self, ChunkError> {
+        let blocks = ChunkData::parse(&data)?;
+        let first = blocks.get(0);
+        // An edit can fill the last hole in a chunk that arrives as full data.
+        let uniform = blocks.blocks().all(|id| id == first).then_some(first);
+        let data = uniform.map_or(data, |id| id.to_le_bytes().to_vec());
+        Ok(Self {
             revision,
             data,
             uniform,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Deserialize)]
-pub struct RenderDescriptor {
-    pub opacity: u8,
-    pub emissive: bool,
-    pub height: f32,
-    pub liquid: u16,
-}
-
-impl Default for RenderDescriptor {
-    fn default() -> Self {
-        Self {
-            opacity: 255,
-            emissive: false,
-            height: 1.0,
-            liquid: 0,
-        }
-    }
-}
-
-impl RenderDescriptor {
-    /// Height of the drawn shape. Only liquids are drawn partly filled.
-    pub fn top(&self) -> f32 {
-        if self.liquid == 0 { 1.0 } else { self.height }
-    }
-}
-
-/// Descriptors by block ID. Meshing reads one for almost every visible block.
-#[derive(Default)]
-pub struct Descriptors(Vec<RenderDescriptor>);
-
-impl Descriptors {
-    pub fn new(entries: impl Iterator<Item = (u16, RenderDescriptor)>) -> Self {
-        let mut table = Vec::new();
-        for (id, descriptor) in entries {
-            let id = usize::from(id);
-            if table.len() <= id {
-                table.resize(id + 1, RenderDescriptor::default());
-            }
-            table[id] = descriptor;
-        }
-        Self(table)
+        })
     }
 
-    pub fn get(&self, id: u16) -> RenderDescriptor {
-        self.0.get(usize::from(id)).copied().unwrap_or_default()
-    }
-
-    /// Whether the block is a liquid that shows what lies behind it.
-    pub fn is_clear_liquid(&self, id: u16) -> bool {
-        let block = self.get(id);
-        block.liquid != 0 && block.opacity < 255
+    pub fn data(&self) -> ChunkData<'_> {
+        ChunkData::parse(&self.data).expect("chunk data is checked when it arrives")
     }
 }
 
@@ -140,6 +94,8 @@ pub struct VoxelWorld {
     /// Chunks that came, changed or went since the light last looked.
     changes: HashSet<[i32; 3]>,
     epoch: u64,
+    /// No chunk lies above this layer.
+    top: i32,
 }
 
 pub struct MeshJob {
@@ -150,7 +106,7 @@ pub struct MeshJob {
 
 impl MeshJob {
     pub fn build(&self) -> Vec<Vertex> {
-        let chunk = |key| self.snapshot.chunks.get(&key).map(|c| c.data.as_slice());
+        let chunk = |key| self.snapshot.chunks.get(&key).map(|c| c.data());
         crate::chunk_mesh::build(
             chunk(self.key).expect("mesh snapshot has its chunk"),
             self.key,
@@ -160,35 +116,39 @@ impl MeshJob {
     }
 }
 
-/// Directions to adjacent chunks, in the order of `chunk_mesh::FACES`.
-const NEIGHBORS: [[i32; 3]; 6] = [
-    [1, 0, 0],
-    [-1, 0, 0],
-    [0, 1, 0],
-    [0, -1, 0],
-    [0, 0, 1],
-    [0, 0, -1],
-];
-
-fn neighbors(key: [i32; 3]) -> [[i32; 3]; 6] {
-    NEIGHBORS.map(|offset| std::array::from_fn(|i| key[i] + offset[i]))
-}
-
 impl VoxelWorld {
+    #[cfg(test)]
     pub fn set_descriptors(
         &mut self,
         descriptors: HashMap<String, RenderDescriptor>,
         noncolliding: Vec<u16>,
     ) {
-        self.descriptors =
-            Arc::new(Descriptors::new(descriptors.into_iter().filter_map(
-                |(key, value)| key.parse::<u16>().ok().map(|id| (id, value)),
-            )));
+        self.set_catalog(descriptors, noncolliding, Shapes::default());
+    }
+
+    pub fn set_catalog(
+        &mut self,
+        descriptors: HashMap<String, RenderDescriptor>,
+        noncolliding: Vec<u16>,
+        shapes: Shapes,
+    ) {
+        let mut table = Descriptors::new(
+            descriptors
+                .into_iter()
+                .filter_map(|(key, value)| key.parse::<u16>().ok().map(|id| (id, value))),
+        );
+        table.shapes = shapes;
+        self.descriptors = Arc::new(table);
         self.noncolliding = Arc::new(noncolliding);
         let keys: Vec<_> = self.chunks.keys().copied().collect();
         for key in keys {
             self.invalidate(key);
         }
+    }
+
+    /// Tells the highest layer of chunks in this world.
+    pub fn set_top(&mut self, layer: i32) {
+        self.top = layer;
     }
 
     /// The blocks that grappling hooks do not hold on to.
@@ -198,25 +158,56 @@ impl VoxelWorld {
 
     /// Follows a line to the first block that stops a body, as the engine does.
     pub fn ray(&self, from: Vec3, by: Vec3) -> Ray {
-        let ray = wyram_core::ray(
+        self.trace(from, by, false)
+    }
+
+    // Editing also selects noncolliding blocks and the filled part of liquids. A line that is
+    // in a liquid goes on through it, so one can build and dig under water. It gets in where
+    // the eye is in the liquid, and beside a submerged block, whose liquid is never selected.
+    fn trace(&self, from: Vec3, by: Vec3, edit: bool) -> Ray {
+        let within = Cell::new(if edit { self.liquid_around(from) } else { 0 });
+        let ray = wyram_core::collision::ray_with(
             from.as_dvec3().to_array(),
             by.as_dvec3().to_array(),
             |cell| {
-                let key = cell.map(|v| v.div_euclid(CHUNK_SIDE as i32));
-                if !self.chunks.contains_key(&key) {
-                    return None;
+                let id = self.loaded_block(cell)?;
+                if id != 0 && edit {
+                    let RenderDescriptor { liquid, block, .. } = self.descriptors.get(id);
+                    if liquid != 0 && block == 0 && liquid == within.get() {
+                        return Some((0, None));
+                    }
+                    within.set(if block == 0 { 0 } else { liquid });
                 }
-                let id = self.block(cell[0], cell[1], cell[2]);
-                Some(if self.noncolliding.contains(&id) {
-                    0
+                if id == 0 || (!edit && self.noncolliding.contains(&id)) {
+                    within.set(0);
+                    return Some((0, None));
+                }
+                let bounds = if let Some(rule) = self.descriptors.shapes.get(id) {
+                    Some(rule.at(cell, |at| self.loaded_block(at))?)
+                } else if edit && self.descriptors.get(id).height < 1. {
+                    let mut spans = cell.map(Span::from);
+                    spans[1].high = spans[1].low + f64::from(self.descriptors.get(id).height);
+                    Some(spans)
                 } else {
-                    id
-                })
+                    None
+                };
+                Some((id, bounds))
             },
         );
         Ray {
             position: Vec3::from_array(ray.position.map(|v| v as f32)),
             hit: ray.hit,
+        }
+    }
+
+    /// The source of the liquid that a place lies in, or 0.
+    fn liquid_around(&self, place: Vec3) -> u16 {
+        let cell = place.floor().as_ivec3().to_array();
+        let block = self.descriptors.get(self.loaded_block(cell).unwrap_or(0));
+        if place.y - place.y.floor() < block.top() {
+            block.liquid
+        } else {
+            0
         }
     }
 
@@ -246,11 +237,10 @@ impl VoxelWorld {
         {
             return false;
         }
-        if bytes.len() != BYTE_COUNT {
+        let Ok(chunk) = Chunk::new(revision, bytes) else {
             return false;
-        }
-        self.chunks
-            .insert(key, Arc::new(Chunk::new(revision, bytes)));
+        };
+        self.chunks.insert(key, Arc::new(chunk));
         self.changes.insert(key);
         self.invalidate_neighborhood(key);
         true
@@ -327,7 +317,23 @@ impl VoxelWorld {
         }
     }
 
-    /// Takes dirty chunks nearest first, up to `limit` that need a mesh job.
+    /// Whether clear water reaches the top of a chunk while the one above is still missing.
+    /// Its surface may be there or not, so nothing can be drawn yet.
+    pub fn awaits_surface(&self, key: [i32; 3]) -> bool {
+        let above = [key[0], key[1] + 1, key[2]];
+        let clear = |id: u16| self.descriptors.is_clear_liquid(id);
+        key[1] < self.top
+            && !self.chunks.contains_key(&above)
+            && self.chunks.get(&key).is_some_and(|chunk| {
+                let layer = BLOCK_COUNT - BLOCK_COUNT / CHUNK_SIDE..BLOCK_COUNT;
+                layer
+                    .into_iter()
+                    .any(|place| clear(chunk.data().get(place)))
+            })
+    }
+
+    /// Takes dirty chunks nearest first, up to `limit` that need a mesh job. Those that
+    /// await the chunk above become dirty again when it arrives.
     pub fn next_mesh_jobs(
         &mut self,
         center: [i32; 3],
@@ -349,7 +355,7 @@ impl VoxelWorld {
             .collect();
         keys.sort_unstable_by_key(|key| {
             let distance: i64 = (0..3)
-                .map(|i| (i64::from(key[i]) - i64::from(center[i])).abs())
+                .map(|i| (i64::from(key[i]) - i64::from(center[i])).pow(2))
                 .sum();
             (distance, *key)
         });
@@ -357,6 +363,8 @@ impl VoxelWorld {
             if self.has_no_faces(key) {
                 self.dirty.remove(&key);
                 work.empty.push(key);
+            } else if self.awaits_surface(key) {
+                self.dirty.remove(&key);
             } else if work.jobs.len() < limit {
                 work.jobs.extend(self.mesh_job(key));
             } else {
@@ -382,39 +390,40 @@ impl VoxelWorld {
     }
 
     pub fn block(&self, x: i32, y: i32, z: i32) -> u16 {
-        let key = [
-            x.div_euclid(CHUNK_SIDE as i32),
-            y.div_euclid(CHUNK_SIDE as i32),
-            z.div_euclid(CHUNK_SIDE as i32),
-        ];
-        let Some(chunk) = self.chunks.get(&key) else {
-            return 0;
-        };
-        let lx = x.rem_euclid(CHUNK_SIDE as i32) as usize;
-        let ly = y.rem_euclid(CHUNK_SIDE as i32) as usize;
-        let lz = z.rem_euclid(CHUNK_SIDE as i32) as usize;
-        let at = ((ly * CHUNK_SIDE + lz) * CHUNK_SIDE + lx) * 2;
-        u16::from_le_bytes([chunk.data[at], chunk.data[at + 1]])
+        self.loaded_block([x, y, z]).unwrap_or(0)
     }
 
-    /// Same six-block ray as editing; the shoulder view converges on its first solid sample.
+    fn loaded_block(&self, cell: [i32; 3]) -> Option<u16> {
+        let key = cell.map(|v| v.div_euclid(CHUNK_SIDE as i32));
+        let chunk = self.chunks.get(&key)?;
+        let [x, y, z] = cell.map(|v| v.rem_euclid(CHUNK_SIDE as i32) as usize);
+        Some(chunk.data().get((y * CHUNK_SIDE + z) * CHUNK_SIDE + x))
+    }
+
+    /// The shoulder view and edits use the same six-block segment.
     pub fn aim_point(&self, eye: Vec3, aim: Vec3) -> Vec3 {
-        for step in 1..=60 {
-            let point = eye + aim * (step as f32 * 0.1);
-            if self.selects(point) {
-                return point;
+        self.trace(eye, aim * 6., true).position
+    }
+
+    /// The place that an edit is about, which puts a block there or takes one out with 0. A
+    /// block goes in front of the one that is aimed at. Thin ones go into still liquid.
+    pub fn edit_target(&self, eye: Vec3, aim: Vec3, block: u16) -> Option<[i32; 3]> {
+        use wyram_core::Side;
+        let hit = self.trace(eye, aim * 6., true).hit?;
+        let mut target = hit.cell;
+        let source = self.descriptors.get(hit.block).liquid == hit.block;
+        let goes_in = source && self.descriptors.shapes.get(block).is_some();
+        if block != 0 && !goes_in {
+            match hit.side? {
+                Side::East => target[0] += 1,
+                Side::West => target[0] -= 1,
+                Side::Top => target[1] += 1,
+                Side::Bottom => target[1] -= 1,
+                Side::South => target[2] += 1,
+                Side::North => target[2] -= 1,
             }
         }
-        eye + aim * 6.
-    }
-
-    pub fn selects(&self, point: Vec3) -> bool {
-        let id = self.block(
-            point.x.floor() as i32,
-            point.y.floor() as i32,
-            point.z.floor() as i32,
-        );
-        id != 0 && point.y - point.y.floor() < self.descriptors.get(id).height
+        Some(target)
     }
 
     /// Short straight camera sweep, sharing a single borrowed packed world for <=60 probes.
@@ -430,7 +439,8 @@ impl VoxelWorld {
             .filter(|(key, _)| (0..3).all(|i| (key[i] - center[i]).abs() <= 1));
         let packed = wyram_core::PackedWorld::new(chunks.map(|(key, c)| (*key, c.data.as_slice())))
             .ok()?
-            .with_noncolliding(&self.noncolliding);
+            .with_noncolliding(&self.noncolliding)
+            .with_shapes(&self.descriptors.shapes);
         let count = (delta.length() / 0.1).ceil().clamp(1., 60.) as usize;
         let mut position = eye - Vec3::Y * 0.12;
         for step in 1..=count {
@@ -470,7 +480,8 @@ impl VoxelWorld {
         let world =
             wyram_core::PackedWorld::new(chunks.map(|(key, chunk)| (*key, chunk.data.as_slice())))
                 .ok()?
-                .with_noncolliding(&self.noncolliding);
+                .with_noncolliding(&self.noncolliding)
+                .with_shapes(&self.descriptors.shapes);
         let result = world
             .sweep(
                 feet.map(f64::from),
@@ -505,8 +516,7 @@ impl VoxelWorld {
         let mut result = Vec::new();
         if let Some(chunk) = self.chunks.get(&key) {
             for index in 0..BLOCK_COUNT {
-                let at = index * 2;
-                let id = u16::from_le_bytes([chunk.data[at], chunk.data[at + 1]]);
+                let id = chunk.data().get(index);
                 if id == 0 {
                     continue;
                 }
@@ -542,6 +552,12 @@ mod mesh_tests;
 mod tests {
     use super::*;
 
+    /// Faces of a chunk that lie open.
+    fn faces(world: &mut VoxelWorld, key: [i32; 3]) -> usize {
+        let vertices = world.mesh_job(key).unwrap().build();
+        mesh_tests::seen(world, &vertices).len()
+    }
+
     fn encoded_block(x: usize) -> String {
         let mut data = vec![0; BYTE_COUNT];
         data[x * 2] = 1;
@@ -552,11 +568,11 @@ mod tests {
     fn chunk_mesh_culls_and_restores_neighbor_faces() {
         let mut world = VoxelWorld::default();
         world.receive_chunk([0, 0, 0], 0, &encoded_block(15));
-        assert_eq!(world.mesh_job([0, 0, 0]).unwrap().build().len(), 36);
+        assert_eq!(faces(&mut world, [0, 0, 0]), 6);
         world.receive_chunk([1, 0, 0], 0, &encoded_block(0));
-        assert_eq!(world.mesh_job([0, 0, 0]).unwrap().build().len(), 30);
+        assert_eq!(faces(&mut world, [0, 0, 0]), 5);
         world.forget([1, 0, 0]);
-        assert_eq!(world.mesh_job([0, 0, 0]).unwrap().build().len(), 36);
+        assert_eq!(faces(&mut world, [0, 0, 0]), 6);
     }
 
     #[test]
@@ -571,10 +587,10 @@ mod tests {
             world.receive_chunk(key, 0, &encoded_block(index(local)));
             let neighbor = std::array::from_fn(|i| key[i] + offset[i]);
             world.receive_chunk(neighbor, 0, &encoded_block(index(neighbor_local)));
-            assert_eq!(world.mesh_job(key).unwrap().build().len(), 30);
-            assert_eq!(world.mesh_job(neighbor).unwrap().build().len(), 30);
+            assert_eq!(faces(&mut world, key), 5);
+            assert_eq!(faces(&mut world, neighbor), 5);
             world.forget(neighbor);
-            assert_eq!(world.mesh_job(key).unwrap().build().len(), 36);
+            assert_eq!(faces(&mut world, key), 6);
         }
     }
 
@@ -586,7 +602,7 @@ mod tests {
         world.receive_chunk([1, 0, 0], 0, &encoded_block(0));
         assert!(!world.mesh_is_current(job.key, job.generation));
         assert_eq!(job.build().len(), 36);
-        assert_eq!(world.mesh_job([0, 0, 0]).unwrap().build().len(), 30);
+        assert_eq!(faces(&mut world, [0, 0, 0]), 5);
     }
 
     #[test]
@@ -611,7 +627,7 @@ mod tests {
         let data = wyram_core::generate_chunk(3, -1, 3, -1, [1, 2, 3]);
         world
             .chunks
-            .insert([-1, 3, -1], Arc::new(Chunk::new(0, data)));
+            .insert([-1, 3, -1], Arc::new(Chunk::new(0, data).unwrap()));
         assert_eq!(world.block(-1, 48, -1), 3);
         assert!(world.collides(Vec3::new(-0.5, 49.0, -0.5)));
     }

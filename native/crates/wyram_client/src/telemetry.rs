@@ -4,9 +4,12 @@ use std::io::{self, BufWriter, Write};
 use std::path::Path;
 use std::sync::mpsc::{self, SyncSender};
 use std::thread::JoinHandle;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Default, Serialize)]
 pub struct FrameSample {
+    /// Milliseconds since 1970, a clock that the engine shares.
+    pub at_ms: f64,
     pub build_profile: &'static str,
     pub opt_level: &'static str,
     pub frame_ms: f64,
@@ -40,6 +43,14 @@ pub struct FrameSample {
     pub loaded_chunks: usize,
     pub dirty_chunks: usize,
     pub in_flight: usize,
+    /// Chunk column of the eye, around which columns are counted.
+    pub column: [i32; 2],
+    /// Chunk columns in view with a place that nothing draws. Unknown before the first view.
+    pub undrawn_columns: Option<usize>,
+    /// Those, and columns that still show coarser terrain than meant for their distance.
+    pub waiting_columns: Option<usize>,
+    /// The waiting columns that loaded chunks should draw.
+    pub waiting_near_columns: Option<usize>,
     pub dropped_samples: u64,
     pub outbound_queued: usize,
     pub outbound_sent: u64,
@@ -98,9 +109,16 @@ impl FrameTelemetry {
         })
     }
 
+    pub fn is_on(&self) -> bool {
+        self.sender.is_some()
+    }
+
     pub fn record(&mut self, mut sample: FrameSample) {
         if let Some(sender) = &self.sender {
             sample.dropped_samples = self.dropped;
+            sample.at_ms = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0.0, |time| time.as_secs_f64() * 1000.0);
             sample.build_profile = env!("WYRAM_NATIVE_PROFILE");
             sample.opt_level = env!("WYRAM_OPT_LEVEL");
             if sender.try_send(sample).is_err() {

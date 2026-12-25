@@ -1,11 +1,12 @@
 defmodule Wyram.Engine.PluginCatalog do
   @moduledoc "Validates installed compiled catalogs and builds immutable engine lookup tables."
 
-  alias Wyram.Block.Ref
+  alias Wyram.Block.{Ref, Submerged}
   alias Wyram.Character.Definition
-  alias Wyram.Engine.BlockRegistry
+  alias Wyram.Engine.{BlockRegistry, LiquidFlow}
   alias Wyram.Game.Config
   alias Wyram.Plugin.{Content, Declaration, Descriptor, ModuleName, SourceLocation}
+  alias Wyram.WorldGen.Biome
 
   @id_pattern ~r/^[a-z][a-z0-9_-]*$/
   @sha256_pattern ~r/^[0-9a-f]{64}$/
@@ -30,9 +31,12 @@ defmodule Wyram.Engine.PluginCatalog do
          :ok <- validate_all_game_refs(packages, blocks, graph.by_id),
          {:ok, game_id, game} <- select_game(packages, Keyword.get(options, :game)),
          states <- BlockRegistry.expand(blocks),
-         {:ok, block_ids} <- assign_block_ids(states, Keyword.get(options, :saved_block_ids, %{})) do
+         {:ok, block_ids} <- assign_block_ids(states, Keyword.get(options, :saved_block_ids, %{})),
+         tables <- BlockRegistry.tables(states, block_ids),
+         :ok <- validate_submerged(packages, block_ids),
+         :ok <- validate_waterfalls(packages, block_ids, tables.liquids) do
       {:ok,
-       Map.merge(BlockRegistry.tables(states, block_ids), %{
+       Map.merge(tables, %{
          blocks: block_ids,
          content: Map.new(content, &{{&1.kind, &1.id}, &1.data}),
          placeable: Map.new(blocks, &{&1.id, block_ids[&1.id]}),
@@ -598,6 +602,44 @@ defmodule Wyram.Engine.PluginCatalog do
     end)
   end
 
+  # A full block has no room for a liquid, and only a liquid can be around a thin one. The
+  # registry has a state for each pair that can be.
+  defp validate_submerged(packages, ids) do
+    refuse_place(
+      packages,
+      :invalid_submerged_block,
+      &(not Map.has_key?(ids, Submerged.canonical_id(&1))),
+      "only a thin block can stand in a liquid, and only in a liquid"
+    )
+  end
+
+  # An error names the first place of a biome that `wrong?` finds, and where it is written.
+  defp refuse_place(packages, error, wrong?, reason, places \\ &Biome.named_places/1) do
+    written =
+      for %{manifest: manifest, catalog: %{catalog: %{game: %{worldgen: %{biomes: biomes}}}}} <-
+            packages,
+          biome <- biomes,
+          {setting, place} <- places.(biome),
+          do: {"plugin #{manifest["id"]}, biome #{biome.id}, #{setting}", place}
+
+    case Enum.find(written, fn {_, place} -> wrong?.(place) end) do
+      nil -> :ok
+      {where, place} -> {:error, {error, "#{where} is #{Biome.show(place)}, but #{reason}"}}
+    end
+  end
+
+  # A waterfall made of a liquid would flow on from its foot and flood the land below. The
+  # question goes to the flow itself, with the numbers and the table that it will get.
+  defp validate_waterfalls(packages, ids, liquids) do
+    refuse_place(
+      packages,
+      :liquid_waterfall,
+      &(not LiquidFlow.still?(Map.fetch!(ids, Submerged.canonical_id(&1)), liquids)),
+      "a waterfall takes no liquid, as it would flow on and flood the land below",
+      &Biome.named_waterfalls/1
+    )
+  end
+
   defp valid_game_refs?(game, allowed_plugins, blocks) do
     Config.validate(game) == :ok and
       Enum.all?(
@@ -675,6 +717,14 @@ defmodule Wyram.Engine.PluginCatalog do
       [id] -> valid_id?(id)
       [id, "falling"] -> valid_id?(id)
       [id, "flow_" <> level] -> valid_id?(id) and level in ~w(1 2 3 4 5 6 7)
+      [id, "in_" <> liquid] -> valid_id?(id) and valid_block_id?(liquid)
+      _ -> false
+    end
+  end
+
+  defp valid_block_id?(id) do
+    case String.split(id, ":") do
+      [plugin_id, local_id] -> valid_id?(plugin_id) and valid_id?(local_id)
       _ -> false
     end
   end

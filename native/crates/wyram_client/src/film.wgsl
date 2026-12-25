@@ -1,6 +1,6 @@
 @group(0) @binding(0) var picture: texture_2d<f32>;
 struct Uniforms {
-  // Exposure, then saturation.
+  // Exposure, saturation, and 1 if the eye is above the fog, so that clouds come before it.
   mood: vec4<f32>,
   // The edges of the view on its right and at its top, seen from the middle. Then how strong the
   // lines of a rush are, and how far the character came.
@@ -14,6 +14,7 @@ struct Uniforms {
 // Half as large as the picture. See fog.wgsl.
 @group(0) @binding(3) var fogs: texture_2d<f32>;
 @group(0) @binding(4) var corners: texture_2d<f32>;
+@group(0) @binding(5) var clouds: texture_2d<f32>;
 
 // One triangle that covers the screen.
 @vertex fn vs_main(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
@@ -69,6 +70,8 @@ fn rush(place: vec2<f32>) -> f32 {
   let size = vec2<i32>(textureDimensions(fogs));
   let here = 0.05 / max(textureLoad(depths, pixel, 0), 0.0000001);
   var fog = vec4<f32>(0.0);
+  var nearest = pixel / 2;
+  var best = 0.0;
   var open = 0.0;
   var total = 0.0;
   for (var x = -2; x < 2; x++) {
@@ -79,11 +82,22 @@ fn rush(place: vec2<f32>) -> f32 {
       fog += textureLoad(fogs, at, 0) * weight;
       open += textureLoad(corners, at, 0).r * weight;
       total += weight;
+      // Clouds have no pattern to average. Taking one pixel keeps their squares sharp.
+      let fits = weight + select(0.0, 0.5, all(at == pixel / 2));
+      if fits > best {
+        best = fits;
+        nearest = at;
+      }
     }
   }
+  let cloud = textureLoad(clouds, nearest, 0);
   fog /= total;
   open /= total;
-  light = light * mix(0.42, 1.0, open * open) * fog.a + fog.rgb;
+  // Nothing around is as far away as this pixel. It could be a gap that shows the sky.
+  if total < 0.01 { fog.a = min(fog.a, textureLoad(corners, pixel / 2, 0).g); }
+  light *= mix(0.42, 1.0, open * open);
+  if uniforms.mood.z > 0.0 { light = (light * fog.a + fog.rgb) * cloud.a + cloud.rgb; }
+  else { light = (light * cloud.a + cloud.rgb) * fog.a + fog.rgb; }
   var color = curve(light * uniforms.mood.x);
   // Eyes lose color in the dark, but not where something shines.
   let bright = dot(color, vec3<f32>(0.25, 0.65, 0.10));

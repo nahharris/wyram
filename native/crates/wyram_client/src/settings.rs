@@ -3,20 +3,26 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::rings::{MOST_RINGS, least_rings};
+
 pub const NEAR: std::ops::RangeInclusive<i32> = 2..=11;
-pub const RINGS: std::ops::RangeInclusive<u8> = 0..=4;
 pub const FIELD_OF_VIEW: std::ops::RangeInclusive<f32> = 50.0..=110.0;
 /// The step after the last one means no limit.
 pub const FPS_LIMIT: std::ops::RangeInclusive<u16> = 30..=240;
 pub const FPS_STEP: u16 = 10;
 pub const SENSITIVITY: std::ops::RangeInclusive<f32> = 0.1..=3.0;
+/// Files without a version are older than three rings of distant terrain.
+const VERSION: u32 = 1;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    #[serde(default)]
+    pub version: u32,
     /// Radius of fully detailed terrain in chunks.
     pub near: i32,
-    /// Rings of coarser terrain, each twice as far as the one before.
+    /// Wanted rings of coarser terrain, each twice as far as the one before. A small near
+    /// radius can need more, see `shown_rings`.
     pub rings: u8,
     /// Vertical field of view in degrees.
     pub field_of_view: f32,
@@ -37,8 +43,9 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            version: VERSION,
             near: 11,
-            rings: 1,
+            rings: 3,
             field_of_view: 70.0,
             sensitivity: 1.0,
             vsync: true,
@@ -57,6 +64,7 @@ impl Settings {
         path.and_then(|path| std::fs::read(path).ok())
             .and_then(|bytes| serde_json::from_slice::<Self>(&bytes).ok())
             .unwrap_or_default()
+            .updated()
             .checked()
     }
 
@@ -84,7 +92,22 @@ impl Settings {
 
     /// Distance to the end of visible terrain in blocks.
     pub fn reach(&self) -> i32 {
-        (self.near * 16) << self.rings
+        (self.near * 16) << self.shown_rings()
+    }
+
+    /// Rings that are really shown.
+    pub fn shown_rings(&self) -> u8 {
+        self.rings.max(least_rings(self.near))
+    }
+
+    /// Gives older settings the new number of rings once, because they hold the old one even
+    /// if the player never chose it. Who wanted to see further still does.
+    fn updated(mut self) -> Self {
+        if self.version < VERSION {
+            self.rings = self.rings.max(Self::default().rings);
+            self.version = VERSION;
+        }
+        self
     }
 
     fn checked(mut self) -> Self {
@@ -96,7 +119,7 @@ impl Settings {
             }
         };
         self.near = self.near.clamp(*NEAR.start(), *NEAR.end());
-        self.rings = self.rings.min(*RINGS.end());
+        self.rings = self.rings.clamp(1, MOST_RINGS);
         let (low, high) = FPS_LIMIT.into_inner();
         self.fps_limit = self.fps_limit.map(|limit| limit.clamp(low, high));
         self.field_of_view = within(self.field_of_view, FIELD_OF_VIEW, 70.0);
@@ -122,7 +145,7 @@ mod tests {
         let path = directory.join("client.json");
         let settings = Settings {
             near: 6,
-            rings: 3,
+            rings: 2,
             vsync: false,
             fps_limit: Some(90),
             camera_effects: false,
@@ -149,6 +172,54 @@ mod tests {
         std::fs::write(&path, "{").unwrap();
         assert_eq!(Settings::load(Some(&path)), Settings::default());
         std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn settings_saved_before_get_the_new_number_of_rings_once() {
+        let name = format!("wyram-old-settings-{}", std::process::id());
+        let directory = std::env::temp_dir().join(name);
+        let path = directory.join("client.json");
+        std::fs::create_dir_all(&directory).unwrap();
+        for (old, new) in [(0, 3), (1, 3), (4, 4)] {
+            std::fs::write(&path, format!(r#"{{"near": 8, "rings": {old}}}"#)).unwrap();
+            let settings = Settings::load(Some(&path));
+            assert_eq!((settings.near, settings.rings), (8, new));
+        }
+        // A later choice stays.
+        let mut settings = Settings::load(Some(&path));
+        settings.rings = 1;
+        settings.save(&path).unwrap();
+        assert_eq!(Settings::load(Some(&path)).rings, 1);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn distant_terrain_always_reaches_at_least_352_blocks() {
+        // The engine has the same table in `distant_terrain_test.exs`.
+        let least = [
+            (1, 4),
+            (2, 4),
+            (3, 3),
+            (4, 3),
+            (5, 3),
+            (6, 2),
+            (10, 2),
+            (11, 1),
+        ];
+        for (near, rings) in least {
+            assert_eq!(least_rings(near), rings, "{near}");
+        }
+        for near in NEAR {
+            let mut settings = Settings {
+                near,
+                rings: 1,
+                ..Settings::default()
+            };
+            assert!(settings.reach() >= 352);
+            // The wish returns with a larger radius.
+            settings.near = 11;
+            assert_eq!(settings.shown_rings(), 1);
+        }
     }
 
     #[test]

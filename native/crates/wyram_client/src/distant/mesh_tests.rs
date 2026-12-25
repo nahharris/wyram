@@ -1,8 +1,9 @@
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use wyram_core::worldgen::{Generator, Settings, TILE_CELLS, TileColumns};
 
 use super::mesh::{Quad, TileMesh, build};
+use super::place::{bit, within};
 use crate::chunk_mesh::FACES;
 use crate::paint::Paint;
 use crate::world::{Descriptors, RenderDescriptor};
@@ -16,11 +17,12 @@ fn descriptors() -> Descriptors {
         emissive: false,
         height: 0.875,
         liquid: 1,
+        block: 0,
     };
     Descriptors::new([(WATER, water)].into_iter())
 }
 
-fn columns(column: impl Fn(i32, i32) -> Vec<(i32, u16)>) -> TileColumns {
+pub(super) fn columns(column: impl Fn(i32, i32) -> Vec<(i32, u16)>) -> TileColumns {
     let mut bytes = (LOW as i16).to_le_bytes().to_vec();
     for z in -1..=TILE_CELLS {
         for x in -1..=TILE_CELLS {
@@ -90,6 +92,57 @@ fn steps_show_walls_and_overhangs_show_their_underside() {
     assert!(west.contains(&[[6.0, 7.0, 6.0], [6.0, 9.0, 8.0]]));
 }
 
+/// Seen from below, the underside of an island in the next ring can lie a little higher.
+#[test]
+fn undersides_have_skirts_at_seams_too() {
+    let heights = |cell, top| {
+        let runs = vec![(-1, 1), (19, 0), (top, 2)];
+        let mesh = mesh([cell, 0, 0], &columns(|_, _| runs.clone()));
+        let walls = faces(&mesh, 0).into_iter().map(span);
+        let heights = walls.map(|[low, high]| [low[1] as i32, high[1] as i32]);
+        heights
+            .filter(|[low, _]| *low >= 20)
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    assert_eq!(heights(2, 40), [[20, 24], [37, 41]].into());
+    assert_eq!(heights(4, 40), [[20, 28], [33, 41]].into());
+    assert_eq!(heights(2, 24), [[20, 25]].into());
+}
+
+/// Beside a loaded chunk only a part of the ground may be drawn. Its real height can differ
+/// a little, so the ground closes at the border between two chunks.
+#[test]
+fn ground_that_barely_crosses_a_chunk_border_has_a_lid_there() {
+    let heights = |mesh: &TileMesh, face| {
+        let mut heights: Vec<_> = faces(mesh, face)
+            .iter()
+            .map(|q| span(q)[0][1] as i32)
+            .collect();
+        heights.sort_unstable();
+        heights
+    };
+    let hill = |top| mesh([2, 0, 0], &columns(|_, _| vec![(10, 1), (top, 2)]));
+    assert_eq!(heights(&hill(15), 2), [16]);
+    assert_eq!(heights(&hill(16), 2), [16, 17]);
+    assert_eq!(heights(&hill(19), 2), [16, 20]);
+    assert_eq!(heights(&hill(20), 2), [21]);
+    // The world ends at the bottom without a face, 4 blocks below a border.
+    assert!(heights(&hill(19), 3).is_empty());
+
+    let island = |bottom: i32| {
+        let runs = vec![(-1, 1), (bottom - 1, 0), (40, 2)];
+        mesh([2, 0, 0], &columns(|_, _| runs.clone()))
+    };
+    assert_eq!(heights(&island(16), 3), [16]);
+    assert_eq!(heights(&island(15), 3), [15, 16]);
+    assert_eq!(heights(&island(12), 3), [12, 16]);
+    assert_eq!(heights(&island(11), 3), [11]);
+
+    // Coarser rings only meet loaded chunks for moments.
+    let coarse = mesh([4, 0, 0], &columns(|_, _| vec![(18, 1)]));
+    assert_eq!(heights(&coarse, 2), [19]);
+}
+
 #[test]
 fn liquids_show_their_lowered_surface_and_the_ground_below() {
     let tile = columns(|x, _| {
@@ -111,12 +164,17 @@ fn liquids_show_their_lowered_surface_and_the_ground_below() {
         .map(|q| span(q)[0][1] as i32)
         .collect();
     assert_eq!(up, HashSet::from([-1, 4]));
-    // The shore is a wall down to the sea floor.
-    assert!(
-        faces(&mesh, 1)
+    // The shore is continuous down to the sea floor. Only the part
+    // alongside the water run needs a water height.
+    let shore = faces(&mesh, 1);
+    let wall = |low, high| {
+        let part = shore
             .iter()
-            .any(|q| span(q) == [[60.0, -1.0, 0.0], [60.0, 4.0, 128.0]])
-    );
+            .find(|q| span(q) == [[60.0, low, 0.0], [60.0, high, 128.0]]);
+        part.unwrap()[0].water
+    };
+    assert_eq!(wall(-1.0, 1.0) as u16, WATER);
+    assert_eq!(wall(1.0, 4.0), 0);
 }
 
 /// Area of all faces that point in one direction, by material color.
@@ -144,6 +202,7 @@ fn generated_terrain_is_covered_completely_and_wound_outwards() {
             emissive: false,
             height: 0.875,
             liquid: 1,
+            block: 0,
         };
         let descriptors = Descriptors::new([(water, descriptor)].into_iter());
         let mesh = build([cell, x, z], &tile, &descriptors);
@@ -151,11 +210,17 @@ fn generated_terrain_is_covered_completely_and_wound_outwards() {
         let mut tops = 0;
         for (x, z) in (0..TILE_CELLS).flat_map(|x| (0..TILE_CELLS).map(move |z| (x, z))) {
             let runs = tile.column(x, z);
-            tops += runs
-                .iter()
-                .enumerate()
-                .filter(|(i, run)| solid(run.1) && !solid(runs.get(i + 1).map_or(0, |r| r.1)))
-                .count();
+            let mut blocks = Vec::new();
+            let mut bottom = tile.low();
+            for &(top, id) in runs {
+                blocks.extend((bottom..=top).map(|_| solid(id)));
+                bottom = top + 1;
+            }
+            let filled = |y: i32| blocks.get((y - tile.low()) as usize).is_some_and(|b| *b);
+            for y in (tile.low()..bottom).filter(|y| filled(*y)) {
+                let lid = cell == 2 && (y + 1) % 16 == 0 && (2..=5).any(|up| !filled(y + up));
+                tops += usize::from(!filled(y + 1) || lid);
+            }
         }
         assert_eq!(area(&mesh, 2), tops as f32 * (cell * cell) as f32);
         assert!(mesh.solid.len() < 6000, "{} quads", mesh.solid.len());
@@ -163,7 +228,161 @@ fn generated_terrain_is_covered_completely_and_wound_outwards() {
             let p = quad.map(|v| glam::Vec3::from_array(v.position));
             let normal = (p[1] - p[0]).cross(p[2] - p[0]).normalize();
             let face = FACES[quad[0].paint.face()].0.map(|v| v as f32);
-            assert_eq!(normal.to_array().map(|v| v + 0.0), face);
+            assert!((normal - glam::Vec3::from_array(face)).length() < 1e-6);
+        }
+    }
+}
+
+/// Chunks along one axis that hold a point of a face, as `coverage.wgsl` finds them, for
+/// points every half block from one edge to the other. `shift` moves towards the block
+/// behind the face.
+fn chunks_along(low: f32, high: f32, shift: f32) -> BTreeSet<i32> {
+    let steps = ((high - low) * 2.0) as i32;
+    (0..=steps)
+        .map(|step| ((low + step as f32 / 2.0 + shift) / 16.0).floor() as i32)
+        .collect()
+}
+
+/// Columns and layers of the blocks behind the faces of a mesh, found point by point.
+fn places(mesh: &TileMesh) -> BTreeSet<[i32; 3]> {
+    let mut places = BTreeSet::new();
+    for quad in mesh.solid.iter().chain(&mesh.liquid) {
+        let face = quad[0].paint.face();
+        let [low, high] = span(quad);
+        let along = |axis: usize| {
+            let behind = (face % 2) as f32 - 0.5;
+            let shift = if axis == face / 2 { behind } else { 0.0 };
+            chunks_along(low[axis], high[axis], shift)
+        };
+        for x in along(0) {
+            for y in along(1) {
+                places.extend(along(2).iter().map(|z| [x, y, *z]));
+            }
+        }
+    }
+    places
+}
+
+/// What `TileMesh::faces` tells: columns and layers of a tile with a block behind a face.
+fn told(key: [i32; 3], mesh: &TileMesh) -> BTreeSet<[i32; 3]> {
+    let wide = key[0] * 2;
+    let mut told = BTreeSet::new();
+    for z in key[2] * wide..(key[2] + 1) * wide {
+        for x in key[1] * wide..(key[1] + 1) * wide {
+            let faces = mesh.faces[within(key, [x, z])];
+            told.extend(
+                (-64..64)
+                    .filter(|y| faces & bit(*y) != 0)
+                    .map(|y| [x, y, z]),
+            );
+        }
+    }
+    told
+}
+
+#[test]
+fn a_tile_tells_where_the_blocks_behind_its_faces_are() {
+    // Level ground up to 25, a pillar up to 45 and an island from 100 to 103.
+    let tile = columns(|x, z| match (x, z) {
+        (3, 2) => vec![(45, 1)],
+        (20, 21) => vec![(25, 1), (99, 0), (103, 1)],
+        _ => vec![(25, 1)],
+    });
+    let land = mesh([2, -1, 3], &tile);
+    assert_eq!(land.faces.len(), 16);
+    for (i, faces) in land.faces.iter().enumerate() {
+        let more = match i {
+            0 => bit(2),
+            10 => bit(6),
+            _ => 0,
+        };
+        assert_eq!(*faces, bit(1) | more, "column {i}");
+    }
+    // A lid lies in the layer below the ground that it closes, and water in its own.
+    let lid = mesh([2, 0, 0], &columns(|_, _| vec![(18, 1)]));
+    assert!(lid.faces.iter().all(|faces| *faces == bit(0) | bit(1)));
+    let sea = mesh([2, 0, 0], &columns(|_, _| vec![(-3, 1), (40, WATER)]));
+    assert!(sea.faces.iter().all(|faces| *faces == bit(-1) | bit(2)));
+}
+
+#[test]
+fn the_faces_of_generated_tiles_lie_where_the_tiles_tell() {
+    let g = Generator::new(2026, Settings::default()).unwrap();
+    for (cell, x, z) in [
+        (2, 10, 10),
+        (2, -3, 4),
+        (2, 14, 12),
+        (4, 5, 6),
+        (8, -2, 2),
+        (16, 1, 1),
+    ] {
+        let key = [cell, x, z];
+        let tile = TileColumns::decode(&g.distant_tile(cell, [x, z], &[]).unwrap()).unwrap();
+        let land = mesh(key, &tile);
+        let wide = cell * 2;
+        assert_eq!(land.faces.len(), (wide * wide) as usize);
+        // A point on the border of the tile may belong to the column beyond it.
+        let inside = |v: i32, at: i32| (at * wide..(at + 1) * wide).contains(&v);
+        let mut places = places(&land);
+        places.retain(|[px, _, pz]| inside(*px, x) && inside(*pz, z));
+        assert!(!places.is_empty());
+        assert_eq!(told(key, &land), places, "{key:?}");
+    }
+}
+
+#[test]
+fn farther_water_keeps_a_lake_bed_separate_from_dry_ground_below_an_island() {
+    let tile = columns(|x, _| match x {
+        ..16 => vec![(-2, 1), (24, WATER)],
+        _ => vec![(-2, 1), (15, 0), (18, 2), (24, WATER)],
+    });
+    let mesh = mesh([4, 8, 0], &tile);
+    let bed: Vec<_> = faces(&mesh, 2)
+        .into_iter()
+        .filter(|q| q[0].paint.id() == 1)
+        .collect();
+    assert_eq!(
+        bed.len(),
+        2,
+        "wet and dry floor need different light outside the map"
+    );
+    for quad in bed {
+        let wet = span(quad)[0][0] < 1088.0;
+        for v in quad {
+            if wet {
+                assert_eq!(v.water as u16, WATER);
+                assert_eq!(v.water >> 16, 25 * 4);
+            } else {
+                assert_eq!(v.water, 0);
+            }
+        }
+    }
+}
+
+#[test]
+fn distant_water_keeps_signed_heights_and_all_handle_bits() {
+    use super::wet;
+    for top in [-4096, -2, -1, 0, 4095] {
+        assert_eq!(wet::pack(top, 0, RenderDescriptor::default()), 0);
+        for level in 1..=8 {
+            for part in 1..=level {
+                let fill = part as f32 / level as f32;
+                let liquid = RenderDescriptor {
+                    height: fill,
+                    opacity: 254,
+                    liquid: WATER,
+                    ..Default::default()
+                };
+                let opaque = RenderDescriptor {
+                    opacity: 255,
+                    ..liquid
+                };
+                assert_eq!(wet::pack(top, WATER, opaque), 0);
+                let word = wet::pack(top, u16::MAX, liquid);
+                assert_eq!(word as u16, u16::MAX);
+                let surface = (word as i32 >> 16) as f32 * 0.25;
+                assert!((surface - top as f32 - fill).abs() <= 0.125);
+            }
         }
     }
 }

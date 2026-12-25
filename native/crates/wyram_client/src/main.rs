@@ -4,6 +4,8 @@ mod camera;
 mod characters;
 mod chunk_mesh;
 mod chunk_wire;
+mod clouds;
+mod descriptors;
 mod distant;
 mod double_tap;
 mod effects;
@@ -30,6 +32,7 @@ mod queue;
 mod refresh;
 mod replica;
 mod rig;
+mod rings;
 mod rope;
 mod settings;
 mod sky;
@@ -94,6 +97,8 @@ enum ServerPacket {
         descriptors: HashMap<String, RenderDescriptor>,
         noncolliding: Vec<u16>,
         #[serde(default)]
+        connecting: Vec<(u16, u8, Vec<u16>)>,
+        #[serde(default)]
         refusing_hooks: Vec<u16>,
         placeable: Vec<u16>,
         characters: Vec<Snapshot>,
@@ -103,6 +108,8 @@ enum ServerPacket {
         poses: Vec<serde_json::Value>,
         #[serde(default)]
         distant: distant::Config,
+        #[serde(default)]
+        notices: Vec<String>,
     },
     Chunk {
         key: [i32; 3],
@@ -196,7 +203,7 @@ fn start_reader(proxy: EventLoopProxy<UserEvent>) -> std::sync::mpsc::Receiver<R
 
 fn decode_packet(bytes: &[u8]) -> Option<ServerPacket> {
     use base64::Engine;
-    if bytes.starts_with(b"WYC1") {
+    if bytes.starts_with(chunk_wire::MAGIC) {
         return chunk_wire::decode(bytes)
             .ok()
             .map(|chunks| ServerPacket::PackedChunks { chunks });
@@ -290,7 +297,7 @@ struct Graphics {
     rain: wgpu::RenderPipeline,
     fog: fog::Fog,
     film: film::Film,
-    distant_layout: wgpu::BindGroupLayout,
+    distant_shared: distant::Shared,
     meshes: HashMap<[i32; 3], (wgpu::Buffer, u32)>,
     culling: bool,
     gpu_timer: Option<gpu_timer::GpuTimer>,
@@ -397,9 +404,9 @@ impl Graphics {
             }],
         });
         let painter = paint::Painter::new(&device, &queue, &paint::Palette::default());
-        let mood = sky::Sky::default().mood();
-        let distant_layout = distant::layout(&device);
-        let light = light::Light::new(&device, &distant_layout, &painter.layout);
+        let mood = sky::Sky::default().mood(0.0);
+        let distant_shared = distant::Shared::new(&device);
+        let light = light::Light::new(&device, &queue, &distant_shared, &painter.layout);
         let depth = Self::create_depth(&device, &config);
         let size = [config.width, config.height];
         let fog = fog::Fog::new(&device, &light.layout, &depth, size);
@@ -484,7 +491,7 @@ impl Graphics {
             rain,
             fog,
             film,
-            distant_layout,
+            distant_shared,
             meshes: HashMap::new(),
             culling,
             gpu_timer,
@@ -621,7 +628,7 @@ impl Graphics {
     fn replace_mesh(&mut self, key: [i32; 3], vertices: &[Vertex]) {
         self.light.changed();
         if let Some(distant) = &mut self.distant {
-            distant.set_chunk(key, true);
+            distant.mark(key);
         }
         self.blended.replace(key, vertices);
         let opaque: Vec<_> = vertices
@@ -644,13 +651,18 @@ impl Graphics {
         }
     }
 
+    /// A dropped chunk is drawn until distant terrain takes its place.
     fn forget_mesh(&mut self, key: [i32; 3]) {
+        match &mut self.distant {
+            Some(distant) => distant.leave(key),
+            None => self.remove_mesh(key),
+        }
+    }
+
+    fn remove_mesh(&mut self, key: [i32; 3]) {
         self.light.changed();
         self.meshes.remove(&key);
         self.blended.replace(key, &[]);
-        if let Some(distant) = &mut self.distant {
-            distant.set_chunk(key, false);
-        }
     }
 
     fn render(
@@ -676,7 +688,8 @@ impl Graphics {
                 .write_buffer(&self.characters, 0, bytemuck::cast_slice(characters));
         }
         self.mood = mood;
-        self.film.expose(&self.queue, &mood);
+        let clouds_first = self.light.clouds_first(&mood, position.y);
+        self.film.expose(&self.queue, &mood, clouds_first);
         let aspect = self.config.width as f32 / self.config.height as f32;
         let height = (field_of_view.to_radians() / 2.0).tan();
         let matrix =
@@ -688,11 +701,20 @@ impl Graphics {
             0,
             bytemuck::cast_slice(&matrix.to_cols_array()),
         );
-        if let Some(distant) = &mut self.distant
-            && distant.prepare(&self.device, &self.queue, matrix, position, &mut stats)
-        {
-            self.blended.invalidate();
-            self.light.changed();
+        if let Some(distant) = &mut self.distant {
+            let (changed, released) = distant.prepare(
+                &self.device,
+                &self.queue,
+                &self.distant_shared,
+                (matrix, position),
+                &mut stats,
+            );
+            self.light.set_depths(distant.depths());
+            self.light.set_free(distant.free());
+            released.into_iter().for_each(|key| self.remove_mesh(key));
+            if changed {
+                self.light.changed();
+            }
         }
         let view = light::View {
             eye: position,
@@ -704,10 +726,7 @@ impl Graphics {
         self.film.rush(&self.queue, &view, feel);
         let blended_start = Instant::now();
         let distant = self.distant.as_ref();
-        let shows = |key| distant.is_none_or(|distant| distant.shows_chunk(key));
-        let blended = self
-            .blended
-            .prepare(&self.device, &self.queue, position, shows);
+        let blended = self.blended.prepare(&self.device, &self.queue, position);
         stats.blended_write_bytes = blended.bytes;
         stats.blended_collect_cpu_ms = blended.collect_ms;
         stats.blended_sort_cpu_ms = blended.sort_ms;
@@ -757,7 +776,7 @@ impl Graphics {
                 }
                 for (key, (buffer, count)) in &self.meshes {
                     let low = key.map(|chunk| chunk as f32 * 16.0);
-                    if reach.touches(low, low.map(|v| v + 16.0)) && shows(*key) {
+                    if reach.touches(low, low.map(|v| v + 16.0)) {
                         pass.set_vertex_buffer(0, buffer.slice(..));
                         pass.draw(0..*count, 0..1);
                     }
@@ -806,13 +825,17 @@ impl Graphics {
             pass.set_bind_group(0, &self.camera_group, &[]);
             pass.set_bind_group(1, &self.painter.group, &[]);
             pass.set_bind_group(2, &self.light.group, &[]);
-            for (key, (buffer, count)) in &self.meshes {
-                if self.culling && !frustum.intersects_chunk(*key) {
-                    continue;
-                }
-                if self.distant.as_ref().is_some_and(|d| !d.shows_chunk(*key)) {
-                    continue;
-                }
+            let in_sight = self
+                .meshes
+                .iter()
+                .filter(|(key, _)| !self.culling || frustum.intersects_chunk(**key))
+                .map(|(key, mesh)| {
+                    let low = key.map(|chunk| chunk as f32 * 16.0);
+                    let high = low.map(|v| v + 16.0);
+                    (frustum::distance_squared(position, low, high), mesh)
+                })
+                .collect();
+            for (buffer, count) in frustum::nearest_first(in_sight) {
                 pass.set_vertex_buffer(0, buffer.slice(..));
                 pass.draw(0..*count, 0..1);
                 stats.opaque_draws += 1;
@@ -823,7 +846,7 @@ impl Graphics {
                 pass.draw(0..seen as u32, 0..1);
             }
             if let Some(distant) = &self.distant {
-                distant.draw(&mut pass, &frustum, &mut stats);
+                distant.draw(&mut pass, (&frustum, position), &mut stats);
                 pass.set_bind_group(0, &self.camera_group, &[]);
             }
             pass.set_pipeline(&self.backdrop);
@@ -906,6 +929,8 @@ struct Game {
     pace: refresh::Pace,
     outbound: Option<outbound::Outbound>,
     outbound_error: Option<outbound::SendError>,
+    /// Why the game cannot go on with what the engine sent.
+    refusal: Option<String>,
 }
 
 impl Game {
@@ -914,7 +939,7 @@ impl Game {
     fn receive_packets(&mut self) {
         let start = Instant::now();
         for _ in 0..32 {
-            if start.elapsed() >= Duration::from_millis(1) {
+            if self.refusal.is_some() || start.elapsed() >= Duration::from_millis(1) {
                 break;
             }
             let Some(packet) = self.inbound.as_ref().and_then(|r| r.try_recv().ok()) else {
@@ -953,14 +978,28 @@ impl Game {
                 icons,
                 descriptors,
                 noncolliding,
+                connecting,
                 refusing_hooks,
                 placeable,
                 characters,
                 models,
                 poses,
                 distant,
+                notices,
             } => {
-                self.world.set_descriptors(descriptors, noncolliding);
+                let shapes = match wyram_core::shape::Shapes::new(connecting) {
+                    Ok(shapes) => shapes,
+                    // Without them, blocks would look and collide in another way than they do
+                    // for the engine.
+                    Err(reason) => {
+                        self.refusal = Some(format!(
+                            "the engine sent shapes of connecting blocks that this client cannot read: {reason}"
+                        ));
+                        return;
+                    }
+                };
+                self.world.set_catalog(descriptors, noncolliding, shapes);
+                self.world.set_top(distant.top());
                 self.world.set_refusing_hooks(refusing_hooks);
                 let (colors, textures) = (by_id(colors), by_id(textures));
                 let icons = by_id(icons);
@@ -974,14 +1013,13 @@ impl Game {
                     graphics
                         .painter
                         .set(&graphics.device, &graphics.queue, &palette);
+                    // Until the new world tells its heights, the light takes no shortcut.
+                    graphics.light.set_free([f32::MAX, 0.0]);
                     graphics.distant = distant::Distant::new(
                         &graphics.device,
                         film::FORMAT,
-                        [
-                            &graphics.distant_layout,
-                            &graphics.painter.layout,
-                            &graphics.light.layout,
-                        ],
+                        &graphics.distant_shared,
+                        [&graphics.painter.layout, &graphics.light.layout],
                         distant,
                         descriptors,
                     );
@@ -1005,6 +1043,7 @@ impl Game {
                         .collect(),
                 );
                 self.characters.models(models, poses);
+                self.hud.notices = notices;
                 self.accept_characters(characters);
             }
             ServerPacket::Sky(message) => self.sky.receive(message),
@@ -1094,6 +1133,7 @@ impl Game {
             pace: refresh::Pace::new(),
             outbound: None,
             outbound_error: None,
+            refusal: None,
         }
     }
 
@@ -1215,7 +1255,7 @@ impl Game {
         // The engine learns the distance before it sends distant terrain.
         self.send_packet(ClientPacket::View {
             near: settings.near,
-            rings: settings.rings,
+            rings: settings.shown_rings(),
         });
         self.hud = hud::Hud::new(settings);
     }
@@ -1226,7 +1266,7 @@ impl Game {
         if settings == self.applied {
             return;
         }
-        let distance = |settings: &Settings| (settings.near, settings.rings);
+        let distance = |settings: &Settings| (settings.near, settings.shown_rings());
         if distance(&settings) != distance(&self.applied) {
             let (near, rings) = distance(&settings);
             self.send_packet(ClientPacket::View { near, rings });
@@ -1353,25 +1393,8 @@ impl Game {
         }) else {
             return;
         };
-        let mut previous = None;
-        for step in 1..=60 {
-            let point = self.position + self.direction() * (step as f32 * 0.1);
-            let key = (
-                point.x.floor() as i32,
-                point.y.floor() as i32,
-                point.z.floor() as i32,
-            );
-            if self.world.selects(point) {
-                let target = if place { previous.unwrap_or(key) } else { key };
-                self.send_packet(ClientPacket::Edit {
-                    x: target.0,
-                    y: target.1,
-                    z: target.2,
-                    id,
-                });
-                break;
-            }
-            previous = Some(key);
+        if let Some([x, y, z]) = self.world.edit_target(self.position, self.direction(), id) {
+            self.send_packet(ClientPacket::Edit { x, y, z, id });
         }
     }
 }
@@ -1530,10 +1553,16 @@ impl ApplicationHandler<UserEvent> for Game {
                         &view,
                         self.hud.settings.field_of_view,
                         &feel,
-                        self.sky.mood(),
+                        self.sky.mood(view.position.y),
                         (&characters, seen),
                         interface,
                     );
+                    let unfinished = (self.telemetry.is_on())
+                        .then(|| {
+                            let distant = graphics.distant.as_mut()?;
+                            Some(distant.unfinished(center, |key| self.world.awaits_surface(key)))
+                        })
+                        .flatten();
                     let outbound = self
                         .outbound
                         .as_ref()
@@ -1554,6 +1583,10 @@ impl ApplicationHandler<UserEvent> for Game {
                         loaded_chunks: self.world.chunk_count(),
                         dirty_chunks: self.world.dirty_count(),
                         in_flight: self.meshing.in_flight(),
+                        column: distant::column(view.position),
+                        undrawn_columns: unfinished.map(|columns| columns.undrawn),
+                        waiting_columns: unfinished.map(|columns| columns.waiting),
+                        waiting_near_columns: unfinished.map(|columns| columns.near),
                         outbound_queued: outbound.queued,
                         outbound_sent: outbound.sent,
                         outbound_coalesced_inputs: outbound.coalesced_inputs,
@@ -1583,7 +1616,7 @@ impl ApplicationHandler<UserEvent> for Game {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        if self.outbound_error.is_some() {
+        if self.outbound_error.is_some() || self.refusal.is_some() {
             event_loop.exit();
             return;
         }
@@ -1626,7 +1659,7 @@ fn main() {
     game.load_settings();
     if std::env::var("WYRAM_CHUNK_PROTOCOL").as_deref() != Ok("0") {
         game.send_packet(ClientPacket::Capabilities {
-            chunk_protocol: 1,
+            chunk_protocol: 2,
             forget_protocol: 1,
             distant_protocol: 1,
         });
@@ -1638,6 +1671,10 @@ fn main() {
         eprintln!(
             "engine send queue failed ({error:?}); session ended, pending edits may be undelivered"
         );
+    }
+    if let Some(reason) = game.refusal {
+        eprintln!("session ended: {reason}");
+        std::process::exit(1);
     }
 }
 
@@ -1721,6 +1758,43 @@ mod tests {
     }
 
     #[test]
+    fn shapes_that_cannot_be_read_end_the_session_with_a_reason() {
+        let hello = |connecting: serde_json::Value| {
+            serde_json::json!({"type": "hello", "colors": {}, "descriptors": {},
+                "noncolliding": [], "placeable": [], "characters": [], "connecting": connecting})
+        };
+        let greeted = |connecting| {
+            let (sender, receiver) = std::sync::mpsc::channel();
+            let forget = super::ServerPacket::Forget { key: [0, 0, 0] };
+            let packets = [serde_json::from_value(hello(connecting)).unwrap(), forget];
+            for packet in packets {
+                let packet = super::ReceivedPacket {
+                    packet,
+                    decode_cpu_ms: 0.0,
+                    wire_bytes: 0,
+                    queued_at: std::time::Instant::now(),
+                };
+                sender.send(packet).unwrap();
+            }
+            let mut game = super::Game::new();
+            let air = vec![0; wyram_core::BYTE_COUNT];
+            game.world.receive_packed([0, 0, 0], 0, air);
+            game.inbound = Some(receiver);
+            game.receive_packets();
+            (game.refusal, game.world.chunk_count())
+        };
+        assert_eq!(greeted(serde_json::json!([[4, 3, [4]]])).0, None);
+        let (refusal, chunks) = greeted(serde_json::json!([[4, 3, [4]], [4, 3, [4]]]));
+        assert!(
+            refusal
+                .unwrap()
+                .ends_with("cannot read: duplicate connecting block")
+        );
+        // Nothing that comes after it is used any more.
+        assert_eq!(chunks, 1);
+    }
+
+    #[test]
     fn background_decode_preserves_json_packed_parity_and_skips_bad_entries() {
         use base64::Engine;
         let data = vec![7; wyram_core::BYTE_COUNT];
@@ -1737,7 +1811,7 @@ mod tests {
         assert_eq!(chunks[0].key, [-1, -12, 0]);
         assert_eq!(chunks[0].revision, 9);
         assert_eq!(chunks[0].data, data);
-        assert!(super::decode_packet(b"WYC1\0\x01").is_none());
+        assert!(super::decode_packet(b"WYC2\0\x01").is_none());
     }
 
     #[test]

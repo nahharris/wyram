@@ -4,7 +4,8 @@ defmodule Wyram.Plugin.Providers.Geometry do
 
   alias Wyram.Capability.Geometry
   alias Wyram.Plugin.{Diagnostic, SourceLocation}
-  alias Wyram.Shape.Cube
+  alias Wyram.Plugin.Providers.Tags
+  alias Wyram.Shape.{Connecting, Cube}
 
   @impl true
   def config_module, do: Geometry
@@ -13,16 +14,34 @@ defmodule Wyram.Plugin.Providers.Geometry do
   def kinds, do: [:block]
 
   @impl true
-  def config_schema, do: %{shape: Cube}
+  def config_schema, do: %{shape: {:one_of, [Cube, Connecting]}}
 
   @impl true
   def owned_fields, do: %{geometry: :exclusive}
 
   @impl true
+  def validate(%Geometry{shape: %Connecting{} = shape} = config, context) do
+    cond do
+      shape.width not in 1..7 ->
+        invalid(config, context, "connecting core width must be an integer from 1 to 7 pixels")
+
+      not Tags.valid?(shape.holds) ->
+        invalid(config, context, "holds must list plugin:tag names")
+
+      true ->
+        validate_fields(config, [:shape], context)
+    end
+  end
+
   def validate(%Geometry{shape: shape} = config, context) do
     if valid_cube?(shape),
       do: validate_fields(config, [:shape], context),
-      else: invalid(config, context, "geometry shape must be Wyram.Shape.Cube")
+      else:
+        invalid(
+          config,
+          context,
+          "geometry shape must be Wyram.Shape.Cube or Wyram.Shape.Connecting"
+        )
   end
 
   def validate(config, context),
@@ -31,7 +50,13 @@ defmodule Wyram.Plugin.Providers.Geometry do
   @impl true
   def lower(%Geometry{} = config, context) do
     with :ok <- validate(config, context) do
-      {:ok, %{geometry: %{primitive: :cube}}}
+      case config.shape do
+        %Connecting{width: width, holds: holds} ->
+          {:ok, %{geometry: %{primitive: :connecting, width: width, holds: holds}}}
+
+        %Cube{} ->
+          {:ok, %{geometry: %{primitive: :cube}}}
+      end
     end
   end
 

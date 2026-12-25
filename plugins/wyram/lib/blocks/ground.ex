@@ -6,6 +6,7 @@ defmodule Wyram.Blocks.Ground do
 
   defblock Grass do
     template Wyram.Blocks.Solid
+    capability %Wyram.Capability.Tags{names: ["wyram:soil"]}
 
     capability %Material{
                  icon: %Icon{
@@ -157,6 +158,7 @@ defmodule Wyram.Blocks.Ground do
 
   defblock Dirt do
     template Wyram.Blocks.Solid
+    capability %Wyram.Capability.Tags{names: ["wyram:soil"]}
 
     capability %Material{
                  icon: %Icon{
@@ -254,6 +256,7 @@ defmodule Wyram.Blocks.Ground do
 
   defblock Stone do
     template Wyram.Blocks.Solid
+    capability %Wyram.Capability.Tags{names: ["wyram:soil"]}
 
     capability %Material{
                  icon: %Icon{
@@ -364,6 +367,7 @@ defmodule Wyram.Blocks.Ground do
   # Bleached by more years than anyone could count.
   defblock Bone do
     template Wyram.Blocks.Solid
+    capability %Wyram.Capability.Tags{names: ["wyram:bone"]}
 
     capability %Material{
                  icon: %Icon{
@@ -452,91 +456,6 @@ defmodule Wyram.Blocks.Ground do
                       BAABDBAA
                       ABAAAABA
                       AAACAAAA
-                      """}
-                   ]
-                 }
-               },
-               override: true
-  end
-
-  defblock Horn do
-    template Wyram.Blocks.Solid
-
-    capability %Material{
-                 icon: %Icon{
-                   palette: %{
-                     c: {66, 52, 46},
-                     v: {90, 72, 62},
-                     i: {86, 69, 60},
-                     a: {92, 74, 65},
-                     b: {72, 57, 50},
-                     h: {124, 103, 89},
-                     t: {116, 95, 82},
-                     o: {30, 23, 21},
-                     u: {150, 128, 110},
-                     e: {50, 39, 35}
-                   },
-                   drawing: """
-                   ......oooo......
-                   ....oouttuoo....
-                   ..ooutvvvvtuoo..
-                   outvvttttttvvtuo
-                   ohautvtuutvtuico
-                   ohbahutvvtueieco
-                   ohbahbauuiceieco
-                   ohbahbahceiceico
-                   ohbahbahceiceico
-                   oabahbaaceiceceo
-                   ohbaabaheciceico
-                   ohbahbahceiceico
-                   .ooahbahceiceoo.
-                   ...oobahceioo...
-                   .....oohcoo.....
-                   .......oo.......
-                   """
-                 },
-                 texture: %Texture{
-                   upright: true,
-                   palette: %{
-                     E: {92, 74, 66},
-                     F: {72, 57, 52},
-                     G: {112, 92, 80},
-                     H: {146, 126, 108}
-                   },
-                   side: [
-                     {5,
-                      """
-                      EFEEGEFE
-                      EFEGGEFE
-                      EFEEGEFF
-                      FFEEGEEF
-                      EFEEEEEF
-                      EFGEEFEF
-                      EEGEEFEE
-                      EFGEEFEE
-                      """},
-                     {4,
-                      """
-                      EEFEEGEE
-                      EEFEEGEF
-                      GEFFEGEF
-                      GEEFEEEF
-                      GEEFEEFE
-                      EEFFEGFE
-                      EEFEEGFE
-                      EFFEEGEE
-                      """},
-                     # Splintered.
-                     {1,
-                      """
-                      EFEHGEFE
-                      EFEHHEFE
-                      EFEEHEFF
-                      FFEEHGEF
-                      EFHEEHEF
-                      EFHEEFEF
-                      EEHGEFEE
-                      EFGHEFEE
                       """}
                    ]
                  }

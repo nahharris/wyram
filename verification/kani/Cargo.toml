@@ -1,14 +1,24 @@
+# The production library with its proofs. `cfg(kani)` includes the files beside this one,
+# so they can reach private functions. The game never builds this package.
 [package]
 name = "wyram-verification"
 version = "0.1.0"
 edition = "2024"
 publish = false
 
+[lib]
+name = "wyram_core"
+path = "../../native/crates/wyram_core/src/lib.rs"
+
+# The client, and the core seen from outside.
+[[bin]]
+name = "client"
+path = "src/main.rs"
+
 [dependencies]
-wyram_core = { path = "../../native/crates/wyram_core" }
-# The client is a program without a library, so `src/client.rs` includes its modules as they are.
-glam = "0.30"
 serde = { version = "1.0", features = ["derive"] }
+# The client is a program without a library, so `src/main.rs` includes its modules as they are.
+glam = "0.30"
 serde_json = "1.0"
 
 [lints.rust]

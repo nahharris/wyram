@@ -1,9 +1,14 @@
 defmodule Wyram.Engine.BlockRegistry do
-  @moduledoc "Finite liquid states share packed handles with blocks and persistent logical names."
+  @moduledoc """
+  Finite liquid states share packed handles with blocks and persistent logical names. So do
+  blocks that share their place with a liquid, see `Wyram.Engine.Submerged`.
+  """
+  alias Wyram.Block
   alias Wyram.Engine.Surfaces
 
   def expand(blocks) do
-    Enum.flat_map(blocks, fn block ->
+    blocks
+    |> Enum.flat_map(fn block ->
       case block.descriptor do
         %{liquid: %{max_level: max}} ->
           [
@@ -24,10 +29,38 @@ defmodule Wyram.Engine.BlockRegistry do
           [block]
       end
     end)
+    |> Enum.concat(submerged(blocks))
     |> Enum.sort_by(& &1.id)
   end
 
+  # Every block that leaves room in its place, in every liquid. It keeps what a body meets.
+  # The state and the material are those of the source.
+  defp submerged(blocks) do
+    for %{descriptor: %{liquid: %{} = settings}} = liquid <- blocks,
+        block <- blocks,
+        thin?(block.descriptor) do
+      descriptor = %{block.descriptor | material: liquid.descriptor.material}
+
+      block
+      |> Map.put(:id, Block.Submerged.name(block.id, liquid.id))
+      |> Map.put(:state, {liquid.id, 0, false})
+      |> Map.put(:submerged, block.id)
+      |> Map.put(:descriptor, Map.put(descriptor, :liquid, settings))
+    end
+  end
+
+  defp thin?(%{geometry: %{primitive: primitive}}), do: primitive != :cube
+  defp thin?(_), do: false
+
   def tables(blocks, ids) do
+    # The blocks that a source can hold, with their handles in it.
+    held =
+      Enum.group_by(
+        Enum.filter(blocks, &Map.has_key?(&1, :submerged)),
+        fn %{state: {liquid, _, _}} -> liquid end,
+        &{ids[&1.submerged], ids[&1.id]}
+      )
+
     liquids =
       Map.new(Enum.filter(blocks, &Map.has_key?(&1, :state)), fn block ->
         {name, level, falling} = block.state
@@ -37,14 +70,21 @@ defmodule Wyram.Engine.BlockRegistry do
           [ids[name] | Enum.map(1..config.max_level, &ids[name <> "#flow_#{&1}"])] ++
             [ids[name <> "#falling"]]
 
-        {ids[block.id],
-         Map.merge(config, %{
-           source: ids[name],
-           level: level,
-           falling: falling,
-           variants: variants,
-           identity: name
-         })}
+        state = %{
+          source: ids[name],
+          level: level,
+          falling: falling,
+          variants: variants,
+          identity: name
+        }
+
+        # Only the source has the list, as every region keeps a copy of this table.
+        state =
+          if block.id == name,
+            do: Map.put(state, :submerged, Map.new(Map.get(held, name, []))),
+            else: state
+
+        {ids[block.id], Map.merge(config, state)}
       end)
 
     render =
@@ -61,7 +101,9 @@ defmodule Wyram.Engine.BlockRegistry do
            opacity: Map.get(material, :opacity, 255),
            emissive: material.mode == :emissive,
            height: height,
-           liquid: if(liquid, do: liquid.source, else: 0)
+           liquid: if(liquid, do: liquid.source, else: 0),
+           # What stands in the liquid.
+           block: Map.get(ids, block[:submerged], 0)
          }}
       end)
 
@@ -72,18 +114,34 @@ defmodule Wyram.Engine.BlockRegistry do
       |> Enum.sort()
 
     textures =
-      for %{descriptor: %{material: %{texture: texture}}} = block <- blocks, into: %{} do
-        {ids[block.id], wire_texture(texture)}
-      end
+      for %{descriptor: %{material: %{texture: texture}}} = block <- blocks,
+          # Clients draw the block and the liquid with the drawings of each.
+          not is_map_key(block, :submerged),
+          into: %{},
+          do: {ids[block.id], wire_texture(texture)}
 
     %{
       liquids: liquids,
       render: render,
       noncolliding: noncolliding,
+      connecting: connecting(blocks, ids),
       surfaces: Surfaces.table(blocks, ids),
       textures: textures,
       immersion: immersion(liquids)
     }
+  end
+
+  # Resolve names once, after every plugin and liquid variant has a handle. A submerged block
+  # has the tags of the block, so it connects as in air.
+  defp connecting(blocks, ids) do
+    for %{descriptor: %{geometry: %{primitive: :connecting} = shape}} = block <- blocks do
+      holds =
+        for other <- blocks,
+            Enum.any?(Map.get(other.descriptor, :tags, []), &(&1 in shape.holds)),
+            do: Map.fetch!(ids, other.id)
+
+      {Map.fetch!(ids, block.id), shape.width, holds}
+    end
   end
 
   # How much of its cell a liquid fills from below.

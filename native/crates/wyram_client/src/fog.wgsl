@@ -3,6 +3,8 @@
 
 const STEPS = 24;
 const FARTHEST = 420.0;
+// Where there is nothing but sky.
+const ENDLESS = 100000.0;
 const CORNERS = 12;
 // About 5% of the light behind 24 blocks of water reaches the eye.
 const WATER_RANGE = 24.0;
@@ -22,8 +24,11 @@ struct Input {
 struct Output {
   // Light from the fog, then the share of the light behind it that gets through.
   @location(0) fog: vec4<f32>,
-  // How open a surface is: corners get less light.
-  @location(1) open: f32,
+  // How open a surface is: corners get less light. Then what the darkness underground leaves
+  // of the farthest of the four pixels that this one stands for.
+  @location(1) open: vec2<f32>,
+  // The same as fog, for clouds. The film puts both in order.
+  @location(2) clouds: vec4<f32>,
 }
 
 fn ahead(depth: f32) -> f32 { return 0.05 / max(depth, 0.0000001); }
@@ -42,12 +47,14 @@ fn noise3(p: vec3<f32>) -> f32 {
   return mix(noise2(p.xz + shift * layer), noise2(p.xz + shift * (layer + 1.0)), f * f * (3.0 - 2.0 * f));
 }
 
-// Fog lies low, in drifting wisps.
+// Fog lies low, in drifting wisps. None is above the rain clouds.
 fn density(p: vec3<f32>) -> f32 {
   let drift = vec3<f32>(0.9, 0.0, 0.35) * light.heaven.z;
   let wisps = noise3((p + drift) / vec3<f32>(26.0, 9.0, 26.0));
   let low = exp(-max(p.y - 2.0, 0.0) / 110.0);
-  return light.weather.x * (0.25 + low * (0.3 + 1.6 * smoothstep(0.3, 0.75, wisps)));
+  let clouds = clouds_begin(RAIN_CLOUDS);
+  let everywhere = 0.25 * (1.0 - smoothstep(clouds - 80.0, clouds, p.y));
+  return light.weather.x * (everywhere + low * (0.3 + 1.6 * smoothstep(0.3, 0.75, wisps)));
 }
 
 fn sun_reaches(p: vec3<f32>) -> f32 {
@@ -106,7 +113,7 @@ fn openness(pixel: vec2<i32>, world: vec3<f32>, dir: vec3<f32>, jitter: f32) -> 
   let depth = textureLoad(depths, half * 2, 0);
   let line = ray(input.at);
   let dir = normalize(line);
-  let reach = select(ahead(depth) * length(line), FARTHEST, depth == 0.0);
+  let reach = select(ahead(depth) * length(line), ENDLESS, depth == 0.0);
   if light.liquid.w < 0.0 {
     // The liquid itself shines, even where no glowing face is exposed. Integrate
     // it in one step, with slow variations in brightness close to the eye.
@@ -114,30 +121,55 @@ fn openness(pixel: vec2<i32>, world: vec3<f32>, dir: vec3<f32>, jitter: f32) -> 
     let near = light.eye.xyz + dir * min(reach, 1.0);
     let heat = noise3(near * 2.5 - vec3<f32>(0.0, light.heaven.z * 0.3, 0.0));
     let emission = light.liquid.rgb * GLOW * light.eye.w * (0.18 + 0.34 * heat);
-    return Output(vec4<f32>((1.0 - passed) * emission, passed), 1.0);
+    // It hides the clouds with everything else.
+    return Output(vec4<f32>((1.0 - passed) * emission, passed), vec2<f32>(1.0), vec4<f32>(0.0, 0.0, 0.0, 1.0));
   }
+  // Behind the last chunk underground there is only darkness.
+  let edge = edge_along(dir, reach);
   let submerged = light.liquid.w > 0.0;
-  // Beyond twice the range less than one part in 400 gets through.
-  let far = min(reach, select(FARTHEST, 2.0 * WATER_RANGE, submerged));
+  var start = 0.0;
+  var far = edge.distance;
+  if !submerged {
+    // All fog lies below the rain clouds, so from above it begins behind them.
+    let crossing = clouds_along(dir);
+    let crosses = crossing > 0.0 && crossing < edge.distance;
+    if light.eye.y > clouds_begin(RAIN_CLOUDS) { start = select(far, crossing, crosses); }
+    else if crosses { far = crossing; }
+  }
+  // Beyond twice the range less than one part in 400 gets through water.
+  far = min(far, start + select(FARTHEST, 2.0 * WATER_RANGE, submerged));
   let steps = select(STEPS, WATER_STEPS, submerged);
   let jitter = dither(half);
+  let clouds = clouds_before(dir, edge.distance, depth == 0.0);
   // Fog is brightest when one looks towards the light.
   let phase = 0.35 + 0.17 / pow(1.36 - 1.2 * dot(dir, light.toward.xyz), 1.5);
   let direct = light.sun.rgb * phase * 0.45;
   let around = mix(light.horizon.rgb, light.zenith.rgb, 0.35) * 0.55 + LIGHTNING * light.weather.z * 0.5;
   var through = 1.0;
   var glow = vec3<f32>(0.0);
-  var last = 0.0;
+  var last = start;
+  // The water that the eye is in.
+  var around_eye = Water(vec3<f32>(1.0), 0.0);
+  if submerged { around_eye = water_around(light.eye.xyz); }
   for (var i = 0; i < steps; i++) {
-    let next = far * pow(f32(i + 1) / f32(steps), 1.8);
+    let next = start + (far - start) * pow(f32(i + 1) / f32(steps), 1.8);
     let p = light.eye.xyz + dir * mix(last, next, jitter);
     var thick = 3.0 / WATER_RANGE;
-    var sunny = direct * sun_reaches(p);
-    var shady = around * (0.06 + 0.94 * sky_reaches(p));
+    let roof = roof_over(p);
+    var sunny = vec3<f32>(0.0);
+    if roof.sun > 0.0 { sunny = direct * roof.sun * sun_reaches(p); }
+    var shady = around * 0.06 * (1.0 - roof.deep);
+    if roof.sky > 0.0 { shady += around * 0.94 * roof.sky * sky_reaches(p); }
     var own = vec3<f32>(1.0);
     if submerged {
-      // What one sees from inside water is water, up to its surface.
-      let water = water_above(p);
+      // What one sees from inside water is water, up to its surface, also below a rock that
+      // hangs in it. Below a rock that rises out of it, the map shows no surface. Then it is
+      // the one over the eye.
+      var water = water_above(p, true);
+      let below = around_eye.depth + light.eye.y - p.y;
+      if water.depth <= 0.0 && around_eye.depth > 0.0 && below > 0.0 {
+        water = Water(around_eye.color, below);
+      }
       sunny *= through_water(water, water.depth / max(light.toward.y, 0.35));
       shady *= through_water(water, water.depth);
       own = mix(vec3<f32>(1.0), light.liquid.rgb, 0.7);
@@ -150,9 +182,19 @@ fn openness(pixel: vec2<i32>, world: vec3<f32>, dir: vec3<f32>, jitter: f32) -> 
     through *= passed;
     last = next;
   }
+  through *= 1.0 - edge.dark;
   var open = 1.0;
   if reach < 160.0 {
     open = mix(openness(half * 2, light.eye.xyz + dir * reach, dir, jitter), 1.0, smoothstep(90.0, 160.0, reach));
   }
-  return Output(vec4<f32>(glow, through), open);
+  var farthest = depth;
+  for (var i = 1; i < 4; i++) {
+    farthest = min(farthest, textureLoad(depths, half * 2 + vec2<i32>(i & 1, i >> 1u), 0));
+  }
+  var dark = edge.dark;
+  if farthest < depth * 0.9 {
+    dark = edge_along(dir, select(ahead(farthest) * length(line), ENDLESS, farthest == 0.0)).dark;
+  }
+  let bolt = rising_bolt(dir, edge.distance);
+  return Output(vec4<f32>(glow, through), vec2<f32>(open, 1.0 - dark), vec4<f32>(clouds.rgb + bolt, 1.0 - clouds.a));
 }

@@ -1,33 +1,40 @@
-// Draws the land into a shadow map.
+// Draws the land into a shadow map. Uses distant/coverage.wgsl.
 @group(1) @binding(0) var<uniform> map: mat4x4<f32>;
 
 @vertex fn vs_near(@location(0) position: vec3<f32>) -> @builtin(position) vec4<f32> {
   return map * vec4<f32>(position, 1.0);
 }
 
-// Distant tiles only cast where they are shown, as in distant/far.wgsl.
-@group(0) @binding(1) var owners: texture_2d<u32>;
+// Water depth for surfaces and fog uses this map to find the lake bed.
+// Clip submerged solids here only. They still cast shadows towards the sun.
+@vertex fn vs_near_overhead(
+  @location(0) position: vec3<f32>,
+  @location(1) paint: u32,
+) -> @builtin(position) vec4<f32> {
+  let plain = 0x80000000u;
+  let submerged = 0x100000u;
+  if (paint & (plain | submerged)) == submerged { return vec4<f32>(0.0, 0.0, -1.0, 1.0); }
+  return map * vec4<f32>(position, 1.0);
+}
 
+// Distant tiles only cast where they are shown, as in distant/far.wgsl.
 struct Output {
   @builtin(position) position: vec4<f32>,
   @location(0) world: vec3<f32>,
-  @location(1) @interpolate(flat) ring: u32,
+  @location(1) @interpolate(flat) paint: u32,
+  @location(2) @interpolate(flat) ring: u32,
 }
 
 @vertex fn vs_far(
   @location(0) position: vec3<f32>,
+  @location(1) paint: u32,
   @builtin(instance_index) ring: u32,
 ) -> Output {
-  return Output(map * vec4<f32>(position, 1.0), position, ring);
-}
-
-fn hidden(input: Output) -> bool {
-  let column = vec2<i32>(floor(input.world.xz / 16.0)) & vec2<i32>(511);
-  return textureLoad(owners, column, 0).r != input.ring;
+  return Output(map * vec4<f32>(position, 1.0), position, paint, ring);
 }
 
 @fragment fn fs_far(input: Output) {
-  if hidden(input) { discard; }
+  if gives_way(input.world, input.paint, input.ring) { discard; }
 }
 
 // The map from above starts a certain height over the eye. The undersides of things that
@@ -47,5 +54,5 @@ fn dissolved(position: vec4<f32>, upper: bool) -> bool {
 }
 
 @fragment fn fs_far_overhead(input: Output, @builtin(front_facing) upper: bool) {
-  if hidden(input) || dissolved(input.position, upper) { discard; }
+  if gives_way(input.world, input.paint, input.ring) || dissolved(input.position, upper) { discard; }
 }

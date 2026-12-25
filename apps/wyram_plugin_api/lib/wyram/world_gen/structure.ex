@@ -7,17 +7,44 @@ defmodule Wyram.WorldGen.Structure do
   ground around it. Places steeper than `max_slope` (rise over distance) stay empty.
   Structures replace terrain and water, so an `offset` below the ground buries parts
   that can be dug out.
+
+  Set `distance` for the typical distance to the nearest neighbor. Biomes sharing
+  that distance and salt in a realm compete for one location. A smaller `preference`
+  gives strays. Each anchor picks between `parts` and the lists in `alternatives`.
+
+  Set `wear` from 0 to 1 to pit the surface and break off thin ends. At zero
+  every part keeps its shape. Openings stay open at every setting.
+
+  The realm of the biome decides where they stand: on dry land or on the sea floor, where
+  `follow_ground` lays every joint on the ground below it. Water stays where a structure on
+  the sea floor leaves room, so give it whole blocks, or blocks in the water with
+  `Wyram.Block.Submerged`.
+
+  On islands a structure stands only where the island certainly reaches below all of its
+  parts, at every heading and size. So only structures much smaller than an island stand
+  there, and none hangs over the edge. `follow_ground` lays them on the meadow.
+
+  In the underworld they lie level at any depth, inside the rock and its caves. Set `hall`
+  to a `Wyram.WorldGen.Hall` to keep the rock below them whole and to choose how often a
+  cave opens around them. A large structure may reach into the realm above or below.
+
+  Distances count for each realm on its own.
   """
-  alias Wyram.WorldGen.{Part, Schema}
+  alias Wyram.WorldGen.{Hall, Part, Schema}
 
   defstruct parts: [],
-            spacing: 512,
-            density: 0.5,
+            alternatives: [],
+            distance: nil,
+            preference: 1.0,
+            spacing: nil,
+            density: nil,
             scale: {1.0, 1.0},
+            wear: 0.0,
             max_slope: 0.5,
+            follow_ground: false,
+            hall: nil,
             offset: 0,
-            salt: 1,
-            domain: :surface
+            salt: 1
 
   @type t :: %__MODULE__{}
 
@@ -26,14 +53,55 @@ defmodule Wyram.WorldGen.Structure do
 
   def new!(attrs), do: Schema.new!(__MODULE__, attrs)
 
-  def validate(value) do
-    Schema.result(
-      Schema.complete?(value, __MODULE__) and valid_placement?(value) and
-        valid_parts?(value.parts) and valid_size?(value)
-    )
+  def validate(value), do: Schema.result(problem(value) == nil)
+
+  @doc false
+  def problem(value), do: Schema.problem(value, __MODULE__, &checks/1)
+
+  defp checks(value) do
+    grid_checks(value) ++
+      [
+        Schema.whole(:offset, -256, 256),
+        Schema.salt(),
+        {:scale, &scale?/1, "{least, most} from 0.25 to 2"},
+        Schema.number(:max_slope, 0, 1),
+        {:follow_ground, &is_boolean/1, "true or false"},
+        Schema.number(:wear, 0, 1),
+        Schema.optional(:hall, Hall),
+        {:parts, &parts_problem(value, &1)},
+        {:alternatives, &alternatives_problem(value, &1)}
+      ]
   end
 
-  def references(value), do: Enum.map(value.parts, & &1.block)
+  def references(value), do: for(parts <- choices(value), part <- parts, do: part.block)
+
+  def choices(value), do: [value.parts | value.alternatives]
+
+  # A large builder can emit thousands of segments with the same block.
+  # Keep consecutive runs together after validation and reference resolution.
+  # Never sort by material: a later part may reopen or refill an earlier cut.
+  @doc false
+  def compact(value) do
+    [first | rest] =
+      for parts <- choices(value) do
+        parts
+        |> Enum.chunk_by(& &1.block)
+        |> Enum.map(&compact_run/1)
+      end
+
+    %{value | parts: first, alternatives: rest}
+  end
+
+  defp compact_run([one]), do: one
+
+  defp compact_run([first | _] = run) do
+    spans = for part <- run, {a, b, r, _} <- Part.segments(part), do: {a, b, r}
+    %{block: first.block, spans: Part.compact_spans(spans)}
+  end
+
+  # The nearest of the surrounding occupied cells is about 70% of a cell away.
+  def grid(%{distance: nil} = value), do: {value.spacing || 512, value.density || 0.5, false}
+  def grid(value), do: {round(value.distance * 1.4), value.preference, true}
 
   @doc "Every straight segment of the structure, in the order they are applied."
   @spec segments(t()) :: [Part.segment()]
@@ -43,37 +111,82 @@ defmodule Wyram.WorldGen.Structure do
   @spec reach(t()) :: float()
   def reach(%{scale: {_, largest}} = value) do
     value
-    |> segments()
+    |> choices()
+    |> Enum.flat_map(&Enum.flat_map(&1, fn part -> Part.segments(part) end))
     |> Enum.flat_map(fn {from, to, {start, finish}, _} -> [{from, start}, {to, finish}] end)
     |> Enum.map(fn {{x, _, z}, radius} -> :math.sqrt(x * x + z * z) + radius end)
     |> Enum.max()
     |> Kernel.*(largest)
   end
 
-  defp valid_placement?(value) do
-    value.domain in [:surface, :island, :seabed] and Schema.integer?(value.spacing, 64, 4096) and
-      Schema.number?(value.density, 0, 1) and Schema.integer?(value.offset, -256, 256) and
-      Schema.integer?(value.salt, 0, 4_294_967_295) and valid_scale?(value.scale) and
-      Schema.number?(value.max_slope, 0, 1)
+  # Without a distance, the spacing and the density of the grid count.
+  defp grid_checks(%{distance: nil}) do
+    [
+      {:preference, &(&1 == 1), "1 without a distance:"},
+      {:spacing, &(is_nil(&1) or Schema.integer?(&1, 64, 4096)),
+       "nil or a whole number from 64 to 4096"},
+      {:density, &(is_nil(&1) or Schema.number?(&1, 0, 1)), "nil or a number from 0 to 1"}
+    ]
   end
 
-  defp valid_scale?({low, high}),
-    do: Schema.number?(low, 0.25, 2) and Schema.number?(high, low, 2)
+  defp grid_checks(_) do
+    [
+      {:spacing, &is_nil/1, "nil beside a distance:"},
+      {:density, &is_nil/1, "nil beside a distance:"},
+      Schema.whole(:distance, 64, 4096),
+      Schema.number(:preference, 0, 1)
+    ]
+  end
 
-  defp valid_scale?(_), do: false
+  defp scale?({low, high}), do: Schema.number?(low, 0.25, 2) and Schema.number?(high, low, 2)
+  defp scale?(_), do: false
 
-  defp valid_parts?(parts),
-    do:
-      is_list(parts) and parts != [] and length(parts) <= @max_segments and
-        Enum.all?(parts, &(Part.validate(&1) == :ok))
+  defp alternatives_problem(value, lists) when is_list(lists) and length(lists) <= 15 do
+    lists
+    |> Enum.with_index(1)
+    |> Enum.find_value(fn {parts, number} ->
+      problem = parts_problem(value, parts)
+      problem && "number #{number}: #{problem}"
+    end)
+  end
+
+  defp alternatives_problem(_, _), do: "takes up to 15 lists of parts"
+
+  defp parts_problem(_, []), do: "has no parts"
+
+  defp parts_problem(value, parts) do
+    if is_list(parts) and Enum.sum_by(parts, &span_count/1) > @max_segments,
+      do: "has too many parts, as at most #{@max_segments} segments are allowed",
+      else:
+        Schema.list_problem(parts, Part, @max_segments) ||
+          size_problem(%{value | parts: parts, alternatives: []})
+  end
+
+  defp span_count(%{spans: spans}) when is_list(spans), do: length(spans)
+  defp span_count(%{spans: bytes}) when is_binary(bytes), do: div(byte_size(bytes), 16)
+  defp span_count(_), do: 1
 
   # The spacing bound limits how many structures one chunk has to consider.
-  defp valid_size?(value) do
+  defp size_problem(value) do
     segments = segments(value)
     reach = reach(value)
+    most = min(@max_reach, elem(grid(value), 0))
 
-    length(segments) <= @max_segments and reach <= min(@max_reach, value.spacing) and
-      Enum.all?(segments, fn {from, to, _, _} -> inside?(from) and inside?(to) end)
+    cond do
+      length(segments) > @max_segments ->
+        "make #{length(segments)} segments with their bends, copies and repeats, but at most " <>
+          "#{@max_segments} are allowed"
+
+      reach > most ->
+        "reach #{ceil(reach)} blocks from the middle at the largest scale:, but at most " <>
+          "#{most} are allowed"
+
+      not Enum.all?(segments, fn {from, to, _, _} -> inside?(from) and inside?(to) end) ->
+        "lie partly more than 256 blocks from the middle"
+
+      true ->
+        nil
+    end
   end
 
   defp inside?({x, y, z}), do: Enum.all?([x, y, z], &(abs(&1) <= 256))

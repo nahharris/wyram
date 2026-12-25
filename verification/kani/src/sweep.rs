@@ -164,3 +164,68 @@ fn a_block_on_the_way_back_that_stops_a_body_is_right_there() {
     kani::cover!(allowed != by, "stopped");
     assert!(allowed == by || body.touches(at + allowed, cell, false));
 }
+
+// Any pair of sixteenth faces within a whole cell, including every odd core.
+// Keep the original whole-cell harnesses on the integer specialization.
+fn inset() -> (i32, Span) {
+    let n = cell();
+    let [lo, hi]: [u8; 2] = kani::any();
+    kani::assume(lo < hi && hi <= 16);
+    let edge = |x: u8| f64::from(n * 16 + i32::from(x)) / 16.;
+    (
+        n,
+        Span {
+            low: edge(lo),
+            high: edge(hi),
+        },
+    )
+}
+
+#[kani::proof]
+#[kani::solver(kissat)]
+fn connecting_sweep_visits_the_containing_cell() {
+    let (n, block) = inset();
+    let (s, at) = (body(), far());
+    let by = within_world(at, between(-8., 8.));
+    let there = between(at.min(at + by), at.max(at + by));
+    kani::assume(s.overlaps(there, block));
+    assert!(s.cells(at, by).contains(&n), "skipped a thin block");
+}
+
+fn stays_outside(at: f64, forward: bool) {
+    let (_, block) = inset();
+    let s = body();
+    let by = within_world(at, between(-8., 8.));
+    let clear = |p: f64| {
+        if forward {
+            p + s.high <= block.low + EPSILON
+        } else {
+            block.high - EPSILON <= p + s.low
+        }
+    };
+    kani::assume(clear(at));
+    let allowed = s.limit(at, by, block);
+    assert!(clear(at + allowed), "crossed a connecting face");
+    assert!(by.min(0.) <= allowed && allowed <= by.max(0.), "sped up");
+}
+
+#[kani::proof]
+#[kani::solver(kissat)]
+fn connecting_sweep_stays_in_front_east() {
+    stays_outside(far_east(), true);
+}
+#[kani::proof]
+#[kani::solver(kissat)]
+fn connecting_sweep_stays_in_front_west() {
+    stays_outside(-far_east(), true);
+}
+#[kani::proof]
+#[kani::solver(kissat)]
+fn connecting_sweep_stays_behind_east() {
+    stays_outside(far_east(), false);
+}
+#[kani::proof]
+#[kani::solver(kissat)]
+fn connecting_sweep_stays_behind_west() {
+    stays_outside(-far_east(), false);
+}

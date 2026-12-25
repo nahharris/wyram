@@ -125,7 +125,9 @@ defmodule Forest.WorldGen do
 end
 ```
 
-Supported nested world-generation structs are `Feature`, `Structure`, `Part`, `Field`, `Carver`, `Islands`, and `Terrain`. Literal `Wyram.Units.pixels/1` and `blocks/1,2` computations are allowed. Arbitrary calls, variables, and anonymous functions are rejected in data bodies.
+Supported nested world-generation structs are `Feature`, `Structure`, `Part`, `Hall`, `Weather`, `Air`, `Field`, `Carver`, `Caverns`, `Rooms`, `Sealed`, `Cover`, `Islands`, `Realms`, `Clouds`, and `Terrain`. Literal `Wyram.Units.pixels/1` and `blocks/1,2` computations are allowed. Arbitrary calls, variables, and anonymous functions are rejected in data bodies.
+
+Every biome names its realm with `realm: :surface`, `:ocean`, `:underworld` or `:skies`. It brings the ground, plants, structures, weather and air of that realm, and never changes another one, except for the [ways down](world-generation.md#realms) between the surface and the underworld. A world needs at least one biome of the surface. See [realms](world-generation.md#realms) for what each realm needs and for its heights. Large remains, in generations, come from a builder: `structures: {MyGame.Coilbacks, :desert}`. See [remains of your own](world-generation.md#remains-of-your-own).
 
 `shaping:` selects landscape tuning; biomes select surface, soil, rock, and water blocks. Named shaping declarations are useful for reusable custom settings. Omit `shaping:` to use defaults. The compiler lowers this field to the existing generation contract's `terrain` field, preserving generation settings.
 
@@ -537,7 +539,64 @@ end
 
 This creates `MyPlugin.Blocks.Amber`. Ordinary Elixir code calls `Amber.ref/0` to obtain a validated `Wyram.Block.Ref`; the persistent identity is `my_plugin:amber`. Numeric handles are assigned only by the engine. Templates have no persistent ID or placement reference. Registered blocks can also serve as templates.
 
-Duplicate capabilities fail compilation. `override: true` requires an existing capability from the same provider and replaces its complete configuration. Defaults fill missing geometry, collision, and material after authored composition; defaults are not override targets. The backend supports cube geometry, cube or explicitly absent collision, opaque/blended/emissive materials with a color or [drawings](#textures), finite liquid states, and [slippery and bouncy sides](#surfaces). Other shapes, general authored state schemas, and other movement effects remain unsupported.
+Duplicate capabilities fail compilation. `override: true` requires an existing capability from the same provider and replaces its complete configuration. Defaults fill missing geometry, collision, and material after authored composition; defaults are not override targets. The backend supports cubes with or without collision, [connecting blocks](#tags-and-connecting-blocks), opaque/blended/emissive materials with a color or [drawings](#textures), finite liquid states, and [slippery and bouncy sides](#surfaces). Other shapes, general authored state schemas, and other movement effects remain unsupported.
+
+## Tags and connecting blocks
+
+Declare tag names on the plugin that owns them. Refer to each tag by its full name, even in the same plugin. A direct Mix dependency makes its tags available too.
+
+```elixir
+defmodule Grove do
+  use Wyram.Plugin, tags: ["log", "branch"]
+  alias Wyram.Capability.{Geometry, Tags}
+  alias Wyram.Shape.Connecting
+
+  defblock Trunk do
+    capability %Tags{names: ["grove:log"]}
+  end
+
+  defblock Branch do
+    capability %Tags{names: ["grove:branch"]}
+    capability %Geometry{shape: %Connecting{holds: ["grove:log", "grove:branch"], width: 4}}
+  end
+end
+```
+
+In this example the Mix app is `:grove`. An add-on that depends on it can put
+`capability %Wyram.Capability.Tags{names: ["grove:log"]}` on its own log.
+The branch reaches that log without knowing which plugin made it. The compiler
+rejects unknown tags and widths outside the integer range 1 to 7.
+
+A block is eight pixels wide. The core sits in the center and defaults to four
+pixels across. Each side extends to the cell boundary when the neighbor on
+that side carries any tag in `holds`. Two sides fill the corner between them.
+Three fill the space between all three. Each block decides independently.
+Changing a neighbor changes the box immediately, even across chunk borders.
+
+The box sets the visible shape, aim, hook target and solid collision. Leave
+collision at its default. A creature can stand on the box or walk beside it.
+Hang and Scramble need whole blocks for handholds and kicks. Distant terrain
+draws placed blocks whole. See `Example.Blocks.AmberRail` for a textured rail that
+joins other rails and amber blocks.
+
+A connecting block leaves room in its place, so [a liquid can share it](#blocks-in-liquids).
+
+### Roots and branches
+
+An add-on that depends on `:wyram` can use its six tags. Put `wyram:log` on
+a trunk and `wyram:leaves` on its leaves. Put `wyram:soil` on ground that
+roots can hold, as Wyram does for dirt, grass, sand and stone.
+
+| Block | Tag | Holds |
+| --- | --- | --- |
+| Root | `wyram:root` | `wyram:log`, `wyram:root`, `wyram:soil`, `wyram:bone` |
+| Branch | `wyram:branch` | `wyram:log`, `wyram:branch`, `wyram:leaves` |
+
+All three generations of bone carry `wyram:bone`. Each root and branch has
+a four-pixel core. A game can define its own tags, blocks and widths too.
+Give a biome of the surface or the skies a [tree with roots](world-generation.md#trees-with-roots)
+with those blocks. The generator chooses the paths. The tags decide which
+faces meet, including after someone builds or digs.
 
 ## Textures
 
@@ -678,6 +737,50 @@ This works for every creature, with or without abilities:
 
 A creature without `Wyram.Ability.Swim` drifts at the surface of deep water. It can steer a little, but not dive. With `Wyram.Ability.Hang` it climbs out over a bank, up to the same height as a creature that swims. Only a leap goes higher, and that needs `Swim`. A creature with `Swim` swims as soon as the water is too deep to stand with the head well above it. A [pose](#write-your-own-pose) for each way of swimming goes under the names `:swim`, `:tread`, `:dive`, `:hover`, `:rise` and `:sink`. In the air there are `:leap` for leaping out and `:plunge` for diving in head first.
 
+### Blocks in liquids
+
+A block that doesn't fill its place can share it with a liquid. Today those are the
+[connecting blocks](#tags-and-connecting-blocks). The engine does this for every such block and
+every liquid, also when their plugins don't know each other. A plugin declares nothing.
+
+- Put such a block into still liquid, which is a source, and the liquid stays around it. Take the
+  block out, and the source is still there. The next edit can take that too.
+- **Only a source stays.** In flowing liquid the block takes the whole place, as every block does,
+  and stops the stream there. Otherwise taking it out would leave a source where none was.
+- A block that fills its place replaces the liquid, and so does another liquid.
+- Liquid flows out of the place as out of the source alone. No stream takes the place.
+- The block connects, stops bodies, holds hooks and feels as it does in air. Its name in a
+  `Wyram.Character.Touch` is the same too. Swimming, the view, the fog and the light treat the
+  whole place as liquid. Distant terrain shows only the liquid.
+- Pouring a liquid over a block that already stands there is not possible. The liquid goes beside
+  it.
+
+The mouse follows from this. A thin block goes into the still liquid that the player aims at, and
+every other block goes in front of it. Under water the player aims through the water at what is
+in it. The liquid around a block is never selected.
+
+World generation names both blocks, wherever a feature or a part of a structure takes one:
+
+```elixir
+alias Wyram.Block.Submerged
+
+%Wyram.WorldGen.Feature{
+  kind: :cactus,
+  block: %Submerged{block: Blocks.Reed, liquid: Blocks.Water},
+  accent: %Submerged{block: Blocks.Reed, liquid: Blocks.Water}
+}
+```
+
+In an ocean biome such a feature ends at the surface of the sea, however tall it is. Everywhere
+else the liquid comes along with the block, also into the air. Use it there only inside a pool.
+A game that names a block without room, or something that is no liquid, is refused with
+`:invalid_submerged_block` and a message that names the plugin, the biome, the feature and the block.
+
+The registry allocates one more handle for each pair of a thin block and a liquid. Ten thin blocks
+and three liquids need 30 of the 65,535 handles. Saves keep them under names such as
+`example:amber_rail#in_wyram:water`. Like flow levels, they can't be chosen or placed directly, and
+a world is left unopened if they are gone, for example because a block now fills its place.
+
 ### How liquids look and flow
 
 When the camera dips below the drawn surface, the fog takes the liquid's average color. You can see about 24 blocks in ordinary liquids. Emissive liquids glow from within and hide almost everything beyond three blocks.
@@ -700,7 +803,7 @@ Extension providers implement `Wyram.Plugin.Provider` and register through expli
 
 Mix names the entry module with `wyram_plugin: MyPlugin`. The build compiler derives identity and direct plugin dependencies from the Mix project. See the game and example projects for local compiler and path-dependency configuration.
 
-A `.wyrplug` is a ZIP containing generated `manifest.json`, `catalog.term`, and exactly the manifest-listed owned `ebin/Elixir.*.beam` files. The manifest records the plugin ID, release version, dependencies, entry, owned module names, catalog SHA256, OTP major, and Elixir minor. The catalog contains descriptors, declaration identity summaries, BEAM hashes, and required dependency fingerprints. Before hashing and packaging, the compiler normalizes only the serialization order of Elixir checker metadata; executable and literal chunks remain unchanged. Runtime verifies the exact packaged BEAM bytes. The full authoring IR is stored as an opaque compiler payload: dependency builds decode it after validating the interface, while runtime consumes only the summaries and lowered data. Fingerprints bind both the compiler payload and the compiled block/content/game output. Rebuilding a dependency's plugin-owned implementation invalidates downstream catalogs, including changes to provider lowering or helper code. Changes to the shared core compiler or built-in providers require rebuilding all packages; dependency fingerprints do not provide cross-version compatibility for those semantics.
+A `.wyrplug` is a ZIP containing generated `manifest.json`, `catalog.term`, and exactly the manifest-listed owned `ebin/Elixir.*.beam` files. The manifest records the plugin ID, release version, dependencies, entry, owned module names, catalog SHA256, OTP major, and Elixir minor. The catalog contains descriptors, declaration identity summaries, BEAM hashes, and required dependency fingerprints. Before hashing and packaging, the compiler normalizes only the serialization order of Elixir checker metadata; executable and literal chunks remain unchanged. Runtime verifies the exact packaged BEAM bytes. The file stores each list of structure parts once, however many biomes, worlds and copies of the interface hold it, and readers put the lists back before they check anything (`Wyram.Plugin.SharedParts`). The limit of 16 MiB holds for the file. The full authoring IR is stored as an opaque compiler payload: dependency builds decode it after validating the interface, while runtime consumes only the summaries and lowered data. Fingerprints bind both the compiler payload and the compiled block/content/game output. Rebuilding a dependency's plugin-owned implementation invalidates downstream catalogs, including changes to provider lowering or helper code. Changes to the shared core compiler or built-in providers require rebuilding all packages; dependency fingerprints do not provide cross-version compatibility for those semantics.
 
 The loader checks archive budgets and paths, runtime compatibility, ownership, BEAM identity/hashes, dependency order/fingerprints, descriptor support, and game configuration before it loads any plugin code. The settings of a plugin's own abilities are checked right after that, because only their modules know the rules. A package that fails there is unloaded again. Plugin BEAM code is trusted and runs with the engine's OS permissions. Install only plugins you trust.
 

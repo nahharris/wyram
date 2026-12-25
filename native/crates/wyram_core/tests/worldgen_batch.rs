@@ -3,8 +3,8 @@ use wyram_core::worldgen::{Feature, Generator, Settings};
 fn decorated() -> Generator {
     let mut settings = Settings::default();
     settings.islands.as_mut().unwrap().threshold = 0.5;
-    for domain in [0, 1] {
-        settings.biomes[0].features.push(Feature {
+    for biome in [0, 3] {
+        settings.biomes[biome].features.push(Feature {
             kind: 1,
             block: 5,
             accent: 6,
@@ -12,9 +12,11 @@ fn decorated() -> Generator {
             density: 1.0,
             radius: 8,
             height: 32,
-            salt: 109 + domain as u64,
-            domain,
+            salt: 109 + biome as u64,
             support_depth: 24,
+            root: 0,
+            branch: 0,
+            hangs: false,
         });
     }
     Generator::new(2026, settings).unwrap()
@@ -28,7 +30,7 @@ fn batching_preserves_every_byte_across_columns_layers_features_and_order() {
     let cz = sz.div_euclid(16);
     let mut keys: Vec<_> = [-1, 0, 1]
         .into_iter()
-        .flat_map(|dx| (-13..=20).map(move |y| [cx + dx, y, cz - 1]))
+        .flat_map(|dx| (-65..=64).map(move |y| [cx + dx, y, cz - 1]))
         .collect();
     keys.extend([[-1, -12, -1], [-1, 19, -1], [cx, 1, cz - 1]]);
     let island = (-4096..4096)

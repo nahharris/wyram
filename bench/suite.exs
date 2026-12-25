@@ -17,7 +17,7 @@ run_chunks = fn offset, parallel? ->
   worker = fn chunks ->
     Enum.each(chunks, fn {cx, cy, cz} ->
       %{data: data} = World.get_chunk(cx, cy, cz)
-      8192 = byte_size(data)
+      true = byte_size(data) in [2, 8192]
     end)
   end
 

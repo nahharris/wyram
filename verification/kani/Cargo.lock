@@ -105,14 +105,6 @@ dependencies = [
  "glam",
  "serde",
  "serde_json",
- "wyram_core",
-]
-
-[[package]]
-name = "wyram_core"
-version = "0.1.0"
-dependencies = [
- "serde",
 ]
 
 [[package]]

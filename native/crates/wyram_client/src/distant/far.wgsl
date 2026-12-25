@@ -1,3 +1,4 @@
+// Draws distant terrain. Uses coverage.wgsl.
 struct View {
   view_projection: mat4x4<f32>,
   // Eye position, then the distance where fog starts.
@@ -6,19 +7,19 @@ struct View {
   end: vec4<f32>,
 }
 @group(0) @binding(0) var<uniform> view: View;
-// The terrain that owns each chunk column, repeating every 512 columns.
-@group(0) @binding(1) var owners: texture_2d<u32>;
 
 struct Output {
   @builtin(position) position: vec4<f32>,
   @location(0) world: vec3<f32>,
   @location(1) @interpolate(flat) paint: u32,
   @location(2) @interpolate(flat) ring: u32,
+  @location(3) @interpolate(flat) water: u32,
 }
 
 @vertex fn vs_main(
   @location(0) position: vec3<f32>,
   @location(1) paint: u32,
+  @location(2) water: u32,
   @builtin(instance_index) ring: u32,
 ) -> Output {
   var output: Output;
@@ -26,12 +27,8 @@ struct Output {
   output.world = position;
   output.paint = paint;
   output.ring = ring;
+  output.water = water;
   return output;
-}
-
-fn hidden(place: vec2<f32>, ring: u32) -> bool {
-  let column = vec2<i32>(floor(place / 16.0)) & vec2<i32>(511);
-  return textureLoad(owners, column, 0).r != ring;
 }
 
 fn fogged(color: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
@@ -41,23 +38,18 @@ fn fogged(color: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
   return mix(color, air(normalize(away)), hidden);
 }
 
+// Most pixels of tiles near the eye give way to loaded chunks, so they leave before they are
+// lit.
 @fragment fn fs_solid(input: Output) -> @location(0) vec4<f32> {
-  let color = lit(input.world, input.paint);
-  // A wall between two columns belongs to the one behind it.
-  var inward = vec2<f32>(0.0);
-  switch face_of(input.paint) {
-    case 0u: { inward.x = -0.5; }
-    case 1u: { inward.x = 0.5; }
-    case 4u: { inward.y = -0.5; }
-    case 5u: { inward.y = 0.5; }
-    default: {}
-  }
-  if hidden(input.world.xz + inward, input.ring) { discard; }
+  let slopes = slopes_of(input.world);
+  if gives_way(input.world, input.paint, input.ring) { discard; }
+  let color = lit_at(input.world, input.paint, slopes, input.water);
   return vec4<f32>(fogged(color.rgb, input.world), 1.0);
 }
 
 @fragment fn fs_liquid(input: Output) -> @location(0) vec4<f32> {
-  let color = lit(input.world, input.paint);
-  if hidden(input.world.xz, input.ring) { discard; }
+  let slopes = slopes_of(input.world);
+  if gives_way(input.world, input.paint, input.ring) { discard; }
+  let color = lit_at(input.world, input.paint, slopes, input.water);
   return vec4<f32>(fogged(color.rgb, input.world), color.a);
 }

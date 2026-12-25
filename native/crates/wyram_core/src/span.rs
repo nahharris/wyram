@@ -11,6 +11,16 @@ pub struct Span {
     pub high: f64,
 }
 
+impl From<i32> for Span {
+    fn from(cell: i32) -> Self {
+        let low = f64::from(cell);
+        Self {
+            low,
+            high: low + 1.0,
+        }
+    }
+}
+
 impl Span {
     /// The cells that the body shares space with anywhere on a way from `at`.
     pub fn cells(self, at: f64, by: f64) -> RangeInclusive<i32> {
@@ -20,15 +30,17 @@ impl Span {
     }
 
     /// Whether the body shares space with a cell.
-    pub fn overlaps(self, at: f64, cell: i32) -> bool {
-        at + self.high > f64::from(cell) + EPSILON
-            && at + self.low < f64::from(cell) + 1.0 - EPSILON
+    pub fn overlaps(self, at: f64, cell: impl Into<Span>) -> bool {
+        let cell = cell.into();
+        at + self.high > cell.low + EPSILON && at + self.low < cell.high - EPSILON
     }
 
     /// How far a body beside a block in `cell` gets on its way. It comes to rest against the block.
-    pub fn limit(self, at: f64, by: f64, cell: i32) -> f64 {
-        let min = f64::from(cell);
-        let max = min + 1.0;
+    pub fn limit(self, at: f64, by: f64, cell: impl Into<Span>) -> f64 {
+        let Span {
+            low: min,
+            high: max,
+        } = cell.into();
         let (body_min, body_max) = (at + self.low, at + self.high);
         if by > 0.0 && min >= body_max - EPSILON && min < body_max + by {
             (min - body_max).max(0.0)
@@ -40,20 +52,21 @@ impl Span {
     }
 
     /// Whether the side of a cell that a body meets on its way is right against the body.
-    pub fn touches(self, at: f64, cell: i32, forward: bool) -> bool {
-        let near = f64::from(cell);
+    pub fn touches(self, at: f64, cell: impl Into<Span>, forward: bool) -> bool {
+        let cell = cell.into();
         let gap = if forward {
-            near - (at + self.high)
+            cell.low - (at + self.high)
         } else {
-            at + self.low - (near + 1.0)
+            at + self.low - cell.high
         };
         gap.abs() <= EPSILON * 2.0
     }
 
     /// How much of the length of a cell the body covers.
-    pub fn covers(self, at: f64, cell: i32) -> f64 {
-        let from = f64::from(cell).max(at + self.low);
-        let to = (f64::from(cell) + 1.0).min(at + self.high);
+    pub fn covers(self, at: f64, cell: impl Into<Span>) -> f64 {
+        let cell = cell.into();
+        let from = cell.low.max(at + self.low);
+        let to = cell.high.min(at + self.high);
         (to - from).max(0.0)
     }
 }

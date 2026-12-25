@@ -52,7 +52,8 @@ fn resident_blended_draw_matches_vertex_reference_pixels() {
     let descriptors = Descriptors::new((1..4).map(|id| (id, clear)));
     let palette = Palette::new(&colors, &descriptors, &HashMap::new(), 1);
     let painter = Painter::new(&device, &queue, &palette);
-    let mut light = Light::new(&device, &crate::distant::layout(&device), &painter.layout);
+    let shared = crate::distant::Shared::new(&device);
+    let mut light = Light::new(&device, &queue, &shared, &painter.layout);
     let view = View {
         eye: Vec3::ZERO,
         ahead: Vec3::Z,
@@ -145,7 +146,7 @@ fn resident_blended_draw_matches_vertex_reference_pixels() {
         } else if step == 3 {
             scene.replace([1, 0, 0], &[]);
         }
-        scene.prepare(&device, &queue, eye, |_| true);
+        scene.prepare(&device, &queue, eye);
         let mut reference: Vec<_> = scene
             .chunks
             .values()

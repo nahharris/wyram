@@ -8,8 +8,14 @@ defmodule Wyram.WorldGen.Part do
   places the part that many times, each moved by `step` from the previous one.
 
   Later parts replace earlier ones. A part without a block removes them, for openings
-  and hollow interiors; it never removes terrain.
+  and hollow interiors; it never removes terrain. A thin block that stands in a liquid names
+  that too, as a `Wyram.Block.Submerged`.
+
+  A part that tapers to zero over a tiny length ends flat at its wide end: beyond the
+  narrow end it has no width. Without a block it is half a ball with a flat face, which
+  breaks a thick part off straight. It removes the side away from `to`.
   """
+  alias Wyram.Block.{Ref, Submerged}
   alias Wyram.WorldGen.Schema
 
   defstruct block: nil,
@@ -22,25 +28,86 @@ defmodule Wyram.WorldGen.Part do
             step: {0, 0, 0}
 
   @type point :: {number(), number(), number()}
-  @type segment :: {point(), point(), {number(), number()}, Wyram.Block.Ref.t() | nil}
-  @type t :: %__MODULE__{}
+  @type block :: Ref.t() | Submerged.t() | nil
+  @type segment :: {point(), point(), {number(), number()}, block()}
+  @type t ::
+          %__MODULE__{}
+          | %{
+              block: block(),
+              spans: binary() | [{point(), point(), {number(), number()}}]
+            }
 
   # A bent part becomes this many straight segments.
   @bends 8
+  @block "a block, a %Wyram.Block.Submerged{} or nil"
 
   def new!(attrs), do: Schema.new!(__MODULE__, attrs)
 
-  def validate(value) do
-    Schema.result(
-      Schema.complete?(value, __MODULE__) and (is_nil(value.block) or Schema.ref?(value.block)) and
-        Enum.all?([value.from, value.to, value.step], &point?/1) and bend?(value.via) and
-        radius?(value.radius) and is_boolean(value.mirror) and
-        Schema.integer?(value.repeat, 1, 64)
-    )
+  # Eight signed words per segment. Only use the grid when the decoded
+  # spans match exactly. Keep integers and off-grid measurements as authored.
+  @doc false
+  def compact_spans(spans) do
+    packed =
+      for {{x, y, z}, {a, b, c}, {r, s}} <- spans,
+          value <- [x, y, z, a, b, c, r, s],
+          into: <<>>,
+          do: <<round(value * 128)::signed-16>>
+
+    if unpack(packed) === spans, do: packed, else: spans
   end
+
+  defp unpack(bytes) do
+    for <<x::signed-16, y::signed-16, z::signed-16, a::signed-16, b::signed-16, c::signed-16,
+          r::signed-16, s::signed-16 <- bytes>>,
+        do: {{x / 128, y / 128, z / 128}, {a / 128, b / 128, c / 128}, {r / 128, s / 128}}
+  end
+
+  def validate(value), do: Schema.result(problem(value) == nil)
+
+  @doc false
+  def problem(%{spans: bytes} = run) when is_binary(bytes) do
+    if rem(byte_size(bytes), 16) == 0,
+      do: problem(%{run | spans: unpack(bytes)}),
+      else: "spans: are cut off"
+  end
+
+  def problem(%{block: block, spans: spans} = run) when map_size(run) == 2 do
+    cond do
+      not block?(block) -> "block: is #{Schema.show(block)}, but takes #{@block}"
+      not (is_list(spans) and spans != [] and Enum.all?(spans, &span?/1)) -> "spans: are damaged"
+      true -> nil
+    end
+  end
+
+  def problem(value), do: Schema.problem(value, __MODULE__, &checks/1)
+
+  defp checks(_) do
+    point = "{x, y, z} with numbers from -256 to 256"
+
+    [
+      {:block, &block?/1, @block},
+      {:from, &point?/1, point},
+      {:to, &point?/1, point},
+      {:step, &point?/1, point},
+      {:via, &bend?/1, "nil or #{point}"},
+      {:radius, &radius?/1, "a number from 0 to 64, or {start, finish} with two of them"},
+      {:mirror, &is_boolean/1, "true or false"},
+      Schema.whole(:repeat, 1, 64)
+    ]
+  end
+
+  defp block?(block), do: is_nil(block) or Schema.place?(block)
+
+  defp span?({from, to, {_, _} = radius}), do: point?(from) and point?(to) and radius?(radius)
+  defp span?(_), do: false
 
   @doc "The straight tapered segments that make up the part."
   @spec segments(t()) :: [segment()]
+  def segments(%{spans: bytes} = run) when is_binary(bytes),
+    do: segments(%{run | spans: unpack(bytes)})
+
+  def segments(%{block: block, spans: spans}), do: for({a, b, r} <- spans, do: {a, b, r, block})
+
   def segments(part) do
     for index <- 0..(part.repeat - 1),
         side <- if(part.mirror, do: [1, -1], else: [1]),
@@ -84,6 +151,6 @@ defmodule Wyram.WorldGen.Part do
   defp point?({x, y, z}), do: Enum.all?([x, y, z], &Schema.number?(&1, -256, 256))
   defp point?(_), do: false
 
-  defp radius?({a, b}), do: radius?(a) and radius?(b)
+  defp radius?({a, b}), do: Schema.number?(a, 0, 64) and Schema.number?(b, 0, 64)
   defp radius?(value), do: Schema.number?(value, 0, 64)
 end

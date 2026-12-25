@@ -1,22 +1,26 @@
 defmodule Wyram.Engine.Region do
   @moduledoc """
-  Owns dense chunk binaries for one 4 by 4 chunk-column region.
+  Owns the chunk data (`Wyram.Engine.ChunkData`) for one 4 by 4 chunk-column region.
 
   Edits are saved to the region's own file in the background, at most about a second
   after they are made. An orderly stop also records which liquids still have work; after
   a crash they are found again by rechecking the saved chunks.
 
-  A region without recent use, unsaved edits or pending liquids unloads itself.
+  A region without recent use, unsaved edits or pending liquids unloads itself. While it is
+  in use, it forgets unedited chunks that nobody asked for since the last idle check. They
+  are generated again when they are needed.
   """
   use GenServer, restart: :transient, shutdown: 30_000
   require Logger
 
   alias Wyram.Engine.{
     ClientPort,
+    LiquidFlow,
     LiquidSimulation,
     Native,
     PluginManager,
     RegionSave,
+    Submerged,
     World,
     WorldGenerator
   }
@@ -50,7 +54,9 @@ defmodule Wyram.Engine.Region do
       liquids: PluginManager.liquids(),
       placeable: Map.values(PluginManager.placeable()),
       generation: World.generation(),
-      used: true
+      # Both since the last idle check.
+      used: true,
+      asked: MapSet.new()
     }
 
     if save.pending != [], do: LiquidSimulation.changed(save.pending, 100)
@@ -166,7 +172,12 @@ defmodule Wyram.Engine.Region do
 
   def handle_info(:idle_check, state) do
     Process.send_after(self(), :idle_check, @idle_check_ms)
-    {:noreply, %{state | used: false}}
+    {:noreply, %{forget_unasked(state) | used: false, asked: MapSet.new()}}
+  end
+
+  def handle_info(:collect_garbage, state) do
+    :erlang.garbage_collect()
+    {:noreply, state}
   end
 
   def handle_info(:save, %{dirty: false} = state), do: {:noreply, %{state | saving: nil}}
@@ -279,7 +290,9 @@ defmodule Wyram.Engine.Region do
     {chunk, state} = ensure_chunk(state, key)
     batch = Enum.map(entries, fn {_, _, {x, y, z}, expected, id} -> {x, y, z, expected, id} end)
 
-    with true <- Enum.all?(entries, &valid_liquid_edit?(&1, state.liquids)),
+    allowed? = fn {_, _, _, old, new} -> LiquidFlow.may_write?(old, new, state.liquids) end
+
+    with true <- Enum.all?(entries, allowed?),
          {:ok, data} <- Native.compare_write_blocks(chunk.data, batch) do
       Enum.each(entries, fn {position, _, _, expected, id} ->
         notify_liquid(position, expected, id, state.liquids)
@@ -291,14 +304,6 @@ defmodule Wyram.Engine.Region do
         LiquidSimulation.changed(Enum.map(entries, &elem(&1, 0)), 100)
         state
     end
-  end
-
-  defp valid_liquid_edit?({_, _, _, expected, id}, table) do
-    old = table[expected]
-    new = table[id]
-
-    (expected == 0 or (not is_nil(old) and old.level > 0)) and
-      (id == 0 or (not is_nil(new) and new.level > 0))
   end
 
   defp notify_liquid(position, old, id, table) do
@@ -321,17 +326,17 @@ defmodule Wyram.Engine.Region do
 
   defp edit_block(state, key, local, id) do
     {chunk, state} = ensure_chunk(state, key)
+    place = Tuple.to_list(local)
 
-    case apply(Native, :write_block, [chunk.data | Tuple.to_list(local)] ++ [id]) do
-      {:ok, data} ->
-        {:ok, old} = apply(Native, :read_block, [chunk.data | Tuple.to_list(local)])
-
-        notify_edit(key, local, old, id, state.liquids)
-        revision = chunk.revision + 1
-        {:reply, {:ok, revision}, commit_edit(state, key, revision, data)}
-
-      {:error, _} ->
-        {:reply, {:error, :invalid_block}, state}
+    # The owner of the place decides what stays there, so no other edit can come in between.
+    with {:ok, old} <- apply(Native, :read_block, [chunk.data | place]),
+         id = Submerged.put(id, old, state.liquids),
+         {:ok, data} <- apply(Native, :write_block, [chunk.data | place] ++ [id]) do
+      notify_edit(key, local, old, id, state.liquids)
+      revision = chunk.revision + 1
+      {:reply, {:ok, revision}, commit_edit(state, key, revision, data)}
+    else
+      {:error, _} -> {:reply, {:error, :invalid_block}, state}
     end
   end
 
@@ -345,6 +350,20 @@ defmodule Wyram.Engine.Region do
     mark_dirty(put_in(state.chunks[key], %{data: data, revision: revision}))
   end
 
+  # Edited chunks always stay, whether or not they are saved.
+  defp forget_unasked(state) do
+    kept =
+      Map.filter(state.chunks, fn {key, chunk} ->
+        keep_chunk?(chunk.revision, MapSet.member?(state.asked, key))
+      end)
+
+    # The data lies outside the process, which frees it only when it collects garbage.
+    if map_size(kept) < map_size(state.chunks), do: send(self(), :collect_garbage)
+    %{state | chunks: kept}
+  end
+
+  defp keep_chunk?(revision, asked), do: revision > 0 or asked
+
   defp ensure_chunk(state, key) do
     state = ensure_chunks(state, [key])
     {state.chunks[key], state}
@@ -353,6 +372,7 @@ defmodule Wyram.Engine.Region do
   defp ensure_chunks(state, keys) do
     missing = keys |> Enum.uniq() |> Enum.reject(&Map.has_key?(state.chunks, &1))
     generated = WorldGenerator.chunks(state.generation, missing)
+    state = %{state | asked: MapSet.union(state.asked, MapSet.new(keys))}
 
     Enum.reduce(generated, state, fn {key, data}, acc ->
       # Worldgen liquids are stable sources. Edits wake adjacent liquid cells; do not queue entire oceans.

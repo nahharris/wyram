@@ -1,23 +1,26 @@
-use crate::{BYTE_COUNT, ChunkError, index, read_block};
+use crate::{BLOCK_COUNT, ChunkData, ChunkError, index, put};
 
 /// Check the whole batch before copying, so stale or duplicate edits are atomic failures.
+/// The changed chunk is always full data.
 pub fn compare_write(
     data: &[u8],
     edits: &[(usize, usize, usize, u16, u16)],
 ) -> Result<Vec<u8>, ChunkError> {
-    if data.len() != BYTE_COUNT || edits.len() > 4096 {
+    let data = ChunkData::parse(data)?;
+    if edits.len() > BLOCK_COUNT {
         return Err(ChunkError::BadLength);
     }
-    let mut visited = std::collections::HashSet::new();
+    let mut visited = [false; BLOCK_COUNT];
     for &(x, y, z, expected, _) in edits {
-        if !visited.insert(index(x, y, z)?) || read_block(data, x, y, z)? != expected {
+        let at = index(x, y, z)?;
+        if visited[at] || data.get(at) != expected {
             return Err(ChunkError::Precondition);
         }
+        visited[at] = true;
     }
     let mut changed = data.to_vec();
     for &(x, y, z, _, id) in edits {
-        let at = index(x, y, z)? * 2;
-        changed[at..at + 2].copy_from_slice(&id.to_le_bytes());
+        put(&mut changed, index(x, y, z)?, id);
     }
     Ok(changed)
 }
@@ -25,6 +28,7 @@ pub fn compare_write(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{BYTE_COUNT, read_block};
     #[test]
     fn stale_or_duplicate_edits_cannot_partially_change_a_chunk() {
         let data = vec![0; BYTE_COUNT];

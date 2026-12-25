@@ -33,14 +33,15 @@ fn the_view_inside_liquids() {
     glow.set_kinds(glow::Kinds::new(&colors, &world.descriptors()));
     let palette = paint::Palette::new(&colors, &world.descriptors(), &HashMap::new(), 1);
     let painter = paint::Painter::new(&device, &queue, &palette);
-    let mut light = light::Light::new(&device, &crate::distant::layout(&device), &painter.layout);
-    let slab = |x: f32, y: f32| {
+    let shared = crate::distant::Shared::new(&device);
+    let mut light = light::Light::new(&device, &queue, &shared, &painter.layout);
+    let slab = |from: f32, to: f32, y: f32| {
         let vertices = [0, 1, 2, 0, 2, 3].map(|i: usize| crate::Vertex {
             position: [
-                [-100., y, -100.],
-                [-100., y, 100.],
-                [x, y, 100.],
-                [x, y, -100.],
+                [from, y, -100.],
+                [from, y, 100.],
+                [to, y, 100.],
+                [to, y, -100.],
             ][i],
             paint: paint::Paint::block(1, 2, true),
         });
@@ -50,8 +51,11 @@ fn the_view_inside_liquids() {
             usage: wgpu::BufferUsages::VERTEX,
         })
     };
-    let surface = slab(100., 16.);
-    let roof = slab(0., 17.);
+    // Another rock rises out of the water and leaves a gap in the surface.
+    let surfaces = [slab(-100., 79., 16.), slab(81., 100., 16.)];
+    let roof = slab(-100., 0., 17.);
+    // A narrow rock that hangs in the water, just below the surface.
+    let rock = slab(59., 61., 15.5);
     let size = wgpu::Extent3d {
         width: 64,
         height: 64,
@@ -96,8 +100,8 @@ fn the_view_inside_liquids() {
             id.to_le_bytes().repeat(wyram_core::BLOCK_COUNT),
         );
         let mood = sky::mood(hour, Default::default());
-        film.expose(&queue, &mood);
         light.set_liquid(glow.liquid_at(&world, eye));
+        film.expose(&queue, &mood, light.clouds_first(&mood, eye.y));
         light.prepare(
             &queue,
             &mood,
@@ -114,9 +118,15 @@ fn the_view_inside_liquids() {
             &painter.group,
             None,
             |pass, reach| {
-                let slab = if reach.clear { &surface } else { &roof };
-                pass.set_vertex_buffer(0, slab.slice(..));
-                pass.draw(0..6, 0..1);
+                let slabs = if reach.clear {
+                    &[&surfaces[0], &surfaces[1]]
+                } else {
+                    &[&roof, &rock]
+                };
+                for slab in slabs {
+                    pass.set_vertex_buffer(0, slab.slice(..));
+                    pass.draw(0..6, 0..1);
+                }
             },
             |_, _| {},
         );
@@ -174,6 +184,18 @@ fn the_view_inside_liquids() {
     let cave = see(1, shallow - Vec3::X * 48., 12., 24., black);
     let night = see(1, shallow, 0., 24., black);
     assert!(deep[2] + 20 < water[2], "{deep:?} {water:?}");
+    // The morning sun shines at a slant below the rock, through as much water as beside it.
+    let beside = see(1, shallow - Vec3::Y * 14., 9., 24., black);
+    let below = see(1, Vec3::new(60., 1., 0.), 9., 24., black);
+    assert!(
+        (0..3).all(|i| below[i] <= beside[i] + 4) && below[2] > 20,
+        "{below:?} {beside:?}"
+    );
+    let gap = see(1, Vec3::new(80., 1., 0.), 9., 24., black);
+    assert!(
+        (0..3).all(|i| gap[i].abs_diff(beside[i]) < 12),
+        "{gap:?} {beside:?}"
+    );
     assert!(
         cave[2] < water[2] / 3 && night[2] < water[2] / 2,
         "{cave:?} {night:?}"

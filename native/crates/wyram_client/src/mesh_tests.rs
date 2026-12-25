@@ -1,5 +1,5 @@
 use super::*;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn job(data: Vec<u8>) -> MeshJob {
     let mut world = VoxelWorld::default();
@@ -21,6 +21,7 @@ fn liquid_mesh_keeps_solid_banks_visible_and_uses_flow_height_and_opacity() {
                 opacity: 160,
                 height: 0.5,
                 liquid: 10,
+                block: 0,
                 emissive: false,
             },
         )]),
@@ -61,6 +62,7 @@ fn same_liquid_family_culls_shared_faces() {
                     opacity: 255,
                     height: 1.0,
                     liquid: 10,
+                    block: 0,
                     emissive: true,
                 },
             ),
@@ -70,6 +72,7 @@ fn same_liquid_family_culls_shared_faces() {
                     opacity: 255,
                     height: 0.5,
                     liquid: 10,
+                    block: 0,
                     emissive: true,
                 },
             ),
@@ -129,6 +132,7 @@ fn liquid_prediction_crosses_a_noncolliding_cell_and_descriptor_changes_invalida
                 opacity: 160,
                 height: 1.0,
                 liquid: 10,
+                block: 0,
                 emissive: false,
             },
         )]),
@@ -166,6 +170,7 @@ fn selection_rays_pass_through_the_empty_space_above_flowing_liquid() {
                 opacity: 160,
                 height: 0.5,
                 liquid: 10,
+                block: 0,
                 emissive: false,
             },
         )]),
@@ -274,6 +279,53 @@ fn distinct_blocks_do_not_merge() {
     assert_eq!(job.build().len(), 60);
 }
 
+/// Faces with a free place in front of them, and those inside the ground.
+fn seen_and_buried(world: &VoxelWorld, vertices: &[Vertex]) -> [BTreeSet<UnitFace>; 2] {
+    let (seen, buried) = coverage(vertices)
+        .into_iter()
+        .partition(|(position, normal, _)| {
+            let [x, y, z] = std::array::from_fn(|i| position[i] + normal[i].min(0));
+            world.block(x, y, z) == 0
+        });
+    [seen, buried]
+}
+
+pub(super) fn seen(world: &VoxelWorld, vertices: &[Vertex]) -> BTreeSet<UnitFace> {
+    let [seen, _] = seen_and_buried(world, vertices);
+    seen
+}
+
+/// Until the next chunk is drawn, distant terrain with a slightly lower surface may be in
+/// its place.
+#[test]
+fn ground_at_the_border_of_a_chunk_closes_cracks_below_its_surface() {
+    let buried = |height: usize, above: usize| {
+        let mut world = VoxelWorld::default();
+        let filled = |rows: usize| bytes(move |i| u16::from(i / 256 < rows));
+        world.receive_packed([0, 0, 0], 0, filled(height));
+        for offset in NEIGHBORS {
+            let rows = if offset[1] > 0 { above } else { 16 };
+            world.receive_packed(offset, 0, filled(rows));
+        }
+        let vertices = world.mesh_job([0, 0, 0]).unwrap().build();
+        let [_, buried] = seen_and_buried(&world, &vertices);
+        let mut rows = BTreeMap::new();
+        for (position, normal, _) in buried {
+            *rows.entry((normal[1], position[1])).or_insert(0) += 1;
+        }
+        rows.into_iter().collect::<Vec<_>>()
+    };
+    // Four rows of walls on four sides, below a surface at 10.
+    let walls = |rows: std::ops::Range<i32>| rows.map(|y| ((0, y), 4 * 16)).collect::<Vec<_>>();
+    assert_eq!(buried(10, 0), walls(6..10));
+    // The ground goes on in the chunk above, for so many blocks.
+    let lid = [((1, 16), 256)];
+    assert_eq!(buried(16, 1), [&walls(13..16)[..], &lid].concat());
+    assert_eq!(buried(16, 3), [&walls(15..16)[..], &lid].concat());
+    assert_eq!(buried(16, 4), lid);
+    assert_eq!(buried(16, 5), []);
+}
+
 #[test]
 fn seam_and_edit_coverage_matches_the_simple_mesher() {
     let key = [-2, 3, -4];
@@ -293,7 +345,7 @@ fn seam_and_edit_coverage_matches_the_simple_mesher() {
     }
     let before = world.mesh_job(key).unwrap();
     assert_eq!(
-        coverage(&before.build()),
+        seen(&world, &before.build()),
         coverage(&before.snapshot.mesh_chunk(key))
     );
     let edited = wyram_core::write_block(&world.chunks[&key].data, 0, 12, 0, 0).unwrap();
@@ -304,7 +356,7 @@ fn seam_and_edit_coverage_matches_the_simple_mesher() {
     );
     let after = world.mesh_job(key).unwrap();
     assert_eq!(
-        coverage(&after.build()),
+        seen(&world, &after.build()),
         coverage(&after.snapshot.mesh_chunk(key))
     );
     assert!(!world.mesh_is_current(before.key, before.generation));
@@ -442,6 +494,7 @@ const WATER: RenderDescriptor = RenderDescriptor {
     emissive: false,
     height: 1.0,
     liquid: 10,
+    block: 0,
 };
 
 /// Water source 10 with flow levels 11 and 12, lava 20, glass 4, and stone 1 and 2.
@@ -453,6 +506,7 @@ fn liquid_world() -> VoxelWorld {
         emissive: true,
         height: 1.0,
         liquid: 20,
+        block: 0,
     };
     let glass = RenderDescriptor {
         opacity: 90,
@@ -584,9 +638,44 @@ fn liquids_have_no_wall_towards_chunks_that_are_not_loaded() {
             .count()
     };
     assert_eq!(water(&mut world), 0);
+    // Nor is there a floor of water at the edge of what is loaded.
+    let floor = |v: &Vertex| v.paint.is_clear() && v.position[1] == 0.0;
+    assert!(!world.mesh_job([0, 0, 0]).unwrap().build().iter().any(floor));
     // A loaded neighbor without water does show the wall.
     world.receive_packed([1, 0, 0], 0, bytes(|_| 0));
     assert_eq!(water(&mut world), 9 * 16);
+}
+
+#[test]
+fn water_waits_for_the_chunk_above_to_know_whether_it_ends() {
+    let busy = HashSet::new();
+    let mut world = liquid_world();
+    world.set_top(1);
+    let surface = |world: &mut VoxelWorld| {
+        let mut work = world.next_mesh_jobs([0, 0, 0], &busy, 4);
+        assert!(work.empty.is_empty());
+        let job = work.jobs.pop()?;
+        let above = |v: &Vertex| v.position[1] == (job.key[1] as f32 + 1.0) * 16.0;
+        Some(job.build().iter().any(above))
+    };
+    // Water that ends below the border does not depend on the chunk above.
+    world.receive_packed([0, 0, 0], 0, bytes(|i| if i / 256 < 15 { 10 } else { 0 }));
+    assert_eq!(surface(&mut world), Some(false));
+    world.receive_packed([0, 0, 0], 1, bytes(|i| if i / 256 == 15 { 10 } else { 1 }));
+    assert_eq!(surface(&mut world), None);
+    assert_eq!(world.dirty_count(), 0);
+    world.receive_packed([0, 1, 0], 0, bytes(|_| 0));
+    let mut work = world.next_mesh_jobs([0, 0, 0], &busy, 4);
+    assert_eq!(work.empty, [[0, 1, 0]]);
+    let water = work.jobs.pop().unwrap().build();
+    assert!(
+        water
+            .iter()
+            .any(|v| v.paint.is_clear() && v.position[1] == 16.0)
+    );
+    // No chunk can lie above the highest one.
+    world.receive_packed([5, 1, 5], 0, bytes(|_| 10));
+    assert_eq!(surface(&mut world), Some(true));
 }
 
 #[test]
@@ -682,4 +771,426 @@ fn skipped_chunks_would_have_had_empty_meshes() {
             );
         }
     }
+}
+
+#[test]
+fn an_edit_in_plain_rock_or_air_opens_exactly_its_six_faces_across_chunk_borders() {
+    let single = |id: u16| id.to_le_bytes().to_vec();
+    let keys = || NEIGHBORS.into_iter().chain([[0, 0, 0]]);
+    // Everything that would be drawn, as the client schedules it.
+    let faces = |world: &mut VoxelWorld| -> usize {
+        let work = world.next_mesh_jobs([0, 0, 0], &HashSet::new(), 7);
+        assert_eq!(work.jobs.len() + work.empty.len(), 7);
+        let faces = work.jobs.iter().map(|job| {
+            let faces = seen(world, &job.build());
+            assert_eq!(faces, coverage(&job.snapshot.mesh_chunk(job.key)));
+            faces.len()
+        });
+        faces.sum()
+    };
+    for (filling, placed) in [(1, 0), (0, 1)] {
+        for [x, y, z] in [[0, 0, 0], [15, 15, 15], [15, 7, 0], [8, 0, 3], [6, 9, 15]] {
+            let mut world = VoxelWorld::default();
+            for key in keys() {
+                assert!(world.receive_packed(key, 0, single(filling)));
+            }
+            let before = faces(&mut world);
+            let edited = wyram_core::write_block(&single(filling), x, y, z, placed).unwrap();
+            assert!(world.receive_packed([0, 0, 0], 1, edited));
+            assert_eq!(world.block(x as i32, y as i32, z as i32), placed);
+            assert_eq!(faces(&mut world), before + 6, "{filling} at {x} {y} {z}");
+        }
+    }
+}
+
+#[test]
+fn a_chunk_filled_by_an_edit_is_kept_as_a_single_block() {
+    let mut world = VoxelWorld::default();
+    world.receive_packed([0, 0, 0], 0, bytes(|i| u16::from(i != 5)));
+    assert_eq!(world.chunks[&[0, 0, 0]].uniform, None);
+    world.receive_packed([0, 0, 0], 1, bytes(|_| 1));
+    assert!(matches!(
+        world.chunks[&[0, 0, 0]].data(),
+        wyram_core::ChunkData::Single(1)
+    ));
+    assert!(!world.receive_packed([0, 0, 0], 2, vec![1; 3]));
+}
+
+#[test]
+fn drawing_prediction_and_aim_agree_on_all_27_pieces_for_all_64_connections() {
+    let mut world = VoxelWorld::default();
+    world.set_catalog(
+        HashMap::from([(
+            "2".into(),
+            RenderDescriptor {
+                opacity: 160,
+                ..Default::default()
+            },
+        )]),
+        vec![],
+        Shapes::new(vec![(1, 4, vec![2])]).unwrap(),
+    );
+    let center = [15, 15, 15];
+    for mask in 0u8..64 {
+        let mut chunks = HashMap::from([([0; 3], vec![0; BYTE_COUNT])]);
+        let mut put = |at: [i32; 3], id| {
+            let key = at.map(|n| n.div_euclid(16));
+            let [x, y, z] = at.map(|n| n.rem_euclid(16) as usize);
+            let chunk = chunks.entry(key).or_insert_with(|| vec![0; BYTE_COUNT]);
+            chunk[wyram_core::index(x, y, z).unwrap() * 2] = id;
+        };
+        put(center, 1);
+        for (i, at) in neighbors(center).into_iter().enumerate() {
+            put(at, if mask & (1 << i) != 0 { 2 } else { 0 });
+        }
+        for (key, data) in chunks {
+            world.receive_packed(key, u64::from(mask), data);
+        }
+        let vertices = world.mesh_job([0; 3]).unwrap().build();
+        let rail: Vec<_> = vertices.iter().filter(|v| v.paint.id() == 1).collect();
+        let mut low = [f32::INFINITY; 3];
+        let mut high = [f32::NEG_INFINITY; 3];
+        let mut counts = [0; 6];
+        for v in rail {
+            let face = v.paint.face();
+            counts[face] += 1;
+            let plane = match (face % 2, mask & (1 << face) != 0) {
+                (0, true) => 16.,
+                (0, false) => 15.75,
+                (_, true) => 15.,
+                (_, false) => 15.25,
+            };
+            assert_eq!(v.position[face / 2], plane, "mask {mask}, face {face}");
+            for i in 0..3 {
+                low[i] = low[i].min(v.position[i]);
+                high[i] = high[i].max(v.position[i]);
+            }
+        }
+        assert_eq!(counts, [6; 6]);
+        for x in 0..3 {
+            for y in 0..3 {
+                for z in 0..3 {
+                    // Independent table of required neighbors for each slice.
+                    let needed = [2, 0, 1][x] | [8, 0, 4][y] | [32, 0, 16][z];
+                    let filled = mask & needed == needed;
+                    let p = [x, y, z].map(|s| 15. + [0.125, 0.5, 0.875][s]);
+                    let drawn = (0..3).all(|i| (low[i]..high[i]).contains(&p[i]));
+                    let ray = world.ray(Vec3::from(p), Vec3::ZERO);
+                    let feet = [p[0], p[1] - 0.05, p[2]];
+                    let eye = world
+                        .predict_body(feet, Vec3::X * 0.005, 0.1, 0.1, 0.05)
+                        .unwrap();
+                    assert_eq!(
+                        [drawn, ray.hit.is_some(), eye.x == p[0]],
+                        [filled; 3],
+                        "mask {mask}, point {p:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn edits_use_the_inset_face_and_a_missed_rail_leaves_the_next_block_selectable() {
+    let mut world = VoxelWorld::default();
+    world.set_catalog(
+        HashMap::new(),
+        vec![],
+        Shapes::new(vec![(1, 3, vec![1])]).unwrap(),
+    );
+    world.receive_packed(
+        [0; 3],
+        1,
+        bytes(|i| match i {
+            273 => 1,
+            274 => 2,
+            _ => 0,
+        }),
+    );
+    let from = Vec3::new(0.5, 1.5, 1.5);
+    assert_eq!(world.aim_point(from, Vec3::X).x, 1.3125);
+    assert_eq!(world.edit_target(from, Vec3::X, 0), Some([1, 1, 1]));
+    assert_eq!(world.edit_target(from, Vec3::X, 2), Some([0, 1, 1]));
+    let beside = Vec3::new(0.5, 1.25, 1.5);
+    assert_eq!(world.edit_target(beside, Vec3::X, 0), Some([2, 1, 1]));
+    assert_eq!(world.hook_landing(beside, Vec3::X, 6.).unwrap().x, 2.);
+    let vertices = world.mesh_job([0; 3]).unwrap().build();
+    assert_eq!(vertices.iter().filter(|v| v.paint.id() == 2).count(), 36);
+}
+
+const RAIL: u16 = 5;
+const WET_RAIL: u16 = 6;
+const HOT_RAIL: u16 = 7;
+
+/// Water 10, lava 20 and glass 4 as in `liquid_world`, with a rail in air, water and lava.
+fn submerged_world() -> VoxelWorld {
+    let mut world = liquid_world();
+    let descriptors = world.descriptors();
+    let mut table: HashMap<String, RenderDescriptor> = [4, 10, 11, 12, 20]
+        .map(|id| (id.to_string(), descriptors.get(id)))
+        .into();
+    for (id, liquid) in [(WET_RAIL, 10), (HOT_RAIL, 20)] {
+        let block = RAIL;
+        let around = RenderDescriptor {
+            block,
+            ..descriptors.get(liquid)
+        };
+        table.insert(id.to_string(), around);
+    }
+    let rails = [RAIL, WET_RAIL, HOT_RAIL];
+    let shapes = rails.map(|id| (id, 4, rails.to_vec())).to_vec();
+    world.set_catalog(table, vec![10, 11, 12, 20], Shapes::new(shapes).unwrap());
+    world
+}
+
+fn quads(vertices: &[Vertex], keep: impl Fn(u16) -> bool) -> Vec<Vec<u32>> {
+    let quads = vertices.as_chunks::<6>().0.iter();
+    let mut quads: Vec<Vec<u32>> = quads
+        .filter(|quad| keep(quad[0].paint.id()))
+        .map(|quad| bytemuck::cast_slice(quad).to_vec())
+        .collect();
+    quads.sort_unstable();
+    quads
+}
+
+#[test]
+fn a_submerged_block_is_drawn_as_in_air_and_its_liquid_as_if_it_were_alone() {
+    let ids = [
+        0, 0, 1, 4, 10, 10, 11, 12, 20, RAIL, WET_RAIL, WET_RAIL, HOT_RAIL,
+    ];
+    let mut random = 7u64;
+    let mut wet_rails = 0;
+    for round in 0..40 {
+        // Open water with a few rails, then every mix of neighbors, also in the next chunks.
+        let mut data = || {
+            bytes(|_| {
+                random = random.wrapping_mul(6364136223846793005).wrapping_add(1);
+                let pick = (random >> 33) as usize;
+                match round {
+                    0 => [10, WET_RAIL][usize::from(pick.is_multiple_of(9))],
+                    1 => [20, HOT_RAIL][usize::from(pick.is_multiple_of(9))],
+                    2 => WET_RAIL,
+                    _ => ids[pick % ids.len()],
+                }
+            })
+        };
+        let chunks: Vec<_> = NEIGHBORS
+            .into_iter()
+            .chain([[0; 3]])
+            .map(|key| (key, data()))
+            .collect();
+        // The same place with other blocks where the submerged ones are.
+        let mesh = |wet: u16, hot: u16| {
+            let mut world = submerged_world();
+            for (key, data) in &chunks {
+                let kinds = data.as_chunks::<2>().0.iter();
+                let data = kinds.flat_map(|id| match u16::from_le_bytes(*id) {
+                    WET_RAIL => wet.to_le_bytes(),
+                    HOT_RAIL => hot.to_le_bytes(),
+                    id => id.to_le_bytes(),
+                });
+                assert!(world.receive_packed(*key, 1, data.collect()));
+            }
+            let mesh = world.mesh_job([0; 3]).unwrap().build();
+            world.invalidate([0; 3]);
+            let work = world.next_mesh_jobs([0; 3], &HashSet::new(), 1);
+            assert_eq!(work.empty.contains(&[0; 3]), mesh.is_empty());
+            mesh
+        };
+        let (submerged, alone, dry) = (mesh(WET_RAIL, HOT_RAIL), mesh(10, 20), mesh(RAIL, RAIL));
+        let is_rail = |id| id == RAIL;
+        // No pocket of air, no face between equal liquids, and the usual surface.
+        let around = quads(&submerged, |id| !is_rail(id));
+        assert_eq!(around, quads(&alone, |id| !is_rail(id)), "round {round}");
+        // Only the overhead map needs to distinguish wet and dry rails.
+        let mut submerged = submerged;
+        for v in submerged.iter_mut().filter(|v| is_rail(v.paint.id())) {
+            let bare = Paint::block(RAIL, v.paint.face(), v.paint.is_clear());
+            // Lava is not clear, so nothing in it counts as wet.
+            match round {
+                0 | 2 => assert_eq!(v.paint, bare.submerged().wet()),
+                1 => assert_eq!(v.paint, bare.submerged()),
+                _ => {}
+            }
+            v.paint = bare;
+        }
+        let rails = quads(&submerged, is_rail);
+        assert_eq!(rails, quads(&dry, is_rail), "round {round}");
+        wet_rails += rails.len();
+    }
+    assert!(wet_rails > 1000);
+}
+
+#[test]
+fn one_can_build_and_dig_in_a_liquid_and_never_selects_what_is_around_a_thin_block() {
+    let mut world = submerged_world();
+    // Ground at 0, water from 1 to 3 with a rail along x at [_, 2, 8], and air above.
+    let water = |i: usize| match (i / 256, i / 16 % 16) {
+        (0, _) => 1,
+        (2, 8) => WET_RAIL,
+        (1..=3, _) => 10,
+        _ => 0,
+    };
+    world.receive_packed([0; 3], 1, bytes(water));
+    let target = |world: &VoxelWorld, eye: [f32; 3], aim: Vec3, block| {
+        world.edit_target(Vec3::from(eye), aim, block)
+    };
+
+    // From above, water is selected as always. A thin block goes into it, others on it.
+    let bank = [8.5, 5.5, 4.5];
+    let down = Vec3::NEG_Y;
+    assert_eq!(target(&world, bank, down, 0), Some([8, 3, 4]));
+    assert_eq!(target(&world, bank, down, 1), Some([8, 4, 4]));
+    assert_eq!(target(&world, bank, down, 10), Some([8, 4, 4]));
+    assert_eq!(target(&world, bank, down, RAIL), Some([8, 3, 4]));
+
+    // Under water one looks through it, to the ground and to the rail.
+    let diver = [8.5, 3.5, 4.5];
+    assert_eq!(target(&world, diver, down, 0), Some([8, 0, 4]));
+    assert_eq!(target(&world, diver, down, 1), Some([8, 1, 4]));
+    let along = [8.5, 2.5, 4.5];
+    assert_eq!(world.aim_point(Vec3::from(along), Vec3::Z).z, 8.25);
+    assert_eq!(target(&world, along, Vec3::Z, 0), Some([8, 2, 8]));
+    assert_eq!(target(&world, along, Vec3::Z, RAIL), Some([8, 2, 7]));
+    // Past the rail the line goes on, and out of the water nothing is there.
+    let past = [8.5, 2.9, 4.5];
+    assert_eq!(target(&world, past, Vec3::Z, 0), None);
+    assert_eq!(target(&world, diver, Vec3::Y, 0), None);
+
+    // A rail in the uppermost water can be taken out from above. Beside it is only water,
+    // which stays, and then the ground.
+    let shallow = |i: usize| match i / 256 {
+        0 => 1,
+        1 if i % 16 == 8 && i / 16 % 16 == 8 => WET_RAIL,
+        1 => 10,
+        _ => 0,
+    };
+    world.receive_packed([0; 3], 2, bytes(shallow));
+    assert_eq!(target(&world, [8.5, 3.5, 8.5], down, 0), Some([8, 1, 8]));
+    assert_eq!(target(&world, [8.1, 3.5, 8.1], down, 0), Some([8, 0, 8]));
+
+    // It stops a body and a hook as in air, and the water around it doesn't.
+    let feet = |x| [x, 1.0, 7.5];
+    let stopped = |x| {
+        world
+            .predict_body(feet(x), Vec3::Z * 2., 0.1, 0.5, 0.)
+            .unwrap()
+            .z
+    };
+    assert!((stopped(8.5) - 8.15).abs() < 1e-4 && (stopped(9.5) - 9.5).abs() < 1e-4);
+    let hook = |x| world.hook_landing(Vec3::new(x, 1.5, 6.5), Vec3::Z, 4.);
+    assert_eq!(hook(8.5), Some(Vec3::new(8.5, 1.5, 8.25)));
+    assert_eq!(hook(9.5), None);
+}
+
+#[test]
+fn a_line_that_leaves_a_liquid_stops_at_the_next_one() {
+    let mut world = submerged_world();
+    // Water, air, water, lava in a row.
+    let row = |i: usize| match i {
+        0..=1 => 10,
+        3 => 10,
+        5 => 20,
+        6 => 1,
+        _ => 0,
+    };
+    world.receive_packed([0; 3], 1, bytes(row));
+    let from = |x| world.edit_target(Vec3::new(x, 0.5, 0.5), Vec3::X, 0);
+    assert_eq!(from(0.5), Some([3, 0, 0]));
+    assert_eq!(from(2.5), Some([3, 0, 0]));
+    assert_eq!(from(3.5), Some([5, 0, 0]));
+    assert_eq!(from(5.5), Some([6, 0, 0]));
+}
+
+#[test]
+fn a_face_against_a_liquid_says_so_and_does_not_join_a_dry_one() {
+    // A stone floor. Water one block deep stands on its western half, with a rail in it.
+    // A pillar of stone rises out of the water.
+    let mut world = submerged_world();
+    for key in NEIGHBORS {
+        assert!(world.receive_packed(key, 1, bytes(|_| 0)));
+    }
+    let data = bytes(|i| {
+        let x = i % CHUNK_SIDE;
+        let z = i / CHUNK_SIDE % CHUNK_SIDE;
+        match (i / (CHUNK_SIDE * CHUNK_SIDE), x, z) {
+            (0, ..) | (1..=2, 5, 5) => 1,
+            (1, 3, 3) => WET_RAIL,
+            (1, 0..8, _) => 10,
+            _ => 0,
+        }
+    });
+    assert!(world.receive_packed([0; 3], 1, data));
+    let mesh = world.mesh_job([0; 3]).unwrap().build();
+    let stone: Vec<_> = mesh.as_chunks::<6>().0.iter().collect();
+    let stone = stone.into_iter().filter(|quad| quad[0].paint.id() == 1);
+    let mut seen = [0; 4];
+    for quad in stone {
+        let low = |axis: usize| {
+            quad.iter()
+                .map(|v| v.position[axis])
+                .fold(f32::MAX, f32::min)
+        };
+        let high = |axis: usize| {
+            quad.iter()
+                .map(|v| v.position[axis])
+                .fold(f32::MIN, f32::max)
+        };
+        let wet = quad[0].paint.is_wet();
+        assert!(quad.iter().all(|v| v.paint == quad[0].paint));
+        match (quad[0].paint.face(), low(1), high(1)) {
+            // The floor under the water, under the rail included, and the floor in the air.
+            (2, 1.0, 1.0) => {
+                assert_eq!(wet, high(0) <= 8.0, "{:?}", [low(0), high(0)]);
+                assert!(low(0) >= 8.0 || high(0) <= 8.0);
+                seen[usize::from(wet)] += 1;
+            }
+            // The pillar is wet up to the water line and dry above it.
+            (0 | 1 | 4 | 5, bottom, top) if bottom >= 1.0 => {
+                assert_eq!(
+                    (wet, top),
+                    if bottom == 1.0 {
+                        (true, 2.0)
+                    } else {
+                        (false, 3.0)
+                    }
+                );
+                seen[2 + usize::from(wet)] += 1;
+            }
+            // The sides and the underside of the floor and the top of the pillar touch air.
+            _ => assert!(!wet),
+        }
+    }
+    assert!(
+        seen[0] >= 1 && seen[1] >= 1 && seen[2..] == [4, 4],
+        "{seen:?}"
+    );
+    // The rail stands in the water. The water itself is not in any.
+    let others = mesh.iter().filter(|v| v.paint.id() != 1);
+    assert!(others.clone().any(|v| v.paint.id() == RAIL));
+    assert!(
+        others
+            .clone()
+            .all(|v| v.paint.is_wet() == (v.paint.id() == RAIL))
+    );
+}
+
+#[test]
+fn nothing_against_a_liquid_that_is_not_clear_counts_as_wet() {
+    let mut world = submerged_world();
+    for key in NEIGHBORS {
+        assert!(world.receive_packed(key, 1, bytes(|_| 0)));
+    }
+    // A stone floor under lava, with a rail in the lava.
+    let data = bytes(|i| match i / (CHUNK_SIDE * CHUNK_SIDE) {
+        0 => 1,
+        1 if i % 7 == 0 => HOT_RAIL,
+        1 => 20,
+        _ => 0,
+    });
+    assert!(world.receive_packed([0; 3], 1, data));
+    let mesh = world.mesh_job([0; 3]).unwrap().build();
+    assert!(mesh.iter().any(|v| v.paint.id() == RAIL));
+    assert!(mesh.iter().all(|v| !v.paint.is_wet()));
 }

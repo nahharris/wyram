@@ -59,17 +59,27 @@ struct Kind {
 
 /// Every kind of block by ID.
 #[derive(Default)]
-pub struct Kinds(Vec<Kind>);
+pub struct Kinds {
+    by_id: Vec<Kind>,
+    /// The blocks that fill only a part of their place.
+    shapes: wyram_core::shape::Shapes,
+}
 
 impl Kinds {
     pub fn new(colors: &HashMap<u16, [u8; 3]>, descriptors: &Descriptors) -> Self {
         let last = colors.keys().copied().max().unwrap_or(0);
-        let kinds = (0..=last).map(|id| {
+        let by_id = (0..=last).map(|id| {
             let block = descriptors.get(id);
-            let color = colors.get(&id).filter(|_| block.emissive);
             let liquid = colors.get(&id).filter(|_| block.liquid != 0);
+            // In a clear liquid, the light meets the thin block that stands there.
+            let (id, body) = if block.block != 0 && descriptors.is_clear_liquid(id) {
+                (block.block, descriptors.get(block.block))
+            } else {
+                (id, block)
+            };
+            let color = colors.get(&id).filter(|_| body.emissive);
             Kind {
-                solid: id != 0 && block.opacity == 255 && block.top() >= 1.0,
+                solid: id != 0 && body.opacity == 255 && body.top() >= 1.0,
                 // Glowing blocks look paler than they are drawn, and so does their light.
                 light: color
                     .map(|color| Vec3::from(color.map(crate::paint::light)).powf(0.6) * STRENGTH),
@@ -78,17 +88,20 @@ impl Kinds {
                     Liquid {
                         color: color / color.max_element().max(0.001),
                         emissive: block.emissive,
-                        clear: descriptors.is_clear_liquid(id),
+                        clear: block.opacity < 255,
                         top: block.top(),
                     }
                 }),
             }
         });
-        Self(kinds.collect())
+        Self {
+            by_id: by_id.collect(),
+            shapes: descriptors.shapes.clone(),
+        }
     }
 
     fn get(&self, id: u16) -> Kind {
-        self.0.get(usize::from(id)).copied().unwrap_or(Kind {
+        self.by_id.get(usize::from(id)).copied().unwrap_or(Kind {
             solid: id != 0,
             ..Default::default()
         })
@@ -97,16 +110,9 @@ impl Kinds {
     fn glows(&self, chunk: &Chunk) -> bool {
         match chunk.uniform {
             Some(id) => self.get(id).light.is_some(),
-            None => blocks(&chunk.data).any(|id| self.get(id).light.is_some()),
+            None => chunk.data().blocks().any(|id| self.get(id).light.is_some()),
         }
     }
-}
-
-fn blocks(data: &[u8]) -> impl Iterator<Item = u16> {
-    data.as_chunks::<2>()
-        .0
-        .iter()
-        .map(|bytes| u16::from_le_bytes(*bytes))
 }
 
 /// The light in one chunk, ready for the graphics card. Solid places have no light and an
@@ -137,13 +143,16 @@ struct Source {
     light: Vec3,
 }
 
-const AIR: u8 = 0;
-const SOLID: u8 = 1;
+const AIR: u16 = 0;
+const SOLID: u16 = 1;
+const THIN: u16 = u16::MAX;
 
 /// A chunk and those around it. Places count from the lowest corner of the area.
 struct Area {
-    /// `AIR`, `SOLID`, or 2 more than the index of a filter.
-    cells: Vec<u8>,
+    /// `AIR`, `SOLID`, `THIN`, or 2 more than the index of a filter.
+    cells: Vec<u16>,
+    /// The bounds of each thin block, and what water around it lets through.
+    thin: HashMap<usize, ([wyram_core::span::Span; 3], Vec3)>,
     /// The share of light that gets through one block of each kind of water.
     filters: Vec<Vec3>,
     sources: Vec<Source>,
@@ -176,25 +185,54 @@ impl Area {
         let mut lights = vec![None; cells.len()];
         let mut filters: Vec<Vec3> = Vec::new();
         let mut glowing = Vec::new();
+        let mut thin = HashMap::new();
+        let block = |cell: [i32; 3]| {
+            let [x, y, z] = cell;
+            if !is_inside(IVec3::from(cell)) {
+                return None;
+            }
+            let chunk = chunks[((y / SIDE) * 9 + (z / SIDE) * 3 + x / SIDE) as usize].as_ref()?;
+            Some(
+                chunk
+                    .data()
+                    .get(((y % SIDE) * SIDE * SIDE + (z % SIDE) * SIDE + x % SIDE) as usize),
+            )
+        };
         for (i, chunk) in chunks.iter().enumerate() {
             let Some(chunk) = chunk else { continue };
             let i = i as i32;
             let corner = IVec3::new(i % 3, i / 9, i / 3 % 3) * SIDE;
-            for (i, id) in blocks(&chunk.data).enumerate() {
+            for (i, id) in chunk.data().blocks().enumerate() {
                 let i = i as i32;
                 let at = corner + IVec3::new(i % SIDE, i / (SIDE * SIDE), i / SIDE % SIDE);
                 let kind = kinds.get(id);
-                cells[index(at)] = if kind.solid {
-                    SOLID
-                } else if let Some(water) = kind.liquid.filter(|liquid| liquid.clear) {
+                let filter = kind.liquid.filter(|liquid| liquid.clear).map(|water| {
                     let color = water.color.max(Vec3::splat(0.01)).powf(WATER_COLORS);
-                    let filter = color * (-WATER_DIMS).exp();
+                    color * (-WATER_DIMS).exp()
+                });
+                cells[index(at)] = if kind.solid
+                    && let Some(rule) = kinds.shapes.get(id)
+                    // An opaque liquid around a block fills the whole place.
+                    && (kind.liquid.is_none() || filter.is_some())
+                {
+                    if let Some(bounds) = rule.at(at.to_array(), block) {
+                        thin.insert(index(at), (bounds, filter.unwrap_or(Vec3::ONE)));
+                        THIN
+                    } else {
+                        SOLID
+                    }
+                } else if kind.solid {
+                    SOLID
+                } else if let Some(filter) = filter {
                     let known = filters.iter().position(|other| *other == filter);
                     let i = known.unwrap_or_else(|| {
                         filters.push(filter);
                         filters.len() - 1
                     });
-                    u8::try_from(i + 2).unwrap_or(AIR)
+                    u16::try_from(i + 2)
+                        .ok()
+                        .filter(|&v| v != THIN)
+                        .unwrap_or(AIR)
                 } else {
                     AIR
                 };
@@ -236,6 +274,7 @@ impl Area {
         Self {
             sources: sources.collect(),
             cells,
+            thin,
             filters,
         }
     }
@@ -265,6 +304,20 @@ impl Area {
             match self.cells[at as usize] {
                 AIR => {}
                 SOLID => return None,
+                THIN => {
+                    let start = from.as_dvec3() + 0.5;
+                    let (bounds, filter) = self.thin[&(at as usize)];
+                    if wyram_core::collision::intersect(
+                        start.to_array(),
+                        line.as_dvec3().to_array(),
+                        bounds,
+                    )
+                    .is_some()
+                    {
+                        return None;
+                    }
+                    share *= filter;
+                }
                 filter => share *= self.filters[usize::from(filter) - 2],
             }
         }

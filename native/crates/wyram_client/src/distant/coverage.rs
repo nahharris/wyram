@@ -1,113 +1,276 @@
-//! Decides which terrain is drawn in each chunk column: the loaded chunks, or the
-//! finest distant tile that is ready. A column changes hands only when its new owner
-//! can be drawn, so terrain never leaves a hole while something better loads.
-use std::collections::{HashMap, HashSet};
+//! Decides which terrain is drawn in each place. A place is as large as a chunk. Loaded
+//! chunks mark theirs once they can be drawn, and distant terrain leaves out exactly the
+//! marked places. Everywhere else the finest distant tile that is ready is drawn. A place
+//! changes hands only when its new owner can be drawn, so terrain never leaves a hole
+//! while something better loads.
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 
-/// Columns repeat after this many chunks. It exceeds the widest possible view.
-pub const SIDE: i32 = 512;
-/// Owner of columns shown by loaded chunks. Rings are numbered from 1 outwards.
-pub const NEAR: u8 = 0;
-pub const NOBODY: u8 = 255;
+use super::place::*;
 
-/// Cell size in blocks, then position in tiles.
-pub type TileKey = [i32; 3];
+/// Chunks that may wait for distant terrain after the engine has dropped them. This is
+/// more than a full view, so it only limits memory if distant terrain never comes.
+const MAX_LEAVING: usize = 16_384;
 
-/// Ring number of a cell size.
-pub fn ring(cell: i32) -> u8 {
-    cell.trailing_zeros() as u8
+/// What is wanted around the player. Distances are in chunks.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct View {
+    /// The chunk that holds the player's eyes.
+    pub center: [i32; 3],
+    /// Radius of the loaded chunks.
+    pub near: i32,
+    /// Whether they form a ball. Otherwise they are full columns.
+    pub ball: bool,
+    /// Rings that each reach twice as far as the one before.
+    pub rings: u8,
+    /// Lowest and highest layer of the world.
+    pub layers: [i32; 2],
 }
 
-/// Chunk columns along each side of a tile.
-fn width(cell: i32) -> i32 {
-    cell * 2
+/// Columns in view that are not drawn as they should be.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Unfinished {
+    /// Columns with a place that nothing draws.
+    pub undrawn: usize,
+    /// These, and columns that coarser terrain draws until the right one is ready.
+    pub waiting: usize,
+    /// The waiting columns that lack a loaded chunk.
+    pub near: usize,
+}
+
+/// Dropped terrain that nothing may draw any longer.
+#[derive(Debug, Default, PartialEq)]
+pub struct Released {
+    pub chunks: Vec<[i32; 3]>,
+    pub tiles: Vec<TileKey>,
+}
+
+impl Released {
+    pub fn is_empty(&self) -> bool {
+        self.chunks.is_empty() && self.tiles.is_empty()
+    }
+}
+
+/// A tile that can be drawn.
+#[derive(Default)]
+struct Ready {
+    /// Columns that show it: it owns them, and no loaded chunks hide all of it there.
+    shown: u32,
+    /// Where it has faces, as in `TileMesh::faces`.
+    faces: Vec<u128>,
+}
+
+impl Ready {
+    /// Whether a column with these marks shows the tile. Without knowing its faces, any
+    /// place could hold one.
+    fn shows(&self, key: TileKey, column: [i32; 2], marks: u128) -> bool {
+        let faces = self.faces.get(within(key, column)).copied();
+        !is_hidden(faces.unwrap_or(u128::MAX), marks)
+    }
 }
 
 pub struct Coverage {
     /// Chunks in a full column.
     layers: u32,
     rings: u8,
-    ready: HashSet<[i32; 3]>,
-    near: HashMap<[i32; 2], u32>,
-    /// Ready tiles, with the number of columns that each one shows.
-    tiles: HashMap<TileKey, u32>,
+    /// Ready tiles.
+    tiles: HashMap<TileKey, Ready>,
+    /// Ring of the finest ready tile in each column.
     owners: Vec<u8>,
-    changed: Option<Range<usize>>,
+    /// One bit for each layer of a column, set where a loaded chunk is drawn.
+    marks: Vec<u128>,
+    /// Marked chunks that the engine has dropped. They are drawn until a tile is ready.
+    leaving: HashSet<[i32; 3]>,
+    /// Ready tiles that the engine has dropped. They are drawn until nothing needs them.
+    leaving_tiles: HashSet<TileKey>,
+    /// Rows of columns that changed.
+    changed: BTreeSet<usize>,
+    /// The last count beyond the loaded chunks and its view, until something changes.
+    unfinished: Option<(View, Unfinished)>,
 }
 
 impl Coverage {
     pub fn new(layers: u32, rings: u8) -> Self {
-        let owners = vec![NOBODY; (SIDE * SIDE) as usize];
+        let columns = (SIDE * SIDE) as usize;
         Self {
             layers,
             rings,
-            ready: HashSet::new(),
-            near: HashMap::new(),
             tiles: HashMap::new(),
-            owners,
-            changed: Some(0..SIDE as usize),
+            owners: vec![NOBODY; columns],
+            marks: vec![0; columns],
+            leaving: HashSet::new(),
+            leaving_tiles: HashSet::new(),
+            changed: (0..SIDE as usize).collect(),
+            unfinished: None,
         }
     }
 
-    /// Records whether a loaded chunk is ready to draw.
-    pub fn set_chunk(&mut self, key: [i32; 3], ready: bool) {
+    /// Marks the place of a loaded chunk that is drawn from now on, even if it is empty.
+    pub fn mark(&mut self, key: [i32; 3]) {
+        self.leaving.remove(&key);
         let column = [key[0], key[2]];
-        if ready {
-            if self.ready.insert(key) {
-                *self.near.entry(column).or_default() += 1;
-            }
-        } else if self.ready.remove(&key)
-            && let Some(count) = self.near.get_mut(&column)
-        {
-            *count -= 1;
-            if *count == 0 {
-                self.near.remove(&column);
-            }
-        }
-        self.update(column);
+        let marks = self.marks[index(column)] | bit(key[1]);
+        self.set(column, self.owner(column), marks);
     }
 
-    pub fn set_tile(&mut self, key: TileKey, ready: bool) {
-        if ready {
-            self.tiles.entry(key).or_insert(0);
-        } else {
-            self.tiles.remove(&key);
-        }
-        let width = width(key[0]);
-        for z in key[2] * width..(key[2] + 1) * width {
-            for x in key[1] * width..(key[1] + 1) * width {
-                self.update([x, z]);
-            }
+    /// Notes that the engine has dropped a chunk. Keep drawing it until `release` names it.
+    pub fn leave(&mut self, key: [i32; 3]) {
+        if self.is_marked(key) {
+            self.leaving.insert(key);
         }
     }
 
+    /// Notes that a tile can be drawn from now on. `faces` tells where it has any, as
+    /// `TileMesh::faces` does.
+    pub fn add_tile(&mut self, key: TileKey, faces: &[u128]) {
+        self.leaving_tiles.remove(&key);
+        self.tiles.entry(key).or_default().faces = faces.to_vec();
+        self.assign(key);
+        // A tile that comes again may have other faces in columns that stay as they are.
+        let shown = columns(key).filter(|column| {
+            let state = (self.owner(*column), self.marks[index(*column)]);
+            self.showing(*column, state) == Some(key)
+        });
+        let shown = shown.count() as u32;
+        self.tiles.entry(key).or_default().shown = shown;
+    }
+
+    /// Notes that the engine has dropped a tile. Keep drawing it until `release` names it.
+    pub fn leave_tile(&mut self, key: TileKey) {
+        if self.tiles.contains_key(&key) {
+            self.leaving_tiles.insert(key);
+        }
+    }
+
+    /// Lets go of dropped chunks and tiles once something else draws their places, or when
+    /// they lie out of view, more than `last` columns from the center.
+    pub fn release(&mut self, center: [i32; 2], last: i32) -> Released {
+        let distance = |[x, z]: [i32; 2]| (x - center[0]).pow(2) + (z - center[1]).pow(2);
+        let in_view = |column| distance(column) <= last * last;
+        Released {
+            chunks: self.release_chunks(distance, in_view),
+            tiles: self.release_tiles(in_view),
+        }
+    }
+
+    fn release_chunks(
+        &mut self,
+        distance: impl Fn([i32; 2]) -> i32,
+        in_view: impl Fn([i32; 2]) -> bool,
+    ) -> Vec<[i32; 3]> {
+        if self.leaving.is_empty() {
+            return Vec::new();
+        }
+        let (mut released, mut waiting): (Vec<_>, Vec<_>) = self
+            .leaving
+            .drain()
+            .partition(|[x, _, z]| chunk_may_go(self.owners[index([*x, *z])], in_view([*x, *z])));
+        if waiting.len() > MAX_LEAVING {
+            waiting.sort_unstable_by_key(|[x, _, z]| distance([*x, *z]));
+            released.extend(waiting.drain(MAX_LEAVING..));
+        }
+        self.leaving.extend(waiting);
+        for key in &released {
+            let column = [key[0], key[2]];
+            let marks = self.marks[index(column)] & !bit(key[1]);
+            self.set(column, self.owner(column), marks);
+        }
+        released
+    }
+
+    fn release_tiles(&mut self, in_view: impl Fn([i32; 2]) -> bool) -> Vec<TileKey> {
+        let mut released = Vec::new();
+        // One after the other, because two tiles may wait for each other.
+        for key in self.leaving_tiles.iter().copied().collect::<Vec<_>>() {
+            let may_go = columns(key).all(|column| {
+                let next = self.finest(column, Some(key));
+                let full = is_full(self.marks[index(column)], self.layers);
+                tile_may_go(next, full, in_view(column))
+            });
+            if may_go {
+                self.leaving_tiles.remove(&key);
+                self.tiles.remove(&key);
+                self.assign(key);
+                released.push(key);
+            }
+        }
+        released
+    }
+
+    /// The finest ready ring of a column, leaving out one tile.
+    fn finest(&self, column: [i32; 2], without: Option<TileKey>) -> u8 {
+        finest(self.rings, |ring| {
+            let key = tile(ring, column);
+            Some(key) != without && self.tiles.contains_key(&key)
+        })
+    }
+
+    /// Gives the columns under a tile to their finest ready tiles.
+    fn assign(&mut self, key: TileKey) {
+        for column in columns(key) {
+            let owner = self.finest(column, None);
+            self.set(column, owner, self.marks[index(column)]);
+        }
+    }
+    /// Distance in chunks from a chunk to the nearest place without a mark. Beyond `near`
+    /// chunks nothing counts as drawn.
+    pub fn drawn_around(&self, center: [i32; 3], near: i32) -> f32 {
+        let [x, y, z] = center;
+        let mut nearest = near * near + 1;
+        for (dx, dz) in (-near..=near).flat_map(|dx| (-near..=near).map(move |dz| (dx, dz))) {
+            let column = [x + dx, z + dz];
+            let missing = (0..=near)
+                .map(|dy| (dx * dx + dy * dy + dz * dz, dy))
+                .take_while(|(distance, _)| *distance < nearest)
+                .find(|(_, dy)| {
+                    [y - dy, y + dy]
+                        .iter()
+                        .any(|y| !self.is_marked([column[0], *y, column[1]]))
+                });
+            if let Some((distance, _)) = missing {
+                nearest = distance;
+            }
+        }
+        (nearest as f32).sqrt()
+    }
+
+    /// The ring that draws the places of a column that are not marked.
     pub fn owner(&self, column: [i32; 2]) -> u8 {
         self.owners[index(column)]
     }
 
-    /// Whether any column shows this tile.
+    /// Whether a loaded chunk is drawn in a place, so that distant terrain is not.
+    pub fn is_marked(&self, key: [i32; 3]) -> bool {
+        self.marks[index([key[0], key[2]])] & bit(key[1]) != 0
+    }
+
+    /// Whether any place shows this tile.
     pub fn shows(&self, key: &TileKey) -> bool {
-        self.tiles.get(key).is_some_and(|columns| *columns > 0)
+        self.tiles.get(key).is_some_and(|tile| tile.shown > 0)
     }
 
-    /// Whether a loaded chunk is drawn. Until its whole column is ready, a distant tile
-    /// may still stand in for it.
-    pub fn shows_chunk(&self, key: [i32; 3]) -> bool {
-        [NEAR, NOBODY].contains(&self.owner([key[0], key[2]]))
+    /// Groups of rows of `SIDE` columns that changed since the last call.
+    pub fn take_changes(&mut self) -> Vec<Range<usize>> {
+        let mut groups: Vec<Range<usize>> = Vec::new();
+        for row in std::mem::take(&mut self.changed) {
+            match groups.last_mut() {
+                Some(group) if group.end == row => group.end += 1,
+                _ => groups.push(row..row + 1),
+            }
+        }
+        groups
     }
 
-    /// Owners in rows of `SIDE`, and the rows that changed since the last call.
-    pub fn take_changes(&mut self) -> Option<(Range<usize>, &[u8])> {
-        let rows = self.changed.take()?;
+    /// Owners and marks of all columns in some rows.
+    pub fn rows(&self, rows: Range<usize>) -> (&[u8], &[u128]) {
         let side = SIDE as usize;
-        Some((
-            rows.clone(),
-            &self.owners[rows.start * side..rows.end * side],
-        ))
+        let columns = rows.start * side..rows.end * side;
+        (&self.owners[columns.clone()], &self.marks[columns])
     }
 
     /// Distance in chunks to the nearest column without terrain, up to `last`.
     pub fn frontier(&self, center: [i32; 2], last: i32) -> f32 {
+        let empty = |column| self.owner(column) == NOBODY && self.marks[index(column)] == 0;
         let mut nearest = last * last;
         // Far columns come and go in whole tiles, so sampling them is enough.
         let step = |distance: i32| (distance.abs() / 16).max(1);
@@ -116,7 +279,7 @@ impl Coverage {
             let mut dx = -last;
             while dx <= last {
                 let distance = dx * dx + dz * dz;
-                if distance < nearest && self.owner([center[0] + dx, center[1] + dz]) == NOBODY {
+                if distance < nearest && empty([center[0] + dx, center[1] + dz]) {
                     nearest = distance;
                 }
                 dx += step(dx);
@@ -126,132 +289,94 @@ impl Coverage {
         (nearest as f32).sqrt()
     }
 
-    fn update(&mut self, column: [i32; 2]) {
-        let tile = |ring: u8| {
-            let cell = 1 << ring;
-            [
-                cell,
-                column[0].div_euclid(width(cell)),
-                column[1].div_euclid(width(cell)),
-            ]
+    /// Counts the columns that still lack the terrain meant for their distance: first loaded
+    /// chunks, then finer and coarser rings. The places above and below a ball belong to the
+    /// first ring. `awaits` tells whether a loaded chunk can't be drawn before the one above.
+    pub fn unfinished(&mut self, view: View, awaits: impl Fn([i32; 3]) -> bool) -> Unfinished {
+        let mut unfinished = match self.unfinished {
+            Some((counted, unfinished)) if counted == view => unfinished,
+            _ => self.unfinished_rings(view),
         };
-        let owner = if self.near.get(&column) == Some(&self.layers) {
-            NEAR
-        } else {
-            (1..=self.rings)
-                .find(|ring| self.tiles.contains_key(&tile(*ring)))
-                .unwrap_or(NOBODY)
-        };
+        self.unfinished = Some((view, unfinished));
+        // Chunks also arrive without changing a mark, so these are counted every time.
+        for (column, distance) in columns_around(view, view.near) {
+            let [x, z] = column;
+            let mut layers = loaded(view.ball, distance, view.near, view.center[1], view.layers);
+            let missing = layers.any(|y| !self.is_marked([x, y, z]) && !awaits([x, y, z]));
+            self.count(&mut unfinished, column, 1, missing);
+        }
+        unfinished
+    }
+
+    fn unfinished_rings(&self, view: View) -> Unfinished {
+        let mut unfinished = Unfinished::default();
+        for (column, distance) in columns_around(view, view.near << view.rings) {
+            let ring = (0..=view.rings).find(|ring| distance <= (view.near << ring).pow(2));
+            if let Some(ring @ 1..) = ring {
+                self.count(&mut unfinished, column, ring, false);
+            }
+        }
+        unfinished
+    }
+
+    /// Adds a column whose places without a loaded chunk belong to a ring.
+    fn count(&self, unfinished: &mut Unfinished, column: [i32; 2], ring: u8, missing: bool) {
+        let owner = self.owner(column);
+        let open = !is_full(self.marks[index(column)], self.layers);
+        unfinished.undrawn += usize::from(open && owner == NOBODY);
+        unfinished.waiting += usize::from(missing || open && owner > ring);
+        unfinished.near += usize::from(missing);
+    }
+
+    /// The tile that a column with an owner and marks shows, if any.
+    fn showing(&self, column: [i32; 2], (owner, marks): (u8, u128)) -> Option<TileKey> {
+        if owner == NOBODY {
+            return None;
+        }
+        let key = tile(owner, column);
+        let shows = |tile: &Ready| tile.shows(key, column, marks);
+        self.tiles.get(&key).is_some_and(shows).then_some(key)
+    }
+
+    /// Changes a column, and which tile it shows.
+    fn set(&mut self, column: [i32; 2], owner: u8, marks: u128) {
         let index = index(column);
-        let old = std::mem::replace(&mut self.owners[index], owner);
-        if old == owner {
+        let old = (self.owners[index], self.marks[index]);
+        if old == (owner, marks) {
             return;
         }
-        if (1..=self.rings).contains(&old)
-            && let Some(columns) = self.tiles.get_mut(&tile(old))
-        {
-            *columns -= 1;
+        for (state, shown) in [(old, false), ((owner, marks), true)] {
+            if let Some(tile) = self
+                .showing(column, state)
+                .and_then(|key| self.tiles.get_mut(&key))
+            {
+                tile.shown = if shown {
+                    tile.shown + 1
+                } else {
+                    tile.shown - 1
+                };
+            }
         }
-        if owner != NEAR && owner != NOBODY {
-            *self.tiles.get_mut(&tile(owner)).expect("owner is ready") += 1;
-        }
-        let row = index / SIDE as usize;
-        self.changed = Some(match self.changed.take() {
-            Some(rows) => rows.start.min(row)..rows.end.max(row + 1),
-            None => row..row + 1,
-        });
+        self.owners[index] = owner;
+        self.marks[index] = marks;
+        self.changed.insert(index / SIDE as usize);
+        self.unfinished = None;
     }
 }
 
-fn index(column: [i32; 2]) -> usize {
-    (column[1].rem_euclid(SIDE) * SIDE + column[0].rem_euclid(SIDE)) as usize
+/// The columns around the player, each with the square of its distance.
+fn columns_around(view: View, last: i32) -> impl Iterator<Item = ([i32; 2], i32)> {
+    let [x, _, z] = view.center;
+    (-last..=last)
+        .flat_map(move |dz| (-last..=last).map(move |dx| ([x + dx, z + dz], dx * dx + dz * dz)))
+        .filter(move |(_, distance)| *distance <= last * last)
+}
+
+/// Chunk columns under a tile.
+fn columns([cell, x, z]: TileKey) -> impl Iterator<Item = [i32; 2]> {
+    span(cell, z).flat_map(move |z| span(cell, x).map(move |x| [x, z]))
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn load_column(coverage: &mut Coverage, x: i32, z: i32, ready: bool) {
-        for y in -1..=1 {
-            coverage.set_chunk([x, y, z], ready);
-        }
-    }
-
-    #[test]
-    fn a_column_changes_hands_only_when_its_new_owner_is_complete() {
-        let mut coverage = Coverage::new(3, 2);
-        assert_eq!(coverage.owner([-1, -1]), NOBODY);
-        coverage.set_tile([4, -1, -1], true);
-        assert_eq!(coverage.owner([-1, -1]), 2);
-        coverage.set_tile([2, -1, -1], true);
-        assert_eq!(coverage.owner([-1, -1]), 1);
-        assert_eq!(coverage.owner([-5, -1]), 2);
-
-        coverage.set_chunk([-1, 0, -1], true);
-        coverage.set_chunk([-1, 0, -1], true);
-        coverage.set_chunk([-1, 1, -1], true);
-        assert_eq!(coverage.owner([-1, -1]), 1);
-        assert!(!coverage.shows_chunk([-1, 0, -1]));
-        coverage.set_chunk([-1, -1, -1], true);
-        assert_eq!(coverage.owner([-1, -1]), NEAR);
-        assert!(coverage.shows_chunk([-1, 0, -1]));
-
-        coverage.set_chunk([-1, 1, -1], false);
-        assert_eq!(coverage.owner([-1, -1]), 1);
-        coverage.set_tile([2, -1, -1], false);
-        assert_eq!(coverage.owner([-1, -1]), 2);
-        coverage.set_tile([4, -1, -1], false);
-        assert_eq!(coverage.owner([-1, -1]), NOBODY);
-    }
-
-    #[test]
-    fn chunks_without_a_stand_in_are_drawn_as_they_arrive() {
-        let mut coverage = Coverage::new(3, 0);
-        coverage.set_chunk([4, 0, 4], true);
-        assert!(coverage.shows_chunk([4, 0, 4]));
-    }
-
-    #[test]
-    fn tiles_hidden_by_better_terrain_are_not_drawn() {
-        let mut coverage = Coverage::new(3, 1);
-        coverage.set_tile([2, 0, 0], true);
-        assert!(coverage.shows(&[2, 0, 0]));
-        for x in 0..4 {
-            for z in 0..4 {
-                load_column(&mut coverage, x, z, true);
-            }
-        }
-        assert!(!coverage.shows(&[2, 0, 0]));
-        load_column(&mut coverage, 3, 3, false);
-        assert!(coverage.shows(&[2, 0, 0]));
-        assert!(!coverage.shows(&[2, 1, 0]));
-    }
-
-    #[test]
-    fn changes_report_the_rows_to_upload_once() {
-        let mut coverage = Coverage::new(3, 1);
-        assert_eq!(coverage.take_changes().unwrap().0, 0..512);
-        assert!(coverage.take_changes().is_none());
-        coverage.set_tile([2, 0, 2], true);
-        let (rows, owners) = coverage.take_changes().unwrap();
-        assert_eq!(rows, 8..12);
-        assert_eq!(owners.len(), 4 * 512);
-        assert_eq!(owners[..5], [1, 1, 1, 1, NOBODY]);
-        coverage.set_tile([2, 0, 2], true);
-        assert!(coverage.take_changes().is_none());
-    }
-
-    #[test]
-    fn the_frontier_is_the_nearest_gap() {
-        let mut coverage = Coverage::new(1, 1);
-        assert_eq!(coverage.frontier([0, 0], 22), 0.0);
-        for x in -6..6 {
-            for z in -6..6 {
-                coverage.set_tile([2, x, z], true);
-            }
-        }
-        assert_eq!(coverage.frontier([0, 0], 22), 22.0);
-        coverage.set_tile([2, 2, 0], false);
-        assert_eq!(coverage.frontier([0, 0], 22), 8.0);
-    }
-}
+#[path = "coverage_tests.rs"]
+mod tests;

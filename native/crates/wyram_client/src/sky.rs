@@ -1,5 +1,9 @@
 //! Time of day and weather. The engine sends both about once a second. This keeps them
 //! moving in between and turns them into the light and the colors of the world.
+mod weather;
+pub use weather::Weather;
+
+use crate::clouds::{self, Heights, LAYERS, Rising, ramp};
 use glam::Vec3;
 use serde::Deserialize;
 
@@ -12,6 +16,8 @@ const SHADOW_STEP: f32 = 0.2 * PI / 180.0;
 const TILT: f32 = 32.0 * PI / 180.0;
 /// Exposure of the picture during the day.
 pub const DAYLIGHT: f32 = 0.64;
+/// Share of the light that a block of clear air takes away.
+const CLEAR_AIR: f32 = 0.0011;
 /// Speed at which the sky approaches what the engine says, per second.
 const CATCH_UP: f32 = 2.0;
 /// The clocks may differ by this many hours in either direction. Beyond that, the time
@@ -26,26 +32,35 @@ pub struct Message {
     pub weather: String,
     #[serde(flatten)]
     pub now: Weather,
+    #[serde(flatten)]
+    pub air: Air,
+    #[serde(default)]
+    pub cloud_heights: Heights,
 }
 
-/// Every value lies between 0 and 1.
-#[derive(Clone, Copy, Debug, Default, Deserialize)]
-pub struct Weather {
-    pub clouds: f32,
-    pub rain: f32,
-    /// Whether the rain comes with lightning.
-    pub storm: f32,
-    pub fog: f32,
+/// What the air of a place is like in any weather.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(default)]
+pub struct Air {
+    /// How much thicker than usual the air is without rain and fog.
+    pub haze: f32,
+    /// Colors the sky and the fog. White changes nothing.
+    pub tint: [f32; 3],
 }
 
-impl Weather {
+impl Default for Air {
+    fn default() -> Self {
+        Self {
+            haze: 1.0,
+            tint: [1.0; 3],
+        }
+    }
+}
+
+impl Air {
     fn approach(&mut self, goal: Self, share: f32) {
-        for (value, goal) in [
-            (&mut self.clouds, goal.clouds),
-            (&mut self.rain, goal.rain),
-            (&mut self.storm, goal.storm),
-            (&mut self.fog, goal.fog),
-        ] {
+        self.haze += (goal.haze - self.haze) * share;
+        for (value, goal) in self.tint.iter_mut().zip(goal.tint) {
             *value += (goal - *value) * share;
         }
     }
@@ -67,8 +82,11 @@ pub struct Mood {
     pub dark: Vec3,
     pub horizon: Vec3,
     pub zenith: Vec3,
-    /// Share of the sky behind clouds.
-    pub clouds: f32,
+    /// Share of the sky behind each layer of clouds, and their heights.
+    pub clouds: [f32; LAYERS],
+    pub heights: Heights,
+    /// How much of the light of the sky the clouds above the eye take away.
+    pub covered: f32,
     pub stars: f32,
     /// 1 while the light comes from the moon, otherwise 0.
     pub moon: f32,
@@ -80,6 +98,9 @@ pub struct Mood {
     /// Lightning right now, and the direction of its bolt around the horizon.
     pub flash: f32,
     pub bolt: f32,
+    /// Light inside the storm, seen from the eye, and whether a strike rises from there.
+    pub flicker: Rising,
+    pub rises: bool,
     /// Time that moves clouds, waves and rain.
     pub seconds: f32,
 }
@@ -89,6 +110,7 @@ pub struct Sky {
     goal: Option<Message>,
     hour: f32,
     now: Weather,
+    air: Air,
     seconds: f32,
 }
 
@@ -97,6 +119,7 @@ impl Sky {
         if self.goal.is_none() {
             self.hour = message.hour;
             self.now = message.now;
+            self.air = message.air;
         }
         self.goal = Some(message);
     }
@@ -115,6 +138,7 @@ impl Sky {
         }
         self.hour = (self.hour + passed + behind * share).rem_euclid(24.0);
         self.now.approach(goal.now, share);
+        self.air.approach(goal.air, share);
     }
 
     /// The time and the name of the weather, once the engine has sent them.
@@ -124,26 +148,39 @@ impl Sky {
             .map(|goal| (goal.hour, goal.weather.as_str()))
     }
 
-    pub fn mood(&self) -> Mood {
+    /// What an eye at some height sees. Above the clouds, they and their rain no longer take
+    /// anything from the light. One still sees them from there.
+    pub fn mood(&self, height: f32) -> Mood {
         if self.goal.is_none() {
             return mood(10.0, Weather::default());
         }
         let (flash, bolt) = lightning(self.seconds);
-        let mood = mood(self.hour, self.now);
+        let heights = self.goal.as_ref().map(|goal| goal.cloud_heights);
+        let heights = heights.unwrap_or_default();
+        let below = mood(self.hour, self.now);
+        let mood = mood(self.hour, self.now.seen_from(height, heights));
+        // Eyes that are used to the dark see the same flash much brighter.
+        let flash_seen = self.now.storm * DAYLIGHT / mood.exposure;
+        let flicker = clouds::flicker(self.seconds);
+        let tint = Vec3::from(self.air.tint);
         Mood {
-            // Eyes that are used to the dark see the same flash much brighter.
-            flash: flash * self.now.storm * DAYLIGHT / mood.exposure,
+            horizon: mood.horizon * tint,
+            zenith: mood.zenith * tint,
+            clouds: below.clouds,
+            heights,
+            rain: below.rain,
+            fog: below.fog + CLEAR_AIR * (self.air.haze - 1.0),
+            flash: flash * flash_seen,
             bolt,
+            flicker: Rising {
+                light: flicker.light * flash_seen,
+                ..flicker
+            },
+            rises: clouds::rises(self.seconds),
             seconds: self.seconds,
             ..mood
         }
     }
-}
-
-/// Rises smoothly from 0 to 1 between two values.
-fn ramp(from: f32, to: f32, x: f32) -> f32 {
-    let x = ((x - from) / (to - from)).clamp(0.0, 1.0);
-    x * x * (3.0 - 2.0 * x)
 }
 
 /// Brightness and direction of the lightning at a time. Each strike flares up again once.
@@ -174,7 +211,12 @@ fn grey(color: Vec3) -> Vec3 {
 
 pub fn mood(hour: f32, weather: Weather) -> Mood {
     let Weather {
-        clouds, rain, fog, ..
+        rain_clouds,
+        scattered,
+        veils,
+        rain,
+        fog,
+        ..
     } = weather;
     let angle = (hour - 6.0) / 12.0 * PI;
     let sun = sun_at(angle);
@@ -197,7 +239,8 @@ pub fn mood(hour: f32, weather: Weather) -> Mood {
             * ramp(-0.03, 0.10, height)
     };
     // Thick clouds hide the sun and take the color out of the sky.
-    let covered = ramp(0.55, 1.0, clouds);
+    let covered =
+        1.0 - (1.0 - ramp(0.25, 1.0, rain_clouds)) * (1.0 - 0.4 * ramp(0.5, 1.0, scattered));
     let dull = |color: Vec3, tint: [f32; 3]| {
         color.lerp(grey(color) * Vec3::from(tint), covered) * (1.0 - 0.3 * rain * day)
     };
@@ -236,13 +279,20 @@ pub fn mood(hour: f32, weather: Weather) -> Mood {
         dark: Vec3::new(0.022, 0.026, 0.042).lerp(Vec3::new(0.150, 0.155, 0.175), day),
         horizon: dull(horizon, [0.62, 0.68, 0.74]),
         zenith: dull(zenith, [0.70, 0.80, 0.92]),
-        clouds,
+        clouds: [rain_clouds, scattered, veils],
+        heights: Heights::default(),
+        covered,
         stars: night * (1.0 - covered),
         moon: f32::from(u8::from(moon)),
-        fog: 0.0011 + 0.0013 * dusk + 0.0030 * rain + 0.022 * fog,
+        fog: CLEAR_AIR + 0.0013 * dusk + 0.0030 * rain + 0.022 * fog,
         rain,
         flash: 0.0,
         bolt: 0.0,
+        flicker: Rising {
+            away: Vec3::ZERO,
+            light: 0.0,
+        },
+        rises: false,
         seconds: 0.0,
         exposure: DAYLIGHT * (3.0 + 1.6 * covered).powf(night),
         saturation: 1.0 - 0.38 * night - 0.12 * covered,
