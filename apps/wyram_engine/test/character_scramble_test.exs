@@ -6,6 +6,7 @@ defmodule Wyram.Engine.CharacterScrambleTest do
   alias Wyram.Character.{Body, Input, State, Step}
   alias Wyram.Engine.{Native, Surfaces}
   alias Wyram.Plugin.Providers
+  alias Wyram.TestTerrain
 
   # The body of Wyram's dwarves. A full jump brings its hands to 3 blocks and no further.
   @dwarf %Body{
@@ -372,7 +373,7 @@ defmodule Wyram.Engine.CharacterScrambleTest do
 
   # `solid` gives true for stone, false for air, or another block.
   defp terrain(solid) do
-    chunks = for x <- -1..0, y <- -1..0, z <- -1..0, do: {{x, y, z}, chunk({x, y, z}, solid)}
+    chunks = TestTerrain.chunks(&stone(solid.(&1)))
     surfaces = surfaces()
     &Native.sweep_bodies(chunks, &1, [], surfaces)
   end
@@ -387,16 +388,7 @@ defmodule Wyram.Engine.CharacterScrambleTest do
     Surfaces.table(blocks, %{"ice" => @ice, "slick" => @slick})
   end
 
-  defp chunk({x, y, z}, solid) do
-    for by <- 0..15, bz <- 0..15, bx <- 0..15, into: <<>> do
-      block =
-        case solid.({x * 16 + bx, y * 16 + by, z * 16 + bz}) do
-          true -> @stone
-          false -> 0
-          block -> block
-        end
-
-      <<block::little-16>>
-    end
-  end
+  defp stone(true), do: @stone
+  defp stone(false), do: 0
+  defp stone(block), do: block
 end

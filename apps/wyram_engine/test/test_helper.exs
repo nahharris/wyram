@@ -17,25 +17,40 @@ defmodule Wyram.TestTerrain do
   # Small terrain with liquids, for the real native collision. `block` gives the name of the block
   # in a cell, or nil: `:stone`, `:water` and `:lava`, `{:water, level}` for one that flows and
   # `{:water, :falling}`. It covers 48 blocks around the origin, except the chunks in `missing:`.
-  alias Wyram.Engine.{BlockRegistry, Collision}
+  alias Wyram.Engine.{BlockRegistry, Collision, Native}
   alias Wyram.Playground.Course
+
+  @near {-1..0, -1..0, -1..0}
 
   def build(block, options \\ []) do
     %{handles: handles, tables: tables} = registry(Keyword.get(options, :liquids, %{}))
     missing = Keyword.get(options, :missing, [])
 
-    chunks =
-      for cx <- -2..1, cy <- -2..1, cz <- -2..1, {cx, cy, cz} not in missing do
-        data =
-          for y <- 0..15, z <- 0..15, x <- 0..15, into: <<>> do
-            name = block.({cx * 16 + x, cy * 16 + y, cz * 16 + z})
-            <<Map.fetch!(handles, name)::little-16>>
-          end
-
-        {{cx, cy, cz}, data}
-      end
+    area = {-2..1, -2..1, -2..1}
+    chunks = chunks(&Map.fetch!(handles, block.(&1)), area)
+    chunks = Enum.reject(chunks, &(elem(&1, 0) in missing))
 
     &Collision.sweep(chunks, &1, tables)
+  end
+
+  # Plain blocks where `solid` says so. That is enough for most moves, and quicker to build.
+  def solid(solid, area \\ @near) do
+    chunks = chunks(&if(solid.(&1), do: 1, else: 0), area)
+    &Native.sweep_bodies(chunks, &1)
+  end
+
+  # Chunks with the ID that `block` gives for each cell. `area` has their coordinates on every axis.
+  def chunks(block, {xs, ys, zs} \\ @near) do
+    for cx <- xs, cy <- ys, cz <- zs do
+      data =
+        for y <- 0..15,
+            z <- 0..15,
+            x <- 0..15,
+            into: <<>>,
+            do: <<block.({cx * 16 + x, cy * 16 + y, cz * 16 + z})::little-16>>
+
+      {{cx, cy, cz}, data}
+    end
   end
 
   # What the native collision answers where no terrain is loaded.

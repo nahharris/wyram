@@ -5,7 +5,8 @@ defmodule Wyram.Engine.PluginAbilityTest do
   import ExUnit.CaptureLog
   alias Wyram.Ability.{Jump, Walk}
   alias Wyram.Character.{Input, State, Step}
-  alias Wyram.Engine.{Native, PluginCatalog, PluginManager}
+  alias Wyram.Engine.{PluginCatalog, PluginManager}
+  alias Wyram.TestTerrain
 
   @package Path.expand("../../../dist/test_creature.wyrplug", __DIR__)
   @drawn Path.expand("../../../native/crates/wyram_client/src/fixtures/gecko.json", __DIR__)
@@ -299,15 +300,5 @@ defmodule Wyram.Engine.PluginAbilityTest do
   defp trace(definition, input, terrain, steps),
     do: definition |> stand() |> trace(input, terrain, steps)
 
-  defp terrain(solid) do
-    chunks = for x <- -1..0, y <- -1..0, z <- -1..0, do: {{x, y, z}, chunk({x, y, z}, solid)}
-    &Native.sweep_bodies(chunks, &1)
-  end
-
-  defp chunk({x, y, z}, solid) do
-    for by <- 0..15, bz <- 0..15, bx <- 0..15, into: <<>> do
-      id = if solid.({x * 16 + bx, y * 16 + by, z * 16 + bz}), do: 1, else: 0
-      <<id::little-16>>
-    end
-  end
+  defp terrain(solid), do: TestTerrain.solid(solid)
 end

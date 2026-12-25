@@ -2,8 +2,8 @@ defmodule Wyram.Engine.CharacterJumpTest do
   use ExUnit.Case, async: true
   alias Wyram.Ability.{Hang, Jump, Walk, WallSlide}
   alias Wyram.Character.{Body, Input, State, Step}
-  alias Wyram.Engine.Native
   alias Wyram.TestCreature
+  alias Wyram.TestTerrain
 
   test "one-block obstacles land cleanly at 30/60/144 Hz and through a presentation stall" do
     assert State.tick_ms() == 20
@@ -259,15 +259,5 @@ defmodule Wyram.Engine.CharacterJumpTest do
     bodies["player"]
   end
 
-  defp terrain(solid) do
-    chunks = for x <- -1..0, y <- -1..0, z <- -1..0, do: {{x, y, z}, chunk({x, y, z}, solid)}
-    &Native.sweep_bodies(chunks, &1)
-  end
-
-  defp chunk({x, y, z}, solid) do
-    for by <- 0..15, bz <- 0..15, bx <- 0..15, into: <<>> do
-      id = if solid.({x * 16 + bx, y * 16 + by, z * 16 + bz}), do: 1, else: 0
-      <<id::little-16>>
-    end
-  end
+  defp terrain(solid), do: TestTerrain.solid(solid)
 end

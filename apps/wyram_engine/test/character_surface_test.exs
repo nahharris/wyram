@@ -3,6 +3,7 @@ defmodule Wyram.Engine.CharacterSurfaceTest do
   alias Wyram.Character.{Body, Contact, Input, State, Step}
   alias Wyram.Engine.{Native, Surfaces}
   alias Wyram.TestCreature
+  alias Wyram.TestTerrain
 
   # Asks about the wall to its right before it moves.
   defmodule Feel do
@@ -268,13 +269,5 @@ defmodule Wyram.Engine.CharacterSurfaceTest do
     )
   end
 
-  defp terrain(block) do
-    for x <- -1..1, y <- -1..0, z <- -4..1, do: {{x, y, z}, chunk({x, y, z}, block)}
-  end
-
-  defp chunk({x, y, z}, block) do
-    for by <- 0..15, bz <- 0..15, bx <- 0..15, into: <<>> do
-      <<block.({x * 16 + bx, y * 16 + by, z * 16 + bz})::little-16>>
-    end
-  end
+  defp terrain(block), do: TestTerrain.chunks(block, {-1..1, -1..0, -4..1})
 end

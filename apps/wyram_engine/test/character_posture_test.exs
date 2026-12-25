@@ -1,8 +1,8 @@
 defmodule Wyram.Engine.CharacterPostureTest do
   use ExUnit.Case, async: true
   alias Wyram.Character.{Input, Step}
-  alias Wyram.Engine.Native
   alias Wyram.TestCreature
+  alias Wyram.TestTerrain
 
   test "sneaking shrinks at the feet and overrides running; blocked release retains crouch" do
     body = %{TestCreature.new({0.5, 0.0, 0.5}) | grounded: true}
@@ -54,20 +54,7 @@ defmodule Wyram.Engine.CharacterPostureTest do
   end
 
   defp advance(body, input, solid) do
-    chunks =
-      for x <- -1..0, y <- -1..0, z <- -1..0 do
-        data = chunk({x, y, z}, solid)
-        {{x, y, z}, data}
-      end
-
-    {:ok, bodies} = Step.advance([{"player", body, input}], &Native.sweep_bodies(chunks, &1))
+    {:ok, bodies} = Step.advance([{"player", body, input}], TestTerrain.solid(solid))
     bodies["player"]
-  end
-
-  defp chunk({x, y, z}, solid) do
-    for by <- 0..15, bz <- 0..15, bx <- 0..15, into: <<>> do
-      id = if solid.({x * 16 + bx, y * 16 + by, z * 16 + bz}), do: 1, else: 0
-      <<id::little-16>>
-    end
   end
 end

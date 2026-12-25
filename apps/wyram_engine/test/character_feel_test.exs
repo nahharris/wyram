@@ -2,8 +2,8 @@ defmodule Wyram.Engine.CharacterFeelTest do
   use ExUnit.Case, async: true
   alias Wyram.Ability.{Crawl, Sneak}
   alias Wyram.Character.{Input, State, Step}
-  alias Wyram.Engine.Native
   alias Wyram.TestCreature
+  alias Wyram.TestTerrain
 
   test "start and stop take a few fixed steps without a speed discontinuity" do
     ground = collision(0)
@@ -82,24 +82,8 @@ defmodule Wyram.Engine.CharacterFeelTest do
   end
 
   defp collision(height, roof \\ false) do
-    chunks = for x <- -1..0, y <- -1..0, z <- -1..0, do: chunk(x, y, z, height, roof)
-    &Native.sweep_bodies(chunks, &1)
-  end
-
-  defp chunk(x, y, z, height, roof) do
-    data =
-      for by <- 0..15, _bz <- 0..15, bx <- 0..15, into: <<>> do
-        wx = x * 16 + bx
-        wy = y * 16 + by
-
-        id =
-          if wy < 0 or (height > 0 and wx >= 1 and wy < height) or (roof and wy == 3),
-            do: 1,
-            else: 0
-
-        <<id::little-16>>
-      end
-
-    {{x, y, z}, data}
+    TestTerrain.solid(fn {x, y, _} ->
+      y < 0 or (height > 0 and x >= 1 and y < height) or (roof and y == 3)
+    end)
   end
 end

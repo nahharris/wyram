@@ -2,8 +2,8 @@ defmodule Wyram.Engine.CharacterCrawlTest do
   use ExUnit.Case, async: true
   alias Wyram.Ability.Crawl
   alias Wyram.Character.{Input, Step}
-  alias Wyram.Engine.Native
   alias Wyram.TestCreature
+  alias Wyram.TestTerrain
 
   test "crawl crosses a one-block tunnel and a negative chunk seam without displacement snaps" do
     solid = fn {_, y, _} -> y < 0 or y == 1 end
@@ -43,19 +43,8 @@ defmodule Wyram.Engine.CharacterCrawlTest do
   end
 
   defp advance(body, input, solid) do
-    chunks =
-      for x <- -2..0, y <- -1..0, z <- -1..0 do
-        {{x, y, z}, chunk({x, y, z}, solid)}
-      end
-
-    {:ok, bodies} = Step.advance([{"player", body, input}], &Native.sweep_bodies(chunks, &1))
+    collision = TestTerrain.solid(solid, {-2..0, -1..0, -1..0})
+    {:ok, bodies} = Step.advance([{"player", body, input}], collision)
     bodies["player"]
-  end
-
-  defp chunk({x, y, z}, solid) do
-    for by <- 0..15, bz <- 0..15, bx <- 0..15, into: <<>> do
-      id = if solid.({x * 16 + bx, y * 16 + by, z * 16 + bz}), do: 1, else: 0
-      <<id::little-16>>
-    end
   end
 end
