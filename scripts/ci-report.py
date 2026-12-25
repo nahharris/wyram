@@ -10,6 +10,7 @@ import zipfile
 from collections import defaultdict
 from datetime import datetime
 from statistics import median
+from threading import Timer
 
 
 def api(path, *flags):
@@ -40,7 +41,9 @@ def windows(job):
 
 
 def inputs(job, jobs):
-    # REST does not expose needs. Only infer Wyram's two fan-ins.
+    # REST does not expose needs. Infer the two gates and their reporter.
+    if job["name"] == "measurement":
+        return [j for j in jobs if j["name"] in ("windows", "verification")]
     if job["name"] == "verification":
         return [j for j in jobs if j["name"].startswith("parts /")]
     if job["name"] == "windows":
@@ -83,10 +86,104 @@ def first_failure(jobs):
                 yield time, job["name"], step
 
 
+def cache_events(text):
+    """Only terminal cache messages count. A successful action can miss or do nothing."""
+    for verb, key in re.findall(
+        r'^(?:mise )?[Cc]ache (restored from key|saved(?: from [^\n]+)? with key|'
+        r'not found for(?: input keys)?):? "?([^\s",]+)', text, re.M
+    ):
+        event = {"restored": "hit", "saved": "saved", "not": "miss"}[verb.split()[0]]
+        yield f"{event} {label(key[:64])}"
+    # rust-cache can restore a prefix match even when its cache-hit output is false.
+    for key, full in re.findall(r'^Restored from cache key "([^"\n]+)" full match: (true|false)\.', text, re.M):
+        yield f"{'hit' if full == 'true' else 'partial hit'} {label(key[:64])}"
+    if re.search(r"^No cache found\.\r?$", text, re.M):
+        yield "miss"
+    if re.search(r"^(Cache up-to-date\.|Cache hit occurred on the primary key .+, not saving cache\.)\r?$",
+                 text, re.M):
+        yield "save skipped"
+
+
+def action_rows(name, text):
+    # The jobs API only times the outer composite. Match each end to its own
+    # start, including post-job actions which reuse the same display names.
+    actions = {}
+    post = ""
+    for marker in re.finditer(
+        r"^##\[start-action display=([^;\n]+);id=([^\]\n]+)\]|"
+        r"^##\[end-action id=([^;\n]+);outcome=(\w+);.*duration_ms=(\d+)\]|"
+        r"^Post job cleanup\.\r?$", text, re.M
+    ):
+        title, start, end, outcome, ms = marker.groups()
+        if start:
+            actions[start] = (title.split("@")[0][:128], marker.end())
+        elif not end:
+            post = "Post "
+        elif end in actions:
+            title, offset = actions.pop(end)
+            cache = ""
+            if title.startswith(("Cache ", "Run jdx/mise-action", "Run actions/cache", "Run Swatinem/rust-cache")):
+                if outcome == "skipped":
+                    cache = "skipped"
+                else:
+                    cache = ", ".join(cache_events(text[offset:marker.start()])) or "unknown"
+            yield f"| {name} | {label(post + title)} | {outcome} | {ms} | {cache} |"
+    # Older Windows jobs ran mise directly, without nested action markers.
+    if "##[start-action " not in text:
+        for block in re.split(r"^##\[group\]Run |^Post job cleanup\.", text, flags=re.M):
+            if block.startswith("jdx/mise-action@"):
+                yield f"| {name} | mise | ? | ? | {', '.join(cache_events(block)) or 'unknown'} |"
+    if "Creating dialyxir_" in text:
+        yield f"| {name} | Built Dialyzer PLTs | | | |"
+
+
+def show_actions(rows):
+    print("<details><summary>Cache evidence and composite action timings</summary>\n")
+    print("| Job | Action | Outcome | Milliseconds | Cache evidence (key prefixes) |\n|---|---|---|---:|---|")
+    print("\n".join(rows) or "| | | | | Unknown |")
+    print("\n</details>\n")
+
+
+def log_text(raw):
+    return re.sub(r"^\S+Z ", "", raw.decode("utf-8-sig", "replace"), flags=re.M)
+
+
+def job_log(job_id):
+    # The workflow is still running. Bound both the read and time spent on gh.
+    limit = 4 * 1024 * 1024
+    cmd = ["gh", "api", f"repos/{{owner}}/{{repo}}/actions/jobs/{job_id}/logs", "--allow-escape-sequences"]
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
+        timeout = Timer(10, proc.kill)
+        timeout.start()
+        try:
+            raw = proc.stdout.read(limit + 1)
+            if len(raw) > limit:
+                proc.kill()
+            elif proc.wait() == 0:
+                return log_text(raw)
+        finally:
+            timeout.cancel()
+
+
+def windows_evidence(jobs):
+    rows = []
+    completed = [j for j in jobs if windows(j) and j["status"] == "completed" and j["runner_id"]]
+    for i, job in enumerate(completed):
+        name = label(job["name"])
+        text = job_log(job["id"]) if i < 5 else None
+        details = list(action_rows(name, text)) if text else []
+        # Keep log-derived output bounded in the hosted Markdown summary.
+        if details and sum(map(len, details)) <= 64 * 1024:
+            rows.extend(details)
+        else:
+            rows.append(f"| {name} | | | | Unknown |")
+    show_actions(rows)
+
+
 def log_evidence(path):
     """Read the attempt's job logs in memory. Never unpack or execute log content."""
     raw = api(path + "/logs", "--allow-escape-sequences")
-    harnesses, caches, exunit, rust, nested = [], [], [], [], []
+    harnesses, exunit, rust, rows = [], [], [], []
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
         if sum(f.file_size for f in archive.infolist()) > 64 * 1024 * 1024:
             print("Skipping logs over 64 MiB.\n")
@@ -95,25 +192,12 @@ def log_evidence(path):
             job = re.fullmatch(r"\d+_([^/]+)\.txt", file.filename)
             if not job:  # Skip duplicate per-step logs.
                 continue
-            text = archive.read(file).decode("utf-8-sig", "replace")
-            text = re.sub(r"^\S+Z ", "", text, flags=re.M)
+            text = log_text(archive.read(file))
             name = label(job[1].replace(" _ ", " / "))
-            # Composite actions expose only the outer step in the jobs API.
-            actions = {key: title for title, key in re.findall(
-                r"^##\[start-action display=([^;\n]+);id=([^\]\n]+)\]", text, re.M)}
-            for key, outcome, ms in re.findall(
-                r"^##\[end-action id=([^;\n]+);outcome=(\w+);.*duration_ms=(\d+)\]", text, re.M
-            ):
-                if key in actions and outcome != "skipped":
-                    nested.append(f"| {name} | {label(actions[key].split('@')[0])} | {outcome} | {ms} |")
-            for action, key in re.findall(
-                r'^(?:mise )?[Cc]ache (restored from key|saved with key|not found for(?: input keys)?):? "?([^\s",]+)',
-                text, re.M):
-                caches.append(f"{name} {action} {label(key[:64])}")
-            if "Creating dialyxir_" in text:
-                caches.append(f"{name} built Dialyzer PLTs")
+            rows.extend(action_rows(name, text))
             exunit.extend(re.findall(r"^Result: (\d+) passed", text, re.M))
-            rust.extend(re.findall(r"^test result: ok\. (\d+) passed", text, re.M))
+            rust.extend(re.findall(r"^test result: (?:ok|FAILED)\. (\d+) passed; \d+ failed; (\d+) ignored;",
+                                   text, re.M))
             # Kani interleaves workers. Match each duration to its own thread.
             pending = {}
             for thread, harness, seconds in re.findall(
@@ -125,15 +209,11 @@ def log_evidence(path):
                 elif thread in pending:
                     harnesses.append((pending.pop(thread), name, seconds))
 
+    passed = sorted((count for count, _ in rust), key=int)
+    ignored = sum(int(count) for _, count in rust) if rust else "?"
     print(f"Observed passes by suite. ExUnit {', '.join(sorted(exunit, key=int)) or '?'}. "
-          f"Rust {', '.join(sorted(rust, key=int)) or '?'}.\n")
-    print("<details><summary>Cache evidence and composite action timings</summary>\n")
-    print("Cache key prefixes and PLT builds\n")
-    print("\n".join("- " + line for line in sorted(caches)) or "Unknown")
-    if nested:
-        print("\n| Job | Action | Outcome | Milliseconds |\n|---|---|---|---:|")
-        print("\n".join(nested))
-    print("\n</details>\n")
+          f"Rust {', '.join(passed) or '?'}. Rust reported {ignored} ignored across suite runs.\n")
+    show_actions(rows)
     if not harnesses:
         print("Per-harness timings unavailable.\n")
         return
@@ -203,7 +283,7 @@ def report(run, jobs, created, case, groups):
           f"Slowest ordinary Kani shard **{duration(slowest)}**.\n")
     print("| Job | Result | Dependency wait | Unexplained | Queue estimate | Active | Phases |")
     print("|---|---|---:|---:|---:|---:|---|")
-    for job in work:
+    for job in active:
         ready = max((j["end"] for j in inputs(job, work)), default=start)
         queued = timestamp(job["created_at"])
         gap = max(0, queued - ready) if queued else job["start"] - ready
@@ -228,8 +308,11 @@ def compare(groups):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--logs", action="store_true",
-                        help="also inspect cache, test and Kani evidence in completed attempt logs")
+    logs = parser.add_mutually_exclusive_group()
+    logs.add_argument("--logs", action="store_true",
+                      help="also inspect cache, test and Kani evidence in completed attempt logs")
+    logs.add_argument("--windows-logs", action="store_true",
+                      help="report the latest attempt only, including cache evidence from completed Windows jobs")
     parser.add_argument("runs", nargs="+", metavar="[CASE=]RUN_ID[,RUN_ID...]")
     args = parser.parse_args()
     cases = {}
@@ -247,13 +330,18 @@ def main():
         run = json.loads(api(run_id))
         if run["name"] not in ("CI", "Proofs"):
             parser.error(f"run {run_id} is outside Wyram CI and Proofs")
-        for number in range(1, run["run_attempt"] + 1):
+        first = run["run_attempt"] if args.windows_logs else 1
+        for number in range(first, run["run_attempt"] + 1):
             path = f"{run_id}/attempts/{number}"
             attempt = run if number == run["run_attempt"] else json.loads(api(path))
             pages = json.loads(api(path + "/jobs?per_page=100", "--paginate", "--slurp"))
             jobs = [j for page in pages for j in page["jobs"] if j["run_attempt"] == number]
             report(attempt, jobs, timestamp(run["created_at"]), case, groups)
-            if args.logs:
+            if args.windows_logs:
+                windows_evidence(jobs)
+            elif args.logs and attempt["status"] != "completed":
+                print("Attempt still in progress. Skipping attempt logs.\n")
+            elif args.logs:
                 try:
                     log_evidence(path)
                 except (subprocess.CalledProcessError, zipfile.BadZipFile):
