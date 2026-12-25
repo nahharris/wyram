@@ -401,6 +401,7 @@ impl Hud {
                 }
                 ui.add_space(6.0);
             }
+            #[cfg(not(target_arch = "wasm32"))]
             if pixel::button(ui, "Quit game") {
                 self.quit = true;
             }
@@ -449,6 +450,7 @@ impl Hud {
             s.fps_limit = Some(limit as u16).filter(|limit| *limit < unlimited);
 
             for (name, on) in [
+                #[cfg(not(target_arch = "wasm32"))]
                 ("V-sync", &mut s.vsync),
                 ("Camera effects", &mut s.camera_effects),
                 ("Show FPS", &mut s.show_fps),
@@ -479,6 +481,8 @@ impl Hud {
             let size = vec2(2.0 * COLUMN, rows as f32 * pixel::LINE);
             let (list, _) = ui.allocate_exact_size(size, Sense::hover());
             for (i, (button, name)) in CONTROLS.iter().enumerate() {
+                #[cfg(target_arch = "wasm32")]
+                let button = &crate::browser::key_name(button);
                 let cell = vec2((i / rows) as f32 * COLUMN, (i % rows) as f32 * pixel::LINE);
                 let label = format!("{button}: {name}");
                 pixel::text(

@@ -54,7 +54,7 @@ fn liquid_tint(surface: Surface) -> vec3<f32> {
 // Unrelated numbers for neighboring blocks, always the same for one block.
 fn dice(block: vec3<i32>) -> u32 {
   let p = bitcast<vec3<u32>>(block);
-  var h = p.x * 0x8da6b343u ^ p.y * 0xd8163841u ^ p.z * 0xcb1ab31fu;
+  var h = (p.x * 0x8da6b343u) ^ (p.y * 0xd8163841u) ^ (p.z * 0xcb1ab31fu);
   h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
   h = (h ^ (h >> 12u)) * 0x297a2d39u;
   return h ^ (h >> 15u);
