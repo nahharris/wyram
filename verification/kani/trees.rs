@@ -65,8 +65,10 @@ fn a_landing_has_solid_footing() {
 
 /// Each successful sample stands for a column checked down to five below ground
 /// by a_landing_has_solid_footing. A missing one can occur at any step.
+/// The path takes at most five steps. Comparing the two i32 coordinates
+/// can also run an eight-byte memcmp, plus its loop exit.
 #[kani::proof]
-#[kani::unwind(7)]
+#[kani::unwind(10)]
 fn a_root_stops_at_the_first_bad_landing_and_digs_in() {
     let support = between(2, 64);
     let reach = between(4, 16).min(REACH);
