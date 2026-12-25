@@ -2,6 +2,7 @@
 //! for square tiles in rings of growing cell size; this module meshes them and draws them
 //! wherever no loaded chunk is drawn.
 #[cfg(target_arch = "wasm32")]
+#[rustfmt::skip]
 #[path = "../../../../../web/client/tiles.rs"]
 mod tiles;
 #[cfg(target_arch = "wasm32")]

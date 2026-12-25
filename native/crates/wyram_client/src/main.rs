@@ -1,4 +1,7 @@
+// The browser's files keep their own format check, so that nothing under web/ can fail this
+// crate's.
 #[cfg(target_arch = "wasm32")]
+#[rustfmt::skip]
 #[path = "../../../../web/client/browser.rs"]
 mod browser;
 #[cfg(target_arch = "wasm32")]
