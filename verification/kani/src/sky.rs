@@ -115,8 +115,8 @@ fn some_overhead(slab: Slab, eye: f32) -> f32 {
     share
 }
 
-/// No rain and no darkness of its clouds is left for an eye above them, and nobody sees more
-/// of any part than there is.
+/// No rain and no darkness of its clouds is left for an eye above them. Below them nothing is
+/// missing.
 #[kani::proof]
 #[kani::unwind(4)]
 #[kani::stub(clouds::overhead, some_overhead)]
@@ -134,18 +134,31 @@ fn rain_and_its_darkness_stay_below_the_rain_clouds() {
         assert!(seen.rain == now.rain, "less rain below its clouds");
         assert!(seen.rain_clouds == now.rain_clouds, "less darkness");
     }
-    for (seen, now) in [
-        (seen.rain_clouds, now.rain_clouds),
-        (seen.scattered, now.scattered),
-        (seen.veils, now.veils),
-        (seen.rain, now.rain),
-        (seen.storm, now.storm),
-        (seen.fog, now.fog),
-    ] {
-        assert!(0.0 <= seen && seen <= now, "more than there is");
-    }
     kani::cover!(eye >= end(rain_clouds) && now.rain > 0.0);
     kani::cover!(eye <= rain_clouds.base && now.rain > 0.0);
+}
+
+/// At any height, nobody sees more of any part of the weather than there is.
+#[kani::proof]
+#[kani::unwind(4)]
+#[kani::stub(clouds::overhead, some_overhead)]
+fn an_eye_never_sees_more_weather_than_there_is() {
+    let parts = |weather: Weather| {
+        [
+            weather.rain_clouds,
+            weather.scattered,
+            weather.veils,
+            weather.rain,
+            weather.storm,
+            weather.fog,
+        ]
+    };
+    let now = any_weather();
+    let seen = now.seen_from(any_eye(), any_heights());
+    let part: usize = kani::any();
+    kani::assume(part < 6);
+    let [seen, now] = [seen, now].map(|weather| parts(weather)[part]);
+    assert!(0.0 <= seen && seen <= now, "more than there is");
 }
 
 /// On the way to what the engine says, amounts stay between 0 and 1.

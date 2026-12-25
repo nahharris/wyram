@@ -8,6 +8,7 @@ import Runs
 import Near
 import Groups
 import Region
+import Weather
 
 -- Register each claimed theorem here, including those in new modules.
 open Lean in
@@ -24,7 +25,11 @@ run_cmd do
                ``Wear.zero_exact, ``Wear.only_loses, ``Wear.tile_keeps_solid,
                ``Near.box, ``Near.loaded, ``Near.ball, ``Near.rings, ``Near.oneFewest,
                ``Near.keepBound, ``Near.keepAfterMove, ``Near.keepCurrent,
-               ``Groups.rockBetween, ``Groups.chasmsStayClear, ``Groups.placesExist] do
+               ``Groups.rockBetween, ``Groups.chasmsStayClear, ``Groups.placesExist,
+               ``Weather.rain_needs_clouds, ``Weather.clouded_amounts,
+               ``Weather.clouded_never_jumps, ``Weather.above, ``Weather.above_never_jumps,
+               ``Weather.mix_keeps_order, ``Weather.change_amounts,
+               ``Weather.change_never_jumps] do
     let .thmInfo _ ← getConstInfo name | throwError "{name} is not a theorem"
     let deps ← collectAxioms name
     for dep in deps do
