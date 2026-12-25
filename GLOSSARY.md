@@ -38,7 +38,7 @@ _Avoid_: Death of the world, apocalypse
 ## The living world
 
 **Realm**:
-One of the four parts of the world: the surface, the underworld, the ocean and the skies. Each holds many biomes, and none matters more than another.
+One of the four parts of the world: the surface, the underworld, the ocean and the skies. Each has biomes of its own, and none matters more than another.
 _Avoid_: Frontier, dimension, layer
 
 **Creature**:
