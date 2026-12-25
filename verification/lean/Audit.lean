@@ -99,10 +99,12 @@ run_cmd do
   let src := api ++ "lib/wyram/"
   let result ← IO.Process.output {
     cmd := "elixir"
-    args := #["-r", src ++ "block/ref.ex", "-r", src ++ "world_gen/schema.ex",
+    args := #["-r", src ++ "block/ref.ex", "-r", src ++ "block/submerged.ex",
+              "-r", src ++ "world_gen/schema.ex",
               "-r", src ++ "world_gen/part.ex", "-r", src ++ "world_gen/structure.ex",
               "-e", "ExUnit.start()", "-r", api ++ "test/structure_compaction_test.exs",
-              "-r", "crownbacks_test.exs"] }
+              "-r", "crownbacks_test.exs", "-r", "../../plugins/wyram/lib/giant_trees.ex",
+              "-r", "../../scripts/test-hollow-forms.exs", "-r", "giant_trees_test.exs"] }
   if result.exitCode != 0 then
     throwError "Structure compaction failed: {result.stdout}{result.stderr}"
   logInfo m!"Structure compaction against Elixir: {result.stdout}"
@@ -116,7 +118,8 @@ run_cmd do
   let plugin := "../../plugins/wyram/lib/"
   let result ← IO.Process.output {
     cmd := "elixir"
-    args := #["-r", api ++ "block/ref.ex", "-r", api ++ "world_gen/schema.ex",
+    args := #["-r", api ++ "block/ref.ex", "-r", api ++ "block/submerged.ex",
+              "-r", api ++ "world_gen/schema.ex",
               "-r", api ++ "world_gen/part.ex", "-r", api ++ "world_gen/structure.ex",
               "-r", plugin ++ "stone_trunks/pieces.ex", "-r", plugin ++ "stone_trunks/grove.ex",
               "-r", plugin ++ "stone_trunks.ex", "../../scripts/test-stone-trunk-breaks.exs"] }
