@@ -15,7 +15,12 @@ const EMISSIVE = 0x1000000u;
 const UPRIGHT = 0x2000000u;
 const LIQUID = 0x4000000u;
 
+// A face against a liquid, or of a thin block that stands in one. See paint.rs.
+const IN_LIQUID = 0x300000u;
+
 fn face_of(paint: u32) -> u32 { return (paint >> 16u) & 7u; }
+
+fn in_liquid(paint: u32) -> bool { return (paint & PLAIN) == 0u && (paint & IN_LIQUID) != 0u; }
 
 // Faces come in pairs along X, Y and Z, the positive direction first.
 fn normal_of(paint: u32) -> vec3<f32> {

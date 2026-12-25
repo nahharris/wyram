@@ -148,6 +148,9 @@ fn openness(pixel: vec2<i32>, world: vec3<f32>, dir: vec3<f32>, jitter: f32) -> 
   var through = 1.0;
   var glow = vec3<f32>(0.0);
   var last = start;
+  // The water that the eye is in.
+  var around_eye = Water(vec3<f32>(1.0), 0.0);
+  if submerged { around_eye = water_around(light.eye.xyz); }
   for (var i = 0; i < steps; i++) {
     let next = start + (far - start) * pow(f32(i + 1) / f32(steps), 1.8);
     let p = light.eye.xyz + dir * mix(last, next, jitter);
@@ -159,8 +162,14 @@ fn openness(pixel: vec2<i32>, world: vec3<f32>, dir: vec3<f32>, jitter: f32) -> 
     if roof.sky > 0.0 { shady += around * 0.94 * roof.sky * sky_reaches(p); }
     var own = vec3<f32>(1.0);
     if submerged {
-      // What one sees from inside water is water, up to its surface.
-      let water = water_above(p);
+      // What one sees from inside water is water, up to its surface, also below a rock that
+      // hangs in it. Below a rock that rises out of it, the map shows no surface. Then it is
+      // the one over the eye.
+      var water = water_above(p, true);
+      let below = around_eye.depth + light.eye.y - p.y;
+      if water.depth <= 0.0 && around_eye.depth > 0.0 && below > 0.0 {
+        water = Water(around_eye.color, below);
+      }
       sunny *= through_water(water, water.depth / max(light.toward.y, 0.35));
       shady *= through_water(water, water.depth);
       own = mix(vec3<f32>(1.0), light.liquid.rgb, 0.7);

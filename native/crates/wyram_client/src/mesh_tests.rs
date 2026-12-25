@@ -1099,3 +1099,71 @@ fn a_line_that_leaves_a_liquid_stops_at_the_next_one() {
     assert_eq!(from(3.5), Some([5, 0, 0]));
     assert_eq!(from(5.5), Some([6, 0, 0]));
 }
+
+#[test]
+fn a_face_against_a_liquid_says_so_and_does_not_join_a_dry_one() {
+    // A stone floor. Water one block deep stands on its western half, with a rail in it.
+    // A pillar of stone rises out of the water.
+    let mut world = submerged_world();
+    for key in NEIGHBORS {
+        assert!(world.receive_packed(key, 1, bytes(|_| 0)));
+    }
+    let data = bytes(|i| {
+        let x = i % CHUNK_SIDE;
+        let z = i / CHUNK_SIDE % CHUNK_SIDE;
+        match (i / (CHUNK_SIDE * CHUNK_SIDE), x, z) {
+            (0, ..) | (1..=2, 5, 5) => 1,
+            (1, 3, 3) => WET_RAIL,
+            (1, 0..8, _) => 10,
+            _ => 0,
+        }
+    });
+    assert!(world.receive_packed([0; 3], 1, data));
+    let mesh = world.mesh_job([0; 3]).unwrap().build();
+    let stone: Vec<_> = mesh.as_chunks::<6>().0.iter().collect();
+    let stone = stone.into_iter().filter(|quad| quad[0].paint.id() == 1);
+    let mut seen = [0; 4];
+    for quad in stone {
+        let low = |axis: usize| {
+            quad.iter()
+                .map(|v| v.position[axis])
+                .fold(f32::MAX, f32::min)
+        };
+        let high = |axis: usize| {
+            quad.iter()
+                .map(|v| v.position[axis])
+                .fold(f32::MIN, f32::max)
+        };
+        let wet = quad[0].paint.is_wet();
+        assert!(quad.iter().all(|v| v.paint == quad[0].paint));
+        match (quad[0].paint.face(), low(1), high(1)) {
+            // The floor under the water, under the rail included, and the floor in the air.
+            (2, 1.0, 1.0) => {
+                assert_eq!(wet, high(0) <= 8.0, "{:?}", [low(0), high(0)]);
+                assert!(low(0) >= 8.0 || high(0) <= 8.0);
+                seen[usize::from(wet)] += 1;
+            }
+            // The pillar is wet up to the water line and dry above it.
+            (0 | 1 | 4 | 5, bottom, top) if bottom >= 1.0 => {
+                assert_eq!(
+                    (wet, top),
+                    if bottom == 1.0 {
+                        (true, 2.0)
+                    } else {
+                        (false, 3.0)
+                    }
+                );
+                seen[2 + usize::from(wet)] += 1;
+            }
+            // The sides and the underside of the floor and the top of the pillar touch air.
+            _ => assert!(!wet),
+        }
+    }
+    assert!(
+        seen[0] >= 1 && seen[1] >= 1 && seen[2..] == [4, 4],
+        "{seen:?}"
+    );
+    // The liquid and what stands in it keep their marks.
+    let others = mesh.iter().filter(|v| v.paint.id() != 1);
+    assert!(others.clone().count() > 0 && others.clone().all(|v| !v.paint.is_wet()));
+}

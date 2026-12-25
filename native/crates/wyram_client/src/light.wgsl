@@ -115,32 +115,56 @@ fn skylight(world: vec3<f32>) -> f32 {
 
 struct Water { color: vec3<f32>, depth: f32 }
 
-// Color of the water above a place and how much there is of it.
-fn water_above(world: vec3<f32>) -> Water {
-  let none = Water(vec3<f32>(1.0), 0.0);
-  let place = mapped(world, OVERHEAD);
-  if any(abs(place.xy - 0.5) >= vec2<f32>(0.5)) { return none; }
-  let texel = vec2<i32>(place.xy * WATER_SIDE);
+// The water that one texel of its map shows over a place in the map from above. `inside`
+// says that the place is known to lie in a liquid. For any other place the maps have to tell.
+fn water_over(texel: vec2<i32>, place: vec3<f32>, inside: bool) -> Water {
   let color = textureLoad(water_colors, texel, 0);
   let top = textureLoad(water_heights, texel, 0);
-  if color.a == 0.0 || top >= place.z { return none; }
+  if color.a == 0.0 || top >= place.z { return Water(vec3<f32>(1.0), 0.0); }
   // Land under a lake that floats in the sky is not in its water: the ground of the lake is
-  // far above it.
+  // far above it. A rock that hangs in the water looks the same from above, so this is only
+  // asked for places that may be dry.
   let ground = textureLoad(shadow_maps, vec2<i32>(place.xy * SHADOW_SIDE), OVERHEAD, 0);
   let height = -1.0 / light.maps[OVERHEAD][1][2];
-  if ground < 1.0 && ground > top && (place.z - ground) * height > 12.0 { return none; }
+  if !inside && ground < 1.0 && ground > top && (place.z - ground) * height > 12.0 {
+    return Water(vec3<f32>(1.0), 0.0);
+  }
   return Water(color.rgb, (place.z - top) * height);
 }
 
+// Color of the water above a place and how much there is of it.
+fn water_above(world: vec3<f32>, inside: bool) -> Water {
+  let place = mapped(world, OVERHEAD);
+  if any(abs(place.xy - 0.5) >= vec2<f32>(0.5)) { return Water(vec3<f32>(1.0), 0.0); }
+  return water_over(vec2<i32>(place.xy * WATER_SIDE), place, inside);
+}
+
+// The same for a place that lies in a liquid. A rock that rises out of the liquid hides its
+// surface from above. Below such a rock the surface beside it counts, up to 12 blocks away.
+fn water_around(world: vec3<f32>) -> Water {
+  let place = mapped(world, OVERHEAD);
+  if any(abs(place.xy - 0.5) >= vec2<f32>(0.5)) { return Water(vec3<f32>(1.0), 0.0); }
+  let at = vec2<i32>(place.xy * WATER_SIDE);
+  var texel = at;
+  for (var i = 0; i < 16 && textureLoad(water_colors, texel, 0).a == 0.0; i++) {
+    let angle = f32(i) * 2.39996;
+    let aside = vec2<f32>(cos(angle), sin(angle)) * (2.0 + 1.5 * f32(i));
+    texel = clamp(at + vec2<i32>(round(aside)), vec2<i32>(0), vec2<i32>(i32(WATER_SIDE) - 1));
+  }
+  return water_over(texel, place, true);
+}
+
 // A distant face outside the map knows the run of liquid directly against
-// it. A lake separated from the face by an island cannot be that run.
-fn water_at_face(world: vec3<f32>, run: u32) -> Water {
+// it. A lake separated from the face by an island cannot be that run. Inside the map, the
+// run or the paint still says that the face lies in a liquid.
+fn water_at_face(world: vec3<f32>, paint: u32, run: u32) -> Water {
   if run != 0u && any(abs(mapped(world, OVERHEAD).xy - 0.5) >= vec2<f32>(0.5)) {
     let surface = surface_of((run & 0xffffu) | (2u << 16u));
     let top = f32(bitcast<i32>(run) >> 16u) * 0.25;
     return Water(liquid_tint(surface), max(top - world.y, 0.0));
   }
-  return water_above(world);
+  if run != 0u || in_liquid(paint) { return water_around(world); }
+  return water_above(world, false);
 }
 
 // The share of light that is left after some blocks of water.
@@ -186,7 +210,7 @@ fn lit_at(world: vec3<f32>, paint: u32, slopes: Slopes, run: u32) -> vec4<f32> {
     if light.liquid.w == 0.0 {
       // On its way out to the eye, its light crosses the water too. Lava would look dead with
       // all of it.
-      let water = water_at_face(world + vec3<f32>(0.0, 0.1, 0.0), run);
+      let water = water_at_face(world + vec3<f32>(0.0, 0.1, 0.0), paint, run);
       shown *= through_water(water, water.depth * 0.3);
     }
     return vec4<f32>(shown, color.a);
@@ -216,7 +240,7 @@ fn lit_at(world: vec3<f32>, paint: u32, slopes: Slopes, run: u32) -> vec4<f32> {
     return vec4<f32>(water.rgb + color.rgb * glowlight(world, normal) * 0.5, water.a);
   }
   let around = mix(light.ground.rgb, light.sky.rgb, normal.y * 0.5 + 0.5) + LIGHTNING * flash_at(world.y);
-  let water = water_at_face(place + normal * 0.2, run);
+  let water = water_at_face(place + normal * 0.2, paint, run);
   let sunny = light.sun.rgb * sun * through_water(water, water.depth / max(light.toward.y, 0.35));
   let shady = (around * open + dark) * through_water(water, water.depth);
   let wet = select(rain_at(world.y) * open * max(normal.y, 0.0), 0.0, water.depth > 0.0);
