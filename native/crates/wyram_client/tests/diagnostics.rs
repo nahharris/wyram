@@ -1,6 +1,6 @@
 //! Release builds contain no developer diagnostics, whatever the environment asks for. Every other
 //! build keeps them, which also shows that these checks can find them.
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
@@ -90,7 +90,24 @@ fn launch(folder: &Path) -> Vec<serde_json::Value> {
             .spawn()
             .unwrap(),
     );
-    let engine = client.0.stdin.take().unwrap();
+    let mut engine = client.0.stdin.take().unwrap();
+    // Feed the same marked snapshot to both builds. The epoch on subsequent
+    // inputs confirms that even the release processed this snapshot.
+    let snapshot = serde_json::json!({
+        "type": "character_states",
+        "characters": [{
+            "id": "player", "sequence": 57, "epoch": 7, "trace_jump": 19,
+            "x": 0.5, "y": 13.25, "z": 0.5, "feet": [0.5, 11.75, 0.5],
+            "radius": 0.375, "height": 1.75, "eye_height": 1.5,
+            "velocity": [0.0, 6.0, 0.0], "yaw": 0.0, "pitch": 0.0,
+            "unavailable": false
+        }]
+    });
+    let bytes = serde_json::to_vec(&snapshot).unwrap();
+    engine
+        .write_all(&(bytes.len() as u32).to_be_bytes())
+        .unwrap();
+    engine.write_all(&bytes).unwrap();
     let mut output = client.0.stdout.take().unwrap();
     let mut said = Vec::new();
     let mut inputs = 0;
@@ -147,15 +164,24 @@ fn a_launched_release_ignores_every_development_switch() {
     std::fs::remove_dir_all(&folder).unwrap();
 
     let find = |kind: &str| said.iter().find(|packet| packet["type"] == kind);
-    assert!(find("input").is_some(), "the client drew no frame");
+    let inputs: Vec<_> = said
+        .iter()
+        .filter(|packet| packet["type"] == "input" && packet["epoch"] == 7)
+        .collect();
+    assert!(!inputs.is_empty(), "the client missed the player snapshot");
     let view = find("view").expect("the client asks for a view distance");
     let packed = find("capabilities").is_some();
     if is_release() {
+        assert!(said.iter().all(|packet| packet.get("jump_frame").is_none()));
         assert_eq!(files, Vec::<String>::new());
         assert_ne!(view["near"], 3);
         assert_ne!(view["rings"], 4);
         assert!(packed);
     } else {
+        let receipt = &inputs.last().unwrap()["jump_frame"];
+        assert_eq!(receipt[0], 19);
+        assert_eq!(receipt[1], 57);
+        assert!(receipt[2].as_u64().is_some_and(|frame| frame > 0));
         assert_eq!(files, ["frames.adapter.json", "frames.jsonl"]);
         assert_eq!((&view["near"], &view["rings"]), (&3.into(), &4.into()));
         assert!(!packed);
