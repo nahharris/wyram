@@ -36,6 +36,7 @@ true = Enum.any?(rooms, &(&1.height >= 50))
 true = Enum.any?(rooms, & &1.entrance)
 
 Code.require_file("test-sixpeak.exs", __DIR__)
+Code.require_file("test-stone-trunks.exs", __DIR__)
 
 # Digging into plain rock and building in plain air last beyond a restart of their region.
 {px, pz} = {8192, -8192}

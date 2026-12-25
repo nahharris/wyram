@@ -1,10 +1,11 @@
 use wyram_core::{
     read_block,
-    worldgen::{Field, Generator, Settings, Structure, StructurePart},
+    worldgen::{Field, Generator, Settings, Structure, StructurePart, TILE_CELLS, TileColumns},
 };
 
 const BONE: u16 = 9;
 const MARROW: u16 = 10;
+const HEART: u16 = 11;
 
 fn part(from: [f64; 3], to: [f64; 3], radius: [f64; 2], block: u16) -> StructurePart {
     StructurePart {
@@ -420,6 +421,92 @@ fn wear_breaks_thin_ends_without_severing_the_middle_of_a_thick_arch() {
         }
     }
     assert!(broken > 0);
+}
+
+/// A trunk of three layers. Its top is taken off by a cut that tapers to
+/// nothing over a hundredth of a block, which is half a ball with a flat face.
+fn trunk(wear: f64) -> Structure {
+    let layer = |r, block| part([0.0, -12.0, 0.0], [0.0, 60.0, 0.0], [r, r], block);
+    Structure {
+        scale: [1.0; 2],
+        wear,
+        parts: vec![
+            layer(20.0, BONE),
+            layer(17.0, MARROW),
+            layer(5.0, HEART),
+            part([0.0, 60.0, 0.0], [0.0, 59.99, 0.0], [26.0, 0.0], 0),
+        ],
+        ..skeleton()
+    }
+}
+
+#[test]
+fn a_tapered_cut_breaks_a_trunk_off_flat_and_wear_keeps_its_layers_nested() {
+    let g = Generator::new(2026, settings(trunk(0.3))).unwrap();
+    let [ax, ay, az] = g.structure_anchors([-2048; 2], [2048; 2])[0];
+    let layers = [HEART, MARROW, BONE];
+    let (mut counts, mut bare) = ([0; 3], 0);
+    for dx in -24..=24 {
+        for dz in -24..=24 {
+            let (x, z) = (ax + dx, az + dz);
+            let apart = (f64::from(dx).powi(2) + f64::from(dz).powi(2)).sqrt();
+            // Nothing stays above the break, not even the rounded end of the trunk.
+            for y in ay + 60..ay + 104 {
+                assert_eq!(g.voxel([x, y, z]), 0, "above the break at {dx} {dz}");
+            }
+            for y in [ay + 30, ay + 59] {
+                let found = g.voxel([x, y, z]);
+                // Wear moves every layer inward and never past the next one.
+                let inner = [5.0, 17.0, 20.0];
+                match layers.iter().position(|id| *id == found) {
+                    Some(layer) => {
+                        assert!(apart <= inner[layer] + 0.71, "{found} at {dx} {dz}");
+                        counts[layer] += 1;
+                    }
+                    None => assert!(found == 0 || apart > 20.0, "{found} at {dx} {dz}"),
+                }
+                assert!(found != 0 || apart > 16.0, "a hole at {dx} {dz}");
+                assert!(found == HEART || apart > 3.5, "no heart at {dx} {dz}");
+                let open = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+                    .iter()
+                    .any(|[a, b]| g.voxel([x + a, y, z + b]) == 0);
+                bare += usize::from(found == MARROW && open);
+            }
+            // The face of the break is whole: one can walk across it.
+            assert!(apart > 15.0 || g.voxel([x, ay + 59, z]) > 0);
+        }
+    }
+    assert!(counts.iter().all(|count| *count > 50), "{counts:?}");
+    // The bark stays between the wood and the air around the trunk.
+    assert!(bare * 200 < counts[1], "{bare} of {} bare", counts[1]);
+
+    // Chunks agree with single places across the break.
+    let key = [ax, ay + 59, az].map(|v| v.div_euclid(16));
+    let data = g.chunk(key).unwrap();
+    let chunk = wyram_core::ChunkData::parse(&data).unwrap();
+    for i in 0..4096 {
+        let offset = [i % 16, i / 256, i / 16 % 16];
+        let p = std::array::from_fn(|a| key[a] * 16 + offset[a] as i32);
+        assert_eq!(chunk.get(i), g.voxel(p), "{p:?}");
+    }
+
+    // Every ring of distant tiles shows the same break at the same height.
+    for cell in [2, 4, 8, 16] {
+        let [cx, cz] = [ax, az].map(|v| v.div_euclid(cell));
+        let key = [cx, cz].map(|v| v.div_euclid(TILE_CELLS));
+        let tile = TileColumns::decode(&g.distant_tile(cell, key, &[]).unwrap()).unwrap();
+        let runs = tile.column(cx.rem_euclid(TILE_CELLS), cz.rem_euclid(TILE_CELLS));
+        let at = |y| {
+            runs.iter()
+                .find(|(top, _)| y <= *top)
+                .map_or(0, |(_, id)| *id)
+        };
+        let p = |y| [cx * cell + cell / 2, y, cz * cell + cell / 2];
+        for y in ay + 40..ay + 104 {
+            assert_eq!(at(y) > 0, g.voxel(p(y)) > 0, "cell {cell}, {:?}", p(y));
+        }
+        assert!(at(ay + 59) > 0 && at(ay + 60) == 0, "cell {cell}");
+    }
 }
 
 #[test]
