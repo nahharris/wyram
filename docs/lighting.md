@@ -124,6 +124,8 @@ The world is drawn into a picture that can hold light brighter than white. `film
 | Storm, no limit | 5.4 ms | 5.2 ms |
 | Either, following a 120 Hz screen | 8.3 ms | 4.3 ms |
 
+The three layers of clouds take 0.3 ms more of the card than the flat clouds before them, both from the ground in a storm and above it. That was measured while following a 120 Hz screen.
+
 The card lowers its clock when it has little to do, which can double such numbers, so compare only captures taken in the same way. A window behind others always follows the screen, even without a limit, so keep it in front while measuring.
 
 ## Tests
