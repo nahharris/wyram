@@ -190,6 +190,7 @@ rooms: %Wyram.WorldGen.Rooms{
 
 - **Large ones first.** The larger a room, the more often it is sealed. The grid and the `density` of the rooms limit how close sealed caverns can be.
 - **The trail.** Veins of the block run through the rock around the cavern. From every side they become more frequent and thicker toward it. Each vein is a chain of blocks that touch face to face and ends inside the cavern, so whoever follows one gets there. A vein also shows in the floor or the wall of another cave that it meets.
+- **Very low caverns** can have a floor that rises above the place where the veins meet. Such a cavern gets no trail. With rooms 6 blocks high that is one in about 4,000. None was found with rooms from 14 blocks.
 - **The trail block** should be solid and look unlike the rock and its [cover](#cover). It replaces only the rock of the underworld. The trail ends at the roof of the underworld and leaves the lowest layer alone.
 - **For new generator code:** whatever opens rock must respect `Column::is_kept`, as `Column::opened` does for carvers. Otherwise it could open a sealed cavern.
 - Only planned caverns count. A room that happens to have no way in is not listed as sealed and has no trail.
@@ -459,6 +460,8 @@ mise run dev -- -World mountains2 -Seed 41  # a chosen seed
 `WYRAM_WORLD` and `WYRAM_SEED` do the same for other launch methods; names use letters, digits, `-` and `_`. The world without a name is `default`.
 
 A world needs its native algorithm, every block name it uses, and its plugins at the saved version or newer. If one is missing, the game leaves that world unchanged and plays the next free name instead (`default-2`, and so on). It writes the reason to the log and shows it on screen each time it starts, for the first 15 seconds of play. This also happens to worlds of `density-2`, the generator from before worlds could be taller than 512 blocks, and of `density-3`, the one from before the realms. To play such a world, use an older version of the game. Damaged world metadata stops the game with an error, and a damaged region file is renamed and logged rather than overwritten. When native code would generate different terrain from the same settings, give the algorithm a new name in `Wyram.Engine.WorldGenerator`, and keep the old implementation only if its worlds should keep opening. A new optional setting needs no new name if worlds saved without it get a default that keeps their terrain.
+
+The [playground](playground.md) uses the algorithm `flat-1`: endless flat ground with its top at Y=0 and a saved place to start. Plugins cannot choose it for a game.
 
 The first versions kept one world in `worlds/world.json`. It cannot be opened any more. As long as there is no world `default`, the file is reported in the same way and left unchanged.
 

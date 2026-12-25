@@ -1,0 +1,96 @@
+# Playground
+
+The playground is a flat world with a course for each move. Use it to try a movement change in seconds.
+
+```powershell
+mise run playground
+```
+
+The ground is at Y=0, so the Y in the corner of the screen is your height above it. Courses stand side by side, from left to right. Each one starts on the near side and runs away from you.
+
+| Course | What it holds |
+| --- | --- |
+| `jump_gaps` | Trenches 2, 3, 4, 5, 6 and 7 blocks wide. A step in the corner leads back out. |
+| `walls` | Walls 1, 2, 3, 4 and 5 blocks high. Each row of blocks has its own look. Holding W and Space leads over all but the last. Next to them is an icy wall of 4 blocks, which is too slippery to scramble up. |
+| `low_tunnels` | Tunnels one block high: a short one, a long one and one with two corners. |
+| `track` | A straight running track of 120 blocks, with a line every 10 blocks. |
+| `platforms` | A stair with wooden platforms at 3, 6, 9, 12, 18 and 24 blocks, each long enough for a run-up. Step or run off the right side to fall. From 3 blocks you land lightly, and from 6 heavily, or in a roll if you press Q just before the ground. |
+| `ice` | A rink with posts to skate around, a slide lane of 60 blocks with a mark every 10, and a high wall that is icy on the left and stone on the right. A stair leads to a platform in front of it. Jump against the wall and hold Shift and W to slide down. |
+| `edges` | Edges to hang from: a long shelf with a post in the way, a thin wall and a single column, an edge under a roof, a gap whose far side only the hands reach, two walls to leap between, and a shaft that leads nowhere. |
+| `pool` | A pool 1, 2 and 6 blocks deep, with posts, a wall with three holes of one block below the surface, a wooden cover on the water and steps out at the far end. A stair on the right leads to a board above the deep part. |
+| `dive` | A pool 16 blocks deep with platforms at 4, 8, 12, 16 and 20 blocks, and a raft. Behind the raft are banks from 0 to 5 blocks above the water. W alone leads over the first two, W and Space over the next two, and a leap at the wall over the one of 4 blocks. A platform to the left has only one block of water in front. |
+| `bounce` | Three parts, from left to right. A stair with platforms at 3, 6 and 12 blocks, each with a trampoline beside it: step off the right side. A Puffcap ceiling to jump against and a Puffcap wall to run into. A chain of trampolines over a trench with gaps of 4 and 6 blocks, which ends at a wall of 4 blocks: press Space at every contact to get there. |
+| `lava_pool` | A lava pool 1 and 4 blocks deep with two posts, and a platform beside it. |
+| `hook` | Targets for the grappling hook, 8, 16, 24, 31 and 36 blocks away. The last one is out of reach. The lower half of the sixth is smooth, and hooks don't hold on it. On the right a wooden beam runs 16 blocks above free ground, in front of a platform with a stair. |
+| `swing` | Beams to swing from, in four lanes. Shoot the beam ahead and walk off the edge. On the way up shoot the next beam, or let go. The first lane leads over 24 blocks to an island, and then needs two swings in a row to the next. In the second the swing dips into a pool, and a leap out of the water begins another. In the third a trampoline throws the swing back, and the rope goes through a plate. The fourth is a row of five beams over 100 blocks, with one press of F for each. |
+| `reel` | Places to reel up to with R, in three lanes. The first is a cliff of 24 blocks: hook its highest block, reel up and climb over the edge. The second has a roof 20 blocks up that sticks far out of its cliff, and a reel ends right below it. In the third a swing under a beam leads to a wall 8 blocks above the platform. Swinging alone doesn't get onto it, but reeling in on the way does. |
+
+With the hook out, press F to let go. Release it before 0.25 seconds to shoot again at the target you aimed at when you pressed. Hold it longer to stay free. Space kicks off a swing, Left Shift lets out rope, and R reels in. Hold Left Ctrl to run or tap W twice within 0.3 seconds and hold the second press. V toggles flight.
+
+The smooth block is not part of the game. It comes from a small plugin, `test/fixtures/plugins/test_playground`, that only the playground installs.
+
+## Options
+
+Start at a course:
+
+```powershell
+mise run playground -- -Course walls
+```
+
+Restore the original playground. This deletes your edits in it:
+
+```powershell
+mise run playground -- -Reset
+```
+
+Add `-Profile perf` for an optimized client. The options can be combined.
+
+The playground keeps your edits between runs. When its courses have changed since it was built, the command says so in the terminal and opens it as it was. Use `-Reset` to get the new courses.
+
+## Where it lives
+
+The playground has its own data directory, `playground`, inside the normal game data directory. It has its own world, plugins and client settings. Normal worlds, saves and installed plugins are never opened or changed. The first run copies your client settings.
+
+It is a development tool, so the packaged game does not include it.
+
+## Add a course
+
+1. Write a module with a `course/0` function in `apps/wyram_engine/playground/courses/`.
+2. Add it to the end of `@courses` in `apps/wyram_engine/playground/playground.ex`. Courses before it keep their place.
+3. Add a row to the table above and a route in `scripts/test-playground-moves.exs`.
+
+A course is plain data in its own coordinates:
+
+```elixir
+defmodule Wyram.Playground.Courses.Pit do
+  @moduledoc "A pit with a wooden floor."
+  alias Wyram.Playground.Course
+
+  def course do
+    %Course{
+      id: "pit",
+      starts: [{"edge", {2.5, 0.0, 3.5}}],
+      boxes: [
+        {0..4, -4..-1, -5..-1, :air},
+        {0..4, -5..-5, -5..-1, "wyram:wood"}
+      ]
+    }
+  end
+end
+```
+
+- The top of the ground is `y = 0`. The character looks along `-Z`, and `X` runs to its right.
+- A box is three ranges of cells and a block name. `:air` digs into the ground. The last box wins where boxes overlap.
+- A start is a name and a feet position. Play begins at the first one. The starts must be free places to stand; a test checks this for every course.
+- Keep courses between Y=-64 and Y=127.
+
+Tests use the same course as terrain:
+
+```elixir
+course = Wyram.Playground.course("walls")
+chunks = Wyram.Playground.Course.terrain(course)
+collision = &Wyram.Engine.Native.sweep_bodies(chunks, &1)
+body = State.new(%Body{}, [%Jump{}, %Walk{}], Wyram.Playground.Course.start(course, 3))
+```
+
+By default every block in these chunks is a solid block with the handle 1. Give `terrain/2` a function from a block name to a handle when blocks must differ, for example for liquids or slippery ground.

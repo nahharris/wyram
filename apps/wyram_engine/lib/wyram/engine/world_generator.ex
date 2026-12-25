@@ -13,6 +13,7 @@ defmodule Wyram.Engine.WorldGenerator do
   alias Wyram.WorldGen.{Air, Biome, Clouds, Config, Feature, Realms, Structure, Weather}
   @layers "layers-1"
   @density "density-4"
+  @flat "flat-1"
   # The air of the skies begins this far below them. Same as in the generator.
   @high_air 64
 
@@ -74,8 +75,16 @@ defmodule Wyram.Engine.WorldGenerator do
     }
   end
 
+  @doc """
+  Endless flat ground whose top is `y = 0`, made of a surface, soil and rock block.
+  Characters start around the `spawn` cell.
+  """
+  @spec flat([pos_integer()], {integer(), integer(), integer()}) :: description()
+  def flat([_surface, _soil, _rock] = blocks, {_, _, _} = spawn),
+    do: %{algorithm: @flat, bounds: {-64, 127}, settings: %{blocks: blocks, spawn: spawn}}
+
   @spec supported?(String.t()) :: boolean()
-  def supported?(algorithm), do: algorithm in [@layers, @density]
+  def supported?(algorithm), do: algorithm in [@layers, @density, @flat]
 
   @spec open(description(), non_neg_integer()) :: {:ok, map()} | {:error, term()}
   def open(%{algorithm: @layers, bounds: bounds, settings: palette}, seed),
@@ -107,6 +116,21 @@ defmodule Wyram.Engine.WorldGenerator do
     end
   end
 
+  def open(%{algorithm: @flat, bounds: bounds, settings: settings}, seed),
+    do:
+      {:ok,
+       %{
+         resource: nil,
+         flat: settings.blocks,
+         spawn: settings.spawn,
+         seed: seed,
+         bounds: bounds,
+         weather: [weather(%Weather{rain: 0.0, fog: 0.0})],
+         air: [air(%Air{})],
+         clouds: Clouds.heights(%Clouds{}),
+         skies: nil
+       }}
+
   def open(%{algorithm: algorithm}, _seed), do: {:error, {:unsupported_generator, algorithm}}
 
   # Worlds saved before clouds had heights of their own get the usual ones.
@@ -126,6 +150,9 @@ defmodule Wyram.Engine.WorldGenerator do
   end
 
   @doc "Makes chunks, as `Wyram.Engine.ChunkData`."
+  def chunks(%{flat: blocks, bounds: bounds}, keys),
+    do: Enum.map(keys, fn {_, cy, _} = key -> {key, flat_chunk(cy, blocks, bounds)} end)
+
   def chunks(%{resource: nil} = context, keys) do
     Enum.map(keys, fn {x, y, z} = key ->
       {low, high} = context.bounds
@@ -147,6 +174,20 @@ defmodule Wyram.Engine.WorldGenerator do
       chunks
     end)
   end
+
+  defp flat_chunk(cy, blocks, {low, _}) do
+    layers = Enum.map((cy * 16)..(cy * 16 + 15), &flat_layer(&1, blocks, low))
+
+    case Enum.uniq(layers) do
+      [id] -> <<id::little-16>>
+      _ -> for id <- layers, into: <<>>, do: :binary.copy(<<id::little-16>>, 256)
+    end
+  end
+
+  defp flat_layer(y, _blocks, low) when y >= 0 or y < low, do: 0
+  defp flat_layer(-1, [surface, _, _], _), do: surface
+  defp flat_layer(y, [_, soil, _], _) when y >= -4, do: soil
+  defp flat_layer(_, [_, _, rock], _), do: rock
 
   def wire(config, blocks) do
     %{

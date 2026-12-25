@@ -1,12 +1,13 @@
 defmodule Wyram.Engine.PluginCatalogTest do
   use ExUnit.Case, async: true
 
+  alias Wyram.Ability.{Jump, Walk}
   alias Wyram.Block.Ref
-  alias Wyram.Character.Profile
-  alias Wyram.Engine.PluginCatalog
+  alias Wyram.Character.{Body, Definition, Model, Pose}
+  alias Wyram.Engine.{PluginCatalog, Surfaces}
   alias Wyram.Game.Config
   alias Wyram.Plugin.{Declaration, SourceLocation}
-  alias Wyram.WorldGen.{Biome, Feature}
+  alias Wyram.WorldGen.{Biome, Feature, Terrain}
   alias Wyram.WorldGen.Config, as: WorldGenConfig
 
   test "world generation references are revalidated on installed catalogs" do
@@ -60,6 +61,52 @@ defmodule Wyram.Engine.PluginCatalogTest do
     assert {:ok, _} = build.("brook", "brook")
     assert {:error, :liquid_waterfall} = build.("water", "brook")
     assert {:error, :liquid_waterfall} = build.("brook", "water")
+  end
+
+  test "the surface of a block reaches the collision, and a wrong one is rejected" do
+    sides = %{top: 0.5, bottom: 0.0, north: 0.0, south: 0.0, east: 0.0, west: 0.25}
+    bouncy = %{sides | top: 0.75, west: 0.0}
+    glass = block("test_game", "glass", {200, 220, 230})
+    glass = put_in(glass, [:descriptor, :surface], %{slipperiness: sides, bounciness: bouncy})
+    blocks = [block("test_game", "grass", {1, 2, 3}), glass]
+    packaged = package("test_game", blocks, [], game_config("test_game"))
+    assert {:ok, registry} = PluginCatalog.build([packaged])
+
+    touches = registry.surfaces[registry.blocks["test_game:glass"]]
+    assert %{block: "test_game:glass", side: :top, slipperiness: 0.5} = touches.top
+    assert touches.west.slipperiness == 0.25
+    assert touches.top.bounciness == 0.75 and touches.west.bounciness == 0.0
+    grass = registry.surfaces[registry.blocks["test_game:grass"]]
+    assert %{block: "test_game:grass", side: :north, slipperiness: slipperiness} = grass.north
+    assert slipperiness == 0.0
+    assert grass.top.bounciness == 0.0
+
+    # Hooks hold unless the block refuses them.
+    assert touches.top.hooks and grass.north.hooks
+    slick = put_in(glass, [:descriptor, :surface, :hooks], false)
+    packaged = package("test_game", [hd(blocks), slick], [], game_config("test_game"))
+    assert {:ok, registry} = PluginCatalog.build([packaged])
+    touches = registry.surfaces[registry.blocks["test_game:glass"]]
+    assert %{hooks: false, slipperiness: 0.5} = touches.top
+    refute touches.west.hooks
+    # Clients hear about those, for the hint at the crosshair.
+    assert Surfaces.refusing_hooks(registry.surfaces) == [registry.blocks["test_game:glass"]]
+
+    for wrong <- [
+          %{},
+          %{hooks: false},
+          %{slipperiness: sides, bounciness: bouncy, hooks: 0},
+          %{slipperiness: sides},
+          %{slipperiness: 0.5, bounciness: bouncy},
+          %{slipperiness: %{sides | top: 2.0}, bounciness: bouncy},
+          %{slipperiness: sides, bounciness: %{bouncy | top: 1.0}},
+          %{slipperiness: Map.delete(sides, :top), bounciness: bouncy},
+          %{slipperiness: sides, bounciness: bouncy, stickiness: sides}
+        ] do
+      broken = put_in(glass, [:descriptor, :surface], wrong)
+      packaged = package("test_game", [hd(blocks), broken], [], game_config("test_game"))
+      assert {:error, :unsupported_block_descriptor} = PluginCatalog.build([packaged])
+    end
   end
 
   test "liquid variants keep logical identities across registry growth and save reload" do
@@ -116,7 +163,7 @@ defmodule Wyram.Engine.PluginCatalogTest do
     assert registry.blocks == %{"test_game:grass" => 1}
     assert registry.colors == %{1 => [12, 34, 56]}
     assert registry.palette == [1, 1, 1]
-    assert registry.player_profile == Config.new!(%{palette: palette("test_game")}).profile
+    assert registry.character_definitions == [Definition.player()]
   end
 
   test "drawings reach every state of a block, and plain blocks have none" do
@@ -400,7 +447,8 @@ defmodule Wyram.Engine.PluginCatalogTest do
   test "rejects a changed compiled game that no longer matches its interface fingerprint" do
     valid = package("game", [block("game", "grass", {2, 3, 4})], [], game_config("game"))
     game_config = valid.catalog.catalog.game
-    changed_game = put_in(game_config.profile.run_speed, 9.5)
+    [player] = game_config.characters
+    changed_game = %{game_config | characters: [put_in(player.body.radius, 0.3)]}
     assert :ok = Config.validate(changed_game)
     changed = put_in(valid.catalog.catalog.game, changed_game)
 
@@ -502,30 +550,187 @@ defmodule Wyram.Engine.PluginCatalogTest do
 
   test "compiled content is registered by kind and validated even when unused by the game" do
     package = package("game", [block("game", "grass", {1, 2, 3})], [], game_config("game"))
-    module = "Elixir.Forest.Profiles.Walker"
+    module = "Elixir.Forest.Shaping.Hills"
     package = with_owned_module(package, module)
 
     content = %{
-      id: "game:walker",
+      id: "game:hills",
       plugin_id: "game",
-      local_id: "walker",
-      kind: :profile,
+      local_id: "hills",
+      kind: :shaping,
       module: module,
-      data: Profile.default(),
+      data: Terrain.new!(%{}),
       references: []
     }
 
     package = with_content(package, [content])
     assert {:ok, registry} = PluginCatalog.build([package])
-    assert registry.content[{:profile, "game:walker"}] == content.data
+    assert registry.content[{:shaping, "game:hills"}] == content.data
 
-    invalid = %{content | data: %{content.data | radius: -1}}
+    invalid = %{content | data: %{content.data | roughness: -1}}
 
     assert {:error, :invalid_content_catalog} =
              PluginCatalog.build([with_content(package, [invalid])])
 
     assert {:error, :invalid_content_catalog} =
              PluginCatalog.build([with_content(package, [content, content])])
+  end
+
+  test "a creature can use abilities of its own plugin and of direct dependencies only" do
+    ability = "Elixir.Reef.Abilities.Drift"
+    drift = %{__struct__: String.to_atom(ability), speed: 1.0}
+    reef = package("reef", [block("reef", "coral", {1, 2, 3})], []) |> with_owned_module(ability)
+
+    model = %{
+      id: "game:fish",
+      plugin_id: "game",
+      local_id: "fish",
+      kind: :model,
+      module: "Elixir.Forest.Models.Fish",
+      data: %{Model.fallback() | id: "game:fish"},
+      references: []
+    }
+
+    fish = %{
+      model
+      | kind: :character,
+        module: "Elixir.Forest.Characters.Fish",
+        data: %Definition{id: "game:fish", model: "game:fish", body: %Body{}, abilities: [drift]},
+        references: [Map.take(model, [:id, :plugin_id, :kind, :module])]
+    }
+
+    game = fn dependencies ->
+      [model, fish]
+      |> Enum.reduce(
+        package("game", [block("game", "grass", {1, 2, 3})], dependencies, game_config("game")),
+        &with_owned_module(&2, &1.module)
+      )
+      |> with_content([fish, model])
+      |> put_in(
+        [:catalog, :dependency_interfaces],
+        Map.new(dependencies, &{&1, fingerprint(reef.catalog.interface)})
+      )
+    end
+
+    assert {:ok, _} = PluginCatalog.build([reef, game.(["reef"])])
+    assert {:error, :invalid_content_catalog} = PluginCatalog.build([reef, game.([])])
+
+    # The module isn't loaded here, so nobody can say that the settings are right.
+    assert {:error, {:invalid_ability, message}} =
+             PluginCatalog.check_abilities([reef, game.(["reef"])])
+
+    assert message =~ "game:fish: Reef.Abilities.Drift is not an ability"
+  end
+
+  test "a creature of built-in abilities is registered, and changed settings are rejected" do
+    package = package("game", [block("game", "grass", {1, 2, 3})], [], game_config("game"))
+
+    model = %{
+      id: "game:dwarf",
+      plugin_id: "game",
+      local_id: "dwarf",
+      kind: :model,
+      module: "Elixir.Forest.Models.Dwarf",
+      data: %{Model.fallback() | id: "game:dwarf"},
+      references: []
+    }
+
+    hero = %{
+      id: "game:hero",
+      plugin_id: "game",
+      local_id: "hero",
+      kind: :character,
+      module: "Elixir.Forest.Characters.Hero",
+      data: %Definition{
+        id: "game:hero",
+        model: "game:dwarf",
+        body: %Body{},
+        abilities: [%Jump{}, %Walk{}]
+      },
+      references: [Map.take(model, [:id, :plugin_id, :kind, :module])]
+    }
+
+    package = Enum.reduce([model, hero], package, &with_owned_module(&2, &1.module))
+    assert {:ok, registry} = PluginCatalog.build([with_content(package, [hero, model])])
+    assert registry.content[{:character, "game:hero"}] == hero.data
+
+    for data <- [
+          %{hero.data | abilities: [%Walk{walk_speed: -1}]},
+          %{hero.data | abilities: [Map.put(%Walk{}, :extra, 1)]},
+          %{hero.data | abilities: [%Walk{}, %Walk{}]},
+          %{hero.data | body: %Body{radius: 50}},
+          %{hero.data | body: nil}
+        ] do
+      assert {:error, :invalid_content_catalog} =
+               PluginCatalog.build([with_content(package, [%{hero | data: data}, model])])
+    end
+  end
+
+  test "poses are registered with the creature that names them, and changed ones are rejected" do
+    package = package("game", [block("game", "grass", {1, 2, 3})], [], game_config("game"))
+    link = &Map.take(&1, [:id, :plugin_id, :kind, :module])
+
+    model = %{
+      id: "game:dwarf",
+      plugin_id: "game",
+      local_id: "dwarf",
+      kind: :model,
+      module: "Elixir.Forest.Models.Dwarf",
+      data: %{Model.fallback() | id: "game:dwarf"},
+      references: []
+    }
+
+    pose = %{
+      model
+      | id: "game:hang",
+        local_id: "hang",
+        kind: :pose,
+        module: "Elixir.Forest.Poses.Hang",
+        data: Pose.new!(%{id: "game:hang", frames: [{0.0, %{left_arm: 170}}]})
+    }
+
+    hero = %{
+      model
+      | id: "game:hero",
+        local_id: "hero",
+        kind: :character,
+        module: "Elixir.Forest.Characters.Hero",
+        data: %Definition{
+          id: "game:hero",
+          model: "game:dwarf",
+          body: %Body{},
+          abilities: [%Walk{}],
+          poses: %{"hang" => "game:hang"}
+        },
+        references: [link.(model), link.(pose)]
+    }
+
+    package = Enum.reduce([model, pose, hero], package, &with_owned_module(&2, &1.module))
+    build = &PluginCatalog.build([with_content(package, &1)])
+    assert {:ok, registry} = build.([hero, model, pose])
+    assert registry.content[{:pose, "game:hang"}] == pose.data
+
+    [frame] = pose.data.frames
+
+    wrong = [
+      %{pose.data | length: 0},
+      %{pose.data | loop: :backwards},
+      %{pose.data | id: "game:other"},
+      %{pose.data | frames: []},
+      %{pose.data | frames: [%{frame | joints: %{"left_arm" => [999, 0, 0]}}]},
+      %{pose.data | frames: [%{frame | joints: %{"tail" => [9, 0, 0]}}]},
+      %{pose.data | frames: [Map.put(frame, :extra, 1)]},
+      Map.put(pose.data, :extra, 1)
+    ]
+
+    for data <- wrong do
+      assert {:error, :invalid_content_catalog} = build.([hero, model, %{pose | data: data}])
+    end
+
+    for poses <- [%{}, %{"hang" => "game:none"}, %{hang: "game:hang"}] do
+      changed = %{hero | data: %{hero.data | poses: poses}}
+      assert {:error, :invalid_content_catalog} = build.([changed, model, pose])
+    end
   end
 
   test "runtime rejects changed typed bindings despite a refreshed interface fingerprint" do
@@ -550,7 +755,7 @@ defmodule Wyram.Engine.PluginCatalogTest do
     assert {:ok, _registry} = PluginCatalog.build([with_content(package, [content])])
 
     changed_data = put_in(content.data.surface, Ref.new!("game", "stone"))
-    wrong_kind = put_in(content.references, [%{hd(content.references) | kind: :profile}])
+    wrong_kind = put_in(content.references, [%{hd(content.references) | kind: :shaping}])
     wrong_owner = put_in(content.references, [%{hd(content.references) | module: stone.module}])
 
     for invalid <- [changed_data, wrong_kind, wrong_owner, %{content | references: []}] do

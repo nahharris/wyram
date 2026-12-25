@@ -90,6 +90,52 @@ fn moving_and_posture_sized_targets_keep_camera_independent_of_aim() {
 }
 
 #[test]
+fn looking_up_or_down_does_not_turn_the_view_further_sideways() {
+    let world = world(None);
+    let eye = Vec3::splat(8.);
+    let mut camera = Camera::default();
+    camera.cycle();
+    for zoom in 0..=20 {
+        camera.distance = 1. + zoom as f32 * 0.25;
+        // The edit ray tries one point every tenth of a block.
+        for step in 1..=60 {
+            let reach = step as f32 * 0.1;
+            let measure = |pitch: f32| {
+                let aim = Vec3::new(0., pitch.sin(), -pitch.cos());
+                let target = eye + aim * reach;
+                let offset = camera.offset(aim, -1., 1.);
+                let direction = target - (eye + offset);
+                // Also sweep the camera at the ends and middle of the zoom range.
+                if matches!(zoom, 0 | 8 | 20) && matches!(step, 1 | 5 | 30 | 60) {
+                    let v = camera.view_at(eye, aim, target, &world, 0.375, 1.);
+                    assert!(v.show_player);
+                    assert!(v.position.distance(eye) <= 6.001);
+                    assert!(v.direction.dot(direction.normalize()) > 0.99999);
+                }
+                direction.x.abs().atan2(-direction.z).to_degrees()
+            };
+            let level = measure(0.);
+            let mut previous = measure(-1.55);
+            assert!(previous <= level + 0.1);
+            for i in -154..=155 {
+                let pitch = i as f32 * 0.01;
+                let turn = measure(pitch);
+                assert!(
+                    turn <= level + 0.1,
+                    "at {pitch} rad, zoom {}, target {reach}: {turn} vs {level}",
+                    camera.distance
+                );
+                assert!(
+                    (turn - previous).abs() < 1.,
+                    "step from {previous} to {turn}"
+                );
+                previous = turn;
+            }
+        }
+    }
+}
+
+#[test]
 fn steep_pitch_large_bodies_and_negative_chunk_edges_use_safe_fallbacks() {
     let mut c = Camera::default();
     c.cycle();
@@ -130,24 +176,111 @@ fn eye_height_blends_without_translation_lag_and_resets_on_teleport() {
     }))
     .unwrap();
     let origin = Vec3::new(8., 1.62, 8.);
-    assert_eq!(c.eye(origin, Some(&s), 0.02, &w), origin);
+    assert_eq!(c.eye(origin, Some(&s), 0.02, &w, &Feel::default()), origin);
     s.eye_height = 0.85;
     s.height = 1.;
     let crouched = Vec3::new(9., 0.85, 8.);
-    let blended = c.eye(crouched, Some(&s), 0.02, &w);
+    let blended = c.eye(crouched, Some(&s), 0.02, &w, &Feel::default());
     assert_eq!(blended.x, 9.);
     assert!(blended.y > 0.85 && blended.y < 1.62);
     s.epoch = 2;
     assert!(
-        c.eye(crouched, Some(&s), 0.02, &w)
+        c.eye(crouched, Some(&s), 0.02, &w, &Feel::default())
             .abs_diff_eq(crouched, 1e-6)
     );
-    s.transition = "landing".into();
-    assert!(c.eye(crouched, Some(&s), 0.02, &w).y < crouched.y);
-    assert_eq!(
-        c.eye(crouched, Some(&s), 0.02, &VoxelWorld::default()),
-        crouched
+    let dip = Feel {
+        dip: 0.2,
+        ..Feel::default()
+    };
+    assert!((crouched.y - c.eye(crouched, Some(&s), 0.02, &w, &dip).y - 0.2).abs() < 1e-5);
+    let unknown = VoxelWorld::default();
+    assert_eq!(c.eye(crouched, Some(&s), 0.02, &unknown, &dip), crouched);
+    // The dip is over as soon as it says so.
+    let after = c.eye(crouched, Some(&s), 0.02, &w, &Feel::default());
+    assert!(after.abs_diff_eq(crouched, 1e-6));
+}
+
+#[test]
+fn strides_move_only_the_eye_of_the_character() {
+    let s: crate::replica::Snapshot = serde_json::from_value(serde_json::json!({
+        "id":"player","x":8.,"y":1.62,"z":8.,"feet":[8.,0.,8.],
+        "velocity":[10.,0.,0.],"radius":0.28,"height":1.8,"eye_height":1.62,
+        "yaw":std::f32::consts::FRAC_PI_2,"pitch":0.,"sequence":1,"epoch":1,"unavailable":false
+    }))
+    .unwrap();
+    let approved = Vec3::new(8., 1.62, 8.);
+    let w = world(None);
+    let bob = Feel {
+        bob: [0.03, 0.02],
+        ..Feel::default()
+    };
+    let mut c = Camera::default();
+    // Looking toward positive X, positive Z is to the right.
+    let eye = c.eye(approved, Some(&s), 0.02, &w, &bob);
+    assert!(
+        eye.abs_diff_eq(approved + Vec3::new(0., -0.03, 0.02), 1e-5),
+        "{eye}"
     );
+    for _ in 0..2 {
+        c.cycle();
+        assert_eq!(c.eye(approved, Some(&s), 0.02, &w, &bob), approved);
+    }
+}
+
+#[test]
+fn a_camera_falls_back_at_speed_but_never_out_of_reach() {
+    let w = world(None);
+    let eye = Vec3::new(8., 3., 7.);
+    let mut c = Camera::default();
+    c.cycle();
+    let mut far = |zoom, back| {
+        c.zoom(zoom);
+        let target = w.aim_point(eye, Vec3::NEG_Z);
+        let view = c.view_at(eye, Vec3::NEG_Z, target, &w, 0.28, back);
+        assert!(view.show_player);
+        assert!(view.direction.dot((target - view.position).normalize()) > 0.99999);
+        view.position.distance(eye)
+    };
+    assert!((far(0., 1.2) - 3.6).abs() < 1e-4);
+    assert!((far(-100., 1.2) - 6.).abs() < 1e-4);
+    assert!((far(0., 1.) - 6.).abs() < 1e-4);
+}
+
+#[test]
+fn the_eye_goes_more_gently_under_water_and_back_up() {
+    let w = world(None);
+    let mut s: crate::replica::Snapshot = serde_json::from_value(serde_json::json!({
+        "id":"player","x":8.,"y":9.125,"z":8.,"feet":[8.,8.,8.],
+        "velocity":[0.,0.,0.],"radius":0.375,"height":1.375,"eye_height":1.125,
+        "yaw":0.,"pitch":0.,"sequence":1,"epoch":1,"unavailable":false
+    }))
+    .unwrap();
+    // How far the eye still has to go a tenth of a second after another posture.
+    let mut left = |mode: &str, from: f32, to: f32| {
+        let mut c = Camera::default();
+        (s.mode, s.eye_height) = (mode.into(), from);
+        c.eye(
+            Vec3::new(8., 8. + from, 8.),
+            Some(&s),
+            0.02,
+            &w,
+            &Feel::default(),
+        );
+        s.eye_height = to;
+        let place = Vec3::new(8., 8. + to, 8.);
+        let eye = (0..5).fold(place, |_, _| {
+            c.eye(place, Some(&s), 0.02, &w, &Feel::default())
+        });
+        ((eye.y - place.y) / (from - to)).abs()
+    };
+    let walking = left("sneak", 1.125, 0.5);
+    let diving = left("dive", 1.125, 0.5);
+    let surfacing = left("swim", 0.5, 1.125);
+    assert!(
+        walking < 0.15 && diving > 0.25 && diving < 0.6,
+        "{walking} {diving}"
+    );
+    assert!((diving - surfacing).abs() < 0.01, "{surfacing}");
 }
 
 #[test]
@@ -159,7 +292,7 @@ fn blended_eye_keeps_reticle_on_the_authoritative_edit_target() {
     let mut c = Camera::default();
     for mode in [Mode::First, Mode::Third] {
         c.mode = mode;
-        let view = c.view_at(visual, Vec3::NEG_Z, target, &w, 0.28);
+        let view = c.view_at(visual, Vec3::NEG_Z, target, &w, 0.28, 1.);
         assert!(view.direction.dot((target - view.position).normalize()) > 0.99999);
     }
 }
@@ -180,4 +313,51 @@ fn the_dwarf_head_leaves_the_reticle_clear_in_third_person() {
     let view = c.view(eye, Vec3::NEG_Z, &world(None), 0.375);
     let at_head = view.position + view.direction * (eye - view.position).dot(view.direction);
     assert!(at_head.distance(eye) > 0.375 + 0.0625);
+}
+
+#[test]
+fn a_player_who_hangs_from_an_edge_still_sees_themselves_when_looking_away() {
+    // Blocks fill everything from z 8 on, up to y 4. The eyes are a little above that edge.
+    let mut w = VoxelWorld::default();
+    let mut bytes = vec![0; wyram_core::BYTE_COUNT];
+    for y in 0..4 {
+        for z in 8..16 {
+            for x in 0..16 {
+                bytes[((y * 16 + z) * 16 + x) * 2] = 1;
+            }
+        }
+    }
+    w.receive_chunk(
+        [0, 0, 0],
+        1,
+        &base64::engine::general_purpose::STANDARD.encode(bytes),
+    );
+    let eye = Vec3::new(8., 4.05, 8. - 0.376);
+    let state = |facing: serde_json::Value| -> crate::replica::Snapshot {
+        serde_json::from_value(serde_json::json!({
+            "id":"player","x":8.,"y":eye.y,"z":eye.z,"feet":[8.,2.93,eye.z],
+            "velocity":[0.,0.,0.],"radius":0.375,"height":1.375,"eye_height":1.125,
+            "yaw":0.,"pitch":0.,"sequence":1,"epoch":1,"unavailable":false,"facing":facing
+        }))
+        .unwrap()
+    };
+    let aim = Vec3::new(0., -0.2, -1.).normalize();
+    let mut c = Camera::default();
+    c.cycle();
+    let hanging = state(serde_json::json!(std::f32::consts::PI));
+    let mut last = eye.y + 0.2;
+    for _ in 0..60 {
+        assert_eq!(c.eye(eye, Some(&hanging), 0.01, &w, &Feel::default()), eye);
+        let view = c.view(eye, aim, &w, 0.375);
+        if view.show_player {
+            assert!(view.position.y - last < 0.9);
+            last = view.position.y;
+        }
+    }
+    let view = c.view(eye, aim, &w, 0.375);
+    assert!(view.show_player);
+    assert!(view.position.distance(eye) > 2., "{}", view.position);
+    // First person stays in the eyes.
+    c.mode = Mode::First;
+    assert_eq!(c.view(eye, aim, &w, 0.375).position, eye);
 }

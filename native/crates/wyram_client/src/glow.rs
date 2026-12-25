@@ -39,14 +39,22 @@ const WORKERS: usize = 2;
 
 type Key = [i32; 3];
 
+#[derive(Clone, Copy)]
+pub struct Liquid {
+    /// Average color in linear light, with the brightest channel at 1.
+    pub color: Vec3,
+    pub emissive: bool,
+    clear: bool,
+    top: f32,
+}
+
 /// What matters about a kind of block.
 #[derive(Clone, Copy, Default)]
 struct Kind {
     solid: bool,
     /// Color of its light, or nothing.
     light: Option<Vec3>,
-    /// Color of clear liquids, whose brightest part is 1, and how high they stand.
-    water: Option<(Vec3, f32)>,
+    liquid: Option<Liquid>,
 }
 
 /// Every kind of block by ID.
@@ -59,15 +67,20 @@ impl Kinds {
         let kinds = (0..=last).map(|id| {
             let block = descriptors.get(id);
             let color = colors.get(&id).filter(|_| block.emissive);
-            let water = colors.get(&id).filter(|_| descriptors.is_clear_liquid(id));
+            let liquid = colors.get(&id).filter(|_| block.liquid != 0);
             Kind {
                 solid: id != 0 && block.opacity == 255 && block.top() >= 1.0,
                 // Glowing blocks look paler than they are drawn, and so does their light.
                 light: color
                     .map(|color| Vec3::from(color.map(crate::paint::light)).powf(0.6) * STRENGTH),
-                water: water.map(|color| {
+                liquid: liquid.map(|color| {
                     let color = Vec3::from(color.map(crate::paint::light));
-                    (color / color.max_element().max(0.001), block.top())
+                    Liquid {
+                        color: color / color.max_element().max(0.001),
+                        emissive: block.emissive,
+                        clear: descriptors.is_clear_liquid(id),
+                        top: block.top(),
+                    }
                 }),
             }
         });
@@ -166,8 +179,8 @@ impl Area {
                 let kind = kinds.get(id);
                 cells[index(at)] = if kind.solid {
                     SOLID
-                } else if let Some((color, _)) = kind.water {
-                    let color = color.max(Vec3::splat(0.01)).powf(WATER_COLORS);
+                } else if let Some(water) = kind.liquid.filter(|liquid| liquid.clear) {
+                    let color = water.color.max(Vec3::splat(0.01)).powf(WATER_COLORS);
                     let filter = color * (-WATER_DIMS).exp();
                     let known = filters.iter().position(|other| *other == filter);
                     let i = known.unwrap_or_else(|| {
@@ -400,11 +413,11 @@ impl Glow {
         self.kinds = Arc::new(kinds);
     }
 
-    /// The color of the water that a place is in.
-    pub fn water_at(&self, world: &VoxelWorld, place: Vec3) -> Option<Vec3> {
+    /// Sample the drawn volume, including the lowered surface of a flowing block.
+    pub fn liquid_at(&self, world: &VoxelWorld, place: Vec3) -> Option<Liquid> {
         let [x, y, z] = place.floor().as_ivec3().to_array();
-        let (color, top) = self.kinds.get(world.block(x, y, z)).water?;
-        (place.y - place.y.floor() < top).then_some(color)
+        let liquid = self.kinds.get(world.block(x, y, z)).liquid?;
+        (place.y - place.y.floor() < liquid.top).then_some(liquid)
     }
 
     /// Whether any place in the volume has light.

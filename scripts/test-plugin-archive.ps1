@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-foreach ($name in @('test_terrain', 'test_addon', 'wyram')) {
+foreach ($name in @('test_terrain', 'test_addon', 'test_creature', 'wyram')) {
   $archive = [IO.Compression.ZipFile]::OpenRead((Join-Path $root "dist\$name.wyrplug"))
   try {
     foreach ($entry in $archive.Entries) {

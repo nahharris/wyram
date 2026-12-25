@@ -1,0 +1,179 @@
+defmodule Wyram.Engine.CharacterImmersionTest do
+  use ExUnit.Case, async: true
+  alias Wyram.Character.{Body, Input, State, Step}
+  alias Wyram.TestTerrain
+
+  # Follows the input without weight, asks how deep it is, and tells the test what it hears.
+  defmodule Probe do
+    use Wyram.Ability, settings: [up: {0.0, {:number, -8.0, 8.0}}]
+
+    @impl true
+    def queries(turn) do
+      {x, y, z} = turn.creature.position
+
+      %{
+        here: Query.immersion(turn),
+        above: Query.immersion(turn, from: {x, y + 0.5, z}),
+        prone: Query.immersion(turn, posture: :prone)
+      }
+    end
+
+    @impl true
+    def update(turn) do
+      send(self(), {:answers, turn.answers})
+      turn
+    end
+
+    @impl true
+    def move(turn) do
+      speed = 5.0 * turn.input.right
+      Turn.move(turn, velocity: {speed, turn.settings.up, 0.0}, gravity: 0.0)
+    end
+
+    @impl true
+    def arrive(turn) do
+      send(self(), {:arrival, turn.arrival.immersion})
+      turn
+    end
+
+    @impl true
+    def settle(turn) do
+      send(self(), {:contact, turn.contact.immersion})
+      turn
+    end
+  end
+
+  # Never leaves where it is.
+  defmodule Rooted do
+    use Wyram.Ability
+
+    @impl true
+    def arrive(turn), do: Turn.stay(turn)
+  end
+
+  test "a creature knows how deep it is, and in which liquid" do
+    lake = TestTerrain.build(fn {_, y, _} -> if y < 0, do: :water end)
+
+    dry = look({0.5, 0.5, 0.5}, lake)
+    assert dry.here == nil
+    wet = look({0.5, -0.6, 0.5}, lake)
+    assert_in_delta wet.here.depth, 0.6, 1.0e-9
+    assert_in_delta wet.here.part, 0.6 / 1.8, 1.0e-9
+    assert %{liquid: "test:water", thickness: 1.0, buoyancy: 1.0} = wet.here
+    assert_in_delta wet.above.depth, 0.1, 1.0e-9
+
+    # Never deeper than the body is tall.
+    deep = look({0.5, -5.0, 0.5}, lake)
+    assert deep.here.depth == 1.8 and deep.here.part == 1.0
+    assert_in_delta deep.prone.depth, 0.6, 1.0e-9
+    assert deep.prone.part == 1.0
+  end
+
+  test "a flowing liquid is as deep as it is drawn, and falling liquid fills its cell" do
+    # One full block of water below 3/8 of one, on a floor.
+    stream =
+      TestTerrain.build(fn
+        {_, y, _} when y < -1 -> :stone
+        {_, -1, _} -> :water
+        {_, 0, _} -> {:water, 5}
+        _ -> nil
+      end)
+
+    assert_in_delta look({0.5, -1.0, 0.5}, stream).here.depth, 1.375, 1.0e-9
+
+    fall = TestTerrain.build(fn {x, _, _} -> if x == 0, do: {:water, :falling} end)
+    # Half of the body is in a fall that goes all the way up.
+    assert_in_delta look({0.0, 0.0, 0.5}, fall).here.depth, 0.9, 1.0e-9
+  end
+
+  test "depth changes smoothly across a step in the surface and across chunk borders" do
+    # The step is at a chunk border, and so is the floor.
+    steps =
+      TestTerrain.build(fn
+        {_, y, _} when y < 0 -> :stone
+        {x, 0, _} when x < 0 -> {:water, 2}
+        {_, 0, _} -> {:water, 6}
+        _ -> nil
+      end)
+
+    for {x, depth} <- [{-0.3, 0.75}, {-0.14, 0.625}, {0.0, 0.5}, {0.28, 0.25}, {0.5, 0.25}] do
+      assert_in_delta look({x, 0.0, 0.0}, steps).here.depth, depth, 1.0e-9, "at #{x}"
+    end
+  end
+
+  test "a body in two liquids gets the one that covers more, and the depth in both" do
+    both = TestTerrain.build(fn {x, y, _} -> if y < 0, do: if(x < 0, do: :water, else: :lava) end)
+
+    assert %{liquid: "test:water"} = look({-0.1, -1.0, 0.5}, both).here
+    lava = look({0.1, -1.0, 0.5}, both).here
+    assert %{liquid: "test:lava", thickness: 3.0, buoyancy: 1.2} = lava
+    assert_in_delta lava.depth, 1.0, 1.0e-9
+    assert look({0.0, -1.0, 0.5}, both).here == look({0.0, -1.0, 0.5}, both).here
+  end
+
+  test "terrain that isn't loaded is unavailable, not dry" do
+    lake = TestTerrain.build(fn _ -> :water end, missing: [{0, 0, 0}])
+    creature = creature({0.5, -1.0, 0.5})
+    # The body reaches into the missing chunk above, but lying down it doesn't.
+    step(creature, Input.idle(), lake)
+    assert_received {:answers, %{here: here, prone: prone}}
+    assert here.unavailable and here.immersion == nil
+    assert not prone.unavailable and prone.immersion.part == 1.0
+  end
+
+  test "the arrival and the contact tell how deep the creature got in this step" do
+    lake = TestTerrain.build(fn {_, y, _} -> if y < 0, do: :water end)
+    sinking = step(creature({0.5, 0.1, 0.5}, -8.0), Input.idle(), lake)
+    assert_in_delta elem(sinking.position, 1), -0.06, 1.0e-9
+    assert_received {:arrival, %{depth: arrival}}
+    assert_received {:contact, %{depth: contact}}
+    assert_in_delta arrival, 0.06, 1.0e-9
+    assert contact == arrival
+    assert sinking.contact.immersion.depth == contact
+  end
+
+  test "a creature that is held where it was stays as wet as it was" do
+    lake =
+      TestTerrain.build(fn {_, y, _} ->
+        if y in -8..-1, do: :water, else: if(y < 0, do: :stone)
+      end)
+
+    # On the ground, in the middle of the water, and with only the feet in it.
+    for {y, depth} <- [{-8.0, 1.8}, {-5.0, 1.8}, {-0.4, 0.4}] do
+      rooted = State.new(%Body{}, [%Rooted{}], {0.5, y, 0.5})
+      held = step(%{rooted | grounded: y == -8.0}, Input.idle(), lake)
+      assert held.position == {0.5, y, 0.5}
+      assert held.grounded == (y == -8.0)
+      assert %{liquid: "test:water", depth: found} = held.contact.immersion
+      assert_in_delta found, depth, 1.0e-9
+    end
+  end
+
+  test "hundreds of creatures get their own answers in one batch" do
+    lake = TestTerrain.build(fn {_, y, _} -> if y < 0, do: :water end)
+
+    entries =
+      for n <- 0..299, do: {n, creature({rem(n, 30) - 14.5, -n / 200, 0.5}), Input.idle()}
+
+    {:ok, bodies} = Step.advance(entries, lake)
+
+    for n <- 1..299,
+        do: assert_in_delta(bodies[n].contact.immersion.depth, min(1.8, n / 200), 1.0e-9)
+
+    assert bodies[0].contact.immersion == nil
+  end
+
+  defp look(position, terrain) do
+    step(creature(position), Input.idle(), terrain)
+    assert_received {:answers, answers}
+    Map.new(answers, fn {key, contact} -> {key, contact.immersion} end)
+  end
+
+  defp creature(position, up \\ 0.0),
+    do: State.new(%Body{}, [struct!(Probe, up: up)], position)
+
+  defp step(creature, input, terrain) do
+    {:ok, bodies} = Step.advance([{"player", creature, input}], terrain)
+    bodies["player"]
+  end
+end

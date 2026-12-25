@@ -32,6 +32,8 @@ pub struct Settings {
     pub vsync: bool,
     /// Most frames per second, or none for as many as possible.
     pub fps_limit: Option<u16>,
+    /// Whether the view shows speed and impacts. Off keeps it still for people who get sick.
+    pub camera_effects: bool,
     pub show_fps: bool,
     pub show_position: bool,
     /// Block names in the hotbar. Empty until the player changes it.
@@ -48,6 +50,7 @@ impl Default for Settings {
             sensitivity: 1.0,
             vsync: true,
             fps_limit: None,
+            camera_effects: true,
             show_fps: true,
             show_position: true,
             hotbar: Vec::new(),
@@ -145,6 +148,7 @@ mod tests {
             rings: 2,
             vsync: false,
             fps_limit: Some(90),
+            camera_effects: false,
             hotbar: vec![Some("wyram:stone".into()), None],
             ..Settings::default()
         };
@@ -163,6 +167,8 @@ mod tests {
         assert_eq!(repaired.field_of_view, 50.0);
         assert_eq!((repaired.vsync, repaired.fps_limit), (true, Some(30)));
         assert_eq!(repaired.sensitivity, 1.0);
+        // Settings from before there were effects have them on.
+        assert!(repaired.camera_effects);
         std::fs::write(&path, "{").unwrap();
         assert_eq!(Settings::load(Some(&path)), Settings::default());
         std::fs::remove_dir_all(directory).unwrap();

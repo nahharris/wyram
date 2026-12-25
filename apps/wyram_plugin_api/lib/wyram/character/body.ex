@@ -1,0 +1,89 @@
+defmodule Wyram.Character.Body do
+  @moduledoc """
+  What a creature is made of, apart from its abilities.
+
+  `radius` is half the body's width in blocks. `postures` gives the height and the eye height of
+  each posture the creature has, in blocks; `:stand` is required. `gravity` is in blocks per second
+  squared. `max_speed` limits speed sideways and up, and `max_fall_speed` limits falling, both in
+  blocks per second. No ability can pass these limits.
+
+  `buoyancy` says what the body does in a liquid like water when nothing else moves it: 1.0 hovers, more
+  floats up and less sinks. The liquid's own buoyancy counts too: the two are multiplied.
+  """
+  alias Wyram.Character.Settings
+
+  @postures [:stand, :crouch, :prone]
+  @rules [
+    radius: {0.28, {:number, 0.1, 2.0}},
+    gravity: {36.0, {:number, 0.0, 100.0}},
+    max_speed: {30.0, {:number, 0.01, 100.0}},
+    max_fall_speed: {40.0, {:number, 0.01, 100.0}},
+    # Floats up slowly in water, by about half a block per second.
+    buoyancy: {1.06, {:number, 0.0, 10.0}}
+  ]
+
+  defstruct Enum.map(@rules, fn {name, {default, _}} -> {name, default} end) ++
+              [postures: %{stand: {1.8, 1.62}, crouch: {1.0, 0.85}, prone: {0.6, 0.45}}]
+
+  @type posture :: :stand | :crouch | :prone
+  @type t :: %__MODULE__{
+          radius: number(),
+          gravity: number(),
+          max_speed: number(),
+          max_fall_speed: number(),
+          buoyancy: number(),
+          postures: %{optional(posture()) => {height :: number(), eye_height :: number()}}
+        }
+
+  @doc "Names of all postures a body can have, from tallest to lowest."
+  @spec postures() :: [posture()]
+  def postures, do: @postures
+
+  @spec new!(map()) :: t()
+  def new!(fields) do
+    body = Settings.build!(__MODULE__, fields)
+
+    case validate(body) do
+      :ok -> body
+      {:error, message} -> raise ArgumentError, message
+    end
+  end
+
+  @spec validate(term()) :: :ok | {:error, String.t()}
+  def validate(%__MODULE__{} = body) do
+    with :ok <- Settings.check(body, @rules, [:postures]),
+         {:error, message} <- check_postures(body.postures),
+         do: {:error, "#{inspect(__MODULE__)}: #{message}"}
+  end
+
+  def validate(other), do: {:error, "#{inspect(other)} is not a #{inspect(__MODULE__)}"}
+
+  defp check_postures(%{stand: _} = postures) do
+    unknown = Map.keys(postures) -- @postures
+    bad = Enum.find(postures, fn {_, size} -> not size?(size) end)
+    heights = for name <- @postures, {:ok, {height, _}} <- [Map.fetch(postures, name)], do: height
+
+    cond do
+      unknown != [] ->
+        {:error, "postures has unknown #{inspect(hd(unknown))}; use :stand, :crouch or :prone"}
+
+      bad != nil ->
+        {:error,
+         "postures #{elem(bad, 0)} must be {height, eye_height} with a height from 0.1 to 8.0 " <>
+           "and the eyes inside it, got #{inspect(elem(bad, 1))}"}
+
+      heights != Enum.sort(heights, :desc) ->
+        {:error, "postures must not get taller from :stand to :crouch to :prone"}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp check_postures(_), do: {:error, "postures must be a map with at least :stand"}
+
+  defp size?({height, eye}) when is_number(height) and is_number(eye),
+    do: height >= 0.1 and height <= 8.0 and eye > 0 and eye < height
+
+  defp size?(_), do: false
+end

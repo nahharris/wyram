@@ -13,6 +13,9 @@ mod near;
 /// The rules of the client for places. They need nothing from this crate.
 #[path = "src/place.rs"]
 mod places;
+/// Clouds and weather of the client. They need nothing from this crate.
+#[path = "src/sky.rs"]
+mod sky;
 /// The highest ground that the client tells the light. It needs nothing from this crate.
 #[path = "src/top.rs"]
 mod top;

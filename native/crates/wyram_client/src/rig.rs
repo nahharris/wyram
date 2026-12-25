@@ -5,7 +5,13 @@ use serde::Deserialize;
 use std::collections::HashMap;
 
 pub const MAX_VERTICES: usize = 16 * 64 * 36;
-#[derive(Debug, Deserialize)]
+/// The models and poses of a game, as its plugins define them.
+#[derive(Deserialize)]
+pub struct Catalog {
+    pub models: Vec<Source>,
+    pub poses: Vec<serde_json::Value>,
+}
+#[derive(Clone, Debug, Deserialize)]
 pub struct Source {
     pub id: String,
     pub base_height: f32,
@@ -13,7 +19,7 @@ pub struct Source {
     pub attachments: HashMap<String, String>,
     pub capabilities: Vec<String>,
 }
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 pub struct Bone {
     pub name: String,
     pub parent: Option<String>,
@@ -21,7 +27,7 @@ pub struct Bone {
     pub pivot: [f32; 3],
     pub boxes: Vec<Cuboid>,
 }
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 pub struct Cuboid {
     pub center: [f32; 3],
     pub size: [f32; 3],
@@ -40,8 +46,95 @@ impl Default for BonePose {
         }
     }
 }
+/// Where a body is held, as parts of a whole. What is left floats in the middle of its space.
+#[derive(Clone, Copy)]
+pub struct Hold {
+    /// The lowest part is on the ground.
+    pub ground: f32,
+    /// The feet also stay where they stand at rest.
+    pub feet: f32,
+    /// The highest part is at the top of the space the character fills.
+    pub ceiling: f32,
+}
+impl Hold {
+    const fn new(ground: f32, feet: f32, ceiling: f32) -> Self {
+        Self {
+            ground,
+            feet,
+            ceiling,
+        }
+    }
+    pub const GROUND: Self = Self::new(1., 0., 0.);
+    pub const FEET: Self = Self::new(1., 1., 0.);
+    pub const CEILING: Self = Self::new(0., 0., 1.);
+    pub const NOTHING: Self = Self::new(0., 0., 0.);
+    fn lerp(self, to: Self, part: f32) -> Self {
+        let mix = |a: f32, b: f32| a + (b - a) * part;
+        Self::new(
+            mix(self.ground, to.ground),
+            mix(self.feet, to.feet),
+            mix(self.ceiling, to.ceiling),
+        )
+    }
+}
+/// How every bone of a rig turns, and where the body is held.
+#[derive(Clone)]
+pub struct Pose {
+    pub bones: Vec<BonePose>,
+    /// How far the lowest part is above the ground.
+    pub lift: f32,
+    pub hold: Hold,
+    /// How much taller than the standing body its space is, in units of the model.
+    pub room: f32,
+}
+impl Default for Pose {
+    fn default() -> Self {
+        Self {
+            bones: Vec::new(),
+            lift: 0.,
+            hold: Hold::GROUND,
+            room: 0.,
+        }
+    }
+}
+impl Pose {
+    pub fn resting(rig: &Rig) -> Self {
+        Self {
+            bones: vec![BonePose::default(); rig.source.bones.len()],
+            ..Self::default()
+        }
+    }
+    /// A pose from turns as seen from the feet, not from the parent, so it does not matter which
+    /// bone carries which. A bone without a turn follows its parent. Also gives all turns.
+    pub fn turned(rig: &Rig, bones: &[Option<Quat>]) -> (Self, Vec<Quat>) {
+        let mut pose = Self::resting(rig);
+        let mut turns: Vec<Quat> = Vec::with_capacity(bones.len());
+        for (at, turn) in bones.iter().enumerate() {
+            let parent = rig
+                .parent(at)
+                .map_or(Quat::IDENTITY, |parent| turns[parent]);
+            let turn = turn.unwrap_or(parent);
+            pose.bones[at].rotation = (parent.inverse() * turn).normalize();
+            turns.push(turn);
+        }
+        (pose, turns)
+    }
+    /// Everything but the bones, part of the way to another pose.
+    pub fn move_toward(&mut self, to: &Self, part: f32) {
+        self.lift += (to.lift - self.lift) * part;
+        self.room += (to.room - self.room) * part;
+        self.hold = self.hold.lerp(to.hold, part);
+    }
+}
+impl std::ops::Deref for Pose {
+    type Target = [BonePose];
+    fn deref(&self) -> &[BonePose] {
+        &self.bones
+    }
+}
 pub struct Rig {
     pub source: Source,
+    origins: Vec<Vec3>,
     parents: Vec<Option<usize>>,
     roles: HashMap<String, usize>,
 }
@@ -121,6 +214,7 @@ impl Rig {
         }
         Ok(Self {
             source,
+            origins,
             parents,
             roles,
         })
@@ -128,52 +222,129 @@ impl Rig {
     pub fn role(&self, name: &str) -> Option<usize> {
         self.roles.get(name).copied()
     }
-    pub fn leg_length(&self) -> f32 {
-        let length = ["left_leg", "right_leg"]
+    pub fn is_humanoid(&self) -> bool {
+        self.source.capabilities.iter().any(|c| c == "humanoid")
+    }
+    /// Where the joint of a bone rests.
+    pub fn origin(&self, bone: usize) -> Vec3 {
+        self.origins[bone]
+    }
+    pub fn parent(&self, bone: usize) -> Option<usize> {
+        self.parents[bone]
+    }
+    /// The bone with this role if it hangs from `top`, and where it rests as seen from there.
+    pub fn below(&self, top: usize, role: &str) -> Option<(usize, Vec3)> {
+        let found = self.role(role)?;
+        let (mut at, mut offset) = (found, Vec3::ZERO);
+        while at != top {
+            offset += Vec3::from_array(self.source.bones[at].pivot);
+            at = self.parents[at]?;
+        }
+        Some((found, offset))
+    }
+    /// How far the boxes of a bone reach below its joint.
+    pub fn depth(&self, bone: usize) -> f32 {
+        self.source.bones[bone]
+            .boxes
             .iter()
-            .filter_map(|role| self.role(role))
-            .flat_map(|at| &self.source.bones[at].boxes)
             .map(|part| part.size[1] * 0.5 - part.center[1])
-            .fold(0.0_f32, f32::max);
+            .fold(0., f32::max)
+    }
+    /// From the hip to the sole, through the knee and the ankle if the leg has them.
+    pub fn leg_length(&self) -> f32 {
+        let length = [
+            ["left_leg", "left_lower_leg", "left_foot"],
+            ["right_leg", "right_lower_leg", "right_foot"],
+        ]
+        .into_iter()
+        .filter_map(|roles| Some((self.role(roles[0])?, roles)))
+        .flat_map(|(hip, roles)| roles.map(|role| self.below(hip, role)))
+        .flatten()
+        .map(|(bone, offset)| self.depth(bone) - offset.y)
+        .fold(0., f32::max);
         if length > 0. {
             length
         } else {
             self.source.base_height * 0.2
         }
     }
-    pub fn vertices(
+    /// Where every bone is in this pose.
+    fn transforms(&self, pose: &Pose) -> Vec<Mat4> {
+        let mut transforms: Vec<Mat4> = Vec::with_capacity(self.source.bones.len());
+        for (index, bone) in self.source.bones.iter().enumerate() {
+            let turn = pose.bones.get(index).copied().unwrap_or_default();
+            let transform = self.parents[index].map_or(Mat4::IDENTITY, |at| transforms[at])
+                * Mat4::from_translation(Vec3::from_array(bone.pivot) + turn.offset)
+                * Mat4::from_quat(turn.rotation);
+            transforms.push(transform);
+        }
+        transforms
+    }
+    /// How far the feet have moved from where they stand at rest, on average.
+    fn astray(&self, transforms: &[Mat4]) -> Vec3 {
+        let feet = ["left", "right"].into_iter().filter_map(|side| {
+            let mut leg = ["foot", "lower_leg", "leg"].into_iter();
+            let bone = leg.find_map(|part| self.role(&format!("{side}_{part}")))?;
+            let end = Vec3::NEG_Y * self.depth(bone);
+            Some(transforms[bone].transform_point3(end) - self.origins[bone] - end)
+        });
+        let feet: Vec<_> = feet.collect();
+        feet.iter().sum::<Vec3>() / feet.len().max(1) as f32
+    }
+    #[cfg(test)]
+    pub fn vertices(&self, feet: Vec3, yaw: f32, standing_height: f32, pose: &Pose) -> Vec<Vertex> {
+        self.drawn(feet, yaw, standing_height, pose).0
+    }
+    /// The middle of the end of the hand that a rope starts from. A body without one uses its middle.
+    fn hand(&self, transforms: &[Mat4]) -> Vec3 {
+        let name = self.source.attachments.get("right_hand");
+        let bone = name.and_then(|name| self.source.bones.iter().position(|b| b.name == *name));
+        match bone {
+            Some(bone) => transforms[bone].transform_point3(Vec3::NEG_Y * self.depth(bone)),
+            None => Vec3::Y * self.source.base_height * 0.6,
+        }
+    }
+    /// The vertices of the body, and where its right hand is.
+    pub fn drawn(
         &self,
         feet: Vec3,
         yaw: f32,
         standing_height: f32,
-        poses: &[BonePose],
-    ) -> Vec<Vertex> {
-        let mut transforms: Vec<Mat4> = Vec::with_capacity(self.source.bones.len());
+        pose: &Pose,
+    ) -> (Vec<Vertex>, Vec3) {
+        let transforms = self.transforms(pose);
         let mut local = Vec::new();
-        for (index, bone) in self.source.bones.iter().enumerate() {
-            let pose = poses.get(index).copied().unwrap_or_default();
-            let transform = self.parents[index].map_or(Mat4::IDENTITY, |at| transforms[at])
-                * Mat4::from_translation(Vec3::from_array(bone.pivot) + pose.offset)
-                * Mat4::from_quat(pose.rotation);
-            transforms.push(transform);
+        for (bone, transform) in self.source.bones.iter().zip(&transforms) {
             for part in &bone.boxes {
-                cuboid(&mut local, part, transform);
+                cuboid(&mut local, part, *transform);
             }
         }
         let low = local
             .iter()
             .map(|v| v.position[1])
             .fold(f32::INFINITY, f32::min);
+        let high = local
+            .iter()
+            .map(|v| v.position[1])
+            .fold(f32::NEG_INFINITY, f32::max);
+        let hold = pose.hold;
+        let floating = 1. - hold.ground - hold.ceiling;
+        let mut shift = Vec3::Y
+            * (hold.ground * (pose.lift - low)
+                + hold.ceiling * (self.source.base_height + pose.room - high)
+                + floating * pose.room * 0.5);
+        if hold.feet > 0. {
+            let astray = self.astray(&transforms);
+            shift -= Vec3::new(astray.x, 0., astray.z) * hold.feet;
+        }
         // Immutable uniform size, independent of posture and posed bounds.
         let scale = standing_height.max(0.1) / self.source.base_height;
         let world = Mat4::from_translation(feet) * Mat4::from_rotation_y(-yaw);
+        let place = |point: Vec3| world.transform_point3((point + shift) * scale);
         for vertex in &mut local {
-            let mut point = Vec3::from_array(vertex.position);
-            point.y -= low;
-            point *= scale;
-            vertex.position = world.transform_point3(point).to_array();
+            vertex.position = place(Vec3::from_array(vertex.position)).to_array();
         }
-        local
+        (local, place(self.hand(&transforms)))
     }
 }
 fn label(value: &str) -> bool {
@@ -182,7 +353,7 @@ fn label(value: &str) -> bool {
 fn vector(value: [f32; 3]) -> bool {
     value.iter().all(|v| v.is_finite() && v.abs() <= 8.0)
 }
-fn cuboid(vertices: &mut Vec<Vertex>, part: &Cuboid, transform: Mat4) {
+pub(crate) fn cuboid(vertices: &mut Vec<Vertex>, part: &Cuboid, transform: Mat4) {
     let center = Vec3::from_array(part.center);
     let half = Vec3::from_array(part.size) * 0.5;
     let faces = [
@@ -223,9 +394,10 @@ fn cuboid(vertices: &mut Vec<Vertex>, part: &Cuboid, transform: Mat4) {
 #[path = "rig_tests.rs"]
 mod tests;
 
-pub fn validate_file(path: &str) -> Result<usize, String> {
+pub fn validate_file(path: &str) -> Result<[usize; 2], String> {
     let bytes = std::fs::read(path).map_err(|error| error.to_string())?;
-    let sources: Vec<Source> = serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;
+    let catalog: Catalog = serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;
+    let sources = catalog.models;
     if sources.is_empty() || sources.len() > 16 {
         return Err("invalid model catalog size".into());
     }
@@ -237,5 +409,5 @@ pub fn validate_file(path: &str) -> Result<usize, String> {
         }
         Rig::import(source).map_err(str::to_string)?;
     }
-    Ok(count)
+    Ok([count, crate::posed::validate(catalog.poses)?])
 }

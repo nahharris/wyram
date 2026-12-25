@@ -10,7 +10,7 @@ defmodule Wyram.Engine.CharacterBatchTest do
 
     assert {:ok, results} = Native.sweep_bodies([], requests)
     assert length(results) == 2
-    for {_, _, unavailable} <- results, do: assert(unavailable)
+    for {_, _, unavailable, _} <- results, do: assert(unavailable)
   end
 
   test "malformed chunks and oversized query batches are rejected" do
@@ -20,7 +20,8 @@ defmodule Wyram.Engine.CharacterBatchTest do
   end
 
   test "fixed-step replay is independent of native render schedules" do
-    alias Wyram.Character.{Input, Profile, State}
+    alias Wyram.Character.{Input, Step}
+    alias Wyram.TestCreature
 
     chunks =
       for x <- -1..0, y <- -1..0, z <- -1..0 do
@@ -34,9 +35,8 @@ defmodule Wyram.Engine.CharacterBatchTest do
 
     replay = fn rate ->
       {body, _} =
-        Enum.reduce(1..(rate * 2), {State.new(Profile.default(), {0.5, 0.0, 0.5}), 0}, fn frame,
-                                                                                          {body,
-                                                                                           previous} ->
+        Enum.reduce(1..(rate * 2), {TestCreature.new({0.5, 0.0, 0.5}), 0}, fn frame,
+                                                                              {body, previous} ->
           target = div(frame * 50, rate)
 
           body =
@@ -44,9 +44,10 @@ defmodule Wyram.Engine.CharacterBatchTest do
               do: body,
               else:
                 Enum.reduce((previous + 1)..target, body, fn _, acc ->
-                  {prepared, query} = State.prepare(acc, input)
-                  {:ok, [result]} = Native.sweep_bodies(chunks, [query])
-                  State.finish(prepared, result)
+                  {:ok, %{"player" => next}} =
+                    Step.advance([{"player", acc, input}], &Native.sweep_bodies(chunks, &1))
+
+                  next
                 end)
 
           {body, target}
@@ -70,6 +71,28 @@ defmodule Wyram.Engine.CharacterBatchTest do
 
       assert {:ok, nil} = Native.process_status(watch)
       assert {:error, _} = Native.watch_process(0)
+    end
+  end
+
+  test "a process of the game goes before background work, and a missing one is an error" do
+    if :os.type() == {:win32, :nt} do
+      port =
+        Port.open({:spawn_executable, System.find_executable("cmd")}, [:binary, args: ["/q"]])
+
+      {:os_pid, pid} = Port.info(port, :os_pid)
+
+      priority = fn ->
+        script = "(Get-Process -Id #{pid}).PriorityClass"
+        {answer, 0} = System.cmd("powershell", ["-NoProfile", "-Command", script])
+        String.trim(answer)
+      end
+
+      # The process starts with the priority of whoever runs the tests, which can be below normal.
+      assert priority.() in ["Normal", "BelowNormal"]
+      assert Native.prefer_process(pid) == {:ok, {}}
+      assert priority.() == "AboveNormal"
+      Port.close(port)
+      assert {:error, _} = Native.prefer_process(0)
     end
   end
 end

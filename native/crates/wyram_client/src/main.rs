@@ -1,12 +1,14 @@
 mod animation;
+mod bearing;
 mod camera;
 mod characters;
 mod chunk_mesh;
 mod chunk_wire;
 mod clouds;
 mod distant;
+mod double_tap;
+mod effects;
 mod film;
-mod flight_input;
 mod fog;
 mod frustum;
 mod glow;
@@ -14,20 +16,29 @@ mod gpu_timer;
 mod hotbar;
 mod hud;
 mod icon;
+mod jointed;
 mod light;
 mod meshing;
 mod outbound;
 mod overlay;
+mod packet;
 mod paint;
 mod pixel;
+#[cfg(test)]
+mod pose_sheets;
+mod posed;
+mod queue;
 mod refresh;
 mod replica;
 mod rig;
 mod rings;
+mod rope;
 mod settings;
 mod sky;
 mod telemetry;
 mod transparency;
+#[cfg(test)]
+mod view_sheets;
 mod world;
 
 use std::collections::{HashMap, HashSet};
@@ -37,7 +48,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use glam::{Mat4, Vec3};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use wgpu::util::DeviceExt;
 use winit::application::ApplicationHandler;
 use winit::event::{DeviceEvent, ElementState, MouseButton, MouseScrollDelta, WindowEvent};
@@ -47,8 +58,10 @@ use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::platform::windows::WindowAttributesExtWindows;
 use winit::window::{CursorGrabMode, Icon, Window, WindowId};
 
+use crate::double_tap::DoubleTap;
 use crate::hud::Screen;
 use crate::meshing::MeshPipeline;
+use crate::packet::{ClientPacket, Intent, Presses};
 use crate::replica::{Replica, Snapshot};
 use crate::settings::Settings;
 use crate::telemetry::{FrameSample, FrameTelemetry};
@@ -82,10 +95,14 @@ enum ServerPacket {
         icons: HashMap<String, String>,
         descriptors: HashMap<String, RenderDescriptor>,
         noncolliding: Vec<u16>,
+        #[serde(default)]
+        refusing_hooks: Vec<u16>,
         placeable: Vec<u16>,
         characters: Vec<Snapshot>,
         #[serde(default)]
         models: Vec<rig::Source>,
+        #[serde(default)]
+        poses: Vec<serde_json::Value>,
         #[serde(default)]
         distant: distant::Config,
         #[serde(default)]
@@ -128,56 +145,6 @@ struct ChunkPacket {
     key: [i32; 3],
     revision: u64,
     data: String,
-}
-
-#[derive(Clone, Copy, PartialEq, Serialize)]
-struct Intent {
-    forward: f32,
-    right: f32,
-    yaw: f32,
-    pitch: f32,
-    running: bool,
-    jump: bool,
-    flight_request: u64,
-    sneaking: bool,
-    crawling: bool,
-    climbing: bool,
-    rolling: bool,
-    cancel_actions: bool,
-}
-
-#[derive(Serialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-enum ClientPacket {
-    Capabilities {
-        chunk_protocol: u8,
-        forget_protocol: u8,
-        distant_protocol: u8,
-    },
-    /// How far the player wants to see: chunks in full detail, then rings beyond.
-    View {
-        near: i32,
-        rings: u8,
-    },
-    /// Lets hours pass at once.
-    PassTime {
-        hours: f32,
-    },
-    SetWeather {
-        weather: &'static str,
-    },
-    Input {
-        sequence: u64,
-        epoch: u64,
-        #[serde(flatten)]
-        intent: Intent,
-    },
-    Edit {
-        x: i32,
-        y: i32,
-        z: i32,
-        id: u16,
-    },
 }
 
 #[derive(Debug)]
@@ -292,8 +259,25 @@ pub(crate) const DEPTH_COMPARE: wgpu::CompareFunction = wgpu::CompareFunction::G
 const DROPS: u32 = 6000;
 const SPLASHES: u32 = 1500;
 
+/// Where the finished picture goes.
+enum Target {
+    Window(wgpu::Surface<'static>),
+    /// Tests draw without a window and read the picture back.
+    #[cfg(test)]
+    Picture(wgpu::Texture),
+}
+impl Target {
+    fn configure(&self, device: &wgpu::Device, config: &wgpu::SurfaceConfiguration) {
+        match self {
+            Self::Window(surface) => surface.configure(device, config),
+            #[cfg(test)]
+            Self::Picture(_) => {}
+        }
+    }
+}
+
 struct Graphics {
-    surface: wgpu::Surface<'static>,
+    target: Target,
     device: wgpu::Device,
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
@@ -353,12 +337,24 @@ impl Graphics {
         }))
         .map_err(|error| error.to_string())?;
         let size = window.inner_size();
-        let mut config = surface
+        let config = surface
             .get_default_config(&adapter, size.width.max(1), size.height.max(1))
             .ok_or("GPU surface is unavailable")?;
-        config.desired_maximum_frame_latency = 2;
         let modes = surface.get_capabilities(&adapter).present_modes;
-        surface.configure(&device, &config);
+        let target = Target::Window(surface);
+        Self::build(target, &adapter, (device, queue), config, modes, timing)
+    }
+
+    fn build(
+        target: Target,
+        adapter: &wgpu::Adapter,
+        (device, queue): (wgpu::Device, wgpu::Queue),
+        mut config: wgpu::SurfaceConfiguration,
+        modes: Vec<wgpu::PresentMode>,
+        timing: bool,
+    ) -> Result<Self, String> {
+        config.desired_maximum_frame_latency = 2;
+        target.configure(&device, &config);
         let culling = std::env::var("WYRAM_FRUSTUM_CULLING").as_deref() != Ok("0");
         if let Some(path) = std::env::var_os("WYRAM_CLIENT_METRICS") {
             let info = adapter.get_info();
@@ -470,12 +466,12 @@ impl Graphics {
         let blended_pipeline = make_pipeline(true);
         let characters = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Character vertex batch"),
-            size: (rig::MAX_VERTICES * size_of::<Vertex>()) as u64,
+            size: (characters::MAX_VERTICES * size_of::<Vertex>()) as u64,
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
         Ok(Self {
-            surface,
+            target,
             device,
             queue,
             config,
@@ -611,7 +607,7 @@ impl Graphics {
     fn resize(&mut self, width: u32, height: u32) {
         self.config.width = width.max(1);
         self.config.height = height.max(1);
-        self.surface.configure(&self.device, &self.config);
+        self.target.configure(&self.device, &self.config);
         self.depth = Self::create_depth(&self.device, &self.config);
         let size = [self.config.width, self.config.height];
         self.fog.resize(&self.device, &self.depth, size);
@@ -622,7 +618,7 @@ impl Graphics {
     fn show_frames(&mut self, mode: wgpu::PresentMode) {
         if self.config.present_mode != mode {
             self.config.present_mode = mode;
-            self.surface.configure(&self.device, &self.config);
+            self.target.configure(&self.device, &self.config);
         }
     }
 
@@ -668,13 +664,16 @@ impl Graphics {
 
     fn render(
         &mut self,
-        position: Vec3,
-        direction: Vec3,
+        view: &camera::View,
         field_of_view: f32,
+        feel: &effects::Feel,
         mood: sky::Mood,
         (characters, seen): (&[Vertex], usize),
         mut interface: overlay::Frame,
     ) -> FrameSample {
+        let (position, direction) = (view.position, view.direction);
+        let up = feel.up(direction);
+        let field_of_view = feel.field_of_view(field_of_view);
         let mut stats = FrameSample::default();
         self.overlay
             .prepare(&self.device, &self.queue, &mut interface);
@@ -692,7 +691,7 @@ impl Graphics {
         let height = (field_of_view.to_radians() / 2.0).tan();
         let matrix =
             Mat4::perspective_infinite_reverse_rh(field_of_view.to_radians(), aspect, 0.05)
-                * Mat4::look_to_rh(position, direction, Vec3::Y);
+                * Mat4::look_to_rh(position, direction, up);
         let frustum = frustum::Frustum::new(matrix);
         self.queue.write_buffer(
             &self.camera,
@@ -717,9 +716,11 @@ impl Graphics {
         let view = light::View {
             eye: position,
             ahead: direction,
+            up,
             reach: [height * aspect, height],
         };
         self.light.prepare(&self.queue, &self.mood, &view);
+        self.film.rush(&self.queue, &view, feel);
         let blended_start = Instant::now();
         let distant = self.distant.as_ref();
         let blended = self.blended.prepare(&self.device, &self.queue, position);
@@ -730,24 +731,32 @@ impl Graphics {
         stats.blended_quads = blended.quads;
         stats.blended_prepare_cpu_ms = blended_start.elapsed().as_secs_f64() * 1000.0;
         let acquire_start = Instant::now();
-        let acquired = self.surface.get_current_texture();
+        let acquired = match &self.target {
+            Target::Window(surface) => Some(surface.get_current_texture()),
+            #[cfg(test)]
+            Target::Picture(_) => None,
+        };
         stats.surface_acquire_ms = acquire_start.elapsed().as_secs_f64() * 1000.0;
-        let frame = match acquired {
-            wgpu::CurrentSurfaceTexture::Success(frame) => frame,
+        let frame = acquired.map(|acquired| match acquired {
+            wgpu::CurrentSurfaceTexture::Success(frame) => Some(frame),
             wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
-                self.surface.configure(&self.device, &self.config);
-                frame
+                self.target.configure(&self.device, &self.config);
+                Some(frame)
             }
             wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-                self.surface.configure(&self.device, &self.config);
-                return stats;
+                self.target.configure(&self.device, &self.config);
+                None
             }
+            _ => None,
+        });
+        let texture = match (&self.target, &frame) {
+            (_, Some(Some(frame))) => &frame.texture,
+            #[cfg(test)]
+            (Target::Picture(texture), _) => texture,
             _ => return stats,
         };
         let encode_start = Instant::now();
-        let view = frame
-            .texture
-            .create_view(&wgpu::TextureViewDescriptor::default());
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -872,7 +881,9 @@ impl Graphics {
         if let Some(timer) = &mut self.gpu_timer {
             timer.submitted();
         }
-        self.queue.present(frame);
+        if let Some(Some(frame)) = frame {
+            self.queue.present(frame);
+        }
         stats.render_submit_cpu_ms = submit_start.elapsed().as_secs_f64() * 1000.0;
         stats
     }
@@ -893,11 +904,13 @@ struct Game {
     replica: Replica,
     characters: characters::Scene,
     camera: camera::Camera,
+    effects: effects::Effects,
     last_intent: Option<Intent>,
     input_sequence: u64,
     last_input: Instant,
     cancel_actions: bool,
-    flight_input: flight_input::FlightInput,
+    presses: Presses,
+    forward: DoubleTap,
     pressed: HashSet<KeyCode>,
     hud: hud::Hud,
     interface: Option<overlay::Input>,
@@ -960,14 +973,17 @@ impl Game {
                 icons,
                 descriptors,
                 noncolliding,
+                refusing_hooks,
                 placeable,
                 characters,
                 models,
+                poses,
                 distant,
                 notices,
             } => {
                 self.world.set_descriptors(descriptors, noncolliding);
                 self.world.set_top(distant.top());
+                self.world.set_refusing_hooks(refusing_hooks);
                 let (colors, textures) = (by_id(colors), by_id(textures));
                 let icons = by_id(icons);
                 let limit = self.graphics.as_ref().map_or(0, |graphics| {
@@ -1009,7 +1025,7 @@ impl Game {
                         })
                         .collect(),
                 );
-                self.characters.models(models);
+                self.characters.models(models, poses);
                 self.hud.notices = notices;
                 self.accept_characters(characters);
             }
@@ -1079,11 +1095,13 @@ impl Game {
             replica: Replica::default(),
             characters: characters::Scene::default(),
             camera: camera::Camera::default(),
+            effects: effects::Effects::default(),
             last_intent: None,
             input_sequence: 0,
             last_input: Instant::now() - Duration::from_secs(1),
             pressed: HashSet::new(),
-            flight_input: flight_input::FlightInput::default(),
+            presses: Presses::default(),
+            forward: DoubleTap::default(),
             cancel_actions: false,
             hud: hud::Hud::default(),
             interface: None,
@@ -1118,7 +1136,7 @@ impl Game {
     }
 
     fn apply_teleport(&mut self, x: f32, y: f32, z: f32, yaw: f32, pitch: f32) {
-        self.flight_input.reset_epoch();
+        self.presses = Presses::default();
         self.position = Vec3::new(x, y, z);
         self.yaw = yaw;
         self.pitch = pitch;
@@ -1126,10 +1144,49 @@ impl Game {
     }
 
     fn release_input(&mut self) {
-        self.flight_input.release_controls();
         self.pressed.clear();
+        self.forward = DoubleTap::default();
         self.cancel_actions = true;
         self.update_input(true);
+    }
+
+    fn press_key(&mut self, code: KeyCode, repeat: bool) {
+        if !repeat {
+            self.change_screen(|hud| hud.press(code));
+        }
+        if self.hud.screen != Screen::Play || code == KeyCode::Escape {
+            return;
+        }
+        if code == KeyCode::F5 {
+            if !repeat {
+                self.camera.cycle();
+            }
+            return;
+        }
+        self.cancel_actions = false;
+        if self.pressed.insert(code) && !repeat {
+            match code {
+                KeyCode::Space => self.presses.jump += 1,
+                KeyCode::KeyV => self.presses.flight += 1,
+                KeyCode::KeyQ => self.presses.roll += 1,
+                KeyCode::KeyF => {
+                    self.presses.hook += 1;
+                    self.presses.hook_look = [self.yaw, self.pitch];
+                }
+                KeyCode::KeyW => {
+                    let sneaking = self.pressed.contains(&KeyCode::ShiftLeft);
+                    self.forward.press(Instant::now(), sneaking);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn release_key(&mut self, code: KeyCode) {
+        self.pressed.remove(&code);
+        if code == KeyCode::KeyW {
+            self.forward.release();
+        }
     }
 
     fn update_input(&mut self, force: bool) {
@@ -1142,12 +1199,18 @@ impl Game {
             right: axis(KeyCode::KeyD, KeyCode::KeyA),
             yaw: self.yaw,
             pitch: self.pitch,
-            running: self.pressed.contains(&KeyCode::ControlLeft),
+            running: self.pressed.contains(&KeyCode::ControlLeft) || self.forward.held(),
             jump: self.pressed.contains(&KeyCode::Space),
-            flight_request: self.flight_input.request,
+            jump_request: self.presses.jump,
+            roll_request: self.presses.roll,
+            flight_request: self.presses.flight,
+            hook_request: self.presses.hook,
+            hook_yaw: self.presses.hook_look[0],
+            hook_pitch: self.presses.hook_look[1],
+            hook: self.pressed.contains(&KeyCode::KeyF),
+            reeling: self.pressed.contains(&KeyCode::KeyR),
             sneaking: self.pressed.contains(&KeyCode::ShiftLeft),
             crawling: self.pressed.contains(&KeyCode::KeyC),
-            climbing: false,
             rolling: self.pressed.contains(&KeyCode::KeyQ),
             cancel_actions: self.cancel_actions,
         };
@@ -1269,6 +1332,41 @@ impl Game {
         self.update_input(false);
         self.position = self.replica.sample(&self.world);
     }
+
+    /// The view of this frame, what it feels like, and the vertices of everyone in it.
+    fn look(&mut self, seconds: f32) -> (camera::View, effects::Feel, (Vec<Vertex>, usize)) {
+        let direction = self.direction();
+        let state = self.replica.state.as_ref();
+        let radius = state.map_or(0.28, |s| s.radius);
+        let on = self.hud.settings.camera_effects;
+        self.effects
+            .advance(state, self.characters.stride(), on, seconds);
+        let feel = self.effects.feel();
+        let eye = self
+            .camera
+            .eye(self.position, state, seconds, &self.world, &feel);
+        let target = self.world.aim_point(self.position, direction);
+        let view = self
+            .camera
+            .view_at(eye, direction, target, &self.world, radius, feel.back);
+        let field_of_view = feel.field_of_view(self.hud.settings.field_of_view);
+        self.hud.landing = self.landing(&view, feel.up(view.direction), field_of_view);
+        let characters =
+            self.characters
+                .vertices(&self.replica, &self.world, &view, field_of_view, seconds);
+        (view, feel, characters)
+    }
+    /// Where the player sees the block that a hook would hold on to, from the middle of the window to
+    /// the right and down, in halves of its height.
+    fn landing(&self, view: &camera::View, up: Vec3, field_of_view: f32) -> Option<[f32; 2]> {
+        let rope = self.replica.state.as_ref().and_then(rope::Rope::of)?;
+        let range = rope.range().clamp(0., 64.);
+        let way = rope.next_way(self.position, self.direction())?;
+        let place = self.world.hook_landing(self.position, way, range)?;
+        let to = Mat4::look_to_rh(view.position, view.direction, up).transform_point3(place);
+        let height = -to.z * (field_of_view.to_radians() * 0.5).tan();
+        (to.z < -0.05).then(|| [to.x / height, -to.y / height])
+    }
     fn edit(&mut self, place: bool) {
         let Some(id) = (if place {
             self.hud.hotbar.block()
@@ -1380,31 +1478,8 @@ impl ApplicationHandler<UserEvent> for Game {
             WindowEvent::KeyboardInput { event, .. } => {
                 if let PhysicalKey::Code(code) = event.physical_key {
                     match event.state {
-                        ElementState::Pressed => {
-                            if !event.repeat {
-                                self.change_screen(|hud| hud.press(code));
-                            }
-                            if self.hud.screen != Screen::Play || code == KeyCode::Escape {
-                                return;
-                            }
-                            if code == KeyCode::F5 {
-                                if !event.repeat {
-                                    self.camera.cycle();
-                                }
-                                return;
-                            }
-                            if code == KeyCode::Space {
-                                self.flight_input.press_space(
-                                    Instant::now(),
-                                    event.repeat || self.pressed.contains(&code),
-                                );
-                            }
-                            self.cancel_actions = false;
-                            self.pressed.insert(code);
-                        }
-                        ElementState::Released => {
-                            self.pressed.remove(&code);
-                        }
+                        ElementState::Pressed => self.press_key(code, event.repeat),
+                        ElementState::Released => self.release_key(code),
                     }
                 }
             }
@@ -1449,28 +1524,8 @@ impl ApplicationHandler<UserEvent> for Game {
                 self.last_redraw = start;
                 self.receive_packets();
                 self.step();
-                let direction = self.direction();
-                let radius = self.replica.state.as_ref().map_or(0.28, |s| s.radius);
-                let eye = self.camera.eye(
-                    self.position,
-                    self.replica.state.as_ref(),
-                    (frame_ms / 1000.) as f32,
-                    &self.world,
-                );
-                let view = self.camera.view_at(
-                    eye,
-                    direction,
-                    self.world.aim_point(self.position, direction),
-                    &self.world,
-                    radius,
-                );
-                let (characters, seen) = self.characters.vertices(
-                    &self.replica,
-                    &self.world,
-                    view.show_player,
-                    (frame_ms / 1000.) as f32,
-                );
                 let seconds = (frame_ms / 1000.) as f32;
+                let (view, feel, (characters, seen)) = self.look(seconds);
                 self.sky.advance(seconds);
                 let Some(interface) = self.draw_interface(seconds) else {
                     return;
@@ -1491,12 +1546,12 @@ impl ApplicationHandler<UserEvent> for Game {
                             graphics.light.set_brick(&graphics.queue, key, brick)
                         });
                     graphics.light.set_glowing(self.glow.is_lit());
-                    let water = self.glow.water_at(&self.world, view.position);
-                    graphics.light.set_water(water);
+                    let liquid = self.glow.liquid_at(&self.world, view.position);
+                    graphics.light.set_liquid(liquid);
                     let render_stats = graphics.render(
-                        view.position,
-                        view.direction,
+                        &view,
                         self.hud.settings.field_of_view,
+                        &feel,
                         self.sky.mood(view.position.y),
                         (&characters, seen),
                         interface,
@@ -1578,7 +1633,9 @@ fn main() {
             .ok_or("missing model file".to_string())
             .and_then(|path| rig::validate_file(path))
         {
-            Ok(count) => println!("validated {count} character models"),
+            Ok([models, poses]) => {
+                println!("validated {models} character models and {poses} poses");
+            }
             Err(reason) => {
                 eprintln!("model import failed: {reason}");
                 std::process::exit(2);
@@ -1744,7 +1801,6 @@ mod tests {
         assert_eq!(packet["running"], false);
         assert_eq!(packet["sneaking"], false);
         assert_eq!(packet["crawling"], false);
-        assert_eq!(packet["climbing"], false);
         assert_eq!(packet["rolling"], false);
         assert_eq!(packet["cancel_actions"], true);
         assert_eq!(packet["forward"], 0.0);
@@ -1756,6 +1812,45 @@ mod tests {
         game.pressed.insert(KeyCode::ControlLeft);
         game.step();
         assert_eq!(game.position, Vec3::new(0.5, 73.0, 0.5));
+    }
+    #[test]
+    fn tapping_forward_twice_runs_until_it_is_released() {
+        let mut game = Game::new();
+        game.hud.screen = Screen::Play;
+        let running = |game: &mut Game| {
+            game.update_input(true);
+            game.last_intent.unwrap().running
+        };
+        let tap_twice = |game: &mut Game| {
+            for _ in 0..2 {
+                game.release_key(KeyCode::KeyW);
+                game.press_key(KeyCode::KeyW, false);
+            }
+        };
+        game.press_key(KeyCode::KeyW, false);
+        assert!(!running(&mut game));
+        // Held keys repeat, and that is no second tap.
+        game.press_key(KeyCode::KeyW, true);
+        assert!(!running(&mut game));
+        tap_twice(&mut game);
+        assert!(running(&mut game));
+        // Shift slides out of the run and doesn't end it.
+        game.press_key(KeyCode::ShiftLeft, false);
+        assert!(running(&mut game));
+        game.release_key(KeyCode::ShiftLeft);
+        game.release_key(KeyCode::KeyW);
+        assert!(!running(&mut game));
+        // A menu or a lost focus ends the run, also when the key stays down.
+        tap_twice(&mut game);
+        game.release_input();
+        game.press_key(KeyCode::KeyW, true);
+        assert!(!running(&mut game));
+        // Tapping along an edge while sneaking must not end in a run off it.
+        game.release_input();
+        game.press_key(KeyCode::ShiftLeft, false);
+        tap_twice(&mut game);
+        game.release_key(KeyCode::ShiftLeft);
+        assert!(!running(&mut game));
     }
     #[test]
     fn teleport_resets_held_input_and_repositions_player() {
@@ -1810,31 +1905,248 @@ mod tests {
         }
     }
     #[test]
-    fn flight_gestures_survive_snapshots_until_the_teleport_epoch_changes() {
+    fn camera_effects_change_the_view_but_never_the_aim_and_can_be_off() {
+        let mut game = Game::new();
+        for x in -1..2 {
+            for z in -1..2 {
+                let empty = vec![0; wyram_core::BYTE_COUNT];
+                game.world.receive_packed([x, 0, z], 1, empty);
+            }
+        }
+        let mut sequence = 0;
+        let mut look = |game: &mut Game, velocity: [f32; 3], grounded: bool| {
+            sequence += 1;
+            let state = serde_json::json!({"id":"player","x":8.,"y":6.,"z":8.,
+                "feet":[8.,4.875,8.],"velocity":velocity,"radius":0.375,"height":1.375,
+                "eye_height":1.125,"yaw":0.,"pitch":0.,"sequence":sequence,"epoch":1,
+                "unavailable":false,"grounded":grounded,"mode":"run"});
+            game.accept_characters(vec![serde_json::from_value(state).unwrap()]);
+            let (view, feel, _) = game.look(0.02);
+            (view.position, view.direction, feel)
+        };
+        let target = Vec3::new(8., 6., 2.);
+        for on in [true, false] {
+            game.hud.settings.camera_effects = on;
+            let mut moved = false;
+            for frame in 0..60 {
+                let velocity = if frame < 30 {
+                    [0., -30., -20.]
+                } else {
+                    [0., 0., -20.]
+                };
+                let (eye, ahead, feel) = look(&mut game, velocity, frame >= 30);
+                // Editing starts here, and the crosshair stays on what it hits.
+                assert_eq!(game.position, Vec3::new(8., 6., 8.));
+                assert!(game.direction().abs_diff_eq(Vec3::NEG_Z, 1e-6));
+                assert!(ahead.dot((target - eye).normalize()) > 0.99999);
+                moved |= eye != game.position && feel.field_of_view(70.) > 75.;
+                assert!(on || (eye == game.position && feel == effects::Feel::default()));
+            }
+            assert_eq!(moved, on);
+        }
+    }
+    #[test]
+    fn counted_presses_survive_snapshots_until_the_teleport_epoch_changes() {
         let snapshot = |sequence, epoch| {
             serde_json::from_value(serde_json::json!({"id":"player","x":0.5,"y":1.62,"z":0.5,"feet":[0.5,0.0,0.5],"velocity":[0.0,0.0,0.0],"radius":0.28,"height":1.8,"eye_height":1.62,"yaw":0.0,"pitch":0.0,"sequence":sequence,"epoch":epoch,"unavailable":false})).unwrap()
         };
         let mut game = Game::new();
-        let now = Instant::now();
-        game.flight_input.press_space(now, false);
+        game.press_key(KeyCode::Space, false);
+        game.press_key(KeyCode::KeyV, false);
+        game.press_key(KeyCode::KeyF, false);
+        game.press_key(KeyCode::KeyQ, false);
         game.accept_characters(vec![snapshot(1, 0)]);
         let feet = game.replica.standing_in(game.position);
         assert_eq!(feet, Some([0, 0, 0]));
         let below = game.position - Vec3::new(1.0, 1.0, 0.0);
         assert_eq!(game.replica.standing_in(below), Some([-1, -1, 0]));
-        game.flight_input
-            .press_space(now + Duration::from_millis(100), false);
-        assert_eq!(game.flight_input.request, 1);
+        let counted = |game: &mut Game| {
+            let intent = game.sent();
+            [
+                "jump_request",
+                "roll_request",
+                "flight_request",
+                "hook_request",
+            ]
+            .map(|name| intent[name].as_u64().unwrap())
+        };
+        assert_eq!(counted(&mut game), [1, 1, 1, 1]);
         game.accept_characters(vec![snapshot(2, 0)]);
-        assert_eq!(game.flight_input.request, 1);
+        assert_eq!(counted(&mut game), [1, 1, 1, 1]);
         game.accept_characters(vec![snapshot(1, 1)]);
-        assert_eq!(game.flight_input.request, 0);
+        assert_eq!(counted(&mut game), [0, 0, 0, 0]);
+        // Key repeat restores the hold, even though this epoch has seen no press.
+        game.press_key(KeyCode::Space, true);
+        assert_eq!(game.sent()["jump"], true);
+        assert_eq!(counted(&mut game), [0, 0, 0, 0]);
+        game.release_key(KeyCode::Space);
+        game.press_key(KeyCode::Space, false);
+        assert_eq!(counted(&mut game), [1, 0, 0, 0]);
     }
     #[test]
-    fn idle_intent_carries_a_flight_request_counter() {
+    fn a_hint_shows_where_a_hook_would_hold() {
         let mut game = Game::new();
-        game.update_input(true);
-        let packet = serde_json::to_value(game.last_intent.unwrap()).unwrap();
-        assert_eq!(packet["flight_request"].as_u64(), Some(0));
+        // Stone 3 at z = -20, and ice 4 that refuses hooks next to it.
+        game.world.set_refusing_hooks(vec![4]);
+        for x in -1..=0 {
+            for z in -3..=0 {
+                let blocks = (0..wyram_core::BLOCK_COUNT as i32).flat_map(|at| {
+                    let wall = z * 16 + at / 16 % 16 == -21;
+                    let block = if x < 0 { 4_u16 } else { 3 };
+                    (if wall { block } else { 0 }).to_le_bytes()
+                });
+                game.world.receive_packed([x, 0, z], 1, blocks.collect());
+            }
+        }
+        let ready =
+            |range| serde_json::json!([{"kind":"rope","data":{"state":"ready","range":range}}]);
+        let mut sequence = 0;
+        let mut see = |game: &mut Game, mode, shown: serde_json::Value| {
+            sequence += 1;
+            let state = serde_json::json!({"id":"player","x":0.5,"y":1.62,"z":0.5,
+                "feet":[0.5,0.0,0.5],"velocity":[0.0,0.0,0.0],"radius":0.28,"height":1.8,
+                "eye_height":1.62,"yaw":0.0,"pitch":0.0,"sequence":sequence,"epoch":1,
+                "unavailable":false,"shown":shown});
+            game.accept_characters(vec![serde_json::from_value(state).unwrap()]);
+            game.camera.mode = mode;
+            game.look(0.02);
+            game.hud.landing
+        };
+        use camera::Mode;
+        let [x, y] = see(&mut game, Mode::First, ready(32.)).unwrap();
+        assert!(x.abs() < 1e-4 && y.abs() < 1e-4, "{x} {y}");
+        // Behind the shoulder it is not where the crosshair is.
+        let [x, _] = see(&mut game, Mode::Third, ready(32.)).unwrap();
+        assert!(x.abs() > 0.005 && x.abs() < 0.3, "{x}");
+        // In front of the player, who looks at the camera, it is out of view.
+        assert_eq!(see(&mut game, Mode::Front, ready(32.)), None);
+        // Out of reach, and without the ability.
+        assert_eq!(see(&mut game, Mode::First, ready(20.)), None);
+        assert_eq!(see(&mut game, Mode::First, serde_json::json!([])), None);
+        // While a hook is out the next press shoots there too, if it holds.
+        let out = |state, range| {
+            serde_json::json!([{"kind":"rope","data":{"state":state,
+                "hook":[0.5,1.62,-3.0],"way":[0,0,-1],"speed":60.0,"length":8.0,"range":range}}])
+        };
+        for state in ["flying", "attached"] {
+            assert!(see(&mut game, Mode::First, out(state, 32.)).is_some());
+            assert_eq!(see(&mut game, Mode::First, out(state, 20.)), None);
+        }
+        // While the key is down the mark stays at the place that the look met, wherever that is now.
+        let waiting = |shown: serde_json::Value| {
+            let mut data = serde_json::json!({"state":"waiting","range":32.0});
+            data.as_object_mut()
+                .unwrap()
+                .extend(shown.as_object().unwrap().clone());
+            serde_json::json!([{"kind":"rope","data":data}])
+        };
+        let place = serde_json::json!({"place":[0.5,1.62,-20.0]});
+        game.yaw = 0.2;
+        let [x, y] = see(&mut game, Mode::First, waiting(place.clone())).unwrap();
+        // The place is 0.2 to the left of the look, and the view is 90 degrees high.
+        let left = -0.2_f32.tan() / (game.hud.settings.field_of_view.to_radians() * 0.5).tan();
+        assert!((x - left).abs() < 1e-3 && y.abs() < 1e-3, "{x} {y} {left}");
+        // The look alone would meet the same wall, but nothing flies without a place, or too far.
+        assert_eq!(
+            see(&mut game, Mode::First, waiting(serde_json::json!({}))),
+            None
+        );
+        let far = serde_json::json!({"place":[0.5,1.62,-20.0],"range":20.0});
+        assert_eq!(see(&mut game, Mode::First, waiting(far)), None);
+        // On the ice.
+        game.yaw = -0.2;
+        assert_eq!(see(&mut game, Mode::First, ready(32.)), None);
+        game.yaw = 0.2;
+        assert!(see(&mut game, Mode::First, ready(32.)).is_some());
+    }
+    #[test]
+    fn a_tap_between_two_packets_still_arrives() {
+        for (code, name) in [
+            (KeyCode::Space, "jump_request"),
+            (KeyCode::KeyQ, "roll_request"),
+            (KeyCode::KeyV, "flight_request"),
+            (KeyCode::KeyF, "hook_request"),
+        ] {
+            let mut game = Game::new();
+            assert_eq!(game.sent()[name], 0);
+            for taps in 1..=2 {
+                game.press_key(code, false);
+                game.release_key(code);
+                let intent = game.sent();
+                assert_eq!(intent[name], taps);
+                assert_eq!(intent["hook"], false);
+                assert_eq!(intent["jump"], false);
+                assert_eq!(intent["rolling"], false);
+                assert_eq!(intent["cancel_actions"], false);
+            }
+            // Losing the focus keeps the count, or the next press would look like an old one.
+            game.release_input();
+            assert_eq!(game.sent()[name], 2);
+        }
+    }
+    #[test]
+    fn a_hook_remembers_where_the_player_looked_at_the_press() {
+        let mut game = Game::new();
+        (game.yaw, game.pitch) = (0.5, -1.0);
+        game.press_key(KeyCode::KeyF, false);
+        game.release_key(KeyCode::KeyF);
+        (game.yaw, game.pitch) = (0.25, 1.0);
+        // Other keys and a held one change nothing about it.
+        game.press_key(KeyCode::KeyV, false);
+        for _ in 0..2 {
+            let intent = game.sent();
+            assert_eq!([&intent["hook_yaw"], &intent["hook_pitch"]], [0.5, -1.0]);
+            assert_eq!([&intent["yaw"], &intent["pitch"]], [0.25, 1.0]);
+        }
+        game.press_key(KeyCode::KeyF, false);
+        assert_eq!(game.sent()["hook_pitch"], 1.0);
+    }
+    #[test]
+    fn a_held_key_counts_once_and_only_for_itself() {
+        let mut game = Game::new();
+        for repeated in [false, true, true] {
+            game.press_key(KeyCode::Space, repeated);
+            game.press_key(KeyCode::KeyV, repeated);
+            game.press_key(KeyCode::KeyF, repeated);
+            game.press_key(KeyCode::KeyQ, repeated);
+        }
+        // Some systems repeat a key without saying so.
+        game.press_key(KeyCode::Space, false);
+        let intent = game.sent();
+        assert_eq!(intent["jump"], true);
+        assert_eq!(intent["jump_request"], 1);
+        assert_eq!(intent["flight_request"], 1);
+        assert_eq!(intent["roll_request"], 1);
+        assert_eq!(intent["hook_request"], 1);
+        assert_eq!(intent["hook"], true);
+        for _ in 0..3 {
+            game.release_key(KeyCode::Space);
+            game.press_key(KeyCode::Space, false);
+        }
+        let intent = game.sent();
+        assert_eq!(intent["jump_request"], 4);
+        assert_eq!(intent["flight_request"], 1);
+        assert_eq!(intent["hook_request"], 1);
+    }
+    #[test]
+    fn keys_pressed_in_a_menu_are_not_counted() {
+        let mut game = Game::new();
+        game.press_key(KeyCode::Escape, false);
+        game.press_key(KeyCode::KeyV, false);
+        game.press_key(KeyCode::KeyF, false);
+        game.press_key(KeyCode::Space, false);
+        game.press_key(KeyCode::KeyQ, false);
+        let intent = game.sent();
+        assert_eq!(intent["roll_request"], 0);
+        assert_eq!(intent["jump_request"], 0);
+        assert_eq!(intent["flight_request"], 0);
+        assert_eq!(intent["hook_request"], 0);
+    }
+    impl Game {
+        /// The intent of the next packet.
+        fn sent(&mut self) -> serde_json::Value {
+            self.update_input(false);
+            serde_json::to_value(self.last_intent.unwrap()).unwrap()
+        }
     }
 }

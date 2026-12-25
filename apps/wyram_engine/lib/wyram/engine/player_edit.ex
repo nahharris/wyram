@@ -6,7 +6,7 @@ defmodule Wyram.Engine.PlayerEdit do
   limited by reach and by the bodies standing in the world.
   """
   alias Wyram.Character.State
-  alias Wyram.Engine.{Characters, PluginManager, World}
+  alias Wyram.Engine.{PluginManager, World}
 
   # The client aims along a six-block ray from a position predicted up to 40 ms ahead.
   @reach 6.0
@@ -17,16 +17,21 @@ defmodule Wyram.Engine.PlayerEdit do
   @type reason ::
           :no_player | :out_of_reach | :empty | :occupied | :occupied_by_character | atom()
 
-  @spec request(position(), non_neg_integer()) :: {:ok, non_neg_integer()} | {:error, reason()}
-  def request({x, y, z} = position, id) do
-    characters = Characters.latest()
-
+  @doc """
+  Decide an edit and make it, among these characters. Only their owner calls this, between two steps.
+  Anywhere else a body could move or grow into the block after the check.
+  """
+  @spec request(position(), non_neg_integer(), [map()]) ::
+          {:ok, non_neg_integer()} | {:error, reason()}
+  def request({x, y, z} = position, id, characters) do
     # Reach comes first so a bad request cannot start or generate distant regions.
     with :ok <- reachable(position, characters),
          current = World.get_block(x, y, z),
          :ok <- check(position, id, current, characters, PluginManager.noncolliding()) do
       World.set_block(x, y, z, id)
     end
+  catch
+    :exit, _ -> {:error, :terrain_unavailable}
   end
 
   @spec check(position(), non_neg_integer(), non_neg_integer(), [map()], [non_neg_integer()]) ::
@@ -71,7 +76,7 @@ defmodule Wyram.Engine.PlayerEdit do
   # Distance from a coordinate to the nearest side of a unit cell.
   defp gap(at, cell), do: max(0.0, max(cell - at, at - cell - 1))
 
-  # Includes the next step's motion, since a body may advance while the edit commits.
+  # Includes where the next step takes a body, so nothing appears right in its way.
   defp overlaps?(body, position) do
     lower = [-body.radius, 0.0, -body.radius]
     upper = [body.radius, body.height, body.radius]

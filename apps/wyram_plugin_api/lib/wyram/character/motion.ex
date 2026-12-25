@@ -1,117 +1,122 @@
 defmodule Wyram.Character.Motion do
-  @moduledoc "Fixed-step acceleration and short movement transitions without presentation authority."
-  alias Wyram.Character.State
-  @dt State.tick_ms() / 1000
+  @moduledoc """
+  What abilities propose for one step. The engine turns it into a position.
 
-  def prepare(body, input, motion) do
-    {vx, vz} = horizontal(body, input, motion.speed)
-    {pending, launch} = jump(body, input)
-    initial_vy = if launch, do: motion.jump_speed, else: elem(body.velocity, 1)
-    vy = max(initial_vy - motion.gravity * @dt, -motion.terminal_speed)
-    {phase, time} = transition(body, pending, launch, vx, vz, input)
+  - `velocity` starts as the creature's own velocity, in blocks per second. A liquid already took
+    its part.
+  - `gravity` starts as the body's gravity, less what a liquid carries. Set 0.0 to follow `velocity`
+    exactly, or a negative value to float up.
+  - `pace` is nil, or a speed limit that an earlier ability gives to ordinary movement.
+  - `mode` names the kind of movement for presentation, such as `:run`. It is `:walk` when no
+    ability sets it.
+  - `cue` is nil, or a short transition to show, as `{name, seconds}` with at most 60 seconds.
+  - `carried` is true when something carries the creature in this step, such as a rope or a balloon.
+    Abilities that climb then measure their reach from where it brings the creature. Set it in every
+    step. The next one reads it as `turn.creature.carried`.
 
-    next = %{
-      body
-      | velocity: {vx, vy, vz},
-        jump_pending: pending,
-        jump_origin: if(launch, do: body.position, else: body.jump_origin),
-        transition: phase,
-        transition_time: time,
-        last_posture: body.posture,
-        jump_held: input.jump,
-        mode: motion.mode,
-        yaw: input.yaw,
-        pitch: input.pitch,
-        input_sequence: input.sequence
-    }
+  In `settle/1` only `velocity`, `mode` and `cue` count. `mode` starts there as `move/1` left it.
+  """
+  alias Wyram.Character.{Body, Immersion, Plain}
 
-    {next,
-     {body.position, {vx * @dt, (initial_vy + vy) * 0.5 * @dt, vz * @dt}, body.radius,
-      body.height}}
+  defstruct velocity: {0.0, 0.0, 0.0},
+            gravity: 0.0,
+            pace: nil,
+            mode: nil,
+            cue: nil,
+            carried: false
+
+  @type vector :: {number(), number(), number()}
+  @type t :: %__MODULE__{
+          velocity: vector(),
+          gravity: number(),
+          pace: number() | nil,
+          mode: atom(),
+          cue: {atom(), number()} | nil,
+          carried: boolean()
+        }
+
+  # Positions closer than this count as the same.
+  @touching 1.0e-9
+
+  @doc false
+  def valid?(
+        %__MODULE__{
+          velocity: velocity,
+          gravity: gravity,
+          pace: pace,
+          mode: mode,
+          cue: cue,
+          carried: carried
+        } = motion
+      )
+      when map_size(motion) == 7 and is_boolean(carried) do
+    Plain.vector?(velocity) and Plain.number?(gravity) and
+      (pace == nil or Plain.number?(pace, 0, 1.0e6)) and (mode == nil or Plain.name?(mode)) and
+      cue?(cue)
   end
 
-  def landed(body, grounded) do
-    if grounded and not body.grounded do
-      %{
-        body
-        | jump_origin: nil,
-          jump_pending: nil,
-          transition: :landing,
-          transition_time: body.profile.landing_duration
-      }
-    else
-      body
+  def valid?(_), do: false
+
+  @doc false
+  # What a creature does without any ability. A liquid slows it and carries its weight.
+  def start(%{velocity: {x, y, z} = velocity, body: body, contact: contact}, dt) do
+    case contact do
+      %{immersion: %Immersion{} = immersion} ->
+        kept = Immersion.kept(immersion, dt)
+
+        %__MODULE__{
+          velocity: {x * kept, y * kept, z * kept},
+          gravity: body.gravity * (1 - Immersion.lift(immersion, body))
+        }
+
+      _ ->
+        %__MODULE__{velocity: velocity, gravity: body.gravity}
     end
   end
 
-  defp horizontal(body, input, speed) do
-    if input.cancel_actions do
-      {0.0, 0.0}
-    else
-      length = max(1.0, :math.sqrt(input.forward * input.forward + input.right * input.right))
-
-      x =
-        (:math.sin(input.yaw) * input.forward + :math.cos(input.yaw) * input.right) / length *
-          speed
-
-      z =
-        (-:math.cos(input.yaw) * input.forward + :math.sin(input.yaw) * input.right) / length *
-          speed
-
-      {vx, _, vz} = body.velocity
-      rate = acceleration(body, x, z, vx, vz)
-      dx = x - vx
-      dz = z - vz
-      factor = min(1.0, rate * @dt / max(1.0e-9, :math.sqrt(dx * dx + dz * dz)))
-      capped({vx + dx * factor, vz + dz * factor}, body.posture, speed)
-    end
+  @doc false
+  # The new velocity and the displacement of one step, within the limits of the body.
+  def integrate(%__MODULE__{} = motion, %Body{} = body, dt) do
+    {x, start, z} = limit(motion.velocity, body)
+    y = clamp(start - motion.gravity * dt, body)
+    {{x, y, z}, {x * dt, (start + y) * 0.5 * dt, z * dt}}
   end
 
-  defp acceleration(body, x, z, vx, vz) do
-    cond do
-      not body.grounded -> body.profile.air_acceleration
-      x * x + z * z < vx * vx + vz * vz -> body.profile.ground_deceleration
-      true -> body.profile.ground_acceleration
-    end
+  @doc false
+  # The velocity and displacement that lead to another `place` than the one a step reached, within
+  # the limits of the body. `velocity` and `by` are those of that step and `contact` what it met. On
+  # a side that stopped the creature and isn't corrected they stay as they are. The new sweep then
+  # finds out whether it still hits that side, and how hard.
+  def redirect({vx, fall, vz}, {_, by, _}, {x, y, z}, {to_x, to_y, to_z}, contact, body, dt) do
+    {hit_x, hit_y, hit_z} = contact.blocked
+    {at_x, at_y, at_z} = contact.position
+    vx = if kept?(hit_x, at_x, to_x), do: vx, else: (to_x - x) / dt
+    vz = if kept?(hit_z, at_z, to_z), do: vz, else: (to_z - z) / dt
+    {vx, up, vz} = limit({vx, (to_y - y) / dt, vz}, body)
+
+    {vy, dy} =
+      cond do
+        kept?(hit_y, at_y, to_y) -> {fall, by}
+        # A creature that stands stays pressed to the ground, unless the new place lifts it.
+        contact.grounded and to_y < at_y -> {fall, min(by, up * dt)}
+        true -> {clamp(fall + up - by / dt, body), up * dt}
+      end
+
+    {{vx, vy, vz}, {vx * dt, dy, vz * dt}}
   end
 
-  defp capped({x, z}, posture, speed) when posture in [:crouch, :prone] do
-    scale = min(1.0, speed / max(1.0e-9, :math.sqrt(x * x + z * z)))
-    {x * scale, z * scale}
+  defp kept?(hit, at, to), do: hit and abs(to - at) <= @touching
+
+  @doc false
+  def limit({x, y, z}, body) do
+    speed = :math.sqrt(x * x + z * z)
+    scale = if speed > body.max_speed, do: body.max_speed / speed, else: 1.0
+    {x * scale, clamp(y, body), z * scale}
   end
 
-  defp capped(velocity, _, _), do: velocity
+  defp clamp(y, body), do: y |> max(-body.max_fall_speed) |> min(body.max_speed) |> Kernel./(1)
 
-  defp jump(body, input) do
-    pending =
-      if body.grounded and input.jump and not body.jump_held,
-        do: body.profile.jump_delay,
-        else: body.jump_pending
-
-    cond do
-      input.cancel_actions or not body.grounded -> {nil, false}
-      pending == nil -> {nil, false}
-      pending <= @dt + 1.0e-9 -> {nil, true}
-      true -> {pending - @dt, false}
-    end
-  end
-
-  defp transition(body, pending, launch, vx, vz, input) do
-    cond do
-      pending != nil -> {:jump_start, body.profile.jump_delay}
-      launch -> {:takeoff, 0.08}
-      body.posture != body.last_posture -> {:posture, 0.1}
-      body.transition_time > @dt -> {body.transition, body.transition_time - @dt}
-      true -> steady_transition(body, vx, vz, input)
-    end
-  end
-
-  defp steady_transition(body, vx, vz, input) do
-    cond do
-      not body.grounded -> {:air, 0.0}
-      vx * vx + vz * vz < 1.0e-8 -> {:idle, 0.0}
-      input.forward == 0 and input.right == 0 -> {:stop, 0.0}
-      true -> {:move, 0.0}
-    end
-  end
+  defp cue?(nil), do: true
+  defp cue?({name, seconds}), do: Plain.name?(name) and Plain.number?(seconds, 0, 60)
+  defp cue?(_), do: false
 end

@@ -34,7 +34,7 @@ for y <- [low - 1, high + 1], do: %{"error" => "out_of_world"} = set.(y, "wyram:
 GenServer.stop(control)
 
 # A player stands on the highest block and on the lowest one, and may fly over the top.
-profile = PluginManager.player_profile()
+[%{id: "player"} = player | _] = PluginManager.character_definitions()
 
 step = fn body, input ->
   {:ok, %{"player" => next}} = Step.advance([{"player", body, input}], &Collision.sweep/1)
@@ -49,13 +49,13 @@ end
 
 for floor <- [low, high] do
   true = World.get_block(x, floor, z) == stone
-  body = State.new(profile, {x + 0.5, floor + 2.0, z + 0.5})
+  body = State.new(%{player | position: {x + 0.5, floor + 2.0, z + 0.5}})
   landed = Enum.reduce(1..60, body, fn _, body -> step.(body, Input.idle()) end)
   true = landed.grounded
   true = abs(elem(landed.position, 1) - (floor + 1)) < 0.001
 end
 
-body = State.new(profile, {x + 8.5, high - 1.0, z + 0.5})
+body = State.new(%{player | position: {x + 8.5, high - 1.0, z + 0.5}})
 rise = %{Input.idle() | flight_request: 1, jump: true}
 flying = Enum.reduce(1..60, body, fn _, body -> step.(body, rise) end)
 true = flying.mode == :fly

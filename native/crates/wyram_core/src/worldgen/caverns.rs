@@ -591,7 +591,7 @@ impl<'a> Plan<'a> {
     /// The trail that leads to a sealed room.
     fn trail(&self, site: &Site<'_>, level: i32, room: &Placed) -> Option<Trail> {
         let sealed = site.rooms.sealed.as_ref().filter(|s| s.trail > 0)?;
-        // Always open: nothing rises or hangs far in the middle of a room.
+        // Hardly anything rises or hangs so far in the middle of a room, see `leads_inside`.
         let up = room.height * 0.45;
         let [x, z] = site.middle;
         Some(Trail {
@@ -713,7 +713,7 @@ impl<'a> Plan<'a> {
         next: [Option<&Site<'a>>; 2],
         top: i32,
         wanted: impl Fn(&Part) -> bool,
-        (parts, trails): (&mut Vec<Part>, &mut Vec<Trail>),
+        (parts, trails): (&mut Vec<Part>, &mut Vec<(Trail, Part)>),
     ) {
         let mut push = |kind: Kind| {
             let part = Part::new(kind);
@@ -736,15 +736,17 @@ impl<'a> Plan<'a> {
                 continue;
             };
             let base = f64::from(room.base);
-            push(Kind::Room {
+            let cavern = || Kind::Room {
                 middle: site.middle,
                 base,
                 radius: room.radius,
                 height: room.height,
                 sealed: room.sealed,
-            });
+            };
+            push(cavern());
             if room.sealed {
-                trails.extend(self.trail(site, level, &room));
+                let trail = self.trail(site, level, &room);
+                trails.extend(trail.map(|trail| (trail, Part::new(cavern()))));
                 continue;
             }
             for (axis, next) in (0..).zip(&next) {
@@ -876,8 +878,7 @@ impl<'a> Nearby<'a> {
     }
     /// Finds what is open in a column.
     pub fn open(&self, at: [i32; 2], column: &mut Column) {
-        column.sealed = self.parts().iter().filter_map(|p| p.sealed(at)).collect();
-        column.openings = openings(self.g, self.parts(), at, column);
+        open(self.g, self.parts(), at, column);
     }
     pub fn open_all(&self, columns: &mut [([i32; 2], Column)]) {
         if !self.parts().is_empty() {
@@ -888,16 +889,35 @@ impl<'a> Nearby<'a> {
     }
 }
 
+/// Notes in a column what parts open and what they seal.
+fn open(g: &Generator, parts: &[Part], at: [i32; 2], column: &mut Column) {
+    column.sealed = parts.iter().filter_map(|part| part.sealed(at)).collect();
+    column.openings = openings(g, parts, at, column);
+}
+
+/// Whether the veins of a trail meet in an open place of their cavern. In a very low one the
+/// floor may rise above it.
+fn leads_inside(g: &Generator, trail: &Trail, cavern: &Part) -> bool {
+    let [x, y, z] = trail.hub.map(|v| v.floor() as i32);
+    let mut column = g.column(x, z);
+    open(g, std::slice::from_ref(cavern), [x, z], &mut column);
+    column.opening(y).is_some()
+}
+
 /// What parts open in a column, each from its lowest to its highest place.
 fn openings(g: &Generator, parts: &[Part], at: [i32; 2], column: &Column) -> Vec<[i32; 2]> {
-    let open = |part: &Part| {
-        let [low, high] = kept(g, part.opening(g, at, column)?, column)?;
-        // Ways keep away from sealed caverns. Should one come near, it ends there.
-        let meets = |[from, to]: &[i32; 2]| *from <= high && *to >= low;
-        let free = part.sealed(at).is_some() || !column.sealed.iter().any(meets);
-        free.then_some([low, high])
-    };
+    let open = |part| opened_by(part, g, at, column);
     parts.iter().filter_map(open).collect()
+}
+
+/// What one part opens. Everything keeps away from sealed caverns. Should another part come
+/// near one, it ends there.
+fn opened_by(part: &Part, g: &Generator, at: [i32; 2], column: &Column) -> Option<[i32; 2]> {
+    let [low, high] = kept(g, part.opening(g, at, column)?, column)?;
+    let own = part.sealed(at);
+    let meets = |[from, to]: &&[i32; 2]| *from <= high && *to >= low;
+    let mut met = column.sealed.iter().filter(meets);
+    met.all(|other| Some(*other) == own).then_some([low, high])
 }
 
 /// The parts of caves that can open a place between two corners, and the trails that reach
@@ -905,7 +925,7 @@ fn openings(g: &Generator, parts: &[Part], at: [i32; 2], column: &Column) -> Vec
 fn parts(g: &Generator, min: [i32; 3], max: [i32; 3]) -> (Vec<Part>, Vec<Trail>) {
     let (mut parts, mut trails) = (vec![], vec![]);
     let Some(plan) = Plan::new(g).filter(|plan| plan.levels() > 0) else {
-        return (parts, trails);
+        return (vec![], vec![]);
     };
     let sites = plan.sites(min, max);
     for (z, row) in sites.iter().enumerate() {
@@ -924,8 +944,8 @@ fn parts(g: &Generator, min: [i32; 3], max: [i32; 3]) -> (Vec<Part>, Vec<Trail>)
             );
         }
     }
-    trails.retain(|trail| trail.touches(min, max));
-    (parts, trails)
+    trails.retain(|(trail, cavern)| trail.touches(min, max) && leads_inside(g, trail, cavern));
+    (parts, trails.into_iter().map(|(trail, _)| trail).collect())
 }
 
 /// The rooms whose middle lies within a horizontal area.

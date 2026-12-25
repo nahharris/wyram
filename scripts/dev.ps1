@@ -1,4 +1,4 @@
-param([ValidateSet('dev','perf')][string]$Profile = 'dev', [string]$World, [string]$Seed)
+param([ValidateSet('dev','perf')][string]$Profile = 'dev', [string]$World, [string]$Seed, [scriptblock]$Prepare)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'development-plugin.ps1')
@@ -19,6 +19,7 @@ try {
   $output = if ($Profile -eq 'dev') { 'debug' } else { $Profile }
   if (-not $env:WYRAM_CLIENT) { $env:WYRAM_CLIENT = Join-Path $root "native\target\$output\wyram_client.exe" }
   Invoke-WithDevelopmentPlugin -Package (Join-Path $root 'dist\wyram.wyrplug') -DataDirectory $data -Run {
+    if ($Prepare) { & $Prepare }
     mix run scripts/run-game.exs
     $script:gameExitCode = $LASTEXITCODE
   }

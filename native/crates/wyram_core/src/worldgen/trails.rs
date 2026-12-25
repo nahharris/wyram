@@ -5,6 +5,10 @@
 //! digs out one of them sees the next. The middle of the cavern is open, so every vein that is
 //! followed to its end leads into it.
 use super::noise::{hash, unit};
+/// Proofs about private parts of this module, see `verification/README.md`.
+#[cfg(kani)]
+#[path = "../../../../../verification/kani/trails.rs"]
+mod proofs;
 
 /// A vein begins at least this far within the reach of the trail, because it wanders.
 const SPARE: f64 = 9.0;

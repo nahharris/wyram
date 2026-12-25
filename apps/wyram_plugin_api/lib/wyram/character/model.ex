@@ -1,5 +1,18 @@
 defmodule Wyram.Character.Model do
-  @moduledoc "Original editable cuboid rigs: feet-space units, ordered bones and semantic roles."
+  @moduledoc """
+  Original editable cuboid rigs: feet-space units, ordered bones and semantic roles.
+
+  A bone's role tells the client which part of the body it is. Every role is optional, and a
+  bone without one has the role `""`. The client animates these:
+
+  - `"root"`, `"hips"`, `"torso"` and `"head"`
+  - `"left_arm"` and `"right_arm"`, with `"left_lower_arm"` and `"right_lower_arm"` below them
+  - `"left_leg"` and `"right_leg"`, with `"left_lower_leg"` and `"right_lower_leg"` below them,
+    and `"left_foot"` and `"right_foot"` below those
+
+  The pivot of a lower part is the elbow, knee or ankle. An arm or leg without a lower part is
+  one straight piece. Characters look toward negative Z, so left parts are at negative X.
+  """
   defstruct id: "default", base_height: 1.8, bones: [], attachments: %{}, capabilities: []
 
   @type t :: %__MODULE__{

@@ -119,12 +119,72 @@ fn water_takes_its_color_from_the_light_that_crosses_it() {
 }
 
 #[test]
+fn the_eye_enters_glowing_liquid_at_its_flow_height() {
+    let mut world = VoxelWorld::default();
+    let flow = RenderDescriptor {
+        liquid: LAVA,
+        emissive: true,
+        height: 0.25,
+        ..Default::default()
+    };
+    let id = 4;
+    world.receive_packed([0, -1, 0], 1, data(|_| id));
+    let mut glow = Glow::new();
+    glow.set_kinds(Kinds::new(
+        &HashMap::from([(id, [255, 128, 0])]),
+        &Descriptors::new([(id, flow)].into_iter()),
+    ));
+    let at = |y| glow.liquid_at(&world, Vec3::new(8.5, y, 8.5));
+    assert!(at(-0.75).is_none());
+    let liquid = at(-0.751).unwrap();
+    assert!(liquid.emissive);
+    assert!(liquid.color.x > liquid.color.y && liquid.color.y > liquid.color.z);
+}
+
+#[test]
+fn external_cameras_can_cross_flowing_water_while_the_character_stays_dry() {
+    use crate::camera::Camera;
+
+    let mut world = VoxelWorld::default();
+    let flow = RenderDescriptor {
+        liquid: WATER,
+        opacity: 180,
+        height: 0.5,
+        ..Default::default()
+    };
+    let id = 4;
+    world.set_descriptors(HashMap::from([(id.to_string(), flow)]), vec![id]);
+    world.receive_packed(HOME, 1, data(|at| if at.y == 3 { id } else { 0 }));
+    let mut glow = Glow::new();
+    glow.set_kinds(Kinds::new(
+        &HashMap::from([(id, [30, 112, 152])]),
+        &world.descriptors(),
+    ));
+    let eye = Vec3::new(8., 3.75, 8.);
+    let wet = |camera: &Camera, pitch| {
+        let view = camera.view(eye, Vec3::new(0., pitch, 1.).normalize(), &world, 0.28);
+        glow.liquid_at(&world, view.position).is_some()
+    };
+    let mut camera = Camera::default();
+    assert!(!wet(&camera, 0.2));
+    camera.cycle();
+    assert!(wet(&camera, 0.2));
+    assert!(!wet(&camera, 0.0));
+    camera.cycle();
+    assert!(wet(&camera, -0.2));
+    assert!(!wet(&camera, 0.0));
+}
+
+#[test]
 fn the_eye_is_only_in_water_below_its_surface() {
     let mut world = VoxelWorld::default();
     world.receive_packed(HOME, 1, data(|at| if at.y < 4 { WATER } else { 0 }));
     let mut glow = Glow::new();
     glow.set_kinds(kinds());
-    let color = |y: f32| glow.water_at(&world, Vec3::new(8.5, y, 8.5));
+    let color = |y: f32| {
+        glow.liquid_at(&world, Vec3::new(8.5, y, 8.5))
+            .map(|liquid| liquid.color)
+    };
     let [r, g, b] = color(3.2).unwrap().to_array();
     assert!(r == 0.0 && g > 0.0 && g < 1.0 && b == 1.0);
     assert_eq!(color(3.7), None, "this block is only half full");
