@@ -1,6 +1,6 @@
 # Mechanics inventory
 
-Taken on 2026-12-25 at commit `e3cf0d69`. This page lists every game mechanic that the docs name and nobody has started. It also records what is ruled out, so that later work can tell a gap from a decision. Built and not built come from reading the code and the docs, not from playing.
+Taken on 2026-12-25 at commit `e3cf0d69`. This page lists every game mechanic that the docs name and nobody has started. It also records what is ruled out, so that later work can tell a gap from a decision. Built and not built come from reading the code and the docs, not from playing. Rows marked "Decided" carry Hannah's first decisions from the design meeting of the same day.
 
 Sources marked *Surface* are the Surface design docs on the `design/surface-biomes` branch, which is not merged yet. Words follow the [glossary](../../GLOSSARY.md).
 
@@ -13,7 +13,7 @@ Sources marked *Surface* are the Surface design docs on the `design/surface-biom
 
 ## Not started
 
-A mechanic is here when no design and no code exist for it. "Named only" means a doc mentions it as future work. "Open" means a doc states the decision and leaves it. "Principles" means the direction is settled and the mechanic is not.
+A mechanic is here when no design and no code exist for it. "Named only" means a doc mentions it as future work. "Open" means a doc states the decision and leaves it. "Principles" means the direction is settled and the mechanic is not. "Decided" means Hannah settled the one point stated and nothing else.
 
 ### 1. Collect, carry, make
 
@@ -47,7 +47,8 @@ A mechanic is here when no design and no code exist for it. "Named only" means a
 | Breath, drowning and exposure | The first ocean release "still needs" them | [Roadmap](roadmap.md), O1 |
 | Harmful contact: lava, hot ground, thorns | "Upcoming" | [README](../../README.md), [#53](https://github.com/nahharris/wyram/issues/53) |
 | Death and recovery | "Failure/recovery rules" wait for scoping | [Roadmap](roadmap.md) |
-| Hunger, thirst and temperature | No doc plans them and none rules them out. Heat is a listed material property. | *Surface* palettes |
+| Hunger and thirst | Decided: a dwarf gets hungry and thirsty. Not designed. | Design meeting of 2026-12-25 |
+| Warmth and temperature | Decided: not a need for now. Heat is a listed material property. | Design meeting of 2026-12-25, *Surface* palettes |
 
 ### 4. Life
 
@@ -80,6 +81,7 @@ A mechanic is here when no design and no code exist for it. "Named only" means a
 | Seasons | "Seasonal simulation waits" | *Surface* biomes |
 | Sound | The game has no audio system. The agreed feel of the ground relies on one. | [#90](https://github.com/nahharris/wyram/issues/90) |
 | Water color and turbidity by biome | Planned | [Glossary](../../GLOSSARY.md) |
+| How far the world runs | Decided: rules run only near the player, and far places catch up by elapsed time where it matters. Not designed. | Design meeting of 2026-12-25 |
 
 ### 7. Reaching and living in the realms
 
@@ -90,6 +92,8 @@ A mechanic is here when no design and no code exist for it. "Named only" means a
 | Seeing one's way in the underworld | "Select the lighting/visibility behavior" | [Roadmap](roadmap.md), U1 |
 | Where a new player starts | The rule is stated and not built | *Surface* biomes |
 | A trail of single bones to buried remains | Proposed by Hannah, undecided | Design discussion of 2026-12-25 |
+| A glider | Decided: there will be one. Not designed. | Design meeting of 2026-12-25 |
+| Mounts, such as horses and flying creatures | Decided: there will be mounts. Not designed. | Design meeting of 2026-12-25 |
 
 ## Sketched in the Surface design
 
@@ -101,7 +105,7 @@ The Surface biome design has proposals for these. Nothing is built, so they are 
 - **Rules of the world.** Weather that travels, magic with its own geography, and sizes of biomes chosen when a world is made.
 - **Finds.** Lantern bark, and plants that point to resources.
 
-## Ruled out, parked, never mentioned
+## Ruled out and parked
 
 | | What | Source |
 | --- | --- | --- |
@@ -113,7 +117,7 @@ The Surface biome design has proposals for these. Nothing is built, so they are 
 | Ruled out | War, attacks and diplomacy between cities | [World vision](world-vision.md) |
 | Parked | Magic storms | *Surface* biomes |
 | Parked | A rope that bends around corners | [#90](https://github.com/nahharris/wyram/issues/90) |
-| Never mentioned | Gliding, mounts and multiplayer | No doc |
+| Parked | Multiplayer. One human player per world, and rules are written per character. | Design meeting of 2026-12-25 |
 
 ## Keeping this page true
 
