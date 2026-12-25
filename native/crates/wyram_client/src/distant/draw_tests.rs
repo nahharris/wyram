@@ -294,6 +294,7 @@ fn land_has_no_cracks_wherever_loaded_chunks_and_distant_terrain_meet() {
         emissive: false,
         height: 0.875,
         liquid: 1,
+        block: 0,
     };
     let (low, high) = (settings.min_y, settings.min_y + settings.height - 1);
     let land = Generator::new(2026, settings).unwrap();

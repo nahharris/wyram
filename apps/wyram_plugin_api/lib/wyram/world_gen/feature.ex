@@ -5,7 +5,8 @@ defmodule Wyram.WorldGen.Feature do
 
   The realm of the biome decides where features stand: on dry land, on the sea floor, on the
   floor of caves or on islands. In the underworld, `hangs: true` puts them on the ceiling.
-  Those of the ocean stand in the water and end at its surface.
+  Those of the ocean stand in the water and end at its surface. A thin block would leave air
+  around it there. Name the water with it, as a `Wyram.Block.Submerged`.
 
   ## Waterfalls
 
@@ -47,7 +48,7 @@ defmodule Wyram.WorldGen.Feature do
   def validate(value) do
     Schema.result(
       Schema.complete?(value, __MODULE__) and value.kind in @kinds and
-        Schema.ref?(value.block) and Schema.ref?(value.accent) and valid_placement?(value) and
+        Schema.place?(value.block) and Schema.place?(value.accent) and valid_placement?(value) and
         (value.kind != :waterfall or (value.radius >= 8 and value.support_depth == 0))
     )
   end

@@ -2,9 +2,9 @@ defmodule Wyram.Engine.PluginCatalogTest do
   use ExUnit.Case, async: true
 
   alias Wyram.Ability.{Jump, Walk}
-  alias Wyram.Block.Ref
+  alias Wyram.Block.{Ref, Submerged}
   alias Wyram.Character.{Body, Definition, Model, Pose}
-  alias Wyram.Engine.{PluginCatalog, Surfaces}
+  alias Wyram.Engine.{PluginCatalog, Surfaces, WorldGenerator}
   alias Wyram.Game.Config
   alias Wyram.Plugin.{Declaration, SourceLocation}
   alias Wyram.WorldGen.{Biome, Feature, Terrain}
@@ -148,6 +148,78 @@ defmodule Wyram.Engine.PluginCatalogTest do
              PluginCatalog.build([packaged],
                saved_block_ids: %{"test_game:water#flow_9" => 12}
              )
+  end
+
+  test "a liquid of an unknown plugin submerges old blocks without moving a saved number" do
+    rails = package("rails", [block("rails", "grass", {1, 2, 3}), rail()], [], game_config("rails"))
+    assert {:ok, before} = PluginCatalog.build([rails])
+    refute Enum.any?(before.blocks, fn {name, _} -> name =~ "#in_" end)
+
+    sea = package("sea", [liquid("sea", "brine")], [], nil)
+    assert {:ok, wet} = PluginCatalog.build([rails, sea], saved_block_ids: before.blocks)
+    assert Map.take(wet.blocks, Map.keys(before.blocks)) == before.blocks
+    id = Map.fetch!(wet.blocks, "rails:rail#in_sea:brine")
+    assert id > before.blocks |> Map.values() |> Enum.max()
+
+    # Nobody can choose it. Clients still need its color and what it looks like.
+    refute id in Map.values(wet.placeable)
+    refute is_map_key(wet.icons, id)
+    assert wet.colors[id] == [40, 100, 220]
+    assert wet.render[id].block == wet.blocks["rails:rail"]
+
+    # The world opens again with these names, also when more plugins come.
+    magma = package("deep", [liquid("deep", "magma")], [], nil)
+    assert {:ok, more} = PluginCatalog.build([magma, sea, rails], saved_block_ids: wet.blocks)
+    assert Map.take(more.blocks, Map.keys(wet.blocks)) == wet.blocks
+    assert is_map_key(more.blocks, "rails:rail#in_deep:magma")
+
+    for name <- ["rails:rail#in_brine", "rails:rail#in_sea:", "rails:rail#in_sea:brine#falling"] do
+      assert {:error, :invalid_saved_block_ids} =
+               PluginCatalog.build([rails, sea], saved_block_ids: %{name => 12})
+    end
+  end
+
+  test "a biome can name a thin block in a liquid, and nothing else in one" do
+    ref = &Ref.new!("rails", &1)
+    ground = %{surface: ref.("grass"), soil: ref.("grass"), rock: ref.("grass")}
+    blocks = [block("rails", "grass", {1, 2, 3}), rail(), liquid("rails", "brine")]
+
+    build = fn block, liquid ->
+      reed = %Submerged{block: ref.(block), liquid: ref.(liquid)}
+      reed = Feature.new!(%{kind: :cactus, block: reed, accent: reed})
+      sea = Map.merge(ground, %{id: "sea", realm: :ocean, water: ref.("brine"), features: [reed]})
+      biomes = [Biome.new!(Map.merge(ground, %{id: "land", realm: :surface})), Biome.new!(sea)]
+      worldgen = WorldGenConfig.new!(%{biomes: biomes})
+      game = %{game_config("rails") | palette: nil, worldgen: worldgen}
+      PluginCatalog.build([package("rails", blocks, [], game)])
+    end
+
+    assert {:ok, registry} = build.("rail", "brine")
+    settings = WorldGenerator.describe(registry.worldgen, nil, registry.blocks).settings
+    sea = Enum.find(settings.biomes, &(&1.features != []))
+    id = registry.blocks["rails:rail#in_rails:brine"]
+    assert [{_, ^id, ^id, _, _, _}] = sea.features
+
+    assert {:error, :invalid_submerged_block} = build.("grass", "brine")
+    assert {:error, :invalid_submerged_block} = build.("rail", "grass")
+    assert {:error, :invalid_submerged_block} = build.("brine", "brine")
+    assert {:error, :invalid_game_configuration} = build.("rail", "nothing")
+  end
+
+  defp rail do
+    shape = %{primitive: :connecting, width: 4, holds: ["rails:rail"]}
+
+    block("rails", "rail", {9, 8, 7})
+    |> put_in([:descriptor, :geometry], shape)
+    |> put_in([:descriptor, :collision], %{primitive: :connecting})
+    |> put_in([:descriptor, :tags], ["rails:rail"])
+    |> put_in([:descriptor, :material, :icon], :binary.copy(<<5>>, 1024))
+  end
+
+  defp liquid(plugin, name) do
+    block(plugin, name, {40, 100, 220})
+    |> put_in([:descriptor, :collision], %{primitive: :none})
+    |> put_in([:descriptor, :liquid], %{flow_ms: 200, max_level: 3})
   end
 
   test "builds current block and color tables from compiled descriptors" do

@@ -30,15 +30,18 @@ defmodule Wyram.Block.Submerged do
     do: raise(ArgumentError, "a submerged block needs a block: and a liquid:, and nothing else")
 
   @doc "The name of the block in the liquid, as saved worlds keep it."
-  @spec canonical_id(t()) :: String.t()
+  @spec canonical_id(t() | Ref.t()) :: String.t()
   def canonical_id(%__MODULE__{block: block, liquid: liquid}),
     do: name(Ref.canonical_id(block), Ref.canonical_id(liquid))
+
+  # Any other block keeps its own name.
+  def canonical_id(%Ref{} = ref), do: Ref.canonical_id(ref)
 
   @doc false
   def name(block, liquid), do: block <> "#in_" <> liquid
 
   @doc false
-  # The blocks that a reference names, one or two.
+  # The blocks that a place names, one or two.
   def references(%__MODULE__{block: block, liquid: liquid}), do: [block, liquid]
   def references(ref), do: [ref]
 end

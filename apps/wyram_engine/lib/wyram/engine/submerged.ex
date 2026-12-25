@@ -29,6 +29,13 @@ defmodule Wyram.Engine.Submerged do
     end
   end
 
+  @doc "The handle of every submerged block, with that of the liquid around it."
+  @spec liquids(map()) :: [{pos_integer(), pos_integer()}]
+  def liquids(liquids) do
+    for {source, %{submerged: held}} <- liquids, submerged <- Map.values(held),
+        do: {submerged, source}
+  end
+
   defp left(source, source), do: 0
   defp left(_submerged, source), do: source
 

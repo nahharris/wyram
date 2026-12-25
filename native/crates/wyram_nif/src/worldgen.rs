@@ -259,7 +259,8 @@ fn generate_world_chunks<'a>(
 }
 type TileKey = (i32, i32);
 /// Generates distant tiles of one cell size without creating regions. `edits` holds the
-/// chunks near the tiles that differ from generated ones.
+/// chunks near the tiles that differ from generated ones, and `submerged` the blocks that
+/// share their place with a liquid, each with that liquid.
 #[rustler::nif(schedule = "DirtyCpu")]
 fn distant_tiles<'a>(
     env: Env<'a>,
@@ -267,6 +268,7 @@ fn distant_tiles<'a>(
     cell: i32,
     keys: Vec<TileKey>,
     edits: Vec<(ChunkKey, Binary<'a>)>,
+    submerged: Vec<(u16, u16)>,
 ) -> Result<Vec<(TileKey, Binary<'a>)>, &'static str> {
     if keys.len() > 8 {
         return Err("oversized distant tile batch");
@@ -275,9 +277,10 @@ fn distant_tiles<'a>(
         .iter()
         .map(|(key, data)| ((*key).into(), data.as_slice()))
         .collect();
+    let submerged = submerged.into_iter().collect();
     keys.into_iter()
         .map(|key| {
-            let bytes = g.0.distant_tile(cell, key.into(), &edits)?;
+            let bytes = g.0.distant_tile_in(cell, key.into(), &edits, &submerged)?;
             Ok((key, binary_from_bytes(env, &bytes)))
         })
         .collect()

@@ -1,8 +1,11 @@
+use std::collections::HashMap;
 mod worlds;
 use worlds::{BONE, CEILING, CRYSTAL, FLOOR, places, worlds};
 use wyram_core::{
     ChunkData,
-    worldgen::{Feature, Generator, Settings, Structure, StructurePart, TILE_CELLS, TileColumns},
+    worldgen::{
+        Feature, Generator, Realm, Settings, Structure, StructurePart, TILE_CELLS, TileColumns,
+    },
 };
 
 fn settings() -> Settings {
@@ -335,6 +338,37 @@ fn saved_chunks_without_a_difference_leave_the_tile_alone() {
             g.distant_tile(cell, tile, &[]).unwrap()
         );
     }
+}
+
+#[test]
+fn a_submerged_block_shows_only_its_liquid_from_afar() {
+    let grown = worlds::realms();
+    let mut bare = worlds::realms();
+    for biome in &mut bare.biomes {
+        if biome.realm == Realm::Ocean {
+            biome.features.clear();
+        }
+    }
+    let [grown, bare] = [grown, bare].map(|settings| Generator::new(2026, settings).unwrap());
+    let (none, submerged) = (
+        HashMap::new(),
+        HashMap::from([(worlds::KELP, worlds::WATER)]),
+    );
+    let mut covered = 0;
+    for key in [[0, 0], [10, 10], [-3, 4], [12, 9], [0, -20], [-14, 7]] {
+        for cell in [2, 4, 8, 16] {
+            let show = |g: &Generator, submerged| g.distant_tile_in(cell, key, &[], submerged);
+            let sea = show(&bare, &none).unwrap();
+            covered += usize::from(show(&grown, &none).unwrap() != sea);
+            // Not even the ground under it looks different.
+            assert_eq!(
+                show(&grown, &submerged).unwrap(),
+                sea,
+                "{key:?} with {cell}"
+            );
+        }
+    }
+    assert!(covered > 3, "{covered}");
 }
 
 #[test]

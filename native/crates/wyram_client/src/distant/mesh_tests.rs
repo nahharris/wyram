@@ -17,6 +17,7 @@ fn descriptors() -> Descriptors {
         emissive: false,
         height: 0.875,
         liquid: 1,
+        block: 0,
     };
     Descriptors::new([(WATER, water)].into_iter())
 }
@@ -196,6 +197,7 @@ fn generated_terrain_is_covered_completely_and_wound_outwards() {
             emissive: false,
             height: 0.875,
             liquid: 1,
+            block: 0,
         };
         let descriptors = Descriptors::new([(water, descriptor)].into_iter());
         let mesh = build([cell, x, z], &tile, &descriptors);

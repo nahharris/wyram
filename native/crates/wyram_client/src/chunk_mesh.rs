@@ -47,11 +47,17 @@ fn visible(
         return None;
     }
     let block = descriptors.get(id);
+    let other = descriptors.get(adjacent);
+    // Around a submerged block, its liquid fills the place up to this face.
+    let adjacent = if other.block == 0 {
+        adjacent
+    } else {
+        other.liquid
+    };
     // Even a matching arm can leave part of this face exposed.
     if partial && descriptors.shapes.get(adjacent).is_some() {
         return Some(0.);
     }
-    let other = descriptors.get(adjacent);
     if block.liquid == 0 {
         let hidden = adjacent != 0
             && other.height >= 1.0
@@ -73,11 +79,12 @@ fn visible(
 /// Whether a chunk filled with `id` has no visible faces between neighbors that are
 /// each filled with one block, in the order of `FACES`.
 pub fn hidden(descriptors: &Descriptors, id: u16, neighbors: [u16; 6]) -> bool {
-    FACES.iter().zip(neighbors).all(|((offset, ..), neighbor)| {
-        [id, neighbor]
-            .into_iter()
-            .all(|adjacent| visible(descriptors, id, adjacent, *offset, true).is_none())
-    })
+    descriptors.shapes.get(id).is_none()
+        && FACES.iter().zip(neighbors).all(|((offset, ..), neighbor)| {
+            [id, neighbor]
+                .into_iter()
+                .all(|adjacent| visible(descriptors, id, adjacent, *offset, true).is_none())
+        })
 }
 
 /// Blocks between the surface and the lowest face inside the ground at a border.
@@ -180,7 +187,7 @@ fn layers<const PARTIAL: bool>(
                     p[axis] = layer;
                     p[u] = i;
                     p[v] = j;
-                    let id = read(data, p);
+                    let mut id = read(data, p);
                     if id == 0 {
                         continue;
                     }
@@ -196,7 +203,12 @@ fn layers<const PARTIAL: bool>(
                                 (data, neighbors),
                             );
                         }
-                        continue;
+                        let place = descriptors.get(id);
+                        if place.block == 0 {
+                            continue;
+                        }
+                        // The liquid around it is drawn as if nothing stood in it.
+                        id = place.liquid;
                     }
                     p[axis] = beside_layer;
                     let adjacent = match beside {
@@ -294,6 +306,11 @@ fn connecting(
             Some(axis) => neighbors[axis * 2 + usize::from(at[axis] < 0)],
         };
         chunk.map_or(0, |c| read(c, at.map(|x| x.rem_euclid(side) as usize)))
+    };
+    // A submerged block looks as it does in air.
+    let id = match descriptors.get(id).block {
+        0 => id,
+        block => block,
     };
     let spans = rule
         .at(cell, |at| Some(adjacent(at)))

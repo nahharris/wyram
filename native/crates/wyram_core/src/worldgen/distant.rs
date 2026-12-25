@@ -4,6 +4,7 @@
 use super::edits::{Changes, Edit};
 use super::runs::{Run, Runs};
 use super::{Column, Generator, Realm, caverns::Nearby, features, solid_below, structures};
+use std::collections::HashMap;
 
 /// Cells along each side of a tile.
 pub const TILE_CELLS: i32 = 32;
@@ -35,6 +36,18 @@ impl Generator {
         key: [i32; 2],
         edits: &[Edit<'_>],
     ) -> Result<Vec<u8>, &'static str> {
+        self.distant_tile_in(cell, key, edits, &HashMap::new())
+    }
+
+    /// `distant_tile` for a world with submerged blocks, each given with its liquid. From
+    /// afar only the liquid can be seen.
+    pub fn distant_tile_in(
+        &self,
+        cell: i32,
+        key: [i32; 2],
+        edits: &[Edit<'_>],
+        submerged: &HashMap<u16, u16>,
+    ) -> Result<Vec<u8>, &'static str> {
         let far = 1_000_000 / (cell.max(1) * TILE_CELLS);
         if ![2, 4, 8, 16].contains(&cell) || key.iter().any(|v| !(-far..far).contains(v)) {
             return Err("invalid distant tile");
@@ -61,6 +74,9 @@ impl Generator {
                 let keep = self.surface_column([x, z], cell, (&features, &nearby), &mut blocks);
                 structures::add_column(&structures, [x, z], cell, &mut scratch, &mut blocks);
                 changes.apply([place(0, i), place(1, row)], &mut blocks);
+                if !submerged.is_empty() {
+                    blocks.replace(|id| submerged.get(&id).copied().unwrap_or(id));
+                }
                 blocks.thicken(cell, keep, open);
                 pack(blocks.runs(), &mut bytes);
             }

@@ -347,3 +347,79 @@ fn glow_passes_beside_thin_rails() {
     let light = area.brick().unwrap().light;
     assert!(light[at(11, 4, 8)][0] > 0);
 }
+
+#[test]
+fn a_submerged_block_leaves_the_color_of_the_water_around_it() {
+    const RAIL: u16 = 4;
+    const WET: u16 = 5;
+    const HOT: u16 = 6;
+    let water = RenderDescriptor {
+        opacity: 160,
+        liquid: WATER,
+        ..Default::default()
+    };
+    let lava = RenderDescriptor {
+        emissive: true,
+        liquid: LAVA,
+        ..Default::default()
+    };
+    // The rail glows by itself, as corals do.
+    let rail = RenderDescriptor {
+        emissive: true,
+        ..Default::default()
+    };
+    let inside = |around| RenderDescriptor {
+        block: RAIL,
+        ..around
+    };
+    let mut descriptors = Descriptors::new(
+        [
+            (WATER, water),
+            (LAVA, lava),
+            (RAIL, rail),
+            (WET, inside(water)),
+            (HOT, inside(lava)),
+        ]
+        .into_iter(),
+    );
+    let shapes = [RAIL, WET, HOT].map(|id| (id, 4, vec![])).to_vec();
+    descriptors.shapes = wyram_core::shape::Shapes::new(shapes).unwrap();
+    let [blue, orange, green] = [[20, 90, 200], [255, 128, 0], [40, 220, 90]];
+    let colors = [
+        (WATER, blue),
+        (LAVA, orange),
+        (RAIL, green),
+        (WET, blue),
+        (HOT, orange),
+    ];
+    let kinds = Kinds::new(&HashMap::from(colors), &descriptors);
+    let area = |id: u16| {
+        let mut world = VoxelWorld::default();
+        world.receive_packed(HOME, 1, data(|p| if p.x == 8 { id } else { 0 }));
+        Area::new(&around(HOME).map(|key| world.chunk(key).cloned()), &kinds)
+    };
+    // Past the thin part, light is colored as by water alone. The part itself stops it.
+    let cell = |x, y| IVec3::new(x, y, 8) + SIDE;
+    let (wet, clear) = (area(WET), area(WATER));
+    let share = clear.passes(cell(7, 3), cell(9, 4));
+    assert!(share.is_some_and(|share| share.x < share.z));
+    assert_eq!(wet.passes(cell(7, 3), cell(9, 4)), share);
+    assert!(clear.passes(cell(7, 3), cell(9, 3)).is_some());
+    assert!(wet.passes(cell(7, 3), cell(9, 3)).is_none());
+    // Lava lets nothing through, with or without a block in it.
+    assert!(area(HOT).passes(cell(7, 3), cell(9, 4)).is_none());
+
+    let light = |id| kinds.get(id).light;
+    assert_eq!((light(WET), light(HOT)), (light(RAIL), light(LAVA)));
+    assert!(light(WATER).is_none());
+
+    // The eye is in the liquid, all around the rail and up to the usual surface.
+    let mut world = VoxelWorld::default();
+    world.receive_packed(HOME, 1, data(|p| if p.y == 0 { WET } else { 0 }));
+    let mut glow = Glow::new();
+    glow.set_kinds(kinds);
+    let corner = (IVec3::from(HOME) * SIDE).as_vec3();
+    let eye = |y| glow.liquid_at(&world, corner + Vec3::new(3.1, y, 3.1));
+    assert!(eye(0.95).is_some_and(|liquid| liquid.color.z == 1.0 && !liquid.emissive));
+    assert!(eye(1.05).is_none());
+}
