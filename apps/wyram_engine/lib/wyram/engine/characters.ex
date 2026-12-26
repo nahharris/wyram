@@ -66,6 +66,9 @@ defmodule Wyram.Engine.Characters do
   if Mix.env() != :prod do
     def teleport(x, y, z, yaw, pitch, server \\ __MODULE__),
       do: GenServer.call(server, {:teleport, x, y, z, yaw, pitch})
+
+    @doc "Give a creature a `Wyram.Character.Hit` in the next step, as a strike does."
+    def hit(id, hit, server \\ __MODULE__), do: GenServer.call(server, {:hit, id, hit})
   end
 
   @impl true
@@ -229,6 +232,13 @@ defmodule Wyram.Engine.Characters do
 
   if Mix.env() != :prod do
     alias Wyram.Character.Contact
+
+    def handle_call({:hit, id, hit}, _from, state) do
+      case state.bodies do
+        %{^id => body} -> {:reply, :ok, put_in(state.bodies[id], State.hit(body, hit))}
+        _ -> {:reply, {:error, :unknown_creature}, state}
+      end
+    end
 
     def handle_call({:player_edit, position, id}, _from, state) do
       {:reply, state.edit.(position, id, snapshots(state.bodies)), state}
@@ -402,8 +412,17 @@ defmodule Wyram.Engine.Characters do
   defp game_definitions do
     definitions = PluginManager.character_definitions()
 
-    if PluginManager.spawn_policy() == :surface,
-      do: World.surface_definitions(definitions),
-      else: definitions
+    definitions =
+      if PluginManager.spawn_policy() == :surface,
+        do: World.surface_definitions(definitions),
+        else: definitions
+
+    definitions ++ placed()
+  end
+
+  if Mix.env() == :prod do
+    defp placed, do: []
+  else
+    defp placed, do: PluginManager.placed()
   end
 end

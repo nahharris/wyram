@@ -85,6 +85,9 @@ pub struct MeshWork {
     pub empty: Vec<[i32; 3]>,
 }
 
+/// How far a player can change blocks.
+const EDIT_REACH: f32 = 6.;
+
 #[derive(Default)]
 pub struct VoxelWorld {
     chunks: HashMap<[i32; 3], Arc<Chunk>>,
@@ -440,7 +443,7 @@ impl VoxelWorld {
 
     /// The shoulder view and edits use the same six-block segment.
     pub fn aim_point(&self, eye: Vec3, aim: Vec3) -> Vec3 {
-        self.trace(eye, aim * 6., true).position
+        self.trace(eye, aim * EDIT_REACH, true).position
     }
 
     /// The place that an edit is about, which puts a block there or takes one out with 0. A
@@ -462,6 +465,12 @@ impl VoxelWorld {
             }
         }
         Some(target)
+    }
+
+    /// The way from the eye to the block that an edit would change, or as far as an edit reaches.
+    pub fn edit_way(&self, eye: Vec3, aim: Vec3) -> Vec3 {
+        let end = self.trace(eye, aim * EDIT_REACH, true).position;
+        end - eye
     }
 
     /// Short straight camera sweep, sharing a single borrowed packed world for <=60 probes.

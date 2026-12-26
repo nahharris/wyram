@@ -45,7 +45,18 @@ struct Source {
     #[serde(default)]
     others: Others,
     blend: f32,
+    #[serde(default)]
+    own_view: Option<OwnView>,
     frames: Vec<Frame>,
+}
+/// What players see of a pose on their own body while they look through its eyes.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OwnView {
+    /// Roles of bones, each with everything that hangs from it.
+    pub parts: Vec<String>,
+    /// How far they turn up around the eyes, in degrees.
+    pub raise: f32,
 }
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -161,6 +172,7 @@ pub struct Motion {
     others: Others,
     /// Seconds in which another pose changes into this one.
     pub blend: f32,
+    pub own_view: Option<OwnView>,
     tracks: Vec<Track>,
 }
 impl Motion {
@@ -175,6 +187,12 @@ impl Motion {
         }
         if source.frames.is_empty() || source.frames.len() > MAX_FRAMES {
             return wrong("invalid number of frames");
+        }
+        if let Some(view) = &source.own_view {
+            let known = |part: &String| JOINTS.iter().any(|(joint, _)| joint == part);
+            if view.raise.abs() > 90. || !view.parts.iter().all(known) {
+                return wrong("invalid own view");
+            }
         }
         let repeats = source.repeat.is_some();
         let mut keys: Vec<Vec<Key>> = vec![Vec::new(); JOINTS.len()];
@@ -214,6 +232,7 @@ impl Motion {
             look: source.look,
             others: source.others,
             blend: source.blend,
+            own_view: source.own_view,
             tracks,
         };
         Ok((id, motion))

@@ -2,6 +2,7 @@ use crate::paint::{self, Piece};
 use crate::{
     animation::Animator,
     camera::View,
+    hits::{self, Label},
     posed::Poses,
     replica::{Replica, Snapshot},
     rig::{self, Rig, Source},
@@ -16,7 +17,7 @@ use std::collections::{HashMap, HashSet};
 /// How many characters are drawn.
 const MOST: usize = 16;
 pub const MAX_VERTICES: usize =
-    rig::MAX_VERTICES + MOST * rope::MAX_VERTICES + carried::MAX_VERTICES;
+    rig::MAX_VERTICES / MOST * (MOST + 1) + MOST * rope::MAX_VERTICES + carried::MAX_VERTICES;
 
 #[derive(Default)]
 pub struct Scene {
@@ -69,6 +70,25 @@ impl Scene {
         }
         player
     }
+    /// Whether a line from the eyes meets somebody else.
+    pub fn meets(&self, eye: Vec3, way: Vec3) -> bool {
+        self.peers.values().any(|replica| {
+            replica.state.as_ref().is_some_and(|state| {
+                let feet = Vec3::from_array(state.feet);
+                let side = Vec3::new(state.radius, 0., state.radius);
+                crosses(eye, way, feet - side, feet + side + Vec3::Y * state.height)
+            })
+        })
+    }
+    /// The hits that the others show, with the eye, where it looks and what is up there.
+    pub fn hits(&self, world: &VoxelWorld, view: [Vec3; 3], field_of_view: f32) -> Vec<Label> {
+        let labels = self.peers.values().filter_map(|replica| {
+            let state = replica.state.as_ref()?;
+            let feet = replica.sample(world) - Vec3::Y * state.eye_height;
+            hits::label(state, feet, view, field_of_view)
+        });
+        labels.collect()
+    }
     /// The part of its present stride that the player made, unless it doesn't walk or run now.
     pub fn stride(&self) -> Option<f32> {
         self.animators.get("player")?.stride()
@@ -103,15 +123,24 @@ impl Scene {
                 .selected
                 .filter(|_| local)
                 .and_then(|id| self.pieces.get(&id));
+            let motion = state
+                .pose
+                .as_ref()
+                .and_then(|pose| self.poses.get(&pose.id));
+            let own = motion.and_then(|motion| motion.own_view.as_ref());
+            // A strike with the arm that carries something.
+            let arm = if left { "left_arm" } else { "right_arm" };
+            let busy = own.is_some_and(|own| own.parts.iter().any(|part| part == arm));
             let using_rope = state.pose.is_some()
                 && matches!(
                     rope::Rope::of(state),
                     Some(rope::Rope::Flying { .. } | rope::Rope::Attached { .. })
                 );
-            if using_rope && left {
+            if using_rope && left && own.is_none() {
                 carried::mirror_arms(model, &mut poses);
             }
             if piece.is_some()
+                && !busy
                 && !using_rope
                 && state.grounded
                 && !state.unavailable
@@ -122,8 +151,23 @@ impl Scene {
             }
             let (body, hand) = model.drawn(feet, animator.yaw(), height, &poses, left);
             let hidden = !view.show_player && local;
-            if let Some(piece) = piece {
-                let start = vertices.len();
+            let start = vertices.len();
+            if let Some(own) = own.filter(|_| hidden) {
+                let right = view.direction.cross(self.up).normalize_or(Vec3::X);
+                let up = right.cross(view.direction);
+                let eyes = Mat4::from_cols(
+                    right.extend(0.),
+                    up.extend(0.),
+                    (-view.direction).extend(0.),
+                    view.position.extend(1.),
+                );
+                let sizes = [height, state.eye_height];
+                vertices.extend(model.own(own, eyes, sizes, &poses));
+            }
+            // It would hide a strike from its own player on that side.
+            let side = if left { "left" } else { "right" };
+            let covers = own.is_some_and(|own| own.parts.iter().any(|part| part.starts_with(side)));
+            if let Some(piece) = piece.filter(|_| !(hidden && covers)) {
                 let transform = if hidden {
                     carried::first(self, view, field_of_view, piece.height)
                 } else {
@@ -139,9 +183,9 @@ impl Scene {
                         * Mat4::from_rotation_y(if left { -0.5 } else { 0.5 })
                 };
                 carried::draw(&mut vertices, piece, transform, hidden);
-                if hidden {
-                    self.foreground = start as u32..vertices.len() as u32;
-                }
+            }
+            if hidden {
+                self.foreground = start as u32..vertices.len() as u32;
             }
             let hand = Hand {
                 place: if hidden {
@@ -165,6 +209,23 @@ impl Scene {
         let seen = seen.min(vertices.len());
         (vertices, seen)
     }
+}
+
+/// Whether a line goes through a box.
+fn crosses(from: Vec3, way: Vec3, low: Vec3, high: Vec3) -> bool {
+    let (mut first, mut last) = (0f32, 1f32);
+    for axis in 0..3 {
+        if way[axis].abs() < 1e-6 {
+            if from[axis] < low[axis] || from[axis] > high[axis] {
+                return false;
+            }
+            continue;
+        }
+        let ends = [low[axis], high[axis]].map(|end| (end - from[axis]) / way[axis]);
+        first = first.max(ends[0].min(ends[1]));
+        last = last.min(ends[0].max(ends[1]));
+    }
+    first <= last
 }
 
 /// Where the rope of a player without a body starts: ahead on the chosen side, just below the view.

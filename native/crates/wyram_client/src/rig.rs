@@ -1,4 +1,5 @@
 use crate::paint::Paint;
+use crate::posed::OwnView;
 use crate::world::Vertex;
 use glam::{Mat4, Quat, Vec3};
 use serde::Deserialize;
@@ -308,6 +309,79 @@ impl Rig {
             None => Vec3::Y * self.source.base_height * 0.6,
         }
     }
+    fn boxes(&self, to: &mut Vec<Vertex>, transforms: &[Mat4], shown: impl Fn(usize) -> bool) {
+        for (index, bone) in self.source.bones.iter().enumerate() {
+            for part in bone.boxes.iter().filter(|_| shown(index)) {
+                cuboid(to, part, transforms[index]);
+            }
+        }
+    }
+    /// Some parts of the player's own body as its eyes see them, with everything that hangs from them.
+    /// They follow the look, so a fist goes where the player aims. `eyes` places what is seen from
+    /// there, with the look along -Z.
+    pub fn own(
+        &self,
+        view: &OwnView,
+        eyes: Mat4,
+        [standing_height, eye_height]: [f32; 2],
+        pose: &Pose,
+    ) -> Vec<Vertex> {
+        let tops: Vec<_> = view
+            .parts
+            .iter()
+            .filter_map(|name| self.role(name))
+            .collect();
+        let shown = |bone| {
+            let mut at = Some(bone);
+            while let Some(bone) = at.filter(|bone| !tops.contains(bone)) {
+                at = self.parents[bone];
+            }
+            at.is_some()
+        };
+        let transforms = self.transforms(pose);
+        let scale = standing_height.max(0.1) / self.source.base_height;
+        let place = eyes
+            * Mat4::from_rotation_x(view.raise.to_radians())
+            * Mat4::from_translation(Vec3::NEG_Y * eye_height)
+            * Mat4::from_scale(Vec3::splat(scale));
+        let mut vertices = Vec::new();
+        for index in (0..transforms.len()).filter(|&index| shown(index)) {
+            let start = vertices.len();
+            self.boxes(&mut vertices, &transforms, |bone| bone == index);
+            let limb = tops.contains(&index).then(|| self.joint(index)).flatten();
+            // Turned up into the view, the end at the body would float in front of the eyes.
+            let shift = limb.map_or(Vec3::ZERO, |_| {
+                let body = self.body_end(index, standing_height, eye_height);
+                eyes.transform_point3(body)
+                    - (place * transforms[index]).transform_point3(Vec3::ZERO)
+            });
+            let local = transforms[index].inverse();
+            for vertex in &mut vertices[start..] {
+                let point = Vec3::from_array(vertex.position);
+                let near = limb.map_or(0., |joint| {
+                    (1. - local.transform_point3(point).y / joint).clamp(0., 1.)
+                });
+                vertex.position = (place.transform_point3(point) + shift * near).to_array();
+            }
+        }
+        vertices
+    }
+    /// How far down a limb its elbow or knee is, or its end without one. None for a part that doesn't hang.
+    fn joint(&self, bone: usize) -> Option<f32> {
+        let children = (0..self.parents.len()).filter(|&child| self.parents[child] == Some(bone));
+        let joint = children
+            .map(|child| self.source.bones[child].pivot[1])
+            .reduce(f32::min)
+            .unwrap_or_else(|| -self.depth(bone));
+        (joint < 0.).then_some(joint)
+    }
+    /// Where the body holds a limb, as seen from the eyes: at the side it is on, but always below the
+    /// view and a little behind it, also while the eyes are low.
+    fn body_end(&self, bone: usize, standing_height: f32, eye_height: f32) -> Vec3 {
+        let at = self.origins[bone] * standing_height.max(0.1) / self.source.base_height;
+        let low = (at.y - eye_height).min(-0.25 * standing_height);
+        Vec3::new(at.x, low, 0.1 * standing_height)
+    }
     /// The vertices of the body, and where its chosen hand is.
     pub fn drawn(
         &self,
@@ -319,11 +393,7 @@ impl Rig {
     ) -> (Vec<Vertex>, Vec3) {
         let transforms = self.transforms(pose);
         let mut local = Vec::new();
-        for (bone, transform) in self.source.bones.iter().zip(&transforms) {
-            for part in &bone.boxes {
-                cuboid(&mut local, part, *transform);
-            }
-        }
+        self.boxes(&mut local, &transforms, |_| true);
         let low = local
             .iter()
             .map(|v| v.position[1])

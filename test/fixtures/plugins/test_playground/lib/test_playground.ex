@@ -1,7 +1,10 @@
 defmodule TestPlayground do
-  @moduledoc "Blocks that only the playground has, next to those of the Wyram game."
+  @moduledoc "Blocks and creatures that only the playground has, next to those of the Wyram game."
   use Wyram.Plugin
   catalog TestPlayground.BlockCatalog
+  catalog TestPlayground.Models
+  catalog TestPlayground.Poses
+  catalog TestPlayground.Characters
 end
 
 defmodule TestPlayground.BlockCatalog do

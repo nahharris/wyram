@@ -30,6 +30,11 @@ fn input(sequence: u64, presses: &Presses) -> ClientPacket {
             sneaking: false,
             crawling: false,
             rolling: false,
+            punch_request: presses.punch,
+            punching: false,
+            kick_request: presses.kick,
+            kicking: false,
+            left_handed: false,
             cancel_actions: false,
         },
     }
@@ -54,6 +59,8 @@ fn every_order_of_packets_keeps_the_presses_and_the_edits() {
                     presses.roll += u64::from(step) * 10;
                     presses.flight += u64::from(step) * 100;
                     presses.hook += u64::from(step) * 10_000;
+                    presses.punch += u64::from(step) * 1_000_000;
+                    presses.kick += u64::from(step) * 100_000_000;
                     presses.hook_look = [step as f32, 1.];
                     input(inputs, &presses)
                 }

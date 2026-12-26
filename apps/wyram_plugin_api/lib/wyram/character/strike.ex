@@ -1,0 +1,140 @@
+defmodule Wyram.Character.Strike do
+  @moduledoc """
+  One strike of a creature, as plain data. An ability proposes it with `Wyram.Character.Turn.strike/2`.
+
+  - `reach`: how far it goes, in blocks.
+  - `aim`: where it goes. `:look` is from the eyes along the look, `:low` from just above the feet straight
+    ahead, and `:down` from there straight down.
+  - `width`: how far beside that line it still touches a body.
+  - `kind`: `:cut`, `:pierce` or `:blunt`.
+  - `harm`: a fraction of full health, before weak spots and speed.
+  - `push` and `lift`: the speed that it gives to a body of weight 1, ahead and up, in blocks per second.
+
+  At the end of the step the engine finds everyone the strike touches with a clear line through terrain,
+  and gives each a `Wyram.Character.Hit`. The part is the one that its line aims at. Harm and push grow
+  with the speed at which the two close; see `gain/1`. In the next step the struck creatures take their
+  hits, and `Wyram.Character.Turn.landed/1` tells the ability how many it struck.
+  """
+  alias Wyram.Ability.Vector
+  alias Wyram.Character.{Body, Hit, Plain}
+
+  @farthest 6.0
+  # The closing speed at which speed begins to count, and how much more doubles a strike, in blocks per
+  # second. `verification/lean/Strikes.lean` proves `gain/1` and `strength/3` with these numbers.
+  @walk 5.0
+  @doubles 25.0
+  @tiny 1.0e-9
+  @aims [:look, :low, :down]
+  # How far up a body the strikes begin that don't come from the eyes, as a part of its height.
+  @shin 0.2
+
+  defstruct reach: 2.0, width: 0.2, aim: :look, kind: :blunt, harm: 0.0, push: 0.0, lift: 0.0
+
+  @type t :: %__MODULE__{
+          reach: number(),
+          width: number(),
+          aim: :look | :low | :down,
+          kind: Hit.kind(),
+          harm: number(),
+          push: number(),
+          lift: number()
+        }
+
+  @spec valid?(term()) :: boolean()
+  def valid?(%__MODULE__{} = strike) do
+    Plain.number?(strike.reach, 0, @farthest) and Plain.number?(strike.width, 0, 2) and
+      strike.aim in @aims and strike.kind in Hit.kinds() and Plain.number?(strike.harm, 0, 10) and
+      Plain.number?(strike.push, 0, 100) and Plain.number?(strike.lift, -100, 100)
+  end
+
+  def valid?(_), do: false
+
+  @doc "What `aim` can be."
+  @spec aims() :: [atom()]
+  def aims, do: @aims
+
+  @doc false
+  # Where a strike of this creature begins, and its direction.
+  def line(%{aim: :look}, %{position: {x, y, z}} = striker),
+    do: {{x, y + striker.eye_height, z}, Vector.look(striker.yaw, striker.pitch)}
+
+  def line(%{aim: aim}, %{position: {x, y, z}} = striker) do
+    way = if aim == :low, do: Vector.look(striker.yaw, 0.0), else: {0.0, -1.0, 0.0}
+    {{x, y + striker.height * @shin, z}, way}
+  end
+
+  @doc """
+  How much harder a strike lands at this closing speed: 1.0 up to walking speed, then evenly up to 2.0 at
+  30 blocks per second.
+  """
+  @spec gain(number()) :: float()
+  def gain(closing), do: 1.0 + min(max((closing - @walk) / @doubles, 0.0), 1.0)
+
+  @doc """
+  What is left of a strike `since` seconds after the last one, as a part of its full strength. It grows
+  from `weakest`, slowly at first, and is whole again after `cooldown` seconds.
+  """
+  @spec strength(number(), number(), number()) :: float()
+  def strength(since, cooldown, weakest) do
+    rested = min(since / cooldown, 1.0)
+    weakest + (1.0 - weakest) * (rested * rested)
+  end
+
+  @doc false
+  # Where a strike touches a body: the point that its line comes closest to, inside of the body. Nil
+  # when it doesn't touch it.
+  def touch(strike, from, look, target) do
+    by = Vector.scale(look, strike.reach)
+    {x, y, z} = target.position
+    {left, right} = {x - target.radius, x + target.radius}
+    {bottom, top} = {y, y + target.height}
+    {back, front} = {z - target.radius, z + target.radius}
+    width = strike.width
+
+    with {_, _} = span <-
+           side({0.0, 1.0}, elem(from, 0), elem(by, 0), left - width, right + width),
+         {_, _} = span <- side(span, elem(from, 1), elem(by, 1), bottom - width, top + width),
+         {first, last} <- side(span, elem(from, 2), elem(by, 2), back - width, front + width) do
+      at = nearest(from, by, {x, z}) |> max(first) |> min(last)
+      {a, b, c} = Vector.add(from, Vector.scale(by, at))
+      {within(a, left, right), within(b, bottom, top), within(c, back, front)}
+    end
+  end
+
+  # The part of a line between two sides of a box.
+  defp side({first, last}, from, by, lower, upper) when abs(by) < @tiny,
+    do: if(from >= lower and from <= upper, do: {first, last})
+
+  defp side({first, last}, from, by, lower, upper) do
+    {one, two} = {(lower - from) / by, (upper - from) / by}
+    {first, last} = {max(first, min(one, two)), min(last, max(one, two))}
+    if first <= last, do: {first, last}
+  end
+
+  # How far along the line it comes closest to the middle of a body, seen from above.
+  defp nearest({x, _, z}, {dx, _, dz}, {to_x, to_z}) do
+    long = dx * dx + dz * dz
+    if long < @tiny, do: 0.0, else: ((to_x - x) * dx + (to_z - z) * dz) / long
+  end
+
+  defp within(value, lower, upper), do: value |> max(lower) |> min(upper)
+
+  @doc false
+  # The hit that a strike gives to a body that it touches here.
+  def hit(strike, striker, from, look, target, {_, height, _} = point) do
+    way = Vector.sub(point, from)
+    far = Vector.size(way)
+    way = if far < @tiny, do: look, else: Vector.scale(way, 1 / far)
+    gain = gain(Vector.dot(Vector.sub(striker.velocity, target.velocity), way))
+    {part, weak} = Body.part(target.body, (height - elem(target.position, 1)) / target.height)
+    {x, z} = Vector.level(striker.yaw, strike.push * gain, 0.0)
+
+    %Hit{
+      part: part,
+      kind: strike.kind,
+      harm: strike.harm * weak * gain,
+      speed: gain,
+      push: {x, strike.lift * gain, z}
+    }
+  end
+end

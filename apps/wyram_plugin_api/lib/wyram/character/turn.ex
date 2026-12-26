@@ -19,6 +19,9 @@ defmodule Wyram.Character.Turn do
   To change, directly or with the functions here:
 
   - `state`: private to the ability.
+  - `hits`: each `Wyram.Character.Hit` the creature takes in this step. An ability can lower them in
+    `update/1`. Later phases see what is left.
+  - `strike`: what the ability strikes with in this step, in `update/1`; see `strike/2`.
   - `action`: the creature's action, or nil.
   - `shown`: what the ability publishes for presentation; see `show/3`.
   - `posture`: the posture the ability wants, in `update/1`.
@@ -29,7 +32,7 @@ defmodule Wyram.Character.Turn do
 
   Return the turn you got, with changes. A turn with missing or extra fields is invalid.
   """
-  alias Wyram.Character.{Action, Body, Contact, Input, Motion, Plain, Query, State}
+  alias Wyram.Character.{Action, Body, Contact, Hit, Input, Motion, Plain, Query, State, Strike}
 
   @enforce_keys [:ability, :creature, :input, :settings]
   defstruct [
@@ -47,8 +50,10 @@ defmodule Wyram.Character.Turn do
     :contact,
     :arrival,
     :destination,
+    :strike,
     dt: 0.02,
     answers: %{},
+    hits: [],
     free: true
   ]
 
@@ -68,8 +73,10 @@ defmodule Wyram.Character.Turn do
           contact: Contact.t() | nil,
           arrival: Contact.t() | nil,
           destination: vector() | :stay | nil,
+          strike: Strike.t() | nil,
           dt: float(),
           answers: %{optional(term()) => Query.answer()},
+          hits: [Hit.t()],
           free: boolean()
         }
 
@@ -78,7 +85,7 @@ defmodule Wyram.Character.Turn do
     :__struct__
     | [:ability, :creature, :input, :settings, :state, :action, :shown] ++
         [:posture, :pose, :facing, :motion, :contact, :arrival, :destination, :dt] ++
-        [:answers, :free]
+        [:answers, :hits, :strike, :free]
   ]
 
   @doc false
@@ -111,6 +118,18 @@ defmodule Wyram.Character.Turn do
   @doc "End this ability's own action. Actions of others are left alone."
   @spec stop(t()) :: t()
   def stop(turn), do: if(acting?(turn), do: %{turn | action: nil}, else: turn)
+
+  @doc """
+  Strike in this step, in `update/1`, with a `Wyram.Character.Strike`. Each ability can strike once in a
+  step. A step that doesn't happen because terrain is missing strikes nobody.
+  """
+  @spec strike(t(), Strike.t()) :: t()
+  def strike(turn, strike), do: %{turn | strike: strike}
+
+  @doc "How many creatures the strike of this ability in the step before landed on."
+  @spec landed(t()) :: non_neg_integer()
+  def landed(%__MODULE__{creature: creature, ability: ability}),
+    do: Enum.count(creature.combat.landed, &(&1 == ability))
 
   @doc """
   Publish a small piece of data for presentation, with or without an action:

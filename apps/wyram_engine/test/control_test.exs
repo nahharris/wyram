@@ -286,6 +286,23 @@ defmodule Wyram.Engine.ControlTest do
     refute Jason.encode!(request(ep, %{"op" => "trace"})) =~ ep["token"]
   end
 
+  test "a hit from a script needs a valid hit and a creature to take it" do
+    ep = connect_session()
+    hit = %{op: "hit", creature: "nobody", part: "head", kind: "cut", harm: 0.2, push: [0, 2, 6]}
+    assert %{"error" => "unknown_creature"} = request(ep, hit)
+
+    for wrong <- [
+          %{part: "tail"},
+          %{kind: "magic"},
+          %{harm: -1},
+          %{speed: 3},
+          %{push: [1, 2]},
+          %{push: "up"}
+        ] do
+      assert %{"error" => "invalid_request"} = request(ep, Map.merge(hit, wrong))
+    end
+  end
+
   test "loopback control authenticates commands and inspects blocks by name" do
     directory = Path.join(Paths.data_dir(), "control-test")
     File.mkdir_p!(directory)

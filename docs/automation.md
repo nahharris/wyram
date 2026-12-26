@@ -16,6 +16,7 @@ mise run dev:agent:sessions
 .\scripts\control.ps1 -Json '{"op":"inspect","radius":2}'
 .\scripts\control.ps1 -Json '{"op":"teleport","x":32.5,"y":75,"z":-7.5}'
 .\scripts\control.ps1 -Json '{"op":"set_block","x":32,"y":74,"z":-8,"block":"wyram:wood","actor":"builder"}'
+.\scripts\control.ps1 -Json '{"op":"hit","creature":"dummy_light","part":"head","kind":"cut","harm":0.4,"push":[0,2,-6]}'
 ```
 
 Run the queries in a second PowerShell terminal. Without `-DataDir` the CLI and
@@ -104,7 +105,7 @@ code as those of a person, so it meets the same rules, menus and delays. It need
 | Step | What it does |
 | --- | --- |
 | `{"wait":600}` | Waits this many milliseconds before the next step |
-| `{"press":"KeyW"}`, `{"release":"KeyW"}` | A key by its place on the keyboard, or `MouseLeft` and `MouseRight` |
+| `{"press":"KeyW"}`, `{"release":"KeyW"}` | A key by its place on the keyboard, or `MouseLeft` and `MouseRight`. The left button strikes and breaks when it goes down. The right one uses or places when it goes up within 200 milliseconds, and charges a kick when it is held for longer |
 | `{"look":[yaw,pitch]}` | Looks in this direction, in radians |
 | `{"turn":[yaw,pitch]}` | Turns the look by this much |
 | `{"scroll":1}` | Turns the wheel by notches |
@@ -124,4 +125,4 @@ Releases contain none of this.
 
 ## World operations
 
-`status` returns the latest authoritative character snapshot, the hour and weather above it, plugin/block registry, region count, and BEAM process/memory counts. Character snapshots include feet coordinates, body dimensions, velocity, grounding, unavailable-terrain status, sequence, input sequence and teleport/restart epoch; position no longer comes from native pose reports. `inspect` returns non-air blocks, coordinates, IDs, names, and an air count in a cube centered on the player's block; radius defaults to 1 and is limited to 3. In headless mode, supply `"at":[x,y,z]` explicitly. `teleport` validates a destination within one million blocks and rejects occupied or unavailable clearance, then resets authoritative motion and advances its epoch; it returns `accepted`, and `status` observes the corresponding snapshot. Teleport `y` remains the eye coordinate. `set_block` goes through the engine's normal validation and durable edit path. Coordinates for block operations are signed 32-bit integers. `set_block` answers `out_of_world` above and below the world, which reaches from -1,024 to 1,023 in the Wyram game. `set_sky` takes an `"hour"` from 0 up to 24, which the world reaches by letting time pass, or a `"weather"`: `clear`, `cloudy`, `fog`, `rain`, `storm`, or `changing` to let the biomes decide again. The control socket is intended for local trusted scripts, not remote clients.
+`status` returns the latest authoritative character snapshot, the hour and weather above it, plugin/block registry, region count, and BEAM process/memory counts. Character snapshots include feet coordinates, body dimensions, velocity, grounding, unavailable-terrain status, sequence, input sequence and teleport/restart epoch; position no longer comes from native pose reports. `inspect` returns non-air blocks, coordinates, IDs, names, and an air count in a cube centered on the player's block; radius defaults to 1 and is limited to 3. In headless mode, supply `"at":[x,y,z]` explicitly. `teleport` validates a destination within one million blocks and rejects occupied or unavailable clearance, then resets authoritative motion and advances its epoch; it returns `accepted`, and `status` observes the corresponding snapshot. Teleport `y` remains the eye coordinate. `set_block` goes through the engine's normal validation and durable edit path. Coordinates for block operations are signed 32-bit integers. `set_block` answers `out_of_world` above and below the world, which reaches from -1,024 to 1,023 in the Wyram game. `hit` gives the `"creature"` with this ID a hit in its next step, with a `"part"` (`head`, `body` or `legs`), a `"kind"` (`cut`, `pierce` or `blunt`), and optionally `"harm"`, `"speed"` and a `"push":[x,y,z]`; see [taking hits](plugins.md#taking-hits). `set_sky` takes an `"hour"` from 0 up to 24, which the world reaches by letting time pass, or a `"weather"`: `clear`, `cloudy`, `fog`, `rain`, `storm`, or `changing` to let the biomes decide again. The control socket is intended for local trusted scripts, not remote clients.

@@ -174,6 +174,8 @@ Every setting has a default, so write only what differs. `%Wyram.Ability.Jump{}`
 | `gravity` | 36.0 | How fast a fall speeds up |
 | `max_speed` | 30.0 | Limit of the speed sideways and up |
 | `max_fall_speed` | 40.0 | Limit of the speed of a fall |
+| `weight` | 1.0 | How hard others push it around, from 0.1 to 100. A push is divided by it. It never changes how the creature itself moves. A dwarf weighs 1 |
+| `parts` | `%{legs: {0.0, 1.0}, body: {0.35, 1.0}, head: {0.7, 2.0}}` | The parts of the body from bottom to top, as `{begins, weak}`: where it begins as a part of the height, and how many times the harm of a [strike](#striking) counts there. Up to 8, and one begins at 0 |
 | `buoyancy` | 1.06 | How well a liquid carries it. At 1.0 it hovers in water, below that it sinks and above it floats up. See [liquids](#bodies-in-liquids) |
 
 These are the built-in abilities:
@@ -193,6 +195,8 @@ These are the built-in abilities:
 | `Wyram.Ability.Swim` | Swimming at the surface of a liquid, diving along the look and leaping out | `speed` 3.5 and `fast_speed` 5.5 in water, `leap_speed` 12.0 in place of `fast_speed` for swimming up steeply, which says how high it leaps out, `waterline` 0.7 of its height that is in the water at the surface, `dive_angle` 35 degrees down from which on it dives, `bob` 0.04 blocks up and down at rest |
 | `Wyram.Ability.Bounce` | Being thrown back by [bouncy sides](#surfaces) | `least` 4.0, the slowest bounce that still happens, `boost` 7.0 more for a jump at the contact, `highest` 20.0 that boosts lead up to, `late` 0.1 and `early` 0.1 seconds for the press after and before the contact |
 | `Wyram.Ability.Fly` | Flying in all directions | `speed` 12.0, `acceleration` 40.0, `landing_speed` 5.0, `landing_duration` 0.08 |
+| `Wyram.Ability.Punch` | A light strike at each press, a punch for a creature that stands. Punches that land in a row switch arms | `reach` 1.75, `harm` 0.05, `push` 2.5, `lift` 1.0, `width` 0.2, `aim` `:look`, `kind` `:blunt`, `cooldown` 0.25 seconds in which the next one is weaker, down to `weakest` 0.2 of its strength, `chain` 1.0 seconds in which the other arm goes on, and [`moves`](#an-attack-for-every-movement) |
+| `Wyram.Ability.Kick` | A heavy strike that charges while the key is held and lands on release, a kick for a creature that stands | `reach` 2.0, `harm` 0.2, `push` 9.0 and `lift` 4.0 at full charge, `width` 0.25, `aim` `:look`, `kind` `:blunt`, `leap` 0.0 blocks per second up, `charge` 0.8 seconds, `least` 0.4 of that without a charge, `cooldown` 0.6 and `weakest` 0.2, and [`moves`](#an-attack-for-every-movement) |
 | `Wyram.Ability.Hook` | Shoot, swing and reel | See the [rope settings](#choosing-abilities) below |
 
 #### Momentum
@@ -483,7 +487,7 @@ The `poses` say how the gecko looks when an ability asks for one. [Write your ow
 
 How it works, in the order you would write it:
 
-1. **Settings.** Write each as `name: {default, rule}`. A rule is `{:number, min, max}`, `{:integer, min, max}`, `:boolean` or `{:one_of, values}`. A wrong value fails the build. For a rule about several settings together, write `check/1` and return `:ok` or `{:error, message}`. If this check crashes during installation, Wyram refuses the package and names the ability and the failed check.
+1. **Settings.** Write each as `name: {default, rule}`. A rule is `{:number, min, max}`, `{:integer, min, max}`, `:boolean`, `{:one_of, values}` or `{:some, names, rules}` for a map with settings for some of these names. A wrong value fails the build. For a rule about several settings together, write `check/1` and return `:ok` or `{:error, message}`. If this check crashes during installation, Wyram refuses the package and names the ability and the failed check.
 2. **Ask.** `queries/1` returns a map of questions. `Query.sweep/2` asks how far the body can move, and `Query.support/1` whether it would stand on something. `size: {radius, height}` asks for a small body in place of its own, for example a hand that feels for an edge. Each answer is a `Wyram.Character.Contact` under the same key in `turn.answers`. Check `unavailable`: when it is true, the terrain there isn't loaded.
 3. **Decide.** `update/1` reads `turn.input` and the answers. `Turn.start/3` starts the action and `Turn.stop/1` ends it. The engine can end it too, so ask `Turn.acting?/1` instead of remembering it. To remember something else, declare `state: %{...}` next to `settings:` and change `turn.state`.
 4. **Move.** `move/1` proposes a velocity in blocks per second with `Turn.move/2`. Never compute a position. `Cling` presses upward and the engine stops the body at the ceiling, and at walls. `Turn.pose/3` names the pose to show; see [below](#write-your-own-pose).
@@ -520,6 +524,80 @@ end
 `game Forest.Game` selects this plugin's startup composition. Content-only plugins omit it. A composition selects its player and one generation source. `worldgen Module` uses its biome palettes. For the simple layered generator, use `palette surface: Blocks.Grass, soil: Blocks.Dirt, rock: Blocks.Stone`. Declaring both or neither is an error. Additional spawns are optional; repeated character spawns require distinct instance IDs. The player instance keeps ID `"player"`. The compiler gathers selected models automatically and produces `Wyram.Game.Config`. An owned `Wyram.Game.Provider.build/0` module remains an explicit procedural alternative; return either `worldgen:` data or a `palette:` map, along with any character settings. The output is validated and serialized at build time.
 
 Installed catalogs are validated again as data, including unselected content, typed reference bindings, ownership, and domain budgets. Registration creates immutable lookup tables by content kind and persistent ID; declarations do not allocate processes. Items and broader entities remain unsupported until their runtime contracts exist.
+
+### Striking
+
+An ability strikes in `update/1` with a `Wyram.Character.Strike`:
+
+```elixir
+@impl true
+def update(%{input: %{punching: true}} = turn),
+  do: Turn.strike(turn, %Strike{reach: 2.5, width: 0.3, kind: :cut, harm: 0.2, push: 3.0})
+
+def update(turn), do: turn
+```
+
+It goes from the eyes along the look for `reach` blocks, and `width` is how far beside that line it still touches a body. With `aim: :low` it goes from just above the feet straight ahead, as a sweep does, and with `aim: :down` from there straight down. At the end of the step, when everyone has moved, the engine gives a [hit](#taking-hits) to every other creature that the strike touches with a clear line through terrain. Liquids don't stop it. Nobody can strike through terrain that isn't loaded, and a strike never changes a block.
+
+- The part that the line aims at decides the weak spot, from `parts` of the struck body. The head of a dwarf takes double.
+- The faster the two close, the harder it hits, and the harder it pushes: nothing up to 5 blocks per second, then evenly up to double at 30. It doesn't matter who moves.
+- In its next step the ability learns from `Turn.landed/1` how many creatures it struck.
+
+An ability strikes at most once in a step. A step that doesn't happen, because terrain is missing, strikes nobody, and the press that caused it counts in the next one. `Wyram.Ability.Blow` has what the punch and the kick share, such as when hands are free, and `Strike.strength/3` gives the weakness of an early strike.
+
+An action shows only the poses of its owner. An ability that uses a free arm or leg meanwhile, such as a punch during a swing, says `use Wyram.Ability, gesture: true` and is listed before the others. Its poses then show during any action.
+
+`punching` and `kicking` in the input go from false to true once for each press. `left_handed` says which hand is the main one.
+
+#### An attack for every movement
+
+`Punch` and `Kick` give another attack for each movement of the body. Both ask `Wyram.Ability.Blow.movement/2`, and your ability can too:
+
+| Movement | When | Punch | Kick |
+| --- | --- | --- | --- |
+| `:slide` | During a slide | A sweep at the legs that lifts | Both feet, with a long push |
+| `:rope` | Something carries it through the air, such as a rope | A quick kick | Both feet, with the longest push |
+| `:air` | In the air otherwise | A kick ahead | A stomp straight down |
+| `:roll` | On the ground, up to `after_roll` seconds after a roll | An uppercut | A kick that throws up |
+| `:run` | On the ground, at least `run_speed` fast to where it looks | The shoulder | A flying kick with a small leap |
+| `:stand` | Anything else, also swimming and flying | A punch | A kick |
+
+The first row that fits decides. For a kick that is the movement at the release. A press during a roll waits for its end. A stomp stays ready until it lands on someone or the creature leaves the air.
+
+The setting `moves` has what differs from standing, for each movement that has an attack of its own. This creature runs slowly and butts with a hard push. In any other movement it strikes as if it stood:
+
+```elixir
+%Punch{run_speed: 4.0, moves: %{run: %{push: 12.0, harm: 0.1}}}
+```
+
+Without `moves` a creature gets the attacks of the dwarf. The poses have fixed names, which the documentation of both abilities lists. A creature without one of them shows a standard pose.
+
+### Taking hits
+
+Whatever strikes a creature gives it a `Wyram.Character.Hit`:
+
+```elixir
+%Hit{part: :head, kind: :cut, harm: 0.4, speed: 1.5, push: {0.0, 2.0, -6.0}}
+```
+
+- `part` is the part of the body it met, and `kind` is `:cut`, `:pierce` or `:blunt`.
+- `harm` is a fraction of full health. Weak spots and speed are already counted.
+- `speed` says how much the closing speed added, from 1.0 for none to 2.0.
+- `push` is the velocity that it gives to a body of weight 1, in blocks per second.
+
+`State.hit/2` hands it over. It counts exactly once, in the creature's next step. While the terrain around the creature isn't loaded, it waits.
+
+The abilities of the struck creature see it in `turn.hits`, one after the other, in each phase of that step. In `update/1` they can lower it. Armor is an ability that does this:
+
+```elixir
+@impl true
+def update(turn),
+  do: %{turn | hits: Enum.map(turn.hits, &Hit.lower(&1, harm: 0.5, push: 0.8))}
+```
+
+`Hit.lower/2` keeps that part of the harm and of the push. An ability can lower a hit to nothing, but it can't remove it, add one, make one worse or turn a push around. The engine refuses an update that does. After `move/1` the pushes are added to the velocity, also during an action, and `settle/1` sees the hits as they are after all abilities had their say. Use it to show a hit, or to end an action.
+
+Harm is not taken from health yet. The dummies of the [playground](playground.md) show what arrives.
 
 ## Authoring blocks
 
@@ -1007,6 +1085,7 @@ An elbow bends with a positive `forward`, and a knee with a negative one. A posi
 | `look` | `:head` | What follows the player's look up and down, on top of the angles: the `:head`, as far as its neck turns, the whole `:body`, or `:none` |
 | `others` | `:rest` | What the joints do that no frame lists. `:rest` keeps them still. `:move` lets them go on as without the pose, so an arm can throw something while the legs run |
 | `blend` | 0.12 | Seconds in which the body changes into this pose and out of it, from 0.05 to 2 |
+| `own_view` | `nil` | What players see of it on their own body in first person, where the rest is hidden. `%{parts: [:right_arm], raise: 12}` shows the right arm with all that hangs from it. It follows the look, and `raise` turns it up around the eyes by so many degrees, from -90 to 90, which brings a leg into view. A block in the hand on that side is hidden meanwhile |
 
 **Time.** `Turn.pose/3` starts a pose when its name is new, and the pose goes on while the ability asks for the same name. There are four ways to use it:
 

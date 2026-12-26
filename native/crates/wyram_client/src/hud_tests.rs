@@ -304,8 +304,9 @@ fn the_controls_name_every_key_and_mouse_button() {
         "Space in swing: Kick off",
         "Hold F on rope: Let go",
         "Left Shift: Let out rope",
-        "Left click: Break block",
-        "Right click: Place block",
+        "Left click: Punch or break",
+        "Right click: Use or place",
+        "Hold right click: Kick",
         "E: Inventory",
         "M: Map",
         "1 to 9: Hotbar slot",
@@ -1434,4 +1435,19 @@ fn biome_label_expires_even_on_the_large_map_and_hidden_forgets_changes() {
     player.frame(vec![]);
     player.hud.settings.minimap = Dynamic;
     assert!(!player.texts().contains(&"High Meadows".into()));
+}
+
+#[test]
+fn the_label_of_a_hit_stays_on_the_screen() {
+    let mut player = Player::new(Settings::default());
+    let mut first = |y| {
+        player.hud.hits = vec![crate::hits::Label {
+            place: [0., y],
+            lines: ["Body blunt".into(), "Harm".into(), "Push".into()],
+        }];
+        player.find("Body blunt").y
+    };
+    assert!(first(-1.2) >= EDGE);
+    assert_eq!(first(-1.2), first(-0.9));
+    assert!(first(0.) > 100.);
 }

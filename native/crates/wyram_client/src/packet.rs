@@ -11,6 +11,8 @@ pub struct Presses {
     pub hook: u64,
     /// Where the player looked at the last press of the hook, as yaw and pitch.
     pub hook_look: [f32; 2],
+    pub punch: u64,
+    pub kick: u64,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize)]
@@ -34,6 +36,12 @@ pub struct Intent {
     pub sneaking: bool,
     pub crawling: bool,
     pub rolling: bool,
+    pub punch_request: u64,
+    pub punching: bool,
+    /// A kick charges while this is held and lands when it ends.
+    pub kick_request: u64,
+    pub kicking: bool,
+    pub left_handed: bool,
     pub cancel_actions: bool,
 }
 

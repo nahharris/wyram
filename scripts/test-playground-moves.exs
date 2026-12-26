@@ -1,6 +1,7 @@
 # Runs inside the packaged playground. Use the game's character owner and issue one
 # client packet per tick. Only the clock is manual, as in characters_test.exs.
 defmodule Wyram.Playground.Moves do
+  alias Wyram.Character.{Hit, State}
   alias Wyram.Engine.{Characters, Collision, PluginManager}
   alias Wyram.Playground
   alias Wyram.Playground.Course
@@ -11,12 +12,16 @@ defmodule Wyram.Playground.Moves do
   @crawl [forward: 1.0, crawling: true]
   @dive [pitch: -1.2] ++ @run
 
+  # The keys that act once per press, and what counts them.
+  @presses [jump: :jumps, hook: :hooks, rolling: :rolls, punching: :punches, kicking: :kicks]
+
   def run do
     for course <- Playground.courses() do
       play(course, start(course.id), &finish(course.id, &1))
     end
 
     combinations()
+    strikes()
   end
 
   defp start("jump_gaps"), do: 7
@@ -33,6 +38,7 @@ defmodule Wyram.Playground.Moves do
   defp start("hook"), do: "smooth"
   defp start("swing"), do: "row"
   defp start("reel"), do: "cliff"
+  defp start("combat"), do: "row"
 
   defp play(course, start, route) do
     IO.puts("Playing #{course.id} from #{start}")
@@ -43,8 +49,18 @@ defmodule Wyram.Playground.Moves do
     player = Enum.find(PluginManager.character_definitions(), &(&1.id == "player"))
     dwarf = %{player | position: Course.start(course, start)}
 
+    # Its creatures, where the course has them instead of the whole playground.
+    placed = Map.new(PluginManager.placed(), &{&1.id, &1})
+    others = for {id, _, at, _} <- course.creatures, do: %{Map.fetch!(placed, id) | position: at}
+    definitions = [dwarf | others]
+
     {:ok, owner} =
-      Characters.start_link(name: nil, tick: false, definitions: [dwarf], collision: collision)
+      Characters.start_link(
+        name: nil,
+        tick: false,
+        definitions: definitions,
+        collision: collision
+      )
 
     try do
       Characters.connect(owner)
@@ -52,12 +68,12 @@ defmodule Wyram.Playground.Moves do
       first = %{
         owner: owner,
         view: Characters.snapshot(owner),
-        jump: false,
-        hook: false,
-        roll: false,
+        held: MapSet.new(),
         jumps: 0,
         hooks: 0,
-        rolls: 0
+        rolls: 0,
+        punches: 0,
+        kicks: 0
       }
 
       route.(until(first, [], & &1.grounded))
@@ -68,12 +84,13 @@ defmodule Wyram.Playground.Moves do
 
   defp tick(player, keys) do
     keys = if is_function(keys), do: keys.(player.view), else: keys
-    jump = Keyword.get(keys, :jump, false)
-    hook = Keyword.get(keys, :hook, false)
-    roll = Keyword.get(keys, :rolling, false)
-    jumps = player.jumps + if(jump and not player.jump, do: 1, else: 0)
-    hooks = player.hooks + if(hook and not player.hook, do: 1, else: 0)
-    rolls = player.rolls + if(roll and not player.roll, do: 1, else: 0)
+    held = for {key, count} <- @presses, keys[key], into: MapSet.new(), do: {key, count}
+
+    player =
+      Enum.reduce(MapSet.difference(held, player.held), player, fn {_, count}, player ->
+        Map.update!(player, count, &(&1 + 1))
+      end)
+
     sequence = player.view.input_sequence + 1
 
     packet = %{
@@ -83,11 +100,13 @@ defmodule Wyram.Playground.Moves do
       "right" => 0.0,
       "yaw" => 0.0,
       "pitch" => 0.0,
-      "jump" => jump,
-      "jump_request" => jumps,
-      "hook" => hook,
-      "hook_request" => hooks,
-      "roll_request" => rolls,
+      "jump" => false,
+      "jump_request" => player.jumps,
+      "hook" => false,
+      "hook_request" => player.hooks,
+      "roll_request" => player.rolls,
+      "punch_request" => player.punches,
+      "kick_request" => player.kicks,
       "running" => false
     }
 
@@ -98,8 +117,7 @@ defmodule Wyram.Playground.Moves do
 
     send(player.owner, :tick)
     %{input_sequence: ^sequence, unavailable: false} = view = Characters.snapshot(player.owner)
-    player = %{player | view: view, jump: jump, hook: hook, roll: roll}
-    %{player | jumps: jumps, hooks: hooks, rolls: rolls}
+    %{player | view: view, held: held}
   end
 
   defp until(player, keys, done?, limit \\ 400)
@@ -228,6 +246,44 @@ defmodule Wyram.Playground.Moves do
     |> until([jump: true] ++ @walk, &(&1.grounded and height(&1) == 24))
   end
 
+  # The dwarf walks up to a dummy. Then each takes hits as a strike would give them.
+  defp finish("combat", player) do
+    player = until(player, @walk, &(&1.z < -1))
+    home = Map.new(~w(light heavy plated below), &{&1, dummy(player, &1)})
+    cut = %Hit{part: :head, kind: :cut, harm: 0.4, speed: 1.5, push: {0.0, 0.0, -6.0}}
+    for id <- Map.keys(home), do: :ok = Characters.hit("dummy_" <> id, cut, player.owner)
+    player = tick(player, [])
+
+    # A push is divided by the weight, and plates stop a part of the harm but none of the push.
+    for {id, harm, push} <- [{"light", 0.4, 12.0}, {"heavy", 0.4, 1.5}, {"plated", 0.1, 3.0}] do
+      shown = struck(dummy(player, id))
+      %{part: :head, kind: :cut, speed: 1.5, count: 1} = shown
+      true = abs(shown.harm - harm) < 1.0e-9 and abs(shown.push - push) < 1.0e-9
+    end
+
+    player = Enum.reduce(1..40, player, fn _, p -> tick(p, []) end)
+    moved = Map.new(home, fn {id, body} -> {id, body.z - dummy(player, id).z} end)
+    true = moved["light"] > moved["plated"] and moved["plated"] > moved["heavy"]
+    true = moved["heavy"] > 0.05
+
+    # However often it is hit, it stands, and it goes back to its place.
+    for _ <- 1..500, do: :ok = Characters.hit("dummy_light", %{cut | harm: 100}, player.owner)
+    player = tick(player, [])
+    %{count: 501} = struck(dummy(player, "light"))
+    player = Enum.reduce(1..1_500, player, fn _, p -> tick(p, []) end)
+
+    for {id, body} <- home do
+      true = Enum.zip_with(dummy(player, id).feet, body.feet, &abs(&1 - &2)) |> Enum.max() < 0.01
+    end
+
+    player
+  end
+
+  defp dummy(player, id),
+    do: State.snapshot(:sys.get_state(player.owner).bodies["dummy_" <> id])
+
+  defp struck(view), do: Enum.find(view.shown, &(&1.kind == :hit)).data
+
   defp hanging?(v), do: match?(%{kind: :hang, phase: :hold}, v.action)
 
   # As in CoursesTest, steer toward the next pad by estimating the time to the floor.
@@ -249,6 +305,93 @@ defmodule Wyram.Playground.Moves do
   defp shoot(p, pitch) do
     p |> tick(hook: true, pitch: pitch) |> until([], &(rope(&1).state == :attached), 40)
   end
+
+  # A light and a heavy attack on a dummy out of every movement, with the keys of a player.
+  defp strikes do
+    course = Playground.course("combat")
+    slide = [sneaking: true] ++ @run
+
+    # A kick lands when its key goes up, one step later than a punch.
+    for {keys, early, names} <- [
+          {[punching: true], 0.0, ~w(punch shoulder leg_sweep uppercut air_kick rope_kick)},
+          {[kicking: true], 0.35, ~w(kick flying_kick two_foot_kick rising_kick stomp swing_kick)}
+        ] do
+      [stand, run, low, roll, air, rope] = names
+
+      play(course, "row", fn player ->
+        player = until(player, @walk, &(&1.z < -2.0))
+        standing = until(player, [], &(abs(Enum.at(&1.velocity, 2)) < 0.01))
+        strike(standing, "heavy", keys, [], stand, 1.0)
+      end)
+
+      play(course, "row", fn player ->
+        running = until(player, @run, &(&1.z < -1.7))
+        strike(running, "heavy", keys, @run, run, 1.1)
+      end)
+
+      play(course, "row", fn player ->
+        sliding =
+          player
+          |> until(@run, &(&1.z < 1))
+          |> until(slide, &(&1.z < -1.7 and match?(%{kind: :slide}, &1.action)))
+
+        strike(sliding, "heavy", keys, slide, low, 1.0)
+      end)
+
+      play(course, "row", fn player ->
+        rolled =
+          player
+          |> until(@walk, &(&1.z < 0.8))
+          |> until([rolling: true], &match?(%{kind: :roll}, &1.action))
+          |> until([], &(&1.action == nil and &1.posture == :stand))
+
+        strike(rolled, "heavy", keys, [], roll, 1.0)
+      end)
+
+      play(course, "platform", fn player ->
+        edge = until(player, @run, &(not &1.grounded and &1.z < -0.2))
+        # A kick ahead begins beside the dummy, and a stomp above it.
+        [place, height] = if air == "stomp", do: [-3.5, 3.2], else: [-2.2, 1.6]
+        steer = &[forward: min(1.0, max(-1.0, (&1.z - place) * 2)), running: true]
+        falling = until(edge, steer, &(height(&1) < height))
+        strike(falling, "below", keys, steer, air, 1.1)
+      end)
+
+      play(course, "swing", fn player ->
+        held = player |> until(@walk, &(&1.z < 6.8)) |> shoot_at(13.5, -2.0)
+        swinging = until(held, @walk, &(&1.mode == :swing and &1.z < early - 1.2))
+        strike(swinging, "swing", keys, @walk, rope, 1.1)
+      end)
+    end
+  end
+
+  # Aims at a dummy like a player and strikes. Finds the pose of this attack, and one hit that is at
+  # least this much faster.
+  defp strike(player, id, keys, others, name, speed) do
+    others = if is_function(others), do: others, else: fn _ -> others end
+
+    aim = fn view ->
+      dummy = dummy(player, id)
+      {dx, dy, dz} = {dummy.x - view.x, dummy.y - 0.3 - view.y, dummy.z - view.z}
+      [yaw: :math.atan2(dx, -dz), pitch: :math.atan2(dy, :math.sqrt(dx * dx + dz * dz))]
+    end
+
+    pressed = tick(player, &(aim.(&1) ++ keys ++ others.(&1)))
+    released = tick(pressed, &(aim.(&1) ++ others.(&1)))
+    "wyram:" <> shown = released.view.pose.id
+    ^name = String.replace_suffix(shown, "_left", "")
+
+    # A stomp lands on its way down.
+    struck = until(released, others, fn _ -> hit?(player, id) end, 15)
+    struck = Enum.reduce(1..10, struck, fn _, struck -> tick(struck, others) end)
+    %{count: 1, kind: :blunt, harm: harm, speed: gain} = struck(dummy(struck, id))
+    IO.puts("  #{name}: harm #{Float.round(harm, 3)}, speed #{Float.round(gain, 2)}")
+    true = harm > 0 and gain >= speed
+    struck
+  end
+
+  defp hit?(player, id),
+    do: Enum.any?(dummy(player, id).shown, &(&1.kind == :hit and &1.data.count > 0))
 
   defp combinations do
     # A longer run-up to the first swing, with a trampoline and deep water beyond it.

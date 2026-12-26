@@ -118,6 +118,12 @@ defmodule Wyram.Ability do
   A guard that doesn't
   need the arrival in this step returns `%{}` and the turn it got, which costs almost nothing.
 
+  ## Gestures
+
+  During an action only the pose of its owner shows. An ability that uses a free arm or leg, such as a
+  punch, says `gesture: true`. Its pose and its facing then show also during the action of another ability,
+  if it is listed before that one.
+
   ## Failure
 
   An ability that raises or returns something invalid loses its own action, its private state and
@@ -177,6 +183,7 @@ defmodule Wyram.Ability do
                          settings: [],
                          state: %{},
                          guard: false,
+                         gesture: false,
                          before: [],
                          after: [],
                          matches: []
@@ -233,12 +240,13 @@ defmodule Wyram.Ability do
   end
 
   defp problem(options, calls) do
-    unknown = Map.keys(options) -- [:settings, :state, :guard, :before, :after, :matches]
+    unknown =
+      Map.keys(options) -- [:settings, :state, :guard, :gesture, :before, :after, :matches]
 
     cond do
       unknown != [] ->
         ": unknown options #{inspect(unknown)}; " <>
-          "use settings, state, guard, before, after and matches"
+          "use settings, state, guard, gesture, before, after and matches"
 
       list = Enum.find([:before, :after], &(not modules?(options[&1]))) ->
         ": #{list} must be a list of abilities, got #{inspect(options[list])}"
@@ -250,8 +258,8 @@ defmodule Wyram.Ability do
       name = Enum.find(shared(options.matches), &(not is_map_key(Map.new(options.settings), &1))) ->
         ": matches names the setting #{inspect(name)}, which it doesn't have"
 
-      not is_boolean(options.guard) ->
-        ": guard must be true or false, got #{inspect(options.guard)}"
+      flag = Enum.find([:guard, :gesture], &(not is_boolean(options[&1]))) ->
+        ": #{flag} must be true or false, got #{inspect(options[flag])}"
 
       options.guard and !calls[:arrive] ->
         " guards its creature but has no arrive/1"
@@ -277,8 +285,14 @@ defmodule Wyram.Ability do
   defp names(settings) do
     settings
     |> Enum.flat_map(fn
-      {name, {_default, {:one_of, values}}} -> [name | Enum.filter(values, &is_atom/1)]
-      {name, _} -> [name]
+      {name, {_default, {:one_of, values}}} ->
+        [name | Enum.filter(values, &is_atom/1)]
+
+      {name, {_default, {:some, some, rules}}} ->
+        [name | some] ++ names(for {n, r} <- rules, do: {n, {nil, r}})
+
+      {name, _} ->
+        [name]
     end)
     |> Enum.uniq()
   end
@@ -290,7 +304,9 @@ defmodule Wyram.Ability do
     Wyram.Ability.Hang,
     Wyram.Ability.Hook,
     Wyram.Ability.Jump,
+    Wyram.Ability.Kick,
     Wyram.Ability.Land,
+    Wyram.Ability.Punch,
     Wyram.Ability.Roll,
     Wyram.Ability.Scramble,
     Wyram.Ability.Slide,
@@ -387,4 +403,7 @@ defmodule Wyram.Ability do
   @doc false
   # Abilities from before this option don't have it.
   def guard?(%module{}), do: Map.get(module.__wyram_ability__(), :guard, false)
+
+  @doc false
+  def gesture?(%module{}), do: Map.get(module.__wyram_ability__(), :gesture, false)
 end

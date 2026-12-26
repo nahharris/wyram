@@ -28,6 +28,7 @@ mod glow;
 mod gpu;
 #[cfg(diagnostics)]
 mod gpu_timer;
+mod hits;
 mod hotbar;
 mod hud;
 mod icon;
@@ -323,6 +324,9 @@ fn by_id<T>(table: HashMap<String, T>) -> HashMap<u16, T> {
 /// Depth runs from 1 at the eye towards 0 without a far limit. This spreads precision
 /// evenly enough to draw both a held block and the horizon.
 pub(crate) const DEPTH_COMPARE: wgpu::CompareFunction = wgpu::CompareFunction::Greater;
+
+/// How long the right button can be down and still count as a tap.
+const TAP: Duration = Duration::from_millis(200);
 
 /// Most drops of rain at once. `rain.wgsl` tells both kinds apart by their number.
 const DROPS: u32 = 6000;
@@ -1092,6 +1096,15 @@ impl Graphics {
     }
 }
 
+/// The mouse buttons that are down.
+#[derive(Default)]
+struct Buttons {
+    left: bool,
+    right: Option<Instant>,
+    /// Whether the right one is down for long enough to charge a kick.
+    kicking: bool,
+}
+
 struct Game {
     #[cfg(target_arch = "wasm32")]
     browser: browser::Browser,
@@ -1116,6 +1129,7 @@ struct Game {
     last_input: Instant,
     cancel_actions: bool,
     presses: Presses,
+    buttons: Buttons,
     forward: DoubleTap,
     pressed: HashSet<KeyCode>,
     hud: hud::Hud,
@@ -1374,6 +1388,7 @@ impl Game {
             last_input: Instant::now(),
             pressed: HashSet::new(),
             presses: Presses::default(),
+            buttons: Buttons::default(),
             forward: DoubleTap::default(),
             cancel_actions: false,
             hud: hud::Hud::default(),
@@ -1426,6 +1441,7 @@ impl Game {
 
     fn release_input(&mut self) {
         self.pressed.clear();
+        self.buttons = Buttons::default();
         self.forward = DoubleTap::default();
         self.cancel_actions = true;
         self.update_input(true);
@@ -1470,7 +1486,55 @@ impl Game {
         }
     }
 
+    /// The left button punches and breaks the block that it aims at. The right one uses or places on a
+    /// tap, and winds up a kick once it is held for longer.
+    fn press_button(&mut self, button: MouseButton) {
+        if self.hud.screen != Screen::Play {
+            return;
+        }
+        self.cancel_actions = false;
+        match button {
+            MouseButton::Left if !self.buttons.left => {
+                self.buttons.left = true;
+                self.presses.punch += 1;
+                self.edit(false);
+            }
+            MouseButton::Right if self.buttons.right.is_none() => {
+                self.buttons.right = Some(Instant::now());
+            }
+            _ => {}
+        }
+    }
+
+    fn release_button(&mut self, button: MouseButton) {
+        match button {
+            MouseButton::Left => self.buttons.left = false,
+            MouseButton::Right => {
+                self.charge_kick();
+                let tapped = self.buttons.right.take().is_some() && !self.buttons.kicking;
+                self.buttons.kicking = false;
+                if tapped {
+                    self.edit(true);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Begins a kick when the right button is held for longer than a tap.
+    fn charge_kick(&mut self) {
+        let held = self
+            .buttons
+            .right
+            .is_some_and(|since| since.elapsed() >= TAP);
+        if held && !self.buttons.kicking {
+            self.buttons.kicking = true;
+            self.presses.kick += 1;
+        }
+    }
+
     fn update_input(&mut self, force: bool) {
+        self.charge_kick();
         let axis = |positive, negative| {
             f32::from(u8::from(self.pressed.contains(&positive)))
                 - f32::from(u8::from(self.pressed.contains(&negative)))
@@ -1493,6 +1557,11 @@ impl Game {
             sneaking: self.pressed.contains(&KeyCode::ShiftLeft),
             crawling: self.pressed.contains(&KeyCode::KeyC),
             rolling: self.pressed.contains(&KeyCode::KeyQ),
+            punch_request: self.presses.punch,
+            punching: self.buttons.left,
+            kick_request: self.presses.kick,
+            kicking: self.buttons.kicking,
+            left_handed: self.hud.settings.left_handed,
             cancel_actions: self.cancel_actions,
         };
         if force
@@ -1752,6 +1821,8 @@ impl Game {
             .view_at(eye, direction, target, &self.world, radius, feel.back);
         let field_of_view = feel.field_of_view(self.hud.settings.field_of_view);
         self.hud.landing = self.landing(&view, feel.up(view.direction), field_of_view);
+        let eyes = [view.position, view.direction, feel.up(view.direction)];
+        self.hud.hits = self.characters.hits(&self.world, eyes, field_of_view);
         self.characters.left_handed = self.hud.settings.left_handed;
         self.characters.selected = self.hud.hotbar.block();
         let size = self
@@ -1825,9 +1896,7 @@ impl Game {
         let range = rope.range().clamp(0., 64.);
         let way = rope.next_way(self.position, self.direction())?;
         let place = self.world.hook_landing(self.position, way, range)?;
-        let to = Mat4::look_to_rh(view.position, view.direction, up).transform_point3(place);
-        let height = -to.z * (field_of_view.to_radians() * 0.5).tan();
-        (to.z < -0.05).then(|| [to.x / height, -to.y / height])
+        hits::on_screen([view.position, view.direction, up], field_of_view, place)
     }
     fn edit(&mut self, place: bool) {
         let Some(id) = (if place {
@@ -1845,7 +1914,12 @@ impl Game {
             }
             return;
         };
-        if let Some([x, y, z]) = self.world.edit_target(self.position, self.direction(), id) {
+        // Whoever stands in front of a block is struck instead of it.
+        let (eye, way) = (self.position, self.direction());
+        if !place && self.characters.meets(eye, self.world.edit_way(eye, way)) {
+            return;
+        }
+        if let Some([x, y, z]) = self.world.edit_target(eye, way, id) {
             self.send_packet(ClientPacket::Edit { x, y, z, id });
         }
     }
@@ -1983,6 +2057,16 @@ impl ApplicationHandler<UserEvent> for Game {
                 }
             }
             WindowEvent::MouseInput {
+                state: ElementState::Released,
+                button,
+                ..
+            } => {
+                // A person who lets go of a button didn't take over with that.
+                if !self.agent_plays() {
+                    self.release_button(button);
+                }
+            }
+            WindowEvent::MouseInput {
                 state: ElementState::Pressed,
                 button,
                 ..
@@ -1993,8 +2077,8 @@ impl ApplicationHandler<UserEvent> for Game {
                 }
                 if !self.hud.captured {
                     self.capture(true);
-                } else if button == MouseButton::Left || button == MouseButton::Right {
-                    self.edit(button == MouseButton::Right);
+                } else {
+                    self.press_button(button);
                 }
             }
             WindowEvent::RedrawRequested => {
