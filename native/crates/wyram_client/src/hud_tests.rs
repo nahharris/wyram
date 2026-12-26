@@ -1208,3 +1208,121 @@ fn a_short_view_distance_magnifies_terrain_and_drops_forgotten_tiles() {
     player.hud.navigation.update([-1, -1], vec![]);
     assert_eq!(width(&mut player), None);
 }
+
+#[test]
+fn vital_icons_and_fills_leave_the_world_visible() {
+    use settings::Visibility::Always;
+    let mut player = Player::new(Settings {
+        health: Always,
+        thirst: Always,
+        hunger: Always,
+        breath: Always,
+        ..Settings::default()
+    });
+    player.hud.set_health(true, Some(0.5), 0);
+    player.hud.thirst = Some(0.5);
+    player.hud.hunger = Some(0.5);
+    player.hud.breath = Some(0.5);
+    let shapes = player.draw(vec![]);
+    for row in 0..4 {
+        let origin = egui::pos2(EDGE, EDGE + 13. * row as f32);
+        let bounds = Rect::from_min_size(origin, vec2(93., 11.));
+        let fill = Rect::from_min_size(origin + vec2(11., 3.), vec2(40., 5.));
+        let mut icon = false;
+        let mut bar = false;
+        for shape in &shapes {
+            if let Shape::Rect(r) = shape
+                && bounds.intersects(r.rect)
+            {
+                if r.rect == fill {
+                    bar = true;
+                } else {
+                    assert!(r.rect.right() <= origin.x + 10., "unexpected paint {r:?}");
+                    icon = true;
+                }
+            }
+        }
+        assert!(icon && bar, "missing icon or half fill in row {row}");
+    }
+}
+
+#[test]
+fn selected_name_only_flashes_on_a_change() {
+    let mut player = Player::new(Settings::default());
+    let label = |player: &mut Player, dt| {
+        player
+            .advance(vec![], dt)
+            .into_iter()
+            .find_map(|shape| match shape {
+                Shape::Text(t) if matches!(t.galley.text(), "Stone" | "Dark oak" | "Glass") => {
+                    Some((
+                        t.galley.text().to_owned(),
+                        t.galley.rows[0].visuals.mesh.vertices[0].color.a(),
+                    ))
+                }
+                _ => None,
+            })
+    };
+    assert_eq!(label(&mut player, 0.1), None);
+    player.hud.press(KeyCode::Digit1);
+    assert_eq!(label(&mut player, 0.1), None);
+    player.hud.press(KeyCode::Digit2);
+    assert_eq!(label(&mut player, 0.2), Some(("Dark oak".into(), 255)));
+    player.hud.press(KeyCode::Digit2);
+    let (name, alpha) = label(&mut player, 1.9).unwrap();
+    assert_eq!(name, "Dark oak");
+    assert!(alpha > 0 && alpha < 255);
+    player.hud.press(KeyCode::Digit3);
+    assert_eq!(label(&mut player, 0.2), Some(("Glass".into(), 255)));
+    assert_eq!(label(&mut player, 1.6), Some(("Glass".into(), 255)));
+    assert_eq!(label(&mut player, 0.5), None);
+    player.hud.press(KeyCode::Digit3);
+    assert_eq!(label(&mut player, 0.1), None);
+}
+
+#[test]
+fn hidden_and_settings_changes_do_not_replay_the_selected_name() {
+    use settings::Visibility::*;
+    let mut player = Player::new(Settings::default());
+    player.hud.press(KeyCode::Digit2);
+    assert!(player.texts().contains(&"Dark oak".into()));
+    player.hud.settings.carousel = Dynamic;
+    assert!(!player.texts().contains(&"Dark oak".into()));
+    player.hud.settings.carousel = Hidden;
+    player.hud.press(KeyCode::Digit3);
+    assert!(!player.texts().contains(&"Glass".into()));
+    player.hud.settings.carousel = Always;
+    assert!(!player.texts().contains(&"Glass".into()));
+    player.hud.press(KeyCode::F1);
+    player.hud.press(KeyCode::Digit1);
+    assert!(player.texts().is_empty());
+    player.hud.press(KeyCode::F1);
+    assert!(!player.texts().contains(&"Stone".into()));
+    player.hud.press(KeyCode::Digit2);
+    assert!(player.texts().contains(&"Dark oak".into()));
+    player.hud.screen = Screen::Settings;
+    player.draw(vec![]);
+    player.hud.screen = Screen::Play;
+    assert!(!player.texts().contains(&"Dark oak".into()));
+    player.hud.press(KeyCode::Digit9);
+    assert!(!player.texts().contains(&"Dark oak".into()));
+}
+
+#[test]
+fn inventory_only_reveals_a_changed_selected_item_on_return_to_play() {
+    let mut player = Player::new(Settings {
+        carousel: settings::Visibility::Dynamic,
+        ..Settings::default()
+    });
+    for changed in [true, false] {
+        player.hud.press(KeyCode::KeyE);
+        let glass = player.find("Glass");
+        player.click(glass, PointerButton::Primary);
+        player.hud.press(KeyCode::KeyE);
+        assert_eq!(player.texts().contains(&"Glass".into()), changed);
+        player.advance(vec![], 2.1);
+        let texts = player.texts();
+        assert!(texts.contains(&"1".into()));
+        assert!(!texts.contains(&"Glass".into()));
+    }
+}
