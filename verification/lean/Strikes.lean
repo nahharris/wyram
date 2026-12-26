@@ -1,0 +1,122 @@
+module
+
+public import Limits
+public import Elixir.Wyram.Character.Strike
+
+-- What speed and rest make of a strike, proved on the functions and the floats of the game.
+@[expose] public section
+
+namespace Strikes
+
+open Lynx Lynx.Term Lynx.Term.FiniteFloat Numbers Limits
+
+theorem num_one : Num (.float ⟨false, 1023, 0⟩) 1 := .inl ⟨_, rfl, by decide +kernel⟩
+theorem num_five : Num (.float ⟨false, 1025, 1125899906842624⟩) 5 := .inl ⟨_, rfl, by decide +kernel⟩
+theorem num_span : Num (.float ⟨false, 1027, 2533274790395904⟩) 25 := .inl ⟨_, rfl, by decide +kernel⟩
+theorem num_two : Num (.integer 2) 2 := .inr ⟨2, rfl, by decide, rfl⟩
+
+/-- `Strike.gain/1`: speed never makes a strike weaker and never more than doubles it. Walking speed adds
+nothing, 30 blocks per second double it, and in between it grows evenly. -/
+theorem gain {closing r : Term} {c : Rat} (nc : Num closing c) (sc : -1000 ≤ c ∧ c ≤ 1000)
+    (h : Elixir.Wyram.Character.Strike.«gain/1» closing = .ok r) :
+    ∃ v, Num r v ∧ 1 ≤ v ∧ v ≤ 2 ∧ (c ≤ 5 → v = 1) ∧ (30 ≤ c → v = 2) ∧
+      (5 ≤ c → c ≤ 30 → 1 + (c - 5) / 25 - slack ≤ v ∧ v ≤ 1 + (c - 5) / 25 + slack) := by
+  simp only [Elixir.Wyram.Character.Strike.«gain/1», Except.bind_eq_ok] at h
+  have nought := num_nought
+  have one := num_one
+  have five := num_five
+  have span := num_span
+  generalize Term.float ⟨false, 0, 0⟩ = zero at h nought
+  generalize Term.float ⟨false, 1023, 0⟩ = one' at h one
+  generalize Term.float ⟨false, 1025, 1125899906842624⟩ = five' at h five
+  generalize Term.float ⟨false, 1027, 2533274790395904⟩ = span' at h span
+  obtain ⟨more, hmore, part, hpart, least, hleast, most, hmost, h⟩ := h
+  obtain ⟨more, nmore, rmore⟩ := sub_near nc five hmore (by grind) (by grind)
+  have emore := rmore.error 1100 (by grind) (by grind) (by grind)
+  have more0 : c ≤ 5 → more ≤ 0 := fun slow => rmore.nonpos (by grind)
+  have more1 : 30 ≤ c → 25 ≤ more := fun fast => rmore.ge span (by grind)
+  obtain ⟨-, part, npart, rpart⟩ := div_near nmore span hpart
+  have epart := rpart.error 100 (by grind) (by grind) (by grind)
+  have part0 : more ≤ 0 → part ≤ 0 := fun slow => rpart.nonpos (by grind)
+  have part1 : 25 ≤ more → 1 ≤ part := fun fast => rpart.ge one (by grind)
+  rw [max_num npart nought] at hleast
+  cases hleast
+  have nleast := Num.ite (p := 0 ≤ part) npart nought
+  rw [min_num nleast one] at hmost
+  cases hmost
+  have nmost := Num.ite (p := (if 0 ≤ part then part else 0) ≤ 1) nleast one
+  obtain ⟨added, eadded⟩ : ∃ a, a = (if (if 0 ≤ part then part else 0) ≤ 1 then
+    (if 0 ≤ part then part else 0) else 1) := ⟨_, rfl⟩
+  rw [← eadded] at nmost
+  have inside : 0 ≤ added ∧ added ≤ 1 := by grind
+  obtain ⟨v, nv, rv⟩ := add_near one nmost h (by grind) (by grind)
+  have low := rv.ge one (by grind)
+  have high := rv.le num_two (by grind)
+  have ev := rv.error 2 (by grind) (by grind) (by grind)
+  have none : added = 0 → v ≤ 1 := fun e => rv.le one (by grind)
+  have all : added = 1 → 2 ≤ v := fun e => rv.ge num_two (by grind)
+  refine ⟨v, nv, low, high, ?_, ?_, ?_⟩
+  · intro slow
+    have := part0 (more0 slow)
+    grind
+  · intro fast
+    have := part1 (more1 fast)
+    grind
+  · intro a b
+    unfold slack
+    clear rmore rpart rv
+    grind
+
+/-- `Strike.strength/3`: an early strike keeps at least `weakest` of its strength, and it never gets
+stronger than a whole one. A strike after the whole `cooldown` is a whole one, up to two roundings. -/
+theorem strength {since cooldown weakest r : Term} {s k w : Rat} (ns : Num since s)
+    (nk : Num cooldown k) (nw : Num weakest w) (ss : 0 ≤ s) (sk : 0 < k) (sw : 0 ≤ w ∧ w ≤ 1)
+    (h : Elixir.Wyram.Character.Strike.«strength/3» since cooldown weakest = .ok r) :
+    ∃ v, Num r v ∧ w ≤ v ∧ v ≤ 1 + slack ∧ (k ≤ s → 1 - slack ≤ v) := by
+  simp only [Elixir.Wyram.Character.Strike.«strength/3», Except.bind_eq_ok] at h
+  have one := num_one
+  generalize Term.float ⟨false, 1023, 0⟩ = one' at h one
+  obtain ⟨part, hpart, rested, hrested, rest, hrest, square, hsquare, gained, hgained, h⟩ := h
+  obtain ⟨-, part, npart, rpart⟩ := div_near ns nk hpart
+  have part0 := rpart.nonneg (div_nonneg ss (by grind))
+  have part1 : k ≤ s → 1 ≤ part := by
+    intro long
+    refine rpart.ge one ?_
+    have back : s / k * k = s := Rat.div_mul_cancel (by grind)
+    apply Decidable.byContradiction
+    intro less
+    have := Rat.mul_pos (show 0 < 1 - s / k by grind) sk
+    grind
+  rw [min_num npart one] at hrested
+  cases hrested
+  have nrested := Num.ite (p := part ≤ 1) npart one
+  obtain ⟨q, eq⟩ : ∃ q, q = (if part ≤ 1 then part else 1) := ⟨_, rfl⟩
+  rw [← eq] at nrested
+  have inside : 0 ≤ q ∧ q ≤ 1 := by grind
+  have qq0 := Rat.mul_nonneg inside.1 inside.1
+  have qq1 := Rat.mul_le_mul_of_nonneg_left inside.2 inside.1
+  obtain ⟨rest, nrest, rrest⟩ := sub_near one nw hrest (by grind) (by grind)
+  have rest0 := rrest.nonneg (by grind)
+  have rest1 := rrest.le one (by grind)
+  have erest := rrest.error 1 (by grind) (by grind) (by grind)
+  obtain ⟨square, nsquare, rsquare⟩ := mul_near nrested nrested hsquare (by grind) (by grind)
+  have square0 := rsquare.nonneg qq0
+  have square1 := rsquare.le one (by grind)
+  have whole : q = 1 → 1 ≤ square := fun e => rsquare.ge one (by subst e; grind)
+  have some0 := Rat.mul_nonneg rest0 square0
+  have some1 := Rat.mul_le_mul_of_nonneg_left square1 rest0
+  obtain ⟨gained, ngained, rgained⟩ := mul_near nrest nsquare hgained (by grind) (by grind)
+  have gained0 := rgained.nonneg some0
+  have gained1 := rgained.le nrest (by grind)
+  have full : square = 1 → rest ≤ gained := fun e => rgained.ge nrest (by subst e; grind)
+  obtain ⟨v, nv, rv⟩ := add_near nw ngained h (by grind) (by grind)
+  have low := rv.ge nw (by grind)
+  have ev := rv.error 4 (by grind) (by grind) (by grind)
+  unfold slack
+  refine ⟨v, nv, low, by grind, fun long => ?_⟩
+  have := part1 long
+  have := whole (by grind)
+  have := full (by grind)
+  grind
+
+end Strikes

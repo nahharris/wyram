@@ -9,7 +9,9 @@ defmodule Wyram.Characters do
     Hang,
     Hook,
     Jump,
+    Kick,
     Land,
+    Punch,
     Roll,
     Scramble,
     Slide,
@@ -54,7 +56,13 @@ defmodule Wyram.Characters do
         plunge: Poses.Plunge,
         shoot: Poses.Shoot,
         swing: Poses.Swing,
-        reel: Poses.Reel
+        reel: Poses.Reel,
+        punch: Poses.Punch,
+        punch_left: Poses.PunchLeft,
+        kick_charge: Poses.KickCharge,
+        kick_charge_left: Poses.KickChargeLeft,
+        kick: Poses.Kick,
+        kick_left: Poses.KickLeft
       },
       body: %Body{
         radius: Units.pixels(3),
@@ -65,6 +73,8 @@ defmodule Wyram.Characters do
         }
       },
       abilities: [
+        %Punch{},
+        %Kick{},
         %Fly{run_multiplier: 2.5},
         %Bounce{},
         %Hook{},

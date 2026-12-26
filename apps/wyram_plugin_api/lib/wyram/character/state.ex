@@ -11,6 +11,7 @@ defmodule Wyram.Character.State do
     Immersion,
     Plain,
     Runner,
+    Strike,
     Touch
   }
 
@@ -35,7 +36,9 @@ defmodule Wyram.Character.State do
             harm_sequence: 0,
             respawn: nil,
             liquids: %{burn: nil, drink: nil},
-            combat: %{hits: []},
+            # The hits that wait for the next step, what the abilities struck with in this one, and those
+            # whose strikes landed in the last one.
+            combat: %{hits: [], strikes: [], landed: []},
             start: {0.5, 71.38, 0.5},
             carried: false,
             posture: :stand,
@@ -69,7 +72,11 @@ defmodule Wyram.Character.State do
           harm_sequence: non_neg_integer(),
           respawn: non_neg_integer() | nil,
           liquids: %{burn: String.t() | nil, drink: String.t() | nil},
-          combat: %{hits: [Hit.t()]},
+          combat: %{
+            hits: [Hit.t()],
+            strikes: [{module(), Strike.t()}],
+            landed: [module()]
+          },
           start: vector(),
           carried: boolean(),
           posture: atom(),

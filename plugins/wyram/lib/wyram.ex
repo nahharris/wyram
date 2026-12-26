@@ -20,6 +20,7 @@ defmodule Wyram do
   catalog Wyram.Models
   catalog Wyram.Poses
   catalog Wyram.Poses.Swimming
+  catalog Wyram.Poses.Attacks
   catalog Wyram.Characters
   catalog Wyram.WorldGen
 

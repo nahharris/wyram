@@ -29,6 +29,7 @@ import Press
 import Swim
 import Runner
 import Hits
+import Strikes
 import Anchor
 import Liquid
 import Submerged
@@ -89,6 +90,7 @@ run_cmd do
                ``Press.released, ``Press.pressed, ``Press.unchanged,
                ``Swim.push,
                ``Hits.every, ``Hits.less, ``Hits.weaker, ``Hits.lower, ``Hits.still, ``Hits.pushed,
+               ``Strikes.gain, ``Strikes.strength,
                ``Runner.strangers, ``Runner.failed, ``Runner.alone, ``Runner.act, ``Runner.visit,
                ``Runner.action, ``Runner.react, ``Runner.kept, ``Runner.arrives,
                ``Runner.stay,

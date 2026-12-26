@@ -47,6 +47,10 @@ defmodule Wyram.Character.Pose do
     such as the legs of a creature that throws while it runs. `:move` also keeps `touching` and
     `look` of that other pose, and suits a pose that doesn't list the `root`.
   - `blend`: how long the change into this pose and out of it takes, in seconds.
+  - `own_view`: what players see of it on their own body while they look through its eyes, where the
+    rest of the body is hidden. `%{parts: [:right_arm], raise: 10}` shows the right arm with all that
+    hangs from it. It follows the look, and `raise` turns it up around the eyes by so many degrees, which
+    brings a leg into view. nil shows nothing.
   """
   @roles [:root, :hips, :torso, :head] ++
            for(
@@ -64,6 +68,7 @@ defmodule Wyram.Character.Pose do
   @numbers [length: {0.02, 60}, blend: {0.05, 2}]
   @frames 24
   @angle 360
+  @raise 90
 
   defstruct id: nil,
             loop: nil,
@@ -72,6 +77,7 @@ defmodule Wyram.Character.Pose do
             look: :head,
             others: :rest,
             blend: 0.12,
+            own_view: nil,
             frames: []
 
   @typedoc "`joints` holds `[forward, out, turn]` for each role."
@@ -84,6 +90,7 @@ defmodule Wyram.Character.Pose do
           look: :head | :body | :none,
           others: :rest | :move,
           blend: number(),
+          own_view: %{parts: [atom()], raise: number()} | nil,
           frames: [frame()]
         }
 
@@ -143,6 +150,7 @@ defmodule Wyram.Character.Pose do
       pose.loop not in [nil | @loops] && "loop must be nil or one of #{list(@loops)}",
       Enum.find_value(@choices, &choice_error(&1, pose)),
       Enum.find_value(@numbers, &number_error(&1, pose)),
+      own_view_error(Map.get(pose, :own_view)),
       frames_error(pose)
     ]
 
@@ -154,9 +162,12 @@ defmodule Wyram.Character.Pose do
 
   def validate(other), do: {:error, "#{inspect(other)} is not a pose"}
 
-  @doc "What the client gets."
+  @doc "What the client gets. Most poses have no view of their own, and then it is left out."
   @spec to_wire(t()) :: map()
-  def to_wire(pose), do: Map.from_struct(pose)
+  def to_wire(pose) do
+    wire = Map.from_struct(pose)
+    if wire[:own_view], do: wire, else: Map.delete(wire, :own_view)
+  end
 
   # A package from before a field doesn't have it, and then the default counts, here and in the client.
   defp choice_error({name, values}, pose) do
@@ -168,6 +179,24 @@ defmodule Wyram.Character.Pose do
     if not within?(Map.fetch!(pose, name), min, max),
       do: "#{name} must be a number from #{min} to #{max}"
   end
+
+  defp own_view_error(nil), do: nil
+
+  defp own_view_error(%{parts: [_ | _] = parts, raise: raise} = view) when map_size(view) == 2 do
+    cond do
+      role = Enum.find(parts, &(&1 not in @roles)) ->
+        "own_view has no part #{inspect(role)}, only #{list(@roles)}"
+
+      not within?(raise, -@raise, @raise) ->
+        "own_view: raise must be a number from -#{@raise} to #{@raise}"
+
+      true ->
+        nil
+    end
+  end
+
+  defp own_view_error(other),
+    do: "own_view must be nil or %{parts: [role], raise: degrees}, got #{inspect(other)}"
 
   defp frames_error(%{frames: frames} = pose)
        when is_list(frames) and length(frames) in 1..@frames do

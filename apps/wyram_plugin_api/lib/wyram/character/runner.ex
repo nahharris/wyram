@@ -16,6 +16,7 @@ defmodule Wyram.Character.Runner do
     Plain,
     Query,
     State,
+    Strike,
     Turn
   }
 
@@ -38,6 +39,7 @@ defmodule Wyram.Character.Runner do
         settings: settings,
         calls: Ability.calls(settings),
         guard: Ability.guard?(settings),
+        gesture: Ability.gesture?(settings),
         state: Ability.initial_state(settings),
         shown: nil,
         pose: nil,
@@ -94,7 +96,7 @@ defmodule Wyram.Character.Runner do
   defp shown(%{abilities: abilities, action: nil}, wish), do: Enum.find_value(abilities, wish)
 
   defp shown(%{abilities: abilities, action: %{owner: owner}}, wish),
-    do: Enum.find_value(abilities, &(&1.ability == owner && wish.(&1)))
+    do: Enum.find_value(abilities, &((&1.ability == owner or &1.gesture) && wish.(&1)))
 
   defmacrop instrument(kind, key, call) do
     if Mix.env() == :prod do
@@ -151,19 +153,26 @@ defmodule Wyram.Character.Runner do
 
   # Returns the creature and the posture it wants.
   def update(creature, input, answers) do
-    {creature, %{hits: hits}, wishes} =
-      run(creature, turn(creature, input), :update, [], answers, fn turn, next, wishes ->
-        cond do
-          not (allowed?(turn, next) and Hit.lowered?(turn.hits, next.hits)) -> :invalid
-          next.posture == nil -> {:ok, next, wishes}
-          next.posture in Body.postures() -> {:ok, next, [{turn.ability, next.posture} | wishes]}
-          true -> :invalid
-        end
+    {creature, %{hits: hits}, {wishes, strikes}} =
+      run(creature, turn(creature, input), :update, {[], []}, answers, fn
+        turn, next, {wishes, strikes} ->
+          if allowed?(turn, next) and Hit.lowered?(turn.hits, next.hits) and
+               (next.posture == nil or next.posture in Body.postures()) and
+               (next.strike == nil or Strike.valid?(next.strike)),
+             do:
+               {:ok, next,
+                {wished(wishes, turn.ability, next.posture),
+                 wished(strikes, turn.ability, next.strike)}},
+             else: :invalid
       end)
 
-    creature = put_in(creature.combat.hits, hits)
+    combat = %{creature.combat | hits: hits, strikes: Enum.reverse(strikes)}
+    creature = %{creature | combat: combat}
     {creature, posture(creature, Enum.reverse(wishes))}
   end
+
+  defp wished(wishes, _ability, nil), do: wishes
+  defp wished(wishes, ability, wish), do: [{ability, wish} | wishes]
 
   defp posture(_creature, []), do: :stand
 
@@ -338,7 +347,7 @@ defmodule Wyram.Character.Runner do
       | velocity: velocity,
         mode: motion.mode || creature.mode,
         grounded: contact.grounded and up <= 0,
-        combat: %{creature.combat | hits: []},
+        combat: %{creature.combat | hits: [], landed: []},
         transition: transition,
         transition_time: time
     }

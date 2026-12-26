@@ -207,6 +207,11 @@ mod tests {
                 sneaking: false,
                 crawling: false,
                 rolling: false,
+                punch_request: 0,
+                punching: false,
+                kick_request: 0,
+                kicking: false,
+                left_handed: false,
                 cancel_actions: false,
             },
         }

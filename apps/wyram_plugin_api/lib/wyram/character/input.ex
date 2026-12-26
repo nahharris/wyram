@@ -4,20 +4,21 @@ defmodule Wyram.Character.Input do
 
   ## Keys that act once per press
 
-  `jump` and `rolling` go from false to true once for each press, even for taps between packets. For
-  continuous movement use `jump_held`. It resumes after a menu, a pause in packets or a teleport
-  without another press.
+  `jump`, `rolling`, `punching` and `kicking` go from false to true once for each press, even for taps
+  between packets. For continuous movement use `jump_held`. It resumes after a menu, a pause in packets
+  or a teleport without another press.
 
   Each new `flight_request` switches flight on or off. Each new `hook_request` shoots the grappling hook
   or lets it go, and `hook` says whether that key is still held. `hook_yaw` and `hook_pitch` are the look
   at the last of these presses, or nil when it is the same as `yaw` and `pitch`.
 
-  Only the owner of the creature needs `jump_request` and `roll_request`.
+  Only the owner of the creature needs `jump_request`, `roll_request`, `punch_request` and
+  `kick_request`.
 
   ## Keys that last
 
   The other flags say whether their key is down now. A tap that begins and ends between two steps does
-  nothing there.
+  nothing there. `left_handed` says that the main hand is the left one.
   """
 
   # The keys that act once per press. The client counts their presses in the field on the left, so none
@@ -27,7 +28,9 @@ defmodule Wyram.Character.Input do
     jump_request: :jump,
     roll_request: :rolling,
     flight_request: nil,
-    hook_request: nil
+    hook_request: nil,
+    punch_request: :punching,
+    kick_request: :kicking
   ]
 
   # What a packet can say: the default of each field, and its limits. `jump_held` is its `jump`.
@@ -51,6 +54,9 @@ defmodule Wyram.Character.Input do
                 :sneaking,
                 :crawling,
                 :rolling,
+                :punching,
+                :kicking,
+                :left_handed,
                 :cancel_actions
               ],
               do: {flag, {false, :flag}}

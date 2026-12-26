@@ -1,4 +1,5 @@
 use crate::paint::Paint;
+use crate::posed::OwnView;
 use crate::world::Vertex;
 use glam::{Mat4, Quat, Vec3};
 use serde::Deserialize;
@@ -308,6 +309,48 @@ impl Rig {
             None => Vec3::Y * self.source.base_height * 0.6,
         }
     }
+    fn boxes(&self, to: &mut Vec<Vertex>, transforms: &[Mat4], shown: impl Fn(usize) -> bool) {
+        for (index, bone) in self.source.bones.iter().enumerate() {
+            for part in bone.boxes.iter().filter(|_| shown(index)) {
+                cuboid(to, part, transforms[index]);
+            }
+        }
+    }
+    /// Some parts of the player's own body as its eyes see them, with everything that hangs from them.
+    /// They follow the look, so a fist goes where the player aims. `eyes` places what is seen from
+    /// there, with the look along -Z.
+    pub fn own(
+        &self,
+        view: &OwnView,
+        eyes: Mat4,
+        [standing_height, eye_height]: [f32; 2],
+        pose: &Pose,
+    ) -> Vec<Vertex> {
+        let tops: Vec<_> = view
+            .parts
+            .iter()
+            .filter_map(|name| self.role(name))
+            .collect();
+        let shown = |bone| {
+            let mut at = Some(bone);
+            while let Some(bone) = at.filter(|bone| !tops.contains(bone)) {
+                at = self.parents[bone];
+            }
+            at.is_some()
+        };
+        let mut vertices = Vec::new();
+        self.boxes(&mut vertices, &self.transforms(pose), shown);
+        let scale = standing_height.max(0.1) / self.source.base_height;
+        let place = eyes
+            * Mat4::from_rotation_x(view.raise.to_radians())
+            * Mat4::from_translation(Vec3::NEG_Y * eye_height)
+            * Mat4::from_scale(Vec3::splat(scale));
+        for vertex in &mut vertices {
+            let point = place.transform_point3(Vec3::from_array(vertex.position));
+            vertex.position = point.to_array();
+        }
+        vertices
+    }
     /// The vertices of the body, and where its chosen hand is.
     pub fn drawn(
         &self,
@@ -319,11 +362,7 @@ impl Rig {
     ) -> (Vec<Vertex>, Vec3) {
         let transforms = self.transforms(pose);
         let mut local = Vec::new();
-        for (bone, transform) in self.source.bones.iter().zip(&transforms) {
-            for part in &bone.boxes {
-                cuboid(&mut local, part, *transform);
-            }
-        }
+        self.boxes(&mut local, &transforms, |_| true);
         let low = local
             .iter()
             .map(|v| v.position[1])

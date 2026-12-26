@@ -2,6 +2,7 @@
 use super::*;
 use crate::animation::Animator;
 use crate::rig::Catalog;
+use glam::Mat4;
 use serde_json::{Value, json};
 
 const FRAME: f32 = 0.005;
@@ -956,4 +957,57 @@ fn a_dwarf_goes_over_an_edge_without_going_through_it() {
         last = low(&vertices);
     }
     assert!(last.abs() < 0.04, "the feet stand on the block: {last}");
+}
+
+/// What the player sees of its own body in the shipped pose with this ID, this far through it.
+fn own(id: &str, seconds: f32) -> Vec<Vec3> {
+    let text = include_str!("fixtures/dwarves.json");
+    let poses = serde_json::from_str::<Catalog>(text).unwrap().poses;
+    let rig = dwarf();
+    let mut actor = Actor::new(&rig, poses);
+    actor.show(id, None);
+    actor.after(seconds);
+    let pose = actor
+        .animator
+        .sample(&rig, &actor.poses, &actor.state, 0., 0.);
+    let view = actor.poses.get(id).unwrap().own_view.as_ref().unwrap();
+    rig.own(view, Mat4::IDENTITY, [1.375, 1.125], &pose)
+        .iter()
+        .map(|v| Vec3::from_array(v.position))
+        .collect()
+}
+
+#[test]
+fn a_strike_reaches_into_the_view_of_its_own_player_from_its_side() {
+    // How far the tip is from the middle of the view to the right and up, as tangents.
+    let tip = |vertices: &[Vec3]| {
+        let far = |a: &&Vec3, b: &&Vec3| b.z.total_cmp(&a.z);
+        let tip = vertices.iter().max_by(far).unwrap();
+        assert!(tip.z < -0.3, "{tip}");
+        Vec3::new(tip.x, tip.y, 0.) / -tip.z
+    };
+    for (id, seconds) in [("wyram:punch", 0.1), ("wyram:kick", 0.15)] {
+        let right = tip(&own(id, seconds));
+        let left = tip(&own(&format!("{id}_left"), seconds));
+        // The field of view reaches about 0.7 up and down.
+        assert!((-0.65..0.3).contains(&right.y), "{id}: {right}");
+        assert!(
+            right.x > left.x && right.x.abs() < 0.7,
+            "{id}: {right} {left}"
+        );
+        assert!((right.y - left.y).abs() < 0.05, "{id}: {right} {left}");
+    }
+    let boxes = |vertices: Vec<Vec3>| vertices.len() / 36;
+    let body = dwarf().source.bones.iter().map(|b| b.boxes.len()).sum();
+    assert!((1..body).contains(&boxes(own("wyram:kick", 0.1))));
+}
+
+#[test]
+fn an_own_view_of_unknown_parts_is_wrong() {
+    let view = |parts: Value, raise: f32| {
+        source("a", json!({"own_view": {"parts": parts, "raise": raise}}))
+    };
+    assert_eq!(validate(vec![view(json!(["right_arm"]), 10.)]), Ok(1));
+    assert!(validate(vec![view(json!(["tail"]), 10.)]).is_err());
+    assert!(validate(vec![view(json!(["right_arm"]), 91.)]).is_err());
 }
