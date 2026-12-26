@@ -74,6 +74,7 @@ const CONTROLS: &[(&str, &str)] = &[
     ("1 to 9", "Hotbar slot"),
     ("Wheel", "Scroll slots"),
     ("F1", "Hide interface"),
+    ("F3", "Diagnostics"),
     ("F5", "Camera"),
     ("Left Ctrl + Wheel", "Zoom"),
     ("Escape", "Menu"),
@@ -110,6 +111,8 @@ pub struct Hud {
     noticed: f32,
     /// Whether nothing is drawn over the world while playing.
     hidden: bool,
+    /// The field choices persist, but each session starts with diagnostics closed.
+    diagnostics: bool,
     fps: Fps,
 }
 
@@ -149,6 +152,9 @@ impl Hud {
         if key == KeyCode::F1 && self.screen == Screen::Play {
             self.hidden = !self.hidden;
         }
+        if key == KeyCode::F3 && self.screen == Screen::Play {
+            self.diagnostics = !self.diagnostics;
+        }
         const DIGITS: [KeyCode; SLOTS] = [
             KeyCode::Digit1,
             KeyCode::Digit2,
@@ -186,22 +192,11 @@ impl Hud {
             ui.painter()
                 .rect_filled(screen, 0.0, egui::Color32::from_black_alpha(110));
         }
-        let mut lines = Vec::new();
-        if self.settings.show_fps {
-            lines.push(format!("{} FPS", self.fps.shown));
-        }
-        if self.settings.show_position
-            && let Some([x, y, z]) = self.position
-        {
-            lines.push(format!("XYZ {x} {y} {z}"));
-        }
-        let mut place = screen.left_top() + Vec2::splat(EDGE);
-        for line in lines {
-            pixel::text(ui.painter(), place, Align2::LEFT_TOP, &line, pixel::TEXT);
-            place.y += pixel::LINE;
-        }
         match self.screen {
             Screen::Play => {
+                if self.diagnostics {
+                    self.draw_diagnostics(ui, screen);
+                }
                 self.draw_hotbar(ui, screen);
                 self.draw_notices(ui, screen, seconds);
                 if !self.captured {
@@ -232,6 +227,22 @@ impl Hud {
             Screen::Menu => self.draw_menu(ui),
             Screen::Settings => self.draw_settings(ui),
             Screen::Controls => self.draw_controls(ui),
+        }
+    }
+
+    fn draw_diagnostics(&self, ui: &Ui, screen: Rect) {
+        let mut place = screen.right_top() + vec2(-EDGE, EDGE);
+        let mut line = |text: String| {
+            pixel::text(ui.painter(), place, Align2::RIGHT_TOP, &text, pixel::TEXT);
+            place.y += pixel::LINE;
+        };
+        if self.settings.show_fps {
+            line(format!("{} FPS", self.fps.shown));
+        }
+        if self.settings.show_position
+            && let Some([x, y, z]) = self.position
+        {
+            line(format!("XYZ {x} {y} {z}"));
         }
     }
 
@@ -454,8 +465,8 @@ impl Hud {
                 #[cfg(not(target_arch = "wasm32"))]
                 ("V-sync", &mut s.vsync),
                 ("Camera effects", &mut s.camera_effects),
-                ("Show FPS", &mut s.show_fps),
-                ("Show coordinates", &mut s.show_position),
+                ("F3 FPS", &mut s.show_fps),
+                ("F3 coordinates", &mut s.show_position),
             ] {
                 let label = format!("{name}: {}", if *on { "on" } else { "off" });
                 *on ^= pixel::button(ui, &label);
