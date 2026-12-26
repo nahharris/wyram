@@ -255,6 +255,21 @@ _Avoid_: Accumulation, drift
 
 ## Playing Wyram
 
+**Progression play**:
+The way of playing in which a **Dwarf** faces harm and must meet its needs. Also called survival.
+
+**Creative play**:
+The way of playing that waives costs, harm, hunger and thirst in the same world. A player can switch between this and **Progression play** from the menu.
+
+**Hot bar**:
+A vertical carousel of nine shortcuts. The selected shortcut occupies the center. Each shortcut keeps its number as it moves.
+
+**Main hand**:
+The hand a player chooses for their **Dwarf** to hold the selected item in, either left or right.
+
+**Dynamic**:
+A display setting chosen separately for each HUD component. When triggered, it fades in and expands. To leave, it collapses and then fades out.
+
 **Play input**:
 A control a human or an agent uses under the same rules as a player, such as pressing jump or trying to place a block.
 

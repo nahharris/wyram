@@ -268,7 +268,7 @@ Use: open a door, sleep in a bed, open a hearth or another station, open a store
 
 Contract. There are three named actions: first, second and use. An ability says which one starts it. What is held and what is aimed at decide which ability answers. The left button is first. The right button asks for use, and falls through to second when the aimed thing has no use or the character sneaks. An instinct asks for an action by name. No ability and no creature is named in the engine.
 
-The screen. The held item sits at the bottom left with the hotbar above it (R11). reaching-the-realms writes the one section for the whole screen, and collect-carry-make owns the held item and the hotbar.
+The screen. The hot bar is vertical and centered along the left edge. The survival first pass moves the held item into the dwarf's chosen hand. See reaching-the-realms for layout and collect-carry-make for shortcuts.
 
 Known costs, accepted with the answers. A piece is placed against a door or a store only while sneaking. A right click meant to brace opens a door that stands in the aim. Left Shift is sneak, and it also dives and lets out rope.
 
