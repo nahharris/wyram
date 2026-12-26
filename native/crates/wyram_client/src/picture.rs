@@ -68,7 +68,7 @@ impl Readback {
         let [width, height] = self.size;
         let mut pixels = Vec::with_capacity((width * height * 3) as usize);
         for row in bytes.chunks_exact(self.row as usize) {
-            for pixel in row[..(width * 4) as usize].chunks_exact(4) {
+            for pixel in row[..(width * 4) as usize].as_chunks::<4>().0 {
                 let [r, b] = if self.blue { [2, 0] } else { [0, 2] };
                 pixels.extend([pixel[r], pixel[1], pixel[b]]);
             }
