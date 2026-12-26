@@ -60,9 +60,7 @@ impl Changes {
         let mut groups = HashMap::new();
         for ([x, y, z], data) in edits {
             let key = [x.div_euclid(2), y, z.div_euclid(2)];
-            let quarters = groups
-                .entry(key)
-                .or_insert_with(|| [None, None, None, None]);
+            let quarters = groups.entry(key).or_insert([None; 4]);
             quarters[(x.rem_euclid(2) + 2 * z.rem_euclid(2)) as usize] = Some(data);
         }
         let mut changes = Self::default();

@@ -327,6 +327,29 @@ fn tiles_show_only_in_columns_that_they_own() {
 }
 
 #[test]
+fn all_five_rings_hand_the_column_back_to_the_next_ready_tile() {
+    let mut coverage = Coverage::new(128, 5);
+    let column = [-257, 7];
+    for ring in (1..=5).rev() {
+        coverage.add_tile(tile(ring, column), &[]);
+        assert_eq!(coverage.owner(column), ring);
+    }
+    for ring in 1..=5 {
+        let key = tile(ring, column);
+        coverage.leave_tile(key);
+        let released = coverage.release(CENTER, 352);
+        if ring < 5 {
+            assert_eq!(released.tiles, [key]);
+            assert_eq!(coverage.owner(column), ring + 1);
+        } else {
+            assert!(released.is_empty());
+            assert_eq!(coverage.owner(column), 5);
+        }
+    }
+    assert_eq!(coverage.release(CENTER, 176).tiles, [tile(5, column)]);
+}
+
+#[test]
 fn opposite_fifth_ring_columns_keep_distinct_owners_and_marks() {
     let mut coverage = Coverage::new(128, 5);
     coverage.add_tile(tile(5, [-256, 0]), &[]);

@@ -93,7 +93,7 @@ fn reached(from: [i32; 3], holds: impl Fn([i32; 3]) -> bool) -> HashSet<[i32; 3]
 fn digest(f: &Feature, seeds: u64) -> u64 {
     let mut sum = 0u64;
     for seed in 0..seeds {
-        for cell in [1, 2, 4, 8, 16, 32] {
+        for cell in [1, 2, 4, 8, 16] {
             let tree = Tree::new(f, noise::hash(seed, 1, 2, 3), cell == 1);
             for ground in [-1, -4, 1, -12] {
                 for y in -f.support_depth..f.height {

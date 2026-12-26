@@ -1,6 +1,6 @@
 # Distant terrain
 
-Wherever a chunk is not loaded, the client draws coarse terrain. It comes in rings around the player. With the default near radius of 11 chunks, the first ring uses cells of 2 blocks, begins at the player and reaches 352 blocks. Each further ring doubles both the cell size and the distance, up to cells of 16 blocks at 2,816 blocks.
+Wherever a chunk is not loaded, the client draws coarse terrain. It comes in rings around the player. With the default near radius of 11 chunks, the first ring uses cells of 2 blocks, begins at the player and reaches 352 blocks. Each further ring doubles both the cell size and the distance, up to cells of 32 blocks at 5,632 blocks.
 
 ## Near and far
 
@@ -8,7 +8,7 @@ The engine loads a ball around the chunk that holds the player's eyes. At the de
 
 The client keeps chunks it has already received up to two chunks beyond the current radius. A swing across a border and back needs no reload. These chunks still receive edits and take the place of distant terrain wherever they are drawn. Reducing the view distance also shrinks the area kept. At the default setting the client can hold at most 9,171 chunks within radius 13.
 
-The settings menu selects up to 4 rings, and 3 are the default. Distant terrain can't be turned off. It always reaches at least 352 blocks, so the ground stays visible from high above. A smaller near radius therefore needs more rings:
+The settings menu shows the total in blocks and offers up to five rings. The default stays at three rings (1,408 blocks on desktop and 512 in the browser). The total is capped at 352 chunks. All current slider radii fit five rings. Distant terrain can't be turned off. It always reaches at least 352 blocks, so the ground stays visible from high above. A smaller near radius therefore needs more rings:
 
 | Near radius in chunks | Fewest rings |
 | --- | --- |
@@ -25,7 +25,7 @@ The simulation does not depend on the ball. Collision, liquids and edits ask the
 
 ## Data
 
-A tile is 32 by 32 cells of the full world height. Each cell holds the column of blocks in its middle as runs of equal blocks, so islands, overhangs, trees and structures survive. Trunks and structure parts thinner than a cell are widened, up to 11.32 blocks in radius in the largest cells. Cuts are not: [a cut that breaks a part off](world-generation.md#structures) has to be as wide as the part is drawn. A structure part of another block inside an earlier part shows only a whole cell deep, so the cells at the surface keep the block of the outer part, however thin that layer is. Caves and [chasms](world-generation.md#rooms) appear only where they open the surface, with the plants of the underworld on the floors that one can see from there.
+A tile is 32 by 32 cells of the full world height. Each cell holds the column of blocks in its middle as runs of equal blocks, so islands, overhangs, trees and structures survive. A visible crown keeps its trunk. Exposed structure parts widen to at least half the cell diagonal (about 22.63 blocks in the fifth ring). Buried structures retain their original size. Cuts keep their original size too. [A cut that breaks a part off](world-generation.md#structures) has to be as wide as the part is drawn. This means a narrow bore or a broken tip that was visible in ring four can fill in at ring five. A structure part of another block inside an earlier part shows only a whole cell deep, so the cells at the surface keep the block of the outer part, however thin that layer is. Caves and [chasms](world-generation.md#rooms) appear only where they open the surface, with the plants of the underworld on the floors that one can see from there.
 
 The generator makes these runs directly (`worldgen/distant.rs`). It asks for the ground only at the few heights where it can change, and for single blocks only within the reach of plants, structures and edits. So the cost of a tile follows from what is in its columns, and not from the height of the world. New content must keep this rule:
 
@@ -53,7 +53,7 @@ mise exec -- cargo test --release --manifest-path native/Cargo.toml -p wyram_cor
 
 Tiles come from the native generator and create no regions. They take no part in simulation or collision.
 
-Edited chunks are read from their region, or from its file if the region is not loaded. They are compared with the generated chunk, layer by layer and cell by cell:
+A 32-block cell combines four chunks at each level, counting unedited quarters too. Its border samples reach two chunks into neighboring tiles. Edited chunks are read from their region, or from its file if the region is not loaded. They are compared with the generated chunk, layer by layer and cell by cell:
 
 - New blocks fill a cell once they cover half the length of a one-block wall across it. A single pole therefore only shows in the first ring.
 - Digging opens a cell once half of it is air.
@@ -76,7 +76,7 @@ Distant terrain also covers the area of the loaded chunks and gives way to them 
 
 Every place is therefore drawn once, and nothing in view disappears before its replacement is ready. The rules for one place are in `distant/place.rs`. [Proofs](../verification/README.md) cover them and the order of events.
 
-Two textures of 512 by 512 columns pass this to the shaders: the ring that each column shows, and 128 bits for the marks of its layers. Both repeat, after 8,192 blocks sideways and 2,048 blocks up, which is more than the widest view and the highest world. `distant/coverage.wgsl` holds the only lookup. The picture, all shadow maps and the map of water use it, so light and picture always agree. A face on the border between two places belongs to the block behind it.
+Two textures of 1,024 by 1,024 columns pass this to the shaders: the ring that each column shows, and 128 bits for the marks of its layers. Both repeat, after 16,384 blocks sideways and 2,048 blocks up, which is more than the widest view and the highest world. A kept tile can begin 352 + 6 chunks away and extend 63 more. The inclusive span of 843 columns fits without wrapping onto itself. With the old period, columns −256 and +256 shared a mark. `distant/coverage.wgsl` reads both maps and `underground.wgsl` reads the marks. The picture, all shadow maps and the map of water use it, so light and picture always agree. A face on the border between two places belongs to the block behind it.
 
 The overhead map covers the loaded chunks in a square 512 blocks across, centered on the eye. Beyond its edge, a distant face takes its water color and depth from the liquid run touching it. The client keeps wet and dry faces separate when it joins quads. Each distant vertex carries an extra four bytes for the liquid handle and the height of its surface in quarter blocks. The tile sent by the engine already has these runs. A lake on a floating island therefore colors its own bed while ground beneath the island stays dry.
 

@@ -144,6 +144,17 @@ defmodule Wyram.Engine.DistantTerrainTest do
     assert {_, []} = drain(DistantTerrain.dispatch(DistantTerrain.refresh(stream), fetch), fetch)
   end
 
+  test "both chunks of a fifth-ring border cell refresh the neighboring tile" do
+    sent = MapSet.new([{32, -1, 0}, {32, 0, 0}])
+    stream = %{DistantTerrain.new(11, 5) | sent: sent}
+
+    for x <- [-2, -1, 0, 1] do
+      assert DistantTerrain.changed(stream, {x, 0, 3}).changed == sent
+    end
+
+    assert DistantTerrain.changed(stream, {2, 0, 3}).changed == MapSet.new([{32, 0, 0}])
+  end
+
   test "an edit during generation is not lost" do
     fetch = fn cell, keys -> {:ok, Enum.map(keys, &{&1, <<cell>>})} end
     {stream, []} = DistantTerrain.move(DistantTerrain.new(11, 1), {0, 0})
@@ -188,6 +199,11 @@ defmodule Wyram.Engine.DistantTerrainTest do
              ^first::binary-size(^size), 4::8, 5::signed-32, 6::signed-32, _::32,
              ^second::binary>> =
              bytes
+
+    assert {:ok, [{{-1, 2}, wide}]} = Native.distant_tiles(resource, 32, [{-1, 2}], [], [])
+
+    assert <<"WYD1", 1::16, 32, -1::signed-32, 2::signed-32, _::32, ^wide::binary>> =
+             IO.iodata_to_binary(DistantWire.encode([{{32, -1, 2}, wide}]))
 
     assert {:error, _} = Native.distant_tiles(resource, 3, [{0, 0}], [], [])
     assert {:error, _} = Native.distant_tiles(resource, 2, List.duplicate({0, 0}, 9), [], [])

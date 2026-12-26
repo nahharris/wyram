@@ -631,13 +631,13 @@ with a flat face, and breaks a thick part off straight:
 # a trunk 40 blocks wide, broken off 60 blocks up
 %Part{block: Blocks.Bark, from: {0, -10, 0}, to: {0, 60, 0}, radius: 20},
 %Part{block: Blocks.Wood, from: {0, -10, 0}, to: {0, 60, 0}, radius: 17},
-%Part{from: {0, 60, 0}, to: {0, 59.99, 0}, radius: {22, 0}}
+%Part{from: {0, 60, 0}, to: {0, 59.99, 0}, radius: {23, 0}}
 ```
 
 The cut removes what lies within its radius on the side away from `to`. End
 the part at the break and let the cut reach around its rounded end, or a dome
 stays above the break. The farthest [distant terrain](distant-terrain.md) draws
-every solid part at least 11.32 blocks in radius and a cut no wider than it
+exposed solid parts at least half a cell diagonal (about 22.63 blocks) in radius and a cut no wider than it
 is. So make such a cut at least that wide at the smallest size of the
 structure, also for a thinner part. Parts around one axis with smaller and smaller radii
 are layers: whoever breaks or digs the outer one finds the next inside. Wear

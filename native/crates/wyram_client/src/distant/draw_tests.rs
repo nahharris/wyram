@@ -201,7 +201,11 @@ impl Scene {
     /// their front, so a crack shows nothing even with other land behind it. A block is
     /// about 8 pixels wide. Single empty pixels occur wherever long faces meet short ones.
     fn picture(&mut self, toward: Vec3) -> Vec<[u8; 4]> {
-        let eye = self.middle + toward.normalize() * 600.0;
+        self.picture_at(toward, 600.0, [1e6, 2e6])
+    }
+
+    fn picture_at(&mut self, toward: Vec3, distance: f32, fog: [f32; 2]) -> Vec<[u8; 4]> {
+        let eye = self.middle + toward.normalize() * distance;
         let up = if toward.x == 0.0 && toward.z == 0.0 {
             Vec3::Z
         } else {
@@ -215,7 +219,7 @@ impl Scene {
             &mut self.coverage,
             matrix,
             eye,
-            [1e6, 2e6],
+            fog,
         );
         let image = self.texture(
             wgpu::TextureFormat::Rgba8Unorm,
@@ -452,6 +456,28 @@ fn the_fifth_ring_meets_the_fourth_without_cracks() {
     for toward in TOWARD {
         assert_eq!(scene.holes(toward), 0, "{toward:?}");
     }
+
+    // The outer edge should already look like fully fogged land.
+    let toward = Vec3::new(1., 0.3, 0.);
+    let center = (PIXELS * (PIXELS / 2) + PIXELS / 2) as usize;
+    scene.middle = Vec3::new(-2304., 1., 256.);
+    let distance = 5632.0 / toward.normalize().x;
+    scene.light.prepare(
+        &scene.queue,
+        &crate::sky::mood(12., Default::default()),
+        &light::View {
+            eye: scene.middle + toward.normalize() * distance,
+            ahead: -toward.normalize(),
+            up: Vec3::Y,
+            reach: [1.; 2],
+        },
+    );
+    let clear = scene.picture_at(toward, distance, [1e6, 2e6])[center];
+    let edge = scene.picture_at(toward, distance, [4212., 5616.])[center];
+    let air = scene.picture_at(toward, distance, [1., 2.])[center];
+    assert_eq!(edge[3], 255);
+    assert_eq!(edge, air);
+    assert_ne!(edge, clear);
 }
 
 const ASK: &str = "

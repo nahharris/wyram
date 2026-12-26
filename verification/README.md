@@ -170,7 +170,10 @@ code that cannot change a result.
 [Near](lean/Near.lean) proves which chunks the engine loads and how many rings
 it shows. `Near.InBall` and `Near.Fewest` are the written rules. The engine
 follows them for every integer, and the [harnesses](kani/src/near.rs) check the
-real client files against the same two rules. That both state the same rules
+real client files against the same rules. `Near.most` and
+`the_highest_ring_fits_the_view` check the highest of five rings within 352
+chunks for radii 2 through 44. The loaded radius still stops at 11.
+That both state the same rules
 is a review obligation. `Near.Listed` stands for the loops in
 `ChunkStream.keys/4`, which are not translated. A test compares the finished
 list with the rule for each radius. Functions that Lynx should translate take
@@ -721,7 +724,7 @@ eventual completion and presentation. Rust tests exercise all four slots,
 out-of-order completion, saturation and unusable timestamps.
 
 In [Handover](tla/Handover.tla), chunks and distant tiles draw one place in turn.
-The engine sends and forgets chunks and the tiles of two rings in any order.
+The engine sends and forgets chunks and tiles in any order.
 Packets keep their order and may wait. Mesh and tile workers finish at any
 time. A frame takes its steps in the order of the client: packets, finished
 meshes, finished tiles, letting go of dropped terrain, drawing. The place may
@@ -731,9 +734,12 @@ leave the view and return in any frame. The model promises:
 - `NeverLost`: a place that was drawn and is in view is drawn again.
 - `NoGhost`: dropped terrain that is still drawn waits to go.
 
-The bounds are six packets, four mesh generations and two waiting packets.
+The original bounds are two rings, six packets, four mesh generations and
+two waiting packets. [Handover-five](tla/Handover-five.cfg) also checks five
+rings with four packets, starting empty or with all five tiles ready. Kani
+checks release with every subset of five ready rings.
 Six packets are enough to load a chunk and a tile, drop both, load the chunk
-again and get a coarser tile. The model has one layer, two rings and only
+again and get a coarser tile. The model has one layer and only
 checks safety. It leaves out the limit of 16,384 chunks that may wait at once.
 Beyond it, the farthest go early.
 

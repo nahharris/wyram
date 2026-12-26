@@ -230,9 +230,11 @@ mod tests {
         }
         // A later choice stays.
         let mut settings = Settings::load(Some(&path));
-        settings.rings = 1;
-        settings.save(&path).unwrap();
-        assert_eq!(Settings::load(Some(&path)).rings, 1);
+        for rings in 1..=5 {
+            settings.rings = rings;
+            settings.save(&path).unwrap();
+            assert_eq!(Settings::load(Some(&path)).rings, rings);
+        }
         std::fs::remove_dir_all(directory).unwrap();
     }
 

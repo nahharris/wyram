@@ -131,8 +131,9 @@ defmodule Wyram.Engine.DistantTerrain do
     # Tiles also hold the nearest cells of their neighbors.
     keys =
       for {cell, _, _} <- stream.rings,
-          x <- (cx - 1)..(cx + 1),
-          z <- (cz - 1)..(cz + 1),
+          margin = div(cell + 15, 16),
+          x <- [cx - margin, cx, cx + margin],
+          z <- [cz - margin, cz, cz + margin],
           key = {cell, Integer.floor_div(x, 2 * cell), Integer.floor_div(z, 2 * cell)},
           MapSet.member?(stream.sent, key) or busy?(stream, key),
           into: stream.changed,
@@ -226,8 +227,12 @@ defmodule Wyram.Engine.DistantTerrain do
 
   # Regions under a tile and the cells around it.
   defp regions(cell, {x, z}) do
+    margin = div(cell + 15, 16)
+
     span = fn at ->
-      Integer.floor_div(at * 2 * cell - 1, 4)..Integer.floor_div((at + 1) * 2 * cell, 4)
+      first = at * 2 * cell - margin
+      last = (at + 1) * 2 * cell + margin - 1
+      Integer.floor_div(first, 4)..Integer.floor_div(last, 4)
     end
 
     for rx <- span.(x), rz <- span.(z), do: {rx, rz}

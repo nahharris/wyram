@@ -98,7 +98,7 @@ fn a_cell_holds_the_blocks_of_the_column_in_its_middle() {
 }
 
 #[test]
-fn a_pitted_surface_keeps_the_same_holes_in_every_ring() {
+fn a_pitted_surface_keeps_the_same_holes_before_widening() {
     let mut world = settings();
     let s = &mut world.biomes[0].structures[0];
     s.wear = 0.9;
@@ -214,6 +214,29 @@ fn tiles_agree_with_the_chunks_of_every_kind_of_world() {
         }
     }
     assert!(opened > 500 && islands > 150, "{opened} {islands}");
+}
+
+#[test]
+fn fifth_ring_samples_the_middle_chunk_column_even_west_of_zero() {
+    let mut settings = worlds::low();
+    settings.carvers.clear();
+    for biome in &mut settings.biomes {
+        biome.features.clear();
+        biome.structures.clear();
+    }
+    let g = Generator::new(2026, settings).unwrap();
+    let tile = tile(&g, 32, [-1, 0]);
+    for [cx, cz] in [[0, 0], [15, 16], [31, 31]] {
+        // The center is the first block of the southeast chunk.
+        let [x, z] = [2 * (cx - 32) + 1, 2 * cz + 1];
+        let y = g.column(x * 16, z * 16).height;
+        let chunk = g.chunk([x, y.div_euclid(16), z]).unwrap();
+        let id = ChunkData::parse(&chunk)
+            .unwrap()
+            .get(y.rem_euclid(16) as usize * 256);
+        assert_ne!(id, 0);
+        assert_eq!(at(tile.column(cx, cz), y), id);
+    }
 }
 
 #[test]
@@ -496,7 +519,7 @@ fn tree() -> Feature {
 #[test]
 fn woodland_tiles_keep_leafy_trunks_without_widening_thin_limbs() {
     let g = Generator::new(2026, worlds::forest()).unwrap();
-    for cell in [2, 4, 8, 16] {
+    for cell in [2, 4, 8, 16, 32] {
         let mut trunks = 0;
         for offset in 0..3 {
             let key = [640 / (32 * cell) + offset, 640 / (32 * cell)];
@@ -532,7 +555,7 @@ fn trees_never_lose_their_trunks_in_coarse_cells() {
     let mut settings = worlds::low();
     settings.biomes[0].features = vec![tree()];
     let g = Generator::new(2026, settings).unwrap();
-    for cell in [4, 8, 16] {
+    for cell in [4, 8, 16, 32] {
         let tiles: Vec<_> = (0..4).map(|x| tile(&g, cell, [x, 32 / cell])).collect();
         let mut trees = 0;
         for (tile, x, z) in tiles

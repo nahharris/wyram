@@ -32,6 +32,7 @@ use wyram_core::worldgen::TileColumns;
 
 use crate::frustum::Frustum;
 use crate::light::Reach;
+use crate::rings::{MOST_RINGS, most_rings};
 #[cfg(diagnostics)]
 use crate::telemetry::FrameSample;
 use crate::world::Descriptors;
@@ -47,7 +48,6 @@ pub const MAGIC: &[u8] = b"WYD1";
 /// Every shader that draws distant terrain starts with this.
 pub const COVERAGE: &str = include_str!("coverage.wgsl");
 const MAX_BATCH: u16 = 16;
-use crate::rings::{MOST_RINGS, most_rings};
 /// Time that uploads may take from one frame.
 const UPLOAD_TIME: Duration = Duration::from_micros(1_500);
 /// Fog covers this part of the view, up to its edge.
@@ -443,6 +443,25 @@ mod tests {
         bytes.extend((tile.len() as u32).to_be_bytes());
         bytes.extend(tile);
         bytes
+    }
+
+    #[test]
+    fn view_packets_accept_five_rings_and_keep_the_old_limits() {
+        let mut config = Config {
+            near: 11,
+            rings: 5,
+            shape: Shape::Ball,
+            layers: [-64, 63],
+        };
+        assert!(config.valid());
+        assert_eq!(config.depths()[2], 5632.0);
+        config.rings = 6;
+        assert!(!config.valid());
+        config.rings = 4;
+        assert!(config.valid());
+        assert_eq!(config.depths()[2], 2816.0);
+        config.near = 12;
+        assert!(!config.valid());
     }
 
     #[test]
