@@ -77,7 +77,9 @@ impl Generator {
                 if !submerged.is_empty() {
                     blocks.replace(|id| submerged.get(&id).copied().unwrap_or(id));
                 }
-                blocks.thicken(cell, keep, open);
+                if cell <= 16 {
+                    blocks.thicken(cell, keep, open);
+                }
                 pack(blocks.runs(), &mut bytes);
             }
         }
@@ -111,6 +113,10 @@ impl Generator {
         let mut column = self.column(x, z);
         nearby.open([x, z], &mut column);
         self.surface_blocks([x, z], &column, cell, features, blocks);
+        self.protected_height(&column)
+    }
+
+    fn protected_height(&self, column: &Column) -> i32 {
         if self.settings.biomes[column.land].bands.is_empty() {
             self.bounds().0 - 1
         } else {
@@ -147,6 +153,12 @@ impl Generator {
                 column.trail.push((y, block));
             });
             blocks.change(ground - near, ground, |y, _| self.base([x, y, z], &column));
+        }
+        // At 32 blocks a crown can paint over the entire tree. Smooth the
+        // bare slope first, leaving trunks, structures and edits intact.
+        if cell > 16 {
+            let open = |id| id == 0 || self.settings.biomes.iter().any(|b| b.water == id);
+            blocks.thicken(cell, self.protected_height(column), open);
         }
         let deep = match column.underworld {
             Some((roof, _)) if ground < roof => {

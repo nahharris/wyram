@@ -674,7 +674,7 @@ including bare walls and the roof of the underworld. The height returned by
 stand in for terrain generation. Drawing can write the output runs but cannot
 change the borrowed column or settings. `thicken_shows_the_surface` checks
 at any height in five runs that smoothing preserves the protected part.
-The Rust tests compare real cells of width 2, 4, 8 and 16 with the same
+The Rust tests compare real cells of width 2, 4, 8, 16 and 32 with the same
 locations up close. They also exercise longer columns than the harness.
 
 ### Concurrent behavior in TLA+

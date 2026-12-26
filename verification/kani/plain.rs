@@ -119,12 +119,12 @@ fn the_sampled_column_protects_its_own_bands() {
     table.truncate(n);
     g.settings.biomes[banded].bands = table;
     let mut blocks = Runs::default();
-    let cell = 1 << (1 + (kani::any::<u8>() % 4));
+    let cell = 1 << (1 + (kani::any::<u8>() % 5));
     let nearby = Nearby::new(&g, [0; 3], [0; 3]);
     let keep = g.surface_column([height, land as i32], cell, (&[], &nearby), &mut blocks);
     let protect = land == banded && n > 0;
     kani::cover!(
-        protect && cell == 16 && n == 32,
+        protect && cell == 32 && n == 32,
         "all beds on a coarse cell"
     );
     kani::cover!(!protect && n > 0, "the other biome has bands");

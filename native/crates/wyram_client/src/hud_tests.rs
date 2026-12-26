@@ -422,7 +422,8 @@ fn a_small_near_radius_brings_the_rings_it_needs() {
     assert_eq!(player.hud.settings.near, 2);
     // Only four or five rings fit.
     let rings = player.find("Far terrain rings: 4");
-    player.drag(rings, rings - edge);
+    // Start on the four-ring side. The midpoint now selects five.
+    player.drag(rings - edge * 0.5, rings - edge);
     player.find("Far terrain rings: 4");
     player.find("You see up to 512 blocks far.");
     player.drag(near, near + edge);
