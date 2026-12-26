@@ -161,7 +161,7 @@ defmodule Wyram.Character.Runner do
         end
       end)
 
-    creature = %{creature | hits: hits}
+    creature = put_in(creature.combat.hits, hits)
     {creature, posture(creature, Enum.reverse(wishes))}
   end
 
@@ -179,7 +179,7 @@ defmodule Wyram.Character.Runner do
   def move(creature, input) do
     {creature, motion} = propose(creature, input, Motion.start(creature, @dt))
     # After the abilities, so that none of them can shrug a push off without lowering the hit.
-    pushed = Hit.pushed(motion.velocity, creature.hits, creature.body.weight)
+    pushed = Hit.pushed(motion.velocity, creature.combat.hits, creature.body.weight)
     motion = %{motion | velocity: pushed}
     {velocity, displacement} = Motion.integrate(motion, creature.body, @dt)
     {transition, time} = transition(creature, motion.cue, velocity, input)
@@ -338,7 +338,7 @@ defmodule Wyram.Character.Runner do
       | velocity: velocity,
         mode: motion.mode || creature.mode,
         grounded: contact.grounded and up <= 0,
-        hits: [],
+        combat: %{creature.combat | hits: []},
         transition: transition,
         transition_time: time
     }
@@ -374,7 +374,7 @@ defmodule Wyram.Character.Runner do
       input: input,
       action: creature.action,
       contact: creature.contact,
-      hits: creature.hits,
+      hits: creature.combat.hits,
       dt: @dt
     }
   end

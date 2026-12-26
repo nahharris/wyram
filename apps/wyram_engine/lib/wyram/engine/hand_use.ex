@@ -36,7 +36,7 @@ defmodule Wyram.Engine.HandUse do
     direction = Vector.look(yaw, pitch)
     cells = ray(origin, direction)
     blocks = read.(cells)
-    drink = body.drink
+    drink = body.liquids.drink
 
     case Enum.find(cells, &blocks[&1]) do
       nil ->

@@ -45,7 +45,7 @@ defmodule Wyram.CharacterHitTest do
     hit = [%Tally{}] |> creature() |> State.hit(@hit) |> State.hit(@hit)
     after_one = step(hit)
     assert tally(after_one) == {2, 0.8}
-    assert after_one.hits == []
+    assert after_one.combat.hits == []
     assert after_one |> step() |> step() |> tally() == {2, 0.8}
   end
 
@@ -122,6 +122,6 @@ defmodule Wyram.CharacterHitTest do
       assert_raise ArgumentError, fn -> State.hit(body, wrong) end
     end
 
-    assert State.teleport(State.hit(body, @hit), {0.5, 0.0, 0.5}, {0.0, 0.0}, 1).hits == []
+    assert State.teleport(State.hit(body, @hit), {0.5, 0.0, 0.5}, {0.0, 0.0}, 1).combat.hits == []
   end
 end

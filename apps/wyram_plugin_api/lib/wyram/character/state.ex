@@ -15,6 +15,7 @@ defmodule Wyram.Character.State do
   }
 
   @tick_ms 20
+  # At most 31 fields. A larger map is slower to change, and every step changes this one.
   defstruct position: {0.5, 71.38, 0.5},
             velocity: {0.0, 0.0, 0.0},
             body: nil,
@@ -33,9 +34,8 @@ defmodule Wyram.Character.State do
             survival: %{health: 1.0, thirst: 1.0, hunger: 1.0, breath: 1.0},
             harm_sequence: 0,
             respawn: nil,
-            burn: nil,
-            drink: nil,
-            hits: [],
+            liquids: %{burn: nil, drink: nil},
+            combat: %{hits: []},
             start: {0.5, 71.38, 0.5},
             carried: false,
             posture: :stand,
@@ -68,9 +68,8 @@ defmodule Wyram.Character.State do
           survival: %{health: float(), thirst: float(), hunger: float(), breath: float()},
           harm_sequence: non_neg_integer(),
           respawn: non_neg_integer() | nil,
-          burn: String.t() | nil,
-          drink: String.t() | nil,
-          hits: [Hit.t()],
+          liquids: %{burn: String.t() | nil, drink: String.t() | nil},
+          combat: %{hits: [Hit.t()]},
           start: vector(),
           carried: boolean(),
           posture: atom(),
@@ -116,8 +115,10 @@ defmodule Wyram.Character.State do
       new(definition.body, definition.abilities, definition.position)
       | model: definition.model,
         poses: definition.poses,
-        burn: definition.burn && Ref.canonical_id(definition.burn),
-        drink: definition.drink && Ref.canonical_id(definition.drink),
+        liquids: %{
+          burn: definition.burn && Ref.canonical_id(definition.burn),
+          drink: definition.drink && Ref.canonical_id(definition.drink)
+        },
         yaw: definition.yaw,
         pitch: definition.pitch
     }
@@ -148,7 +149,7 @@ defmodule Wyram.Character.State do
   @spec hit(t(), Hit.t()) :: t()
   def hit(state, %Hit{} = hit) do
     if not Hit.valid?(hit), do: raise(ArgumentError, "invalid hit #{inspect(hit)}")
-    %{state | hits: state.hits ++ [hit]}
+    update_in(state.combat.hits, &(&1 ++ [hit]))
   end
 
   @doc "Put the creature somewhere else, at rest, with everything its abilities remember reset."
@@ -161,7 +162,7 @@ defmodule Wyram.Character.State do
         grounded: false,
         unavailable: false,
         contact: nil,
-        hits: [],
+        combat: %__MODULE__{}.combat,
         abilities: state.abilities |> Enum.map(& &1.settings) |> Runner.entries(),
         mode: :walk,
         carried: false,

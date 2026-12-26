@@ -11,7 +11,7 @@ defmodule Wyram.Character.Survival do
   end
 
   # Charge only the settled contact. A stored burn would outlive a retreat.
-  defp burn_harm(%{burn: id, contact: %{immersion: %{liquid: id, part: part}}})
+  defp burn_harm(%{liquids: %{burn: id}, contact: %{immersion: %{liquid: id, part: part}}})
        when is_binary(id),
        do: part * State.tick_ms() / 3_000
 

@@ -151,7 +151,7 @@ defmodule Wyram.Engine.CharacterImmersionTest do
 
   test "empty thirst neither protects against lava nor repeats the death on dry land" do
     lake = TestTerrain.build(fn {_, y, _} -> if y < 0, do: :lava end, namespace: "wyram")
-    dwarf = %{creature({0.5, 2.0, 0.5}) | burn: "wyram:lava"}
+    dwarf = %{creature({0.5, 2.0, 0.5}) | liquids: %{burn: "wyram:lava", drink: nil}}
     submerged = State.teleport(dwarf, {0.5, -2.0, 0.5}, {0.0, 0.0}, 1)
     vitals = %{dwarf.survival | health: 0.01, thirst: 0.0}
     hurt = step(%{submerged | play_mode: :survival, survival: vitals}, Input.idle(), lake)
@@ -169,7 +169,7 @@ defmodule Wyram.Engine.CharacterImmersionTest do
 
   test "lava and drowning together cause a single return with both needs empty" do
     lake = TestTerrain.build(fn {_, y, _} -> if y < 0, do: :lava end, namespace: "wyram")
-    dwarf = %{creature({0.5, 2.0, 0.5}) | burn: "wyram:lava"}
+    dwarf = %{creature({0.5, 2.0, 0.5}) | liquids: %{burn: "wyram:lava", drink: nil}}
     submerged = State.teleport(dwarf, {0.5, -2.0, 0.5}, {0.0, 0.0}, 1)
     # Neither a lava hit (1/150) nor a drowning hit (1/500) alone would kill.
     vitals = %{health: 0.008, hunger: 0.0, thirst: 0.0, breath: 0.0}
@@ -208,7 +208,7 @@ defmodule Wyram.Engine.CharacterImmersionTest do
 
   test "three seconds under lava return the dwarf once to dry land at full health" do
     lake = TestTerrain.build(fn {_, y, _} -> if y < 0, do: :lava end, namespace: "wyram")
-    dwarf = %{creature({0.5, 2.0, 0.5}) | burn: "wyram:lava"}
+    dwarf = %{creature({0.5, 2.0, 0.5}) | liquids: %{burn: "wyram:lava", drink: nil}}
     submerged = State.teleport(dwarf, {0.5, -2.0, 0.5}, {0.0, 0.0}, 1)
     survivor = advance(%{submerged | play_mode: :survival}, lake, 149)
     assert_in_delta State.snapshot(survivor).health, 1 / 150, 1.0e-9
@@ -230,7 +230,11 @@ defmodule Wyram.Engine.CharacterImmersionTest do
     shallow = TestTerrain.build(fn {_, y, _} -> if y < 0, do: :lava end, namespace: "wyram")
     deep = TestTerrain.build(fn _ -> :lava end, namespace: "wyram")
     dry = TestTerrain.solid(fn _ -> false end)
-    dwarf = %{State.new(%Body{}, [%Rooted{}], {0.5, -0.18, 0.5}) | burn: "wyram:lava"}
+
+    dwarf = %{
+      State.new(%Body{}, [%Rooted{}], {0.5, -0.18, 0.5})
+      | liquids: %{burn: "wyram:lava", drink: nil}
+    }
 
     # Three seconds at one tenth of standing height leave nine tenths of health.
     wading = advance(%{dwarf | play_mode: :survival}, shallow, 150)
