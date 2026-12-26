@@ -13,12 +13,13 @@ defmodule Wyram.Engine.PlayTest do
   # Stands in for a request that the client has not answered yet.
   defp waiting(id, command) do
     reference = make_ref()
+    tester = self()
 
     :sys.replace_state(Play, fn state ->
       %{
         state
         | next: id + 1,
-          waiting: Map.put(state.waiting, id, {{self(), reference}, "tester", command})
+          waiting: Map.put(state.waiting, id, {{tester, reference}, "tester", command})
       }
     end)
 
