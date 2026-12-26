@@ -139,6 +139,19 @@ prints 2,000 samples and limits, and [NoiseCheck](lean/NoiseCheck.lean) runs
 the Lean definitions on the same input and compares every bit. That is a
 test, not a proof.
 
+In [Sight](lean/Sight.lean) no chunk is left out that a straight line from the
+eye can reach. The [search of the client](../native/crates/wyram_client/src/sight.rs)
+goes from chunk to chunk through sides that are connected by blocks which hide
+nothing. A line has any length, so Kani cannot follow it. Kani proves each step
+[within a chunk](kani/passages.rs) and [between chunks](kani/sight.rs) on the
+real files, for any state before it, and Lean joins the steps by induction.
+The fields of `Rooms` and `Search` are those steps, so compare them with the
+harnesses when either side changes.
+The proof decided three things. The search joins all sides by which it enters
+a chunk, because the first one alone misses ways. It ignores where the camera
+looks. It leaves nothing out while any block around the eye hides others, since
+the picture begins a little before the eye and could begin inside that block.
+
 Add the theorem to [Audit](lean/Audit.lean). For a separate module compile
 it to the runner's scratch directory before its importers and import it in
 the audit. The kernel must accept every proof with warnings treated as
