@@ -89,13 +89,14 @@ struct BiomeWire {
     cover: Vec<CoverWire>,
 }
 mod atoms {
-    rustler::atoms! { grove }
+    rustler::atoms! { grove, grove_profile }
 }
 /// `NifMap` requires every key, but `grove` is missing from biomes without one, also in every
 /// world saved before groves.
 struct GroveBiomeWire {
     biome: BiomeWire,
     grove: Option<GroveWire>,
+    grove_profile: Option<(u8, Vec<u16>)>,
 }
 impl<'a> Decoder<'a> for GroveBiomeWire {
     fn decode(term: Term<'a>) -> NifResult<Self> {
@@ -103,8 +104,16 @@ impl<'a> Decoder<'a> for GroveBiomeWire {
             Ok(grove) => grove.decode()?,
             Err(_) => None,
         };
+        let grove_profile = match term.map_get(atoms::grove_profile()) {
+            Ok(profile) => profile.decode()?,
+            Err(_) => None,
+        };
         let biome = term.decode()?;
-        Ok(Self { biome, grove })
+        Ok(Self {
+            biome,
+            grove,
+            grove_profile,
+        })
     }
 }
 #[derive(NifMap)]
@@ -176,8 +185,30 @@ fn cover((ceiling, block, f, threshold, depth): CoverWire) -> Cover {
         depth,
     }
 }
-fn grove((stands, magic, fringe, floor, beds, lantern): GroveWire) -> Result<Grove, &'static str> {
-    Ok(Grove {
+fn grove(
+    wire: Option<GroveWire>,
+    profile: Option<(u8, Vec<u16>)>,
+) -> Result<Option<Grove>, &'static str> {
+    let Some((stands, magic, fringe, floor, beds, lantern)) = wire else {
+        return match profile {
+            None => Ok(None),
+            Some(_) => Err("a grove profile requires a grove"),
+        };
+    };
+    // Woodland predates profiles and has no local palette on the wire.
+    let (profile, local) = match profile {
+        None => (0, [0; 6]),
+        Some((0, _)) => return Err("woodland takes no local blocks"),
+        Some((profile, blocks)) => (
+            profile,
+            blocks
+                .try_into()
+                .map_err(|_| "expected six local blocks of a grove")?,
+        ),
+    };
+    Ok(Some(Grove {
+        profile,
+        local,
         stands: field(stands),
         magic: field(magic),
         fringe: fringe
@@ -190,7 +221,7 @@ fn grove((stands, magic, fringe, floor, beds, lantern): GroveWire) -> Result<Gro
             .try_into()
             .map_err(|_| "expected eleven beds of a grove")?,
         lantern,
-    })
+    }))
 }
 fn feature(wire: FeatureWire) -> Feature {
     Feature {
@@ -244,7 +275,8 @@ fn compile_generator(
     let biomes = wire
         .biomes
         .into_iter()
-        .map(|GroveBiomeWire { biome: b, grove: g }| {
+        .map(|wire| {
+            let b = wire.biome;
             let realm = *Realm::ALL.get(b.realm).ok_or("unknown realm")?;
             let climate = b
                 .climate
@@ -265,7 +297,7 @@ fn compile_generator(
                 structures: b.structures.into_iter().map(structure).collect(),
                 rooms: b.rooms.map(rooms),
                 cover: b.cover.into_iter().map(cover).collect(),
-                grove: g.map(grove).transpose()?,
+                grove: grove(wire.grove, wire.grove_profile)?,
             })
         })
         .collect::<Result<Vec<_>, &'static str>>()?;

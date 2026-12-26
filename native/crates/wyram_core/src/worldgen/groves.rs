@@ -4,16 +4,87 @@ use super::{
     Biome, Column, Feature, Field, Generator, Ground, Realm, caverns::Nearby, noise, structures,
 };
 
+mod boughlands;
+mod grasslands;
+mod needlewoods;
+mod riverlands;
+mod sinklands;
+mod wetlands;
+
+struct Habitat {
+    warm: f64,
+    wet: f64,
+    height: i32,
+    erosion: f64,
+    tectonics: f64,
+    rolling: f64,
+    bed: f64,
+    magic: f64,
+    water: f64,
+}
+
+struct Profile {
+    site: fn(&Habitat) -> u8,
+    ground: fn(&Habitat, u8, &Biome, &Grove) -> (u16, u16, u16),
+    tree: fn(u8, u64) -> Option<u8>,
+    herb: fn(u8, &Grove, f64, f64, f64) -> u16,
+}
+
+fn profile(code: u8) -> Option<&'static Profile> {
+    match code {
+        1 => Some(&Profile {
+            site: grasslands::site,
+            ground: grasslands::ground,
+            tree: grasslands::tree,
+            herb: grasslands::herb,
+        }),
+        2 => Some(&Profile {
+            site: needlewoods::site,
+            ground: needlewoods::ground,
+            tree: needlewoods::tree,
+            herb: needlewoods::herb,
+        }),
+        3 => Some(&Profile {
+            site: wetlands::site,
+            ground: wetlands::ground,
+            tree: wetlands::tree,
+            herb: wetlands::herb,
+        }),
+        4 => Some(&Profile {
+            site: riverlands::site,
+            ground: riverlands::ground,
+            tree: riverlands::tree,
+            herb: riverlands::herb,
+        }),
+        5 => Some(&Profile {
+            site: sinklands::site,
+            ground: sinklands::ground,
+            tree: sinklands::tree,
+            herb: sinklands::herb,
+        }),
+        6 => Some(&Profile {
+            site: boughlands::site,
+            ground: boughlands::ground,
+            tree: boughlands::tree,
+            herb: boughlands::herb,
+        }),
+        _ => None,
+    }
+}
+
 pub(super) const SPREADING: u8 = 7;
 const SLENDER: u8 = 8;
 const STOOL: u8 = 9;
 const TIERED: u8 = 10;
 const WEEPING: u8 = 11;
 const PAIRED: u8 = 12;
-const VASE: u8 = 13;
+pub(super) const VASE: u8 = 13;
 
 #[derive(Clone, Debug)]
 pub struct Grove {
+    /// 0 is the original Woodland. Other profiles take six local materials.
+    pub profile: u8,
+    pub local: [u16; 6],
     pub stands: Field,
     pub magic: Field,
     pub fringe: [u16; 7],
@@ -35,6 +106,11 @@ pub(super) fn valid(b: &Biome) -> bool {
         return false;
     };
     b.realm == Realm::Surface
+        && match grove.profile {
+            0 => grove.local == [0; 6],
+            1..=6 => !grove.local.contains(&0),
+            _ => false,
+        }
         && grove.stands.valid()
         && grove.magic.valid()
         && !grove.fringe.contains(&0)
@@ -51,6 +127,7 @@ enum Site {
     Nursery,
     Bank,
     Waterline,
+    Local(u8),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -63,15 +140,15 @@ pub(super) struct Stand {
 impl Generator {
     pub(super) fn stand(
         &self,
-        land: usize,
+        place: &super::Top,
         climate: [f64; 6],
         p: [f64; 3],
-        top: i32,
     ) -> Option<Stand> {
-        let b = &self.settings.biomes[land];
+        let top = place.height;
+        let b = &self.settings.biomes[place.land];
         let grove = b.grove.as_ref()?;
         let height = top - self.settings.sea_level;
-        if height <= 0 {
+        if height <= 0 && !matches!(grove.profile, 3 | 4) {
             return None;
         }
         let [warm, wet, _, erosion, _, tectonics] = climate;
@@ -85,6 +162,35 @@ impl Generator {
             },
             p,
         );
+        if let Some(rules) = profile(grove.profile) {
+            let habitat = Habitat {
+                warm,
+                wet,
+                erosion,
+                tectonics,
+                height,
+                rolling,
+                bed,
+                magic: noise::sample(self.seed, grove.magic, p),
+                water: place.water,
+            };
+            let variant = if place.rim {
+                sinklands::RIM
+            } else {
+                (rules.site)(&habitat)
+            };
+            let (surface, soil, rock) = (rules.ground)(&habitat, variant, b, grove);
+            return Some(Stand {
+                ground: Ground {
+                    top,
+                    surface,
+                    soil,
+                    rock,
+                },
+                site: Site::Local(variant),
+                limestone: false,
+            });
+        }
         let [
             sand,
             sandstone,
@@ -126,6 +232,7 @@ impl Generator {
             Site::Nursery => sand,
             Site::Glade if rock == sandstone => sand,
             Site::Glade => b.soil,
+            Site::Local(_) => unreachable!(),
         };
         // The green top and the sides belong to the soil in this very column.
         let surface = match site {
@@ -156,6 +263,7 @@ pub(super) fn lantern(g: &Generator, b: &Biome, f: &Feature, x: i32, z: i32, has
     if f.kind == SPREADING
         && hash & 1 == 0
         && let Some(grove) = &b.grove
+        && grove.profile == 0
     {
         let at = [f64::from(x), 0., f64::from(z)];
         if noise::sample(g.seed, grove.magic, at) > 0.70 {
@@ -204,7 +312,9 @@ pub(super) fn choose<'a>(
             })
     };
     let roll = noise::hash(hash, 71, 0, 0) % 100;
-    let form = if (stand.limestone && roll < 62) || near_slot(radius_for_slot(b)) {
+    let form = if let Site::Local(site) = stand.site {
+        (profile(b.grove.as_ref()?.profile)?.tree)(site, roll)?
+    } else if (stand.limestone && roll < 62) || near_slot(radius_for_slot(b)) {
         VASE
     } else {
         match (stand.site, roll) {
@@ -221,6 +331,7 @@ pub(super) fn choose<'a>(
             (Site::Glade, 65..=83) => STOOL,
             (Site::Glade, 84..=94) => PAIRED,
             (Site::Glade, _) => SLENDER,
+            (Site::Local(_), _) => unreachable!(),
         }
     };
     b.features.iter().find(|f| f.kind == form)
@@ -253,7 +364,7 @@ impl Generator {
         };
         // A layer of wet mud ends an eighth below the next cell.
         // Keep that strip open so a plant never hovers over the waterline.
-        if stand.site == Site::Waterline && stand.ground.surface == grove.beds[8] {
+        if stand.ground.surface == grove.beds[8] || column.height <= self.settings.sea_level {
             return 0;
         }
         let [
@@ -271,6 +382,27 @@ impl Generator {
         ] = grove.floor;
         let seed = self.seed ^ grove.stands.salt;
         let scatter = noise::unit(noise::hash(seed, x, 3, z));
+        if let Site::Local(site) = stand.site {
+            let spot = |scale, salt| {
+                noise::sample(
+                    seed,
+                    Field {
+                        scale,
+                        octaves: 2,
+                        salt,
+                    },
+                    [x as f64, 0., z as f64],
+                )
+            };
+            let rules = profile(grove.profile).expect("validated grove profile");
+            return (rules.herb)(
+                site,
+                grove,
+                spot(18., 0x4c49_5445),
+                spot(6., 0x464c_4f52),
+                scatter,
+            );
+        }
         if scatter > 0.52 {
             return 0;
         }
@@ -333,6 +465,7 @@ impl Generator {
             Site::Bank => grass,
             Site::Waterline if stripe > 0.44 => reed,
             Site::Waterline => moss,
+            Site::Local(_) => unreachable!(),
         }
     }
 }

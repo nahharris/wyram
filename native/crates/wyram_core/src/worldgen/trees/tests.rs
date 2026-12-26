@@ -3,6 +3,8 @@ use super::*;
 use crate::worldgen::Settings;
 use std::collections::{HashMap, HashSet};
 
+mod surface;
+
 type Cells = HashMap<[i32; 3], u16>;
 const LOG: u16 = 1;
 const LEAF: u16 = 2;
@@ -135,15 +137,19 @@ fn the_default_tree_is_the_one_in_old_worlds() {
 /// Wood holds together without leaves, dense leaves without sprays, and sprays touch leaves.
 fn holds_together(f: &Feature, seed: u64) {
     let what = format!("{} of {}/{}, {seed}", f.kind, f.height, f.radius);
-    let all = cells(&fringed(f, seed), f);
+    connected(&fringed(f, seed), f, &what);
+}
+
+fn connected(tree: &Tree, f: &Feature, what: &str) {
+    let all = cells(tree, f);
     for p @ [x, y, z] in all.keys() {
         let inside = x.abs() <= f.radius && z.abs() <= f.radius && *y < f.height;
         assert!(inside, "{what} leaves its box at {p:?}");
     }
     let layers: [&[u16]; 3] = [
-        &[LOG, BRANCH],
-        &[LOG, BRANCH, LEAF],
-        &[LOG, BRANCH, LEAF, SPRAY],
+        &[LOG, BRANCH, ROOT],
+        &[LOG, BRANCH, ROOT, LEAF],
+        &[LOG, BRANCH, ROOT, LEAF, SPRAY],
     ];
     for layer in layers {
         let holds = |p| all.get(&p).is_some_and(|id| layer.contains(id));

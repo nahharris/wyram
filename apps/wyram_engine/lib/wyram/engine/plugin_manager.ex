@@ -14,7 +14,7 @@ defmodule Wyram.Engine.PluginManager do
   alias Wyram.Plugin.{ModuleName, SharedParts}
 
   @max_package_bytes 16 * 1024 * 1024
-  @max_files 256
+  @max_files 512
   @max_beam_atoms 100_000
   @atom_limit_reserve 10_000
   @default_seed 2026

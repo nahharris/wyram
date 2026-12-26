@@ -67,3 +67,13 @@ Bell cones open in a gust and hold its sound. When the air goes still they close
 | [Cloud Forests](surface-atlas.md#cloud-forests) | Pale lichen lengthens on wet windward spruce. | The drip stops across the divide and needles stay dry. |
 
 **Where a crossing fails.** Closed forest should never touch [Icefields](surface-atlas.md#icefields) or [Winter Gardens](surface-atlas.md#winter-gardens). Put a real width of tundra between them, or bare high ground beside an ice tongue. A warm plain needs Woodland or cold grass first. Near the sea, salt wind ends the trees. Reach the [Coasts](surface-atlas.md#coasts) through tundra in the cold or salt rushes on a milder shore.
+
+## First playable crossing
+
+Follow the white birches uphill from [Woodland](woodland.md). Curled leaves persist under amber larches on the sandy benches. Above them, black spruce closes over brown needle fans. Farther up, wider gaps between flag pines show snow on the gravel. On the way back, look for pink fireweed over black seams of charred wood on a dry ridge. In the hollows, the same peat as in [Wetlands](wetlands.md) runs under the moss between gravel knolls. The water is ordinary water.
+
+Each conifer has its own log, bark, branch, root, dense leaves and loose fringe. Needle litter lies flat with gaps through to the soil. Snow crust stands one eighth of a block high. Fireweed and fallen bell cones let a walker pass. Tent fir, standing burnt trunks, growing drifts, lake ice, hanging cones, wind chimes and recipes remain studies.
+
+**What magic can change.** A walker following a burn should still find fireweed when the magic band crosses it. Choosing bell cones by magic alone would erase some of those flowers. Choose the stand first. Only in high-magic black spruce can a fallen cone replace needle litter. Keep the soil, trees, gaps and snow in place.
+
+**Field checks.** Cross the same birch line in both directions. Compare the scales of a spruce root with the log above it, then set it beside the broader orange plates of a pine. Lift the needles and check that the block seen through their gaps remains. Step from the snow onto bare gravel. Follow a magic band out of spruce onto a burn and check that the last brass scales give way to pink flower spikes. Try the walk again without a visible giant to guide it.

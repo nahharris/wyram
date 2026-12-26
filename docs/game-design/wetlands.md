@@ -77,3 +77,15 @@ A warm valley can carry all three landscapes. High chalices spill into green str
 ### Where they cannot meet
 
 Chalices need warmth, so a Black Bog never borders them. Put Grasslands and a real change of climate between the two. A cold marsh needs milder families before Rainforest too. Steep, drained shores reach Coasts without a marsh. Salt Rushes need the sea nearby. Salt far inland belongs to [Salt Basins](surface-atlas.md#salt-basins).
+
+## First playable crossing
+
+**Obligation.** A walker can read the gap between two islands. A bed at or below sea level must offer neither a tree anchor nor a plant. On the first dry step of a warm cypress stand, both knee cypress and cane must be possible. Picking a stand by warmth alone would put that same trunk in a pool one block deep. Classify the pool first, while the height is still known. Both planting decisions then retain the distinction.
+
+Follow the alder crowns from Woodland. Leaf litter and bracken still cover the higher islands. Below them, brown reed heads alternate with broad green blades of cane. Open lanes cut through the Reed Sea. At a willow bank, look for Riverlands flood silt over gravel. A red willow, a white birch or a flag alder keeps the same wood on either side of a crossing. All the pools hold ordinary water.
+
+- **Cold hollows.** White cottongrass picks out the dark peat shared with Needlewoods. Birch grows sparsely. On a fen, look for the yellow flowers of marsh marigold. A cut through a bright mat exposes tangled roots over peat. The whole block supports a walker and its top has a slight spring.
+- **Warm hollows.** Above silt and red clay, knee cypress has long cinnamon furrows and flat combs of blue-green leaves. Log, bark, root, branch, solid leaves and loose fringe keep their own cypress drawings. It uses the existing vase form. The separate knee posts and the thin floating raft remain studies.
+- **Still lanes.** In high magic, Mirror Marsh opens wider gaps in the reeds and grows yellow flowers along them. Delayed reflections, ice rims and Salt Rushes await further work. A low inland pool alone gives no evidence of salt.
+
+**Field checks.** Walk the alder route both ways across a chunk boundary. Step off a mat and back onto its visible edge. Look for bare water between hummocks and a treeless line of sight down a reed lane. Walk through a cane clump and aim past its leaves at the bank. In a warm stand, compare a root against its log and check that the loose fringe lets a hook through. The [habitat tests](../../native/crates/wyram_core/src/worldgen/groves/wetlands.rs) check individual planting choices and deposits. Finding a continuous route in a generated basin still needs a walk.

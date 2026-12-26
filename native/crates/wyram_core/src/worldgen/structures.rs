@@ -241,7 +241,7 @@ impl Instance {
         let chosen = structure.form(hash);
         let ceiling = structure.burial.map(|_| ground.height(0.0, 0.0));
         // Its own draw keeps burial independent of form (7) and hall (8).
-        let cover = structure.burial.filter(|&(chance, _)| random(15) < chance);
+        let cover = burial(structure, hash);
         let offset = if let Some((_, cover)) = cover {
             let top = chosen
                 .iter()
@@ -625,7 +625,11 @@ impl Population {
     fn choose(&self, g: &Generator, pos: [i32; 2], hash: u64) -> Option<Found> {
         let chance = noise::unit(hash);
         let column = g.column(pos[0], pos[1]);
-        let &member = self.members.iter().find(|(i, _)| column.has(*i))?;
+        let owner = g.structure_owner(column.land, self.salt);
+        let &member = self
+            .members
+            .iter()
+            .find(|(i, _)| column.has(*i) || owner == *i)?;
         let (i, j) = member;
         let structure = &g.settings.biomes[i].structures[j];
         if chance >= structure.density {
@@ -710,6 +714,39 @@ fn anchors<'a>(
             }
         }
     }
+}
+
+fn burial(structure: &Structure, hash: u64) -> Option<(f64, i32)> {
+    structure
+        .burial
+        .filter(|&(chance, _)| noise::unit(noise::hash(hash, 15, 0, 0)) < chance)
+}
+
+/// Leave a window into exposed remains. Use the same winner and burial draw
+/// as the actual structure, including for trunks rooted outside this chunk.
+pub(super) fn clearings(g: &Generator, min: [i32; 3], max: [i32; 3]) -> Vec<([i32; 2], i32)> {
+    const MAX: i32 = 36;
+    let mut out = vec![];
+    anchors(
+        g,
+        [min[0], min[2]],
+        [max[0], max[2]],
+        |p| {
+            (p.realm == Realm::Surface
+                && p.members
+                    .iter()
+                    .any(|&(i, j)| g.settings.biomes[i].structures[j].burial.is_some()))
+            .then_some(MAX + 16)
+        },
+        |s, site, hash| {
+            if s.burial.is_some() && burial(s, hash).is_none() {
+                let [x, _, z] = site.anchor;
+                let radius = (s.reach() * 0.32).clamp(16., f64::from(MAX)) as i32;
+                out.push(([x, z], radius));
+            }
+        },
+    );
+    out
 }
 
 pub fn instances(g: &Generator, min: [i32; 3], max: [i32; 3]) -> Vec<Instance> {

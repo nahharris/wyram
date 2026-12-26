@@ -87,3 +87,21 @@ These joins give one long warm-to-mild walk from Wetlands through Rainforests an
 ## Walk it twice
 
 Cross above, return below and recognize the same trunks. Then cut one route and find the other without a hook.
+
+## First playable valley
+
+**Obligation.** A walker can follow the same bank in and out of high magic. Changing only magic must leave rock, soil and surface intact. A warm, sheltered bench can gain a stand of drop pears. A wet bank two blocks above sea level must keep the bare mud at the foot of Root Rain.
+
+Choosing the orchard first could put fruit on the mud or replace reeds on the firm bank. The [valley rules](../../native/crates/wyram_core/src/worldgen/groves/boughlands.rs) pick out wet ground and exposed clefts first.
+
+- From **Woodland**, follow oak, birch and bluebells through the Low Ramp. In the light below the Upper Pasture, look for yellow sun orchids. Damp ground under Crown Ponds favors ladder figs and green rings of basket moss.
+- Toward **Wetlands**, Root Rain carries reeds and cushion moss over grassy red clay. The last strip of mud stays clear. Toward **Sinklands**, the Split Wood opens up around pale limestone and patches of the same tree fern found in the hollows. The water stays ordinary.
+- In the **Inverted Orchard** a greater share of the trees are drop pears. Bronze fallfruit marks the ground below. These pears still grow upright, using the paired crown. The short, downward-growing form, fruit picking and filled crown ponds remain studies.
+
+Compare the [materials](../../plugins/wyram/lib/blocks/boughlands.ex) in one light. Follow the fig’s cream mottling and the pear’s gray checks from log to root. Set a pink pear end beside the honey-colored fig. Woven bough and dark fork humus are solid blocks for the upper walk. A hook should pass through the fringe and sun orchids. Look through the gaps in basket moss and fallfruit for the actual floor.
+
+The first upper walks sit 7–10 blocks above the first log of a tall ladder fig. A limb bends toward the middle of its planting edge. Figs on the same contour can join across the edge. Where the next fig is absent the limb ends in a lookout. Each patch of fork humus has woven wood beneath it. In denser stands the trees between the rows carry no crossing.
+
+At a larger scale, the [Upper Pasture](../../plugins/wyram/lib/upper_pasture.ex) grows between two Broadmasts or a Broadmast and an Archwood. Woven wood holds fork humus, grass, orchids and birches about 40–50 blocks above the valley. On seed 2026 visit the grass near `412 94 2366`, then look back from the other side. Two curling approaches wrap around the trunks. On irregular slopes their full length still needs a walking check. Long connected meadow networks remain a study.
+
+**Field check.** Walk the slope both ways. Compare the same warm sandstone bench at low and high magic. The orchard should keep the pasture’s openings on the planting grid. Check for reeds on the clay bank and clear mud one step farther down. Test the two descents separately from these valley checks.

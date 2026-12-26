@@ -1,10 +1,8 @@
 defmodule Wyram.Test.LegacySurface do
   @moduledoc """
-  The land of worlds made before the woodland replaced every other biome of the surface.
-
-  Such worlds keep their settings, and their red desert is still the only land with mesas,
-  bands and a border between two biomes. Tests of those start from here. Blocks are named by
-  their ids, because an installed plugin has no modules for biomes that it no longer ships.
+  Settings of the two earlier Surface rosters. Both keep their original terrain.
+  The red desert still provides a test of mesas and bands. Blocks are named by their ids
+  because an installed plugin has no modules for biomes that it no longer ships.
   """
   alias Wyram.Block.Ref
   alias Wyram.Engine.WorldGenerator
@@ -20,13 +18,46 @@ defmodule Wyram.Test.LegacySurface do
     510 => {0.38, "cactus"}
   }
 
-  @doc """
-  The normalized settings of new worlds, with the former woodland and red desert as their
-  land. Everything else stays as it is.
-  """
+  @burial %{500 => {0.72, 14}, 501 => {0.66, 7}, 502 => {0.60, 3}}
+
+  @doc "Restore just the old burial rates for a comparison on the same terrain."
+  def earlier_burial(%Biome{realm: :surface} = biome) do
+    sites =
+      for site <- biome.structures do
+        %{site | burial: Map.get(@burial, site.salt, site.burial)}
+      end
+
+    %{biome | structures: sites}
+  end
+
+  def earlier_burial(biome), do: biome
+
+  @doc "The first Woodland build, before its six neighbors arrived."
+  def woodland(config) do
+    biomes = Enum.filter(config.biomes, &(&1.realm != :surface or &1.id == "wyram:woodland"))
+    WorldGenerator.normalize(%{config | biomes: Enum.map(biomes, &earlier_burial/1)})
+  end
+
+  @doc "Rebuild an earlier registry without the new woods, local materials or their liquid states."
+  def earlier_blocks(config, blocks, other_additions \\ []) do
+    local = for b <- config.biomes, b.grove, ref <- b.grove.local, do: ref.local_id
+
+    woods =
+      ~w(umbrella_tree black_spruce amber_larch flag_pine knee_cypress well_fig ladder_fig drop_pear)
+
+    added = other_additions ++ local ++ Enum.map(woods, &(&1 <> "_"))
+
+    blocks
+    |> Enum.sort_by(&elem(&1, 1))
+    |> Enum.map(&elem(&1, 0))
+    |> Enum.reject(&String.starts_with?(String.replace_prefix(&1, "wyram:", ""), added))
+    |> Enum.with_index(1)
+    |> Map.new()
+  end
+
+  @doc "The original mixed Surface with woodland and red desert."
   def restore(config) do
-    {[%Biome{id: "wyram:woodland"} = woodland], others} =
-      Enum.split_with(config.biomes, &(&1.realm == :surface))
+    [%Biome{id: "wyram:woodland"} = woodland | others] = woodland(config).biomes
 
     woodland = %{
       woodland

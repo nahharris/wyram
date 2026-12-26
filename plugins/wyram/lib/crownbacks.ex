@@ -19,15 +19,15 @@ defmodule Wyram.Crownbacks do
 
   alias Wyram.WorldGen.{Hall, Structure}
 
-  # Woodland now carries the entire surface population. Keep the spacing
-  # of the three generations when a square has fewer suitable places.
+  # Surface landmarks share their sites across families. Keep the old depths
+  # for excavations, but let more of each generation break the surface.
   def woodland do
     [pieces, portions, young] = remains(0.30)
 
     [
-      %{pieces | soil_cover: 0.56, sprout: Blocks.MantleOakLeaves},
-      %{portions | soil_cover: 0.37, sprout: Blocks.MantleOakLeaves},
-      young
+      %{pieces | burial: {0.30, 14}, soil_cover: 0.56, sprout: Blocks.MantleOakLeaves},
+      %{portions | burial: {0.27, 7}, soil_cover: 0.37, sprout: Blocks.MantleOakLeaves},
+      %{young | burial: {0.23, 3}}
     ]
   end
 

@@ -1,7 +1,7 @@
 use super::{
     Column, Feature, Generator, Realm,
     caverns::Nearby,
-    groves, kelp, noise,
+    groves, kelp, noise, structures,
     trees::{self, Tree},
     waterfalls,
 };
@@ -268,6 +268,16 @@ pub fn instances_where<'a>(
     wanted: impl Fn(Realm) -> bool,
 ) -> Vec<Instance<'a>> {
     let mut out = vec![];
+    // Groves share anchor candidates. Only evaluate the climate and
+    // ground once when several profiles visit the same planting square.
+    let shared = g.realms[Realm::Surface as usize].len() > 1;
+    let regional = shared && wanted(Realm::Surface) && g.region_ids().is_some();
+    let clearings = if regional {
+        structures::clearings(g, min, max)
+    } else {
+        vec![]
+    };
+    let mut anchors = std::collections::HashMap::new();
     for (biome, b) in g.settings.biomes.iter().enumerate() {
         if !wanted(b.realm) {
             continue;
@@ -278,9 +288,23 @@ pub fn instances_where<'a>(
         let sealed = sealed.into_iter().flat_map(|s| &s.features);
         let all = sealed.map(|f| (f, true));
         let all = all.chain(b.features.iter().map(|f| (f, false)));
-        for (f, only_sealed) in all.filter(|(f, _)| {
-            f.kind == groves::SPREADING || (f.kind < groves::SPREADING && f.density > 0.0)
-        }) {
+        let grids = all
+            .filter(|(f, _)| {
+                f.kind == groves::SPREADING || (f.kind < groves::SPREADING && f.density > 0.0)
+            })
+            .flat_map(|(f, sealed)| {
+                // Forests get a second draw near the corner between four planting
+                // squares. The original tree, its shape and the open families keep
+                // their original draws. Only the original row can carry a fig walk.
+                let infill = regional
+                    && f.kind == groves::SPREADING
+                    && f.spacing >= 17
+                    && b.grove
+                        .as_ref()
+                        .is_some_and(|g| matches!(g.profile, 0 | 2 | 6));
+                std::iter::once((f, sealed, false)).chain(infill.then_some((f, sealed, true)))
+            });
+        for (f, only_sealed, infill) in grids {
             // Both parts of kelp are submerged. Distant runs keep the water.
             if f.kind == kelp::KIND && (cell > 1 || min[1] > g.settings.sea_level) {
                 continue;
@@ -291,9 +315,10 @@ pub fn instances_where<'a>(
             }
             let s = f.spacing;
             let reach = groves::radius(b, f);
-            for gz in (min[2] - reach).div_euclid(s)..=(max[2] + reach).div_euclid(s) {
-                for gx in (min[0] - reach).div_euclid(s)..=(max[0] + reach).div_euclid(s) {
-                    let hash = noise::hash(g.seed ^ f.salt, gx, 0, gz);
+            let pad = reach + i32::from(infill);
+            for gz in (min[2] - pad).div_euclid(s)..=(max[2] + pad).div_euclid(s) {
+                for gx in (min[0] - pad).div_euclid(s)..=(max[0] + pad).div_euclid(s) {
+                    let hash = noise::hash(g.seed ^ f.salt, gx, i32::from(infill), gz);
                     // Each floor of the caves draws for itself.
                     let in_caves = b.realm == Realm::Underworld;
                     if f.kind == kelp::KIND {
@@ -315,7 +340,12 @@ pub fn instances_where<'a>(
                         f.radius.min(trees::REACH)
                     };
                     let offset = |axis| {
-                        margin + (noise::hash(hash, axis, 0, 0) % (s - 2 * margin) as u64) as i32
+                        let draw = noise::hash(hash, axis, 0, 0);
+                        if infill {
+                            (draw % 3) as i32 - 1
+                        } else {
+                            margin + (draw % (s - 2 * margin) as u64) as i32
+                        }
                     };
                     let square = [gx * s, gz * s];
                     let x = square[0] + offset(1);
@@ -327,14 +357,31 @@ pub fn instances_where<'a>(
                     {
                         continue;
                     }
+                    if f.kind == groves::SPREADING
+                        && clearings.iter().any(|&([a, b], r)| {
+                            (x - a).abs() <= r
+                                && (z - b).abs() <= r
+                                && (x - a).pow(2) + (z - b).pow(2) <= r * r
+                        })
+                    {
+                        continue;
+                    }
                     if in_caves && !g.may_have_caves([x, z], [min[1], max[1]], nearby) {
                         continue;
                     }
-                    let mut column = g.column(x, z);
+                    let mut column = if shared && b.grove.is_some() {
+                        let at = anchors.entry([x, z]).or_insert_with(|| g.column(x, z));
+                        if !at.has(biome) {
+                            continue;
+                        }
+                        at.clone()
+                    } else {
+                        g.column(x, z)
+                    };
                     if !column.has(biome) {
                         continue;
                     }
-                    // Only one anchor per square, even if several species could grow.
+                    // Only one species wins each planting position.
                     let (f, hash) = if f.kind == groves::SPREADING {
                         let Some(tree) = groves::choose(g, b, &column, nearby, [x, z], hash) else {
                             continue;
@@ -362,10 +409,22 @@ pub fn instances_where<'a>(
                                 realm: b.realm,
                                 sea_level: g.settings.sea_level,
                                 tree: (f.root != 0).then(|| {
-                                    let mut tree = Tree::new(f, hash, cell == 1);
+                                    let mut tree = Tree::for_profile(
+                                        f,
+                                        hash,
+                                        cell == 1,
+                                        b.grove.as_ref().map_or(0, |g| g.profile),
+                                    );
                                     if f.kind >= groves::SPREADING
                                         && let Some(grove) = &b.grove
                                     {
+                                        if cell == 1
+                                            && !infill
+                                            && grove.profile == 6
+                                            && f.kind == groves::VASE
+                                        {
+                                            tree.set_walk(f, [x, y, z], hash, grove.local);
+                                        }
                                         tree.set_fringe(
                                             grove.fringe[usize::from(f.kind - groves::SPREADING)],
                                         );

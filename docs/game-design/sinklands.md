@@ -2,6 +2,16 @@
 
 Proposal for the [Sinklands](surface-atlas.md#sinklands) family, following the approach agreed in [Woodland](woodland.md). Depths, distances, uses and the new wood are studies.
 
+## First playable pass
+
+Follow Woodland’s seam elms across limestone onto red clay turf. Look below the pale lip for a change from dark loam and wing maple to flag alder, spring moss and bird’s-nest fern. Warm pockets of Crown Hollow trade some oaks for well figs. Their cream roots carry the same brown cords as the logs. The hanging tips and both ferns let a walker through. Follow tree ferns toward Boughlands or reeds and ordinary water toward Riverlands.
+
+The beds change from limestone to chalk, with occasional sandstone caps on high shelves. Limestone gravel marks low shores. Wet mud can collect farther up the bank. Flowstone makes a full, scalloped step at a wet lip. At a seep, high magic favors a stand of tree ferns without moving the bank or changing its trees. The six studies below describe more than these planting and ground rules can show. A fig uses the weeping crown form. Floor-length pillars, rising drops, ceiling gardens and a continuous underground brook remain studies.
+
+**Keep the edge visible.** A fern patch can run uphill across a drop at the same elevation as a damp terrace. Height alone would plant both. The terrain marks the lip separately so even a dense patch leaves it bare. Keep low shores and exposed high shelves open too.
+
+**Field check.** Approach a wet hollow from Woodland, then walk back without a hook or placed blocks. Look for at least one bare block before the drop, a landing at the waterline and a walkable exit after removing the nearest tree. Repeat across a chunk seam with reduced shadows. Check a closed floor and an open mouth separately. Trace the passage before calling it a route to the Underworld.
+
 ## The walk to the second floor
 
 The brook beside the oaks goes into the ground. A little farther on, another does the same. Then there is a bush on the path that turns out to be the top of an elm.

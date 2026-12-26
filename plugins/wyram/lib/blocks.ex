@@ -13,6 +13,12 @@ defmodule Wyram.Blocks do
   include Wyram.Blocks.WoodlandTrees
   include Wyram.Blocks.WoodlandFloor
   include Wyram.Blocks.WoodlandGrassSoils
+  include Wyram.Blocks.Grasslands
+  include Wyram.Blocks.Needlewoods
+  include Wyram.Blocks.Wetlands
+  include Wyram.Blocks.Riverlands
+  include Wyram.Blocks.Sinklands
+  include Wyram.Blocks.Boughlands
   include Wyram.Blocks.Lantern
   include Wyram.Blocks.AncientTrees
   include Wyram.Blocks.DeadTrees

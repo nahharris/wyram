@@ -1,11 +1,14 @@
 alias Wyram.Engine.{Native, PluginManager, World, WorldGenerator}
 
-config = WorldGenerator.normalize(PluginManager.worldgen())
+Code.require_file("legacy-surface.exs", __DIR__)
+
+installed = WorldGenerator.normalize(PluginManager.worldgen())
+config = Wyram.Test.LegacySurface.woodland(installed)
 blocks = PluginManager.blocks()
-context = World.generation()
+{:ok, context} = WorldGenerator.compile(config, World.generation().seed, nil, blocks)
 woods = Enum.find(config.biomes, &(&1.id == "wyram:woodland"))
 
-# Keep the actual terrain and climate. Without the woodland features, every
+# Keep the first Woodland build's terrain and climate. Without the grove, every
 # root, log and leaf in a chunk must belong to the giant itself.
 alone = fn tree ->
   biomes =
@@ -81,7 +84,7 @@ true = living.distance < hollow.distance and hollow.distance < 2400
 # 290. A dry site's center is above sea level. See Hollow.lean.
 true = config.relief == 140 and config.terrain == %Wyram.WorldGen.Terrain{}
 
-for biome <- config.biomes, biome.realm == :surface do
+for biome <- installed.biomes, biome.realm == :surface do
   true = biome.elevation_offset == 0
   true = is_nil(biome.mesas) or biome.mesas.height < 290
 end
@@ -161,8 +164,21 @@ for {world, {x, y, z}, bark} <- [{old, home, dead}, {young, place, wood}],
   end
 end
 
-# Two unobstructed walks in the full woodland, both below an arch. A
-# continuous floor keeps the sweep from passing across a hole in midair.
+# These fixed crossings are from the first Woodland build. Read the same
+# generator as the isolated sites above, including when sweeping the player.
+chunk = &Integer.floor_div(&1, 16)
+
+read = fn chunks, x, y, z ->
+  bytes = Map.fetch!(chunks, {chunk.(x), chunk.(y), chunk.(z)})
+
+  {:ok, block} =
+    Native.read_block(bytes, Integer.mod(x, 16), Integer.mod(y, 16), Integer.mod(z, 16))
+
+  block
+end
+
+# Two unobstructed walks below arches. A continuous floor keeps the sweep
+# from passing across a hole in midair.
 body = hd(PluginManager.character_definitions()).body
 {height, _} = body.postures.stand
 true = body.radius <= 0.375 and height <= 1.375
@@ -171,8 +187,17 @@ for {x, y, z, steps, material} <- [
       {-2489, 4, -2359, 20, id.("weathered_wellheart")},
       {-342, 57, 1348, 28, id.("wellheart_log")}
     ] do
+  keys =
+    for cx <- chunk.(x - 1)..chunk.(x + 1),
+        cy <- chunk.(y - 1)..chunk.(y + 35),
+        cz <- chunk.(z - steps - 1)..chunk.(z + 1),
+        do: {cx, cy, cz}
+
+  arch = WorldGenerator.chunks(context, keys)
+  chunks = Map.new(arch)
+
   for dz <- 0..steps do
-    true = World.get_block(x, y - 1, z - dz) != 0
+    true = read.(chunks, x, y - 1, z - dz) != 0
   end
 
   walks =
@@ -180,7 +205,7 @@ for {x, y, z, steps, material} <- [
       {{x + 0.5, y + 0.125, z - dz + 0.5}, {0.0, 0.0, -1.0}, body.radius, height}
     end
 
-  {:ok, results} = Wyram.Engine.Collision.sweep(walks)
+  {:ok, results} = Wyram.Engine.Collision.sweep(arch, walks, PluginManager.collision())
 
   for {result, dz} <- Enum.with_index(results, 1) do
     finish = {x + 0.5, y + 0.125, z - dz + 0.5}
@@ -189,7 +214,7 @@ for {x, y, z, steps, material} <- [
 
   true =
     Enum.any?(0..steps, fn dz ->
-      Enum.any?((y + 2)..(y + 35), &(World.get_block(x, &1, z - dz) == material))
+      Enum.any?((y + 2)..(y + 35), &(read.(chunks, x, &1, z - dz) == material))
     end)
 end
 
@@ -231,11 +256,19 @@ for {world, {x, _, z}, materials, radius} <- [
 
   {:ok, columns} = Native.sample_world(world.resource, positions)
 
+  keys =
+    for {{px, pz}, col} <- Enum.zip(positions, columns),
+        dy <- -1..3,
+        uniq: true,
+        do: {chunk.(px), chunk.(col.height + dy), chunk.(pz)}
+
+  ring = Map.new(WorldGenerator.chunks(context, keys))
+
   heights =
     for {{px, pz}, col} <- Enum.zip(positions, columns),
-        bark = World.get_block(px, col.height + 3, pz),
+        bark = read.(ring, px, col.height + 3, pz),
         bark in materials do
-      for dy <- -1..2, do: ^bark = World.get_block(px, col.height + dy, pz)
+      for dy <- -1..2, do: ^bark = read.(ring, px, col.height + dy, pz)
       col.height
     end
 
@@ -247,4 +280,5 @@ end
 [{_, shell}] = WorldGenerator.chunks(old, [{539, 2, 1177}])
 {:ok, crossing} = Native.read_block(shell, 13, 13, 5)
 true = crossing in shells
-true = World.get_block(8637, 45, 18_837) == Map.fetch!(blocks, "wyram:bone")
+both = Map.new(WorldGenerator.chunks(context, [{539, 2, 1177}]))
+true = read.(both, 8637, 45, 18_837) == Map.fetch!(blocks, "wyram:bone")

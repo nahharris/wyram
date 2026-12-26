@@ -1,25 +1,26 @@
 # New worlds have no red desert, but those that were made with one keep it. It is also the
-# only land with mesas and a border to another biome, so both are checked here.
+# only land with mesas, so its rise along a biome border is checked here.
 alias Wyram.Engine.{Native, PluginManager, World, WorldGenerator}
 alias Wyram.Test.LegacySurface
 
 Code.require_file("legacy-surface.exs", __DIR__)
 
 blocks = PluginManager.blocks()
-former = LegacySurface.restore(WorldGenerator.normalize(PluginManager.worldgen()))
+forest = LegacySurface.woodland(PluginManager.worldgen())
+former = LegacySurface.restore(forest)
 description = WorldGenerator.describe(former, nil, blocks)
 
 # Crossing the margin near the original start, the path keeps returning to both
-# kinds of ground. New worlds, without the desert, keep the shape of the woodland.
+# kinds of ground. The first Woodland build gives the same terrain without mesas.
 woodland = Enum.find_index(former.biomes, &(&1.id == "wyram:woodland"))
 desert = Enum.find_index(former.biomes, &(&1.id == "wyram:red_desert"))
 {:ok, mixed} = WorldGenerator.open(description, 2026)
 true = Enum.at(mixed.weather, desert).rain < Enum.at(mixed.weather, woodland).rain
 true = Enum.at(mixed.air, desert) != Enum.at(mixed.air, woodland)
-{:ok, shipped} = WorldGenerator.compile(PluginManager.worldgen(), 2026, nil, blocks)
+{:ok, woods} = WorldGenerator.compile(forest, 2026, nil, blocks)
 places = for x <- 600..960//6, z <- 680..980//6, do: {x, z}
 {:ok, margin} = Native.sample_world(mixed.resource, places)
-{:ok, now} = Native.sample_world(shipped.resource, places)
+{:ok, now} = Native.sample_world(woods.resource, places)
 
 for {%{land: ^woodland} = was, here} <- Enum.zip(margin, now) do
   true = was.height == here.height
@@ -39,7 +40,7 @@ true = Enum.count(crossings, &(&1 >= 5)) >= 5
 # The edge of a patch must not itself turn into a mesa wall.
 walks = for z <- 780..816//4, x <- 600..960, do: {x, z}
 {:ok, edge} = Native.sample_world(mixed.resource, walks)
-{:ok, hills} = Native.sample_world(shipped.resource, walks)
+{:ok, hills} = Native.sample_world(woods.resource, walks)
 
 steps =
   for path <- Enum.chunk_every(Enum.zip(edge, hills), 361),
@@ -54,7 +55,7 @@ true = length(steps) > 20 and Enum.max(steps) <= 1
 # Further inside, the desert still has its mesas.
 wide = for x <- -2048..2048//128, z <- -2048..2048//128, do: {x, z}
 {:ok, far} = Native.sample_world(mixed.resource, wide)
-{:ok, plain} = Native.sample_world(shipped.resource, wide)
+{:ok, plain} = Native.sample_world(woods.resource, wide)
 rises = for {%{land: ^desert} = was, here} <- Enum.zip(far, plain), do: was.height - here.height
 true = Enum.max(rises) > 16
 

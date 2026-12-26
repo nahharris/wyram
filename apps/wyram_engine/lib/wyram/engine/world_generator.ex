@@ -11,7 +11,7 @@ defmodule Wyram.Engine.WorldGenerator do
   alias Wyram.Block.Submerged
   alias Wyram.Engine.{ChunkData, Native}
   alias Wyram.Engine.WorldGenerator.Earlier
-  alias Wyram.WorldGen.{Air, Biome, Clouds, Config, Feature, Realms, Structure, Weather}
+  alias Wyram.WorldGen.{Air, Biome, Clouds, Config, Feature, Grove, Realms, Structure, Weather}
   @layers "layers-1"
   @density "density-4"
   @flat "flat-1"
@@ -263,12 +263,19 @@ defmodule Wyram.Engine.WorldGenerator do
       for places <- [value.fringe, value.floor, value.beds],
           do: Enum.map(places, &handle(&1, blocks))
 
-    Map.put(
-      biome,
-      :grove,
+    grove =
       {field(value.stands), field(value.magic), fringe, floor, beds,
        handle(value.lantern, blocks)}
-    )
+
+    biome = Map.put(biome, :grove, grove)
+
+    # Keep the original Woodland tuple intact. A profile and its local palette travel together.
+    if value.profile == :woodland do
+      biome
+    else
+      profile = Enum.find_index(Grove.profiles(), &(&1 == value.profile))
+      Map.put(biome, :grove_profile, {profile, Enum.map(value.local, &handle(&1, blocks))})
+    end
   end
 
   # Only the engine reads weather, air and clouds; terrain does not depend on them.

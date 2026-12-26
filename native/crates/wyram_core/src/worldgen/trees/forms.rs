@@ -3,6 +3,8 @@
 //! at a time, and leaves only grow around a place on such a path, so that nothing floats.
 use super::{Crown, Feature, Fringe, Leaves, Limb, Part, REACH, Span, Tree, noise, turn};
 
+pub(super) mod surface;
+
 type Point = [i32; 3];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -166,23 +168,16 @@ pub fn sort(limbs: &mut [Limb]) {
 
 pub fn plan(f: &Feature, seed: u64, near: bool) -> Option<Tree> {
     let wood = Wood::of(f.kind)?;
-    let mut plan = Plan::new(f, wood, age(wood, seed), seed, near);
-    plan.put(Part::Shaft, [0; 3]);
-    if plan.age == Age::Fallen {
-        plan.stump();
-    } else {
-        match wood {
-            Wood::Oak => plan.oak(),
-            Wood::Birch => plan.birch(),
-            Wood::Hazel => plan.hazel(),
-            Wood::Alder => plan.alder(),
-            Wood::Willow => plan.willow(),
-            Wood::Maple => plan.maple(),
-            Wood::Elm => plan.elm(),
-        }
-    }
-    sort(&mut plan.tree.branches);
-    Some(plan.tree)
+    let plan = Plan::new(f, wood, age(wood, seed), seed, near);
+    Some(plan.finish(match wood {
+        Wood::Oak => Plan::oak,
+        Wood::Birch => Plan::birch,
+        Wood::Hazel => Plan::hazel,
+        Wood::Alder => Plan::alder,
+        Wood::Willow => Plan::willow,
+        Wood::Maple => Plan::maple,
+        Wood::Elm => Plan::elm,
+    }))
 }
 
 struct Plan {
@@ -210,6 +205,10 @@ impl Plan {
             }
             Age::Fallen => (5, 3),
         };
+        Self::at_size(age, seed, near, height, radius)
+    }
+
+    fn at_size(age: Age, seed: u64, near: bool, height: i32, radius: i32) -> Self {
         Self {
             seed,
             age,
@@ -222,8 +221,20 @@ impl Plan {
                 crowns: vec![],
                 branches: vec![],
                 roots: vec![],
+                walk: None,
             },
         }
+    }
+
+    fn finish(mut self, grow: fn(&mut Plan)) -> Tree {
+        self.put(Part::Shaft, [0; 3]);
+        if self.age == Age::Fallen {
+            self.stump();
+        } else {
+            grow(&mut self);
+        }
+        sort(&mut self.tree.branches);
+        self.tree
     }
 
     fn pick(&self, what: i32, n: i32) -> i32 {
@@ -279,7 +290,7 @@ impl Plan {
     /// Wood from one place, which already holds some, to another. Each step shares a face
     /// with the next. Distant trees leave out thin wood.
     fn grow(&mut self, part: Part, from: Point, to: Point) -> Point {
-        if part == Part::Branch && !self.near {
+        if matches!(part, Part::Branch | Part::AerialRoot) && !self.near {
             return to;
         }
         let way: Point = std::array::from_fn(|i| to[i] - from[i]);
@@ -713,14 +724,20 @@ impl Tree {
             let mut branch = false;
             for Limb { span, part } in self.limbs([x, z], cell) {
                 let logs = matches!(part, Part::Shaft | Part::Arm);
-                // The foot and the stool stand on whatever lies below them.
-                let seat = logs && span.low <= 0 && reached && y > ground && y < span.low;
+                // A foot, stool or hanging pillar can reach down to nearby ground.
+                let seat = (logs || *part == Part::AerialRoot)
+                    && span.low <= 0
+                    && reached
+                    && y > ground
+                    && y < span.low;
                 if !seat && !(span.low..=span.high).contains(&y) {
                     continue;
                 }
                 match part {
                     Part::Shaft | Part::Arm => return f.block,
                     Part::Branch => branch |= cell == 1,
+                    Part::AerialRoot if cell == 1 && y > ground => return f.root,
+                    Part::AerialRoot => {}
                     Part::Spray => spray |= cell == 1,
                 }
             }

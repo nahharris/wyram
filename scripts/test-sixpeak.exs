@@ -1,11 +1,46 @@
-alias Wyram.Engine.{Native, PluginManager, World, WorldGenerator}
+alias Wyram.Engine.{ChunkData, Native, PluginManager, World, WorldGenerator}
+alias Wyram.Test.LegacySurface
 alias Wyram.WorldGen.{Hall, Structure}
+
+Code.require_file("legacy-surface.exs", __DIR__)
 
 config = WorldGenerator.normalize(PluginManager.worldgen())
 context = World.generation()
 blocks = PluginManager.blocks()
 bone = Map.fetch!(blocks, "wyram:bone")
 false = Map.has_key?(blocks, "wyram:horn")
+
+# Keep all other populations in both worlds for the exposure survey.
+previous = %{config | biomes: Enum.map(config.biomes, &LegacySurface.earlier_burial/1)}
+{:ok, previous_world} = WorldGenerator.compile(previous, context.seed, nil, blocks)
+
+# An exposed site has bone above the local ground with air directly over it.
+# Sample only the anchor's 16 by 16 footprint and five vertical chunks.
+exposed = fn world, sample, id ->
+  bone = <<id::little-16>>
+
+  for {x, y, z} = site <- sample, reduce: MapSet.new() do
+    seen ->
+      [cx, cy, cz] = Enum.map([x, y, z], &Integer.floor_div(&1, 16))
+      places = for dz <- 0..15, dx <- 0..15, do: {cx * 16 + dx, cz * 16 + dz}
+      {:ok, columns} = Native.sample_world(world.resource, places)
+      heights = List.to_tuple(Enum.map(columns, & &1.height))
+      keys = for dy <- -1..3, do: {cx, cy + dy, cz}
+
+      stack =
+        for {_, data} <- WorldGenerator.chunks(world, keys), into: <<>>, do: ChunkData.full(data)
+
+      # Two bytes per block. One layer spans 256 columns, including across chunk seams.
+      exposed? =
+        Enum.any?(0..(div(byte_size(stack), 2) - 256 - 1), fn i ->
+          binary_part(stack, i * 2, 2) == bone and
+            (cy - 1) * 16 + div(i, 256) > elem(heights, rem(i, 256)) and
+            binary_part(stack, (i + 256) * 2, 2) == <<0, 0>>
+        end)
+
+      if exposed?, do: MapSet.put(seen, site), else: seen
+  end
+end
 
 # Survey one generation at a time. All poses and breeds compete for its sites.
 surveys =
@@ -33,8 +68,7 @@ surveys =
 
     # The same breeds have strays in other realms. A hall or an island has
     # its own floor. Only the sea has water around the finer young bones.
-    {chance, cover} = remains.burial
-    true = chance > 0.5 and chance < 1.0 and cover == %{500 => 14, 501 => 7, 502 => 3}[salt]
+    true = remains.burial == %{500 => {0.30, 14}, 501 => {0.27, 7}, 502 => {0.23, 3}}[salt]
     [deep] = Enum.filter(biomes, &(&1.realm == :underworld))
     [%Structure{hall: %Hall{open: open, partly: partly}} = below] = deep.structures
     true = below == %{bare | hall: below.hall, preference: 0.005, burial: nil}
@@ -44,7 +78,9 @@ surveys =
     [first, second] = seas
     [sunk] = first.structures
     true = first.structures == second.structures
-    true = sunk.burial == remains.burial and sunk.preference == 0.04
+    true = sunk.burial == %{500 => {0.72, 14}, 501 => {0.66, 7}, 502 => {0.60, 3}}[salt]
+    [former] = LegacySurface.earlier_burial(wood).structures
+    true = sunk.burial == former.burial and sunk.preference == 0.04
     true = Structure.reach(sunk) == Structure.reach(remains)
     {least, most} = sunk.water_depth
 
@@ -85,6 +121,9 @@ surveys =
     id = Map.fetch!(blocks, name)
     {:ok, one} = WorldGenerator.compile(%{config | biomes: biomes}, context.seed, nil, blocks)
 
+    earlier = Enum.map(biomes, &LegacySurface.earlier_burial/1)
+    {:ok, old} = WorldGenerator.compile(%{config | biomes: earlier}, context.seed, nil, blocks)
+
     anchors =
       for x <- -extent..(extent - 1)//16_384, z <- -extent..(extent - 1)//16_384, reduce: [] do
         acc ->
@@ -93,12 +132,29 @@ surveys =
           {:ok, ^found} =
             Native.structure_anchors(before.resource, {x, z}, {x + 16_383, z + 16_383})
 
+          {:ok, ^found} = Native.structure_anchors(old.resource, {x, z}, {x + 16_383, z + 16_383})
           found ++ acc
       end
 
     {:ok, sites} = Native.sample_world(one.resource, for({x, _, z} <- anchors, do: {x, z}))
     counts = Enum.frequencies_by(sites, &Enum.at(biomes, &1.land).id)
-    true = counts == %{wood.id => length(anchors)}
+    # One shared population reaches Woodland and its neighbors, without ocean sites.
+    surface = for b <- biomes, b.realm == :surface, do: b.id
+    true = Enum.sort(Map.keys(counts)) == Enum.sort(surface)
+
+    # Spread four probes across each family. Only burial differs between these worlds.
+    sample =
+      Enum.zip(anchors, sites)
+      |> Enum.group_by(fn {_, column} -> column.land end, &elem(&1, 0))
+      |> Enum.flat_map(fn {_, group} ->
+        group |> Enum.take_every(div(length(group), 4)) |> Enum.take(4)
+      end)
+
+    28 = length(sample)
+    was = exposed.(previous_world, sample, id)
+    now = exposed.(context, sample, id)
+    IO.puts("#{name} exposed at #{MapSet.size(was)} -> #{MapSet.size(now)} of 28 sampled sites")
+    true = MapSet.subset?(was, now) and MapSet.size(now) > MapSet.size(was)
 
     # Count interior neighbors so a find just outside the survey isn't missed.
     nearest =

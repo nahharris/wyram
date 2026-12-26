@@ -1,6 +1,6 @@
 # Where Surface families meet
 
-These are proposed crossings for the [twenty families](surface-atlas.md#family-studies). Only [Woodland](woodland.md) is active on land in the first build. The studies describe both directions of 53 possible family pairings. A world can contain just a few of them.
+These are proposed crossings for the [twenty families](surface-atlas.md#family-studies). [Woodland](woodland.md) and the six neighbors in its row are now playable. [World generation](../world-generation.md#surface-families) describes their present limits. The studies describe both directions of 53 possible family pairings. A world can contain just a few of them.
 
 ## A walk along the last red bank
 

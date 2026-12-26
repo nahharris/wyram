@@ -63,3 +63,13 @@ The stream becomes pools, then a sandy bed with green banks. Umbrella trees draw
 ## Walk it twice
 
 Cross in sun, then under a passing front. Find water both times without a map. Build a treeless shelter. Check that a dwarf lost in the plumes can reach a mound or lane within a minute.
+
+## First playable pass
+
+**Obligation.** Turning magic up in a warm fold can reveal Rainkeeper leaves while keeping the same ground and the same openings on the planting grid. A dry ridge must stay dry. Choosing Rainkeepers by magic alone would turn a dry sandstone rise into a muddy meadow. Choose the wet ground first, then change what grows there.
+
+Walk out of Woodland along the limestone, sandstone, granite or slate bed. Mantle oaks thin across Poppy Downs. Red poppies trace bands across golden prairie sod and occasional red clay. Uphill, bare gravel and a few birches mark Silver Steppe on the way to Needlewoods. On warm ground, follow gaps in the dry grass of Feather Sea into the sandy stretches of The Last Rain. Look for orange end grain and a striped trunk under an umbrella crown.
+
+In Flood Meadows, bluebells, leaf litter and forest loam survive in the folds. Reeds and red willows lead toward Riverlands. Mud and cobbles share the waterline with the wood, and the water is ordinary water. Blue flax also grows here. In a warm pocket of high magic it skirts patches of fallen Rainkeeper leaves, each with one bright tip. Those patches follow the ground. Rings around individual trunks, mist capture, dripping leaves, full-height plumes, gusts and crafting remain studies.
+
+**Field checks.** Walk the last oak crossing both ways. Trace the same rock under both soils and check the exposed sides of a cut sod wall against the loam below. Cross a plume patch along a bare lane and walk straight through the flowers on the return. Inspect a muddy edge for floating stems. In a warm fold, compare ordinary flax with the blue margin around a fallen leaf patch. Look through the leaf cutout at the turf underneath.

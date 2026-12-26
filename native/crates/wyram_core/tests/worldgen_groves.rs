@@ -7,6 +7,8 @@ fn woodland() -> Settings {
         .find(|b| b.realm == Realm::Surface)
         .unwrap();
     land.grove = Some(Grove {
+        profile: 0,
+        local: [0; 6],
         stands: Field::new(320., 717),
         magic: Field::new(640., 719),
         fringe: [71, 72, 73, 74, 75, 76, 77],
@@ -217,4 +219,181 @@ fn lantern_bark_only_replaces_the_logs_of_suitable_oaks() {
         }
     }
     assert!(found >= 2, "no amber trunks in the sampled stands");
+}
+
+fn neighbors() -> Settings {
+    let mut s = woodland();
+    let wood = s
+        .biomes
+        .iter_mut()
+        .find(|b| b.realm == Realm::Surface)
+        .unwrap();
+    wood.grove.as_mut().unwrap().stands.scale = 380.;
+    for (i, f) in wood.features.iter_mut().enumerate() {
+        f.radius = [9, 5, 4, 6, 7, 7, 8][i];
+        f.height = [22, 17, 6, 15, 14, 19, 24][i];
+        f.spacing = 17;
+        f.salt = [101, 102, 103, 104, 105, 106, 108][i];
+    }
+    let wood = wood.clone();
+    for code in 1..=6 {
+        let mut b = wood.clone();
+        let grove = b.grove.as_mut().unwrap();
+        if code == 6 {
+            b.features[6].radius = 11;
+        }
+        grove.profile = code;
+        grove.local = std::array::from_fn(|i| 256 + u16::from(code) * 8 + i as u16);
+        s.biomes.push(b);
+    }
+    s
+}
+
+#[test]
+fn extra_trunks_fill_the_gaps_only_in_forests() {
+    let g = Generator::new(2026, neighbors()).unwrap();
+    let mut probes = [0; 7];
+    let mut trunks = [0; 7];
+    // The old square centers always leave their corners empty. Probe
+    // complete neighborhoods across both positive and negative chunks.
+    for i in 0..8192 {
+        let x = (i * 113 % 1789 - 894) * 17;
+        let z = (i * 251 % 1787 - 893) * 17;
+        let c = g.column(x, z);
+        if c.land >= 7 || c.height < 5 || probes[c.land] >= 24 {
+            continue;
+        }
+        probes[c.land] += 1;
+        let mut found = false;
+        for dx in -1..=1 {
+            for dz in -1..=1 {
+                let col = g.column(x + dx, z + dz);
+                if col.land == c.land {
+                    let id = g.voxel([x + dx, col.height + 2, z + dz]);
+                    found |= (17..=23).contains(&id) || id == 110;
+                }
+            }
+        }
+        trunks[c.land] += usize::from(found);
+        if probes == [24; 7] {
+            break;
+        }
+    }
+    assert_eq!(probes, [24; 7]);
+    for (family, count) in trunks.iter().enumerate() {
+        if matches!(family, 0 | 2 | 6) {
+            assert!(*count >= 8, "too few new trunks: {trunks:?}");
+        } else {
+            assert_eq!(*count, 0, "trees in open habitat: {trunks:?}");
+        }
+    }
+}
+
+#[test]
+fn across_the_seven_groves() {
+    let g = Generator::new(2026, neighbors()).unwrap();
+    let mut hits = [0; 7];
+    let mut pools = [0; 7];
+    let mut runs = vec![];
+    let mut samples = [None; 7];
+    let mut woodland_edges = [false; 7];
+    for row in -32..32 {
+        let z = row * 479;
+        let mut last = 7;
+        let mut length = 0;
+        for x in (-16384..16384).step_by(32) {
+            let c = g.column(x, z);
+            let family = c.land.min(7);
+            if family < 7 {
+                hits[family] += 1;
+                if c.height < 0 {
+                    assert!(matches!(family, 3 | 4));
+                    if pools[family] == 0 {
+                        assert_eq!(g.voxel([x, 0, z]), g.settings().biomes[family].water);
+                    }
+                    pools[family] += 1;
+                }
+                if c.height > 4 && samples[family].is_none() {
+                    samples[family] = Some([x, c.height, z]);
+                }
+            }
+            if family != last {
+                if last < 7 && family < 7 {
+                    // Resolve each sampled change down to neighboring blocks.
+                    let mut a = last;
+                    for step in x - 31..=x {
+                        let b = g.column(step, z).land.min(7);
+                        if a != b && a < 7 && b < 7 {
+                            if a == 0 || b == 0 {
+                                woodland_edges[a.max(b)] = true;
+                            } else {
+                                assert!(
+                                    matches!(
+                                        (a.min(b), a.max(b)),
+                                        (1, 2 | 4) | (2, 3) | (3, 4 | 6) | (4, 5) | (5, 6)
+                                    ),
+                                    "abrupt edge {a}/{b} at {step},{z}"
+                                );
+                            }
+                        }
+                        a = b;
+                    }
+                }
+                if last < 7 {
+                    runs.push(length);
+                }
+                last = family;
+                length = 0;
+            }
+            length += 32;
+        }
+        if last < 7 {
+            runs.push(length);
+        }
+    }
+    assert!(woodland_edges[1..].iter().all(|&w| w));
+    assert!(hits.iter().all(|&n| n > 100));
+    assert!(pools[3] > 0 && pools[4] > 0);
+    runs.sort_unstable();
+    let total: i32 = runs.iter().sum();
+    let mut sum = 0;
+    let typical = runs
+        .iter()
+        .find(|&&n| {
+            sum += n;
+            sum >= total / 2
+        })
+        .unwrap();
+    // Count the distance a player spends in a region, so clipping a
+    // corner of a bay doesn't count as much as crossing a whole forest.
+    assert!((900..=2400).contains(typical));
+    assert!(runs.iter().filter(|&&n| n < 100).sum::<i32>() * 20 < total);
+    eprintln!(
+        "hits {hits:?} pools {pools:?} average {} median {} player {typical} small {}",
+        total / runs.len() as i32,
+        runs[runs.len() / 2],
+        runs.iter().filter(|&&n| n < 100).sum::<i32>() * 100 / total
+    );
+    for (i, at) in samples.into_iter().enumerate() {
+        let p = at.unwrap();
+        let air = g.air(p);
+        assert!((air.iter().sum::<f64>() - 1.).abs() < 1e-9);
+        assert!(air.iter().all(|&w| w <= air[i]));
+        let key = p.map(|v| v.div_euclid(16));
+        let keys = [key, [key[0] - 1, key[1], key[2]]];
+        let batch = g.chunks(&keys).unwrap();
+        for (k, bytes) in keys.into_iter().zip(batch) {
+            assert_eq!(bytes, g.chunk(k).unwrap());
+            let full = g.computed_chunk(k).unwrap();
+            for x in [0, 15] {
+                let [cx, cy, cz] = k;
+                let y = p[1].rem_euclid(16);
+                let off = (2 * (x + 16 * 16 * y)) as usize;
+                assert_eq!(
+                    g.voxel([cx * 16 + x, cy * 16 + y, cz * 16]),
+                    u16::from_le_bytes([full[off], full[off + 1]])
+                );
+            }
+        }
+    }
 }

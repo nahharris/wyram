@@ -6,7 +6,8 @@ alias Wyram.Test.LegacySurface
 
 world = PluginManager.world()
 blocks = PluginManager.blocks()
-former = LegacySurface.restore(WorldGenerator.normalize(PluginManager.worldgen()))
+config = PluginManager.worldgen()
+former = LegacySurface.restore(config)
 
 case System.argv() do
   ["prepare"] ->
@@ -22,13 +23,7 @@ case System.argv() do
       sandy_loam red_clay cobbles sandstone slate limestone woodland_ wet_mud cut_turf bluebell
       bracken reed potters_star rain_comb hookberry leaf_litter cushion_moss)
 
-    old =
-      blocks
-      |> Enum.sort_by(&elem(&1, 1))
-      |> Enum.map(&elem(&1, 0))
-      |> Enum.reject(&String.starts_with?(String.replace_prefix(&1, "wyram:", ""), additions))
-      |> Enum.with_index(1)
-      |> Map.new()
+    old = LegacySurface.earlier_blocks(config, blocks, additions)
 
     :ok =
       WorldSave.write(directory, %{
@@ -49,8 +44,12 @@ case System.argv() do
 
   ["reopened"] ->
     %{name: "legacy", refused: [], saved: saved, metadata: metadata} = world
-    false = Map.has_key?(saved.blocks, "wyram:mantle_oak_root")
-    true = Map.has_key?(blocks, "wyram:mantle_oak_root")
+
+    for name <- ~w(wyram:mantle_oak_root wyram:knee_cypress_root wyram:prairie_loam) do
+      false = Map.has_key?(saved.blocks, name)
+      true = Map.has_key?(blocks, name)
+    end
+
     true = Map.take(blocks, Map.keys(saved.blocks)) == saved.blocks
     true = World.get_block(1, 312, 1) == Map.fetch!(saved.blocks, "wyram:cactus")
 

@@ -570,6 +570,38 @@ defmodule Wyram.WorldGenConfigTest do
     end
   end
 
+  test "grove profiles name exactly six local blocks outside Woodland" do
+    assert %{profile: :woodland, local: []} = grove = grove()
+    wooded = Biome.new!(woodland())
+    local = for i <- 1..6, do: Ref.new!("game", "local#{i}")
+    profiles = ~w(grasslands needlewoods wetlands riverlands sinklands boughlands)a
+    assert Grove.profiles() == [:woodland | profiles]
+
+    for profile <- profiles do
+      regional = %{grove | profile: profile, local: local}
+      land = %{wooded | grove: regional}
+      assert local -- WorldGenConfig.references(WorldGenConfig.new!(%{biomes: [land]})) == []
+      assert {"grove: local: number 6:", List.last(local)} in Biome.named_places(land)
+    end
+
+    wet = %Wyram.Block.Submerged{block: hd(local), liquid: hd(local)}
+
+    for {profile, blocks, message} <- [
+          {:unknown, local, "profile: is :unknown"},
+          {:woodland, local, "local: has 6 blocks, but takes 0"},
+          {:grasslands, [], "local: has 0 blocks, but takes 6"},
+          {:wetlands, tl(local), "local: has 5 blocks, but takes 6"},
+          {:boughlands, [hd(local) | local], "local: has 7 blocks, but takes 6"},
+          {:riverlands, [wet | tl(local)], "local: number 1: is game:local1 in game:local1"},
+          {:sinklands, [nil | tl(local)], "local: number 1: is nil, but takes a block"}
+        ] do
+      invalid = %{grove | profile: profile, local: blocks}
+      assert {:error, :invalid_worldgen} = Grove.validate(invalid)
+
+      assert Biome.problem(%{wooded | grove: invalid}) =~ "grove: " <> message
+    end
+  end
+
   test "a grove has each of its trees once at the same spacing, only on the surface" do
     %{features: trees} = land = woodland()
     ref = Ref.new!("game", "stone")

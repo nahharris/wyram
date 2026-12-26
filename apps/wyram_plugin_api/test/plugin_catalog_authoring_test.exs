@@ -196,6 +196,17 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     assert woodland.grove.floor == List.replace_at(List.duplicate(moss_ref, 11), 2, reed)
     assert reed in Biome.references(woodland)
 
+    local = list.(["Grove.Blocks.Reed" | List.duplicate(moss, 5)])
+    regional = String.replace(grove, "lantern:", "profile: :wetlands, local: #{local}, lantern:")
+    [wetland] = compile_plugin!(source.(regional), opts).catalog.game.worldgen.biomes
+    assert wetland.grove.profile == :wetlands
+    assert wetland.grove.local == [reed | List.duplicate(moss_ref, 5)]
+
+    wrong = String.replace(regional, "local: [Grove.Blocks.Reed", "local: [:reed")
+    assert {:error, [error | _]} = compile_plugin(source.(wrong), opts)
+    assert error.code == :content_reference_kind_mismatch
+    assert error.message =~ "local requires"
+
     for {from, to, code, message} <- [
           {"Grove.Blocks.Reed", "Forest.Blocks.Missing", :unresolved_content_reference,
            "Missing"},

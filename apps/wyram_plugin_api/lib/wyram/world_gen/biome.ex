@@ -24,7 +24,7 @@ defmodule Wyram.WorldGen.Biome do
   A surface biome can raise `mesas` with a noise `field` and a summit `height` above sea
   level. Its `bands` change the rock from each named world height up to the next band.
 
-  A surface biome with a `grove` is an ancient forest. It needs one feature of each kind in
+  A surface biome with a `grove` needs one feature of each kind in
   `Wyram.WorldGen.Feature.grove_kinds/0`, all with the same `spacing`, and can have others
   beside them. No other biome can have those kinds. See `Wyram.WorldGen.Grove`.
   """

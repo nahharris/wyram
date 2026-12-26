@@ -20,6 +20,7 @@ mod proofs;
 #[path = "../../../../../verification/kani/realms.rs"]
 mod realm_proofs;
 mod realms;
+mod regions;
 mod runs;
 mod settings;
 mod structures;
@@ -121,6 +122,8 @@ struct Land {
 }
 /// The highest block of the ground at a place, and the biome that it belongs to.
 struct Top {
+    water: f64,
+    rim: bool,
     land: usize,
     in_sea: bool,
     height: i32,
@@ -221,7 +224,7 @@ impl Generator {
         let own = |realm| move || self.own_climate(realm, p);
         Column {
             height: ground.height,
-            stand: self.stand(land, climate, p, ground.height),
+            stand: self.stand(&ground, climate, p),
             exposed: ground.exposed,
             climate,
             land,
@@ -243,6 +246,20 @@ impl Generator {
     fn ground(&self, climate: [f64; 6], shaped: f64, p: [f64; 3]) -> Top {
         let in_sea = shaped < 0.0 && self.has(Realm::Ocean);
         let realm = if in_sea { Realm::Ocean } else { Realm::Surface };
+        if !in_sea
+            && shaped >= 0.
+            && let Some(r) = self.region(climate, p, shaped)
+        {
+            let (low, high) = self.bounds();
+            return Top {
+                land: r.land,
+                height: (self.settings.sea_level + r.height).clamp(low + 4, high - 2),
+                in_sea: false,
+                water: r.water,
+                rim: r.rim,
+                exposed: false,
+            };
+        }
         let (land, offset, weight) = self.pick(realm, || climate, p);
         let ground = self.settings.realms.ground(shaped, offset);
         let (height, exposed) = self.settings.biomes[land]
@@ -253,6 +270,8 @@ impl Generator {
         let height = self.settings.sea_level + height.min(self.settings.realms.highest_land);
         let (low, high) = self.bounds();
         Top {
+            water: 0.,
+            rim: false,
             land,
             in_sea,
             height: height.clamp(low + 4, high - 2),
@@ -337,6 +356,12 @@ impl Generator {
             let biomes = &self.settings.biomes[self.realms[realm as usize].clone()];
             if share == 0.0 || biomes.len() == 1 {
                 air.extend(biomes.iter().map(|_| share));
+                continue;
+            }
+            if realm == Realm::Surface
+                && let Some(weights) = self.region_air(land.climate, p, land.shaped)
+            {
+                air.extend(weights.map(|w| w * share));
                 continue;
             }
             let climate = match realm {
@@ -488,7 +513,8 @@ impl Generator {
         let mut floor = column
             .stand
             .map_or_else(|| ground(column.height, land), |stand| stand.ground);
-        if column.sea.is_none() && column.height < self.settings.sea_level {
+        if column.sea.is_none() && column.stand.is_none() && column.height < self.settings.sea_level
+        {
             // Nothing that belongs on dry land grows below the sea.
             floor.surface = floor.soil;
         }

@@ -11,6 +11,7 @@ pub fn empty() -> Box<Tree> {
         crowns: vec![],
         branches: vec![],
         roots: vec![],
+        walk: None,
     })
 }
 

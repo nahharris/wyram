@@ -21,9 +21,10 @@ woods = Enum.find(config.biomes, &(&1.id == "wyram:woodland"))
 [trunks] = Enum.filter(woods.structures, &(&1.salt == 510))
 [colossi] = Enum.filter(woods.structures, &(&1.salt == 500))
 
-# The grove shares G1 burial and planting, but occupies an independent grid.
+# Petrified groves keep their own burial rate, grid and shared planting.
 {_, cover} = trunks.burial
-true = trunks.burial == colossi.burial
+{0.72, 14} = trunks.burial
+{0.30, 14} = colossi.burial
 true = trunks.soil_cover == colossi.soil_cover and trunks.sprout == colossi.sprout
 true = trunks.preference == colossi.preference
 
@@ -117,7 +118,8 @@ true = Enum.sort(survey.(context.resource, 16_384)) == Enum.sort(inside ++ other
 
 {:ok, grounds} = Native.sample_world(alone, for({x, _, z} <- anchors, do: {x, z}))
 counts = Enum.frequencies_by(grounds, &Enum.at(config.biomes, &1.land).id)
-true = counts == %{woods.id => length(anchors)}
+surface = for b <- config.biomes, b.realm == :surface, do: b.id
+true = Enum.sort(Map.keys(counts)) == Enum.sort(surface)
 
 nearest =
   for {x, _, z} = p <- anchors, max(abs(x), abs(z)) < 32_768 - 2 * trunks.distance do
@@ -130,11 +132,11 @@ IO.puts("petrified trunks: #{inspect(counts)}, #{length(nearest)} interior, mean
 true = length(nearest) > 150
 true = abs(mean - trunks.distance) < trunks.distance / 10
 
-# Two exposed groves carry loam and living leaves on the broken tops.
-for {x, y, z} <- [{-749, 86, 2691}, {4091, 113, -799}] do
+# Two exposed groves carry local soil and living leaves on the broken tops.
+for {x, y, z, soil} <- [{-749, 86, 2691, "red_clay"}, {4091, 113, -799, "forest_loam"}] do
   true = World.get_block(x, y, z) in Enum.map(stones, &hd/1)
 
-  for {name, dy} <- Enum.with_index(~w(forest_loam forest_loam_grass mantle_oak_leaves), 1) do
+  for {name, dy} <- Enum.with_index([soil, soil <> "_grass", "mantle_oak_leaves"], 1) do
     true = World.get_block(x, y + dy, z) == Map.fetch!(blocks, "wyram:" <> name)
   end
 end

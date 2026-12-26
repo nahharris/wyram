@@ -3,6 +3,7 @@
 use super::{Feature, Generator, Realm, caverns::Nearby, layers::SOIL_DEPTH, noise};
 
 mod forms;
+mod walk;
 
 #[cfg(kani)]
 #[path = "../../../../../verification/kani/trees.rs"]
@@ -79,6 +80,8 @@ enum Part {
     /// Heavy limbs and fallen trunks, also logs.
     Arm,
     Branch,
+    /// A fig root hanging from an arm. It can fill air, never dig into a bank.
+    AerialRoot,
     /// Loose leaves that hang from a crown.
     Spray,
 }
@@ -100,6 +103,7 @@ pub struct Tree {
     /// The trees of a grove also keep their logs here, in the order of `forms::sort`.
     branches: Vec<Limb>,
     roots: Vec<Span>,
+    walk: Option<walk::Walk>,
 }
 
 /// Turn a path around the trunk in quarter turns.
@@ -219,6 +223,19 @@ impl Form {
 }
 
 impl Tree {
+    /// A grove replaces particular species only. Keep every shared species, including
+    /// its young, damaged and fallen forms, identical on either side of the boundary.
+    pub fn for_profile(f: &Feature, seed: u64, detail: bool, profile: u8) -> Self {
+        forms::surface::plan(f, seed, detail, profile).unwrap_or_else(|| Self::new(f, seed, detail))
+    }
+
+    /// A crossing needs real central timber. A distant trunk or a passing arm won't do.
+    pub fn has_shaft(&self, y: i32) -> bool {
+        self.branches
+            .iter()
+            .any(|limb| limb.part == Part::Shaft && limb.contains([0, y, 0]))
+    }
+
     pub fn new(f: &Feature, seed: u64, near: bool) -> Self {
         if let Some(tree) = forms::plan(f, seed, near) {
             return tree;
@@ -228,6 +245,7 @@ impl Tree {
             trunk: form.trunk,
             crowns: vec![top.into()],
             branches: vec![],
+            walk: None,
             roots: vec![],
         };
         for i in 0..form.count {
@@ -255,6 +273,7 @@ impl Tree {
             trunk: 7,
             crowns: vec![],
             branches: vec![],
+            walk: None,
             roots: vec![Span {
                 at: [0, 0],
                 low: -depth,
@@ -265,7 +284,6 @@ impl Tree {
 
     pub fn roots(
         &mut self,
-
         g: &Generator,
         nearby: &Nearby<'_>,
         f: &Feature,
@@ -280,24 +298,48 @@ impl Tree {
             support: f.support_depth,
             biome,
         };
+        let profile = g.settings.biomes[biome]
+            .grove
+            .as_ref()
+            .map_or(0, |grove| grove.profile);
+        let landing = |at, previous| plot.landing(at, previous);
+        self.roots_on(f, seed, profile, landing);
+        let fallen = forms::windfall(f, seed, landing);
+        if !fallen.is_empty() {
+            self.branches.extend(fallen);
+            forms::sort(&mut self.branches);
+        }
+    }
+
+    fn roots_on(
+        &mut self,
+        f: &Feature,
+        seed: u64,
+        profile: u8,
+        mut landing: impl FnMut([i32; 2], i32) -> Option<i32>,
+    ) {
+        // A cypress raises its knees only on real root landings. A rejected step
+        // above water or a cave must never leave a detached peg beside the tree.
+        let cypress = (profile, f.kind) == forms::surface::CYPRESS && self.has_shaft(4);
         for side in 0..4 {
             let hash = noise::hash(seed, side, 23, 0);
             let Some(hash) = forms::root(f, seed, side, hash) else {
                 continue;
             };
+            let start = self.roots.len();
             Self::root(
                 side,
                 hash,
                 f.radius.min(REACH),
                 f.support_depth,
-                |at, previous| plot.landing(at, previous),
+                &mut landing,
                 |span| self.roots.push(span),
             );
-        }
-        let fallen = forms::windfall(f, seed, |at, previous| plot.landing(at, previous));
-        if !fallen.is_empty() {
-            self.branches.extend(fallen);
-            forms::sort(&mut self.branches);
+            let path = &mut self.roots[start..];
+            if cypress && path.len() >= 3 {
+                let index = (2 + (hash >> 16 & 1) as usize).min(path.len() - 1);
+                path[index].high = (path[index].high + 2).min(SHOULDER);
+            }
         }
     }
 
@@ -355,7 +397,15 @@ impl Tree {
         if id != 0 {
             return id;
         }
-        self.canopy(f, p, cell, ground)
+        let block = self.canopy(f, p, cell, ground);
+        if let Some(walk) = &self.walk
+            && block != f.block
+            && block != f.root
+            && let Some(upper) = walk.block(p)
+        {
+            return upper;
+        }
+        block
     }
 
     fn root_at(&self, p: [i32; 3]) -> bool {

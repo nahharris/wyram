@@ -71,3 +71,16 @@ Outside bends cut into the past and inside bends bury it. At the Rib Ford, a Fur
 Most rivers belong to the family they cross. The host keeps its trees, weather and upper soil. The river brings sediment and a narrow strip of bank plants suited to that climate. A brook in [Needlewoods](surface-atlas.md#needlewoods) can run over granite between spruces without becoming Riverlands. In [Red Desert](surface-atlas.md#red-desert) it needs wetter country or a spring upstream, and may end as damp sand. In [Boughlands](surface-atlas.md#boughlands) it stays on the lower floor.
 
 Every river needs a downhill course to a lake, an opening underground, a dry fan or the Ocean. A lasting river stays outside the rim of [Salt Basins](surface-atlas.md#salt-basins), which it would fill. A steep gorge meets the coast at a narrow mouth. Save Delta Fingers for level ground. Where two climates disagree, let the river cross the families between them, carrying the same gravel past changing trees.
+
+## First playable pass
+
+**Obligation.** A walker must see bare sediment through shallow water and be able to find willow and red osier on the exposed gravel beside it. Picking plants by distance from the channel alone would let osier grow on a bank one block below the waterline. Check height first, including the step at sea level. Leave the channel clear even where a ridge breaks the surface.
+
+Walk down from [Woodland](woodland.md) through oak on loam or hazel and potter’s stars on red clay. The next bench has blue-green grass over banded flood silt. Reeds and lilac river mint pick out damp pockets. On a mild gravel bank, scarlet osier grows in low fans among the red willows. Breaks in the trees expose gravel over cobbles. A bare landing gives you a view of the water. Check its depth before you wade.
+
+- Toward [Wetlands](wetlands.md), look for the same flood silt under flag alder. The lowest exposed strip can hold wet mud. Reeds stop at the mud and resume on full blocks.
+- Toward [Grasslands](grasslands.md), look across open turf to pale ripples of quartz sand on a dry bar. Colder gravel benches carry white birch. Where a limestone bed leads toward [Sinklands](sinklands.md), trace it beneath the sediment.
+
+**Walk it twice.** Follow a gravel bar across a chunk boundary. Look back from the other bank after removing a patch of osier. The opening should still be legible. Cut through a grassy bench and compare the gray bands with bare silt. From both directions, check that the shallows are free of rooted plants and the mud has no floating shoots.
+
+The river uses ordinary water and Woodland tree species. Two local finds, red osier and river mint, use passable sprays. Sediment follows the local reach and climate. Upstream transport, guaranteed fords, abandoned channels, directional fog and weaving remain studies.

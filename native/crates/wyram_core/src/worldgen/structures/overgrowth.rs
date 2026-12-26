@@ -40,7 +40,14 @@ fn patch(g: &Generator, salt: u64, [x, z]: [i32; 2], top: i32) -> Option<Patch> 
         return None;
     }
     let biome = &g.settings.biomes[column.land];
-    let (limit, plant) = biome.structures.iter().find(|s| s.salt == salt)?.overgrowth;
+    let owner = &g.settings.biomes[g.structure_owner(column.land, salt)];
+    let (limit, plant) = owner.structures.iter().find(|s| s.salt == salt)?.overgrowth;
+    let (soil, surface) = match column.stand {
+        Some(stand) if biome.grove.as_ref()?.profile != 0 => {
+            (stand.ground.soil, stand.ground.surface)
+        }
+        _ => (biome.soil, biome.surface),
+    };
     if limit == 0.0 {
         return None;
     }
@@ -54,11 +61,16 @@ fn patch(g: &Generator, salt: u64, [x, z]: [i32; 2], top: i32) -> Option<Patch> 
     if depth < 0.0 {
         return None;
     }
-    let shoot = noise::unit(noise::hash(seed, x, top, z)) < depth * 2.0;
+    // A sprout needs a full soil block. The wet mud layer leaves an air gap.
+    let solid = biome
+        .grove
+        .as_ref()
+        .is_none_or(|grove| surface != grove.beds[8]);
+    let shoot = solid && noise::unit(noise::hash(seed, x, top, z)) < depth * 2.0;
     let blocks = if depth > 0.12 {
-        [biome.soil, biome.surface, if shoot { plant } else { 0 }]
+        [soil, surface, if shoot { plant } else { 0 }]
     } else {
-        [biome.surface, 0, 0]
+        [surface, 0, 0]
     };
     Some(Patch {
         first: top + 1,

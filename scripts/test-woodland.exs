@@ -1,5 +1,5 @@
-# In a new world all land is woodland, also where the red desert used to begin. What the
-# other realms hold, and the shape of the land, must not change with it.
+# The first Woodland build replaced the red desert. Opening those settings must still give
+# the original woodland across all land, with the other realms unchanged.
 alias Wyram.Block.{Ref, Submerged}
 alias Wyram.Engine.{Native, PluginManager, World, WorldGenerator}
 alias Wyram.Test.LegacySurface
@@ -8,13 +8,17 @@ alias Wyram.WorldGen.Config
 Code.require_file("legacy-surface.exs", __DIR__)
 
 blocks = PluginManager.blocks()
-config = WorldGenerator.normalize(PluginManager.worldgen())
+installed = WorldGenerator.normalize(PluginManager.worldgen())
+config = LegacySurface.woodland(installed)
 description = WorldGenerator.describe(config, nil, blocks)
 former = LegacySurface.restore(config)
 former_description = WorldGenerator.describe(former, nil, blocks)
 
-# The world being played is new, so it got these very settings.
-true = PluginManager.world().metadata.generator == description
+# The saved six-element grove predates the separate profile key.
+[wire | _] = description.settings.biomes
+6 = tuple_size(wire.grove)
+false = Map.has_key?(wire, :grove_profile)
+true = PluginManager.world().metadata.generator == WorldGenerator.describe(installed, nil, blocks)
 
 [
   surface: "wyram:woodland",
@@ -109,18 +113,13 @@ end
 
 # Nothing refers to a block that is missing, or to one of the desert.
 desert_blocks = for id <- ~w(sand red_rock ochre ironstone cactus), do: "wyram:" <> id
-names = for %Ref{} = ref <- Config.references(config), uniq: true, do: name.(ref)
+names = for %Ref{} = ref <- Config.references(installed), uniq: true, do: name.(ref)
 [] = Enum.reject(names, &is_map_key(blocks, &1))
 [] = Enum.filter(desert_blocks, &(&1 in names))
 
-# Weather and air are listed once for each biome that is left.
-game = World.generation()
-true = length(game.weather) == length(config.biomes)
-true = length(game.air) == length(config.biomes)
-
 land = fn config, column -> Enum.at(config.biomes, column.land).id end
 
-# Every world starts on dry ground in the woodland. So does the place where the same seed
+# Each of these worlds starts on dry ground in the woodland. So does the place where the same seed
 # started before, which was in the desert for many of them.
 starts =
   for seed <- 1..128 do
@@ -138,7 +137,7 @@ starts =
   end
 
 counts = Enum.frequencies(starts)
-IO.inspect(counts, label: "Former dry starts in 128 worlds, now all woodland")
+IO.inspect(counts, label: "Mixed Surface starts in 128 worlds, all Woodland in the next build")
 true = counts["wyram:red_desert"] in 10..118 and counts["wyram:woodland"] in 10..118
 
 # The same holds far from the start. The sea, the underworld and the skies stay as they were.
@@ -147,7 +146,22 @@ true = counts["wyram:red_desert"] in 10..118 and counts["wyram:woodland"] in 10.
 places = for z <- -2048..2048//128, x <- -2048..2048//128, do: {x, z}
 {:ok, columns} = Native.sample_world(new.resource, places)
 {:ok, before} = Native.sample_world(old.resource, places)
+{:ok, today} = Native.sample_world(World.generation().resource, places)
 other = fn config, index -> index && Enum.at(config.biomes, index).id end
+
+# The new valleys can change ground height, but the ocean and other realms stay put.
+for {here, was} <- Enum.zip(today, columns) do
+  true = here.climate == was.climate and here.roof == was.roof and here.island == was.island
+  true = other.(installed, here.deep) == other.(config, was.deep)
+  true = other.(installed, here.skies) == other.(config, was.skies)
+  current = Enum.at(installed.biomes, here.land)
+
+  if land.(config, was) == "wyram:woodland" do
+    :surface = current.realm
+  else
+    true = current.id == land.(config, was) and here.height == was.height
+  end
+end
 
 kinds =
   for {here, was} <- Enum.zip(columns, before) do
@@ -173,9 +187,10 @@ kinds =
 islands = for x <- 9..12, y <- 34..37, z <- 33..36, do: {x, y, z}
 sky = WorldGenerator.chunks(new, islands)
 true = sky == WorldGenerator.chunks(old, islands)
+true = sky == WorldGenerator.chunks(World.generation(), islands)
 true = Enum.any?(sky, fn {_, data} -> byte_size(data) > 2 end)
 
-# Where dunes and mesas lay, the ground is now made of the woodland alone, and oaks grow.
+# Where dunes and mesas lay, the first Woodland build has only forest, and oaks grow.
 margin = for x <- 600..960//16, z <- 680..980//16, do: {x, z}
 {:ok, was} = Native.sample_world(old.resource, margin)
 dunes = for {place, c} <- Enum.zip(margin, was), land.(former, c) == "wyram:red_desert", do: place
@@ -239,4 +254,4 @@ for {name, x} <- Enum.with_index(wanted, 3230) do
   ^id = World.get_block(x, 300, 3210)
 end
 
-IO.puts("Woodland on all land, with the other realms unchanged, smoke passed")
+IO.puts("First Woodland build, with the other realms unchanged, smoke passed")

@@ -123,7 +123,7 @@ defmodule Wyram.Engine.PluginManagerArtifactTest do
     path = Path.join(System.tmp_dir!(), "wyram-files-#{System.unique_integer([:positive])}.zip")
     on_exit(fn -> File.rm(path) end)
 
-    files = for n <- 1..254, do: {~c"ebin/Elixir.Block#{n}.beam", <<1>>}
+    files = for n <- 1..510, do: {~c"ebin/Elixir.Block#{n}.beam", <<1>>}
     full = [{~c"manifest.json", "{}"}, {~c"catalog.term", <<1>>} | files]
     assert {:ok, _} = :zip.create(String.to_charlist(path), full)
     assert :ok = PluginManager.validate_archive(path)

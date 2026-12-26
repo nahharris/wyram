@@ -13,6 +13,12 @@ defmodule Wyram.WorldGen do
       biomes: [
         # surface
         Biomes.Woodland,
+        Biomes.Grasslands,
+        Biomes.Needlewoods,
+        Biomes.Wetlands,
+        Biomes.Riverlands,
+        Biomes.Sinklands,
+        Biomes.Boughlands,
         # ocean
         Biomes.OpenSea,
         Biomes.KelpForest,
