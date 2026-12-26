@@ -25,8 +25,9 @@ translates fresh game code on each run.
 ### Kani placement and timings
 
 Each Kani runner lists the compiled harnesses and compares their count with the
-source declarations. The four memory-intensive harnesses named in
-[`large`](verify.sh) each keep a runner. For the rest, the runner reads
+source declarations. Each harness named in [`large`](verify.sh) runs alone.
+This includes `every_realm_leaves_the_others` so its two worlds never share
+a runner with the cavern bed proof. For the rest, the runner reads
 [estimated milliseconds](kani-times.tsv) from the checked-out commit. It
 assigns the longest remaining harness to the lightest shard. Ties go to the
 first full name in byte order and the lower shard number.

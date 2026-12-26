@@ -31,6 +31,7 @@ declare -A large=(
   [columns]=worldgen::proofs::every_column_of_a_plain_chunk_counts
   [carvers]=worldgen::proofs::height::carvers_are_cut_to_the_world
   [batch]=proofs::a_batch_changes_exactly_its_blocks_or_nothing
+  [realms]=worldgen::realm_proofs::every_realm_leaves_the_others
 )
 parallel=(kani-{1..5})
 
