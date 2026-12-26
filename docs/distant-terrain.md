@@ -98,3 +98,31 @@ Distant faces name their block and direction like those of loaded chunks, and bo
 Fog hides the edge of the distant terrain. It follows the nearest column in which nothing is drawn yet and never covers the loaded chunks. Depth is reversed and has no far limit, which keeps it precise at every distance.
 
 Frame captures (see [benchmarking.md](benchmarking.md)) record `distant_draws`, `distant_quads`, `distant_tiles`, `distant_bytes` and `distant_cpu_ms`.
+
+## Cost of the fifth ring
+
+At seed 2026 in the packaged game, the view starts in chunk (56, 48) with 11 loaded chunks of radius and no edits. This counts all requested tiles, including those prepared beyond a ring. Three times in turn we generated the three-ring view and then the five-ring view. Other programs were running. The median ratio of serial native generation times was **6.06×** (5.98–6.24×). This times the optimized generator in batches of up to four, including its return to the engine. It excludes packet encoding, meshing, drawing and startup.
+
+| Payload | Three rings | Five rings |
+| --- | ---: | ---: |
+| Tiles | 372 | 589 |
+| Packed column bytes | 7,819,256 | 12,545,910 |
+| Solid and liquid vertex bytes | 93,110,880 | 171,417,920 |
+| Face masks, heights and surface bytes | 2,082,304 | 10,798,592 |
+| Total mesh bytes | 95,193,184 | 182,216,512 |
+
+Packed columns grew 1.60× and mesh data grew 1.91×. These are payload lengths for one complete set of tiles. They exclude allocation overhead, spare capacity, shared indices, textures and in-flight work. They do not measure peak process memory or time until a playable frame.
+
+Run from the repository root in a fresh PowerShell session after `mise run check`. The first command that loads the game writes the packets under a new data directory. The ignored client test reads those packets without opening a window.
+
+```powershell
+$env:CARGO_BUILD_JOBS = '4'
+$env:WYRAM_DATA_DIR = Join-Path $PWD ('.tools/view-' + [guid]::NewGuid().ToString('N'))
+$env:WYRAM_CLIENT = Join-Path $env:WYRAM_DATA_DIR 'no-client.exe'
+$env:WYRAM_SEED = '2026'
+New-Item -ItemType Directory -Path "$env:WYRAM_DATA_DIR/plugins" | Out-Null
+mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/pack-plugin.ps1 -Name wyram
+Copy-Item dist/wyram.wyrplug "$env:WYRAM_DATA_DIR/plugins"
+mise exec -- mix run --no-compile bench/view_tiles.exs
+mise exec -- cargo test --manifest-path native/Cargo.toml --locked -p wyram_client --bin wyram_client view_mesh_bytes -- --ignored --nocapture
+```

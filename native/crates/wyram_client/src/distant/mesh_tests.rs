@@ -409,3 +409,36 @@ fn map_reads_the_top_visible_material_including_water() {
     assert_eq!(near.surface.len(), 1024);
     assert!(mesh([4, -1, 0], &tile).surface.is_empty());
 }
+
+/// Read the native generator's packets from bench/view_tiles.exs without a window.
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+#[ignore = "requires a view-tiles capture"]
+fn view_mesh_bytes() {
+    use std::{collections::HashMap, fs, mem::size_of_val, path::PathBuf};
+
+    let root = PathBuf::from(std::env::var_os("WYRAM_DATA_DIR").unwrap()).join("view-tiles");
+    let blocks: HashMap<u16, RenderDescriptor> =
+        serde_json::from_slice(&fs::read(root.join("blocks.json")).unwrap()).unwrap();
+    let descriptors = Descriptors::new(blocks.into_iter());
+    for rings in [3, 5] {
+        let bytes = fs::read(root.join(format!("{rings}.bin"))).unwrap();
+        let mut rest = bytes.as_slice();
+        let (mut count, mut vertices, mut extra) = (0, 0, 0);
+        while !rest.is_empty() {
+            let len = u32::from_be_bytes(super::take(&mut rest).unwrap()) as usize;
+            let (packet, tail) = rest.split_at(len);
+            rest = tail;
+            for tile in super::decode(packet).unwrap() {
+                let mesh = build(tile.key, &tile.columns, &descriptors);
+                count += 1;
+                vertices += (mesh.solid.len() + mesh.liquid.len()) * size_of::<Quad>();
+                extra += size_of_val(mesh.faces.as_slice())
+                    + size_of_val(mesh.surface.as_slice())
+                    + size_of_val(mesh.heights.as_slice());
+            }
+        }
+        assert!(count > 0 && vertices > 0);
+        println!("rings={rings} tiles={count} vertices={vertices} extra={extra}");
+    }
+}
