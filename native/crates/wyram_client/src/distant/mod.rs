@@ -454,6 +454,27 @@ mod tests {
     }
 
     #[test]
+    fn heights_reach_to_the_end_of_the_finest_ring_at_every_view_of_today() {
+        let depths = |near, shape| {
+            let config = Config {
+                near,
+                shape,
+                rings: 3,
+                layers: [-64, 63],
+            };
+            config.depths()
+        };
+        for near in 1..=11 {
+            let blocks = [near * 16 - 8, near * 32, near * 128];
+            assert_eq!(depths(near, Shape::Ball), blocks.map(|v| v as f32));
+        }
+        // A finest ring that is wider than the window of heights ends there for the light.
+        assert_eq!(depths(14, Shape::Ball)[1], 448.0);
+        assert_eq!(depths(16, Shape::Ball)[1], ground::REACH as f32);
+        assert_eq!(depths(11, Shape::Columns), [0.0; 3]);
+    }
+
+    #[test]
     fn packets_decode_to_tiles_and_damaged_ones_are_refused() {
         let g = Generator::new(1, Settings::default()).unwrap();
         let columns = g.distant_tile(4, [-3, 4], &[]).unwrap();
