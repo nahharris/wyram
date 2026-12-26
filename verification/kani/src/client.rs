@@ -146,6 +146,7 @@ fn snapshot(velocity: [f32; 3], action: Option<Action>) -> Snapshot {
         play_mode: String::new(),
         health: None,
         thirst: None,
+        hunger: None,
         breath: None,
         harm_sequence: 0,
         posture: String::new(),
