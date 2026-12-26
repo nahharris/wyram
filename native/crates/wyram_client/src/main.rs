@@ -1569,8 +1569,9 @@ impl Game {
                 snapshot.pitch,
             );
             let survival = snapshot.play_mode == "survival";
+            let (health, harm) = (snapshot.health, snapshot.harm_sequence);
             if self.replica.accept(snapshot) {
-                self.hud.survival = survival;
+                self.hud.set_health(survival, health, harm);
                 if reset {
                     self.apply_teleport(x, y, z, yaw, pitch);
                 }
@@ -1673,11 +1674,15 @@ impl Game {
         self.hud.landing = self.landing(&view, feel.up(view.direction), field_of_view);
         self.characters.left_handed = self.hud.settings.left_handed;
         self.characters.selected = self.hud.hotbar.block();
-        self.characters.aspect = self
+        let size = self
             .graphics
             .as_ref()
-            .map_or(4. / 3., |g| g.config.width as f32 / g.config.height as f32);
+            .map_or([480, 360], |g| [g.config.width, g.config.height]);
+        self.characters.aspect = size[0] as f32 / size[1] as f32;
         self.characters.up = feel.up(view.direction);
+        self.characters.carousel_width =
+            hud::CAROUSEL_WIDTH * overlay::scale_for(&self.hud, size) as f32 / size[0] as f32;
+        self.characters.bob = feel.bob;
         let characters =
             self.characters
                 .vertices(&self.replica, &self.world, &view, field_of_view, seconds);

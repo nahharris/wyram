@@ -145,6 +145,13 @@ fn selected_piece_follows_the_chosen_hand_in_both_views() {
                     .filter(|v| v.paint == Paint::plain(color))
                     .collect();
                 assert!(!piece.is_empty());
+                if !show {
+                    let bottom = piece.iter().any(|v| {
+                        let p = Vec3::from_array(v.position) - stage.view.position;
+                        p.y < p.z * 0.7002
+                    });
+                    assert!(bottom, "held block must cross the bottom edge");
+                }
                 for vertex in piece {
                     let p = Vec3::from_array(vertex.position) - stage.view.position;
                     assert_eq!(p.x < 0., left);
@@ -153,6 +160,89 @@ fn selected_piece_follows_the_chosen_hand_in_both_views() {
                         let x = p.x.abs() / (-p.z * 0.7002 * 4. / 3.);
                         assert!((0.2..0.98).contains(&x), "{x}");
                     }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_left_hand_block_clears_the_carousel_at_480_by_360() {
+    let mut stage = Stage::new();
+    stage.tell(ready());
+    stage.view.show_player = false;
+    stage.scene.left_handed = true;
+    stage.scene.aspect = 480. / 360.;
+    stage.scene.carousel_width = 40. / 480.;
+    stage.scene.selected = Some(1);
+    stage.scene.pieces.insert(
+        1,
+        crate::paint::Piece {
+            faces: [[[128; 3]; crate::paint::PIXELS]; 3],
+            height: 1.,
+            cutout: false,
+        },
+    );
+    for sway in [-0.018, 0., 0.018] {
+        stage.scene.bob = [0., sway];
+        let (vertices, _) =
+            stage
+                .scene
+                .vertices(&stage.player, &stage.world, &stage.view, 90., 0.02);
+        let mut edge = f32::INFINITY;
+        for index in stage.scene.foreground.clone() {
+            let p = Vec3::from_array(vertices[index as usize].position) - stage.view.position;
+            let x = 240. + 180. * p.x / -p.z;
+            edge = edge.min(x);
+            assert!(x < 240., "block crosses the crosshair");
+        }
+        assert!((44.0..65.0).contains(&edge), "left edge at {edge}px");
+    }
+}
+
+#[test]
+fn first_person_shades_only_the_block_and_keeps_its_frame_through_zoom() {
+    use crate::paint::{PIXELS, Paint, Piece};
+    let mut stage = Stage::new();
+    stage.tell(ready());
+    stage.view.show_player = false;
+    stage.scene.selected = Some(1);
+    stage.scene.pieces.insert(
+        1,
+        Piece {
+            faces: [[[128; 3]; PIXELS]; 3],
+            height: 1.,
+            cutout: false,
+        },
+    );
+    for aspect in [4. / 3., 16. / 9., 21. / 9.] {
+        stage.scene.aspect = aspect;
+        let mut reference = None;
+        for left in [false, true] {
+            stage.scene.left_handed = left;
+            for fov in [50_f32, 70., 110.] {
+                let (vertices, seen) =
+                    stage
+                        .scene
+                        .vertices(&stage.player, &stage.world, &stage.view, fov, 0.02);
+                let mut shades = std::collections::BTreeSet::new();
+                let mut low = glam::Vec2::splat(f32::INFINITY);
+                let mut high = -low;
+                for v in &vertices[..seen] {
+                    assert_ne!(v.paint, Paint::plain([9; 3]), "visible arm");
+                    shades.insert(v.paint);
+                    let p = Vec3::from_array(v.position) - stage.view.position;
+                    let screen = glam::vec2(p.x.abs() / aspect, -p.y)
+                        / (-p.z * (fov.to_radians() * 0.5).tan());
+                    low = low.min(screen);
+                    high = high.max(screen);
+                }
+                assert!(shades.len() >= 3, "top and sides need distinct shading");
+                assert!(low.x > 0.2 && high.x < 1. && high.x > 0.88);
+                assert!((0.18..0.4).contains(&low.y) && high.y > 1.);
+                let bounds = [low.x, low.y, high.x, high.y];
+                for (a, b) in bounds.into_iter().zip(*reference.get_or_insert(bounds)) {
+                    assert!((a - b).abs() < 0.001, "framing changed with hand or FOV");
                 }
             }
         }

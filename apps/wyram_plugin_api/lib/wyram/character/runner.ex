@@ -6,6 +6,7 @@ defmodule Wyram.Character.Runner do
   alias Wyram.Ability
   alias Wyram.Character.{Action, Body, Contact, Input, Motion, Plain, Query, State, Turn}
   alias Wyram.Character.Profile, warn: false
+  alias Wyram.Character.Survival
   @dt State.tick_ms() / 1000
   @still {0.0, 0.0, 0.0}
   @below {0.0, -0.05, 0.0}
@@ -321,6 +322,7 @@ defmodule Wyram.Character.Runner do
         transition: transition,
         transition_time: time
     }
+    |> Survival.advance()
   end
 
   defp stop({x, y, z}, {hit_x, hit_y, hit_z}),

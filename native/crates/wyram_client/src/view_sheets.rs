@@ -68,10 +68,46 @@ fn draw_the_controls() {
 #[ignore = "needs a graphics adapter and WYRAM_VIEW_OUTPUT"]
 fn draw_the_main_hand() {
     let mut player = Player::new(block);
+    // First drawings of ForestLoamGrass in plugins/wyram/lib/blocks/woodland_grass.ex.
+    let pixels = |rows: [&str; 8]| {
+        let bytes = rows.concat().into_bytes();
+        std::array::from_fn(|i| match bytes[i] {
+            b'A' => [98, 130, 57],
+            b'B' => [108, 139, 61],
+            b'C' => [85, 118, 55],
+            b'D' => [121, 150, 67],
+            b'E' => [72, 95, 47],
+            b'd' => [67, 47, 38],
+            b'e' => [53, 39, 34],
+            b'l' => [79, 56, 42],
+            b'm' => [92, 68, 48],
+            _ => panic!("unknown forest loam pixel"),
+        })
+    };
+    let top = pixels([
+        "ABBAACAA", "ABDAACCB", "AABBAAAB", "CAAABBAA", "BAACABBD", "BCCAAAAB", "AAABBACA",
+        "BAABDABA",
+    ]);
+    let side = pixels([
+        "BDABBADB", "ABCABACB", "CAmCBlAC", "EedElmCl", "llllddll", "mlldllle", "llelllml",
+        "dlllmlld",
+    ]);
+    let bottom = pixels([
+        "lldllmll", "dlllldel", "llmlllld", "ledllmll", "llllddll", "mlldllle", "llelllml",
+        "dlllmlld",
+    ]);
+    player.game.characters.pieces.insert(
+        GRASS,
+        crate::paint::Piece {
+            faces: [top, side, bottom],
+            height: 1.,
+            cutout: false,
+        },
+    );
     player.game.hud.set_blocks(vec![hud::Block {
-        id: DIRT,
-        name: "fixture:dirt".into(),
-        icon: crate::icon::Icon::enlarged(&[[122, 88, 60]; crate::paint::PIXELS]),
+        id: GRASS,
+        name: "wyram:forest_loam_grass".into(),
+        icon: crate::icon::Icon::enlarged(&top),
     }]);
     for (camera, mode) in [
         ("first", camera::Mode::First),
