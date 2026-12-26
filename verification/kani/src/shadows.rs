@@ -177,7 +177,8 @@ fn a_map_that_waits_gets_its_turn_within_three_frames() {
 /// While nothing changes, no land is drawn at all, and things that move are drawn only into
 /// their patches, after the patches of the frame before got their land back.
 #[kani::proof]
-#[kani::unwind(7)]
+// Two patches are compared as eight bytes each, which takes nine turns of the loop.
+#[kani::unwind(9)]
 fn nothing_but_what_moves_is_drawn_while_the_land_rests() {
     let (mut plan, _) = any_state();
     kani::assume(plan.begun && !plan.stale.contains(&true));
