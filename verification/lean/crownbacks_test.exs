@@ -13,13 +13,13 @@ defmodule Wyram.CrownbacksTest do
   test "each surface population keeps equal breed slots and the reach of its first third" do
     [pieces, old, young] = Crownbacks.woodland()
 
-    check(pieces, 500, 3000, {0.4, 2.0}, 0.65, 1.0, {0.30, 14}, Blocks.WeatheredBone, [
+    check(pieces, 500, 1700, {0.4, 2.0}, 0.65, 1.0, {0.30, 14}, Blocks.WeatheredBone, [
       [skull: 710, arches: 700, thigh: 1486, shield: 875],
       [arm: 960, claws: 1590, skull: 950, shield: 1180],
       [neck: 620, joint: 1710, skull: 915, shield: 980]
     ])
 
-    check(old, 501, 1300, {0.75, 1.5}, 0.25, 0.32, {0.27, 7}, Blocks.Bone, [
+    check(old, 501, 850, {0.75, 1.5}, 0.25, 0.32, {0.27, 7}, Blocks.Bone, [
       [skull_and_neck: 200, ribcage: 200, foreleg: 200],
       [skull_and_neck: 200, upturned: 200, hindquarters: 200],
       [skull_and_neck: 200, rolled: 200, foreleg: 200]

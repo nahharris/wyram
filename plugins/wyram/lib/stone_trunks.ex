@@ -54,15 +54,15 @@ defmodule Wyram.StoneTrunks do
 
     %Structure{
       salt: 510,
-      distance: 2400,
-      # Calibrated with Crownbacks.woodland/0 for a single Surface biome.
+      distance: 1600,
       preference: 0.30,
       # The widest trunk measures 60 blocks at the largest size.
       scale: {0.6, 1.0},
       max_slope: 0.25,
       follow_ground: true,
-      # One bed for the whole grove, including the fallen pieces and chips.
-      burial: {0.72, 14},
+      # Leave about a third of the groves for excavations. Exposed groves
+      # still have fallen pieces and chips embedded in the bank.
+      burial: {0.34, 14},
       soil_cover: 0.56,
       sprout: Blocks.MantleOakLeaves,
       # Stone outlasts bone: the colossi of this generation have a wear of 1.
