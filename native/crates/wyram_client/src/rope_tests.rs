@@ -167,6 +167,40 @@ fn selected_piece_follows_the_chosen_hand_in_both_views() {
 }
 
 #[test]
+fn a_left_hand_block_clears_the_carousel_at_480_by_360() {
+    let mut stage = Stage::new();
+    stage.tell(ready());
+    stage.view.show_player = false;
+    stage.scene.left_handed = true;
+    stage.scene.aspect = 480. / 360.;
+    stage.scene.carousel_width = 40. / 480.;
+    stage.scene.selected = Some(1);
+    stage.scene.pieces.insert(
+        1,
+        crate::paint::Piece {
+            faces: [[[128; 3]; crate::paint::PIXELS]; 3],
+            height: 1.,
+            cutout: false,
+        },
+    );
+    for sway in [-0.018, 0., 0.018] {
+        stage.scene.bob = [0., sway];
+        let (vertices, _) =
+            stage
+                .scene
+                .vertices(&stage.player, &stage.world, &stage.view, 90., 0.02);
+        let mut edge = f32::INFINITY;
+        for index in stage.scene.foreground.clone() {
+            let p = Vec3::from_array(vertices[index as usize].position) - stage.view.position;
+            let x = 240. + 180. * p.x / -p.z;
+            edge = edge.min(x);
+            assert!(x < 240., "block crosses the crosshair");
+        }
+        assert!((44.0..65.0).contains(&edge), "left edge at {edge}px");
+    }
+}
+
+#[test]
 fn first_person_shades_only_the_block_and_keeps_its_frame_through_zoom() {
     use crate::paint::{PIXELS, Paint, Piece};
     let mut stage = Stage::new();

@@ -24,6 +24,8 @@ pub struct Scene {
     pub selected: Option<u16>,
     pub pieces: HashMap<u16, Piece>,
     pub aspect: f32,
+    /// Fraction of the window width occupied by the shortcut column.
+    pub carousel_width: f32,
     pub up: Vec3,
     pub bob: [f32; 2],
     /// The camera-relative piece is visible but never cast a world shadow.
@@ -123,15 +125,7 @@ impl Scene {
             if let Some(piece) = piece {
                 let start = vertices.len();
                 let transform = if hidden {
-                    carried::first(
-                        left,
-                        view,
-                        self.up,
-                        self.aspect,
-                        field_of_view,
-                        self.bob,
-                        piece.height,
-                    )
+                    carried::first(self, view, field_of_view, piece.height)
                 } else {
                     let size = height * 0.21;
                     Mat4::from_translation(hand)

@@ -124,6 +124,8 @@ pub struct Hud {
 
 /// Space between the interface and the window.
 const EDGE: f32 = 6.0;
+const SLOT_LEFT: f32 = EDGE + 10.;
+pub const CAROUSEL_WIDTH: f32 = SLOT_LEFT + pixel::SLOT;
 /// Inner width of the pause menu.
 const MENU: f32 = 220.0;
 /// Two columns keep all settings within 360 points and fit both F3 labels.
@@ -312,7 +314,7 @@ impl Hud {
             let row = cyclic_distance(i as f32 - midpoint);
             let y = screen.center().y + step * row - pixel::SLOT / 2.;
             // Each number stands left of its slot.
-            let corner = egui::pos2(screen.left() + EDGE + 10.0, y);
+            let corner = egui::pos2(screen.left() + SLOT_LEFT, y);
             Rect::from_min_size(corner, Vec2::splat(pixel::SLOT))
         };
         for i in 0..SLOTS {

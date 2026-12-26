@@ -39,16 +39,9 @@ pub(super) fn pose(model: &Rig, pose: &mut rig::Pose, left: bool) {
 
 /// Project a small 3D scene into the lower corner. The world FOV scales the
 /// image plane only. A fixed depth scale keeps perspective stable during zoom.
-pub(super) fn first(
-    left: bool,
-    view: &View,
-    up: Vec3,
-    aspect: f32,
-    fov: f32,
-    bob: [f32; 2],
-    height: f32,
-) -> Mat4 {
-    let side = if left { -1. } else { 1. };
+pub(super) fn first(scene: &Scene, view: &View, fov: f32, height: f32) -> Mat4 {
+    let side = if scene.left_handed { -1. } else { 1. };
+    let (up, aspect, bob) = (scene.up, scene.aspect, scene.bob);
     let aspect = if aspect > 0. { aspect } else { 4. / 3. };
     let right = view
         .direction
@@ -56,8 +49,11 @@ pub(super) fn first(
         .normalize_or(Vec3::X);
     let up = right.cross(view.direction);
     let half = (fov.to_radians() * 0.5).tan();
-    let size = 0.64 * (aspect / 1.32).min(1.);
-    let x = side * (aspect * 0.93 - size * 0.72 + bob[1]);
+    // Reserve the same strip on both sides, even while the carousel fades.
+    // At 480x360 a full-width projection put the block under slots 4 and 5.
+    let available = aspect * (1. - 2. * scene.carousel_width);
+    let size = 0.64 * (available / 1.32).min(1.);
+    let x = side * (available * 0.93 - size * 0.72 + bob[1]);
     let y = -1. + size * 0.46 - bob[0] * 0.6;
     let ray = view.direction + (right * x + up * y) * half;
     let depth = 0.14;

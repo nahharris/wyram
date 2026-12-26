@@ -27,7 +27,8 @@ impl Frame {
         // A panel uses its first pass to measure the layout. Keep both texture
         // updates and paint the shapes from the second pass.
         input.time = Some(0.);
-        let mut output = context.run_ui(input.clone(), |ui| hud.draw(ui, None));
+        // Let a changed shortcut settle at the center before the still picture.
+        let mut output = context.run_ui(input.clone(), |ui| hud.draw(ui, Some(1.)));
         input.time = Some(1.);
         output.append(context.run_ui(input, |ui| hud.draw(ui, None)));
         Self {
@@ -38,7 +39,7 @@ impl Frame {
     }
 }
 
-fn scale_for(hud: &Hud, size: [u32; 2]) -> u32 {
+pub fn scale_for(hud: &Hud, size: [u32; 2]) -> u32 {
     let fit = pixel::scale(size);
     match hud.settings.hud_scale {
         0 => fit,
