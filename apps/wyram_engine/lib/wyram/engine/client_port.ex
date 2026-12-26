@@ -86,6 +86,7 @@ defmodule Wyram.Engine.ClientPort do
       refusing_hooks: PluginManager.refusing_hooks(),
       placeable: PluginManager.placeable() |> Enum.sort() |> Enum.map(&elem(&1, 1)),
       characters: Characters.latest(),
+      world_start: Characters.world_start(),
       distant: distant_view(state),
       models: PluginManager.character_models(),
       poses: PluginManager.character_poses(),

@@ -290,6 +290,7 @@ fn the_controls_name_every_key_and_mouse_button() {
         "Left click: Break block",
         "Right click: Place block",
         "E: Inventory",
+        "M: Map",
         "1 to 9: Hotbar slot",
         "Wheel: Scroll slots",
         "F1: Hide interface",
@@ -680,7 +681,7 @@ fn carousel_settings_survive_restart_and_fit_the_smallest_window() {
     let mut player = Player::new(Settings::default());
     player.size = vec2(480., 360.);
     player.hud.screen = Screen::Settings;
-    for label in ["Bar: Always", "HUD: Auto"] {
+    for label in ["Bar: Always", "HUD: Auto", "Map: Always", "Compass: Always"] {
         let pos = player.find(label);
         player.click(pos, PointerButton::Primary);
     }
@@ -689,6 +690,8 @@ fn carousel_settings_survive_restart_and_fit_the_smallest_window() {
     next.size = player.size;
     next.hud.screen = Screen::Settings;
     next.find("Bar: Dynamic");
+    next.find("Map: Dynamic");
+    next.find("Compass: Dynamic");
     next.find("HUD: 1×");
     let window = Rect::from_min_size(Pos2::ZERO, next.size);
     for shape in next.draw(vec![]) {
@@ -812,4 +815,54 @@ fn f3_remembers_field_choices_but_starts_closed_after_restart() {
         assert_eq!(fields(&mut next), (fps, xyz));
     }
     std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn compass_tracks_world_start_across_turns() {
+    let mut player = Player::new(Settings::default());
+    player.hud.navigation.start = Some([30., -20.]);
+    player.hud.navigation.look([10., -20.], 0.);
+    assert!(player.find("Home").x > 320.);
+    player
+        .hud
+        .navigation
+        .look([10., -20.], std::f32::consts::FRAC_PI_2);
+    // The first text shape includes the one-pixel drop shadow.
+    assert!((player.find("Home").x - 320.).abs() <= 2.);
+    player
+        .hud
+        .navigation
+        .look([10., -20.], std::f32::consts::PI);
+    assert!(player.find("Home").x < 320.);
+}
+
+#[test]
+fn biome_change_reveals_the_map_and_dynamic_compass() {
+    use settings::Visibility::*;
+    let mut player = Player::new(Settings {
+        minimap: Dynamic,
+        compass: Dynamic,
+        ..Default::default()
+    });
+    player.hud.navigation.start = Some([0., 0.]);
+    player.hud.navigation.biome("open_sea".into());
+    assert!(player.texts().contains(&"Open Sea".into()));
+    assert!(player.texts().contains(&"Home".into()));
+    player.advance(vec![], 5.);
+    player.hud.navigation.biome("open_sea".into());
+    assert!(!player.texts().contains(&"Home".into()));
+    assert!(!player.texts().contains(&"Open Sea".into()));
+    player.hud.navigation.biome("high_meadows".into());
+    assert!(player.texts().contains(&"High Meadows".into()));
+    assert!(player.texts().contains(&"Home".into()));
+    player.hud.settings.minimap = Hidden;
+    assert!(!player.texts().contains(&"Home".into()));
+    player.hud.settings.compass = Always;
+    assert!(player.texts().contains(&"Home".into()));
+    player.hud.settings.compass = Hidden;
+    player.hud.press(KeyCode::KeyM);
+    assert!(player.texts().contains(&"High Meadows".into()));
+    assert!(!player.texts().contains(&"Home".into()));
+    player.hud.press(KeyCode::Escape);
+    assert_eq!(player.hud.screen, Screen::Play);
 }

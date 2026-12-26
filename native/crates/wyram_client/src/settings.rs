@@ -48,6 +48,8 @@ pub struct Settings {
     pub show_fps: bool,
     pub show_position: bool,
     pub carousel: Visibility,
+    pub minimap: Visibility,
+    pub compass: Visibility,
     /// Requested window pixels per interface pixel, zero for automatic fit.
     pub hud_scale: u32,
     /// Block names in the hotbar. Empty until the player changes it.
@@ -71,6 +73,8 @@ impl Default for Settings {
             show_fps: true,
             show_position: true,
             carousel: Visibility::Always,
+            minimap: Visibility::Always,
+            compass: Visibility::Always,
             hud_scale: 0,
             hotbar: Vec::new(),
         }

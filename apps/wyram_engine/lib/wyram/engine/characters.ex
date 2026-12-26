@@ -50,6 +50,7 @@ defmodule Wyram.Engine.Characters do
 
   def snapshot(server \\ __MODULE__), do: GenServer.call(server, :snapshot)
   def acknowledge, do: GenServer.cast(__MODULE__, :acknowledge)
+  def world_start, do: :ets.lookup_element(@table, :world_start, 2)
   def latest, do: :ets.lookup_element(@table, :latest, 2)
 
   if Mix.env() != :prod do
@@ -70,6 +71,12 @@ defmodule Wyram.Engine.Characters do
       if Keyword.get(options, :name, __MODULE__) == __MODULE__,
         do: :ets.new(@table, [:named_table, :set, :protected, read_concurrency: true]),
         else: :ets.new(@table, [:set, :protected])
+
+    # Capture the resolved definition before movement or restoration of a saved player.
+    if player = Enum.find(definitions, &(&1.id == "player")) do
+      {x, _, z} = player.position
+      :ets.insert(table, {:world_start, [x, z]})
+    end
 
     state = %{
       bodies: bodies,

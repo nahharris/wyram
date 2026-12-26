@@ -13,6 +13,7 @@ pub enum Screen {
     #[default]
     Play,
     Inventory,
+    Map,
     Menu,
     Settings,
     Controls,
@@ -71,6 +72,7 @@ const CONTROLS: &[(&str, &str)] = &[
     ("Left click", "Break block"),
     ("Right click", "Place block"),
     ("E", "Inventory"),
+    ("M", "Map"),
     ("1 to 9", "Hotbar slot"),
     ("Wheel", "Scroll slots"),
     ("F1", "Hide interface"),
@@ -92,6 +94,7 @@ pub struct Hud {
     pub screen: Screen,
     pub settings: Settings,
     pub hotbar: Hotbar,
+    pub navigation: crate::navigation::Navigation,
     pub blocks: Vec<Block>,
     pub crosshair: bool,
     /// Where a hook would hold, from the middle of the window to the right and down, in halves of its
@@ -173,6 +176,8 @@ impl Hud {
         self.screen = match (key, self.screen) {
             (KeyCode::Escape, Screen::Play | Screen::Settings | Screen::Controls) => Screen::Menu,
             (KeyCode::Escape, _) | (KeyCode::KeyE, Screen::Inventory) => Screen::Play,
+            (KeyCode::KeyM, Screen::Map) => Screen::Play,
+            (KeyCode::KeyM, Screen::Play) => Screen::Map,
             (KeyCode::KeyE, Screen::Play) => Screen::Inventory,
             (_, screen) => screen,
         };
@@ -188,6 +193,7 @@ impl Hud {
         if let Some(seconds) = seconds {
             self.fps.record(seconds);
             if self.screen == Screen::Play {
+                self.navigation.advance(seconds);
                 if std::mem::take(&mut self.hotbar.triggered) {
                     // One tenth of a second per layer, then three seconds fully open.
                     self.carousel_time = 40. - self.reveal();
@@ -218,6 +224,7 @@ impl Hud {
                 if self.diagnostics {
                     self.draw_diagnostics(ui, screen);
                 }
+                self.navigation.draw(ui, screen, &self.settings, false);
                 self.draw_hotbar(ui, screen);
                 self.draw_notices(ui, screen, seconds);
                 if !self.captured {
@@ -240,6 +247,7 @@ impl Hud {
                     }
                 }
             }
+            Screen::Map => self.navigation.draw(ui, screen, &self.settings, true),
             Screen::Inventory => {
                 self.draw_inventory(ui, screen);
                 self.draw_hotbar(ui, screen);
@@ -519,12 +527,19 @@ impl Hud {
                 #[cfg(not(target_arch = "wasm32"))]
                 ("V-sync", &mut s.vsync),
                 ("Camera effects", &mut s.camera_effects),
-                ("F3 FPS", &mut s.show_fps),
-                ("F3 coordinates", &mut s.show_position),
             ] {
                 let label = format!("{name}: {}", if *on { "on" } else { "off" });
                 *on ^= pixel::button(ui, &label);
             }
+            ui.columns(2, |columns| {
+                for (column, (name, on)) in columns.iter_mut().zip([
+                    ("F3 FPS", &mut s.show_fps),
+                    ("F3 coordinates", &mut s.show_position),
+                ]) {
+                    let label = format!("{name}: {}", if *on { "on" } else { "off" });
+                    *on ^= pixel::button(column, &label);
+                }
+            });
             ui.columns(2, |columns| {
                 use settings::Visibility::*;
                 if pixel::button(&mut columns[0], &format!("Bar: {:?}", s.carousel)) {
@@ -541,6 +556,21 @@ impl Hud {
                 };
                 if pixel::button(&mut columns[1], &format!("HUD: {scale}")) {
                     s.hud_scale = (s.hud_scale + 1) % 5;
+                }
+            });
+            ui.columns(2, |columns| {
+                use settings::Visibility::*;
+                for (column, (name, choice)) in columns
+                    .iter_mut()
+                    .zip([("Map", &mut s.minimap), ("Compass", &mut s.compass)])
+                {
+                    if pixel::button(column, &format!("{name}: {choice:?}")) {
+                        *choice = match *choice {
+                            Always => Dynamic,
+                            Dynamic => Hidden,
+                            Hidden => Always,
+                        };
+                    }
                 }
             });
             ui.columns(2, |columns| {

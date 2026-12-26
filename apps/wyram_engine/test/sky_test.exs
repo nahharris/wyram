@@ -104,8 +104,10 @@ defmodule Wyram.Engine.SkyTest do
     {sky, _} = start(dir, generation: rainy_land_over_dry_depths())
     land = Sky.at({0, 300, 0}, sky)
     assert %{haze: 1.0, tint: [1.0, 1.0, 1.0]} = land
+    assert land.biome == "z"
     assert land.rain > 0
     deep = Sky.at({0, -900, 0}, sky)
+    assert deep.biome == "a"
     assert %{rain: +0.0, haze: 9.0, tint: [1.0, 0.2, +0.0]} = deep
 
     hazes = for y <- 300..-900//-1, do: Sky.at({0, y, 0}, sky).haze
