@@ -453,6 +453,32 @@ fn every_block_triangle_winds_outward_for_back_face_culling() {
 }
 
 #[test]
+fn chunk_faces_share_the_corners_of_the_diagonal_even_inside_lava() {
+    let lava = RenderDescriptor {
+        height: 0.8,
+        liquid: 1,
+        ..Default::default()
+    };
+    let mut mesh = single_block(lava);
+    mesh.extend(built(&mut low_world(), |i| match i {
+        0..256 => 1,
+        256 => REED,
+        _ => 0,
+    }));
+    mesh.extend(single_block(WATER));
+    let batches = crate::quads::split(&mesh);
+    assert_eq!(batches[1].len(), 2);
+    for (cutout, quads) in [false, true].into_iter().zip(batches) {
+        let expected = mesh
+            .iter()
+            .copied()
+            .filter(|v| !v.paint.is_clear() && v.paint.is_cutout() == cutout);
+        let drawn = quads.iter().flat_map(|q| [0, 1, 2, 0, 2, 3].map(|i| q[i]));
+        assert!(drawn.eq(expected));
+    }
+}
+
+#[test]
 fn opaque_liquids_stay_visible_from_inside_after_back_face_culling() {
     let lava = RenderDescriptor {
         height: 0.8,

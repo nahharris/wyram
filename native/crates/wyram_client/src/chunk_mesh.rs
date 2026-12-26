@@ -306,9 +306,10 @@ fn layers<const PARTIAL: bool>(
                     let paint = Paint::block(cell.id, face, descriptor.opacity < 255);
                     let paint = if cell.wet { paint.wet() } else { paint };
                     // Opaque liquids are back-face culled; add the inside so a submerged
-                    // camera sees the liquid instead of looking out through it.
+                    // camera sees the liquid instead of looking out through it. Both
+                    // windings share corners 0 and 2 for the indexed terrain draws.
                     let order: &[usize] = if descriptor.liquid != 0 && descriptor.opacity == 255 {
-                        &[0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]
+                        &[0, 1, 2, 0, 2, 3, 0, 3, 2, 0, 2, 1]
                     } else {
                         &[0, 1, 2, 0, 2, 3]
                     };

@@ -43,6 +43,7 @@ mod pixel;
 #[cfg(test)]
 mod pose_sheets;
 mod posed;
+mod quads;
 #[cfg(not(target_arch = "wasm32"))]
 mod queue;
 #[cfg(not(target_arch = "wasm32"))]
@@ -350,6 +351,7 @@ struct Graphics {
     fog: fog::Fog,
     film: film::Film,
     distant_shared: distant::Shared,
+    chunk_indices: quads::Indices,
     meshes: HashMap<[i32; 3], (crate::gpu::Buffer, u32)>,
     /// The sprays of the same chunks. They cast no shadow, so only the world pass draws them.
     sprays: HashMap<[i32; 3], (crate::gpu::Buffer, u32)>,
@@ -577,6 +579,7 @@ impl Graphics {
             fog,
             film,
             distant_shared,
+            chunk_indices: quads::Indices::default(),
             meshes: HashMap::new(),
             sprays: HashMap::new(),
             #[cfg(diagnostics)]
@@ -715,11 +718,7 @@ impl Graphics {
             distant.mark(key);
         }
         self.blended.replace(key, vertices);
-        let (sprays, opaque): (Vec<_>, Vec<_>) = vertices
-            .iter()
-            .filter(|v| !v.paint.is_clear())
-            .copied()
-            .partition(|v| v.paint.is_cutout());
+        let [opaque, sprays] = quads::split(vertices);
         for (label, meshes, vertices) in [
             ("Chunk mesh", &mut self.meshes, opaque),
             ("Chunk sprays", &mut self.sprays, sprays),
@@ -728,6 +727,12 @@ impl Graphics {
                 meshes.remove(&key);
                 continue;
             }
+            self.chunk_indices.reserve(
+                &self.device,
+                &self.queue,
+                vertices.len() as u32,
+                "Chunk quad indices",
+            );
             let buffer = self
                 .device
                 .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -735,7 +740,7 @@ impl Graphics {
                     contents: bytemuck::cast_slice(&vertices),
                     usage: wgpu::BufferUsages::VERTEX,
                 });
-            meshes.insert(key, (buffer, vertices.len() as u32));
+            meshes.insert(key, (buffer, vertices.len() as u32 * 6));
         }
     }
 
@@ -884,11 +889,12 @@ impl Graphics {
                     self.blended.draw(pass);
                     return;
                 }
+                self.chunk_indices.bind(pass);
                 for (key, (buffer, count)) in &self.meshes {
                     let low = key.map(|chunk| chunk as f32 * 16.0);
                     if reach.touches(low, low.map(|v| v + 16.0)) {
                         pass.set_vertex_buffer(0, buffer.slice(..));
-                        pass.draw(0..*count, 0..1);
+                        pass.draw_indexed(0..*count, 0, 0..1);
                     }
                 }
                 if reach.steady && !characters.is_empty() {
@@ -951,13 +957,14 @@ impl Graphics {
                     (frustum::distance_squared(position, low, high), mesh)
                 })
                 .collect();
+            self.chunk_indices.bind(&mut pass);
             for (buffer, count) in frustum::nearest_first(in_sight) {
                 pass.set_vertex_buffer(0, buffer.slice(..));
-                pass.draw(0..*count, 0..1);
+                pass.draw_indexed(0..*count, 0, 0..1);
                 #[cfg(diagnostics)]
                 {
                     self.sample.opaque_draws += 1;
-                    self.sample.opaque_vertices += *count as usize;
+                    self.sample.opaque_vertices += *count as usize / 6 * 4;
                 }
                 #[cfg(target_arch = "wasm32")]
                 {
@@ -977,14 +984,16 @@ impl Graphics {
             // After everything solid, so that hidden sprays cost no light.
             if !self.sprays.is_empty() {
                 pass.set_pipeline(&self.spray_pipeline);
+                // Distant terrain binds its own index buffer.
+                self.chunk_indices.bind(&mut pass);
                 for (key, (buffer, count)) in &self.sprays {
                     if frustum.intersects_chunk(*key) {
                         pass.set_vertex_buffer(0, buffer.slice(..));
-                        pass.draw(0..*count, 0..1);
+                        pass.draw_indexed(0..*count, 0, 0..1);
                         #[cfg(diagnostics)]
                         {
                             self.sample.opaque_draws += 1;
-                            self.sample.opaque_vertices += *count as usize;
+                            self.sample.opaque_vertices += *count as usize / 6 * 4;
                         }
                     }
                 }
