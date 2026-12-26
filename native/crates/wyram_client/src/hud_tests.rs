@@ -392,7 +392,8 @@ fn sliders_change_the_view_distance() {
     player.hud.screen = Screen::Settings;
     let middle = player.find("Far terrain rings: 3");
     player.drag(middle, middle + vec2(SETTINGS_WIDTH / 2.0, 0.0));
-    assert_eq!(player.hud.settings.rings, 4);
+    assert_eq!(player.hud.settings.rings, 5);
+    player.find("You see up to 5632 blocks far.");
     assert_eq!(player.hud.settings.near, 11);
     // Tab reaches each slider, and the arrow keys move it.
     let key = |key| Event::Key {
@@ -420,9 +421,10 @@ fn a_small_near_radius_brings_the_rings_it_needs() {
     let edge = vec2(SETTINGS_WIDTH / 2.0, 0.0);
     player.drag(near, near - edge);
     assert_eq!(player.hud.settings.near, 2);
-    // Only four rings are left to choose.
+    // Only four or five rings fit.
     let rings = player.find("Far terrain rings: 4");
-    player.drag(rings, rings - edge);
+    // Start on the four-ring side. The midpoint now selects five.
+    player.drag(rings - edge * 0.5, rings - edge);
     player.find("Far terrain rings: 4");
     player.find("You see up to 512 blocks far.");
     player.drag(near, near + edge);

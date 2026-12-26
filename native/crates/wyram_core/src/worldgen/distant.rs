@@ -19,6 +19,13 @@ fn sample(place: i32, cell: i32) -> i32 {
     place * cell + cell / 2
 }
 
+/// Whether something within `reach` of a coordinate touches no sample on that axis.
+/// Every column is a sample if a cell is one block wide.
+pub(super) fn misses(at: i32, reach: i32, cell: i32) -> bool {
+    let past = (at - cell / 2).rem_euclid(cell);
+    past.min(cell - past) > reach
+}
+
 /// Include parts widened into the outermost samples, also on adjacent tiles.
 fn structure_area(min: [i32; 3], max: [i32; 3], cell: i32) -> ([i32; 3], [i32; 3]) {
     (
@@ -28,7 +35,7 @@ fn structure_area(min: [i32; 3], max: [i32; 3], cell: i32) -> ([i32; 3], [i32; 3
 }
 
 impl Generator {
-    /// Packs one tile of cells that are 2, 4, 8 or 16 blocks wide. See `TileColumns`.
+    /// Packs one tile of cells that are 2, 4, 8, 16 or 32 blocks wide. See `TileColumns`.
     /// `edits` may include chunks outside the tile.
     pub fn distant_tile(
         &self,
@@ -49,7 +56,7 @@ impl Generator {
         submerged: &HashMap<u16, u16>,
     ) -> Result<Vec<u8>, &'static str> {
         let far = 1_000_000 / (cell.max(1) * TILE_CELLS);
-        if ![2, 4, 8, 16].contains(&cell) || key.iter().any(|v| !(-far..far).contains(v)) {
+        if ![2, 4, 8, 16, 32].contains(&cell) || key.iter().any(|v| !(-far..far).contains(v)) {
             return Err("invalid distant tile");
         }
         let (low, high) = self.bounds();
@@ -77,7 +84,9 @@ impl Generator {
                 if !submerged.is_empty() {
                     blocks.replace(|id| submerged.get(&id).copied().unwrap_or(id));
                 }
-                blocks.thicken(cell, keep, open);
+                if cell <= 16 {
+                    blocks.thicken(cell, keep, open);
+                }
                 pack(blocks.runs(), &mut bytes);
             }
         }
@@ -111,6 +120,10 @@ impl Generator {
         let mut column = self.column(x, z);
         nearby.open([x, z], &mut column);
         self.surface_blocks([x, z], &column, cell, features, blocks);
+        self.protected_height(&column)
+    }
+
+    fn protected_height(&self, column: &Column) -> i32 {
         if self.settings.biomes[column.land].bands.is_empty() {
             self.bounds().0 - 1
         } else {
@@ -147,6 +160,12 @@ impl Generator {
                 column.trail.push((y, block));
             });
             blocks.change(ground - near, ground, |y, _| self.base([x, y, z], &column));
+        }
+        // At 32 blocks a crown can paint over the entire tree. Smooth the
+        // bare slope first, leaving trunks, structures and edits intact.
+        if cell > 16 {
+            let open = |id| id == 0 || self.settings.biomes.iter().any(|b| b.water == id);
+            blocks.thicken(cell, self.protected_height(column), open);
         }
         let deep = match column.underworld {
             Some((roof, _)) if ground < roof => {
@@ -223,5 +242,22 @@ impl TileColumns {
         let index = ((z + 1) * SIDE + x + 1) as usize;
         let start = index.checked_sub(1).map_or(0, |i| self.ends[i]);
         &self.runs[start..self.ends[index]]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_what_reaches_no_sample_is_missed() {
+        for cell in [1, 2, 4, 8, 16, 32] {
+            for at in -80..80 {
+                for reach in 0..40 {
+                    let seen = (-90..90).any(|i| (sample(i, cell) - at).abs() <= reach);
+                    assert_eq!(misses(at, reach, cell), !seen, "{cell} {at} {reach}");
+                }
+            }
+        }
     }
 }

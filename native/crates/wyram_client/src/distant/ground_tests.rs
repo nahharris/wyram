@@ -89,17 +89,18 @@ fn the_first_frame_clears_the_heights_of_an_earlier_world() {
 fn a_tile_only_clears_heights_that_are_still_its_own() {
     let mut slots = Slots::default();
     cleared(&mut slots);
+    // Both share a place, and the window holds the first.
     let (here, there) = ([2, -3, 5], [2, 13, 5]);
     assert_eq!(slots.insert([4, 0, 0]), None);
+    assert_eq!(slots.insert(there), None);
     slots.remove(here);
     let place = slots.insert(here).unwrap();
     assert_eq!(place, [13 * 32, 5 * 32]);
-    assert_eq!(slots.insert(there), Some(place));
-    slots.remove(here);
-    slots.remove([4, 13, 5]);
+    slots.remove(there);
+    slots.remove([4, -3, 5]);
     assert!(cleared(&mut slots).is_empty());
-    slots.remove(there);
-    slots.remove(there);
+    slots.remove(here);
+    slots.remove(here);
     assert_eq!(cleared(&mut slots), [place]);
     assert!(cleared(&mut slots).is_empty());
 }
@@ -110,11 +111,100 @@ fn heights_written_again_between_two_frames_are_not_cleared() {
     cleared(&mut slots);
     let (here, there) = ([2, -3, 5], [2, 13, 5]);
     for next in [here, there] {
-        slots.insert(here);
+        slots.move_to(Slots::first([0, 0]));
+        slots.insert(here).unwrap();
         slots.remove(here);
-        slots.insert(next);
+        // The eye may have gone to the other tile meanwhile.
+        slots.move_to(Slots::first([next[1] * 64, 0]));
+        slots.insert(next).unwrap();
         assert!(cleared(&mut slots).is_empty());
         slots.remove(next);
         assert_eq!(cleared(&mut slots).len(), 1);
     }
+}
+
+/// Eyes on both sides of zero, at the borders of tiles and at the ends of the world.
+fn eyes() -> impl Iterator<Item = [i32; 2]> {
+    let along = [
+        0,
+        -1,
+        31,
+        32,
+        63,
+        64,
+        -64,
+        -65,
+        479,
+        480,
+        -1_000_033,
+        i32::MAX,
+        i32::MIN,
+    ];
+    along
+        .into_iter()
+        .flat_map(move |x| along.into_iter().map(move |z| [x, z]))
+}
+
+#[test]
+fn the_window_holds_every_place_that_the_light_reads_wherever_the_eye_is() {
+    assert_eq!(REACH, 448);
+    for eye in eyes() {
+        let slots = Slots {
+            first: Slots::first(eye),
+            ..Slots::default()
+        };
+        let tile = |block: i64| block.div_euclid(64) as i32;
+        let reach = |eye: i32, by: i64| i64::from(eye) + by;
+        // The four corners of what the light reads, with the room left for rounding.
+        for (x, z) in [(-480, -480), (-480, 480), (480, -480), (480, 480)] {
+            let [x, z] = [reach(eye[0], x), reach(eye[1], z)];
+            if [x, z].iter().all(|v| i32::try_from(*v).is_ok()) {
+                assert!(slots.holds([2, tile(x), tile(z)]), "{eye:?}");
+            }
+        }
+        assert!(!slots.holds([4, tile(eye[0].into()), tile(eye[1].into())]));
+    }
+}
+
+#[test]
+fn each_part_of_the_texture_belongs_to_one_tile_of_the_window() {
+    for eye in eyes() {
+        let slots = Slots {
+            first: Slots::first(eye),
+            ..Slots::default()
+        };
+        let mut tiles: Vec<_> = (0..PARTS).map(|index| slots.due(index)).collect();
+        for (index, key) in tiles.iter().enumerate() {
+            assert!(slots.holds(*key), "{eye:?} {key:?}");
+            assert_eq!(Slots::index(*key), index, "{eye:?} {key:?}");
+            // The same place 1,024 blocks further lies outside.
+            for [x, z] in [[16, 0], [-16, 0], [0, 16], [0, -16]] {
+                let far = [2, key[1].wrapping_add(x), key[2].wrapping_add(z)];
+                assert!(!slots.holds(far), "{eye:?} {far:?}");
+            }
+        }
+        tiles.sort();
+        tiles.dedup();
+        assert_eq!(tiles.len(), PARTS);
+    }
+}
+
+#[test]
+fn a_window_that_moves_drops_what_it_leaves_and_names_what_it_reaches() {
+    let mut slots = Slots::default();
+    cleared(&mut slots);
+    let (left, stays, reached) = ([2, -8, 0], [2, 7, 0], [2, 8, 0]);
+    assert_eq!(slots.insert(reached), None);
+    let place = slots.insert(left).unwrap();
+    slots.insert(stays).unwrap();
+    assert!(!slots.move_to(Slots::first([31, 0])));
+    assert!(slots.move_to(Slots::first([32, 0])));
+    // The tile that the window has reached belongs where the one that it left was.
+    assert_eq!(slots.missing(Slots::index(left)), Some(reached));
+    assert_eq!(slots.missing(Slots::index(stays)), None);
+    assert_eq!(slots.insert(left), None);
+    assert_eq!(cleared(&mut slots), [place]);
+    assert_eq!(slots.insert(reached), Some(place));
+    assert_eq!(slots.missing(Slots::index(left)), None);
+    assert!(cleared(&mut slots).is_empty());
 }

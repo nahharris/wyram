@@ -1,7 +1,7 @@
 ---------------------------- MODULE Handover ----------------------------
 EXTENDS Naturals, Sequences
 CONSTANTS Sends, Epochs, Queue
-Rings == {1, 2}
+CONSTANT Rings
 VARIABLES
   \* Engine: what it has sent, and packets still under way in their order.
   chunkSent, tileSent, inbox, sends,
@@ -23,13 +23,14 @@ coverage == <<mark, leaving, ready, leavingTiles>>
 picture == <<near, distant, before>>
 vars == <<engine, world, mesh, tiles, coverage, step, inView, picture>>
 
-\* One place of a column that has no other places, and the tiles of two rings over it.
+\* One place of a column that has no other places, and the tiles of the chosen rings over it.
 \* The mark of a place in a taller column only counts for its own place. There a tile
 \* waits for all marks, so it goes later than here.
-Init == /\ chunkSent = FALSE /\ tileSent = {} /\ inbox = <<>> /\ sends = 0
+Init == /\ chunkSent = FALSE
+        /\ tileSent \in (IF 5 \in Rings THEN {{}, Rings} ELSE {{}}) /\ inbox = <<>> /\ sends = 0
         /\ epoch = 0 /\ current = 0 /\ dirty = FALSE /\ job = 0 /\ done = 0
-        /\ mesh = FALSE /\ buffer = {} /\ wanted = {} /\ building = <<>>
-        /\ mark = FALSE /\ leaving = FALSE /\ ready = {} /\ leavingTiles = {}
+        /\ mesh = FALSE /\ buffer = tileSent /\ wanted = tileSent /\ building = <<>>
+        /\ mark = FALSE /\ leaving = FALSE /\ ready = tileSent /\ leavingTiles = {}
         /\ step = "packets" /\ inView = TRUE
         /\ near = FALSE /\ distant = FALSE /\ before = FALSE
 

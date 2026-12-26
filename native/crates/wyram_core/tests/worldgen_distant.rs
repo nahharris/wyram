@@ -98,7 +98,7 @@ fn a_cell_holds_the_blocks_of_the_column_in_its_middle() {
 }
 
 #[test]
-fn a_pitted_surface_keeps_the_same_holes_in_every_ring() {
+fn a_pitted_surface_keeps_the_same_holes_before_widening() {
     let mut world = settings();
     let s = &mut world.biomes[0].structures[0];
     s.wear = 0.9;
@@ -137,7 +137,7 @@ fn even_a_thin_upright_at_a_cell_corner_survives_every_ring() {
     }];
     let g = Generator::new(2026, world).unwrap();
     let anchors = g.structure_anchors([-4096; 2], [4096; 2]);
-    for cell in [2, 4, 8, 16] {
+    for cell in [2, 4, 8, 16, 32] {
         let &[x, y, z] = anchors
             .iter()
             .find(|[x, _, z]| x.rem_euclid(cell) == 0 && z.rem_euclid(cell) == 0)
@@ -217,11 +217,34 @@ fn tiles_agree_with_the_chunks_of_every_kind_of_world() {
 }
 
 #[test]
+fn fifth_ring_samples_the_middle_chunk_column_even_west_of_zero() {
+    let mut settings = worlds::low();
+    settings.carvers.clear();
+    for biome in &mut settings.biomes {
+        biome.features.clear();
+        biome.structures.clear();
+    }
+    let g = Generator::new(2026, settings).unwrap();
+    let tile = tile(&g, 32, [-1, 0]);
+    for [cx, cz] in [[0, 0], [15, 16], [31, 31]] {
+        // The center is the first block of the southeast chunk.
+        let [x, z] = [2 * (cx - 32) + 1, 2 * cz + 1];
+        let y = g.column(x * 16, z * 16).height;
+        let chunk = g.chunk([x, y.div_euclid(16), z]).unwrap();
+        let id = ChunkData::parse(&chunk)
+            .unwrap()
+            .get(y.rem_euclid(16) as usize * 256);
+        assert_ne!(id, 0);
+        assert_eq!(at(tile.column(cx, cz), y), id);
+    }
+}
+
+#[test]
 fn even_the_coarsest_ring_keeps_the_upper_bands_of_the_cliff() {
     let mut settings = worlds::mesas();
     settings.carvers.clear();
     let g = Generator::new(2026, settings).unwrap();
-    for cell in [2, 4, 8, 16] {
+    for cell in [2, 4, 8, 16, 32] {
         let (mut ledges, mut walls) = (0, 0);
         for key in [
             [768 / (32 * cell), 768 / (32 * cell)],
@@ -256,7 +279,7 @@ fn even_the_coarsest_ring_keeps_the_upper_bands_of_the_cliff() {
 #[test]
 fn neighboring_tiles_share_the_cells_along_their_border() {
     let g = Generator::new(2026, settings()).unwrap();
-    for cell in [2, 4, 8, 16] {
+    for cell in [2, 4, 8, 16, 32] {
         let west = tile(&g, cell, [3, 2]);
         let east = tile(&g, cell, [4, 2]);
         for z in -1..=TILE_CELLS {
@@ -290,7 +313,7 @@ fn the_surface_block_covers_a_whole_cell_so_gentle_slopes_do_not_show_soil() {
 fn invalid_tiles_are_rejected() {
     let g = Generator::new(1, Settings::default()).unwrap();
     assert!(g.distant_tile(3, [0, 0], &[]).is_err());
-    assert!(g.distant_tile(32, [0, 0], &[]).is_err());
+    assert!(g.distant_tile(64, [0, 0], &[]).is_err());
     assert!(g.distant_tile(2, [1_000_000, 0], &[]).is_err());
     assert!(g.distant_tile(16, [0, i32::MIN], &[]).is_err());
     let bytes = g.distant_tile(2, [0, 0], &[]).unwrap();
@@ -335,7 +358,7 @@ fn cells(g: &Generator, cell: i32, key: [i32; 3], data: &[u8], y: i32) -> Vec<u1
 fn saved_chunks_without_a_difference_leave_the_tile_alone() {
     let g = Generator::new(2026, worlds::low()).unwrap();
     let (key, data) = site(&g, 0);
-    for cell in [2, 4, 8, 16] {
+    for cell in [2, 4, 8, 16, 32] {
         let tile = [key[0], key[2]].map(|v| v.div_euclid(cell * 2));
         assert_eq!(
             g.distant_tile(cell, tile, &[(key, &data)]).unwrap(),
@@ -402,6 +425,26 @@ fn thin_walls_stay_visible_in_every_ring_but_poles_do_not_swell() {
         assert_eq!(count(&wall), 16 / cell as usize, "cells of {cell}");
         assert_eq!(count(&pole), usize::from(cell == 2), "cells of {cell}");
     }
+}
+
+#[test]
+fn a_fifth_ring_wall_can_cross_a_chunk_boundary() {
+    let g = Generator::new(2026, worlds::low()).unwrap();
+    let y = g.bounds().1.div_euclid(16);
+    let [a, b] = [[-2, y, -1], [-1, y, -1]];
+    let mut left = full(&g, a);
+    let mut right = full(&g, b);
+    for x in 0..8 {
+        set(&mut left, [8 + x, 5, 0], BRICK);
+        set(&mut right, [x, 5, 0], BRICK);
+    }
+    let show = |edits: &[([i32; 3], &[u8])]| {
+        let bytes = g.distant_tile(32, [-1, -1], edits).unwrap();
+        let tile = TileColumns::decode(&bytes).unwrap();
+        at(tile.column(31, 31), y * 16 + 5)
+    };
+    assert_eq!(show(&[(a, &left)]), 0);
+    assert_eq!(show(&[(b, &right), (a, &left)]), BRICK);
 }
 
 #[test]
@@ -476,7 +519,7 @@ fn tree() -> Feature {
 #[test]
 fn woodland_tiles_keep_leafy_trunks_without_widening_thin_limbs() {
     let g = Generator::new(2026, worlds::forest()).unwrap();
-    for cell in [2, 4, 8, 16] {
+    for cell in [2, 4, 8, 16, 32] {
         let mut trunks = 0;
         for offset in 0..3 {
             let key = [640 / (32 * cell) + offset, 640 / (32 * cell)];
@@ -512,7 +555,7 @@ fn trees_never_lose_their_trunks_in_coarse_cells() {
     let mut settings = worlds::low();
     settings.biomes[0].features = vec![tree()];
     let g = Generator::new(2026, settings).unwrap();
-    for cell in [4, 8, 16] {
+    for cell in [4, 8, 16, 32] {
         let tiles: Vec<_> = (0..4).map(|x| tile(&g, cell, [x, 32 / cell])).collect();
         let mut trees = 0;
         for (tile, x, z) in tiles

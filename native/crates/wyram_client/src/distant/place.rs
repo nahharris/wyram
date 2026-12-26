@@ -4,7 +4,7 @@
 use std::ops::Range;
 
 /// Columns repeat after this many chunks. It exceeds the widest possible view.
-pub const SIDE: i32 = 512;
+pub const SIDE: i32 = 1024;
 /// Layers of chunks repeat after this many. No world is higher.
 pub const LAYERS: i32 = u128::BITS as i32;
 /// Chunk columns without a distant tile. Rings are numbered from 1 outwards.

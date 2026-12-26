@@ -356,6 +356,11 @@ impl Renderer {
         !changes.is_empty()
     }
 
+    #[cfg(all(test, diagnostics))]
+    pub fn reorder(&mut self, order: &std::hash::RandomState) {
+        crate::whole_pictures::times::reorder(&mut self.tiles, order);
+    }
+
     /// Draws the solid or the clear part of tiles that `reach` keeps.
     pub fn cast(
         &self,

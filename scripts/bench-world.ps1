@@ -1,4 +1,4 @@
-param([string]$Output, [string]$Plugin)
+param([string]$Output, [string]$Plugin, [ValidateSet('flight','woodland')][string]$Scene = 'flight')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 if (-not $Output) { $Output = Join-Path $root ('bench\results\world-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '.json') }
@@ -28,7 +28,7 @@ try {
   $env:WYRAM_CLIENT_METRICS = Join-Path $run 'frames.jsonl'
   $env:WYRAM_WORLD_RUN_OUTPUT = $Output
   $env:ELIXIR_ERL_OPTIONS = '-noinput +B d'
-  mix run --no-start --no-compile bench/world_route.exs
+  mix run --no-start --no-compile bench/world_route.exs $Scene.ToLowerInvariant()
   if ($LASTEXITCODE -ne 0) { throw 'World run failed' }
 } finally {
   foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $previous[$name], 'Process') }

@@ -10,6 +10,7 @@ pub use tiles::build;
 mod coverage;
 mod draw;
 mod ground;
+mod grounds;
 mod mesh;
 #[cfg(test)]
 mod mesh_tests;
@@ -32,6 +33,7 @@ use wyram_core::worldgen::TileColumns;
 
 use crate::frustum::Frustum;
 use crate::light::Reach;
+use crate::rings::{MOST_RINGS, most_rings};
 #[cfg(diagnostics)]
 use crate::telemetry::FrameSample;
 use crate::world::Descriptors;
@@ -47,7 +49,6 @@ pub const MAGIC: &[u8] = b"WYD1";
 /// Every shader that draws distant terrain starts with this.
 pub const COVERAGE: &str = include_str!("coverage.wgsl");
 const MAX_BATCH: u16 = 16;
-const MAX_RINGS: u8 = 4;
 /// Time that uploads may take from one frame.
 const UPLOAD_TIME: Duration = Duration::from_micros(1_500);
 /// Fog covers this part of the view, up to its edge.
@@ -79,8 +80,8 @@ pub struct Config {
 
 impl Config {
     fn valid(&self) -> bool {
-        self.rings <= MAX_RINGS
-            && (1..=11).contains(&self.near)
+        (1..=11).contains(&self.near)
+            && self.rings <= most_rings(self.near)
             && (1..=place::LAYERS).contains(&self.height())
     }
 
@@ -97,18 +98,20 @@ impl Config {
     }
 
     /// How far chunks, heights of the ground and all land reach, in blocks. Darkness is
-    /// complete at the first distance, so that it hides the uneven end of the chunks. Full
-    /// columns already hold all that covers a place, and no tile tells their heights.
+    /// complete at the first distance, so that it hides the uneven end of the chunks. Heights
+    /// end with the finest ring, or with the window that their texture holds if that is
+    /// nearer. Full columns already hold all that covers a place, and no tile tells their
+    /// heights.
     fn depths(&self) -> [f32; 3] {
         if self.shape == Shape::Columns {
             return [0.0; 3];
         }
+        let heights = (self.near * ground::CELL * 16).min(ground::REACH);
         [
-            self.near as f32 - 0.5,
-            (self.near * ground::CELL) as f32,
-            self.reach() as f32,
+            self.near as f32 * 16.0 - 8.0,
+            heights as f32,
+            self.reach() as f32 * 16.0,
         ]
-        .map(|chunks| chunks * 16.0)
     }
 
     /// No chunk lies above this layer.
@@ -136,7 +139,7 @@ pub fn decode(bytes: &[u8]) -> Option<Vec<Tile>> {
     let mut tiles = Vec::with_capacity(usize::from(count));
     for _ in 0..count {
         let [cell] = take(&mut bytes)?;
-        if ![2, 4, 8, 16].contains(&cell) {
+        if ![2, 4, 8, 16, 32].contains(&cell) {
             return None;
         }
         let key = [
@@ -165,7 +168,7 @@ pub struct Distant {
     config: Config,
     coverage: Coverage,
     renderer: draw::Renderer,
-    heights: ground::Slots,
+    heights: grounds::Grounds,
     /// Surface changes since the previous interface frame. Empty means forgotten.
     pub surfaces: Vec<([i32; 2], Vec<u16>)>,
     /// What `Light::set_free` takes, as of the last frame.
@@ -228,9 +231,9 @@ impl Distant {
             meshes: tiles::Tiles::new(),
             config,
             // More rings may follow, and a missing ring has no tiles.
-            coverage: Coverage::new(config.height() as u32, MAX_RINGS),
+            coverage: Coverage::new(config.height() as u32, MOST_RINGS),
             renderer: draw::Renderer::new(device, format, shared, paint, light),
-            heights: ground::Slots::default(),
+            heights: grounds::Grounds::default(),
             surfaces: Vec::new(),
             free: [f32::MAX, 0.0],
             wanted: HashSet::new(),
@@ -270,7 +273,7 @@ impl Distant {
             self.meshes.forget(key);
             self.coverage.leave_tile(key);
             // It is drawn for a while longer, but too far away to matter for the light.
-            self.heights.remove(key);
+            self.heights.forget(key);
             if let [ground::CELL, x, z] = key {
                 self.surfaces.push(([x, z], Vec::new()));
             }
@@ -298,19 +301,24 @@ impl Distant {
         (matrix, eye): (Mat4, Vec3),
     ) -> (bool, Vec<[i32; 3]>) {
         let start = Instant::now();
-        self.heights
-            .clear(|place| shared.clear_heights(queue, place));
+        // The light reads heights around this very eye, see `main.rs`.
+        let block = [eye.x, eye.z].map(|v| v.floor() as i32);
+        self.heights.frame(block, |place, heights| match heights {
+            Some(heights) => shared.write_heights(queue, place, heights),
+            None => shared.clear_heights(queue, place),
+        });
         #[cfg(target_arch = "wasm32")]
         self.meshes.dispatch();
         while start.elapsed() < UPLOAD_TIME {
-            let Ok((key, mesh)) = self.meshes.try_recv() else {
+            let Ok((key, mut mesh)) = self.meshes.try_recv() else {
                 break;
             };
             if self.wanted.contains(&key) {
                 self.renderer.insert(device, queue, key, &mesh);
-                if let Some(place) = self.heights.insert(key) {
-                    shared.write_heights(queue, place, &mesh.heights);
-                }
+                let heights = std::mem::take(&mut mesh.heights);
+                self.heights.keep(key, heights, |place, heights| {
+                    shared.write_heights(queue, place, heights)
+                });
                 self.coverage.add_tile(key, &mesh.faces);
                 if !mesh.surface.is_empty() {
                     self.surfaces.push(([key[1], key[2]], mesh.surface));
@@ -394,6 +402,20 @@ impl Distant {
         self.renderer.draw(pass, sight, &self.coverage);
     }
 
+    /// Lets tiles enter the shadow maps in an order that other games can share.
+    #[cfg(all(test, diagnostics))]
+    pub fn reorder(&mut self, order: &std::hash::RandomState) {
+        self.renderer.reorder(order);
+    }
+
+    /// Whether every tile that arrived is drawn. The next frame counts as a long one, so that its
+    /// fog does not depend on how long loading took.
+    #[cfg(test)]
+    pub fn settle(&mut self) -> bool {
+        self.last_frame = Instant::now() - Duration::from_secs(60);
+        self.wanted.iter().all(|key| self.coverage.has(key))
+    }
+
     /// Fog follows the nearest missing terrain and never covers loaded chunks.
     fn fog(&mut self, eye: Vec3) -> [f32; 2] {
         let center = column(eye);
@@ -446,10 +468,53 @@ mod tests {
     }
 
     #[test]
+    fn heights_reach_to_the_end_of_the_finest_ring_at_every_view_of_today() {
+        let depths = |near, shape| {
+            let config = Config {
+                near,
+                shape,
+                rings: 3,
+                layers: [-64, 63],
+            };
+            config.depths()
+        };
+        for near in 1..=11 {
+            let blocks = [near * 16 - 8, near * 32, near * 128];
+            assert_eq!(depths(near, Shape::Ball), blocks.map(|v| v as f32));
+        }
+        // A finest ring that is wider than the window of heights ends there for the light.
+        assert_eq!(depths(14, Shape::Ball)[1], 448.0);
+        assert_eq!(depths(16, Shape::Ball)[1], ground::REACH as f32);
+        assert_eq!(depths(11, Shape::Columns), [0.0; 3]);
+    }
+
+    #[test]
+    fn view_packets_accept_five_rings_and_keep_the_old_limits() {
+        let mut config = Config {
+            near: 11,
+            rings: 5,
+            shape: Shape::Ball,
+            layers: [-64, 63],
+        };
+        assert!(config.valid());
+        assert_eq!(config.depths()[2], 5632.0);
+        config.rings = 6;
+        assert!(!config.valid());
+        config.rings = 4;
+        assert!(config.valid());
+        assert_eq!(config.depths()[2], 2816.0);
+        config.near = 12;
+        assert!(!config.valid());
+    }
+
+    #[test]
     fn packets_decode_to_tiles_and_damaged_ones_are_refused() {
         let g = Generator::new(1, Settings::default()).unwrap();
         let columns = g.distant_tile(4, [-3, 4], &[]).unwrap();
         let good = packet(4, &columns);
+        let wide = g.distant_tile(32, [-3, 4], &[]).unwrap();
+        assert_eq!(decode(&packet(32, &wide)).unwrap()[0].key, [32, -3, 4]);
+        assert!(decode(&packet(64, &wide)).is_none());
         let tiles = decode(&good).unwrap();
         assert_eq!(tiles.len(), 1);
         assert_eq!(tiles[0].key, [4, -3, 4]);
