@@ -1680,8 +1680,8 @@ impl Game {
             .map_or([480, 360], |g| [g.config.width, g.config.height]);
         self.characters.aspect = size[0] as f32 / size[1] as f32;
         self.characters.up = feel.up(view.direction);
-        self.characters.carousel_width =
-            hud::CAROUSEL_WIDTH * overlay::scale_for(&self.hud, size) as f32 / size[0] as f32;
+        self.characters.hand_inset =
+            self.hud.hand_inset() * overlay::scale_for(&self.hud, size) as f32 / size[0] as f32;
         self.characters.bob = feel.bob;
         let characters =
             self.characters

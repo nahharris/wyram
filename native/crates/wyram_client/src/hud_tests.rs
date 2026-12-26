@@ -916,6 +916,21 @@ fn compass_tracks_world_start_across_turns() {
 }
 
 #[test]
+fn dynamic_map_label_stays_above_the_held_block_during_reveal() {
+    let mut player = Player::new(Settings {
+        minimap: settings::Visibility::Dynamic,
+        ..Default::default()
+    });
+    player.size = vec2(480., 360.);
+    player.frame(vec![]);
+    player.hud.navigation.biome("high_meadows".into());
+    let partial = player.find("High Meadows");
+    let open = player.find("High Meadows");
+    assert_eq!(partial, open);
+    assert!(open.y < 254.);
+}
+
+#[test]
 fn biome_change_reveals_the_map_and_dynamic_compass() {
     use settings::Visibility::*;
     let mut player = Player::new(Settings {

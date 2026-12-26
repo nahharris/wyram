@@ -5,6 +5,11 @@ use std::collections::HashMap;
 use std::f32::consts::{PI, TAU};
 use wyram_core::worldgen::TILE_CELLS;
 
+const MAP_SIDE: f32 = 96.;
+const MAP_CENTER: f32 = MAP_SIDE / 2. + 8.;
+const MAP_BORDER: f32 = 2.;
+pub const MINIMAP_WIDTH: f32 = MAP_CENTER + MAP_SIDE / 2. + MAP_BORDER;
+
 enum Tile {
     Materials(Vec<u16>),
     Painted(egui::TextureHandle),
@@ -149,18 +154,18 @@ impl Navigation {
             let side = if large {
                 (screen.height() - 96.).min(screen.width() - 24.).min(288.)
             } else {
-                96.
+                MAP_SIDE
             };
             let center = if large {
                 screen.center() + vec2(0., 22.)
             } else {
-                screen.right_bottom() - vec2(56., 56.)
+                screen.right_bottom() - Vec2::splat(MAP_CENTER)
             };
             let mut painter = ui.painter().clone();
             painter.set_opacity((reveal * 10.).min(1.));
             let extent = (side * (0.2 + 4. * (reveal - 0.1).max(0.))).round();
             let map = Rect::from_center_size(center, Vec2::splat(extent));
-            painter.rect_filled(map.expand(2.), 0., Color32::from_black_alpha(185));
+            painter.rect_filled(map.expand(MAP_BORDER), 0., Color32::from_black_alpha(185));
             // The first ring extends twice the near radius in each direction.
             // Keep each two-block cell a whole number of art pixels, even during reveal.
             let zoom = (side / (settings.near as f32 * 32.)).ceil().max(1.);
@@ -184,7 +189,8 @@ impl Navigation {
                 let pos = if large {
                     map.center_top()
                 } else {
-                    map.right_top()
+                    // Keep the label out of the hand as the map grows and shrinks.
+                    center + vec2(side, -side) * 0.5
                 };
                 pixel::text(
                     &painter,

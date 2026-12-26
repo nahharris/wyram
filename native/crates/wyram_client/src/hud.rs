@@ -151,7 +151,7 @@ impl Warning {
 /// Space between the interface and the window.
 const EDGE: f32 = 6.0;
 const SLOT_LEFT: f32 = EDGE + 10.;
-pub const CAROUSEL_WIDTH: f32 = SLOT_LEFT + pixel::SLOT;
+const CAROUSEL_WIDTH: f32 = SLOT_LEFT + pixel::SLOT;
 /// Inner width of the pause menu.
 const MENU: f32 = 220.0;
 /// Two columns keep all settings within 360 points and fit both F3 labels.
@@ -160,6 +160,15 @@ const SETTINGS_WIDTH: f32 = 300.0;
 const NOTICE_SECONDS: f32 = 15.0;
 
 impl Hud {
+    /// Reserve the fully expanded component even while Dynamic hides it.
+    pub fn hand_inset(&self) -> f32 {
+        if self.settings.left_handed || self.settings.minimap == settings::Visibility::Hidden {
+            CAROUSEL_WIDTH
+        } else {
+            crate::navigation::MINIMAP_WIDTH
+        }
+    }
+
     pub fn set_health(&mut self, survival: bool, health: Option<f32>, harm: u64) {
         self.survival = survival;
         self.health = health;

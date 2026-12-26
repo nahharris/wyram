@@ -24,8 +24,8 @@ pub struct Scene {
     pub selected: Option<u16>,
     pub pieces: HashMap<u16, Piece>,
     pub aspect: f32,
-    /// Fraction of the window width occupied by the shortcut column.
-    pub carousel_width: f32,
+    /// Fraction of the window width reserved on the selected hand’s side.
+    pub hand_inset: f32,
     pub up: Vec3,
     pub bob: [f32; 2],
     /// The camera-relative piece is visible but never cast a world shadow.

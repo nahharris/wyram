@@ -49,10 +49,11 @@ pub(super) fn first(scene: &Scene, view: &View, fov: f32, height: f32) -> Mat4 {
         .normalize_or(Vec3::X);
     let up = right.cross(view.direction);
     let half = (fov.to_radians() * 0.5).tan();
-    // Reserve the same strip on both sides, even while the carousel fades.
-    // At 480x360 a full-width projection put the block under slots 4 and 5.
-    let available = aspect * (1. - 2. * scene.carousel_width);
-    let size = 0.64 * (available / 1.32).min(1.);
+    // At 480x360 the map leaves only 134px between its border and the
+    // center. Fill more of that span while keeping the inner corner off aim.
+    let available = aspect * (1. - 2. * scene.hand_inset);
+    let span = if scene.left_handed { 1.32 } else { 1.16 };
+    let size = 0.64 * (available / span).min(1.);
     let x = side * (available * 0.93 - size * 0.72 + bob[1]);
     let y = -1. + size * 0.46 - bob[0] * 0.6;
     let ray = view.direction + (right * x + up * y) * half;
