@@ -27,6 +27,7 @@ defmodule Wyram.Character.Definition do
     WallSlide
   }
 
+  alias Wyram.Block.Ref
   alias Wyram.Character.Body
 
   @max_abilities 16
@@ -47,7 +48,7 @@ defmodule Wyram.Character.Definition do
           model: String.t(),
           body: Body.t() | nil,
           abilities: [Ability.settings()],
-          food: Wyram.Block.Ref.t() | nil,
+          food: Ref.t() | nil,
           poses: %{String.t() => String.t()},
           position: {number(), number(), number()},
           yaw: number(),
@@ -99,8 +100,8 @@ defmodule Wyram.Character.Definition do
 
   defp valid_food?(nil), do: true
 
-  defp valid_food?(%Wyram.Block.Ref{plugin_id: plugin, local_id: local} = food),
-    do: Wyram.Block.Ref.new(plugin, local) == {:ok, food}
+  defp valid_food?(%Ref{plugin_id: plugin, local_id: local} = food),
+    do: Ref.new(plugin, local) == {:ok, food}
 
   defp valid_food?(_), do: false
 

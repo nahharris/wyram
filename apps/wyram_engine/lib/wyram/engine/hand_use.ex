@@ -1,6 +1,7 @@
 defmodule Wyram.Engine.HandUse do
   @moduledoc "Resolve an empty-hand use along the settled player's sight line."
   alias Wyram.Ability.Vector
+  alias Wyram.Block.Ref
   alias Wyram.Engine.{PluginManager, World}
 
   @reach 3.0
@@ -19,8 +20,8 @@ defmodule Wyram.Engine.HandUse do
 
   def food_id(definitions) do
     case Enum.find(definitions, &(&1.id == "player")) do
-      %{food: %Wyram.Block.Ref{} = ref} ->
-        PluginManager.blocks()[Wyram.Block.Ref.canonical_id(ref)]
+      %{food: %Ref{} = ref} ->
+        PluginManager.blocks()[Ref.canonical_id(ref)]
 
       _ ->
         nil

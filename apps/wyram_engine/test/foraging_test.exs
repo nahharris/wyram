@@ -1,11 +1,12 @@
 defmodule Wyram.Engine.ForagingTest do
   use ExUnit.Case, async: false
+  alias Wyram.Block.Ref
   alias Wyram.Character.Definition
   alias Wyram.Engine.{Characters, PluginManager, World, WorldSave}
 
   @tag :tmp_dir
   test "empty hand takes one configured food only when hungry, without healing", %{tmp_dir: dir} do
-    food = Wyram.Block.Ref.new!("test_addon", "prism")
+    food = Ref.new!("test_addon", "prism")
     id = Map.fetch!(PluginManager.blocks(), "test_addon:prism")
     definition = %{Definition.player() | food: food, position: {9050.5, 89.0, 9050.5}, pitch: 0.0}
     :ok = WorldSave.write_player(dir, :survival, %{health: 0.4, thirst: 0.0, hunger: 0.0})
