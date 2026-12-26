@@ -73,6 +73,8 @@ impl Queue {
             ClientPacket::PassTime { .. }
             | ClientPacket::SetWeather { .. }
             | ClientPacket::SetPlayMode { .. } => {}
+            #[cfg(diagnostics)]
+            ClientPacket::Play(_) => {}
             // Nothing is lost, because every input carries the counted presses.
             ClientPacket::Input { .. } => {
                 if let Some(index) = self

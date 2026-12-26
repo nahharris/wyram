@@ -105,6 +105,8 @@ pub struct Hud {
     pub position: Option<[i32; 3]>,
     /// Whether the mouse steers the view.
     pub captured: bool,
+    /// Whether an agent steers it instead.
+    pub agent: bool,
     pub quit: bool,
     /// Hour of the day and the name of the chosen weather.
     pub sky: Option<(f32, String)>,
@@ -350,7 +352,7 @@ impl Hud {
                 self.draw_vital(ui, screen, Vital::Breath);
                 self.draw_vital(ui, screen, Vital::Hunger);
                 self.draw_notices(ui, screen, seconds);
-                if !self.captured {
+                if !self.captured && !self.agent {
                     let place = screen.center() + vec2(0.0, 24.0);
                     let text = "Click to play";
                     pixel::text(

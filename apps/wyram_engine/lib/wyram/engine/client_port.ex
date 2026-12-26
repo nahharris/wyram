@@ -1,6 +1,7 @@
 defmodule Wyram.Engine.ClientPort do
   @moduledoc "Bounded binary transport to the native graphics client."
   use GenServer
+  alias Wyram.Engine.Play, warn: false
   alias Wyram.Engine.Trace, warn: false
   require Logger
 
@@ -47,6 +48,8 @@ defmodule Wyram.Engine.ClientPort do
   if Mix.env() != :prod do
     def teleport(x, y, z, yaw, pitch),
       do: GenServer.call(__MODULE__, {:teleport, x, y, z, yaw, pitch})
+
+    def play(packet), do: GenServer.call(__MODULE__, {:play, packet})
   end
 
   @impl true
@@ -212,6 +215,14 @@ defmodule Wyram.Engine.ClientPort do
   end
 
   if Mix.env() != :prod do
+    def handle_call({:play, _}, _from, %{port: nil} = state),
+      do: {:reply, {:error, :client_unavailable}, state}
+
+    def handle_call({:play, packet}, _from, state) do
+      send_packet(state.port, packet)
+      {:reply, :ok, state}
+    end
+
     def handle_call({:teleport, _, _, _, _, _}, _from, %{port: nil} = state) do
       {:reply, {:error, :client_unavailable}, state}
     end
@@ -341,6 +352,13 @@ defmodule Wyram.Engine.ClientPort do
   defp handle_packet(%{"type" => "set_weather", "weather" => name}, state) do
     if Sky.set_weather(name) == :ok, do: send_sky(state)
     state
+  end
+
+  if Mix.env() != :prod do
+    defp handle_packet(%{"type" => "play"} = packet, state) do
+      Play.report(packet)
+      state
+    end
   end
 
   defp handle_packet(_, state), do: state

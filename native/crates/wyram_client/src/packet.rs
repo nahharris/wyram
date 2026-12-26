@@ -81,4 +81,7 @@ pub enum ClientPacket {
         z: i32,
         id: u16,
     },
+    /// What became of a request to play.
+    #[cfg(diagnostics)]
+    Play(crate::play_session::Report),
 }
