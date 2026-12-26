@@ -21,11 +21,22 @@ defmodule Wyram.Character.Survival do
 
   defp resolve(body, harm) when harm > 0 do
     body = %{body | harm_sequence: body.sequence}
-    health = body.survival.health - harm
-    if health <= 0, do: %{body | respawn: 0}, else: put_in(body.survival.health, health)
+
+    case left(body.survival.health, harm) do
+      nil -> %{body | respawn: 0}
+      health -> put_in(body.survival.health, health)
+    end
   end
 
   defp resolve(body, _), do: Needs.recover(body)
+
+  @doc false
+  # The health that is left after this harm, or nil when it takes all of it.
+  # `verification/lean/Harm.lean` proves it as it stands.
+  def left(health, harm) do
+    rest = health - harm
+    if rest > 0, do: rest, else: nil
+  end
 
   # Check a bounded column per tick. A blocked or flooded start can change
   # while the player is away. Missing terrain never authorizes a return.

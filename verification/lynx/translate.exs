@@ -55,6 +55,8 @@ roots = [
   {Wyram.Character.Runner, :stay, 1},
   {Wyram.Character.Hit, :lowered?, 2},
   {Wyram.Character.Hit, :pushed, 3},
+  {Wyram.Character.Hit, :harm, 1},
+  {Wyram.Character.Survival, :left, 2},
   {Wyram.Character.Strike, :gain, 1},
   {Wyram.Character.Strike, :strength, 3},
   {Wyram.Character.Input, :edge, 4},
