@@ -25,7 +25,8 @@ pub struct Scene {
     pub pieces: HashMap<u16, Piece>,
     pub aspect: f32,
     pub up: Vec3,
-    /// The camera-relative hand and piece are visible but never cast a world shadow.
+    pub bob: [f32; 2],
+    /// The camera-relative piece is visible but never cast a world shadow.
     pub foreground: std::ops::Range<u32>,
     models: HashMap<String, Rig>,
     poses: Poses,
@@ -123,13 +124,13 @@ impl Scene {
                 let start = vertices.len();
                 let transform = if hidden {
                     carried::first(
-                        &mut vertices,
-                        model,
                         left,
                         view,
                         self.up,
                         self.aspect,
                         field_of_view,
+                        self.bob,
+                        piece.height,
                     )
                 } else {
                     let size = height * 0.21;
@@ -143,7 +144,7 @@ impl Scene {
                         ))
                         * Mat4::from_rotation_y(if left { -0.5 } else { 0.5 })
                 };
-                carried::draw(&mut vertices, piece, transform);
+                carried::draw(&mut vertices, piece, transform, hidden);
                 if hidden {
                     self.foreground = start as u32..vertices.len() as u32;
                 }

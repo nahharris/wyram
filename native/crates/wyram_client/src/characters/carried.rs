@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) const MAX_VERTICES: usize = 6 * 6 * paint::PIXELS + 2 * 36;
+pub(super) const MAX_VERTICES: usize = 6 * 6 * paint::PIXELS;
 
 /// Rope poses are authored right-handed. Reflect only the two arm chains
 /// across the sagittal plane, leaving facing, feet and camera unchanged.
@@ -37,16 +37,16 @@ pub(super) fn pose(model: &Rig, pose: &mut rig::Pose, left: bool) {
     }
 }
 
-/// Keep the item clear of the crosshair and the left carousel at every FOV.
-/// Compensate depth along the off-axis sightline so wide views do not stretch it.
+/// Project a small 3D scene into the lower corner. The world FOV scales the
+/// image plane only. A fixed depth scale keeps perspective stable during zoom.
 pub(super) fn first(
-    vertices: &mut Vec<Vertex>,
-    model: &Rig,
     left: bool,
     view: &View,
     up: Vec3,
     aspect: f32,
     fov: f32,
+    bob: [f32; 2],
+    height: f32,
 ) -> Mat4 {
     let side = if left { -1. } else { 1. };
     let aspect = if aspect > 0. { aspect } else { 4. / 3. };
@@ -56,44 +56,25 @@ pub(super) fn first(
         .normalize_or(Vec3::X);
     let up = right.cross(view.direction);
     let half = (fov.to_radians() * 0.5).tan();
-    let ray = view.direction + (right * (side * aspect * 0.62) - up * 0.62) * half;
+    let size = 0.64 * (aspect / 1.32).min(1.);
+    let x = side * (aspect * 0.93 - size * 0.72 + bob[1]);
+    let y = -1. + size * 0.46 - bob[0] * 0.6;
+    let ray = view.direction + (right * x + up * y) * half;
     let depth = 0.14;
-    let unit = depth * half * 0.31 * aspect.min(1.);
-    let grip = Mat4::from_cols(
+    let unit = depth * half * size;
+    Mat4::from_cols(
         (right * unit).extend(0.),
         (up * unit).extend(0.),
-        (-ray * unit).extend(0.),
+        (-ray * depth * 0.30).extend(0.),
         (view.position + ray * depth).extend(1.),
-    );
-    let role = if left {
-        "left_lower_arm"
-    } else {
-        "right_lower_arm"
-    };
-    if let Some(arm) = model.role(role) {
-        let boxes = &model.source.bones[arm].boxes;
-        for (center, size, part) in [
-            ([0., -0.78, 0.], [0.68, 0.52, 0.65], boxes.last()),
-            ([0., -1.38, 0.], [0.74, 0.78, 0.7], boxes.first()),
-        ] {
-            if let Some(part) = part {
-                rig::cuboid(
-                    vertices,
-                    &rig::Cuboid {
-                        center,
-                        size,
-                        color: part.color,
-                    },
-                    grip,
-                );
-            }
-        }
-    }
-    grip * Mat4::from_rotation_x(0.46) * Mat4::from_rotation_y(side * 0.65)
+    ) * Mat4::from_rotation_x(0.47)
+        * Mat4::from_rotation_y(side * 0.62)
+        // Keep the top of thin pieces in view.
+        * Mat4::from_translation(Vec3::Y * (1. - height))
 }
 
 /// One quad per run of same-colored texels, in piece-local coordinates.
-pub(super) fn draw(vertices: &mut Vec<Vertex>, piece: &Piece, transform: Mat4) {
+pub(super) fn draw(vertices: &mut Vec<Vertex>, piece: &Piece, transform: Mat4, foreground: bool) {
     let transform = transform
         * Mat4::from_translation(Vec3::Y * (piece.height - 1.) * 0.5)
         * Mat4::from_scale(Vec3::new(1., piece.height, 1.));
@@ -105,6 +86,14 @@ pub(super) fn draw(vertices: &mut Vec<Vertex>, piece: &Piece, transform: Mat4) {
         (Vec3::X, Vec3::NEG_Z, 1),
         (Vec3::NEG_X, Vec3::Z, 1),
     ] {
+        // Local fill keeps the faces distinct even in flat ambient light.
+        let tint = if !foreground || normal.z != 0. {
+            1.
+        } else if normal == Vec3::Y {
+            1.28
+        } else {
+            0.76
+        };
         let up = normal.cross(right);
         let step = 1. / paint::SIDE as f32;
         for (y, row) in piece.faces[kind]
@@ -126,10 +115,11 @@ pub(super) fn draw(vertices: &mut Vec<Vertex>, piece: &Piece, transform: Mat4) {
                 let b = a - up * step;
                 let d = a + right * (run.len() as f32 * step);
                 let c = d - up * step;
+                let paint = Paint::plain(run[0].map(|v| (v as f32 * tint).round() as u8));
                 for point in [a, b, c, a, c, d] {
                     vertices.push(Vertex {
                         position: transform.transform_point3(point).to_array(),
-                        paint: Paint::plain(run[0]),
+                        paint,
                     });
                 }
             }
