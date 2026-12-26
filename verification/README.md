@@ -775,6 +775,24 @@ texture is higher than what the light is told. The shortcuts themselves are in
 `the_shortcuts_of_the_search_change_no_picture` draws views with and without
 them on a graphics card and compares every value. It is run by hand.
 
+The [harnesses for the shadow maps](kani/src/shadows.rs) read
+`native/crates/wyram_client/src/light/plan.rs`, which decides what each map
+draws in a frame. The two nearest maps keep their land and draw only moving
+things in every frame. So the plan must know of every map whose land is
+outdated, and of every texel where a moving thing was drawn. The harnesses
+keep their own account of what the graphics card holds: whether each map shows
+the present land at the place where pixels look it up, and which texels of a
+map of 3 by 3 show a moving thing. One harness is the step of an induction.
+From any plan and any card that agree, a change of land, a drawn frame or a
+frame that was planned and then not drawn leaves them in agreement. After a
+drawn frame the nearest maps show the present land at the wanted place and
+only the things of this frame. The others show that a marked map that takes
+turns is drawn within three frames, and that a frame at rest draws no land.
+`Light::cast` follows the plan with a scissor around every patch, and
+`Light::changed` gets a box for every change. Both are outside the tools.
+The picture tests in `whole_pictures.rs` compare them with maps that are drawn
+in every frame, see [the testing guide](../docs/testing.md#whole-pictures).
+
 The [harnesses for the sky](kani/src/sky.rs) read two files of the client,
 `clouds/heights.rs` and `sky/weather.rs`. They cover all heights that a plugin may
 choose for the clouds, and any height of the eye. The nearest layer comes first, up

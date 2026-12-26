@@ -55,7 +55,7 @@ fn density(p: vec3<f32>) -> f32 {
 fn sun_reaches(p: vec3<f32>) -> f32 {
   for (var map = 0; map < OVERHEAD; map++) {
     let place = mapped(p, map);
-    if any(abs(place.xy - 0.5) > vec2<f32>(0.485)) || place.z > 1.0 { continue; }
+    if !covers(place, map) { continue; }
     return open_at(place, map);
   }
   return 1.0;

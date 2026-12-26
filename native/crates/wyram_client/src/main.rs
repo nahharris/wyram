@@ -759,7 +759,7 @@ impl Graphics {
     }
 
     fn replace_mesh(&mut self, key: [i32; 3], vertices: &[Vertex]) {
-        self.light.changed();
+        self.land_changed(key);
         if let Some(distant) = &mut self.distant {
             distant.mark(key);
         }
@@ -798,8 +798,14 @@ impl Graphics {
         }
     }
 
+    /// Tells the light that a chunk casts another shadow now.
+    fn land_changed(&mut self, key: [i32; 3]) {
+        let low = key.map(|chunk| chunk as f32 * 16.0);
+        self.light.changed(low, low.map(|v| v + 16.0));
+    }
+
     fn remove_mesh(&mut self, key: [i32; 3]) {
-        self.light.changed();
+        self.land_changed(key);
         self.meshes.remove(&key);
         self.sprays.remove(&key);
         self.blended.replace(key, &[]);
@@ -855,8 +861,8 @@ impl Graphics {
             self.light.set_depths(distant.depths());
             self.light.set_free(distant.free());
             released.into_iter().for_each(|key| self.remove_mesh(key));
-            if changed {
-                self.light.changed();
+            for [low, high] in changed {
+                self.light.changed(low, high);
             }
         }
         #[cfg(diagnostics)]
@@ -869,6 +875,10 @@ impl Graphics {
             up,
             reach: [height * aspect, height],
         };
+        let (before, after) = (foreground.start as usize, foreground.end as usize);
+        let casting = characters[..before].iter().chain(&characters[after..]);
+        self.light
+            .set_moving(light::around(casting.map(|corner| corner.position)));
         self.light.prepare(&self.queue, &self.mood, &view);
         self.film.rush(&self.queue, &view, feel);
         #[cfg(diagnostics)]
@@ -912,7 +922,11 @@ impl Graphics {
             (_, Some(Some(frame))) => &frame.texture,
             #[cfg(test)]
             (Target::Picture(texture), _) => texture,
-            _ => return,
+            _ => {
+                // The light planned a frame that nobody draws.
+                self.light.missed();
+                return;
+            }
         };
         #[cfg(diagnostics)]
         let encode_start = Instant::now();
@@ -935,16 +949,18 @@ impl Graphics {
                     self.blended.draw(pass);
                     return;
                 }
-                self.chunk_indices.bind(pass);
-                let chunks = self.meshes.iter().map(|(key, mesh)| {
-                    let low = key.map(|chunk| chunk as f32 * 16.0);
-                    ([low, low.map(|v| v + 16.0)], mesh)
-                });
-                for (buffer, count) in reach.nearest_first(chunks) {
-                    pass.set_vertex_buffer(0, buffer.slice(..));
-                    pass.draw_indexed(0..*count, 0, 0..1);
+                if reach.land {
+                    self.chunk_indices.bind(pass);
+                    let chunks = self.meshes.iter().map(|(key, mesh)| {
+                        let low = key.map(|chunk| chunk as f32 * 16.0);
+                        ([low, low.map(|v| v + 16.0)], mesh)
+                    });
+                    for (buffer, count) in reach.nearest_first(chunks) {
+                        pass.set_vertex_buffer(0, buffer.slice(..));
+                        pass.draw_indexed(0..*count, 0, 0..1);
+                    }
                 }
-                if reach.steady && !characters.is_empty() {
+                if reach.moving && !characters.is_empty() {
                     pass.set_vertex_buffer(0, self.characters.slice(..));
                     if foreground.start > 0 {
                         pass.draw(0..foreground.start, 0..1);
