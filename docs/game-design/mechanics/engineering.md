@@ -2,6 +2,8 @@
 
 Status: Proposals for review. Nothing here is agreed until the Agreed section says so.
 
+**Changed since, by the [combat session](decisions.md#combat-design-session-2026-12-26):** gear wears out (G10), and a piece can carry data and stacks with pieces whose data is equal (G11). A station that recovers gear is still to be designed. Text below that says otherwise is older.
+
 Engineering is one of the four creation domains, with combat, magic and building. The player promise includes "invent a machine". This page is the design tree for that promise and for the glider. Words follow the [glossary](../../../GLOSSARY.md). Words from other studies (station, holder, place) are used as those studies propose them. The glossary gives "part" to an eighth of a block of material, so this page says component for a block of a machine and for the frame or skin of a made thing.
 
 Decisions on this page carry the numbers that Hannah saw in the question dialog (E1 to E12). The table "Old numbers" maps the numbers that other studies still quote. Both rounds are answered. What is still open stands at the end, each with a default.

@@ -40,6 +40,12 @@ The record is in order of time, so an early answer can be changed by a later one
 | Meeting 2, point 6: the camp is set by resting on safe ground. | **H1.** The bed or hearth slept at last holds the camp. |
 | Meeting 2, round 2, point 4: every hazard leaves a way out that works without a tool. | **Point 31.** Against a creature that chases, the way out may be a gadget. |
 | Meeting 1, round 2, point 10: one grappling hook in progression play. | **Q19.** "A hook is just a gadget. No special treatment." |
+| Meeting 1, point 4: nothing made wears out, weapons included. | **G10.** Gear wears out. How it is mended is designed later. |
+| C3: two equal pieces are always one kind, and no piece carries data. | **G11.** A piece can carry data. Pieces stack when their data is equal, and the pack is still limited by its volume. |
+| F9: a creature raises its blow for about half a second first. | **G14.** Removed. Creatures fight by the same rules as a dwarf. |
+| F12: a shield is raised with the right button (reading of H2). | **G12.** A key of its own blocks, with a shield or without. The shield still takes a gadget slot. |
+| F7: armor reads the direction of a strike. | **G6.** Weak spots need the part that was hit. Armor by part stands and reads that part. |
+| H2 and H4: what the right button does. | **G13.** A tap uses, a hold charges or consumes. |
 | R8: coordinates on the screen from the start. Q12: health shows only when it matters. | **R11 and X2.** Coordinates are on the F3 debug screen. Each component of the screen has a Dynamic setting, off at first. |
 
 ## Round 0: premises for every team (2026-12-25)
@@ -447,3 +453,32 @@ Points where two studies still differ. Each is listed as open in the studies nam
 - Start new worlds and existing worlds without a saved mode in Creative. Save the chosen mode with the character in that world. Switching to Creative hides survival bars and suspends harm, recovery and needs. Returning to progression resumes the preserved values.
 - Give each HUD component Always, Dynamic and Hidden. Default to Always for applicable components. One scale applies to the HUD. Use thin continuous bars, small pixel-art icons on a consistent grid and subtle dark backgrounds. Use red for health, blue for thirst, amber for hunger and cyan for breath.
 - The [screen layout](reaching-the-realms.md) revises R11. The main hand defaults to right. The player's choice applies across camera views, tools, weapons, grappling and interaction animations. It leaves HUD positions unchanged.
+
+## Combat design session (2026-12-26)
+
+Held after the meeting, in chat and by question dialog. [Combat](combat.md) holds the design that follows from it. Where an earlier answer differs, these hold.
+
+G1. **The brief.** Typed, her words: "We should design for combat with lots of variation in attacks, defense and gear (dont you worry with creating gear for all materials, just a base default one is fine)". Bare hands: "punch and kicks combined with jumping, blocking and evading. No parry". Melee, single or double handed: "similar but no kicking". Ranged: "throwing projectiles (arrows, pebbles, blades) with physics and different speeds and angles". Also: "Head is more fragile to hits (potential head shots)" and "The more hurt you are the weaker/slower you get". Gear might include swords of different cuts, pierce and size, axes with one or two blades, battle hammers, bows, darts, clubs and staffs, and "« fire guns » (maybe late game engineering path)". Weapons differ in reach, area and speed. She then added "shields and hooks".
+G2. **How an attack is chosen.** Picked "Movement plus light/heavy": the movement of the body picks the attack, and each situation has a light and a heavy one. Against the recommendation (movement alone).
+G3. **Parry.** Picked "Nothing parries": defense is blocking and evading for everything. Against the recommendation (weapons and shields parry).
+G4. **Heavy attacks.** Picked "Hold to charge (Recommended)": hold to raise the weapon, release to strike, harder the longer the hold up to a limit, moving meanwhile and visible to everyone. A light attack still lands at the click (F1).
+G5. **Blocking.** Picked "Some harm gets through": every blocked hit still hurts a little, most through bare arms, less through a weapon, least through a shield. Against the recommendation (heavy attacks break a block).
+G6. **Weak spots.** Picked "Each kind has weak spots (Recommended)": the head for dwarves and most creatures, about double harm, and other places for some creatures. A helmet covers a dwarf's head.
+G7. **Being hurt.** Picked "In clear steps": unhurt, wounded, badly wounded, each with its own look and penalty. Against the recommendation (gradual below half). For the worst step she picked "Slower, but still runs (Recommended)": running and strikes drop to about three quarters, and jumps, rolls and the hook stay whole.
+    Tired and wounded: "their effects should add up, altho we should be able to distinguish wounded from hungry or thirsty".
+G8. **Kinds of harm.** Picked "Three kinds (Recommended)": cut is best on bare hide, pierce finds gaps and weak spots, blunt works through plates.
+G9. **The rest of the dialog.**
+    - Hooks: picked "Pull yourself to a creature" and "Pull creatures to you". Not picked: tripping and disarming, and hooked melee weapons.
+    - Interrupting: picked "It works both ways": heavy hits cancel a creature's blow and a dwarf's charge alike. Against the recommendation (creatures only).
+    - Two-handed weapons: picked "No shield with two-handed (Recommended)": the weapon itself blocks and lets more harm through.
+    - Ammunition: picked "Misses only": what misses can be picked up and what hits is spent. Thrown blades and axes always come back. Against the recommendation (all can be picked up).
+G10. **Wear.** Typed: "Starting to think gear must wear out and later we think about a recovery station or something". A direction. The details are open.
+G11. **Data on a piece.** Typed: "once again, I was wrong. Items stack per data up to the summed inventory volume limit. If needed we can set a max of different stacks".
+G12. **Attack and block inputs.** Typed: "left light, right heavy and keybind for block (shields would use the same keybind)".
+G13. **The right button.** Typed: "tapping right means use, hold means charge (if chargeable) or consume (if consumable). Nothing can be chargeable and consumable at once".
+G14. **Two-way fights.** Typed: "it's very important all rules and attacks are two way so fights are fair, difficulty level defines how skilled enemies can be". Asked about the half second in which a creature shows its blow (F9), which a dwarf does not have: "yeah we would probably need to remove it, no special rules".
+    Reading, not her words: the hesitation before a creature's light attack that was proposed in its place is dropped too, since it would be a special rule.
+G15. **Showing aggression.** Typed: "Maybe animation or particle could show the aggresive intentions of enemies". An idea, not yet a decision. It is presentation and changes no rule, so it fits G14.
+G16. **Refusing a hook.** Asked whether a kind that refuses hooks (L7) is a special rule under G14. Typed: "rather call it a capability". L7 stands.
+G17. **Variation in combos.** Typed about the first drawings of the attacks: "in combos we want variation. Like landing consecutive punches to an enemy should make you switch arms. Other could really just be mirrored and randomly pick a side (prefered hand side more often, but no different in damage dealt)".
+    Reading, not her words: any creature may be given the capability, a dwarf included, so it works both ways.

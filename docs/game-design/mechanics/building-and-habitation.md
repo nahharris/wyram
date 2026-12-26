@@ -2,6 +2,8 @@
 
 Proposals for review. Nothing here is agreed until the Agreed section says so.
 
+**Changed since, by the [combat session](decisions.md#combat-design-session-2026-12-26):** a tap of the right button uses, and a hold charges or consumes (G13). Text below that says otherwise is older.
+
 This team owns what makes a place a home or a workshop, the builder's side of forms, and the hand: what the two mouse buttons do. Words follow the [glossary](../../../GLOSSARY.md) and the words of collect-carry-make: material, form, cut, piece, part and pack. The code was read at commit `e3cf0d69` on 2026-12-25. The Surface docs named below are unmerged and live in the `wyram-surface-biomes` checkout. This version follows every decision in [decisions](decisions.md) to its end, X1 to X4 included. It is the closing version for this meeting: both rounds are answered, and what is still open is listed at the end. Decision numbers D1 to D25 are kept so that other studies can quote them.
 
 The proposal rests on two ideas.

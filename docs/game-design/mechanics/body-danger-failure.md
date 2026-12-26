@@ -2,6 +2,8 @@
 
 Status: The design meeting is closed. What Hannah decided is under Agreed. Everything else is this study's design and its starting numbers. What is still open is at the end, under "Open questions (not asked)".
 
+**Changed since, by the [combat session](decisions.md#combat-design-session-2026-12-26):** being hurt has three steps that slow and weaken a creature, and they add up with being tired (G7). Gear wears out (G10). Text below that says otherwise is older.
+
 This study covers five rows of the [mechanics inventory](../mechanics-inventory.md#3-body-danger-and-failure): health and damage including falls, breath and exposure, harmful contact, death and recovery, and hunger, thirst and temperature. Words follow the [glossary](../../../GLOSSARY.md). Words this study proposes are marked as working names.
 
 Everything below describes progression play. Creative play waives harm, hunger and thirst (Meeting 1).

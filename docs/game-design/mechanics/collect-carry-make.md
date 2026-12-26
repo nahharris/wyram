@@ -2,6 +2,8 @@
 
 Status: The design meeting closed on 2026-12-26. What Hannah decided is in the table of settled things and under Agreed. Everything else is a proposal. What is still open stands at the end, under "Open questions (not asked)", each with a default.
 
+**Changed since, by the [combat session](decisions.md#combat-design-session-2026-12-26):** gear wears out (G10), and a piece can carry data and stacks with pieces whose data is equal (G11). A tap of the right button uses, and a hold charges or consumes (G13). A shield is raised with the block key (G12). Text below that says otherwise is older.
+
 This page covers the loop that does not exist yet: taking materials from the world, owning them, and turning them into things. Words follow the [glossary](../../../GLOSSARY.md). See [resources and creation](../resources-and-creation.md) for the principles and the [roadmap](../roadmap.md#f02-minimum-resource-and-creation-contracts) for the F0.2 gate this loop has to pass.
 
 ## What exists
