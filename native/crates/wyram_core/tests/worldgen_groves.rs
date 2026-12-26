@@ -502,6 +502,55 @@ fn atlas() -> Settings {
 }
 
 #[test]
+fn replacing_two_plain_biomes_with_the_atlas_leaves_the_other_realms_in_place() {
+    let mut settings = atlas();
+    let mut plain = settings.clone();
+    plain.biomes.retain(|b| b.realm != Realm::Surface);
+    // Give each other realm a choice, with the same two candidates in both worlds.
+    for mut b in Settings::default().biomes {
+        if b.realm == Realm::Surface {
+            plain.biomes.push(b.clone());
+        } else {
+            b.climate[0] = 0.8;
+            settings.biomes.push(b.clone());
+        }
+        plain.biomes.push(b);
+    }
+    let full = Generator::new(2026, settings).unwrap();
+    let plain = Generator::new(2026, plain).unwrap();
+    // The generator sorts by realm, so the indices of all non-Surface biomes shift.
+    let shifted = |i: usize| i + (20 - 2);
+    let mut visited = [false; 20 + 2 + 2 + 2];
+    let mut raised = false;
+    for i in 0..32768 {
+        let x = (i * 137 % 4093 - 2046) * 16;
+        let z = (i * 487 % 4091 - 2045) * 16;
+        let a = plain.column(x, z);
+        let b = full.column(x, z);
+        assert_eq!(a.sea, b.sea);
+        assert_eq!(a.island, b.island);
+        assert_eq!(a.skies.map(shifted), b.skies);
+        assert_eq!(a.underworld.map(|(y, id)| (y, shifted(id))), b.underworld);
+        if a.sea.is_some() {
+            assert_eq!((a.height, shifted(a.land)), (b.height, b.land));
+        }
+        visited[b.land] = true;
+        if let Some(id) = b.skies {
+            visited[id] = true;
+        }
+        if let Some((roof, id)) = b.underworld {
+            visited[id] = true;
+            if a.height != b.height {
+                assert!(roof <= a.height.min(b.height) - 32);
+            }
+        }
+        raised |= b.height > a.height;
+    }
+    assert!(visited.iter().all(|seen| *seen), "{visited:?}");
+    assert!(raised);
+}
+
+#[test]
 fn the_full_atlas_reaches_all_families_with_room_above_the_peaks() {
     let g = Generator::new(2026, atlas()).unwrap();
     let mut visits = [0usize; 20];

@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [logic, columns, expansion, batch, carvers, realms, kani-1, kani-2, kani-3, kani-4, kani-5]
+        part: [logic, columns, expansion, batch, carvers, kani-1, kani-2, kani-3, kani-4, kani-5]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:

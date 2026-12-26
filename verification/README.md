@@ -25,9 +25,8 @@ translates fresh game code on each run.
 ### Kani placement and timings
 
 Each Kani runner lists the compiled harnesses and compares their count with the
-source declarations. Each harness named in [`large`](verify.sh) runs alone.
-This includes `every_realm_leaves_the_others` so its two worlds never share
-a runner with the cavern bed proof. For the rest, the runner reads
+source declarations. The four memory-intensive harnesses named in
+[`large`](verify.sh) each keep a runner. For the rest, the runner reads
 [estimated milliseconds](kani-times.tsv) from the checked-out commit. It
 assigns the longest remaining harness to the lightest shard. Ties go to the
 first full name in byte order and the lower shard number.
@@ -618,6 +617,18 @@ underworld and the shells of sealed caverns are left out, as they change the gro
 on purpose. The choice within a realm, the shape of the land and the caves are
 replaced there. Other proofs run the real ones with a list of biomes that lies
 nowhere in memory, so reading any biome of another realm fails.
+
+`every_realm_leaves_the_others` gives each populated realm two biomes,
+or three in the changed realm. None has a grove. To keep Kani from expanding
+all the Surface profiles, two stubs check the early returns of `region` and
+`stand`. They assert that the real `region_ids` finds no atlas and that
+the chosen ground has neither a border nor a grove. A fixture that enables
+either path must fail these checks. The proof does not cover the atlas.
+In [the grove tests](../native/crates/wyram_core/tests/worldgen_groves.rs),
+`replacing_two_plain_biomes_with_the_atlas_leaves_the_other_realms_in_place`
+compares 32,768 columns using the real generator. It visits all 20 Surface
+families and both biome choices in each other realm.
+
 [Air](lean/Air.lean) proves that the shares of all biomes add up to 1, with every
 rounding, for up to 32 biomes in each realm. It is about a copy of the few lines in
 Rust. The solver behind Kani finds such sums of fractions too hard.
