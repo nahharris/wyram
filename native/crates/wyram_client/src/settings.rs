@@ -54,6 +54,7 @@ pub struct Settings {
     pub health: Visibility,
     pub thirst: Visibility,
     pub breath: Visibility,
+    pub hunger: Visibility,
     /// Requested window pixels per interface pixel, zero for automatic fit.
     pub hud_scale: u32,
     /// Block names in the hotbar. Empty until the player changes it.
@@ -83,6 +84,7 @@ impl Default for Settings {
             health: Visibility::Always,
             thirst: Visibility::Always,
             breath: Visibility::Always,
+            hunger: Visibility::Always,
             hud_scale: 0,
             hotbar: Vec::new(),
         }

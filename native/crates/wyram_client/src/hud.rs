@@ -112,9 +112,11 @@ pub struct Hud {
     pub survival: bool,
     health: Option<f32>,
     thirst: Option<f32>,
+    hunger: Option<f32>,
     thirst_warning: Warning,
     pub breath: Option<f32>,
     breath_warning: Warning,
+    hunger_warning: Warning,
     last_harm: u64,
     warning: Warning,
     /// What the engine has to tell the player, such as why a world did not open.
@@ -142,6 +144,7 @@ struct Warning {
 enum Vital {
     Health,
     Thirst,
+    Hunger,
 }
 
 impl Warning {
@@ -163,7 +166,7 @@ const SLOT_LEFT: f32 = EDGE + 10.;
 const CAROUSEL_WIDTH: f32 = SLOT_LEFT + pixel::SLOT;
 /// Inner width of the pause menu.
 const MENU: f32 = 220.0;
-/// Two columns keep all settings within 360 points and fit both F3 labels.
+/// Three HUD columns keep the panel within 360 points tall.
 const SETTINGS_WIDTH: f32 = 420.0;
 /// How long notices stay, in seconds of play.
 const NOTICE_SECONDS: f32 = 15.0;
@@ -171,6 +174,10 @@ const NOTICE_SECONDS: f32 = 15.0;
 impl Hud {
     pub fn set_thirst(&mut self, thirst: Option<f32>) {
         self.thirst = thirst;
+    }
+
+    pub fn set_hunger(&mut self, hunger: Option<f32>) {
+        self.hunger = hunger;
     }
 
     /// Reserve the fully expanded component even while Dynamic hides it.
@@ -189,6 +196,7 @@ impl Hud {
             self.warning = Warning::default();
             self.thirst_warning = Warning::default();
             self.breath_warning = Warning::default();
+            self.hunger_warning = Warning::default();
         } else if harm != self.last_harm && harm != 0 {
             self.warning.hold = 3.3;
         }
@@ -261,6 +269,8 @@ impl Hud {
                     .advance(self.survival && self.thirst.unwrap_or(1.) <= 0.5, seconds);
                 self.breath_warning
                     .advance(self.survival && self.breath.unwrap_or(1.) < 1., seconds);
+                self.hunger_warning
+                    .advance(self.survival && self.hunger.unwrap_or(1.) <= 0.5, seconds);
                 self.navigation.advance(seconds);
                 self.warning
                     .advance(self.survival && self.health.unwrap_or(1.) < 1., seconds);
@@ -299,6 +309,7 @@ impl Hud {
                 self.draw_vital(ui, screen, Vital::Health);
                 self.draw_vital(ui, screen, Vital::Thirst);
                 self.draw_breath(ui, screen);
+                self.draw_vital(ui, screen, Vital::Hunger);
                 self.draw_notices(ui, screen, seconds);
                 if !self.captured {
                     let place = screen.center() + vec2(0.0, 24.0);
@@ -352,6 +363,13 @@ impl Hud {
                 13.,
                 Color32::from_rgb(49, 146, 250),
             ),
+            Vital::Hunger => (
+                self.settings.hunger,
+                &self.hunger_warning,
+                self.hunger,
+                26.,
+                Color32::from_rgb(248, 175, 49),
+            ),
         };
         let open = match visibility {
             settings::Visibility::Always => 0.3,
@@ -381,6 +399,15 @@ impl Hud {
                     paint(2. + i, 5. + i, 7. - 2. * i, 1., color);
                 }
                 paint(3., 3., 1., 1., Color32::from_rgb(255, 175, 166));
+            }
+            Vital::Hunger => {
+                // A cluster of three berries on a bent stem.
+                paint(5., 1., 3., 1., color);
+                paint(5., 2., 1., 1., color);
+                for (x, y) in [(2., 3.), (6., 3.), (4., 7.)] {
+                    paint(x, y + 1., 3., 1., color);
+                    paint(x + 1., y, 1., 3., color);
+                }
             }
             Vital::Thirst => {
                 for (row, span) in [1., 3., 3., 5., 7., 7., 5., 3.].into_iter().enumerate() {
@@ -724,39 +751,35 @@ impl Hud {
                 toggle(&mut columns[1], "F3 coordinates", &mut s.show_position);
             });
             let hand = if s.left_handed { "left" } else { "right" };
-            for row in [
-                [
-                    ("Health", &mut s.health),
-                    ("Thirst", &mut s.thirst),
-                    ("Breath", &mut s.breath),
-                ],
-                [
-                    ("Bar", &mut s.carousel),
-                    ("Map", &mut s.minimap),
-                    ("Compass", &mut s.compass),
-                ],
-            ] {
-                ui.columns(3, |columns| {
-                    use settings::Visibility::*;
-                    for (column, (name, choice)) in columns.iter_mut().zip(row) {
-                        if pixel::button(column, &format!("{name}: {choice:?}")) {
-                            *choice = match *choice {
-                                Always => Dynamic,
-                                Dynamic => Hidden,
-                                Hidden => Always,
-                            };
-                        }
-                    }
-                });
-            }
-            ui.columns(2, |columns| {
-                s.left_handed ^= pixel::button(&mut columns[0], &format!("Main hand: {hand}"));
+            let visibility = |ui: &mut Ui, name: &str, choice: &mut settings::Visibility| {
+                use settings::Visibility::*;
+                if pixel::button(ui, &format!("{name}: {choice:?}")) {
+                    *choice = match *choice {
+                        Always => Dynamic,
+                        Dynamic => Hidden,
+                        Hidden => Always,
+                    };
+                }
+            };
+            ui.columns(3, |columns| {
+                visibility(&mut columns[0], "Health", &mut s.health);
+                visibility(&mut columns[1], "Thirst", &mut s.thirst);
+                visibility(&mut columns[2], "Hunger", &mut s.hunger);
+            });
+            ui.columns(3, |columns| {
+                visibility(&mut columns[0], "Breath", &mut s.breath);
+                visibility(&mut columns[1], "Map", &mut s.minimap);
+                visibility(&mut columns[2], "Compass", &mut s.compass);
+            });
+            ui.columns(3, |columns| {
+                visibility(&mut columns[0], "Bar", &mut s.carousel);
+                s.left_handed ^= pixel::button(&mut columns[1], &format!("Main hand: {hand}"));
                 let scale = if s.hud_scale == 0 {
                     "Auto".to_owned()
                 } else {
                     format!("{}×", s.hud_scale)
                 };
-                if pixel::button(&mut columns[1], &format!("HUD: {scale}")) {
+                if pixel::button(&mut columns[2], &format!("HUD: {scale}")) {
                     s.hud_scale = (s.hud_scale + 1) % 5;
                 }
             });

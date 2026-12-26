@@ -108,9 +108,12 @@ defmodule Wyram.Plugin.Content do
   end
 
   defp bindings_valid?(:character, data, references) do
-    {poses, others} = Enum.split_with(references, &(&1.kind == :pose))
+    {blocks, rest} = Enum.split_with(references, &(&1.kind == :block))
+    {poses, others} = Enum.split_with(rest, &(&1.kind == :pose))
+    food = if data.food, do: [Ref.canonical_id(data.food)], else: []
 
-    MapSet.new(poses, & &1.id) == MapSet.new(Map.values(data.poses)) and
+    Enum.map(blocks, & &1.id) == food and
+      MapSet.new(poses, & &1.id) == MapSet.new(Map.values(data.poses)) and
       match?([%{kind: :model, data: %{id: id}}] when id == data.model, others)
   end
 

@@ -78,7 +78,10 @@ defmodule Wyram.Game.Config do
   def validate(_), do: {:error, :invalid_game_config}
 
   def references(config),
-    do: palette_references(config.palette) ++ worldgen_references(config.worldgen)
+    do:
+      palette_references(config.palette) ++
+        worldgen_references(config.worldgen) ++
+        for(%{food: %Ref{} = food} <- config.characters, do: food)
 
   defp palette_references(nil), do: []
   defp palette_references(palette), do: Map.values(palette)

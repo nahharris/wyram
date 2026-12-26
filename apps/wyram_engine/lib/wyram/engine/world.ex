@@ -109,6 +109,12 @@ defmodule Wyram.Engine.World do
     end
   end
 
+  @doc "Remove one food plant only if the region still sees the aimed block."
+  def harvest(position, expected) when is_integer(expected) and expected > 0 do
+    {key, local} = address(position)
+    call_region(region(key), {:harvest, key, local, expected})
+  end
+
   def get_blocks(positions) do
     {supported, outside} = positions |> Enum.uniq() |> Enum.split_with(&supported_position?/1)
 

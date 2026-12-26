@@ -22,6 +22,8 @@ pub struct Snapshot {
     #[serde(default)]
     pub breath: Option<f32>,
     #[serde(default)]
+    pub hunger: Option<f32>,
+    #[serde(default)]
     pub harm_sequence: u64,
     #[serde(default)]
     pub posture: String,

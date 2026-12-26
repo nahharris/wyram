@@ -714,6 +714,7 @@ fn carousel_settings_survive_restart_and_fit_the_smallest_window() {
         "Health: Always",
         "Thirst: Always",
         "Breath: Always",
+        "Hunger: Always",
         "Map: Always",
         "Compass: Always",
     ] {
@@ -731,6 +732,7 @@ fn carousel_settings_survive_restart_and_fit_the_smallest_window() {
     next.find("Health: Dynamic");
     next.find("Thirst: Dynamic");
     next.find("Breath: Dynamic");
+    next.find("Hunger: Dynamic");
     next.find("HUD: 1×");
     let window = Rect::from_min_size(Pos2::ZERO, next.size);
     for shape in next.draw(vec![]) {
@@ -977,6 +979,42 @@ fn thirst_warns_at_half_and_respects_its_own_visibility() {
     player.hud.settings.thirst = Always;
     player.hud.set_health(false, Some(1.), 0);
     assert_eq!(blue(&mut player, 1.), 0.);
+}
+
+#[test]
+fn hunger_warns_at_half_and_respects_its_own_visibility() {
+    use settings::Visibility::*;
+    let mut player = Player::new(Settings {
+        health: Hidden,
+        carousel: Hidden,
+        ..Settings::default()
+    });
+    let amber = |p: &mut Player, dt| {
+        p.advance(vec![], dt)
+            .into_iter()
+            .filter_map(|shape| match shape {
+                Shape::Rect(r) if r.fill == egui::Color32::from_rgb(248, 175, 49) => {
+                    Some(r.rect.width())
+                }
+                _ => None,
+            })
+            .fold(0., f32::max)
+    };
+    player.hud.set_health(true, Some(1.), 0);
+    player.hud.set_hunger(Some(1.));
+    let full = amber(&mut player, 1.);
+    assert!(full > 40.);
+    player.hud.settings.hunger = Dynamic;
+    player.hud.set_hunger(Some(0.501));
+    assert_eq!(amber(&mut player, 5.), 0.);
+    player.hud.set_hunger(Some(0.5));
+    assert_eq!(amber(&mut player, 1.), full / 2.);
+    assert_eq!(amber(&mut player, 30.), full / 2.);
+    player.hud.settings.hunger = Hidden;
+    assert_eq!(amber(&mut player, 1.), 0.);
+    player.hud.settings.hunger = Always;
+    player.hud.set_health(false, Some(1.), 0);
+    assert_eq!(amber(&mut player, 1.), 0.);
 }
 
 #[test]
