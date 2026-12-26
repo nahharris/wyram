@@ -8,7 +8,7 @@ public import Elixir.Wyram.Ability.Blow
 @[expose] public section
 
 namespace Moves
-open Lynx Shots
+open Lynx
 
 /-- The attack for the kind of the action, or "nil" without one, and what the body does. -/
 def attack (kind : String) (grounded carried fresh runs : Bool) : String :=
@@ -20,22 +20,22 @@ def attack (kind : String) (grounded carried fresh runs : Bool) : String :=
 /-- `Blow.which/5` answers for every state of a body. Without an answer the ability would fail, and the
 key would do nothing. -/
 theorem which (kind : String) (grounded carried fresh runs : Bool) :
-    Elixir.Wyram.Ability.Blow.«which/5» (.atom kind) (bool grounded) (bool carried) (bool fresh)
-      (bool runs) = .ok (.atom (attack kind grounded carried fresh runs)) := by
+    Elixir.Wyram.Ability.Blow.«which/5» (.atom kind) (Shots.bool grounded) (Shots.bool carried) (Shots.bool fresh)
+      (Shots.bool runs) = .ok (.atom (attack kind grounded carried fresh runs)) := by
   by_cases slides : kind = "slide"
   · subst slides
     cases grounded <;> cases carried <;> cases fresh <;> cases runs <;>
-      simp [Elixir.Wyram.Ability.Blow.«which/5», attack, bool]
+      simp [Elixir.Wyram.Ability.Blow.«which/5», attack, Shots.bool]
   by_cases swims : kind = "swim"
   · subst swims
     cases grounded <;> cases carried <;> cases fresh <;> cases runs <;>
-      simp [Elixir.Wyram.Ability.Blow.«which/5», attack, bool]
+      simp [Elixir.Wyram.Ability.Blow.«which/5», attack, Shots.bool]
   by_cases flies : kind = "fly"
   · subst flies
     cases grounded <;> cases carried <;> cases fresh <;> cases runs <;>
-      simp [Elixir.Wyram.Ability.Blow.«which/5», attack, bool]
+      simp [Elixir.Wyram.Ability.Blow.«which/5», attack, Shots.bool]
   cases grounded <;> cases carried <;> cases fresh <;> cases runs <;>
-    simp [Elixir.Wyram.Ability.Blow.«which/5», attack, bool, slides, swims, flies]
+    simp [Elixir.Wyram.Ability.Blow.«which/5», attack, Shots.bool, slides, swims, flies]
 
 /-- The answer is always one of the six that the abilities have settings and poses for. -/
 theorem always (kind : String) (grounded carried fresh runs : Bool) :

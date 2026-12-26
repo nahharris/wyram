@@ -195,8 +195,8 @@ These are the built-in abilities:
 | `Wyram.Ability.Swim` | Swimming at the surface of a liquid, diving along the look and leaping out | `speed` 3.5 and `fast_speed` 5.5 in water, `leap_speed` 12.0 in place of `fast_speed` for swimming up steeply, which says how high it leaps out, `waterline` 0.7 of its height that is in the water at the surface, `dive_angle` 35 degrees down from which on it dives, `bob` 0.04 blocks up and down at rest |
 | `Wyram.Ability.Bounce` | Being thrown back by [bouncy sides](#surfaces) | `least` 4.0, the slowest bounce that still happens, `boost` 7.0 more for a jump at the contact, `highest` 20.0 that boosts lead up to, `late` 0.1 and `early` 0.1 seconds for the press after and before the contact |
 | `Wyram.Ability.Fly` | Flying in all directions | `speed` 12.0, `acceleration` 40.0, `landing_speed` 5.0, `landing_duration` 0.08 |
-| `Wyram.Ability.Punch` | A light strike with a fist at each press. Punches that land in a row switch arms | `reach` 1.75, `harm` 0.05, `push` 2.5, `lift` 1.0, `width` 0.2, `kind` `:blunt`, `cooldown` 0.25 seconds in which the next one is weaker, down to `weakest` 0.2 of its strength, `chain` 1.0 seconds in which the other arm goes on |
-| `Wyram.Ability.Kick` | A heavy strike that charges while the key is held and lands on release | `reach` 2.0, `harm` 0.2, `push` 9.0 and `lift` 4.0 at full charge, `width` 0.25, `kind` `:blunt`, `charge` 0.8 seconds, `least` 0.4 of that without a charge, `cooldown` 0.6 and `weakest` 0.2 |
+| `Wyram.Ability.Punch` | A light strike at each press, a punch for a creature that stands. Punches that land in a row switch arms | `reach` 1.75, `harm` 0.05, `push` 2.5, `lift` 1.0, `width` 0.2, `aim` `:look`, `kind` `:blunt`, `cooldown` 0.25 seconds in which the next one is weaker, down to `weakest` 0.2 of its strength, `chain` 1.0 seconds in which the other arm goes on, and [`moves`](#an-attack-for-every-movement) |
+| `Wyram.Ability.Kick` | A heavy strike that charges while the key is held and lands on release, a kick for a creature that stands | `reach` 2.0, `harm` 0.2, `push` 9.0 and `lift` 4.0 at full charge, `width` 0.25, `aim` `:look`, `kind` `:blunt`, `leap` 0.0 blocks per second up, `charge` 0.8 seconds, `least` 0.4 of that without a charge, `cooldown` 0.6 and `weakest` 0.2, and [`moves`](#an-attack-for-every-movement) |
 | `Wyram.Ability.Hook` | Shoot, swing and reel | See the [rope settings](#choosing-abilities) below |
 
 #### Momentum
@@ -487,7 +487,7 @@ The `poses` say how the gecko looks when an ability asks for one. [Write your ow
 
 How it works, in the order you would write it:
 
-1. **Settings.** Write each as `name: {default, rule}`. A rule is `{:number, min, max}`, `{:integer, min, max}`, `:boolean` or `{:one_of, values}`. A wrong value fails the build. For a rule about several settings together, write `check/1` and return `:ok` or `{:error, message}`. If this check crashes during installation, Wyram refuses the package and names the ability and the failed check.
+1. **Settings.** Write each as `name: {default, rule}`. A rule is `{:number, min, max}`, `{:integer, min, max}`, `:boolean`, `{:one_of, values}` or `{:some, names, rules}` for a map with settings for some of these names. A wrong value fails the build. For a rule about several settings together, write `check/1` and return `:ok` or `{:error, message}`. If this check crashes during installation, Wyram refuses the package and names the ability and the failed check.
 2. **Ask.** `queries/1` returns a map of questions. `Query.sweep/2` asks how far the body can move, and `Query.support/1` whether it would stand on something. `size: {radius, height}` asks for a small body in place of its own, for example a hand that feels for an edge. Each answer is a `Wyram.Character.Contact` under the same key in `turn.answers`. Check `unavailable`: when it is true, the terrain there isn't loaded.
 3. **Decide.** `update/1` reads `turn.input` and the answers. `Turn.start/3` starts the action and `Turn.stop/1` ends it. The engine can end it too, so ask `Turn.acting?/1` instead of remembering it. To remember something else, declare `state: %{...}` next to `settings:` and change `turn.state`.
 4. **Move.** `move/1` proposes a velocity in blocks per second with `Turn.move/2`. Never compute a position. `Cling` presses upward and the engine stops the body at the ceiling, and at walls. `Turn.pose/3` names the pose to show; see [below](#write-your-own-pose).
@@ -537,9 +537,9 @@ def update(%{input: %{punching: true}} = turn),
 def update(turn), do: turn
 ```
 
-It goes from the eyes along the look for `reach` blocks, and `width` is how far beside that line it still touches a body. At the end of the step, when everyone has moved, the engine gives a [hit](#taking-hits) to every other creature that the strike touches with a clear line through terrain. Liquids don't stop it. Nobody can strike through terrain that isn't loaded, and a strike never changes a block.
+It goes from the eyes along the look for `reach` blocks, and `width` is how far beside that line it still touches a body. With `aim: :low` it goes from just above the feet straight ahead, as a sweep does, and with `aim: :down` from there straight down. At the end of the step, when everyone has moved, the engine gives a [hit](#taking-hits) to every other creature that the strike touches with a clear line through terrain. Liquids don't stop it. Nobody can strike through terrain that isn't loaded, and a strike never changes a block.
 
-- The part that the look aims at decides the weak spot, from `parts` of the struck body. The head of a dwarf takes double.
+- The part that the line aims at decides the weak spot, from `parts` of the struck body. The head of a dwarf takes double.
 - The faster the two close, the harder it hits, and the harder it pushes: nothing up to 5 blocks per second, then evenly up to double at 30. It doesn't matter who moves.
 - In its next step the ability learns from `Turn.landed/1` how many creatures it struck.
 
@@ -548,6 +548,29 @@ An ability strikes at most once in a step. A step that doesn't happen, because t
 An action shows only the poses of its owner. An ability that uses a free arm or leg meanwhile, such as a punch during a swing, says `use Wyram.Ability, gesture: true` and is listed before the others. Its poses then show during any action.
 
 `punching` and `kicking` in the input go from false to true once for each press. `left_handed` says which hand is the main one.
+
+#### An attack for every movement
+
+`Punch` and `Kick` give another attack for each movement of the body. Both ask `Wyram.Ability.Blow.movement/2`, and your ability can too:
+
+| Movement | When | Punch | Kick |
+| --- | --- | --- | --- |
+| `:slide` | During a slide | A sweep at the legs that lifts | Both feet, with a long push |
+| `:rope` | Something carries it through the air, such as a rope | A quick kick | Both feet, with the longest push |
+| `:air` | In the air otherwise | A kick ahead | A stomp straight down |
+| `:roll` | On the ground, up to `after_roll` seconds after a roll | An uppercut | A kick that throws up |
+| `:run` | On the ground, at least `run_speed` fast to where it looks | The shoulder | A flying kick with a small leap |
+| `:stand` | Anything else, also swimming and flying | A punch | A kick |
+
+The first row that fits decides. For a kick that is the movement at the release. A press during a roll waits for its end. A stomp stays ready until it lands on someone or the creature leaves the air.
+
+The setting `moves` has what differs from standing, for each movement that has an attack of its own. This creature runs slowly and butts with a hard push. In any other movement it strikes as if it stood:
+
+```elixir
+%Punch{run_speed: 4.0, moves: %{run: %{push: 12.0, harm: 0.1}}}
+```
+
+Without `moves` a creature gets the attacks of the dwarf. The poses have fixed names, which the documentation of both abilities lists. A creature without one of them shows a standard pose.
 
 ### Taking hits
 

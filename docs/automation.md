@@ -105,7 +105,7 @@ code as those of a person, so it meets the same rules, menus and delays. It need
 | Step | What it does |
 | --- | --- |
 | `{"wait":600}` | Waits this many milliseconds before the next step |
-| `{"press":"KeyW"}`, `{"release":"KeyW"}` | A key by its place on the keyboard, or `MouseLeft` and `MouseRight`. The left button punches and breaks when it goes down. The right one uses or places when it goes up within 200 milliseconds, and charges a kick when it is held for longer |
+| `{"press":"KeyW"}`, `{"release":"KeyW"}` | A key by its place on the keyboard, or `MouseLeft` and `MouseRight`. The left button strikes and breaks when it goes down. The right one uses or places when it goes up within 200 milliseconds, and charges a kick when it is held for longer |
 | `{"look":[yaw,pitch]}` | Looks in this direction, in radians |
 | `{"turn":[yaw,pitch]}` | Turns the look by this much |
 | `{"scroll":1}` | Turns the wheel by notches |

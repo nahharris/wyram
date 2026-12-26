@@ -200,7 +200,7 @@ defmodule Wyram.Poses.Attacks do
     %{
       length: 0.25,
       blend: 0.08,
-      own_view: %{parts: [:left_arm, :right_arm], raise: 40},
+      own_view: %{parts: [:left_arm, :right_arm], raise: 28},
       others: :move,
       frames: [
         {0.0, %{torso: 10, head: -8, left_arm: {-10, 8}, right_arm: {-10, 8}}},
@@ -478,7 +478,7 @@ defmodule Wyram.Poses.Attacks do
     %{
       length: 0.25,
       blend: 0.08,
-      own_view: %{parts: [:left_leg, :right_leg], raise: 32},
+      own_view: %{parts: [:left_leg, :right_leg], raise: 16},
       touching: :ground,
       frames: [
         {0.0, %{root: -40, head: 20, left_leg: 80, right_leg: 80}},
@@ -507,7 +507,7 @@ defmodule Wyram.Poses.Attacks do
     %{
       length: 0.55,
       blend: 0.05,
-      own_view: %{parts: [:left_leg, :right_leg], raise: 22},
+      own_view: %{parts: [:left_leg, :right_leg], raise: 6},
       touching: :ground,
       frames: [
         {0.0,
@@ -568,7 +568,7 @@ defmodule Wyram.Poses.Attacks do
     %{
       length: 0.45,
       blend: 0.05,
-      own_view: %{parts: [:right_arm], raise: -10},
+      own_view: %{parts: [:right_arm], raise: -22},
       touching: :ground,
       frames: [
         {0.0,
@@ -669,7 +669,7 @@ defmodule Wyram.Poses.Attacks do
     %{
       length: 0.6,
       blend: 0.05,
-      own_view: %{parts: [:right_leg], raise: 10},
+      own_view: %{parts: [:right_leg], raise: -4},
       touching: :ground,
       look: :none,
       frames: [

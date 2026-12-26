@@ -30,7 +30,18 @@ With the hook out, press F to let go. Release it before 0.25 seconds to shoot ag
 
 A dummy never hits back and never falls. A hit rocks it and pushes it, the light one far and the heavy one hardly at all. After 1.5 seconds it goes back to its place. A label above it says what the last hit was: the part and kind, the harm as a percentage of full health, what the speed added, how fast it was pushed, and how many hits it has taken. The plates stop three quarters of a cut and half of a stab, and nothing of a blow. Dummies aren't saved, so they stand in their places whenever the playground opens.
 
-Left click punches. Hold right click to charge a kick, and let go to land it. Each strikes along the crosshair, about two blocks far. Punches that land one after the other switch arms. A script can also hit the dummies directly; see `hit` in [automation](automation.md).
+Left click is a light attack, a punch. Hold right click to charge a heavy one, a kick, and let go to land it. Each strikes along the crosshair, about two blocks far. Punches that land one after the other switch arms. How you move picks the attack:
+
+| You | Left click | Hold and let go of right click |
+| --- | --- | --- |
+| stand or walk | punch | kick |
+| run | shoulder | flying kick |
+| are in the air | kick | stomp on whoever is below |
+| slide | leg sweep | kick with both feet |
+| come out of a roll | uppercut | rising kick |
+| swing on the hook | kick | kick with both feet |
+
+Click during a roll, and the attack comes at its end. A script can also hit the dummies directly; see `hit` in [automation](automation.md).
 
 The smooth block and the dummies are not part of the game. They come from a small plugin, `test/fixtures/plugins/test_playground`, that only the playground installs.
 
