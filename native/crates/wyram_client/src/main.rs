@@ -1368,7 +1368,7 @@ impl Game {
         if !repeat {
             self.change_screen(|hud| hud.press(code));
         }
-        if self.hud.screen != Screen::Play || code == KeyCode::Escape {
+        if self.hud.screen != Screen::Play || matches!(code, KeyCode::Escape | KeyCode::F3) {
             return;
         }
         if code == KeyCode::F5 {
@@ -2485,6 +2485,22 @@ mod tests {
         assert_eq!(intent["flight_request"], 1);
         assert_eq!(intent["hook_request"], 1);
     }
+    #[test]
+    fn f3_preserves_gameplay_intent_even_after_releasing_input() {
+        let mut game = Game::new();
+        game.press_key(KeyCode::KeyW, false);
+        let moving = game.sent();
+        game.press_key(KeyCode::F3, false);
+        assert_eq!(game.sent(), moving);
+        game.release_input();
+        let cancelled = game.sent();
+        assert_eq!(cancelled["cancel_actions"], true);
+        for repeat in [false, true] {
+            game.press_key(KeyCode::F3, repeat);
+            assert_eq!(game.sent(), cancelled);
+        }
+    }
+
     #[test]
     fn keys_pressed_in_a_menu_are_not_counted() {
         let mut game = Game::new();

@@ -74,7 +74,7 @@ The unmerged Surface studies name about 87 candidate materials. Their "reason to
 | Machines run on a summed budget, as in the Create mod. A fire box turns a machine while it burns fuel. Machine components break and place blocks. A hopper takes in items lying on it and passes them to the next holder, as in Minecraft. A pump moves counted water through pipes into tanks. The first machine is the mill: a water wheel and a millstone. | Hannah, E1 to E4, E10 and E12 |
 | The glider keeps the material of its frame, and that material changes how it flies. A lamp is a gadget, and so is a shield. A map and a compass need no gadget. | Hannah, E6, R5, R8 and F12 |
 | A drop may be by chance, as in Minecraft. A layer that weather laid gives its material. Flowing lava that water touches becomes stone, without end. A recipe appears when a dwarf first holds one of its ingredients. Shortcuts change only when the player sets them. | Hannah, C4 to C7 and K7 |
-| On the screen the held item is at the bottom left with the hot bar above it. Each component of the screen has a setting, Dynamic, and every component shows all the time at first. Coordinates are on a debug screen on F3. | Hannah, R11, X2 and X3 |
+| The hot bar is vertical and centered along the left edge. The selected item appears in the chosen hand. HUD components start visible with Dynamic off. Coordinates are on F3. | R11, X2 and X3, revised in the survival first pass |
 | Tools strike too, harder than a bare hand. A weapon head's material is a trade-off between heavy and quick. A station may name plain tests of its place. There are no plans and no volume tools in creative play. | Hannah, F10, F11, H10 to H12 |
 | The right button uses the aimed block and places while sneaking. A weapon aimed at a block breaks it at the speed of bare hands. Drinking from aimed water needs an empty or greyed shortcut. A beam set upright is a post and a panel laid flat is a board, one kind each. Among creatures only dwarves break and place at first. | Hannah, H2 to H5 and H7 |
 | Weather lays real layers of snow, ash or sand and takes them away again. Grass spreads, trees need planting, and surface food plants need open sky, which leaves and glass let through. No drinkable water is promised anywhere, also not at the start. Rain leaves puddles that quench thirst. | Hannah, W3 to W5, W9, W10, R6 and R13 |
@@ -653,7 +653,7 @@ What follows. The room used is one sum over everything in the pack. That keeps t
 
 Agreed: amounts are always shown, as amounts and not as volume, and a bar that hides until the pack is nearly full is rejected. A full pack refuses nothing: the item stays on the ground, as in Minecraft. Decided in round 4 (Q16): the room left shows on the pack screen only, as blocks used and total, with a short notice near the hotbar when an item cannot be picked up for lack of room.
 
-What follows. Nothing about room is on the play screen. The engine sends used and total room with the pack, and says why a pickup left pieces lying. The client draws both. Where notices show on the new screen was not said (R11). The default keeps Q16: beside the hot bar, at the bottom left.
+What follows. Nothing about room is on the play screen. The engine sends used and total room with the pack, and says why a pickup left pieces lying. The client draws both. Where notices show on the new screen was not said (R11). The default keeps Q16: beside the hot bar on the left.
 
 ### 38. The hotbar and the pack screen with many kinds
 
@@ -672,21 +672,23 @@ Nine shortcuts now face about 40 kinds of building piece (decision 10). Decided 
 
 If nine prove too few, building-and-habitation names a second row of shortcuts as the fallback.
 
-**On the screen (R11, X2).** This study owns two components of the screen: the held item and the hot bar. The layout of the whole screen, the Dynamic setting and the F3 screen are written once, in the section on the screen in [reaching-the-realms](reaching-the-realms.md). What belongs here:
+**On the screen.** See [reaching-the-realms](reaching-the-realms.md) for the layout and Dynamic transitions.
 
-- The hot bar of R11 is the hotbar of this page: the row of nine shortcuts, each with its kind and its amount. It sits at the bottom left, above the held item.
-- The held item is the kind of the selected shortcut, shown larger at the bottom left with its name and its amount. An empty selected shortcut shows an empty hand. A greyed one shows its kind greyed, at amount zero.
-- Each of the two has its own Dynamic setting. With Dynamic on, it shows only when the item changes: the selection moves, the selected shortcut is set or stepped, or its amount changes. Every component shows all the time at first (X2), so both are always in sight until the player turns Dynamic on.
+- The vertical hot bar at center left is a carousel of nine shortcuts. Each keeps its number, kind and amount. Keys 1 through 9 select by number. Scrolling wraps between 9 and 1, including empty shortcuts. Only the display rotates. Selecting 2 puts 1 directly above it and 3 directly below it, as shown here.
+- The player chooses the left or right hand as the dwarf's main hand. Show the selected item in that hand. There is no separate HUD display for it. Hide the empty hand in first person.
+- The hot bar starts visible (X2). With Dynamic on, it appears when the selection moves, the selected shortcut is set or stepped, or its amount changes.
 - The amount is always shown as an amount while the component shows, as agreed (37).
 
 ```
-     1        2        3        4        5        6        7        8        9
-+--------+--------+--------+--------+--------+--------+--------+--------+--------+
-| oak    | oak    | oak    | slate  | slate  | stone  |        | hazel  | water- |
-| planks | slab   | stair  | block  | slab   | axe    |        | rod    | skin   |
-|    212 |     64 |      0 |  1,480 |     96 |      1 |        |     37 |      3 |
-+--------+--------+--------+--------+--------+--------+--------+--------+--------+
-             ^ selected       greyed at 0                 empty
+  7  [ empty          ]
+  8  [ hazel rod   37 ]
+  9  [ waterskin    3 ]
+  1  [ oak planks 212 ]
+> 2  [ oak slab    64 ]  selected, center of expansion
+  3  [ oak stair    0 ]  greyed
+  4  [ slate    1,480 ]
+  5  [ slate slab  96 ]
+  6  [ stone axe    1 ]
 ```
 
 The pack screen is a table: one row per material, one column per form, the amount in each cell, with a search box. Made things are listed below it, then the slots.
@@ -1052,7 +1054,7 @@ What we answer to other teams. A line is agreed where it follows from Meeting 1 
 | life | What a creature gives or leaves, and whether feeding exists | What a creature leaves drops as items, as life now has it, and a drop may be by chance (C4, 45). Feeding is the eating step with another eater, and taking food needs no need (25). |
 | life | What a saddle is | Decided (L5): a mount must be tamed and wear a saddle to be steered. A saddle is a made thing with an ordinary recipe, put into the mount's saddle slot by hand, and it stays on the mount (30). Decided (F13): a mount that dies drops it as an item. |
 | building-and-habitation | Whether a new kind takes a shortcut by itself | Decided (C7): no. Shortcuts change only when the player sets them, so the free shortcut that drinks stays free (38). |
-| reaching-the-realms | The held item and the hot bar on the screen | This study owns the two components: what each shows and when its Dynamic setting shows it (38). The layout is in their section on the screen. |
+| reaching-the-realms | The hot bar | This study defines what it shows and what triggers it (38). The layout is in their section on the screen. |
 | magic | Whether a carried thing can grant an ability | Yes, from a slot or from the hand (17, 24). |
 | magic | Which cuts keep a material's property | Every cut keeps it, because the property belongs to the material. Only a making may change the material, as planing lantern bark into boards does. |
 | reaching-the-realms | Hook, lamp, air supply, glider, map | The hook is a gadget like any other. No dwarf starts with one in the designed game, and its recipe is an ordinary one (17). The glider is a gadget by the coordinator's reading of round 2. A lamp is a gadget that takes one of the three slots (R5), a shield is another (F12), and an air supply is proposed as one. There are three slots that take any gadget, so the kit is a choice (24). A map and a compass need nothing made or equipped, and coordinates are on the F3 screen (R8, R11, 22). A trail's loose single bones are generated blocks that a hand can pick. |
@@ -1064,7 +1066,7 @@ What other teams build on from this one, most pressing first:
 3. Decision 46, cover that gives its material and is saved like any block. changing-world and blocks-that-do-things declare cover in that form.
 4. Decision 16, a station that works only where the world runs, and the millstone as the first driven station. engineering and building-and-habitation build on it.
 5. Decision 14, the first numbers of a material. combat, engineering and magic each own what their reader computes.
-6. Decision 38, the held item and the hot bar. reaching-the-realms places them on the screen.
+6. Decision 38, the hot bar. reaching-the-realms places it on the screen.
 
 ## Prior art
 

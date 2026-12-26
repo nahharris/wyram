@@ -332,7 +332,7 @@ The earlier rules of this study are withdrawn: water near the start, a second bi
 
 ### H. The screen
 
-This is the one section for the whole screen while a dwarf plays. body-danger-failure owns what the bars mean, and collect-carry-make owns the held item and the hot bar. Both point here for where a component stands and when it shows. The pack screen and the menus stay with their owners.
+This is the one section for the whole screen while a dwarf plays. body-danger-failure owns what the bars mean, and collect-carry-make owns the hot bar. Both point here for where a component stands and when it shows. The pack screen and the menus stay with their owners.
 
 **H1. Hannah's words.** Typed under R11 on 2026-12-26:
 
@@ -355,8 +355,7 @@ This is the one section for the whole screen while a dwarf plays. body-danger-fa
 | --- | --- | --- | --- |
 | Compass | a horizontal bar at the top | when the map shows | this study (H4) |
 | Health, thirst and hunger | bars at the top left | each one when it is low | body-danger-failure |
-| Held item | bottom left | when the item changes | collect-carry-make |
-| Hot bar | above the held item | when the item changes, by a setting of its own | collect-carry-make |
+| Hot bar | vertical, centered along the left edge | when the item changes | collect-carry-make |
 | Map | bottom right | when the biome changes | this study (H5, H7) |
 | Biome's name | above the map | with the map | this study (H5) |
 
@@ -367,11 +366,11 @@ Called by a key, and never part of the layout:
 | Large map | its own key | The whole map, where marks are set and read and the sheets are turned (H6). |
 | Debug screen | F3 | Coordinates, the frame rate and the like, with content the player configures (H8). |
 
-"The hot bar" is the row of shortcuts, by the coordinator's reading. The held item is the piece of the selected shortcut.
+The survival first pass revises R11. The hot bar is a vertical carousel. The selected shortcut sits at the center of the left edge with four shortcuts above and four below. In Dynamic mode the selected shortcut fades in first. The others expand in pairs from nearest to farthest. They collapse back toward the selection before it fades out. A change of selection during the animation immediately updates the center and its neighbors. The selected item appears in the dwarf's main hand, left or right as the player chooses. It has no HUD component or Dynamic setting. In first person an empty hand is invisible.
 
 **H3. Dynamic.** Decided: "a presentation setting per hud component". Decided (X2): every component shows all the time at first, and Dynamic is something a player turns on.
 
-- With Dynamic off, a component always shows. With it on, the component appears at its trigger in the table above and leaves again a moment later.
+- Always shows the component whenever it applies. Hidden suppresses it. Creative hides survival bars in every setting. With Dynamic selected, the trigger in the table makes it fade in, then expand. To leave, it collapses first, then fades out.
 - The setting is kept on the client with the player's other settings, as "Show coordinates" is today. No rule reads it, and Elixir never knows it.
 - A hidden bar that appears when it is low is the clue that the hazard rule asks for. Nothing else has to warn.
 - Earlier answers it replaces: "health shows only when it matters" is now the Dynamic setting of the health bar, off at first.
@@ -478,7 +477,7 @@ The seeker is magic's. It finds what the trail does not, at the price of a slot.
 | Team | What this study needs |
 | --- | --- |
 | body-danger-failure | What "low" is for each bar (H3). A bar for breath. Their numbers are taken as they stand (F1, D3). |
-| collect-carry-make | What counts as "the item changes" for the held item and the hot bar (H3). A waterskin that is filled at water and is one drink. A glider that can be made from Surface materials and again on islands. A lamp and an air supply as gadgets. A saddle. Where notices show. |
+| collect-carry-make | What counts as "the item changes" for the hot bar (H3). A waterskin that is filled at water and is one drink. A glider that can be made from Surface materials and again on islands. A lamp and an air supply as gadgets. A saddle. Where notices show. |
 | life | Where a horse and a flying mount live and how one is tamed. Where a flying mount waits when its rider fails in the air, since it cannot stop there. What a dead mount drops besides its saddle. A food in the near part of every realm. No creature rule may depend on light. |
 | changing-world | The value of rising air, with island flanks feeding it. A wind of the day that reads from the ground. Shown water as the liquid on islands. Weather cover that never replaces a generated block such as a trail bone. |
 | blocks-that-do-things | The drink and air capabilities. A vent block that feeds rising air. A map color on a block, or none. How water reaches lava when no source is carried. |
@@ -526,7 +525,7 @@ Each has a default that this study builds on until someone asks. It is asked whe
 | What counts as "the item changes"? | A new selection, or a new kind in the selected shortcut. A change of amount does not count. | collect-carry-make |
 | When has the biome changed? | Once the dwarf is 8 blocks inside the new one. | the first build of the map |
 | Where does breath show? | A fourth bar at the top left, only under water. | the breath slice |
-| Where do the gadget slots show? | Beside the hot bar at the bottom left, with a Dynamic setting of their own. | the first gadget |
+| Where do the gadget slots show? | Beside the hot bar on the left, with a Dynamic setting of their own. | the first gadget |
 | Where does armor show? | Only on the pack screen. | armor |
 | Where do notices show, such as "room left"? | One line at the bottom middle that fades. | collect-carry-make's notices |
 | Where does a mount's health show? | With the bars at the top left, while riding. | the first mount |
