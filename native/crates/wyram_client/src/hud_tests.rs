@@ -1121,18 +1121,26 @@ fn compass_tracks_world_start_across_turns() {
     let mut player = Player::new(Settings::default());
     player.hud.navigation.start = Some([30., -20.]);
     player.hud.navigation.look([10., -20.], 0.);
-    assert!(player.find("Home").x > 320.);
+    let labels = player.texts();
+    assert!(!labels.contains(&"Home".into()));
+    for letter in ["N", "E", "S", "W", "H"] {
+        assert!(labels.contains(&letter.into()), "{letter}");
+    }
+    let home = player.find("H");
+    let east = player.find("E");
+    assert!(home.x > 320. && (home.x - east.x).abs() <= 1.);
+    assert!(home.y - east.y >= 12.);
     player
         .hud
         .navigation
         .look([10., -20.], std::f32::consts::FRAC_PI_2);
     // The first text shape includes the one-pixel drop shadow.
-    assert!((player.find("Home").x - 320.).abs() <= 2.);
+    assert!((player.find("H").x - 320.).abs() <= 2.);
     player
         .hud
         .navigation
         .look([10., -20.], std::f32::consts::PI);
-    assert!(player.find("Home").x < 320.);
+    assert!(player.find("H").x < 320.);
 }
 
 #[test]
@@ -1147,7 +1155,7 @@ fn dynamic_map_label_stays_above_the_held_block_during_reveal() {
     let partial = player.find("High Meadows");
     let open = player.find("High Meadows");
     assert_eq!(partial, open);
-    assert!(open.y < 254.);
+    assert!(open.y < 270. && (open.x - 408.).abs() <= 2.);
 }
 
 #[test]
@@ -1161,22 +1169,22 @@ fn biome_change_reveals_the_map_and_dynamic_compass() {
     player.hud.navigation.start = Some([0., 0.]);
     player.hud.navigation.biome("open_sea".into());
     assert!(player.texts().contains(&"Open Sea".into()));
-    assert!(player.texts().contains(&"Home".into()));
+    assert!(player.texts().contains(&"H".into()));
     player.advance(vec![], 5.);
     player.hud.navigation.biome("open_sea".into());
-    assert!(!player.texts().contains(&"Home".into()));
+    assert!(!player.texts().contains(&"H".into()));
     assert!(!player.texts().contains(&"Open Sea".into()));
     player.hud.navigation.biome("high_meadows".into());
     assert!(player.texts().contains(&"High Meadows".into()));
-    assert!(player.texts().contains(&"Home".into()));
+    assert!(player.texts().contains(&"H".into()));
     player.hud.settings.minimap = Hidden;
-    assert!(!player.texts().contains(&"Home".into()));
+    assert!(!player.texts().contains(&"H".into()));
     player.hud.settings.compass = Always;
-    assert!(player.texts().contains(&"Home".into()));
+    assert!(player.texts().contains(&"H".into()));
     player.hud.settings.compass = Hidden;
     player.hud.press(KeyCode::KeyM);
     assert!(player.texts().contains(&"High Meadows".into()));
-    assert!(!player.texts().contains(&"Home".into()));
+    assert!(!player.texts().contains(&"H".into()));
     player.hud.press(KeyCode::Escape);
     assert_eq!(player.hud.screen, Screen::Play);
 }
@@ -1324,5 +1332,69 @@ fn inventory_only_reveals_a_changed_selected_item_on_return_to_play() {
         let texts = player.texts();
         assert!(texts.contains(&"1".into()));
         assert!(!texts.contains(&"Glass".into()));
+    }
+}
+
+#[test]
+fn both_maps_crop_square_terrain_cells_to_a_landscape_window() {
+    for size in [vec2(480., 360.), vec2(960., 540.)] {
+        let mut player = Player::new(Settings::default());
+        player.hud.navigation.colors.extend([
+            (1, [96, 140, 62]),
+            (2, [122, 88, 60]),
+            (3, [30, 112, 152]),
+        ]);
+        let mut surface = vec![1; 1024];
+        surface[17] = 2;
+        surface[18] = 3;
+        player.hud.navigation.update([0, 0], surface);
+        for large in [false, true] {
+            let screen = Rect::from_min_size(Pos2::ZERO, size);
+            let mut output = player.context.run_ui(
+                RawInput {
+                    screen_rect: Some(screen),
+                    ..Default::default()
+                },
+                |ui| {
+                    player
+                        .hud
+                        .navigation
+                        .draw(ui, screen, &player.hud.settings, large);
+                },
+            );
+            let uploads = std::mem::take(&mut output.textures_delta.set);
+            output.textures_delta.clear();
+            let (map, tile, texture) = output
+                .shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    Shape::Mesh(mesh) if mesh.texture_id != egui::TextureId::default() => {
+                        Some((shape.clip_rect, mesh.calc_bounds(), mesh.texture_id))
+                    }
+                    _ => None,
+                })
+                .expect("visible terrain");
+            let upload = uploads.get(&texture);
+            if large {
+                assert!(upload.is_none(), "reuse the minimap texture");
+            } else {
+                let egui::ImageData::Color(image) = &upload.unwrap()[0].image;
+                let [land, path, water] = image.pixels()[16..19] else {
+                    unreachable!()
+                };
+                assert!(land.g() > land.r());
+                assert!(path.r() > path.g() && path.r() > land.r() + 40);
+                assert!(water.b() > water.g());
+            }
+            assert_eq!(tile.width(), tile.height());
+            assert!((map.aspect_ratio() - 1.6).abs() < 0.02, "{map:?}");
+            assert!(screen.contains_rect(map));
+            if large {
+                assert!(map.width() > 360.);
+            } else {
+                assert!(map.left() > screen.center().x + 8.);
+                assert!(map.top() > screen.center().y + 8.);
+            }
+        }
     }
 }

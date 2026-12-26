@@ -235,11 +235,11 @@ fn held_block_clears_the_carousel_and_minimap_through_sway() {
                     low = low.min(point);
                     high = high.max(point);
                 }
-                // Carousel ends at 40. The 96px map has an 8px inset and a 2px border.
+                // Carousel ends at 40. The 128px map has an 8px inset and a 2px border.
                 let clearance = match (left, w as u32) {
                     (true, 480) => 44.0..65.0,
                     (true, _) => 44.0..74.0,
-                    _ => 108.0..138.0,
+                    _ => 140.0..170.0,
                 };
                 assert!(
                     clearance.contains(&low.x),
@@ -248,7 +248,7 @@ fn held_block_clears_the_carousel_and_minimap_through_sway() {
                 assert!(high.x < w * 0.5 - 8., "keep the crosshair clear");
                 assert!(
                     low.y < 0. && high.y > h * 0.22,
-                    "large and cropped at the bottom"
+                    "large and cropped at the bottom {w} {left} {low} {high}"
                 );
             }
         }
