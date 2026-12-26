@@ -93,32 +93,35 @@ defmodule Wyram.Ability.Kick do
 
   @impl true
   def update(%{state: state, input: input} = turn) do
-    pressed = (input.kicking and not state.held) or state.waits
-
-    turn = %{
-      turn
-      | state: %{
-          state
-          | since: min(state.since + turn.dt, 60.0),
-            rolled: Blow.rolled(turn, state.rolled),
-            held: input.kicking,
-            waits: false,
-            leap: nil
-        }
+    state = %{
+      state
+      | since: min(state.since + turn.dt, 60.0),
+        rolled: Blow.rolled(turn, state.rolled),
+        held: input.kicking,
+        waits: false,
+        leap: nil
     }
 
-    movement = Blow.movement(turn, turn.state.rolled)
+    pressed = (input.kicking and not turn.state.held) or turn.state.waits
+    turn = %{turn | state: state}
 
     cond do
       Blow.rolls?(turn) -> drop(turn, pressed or state.charged != nil)
       not Blow.free?(turn) -> drop(turn, false)
-      pressed -> begin(turn, movement)
-      state.stomp != nil -> stomp(turn, movement)
-      state.charged == nil -> turn
-      input.kicking -> wind_up(put_in(turn.state.charged, longer(turn)), movement)
-      true -> kick(turn, movement)
+      pressed -> begin(turn, Blow.movement(turn, state.rolled))
+      true -> go_on(turn, Blow.movement(turn, state.rolled))
     end
   end
+
+  defp go_on(%{state: %{stomp: stomp}} = turn, movement) when stomp != nil,
+    do: stomp(turn, movement)
+
+  defp go_on(%{state: %{charged: nil}} = turn, _movement), do: turn
+
+  defp go_on(%{input: %{kicking: true}} = turn, movement),
+    do: wind_up(put_in(turn.state.charged, longer(turn)), movement)
+
+  defp go_on(turn, movement), do: kick(turn, movement)
 
   defp drop(turn, waits),
     do: %{turn | state: %{turn.state | charged: nil, stomp: nil, waits: waits}}
