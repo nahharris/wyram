@@ -126,11 +126,7 @@ fn equip_grass(player: &mut Player) {
     ]);
     player.game.characters.pieces.insert(
         GRASS,
-        crate::paint::Piece {
-            faces: [top, side, bottom],
-            height: 1.,
-            cutout: false,
-        },
+        crate::paint::Piece::new([top, side, bottom], 1., false),
     );
     player.game.hud.set_blocks(vec![hud::Block {
         id: GRASS,

@@ -8,6 +8,9 @@ $env:WYRAM_CLIENT = 'C:\missing\wyram_client.exe'
 mix run scripts/test-wyram-smoke.exs
 if ($LASTEXITCODE -ne 0) { throw 'Wyram plugin smoke test failed' }
 
+cargo test --manifest-path native/Cargo.toml -p wyram_client --locked --bin wyram_client -- --ignored --exact hud::tests::packaged_survival_journey
+if ($LASTEXITCODE -ne 0) { throw 'Survival HUD replay failed' }
+
 mix run scripts/test-legacy-surface-save.exs prepare
 if ($LASTEXITCODE -ne 0) { throw 'Preparing an edited legacy world failed' }
 $originalWorld = $env:WYRAM_WORLD

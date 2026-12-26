@@ -142,13 +142,8 @@ pub struct Palette {
     pub pieces: HashMap<u16, Piece>,
 }
 
-/// Fixed local drawings for a carried piece. Terrain samples drawings in world
-/// coordinates, which would slide across the piece as the player moves.
-pub struct Piece {
-    pub faces: [Pixels; 3],
-    pub height: f32,
-    pub cutout: bool,
-}
+mod piece;
+pub use piece::Piece;
 
 impl Palette {
     /// Holds up to `limit` different drawings. Faces beyond that keep their average color.
@@ -243,14 +238,9 @@ impl Palette {
             }
             if colors.contains_key(&id) {
                 palette.icons.insert(id, icon);
-                palette.pieces.insert(
-                    id,
-                    Piece {
-                        faces,
-                        height: descriptors.top(id),
-                        cutout,
-                    },
-                );
+                palette
+                    .pieces
+                    .insert(id, Piece::new(faces, descriptors.top(id), cutout));
             }
         }
         palette.drawings.truncate(limit);

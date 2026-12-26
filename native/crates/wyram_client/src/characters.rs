@@ -1,4 +1,4 @@
-use crate::paint::{self, Paint, Piece};
+use crate::paint::{self, Piece};
 use crate::{
     animation::Animator,
     camera::View,

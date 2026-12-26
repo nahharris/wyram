@@ -832,6 +832,42 @@ fn health_warning_stays_open_until_recovery_and_respects_mode_and_visibility() {
 }
 
 #[test]
+#[ignore = "replays the packaged engine snapshots from test-flight.exs"]
+fn packaged_survival_journey() {
+    let path = std::path::PathBuf::from(std::env::var_os("WYRAM_DATA_DIR").unwrap())
+        .join("journey/snapshots.json");
+    let packets: [crate::ServerPacket; 4] =
+        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let mut game = crate::Game::new();
+    let mut player = Player::new(Settings::default());
+    let mut injury = 0.;
+    for (index, packet) in packets.into_iter().enumerate() {
+        if index == 2 {
+            game = crate::Game::new();
+        }
+        game.apply_server_packet(packet);
+        let hud = &game.hud;
+        assert_eq!(hud.survival, matches!(index, 0 | 3));
+        let health = hud.health.unwrap();
+        match index {
+            0 => {
+                assert!(health > 0. && health < 1.);
+                injury = health;
+            }
+            1 | 2 => assert_eq!(health, injury),
+            _ => assert!(health > injury && health < 1.),
+        }
+        assert!(hud.thirst.unwrap() < hud.hunger.unwrap());
+        assert_eq!(hud.breath, Some(1.));
+        std::mem::swap(&mut game.hud, &mut player.hud);
+        let visible = player.advance(vec![], 1.).iter().any(|shape| matches!(shape,
+            Shape::Rect(r) if r.rect.top() < 20. && r.fill.r() > r.fill.g().saturating_mul(2) && r.rect.width() > 10.));
+        assert_eq!(visible, player.hud.survival);
+        std::mem::swap(&mut game.hud, &mut player.hud);
+    }
+}
+
+#[test]
 fn a_change_during_collapse_places_glass_before_the_next_frame_in_either_hand() {
     let mut player = Player::new(Settings {
         carousel: settings::Visibility::Dynamic,
@@ -1028,13 +1064,13 @@ fn thirst_warns_at_half_and_respects_its_own_visibility() {
             .fold(0., f32::max)
     };
     player.hud.set_health(true, Some(1.), 0);
-    player.hud.set_thirst(Some(1.));
+    player.hud.thirst = Some(1.);
     let full = blue(&mut player, 1.);
     assert!(full > 40.);
     player.hud.settings.thirst = Dynamic;
-    player.hud.set_thirst(Some(0.501));
+    player.hud.thirst = Some(0.501);
     assert_eq!(blue(&mut player, 5.), 0.);
-    player.hud.set_thirst(Some(0.5));
+    player.hud.thirst = Some(0.5);
     assert_eq!(blue(&mut player, 1.), full / 2.);
     assert_eq!(blue(&mut player, 30.), full / 2.);
     player.hud.settings.thirst = Hidden;
@@ -1064,13 +1100,13 @@ fn hunger_warns_at_half_and_respects_its_own_visibility() {
             .fold(0., f32::max)
     };
     player.hud.set_health(true, Some(1.), 0);
-    player.hud.set_hunger(Some(1.));
+    player.hud.hunger = Some(1.);
     let full = amber(&mut player, 1.);
     assert!(full > 40.);
     player.hud.settings.hunger = Dynamic;
-    player.hud.set_hunger(Some(0.501));
+    player.hud.hunger = Some(0.501);
     assert_eq!(amber(&mut player, 5.), 0.);
-    player.hud.set_hunger(Some(0.5));
+    player.hud.hunger = Some(0.5);
     assert_eq!(amber(&mut player, 1.), full / 2.);
     assert_eq!(amber(&mut player, 30.), full / 2.);
     player.hud.settings.hunger = Hidden;

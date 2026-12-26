@@ -8,7 +8,7 @@ defmodule Wyram.Character.Step do
   arrival. See `Wyram.Ability` for what runs in between. Creatures that walk against a low lip share
   two more batches that bring them up. Without one there are none.
   """
-  alias Wyram.Character.{Breath, Lip, Posture, Query, Runner}
+  alias Wyram.Character.{Breath, Lip, Posture, Query, Runner, State, Survival}
   alias Wyram.Character.Profile, warn: false
 
   # How many sweeps and rays one terrain call takes.
@@ -49,6 +49,7 @@ defmodule Wyram.Character.Step do
   def advance(entries, terrain) do
     profile entries do
       collision = &sweep(&1, terrain)
+      {entries, waiting} = Enum.split_with(entries, fn {_, body, _} -> is_nil(body.respawn) end)
       entries = Enum.map(entries, &inside/1)
 
       with {:ok, wishes} <- update(entries, collision),
@@ -58,7 +59,16 @@ defmodule Wyram.Character.Step do
            {:ok, moves} <- climb(met(moves, results), collision),
            {:ok, moves} <- arrive(moves, collision, @corrections),
            {:ok, submerged} <- Breath.submerged(moves, collision) do
-        {:ok, Map.new(moves, &settle(&1, entries, submerged))}
+        bodies =
+          Map.new(moves, fn move ->
+            {id, body} = settle(move, entries, submerged)
+            {id, Survival.respawn(body, collision)}
+          end)
+
+        {:ok,
+         Enum.reduce(waiting, bodies, fn {id, body, _}, acc ->
+           Map.put(acc, id, Survival.respawn(State.freeze(body), collision))
+         end)}
       end
     end
   end

@@ -39,6 +39,13 @@ defmodule Wyram.Engine.CharacterSwimTest do
     left = fn input -> State.snapshot(run(diver, input, water, 50)).breath end
     assert left.(%{@forward | running: true}) < left.(@forward)
     assert left.(%{@idle | running: true}) == left.(@idle)
+
+    for {stroke, sign} <- [{%{@idle | jump_held: true}, 1}, {%{@idle | sneaking: true}, -1}] do
+      fast = run(diver, %{stroke | running: true}, water, 15)
+      slow = run(diver, stroke, water, 15)
+      assert (elem(fast.position, 1) + 10.0) * sign > 0
+      assert State.snapshot(fast).breath < State.snapshot(slow).breath
+    end
   end
 
   test "after breath runs out, ten active seconds remain to reach air" do

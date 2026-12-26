@@ -55,8 +55,8 @@ defmodule Wyram.Engine.Characters do
   """
   def edit(position, id, server \\ __MODULE__), do: GenServer.cast(server, {:edit, position, id})
 
-  def use_hand(epoch, held, server \\ __MODULE__),
-    do: GenServer.cast(server, {:use_hand, epoch, held})
+  def use_hand(epoch, held, aim, server \\ __MODULE__),
+    do: GenServer.cast(server, {:use_hand, epoch, held, aim})
 
   def snapshot(server \\ __MODULE__), do: GenServer.call(server, :snapshot)
   def acknowledge, do: GenServer.cast(__MODULE__, :acknowledge)
@@ -179,13 +179,13 @@ defmodule Wyram.Engine.Characters do
     end
   end
 
-  def handle_cast({:use_hand, epoch, held}, state) do
+  def handle_cast({:use_hand, epoch, held, aim}, state) do
     player = state.bodies["player"]
 
     with true <-
            state.active and is_nil(held) and player.epoch == epoch and
              player.play_mode == :survival and not player.unavailable,
-         {:ok, survival} <- HandUse.apply_to(player, state.read_cells, state.food) do
+         {:ok, survival} <- HandUse.apply_to(player, aim, state.read_cells, state.food) do
       player = %{player | sequence: player.sequence + 1, survival: survival}
       state = put_in(state.bodies["player"], player)
       {:noreply, notify(flush(%{state | dirty: true}))}
@@ -204,6 +204,23 @@ defmodule Wyram.Engine.Characters do
       send(from, {:ping, System.monotonic_time(:microsecond)})
       {:noreply, state}
     end
+  end
+
+  defp next_epoch(%{table: @table}, _), do: System.unique_integer([:positive, :monotonic])
+  defp next_epoch(_, epoch), do: epoch + 1
+
+  defp reset_input(state, player) do
+    idle = %{Input.idle() | epoch: player.epoch, yaw: player.yaw, pitch: player.pitch}
+    seen = Input.unseen()
+
+    %{
+      state
+      | bodies: Map.put(state.bodies, "player", player),
+        input: idle,
+        seen: seen,
+        earlier: Input.spent(seen),
+        received_at: 0
+    }
   end
 
   @impl true
@@ -228,25 +245,8 @@ defmodule Wyram.Engine.Characters do
              result
              |> Contact.new({0.0, 0.0, 0.0})
              |> Contact.clear?() do
-        epoch =
-          if state.table == @table,
-            do: System.unique_integer([:positive, :monotonic]),
-            else: body.epoch + 1
-
-        next = State.teleport(body, position, {yaw / 1, pitch / 1}, epoch)
-        idle = %{Input.idle() | epoch: next.epoch, yaw: next.yaw, pitch: next.pitch}
-        bodies = Map.put(state.bodies, "player", next)
-        seen = Input.unseen()
-
-        state = %{
-          state
-          | bodies: bodies,
-            input: idle,
-            seen: seen,
-            earlier: Input.spent(seen)
-        }
-
-        {:reply, :ok, notify(state)}
+        next = State.teleport(body, position, {yaw / 1, pitch / 1}, next_epoch(state, body.epoch))
+        {:reply, :ok, notify(reset_input(state, next))}
       else
         _ -> {:reply, {:error, :blocked_destination}, state}
       end
@@ -317,8 +317,16 @@ defmodule Wyram.Engine.Characters do
     )
 
     %{state | bodies: bodies, seen: seen}
+    |> reconcile_epoch(state.bodies["player"])
     |> checkpoint(state.bodies["player"])
     |> notify()
+  end
+
+  defp reconcile_epoch(%{bodies: %{"player" => %{epoch: epoch}}} = state, %{epoch: epoch}),
+    do: state
+
+  defp reconcile_epoch(state, previous) do
+    reset_input(state, %{state.bodies["player"] | epoch: next_epoch(state, previous.epoch)})
   end
 
   # Checkpoint discrete hits and full recovery immediately. Batch continuous

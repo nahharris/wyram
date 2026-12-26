@@ -68,9 +68,27 @@ one who spent the same number of ticks in Survival without a restart.
   dwarf and generated terrain. After a 15-block fall it inserts 300 Creative
   ticks, restarts the character owner from disk and waits 50 more Creative
   ticks. After 50 resumed ticks it compares all four vitals with the
-  uninterrupted control. The separate immersion test starts at 0.008 health
+  uninterrupted control. The native client replays four of those snapshots,
+  including the restart, and checks the drawn health bar. The packaged
+  player also turns from water to Hookberry and back without a movement
+  tick. Each click must satisfy only the targeted need.
+- The separate immersion test starts at 0.008 health
   with empty needs and breath. Neither lava nor drowning alone kills on
   that tick. Together they must produce one return to dry land.
+
+The character owner test blocks the standing head space at the start.
+Reusing the death position or epoch would let an old movement packet or
+hand click affect the returned dwarf. The test also requires a fresh
+sequence-one input and a fresh drink to succeed. Respawn searches upward
+in batches of 16 standing sweeps per tick. A flooded first batch must wait
+without repeating damage. The swimming test compares actual ascent and
+descent with and without Run because horizontal input misses both strokes.
+
+The carried-piece tests check the winding and height of a thin cutout in
+both hands. Palette preparation stores the local quads and both lighting
+choices, trading palette memory for avoiding a texture scan on every draw.
+These are implementation checks. They do not establish frame timing or
+prove progress when the starting column never has dry standing room.
 
 For visual review, run these offscreen GPU fixtures on Windows.
 

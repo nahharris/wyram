@@ -1,6 +1,7 @@
 defmodule Wyram.Engine.CharactersTest do
   use ExUnit.Case, async: true
   alias Wyram.Ability.{Fly, Jump, Walk}
+  alias Wyram.Block.Ref
   alias Wyram.Character.{Body, Definition}
   alias Wyram.Engine.{Characters, PlayerEdit, WorldSave}
 
@@ -134,7 +135,14 @@ defmodule Wyram.Engine.CharactersTest do
   } do
     alias Wyram.Engine.WorldSave
     :ok = WorldSave.write_player(dir, :survival, %{health: 0.4, thirst: 0.2})
-    definition = %Definition{body: %Body{}, abilities: [%Walk{}], position: {0.5, 0.0, 0.5}}
+
+    definition = %Definition{
+      drink: Ref.new!("test", "water"),
+      body: %Body{},
+      abilities: [%Walk{}],
+      position: {0.5, 0.0, 0.5}
+    }
+
     {:ok, world} = Agent.start_link(fn -> %{} end)
     read = fn cells -> Agent.get(world, &Map.take(&1, cells)) end
 
@@ -150,30 +158,98 @@ defmodule Wyram.Engine.CharactersTest do
       )
 
     Characters.connect(pid)
-    water = %{{0, 1, -2} => "wyram:water"}
+    water = %{{0, 1, -2} => "test:water"}
 
     for cells <- [
           %{},
           %{{0, 1, -1} => "wyram:lava"},
-          %{{0, 1, -5} => "wyram:water"},
+          %{{0, 1, -5} => "test:water"},
           Map.put(water, {0, 1, -1}, "stone")
         ] do
       Agent.update(world, fn _ -> cells end)
-      Characters.use_hand(0, nil, pid)
+      Characters.use_hand(0, nil, {0.0, 0.0}, pid)
       assert Characters.snapshot(pid).thirst == 0.2
     end
 
     Agent.update(world, fn _ -> water end)
-    Characters.use_hand(1, nil, pid)
-    Characters.use_hand(0, 12, pid)
+    Characters.use_hand(1, nil, {0.0, 0.0}, pid)
+    Characters.use_hand(0, 12, {0.0, 0.0}, pid)
     assert Characters.snapshot(pid).thirst == 0.2
     Characters.play_mode(:creative, pid)
-    Characters.use_hand(0, nil, pid)
+    Characters.use_hand(0, nil, {0.0, 0.0}, pid)
     assert Characters.snapshot(pid).thirst == 0.2
     Characters.play_mode(:survival, pid)
-    Characters.use_hand(0, nil, pid)
+    Characters.use_hand(0, nil, {0.0, 0.0}, pid)
     assert %{health: 0.4, thirst: 1.0} = Characters.snapshot(pid)
     assert WorldSave.read_survival(dir).thirst == 1.0
+  end
+
+  @tag :tmp_dir
+  test "death clears held input and starts a fresh epoch above an obstructed start", %{
+    tmp_dir: dir
+  } do
+    :ok = WorldSave.write_player(dir, :survival, %{health: 0.001, breath: 0.0, thirst: 0.2})
+
+    terrain =
+      Wyram.TestTerrain.build(fn
+        {_, y, _} when y < 0 -> :water
+        {0, 3, 0} -> :stone
+        _ -> nil
+      end)
+
+    definition = %Definition{
+      drink: Ref.new!("test", "water"),
+      body: %Body{gravity: 0.0},
+      abilities: [%Walk{}],
+      position: {0.5, 2.0, 0.5}
+    }
+
+    pid =
+      start_supervised!(
+        {Characters,
+         name: nil,
+         tick: false,
+         directory: dir,
+         definitions: [definition],
+         collision: terrain,
+         publish: fn _ -> :ok end,
+         read_cells: fn cells -> Map.take(%{{0, 5, -1} => "test:water"}, cells) end}
+      )
+
+    Characters.connect(pid)
+    :ok = Characters.teleport(0.5, -2.0, 0.5, 0, 0, pid)
+    Characters.input(intent(8, 1), pid)
+    send(pid, :tick)
+
+    assert %{
+             feet: [0.5, 4.0, 0.5],
+             epoch: 2,
+             input_sequence: 0,
+             health: 1.0,
+             breath: 1.0,
+             harm_sequence: hit,
+             posture: :stand
+           } = Characters.snapshot(pid)
+
+    Characters.input(intent(9, 1), pid)
+    Characters.use_hand(1, nil, {0.0, 0.0}, pid)
+    send(pid, :tick)
+
+    assert %{
+             feet: [0.5, 4.0, 0.5],
+             epoch: 2,
+             input_sequence: 0,
+             health: 1.0,
+             harm_sequence: ^hit,
+             thirst: thirst
+           } = Characters.snapshot(pid)
+
+    assert thirst < 0.2
+    Characters.use_hand(2, nil, {0.0, 0.0}, pid)
+    assert Characters.snapshot(pid).thirst == 1.0
+    Characters.input(intent(1, 2), pid)
+    send(pid, :tick)
+    assert Characters.snapshot(pid).input_sequence == 1
   end
 
   defp intent(sequence, epoch) do

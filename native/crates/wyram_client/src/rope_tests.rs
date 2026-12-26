@@ -167,6 +167,39 @@ fn selected_piece_follows_the_chosen_hand_in_both_views() {
 }
 
 #[test]
+fn a_thin_cutout_keeps_its_top_and_bottom_when_switching_hands() {
+    use crate::paint::{PIXELS, Paint, Piece};
+    let mut stage = Stage::new();
+    stage.tell(ready());
+    let mut faces = [[[255, 0, 255]; PIXELS]; 3];
+    faces[0][0] = [100, 1, 2];
+    faces[2][0] = [3, 4, 200];
+    stage.scene.pieces.insert(1, Piece::new(faces, 0.5, true));
+    stage.scene.selected = Some(1);
+    for left in [false, true] {
+        stage.scene.left_handed = left;
+        let (vertices, seen) =
+            stage
+                .scene
+                .vertices(&stage.player, &stage.world, &stage.view, 70., 0.02);
+        let face = |color| {
+            vertices[..seen]
+                .iter()
+                .filter(|v| v.paint == Paint::plain(color))
+                .map(|v| Vec3::from_array(v.position))
+                .collect::<Vec<_>>()
+        };
+        let top = face([100, 1, 2]);
+        let bottom = face([3, 4, 200]);
+        assert_eq!((top.len(), bottom.len()), (6, 6));
+        assert!((top[0].y - bottom[0].y - 1.8 * 0.21 * 0.5).abs() < 1e-5);
+        for (quad, sign) in [(top, 1.), (bottom, -1.)] {
+            assert!((quad[1] - quad[0]).cross(quad[2] - quad[0]).y * sign > 0.);
+        }
+    }
+}
+
+#[test]
 fn held_block_clears_the_carousel_and_minimap_through_sway() {
     let mut stage = Stage::new();
     stage.tell(ready());
@@ -174,11 +207,7 @@ fn held_block_clears_the_carousel_and_minimap_through_sway() {
     stage.scene.selected = Some(1);
     stage.scene.pieces.insert(
         1,
-        crate::paint::Piece {
-            faces: [[[128; 3]; crate::paint::PIXELS]; 3],
-            height: 1.,
-            cutout: false,
-        },
+        crate::paint::Piece::new([[[128; 3]; crate::paint::PIXELS]; 3], 1., false),
     );
     for [w, h] in [[480., 360.], [960., 540.]] {
         for left in [false, true] {
@@ -233,14 +262,10 @@ fn first_person_shades_only_the_block_and_keeps_its_frame_through_zoom() {
     stage.tell(ready());
     stage.view.show_player = false;
     stage.scene.selected = Some(1);
-    stage.scene.pieces.insert(
-        1,
-        Piece {
-            faces: [[[128; 3]; PIXELS]; 3],
-            height: 1.,
-            cutout: false,
-        },
-    );
+    stage
+        .scene
+        .pieces
+        .insert(1, Piece::new([[[128; 3]; PIXELS]; 3], 1., false));
     for aspect in [4. / 3., 16. / 9., 21. / 9.] {
         stage.scene.aspect = aspect;
         let mut reference = None;

@@ -145,6 +145,7 @@ enum Vital {
     Health,
     Thirst,
     Hunger,
+    Breath,
 }
 
 impl Warning {
@@ -172,12 +173,15 @@ const SETTINGS_WIDTH: f32 = 420.0;
 const NOTICE_SECONDS: f32 = 15.0;
 
 impl Hud {
-    pub fn set_thirst(&mut self, thirst: Option<f32>) {
-        self.thirst = thirst;
-    }
-
-    pub fn set_hunger(&mut self, hunger: Option<f32>) {
-        self.hunger = hunger;
+    pub fn set_vitals(&mut self, snapshot: &crate::replica::Snapshot) {
+        self.thirst = snapshot.thirst;
+        self.hunger = snapshot.hunger;
+        self.breath = snapshot.breath;
+        self.set_health(
+            snapshot.play_mode == "survival",
+            snapshot.health,
+            snapshot.harm_sequence,
+        );
     }
 
     /// Reserve the fully expanded component even while Dynamic hides it.
@@ -189,17 +193,17 @@ impl Hud {
         }
     }
 
-    pub fn set_health(&mut self, survival: bool, health: Option<f32>, harm: u64) {
-        self.survival = survival;
-        self.health = health;
-        if !survival {
+    fn set_health(&mut self, survival: bool, health: Option<f32>, harm: u64) {
+        if self.survival && !survival {
             self.warning = Warning::default();
             self.thirst_warning = Warning::default();
             self.breath_warning = Warning::default();
             self.hunger_warning = Warning::default();
-        } else if harm != self.last_harm && harm != 0 {
+        } else if survival && harm != self.last_harm && harm != 0 {
             self.warning.hold = 3.3;
         }
+        self.survival = survival;
+        self.health = health;
         self.last_harm = harm;
     }
 
@@ -308,7 +312,7 @@ impl Hud {
                 self.draw_hotbar(ui, screen);
                 self.draw_vital(ui, screen, Vital::Health);
                 self.draw_vital(ui, screen, Vital::Thirst);
-                self.draw_breath(ui, screen);
+                self.draw_vital(ui, screen, Vital::Breath);
                 self.draw_vital(ui, screen, Vital::Hunger);
                 self.draw_notices(ui, screen, seconds);
                 if !self.captured {
@@ -363,6 +367,13 @@ impl Hud {
                 13.,
                 Color32::from_rgb(49, 146, 250),
             ),
+            Vital::Breath => (
+                self.settings.breath,
+                &self.breath_warning,
+                self.breath,
+                39.,
+                Color32::from_rgb(64, 223, 248),
+            ),
             Vital::Hunger => (
                 self.settings.hunger,
                 &self.hunger_warning,
@@ -390,6 +401,19 @@ impl Hud {
 
         paint(0., 0., 13. + width, 11., Color32::from_black_alpha(165));
         match vital {
+            Vital::Breath => {
+                // A bubble with a glint.
+                for i in [2., 8.] {
+                    paint(4., i, 3., 1., color);
+                    paint(i, 4., 1., 3., color);
+                }
+                for x in [3., 7.] {
+                    for y in [3., 7.] {
+                        paint(x, y, 1., 1., color);
+                    }
+                }
+                paint(4., 4., 1., 1., Color32::WHITE);
+            }
             Vital::Health => {
                 paint(2., 2., 3., 1., color);
                 paint(6., 2., 3., 1., color);
@@ -418,50 +442,13 @@ impl Hud {
         }
         if width > 0. {
             let filled = (width * value.unwrap_or(1.).clamp(0., 1.)).ceil();
-            paint(11., 3., width, 5., Color32::from_rgb(65, 39, 44));
+            let background = if matches!(vital, Vital::Breath) {
+                Color32::from_rgb(24, 52, 65)
+            } else {
+                Color32::from_rgb(65, 39, 44)
+            };
+            paint(11., 3., width, 5., background);
             paint(11., 3., filled, 5., color);
-        }
-    }
-
-    fn draw_breath(&self, ui: &Ui, screen: Rect) {
-        use egui::Color32;
-        if !self.survival {
-            return;
-        }
-        let open = match self.settings.breath {
-            settings::Visibility::Always => 0.3,
-            settings::Visibility::Dynamic => self.breath_warning.open,
-            settings::Visibility::Hidden => return,
-        };
-        if open <= 0. {
-            return;
-        }
-        // Leave the three rows above for health, thirst and hunger.
-        let origin = screen.left_top() + vec2(EDGE, EDGE + 39.);
-        let alpha = (open * 10.).min(1.);
-        let width = ((open - 0.1).max(0.) * 400.).round();
-        let paint = |x, y, w, h, color: Color32| {
-            let rect = Rect::from_min_size(origin + vec2(x, y), vec2(w, h));
-            ui.painter()
-                .rect_filled(rect, 0., color.gamma_multiply(alpha));
-        };
-        let cyan = Color32::from_rgb(64, 223, 248);
-        paint(0., 0., 13. + width, 11., Color32::from_black_alpha(165));
-        // A bubble with a glint.
-        for i in [2., 8.] {
-            paint(4., i, 3., 1., cyan);
-            paint(i, 4., 1., 3., cyan);
-        }
-        for x in [3., 7.] {
-            for y in [3., 7.] {
-                paint(x, y, 1., 1., cyan);
-            }
-        }
-        paint(4., 4., 1., 1., Color32::WHITE);
-        if width > 0. {
-            let filled = (width * self.breath.unwrap_or(1.).clamp(0., 1.)).ceil();
-            paint(11., 3., width, 5., Color32::from_rgb(24, 52, 65));
-            paint(11., 3., filled, 5., cyan);
         }
     }
 

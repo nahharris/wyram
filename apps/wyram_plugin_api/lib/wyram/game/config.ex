@@ -81,7 +81,7 @@ defmodule Wyram.Game.Config do
     do:
       palette_references(config.palette) ++
         worldgen_references(config.worldgen) ++
-        for(%{food: %Ref{} = food} <- config.characters, do: food)
+        Enum.flat_map(config.characters, &Definition.references/1)
 
   defp palette_references(nil), do: []
   defp palette_references(palette), do: Map.values(palette)

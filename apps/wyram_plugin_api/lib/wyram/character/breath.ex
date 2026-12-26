@@ -1,5 +1,6 @@
 defmodule Wyram.Character.Breath do
   @moduledoc false
+  alias Wyram.Ability.Swim
   alias Wyram.Character.{Contact, State}
 
   @still {0.0, 0.0, 0.0}
@@ -43,8 +44,8 @@ defmodule Wyram.Character.Breath do
 
   defp rate(_, _, false), do: 1 / 4_000
 
-  defp rate(%{kind: :swim}, %{running: true} = input, true)
-       when input.forward != 0 or input.right != 0, do: -1 / 10_000
+  defp rate(%{kind: :swim, phase: phase}, %{running: true} = input, true),
+    do: if(Swim.stroking?(input, phase), do: -1 / 10_000, else: -1 / 20_000)
 
   defp rate(_, _, true), do: -1 / 20_000
 end

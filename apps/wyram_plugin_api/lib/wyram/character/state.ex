@@ -1,5 +1,7 @@
 defmodule Wyram.Character.State do
   @moduledoc "Pure fixed-step character authority, independent of actor ownership and presentation."
+  alias Wyram.Block.Ref
+
   alias Wyram.Character.{
     Action,
     Body,
@@ -29,6 +31,9 @@ defmodule Wyram.Character.State do
             play_mode: :creative,
             survival: %{health: 1.0, thirst: 1.0, hunger: 1.0, breath: 1.0},
             harm_sequence: 0,
+            respawn: nil,
+            burn: nil,
+            drink: nil,
             start: {0.5, 71.38, 0.5},
             carried: false,
             posture: :stand,
@@ -60,6 +65,9 @@ defmodule Wyram.Character.State do
           play_mode: :creative | :survival,
           survival: %{health: float(), thirst: float(), hunger: float(), breath: float()},
           harm_sequence: non_neg_integer(),
+          respawn: non_neg_integer() | nil,
+          burn: String.t() | nil,
+          drink: String.t() | nil,
           start: vector(),
           carried: boolean(),
           posture: atom(),
@@ -105,6 +113,8 @@ defmodule Wyram.Character.State do
       new(definition.body, definition.abilities, definition.position)
       | model: definition.model,
         poses: definition.poses,
+        burn: definition.burn && Ref.canonical_id(definition.burn),
+        drink: definition.drink && Ref.canonical_id(definition.drink),
         yaw: definition.yaw,
         pitch: definition.pitch
     }

@@ -311,9 +311,19 @@ defmodule Wyram.Engine.ClientPort do
     state
   end
 
-  defp handle_packet(%{"type" => "use_hand", "epoch" => epoch, "held" => held}, state)
-       when is_integer(epoch) and (is_nil(held) or is_integer(held)) do
-    Characters.use_hand(epoch, held)
+  defp handle_packet(
+         %{
+           "type" => "use_hand",
+           "epoch" => epoch,
+           "held" => held,
+           "yaw" => yaw,
+           "pitch" => pitch
+         },
+         state
+       )
+       when is_integer(epoch) and epoch >= 0 and (is_nil(held) or is_integer(held)) and
+              is_number(yaw) and abs(yaw) <= 1000 and is_number(pitch) and abs(pitch) <= 1.55 do
+    Characters.use_hand(epoch, held, {yaw, pitch})
     state
   end
 

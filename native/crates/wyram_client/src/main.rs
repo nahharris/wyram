@@ -1568,16 +1568,8 @@ impl Game {
                 snapshot.yaw,
                 snapshot.pitch,
             );
-            let survival = snapshot.play_mode == "survival";
-            let thirst = snapshot.thirst;
-            let breath = snapshot.breath;
-            let hunger = snapshot.hunger;
-            let (health, harm) = (snapshot.health, snapshot.harm_sequence);
             if self.replica.accept(snapshot) {
-                self.hud.set_health(survival, health, harm);
-                self.hud.set_thirst(thirst);
-                self.hud.breath = breath;
-                self.hud.set_hunger(hunger);
+                self.hud.set_vitals(self.replica.state.as_ref().unwrap());
                 if reset {
                     self.apply_teleport(x, y, z, yaw, pitch);
                 }
@@ -1715,6 +1707,8 @@ impl Game {
                 self.send_packet(ClientPacket::UseHand {
                     epoch: self.replica.epoch(),
                     held: None,
+                    yaw: self.yaw,
+                    pitch: self.pitch,
                 });
             }
             return;
@@ -2191,6 +2185,24 @@ mod tests {
         assert!(serde_json::from_value::<super::ServerPacket>(packet).is_ok());
     }
     use super::*;
+    #[test]
+    fn empty_hand_sends_the_look_at_the_click_before_an_input_tick() {
+        let (outbound, worker) =
+            outbound::Outbound::start(Vec::<u8>::new(), |_| panic!("write failed"));
+        let mut game = Game::new();
+        game.outbound = Some(outbound);
+        game.hud.survival = true;
+        game.yaw = 1.5;
+        game.pitch = -0.25;
+        game.edit(true);
+        drop(game);
+        let bytes = worker.join().unwrap().unwrap();
+        let packet: serde_json::Value = serde_json::from_slice(&bytes[4..]).unwrap();
+        assert_eq!(packet["type"], "use_hand");
+        assert_eq!(packet["yaw"], 1.5);
+        assert_eq!(packet["pitch"], -0.25);
+    }
+
     #[test]
     fn releasing_input_sends_idle_intent_with_current_epoch() {
         let (outbound, worker) =

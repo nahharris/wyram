@@ -159,7 +159,9 @@ defcharacter Hero do
 end
 ```
 
-`defcharacter` also accepts an optional `poses` map from ability pose names to pose declarations. The body says how big and heavy the creature is and how fast it can ever be. Everything else belongs to an ability. A creature can only do what its abilities allow.
+`defcharacter` also accepts an optional `poses` map from ability pose names to pose declarations. For Survival, three optional block references define what the character can gather and eat (`food`), which liquid it can drink (`drink`) and which liquid burns it on contact (`burn`). The Wyram dwarf declares Hookberry, Water and Lava respectively. An omitted role has no effect.
+
+The body says how big and heavy the creature is and how fast it can ever be. A creature can only do what its abilities allow.
 
 Every setting has a default, so write only what differs. `%Wyram.Ability.Jump{}` is a normal jump. Lengths are in blocks, times in seconds and speeds in blocks per second. Accelerations and friction are in blocks per second squared.
 

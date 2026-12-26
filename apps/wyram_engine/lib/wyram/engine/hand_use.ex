@@ -1,5 +1,5 @@
 defmodule Wyram.Engine.HandUse do
-  @moduledoc "Resolve an empty-hand use along the settled player's sight line."
+  @moduledoc "Resolve an empty-hand use along the click direction from the settled player's eyes."
   alias Wyram.Ability.Vector
   alias Wyram.Block.Ref
   alias Wyram.Engine.{PluginManager, World}
@@ -28,26 +28,32 @@ defmodule Wyram.Engine.HandUse do
     end
   end
 
-  def apply_to(%{survival: %{thirst: 1.0, hunger: 1.0}}, _, _), do: :miss
+  def apply_to(%{survival: %{thirst: 1.0, hunger: 1.0}}, _, _, _), do: :miss
 
-  def apply_to(body, read, food) do
+  def apply_to(body, {yaw, pitch}, read, food) do
     {x, y, z} = body.position
     origin = {x, y + body.eye_height, z}
-    direction = Vector.look(body.yaw, body.pitch)
+    direction = Vector.look(yaw, pitch)
     cells = ray(origin, direction)
     blocks = read.(cells)
-    survival = body.survival
+    drink = body.drink
 
     case Enum.find(cells, &blocks[&1]) do
-      nil -> :miss
-      cell -> consume(blocks[cell], cell, food, survival)
+      nil ->
+        :miss
+
+      cell ->
+        case blocks[cell] do
+          ^drink when is_binary(drink) and body.survival.thirst < 1.0 ->
+            {:ok, %{body.survival | thirst: 1.0}}
+
+          target ->
+            consume(target, cell, food, body.survival)
+        end
     end
   catch
     :exit, _ -> :miss
   end
-
-  defp consume("wyram:water", _, _, %{thirst: thirst} = survival) when thirst < 1.0,
-    do: {:ok, %{survival | thirst: 1.0}}
 
   defp consume({:block, id}, cell, id, %{hunger: hunger} = survival)
        when hunger < 1.0 and is_integer(id) do

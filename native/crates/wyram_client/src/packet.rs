@@ -72,6 +72,8 @@ pub enum ClientPacket {
     UseHand {
         epoch: u64,
         held: Option<u16>,
+        yaw: f32,
+        pitch: f32,
     },
     Edit {
         x: i32,
