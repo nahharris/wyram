@@ -52,6 +52,51 @@ Liquid surfaces merge like solid ones where their heights allow it, and are comp
 
 Outbound IPC tests gate a writer to prove queue admission completes while I/O is blocked, enforce the edit capacity plus reserved latest pose, decode framed packets to check edit order and pose coalescing, and reject submissions after a single failure notification. Windows-only tests exercise real delayed and closed anonymous pipes. The matched slow-receiver benchmark is opt-in via `mise run bench:outbound`; CI runs correctness tests without timing thresholds. See [the design](outbound-ipc.md) for disconnect and shutdown delivery limits.
 
+## Survival journey (#259)
+
+The next placement must use the last selected shortcut even when its icon
+has yet to reach the center. Changing hands must preserve the target. A hurt
+dwarf must resume with exactly as much health, breath, food and water as
+one who spent the same number of ticks in Survival without a restart.
+
+- `a_change_during_collapse_places_glass_before_the_next_frame_in_either_hand`
+  observes seven then five shortcuts, selects empty 9 then glass 3, and
+  checks the outgoing block ID and target before another draw. Inspecting
+  the centered icon alone could miss a stale edit. It repeats the edit
+  after a Settings click and reloads the local preferences.
+- `scripts/test-wyram-smoke.ps1` runs `test-flight.exs` with the packaged
+  dwarf and generated terrain. After a 15-block fall it inserts 300 Creative
+  ticks, restarts the character owner from disk and waits 50 more Creative
+  ticks. After 50 resumed ticks it compares all four vitals with the
+  uninterrupted control. The separate immersion test starts at 0.008 health
+  with empty needs and breath. Neither lava nor drowning alone kills on
+  that tick. Together they must produce one return to dry land.
+
+For visual review, run these offscreen GPU fixtures on Windows.
+
+```powershell
+$env:WYRAM_VIEW_OUTPUT = "$PWD\.tools\survival-views"
+mise exec -- cargo test --manifest-path native/Cargo.toml -p wyram_client --locked -- --ignored --test-threads=1 draw_the_main_hand draw_survival_warnings draw_navigation
+```
+
+Compare `hand-*` and `hidden-*` in all three views. An empty hand should
+leave the first-person view clear and the third-person body intact.
+In `warning-*`, check all four Dynamic bars, compass, carousel, map and
+crosshair at 480×360 and 960×540 (1×) and 960×720 (2×). The renderer uses
+synthetic snapshots and a fixed scene, including low breath on dry land.
+
+For an interactive check, start a fresh world with
+`mise run dev -- -World journey -Seed 2026`. Set Bar to Dynamic, assign a
+distinctive piece to 3 and clear 9 in E. As the outer slots disappear,
+press 9 then 3 and immediately right-click a nearby face. Change hands,
+check the piece with F5 and place another beside it. In Creative build a
+15-block drop over flat, dry ground. Switch to Survival, walk off without
+rolling and switch back to Creative while hurt. Quit and reopen that world.
+Check both edits, the hand preference and Creative mode. Return to Survival
+and check that the injury remains and recovery resumes. Record timing and
+visual judgments separately from the deterministic checks. Hosted proofs
+and mutations are tracked on the integration PR.
+
 ## Animation coverage
 
 Client tests animate the two shipped dwarves and check the vertices that would be drawn: feet on the ground don't slide in any direction, and neither do the knees and hands of a crawl, boots never pass through each other, legs point along the way while the head looks ahead, knees and elbows bend, low postures fit under their ceilings, changing between any two moves never jumps, and bodies without some roles still work. They read `native/crates/wyram_client/src/fixtures/dwarves.json`. The Wyram smoke test fails if that file differs from the models of the plugin. After changing a model or a pose, run it and copy `.tools/character-models.json` over the fixture.

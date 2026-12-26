@@ -832,6 +832,69 @@ fn health_warning_stays_open_until_recovery_and_respects_mode_and_visibility() {
 }
 
 #[test]
+fn a_change_during_collapse_places_glass_before_the_next_frame_in_either_hand() {
+    let mut player = Player::new(Settings {
+        carousel: settings::Visibility::Dynamic,
+        ..Settings::default()
+    });
+    player.size = vec2(960., 540.);
+    player.hud.press(KeyCode::Digit1);
+    for _ in 0..35 {
+        player.draw(vec![]);
+    }
+    assert_eq!(player.shortcuts().len(), 7);
+    assert_eq!(player.shortcuts().len(), 5);
+
+    let mut game = crate::Game::new();
+    game.position = glam::Vec3::new(8.5, 3.5, 8.5);
+    game.pitch = 0.;
+    game.yaw = 0.;
+    let mut bytes = vec![0; wyram_core::BYTE_COUNT];
+    bytes[((3 * 16 + 4) * 16 + 8) * 2] = 1;
+    game.world.receive_packed([0, 0, 0], 1, bytes);
+    game.hud = player.hud;
+    game.press_key(KeyCode::Digit9, false);
+    game.press_key(KeyCode::Digit3, false);
+
+    let place = |game: &mut crate::Game| {
+        let (out, writer) = crate::outbound::Outbound::start(Vec::new(), |_| panic!("edit failed"));
+        game.outbound = Some(out);
+        game.edit(true);
+        game.outbound = None;
+        let data = writer.join().unwrap().unwrap();
+        let edit: serde_json::Value = serde_json::from_slice(&data[4..]).unwrap();
+        assert_eq!(edit["id"], 3);
+        assert_eq!(edit["z"], 5);
+        edit
+    };
+    let right = place(&mut game);
+    player.hud = game.hud;
+    player.hud.press(KeyCode::Escape);
+    for label in [
+        "Settings",
+        "Main hand: right",
+        "HUD: Auto",
+        "Back",
+        "Resume",
+    ] {
+        let button = player.find(label);
+        player.click(button, PointerButton::Primary);
+    }
+    game.hud = player.hud;
+    let dir = std::env::temp_dir().join(format!("wyram-hands-{}", std::process::id()));
+    let path = dir.join("client.json");
+    game.settings_file = Some(path.clone());
+    game.apply_settings();
+    assert_eq!(place(&mut game), right);
+    let saved = Settings::load(Some(&path));
+    assert!(saved.left_handed);
+    assert_eq!(saved.hud_scale, 1);
+    assert_eq!(saved.carousel, settings::Visibility::Dynamic);
+    std::fs::remove_file(path).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}
+
+#[test]
 fn dynamic_carousel_opens_in_pairs_and_reverses_during_collapse() {
     let mut player = Player::new(Settings {
         carousel: settings::Visibility::Dynamic,
