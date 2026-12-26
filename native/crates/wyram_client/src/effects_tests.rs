@@ -424,6 +424,21 @@ fn swung(hook: [f32; 3], speed: f32) -> Feel {
 }
 
 #[test]
+fn a_forward_swing_leans_towards_the_left_main_hand() {
+    let mut effects = Effects::default();
+    for _ in 0..60 {
+        effects.advance_with_hand(
+            Some(&swinging([0., 6., 6.], 20.)),
+            None,
+            true,
+            1. / 60.,
+            true,
+        );
+    }
+    assert!(leaned(&effects.feel(), Vec3::NEG_Z) < -1.);
+}
+
+#[test]
 fn a_swing_leans_the_view_a_little_towards_its_hook() {
     let lean = |hook, speed| leaned(&swung(hook, speed), Vec3::NEG_Z);
     // Right below the hook without a move there is nothing to feel.
