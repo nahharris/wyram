@@ -2,11 +2,61 @@ defmodule Wyram.Engine.WorldSaveTest do
   use ExUnit.Case, async: true
   import ExUnit.CaptureLog
   alias Wyram.Block.Ref
-  alias Wyram.Engine.{WorldGenerator, WorldSave}
+  alias Wyram.Character.Definition
+  alias Wyram.Engine.{Characters, WorldGenerator, WorldSave}
   alias Wyram.WorldGen.{Biome, Config}
 
   @moduletag :tmp_dir
   @blocks %{"game:stone" => 1, "game:water" => 2}
+
+  test "legacy and new worlds keep separate play modes across character restarts", %{tmp_dir: dir} do
+    legacy = create(dir, "legacy", registry(), 77)
+
+    open = fn name ->
+      {:ok, _, world} = WorldSave.select(dir, name, build(registry()))
+
+      start_supervised!(
+        {Characters,
+         name: nil,
+         tick: false,
+         directory: world.directory,
+         definitions: [Definition.player()],
+         publish: fn _ -> :ok end}
+      )
+    end
+
+    first = open.("legacy")
+    assert Characters.snapshot(first).play_mode == :creative
+    Characters.play_mode(:survival, first)
+    assert Characters.snapshot(first).play_mode == :survival
+    stop_supervised!(Characters)
+
+    second = open.("new")
+    assert Characters.snapshot(second).play_mode == :creative
+    create(dir, "new", registry(), 99)
+    Characters.play_mode(:survival, second)
+    Characters.play_mode(:creative, second)
+    assert Characters.snapshot(second).play_mode == :creative
+    stop_supervised!(Characters)
+
+    assert Characters.snapshot(open.("legacy")).play_mode == :survival
+    stop_supervised!(Characters)
+    assert Characters.snapshot(open.("new")).play_mode == :creative
+    assert {:ok, _, %{metadata: ^legacy}} = WorldSave.select(dir, "legacy", build(registry()))
+  end
+
+  test "adding a mode preserves other player data and refuses unknown formats", %{tmp_dir: dir} do
+    path = Path.join(dir, "player.json")
+    File.write!(path, Jason.encode!(%{format: 1, name: "Dwarf"}))
+    assert WorldSave.read_play_mode(dir) == :creative
+    assert :ok = WorldSave.write_play_mode(dir, :survival)
+    assert %{"name" => "Dwarf", "play_mode" => "survival"} = Jason.decode!(File.read!(path))
+
+    future = Jason.encode!(%{format: 2})
+    File.write!(path, future)
+    assert {:error, :invalid_player_save} = WorldSave.write_play_mode(dir, :creative)
+    assert File.read!(path) == future
+  end
 
   defp config(attrs \\ %{}) do
     stone = Ref.new!("game", "stone")

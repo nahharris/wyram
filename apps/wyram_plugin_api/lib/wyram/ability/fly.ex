@@ -41,7 +41,27 @@ defmodule Wyram.Ability.Fly do
   @lift 2.0
   @floor 0.001
 
+  @doc "End flight and consume outstanding toggles, even between two simulation steps."
+  def revoke(creature, request) do
+    abilities =
+      Enum.map(creature.abilities, fn
+        %{ability: __MODULE__} = entry ->
+          %{entry | state: %{request: request, flying: false, lift: nil}}
+
+        entry ->
+          entry
+      end)
+
+    action = unless match?(%{owner: __MODULE__}, creature.action), do: creature.action
+    mode = if creature.mode == :fly, do: :walk, else: creature.mode
+    %{creature | abilities: abilities, action: action, mode: mode}
+  end
+
   @impl true
+  def update(%{creature: %{play_mode: :survival}} = turn) do
+    %{turn | state: %{request: turn.input.flight_request, flying: false, lift: nil}}
+  end
+
   def update(%{state: state, input: input, creature: creature} = turn) do
     # Two requests in one step cancel each other out, as they would one after the other.
     fresh = rem(max(0, input.flight_request - state.request), 2) == 1

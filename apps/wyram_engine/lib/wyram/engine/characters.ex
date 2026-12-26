@@ -1,12 +1,15 @@
 defmodule Wyram.Engine.Characters do
   @moduledoc "A shared fixed-step owner of dense character state and coalesced presentation snapshots."
   use GenServer
+  require Logger
+  alias Wyram.Ability.Fly
   alias Wyram.Character.{Input, State}
   alias Wyram.Character.Step, warn: false
   alias Wyram.Engine.Evidence, warn: false
   alias Wyram.Engine.Trace, warn: false
 
   alias Wyram.Engine.{ClientPort, Collision, Native, PlayerEdit, PluginManager, TickClock, World}
+  alias Wyram.Engine.WorldSave
   @table :wyram_character_snapshots
 
   defmacrop observe(event) do
@@ -39,6 +42,10 @@ defmodule Wyram.Engine.Characters do
   end
 
   def connect(server \\ __MODULE__), do: GenServer.cast(server, :connect)
+
+  def play_mode(mode, server \\ __MODULE__) when mode in [:creative, :survival],
+    do: GenServer.cast(server, {:play_mode, mode})
+
   def disconnect(server \\ __MODULE__), do: GenServer.cast(server, :disconnect)
   def input(packet, server \\ __MODULE__), do: GenServer.cast(server, {:input, packet})
 
@@ -59,11 +66,17 @@ defmodule Wyram.Engine.Characters do
 
   @impl true
   def init(options) do
-    definitions = definitions(options)
+    {definitions, directory, prepare_save} = session(options)
 
     bodies =
       Map.new(definitions, fn definition ->
-        {definition.id, State.new(definition)}
+        body = State.new(definition)
+
+        if definition.id == "player" and directory != nil do
+          {definition.id, %{body | play_mode: WorldSave.read_play_mode(directory)}}
+        else
+          {definition.id, body}
+        end
       end)
 
     table =
@@ -73,6 +86,8 @@ defmodule Wyram.Engine.Characters do
 
     state = %{
       bodies: bodies,
+      directory: directory,
+      prepare_save: prepare_save,
       input: Input.idle(),
       seen: Input.unseen(),
       # The presses that clients before this one counted. A client counts from zero.
@@ -114,6 +129,27 @@ defmodule Wyram.Engine.Characters do
   def handle_cast(:disconnect, state), do: {:noreply, start_over(state, false)}
 
   def handle_cast(:acknowledge, state), do: {:noreply, %{state | notified: false}}
+
+  def handle_cast({:play_mode, mode}, state) do
+    player = state.bodies["player"]
+
+    with false <- player.play_mode == mode,
+         :ok <- save_mode(state, mode) do
+      request = state.input.flight_request
+      player = Fly.revoke(player, request)
+      player = %{player | play_mode: mode, sequence: player.sequence + 1}
+      # A reconnect before the next tick must start after these spent presses.
+      state = put_in(state.seen.flight_request, {false, request})
+      {:noreply, notify(put_in(state.bodies["player"], player))}
+    else
+      true ->
+        {:noreply, state}
+
+      {:error, reason} ->
+        Logger.warning("Could not save play mode: #{inspect(reason)}")
+        {:noreply, state}
+    end
+  end
 
   def handle_cast({:input, packet}, state) do
     body = state.bodies["player"]
@@ -267,10 +303,16 @@ defmodule Wyram.Engine.Characters do
   defp snapshots(bodies),
     do: Enum.map(bodies, fn {id, body} -> Map.put(State.snapshot(body), :id, id) end)
 
-  defp definitions(options) do
+  defp save_mode(%{directory: nil}, _mode), do: :ok
+
+  defp save_mode(state, mode) do
+    with :ok <- state.prepare_save.(), do: WorldSave.write_play_mode(state.directory, mode)
+  end
+
+  defp session(options) do
     case Keyword.fetch(options, :definitions) do
-      {:ok, definitions} -> definitions
-      :error -> game_definitions()
+      {:ok, definitions} -> {definitions, options[:directory], fn -> :ok end}
+      :error -> {game_definitions(), World.directory(), &World.prepare_save/0}
     end
   end
 

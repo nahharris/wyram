@@ -1381,7 +1381,7 @@ impl Game {
         if self.pressed.insert(code) && !repeat {
             match code {
                 KeyCode::Space => self.presses.jump += 1,
-                KeyCode::KeyV => self.presses.flight += 1,
+                KeyCode::KeyV if !self.hud.survival => self.presses.flight += 1,
                 KeyCode::KeyQ => self.presses.roll += 1,
                 KeyCode::KeyF => {
                     self.presses.hook += 1;
@@ -1524,6 +1524,7 @@ impl Game {
         }
         self.interface = Some(input);
         match self.hud.wish.take() {
+            Some(hud::Wish::PlayMode(mode)) => self.send_packet(ClientPacket::SetPlayMode { mode }),
             Some(hud::Wish::Hours(hours)) => self.send_packet(ClientPacket::PassTime { hours }),
             Some(hud::Wish::Weather(weather)) => {
                 self.send_packet(ClientPacket::SetWeather { weather });
@@ -1543,7 +1544,9 @@ impl Game {
                 snapshot.yaw,
                 snapshot.pitch,
             );
+            let survival = snapshot.play_mode == "survival";
             if self.replica.accept(snapshot) {
+                self.hud.survival = survival;
                 if reset {
                     self.apply_teleport(x, y, z, yaw, pitch);
                 }

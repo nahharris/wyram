@@ -42,6 +42,7 @@ pub enum Wish {
     /// Lets this many hours pass at once.
     Hours(f32),
     Weather(&'static str),
+    PlayMode(&'static str),
 }
 
 /// The weather takes these turns in the menu.
@@ -104,6 +105,7 @@ pub struct Hud {
     /// Hour of the day and the name of the chosen weather.
     pub sky: Option<(f32, String)>,
     pub wish: Option<Wish>,
+    pub survival: bool,
     /// What the engine has to tell the player, such as why a world did not open.
     pub notices: Vec<String>,
     /// Seconds of play since the notices came.
@@ -381,6 +383,14 @@ impl Hud {
             ui.add_space(6.0);
             if pixel::button(ui, "Resume") {
                 self.screen = Screen::Play;
+            }
+            let (label, next) = if self.survival {
+                ("Mode: Survival", "creative")
+            } else {
+                ("Mode: Creative", "survival")
+            };
+            if pixel::button(ui, label) {
+                self.wish = Some(Wish::PlayMode(next));
             }
             if pixel::button(ui, "Settings") {
                 self.screen = Screen::Settings;

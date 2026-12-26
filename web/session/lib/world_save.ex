@@ -37,4 +37,10 @@ defmodule Wyram.Engine.WorldSave do
 
   @spec read_time(String.t()) :: number() | nil
   def read_time(directory), do: SessionStore.get({:time, directory})
+
+  @spec read_play_mode(String.t()) :: :creative | :survival
+  def read_play_mode(directory), do: SessionStore.get({:play_mode, directory}) || :creative
+
+  @spec write_play_mode(String.t(), :creative | :survival) :: :ok
+  def write_play_mode(directory, mode), do: SessionStore.put({:play_mode, directory}, mode)
 end

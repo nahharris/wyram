@@ -187,6 +187,23 @@ fn menus_and_the_inventory_show_while_the_interface_is_hidden() {
 }
 
 #[test]
+fn the_menu_requests_a_mode_change_without_replacing_the_selected_shortcut() {
+    let mut player = Player::new(Settings::default());
+    player.hud.press(KeyCode::Digit2);
+    player.hud.press(KeyCode::Escape);
+    let mode = player.find("Mode: Creative");
+    player.click(mode, PointerButton::Primary);
+    assert_eq!(player.hud.wish.take(), Some(Wish::PlayMode("survival")));
+    player.find("Mode: Creative");
+    player.hud.survival = true;
+    let mode = player.find("Mode: Survival");
+    player.click(mode, PointerButton::Primary);
+    assert_eq!(player.hud.wish.take(), Some(Wish::PlayMode("creative")));
+    player.hud.press(KeyCode::Escape);
+    assert_eq!(player.hud.hotbar.block(), Some(2));
+}
+
+#[test]
 fn the_menu_leads_to_settings_and_back_to_the_game() {
     let mut player = Player::new(Settings::default());
     player.hud.press(KeyCode::Escape);

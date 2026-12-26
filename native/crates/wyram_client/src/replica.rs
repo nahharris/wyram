@@ -14,6 +14,8 @@ pub struct Snapshot {
     #[serde(default)]
     pub mode: String,
     #[serde(default)]
+    pub play_mode: String,
+    #[serde(default)]
     pub posture: String,
     #[serde(default)]
     pub grounded: bool,

@@ -587,6 +587,38 @@ defmodule Wyram.Engine.CharactersTest do
     |> Enum.all?()
   end
 
+  test "Survival ends active flight and spends denied presses without replacing the dwarf" do
+    pid = owner([%Fly{}, %Walk{}], Wyram.TestTerrain.build(fn _ -> nil end))
+    assert Characters.snapshot(pid).play_mode == :creative
+    Characters.input(Map.put(intent(1, 0), "flight_request", 1), pid)
+    assert %{mode: :fly, feet: feet, epoch: epoch} = step(pid)
+
+    Characters.play_mode(:survival, pid)
+
+    assert %{play_mode: :survival, feet: ^feet, epoch: ^epoch, action: nil} =
+             Characters.snapshot(pid)
+
+    refute step(pid).mode == :fly
+    Characters.input(Map.put(intent(2, 0), "flight_request", 2), pid)
+    refute step(pid).mode == :fly
+
+    Characters.input(Map.put(intent(3, 0), "flight_request", 3), pid)
+    Characters.play_mode(:creative, pid)
+    refute step(pid).mode == :fly
+    Characters.input(Map.put(intent(4, 0), "flight_request", 4), pid)
+    assert step(pid).mode == :fly
+    Characters.play_mode(:survival, pid)
+    Characters.play_mode(:creative, pid)
+    refute step(pid).mode == :fly
+
+    Characters.play_mode(:survival, pid)
+    Characters.input(Map.put(intent(5, 0), "flight_request", 5), pid)
+    Characters.play_mode(:creative, pid)
+    Characters.connect(pid)
+    Characters.input(Map.put(intent(1, 0), "flight_request", 1), pid)
+    assert step(pid).mode == :fly
+  end
+
   defp owner(abilities, collision) do
     definition = %Definition{position: {0.5, 0.0, 0.5}, body: %Body{}, abilities: abilities}
 

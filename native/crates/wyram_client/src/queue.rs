@@ -70,7 +70,9 @@ impl Queue {
                 self.pending
                     .retain(|p| !matches!(p.packet, ClientPacket::View { .. }));
             }
-            ClientPacket::PassTime { .. } | ClientPacket::SetWeather { .. } => {}
+            ClientPacket::PassTime { .. }
+            | ClientPacket::SetWeather { .. }
+            | ClientPacket::SetPlayMode { .. } => {}
             // Nothing is lost, because every input carries the counted presses.
             ClientPacket::Input { .. } => {
                 if let Some(index) = self

@@ -123,7 +123,15 @@ defmodule Wyram.Web.SpecsTest do
 
   test "the temporary world offers no world selection or seed entry", %{modules: modules} do
     assert Enum.sort(functions(Wyram.Engine.WorldSave)) ==
-             [new: 2, notices: 1, read_time: 1, write: 2, write_time: 2]
+             [
+               new: 2,
+               notices: 1,
+               read_play_mode: 1,
+               read_time: 1,
+               write: 2,
+               write_play_mode: 2,
+               write_time: 2
+             ]
 
     assert specs(modules, Wyram.Engine.WorldSave)[{:read_time, 1}] ==
              "read_time(String.t()) :: number() | nil"
