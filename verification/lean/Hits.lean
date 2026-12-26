@@ -61,6 +61,11 @@ theorem weaker {x y z a b c : Term}
   simp only [Elixir.Wyram.Character.Hit.«weaker?/2», Except.andAlso_eq_true] at h
   exact ⟨h.1.1, h.1.2, h.2⟩
 
+theorem both (a b : Bool) :
+    Erlang.erlang.«and/2» (flag a) (flag b) = .ok (flag (a && b)) := by
+  cases a <;> cases b <;> rfl
+
+set_option linter.unusedSimpArgs false in
 /-- `lower?/2`: a hit that an ability changed keeps its part, kind and speed. It never harms more, and
 its push is `weaker`. -/
 theorem lower {before hit : Term} {part kind speed most strongest part' kind' speed' harm push : Term}
@@ -71,6 +76,9 @@ theorem lower {before hit : Term} {part kind speed most strongest part' kind' sp
       .atom "speed"] hit = [.atom "Elixir.Wyram.Character.Hit", harm, kind', part', push, speed'])
     (h : Lower before hit) :
     Erlang.erlang.«=:=/2» hit before = .ok (.atom "true") ∨
+      Erlang.erlang.«=:=/2» kind' kind = .ok (.atom "true") ∧
+      Erlang.erlang.«=:=/2» part' part = .ok (.atom "true") ∧
+      Erlang.erlang.«=:=/2» speed' speed = .ok (.atom "true") ∧
       n ≤ m ∧ Elixir.Wyram.Character.Hit.«weaker?/2» strongest push = .ok (.atom "true") := by
   obtain ⟨c, hc⟩ := exact_flag hit before
   cases c with
@@ -80,8 +88,23 @@ theorem lower {before hit : Term} {part kind speed most strongest part' kind' sp
     unfold Lower at h
     simp only [Elixir.Wyram.Character.Hit.«lower?/2», hc, flag, Bool.false_eq_true, ite_false,
       guard_false, hb, hh, le_num hn hm] at h
-    trace_state
-    sorry
+    obtain ⟨k, hk⟩ := exact_flag kind' kind
+    obtain ⟨p, hp⟩ := exact_flag part' part
+    obtain ⟨s, hs⟩ := exact_flag speed' speed
+    simp only [hk, hp, hs, both, Except.ok_bind] at h
+    cases all : (k && (p && s)) with
+    | false =>
+      rw [all] at h
+      simp [flag, guard_false] at h
+    | true =>
+      simp only [all, flag, ite_true, guard_true, Except.andAlso_eq_true] at h
+      simp only [Bool.and_eq_true] at all
+      obtain ⟨rfl, rfl, rfl⟩ := all
+      refine ⟨hk, hp, hs, ?_, h.2⟩
+      by_cases le : n ≤ m
+      · exact le
+      · have small := h.1.2
+        simp [le, Term.true, Term.false] at small
 
 /-- `pushed/3`: without a hit nothing moves. -/
 theorem still (velocity weight : Term) :
