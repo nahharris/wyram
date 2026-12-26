@@ -1,13 +1,15 @@
 defmodule Wyram.Character.Survival do
   @moduledoc "One survival update per settled simulation step."
   alias Wyram.Ability.Land
-  alias Wyram.Character.{Breath, Contact, Needs, State}
+  alias Wyram.Character.{Breath, Contact, Hit, Needs, State}
 
-  def advance(%{play_mode: :creative} = body, _, _), do: body
+  # `hits` are those that the abilities of the creature left of what it took in this step.
+  def advance(%{play_mode: :creative} = body, _, _, _hits), do: body
 
-  def advance(body, input, submerged) do
+  def advance(body, input, submerged, hits) do
     {body, drowning} = Breath.advance(body, input, submerged)
-    body |> resolve(Land.harm(body) + burn_harm(body) + drowning) |> Needs.advance()
+    harm = Land.harm(body) + burn_harm(body) + drowning + Hit.harm(hits)
+    body |> resolve(harm) |> Needs.advance()
   end
 
   # Charge only the settled contact. A stored burn would outlive a retreat.

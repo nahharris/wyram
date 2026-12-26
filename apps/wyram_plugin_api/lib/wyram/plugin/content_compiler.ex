@@ -474,13 +474,13 @@ defmodule Wyram.Plugin.ContentCompiler do
   end
 
   defp build_character(fields, id) do
-    required = Map.keys(fields) -- [:poses | @character_blocks]
+    required = Map.keys(fields) -- [:poses, :dies | @character_blocks]
 
     if Enum.sort(required) != [:abilities, :body, :model],
       do:
         raise(
           ArgumentError,
-          "characters require :model, :body and :abilities, and can have :poses, :food, :drink and :burn; " <>
+          "characters require :model, :body and :abilities, and can have :poses, :dies, :food, :drink and :burn; " <>
             "instance settings belong in game spawns"
         )
 

@@ -159,7 +159,7 @@ defcharacter Hero do
 end
 ```
 
-`defcharacter` also accepts an optional `poses` map from ability pose names to pose declarations. For Survival, three optional block references define what the character can gather and eat (`food`), which liquid it can drink (`drink`) and which liquid burns it on contact (`burn`). The Wyram dwarf declares Hookberry, Water and Lava respectively. An omitted role has no effect.
+`defcharacter` also accepts an optional `poses` map from ability pose names to pose declarations. For Survival, three optional block references define what the character can gather and eat (`food`), which liquid it can drink (`drink`) and which liquid burns it on contact (`burn`). The Wyram dwarf declares Hookberry, Water and Lava respectively. An omitted role has no effect. Creatures other than the player lose health in Survival too, but have no hunger, thirst or breath. `dies: false` keeps one from being harmed at all.
 
 The body says how big and heavy the creature is and how fast it can ever be. A creature can only do what its abilities allow.
 
@@ -597,7 +597,7 @@ def update(turn),
 
 `Hit.lower/2` keeps that part of the harm and of the push. An ability can lower a hit to nothing, but it can't remove it, add one, make one worse or turn a push around. The engine refuses an update that does. After `move/1` the pushes are added to the velocity, also during an action, and `settle/1` sees the hits as they are after all abilities had their say. Use it to show a hit, or to end an action.
 
-Harm is not taken from health yet. The dummies of the [playground](playground.md) show what arrives.
+In a world in Survival, health takes the harm that is left, together with that of a fall in the same step. A creature without health comes back where it started. A creature with `dies: false` in its definition takes only the push, as the dummies of the [playground](playground.md) do. In Creative nobody is harmed.
 
 ## Authoring blocks
 

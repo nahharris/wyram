@@ -252,6 +252,61 @@ defmodule Wyram.Engine.CharactersTest do
     assert Characters.snapshot(pid).input_sequence == 1
   end
 
+  @tag :tmp_dir
+  test "the mode of the world decides for every creature that can die", %{tmp_dir: dir} do
+    definition = fn id, x, dies ->
+      %Definition{
+        id: id,
+        dies: dies,
+        body: %Body{gravity: 0.0},
+        abilities: [],
+        position: {x, 2.0, 0.5}
+      }
+    end
+
+    pid =
+      start_supervised!(
+        {Characters,
+         name: nil,
+         tick: false,
+         directory: dir,
+         definitions: [
+           definition.("player", 0.5, true),
+           definition.("companion", 3.5, true),
+           definition.("dummy", 6.5, false)
+         ],
+         collision: Wyram.TestTerrain.solid(fn {_, y, _} -> y < 0 end),
+         publish: fn _ -> :ok end}
+      )
+
+    Characters.connect(pid)
+
+    # Strikes everyone and says what is left of their health.
+    strike = fn harm ->
+      hit = %Wyram.Character.Hit{harm: harm}
+      for id <- ~w(player companion dummy), do: :ok = Characters.hit(id, hit, pid)
+      send(pid, :tick)
+      :sys.get_state(pid).bodies |> Map.new(fn {id, body} -> {id, body.survival.health} end)
+    end
+
+    assert strike.(0.5) == %{"player" => 1.0, "companion" => 1.0, "dummy" => 1.0}
+    Characters.play_mode(:survival, pid)
+    assert strike.(0.25) == %{"player" => 0.75, "companion" => 0.75, "dummy" => 1.0}
+    assert WorldSave.read_survival(dir).health == 0.75
+
+    # The companion dies, comes back and can die again.
+    :ok = Characters.hit("companion", %Wyram.Character.Hit{harm: 1.0}, pid)
+    send(pid, :tick)
+    companion = :sys.get_state(pid).bodies["companion"]
+    assert companion.position == {3.5, 2.0, 0.5}
+    # It has no hunger or thirst, because it can't eat or drink.
+    assert companion.survival == %{health: 1.0, thirst: 1.0, hunger: 1.0, breath: 1.0}
+
+    Characters.play_mode(:creative, pid)
+    left = strike.(0.0)
+    assert strike.(0.5) == left
+  end
+
   defp intent(sequence, epoch) do
     %{
       "sequence" => sequence,

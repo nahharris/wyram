@@ -76,19 +76,8 @@ defmodule Wyram.Engine.Characters do
     {definitions, directory, prepare_save} = session(options)
     if directory, do: Process.flag(:trap_exit, true)
 
-    bodies =
-      Map.new(definitions, fn definition ->
-        body = State.new(definition)
-
-        if definition.id == "player" and directory != nil do
-          survival = Map.merge(body.survival, WorldSave.read_survival(directory))
-
-          {definition.id,
-           %{body | play_mode: WorldSave.read_play_mode(directory), survival: survival}}
-        else
-          {definition.id, body}
-        end
-      end)
+    mortals = for %{dies: true, id: id} <- definitions, id != "player", do: id
+    bodies = load(definitions, directory, mortals)
 
     table =
       if Keyword.get(options, :name, __MODULE__) == __MODULE__,
@@ -99,6 +88,8 @@ defmodule Wyram.Engine.Characters do
 
     state = %{
       bodies: bodies,
+      # The other creatures that can die in Survival.
+      mortals: mortals,
       directory: directory,
       dirty: false,
       prepare_save: prepare_save,
@@ -153,10 +144,11 @@ defmodule Wyram.Engine.Characters do
          :ok <- save_mode(state, mode) do
       request = state.input.flight_request
       player = Fly.revoke(player, request)
-      player = %{player | play_mode: mode, sequence: player.sequence + 1}
+      player = %{player | sequence: player.sequence + 1}
+      bodies = play(%{state.bodies | "player" => player}, mode, state.mortals)
       # A reconnect before the next tick must start after these spent presses.
       state = put_in(%{state | dirty: false}.seen.flight_request, {false, request})
-      {:noreply, notify(put_in(state.bodies["player"], player))}
+      {:noreply, notify(%{state | bodies: bodies})}
     else
       true ->
         {:noreply, state}
@@ -207,6 +199,32 @@ defmodule Wyram.Engine.Characters do
       send(from, {:ping, System.monotonic_time(:microsecond)})
       {:noreply, state}
     end
+  end
+
+  defp load(definitions, nil, _mortals), do: Map.new(definitions, &{&1.id, State.new(&1)})
+
+  defp load(definitions, directory, mortals) do
+    bodies =
+      definitions |> load(nil, mortals) |> play(WorldSave.read_play_mode(directory), mortals)
+
+    case bodies do
+      %{"player" => player} ->
+        survival = Map.merge(player.survival, WorldSave.read_survival(directory))
+        %{bodies | "player" => %{player | survival: survival}}
+
+      _ ->
+        bodies
+    end
+  end
+
+  # One world has one mode. The other creatures have no needs, because they can't eat or drink yet.
+  defp play(bodies, mode, mortals) do
+    others = if mode == :survival, do: :mortal, else: :creative
+
+    Map.new(bodies, fn
+      {"player", body} -> {"player", %{body | play_mode: mode}}
+      {id, body} -> {id, if(id in mortals, do: %{body | play_mode: others}, else: body)}
+    end)
   end
 
   defp next_epoch(%{table: @table}, _), do: System.unique_integer([:positive, :monotonic])
@@ -355,7 +373,8 @@ defmodule Wyram.Engine.Characters do
     sustained = previous.harm_sequence != 0 and previous.harm_sequence == previous.sequence
 
     player.harm_sequence != previous.harm_sequence and
-      (not sustained or player.survival.health == 1.0 or match?(%{landed: true}, player.contact))
+      (not sustained or previous.combat.hits != [] or player.survival.health == 1.0 or
+         match?(%{landed: true}, player.contact))
   end
 
   @impl true
