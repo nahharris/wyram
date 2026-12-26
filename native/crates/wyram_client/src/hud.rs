@@ -43,6 +43,7 @@ pub enum Wish {
     /// Lets this many hours pass at once.
     Hours(f32),
     Weather(&'static str),
+    PlayMode(&'static str),
 }
 
 /// The weather takes these turns in the menu.
@@ -108,6 +109,7 @@ pub struct Hud {
     /// Hour of the day and the name of the chosen weather.
     pub sky: Option<(f32, String)>,
     pub wish: Option<Wish>,
+    pub survival: bool,
     /// What the engine has to tell the player, such as why a world did not open.
     pub notices: Vec<String>,
     /// Seconds of play since the notices came.
@@ -125,8 +127,10 @@ pub struct Hud {
 
 /// Space between the interface and the window.
 const EDGE: f32 = 6.0;
-/// Inner width of the menus.
+/// Inner width of the pause menu.
 const MENU: f32 = 220.0;
+/// Two columns keep all settings within 360 points and fit both F3 labels.
+const SETTINGS_WIDTH: f32 = 300.0;
 /// How long notices stay, in seconds of play.
 const NOTICE_SECONDS: f32 = 15.0;
 
@@ -455,6 +459,14 @@ impl Hud {
             if pixel::button(ui, "Resume") {
                 self.screen = Screen::Play;
             }
+            let (label, next) = if self.survival {
+                ("Mode: Survival", "creative")
+            } else {
+                ("Mode: Creative", "survival")
+            };
+            if pixel::button(ui, label) {
+                self.wish = Some(Wish::PlayMode(next));
+            }
             if pixel::button(ui, "Settings") {
                 self.screen = Screen::Settings;
             }
@@ -483,7 +495,7 @@ impl Hud {
     }
 
     fn draw_settings(&mut self, ui: &mut Ui) {
-        pixel::panel(ui, "settings", "Settings", MENU, |ui| {
+        pixel::panel(ui, "settings", "Settings", SETTINGS_WIDTH, |ui| {
             let s = &mut self.settings;
             let label = format!("Full detail: {} blocks", s.near * 16);
             let (low, high) = settings::NEAR.into_inner();
@@ -523,22 +535,20 @@ impl Hud {
             let limit = pixel::slider(ui, &label, limit, range, settings::FPS_STEP.into());
             s.fps_limit = Some(limit as u16).filter(|limit| *limit < unlimited);
 
-            for (name, on) in [
-                #[cfg(not(target_arch = "wasm32"))]
-                ("V-sync", &mut s.vsync),
-                ("Camera effects", &mut s.camera_effects),
-            ] {
+            let toggle = |ui: &mut Ui, name: &str, on: &mut bool| {
                 let label = format!("{name}: {}", if *on { "on" } else { "off" });
                 *on ^= pixel::button(ui, &label);
-            }
+            };
+            toggle(ui, "Camera effects", &mut s.camera_effects);
             ui.columns(2, |columns| {
-                for (column, (name, on)) in columns.iter_mut().zip([
-                    ("F3 FPS", &mut s.show_fps),
-                    ("F3 coordinates", &mut s.show_position),
-                ]) {
-                    let label = format!("{name}: {}", if *on { "on" } else { "off" });
-                    *on ^= pixel::button(column, &label);
-                }
+                toggle(&mut columns[0], "F3 FPS", &mut s.show_fps);
+                toggle(&mut columns[1], "F3 coordinates", &mut s.show_position);
+            });
+            ui.columns(2, |columns| {
+                let hand = if s.left_handed { "left" } else { "right" };
+                s.left_handed ^= pixel::button(&mut columns[0], &format!("Main hand: {hand}"));
+                #[cfg(not(target_arch = "wasm32"))]
+                toggle(&mut columns[1], "V-sync", &mut s.vsync);
             });
             ui.columns(2, |columns| {
                 use settings::Visibility::*;

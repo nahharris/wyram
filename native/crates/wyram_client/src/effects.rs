@@ -119,8 +119,20 @@ pub struct Effects {
     height: f32,
 }
 impl Effects {
+    #[cfg(test)]
+    fn advance(&mut self, state: Option<&Snapshot>, stride: Option<f32>, on: bool, dt: f32) {
+        self.advance_with_hand(state, stride, on, dt, false);
+    }
+
     /// One more frame. `stride` is the part of its present stride that a walking character made.
-    pub fn advance(&mut self, state: Option<&Snapshot>, stride: Option<f32>, on: bool, dt: f32) {
+    pub fn advance_with_hand(
+        &mut self,
+        state: Option<&Snapshot>,
+        stride: Option<f32>,
+        on: bool,
+        dt: f32,
+        left: bool,
+    ) {
         let Some(state) = state.filter(|state| on && !state.unavailable) else {
             *self = Self::default();
             return;
@@ -153,7 +165,7 @@ impl Effects {
         let follow = 1. - (-FOLLOW * dt).exp();
         self.speed += (speed - self.speed) * follow;
         self.way = velocity.try_normalize().unwrap_or(self.way);
-        self.lean += (lean(state, velocity.length()) - self.lean) * follow;
+        self.lean += (lean(state, velocity.length(), left) - self.lean) * follow;
         if self.lean.length_squared() < 1e-8 {
             self.lean = Vec3::ZERO;
         }
@@ -190,7 +202,7 @@ impl Effects {
 }
 
 /// Where a swing leans the view to. Nothing else that a rope does leans it.
-fn lean(state: &Snapshot, speed: f32) -> Vec3 {
+fn lean(state: &Snapshot, speed: f32, left: bool) -> Vec3 {
     if state.mode != "swing" {
         return Vec3::ZERO;
     }
@@ -199,6 +211,7 @@ fn lean(state: &Snapshot, speed: f32) -> Vec3 {
     };
     let away = Vec3::from_array(hook) - Vec3::new(state.x, state.y, state.z);
     let right = Vec3::new(state.yaw.cos(), 0., state.yaw.sin());
+    let right = if left { -right } else { right };
     away.normalize_or_zero().with_y(0.) * LEAN + right * (HANDED * (speed / SWOOP).min(1.))
 }
 

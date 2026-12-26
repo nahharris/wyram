@@ -311,6 +311,12 @@ defmodule Wyram.Engine.ClientPort do
     state
   end
 
+  defp handle_packet(%{"type" => "set_play_mode", "mode" => mode}, state)
+       when mode in ["creative", "survival"] do
+    Characters.play_mode(if(mode == "creative", do: :creative, else: :survival))
+    state
+  end
+
   defp handle_packet(%{"type" => "pass_time", "hours" => hours}, state) do
     if Sky.pass(hours) == :ok, do: send_sky(state)
     state

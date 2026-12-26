@@ -57,9 +57,11 @@ impl Stage {
     fn new() -> Self {
         // The box of the body has its right hand at the bottom of the arm, 0.8 above the feet.
         let model = json!({"id":"person","base_height":1.8,"capabilities":[],
-            "attachments":{"right_hand":"arm"},"bones":[
+            "attachments":{"left_hand":"left","right_hand":"arm"},"bones":[
             {"name":"body","parent":null,"role":"root","pivot":[0,0,0],"boxes":[
                 {"center":[0,0.9,0],"size":[0.4,1.8,0.3],"color":[9,9,9]}]},
+            {"name":"left","parent":"body","role":"left_lower_arm","pivot":[-0.4,1.2,0],"boxes":[
+                {"center":[0,-0.2,0],"size":[0.1,0.4,0.1],"color":[9,9,9]}]},
             {"name":"arm","parent":"body","role":"right_lower_arm","pivot":[0.4,1.2,0],"boxes":[
                 {"center":[0,-0.2,0],"size":[0.1,0.4,0.1],"color":[9,9,9]}]}]});
         let mut scene = Scene::default();
@@ -83,12 +85,12 @@ impl Stage {
             .receive(vec![snapshot("player", self.sequence, shown)]);
         self.player.accept(player.unwrap());
     }
-    /// All vertices that are seen, without the 72 of the player's body.
+    /// All vertices that are seen, without the 108 of the player's body.
     fn frame(&mut self) -> Vec<Vec3> {
         let (vertices, seen) =
             self.scene
                 .vertices(&self.player, &self.world, &self.view, 90., 0.02);
-        let body = if self.view.show_player { 72 } else { 0 };
+        let body = if self.view.show_player { 108 } else { 0 };
         let places = vertices[..seen - body].iter();
         places.map(|v| Vec3::from_array(v.position)).collect()
     }
@@ -108,6 +110,96 @@ fn sag(vertices: &[Vec3], hook: Vec3) -> f32 {
     let beside = |v: &&Vec3| (v.z - middle.z).abs() < 0.6;
     let low = vertices.iter().filter(beside).map(|v| v.y);
     middle.y - low.fold(f32::INFINITY, f32::min)
+}
+
+#[test]
+fn selected_piece_follows_the_chosen_hand_in_both_views() {
+    use crate::paint::{Paint, Palette};
+    let mut stage = Stage::new();
+    stage.tell(ready());
+    let red = [201, 12, 5];
+    let blue = [8, 11, 211];
+    let palette = Palette::new(
+        &[(1, red), (2, blue)].into(),
+        &Default::default(),
+        &Default::default(),
+        0,
+    );
+    stage.scene.pieces = palette.pieces;
+    for show in [false, true] {
+        stage.view.show_player = show;
+        for left in [false, true] {
+            stage.scene.left_handed = left;
+            for (selection, color) in [(Some(1), red), (Some(2), blue), (None, red)] {
+                stage.scene.selected = selection;
+                let (vertices, seen) =
+                    stage
+                        .scene
+                        .vertices(&stage.player, &stage.world, &stage.view, 70., 0.02);
+                if selection.is_none() {
+                    assert_eq!(seen, if show { 108 } else { 0 });
+                    continue;
+                }
+                let piece: Vec<_> = vertices[..seen]
+                    .iter()
+                    .filter(|v| v.paint == Paint::plain(color))
+                    .collect();
+                assert!(!piece.is_empty());
+                for vertex in piece {
+                    let p = Vec3::from_array(vertex.position) - stage.view.position;
+                    assert_eq!(p.x < 0., left);
+                    if !show {
+                        assert!(p.z < -0.05 && p.y < 0.);
+                        let x = p.x.abs() / (-p.z * 0.7002 * 4. / 3.);
+                        assert!((0.2..0.98).contains(&x), "{x}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn reeling_reaches_overhead_with_the_chosen_arm() {
+    for left in [false, true] {
+        let mut stage = Stage::new();
+        let catalog: crate::rig::Catalog =
+            serde_json::from_str(include_str!("fixtures/dwarves.json")).unwrap();
+        stage.scene.models(catalog.models, catalog.poses);
+        stage.scene.left_handed = left;
+        let mut player = snapshot("player", 1, attached(HOOK, 12.));
+        player.model = "wyram:player".into();
+        player.grounded = false;
+        player.pose = Some(
+            serde_json::from_value(json!({"id":"wyram:reel","elapsed":0.5,"part":0.5})).unwrap(),
+        );
+        stage.player.accept(player);
+        let (vertices, seen) =
+            stage
+                .scene
+                .vertices(&stage.player, &stage.world, &stage.view, 70., 0.02);
+        let start = vertices[..seen]
+            .iter()
+            .filter(|v| v.paint == crate::paint::Paint::plain([156, 124, 78]))
+            .map(|v| Vec3::from_array(v.position))
+            .min_by(|a, b| a.y.total_cmp(&b.y))
+            .unwrap();
+        assert!(start.y > 1.45 && (start.x < 0.5) == left, "{left}: {start}");
+    }
+}
+
+#[test]
+fn left_hand_moves_the_rope_origin_but_keeps_the_hook() {
+    let mut stage = Stage::new();
+    stage.scene.left_handed = true;
+    stage.tell(attached(HOOK, 32.));
+    let rope = stage.after(0.5);
+    assert!(nearest(&rope, Vec3::new(0.1, 0.8, 0.5)) < 0.06);
+    assert!(nearest(&rope, HOOK) < 0.15);
+    stage.view.show_player = false;
+    let rope = stage.frame();
+    assert!(nearest(&rope, Vec3::new(0.18, 1.16, 0.1)) < 0.06);
+    assert!(nearest(&rope, HOOK) < 0.15);
 }
 
 #[test]
@@ -234,7 +326,7 @@ fn a_player_in_first_person_sees_the_rope_come_from_below_the_view() {
     let (all, seen) = stage
         .scene
         .vertices(&stage.player, &stage.world, &stage.view, 90., 0.02);
-    assert_eq!(all.len() - seen, 72);
+    assert_eq!(all.len() - seen, 108);
 }
 
 #[test]
@@ -289,8 +381,8 @@ fn everyone_sees_the_ropes_of_others() {
             .vertices(&stage.player, &stage.world, &stage.view, 90., 0.02);
         seen
     };
-    assert_eq!(count(ready()), 72);
-    assert!(count(attached(HOOK, 32.)) > 72 + 20 * 36);
+    assert_eq!(count(ready()), 108);
+    assert!(count(attached(HOOK, 32.)) > 108 + 20 * 36);
 }
 
 #[test]

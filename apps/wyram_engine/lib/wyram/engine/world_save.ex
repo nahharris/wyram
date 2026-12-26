@@ -161,6 +161,36 @@ defmodule Wyram.Engine.WorldSave do
     RegionSave.write_atomic(metadata_path(directory), Jason.encode!(payload))
   end
 
+  @doc "An older world has no player file or no play mode yet."
+  @spec read_play_mode(Path.t()) :: :creative | :survival
+  def read_play_mode(directory) do
+    case read_player(directory) do
+      {:ok, %{"play_mode" => "survival"}} -> :survival
+      _ -> :creative
+    end
+  end
+
+  @spec write_play_mode(Path.t(), :creative | :survival) :: :ok | {:error, atom()}
+  def write_play_mode(directory, mode) when mode in [:creative, :survival] do
+    with {:ok, player} <- read_player(directory) do
+      payload = Map.put(player, "play_mode", mode)
+      RegionSave.write_atomic(player_path(directory), Jason.encode!(payload))
+    end
+  end
+
+  defp read_player(directory) do
+    with {:ok, bytes} <- File.read(player_path(directory)),
+         {:ok, %{"format" => 1} = player} <- Jason.decode(bytes),
+         true <- player["play_mode"] in [nil, "creative", "survival"] do
+      {:ok, player}
+    else
+      {:error, :enoent} -> {:ok, %{"format" => 1}}
+      _ -> {:error, :invalid_player_save}
+    end
+  end
+
+  defp player_path(directory), do: Path.join(directory, "player.json")
+
   @doc "Saves how many seconds have passed in the world, once the world itself is saved."
   @spec write_time(Path.t(), number()) :: :ok | {:error, atom()}
   def write_time(directory, time) do

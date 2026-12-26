@@ -45,6 +45,7 @@ pub struct Settings {
     pub fps_limit: Option<u16>,
     /// Whether the view shows speed and impacts. Off keeps it still for people who get sick.
     pub camera_effects: bool,
+    pub left_handed: bool,
     pub show_fps: bool,
     pub show_position: bool,
     pub carousel: Visibility,
@@ -70,6 +71,7 @@ impl Default for Settings {
             vsync: true,
             fps_limit: None,
             camera_effects: true,
+            left_handed: false,
             show_fps: true,
             show_position: true,
             carousel: Visibility::Always,
@@ -176,6 +178,7 @@ mod tests {
         let directory = std::env::temp_dir().join(format!("wyram-settings-{}", std::process::id()));
         let path = directory.join("client.json");
         let settings = Settings {
+            left_handed: true,
             near: 6,
             rings: 2,
             vsync: false,
@@ -201,6 +204,7 @@ mod tests {
         assert_eq!(repaired.sensitivity, 1.0);
         // Settings from before there were effects have them on.
         assert!(repaired.camera_effects);
+        assert!(!repaired.left_handed);
         std::fs::write(&path, "{").unwrap();
         assert_eq!(Settings::load(Some(&path)), Settings::default());
         std::fs::remove_dir_all(directory).unwrap();

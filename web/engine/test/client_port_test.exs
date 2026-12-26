@@ -65,11 +65,20 @@ defmodule Wyram.Web.ClientPortTest do
 
     start_supervised!({Sky, generation: generation, directory: "session"})
     port = start_supervised!(ClientPort)
-    assert_receive {:packet, %{"type" => "hello", "distant" => view}}
+    assert_receive {:packet, %{"type" => "hello", "distant" => view, "world_start" => [0.5, 0.5]}}
     {:ok, port: port, view: view}
   end
 
   defp page_sends(port, packet), do: send(port, {:wasm, JSON.encode!(packet)})
+
+  test "the menu accepts only known play modes", %{port: port} do
+    page_sends(port, %{type: "set_play_mode", mode: "unknown"})
+    page_sends(port, %{type: "set_play_mode", mode: "survival"})
+    page_sends(port, %{type: "set_play_mode", mode: "creative"})
+    assert_receive {:play_mode, :survival}
+    assert_receive {:play_mode, :creative}
+    refute_received {:play_mode, _}
+  end
 
   test "the browser starts at radius four with three rings and accepts view changes", %{
     port: port,

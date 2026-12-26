@@ -294,24 +294,28 @@ impl Rig {
     }
     #[cfg(test)]
     pub fn vertices(&self, feet: Vec3, yaw: f32, standing_height: f32, pose: &Pose) -> Vec<Vertex> {
-        self.drawn(feet, yaw, standing_height, pose).0
+        self.drawn(feet, yaw, standing_height, pose, false).0
     }
     /// The middle of the end of the hand that a rope starts from. A body without one uses its middle.
-    fn hand(&self, transforms: &[Mat4]) -> Vec3 {
-        let name = self.source.attachments.get("right_hand");
+    fn hand(&self, transforms: &[Mat4], left: bool) -> Vec3 {
+        let name = self
+            .source
+            .attachments
+            .get(if left { "left_hand" } else { "right_hand" });
         let bone = name.and_then(|name| self.source.bones.iter().position(|b| b.name == *name));
         match bone {
             Some(bone) => transforms[bone].transform_point3(Vec3::NEG_Y * self.depth(bone)),
             None => Vec3::Y * self.source.base_height * 0.6,
         }
     }
-    /// The vertices of the body, and where its right hand is.
+    /// The vertices of the body, and where its chosen hand is.
     pub fn drawn(
         &self,
         feet: Vec3,
         yaw: f32,
         standing_height: f32,
         pose: &Pose,
+        left: bool,
     ) -> (Vec<Vertex>, Vec3) {
         let transforms = self.transforms(pose);
         let mut local = Vec::new();
@@ -345,7 +349,7 @@ impl Rig {
         for vertex in &mut local {
             vertex.position = place(Vec3::from_array(vertex.position)).to_array();
         }
-        (local, place(self.hand(&transforms)))
+        (local, place(self.hand(&transforms, left)))
     }
 }
 fn label(value: &str) -> bool {

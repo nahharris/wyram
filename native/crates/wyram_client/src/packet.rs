@@ -57,6 +57,9 @@ pub enum ClientPacket {
     SetWeather {
         weather: &'static str,
     },
+    SetPlayMode {
+        mode: &'static str,
+    },
     Input {
         sequence: u64,
         epoch: u64,
