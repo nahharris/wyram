@@ -175,11 +175,13 @@ defmodule Wyram.Engine.WorldSave do
 
   @spec read_survival(Path.t()) :: map()
   def read_survival(directory) do
-    with {:ok, %{"survival" => %{"health" => health}}}
-         when is_number(health) and health > 0 and health <= 1 <- read_player(directory) do
-      %{health: health / 1}
-    else
-      _ -> %{}
+    case read_player(directory) do
+      {:ok, %{"survival" => %{"health" => health}}}
+      when is_number(health) and health > 0 and health <= 1 ->
+        %{health: health / 1}
+
+      _ ->
+        %{}
     end
   end
 

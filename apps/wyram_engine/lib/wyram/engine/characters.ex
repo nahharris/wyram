@@ -293,16 +293,20 @@ defmodule Wyram.Engine.Characters do
       )
     )
 
-    player = bodies["player"]
-    previous = state.bodies["player"]
-    dirty = state.dirty or player.survival != previous.survival
-    state = %{state | bodies: bodies, seen: seen, dirty: dirty}
-    # Save a hit immediately, and batch gradual recovery into one write per second.
-    if dirty and
-         (player.harm_sequence != previous.harm_sequence or
-            player.survival.health == 1.0 or rem(player.sequence, 50) == 0),
-       do: notify(flush(state)),
-       else: notify(state)
+    %{state | bodies: bodies, seen: seen}
+    |> checkpoint(state.bodies["player"])
+    |> notify()
+  end
+
+  # Checkpoint discrete hits and full recovery immediately. Batch continuous
+  # changes (including future drains) into one write per simulation second.
+  defp checkpoint(state, previous) do
+    player = state.bodies["player"]
+    state = %{state | dirty: state.dirty or player.survival != previous.survival}
+    recovered = previous.survival.health < 1.0 and player.survival.health == 1.0
+    hit = player.harm_sequence != previous.harm_sequence
+
+    if recovered or hit or rem(player.sequence, 50) == 0, do: flush(state), else: state
   end
 
   @impl true

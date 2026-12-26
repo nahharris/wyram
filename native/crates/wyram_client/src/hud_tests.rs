@@ -706,7 +706,12 @@ fn carousel_settings_survive_restart_and_fit_the_smallest_window() {
     let mut player = Player::new(Settings::default());
     player.size = vec2(480., 360.);
     player.hud.screen = Screen::Settings;
-    for label in ["Main hand: right", "Bar: Always", "HUD: Auto", "Health: Always"] {
+    for label in [
+        "Main hand: right",
+        "Bar: Always",
+        "HUD: Auto",
+        "Health: Always",
+    ] {
         let pos = player.find(label);
         player.click(pos, PointerButton::Primary);
     }

@@ -50,6 +50,10 @@ defmodule Wyram.Engine.CharactersTest do
     send(reopened, :tick)
     assert_in_delta Characters.snapshot(reopened).health, hurt + 0.00025, 1.0e-9
     stop_supervised!(Characters)
+    resumed = Characters.snapshot(open.(dir))
+    assert resumed.play_mode == :survival
+    assert_in_delta resumed.health, hurt + 0.00025, 1.0e-9
+    stop_supervised!(Characters)
     assert Characters.snapshot(open.(Path.join(dir, "other"))).health == 1.0
   end
 

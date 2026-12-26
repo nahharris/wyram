@@ -17,6 +17,10 @@ defmodule Wyram.Ability.Land do
   A jump pressed early also leaps off a heavy landing, and a held slide goes on after one. Both
   start with the speed that is left. Only a roll saves it.
 
+  In Survival a downward landing costs a linear fraction of full health between
+  `safe_speed` and `lethal_speed`. Only a rolling landing subtracts `roll_relief`
+  from that speed. A button press alone grants no relief.
+
   ## Poses
 
   `:heavy_landing` shows for `heavy_duration` seconds, or shorter when the creature goes on. The
