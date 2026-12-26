@@ -147,7 +147,10 @@ fn no_shadow_stays_after_its_land_its_light_or_its_thing_has_changed() {
             plan.missed();
         }
     }
-    assert!(agree(&plan, &card), "the plan believes more than the card holds");
+    assert!(
+        agree(&plan, &card),
+        "the plan believes more than the card holds"
+    );
 }
 
 /// A marked map that takes turns is drawn within three frames, whatever else happens.
