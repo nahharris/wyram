@@ -1,25 +1,108 @@
 defmodule Wyram.Ability.Blow do
   @moduledoc """
   What strikes have in common. This is a helper for abilities, not an ability itself.
+
+  ## The movement picks the attack
+
+  `movement/2` says how the body moves, and that decides which attack a key gives:
+
+  - `:slide`: it slides.
+  - `:rope`: a rope or something like it carries it through the air.
+  - `:air`: it is in the air.
+  - `:roll`: it stands on the ground, and a roll ended a moment ago.
+  - `:run`: it runs to where it looks.
+  - `:stand`: anything else, also swimming and flying.
+
+  An ability has the setting `moves`, a map from these names to the settings that differ from those for
+  `:stand`. A movement that isn't in it gives the attack for `:stand`.
   """
-  alias Wyram.Character.{Strike, Turn}
+  alias Wyram.Ability.Vector
+  alias Wyram.Character.{Hit, Strike, Turn}
 
   @type side :: :right | :left
+  @type movement :: :rope | :slide | :air | :roll | :run | :stand
 
   # The hands or the whole body are busy.
   @busy [:hang, :scramble, :roll, :wall_slide]
+  @moves [:rope, :slide, :air, :roll, :run]
+  @long 60.0
+
+  @shape [
+    reach: {:number, 0.1, 6.0},
+    width: {:number, 0.0, 2.0},
+    aim: {:one_of, Strike.aims()},
+    kind: {:one_of, Hit.kinds()},
+    harm: {:number, 0.0, 10.0},
+    push: {:number, 0.0, 100.0},
+    lift: {:number, -100.0, 100.0}
+  ]
+
+  @doc false
+  # The rules of the settings that make the shape of a strike.
+  def shape, do: @shape
+
+  @doc false
+  # The rule of the setting `moves`, where an ability can have `more` settings than the shape.
+  def moves(more \\ []), do: {:some, @moves, @shape ++ more}
 
   @doc "Whether the creature can strike now. It can't while it holds on to something or rolls."
   @spec free?(Turn.t()) :: boolean()
   def free?(%{action: %{kind: kind}}) when kind in @busy, do: false
   def free?(turn), do: not turn.input.cancel_actions
 
-  @doc "Strike with the `reach`, `width`, `kind`, `harm`, `push` and `lift` of the settings, at a part of its strength."
-  @spec strike(Turn.t(), number()) :: Turn.t()
-  def strike(%{settings: settings} = turn, strength) do
+  @doc "Whether the creature rolls, and a strike can wait for the end of that."
+  @spec rolls?(Turn.t()) :: boolean()
+  def rolls?(turn), do: match?(%{kind: :roll}, turn.action) and not turn.input.cancel_actions
+
+  @doc "How long ago the last roll was, in seconds, from how long it was in the step before."
+  @spec rolled(Turn.t(), number()) :: number()
+  def rolled(%{action: %{kind: :roll}}, _before), do: 0.0
+  def rolled(turn, before), do: min(before + turn.dt, @long)
+
+  @doc """
+  How the body moves, for an ability with the settings `moves`, `run_speed` and `after_roll`. `rolled` is
+  how long ago the last roll was; see `rolled/2`.
+  """
+  @spec movement(Turn.t(), number()) :: movement()
+  def movement(%{creature: creature, settings: settings} = turn, rolled) do
+    {x, _, z} = creature.velocity
+    {ahead, _} = Vector.split(turn.input.yaw, {x, z})
+    kind = turn.action && turn.action.kind
+    fresh = rolled <= settings.after_roll
+
+    movement =
+      which(kind, creature.grounded, creature.carried, fresh, ahead >= settings.run_speed)
+
+    if is_map_key(settings.moves, movement), do: movement, else: :stand
+  end
+
+  @doc false
+  # `kind` is that of the action, or nil. `fresh` says that a roll ended a moment ago.
+  # `verification/lean/Moves.lean` proves that each state of a body gives one attack, and which.
+  @spec which(atom(), boolean(), boolean(), boolean(), boolean()) :: movement()
+  def which(:slide, _grounded, _carried, _fresh, _runs), do: :slide
+  def which(:swim, _grounded, _carried, _fresh, _runs), do: :stand
+  def which(:fly, _grounded, _carried, _fresh, _runs), do: :stand
+  def which(_kind, false, true, _fresh, _runs), do: :rope
+  def which(_kind, false, false, _fresh, _runs), do: :air
+  def which(_kind, true, _carried, true, _runs), do: :roll
+  def which(_kind, true, _carried, false, true), do: :run
+  def which(_kind, true, _carried, false, false), do: :stand
+
+  @doc "The settings of the ability for this movement."
+  @spec settings(Turn.t(), movement()) :: map()
+  def settings(%{settings: settings}, movement),
+    do: Map.merge(settings, Map.get(settings.moves, movement, %{}))
+
+  @doc "Strike with the settings for this movement, at a part of its strength."
+  @spec strike(Turn.t(), movement(), number()) :: Turn.t()
+  def strike(turn, movement, strength) do
+    settings = settings(turn, movement)
+
     Turn.strike(turn, %Strike{
       reach: settings.reach,
       width: settings.width,
+      aim: settings.aim,
       kind: settings.kind,
       harm: settings.harm * strength,
       push: settings.push * strength,

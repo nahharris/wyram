@@ -285,8 +285,14 @@ defmodule Wyram.Ability do
   defp names(settings) do
     settings
     |> Enum.flat_map(fn
-      {name, {_default, {:one_of, values}}} -> [name | Enum.filter(values, &is_atom/1)]
-      {name, _} -> [name]
+      {name, {_default, {:one_of, values}}} ->
+        [name | Enum.filter(values, &is_atom/1)]
+
+      {name, {_default, {:some, some, rules}}} ->
+        [name | some] ++ names(for {n, r} <- rules, do: {n, {nil, r}})
+
+      {name, _} ->
+        [name]
     end)
     |> Enum.uniq()
   end

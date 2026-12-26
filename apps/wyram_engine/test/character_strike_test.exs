@@ -1,7 +1,7 @@
 defmodule Wyram.CharacterStrikeTest do
   use ExUnit.Case, async: true
-  alias Wyram.Ability.{Hang, Kick, Punch, Vector}
-  alias Wyram.Character.{Body, Hit, Input, State, Step, Strike}
+  alias Wyram.Ability.{Blow, Hang, Kick, Punch, Vector}
+  alias Wyram.Character.{Body, Hit, Input, State, Step, Strike, Turn}
   alias Wyram.TestTerrain
 
   # Remembers every hit and does nothing about it.
@@ -9,6 +9,13 @@ defmodule Wyram.CharacterStrikeTest do
     use Wyram.Ability, settings: [], state: []
     @impl true
     def settle(%{hits: hits, state: taken} = turn), do: %{turn | state: taken ++ hits}
+  end
+
+  # Carries the creature through the air, as a rope does.
+  defmodule Rope do
+    use Wyram.Ability, settings: [], state: nil
+    @impl true
+    def move(turn), do: Turn.move(turn, carried: true)
   end
 
   @punch %{Input.idle() | punching: true}
@@ -241,25 +248,230 @@ defmodule Wyram.CharacterStrikeTest do
     assert {_, _, -3.0} = gain.(17.5, 0.0).push
   end
 
-  test "both strikes land while running, falling and swinging, and leave the movement alone" do
-    air = TestTerrain.solid(fn _ -> false end)
-    swing = %Wyram.Character.Action{kind: :swing, owner: Wyram.Ability.Swing, phase: :swing}
+  # A body in each movement, on its way to a target in front of it or below.
+  @slide %Wyram.Character.Action{kind: :slide, owner: Wyram.Ability.Slide}
+  @roll %Wyram.Character.Action{kind: :roll, owner: Wyram.Ability.Roll}
+  @moves [:stand, :run, :air, :slide, :roll, :rope]
 
-    for {velocity, action, terrain} <- [
-          {{0.0, 0.0, -7.0}, nil, ground()},
-          {{0.0, -12.0, 0.0}, nil, air},
-          {{4.0, -3.0, -4.0}, swing, air}
-        ],
-        input <- [@punch, @kick] do
-      me = %{fighter() | velocity: velocity, action: action, grounded: action == nil}
-      bodies = %{me: me, you: target({0.5, 0.0, -1.0})}
-      hit = bodies |> step(%{me: input}, terrain) |> step(%{}, terrain) |> step(%{}, terrain)
-      assert [%Hit{}] = taken(hit.you)
+  defp moving(movement, abilities \\ [%Punch{}, %Kick{}]) do
+    me = fighter(abilities)
 
-      still = step(%{me: me}, %{}, terrain).me
-      struck = step(%{me: me}, %{me: input}, terrain).me
-      assert {struck.position, struck.velocity} == {still.position, still.velocity}
+    case movement do
+      :stand ->
+        me
+
+      :run ->
+        %{me | velocity: {0.0, 0.0, -9.0}}
+
+      :air ->
+        %{me | velocity: {0.0, -4.0, -2.0}, grounded: false, position: {0.5, 2.4, -0.6}}
+
+      :slide ->
+        %{me | velocity: {0.0, 0.0, -9.0}, action: @slide}
+
+      :rope ->
+        %{
+          fighter([%Rope{} | abilities])
+          | velocity: {0.0, 0.0, -9.0},
+            carried: true,
+            grounded: false
+        }
+
+      :roll ->
+        %{step(%{me: %{me | action: @roll}}).me | action: nil, velocity: {0.0, 0.0, 0.0}}
+    end
+  end
+
+  defp space(movement) when movement in [:air, :rope], do: TestTerrain.solid(fn _ -> false end)
+  defp space(_movement), do: ground()
+
+  test "each movement gives its own light and heavy attack, and both land" do
+    for input <- [@punch, @kick] do
+      hits =
+        for movement <- @moves do
+          # A light kick in the air goes ahead, and a stomp goes down.
+          aside = if movement == :air and input == @punch, do: {0.5, 2.2, -2.0}, else: @ahead
+          terrain = space(movement)
+          bodies = %{me: moving(movement), you: target(aside)}
+          hit = bodies |> step(%{me: input}, terrain) |> step(%{}, terrain) |> step(%{}, terrain)
+          assert [%Hit{speed: gain, push: {_, up, z}} = hit] = taken(hit.you)
+
+          {hit.part, Float.round(hit.harm / gain, 6), Float.round(z / gain, 6),
+           Float.round(up / gain, 6)}
+        end
+
+      assert length(Enum.uniq(hits)) == length(@moves)
+    end
+  end
+
+  test "an attack leaves the movement alone, except for the leap of a flying kick" do
+    for movement <- @moves, input <- [@punch, @kick] do
+      terrain = space(movement)
+
+      go = fn input ->
+        step(step(%{me: moving(movement)}, %{me: input}, terrain), %{}, terrain).me
+      end
+
+      {still, struck} = {go.(Input.idle()), go.(input)}
       assert (struck.action && struck.action.kind) == (still.action && still.action.kind)
+
+      if {movement, input} == {:run, @kick} do
+        assert elem(struck.velocity, 1) > 0 and not struck.grounded
+        assert elem(struck.velocity, 2) == elem(still.velocity, 2)
+      else
+        assert {struck.position, struck.velocity} == {still.position, still.velocity}
+      end
+    end
+  end
+
+  test "the movement alone picks the attack, by one rule for any creature" do
+    pick = fn body, fields, rolled ->
+      settings = struct(%Punch{run_speed: 7.0, after_roll: 0.4}, fields)
+      turn = %Turn{ability: Punch, creature: body, input: Input.idle(), settings: settings}
+      Blow.movement(%{turn | action: body.action}, rolled)
+    end
+
+    for movement <- @moves do
+      rolled = if movement == :roll, do: 0.4, else: 0.41
+      assert pick.(moving(movement), [], rolled) == movement
+      # A creature without an attack for a movement strikes as if it stood.
+      assert pick.(moving(movement), [moves: %{}], rolled) == :stand
+    end
+
+    run = &%{fighter() | velocity: {0.0, 0.0, &1}}
+    assert pick.(run.(-6.9), [], 60.0) == :stand
+    # Only running to where it looks counts.
+    assert pick.(run.(9.0), [], 60.0) == :stand
+    assert pick.(run.(-6.9), [run_speed: 6.5], 60.0) == :run
+
+    for kind <- [:swim, :fly] do
+      wet = %{moving(:air) | action: %{@slide | kind: kind}}
+      assert pick.(wet, [], 0.0) == :stand
+    end
+  end
+
+  test "a movement that the settings leave out strikes as if the creature stood" do
+    hit = fn moves ->
+      press(%{me: moving(:run, [%Punch{moves: moves}]), you: target()}, @punch)
+    end
+
+    assert [%Hit{push: {_, _, plain}, speed: gain}] = taken(hit.(%{}).you)
+    assert_in_delta plain, -2.5 * gain, 1.0e-9
+    # What a movement doesn't name is that of standing.
+    assert [%Hit{harm: harm, push: {_, _, push}}] = taken(hit.(%{run: %{push: 9.0}}).you)
+    assert_in_delta push, -9.0 * gain, 1.0e-9
+    assert_in_delta harm, 0.1 * gain, 1.0e-9
+  end
+
+  test "a sweep meets the legs, wherever the creature looks up or down" do
+    for pitch <- [-1.0, 0.0, 1.2] do
+      hit = press(%{me: moving(:slide), you: target()}, %{@punch | pitch: pitch})
+      assert [%Hit{part: :legs, push: {_, up, _}}] = taken(hit.you)
+      assert up > 4
+    end
+  end
+
+  test "a stomp stays ready until it lands once, on whoever is below" do
+    empty = space(:air)
+    below = target({0.5, 0.0, 0.5})
+    me = %{moving(:air) | position: {0.5, 6.0, 0.5}, velocity: {0.0, 0.0, 0.0}}
+    released = %{me: me, you: below} |> step(%{me: @kick}, empty) |> step(%{}, empty)
+    assert memory(released.me, Kick).stomp != nil
+
+    # The target would fall too, so it stays where it is.
+    fallen =
+      Enum.reduce(1..45, released, fn _, all ->
+        you = %{all.you | position: below.position, velocity: below.velocity}
+        step(%{all | you: you}, %{}, empty)
+      end)
+
+    assert elem(fallen.me.position, 1) < 0
+    # The head is the first that the boots meet, and falling makes it harder.
+    assert [%Hit{part: :head, speed: gain}] = taken(fallen.you)
+    assert gain > 1.0
+    assert memory(fallen.me, Kick).stomp == nil
+  end
+
+  test "the ground, a rope and a menu end a stomp" do
+    empty = space(:air)
+    stomping = step(step(%{me: moving(:air)}, %{me: @kick}, empty), %{}, empty).me
+    {x, y, z} = stomping.position
+    # Someone right below, whom a stomp meets.
+    below = target({x, y - 1.9, z})
+    assert [_] = step(%{me: stomping, you: below}, %{}, empty).me.combat.landed
+
+    for {me, input} <- [
+          {%{stomping | grounded: true}, Input.idle()},
+          {%{stomping | carried: true}, Input.idle()},
+          {stomping, %{Input.idle() | cancel_actions: true}}
+        ] do
+      ended = step(%{me: me, you: below}, %{me: input}, empty).me
+      assert memory(ended, Kick).stomp == nil and ended.combat.landed == []
+    end
+  end
+
+  test "a press during a roll waits for its end and gives the attack out of a roll" do
+    rolls = fn all -> put_in(all.me.action, @roll) end
+    ended = fn all -> put_in(all.me.action, nil) end
+
+    for {input, lift} <- [{@punch, 7.0}, {@kick, 3.6}] do
+      pressed = %{me: fighter(), you: target()} |> rolls.() |> step(%{me: input})
+      later = pressed |> rolls.() |> step() |> rolls.() |> step()
+      assert taken(later.you) == []
+      assert [%Hit{push: {_, up, _}}] = taken(steps(ended.(later), 4).you)
+      assert_in_delta up, lift, 1.0e-6
+    end
+
+    # A key held all the way through begins its charge after the roll.
+    charging = step(%{me: fighter(), you: target()}, %{me: @kick})
+    held = charging |> rolls.() |> step(%{me: @kick})
+    assert %{charged: nil, waits: true} = memory(held.me, Kick)
+    assert memory(step(ended.(held), %{me: @kick}).me, Kick).charged == 0.0
+  end
+
+  test "each attack asks for its own poses, on both sides where it has one" do
+    entry = fn me, %ability{} -> Enum.find(me.abilities, &(&1.ability == ability)) end
+
+    names = fn ability, input ->
+      for movement <- @moves, x <- 1..12 do
+        terrain = space(movement)
+        %{position: {_, y, z}} = me = moving(movement, [ability])
+        pressed = step(%{me: %{me | position: {x / 97, y, z}}}, %{me: input}, terrain).me
+        released = step(%{me: pressed}, %{}, terrain).me
+        for me <- [pressed, released], pose = entry.(me, ability).pose, do: elem(pose, 0)
+      end
+      |> List.flatten()
+      |> Enum.uniq()
+      |> Enum.sort()
+    end
+
+    assert names.(%Punch{}, @punch) ==
+             ~w(air_kick air_kick_left leg_sweep leg_sweep_left punch rope_kick rope_kick_left
+                shoulder shoulder_left uppercut uppercut_left)a
+
+    assert names.(%Kick{}, @kick) ==
+             ~w(flying_kick flying_kick_charge flying_kick_left kick kick_charge kick_charge_left
+                kick_left rising_kick rising_kick_charge rising_kick_charge_left rising_kick_left
+                stomp stomp_charge swing_kick swing_kick_charge two_foot_kick two_foot_kick_charge)a
+  end
+
+  test "settings for movements are checked by name and by value" do
+    assert %Punch{} = Wyram.Ability.new!(Punch, %{moves: %{run: %{push: 9.0}, air: %{}}})
+    assert %Kick{} = Wyram.Ability.new!(Kick, %{moves: %{run: %{leap: 2.0}}})
+
+    for moves <- [
+          %{fall: %{}},
+          %{run: %{speed: 1.0}},
+          %{run: %{push: -1.0}},
+          %{run: %{aim: :up}},
+          %{run: %{leap: 2.0}},
+          %{run: 3},
+          [run: %{}],
+          nil
+        ] do
+      assert_raise ArgumentError, ~r/moves must be a map with some of :rope/, fn ->
+        Wyram.Ability.new!(Punch, %{moves: moves})
+      end
     end
   end
 
@@ -304,7 +516,17 @@ defmodule Wyram.CharacterStrikeTest do
   test "the poses follow the strike, also during the action of another ability" do
     poses =
       Map.new(
-        [:punch, :kick_charge, :kick_charge_left, :kick, :kick_left],
+        [
+          :punch,
+          :rope_kick,
+          :rope_kick_left,
+          :leg_sweep,
+          :leg_sweep_left,
+          :kick_charge,
+          :kick_charge_left,
+          :kick,
+          :kick_left
+        ],
         &{"#{&1}", "test:#{&1}"}
       )
 
@@ -315,10 +537,12 @@ defmodule Wyram.CharacterStrikeTest do
     assert %{id: "test:kick_charge" <> side, part: +0.0} = State.snapshot(charging.me).pose
     assert State.snapshot(step(charging).me).pose.id == "test:kick" <> side
 
-    swing = %Wyram.Character.Action{kind: :swing, owner: Wyram.Ability.Swing, phase: :swing}
+    assert "test:rope_kick" <> _ =
+             State.snapshot(step(%{me: %{me | carried: true, grounded: false}}, %{me: @punch}).me).pose.id
 
-    assert State.snapshot(step(%{me: %{me | action: swing}}, %{me: @punch}).me).pose.id ==
-             "test:punch"
+    # The slide is an action of someone else, and the sweep shows all the same.
+    sliding = step(%{me: %{me | action: @slide}}, %{me: @punch}).me
+    assert sliding.action != nil and State.snapshot(sliding).pose.id =~ "test:leg_sweep"
   end
 
   test "a strike touches a body exactly when a point of the line comes that close" do

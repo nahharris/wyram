@@ -306,53 +306,92 @@ defmodule Wyram.Playground.Moves do
     p |> tick(hook: true, pitch: pitch) |> until([], &(rope(&1).state == :attached), 40)
   end
 
-  # A punch and a kick on a dummy in every way to get there, with the keys of a player.
+  # A light and a heavy attack on a dummy out of every movement, with the keys of a player.
   defp strikes do
     course = Playground.course("combat")
+    slide = [sneaking: true] ++ @run
 
     # A kick lands when its key goes up, one step later than a punch.
-    for {keys, early} <- [{[punching: true], 0.0}, {[kicking: true], 0.35}] do
+    for {keys, early, names} <- [
+          {[punching: true], 0.0, ~w(punch shoulder leg_sweep uppercut air_kick rope_kick)},
+          {[kicking: true], 0.35, ~w(kick flying_kick two_foot_kick rising_kick stomp swing_kick)}
+        ] do
+      [stand, run, low, roll, air, rope] = names
+
       play(course, "row", fn player ->
         player = until(player, @walk, &(&1.z < -2.0))
         standing = until(player, [], &(abs(Enum.at(&1.velocity, 2)) < 0.01))
-        strike(standing, "heavy", keys, [], 1.0)
+        strike(standing, "heavy", keys, [], stand, 1.0)
       end)
 
       play(course, "row", fn player ->
         running = until(player, @run, &(&1.z < -1.7))
-        strike(running, "heavy", keys, @run, 1.1)
+        strike(running, "heavy", keys, @run, run, 1.1)
+      end)
+
+      play(course, "row", fn player ->
+        sliding =
+          player
+          |> until(@run, &(&1.z < 1))
+          |> until(slide, &(&1.z < -1.7 and match?(%{kind: :slide}, &1.action)))
+
+        strike(sliding, "heavy", keys, slide, low, 1.0)
+      end)
+
+      play(course, "row", fn player ->
+        rolled =
+          player
+          |> until(@walk, &(&1.z < 0.8))
+          |> until([rolling: true], &match?(%{kind: :roll}, &1.action))
+          |> until([], &(&1.action == nil and &1.posture == :stand))
+
+        strike(rolled, "heavy", keys, [], roll, 1.0)
       end)
 
       play(course, "platform", fn player ->
-        edge = until(player, @walk, &(not &1.grounded and &1.z < -2.0))
-        falling = until(edge, [], &(height(&1) < 2.4))
-        strike(falling, "below", keys, [], 1.2)
+        edge = until(player, @run, &(not &1.grounded and &1.z < -0.2))
+        # A kick ahead begins beside the dummy, and a stomp above it.
+        [place, height] = if air == "stomp", do: [-3.5, 3.2], else: [-2.2, 1.6]
+        steer = &[forward: min(1.0, max(-1.0, (&1.z - place) * 2)), running: true]
+        falling = until(edge, steer, &(height(&1) < height))
+        strike(falling, "below", keys, steer, air, 1.1)
       end)
 
       play(course, "swing", fn player ->
         held = player |> until(@walk, &(&1.z < 6.8)) |> shoot_at(13.5, -2.0)
         swinging = until(held, @walk, &(&1.mode == :swing and &1.z < early - 1.2))
-        strike(swinging, "swing", keys, @walk, 1.1)
+        strike(swinging, "swing", keys, @walk, rope, 1.1)
       end)
     end
   end
 
-  # Aims at a dummy like a player, strikes, and finds one hit that is at least this much faster.
-  defp strike(player, id, keys, others, speed) do
+  # Aims at a dummy like a player and strikes. Finds the pose of this attack, and one hit that is at
+  # least this much faster.
+  defp strike(player, id, keys, others, name, speed) do
+    others = if is_function(others), do: others, else: fn _ -> others end
+
     aim = fn view ->
       dummy = dummy(player, id)
       {dx, dy, dz} = {dummy.x - view.x, dummy.y - 0.3 - view.y, dummy.z - view.z}
       [yaw: :math.atan2(dx, -dz), pitch: :math.atan2(dy, :math.sqrt(dx * dx + dz * dz))]
     end
 
-    mode = player.view.mode
-    struck = player |> tick(&(aim.(&1) ++ keys ++ others)) |> tick(&(aim.(&1) ++ others))
-    ^mode = struck.view.mode
-    struck = tick(struck, others)
+    pressed = tick(player, &(aim.(&1) ++ keys ++ others.(&1)))
+    released = tick(pressed, &(aim.(&1) ++ others.(&1)))
+    "wyram:" <> shown = released.view.pose.id
+    ^name = String.replace_suffix(shown, "_left", "")
+
+    # A stomp lands on its way down.
+    struck = until(released, others, fn _ -> hit?(player, id) end, 15)
+    struck = Enum.reduce(1..10, struck, fn _, struck -> tick(struck, others) end)
     %{count: 1, kind: :blunt, harm: harm, speed: gain} = struck(dummy(struck, id))
+    IO.puts("  #{name}: harm #{Float.round(harm, 3)}, speed #{Float.round(gain, 2)}")
     true = harm > 0 and gain >= speed
     struck
   end
+
+  defp hit?(player, id),
+    do: Enum.any?(dummy(player, id).shown, &(&1.kind == :hit and &1.data.count > 0))
 
   defp combinations do
     # A longer run-up to the first swing, with a trampoline and deep water beyond it.
