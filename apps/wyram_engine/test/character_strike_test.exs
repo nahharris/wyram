@@ -398,7 +398,7 @@ defmodule Wyram.CharacterStrikeTest do
     {x, y, z} = stomping.position
     # Someone right below, whom a stomp meets.
     below = target({x, y - 1.9, z})
-    assert [_] = step(%{me: stomping, you: below}, %{}, empty).me.landed
+    assert [_] = step(%{me: stomping, you: below}, %{}, empty).me.combat.landed
 
     for {me, input} <- [
           {%{stomping | grounded: true}, Input.idle()},
@@ -406,7 +406,7 @@ defmodule Wyram.CharacterStrikeTest do
           {stomping, %{Input.idle() | cancel_actions: true}}
         ] do
       ended = step(%{me: me, you: below}, %{me: input}, empty).me
-      assert memory(ended, Kick).stomp == nil and ended.landed == []
+      assert memory(ended, Kick).stomp == nil and ended.combat.landed == []
     end
   end
 
