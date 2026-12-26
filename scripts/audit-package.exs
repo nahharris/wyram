@@ -74,7 +74,7 @@ check_beam = fn path, bytes ->
   reject.(path, bytes, ~w(WYRAM_CONTROL_PORT WYRAM_NEAR_VIEW_RADIUS WYRAM_DISTANT_RINGS))
 
   if module in [Wyram.Engine.Characters, Wyram.Engine.ClientPort] and
-       Keyword.has_key?(chunks[:exports], :teleport),
+       Enum.any?([:teleport, :hit], &Keyword.has_key?(chunks[:exports], &1)),
      do: raise("development command in #{path}")
 end
 

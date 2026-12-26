@@ -68,10 +68,11 @@ defmodule Wyram.Character.Hit do
 
   defp lower?(same, same), do: true
 
-  defp lower?(before, %__MODULE__{} = hit) do
-    valid?(hit) and hit.part == before.part and hit.kind == before.kind and
-      hit.speed == before.speed and hit.harm <= before.harm and weaker?(before.push, hit.push)
-  end
+  defp lower?(
+         %{part: part, kind: kind, speed: speed, harm: most, push: strongest},
+         %__MODULE__{part: part, kind: kind, speed: speed, harm: harm, push: push} = hit
+       ),
+       do: valid?(hit) and harm <= most and weaker?(strongest, push)
 
   defp lower?(_, _), do: false
 

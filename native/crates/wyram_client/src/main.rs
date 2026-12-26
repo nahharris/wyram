@@ -28,8 +28,8 @@ mod glow;
 mod gpu;
 #[cfg(diagnostics)]
 mod gpu_timer;
-mod hotbar;
 mod hits;
+mod hotbar;
 mod hud;
 mod icon;
 mod jointed;

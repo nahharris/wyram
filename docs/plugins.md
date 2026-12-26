@@ -174,6 +174,7 @@ Every setting has a default, so write only what differs. `%Wyram.Ability.Jump{}`
 | `gravity` | 36.0 | How fast a fall speeds up |
 | `max_speed` | 30.0 | Limit of the speed sideways and up |
 | `max_fall_speed` | 40.0 | Limit of the speed of a fall |
+| `weight` | 1.0 | How hard others push it around, from 0.1 to 100. A push is divided by it. It never changes how the creature itself moves. A dwarf weighs 1 |
 | `buoyancy` | 1.06 | How well a liquid carries it. At 1.0 it hovers in water, below that it sinks and above it floats up. See [liquids](#bodies-in-liquids) |
 
 These are the built-in abilities:
@@ -520,6 +521,33 @@ end
 `game Forest.Game` selects this plugin's startup composition. Content-only plugins omit it. A composition selects its player and one generation source. `worldgen Module` uses its biome palettes. For the simple layered generator, use `palette surface: Blocks.Grass, soil: Blocks.Dirt, rock: Blocks.Stone`. Declaring both or neither is an error. Additional spawns are optional; repeated character spawns require distinct instance IDs. The player instance keeps ID `"player"`. The compiler gathers selected models automatically and produces `Wyram.Game.Config`. An owned `Wyram.Game.Provider.build/0` module remains an explicit procedural alternative; return either `worldgen:` data or a `palette:` map, along with any character settings. The output is validated and serialized at build time.
 
 Installed catalogs are validated again as data, including unselected content, typed reference bindings, ownership, and domain budgets. Registration creates immutable lookup tables by content kind and persistent ID; declarations do not allocate processes. Items and broader entities remain unsupported until their runtime contracts exist.
+
+### Taking hits
+
+Whatever strikes a creature gives it a `Wyram.Character.Hit`:
+
+```elixir
+%Hit{part: :head, kind: :cut, harm: 0.4, speed: 1.5, push: {0.0, 2.0, -6.0}}
+```
+
+- `part` is the part of the body it met, and `kind` is `:cut`, `:pierce` or `:blunt`.
+- `harm` is a fraction of full health. Weak spots and speed are already counted.
+- `speed` says how much the closing speed added, from 1.0 for none to 2.0.
+- `push` is the velocity that it gives to a body of weight 1, in blocks per second.
+
+`State.hit/2` hands it over. It counts exactly once, in the creature's next step. While the terrain around the creature isn't loaded, it waits.
+
+The abilities of the struck creature see it in `turn.hits`, one after the other, in each phase of that step. In `update/1` they can lower it. Armor is an ability that does this:
+
+```elixir
+@impl true
+def update(turn),
+  do: %{turn | hits: Enum.map(turn.hits, &Hit.lower(&1, harm: 0.5, push: 0.8))}
+```
+
+`Hit.lower/2` keeps that part of the harm and of the push. An ability can lower a hit to nothing, but it can't remove it, add one, make one worse or turn a push around. The engine refuses an update that does. After `move/1` the pushes are added to the velocity, also during an action, and `settle/1` sees the hits as they are after all abilities had their say. Use it to show a hit, or to end an action.
+
+Harm is not taken from health yet, and nothing in the game strikes yet. The dummies of the [playground](playground.md) show what arrives.
 
 ## Authoring blocks
 

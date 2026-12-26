@@ -35,6 +35,14 @@ for plant <- ~w(bluebell dry_grass fireweed cane river_mint tree_fern sun_orchid
   true = Map.fetch!(blocks, "wyram:" <> plant) in refusing
 end
 
+# The dummies stand in their places whenever it opens.
+combat = Enum.find(Playground.layout(), &(&1.id == "combat"))
+bodies = :sys.get_state(Characters).bodies
+
+for {id, _, {x, _, z}, _} <- combat.creatures do
+  %{position: {^x, _, ^z}} = Map.fetch!(bodies, id)
+end
+
 case step do
   "edit" ->
     Code.require_file("test-playground-moves.exs", __DIR__)

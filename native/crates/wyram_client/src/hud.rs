@@ -352,8 +352,14 @@ impl Hud {
                     let [x, y] = label.place;
                     let mut place = screen.center() + vec2(x, y) * screen.height() * 0.5;
                     for line in label.lines.iter().rev() {
-                        pixel::text(ui.painter(), place, Align2::CENTER_BOTTOM, line, pixel::TEXT);
-                        place.y -= 14.0;
+                        pixel::text(
+                            ui.painter(),
+                            place,
+                            Align2::CENTER_BOTTOM,
+                            line,
+                            pixel::TEXT,
+                        );
+                        place.y -= pixel::LINE;
                     }
                 }
                 self.navigation.draw(ui, screen, &self.settings, false);
