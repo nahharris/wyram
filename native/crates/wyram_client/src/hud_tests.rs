@@ -289,6 +289,7 @@ fn the_controls_name_every_key_and_mouse_button() {
         "1 to 9: Hotbar slot",
         "Wheel: Scroll slots",
         "F1: Hide interface",
+        "F3: Diagnostics",
         "F5: Camera",
         "Left Ctrl + Wheel: Zoom",
         "Escape: Menu",
@@ -506,18 +507,29 @@ fn blocks_are_clicked_dragged_and_removed_in_the_hotbar() {
 }
 
 #[test]
-fn the_game_view_shows_speed_and_the_selected_block() {
+fn f3_toggles_diagnostics_without_changing_play_or_selection() {
     let mut player = Player::new(Settings::default());
     player.hud.press(KeyCode::Digit2);
+    player.hud.position = Some([800, 64, -3]);
     for _ in 0..6 {
         player.frame(vec![]);
     }
+    let ordinary = player.texts();
+    assert!(
+        !ordinary
+            .iter()
+            .any(|s| s.ends_with(" FPS") || s.starts_with("XYZ "))
+    );
+    player.hud.press(KeyCode::F3);
     let texts = player.texts();
     assert!(texts.contains(&"10 FPS".into()), "{texts:?}");
+    assert!(texts.contains(&"XYZ 800 64 -3".into()));
     assert!(texts.contains(&"Dark oak".into()));
     assert!(texts.contains(&"Click to play".into()));
+    player.hud.press(KeyCode::F3);
+    assert_eq!(player.texts(), ordinary);
+    assert_eq!(player.hud.hotbar.selected, 1);
     player.hud.captured = true;
-    player.hud.settings.show_fps = false;
     let texts = player.texts();
     assert!(
         !texts
@@ -582,6 +594,7 @@ fn neighbours_do_not_cover_the_frame_of_the_selected_slot() {
 #[test]
 fn coordinates_stand_below_the_speed_and_can_be_hidden() {
     let mut player = Player::new(Settings::default());
+    player.hud.press(KeyCode::F3);
     player.hud.position = Some([800, 64, -3]);
     let speed = player.find("0 FPS");
     let position = player.find("XYZ 800 64 -3");
@@ -591,8 +604,43 @@ fn coordinates_stand_below_the_speed_and_can_be_hidden() {
     assert_eq!(player.find("XYZ 800 64 -3").y, speed.y);
 
     player.hud.screen = Screen::Settings;
-    let shown = player.find("Show coordinates: on");
+    let shown = player.find("F3 coordinates: on");
     player.click(shown, PointerButton::Primary);
     assert!(!player.hud.settings.show_position);
+    player.hud.press(KeyCode::Escape);
+    player.hud.press(KeyCode::Escape);
     assert!(!player.texts().iter().any(|text| text.contains("XYZ")));
+}
+
+#[test]
+fn f3_remembers_field_choices_but_starts_closed_after_restart() {
+    let path = std::env::temp_dir().join(format!("wyram-f3-{}.json", std::process::id()));
+    for (label, fps, xyz) in [
+        ("F3 FPS: on", false, true),
+        ("F3 coordinates: on", true, false),
+    ] {
+        let mut player = Player::new(Settings::default());
+        player.hud.press(KeyCode::F3);
+        player.hud.screen = Screen::Settings;
+        let choice = player.find(label);
+        player.click(choice, PointerButton::Primary);
+        player.hud.settings.save(&path).unwrap();
+        let mut next = Player::new(Settings::load(Some(&path)));
+        next.hud.position = Some([1, 2, 3]);
+        let fields = |player: &mut Player| {
+            let texts = player.texts();
+            (
+                texts.iter().any(|s| s.ends_with(" FPS")),
+                texts.contains(&"XYZ 1 2 3".into()),
+            )
+        };
+        assert_eq!(fields(&mut next), (false, false));
+        next.hud.press(KeyCode::F3);
+        assert_eq!(fields(&mut next), (fps, xyz));
+        next.hud.press(KeyCode::F1);
+        assert_eq!(fields(&mut next), (false, false));
+        next.hud.press(KeyCode::F1);
+        assert_eq!(fields(&mut next), (fps, xyz));
+    }
+    std::fs::remove_file(path).unwrap();
 }
