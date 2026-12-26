@@ -31,7 +31,11 @@ impl Player {
     }
 
     fn draw(&mut self, events: Vec<Event>) -> Vec<Shape> {
-        self.time += 0.1;
+        self.advance(events, 0.1)
+    }
+
+    fn advance(&mut self, events: Vec<Event>, dt: f32) -> Vec<Shape> {
+        self.time += f64::from(dt);
         let input = RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size)),
             time: Some(self.time),
@@ -39,7 +43,7 @@ impl Player {
             ..RawInput::default()
         };
         let hud = &mut self.hud;
-        let mut seconds = Some(0.1);
+        let mut seconds = Some(dt);
         let mut output = self
             .context
             .run_ui(input, |ui| hud.draw(ui, seconds.take()));
@@ -385,7 +389,7 @@ fn sliders_change_the_view_distance() {
     let mut player = Player::new(Settings::default());
     player.hud.screen = Screen::Settings;
     let middle = player.find("Far terrain rings: 3");
-    player.drag(middle, middle + vec2(MENU / 2.0, 0.0));
+    player.drag(middle, middle + vec2(SETTINGS_WIDTH / 2.0, 0.0));
     assert_eq!(player.hud.settings.rings, 4);
     assert_eq!(player.hud.settings.near, 11);
     // Tab reaches each slider, and the arrow keys move it.
@@ -411,7 +415,7 @@ fn a_small_near_radius_brings_the_rings_it_needs() {
     let mut player = Player::new(Settings::default());
     player.hud.screen = Screen::Settings;
     let near = player.find("Full detail: 176 blocks");
-    let edge = vec2(MENU / 2.0, 0.0);
+    let edge = vec2(SETTINGS_WIDTH / 2.0, 0.0);
     player.drag(near, near - edge);
     assert_eq!(player.hud.settings.near, 2);
     // Only four rings are left to choose.
@@ -446,7 +450,7 @@ fn frames_can_be_limited_or_set_free() {
     let mut player = Player::new(Settings::default());
     player.hud.screen = Screen::Settings;
     let slider = player.find("FPS limit: screen");
-    let edge = vec2(MENU / 2.0, 0.0);
+    let edge = vec2(SETTINGS_WIDTH / 2.0, 0.0);
     player.drag(slider, slider - edge);
     assert_eq!(player.hud.settings.fps_limit, Some(30));
     player.find("FPS limit: 30");
@@ -636,6 +640,172 @@ fn coordinates_stand_below_the_speed_and_can_be_hidden() {
     player.hud.press(KeyCode::Escape);
     player.hud.press(KeyCode::Escape);
     assert!(!player.texts().iter().any(|text| text.contains("XYZ")));
+}
+
+impl Player {
+    fn shortcuts(&mut self) -> Vec<(u8, f32)> {
+        // Each label casts a shadow one pixel below the foreground.
+        let mut rows: Vec<_> = self
+            .frame(vec![])
+            .into_iter()
+            .filter_map(|(label, pos)| Some((label.parse::<u8>().ok()?, pos.y)))
+            .collect();
+        rows.sort_by(|a, b| a.1.total_cmp(&b.1));
+        rows.chunks_exact(2).map(|pair| pair[0]).collect()
+    }
+}
+
+#[test]
+fn carousel_centers_every_number_without_reassigning_blocks() {
+    use KeyCode::*;
+    let mut player = Player::new(Settings::default());
+    let mut expected = [7, 8, 9, 1, 2, 3, 4, 5, 6];
+    for key in [
+        Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9, Digit1,
+    ] {
+        player.hud.press(key);
+        for _ in 0..4 {
+            player.draw(vec![]);
+        }
+        let rows = player.shortcuts();
+        assert_eq!(rows.iter().map(|row| row.0).collect::<Vec<_>>(), expected);
+        assert!((rows[4].1 - 180.).abs() <= 1.);
+        assert_eq!(
+            player.hud.hotbar.block(),
+            match expected[4] {
+                n @ 1..=3 => Some(n.into()),
+                _ => None,
+            }
+        );
+        expected.rotate_left(1);
+    }
+}
+
+#[test]
+fn carousel_scrolls_through_both_ends_but_placement_changes_immediately() {
+    let mut player = Player::new(Settings::default());
+    player.shortcuts();
+    for (steps, number, block) in [(-1, 9, None), (1, 1, Some(1))] {
+        player.hud.hotbar.scroll(steps);
+        assert_eq!(player.hud.hotbar.block(), block);
+        let rows = player.shortcuts();
+        let (_, y) = rows.iter().find(|row| row.0 == number).unwrap();
+        assert!(
+            (1.0..22.0).contains(&((*y - 180.) * steps as f32)),
+            "{rows:?}"
+        );
+        for _ in 0..3 {
+            player.draw(vec![]);
+        }
+        assert_eq!(player.shortcuts()[4].0, number);
+    }
+}
+
+#[test]
+fn carousel_settings_survive_restart_and_fit_the_smallest_window() {
+    let mut player = Player::new(Settings::default());
+    player.size = vec2(480., 360.);
+    player.hud.screen = Screen::Settings;
+    for label in ["Main hand: right", "Bar: Always", "HUD: Auto"] {
+        let pos = player.find(label);
+        player.click(pos, PointerButton::Primary);
+    }
+    let bytes = serde_json::to_vec(&player.hud.settings).unwrap();
+    let mut next = Player::new(serde_json::from_slice(&bytes).unwrap());
+    next.size = player.size;
+    next.hud.screen = Screen::Settings;
+    next.find("Main hand: left");
+    next.find("Bar: Dynamic");
+    next.find("HUD: 1×");
+    let window = Rect::from_min_size(Pos2::ZERO, next.size);
+    for shape in next.draw(vec![]) {
+        let rect = shape.visual_bounding_rect();
+        assert!(
+            !rect.is_positive() || window.contains_rect(rect),
+            "{rect:?}"
+        );
+    }
+}
+
+#[test]
+fn dynamic_carousel_opens_in_pairs_and_reverses_during_collapse() {
+    let mut player = Player::new(Settings {
+        carousel: settings::Visibility::Dynamic,
+        ..Settings::default()
+    });
+    assert!(player.shortcuts().is_empty());
+    player.hud.press(KeyCode::Digit1);
+    for expected in [
+        vec![1],
+        vec![9, 1, 2],
+        vec![8, 9, 1, 2, 3],
+        vec![7, 8, 9, 1, 2, 3, 4],
+        vec![6, 7, 8, 9, 1, 2, 3, 4, 5],
+    ] {
+        assert_eq!(
+            player
+                .shortcuts()
+                .into_iter()
+                .map(|row| row.0)
+                .collect::<Vec<_>>(),
+            expected
+        );
+    }
+    for _ in 0..30 {
+        assert_eq!(player.shortcuts().len(), 9);
+    }
+    for count in [7, 5, 3] {
+        assert_eq!(player.shortcuts().len(), count);
+    }
+    player.hud.press(KeyCode::Digit9);
+    player.hud.press(KeyCode::Digit3);
+    assert_eq!(player.hud.hotbar.block(), Some(3));
+    assert_eq!(player.shortcuts().len(), 5);
+    for _ in 0..4 {
+        player.draw(vec![]);
+    }
+    assert_eq!(player.shortcuts()[4].0, 3);
+    for _ in 0..27 {
+        player.draw(vec![]);
+    }
+    for count in [7, 5, 3, 1, 0] {
+        assert_eq!(player.shortcuts().len(), count);
+    }
+}
+
+#[test]
+fn dynamic_carousel_fades_the_center_after_assignment_and_hidden_suppresses_it() {
+    use settings::Visibility::*;
+    let mut player = Player::new(Settings {
+        carousel: Dynamic,
+        ..Settings::default()
+    });
+    player.hud.press(KeyCode::KeyE);
+    let glass = player.find("Glass");
+    player.click(glass, PointerButton::Primary);
+    player.hud.press(KeyCode::KeyE);
+    assert_eq!(player.hud.hotbar.block(), Some(3));
+    let frame_alpha = |player: &mut Player, dt| {
+        player
+            .advance(vec![], dt)
+            .into_iter()
+            .filter_map(|shape| match shape {
+                Shape::Rect(r) if r.rect.center().x < 45. => Some(r.fill.a()),
+                _ => None,
+            })
+            .max()
+    };
+    let fading = frame_alpha(&mut player, 0.05).unwrap();
+    assert!((120..=135).contains(&fading), "{fading}");
+    assert_eq!(frame_alpha(&mut player, 0.05), Some(255));
+    assert_eq!(frame_alpha(&mut player, 3.85), Some(fading));
+    assert_eq!(frame_alpha(&mut player, 0.06), None);
+    player.hud.settings.carousel = Hidden;
+    player.hud.hotbar.scroll(-1);
+    assert!(player.shortcuts().is_empty());
+    assert_eq!(frame_alpha(&mut player, 0.5), None);
+    player.hud.press(KeyCode::KeyE);
+    assert_eq!(player.shortcuts().len(), 9);
 }
 
 #[test]
