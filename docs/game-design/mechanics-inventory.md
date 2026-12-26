@@ -4,7 +4,7 @@ Taken on 2026-12-25 at commit `e3cf0d69`. This page lists every game mechanic th
 
 **Update of 2026-12-26.** The design meeting went on to cover every group below. Each group now has a study under [mechanics](mechanics/), and Hannah's answers are in the [decisions](mechanics/decisions.md), which hold where a row here says less. Nothing in the list is built. Each study ends with the questions that are still open.
 
-Sources marked *Surface* are the Surface design docs on the `design/surface-biomes` branch, which is not merged yet. Words follow the [glossary](../../GLOSSARY.md).
+Sources marked *Surface* are the Surface design docs: [Surface biomes](surface-biomes.md) and [Surface block palettes](surface-palettes.md). They were on the `design/surface-biomes` branch when this page was taken and have been merged since. Main has also gained Surface work since then, such as the Woodland family and walkers that climb half-block steps, going by its commit titles. This page was not read again against that work. Words follow the [glossary](../../GLOSSARY.md).
 
 ## What exists
 
