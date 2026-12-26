@@ -63,7 +63,7 @@ check_beam = fn path, bytes ->
   reject.(
     path,
     atoms,
-    ~w(Wyram.Engine.Control Wyram.Engine.Trace Wyram.Engine.Evidence Wyram.Engine.Profile Wyram.Engine.Stacks
+    ~w(Wyram.Engine.Control Wyram.Engine.Trace Wyram.Engine.Evidence Wyram.Engine.Profile Wyram.Engine.Stacks Wyram.Engine.Play
        Wyram.Engine.CollisionProbe Wyram.Character.Profile wyram_step_profile Wyram.Playground set_hour trace_jump jump_frame development_probe profile_ping)
   )
 
