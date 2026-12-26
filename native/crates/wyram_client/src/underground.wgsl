@@ -21,7 +21,9 @@ const FAINT = vec3<f32>(0.085, 0.092, 0.115);
 struct Ground { own: f32, floor: f32, cover: f32, under: f32, known: bool }
 
 fn ground_at(place: vec2<f32>) -> Ground {
-  // Farther away the texture repeats. Games without distant terrain have no heights.
+  // Heights reach as far as `light.deep.y` says. The texture repeats, and holds only a window
+  // of tiles around the eye that is wider than this, see `REACH` in distant/ground.rs. Games
+  // without distant terrain have no heights.
   let away = abs(place - light.eye.xz);
   if max(away.x, away.y) >= light.deep.y { return Ground(NOWHERE, NOWHERE, NOWHERE, -NOWHERE, true); }
   let found = textureLoad(grounds, vec2<i32>(floor(place / 2.0)) & vec2<i32>(511), 0);
