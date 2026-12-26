@@ -63,9 +63,13 @@ check_beam = fn path, bytes ->
   reject.(
     path,
     atoms,
-    ~w(Wyram.Engine.Control Wyram.Engine.Trace Wyram.Engine.Evidence Wyram.Engine.Profile Wyram.Engine.Stacks Wyram.Engine.Play
+    ~w(Wyram.Engine.Control Wyram.Engine.Trace Wyram.Engine.Evidence Wyram.Engine.Profile Wyram.Engine.Stacks
        Wyram.Engine.CollisionProbe Wyram.Character.Profile wyram_step_profile Wyram.Playground set_hour trace_jump jump_frame development_probe profile_ping)
   )
+
+  # The names of game modules, such as `Wyram.Engine.PlayerEdit`, begin like this one.
+  if Enum.any?(chunks[:atoms], fn {_, atom} -> atom == Wyram.Engine.Play end),
+    do: raise("development artifact in #{path}: Wyram.Engine.Play")
 
   reject.(path, bytes, ~w(WYRAM_CONTROL_PORT WYRAM_NEAR_VIEW_RADIUS WYRAM_DISTANT_RINGS))
 
