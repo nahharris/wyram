@@ -473,7 +473,9 @@ fn roots_and_fallen_trunks_hold_on_real_ground() {
             column.height > g.settings.sea_level + 1 && !column.exposed
         });
     for (kind, height, radius) in SHIPPED {
-        let f = feature(kind, height, radius);
+        let mut f = feature(kind, height, radius);
+        f.root = 100 + u16::from(kind);
+        let mut buried = false;
         let wood = Wood::of(kind).unwrap();
         for seed in seeds(30)
             .chain(aged(&f, Age::Broken, 5))
@@ -499,10 +501,16 @@ fn roots_and_fallen_trunks_hold_on_real_ground() {
                 for dx in -radius..=radius {
                     let ground = g.column(x + dx, z + dz).height - y;
                     for dy in -8..height {
-                        let id = u16::from(dy <= ground) * 9;
-                        let id = tree.grown(&f, [dx, dy, dz], id, 1, ground);
+                        let p = [dx, dy, dz];
+                        let before = u16::from(dy <= ground) * 9;
+                        let id = tree.grown(&f, p, before, 1, ground);
+                        if before != 0 && id != before {
+                            assert_eq!(id, f.root, "wrong material under tree {kind} at {p:?}");
+                            assert_eq!(tree.grown(&f, p, before, 2, ground), before);
+                            buried = true;
+                        }
                         if id != 0 {
-                            all.insert([dx, dy, dz], id);
+                            all.insert(p, id);
                         }
                     }
                 }
@@ -515,6 +523,7 @@ fn roots_and_fallen_trunks_hold_on_real_ground() {
                 );
             }
         }
+        assert!(buried, "no root replaced soil for tree {kind}");
     }
     assert!(counts[0] > 200 && counts[1] > 40, "{counts:?}");
 }

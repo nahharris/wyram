@@ -1250,10 +1250,26 @@ fn only_a_root_inside_its_tree_can_replace_ground() {
             "deepest root in an island"
         );
         if new != id {
+            // Check the catalog independently of valid_limbs. Both the original
+            // tree and the seven grove forms can put their own roots in soil.
             assert!(
-                f.kind == 0 && f.root != 0 && f.branch != 0 && new == f.root && cell == 1,
+                matches!(f.kind, 0 | 7..=13)
+                    && f.root != 0
+                    && f.branch != 0
+                    && new == f.root
+                    && cell == 1,
                 "non-root replaced ground"
             );
+            if allowed && instance.realm == Realm::Surface {
+                kani::cover!(f.kind == 0, "original tree root in soil");
+                kani::cover!(f.kind == 7, "spreading tree root in soil");
+                kani::cover!(f.kind == 8, "slender tree root in soil");
+                kani::cover!(f.kind == 9, "stool tree root in soil");
+                kani::cover!(f.kind == 10, "tiered tree root in soil");
+                kani::cover!(f.kind == 11, "weeping tree root in soil");
+                kani::cover!(f.kind == 12, "paired tree root in soil");
+                kani::cover!(f.kind == 13, "vase tree root in soil");
+            }
             // Its own ground: the land, or the island that the column belongs to.
             assert!(
                 match instance.realm {
