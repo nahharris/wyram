@@ -46,11 +46,11 @@ defmodule Wyram.Blocks.Woodland do
                  texture: %Texture{
                    upright: true,
                    palette: %{
-                     r: {130, 94, 62},
-                     p: {105, 74, 49},
-                     q: {78, 53, 37},
-                     d: {48, 35, 29},
-                     s: {34, 25, 22},
+                     r: {126, 89, 56},
+                     p: {108, 75, 48},
+                     q: {88, 61, 43},
+                     d: {68, 49, 39},
+                     s: {52, 39, 34},
                      h: {218, 166, 90},
                      m: {188, 130, 64},
                      n: {150, 96, 46}
@@ -150,10 +150,10 @@ defmodule Wyram.Blocks.Woodland do
                  },
                  texture: %Texture{
                    palette: %{
-                     l: {124, 152, 66},
-                     g: {92, 124, 50},
-                     s: {66, 96, 42},
-                     k: {42, 64, 32},
+                     l: {123, 149, 62},
+                     g: {101, 131, 54},
+                     s: {81, 112, 50},
+                     k: {61, 91, 45},
                      c: {104, 70, 40},
                      y: {190, 138, 70}
                    },
@@ -240,10 +240,10 @@ defmodule Wyram.Blocks.Woodland do
                  texture: %Texture{
                    upright: true,
                    palette: %{
-                     r: {130, 94, 62},
-                     p: {105, 74, 49},
-                     q: {78, 53, 37},
-                     d: {48, 35, 29}
+                     r: {126, 89, 56},
+                     p: {108, 75, 48},
+                     q: {88, 61, 43},
+                     d: {68, 49, 39}
                    },
                    # The long furrows flare towards the ground.
                    side: [
@@ -313,10 +313,10 @@ defmodule Wyram.Blocks.Woodland do
                  },
                  texture: %Texture{
                    palette: %{
-                     r: {143, 107, 69},
-                     p: {117, 84, 54},
-                     q: {86, 64, 46},
-                     d: {60, 44, 34},
+                     r: {126, 89, 56},
+                     p: {108, 75, 48},
+                     q: {88, 61, 43},
+                     d: {68, 49, 39},
                      h: {204, 152, 82}
                    },
                    side: [
@@ -390,12 +390,12 @@ defmodule Wyram.Blocks.Woodland do
                  },
                  texture: %Texture{
                    palette: %{
-                     l: {70, 51, 40},
-                     d: {55, 40, 33},
-                     e: {40, 29, 25},
-                     m: {92, 69, 53},
-                     r: {128, 82, 42},
-                     w: {150, 128, 100}
+                     l: {79, 56, 42},
+                     d: {67, 47, 38},
+                     e: {53, 39, 34},
+                     m: {92, 68, 48},
+                     r: {112, 77, 46},
+                     w: {122, 99, 75}
                    },
                    side: [
                      {6,
@@ -495,13 +495,13 @@ defmodule Wyram.Blocks.Woodland do
                  },
                  texture: %Texture{
                    palette: %{
-                     b: {160, 161, 164},
-                     l: {169, 170, 172},
-                     w: {178, 178, 177},
-                     g: {151, 153, 158},
-                     d: {143, 145, 151},
-                     p: {168, 161, 156},
-                     s: {137, 139, 146}
+                     b: {161, 159, 157},
+                     l: {168, 166, 163},
+                     w: {174, 172, 168},
+                     g: {153, 153, 155},
+                     d: {147, 147, 151},
+                     p: {170, 158, 152},
+                     s: {140, 141, 147}
                    },
                    # Fine crystals of nearly one tone, so that no pixel repeats as a dot.
                    side: [

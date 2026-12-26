@@ -66,10 +66,10 @@ defmodule Wyram.Blocks.Ocean do
     capability %Material{
                  texture: %Texture{
                    palette: %{
-                     s: {172, 151, 117},
-                     b: {206, 187, 148},
-                     p: {222, 206, 167},
-                     h: {247, 232, 197}
+                     s: {187, 166, 134},
+                     b: {205, 184, 149},
+                     p: {217, 198, 162},
+                     h: {232, 217, 186}
                    },
                    side: [
                      {8,

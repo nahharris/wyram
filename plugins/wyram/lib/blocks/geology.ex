@@ -6,7 +6,7 @@ defmodule Wyram.Blocks.Geology do
   alias Wyram.Capability.{Material, Tags}
 
   # A dry white plate and a pink crystal that can be carried away separately.
-  terrain(SaltCrust, :rock, {226, 219, 203}, {248, 244, 233})
+  terrain(SaltCrust, :salt, {226, 219, 203}, {248, 244, 233})
   terrain(RoseSalt, :crystal, {209, 134, 133}, {248, 205, 178})
   flora(SaltGrass, :grass, {109, 119, 66}, {206, 203, 127})
   flora(RedSamphire, :shrub, {97, 94, 53}, {198, 54, 62})
@@ -103,8 +103,8 @@ defmodule Wyram.Blocks.Geology do
                override: true
   end
 
-  terrain(RidgeSlate, :rock, {79, 89, 107}, {131, 144, 155})
-  terrain(Marble, :rock, {193, 193, 188}, {142, 146, 154})
+  terrain(RidgeSlate, :slate, {79, 89, 107}, {131, 144, 155})
+  terrain(Marble, :marble, {193, 193, 188}, {142, 146, 154})
   turf(AlpineTurf, {70, 51, 40}, {128, 157, 91})
 
   # The yew and the spruce share a dark crown. A lighter sage tip gives

@@ -63,7 +63,12 @@ end
 woods = ~w(mantle_oak white_birch copper_hazel flag_alder red_willow wing_maple seam_elm
            archwood wellheart broadmast)
 
-for wood <- woods do
+other_woods =
+  for {"wyram:" <> name, _} <- blocks, String.ends_with?(name, "_log") do
+    String.replace_suffix(name, "_log", "")
+  end
+
+for wood <- Enum.uniq(woods ++ other_woods) do
   trunk = Map.fetch!(textures, Map.fetch!(blocks, "wyram:#{wood}_log"))
   root = Map.fetch!(textures, Map.fetch!(blocks, "wyram:#{wood}_root"))
   unless trunk.upright and root.upright, do: raise("Bark turns sideways on #{wood}")
@@ -89,25 +94,35 @@ for wood <- woods do
   end
 end
 
+# These surfaces expose the same material when cut or seen from below.
+texture = fn name -> Map.fetch!(textures, Map.fetch!(blocks, "wyram:" <> name)) end
+true = texture.("lantern_bark").top == texture.("mantle_oak_log").top
+true = texture.("fen_mat").bottom == texture.("peat").top
+
 # A grass cap keeps the soil's horizontal drawing and its exposed lower strata.
 soils = ~w(forest_loam sandy_loam red_clay granite_gravel)
 
-for soil <- soils do
-  cap = textures[blocks["wyram:#{soil}_grass"]]
-  base = textures[blocks["wyram:" <> soil]]
+for soil <- soils ++ ~w(flood_silt prairie_loam) do
+  cap = texture.(soil <> "_grass")
+  base = texture.(soil)
   true = cap.bottom == base.top
   true = length(cap.side) == length(base.side)
 
   for pair <- Enum.zip(cap.side, base.side) do
     {[weight, above], [weight, below]} = pair
+    face = pixels.(above)
+    ground = pixels.(below)
+    true = Enum.take(face, -24) == Enum.take(ground, -24)
 
-    mineral =
-      for {{r, g, b} = p, q} <- Enum.zip(pixels.(above), pixels.(below)),
-          g <= r or g <= b do
-        ^q = p
-      end
+    # In green turf we can also distinguish soil between the blades. Prairie grass is gold.
+    if soil != "prairie_loam" do
+      mineral =
+        for {{r, g, b} = p, q} <- Enum.zip(face, ground), g <= r or g <= b do
+          ^q = p
+        end
 
-    true = length(mineral) >= 24
+      true = length(mineral) >= 24
+    end
   end
 end
 

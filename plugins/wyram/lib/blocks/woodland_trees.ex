@@ -91,11 +91,11 @@ defmodule Wyram.Blocks.WoodlandTrees do
     palette: %{
       o: {32, 23, 20},
       t: {158, 118, 78},
-      r: {130, 94, 62},
-      p: {105, 74, 49},
-      q: {78, 53, 37},
-      d: {48, 35, 29},
-      s: {34, 25, 22},
+      r: {126, 89, 56},
+      p: {108, 75, 48},
+      q: {88, 61, 43},
+      d: {68, 49, 39},
+      s: {52, 39, 34},
       R: {96, 68, 46},
       P: {82, 57, 40},
       Q: {62, 43, 32},
@@ -161,11 +161,11 @@ defmodule Wyram.Blocks.WoodlandTrees do
   trunk(WhiteBirchLog, WhiteBirchBark,
     palette: %{
       o: {58, 53, 54},
-      w: {236, 232, 221},
-      p: {214, 208, 197},
-      g: {176, 169, 161},
-      k: {50, 46, 49},
-      s: {224, 188, 126},
+      w: {230, 225, 211},
+      p: {210, 204, 193},
+      g: {174, 167, 157},
+      k: {84, 74, 70},
+      s: {219, 184, 128},
       W: {190, 186, 183},
       P: {168, 163, 162},
       K: {38, 35, 40},
@@ -215,11 +215,11 @@ defmodule Wyram.Blocks.WoodlandTrees do
       {8,
        """
        wwpwwwwp
-       kkkwwwpw
-       wwwwwwww
-       wpwwwkkk
-       wwwwwwwp
-       pwwkkwww
+       gwkwwpww
+       pwwwwwww
+       wwwppgkg
+       wpwwwwpp
+       pgkwwwww
        wwwwwwpw
        wwwwwwww
        """},
@@ -227,24 +227,24 @@ defmodule Wyram.Blocks.WoodlandTrees do
       {4,
        """
        wwpwwwwp
-       wwwwkkkw
-       wggggwww
-       wssssggw
-       wwpsssww
-       kkwwwwwp
-       wwwwpkkw
+       wwwwgkkw
+       wppggppw
+       wpsssggw
+       wwpsspww
+       kgwwwwwp
+       wwpwpgkw
        wwwwwwww
        """},
       # The dark eye of a shed limb.
       {2,
        """
        wwpwwwwp
-       wwwkkwww
-       wwkkkkww
-       wkkggkkw
-       kgwkkwgk
-       wwwwwwwp
-       pwwwwkkw
+       wwwpgwwp
+       wpgkkgpw
+       wgkpgkgw
+       ppgggwpp
+       wpwwwwwp
+       pwwwwkgw
        wwwwwwww
        """}
     ],
@@ -263,10 +263,10 @@ defmodule Wyram.Blocks.WoodlandTrees do
   leaves(WhiteBirchLeaves,
     palette: %{
       o: {42, 62, 32},
-      l: {182, 206, 100},
-      g: {144, 178, 74},
-      s: {106, 144, 60},
-      k: {66, 98, 48},
+      l: {173, 194, 81},
+      g: {149, 174, 71},
+      s: {126, 154, 65},
+      k: {104, 134, 62},
       y: {216, 184, 104},
       c: {168, 132, 70}
     },
@@ -292,37 +292,37 @@ defmodule Wyram.Blocks.WoodlandTrees do
     side: [
       {9,
        """
-       kglgkslk
-       glllgkgs
-       kglgksks
-       skgskglg
-       gskkglll
-       lgsskglg
-       gskgskgk
-       kkglgksk
+       glgsskgg
+       lllgsggl
+       glggslgg
+       sgskggss
+       ssgglgks
+       gglllgsg
+       lgglggsg
+       gssggksl
        """},
       {5,
        """
-       sgkkglgk
-       glgsglll
-       kgkskglg
-       skglgkgk
-       kglllgks
-       skglgskg
-       glgkkkgl
-       lllgskkg
+       gskglgss
+       lggllgsg
+       glgggsgg
+       sggskgll
+       ksgggglg
+       ggllgsss
+       glgggskg
+       ggsksggl
        """},
       # Catkins.
       {2,
        """
-       kglgkslk
-       glllgkys
-       kglgksyc
-       skgskgcy
-       gykkglll
-       lcyskglg
-       gyckskgk
-       kkglgksk
+       glgsskgg
+       lllgsgyc
+       glggslyc
+       sgskggcs
+       sygllgks
+       gcylggsg
+       gycgggsg
+       gssggksl
        """}
     ]
   )
@@ -332,12 +332,12 @@ defmodule Wyram.Blocks.WoodlandTrees do
       o: {62, 54, 53},
       h: {242, 223, 182},
       m: {214, 182, 130},
-      r: {236, 232, 221},
-      p: {214, 208, 197},
-      q: {176, 169, 161},
+      r: {230, 225, 211},
+      p: {210, 204, 193},
+      q: {174, 167, 157},
       d: {112, 100, 95},
-      k: {50, 46, 49},
-      s: {224, 188, 126}
+      k: {84, 74, 70},
+      s: {219, 184, 128}
     },
     # It straddles what it grew on.
     icon: """
@@ -363,23 +363,23 @@ defmodule Wyram.Blocks.WoodlandTrees do
       {3,
        """
        rrprrrrp
-       rrrrpkkr
-       rrrrrrrr
-       rkkkrrrp
+       rrrrpqkr
+       rrprrrrr
+       rqkkrrrp
        prrrrprr
-       rrrrkkkr
+       rrrrkkqr
        rrprrrrr
        rrrrrrrr
        """},
       {2,
        """
        rrprrrrp
-       rkkrrrrr
+       rqkrrrrr
        rrrrrprr
-       rrrrqqqr
-       pkkrrssr
+       rrprqqqr
+       pqkrrssr
        rrrrprrr
-       rrrkkrrp
+       rrrkqrrp
        rrrrrrrr
        """}
     ]
@@ -388,10 +388,10 @@ defmodule Wyram.Blocks.WoodlandTrees do
   branch(WhiteBirchBranch,
     palette: %{
       o: {62, 55, 55},
-      w: {238, 233, 221},
-      p: {212, 204, 192},
-      q: {168, 160, 153},
-      k: {54, 49, 51},
+      w: {230, 225, 211},
+      p: {210, 204, 193},
+      q: {174, 167, 157},
+      k: {84, 74, 70},
       h: {242, 223, 182},
       n: {206, 170, 116}
     },
@@ -446,11 +446,11 @@ defmodule Wyram.Blocks.WoodlandTrees do
   trunk(CopperHazelLog, CopperHazelBark,
     palette: %{
       o: {58, 29, 23},
-      l: {222, 144, 86},
-      c: {190, 107, 60},
-      d: {150, 79, 47},
-      e: {108, 55, 37},
-      y: {240, 192, 138},
+      l: {196, 131, 76},
+      c: {175, 107, 63},
+      d: {153, 87, 55},
+      e: {123, 70, 48},
+      y: {216, 160, 105},
       L: {164, 97, 59},
       C: {138, 74, 45},
       D: {110, 56, 37},
@@ -549,10 +549,10 @@ defmodule Wyram.Blocks.WoodlandTrees do
   leaves(CopperHazelLeaves,
     palette: %{
       o: {28, 48, 27},
-      l: {138, 176, 78},
-      g: {102, 146, 62},
-      s: {74, 114, 50},
-      k: {46, 78, 39},
+      l: {137, 164, 68},
+      g: {112, 145, 59},
+      s: {90, 125, 55},
+      k: {71, 103, 49},
       y: {236, 196, 88},
       c: {190, 140, 54},
       n: {206, 150, 88}
@@ -631,11 +631,11 @@ defmodule Wyram.Blocks.WoodlandTrees do
       o: {54, 29, 23},
       h: {245, 224, 180},
       m: {216, 178, 124},
-      r: {222, 144, 86},
-      p: {190, 107, 60},
-      q: {150, 79, 47},
-      d: {108, 55, 37},
-      y: {240, 192, 138}
+      r: {196, 131, 76},
+      p: {175, 107, 63},
+      q: {153, 87, 55},
+      d: {123, 70, 48},
+      y: {216, 160, 105}
     },
     # The knotted stool that all the canes rise from.
     icon: """
@@ -687,11 +687,11 @@ defmodule Wyram.Blocks.WoodlandTrees do
       o: {60, 30, 23},
       h: {245, 224, 180},
       m: {218, 182, 128},
-      l: {224, 146, 88},
-      c: {188, 106, 60},
-      d: {144, 76, 46},
-      e: {106, 55, 37},
-      y: {240, 192, 138}
+      l: {196, 131, 76},
+      c: {175, 107, 63},
+      d: {153, 87, 55},
+      e: {123, 70, 48},
+      y: {216, 160, 105}
     },
     # Straight rods with pale ends.
     icon: """
@@ -743,11 +743,11 @@ defmodule Wyram.Blocks.WoodlandTrees do
   trunk(FlagAlderLog, FlagAlderBark,
     palette: %{
       o: {22, 18, 20},
-      g: {98, 86, 80},
-      d: {70, 60, 58},
-      k: {42, 35, 37},
-      r: {158, 76, 42},
-      b: {116, 53, 33},
+      g: {90, 81, 73},
+      d: {73, 63, 58},
+      k: {54, 48, 47},
+      r: {127, 80, 49},
+      b: {102, 62, 43},
       G: {72, 63, 61},
       D: {52, 45, 45},
       K: {31, 26, 29},
@@ -844,10 +844,10 @@ defmodule Wyram.Blocks.WoodlandTrees do
   leaves(FlagAlderLeaves,
     palette: %{
       o: {18, 33, 26},
-      l: {112, 150, 88},
-      g: {80, 120, 70},
-      s: {56, 90, 56},
-      k: {34, 58, 42},
+      l: {108, 140, 77},
+      g: {86, 122, 68},
+      s: {69, 103, 63},
+      k: {50, 82, 55},
       c: {104, 70, 50},
       n: {54, 37, 32}
     },
@@ -913,12 +913,12 @@ defmodule Wyram.Blocks.WoodlandTrees do
       o: {21, 18, 20},
       h: {240, 152, 88},
       m: {204, 102, 52},
-      r: {98, 86, 80},
-      p: {70, 60, 58},
-      q: {42, 35, 37},
+      r: {90, 81, 73},
+      p: {73, 63, 58},
+      q: {54, 48, 47},
       d: {34, 28, 31},
       s: {176, 164, 140},
-      c: {158, 76, 42}
+      c: {127, 80, 49}
     },
     # Splayed toes with the pale line of an old flood.
     icon: """
@@ -971,11 +971,11 @@ defmodule Wyram.Blocks.WoodlandTrees do
       o: {23, 19, 21},
       h: {240, 152, 88},
       m: {198, 98, 50},
-      r: {104, 90, 83},
-      p: {76, 65, 62},
-      q: {53, 45, 45},
+      r: {90, 81, 73},
+      p: {73, 63, 58},
+      q: {54, 48, 47},
       d: {36, 30, 32},
-      c: {130, 62, 38}
+      c: {127, 80, 49}
     },
     # Held straight out like the pole of a flag, over a short torn spur.
     icon: """
@@ -1028,10 +1028,10 @@ defmodule Wyram.Blocks.WoodlandTrees do
   trunk(RedWillowLog, RedWillowBark,
     palette: %{
       o: {42, 18, 21},
-      l: {196, 92, 66},
-      r: {158, 65, 50},
-      d: {116, 46, 41},
-      k: {72, 30, 32},
+      l: {168, 85, 63},
+      r: {148, 70, 57},
+      d: {124, 57, 50},
+      k: {96, 45, 43},
       L: {140, 63, 50},
       R: {112, 46, 40},
       D: {82, 34, 34},
@@ -1129,11 +1129,11 @@ defmodule Wyram.Blocks.WoodlandTrees do
   leaves(RedWillowLeaves,
     palette: %{
       o: {38, 50, 32},
-      w: {200, 212, 162},
-      l: {162, 184, 108},
-      g: {122, 150, 78},
-      s: {86, 114, 60},
-      k: {54, 76, 45},
+      w: {168, 190, 130},
+      l: {144, 169, 100},
+      g: {122, 151, 82},
+      s: {103, 132, 73},
+      k: {80, 110, 64},
       r: {182, 74, 54},
       y: {226, 224, 206}
     },
@@ -1209,10 +1209,10 @@ defmodule Wyram.Blocks.WoodlandTrees do
       o: {42, 19, 21},
       h: {250, 229, 170},
       m: {222, 186, 118},
-      l: {196, 92, 66},
-      r: {158, 65, 50},
-      p: {116, 46, 41},
-      q: {72, 30, 32},
+      l: {168, 85, 63},
+      r: {148, 70, 57},
+      p: {124, 57, 50},
+      q: {96, 45, 43},
       d: {62, 28, 31}
     },
     # Loops that wrap a bank and let the water through.
@@ -1266,10 +1266,10 @@ defmodule Wyram.Blocks.WoodlandTrees do
       o: {46, 19, 22},
       h: {250, 229, 170},
       m: {222, 186, 118},
-      l: {222, 100, 70},
-      r: {184, 72, 54},
-      p: {142, 53, 44},
-      q: {104, 41, 39}
+      l: {168, 85, 63},
+      r: {148, 70, 57},
+      p: {124, 57, 50},
+      q: {96, 45, 43}
     },
     # One sweeping arm with whips that trail from its tip.
     icon: """
@@ -1322,10 +1322,10 @@ defmodule Wyram.Blocks.WoodlandTrees do
   trunk(WingMapleLog, WingMapleBark,
     palette: %{
       o: {50, 48, 51},
-      l: {194, 191, 182},
-      a: {168, 165, 158},
-      d: {140, 137, 133},
-      e: {102, 99, 100},
+      l: {179, 175, 164},
+      a: {163, 159, 151},
+      d: {148, 145, 139},
+      e: {124, 121, 121},
       L: {144, 142, 139},
       A: {125, 122, 121},
       D: {103, 101, 102},
@@ -1422,10 +1422,10 @@ defmodule Wyram.Blocks.WoodlandTrees do
   leaves(WingMapleLeaves,
     palette: %{
       o: {32, 48, 28},
-      l: {146, 184, 82},
-      g: {110, 152, 64},
-      s: {80, 118, 52},
-      k: {50, 80, 40},
+      l: {143, 172, 79},
+      g: {119, 154, 66},
+      s: {98, 135, 61},
+      k: {78, 113, 51},
       w: {232, 158, 72},
       c: {234, 112, 92},
       r: {178, 70, 66}
@@ -1493,10 +1493,10 @@ defmodule Wyram.Blocks.WoodlandTrees do
       o: {48, 45, 48},
       h: {246, 210, 132},
       m: {212, 160, 82},
-      r: {194, 191, 182},
-      p: {168, 165, 158},
-      q: {140, 137, 133},
-      d: {102, 99, 100}
+      r: {179, 175, 164},
+      p: {163, 159, 151},
+      q: {148, 145, 139},
+      d: {124, 121, 121}
     },
     # Two shallow arms that grip a slope from both sides.
     icon: """
@@ -1548,10 +1548,10 @@ defmodule Wyram.Blocks.WoodlandTrees do
       o: {50, 47, 50},
       h: {246, 210, 132},
       m: {208, 156, 78},
-      r: {196, 192, 183},
-      p: {166, 162, 155},
-      q: {134, 130, 127},
-      d: {98, 95, 97}
+      r: {179, 175, 164},
+      p: {163, 159, 151},
+      q: {148, 145, 139},
+      d: {124, 121, 121}
     },
     # Two arms leave one fork at the same height.
     icon: """
@@ -1604,10 +1604,10 @@ defmodule Wyram.Blocks.WoodlandTrees do
   trunk(SeamElmLog, SeamElmBark,
     palette: %{
       o: {30, 27, 30},
-      r: {152, 144, 133},
-      p: {121, 113, 106},
-      q: {87, 80, 78},
-      d: {54, 49, 51},
+      r: {135, 127, 111},
+      p: {118, 110, 98},
+      q: {99, 93, 87},
+      d: {77, 72, 71},
       R: {112, 106, 101},
       P: {90, 84, 82},
       Q: {66, 60, 62},
@@ -1704,10 +1704,10 @@ defmodule Wyram.Blocks.WoodlandTrees do
   leaves(SeamElmLeaves,
     palette: %{
       o: {28, 38, 30},
-      l: {134, 154, 90},
-      g: {100, 124, 70},
-      s: {72, 94, 57},
-      k: {44, 62, 43},
+      l: {132, 151, 83},
+      g: {110, 131, 72},
+      s: {89, 111, 63},
+      k: {68, 90, 54},
       w: {216, 220, 152},
       y: {168, 164, 92}
     },
@@ -1773,10 +1773,10 @@ defmodule Wyram.Blocks.WoodlandTrees do
       o: {30, 27, 30},
       h: {158, 110, 76},
       m: {112, 72, 52},
-      r: {152, 144, 133},
-      p: {121, 113, 106},
-      q: {87, 80, 78},
-      d: {54, 49, 51}
+      r: {135, 127, 111},
+      p: {118, 110, 98},
+      q: {99, 93, 87},
+      d: {77, 72, 71}
     },
     # A narrow waist above a fan that goes straight down into the slots.
     icon: """
@@ -1828,10 +1828,10 @@ defmodule Wyram.Blocks.WoodlandTrees do
       o: {32, 29, 32},
       h: {158, 110, 76},
       m: {112, 72, 52},
-      r: {156, 148, 136},
-      p: {123, 115, 108},
-      q: {90, 82, 80},
-      d: {59, 54, 56}
+      r: {135, 127, 111},
+      p: {118, 110, 98},
+      q: {99, 93, 87},
+      d: {77, 72, 71}
     },
     # Limbs that sweep up together into a vase.
     icon: """
