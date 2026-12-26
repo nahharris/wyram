@@ -17,6 +17,8 @@ These documents formalize the direction agreed in the world-design discussion. T
 | [Woodland trees](woodland-trees.md) | How to recognize the seven ordinary woods by outline, fork, leaf and grain, and what a builder can make of each. |
 | [Resources and creation](resources-and-creation.md) | Branching progression, material roles, bone balance and player-driven exploration. |
 | [Delivery roadmap](roadmap.md) | Working foundation gate, initial surface delivery and recurring frontier expansions. |
+| [Mechanics inventory](mechanics-inventory.md) | Every mechanic the docs name that nobody has started, and what is ruled out. |
+| [Mechanics decisions](mechanics/decisions.md) | Hannah's decisions from the mechanics design meeting, with a study for each group of mechanics beside it. |
 | [Crownbacks](art/crownbacks/README.md) | Drawings, anatomy and proportions of the first lineage. |
 
 The world vision and resource principles guide content decisions. The roadmap orders delivery without defining every future recipe, species or biome. Technical contracts remain in [architecture](../architecture.md), [plugin authoring](../plugins.md), [world generation](../world-generation.md) and the [plugin framework plan](../plugin-framework-plan.md). The [character gameplay plan](../gameplay-plan.md) and [performance plan](../performance-plan.md) retain their own implementation and validation work.
