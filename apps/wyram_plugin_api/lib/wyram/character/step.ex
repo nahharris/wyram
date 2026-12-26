@@ -6,9 +6,10 @@ defmodule Wyram.Character.Step do
   Each phase gathers the questions of all creatures into one batch: what abilities ask, room for a
   new posture, the sweep that moves the bodies, and what abilities ask and correct about the
   arrival. See `Wyram.Ability` for what runs in between. Creatures that walk against a low lip share
-  two more batches that bring them up. Without one there are none.
+  two more batches that bring them up, and strikes that touch somebody share one that asks whether the
+  line is clear. Without any there are none.
   """
-  alias Wyram.Character.{Breath, Lip, Posture, Query, Runner, State, Survival}
+  alias Wyram.Character.{Breath, Lip, Posture, Query, Runner, State, Strikes, Survival}
   alias Wyram.Character.Profile, warn: false
 
   # How many sweeps and rays one terrain call takes.
@@ -58,12 +59,12 @@ defmodule Wyram.Character.Step do
            {:ok, results} <- collision.(Enum.map(moves, &elem(&1, 3))),
            {:ok, moves} <- climb(met(moves, results), collision),
            {:ok, moves} <- arrive(moves, collision, @corrections),
-           {:ok, submerged} <- Breath.submerged(moves, collision) do
-        bodies =
-          Map.new(moves, fn move ->
-            {id, body} = settle(move, entries, submerged)
-            {id, Survival.respawn(body, collision)}
-          end)
+           {:ok, submerged} <- Breath.submerged(moves, collision),
+           settled = Map.new(moves, &settle(&1, entries, submerged)),
+           {:ok, bodies} <- Strikes.land(settled, collision) do
+        # Strikes land where the step left everyone. Whoever died comes back only then, so that nobody is
+        # struck at the start for a place they already left. Those still waiting take no part.
+        bodies = Map.new(bodies, fn {id, body} -> {id, Survival.respawn(body, collision)} end)
 
         {:ok,
          Enum.reduce(waiting, bodies, fn {id, body, _}, acc ->

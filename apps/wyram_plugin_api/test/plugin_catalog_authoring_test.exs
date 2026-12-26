@@ -630,6 +630,7 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
              look: :body,
              others: :rest,
              blend: 0.3,
+             own_view: nil,
              frames: [
                %{at: 0.0, joints: %{"root" => [90, 0, 0], "left_arm" => [0, 80, 0]}},
                %{at: 0.5, joints: %{"left_arm" => [0, 95, -10]}}
@@ -648,6 +649,9 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
           {"look: :body", "look: true", ["look must be one of", ":none"]},
           {"look: :body", "others: :stop", ["others must be one of :rest, :move"]},
           {"blend: 0.3", "blend: 9", ["blend must be a number from 0.05 to 2"]},
+          {"blend: 0.3", "own_view: %{parts: [:tail], raise: 0}", ["own_view", ":tail"]},
+          {"blend: 0.3", "own_view: %{parts: [:head], raise: 99}", ["raise", "from -90 to 90"]},
+          {"blend: 0.3", "own_view: [:head]", ["own_view must be nil or"]},
           {"{0.5, %{left_arm: {0, 95, -10}}}", "{0.5, %{left_elbow: 5}}",
            ["frame 2", ":left_elbow", ":left_lower_arm"]},
           {"{0, 95, -10}", "{0, 950, 0}", ["frame 2", "left_arm", "from -360 to 360"]},

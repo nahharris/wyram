@@ -175,6 +175,7 @@ Every setting has a default, so write only what differs. `%Wyram.Ability.Jump{}`
 | `max_speed` | 30.0 | Limit of the speed sideways and up |
 | `max_fall_speed` | 40.0 | Limit of the speed of a fall |
 | `weight` | 1.0 | How hard others push it around, from 0.1 to 100. A push is divided by it. It never changes how the creature itself moves. A dwarf weighs 1 |
+| `parts` | `%{legs: {0.0, 1.0}, body: {0.35, 1.0}, head: {0.7, 2.0}}` | The parts of the body from bottom to top, as `{begins, weak}`: where it begins as a part of the height, and how many times the harm of a [strike](#striking) counts there. Up to 8, and one begins at 0 |
 | `buoyancy` | 1.06 | How well a liquid carries it. At 1.0 it hovers in water, below that it sinks and above it floats up. See [liquids](#bodies-in-liquids) |
 
 These are the built-in abilities:
@@ -194,6 +195,8 @@ These are the built-in abilities:
 | `Wyram.Ability.Swim` | Swimming at the surface of a liquid, diving along the look and leaping out | `speed` 3.5 and `fast_speed` 5.5 in water, `leap_speed` 12.0 in place of `fast_speed` for swimming up steeply, which says how high it leaps out, `waterline` 0.7 of its height that is in the water at the surface, `dive_angle` 35 degrees down from which on it dives, `bob` 0.04 blocks up and down at rest |
 | `Wyram.Ability.Bounce` | Being thrown back by [bouncy sides](#surfaces) | `least` 4.0, the slowest bounce that still happens, `boost` 7.0 more for a jump at the contact, `highest` 20.0 that boosts lead up to, `late` 0.1 and `early` 0.1 seconds for the press after and before the contact |
 | `Wyram.Ability.Fly` | Flying in all directions | `speed` 12.0, `acceleration` 40.0, `landing_speed` 5.0, `landing_duration` 0.08 |
+| `Wyram.Ability.Punch` | A light strike with a fist at each press. Punches that land in a row switch arms | `reach` 1.75, `harm` 0.05, `push` 2.5, `lift` 1.0, `width` 0.2, `kind` `:blunt`, `cooldown` 0.25 seconds in which the next one is weaker, down to `weakest` 0.2 of its strength, `chain` 1.0 seconds in which the other arm goes on |
+| `Wyram.Ability.Kick` | A heavy strike that charges while the key is held and lands on release | `reach` 2.0, `harm` 0.2, `push` 9.0 and `lift` 4.0 at full charge, `width` 0.25, `kind` `:blunt`, `charge` 0.8 seconds, `least` 0.4 of that without a charge, `cooldown` 0.6 and `weakest` 0.2 |
 | `Wyram.Ability.Hook` | Shoot, swing and reel | See the [rope settings](#choosing-abilities) below |
 
 #### Momentum
@@ -522,6 +525,30 @@ end
 
 Installed catalogs are validated again as data, including unselected content, typed reference bindings, ownership, and domain budgets. Registration creates immutable lookup tables by content kind and persistent ID; declarations do not allocate processes. Items and broader entities remain unsupported until their runtime contracts exist.
 
+### Striking
+
+An ability strikes in `update/1` with a `Wyram.Character.Strike`:
+
+```elixir
+@impl true
+def update(%{input: %{punching: true}} = turn),
+  do: Turn.strike(turn, %Strike{reach: 2.5, width: 0.3, kind: :cut, harm: 0.2, push: 3.0})
+
+def update(turn), do: turn
+```
+
+It goes from the eyes along the look for `reach` blocks, and `width` is how far beside that line it still touches a body. At the end of the step, when everyone has moved, the engine gives a [hit](#taking-hits) to every other creature that the strike touches with a clear line through terrain. Liquids don't stop it. Nobody can strike through terrain that isn't loaded, and a strike never changes a block.
+
+- The part that the look aims at decides the weak spot, from `parts` of the struck body. The head of a dwarf takes double.
+- The faster the two close, the harder it hits, and the harder it pushes: nothing up to 5 blocks per second, then evenly up to double at 30. It doesn't matter who moves.
+- In its next step the ability learns from `Turn.landed/1` how many creatures it struck.
+
+An ability strikes at most once in a step. A step that doesn't happen, because terrain is missing, strikes nobody, and the press that caused it counts in the next one. `Wyram.Ability.Blow` has what the punch and the kick share, such as when hands are free, and `Strike.strength/3` gives the weakness of an early strike.
+
+An action shows only the poses of its owner. An ability that uses a free arm or leg meanwhile, such as a punch during a swing, says `use Wyram.Ability, gesture: true` and is listed before the others. Its poses then show during any action.
+
+`punching` and `kicking` in the input go from false to true once for each press. `left_handed` says which hand is the main one.
+
 ### Taking hits
 
 Whatever strikes a creature gives it a `Wyram.Character.Hit`:
@@ -547,7 +574,7 @@ def update(turn),
 
 `Hit.lower/2` keeps that part of the harm and of the push. An ability can lower a hit to nothing, but it can't remove it, add one, make one worse or turn a push around. The engine refuses an update that does. After `move/1` the pushes are added to the velocity, also during an action, and `settle/1` sees the hits as they are after all abilities had their say. Use it to show a hit, or to end an action.
 
-Harm is not taken from health yet, and nothing in the game strikes yet. The dummies of the [playground](playground.md) show what arrives.
+Harm is not taken from health yet. The dummies of the [playground](playground.md) show what arrives.
 
 ## Authoring blocks
 
@@ -1035,6 +1062,7 @@ An elbow bends with a positive `forward`, and a knee with a negative one. A posi
 | `look` | `:head` | What follows the player's look up and down, on top of the angles: the `:head`, as far as its neck turns, the whole `:body`, or `:none` |
 | `others` | `:rest` | What the joints do that no frame lists. `:rest` keeps them still. `:move` lets them go on as without the pose, so an arm can throw something while the legs run |
 | `blend` | 0.12 | Seconds in which the body changes into this pose and out of it, from 0.05 to 2 |
+| `own_view` | `nil` | What players see of it on their own body in first person, where the rest is hidden. `%{parts: [:right_arm], raise: 12}` shows the right arm with all that hangs from it. It follows the look, and `raise` turns it up around the eyes by so many degrees, from -90 to 90, which brings a leg into view. A block in the hand on that side is hidden meanwhile |
 
 **Time.** `Turn.pose/3` starts a pose when its name is new, and the pose goes on while the ability asks for the same name. There are four ways to use it:
 
