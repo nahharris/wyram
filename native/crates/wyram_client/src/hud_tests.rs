@@ -627,7 +627,7 @@ fn coordinates_stand_below_the_speed_and_can_be_hidden() {
     let mut player = Player::new(Settings::default());
     player.hud.press(KeyCode::F3);
     player.hud.position = Some([800, 64, -3]);
-    player.hud.navigation.biome("open_sea".into());
+    player.hud.biome("open_sea".into());
     let speed = player.find("0 FPS");
     assert!(speed.y > 110., "F3 must clear the map");
     let position = player.find("XYZ 800 64 -3");
@@ -1133,18 +1133,38 @@ fn hunger_warns_at_half_and_respects_its_own_visibility() {
 }
 
 #[test]
-fn dynamic_map_label_stays_at_the_top_right_during_reveal() {
+fn dynamic_map_label_stays_between_map_and_f3_during_reveal() {
     let mut player = Player::new(Settings {
         minimap: settings::Visibility::Dynamic,
         ..Default::default()
     });
     player.size = vec2(480., 360.);
-    player.frame(vec![]);
-    player.hud.navigation.biome("high_meadows".into());
+    player.hud.press(KeyCode::F3);
+    player.hud.position = Some([1, 2, 3]);
+    player.hud.settings.show_fps = false;
+    player.hud.biome("open_sea".into());
+    let coordinates = player.find("XYZ 1 2 3");
+    player.hud.biome("high_meadows".into());
     let partial = player.find("High Meadows");
     let open = player.find("High Meadows");
     assert_eq!(partial, open);
-    assert!((8.0..22.).contains(&open.y) && (open.x - 408.).abs() <= 2.);
+    assert!((95.0..110.).contains(&open.y) && (open.x - 408.).abs() <= 2.);
+    assert_eq!(coordinates.y, player.find("XYZ 1 2 3").y);
+    assert!(coordinates.y > open.y + 16.);
+    player
+        .hud
+        .biome("very_long_high_meadows_of_the_northern_mountains".into());
+    let text = player
+        .draw(vec![])
+        .into_iter()
+        .find_map(|shape| match shape {
+            Shape::Text(text) if text.galley.text().starts_with("Very Long") => Some(text),
+            _ => None,
+        })
+        .unwrap();
+    assert!(text.galley.elided);
+    assert!(text.galley.size().x <= 128.);
+    assert_eq!(text.galley.rows.len(), 1);
 }
 
 #[test]
@@ -1155,17 +1175,20 @@ fn biome_change_reveals_the_dynamic_map_and_m_overrides_hidden() {
         ..Default::default()
     });
     player.hud.navigation.start = Some([0., 0.]);
-    player.hud.navigation.biome("open_sea".into());
-    assert!(player.texts().contains(&"Open Sea".into()));
-    player.advance(vec![], 5.);
-    player.hud.navigation.biome("open_sea".into());
+    player.hud.biome("open_sea".into());
     assert!(!player.texts().contains(&"Open Sea".into()));
-    player.hud.navigation.biome("high_meadows".into());
+    player.advance(vec![], 5.);
+    player.hud.biome("open_sea".into());
+    assert!(!player.texts().contains(&"Open Sea".into()));
+    player.hud.biome("high_meadows".into());
     assert!(player.texts().contains(&"High Meadows".into()));
     player.hud.settings.minimap = Hidden;
     assert!(!player.texts().contains(&"High Meadows".into()));
     player.hud.press(KeyCode::KeyM);
-    assert!(player.texts().contains(&"High Meadows".into()));
+    assert!(player.draw(vec![]).iter().any(|shape| matches!(shape,
+        Shape::Rect(r) if r.rect.width() > 360. && r.rect.center() == egui::pos2(320., 180.)
+    )));
+    assert!(!player.texts().contains(&"High Meadows".into()));
     player.hud.press(KeyCode::Escape);
     assert_eq!(player.hud.screen, Screen::Play);
 }
@@ -1380,4 +1403,33 @@ fn both_maps_crop_square_terrain_cells_to_a_landscape_window() {
             }
         }
     }
+}
+
+#[test]
+fn biome_label_expires_even_on_the_large_map_and_hidden_forgets_changes() {
+    use settings::Visibility::*;
+    let mut player = Player::new(Settings::default());
+    player.hud.biome("open_sea".into());
+    assert!(!player.texts().contains(&"Open Sea".into()));
+    player.hud.press(KeyCode::KeyM);
+    assert!(!player.texts().contains(&"Open Sea".into()));
+    player.hud.press(KeyCode::KeyM);
+    player.hud.biome("high_meadows".into());
+    assert!(player.texts().contains(&"High Meadows".into()));
+    player.hud.press(KeyCode::KeyM);
+    assert!(player.find("High Meadows").y > 314.);
+    player.advance(vec![], 4.);
+    assert!(!player.texts().contains(&"High Meadows".into()));
+    player.hud.press(KeyCode::KeyM);
+    player.hud.settings.minimap = Hidden;
+    player.hud.biome("open_sea".into());
+    player.hud.settings.minimap = Always;
+    player.hud.biome("open_sea".into());
+    assert!(!player.texts().contains(&"Open Sea".into()));
+    player.hud.biome("high_meadows".into());
+    assert!(player.texts().contains(&"High Meadows".into()));
+    player.hud.settings.minimap = Hidden;
+    player.frame(vec![]);
+    player.hud.settings.minimap = Dynamic;
+    assert!(!player.texts().contains(&"High Meadows".into()));
 }

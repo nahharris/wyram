@@ -112,6 +112,21 @@ pub fn text(painter: &Painter, place: Pos2, align: Align2, text: &str, color: Co
     paint_text(painter, rect.min, galley, 1.0);
 }
 
+/// A centered, single-line caption with an ellipsis for long names.
+pub fn caption(painter: &Painter, top: Pos2, text: &str, width: f32) {
+    let mut job = egui::text::LayoutJob::simple(
+        text.to_owned(),
+        FontId::proportional(FONT_SIZE),
+        TEXT,
+        width,
+    );
+    job.wrap.max_rows = 1;
+    job.wrap.break_anywhere = true;
+    let galley = painter.layout_job(job);
+    let rect = Align2::CENTER_TOP.anchor_size(top, galley.size());
+    paint_text(painter, rect.min, galley, 1.);
+}
+
 /// Centered lines no wider than `width`, below `top`. Returns their height.
 pub fn paragraph(painter: &Painter, top: Pos2, text: &str, width: f32, color: Color32) -> f32 {
     let mut job = egui::text::LayoutJob::simple(

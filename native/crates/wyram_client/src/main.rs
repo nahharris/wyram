@@ -1235,7 +1235,7 @@ impl Game {
             }
             ServerPacket::Sky(mut message) => {
                 if let Some(name) = message.biome.take() {
-                    self.hud.navigation.biome(name);
+                    self.hud.biome(name);
                 }
                 self.sky.receive(message);
             }

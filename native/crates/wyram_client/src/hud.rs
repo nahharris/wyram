@@ -294,11 +294,16 @@ impl Hud {
         self.last_carousel = self.settings.carousel;
     }
 
+    pub fn biome(&mut self, name: String) {
+        self.navigation.biome(name, self.settings.minimap);
+    }
+
     /// `seconds` is the time since the last frame, if this is a new one.
     pub fn draw(&mut self, ui: &mut Ui, seconds: Option<f32>) {
         if let Some(seconds) = seconds {
             self.fps.record(seconds);
             self.advance_label(seconds);
+            self.navigation.advance(seconds, self.settings.minimap);
             if self.screen == Screen::Play {
                 self.thirst_warning
                     .advance(self.survival && self.thirst.unwrap_or(1.) <= 0.5, seconds);
@@ -306,7 +311,6 @@ impl Hud {
                     .advance(self.survival && self.breath.unwrap_or(1.) < 1., seconds);
                 self.hunger_warning
                     .advance(self.survival && self.hunger.unwrap_or(1.) <= 0.5, seconds);
-                self.navigation.advance(seconds);
                 self.warning
                     .advance(self.survival && self.health.unwrap_or(1.) < 1., seconds);
                 if std::mem::take(&mut self.hotbar.triggered) {
@@ -479,7 +483,7 @@ impl Hud {
     fn draw_diagnostics(&self, ui: &Ui, screen: Rect) {
         let mut place = screen.right_top() + vec2(-EDGE, EDGE);
         if self.settings.minimap != settings::Visibility::Hidden {
-            place.y = crate::navigation::minimap_frame(screen).bottom() + EDGE;
+            place.y = crate::navigation::minimap_bottom(screen) + EDGE;
         }
         let mut line = |text: String| {
             pixel::text(ui.painter(), place, Align2::RIGHT_TOP, &text, pixel::TEXT);

@@ -356,7 +356,7 @@ This is the one section for the whole screen while a dwarf plays. body-danger-fa
 | Health, thirst and hunger | bars at the top left | each one when it is low | body-danger-failure |
 | Hot bar | vertical, centered along the left edge | when the item changes | collect-carry-make |
 | Map | top right | when the biome changes | this study (H5, H7) |
-| Biome's name | above the map | with the map | this study (H5) |
+| Biome's name | below the map | briefly on biome changes in Always or Dynamic | this study (H5) |
 
 Called by a key, and never part of the layout:
 
@@ -378,12 +378,12 @@ Defaults, not asked: one setting for each bar; about three seconds on the screen
 
 **H4. Finding home.** The survival HUD revision (#248) supersedes the compass in R8 and R11. There is no compass bar or setting. Both maps mark home with a house when it is in view and clear of the player arrow. In the first pass home is the world start. The earlier proposal to show a seeker on the compass is withdrawn.
 
-**H5. The small map.** The same revision moves the landscape map from the bottom right (R11, R12) to the top right. The biome name sits immediately above it. F3 lines sit below the frame and stay put during Dynamic fades. The map fades in place.
+**H5. The small map.** The same revision moves the landscape map from the bottom right (R11, R12) to the top right. Always keeps the map visible. A change of biome briefly shows the new name below the map in Always and Dynamic. In Dynamic the map fades with the name. The first reading sets a baseline. Repeated readings, opening M and changing settings never start an announcement. Hidden cancels announcements and keeps the baseline current. F3 lines stay below the space reserved for the name throughout the fade.
 It shows the sheet of the realm the dwarf is in (H7), around the dwarf, with the dwarf's place and facing. The camp and the dwarf's own marks show where they fall inside it.
 In the first pass both maps keep north up and the arrow turns with the dwarf.
 The biome's name is the name its declaration gives, for the biome of the realm the dwarf is in. So it names a cavern biome below ground and an island biome in the skies. With Dynamic on, the map and the name appear when that biome changes. Default: a change counts once the dwarf is 8 blocks inside the new biome, so a border does not flicker.
 
-**H6. The large map.** M opens a centered map on its own screen (X3), even when the small map is hidden. Marks are set and read there, and the sheets of the realms are turned there.
+**H6. The large map.** M opens a centered map on its own screen (X3), even when the small map is hidden. An active announcement continues below the centered map until its original expiry. Marks are set and read there, and the sheets of the realms are turned there.
 
 - It opens on the sheet of the realm the dwarf is in.
 - The camp shows by itself. A dwarf sets a named mark at the place where it stands, with nothing made, and removes it there too (R10).

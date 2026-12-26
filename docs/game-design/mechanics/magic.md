@@ -218,7 +218,7 @@ Decided (M11): the land and the workings show it. Nothing on the screen states i
 - High-magic variants and their graded signs mark the land.
 - A lift shows the amount by how high it carries, so carrying a lift block around is how a dwarf measures. A seeker shows it by how far it finds.
 - A carrier shows the value of its line by its look, as a picture only.
-- The biome's name stands above the map (R11). Whether a high-magic variant has a name of its own there is for the Surface study and reaching-the-realms. A name is not a number.
+- The biome's name appears briefly below the map on a biome change (H5). Whether a high-magic variant has a name of its own there is for the Surface study and reaching-the-realms. A name is not a number.
 
 Other teams read the same value. A placed piece or a station may ask for the magic of its place, as one of the tests of a place (H10). A territory may ask for it, so the cousin with the extra ability lives where magic is strong (life L18). All of them get a fixed value for a position.
 

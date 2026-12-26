@@ -686,6 +686,8 @@ fn draw_navigation() {
     for size in [[480, 360], SIZE] {
         for (screen, name) in [
             (hud::Screen::Play, "navigation"),
+            (hud::Screen::Play, "navigation-change"),
+            (hud::Screen::Play, "navigation-long"),
             (hud::Screen::Play, "navigation-left"),
             (hud::Screen::Play, "navigation-f3"),
             (hud::Screen::Map, "map"),
@@ -709,6 +711,11 @@ fn draw_navigation() {
                 hud.press(winit::keyboard::KeyCode::F3);
             }
             sample_navigation(hud);
+            match name {
+                "navigation-change" | "navigation-f3" => hud.biome("open_sea".into()),
+                "navigation-long" => hud.biome("very_long_high_meadows_of_the_north".into()),
+                _ => {}
+            }
             let frame = overlay::Frame::picture(hud, size.map(|v| v as u32));
             save(
                 &format!("{name}-{}x{}.png", size[0], size[1]),
@@ -721,7 +728,7 @@ fn draw_navigation() {
 
 fn sample_navigation(hud: &mut hud::Hud) {
     hud.navigation.start = Some([52., -42.]);
-    hud.navigation.biome("high_meadows".into());
+    hud.biome("high_meadows".into());
     // Sample the same path, trees and stones as the scene at two-block intervals.
     for z in -5..5 {
         for x in -5..5 {

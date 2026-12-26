@@ -1,6 +1,6 @@
 //! North is -Z. Yaw increases toward +X, just like the player look vector.
 use crate::pixel;
-use egui::{Align2, Color32, Rect, Ui, Vec2, pos2, vec2};
+use egui::{Color32, Rect, Ui, Vec2, pos2, vec2};
 use std::collections::HashMap;
 use wyram_core::worldgen::TILE_CELLS;
 
@@ -9,14 +9,14 @@ const MINI: Vec2 = vec2(128., 80.);
 const LABEL_GAP: f32 = 5.;
 const MAP_BORDER: f32 = 2.;
 
-/// Include room for the biome above the frame, even during a fade.
-pub fn minimap_frame(screen: Rect) -> Rect {
+fn minimap_frame(screen: Rect) -> Rect {
     let corner = screen.right_top() + vec2(-crate::hud::EDGE, crate::hud::EDGE);
-    Rect::from_min_size(
-        corner + vec2(-MINI.x - MAP_BORDER, pixel::LINE + LABEL_GAP),
-        MINI,
-    )
-    .expand(MAP_BORDER)
+    Rect::from_min_size(corner + vec2(-MINI.x - MAP_BORDER, MAP_BORDER), MINI).expand(MAP_BORDER)
+}
+
+/// Reserve the label row even between crossings so diagnostics never jump.
+pub fn minimap_bottom(screen: Rect) -> f32 {
+    minimap_frame(screen).bottom() + LABEL_GAP + pixel::LINE
 }
 
 // Work only on first upload. Average foliage and isolated stones into patches
@@ -87,7 +87,16 @@ impl Navigation {
         self.yaw = yaw;
     }
 
-    pub fn biome(&mut self, name: String) {
+    pub fn biome(&mut self, name: String, visibility: crate::settings::Visibility) {
+        if name.is_empty() {
+            return;
+        }
+        // Keep the baseline current even when a crossing must stay silent.
+        if visibility == crate::settings::Visibility::Hidden || self.biome.is_empty() {
+            self.biome = name;
+            self.remaining = 0.;
+            return;
+        }
         if self.biome == name {
             return;
         }
@@ -107,8 +116,12 @@ impl Navigation {
         self.remaining = 3.6 - self.reveal();
     }
 
-    pub fn advance(&mut self, seconds: f32) {
-        self.remaining = (self.remaining - seconds).max(0.);
+    pub fn advance(&mut self, seconds: f32, visibility: crate::settings::Visibility) {
+        self.remaining = if visibility == crate::settings::Visibility::Hidden {
+            0.
+        } else {
+            (self.remaining - seconds).max(0.)
+        };
     }
 
     fn reveal(&self) -> f32 {
@@ -195,7 +208,7 @@ impl Navigation {
         large: bool,
     ) {
         use crate::settings::Visibility::*;
-        if self.start.is_none() && self.label.is_empty() && self.tiles.is_empty() && !large {
+        if self.start.is_none() && self.biome.is_empty() && self.tiles.is_empty() && !large {
             return;
         }
         let reveal = if large {
@@ -241,13 +254,15 @@ impl Navigation {
                 Color32::WHITE,
                 egui::Stroke::new(2., INK),
             ));
-            pixel::text(
-                &painter,
-                map.center_top() - vec2(0., LABEL_GAP),
-                Align2::CENTER_BOTTOM,
-                &self.label,
-                pixel::TEXT,
-            );
+            if self.reveal() > 0. && settings.minimap != Hidden {
+                painter.set_opacity(self.reveal() / 0.3);
+                pixel::caption(
+                    &painter,
+                    map.center_bottom() + vec2(0., MAP_BORDER + LABEL_GAP),
+                    &self.label,
+                    map.width(),
+                );
+            }
         }
     }
 }
