@@ -23,7 +23,9 @@ defmodule Wyram.Bench.WorldRun do
   @rings 3
   @near 11
 
-  @flights ["rest", "up", "down", "sideways"]
+  # Just above a dense canopy on the Surface of seed 2026.
+  @woodland {1096.5, 1640.5}
+  @flights ~w(rest up down sideways woodland_rest woodland_turn)
 
   # How far two runs of the same version may lie apart: a share of the older value, and
   # an amount that always counts as equal. The documentation tells how they were found.
@@ -39,6 +41,7 @@ defmodule Wyram.Bench.WorldRun do
     {"frame_p95_ms", 0.20, 0.5},
     {"frame_p99_ms", 0.30, 1.0},
     {"gpu_p50_ms", 0.12, 0.2},
+    {"gpu_missing_percent", 0.0, 5},
     {"undrawn_columns", 0.0, 0},
     {"waiting_columns", 0.15, 50}
   ]
@@ -47,7 +50,21 @@ defmodule Wyram.Bench.WorldRun do
   def schema, do: @schema
 
   @doc "Everything that two runs must share to be compared."
-  def workload do
+  def workload(scene \\ "flight")
+
+  def workload("woodland") do
+    %{
+      seed: @seed,
+      place: Tuple.to_list(@woodland),
+      away: Tuple.to_list(@away),
+      start: 76,
+      turn_ms: 5_000,
+      near: @near,
+      rings: @rings
+    }
+  end
+
+  def workload("flight") do
     {x, z} = @place
 
     %{
@@ -63,8 +80,17 @@ defmodule Wyram.Bench.WorldRun do
   end
 
   @doc "Where the flight goes. A world too low for it gets a shorter climb near its top."
-  @spec route({integer(), integer()}) :: map()
-  def route({_low, high}) do
+  @spec route({integer(), integer()}, String.t()) :: map()
+  def route(bounds, scene \\ "flight")
+
+  def route(_, "woodland") do
+    {x, z} = @woodland
+    {away_x, away_z} = @away
+    workload = workload("woodland")
+    %{away: %{x: away_x, z: away_z}, x: x, z: z, start: workload.start, turn_ms: workload.turn_ms}
+  end
+
+  def route({_low, high}, "flight") do
     {x, z} = @place
     {away_x, away_z} = @away
     top = min(@start + @climb, high - 8)
@@ -93,12 +119,16 @@ defmodule Wyram.Bench.WorldRun do
       for frame <- frames,
           receipt <- frame["timing_results"] || [],
           into: %{},
-          do: {receipt["frame_id"], receipt["render_ms"]}
+          do: {receipt["frame_id"], receipt}
 
     frames =
       Enum.map(frames, fn
         %{"timing_results" => _, "frame_id" => id} = frame ->
-          Map.put(frame, "gpu_render_ms", receipts[id])
+          receipt = receipts[id]
+
+          frame
+          |> Map.put("gpu_render_ms", receipt["render_ms"])
+          |> Map.put("pass_times", pass_times(receipt))
 
         legacy ->
           legacy
@@ -115,12 +145,41 @@ defmodule Wyram.Bench.WorldRun do
     |> Map.new()
   end
 
+  # A partial receipt may contain good stamps, but including them would
+  # compare different sets of frames. Repeated labels share one frame budget.
+  defp pass_times(%{"status" => "ready", "passes" => [_ | _] = passes}) do
+    Enum.reduce_while(passes, %{}, fn
+      %{"name" => name, "ms" => ms}, totals when is_binary(name) and is_number(ms) ->
+        {:cont, Map.update(totals, name, ms, &(&1 + ms))}
+
+      _, _ ->
+        {:halt, nil}
+    end)
+  end
+
+  defp pass_times(_), do: nil
+
+  defp pass_metrics(frames) do
+    samples = for %{"pass_times" => times} when is_map(times) <- frames, do: times
+
+    medians =
+      samples
+      |> Enum.flat_map(&Map.to_list/1)
+      |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+      |> Enum.map(fn {name, times} ->
+        {"pass.#{name}.gpu_p50_ms", Metrics.percentile(times, 50)}
+      end)
+
+    missing = (length(frames) - length(samples)) * 100 / length(frames)
+    [{"gpu_missing_percent", missing} | medians]
+  end
+
   @doc "Whether a frame showed everything around the player as it should be."
   def finished?(frame), do: frame["waiting_columns"] == 0 and near_finished?(frame)
 
   @doc "Whether a frame shows the column where the flight begins."
-  def arrived?(frame) do
-    {x, z} = @place
+  def arrived?(frame, place \\ @place) do
+    {x, z} = place
     frame["column"] == [floor(x / 16), floor(z / 16)]
   end
 
@@ -148,9 +207,10 @@ defmodule Wyram.Bench.WorldRun do
     ]
   end
 
-  defp phase("loading", frames, from) do
+  defp phase(phase, frames, from) when phase in ["loading", "woodland_loading"] do
     # The first frames after the teleport still show the old place.
-    frames = Enum.filter(frames, &arrived?/1)
+    place = if phase == "loading", do: @place, else: @woodland
+    frames = Enum.filter(frames, &arrived?(&1, place))
 
     [
       {"near_drawn_ms", first("loading", frames, &near_finished?/1) - from},
@@ -178,7 +238,7 @@ defmodule Wyram.Bench.WorldRun do
       {"undrawn_columns", most(frames, "undrawn_columns")},
       {"undrawn_ms", undrawn |> Enum.map(& &1["frame_ms"]) |> Enum.sum()},
       {"waiting_columns", most(frames, "waiting_columns")}
-    ] ++ gpu
+    ] ++ gpu ++ pass_metrics(frames)
   end
 
   defp first(phase, frames, done?) do

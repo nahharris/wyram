@@ -1,6 +1,7 @@
 use super::{
     Column, Feature, Generator, Realm,
     caverns::Nearby,
+    distant::misses,
     groves, kelp, noise, structures,
     trees::{self, Tree},
     waterfalls,
@@ -364,6 +365,12 @@ pub fn instances_where<'a>(
                     {
                         continue;
                     }
+                    // Most plants stand between the samples of a coarse tile. Drop them
+                    // before looking up their ground and climate.
+                    let unseen = |reach| misses(x, reach, cell) || misses(z, reach, cell);
+                    if unseen(reach) {
+                        continue;
+                    }
                     if f.kind == groves::SPREADING
                         && clearings.iter().any(|&([a, b], r)| {
                             (x - a).abs() <= r
@@ -403,6 +410,7 @@ pub fn instances_where<'a>(
                             continue;
                         };
                         if noise::unit(hash) >= tree.density
+                            || unseen(tree.radius)
                             || (x - min[0]).min(max[0] - x) < -tree.radius
                             || (z - min[2]).min(max[2] - z) < -tree.radius
                         {

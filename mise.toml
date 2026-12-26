@@ -74,5 +74,9 @@ run = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/bench-mesh.ps
 [tasks."bench:outbound"]
 run = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/bench-outbound.ps1"
 
+[tasks.pictures]
+description = "Compare whole pictures of fixed scenes, drawn in different ways"
+run = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/compare-pictures.ps1"
+
 [tasks.package]
 run = "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package.ps1"

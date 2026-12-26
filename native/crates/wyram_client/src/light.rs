@@ -306,6 +306,9 @@ pub struct Light {
     depths: [f32; 3],
     /// The highest ground, and how far all chunks around the eye are drawn, in blocks.
     free: [f32; 2],
+    /// How far beside their place the shadows of the sun are looked up, in texels of each map.
+    #[cfg(test)]
+    pub nudge: [f32; 2],
 }
 
 impl Light {
@@ -657,6 +660,8 @@ impl Light {
             lasting: false,
             glow,
             glows: false,
+            #[cfg(test)]
+            nudge: [0.0; 2],
         }
     }
 
@@ -808,7 +813,29 @@ impl Light {
                 .to_array(),
             last_light: (last_light * adapted).extend(0.0).to_array(),
         };
+        #[cfg(test)]
+        let uniform = self.nudged(uniform);
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
+    }
+
+    /// Looks up the shadows of the sun beside their place. How they change shows where their edges
+    /// may be if a map moves by that much.
+    #[cfg(test)]
+    fn nudged(&self, mut uniform: Uniform) -> Uniform {
+        let [x, y] = self.nudge.map(|texels| texels * 2.0 / SIDE as f32);
+        let suns = &mut uniform.maps[..OVERHEAD];
+        for map in suns.iter_mut().chain([&mut uniform.last_map]) {
+            let beside = Mat4::from_translation(Vec3::new(x, y, 0.0));
+            *map = (beside * Mat4::from_cols_array(map)).to_cols_array();
+        }
+        uniform
+    }
+
+    /// Draws every map again in the next frame. From then on, the order in which they take turns
+    /// no longer depends on how the land was loaded.
+    #[cfg(test)]
+    pub fn restart(&mut self) {
+        (self.plan, self.evening) = (Plan::default(), Evening::default());
     }
 
     /// Where each map was when it was last drawn.

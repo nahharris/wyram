@@ -129,7 +129,7 @@ fn water_never_stands_above_the_level_of_its_brook() {
         stand: None,
     };
     let cell: i32 = kani::any();
-    kani::assume(cell >= 1 && cell <= 16);
+    kani::assume(cell >= 1 && cell <= 32);
     let block = water.block(&f, p, &column, cell);
     assert!(
         block == 0 || block == f.block || block == f.accent,

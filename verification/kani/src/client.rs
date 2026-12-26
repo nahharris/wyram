@@ -1,7 +1,7 @@
 //! The rules of the client for keys, prediction and camera effects.
 use crate::double_tap::DoubleTap;
 use crate::effects::{Effects, Feel};
-use crate::hotbar::{Hotbar, SLOTS};
+use crate::hotbar::{Hotbar, Item, SLOTS};
 use crate::replica::{Action, Replica, Snapshot};
 use crate::world::VoxelWorld;
 use glam::Vec3;
@@ -86,7 +86,17 @@ fn carousel_selection_preserves_assignments_and_wraps() {
     assert!(SLOTS == 9);
     let selected: usize = kani::any();
     kani::assume(selected < SLOTS);
-    let slots: [Option<u16>; SLOTS] = kani::any();
+    // Any mix of blocks, weapons and empty slots.
+    let numbers: [Option<u16>; SLOTS] = kani::any();
+    let weapons: [bool; SLOTS] = kani::any();
+    let mut slots: [Option<Item>; SLOTS] = [None; SLOTS];
+    for i in 0..SLOTS {
+        slots[i] = match numbers[i] {
+            Some(id) if weapons[i] => Some(Item::Weapon(id)),
+            Some(id) => Some(Item::Block(id)),
+            None => None,
+        };
+    }
     let triggered: bool = kani::any();
     let mut bar = Hotbar {
         slots,
@@ -114,9 +124,14 @@ fn carousel_selection_preserves_assignments_and_wraps() {
     };
 
     assert!(bar.selected == expected, "wrong shortcut");
+    let armed = weapons[expected];
+    let held = [
+        numbers[expected].filter(|_| !armed),
+        numbers[expected].filter(|_| armed),
+    ];
     assert!(
-        bar.block() == slots[expected],
-        "placement lagged behind selection"
+        [bar.block(), bar.weapon()] == held,
+        "the hand lagged behind selection, or holds a weapon as a block"
     );
     assert!(
         bar.triggered == (triggered || accepted),
@@ -141,6 +156,7 @@ fn snapshot(velocity: [f32; 3], action: Option<Action>) -> Snapshot {
     Snapshot {
         id: String::new(),
         model: String::new(),
+        weapon: None,
         mode: String::new(),
         // Prediction and camera effects do not read the survival HUD fields.
         play_mode: String::new(),

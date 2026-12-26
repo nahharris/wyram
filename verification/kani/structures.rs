@@ -223,8 +223,9 @@ fn distant_upright_survives_the_corner() {
     };
     let (x, z) = (i32::from(kani::any::<i8>()), i32::from(kani::any::<i8>()));
     let cell = i32::from(kani::any::<u8>());
-    kani::assume(matches!(cell, 2 | 4 | 8 | 16));
+    kani::assume(matches!(cell, 2 | 4 | 8 | 16 | 32));
     kani::assume((-cell / 2..=cell / 2).contains(&x) && (-cell / 2..=cell / 2).contains(&z));
+    kani::cover!(cell == 32 && x == 16 && z == 16);
     kani::cover!(cell == 16 && x == 8 && z == 8);
     kani::cover!(cell == 2 && x == 1 && z == 1);
     let (lo, hi, grow) = upright

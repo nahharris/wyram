@@ -23,7 +23,7 @@ fn unexpected_loss(_: Wear, _: [i32; 3], _: f64) -> f64 {
 
 fn cell_size() -> i32 {
     let cell = i32::from(kani::any::<u8>());
-    kani::assume(matches!(cell, 2 | 4 | 8 | 16));
+    kani::assume(matches!(cell, 2 | 4 | 8 | 16 | 32));
     cell
 }
 
@@ -137,7 +137,7 @@ fn a_worn_inner_layer_stays_inside_the_outer_one() {
 fn a_break_as_wide_as_the_drawing_takes_the_whole_end() {
     let (radius, wide) = (kani::any::<u8>(), kani::any::<u8>());
     let cell = i32::from(kani::any::<u8>());
-    kani::assume(matches!(cell, 0 | 2 | 4 | 8 | 16));
+    kani::assume(matches!(cell, 0 | 2 | 4 | 8 | 16 | 32));
     let grow = minimum_radius(cell);
     kani::assume(radius <= 20 && wide <= 24);
     kani::assume(f64::from(wide) >= f64::from(radius).max(grow));

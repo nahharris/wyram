@@ -41,7 +41,8 @@ true = length(species) == length(sites)
 true = trunks.follow_ground and trunks.wear >= 0 and trunks.wear <= 1
 
 # Distant terrain draws a solid part at least half the diagonal of a cell in
-# radius, and its largest cell is 16 blocks wide. A cut is never drawn wider.
+# radius. This content check covers the first four rings, through 16 blocks.
+# A cut is never drawn wider. Ring five can hide a narrower break.
 widened = 16 * :math.sqrt(0.5)
 # The ground below the top of a leaning trunk may lie this far below the
 # ground at its foot. An upright trunk moves as a whole.
@@ -107,7 +108,7 @@ results =
       side = :math.sqrt((tx - fx) ** 2 + (tz - fz) ** 2)
 
       # It reaches around the rounded end of every layer, at every size and
-      # however wide a distant cell draws that layer.
+      # however wide the first four rings draw that layer.
       spare =
         for {{_, _, radius, _}, _} <- layers, scale <- [smallest, largest] do
           wide * scale - need.(radius, side, ty - fy, scale)

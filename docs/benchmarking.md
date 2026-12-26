@@ -40,6 +40,8 @@ Without `-Output`, the result goes to a new file in `bench/results`. The compari
 3. The player rests for 5 seconds, then flies 96 blocks up, 96 down and 152 sideways at full speed, through real movement and collision.
 4. The run waits until everything is drawn again and stops the game.
 
+For dense Woodland, use `mise run bench:world -- -Scene woodland`. This separate run keeps the original flight and its memory peaks comparable. It uses the same seed, weather and view. After loading, the camera hovers just above the canopy at (1096.5, 76, 1640.5), rests for five seconds (`woodland_rest`), then turns a full circle in five seconds (`woodland_turn`). The development client turns in place at the route's 50 ms input interval. Compare each scene with the same scene.
+
 The window doesn't wait for the screen, and runs at full speed behind other windows too. The numbers therefore show how long frames take, not how often the screen refreshes. At 120 FPS a frame takes 8.3 ms. Don't type in the window or resize it.
 
 The route is the same in every world whose top is at least 224. A lower world gets a shorter climb near its top. Try another world with `-Plugin path\to\package.wyrplug`. If new terrain blocks the route, the run stops and says so. Then choose another place in `bench/world_run.exs` and record main again.
@@ -55,15 +57,25 @@ The route is the same in every world whose top is at least 224. A lower world ge
 | `loading.drawn_ms` | From the arrival until everything is drawn at its final detail. Use this to compare loading. |
 | `engine.*`, `client.*` | Private memory once everything is drawn, and the most used at any time. Memory of the graphics card is not included. |
 | `*.frame_p50_ms`, `p95`, `p99` | Frame times while resting and on each leg. |
-| `*.gpu_p50_ms` | Time of the graphics card for one frame. |
+| `*.gpu_p50_ms` | Median GPU span from the first scene pass to the last, including gaps and excluding the interface. |
+| `*.pass.<name>.gpu_p50_ms` | Median GPU milliseconds for that name in frames that drew it. For example, `up.pass.Shadow.gpu_p50_ms` includes all shadow maps drawn in each ascent frame. |
+| `*.gpu_missing_percent` | Share of frames in that phase without a complete set of pass times. A share stays comparable when a faster version draws more frames. |
 | `*.undrawn_columns` | Most chunk columns in view at once with a place that nothing draws: holes. |
 | `*.undrawn_ms` | How long there were any. |
 | `*.waiting_columns` | Most columns at once that lacked their final detail. Coarser terrain may stand in for them. |
 | `catch_up.drawn_ms` | From the end of the flight until everything is drawn again. |
 
+GPU receipts can arrive several frames late. The report matches them by issuing frame ID before splitting rest and motion. It adds repeated names within each frame, then takes the nearest-rank median for each name. A pass that did not run supplies no sample. The interface gets its own row. Adding the medians will not reproduce the scene span.
+
+A missing, empty or partial receipt contributes no pass samples. A measured zero counts. A valid scene span still counts when only the interface time is missing. If no frame has complete times, check `gpu_missing_percent` and the adapter's timestamp support. Older schema 1 files still compare their shared numbers and produce warnings for absent rows.
+
 A result also holds the commit, the computer, the route, the height of the world, and how much of the processor other programs used while loading and flying. Above 15 percent, or if another game runs, it is marked `busy`. Don't rely on such a result: stop builds and tests and run again.
 
 The client counts the columns in `Coverage::unfinished`. A column near the player is finished once each of its chunks inside the ball is drawn, and the finest distant tile draws the places above and below. A column has a hole if any of its places has neither a chunk nor a tile. Water at the upper edge of the ball may wait for a chunk that is not loaded. Distant terrain draws it, so it counts as finished.
+
+### Judging a run on a computer in use
+
+The reference laptop is normally in use, so a single result says little. Run both versions in turns, at least three times each, and compare the middle results. Compare only differences that are larger than those between runs of the same version. Trust the time of the graphics card more than frame times and loading, which other programs disturb more.
 
 ### Main before the living world
 
@@ -98,7 +110,8 @@ The comparison ignores differences that also occur between runs of one version. 
 | Number | Ignored difference |
 | --- | --- |
 | memory | 6 percent, at least 20 MB |
-| `frame_p50_ms`, `gpu_p50_ms` | 12 percent, at least 0.2 ms |
+| `frame_p50_ms`, `gpu_p50_ms` including named passes | 12 percent, at least 0.2 ms |
+| `gpu_missing_percent` | 5 points, an estimate |
 | `frame_p95_ms` | 20 percent, at least 0.5 ms |
 | `frame_p99_ms` | 30 percent, at least 1 ms |
 | `loading.*`, `catch_up.*` | 25 percent, at least 300 ms |
@@ -106,7 +119,7 @@ The comparison ignores differences that also occur between runs of one version. 
 | undrawn columns | none |
 | waiting columns | 15 percent, at least 50 |
 
-Even on the busy computer, memory stayed within 5 percent, frame p50 while resting, up and down within 10 percent, and the holes were the same in every run. Loading differed by up to 44 percent, and p95 and p99 by several times in the busiest run. The limits for these are estimates until five runs on a quiet computer confirm them. If a result lies close to a limit, run both versions three times in turn and compare the middle results.
+Named passes provisionally use the existing GPU spread. Even on the busy computer, memory stayed within 5 percent, frame p50 while resting, up and down within 10 percent, and the holes were the same in every run. Loading differed by up to 44 percent, and p95 and p99 by several times in the busiest run. The limits for these are estimates until five runs on a quiet computer confirm them. If a result lies close to a limit, run both versions three times in turn and compare the middle results.
 
 ## Other benchmarks
 

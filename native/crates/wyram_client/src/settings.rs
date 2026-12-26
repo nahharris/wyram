@@ -131,7 +131,8 @@ impl Settings {
 
     /// Rings that are really shown.
     pub fn shown_rings(&self) -> u8 {
-        self.rings.max(least_rings(self.near))
+        self.rings
+            .clamp(least_rings(self.near), crate::rings::most_rings(self.near))
     }
 
     /// Gives older settings the new number of rings once, because they hold the old one even
@@ -204,7 +205,7 @@ mod tests {
         )
         .unwrap();
         let repaired = Settings::load(Some(&path));
-        assert_eq!((repaired.near, repaired.rings), (11, 4));
+        assert_eq!((repaired.near, repaired.rings), (11, 5));
         assert_eq!(repaired.field_of_view, 50.0);
         assert_eq!((repaired.vsync, repaired.fps_limit), (true, Some(30)));
         assert_eq!(repaired.sensitivity, 1.0);
@@ -229,27 +230,29 @@ mod tests {
         }
         // A later choice stays.
         let mut settings = Settings::load(Some(&path));
-        settings.rings = 1;
-        settings.save(&path).unwrap();
-        assert_eq!(Settings::load(Some(&path)).rings, 1);
+        for rings in 1..=5 {
+            settings.rings = rings;
+            settings.save(&path).unwrap();
+            assert_eq!(Settings::load(Some(&path)).rings, rings);
+        }
         std::fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
     fn distant_terrain_always_reaches_at_least_352_blocks() {
-        // The engine has the same table in `distant_terrain_test.exs`.
-        let least = [
-            (1, 4),
-            (2, 4),
-            (3, 3),
-            (4, 3),
-            (5, 3),
-            (6, 2),
-            (10, 2),
-            (11, 1),
-        ];
-        for (near, rings) in least {
-            assert_eq!(least_rings(near), rings, "{near}");
+        let table = include_str!("../../../../test/fixtures/rings.json");
+        for (near, least, most) in serde_json::from_str::<Vec<(i32, u8, u8)>>(table).unwrap() {
+            assert_eq!(least_rings(near), least);
+            assert_eq!(crate::rings::most_rings(near), most);
+            for rings in 0..=5 {
+                let settings = Settings {
+                    near,
+                    rings,
+                    ..Settings::default()
+                };
+                assert_eq!(settings.shown_rings(), rings.clamp(least, most));
+                assert!(settings.reach() <= 5632);
+            }
         }
         for near in NEAR {
             let mut settings = Settings {

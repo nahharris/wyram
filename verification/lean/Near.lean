@@ -187,4 +187,26 @@ theorem oneFewest (near : Int) (a b : Nat) (ha : Fewest near a) (hb : Fewest nea
   · exact h
   · have := leastA b b1 h; omega
 
+/-- The highest offered ring fits, and every higher ring exceeds the cap. -/
+theorem most (near : Int) (h : 2 ≤ near ∧ near ≤ 44) :
+    ∃ count : Nat, 1 ≤ count ∧ count ≤ 5 ∧ near * 2 ^ count ≤ 352 ∧
+      (∀ more : Nat, count < more → more ≤ 5 → 352 < near * 2 ^ more) ∧
+      Elixir.Wyram.Engine.DistantTerrain.«most_rings/1» (.integer near) =
+        .ok (.integer (count : Int)) := by
+  by_cases five : near * 32 ≤ 352
+  · exact ⟨5, by decide, by decide, by omega, by intros; omega,
+      by simp [Elixir.Wyram.Engine.DistantTerrain.«most_rings/1», five]⟩
+  by_cases four : near * 16 ≤ 352
+  · refine ⟨4, by decide, by decide, by omega, ?_,
+      by simp [Elixir.Wyram.Engine.DistantTerrain.«most_rings/1», five, four]⟩
+    intro more lo hi
+    have : more = 5 := by omega
+    subst more
+    omega
+  · refine ⟨3, by decide, by decide, by omega, ?_,
+      by simp [Elixir.Wyram.Engine.DistantTerrain.«most_rings/1», five, four]⟩
+    intro more lo hi
+    have : more = 4 ∨ more = 5 := by omega
+    rcases this with rfl | rfl <;> omega
+
 end Near

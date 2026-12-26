@@ -49,3 +49,17 @@ fn the_client_shows_the_fewest_rings_that_reach_far_enough() {
     kani::cover!(count == 4);
     assert!(near * 2i32.pow(fewer.into()) < 22, "too many");
 }
+
+#[kani::proof]
+#[kani::unwind(7)]
+fn the_highest_ring_fits_the_view() {
+    let near: i32 = kani::any();
+    kani::assume((2..=44).contains(&near));
+    let count = rings::most_rings(near);
+    assert!((1..=5).contains(&count));
+    assert!(near * 2i32.pow(count.into()) <= 352);
+    kani::cover!(near == 11 && count == 5);
+    let more: u8 = kani::any();
+    kani::assume(more <= 5);
+    assert!(more <= count || near * 2i32.pow(more.into()) > 352);
+}
