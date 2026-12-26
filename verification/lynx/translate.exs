@@ -58,6 +58,7 @@ roots = [
   {Wyram.Character.Strike, :gain, 1},
   {Wyram.Character.Strike, :strength, 3},
   {Wyram.Character.Input, :edge, 4},
+  {Wyram.Ability.Blow, :which, 5},
   {Wyram.Ability.Edge, :ground, 4},
   {Wyram.Ability.Hang, :in_reach?, 2},
   {Wyram.Ability.Hang, :leap, 1},

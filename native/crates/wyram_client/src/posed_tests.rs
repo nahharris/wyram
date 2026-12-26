@@ -986,9 +986,25 @@ fn a_strike_reaches_into_the_view_of_its_own_player_from_its_side() {
         assert!(tip.z < -0.3, "{tip}");
         Vec3::new(tip.x, tip.y, 0.) / -tip.z
     };
-    for (id, seconds) in [("wyram:punch", 0.1), ("wyram:kick", 0.15)] {
-        let right = tip(&own(id, seconds));
-        let left = tip(&own(&format!("{id}_left"), seconds));
+    // Both feet, or one, right where the player looks.
+    for id in ["stomp", "two_foot_kick", "swing_kick"] {
+        let middle = tip(&own(&format!("wyram:{id}"), 0.15));
+        assert!(
+            middle.x.abs() < 0.2 && (-0.65..0.3).contains(&middle.y),
+            "{id}: {middle}"
+        );
+    }
+    let mirrored = [
+        ("punch", 0.1),
+        ("kick", 0.15),
+        ("flying_kick", 0.15),
+        ("air_kick", 0.1),
+        ("rising_kick", 0.15),
+        ("rope_kick", 0.1),
+    ];
+    for (id, seconds) in mirrored {
+        let right = tip(&own(&format!("wyram:{id}"), seconds));
+        let left = tip(&own(&format!("wyram:{id}_left"), seconds));
         // The field of view reaches about 0.7 up and down.
         assert!((-0.65..0.3).contains(&right.y), "{id}: {right}");
         assert!(

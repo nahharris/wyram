@@ -2,8 +2,9 @@ defmodule Wyram.Character.Settings do
   @moduledoc """
   Rules for the settings of bodies and abilities, with errors that name the setting.
 
-  A rule is one of `{:number, min, max}`, `{:integer, min, max}`, `:boolean` or
-  `{:one_of, values}`. Both limits are included.
+  A rule is one of `{:number, min, max}`, `{:integer, min, max}`, `:boolean`, `{:one_of, values}` or
+  `{:some, names, rules}`. Both limits are included. The last one is a map with some of the names. Under
+  each is a map with some of the settings that have `rules`, a keyword list.
   """
 
   @type rule ::
@@ -11,6 +12,7 @@ defmodule Wyram.Character.Settings do
           | {:integer, integer(), integer()}
           | :boolean
           | {:one_of, [term()]}
+          | {:some, [atom()], [{atom(), rule()}]}
 
   @doc "Fill in defaults, and reject settings the module doesn't have."
   @spec build!(module(), map()) :: struct()
@@ -54,8 +56,26 @@ defmodule Wyram.Character.Settings do
   defp valid?(value, :boolean), do: is_boolean(value)
   defp valid?(value, {:one_of, values}), do: value in values
 
+  defp valid?(value, {:some, names, rules}) do
+    is_map(value) and
+      Enum.all?(value, fn {name, fields} ->
+        name in names and is_map(fields) and not is_struct(fields) and
+          Enum.all?(fields, fn {field, value} ->
+            rule = is_atom(field) && rules[field]
+            rule && valid?(value, rule)
+          end)
+      end)
+  end
+
   defp describe({:number, min, max}), do: "a number from #{min} to #{max}"
   defp describe({:integer, min, max}), do: "a whole number from #{min} to #{max}"
   defp describe(:boolean), do: "true or false"
-  defp describe({:one_of, values}), do: "one of #{Enum.map_join(values, ", ", &inspect/1)}"
+  defp describe({:one_of, values}), do: "one of #{list(values)}"
+
+  defp describe({:some, names, rules}) do
+    rules = Enum.map_join(rules, "; ", fn {name, rule} -> "#{name}: #{describe(rule)}" end)
+    "a map with some of #{list(names)}, and for each a map with some of these settings (#{rules})"
+  end
+
+  defp list(values), do: Enum.map_join(values, ", ", &inspect/1)
 end

@@ -30,6 +30,7 @@ import Swim
 import Runner
 import Hits
 import Strikes
+import Moves
 import Anchor
 import Liquid
 import Submerged
@@ -91,6 +92,7 @@ run_cmd do
                ``Swim.push,
                ``Hits.every, ``Hits.less, ``Hits.weaker, ``Hits.lower, ``Hits.still, ``Hits.pushed,
                ``Strikes.gain, ``Strikes.strength,
+               ``Moves.which, ``Moves.always, ``Moves.places, ``Moves.first, ``Moves.each,
                ``Runner.strangers, ``Runner.failed, ``Runner.alone, ``Runner.act, ``Runner.visit,
                ``Runner.action, ``Runner.react, ``Runner.kept, ``Runner.arrives,
                ``Runner.stay,

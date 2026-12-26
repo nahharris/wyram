@@ -2,14 +2,16 @@ defmodule Wyram.Character.Strike do
   @moduledoc """
   One strike of a creature, as plain data. An ability proposes it with `Wyram.Character.Turn.strike/2`.
 
-  - `reach`: how far it goes from the eyes along the look, in blocks.
+  - `reach`: how far it goes, in blocks.
+  - `aim`: where it goes. `:look` is from the eyes along the look, `:low` from just above the feet straight
+    ahead, and `:down` from there straight down.
   - `width`: how far beside that line it still touches a body.
   - `kind`: `:cut`, `:pierce` or `:blunt`.
   - `harm`: a fraction of full health, before weak spots and speed.
   - `push` and `lift`: the speed that it gives to a body of weight 1, ahead and up, in blocks per second.
 
   At the end of the step the engine finds everyone the strike touches with a clear line through terrain,
-  and gives each a `Wyram.Character.Hit`. The part is the one that the look aims at. Harm and push grow
+  and gives each a `Wyram.Character.Hit`. The part is the one that its line aims at. Harm and push grow
   with the speed at which the two close; see `gain/1`. In the next step the struck creatures take their
   hits, and `Wyram.Character.Turn.landed/1` tells the ability how many it struck.
   """
@@ -22,12 +24,16 @@ defmodule Wyram.Character.Strike do
   @walk 5.0
   @doubles 25.0
   @tiny 1.0e-9
+  @aims [:look, :low, :down]
+  # How far up a body the strikes begin that don't come from the eyes, as a part of its height.
+  @shin 0.2
 
-  defstruct reach: 2.0, width: 0.2, kind: :blunt, harm: 0.0, push: 0.0, lift: 0.0
+  defstruct reach: 2.0, width: 0.2, aim: :look, kind: :blunt, harm: 0.0, push: 0.0, lift: 0.0
 
   @type t :: %__MODULE__{
           reach: number(),
           width: number(),
+          aim: :look | :low | :down,
           kind: Hit.kind(),
           harm: number(),
           push: number(),
@@ -37,11 +43,25 @@ defmodule Wyram.Character.Strike do
   @spec valid?(term()) :: boolean()
   def valid?(%__MODULE__{} = strike) do
     Plain.number?(strike.reach, 0, @farthest) and Plain.number?(strike.width, 0, 2) and
-      strike.kind in Hit.kinds() and Plain.number?(strike.harm, 0, 10) and
+      strike.aim in @aims and strike.kind in Hit.kinds() and Plain.number?(strike.harm, 0, 10) and
       Plain.number?(strike.push, 0, 100) and Plain.number?(strike.lift, -100, 100)
   end
 
   def valid?(_), do: false
+
+  @doc "What `aim` can be."
+  @spec aims() :: [atom()]
+  def aims, do: @aims
+
+  @doc false
+  # Where a strike of this creature begins, and its direction.
+  def line(%{aim: :look}, %{position: {x, y, z}} = striker),
+    do: {{x, y + striker.eye_height, z}, Vector.look(striker.yaw, striker.pitch)}
+
+  def line(%{aim: aim}, %{position: {x, y, z}} = striker) do
+    way = if aim == :low, do: Vector.look(striker.yaw, 0.0), else: {0.0, -1.0, 0.0}
+    {{x, y + striker.height * @shin, z}, way}
+  end
 
   @doc """
   How much harder a strike lands at this closing speed: 1.0 up to walking speed, then evenly up to 2.0 at
@@ -61,7 +81,7 @@ defmodule Wyram.Character.Strike do
   end
 
   @doc false
-  # Where a strike touches a body: the point that the look comes closest to, inside of the body. Nil
+  # Where a strike touches a body: the point that its line comes closest to, inside of the body. Nil
   # when it doesn't touch it.
   def touch(strike, from, look, target) do
     by = Vector.scale(look, strike.reach)

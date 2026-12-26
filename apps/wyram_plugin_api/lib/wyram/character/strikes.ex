@@ -14,8 +14,8 @@ defmodule Wyram.Character.Strikes do
   defp land(strikers, bodies, terrain) do
     touched =
       for {id, striker} <- strikers,
-          {from, look} = aim(striker),
           {ability, strike} <- striker.combat.strikes,
+          {from, look} = Strike.line(strike, striker),
           {other, target} <- bodies,
           other != id,
           point = Strike.touch(strike, from, look, target),
@@ -41,7 +41,4 @@ defmodule Wyram.Character.Strikes do
        end)}
     end
   end
-
-  defp aim(%{position: {x, y, z}} = striker),
-    do: {{x, y + striker.eye_height, z}, Vector.look(striker.yaw, striker.pitch)}
 end
