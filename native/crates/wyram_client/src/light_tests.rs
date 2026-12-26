@@ -504,3 +504,32 @@ fn the_air_and_its_mirror_have_a_color_straight_up_and_down() {
     let found = read.slice(..).get_mapped_range().unwrap().to_vec();
     assert_eq!(bytemuck::cast_slice::<u8, u32>(&found), [0, 0]);
 }
+
+/// What stands nearer to the sun hides what lies behind it, so it is drawn first.
+#[test]
+fn land_enters_a_map_from_near_to_far_as_the_light_sees_it() {
+    let map = maps(EYE, ahead(), toward())[1];
+    let towards = |blocks: f32| {
+        let low = EYE + toward() * blocks;
+        ([low.to_array(), (low + 16.0).to_array()], blocks)
+    };
+    let aside = toward().cross(Vec3::Y).normalize() * 400.0;
+    let outside = ([aside.to_array(), (aside + 16.0).to_array()], 0.0);
+    let boxes = [
+        towards(40.0),
+        towards(-30.0),
+        outside,
+        towards(300.0),
+        towards(0.0),
+    ];
+    let mut reach = Reach::new(map, true, false);
+    assert_eq!(
+        reach.nearest_first(boxes.into_iter()),
+        [300.0, 40.0, 0.0, -30.0]
+    );
+    reach.ordered = false;
+    assert_eq!(
+        reach.nearest_first(boxes.into_iter()),
+        [40.0, -30.0, 300.0, 0.0]
+    );
+}

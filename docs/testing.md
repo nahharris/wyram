@@ -208,7 +208,7 @@ woodland, moving camera: 0 of 288 frames have no times, 3.3 s
 
 `difference` is the median over all turns of what the way took more than the first one, and not the difference of the two medians before it. The first way also takes part twice, and `noise` is how far apart those two may be. A difference is `real` if its whole 95% interval lies beyond the noise. A pass that few turns draw has a median of zero, so look at the passes per frame too. A frame counts for no way if one of them has no time for it. If that leaves too few frames, the report says so instead of showing times.
 
-Chunks and distant tiles enter the shadow maps in the order of a hash map, which is random in each game and changes the time of these passes by up to a tenth. Here all ways share one order. A way that chooses its own order still shows its effect.
+Chunks and distant tiles enter the shadow maps from near to far as the light sees them. The way `shadows-in-any-order` takes them in the order of a hash map instead, as the game did before. That order is random in each game and changes the time of these passes by up to a tenth, so here all ways share one.
 
 The graphics card waits for the processor between two frames here. Compare times with each other, and measure frame rates with `mise run bench:world`.
 

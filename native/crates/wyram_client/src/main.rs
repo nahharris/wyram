@@ -936,12 +936,13 @@ impl Graphics {
                     return;
                 }
                 self.chunk_indices.bind(pass);
-                for (key, (buffer, count)) in &self.meshes {
+                let chunks = self.meshes.iter().map(|(key, mesh)| {
                     let low = key.map(|chunk| chunk as f32 * 16.0);
-                    if reach.touches(low, low.map(|v| v + 16.0)) {
-                        pass.set_vertex_buffer(0, buffer.slice(..));
-                        pass.draw_indexed(0..*count, 0, 0..1);
-                    }
+                    ([low, low.map(|v| v + 16.0)], mesh)
+                });
+                for (buffer, count) in reach.nearest_first(chunks) {
+                    pass.set_vertex_buffer(0, buffer.slice(..));
+                    pass.draw_indexed(0..*count, 0, 0..1);
                 }
                 if reach.steady && !characters.is_empty() {
                     pass.set_vertex_buffer(0, self.characters.slice(..));

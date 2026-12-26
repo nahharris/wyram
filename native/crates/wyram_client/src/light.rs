@@ -146,6 +146,8 @@ pub struct Reach {
     pub steady: bool,
     /// Whether it shows clear blocks instead of solid ones.
     pub clear: bool,
+    /// Whether land enters the map from near to far as the light sees it.
+    ordered: bool,
 }
 
 impl Reach {
@@ -155,7 +157,27 @@ impl Reach {
             rows: [rows.x_axis, rows.y_axis, rows.z_axis],
             steady,
             clear,
+            ordered: true,
         }
+    }
+
+    /// The things whose boxes the map holds, those nearest to the light first. What they hide
+    /// is then never drawn.
+    pub fn nearest_first<T>(&self, things: impl Iterator<Item = ([[f32; 3]; 2], T)>) -> Vec<T> {
+        let depth = self.rows[2];
+        let mut held: Vec<_> = things
+            .filter(|([low, high], _)| self.touches(*low, *high))
+            .map(|([low, high], thing)| {
+                let (low, high) = (Vec3::from(low), Vec3::from(high));
+                let nearest = depth.dot(((low + high) / 2.0).extend(1.0))
+                    - depth.truncate().abs().dot((high - low) / 2.0);
+                (nearest, thing)
+            })
+            .collect();
+        if self.ordered {
+            held.sort_by(|a, b| a.0.total_cmp(&b.0));
+        }
+        held.into_iter().map(|(_, thing)| thing).collect()
     }
 
     pub fn touches(&self, low: [f32; 3], high: [f32; 3]) -> bool {
@@ -306,6 +328,9 @@ pub struct Light {
     depths: [f32; 3],
     /// The highest ground, and how far all chunks around the eye are drawn, in blocks.
     free: [f32; 2],
+    /// Whether land enters the maps from near to far. Without it, the order is that of a hash map.
+    #[cfg(diagnostics)]
+    pub ordered: bool,
     /// How far beside their place the shadows of the sun are looked up, in texels of each map.
     #[cfg(test)]
     pub nudge: [f32; 2],
@@ -660,6 +685,8 @@ impl Light {
             lasting: false,
             glow,
             glows: false,
+            #[cfg(diagnostics)]
+            ordered: true,
             #[cfg(test)]
             nudge: [0.0; 2],
         }
@@ -849,6 +876,14 @@ impl Light {
         })
     }
 
+    fn reach(&self, map: Mat4, steady: bool, clear: bool) -> Reach {
+        Reach {
+            #[cfg(diagnostics)]
+            ordered: self.ordered,
+            ..Reach::new(map, steady, clear)
+        }
+    }
+
     /// Draws what blocks the light into the maps that need it: first what uses `Vertex` alone, then
     /// distant terrain, which binds its own group 0. Water, which only colors the light, has a
     /// map of its own.
@@ -878,7 +913,7 @@ impl Light {
                     occlusion_query_set: None,
                     multiview_mask: None,
                 });
-            let reach = Reach::new(matrices[i], i < STEADY, false);
+            let reach = self.reach(matrices[i], i < STEADY, false);
             let [solid, distant] = if i == OVERHEAD {
                 &self.overhead
             } else {
@@ -919,7 +954,7 @@ impl Light {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-        let reach = Reach::new(self.plan.matrices[OVERHEAD], false, true);
+        let reach = self.reach(self.plan.matrices[OVERHEAD], false, true);
         pass.set_bind_group(1, paint, &[]);
         pass.set_bind_group(2, &self.maps[OVERHEAD].group, &[]);
         pass.set_pipeline(&self.water[0]);

@@ -373,17 +373,21 @@ impl Renderer {
         }
         pass.set_bind_group(0, &self.group, &[]);
         self.indices.bind(pass);
-        for (key, tile) in &self.tiles {
-            let quads = if reach.clear {
+        let quads = |tile: &Buffers| {
+            if reach.clear {
                 tile.solid..tile.solid + tile.liquid
             } else {
                 0..tile.solid
-            };
-            if !quads.is_empty() && coverage.shows(key) && reach.touches(tile.low, tile.high) {
-                pass.set_vertex_buffer(0, tile.vertices.slice(..));
-                let ring = u32::from(ring(key[0]));
-                pass.draw_indexed(quads.start * 6..quads.end * 6, 0, ring..ring + 1);
             }
+        };
+        let shown = self.tiles.iter();
+        let shown = shown.filter(|(key, tile)| !quads(tile).is_empty() && coverage.shows(key));
+        let shown = shown.map(|(key, tile)| ([tile.low, tile.high], (key, tile)));
+        for (key, tile) in reach.nearest_first(shown) {
+            let quads = quads(tile);
+            pass.set_vertex_buffer(0, tile.vertices.slice(..));
+            let ring = u32::from(ring(key[0]));
+            pass.draw_indexed(quads.start * 6..quads.end * 6, 0, ring..ring + 1);
         }
     }
 

@@ -19,6 +19,8 @@ Whenever the map from above is drawn, a second one of 1024 by 1024 texels record
 
 The last two of the sun and the one from above take turns, so a frame draws at most three maps, and four at dusk. Characters only appear in the first two. In first person the player still throws a shadow.
 
+Land enters each map from near to far as the light sees it, so the graphics card can skip what lies in the shade of something nearer. This made the shadow passes 0.02 to 0.22 ms shorter in every [scene that is timed](testing.md#times).
+
 A pixel uses the finest map from the sun that covers it. Within 40 blocks, shadows fall in the same 8 by 8 squares that the blocks are drawn in.
 
 The map from above tells how much of the sky a place sees: the shader looks at 16 places above and around it. This makes caves dark. It starts 96 blocks above the eye, and undersides near that height dissolve, because light still reaches the land below a floating island from the sides. It ends 1,200 blocks below the eye. Farther down, the [height of the ground](#underground) alone decides: open land is lit, and caves are dark.
