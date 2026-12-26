@@ -1,12 +1,12 @@
 defmodule Wyram.Character.Lip do
   @moduledoc false
-  # Walks a creature up a low lip, such as a layer of leaves or the edge of mud. The lip stopped its
+  # Walks a creature up a low lip, such as a half block or the edge of mud. The lip stopped its
   # sweep, so the same way is tried again from a little higher: straight up, then across and back
   # down. Both are ordinary sweeps of the whole body, so it needs room for its head all the way.
   alias Wyram.Character.{Contact, Runner}
 
   # How high a creature steps, in blocks.
-  @height 0.25
+  @height 0.5
   # Ways to move that keep the feet on the ground. Everything else meets a lip like a wall.
   @walking [:walk, :run, :sneak, :crawl]
   @same 1.0e-6

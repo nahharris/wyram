@@ -3,11 +3,12 @@
 //! A connecting block occupies one box. Each axis includes the middle and
 //! just the ends with a matching neighbor. Their product includes the corners.
 //!
-//! Sprays and layers have one box each that no neighbor changes. All three kinds come in one
-//! table, each block with a code and the blocks that it holds on to:
+//! Sprays, ground cover and layers have fixed aiming boxes. Each entry in the shape table
+//! has a code and the blocks that it holds on to:
 //!
 //! - 1 to 7: a connecting block, with half the width of its core in sixteenths
 //! - `SPRAY`: two crossed sheets, which hold on to nothing
+//! - `GROUND_COVER`: one horizontal cutout at the floor
 //! - `LAYER` + 1 to 7: a layer of that many eighths, which holds on to nothing
 use crate::span::Span;
 
@@ -21,6 +22,9 @@ pub const NEIGHBORS: [[i32; 3]; 6] = [
 ];
 
 pub const SPRAY: u8 = 8;
+pub const GROUND_COVER: u8 = 9;
+/// Clear the supporting face in the depth buffer. Aim at this same plane, with no step.
+pub const COVER_OFFSET: f32 = 1.0 / 256.0;
 pub const LAYER: u8 = 16;
 
 /// Where one aims at a spray, in sixteenths. It is narrower and lower than the sheets, so that
@@ -56,6 +60,7 @@ pub enum Rule {
         holds: Vec<u16>,
     },
     Spray,
+    GroundCover,
     /// The height in eighths of a block.
     Layer(u8),
 }
@@ -74,6 +79,7 @@ impl Shapes {
                     Rule::Connecting { width: code, holds }
                 }
                 SPRAY if holds.is_empty() => Rule::Spray,
+                GROUND_COVER if holds.is_empty() => Rule::GroundCover,
                 17..=23 if holds.is_empty() => Rule::Layer(code - LAYER),
                 _ => return Err("invalid connecting block"),
             };
@@ -110,8 +116,8 @@ impl Shapes {
     }
 
     #[inline]
-    pub fn is_spray(&self, id: u16) -> bool {
-        matches!(self.get(id), Some(Rule::Spray))
+    pub fn is_cutout(&self, id: u16) -> bool {
+        matches!(self.get(id), Some(Rule::Spray | Rule::GroundCover))
     }
 
     pub fn at(
@@ -140,6 +146,11 @@ impl Rule {
                 bounds(*width, reaches)
             }
             Self::Spray => CLUMP,
+            Self::GroundCover => {
+                let mut footprint = cell.map(Span::from);
+                footprint[1].high = footprint[1].low + f64::from(COVER_OFFSET);
+                return Some(footprint);
+            }
             Self::Layer(height) => [[0, 16], [0, 2 * height], [0, 16]],
         };
         Some(std::array::from_fn(|i| Span {

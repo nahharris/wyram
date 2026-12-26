@@ -12,7 +12,7 @@ defmodule Wyram.Engine.CharacterLipTest do
   @crawl %{@walk | crawling: true}
 
   test "every gait steps onto low layers without stopping or leaving the ground" do
-    for layer <- [1, 2], input <- [@walk, @run, @sneak, @crawl] do
+    for layer <- 1..4, input <- [@walk, @run, @sneak, @crawl] do
       # The terrain ends at 16.
       path =
         floor_then({:layer, layer})
@@ -28,27 +28,27 @@ defmodule Wyram.Engine.CharacterLipTest do
     end
   end
 
-  test "it steps out of mud, onto leaves next to it too, and up low stairs" do
+  test "it steps out of mud onto moss and follows consecutive half-block rises" do
     out = &if &1 < 2, do: {:layer, 7}, else: :stone
     assert_ends(row(out), 0.875, 1.0)
 
     # From 7/8 to a layer of 1/8 on the next block is a quarter.
-    leaves = terrain(fn {x, y, _} -> step_to(x, y, {:layer, 7}, {:layer, 1}) end)
-    assert_ends(leaves, 0.875, 1.125)
+    moss = terrain(fn {x, y, _} -> step_to(x, y, {:layer, 7}, {:layer, 1}) end)
+    assert_ends(moss, 0.875, 1.125)
 
     stairs =
       &cond do
         &1 < 2 -> nil
-        &1 < 4 -> {:layer, 2}
-        true -> {:layer, 4}
+        &1 < 3 -> {:layer, 4}
+        true -> :stone
       end
 
-    assert_ends(row(stairs), 0.0, 0.5)
+    assert_ends(row(stairs), 0.0, 1.0)
   end
 
-  test "anything higher than a quarter stops it as before, and asks nothing more" do
-    for {from, to} <- [{nil, {:layer, 3}}, {nil, :stone}, {{:layer, 5}, :stone}] do
-      start = if from, do: 0.625, else: 0.0
+  test "anything higher than half a block stops it, and asks nothing more" do
+    for {from, to} <- [{nil, {:layer, 5}}, {nil, :stone}, {{:layer, 3}, :stone}] do
+      start = if from, do: 0.375, else: 0.0
       terrain = row(&if &1 < 2, do: from, else: to)
       path = walk(terrain, {0.5, start, 0.5}, @walk, 60)
       last = List.last(path)
@@ -60,7 +60,7 @@ defmodule Wyram.Engine.CharacterLipTest do
 
   test "a low ceiling stops it, and one with just enough room doesn't" do
     # The body is 1.8 high, and the ceiling 2 above the floor.
-    for {layer, height} <- [{1, 0.125}, {2, 0.0}] do
+    for {layer, height} <- [{1, 0.125}, {2, 0.0}, {4, 0.0}] do
       terrain =
         terrain(fn
           {_, y, _} when y < 0 or y == 2 -> :stone

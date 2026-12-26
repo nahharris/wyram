@@ -44,6 +44,16 @@ true = length(trees) == 7
 textures = PluginManager.block_textures()
 pixels = fn data -> for <<r, g, b <- Base.decode64!(data)>>, do: {r, g, b} end
 
+# One flat cutout over the real floor. Each drawing leaves some ground exposed.
+litter = Map.fetch!(blocks, "wyram:leaf_litter")
+{^litter, 9, []} = List.keyfind(PluginManager.collision().connecting, litter, 0)
+true = litter in PluginManager.noncolliding()
+
+for [_, data] <- Map.fetch!(textures, litter).top do
+  gaps = Enum.count(pixels.(data), &(&1 == {255, 0, 255}))
+  true = gaps in 1..63
+end
+
 # A root has its own drawing, but the bark carries on down the column. The sides
 # can mirror together. Turning just the root sideways would break the grain.
 woods = ~w(mantle_oak white_birch copper_hazel flag_alder red_willow wing_maple seam_elm

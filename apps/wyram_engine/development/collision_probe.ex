@@ -479,7 +479,7 @@ defmodule Wyram.Engine.CollisionProbe do
   # native/crates/wyram_core/src/shape.rs.
   defp filled({x, y, z} = cell, id, look) do
     case look.shapes do
-      # A layer. Bodies pass sprays, the other shape without neighbors, so none gets here.
+      # A layer. Bodies pass through sprays and ground cover, so neither gets here.
       %{^id => {code, []}} when code > 16 ->
         {:ok, id, {{x / 1, x + 1.0}, {y / 1, y + (code - 16) / 8}, {z / 1, z + 1.0}}}
 

@@ -11,7 +11,8 @@ defmodule Wyram.Plugin.Descriptor do
     Enum.all?(required, &Map.has_key?(descriptor, &1)) and
       Enum.all?(descriptor, fn {field, value} -> valid_field?(field, value) end) and
       descriptor.collision.primitive in collisions(descriptor.geometry.primitive) and
-      (descriptor.geometry.primitive != :spray or descriptor.material.mode != :blended) and
+      (descriptor.geometry.primitive not in [:spray, :ground_cover] or
+         descriptor.material.mode != :blended) and
       (not Map.has_key?(descriptor, :liquid) or
          (descriptor.geometry.primitive == :cube and descriptor.collision == %{primitive: :none}))
   end
@@ -20,12 +21,13 @@ defmodule Wyram.Plugin.Descriptor do
 
   # What each shape can be for bodies.
   defp collisions(:cube), do: [:cube, :none]
-  defp collisions(:spray), do: [:none]
+  defp collisions(shape) when shape in [:spray, :ground_cover], do: [:none]
   defp collisions(shape), do: [shape]
 
   @spec valid_field?(atom(), term()) :: boolean()
-  def valid_field?(:geometry, %{primitive: primitive} = value) when primitive in [:cube, :spray],
-    do: map_size(value) == 1
+  def valid_field?(:geometry, %{primitive: primitive} = value)
+      when primitive in [:cube, :spray, :ground_cover],
+      do: map_size(value) == 1
 
   def valid_field?(:geometry, %{primitive: :layer, height: height} = value),
     do: map_size(value) == 2 and height in 1..7

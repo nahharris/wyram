@@ -446,14 +446,14 @@ fn bodies_and_lines_pass_a_spray_and_meet_what_is_behind_it() {
 fn only_known_codes_name_a_shape() {
     use crate::shape::Shapes;
     for code in 0..=u8::MAX {
-        let known = matches!(code, 1..=8 | 17..=23);
+        let known = matches!(code, 1..=9 | 17..=23);
         assert_eq!(Shapes::new(vec![(1, code, vec![])]).is_ok(), known);
         // Only a connecting block holds on to others.
         let holds = (1..=7).contains(&code);
         assert_eq!(Shapes::new(vec![(1, code, vec![2])]).is_ok(), holds);
     }
     let shapes = Shapes::new(vec![(1, 8, vec![]), (2, 23, vec![]), (3, 4, vec![])]).unwrap();
-    assert!(shapes.is_spray(1) && !shapes.is_spray(2) && !shapes.is_spray(9));
+    assert!(shapes.is_cutout(1) && !shapes.is_cutout(2) && !shapes.is_cutout(9));
     assert_eq!(
         [0, 1, 2, 3, 9].map(|id| shapes.layer(id)),
         [None, None, Some(7), None, None]

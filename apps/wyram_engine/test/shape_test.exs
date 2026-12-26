@@ -10,6 +10,7 @@ defmodule Wyram.Engine.ShapeTest do
     blocks = [
       block("test:stone", %{primitive: :cube}, :cube),
       block("test:reed", %{primitive: :spray}, :none),
+      block("test:litter", %{primitive: :ground_cover}, :none),
       block("test:mud", %{primitive: :layer, height: 7}, :layer),
       block("test:turf", %{primitive: :layer, height: 2}, :layer),
       block("test:brine", %{primitive: :cube}, :none)
@@ -31,21 +32,23 @@ defmodule Wyram.Engine.ShapeTest do
     {ids, tables} = registry()
     codes = Map.new(tables.connecting, fn {id, code, holds} -> {id, {code, holds}} end)
 
-    for {name, code} <- [{"reed", 8}, {"mud", 23}, {"turf", 18}],
+    for {name, code} <- [{"reed", 8}, {"litter", 9}, {"mud", 23}, {"turf", 18}],
         suffix <- ["", "#in_test:brine"],
         do: assert(codes[ids["test:" <> name <> suffix]] == {code, []})
 
-    assert map_size(codes) == 6
+    assert map_size(codes) == 8
+    assert ids["test:litter"] in tables.noncolliding
+    assert ids["test:litter#in_test:brine"] in tables.noncolliding
     assert ids["test:reed"] in tables.noncolliding
     assert ids["test:reed#in_test:brine"] in tables.noncolliding
     refute ids["test:mud"] in tables.noncolliding
   end
 
-  test "a reed and mud go into still liquid and leave it behind" do
+  test "a reed, litter and mud go into still liquid and leave it behind" do
     {ids, %{liquids: liquids}} = registry()
     brine = ids["test:brine"]
 
-    for name <- ["test:reed", "test:mud"] do
+    for name <- ["test:reed", "test:litter", "test:mud"] do
       wet = Submerged.put(ids[name], brine, liquids)
       assert wet == ids[name <> "#in_test:brine"]
       assert Submerged.put(0, wet, liquids) == brine
@@ -60,6 +63,7 @@ defmodule Wyram.Engine.ShapeTest do
         {_, y, _} when y < 0 -> ids["test:stone"]
         {x, 0, _} when x < 3 -> ids["test:mud"]
         {3, 0, _} -> ids["test:reed"]
+        {4, 0, _} -> ids["test:litter"]
         {5, 0, _} -> ids["test:stone"]
         _ -> 0
       end)
@@ -114,7 +118,7 @@ defmodule Wyram.Engine.ShapeTest do
       PlayerEdit.check({3, 64, 0}, put, ids[current], [player], noncolliding, tables.connecting)
     end
 
-    for current <- ["test:reed", "test:reed#in_test:brine", "test:mud"] do
+    for current <- ["test:reed", "test:reed#in_test:brine", "test:litter", "test:mud"] do
       assert {:error, :occupied} = check.("test:stone", current)
       assert :ok = check.(nil, current)
     end

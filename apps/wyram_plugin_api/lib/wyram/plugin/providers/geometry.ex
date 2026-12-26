@@ -5,7 +5,7 @@ defmodule Wyram.Plugin.Providers.Geometry do
   alias Wyram.Capability.Geometry
   alias Wyram.Plugin.{Diagnostic, SourceLocation}
   alias Wyram.Plugin.Providers.Tags
-  alias Wyram.Shape.{Connecting, Cube, Layer, Spray}
+  alias Wyram.Shape.{Connecting, Cube, GroundCover, Layer, Spray}
 
   @impl true
   def config_module, do: Geometry
@@ -14,7 +14,7 @@ defmodule Wyram.Plugin.Providers.Geometry do
   def kinds, do: [:block]
 
   @impl true
-  def config_schema, do: %{shape: {:one_of, [Cube, Connecting, Layer, Spray]}}
+  def config_schema, do: %{shape: {:one_of, [Cube, Connecting, GroundCover, Layer, Spray]}}
 
   @impl true
   def owned_fields, do: %{geometry: :exclusive}
@@ -46,7 +46,7 @@ defmodule Wyram.Plugin.Providers.Geometry do
         invalid(
           config,
           context,
-          "geometry shape must be Wyram.Shape.Cube, Connecting, Layer or Spray"
+          "geometry shape must be Wyram.Shape.Cube, Connecting, GroundCover, Layer or Spray"
         )
   end
 
@@ -62,6 +62,9 @@ defmodule Wyram.Plugin.Providers.Geometry do
 
         %Layer{height: height} ->
           {:ok, %{geometry: %{primitive: :layer, height: height}}}
+
+        %GroundCover{} ->
+          {:ok, %{geometry: %{primitive: :ground_cover}}}
 
         %Spray{} ->
           {:ok, %{geometry: %{primitive: :spray}}}
@@ -116,7 +119,9 @@ defmodule Wyram.Plugin.Providers.Geometry do
   defp unknown_fields(_config, _allowed), do: []
 
   # Shapes without settings.
-  defp plain?(%module{} = shape) when module in [Cube, Spray], do: map_size(shape) == 1
+  defp plain?(%module{} = shape) when module in [Cube, GroundCover, Spray],
+    do: map_size(shape) == 1
+
   defp plain?(_), do: false
 
   defp diagnostic(code, message, %SourceLocation{} = source),

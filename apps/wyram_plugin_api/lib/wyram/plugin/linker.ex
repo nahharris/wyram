@@ -956,11 +956,13 @@ defmodule Wyram.Plugin.Linker do
        when shape in [:connecting, :layer],
        do: "#{shape} geometry requires solid collision"
 
-  defp composition_error(%{geometry: %{primitive: :spray}, collision: %{primitive: :none}}),
-    do: "spray geometry requires an opaque or emissive material"
+  defp composition_error(%{geometry: %{primitive: shape}, collision: %{primitive: :none}})
+       when shape in [:spray, :ground_cover],
+       do: "#{shape} geometry requires an opaque or emissive material"
 
-  defp composition_error(%{geometry: %{primitive: :spray}}),
-    do: "spray geometry requires explicit noncolliding Collision{shape: :none}"
+  defp composition_error(%{geometry: %{primitive: shape}})
+       when shape in [:spray, :ground_cover],
+       do: "#{shape} geometry requires explicit noncolliding Collision{shape: :none}"
 
   defp composition_error(_), do: "these capabilities do not make a supported block"
 

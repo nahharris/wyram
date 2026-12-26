@@ -10,7 +10,7 @@ defmodule Wyram.Shape.Spray do
   that. A spray casts no shadow.
 
   Both sheets show the `side` drawings of the material, which must be opaque or emissive. Pixels of
-  the color `{255, 0, 255}` are empty there. That color means nothing special in any other shape.
+  the color `{255, 0, 255}` are empty there. The same key applies to `Wyram.Shape.GroundCover`.
   """
   @type t :: %__MODULE__{}
   defstruct []

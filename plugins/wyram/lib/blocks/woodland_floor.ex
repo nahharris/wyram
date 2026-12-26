@@ -8,7 +8,7 @@ defmodule Wyram.Blocks.WoodlandFloor do
   use Wyram.Plugin.Catalog, kind: :block
   alias Wyram.Block.{Icon, Texture}
   alias Wyram.Capability.{Collision, Geometry, Material, Surface, Tags}
-  alias Wyram.Shape.{Layer, Spray}
+  alias Wyram.Shape.{GroundCover, Layer, Spray}
 
   # Bodies and hooks pass through a spray. In all their textures `x` is the key of the empty pixels.
   defblock LooseSpray, template: true do
@@ -1235,109 +1235,89 @@ defmodule Wyram.Blocks.WoodlandFloor do
   # Thin covers
 
   defblock LeafLitter do
-    template Wyram.Blocks.Solid
-    capability %Geometry{shape: %Layer{height: 1}}
+    capability %Geometry{shape: %GroundCover{}}
+    capability %Collision{shape: :none}
+    capability %Surface{hooks: false}
 
     capability %Material{
-                 icon: %Icon{
-                   palette: %{
-                     o: {48, 32, 24},
-                     e: {68, 46, 34},
-                     d: {108, 66, 36},
-                     r: {146, 88, 44},
-                     m: {182, 124, 58},
-                     h: {216, 168, 92},
-                     a: {126, 78, 40},
-                     c: {90, 56, 34}
-                   },
-                   drawing: """
-                   ................
-                   ................
-                   ................
-                   ........h.......
-                   ......ohmo......
-                   ....oormmdoohh..
-                   ..oomhdrdemmmdo.
-                   ohmmmrdemhddrrho
-                   oadrrdhmmrdehmdo
-                   .oomdemrdrmmrco.
-                   ..hmmodhmmdcoo..
-                   .oorrdaeccoo....
-                   ....o.ooo.......
-                   ................
-                   ................
-                   ................
-                   """
-                 },
-                 texture: %Texture{
-                   upright: true,
-                   palette: %{
-                     e: {58, 41, 33},
-                     d: {104, 66, 38},
-                     r: {138, 86, 44},
-                     m: {172, 118, 58},
-                     h: {204, 156, 86}
-                   },
-                   # Curled leaves with the dark soil between them.
-                   top: [
-                     {6,
-                      """
-                      hmrehhme
-                      mmredmmr
-                      rrdehmrd
-                      eddmhded
-                      hmedredh
-                      mmrdehmm
-                      rrdehmmr
-                      dedermrd
-                      """},
-                     {5,
-                      """
-                      dehhmred
-                      edmmrdeh
-                      hmerrdhm
-                      mmrdedmr
-                      mrdehhrd
-                      ddehmmre
-                      ehmdmrde
-                      hmrderdd
-                      """},
-                     # Fresh gold ones.
-                     {2,
-                      """
-                      hhmehhhe
-                      hmmedhmm
-                      mmrdhmmd
-                      eddhhmed
-                      hhedmrdh
-                      hmmdehhm
-                      mmrdhhmr
-                      dedemmrd
-                      """}
-                   ],
-                   side: """
-                   rmdrhmdr
-                   rmdrhmdr
-                   rmdrhmdr
-                   rmdrhmdr
-                   rmdrhmdr
-                   rmdrhmdr
-                   rmdrhmdr
-                   rmdrhmdr
-                   """,
-                   bottom: """
-                   dredrded
-                   erddedrd
-                   ddredded
-                   dedrddre
-                   rddeddrd
-                   deddrded
-                   ddredder
-                   edrdeddr
-                   """
-                 }
-               },
-               override: true
+      color: {162, 99, 43},
+      icon: %Icon{
+        palette: %{
+          o: {48, 32, 24},
+          e: {68, 46, 34},
+          d: {108, 66, 36},
+          r: {146, 88, 44},
+          m: {182, 124, 58},
+          h: {216, 168, 92},
+          a: {126, 78, 40},
+          c: {90, 56, 34}
+        },
+        drawing: """
+        ................
+        ................
+        ................
+        ........h.......
+        ......ohmo......
+        ....oormmdoohh..
+        ..oomhdrdemmmdo.
+        ohmmmrdemhddrrho
+        oadrrdhmmrdehmdo
+        .oomdemrdrmmrco.
+        ..hmmodhmmdcoo..
+        .oorrdaeccoo....
+        ....o.ooo.......
+        ................
+        ................
+        ................
+        """
+      },
+      texture: %Texture{
+        palette: %{
+          x: {255, 0, 255},
+          d: {89, 50, 31},
+          r: {143, 66, 32},
+          m: {183, 99, 41},
+          g: {211, 142, 49},
+          h: {238, 184, 79}
+        },
+        # The gaps between the curls show the actual soil, grass or bark.
+        side: [
+          {6,
+           """
+           xxxxxrmx
+           xghxxxrd
+           xmgdxxxx
+           xxrdxxxx
+           xxxdxxhx
+           xrxxxhgm
+           xmrdxmdx
+           xxxxxxxx
+           """},
+          {5,
+           """
+           xxxxhgxx
+           xxxgmdxx
+           xxdxxxxx
+           xmxxxdxx
+           mrrxxrmx
+           xrdxxgmg
+           xxxdxxgx
+           xxxxxxxx
+           """},
+          {3,
+           """
+           xxhxxxxx
+           xgmxxxmx
+           xxrdxrmx
+           xxxxxdxx
+           xdxxxxxx
+           xxmgxxrx
+           xxrghxmd
+           xxxmxxxx
+           """}
+        ]
+      }
+    }
   end
 
   defblock CushionMoss do

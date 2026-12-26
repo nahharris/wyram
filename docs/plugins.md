@@ -539,7 +539,7 @@ end
 
 This creates `MyPlugin.Blocks.Amber`. Ordinary Elixir code calls `Amber.ref/0` to obtain a validated `Wyram.Block.Ref`; the persistent identity is `my_plugin:amber`. Numeric handles are assigned only by the engine. Templates have no persistent ID or placement reference. Registered blocks can also serve as templates.
 
-Duplicate capabilities fail compilation. `override: true` requires an existing capability from the same provider and replaces its complete configuration. Defaults fill missing geometry, collision, and material after authored composition; defaults are not override targets. The backend supports cubes with or without collision, [connecting blocks](#tags-and-connecting-blocks), [sprays and layers](#sprays-and-layers), opaque/blended/emissive materials with a color or [drawings](#textures), finite liquid states, and [slippery and bouncy sides](#surfaces). Other shapes, general authored state schemas, and other movement effects remain unsupported.
+Duplicate capabilities fail compilation. `override: true` requires an existing capability from the same provider and replaces its complete configuration. Defaults fill missing geometry, collision, and material after authored composition; defaults are not override targets. The backend supports cubes with or without collision, [connecting blocks](#tags-and-connecting-blocks), [sprays, ground cover and layers](#sprays-ground-cover-and-layers), opaque/blended/emissive materials with a color or [drawings](#textures), finite liquid states, and [slippery and bouncy sides](#surfaces). Other shapes, general authored state schemas, and other movement effects remain unsupported.
 
 ## Tags and connecting blocks
 
@@ -600,9 +600,9 @@ Give a biome of the surface or the skies a [tree with roots](world-generation.md
 with those blocks. The generator chooses the paths. The tags decide which
 faces meet, including after someone builds or digs.
 
-## Sprays and layers
+## Sprays, ground cover and layers
 
-Two more shapes leave room in their place. Both are single blocks that connect to nothing.
+Each of these shapes occupies one cell and connects to nothing.
 
 ```elixir
 alias Wyram.Block.Texture
@@ -636,18 +636,21 @@ defblock Mud do
 end
 ```
 
-- A `Spray` is two upright sheets that cross. They show the `side` drawings, where pixels of the
-  color `{255, 0, 255}` are empty. That color is an ordinary one in every other shape. A spray needs
-  a collision of `:none` and an opaque or emissive material. It casts no shadow.
-- One aims at the middle of a spray, half a block wide and three quarters high. Bodies, hooks and
-  the camera pass through.
+- A `Spray` is two upright sheets that cross. They show the `side` drawings. Aim at the
+  middle of the spray, half a block wide and three quarters high.
+- A `%Wyram.Shape.GroundCover{}` shows the `top` drawing on one horizontal face at the foot
+  of the cell. Aim down at its footprint to lift the whole patch, including where the
+  drawing has gaps. Woodland uses this for leaf litter.
+- Both cutouts need a collision of `:none` and an opaque or emissive material. Pixels of
+  color `{255, 0, 255}` are empty on cutouts. They cast no shadow and let bodies, hooks and
+  the camera pass through. Other shapes treat that color as ordinary paint.
 - A `Layer` covers the floor of its place up to `height`, from 1 to 7 eighths of a block. It is as
   solid as a cube up to there. Leave its collision at the default. On dry ground a walker steps up
-  to a quarter of a block by itself: onto a layer of 1 or 2, or from one of 6 or 7 to a full block.
-  Anything higher takes a jump.
-- Another block can't go into the place of either one. The player takes it out first.
-- Nothing holds a spray up. It stays when the block under it goes, and it stands at the height of a
-  full block, so it floats a little over a layer.
+  half a block or less without jumping, given headroom. A layer of 4 lets the player walk
+  from the floor to a full block in two steps. A single rise of 5 eighths takes a jump.
+- The player must take a block out before putting another in its place.
+- Sprays and ground cover stay in their cell if the support is removed. Their bases sit at the
+  cell boundary, so a gap remains above a partial layer.
 - Distant terrain draws layers as whole blocks.
 
 ## Textures
@@ -693,7 +696,7 @@ Blocks turn and mirror their drawings at random. Set `upright: true` for sides t
 
 Set `motion` to let drawings move, as those of liquids do. It is their speed in blocks per second, up to 3.875 in steps of an eighth. They fall down the sides, and churn on the top and the bottom. Liquid that stands still churns at a sixth of the speed. They move by whole pixels of the drawing and across the borders of blocks.
 
-List letters of the palette in `afterglow`, such as `afterglow: [:a]`, and their pixels give back the last sunlight of the day for about an hour of the game after dusk. They do so only on faces that the low sun in the west reached, so a shadow leaves a dark stripe, and clouds in the evening leave less light. They keep the color of the drawing and [light nothing around them](lighting.md#afterglow). Colors are what counts, so another letter with the same color glows too. Emissive blocks and sprays ignore it.
+List letters of the palette in `afterglow`, such as `afterglow: [:a]`, and their pixels give back the last sunlight of the day for about an hour of the game after dusk. They do so only on faces that the low sun in the west reached, so a shadow leaves a dark stripe, and clouds in the evening leave less light. They keep the color of the drawing and [light nothing around them](lighting.md#afterglow). Colors are what counts, so another letter with the same color glows too. Emissive blocks and cutouts ignore it.
 
 A material can also have an `icon: %Wyram.Block.Icon{palette: ..., drawing: ...}`, the picture of the block in the inventory and the hotbar. Its drawing is sixteen lines of sixteen letters, and a dot leaves a pixel empty. Blocks without an icon show the drawing of their side.
 
@@ -816,7 +819,7 @@ A creature without `Wyram.Ability.Swim` drifts at the surface of deep water. It 
 ### Blocks in liquids
 
 A block that doesn't fill its place can share it with a liquid. Today those are the
-[connecting blocks](#tags-and-connecting-blocks) and [sprays and layers](#sprays-and-layers). The engine does this for every such block and
+[connecting blocks](#tags-and-connecting-blocks) and [sprays, ground cover and layers](#sprays-ground-cover-and-layers). The engine does this for every such block and
 every liquid, also when their plugins don't know each other. A plugin declares nothing.
 
 - Put such a block into still liquid, which is a source, and the liquid stays around it. Take the

@@ -29,6 +29,7 @@ defmodule Wyram.Engine.PluginManager do
                               Wyram.Capability.Geometry,
                               Wyram.Capability.Tags,
                               Wyram.Shape.Connecting,
+                              Wyram.Shape.GroundCover,
                               Wyram.Shape.Spray,
                               Wyram.Shape.Layer,
                               Wyram.Capability.Material,

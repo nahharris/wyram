@@ -155,6 +155,7 @@ defmodule Wyram.Engine.BlockRegistry do
   end
 
   defp shape(%{primitive: :spray}, _blocks, _ids), do: {8, []}
+  defp shape(%{primitive: :ground_cover}, _blocks, _ids), do: {9, []}
   defp shape(%{primitive: :layer, height: height}, _blocks, _ids), do: {16 + height, []}
 
   # How much of its cell a liquid fills from below.

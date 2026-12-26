@@ -228,24 +228,25 @@ fn shaders_are_valid_without_a_graphics_card() {
     }
 }
 
-/// Block 1 is a spray and block 2 a cube with the same drawing: a red left half beside magenta.
+/// A spray, a cube and ground cover share a red left half beside magenta.
 fn half_empty() -> Palette {
-    use wyram_core::shape::{SPRAY, Shapes};
-    let colors = HashMap::from([(1, BLUE), (2, BLUE)]);
+    use wyram_core::shape::{GROUND_COVER, SPRAY, Shapes};
+    let colors = HashMap::from([(1, BLUE), (2, BLUE), (3, BLUE)]);
     let half = encoded(|i| if i % SIDE < 4 { RED } else { EMPTY });
     let look = || texture(vec![(1, half.clone())], vec![(1, half.clone())]);
     let mut descriptors = Descriptors::new(std::iter::empty());
-    descriptors.shapes = Shapes::new(vec![(1, SPRAY, vec![])]).unwrap();
-    let textures = HashMap::from([(1, look()), (2, look())]);
+    descriptors.shapes = Shapes::new(vec![(1, SPRAY, vec![]), (3, GROUND_COVER, vec![])]).unwrap();
+    let textures = HashMap::from([(1, look()), (2, look()), (3, look())]);
     Palette::new(&colors, &descriptors, &textures, 256)
 }
 
 #[test]
-fn magenta_is_empty_only_in_the_drawings_of_sprays() {
+fn magenta_is_empty_only_in_cutouts() {
     let palette = half_empty();
     let color = |id: usize| palette.surfaces[id * 3 + 1][0].to_le_bytes();
     assert_eq!(color(1), [200, 10, 20, 255]);
     assert_ne!(color(2)[..3], RED);
+    assert_eq!(palette.surfaces[3 * 3][0].to_le_bytes(), color(1));
     // The same drawing takes two layers, as only one of them has holes.
     assert_eq!(palette.drawings.len(), 2);
     assert_eq!(palette.cutouts, [true, false]);

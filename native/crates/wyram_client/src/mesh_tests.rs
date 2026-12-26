@@ -1227,11 +1227,13 @@ const HOT_REED: u16 = 7;
 const TURF: u16 = 8;
 const MUD: u16 = 9;
 const WET_MUD: u16 = 13;
+const LITTER: u16 = 14;
+const WET_LITTER: u16 = 15;
 
 /// The liquids and the glass of `liquid_world` with a spray, a layer of two eighths and one of
 /// seven. The spray also stands in water and in lava, and the high layer lies in water.
 fn low_world() -> VoxelWorld {
-    use wyram_core::shape::{LAYER, SPRAY};
+    use wyram_core::shape::{GROUND_COVER, LAYER, SPRAY};
     let mut world = liquid_world();
     let descriptors = world.descriptors();
     let mut table: HashMap<String, RenderDescriptor> = [4, 10, 11, 12, 20]
@@ -1241,6 +1243,7 @@ fn low_world() -> VoxelWorld {
         (WET_REED, 10, REED),
         (HOT_REED, 20, REED),
         (WET_MUD, 10, MUD),
+        (WET_LITTER, 10, LITTER),
     ] {
         let around = descriptors.get(liquid);
         table.insert(id.to_string(), RenderDescriptor { block, ..around });
@@ -1252,9 +1255,11 @@ fn low_world() -> VoxelWorld {
         (TURF, LAYER + 2),
         (MUD, LAYER + 7),
         (WET_MUD, LAYER + 7),
+        (LITTER, GROUND_COVER),
+        (WET_LITTER, GROUND_COVER),
     ];
     let shapes = shapes.map(|(id, code)| (id, code, vec![])).to_vec();
-    let passable = vec![10, 11, 12, 20, REED, WET_REED, HOT_REED];
+    let passable = vec![10, 11, 12, 20, REED, WET_REED, HOT_REED, LITTER, WET_LITTER];
     world.set_catalog(table, passable, Shapes::new(shapes).unwrap());
     world
 }
@@ -1267,6 +1272,37 @@ fn built(world: &mut VoxelWorld, block: impl FnMut(usize) -> u16) -> Vec<Vertex>
     world.forget([0; 3]);
     assert!(world.receive_packed([0; 3], 1, bytes(block)));
     world.mesh_job([0; 3]).unwrap().build()
+}
+
+#[test]
+fn ground_cover_adds_one_top_cutout_and_leaves_the_whole_floor_visible() {
+    let mut world = low_world();
+    let at = index(4, 1, 4);
+    let ground = |i| u16::from(i < 256);
+    let bare = built(&mut world, ground);
+    let mesh = built(&mut world, |i| if i == at { LITTER } else { ground(i) });
+    let [solid, sheets] = crate::quads::split(&mesh);
+    assert_eq!(solid, crate::quads::split(&bare)[0]);
+    let [sheet] = sheets.as_slice() else {
+        panic!("expected a single cutout")
+    };
+    let y = 1. + 1. / 256.;
+    assert_eq!(
+        sheet.map(|v| v.position),
+        [[4., y, 4.], [4., y, 5.], [5., y, 5.], [5., y, 4.],]
+    );
+    assert!(
+        sheet
+            .iter()
+            .all(|v| v.paint.id() == LITTER && v.paint.face() == 2)
+    );
+
+    let from = Vec3::new(4.5, 3., 4.5);
+    assert_eq!(world.aim_point(from, Vec3::NEG_Y).y, y);
+    assert_eq!(world.edit_target(from, Vec3::NEG_Y, 0), Some([4, 1, 4]));
+    assert_eq!(world.hook_landing(from, Vec3::NEG_Y, 6.).unwrap().y, 1.);
+    let feet = world.predict_body([4.5, 2., 4.5], Vec3::NEG_Y * 2., 0.25, 1., 0.);
+    assert_eq!(feet.unwrap().y, 1.);
 }
 
 #[test]
@@ -1446,16 +1482,18 @@ fn sprays_and_layers_in_a_liquid_leave_it_whole() {
         id => id,
     };
     let alone = built(&mut world, |i| pond(i, 10));
-    for (wet, block) in [(WET_REED, REED), (WET_MUD, MUD)] {
+    for (wet, block, expected) in [
+        (WET_REED, REED, 4),
+        (WET_LITTER, LITTER, 2),
+        (WET_MUD, MUD, 8),
+    ] {
         let mesh = built(&mut world, |i| pond(i, wet));
         assert_eq!(quads(&mesh, |id| id != block), quads(&alone, |_| true));
         let standing: Vec<_> = mesh.iter().filter(|v| v.paint.id() == block).collect();
         assert!(standing.iter().all(|v| v.paint.is_wet()));
-        // Two sheets each, or a box around both without a bottom or a side between them.
-        let expected = if block == REED { 4 } else { 2 + 6 };
         assert_eq!(standing.len(), expected * 6);
     }
-    // Both go into still water, and one can still take them out.
+    // Cutouts go into still water, and one can still take them out.
     built(&mut world, |i| pond(i, 10));
     let from = Vec3::new(4.5, 4., 4.5);
     assert_eq!(world.edit_target(from, Vec3::NEG_Y, REED), Some([4, 1, 4]));

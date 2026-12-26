@@ -28,7 +28,7 @@ const MOTION: u32 = 27;
 /// How fast the top of a liquid that stands still churns, compared to one that flows.
 const STILL: f32 = 1.0 / 6.0;
 const MISSING: [u8; 3] = [255, 0, 255];
-/// Pixels of this color are empty in the drawings of sprays, and only there.
+/// Pixels of this color are empty in cutout drawings only.
 const EMPTY: [u8; 3] = [255, 0, 255];
 
 pub type Pixels = [[u8; 3]; PIXELS];
@@ -58,7 +58,7 @@ impl Paint {
         Self(self.0 | WET)
     }
 
-    /// The face shows only the pixels of its drawing that are not empty. Sprays have their own
+    /// The face shows only the pixels of its drawing that are not empty. Cutouts have their own
     /// pipeline, as shaders that leave out pixels are slower.
     pub fn cutout(self) -> Self {
         Self(self.0 | CUTOUT)
@@ -134,7 +134,7 @@ pub struct Palette {
     /// Drawings that a surface shows, repeated by weight.
     picks: Vec<u32>,
     drawings: Vec<Pixels>,
-    /// Whether each drawing belongs to a spray and has empty pixels.
+    /// Whether each drawing belongs to a cutout and has empty pixels.
     cutouts: Vec<bool>,
     /// Which pixels of each drawing hold sunlight, for the surfaces that do.
     lasting: Vec<Option<u64>>,
@@ -157,7 +157,7 @@ impl Palette {
             let color = colors.get(&id).copied().unwrap_or(MISSING);
             let descriptor = descriptors.get(id);
             let texture = textures.get(&id);
-            let cutout = descriptors.shapes.is_spray(id);
+            let cutout = descriptors.shapes.is_cutout(id);
             let mut icon = Icon::enlarged(&[color; PIXELS]);
             let mut flags = 0;
             let mut motion = [0; 3];
@@ -185,7 +185,7 @@ impl Palette {
                 let mut average = color;
                 let mut look = 0;
                 if let Some(face) = face {
-                    // The alpha of a spray already tells which pixels are empty.
+                    // The alpha of a cutout already tells which pixels are empty.
                     let colors = texture.filter(|_| !cutout);
                     let colors = colors.map_or(&[][..], |texture| &texture.afterglow);
                     let lasts = face.iter().any(|(_, pixels)| lasting(pixels, colors) != 0);

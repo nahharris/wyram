@@ -19,7 +19,7 @@ const LIQUID = 0x4000000u;
 
 // A face against a clear liquid, or of a thin block that stands in one. See paint.rs.
 const WET = 0x200000u;
-// A sheet of a spray, which shows only a part of its drawing. See paint.rs.
+// A cutout sheet shows only a part of its drawing. See paint.rs.
 const CUTOUT = 0x400000u;
 
 fn face_of(paint: u32) -> u32 { return (paint >> 16u) & 7u; }
@@ -103,7 +103,7 @@ fn slopes_of(world: vec3<f32>) -> Slopes { return Slopes(dpdx(world), dpdy(world
 // How much of the place that `painted` looked at last gives back the last sunlight of the day.
 var<private> lasting: f32 = 0.0;
 
-// Color and opacity of a face at a place in the world. An empty pixel of a spray has none.
+// Color and opacity of a face at a place in the world. An empty pixel of a cutout has none.
 fn painted(world: vec3<f32>, paint: u32, time: f32, slopes: Slopes) -> vec4<f32> {
   let across = slopes.across;
   let down = slopes.down;
@@ -146,7 +146,7 @@ fn painted(world: vec3<f32>, paint: u32, time: f32, slopes: Slopes) -> vec4<f32>
     let layer = picks[(surface.look & 0xffffu) + luck % count];
     var texel = fract(uv) * 8.0;
     var turn = luck >> 8u;
-    if ((surface.look & UPRIGHT) != 0u && !level) || cutout {
+    if !level && ((surface.look & UPRIGHT) != 0u || cutout) {
       turn = (dice(vec3<i32>(block.x, 0, block.z)) >> 8u) & 1u;
     }
     if (turn & 1u) != 0u { texel.x = 8.0 - texel.x; }

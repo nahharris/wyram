@@ -85,7 +85,7 @@ The next tables give representative examples. A title such as “grass block” 
 | Flood silt | Full block | Fine dark bands record still water. A settled bank supports weight. | Pack an earthen lining or use the cool gray material in dark floors. |
 | Peat | Full block | Fibrous black seams give slightly. Pools between hummocks are the deeper hazard. | Cut light insulating bricks or use dry fiber for caulking. |
 | Quicksand | Yielding bed | Pale ripples break at the margin. Standing still lets you sink and the drag builds. | Scoop wet sand for aggregate. Recreating the hazard needs a saturated bed. |
-| Leaf litter | Surface cover | A loose layer of curled leaves rustles underfoot. It gives no support over a gap. | Rake up mulch or spread a mottled path under trees. |
+| Leaf litter | Single cutout face | Scattered curls reveal the ground between them and rustle underfoot. It gives no support over a gap. | Rake up mulch or spread a mottled path under trees. |
 | Chalk | Full block | Pale bands with a powdery outer edge mark sheltered shelves. | Cut light facing stone or grind it into a pale wash. |
 | Red sandstone | Layered rock | Rust-colored beds have broad walkable shelves. | Cut warm masonry and lintels that keep the bedding visible. |
 | Ironstone | Layered rock | Dense brown bands interrupt softer red cliffs. | Use as dark edging and contrasting bands in masonry. |

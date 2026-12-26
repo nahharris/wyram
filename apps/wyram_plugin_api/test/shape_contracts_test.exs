@@ -12,7 +12,7 @@ defmodule Wyram.ShapeContractsTest do
 
   @context %{source: %SourceLocation{file: "shapes.ex", line: 1}}
 
-  test "sprays and layers of 1 to 7 eighths lower, and nothing else does" do
+  test "sprays have no settings and layers measure 1 to 7 eighths" do
     assert {:ok, %{geometry: %{primitive: :spray}}} = lower(%Spray{})
 
     for height <- 1..7 do
@@ -31,6 +31,20 @@ defmodule Wyram.ShapeContractsTest do
     assert {:error, [_]} = lower(Map.put(%Layer{height: 2}, :width, 2))
     refute Descriptor.valid_field?(:geometry, %{primitive: :spray, height: 2})
     refute Descriptor.valid_field?(:geometry, %{primitive: :layer})
+  end
+
+  test "ground cover is a cutout without height or solid collision" do
+    %{shape: {:one_of, shapes}} = Provider.config_schema()
+    assert Wyram.Shape.GroundCover in shapes
+    shape = "%Wyram.Shape.GroundCover{}"
+    cover = compile!(shape, ":none")
+    assert cover.geometry == %{primitive: :ground_cover}
+    assert Descriptor.valid?(cover)
+    refute Descriptor.valid?(%{cover | collision: %{primitive: :cube}})
+    refute Descriptor.valid_field?(:geometry, %{primitive: :ground_cover, height: 1})
+    assert refused(shape, nil) =~ "Collision{shape: :none}"
+    glass = "%Wyram.Capability.Material{color: {1, 2, 3}, mode: :blended, opacity: 90}"
+    assert refused(shape, ":none", glass) =~ "opaque or emissive"
   end
 
   test "a layer is solid at its own height and a spray lets bodies through" do

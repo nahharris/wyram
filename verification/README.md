@@ -327,6 +327,13 @@ check classifies coordinates independently of the lookup order. It uses
 one arbitrary matching handle and any six optional handles. Missing data
 must prevent a result. The shape is recomputed on each immutable snapshot.
 
+For fixed shapes the check uses no neighbors. With one nonzero handle
+and each coordinate within 1,000,020 of the origin, it checks the spray
+target, the ground cover target at 1/256 above the floor and all seven
+layer heights. Only layers report a solid height. This check covers
+shape decoding and bounds. The engine and mesh tests exercise walking,
+hooks and the single ground cover face.
+
 [Sweep](lean/Sweep.lean) uses inclusive runs of grid slots. A whole cell
 is one block slot or sixteen sixteenth slots. A connecting box takes a
 subinterval per axis. The model follows the candidate search in `sweep_by`

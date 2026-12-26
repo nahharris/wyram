@@ -1,6 +1,6 @@
 use crate::paint::Paint;
 use crate::world::{Descriptors, Vertex};
-use wyram_core::shape::Rule;
+use wyram_core::shape::{COVER_OFFSET, Rule};
 use wyram_core::{CHUNK_SIDE, ChunkData};
 
 /// Direction and corners of the faces. `Paint` and its shader rely on this order.
@@ -223,7 +223,9 @@ fn layers<const PARTIAL: bool>(
                         if around != id || !matches!(rule, Rule::Layer(_)) {
                             if face == 0 {
                                 match rule {
-                                    Rule::Spray => spray(&mut vertices, descriptors, id, origin, p),
+                                    Rule::Spray | Rule::GroundCover => {
+                                        cutout(&mut vertices, descriptors, id, origin, p, rule)
+                                    }
                                     _ => boxed(
                                         &mut vertices,
                                         descriptors,
@@ -340,23 +342,28 @@ fn standing(descriptors: &Descriptors, id: u16) -> (u16, impl Fn(Paint) -> Paint
     (if inside == 0 { id } else { inside }, paint)
 }
 
-/// Two crossed sheets through the middle of the place, one quad each. The pipeline of sprays
-/// shows both of their sides, so none of the neighbors matter.
-fn spray(
+/// Each sheet is one quad in the two-sided cutout pass. It never hides a neighbor.
+fn cutout(
     vertices: &mut Vec<Vertex>,
     descriptors: &Descriptors,
     id: u16,
     origin: [i32; 3],
     p: [usize; 3],
+    rule: &Rule,
 ) {
     let (id, around) = standing(descriptors, id);
-    for face in [0, 4] {
+    let (faces, offset): (&[usize], f32) = match rule {
+        Rule::GroundCover => (&[2], COVER_OFFSET),
+        Rule::Spray => (&[0, 4], 0.5),
+        _ => unreachable!(),
+    };
+    for &face in faces {
         let (_, corners) = FACES[face];
         let paint = around(Paint::block(id, face, false).cutout());
         vertices.extend([0, 1, 2, 0, 2, 3].map(|corner| Vertex {
             position: std::array::from_fn(|i| {
                 let within = if i == face / 2 {
-                    0.5
+                    offset
                 } else {
                     corners[corner][i]
                 };

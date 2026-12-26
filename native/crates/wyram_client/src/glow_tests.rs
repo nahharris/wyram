@@ -425,9 +425,9 @@ fn a_submerged_block_leaves_the_color_of_the_water_around_it() {
 }
 
 #[test]
-fn light_goes_through_sprays_and_over_layers() {
-    use wyram_core::shape::{LAYER, SPRAY, Shapes};
-    let [reed, hot_reed, turf] = [40, 41, 42];
+fn light_goes_through_cutouts_and_over_layers() {
+    use wyram_core::shape::{GROUND_COVER, LAYER, SPRAY, Shapes};
+    let [reed, hot_reed, turf, litter] = [40, 41, 42, 43];
     let lava = RenderDescriptor {
         emissive: true,
         liquid: LAVA,
@@ -438,9 +438,14 @@ fn light_goes_through_sprays_and_over_layers() {
         ..lava
     };
     let mut descriptors = Descriptors::new([(LAVA, lava), (hot_reed, around)].into_iter());
-    let shapes = [(reed, SPRAY), (hot_reed, SPRAY), (turf, LAYER + 2)];
+    let shapes = [
+        (reed, SPRAY),
+        (hot_reed, SPRAY),
+        (turf, LAYER + 2),
+        (litter, GROUND_COVER),
+    ];
     descriptors.shapes = Shapes::new(shapes.map(|(id, code)| (id, code, vec![])).into()).unwrap();
-    let colors = [LAVA, reed, hot_reed, turf].map(|id| (id, [128; 3]));
+    let colors = [LAVA, reed, hot_reed, turf, litter].map(|id| (id, [128; 3]));
     let kinds = Kinds::new(&HashMap::from(colors), &descriptors);
     let passes = |id: u16, y: i32| {
         let mut world = VoxelWorld::default();
@@ -450,6 +455,7 @@ fn light_goes_through_sprays_and_over_layers() {
         area.passes(cell(7, 3), cell(9, y)).is_some()
     };
     assert!(passes(reed, 3));
+    assert!(passes(litter, 2));
     assert!(passes(turf, 3));
     // From the middle of one place to that of the next but one below, right through the layer.
     assert!(!passes(turf, 2));
