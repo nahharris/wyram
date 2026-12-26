@@ -23,7 +23,7 @@ defmodule Wyram.TestTerrain do
   @near {-1..0, -1..0, -1..0}
 
   def build(block, options \\ []) do
-    %{handles: handles, tables: tables} = registry(Keyword.get(options, :liquids, %{}))
+    %{handles: handles, tables: tables} = registry(options)
     missing = Keyword.get(options, :missing, [])
 
     area = {-2..1, -2..1, -2..1}
@@ -63,31 +63,35 @@ defmodule Wyram.TestTerrain do
 
   # The same for a course of the playground. `name` turns the names of its blocks into those here.
   def course(course, name, options \\ []) do
-    %{handles: handles, tables: tables} = registry(Keyword.get(options, :liquids, %{}))
+    %{handles: handles, tables: tables} = registry(options)
     chunks = Course.terrain(course, &Map.fetch!(handles, name.(&1)))
     &Collision.sweep(chunks, &1, tables)
   end
 
-  # `changes` holds other settings for a liquid.
-  defp registry(changes) do
+  defp registry(options) do
+    changes = Keyword.get(options, :liquids, %{})
+    namespace = Keyword.get(options, :namespace, "test")
+
     liquids = %{
       water: %{flow_ms: 200, max_level: 7, thickness: 1.0, buoyancy: 1.0},
       lava: %{flow_ms: 800, max_level: 3, thickness: 3.0, buoyancy: 1.2}
     }
 
-    solid = %{id: "test:stone", descriptor: descriptor(:cube)}
+    solid = %{id: "#{namespace}:stone", descriptor: descriptor(:cube)}
 
     blocks =
       for {name, liquid} <- liquids do
         liquid = Map.merge(liquid, Map.get(changes, name, %{}))
-        %{id: "test:#{name}", descriptor: Map.put(descriptor(:none), :liquid, liquid)}
+        %{id: "#{namespace}:#{name}", descriptor: Map.put(descriptor(:none), :liquid, liquid)}
       end
 
     expanded = BlockRegistry.expand([solid | blocks])
     ids = expanded |> Enum.map(& &1.id) |> Enum.with_index(1) |> Map.new()
 
     handles =
-      for {"test:" <> name, id} <- ids, into: %{nil: 0} do
+      for {key, id} <- ids, into: %{nil: 0} do
+        [_, name] = String.split(key, ":")
+
         case String.split(name, ["#flow_", "#"]) do
           [name] -> {String.to_atom(name), id}
           [name, "falling"] -> {{String.to_atom(name), :falling}, id}
