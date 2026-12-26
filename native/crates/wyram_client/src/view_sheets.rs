@@ -178,13 +178,22 @@ const WATER: u16 = 6;
 
 /// The renderer of the game, on the same graphics card but without a window.
 pub fn graphics(size: [usize; 2]) -> Graphics {
+    graphics_with(size, wgpu::Features::empty()).unwrap()
+}
+
+/// None if the card lacks some features. With any of them, the work of each frame is noted.
+pub fn graphics_with(size: [usize; 2], features: wgpu::Features) -> Option<Graphics> {
     let instance = wgpu::Instance::default();
     let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
         power_preference: wgpu::PowerPreference::HighPerformance,
         ..Default::default()
     }))
     .unwrap();
+    if !adapter.features().contains(features) {
+        return None;
+    }
     let device = wgpu::DeviceDescriptor {
+        required_features: features,
         required_limits: wgpu::Limits {
             // Every drawing on a block is a layer.
             max_texture_array_layers: adapter.limits().max_texture_array_layers,
@@ -192,7 +201,9 @@ pub fn graphics(size: [usize; 2]) -> Graphics {
         },
         ..Default::default()
     };
-    let gpu = crate::gpu::plain(pollster::block_on(adapter.request_device(&device)).unwrap());
+    let gpu = pollster::block_on(adapter.request_device(&device)).unwrap();
+    #[cfg(diagnostics)]
+    let gpu = crate::gpu::watch(gpu, !features.is_empty());
     let [width, height] = size.map(|side| side as u32);
     let config = wgpu::SurfaceConfiguration {
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
@@ -219,7 +230,7 @@ pub fn graphics(size: [usize; 2]) -> Graphics {
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
     });
-    Graphics::build(Target::Picture(picture), gpu, config, vec![]).unwrap()
+    Some(Graphics::build(Target::Picture(picture), gpu, config, vec![]).unwrap())
 }
 
 fn luck(x: i32, z: i32) -> u32 {

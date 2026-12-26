@@ -1,7 +1,9 @@
-# Draws fixed scenes in different ways and compares the pictures. See docs\testing.md.
+# Draws fixed scenes in different ways and compares the pictures, or with -Time how long each pass
+# takes. See docs\testing.md.
 # Lists are separated by commas. Without them, everything is compared.
-param([string]$Scenes, [string]$Views, [string]$Ways, [switch]$Keep)
+param([string]$Scenes, [string]$Views, [string]$Ways, [switch]$Keep, [switch]$Time)
 $ErrorActionPreference = 'Stop'
+if ($Time -and ($Views -or $Keep)) { throw 'Times are taken in first person and save no pictures' }
 $root = Split-Path -Parent $PSScriptRoot
 $folder = Join-Path $root '.tools\pictures'
 $packets = Join-Path $folder 'scenes'
@@ -62,14 +64,19 @@ try {
   if ($Ways) { $env:WYRAM_PICTURE_WAYS = $Ways }
   if ($Keep) { $env:WYRAM_PICTURE_KEEP = '1' }
   $all = if ($Scenes) { $Scenes.Split(',') } else { (Get-Content -Raw -LiteralPath $definitions | ConvertFrom-Json) | ForEach-Object { $_.name } }
-  # Two programs at once keep the processor busy without needing much memory.
-  foreach ($half in 0, 1) {
-    $some = @(for ($i = $half; $i -lt @($all).Count; $i += 2) { @($all)[$i] })
-    if ($some) { $runs += Start-Pictures "scenes-$half" 'whole_pictures_stay_the_same' ($some -join ',') }
-  }
-  # A whole run also shows that mistakes would be found.
-  if (-not ($Scenes -or $Views -or $Ways)) {
-    $runs += Start-Pictures 'mistakes' 'a_missing_chunk_is_found', 'shadows_may_move_by_one_texel_but_not_by_more'
+  if ($Time) {
+    # Two programs at once would slow each other down.
+    $runs += Start-Pictures 'times' 'how_long_each_way_takes' (@($all) -join ',')
+  } else {
+    # Two programs at once keep the processor busy without needing much memory.
+    foreach ($half in 0, 1) {
+      $some = @(for ($i = $half; $i -lt @($all).Count; $i += 2) { @($all)[$i] })
+      if ($some) { $runs += Start-Pictures "scenes-$half" 'whole_pictures_stay_the_same' ($some -join ',') }
+    }
+    # A whole run also shows that mistakes would be found.
+    if (-not ($Scenes -or $Views -or $Ways)) {
+      $runs += Start-Pictures 'mistakes' 'a_missing_chunk_is_found', 'shadows_may_move_by_one_texel_but_not_by_more'
+    }
   }
   $failed = $false
   foreach ($one in $runs) {

@@ -394,6 +394,12 @@ impl Distant {
         self.renderer.draw(pass, sight, &self.coverage);
     }
 
+    /// Lets tiles enter the shadow maps in an order that other games can share.
+    #[cfg(all(test, diagnostics))]
+    pub fn reorder(&mut self, order: &std::hash::RandomState) {
+        self.renderer.reorder(order);
+    }
+
     /// Whether every tile that arrived is drawn. The next frame counts as a long one, so that its
     /// fog does not depend on how long loading took.
     #[cfg(test)]

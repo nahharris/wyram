@@ -14,7 +14,9 @@ use serde_json::{Map, Value, json};
 
 use crate::view_sheets::{graphics, read};
 use crate::world::Vertex;
-use crate::{Game, camera, decode_packet, effects, overlay, pose_sheets};
+use crate::{Game, Graphics, camera, decode_packet, effects, overlay, pose_sheets};
+
+pub mod times;
 
 /// A way to draw the world.
 struct Way {
@@ -150,8 +152,12 @@ struct Stage<'a> {
 
 impl<'a> Stage<'a> {
     fn new(scene: &'a Scene, change: impl Fn(&mut Game)) -> Self {
+        Self::on(graphics(SIZE), scene, change)
+    }
+
+    fn on(graphics: Graphics, scene: &'a Scene, change: impl Fn(&mut Game)) -> Self {
         let mut game = Game::new();
-        game.graphics = Some(graphics(SIZE));
+        game.graphics = Some(graphics);
         game.sky.advance(MOMENT);
         let packets = scene.packets(false);
         let (hello, land) = packets.split_first().unwrap();
@@ -447,6 +453,17 @@ fn chosen<T>(variable: &str, all: Vec<T>, name: impl Fn(&T) -> &str) -> Vec<T> {
     all.into_iter().filter(wanted).collect()
 }
 
+/// The ways to compare. The first is the one that the others are compared with.
+fn chosen_ways() -> Vec<&'static Way> {
+    let ways = std::env::var("WYRAM_PICTURE_WAYS").unwrap_or(USUAL.into());
+    ways.split(',')
+        .map(|name| {
+            let way = WAYS.iter().find(|way| way.name == name);
+            way.unwrap_or_else(|| panic!("no way is called {name}"))
+        })
+        .collect()
+}
+
 #[test]
 #[ignore = "needs a graphics adapter; run scripts/compare-pictures.ps1"]
 fn whole_pictures_stay_the_same() {
@@ -454,14 +471,7 @@ fn whole_pictures_stay_the_same() {
     let views = chosen("WYRAM_PICTURE_VIEWS", View::ALL.to_vec(), |view| {
         view.name()
     });
-    let ways = std::env::var("WYRAM_PICTURE_WAYS").unwrap_or(USUAL.into());
-    let ways: Vec<_> = ways
-        .split(',')
-        .map(|name| {
-            let way = WAYS.iter().find(|way| way.name == name);
-            way.unwrap_or_else(|| panic!("no way is called {name}"))
-        })
-        .collect();
+    let ways = chosen_ways();
     let (first, others) = ways.split_first().unwrap();
     let keep = std::env::var_os("WYRAM_PICTURE_KEEP").is_some();
     let mut found = Vec::new();
@@ -559,7 +569,9 @@ fn shadows_may_move_by_one_texel_but_not_by_more() {
     ] {
         let moved = Stage::new(&scene, beside(|_| {}, texels)).pictures(&views);
         for ((still, range), moved) in still.iter().zip(&ranges).zip(&moved) {
-            let found = |range: Option<&Range>| Difference::between(&still.pixels, range, &moved.pixels, SIZE[0]);
+            let found = |range: Option<&Range>| {
+                Difference::between(&still.pixels, range, &moved.pixels, SIZE[0])
+            };
             let strict = found(None).expect("other shadows");
             let left = found(Some(range));
             println!("{} beside by {texels:?}: {strict}", still.name);

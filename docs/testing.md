@@ -189,6 +189,29 @@ To add a scene, describe it in `native/crates/wyram_client/src/fixtures/scenes.j
 
 Pictures say nothing about frames while land is still loading, about other graphics cards, or about the interface, which is left out.
 
+### Times
+
+The same scenes also tell whether another way of drawing is faster:
+
+```powershell
+mise run pictures -- -Time
+mise run pictures -- -Time -Ways game,all-chunks -Scenes woodland
+```
+
+This draws in first person at 2240 by 1260 with an optimized client, once with a still camera and once with one that walks in a small circle and looks from side to side. The clock of the world runs, so shadow maps are kept and drawn again as in the game. All ways take turns within one process, forward and then backward, nine frames at a time. The first of the nine does not count. Each frame is compared with the same frame of the first way, so other programs may use the computer meanwhile. All scenes take a little over a minute after the build.
+
+```text
+woodland, still camera: 0 of 288 frames have no times, 2.9 s
+  ms                        game  all-chunks  difference   noise  passes per frame
+  World                    1.604       1.626      +0.023   0.006      1.00    1.00  real
+```
+
+`difference` is the median over all turns of what the way took more than the first one, and not the difference of the two medians before it. The first way also takes part twice, and `noise` is how far apart those two may be. A difference is `real` if its whole 95% interval lies beyond the noise. A pass that few turns draw has a median of zero, so look at the passes per frame too. A frame counts for no way if one of them has no time for it. If that leaves too few frames, the report says so instead of showing times.
+
+Chunks and distant tiles enter the shadow maps in the order of a hash map, which is random in each game and changes the time of these passes by up to a tenth. Here all ways share one order. A way that chooses its own order still shows its effect.
+
+The graphics card waits for the processor between two frames here. Compare times with each other, and measure frame rates with `mise run bench:world`.
+
 ## Playground coverage
 
 `scripts/test-playground-moves.exs` runs once from the packaged playground in `mise run test`. Each `finish/2` clause takes a course name and drives the packaged player with sequenced input packets. The character owner gets a manual tick after each packet. The chunks come from the course, and the handles, surfaces and liquids come from the installed packages. The checks read the same snapshots as the client.
