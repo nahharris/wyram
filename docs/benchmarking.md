@@ -59,7 +59,7 @@ The route is the same in every world whose top is at least 224. A lower world ge
 | `*.frame_p50_ms`, `p95`, `p99` | Frame times while resting and on each leg. |
 | `*.gpu_p50_ms` | Median GPU span from the first scene pass to the last, including gaps and excluding the interface. |
 | `*.pass.<name>.gpu_p50_ms` | Median GPU milliseconds for that name in frames that drew it. For example, `up.pass.Shadow.gpu_p50_ms` includes all shadow maps drawn in each ascent frame. |
-| `*.gpu_missing` | Frames without a complete set of pass times in that phase. |
+| `*.gpu_missing_percent` | Share of frames in that phase without a complete set of pass times. A share stays comparable when a faster version draws more frames. |
 | `*.undrawn_columns` | Most chunk columns in view at once with a place that nothing draws: holes. |
 | `*.undrawn_ms` | How long there were any. |
 | `*.waiting_columns` | Most columns at once that lacked their final detail. Coarser terrain may stand in for them. |
@@ -67,30 +67,15 @@ The route is the same in every world whose top is at least 224. A lower world ge
 
 GPU receipts can arrive several frames late. The report matches them by issuing frame ID before splitting rest and motion. It adds repeated names within each frame, then takes the nearest-rank median for each name. A pass that did not run supplies no sample. The interface gets its own row. Adding the medians will not reproduce the scene span.
 
-A missing, empty or partial receipt contributes no pass samples. A measured zero counts. A valid scene span still counts when only the interface time is missing. If no frame has complete times, check `gpu_missing` and the adapter's timestamp support. Older schema 1 files still compare their shared numbers and produce warnings for absent rows.
+A missing, empty or partial receipt contributes no pass samples. A measured zero counts. A valid scene span still counts when only the interface time is missing. If no frame has complete times, check `gpu_missing_percent` and the adapter's timestamp support. Older schema 1 files still compare their shared numbers and produce warnings for absent rows.
 
 A result also holds the commit, the computer, the route, the height of the world, and how much of the processor other programs used while loading and flying. Above 15 percent, or if another game runs, it is marked `busy`. Don't rely on such a result: stop builds and tests and run again.
 
 The client counts the columns in `Coverage::unfinished`. A column near the player is finished once each of its chunks inside the ball is drawn, and the finest distant tile draws the places above and below. A column has a hole if any of its places has neither a chunk nor a tile. Water at the upper edge of the ball may wait for a chunk that is not loaded. Distant terrain draws it, so it counts as finished.
 
-### Main baseline for view improvements (#272)
+### Judging a run on a computer in use
 
-**Pending measurement.** Use main with this benchmark, the optimized perf client, an RTX 4050 Laptop on mains power and a 2240 by 1260 window. Stop other builds and games. These commands open the game six times and preserve existing result files.
-
-```powershell
-foreach ($i in 1..3) {
-  mise run bench:world -- -Output "bench/results/main-flight-$i.json"
-  if ($LASTEXITCODE) { throw "Flight $i failed" }
-  mise run bench:world -- -Scene woodland -Output "bench/results/main-woodland-$i.json"
-  if ($LASTEXITCODE) { throw "Woodland $i failed" }
-}
-mise run bench:compare -- bench/results/main-flight-1.json bench/results/main-flight-2.json
-mise run bench:compare -- bench/results/main-woodland-1.json bench/results/main-woodland-2.json
-```
-
-- [ ] Record date, commit, driver, viewport and each run's `busy` flag. Repeat busy runs with fresh filenames.
-- [ ] For each phase, record the middle of at least three runs and the range for each pass, GPU span, missing frames, frame times, loading, holes, waiting columns and memory.
-- [ ] Name the costliest passes at rest, in flight and in Woodland. If they change the proposed order, explain why on [#271](https://github.com/nahharris/wyram/issues/271).
+The reference laptop is normally in use, so a single result says little. Run both versions in turns, at least three times each, and compare the middle results. Compare only differences that are larger than those between runs of the same version. Trust the time of the graphics card more than frame times and loading, which other programs disturb more.
 
 ### Main before the living world
 
@@ -126,7 +111,7 @@ The comparison ignores differences that also occur between runs of one version. 
 | --- | --- |
 | memory | 6 percent, at least 20 MB |
 | `frame_p50_ms`, `gpu_p50_ms` including named passes | 12 percent, at least 0.2 ms |
-| `gpu_missing` | none. Check coverage before judging speed. |
+| `gpu_missing_percent` | 5 points, an estimate |
 | `frame_p95_ms` | 20 percent, at least 0.5 ms |
 | `frame_p99_ms` | 30 percent, at least 1 ms |
 | `loading.*`, `catch_up.*` | 25 percent, at least 300 ms |
@@ -134,7 +119,7 @@ The comparison ignores differences that also occur between runs of one version. 
 | undrawn columns | none |
 | waiting columns | 15 percent, at least 50 |
 
-Named passes provisionally use the existing GPU spread until the new baseline measures their variation. Even on the busy computer, memory stayed within 5 percent, frame p50 while resting, up and down within 10 percent, and the holes were the same in every run. Loading differed by up to 44 percent, and p95 and p99 by several times in the busiest run. The limits for these are estimates until five runs on a quiet computer confirm them. If a result lies close to a limit, run both versions three times in turn and compare the middle results.
+Named passes provisionally use the existing GPU spread. Even on the busy computer, memory stayed within 5 percent, frame p50 while resting, up and down within 10 percent, and the holes were the same in every run. Loading differed by up to 44 percent, and p95 and p99 by several times in the busiest run. The limits for these are estimates until five runs on a quiet computer confirm them. If a result lies close to a limit, run both versions three times in turn and compare the middle results.
 
 ## Other benchmarks
 

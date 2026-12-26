@@ -149,8 +149,8 @@ defmodule Wyram.Engine.BenchmarkWorldRunTest do
     assert metrics["woodland_rest.pass.Interface.gpu_p50_ms"] == 0
     assert metrics["woodland_rest.pass.New pass.gpu_p50_ms"] == 4
     assert metrics["woodland_rest.gpu_p50_ms"] == 8
-    assert metrics["woodland_rest.gpu_missing"] == 5
-    assert metrics["woodland_turn.gpu_missing"] == 1
+    assert metrics["woodland_rest.gpu_missing_percent"] == 62.5
+    assert metrics["woodland_turn.gpu_missing_percent"] == 100
     refute Map.has_key?(metrics, "woodland_turn.pass.Shadow.gpu_p50_ms")
   end
 
@@ -169,7 +169,7 @@ defmodule Wyram.Engine.BenchmarkWorldRunTest do
 
     metrics = WorldRun.summary(frames, [{"rest", 1}, {"end", 2}])
     assert metrics["rest.gpu_p50_ms"] == 7.0
-    assert metrics["rest.gpu_missing"] == 1
+    assert metrics["rest.gpu_missing_percent"] == 100
     refute Map.has_key?(metrics, "rest.pass.Shadow.gpu_p50_ms")
   end
 
@@ -249,7 +249,11 @@ defmodule Wyram.Engine.BenchmarkWorldRunTest do
   test "named passes use GPU spread and older results still compare their shared totals" do
     name = "up.pass.Shadow.gpu_p50_ms"
     old = result(%{"up.gpu_p50_ms" => 6.0})
-    run = fn ms -> result(%{name => ms, "up.gpu_p50_ms" => 6.0, "up.gpu_missing" => 1}) end
+
+    run = fn ms ->
+      result(%{name => ms, "up.gpu_p50_ms" => 6.0, "up.gpu_missing_percent" => 2.0})
+    end
+
     assert WorldRun.compare(run.(3), run.(3.35)).worse == []
     assert WorldRun.compare(run.(3), run.(3.4)).worse == [name]
     assert WorldRun.compare(run.(0), run.(0.2)).worse == []
@@ -259,6 +263,27 @@ defmodule Wyram.Engine.BenchmarkWorldRunTest do
              WorldRun.compare(old, run.(3))
 
     assert Enum.any?(warnings, &String.contains?(&1, name))
+  end
+
+  test "a faster version that draws more frames is not worse for losing as many times" do
+    summary = fn count, lost ->
+      receipts = for id <- (lost + 1)..count, do: receipt(id)
+      frames = for id <- 1..count, do: frame(id, frame_id: id, timing_results: [])
+      last = frame(count + 1, frame_id: count + 1, timing_results: receipts)
+      WorldRun.summary(frames ++ [last], [{"rest", 1}, {"end", count + 1}])
+    end
+
+    name = "rest.gpu_missing_percent"
+    slow = result(Map.take(summary.(100, 2), [name]))
+    fast = result(Map.take(summary.(200, 4), [name]))
+    blind = result(Map.take(summary.(200, 40), [name]))
+    assert WorldRun.compare(slow, fast).worse == []
+    assert WorldRun.compare(slow, blind).worse == [name]
+  end
+
+  defp receipt(id) do
+    passes = [%{"name" => "World", "ms" => 1.0}]
+    %{"frame_id" => id, "status" => "ready", "render_ms" => 1.0, "passes" => passes}
   end
 
   test "a comparison warns about results that cannot be trusted together" do

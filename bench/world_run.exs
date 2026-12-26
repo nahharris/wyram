@@ -41,7 +41,7 @@ defmodule Wyram.Bench.WorldRun do
     {"frame_p95_ms", 0.20, 0.5},
     {"frame_p99_ms", 0.30, 1.0},
     {"gpu_p50_ms", 0.12, 0.2},
-    {"gpu_missing", 0.0, 0},
+    {"gpu_missing_percent", 0.0, 5},
     {"undrawn_columns", 0.0, 0},
     {"waiting_columns", 0.15, 50}
   ]
@@ -170,7 +170,8 @@ defmodule Wyram.Bench.WorldRun do
         {"pass.#{name}.gpu_p50_ms", Metrics.percentile(times, 50)}
       end)
 
-    [{"gpu_missing", length(frames) - length(samples)} | medians]
+    missing = (length(frames) - length(samples)) * 100 / length(frames)
+    [{"gpu_missing_percent", missing} | medians]
   end
 
   @doc "Whether a frame showed everything around the player as it should be."
