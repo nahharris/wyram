@@ -1,6 +1,6 @@
 defmodule Wyram.Engine.PlayTest do
   use ExUnit.Case, async: false
-  alias Wyram.Engine.{Control, Paths, Play}
+  alias Wyram.Engine.{Control, Paths, Play, Trace}
 
   setup do
     directory = Path.join(Paths.data_dir(), "play-test")
@@ -54,9 +54,9 @@ defmodule Wyram.Engine.PlayTest do
     assert %{ok: false} = Play.status(1)
 
     assert %{events: [%{actor: "tester", op: "start", outcome: "refused", script: 1}]} =
-             Wyram.Engine.Trace.read(0, "play", nil)
+             Trace.read(0, "play", nil)
 
-    assert %{events: []} = Wyram.Engine.Trace.read(0, "intervention", nil)
+    assert %{events: []} = Trace.read(0, "intervention", nil)
   end
 
   test "old scripts are forgotten and strange reports change nothing" do
