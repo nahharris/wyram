@@ -277,6 +277,15 @@ _Avoid_: Accumulation, drift
 
 ## Playing Wyram
 
+**Graphics preset**:
+A named starting point for how Wyram looks and runs. Players can adjust each setting in the preset independently.
+
+**Wyram preset**:
+The default **Graphics preset** on every machine. It represents the intended look of the world, including volumetric fog.
+
+**Custom**:
+The graphics selection shown after a player adjusts an individual setting from a **Graphics preset**.
+
 **Progression play**:
 The way of playing in which a **Dwarf** faces harm and must meet its needs. Also called survival.
 
