@@ -131,4 +131,33 @@ defmodule Wyram.Playground.WorldTest do
     other = %{open(root) | name: "default"}
     assert_raise ArgumentError, ~r/-Reset/, fn -> Playground.prepare(other) end
   end
+
+  test "the dummies stand in their course, and in no other world" do
+    dummy = %{id: "x", model: "m", poses: %{struck: "s"}, position: nil, yaw: 0.0, pitch: 0.0}
+
+    registry = %{
+      content: %{
+        {:character, "test_playground:light_dummy"} => dummy,
+        {:model, "m"} => %{id: "m"},
+        {:pose, "s"} => %{id: "s"}
+      },
+      character_models: [%{id: "dwarf"}],
+      character_poses: [%{id: "s"}]
+    }
+
+    assert Playground.populate(registry, %{name: "default"}) == registry
+    populated = Playground.populate(registry, %{name: "playground"})
+    course = Enum.find(Playground.layout(), &(&1.id == "combat"))
+
+    # Only one kind of dummy is there. The others are left out.
+    assert Map.new(populated.placed, &{&1.id, &1.position}) ==
+             for(
+               {id, "test_playground:light_dummy", at, _} <- course.creatures,
+               into: %{},
+               do: {id, at}
+             )
+
+    assert Enum.map(populated.character_models, & &1.id) == ["dwarf", "m"]
+    assert Enum.map(populated.character_poses, & &1.id) == ["s"]
+  end
 end

@@ -1,6 +1,7 @@
 # Runs inside the packaged playground. Use the game's character owner and issue one
 # client packet per tick. Only the clock is manual, as in characters_test.exs.
 defmodule Wyram.Playground.Moves do
+  alias Wyram.Character.{Hit, State}
   alias Wyram.Engine.{Characters, Collision, PluginManager}
   alias Wyram.Playground
   alias Wyram.Playground.Course
@@ -33,6 +34,7 @@ defmodule Wyram.Playground.Moves do
   defp start("hook"), do: "smooth"
   defp start("swing"), do: "row"
   defp start("reel"), do: "cliff"
+  defp start("combat"), do: "row"
 
   defp play(course, start, route) do
     IO.puts("Playing #{course.id} from #{start}")
@@ -43,8 +45,18 @@ defmodule Wyram.Playground.Moves do
     player = Enum.find(PluginManager.character_definitions(), &(&1.id == "player"))
     dwarf = %{player | position: Course.start(course, start)}
 
+    # Its creatures, where the course has them instead of the whole playground.
+    placed = Map.new(PluginManager.placed(), &{&1.id, &1})
+    others = for {id, _, at, _} <- course.creatures, do: %{Map.fetch!(placed, id) | position: at}
+    definitions = [dwarf | others]
+
     {:ok, owner} =
-      Characters.start_link(name: nil, tick: false, definitions: [dwarf], collision: collision)
+      Characters.start_link(
+        name: nil,
+        tick: false,
+        definitions: definitions,
+        collision: collision
+      )
 
     try do
       Characters.connect(owner)
@@ -227,6 +239,44 @@ defmodule Wyram.Playground.Moves do
     |> until([reeling: true] ++ @walk, &hanging?/1)
     |> until([jump: true] ++ @walk, &(&1.grounded and height(&1) == 24))
   end
+
+  # The dwarf walks up to a dummy. Then each takes hits as a strike would give them.
+  defp finish("combat", player) do
+    player = until(player, @walk, &(&1.z < -1))
+    home = Map.new(~w(light heavy plated below), &{&1, dummy(player, &1)})
+    cut = %Hit{part: :head, kind: :cut, harm: 0.4, speed: 1.5, push: {0.0, 0.0, -6.0}}
+    for id <- Map.keys(home), do: :ok = Characters.hit("dummy_" <> id, cut, player.owner)
+    player = tick(player, [])
+
+    # A push is divided by the weight, and plates stop a part of the harm but none of the push.
+    for {id, harm, push} <- [{"light", 0.4, 12.0}, {"heavy", 0.4, 1.5}, {"plated", 0.1, 3.0}] do
+      shown = struck(dummy(player, id))
+      %{part: :head, kind: :cut, speed: 1.5, count: 1} = shown
+      true = abs(shown.harm - harm) < 1.0e-9 and abs(shown.push - push) < 1.0e-9
+    end
+
+    player = Enum.reduce(1..40, player, fn _, p -> tick(p, []) end)
+    moved = Map.new(home, fn {id, body} -> {id, body.z - dummy(player, id).z} end)
+    true = moved["light"] > moved["plated"] and moved["plated"] > moved["heavy"]
+    true = moved["heavy"] > 0.05
+
+    # However often it is hit, it stands, and it goes back to its place.
+    for _ <- 1..500, do: :ok = Characters.hit("dummy_light", %{cut | harm: 100}, player.owner)
+    player = tick(player, [])
+    %{count: 501} = struck(dummy(player, "light"))
+    player = Enum.reduce(1..1_500, player, fn _, p -> tick(p, []) end)
+
+    for {id, body} <- home do
+      true = Enum.zip_with(dummy(player, id).feet, body.feet, &abs(&1 - &2)) |> Enum.max() < 0.01
+    end
+
+    player
+  end
+
+  defp dummy(player, id),
+    do: State.snapshot(:sys.get_state(player.owner).bodies["dummy_" <> id])
+
+  defp struck(view), do: Enum.find(view.shown, &(&1.kind == :hit)).data
 
   defp hanging?(v), do: match?(%{kind: :hang, phase: :hold}, v.action)
 

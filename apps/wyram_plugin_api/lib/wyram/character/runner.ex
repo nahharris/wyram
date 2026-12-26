@@ -4,7 +4,21 @@ defmodule Wyram.Character.Runner do
   # the contract allows, so an ability can't move a creature through terrain or stop the others.
   require Logger
   alias Wyram.Ability
-  alias Wyram.Character.{Action, Body, Contact, Input, Motion, Needs, Plain, Query, State, Turn}
+
+  alias Wyram.Character.{
+    Action,
+    Body,
+    Contact,
+    Hit,
+    Input,
+    Motion,
+    Needs,
+    Plain,
+    Query,
+    State,
+    Turn
+  }
+
   alias Wyram.Character.Profile, warn: false
   alias Wyram.Character.Survival
   @dt State.tick_ms() / 1000
@@ -137,16 +151,17 @@ defmodule Wyram.Character.Runner do
 
   # Returns the creature and the posture it wants.
   def update(creature, input, answers) do
-    {creature, _, wishes} =
+    {creature, %{hits: hits}, wishes} =
       run(creature, turn(creature, input), :update, [], answers, fn turn, next, wishes ->
         cond do
-          not allowed?(turn, next) -> :invalid
+          not (allowed?(turn, next) and Hit.lowered?(turn.hits, next.hits)) -> :invalid
           next.posture == nil -> {:ok, next, wishes}
           next.posture in Body.postures() -> {:ok, next, [{turn.ability, next.posture} | wishes]}
           true -> :invalid
         end
       end)
 
+    creature = put_in(creature.combat.hits, hits)
     {creature, posture(creature, Enum.reverse(wishes))}
   end
 
@@ -163,6 +178,9 @@ defmodule Wyram.Character.Runner do
   # Returns the creature with its new velocity, and the sweep that moves it.
   def move(creature, input) do
     {creature, motion} = propose(creature, input, Motion.start(creature, @dt))
+    # After the abilities, so that none of them can shrug a push off without lowering the hit.
+    pushed = Hit.pushed(motion.velocity, creature.combat.hits, creature.body.weight)
+    motion = %{motion | velocity: pushed}
     {velocity, displacement} = Motion.integrate(motion, creature.body, @dt)
     {transition, time} = transition(creature, motion.cue, velocity, input)
 
@@ -320,6 +338,7 @@ defmodule Wyram.Character.Runner do
       | velocity: velocity,
         mode: motion.mode || creature.mode,
         grounded: contact.grounded and up <= 0,
+        combat: %{creature.combat | hits: []},
         transition: transition,
         transition_time: time
     }
@@ -355,6 +374,7 @@ defmodule Wyram.Character.Runner do
       input: input,
       action: creature.action,
       contact: creature.contact,
+      hits: creature.combat.hits,
       dt: @dt
     }
   end
@@ -459,6 +479,7 @@ defmodule Wyram.Character.Runner do
   defp carry(turn, next, :arrive),
     do: act(%{turn | destination: next.destination}, next.action)
 
+  defp carry(turn, next, :update), do: act(%{turn | hits: next.hits}, next.action)
   defp carry(turn, next, _phase), do: act(turn, next.action)
 
   defp act(%{action: same} = turn, same), do: turn

@@ -2,6 +2,7 @@ use crate::paint::{self, Piece};
 use crate::{
     animation::Animator,
     camera::View,
+    hits::{self, Label},
     posed::Poses,
     replica::{Replica, Snapshot},
     rig::{self, Rig, Source},
@@ -68,6 +69,15 @@ impl Scene {
             }
         }
         player
+    }
+    /// The hits that the others show, with the eye, where it looks and what is up there.
+    pub fn hits(&self, world: &VoxelWorld, view: [Vec3; 3], field_of_view: f32) -> Vec<Label> {
+        let labels = self.peers.values().filter_map(|replica| {
+            let state = replica.state.as_ref()?;
+            let feet = replica.sample(world) - Vec3::Y * state.eye_height;
+            hits::label(state, feet, view, field_of_view)
+        });
+        labels.collect()
     }
     /// The part of its present stride that the player made, unless it doesn't walk or run now.
     pub fn stride(&self) -> Option<f32> {

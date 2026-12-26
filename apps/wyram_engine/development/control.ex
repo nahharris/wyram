@@ -1,6 +1,7 @@
 defmodule Wyram.Engine.Control do
   @moduledoc "Opt-in loopback JSON command socket for local automation."
   use GenServer
+  alias Wyram.Character.Hit
 
   alias Wyram.Engine.{
     Characters,
@@ -100,7 +101,8 @@ defmodule Wyram.Engine.Control do
 
   # Actor names describe trusted local callers, not credentials. Keep only
   # selected fields so neither tokens nor arbitrary input enter the history.
-  defp execute(%{"op" => op} = request) when op in ~w(teleport set_sky set_block player_edit) do
+  defp execute(%{"op" => op} = request)
+       when op in ~w(teleport set_sky set_block player_edit hit) do
     actor = Map.get(request, "actor", "local")
 
     {label, result} =
@@ -141,7 +143,7 @@ defmodule Wyram.Engine.Control do
     connected = ClientPort.snapshot().connected
 
     operations =
-      ~w(session status inspect set_block player_edit set_sky trace capture profile edit frame packets sweep stacks)
+      ~w(session status inspect set_block player_edit hit set_sky trace capture profile edit frame packets sweep stacks)
 
     %{
       ok: true,
@@ -198,6 +200,19 @@ defmodule Wyram.Engine.Control do
       end
     else
       error("invalid_request")
+    end
+  end
+
+  defp dispatch(%{"op" => "hit", "creature" => id} = request) do
+    case read_hit(request) do
+      {:ok, hit} ->
+        case Characters.hit(id, hit) do
+          :ok -> %{ok: true}
+          {:error, reason} -> error(Atom.to_string(reason))
+        end
+
+      :error ->
+        error("invalid_request")
     end
   end
 
@@ -267,6 +282,16 @@ defmodule Wyram.Engine.Control do
 
   defp chunk_key(x, y, z),
     do: {Integer.floor_div(x, 16), Integer.floor_div(y, 16), Integer.floor_div(z, 16)}
+
+  defp read_hit(request) do
+    part = Enum.find([:head, :body, :legs], &(Atom.to_string(&1) == request["part"]))
+    kind = Enum.find(Hit.kinds(), &(Atom.to_string(&1) == request["kind"]))
+    push = Map.get(request, "push", [0, 0, 0])
+    push = if is_list(push), do: List.to_tuple(push)
+    {harm, speed} = {Map.get(request, "harm", 0.0), Map.get(request, "speed", 1.0)}
+    hit = %Hit{part: part, kind: kind, harm: harm, speed: speed, push: push}
+    if Hit.valid?(hit), do: {:ok, hit}, else: :error
+  end
 
   defp player_position(nil), do: nil
   defp player_position(%{x: x, y: y, z: z}), do: [floor(x), floor(y), floor(z)]

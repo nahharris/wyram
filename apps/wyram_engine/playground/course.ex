@@ -11,16 +11,25 @@ defmodule Wyram.Playground.Course do
 
   `starts` names the places to begin from, as feet positions. The first one is used when
   no name is given.
+
+  `creatures` are `{id, creature, feet, yaw}`. Each has its own ID, and the creature is one that an
+  installed plugin declares, such as `"test_playground:light_dummy"`.
   """
   alias Wyram.Engine.{ChunkData, WorldGenerator}
 
   @enforce_keys [:id, :starts, :boxes]
-  defstruct [:id, :starts, :boxes]
+  defstruct [:id, :starts, :boxes, creatures: []]
 
   @type block :: String.t() | :air
   @type box :: {Range.t(), Range.t(), Range.t(), block()}
   @type position :: {float(), float(), float()}
-  @type t :: %__MODULE__{id: String.t(), starts: [{term(), position()}], boxes: [box()]}
+  @type creature :: {String.t(), String.t(), position(), float()}
+  @type t :: %__MODULE__{
+          id: String.t(),
+          starts: [{term(), position()}],
+          boxes: [box()],
+          creatures: [creature()]
+        }
   @type key :: {integer(), integer(), integer()}
 
   @ground ["wyram:grass", "wyram:dirt", "wyram:stone"]
@@ -45,6 +54,10 @@ defmodule Wyram.Playground.Course do
         boxes:
           Enum.map(course.boxes, fn {xs, ys, zs, block} ->
             {Range.shift(xs, dx), Range.shift(ys, dy), Range.shift(zs, dz), block}
+          end),
+        creatures:
+          Enum.map(course.creatures, fn {id, creature, {x, y, z}, yaw} ->
+            {id, creature, {x + dx, y + dy, z + dz}, yaw}
           end)
     }
   end

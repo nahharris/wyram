@@ -7,6 +7,7 @@ defmodule Wyram.Character.State do
     Body,
     Contact,
     Definition,
+    Hit,
     Immersion,
     Plain,
     Runner,
@@ -14,6 +15,7 @@ defmodule Wyram.Character.State do
   }
 
   @tick_ms 20
+  # At most 31 fields. A larger map is slower to change, and every step changes this one.
   defstruct position: {0.5, 71.38, 0.5},
             velocity: {0.0, 0.0, 0.0},
             body: nil,
@@ -32,8 +34,8 @@ defmodule Wyram.Character.State do
             survival: %{health: 1.0, thirst: 1.0, hunger: 1.0, breath: 1.0},
             harm_sequence: 0,
             respawn: nil,
-            burn: nil,
-            drink: nil,
+            liquids: %{burn: nil, drink: nil},
+            combat: %{hits: []},
             start: {0.5, 71.38, 0.5},
             carried: false,
             posture: :stand,
@@ -66,8 +68,8 @@ defmodule Wyram.Character.State do
           survival: %{health: float(), thirst: float(), hunger: float(), breath: float()},
           harm_sequence: non_neg_integer(),
           respawn: non_neg_integer() | nil,
-          burn: String.t() | nil,
-          drink: String.t() | nil,
+          liquids: %{burn: String.t() | nil, drink: String.t() | nil},
+          combat: %{hits: [Hit.t()]},
           start: vector(),
           carried: boolean(),
           posture: atom(),
@@ -113,8 +115,10 @@ defmodule Wyram.Character.State do
       new(definition.body, definition.abilities, definition.position)
       | model: definition.model,
         poses: definition.poses,
-        burn: definition.burn && Ref.canonical_id(definition.burn),
-        drink: definition.drink && Ref.canonical_id(definition.drink),
+        liquids: %{
+          burn: definition.burn && Ref.canonical_id(definition.burn),
+          drink: definition.drink && Ref.canonical_id(definition.drink)
+        },
         yaw: definition.yaw,
         pitch: definition.pitch
     }
@@ -138,6 +142,16 @@ defmodule Wyram.Character.State do
     }
   end
 
+  @doc """
+  Give the creature a hit. It counts in its next step, after the ones it already got. Where terrain is
+  missing that step doesn't happen, and the hit waits for the one that does.
+  """
+  @spec hit(t(), Hit.t()) :: t()
+  def hit(state, %Hit{} = hit) do
+    if not Hit.valid?(hit), do: raise(ArgumentError, "invalid hit #{inspect(hit)}")
+    update_in(state.combat.hits, &(&1 ++ [hit]))
+  end
+
   @doc "Put the creature somewhere else, at rest, with everything its abilities remember reset."
   @spec teleport(t(), vector(), {number(), number()}, non_neg_integer()) :: t()
   def teleport(state, position, {yaw, pitch}, epoch) do
@@ -148,6 +162,7 @@ defmodule Wyram.Character.State do
         grounded: false,
         unavailable: false,
         contact: nil,
+        combat: %__MODULE__{}.combat,
         abilities: state.abilities |> Enum.map(& &1.settings) |> Runner.entries(),
         mode: :walk,
         carried: false,

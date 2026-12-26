@@ -28,6 +28,7 @@ mod glow;
 mod gpu;
 #[cfg(diagnostics)]
 mod gpu_timer;
+mod hits;
 mod hotbar;
 mod hud;
 mod icon;
@@ -1744,6 +1745,8 @@ impl Game {
             .view_at(eye, direction, target, &self.world, radius, feel.back);
         let field_of_view = feel.field_of_view(self.hud.settings.field_of_view);
         self.hud.landing = self.landing(&view, feel.up(view.direction), field_of_view);
+        let eyes = [view.position, view.direction, feel.up(view.direction)];
+        self.hud.hits = self.characters.hits(&self.world, eyes, field_of_view);
         self.characters.left_handed = self.hud.settings.left_handed;
         self.characters.selected = self.hud.hotbar.block();
         let size = self
@@ -1767,9 +1770,7 @@ impl Game {
         let range = rope.range().clamp(0., 64.);
         let way = rope.next_way(self.position, self.direction())?;
         let place = self.world.hook_landing(self.position, way, range)?;
-        let to = Mat4::look_to_rh(view.position, view.direction, up).transform_point3(place);
-        let height = -to.z * (field_of_view.to_radians() * 0.5).tan();
-        (to.z < -0.05).then(|| [to.x / height, -to.y / height])
+        hits::on_screen([view.position, view.direction, up], field_of_view, place)
     }
     fn edit(&mut self, place: bool) {
         let Some(id) = (if place {

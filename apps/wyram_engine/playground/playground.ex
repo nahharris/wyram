@@ -27,7 +27,8 @@ defmodule Wyram.Playground do
     Courses.Bounce,
     Courses.Hook,
     Courses.Swing,
-    Courses.Reel
+    Courses.Reel,
+    Courses.Combat
   ]
   @name "playground"
   @gap 6
@@ -78,6 +79,38 @@ defmodule Wyram.Playground do
     # The world opens only once this file exists, so an interrupted build starts over.
     :ok = WorldSave.write(world.directory, %{world.metadata | generator: generator})
     result
+  end
+
+  @doc """
+  The registry of a game with the creatures of the courses, if this is the playground.
+
+  They aren't saved, so they stand in their places again whenever it opens. A creature whose plugin
+  is missing is left out.
+  """
+  @spec populate(map(), map()) :: map()
+  def populate(registry, %{name: @name}) do
+    placed =
+      for %{creatures: creatures} <- layout(),
+          {id, creature, position, yaw} <- creatures,
+          %{} = definition <- [registry.content[{:character, creature}]],
+          do: %{definition | id: id, position: position, yaw: yaw, pitch: 0.0}
+
+    models = Enum.map(placed, & &1.model)
+    poses = Enum.flat_map(placed, &Map.values(&1.poses))
+
+    Map.merge(registry, %{
+      placed: placed,
+      character_models: add(registry, :character_models, :model, models),
+      character_poses: add(registry, :character_poses, :pose, poses)
+    })
+  end
+
+  def populate(registry, _world), do: registry
+
+  defp add(registry, key, kind, ids) do
+    known = Map.fetch!(registry, key)
+    ids = Enum.uniq(ids) -- Enum.map(known, & &1.id)
+    known ++ Enum.map(ids, &Map.fetch!(registry.content, {kind, &1}))
   end
 
   @doc "Deletes the playground in a directory of worlds, so that it is built again."
