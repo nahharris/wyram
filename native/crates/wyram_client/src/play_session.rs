@@ -141,6 +141,7 @@ fn key(name: &str) -> Option<KeyCode> {
         KeyF,
         KeyV,
         KeyC,
+        KeyM,
         Space,
         ShiftLeft,
         ControlLeft,
