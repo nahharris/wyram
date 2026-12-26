@@ -29,7 +29,8 @@ fine = Enum.flat_map(~w(bright_bone_shaft bright_bone_slender bright_bone_tip), 
 trees =
   ~w(mantle_oak white_birch copper_hazel flag_alder red_willow wing_maple seam_elm archwood
      wellheart broadmast umbrella_tree black_spruce amber_larch flag_pine knee_cypress
-     well_fig ladder_fig drop_pear)
+     well_fig ladder_fig drop_pear arch_mangrove bottle_tree comb_yew crook_laurel dwarf_willow
+     gold_poplar kilnwood lid_myrtle pane_plum red_palm rope_juniper skirt_tupelo smoke_tamarisk wall_ceiba)
 
 parts_for = fn part -> for tree <- trees, do: tree <> "_" <> part end
 
@@ -43,7 +44,9 @@ ground =
             forest_loam_grass sandy_loam sandy_loam_grass red_clay red_clay_grass granite_gravel
             granite_gravel_grass woodland_turf cobbles slate limestone sandstone prairie_loam
             prairie_loam_grass peat flood_silt flood_silt_grass river_gravel quartz_sand
-            fen_mat chalk limestone_gravel flowstone fork_humus)
+            fen_mat chalk limestone_gravel flowstone fork_humus alpine_turf basalt black_sand
+            ember_crust frozen_loam heath_turf marble moraine_gravel packed_snow pale_siltstone
+            pumice red_cinder ribbon_stone ridge_slate rose_salt salt_crust sandstone_gravel steamstone)
 
 for {parts, names} <- [
       {["root" | parts_for.("root")], timber ++ ground ++ variants.("wet_mud") ++ fine},

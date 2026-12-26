@@ -2,7 +2,7 @@
 
 Starting roster accepted on 25 December 2026
 
-[Surface biomes](surface-biomes.md) records the agreed direction. Start with **20 families**. Their **120 possible variants** are studies. Families can have different numbers of variants. Individual names, routes, plants and phenomena remain candidates except where a [family study](woodland.md) records an agreement. [World generation](../world-generation.md#surface-families) describes the first playable versions of Woodland, Grasslands, Needlewoods, Wetlands, Riverlands, Sinklands and Boughlands.
+[Surface biomes](surface-biomes.md) records the agreed direction. Start with **20 families**. Their **120 possible variants** are studies. Families can have different numbers of variants. Individual names, routes, plants and phenomena remain candidates except where a [family study](woodland.md) records an agreement. All 20 families now have a playable version. Visit them on the [seed 2026 route](../world-generation.md#a-walk-through-the-realms). The [regional map](../world-generation.md#surface-families) joins Woodland and its six neighbors to the later waves of [climate](playable-climates.md), [geology](playable-geology.md), and [wonders and coasts](playable-wonders.md).
 
 ## How to read the land
 

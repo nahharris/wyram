@@ -4,7 +4,7 @@ This document describes implemented generation contracts. The [world vision](gam
 
 Wyram uses sea level **Y=0** in a **2,048-block** world: **-1,024 through 1,023**, inclusive. Chunk coordinates span **-64 through 63** vertically. The bounds and the sea level belong to the selected game plugin, rather than the renderer. Rock with caves reaches down to Y=-1,016.
 
-A plugin chooses its own `min_y` and `height`. The height is a multiple of 16 from 64 to 2,048, and the world lies between -4,096 and 4,095. The shape of the land, its climate and its biomes follow from the sea level and don't change with the height of the world. Blocks can be placed and dug from the lowest layer to the highest one. New Wyram worlds have [seven Surface families](#surface-families). The underworld is the [crystal dark](#rooms) and the skies are the [high meadows](#islands). The ocean has open sea and [kelp forests](#kelp-forests).
+A plugin chooses its own `min_y` and `height`. The height is a multiple of 16 from 64 to 2,048, and the world lies between -4,096 and 4,095. The shape of the land, its climate and its biomes follow from the sea level and don't change with the height of the world. Blocks can be placed and dug from the lowest layer to the highest one. New Wyram worlds have [twenty Surface families](#surface-families). The underworld is the [crystal dark](#rooms) and the skies are the [high meadows](#islands). The ocean has open sea and [kelp forests](#kelp-forests).
 
 ## Pipeline and ownership
 
@@ -28,8 +28,8 @@ A world has four realms above each other. Each one picks its biomes on its own, 
 
 | Realm | Heights in Wyram | What it is |
 | --- | --- | --- |
-| `:skies` | 500 to 1,000 | floating islands |
-| `:surface` | 0 to 500 | dry land |
+| `:skies` | 548 to 1,000 | floating islands |
+| `:surface` | -4 to 532 | land, inland pools and river beds |
 | `:ocean` | -300 to 0 | the sea and its floor |
 | `:underworld` | -1,000 to -100 | rock with caves, below everything, also below the ocean |
 
@@ -42,6 +42,7 @@ A world has four realms above each other. Each one picks its biomes on its own, 
 | `underworld` | `{-1000, -100}` | its lowest and highest place |
 | `skies` | `{500, 1000}` | islands lie between these heights, see [islands](#islands) |
 
+Wyram sets `highest_land` to 532 and `skies` to `{548, 1000}`. The lowest island band starts 16 blocks above the highest possible summit.
 - The underworld stays at least 96 blocks below the ground before biomes move it, so it begins deeper below the ocean. Its roof is uneven by up to 16 blocks. Its rock goes on to the bottom of the world.
 - The coast lies in the same place whatever the biomes are. An `elevation_offset` fades out toward the shore, so land never sinks into the sea and no sea floor rises out of it.
 - Heights may lie beyond the world. A world that ends above -100 has no underworld. Islands must fit into the world, so one that ends lower must not list biomes of the skies.
@@ -59,28 +60,54 @@ Wyram has these biomes:
 | Riverlands | low valleys | flood silt, willow banks, sand and gravel bars, river mint and water in deeper channels |
 | Sinklands | warm carbonate country | limestone hollows with bare rims, chalk, flowstone, well figs and ferns |
 | Boughlands | warm, wet valleys | ladder figs with woven walks, drop pears, sun orchids and basket moss |
+| Tundra | wind-scoured cold plains | heath turf, crust lichen, willow carpet and frost cotton above frozen loam |
+| Icefields | coldest high country | packed snow, seams of ash ice and outcrops of bubble ice |
+| Rainforests | hot, wet lowlands | wall ceibas, red palms, curtain vines and scarlet fruit |
+| Thornlands | hot, dry slopes | bottle trees and spreading umbrella trees over candle thorn and scrub |
+| Red Desert | dunes and stepped mesas | ironstone, sandstone gravel, cacti and hooked scrub |
+| Salt Basins | dry inland depressions | white and pink salt, gravel beaches and tamarisk near fresh ground |
+| Firelands | volcanic ridges and bowls | basalt, red cinder, black sand and stands of kilnwood |
+| High Ranges | folded mountain belts | marble and slate peaks, alpine turf, packed snow and moraine gravel |
+| Cloud Forests | wet uplands | orchid mats, cloud lichen, comb yew and crook laurel |
+| Chalice Fields | magic-rich grasslands | giant cups on green stalks, fallen petals and dry husks |
+| Glass Reefs | dry mineral flats | sailglass ridges with frosted tips, glass chips and lee broom |
+| Winter Gardens | cold sheltered pockets | ice arches, pane plums, spring moss and winter bloom |
+| Coasts | the last slopes and strand above the sea | shell sand, gravel, chalk steps, black sand and sheltered palms or mangroves |
 | Open sea | cold and deep water away from the coasts | a wide, dark floor of silt with a few boulders and thin sea grass, now and then a pale coral as the only light, remains half sunk in the silt; the sky is gray and often misty |
 | Kelp forest | warm, shallow water along the coasts, on a floor lifted by up to 32 blocks | shell sand, kelp up to the surface, coral, sea grass |
 | Crystal dark | -100 down to the bottom of the world | halls of dark rock lit by blue crystals, chasms from the land, remains with halls around them, sealed caverns behind violet veins |
-| High meadows | islands from 500 to 1,000 | meadows with bushes and low, wide trees that hold on with their roots, ponds, brooks that fall into mist, the youngest remains |
+| High meadows | islands from 548 to 1,000 | meadows with bushes and low, wide trees that hold on with their roots, ponds, brooks that fall into mist, the youngest remains |
 
 ### A walk through the realms
 
 Start a new world with seed 2026. The first seven stops visit all four realms near the start. The rest take you farther afield to see every Surface family. Follow the coordinates in the corner of the screen. V switches flying on and off.
 
-1. **Needlewoods**, `672 12 672`. Look for amber larch and black spruce near the reeds. Fallen needles cover patches of the forest floor.
-2. **Spruce stand**, `800 36 835`. Look beneath the grass for forest loam and granite. Older worlds can still have mesas here.
+1. **Needlewoods**, `288 58 1440`. Look for flag pine and black spruce near the fireweed. Fallen needles cover patches of the forest floor.
+2. **Spruce stand**, `800 36 835`. A few spruce reach onto the heath. Look beneath the turf for frozen loam and granite.
 3. **Chasm**, `849 96 998`. A way down begins here. One can walk it without a fall, to a hall at `863 -200 1054`.
 4. **Crystal dark**, the hall itself. Blue crystals are the only light.
 5. **Sealed cavern**. Violet veins show in the rock near `870 -233 1064`. Dig along them, down to the hall around `863 -293 1054`.
 6. **Kelp forest**, `850 -8 462`. Dive between the stems. The pale coral shines at night. Where the floor drops into the dark and turns to silt, the open sea begins.
-7. **Islands**, `168 600 544`. Fly up beside it, at `300 0 700`, through the rain clouds, which lie from 600 to 664 above the sea. Water runs from the pond over the rim.
+7. **Islands**, `168 572 560`. Fly up beside it, at `300 0 700`, through the rain clouds, which lie from 600 to 664 above the sea. Water runs from the pond over the rim.
 8. **Wetlands**, `576 4 1440`. Stand on the fen mat and look for peat and flood silt beside the pools.
 9. **Riverlands**, `594 2 1728`. Look for river mint along the silty bank.
 10. **Woodland**, `1152 81 1728`. Follow the roots of a mantle oak across the grass. Dig just below the grass to find red clay.
 11. **Boughlands**, `288 54 2304`. Look for ladder figs and drop pears above the tree ferns. Search the ground for basket moss and sun orchids. At `412 94 2366` a birch meadow crosses between two living giants.
 12. **Sinklands**, `2304 37 2592`. Look for a well fig among tree ferns and bird’s nest ferns.
 13. **Grasslands**, `-2016 26 -5184`. Fly out to the prairie. Look beneath the dry grass for prairie loam.
+14. **Tundra**, `1056 52 416`. Follow the strips of willow carpet across the heath.
+15. **Icefields**, `-5344 122 5792`. Look for air pockets and dark streaks in the ice beside the moraine.
+16. **Rainforests**, `-2272 27 5536`. Walk under wall ceibas and look for the red palms through the vines.
+17. **Thornlands**, `-2272 155 -5728`. Look for the broad umbrellas and rounded trunks above the thorns.
+18. **Red Desert**, `-3168 69 -5344`. Follow the sandstone gravel up to a shelf of ironstone.
+19. **Salt Basins**, `-4064 11 -12768`. Look for smoke tamarisk on the old lake margin. For a broad salt pan, try `800 2 32032`.
+20. **Firelands**, `800 41 7328`. Climb from black sand to the red cinder beds.
+21. **High Ranges**, `-7776 457 -96`. Fly above the last patches of alpine turf. Look down the marble face.
+22. **Cloud Forests**, `1184 194 2848`. Find orchid mats under the crooked canopy.
+23. **Chalice Fields**, `4768 121 -5216`. Look over the rim of a red cup and down into the bowl.
+24. **Glass Reefs**, `-96 42 -6880`. Walk between the green sails. Look for chips around their bases.
+25. **Winter Gardens**, `-1120 84 -96`. Look for pink flowers and moss near the foot of a roof of ice.
+26. **Coasts**, `-2528 6 -2528`. Follow the flag pines across the last dunes to the shell sand.
 
 Look for these remains in the same world. The strays call for diving or a trip underground.
 
@@ -89,8 +116,8 @@ Look for these remains in the same world. The strays call for diving or a trip u
 - **First generation**, `-1727 119 416`. Look down over the weathered claws of a Furrowhorn.
 - **Off the coast**, `-1277 -30 2516`. Dive to the bright forequarters of a young Furrowhorn.
 - **Underground**, `2251 -492 -4153`. A hall has opened around a second-generation ribcage.
-- **Stone trunk**, `-749 90 2691`. Look down over the grass and leaves on the broken top. The rings show through the gaps.
-- **Hollow giant**, `233 12 898`. One can go in at the foot and look up the shaft.
+- **Stone trunk**, `2162 54 7354`. Look down over the grass and leaves on the broken top. The rings show through the gaps.
+- **Hollow giant**, `1771 58 -397`. One can go in at the foot and look up the shaft.
 
 `scripts/test-realms.exs` visits the same places in the packaged game and fails if a realm or its blocks are missing. Change both together.
 
@@ -173,7 +200,7 @@ The realm decides which fields a biome needs:
 | `rooms`, `cover` | no | no | yes | no |
 | `structures` stand | on dry land | on the sea floor, in the water | at any depth: inside the rock, or in a [hall](#halls) | on islands that hold all of them |
 
-A field that is missing or means nothing in the realm fails the build. So does a biome in no realm or in an unknown one: `invalid biome Elixir.MyGame.Biomes.Wilderness: unknown realm :sky; expected one of :surface, :ocean, :underworld, :skies`. Each realm can have 32 biomes with 64 features in total.
+A field that is missing or means nothing in the realm fails the build. So does a biome in no realm or in an unknown one: `invalid biome Elixir.MyGame.Biomes.Wilderness: unknown realm :sky; expected one of :surface, :ocean, :underworld, :skies`. Each realm can have 32 biomes with 64 feature placement grids in total. The seven tree forms share one draw per grove. Forest profiles reserve a second draw between the first set of positions. Other features each take one grid.
 
 `Biome` is the common data model for these declarations. Game builders can assemble multiple biomes and transition biomes. Unspecified climate axes default to 0.5. A transition biome is a separately named biome with its own climate center, surface palette and feature rules; placing it between other centers gives it weight through that region. `blend` controls how broadly centers overlap. Elevation offsets blend continuously, while each column takes the materials, features and structures of one biome per realm. All realms share `blend` and `borders`.
 
@@ -207,19 +234,21 @@ An ocean biome can grow kelp with two thin blocks. Give them separate tags. Let 
 
 ### Surface families
 
-A Surface with exactly one [grove](../apps/wyram_plugin_api/lib/wyram/world_gen/grove.ex) of each profile uses the [regional map](../native/crates/wyram_core/src/worldgen/regions.rs). Other sets keep the earlier climate picker. Existing Woodland saves keep the original six-part grove on disk. Make a fresh world to visit these families.
+Start a fresh world to explore the [twenty families](game-design/surface-atlas.md). The [regional map](../native/crates/wyram_core/src/worldgen/regions.rs) recognizes one [grove](../apps/wyram_plugin_api/lib/wyram/world_gen/grove.ex) per profile. A catalog with just the first seven profiles uses their smaller map. Other combinations use the ordinary climate picker.
 
-Temperature and humidity pick the broad country. Elevation cools ridges, continentalness limits wet lowlands, and a separate field favors carbonate beds. A Woodland strip separates incompatible competitors in the [crossing table](game-design/surface-crossings.md#field-index). Weather and air blend using the same scores. Independent fields pick smaller stands, variations in the ground and the reach of magic.
+Temperature and humidity pick the broad country. Elevation cools ridges, continentalness limits wet lowlands, and separate fields favor carbonate beds, uplift, volcanic heat and magic. The first seven families establish the underlying landscape. Each newcomer needs a strong compatible neighbor in the [crossing table](game-design/surface-crossings.md#field-index). A strong incompatible rival leaves a stretch of the underlying country between them. Weather and air blend using the same scores. Smaller patches vary with the stand, bedrock and local magic fields.
 
 To change the size of the country in a plugin, scale the Surface `temperature` and `humidity` fields together in the world generation settings. Their defaults of 1,024 and 768 give regional wavelengths of 6,144 blocks. Halve both for shorter trips, or double both for broader regions. The coast, individual trees, planting grid, 380-block stand field and 640-block magic field retain their own scales. A region can end early at water. There is no size slider in the client yet.
 
 Rivers and marshes cut into the existing terrain. Only depressions that reach the water table fill, using the same water as the ocean. Inland pools retain their Surface climate and never grow kelp. Sinklands hollows can have a steep lip, broken by gentler saddles. Some drops still require a climb. These fields do not simulate water flowing from a watershed.
 
+Coasts follow the original shoreline. Their upper edge wanders between five and fourteen blocks above the sea on the underlying terrain. Any family can face the sea. Only compatible neighbors exchange vegetation on the sheltered side. The wash extends from sea level through at least the next two blocks of elevation. The same deposit rules apply at the waterline, so the foot of a gravel bank stays mineral. An inland pool keeps its own family.
+
 Where two compatible families are nearly tied, they can trade patches of ground and vegetation. Their score gap sets the reach. A slow change in climate makes for a wider crossing. On ground at least three blocks above sea level, a 37-block field picks out groves and smaller 13- and 15-block fields break up the edges of the soil and vegetation separately. Turf and its matching soil travel together. Deeper rock, terrain height and landmark ownership stay local. Exposed sinkhole lips stay clear. High river terraces and grassland slopes drain in patches even when they are close to a channel.
 
-Each family uses the same 17-block planting grid. The grove at a planting position picks one tree or leaves a gap. Woodland, Needlewoods and Boughlands also try the space between four neighboring squares. This second position can shift a block in each direction. The original row of ladder figs can still carry an upper walk. The other four families keep a single opportunity per square in their interiors. A clump of forest can bring the second position across the edge.
+Each family uses the same 17-block planting grid. The grove at a planting position picks one tree or leaves a gap. Woodland, Needlewoods, Boughlands, Rainforests and Cloud Forests also try the space between four neighboring squares. This second position can shift a block in each direction. The original row of ladder figs can still carry an upper walk. The other fifteen families keep a single opportunity per square in their interiors. A clump of forest can bring the second position across the edge.
 
-In a fresh world with seed 2026, look across the Grasslands and Riverlands boundary near `-2176 10 -4816`. Follow the patches of straw-colored turf past the first trees. At `-2000 26 -5184` look for groups of trees along the Woodland edge. A river terrace at `-1440 13 1312` shows where the sand breaks around a boulder.
+For field notes, see [climates](game-design/playable-climates.md), [geology](game-design/playable-geology.md) and [wonders and coasts](game-design/playable-wonders.md). The [route](#a-walk-through-the-realms) gives a seed and coordinates for each family.
 
 Each neighboring grove shares Woodland's structures unless it defines its own population with the same salt. One Crownback, petrified trunk or ancient tree can straddle a transition. Around exposed Crownbacks and petrified groves, ordinary trees leave a clearing 16–36 blocks in radius according to the reach of the remains. Buried finds give no such clue. The Boughlands also have their own [Upper Pasture](../plugins/wyram/lib/upper_pasture.ex) on a separate 208-block grid.
 
@@ -233,8 +262,21 @@ A neighboring profile supplies six ordered `local` blocks.
 | `:riverlands` | `FloodSilt`, `FloodSiltGrass`, `RiverGravel`, `QuartzSand`, `RedOsier`, `RiverMint` |
 | `:sinklands` | `Chalk`, `LimestoneGravel`, `Flowstone`, `SpringMoss`, `BirdsNestFern`, `TreeFern` |
 | `:boughlands` | `WovenBough`, `ForkHumus`, `BasketMoss`, `SunOrchid`, `Fallfruit`, `TreeFern` |
+| `:tundra` | `Peat`, `SnowCrust`, `FrostCotton`, `CrustLichen`, `WillowCarpet`, `SunCup` |
+| `:icefields` | `PackedSnow`, `Ice`, `BubbleIce`, `AshIce`, `MoraineGravel`, `NoonIce` |
+| `:rainforests` | `FloodSilt`, `FloodSiltGrass`, `TreeFern`, `CurtainVine`, `ScarletPalmFruit`, `SkyLeaf` |
+| `:thornlands` | `Sand`, `SandstoneGravel`, `HookScrub`, `CandleThorn`, `DryGrass`, `CompassBriar` |
+| `:red_desert` | `DryGrass`, `HookScrub`, `Ochre`, `Ironstone`, `RibbonStone`, `Cactus` |
+| `:salt_basins` | `SaltCrust`, `RoseSalt`, `QuartzSand`, `FloodSilt`, `SaltGrass`, `RedSamphire` |
+| `:firelands` | `Basalt`, `RedCinder`, `BlackSand`, `Steamstone`, `EmberCrust`, `TreeFern` |
+| `:high_ranges` | `RidgeSlate`, `Marble`, `AlpineTurf`, `PackedSnow`, `MoraineGravel`, `WillowCarpet` |
+| `:cloud_forests` | `Basalt`, `Peat`, `CloudLichen`, `WetMoss`, `OrchidMat`, `MistThread` |
+| `:chalice_fields` | `ChaliceStem`, `RedPetal`, `ChaliceHusk`, `NightPetal`, `ChaliceBud`, `PetalFall` |
+| `:glass_reefs` | `PaleSiltstone`, `AmberSailglass`, `GreenSailglass`, `FrostedSailglass`, `GlassChips`, `LeeBroom` |
+| `:winter_gardens` | `RoofIce`, `Steamstone`, `WinterBloom`, `IceBlossom`, `SpringMoss`, `TreeFern` |
+| `:coasts` | `Ice`, `Pumice`, `MoonShell`, `BlackSand`, `FloodSilt`, `Chalk` |
 
-Woodland is the default profile and leaves `local` empty. Each tree slot supplies the complete wood, including its own root and branch. The [Wilderness catalog](../plugins/wyram/lib/biomes/surface.ex) gives the climate, weather, air and species substitutions for each family.
+Woodland is the default profile and leaves `local` empty. Each tree slot supplies the complete wood, including its own root and branch. The [biome catalog](../plugins/wyram/lib/biomes.ex) gives the climate, weather, air and species substitutions for each family.
 
 ### Woodland stands
 
@@ -393,9 +435,9 @@ first band the usual rock remains. The surface and three blocks of soil cover
 the rock except on exposed walls between ledges. Use up to 32 bands in
 increasing order, from -4096 to 4095.
 
-In a world saved with the earlier Red Desert biome, seed 67 starts among
-mesas. New worlds use the seven families instead. The mesa and band
-settings remain available to plugins and the desert blocks remain placeable.
+The original two-family fixture still tests mesa uplift and rock bands.
+The current Red Desert takes its stepped relief from the regional map and
+its deposits from local ground conditions. Plugins can still specify mesa and band settings.
 Distant tiles keep the bands at their original heights, including at the rim.
 
 ### Islands
@@ -410,7 +452,7 @@ The islands of the skies are flat on top and hang down in bare rock. Each takes 
 | `relief` | 8 | how far the hills of a meadow rise and fall |
 | `threshold` | 0.62 | how much of the sky stays empty, from 0.5 to 0.9 |
 
-- An island lies in one layer, and no block of it lies outside. The heights between two layers stay free. Wyram uses `[{500, 585}, {615, 735}, {765, 935}, {965, 1000}]`, which leaves room for clouds at 600, 750 and 950.
+- An island lies in one layer, and no block of it lies outside. The heights between two layers stay free. Wyram uses `[{548, 585}, {615, 735}, {765, 935}, {965, 1000}]`, which leaves room for clouds at 600, 750 and 950.
 - At most one island lies in each column, so islands never hang above each other. One can still see higher ones beyond the rim of a lower one.
 - Each island lies inside one square. The largest squares are as wide as the scale of the field, the others a half or a quarter of that. A place knows its island from its squares alone, so chunks, distant tiles and any order of loading agree.
 - Most islands wider than 36 blocks have a pond and the bed of a brook that bends its way to the rim, in a dale of its own. Wide ones can have two. The water lies below every hill of the meadow, so it never stands above its banks.

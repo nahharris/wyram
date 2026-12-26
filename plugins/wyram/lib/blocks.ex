@@ -19,6 +19,9 @@ defmodule Wyram.Blocks do
   include Wyram.Blocks.Riverlands
   include Wyram.Blocks.Sinklands
   include Wyram.Blocks.Boughlands
+  include Wyram.Blocks.Climates
+  include Wyram.Blocks.Geology
+  include Wyram.Blocks.Wonders
   include Wyram.Blocks.Lantern
   include Wyram.Blocks.AncientTrees
   include Wyram.Blocks.DeadTrees

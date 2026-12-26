@@ -111,7 +111,7 @@ survey = fn resource, extent ->
 end
 
 alone = only.(&(&1.salt == 510))
-anchors = survey.(alone, 32_768)
+anchors = survey.(alone, 65_536)
 others = survey.(only.(&(&1.salt != 510)), 16_384)
 inside = Enum.filter(anchors, fn {x, _, z} -> x in -16_384..16_383 and z in -16_384..16_383 end)
 true = Enum.sort(survey.(context.resource, 16_384)) == Enum.sort(inside ++ others)
@@ -122,7 +122,7 @@ surface = for b <- config.biomes, b.realm == :surface, do: b.id
 true = Enum.sort(Map.keys(counts)) == Enum.sort(surface)
 
 nearest =
-  for {x, _, z} = p <- anchors, max(abs(x), abs(z)) < 32_768 - 2 * trunks.distance do
+  for {x, _, z} = p <- anchors, max(abs(x), abs(z)) < 65_536 - 2 * trunks.distance do
     distances = for {a, _, b} = q <- anchors, p != q, do: (x - a) ** 2 + (z - b) ** 2
     :math.sqrt(Enum.min(distances))
   end
@@ -133,7 +133,7 @@ true = length(nearest) > 150
 true = abs(mean - trunks.distance) < trunks.distance / 10
 
 # Two exposed groves carry local soil and living leaves on the broken tops.
-for {x, y, z, soil} <- [{-749, 86, 2691, "red_clay"}, {4091, 113, -799, "forest_loam"}] do
+for {x, y, z, soil} <- [{10921, 25, -3834, "red_clay"}, {4092, 13, -803, "forest_loam"}] do
   true = World.get_block(x, y, z) in Enum.map(stones, &hd/1)
 
   for {name, dy} <- Enum.with_index([soil, soil <> "_grass", "mantle_oak_leaves"], 1) do

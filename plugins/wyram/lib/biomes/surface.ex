@@ -13,6 +13,16 @@ defmodule Wyram.Biomes.Surface.Family do
       {:__aliases__, [], [:Wyram, :Blocks, String.to_atom(Atom.to_string(species) <> suffix)]}
     end
 
+    {spacing, height, density} =
+      case profile do
+        :chalice_fields -> {23, 16, 0.82}
+        :glass_reefs -> {18, 24, 0.94}
+        :winter_gardens -> {26, 14, 0.88}
+        profile when profile in [:thornlands, :red_desert] -> {24, 7, 0.57}
+        :icefields -> {36, 12, 0.66}
+        _ -> {56, 8, 0.44}
+      end
+
     structures =
       case profile do
         :woodland -> quote(do: {Wyram.Remains, :woodland})
@@ -27,9 +37,9 @@ defmodule Wyram.Biomes.Surface.Family do
           climate: unquote(opts[:climate]),
           weather: unquote(opts[:weather]),
           air: unquote(opts[:air]),
-          surface: Blocks.ForestLoamGrass,
-          soil: Blocks.ForestLoam,
-          rock: Blocks.Granite,
+          surface: unquote(Keyword.get(opts, :surface, quote(do: Blocks.ForestLoamGrass))),
+          soil: unquote(Keyword.get(opts, :soil, quote(do: Blocks.ForestLoam))),
+          rock: unquote(Keyword.get(opts, :rock, quote(do: Blocks.Granite))),
           water: Blocks.Water,
           grove: %Grove{
             profile: unquote(profile),
@@ -83,7 +93,7 @@ defmodule Wyram.Biomes.Surface.Family do
               spacing: 17,
               density: 0.87,
               radius: 9,
-              height: 22,
+              height: unquote(if profile == :rainforests, do: 36, else: 22),
               support_depth: 8,
               salt: 101
             },
@@ -109,7 +119,7 @@ defmodule Wyram.Biomes.Surface.Family do
               spacing: 17,
               density: 0.95,
               radius: 4,
-              height: 6,
+              height: unquote(if profile == :thornlands, do: 12, else: 6),
               support_depth: 8,
               salt: 103
             },
@@ -160,7 +170,7 @@ defmodule Wyram.Biomes.Surface.Family do
               branch: unquote(part.(:SeamElm, "Branch")),
               spacing: 17,
               density: 0.83,
-              radius: unquote(if profile == :boughlands, do: 11, else: 8),
+              radius: unquote(if profile in [:boughlands, :rainforests], do: 11, else: 8),
               height: 24,
               support_depth: 8,
               salt: 108
@@ -168,11 +178,16 @@ defmodule Wyram.Biomes.Surface.Family do
             %Feature{
               kind: :boulder,
               block: Blocks.Granite,
-              accent: Blocks.Granite,
-              spacing: 56,
-              density: 0.44,
+              accent:
+                unquote(
+                  if profile in [:thornlands, :red_desert],
+                    do: quote(do: Blocks.Cactus),
+                    else: quote(do: Blocks.Granite)
+                ),
+              spacing: unquote(spacing),
+              density: unquote(density),
               radius: 7,
-              height: 8,
+              height: unquote(height),
               support_depth: 24,
               salt: 107
             }

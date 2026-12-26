@@ -1,6 +1,6 @@
 # Where Surface families meet
 
-These are proposed crossings for the [twenty families](surface-atlas.md#family-studies). [Woodland](woodland.md) and the six neighbors in its row are now playable. [World generation](../world-generation.md#surface-families) describes their present limits. The studies describe both directions of 53 possible family pairings. A world can contain just a few of them.
+These are proposed crossings for the [twenty families](surface-atlas.md#family-studies). All twenty have a playable version. Any family can face the sea. Only compatible pairs can trade vegetation on the landward side of a [beach](playable-wonders.md#the-last-step-before-the-sea). [World generation](../world-generation.md#surface-families) describes their present limits. The studies describe both directions of 53 possible family pairings. A world can contain just a few of them.
 
 At the playable crossings, look for two changes on the same walk. The grass underfoot can change while the last small stand of trees from the hillside is still overhead. On the return trip a patch of that grass may be the first sign of the hill. A boulder or a long Crownback spine stays in place as the cover around it changes.
 

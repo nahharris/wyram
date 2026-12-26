@@ -63,11 +63,25 @@ families = Enum.filter(biomes, &(&1.realm == :surface))
 # This is the order the native generator expects in each local palette.
 palettes = [
   boughlands: ~w(woven_bough fork_humus basket_moss sun_orchid fallfruit tree_fern),
+  chalice_fields: ~w(chalice_stem red_petal chalice_husk night_petal chalice_bud petal_fall),
+  cloud_forests: ~w(basalt peat cloud_lichen wet_moss orchid_mat mist_thread),
+  coasts: ~w(ice pumice moon_shell black_sand flood_silt chalk),
+  firelands: ~w(basalt red_cinder black_sand steamstone ember_crust tree_fern),
+  glass_reefs:
+    ~w(pale_siltstone amber_sailglass green_sailglass frosted_sailglass glass_chips lee_broom),
   grasslands: ~w(prairie_loam prairie_loam_grass dry_grass red_poppy blue_flax rainkeeper_leaf),
+  high_ranges: ~w(ridge_slate marble alpine_turf packed_snow moraine_gravel willow_carpet),
+  icefields: ~w(packed_snow ice bubble_ice ash_ice moraine_gravel noon_ice),
   needlewoods: ~w(needle_litter snow_crust fireweed bell_cone charred_wood peat),
+  rainforests: ~w(flood_silt flood_silt_grass tree_fern curtain_vine scarlet_palm_fruit sky_leaf),
+  red_desert: ~w(dry_grass hook_scrub ochre ironstone ribbon_stone cactus),
   riverlands: ~w(flood_silt flood_silt_grass river_gravel quartz_sand red_osier river_mint),
+  salt_basins: ~w(salt_crust rose_salt quartz_sand flood_silt salt_grass red_samphire),
   sinklands: ~w(chalk limestone_gravel flowstone spring_moss birds_nest_fern tree_fern),
+  thornlands: ~w(sand sandstone_gravel hook_scrub candle_thorn dry_grass compass_briar),
+  tundra: ~w(peat snow_crust frost_cotton crust_lichen willow_carpet sun_cup),
   wetlands: ~w(peat flood_silt fen_mat cane marsh_marigold cottongrass),
+  winter_gardens: ~w(roof_ice steamstone winter_bloom ice_blossom spring_moss tree_fern),
   woodland: []
 ]
 
@@ -75,13 +89,28 @@ true = Enum.map(families, & &1.grove.profile) == Keyword.keys(palettes)
 
 true = length(game.weather) == length(biomes)
 true = length(game.air) == length(biomes)
-7 = length(Enum.uniq_by(families, & &1.climate))
-7 = length(Enum.uniq_by(families, & &1.weather))
+20 = length(Enum.uniq_by(families, & &1.climate))
+20 = length(Enum.uniq_by(families, & &1.weather))
 
 # The route samples a place with clear footing and identifiable local materials
 # in each family. The native column, the weather table and the catalog must agree.
 route = [
-  needlewoods: {{672, 12, 672}, ~w(black_spruce_log amber_larch_log needle_litter reed)},
+  needlewoods: {{288, 58, 1440}, ~w(black_spruce_log flag_pine_log needle_litter fireweed)},
+  tundra: {{1056, 52, 416}, ~w(crust_lichen heath_turf frost_cotton willow_carpet)},
+  icefields: {{-5344, 122, 5792}, ~w(bubble_ice ice packed_snow ash_ice)},
+  rainforests:
+    {{-2272, 27, 5536}, ~w(wall_ceiba_log red_palm_log curtain_vine scarlet_palm_fruit)},
+  thornlands:
+    {{-2272, 155, -5728}, ~w(umbrella_tree_log bottle_tree_log candle_thorn hook_scrub)},
+  red_desert: {{-3168, 69, -5344}, ~w(sand cactus ironstone sandstone_gravel)},
+  salt_basins: {{-4064, 11, -12768}, ~w(quartz_sand smoke_tamarisk_log salt_grass)},
+  firelands: {{800, 41, 7328}, ~w(basalt black_sand red_cinder kilnwood_log)},
+  high_ranges: {{-7776, 457, -96}, ~w(marble alpine_turf moraine_gravel packed_snow)},
+  cloud_forests: {{1184, 194, 2848}, ~w(comb_yew_log crook_laurel_log cloud_lichen orchid_mat)},
+  chalice_fields: {{4768, 121, -5216}, ~w(chalice_husk chalice_stem red_petal petal_fall)},
+  glass_reefs: {{-96, 42, -6880}, ~w(frosted_sailglass green_sailglass glass_chips lee_broom)},
+  winter_gardens: {{-1120, 84, -96}, ~w(roof_ice pane_plum_log winter_bloom spring_moss)},
+  coasts: {{-2528, 6, -2528}, ~w(quartz_sand shell_sand flag_pine_log)},
   wetlands: {{576, 4, 1440}, ~w(fen_mat peat flood_silt water)},
   riverlands: {{594, 2, 1728}, ~w(flood_silt river_mint water)},
   woodland:
@@ -133,7 +162,7 @@ visit.(
   "former mesa",
   :surface,
   {800, 36, 835},
-  ~w(forest_loam_grass forest_loam granite black_spruce_log black_spruce_leaves)
+  ~w(heath_turf frozen_loam granite black_spruce_log black_spruce_leaves)
 )
 
 visit.(
@@ -172,13 +201,13 @@ visit.(
 visit.(
   "trunk turned to stone",
   :surface,
-  {-749, 90, 2691},
-  ~w(petrified_broadmast_bark petrified_broadmast_wood red_clay_grass mantle_oak_leaves)
+  {2162, 54, 7354},
+  ~w(petrified_broadmast_bark petrified_broadmast_wood forest_loam_grass mantle_oak_leaves)
 )
 
 visit.(
   "hollow giant",
   :surface,
-  {233, 12, 898},
+  {1771, 58, -397},
   ~w(weathered_archwood archwood_root needle_litter)
 )

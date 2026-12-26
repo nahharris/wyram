@@ -1,0 +1,10 @@
+# Complete the Surface atlas
+
+Extend the [first seven](2026-12-26-woodland-neighbors.md) using the [family studies](../../game-design/surface-atlas.md) and [crossings](../../game-design/surface-crossings.md). Each family needs reachable terrain, local materials, distinct stands and air, compatible neighbors and a reproducible visit in the installed game. The six proposed variants of each are field studies. Individual rare encounters and future crafting and weather mechanics can come later.
+
+1. **Climate.** Add Tundra, Icefields, Rainforests, Thornlands and Red Desert. Use broad temperature and humidity fields. Check that deep cold cannot jump to desert, and that bare ice, open ground and dense canopy all occur. Keep the single planting winner and the old remains.
+2. **Geology.** Add Salt Basins, Firelands, High Ranges and Cloud Forests. Relief must change travel. Keep depressions within the cover over the Underworld and mountains below the islands. Embed rock and sediments in the column. Keep ordinary water.
+3. **Otherworldly crossings and Coasts.** Add Chalice Fields, Glass Reefs, Winter Gardens and Coasts. Place large, collectible forms in bounded feature boxes. Test empty space inside them. Keep exposed beach deposits continuous down to sea level. Reproduce the counterexample of Woodland turf at the foot of a gravel beach. Preserve the actual sea boundary, ordinary water and wetland pools. Allow rare crests up to 532 and lift the lower edge of the first island band to 548 to leave clearance.
+4. **Fresh worlds.** Append profiles to the saved wire order. A complete set of twenty selects the new atlas. A complete set of seven still selects its earlier map. A partial set must neither index a missing family nor silently select the new atlas. Check negative coordinates, batch order, small and large scales, new world reloads, the packaged route and the web reader.
+
+Formal checks run on GitHub. The existing shape, terrain and population checks cover their stated inputs. Profile selection, exposure frequencies, aesthetics and travel remain sampled obligations.

@@ -4,13 +4,6 @@ use super::{
     Biome, Column, Feature, Field, Generator, Ground, Realm, caverns::Nearby, noise, structures,
 };
 
-mod boughlands;
-mod grasslands;
-mod needlewoods;
-mod riverlands;
-mod sinklands;
-mod wetlands;
-
 struct Habitat {
     warm: f64,
     wet: f64,
@@ -30,45 +23,69 @@ struct Profile {
     herb: fn(u8, &Grove, f64, f64, f64) -> u16,
 }
 
-fn profile(code: u8) -> Option<&'static Profile> {
-    match code {
-        1 => Some(&Profile {
-            site: grasslands::site,
-            ground: grasslands::ground,
-            tree: grasslands::tree,
-            herb: grasslands::herb,
-        }),
-        2 => Some(&Profile {
-            site: needlewoods::site,
-            ground: needlewoods::ground,
-            tree: needlewoods::tree,
-            herb: needlewoods::herb,
-        }),
-        3 => Some(&Profile {
-            site: wetlands::site,
-            ground: wetlands::ground,
-            tree: wetlands::tree,
-            herb: wetlands::herb,
-        }),
-        4 => Some(&Profile {
-            site: riverlands::site,
-            ground: riverlands::ground,
-            tree: riverlands::tree,
-            herb: riverlands::herb,
-        }),
-        5 => Some(&Profile {
-            site: sinklands::site,
-            ground: sinklands::ground,
-            tree: sinklands::tree,
-            herb: sinklands::herb,
-        }),
-        6 => Some(&Profile {
-            site: boughlands::site,
-            ground: boughlands::ground,
-            tree: boughlands::tree,
-            herb: boughlands::herb,
-        }),
-        _ => None,
+// Bind every implementation to its permanent profile number in one place.
+// Woodland (0) retains its pre-profile site rules and save format.
+macro_rules! profiles {
+    ($($id:literal => $name:ident),+ $(,)?) => {
+        $(mod $name;)+
+
+        fn profile(code: u8) -> Option<&'static Profile> {
+            match code {
+                $($id => Some(&Profile {
+                    site: $name::site,
+                    ground: $name::ground,
+                    tree: $name::tree,
+                    herb: $name::herb,
+                }),)+
+                _ => None,
+            }
+        }
+    };
+}
+
+profiles! {
+    1 => grasslands,
+    2 => needlewoods,
+    3 => wetlands,
+    4 => riverlands,
+    5 => sinklands,
+    6 => boughlands,
+    7 => tundra,
+    8 => icefields,
+    9 => rainforests,
+    10 => thornlands,
+    11 => red_desert,
+    12 => salt_basins,
+    13 => firelands,
+    14 => high_ranges,
+    15 => cloud_forests,
+    16 => chalice_fields,
+    17 => glass_reefs,
+    18 => winter_gardens,
+    19 => coasts,
+}
+
+fn bare(profile: u8, site: Site) -> bool {
+    let Site::Local(site) = site else {
+        return false;
+    };
+    match profile {
+        4 => riverlands::bare(site),
+        5 => sinklands::bare(site),
+        7 => tundra::bare(site),
+        8 => icefields::bare(site),
+        9 => rainforests::bare(site),
+        10 => thornlands::bare(site),
+        11 => red_desert::bare(site),
+        12 => salt_basins::bare(site),
+        13 => firelands::bare(site),
+        14 => high_ranges::bare(site),
+        15 => cloud_forests::bare(site),
+        16 => chalice_fields::bare(site),
+        17 => glass_reefs::bare(site),
+        18 => winter_gardens::bare(site),
+        19 => coasts::bare(site),
+        _ => false,
     }
 }
 
@@ -93,6 +110,12 @@ pub struct Grove {
     pub lantern: u16,
 }
 
+impl Grove {
+    pub(super) fn infill(&self) -> bool {
+        matches!(self.profile, 0 | 2 | 6 | 9 | 15)
+    }
+}
+
 pub(super) fn valid(b: &Biome) -> bool {
     let trees = || {
         b.features
@@ -108,7 +131,7 @@ pub(super) fn valid(b: &Biome) -> bool {
     b.realm == Realm::Surface
         && match grove.profile {
             0 => grove.local == [0; 6],
-            1..=6 => !grove.local.contains(&0),
+            1..=19 => !grove.local.contains(&0),
             _ => false,
         }
         && grove.stands.valid()
@@ -139,6 +162,48 @@ pub(super) struct Stand {
     limestone: bool,
 }
 
+impl Stand {
+    pub(super) fn formation(
+        &self,
+        grove: &Grove,
+        same: bool,
+        seed: u64,
+    ) -> super::formations::Form {
+        use super::formations::Form;
+        let rock = Form::Rock(self.ground.rock);
+        let Site::Local(site) = self.site else {
+            return rock;
+        };
+        if !same {
+            return rock;
+        }
+        let ids = grove.local;
+        match grove.profile {
+            8 => Form::Rock(ids[1 + (seed % 3) as usize]),
+            10 if thornlands::cactus(site) => Form::Cactus,
+            11 if red_desert::cactus(site) => Form::Cactus,
+            16 if !chalice_fields::bare(site) => Form::Cup {
+                stalk: ids[0],
+                bowl: ids[chalice_fields::accent(site)],
+                rim: ids[if chalice_fields::accent(site) == 3 {
+                    1
+                } else {
+                    3
+                }],
+            },
+            17 => Form::Sail {
+                glass: ids[glass_reefs::accent(site)],
+                foot: ids[0],
+            },
+            18 => Form::Arch {
+                ice: ids[0],
+                edge: ids[winter_gardens::accent(site)],
+            },
+            _ => rock,
+        }
+    }
+}
+
 impl Generator {
     pub(super) fn stand(
         &self,
@@ -166,7 +231,10 @@ impl Generator {
             return Some(home);
         };
         // No forest planted through a pool, mud layer or open limestone lip.
-        if place.height <= self.settings.sea_level + 2 || place.rim {
+        if place.height <= self.settings.sea_level + 2
+            || place.rim
+            || place.height >= self.settings.sea_level + 360
+        {
             return Some(home);
         }
         let (soil, plants) = border.borrow(self.seed, p, detail);
@@ -181,8 +249,7 @@ impl Generator {
             let grove = self.settings.biomes[bed.biome].grove.as_ref()?;
             if bed.ground.surface == grove.beds[8]
                 || bed.ground.surface == bed.ground.rock
-                || matches!((grove.profile, bed.site), (4, Site::Local(site)) if riverlands::bare(site))
-                || matches!((grove.profile, bed.site), (5, Site::Local(site)) if sinklands::bare(site))
+                || bare(grove.profile, bed.site)
             {
                 stand = bed;
             }
@@ -207,7 +274,7 @@ impl Generator {
         let b = &self.settings.biomes[biome];
         let grove = b.grove.as_ref()?;
         let height = top - self.settings.sea_level;
-        if height <= 0 && !matches!(grove.profile, 3 | 4) {
+        if height <= 0 && !matches!(grove.profile, 3 | 4 | 19) {
             return None;
         }
         let [warm, wet, _, erosion, _, tectonics] = climate;
@@ -362,6 +429,10 @@ pub(super) fn choose<'a>(
     hash: u64,
 ) -> Option<&'a Feature> {
     let stand = column.stand?;
+    if column.height >= g.settings.sea_level + 360 && g.realms[Realm::Surface as usize].len() == 20
+    {
+        return None;
+    }
     // A vault requires a real break in the surface. Leave the mouth clear.
     // Even at radius 16 the sampled slot must be in Nearby's 17-block margin.
     let near_slot = |d: i32| {

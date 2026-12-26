@@ -574,8 +574,19 @@ defmodule Wyram.WorldGenConfigTest do
     assert %{profile: :woodland, local: []} = grove = grove()
     wooded = Biome.new!(woodland())
     local = for i <- 1..6, do: Ref.new!("game", "local#{i}")
-    profiles = ~w(grasslands needlewoods wetlands riverlands sinklands boughlands)a
+
+    profiles =
+      ~w(grasslands needlewoods wetlands riverlands sinklands boughlands tundra icefields rainforests thornlands red_desert salt_basins firelands high_ranges cloud_forests chalice_fields glass_reefs winter_gardens coasts)a
+
     assert Grove.profiles() == [:woodland | profiles]
+
+    # The seven species share a placement grid in each family.
+    atlas =
+      for profile <- profiles do
+        %{wooded | id: Atom.to_string(profile), grove: %{grove | profile: profile, local: local}}
+      end
+
+    assert length(WorldGenConfig.new!(%{biomes: [wooded | atlas]}).biomes) == 20
 
     for profile <- profiles do
       regional = %{grove | profile: profile, local: local}

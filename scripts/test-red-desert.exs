@@ -1,5 +1,5 @@
-# New worlds have no red desert, but those that were made with one keep it. It is also the
-# only land with mesas, so its rise along a biome border is checked here.
+# The original two-family fixture isolates mesa uplift along a biome border.
+# The current Red Desert is exercised by the atlas route.
 alias Wyram.Engine.{Native, PluginManager, World, WorldGenerator}
 alias Wyram.Test.LegacySurface
 

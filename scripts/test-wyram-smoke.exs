@@ -35,11 +35,12 @@ true =
 
 true = Enum.sort(artifact.plugin.owned_modules) == manifest["modules"]
 
-# New worlds install Woodland and its six neighbors, with no red desert.
-false = "Elixir.Wyram.Biomes.RedDesert" in manifest["modules"]
+# Every family in the atlas ships in the package.
 land = for %{kind: :biome, data: %{realm: :surface, id: id}} <- artifact.catalog.content, do: id
 
 expected = for %{realm: :surface, id: id} <- PluginManager.worldgen().biomes, do: id
+20 = length(Enum.uniq(land))
+true = "wyram:red_desert" in expected
 true = Enum.sort(land) == Enum.sort(expected)
 
 # The settings of the world are by far the largest thing that the engine holds. They are kept

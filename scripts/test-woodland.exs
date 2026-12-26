@@ -111,11 +111,13 @@ for soil <- soils do
   end
 end
 
-# Nothing refers to a block that is missing, or to one of the desert.
+# All atlas references resolve. Only the original Woodland fixture excludes the desert.
 desert_blocks = for id <- ~w(sand red_rock ochre ironstone cactus), do: "wyram:" <> id
 names = for %Ref{} = ref <- Config.references(installed), uniq: true, do: name.(ref)
 [] = Enum.reject(names, &is_map_key(blocks, &1))
-[] = Enum.filter(desert_blocks, &(&1 in names))
+true = Enum.all?(desert_blocks, &(&1 in names))
+forest_names = for %Ref{} = ref <- Config.references(config), do: name.(ref)
+[] = Enum.filter(desert_blocks, &(&1 in forest_names))
 
 land = fn config, column -> Enum.at(config.biomes, column.land).id end
 

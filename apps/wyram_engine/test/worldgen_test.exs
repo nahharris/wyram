@@ -263,7 +263,8 @@ defmodule Wyram.Engine.WorldGenTest do
     blocks =
       for {ref, id} <- Enum.zip(palette, ids), into: blocks, do: {Ref.canonical_id(ref), id}
 
-    profiles = ~w(woodland grasslands needlewoods wetlands riverlands sinklands boughlands)a
+    profiles =
+      ~w(woodland grasslands needlewoods wetlands riverlands sinklands boughlands tundra icefields rainforests thornlands red_desert salt_basins firelands high_ranges cloud_forests chalice_fields glass_reefs winter_gardens coasts)a
 
     for {profile, number} <- Enum.with_index(profiles) do
       local = if profile == :woodland, do: [], else: palette
@@ -298,7 +299,7 @@ defmodule Wyram.Engine.WorldGenTest do
     for {biome, profile} <- [
           {bare, {1, ids}},
           {grove, {0, ids}},
-          {grove, {7, ids}},
+          {grove, {20, ids}},
           {grove, {1, tl(ids)}},
           {grove, {2, [7 | ids]}},
           {grove, {3, [0 | tl(ids)]}}

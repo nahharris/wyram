@@ -40,7 +40,16 @@ defmodule Wyram.Test.LegacySurface do
 
   @doc "Rebuild an earlier registry without the new woods, local materials or their liquid states."
   def earlier_blocks(config, blocks, other_additions \\ []) do
-    local = for b <- config.biomes, b.grove, ref <- b.grove.local, do: ref.local_id
+    # Only strip the six neighbors' additions. Later families reuse old blocks,
+    # including ice, cactus and the ochre in the original desert.
+    neighbors = ~w(grasslands needlewoods wetlands riverlands sinklands boughlands)a
+
+    local =
+      for b <- config.biomes,
+          b.grove,
+          b.grove.profile in neighbors,
+          ref <- b.grove.local,
+          do: ref.local_id
 
     woods =
       ~w(umbrella_tree black_spruce amber_larch flag_pine knee_cypress well_fig ladder_fig drop_pear)

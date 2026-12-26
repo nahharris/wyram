@@ -14,7 +14,7 @@ pub struct Instance<'a> {
     pub kelp: Option<Box<kelp::Plant>>,
     pub lantern: u16,
     /// Seed and local bedrock sampled once for the entire outcrop.
-    pub outcrop: Option<(u64, u16)>,
+    pub outcrop: Option<(u64, super::formations::Form)>,
     /// The brook that a waterfall belongs to.
     pub water: Option<waterfalls::Water>,
 }
@@ -147,8 +147,15 @@ impl Instance<'_> {
         if y < 0 || y >= f.height || x.abs() > f.radius || z.abs() > f.radius {
             return 0;
         }
-        if let Some((seed, stone)) = self.outcrop {
-            return super::boulders::block(f, seed, stone, offset);
+        if let Some((seed, form)) = self.outcrop {
+            if matches!(form, super::formations::Form::Cactus) {
+                return if x.abs() <= 2 && z.abs() <= 2 && self.cactus(offset, cell) > 0 {
+                    f.accent
+                } else {
+                    0
+                };
+            }
+            return form.block(f, seed, offset, cell);
         }
         let r = f64::from(f.radius);
         let h = f64::from(f.height);
@@ -243,7 +250,9 @@ impl Instance<'_> {
         }
         let elbow = if first { height / 3 } else { height / 2 };
         let tip = height - if first { 2 } else { 1 };
-        if y == elbow || (along.abs() == f.radius && (elbow..=tip).contains(&y)) {
+        if y == elbow
+            || (along.abs() == if f.kind == 1 { 2 } else { f.radius } && (elbow..=tip).contains(&y))
+        {
             if y == tip { f.accent } else { f.block }
         } else {
             0
@@ -299,9 +308,7 @@ pub fn instances_where<'a>(
                 let infill = regional
                     && f.kind == groves::SPREADING
                     && f.spacing >= 17
-                    && b.grove
-                        .as_ref()
-                        .is_some_and(|g| matches!(g.profile, 0 | 2 | 6));
+                    && b.grove.as_ref().is_some_and(|g| g.infill());
                 std::iter::once((f, sealed, false)).chain(infill.then_some((f, sealed, true)))
             });
         for (f, only_sealed, infill) in grids {
@@ -408,7 +415,8 @@ pub fn instances_where<'a>(
                     let outcrop = column
                         .stand
                         .filter(|_| f.kind == 1)
-                        .map(|s| (hash, s.ground.rock));
+                        .zip(b.grove.as_ref())
+                        .map(|(s, grove)| (hash, s.formation(grove, s.biome == biome, hash)));
                     let mut stand = |y: i32| {
                         let [low, high] = heights(f, y);
                         if low <= max[1] && high >= min[1] {

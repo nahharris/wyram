@@ -286,7 +286,13 @@ pub struct Biome {
 impl Biome {
     fn feature_count(&self) -> usize {
         let sealed = self.rooms.as_ref().and_then(|rooms| rooms.sealed.as_ref());
-        self.features.len() + sealed.map_or(0, |s| s.features.len())
+        // Count independent placement grids. The seven mandatory forms
+        // compete for the same anchor, with a second draw in forests.
+        let mut count = self.features.len() + sealed.map_or(0, |s| s.features.len());
+        if let Some(grove) = &self.grove {
+            count = count.saturating_sub(7) + 1 + usize::from(grove.infill());
+        }
+        count
     }
 }
 #[derive(Clone, Debug)]

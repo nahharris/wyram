@@ -3,8 +3,7 @@ defmodule Wyram.WorldGen.Grove do
   The trees, ground and vegetation of a surface biome.
 
   The `profile` selects how these grow together. The default `:woodland` leaves `local`
-  empty. Each of `:grasslands`, `:needlewoods`, `:wetlands`, `:riverlands`, `:sinklands`
-  and `:boughlands` takes six `local` blocks in the order defined for that profile.
+  empty. Every other profile in `profiles/0` takes six `local` blocks in the order defined for that profile.
 
   A biome with a grove has exactly one feature of each kind in `Feature.grove_kinds/0`, all
   with the same `spacing`. Those features hold the wood and the leaves of the trees. The grove
@@ -25,7 +24,7 @@ defmodule Wyram.WorldGen.Grove do
   """
   alias Wyram.WorldGen.{Feature, Field, Schema}
 
-  @profiles ~w(woodland grasslands needlewoods wetlands riverlands sinklands boughlands)a
+  @profiles ~w(woodland grasslands needlewoods wetlands riverlands sinklands boughlands tundra icefields rainforests thornlands red_desert salt_basins firelands high_ranges cloud_forests chalice_fields glass_reefs winter_gardens coasts)a
   @floor ~w(bell bracken reed star fungus thorn grass litter moss turf puffcap)
   @beds [
     "sandy loam",

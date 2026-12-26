@@ -480,3 +480,96 @@ fn across_the_seven_groves() {
         }
     }
 }
+
+fn atlas() -> Settings {
+    let mut s = neighbors();
+    s.realms.highest_land = 532;
+    s.realms.skies[0] = 548;
+    s.islands.as_mut().unwrap().layers[0][0] = 548;
+    for code in 7..=19 {
+        let mut b = s.biomes[0].clone();
+        let grove = b.grove.as_mut().unwrap();
+        grove.profile = code;
+        grove.local = std::array::from_fn(|i| 256 + u16::from(code) * 8 + i as u16);
+        if code == 19 {
+            // Distinguish shell and quartz from the default surface and soil.
+            b.surface = 801;
+            b.soil = 802;
+        }
+        s.biomes.push(b);
+    }
+    s
+}
+
+#[test]
+fn the_full_atlas_reaches_all_families_with_room_above_the_peaks() {
+    let g = Generator::new(2026, atlas()).unwrap();
+    let mut visits = [0usize; 20];
+    let mut peak = 0;
+    let mut changes = 0;
+    for row in -64..64 {
+        let z = row * 601;
+        let mut previous = None;
+        for x in (-32768..32768).step_by(64) {
+            let c = g.column(x, z);
+            if c.land >= visits.len() {
+                previous = None;
+                continue;
+            }
+            visits[c.land] += 1;
+            if let Some(other) = previous {
+                changes += usize::from(c.land != other);
+                let hot = |i| matches!(i, 10..=13);
+                let cold = |i| matches!(i, 7 | 8 | 18);
+                assert!(
+                    !(cold(other) && hot(c.land) || hot(other) && cold(c.land)),
+                    "abrupt climate at {x}, {z}"
+                );
+            }
+            previous = Some(c.land);
+            if c.height > peak {
+                peak = c.height;
+                assert!(peak <= 532);
+            }
+        }
+    }
+    assert!(visits.iter().all(|&n| n > 10), "{visits:?}");
+    assert!(
+        changes * 4 < visits.iter().sum::<usize>(),
+        "{changes} changes at 64-block intervals"
+    );
+    assert!(peak > 500, "highest sample {peak}");
+}
+
+#[test]
+fn the_wash_carries_coastal_deposits_right_to_sea_level() {
+    let g = Generator::new(2026, atlas()).unwrap();
+    let mut beaches = std::collections::BTreeSet::new();
+    let mut checked = 0;
+    for i in 0..65536 {
+        let x = (i * 137 % 4093 - 2046) * 16;
+        let z = (i * 487 % 4091 - 2045) * 16;
+        let c = g.column(x, z);
+        if c.land != 19 || c.height != 0 {
+            continue;
+        }
+        let cap = g.voxel([x, 0, z]);
+        // Shell, quartz, gravel, cobbles, ice, pumice, black sand, silt or chalk.
+        assert!(
+            matches!(cap, 801 | 802 | 103 | 107 | 408 | 409 | 411..=413),
+            "unexpected wash {cap} at {x}, {z}"
+        );
+        let key = [x / 16, 0, z / 16];
+        let batch = g.chunks(&[key, [key[0] - 1, 0, key[2]]]).unwrap();
+        assert_eq!(batch[0][..2], cap.to_le_bytes());
+        beaches.insert(cap);
+        checked += 1;
+        if checked == 64 {
+            break;
+        }
+    }
+    assert!(
+        checked >= 32 && beaches.len() >= 3,
+        "{checked} beaches with {beaches:?}"
+    );
+}

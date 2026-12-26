@@ -45,7 +45,7 @@ end
 # Survey one generation at a time. All poses and breeds compete for its sites.
 surveys =
   for {salt, distance, name, extent} <- [
-        {500, 3000, "wyram:weathered_bone", 32_768},
+        {500, 3000, "wyram:weathered_bone", 81_920},
         {501, 1300, "wyram:bone", 32_768},
         {502, 500, "wyram:bright_bone", 16_384}
       ],
@@ -138,7 +138,7 @@ surveys =
 
     {:ok, sites} = Native.sample_world(one.resource, for({x, _, z} <- anchors, do: {x, z}))
     counts = Enum.frequencies_by(sites, &Enum.at(biomes, &1.land).id)
-    # One shared population reaches Woodland and its neighbors, without ocean sites.
+    # One shared population reaches all twenty families, without ocean sites.
     surface = for b <- biomes, b.realm == :surface, do: b.id
     true = Enum.sort(Map.keys(counts)) == Enum.sort(surface)
 
@@ -150,10 +150,10 @@ surveys =
         group |> Enum.take_every(div(length(group), 4)) |> Enum.take(4)
       end)
 
-    28 = length(sample)
+    80 = length(sample)
     was = exposed.(previous_world, sample, id)
     now = exposed.(context, sample, id)
-    IO.puts("#{name} exposed at #{MapSet.size(was)} -> #{MapSet.size(now)} of 28 sampled sites")
+    IO.puts("#{name} exposed at #{MapSet.size(was)} -> #{MapSet.size(now)} of 80 sampled sites")
     true = MapSet.subset?(was, now) and MapSet.size(now) > MapSet.size(was)
 
     # Count interior neighbors so a find just outside the survey isn't missed.

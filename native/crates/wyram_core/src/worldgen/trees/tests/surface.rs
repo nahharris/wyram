@@ -1,7 +1,7 @@
 use super::*;
 
 /// Grove, planting slot and mature height range in the shipped palette.
-const LOCAL: [(u8, u8, i32, i32); 8] = [
+const LOCAL: &[(u8, u8, i32, i32)] = &[
     (1, 12, 8, 13),
     (2, 13, 14, 24),
     (2, 12, 15, 19),
@@ -10,7 +10,54 @@ const LOCAL: [(u8, u8, i32, i32); 8] = [
     (5, 11, 8, 14),
     (6, 13, 14, 22),
     (6, 12, 3, 6),
+    (9, 7, 26, 36),
+    (9, 8, 10, 16),
+    (9, 11, 10, 14),
+    (9, 13, 14, 22),
+    (10, 9, 7, 12),
+    (10, 12, 8, 13),
+    (11, 8, 10, 16),
+    (11, 9, 4, 6),
+    (11, 10, 5, 9),
+    (11, 11, 8, 14),
+    (11, 12, 8, 13),
+    (12, 9, 3, 6),
+    (13, 7, 16, 22),
+    (13, 8, 6, 12),
+    (13, 12, 8, 13),
+    (14, 7, 12, 19),
+    (14, 10, 12, 15),
+    (14, 12, 15, 19),
+    (14, 13, 14, 24),
+    (15, 8, 4, 8),
+    (15, 9, 3, 6),
+    (15, 10, 8, 14),
+    (15, 13, 14, 24),
+    (16, 12, 8, 13),
+    (18, 7, 4, 7),
+    (18, 9, 2, 4),
+    (19, 7, 9, 15),
+    (19, 8, 10, 16),
+    (19, 9, 2, 4),
+    (19, 10, 12, 15),
+    (19, 13, 10, 18),
 ];
+
+fn planted_slot(profile: u8, kind: u8) -> Feature {
+    match (profile, kind) {
+        (9, 7) => feature(7, 36, 9),
+        (9 | 6, 13) => feature(13, 24, 11),
+        (10, 9) => feature(9, 12, 4),
+        _ => slot(kind),
+    }
+}
+
+// Short stool woods break in place instead of falling.
+fn stages(kind: u8) -> impl Iterator<Item = Age> {
+    [Age::Whole, Age::Young, Age::Broken, Age::Fallen]
+        .into_iter()
+        .filter(move |stage| kind != 9 || *stage != Age::Fallen)
+}
 
 fn slot(kind: u8) -> Feature {
     let (_, h, r) = SHIPPED[usize::from(kind - 7)];
@@ -59,12 +106,13 @@ fn a_short_ladder_fig_starts_every_arm_on_its_shaft() {
 
 #[test]
 fn custom_boxes_contain_the_unclipped_plans() {
-    for (profile, kind, low, high) in LOCAL {
+    for &(profile, kind, low, high) in LOCAL {
         // Short custom boxes can end below the normal range of a mature tree.
-        for height in (10..=24).chain([64]) {
+        let low_box = if kind == 9 { 4 } else { 10 };
+        for height in (low_box..=24).chain([64]) {
             for radius in [4, 5, 8, 16] {
                 let f = feature(kind, height, radius);
-                for stage in [Age::Whole, Age::Young, Age::Broken, Age::Fallen] {
+                for stage in stages(kind) {
                     for seed in aged(&f, stage, 5) {
                         let tree = Tree::for_profile(&f, seed, true, profile);
                         let ceiling = high.min(height);
@@ -101,9 +149,14 @@ fn custom_boxes_contain_the_unclipped_plans() {
 
 #[test]
 fn local_woods_stay_connected_and_keep_their_crowns_at_a_distance() {
-    for (profile, kind, ..) in LOCAL {
-        for f in [slot(kind), feature(kind, 10, 4), feature(kind, 10, 16)] {
-            for stage in [Age::Whole, Age::Young, Age::Broken, Age::Fallen] {
+    for &(profile, kind, ..) in LOCAL {
+        let low_box = if kind == 9 { 4 } else { 10 };
+        for f in [
+            planted_slot(profile, kind),
+            feature(kind, low_box, 4),
+            feature(kind, low_box, 16),
+        ] {
+            for stage in stages(kind) {
                 for seed in aged(&f, stage, 5) {
                     let what = format!("{profile}/{kind}, {stage:?}, {seed}");
                     let mut near = Tree::for_profile(&f, seed, true, profile);
@@ -142,8 +195,8 @@ fn local_woods_stay_connected_and_keep_their_crowns_at_a_distance() {
 
 #[test]
 fn mature_woods_have_distinct_silhouettes_in_the_same_slots() {
-    for (profile, kind, low, high) in LOCAL {
-        let f = slot(kind);
+    for &(profile, kind, low, high) in LOCAL {
+        let f = planted_slot(profile, kind);
         let mut heights = HashSet::new();
         for seed in aged(&f, Age::Whole, 16) {
             let tree = Tree::for_profile(&f, seed, true, profile);
@@ -156,12 +209,12 @@ fn mature_woods_have_distinct_silhouettes_in_the_same_slots() {
             heights.insert(top);
             let crowns = &tree.crowns;
             match (profile, kind) {
-                (1, 12) => {
+                (1 | 10 | 11 | 13 | 16, 12) => {
                     assert!([4, 6].contains(&crowns.len()));
                     assert!(crowns.iter().all(|c| c.crown.rise == 0));
                     assert_eq!(tree.grown(&f, [0, top - 2, 0], 0, 8, -1), LOG);
                 }
-                (2, 13) => {
+                (2 | 14 | 15, 13) => {
                     assert!(tree.has_shaft(top - 3));
                     assert!(crowns.iter().all(|c| {
                         let [x, _, z] = c.crown.center;
@@ -169,12 +222,12 @@ fn mature_woods_have_distinct_silhouettes_in_the_same_slots() {
                     }));
                     assert!(crowns[1].crown.width > crowns.last().unwrap().crown.width);
                 }
-                (2, 12) => {
+                (2 | 14, 12) => {
                     assert!(tree.has_shaft(top - 2));
                     let leaves = heights_of(&all, LEAF);
                     assert!(leaves.contains(&3) && !leaves.contains(&5) && leaves.contains(&7));
                 }
-                (2, 10) => {
+                (2 | 14 | 19, 10) => {
                     let [dx, dz] = turn(facing(seed), 1, 0);
                     for (&[x, y, z], &block) in &all {
                         if block == LEAF {
@@ -186,15 +239,53 @@ fn mature_woods_have_distinct_silhouettes_in_the_same_slots() {
                     assert!(tree.has_shaft(top - 3));
                     assert!(crowns.iter().skip(1).all(|c| c.crown.rise == 1));
                 }
-                (5, 11) | (6, 13) => {
+                (5 | 11, 11) | (6 | 9, 13) => {
                     let pillars = all.iter().filter(|(p, id)| p[1] == 0 && **id == ROOT);
                     assert_eq!(pillars.count(), 2);
-                    assert_eq!(tree.has_shaft(10), profile == 6 || top >= 12);
+                    assert_eq!(tree.has_shaft(10), kind == 13 || top >= 12);
                     let braces = heights_of(&all, BRANCH);
-                    assert_eq!(braces.contains(&3), profile == 6);
+                    assert_eq!(braces.contains(&3), kind == 13);
                 }
                 (6, 12) => {
                     assert!(all.keys().all(|[x, _, z]| x.abs() <= 3 && z.abs() <= 3));
+                }
+                (9 | 13, 7) => {
+                    assert!(tree.has_shaft(top - 3));
+                    assert!(
+                        all.iter()
+                            .filter(|(p, id)| p[1] == 0 && **id == ROOT)
+                            .count()
+                            >= 8
+                    );
+                }
+                (9 | 19, 8) => {
+                    assert!(tree.has_shaft(top - 3));
+                    assert!(crowns.iter().all(|c| c.crown.center[1] >= top - 5));
+                }
+                (10, 9) => {
+                    let waist = all.iter().filter(|(p, id)| p[1] == 1 && **id == LOG);
+                    assert_eq!(waist.count(), 5);
+                }
+                (18 | 19, 9) => {
+                    assert!(crowns.iter().all(|c| c.crown.rise == 0));
+                    assert!(crowns.len() >= 4);
+                }
+                (19, 13) => {
+                    assert!(
+                        all.iter()
+                            .filter(|(p, id)| p[1] == 0 && **id == ROOT)
+                            .count()
+                            >= 3
+                    );
+                }
+                (9, 11)
+                | (11, 8..=10)
+                | (12, 9)
+                | (13, 8)
+                | (14, 7)
+                | (15, 8..=10)
+                | (18 | 19, 7) => {
+                    assert!(crowns.len() > 1);
                 }
                 _ => unreachable!(),
             }

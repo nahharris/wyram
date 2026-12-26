@@ -15,7 +15,7 @@ generated = inspect(PluginManager.worldgen(), limit: :infinity)
 
 for {name, block} <- Enum.zip(names, [ice, trampoline, puffcap]) do
   true = Map.has_key?(PluginManager.block_icons(), block)
-  true = String.contains?(generated, inspect(name)) == (name == "puffcap")
+  true = String.contains?(generated, inspect(name)) == name in ["ice", "puffcap"]
 end
 
 # The blocks that a world made before these three was saved with.

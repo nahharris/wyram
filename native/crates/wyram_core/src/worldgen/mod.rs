@@ -4,6 +4,7 @@ mod caverns;
 mod distant;
 mod edits;
 mod features;
+mod formations;
 mod groves;
 pub use groves::Grove;
 mod halls;
@@ -364,7 +365,7 @@ impl Generator {
             if realm == Realm::Surface
                 && let Some(weights) = self.region_air(land.climate, p, land.shaped)
             {
-                air.extend(weights.map(|w| w * share));
+                air.extend(weights[..biomes.len()].iter().map(|w| w * share));
                 continue;
             }
             let climate = match realm {
