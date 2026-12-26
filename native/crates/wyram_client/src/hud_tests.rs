@@ -711,6 +711,7 @@ fn carousel_settings_survive_restart_and_fit_the_smallest_window() {
         "Bar: Always",
         "HUD: Auto",
         "Health: Always",
+        "Breath: Always",
     ] {
         let pos = player.find(label);
         player.click(pos, PointerButton::Primary);
@@ -722,6 +723,7 @@ fn carousel_settings_survive_restart_and_fit_the_smallest_window() {
     next.find("Main hand: left");
     next.find("Bar: Dynamic");
     next.find("Health: Dynamic");
+    next.find("Breath: Dynamic");
     next.find("HUD: 1×");
     let window = Rect::from_min_size(Pos2::ZERO, next.size);
     for shape in next.draw(vec![]) {
@@ -731,6 +733,49 @@ fn carousel_settings_survive_restart_and_fit_the_smallest_window() {
             "{rect:?}"
         );
     }
+}
+
+#[test]
+fn breath_tracks_the_dive_and_respects_visibility_and_creative() {
+    use settings::Visibility::*;
+    let mut player = Player::new(Settings {
+        carousel: Hidden,
+        health: Hidden,
+        ..Settings::default()
+    });
+    let width = |player: &mut Player, dt| {
+        player
+            .advance(vec![], dt)
+            .into_iter()
+            .filter_map(|shape| match shape {
+                Shape::Rect(r)
+                    if r.fill.r() < 100
+                        && r.fill.g() > 190
+                        && r.fill.b() > 210
+                        && r.rect.width() > 10. =>
+                {
+                    Some(r.rect.width())
+                }
+                _ => None,
+            })
+            .fold(0.0, f32::max)
+    };
+    player.hud.set_health(true, Some(1.), 0);
+    let full = width(&mut player, 1.);
+    assert!(full > 40.);
+    player.hud.settings.breath = Dynamic;
+    assert_eq!(width(&mut player, 5.), 0.);
+    player.hud.breath = Some(0.75);
+    assert_eq!(width(&mut player, 1.), full * 0.75);
+    assert_eq!(width(&mut player, 30.), full * 0.75);
+    player.hud.settings.breath = Hidden;
+    assert_eq!(width(&mut player, 1.), 0.);
+    player.hud.settings.breath = Dynamic;
+    player.hud.breath = Some(1.);
+    assert_eq!(width(&mut player, 4.), 0.);
+    player.hud.settings.breath = Always;
+    player.hud.set_health(false, Some(0.5), 0);
+    assert_eq!(width(&mut player, 1.), 0.);
 }
 
 #[test]

@@ -299,14 +299,22 @@ defmodule Wyram.Engine.Characters do
   end
 
   # Checkpoint discrete hits and full recovery immediately. Batch continuous
-  # changes (including future drains) into one write per simulation second.
+  # changes (including drowning) into one write per simulation second.
   defp checkpoint(state, previous) do
     player = state.bodies["player"]
     state = %{state | dirty: state.dirty or player.survival != previous.survival}
     recovered = previous.survival.health < 1.0 and player.survival.health == 1.0
-    hit = player.harm_sequence != previous.harm_sequence
 
-    if recovered or hit or rem(player.sequence, 50) == 0, do: flush(state), else: state
+    if recovered or new_hit?(player, previous) or rem(player.sequence, 50) == 0,
+      do: flush(state),
+      else: state
+  end
+
+  defp new_hit?(player, previous) do
+    sustained = previous.harm_sequence != 0 and previous.harm_sequence == previous.sequence
+
+    player.harm_sequence != previous.harm_sequence and
+      (not sustained or player.survival.health == 1.0 or match?(%{landed: true}, player.contact))
   end
 
   @impl true

@@ -1,12 +1,13 @@
 defmodule Wyram.Character.Survival do
   @moduledoc "One survival update per settled simulation step."
   alias Wyram.Ability.Land
-  alias Wyram.Character.State
+  alias Wyram.Character.{Breath, State}
 
-  def advance(%{play_mode: :creative} = body), do: body
+  def advance(%{play_mode: :creative} = body, _, _), do: body
 
-  def advance(body) do
-    resolve(body, Land.harm(body))
+  def advance(body, input, submerged) do
+    {body, drowning} = Breath.advance(body, input, submerged)
+    resolve(body, Land.harm(body) + drowning)
   end
 
   defp resolve(body, harm) when harm > 0 do
@@ -33,7 +34,7 @@ defmodule Wyram.Character.Survival do
         last_posture: :stand,
         height: height,
         eye_height: eye,
-        survival: %{body.survival | health: 1.0}
+        survival: %{body.survival | health: 1.0, breath: 1.0}
     }
   end
 end

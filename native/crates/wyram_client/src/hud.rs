@@ -108,6 +108,8 @@ pub struct Hud {
     pub wish: Option<Wish>,
     pub survival: bool,
     health: Option<f32>,
+    pub breath: Option<f32>,
+    breath_warning: Warning,
     last_harm: u64,
     warning: Warning,
     /// What the engine has to tell the player, such as why a world did not open.
@@ -162,6 +164,7 @@ impl Hud {
         self.health = health;
         if !survival {
             self.warning = Warning::default();
+            self.breath_warning = Warning::default();
         } else if harm != self.last_harm && harm != 0 {
             self.warning.hold = 3.3;
         }
@@ -228,6 +231,8 @@ impl Hud {
         if let Some(seconds) = seconds {
             self.fps.record(seconds);
             if self.screen == Screen::Play {
+                self.breath_warning
+                    .advance(self.survival && self.breath.unwrap_or(1.) < 1., seconds);
                 self.warning
                     .advance(self.survival && self.health.unwrap_or(1.) < 1., seconds);
                 if std::mem::take(&mut self.hotbar.triggered) {
@@ -262,6 +267,7 @@ impl Hud {
                 }
                 self.draw_hotbar(ui, screen);
                 self.draw_health(ui, screen);
+                self.draw_breath(ui, screen);
                 self.draw_notices(ui, screen, seconds);
                 if !self.captured {
                     let place = screen.center() + vec2(0.0, 24.0);
@@ -329,6 +335,48 @@ impl Hud {
             let filled = (width * self.health.unwrap_or(1.).clamp(0., 1.)).ceil();
             paint(11., 3., width, 5., Color32::from_rgb(65, 39, 44));
             paint(11., 3., filled, 5., red);
+        }
+    }
+
+    fn draw_breath(&self, ui: &Ui, screen: Rect) {
+        use egui::Color32;
+        if !self.survival {
+            return;
+        }
+        let open = match self.settings.breath {
+            settings::Visibility::Always => 0.3,
+            settings::Visibility::Dynamic => self.breath_warning.open,
+            settings::Visibility::Hidden => return,
+        };
+        if open <= 0. {
+            return;
+        }
+        // Leave the three rows above for health, thirst and hunger.
+        let origin = screen.left_top() + vec2(EDGE, EDGE + 39.);
+        let alpha = (open * 10.).min(1.);
+        let width = ((open - 0.1).max(0.) * 400.).round();
+        let paint = |x, y, w, h, color: Color32| {
+            let rect = Rect::from_min_size(origin + vec2(x, y), vec2(w, h));
+            ui.painter()
+                .rect_filled(rect, 0., color.gamma_multiply(alpha));
+        };
+        let cyan = Color32::from_rgb(64, 223, 248);
+        paint(0., 0., 13. + width, 11., Color32::from_black_alpha(165));
+        // A bubble with a glint.
+        for i in [2., 8.] {
+            paint(4., i, 3., 1., cyan);
+            paint(i, 4., 1., 3., cyan);
+        }
+        for x in [3., 7.] {
+            for y in [3., 7.] {
+                paint(x, y, 1., 1., cyan);
+            }
+        }
+        paint(4., 4., 1., 1., Color32::WHITE);
+        if width > 0. {
+            let filled = (width * self.breath.unwrap_or(1.).clamp(0., 1.)).ceil();
+            paint(11., 3., width, 5., Color32::from_rgb(24, 52, 65));
+            paint(11., 3., filled, 5., cyan);
         }
     }
 
@@ -608,9 +656,11 @@ impl Hud {
                 let label = format!("{name}: {}", if *on { "on" } else { "off" });
                 *on ^= pixel::button(ui, &label);
             };
-            #[cfg(not(target_arch = "wasm32"))]
-            toggle(ui, "V-sync", &mut s.vsync);
-            toggle(ui, "Camera effects", &mut s.camera_effects);
+            ui.columns(2, |columns| {
+                #[cfg(not(target_arch = "wasm32"))]
+                toggle(&mut columns[0], "V-sync", &mut s.vsync);
+                toggle(&mut columns[1], "Camera effects", &mut s.camera_effects);
+            });
             ui.columns(2, |columns| {
                 toggle(&mut columns[0], "F3 FPS", &mut s.show_fps);
                 toggle(&mut columns[1], "F3 coordinates", &mut s.show_position);
@@ -618,9 +668,11 @@ impl Hud {
             let hand = if s.left_handed { "left" } else { "right" };
             ui.columns(2, |columns| {
                 use settings::Visibility::*;
-                for (column, name, visibility) in
-                    [(0, "Bar", &mut s.carousel), (1, "Health", &mut s.health)]
-                {
+                for (column, name, visibility) in [
+                    (0, "Bar", &mut s.carousel),
+                    (1, "Health", &mut s.health),
+                    (0, "Breath", &mut s.breath),
+                ] {
                     if pixel::button(&mut columns[column], &format!("{name}: {visibility:?}")) {
                         *visibility = match visibility {
                             Always => Dynamic,
