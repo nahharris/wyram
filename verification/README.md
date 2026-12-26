@@ -723,6 +723,13 @@ and collection. It excludes cross-slot aliasing, pass order, timing accuracy,
 eventual completion and presentation. Rust tests exercise all four slots,
 out-of-order completion, saturation and unusable timestamps.
 
+The fifth ring must give each retained column a distinct map entry and let
+the finest ready tile keep drawing it until another mesh takes over. At 352
+chunks of reach plus six kept and 63 more in the last tile, each axis spans
+at most 843 columns. The [old period of 512 failed in Kani](https://github.com/nahharris/wyram/actions/runs/51991637944/job/160751168921)
+with a shared mark. This is why both maps and their shader masks grew to a
+period of 1,024. The regression uses columns −256 and +256 in one layer.
+
 In [Handover](tla/Handover.tla), chunks and distant tiles draw one place in turn.
 The engine sends and forgets chunks and tiles in any order.
 Packets keep their order and may wait. Mesh and tile workers finish at any
