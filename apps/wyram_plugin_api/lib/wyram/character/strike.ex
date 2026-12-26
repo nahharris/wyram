@@ -6,6 +6,8 @@ defmodule Wyram.Character.Strike do
   - `aim`: where it goes. `:look` is from the eyes along the look, `:low` from just above the feet straight
     ahead, and `:down` from there straight down.
   - `width`: how far beside that line it still touches a body.
+  - `arc`: how wide it sweeps to both sides together, in degrees. Each body in it is met by the line that
+    comes closest to its middle. 0 is a thrust along one line. A strike straight down has no arc.
   - `kind`: `:cut`, `:pierce` or `:blunt`.
   - `harm`: a fraction of full health, before weak spots and speed.
   - `push` and `lift`: the speed that it gives to a body of weight 1, ahead and up, in blocks per second.
@@ -28,11 +30,19 @@ defmodule Wyram.Character.Strike do
   # How far up a body the strikes begin that don't come from the eyes, as a part of its height.
   @shin 0.2
 
-  defstruct reach: 2.0, width: 0.2, aim: :look, kind: :blunt, harm: 0.0, push: 0.0, lift: 0.0
+  defstruct reach: 2.0,
+            width: 0.2,
+            arc: 0.0,
+            aim: :look,
+            kind: :blunt,
+            harm: 0.0,
+            push: 0.0,
+            lift: 0.0
 
   @type t :: %__MODULE__{
           reach: number(),
           width: number(),
+          arc: number(),
           aim: :look | :low | :down,
           kind: Hit.kind(),
           harm: number(),
@@ -43,8 +53,9 @@ defmodule Wyram.Character.Strike do
   @spec valid?(term()) :: boolean()
   def valid?(%__MODULE__{} = strike) do
     Plain.number?(strike.reach, 0, @farthest) and Plain.number?(strike.width, 0, 2) and
-      strike.aim in @aims and strike.kind in Hit.kinds() and Plain.number?(strike.harm, 0, 10) and
-      Plain.number?(strike.push, 0, 100) and Plain.number?(strike.lift, -100, 100)
+      Plain.number?(strike.arc, 0, 360) and strike.aim in @aims and strike.kind in Hit.kinds() and
+      Plain.number?(strike.harm, 0, 10) and Plain.number?(strike.push, 0, 100) and
+      Plain.number?(strike.lift, -100, 100)
   end
 
   def valid?(_), do: false
@@ -54,14 +65,34 @@ defmodule Wyram.Character.Strike do
   def aims, do: @aims
 
   @doc false
-  # Where a strike of this creature begins, and its direction.
-  def line(%{aim: :look}, %{position: {x, y, z}} = striker),
-    do: {{x, y + striker.eye_height, z}, Vector.look(striker.yaw, striker.pitch)}
+  # Where a strike of this creature begins, and its direction to this target.
+  def line(%{aim: :look} = strike, %{position: {x, y, z}} = striker, target),
+    do:
+      {{x, y + striker.eye_height, z},
+       Vector.look(striker.yaw + turned(strike, striker, target), striker.pitch)}
 
-  def line(%{aim: aim}, %{position: {x, y, z}} = striker) do
-    way = if aim == :low, do: Vector.look(striker.yaw, 0.0), else: {0.0, -1.0, 0.0}
+  def line(%{aim: aim} = strike, %{position: {x, y, z}} = striker, target) do
+    way =
+      if aim == :low,
+        do: Vector.look(striker.yaw + turned(strike, striker, target), 0.0),
+        else: {0.0, -1.0, 0.0}
+
     {{x, y + striker.height * @shin, z}, way}
   end
+
+  # How far a sweep turns away from the middle to meet a target, in radians.
+  defp turned(%{arc: arc}, _striker, _target) when arc == 0, do: 0.0
+
+  defp turned(%{arc: arc}, %{position: {x, _, z}, yaw: yaw}, %{position: {to_x, _, to_z}}) do
+    off = :math.atan2(to_x - x, z - to_z) - yaw
+    around = 2 * :math.pi()
+    within_arc(off - around * round(off / around), arc * :math.pi() / 360)
+  end
+
+  @doc false
+  # The angle in an arc of `half` to each side that is nearest to `off`.
+  # `verification/lean/Strikes.lean` proves it.
+  def within_arc(off, half), do: min(max(off, -half), half)
 
   @doc """
   How much harder a strike lands at this closing speed: 1.0 up to walking speed, then evenly up to 2.0 at

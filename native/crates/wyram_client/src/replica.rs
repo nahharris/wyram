@@ -11,6 +11,9 @@ pub struct Snapshot {
     pub id: String,
     #[serde(default = "default_model")]
     pub model: String,
+    /// The name of the weapon that it holds.
+    #[serde(default)]
+    pub weapon: Option<String>,
     #[serde(default)]
     pub mode: String,
     #[serde(default)]

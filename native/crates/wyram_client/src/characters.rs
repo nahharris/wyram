@@ -5,7 +5,7 @@ use crate::{
     hits::{self, Label},
     posed::Poses,
     replica::{Replica, Snapshot},
-    rig::{self, Rig, Source},
+    rig::{self, Cuboid, Held, Rig, Source},
     rope::{self, Hand, Line},
     world::{Vertex, VoxelWorld},
 };
@@ -16,14 +16,17 @@ use std::collections::{HashMap, HashSet};
 
 /// How many characters are drawn.
 const MOST: usize = 16;
-pub const MAX_VERTICES: usize =
-    rig::MAX_VERTICES / MOST * (MOST + 1) + MOST * rope::MAX_VERTICES + carried::MAX_VERTICES;
+pub const MAX_VERTICES: usize = rig::MAX_VERTICES / MOST * (MOST + 1)
+    + MOST * rope::MAX_VERTICES
+    + (MOST + 1) * carried::MAX_WEAPON_VERTICES
+    + carried::MAX_VERTICES;
 
 #[derive(Default)]
 pub struct Scene {
     pub left_handed: bool,
     pub selected: Option<u16>,
     pub pieces: HashMap<u16, Piece>,
+    pub weapons: HashMap<String, Vec<Cuboid>>,
     pub aspect: f32,
     /// Fraction of the window width reserved on the selected hand’s side.
     pub hand_inset: f32,
@@ -119,9 +122,14 @@ impl Scene {
             let height = state.standing_height.unwrap_or(model.source.base_height);
             let local = std::ptr::eq(replica, player);
             let left = local && self.left_handed;
+            let weapon = state.weapon.as_ref().and_then(|id| self.weapons.get(id));
+            let held = Held {
+                boxes: weapon.map_or(&[], |boxes| &boxes[..]),
+                left,
+            };
             let piece = self
                 .selected
-                .filter(|_| local)
+                .filter(|_| local && weapon.is_none())
                 .and_then(|id| self.pieces.get(&id));
             let motion = state
                 .pose
@@ -139,7 +147,7 @@ impl Scene {
             if using_rope && left && own.is_none() {
                 carried::mirror_arms(model, &mut poses);
             }
-            if piece.is_some()
+            if (piece.is_some() || weapon.is_some())
                 && !busy
                 && !using_rope
                 && state.grounded
@@ -147,12 +155,19 @@ impl Scene {
                 && state.action.is_none()
                 && state.posture != "prone"
             {
-                carried::pose(model, &mut poses, left);
+                if weapon.is_some() {
+                    carried::ready(model, &mut poses, left);
+                } else {
+                    carried::pose(model, &mut poses, left);
+                }
             }
-            let (body, hand) = model.drawn(feet, animator.yaw(), height, &poses, left);
+            let (body, hand) = model.drawn(feet, animator.yaw(), height, &poses, &held);
             let hidden = !view.show_player && local;
             let start = vertices.len();
-            if let Some(own) = own.filter(|_| hidden) {
+            // It would hide a strike from its own player on that side.
+            let side = if left { "left" } else { "right" };
+            let covers = own.is_some_and(|own| own.parts.iter().any(|part| part.starts_with(side)));
+            if hidden {
                 let right = view.direction.cross(self.up).normalize_or(Vec3::X);
                 let up = right.cross(view.direction);
                 let eyes = Mat4::from_cols(
@@ -162,11 +177,17 @@ impl Scene {
                     view.position.extend(1.),
                 );
                 let sizes = [height, state.eye_height];
-                vertices.extend(model.own(own, eyes, sizes, &poses));
+                if let Some(own) = own {
+                    vertices.extend(model.own(own, eyes, sizes, &poses, Some(&held)));
+                }
+                // The arm that holds a weapon is always there.
+                if weapon.is_some() && !covers {
+                    let (rest, pose) = carried::rest(model, left);
+                    let sway = Vec3::new(self.bob[1], -self.bob[0], 0.) * 0.3 * height;
+                    let eyes = eyes * Mat4::from_translation(sway);
+                    vertices.extend(model.own(&rest, eyes, sizes, &pose, Some(&held)));
+                }
             }
-            // It would hide a strike from its own player on that side.
-            let side = if left { "left" } else { "right" };
-            let covers = own.is_some_and(|own| own.parts.iter().any(|part| part.starts_with(side)));
             if let Some(piece) = piece.filter(|_| !(hidden && covers)) {
                 let transform = if hidden {
                     carried::first(self, view, field_of_view, piece.height)

@@ -8,20 +8,25 @@ struct Player {
     size: Vec2,
 }
 
+fn block(id: u16) -> Option<Item> {
+    Some(Item::Block(id))
+}
+
 impl Player {
     fn new(settings: Settings) -> Self {
         let mut hud = Hud::new(settings);
-        hud.set_blocks(
-            ["stone", "dark_oak", "glass"]
-                .iter()
-                .zip(1..)
-                .map(|(name, id)| Block {
-                    id,
-                    name: format!("game:{name}"),
-                    icon: Icon::enlarged(&[[90, 80, 70]; 64]),
-                })
-                .collect(),
-        );
+        let item = |id, name| Block {
+            id,
+            name: format!("game:{name}"),
+            icon: Icon::enlarged(&[[90, 80, 70]; 64]),
+        };
+        // The weapon has the number of a block too.
+        hud.set_blocks(vec![
+            item(Item::Weapon(1), "short_sword"),
+            item(Item::Block(1), "stone"),
+            item(Item::Block(2), "dark_oak"),
+            item(Item::Block(3), "glass"),
+        ]);
         Self {
             context: pixel::context(),
             hud,
@@ -304,9 +309,9 @@ fn the_controls_name_every_key_and_mouse_button() {
         "Space in swing: Kick off",
         "Hold F on rope: Let go",
         "Left Shift: Let out rope",
-        "Left click: Punch or break",
+        "Left click: Strike or break",
         "Right click: Use or place",
-        "Hold right click: Kick",
+        "Hold right click: Heavy strike",
         "E: Inventory",
         "M: Map",
         "1 to 9: Hotbar slot",
@@ -512,28 +517,45 @@ fn blocks_are_clicked_dragged_and_removed_in_the_hotbar() {
     let mut player = Player::new(Settings::default());
     assert_eq!(
         player.hud.hotbar.slots[..4],
-        [Some(1), Some(2), Some(3), None]
+        [block(1), block(2), block(3), None]
     );
     player.hud.press(KeyCode::KeyE);
     player.hud.press(KeyCode::Digit5);
     let glass = player.find("Glass");
     player.click(glass, PointerButton::Primary);
-    assert_eq!(player.hud.hotbar.slots[4], Some(3));
+    assert_eq!(player.hud.hotbar.slots[4], block(3));
 
     let oak = player.find("Dark oak");
     let eighth = player.find("8") + vec2(15.0, 0.0);
     player.drag(oak, eighth);
-    assert_eq!(player.hud.hotbar.slots[7], Some(2));
+    assert_eq!(player.hud.hotbar.slots[7], block(2));
     let first = player.find("1") + vec2(15.0, 0.0);
     player.drag(first, eighth);
-    assert_eq!(player.hud.hotbar.slots[0], Some(2));
-    assert_eq!(player.hud.hotbar.slots[7], Some(1));
+    assert_eq!(player.hud.hotbar.slots[0], block(2));
+    assert_eq!(player.hud.hotbar.slots[7], block(1));
     player.click(eighth, PointerButton::Secondary);
     assert_eq!(player.hud.hotbar.slots[7], None);
 
     // The next session finds the same blocks, even with other numbers.
     let saved = player.hud.settings.clone();
     assert_eq!(saved.hotbar[4].as_deref(), Some("game:glass"));
+    let next = Player::new(saved);
+    assert_eq!(next.hud.hotbar.slots, player.hud.hotbar.slots);
+}
+
+#[test]
+fn a_weapon_goes_into_the_hotbar_and_stays_there_for_the_next_session() {
+    let mut player = Player::new(Settings::default());
+    player.hud.press(KeyCode::KeyE);
+    player.hud.press(KeyCode::Digit2);
+    let sword = player.find("Short sword");
+    player.click(sword, PointerButton::Primary);
+    let bar = &player.hud.hotbar;
+    assert_eq!((bar.weapon(), bar.block()), (Some(1), None));
+    assert_eq!(bar.slots[0], block(1));
+
+    let saved = player.hud.settings.clone();
+    assert_eq!(saved.hotbar[1].as_deref(), Some("game:short_sword"));
     let next = Player::new(saved);
     assert_eq!(next.hud.hotbar.slots, player.hud.hotbar.slots);
 }
@@ -945,6 +967,54 @@ fn a_change_during_collapse_places_glass_before_the_next_frame_in_either_hand() 
     assert_eq!(saved.carousel, settings::Visibility::Dynamic);
     std::fs::remove_file(path).unwrap();
     std::fs::remove_dir(dir).unwrap();
+}
+
+#[test]
+fn a_weapon_changes_no_block_and_is_put_away_before_the_next_edit() {
+    let mut game = crate::Game::new();
+    game.position = glam::Vec3::new(8.5, 3.5, 8.5);
+    (game.yaw, game.pitch) = (0., 0.);
+    let mut bytes = vec![0; wyram_core::BYTE_COUNT];
+    bytes[((3 * 16 + 4) * 16 + 8) * 2] = 1;
+    game.world.receive_packed([0, 0, 0], 1, bytes);
+    game.hud = Player::new(Settings::default()).hud;
+    game.hud.survival = true;
+    game.hud.hotbar.slots[1] = Some(Item::Weapon(0));
+
+    let mut sent = |act: &dyn Fn(&mut crate::Game)| -> Vec<serde_json::Value> {
+        let (out, writer) = crate::outbound::Outbound::start(Vec::new(), |_| panic!("edit failed"));
+        game.outbound = Some(out);
+        act(&mut game);
+        game.outbound = None;
+        let data = writer.join().unwrap().unwrap();
+        let (mut packets, mut rest) = (Vec::new(), &data[..]);
+        while let Some((size, more)) = rest.split_first_chunk() {
+            let (packet, more) = more.split_at(u32::from_be_bytes(*size) as usize);
+            packets.push(serde_json::from_slice(packet).unwrap());
+            rest = more;
+        }
+        packets
+    };
+    let armed = sent(&|game| {
+        game.hud.hotbar.select(1);
+        game.update_input(true);
+        game.edit(false);
+        game.edit(true);
+    });
+    assert_eq!(armed.len(), 1, "{armed:?}");
+    assert_eq!(
+        (&armed[0]["type"], &armed[0]["weapon"]),
+        (&"input".into(), &0.into())
+    );
+
+    let after = sent(&|game| {
+        game.hud.hotbar.select(0);
+        game.edit(false);
+        game.edit(true);
+    });
+    let kinds: Vec<_> = after.iter().map(|packet| &packet["type"]).collect();
+    assert_eq!(kinds, ["input", "edit", "edit"]);
+    assert!(after[0]["weapon"].is_null());
 }
 
 #[test]

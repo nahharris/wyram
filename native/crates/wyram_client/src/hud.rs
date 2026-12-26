@@ -3,7 +3,7 @@ use egui::{Align2, Rect, Response, Sense, Ui, Vec2, vec2};
 use winit::keyboard::KeyCode;
 
 use crate::hits::Label;
-use crate::hotbar::{Hotbar, SLOTS};
+use crate::hotbar::{Hotbar, Item, SLOTS};
 use crate::icon::Icon;
 use crate::pixel;
 use crate::rings;
@@ -20,8 +20,9 @@ pub enum Screen {
     Controls,
 }
 
+/// Something in the inventory, a block or a weapon.
 pub struct Block {
-    pub id: u16,
+    pub id: Item,
     /// Full name, such as `wyram:stone`.
     pub name: String,
     pub icon: Icon,
@@ -71,9 +72,9 @@ const CONTROLS: &[(&str, &str)] = &[
     ("Space in swing", "Kick off"),
     ("Hold F on rope", "Let go"),
     ("Left Shift", "Let out rope"),
-    ("Left click", "Punch or break"),
+    ("Left click", "Strike or break"),
     ("Right click", "Use or place"),
-    ("Hold right click", "Kick"),
+    ("Hold right click", "Heavy strike"),
     ("E", "Inventory"),
     ("M", "Map"),
     ("1 to 9", "Hotbar slot"),
@@ -88,7 +89,7 @@ const CONTROLS: &[(&str, &str)] = &[
 /// Something being dragged onto a hotbar slot.
 #[derive(Clone, Copy)]
 enum Drag {
-    Block(u16),
+    Item(Item),
     Slot(usize),
 }
 
@@ -136,7 +137,7 @@ pub struct Hud {
     /// Tenths of a second until the last slot disappears.
     carousel_time: f32,
     /// The carousel also opens on repeated input. Only a different selection earns a label.
-    last_selection: (usize, Option<u16>),
+    last_selection: (usize, Option<Item>),
     last_carousel: settings::Visibility,
     label_seconds: f32,
     /// The field choices persist, but each session starts with diagnostics closed.
@@ -224,11 +225,13 @@ impl Hud {
         }
     }
 
-    /// Takes the blocks of a new session and restores the hotbar by name.
+    /// Takes the blocks and weapons of a new session and restores the hotbar by name.
     pub fn set_blocks(&mut self, blocks: Vec<Block>) {
         self.blocks = blocks;
         if self.settings.hotbar.is_empty() {
-            self.hotbar.fill(self.blocks.iter().map(|block| block.id));
+            let blocks = self.blocks.iter().map(|block| block.id);
+            self.hotbar
+                .fill(blocks.filter(|id| matches!(id, Item::Block(_))));
         } else {
             for (i, slot) in self.hotbar.slots.iter_mut().enumerate() {
                 let name = self.settings.hotbar.get(i).and_then(|name| name.as_ref());
@@ -238,7 +241,7 @@ impl Hud {
                 });
             }
         }
-        self.last_selection = (self.hotbar.selected, self.hotbar.block());
+        self.last_selection = (self.hotbar.selected, self.hotbar.item());
         self.last_carousel = self.settings.carousel;
         self.label_seconds = 0.;
     }
@@ -283,7 +286,7 @@ impl Hud {
             self.label_seconds = 0.;
             return;
         }
-        let selection = (self.hotbar.selected, self.hotbar.block());
+        let selection = (self.hotbar.selected, self.hotbar.item());
         self.label_seconds = if self.screen != Screen::Play
             || self.hidden
             || self.settings.carousel == settings::Visibility::Hidden
@@ -630,7 +633,7 @@ impl Hud {
             slots[i] = None;
         }
         match response.dnd_release_payload().as_deref() {
-            Some(Drag::Block(id)) => slots[i] = Some(*id),
+            Some(Drag::Item(id)) => slots[i] = Some(*id),
             Some(Drag::Slot(from)) => slots.swap(i, *from),
             None => {}
         }
@@ -644,9 +647,9 @@ impl Hud {
         const CELL: Vec2 = vec2(118.0, pixel::SLOT);
         let mut chosen = None;
         let width = COLUMNS as f32 * (CELL.x + 2.0) + 8.0;
-        pixel::panel(ui, "inventory", "Blocks", width, |ui| {
+        pixel::panel(ui, "inventory", "Inventory", width, |ui| {
             let number = self.hotbar.selected + 1;
-            let hint = format!("Click a block to put it in slot {number}, or drag it to any slot.");
+            let hint = format!("Click one to put it in slot {number}, or drag it to any slot.");
             pixel::note(ui, &hint, pixel::QUIET);
             pixel::note(ui, "Right-click a slot to empty it.", pixel::QUIET);
             ui.add_space(4.0);
@@ -666,7 +669,7 @@ impl Hud {
                                 let painter = ui.painter().with_clip_rect(rect);
                                 let label = block.label();
                                 pixel::text(&painter, place, Align2::LEFT_CENTER, &label, color);
-                                response.dnd_set_drag_payload(Drag::Block(block.id));
+                                response.dnd_set_drag_payload(Drag::Item(block.id));
                                 if response.clicked() {
                                     chosen = Some(block.id);
                                 }
@@ -686,7 +689,7 @@ impl Hud {
             return;
         };
         let id = match *drag {
-            Drag::Block(id) => Some(id),
+            Drag::Item(id) => Some(id),
             Drag::Slot(i) => self.hotbar.slots[i],
         };
         if let Some(block) = id.and_then(|id| self.block(id))
@@ -867,13 +870,13 @@ impl Hud {
         });
     }
 
-    fn block(&self, id: u16) -> Option<&Block> {
+    fn block(&self, id: Item) -> Option<&Block> {
         self.blocks.iter().find(|block| block.id == id)
     }
 
     fn remember_hotbar(&mut self) {
         self.hotbar.triggered = true;
-        let name = |id: &Option<u16>| Some(self.block((*id)?)?.name.clone());
+        let name = |id: &Option<Item>| Some(self.block((*id)?)?.name.clone());
         self.settings.hotbar = self.hotbar.slots.iter().map(name).collect();
     }
 }

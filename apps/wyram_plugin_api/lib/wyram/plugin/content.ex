@@ -1,7 +1,7 @@
 defmodule Wyram.Plugin.Content do
   @moduledoc "Data-only validation of compiled content and its typed reference bindings."
   alias Wyram.Block.Ref
-  alias Wyram.Character.{Definition, Model, Pose}
+  alias Wyram.Character.{Definition, Model, Pose, Style, Weapon}
   alias Wyram.Plugin.{Kind, ModuleName}
   alias Wyram.WorldGen.{Biome, Config, Schema, Terrain}
 
@@ -83,6 +83,14 @@ defmodule Wyram.Plugin.Content do
   defp valid_data?(:pose, data, id),
     do: Schema.complete?(data, Pose) and Pose.validate(data) == :ok and data.id == id
 
+  defp valid_data?(:style, data, id),
+    do: Schema.complete?(data, Style) and Style.validate(data) == :ok and data.id == id
+
+  defp valid_data?(:weapon, data, id),
+    do:
+      Schema.complete?(data, Weapon) and Weapon.validate(data) == :ok and data.id == id and
+        Enum.all?(data.boxes, &fields?(&1, [:center, :color, :size]))
+
   defp valid_data?(:character, data, id),
     do: Schema.complete?(data, Definition) and Definition.valid?(data) and data.id == id
 
@@ -107,14 +115,23 @@ defmodule Wyram.Plugin.Content do
         MapSet.new(Enum.map(Biome.references(data), &Ref.canonical_id/1))
   end
 
+  defp bindings_valid?(:style, data, references) do
+    Enum.all?(references, &(&1.kind == :pose)) and
+      MapSet.new(references, & &1.id) == MapSet.new(Map.values(data.poses))
+  end
+
+  defp bindings_valid?(:weapon, data, references),
+    do: match?([%{kind: :style, data: style}] when style == data.style, references)
+
   defp bindings_valid?(:character, data, references) do
-    {blocks, rest} = Enum.split_with(references, &(&1.kind == :block))
-    {poses, others} = Enum.split_with(rest, &(&1.kind == :pose))
+    of = Enum.group_by(references, & &1.kind)
     roles = Definition.references(data)
 
-    MapSet.new(blocks, & &1.id) == MapSet.new(roles, &Ref.canonical_id/1) and
-      MapSet.new(poses, & &1.id) == MapSet.new(Map.values(data.poses)) and
-      match?([%{kind: :model, data: %{id: id}}] when id == data.model, others)
+    Map.keys(of) -- [:block, :pose, :style, :weapon, :model] == [] and
+      MapSet.new(of[:block] || [], & &1.id) == MapSet.new(roles, &Ref.canonical_id/1) and
+      MapSet.new(of[:pose] || [], & &1.id) == MapSet.new(Map.values(data.poses)) and
+      match?([%{data: %{id: id}}] when id == data.model, of[:model]) and
+      bound?(of[:style], data.style) and bound?(of[:weapon], data.weapon)
   end
 
   defp bindings_valid?(:worldgen, data, references) do
@@ -125,4 +142,7 @@ defmodule Wyram.Plugin.Content do
       Enum.sort_by(biomes, & &1.id) == Enum.sort_by(data.biomes, & &1.id) and
       (shaping == [] or match?([%{data: value}] when value == data.terrain, shaping))
   end
+
+  defp bound?(nil, value), do: value == nil
+  defp bound?(records, value), do: match?([%{data: data}] when data == value, records)
 end

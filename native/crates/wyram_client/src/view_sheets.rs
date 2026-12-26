@@ -129,7 +129,7 @@ fn equip_grass(player: &mut Player) {
         crate::paint::Piece::new([top, side, bottom], 1., false),
     );
     player.game.hud.set_blocks(vec![hud::Block {
-        id: GRASS,
+        id: GRASS.into(),
         name: "wyram:forest_loam_grass".into(),
         icon: crate::icon::Icon::enlarged(&top),
     }]);
@@ -286,7 +286,8 @@ impl Player {
         let hello = json!({"type":"hello","descriptors":{"6":water},"noncolliding":[WATER],
             "placeable":[],"colors":{"1":[96,140,62],"2":[122,88,60],"3":[122,122,120],
             "4":[92,66,42],"5":[58,104,48],"6":[30,112,152]},
-            "models":catalog["models"],"poses":catalog["poses"],"characters":[]});
+            "models":catalog["models"],"poses":catalog["poses"],"characters":[],
+            "weapons":catalog.get("weapons").cloned().unwrap_or(json!([]))});
         game.apply_server_packet(decode_packet(&serde_json::to_vec(&hello).unwrap()).unwrap());
         for x in -4..4 {
             for y in 0..2 {
@@ -553,6 +554,57 @@ fn draw_the_moves_in_water_and_on_a_rope() {
             [SIZE[0] * 3, SIZE[1] * 2],
             &sheet,
         );
+    }
+}
+
+/// Draws the moves with a weapon of `scripts/export-moves.exs` into the folder `WYRAM_VIEW_OUTPUT`: eight
+/// moments of each from left to right, as the player sees them and from behind.
+#[test]
+#[ignore = "draws pictures for people to look at"]
+fn draw_the_moves_with_a_weapon() {
+    let read = |name: &str| -> Value {
+        let path = std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    };
+    let catalog = read("WYRAM_POSE_MODELS");
+    const SMALL: [usize; 2] = [480, 270];
+    for shown in read("WYRAM_POSE_MOVES").as_array().unwrap() {
+        let mut snapshots = shown["snapshots"].as_array().unwrap().clone();
+        if snapshots[0]["weapon"].is_null() {
+            continue;
+        }
+        for state in &mut snapshots {
+            state["feet"][1] = json!(state["feet"][1].as_f64().unwrap() + f64::from(GROUND));
+            state["y"] = json!(state["y"].as_f64().unwrap() + f64::from(GROUND));
+        }
+        let mut frames = Vec::new();
+        for mode in [camera::Mode::First, camera::Mode::Third] {
+            let mut player = Player::build(catalog.clone(), block, SMALL);
+            player.game.camera.mode = mode;
+            for _ in 0..40 {
+                player.follow(&snapshots[0]);
+            }
+            let last = snapshots.len() - 1;
+            let mut seen = Vec::new();
+            for (at, state) in snapshots.iter().enumerate() {
+                player.follow(state);
+                if at >= seen.len() * last / 7 {
+                    seen.push(player.picture());
+                }
+            }
+            frames.push(seen);
+        }
+        let mut pixels = Vec::new();
+        for seen in frames.iter().flat_map(|seen| seen.chunks(4)) {
+            for row in 0..SMALL[1] {
+                for picture in seen {
+                    pixels.extend(&picture[row * SMALL[0]..][..SMALL[0]]);
+                }
+            }
+        }
+        let name = shown["name"].as_str().unwrap();
+        let size = [SMALL[0] * 4, SMALL[1] * 4];
+        save(&format!("move-{name}.png"), size, &pixels);
     }
 }
 

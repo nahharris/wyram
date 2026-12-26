@@ -15,6 +15,9 @@ defmodule Wyram.Playground.Moves do
   # The keys that act once per press, and what counts them.
   @presses [jump: :jumps, hook: :hooks, rolling: :rolls, punching: :punches, kicking: :kicks]
 
+  # The place of the weapon in the list that the client gets.
+  @sword 0
+
   def run do
     for course <- Playground.courses() do
       play(course, start(course.id), &finish(course.id, &1))
@@ -22,6 +25,7 @@ defmodule Wyram.Playground.Moves do
 
     combinations()
     strikes()
+    slashes()
   end
 
   defp start("jump_gaps"), do: 7
@@ -59,6 +63,7 @@ defmodule Wyram.Playground.Moves do
         name: nil,
         tick: false,
         definitions: definitions,
+        weapons: PluginManager.weapons(),
         collision: collision
       )
 
@@ -365,9 +370,30 @@ defmodule Wyram.Playground.Moves do
     end
   end
 
+  # Both cuts of the short sword on the body, from further away than an arm or a leg reaches. A tap on the
+  # heavy one is worth two fifths of a full charge.
+  defp slashes do
+    %{id: "wyram:short_sword"} = Enum.at(PluginManager.weapons(), @sword)
+    armed = [weapon: @sword]
+
+    for {keys, name, harm} <- [
+          {[punching: true], "slash", 0.25},
+          {[kicking: true], "big_slash", 0.2}
+        ] do
+      play(Playground.course("combat"), "row", fn player ->
+        near = until(player, @walk ++ armed, &(dummy(player, "heavy").z - &1.z > -2.9))
+        standing = until(near, armed, &(abs(Enum.at(&1.velocity, 2)) < 0.01))
+        "wyram:short_sword" = standing.view.weapon
+        rested = Enum.reduce(1..45, standing, fn _, player -> tick(player, armed) end)
+        struck = strike(rested, "heavy", keys, armed, name, 1.0, :cut)
+        true = abs(struck(dummy(struck, "heavy")).harm - harm) < 0.001
+      end)
+    end
+  end
+
   # Aims at a dummy like a player and strikes. Finds the pose of this attack, and one hit that is at
   # least this much faster.
-  defp strike(player, id, keys, others, name, speed) do
+  defp strike(player, id, keys, others, name, speed, kind \\ :blunt) do
     others = if is_function(others), do: others, else: fn _ -> others end
 
     aim = fn view ->
@@ -384,7 +410,7 @@ defmodule Wyram.Playground.Moves do
     # A stomp lands on its way down.
     struck = until(released, others, fn _ -> hit?(player, id) end, 15)
     struck = Enum.reduce(1..10, struck, fn _, struck -> tick(struck, others) end)
-    %{count: 1, kind: :blunt, harm: harm, speed: gain} = struck(dummy(struck, id))
+    %{count: 1, kind: ^kind, harm: harm, speed: gain} = struck(dummy(struck, id))
     IO.puts("  #{name}: harm #{Float.round(harm, 3)}, speed #{Float.round(gain, 2)}")
     true = harm > 0 and gain >= speed
     struck

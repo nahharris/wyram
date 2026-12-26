@@ -119,4 +119,59 @@ theorem strength {since cooldown weakest r : Term} {s k w : Rat} (ns : Num since
   have := full (by grind)
   grind
 
+/-- `Strike.strength/3` with no rest at all, as right after a weapon is drawn: exactly the weakest part. By
+`strength` nothing is weaker, so putting a weapon away and drawing it again never helps. -/
+theorem drawn {since cooldown weakest r : Term} {k w : Rat} (ns : Num since 0)
+    (nk : Num cooldown k) (nw : Num weakest w) (sw : 0 ≤ w ∧ w ≤ 1)
+    (h : Elixir.Wyram.Character.Strike.«strength/3» since cooldown weakest = .ok r) :
+    Num r w := by
+  simp only [Elixir.Wyram.Character.Strike.«strength/3», Except.bind_eq_ok] at h
+  have one := num_one
+  generalize Term.float ⟨false, 1023, 0⟩ = one' at h one
+  obtain ⟨part, hpart, rested, hrested, rest, hrest, square, hsquare, gained, hgained, h⟩ := h
+  obtain ⟨-, part, npart, rpart⟩ := div_near ns nk hpart
+  have none : (0 : Rat) / k = 0 := by rw [Rat.div_def, Rat.zero_mul]
+  rw [none] at rpart
+  have part0 := rpart.nonneg (by grind)
+  have part1 := rpart.nonpos (by grind)
+  have e : part = 0 := by grind
+  subst e
+  rw [min_num npart one, ite_eq_left (show (0 : Rat) ≤ 1 by grind)] at hrested
+  cases hrested
+  obtain ⟨rest, nrest, rrest⟩ := sub_near one nw hrest (by grind) (by grind)
+  have rest0 := rrest.nonneg (by grind)
+  have rest1 := rrest.le one (by grind)
+  obtain ⟨square, nsquare, rsquare⟩ := mul_near npart npart hsquare (by grind) (by grind)
+  have square0 := rsquare.nonneg (by grind)
+  have square1 := rsquare.nonpos (by grind)
+  have e : square = 0 := by grind
+  subst e
+  obtain ⟨gained, ngained, rgained⟩ := mul_near nrest nsquare hgained (by grind) (by grind)
+  have gained0 := rgained.nonneg (by grind)
+  have gained1 := rgained.nonpos (by grind)
+  have e : gained = 0 := by grind
+  subst e
+  obtain ⟨v, nv, rv⟩ := add_near nw ngained h (by grind) (by grind)
+  have low := rv.ge nw (by grind)
+  have high := rv.le nw (by grind)
+  have e : v = w := by grind
+  exact e ▸ nv
+
+/-- `Strike.within_arc/2`: a sweep never turns further than half of its arc to either side, and nothing in
+the arc is closer to the target than where it turns. A target inside of the arc is met exactly. -/
+theorem within_arc {off half r : Term} {o a : Rat} (no : Num off o) (na : Num half a) (sa : 0 ≤ a)
+    (h : Elixir.Wyram.Character.Strike.«within_arc/2» off half = .ok r) :
+    ∃ v, Num r v ∧ -a ≤ v ∧ v ≤ a ∧ (-a ≤ o → o ≤ a → v = o) ∧
+      (∀ x, -a ≤ x → x ≤ a → (o < v → v ≤ x) ∧ (v < o → x ≤ v)) := by
+  simp only [Elixir.Wyram.Character.Strike.«within_arc/2», Except.bind_eq_ok] at h
+  obtain ⟨other, hother, most, hmost, h⟩ := h
+  have nother := neg_num na hother
+  rw [max_num no nother] at hmost
+  cases hmost
+  have nmost := Num.ite (p := -a ≤ o) no nother
+  rw [min_num nmost na] at h
+  cases h
+  have nv := Num.ite (p := (if -a ≤ o then o else -a) ≤ a) nmost na
+  refine ⟨_, nv, ?_, ?_, ?_, ?_⟩ <;> grind
+
 end Strikes

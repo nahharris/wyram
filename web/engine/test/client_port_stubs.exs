@@ -34,7 +34,7 @@ defmodule Wyram.Engine.PluginManager do
 
   for name <-
         ~w(block_colors block_textures block_icons render_descriptors noncolliding
-           refusing_hooks character_models character_poses)a,
+           refusing_hooks character_models character_poses weapons)a,
       do: def(unquote(name)(), do: [])
 end
 

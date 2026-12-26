@@ -12,6 +12,9 @@ pub const MAX_VERTICES: usize = 16 * 64 * 36;
 pub struct Catalog {
     pub models: Vec<Source>,
     pub poses: Vec<serde_json::Value>,
+    #[cfg(test)]
+    #[serde(default)]
+    pub weapons: Vec<Weapon>,
 }
 #[derive(Clone, Debug, Deserialize)]
 pub struct Source {
@@ -34,6 +37,17 @@ pub struct Cuboid {
     pub center: [f32; 3],
     pub size: [f32; 3],
     pub color: [u8; 3],
+}
+/// Something that a character holds. The hand is at the origin, and it points up.
+#[derive(Debug, Deserialize)]
+pub struct Weapon {
+    pub id: String,
+    pub boxes: Vec<Cuboid>,
+}
+/// What is in one hand, the left one or the right one.
+pub struct Held<'a> {
+    pub boxes: &'a [Cuboid],
+    pub left: bool,
 }
 #[derive(Clone, Copy)]
 pub struct BonePose {
@@ -295,16 +309,35 @@ impl Rig {
     }
     #[cfg(test)]
     pub fn vertices(&self, feet: Vec3, yaw: f32, standing_height: f32, pose: &Pose) -> Vec<Vertex> {
-        self.drawn(feet, yaw, standing_height, pose, false).0
+        let empty = Held {
+            boxes: &[],
+            left: false,
+        };
+        self.drawn(feet, yaw, standing_height, pose, &empty).0
+    }
+    fn hand_bone(&self, left: bool) -> Option<usize> {
+        let name = if left { "left_hand" } else { "right_hand" };
+        let name = self.source.attachments.get(name)?;
+        self.source.bones.iter().position(|b| b.name == *name)
+    }
+    /// Draws what a hand holds. It leans from the palm towards where the arm points, so an arm that hangs
+    /// down carries it ahead and an arm that reaches out makes it reach further.
+    fn held(&self, to: &mut Vec<Vertex>, transforms: &[Mat4], held: &Held) {
+        const LEAN: f32 = 145.;
+        let Some(bone) = self.hand_bone(held.left) else {
+            return;
+        };
+        let palm = self.source.base_height * 0.045 - self.depth(bone);
+        let grip = transforms[bone]
+            * Mat4::from_translation(Vec3::Y * palm)
+            * Mat4::from_rotation_x(-LEAN.to_radians());
+        for part in held.boxes {
+            cuboid(to, part, grip);
+        }
     }
     /// The middle of the end of the hand that a rope starts from. A body without one uses its middle.
     fn hand(&self, transforms: &[Mat4], left: bool) -> Vec3 {
-        let name = self
-            .source
-            .attachments
-            .get(if left { "left_hand" } else { "right_hand" });
-        let bone = name.and_then(|name| self.source.bones.iter().position(|b| b.name == *name));
-        match bone {
+        match self.hand_bone(left) {
             Some(bone) => transforms[bone].transform_point3(Vec3::NEG_Y * self.depth(bone)),
             None => Vec3::Y * self.source.base_height * 0.6,
         }
@@ -325,6 +358,7 @@ impl Rig {
         eyes: Mat4,
         [standing_height, eye_height]: [f32; 2],
         pose: &Pose,
+        held: Option<&Held>,
     ) -> Vec<Vertex> {
         let tops: Vec<_> = view
             .parts
@@ -364,6 +398,14 @@ impl Rig {
                 vertex.position = (place.transform_point3(point) + shift * near).to_array();
             }
         }
+        if let Some(held) = held.filter(|held| self.hand_bone(held.left).is_some_and(shown)) {
+            let start = vertices.len();
+            self.held(&mut vertices, &transforms, held);
+            for vertex in &mut vertices[start..] {
+                let point = Vec3::from_array(vertex.position);
+                vertex.position = place.transform_point3(point).to_array();
+            }
+        }
         vertices
     }
     /// How far down a limb its elbow or knee is, or its end without one. None for a part that doesn't hang.
@@ -382,14 +424,14 @@ impl Rig {
         let low = (at.y - eye_height).min(-0.25 * standing_height);
         Vec3::new(at.x, low, 0.1 * standing_height)
     }
-    /// The vertices of the body, and where its chosen hand is.
+    /// The vertices of the body with what it holds, and where that hand is.
     pub fn drawn(
         &self,
         feet: Vec3,
         yaw: f32,
         standing_height: f32,
         pose: &Pose,
-        left: bool,
+        held: &Held,
     ) -> (Vec<Vertex>, Vec3) {
         let transforms = self.transforms(pose);
         let mut local = Vec::new();
@@ -412,6 +454,8 @@ impl Rig {
             let astray = self.astray(&transforms);
             shift -= Vec3::new(astray.x, 0., astray.z) * hold.feet;
         }
+        // It never lifts the body.
+        self.held(&mut local, &transforms, held);
         // Immutable uniform size, independent of posture and posed bounds.
         let scale = standing_height.max(0.1) / self.source.base_height;
         let world = Mat4::from_translation(feet) * Mat4::from_rotation_y(-yaw);
@@ -419,7 +463,7 @@ impl Rig {
         for vertex in &mut local {
             vertex.position = place(Vec3::from_array(vertex.position)).to_array();
         }
-        (local, place(self.hand(&transforms, left)))
+        (local, place(self.hand(&transforms, held.left)))
     }
 }
 fn label(value: &str) -> bool {

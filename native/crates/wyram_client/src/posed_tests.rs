@@ -971,7 +971,7 @@ fn own(id: &str, seconds: f32) -> Vec<Vec3> {
         .animator
         .sample(&rig, &actor.poses, &actor.state, 0., 0.);
     let view = actor.poses.get(id).unwrap().own_view.as_ref().unwrap();
-    rig.own(view, Mat4::IDENTITY, [1.375, 1.125], &pose)
+    rig.own(view, Mat4::IDENTITY, [1.375, 1.125], &pose, None)
         .iter()
         .map(|v| Vec3::from_array(v.position))
         .collect()
@@ -1047,7 +1047,7 @@ fn a_player_never_sees_where_its_own_limbs_end_at_the_body() {
                 .sample(&rig, &actor.poses, &actor.state, 0.05, 0.);
             let view = actor.poses.get(id).unwrap().own_view.as_ref().unwrap();
             for eye_height in [1.125, 0.4375, 0.25] {
-                let vertices = rig.own(view, Mat4::IDENTITY, [1.375, eye_height], &shown);
+                let vertices = rig.own(view, Mat4::IDENTITY, [1.375, eye_height], &shown, None);
                 for part in &view.parts {
                     // The first box of a limb begins at the body. Find its corners there.
                     let bone = rig.role(part).unwrap();

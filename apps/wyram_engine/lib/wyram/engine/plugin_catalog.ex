@@ -2,7 +2,7 @@ defmodule Wyram.Engine.PluginCatalog do
   @moduledoc "Validates installed compiled catalogs and builds immutable engine lookup tables."
 
   alias Wyram.Block.{Ref, Submerged}
-  alias Wyram.Character.Definition
+  alias Wyram.Character.{Definition, Style, Weapon}
   alias Wyram.Engine.{BlockRegistry, LiquidFlow}
   alias Wyram.Game.Config
   alias Wyram.Plugin.{Content, Declaration, Descriptor, ModuleName, SourceLocation}
@@ -53,7 +53,8 @@ defmodule Wyram.Engine.PluginCatalog do
          spawn_policy: game.spawn,
          character_definitions: game.characters,
          character_models: game.models,
-         character_poses: game.poses,
+         character_poses: poses(game, content),
+         weapons: weapons(content),
          package_order: graph.order,
          versions:
            Map.new(packages, fn package ->
@@ -68,16 +69,40 @@ defmodule Wyram.Engine.PluginCatalog do
 
   def build(_packages, _options), do: {:error, :invalid_plugin_catalog}
 
-  @doc "Checks every creature with all its abilities, after the modules of the packages are loaded."
+  # Every weapon of every plugin, always in the same order. A client names one by its place.
+  defp weapons(content),
+    do: Enum.sort_by(for(%{kind: :weapon, data: weapon} <- content, do: weapon), & &1.id)
+
+  # Those of the creatures in the game, and those of the weapons that a player can take.
+  defp poses(game, content) do
+    ids = content |> weapons() |> Enum.flat_map(&Map.values(&1.style.poses)) |> MapSet.new()
+
+    Enum.uniq(
+      game.poses ++ for(%{kind: :pose, id: id, data: pose} <- content, id in ids, do: pose)
+    )
+  end
+
+  @doc """
+  Checks every creature and weapon with all their abilities, after the modules of the packages are loaded.
+  The player of a game has to work with every weapon.
+  """
   @spec check_abilities([map()]) :: :ok | {:error, {:invalid_ability, String.t()}}
   def check_abilities(packages) do
-    packages
-    |> Enum.flat_map(&creatures/1)
-    |> Enum.find_value(:ok, fn creature ->
-      case Definition.validate(creature) do
-        :ok -> nil
-        {:error, message} -> {:error, {:invalid_ability, "#{creature.id}: #{message}"}}
-      end
+    content = Enum.flat_map(packages, & &1.catalog.catalog.content)
+    weapons = weapons(content)
+    creatures = Enum.flat_map(packages, &creatures/1)
+    players = Enum.filter(creatures, &(&1.id == "player"))
+
+    checks =
+      Enum.map(weapons, &{&1.id, Weapon.validate(&1)}) ++
+        Enum.map(creatures, &{&1.id, Definition.validate(&1)}) ++
+        for player <- players, weapon <- weapons do
+          {"#{player.id} with #{weapon.id}", Definition.validate_armed(player, weapon)}
+        end
+
+    Enum.find_value(checks, :ok, fn
+      {_, :ok} -> nil
+      {id, {:error, message}} -> {:error, {:invalid_ability, "#{id}: #{message}"}}
     end)
   catch
     # An ability can bring its own check.
@@ -290,13 +315,26 @@ defmodule Wyram.Engine.PluginCatalog do
   defp without_plugin_abilities(%Config{characters: characters} = game, modules),
     do: %{game | characters: without_plugin_abilities(characters, modules)}
 
-  defp without_plugin_abilities(%{kind: :character, data: creature} = record, modules),
-    do: %{record | data: without_plugin_abilities(creature, modules)}
+  defp without_plugin_abilities(%{kind: kind, data: data} = record, modules)
+       when kind in [:character, :style, :weapon],
+       do: %{record | data: without_plugin_abilities(data, modules)}
 
   defp without_plugin_abilities(%Definition{abilities: abilities} = creature, modules)
        when is_list(abilities) do
-    %{creature | abilities: Enum.reject(abilities, &plugin_ability?(&1, modules))}
+    %{
+      creature
+      | abilities: Enum.reject(abilities, &plugin_ability?(&1, modules)),
+        style: without_plugin_abilities(creature.style, modules),
+        weapon: without_plugin_abilities(creature.weapon, modules)
+    }
   end
+
+  defp without_plugin_abilities(%Weapon{style: style} = weapon, modules),
+    do: %{weapon | style: without_plugin_abilities(style, modules)}
+
+  defp without_plugin_abilities(%Style{abilities: abilities} = style, modules)
+       when is_list(abilities),
+       do: %{style | abilities: Enum.reject(abilities, &plugin_ability?(&1, modules))}
 
   defp without_plugin_abilities(other, _modules), do: other
 

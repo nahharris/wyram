@@ -41,6 +41,8 @@ Left click is a light attack, a punch. Hold right click to charge a heavy one, a
 | come out of a roll | uppercut | rising kick |
 | swing on the hook | kick | kick with both feet |
 
+With the short sword from the inventory in the selected slot, both buttons cut with it instead, however you move. A left click slashes across everyone in a quarter of a circle ahead, almost three blocks far, and slashes that land one after the other go back and forth. The right button charges a big slash over a third of a circle. A sword that was just drawn is weak for half a second, and it breaks no blocks.
+
 Click during a roll, and the attack comes at its end. A script can also hit the dummies directly; see `hit` in [automation](automation.md).
 
 The smooth block and the dummies are not part of the game. They come from a small plugin, `test/fixtures/plugins/test_playground`, that only the playground installs.
