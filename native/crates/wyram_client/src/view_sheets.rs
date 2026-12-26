@@ -64,6 +64,34 @@ fn draw_the_controls() {
     );
 }
 
+#[test]
+#[ignore = "needs a graphics adapter and WYRAM_VIEW_OUTPUT"]
+fn draw_the_main_hand() {
+    let mut player = Player::new(block);
+    player.game.hud.set_blocks(vec![hud::Block {
+        id: DIRT,
+        name: "fixture:dirt".into(),
+        icon: crate::icon::Icon::enlarged(&[[122, 88, 60]; crate::paint::PIXELS]),
+    }]);
+    for (camera, mode) in [
+        ("first", camera::Mode::First),
+        ("third", camera::Mode::Third),
+        ("front", camera::Mode::Front),
+    ] {
+        player.game.camera.mode = mode;
+        for (hand, left, slot) in [("right", false, 0), ("left", true, 0), ("empty", true, 8)] {
+            player.game.hud.settings.left_handed = left;
+            player.game.hud.hotbar.select(slot);
+            player.see(&json!({}), 0.6);
+            save(
+                &format!("hand-{camera}-{hand}.png"),
+                SIZE,
+                &player.picture(),
+            );
+        }
+    }
+}
+
 const GRASS: u16 = 1;
 const DIRT: u16 = 2;
 const STONE: u16 = 3;
@@ -250,7 +278,14 @@ impl Player {
         let mood = self.game.sky.mood(view.position.y);
         let fov = self.game.hud.settings.field_of_view;
         let graphics = self.game.graphics.as_mut().unwrap();
-        graphics.render(view, fov, feel, mood, (characters, seen), interface);
+        graphics.render(
+            view,
+            fov,
+            feel,
+            mood,
+            (characters, seen, self.game.characters.foreground.clone()),
+            interface,
+        );
         let Target::Picture(picture) = &graphics.target else {
             unreachable!()
         };

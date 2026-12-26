@@ -470,6 +470,15 @@ fn camera_effects_can_be_turned_off() {
 }
 
 #[test]
+fn main_hand_switches_from_right_to_left() {
+    let mut player = Player::new(Settings::default());
+    player.hud.screen = Screen::Settings;
+    let right = player.find("Main hand: right");
+    player.click(right, PointerButton::Primary);
+    player.find("Main hand: left");
+}
+
+#[test]
 fn settings_can_be_reset_without_losing_the_hotbar() {
     let mut player = Player::new(Settings {
         near: 6,

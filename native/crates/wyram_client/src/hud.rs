@@ -482,6 +482,8 @@ impl Hud {
                 *on ^= pixel::button(ui, &label);
             }
             ui.add_space(6.0);
+            let hand = if s.left_handed { "left" } else { "right" };
+            s.left_handed ^= pixel::button(ui, &format!("Main hand: {hand}"));
             if pixel::button(ui, "Reset to defaults") {
                 let hotbar = std::mem::take(&mut s.hotbar);
                 *s = Settings {
