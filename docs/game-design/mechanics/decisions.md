@@ -471,4 +471,5 @@ G14. **Two-way fights.** Typed: "it's very important all rules and attacks are t
     Reading, not her words: the hesitation before a creature's light attack that was proposed in its place is dropped too, since it would be a special rule.
 G15. **Showing aggression.** Typed: "Maybe animation or particle could show the aggresive intentions of enemies". An idea, not yet a decision. It is presentation and changes no rule, so it fits G14.
 G16. **Refusing a hook.** Asked whether a kind that refuses hooks (L7) is a special rule under G14. Typed: "rather call it a capability". L7 stands.
+G17. **Variation in combos.** Typed about the first drawings of the attacks: "in combos we want variation. Like landing consecutive punches to an enemy should make you switch arms. Other could really just be mirrored and randomly pick a side (prefered hand side more often, but no different in damage dealt)".
     Reading, not her words: any creature may be given the capability, a dwarf included, so it works both ways.

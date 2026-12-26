@@ -12,7 +12,7 @@ The meeting is closed. Both rounds of this team are answered. What is still open
 
 ## The design now
 
-From the combat session of 2026-12-26 (G1 to G16 in [decisions](decisions.md)). **This section holds wherever a later section of this page differs.** The older sections keep the reasoning behind F1 to F13. Lines marked *proposed* are not Hannah's decisions.
+From the combat session of 2026-12-26 (G1 to G17 in [decisions](decisions.md)). **This section holds wherever a later section of this page differs.** The older sections keep the reasoning behind F1 to F13. Lines marked *proposed* are not Hannah's decisions.
 
 ### One set of rules for everyone
 
@@ -38,6 +38,7 @@ The movement of the body picks the attack, and each situation has a light and a 
 | Sliding | leg sweep / two-foot kick | low cut / low thrust | trip / hooking sweep |
 | Out of a roll | uppercut / rising kick | stab / rising cut | shove / rising swing |
 
+- **Both sides** (G17). Punches that land one after the other switch arms. Any other attack made with one side is mirrored, and each one picks its side at random, the preferred hand more often. The side never changes harm. *Proposed:* a punch that misses, or a pause, starts again with the preferred hand. That hand leads about two times in three, belongs to the creature, and is the right one unless its kind says otherwise. The side also changes neither reach nor speed. A charge picks its side when it begins, so the other fighter can see it.
 - **Interrupting.** A heavy hit cancels a blow that is being charged, whoever charges it (G9). *Proposed:* it cancels only the charge, and the struck body can still move.
 - **Three kinds of harm** (G8): cut for bare hide, pierce for gaps and weak spots, blunt through plates.
 - **Weak spots** (G6): each kind of creature has its own, the head for most, at about double harm.
