@@ -234,7 +234,11 @@ fn chunks([low, high]: [f32; 2], face: usize, axis: usize) -> RangeInclusive<i32
         return chunk(low)..=chunk(high);
     }
     // Across this axis the face lies at one end, with its block behind it.
-    let behind = if face % 2 == 0 { high - 0.5 } else { low + 0.5 };
+    let behind = if face.is_multiple_of(2) {
+        high - 0.5
+    } else {
+        low + 0.5
+    };
     chunk(behind)..=chunk(behind)
 }
 

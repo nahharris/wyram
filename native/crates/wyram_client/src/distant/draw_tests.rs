@@ -650,7 +650,7 @@ fn ask(
         });
         pass.set_pipeline(&pipeline);
         for (at, _, group) in groups {
-            pass.set_bind_group(*at as u32, *group, &[]);
+            pass.set_bind_group(*at as u32, group, &[]);
         }
         pass.draw(0..3, 0..1);
     }

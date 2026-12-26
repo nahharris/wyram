@@ -75,7 +75,7 @@ fn level_ground_is_one_quad_with_skirts_only_at_seams() {
     let mesh = mesh([2, 1, -1], &tile);
     let up = faces(&mesh, 2);
     assert_eq!(up.len(), 1);
-    assert_eq!(span(&up[0]), [[64.0, 8.0, -64.0], [128.0, 8.0, 0.0]]);
+    assert_eq!(span(up[0]), [[64.0, 8.0, -64.0], [128.0, 8.0, 0.0]]);
     assert_eq!(up[0][0].paint, Paint::block(2, 2, false));
     assert!(faces(&mesh, 3).is_empty() && mesh.liquid.is_empty());
     // Four seams of merged skirts per direction, in the two upper materials.
@@ -98,7 +98,7 @@ fn steps_show_walls_and_overhangs_show_their_underside() {
     let mesh = mesh([2, 0, 0], &tile);
     let down = faces(&mesh, 3);
     assert_eq!(down.len(), 1);
-    assert_eq!(span(&down[0]), [[6.0, 7.0, 6.0], [8.0, 7.0, 8.0]]);
+    assert_eq!(span(down[0]), [[6.0, 7.0, 6.0], [8.0, 7.0, 8.0]]);
     // The step at (4, 3) shows a wall towards (3, 3), under the overhang.
     let west: Vec<_> = faces(&mesh, 1).into_iter().map(span).collect();
     assert!(west.contains(&[[8.0, 2.0, 6.0], [8.0, 4.0, 8.0]]));
@@ -168,7 +168,7 @@ fn liquids_show_their_lowered_surface_and_the_ground_below() {
     let mesh = mesh([4, 0, 0], &tile);
     let liquid = quads(&mesh, &mesh.liquid);
     assert_eq!(liquid.len(), 1);
-    assert_eq!(span(&liquid[0]), [[0.0, 0.875, 0.0], [60.0, 0.875, 128.0]]);
+    assert_eq!(span(liquid[0]), [[0.0, 0.875, 0.0], [60.0, 0.875, 128.0]]);
     assert_eq!(liquid[0][0].paint, Paint::block(WATER, 2, true));
     let up: HashSet<_> = faces(&mesh, 2)
         .iter()
