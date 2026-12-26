@@ -285,7 +285,7 @@ defmodule Wyram.Character.Runner do
 
   # The engine has decided the position. Abilities can change the velocity that is left, not where
   # the creature is.
-  def settle(creature, _input, %Contact{unavailable: true} = contact) do
+  def settle(creature, _input, %Contact{unavailable: true} = contact, _) do
     %{
       creature
       | position: contact.position,
@@ -299,7 +299,7 @@ defmodule Wyram.Character.Runner do
     }
   end
 
-  def settle(creature, input, %Contact{} = contact) do
+  def settle(creature, input, %Contact{} = contact, submerged) do
     moved = %{
       creature
       | position: contact.position,
@@ -323,7 +323,7 @@ defmodule Wyram.Character.Runner do
         transition: transition,
         transition_time: time
     }
-    |> Survival.advance()
+    |> Survival.advance(input, submerged)
   end
 
   defp stop({x, y, z}, {hit_x, hit_y, hit_z}),

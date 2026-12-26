@@ -167,6 +167,25 @@ defmodule Wyram.Engine.CharacterImmersionTest do
     assert x > 0.5
   end
 
+  test "lava and drowning together cause a single return even with empty thirst" do
+    lake = TestTerrain.build(fn {_, y, _} -> if y < 0, do: :lava end, namespace: "wyram")
+    dwarf = creature({0.5, 2.0, 0.5})
+    submerged = State.teleport(dwarf, {0.5, -2.0, 0.5}, {0.0, 0.0}, 1)
+    # Neither a lava hit (1/150) nor a drowning hit (1/500) alone would kill.
+    vitals = %{health: 0.008, thirst: 0.0, breath: 0.0}
+    paused = step(%{submerged | play_mode: :creative, survival: vitals}, Input.idle(), lake)
+    assert paused.survival == vitals
+    returned = step(%{paused | play_mode: :survival}, Input.idle(), lake)
+
+    assert %{health: 1.0, breath: 1.0, thirst: +0.0, feet: [0.5, 2.0, 0.5], harm_sequence: hit} =
+             State.snapshot(returned)
+
+    assert hit == returned.sequence
+
+    assert %{health: 0.99975, breath: 1.0, harm_sequence: ^hit} =
+             State.snapshot(step(returned, Input.idle(), lake))
+  end
+
   test "three seconds under lava return the dwarf once to dry land at full health" do
     lake = TestTerrain.build(fn {_, y, _} -> if y < 0, do: :lava end, namespace: "wyram")
     dwarf = creature({0.5, 2.0, 0.5})

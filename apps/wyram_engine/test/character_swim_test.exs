@@ -24,6 +24,57 @@ defmodule Wyram.Engine.CharacterSwimTest do
   @idle Input.idle()
   @forward %{@idle | forward: 1.0}
 
+  test "the eye cell decides breath at a shoreline, even with the body half in water" do
+    edge = TestTerrain.build(fn {x, _, _} -> if x < 0, do: :water end)
+    body = creature({-0.01, -2.0, 0.5}, abilities: [], body: %{@dwarf | gravity: 0.0})
+    wet = run(%{body | play_mode: :survival}, @idle, edge, 10)
+    assert State.snapshot(wet).breath < 1.0
+    dry = State.teleport(wet, {0.01, -2.0, 0.5}, {0.0, 0.0}, 1)
+    assert State.snapshot(step(dry, @idle, edge)).breath > State.snapshot(wet).breath
+  end
+
+  test "hard strokes cost more breath than cruising or holding run while idle" do
+    water = lake()
+    diver = %{creature({0.5, -10.0, 0.5}) | play_mode: :survival}
+    left = fn input -> State.snapshot(run(diver, input, water, 50)).breath end
+    assert left.(%{@forward | running: true}) < left.(@forward)
+    assert left.(%{@idle | running: true}) == left.(@idle)
+  end
+
+  test "after breath runs out, ten active seconds remain to reach air" do
+    water = lake()
+    start = creature({0.5, 2.0, 0.5}, abilities: [], body: %{@dwarf | gravity: 0.0})
+    diver = State.teleport(start, {0.5, -5.0, 0.5}, {0.0, 0.0}, 1)
+    empty = run(%{diver | play_mode: :survival}, @idle, water, 1000)
+    assert State.snapshot(empty).health == 1.0
+    assert State.snapshot(empty).breath == 0.0
+    hurt = run(empty, @idle, water, 250)
+    assert_in_delta State.snapshot(hurt).health, 0.5, 1.0e-8
+    paused = run(%{hurt | play_mode: :creative}, @idle, water, 600)
+    assert State.snapshot(paused).health == State.snapshot(hurt).health
+    assert State.snapshot(paused).breath == 0.0
+    last = run(%{paused | play_mode: :survival}, @idle, water, 249)
+    assert_in_delta State.snapshot(last).health, 0.002, 1.0e-8
+    surface = State.teleport(last, {0.5, -1.0, 0.5}, {0.0, 0.0}, 1)
+    safe = step(surface, @idle, water)
+    assert State.snapshot(safe).health >= State.snapshot(last).health
+    assert State.snapshot(safe).breath > 0.0
+    assert State.snapshot(run(safe, @idle, water, 200)).breath == 1.0
+    returned = step(last, @idle, water)
+    assert %{health: 1.0, breath: 1.0, feet: [0.5, 2.0, 0.5]} = State.snapshot(returned)
+    assert State.snapshot(step(returned, @idle, water)).health == 1.0
+  end
+
+  test "eyes exactly at the surface of flowing water can breathe" do
+    flow = TestTerrain.build(fn {_, y, _} -> if y == 0, do: {:water, 2} end)
+
+    for {feet, wet} <- [{-0.376, true}, {-0.375, false}, {-0.374, false}] do
+      body = creature({0.5, feet, 0.5}, abilities: [], body: %{@dwarf | gravity: 0.0})
+      moved = step(%{body | play_mode: :survival}, @idle, flow)
+      assert State.snapshot(moved).breath < 1.0 == wet
+    end
+  end
+
   test "a dwarf that does nothing treads water, with its eyes above it, and bobs a little" do
     # It walks off the edge of a pool, or falls in from three blocks above.
     for from <- [0.0, 3.0] do

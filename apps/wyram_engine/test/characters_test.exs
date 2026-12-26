@@ -2,7 +2,68 @@ defmodule Wyram.Engine.CharactersTest do
   use ExUnit.Case, async: true
   alias Wyram.Ability.{Fly, Jump, Walk}
   alias Wyram.Character.{Body, Definition}
-  alias Wyram.Engine.{Characters, PlayerEdit}
+  alias Wyram.Engine.{Characters, PlayerEdit, WorldSave}
+
+  @tag :tmp_dir
+  test "a dive resumes from frozen breath across a Creative restart", %{tmp_dir: dir} do
+    water = Wyram.TestTerrain.build(fn _ -> :water end)
+
+    open = fn directory ->
+      definition = %Definition{
+        body: %Body{gravity: 0.0},
+        abilities: [],
+        position: {0.5, 0.5, 0.5}
+      }
+
+      pid =
+        start_supervised!(
+          {Characters,
+           name: nil,
+           tick: false,
+           directory: directory,
+           definitions: [definition],
+           collision: water,
+           publish: fn _ -> :ok end}
+        )
+
+      Characters.connect(pid)
+      pid
+    end
+
+    :ok = WorldSave.write_player(dir, :survival, %{health: 0.4, thirst: 0.2, breath: 1.0})
+    player = open.(dir)
+    Characters.play_mode(:survival, player)
+    for _ <- 1..33, do: send(player, :tick)
+    %{health: 0.4, thirst: thirst, breath: left} = Characters.snapshot(player)
+    assert_in_delta thirst, 0.2 - 33 / 72_000, 1.0e-9
+    assert left < 1.0
+    Characters.play_mode(:creative, player)
+    for _ <- 1..50, do: send(player, :tick)
+    assert Characters.snapshot(player).breath == left
+    stop_supervised!(Characters)
+    resumed = open.(dir)
+
+    assert %{health: 0.4, thirst: ^thirst, breath: ^left, play_mode: :creative} =
+             Characters.snapshot(resumed)
+
+    Characters.play_mode(:survival, resumed)
+    send(resumed, :tick)
+    assert_in_delta Characters.snapshot(resumed).breath, 0.966, 1.0e-9
+    stop_supervised!(Characters)
+
+    # A world reopened after abrupt interruption sees the first hit, then
+    # one checkpoint per simulation second during sustained harm.
+    assert :ok = WorldSave.write_player(dir, :survival, %{health: 1.0, breath: 0.0})
+    drowning = open.(dir)
+    for _ <- 1..49, do: send(drowning, :tick)
+    assert_in_delta Characters.snapshot(drowning).health, 0.902, 1.0e-9
+    assert_in_delta WorldSave.read_survival(dir).health, 0.998, 1.0e-9
+    send(drowning, :tick)
+    assert_in_delta Characters.snapshot(drowning).health, 0.9, 1.0e-9
+    assert_in_delta WorldSave.read_survival(dir).health, 0.9, 1.0e-9
+    stop_supervised!(Characters)
+    assert Characters.snapshot(open.(Path.join(dir, "other"))).breath == 1.0
+  end
 
   @tag :tmp_dir
   test "a hurt player resumes after Creative and restart at the same active time", %{tmp_dir: dir} do

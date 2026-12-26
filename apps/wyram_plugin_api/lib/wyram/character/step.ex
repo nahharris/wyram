@@ -8,7 +8,7 @@ defmodule Wyram.Character.Step do
   arrival. See `Wyram.Ability` for what runs in between. Creatures that walk against a low lip share
   two more batches that bring them up. Without one there are none.
   """
-  alias Wyram.Character.{Lip, Posture, Query, Runner}
+  alias Wyram.Character.{Breath, Lip, Posture, Query, Runner}
   alias Wyram.Character.Profile, warn: false
 
   # How many sweeps and rays one terrain call takes.
@@ -56,21 +56,22 @@ defmodule Wyram.Character.Step do
            moves = Enum.map(ready, &move/1),
            {:ok, results} <- collision.(Enum.map(moves, &elem(&1, 3))),
            {:ok, moves} <- climb(met(moves, results), collision),
-           {:ok, moves} <- arrive(moves, collision, @corrections) do
-        {:ok, Map.new(moves, &settle(&1, entries))}
+           {:ok, moves} <- arrive(moves, collision, @corrections),
+           {:ok, submerged} <- Breath.submerged(moves, collision) do
+        {:ok, Map.new(moves, &settle(&1, entries, submerged))}
       end
     end
   end
 
   # Where terrain is missing the step did not happen. Abilities forget what they made of it, so that no
   # press of a key is lost.
-  defp settle({id, _, input, _, %{unavailable: true} = contact}, entries) do
+  defp settle({id, _, input, _, %{unavailable: true} = contact}, entries, _submerged) do
     {_, creature, _} = List.keyfind(entries, id, 0)
-    {id, Runner.settle(creature, input, contact)}
+    {id, Runner.settle(creature, input, contact, false)}
   end
 
-  defp settle({id, creature, input, _, contact}, _entries),
-    do: {id, Runner.settle(creature, input, contact)}
+  defp settle({id, creature, input, _, contact}, _entries, submerged),
+    do: {id, Runner.settle(creature, input, contact, Map.get(submerged, id, false))}
 
   # Brings back a creature that is past the end of the world, where it could never move again.
   defp inside({_, %{position: {x, y, z}}, _} = entry)
