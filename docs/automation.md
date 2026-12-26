@@ -88,6 +88,40 @@ play in releases is a separate later phase of [#151](https://github.com/nahharri
   and pixel visibility are unobserved. If a newer jump replaces a marker, a
   receipt ages out or a client disconnects, the earlier frame can be unknown.
 
+## Play like a person
+
+An agent can hold the controls of the player for a while. Its keys, mouse and look go through the same
+code as those of a person, so it meets the same rules, menus and delays. It needs a connected client.
+
+```powershell
+.\scripts\control.ps1 -Json '{"op":"play","command":"take"}'
+# Use the turn from the reply.
+.\scripts\control.ps1 -Json '{"op":"play","command":"start","turn":1,"steps":[{"look":[0,0]},{"press":"KeyW"},{"wait":600},{"press":"Space"},{"wait":100},"picture",{"release":"Space"},{"wait":800},{"release":"KeyW"}]}'
+.\scripts\control.ps1 -Json '{"op":"play_status","script":2}'
+.\scripts\control.ps1 -Json '{"op":"play","command":"leave","turn":1}'
+```
+
+| Step | What it does |
+| --- | --- |
+| `{"wait":600}` | Waits this many milliseconds before the next step |
+| `{"press":"KeyW"}`, `{"release":"KeyW"}` | A key by its place on the keyboard, or `MouseLeft` and `MouseRight` |
+| `{"look":[yaw,pitch]}` | Looks in this direction, in radians |
+| `{"turn":[yaw,pitch]}` | Turns the look by this much |
+| `{"scroll":1}` | Turns the wheel by notches |
+| `"picture"` | Saves the next frame as a PNG |
+
+* `start` answers at once with the number of the script. `play_status` says whether it is `running`,
+  `finished` or `interrupted` and why, the first and last input it sent, and for each picture its file,
+  frame, snapshot, position and look. The last 16 scripts are kept.
+* A script has at most 512 actions and 30 seconds. At its end every key is released. The turn goes on.
+* A person who presses a key or a button takes the controls back at once, which ends the turn and its script. A
+  request with an old turn gets `old_turn`. An agent can take the controls again after the person has
+  left them alone for 3 seconds. The title of the window says when an agent plays.
+* The trace records who asked under `play` and how a script ended under `play_end`. These aren't
+  interventions, because nothing in the world changes except through play.
+
+Releases contain none of this.
+
 ## World operations
 
 `status` returns the latest authoritative character snapshot, the hour and weather above it, plugin/block registry, region count, and BEAM process/memory counts. Character snapshots include feet coordinates, body dimensions, velocity, grounding, unavailable-terrain status, sequence, input sequence and teleport/restart epoch; position no longer comes from native pose reports. `inspect` returns non-air blocks, coordinates, IDs, names, and an air count in a cube centered on the player's block; radius defaults to 1 and is limited to 3. In headless mode, supply `"at":[x,y,z]` explicitly. `teleport` validates a destination within one million blocks and rejects occupied or unavailable clearance, then resets authoritative motion and advances its epoch; it returns `accepted`, and `status` observes the corresponding snapshot. Teleport `y` remains the eye coordinate. `set_block` goes through the engine's normal validation and durable edit path. Coordinates for block operations are signed 32-bit integers. `set_block` answers `out_of_world` above and below the world, which reaches from -1,024 to 1,023 in the Wyram game. `set_sky` takes an `"hour"` from 0 up to 24, which the world reaches by letting time pass, or a `"weather"`: `clear`, `cloudy`, `fog`, `rain`, `storm`, or `changing` to let the biomes decide again. The control socket is intended for local trusted scripts, not remote clients.

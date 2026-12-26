@@ -40,7 +40,13 @@ mod outbound;
 mod overlay;
 mod packet;
 mod paint;
+#[cfg(diagnostics)]
+mod picture;
 mod pixel;
+#[cfg(diagnostics)]
+mod play;
+#[cfg(diagnostics)]
+mod play_session;
 #[cfg(test)]
 mod pose_sheets;
 mod posed;
@@ -181,6 +187,14 @@ enum ServerPacket {
     },
     ForgetDistant {
         keys: Vec<[i32; 3]>,
+    },
+    /// An agent in a development session wants to play.
+    #[cfg(diagnostics)]
+    Play {
+        request: u64,
+        /// Read later, so that a wrong command is refused instead of lost.
+        #[serde(flatten)]
+        command: serde_json::Value,
     },
 }
 
@@ -364,6 +378,11 @@ struct Graphics {
     sprays: HashMap<[i32; 3], (crate::gpu::Buffer, u32)>,
     #[cfg(diagnostics)]
     culling: bool,
+    /// Whether to read the next frame back, and the result of that.
+    #[cfg(diagnostics)]
+    picture_wanted: bool,
+    #[cfg(diagnostics)]
+    readback: Option<Result<picture::Readback, String>>,
     /// Measurements of the last frame.
     #[cfg(diagnostics)]
     sample: FrameSample,
@@ -418,10 +437,20 @@ impl Graphics {
             std::env::var_os("WYRAM_CLIENT_METRICS").is_some(),
         );
         let size = window.inner_size();
-        let config = surface
+        #[cfg_attr(
+            not(diagnostics),
+            expect(unused_mut, reason = "only sessions with pictures change it")
+        )]
+        let mut config = surface
             .get_default_config(&adapter, size.width.max(1), size.height.max(1))
             .ok_or("GPU surface is unavailable")?;
-        let modes = surface.get_capabilities(&adapter).present_modes;
+        let capabilities = surface.get_capabilities(&adapter);
+        // Only sessions that an agent can reach pay for frames that can be read.
+        #[cfg(diagnostics)]
+        if std::env::var_os("WYRAM_CONTROL_PORT").is_some() {
+            config.usage |= capabilities.usages & wgpu::TextureUsages::COPY_SRC;
+        }
+        let modes = capabilities.present_modes;
         let target = Target::Window(surface);
         Self::build(target, (device, queue), config, modes)
     }
@@ -591,6 +620,10 @@ impl Graphics {
             sprays: HashMap::new(),
             #[cfg(diagnostics)]
             culling,
+            #[cfg(diagnostics)]
+            picture_wanted: false,
+            #[cfg(diagnostics)]
+            readback: None,
             #[cfg(diagnostics)]
             sample: FrameSample::default(),
             #[cfg(target_arch = "wasm32")]
@@ -1030,6 +1063,10 @@ impl Graphics {
             [self.config.width, self.config.height],
             &interface,
         );
+        #[cfg(diagnostics)]
+        if std::mem::take(&mut self.picture_wanted) {
+            self.readback = Some(picture::Readback::new(&self.device, &mut encoder, texture));
+        }
         let commands = encoder.finish();
         #[cfg(diagnostics)]
         {
@@ -1090,6 +1127,8 @@ struct Game {
     glow: glow::Glow,
     #[cfg(diagnostics)]
     telemetry: FrameTelemetry,
+    #[cfg(diagnostics)]
+    play: play_session::Session,
     last_redraw: Instant,
     #[cfg(not(target_arch = "wasm32"))]
     pace: refresh::Pace,
@@ -1301,6 +1340,8 @@ impl Game {
                     self.apply_server_packet(ServerPacket::Forget { key });
                 }
             }
+            #[cfg(diagnostics)]
+            ServerPacket::Play { request, command } => self.play(request, command),
         }
     }
 
@@ -1343,6 +1384,8 @@ impl Game {
             glow: glow::Glow::new(),
             #[cfg(diagnostics)]
             telemetry: FrameTelemetry::from_env(),
+            #[cfg(diagnostics)]
+            play: play_session::Session::default(),
             last_redraw: Instant::now(),
             #[cfg(not(target_arch = "wasm32"))]
             pace: refresh::Pace::new(),
@@ -1528,7 +1571,7 @@ impl Game {
         let playing = self.hud.screen == Screen::Play;
         if playing != (before == Screen::Play) {
             self.release_input();
-            self.capture(playing);
+            self.capture(playing && !self.agent_plays());
         }
         result
     }
@@ -1648,7 +1691,38 @@ impl Game {
         });
     }
 
+    /// Whether an agent holds the controls. Only development sessions let one.
+    fn agent_plays(&self) -> bool {
+        #[cfg(diagnostics)]
+        return self.play.held();
+        #[cfg(not(diagnostics))]
+        false
+    }
+
+    /// A person used the keyboard or the mouse.
+    fn person_acts(&mut self) {
+        #[cfg(diagnostics)]
+        self.touched();
+    }
+
+    fn look_at(&mut self, yaw: f32, pitch: f32) {
+        self.yaw = yaw.rem_euclid(std::f32::consts::TAU);
+        self.pitch = pitch.clamp(-1.55, 1.55);
+    }
+
+    fn scroll(&mut self, amount: f32) {
+        let zooms =
+            self.pressed.contains(&KeyCode::ControlLeft) && self.camera.mode != camera::Mode::First;
+        if zooms {
+            self.camera.zoom(amount);
+        } else {
+            self.hud.hotbar.scroll(-self.wheel.turn(amount));
+        }
+    }
+
     fn step(&mut self) {
+        #[cfg(diagnostics)]
+        self.play_script();
         self.update_input(false);
         self.position = self.replica.sample(&self.world);
     }
@@ -1809,6 +1883,10 @@ impl ApplicationHandler<UserEvent> for Game {
             WindowEvent::Focused(false) => {
                 #[cfg(not(target_arch = "wasm32"))]
                 self.pace.focus(false);
+                // An agent plays on while the person works in another window.
+                if self.agent_plays() {
+                    return;
+                }
                 if self.hud.captured {
                     self.hud.screen = Screen::Menu;
                     self.capture(false);
@@ -1820,7 +1898,17 @@ impl ApplicationHandler<UserEvent> for Game {
                     graphics.resize(size.width, size.height);
                 }
             }
-            WindowEvent::KeyboardInput { event, .. } => {
+            WindowEvent::KeyboardInput {
+                event,
+                is_synthetic,
+                ..
+            } => {
+                // The system repeats held keys when the window gets the focus. Nobody pressed them.
+                if !is_synthetic {
+                    self.person_acts();
+                } else if self.agent_plays() {
+                    return;
+                }
                 if let PhysicalKey::Code(code) = event.physical_key {
                     #[cfg(target_arch = "wasm32")]
                     let Some(code) = self.browser_key(code, event.repeat) else {
@@ -1833,18 +1921,13 @@ impl ApplicationHandler<UserEvent> for Game {
                 }
             }
             WindowEvent::MouseWheel { delta, .. } => {
+                self.person_acts();
                 if self.hud.captured {
                     let amount = match delta {
                         MouseScrollDelta::LineDelta(_, y) => y,
                         MouseScrollDelta::PixelDelta(p) => p.y as f32 / 40.,
                     };
-                    let zooms = self.pressed.contains(&KeyCode::ControlLeft)
-                        && self.camera.mode != camera::Mode::First;
-                    if zooms {
-                        self.camera.zoom(amount);
-                    } else {
-                        self.hud.hotbar.scroll(-self.wheel.turn(amount));
-                    }
+                    self.scroll(amount);
                 }
             }
             WindowEvent::MouseInput {
@@ -1852,6 +1935,7 @@ impl ApplicationHandler<UserEvent> for Game {
                 button,
                 ..
             } => {
+                self.person_acts();
                 if self.hud.screen != Screen::Play {
                     return;
                 }
@@ -1911,6 +1995,10 @@ impl ApplicationHandler<UserEvent> for Game {
                     graphics.light.set_glowing(self.glow.is_lit());
                     let liquid = self.glow.liquid_at(&self.world, view.position);
                     graphics.light.set_liquid(liquid);
+                    #[cfg(diagnostics)]
+                    {
+                        graphics.picture_wanted = self.play.wants_picture();
+                    }
                     graphics.render(
                         &view,
                         self.hud.settings.field_of_view,
@@ -1927,7 +2015,10 @@ impl ApplicationHandler<UserEvent> for Game {
                         self.browser.ready();
                     }
                     #[cfg(diagnostics)]
-                    self.record_frame(start, frame_ms, center, view.position);
+                    {
+                        self.record_frame(start, frame_ms, center, view.position);
+                        self.frame_drawn();
+                    }
                 }
             }
             _ => {}
@@ -1944,8 +2035,11 @@ impl ApplicationHandler<UserEvent> for Game {
             && let DeviceEvent::MouseMotion { delta } = event
         {
             let speed = 0.002 * self.hud.settings.sensitivity;
-            self.yaw = (self.yaw + delta.0 as f32 * speed).rem_euclid(std::f32::consts::TAU);
-            self.pitch = (self.pitch - delta.1 as f32 * speed).clamp(-1.55, 1.55);
+            self.person_acts();
+            self.look_at(
+                self.yaw + delta.0 as f32 * speed,
+                self.pitch - delta.1 as f32 * speed,
+            );
         }
     }
 

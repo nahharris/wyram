@@ -7,6 +7,7 @@ defmodule Wyram.Engine.Control do
     ChunkData,
     ClientPort,
     Evidence,
+    Play,
     PluginManager,
     Profile,
     Sky,
@@ -20,8 +21,11 @@ defmodule Wyram.Engine.Control do
 
   def attach(children, directory) do
     case System.get_env("WYRAM_CONTROL_PORT") do
-      nil -> children
-      port -> children ++ [{__MODULE__, directory: directory, port: String.to_integer(port)}]
+      nil ->
+        children
+
+      port ->
+        children ++ [Play, {__MODULE__, directory: directory, port: String.to_integer(port)}]
     end
   end
 
@@ -107,6 +111,16 @@ defmodule Wyram.Engine.Control do
     Map.put(result, :event, Trace.intervention(label, op, request, result))
   end
 
+  # Play input is no intervention. The client applies it like a key or a mouse, and Play records it.
+  defp execute(%{"op" => "play", "command" => command} = request)
+       when command in ~w(take start leave) do
+    actor = Map.get(request, "actor", "local")
+
+    if is_binary(actor) and byte_size(actor) in 1..64,
+      do: Play.request(actor, Map.take(request, ~w(command turn steps))),
+      else: error("invalid_actor")
+  end
+
   defp execute(request), do: dispatch(request)
 
   defp dispatch(%{"op" => "trace"} = request),
@@ -121,6 +135,8 @@ defmodule Wyram.Engine.Control do
   defp dispatch(%{"op" => "frame"} = request), do: Evidence.frame(request)
   defp dispatch(%{"op" => "packets"} = request), do: Evidence.packets(request)
 
+  defp dispatch(%{"op" => "play_status", "script" => id}), do: Play.status(id)
+
   defp dispatch(%{"op" => "session"}) do
     connected = ClientPort.snapshot().connected
 
@@ -133,7 +149,8 @@ defmodule Wyram.Engine.Control do
       mode: if(connected, do: :interactive, else: :headless),
       profile: System.get_env("WYRAM_DEV_PROFILE", "unknown"),
       plugins: PluginManager.plugin_versions(),
-      operations: if(connected, do: ["teleport" | operations], else: operations)
+      operations:
+        if(connected, do: ["teleport", "play", "play_status" | operations], else: operations)
     }
   end
 
