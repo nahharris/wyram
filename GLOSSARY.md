@@ -1,6 +1,6 @@
 # Wyram
 
-The language of Wyram's world and of how characters move through it.
+The language of Wyram's world, of how characters move through it, and of what they carry, make and need.
 
 ## The ancient world
 
@@ -45,6 +45,10 @@ _Avoid_: Frontier, dimension, layer
 Any living body, familiar or strange. The word says nothing about whether it attacks. Creatures descend from one another, and some descend from the **Colossi**.
 _Avoid_: Animal, beast, monster, mob
 
+**Instinct**:
+One reason a **Creature** acts on its own, such as fleeing, grazing or obeying its rider. A creature has an ordered list of instincts, and the earliest one that wants control wins.
+_Avoid_: Goal, behavior, AI
+
 **Transition biome**:
 A biome that joins two others, often of different **Realms**, such as a swamp between land and ocean or a mountain between land and sky.
 
@@ -52,7 +56,7 @@ A biome that joins two others, often of different **Realms**, such as a swamp be
 Thin wood that grows out of the logs of a tree. Roots hold on to ground and bone, branches to leaves.
 
 **Tag**:
-A name for what a block is, such as soil or log, by which other blocks know what to hold on to.
+A name for what a block or a **Piece** is, such as soil, log or wood, by which blocks know what to hold on to and recipes know what they may use.
 _Avoid_: Property, category
 
 **Submerged**:
@@ -77,7 +81,7 @@ _Avoid_: Path (nobody walks on it)
 ## Movement
 
 **Ability**:
-One way a creature can move, such as jumping or swimming, with its own settings. A creature is a body plus its abilities.
+One thing a creature does or undergoes, such as a jump, a strike, a need or armor, with its own settings. A creature is a body plus its abilities.
 _Avoid_: Mechanic, skill, capability (capabilities belong to blocks)
 
 **Action**:
@@ -108,11 +112,11 @@ A roll timed on impact that keeps the speed a **Heavy landing** would have cost.
 ## Grappling hook
 
 **Grappling hook**:
-A hook on a rope that a character shoots at the terrain. A **Swing** or a **Reel** moves the character once it holds. With a hook out, pressing F lets go. A tap also shoots at the next target.
+A **Gadget**: a hook on a rope that a character shoots at the terrain or at a **Creature**. A **Swing** or a **Reel** moves the character once it holds. With a hook out, pressing F lets go. A tap also shoots at the next target.
 _Avoid_: Grapple, graplin
 
 **Anchor**:
-The block an attached **Grappling hook** holds on to.
+The block or **Creature** an attached **Grappling hook** holds on to.
 
 **Swing**:
 Hanging from an attached **Grappling hook** in the air, with the rope turning a fall into sideways speed.
@@ -156,3 +160,65 @@ _Avoid_: Viscosity, density, drag
 **Immersion**:
 How deep a body is in a liquid, and in which one.
 _Avoid_: Wetness, submersion
+
+## Carrying and making
+
+**Material**:
+What a thing is made of, such as birch, slate or the bone of a **Lineage**.
+_Avoid_: Resource, substance
+
+**Form**:
+What a **Material** is made into, such as a log, planks or a rod.
+_Avoid_: Shape, type
+
+**Cut**:
+A **Form** worked into a building shape of its own, such as a slab, a stair or a post. A cut is made ahead and carried, and what it does not use is lost.
+_Avoid_: Variant, offcut
+
+**Piece**:
+A **Material** in a **Form**: one thing a creature carries or places. Equal pieces are one kind and are counted together.
+_Avoid_: Item stack, object
+
+**Part**:
+An eighth of a block of a **Material**. A **Piece** holds a whole number of parts, and that number is the room it takes.
+_Avoid_: Unit, volume
+
+**Pack**:
+Where a creature carries its **Pieces**. Its room is counted in **Parts**, and no kind has a limit of its own.
+_Avoid_: Bag, pocket, stack
+
+**Pile**:
+**Pieces** of one kind lying loose in the world, where they were dropped or where something broke.
+_Avoid_: Drop, item entity
+
+**Shortcut**:
+A place in the hot bar linked to one kind of **Piece**. It shows the amount carried and can use all of it.
+_Avoid_: Slot, stack
+
+**Gadget**:
+A made thing worn in one of a creature's three gadget slots, such as a **Grappling hook**, a glider, a lamp or a shield.
+_Avoid_: Trinket, accessory, bauble
+
+**Station**:
+A block placed in the world at which a **Material** changes substance, such as a hearth or a mill.
+_Avoid_: Crafting table, workbench
+
+**Working**:
+Magic that a **Dwarf** builds from blocks or wears as a **Gadget**. It draws only on its place and its **Material**.
+_Avoid_: Enchantment, device
+
+## Body and needs
+
+**Tired**:
+What a **Dwarf** is while its hunger or thirst is below a third. A tired dwarf cannot run and is weaker, and there is no stamina apart from this.
+_Avoid_: Stamina, exhausted, fatigue
+
+**Camp**:
+The bed or hearth a **Dwarf** slept at last. A dwarf whose health runs out comes back there.
+_Avoid_: Spawn point, respawn
+
+## Weather
+
+**Cover**:
+A thin layer of snow, ash or sand that weather lays on the ground and takes away again.
+_Avoid_: Accumulation, drift
