@@ -34,6 +34,7 @@ The generator makes these runs directly (`worldgen/distant.rs`). It asks for the
 - A border between layers of ground, such as a new kind of soil or a deeper realm, belongs in `Layers::tops`, next to `Layers::block`. A border that is missing there makes the layer too thick or hides it in the distance.
 - A band of rock starts at the same world height in every ring. Widening thin layers leaves the rock of a banded column intact, right up to the top of an exposed cliff.
 - Whatever places single blocks changes only its own reach, with `Runs::change`.
+- A plant shows only in samples within its radius. `misses` drops all others early, so a plant must never draw beyond its radius.
 - A [submerged block](plugins.md#blocks-in-liquids) becomes its liquid once a column is complete, also where a player put it. So a tile of the sea looks the same with and without kelp.
 - Add a world with the new content to `tests/worlds/mod.rs`. The tests there compare tiles and plain chunks with the blocks of each chunk.
 - Add the new cases to the checks in `verification/kani/src/columns.rs`. They prove that a column made as runs equals the column visited block by block.
@@ -101,7 +102,7 @@ Frame captures (see [benchmarking.md](benchmarking.md)) record `distant_draws`, 
 
 ## Cost of the fifth ring
 
-At seed 2026 in the packaged game, the view starts in chunk (56, 48) with 11 loaded chunks of radius and no edits. This counts all requested tiles, including those prepared beyond a ring. Three times in turn we generated the three-ring view and then the five-ring view. Other programs were running. The median ratio of serial native generation times was **6.06×** (5.98–6.24×). This times the optimized generator in batches of up to four, including its return to the engine. It excludes packet encoding, meshing, drawing and startup.
+At seed 2026 in the packaged game, the view starts in chunk (56, 48) with 11 loaded chunks of radius and no edits. This counts all requested tiles, including those prepared beyond a ring. Four times in turn we generated the three-ring view and then the five-ring view. Other programs were running. The median ratio of serial native generation times was **3.7×** (2.9–4.0×). This times the optimized generator in batches of up to four, including its return to the engine. It excludes packet encoding, meshing, drawing and startup.
 
 | Payload | Three rings | Five rings |
 | --- | ---: | ---: |
@@ -110,6 +111,8 @@ At seed 2026 in the packaged game, the view starts in chunk (56, 48) with 11 loa
 | Solid and liquid vertex bytes | 93,110,880 | 171,417,920 |
 | Face masks, heights and surface bytes | 2,082,304 | 10,798,592 |
 | Total mesh bytes | 95,193,184 | 182,216,512 |
+
+A tile of the fifth ring covers 256 times the land of one in the first ring, so its cost comes from finding the trees and structures on it. Most small plants stand between its samples. The generator skips those before it looks up their ground and climate. Without this, the same comparison gave 6.06×, and a tile of the fifth ring took 78 ms instead of 41. All 1,176 tiles around two places kept exactly the same bytes.
 
 Packed columns grew 1.60× and mesh data grew 1.91×. These are payload lengths for one complete set of tiles. They exclude allocation overhead, spare capacity, shared indices, textures and in-flight work. They do not measure peak process memory or time until a playable frame.
 
