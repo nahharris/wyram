@@ -179,13 +179,13 @@ A difference looks like this, and saves the expected picture, the actual one, an
 woodland, first-person, all-chunks against game: 1407 pixels differ, from (439, 261) to (498, 310), most at (475, 269): [56, 61, 76] became [217, 213, 202]
 ```
 
-To compare another way of drawing, add a `Way` to `WAYS` in `native/crates/wyram_client/src/whole_pictures.rs`. It has a name and a function that sets a switch of the game before any land arrives. Then name it in `-Ways`, where the first is the one that the others are compared with, or add it to `USUAL`. A way with `Allow::ShadowEdges` may differ where the shadows of the sun would change if they were looked up to one texel of their map aside, in any direction. Everything else must stay the same. This check draws each scene nine more times.
+To compare another way of drawing, add a `Way` to `WAYS` in `native/crates/wyram_client/src/whole_pictures.rs`. It has a name and a function that sets a switch of the game before any land arrives. Then name it in `-Ways`, where the first is the one that the others are compared with, or add it to `USUAL`. A way with `Allow::ShadowEdges` may differ where the shadows of the sun would change if they were looked up to one texel of their map aside, in any direction. It draws each scene 25 more times, in steps of half a texel, and allows a quarter of what a pixel changes between them. Everything else must stay the same.
 
 ```powershell
 mise run pictures -- -Ways game,all-chunks -Scenes woodland
 ```
 
-To add a scene, describe it in `native/crates/wyram_client/src/fixtures/scenes.json`. `feet` is where the player stands and `look` is how many degrees the look points to the right of north and above the horizon. `near`, `rings`, `hour` and `weather` are those of the game. `player` replaces parts of what the engine tells about the player. `hollow` is a box that is dug before the first picture, and `dig` one that is dug later. No code changes.
+To add a scene, describe it in `native/crates/wyram_client/src/fixtures/scenes.json`. `feet` is where the player stands and `look` is how many degrees the look points to the right of north and above the horizon. `near`, `rings`, `hour` and `weather` are those of the game, with the default view so far. `player` replaces parts of what the engine tells about the player. `hollow` is a box that is dug before the first picture, and `dig` one that is dug later. No code changes.
 
 Pictures say nothing about frames while land is still loading, about other graphics cards, or about the interface, which is left out.
 
@@ -201,9 +201,9 @@ mise run pictures -- -Time -Ways game,all-chunks -Scenes woodland
 This draws in first person at 2240 by 1260 with an optimized client, once with a still camera and once with one that walks in a small circle and looks from side to side. The clock of the world runs, so shadow maps are kept and drawn again as in the game. All ways take turns within one process, forward and then backward, nine frames at a time. The first of the nine does not count. Each frame is compared with the same frame of the first way, so other programs may use the computer meanwhile. All scenes take a little over a minute after the build.
 
 ```text
-woodland, still camera: 0 of 288 frames have no times, 2.9 s
+woodland, moving camera: 0 of 288 frames have no times, 3.3 s
   ms                        game  all-chunks  difference   noise  passes per frame
-  World                    1.604       1.626      +0.023   0.006      1.00    1.00  real
+  World                    1.588       1.690      +0.095   0.008      1.00    1.00  real
 ```
 
 `difference` is the median over all turns of what the way took more than the first one, and not the difference of the two medians before it. The first way also takes part twice, and `noise` is how far apart those two may be. A difference is `real` if its whole 95% interval lies beyond the noise. A pass that few turns draw has a median of zero, so look at the passes per frame too. A frame counts for no way if one of them has no time for it. If that leaves too few frames, the report says so instead of showing times.

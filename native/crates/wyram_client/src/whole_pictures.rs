@@ -176,7 +176,6 @@ impl<'a> Stage<'a> {
             shot,
         };
         stage.wait(true);
-        stage.game.graphics.as_mut().unwrap().light.restart();
         stage
     }
 
@@ -237,7 +236,9 @@ impl<'a> Stage<'a> {
         [first, self.picture(name)]
     }
 
-    fn pictures(mut self, views: &[View]) -> Vec<Picture> {
+    /// Draws all views, always from the same beginning. After digging, only a new game can do that.
+    fn pictures(&mut self, views: &[View]) -> Vec<Picture> {
+        self.game.graphics.as_mut().unwrap().light.restart();
         let mut pictures = Vec::new();
         for view in views {
             pictures.extend(self.turn(*view, ""));
@@ -332,12 +333,18 @@ fn beside(change: fn(&mut Game), texels: [f32; 2]) -> impl Fn(&mut Game) {
 struct Range([Vec<[u8; 3]>; 2]);
 
 impl Range {
-    /// What the pictures show while the shadows of the sun are looked up one texel aside.
+    /// What the pictures show while the shadows of the sun are looked up to one texel aside. Between
+    /// two whole texels a shadow can be darker than at both, so halves count too.
     fn of_shadows(scene: &Scene, change: fn(&mut Game), views: &[View]) -> Vec<Self> {
         let mut ranges: Vec<Self> = Vec::new();
-        for (x, y) in (0..9).map(|i| (i % 3 - 1, i / 3 - 1)) {
-            let texels = [x, y].map(|texels| texels as f32);
-            let pictures = Stage::new(scene, beside(change, texels)).pictures(views);
+        let mut stage = Stage::new(scene, change);
+        for (x, y) in (0..25).map(|i| (i % 5 - 2, i / 5 - 2)) {
+            if scene.dig.is_some() {
+                stage = Stage::new(scene, change);
+            }
+            let light = &mut stage.game.graphics.as_mut().unwrap().light;
+            light.nudge = [x, y].map(|halves| halves as f32 * 0.5);
+            let pictures = stage.pictures(views);
             if ranges.is_empty() {
                 let one =
                     |picture: &Picture| Self([picture.pixels.clone(), picture.pixels.clone()]);
@@ -354,12 +361,13 @@ impl Range {
     }
 
     fn allows(&self, at: usize, pixel: [u8; 3]) -> bool {
-        // Places between two texels round to other values.
-        const ROUNDING: u8 = 1;
         let Self([low, high]) = self;
         (0..3).all(|c| {
-            pixel[c].saturating_add(ROUNDING) >= low[at][c]
-                && pixel[c] <= high[at][c].saturating_add(ROUNDING)
+            let [low, high] = [low[at][c], high[at][c]];
+            // A place is at most a quarter of a texel from the next one that was drawn, and shadows
+            // fade evenly over a texel. The rest is for rounding.
+            let more = (high - low) / 4 + 1;
+            pixel[c].saturating_add(more) >= low && pixel[c] <= high.saturating_add(more)
         })
     }
 }
@@ -564,8 +572,14 @@ fn shadows_may_move_by_one_texel_but_not_by_more() {
     let ranges = Range::of_shadows(&scene, |_| {}, &views);
     for (texels, allowed) in [
         ([0.6, -0.4], true),
+        ([0.3, 0.8], true),
+        ([-0.75, -0.25], true),
+        ([-0.25, 0.75], true),
+        ([0.8, -0.9], true),
+        ([-0.35, -0.65], true),
+        ([0.75, 0.25], true),
         ([-1.0, 1.0], true),
-        ([3.0, 0.0], false),
+        ([2.0, 0.0], false),
     ] {
         let moved = Stage::new(&scene, beside(|_| {}, texels)).pictures(&views);
         for ((still, range), moved) in still.iter().zip(&ranges).zip(&moved) {
@@ -608,7 +622,7 @@ fn a_pixel_may_only_change_within_its_range() {
     let expected = [[50; 3]; 2];
     let range = Range([vec![[50; 3], [40, 50, 50]], vec![[50; 3], [50, 50, 60]]]);
     let differs = |actual: [[u8; 3]; 2]| Difference::between(&expected, Some(&range), &actual, 2);
-    assert_eq!(differs([[50; 3], [39, 51, 61]]), None);
-    assert_eq!(differs([[50; 3], [38, 50, 50]]).unwrap().pixels, [1]);
+    assert_eq!(differs([[50; 3], [37, 51, 63]]), None);
+    assert_eq!(differs([[50; 3], [36, 50, 50]]).unwrap().pixels, [1]);
     assert_eq!(differs([[50, 52, 50], [45, 50, 55]]).unwrap().pixels, [0]);
 }
