@@ -185,6 +185,16 @@ To compare another way of drawing, add a `Way` to `WAYS` in `native/crates/wyram
 mise run pictures -- -Ways game,all-chunks -Scenes woodland
 ```
 
+For fog, compare with `old-fog`. To include 32 consecutive frames of the walk and turn used for timing, set `WYRAM_PICTURE_MOTION` for the picture run. The walk starts in first person after the still views and any digging.
+
+```powershell
+$env:WYRAM_PICTURE_MOTION = '1'
+try { mise run pictures -- -Ways old-fog,game } finally { Remove-Item Env:WYRAM_PICTURE_MOTION }
+mise run pictures -- -Time -Ways old-fog,game
+```
+
+The experimental `float-fog` stores rounded noise values and is expected to fail the exact comparison on the reference laptop. For timing a single omission use `no-walk`, `no-corners` or `no-clouds`. The last keeps lightning and the height where the walk meets clouds.
+
 To add a scene, describe it in `native/crates/wyram_client/src/fixtures/scenes.json`. `feet` is where the player stands and `look` is how many degrees the look points to the right of north and above the horizon. `near`, `rings`, `hour` and `weather` are those of the game, with the default view so far. `player` replaces parts of what the engine tells about the player. `hollow` is a box that is dug before the first picture, and `dig` one that is dug later. No code changes.
 
 Pictures say nothing about frames while land is still loading, about other graphics cards, or about the interface, which is left out.

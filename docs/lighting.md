@@ -123,6 +123,10 @@ The pause menu shows the time and the weather. A click lets three hours pass, or
 - **Fog.** In air it walks 24 steps along each line of sight, up to 420 blocks or to the [darkness underground](#underground), and asks the shadow maps at every step whether the sun and the sky reach that place. This gives shafts of light between trees and keeps fog in caves dark. Fog lies low and drifts in wisps. None lies above the base of the rain clouds, so from up there the walk begins at that height, and one sees fog in the valleys from any height. Every biome has a little of it, which grows at dawn and in the rain.
 - **Shade in corners.** Twelve tries around each surface tell how much stands close to it. This stops at 160 blocks.
 
+A ray above the rain clouds that ends before entering fog skips the walk. Every step would have zero length. The clouds, lightning, shade in corners and darkness at the edge still apply. In water the sky and the surface of the water share a projection from above, each with its own margin.
+
+Nearby steps often sample the same square of noise. Each half-size pixel remembers the four random numbers at the corners of one square in each of the two layers, after shifting the coordinates for that layer. It keeps the 24-bit integers because storing the converted floats changed a few pixels. Each step still interpolates at its own position. Nothing carries over between pixels or frames.
+
 The film scales both up again. It only mixes values from about the same distance, so that fog does not leak over edges.
 
 Each half-size pixel uses the depth and the viewing ray of the same full-size pixel at the top left of its group. A final unpaired row or column gets its own sample. Using a ray through the middle of the group instead tilts the estimated surface normal and shades flat ground, especially at odd window sizes.

@@ -14,7 +14,7 @@ use crate::gpu::ledger::{FrameReport, INTERFACE};
 /// The size of the window on the reference laptop.
 const SIZE: [usize; 2] = [2240, 1260];
 /// Seconds between two frames at the frame rate that we aim for.
-const STEP: f32 = 1.0 / 120.0;
+pub(super) const STEP: f32 = 1.0 / 120.0;
 /// As in the engine, a day lasts 24 minutes.
 const HOURS_PER_SECOND: f32 = 1.0 / 60.0;
 /// Frames before the first turn of each camera. All shadow maps are drawn by then.
@@ -202,19 +202,22 @@ impl<'a> Runner<'a> {
     fn draw(&mut self, moving: bool) -> Option<Times> {
         self.frame += 1;
         self.stage.game.sky.advance(STEP);
-        let [position, direction] = self.start;
         if moving {
-            // One block around the middle, at 5 blocks per second.
-            let angle = self.frame as f32 * STEP * 5.0;
-            let aside = Vec3::new(angle.sin(), 0.0, angle.cos() - 1.0);
-            let turn = Quat::from_rotation_y(angle.sin() * 20_f32.to_radians());
-            self.stage.shot.view.position = position + aside;
-            self.stage.shot.view.direction = turn * direction;
+            walk(&mut self.stage.shot.view, self.start, self.frame);
         }
         self.stage.frame();
         let device = &self.stage.game.graphics.as_ref().unwrap().device;
         times(&device.take_frame().unwrap())
     }
+}
+
+pub(super) fn walk(view: &mut camera::View, [position, direction]: [Vec3; 2], frame: usize) {
+    // One block around the middle, at 5 blocks per second.
+    let angle = frame as f32 * STEP * 5.0;
+    let aside = Vec3::new(angle.sin(), 0.0, angle.cos() - 1.0);
+    let turn = Quat::from_rotation_y(angle.sin() * 20_f32.to_radians());
+    view.position = position + aside;
+    view.direction = turn * direction;
 }
 
 /// The renderer in the size of the window, on a device that takes times.

@@ -34,6 +34,20 @@ enum Allow {
     ShadowEdges,
 }
 
+// Compile only the requested variant, before loading any land. Fail loudly
+// if a shader edit would turn a comparison into a silent self-comparison.
+fn fog(game: &mut Game, changes: &[(&str, &str)]) {
+    let graphics = game.graphics.as_mut().unwrap();
+    let mut source = include_str!("fog.wgsl").to_owned();
+    for &(from, to) in changes {
+        assert_eq!(source.matches(from).count(), 1, "{from}");
+        source = source.replace(from, to);
+    }
+    graphics
+        .fog
+        .compare(&graphics.device, &graphics.light.layout, &source);
+}
+
 /// Each improvement of the renderer adds the way without it. The first one is the game as it is.
 const WAYS: &[Way] = &[
     Way {
@@ -44,6 +58,75 @@ const WAYS: &[Way] = &[
     Way {
         name: "all-chunks",
         change: |game| game.graphics.as_mut().unwrap().culling = false,
+        allow: Allow::Nothing,
+    },
+    Way {
+        name: "old-fog",
+        change: |game| {
+            fog(
+                game,
+                &[
+                    ("if start != far {", "if true {"),
+                    ("water_in_map(overhead, true)", "water_above(p, true)"),
+                    (
+                        "square_noise(p.xz + shift * layer, 0u)",
+                        "noise2(p.xz + shift * layer)",
+                    ),
+                    (
+                        "square_noise(p.xz + shift * (layer + 1.0), 1u)",
+                        "noise2(p.xz + shift * (layer + 1.0))",
+                    ),
+                ],
+            )
+        },
+        allow: Allow::Nothing,
+    },
+    // Negative control. Moving the conversion before storage can change
+    // the rounding of a whole picture even with all the same samples.
+    Way {
+        name: "float-fog",
+        change: |game| {
+            fog(
+                game,
+                &[
+                    ("corners: vec4<u32>", "corners: vec4<f32>"),
+                    ("vec4<u32>(0u)", "vec4<f32>(0.0)"),
+                    ("corners = vec4<u32>(", "corners = vec4<f32>("),
+                    (
+                        "fn bits_at(p: vec2<f32>) -> u32",
+                        "fn bits_at(p: vec2<f32>) -> f32",
+                    ),
+                    ("dice(vec3<i32>(vec2<i32>(p), 7)) >> 8u", "chance(p)"),
+                    (
+                        "vec4<f32>(squares[index].corners) / 16777215.0",
+                        "squares[index].corners",
+                    ),
+                ],
+            )
+        },
+        allow: Allow::Nothing,
+    },
+    Way {
+        name: "no-walk",
+        change: |game| fog(game, &[("i < steps", "i < 0")]),
+        allow: Allow::Nothing,
+    },
+    Way {
+        name: "no-corners",
+        change: |game| fog(game, &[("reach < 160.0", "false")]),
+        allow: Allow::Nothing,
+    },
+    Way {
+        name: "no-clouds",
+        change: |game| {
+            fog(
+                game,
+                &[(
+                    "clouds_before(dir, edge.distance, depth == 0.0)",
+                    "vec4<f32>(0.0)",
+                )],
+            )
+        },
         allow: Allow::Nothing,
     },
 ];
@@ -255,6 +338,16 @@ impl<'a> Stage<'a> {
                 pictures.extend(self.turn(*view, "-dug"));
             }
         }
+        // Keep the extra readbacks out of the usual still comparisons.
+        if std::env::var_os("WYRAM_PICTURE_MOTION").is_some() {
+            self.turn(View::First, "");
+            let start = [self.shot.view.position, self.shot.view.direction];
+            for frame in 1..=32 {
+                self.game.sky.advance(times::STEP);
+                times::walk(&mut self.shot.view, start, frame);
+                pictures.push(self.picture(format!("moving-{frame:02}")));
+            }
+        }
         pictures
     }
 }
@@ -339,7 +432,7 @@ impl Range {
         let mut ranges: Vec<Self> = Vec::new();
         let mut stage = Stage::new(scene, change);
         for (x, y) in (0..25).map(|i| (i % 5 - 2, i / 5 - 2)) {
-            if scene.dig.is_some() {
+            if scene.dig.is_some() || std::env::var_os("WYRAM_PICTURE_MOTION").is_some() {
                 stage = Stage::new(scene, change);
             }
             let light = &mut stage.game.graphics.as_mut().unwrap().light;

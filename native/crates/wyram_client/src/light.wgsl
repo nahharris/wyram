@@ -163,7 +163,10 @@ fn water_over(texel: vec2<i32>, place: vec3<f32>, inside: bool) -> Water {
 
 // Color of the water above a place and how much there is of it.
 fn water_above(world: vec3<f32>, inside: bool) -> Water {
-  let place = mapped(world, OVERHEAD);
+  return water_in_map(mapped(world, OVERHEAD), inside);
+}
+
+fn water_in_map(place: vec3<f32>, inside: bool) -> Water {
   if any(abs(place.xy - 0.5) >= vec2<f32>(0.5)) { return Water(vec3<f32>(1.0), 0.0); }
   return water_over(vec2<i32>(place.xy * WATER_SIDE), place, inside);
 }
