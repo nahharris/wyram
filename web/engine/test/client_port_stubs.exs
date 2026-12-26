@@ -55,6 +55,7 @@ end
 defmodule Wyram.Engine.Characters do
   @moduledoc false
   alias Wyram.Web.ClientPortTest.Stage
+  def world_start, do: [0.5, 0.5]
   def latest, do: Stage.characters()
   def connect, do: :ok
   def acknowledge, do: :ok

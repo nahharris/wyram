@@ -111,6 +111,7 @@ defmodule Wyram.Engine.WorldGenerator do
          resource: resource,
          seed: seed,
          bounds: bounds,
+         biome_names: Enum.map(settings.biomes, &biome_name/1),
          weather: Enum.map(settings.biomes, & &1.weather),
          air: Enum.map(settings.biomes, & &1.air),
          clouds: clouds(settings),
@@ -233,8 +234,13 @@ defmodule Wyram.Engine.WorldGenerator do
 
   defp realm(biome), do: Enum.find_index(Realms.names(), &(&1 == biome.realm))
 
+  # Older descriptions retain the realm but have no biome identifier.
+  defp biome_name(%{id: id}), do: id
+  defp biome_name(%{realm: realm}), do: Realms.names() |> Enum.at(realm) |> Atom.to_string()
+
   defp biome(value, blocks) do
     %{
+      id: value.id,
       realm: realm(value),
       climate: Enum.map(Biome.axes(), &(value.climate[&1] / 1)),
       surface: handle(value.surface || value.rock, blocks),

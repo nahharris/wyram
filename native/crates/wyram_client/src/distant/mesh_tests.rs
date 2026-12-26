@@ -386,3 +386,18 @@ fn distant_water_keeps_signed_heights_and_all_handle_bits() {
         }
     }
 }
+
+#[test]
+fn map_reads_the_top_visible_material_including_water() {
+    let tile = columns(|x, z| {
+        if x == 1 && z == 0 {
+            vec![(0, 1), (2, WATER), (4, 0)]
+        } else {
+            vec![(1, 2), (4, 0)]
+        }
+    });
+    let near = mesh([2, -1, 0], &tile);
+    assert_eq!(&near.surface[..2], &[2, WATER]);
+    assert_eq!(near.surface.len(), 1024);
+    assert!(mesh([4, -1, 0], &tile).surface.is_empty());
+}

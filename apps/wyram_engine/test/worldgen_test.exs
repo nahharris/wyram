@@ -207,9 +207,13 @@ defmodule Wyram.Engine.WorldGenTest do
     refute Map.has_key?(old, :grove)
     refute Map.has_key?(new, :grove_profile)
     assert described.([plain]).settings.biomes == [old]
+    assert old.id == plain.id
+    legacy = update_in(current.settings.biomes, &Enum.map(&1, fn b -> Map.delete(b, :id) end))
+    assert {:ok, %{biome_names: ["surface", "surface"]}} = WorldGenerator.open(legacy, 2026)
+
     # A saved world holds exactly these settings.
     assert Enum.sort(Map.keys(old)) ==
-             ~w(air bands climate cover elevation_offset features mesas realm rock rooms soil)a ++
+             ~w(air bands climate cover elevation_offset features id mesas realm rock rooms soil)a ++
                ~w(structures surface water weather)a
 
     ids = fn list, most -> for i <- 1..most, do: blocks["game:#{list}#{i}"] end

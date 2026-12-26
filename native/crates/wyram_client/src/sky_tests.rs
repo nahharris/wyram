@@ -2,6 +2,7 @@ use super::*;
 
 fn message(hour: f32) -> Message {
     Message {
+        biome: None,
         hour,
         hours_per_second: 1.0 / 60.0,
         weather: "changing".to_owned(),

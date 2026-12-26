@@ -60,6 +60,7 @@ defmodule Wyram.Engine.Characters do
 
   def snapshot(server \\ __MODULE__), do: GenServer.call(server, :snapshot)
   def acknowledge, do: GenServer.cast(__MODULE__, :acknowledge)
+  def world_start, do: :ets.lookup_element(@table, :world_start, 2)
   def latest, do: :ets.lookup_element(@table, :latest, 2)
 
   if Mix.env() != :prod do
@@ -90,6 +91,8 @@ defmodule Wyram.Engine.Characters do
       if Keyword.get(options, :name, __MODULE__) == __MODULE__,
         do: :ets.new(@table, [:named_table, :set, :protected, read_concurrency: true]),
         else: :ets.new(@table, [:set, :protected])
+
+    remember_start(table, bodies)
 
     state = %{
       bodies: bodies,
@@ -366,6 +369,12 @@ defmodule Wyram.Engine.Characters do
     with :ok <- state.prepare_save.(),
          do: WorldSave.write_player(state.directory, mode, state.bodies["player"].survival)
   end
+
+  # The compass and respawn share the same destination, including after a reconnect.
+  defp remember_start(table, %{"player" => %{start: {x, _, z}}}),
+    do: :ets.insert(table, {:world_start, [x, z]})
+
+  defp remember_start(_, _), do: :ok
 
   defp session(options) do
     case Keyword.fetch(options, :definitions) do
