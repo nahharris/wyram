@@ -6,8 +6,14 @@ defmodule Wyram.Character.Survival do
   def advance(%{play_mode: :creative} = body), do: body
 
   def advance(body) do
-    resolve(body, Land.harm(body))
+    resolve(body, Land.harm(body) + lava_harm(body.contact))
   end
+
+  # Charge only the settled contact. A stored burn would outlive a retreat.
+  defp lava_harm(%{immersion: %{liquid: "wyram:lava", part: part}}),
+    do: part * State.tick_ms() / 3_000
+
+  defp lava_harm(_), do: 0.0
 
   defp resolve(body, harm) when harm > 0 do
     body = %{body | harm_sequence: body.sequence}
