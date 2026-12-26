@@ -389,7 +389,7 @@ fn sliders_change_the_view_distance() {
     let mut player = Player::new(Settings::default());
     player.hud.screen = Screen::Settings;
     let middle = player.find("Far terrain rings: 3");
-    player.drag(middle, middle + vec2(MENU / 2.0, 0.0));
+    player.drag(middle, middle + vec2(SETTINGS_WIDTH / 2.0, 0.0));
     assert_eq!(player.hud.settings.rings, 4);
     assert_eq!(player.hud.settings.near, 11);
     // Tab reaches each slider, and the arrow keys move it.
@@ -415,7 +415,7 @@ fn a_small_near_radius_brings_the_rings_it_needs() {
     let mut player = Player::new(Settings::default());
     player.hud.screen = Screen::Settings;
     let near = player.find("Full detail: 176 blocks");
-    let edge = vec2(MENU / 2.0, 0.0);
+    let edge = vec2(SETTINGS_WIDTH / 2.0, 0.0);
     player.drag(near, near - edge);
     assert_eq!(player.hud.settings.near, 2);
     // Only four rings are left to choose.
@@ -450,7 +450,7 @@ fn frames_can_be_limited_or_set_free() {
     let mut player = Player::new(Settings::default());
     player.hud.screen = Screen::Settings;
     let slider = player.find("FPS limit: screen");
-    let edge = vec2(MENU / 2.0, 0.0);
+    let edge = vec2(SETTINGS_WIDTH / 2.0, 0.0);
     player.drag(slider, slider - edge);
     assert_eq!(player.hud.settings.fps_limit, Some(30));
     player.find("FPS limit: 30");
@@ -471,6 +471,15 @@ fn camera_effects_can_be_turned_off() {
     player.click(effects, PointerButton::Primary);
     assert!(!player.hud.settings.camera_effects);
     player.find("Camera effects: off");
+}
+
+#[test]
+fn main_hand_switches_from_right_to_left() {
+    let mut player = Player::new(Settings::default());
+    player.hud.screen = Screen::Settings;
+    let right = player.find("Main hand: right");
+    player.click(right, PointerButton::Primary);
+    player.find("Main hand: left");
 }
 
 #[test]
@@ -697,7 +706,7 @@ fn carousel_settings_survive_restart_and_fit_the_smallest_window() {
     let mut player = Player::new(Settings::default());
     player.size = vec2(480., 360.);
     player.hud.screen = Screen::Settings;
-    for label in ["Bar: Always", "HUD: Auto", "Health: Always"] {
+    for label in ["Main hand: right", "Bar: Always", "HUD: Auto", "Health: Always"] {
         let pos = player.find(label);
         player.click(pos, PointerButton::Primary);
     }
@@ -705,6 +714,7 @@ fn carousel_settings_survive_restart_and_fit_the_smallest_window() {
     let mut next = Player::new(serde_json::from_slice(&bytes).unwrap());
     next.size = player.size;
     next.hud.screen = Screen::Settings;
+    next.find("Main hand: left");
     next.find("Bar: Dynamic");
     next.find("Health: Dynamic");
     next.find("HUD: 1×");

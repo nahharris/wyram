@@ -147,8 +147,10 @@ impl Warning {
 
 /// Space between the interface and the window.
 const EDGE: f32 = 6.0;
-/// Inner width of the menus.
+/// Inner width of the pause menu.
 const MENU: f32 = 220.0;
+/// Two columns keep all settings within 360 points and fit both F3 labels.
+const SETTINGS_WIDTH: f32 = 300.0;
 /// How long notices stay, in seconds of play.
 const NOTICE_SECONDS: f32 = 15.0;
 
@@ -560,7 +562,7 @@ impl Hud {
     }
 
     fn draw_settings(&mut self, ui: &mut Ui) {
-        pixel::panel(ui, "settings", "Settings", 300., |ui| {
+        pixel::panel(ui, "settings", "Settings", SETTINGS_WIDTH, |ui| {
             let s = &mut self.settings;
             let label = format!("Full detail: {} blocks", s.near * 16);
             let (low, high) = settings::NEAR.into_inner();
@@ -600,22 +602,18 @@ impl Hud {
             let limit = pixel::slider(ui, &label, limit, range, settings::FPS_STEP.into());
             s.fps_limit = Some(limit as u16).filter(|limit| *limit < unlimited);
 
-            for (name, on) in [
-                ("Camera effects", &mut s.camera_effects),
-                ("F3 coordinates", &mut s.show_position),
-            ] {
+            let toggle = |ui: &mut Ui, name: &str, on: &mut bool| {
                 let label = format!("{name}: {}", if *on { "on" } else { "off" });
                 *on ^= pixel::button(ui, &label);
-            }
+            };
+            #[cfg(not(target_arch = "wasm32"))]
+            toggle(ui, "V-sync", &mut s.vsync);
+            toggle(ui, "Camera effects", &mut s.camera_effects);
             ui.columns(2, |columns| {
-                let label = format!("F3 FPS: {}", if s.show_fps { "on" } else { "off" });
-                s.show_fps ^= pixel::button(&mut columns[0], &label);
-                #[cfg(not(target_arch = "wasm32"))]
-                {
-                    let label = format!("V-sync: {}", if s.vsync { "on" } else { "off" });
-                    s.vsync ^= pixel::button(&mut columns[1], &label);
-                }
+                toggle(&mut columns[0], "F3 FPS", &mut s.show_fps);
+                toggle(&mut columns[1], "F3 coordinates", &mut s.show_position);
             });
+            let hand = if s.left_handed { "left" } else { "right" };
             ui.columns(2, |columns| {
                 use settings::Visibility::*;
                 for (column, name, visibility) in
@@ -631,12 +629,13 @@ impl Hud {
                 }
             });
             ui.columns(2, |columns| {
+                s.left_handed ^= pixel::button(&mut columns[0], &format!("Main hand: {hand}"));
                 let scale = if s.hud_scale == 0 {
                     "Auto".to_owned()
                 } else {
                     format!("{}×", s.hud_scale)
                 };
-                if pixel::button(&mut columns[0], &format!("HUD: {scale}")) {
+                if pixel::button(&mut columns[1], &format!("HUD: {scale}")) {
                     s.hud_scale = (s.hud_scale + 1) % 5;
                 }
             });
