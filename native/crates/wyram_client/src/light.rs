@@ -13,8 +13,9 @@ use wyram_core::CHUNK_SIDE;
 const SIDE: u32 = 2048;
 /// Half the width of each box seen from the sun, in blocks.
 const SUN_BOXES: [f32; 4] = [24.0, 90.0, 350.0, 1600.0];
-// Cover all 13 retained chunk radii, including the snap to whole texels.
-// One water texel spans half a block. Distant faces carry their own depth.
+// Keep the original maps through radius 11. Above that, double the extent so water
+// texels still line up with blocks. Even 19 chunks (18 retained plus the eye chunk)
+// and 16 blocks of snapping fit before skylight starts fading at 80% of the half-width.
 const OVERHEAD_BOX: f32 = 256.0;
 /// The map seen from above comes after those seen from the sun.
 const OVERHEAD: usize = SUN_BOXES.len();
@@ -78,7 +79,7 @@ fn last_map(eye: Vec3) -> Mat4 {
 }
 
 /// Turns the world into the space of each map.
-fn maps(eye: Vec3, ahead: Vec3, toward: Vec3) -> [Mat4; MAPS] {
+fn maps(eye: Vec3, ahead: Vec3, toward: Vec3, near: i32) -> [Mat4; MAPS] {
     let sun = Mat4::look_to_rh(Vec3::ZERO, -toward, Vec3::Y);
     let down = Mat4::look_to_rh(Vec3::ZERO, Vec3::NEG_Y, Vec3::Z);
     std::array::from_fn(|i| {
@@ -87,7 +88,12 @@ fn maps(eye: Vec3, ahead: Vec3, toward: Vec3) -> [Mat4; MAPS] {
             let center = eye + ahead * half * 0.6;
             return fitted(sun, center, *half, texels, [DEPTH; 2]);
         }
-        fitted(down, eye, OVERHEAD_BOX, texels, [CEILING, DEPTH])
+        let half = if near > 11 {
+            OVERHEAD_BOX * 2.0
+        } else {
+            OVERHEAD_BOX
+        };
+        fitted(down, eye, half, texels, [CEILING, DEPTH])
     })
 }
 
@@ -304,6 +310,7 @@ pub struct Light {
     eye_liquid: Option<glow::Liquid>,
     /// How far chunks, heights of the ground and all land reach, in blocks.
     depths: [f32; 3],
+    near: i32,
     /// The highest ground, and how far all chunks around the eye are drawn, in blocks.
     free: [f32; 2],
     /// How far beside their place the shadows of the sun are looked up, in texels of each map.
@@ -647,6 +654,7 @@ impl Light {
             water_views,
             eye_liquid: None,
             depths: [0.0; 3],
+            near: 0,
             free: [f32::MAX, 0.0],
             sun: [false, true].map(|far| pipeline(false, far)),
             overhead: [false, true].map(|far| pipeline(true, far)),
@@ -692,7 +700,8 @@ impl Light {
 
     /// Tells how far chunks, heights of the ground and all land reach. While these are 0, as
     /// without distant terrain, every place counts as open.
-    pub fn set_depths(&mut self, depths: [f32; 3]) {
+    pub fn set_depths(&mut self, near: i32, depths: [f32; 3]) {
+        self.near = near;
         self.depths = depths;
     }
 
@@ -741,7 +750,7 @@ impl Light {
         } else {
             Vec3::ZERO
         };
-        let due = self.plan.step(maps(eye, ahead, mood.toward));
+        let due = self.plan.step(maps(eye, ahead, mood.toward, self.near));
         self.due[..MAPS].copy_from_slice(&due);
         self.due[LAST] = self.evening.step(last_map(eye), last_light != Vec3::ZERO);
         for (matrix, map) in self.matrices().iter().zip(&self.maps) {

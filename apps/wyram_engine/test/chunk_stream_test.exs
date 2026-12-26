@@ -96,8 +96,9 @@ defmodule Wyram.Engine.ChunkStreamTest do
 
   test "radius eleven is the default and invalid radii safely fall back" do
     assert ChunkStream.view_radius("11") == 11
+    assert ChunkStream.view_radius("16") == 16
 
-    for value <- [nil, "0", "12", "invalid", "11junk"] do
+    for value <- [nil, "0", "17", "invalid", "11junk"] do
       assert ChunkStream.view_radius(value) == 11
     end
 
@@ -132,11 +133,11 @@ defmodule Wyram.Engine.ChunkStreamTest do
 
   test "a ball holds exactly the chunks within its radius that lie in the world" do
     # `verification/lean/Near.lean` proves the parts of this for all numbers.
-    for radius <- 1..11, {cx, cy, cz} = center <- [{0, 0, 0}, {-7, 12, 40}], low <- [-12, 5] do
+    for radius <- 1..16, {cx, cy, cz} = center <- [{0, 0, 0}, {-7, 12, 40}], low <- [-12, 5] do
       expected =
-        for x <- -13..13,
-            y <- -13..13,
-            z <- -13..13,
+        for x <- -18..18,
+            y <- -18..18,
+            z <- -18..18,
             x * x + y * y + z * z <= radius * radius,
             (cy + y) in low..19,
             do: {cx + x, cy + y, cz + z}

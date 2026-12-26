@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::rings::MOST_RINGS;
 use crate::rings::least_rings;
 
-pub const NEAR: std::ops::RangeInclusive<i32> = 2..=11;
+pub const NEAR: std::ops::RangeInclusive<i32> = 2..=16;
 pub const FIELD_OF_VIEW: std::ops::RangeInclusive<f32> = 50.0..=110.0;
 /// The step after the last one means no limit.
 pub const FPS_LIMIT: std::ops::RangeInclusive<u16> = 30..=240;
@@ -205,7 +205,7 @@ mod tests {
         )
         .unwrap();
         let repaired = Settings::load(Some(&path));
-        assert_eq!((repaired.near, repaired.rings), (11, 5));
+        assert_eq!((repaired.near, repaired.rings), (16, 5));
         assert_eq!(repaired.field_of_view, 50.0);
         assert_eq!((repaired.vsync, repaired.fps_limit), (true, Some(30)));
         assert_eq!(repaired.sensitivity, 1.0);

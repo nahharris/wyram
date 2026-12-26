@@ -852,7 +852,7 @@ impl Graphics {
                 &self.distant_shared,
                 (matrix, position),
             );
-            self.light.set_depths(distant.depths());
+            self.light.set_depths(distant.near(), distant.depths());
             self.light.set_free(distant.free());
             released.into_iter().for_each(|key| self.remove_mesh(key));
             if changed {

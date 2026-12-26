@@ -321,7 +321,7 @@ defmodule Wyram.Engine.ClientPort do
   end
 
   defp handle_packet(%{"type" => "view", "near" => near, "rings" => rings}, state)
-       when near in 1..11 and rings in 0..5 do
+       when near in 1..16 and rings in 0..5 do
     rings = if state.shape == :ball, do: DistantTerrain.fit(near, rings), else: 0
     distant = DistantTerrain.resize(state.distant, near, rings)
     state = %{state | view_radius: near, distant: distant}

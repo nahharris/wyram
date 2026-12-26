@@ -428,6 +428,7 @@ fn a_small_near_radius_brings_the_rings_it_needs() {
     player.find("Far terrain rings: 4");
     player.find("You see up to 512 blocks far.");
     player.drag(near, near + edge);
+    player.find("Full detail: 256 blocks");
     player.find("Far terrain rings: 3");
 }
 

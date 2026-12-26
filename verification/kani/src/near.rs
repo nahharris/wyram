@@ -14,7 +14,7 @@ const FARTHEST: i32 = 1 << 27;
 #[kani::proof]
 fn the_client_expects_the_ball() {
     let radius: i32 = kani::any();
-    kani::assume((1..=11).contains(&radius));
+    kani::assume((1..=16).contains(&radius));
     let [center, low, layer]: [i32; 3] = kani::any();
     for at in [center, low, layer] {
         kani::assume((-FARTHEST..FARTHEST).contains(&at));
@@ -30,7 +30,7 @@ fn the_client_expects_the_ball() {
     let in_ball = i64::from(across) + y * y <= i64::from(radius * radius);
     let inside = in_ball && low <= layer && layer <= high;
     let loaded = place::loaded(true, across, radius, center, [low, high]);
-    kani::cover!(inside && y == 11);
+    kani::cover!(inside && y == 16);
     kani::cover!(in_ball && !inside);
     assert!(loaded.contains(&layer) == inside, "another ball");
 }
@@ -40,10 +40,11 @@ fn the_client_expects_the_ball() {
 #[kani::unwind(5)]
 fn the_client_shows_the_fewest_rings_that_reach_far_enough() {
     let near: i32 = kani::any();
-    kani::assume((2..=11).contains(&near));
+    kani::assume((2..=16).contains(&near));
     let count = rings::least_rings(near);
     assert!((1..=4).contains(&count), "impossible number");
     assert!(near * 2i32.pow(count.into()) >= 22, "too near");
+    kani::cover!(near == 16 && count == 1);
     let fewer: u8 = kani::any();
     kani::assume((1..count).contains(&fewer));
     kani::cover!(count == 4);

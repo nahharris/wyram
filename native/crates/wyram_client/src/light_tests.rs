@@ -17,7 +17,7 @@ fn inside(matrix: Mat4, place: Vec3) -> bool {
 
 #[test]
 fn the_sun_maps_favor_the_view_ahead_and_the_overhead_map_covers_both_sides() {
-    let maps = maps(EYE, ahead(), toward());
+    let maps = maps(EYE, ahead(), toward(), 11);
     for (i, half) in SUN_BOXES.into_iter().enumerate() {
         assert!(inside(maps[i], EYE), "eye in map {i}");
         assert!(inside(maps[i], EYE + ahead() * half * 1.5), "ahead {i}");
@@ -33,7 +33,7 @@ fn the_sun_maps_favor_the_view_ahead_and_the_overhead_map_covers_both_sides() {
 fn moving_the_eye_shifts_maps_by_whole_texels() {
     let mark = Vec3::new(690.0, 40.0, -990.0);
     let texel = |eye: Vec3, ahead: Vec3, map: usize| {
-        let p = maps(eye, ahead, toward())[map].project_point3(mark);
+        let p = maps(eye, ahead, toward(), 11)[map].project_point3(mark);
         [p.x, p.y].map(|v| v * SIDE as f32 / 2.0)
     };
     for map in 0..MAPS {
@@ -48,7 +48,7 @@ fn moving_the_eye_shifts_maps_by_whole_texels() {
 
 #[test]
 fn casters_are_kept_only_where_their_shadow_can_reach_the_map() {
-    let maps = maps(EYE, ahead(), toward());
+    let maps = maps(EYE, ahead(), toward(), 11);
     let touches = |map: usize, place: Vec3| {
         let corner = |step: f32| (place + Vec3::splat(step)).to_array();
         Reach::new(maps[map], true, false).touches(corner(-8.0), corner(8.0))
@@ -69,7 +69,7 @@ fn casters_are_kept_only_where_their_shadow_can_reach_the_map() {
 
 #[test]
 fn the_last_map_looks_straight_down() {
-    let map = maps(EYE, ahead(), toward())[OVERHEAD];
+    let map = maps(EYE, ahead(), toward(), 11)[OVERHEAD];
     let floor = map.project_point3(EYE);
     let roof = map.project_point3(EYE + Vec3::Y * 30.0);
     assert!((floor - roof).truncate().length() < 1e-4);
@@ -79,7 +79,7 @@ fn the_last_map_looks_straight_down() {
 #[test]
 fn looking_straight_down_or_up_keeps_the_maps_finite() {
     for direction in [Vec3::NEG_Y, Vec3::Y] {
-        for map in maps(EYE, direction, toward()) {
+        for map in maps(EYE, direction, toward(), 11) {
             assert!(map.is_finite());
             assert!(inside(map, EYE));
         }
@@ -89,7 +89,7 @@ fn looking_straight_down_or_up_keeps_the_maps_finite() {
 #[test]
 fn large_maps_wait_their_turn_and_rest_while_nothing_changes() {
     let mut plan = Plan::default();
-    let here = maps(EYE, ahead(), toward());
+    let here = maps(EYE, ahead(), toward(), 11);
     assert_eq!(plan.step(here), [true; MAPS]);
     assert_eq!(plan.step(here), [true, true, false, false, false]);
 
@@ -110,8 +110,8 @@ fn large_maps_wait_their_turn_and_rest_while_nothing_changes() {
 #[test]
 fn a_map_keeps_its_place_until_it_is_drawn_again() {
     let mut plan = Plan::default();
-    let here = maps(EYE, ahead(), toward());
-    let there = maps(EYE + Vec3::X * 5000.0, ahead(), toward());
+    let here = maps(EYE, ahead(), toward(), 11);
+    let there = maps(EYE + Vec3::X * 5000.0, ahead(), toward(), 11);
     plan.step(here);
     for _ in 0..3 {
         let due = plan.step(there);
@@ -145,7 +145,7 @@ fn the_map_of_the_last_sun_is_only_drawn_while_something_needs_it() {
 
 #[test]
 fn a_few_steps_leave_the_large_maps_in_place() {
-    let steps = |i: usize| maps(EYE + Vec3::X * 0.4 * i as f32, ahead(), toward());
+    let steps = |i: usize| maps(EYE + Vec3::X * 0.4 * i as f32, ahead(), toward(), 11);
     for map in STEADY..MAPS {
         let moved = (1..20).filter(|i| steps(*i)[map] != steps(i - 1)[map]);
         assert!(moved.count() <= 2, "map {map}");
@@ -157,6 +157,12 @@ fn a_few_steps_leave_the_large_maps_in_place() {
 #[test]
 #[ignore = "requires a graphics adapter"]
 fn a_roof_throws_a_shadow_and_water_colors_the_light() {
+    check_roof_and_water(11, 0.0);
+    // Put the same floor under the farthest retained chunks.
+    check_roof_and_water(16, 272.0);
+}
+
+fn check_roof_and_water(near: i32, x: f32) {
     use crate::paint::{Paint, Painter, Palette};
     use crate::world::{Descriptors, RenderDescriptor};
     use std::collections::HashMap;
@@ -227,11 +233,12 @@ fn a_roof_throws_a_shadow_and_water_colors_the_light() {
     let mut light = Light::new(&device, &queue, &shared, &painter.layout);
     let mood = crate::sky::mood(10.0, Default::default());
     let view = View {
-        eye: Vec3::new(0.0, 5.0, 0.0),
+        eye: Vec3::new(x, 5.0, 0.0),
         ahead: Vec3::NEG_Y,
         up: Vec3::Y,
         reach: [1.0; 2],
     };
+    light.set_depths(near, [0.0; 3]);
     light.prepare(&queue, &mood, &view);
     // One pixel shows one block of the floor, with X to the right and Z downwards.
     let half = PIXELS as f32 / 2.0;
@@ -411,11 +418,23 @@ fn a_roof_throws_a_shadow_and_water_colors_the_light() {
 mod afterglow_tests;
 
 #[test]
+fn the_widest_retained_ball_stays_inside_full_skylight_and_water() {
+    for eye in [Vec3::splat(15.99), Vec3::splat(-15.99)] {
+        let map = maps(eye, Vec3::NEG_Y, toward(), 16)[OVERHEAD];
+        for side in [Vec3::X, Vec3::Z, Vec3::NEG_X, Vec3::NEG_Z] {
+            let edge = eye + side * (19.0 * 16.0) - Vec3::Y * 20.0;
+            assert!(inside(map, edge));
+            assert!(map.project_point3(edge).truncate().abs().max_element() < 0.8);
+        }
+    }
+}
+
+#[test]
 fn loaded_seabeds_fit_the_water_map_even_when_looking_down() {
     // Eleven loaded chunks and two retained ones, with the eye at the
     // opposite edge of its own chunk.
     for ahead in [Vec3::NEG_Y, Vec3::X] {
-        let map = maps(EYE, ahead, toward())[OVERHEAD];
+        let map = maps(EYE, ahead, toward(), 11)[OVERHEAD];
         for side in [Vec3::X, Vec3::Z, Vec3::NEG_X, Vec3::NEG_Z] {
             assert!(inside(map, EYE + side * 224.0 - Vec3::Y * 20.0));
         }
