@@ -142,6 +142,11 @@ defmodule Wyram.Engine.PluginManager do
   def character_definitions(server \\ __MODULE__),
     do: GenServer.call(server, :character_definitions)
 
+  if Mix.env() != :prod do
+    @doc "Creatures that stand in the playground, already in their places."
+    def placed(server \\ __MODULE__), do: GenServer.call(server, :placed)
+  end
+
   def character_models(server \\ __MODULE__), do: GenServer.call(server, :character_models)
   def character_poses(server \\ __MODULE__), do: GenServer.call(server, :character_poses)
 
@@ -170,6 +175,7 @@ defmodule Wyram.Engine.PluginManager do
          :ok <- load_packages(packages, registry.package_order),
          :ok <- check_abilities(packages) do
       Logger.info("Playing world #{world.name} with seed #{world.metadata.seed}")
+      registry = populate(registry, world)
       {:ok, registry |> Map.delete(:package_order) |> Map.put(:world, share(world))}
     else
       {:error, reason} -> {:stop, reason}
@@ -182,6 +188,10 @@ defmodule Wyram.Engine.PluginManager do
 
   def handle_call(:character_definitions, _from, state),
     do: {:reply, state.character_definitions, state}
+
+  if Mix.env() != :prod do
+    def handle_call(:placed, _from, state), do: {:reply, Map.get(state, :placed, []), state}
+  end
 
   def handle_call(:character_models, _from, state),
     do: {:reply, Enum.map(state.character_models, &Model.to_wire/1), state}
@@ -641,6 +651,12 @@ defmodule Wyram.Engine.PluginManager do
   defp share(world) do
     :persistent_term.put({__MODULE__, :world}, world)
     :persistent_term.get({__MODULE__, :world})
+  end
+
+  if Mix.env() == :prod do
+    defp populate(registry, _world), do: registry
+  else
+    defp populate(registry, world), do: Wyram.Playground.populate(registry, world)
   end
 
   defp select_world(directory, options, packages, game) do

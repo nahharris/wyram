@@ -19,6 +19,8 @@ defmodule Wyram.Character.Turn do
   To change, directly or with the functions here:
 
   - `state`: private to the ability.
+  - `hits`: each `Wyram.Character.Hit` the creature takes in this step. An ability can lower them in
+    `update/1`. Later phases see what is left.
   - `action`: the creature's action, or nil.
   - `shown`: what the ability publishes for presentation; see `show/3`.
   - `posture`: the posture the ability wants, in `update/1`.
@@ -29,7 +31,7 @@ defmodule Wyram.Character.Turn do
 
   Return the turn you got, with changes. A turn with missing or extra fields is invalid.
   """
-  alias Wyram.Character.{Action, Body, Contact, Input, Motion, Plain, Query, State}
+  alias Wyram.Character.{Action, Body, Contact, Hit, Input, Motion, Plain, Query, State}
 
   @enforce_keys [:ability, :creature, :input, :settings]
   defstruct [
@@ -49,6 +51,7 @@ defmodule Wyram.Character.Turn do
     :destination,
     dt: 0.02,
     answers: %{},
+    hits: [],
     free: true
   ]
 
@@ -70,6 +73,7 @@ defmodule Wyram.Character.Turn do
           destination: vector() | :stay | nil,
           dt: float(),
           answers: %{optional(term()) => Query.answer()},
+          hits: [Hit.t()],
           free: boolean()
         }
 
@@ -78,7 +82,7 @@ defmodule Wyram.Character.Turn do
     :__struct__
     | [:ability, :creature, :input, :settings, :state, :action, :shown] ++
         [:posture, :pose, :facing, :motion, :contact, :arrival, :destination, :dt] ++
-        [:answers, :free]
+        [:answers, :hits, :free]
   ]
 
   @doc false

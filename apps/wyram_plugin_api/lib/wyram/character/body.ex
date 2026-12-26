@@ -7,6 +7,9 @@ defmodule Wyram.Character.Body do
   squared. `max_speed` limits speed sideways and up, and `max_fall_speed` limits falling, both in
   blocks per second. No ability can pass these limits.
 
+  `weight` counts only when bodies act on each other: a push moves a body by the push divided by its
+  weight. A dwarf weighs 1. It never changes how the creature itself moves.
+
   `buoyancy` says what the body does in a liquid like water when nothing else moves it: 1.0 hovers, more
   floats up and less sinks. The liquid's own buoyancy counts too: the two are multiplied.
   """
@@ -18,6 +21,7 @@ defmodule Wyram.Character.Body do
     gravity: {36.0, {:number, 0.0, 100.0}},
     max_speed: {30.0, {:number, 0.01, 100.0}},
     max_fall_speed: {40.0, {:number, 0.01, 100.0}},
+    weight: {1.0, {:number, 0.1, 100.0}},
     # Floats up slowly in water, by about half a block per second.
     buoyancy: {1.06, {:number, 0.0, 10.0}}
   ]
@@ -31,6 +35,7 @@ defmodule Wyram.Character.Body do
           gravity: number(),
           max_speed: number(),
           max_fall_speed: number(),
+          weight: number(),
           buoyancy: number(),
           postures: %{optional(posture()) => {height :: number(), eye_height :: number()}}
         }

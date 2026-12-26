@@ -28,6 +28,7 @@ import Hold
 import Press
 import Swim
 import Runner
+import Hits
 import Anchor
 import Liquid
 import Submerged
@@ -87,6 +88,7 @@ run_cmd do
                ``Hold.distance, ``Hold.hold, ``Hold.arrive,
                ``Press.released, ``Press.pressed, ``Press.unchanged,
                ``Swim.push,
+               ``Hits.every, ``Hits.less, ``Hits.still,
                ``Runner.strangers, ``Runner.failed, ``Runner.alone, ``Runner.act, ``Runner.visit,
                ``Runner.action, ``Runner.react, ``Runner.kept, ``Runner.arrives,
                ``Runner.stay,

@@ -7,6 +7,7 @@ defmodule Wyram.Character.State do
     Body,
     Contact,
     Definition,
+    Hit,
     Immersion,
     Plain,
     Runner,
@@ -34,6 +35,7 @@ defmodule Wyram.Character.State do
             respawn: nil,
             burn: nil,
             drink: nil,
+            hits: [],
             start: {0.5, 71.38, 0.5},
             carried: false,
             posture: :stand,
@@ -68,6 +70,7 @@ defmodule Wyram.Character.State do
           respawn: non_neg_integer() | nil,
           burn: String.t() | nil,
           drink: String.t() | nil,
+          hits: [Hit.t()],
           start: vector(),
           carried: boolean(),
           posture: atom(),
@@ -138,6 +141,16 @@ defmodule Wyram.Character.State do
     }
   end
 
+  @doc """
+  Give the creature a hit. It counts in its next step, after the ones it already got. Where terrain is
+  missing that step doesn't happen, and the hit waits for the one that does.
+  """
+  @spec hit(t(), Hit.t()) :: t()
+  def hit(state, %Hit{} = hit) do
+    if not Hit.valid?(hit), do: raise(ArgumentError, "invalid hit #{inspect(hit)}")
+    %{state | hits: state.hits ++ [hit]}
+  end
+
   @doc "Put the creature somewhere else, at rest, with everything its abilities remember reset."
   @spec teleport(t(), vector(), {number(), number()}, non_neg_integer()) :: t()
   def teleport(state, position, {yaw, pitch}, epoch) do
@@ -148,6 +161,7 @@ defmodule Wyram.Character.State do
         grounded: false,
         unavailable: false,
         contact: nil,
+        hits: [],
         abilities: state.abilities |> Enum.map(& &1.settings) |> Runner.entries(),
         mode: :walk,
         carried: false,

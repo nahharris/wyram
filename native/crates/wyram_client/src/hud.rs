@@ -2,6 +2,7 @@
 use egui::{Align2, Rect, Response, Sense, Ui, Vec2, vec2};
 use winit::keyboard::KeyCode;
 
+use crate::hits::Label;
 use crate::hotbar::{Hotbar, SLOTS};
 use crate::icon::Icon;
 use crate::pixel;
@@ -101,6 +102,8 @@ pub struct Hud {
     /// Where a hook would hold, from the middle of the window to the right and down, in halves of its
     /// height.
     pub landing: Option<[f32; 2]>,
+    /// What creatures show about the last hit they took.
+    pub hits: Vec<Label>,
     /// The block that the player stands in.
     pub position: Option<[i32; 3]>,
     /// Whether the mouse steers the view.
@@ -344,6 +347,14 @@ impl Hud {
             Screen::Play => {
                 if self.diagnostics {
                     self.draw_diagnostics(ui, screen);
+                }
+                for label in &self.hits {
+                    let [x, y] = label.place;
+                    let mut place = screen.center() + vec2(x, y) * screen.height() * 0.5;
+                    for line in label.lines.iter().rev() {
+                        pixel::text(ui.painter(), place, Align2::CENTER_BOTTOM, line, pixel::TEXT);
+                        place.y -= 14.0;
+                    }
                 }
                 self.navigation.draw(ui, screen, &self.settings, false);
                 self.draw_hotbar(ui, screen);
