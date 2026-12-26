@@ -25,8 +25,13 @@ translates fresh game code on each run.
 ### Kani placement and timings
 
 Each Kani runner lists the compiled harnesses and compares their count with the
-source declarations. The four memory-intensive harnesses named in
-[`large`](verify.sh) each keep a runner. For the rest, the runner reads
+source declarations. The five memory-intensive harnesses named in
+[`large`](verify.sh) each keep a runner. The `memory` part was added after three
+runners had shut down seconds after `bends_and_blades_share_a_face_and_stay_in_the_square`
+started beside it ([one of them](https://github.com/nahharris/wyram/actions/runs/52003219272/job/160788126297)).
+The logs show no reason, and too little memory is the likely one.
+
+For the rest, the runner reads
 [estimated milliseconds](kani-times.tsv) from the checked-out commit. It
 assigns the longest remaining harness to the lightest shard. Ties go to the
 first full name in byte order and the lower shard number.

@@ -279,8 +279,7 @@ fn key(found: Option<Found>) -> Option<Key> {
 }
 
 /// Every cell has one of the slots of a new memory, and they are all empty. With that
-/// `a_remembered_cell_equals_a_fresh_search` begins. The slots are visited one after the
-/// other. Reading the slot of any cell instead took so much memory that the runner stopped.
+/// `a_remembered_cell_equals_a_fresh_search` begins.
 #[kani::proof]
 #[kani::unwind(258)]
 fn a_new_memory_has_256_slots_and_knows_nothing() {
@@ -288,11 +287,9 @@ fn a_new_memory_has_256_slots_and_knows_nothing() {
     assert!(memory.0.len() == 256, "another number of slots");
     let slot = Memory::slot(kani::any());
     assert!(slot < 256, "a cell without a slot");
+    let empty = memory.0[slot].get_mut().unwrap().is_none();
     kani::cover!(slot == 255, "the last slot");
-    for slot in &mut memory.0 {
-        let empty = slot.get_mut().unwrap().is_none();
-        assert!(empty, "a new memory knows a cell");
-    }
+    assert!(empty, "a new memory knows a cell");
     std::mem::forget(memory);
 }
 
