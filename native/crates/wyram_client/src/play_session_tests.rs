@@ -179,3 +179,128 @@ fn a_request_with_missing_or_unknown_parts_is_refused() {
     }
     assert_eq!(outcomes(&packets, 4), [outcome("left", "")]);
 }
+
+/// Makes the right button seem to be down for this much longer.
+fn hold(game: &mut Game, milliseconds: u64) {
+    let since = game.buttons.right.as_mut().unwrap();
+    *since -= std::time::Duration::from_millis(milliseconds);
+    game.update_input(true);
+}
+
+/// A game in front of a block, with something to place in the hand.
+fn before_a_block(game: &mut Game) {
+    use base64::Engine;
+    let mut bytes = vec![0; wyram_core::BYTE_COUNT];
+    bytes[((3 * 16 + 4) * 16 + 8) * 2] = 1;
+    let bytes = base64::engine::general_purpose::STANDARD.encode(bytes);
+    game.world.receive_chunk([0, 0, 0], 1, &bytes);
+    game.hud.hotbar.fill([1].into_iter());
+    game.position = glam::Vec3::new(8.5, 3.5, 8.5);
+    (game.yaw, game.pitch) = (0., 0.);
+}
+
+/// The cells and blocks of the edits that were sent.
+fn edits(packets: &[Value]) -> Vec<(i64, i64)> {
+    let edits = packets.iter().filter(|packet| packet["type"] == "edit");
+    let number = |value: &Value| value.as_i64().unwrap();
+    edits.map(|p| (number(&p["z"]), number(&p["id"]))).collect()
+}
+
+#[test]
+fn the_left_button_punches_once_and_breaks_the_block_ahead() {
+    let packets = play(|game| {
+        before_a_block(game);
+        game.release_input();
+        game.press_button(MouseButton::Left);
+        // The other events of a press that lasts change nothing.
+        game.press_button(MouseButton::Left);
+        game.update_input(false);
+        let intent = game.last_intent.unwrap();
+        assert!(intent.punching && !intent.cancel_actions);
+        assert_eq!((intent.punch_request, intent.kick_request), (1, 0));
+        game.release_button(MouseButton::Left);
+        game.update_input(false);
+        assert!(!game.last_intent.unwrap().punching);
+    });
+    assert_eq!(edits(&packets), [(4, 0)]);
+}
+
+#[test]
+fn whoever_stands_before_a_block_is_struck_instead_of_it() {
+    for (z, breaks) in [(6.5, false), (2.5, true)] {
+        let packets = play(|game| {
+            before_a_block(game);
+            let other = json!({"id": "other", "x": 8.5, "y": 4.0, "z": z, "feet": [8.5, 2.5, z],
+                "velocity": [0, 0, 0], "radius": 0.3, "height": 1.8, "eye_height": 1.6,
+                "yaw": 0.0, "pitch": 0.0, "sequence": 1, "epoch": 0, "unavailable": false});
+            game.characters
+                .receive(vec![serde_json::from_value(other).unwrap()]);
+            game.press_button(MouseButton::Left);
+            assert_eq!(game.presses.punch, 1);
+            // Placing goes on as before.
+            game.press_button(MouseButton::Right);
+            game.release_button(MouseButton::Right);
+        });
+        let broken: &[(i64, i64)] = if breaks { &[(4, 0), (5, 1)] } else { &[(5, 1)] };
+        assert_eq!(edits(&packets), broken);
+    }
+}
+
+#[test]
+fn the_right_button_places_on_a_tap_and_kicks_when_held() {
+    let packets = play(|game| {
+        before_a_block(game);
+        game.press_button(MouseButton::Right);
+        game.update_input(false);
+        assert_eq!(game.presses.kick, 0);
+        game.release_button(MouseButton::Right);
+        game.update_input(false);
+        assert!(!game.last_intent.unwrap().kicking && game.presses.kick == 0);
+
+        game.press_button(MouseButton::Right);
+        hold(game, 250);
+        assert!(game.last_intent.unwrap().kicking);
+        hold(game, 250);
+        assert_eq!(game.last_intent.unwrap().kick_request, 1);
+        game.release_button(MouseButton::Right);
+        game.update_input(false);
+        let intent = game.last_intent.unwrap();
+        assert_eq!((intent.kick_request, intent.kicking), (1, false));
+
+        // A menu forgets the button, so letting go of it later does nothing.
+        game.press_button(MouseButton::Right);
+        game.release_input();
+        game.release_button(MouseButton::Right);
+        // In a menu the buttons belong to it.
+        game.press_key(KeyCode::Escape, false);
+        game.press_button(MouseButton::Left);
+        assert_eq!(game.presses.punch, 0);
+    });
+    assert_eq!(edits(&packets), [(5, 1)]);
+}
+
+#[test]
+fn a_script_holds_and_lets_go_of_the_buttons() {
+    play(|game| {
+        ask(game, 1, json!({"command": "take"}));
+        let steps = json!([{"press": "MouseLeft"}, {"wait": 100}, {"release": "MouseLeft"},
+            {"press": "MouseRight"}, {"wait": 500}, {"release": "MouseRight"}, {"wait": 100}]);
+        ask(
+            game,
+            2,
+            json!({"command": "start", "turn": 1, "steps": steps}),
+        );
+        game.step();
+        assert!(game.last_intent.unwrap().punching);
+        pass(game, 150);
+        game.step();
+        assert!(!game.last_intent.unwrap().punching);
+        hold(game, 400);
+        assert!(game.last_intent.unwrap().kicking);
+        pass(game, 500);
+        game.step();
+        let intent = game.last_intent.unwrap();
+        assert_eq!((intent.punch_request, intent.kick_request), (1, 1));
+        assert!(!intent.kicking);
+    });
+}

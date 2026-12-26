@@ -71,8 +71,9 @@ const CONTROLS: &[(&str, &str)] = &[
     ("Space in swing", "Kick off"),
     ("Hold F on rope", "Let go"),
     ("Left Shift", "Let out rope"),
-    ("Left click", "Break block"),
-    ("Right click", "Place block"),
+    ("Left click", "Punch or break"),
+    ("Right click", "Use or place"),
+    ("Hold right click", "Kick"),
     ("E", "Inventory"),
     ("M", "Map"),
     ("1 to 9", "Hotbar slot"),
@@ -351,6 +352,9 @@ impl Hud {
                 for label in &self.hits {
                     let [x, y] = label.place;
                     let mut place = screen.center() + vec2(x, y) * screen.height() * 0.5;
+                    // All of it stays on the screen, also right before a creature.
+                    let least = EDGE + label.lines.len() as f32 * pixel::LINE;
+                    place.y = place.y.max(screen.top() + least);
                     for line in label.lines.iter().rev() {
                         pixel::text(
                             ui.painter(),

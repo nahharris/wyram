@@ -8,7 +8,6 @@ use winit::event::MouseButton;
 use winit::keyboard::KeyCode;
 
 use crate::Game;
-use crate::hud::Screen;
 use crate::packet::ClientPacket;
 use crate::play::{Control, Refusal};
 
@@ -50,7 +49,8 @@ pub enum Step {
 enum Action {
     Press(KeyCode),
     Release(KeyCode),
-    Click(MouseButton),
+    PressButton(MouseButton),
+    ReleaseButton(MouseButton),
     Look([f32; 2]),
     Turn([f32; 2]),
     Scroll(f32),
@@ -183,14 +183,14 @@ fn plan(steps: Vec<Step>) -> Result<(VecDeque<(u64, Action)>, u64), String> {
             }
             Step::Press(name) => match (key(&name), button(&name)) {
                 (Some(key), _) => Action::Press(key),
-                (_, Some(button)) => Action::Click(button),
+                (_, Some(button)) => Action::PressButton(button),
                 _ => return Err(format!("unknown key {name}")),
             },
-            // The game acts on the press of a button only.
-            Step::Release(name) if button(&name).is_some() => continue,
-            Step::Release(name) => {
-                Action::Release(key(&name).ok_or_else(|| format!("unknown key {name}"))?)
-            }
+            Step::Release(name) => match (key(&name), button(&name)) {
+                (Some(key), _) => Action::Release(key),
+                (_, Some(button)) => Action::ReleaseButton(button),
+                _ => return Err(format!("unknown key {name}")),
+            },
             Step::Look(look) if finite(&look) => Action::Look(look),
             Step::Turn(turn) if finite(&turn) => Action::Turn(turn),
             Step::Scroll(notches) if notches.is_finite() => Action::Scroll(notches),
@@ -326,7 +326,8 @@ impl Game {
             match action {
                 Action::Press(key) => self.press_key(key, false),
                 Action::Release(key) => self.release_key(key),
-                Action::Click(button) => self.click(button),
+                Action::PressButton(button) => self.press_button(button),
+                Action::ReleaseButton(button) => self.release_button(button),
                 Action::Look([yaw, pitch]) => self.look_at(yaw, pitch),
                 Action::Turn([yaw, pitch]) => self.look_at(self.yaw + yaw, self.pitch + pitch),
                 Action::Scroll(notches) => self.scroll(notches),
@@ -383,12 +384,6 @@ impl Game {
                 self.report(script, "picture", None, None, Some(shown));
             }
             Err(error) => self.report(script, "picture_failed", None, Some(error), None),
-        }
-    }
-
-    fn click(&mut self, button: MouseButton) {
-        if self.hud.screen == Screen::Play {
-            self.edit(button == MouseButton::Right);
         }
     }
 }
