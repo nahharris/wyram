@@ -1655,6 +1655,7 @@ impl Game {
             .as_ref()
             .map_or(4. / 3., |g| g.config.width as f32 / g.config.height as f32);
         self.characters.up = feel.up(view.direction);
+        self.characters.bob = feel.bob;
         let characters =
             self.characters
                 .vertices(&self.replica, &self.world, &view, field_of_view, seconds);
