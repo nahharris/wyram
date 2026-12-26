@@ -68,6 +68,8 @@ mod telemetry;
 mod transparency;
 #[cfg(test)]
 mod view_sheets;
+#[cfg(all(test, diagnostics))]
+mod whole_pictures;
 mod world;
 
 use std::collections::{HashMap, HashSet};
@@ -1766,6 +1768,56 @@ impl Game {
                 .vertices(&self.replica, &self.world, &view, field_of_view, seconds);
         (view, feel, characters)
     }
+
+    /// The chunk that holds the player's eyes.
+    fn center(&self) -> [i32; 3] {
+        let position = self.position.to_array();
+        position.map(|v| (v.floor() as i32).div_euclid(16))
+    }
+
+    /// Uploads land that is ready and starts work on what arrived or changed since.
+    fn take_land(&mut self) {
+        let center = self.center();
+        let Some(graphics) = self.graphics.as_mut() else {
+            return;
+        };
+        self.meshing
+            .update(&mut self.world, center, |key, vertices| {
+                graphics.replace_mesh(key, vertices)
+            });
+        self.glow
+            .update(&mut self.world, self.position, |key, brick| {
+                graphics.light.set_brick(&graphics.queue, key, brick)
+            });
+        graphics.light.set_glowing(self.glow.is_lit());
+    }
+
+    fn draw(
+        &mut self,
+        view: &camera::View,
+        feel: &effects::Feel,
+        (characters, seen): (&[Vertex], usize),
+        interface: overlay::Frame,
+    ) {
+        let Some(graphics) = self.graphics.as_mut() else {
+            return;
+        };
+        let liquid = self.glow.liquid_at(&self.world, view.position);
+        graphics.light.set_liquid(liquid);
+        #[cfg(diagnostics)]
+        {
+            graphics.picture_wanted = self.play.wants_picture();
+        }
+        graphics.render(
+            view,
+            self.hud.settings.field_of_view,
+            feel,
+            self.sky.mood(view.position.y),
+            (characters, seen, self.characters.foreground.clone()),
+            interface,
+        );
+    }
+
     /// Where the player sees the block that a hook would hold on to, from the middle of the window to
     /// the right and down, in halves of its height.
     fn landing(&self, view: &camera::View, up: Vec3, field_of_view: f32) -> Option<[f32; 2]> {
@@ -1981,44 +2033,19 @@ impl ApplicationHandler<UserEvent> for Game {
                 if browser::failed() {
                     return;
                 }
-                if let Some(graphics) = self.graphics.as_mut() {
-                    let center = [self.position.x, self.position.y, self.position.z]
-                        .map(|v| (v.floor() as i32).div_euclid(16));
-                    self.meshing
-                        .update(&mut self.world, center, |key, vertices| {
-                            graphics.replace_mesh(key, vertices)
-                        });
-                    self.glow
-                        .update(&mut self.world, self.position, |key, brick| {
-                            graphics.light.set_brick(&graphics.queue, key, brick)
-                        });
-                    graphics.light.set_glowing(self.glow.is_lit());
-                    let liquid = self.glow.liquid_at(&self.world, view.position);
-                    graphics.light.set_liquid(liquid);
-                    #[cfg(diagnostics)]
-                    {
-                        graphics.picture_wanted = self.play.wants_picture();
-                    }
-                    graphics.render(
-                        &view,
-                        self.hud.settings.field_of_view,
-                        &feel,
-                        self.sky.mood(view.position.y),
-                        (&characters, seen, self.characters.foreground.clone()),
-                        interface,
-                    );
-                    #[cfg(target_arch = "wasm32")]
-                    if !self.browser.playing()
-                        && graphics.terrain_drawn
-                        && self.replica.state.as_ref().is_some_and(|s| !s.unavailable)
-                    {
-                        self.browser.ready();
-                    }
-                    #[cfg(diagnostics)]
-                    {
-                        self.record_frame(start, frame_ms, center, view.position);
-                        self.frame_drawn();
-                    }
+                self.take_land();
+                self.draw(&view, &feel, (&characters, seen), interface);
+                #[cfg(target_arch = "wasm32")]
+                if !self.browser.playing()
+                    && self.graphics.as_ref().is_some_and(|g| g.terrain_drawn)
+                    && self.replica.state.as_ref().is_some_and(|s| !s.unavailable)
+                {
+                    self.browser.ready();
+                }
+                #[cfg(diagnostics)]
+                if self.graphics.is_some() {
+                    self.record_frame(start, frame_ms, self.center(), view.position);
+                    self.frame_drawn();
                 }
             }
             _ => {}
