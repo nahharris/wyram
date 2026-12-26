@@ -145,6 +145,9 @@ defmodule Wyram.Engine.PluginManager do
   def character_models(server \\ __MODULE__), do: GenServer.call(server, :character_models)
   def character_poses(server \\ __MODULE__), do: GenServer.call(server, :character_poses)
 
+  # Shared with the browser, which omits the desktop package loader below.
+  @collision [:noncolliding, :surfaces, :passages, :immersion, :connecting]
+
   @doc false
   def beam_module_name(<<"FOR1", size::unsigned-big-32, "BEAM", chunks::binary>> = beam)
       when size == byte_size(beam) - 8 do
@@ -155,9 +158,6 @@ defmodule Wyram.Engine.PluginManager do
   end
 
   def beam_module_name(_), do: {:error, :invalid_beam}
-
-  # What `Wyram.Engine.Collision` reads.
-  @collision [:noncolliding, :surfaces, :passages, :immersion, :connecting]
 
   @impl true
   def init(options) do
