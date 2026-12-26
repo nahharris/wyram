@@ -166,7 +166,7 @@ impl Warning {
 }
 
 /// Space between the interface and the window.
-const EDGE: f32 = 6.0;
+pub(crate) const EDGE: f32 = 6.0;
 const SLOT_LEFT: f32 = EDGE + 10.;
 const CAROUSEL_WIDTH: f32 = SLOT_LEFT + pixel::SLOT;
 /// Inner width of the pause menu.
@@ -188,12 +188,12 @@ impl Hud {
         );
     }
 
-    /// Reserve the fully expanded component even while Dynamic hides it.
+    /// Keep the left hand clear of the carousel throughout a Dynamic reveal.
     pub fn hand_inset(&self) -> f32 {
-        if self.settings.left_handed || self.settings.minimap == settings::Visibility::Hidden {
+        if self.settings.left_handed {
             CAROUSEL_WIDTH
         } else {
-            crate::navigation::MINIMAP_WIDTH
+            0.
         }
     }
 
@@ -478,6 +478,9 @@ impl Hud {
 
     fn draw_diagnostics(&self, ui: &Ui, screen: Rect) {
         let mut place = screen.right_top() + vec2(-EDGE, EDGE);
+        if self.settings.minimap != settings::Visibility::Hidden {
+            place.y = crate::navigation::minimap_frame(screen).bottom() + EDGE;
+        }
         let mut line = |text: String| {
             pixel::text(ui.painter(), place, Align2::RIGHT_TOP, &text, pixel::TEXT);
             place.y += pixel::LINE;
@@ -779,10 +782,9 @@ impl Hud {
                 visibility(&mut columns[1], "Thirst", &mut s.thirst);
                 visibility(&mut columns[2], "Hunger", &mut s.hunger);
             });
-            ui.columns(3, |columns| {
+            ui.columns(2, |columns| {
                 visibility(&mut columns[0], "Breath", &mut s.breath);
                 visibility(&mut columns[1], "Map", &mut s.minimap);
-                visibility(&mut columns[2], "Compass", &mut s.compass);
             });
             ui.columns(3, |columns| {
                 visibility(&mut columns[0], "Bar", &mut s.carousel);

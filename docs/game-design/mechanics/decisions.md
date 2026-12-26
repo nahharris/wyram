@@ -273,6 +273,8 @@ R4. **The length of a breath.** Picked "About a minute (Recommended)" at an easy
 R5. **Seeing in the dark.** Picked "A lamp that lights (Recommended)": a lamp gadget glows around its bearer as it moves and takes one of the three gadget slots.
 R6. **The promise of water.** Picked "Only where land suggests": **nothing is promised; water lies only in the rivers, lakes and oases the landscape calls for, so the underworld and the deserts can be truly dry.** Against the recommendation (water promised on first routes).
 R7. **The trail of bones.** Picked "Youngest only (Recommended)": the youngest remains get a few bones on the surface nearby; the older ones are found by their exposed edges or by digging.
+**Survival HUD revision (#248).** “Remove the compass and put the map on the top right corner”. This supersedes the compass and map placement in R8, R11 and R12 below and in studies quoting them. See [the current layout](reaching-the-realms.md#h-the-screen).
+
 R8. **Finding the way.** Her words: "I actually wanna start with HUD coords, map and compass with no gadget required". Coordinator's reading: progression play starts with coordinates on screen, a map and a compass, all available without making or equipping anything; markers on the screen were not asked for. Against the team's recommendation (coordinates in creative play only; a made map and compass in a later slice). What the map shows and what the compass points to are for reaching-the-realms to propose.
 
 ### Building and habitation, round 1 (by question dialog, 2026-12-26)

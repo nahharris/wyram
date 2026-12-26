@@ -200,7 +200,7 @@ fn a_thin_cutout_keeps_its_top_and_bottom_when_switching_hands() {
 }
 
 #[test]
-fn held_block_clears_the_carousel_and_minimap_through_sway() {
+fn held_block_hugs_the_corner_and_clears_the_carousel_through_sway() {
     let mut stage = Stage::new();
     stage.tell(ready());
     stage.view.show_player = false;
@@ -235,11 +235,23 @@ fn held_block_clears_the_carousel_and_minimap_through_sway() {
                     low = low.min(point);
                     high = high.max(point);
                 }
-                // Carousel ends at 40. The 128px map has an 8px inset and a 2px border.
+                if sway == 0. {
+                    // Resting heights in pixels before lowering the hand.
+                    let previous = match (left, w as u32) {
+                        (true, 480) => 110.6,
+                        (false, 480) => 131.4,
+                        _ => 197.1,
+                    };
+                    assert!(
+                        (0.85..=0.90).contains(&(high.y / previous)),
+                        "{w} left={left} {high}"
+                    );
+                }
+                // Only the left corner has to clear the carousel at 40.
                 let clearance = match (left, w as u32) {
                     (true, 480) => 44.0..65.0,
                     (true, _) => 44.0..74.0,
-                    _ => 140.0..170.0,
+                    _ => 0.0..40.0,
                 };
                 assert!(
                     clearance.contains(&low.x),

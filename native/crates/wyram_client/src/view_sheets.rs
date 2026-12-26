@@ -683,24 +683,39 @@ fn sprays_show_only_the_pixels_that_are_not_empty() {
 #[test]
 #[ignore = "needs a graphics adapter and WYRAM_VIEW_OUTPUT"]
 fn draw_navigation() {
-    for (screen, name) in [
-        (hud::Screen::Play, "navigation.png"),
-        (hud::Screen::Map, "map.png"),
-        (hud::Screen::Settings, "navigation-settings.png"),
-    ] {
-        let mut player = Player::new(block);
-        player.see(&json!({}), 0.2);
-        let (view, feel, (characters, seen)) = player.game.look(0.);
-        let hud = &mut player.game.hud;
-        hud.captured = true;
-        hud.screen = screen;
-        sample_navigation(hud);
-        let frame = overlay::Frame::picture(hud, SIZE.map(|v| v as u32));
-        save(
-            name,
-            SIZE,
-            &player.draw(&view, &feel, &characters, seen, frame),
-        );
+    for size in [[480, 360], SIZE] {
+        for (screen, name) in [
+            (hud::Screen::Play, "navigation"),
+            (hud::Screen::Play, "navigation-left"),
+            (hud::Screen::Play, "navigation-f3"),
+            (hud::Screen::Map, "map"),
+            (hud::Screen::Settings, "navigation-settings"),
+        ] {
+            let mut player = Player::at_size(size, block);
+            equip_grass(&mut player);
+            player.game.hud.settings.left_handed = name == "navigation-left";
+            player.see(
+                &json!({"play_mode":"survival","health":0.8,"thirst":0.6,
+                "hunger":0.7,"breath":0.5}),
+                0.6,
+            );
+            let (view, feel, (characters, seen)) = player.game.look(0.);
+            let hud = &mut player.game.hud;
+            hud.captured = true;
+            hud.crosshair = true;
+            hud.screen = screen;
+            if name == "navigation-f3" {
+                hud.position = Some([0, GROUND, 0]);
+                hud.press(winit::keyboard::KeyCode::F3);
+            }
+            sample_navigation(hud);
+            let frame = overlay::Frame::picture(hud, size.map(|v| v as u32));
+            save(
+                &format!("{name}-{}x{}.png", size[0], size[1]),
+                size,
+                &player.draw(&view, &feel, &characters, seen, frame),
+            );
+        }
     }
 }
 

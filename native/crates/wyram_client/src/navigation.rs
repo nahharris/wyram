@@ -2,14 +2,22 @@
 use crate::pixel;
 use egui::{Align2, Color32, Rect, Ui, Vec2, pos2, vec2};
 use std::collections::HashMap;
-use std::f32::consts::{PI, TAU};
 use wyram_core::worldgen::TILE_CELLS;
 
-const MINI: Vec2 = vec2(128., 80.);
-const MARGIN: f32 = 8.;
-const MAP_BORDER: f32 = 2.;
-pub const MINIMAP_WIDTH: f32 = MINI.x + MARGIN + MAP_BORDER;
 const INK: Color32 = Color32::from_rgb(29, 38, 41);
+const MINI: Vec2 = vec2(128., 80.);
+const LABEL_GAP: f32 = 5.;
+const MAP_BORDER: f32 = 2.;
+
+/// Include room for the biome above the frame, even during a fade.
+pub fn minimap_frame(screen: Rect) -> Rect {
+    let corner = screen.right_top() + vec2(-crate::hud::EDGE, crate::hud::EDGE);
+    Rect::from_min_size(
+        corner + vec2(-MINI.x - MAP_BORDER, pixel::LINE + LABEL_GAP),
+        MINI,
+    )
+    .expand(MAP_BORDER)
+}
 
 // Work only on first upload. Average foliage and isolated stones into patches
 // without blurring a one-cell dirt trail or moving a shoreline. Use the supplied
@@ -209,9 +217,9 @@ impl Navigation {
                 MINI
             };
             let center = if large {
-                screen.center() + vec2(0., 22.)
+                screen.center()
             } else {
-                screen.right_bottom() - size * 0.5 - Vec2::splat(MARGIN)
+                minimap_frame(screen).center()
             };
             let mut painter = ui.painter().clone();
             painter.set_opacity((reveal / 0.3).min(1.));
@@ -235,58 +243,11 @@ impl Navigation {
             ));
             pixel::text(
                 &painter,
-                map.center_top() - vec2(0., 5.),
+                map.center_top() - vec2(0., LABEL_GAP),
                 Align2::CENTER_BOTTOM,
                 &self.label,
                 pixel::TEXT,
             );
         }
-        let phase = match settings.compass {
-            Hidden => return,
-            Always => 0.3,
-            Dynamic => reveal,
-        };
-        if phase > 0. {
-            self.compass(ui, screen, phase);
-        }
-    }
-
-    fn compass(&self, ui: &Ui, screen: Rect, phase: f32) {
-        let Some([x, z]) = self.start else { return };
-        let mut brush = ui.painter().clone();
-        brush.set_opacity((phase / 0.3).min(1.));
-        let painter = &brush;
-        // Fade in place. Compressing the scale during reveal makes bearings drift.
-        let center = pos2(screen.center().x.round(), screen.top() + 13.);
-        let offset =
-            |angle: f32| (((angle - self.yaw + PI).rem_euclid(TAU) - PI) * 96. / PI).round();
-        let bar = Rect::from_min_size(center + vec2(-100., 8.), vec2(200., 1.));
-        painter.rect_filled(
-            bar.translate(vec2(0., 1.)),
-            0.,
-            Color32::from_black_alpha(190),
-        );
-        painter.rect_filled(bar, 0., pixel::TEXT);
-        for (i, label) in ["N", "E", "S", "W"].iter().enumerate() {
-            pixel::text(
-                painter,
-                center + vec2(offset(i as f32 * PI / 2.), 0.),
-                Align2::CENTER_CENTER,
-                label,
-                pixel::TEXT,
-            );
-        }
-        let home = if self.here == [x, z] {
-            0.
-        } else {
-            offset((x - self.here[0]).atan2(self.here[1] - z))
-        };
-        pixel::text(
-            painter,
-            center + vec2(home, 18.),
-            Align2::CENTER_CENTER,
-            "H",
-            pixel::ACCENT,
-        );
     }
 }

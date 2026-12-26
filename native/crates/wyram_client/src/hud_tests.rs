@@ -627,7 +627,9 @@ fn coordinates_stand_below_the_speed_and_can_be_hidden() {
     let mut player = Player::new(Settings::default());
     player.hud.press(KeyCode::F3);
     player.hud.position = Some([800, 64, -3]);
+    player.hud.navigation.biome("open_sea".into());
     let speed = player.find("0 FPS");
+    assert!(speed.y > 110., "F3 must clear the map");
     let position = player.find("XYZ 800 64 -3");
     assert!(position.y > speed.y + 10.0 && position.y < speed.y + 30.0);
     // Without the speed, they take its place.
@@ -703,6 +705,21 @@ fn carousel_scrolls_through_both_ends_but_placement_changes_immediately() {
 }
 
 #[test]
+fn old_compass_preference_is_ignored_on_load_and_dropped_on_save() {
+    let settings: Settings =
+        serde_json::from_str(r#"{"compass":"Dynamic","minimap":"Hidden","left_handed":true}"#)
+            .unwrap();
+    assert!(settings.left_handed);
+    assert_eq!(settings.minimap, settings::Visibility::Hidden);
+    assert!(
+        serde_json::to_value(settings)
+            .unwrap()
+            .get("compass")
+            .is_none()
+    );
+}
+
+#[test]
 fn carousel_settings_survive_restart_and_fit_the_smallest_window() {
     let mut player = Player::new(Settings::default());
     player.size = vec2(480., 360.);
@@ -716,7 +733,6 @@ fn carousel_settings_survive_restart_and_fit_the_smallest_window() {
         "Breath: Always",
         "Hunger: Always",
         "Map: Always",
-        "Compass: Always",
     ] {
         let pos = player.find(label);
         player.click(pos, PointerButton::Primary);
@@ -728,7 +744,7 @@ fn carousel_settings_survive_restart_and_fit_the_smallest_window() {
     next.find("Main hand: left");
     next.find("Bar: Dynamic");
     next.find("Map: Dynamic");
-    next.find("Compass: Dynamic");
+    assert!(!next.texts().iter().any(|s| s.starts_with("Compass:")));
     next.find("Health: Dynamic");
     next.find("Thirst: Dynamic");
     next.find("Breath: Dynamic");
@@ -1117,34 +1133,7 @@ fn hunger_warns_at_half_and_respects_its_own_visibility() {
 }
 
 #[test]
-fn compass_tracks_world_start_across_turns() {
-    let mut player = Player::new(Settings::default());
-    player.hud.navigation.start = Some([30., -20.]);
-    player.hud.navigation.look([10., -20.], 0.);
-    let labels = player.texts();
-    assert!(!labels.contains(&"Home".into()));
-    for letter in ["N", "E", "S", "W", "H"] {
-        assert!(labels.contains(&letter.into()), "{letter}");
-    }
-    let home = player.find("H");
-    let east = player.find("E");
-    assert!(home.x > 320. && (home.x - east.x).abs() <= 1.);
-    assert!(home.y - east.y >= 12.);
-    player
-        .hud
-        .navigation
-        .look([10., -20.], std::f32::consts::FRAC_PI_2);
-    // The first text shape includes the one-pixel drop shadow.
-    assert!((player.find("H").x - 320.).abs() <= 2.);
-    player
-        .hud
-        .navigation
-        .look([10., -20.], std::f32::consts::PI);
-    assert!(player.find("H").x < 320.);
-}
-
-#[test]
-fn dynamic_map_label_stays_above_the_held_block_during_reveal() {
+fn dynamic_map_label_stays_at_the_top_right_during_reveal() {
     let mut player = Player::new(Settings {
         minimap: settings::Visibility::Dynamic,
         ..Default::default()
@@ -1155,36 +1144,28 @@ fn dynamic_map_label_stays_above_the_held_block_during_reveal() {
     let partial = player.find("High Meadows");
     let open = player.find("High Meadows");
     assert_eq!(partial, open);
-    assert!(open.y < 270. && (open.x - 408.).abs() <= 2.);
+    assert!((8.0..22.).contains(&open.y) && (open.x - 408.).abs() <= 2.);
 }
 
 #[test]
-fn biome_change_reveals_the_map_and_dynamic_compass() {
+fn biome_change_reveals_the_dynamic_map_and_m_overrides_hidden() {
     use settings::Visibility::*;
     let mut player = Player::new(Settings {
         minimap: Dynamic,
-        compass: Dynamic,
         ..Default::default()
     });
     player.hud.navigation.start = Some([0., 0.]);
     player.hud.navigation.biome("open_sea".into());
     assert!(player.texts().contains(&"Open Sea".into()));
-    assert!(player.texts().contains(&"H".into()));
     player.advance(vec![], 5.);
     player.hud.navigation.biome("open_sea".into());
-    assert!(!player.texts().contains(&"H".into()));
     assert!(!player.texts().contains(&"Open Sea".into()));
     player.hud.navigation.biome("high_meadows".into());
     assert!(player.texts().contains(&"High Meadows".into()));
-    assert!(player.texts().contains(&"H".into()));
     player.hud.settings.minimap = Hidden;
-    assert!(!player.texts().contains(&"H".into()));
-    player.hud.settings.compass = Always;
-    assert!(player.texts().contains(&"H".into()));
-    player.hud.settings.compass = Hidden;
+    assert!(!player.texts().contains(&"High Meadows".into()));
     player.hud.press(KeyCode::KeyM);
     assert!(player.texts().contains(&"High Meadows".into()));
-    assert!(!player.texts().contains(&"H".into()));
     player.hud.press(KeyCode::Escape);
     assert_eq!(player.hud.screen, Screen::Play);
 }
@@ -1391,9 +1372,11 @@ fn both_maps_crop_square_terrain_cells_to_a_landscape_window() {
             assert!(screen.contains_rect(map));
             if large {
                 assert!(map.width() > 360.);
+                assert_eq!(map.center(), screen.center());
             } else {
                 assert!(map.left() > screen.center().x + 8.);
-                assert!(map.top() > screen.center().y + 8.);
+                assert!(map.bottom() < screen.center().y - 8.);
+                assert_eq!(screen.right() - map.right(), 8.);
             }
         }
     }

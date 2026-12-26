@@ -93,13 +93,19 @@ prove progress when the starting column never has dry standing room.
 For visual review, run these offscreen GPU fixtures on Windows.
 
 ```powershell
-$env:WYRAM_VIEW_OUTPUT = "$PWD\.tools\survival-views"
+$env:WYRAM_VIEW_OUTPUT = "$env:TEMP\wyram-survival-views"
 mise exec -- cargo test --manifest-path native/Cargo.toml -p wyram_client --locked -- --ignored --test-threads=1 draw_the_main_hand draw_survival_warnings draw_navigation
 ```
 
 Compare `hand-*` and `hidden-*` in all three views. An empty hand should
 leave the first-person view clear and the third-person body intact.
-In `warning-*`, check all four Dynamic bars, compass, carousel, map and
+In `navigation-*`, check both hands at 480×360 and 960×540. The block
+should sit partly below the bottom edge and clear the carousel on the left.
+The landscape map sits at the top right with the biome directly above.
+Check that F3 lines stay below its frame and Settings has no compass control.
+In `map-*`, check the centered map. Both maps should show the house and
+heading arrow. With Map hidden, press M to check the large map still opens.
+In `warning-*`, check all four Dynamic bars, carousel, map and
 crosshair at 480×360 and 960×540 (1×) and 960×720 (2×). The renderer uses
 synthetic snapshots and a fixed scene, including low breath on dry land.
 
