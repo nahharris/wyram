@@ -167,13 +167,10 @@ fn selected_piece_follows_the_chosen_hand_in_both_views() {
 }
 
 #[test]
-fn a_left_hand_block_clears_the_carousel_at_480_by_360() {
+fn held_block_clears_the_carousel_and_minimap_through_sway() {
     let mut stage = Stage::new();
     stage.tell(ready());
     stage.view.show_player = false;
-    stage.scene.left_handed = true;
-    stage.scene.aspect = 480. / 360.;
-    stage.scene.carousel_width = 40. / 480.;
     stage.scene.selected = Some(1);
     stage.scene.pieces.insert(
         1,
@@ -183,20 +180,49 @@ fn a_left_hand_block_clears_the_carousel_at_480_by_360() {
             cutout: false,
         },
     );
-    for sway in [-0.018, 0., 0.018] {
-        stage.scene.bob = [0., sway];
-        let (vertices, _) =
-            stage
-                .scene
-                .vertices(&stage.player, &stage.world, &stage.view, 90., 0.02);
-        let mut edge = f32::INFINITY;
-        for index in stage.scene.foreground.clone() {
-            let p = Vec3::from_array(vertices[index as usize].position) - stage.view.position;
-            let x = 240. + 180. * p.x / -p.z;
-            edge = edge.min(x);
-            assert!(x < 240., "block crosses the crosshair");
+    for [w, h] in [[480., 360.], [960., 540.]] {
+        for left in [false, true] {
+            stage.scene.left_handed = left;
+            stage.scene.aspect = w / h;
+            let mut hud = crate::hud::Hud::new(Default::default());
+            hud.settings.left_handed = left;
+            stage.scene.hand_inset = hud.hand_inset() / w;
+            hud.settings.minimap = crate::settings::Visibility::Dynamic;
+            assert_eq!(stage.scene.hand_inset, hud.hand_inset() / w);
+            for sway in [-0.018, 0., 0.018] {
+                stage.scene.bob = [if sway == 0. { 0. } else { 0.032 }, sway];
+                let (vertices, _) =
+                    stage
+                        .scene
+                        .vertices(&stage.player, &stage.world, &stage.view, 90., 0.02);
+                let mut low = glam::Vec2::splat(f32::INFINITY);
+                let mut high = -low;
+                for index in stage.scene.foreground.clone() {
+                    let p =
+                        Vec3::from_array(vertices[index as usize].position) - stage.view.position;
+                    assert_eq!(p.x < 0., left);
+                    // Distance from the hand-side edge and height above the bottom.
+                    let point = glam::vec2(w - h * p.x.abs() / -p.z, h + h * p.y / -p.z) * 0.5;
+                    low = low.min(point);
+                    high = high.max(point);
+                }
+                // Carousel ends at 40. The 96px map has an 8px inset and a 2px border.
+                let clearance = match (left, w as u32) {
+                    (true, 480) => 44.0..65.0,
+                    (true, _) => 44.0..74.0,
+                    _ => 108.0..138.0,
+                };
+                assert!(
+                    clearance.contains(&low.x),
+                    "{w} left={left} bounds {low} {high}"
+                );
+                assert!(high.x < w * 0.5 - 8., "keep the crosshair clear");
+                assert!(
+                    low.y < 0. && high.y > h * 0.22,
+                    "large and cropped at the bottom"
+                );
+            }
         }
-        assert!((44.0..65.0).contains(&edge), "left edge at {edge}px");
     }
 }
 

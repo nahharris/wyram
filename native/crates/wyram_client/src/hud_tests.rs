@@ -307,6 +307,7 @@ fn the_controls_name_every_key_and_mouse_button() {
         "Left click: Break block",
         "Right click: Place block",
         "E: Inventory",
+        "M: Map",
         "1 to 9: Hotbar slot",
         "Wheel: Scroll slots",
         "F1: Hide interface",
@@ -651,7 +652,7 @@ impl Player {
             .filter_map(|(label, pos)| Some((label.parse::<u8>().ok()?, pos.y)))
             .collect();
         rows.sort_by(|a, b| a.1.total_cmp(&b.1));
-        rows.chunks_exact(2).map(|pair| pair[0]).collect()
+        rows.as_chunks::<2>().0.iter().map(|pair| pair[0]).collect()
     }
 }
 
@@ -713,6 +714,8 @@ fn carousel_settings_survive_restart_and_fit_the_smallest_window() {
         "Health: Always",
         "Thirst: Always",
         "Breath: Always",
+        "Map: Always",
+        "Compass: Always",
     ] {
         let pos = player.find(label);
         player.click(pos, PointerButton::Primary);
@@ -723,6 +726,8 @@ fn carousel_settings_survive_restart_and_fit_the_smallest_window() {
     next.hud.screen = Screen::Settings;
     next.find("Main hand: left");
     next.find("Bar: Dynamic");
+    next.find("Map: Dynamic");
+    next.find("Compass: Dynamic");
     next.find("Health: Dynamic");
     next.find("Thirst: Dynamic");
     next.find("Breath: Dynamic");
@@ -972,4 +977,97 @@ fn thirst_warns_at_half_and_respects_its_own_visibility() {
     player.hud.settings.thirst = Always;
     player.hud.set_health(false, Some(1.), 0);
     assert_eq!(blue(&mut player, 1.), 0.);
+}
+
+#[test]
+fn compass_tracks_world_start_across_turns() {
+    let mut player = Player::new(Settings::default());
+    player.hud.navigation.start = Some([30., -20.]);
+    player.hud.navigation.look([10., -20.], 0.);
+    assert!(player.find("Home").x > 320.);
+    player
+        .hud
+        .navigation
+        .look([10., -20.], std::f32::consts::FRAC_PI_2);
+    // The first text shape includes the one-pixel drop shadow.
+    assert!((player.find("Home").x - 320.).abs() <= 2.);
+    player
+        .hud
+        .navigation
+        .look([10., -20.], std::f32::consts::PI);
+    assert!(player.find("Home").x < 320.);
+}
+
+#[test]
+fn dynamic_map_label_stays_above_the_held_block_during_reveal() {
+    let mut player = Player::new(Settings {
+        minimap: settings::Visibility::Dynamic,
+        ..Default::default()
+    });
+    player.size = vec2(480., 360.);
+    player.frame(vec![]);
+    player.hud.navigation.biome("high_meadows".into());
+    let partial = player.find("High Meadows");
+    let open = player.find("High Meadows");
+    assert_eq!(partial, open);
+    assert!(open.y < 254.);
+}
+
+#[test]
+fn biome_change_reveals_the_map_and_dynamic_compass() {
+    use settings::Visibility::*;
+    let mut player = Player::new(Settings {
+        minimap: Dynamic,
+        compass: Dynamic,
+        ..Default::default()
+    });
+    player.hud.navigation.start = Some([0., 0.]);
+    player.hud.navigation.biome("open_sea".into());
+    assert!(player.texts().contains(&"Open Sea".into()));
+    assert!(player.texts().contains(&"Home".into()));
+    player.advance(vec![], 5.);
+    player.hud.navigation.biome("open_sea".into());
+    assert!(!player.texts().contains(&"Home".into()));
+    assert!(!player.texts().contains(&"Open Sea".into()));
+    player.hud.navigation.biome("high_meadows".into());
+    assert!(player.texts().contains(&"High Meadows".into()));
+    assert!(player.texts().contains(&"Home".into()));
+    player.hud.settings.minimap = Hidden;
+    assert!(!player.texts().contains(&"Home".into()));
+    player.hud.settings.compass = Always;
+    assert!(player.texts().contains(&"Home".into()));
+    player.hud.settings.compass = Hidden;
+    player.hud.press(KeyCode::KeyM);
+    assert!(player.texts().contains(&"High Meadows".into()));
+    assert!(!player.texts().contains(&"Home".into()));
+    player.hud.press(KeyCode::Escape);
+    assert_eq!(player.hud.screen, Screen::Play);
+}
+
+#[test]
+fn a_short_view_distance_magnifies_terrain_and_drops_forgotten_tiles() {
+    let mut player = Player::new(Settings {
+        near: 2,
+        ..Default::default()
+    });
+    player.hud.navigation.start = Some([0., 0.]);
+    player.hud.navigation.look([-32., -32.], 0.);
+    player.hud.navigation.update([-1, -1], vec![1; 1024]);
+    let width = |player: &mut Player| {
+        player
+            .draw(vec![])
+            .into_iter()
+            .find_map(|shape| match shape {
+                Shape::Mesh(mesh) if mesh.texture_id != egui::TextureId::default() => {
+                    Some(mesh.calc_bounds().width())
+                }
+                _ => None,
+            })
+    };
+    // The first ring only reaches 64 blocks here. The minimap must fit inside it.
+    assert!(width(&mut player).unwrap() >= 48.);
+    player.hud.press(KeyCode::KeyM);
+    assert!(width(&mut player).unwrap() >= 132.);
+    player.hud.navigation.update([-1, -1], vec![]);
+    assert_eq!(width(&mut player), None);
 }

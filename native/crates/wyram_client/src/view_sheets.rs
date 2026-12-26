@@ -629,3 +629,44 @@ fn sprays_show_only_the_pixels_that_are_not_empty() {
     assert_eq!(changes(&bare), 0);
     assert!(changes(&reeds) >= 8, "{}", changes(&reeds));
 }
+
+#[test]
+#[ignore = "needs a graphics adapter and WYRAM_VIEW_OUTPUT"]
+fn draw_navigation() {
+    for (screen, name) in [
+        (hud::Screen::Play, "navigation.png"),
+        (hud::Screen::Map, "map.png"),
+        (hud::Screen::Settings, "navigation-settings.png"),
+    ] {
+        let mut player = Player::new(block);
+        player.see(&json!({}), 0.2);
+        let (view, feel, (characters, seen)) = player.game.look(0.);
+        let hud = &mut player.game.hud;
+        hud.captured = true;
+        hud.screen = screen;
+        hud.navigation.start = Some([52., -42.]);
+        hud.navigation.biome("high_meadows".into());
+        // Sample the same path, trees and stones as the scene at two-block intervals.
+        for z in -5..5 {
+            for x in -5..5 {
+                let surface = (0..1024)
+                    .map(|i| {
+                        let (wx, wz) = (64 * x + 2 * (i % 32), 64 * z + 2 * (i / 32));
+                        (0..22)
+                            .rev()
+                            .map(|y| block(wx, y, wz))
+                            .find(|&id| id != 0)
+                            .unwrap()
+                    })
+                    .collect();
+                hud.navigation.update([x, z], surface);
+            }
+        }
+        let frame = overlay::Frame::picture(hud, SIZE.map(|v| v as u32));
+        save(
+            name,
+            SIZE,
+            &player.draw(&view, &feel, &characters, seen, frame),
+        );
+    }
+}

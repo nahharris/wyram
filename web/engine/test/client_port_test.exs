@@ -65,7 +65,7 @@ defmodule Wyram.Web.ClientPortTest do
 
     start_supervised!({Sky, generation: generation, directory: "session"})
     port = start_supervised!(ClientPort)
-    assert_receive {:packet, %{"type" => "hello", "distant" => view}}
+    assert_receive {:packet, %{"type" => "hello", "distant" => view, "world_start" => [0.5, 0.5]}}
     {:ok, port: port, view: view}
   end
 

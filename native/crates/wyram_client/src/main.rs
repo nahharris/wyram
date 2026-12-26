@@ -34,6 +34,7 @@ mod icon;
 mod jointed;
 mod light;
 mod meshing;
+mod navigation;
 #[cfg(not(target_arch = "wasm32"))]
 mod outbound;
 mod overlay;
@@ -123,6 +124,8 @@ enum ServerPacket {
         /// Numbers of the blocks by name.
         #[serde(default)]
         blocks: HashMap<String, u16>,
+        #[serde(default)]
+        world_start: Option<[f32; 2]>,
         colors: HashMap<String, [u8; 3]>,
         #[serde(default)]
         textures: HashMap<String, paint::Texture>,
@@ -1151,6 +1154,7 @@ impl Game {
             } => self.apply_teleport(x, y, z, yaw, pitch),
             ServerPacket::Hello {
                 blocks,
+                world_start,
                 colors,
                 textures,
                 icons,
@@ -1178,8 +1182,11 @@ impl Game {
                 };
                 self.world.set_catalog(descriptors, noncolliding, shapes);
                 self.world.set_top(distant.top());
+                self.hud.navigation = navigation::Navigation::default();
+                self.hud.navigation.start = world_start;
                 self.world.set_refusing_hooks(refusing_hooks);
                 let (colors, textures) = (by_id(colors), by_id(textures));
+                self.hud.navigation.colors = colors.clone();
                 let icons = by_id(icons);
                 let limit = self.graphics.as_ref().map_or(0, |graphics| {
                     graphics.device.limits().max_texture_array_layers as usize
@@ -1226,7 +1233,12 @@ impl Game {
                 self.hud.notices = notices;
                 self.accept_characters(characters);
             }
-            ServerPacket::Sky(message) => self.sky.receive(message),
+            ServerPacket::Sky(mut message) => {
+                if let Some(name) = message.biome.take() {
+                    self.hud.navigation.biome(name);
+                }
+                self.sky.receive(message);
+            }
             ServerPacket::CharacterStates { characters } => self.accept_characters(characters),
             ServerPacket::Chunk {
                 key,
@@ -1517,6 +1529,14 @@ impl Game {
 
     fn draw_interface(&mut self, seconds: f32) -> Option<overlay::Frame> {
         self.hud.crosshair = self.camera.mode != camera::Mode::Front;
+        if let Some(distant) = self.graphics.as_mut().and_then(|g| g.distant.as_mut()) {
+            for (key, surface) in distant.surfaces.drain(..) {
+                self.hud.navigation.update(key, surface);
+            }
+        }
+        self.hud
+            .navigation
+            .look([self.position.x, self.position.z], self.yaw);
         self.hud.position = self.replica.standing_in(self.position);
         self.hud.sky = self.sky.shown().map(|(hour, name)| (hour, name.to_owned()));
         let window = self.window.clone()?;
@@ -1664,8 +1684,8 @@ impl Game {
             .map_or([480, 360], |g| [g.config.width, g.config.height]);
         self.characters.aspect = size[0] as f32 / size[1] as f32;
         self.characters.up = feel.up(view.direction);
-        self.characters.carousel_width =
-            hud::CAROUSEL_WIDTH * overlay::scale_for(&self.hud, size) as f32 / size[0] as f32;
+        self.characters.hand_inset =
+            self.hud.hand_inset() * overlay::scale_for(&self.hud, size) as f32 / size[0] as f32;
         self.characters.bob = feel.bob;
         let characters =
             self.characters

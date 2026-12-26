@@ -48,6 +48,8 @@ pub struct TileMesh {
     pub liquid: Vec<Quad>,
     /// Heights of the ground, if the cells are small enough.
     pub heights: Vec<Heights>,
+    /// Highest non-air material per cell of the innermost ring.
+    pub surface: Vec<u16>,
     /// Lowest and highest point of the mesh.
     pub low: f32,
     pub high: f32,
@@ -64,9 +66,21 @@ pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> Til
     let mut floors = BTreeMap::new();
     let mut walls: BTreeMap<Wall, u32> = BTreeMap::new();
     let step = seam(key[0]);
+    let mut materials = Vec::new();
+    if key[0] == ground::CELL {
+        materials.reserve((TILE_CELLS * TILE_CELLS) as usize);
+    }
     for z in 0..TILE_CELLS {
         for x in 0..TILE_CELLS {
             let runs = tile.column(x, z);
+            if key[0] == ground::CELL {
+                materials.push(
+                    runs.iter()
+                        .rev()
+                        .find(|run| run.1 != 0)
+                        .map_or(0, |run| run.1),
+                );
+            }
             let mut bottom = tile.low();
             for (i, &(top, id)) in runs.iter().enumerate() {
                 let above = runs.get(i + 1).map_or(0, |run| run.1);
@@ -142,6 +156,7 @@ pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> Til
         }
     }
     let mut mesh = TileMesh {
+        surface: materials,
         low: f32::MAX,
         high: f32::MIN,
         heights: if key[0] == ground::CELL {

@@ -13,6 +13,7 @@ pub enum Screen {
     #[default]
     Play,
     Inventory,
+    Map,
     Menu,
     Settings,
     Controls,
@@ -72,6 +73,7 @@ const CONTROLS: &[(&str, &str)] = &[
     ("Left click", "Break block"),
     ("Right click", "Place block"),
     ("E", "Inventory"),
+    ("M", "Map"),
     ("1 to 9", "Hotbar slot"),
     ("Wheel", "Scroll slots"),
     ("F1", "Hide interface"),
@@ -93,6 +95,7 @@ pub struct Hud {
     pub screen: Screen,
     pub settings: Settings,
     pub hotbar: Hotbar,
+    pub navigation: crate::navigation::Navigation,
     pub blocks: Vec<Block>,
     pub crosshair: bool,
     /// Where a hook would hold, from the middle of the window to the right and down, in halves of its
@@ -157,17 +160,26 @@ impl Warning {
 /// Space between the interface and the window.
 const EDGE: f32 = 6.0;
 const SLOT_LEFT: f32 = EDGE + 10.;
-pub const CAROUSEL_WIDTH: f32 = SLOT_LEFT + pixel::SLOT;
+const CAROUSEL_WIDTH: f32 = SLOT_LEFT + pixel::SLOT;
 /// Inner width of the pause menu.
 const MENU: f32 = 220.0;
 /// Two columns keep all settings within 360 points and fit both F3 labels.
-const SETTINGS_WIDTH: f32 = 360.0;
+const SETTINGS_WIDTH: f32 = 420.0;
 /// How long notices stay, in seconds of play.
 const NOTICE_SECONDS: f32 = 15.0;
 
 impl Hud {
     pub fn set_thirst(&mut self, thirst: Option<f32>) {
         self.thirst = thirst;
+    }
+
+    /// Reserve the fully expanded component even while Dynamic hides it.
+    pub fn hand_inset(&self) -> f32 {
+        if self.settings.left_handed || self.settings.minimap == settings::Visibility::Hidden {
+            CAROUSEL_WIDTH
+        } else {
+            crate::navigation::MINIMAP_WIDTH
+        }
     }
 
     pub fn set_health(&mut self, survival: bool, health: Option<f32>, harm: u64) {
@@ -228,6 +240,8 @@ impl Hud {
         self.screen = match (key, self.screen) {
             (KeyCode::Escape, Screen::Play | Screen::Settings | Screen::Controls) => Screen::Menu,
             (KeyCode::Escape, _) | (KeyCode::KeyE, Screen::Inventory) => Screen::Play,
+            (KeyCode::KeyM, Screen::Map) => Screen::Play,
+            (KeyCode::KeyM, Screen::Play) => Screen::Map,
             (KeyCode::KeyE, Screen::Play) => Screen::Inventory,
             (_, screen) => screen,
         };
@@ -247,6 +261,7 @@ impl Hud {
                     .advance(self.survival && self.thirst.unwrap_or(1.) <= 0.5, seconds);
                 self.breath_warning
                     .advance(self.survival && self.breath.unwrap_or(1.) < 1., seconds);
+                self.navigation.advance(seconds);
                 self.warning
                     .advance(self.survival && self.health.unwrap_or(1.) < 1., seconds);
                 if std::mem::take(&mut self.hotbar.triggered) {
@@ -279,6 +294,7 @@ impl Hud {
                 if self.diagnostics {
                     self.draw_diagnostics(ui, screen);
                 }
+                self.navigation.draw(ui, screen, &self.settings, false);
                 self.draw_hotbar(ui, screen);
                 self.draw_vital(ui, screen, Vital::Health);
                 self.draw_vital(ui, screen, Vital::Thirst);
@@ -304,6 +320,7 @@ impl Hud {
                     }
                 }
             }
+            Screen::Map => self.navigation.draw(ui, screen, &self.settings, true),
             Screen::Inventory => {
                 self.draw_inventory(ui, screen);
                 self.draw_hotbar(ui, screen);
@@ -698,32 +715,40 @@ impl Hud {
                 *on ^= pixel::button(ui, &label);
             };
             ui.columns(2, |columns| {
+                toggle(&mut columns[0], "Camera effects", &mut s.camera_effects);
                 #[cfg(not(target_arch = "wasm32"))]
-                toggle(&mut columns[0], "V-sync", &mut s.vsync);
-                toggle(&mut columns[1], "Camera effects", &mut s.camera_effects);
+                toggle(&mut columns[1], "V-sync", &mut s.vsync);
             });
             ui.columns(2, |columns| {
                 toggle(&mut columns[0], "F3 FPS", &mut s.show_fps);
                 toggle(&mut columns[1], "F3 coordinates", &mut s.show_position);
             });
             let hand = if s.left_handed { "left" } else { "right" };
-            ui.columns(2, |columns| {
-                use settings::Visibility::*;
-                for (column, name, visibility) in [
-                    (0, "Bar", &mut s.carousel),
-                    (1, "Health", &mut s.health),
-                    (0, "Thirst", &mut s.thirst),
-                    (1, "Breath", &mut s.breath),
-                ] {
-                    if pixel::button(&mut columns[column], &format!("{name}: {visibility:?}")) {
-                        *visibility = match visibility {
-                            Always => Dynamic,
-                            Dynamic => Hidden,
-                            Hidden => Always,
-                        };
+            for row in [
+                [
+                    ("Health", &mut s.health),
+                    ("Thirst", &mut s.thirst),
+                    ("Breath", &mut s.breath),
+                ],
+                [
+                    ("Bar", &mut s.carousel),
+                    ("Map", &mut s.minimap),
+                    ("Compass", &mut s.compass),
+                ],
+            ] {
+                ui.columns(3, |columns| {
+                    use settings::Visibility::*;
+                    for (column, (name, choice)) in columns.iter_mut().zip(row) {
+                        if pixel::button(column, &format!("{name}: {choice:?}")) {
+                            *choice = match *choice {
+                                Always => Dynamic,
+                                Dynamic => Hidden,
+                                Hidden => Always,
+                            };
+                        }
                     }
-                }
-            });
+                });
+            }
             ui.columns(2, |columns| {
                 s.left_handed ^= pixel::button(&mut columns[0], &format!("Main hand: {hand}"));
                 let scale = if s.hud_scale == 0 {

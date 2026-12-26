@@ -94,6 +94,7 @@ defmodule Wyram.Engine.Sky do
       state
       |> weather(shares, place, time)
       |> Map.merge(%{
+        biome: dominant(state.generation, shares),
         hour: hour(time),
         hours_per_second: 1 / @hour,
         weather: state.weather,
@@ -160,6 +161,14 @@ defmodule Wyram.Engine.Sky do
 
   defp in_skies?(biomes, shares),
     do: biomes |> Enum.zip(shares) |> Enum.any?(fn {sky, share} -> sky and share >= 0.001 end)
+
+  # Use the weights already sampled for weather, even when weather is overridden.
+  defp dominant(%{biome_names: names}, shares) do
+    {_, index} = shares |> Enum.with_index() |> Enum.max_by(&elem(&1, 0))
+    Enum.at(names, index)
+  end
+
+  defp dominant(_, _), do: nil
 
   defp weigh(shares, values),
     do: values |> Enum.zip(shares) |> Enum.reject(fn {_, weight} -> weight < 0.001 end)

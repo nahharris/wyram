@@ -166,6 +166,8 @@ pub struct Distant {
     coverage: Coverage,
     renderer: draw::Renderer,
     heights: ground::Slots,
+    /// Surface changes since the previous interface frame. Empty means forgotten.
+    pub surfaces: Vec<([i32; 2], Vec<u16>)>,
     /// What `Light::set_free` takes, as of the last frame.
     free: [f32; 2],
     /// Tiles that the engine wants shown, including those still being meshed.
@@ -229,6 +231,7 @@ impl Distant {
             coverage: Coverage::new(config.height() as u32, MAX_RINGS),
             renderer: draw::Renderer::new(device, format, shared, paint, light),
             heights: ground::Slots::default(),
+            surfaces: Vec::new(),
             free: [f32::MAX, 0.0],
             wanted: HashSet::new(),
             #[cfg(not(target_arch = "wasm32"))]
@@ -268,6 +271,9 @@ impl Distant {
             self.coverage.leave_tile(key);
             // It is drawn for a while longer, but too far away to matter for the light.
             self.heights.remove(key);
+            if let [ground::CELL, x, z] = key {
+                self.surfaces.push(([x, z], Vec::new()));
+            }
         }
     }
 
@@ -306,6 +312,9 @@ impl Distant {
                     shared.write_heights(queue, place, &mesh.heights);
                 }
                 self.coverage.add_tile(key, &mesh.faces);
+                if !mesh.surface.is_empty() {
+                    self.surfaces.push(([key[1], key[2]], mesh.surface));
+                }
                 self.frontier.outdated = true;
             }
         }
