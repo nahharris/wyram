@@ -4,6 +4,59 @@ defmodule Wyram.Engine.CharactersTest do
   alias Wyram.Character.{Body, Definition}
   alias Wyram.Engine.{Characters, PlayerEdit}
 
+  @tag :tmp_dir
+  test "a hurt player resumes after Creative and restart at the same active time", %{tmp_dir: dir} do
+    floor = fn queries ->
+      {:ok,
+       Enum.map(queries, fn {{x, y, z}, {dx, dy, dz}, _, _} ->
+         {{x + dx, max(0.0, y + dy), z + dz}, {false, y + dy < 0, false}, false, {nil, nil, nil}}
+       end)}
+    end
+
+    open = fn directory ->
+      definition = %Definition{
+        body: %Body{},
+        abilities: [%Wyram.Ability.Land{}, %Walk{}],
+        position: {0.5, 15.0, 0.5}
+      }
+
+      pid =
+        start_supervised!(
+          {Characters,
+           name: nil,
+           tick: false,
+           directory: directory,
+           definitions: [definition],
+           collision: floor,
+           publish: fn _ -> :ok end}
+        )
+
+      Characters.connect(pid)
+      pid
+    end
+
+    player = open.(dir)
+    Characters.play_mode(:survival, player)
+    for _ <- 1..60, do: send(player, :tick)
+    hurt = Characters.snapshot(player).health
+    assert hurt > 0 and hurt < 1
+    Characters.play_mode(:creative, player)
+    for _ <- 1..300, do: send(player, :tick)
+    assert Characters.snapshot(player).health == hurt
+    stop_supervised!(Characters)
+    reopened = open.(dir)
+    assert %{health: ^hurt, play_mode: :creative} = Characters.snapshot(reopened)
+    Characters.play_mode(:survival, reopened)
+    send(reopened, :tick)
+    assert_in_delta Characters.snapshot(reopened).health, hurt + 0.00025, 1.0e-9
+    stop_supervised!(Characters)
+    resumed = Characters.snapshot(open.(dir))
+    assert resumed.play_mode == :survival
+    assert_in_delta resumed.health, hurt + 0.00025, 1.0e-9
+    stop_supervised!(Characters)
+    assert Characters.snapshot(open.(Path.join(dir, "other"))).health == 1.0
+  end
+
   defp intent(sequence, epoch) do
     %{
       "sequence" => sequence,

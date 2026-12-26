@@ -1549,8 +1549,9 @@ impl Game {
                 snapshot.pitch,
             );
             let survival = snapshot.play_mode == "survival";
+            let (health, harm) = (snapshot.health, snapshot.harm_sequence);
             if self.replica.accept(snapshot) {
-                self.hud.survival = survival;
+                self.hud.set_health(survival, health, harm);
                 if reset {
                     self.apply_teleport(x, y, z, yaw, pitch);
                 }

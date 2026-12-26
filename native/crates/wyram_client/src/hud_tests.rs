@@ -706,7 +706,12 @@ fn carousel_settings_survive_restart_and_fit_the_smallest_window() {
     let mut player = Player::new(Settings::default());
     player.size = vec2(480., 360.);
     player.hud.screen = Screen::Settings;
-    for label in ["Main hand: right", "Bar: Always", "HUD: Auto"] {
+    for label in [
+        "Main hand: right",
+        "Bar: Always",
+        "HUD: Auto",
+        "Health: Always",
+    ] {
         let pos = player.find(label);
         player.click(pos, PointerButton::Primary);
     }
@@ -716,6 +721,7 @@ fn carousel_settings_survive_restart_and_fit_the_smallest_window() {
     next.hud.screen = Screen::Settings;
     next.find("Main hand: left");
     next.find("Bar: Dynamic");
+    next.find("Health: Dynamic");
     next.find("HUD: 1×");
     let window = Rect::from_min_size(Pos2::ZERO, next.size);
     for shape in next.draw(vec![]) {
@@ -725,6 +731,50 @@ fn carousel_settings_survive_restart_and_fit_the_smallest_window() {
             "{rect:?}"
         );
     }
+}
+
+#[test]
+fn health_warning_stays_open_until_recovery_and_respects_mode_and_visibility() {
+    use settings::Visibility::*;
+    let mut player = Player::new(Settings {
+        carousel: Hidden,
+        ..Settings::default()
+    });
+    let red_width = |player: &mut Player, dt| {
+        player
+            .advance(vec![], dt)
+            .into_iter()
+            .filter_map(|shape| match shape {
+                Shape::Rect(r)
+                    if r.rect.top() < 20.
+                        && r.fill.r() > r.fill.g().saturating_mul(2)
+                        && r.rect.width() > 10. =>
+                {
+                    Some(r.rect.width())
+                }
+                _ => None,
+            })
+            .fold(0.0, f32::max)
+    };
+    assert_eq!(red_width(&mut player, 1.), 0.);
+    player.hud.set_health(true, Some(1.), 0);
+    let full = red_width(&mut player, 1.);
+    assert!(full > 40.);
+    player.hud.settings.health = Dynamic;
+    assert_eq!(red_width(&mut player, 5.), 0.);
+    player.hud.set_health(true, Some(0.5), 1);
+    assert_eq!(red_width(&mut player, 1.), full / 2.);
+    assert_eq!(red_width(&mut player, 30.), full / 2.);
+    player.hud.settings.health = Hidden;
+    assert_eq!(red_width(&mut player, 1.), 0.);
+    player.hud.settings.health = Dynamic;
+    player.hud.set_health(true, Some(1.), 1);
+    assert_eq!(red_width(&mut player, 1.), full);
+    assert_eq!(red_width(&mut player, 4.), 0.);
+    player.hud.set_health(true, Some(1.), 2);
+    assert_eq!(red_width(&mut player, 1.), full);
+    player.hud.set_health(false, Some(1.), 2);
+    assert_eq!(red_width(&mut player, 0.1), 0.);
 }
 
 #[test]

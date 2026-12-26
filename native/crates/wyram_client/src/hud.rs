@@ -107,6 +107,9 @@ pub struct Hud {
     pub sky: Option<(f32, String)>,
     pub wish: Option<Wish>,
     pub survival: bool,
+    health: Option<f32>,
+    last_harm: u64,
+    warning: Warning,
     /// What the engine has to tell the player, such as why a world did not open.
     pub notices: Vec<String>,
     /// Seconds of play since the notices came.
@@ -122,6 +125,26 @@ pub struct Hud {
     fps: Fps,
 }
 
+/// Fade the icon, expand the bar, hold for three seconds, then reverse.
+#[derive(Default)]
+struct Warning {
+    open: f32,
+    hold: f32,
+}
+
+impl Warning {
+    fn advance(&mut self, active: bool, dt: f32) {
+        if active {
+            self.open = (self.open + dt).min(0.3);
+            self.hold = 3.;
+            return;
+        }
+        let opening = dt.min(self.hold);
+        self.hold -= opening;
+        self.open = ((self.open + opening).min(0.3) - (dt - opening)).max(0.);
+    }
+}
+
 /// Space between the interface and the window.
 const EDGE: f32 = 6.0;
 const SLOT_LEFT: f32 = EDGE + 10.;
@@ -134,6 +157,17 @@ const SETTINGS_WIDTH: f32 = 300.0;
 const NOTICE_SECONDS: f32 = 15.0;
 
 impl Hud {
+    pub fn set_health(&mut self, survival: bool, health: Option<f32>, harm: u64) {
+        self.survival = survival;
+        self.health = health;
+        if !survival {
+            self.warning = Warning::default();
+        } else if harm != self.last_harm && harm != 0 {
+            self.warning.hold = 3.3;
+        }
+        self.last_harm = harm;
+    }
+
     pub fn new(settings: Settings) -> Self {
         Self {
             settings,
@@ -194,6 +228,8 @@ impl Hud {
         if let Some(seconds) = seconds {
             self.fps.record(seconds);
             if self.screen == Screen::Play {
+                self.warning
+                    .advance(self.survival && self.health.unwrap_or(1.) < 1., seconds);
                 if std::mem::take(&mut self.hotbar.triggered) {
                     // One tenth of a second per layer, then three seconds fully open.
                     self.carousel_time = 40. - self.reveal();
@@ -225,6 +261,7 @@ impl Hud {
                     self.draw_diagnostics(ui, screen);
                 }
                 self.draw_hotbar(ui, screen);
+                self.draw_health(ui, screen);
                 self.draw_notices(ui, screen, seconds);
                 if !self.captured {
                     let place = screen.center() + vec2(0.0, 24.0);
@@ -254,6 +291,44 @@ impl Hud {
             Screen::Menu => self.draw_menu(ui),
             Screen::Settings => self.draw_settings(ui),
             Screen::Controls => self.draw_controls(ui),
+        }
+    }
+
+    fn draw_health(&self, ui: &Ui, screen: Rect) {
+        use egui::Color32;
+        if !self.survival {
+            return;
+        }
+        let open = match self.settings.health {
+            settings::Visibility::Always => 0.3,
+            settings::Visibility::Dynamic => self.warning.open,
+            settings::Visibility::Hidden => return,
+        };
+        if open <= 0. {
+            return;
+        }
+        let origin = screen.left_top() + vec2(EDGE, EDGE);
+        let alpha = (open * 10.).min(1.);
+        let width = ((open - 0.1).max(0.) * 400.).round();
+        let paint = |x, y, w, h, color: Color32| {
+            let rect = Rect::from_min_size(origin + vec2(x, y), vec2(w, h));
+            ui.painter()
+                .rect_filled(rect, 0., color.gamma_multiply(alpha));
+        };
+        let red = Color32::from_rgb(232, 53, 65);
+        paint(0., 0., 13. + width, 11., Color32::from_black_alpha(165));
+        paint(2., 2., 3., 1., red);
+        paint(6., 2., 3., 1., red);
+        paint(1., 3., 9., 2., red);
+        for row in 0..4 {
+            let i = row as f32;
+            paint(2. + i, 5. + i, 7. - 2. * i, 1., red);
+        }
+        paint(3., 3., 1., 1., Color32::from_rgb(255, 175, 166));
+        if width > 0. {
+            let filled = (width * self.health.unwrap_or(1.).clamp(0., 1.)).ceil();
+            paint(11., 3., width, 5., Color32::from_rgb(65, 39, 44));
+            paint(11., 3., filled, 5., red);
         }
     }
 
@@ -541,16 +616,22 @@ impl Hud {
                 toggle(&mut columns[1], "F3 coordinates", &mut s.show_position);
             });
             let hand = if s.left_handed { "left" } else { "right" };
-            s.left_handed ^= pixel::button(ui, &format!("Main hand: {hand}"));
             ui.columns(2, |columns| {
                 use settings::Visibility::*;
-                if pixel::button(&mut columns[0], &format!("Bar: {:?}", s.carousel)) {
-                    s.carousel = match s.carousel {
-                        Always => Dynamic,
-                        Dynamic => Hidden,
-                        Hidden => Always,
-                    };
+                for (column, name, visibility) in
+                    [(0, "Bar", &mut s.carousel), (1, "Health", &mut s.health)]
+                {
+                    if pixel::button(&mut columns[column], &format!("{name}: {visibility:?}")) {
+                        *visibility = match visibility {
+                            Always => Dynamic,
+                            Dynamic => Hidden,
+                            Hidden => Always,
+                        };
+                    }
                 }
+            });
+            ui.columns(2, |columns| {
+                s.left_handed ^= pixel::button(&mut columns[0], &format!("Main hand: {hand}"));
                 let scale = if s.hud_scale == 0 {
                     "Auto".to_owned()
                 } else {
