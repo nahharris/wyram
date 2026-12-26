@@ -394,6 +394,14 @@ impl Distant {
         self.renderer.draw(pass, sight, &self.coverage);
     }
 
+    /// Whether every tile that arrived is drawn. The next frame counts as a long one, so that its
+    /// fog does not depend on how long loading took.
+    #[cfg(test)]
+    pub fn settle(&mut self) -> bool {
+        self.last_frame = Instant::now() - Duration::from_secs(60);
+        self.wanted.iter().all(|key| self.coverage.has(key))
+    }
+
     /// Fog follows the nearest missing terrain and never covers loaded chunks.
     fn fog(&mut self, eye: Vec3) -> [f32; 2] {
         let center = column(eye);

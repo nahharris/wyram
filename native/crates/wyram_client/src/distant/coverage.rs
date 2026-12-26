@@ -146,6 +146,12 @@ impl Coverage {
         }
     }
 
+    /// Whether a tile can be drawn.
+    #[cfg(test)]
+    pub fn has(&self, key: &TileKey) -> bool {
+        self.tiles.contains_key(key)
+    }
+
     /// Lets go of dropped chunks and tiles once something else draws their places, or when
     /// they lie out of view, more than `last` columns from the center.
     pub fn release(&mut self, center: [i32; 2], last: i32) -> Released {

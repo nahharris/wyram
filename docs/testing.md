@@ -160,6 +160,35 @@ For Wyram it also draws the moves in `scripts/export-moves.exs` at real blocks, 
 
 For third person, set `WYRAM_VIEW_OUTPUT` to a scratch directory and run the ignored client test `draw_the_shoulder_at_a_pillar`. In `pillar.png` the rows are 34, 57, 69 and 77 degrees. The left column looks up and the right looks down. Check the pillar and the crosshair together. `draw_the_controls` saves the Controls screen in the same directory.
 
+## Whole pictures
+
+A change to the renderer that should not be seen is checked with whole pictures of fixed scenes. It needs a graphics card, opens no window and is run by hand:
+
+```powershell
+mise run pictures
+mise run pictures -- -Scenes lake,underwater -Views first-person,up
+```
+
+Eight scenes are drawn: dense Woodland, a cave with an opening, a sealed cave that is dug open, a lake from above and below its surface, a floating island, dusk and a storm. The engine generates them with the real generator and writes down the packets that a client gets, with loaded chunks and distant terrain. It uses an empty world under `.tools/pictures`, and only runs again after something changes that makes the land. The client then draws them offscreen with the renderer of the game, in first person, in third person, straight up, straight down and from inside a block. Each view gives two pictures: the first frame after the camera turned there, and a later one when all shadows have followed. The sealed cave also gives the first frame in which its wall is gone.
+
+By default the game is compared with itself, which must give the same pixels, and with the way that draws all chunks, also those outside the view. A run without parts also checks that mistakes are found: it takes one visible chunk away, and moves shadows too far. Drawing takes about half a minute. The build before it takes longer after a change. `-Keep` also saves the pictures if nothing differs, all of them under `.tools/pictures/out`. Look at them after changing a scene.
+
+A difference looks like this, and saves the expected picture, the actual one, and one with the changed pixels in red:
+
+```text
+woodland, first-person, all-chunks against game: 1407 pixels differ, from (439, 261) to (498, 310), most at (475, 269): [56, 61, 76] became [217, 213, 202]
+```
+
+To compare another way of drawing, add a `Way` to `WAYS` in `native/crates/wyram_client/src/whole_pictures.rs`. It has a name and a function that sets a switch of the game before any land arrives. Then name it in `-Ways`, where the first is the one that the others are compared with, or add it to `USUAL`. A way with `Allow::ShadowEdges` may differ where the shadows of the sun would change if they were looked up to one texel of their map aside, in any direction. Everything else must stay the same. This check draws each scene nine more times.
+
+```powershell
+mise run pictures -- -Ways game,all-chunks -Scenes woodland
+```
+
+To add a scene, describe it in `native/crates/wyram_client/src/fixtures/scenes.json`. `feet` is where the player stands and `look` is how many degrees the look points to the right of north and above the horizon. `near`, `rings`, `hour` and `weather` are those of the game. `player` replaces parts of what the engine tells about the player. `hollow` is a box that is dug before the first picture, and `dig` one that is dug later. No code changes.
+
+Pictures say nothing about frames while land is still loading, about other graphics cards, or about the interface, which is left out.
+
 ## Playground coverage
 
 `scripts/test-playground-moves.exs` runs once from the packaged playground in `mise run test`. Each `finish/2` clause takes a course name and drives the packaged player with sequenced input packets. The character owner gets a manual tick after each packet. The chunks come from the course, and the handles, surfaces and liquids come from the installed packages. The checks read the same snapshots as the client.

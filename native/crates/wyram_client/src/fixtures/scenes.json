@@ -1,0 +1,19 @@
+[
+  {"name": "woodland", "near": 8, "rings": 3, "hour": 10.0, "weather": "clear",
+   "feet": [0.5, 82.0, 1856.5], "look": [35, -4]},
+  {"name": "cave", "near": 8, "rings": 3, "hour": 13.0, "weather": "clear",
+   "feet": [996.5, 8.0, 680.5], "look": [8, 20]},
+  {"name": "sealed-cave", "near": 8, "rings": 3, "hour": 12.0, "weather": "clear",
+   "feet": [-460.5, -902.0, 89.5], "look": [270, -5],
+   "hollow": [[-463, -902, 87], [-457, -899, 91]], "dig": [[-466, -902, 88], [-464, -900, 90]]},
+  {"name": "lake", "near": 8, "rings": 3, "hour": 9.0, "weather": "cloudy",
+   "feet": [-1280.5, 3.0, 1440.5], "look": [160, -12]},
+  {"name": "underwater", "near": 8, "rings": 3, "hour": 12.0, "weather": "clear",
+   "feet": [-1279.5, -3.0, 1472.5], "look": [160, 15], "player": {"mode": "dive", "grounded": false}},
+  {"name": "island", "near": 8, "rings": 3, "hour": 15.0, "weather": "cloudy",
+   "feet": [-511.5, 882.0, -239.5], "look": [60, -8]},
+  {"name": "dusk", "near": 8, "rings": 3, "hour": 17.8, "weather": "clear",
+   "feet": [-999.5, 110.0, -2999.5], "look": [275, -6]},
+  {"name": "storm", "near": 8, "rings": 3, "hour": 14.0, "weather": "storm",
+   "feet": [1500.5, 89.0, 2000.5], "look": [240, -6]}
+]

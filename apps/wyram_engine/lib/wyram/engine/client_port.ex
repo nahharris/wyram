@@ -42,6 +42,29 @@ defmodule Wyram.Engine.ClientPort do
 
   def snapshot, do: GenServer.call(__MODULE__, :snapshot)
 
+  @doc "The first packet of a session: the blocks, the characters and how far land reaches."
+  @spec hello(map()) :: map()
+  def hello(distant) do
+    %{
+      type: "hello",
+      blocks: PluginManager.blocks(),
+      colors: PluginManager.block_colors(),
+      textures: PluginManager.block_textures(),
+      icons: PluginManager.block_icons(),
+      descriptors: PluginManager.render_descriptors(),
+      noncolliding: PluginManager.noncolliding(),
+      connecting: Enum.map(PluginManager.collision().connecting, &Tuple.to_list/1),
+      refusing_hooks: PluginManager.refusing_hooks(),
+      placeable: PluginManager.placeable() |> Enum.sort() |> Enum.map(&elem(&1, 1)),
+      characters: Characters.latest(),
+      world_start: Characters.world_start(),
+      distant: distant,
+      models: PluginManager.character_models(),
+      poses: PluginManager.character_poses(),
+      notices: WorldSave.notices(PluginManager.world())
+    }
+  end
+
   @spec await_exit() :: {:ok, non_neg_integer()} | {:error, :client_unavailable}
   def await_exit, do: GenServer.call(__MODULE__, :await_exit, :infinity)
 
@@ -77,24 +100,7 @@ defmodule Wyram.Engine.ClientPort do
 
   @impl true
   def handle_info(:initialize, state) do
-    send_packet(state.port, %{
-      type: "hello",
-      blocks: PluginManager.blocks(),
-      colors: PluginManager.block_colors(),
-      textures: PluginManager.block_textures(),
-      icons: PluginManager.block_icons(),
-      descriptors: PluginManager.render_descriptors(),
-      noncolliding: PluginManager.noncolliding(),
-      connecting: Enum.map(PluginManager.collision().connecting, &Tuple.to_list/1),
-      refusing_hooks: PluginManager.refusing_hooks(),
-      placeable: PluginManager.placeable() |> Enum.sort() |> Enum.map(&elem(&1, 1)),
-      characters: Characters.latest(),
-      world_start: Characters.world_start(),
-      distant: distant_view(state),
-      models: PluginManager.character_models(),
-      poses: PluginManager.character_poses(),
-      notices: WorldSave.notices(PluginManager.world())
-    })
+    send_packet(state.port, hello(distant_view(state)))
 
     Characters.connect()
     player = Enum.find(Characters.latest(), &(&1.id == "player"))

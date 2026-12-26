@@ -176,11 +176,23 @@ const WOOD: u16 = 4;
 const LEAVES: u16 = 5;
 const WATER: u16 = 6;
 
-fn graphics(size: [usize; 2]) -> Graphics {
+/// The renderer of the game, on the same graphics card but without a window.
+pub fn graphics(size: [usize; 2]) -> Graphics {
     let instance = wgpu::Instance::default();
-    let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
-    let gpu =
-        crate::gpu::plain(pollster::block_on(adapter.request_device(&Default::default())).unwrap());
+    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+        power_preference: wgpu::PowerPreference::HighPerformance,
+        ..Default::default()
+    }))
+    .unwrap();
+    let device = wgpu::DeviceDescriptor {
+        required_limits: wgpu::Limits {
+            // Every drawing on a block is a layer.
+            max_texture_array_layers: adapter.limits().max_texture_array_layers,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let gpu = crate::gpu::plain(pollster::block_on(adapter.request_device(&device)).unwrap());
     let [width, height] = size.map(|side| side as u32);
     let config = wgpu::SurfaceConfiguration {
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
@@ -372,38 +384,45 @@ impl Player {
             (characters, seen, self.game.characters.foreground.clone()),
             interface,
         );
-        let Target::Picture(picture) = &graphics.target else {
-            unreachable!()
-        };
-        let row = (self.size[0] * 4).next_multiple_of(256);
-        let buffer = graphics.device.create_buffer(&wgpu::BufferDescriptor {
-            label: None,
-            size: (row * self.size[1]) as u64,
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-        let mut encoder = graphics.device.create_command_encoder(&Default::default());
-        encoder.copy_texture_to_buffer(
-            picture.as_image_copy(),
-            wgpu::TexelCopyBufferInfo {
-                buffer: &buffer,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(row as u32),
-                    rows_per_image: None,
-                },
-            },
-            picture.size(),
-        );
-        graphics.queue.submit([encoder.finish()]);
-        buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-        let device = &graphics.device;
-        device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
-        let bytes = buffer.slice(..).get_mapped_range().unwrap();
-        let rows = bytes.chunks(row).map(|row| &row[..self.size[0] * 4]);
-        rows.flat_map(|row| row.chunks(4).map(|c| [c[0], c[1], c[2]]))
-            .collect()
+        read(graphics)
     }
+}
+
+/// The picture that the last frame drew.
+pub fn read(graphics: &Graphics) -> Vec<[u8; 3]> {
+    let Target::Picture(picture) = &graphics.target else {
+        unreachable!()
+    };
+    let size = picture.size();
+    let [width, height] = [size.width, size.height].map(|side| side as usize);
+    let row = (width * 4).next_multiple_of(256);
+    let buffer = graphics.device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: (row * height) as u64,
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut encoder = graphics.device.create_command_encoder(&Default::default());
+    encoder.copy_texture_to_buffer(
+        picture.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &buffer,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(row as u32),
+                rows_per_image: None,
+            },
+        },
+        picture.size(),
+    );
+    graphics.queue.submit([encoder.finish()]);
+    buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+    let device = &graphics.device;
+    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+    let bytes = buffer.slice(..).get_mapped_range().unwrap();
+    let rows = bytes.chunks(row).map(|row| &row[..width * 4]);
+    rows.flat_map(|row| row.chunks(4).map(|c| [c[0], c[1], c[2]]))
+        .collect()
 }
 
 fn save(name: &str, size: [usize; 2], pixels: &[[u8; 3]]) {
