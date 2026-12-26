@@ -36,6 +36,9 @@ defmodule Wyram.Ability.Land do
     after: [Wyram.Ability.Jump],
     before: [Wyram.Ability.Walk],
     settings: [
+      safe_speed: {27.0, {:number, 0.0, 100.0}},
+      lethal_speed: {40.0, {:number, 0.01, 100.0}},
+      roll_relief: {8.0, {:number, 0.0, 100.0}},
       heavy: {20.5, {:number, 0.01, 100.0}},
       hardest: {40.0, {:number, 0.01, 100.0}},
       kept: {0.6, {:number, 0.0, 1.0}},
@@ -67,6 +70,9 @@ defmodule Wyram.Ability.Land do
   }
 
   @impl true
+  def check(%{safe_speed: safe, lethal_speed: lethal}) when safe >= lethal,
+    do: {:error, "lethal_speed must exceed safe_speed"}
+
   def check(%{hardest: hardest, heavy: heavy}) when hardest <= heavy,
     do: {:error, "hardest must be more than heavy (#{heavy}), got #{hardest}"}
 
@@ -145,8 +151,20 @@ defmodule Wyram.Ability.Land do
   defp clear(%{state: %{velocity: nil, heavy: nil}} = turn), do: turn
   defp clear(turn), do: Turn.pose(%{turn | state: %{turn.state | velocity: nil, heavy: nil}}, nil)
 
-  # What a landing does depends only on its impact. Anything else that a fall should cost, such as
-  # health, belongs here too.
+  @doc "Fraction of full health lost on this landing. A roll is decided before its action starts."
+  def harm(%{contact: %{landed: true, impact: {_, y, _}}, abilities: abilities}) when y < 0 do
+    case Enum.find(abilities, &(&1.ability == __MODULE__)) do
+      nil ->
+        0.0
+
+      %{settings: s, state: state} ->
+        relief = if state.velocity != nil and not state.begun, do: s.roll_relief, else: 0.0
+        min(1.0, max(0.0, (-y - relief - s.safe_speed) / (s.lethal_speed - s.safe_speed)))
+    end
+  end
+
+  def harm(_), do: 0.0
+
   defp land(%{contact: %{impact: {_, fall, _}}, settings: settings} = turn) do
     cond do
       -fall < settings.heavy or taken?(turn) or turn.input.cancel_actions -> turn

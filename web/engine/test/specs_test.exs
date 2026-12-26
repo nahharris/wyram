@@ -127,9 +127,11 @@ defmodule Wyram.Web.SpecsTest do
                new: 2,
                notices: 1,
                read_play_mode: 1,
+               read_survival: 1,
                read_time: 1,
                write: 2,
                write_play_mode: 2,
+               write_player: 3,
                write_time: 2
              ]
 

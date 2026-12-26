@@ -171,9 +171,28 @@ defmodule Wyram.Engine.WorldSave do
   end
 
   @spec write_play_mode(Path.t(), :creative | :survival) :: :ok | {:error, atom()}
-  def write_play_mode(directory, mode) when mode in [:creative, :survival] do
+  def write_play_mode(directory, mode), do: write_player(directory, mode, %{})
+
+  @spec read_survival(Path.t()) :: map()
+  def read_survival(directory) do
+    with {:ok, %{"survival" => %{"health" => health}}}
+         when is_number(health) and health > 0 and health <= 1 <- read_player(directory) do
+      %{health: health / 1}
+    else
+      _ -> %{}
+    end
+  end
+
+  @spec write_player(Path.t(), :creative | :survival, map()) :: :ok | {:error, atom()}
+  def write_player(directory, mode, survival) when mode in [:creative, :survival] do
     with {:ok, player} <- read_player(directory) do
-      payload = Map.put(player, "play_mode", mode)
+      values = Map.new(survival, fn {k, v} -> {Atom.to_string(k), v} end)
+
+      payload =
+        player
+        |> Map.put("play_mode", mode)
+        |> Map.update("survival", values, &Map.merge(&1, values))
+
       RegionSave.write_atomic(player_path(directory), Jason.encode!(payload))
     end
   end
@@ -181,6 +200,7 @@ defmodule Wyram.Engine.WorldSave do
   defp read_player(directory) do
     with {:ok, bytes} <- File.read(player_path(directory)),
          {:ok, %{"format" => 1} = player} <- Jason.decode(bytes),
+         true <- is_map(Map.get(player, "survival", %{})),
          true <- player["play_mode"] in [nil, "creative", "survival"] do
       {:ok, player}
     else

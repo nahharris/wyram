@@ -43,4 +43,13 @@ defmodule Wyram.Engine.WorldSave do
 
   @spec write_play_mode(String.t(), :creative | :survival) :: :ok
   def write_play_mode(directory, mode), do: SessionStore.put({:play_mode, directory}, mode)
+
+  @spec read_survival(String.t()) :: map()
+  def read_survival(directory), do: SessionStore.get({:survival, directory}) || %{}
+
+  @spec write_player(String.t(), :creative | :survival, map()) :: :ok
+  def write_player(directory, mode, survival) do
+    :ok = SessionStore.put({:survival, directory}, survival)
+    write_play_mode(directory, mode)
+  end
 end

@@ -67,13 +67,17 @@ defmodule Wyram.Engine.Characters do
   @impl true
   def init(options) do
     {definitions, directory, prepare_save} = session(options)
+    if directory, do: Process.flag(:trap_exit, true)
 
     bodies =
       Map.new(definitions, fn definition ->
         body = State.new(definition)
 
         if definition.id == "player" and directory != nil do
-          {definition.id, %{body | play_mode: WorldSave.read_play_mode(directory)}}
+          survival = Map.merge(body.survival, WorldSave.read_survival(directory))
+
+          {definition.id,
+           %{body | play_mode: WorldSave.read_play_mode(directory), survival: survival}}
         else
           {definition.id, body}
         end
@@ -87,6 +91,7 @@ defmodule Wyram.Engine.Characters do
     state = %{
       bodies: bodies,
       directory: directory,
+      dirty: false,
       prepare_save: prepare_save,
       input: Input.idle(),
       seen: Input.unseen(),
@@ -126,7 +131,7 @@ defmodule Wyram.Engine.Characters do
 
   @impl true
   def handle_cast(:connect, state), do: {:noreply, state |> start_over(true) |> notify()}
-  def handle_cast(:disconnect, state), do: {:noreply, start_over(state, false)}
+  def handle_cast(:disconnect, state), do: {:noreply, state |> flush() |> start_over(false)}
 
   def handle_cast(:acknowledge, state), do: {:noreply, %{state | notified: false}}
 
@@ -139,7 +144,7 @@ defmodule Wyram.Engine.Characters do
       player = Fly.revoke(player, request)
       player = %{player | play_mode: mode, sequence: player.sequence + 1}
       # A reconnect before the next tick must start after these spent presses.
-      state = put_in(state.seen.flight_request, {false, request})
+      state = put_in(%{state | dirty: false}.seen.flight_request, {false, request})
       {:noreply, notify(put_in(state.bodies["player"], player))}
     else
       true ->
@@ -288,7 +293,35 @@ defmodule Wyram.Engine.Characters do
       )
     )
 
-    notify(%{state | bodies: bodies, seen: seen})
+    player = bodies["player"]
+    previous = state.bodies["player"]
+    dirty = state.dirty or player.survival != previous.survival
+    state = %{state | bodies: bodies, seen: seen, dirty: dirty}
+    # Save a hit immediately, and batch gradual recovery into one write per second.
+    if dirty and
+         (player.harm_sequence != previous.harm_sequence or
+            player.survival.health == 1.0 or rem(player.sequence, 50) == 0),
+       do: notify(flush(state)),
+       else: notify(state)
+  end
+
+  @impl true
+  def terminate(_reason, state) do
+    flush(state)
+    :ok
+  end
+
+  defp flush(%{dirty: false} = state), do: state
+
+  defp flush(state) do
+    case save_mode(state, state.bodies["player"].play_mode) do
+      :ok ->
+        %{state | dirty: false}
+
+      {:error, reason} ->
+        Logger.warning("Could not save survival: #{inspect(reason)}")
+        state
+    end
   end
 
   defp missing?(%{"player" => player}), do: player.unavailable
@@ -306,7 +339,8 @@ defmodule Wyram.Engine.Characters do
   defp save_mode(%{directory: nil}, _mode), do: :ok
 
   defp save_mode(state, mode) do
-    with :ok <- state.prepare_save.(), do: WorldSave.write_play_mode(state.directory, mode)
+    with :ok <- state.prepare_save.(),
+         do: WorldSave.write_player(state.directory, mode, state.bodies["player"].survival)
   end
 
   defp session(options) do

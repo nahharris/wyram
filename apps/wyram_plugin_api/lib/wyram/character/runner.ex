@@ -321,6 +321,7 @@ defmodule Wyram.Character.Runner do
         transition: transition,
         transition_time: time
     }
+    |> Wyram.Character.Survival.advance()
   end
 
   defp stop({x, y, z}, {hit_x, hit_y, hit_z}),
