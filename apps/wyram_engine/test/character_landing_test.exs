@@ -27,6 +27,25 @@ defmodule Wyram.Engine.CharacterLandingTest do
   @roll %{@run | rolling: true}
   @abilities [%Roll{}, %Jump{}, %Land{}, %Sneak{}, %Walk{}, %Slide{}]
 
+  test "both needs gate running and recovery and share one nonlethal loss" do
+    advance = fn hunger, thirst, health, input ->
+      body = %{falling(0, 0) | grounded: true, play_mode: :survival}
+      survival = %{health: health, thirst: thirst, hunger: hunger}
+      State.snapshot(step(%{body | survival: survival}, input))
+    end
+
+    run = advance.(1 / 3, 1 / 3, 0.5, @run)
+    assert run.mode == :run and run.health > 0.5
+    assert run.hunger < advance.(1 / 3, 1 / 3, 0.5, Input.idle()).hunger
+    assert %{mode: :walk, health: 0.5} = advance.(0.333, 1.0, 0.5, @run)
+
+    for {food, water} <- [{0.0, 0.0}, {1.0, 0.0}, {0.0, 1.0}] do
+      assert %{mode: :walk, health: 0.49975} = advance.(food, water, 0.5, @run)
+      assert advance.(food, water, 0.25001, @run).health == 0.25
+      assert advance.(food, water, 0.1, @run).health == 0.1
+    end
+  end
+
   test "effort costs water and only rested dwarves run and recover" do
     body = %{falling(0, 0) | grounded: true, play_mode: :survival}
 

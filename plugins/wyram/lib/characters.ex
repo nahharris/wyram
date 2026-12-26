@@ -26,6 +26,7 @@ defmodule Wyram.Characters do
   defcharacter Player do
     %{
       model: Models.Player,
+      food: Wyram.Blocks.Hookberry,
       poses: %{
         hang: Poses.Hang,
         hang_side: Poses.HangSide,

@@ -177,7 +177,7 @@ defmodule Wyram.Engine.WorldSave do
   def read_survival(directory) do
     case read_player(directory) do
       {:ok, %{"survival" => values}} ->
-        for key <- [:health, :thirst],
+        for key <- [:health, :thirst, :hunger],
             value = values[Atom.to_string(key)],
             is_number(value) and value >= 0 and value <= 1,
             key != :health or value > 0,

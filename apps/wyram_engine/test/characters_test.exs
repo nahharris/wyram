@@ -38,7 +38,8 @@ defmodule Wyram.Engine.CharactersTest do
     player = open.(dir)
     Characters.play_mode(:survival, player)
     for _ <- 1..60, do: send(player, :tick)
-    %{health: hurt, thirst: thirst} = Characters.snapshot(player)
+    %{health: hurt, thirst: thirst, hunger: hunger} = Characters.snapshot(player)
+    assert_in_delta hunger, 1 - 60 / 144_000, 1.0e-9
     assert_in_delta thirst, 1 - 60 / 72_000, 1.0e-9
     assert hurt > 0 and hurt < 1
     Characters.play_mode(:creative, player)
@@ -46,12 +47,16 @@ defmodule Wyram.Engine.CharactersTest do
     assert Characters.snapshot(player).health == hurt
     stop_supervised!(Characters)
     reopened = open.(dir)
-    assert %{health: ^hurt, thirst: ^thirst, play_mode: :creative} = Characters.snapshot(reopened)
+
+    assert %{health: ^hurt, thirst: ^thirst, hunger: ^hunger, play_mode: :creative} =
+             Characters.snapshot(reopened)
+
     Characters.play_mode(:survival, reopened)
     send(reopened, :tick)
     assert_in_delta Characters.snapshot(reopened).health, hurt + 0.00025, 1.0e-9
     stop_supervised!(Characters)
     resumed = Characters.snapshot(open.(dir))
+    assert_in_delta resumed.hunger, hunger - 1 / 144_000, 1.0e-9
     assert_in_delta resumed.thirst, thirst - 1 / 72_000, 1.0e-9
     assert resumed.play_mode == :survival
     assert_in_delta resumed.health, hurt + 0.00025, 1.0e-9

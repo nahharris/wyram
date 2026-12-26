@@ -109,7 +109,9 @@ pub struct Hud {
     pub survival: bool,
     health: Option<f32>,
     thirst: Option<f32>,
+    hunger: Option<f32>,
     thirst_warning: Warning,
+    hunger_warning: Warning,
     last_harm: u64,
     warning: Warning,
     /// What the engine has to tell the player, such as why a world did not open.
@@ -137,6 +139,7 @@ struct Warning {
 enum Vital {
     Health,
     Thirst,
+    Hunger,
 }
 
 impl Warning {
@@ -168,12 +171,17 @@ impl Hud {
         self.thirst = thirst;
     }
 
+    pub fn set_hunger(&mut self, hunger: Option<f32>) {
+        self.hunger = hunger;
+    }
+
     pub fn set_health(&mut self, survival: bool, health: Option<f32>, harm: u64) {
         self.survival = survival;
         self.health = health;
         if !survival {
             self.warning = Warning::default();
             self.thirst_warning = Warning::default();
+            self.hunger_warning = Warning::default();
         } else if harm != self.last_harm && harm != 0 {
             self.warning.hold = 3.3;
         }
@@ -242,6 +250,8 @@ impl Hud {
             if self.screen == Screen::Play {
                 self.thirst_warning
                     .advance(self.survival && self.thirst.unwrap_or(1.) <= 0.5, seconds);
+                self.hunger_warning
+                    .advance(self.survival && self.hunger.unwrap_or(1.) <= 0.5, seconds);
                 self.warning
                     .advance(self.survival && self.health.unwrap_or(1.) < 1., seconds);
                 if std::mem::take(&mut self.hotbar.triggered) {
@@ -277,6 +287,7 @@ impl Hud {
                 self.draw_hotbar(ui, screen);
                 self.draw_vital(ui, screen, Vital::Health);
                 self.draw_vital(ui, screen, Vital::Thirst);
+                self.draw_vital(ui, screen, Vital::Hunger);
                 self.draw_notices(ui, screen, seconds);
                 if !self.captured {
                     let place = screen.center() + vec2(0.0, 24.0);
@@ -329,6 +340,13 @@ impl Hud {
                 13.,
                 Color32::from_rgb(49, 146, 250),
             ),
+            Vital::Hunger => (
+                self.settings.hunger,
+                &self.hunger_warning,
+                self.hunger,
+                26.,
+                Color32::from_rgb(248, 175, 49),
+            ),
         };
         let open = match visibility {
             settings::Visibility::Always => 0.3,
@@ -358,6 +376,15 @@ impl Hud {
                     paint(2. + i, 5. + i, 7. - 2. * i, 1., color);
                 }
                 paint(3., 3., 1., 1., Color32::from_rgb(255, 175, 166));
+            }
+            Vital::Hunger => {
+                // A cluster of three berries on a bent stem.
+                paint(5., 1., 3., 1., color);
+                paint(5., 2., 1., 1., color);
+                for (x, y) in [(2., 3.), (6., 3.), (4., 7.)] {
+                    paint(x, y + 1., 3., 1., color);
+                    paint(x + 1., y, 1., 3., color);
+                }
             }
             Vital::Thirst => {
                 for (row, span) in [1., 3., 3., 5., 7., 7., 5., 3.].into_iter().enumerate() {
@@ -657,12 +684,13 @@ impl Hud {
                 toggle(&mut columns[1], "F3 coordinates", &mut s.show_position);
             });
             let hand = if s.left_handed { "left" } else { "right" };
-            ui.columns(3, |columns| {
+            ui.columns(4, |columns| {
                 use settings::Visibility::*;
                 for (column, name, visibility) in [
                     (0, "Bar", &mut s.carousel),
                     (1, "Health", &mut s.health),
                     (2, "Thirst", &mut s.thirst),
+                    (3, "Hunger", &mut s.hunger),
                 ] {
                     if pixel::button(&mut columns[column], &format!("{name}: {visibility:?}")) {
                         *visibility = match visibility {

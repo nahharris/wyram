@@ -1550,10 +1550,12 @@ impl Game {
             );
             let survival = snapshot.play_mode == "survival";
             let thirst = snapshot.thirst;
+            let hunger = snapshot.hunger;
             let (health, harm) = (snapshot.health, snapshot.harm_sequence);
             if self.replica.accept(snapshot) {
                 self.hud.set_health(survival, health, harm);
                 self.hud.set_thirst(thirst);
+                self.hud.set_hunger(hunger);
                 if reset {
                     self.apply_teleport(x, y, z, yaw, pitch);
                 }

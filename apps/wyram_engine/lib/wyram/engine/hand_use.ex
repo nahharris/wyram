@@ -1,4 +1,4 @@
-defmodule Wyram.Engine.Drinking do
+defmodule Wyram.Engine.HandUse do
   @moduledoc "Resolve an empty-hand use along the settled player's sight line."
   alias Wyram.Ability.Vector
   alias Wyram.Engine.{PluginManager, World}
@@ -11,22 +11,49 @@ defmodule Wyram.Engine.Drinking do
     for {cell, id} <- World.get_blocks(cells), id != 0, into: %{} do
       {cell,
        case liquids[id] do
-         nil -> :solid
+         nil -> {:block, id}
          liquid -> liquid.identity
        end}
     end
   end
 
-  def water?(body, read) do
+  def food_id(definitions) do
+    case Enum.find(definitions, &(&1.id == "player")) do
+      %{food: %Wyram.Block.Ref{} = ref} ->
+        PluginManager.blocks()[Wyram.Block.Ref.canonical_id(ref)]
+
+      _ ->
+        nil
+    end
+  end
+
+  def apply_to(%{survival: %{thirst: 1.0, hunger: 1.0}}, _, _), do: :miss
+
+  def apply_to(body, read, food) do
     {x, y, z} = body.position
     origin = {x, y + body.eye_height, z}
     direction = Vector.look(body.yaw, body.pitch)
     cells = ray(origin, direction)
     blocks = read.(cells)
-    Enum.find_value(cells, &blocks[&1]) == "wyram:water"
+    survival = body.survival
+
+    case Enum.find(cells, &blocks[&1]) do
+      nil -> :miss
+      cell -> consume(blocks[cell], cell, food, survival)
+    end
   catch
-    :exit, _ -> false
+    :exit, _ -> :miss
   end
+
+  defp consume("wyram:water", _, _, %{thirst: thirst} = survival) when thirst < 1.0,
+    do: {:ok, %{survival | thirst: 1.0}}
+
+  defp consume({:block, id}, cell, id, %{hunger: hunger} = survival)
+       when hunger < 1.0 and is_integer(id) do
+    with {:ok, _} <- World.harvest(cell, id), do: {:ok, %{survival | hunger: 1.0}}
+  end
+
+  defp consume(_, _, _, _), do: :miss
 
   # Split at every crossed voxel face. A fixed sampling stride could skip a
   # corner of a wall and let the player drink through it.

@@ -3,23 +3,30 @@ defmodule Wyram.Character.Needs do
   alias Wyram.Character.State
 
   def tired?(%{play_mode: :creative}), do: false
-  def tired?(body), do: body.survival.thirst < 1 / 3
+  def tired?(body), do: body.survival.thirst < 1 / 3 or body.survival.hunger < 1 / 3
 
   def advance(body) do
     {x, _, z} = body.velocity
     effort = if body.mode == :run and x * x + z * z > 0, do: 1.5, else: 1.0
     cost = effort * State.tick_ms() / 1_440_000
-    update_in(body.survival.thirst, &max(0.0, &1 - cost))
+    body = update_in(body.survival.thirst, &max(0.0, &1 - cost))
+    update_in(body.survival.hunger, &max(0.0, &1 - cost / 2))
   end
 
   def recover(body) do
-    %{health: health, thirst: thirst} = body.survival
+    %{health: health, thirst: thirst, hunger: hunger} = body.survival
     change = State.tick_ms() / 80_000
 
+    # One loss even when both needs are empty. The floor must never heal a worse injury.
     cond do
-      thirst == 0 and health > 0.25 -> put_in(body.survival.health, max(0.25, health - change))
-      tired?(body) or health >= 1.0 -> body
-      true -> put_in(body.survival.health, min(1.0, health + change))
+      (thirst == 0 or hunger == 0) and health > 0.25 ->
+        put_in(body.survival.health, max(0.25, health - change))
+
+      tired?(body) or health >= 1.0 ->
+        body
+
+      true ->
+        put_in(body.survival.health, min(1.0, health + change))
     end
   end
 end

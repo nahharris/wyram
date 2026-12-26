@@ -107,6 +107,10 @@ defmodule Wyram.Engine.Region do
     {:reply, id, state}
   end
 
+  defp serve({:harvest, key, local, expected}, state) do
+    edit_block(state, key, local, 0, expected)
+  end
+
   defp serve({:set, key, local, id}, state) do
     if id in state.placeable or id == 0 do
       edit_block(state, key, local, id)
@@ -343,18 +347,20 @@ defmodule Wyram.Engine.Region do
     if positions != [], do: LiquidSimulation.changed(positions, 100)
   end
 
-  defp edit_block(state, key, local, id) do
+  defp edit_block(state, key, local, id, expected \\ nil) do
     {chunk, state} = ensure_chunk(state, key)
     place = Tuple.to_list(local)
 
     # The owner of the place decides what stays there, so no other edit can come in between.
     with {:ok, old} <- apply(Native, :read_block, [chunk.data | place]),
+         true <- is_nil(expected) or old == expected,
          id = Submerged.put(id, old, state.liquids),
          {:ok, data} <- apply(Native, :write_block, [chunk.data | place] ++ [id]) do
       notify_edit(key, local, old, id, state.liquids)
       revision = chunk.revision + 1
       {:reply, {:ok, revision}, commit_edit(state, key, revision, data)}
     else
+      false -> {:reply, {:error, :changed}, state}
       {:error, _} -> {:reply, {:error, :invalid_block}, state}
     end
   end
