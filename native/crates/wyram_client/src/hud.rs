@@ -113,6 +113,10 @@ pub struct Hud {
     noticed: f32,
     /// Whether nothing is drawn over the world while playing.
     hidden: bool,
+    /// Fractional shortcut at the midpoint. Placement always uses hotbar.selected.
+    midpoint: f32,
+    /// Tenths of a second until the last slot disappears.
+    carousel_time: f32,
     /// The field choices persist, but each session starts with diagnostics closed.
     diagnostics: bool,
     fps: Fps,
@@ -185,6 +189,23 @@ impl Hud {
     pub fn draw(&mut self, ui: &mut Ui, seconds: Option<f32>) {
         if let Some(seconds) = seconds {
             self.fps.record(seconds);
+            if self.screen == Screen::Play {
+                if std::mem::take(&mut self.hotbar.triggered) {
+                    // One tenth of a second per layer, then three seconds fully open.
+                    self.carousel_time = 40. - self.reveal();
+                }
+                self.carousel_time = (self.carousel_time - seconds * 10.).max(0.);
+            }
+            // When opening from hidden there is no previous row to scroll from.
+            let target = self.hotbar.selected as f32;
+            let opening =
+                self.settings.carousel == settings::Visibility::Dynamic && self.reveal() <= 1.;
+            let remaining = cyclic_distance(self.midpoint - target) * (-seconds / 0.053).exp();
+            self.midpoint = if self.screen == Screen::Play && !opening && remaining.abs() > 0.014 {
+                target + remaining
+            } else {
+                target
+            };
         }
         if self.hidden && self.screen == Screen::Play {
             return;
@@ -262,17 +283,45 @@ impl Hud {
         }
     }
 
+    // Opening and closing have the same opacity at mirrored times. Retrigger
+    // from there instead of restarting the fade or queuing another animation.
+    fn reveal(&self) -> f32 {
+        self.carousel_time.min(40. - self.carousel_time).min(5.)
+    }
+
     fn draw_hotbar(&mut self, ui: &mut Ui, screen: Rect) {
         let open = self.screen == Screen::Inventory;
+        let reveal = match self.settings.carousel {
+            _ if open => 5.,
+            settings::Visibility::Always => 5.,
+            settings::Visibility::Dynamic => self.reveal(),
+            settings::Visibility::Hidden => return,
+        };
+        if reveal <= 0. {
+            return;
+        }
         // Neighbours share their outline.
         let step = pixel::SLOT - 1.0;
-        let top = screen.center().y - step * SLOTS as f32 / 2.0;
-        let place = |i| {
+        // Freeze the view for this frame, including all hit tests. Clicking a
+        // shortcut changes the selection before the remaining rows are drawn.
+        let center = self.hotbar.selected;
+        let midpoint = if open { center as f32 } else { self.midpoint };
+        let place = |i: usize| {
+            let row = cyclic_distance(i as f32 - midpoint);
+            let y = screen.center().y + step * row - pixel::SLOT / 2.;
             // Each number stands left of its slot.
-            let corner = egui::pos2(screen.left() + EDGE + 10.0, top + step * i as f32);
+            let corner = egui::pos2(screen.left() + EDGE + 10.0, y);
             Rect::from_min_size(corner, Vec2::splat(pixel::SLOT))
         };
         for i in 0..SLOTS {
+            let distance = cyclic_distance(i as f32 - center as f32).abs();
+            let edge = 4.5 - cyclic_distance(i as f32 - midpoint).abs();
+            let alpha = (reveal - distance).clamp(0., 1.) * (edge * 2.).min(1.);
+            if alpha < 0.001 {
+                continue;
+            }
+            let mut painter = ui.painter().clone();
+            painter.multiply_opacity(alpha);
             let rect = place(i);
             let sense = if open {
                 Sense::click_and_drag()
@@ -280,21 +329,24 @@ impl Hud {
                 Sense::hover()
             };
             let response = ui.interact(rect, ui.scope_id().with(("slot", i)), sense);
-            let selected = i == self.hotbar.selected;
+            let selected = i == center;
             let hovered = open && response.contains_pointer();
             let block = self.hotbar.slots[i].and_then(|id| self.block(id));
-            pixel::slot(ui.painter(), rect, block.map(|b| &b.icon), hovered);
+            pixel::slot(&painter, rect, block.map(|b| &b.icon), hovered);
             let color = if selected { pixel::ACCENT } else { pixel::TEXT };
             let number = (i + 1).to_string();
             let place = rect.left_center() - vec2(4.0, 0.0);
-            pixel::text(ui.painter(), place, Align2::RIGHT_CENTER, &number, color);
+            pixel::text(&painter, place, Align2::RIGHT_CENTER, &number, color);
             if let Some(block) = block
-                && (selected || hovered)
+                && selected
+                && !open
             {
                 let place = rect.right_center() + vec2(6.0, 0.0);
                 let label = block.label();
+                let mut clip = painter.clip_rect();
+                clip.max.x = screen.center().x - 16.;
                 pixel::text(
-                    ui.painter(),
+                    &painter.with_clip_rect(clip),
                     place,
                     Align2::LEFT_CENTER,
                     &label,
@@ -305,7 +357,9 @@ impl Hud {
                 self.change_slot(i, &response);
             }
         }
-        pixel::frame(ui.painter(), place(self.hotbar.selected));
+        let mut painter = ui.painter().clone();
+        painter.multiply_opacity(reveal.min(1.));
+        pixel::frame(&painter, place(center));
     }
 
     fn change_slot(&mut self, i: usize, response: &Response) {
@@ -481,17 +535,36 @@ impl Hud {
                 let label = format!("{name}: {}", if *on { "on" } else { "off" });
                 *on ^= pixel::button(ui, &label);
             }
-            ui.add_space(6.0);
-            if pixel::button(ui, "Reset to defaults") {
-                let hotbar = std::mem::take(&mut s.hotbar);
-                *s = Settings {
-                    hotbar,
-                    ..Settings::default()
+            ui.columns(2, |columns| {
+                use settings::Visibility::*;
+                if pixel::button(&mut columns[0], &format!("Bar: {:?}", s.carousel)) {
+                    s.carousel = match s.carousel {
+                        Always => Dynamic,
+                        Dynamic => Hidden,
+                        Hidden => Always,
+                    };
+                }
+                let scale = if s.hud_scale == 0 {
+                    "Auto".to_owned()
+                } else {
+                    format!("{}×", s.hud_scale)
                 };
-            }
-            if pixel::button(ui, "Back") {
-                self.screen = Screen::Menu;
-            }
+                if pixel::button(&mut columns[1], &format!("HUD: {scale}")) {
+                    s.hud_scale = (s.hud_scale + 1) % 5;
+                }
+            });
+            ui.columns(2, |columns| {
+                if pixel::button(&mut columns[0], "Reset to defaults") {
+                    let hotbar = std::mem::take(&mut s.hotbar);
+                    *s = Settings {
+                        hotbar,
+                        ..Settings::default()
+                    };
+                }
+                if pixel::button(&mut columns[1], "Back") {
+                    self.screen = Screen::Menu;
+                }
+            });
         });
     }
 
@@ -527,6 +600,7 @@ impl Hud {
     }
 
     fn remember_hotbar(&mut self) {
+        self.hotbar.triggered = true;
         let name = |id: &Option<u16>| Some(self.block((*id)?)?.name.clone());
         self.settings.hotbar = self.hotbar.slots.iter().map(name).collect();
     }
@@ -549,6 +623,12 @@ impl Fps {
             (self.frames, self.seconds) = (0, 0.0);
         }
     }
+}
+
+/// The shortest signed distance around the ring, also across the 9/1 seam.
+fn cyclic_distance(distance: f32) -> f32 {
+    let n = SLOTS as f32;
+    (distance + n / 2.).rem_euclid(n) - n / 2.
 }
 
 #[cfg(test)]

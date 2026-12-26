@@ -16,7 +16,7 @@ impl Frame {
     #[cfg(test)]
     pub fn picture(hud: &mut Hud, size: [u32; 2]) -> Self {
         let context = pixel::context();
-        let scale = pixel::scale(size) as f32;
+        let scale = scale_for(hud, size) as f32;
         let screen = egui::vec2(size[0] as f32, size[1] as f32) / scale;
         let mut input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, screen)),
@@ -35,6 +35,14 @@ impl Frame {
             textures: output.textures_delta,
             pixels_per_point: output.pixels_per_point,
         }
+    }
+}
+
+fn scale_for(hud: &Hud, size: [u32; 2]) -> u32 {
+    let fit = pixel::scale(size);
+    match hud.settings.hud_scale {
+        0 => fit,
+        requested => requested.min(fit),
     }
 }
 
@@ -65,7 +73,7 @@ impl Input {
 
     pub fn run(&mut self, window: &Window, hud: &mut Hud, seconds: f32) -> Frame {
         let context = self.0.egui_ctx().clone();
-        let scale = pixel::scale(window.inner_size().into());
+        let scale = scale_for(hud, window.inner_size().into());
         context.set_zoom_factor(scale as f32 / window.scale_factor() as f32);
         let input = self.0.take_egui_input(window);
         // A frame that needs a second pass must not count twice.
@@ -160,4 +168,19 @@ impl Renderer {
         pass.unseen(frame.shapes.len());
         self.renderer.render(&mut pass, &frame.shapes, &screen);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn carousel_scale_applies_to_the_whole_frame_and_respects_window_bounds() {
+    let scale = |hud: &mut Hud, size| {
+        let mut frame = Frame::picture(hud, size);
+        frame.textures.clear();
+        frame.pixels_per_point
+    };
+    let mut hud = Hud::default();
+    assert_eq!(scale(&mut hud, [1920, 1080]), 3.);
+    hud.settings.hud_scale = 2;
+    assert_eq!(scale(&mut hud, [1920, 1080]), 2.);
+    assert_eq!(scale(&mut hud, [480, 360]), 1.);
 }

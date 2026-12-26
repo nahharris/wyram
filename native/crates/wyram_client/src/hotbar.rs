@@ -5,6 +5,8 @@ pub const SLOTS: usize = 9;
 pub struct Hotbar {
     pub slots: [Option<u16>; SLOTS],
     pub selected: usize,
+    /// Coalesce inputs between frames, even when they return to the same slot.
+    pub triggered: bool,
 }
 
 impl Hotbar {
@@ -15,12 +17,15 @@ impl Hotbar {
     pub fn select(&mut self, slot: usize) {
         if slot < SLOTS {
             self.selected = slot;
+            self.triggered = true;
         }
     }
 
     /// Moves the selection down the bar, or up for negative steps, around its ends.
     pub fn scroll(&mut self, steps: i32) {
-        self.selected = (self.selected as i32 + steps).rem_euclid(SLOTS as i32) as usize;
+        if steps != 0 {
+            self.select((self.selected + steps.rem_euclid(SLOTS as i32) as usize) % SLOTS);
+        }
     }
 
     /// Fills the bar with the first blocks.
