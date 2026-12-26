@@ -238,34 +238,36 @@ defmodule Wyram.Blocks.Woodland do
                    """
                  },
                  texture: %Texture{
+                   upright: true,
                    palette: %{
-                     r: {122, 89, 60},
-                     p: {97, 69, 48},
-                     q: {72, 50, 36},
-                     d: {47, 35, 29}
+                     r: {130, 94, 62},
+                     p: {105, 74, 49},
+                     q: {78, 53, 37},
+                     d: {48, 35, 29}
                    },
+                   # The long furrows flare towards the ground.
                    side: [
                      {3,
                       """
-                      pprrppqq
-                      qqppprrp
-                      dqqqpppr
-                      ppdddqqp
-                      rrpppdqq
-                      qpprrppd
-                      dqqpprrp
-                      ppddqqpp
+                      rppqdrpd
+                      rpqddrpq
+                      ppqdrppq
+                      pqdrppqd
+                      qdrrppqd
+                      drpppqdr
+                      rppqqdrp
+                      rppqdrpd
                       """},
                      {2,
                       """
-                      qpppqddq
-                      pprrppqd
-                      rrppprpp
-                      ppqdqppr
-                      qddqpqqp
-                      dqpprpdd
-                      pprrppqq
-                      prppqqpp
+                      rppqdrpd
+                      rpqddrpd
+                      rpqdrpqd
+                      ppdrppdq
+                      qdrprpqd
+                      drppdqpp
+                      rpqqdrpd
+                      rppqdrpd
                       """}
                    ]
                  }

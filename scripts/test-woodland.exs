@@ -41,8 +41,41 @@ true = length(trees) == 7
 
 ~w(wyram:granite wyram:granite) = Enum.map([boulder.block, boulder.accent], name)
 
-# A grass cap keeps the soil's horizontal drawing and its exposed lower strata.
 textures = PluginManager.block_textures()
+pixels = fn data -> for <<r, g, b <- Base.decode64!(data)>>, do: {r, g, b} end
+
+# A root has its own drawing, but the bark carries on down the column. The sides
+# can mirror together. Turning just the root sideways would break the grain.
+woods = ~w(mantle_oak white_birch copper_hazel flag_alder red_willow wing_maple seam_elm
+           archwood wellheart broadmast)
+
+for wood <- woods do
+  trunk = Map.fetch!(textures, Map.fetch!(blocks, "wyram:#{wood}_log"))
+  root = Map.fetch!(textures, Map.fetch!(blocks, "wyram:#{wood}_root"))
+  unless trunk.upright and root.upright, do: raise("Bark turns sideways on #{wood}")
+
+  edge = fn face -> {Enum.take(face, 8), Enum.take(face, -8)} end
+  sides = Enum.map(trunk.side, fn [_, data] -> pixels.(data) end)
+  bark = sides |> List.flatten() |> MapSet.new()
+  [rim] = sides |> Enum.map(edge) |> Enum.uniq()
+
+  for [_, data] <- root.side do
+    face = pixels.(data)
+
+    unless edge.(face) == rim do
+      raise "Root grain breaks at the edge of #{wood}"
+    end
+
+    # Leave room for a line of dried silt across an alder toe.
+    accents = if wood == "flag_alder", do: 8, else: 0
+
+    if Enum.count(face, &(not MapSet.member?(bark, &1))) > accents do
+      raise "Root loses the bark colors of #{wood}"
+    end
+  end
+end
+
+# A grass cap keeps the soil's horizontal drawing and its exposed lower strata.
 soils = ~w(forest_loam sandy_loam red_clay granite_gravel)
 
 for soil <- soils do
@@ -53,7 +86,6 @@ for soil <- soils do
 
   for pair <- Enum.zip(cap.side, base.side) do
     {[weight, above], [weight, below]} = pair
-    pixels = fn data -> for <<r, g, b <- Base.decode64!(data)>>, do: {r, g, b} end
 
     mineral =
       for {{r, g, b} = p, q} <- Enum.zip(pixels.(above), pixels.(below)),

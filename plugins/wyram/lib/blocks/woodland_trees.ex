@@ -23,9 +23,10 @@ defmodule Wyram.Blocks.WoodlandTrees.Parts do
     quote do: part(unquote(name), "wyram:leaves", [], unquote(art))
   end
 
+  # A root can turn a corner, but its bark still has a top and a bottom.
   defmacro root(name, art) do
     holds = ["wyram:log", "wyram:root", "wyram:soil", "wyram:bone"]
-    quote do: part(unquote(name), "wyram:root", unquote(holds), unquote(art))
+    quote do: part(unquote(name), "wyram:root", unquote(holds), unquote(art ++ [upright: true]))
   end
 
   defmacro branch(name, art) do
@@ -331,11 +332,12 @@ defmodule Wyram.Blocks.WoodlandTrees do
       o: {62, 54, 53},
       h: {242, 223, 182},
       m: {214, 182, 130},
-      r: {226, 218, 202},
-      p: {198, 187, 171},
-      q: {162, 149, 137},
+      r: {236, 232, 221},
+      p: {214, 208, 197},
+      q: {176, 169, 161},
       d: {112, 100, 95},
-      k: {58, 52, 53}
+      k: {50, 46, 49},
+      s: {224, 188, 126}
     },
     # It straddles what it grew on.
     icon: """
@@ -356,28 +358,29 @@ defmodule Wyram.Blocks.WoodlandTrees do
     ..oooooo....ooo.
     ................
     """,
+    # Leave the charcoal dashes visible even on the narrow middle of a root.
     side: [
       {3,
        """
-       rrppqqpp
-       pprrrppq
-       dqqpprrr
-       ppqddqpp
-       rrrppqdq
-       qpprrrpp
-       dkkpqprr
-       ppqqdqqp
+       rrprrrrp
+       rrrrpkkr
+       rrrrrrrr
+       rkkkrrrp
+       prrrrprr
+       rrrrkkkr
+       rrprrrrr
+       rrrrrrrr
        """},
       {2,
        """
-       prrrpqqd
-       qpprrrpp
-       ddqppprr
-       rppqkkdp
-       prrrppqq
-       qqpprrrp
-       pddqqppr
-       rrppqddq
+       rrprrrrp
+       rkkrrrrr
+       rrrrrprr
+       rrrrqqqr
+       pkkrrssr
+       rrrrprrr
+       rrrkkrrp
+       rrrrrrrr
        """}
     ]
   )
@@ -628,10 +631,11 @@ defmodule Wyram.Blocks.WoodlandTrees do
       o: {54, 29, 23},
       h: {245, 224, 180},
       m: {216, 178, 124},
-      r: {190, 116, 70},
-      p: {154, 88, 54},
-      q: {116, 64, 43},
-      d: {80, 45, 34}
+      r: {222, 144, 86},
+      p: {190, 107, 60},
+      q: {150, 79, 47},
+      d: {108, 55, 37},
+      y: {240, 192, 138}
     },
     # The knotted stool that all the canes rise from.
     icon: """
@@ -655,25 +659,25 @@ defmodule Wyram.Blocks.WoodlandTrees do
     side: [
       {3,
        """
-       prrpqqpp
-       rrpqppqp
-       rpqddpqd
-       pqdqqdpp
-       pqddqprr
-       qppqprrp
-       dqpprrpq
-       qqprrpqd
+       prdqprpq
+       prqqpryq
+       prdqprpq
+       pryqprrp
+       rqqpprqq
+       rdqpryqp
+       ddpprqpp
+       prdqprpq
        """},
       {2,
        """
-       qpprrpqd
-       pprrppqq
-       prrpqqpp
-       rrpqprrp
-       ppqprqpr
-       dqpprppr
-       qdqpprrp
-       ppqdqqpp
+       prdqprpq
+       pryqprpq
+       prdqprpq
+       prdddprq
+       prrrrddq
+       rpqprrrp
+       qpryqprq
+       prdqprpq
        """}
     ]
   )
@@ -909,11 +913,12 @@ defmodule Wyram.Blocks.WoodlandTrees do
       o: {21, 18, 20},
       h: {240, 152, 88},
       m: {204, 102, 52},
-      r: {98, 84, 77},
-      p: {72, 61, 58},
-      q: {50, 42, 43},
+      r: {98, 86, 80},
+      p: {70, 60, 58},
+      q: {42, 35, 37},
       d: {34, 28, 31},
-      s: {176, 164, 140}
+      s: {176, 164, 140},
+      c: {158, 76, 42}
     },
     # Splayed toes with the pale line of an old flood.
     icon: """
@@ -937,26 +942,26 @@ defmodule Wyram.Blocks.WoodlandTrees do
     side: [
       {3,
        """
-       rrpqpprp
-       ppqdqppq
-       qqdqrrpd
-       pprrppqq
-       rppqqddp
-       qqddqprr
-       pprrrppq
-       qpppqqdq
+       rrpqrrpq
+       ppqpppqp
+       qqcppqqq
+       rrqqqrrc
+       pppqrppp
+       ppqppqqq
+       qqrppqrr
+       qqqcqqqq
        """},
       # Silt that dried on the wood.
       {1,
        """
-       rrpqpprp
-       ppqdqppq
-       qsssrrpd
-       psrssssq
-       rppqqsss
-       qqddqprr
-       pprrrppq
-       qpppqqdq
+       rrpqrrpq
+       pppqpppq
+       pqqqppqc
+       qrrqqcrr
+       sssqsqss
+       qppqpppq
+       pcqqppqq
+       qqqcqqqq
        """}
     ]
   )
@@ -1204,10 +1209,10 @@ defmodule Wyram.Blocks.WoodlandTrees do
       o: {42, 19, 21},
       h: {250, 229, 170},
       m: {222, 186, 118},
-      l: {194, 92, 66},
-      r: {160, 66, 50},
-      p: {126, 50, 42},
-      q: {92, 38, 37},
+      l: {196, 92, 66},
+      r: {158, 65, 50},
+      p: {116, 46, 41},
+      q: {72, 30, 32},
       d: {62, 28, 31}
     },
     # Loops that wrap a bank and let the water through.
@@ -1232,26 +1237,26 @@ defmodule Wyram.Blocks.WoodlandTrees do
     side: [
       {3,
        """
-       rrpqdplr
-       plrpqdpl
-       dpllrpqp
-       qdpprlrp
-       lrpqdprr
-       prlrpqdp
-       qpprlrpq
-       pqdpplrp
+       lrqprlrq
+       rlrqprlr
+       prlrqprl
+       qprlrqlr
+       lrqprlrq
+       rlrqqprl
+       prlrqrlr
+       lrqprlrq
        """},
       # Strands cross.
       {2,
        """
-       rrpqqplr
-       qplrplrp
-       dqprlrpd
-       pplrqplr
-       plrpdqpl
-       lrpddqpp
-       rpqpprlr
-       pqqrrrpp
+       lrqprlrq
+       rlrqlrqp
+       prllrqpr
+       qrlrqqrl
+       rlrqprlr
+       lrqprlrq
+       rqprllrq
+       lrqprlrq
        """}
     ]
   )
@@ -1488,10 +1493,10 @@ defmodule Wyram.Blocks.WoodlandTrees do
       o: {48, 45, 48},
       h: {246, 210, 132},
       m: {212, 160, 82},
-      r: {180, 174, 164},
-      p: {150, 145, 138},
-      q: {117, 112, 110},
-      d: {82, 79, 82}
+      r: {194, 191, 182},
+      p: {168, 165, 158},
+      q: {140, 137, 133},
+      d: {102, 99, 100}
     },
     # Two shallow arms that grip a slope from both sides.
     icon: """
@@ -1515,25 +1520,25 @@ defmodule Wyram.Blocks.WoodlandTrees do
     side: [
       {3,
        """
-       rrrppppr
-       pppppqpp
-       qqpprrrp
+       prppqppr
+       prppqppp
+       rpppqppp
+       pppppprp
+       ppprpppr
+       pprppppp
        pppqpppp
-       rrppppqq
-       pprrrppp
-       pqqppppr
-       ppppqrrp
+       prppqppr
        """},
       {2,
        """
-       pprrrppq
-       qppppprr
-       pqdqpppp
-       rppqqqpp
-       prrrpppq
-       pppprrpp
-       qqpppppr
-       rppqqppp
+       prppqppr
+       pprppppp
+       ppprppqp
+       pppppqdp
+       pqppdqpp
+       ppqqpppp
+       rpppprpp
+       prppqppr
        """}
     ]
   )
@@ -1768,10 +1773,10 @@ defmodule Wyram.Blocks.WoodlandTrees do
       o: {30, 27, 30},
       h: {158, 110, 76},
       m: {112, 72, 52},
-      r: {144, 135, 124},
-      p: {112, 104, 98},
-      q: {82, 75, 74},
-      d: {53, 48, 51}
+      r: {152, 144, 133},
+      p: {121, 113, 106},
+      q: {87, 80, 78},
+      d: {54, 49, 51}
     },
     # A narrow waist above a fan that goes straight down into the slots.
     icon: """
@@ -1795,25 +1800,25 @@ defmodule Wyram.Blocks.WoodlandTrees do
     side: [
       {3,
        """
-       rrpqdqrp
-       pqrrpppq
-       qddprrpd
-       pprrpqrr
-       rrpqddqp
-       qprrpqdq
-       ddqprrpp
-       qpppqprr
+       qrpdqqrp
+       dqrpqrpd
+       ddqrrpqd
+       dqrppqdd
+       qrpqddrp
+       rpqddqrp
+       pqdqrpqd
+       qrpdqqrp
        """},
       {2,
        """
-       pqdqrrpq
-       rpprrpqd
-       prrppqpr
-       qppqqrrp
-       dqqrrppq
-       rrrppqdd
-       ppqddqrr
-       qdqprrpp
+       qrpdqqrp
+       qrpdqrpd
+       dqrpdrpq
+       ddqrrpqd
+       dqrpqrpd
+       qrpddqrp
+       rpqdqqrp
+       qrpdqqrp
        """}
     ]
   )

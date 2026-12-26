@@ -221,25 +221,25 @@ defmodule Wyram.Blocks.AncientTrees do
     side: [
       {4,
        """
-       llmmdkll
-       lllmmdkl
-       mlllmmdk
-       kmlllmmd
-       dkmlllmm
-       mdkmlllm
-       mmdkmlll
-       lmmdkmll
+       hlmdhlmk
+       hlmkhlmd
+       llmkhlmd
+       mlmdkhlm
+       mmldkhll
+       mdkhllmd
+       lmkhllmd
+       hlmdhlmk
        """},
       {3,
        """
-       lmmdkllm
-       llmmdkll
-       klllmmdk
-       dklllmdd
-       mdkllmmd
-       mmdklllm
-       llmdkkll
-       lmmddkll
+       hlmdhlmk
+       hlmdkhlm
+       lmdklhlm
+       mdklhlmd
+       dklhllmd
+       klhllmdk
+       lhllmdkh
+       hlmdhlmk
        """}
     ]
   )
@@ -791,25 +791,25 @@ defmodule Wyram.Blocks.AncientTrees do
     side: [
       {4,
        """
-       lkmdlkml
-       lkmdlkmd
-       mklddkld
-       mkldmkld
-       lkmdmklm
-       lkmdlkmm
-       dkmllkmd
-       lkmllkmd
+       hlkhldkl
+       hlkhldkl
+       hlkhmdkl
+       lmkhlmdk
+       mkhlldkk
+       khlldkhl
+       hllkdhkl
+       hlkhldkl
        """},
       {3,
        """
-       mdklmkdl
-       ldklmkdl
-       ldkmlkdm
-       lmkmlkmm
-       mmklldkm
-       mdklmdkl
-       ldklmkkl
-       mdkmmkdl
+       hlkhldkl
+       hlkhmdkl
+       hmklhldk
+       lmkllhdk
+       mkhlldkl
+       lkhldkhl
+       hlkhmdkl
+       hlkhldkl
        """}
     ]
   )
@@ -1370,25 +1370,25 @@ defmodule Wyram.Blocks.AncientTrees do
     side: [
       {4,
        """
-       lllmmmll
-       mmmlllmm
-       ddmmmddd
-       llldmlll
-       mlllllmm
-       mmmddmmm
-       dkmmmmdd
-       llllmmll
+       lmhlmdlm
+       lmhlmdlm
+       mlhhmdlm
+       lhhlmdml
+       hlmmdmlh
+       lmmkmlhl
+       mmdlmhlm
+       lmhlmdlm
        """},
       {3,
        """
-       mmllllmm
-       llmmmlll
-       mmmddmmm
-       dddmmkdd
-       llllmlll
-       mmlllmmm
-       ddmmmddm
-       mllllmml
+       lmhlmdlm
+       lmhlddlm
+       mlhhlmdm
+       mllhhlmk
+       ddlmlhhl
+       mlddmllh
+       lmhlmdlm
+       lmhlmdlm
        """}
     ]
   )
