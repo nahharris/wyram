@@ -114,7 +114,7 @@ fn all_three_readers_use_the_same_wear_key() {
     kani::assume((0.0..=1.0).contains(&wear.amount));
     let p @ [x, y, z] = [coordinate(), coordinate(), coordinate()];
     let cell = i32::from(kani::any::<u8>());
-    kani::assume(matches!(cell, 2 | 4 | 8 | 16));
+    kani::assume(matches!(cell, 2 | 4 | 8 | 16 | 32));
     let hit: bool = kani::any();
     let mut part = ball(kani::any(), 0.0);
     part.from = p.map(f64::from);

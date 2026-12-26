@@ -43,7 +43,7 @@ fn below(ground: Ground, height: f32) -> f32 {
 // Whether a loaded chunk is drawn, or known to be empty.
 fn is_drawn(chunk: vec3<i32>) -> bool {
   let layer = u32(chunk.y & 127);
-  let marks = textureLoad(drawn_chunks, chunk.xz & vec2<i32>(511), 0);
+  let marks = textureLoad(drawn_chunks, chunk.xz & vec2<i32>(1023), 0);
   return ((marks[layer / 32u] >> (layer % 32u)) & 1u) != 0u;
 }
 

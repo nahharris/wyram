@@ -168,7 +168,7 @@ fn local_woods_stay_connected_and_keep_their_crowns_at_a_distance() {
                             .iter()
                             .all(|b| matches!(b.part, Part::Shaft | Part::Arm))
                     );
-                    for cell in [2, 4, 8, 16] {
+                    for cell in [2, 4, 8, 16, 32] {
                         for y in -2..f.height {
                             for x in -f.radius..=f.radius {
                                 for z in [0, x] {

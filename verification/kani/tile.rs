@@ -7,7 +7,7 @@ fn distant_tile_includes_the_corner_and_margin() {
     let [x, z]: [i32; 2] = kani::any();
     let i = kani::any::<i32>();
     kani::assume((0..SIDE).contains(&i));
-    for cell in [2, 4, 8, 16] {
+    for cell in [2, 4, 8, 16, 32] {
         let far = 1_000_000 / (TILE_CELLS * cell);
         if (-far..far).contains(&x) && (-far..far).contains(&z) {
             let first = |key| key * TILE_CELLS - 1;

@@ -28,7 +28,7 @@ fn structure_area(min: [i32; 3], max: [i32; 3], cell: i32) -> ([i32; 3], [i32; 3
 }
 
 impl Generator {
-    /// Packs one tile of cells that are 2, 4, 8 or 16 blocks wide. See `TileColumns`.
+    /// Packs one tile of cells that are 2, 4, 8, 16 or 32 blocks wide. See `TileColumns`.
     /// `edits` may include chunks outside the tile.
     pub fn distant_tile(
         &self,
@@ -49,7 +49,7 @@ impl Generator {
         submerged: &HashMap<u16, u16>,
     ) -> Result<Vec<u8>, &'static str> {
         let far = 1_000_000 / (cell.max(1) * TILE_CELLS);
-        if ![2, 4, 8, 16].contains(&cell) || key.iter().any(|v| !(-far..far).contains(v)) {
+        if ![2, 4, 8, 16, 32].contains(&cell) || key.iter().any(|v| !(-far..far).contains(v)) {
             return Err("invalid distant tile");
         }
         let (low, high) = self.bounds();

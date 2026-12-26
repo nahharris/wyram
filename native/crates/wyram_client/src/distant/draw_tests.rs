@@ -433,6 +433,27 @@ fn land_has_no_cracks_wherever_loaded_chunks_and_distant_terrain_meet() {
     );
 }
 
+/// A half-tile of finer land ends above the fifth ring. From the low side
+/// a missing skirt would expose the clear background between the two tops.
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn the_fifth_ring_meets_the_fourth_without_cracks() {
+    let mut scene = Scene::new();
+    scene.coverage = Coverage::new(32, 5);
+    for (key, top) in [([32, -3, 0], 0), ([16, -6, 0], 18)] {
+        let tile = super::super::mesh_tests::columns(|_, _| vec![(top, 1)]);
+        let mesh = super::super::mesh::build(key, &tile, &Descriptors::default());
+        scene
+            .renderer
+            .insert(&scene.device, &scene.queue, key, &mesh);
+        scene.coverage.add_tile(key, &mesh.faces);
+    }
+    scene.middle = Vec3::new(-2560., 9., 256.);
+    for toward in TOWARD {
+        assert_eq!(scene.holes(toward), 0, "{toward:?}");
+    }
+}
+
 const ASK: &str = "
 @group(1) @binding(0) var<storage, read> faces: array<vec4<f32>>;
 @vertex fn vs_main(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
@@ -452,7 +473,7 @@ const ASK: &str = "
 #[ignore = "requires a graphics adapter"]
 fn the_shader_finds_the_same_owner_and_mark_as_the_client() {
     let mut scene = Scene::new();
-    scene.coverage = Coverage::new(128, 4);
+    scene.coverage = Coverage::new(128, 5);
     let mut random = 3u64;
     let mut pick = |from: i32, to: i32| {
         random = random.wrapping_mul(6364136223846793005).wrapping_add(1);
@@ -461,7 +482,7 @@ fn the_shader_finds_the_same_owner_and_mark_as_the_client() {
     // Around a corner far from the middle of the world, on both sides of a repetition.
     let corner = [-SIDE * 7, SIDE * 3];
     for _ in 0..400 {
-        let ring = pick(1, 5) as u8;
+        let ring = pick(1, 6) as u8;
         let column = corner.map(|v| v + pick(-200, 200));
         scene.coverage.add_tile(tile(ring, column), &[]);
     }
@@ -479,7 +500,7 @@ fn the_shader_finds_the_same_owner_and_mark_as_the_client() {
             1 => v | 15,
             _ => v,
         });
-        let [face, ring] = [pick(0, 6), pick(1, 5)];
+        let [face, ring] = [pick(0, 6), pick(1, 6)];
         let axis = (face / 2) as usize;
         let mut point = block.map(|v| v as f32 + pick(1, 16) as f32 / 16.0);
         point[axis] = (block[axis] + 1 - face % 2) as f32;

@@ -174,7 +174,7 @@ impl Part {
 
 fn exists([cell, x, z]: [i32; 3]) -> bool {
     let positions = -FARTHEST..FARTHEST;
-    [2, 4, 8, 16].contains(&cell) && positions.contains(&x) && positions.contains(&z)
+    [2, 4, 8, 16, 32].contains(&cell) && positions.contains(&x) && positions.contains(&z)
 }
 
 fn any_tile() -> [i32; 3] {

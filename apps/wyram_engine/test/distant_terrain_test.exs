@@ -5,7 +5,7 @@ defmodule Wyram.Engine.DistantTerrainTest do
   alias Wyram.WorldGen.{Biome, Config}
 
   # Chunk columns from the player at which each ring ends, with a near radius of 11.
-  @ends [22, 44, 88, 176]
+  @ends [22, 44, 88, 176, 352]
 
   test "rings double the cell size and the distance" do
     assert DistantTerrain.rings(11, 0) == []
@@ -14,14 +14,25 @@ defmodule Wyram.Engine.DistantTerrainTest do
   end
 
   test "distant terrain always reaches at least 352 blocks" do
-    # The client has the same table in `settings.rs`. `verification` proves the rule.
-    least = %{1 => 4, 2 => 4, 3 => 3, 4 => 3, 5 => 3, 6 => 2, 10 => 2, 11 => 1}
-    for {near, rings} <- least, do: assert(DistantTerrain.least_rings(near) == rings)
+    table = Path.expand("../../../test/fixtures/rings.json", __DIR__)
+
+    for [near, least, most] <- table |> File.read!() |> Jason.decode!() do
+      assert DistantTerrain.least_rings(near) == least
+      assert DistantTerrain.most_rings(near) == most
+
+      for wish <- 0..5 do
+        count = DistantTerrain.ring_count(near, to_string(wish))
+        assert count == min(max(wish, least), most)
+        assert near * 2 ** count <= 352
+      end
+    end
+
     for near <- 2..11, do: assert(near * 16 * 2 ** DistantTerrain.least_rings(near) >= 352)
   end
 
   test "three rings are the default and fewer than needed are refused" do
-    for value <- [nil, "5", "far"], do: assert(DistantTerrain.ring_count(11, value) == 3)
+    for value <- [nil, "6", "far"], do: assert(DistantTerrain.ring_count(11, value) == 3)
+    assert DistantTerrain.ring_count(11, "5") == 5
     assert DistantTerrain.ring_count(11, "4") == 4
     assert DistantTerrain.ring_count(11, "0") == 1
     assert DistantTerrain.ring_count(6, "1") == 2
@@ -29,7 +40,7 @@ defmodule Wyram.Engine.DistantTerrainTest do
   end
 
   test "every column between the player and the horizon has a tile" do
-    for count <- 1..4, {cx, cz} = center <- [{0, 0}, {-7, 45}] do
+    for count <- 1..5, {cx, cz} = center <- [{0, 0}, {-7, 45}] do
       tiles = MapSet.new(DistantTerrain.keys(center, DistantTerrain.rings(11, count)))
       last = Enum.at(@ends, count - 1)
 

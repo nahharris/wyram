@@ -14,7 +14,8 @@ defmodule Wyram.Engine.DistantTerrain do
   alias Wyram.Engine.{Native, PluginManager, Submerged, World}
 
   @default_rings 3
-  @most_rings 4
+  @most_rings 5
+  @most_reach 352
   # Distant terrain always reaches this many chunks.
   @least_reach 22
   @batch 4
@@ -46,7 +47,7 @@ defmodule Wyram.Engine.DistantTerrain do
   end
 
   @doc "The number of rings to begin with. The client asks for another one if it wants."
-  @spec ring_count(pos_integer(), String.t() | nil) :: 1..4
+  @spec ring_count(pos_integer(), String.t() | nil) :: 1..5
   def ring_count(near, value) do
     count =
       case Integer.parse(value || "") do
@@ -54,7 +55,7 @@ defmodule Wyram.Engine.DistantTerrain do
         _ -> @default_rings
       end
 
-    max(count, least_rings(near))
+    fit(near, count)
   end
 
   @doc """
@@ -66,11 +67,22 @@ defmodule Wyram.Engine.DistantTerrain do
   def least_rings(near) when near * 2 >= @least_reach, do: 1
   def least_rings(near) when near * 4 >= @least_reach, do: 2
   def least_rings(near) when near * 8 >= @least_reach, do: 3
-  def least_rings(_near), do: @most_rings
+  def least_rings(_near), do: 4
 
-  @spec rings(pos_integer(), 0..4) :: [ring()]
+  @doc "The highest ring that fits within 352 chunks."
+  def most_rings(near) when near * 32 <= @most_reach, do: @most_rings
+  def most_rings(near) when near * 16 <= @most_reach, do: 4
+  def most_rings(_near), do: 3
+
+  def fit(near, count), do: count |> max(least_rings(near)) |> min(most_rings(near))
+
+  @spec rings(pos_integer(), 0..5) :: [ring()]
   def rings(near, count),
-    do: for(ring <- 1..count//1, do: {2 ** ring, first(near, ring), near * 2 ** ring})
+    do:
+      for(
+        ring <- 1..min(count, most_rings(near))//1,
+        do: {2 ** ring, first(near, ring), near * 2 ** ring}
+      )
 
   defp first(_near, 1), do: 0
   defp first(near, ring), do: near * 2 ** (ring - 1)

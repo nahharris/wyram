@@ -327,14 +327,25 @@ fn tiles_show_only_in_columns_that_they_own() {
 }
 
 #[test]
+fn opposite_fifth_ring_columns_keep_distinct_owners_and_marks() {
+    let mut coverage = Coverage::new(128, 5);
+    coverage.add_tile(tile(5, [-256, 0]), &[]);
+    coverage.mark([256, 1, 0]);
+    assert_eq!(coverage.owner([-256, 0]), 5);
+    assert_eq!(coverage.owner([256, 0]), NOBODY);
+    assert!(!coverage.is_marked([-256, 1, 0]));
+    assert!(coverage.is_marked([256, 1, 0]));
+}
+
+#[test]
 fn changes_report_the_rows_to_upload_once() {
     let mut coverage = Coverage::new(3, 1);
-    assert_eq!(coverage.take_changes(), from_ref(&(0..512)));
+    assert_eq!(coverage.take_changes(), from_ref(&(0..1024)));
     assert!(coverage.take_changes().is_empty());
     coverage.add_tile([2, 0, 2], &[]);
     assert_eq!(coverage.take_changes(), from_ref(&(8..12)));
     let (owners, marks) = coverage.rows(8..12);
-    assert_eq!((owners.len(), marks.len()), (4 * 512, 4 * 512));
+    assert_eq!((owners.len(), marks.len()), (4 * 1024, 4 * 1024));
     assert_eq!(owners[..5], [1, 1, 1, 1, NOBODY]);
     coverage.add_tile([2, 0, 2], &[]);
     assert!(coverage.take_changes().is_empty());
@@ -342,9 +353,9 @@ fn changes_report_the_rows_to_upload_once() {
     // Rows on both sides of zero lie at the two ends.
     coverage.mark([1, -1, 0]);
     coverage.mark([1, 1, -1]);
-    assert_eq!(coverage.take_changes(), [0..1, 511..512]);
+    assert_eq!(coverage.take_changes(), [0..1, 1023..1024]);
     assert_eq!(coverage.rows(0..1).1[..3], [0, 1 << 127, 0]);
-    assert_eq!(coverage.rows(511..512).1[1], 2);
+    assert_eq!(coverage.rows(1023..1024).1[1], 2);
 }
 
 #[test]
