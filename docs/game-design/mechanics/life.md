@@ -2,6 +2,8 @@
 
 Status: Proposals for review. Nothing here is agreed until the Agreed section says so.
 
+**Changed since, by the [combat session](decisions.md#combat-design-session-2026-12-26):** a creature fights by the same rules as a dwarf and no longer raises its blow for half a second first. Difficulty sets its skill (G14). Text below that says otherwise is older.
+
 Words follow the [glossary](../../../GLOSSARY.md). This page covers the Life rows of the [mechanics inventory](../mechanics-inventory.md): what drives a creature, where creatures come from, the companion, and the grappling hook on creatures. Since Round 0 of the design meeting it also covers mounts as creatures, where food comes from, and what happens to creatures left behind. Dwarf inhabitants are deferred and are not designed here.
 
 ## What exists

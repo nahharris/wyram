@@ -2,6 +2,8 @@
 
 Status: Proposals for review. Nothing here is agreed until the Agreed section says so.
 
+**Changed since, by the [combat session](decisions.md#combat-design-session-2026-12-26):** gear wears out (G10), and a piece can carry data and stacks with pieces whose data is equal (G11). Text below that says otherwise is older.
+
 This study covers the generic rules and plugin contracts for blocks that are more than a cube: states, shapes, custom models, orientation, use, time, random ticks, support, falling, contact, what a block gives a body, stored pieces and data, fire, and liquids that push, react or are kept in and out. The Surface design thread owns how these blocks look and which ones each biome needs. Building, engineering and collect-carry-make build on what is decided here.
 
 Claims about Minecraft are from memory. Each is marked "sure" or "to check".
