@@ -101,7 +101,7 @@ Measured on 2026-12-24 with `bench/speed_route.exs`, on the same processor, with
 | Route, 15 seconds straight ahead | Blocks flown | Steps per second | Nearest chunk not sent yet | Most chunks waiting to be meshed | Frame p95, ms |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 30 blocks/second, three runs | 408–440 | 47.6–50.0 | 157–158 blocks | 1136–1185 | 8.5–16.7 |
-| 12 blocks/second (flying today), one run | 179 | 50.0 | 159 blocks | 1220 | 16.7 |
+| 12 blocks/second (cruising), one run | 179 | 50.0 | 159 blocks | 1220 | 16.7 |
 
 The terrain ahead was never closer to its end at 30 blocks/second than at 12. No step found terrain missing. Half of the frames had no chunk waiting to be meshed.
 

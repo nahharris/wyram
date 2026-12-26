@@ -4,7 +4,9 @@ defmodule Wyram.Ability.Fly do
   down on the ground ends it.
 
   Jumping rises and sneaking descends. `speed` is in blocks per second and `acceleration` in blocks
-  per second squared. A landing keeps at most `landing_speed`, and `landing_duration` is how long it
+  per second squared. Holding Run scales both by `run_multiplier` (default 1). The extra braking
+  lasts until the creature is back at cruising speed.
+  A landing keeps at most `landing_speed`, and `landing_duration` is how long it
   shows, in seconds. List it first, because flying replaces every other way to move.
   """
   use Wyram.Ability,
@@ -25,6 +27,7 @@ defmodule Wyram.Ability.Fly do
     ],
     settings: [
       speed: {12.0, {:number, 0.01, 100.0}},
+      run_multiplier: {1.0, {:number, 1.0, 10.0}},
       acceleration: {40.0, {:number, 0.01, 100.0}},
       landing_speed: {5.0, {:number, 0.01, 100.0}},
       landing_duration: {0.08, {:number, 0.01, 0.25}}
@@ -75,10 +78,21 @@ defmodule Wyram.Ability.Fly do
   defp steer(%{input: %{cancel_actions: true}}, _velocity), do: {0.0, 0.0, 0.0}
 
   defp steer(%{input: input, settings: settings} = turn, velocity) do
-    target = direction(input)
-    target = Vector.scale(target, settings.speed / max(1.0, Vector.size(target)))
+    direction = direction(input)
+    strength = Vector.size(direction)
+    # With no direction, faster braking would cancel the initial lift in one step.
+    boosting = input.running and strength > 0.0
+    speed = if boosting, do: settings.speed * settings.run_multiplier, else: settings.speed
+
+    # Keep the same time to reach full speed and brake promptly when Run is released.
+    acceleration =
+      if boosting or Vector.size(velocity) > settings.speed,
+        do: settings.acceleration * settings.run_multiplier,
+        else: settings.acceleration
+
+    target = Vector.scale(direction, speed / max(1.0, strength))
     change = Vector.sub(target, velocity)
-    amount = min(1.0, settings.acceleration * turn.dt / max(1.0e-9, Vector.size(change)))
+    amount = min(1.0, acceleration * turn.dt / max(1.0e-9, Vector.size(change)))
     Vector.add(velocity, Vector.scale(change, amount))
   end
 

@@ -273,6 +273,7 @@ fn the_controls_name_every_key_and_mouse_button() {
         "C: Crawl",
         "Q: Roll",
         "V: Toggle flight",
+        "Left Ctrl or W W: Fly fast",
         "Space: Fly up or rise",
         "Left Shift: Down or dive",
         "F: Shoot hook",
@@ -314,6 +315,7 @@ fn movement_keys_on_the_controls_screen_send_the_named_intent() {
     assert_eq!(press(KeyCode::KeyA, movement).right, -1.);
     assert_eq!(press(KeyCode::KeyD, movement).right, 1.);
     assert!(press(KeyCode::ControlLeft, "Left Ctrl or W W: Run").running);
+    assert!(press(KeyCode::ControlLeft, "Left Ctrl or W W: Fly fast").running);
     assert!(press(KeyCode::ShiftLeft, "Left Shift: Sneak").sneaking);
     assert!(press(KeyCode::KeyC, "C: Crawl").crawling);
     assert!(press(KeyCode::KeyQ, "Q: Roll").rolling);
