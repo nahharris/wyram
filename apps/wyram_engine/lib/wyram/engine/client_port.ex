@@ -45,6 +45,8 @@ defmodule Wyram.Engine.ClientPort do
   def await_exit, do: GenServer.call(__MODULE__, :await_exit, :infinity)
 
   if Mix.env() != :prod do
+    def benchmark_yaw(yaw), do: GenServer.cast(__MODULE__, {:benchmark_yaw, yaw})
+
     def teleport(x, y, z, yaw, pitch),
       do: GenServer.call(__MODULE__, {:teleport, x, y, z, yaw, pitch})
   end
@@ -262,6 +264,11 @@ defmodule Wyram.Engine.ClientPort do
   end
 
   if Mix.env() != :prod do
+    def handle_cast({:benchmark_yaw, yaw}, state) do
+      send_packet(state.port, %{type: "benchmark_yaw", yaw: yaw})
+      {:noreply, state}
+    end
+
     def handle_cast({:profile_ping, from}, state) do
       send(from, {:ping, System.monotonic_time(:microsecond)})
       {:noreply, state}

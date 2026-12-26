@@ -8,11 +8,12 @@ const CLIENT: &str = env!("CARGO_BIN_EXE_wyram_client");
 
 /// Text that only diagnostics need. An executable without it can't read the switch, name the
 /// measurement or label the GPU resource.
-const TRACES: [&str; 27] = [
+const TRACES: [&str; 28] = [
     "WYRAM_STACKS",
     "WYRAM_CLIENT_EVENTS",
     "dropped_events",
     "timing_results_omitted",
+    "benchmark_yaw",
     "trace_jump",
     "jump_frame",
     // Switches.

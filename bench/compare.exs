@@ -23,10 +23,15 @@ end
 if world? do
   result = WorldRun.compare(baseline, candidate)
 
+  width =
+    Enum.reduce(result.rows, 28, fn {name, _, _, _}, width ->
+      max(width, String.length(name) + 2)
+    end)
+
   for {name, old, new, verdict} <- result.rows do
     values = String.pad_trailing("#{WorldRun.show(old)} -> #{WorldRun.show(new)}", 22)
     note = if verdict == :same, do: "", else: "  #{verdict}"
-    IO.puts("#{String.pad_trailing(name, 28)}#{values}#{change.(old, new)}#{note}")
+    IO.puts("#{String.pad_trailing(name, width)}#{values}#{change.(old, new)}#{note}")
   end
 
   Enum.each(result.warnings, &IO.puts("warning: #{&1}"))

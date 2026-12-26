@@ -113,6 +113,10 @@ enum ServerPacket {
     CharacterStates {
         characters: Vec<Snapshot>,
     },
+    #[cfg(diagnostics)]
+    BenchmarkYaw {
+        yaw: f32,
+    },
     Teleport {
         x: f32,
         y: f32,
@@ -1145,6 +1149,8 @@ impl Game {
                     self.received.decode_ms += start.elapsed().as_secs_f64() * 1000.0;
                 }
             }
+            #[cfg(diagnostics)]
+            ServerPacket::BenchmarkYaw { yaw } => self.yaw = yaw,
             ServerPacket::Teleport {
                 x,
                 y,
@@ -2277,6 +2283,18 @@ mod tests {
         game.release_key(KeyCode::ShiftLeft);
         assert!(!running(&mut game));
     }
+    #[cfg(diagnostics)]
+    #[test]
+    fn benchmark_turn_changes_only_the_heading() {
+        let mut game = Game::new();
+        game.apply_teleport(1096.5, 76.0, 1640.5, 0.0, -0.35);
+        let packet = decode_packet(br#"{"type":"benchmark_yaw","yaw":1.5}"#).unwrap();
+        game.apply_server_packet(packet);
+        assert_eq!(game.yaw, 1.5);
+        assert_eq!(game.pitch, -0.35);
+        assert_eq!(game.position, Vec3::new(1096.5, 76.0, 1640.5));
+    }
+
     #[test]
     fn teleport_resets_held_input_and_repositions_player() {
         let mut game = Game::new();
