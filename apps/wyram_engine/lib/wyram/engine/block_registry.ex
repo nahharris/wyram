@@ -124,25 +124,39 @@ defmodule Wyram.Engine.BlockRegistry do
       liquids: liquids,
       render: render,
       noncolliding: noncolliding,
-      connecting: connecting(blocks, ids),
+      connecting: shapes(blocks, ids),
       surfaces: Surfaces.table(blocks, ids),
+      passages: Surfaces.passages(blocks, ids),
       textures: textures,
       immersion: immersion(liquids)
     }
   end
 
-  # Resolve names once, after every plugin and liquid variant has a handle. A submerged block
-  # has the tags of the block, so it connects as in air.
-  defp connecting(blocks, ids) do
-    for %{descriptor: %{geometry: %{primitive: :connecting} = shape}} = block <- blocks do
-      holds =
-        for other <- blocks,
-            Enum.any?(Map.get(other.descriptor, :tags, []), &(&1 in shape.holds)),
-            do: Map.fetch!(ids, other.id)
-
-      {Map.fetch!(ids, block.id), shape.width, holds}
+  # Every block that leaves room in its place, as native/crates/wyram_core/src/shape.rs reads it:
+  # its handle, a code for its shape and the handles that it holds on to. Codes up to 7 are the
+  # widths of connecting blocks, as before there were other shapes.
+  defp shapes(blocks, ids) do
+    for %{descriptor: %{geometry: %{primitive: primitive} = shape}} = block <- blocks,
+        primitive != :cube do
+      {code, holds} = shape(shape, blocks, ids)
+      {Map.fetch!(ids, block.id), code, holds}
     end
   end
+
+  # Resolve names once, after every plugin and liquid variant has a handle. A submerged block
+  # has the tags of the block, so it connects as in air.
+  defp shape(%{primitive: :connecting} = shape, blocks, ids) do
+    holds =
+      for other <- blocks,
+          Enum.any?(Map.get(other.descriptor, :tags, []), &(&1 in shape.holds)),
+          do: Map.fetch!(ids, other.id)
+
+    {shape.width, holds}
+  end
+
+  defp shape(%{primitive: :spray}, _blocks, _ids), do: {8, []}
+  defp shape(%{primitive: :ground_cover}, _blocks, _ids), do: {9, []}
+  defp shape(%{primitive: :layer, height: height}, _blocks, _ids), do: {16 + height, []}
 
   # How much of its cell a liquid fills from below.
   defp fill(%{level: level, falling: falling, max_level: max}),
@@ -172,6 +186,14 @@ defmodule Wyram.Engine.BlockRegistry do
          Enum.map(texture[face], fn {weight, pixels} -> [weight, Base.encode64(pixels)] end)}
       end)
 
-    Map.merge(faces, Map.take(texture, [:upright, :motion]))
+    texture
+    |> Map.take([:upright, :motion])
+    |> Map.merge(faces)
+    |> Map.merge(wire_afterglow(texture))
   end
+
+  defp wire_afterglow(%{afterglow: colors}),
+    do: %{afterglow: Enum.map(colors, &Tuple.to_list/1)}
+
+  defp wire_afterglow(_), do: %{}
 end

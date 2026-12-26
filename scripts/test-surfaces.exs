@@ -1,7 +1,9 @@
-# Runs inside the packaged Wyram game: Ice, the Trampoline and the Puffcap are there to place, feel right
-# to the real dwarf, aren't part of the generated world, and leave the blocks of older worlds alone.
+# All three are placeable in the packaged game. Puffcaps also grow beside sheltered walls.
 alias Wyram.Character.{Contact, Input, State, Step}
-alias Wyram.Engine.{Collision, PluginCatalog, PluginManager, World}
+alias Wyram.Engine.{Collision, PluginCatalog, PluginManager, World, WorldGenerator, WorldSave}
+alias Wyram.Test.LegacySurface
+
+Code.require_file("legacy-surface.exs", __DIR__)
 
 names = ["ice", "trampoline", "puffcap"]
 
@@ -13,7 +15,7 @@ generated = inspect(PluginManager.worldgen(), limit: :infinity)
 
 for {name, block} <- Enum.zip(names, [ice, trampoline, puffcap]) do
   true = Map.has_key?(PluginManager.block_icons(), block)
-  false = String.contains?(generated, inspect(name))
+  true = String.contains?(generated, inspect(name)) == name in ["ice", "puffcap"]
 end
 
 # The blocks that a world made before these three was saved with.
@@ -46,6 +48,33 @@ for name <- names do
   true = block not in Map.values(before)
   true = opened.surfaces[block].top.block == "wyram:" <> name
 end
+
+# The previous Woodland release kept a six-element grove and no neighbor blocks.
+# Open such a save with today's catalog. Only the registry may grow.
+config = PluginManager.worldgen()
+old = LegacySurface.earlier_blocks(config, PluginManager.blocks())
+woods = LegacySurface.woodland(config)
+description = WorldGenerator.describe(woods, nil, old)
+root = Path.dirname(PluginManager.world().directory)
+directory = Path.join(root, "woodland")
+:ok = File.mkdir(directory)
+
+:ok =
+  WorldSave.write(directory, %{
+    seed: 2026,
+    plugins: PluginManager.plugin_versions(),
+    blocks: old,
+    generator: description
+  })
+
+{:ok, registry, %{name: "woodland", refused: [], metadata: saved}} =
+  WorldSave.select(root, "woodland", &PluginCatalog.build([installed], saved_block_ids: &1))
+
+true = Map.take(registry.blocks, Map.keys(old)) == old
+true = Map.fetch!(registry.blocks, "wyram:prairie_loam") > map_size(old)
+true = saved.generator == WorldGenerator.describe(woods, nil, registry.blocks)
+{:ok, forest} = WorldGenerator.open(saved.generator, saved.seed)
+{:ok, [%{land: 0}]} = Wyram.Engine.Native.sample_world(forest.resource, [{800, 835}])
 
 # A line that ends exactly between two chunks also finds the block on the other side.
 {:ok, _} = World.set_block(600, 250, 447, stone)
@@ -109,4 +138,4 @@ true = long > short * 2
 true = high > 1.4 and high < 2.5
 true = low > 0.7 and low < high
 true = back > 8.0
-IO.puts("Ice, Trampoline and Puffcap are placeable, not generated and safe for older worlds")
+IO.puts("Ice, Trampoline and Puffcap are placeable and safe for older worlds")

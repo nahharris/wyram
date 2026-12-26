@@ -86,6 +86,10 @@ Jumping and steering in the air stay the same, so a jump is the way to turn or s
 
 When a body touches several blocks at once, the one it covers the most of decides. You can place Ice, but no biome uses it.
 
+### Slowing blocks
+
+Wet Mud takes 30% off the speed of whoever walks, runs, sneaks or crawls on it. Hookberry has no collision and takes half inside the thicket, a little less at its rim. Jumps keep their height, and hooks fly through Hookberry. [plugins.md](plugins.md#surfaces) shows how to give this to a block.
+
 ### Bouncy surfaces
 
 Each side of a block also has a bounciness from 0 to 0.9. A side gives back that part of the speed a character hits it with. Floors, walls and ceilings all do. `Wyram.Ability.Bounce` decides what happens, and [plugins.md](plugins.md#surfaces) shows how to make a block bouncy.

@@ -27,16 +27,27 @@ defmodule Wyram.Engine.PlayerEdit do
     # Reach comes first so a bad request cannot start or generate distant regions.
     with :ok <- reachable(position, characters),
          current = World.get_block(x, y, z),
-         :ok <- check(position, id, current, characters, PluginManager.noncolliding()) do
+         %{noncolliding: noncolliding, connecting: shapes} = PluginManager.collision(),
+         :ok <- check(position, id, current, characters, noncolliding, shapes) do
       World.set_block(x, y, z, id)
     end
   catch
     :exit, _ -> {:error, :terrain_unavailable}
   end
 
-  @spec check(position(), non_neg_integer(), non_neg_integer(), [map()], [non_neg_integer()]) ::
-          :ok | {:error, reason()}
-  def check(position, id, current, characters, noncolliding) do
+  @doc """
+  Whether an edit may be made. `shapes` is the table of blocks that leave room in their place.
+  Such a block has to be taken out before another one goes there, even if bodies pass it.
+  """
+  @spec check(
+          position(),
+          non_neg_integer(),
+          non_neg_integer(),
+          [map()],
+          [non_neg_integer()],
+          [tuple()]
+        ) :: :ok | {:error, reason()}
+  def check(position, id, current, characters, noncolliding, shapes \\ []) do
     with :ok <- reachable(position, characters) do
       cond do
         id == 0 and current == 0 ->
@@ -45,7 +56,7 @@ defmodule Wyram.Engine.PlayerEdit do
         id == 0 ->
           :ok
 
-        current != 0 and current not in noncolliding ->
+        occupied?(current, noncolliding, shapes) ->
           {:error, :occupied}
 
         id not in noncolliding and Enum.any?(characters, &overlaps?(&1, position)) ->
@@ -56,6 +67,11 @@ defmodule Wyram.Engine.PlayerEdit do
       end
     end
   end
+
+  defp occupied?(0, _, _), do: false
+
+  defp occupied?(id, noncolliding, shapes),
+    do: id not in noncolliding or List.keymember?(shapes, id, 0)
 
   defp reachable(position, characters) do
     case Enum.find(characters, &(&1.id == "player")) do

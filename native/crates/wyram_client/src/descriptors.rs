@@ -32,7 +32,7 @@ impl RenderDescriptor {
         self.liquid != 0 && self.opacity < 255
     }
 
-    /// Height of the drawn shape. Only liquids are drawn partly filled.
+    /// Height that a liquid fills. `Descriptors::top` also knows the height of layers.
     pub fn top(&self) -> f32 {
         if self.liquid == 0 { 1.0 } else { self.height }
     }
@@ -66,6 +66,14 @@ impl Descriptors {
             .get(usize::from(id))
             .copied()
             .unwrap_or_default()
+    }
+
+    /// Height of the drawn shape. Only liquids and layers are drawn partly filled.
+    pub fn top(&self, id: u16) -> f32 {
+        match self.shapes.layer(id) {
+            Some(height) => f32::from(height) / 8.0,
+            None => self.get(id).top(),
+        }
     }
 
     /// Whether the block is a liquid that shows what lies behind it.

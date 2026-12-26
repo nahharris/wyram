@@ -23,19 +23,21 @@ fn value(seed: u64, p: [f64; 3]) -> f64 {
     let q = p.map(|v| v.floor() as i32);
     let t = std::array::from_fn::<_, 3, _>(|i| fade(p[i] - f64::from(q[i])));
     let corner = |x, y, z| unit(hash(seed, q[0] + x, q[1] + y, q[2] + z));
-    mix(
+    let plane = |y| {
         mix(
-            mix(corner(0, 0, 0), corner(1, 0, 0), t[0]),
-            mix(corner(0, 0, 1), corner(1, 0, 1), t[0]),
+            mix(corner(0, y, 0), corner(1, y, 0), t[0]),
+            mix(corner(0, y, 1), corner(1, y, 1), t[0]),
             t[2],
-        ),
-        mix(
-            mix(corner(0, 1, 0), corner(1, 1, 0), t[0]),
-            mix(corner(0, 1, 1), corner(1, 1, 1), t[0]),
-            t[2],
-        ),
-        t[1],
-    )
+        )
+    };
+    // Most terrain fields are sampled at y = 0. On a lattice plane the
+    // upper corners have zero weight and cannot affect the interpolation.
+    let lower = plane(0);
+    if t[1] == 0.0 {
+        lower
+    } else {
+        mix(lower, plane(1), t[1])
+    }
 }
 struct Octave {
     seed: u64,

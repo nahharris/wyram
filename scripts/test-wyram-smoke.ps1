@@ -7,3 +7,14 @@ $env:WYRAM_DATA_DIR = $data
 $env:WYRAM_CLIENT = 'C:\missing\wyram_client.exe'
 mix run scripts/test-wyram-smoke.exs
 if ($LASTEXITCODE -ne 0) { throw 'Wyram plugin smoke test failed' }
+
+mix run scripts/test-legacy-surface-save.exs prepare
+if ($LASTEXITCODE -ne 0) { throw 'Preparing an edited legacy world failed' }
+$originalWorld = $env:WYRAM_WORLD
+try {
+    $env:WYRAM_WORLD = 'legacy'
+    mix run scripts/test-legacy-surface-save.exs reopened
+    if ($LASTEXITCODE -ne 0) { throw 'Reopening the edited legacy world failed' }
+} finally {
+    $env:WYRAM_WORLD = $originalWorld
+}

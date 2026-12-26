@@ -76,6 +76,7 @@ fn sampled_column(_: &Generator, height: i32, land: i32) -> Column {
         openings: vec![],
         sealed: vec![],
         trail: vec![],
+        stand: None,
     }
 }
 
@@ -338,6 +339,7 @@ fn any_settings(carvers: Vec<Carver>) -> Settings {
         elevation_offset: 0,
         mesas: None,
         bands: vec![],
+        grove: None,
         features: vec![],
         structures: vec![],
         rooms: None,
@@ -462,6 +464,7 @@ fn any_column(g: &Generator) -> Column {
         // Only `opened` reads it.
         sealed: vec![],
         trail: any_trail(),
+        stand: None,
     }
 }
 
@@ -547,6 +550,8 @@ fn any_instance(feature: &Feature, sea_level: i32) -> features::Instance<'_> {
         sea_level,
         tree: (feature.root != 0).then(trees::proofs::empty),
         kelp: (feature.kind == kelp::KIND).then(kelp::proofs::masks),
+        lantern: 0,
+        outcrop: None,
         water: (feature.kind == waterfalls::KIND && !feature.hangs && kani::any())
             .then(waterfalls::proofs::any_water),
     }
@@ -751,6 +756,7 @@ fn whole_ground(height: i32) -> Column {
         openings: vec![],
         sealed: vec![],
         trail: vec![],
+        stand: None,
     }
 }
 
@@ -1194,6 +1200,7 @@ fn sample_column() -> Column {
         openings: vec![],
         sealed: vec![],
         trail: vec![],
+        stand: None,
     }
 }
 
@@ -1243,10 +1250,26 @@ fn only_a_root_inside_its_tree_can_replace_ground() {
             "deepest root in an island"
         );
         if new != id {
+            // Check the catalog independently of valid_limbs. Both the original
+            // tree and the seven grove forms can put their own roots in soil.
             assert!(
-                f.kind == 0 && f.root != 0 && f.branch != 0 && new == f.root && cell == 1,
+                matches!(f.kind, 0 | 7..=13)
+                    && f.root != 0
+                    && f.branch != 0
+                    && new == f.root
+                    && cell == 1,
                 "non-root replaced ground"
             );
+            if allowed && instance.realm == Realm::Surface {
+                kani::cover!(f.kind == 0, "original tree root in soil");
+                kani::cover!(f.kind == 7, "spreading tree root in soil");
+                kani::cover!(f.kind == 8, "slender tree root in soil");
+                kani::cover!(f.kind == 9, "stool tree root in soil");
+                kani::cover!(f.kind == 10, "tiered tree root in soil");
+                kani::cover!(f.kind == 11, "weeping tree root in soil");
+                kani::cover!(f.kind == 12, "paired tree root in soil");
+                kani::cover!(f.kind == 13, "vase tree root in soil");
+            }
             // Its own ground: the land, or the island that the column belongs to.
             assert!(
                 match instance.realm {

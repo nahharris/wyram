@@ -10,6 +10,7 @@ defmodule Wyram.Engine.Collision do
           required(:noncolliding) => [pos_integer()],
           optional(:connecting) => [{pos_integer(), pos_integer(), [pos_integer()]}],
           required(:surfaces) => Surfaces.table(),
+          optional(:passages) => Surfaces.passages(),
           required(:immersion) => %{fills: [tuple()], kinds: %{pos_integer() => map()}},
           optional(atom()) => term()
         }
@@ -52,7 +53,8 @@ defmodule Wyram.Engine.Collision do
 
   @doc """
   Sweeps bodies and looks along lines through these chunks. The result of a sweep comes with a
-  `Wyram.Character.Immersion`, as `{result, immersion}`, where the body ends up in a liquid.
+  `Wyram.Character.Immersion`, as `{result, immersion}`, where the body ends up in a liquid. Where
+  it ends up in a block that slows it, the slowing comes around all that, as `{result, slowing}`.
   """
   @spec sweep([{{integer(), integer(), integer()}, binary()}], [State.query()], blocks()) ::
           {:ok, [State.result()]} | {:error, term()}
@@ -65,18 +67,14 @@ defmodule Wyram.Engine.Collision do
              blocks.surfaces,
              Map.get(blocks, :connecting, [])
            ),
-         do: immerse(results, chunks, queries, immersion)
+         {:ok, immersed} <- immerse(results, chunks, queries, immersion),
+         do: slow(immersed, results, chunks, queries, Map.get(blocks, :passages))
   end
 
   defp immerse(results, _chunks, _queries, %{fills: []}), do: {:ok, results}
 
   defp immerse(results, chunks, queries, %{fills: fills, kinds: kinds}) do
-    # Lines have no depth.
-    bodies =
-      for {result, {_, _, radius, height}} <- Enum.zip(results, queries),
-          do: {elem(result, 0), radius, height}
-
-    with {:ok, depths} <- Native.immerse_bodies(chunks, bodies, fills),
+    with {:ok, depths} <- Native.immerse_bodies(chunks, bodies(results, queries), fills),
          do: {:ok, immersed(results, queries, depths, kinds)}
   end
 
@@ -92,6 +90,37 @@ defmodule Wyram.Engine.Collision do
     {liquid, depth} = depth
     result = {result, Immersion.new(kinds[liquid], depth, height)}
     [result | immersed(results, queries, depths, kinds)]
+  end
+
+  # Blocks that slow a body are found like liquids, in the same chunks.
+  defp slow(immersed, _results, _chunks, _queries, passages)
+       when passages == nil or passages.fills == [],
+       do: {:ok, immersed}
+
+  defp slow(immersed, results, chunks, queries, %{fills: fills, slowing: slowing}) do
+    with {:ok, depths} <- Native.immerse_bodies(chunks, bodies(results, queries), fills),
+         do: {:ok, slowed(immersed, queries, depths, slowing)}
+  end
+
+  defp slowed([], [], [], _slowing), do: []
+
+  defp slowed([result | results], [{:ray, _, _} | queries], depths, slowing),
+    do: [result | slowed(results, queries, depths, slowing)]
+
+  defp slowed([result | results], [_ | queries], [nil | depths], slowing),
+    do: [result | slowed(results, queries, depths, slowing)]
+
+  # One block of a body, or all of a lower one, has to be in there for the full effect. So it begins
+  # and ends gradually at the sides, and more of the same block above changes nothing.
+  defp slowed([result | results], [{_, _, _, height} | queries], [{id, depth} | depths], slowing) do
+    part = min(1.0, depth / min(1.0, height))
+    [{result, slowing[id] * part} | slowed(results, queries, depths, slowing)]
+  end
+
+  # Where the bodies ended up. Lines have no depth.
+  defp bodies(results, queries) do
+    for {result, {_, _, radius, height}} <- Enum.zip(results, queries),
+        do: {elem(result, 0), radius, height}
   end
 
   # A line can enter the block that it ends at, which is in the next chunk when it ends right between

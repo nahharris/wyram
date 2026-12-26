@@ -4,40 +4,76 @@ defmodule Wyram.StoneTrunks do
 
   A site holds what is left of a few of them: trunks that still stand, stumps,
   trunks on the ground in pieces, and slabs. Every site is one of the recipes
-  below, turned and sized anew at each place.
+  below, turned and sized anew at each place. All that one site holds is of one
+  species, so its pieces tell which trees grew there.
 
-  They are a population of their own, with one distance and one salt for the red
-  desert and for the strays of the woodland. The Crownbacks keep theirs.
+  Their distance and salt are independent of the Crownbacks.
   """
   alias Wyram.Blocks
   alias Wyram.StoneTrunks.Grove
   alias Wyram.WorldGen.Structure
 
-  def desert, do: [sites(1.0, 0.38, Blocks.Cactus)]
-  def woodland, do: [sites(0.15, 0.56, Blocks.Leaves)]
+  # The pieces are cut from stone without a species. Each species has its own in
+  # their place. Rings are the same thin dark stone in all of them, and Broadmast
+  # has no heart that stands out, so both stay as they are.
+  @archwood %{
+    Blocks.PetrifiedBark => Blocks.PetrifiedArchwoodBark,
+    Blocks.PetrifiedWood => Blocks.PetrifiedArchwoodWood,
+    Blocks.PetrifiedHeart => Blocks.PetrifiedArchwoodHeart
+  }
+  @wellheart %{
+    Blocks.PetrifiedBark => Blocks.PetrifiedWellheartBark,
+    Blocks.PetrifiedWood => Blocks.PetrifiedWellheartWood,
+    Blocks.PetrifiedHeart => Blocks.PetrifiedWellheartHeart
+  }
+  @broadmast %{
+    Blocks.PetrifiedBark => Blocks.PetrifiedBroadmastBark,
+    Blocks.PetrifiedWood => Blocks.PetrifiedBroadmastWood
+  }
 
-  defp sites(preference, soil_cover, sprout) do
+  # One for each recipe, in the same order.
+  @species [
+    @archwood,
+    @wellheart,
+    @broadmast,
+    @archwood,
+    @wellheart,
+    @wellheart,
+    @broadmast,
+    @archwood,
+    @broadmast,
+    @archwood
+  ]
+
+  def woodland, do: [sites()]
+
+  defp sites do
     [first | rest] =
-      for {recipe, seed} <- Enum.with_index(recipes(), 1), do: Grove.parts(seed, recipe)
+      for {{recipe, stone}, seed} <- recipes() |> Enum.zip(@species) |> Enum.with_index(1),
+          do: seed |> Grove.parts(recipe) |> Enum.map(&turn_to(&1, stone))
 
     %Structure{
       salt: 510,
       distance: 2400,
-      preference: preference,
+      # Calibrated with Crownbacks.woodland/0 for a single Surface biome.
+      preference: 0.30,
       # The widest trunk measures 60 blocks at the largest size.
       scale: {0.6, 1.0},
       max_slope: 0.25,
       follow_ground: true,
       # One bed for the whole grove, including the fallen pieces and chips.
       burial: {0.72, 14},
-      soil_cover: soil_cover,
-      sprout: sprout,
+      soil_cover: 0.56,
+      sprout: Blocks.MantleOakLeaves,
       # Stone outlasts bone: the colossi of this generation have a wear of 1.
       wear: 0.3,
       parts: first,
       alternatives: rest
     }
   end
+
+  # Only the material changes. A cut has none.
+  defp turn_to(part, stone), do: %{part | block: Map.get(stone, part.block, part.block)}
 
   @doc "What each site holds, as recipes for `Wyram.StoneTrunks.Grove.parts/2`."
   def recipes do

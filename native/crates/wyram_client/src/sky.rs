@@ -18,6 +18,15 @@ const TILT: f32 = 32.0 * PI / 180.0;
 pub const DAYLIGHT: f32 = 0.64;
 /// Share of the light that a block of clear air takes away.
 const CLEAR_AIR: f32 = 0.0011;
+/// The hour whose sun counts as the last of the day. Later it stands so low that hardly any
+/// place still sees it.
+const LAST_HOUR: f32 = 17.0;
+/// Hours over which the weather of an evening counts.
+const EVENING: f32 = 0.25;
+/// Between these hours, what holds the last sunlight grows dark again.
+const FADES: [f32; 2] = [18.75, 20.0];
+/// Share of the sun that each layer of clouds takes where it is. Same as in `clouds.wgsl`.
+const CLOUD_DIMS: [f32; LAYERS] = [0.7, 0.7, 0.12];
 /// Speed at which the sky approaches what the engine says, per second.
 const CATCH_UP: f32 = 2.0;
 /// The clocks may differ by this many hours in either direction. Beyond that, the time
@@ -74,6 +83,8 @@ pub struct Mood {
     /// Where the sun or the moon is seen.
     pub body: Vec3,
     pub sun: Vec3,
+    /// The last sunlight of the day, as some blocks give it back at dusk.
+    pub afterglow: Vec3,
     /// Light that comes from the whole sky.
     pub sky: Vec3,
     /// What the ground throws back at things above it.
@@ -110,6 +121,8 @@ pub struct Sky {
     goal: Option<Message>,
     hour: f32,
     now: Weather,
+    /// The weather while the sun was last up.
+    evening: Weather,
     air: Air,
     seconds: f32,
 }
@@ -119,6 +132,7 @@ impl Sky {
         if self.goal.is_none() {
             self.hour = message.hour;
             self.now = message.now;
+            self.evening = message.now;
             self.air = message.air;
         }
         self.goal = Some(message);
@@ -136,8 +150,13 @@ impl Sky {
         if behind > 24.0 - DRIFT {
             behind -= 24.0;
         }
-        self.hour = (self.hour + passed + behind * share).rem_euclid(24.0);
+        let turned = passed + behind * share;
+        self.hour = (self.hour + turned).rem_euclid(24.0);
         self.now.approach(goal.now, share);
+        if (6.0..18.0).contains(&self.hour) {
+            let share = 1.0 - (-turned.max(0.0) / EVENING).exp();
+            self.evening.approach(self.now, share);
+        }
         self.air.approach(goal.air, share);
     }
 
@@ -166,6 +185,7 @@ impl Sky {
         Mood {
             horizon: mood.horizon * tint,
             zenith: mood.zenith * tint,
+            afterglow: afterglow(self.hour, self.evening.seen_from(height, heights)),
             clouds: below.clouds,
             heights,
             rain: below.rain,
@@ -205,6 +225,49 @@ fn sun_at(angle: f32) -> Vec3 {
     Vec3::new(along, up * TILT.cos(), up * TILT.sin())
 }
 
+/// How the hour turns the sun around the land.
+fn angle_at(hour: f32) -> f32 {
+    (hour - 6.0) / 12.0 * PI
+}
+
+/// Direction to the sun whose light some blocks hold until dusk.
+pub fn last_toward() -> Vec3 {
+    sun_at(angle_at(LAST_HOUR))
+}
+
+/// What the sun gives at a height in the sky.
+fn sunshine(height: f32) -> Vec3 {
+    Vec3::new(2.5, 1.05, 0.36).lerp(Vec3::new(2.25, 1.90, 1.42), ramp(0.05, 0.5, height))
+        * ramp(-0.03, 0.10, height)
+}
+
+/// How much thick clouds hide.
+fn covered(weather: Weather) -> f32 {
+    1.0 - (1.0 - ramp(0.25, 1.0, weather.rain_clouds))
+        * (1.0 - 0.4 * ramp(0.5, 1.0, weather.scattered))
+}
+
+/// Share of the light of the sun or the moon that the weather lets through.
+fn passing(weather: Weather) -> f32 {
+    (1.0 - 0.7 * covered(weather)) * (1.0 - 0.6 * weather.rain)
+}
+
+/// The last sunlight that blocks give back after an evening with some weather. It takes over
+/// while the sun goes, and fades before the night is deep.
+fn afterglow(hour: f32, evening: Weather) -> Vec3 {
+    if hour < 12.0 {
+        return Vec3::ZERO;
+    }
+    let gone = 1.0 - ramp(-0.03, 0.10, sun_at(angle_at(hour)).y);
+    let left = gone * (1.0 - ramp(FADES[0], FADES[1], hour));
+    // Clouds drift on, but the light was stored under all of them. So their average counts.
+    let shares = [evening.rain_clouds, evening.scattered, evening.veils];
+    let shade: f32 = (0..LAYERS)
+        .map(|i| 1.0 - CLOUD_DIMS[i] * shares[i])
+        .product();
+    sunshine(last_toward().y) * passing(evening) * shade * left
+}
+
 fn grey(color: Vec3) -> Vec3 {
     Vec3::splat(color.dot(Vec3::new(0.25, 0.6, 0.15)))
 }
@@ -218,7 +281,7 @@ pub fn mood(hour: f32, weather: Weather) -> Mood {
         fog,
         ..
     } = weather;
-    let angle = (hour - 6.0) / 12.0 * PI;
+    let angle = angle_at(hour);
     let sun = sun_at(angle);
     let height = sun.y;
     let day = ramp(-0.12, 0.25, height);
@@ -235,12 +298,10 @@ pub fn mood(hour: f32, weather: Weather) -> Mood {
     let direct = if moon {
         Vec3::new(0.11, 0.16, 0.29) * ramp(-0.03, -0.20, height)
     } else {
-        Vec3::new(2.5, 1.05, 0.36).lerp(Vec3::new(2.25, 1.90, 1.42), ramp(0.05, 0.5, height))
-            * ramp(-0.03, 0.10, height)
+        sunshine(height)
     };
     // Thick clouds hide the sun and take the color out of the sky.
-    let covered =
-        1.0 - (1.0 - ramp(0.25, 1.0, rain_clouds)) * (1.0 - 0.4 * ramp(0.5, 1.0, scattered));
+    let covered = covered(weather);
     let dull = |color: Vec3, tint: [f32; 3]| {
         color.lerp(grey(color) * Vec3::from(tint), covered) * (1.0 - 0.3 * rain * day)
     };
@@ -273,7 +334,8 @@ pub fn mood(hour: f32, weather: Weather) -> Mood {
     Mood {
         toward: if moon { -stepped } else { stepped },
         body,
-        sun: direct * (1.0 - 0.7 * covered) * (1.0 - 0.6 * rain),
+        sun: direct * passing(weather),
+        afterglow: afterglow(hour, weather),
         sky: dull(sky, [0.80, 0.86, 0.92]),
         ground: dull(ground, [0.72, 0.74, 0.74]),
         dark: Vec3::new(0.022, 0.026, 0.042).lerp(Vec3::new(0.150, 0.155, 0.175), day),

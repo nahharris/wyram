@@ -74,6 +74,24 @@ defmodule Wyram.Block.TextureTest do
     end
   end
 
+  test "letters that hold sunlight become their colors" do
+    palette = Map.put(@palette, :c, @palette.b)
+    material = lower(texture(palette: palette, afterglow: [:b, :c]))
+    assert material.texture.afterglow == [{200, 100, 50}]
+    assert Descriptor.valid_field?(:material, material)
+
+    for damaged <- [[], [{1, 2}], [{1, 2, 256}], [:b], :b] do
+      refute Descriptor.valid_field?(:material, put_in(material.texture.afterglow, damaged))
+    end
+  end
+
+  test "textures from before afterglow existed still work" do
+    old = Map.delete(texture(), :afterglow)
+    assert lower(old) == lower(texture())
+    # Catalogs hold the same five fields as before, so engines and packages agree on them.
+    assert map_size(lower(old).texture) == 5
+  end
+
   test "mistakes in a texture are explained" do
     for {fields, message} <- [
           {[side: nil], "side"},
@@ -89,7 +107,11 @@ defmodule Wyram.Block.TextureTest do
           {[palette: nil], "palette"},
           {[upright: 1], "upright"},
           {[motion: -1], "motion"},
-          {[motion: 4], "motion"}
+          {[motion: 4], "motion"},
+          {[afterglow: [:z]], "afterglow"},
+          {[afterglow: ["a"]], "afterglow"},
+          {[afterglow: :a], "afterglow"},
+          {[afterglow: nil], "afterglow"}
         ] do
       material = %Material{texture: texture(fields)}
       assert {:error, [diagnostic]} = Provider.validate(material, @context)

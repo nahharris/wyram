@@ -1,16 +1,19 @@
 alias Wyram.Engine.{Native, PluginManager, World, WorldGenerator}
 
-config = WorldGenerator.normalize(PluginManager.worldgen())
+Code.require_file("legacy-surface.exs", __DIR__)
+
+installed = WorldGenerator.normalize(PluginManager.worldgen())
+config = Wyram.Test.LegacySurface.woodland(installed)
 blocks = PluginManager.blocks()
-context = World.generation()
+{:ok, context} = WorldGenerator.compile(config, World.generation().seed, nil, blocks)
 woods = Enum.find(config.biomes, &(&1.id == "wyram:woodland"))
 
-# Keep the actual terrain and climate. Without the woodland features, every
+# Keep the first Woodland build's terrain and climate. Without the grove, every
 # root, log and leaf in a chunk must belong to the giant itself.
 alone = fn tree ->
   biomes =
     for b <- config.biomes do
-      %{b | features: [], structures: if(b == woods, do: [tree], else: [])}
+      %{b | features: [], grove: nil, structures: if(b == woods, do: [tree], else: [])}
     end
 
   {:ok, world} = WorldGenerator.compile(%{config | biomes: biomes}, context.seed, nil, blocks)
@@ -39,9 +42,12 @@ around = fn world, {x, y, z}, radius, height ->
   chunks
 end
 
-[wood, root, branch, leaves, dead, grass] =
-  for name <- ~w(wood root branch leaves dead_wood grass),
-      do: Map.fetch!(blocks, "wyram:" <> name)
+id = fn name -> Map.fetch!(blocks, "wyram:" <> name) end
+species = ~w(archwood wellheart broadmast)
+shells = Enum.map(species, &id.("weathered_" <> &1))
+grass = id.("forest_loam_grass")
+oak = id.("mantle_oak_log")
+oak_leaves = id.("mantle_oak_leaves")
 
 [living] = Enum.filter(woods.structures, &(&1.salt == 512))
 {young, [place | _]} = alone.(living)
@@ -58,6 +64,12 @@ count = fn chunks, id, low, high ->
   end
 end
 
+[kind] =
+  Enum.filter(species, &(count.(chunks, id.(&1 <> "_log"), ground + 23, ground + 40) > 300))
+
+[wood, root, branch, leaves] =
+  for part <- ~w(log root branch leaves), do: id.(kind <> "_" <> part)
+
 true = count.(chunks, root, ground - 8, ground + 8) > 20
 true = count.(chunks, wood, ground + 23, ground + 40) > 300
 true = count.(chunks, branch, ground + 23, ground + 80) > 20
@@ -72,21 +84,22 @@ true = living.distance < hollow.distance and hollow.distance < 2400
 # 290. A dry site's center is above sea level. See Hollow.lean.
 true = config.relief == 140 and config.terrain == %Wyram.WorldGen.Terrain{}
 
-for biome <- config.biomes, biome.realm == :surface do
+for biome <- installed.biomes, biome.realm == :surface do
   true = biome.elevation_offset == 0
   true = is_nil(biome.mesas) or biome.mesas.height < 290
 end
 
 Code.require_file("test-hollow-forms.exs", __DIR__)
 HollowForms.check(hollow)
+HollowForms.living(living)
 
-{old, [home | _]} = alone.(hollow)
+{old, [home, inland | _]} = alone.(hollow)
 {_, ground, _} = home
 chunks = around.(old, home, 3, 8)
-true = count.(chunks, dead, ground + 30, ground + 65) > 5000
+[dead] = Enum.filter(shells, &(count.(chunks, &1, ground + 30, ground + 65) > 5000))
 true = count.(chunks, grass, ground + 28, ground + 115) > 50
-true = count.(chunks, wood, ground + 28, ground + 115) > 50
-true = count.(chunks, leaves, ground + 28, ground + 125) > 500
+true = count.(chunks, oak, ground + 28, ground + 115) > 50
+true = count.(chunks, oak_leaves, ground + 28, ground + 125) > 500
 
 # The old crown still reaches out over the forest, even above the little
 # trees on its lower shoulders. A tall straight tube cannot satisfy this.
@@ -151,32 +164,57 @@ for {world, {x, y, z}, bark} <- [{old, home, dead}, {young, place, wood}],
   end
 end
 
-# Two unobstructed walks in the full woodland, both below an arch. A
-# continuous floor keeps the sweep from passing across a hole in midair.
+# These fixed crossings are from the first Woodland build. Read the same
+# generator as the isolated sites above, including when sweeping the player.
+chunk = &Integer.floor_div(&1, 16)
+
+read = fn chunks, x, y, z ->
+  bytes = Map.fetch!(chunks, {chunk.(x), chunk.(y), chunk.(z)})
+
+  {:ok, block} =
+    Native.read_block(bytes, Integer.mod(x, 16), Integer.mod(y, 16), Integer.mod(z, 16))
+
+  block
+end
+
+# Two unobstructed walks below arches. A continuous floor keeps the sweep
+# from passing across a hole in midair.
 body = hd(PluginManager.character_definitions()).body
 {height, _} = body.postures.stand
 true = body.radius <= 0.375 and height <= 1.375
 
-for {x, y, z, steps, material} <- [{-2489, 4, -2356, 23, dead}, {330, 49, 1292, 28, wood}] do
+for {x, y, z, steps, material} <- [
+      {-2489, 4, -2359, 20, id.("weathered_wellheart")},
+      {-342, 57, 1348, 28, id.("wellheart_log")}
+    ] do
+  keys =
+    for cx <- chunk.(x - 1)..chunk.(x + 1),
+        cy <- chunk.(y - 1)..chunk.(y + 35),
+        cz <- chunk.(z - steps - 1)..chunk.(z + 1),
+        do: {cx, cy, cz}
+
+  arch = WorldGenerator.chunks(context, keys)
+  chunks = Map.new(arch)
+
   for dz <- 0..steps do
-    true = World.get_block(x, y - 1, z - dz) != 0
+    true = read.(chunks, x, y - 1, z - dz) != 0
   end
 
   walks =
     for dz <- 0..(steps - 1) do
-      {{x + 0.5, y / 1, z - dz + 0.5}, {0.0, 0.0, -1.0}, body.radius, height}
+      {{x + 0.5, y + 0.125, z - dz + 0.5}, {0.0, 0.0, -1.0}, body.radius, height}
     end
 
-  {:ok, results} = Wyram.Engine.Collision.sweep(walks)
+  {:ok, results} = Wyram.Engine.Collision.sweep(arch, walks, PluginManager.collision())
 
   for {result, dz} <- Enum.with_index(results, 1) do
-    finish = {x + 0.5, y / 1, z - dz + 0.5}
+    finish = {x + 0.5, y + 0.125, z - dz + 0.5}
     {^finish, {false, false, false}, false, _} = result
   end
 
   true =
     Enum.any?(0..steps, fn dz ->
-      Enum.any?((y + 2)..(y + 35), &(World.get_block(x, &1, z - dz) == material))
+      Enum.any?((y + 2)..(y + 35), &(read.(chunks, x, &1, z - dz) == material))
     end)
 end
 
@@ -184,14 +222,33 @@ end
 # opening, but the wall wins where the living leaves would cross it.
 biomes = for b <- config.biomes, do: %{b | structures: []}
 {:ok, bare} = WorldGenerator.compile(%{config | biomes: biomes}, context.seed, nil, blocks)
-[{_, data}] = WorldGenerator.chunks(bare, [{97, 4, -15}])
-{:ok, ^leaves} = Native.read_block(data, 0, 0, 2)
-^dead = World.get_block(1552, 64, -238)
-^wood = World.get_block(1532, 58, -236)
+
+foliage =
+  for tree <- woods.features,
+      tree.root != nil,
+      do: Map.fetch!(blocks, Wyram.Block.Ref.canonical_id(tree.accent))
+
+keys = for x <- 13..16, z <- 54..57, y <- 0..1, do: {x, y, z}
+with_giant = Map.new(WorldGenerator.chunks(context, keys))
+
+changes =
+  for {key, data} <- WorldGenerator.chunks(bare, keys),
+      {leaf, i} <- Enum.with_index(for(<<b::little-16 <- data>>, do: b)),
+      leaf in foliage,
+      uniq: true do
+    {:ok, now} = Native.read_block(with_giant[key], rem(i, 16), div(i, 256), rem(div(i, 16), 16))
+    if now == leaf, do: :survives, else: now
+  end
+
+true = dead in changes and :survives in changes
 
 # On a slope, the shell and the living trunk continue through the ground
-# on both sides. Test the standing wood separately from the high arch.
-for {world, {x, _, z}, bark, radius} <- [{old, home, dead, 18}, {young, place, wood, 4}] do
+# on both sides. Use the inland shell. At the coastal site this ring
+# crosses a two-block opening with the arch three blocks above the grass.
+for {world, {x, _, z}, materials, radius} <- [
+      {old, inland, shells, 18},
+      {young, place, [wood], 4}
+    ] do
   positions =
     for i <- 0..15,
         angle = :math.pi() * i / 8,
@@ -199,10 +256,19 @@ for {world, {x, _, z}, bark, radius} <- [{old, home, dead, 18}, {young, place, w
 
   {:ok, columns} = Native.sample_world(world.resource, positions)
 
+  keys =
+    for {{px, pz}, col} <- Enum.zip(positions, columns),
+        dy <- -1..3,
+        uniq: true,
+        do: {chunk.(px), chunk.(col.height + dy), chunk.(pz)}
+
+  ring = Map.new(WorldGenerator.chunks(context, keys))
+
   heights =
     for {{px, pz}, col} <- Enum.zip(positions, columns),
-        World.get_block(px, col.height + 3, pz) == bark do
-      for dy <- -1..2, do: ^bark = World.get_block(px, col.height + dy, pz)
+        bark = read.(ring, px, col.height + 3, pz),
+        bark in materials do
+      for dy <- -1..2, do: ^bark = read.(ring, px, col.height + dy, pz)
       col.height
     end
 
@@ -212,5 +278,7 @@ end
 # A Crownback crosses a hollow at this site. The earlier population keeps
 # its bone even where the shell alone would have placed dead wood.
 [{_, shell}] = WorldGenerator.chunks(old, [{539, 2, 1177}])
-{:ok, ^dead} = Native.read_block(shell, 13, 13, 5)
-true = World.get_block(8637, 45, 18_837) == Map.fetch!(blocks, "wyram:bone")
+{:ok, crossing} = Native.read_block(shell, 13, 13, 5)
+true = crossing in shells
+both = Map.new(WorldGenerator.chunks(context, [{539, 2, 1177}]))
+true = read.(both, 8637, 45, 18_837) == Map.fetch!(blocks, "wyram:bone")

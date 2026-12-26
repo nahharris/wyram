@@ -18,6 +18,14 @@ defmodule Wyram.WorldGen.Feature do
   On an island, roots go only where they stay inside it and out of its brooks. Near the thin
   rim a tree has fewer of them, or none. Such a tree never stands in the bed of a brook.
 
+  ## Trees of a grove
+
+  `:spreading_tree`, `:slender_tree`, `:stool_tree`, `:tiered_tree`, `:weeping_tree`,
+  `:paired_tree` and `:vase_tree` grow only on the surface, in a biome with a
+  `Wyram.WorldGen.Grove`. Such a biome has each of them once, all with the same `spacing`.
+  Each always has a `root` and a `branch`, a radius of at least 4 and a support depth of at
+  least 2. The height is at least 10, or at least 4 for a `:stool_tree`.
+
   ## Kelp
 
   A `:kelp` stalk rises from the sea floor. Use submerged blocks in the biome's water
@@ -46,7 +54,16 @@ defmodule Wyram.WorldGen.Feature do
   """
   alias Wyram.WorldGen.Schema
 
-  @kinds [:tree, :boulder, :crystal, :cactus, :cluster, :waterfall, :kelp]
+  @grove_kinds [
+    :spreading_tree,
+    :slender_tree,
+    :stool_tree,
+    :tiered_tree,
+    :weeping_tree,
+    :paired_tree,
+    :vase_tree
+  ]
+  @kinds [:tree, :boulder, :crystal, :cactus, :cluster, :waterfall, :kelp] ++ @grove_kinds
 
   defstruct kind: :boulder,
             block: nil,
@@ -63,6 +80,9 @@ defmodule Wyram.WorldGen.Feature do
 
   @doc "The kinds of features, in the order in which the generator numbers them."
   def kinds, do: @kinds
+
+  @doc "The kinds of trees that make up a `Wyram.WorldGen.Grove`, in the order of its `fringe`."
+  def grove_kinds, do: @grove_kinds
 
   def new!(attrs), do: Schema.new!(__MODULE__, attrs)
 
@@ -88,24 +108,33 @@ defmodule Wyram.WorldGen.Feature do
     ] ++ tree_checks(value) ++ kind_checks(value)
   end
 
+  defp tree_checks(%{kind: kind}) when kind in @grove_kinds do
+    height = if kind == :stool_tree, do: 4, else: 10
+    rooted_checks("a block for #{inspect(kind)}", "for #{inspect(kind)}", height)
+  end
+
   defp tree_checks(%{root: nil, branch: nil}), do: []
 
   defp tree_checks(%{kind: :tree}) do
     pair = "a block, as a tree has root: and branch: or neither"
-    tree = "for a tree with root: and branch:"
+    rooted_checks(pair, "for a tree with root: and branch:", 10)
+  end
 
+  defp tree_checks(_) do
+    takes = "nil for every kind but :tree and the trees of a grove"
+    for key <- [:root, :branch], do: {key, &is_nil/1, takes}
+  end
+
+  defp rooted_checks(pair, tree, height) do
     [
       {:root, &Schema.ref?/1, pair},
       {:branch, &Schema.ref?/1, pair},
       {:radius, &(&1 >= 4), "at least 4 #{tree}"},
-      {:height, &(&1 >= 10), "at least 10 #{tree}"},
+      {:height, &(&1 >= height), "at least #{height} #{tree}"},
       {:support_depth, &(&1 >= 2), "at least 2 #{tree}"},
       {:hangs, &(not &1), "false #{tree}"}
     ]
   end
-
-  defp tree_checks(_),
-    do: for(key <- [:root, :branch], do: {key, &is_nil/1, "nil for every kind but :tree"})
 
   defp kind_checks(%{kind: :waterfall}) do
     [

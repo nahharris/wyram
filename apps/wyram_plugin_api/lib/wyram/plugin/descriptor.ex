@@ -10,15 +10,27 @@ defmodule Wyram.Plugin.Descriptor do
 
     Enum.all?(required, &Map.has_key?(descriptor, &1)) and
       Enum.all?(descriptor, fn {field, value} -> valid_field?(field, value) end) and
-      descriptor.geometry.primitive == :connecting ==
-        (descriptor.collision.primitive == :connecting) and
-      (not Map.has_key?(descriptor, :liquid) or descriptor.collision == %{primitive: :none})
+      descriptor.collision.primitive in collisions(descriptor.geometry.primitive) and
+      (descriptor.geometry.primitive not in [:spray, :ground_cover] or
+         descriptor.material.mode != :blended) and
+      (not Map.has_key?(descriptor, :liquid) or
+         (descriptor.geometry.primitive == :cube and descriptor.collision == %{primitive: :none}))
   end
 
   def valid?(_), do: false
 
+  # What each shape can be for bodies.
+  defp collisions(:cube), do: [:cube, :none]
+  defp collisions(shape) when shape in [:spray, :ground_cover], do: [:none]
+  defp collisions(shape), do: [shape]
+
   @spec valid_field?(atom(), term()) :: boolean()
-  def valid_field?(:geometry, %{primitive: :cube} = value), do: map_size(value) == 1
+  def valid_field?(:geometry, %{primitive: primitive} = value)
+      when primitive in [:cube, :spray, :ground_cover],
+      do: map_size(value) == 1
+
+  def valid_field?(:geometry, %{primitive: :layer, height: height} = value),
+    do: map_size(value) == 2 and height in 1..7
 
   def valid_field?(:geometry, %{primitive: :connecting, width: width, holds: holds} = value),
     do: map_size(value) == 3 and width in 1..7 and Tags.valid?(holds)
@@ -26,7 +38,7 @@ defmodule Wyram.Plugin.Descriptor do
   def valid_field?(:tags, names), do: Tags.valid?(names)
 
   def valid_field?(:collision, %{primitive: primitive} = value)
-      when primitive in [:cube, :none, :connecting], do: map_size(value) == 1
+      when primitive in [:cube, :none, :connecting, :layer], do: map_size(value) == 1
 
   def valid_field?(:material, %{texture: texture} = value) do
     Texture.valid_packed?(texture) and valid_field?(:material, Map.delete(value, :texture))

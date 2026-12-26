@@ -128,6 +128,22 @@ fn a_map_keeps_its_place_until_it_is_drawn_again() {
 }
 
 #[test]
+fn the_map_of_the_last_sun_is_only_drawn_while_something_needs_it() {
+    let mut evening = Evening::default();
+    let here = last_map(EYE);
+    assert!(!evening.step(here, false));
+    assert!(evening.step(here, true));
+    assert!(!evening.step(here, true));
+    assert!(!evening.step(last_map(EYE + Vec3::X * 500.0), false));
+    assert_eq!(evening.matrix, here);
+    evening.drawn = false;
+    assert!(evening.step(here, true));
+    let steps = |i: usize| last_map(EYE + Vec3::X * 0.4 * i as f32);
+    assert!((1..20).filter(|i| steps(*i) != steps(i - 1)).count() <= 3);
+    assert!(inside(here, EYE + Vec3::new(60.0, 40.0, -60.0)));
+}
+
+#[test]
 fn a_few_steps_leave_the_large_maps_in_place() {
     let steps = |i: usize| maps(EYE + Vec3::X * 0.4 * i as f32, ahead(), toward());
     for map in STEADY..MAPS {
@@ -390,6 +406,9 @@ fn a_roof_throws_a_shadow_and_water_colors_the_light() {
         assert!((found / expected - 1.0).abs() < 0.03, "{found} {expected}");
     }
 }
+
+#[path = "afterglow_tests.rs"]
+mod afterglow_tests;
 
 #[test]
 fn loaded_seabeds_fit_the_water_map_even_when_looking_down() {

@@ -81,6 +81,8 @@ pub fn instances<'a>(
                         sea_level: g.settings.sea_level,
                         tree: None,
                         kelp: None,
+                        lantern: 0,
+                        outcrop: None,
                         water: Some(water),
                     });
                 }

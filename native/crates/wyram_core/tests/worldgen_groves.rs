@@ -1,0 +1,624 @@
+use wyram_core::worldgen::{Feature, Field, Generator, Grove, Realm, Settings};
+fn woodland() -> Settings {
+    let mut s = Settings::default();
+    let land = s
+        .biomes
+        .iter_mut()
+        .find(|b| b.realm == Realm::Surface)
+        .unwrap();
+    land.grove = Some(Grove {
+        profile: 0,
+        local: [0; 6],
+        stands: Field::new(320., 717),
+        magic: Field::new(640., 719),
+        fringe: [71, 72, 73, 74, 75, 76, 77],
+        floor: [81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91],
+        beds: [101, 102, 103, 104, 105, 106, 107, 108, 109, 111, 112],
+        lantern: 110,
+    });
+    land.features = (7..=13)
+        .map(|kind: u8| Feature {
+            kind,
+            block: u16::from(kind) + 10,
+            accent: u16::from(kind) + 20,
+            root: u16::from(kind) + 30,
+            branch: u16::from(kind) + 40,
+            spacing: 19,
+            density: 0.8,
+            radius: if kind == 9 { 4 } else { 8 },
+            height: if kind == 9 { 6 } else { 18 },
+            salt: u64::from(kind) + 40,
+            support_depth: 8,
+            hangs: false,
+        })
+        .collect();
+    s
+}
+
+#[test]
+fn a_grove_has_one_complete_set_of_forms_on_a_shared_grid() {
+    let valid = woodland();
+    assert!(Generator::new(1, valid.clone()).is_ok());
+    for n in 0..6 {
+        let mut bad = valid.clone();
+        let b = bad
+            .biomes
+            .iter_mut()
+            .find(|b| b.realm == Realm::Surface)
+            .unwrap();
+        match n {
+            0 => b.features[0].spacing += 1,
+            1 => b.features[0].kind = b.features[1].kind,
+            2 => b.grove.as_mut().unwrap().floor[3] = 0,
+            3 => b.grove = None,
+            4 => b.features[2].height = 3,
+            _ => b.features[0].root = 0,
+        }
+        assert!(Generator::new(1, bad).is_err(), "accepted bad grove {n}");
+    }
+}
+
+#[test]
+fn a_plant_above_a_chunk_border_survives_plain_detection_and_batching() {
+    let g = Generator::new(2026, woodland()).unwrap();
+    let mut plants = 0;
+    let mut seams = 0;
+    for x in 34..=68 {
+        for z in 34..=68 {
+            let y = g.column(x * 16, z * 16).height + 1;
+            if y <= 0 || y.rem_euclid(16) > 2 {
+                continue;
+            }
+            let key = [x, y.div_euclid(16), z];
+            let data = g.computed_chunk(key).unwrap();
+            if !data
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .take(256)
+                .any(|b| (81..=91).contains(&u16::from_le_bytes([b[0], b[1]])))
+            {
+                continue;
+            }
+            let keys = [key, [x, key[1] - 1, z], [x, key[1] + 1, z]];
+            let batch = g.chunks(&keys).unwrap();
+            assert_eq!(batch[0], data);
+            assert_eq!(g.chunk(key).unwrap(), data);
+            for (i, b) in data.as_chunks::<2>().0.iter().take(256).enumerate() {
+                let id = u16::from_le_bytes([b[0], b[1]]);
+                if (81..=91).contains(&id) {
+                    let p = [x * 16 + i as i32 % 16, key[1] * 16, z * 16 + i as i32 / 16];
+                    assert_eq!(g.voxel(p), id);
+                    assert_ne!(g.voxel([p[0], p[1] - 1, p[2]]), 0);
+                    plants += 1;
+                }
+            }
+            seams += 1;
+            if seams >= 4 {
+                break;
+            }
+        }
+        if seams >= 4 {
+            break;
+        }
+    }
+    assert!(
+        plants > 0 && seams >= 2,
+        "generated {plants} plants on {seams} seams"
+    );
+}
+
+#[test]
+fn an_outcrop_keeps_its_rock_across_a_negative_chunk_boundary() {
+    let mut settings = woodland();
+    let land = settings
+        .biomes
+        .iter_mut()
+        .find(|b| b.realm == Realm::Surface)
+        .unwrap();
+    for tree in &mut land.features {
+        tree.density = 0.;
+    }
+    // A conspicuous fallback catches a boulder that ignores its anchor's bed.
+    land.features.push(Feature {
+        kind: 1,
+        block: 150,
+        accent: 150,
+        root: 0,
+        branch: 0,
+        spacing: 32,
+        density: 1.,
+        radius: 7,
+        height: 8,
+        salt: 107,
+        support_depth: 24,
+        hangs: false,
+    });
+    let g = Generator::new(2026, settings).unwrap();
+    for cx in -96i32..0 {
+        let x = cx * 16;
+        let z = (cx * 37).rem_euclid(128) * 16 - 1024;
+        let foot = g.column(x, z + 8).height;
+        if foot < 3 {
+            continue;
+        }
+        for cy in foot.div_euclid(16)..=(foot + 12).div_euclid(16) {
+            let keys = [[cx - 1, cy, z / 16], [cx, cy, z / 16]];
+            let chunks = g.chunks(&keys).unwrap();
+            let at = |side: usize, y: i32, dz: i32| {
+                let chunk = &chunks[side];
+                let i = if chunk.len() == 2 {
+                    0
+                } else {
+                    2 * ((y * 16 + dz) as usize * 16 + (1 - side) * 15)
+                };
+                u16::from_le_bytes([chunk[i], chunk[i + 1]])
+            };
+            for dz in 0..16 {
+                let ground = g
+                    .column(x, z + dz)
+                    .height
+                    .max(g.column(x - 1, z + dz).height);
+                for dy in 0..16 {
+                    let y = cy * 16 + dy;
+                    let id = at(0, dy, dz);
+                    if y <= ground || !matches!(id, 102 | 105 | 106) || id != at(1, dy, dz) {
+                        continue;
+                    }
+                    assert_eq!(g.voxel([x - 1, y, z + dz]), id);
+                    assert_eq!(g.voxel([x, y, z + dz]), id);
+                    let reverse = g.chunks(&[keys[1], keys[0]]).unwrap();
+                    assert_eq!(chunks[0], reverse[1]);
+                    assert_eq!(chunks[1], reverse[0]);
+                    return;
+                }
+            }
+        }
+    }
+    panic!("no local rock spanned the test seam");
+}
+
+#[test]
+fn lantern_bark_only_replaces_the_logs_of_suitable_oaks() {
+    let mut settings = woodland();
+    let glowing = Generator::new(2026, settings.clone()).unwrap();
+    let land = settings
+        .biomes
+        .iter_mut()
+        .find(|b| b.realm == Realm::Surface)
+        .unwrap();
+    let oak = land.features[0].block;
+    let palette = land.grove.as_mut().unwrap();
+    let lantern = palette.lantern;
+    palette.lantern = oak;
+    let ordinary = Generator::new(2026, settings).unwrap();
+    let mut found = 0;
+    for cx in -120i32..120 {
+        let z = (cx * 41).rem_euclid(113) - 56;
+        let h = glowing.column(cx * 16, z * 16).height;
+        if h < 2 {
+            continue;
+        }
+        let keys = [0, 1].map(|dy| [cx, h / 16 + dy, z]);
+        let scene = glowing.chunks(&keys).unwrap();
+        for (key, mut data) in keys.into_iter().zip(scene) {
+            let mut changed = false;
+            for id in data.as_chunks_mut::<2>().0 {
+                if *id == lantern.to_le_bytes() {
+                    *id = oak.to_le_bytes();
+                    changed = true;
+                }
+            }
+            if changed {
+                assert_eq!(data, ordinary.chunk(key).unwrap());
+                found += 1;
+            }
+        }
+        if found >= 2 {
+            break;
+        }
+    }
+    assert!(found >= 2, "no amber trunks in the sampled stands");
+}
+
+fn neighbors() -> Settings {
+    let mut s = woodland();
+    let wood = s
+        .biomes
+        .iter_mut()
+        .find(|b| b.realm == Realm::Surface)
+        .unwrap();
+    wood.grove.as_mut().unwrap().stands.scale = 380.;
+    for (i, f) in wood.features.iter_mut().enumerate() {
+        f.radius = [9, 5, 4, 6, 7, 7, 8][i];
+        f.height = [22, 17, 6, 15, 14, 19, 24][i];
+        f.spacing = 17;
+        f.salt = [101, 102, 103, 104, 105, 106, 108][i];
+    }
+    let wood = wood.clone();
+    for code in 1..=6 {
+        let mut b = wood.clone();
+        let grove = b.grove.as_mut().unwrap();
+        if code == 6 {
+            b.features[6].radius = 11;
+        }
+        grove.profile = code;
+        grove.local = std::array::from_fn(|i| 256 + u16::from(code) * 8 + i as u16);
+        s.biomes.push(b);
+    }
+    s
+}
+
+#[test]
+fn extra_trunks_follow_forests_and_can_reach_neighboring_edges() {
+    // Identify which grid supplied each trunk, even when the two groves
+    // would normally plant the same species at this location.
+    let mut s = neighbors();
+    for (family, b) in s
+        .biomes
+        .iter_mut()
+        .filter(|b| b.realm == Realm::Surface)
+        .enumerate()
+    {
+        for f in &mut b.features {
+            f.block = 400 + family as u16;
+        }
+        b.grove.as_mut().unwrap().lantern = 400 + family as u16;
+    }
+    let g = Generator::new(2026, s).unwrap();
+    let mut visitors = 0;
+    let mut probes = [0; 7];
+    let mut trunks = [0; 7];
+    // The old square centers always leave their corners empty. Probe
+    // complete neighborhoods across both positive and negative chunks.
+    for i in 0..32768 {
+        let x = (i * 113 % 1789 - 894) * 17;
+        let z = (i * 251 % 1787 - 893) * 17;
+        let c = g.column(x, z);
+        if c.land >= 7 || c.height < 5 || probes[c.land] >= 24 {
+            continue;
+        }
+        let mut found = false;
+        let mut edge = false;
+        for dx in -1..=1 {
+            for dz in -1..=1 {
+                let col = g.column(x + dx, z + dz);
+                if col.land == c.land {
+                    let p = [x + dx, col.height + 2, z + dz];
+                    let air = g.air(p);
+                    // Only the narrowest part of the air blend can exchange trees.
+                    edge |= (0..7).any(|i| i != c.land && air[i] > 0.65 * air[c.land]);
+                    let id = g.voxel(p);
+                    if (400..407).contains(&id) {
+                        let from = usize::from(id - 400);
+                        assert!(matches!(from, 0 | 2 | 6));
+                        if from != c.land {
+                            assert!(air[from] > 0.65 * air[c.land], "stray trunk at {p:?}");
+                            visitors += 1;
+                        }
+                        found = true;
+                    }
+                }
+            }
+        }
+        if edge {
+            continue;
+        }
+        probes[c.land] += 1;
+        trunks[c.land] += usize::from(found);
+        if probes == [24; 7] {
+            break;
+        }
+    }
+    assert_eq!(probes, [24; 7]);
+    assert!(visitors > 0, "no trees crossed the climate line");
+    for (family, count) in trunks.iter().enumerate() {
+        if matches!(family, 0 | 2 | 6) {
+            assert!(*count >= 8, "too few new trunks: {trunks:?}");
+        } else {
+            assert_eq!(*count, 0, "trees in open habitat: {trunks:?}");
+        }
+    }
+}
+
+#[test]
+fn borrowed_turf_keeps_its_soil_above_local_rock() {
+    let mut s = neighbors();
+    // Give every family's terrain its own range of IDs. Shared materials
+    // otherwise make a cap from one family on another's soil hard to spot.
+    for (i, b) in s
+        .biomes
+        .iter_mut()
+        .filter(|b| b.realm == Realm::Surface)
+        .enumerate()
+    {
+        let base = 1000 + i as u16 * 100;
+        b.surface = base;
+        b.soil = base + 1;
+        b.rock = base + 2;
+        b.bands.clear();
+        let grove = b.grove.as_mut().unwrap();
+        grove.beds = std::array::from_fn(|j| base + 10 + j as u16);
+        if i > 0 {
+            grove.local = std::array::from_fn(|j| base + 30 + j as u16);
+        }
+    }
+    let g = Generator::new(2026, s).unwrap();
+    let mut borrowed = 0;
+    for i in 0..2048 {
+        let x = (i * 311 % 1789 - 894) * 16;
+        let z = (i * 47 % 1787 - 893) * 16 - 1;
+        let c = g.column(x, z);
+        if c.land >= 7 || c.height < 5 || c.exposed {
+            continue;
+        }
+        let family = |depth| {
+            let id = g.voxel([x, c.height - depth, z]);
+            (1000..1700)
+                .contains(&id)
+                .then(|| usize::from(id - 1000) / 100)
+        };
+        // Skip a cut, a root or a buried structure breaking the layers.
+        if let (Some(cap), Some(soil), Some(rock)) = (family(0), family(1), family(4)) {
+            assert_eq!(cap, soil, "detached cap at {x},{z}");
+            assert_eq!(rock, c.land, "bedrock changed at {x},{z}");
+            if cap != c.land {
+                let air = g.air([x, c.height, z]);
+                assert!(air[cap] > 0.65 * air[c.land]);
+                borrowed += 1;
+            }
+        }
+    }
+    assert!(borrowed >= 10, "only {borrowed} borrowed columns");
+}
+
+#[test]
+fn across_the_seven_groves() {
+    let g = Generator::new(2026, neighbors()).unwrap();
+    let mut hits = [0; 7];
+    let mut pools = [0; 7];
+    let mut runs = vec![];
+    let mut samples = [None; 7];
+    let mut woodland_edges = [false; 7];
+    for row in -32..32 {
+        let z = row * 479;
+        let mut last = 7;
+        let mut length = 0;
+        for x in (-16384..16384).step_by(32) {
+            let c = g.column(x, z);
+            let family = c.land.min(7);
+            if family < 7 {
+                hits[family] += 1;
+                if c.height < 0 {
+                    assert!(matches!(family, 3 | 4));
+                    if pools[family] == 0 {
+                        assert_eq!(g.voxel([x, 0, z]), g.settings().biomes[family].water);
+                    }
+                    pools[family] += 1;
+                }
+                if c.height > 4 && samples[family].is_none() {
+                    samples[family] = Some([x, c.height, z]);
+                }
+            }
+            if family != last {
+                if last < 7 && family < 7 {
+                    // Resolve each sampled change down to neighboring blocks.
+                    let mut a = last;
+                    for step in x - 31..=x {
+                        let b = g.column(step, z).land.min(7);
+                        if a != b && a < 7 && b < 7 {
+                            if a == 0 || b == 0 {
+                                woodland_edges[a.max(b)] = true;
+                            } else {
+                                assert!(
+                                    matches!(
+                                        (a.min(b), a.max(b)),
+                                        (1, 2 | 4) | (2, 3) | (3, 4 | 6) | (4, 5) | (5, 6)
+                                    ),
+                                    "abrupt edge {a}/{b} at {step},{z}"
+                                );
+                            }
+                        }
+                        a = b;
+                    }
+                }
+                if last < 7 {
+                    runs.push(length);
+                }
+                last = family;
+                length = 0;
+            }
+            length += 32;
+        }
+        if last < 7 {
+            runs.push(length);
+        }
+    }
+    assert!(woodland_edges[1..].iter().all(|&w| w));
+    assert!(hits.iter().all(|&n| n > 100));
+    assert!(pools[3] > 0 && pools[4] > 0);
+    runs.sort_unstable();
+    let total: i32 = runs.iter().sum();
+    let mut sum = 0;
+    let typical = runs
+        .iter()
+        .find(|&&n| {
+            sum += n;
+            sum >= total / 2
+        })
+        .unwrap();
+    // Count the distance a player spends in a region, so clipping a
+    // corner of a bay doesn't count as much as crossing a whole forest.
+    assert!((900..=2400).contains(typical));
+    assert!(runs.iter().filter(|&&n| n < 100).sum::<i32>() * 20 < total);
+    eprintln!(
+        "hits {hits:?} pools {pools:?} average {} median {} player {typical} small {}",
+        total / runs.len() as i32,
+        runs[runs.len() / 2],
+        runs.iter().filter(|&&n| n < 100).sum::<i32>() * 100 / total
+    );
+    for (i, at) in samples.into_iter().enumerate() {
+        let p = at.unwrap();
+        let air = g.air(p);
+        assert!((air.iter().sum::<f64>() - 1.).abs() < 1e-9);
+        assert!(air.iter().all(|&w| w <= air[i]));
+        let key = p.map(|v| v.div_euclid(16));
+        let keys = [key, [key[0] - 1, key[1], key[2]]];
+        let batch = g.chunks(&keys).unwrap();
+        for (k, bytes) in keys.into_iter().zip(batch) {
+            assert_eq!(bytes, g.chunk(k).unwrap());
+            let full = g.computed_chunk(k).unwrap();
+            for x in [0, 15] {
+                let [cx, cy, cz] = k;
+                let y = p[1].rem_euclid(16);
+                let off = (2 * (x + 16 * 16 * y)) as usize;
+                assert_eq!(
+                    g.voxel([cx * 16 + x, cy * 16 + y, cz * 16]),
+                    u16::from_le_bytes([full[off], full[off + 1]])
+                );
+            }
+        }
+    }
+}
+
+fn atlas() -> Settings {
+    let mut s = neighbors();
+    s.realms.highest_land = 532;
+    s.realms.skies[0] = 548;
+    s.islands.as_mut().unwrap().layers[0][0] = 548;
+    for code in 7..=19 {
+        let mut b = s.biomes[0].clone();
+        let grove = b.grove.as_mut().unwrap();
+        grove.profile = code;
+        grove.local = std::array::from_fn(|i| 256 + u16::from(code) * 8 + i as u16);
+        if code == 19 {
+            // Distinguish shell and quartz from the default surface and soil.
+            b.surface = 801;
+            b.soil = 802;
+        }
+        s.biomes.push(b);
+    }
+    s
+}
+
+#[test]
+fn replacing_two_plain_biomes_with_the_atlas_leaves_the_other_realms_in_place() {
+    let mut settings = atlas();
+    let mut plain = settings.clone();
+    plain.biomes.retain(|b| b.realm != Realm::Surface);
+    // Give each other realm a choice, with the same two candidates in both worlds.
+    for mut b in Settings::default().biomes {
+        if b.realm == Realm::Surface {
+            plain.biomes.push(b.clone());
+        } else {
+            b.climate[0] = 0.8;
+            settings.biomes.push(b.clone());
+        }
+        plain.biomes.push(b);
+    }
+    let full = Generator::new(2026, settings).unwrap();
+    let plain = Generator::new(2026, plain).unwrap();
+    // The generator sorts by realm, so the indices of all non-Surface biomes shift.
+    let shifted = |i: usize| i + (20 - 2);
+    let mut visited = [false; 20 + 2 + 2 + 2];
+    let mut raised = false;
+    for i in 0..32768 {
+        let x = (i * 137 % 4093 - 2046) * 16;
+        let z = (i * 487 % 4091 - 2045) * 16;
+        let a = plain.column(x, z);
+        let b = full.column(x, z);
+        assert_eq!(a.sea, b.sea);
+        assert_eq!(a.island, b.island);
+        assert_eq!(a.skies.map(shifted), b.skies);
+        assert_eq!(a.underworld.map(|(y, id)| (y, shifted(id))), b.underworld);
+        if a.sea.is_some() {
+            assert_eq!((a.height, shifted(a.land)), (b.height, b.land));
+        }
+        visited[b.land] = true;
+        if let Some(id) = b.skies {
+            visited[id] = true;
+        }
+        if let Some((roof, id)) = b.underworld {
+            visited[id] = true;
+            if a.height != b.height {
+                assert!(roof <= a.height.min(b.height) - 32);
+            }
+        }
+        raised |= b.height > a.height;
+    }
+    assert!(visited.iter().all(|seen| *seen), "{visited:?}");
+    assert!(raised);
+}
+
+#[test]
+fn the_full_atlas_reaches_all_families_with_room_above_the_peaks() {
+    let g = Generator::new(2026, atlas()).unwrap();
+    let mut visits = [0usize; 20];
+    let mut peak = 0;
+    let mut changes = 0;
+    for row in -64..64 {
+        let z = row * 601;
+        let mut previous = None;
+        for x in (-32768..32768).step_by(64) {
+            let c = g.column(x, z);
+            if c.land >= visits.len() {
+                previous = None;
+                continue;
+            }
+            visits[c.land] += 1;
+            if let Some(other) = previous {
+                changes += usize::from(c.land != other);
+                let hot = |i| matches!(i, 10..=13);
+                let cold = |i| matches!(i, 7 | 8 | 18);
+                assert!(
+                    !(cold(other) && hot(c.land) || hot(other) && cold(c.land)),
+                    "abrupt climate at {x}, {z}"
+                );
+            }
+            previous = Some(c.land);
+            if c.height > peak {
+                peak = c.height;
+                assert!(peak <= 532);
+            }
+        }
+    }
+    assert!(visits.iter().all(|&n| n > 10), "{visits:?}");
+    assert!(
+        changes * 4 < visits.iter().sum::<usize>(),
+        "{changes} changes at 64-block intervals"
+    );
+    assert!(peak > 500, "highest sample {peak}");
+}
+
+#[test]
+fn the_wash_carries_coastal_deposits_right_to_sea_level() {
+    let g = Generator::new(2026, atlas()).unwrap();
+    let mut beaches = std::collections::BTreeSet::new();
+    let mut checked = 0;
+    for i in 0..65536 {
+        let x = (i * 137 % 4093 - 2046) * 16;
+        let z = (i * 487 % 4091 - 2045) * 16;
+        let c = g.column(x, z);
+        if c.land != 19 || c.height != 0 {
+            continue;
+        }
+        let cap = g.voxel([x, 0, z]);
+        // Shell, quartz, gravel, cobbles, ice, pumice, black sand, silt or chalk.
+        assert!(
+            matches!(cap, 801 | 802 | 103 | 107 | 408 | 409 | 411..=413),
+            "unexpected wash {cap} at {x}, {z}"
+        );
+        let key = [x / 16, 0, z / 16];
+        let batch = g.chunks(&[key, [key[0] - 1, 0, key[2]]]).unwrap();
+        assert_eq!(batch[0][..2], cap.to_le_bytes());
+        beaches.insert(cap);
+        checked += 1;
+        if checked == 64 {
+            break;
+        }
+    }
+    assert!(
+        checked >= 32 && beaches.len() >= 3,
+        "{checked} beaches with {beaches:?}"
+    );
+}

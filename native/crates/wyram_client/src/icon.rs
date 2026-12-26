@@ -28,6 +28,16 @@ impl Icon {
         Self((0..SIDE * SIDE).map(pixel).collect())
     }
 
+    /// The same with every pixel of one color empty.
+    pub fn without(mut self, [r, g, b]: [u8; 3]) -> Self {
+        for pixel in &mut self.0 {
+            if *pixel == [r, g, b, 255] {
+                *pixel = [0; 4];
+            }
+        }
+        self
+    }
+
     /// Runs of equal pixels in one row: column, row, length and color.
     pub fn runs(&self) -> impl Iterator<Item = (usize, usize, usize, [u8; 3])> {
         self.0.chunks(SIDE).enumerate().flat_map(|(y, row)| {

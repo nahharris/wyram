@@ -17,6 +17,9 @@ const PLAIN: u32 = 1 << 31;
 const CLEAR: u32 = 1 << 19;
 const SUBMERGED: u32 = 1 << 20;
 const WET: u32 = 1 << 21;
+const CUTOUT: u32 = 1 << 22;
+/// The look of a surface whose drawings tell in their alpha which pixels hold sunlight.
+const LASTING: u32 = 1 << 23;
 const EMISSIVE: u32 = 1 << 24;
 const UPRIGHT: u32 = 1 << 25;
 const LIQUID: u32 = 1 << 26;
@@ -25,6 +28,8 @@ const MOTION: u32 = 27;
 /// How fast the top of a liquid that stands still churns, compared to one that flows.
 const STILL: f32 = 1.0 / 6.0;
 const MISSING: [u8; 3] = [255, 0, 255];
+/// Pixels of this color are empty in cutout drawings only.
+const EMPTY: [u8; 3] = [255, 0, 255];
 
 pub type Pixels = [[u8; 3]; PIXELS];
 
@@ -51,6 +56,16 @@ impl Paint {
     /// The face lies in a clear liquid or against one, so the light on it has crossed it.
     pub fn wet(self) -> Self {
         Self(self.0 | WET)
+    }
+
+    /// The face shows only the pixels of its drawing that are not empty. Cutouts have their own
+    /// pipeline, as shaders that leave out pixels are slower.
+    pub fn cutout(self) -> Self {
+        Self(self.0 | CUTOUT)
+    }
+
+    pub fn is_cutout(self) -> bool {
+        self.0 & (PLAIN | CUTOUT) == CUTOUT
     }
 
     #[cfg(test)]
@@ -85,6 +100,15 @@ pub struct Texture {
     top: Face,
     side: Face,
     bottom: Face,
+    /// Colors that give back the last sunlight of the day. Older engines send none.
+    #[serde(default)]
+    afterglow: Vec<[u8; 3]>,
+}
+
+/// One bit for each pixel of a drawing that holds sunlight.
+fn lasting(pixels: &Pixels, colors: &[[u8; 3]]) -> u64 {
+    let held = |(i, pixel)| u64::from(colors.contains(pixel)) << i;
+    pixels.iter().enumerate().map(held).sum()
 }
 
 fn decode(face: &Face) -> Option<Vec<(u32, Pixels)>> {
@@ -110,6 +134,10 @@ pub struct Palette {
     /// Drawings that a surface shows, repeated by weight.
     picks: Vec<u32>,
     drawings: Vec<Pixels>,
+    /// Whether each drawing belongs to a cutout and has empty pixels.
+    cutouts: Vec<bool>,
+    /// Which pixels of each drawing hold sunlight, for the surfaces that do.
+    lasting: Vec<Option<u64>>,
     icons: HashMap<u16, Icon>,
 }
 
@@ -129,6 +157,7 @@ impl Palette {
             let color = colors.get(&id).copied().unwrap_or(MISSING);
             let descriptor = descriptors.get(id);
             let texture = textures.get(&id);
+            let cutout = descriptors.shapes.is_cutout(id);
             let mut icon = Icon::enlarged(&[color; PIXELS]);
             let mut flags = 0;
             let mut motion = [0; 3];
@@ -156,16 +185,27 @@ impl Palette {
                 let mut average = color;
                 let mut look = 0;
                 if let Some(face) = face {
-                    average = blend(&face);
+                    // The alpha of a cutout already tells which pixels are empty.
+                    let colors = texture.filter(|_| !cutout);
+                    let colors = colors.map_or(&[][..], |texture| &texture.afterglow);
+                    let lasts = face.iter().any(|(_, pixels)| lasting(pixels, colors) != 0);
+                    average = blend(&face, cutout).unwrap_or(color);
                     if kind == 1 {
                         icon = Icon::enlarged(&face[0].1);
+                        if cutout {
+                            icon = icon.without(EMPTY);
+                        }
                     }
                     let layers: Option<Vec<u32>> = face
                         .iter()
                         .map(|(weight, pixels)| {
                             let next = drawings.len();
-                            let layer = *drawings.entry(*pixels).or_insert_with(|| {
+                            let held = lasts.then(|| lasting(pixels, colors));
+                            let key = (cutout, held, *pixels);
+                            let layer = *drawings.entry(key).or_insert_with(|| {
                                 palette.drawings.push(*pixels);
+                                palette.lasting.push(held);
+                                palette.cutouts.push(cutout);
                                 next as u32
                             });
                             ((layer as usize) < limit).then(|| vec![layer; *weight as usize])
@@ -180,7 +220,7 @@ impl Palette {
                             first
                         });
                         if first <= u32::from(u16::MAX) {
-                            look = first | count << 16;
+                            look = first | count << 16 | if lasts { LASTING } else { 0 };
                         }
                     }
                 }
@@ -195,7 +235,14 @@ impl Palette {
             }
         }
         palette.drawings.truncate(limit);
+        palette.cutouts.truncate(limit);
+        palette.lasting.truncate(limit);
         palette
+    }
+
+    /// Whether any block gives back the last sunlight of the day.
+    pub fn has_afterglow(&self) -> bool {
+        self.lasting.iter().any(Option::is_some)
     }
 
     /// The side of a block, for those that have no icon of their own.
@@ -216,27 +263,46 @@ fn color(light: [f32; 3]) -> [u8; 3] {
     light.map(egui::ecolor::gamma_u8_from_linear_f32)
 }
 
-fn blend(face: &[(u32, Pixels)]) -> [u8; 3] {
-    let total: u32 = face.iter().map(|(weight, _)| weight).sum();
+/// The average color of the pixels that a face shows, if there are any.
+fn blend(face: &[(u32, Pixels)], cutout: bool) -> Option<[u8; 3]> {
+    let shown = |p: &&[u8; 3]| !cutout || **p != EMPTY;
+    let total: f32 = face
+        .iter()
+        .map(|(weight, pixels)| *weight as f32 * pixels.iter().filter(shown).count() as f32)
+        .sum();
     let sum = |channel: usize| -> f32 {
         face.iter()
             .map(|(weight, pixels)| {
-                *weight as f32 * pixels.iter().map(|p| light(p[channel])).sum::<f32>()
+                let lights = pixels.iter().filter(shown).map(|p| light(p[channel]));
+                *weight as f32 * lights.sum::<f32>()
             })
             .sum()
     };
-    color([0, 1, 2].map(|channel| sum(channel) / (total as f32 * PIXELS as f32)))
+    (total > 0.0).then(|| color([0, 1, 2].map(|channel| sum(channel) / total)))
 }
 
-/// The drawing followed by smaller versions down to a single pixel.
-fn mips(pixels: &Pixels) -> Vec<u8> {
-    let mut level: Vec<[f32; 3]> = pixels.iter().map(|pixel| pixel.map(light)).collect();
+/// The drawing followed by smaller versions down to a single pixel. Empty pixels take the
+/// average color of the others, so that no edge shows their own, and an alpha of 0. In the
+/// smaller versions the alpha is the share of pixels that are not empty. With `lasting` it is
+/// the share that holds sunlight instead.
+fn mips(pixels: &Pixels, cutout: bool, lasting: Option<u64>) -> Vec<u8> {
+    let fill = blend(&[(1, *pixels)], cutout).unwrap_or_default();
+    let mut level: Vec<[f32; 4]> = pixels
+        .iter()
+        .enumerate()
+        .map(|(i, pixel)| {
+            let empty = cutout && *pixel == EMPTY;
+            let none = empty || lasting.is_some_and(|held| held >> i & 1 == 0);
+            let [r, g, b] = if empty { fill } else { *pixel }.map(light);
+            [r, g, b, if none { 0.0 } else { 1.0 }]
+        })
+        .collect();
     let mut bytes = Vec::new();
     let mut side = SIDE;
     loop {
-        for pixel in &level {
-            bytes.extend(color(*pixel));
-            bytes.push(255);
+        for [r, g, b, shown] in &level {
+            bytes.extend(color([*r, *g, *b]));
+            bytes.push((shown * 255.0).round() as u8);
         }
         if side == 1 {
             return bytes;
@@ -353,7 +419,14 @@ impl Painter {
                 view_formats: &[],
             },
             wgpu::util::TextureDataOrder::LayerMajor,
-            &drawings.iter().flat_map(mips).collect::<Vec<_>>(),
+            &drawings
+                .iter()
+                .enumerate()
+                .flat_map(|(i, pixels)| {
+                    let cutout = palette.cutouts.get(i) == Some(&true);
+                    mips(pixels, cutout, palette.lasting.get(i).copied().flatten())
+                })
+                .collect::<Vec<_>>(),
         );
         let view = texture.create_view(&wgpu::TextureViewDescriptor {
             dimension: Some(wgpu::TextureViewDimension::D2Array),

@@ -233,6 +233,7 @@ pub fn realms() -> Settings {
             elevation_offset: 0,
             mesas: None,
             bands: vec![],
+            grove: None,
             features: vec![Feature {
                 block: plant,
                 accent: plant,

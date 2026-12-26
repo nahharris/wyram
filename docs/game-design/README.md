@@ -7,6 +7,14 @@ These documents formalize the direction agreed in the world-design discussion. T
 | Document | Purpose |
 | --- | --- |
 | [World vision](world-vision.md) | World identity, scale, colossi, dwarven cultures and connected frontiers. |
+| [Surface biomes](surface-biomes.md) | Landscape families, journeys between realms, weather and the role of magic. |
+| [Surface atlas](surface-atlas.md) | The 20 starting families and their variant studies. |
+| [Surface crossings](surface-crossings.md) | Direct neighbors, changes of terrain and climate, and ways to test a return trip. |
+| [Surface block palettes](surface-palettes.md) | Materials to collect, forms to build with and how the ground feels underfoot. |
+| [Surface geology and trees](surface-geology-and-trees.md) | How rock, sediment and tree species carry across family boundaries. |
+| [Woodland](woodland.md) | First family study, from the ground under a dwarf’s boots to the canopy. |
+| [Woodland details](woodland-details.md) | What a dwarf can touch, what gives the forest its depth and how to keep dense stands affordable to draw. |
+| [Woodland trees](woodland-trees.md) | How to recognize the seven ordinary woods by outline, fork, leaf and grain, and what a builder can make of each. |
 | [Resources and creation](resources-and-creation.md) | Branching progression, material roles, bone balance and player-driven exploration. |
 | [Delivery roadmap](roadmap.md) | Working foundation gate, initial surface delivery and recurring frontier expansions. |
 | [Crownbacks](art/crownbacks/README.md) | Drawings, anatomy and proportions of the first lineage. |

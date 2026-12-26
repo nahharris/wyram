@@ -382,3 +382,80 @@ fn connecting_sweeps_stop_at_each_live_face_in_x_z_y_order() {
         }
     }
 }
+
+/// A row of blocks along x at y = 4 and z = 4: a layer, a spray and a full block.
+fn low_blocks(height: u8) -> (Vec<u8>, crate::shape::Shapes) {
+    let mut data = vec![0; BYTE_COUNT];
+    for (x, id) in [(4, 1), (6, 2), (8, 3)] {
+        data[2 * index(x, 4, 4).unwrap()] = id;
+    }
+    let codes = vec![
+        (1, crate::shape::LAYER + height, vec![]),
+        (2, crate::shape::SPRAY, vec![]),
+    ];
+    (data, crate::shape::Shapes::new(codes).unwrap())
+}
+
+#[test]
+fn bodies_and_lines_meet_a_layer_at_its_height() {
+    for height in 1..=7 {
+        let (data, shapes) = low_blocks(height);
+        // Without the chunks around: a layer asks for no neighbors.
+        let world = PackedWorld::new([([0; 3], data.as_slice())].into_iter())
+            .unwrap()
+            .with_shapes(&shapes)
+            .with_noncolliding(&[2]);
+        let top = 4.0 + f64::from(height) / 8.0;
+        let fall = world
+            .sweep([4.5, 6.0, 4.5], [0.0, -4.0, 0.0], 0.25, 1.0)
+            .unwrap();
+        assert_eq!(fall.position, [4.5, top, 4.5]);
+        assert_eq!(fall.touched[1].unwrap().side, Side::Top);
+        let hook = world.ray([4.5, 6.0, 4.5], [0.0, -4.0, 0.0]).unwrap();
+        assert_eq!(hook.position, [4.5, top, 4.5]);
+        assert_eq!(hook.hit.unwrap().side, Some(Side::Top));
+
+        // Over it there is room, and below its edge there is a side.
+        let over = world.sweep([3.0, top, 4.5], [2.0, 0.0, 0.0], 0.25, 1.0);
+        assert_eq!(over.unwrap().blocked, [false; 3]);
+        let into = world.sweep([3.0, top - 0.0625, 4.5], [2.0, 0.0, 0.0], 0.25, 1.0);
+        assert_eq!(into.unwrap().position[0], 3.75);
+        let above = world.ray([3.0, top + 0.01, 4.5], [2.0, 0.0, 0.0]).unwrap();
+        assert!(above.hit.is_none());
+        let below = world.ray([3.0, top - 0.01, 4.5], [2.0, 0.0, 0.0]).unwrap();
+        assert_eq!(below.hit.unwrap().side, Some(Side::West));
+    }
+}
+
+#[test]
+fn bodies_and_lines_pass_a_spray_and_meet_what_is_behind_it() {
+    let (data, shapes) = low_blocks(2);
+    let world = PackedWorld::new([([0; 3], data.as_slice())].into_iter())
+        .unwrap()
+        .with_shapes(&shapes)
+        .with_noncolliding(&[2]);
+    let walk = world
+        .sweep([5.5, 4.0, 4.5], [4.0, 0.0, 0.0], 0.25, 1.0)
+        .unwrap();
+    assert_eq!(walk.position, [7.75, 4.0, 4.5]);
+    let hook = world.ray([5.5, 4.25, 4.5], [4.0, 0.0, 0.0]).unwrap();
+    assert_eq!((hook.position[0], hook.hit.unwrap().block), (8.0, 3));
+}
+
+#[test]
+fn only_known_codes_name_a_shape() {
+    use crate::shape::Shapes;
+    for code in 0..=u8::MAX {
+        let known = matches!(code, 1..=9 | 17..=23);
+        assert_eq!(Shapes::new(vec![(1, code, vec![])]).is_ok(), known);
+        // Only a connecting block holds on to others.
+        let holds = (1..=7).contains(&code);
+        assert_eq!(Shapes::new(vec![(1, code, vec![2])]).is_ok(), holds);
+    }
+    let shapes = Shapes::new(vec![(1, 8, vec![]), (2, 23, vec![]), (3, 4, vec![])]).unwrap();
+    assert!(shapes.is_cutout(1) && !shapes.is_cutout(2) && !shapes.is_cutout(9));
+    assert_eq!(
+        [0, 1, 2, 3, 9].map(|id| shapes.layer(id)),
+        [None, None, Some(7), None, None]
+    );
+}

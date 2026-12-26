@@ -11,7 +11,7 @@ context = World.generation()
 
 # Every island lies in one of the layers that the game chose, clear of the clouds.
 layers = PluginManager.worldgen().islands.layers
-[{500, 585}, {615, 735}, {765, 935}, {965, 1000}] = layers
+[{548, 585}, {615, 735}, {765, 935}, {965, 1000}] = layers
 places = for x <- -32..31, z <- -32..31, do: {x * 32, z * 32}
 {:ok, columns} = Native.sample_world(context.resource, places)
 isles = for {{x, z}, %{island: {low, top}}} <- Enum.zip(places, columns), do: {x, z, low, top}

@@ -43,6 +43,7 @@ mod pixel;
 #[cfg(test)]
 mod pose_sheets;
 mod posed;
+mod quads;
 #[cfg(not(target_arch = "wasm32"))]
 mod queue;
 #[cfg(not(target_arch = "wasm32"))]
@@ -337,6 +338,7 @@ struct Graphics {
     config: wgpu::SurfaceConfiguration,
     pipeline: crate::gpu::RenderPipeline,
     blended_pipeline: crate::gpu::RenderPipeline,
+    spray_pipeline: crate::gpu::RenderPipeline,
     blended: transparency::BlendedMeshes,
     depth: crate::gpu::TextureView,
     camera: crate::gpu::Buffer,
@@ -349,7 +351,10 @@ struct Graphics {
     fog: fog::Fog,
     film: film::Film,
     distant_shared: distant::Shared,
+    chunk_indices: quads::Indices,
     meshes: HashMap<[i32; 3], (crate::gpu::Buffer, u32)>,
+    /// The sprays of the same chunks. They cast no shadow, so only the world pass draws them.
+    sprays: HashMap<[i32; 3], (crate::gpu::Buffer, u32)>,
     #[cfg(diagnostics)]
     culling: bool,
     /// Measurements of the last frame.
@@ -487,8 +492,6 @@ impl Graphics {
         let size = [config.width, config.height];
         let fog = fog::Fog::new(&device, &light.layout, &depth, size);
         let film = film::Film::new(&device, screen, size, &depth, &fog.views);
-        let backdrop = Self::backdrop(&device, &light.layout);
-        let rain = Self::rain(&device, &camera_layout, &light.layout);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("Voxel pipeline layout"),
             bind_group_layouts: &[
@@ -498,8 +501,13 @@ impl Graphics {
             ],
             immediate_size: 0,
         });
+        // Keep the light group at the same binding across the world pass.
+        // Omitting the camera or paint layout here can leave the sky with
+        // stale bindings when the last visible geometry was a spray.
+        let backdrop = Self::backdrop(&device, &layout);
+        let rain = Self::rain(&device, &layout);
         let shader = light::shader(&device, "Voxel shader", include_str!("shader.wgsl"));
-        let make_pipeline = |blended| {
+        let make_pipeline = |blended, spray| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("Voxel pipeline"),
                 layout: Some(&layout),
@@ -511,7 +519,7 @@ impl Graphics {
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,
-                    entry_point: Some("fs_main"),
+                    entry_point: Some(if spray { "fs_spray" } else { "fs_main" }),
                     compilation_options: Default::default(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: film::FORMAT,
@@ -524,8 +532,9 @@ impl Graphics {
                     })],
                 }),
                 primitive: wgpu::PrimitiveState {
-                    // Liquid surfaces stay visible from below, so only opaque faces cull.
-                    cull_mode: (!blended).then_some(wgpu::Face::Back),
+                    // Liquid surfaces stay visible from below, and the sheets of sprays from
+                    // behind, so only faces of solid blocks cull.
+                    cull_mode: (!blended && !spray).then_some(wgpu::Face::Back),
                     ..Default::default()
                 },
                 depth_stencil: Some(wgpu::DepthStencilState {
@@ -541,8 +550,9 @@ impl Graphics {
                 cache: None,
             })
         };
-        let pipeline = make_pipeline(false);
-        let blended_pipeline = make_pipeline(true);
+        let pipeline = make_pipeline(false, false);
+        let blended_pipeline = make_pipeline(true, false);
+        let spray_pipeline = make_pipeline(false, true);
         let characters = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Character vertex batch"),
             size: (characters::MAX_VERTICES * size_of::<Vertex>()) as u64,
@@ -556,6 +566,7 @@ impl Graphics {
             config,
             pipeline,
             blended_pipeline,
+            spray_pipeline,
             blended: transparency::BlendedMeshes::default(),
             depth,
             camera,
@@ -568,7 +579,9 @@ impl Graphics {
             fog,
             film,
             distant_shared,
+            chunk_indices: quads::Indices::default(),
             meshes: HashMap::new(),
+            sprays: HashMap::new(),
             #[cfg(diagnostics)]
             culling,
             #[cfg(diagnostics)]
@@ -586,17 +599,12 @@ impl Graphics {
     /// Draws the sky wherever nothing else is.
     fn backdrop(
         device: &crate::gpu::Device,
-        light: &wgpu::BindGroupLayout,
+        layout: &wgpu::PipelineLayout,
     ) -> crate::gpu::RenderPipeline {
-        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("Sky layout"),
-            bind_group_layouts: &[None, None, Some(light)],
-            immediate_size: 0,
-        });
         let shader = light::shader(device, "Sky shader", include_str!("backdrop.wgsl"));
         device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("Sky pipeline"),
-            layout: Some(&layout),
+            layout: Some(layout),
             vertex: wgpu::VertexState {
                 module: &shader,
                 entry_point: Some("vs_main"),
@@ -626,18 +634,12 @@ impl Graphics {
     /// Drops that fall around the eye, in front of everything that is already drawn.
     fn rain(
         device: &crate::gpu::Device,
-        camera: &wgpu::BindGroupLayout,
-        light: &wgpu::BindGroupLayout,
+        layout: &wgpu::PipelineLayout,
     ) -> crate::gpu::RenderPipeline {
-        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("Rain layout"),
-            bind_group_layouts: &[Some(camera), None, Some(light)],
-            immediate_size: 0,
-        });
         let shader = light::shader(device, "Rain shader", include_str!("rain.wgsl"));
         device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("Rain pipeline"),
-            layout: Some(&layout),
+            layout: Some(layout),
             vertex: wgpu::VertexState {
                 module: &shader,
                 entry_point: Some("vs_main"),
@@ -716,23 +718,29 @@ impl Graphics {
             distant.mark(key);
         }
         self.blended.replace(key, vertices);
-        let opaque: Vec<_> = vertices
-            .iter()
-            .filter(|v| !v.paint.is_clear())
-            .copied()
-            .collect();
-        let vertices = opaque.as_slice();
-        if vertices.is_empty() {
-            self.meshes.remove(&key);
-        } else {
+        let [opaque, sprays] = quads::split(vertices);
+        for (label, meshes, vertices) in [
+            ("Chunk mesh", &mut self.meshes, opaque),
+            ("Chunk sprays", &mut self.sprays, sprays),
+        ] {
+            if vertices.is_empty() {
+                meshes.remove(&key);
+                continue;
+            }
+            self.chunk_indices.reserve(
+                &self.device,
+                &self.queue,
+                vertices.len() as u32,
+                "Chunk quad indices",
+            );
             let buffer = self
                 .device
                 .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some("Chunk mesh"),
-                    contents: bytemuck::cast_slice(vertices),
+                    label: Some(label),
+                    contents: bytemuck::cast_slice(&vertices),
                     usage: wgpu::BufferUsages::VERTEX,
                 });
-            self.meshes.insert(key, (buffer, vertices.len() as u32));
+            meshes.insert(key, (buffer, vertices.len() as u32 * 6));
         }
     }
 
@@ -747,6 +755,7 @@ impl Graphics {
     fn remove_mesh(&mut self, key: [i32; 3]) {
         self.light.changed();
         self.meshes.remove(&key);
+        self.sprays.remove(&key);
         self.blended.replace(key, &[]);
     }
 
@@ -880,11 +889,12 @@ impl Graphics {
                     self.blended.draw(pass);
                     return;
                 }
+                self.chunk_indices.bind(pass);
                 for (key, (buffer, count)) in &self.meshes {
                     let low = key.map(|chunk| chunk as f32 * 16.0);
                     if reach.touches(low, low.map(|v| v + 16.0)) {
                         pass.set_vertex_buffer(0, buffer.slice(..));
-                        pass.draw(0..*count, 0..1);
+                        pass.draw_indexed(0..*count, 0, 0..1);
                     }
                 }
                 if reach.steady && !characters.is_empty() {
@@ -947,13 +957,14 @@ impl Graphics {
                     (frustum::distance_squared(position, low, high), mesh)
                 })
                 .collect();
+            self.chunk_indices.bind(&mut pass);
             for (buffer, count) in frustum::nearest_first(in_sight) {
                 pass.set_vertex_buffer(0, buffer.slice(..));
-                pass.draw(0..*count, 0..1);
+                pass.draw_indexed(0..*count, 0, 0..1);
                 #[cfg(diagnostics)]
                 {
                     self.sample.opaque_draws += 1;
-                    self.sample.opaque_vertices += *count as usize;
+                    self.sample.opaque_vertices += *count as usize / 6 * 4;
                 }
                 #[cfg(target_arch = "wasm32")]
                 {
@@ -969,6 +980,23 @@ impl Graphics {
                 #[cfg(diagnostics)]
                 distant.report_drawn(&mut self.sample);
                 pass.set_bind_group(0, &self.camera_group, &[]);
+            }
+            // After everything solid, so that hidden sprays cost no light.
+            if !self.sprays.is_empty() {
+                pass.set_pipeline(&self.spray_pipeline);
+                // Distant terrain binds its own index buffer.
+                self.chunk_indices.bind(&mut pass);
+                for (key, (buffer, count)) in &self.sprays {
+                    if frustum.intersects_chunk(*key) {
+                        pass.set_vertex_buffer(0, buffer.slice(..));
+                        pass.draw_indexed(0..*count, 0, 0..1);
+                        #[cfg(diagnostics)]
+                        {
+                            self.sample.opaque_draws += 1;
+                            self.sample.opaque_vertices += *count as usize / 6 * 4;
+                        }
+                    }
+                }
             }
             pass.set_pipeline(&self.backdrop);
             pass.draw(0..3, 0..1);
@@ -1160,6 +1188,7 @@ impl Game {
                     graphics
                         .painter
                         .set(&graphics.device, &graphics.queue, &palette);
+                    graphics.light.set_lasting(palette.has_afterglow());
                     // Until the new world tells its heights, the light takes no shortcut.
                     graphics.light.set_free([f32::MAX, 0.0]);
                     graphics.distant = distant::Distant::new(
@@ -1540,7 +1569,9 @@ impl Game {
                 self.meshing
                     .receipts
                     .present(&self.world, drawn.frame_id, &view, |key| {
-                        graphics.meshes.contains_key(key) || graphics.blended.draws(key)
+                        graphics.meshes.contains_key(key)
+                            || graphics.sprays.contains_key(key)
+                            || graphics.blended.draws(key)
                     });
             }
         }

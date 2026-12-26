@@ -2,7 +2,7 @@
 struct Surface {
   // Average color as sRGB bytes, then the opacity.
   color: u32,
-  // First pick (16 bits), number of picks (8 bits), then flags.
+  // First pick (16 bits), number of picks (7 bits), then flags.
   look: u32,
 }
 @group(1) @binding(0) var<storage, read> surfaces: array<Surface>;
@@ -11,16 +11,22 @@ struct Surface {
 @group(1) @binding(3) var drawing_sampler: sampler;
 
 const PLAIN = 0x80000000u;
+// The alpha of the drawings tells which pixels hold sunlight.
+const LASTING = 0x800000u;
 const EMISSIVE = 0x1000000u;
 const UPRIGHT = 0x2000000u;
 const LIQUID = 0x4000000u;
 
 // A face against a clear liquid, or of a thin block that stands in one. See paint.rs.
 const WET = 0x200000u;
+// A cutout sheet shows only a part of its drawing. See paint.rs.
+const CUTOUT = 0x400000u;
 
 fn face_of(paint: u32) -> u32 { return (paint >> 16u) & 7u; }
 
 fn in_liquid(paint: u32) -> bool { return (paint & (PLAIN | WET)) == WET; }
+
+fn is_cutout(paint: u32) -> bool { return (paint & (PLAIN | CUTOUT)) == CUTOUT; }
 
 // Faces come in pairs along X, Y and Z, the positive direction first.
 fn normal_of(paint: u32) -> vec3<f32> {
@@ -94,7 +100,10 @@ struct Slopes { across: vec3<f32>, down: vec3<f32> }
 
 fn slopes_of(world: vec3<f32>) -> Slopes { return Slopes(dpdx(world), dpdy(world)); }
 
-// Color and opacity of a face at a place in the world.
+// How much of the place that `painted` looked at last gives back the last sunlight of the day.
+var<private> lasting: f32 = 0.0;
+
+// Color and opacity of a face at a place in the world. An empty pixel of a cutout has none.
 fn painted(world: vec3<f32>, paint: u32, time: f32, slopes: Slopes) -> vec4<f32> {
   let across = slopes.across;
   let down = slopes.down;
@@ -106,7 +115,7 @@ fn painted(world: vec3<f32>, paint: u32, time: f32, slopes: Slopes) -> vec4<f32>
   let surface = surface_of(paint);
   let average = unpack4x8unorm(surface.color);
   var color = to_light(average.rgb);
-  let count = (surface.look >> 16u) & 0xffu;
+  let count = (surface.look >> 16u) & 0x7fu;
 
   var uv = vec2<f32>(world.x, -world.y);
   var dx = vec2<f32>(across.x, -across.y);
@@ -118,7 +127,8 @@ fn painted(world: vec3<f32>, paint: u32, time: f32, slopes: Slopes) -> vec4<f32>
   }
   // Blocks smaller than a pixel would only shimmer, so far ones show their average.
   let near = 1.0 - smoothstep(0.35, 0.9, max(length(dx), length(dy)));
-  if count > 0u && near > 0.0 {
+  let cutout = is_cutout(paint);
+  if count > 0u && (near > 0.0 || cutout) {
     var block = vec3<i32>(floor(world - normal * 0.05));
     let motion = motion_of(surface);
     if motion > 0.0 {
@@ -136,7 +146,7 @@ fn painted(world: vec3<f32>, paint: u32, time: f32, slopes: Slopes) -> vec4<f32>
     let layer = picks[(surface.look & 0xffffu) + luck % count];
     var texel = fract(uv) * 8.0;
     var turn = luck >> 8u;
-    if (surface.look & UPRIGHT) != 0u && !level {
+    if !level && ((surface.look & UPRIGHT) != 0u || cutout) {
       turn = (dice(vec3<i32>(block.x, 0, block.z)) >> 8u) & 1u;
     }
     if (turn & 1u) != 0u { texel.x = 8.0 - texel.x; }
@@ -146,7 +156,10 @@ fn painted(world: vec3<f32>, paint: u32, time: f32, slopes: Slopes) -> vec4<f32>
     let width = max((abs(dx) + abs(dy)) * 8.0, vec2<f32>(0.0001));
     let edge = floor(texel + 0.5);
     let crisp = edge + clamp((texel - edge) / width, vec2<f32>(-0.5), vec2<f32>(0.5));
-    let drawn = textureSampleGrad(drawings, drawing_sampler, crisp / 8.0, layer, dx, dy).rgb;
+    let sampled = textureSampleGrad(drawings, drawing_sampler, crisp / 8.0, layer, dx, dy);
+    if cutout && sampled.a < 0.5 { return vec4<f32>(0.0); }
+    let drawn = sampled.rgb;
+    if (surface.look & LASTING) != 0u { lasting = sampled.a * near; }
     let tone = 0.965 + 0.07 * f32(luck >> 24u) / 255.0;
     color = mix(color, drawn * tone, near);
   }

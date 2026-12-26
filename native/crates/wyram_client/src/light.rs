@@ -19,6 +19,11 @@ const OVERHEAD_BOX: f32 = 256.0;
 /// The map seen from above comes after those seen from the sun.
 const OVERHEAD: usize = SUN_BOXES.len();
 const MAPS: usize = OVERHEAD + 1;
+/// One more map, seen from the sun of the last hour of the day. Only blocks that give its light
+/// back at dusk need it, so it is drawn at no other time.
+const LAST: usize = MAPS;
+/// Half its width. A texel is as wide as a pixel of a block.
+const LAST_BOX: f32 = 128.0;
 /// Maps before this one are drawn in every frame.
 const STEADY: usize = 2;
 /// How far a map reaches towards the light and away from it.
@@ -55,18 +60,25 @@ impl View {
     }
 }
 
+/// Whole texels keep the edges of shadows still while the camera moves. Large maps move in
+/// longer steps, so that they need to be drawn less often.
+fn fitted(view: Mat4, center: Vec3, half: f32, texels: f32, [above, below]: [f32; 2]) -> Mat4 {
+    let step = half * 2.0 / SIDE as f32 * texels;
+    let p = view.transform_point3(center);
+    let [x, y] = [p.x, p.y].map(|v| (v / step).round() * step);
+    let z = (p.z / DEPTH_STEP).round() * DEPTH_STEP;
+    let (near, far) = (-z - above, -z + below);
+    Mat4::orthographic_rh(x - half, x + half, y - half, y + half, near, far) * view
+}
+
+/// The map for the last sun of the day. It does not turn with the eye.
+fn last_map(eye: Vec3) -> Mat4 {
+    let sun = Mat4::look_to_rh(Vec3::ZERO, -sky::last_toward(), Vec3::Y);
+    fitted(sun, eye, LAST_BOX, 64.0, [DEPTH; 2])
+}
+
 /// Turns the world into the space of each map.
 fn maps(eye: Vec3, ahead: Vec3, toward: Vec3) -> [Mat4; MAPS] {
-    // Whole texels keep the edges of shadows still while the camera moves. Large maps
-    // move in longer steps, so that they need to be drawn less often.
-    let fitted = |view: Mat4, center: Vec3, half: f32, texels: f32, [above, below]: [f32; 2]| {
-        let step = half * 2.0 / SIDE as f32 * texels;
-        let p = view.transform_point3(center);
-        let [x, y] = [p.x, p.y].map(|v| (v / step).round() * step);
-        let z = (p.z / DEPTH_STEP).round() * DEPTH_STEP;
-        let (near, far) = (-z - above, -z + below);
-        Mat4::orthographic_rh(x - half, x + half, y - half, y + half, near, far) * view
-    };
     let sun = Mat4::look_to_rh(Vec3::ZERO, -toward, Vec3::Y);
     let down = Mat4::look_to_rh(Vec3::ZERO, Vec3::NEG_Y, Vec3::Z);
     std::array::from_fn(|i| {
@@ -105,6 +117,23 @@ impl Plan {
         for map in (0..MAPS).filter(|map| due[*map]) {
             self.matrices[map] = wanted[map];
             self.stale[map] = false;
+        }
+        due
+    }
+}
+
+/// The map for the last sun of the day, which rests while nothing needs it.
+#[derive(Default)]
+struct Evening {
+    matrix: Mat4,
+    drawn: bool,
+}
+
+impl Evening {
+    fn step(&mut self, wanted: Mat4, needed: bool) -> bool {
+        let due = needed && !(self.drawn && self.matrix == wanted);
+        if due {
+            (self.matrix, self.drawn) = (wanted, true);
         }
         due
     }
@@ -179,6 +208,11 @@ struct Uniform {
     drifts: [[f32; 4]; LAYERS],
     /// Where the storm flickers along X and Z, how bright, and how bright a bolt rises there.
     storm: [f32; 4],
+    last_map: [f32; 16],
+    /// Direction of the last sun of the day, then the width of a texel in its map.
+    last_toward: [f32; 4],
+    /// What blocks that hold its light give back.
+    last_light: [f32; 4],
 }
 
 /// Compiles a shader that can use `sky.wgsl`, `clouds.wgsl`, `light.wgsl`, `underground.wgsl`
@@ -254,7 +288,10 @@ pub struct Light {
     uniform: crate::gpu::Buffer,
     maps: Vec<Map>,
     plan: Plan,
-    due: [bool; MAPS],
+    evening: Evening,
+    due: [bool; MAPS + 1],
+    /// Whether any block gives back the last sunlight of the day.
+    lasting: bool,
     /// Light from blocks that glow, and where it comes from.
     glow: [crate::gpu::Texture; 2],
     glows: bool,
@@ -285,7 +322,7 @@ impl Light {
             size: wgpu::Extent3d {
                 width: SIDE,
                 height: SIDE,
-                depth_or_array_layers: MAPS as u32,
+                depth_or_array_layers: MAPS as u32 + 1,
             },
             mip_level_count: 1,
             sample_count: 1,
@@ -475,7 +512,7 @@ impl Light {
             label: Some("Shadow map layout"),
             entries: &[uniform_entry(wgpu::ShaderStages::VERTEX)],
         });
-        let maps = (0..MAPS as u32)
+        let maps = (0..=MAPS as u32)
             .map(|layer| {
                 let matrix = buffer("Shadow map matrix", 64);
                 let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -615,7 +652,9 @@ impl Light {
             uniform,
             maps,
             plan: Plan::default(),
-            due: [false; MAPS],
+            evening: Evening::default(),
+            due: [false; MAPS + 1],
+            lasting: false,
             glow,
             glows: false,
         }
@@ -624,6 +663,12 @@ impl Light {
     /// Call this after land has appeared, changed or gone.
     pub fn changed(&mut self) {
         self.plan.changed();
+        self.evening.drawn = false;
+    }
+
+    /// Without blocks that give back the last sunlight, no map for it is ever drawn.
+    pub fn set_lasting(&mut self, lasting: bool) {
+        self.lasting = lasting;
     }
 
     /// Without glowing blocks nearby, the shaders skip looking for their light.
@@ -686,8 +731,15 @@ impl Light {
     pub fn prepare(&mut self, queue: &crate::gpu::Queue, mood: &Mood, view: &View) {
         let View { eye, ahead, .. } = *view;
         let [right, up] = view.sides();
-        self.due = self.plan.step(maps(eye, ahead, mood.toward));
-        for (matrix, map) in self.plan.matrices.iter().zip(&self.maps) {
+        let last_light = if self.lasting {
+            mood.afterglow
+        } else {
+            Vec3::ZERO
+        };
+        let due = self.plan.step(maps(eye, ahead, mood.toward));
+        self.due[..MAPS].copy_from_slice(&due);
+        self.due[LAST] = self.evening.step(last_map(eye), last_light != Vec3::ZERO);
+        for (matrix, map) in self.matrices().iter().zip(&self.maps) {
             queue.write_buffer(
                 &map.matrix,
                 0,
@@ -700,13 +752,12 @@ impl Light {
         let order = [order.up, order.down, 0].map(|v| v as f32);
         let flicker = mood.flicker;
         let bolt = flicker.light * f32::from(u8::from(mood.rises));
+        // Eyes that are used to the dark must not make lava blinding.
+        let adapted = (sky::DAYLIGHT / mood.exposure).powf(0.9);
         let uniform = Uniform {
             maps: self.plan.matrices.map(|matrix| matrix.to_cols_array()),
             texels: SUN_BOXES.map(|half| half * 2.0 / SIDE as f32),
-            // Eyes that are used to the dark must not make lava blinding.
-            eye: eye
-                .extend((sky::DAYLIGHT / mood.exposure).powf(0.9))
-                .to_array(),
+            eye: eye.extend(adapted).to_array(),
             toward: mood.toward.extend(0.0).to_array(),
             sun: mood.sun.extend(0.0).to_array(),
             sky: mood.sky.extend(0.0).to_array(),
@@ -751,8 +802,24 @@ impl Light {
                 flicker.light,
                 bolt,
             ],
+            last_map: self.evening.matrix.to_cols_array(),
+            last_toward: sky::last_toward()
+                .extend(LAST_BOX * 2.0 / SIDE as f32)
+                .to_array(),
+            last_light: (last_light * adapted).extend(0.0).to_array(),
         };
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
+    }
+
+    /// Where each map was when it was last drawn.
+    fn matrices(&self) -> [Mat4; MAPS + 1] {
+        std::array::from_fn(|i| {
+            self.plan
+                .matrices
+                .get(i)
+                .copied()
+                .unwrap_or(self.evening.matrix)
+        })
     }
 
     /// Draws what blocks the light into the maps that need it: first what uses `Vertex` alone, then
@@ -765,6 +832,7 @@ impl Light {
         mut near: impl FnMut(&mut crate::gpu::RenderPass<'_>, &Reach),
         mut far: impl FnMut(&mut crate::gpu::RenderPass<'_>, &Reach),
     ) {
+        let matrices = self.matrices();
         for (i, map) in self.maps.iter().enumerate().filter(|(i, _)| self.due[*i]) {
             let mut pass = recorder
                 .encoder
@@ -783,7 +851,7 @@ impl Light {
                     occlusion_query_set: None,
                     multiview_mask: None,
                 });
-            let reach = Reach::new(self.plan.matrices[i], i < STEADY, false);
+            let reach = Reach::new(matrices[i], i < STEADY, false);
             let [solid, distant] = if i == OVERHEAD {
                 &self.overhead
             } else {

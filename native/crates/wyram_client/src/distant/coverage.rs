@@ -187,9 +187,13 @@ impl Coverage {
         // One after the other, because two tiles may wait for each other.
         for key in self.leaving_tiles.iter().copied().collect::<Vec<_>>() {
             let may_go = columns(key).all(|column| {
+                // Outside the view there is no need to search for a replacement.
+                if !in_view(column) {
+                    return true;
+                }
                 let next = self.finest(column, Some(key));
                 let full = is_full(self.marks[index(column)], self.layers);
-                tile_may_go(next, full, in_view(column))
+                tile_may_go(next, full, true)
             });
             if may_go {
                 self.leaving_tiles.remove(&key);
@@ -211,9 +215,19 @@ impl Coverage {
 
     /// Gives the columns under a tile to their finest ready tiles.
     fn assign(&mut self, key: TileKey) {
-        for column in columns(key) {
-            let owner = self.finest(column, None);
-            self.set(column, owner, self.marks[index(column)]);
+        // Ring one is the finest possible tile. Every coarser tile covers
+        // whole ring-one tiles, including at negative coordinates. Resolve
+        // ownership once per such tile, but preserve each column's marks.
+        let [cell, x, z] = key;
+        let width = span(2, 0).len();
+        for start_z in span(cell, z).step_by(width) {
+            for start_x in span(cell, x).step_by(width) {
+                let corner = [start_x, start_z];
+                let owner = self.finest(corner, None);
+                for column in columns(tile(1, corner)) {
+                    self.set(column, owner, self.marks[index(column)]);
+                }
+            }
         }
     }
     /// Distance in chunks from a chunk to the nearest place without a mark. Beyond `near`

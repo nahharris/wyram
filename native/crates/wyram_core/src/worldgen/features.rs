@@ -1,7 +1,7 @@
 use super::{
     Column, Feature, Generator, Realm,
     caverns::Nearby,
-    kelp, noise,
+    groves, kelp, noise, structures,
     trees::{self, Tree},
     waterfalls,
 };
@@ -12,6 +12,9 @@ pub struct Instance<'a> {
     pub sea_level: i32,
     pub tree: Option<Box<Tree>>,
     pub kelp: Option<Box<kelp::Plant>>,
+    pub lantern: u16,
+    /// Seed and local bedrock sampled once for the entire outcrop.
+    pub outcrop: Option<(u64, super::formations::Form)>,
     /// The brook that a waterfall belongs to.
     pub water: Option<waterfalls::Water>,
 }
@@ -65,7 +68,11 @@ impl Instance<'_> {
             if id != 0 && p[1] < bottom {
                 return id;
             }
-            return tree.grown(self.feature, offset, id, cell, ground - self.anchor[1]);
+            let grown = tree.grown(self.feature, offset, id, cell, ground - self.anchor[1]);
+            if self.lantern != 0 && grown == self.feature.block && id == 0 {
+                return self.lantern;
+            }
+            return grown;
         }
         let here = match self.realm {
             Realm::Ocean => {
@@ -139,6 +146,16 @@ impl Instance<'_> {
         let f = self.feature;
         if y < 0 || y >= f.height || x.abs() > f.radius || z.abs() > f.radius {
             return 0;
+        }
+        if let Some((seed, form)) = self.outcrop {
+            if matches!(form, super::formations::Form::Cactus) {
+                return if x.abs() <= 2 && z.abs() <= 2 && self.cactus(offset, cell) > 0 {
+                    f.accent
+                } else {
+                    0
+                };
+            }
+            return form.block(f, seed, offset, cell);
         }
         let r = f64::from(f.radius);
         let h = f64::from(f.height);
@@ -233,7 +250,9 @@ impl Instance<'_> {
         }
         let elbow = if first { height / 3 } else { height / 2 };
         let tip = height - if first { 2 } else { 1 };
-        if y == elbow || (along.abs() == f.radius && (elbow..=tip).contains(&y)) {
+        if y == elbow
+            || (along.abs() == if f.kind == 1 { 2 } else { f.radius } && (elbow..=tip).contains(&y))
+        {
             if y == tip { f.accent } else { f.block }
         } else {
             0
@@ -258,6 +277,16 @@ pub fn instances_where<'a>(
     wanted: impl Fn(Realm) -> bool,
 ) -> Vec<Instance<'a>> {
     let mut out = vec![];
+    // Groves share anchor candidates. Only evaluate the climate and
+    // ground once when several profiles visit the same planting square.
+    let shared = g.realms[Realm::Surface as usize].len() > 1;
+    let regional = shared && wanted(Realm::Surface) && g.region_ids().is_some();
+    let clearings = if regional {
+        structures::clearings(g, min, max)
+    } else {
+        vec![]
+    };
+    let mut anchors = std::collections::HashMap::new();
     for (biome, b) in g.settings.biomes.iter().enumerate() {
         if !wanted(b.realm) {
             continue;
@@ -268,7 +297,21 @@ pub fn instances_where<'a>(
         let sealed = sealed.into_iter().flat_map(|s| &s.features);
         let all = sealed.map(|f| (f, true));
         let all = all.chain(b.features.iter().map(|f| (f, false)));
-        for (f, only_sealed) in all.filter(|(f, _)| f.density > 0.0) {
+        let grids = all
+            .filter(|(f, _)| {
+                f.kind == groves::SPREADING || (f.kind < groves::SPREADING && f.density > 0.0)
+            })
+            .flat_map(|(f, sealed)| {
+                // Forests get a second draw near the corner between four planting
+                // squares. The original tree, its shape and the open families keep
+                // their original draws. Only the original row can carry a fig walk.
+                let infill = regional
+                    && f.kind == groves::SPREADING
+                    && f.spacing >= 17
+                    && b.grove.as_ref().is_some_and(|g| g.infill());
+                std::iter::once((f, sealed, false)).chain(infill.then_some((f, sealed, true)))
+            });
+        for (f, only_sealed, infill) in grids {
             // Both parts of kelp are submerged. Distant runs keep the water.
             if f.kind == kelp::KIND && (cell > 1 || min[1] > g.settings.sea_level) {
                 continue;
@@ -278,16 +321,21 @@ pub fn instances_where<'a>(
                 continue;
             }
             let s = f.spacing;
-            for gz in (min[2] - f.radius).div_euclid(s)..=(max[2] + f.radius).div_euclid(s) {
-                for gx in (min[0] - f.radius).div_euclid(s)..=(max[0] + f.radius).div_euclid(s) {
-                    let hash = noise::hash(g.seed ^ f.salt, gx, 0, gz);
+            let reach = groves::radius(b, f);
+            let pad = reach + i32::from(infill);
+            for gz in (min[2] - pad).div_euclid(s)..=(max[2] + pad).div_euclid(s) {
+                for gx in (min[0] - pad).div_euclid(s)..=(max[0] + pad).div_euclid(s) {
+                    let hash = noise::hash(g.seed ^ f.salt, gx, i32::from(infill), gz);
                     // Each floor of the caves draws for itself.
                     let in_caves = b.realm == Realm::Underworld;
                     if f.kind == kelp::KIND {
                         if !kelp::sprouts(g.seed, &b.features, f, gx, gz) {
                             continue;
                         }
-                    } else if !in_caves && noise::unit(hash) >= f.density {
+                    } else if !in_caves
+                        && f.kind != groves::SPREADING
+                        && noise::unit(hash) >= f.density
+                    {
                         continue;
                     }
                     // Keep the blades of neighboring stalks and the roots of trees apart.
@@ -299,18 +347,76 @@ pub fn instances_where<'a>(
                         f.radius.min(trees::REACH)
                     };
                     let offset = |axis| {
-                        margin + (noise::hash(hash, axis, 0, 0) % (s - 2 * margin) as u64) as i32
+                        let draw = noise::hash(hash, axis, 0, 0);
+                        if infill {
+                            (draw % 3) as i32 - 1
+                        } else {
+                            margin + (draw % (s - 2 * margin) as u64) as i32
+                        }
                     };
                     let square = [gx * s, gz * s];
                     let x = square[0] + offset(1);
                     let z = square[1] + offset(2);
+                    if x < min[0] - reach
+                        || x > max[0] + reach
+                        || z < min[2] - reach
+                        || z > max[2] + reach
+                    {
+                        continue;
+                    }
+                    if f.kind == groves::SPREADING
+                        && clearings.iter().any(|&([a, b], r)| {
+                            (x - a).abs() <= r
+                                && (z - b).abs() <= r
+                                && (x - a).pow(2) + (z - b).pow(2) <= r * r
+                        })
+                    {
+                        continue;
+                    }
                     if in_caves && !g.may_have_caves([x, z], [min[1], max[1]], nearby) {
                         continue;
                     }
-                    let mut column = g.column(x, z);
-                    if !column.has(biome) {
+                    // Trees follow the planting patch across the climate line.
+                    // A position still has exactly one owner, even on the second grid.
+                    let owns = |c: &Column| {
+                        if f.kind == groves::SPREADING {
+                            c.stand.is_some_and(|s| s.biome == biome)
+                        } else {
+                            c.has(biome)
+                        }
+                    };
+                    let mut column = if shared && b.grove.is_some() {
+                        let at = anchors.entry([x, z]).or_insert_with(|| g.column(x, z));
+                        if !owns(at) {
+                            continue;
+                        }
+                        at.clone()
+                    } else {
+                        g.column(x, z)
+                    };
+                    if !owns(&column) {
                         continue;
                     }
+                    // Only one species wins each planting position.
+                    let (f, hash) = if f.kind == groves::SPREADING {
+                        let Some(tree) = groves::choose(g, b, &column, nearby, [x, z], hash) else {
+                            continue;
+                        };
+                        if noise::unit(hash) >= tree.density
+                            || (x - min[0]).min(max[0] - x) < -tree.radius
+                            || (z - min[2]).min(max[2] - z) < -tree.radius
+                        {
+                            continue;
+                        }
+                        (tree, noise::hash(hash ^ tree.salt, x, 0, z))
+                    } else {
+                        (f, hash)
+                    };
+                    let outcrop = column
+                        .stand
+                        .filter(|_| f.kind == 1)
+                        .zip(b.grove.as_ref())
+                        .map(|(s, grove)| (hash, s.formation(grove, s.biome == biome, hash)));
                     let mut stand = |y: i32| {
                         let [low, high] = heights(f, y);
                         if low <= max[1] && high >= min[1] {
@@ -320,7 +426,26 @@ pub fn instances_where<'a>(
                                 realm: b.realm,
                                 sea_level: g.settings.sea_level,
                                 tree: (f.root != 0).then(|| {
-                                    let mut tree = Tree::new(f, hash, cell == 1);
+                                    let mut tree = Tree::for_profile(
+                                        f,
+                                        hash,
+                                        cell == 1,
+                                        b.grove.as_ref().map_or(0, |g| g.profile),
+                                    );
+                                    if f.kind >= groves::SPREADING
+                                        && let Some(grove) = &b.grove
+                                    {
+                                        if cell == 1
+                                            && !infill
+                                            && grove.profile == 6
+                                            && f.kind == groves::VASE
+                                        {
+                                            tree.set_walk(f, [x, y, z], hash, grove.local);
+                                        }
+                                        tree.set_fringe(
+                                            grove.fringe[usize::from(f.kind - groves::SPREADING)],
+                                        );
+                                    }
                                     // Even a tip beyond this chunk needs the same cave data as
                                     // the trunk. Two root lengths fit in Nearby's 17-block margin.
                                     let near = |v: i32, i: usize| {
@@ -337,6 +462,8 @@ pub fn instances_where<'a>(
                                 }),
                                 kelp: (f.kind == kelp::KIND)
                                     .then(|| kelp::Plant::grow(g, f, [x, y, z], square, hash)),
+                                lantern: groves::lantern(g, b, f, x, z, hash),
+                                outcrop,
                                 water: None,
                             });
                         }
@@ -472,6 +599,8 @@ mod tests {
             // Even a root that would come out below the island.
             tree: Some(Box::new(Tree::with_a_taproot(6))),
             kelp: None,
+            lantern: 0,
+            outcrop: None,
             water: None,
         };
         for y in foot - 6..foot {

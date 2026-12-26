@@ -16,6 +16,7 @@ fn texture(top: Face, side: Face) -> Texture {
         bottom: top.clone(),
         top,
         side,
+        afterglow: vec![],
     }
 }
 
@@ -42,7 +43,7 @@ fn palette(limit: usize) -> Palette {
 fn picks(palette: &Palette, id: usize, kind: usize) -> Vec<Pixels> {
     let look = palette.surfaces[id * 3 + kind][1];
     let first = (look & 0xffff) as usize;
-    let count = (look >> 16 & 0xff) as usize;
+    let count = (look >> 16 & 0x7f) as usize;
     palette.picks[first..first + count]
         .iter()
         .map(|layer| palette.drawings[*layer as usize])
@@ -61,6 +62,51 @@ fn faces_pick_their_drawings_by_weight_and_share_equal_ones() {
     assert_eq!(palette.surfaces[2 * 3][1] & UPRIGHT, UPRIGHT);
     assert_eq!(palette.surfaces[2 * 3][1] >> MOTION, 4);
     assert_eq!(picks(&palette, 4, 1), [] as [Pixels; 0]);
+}
+
+/// The mark belongs to one block, also if another one has the same drawing.
+#[test]
+fn only_marked_colors_of_a_block_hold_sunlight() {
+    let half = encoded(|i| if i < PIXELS / 2 { RED } else { BLUE });
+    let faces = || vec![(2, half.clone()), (1, encoded(|_| BLUE))];
+    let top = vec![(1, encoded(|_| BLUE))];
+    let bark = Texture {
+        afterglow: vec![RED],
+        ..texture(top.clone(), faces())
+    };
+    let textures = HashMap::from([(1, bark), (2, texture(top, faces()))]);
+    let colors = HashMap::from([(1, RED), (2, RED)]);
+    let palette = Palette::new(&colors, &Descriptors::default(), &textures, 256);
+    assert!(palette.has_afterglow());
+    let look = |id: usize, kind: usize| palette.surfaces[id * 3 + kind][1];
+    assert_eq!(
+        [0, 1, 2].map(|kind| look(1, kind) & LASTING),
+        [0, LASTING, 0]
+    );
+    assert_eq!([0, 1, 2].map(|kind| look(2, kind) & LASTING), [0; 3]);
+    assert_eq!(picks(&palette, 1, 1), picks(&palette, 2, 1));
+
+    let held = |id| {
+        let first = (look(id, 1) & 0xffff) as usize;
+        [0, 2].map(|pick| palette.lasting[palette.picks[first + pick] as usize])
+    };
+    assert_eq!(held(1), [Some(u64::from(u32::MAX)), Some(0)]);
+    assert_eq!(held(2), [None; 2]);
+    let alphas = |held| {
+        let bytes = mips(&[RED; PIXELS], false, held);
+        [0, PIXELS - 1, 64 + 16 + 4].map(|pixel| bytes[pixel * 4 + 3])
+    };
+    assert_eq!(alphas(held(1)[0]), [255, 0, 128]);
+    assert_eq!(alphas(None), [255; 3]);
+}
+
+#[test]
+fn textures_of_older_engines_hold_no_sunlight() {
+    let text = r#"{"upright":true,"motion":0,"top":[],"side":[],"bottom":[]"#;
+    let old: Texture = serde_json::from_str(&format!("{text}}}")).unwrap();
+    assert!(old.afterglow.is_empty());
+    let new: Texture = serde_json::from_str(&format!("{text},\"afterglow\":[[1,2,3]]}}")).unwrap();
+    assert_eq!(new.afterglow, [[1, 2, 3]]);
 }
 
 #[test]
@@ -135,7 +181,7 @@ fn smaller_versions_keep_the_light_of_the_drawing() {
             *pixel = [255; 3];
         }
     }
-    let bytes = mips(&pixels);
+    let bytes = mips(&pixels, false, None);
     assert_eq!(bytes.len(), (64 + 16 + 4 + 1) * 4);
     let level = |first: usize| bytes[first * 4..].iter().step_by(4).copied();
     assert_eq!(level(64).take(4).collect::<Vec<_>>(), [255, 255, 0, 0]);
@@ -180,4 +226,61 @@ fn shaders_are_valid_without_a_graphics_card() {
             .validate(&module)
             .unwrap_or_else(|error| panic!("{}", error.emit_to_string(&source)));
     }
+}
+
+/// A spray, a cube and ground cover share a red left half beside magenta.
+fn half_empty() -> Palette {
+    use wyram_core::shape::{GROUND_COVER, SPRAY, Shapes};
+    let colors = HashMap::from([(1, BLUE), (2, BLUE), (3, BLUE)]);
+    let half = encoded(|i| if i % SIDE < 4 { RED } else { EMPTY });
+    let look = || texture(vec![(1, half.clone())], vec![(1, half.clone())]);
+    let mut descriptors = Descriptors::new(std::iter::empty());
+    descriptors.shapes = Shapes::new(vec![(1, SPRAY, vec![]), (3, GROUND_COVER, vec![])]).unwrap();
+    let textures = HashMap::from([(1, look()), (2, look()), (3, look())]);
+    Palette::new(&colors, &descriptors, &textures, 256)
+}
+
+#[test]
+fn magenta_is_empty_only_in_cutouts() {
+    let palette = half_empty();
+    let color = |id: usize| palette.surfaces[id * 3 + 1][0].to_le_bytes();
+    assert_eq!(color(1), [200, 10, 20, 255]);
+    assert_ne!(color(2)[..3], RED);
+    assert_eq!(palette.surfaces[3 * 3][0].to_le_bytes(), color(1));
+    // The same drawing takes two layers, as only one of them has holes.
+    assert_eq!(palette.drawings.len(), 2);
+    assert_eq!(palette.cutouts, [true, false]);
+    let shown = |id| palette.icon(id).runs().map(|run| run.3).collect::<Vec<_>>();
+    assert_eq!(shown(1), [RED; 16]);
+    assert!(shown(2).contains(&EMPTY));
+}
+
+#[test]
+fn empty_pixels_never_color_the_ones_beside_them() {
+    let pixels = half_empty().drawings[0];
+    let bytes = mips(&pixels, true, None);
+    let pixels: Vec<_> = bytes.as_chunks::<4>().0.iter().collect();
+    assert_eq!(pixels.len(), 64 + 16 + 4 + 1);
+    assert!(pixels.iter().all(|pixel| pixel[..3] == RED));
+    let shown = |at: std::ops::Range<usize>| pixels[at].iter().map(|p| p[3]).collect::<Vec<_>>();
+    assert_eq!(shown(0..8), [255, 255, 255, 255, 0, 0, 0, 0]);
+    assert_eq!(shown(80..84), [255, 0, 255, 0]);
+    assert_eq!(shown(84..85), [128]);
+    assert!(
+        mips(&[EMPTY; PIXELS], true, None)
+            .iter()
+            .skip(3)
+            .step_by(4)
+            .all(|a| *a == 0)
+    );
+}
+
+#[test]
+fn only_blocks_can_be_cut_out() {
+    let sheet = Paint::block(65_535, 4, false);
+    assert!(!sheet.is_cutout() && sheet.cutout().is_cutout());
+    assert_eq!((sheet.cutout().id(), sheet.cutout().face()), (65_535, 4));
+    assert!(!sheet.cutout().is_clear());
+    // This blue sets the same bit.
+    assert!(!Paint::plain([255; 3]).is_cutout());
 }

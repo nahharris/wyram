@@ -5,9 +5,10 @@ defmodule Wyram.Character.Step do
 
   Each phase gathers the questions of all creatures into one batch: what abilities ask, room for a
   new posture, the sweep that moves the bodies, and what abilities ask and correct about the
-  arrival. See `Wyram.Ability` for what runs in between.
+  arrival. See `Wyram.Ability` for what runs in between. Creatures that walk against a low lip share
+  two more batches that bring them up. Without one there are none.
   """
-  alias Wyram.Character.{Posture, Query, Runner}
+  alias Wyram.Character.{Lip, Posture, Query, Runner}
   alias Wyram.Character.Profile, warn: false
 
   # How many sweeps and rays one terrain call takes.
@@ -54,7 +55,8 @@ defmodule Wyram.Character.Step do
            {:ok, ready} <- postures(wishes, collision),
            moves = Enum.map(ready, &move/1),
            {:ok, results} <- collision.(Enum.map(moves, &elem(&1, 3))),
-           {:ok, moves} <- arrive(met(moves, results), collision, @corrections) do
+           {:ok, moves} <- climb(met(moves, results), collision),
+           {:ok, moves} <- arrive(moves, collision, @corrections) do
         {:ok, Map.new(moves, &settle(&1, entries))}
       end
     end
@@ -138,6 +140,30 @@ defmodule Wyram.Character.Step do
     end)
   end
 
+  # Walking goes up a low lip by itself. Abilities then see the arrival on top of it.
+  defp climb(moves, collision) do
+    {lips, others} =
+      Enum.split_with(moves, fn {_, creature, _, _, contact} -> Lip.meets?(creature, contact) end)
+
+    if lips == [], do: {:ok, moves}, else: climb(lips, others, collision)
+  end
+
+  defp climb(lips, others, collision) do
+    sweeps = Enum.map(lips, &elem(&1, 3))
+
+    with {:ok, risen} <- collision.(Enum.map(sweeps, &Lip.rise/1)),
+         across = Enum.zip_with(sweeps, risen, &Lip.across/2),
+         {:ok, results} <- collision.(across) do
+      climbed =
+        Enum.zip_with([lips, across, results], fn [move, way, result] ->
+          {id, creature, input, sweep, contact} = move
+          {id, creature, input, sweep, Lip.contact(creature, sweep, contact, way, result)}
+        end)
+
+      {:ok, climbed ++ others}
+    end
+  end
+
   # Abilities look at where a creature would end up. A correction is swept like any other move, and
   # then all of them look again. A creature that finds no place all agree on stays where it was, and
   # stands there only if there is still ground.
@@ -168,7 +194,8 @@ defmodule Wyram.Character.Step do
       with {:ok, results} <- collision.(Enum.map(staying, &here/1) ++ sweeps),
            {here, results} = Enum.split(results, length(staying)),
            {below, results} = Enum.split(results, length(staying)),
-           {:ok, moves} <- arrive(met(moves, results), collision, corrections - 1),
+           {:ok, moves} <- climb(met(moves, results), collision),
+           {:ok, moves} <- arrive(moves, collision, corrections - 1),
            do:
              {:ok, moves ++ met(staying, Enum.zip(here, below), &Runner.stayed/3) ++ kept ++ done}
     end

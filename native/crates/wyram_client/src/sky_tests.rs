@@ -232,6 +232,7 @@ fn light_never_comes_from_below_and_never_jumps() {
             |m: &Mood| m.dark,
             |m: &Mood| m.horizon,
             |m: &Mood| m.zenith,
+            |m: &Mood| m.afterglow,
         ] {
             let change = (part(&pair[1]) - part(&pair[0])).abs().max_element();
             assert!(change < 0.06, "{hour}: {change}");
@@ -242,6 +243,49 @@ fn light_never_comes_from_below_and_never_jumps() {
             assert!(pair[0].sun.max_element() + pair[1].sun.max_element() < 0.02);
         }
     }
+}
+
+#[test]
+fn the_last_sunlight_comes_back_at_dusk_and_fades() {
+    let left = |hour| brightness(at(hour).afterglow);
+    for hour in [0.0, 5.0, 6.0, 7.0, 12.0, 17.0, 20.0, 23.9] {
+        assert_eq!(left(hour), 0.0, "{hour}");
+    }
+    // It is strongest once the sun is gone, and the ground is dark long before it ends.
+    let [low, dusk, late] = [17.8, 18.6, 19.4].map(left);
+    assert!(low < dusk * 0.8 && late < dusk * 0.6 && late > dusk * 0.2);
+    assert!(left(19.0) > dusk * 0.8);
+    assert!(brightness(at(19.0).sky) < brightness(at(12.0).sky) * 0.2);
+    // It comes from where the sun goes down.
+    assert!(last_toward().x < -0.9 && last_toward().y > 0.1);
+}
+
+#[test]
+fn clouds_of_the_evening_leave_less_sunlight_for_the_dusk() {
+    let clear = brightness(under(18.6, 0.0).afterglow);
+    assert!(brightness(under(18.6, 1.0).afterglow) < clear * 0.15);
+
+    let change = |sky: &mut Sky, now, hours: f32| {
+        let hour = sky.hour;
+        sky.receive(Message {
+            now,
+            ..message(hour)
+        });
+        for _ in 0..(hours * 600.0) as u32 {
+            sky.advance(0.1);
+        }
+    };
+    // Weather that comes after the sun has gone makes no difference to it.
+    let mut late_storm = in_weather(16.0, Weather::default());
+    change(&mut late_storm, Weather::default(), 2.1);
+    change(&mut late_storm, STORM, 0.5);
+    assert!((brightness(late_storm.mood(0.0).afterglow) / clear - 1.0).abs() < 0.05);
+    let mut late_sky = in_weather(16.0, STORM);
+    change(&mut late_sky, STORM, 2.1);
+    change(&mut late_sky, Weather::default(), 0.5);
+    assert!(brightness(late_sky.mood(0.0).afterglow) < clear * 0.15);
+    // Above the clouds, the evening was clear.
+    assert!((brightness(late_sky.mood(3000.0).afterglow) / clear - 1.0).abs() < 0.05);
 }
 
 #[test]

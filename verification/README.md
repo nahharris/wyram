@@ -327,6 +327,13 @@ check classifies coordinates independently of the lookup order. It uses
 one arbitrary matching handle and any six optional handles. Missing data
 must prevent a result. The shape is recomputed on each immutable snapshot.
 
+For fixed shapes the check uses no neighbors. With one nonzero handle
+and each coordinate within 1,000,020 of the origin, it checks the spray
+target, the ground cover target at 1/256 above the floor and all seven
+layer heights. Only layers report a solid height. This check covers
+shape decoding and bounds. The engine and mesh tests exercise walking,
+hooks and the single ground cover face.
+
 [Sweep](lean/Sweep.lean) uses inclusive runs of grid slots. A whole cell
 is one block slot or sixteen sixteenth slots. A connecting box takes a
 subinterval per axis. The model follows the candidate search in `sweep_by`
@@ -610,6 +617,18 @@ underworld and the shells of sealed caverns are left out, as they change the gro
 on purpose. The choice within a realm, the shape of the land and the caves are
 replaced there. Other proofs run the real ones with a list of biomes that lies
 nowhere in memory, so reading any biome of another realm fails.
+
+`every_realm_leaves_the_others` gives each populated realm two biomes,
+or three in the changed realm. None has a grove. To keep Kani from expanding
+all the Surface profiles, two stubs check the early returns of `region` and
+`stand`. They assert that the real `region_ids` finds no atlas and that
+the chosen ground has neither a border nor a grove. A fixture that enables
+either path must fail these checks. The proof does not cover the atlas.
+In [the grove tests](../native/crates/wyram_core/tests/worldgen_groves.rs),
+`replacing_two_plain_biomes_with_the_atlas_leaves_the_other_realms_in_place`
+compares 32,768 columns using the real generator. It visits all 20 Surface
+families and both biome choices in each other realm.
+
 [Air](lean/Air.lean) proves that the shares of all biomes add up to 1, with every
 rounding, for up to 32 biomes in each realm. It is about a copy of the few lines in
 Rust. The solver behind Kani finds such sums of fractions too hard.
