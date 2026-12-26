@@ -81,7 +81,7 @@ Every place is therefore drawn once, and nothing in view disappears before its r
 
 Two textures of 1,024 by 1,024 columns pass this to the shaders: the ring that each column shows, and 128 bits for the marks of its layers. Both repeat, after 16,384 blocks sideways and 2,048 blocks up, which is more than the widest view and the highest world. A kept tile can begin 352 + 6 chunks away and extend 63 more. The inclusive span of 843 columns fits without wrapping onto itself. With the old period, columns −256 and +256 shared a mark. `distant/coverage.wgsl` reads both maps and `underground.wgsl` reads the marks. The picture, all shadow maps and the map of water use it, so light and picture always agree. A face on the border between two places belongs to the block behind it.
 
-The overhead map covers the loaded chunks in a square 512 blocks across, centered on the eye. Beyond its edge, a distant face takes its water color and depth from the liquid run touching it. The client keeps wet and dry faces separate when it joins quads. Each distant vertex carries an extra four bytes for the liquid handle and the height of its surface in quarter blocks. The tile sent by the engine already has these runs. A lake on a floating island therefore colors its own bed while ground beneath the island stays dry.
+The overhead map covers the loaded chunks in a square 512 blocks across, centered on the eye. Beyond its edge, a distant face takes its water color and depth from the liquid run touching it. The client keeps wet and dry faces separate when it joins quads. Each distant face carries four bytes for the liquid handle and the height of its surface in quarter blocks. The tile sent by the engine already has these runs. A lake on a floating island therefore colors its own bed while ground beneath the island stays dry.
 
 A tile is not drawn at all while marks cover every block behind its faces, in all columns that show it. `distant/mesh.rs` tells where these blocks are for each column of a tile. The shaders leave such faces out anyway, so the picture stays the same. Chunks and tiles are drawn from near to far. A pixel of a tile that gives way is left before it is lit.
 
@@ -93,6 +93,19 @@ Loaded chunks and tiles can differ in height by a few blocks. Extra faces inside
 Clear water at the top of a chunk either ends there or goes on in the chunk above. Such a chunk is drawn once the one above is loaded. Until then distant terrain stays, also at the upper edge of the ball.
 
 The finest tiles also tell how high the ground is, so that caves stay dark although the rock above them is not loaded. See [lighting.md](lighting.md#underground).
+
+### Faces
+
+The graphics card keeps 16 bytes for each face of a tile, and 16 for the tile itself: where it begins, the size of its cells and its ring. The shaders make the four corners from both. The picture, all shadow maps and the map of water read the same record. `distant/packed.rs` tells what each bit means, and `distant/packed.wgsl` takes the same steps in the shaders. The layout follows from what a face can be:
+
+- Sideways, a face covers 1 to 32 whole cells of its tile. Its first cell and its size are numbers of 5 bits, with one less than the size. The cells are 1 to 32 blocks wide, so positions are whole blocks and stay exact up to the border of the world.
+- Heights are those of the world. The lower edge is a whole block and has 16 bits, as in the packets, which is more than the highest world needs.
+- The upper edge can lie anywhere in a block. Depending on how far a liquid flows, it fills its place in steps from a half to an eighth, and sevenths and fifths share no fixed step. It is stored as the float that the mesher calculated. A shader that added a height to the lower edge could round differently.
+- The block, the direction, the opacity and the liquid against the face keep all their bits.
+
+[Proofs](../verification/README.md) show that every face comes out as it went in. A test with a graphics card compares the shaders with the proved code.
+
+Development builds can keep four whole corners for each face instead, as before. Set `WYRAM_PACKED_FACES=0` when the client starts, or compare both ways with `mise run pictures -- -Ways game,loose-faces`.
 
 Distant faces name their block and direction like those of loaded chunks, and both read colors and drawings from the same tables.
 
@@ -108,13 +121,15 @@ At seed 2026 in the packaged game, the view starts in chunk (56, 48) with 11 loa
 | --- | ---: | ---: |
 | Tiles | 372 | 589 |
 | Packed column bytes | 7,819,256 | 12,545,910 |
-| Solid and liquid vertex bytes | 93,110,880 | 171,417,920 |
+| Solid and liquid faces, 16 bytes each and 16 for each tile | 18,628,128 | 34,293,008 |
+| The same faces before, 80 bytes each | 93,110,880 | 171,417,920 |
 | Face masks, heights and surface bytes | 2,082,304 | 10,798,592 |
-| Total mesh bytes | 95,193,184 | 182,216,512 |
+| Total mesh bytes | 20,710,432 | 45,091,600 |
+| Total mesh bytes before | 95,193,184 | 182,216,512 |
 
 A tile of the fifth ring covers 256 times the land of one in the first ring, so its cost comes from finding the trees and structures on it. Most small plants stand between its samples. The generator skips those before it looks up their ground and climate. Without this, the same comparison gave 6.06×, and a tile of the fifth ring took 78 ms instead of 41. All 1,176 tiles around two places kept exactly the same bytes.
 
-Packed columns grew 1.60× and mesh data grew 1.91×. These are payload lengths for one complete set of tiles. They exclude allocation overhead, spare capacity, shared indices, textures and in-flight work. They do not measure peak process memory or time until a playable frame.
+Packed columns grow 1.60× and mesh data 2.18×. These are payload lengths for one complete set of tiles. They exclude allocation overhead, spare capacity, shared indices, textures and in-flight work. They do not measure peak process memory or time until a playable frame.
 
 Run from the repository root in a fresh PowerShell session after `mise run check`. The first command that loads the game writes the packets under a new data directory. The ignored client test reads those packets without opening a window.
 
