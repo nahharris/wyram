@@ -39,6 +39,7 @@ roots = [
   {Wyram.Engine.ChunkStream, :loaded?, 3},
   {Wyram.Engine.ChunkStream, :keep?, 4},
   {Wyram.Engine.DistantTerrain, :least_rings, 1},
+  {Wyram.Engine.DistantTerrain, :most_rings, 1},
   {Wyram.Engine.LiquidFlow, :still?, 2},
   {Wyram.Engine.LiquidFlow, :next, 4},
   {Wyram.Engine.LiquidFlow, :may_write?, 3},

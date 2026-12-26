@@ -5,7 +5,7 @@ defmodule Wyram.Engine.DistantTerrainTest do
   alias Wyram.WorldGen.{Biome, Config}
 
   # Chunk columns from the player at which each ring ends, with a near radius of 11.
-  @ends [22, 44, 88, 176]
+  @ends [22, 44, 88, 176, 352]
 
   test "rings double the cell size and the distance" do
     assert DistantTerrain.rings(11, 0) == []
@@ -14,14 +14,25 @@ defmodule Wyram.Engine.DistantTerrainTest do
   end
 
   test "distant terrain always reaches at least 352 blocks" do
-    # The client has the same table in `settings.rs`. `verification` proves the rule.
-    least = %{1 => 4, 2 => 4, 3 => 3, 4 => 3, 5 => 3, 6 => 2, 10 => 2, 11 => 1}
-    for {near, rings} <- least, do: assert(DistantTerrain.least_rings(near) == rings)
+    table = Path.expand("../../../test/fixtures/rings.json", __DIR__)
+
+    for [near, least, most] <- table |> File.read!() |> Jason.decode!() do
+      assert DistantTerrain.least_rings(near) == least
+      assert DistantTerrain.most_rings(near) == most
+
+      for wish <- 0..5 do
+        count = DistantTerrain.ring_count(near, to_string(wish))
+        assert count == min(max(wish, least), most)
+        assert near * 2 ** count <= 352
+      end
+    end
+
     for near <- 2..11, do: assert(near * 16 * 2 ** DistantTerrain.least_rings(near) >= 352)
   end
 
   test "three rings are the default and fewer than needed are refused" do
-    for value <- [nil, "5", "far"], do: assert(DistantTerrain.ring_count(11, value) == 3)
+    for value <- [nil, "6", "far"], do: assert(DistantTerrain.ring_count(11, value) == 3)
+    assert DistantTerrain.ring_count(11, "5") == 5
     assert DistantTerrain.ring_count(11, "4") == 4
     assert DistantTerrain.ring_count(11, "0") == 1
     assert DistantTerrain.ring_count(6, "1") == 2
@@ -29,7 +40,7 @@ defmodule Wyram.Engine.DistantTerrainTest do
   end
 
   test "every column between the player and the horizon has a tile" do
-    for count <- 1..4, {cx, cz} = center <- [{0, 0}, {-7, 45}] do
+    for count <- 1..5, {cx, cz} = center <- [{0, 0}, {-7, 45}] do
       tiles = MapSet.new(DistantTerrain.keys(center, DistantTerrain.rings(11, count)))
       last = Enum.at(@ends, count - 1)
 
@@ -133,6 +144,17 @@ defmodule Wyram.Engine.DistantTerrainTest do
     assert {_, []} = drain(DistantTerrain.dispatch(DistantTerrain.refresh(stream), fetch), fetch)
   end
 
+  test "both chunks of a fifth-ring border cell refresh the neighboring tile" do
+    sent = MapSet.new([{32, -1, 0}, {32, 0, 0}])
+    stream = %{DistantTerrain.new(11, 5) | sent: sent}
+
+    for x <- [-2, -1, 0, 1] do
+      assert DistantTerrain.changed(stream, {x, 0, 3}).changed == sent
+    end
+
+    assert DistantTerrain.changed(stream, {2, 0, 3}).changed == MapSet.new([{32, 0, 0}])
+  end
+
   test "an edit during generation is not lost" do
     fetch = fn cell, keys -> {:ok, Enum.map(keys, &{&1, <<cell>>})} end
     {stream, []} = DistantTerrain.move(DistantTerrain.new(11, 1), {0, 0})
@@ -177,6 +199,11 @@ defmodule Wyram.Engine.DistantTerrainTest do
              ^first::binary-size(^size), 4::8, 5::signed-32, 6::signed-32, _::32,
              ^second::binary>> =
              bytes
+
+    assert {:ok, [{{-1, 2}, wide}]} = Native.distant_tiles(resource, 32, [{-1, 2}], [], [])
+
+    assert <<"WYD1", 1::16, 32, -1::signed-32, 2::signed-32, _::32, ^wide::binary>> =
+             IO.iodata_to_binary(DistantWire.encode([{{32, -1, 2}, wide}]))
 
     assert {:error, _} = Native.distant_tiles(resource, 3, [{0, 0}], [], [])
     assert {:error, _} = Native.distant_tiles(resource, 2, List.duplicate({0, 0}, 9), [], [])

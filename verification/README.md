@@ -25,8 +25,13 @@ translates fresh game code on each run.
 ### Kani placement and timings
 
 Each Kani runner lists the compiled harnesses and compares their count with the
-source declarations. The four memory-intensive harnesses named in
-[`large`](verify.sh) each keep a runner. For the rest, the runner reads
+source declarations. The five memory-intensive harnesses named in
+[`large`](verify.sh) each keep a runner. The `memory` part was added after three
+runners had shut down seconds after `bends_and_blades_share_a_face_and_stay_in_the_square`
+started beside it ([one of them](https://github.com/nahharris/wyram/actions/runs/52003219272/job/160788126297)).
+The logs show no reason, and too little memory is the likely one.
+
+For the rest, the runner reads
 [estimated milliseconds](kani-times.tsv) from the checked-out commit. It
 assigns the longest remaining harness to the lightest shard. Ties go to the
 first full name in byte order and the lower shard number.
@@ -170,7 +175,10 @@ code that cannot change a result.
 [Near](lean/Near.lean) proves which chunks the engine loads and how many rings
 it shows. `Near.InBall` and `Near.Fewest` are the written rules. The engine
 follows them for every integer, and the [harnesses](kani/src/near.rs) check the
-real client files against the same two rules. That both state the same rules
+real client files against the same rules. `Near.most` and
+`the_highest_ring_fits_the_view` check the highest of five rings within 352
+chunks for radii 2 through 44. The loaded radius still stops at 11.
+That both state the same rules
 is a review obligation. `Near.Listed` stands for the loops in
 `ChunkStream.keys/4`, which are not translated. A test compares the finished
 list with the rule for each radius. Functions that Lynx should translate take
@@ -671,7 +679,7 @@ including bare walls and the roof of the underworld. The height returned by
 stand in for terrain generation. Drawing can write the output runs but cannot
 change the borrowed column or settings. `thicken_shows_the_surface` checks
 at any height in five runs that smoothing preserves the protected part.
-The Rust tests compare real cells of width 2, 4, 8 and 16 with the same
+The Rust tests compare real cells of width 2, 4, 8, 16 and 32 with the same
 locations up close. They also exercise longer columns than the harness.
 
 ### Concurrent behavior in TLA+
@@ -720,8 +728,15 @@ and collection. It excludes cross-slot aliasing, pass order, timing accuracy,
 eventual completion and presentation. Rust tests exercise all four slots,
 out-of-order completion, saturation and unusable timestamps.
 
+The fifth ring must give each retained column a distinct map entry and let
+the finest ready tile keep drawing it until another mesh takes over. At 352
+chunks of reach plus six kept and 63 more in the last tile, each axis spans
+at most 843 columns. The [old period of 512 failed in Kani](https://github.com/nahharris/wyram/actions/runs/51991637944/job/160751168921)
+with a shared mark. This is why both maps and their shader masks grew to a
+period of 1,024. The regression uses columns −256 and +256 in one layer.
+
 In [Handover](tla/Handover.tla), chunks and distant tiles draw one place in turn.
-The engine sends and forgets chunks and the tiles of two rings in any order.
+The engine sends and forgets chunks and tiles in any order.
 Packets keep their order and may wait. Mesh and tile workers finish at any
 time. A frame takes its steps in the order of the client: packets, finished
 meshes, finished tiles, letting go of dropped terrain, drawing. The place may
@@ -731,9 +746,12 @@ leave the view and return in any frame. The model promises:
 - `NeverLost`: a place that was drawn and is in view is drawn again.
 - `NoGhost`: dropped terrain that is still drawn waits to go.
 
-The bounds are six packets, four mesh generations and two waiting packets.
+The original bounds are two rings, six packets, four mesh generations and
+two waiting packets. [Handover-five](tla/Handover-five.cfg) also checks five
+rings with four packets, starting empty or with all five tiles ready. Kani
+checks release with every subset of five ready rings.
 Six packets are enough to load a chunk and a tile, drop both, load the chunk
-again and get a coarser tile. The model has one layer, two rings and only
+again and get a coarser tile. The model has one layer and only
 checks safety. It leaves out the limit of 16,384 chunks that may wait at once.
 Beyond it, the farthest go early.
 

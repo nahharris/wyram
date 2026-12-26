@@ -57,7 +57,7 @@ run_cmd do
                ``Wear.same_end, ``Wear.break_takes_the_end,
                ``Wear.layers_keep_solid, ``Wear.layered_tile_keeps_solid,
                ``Wear.shown_has_no_open_side,
-               ``Near.box, ``Near.loaded, ``Near.ball, ``Near.rings, ``Near.oneFewest,
+               ``Near.box, ``Near.loaded, ``Near.ball, ``Near.rings, ``Near.oneFewest, ``Near.most,
                ``Near.keepBound, ``Near.keepAfterMove, ``Near.keepCurrent,
                ``Groups.rockBetween, ``Groups.chasmsStayClear, ``Groups.placesExist,
                ``Halls.within, ``Halls.walls, ``Halls.turned, ``Halls.island_holds,

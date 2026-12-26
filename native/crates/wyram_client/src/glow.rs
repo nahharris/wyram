@@ -523,6 +523,12 @@ impl Glow {
         self.slots.iter().any(|slot| slot.lit)
     }
 
+    /// Whether light is still being worked out.
+    #[cfg(test)]
+    pub fn is_busy(&self) -> bool {
+        self.busy > 0
+    }
+
     fn is_near_glow(&self, key: Key, chunks: i32) -> bool {
         self.glowing
             .iter()

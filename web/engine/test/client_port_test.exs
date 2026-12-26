@@ -97,8 +97,8 @@ defmodule Wyram.Web.ClientPortTest do
     view: view
   } do
     assert %{"near" => 4, "rings" => 3} = view
-    page_sends(port, %{type: "view", near: 6, rings: 4})
-    assert_receive {:packet, %{"type" => "view", "distant" => %{"near" => 6, "rings" => 4}}}
+    page_sends(port, %{type: "view", near: 11, rings: 5})
+    assert_receive {:packet, %{"type" => "view", "distant" => %{"near" => 11, "rings" => 5}}}
   end
 
   # The regular sample, on its way and waiting in the instance.
