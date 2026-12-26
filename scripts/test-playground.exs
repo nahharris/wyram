@@ -24,7 +24,9 @@ hook = Enum.find(Playground.layout(), &(&1.id == "hook"))
 {x, _, z} = Course.start(hook, "smooth")
 smooth = PluginManager.blocks()["test_playground:smooth"]
 ^smooth = World.get_block(floor(x), 1, floor(z) - 9)
-[^smooth] = PluginManager.refusing_hooks()
+# Woodland sprays also let a hook pass. The course's target still refuses it.
+true = smooth in PluginManager.refusing_hooks()
+false = stone in PluginManager.refusing_hooks()
 
 case step do
   "edit" ->

@@ -927,24 +927,14 @@ defmodule Wyram.Plugin.Linker do
     end
   end
 
+  # A solid block stops bodies in the shape that it is drawn in.
   defp match_collision(
-         %{geometry: %{primitive: :connecting}, collision: %{primitive: :cube}} = descriptor
-       ),
-       do: put_in(descriptor.collision.primitive, :connecting)
+         %{geometry: %{primitive: shape}, collision: %{primitive: :cube}} = descriptor
+       )
+       when shape in [:connecting, :layer],
+       do: put_in(descriptor.collision.primitive, shape)
 
   defp match_collision(descriptor), do: descriptor
-
-  defp validate_composition(
-         %{geometry: %{primitive: :connecting}, collision: %{primitive: :none}},
-         declaration
-       ),
-       do:
-         {:error,
-          Diagnostic.new!(
-            :invalid_capability_composition,
-            "connecting geometry requires solid collision",
-            declaration.source
-          )}
 
   defp validate_composition(descriptor, declaration) do
     if Descriptor.valid?(descriptor) do
@@ -953,11 +943,26 @@ defmodule Wyram.Plugin.Linker do
       {:error,
        Diagnostic.new!(
          :invalid_capability_composition,
-         "liquid requires explicit noncolliding cube geometry",
+         composition_error(descriptor),
          declaration.source
        )}
     end
   end
+
+  defp composition_error(%{liquid: _}),
+    do: "liquid requires explicit noncolliding cube geometry"
+
+  defp composition_error(%{geometry: %{primitive: shape}, collision: %{primitive: :none}})
+       when shape in [:connecting, :layer],
+       do: "#{shape} geometry requires solid collision"
+
+  defp composition_error(%{geometry: %{primitive: :spray}, collision: %{primitive: :none}}),
+    do: "spray geometry requires an opaque or emissive material"
+
+  defp composition_error(%{geometry: %{primitive: :spray}}),
+    do: "spray geometry requires explicit noncolliding Collision{shape: :none}"
+
+  defp composition_error(_), do: "these capabilities do not make a supported block"
 
   defp materialize_capability(capability, candidates) do
     with {:ok, provider} <- Provider.for_config(capability.config_module, candidates),

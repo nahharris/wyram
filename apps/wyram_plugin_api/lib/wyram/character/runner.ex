@@ -269,13 +269,15 @@ defmodule Wyram.Character.Runner do
     below = Contact.new(below, by)
     grounded = creature.grounded and below.grounded
     touched = if grounded, do: below.touched, else: {nil, nil, nil}
+    here = Contact.new(here, @still)
 
     %Contact{
       position: creature.position,
       grounded: grounded,
       impact: @still,
       touched: touched,
-      immersion: Contact.new(here, @still).immersion
+      immersion: here.immersion,
+      slowing: here.slowing
     }
   end
 

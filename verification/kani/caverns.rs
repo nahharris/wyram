@@ -52,6 +52,7 @@ fn any_column(g: &Generator) -> Column {
         openings: vec![],
         sealed: vec![],
         trail: vec![],
+        stand: None,
     }
 }
 

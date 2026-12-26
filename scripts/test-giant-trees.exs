@@ -10,7 +10,7 @@ woods = Enum.find(config.biomes, &(&1.id == "wyram:woodland"))
 alone = fn tree ->
   biomes =
     for b <- config.biomes do
-      %{b | features: [], structures: if(b == woods, do: [tree], else: [])}
+      %{b | features: [], grove: nil, structures: if(b == woods, do: [tree], else: [])}
     end
 
   {:ok, world} = WorldGenerator.compile(%{config | biomes: biomes}, context.seed, nil, blocks)
@@ -39,9 +39,12 @@ around = fn world, {x, y, z}, radius, height ->
   chunks
 end
 
-[wood, root, branch, leaves, dead, grass] =
-  for name <- ~w(wood root branch leaves dead_wood grass),
-      do: Map.fetch!(blocks, "wyram:" <> name)
+id = fn name -> Map.fetch!(blocks, "wyram:" <> name) end
+species = ~w(archwood wellheart broadmast)
+shells = Enum.map(species, &id.("weathered_" <> &1))
+grass = id.("forest_loam_grass")
+oak = id.("mantle_oak_log")
+oak_leaves = id.("mantle_oak_leaves")
 
 [living] = Enum.filter(woods.structures, &(&1.salt == 512))
 {young, [place | _]} = alone.(living)
@@ -57,6 +60,12 @@ count = fn chunks, id, low, high ->
     n -> n + 1
   end
 end
+
+[kind] =
+  Enum.filter(species, &(count.(chunks, id.(&1 <> "_log"), ground + 23, ground + 40) > 300))
+
+[wood, root, branch, leaves] =
+  for part <- ~w(log root branch leaves), do: id.(kind <> "_" <> part)
 
 true = count.(chunks, root, ground - 8, ground + 8) > 20
 true = count.(chunks, wood, ground + 23, ground + 40) > 300
@@ -79,14 +88,15 @@ end
 
 Code.require_file("test-hollow-forms.exs", __DIR__)
 HollowForms.check(hollow)
+HollowForms.living(living)
 
 {old, [home, inland | _]} = alone.(hollow)
 {_, ground, _} = home
 chunks = around.(old, home, 3, 8)
-true = count.(chunks, dead, ground + 30, ground + 65) > 5000
+[dead] = Enum.filter(shells, &(count.(chunks, &1, ground + 30, ground + 65) > 5000))
 true = count.(chunks, grass, ground + 28, ground + 115) > 50
-true = count.(chunks, wood, ground + 28, ground + 115) > 50
-true = count.(chunks, leaves, ground + 28, ground + 125) > 500
+true = count.(chunks, oak, ground + 28, ground + 115) > 50
+true = count.(chunks, oak_leaves, ground + 28, ground + 125) > 500
 
 # The old crown still reaches out over the forest, even above the little
 # trees on its lower shoulders. A tall straight tube cannot satisfy this.
@@ -157,20 +167,23 @@ body = hd(PluginManager.character_definitions()).body
 {height, _} = body.postures.stand
 true = body.radius <= 0.375 and height <= 1.375
 
-for {x, y, z, steps, material} <- [{-2489, 4, -2356, 23, dead}, {-342, 57, 1348, 28, wood}] do
+for {x, y, z, steps, material} <- [
+      {-2489, 4, -2359, 20, id.("weathered_wellheart")},
+      {-342, 57, 1348, 28, id.("wellheart_log")}
+    ] do
   for dz <- 0..steps do
     true = World.get_block(x, y - 1, z - dz) != 0
   end
 
   walks =
     for dz <- 0..(steps - 1) do
-      {{x + 0.5, y / 1, z - dz + 0.5}, {0.0, 0.0, -1.0}, body.radius, height}
+      {{x + 0.5, y + 0.125, z - dz + 0.5}, {0.0, 0.0, -1.0}, body.radius, height}
     end
 
   {:ok, results} = Wyram.Engine.Collision.sweep(walks)
 
   for {result, dz} <- Enum.with_index(results, 1) do
-    finish = {x + 0.5, y / 1, z - dz + 0.5}
+    finish = {x + 0.5, y + 0.125, z - dz + 0.5}
     {^finish, {false, false, false}, false, _} = result
   end
 
@@ -184,17 +197,33 @@ end
 # opening, but the wall wins where the living leaves would cross it.
 biomes = for b <- config.biomes, do: %{b | structures: []}
 {:ok, bare} = WorldGenerator.compile(%{config | biomes: biomes}, context.seed, nil, blocks)
-oak_leaves = Map.fetch!(blocks, "wyram:mantle_oak_leaves")
-oak_log = Map.fetch!(blocks, "wyram:mantle_oak_log")
-[{_, data}] = WorldGenerator.chunks(bare, [{16, 0, 56}])
-{:ok, ^oak_leaves} = Native.read_block(data, 0, 12, 3)
-^dead = World.get_block(256, 12, 899)
-^oak_log = World.get_block(234, 16, 899)
+
+foliage =
+  for tree <- woods.features,
+      tree.root != nil,
+      do: Map.fetch!(blocks, Wyram.Block.Ref.canonical_id(tree.accent))
+
+keys = for x <- 13..16, z <- 54..57, y <- 0..1, do: {x, y, z}
+with_giant = Map.new(WorldGenerator.chunks(context, keys))
+
+changes =
+  for {key, data} <- WorldGenerator.chunks(bare, keys),
+      {leaf, i} <- Enum.with_index(for(<<b::little-16 <- data>>, do: b)),
+      leaf in foliage,
+      uniq: true do
+    {:ok, now} = Native.read_block(with_giant[key], rem(i, 16), div(i, 256), rem(div(i, 16), 16))
+    if now == leaf, do: :survives, else: now
+  end
+
+true = dead in changes and :survives in changes
 
 # On a slope, the shell and the living trunk continue through the ground
 # on both sides. Use the inland shell. At the coastal site this ring
 # crosses a two-block opening with the arch three blocks above the grass.
-for {world, {x, _, z}, bark, radius} <- [{old, inland, dead, 18}, {young, place, wood, 4}] do
+for {world, {x, _, z}, materials, radius} <- [
+      {old, inland, shells, 18},
+      {young, place, [wood], 4}
+    ] do
   positions =
     for i <- 0..15,
         angle = :math.pi() * i / 8,
@@ -204,7 +233,8 @@ for {world, {x, _, z}, bark, radius} <- [{old, inland, dead, 18}, {young, place,
 
   heights =
     for {{px, pz}, col} <- Enum.zip(positions, columns),
-        World.get_block(px, col.height + 3, pz) == bark do
+        bark = World.get_block(px, col.height + 3, pz),
+        bark in materials do
       for dy <- -1..2, do: ^bark = World.get_block(px, col.height + dy, pz)
       col.height
     end
@@ -215,5 +245,6 @@ end
 # A Crownback crosses a hollow at this site. The earlier population keeps
 # its bone even where the shell alone would have placed dead wood.
 [{_, shell}] = WorldGenerator.chunks(old, [{539, 2, 1177}])
-{:ok, ^dead} = Native.read_block(shell, 13, 13, 5)
+{:ok, crossing} = Native.read_block(shell, 13, 13, 5)
+true = crossing in shells
 true = World.get_block(8637, 45, 18_837) == Map.fetch!(blocks, "wyram:bone")

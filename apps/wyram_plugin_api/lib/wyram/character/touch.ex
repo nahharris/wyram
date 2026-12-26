@@ -5,6 +5,7 @@ defmodule Wyram.Character.Touch do
   - `slipperiness` goes from 0.0, full grip, to 1.0, no grip.
   - `bounciness` is the part of its impact speed that the side gives back, from 0.0 to 0.9.
   - `hooks` says whether a grappling hook holds on to the block.
+  - `slowing` is the part of its walking speed that a character loses on the block, from 0.0 to 0.9.
   - `block` is the name of the block, such as `"wyram:ice"`.
   - `side` is the side of the block: `:top` when a body stands on it, `:bottom` when it hits its
     head, and otherwise `:north`, `:south`, `:east` or `:west`. North faces -z and east +x.
@@ -21,6 +22,7 @@ defmodule Wyram.Character.Touch do
             slipperiness: 0.0,
             bounciness: 0.0,
             hooks: true,
+            slowing: 0.0,
             connecting: false
 
   @type side :: Wyram.Capability.Surface.side()
@@ -31,6 +33,7 @@ defmodule Wyram.Character.Touch do
           slipperiness: number(),
           bounciness: number(),
           hooks: boolean(),
+          slowing: number(),
           connecting: boolean()
         }
 

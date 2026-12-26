@@ -84,7 +84,11 @@ impl Kinds {
             };
             let color = colors.get(&id).filter(|_| body.emissive);
             Kind {
-                solid: id != 0 && body.opacity == 255 && body.top() >= 1.0,
+                // Light goes through the gaps of a spray, but not through lava around one.
+                solid: id != 0
+                    && body.opacity == 255
+                    && body.top() >= 1.0
+                    && (body.block != 0 || !descriptors.shapes.is_spray(id)),
                 // Glowing blocks look paler than they are drawn, and so does their light.
                 light: color
                     .map(|color| Vec3::from(color.map(crate::paint::light)).powf(0.6) * STRENGTH),

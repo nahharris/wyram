@@ -1,8 +1,11 @@
 //! Version 1 data-driven generation. Elixir resolves policy and refs; native loops own packed operations.
+mod boulders;
 mod caverns;
 mod distant;
 mod edits;
 mod features;
+mod groves;
+pub use groves::Grove;
 mod halls;
 mod islands;
 mod kelp;
@@ -50,6 +53,7 @@ pub struct Column {
     /// A cliff between mesa ledges, where rock reaches the surface.
     pub exposed: bool,
     pub climate: [f64; 6],
+    stand: Option<groves::Stand>,
     /// The biome of the ground, from the surface or the ocean. Biomes count in the order
     /// of `Generator::settings`.
     pub land: usize,
@@ -217,6 +221,7 @@ impl Generator {
         let own = |realm| move || self.own_climate(realm, p);
         Column {
             height: ground.height,
+            stand: self.stand(land, climate, p, ground.height),
             exposed: ground.exposed,
             climate,
             land,
@@ -480,7 +485,9 @@ impl Generator {
             rock: b.rock,
         };
         let land = biome(column.land);
-        let mut floor = ground(column.height, land);
+        let mut floor = column
+            .stand
+            .map_or_else(|| ground(column.height, land), |stand| stand.ground);
         if column.sea.is_none() && column.height < self.settings.sea_level {
             // Nothing that belongs on dry land grows below the sea.
             floor.surface = floor.soil;
@@ -507,8 +514,8 @@ impl Generator {
         if !valid_position(p) {
             return 0;
         }
+        let instances = self.near_structures(p, p);
         if p[1] > self.bounds().0 && p[1] <= self.bounds().1 {
-            let instances = structures::instances(self, p, p);
             let id = structures::block(&instances, p);
             if id > 0 {
                 return id;
@@ -526,7 +533,12 @@ impl Generator {
         if p[1] < self.bounds().0 || p[1] > self.bounds().1 || !features::may_grow(id, p, &column) {
             return id;
         }
-        features::grow(&features::instances(self, p, p, &nearby), id, p, &column)
+        let id = features::grow(&features::instances(self, p, p, &nearby), id, p, &column);
+        if id == 0 && p[1] == column.height + 1 {
+            self.herb(p, &column, &instances)
+        } else {
+            id
+        }
     }
     /// The data of one chunk: a single block if the chunk certainly holds nothing else,
     /// otherwise one block for every place. See `ChunkData`.
@@ -578,6 +590,18 @@ impl Generator {
         max[1] < self.bounds().0 || min[1] > self.bounds().1
     }
 
+    // Include the wall beside a sheltered plant, also at a chunk seam.
+    fn near_structures(&self, mut min: [i32; 3], mut max: [i32; 3]) -> Vec<structures::Instance> {
+        if self.settings.biomes.iter().any(|b| b.grove.is_some()) {
+            min[0] -= 1;
+            min[2] -= 1;
+            max[0] += 1;
+            max[2] += 1;
+            max[1] += 2;
+        }
+        structures::instances(self, min, max)
+    }
+
     /// What the chunks of a column share that lie from the first to the last layer.
     fn area(&self, [x, z]: [i32; 2], layers: (i32, i32)) -> Area<'_> {
         let (min, max) = (corners([x, layers.0, z]).0, corners([x, layers.1, z]).1);
@@ -587,7 +611,10 @@ impl Generator {
             .map(|[x, z]| ([x, z], self.column(x, z)))
             .collect();
         // Nothing opens the air above the ground.
-        if columns.iter().any(|(_, c)| c.height >= min[1]) {
+        if columns
+            .iter()
+            .any(|(_, c)| c.height + i32::from(c.stand.is_some()) >= min[1])
+        {
             nearby.open_all(&mut columns);
             nearby.trails(min, max, |[x, y, z], block| {
                 let index = (z - min[2]) as usize * CHUNK_SIDE + (x - min[0]) as usize;
@@ -597,7 +624,7 @@ impl Generator {
         Area {
             columns: columns.into_iter().map(|(_, column)| column).collect(),
             features: features::instances(self, min, max, &nearby),
-            structures: structures::instances(self, min, max),
+            structures: self.near_structures(min, max),
         }
     }
 
@@ -613,7 +640,10 @@ impl Generator {
                 let column = &area.columns[z * CHUNK_SIDE + x];
                 for y in 0..CHUNK_SIDE {
                     let p = [min[0] + x as i32, min[1] + y as i32, min[2] + z as i32];
-                    let id = self.natural_block(p, column, &features);
+                    let mut id = self.natural_block(p, column, &features);
+                    if id == 0 && p[1] == column.height + 1 {
+                        id = self.herb(p, column, &area.structures);
+                    }
                     let at = ((y * 16 + z) * 16 + x) * 2;
                     bytes[at..at + 2].copy_from_slice(&id.to_le_bytes());
                 }
@@ -700,6 +730,12 @@ impl Generator {
                     top = top.max(y);
                     break;
                 }
+            }
+        }
+        if top == c.height && c.stand.is_some() {
+            let p = [x, top + 1, z];
+            if self.herb(p, &c, &self.near_structures(p, p)) != 0 {
+                top += 1;
             }
         }
         top = self.top_structure_block(x, z, top).unwrap_or(top);

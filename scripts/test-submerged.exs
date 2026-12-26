@@ -39,6 +39,14 @@ case stage do
     {:ok, _} = World.set_block(63, 80, 540, blocks["wyram:water"])
     ^wet_root = set.(63, 540, blocks["wyram:root"])
 
+    for {plant, z} <- Enum.with_index(~w(reed cushion_moss), 550) do
+      water = Map.fetch!(blocks, "wyram:water")
+      wet = Map.fetch!(blocks, "wyram:#{plant}#in_wyram:water")
+      ^water = set.(63, z, water)
+      ^wet = set.(63, z, Map.fetch!(blocks, "wyram:" <> plant))
+      ^water = set.(63, z, 0)
+    end
+
     for {source, z} <- channels do
       for x <- 60..67, side <- -1..1 do
         {:ok, _} = World.set_block(x, 79, z + side, stone)

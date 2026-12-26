@@ -6,12 +6,15 @@ defmodule Wyram.Plugin.ContentCompiler do
   alias Wyram.Plugin.{Content, Diagnostic, Kind}
   alias Wyram.Plugin.DSL.StructLiteral
   alias Wyram.WorldGen.{Air, Biome, Carver, Caverns, Clouds, Config, Cover, Feature, Field}
-  alias Wyram.WorldGen.{Hall, Islands, Part, Realms, Rooms, Sealed, Structure, Terrain}
+  alias Wyram.WorldGen.{Grove, Hall, Islands, Part, Realms, Rooms, Sealed, Structure, Terrain}
   alias Wyram.WorldGen.Weather
 
-  @schemas [Air, Body, Feature, Field, Carver, Caverns, Clouds, Cover, Hall, Islands, Part] ++
-             [Realms, Rooms, Sealed, Structure, Terrain, Weather]
-  @block_fields [:surface, :soil, :rock, :water, :block, :accent, :root, :branch, :trail, :sprout]
+  @schemas [Air, Body, Feature, Field, Carver, Caverns, Clouds, Cover, Grove, Hall, Islands] ++
+             [Part, Realms, Rooms, Sealed, Structure, Terrain, Weather]
+  # The settings of a grove that list blocks.
+  @block_lists [:fringe, :floor, :beds]
+  @block_fields [:surface, :soil, :rock, :water, :block, :accent, :root, :branch, :trail] ++
+                  [:sprout, :lantern] ++ @block_lists
 
   def compile(plugin, declarations, catalog, dependencies) do
     with :ok <- unique(declarations), :ok <- validate_members(declarations, plugin) do
@@ -258,6 +261,13 @@ defmodule Wyram.Plugin.ContentCompiler do
       end)
 
     {Submerged.new!(fields), state, references}
+  end
+
+  defp field(key, values, state, active, source) when key in @block_lists and is_list(values) do
+    Enum.reduce(values, {[], state, []}, fn value, {values, state, refs} ->
+      {value, state, more} = field(key, value, state, active, source)
+      {values ++ [value], state, refs ++ more}
+    end)
   end
 
   defp field(:biomes, values, state, active, source) when is_list(values) do

@@ -102,6 +102,7 @@ defmodule Wyram.Engine.PluginCatalogTest do
           %{},
           %{hooks: false},
           %{slipperiness: sides, bounciness: bouncy, hooks: 0},
+          %{slipperiness: sides, bounciness: bouncy, slowing: 1.0},
           %{slipperiness: sides},
           %{slipperiness: 0.5, bounciness: bouncy},
           %{slipperiness: %{sides | top: 2.0}, bounciness: bouncy},
@@ -265,14 +266,26 @@ defmodule Wyram.Engine.PluginCatalogTest do
       |> put_in([:descriptor, :collision], %{primitive: :none})
       |> put_in([:descriptor, :liquid], %{flow_ms: 200, max_level: 1})
 
+    bark =
+      block("test_game", "bark", {1, 2, 3})
+      |> put_in(
+        [:descriptor, :material, :texture],
+        Map.put(texture, :afterglow, [{1, 2, 3}])
+      )
+
     stone = block("test_game", "stone", {4, 5, 6})
     grass = block("test_game", "grass", {4, 5, 6})
-    package = package("test_game", [water, stone, grass], [], game_config("test_game"))
+    package = package("test_game", [water, bark, stone, grass], [], game_config("test_game"))
     assert {:ok, registry} = PluginCatalog.build([package])
+
+    assert {%{afterglow: [[1, 2, 3]]} = lasting, textures} =
+             Map.pop!(registry.textures, registry.blocks["test_game:bark"])
+
+    assert JSON.encode!(lasting) =~ ~s("afterglow":[[1,2,3]])
 
     states = for {"test_game:water" <> _, id} <- registry.blocks, do: id
     assert length(states) == 3
-    assert Enum.sort(Map.keys(registry.textures)) == Enum.sort(states)
+    assert Enum.sort(Map.keys(textures)) == Enum.sort(states)
 
     # Only blocks that a player can hold need a picture.
     assert [{id, icon}] = Map.to_list(registry.icons)
@@ -280,7 +293,8 @@ defmodule Wyram.Engine.PluginCatalogTest do
     assert Base.decode64!(icon) == :binary.copy(<<5>>, 1024)
 
     for id <- states do
-      wire = registry.textures[id]
+      wire = textures[id]
+      refute Map.has_key?(wire, :afterglow)
       assert %{upright: true, motion: 0.5} = wire
       assert %{side: [[3, first], [1, _]], top: [[1, first]]} = wire
       assert Base.decode64!(first) == pixels

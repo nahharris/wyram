@@ -4,7 +4,7 @@ First family in the [Surface atlas](surface-atlas.md#woodland). The seven ordina
 
 Keep the cost of partial blocks low enough for a whole forest, including views across several stands and builds made from their pieces. The [close study](woodland-details.md) records the agreed approach to shapes, grouped vegetation, movement and rendering cost.
 
-The [first playable pass](../superpowers/specs/2026-12-25-woodland-surface.md) puts mantle oak, forest loam and granite on every new Surface. The family design below extends beyond what this pass generates.
+The [playable stands](../world-generation.md#woodland-stands) extend the [first build](../superpowers/specs/2026-12-25-woodland-surface.md) with seven woods, the three ancient species, local rocks and soils, ground cover and dusk light. The walks below also describe future work, including stream routes, harvesting clusters and turning bark into boards.
 
 ## The walk home
 

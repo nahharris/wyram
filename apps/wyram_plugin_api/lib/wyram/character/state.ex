@@ -67,10 +67,14 @@ defmodule Wyram.Character.State do
   @typedoc "A body to move, or a line to look along, from one point by a distance."
   @type query :: {vector(), vector(), number(), number()} | {:ray, vector(), vector()}
   @type touched :: {Touch.t() | nil, Touch.t() | nil, Touch.t() | nil}
-  @typedoc "What a sweep found, with an immersion where the body ends up in a liquid."
+  @typedoc """
+  What a sweep found, with an immersion where the body ends up in a liquid, and around that with a
+  slowing where it ends up in something that slows it.
+  """
   @type result ::
           {vector(), {boolean(), boolean(), boolean()}, boolean(), touched()}
           | {result(), Immersion.t()}
+          | {result(), float()}
   @doc "A creature made of a body and abilities, in the order in which they run."
   @spec new(Body.t(), [Wyram.Ability.settings()], vector()) :: t()
   def new(%Body{} = body, abilities, position) do

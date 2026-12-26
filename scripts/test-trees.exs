@@ -22,11 +22,23 @@ true = ids == MapSet.new([root, branch])
 variants = fn thin -> [thin | Enum.map(~w(water lava), &"#{thin}#in_wyram:#{&1}")] end
 fine = Enum.flat_map(~w(bright_bone_shaft bright_bone_slender bright_bone_tip), variants)
 
+trees =
+  ~w(mantle_oak white_birch copper_hazel flag_alder red_willow wing_maple seam_elm archwood wellheart broadmast)
+
+parts_for = fn part -> for tree <- trees, do: tree <> "_" <> part end
+
+timber =
+  ~w(wood dead_wood lantern_bark weathered_archwood weathered_wellheart weathered_broadmast) ++
+    parts_for.("log") ++ parts_for.("bark")
+
+ground =
+  ~w(grass dirt forest_loam sand shell_sand silt stone granite bone bright_bone weathered_bone
+            forest_loam_grass sandy_loam sandy_loam_grass red_clay red_clay_grass granite_gravel
+            granite_gravel_grass woodland_turf cobbles slate limestone sandstone)
+
 for {parts, names} <- [
-      {~w(root mantle_oak_root),
-       ~w(wood mantle_oak_log dead_wood grass dirt forest_loam sand shell_sand silt stone granite bone bright_bone weathered_bone) ++
-         fine},
-      {~w(branch mantle_oak_branch), ~w(wood mantle_oak_log dead_wood leaves mantle_oak_leaves)}
+      {["root" | parts_for.("root")], timber ++ ground ++ variants.("wet_mud") ++ fine},
+      {["branch" | parts_for.("branch")], timber ++ ["leaves" | parts_for.("leaves")]}
     ] do
   states = Enum.flat_map(parts, variants)
   expected = Enum.sort(Enum.map(states ++ names, &Map.fetch!(blocks, "wyram:" <> &1)))

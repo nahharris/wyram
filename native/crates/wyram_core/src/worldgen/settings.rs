@@ -276,6 +276,7 @@ pub struct Biome {
     pub mesas: Option<(Field, i32)>,
     /// The first world height and material of each new bed of rock.
     pub bands: Vec<(i32, u16)>,
+    pub grove: Option<super::Grove>,
     pub features: Vec<Feature>,
     pub structures: Vec<Structure>,
     /// Only biomes of the underworld have rooms and cover.
@@ -373,6 +374,7 @@ impl Default for Settings {
             elevation_offset: 0,
             mesas: None,
             bands: vec![],
+            grove: None,
             features: vec![],
             structures: vec![],
             rooms: None,
@@ -485,6 +487,7 @@ fn valid_content(b: &Biome, caverns: Option<&Caverns>) -> bool {
         && b.bands.iter().all(|(y, id)| (LOWEST..=HIGHEST).contains(y) && *id > 0)
         && b.bands.windows(2).all(|pair| pair[0].0 < pair[1].0)
         && b.features.len() <= 8
+        && super::groves::valid(b)
         && valid_features(&b.features, b.realm)
         // Roots need soil that nothing covers: neither the sea nor the roof of a cave.
         && (matches!(b.realm, Realm::Surface | Realm::Skies)
@@ -515,12 +518,12 @@ fn valid_content(b: &Biome, caverns: Option<&Caverns>) -> bool {
 impl Feature {
     pub(super) fn valid_limbs(&self) -> bool {
         (self.root == 0 && self.branch == 0)
-            || (self.kind == 0
+            || (matches!(self.kind, 0 | 7..=13)
                 && self.root > 0
                 && self.branch > 0
                 && !self.hangs
                 && self.radius >= 4
-                && self.height >= 10
+                && self.height >= if self.kind == 9 { 4 } else { 10 }
                 && self.support_depth >= 2)
     }
 }
@@ -529,7 +532,8 @@ fn valid_features(features: &[Feature], realm: Realm) -> bool {
     features.iter().enumerate().all(|(index, f)| {
         let kelp = f.kind == super::kelp::KIND;
         let spacing = if kelp { 4 } else { 16 };
-        f.kind <= super::kelp::KIND
+        (f.kind <= super::kelp::KIND
+            || ((7..=13).contains(&f.kind) && realm == Realm::Surface && f.root != 0))
             && (!kelp || super::kelp::valid(f, realm))
             && (0..=64).contains(&f.support_depth)
             && f.block > 0

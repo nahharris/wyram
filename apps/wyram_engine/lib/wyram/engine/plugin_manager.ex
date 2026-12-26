@@ -29,6 +29,8 @@ defmodule Wyram.Engine.PluginManager do
                               Wyram.Capability.Geometry,
                               Wyram.Capability.Tags,
                               Wyram.Shape.Connecting,
+                              Wyram.Shape.Spray,
+                              Wyram.Shape.Layer,
                               Wyram.Capability.Material,
                               Wyram.Capability.Liquid,
                               Wyram.Capability.Surface,
@@ -48,6 +50,7 @@ defmodule Wyram.Engine.PluginManager do
                               Wyram.WorldGen.Caverns,
                               Wyram.WorldGen.Cover,
                               Wyram.WorldGen.Feature,
+                              Wyram.WorldGen.Grove,
                               Wyram.WorldGen.Hall,
                               Wyram.WorldGen.Clouds,
                               Wyram.WorldGen.Islands,
@@ -152,6 +155,9 @@ defmodule Wyram.Engine.PluginManager do
 
   def beam_module_name(_), do: {:error, :invalid_beam}
 
+  # What `Wyram.Engine.Collision` reads.
+  @collision [:noncolliding, :surfaces, :passages, :immersion, :connecting]
+
   @impl true
   def init(options) do
     directory = Keyword.fetch!(options, :directory)
@@ -191,7 +197,7 @@ defmodule Wyram.Engine.PluginManager do
   def handle_call(:noncolliding, _from, state), do: {:reply, state.noncolliding, state}
 
   def handle_call(:collision, _from, state),
-    do: {:reply, Map.take(state, [:noncolliding, :surfaces, :immersion, :connecting]), state}
+    do: {:reply, Map.take(state, @collision), state}
 
   def handle_call(:placeable, _from, state), do: {:reply, state.placeable, state}
   def handle_call(:block_colors, _from, state), do: {:reply, state.colors, state}

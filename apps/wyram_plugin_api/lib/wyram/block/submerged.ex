@@ -9,8 +9,8 @@ defmodule Wyram.Block.Submerged do
       }
 
   The block and the liquid may come from different plugins. The block must leave room in its
-  place, as a `Wyram.Shape.Connecting` does, and the liquid must be one. The game is refused
-  otherwise.
+  place, as a `Wyram.Shape.Connecting`, `Wyram.Shape.Spray` or `Wyram.Shape.Layer` does, and the
+  liquid must be one. The game is refused otherwise.
 
   The place holds a source of the liquid. Taking the block out leaves that source behind.
   Players need nothing of this: a thin block that they put into a source keeps the liquid.

@@ -52,7 +52,7 @@ Wyram has these biomes:
 
 | Biome | Where | What one finds there |
 | --- | --- | --- |
-| Woodland | all Surface land | mantle oaks with their own logs, leaves, roots and branches, forest loam, granite boulders and bedrock, living and hollow giants, Crownback remains and petrified groves |
+| Woodland | all Surface land | seven woods with their own logs, bark, leaves, roots and branches, soil-specific grass, local outcrops, living and hollow giants, Crownback remains and petrified groves |
 | Open sea | cold and deep water away from the coasts | a wide, dark floor of silt with a few boulders and thin sea grass, now and then a pale coral as the only light, remains half sunk in the silt; the sky is gray and often misty |
 | Kelp forest | warm, shallow water along the coasts, on a floor lifted by up to 32 blocks | shell sand, kelp up to the surface, coral, sea grass |
 | Crystal dark | -100 down to the bottom of the world | halls of dark rock lit by blue crystals, chasms from the land, remains with halls around them, sealed caverns behind violet veins |
@@ -62,7 +62,7 @@ Wyram has these biomes:
 
 A new world with seed 2026 has everything close together. The coordinates are those in the corner of the screen. V switches flying on and off.
 
-1. **Woodland**, `672 12 672`, near the start. Walk between the trees and look up: the islands hang above.
+1. **Woodland**, `672 12 672`, near the start. Walk west to the granite at `633 11 678`. Another outcrop straddles the chunk boundary at `716 31 720`. Look up through the crowns for islands.
 2. **Oak woodland**, `800 36 835`. Look beneath the grass for forest loam and granite. Older worlds can still have mesas here.
 3. **Chasm**, `849 96 998`. A way down begins here. One can walk it without a fall, to a hall at `863 -200 1054`.
 4. **Crystal dark**, the hall itself. Blue crystals are the only light.
@@ -171,7 +171,7 @@ A field that is missing or means nothing in the realm fails the build. So does a
 
 Each field has scale in blocks, octave count and a salt. Ten required field names are checked, so misspellings fail during plugin compilation. Four of them are `underworld_temperature`, `underworld_humidity`, `skies_temperature` and `skies_humidity`. Carvers have their own fields, thresholds, vertical limits and surface buffers. The limits may lie beyond the world, so the default caves fit into a world of any height. The lowest layer is never opened, and neither are the three blocks below the floor of a [room](#rooms) or a way. `caverns` is the grid of the rooms. [Islands](#islands) have settings of their own; `islands: nil` disables them. Empty `carvers` disables carving. Biomes can add an elevation offset between -64 and 64 blocks.
 
-Feature kinds are `:tree`, `:boulder`, `:crystal` for a single spire, `:cactus`, `:cluster` for slender shards that lean out from one place, `:waterfall` for the water of [islands](#islands) and `:kelp` for the [kelp forests](#kelp-forests). A `:cactus` is a stem half to all of its configured height, with the accent at its tips. Stems at least five blocks high can turn arms up at the given radius when it is at least two. Coarse cells leave out the arms. Their block and accent materials remain logical plugin references. Placement has spacing, density, size and salt, and the realm of the biome decides where they stand. Radius is bounded to 16 blocks and height to 64. Each grid anchor evaluates in global coordinates; adjacent chunks recompute all anchors whose footprints touch them. This supports large trees crossing chunk and region boundaries without depending on generation order. Biomes sort by realm and ID, features sort by salt, and overlaps use that stable priority. A salt must be unique within its biome. Features fill empty cells. The buried ends of [roots](#trees-with-roots) can also replace ground. Those of the ocean also take the place of its water, but end at its surface. Those of the underworld end at its roof, stand on any floor with air above it and have no `support_depth`. With `hangs: true` they hang from the ceiling instead, upside down. This works only in the underworld. `support_depth` defaults to **0**, which preserves gaps and overhangs (for fallen logs and other intentionally suspended features). A positive value up to 64 extends only the base footprint downward with the feature's block material: tree trunks, rock bases or crystal bases, never canopies. Supports stop at the local terrain or island surface, preserving caves below it. Unsupported footprint columns beyond the configured depth, or beyond an island edge, are trimmed rather than left floating. The expanded vertical footprint participates in chunk overlap, so support fill is independent of chunk generation order. Wyram opts its island trees and boulders into support fill.
+In addition to the seven [grove forms](#woodland-stands), feature kinds are `:tree`, `:boulder`, `:crystal` for a single spire, `:cactus`, `:cluster` for slender shards that lean out from one place, `:waterfall` for the water of [islands](#islands) and `:kelp` for the [kelp forests](#kelp-forests). A `:cactus` is a stem half to all of its configured height, with the accent at its tips. Stems at least five blocks high can turn arms up at the given radius when it is at least two. Coarse cells leave out the arms. Their block and accent materials remain logical plugin references. Placement has spacing, density, size and salt, and the realm of the biome decides where they stand. Radius is bounded to 16 blocks and height to 64. Each grid anchor evaluates in global coordinates; adjacent chunks recompute all anchors whose footprints touch them. This supports large trees crossing chunk and region boundaries without depending on generation order. Biomes sort by realm and ID, features sort by salt, and overlaps use that stable priority. A salt must be unique within its biome. Features fill empty cells. The buried ends of [roots](#trees-with-roots) can also replace ground. Those of the ocean also take the place of its water, but end at its surface. Those of the underworld end at its roof, stand on any floor with air above it and have no `support_depth`. With `hangs: true` they hang from the ceiling instead, upside down. This works only in the underworld. `support_depth` defaults to **0**, which preserves gaps and overhangs (for fallen logs and other intentionally suspended features). A positive value up to 64 extends only the base footprint downward with the feature's block material: tree trunks, rock bases or crystal bases, never canopies. Supports stop at the local terrain or island surface, preserving caves below it. Unsupported footprint columns beyond the configured depth, or beyond an island edge, are trimmed rather than left floating. The expanded vertical footprint participates in chunk overlap, so support fill is independent of chunk generation order. Wyram opts its island trees and boulders into support fill.
 
 ### Kelp forests
 
@@ -192,6 +192,25 @@ An ocean biome can grow kelp with two thin blocks. Give them separate tags. Let 
 - Give the plant a `radius` from 1 to 3 and a `support_depth` of 0. Set `spacing` from 4 to 128, large enough for the whole width (twice the radius plus one). The first kelp feature to sprout on a given grid claims that square. Wyram uses the same spacing for kelp, both corals and sea grass so they cannot cut through one another.
 - Tall plants share part of the draw against `density` with their neighbors, so groves alternate with clearings. Shoots bend with a common current and spread their leaves below the surface. A sideways step stops at a slope. A blade always touches a stalk. The water depth and `height` both limit the tallest shoot.
 - With a configured height of up to 6 the same feature grows a low fan of the stalk material. These plants draw independently. Wyram uses them for small tufts of grass and forks of luminous coral.
+
+### Woodland stands
+
+A [grove](../apps/wyram_plugin_api/lib/wyram/world_gen/grove.ex) is optional on a Surface biome. The [Wyram plugin](../plugins/wyram/lib/biomes/surface.ex) sets the stand scale to 380 blocks and magic to 640 with different salts. These are noise scales. They do not fix a boundary at either distance. Temperature, humidity, erosion and height also influence the stand.
+
+| Place | Trees and understory |
+| --- | --- |
+| Bluebell Wood | Mantle oak, copper hazel and wing maple around grassy openings and bluebells |
+| Nursery Wood | White birch with wing maple on cooler shoulders, with bracken and patches of moss |
+| Hazel Banks | Copper hazel, flag alder and red willow on wet clay, with Potter’s Star and bracken. Reeds mark low banks. |
+| Hollow Wood | Rain Comb and Puffcaps can grow against tall sheltered walls of the giants. |
+| Root Vaults | Seam elms prefer limestone and the margins of openings. A tree by itself does not guarantee a passage. |
+| Lantern Bark | Some oaks in high magic hold amber light in their bark at dusk. This leaves terrain and water unchanged. |
+
+The seven forms share one grid with 17 blocks between opportunities. The spreading tree's salt places the candidate. A single draw selects a form from local conditions, then its density decides whether it grows. Each species has its own solid crowns and passable fringe. Some trees are young, broken or fallen. Low ground cover uses cutout sprays and layers measured in eighths of a block. Distant terrain omits this fine growth.
+
+Grass on forest loam, sandy loam, red clay and granite gravel has four distinct block IDs. Each keeps the underlying soil's side pixels and horizontal drawing when moved. Uncovered banks can also show cobbles, gravel or wet mud. Granite, sandstone, slate and limestone form the rock below. Within a grove the anchor's rock supplies a whole boulder, including its supports. The six shapes are split blocks, slumped slabs, stepped ledges, monoliths, fallen pieces and clusters. Each anchor picks its orientation and companion pieces once.
+
+Worlds without a grove keep their original tree and boulder shapes. A missing grove stays absent from the saved generator. To try the new stands, create a world even if you already played the first Woodland build.
 
 ### Trees with roots
 
@@ -224,7 +243,7 @@ for how to make them meet.
   lie below the top, so it never comes out underneath or hangs over the rim. It also
   stops at the bed of a brook, wet or dry, and no such tree stands in a bed. A trunk near
   the thin rim may have few roots or none.
-- `height` and `radius` shape the tree. Wyram's woodland uses 22 and 8. The high meadows
+- `height` and `radius` shape the tree. Wyram's mantle oak uses 22 and 9. The high meadows
   use 12 and 8, which gives low trunks and flat, wide crowns, as if the wind had pressed
   them down.
 - A chunk plans the same paths from the same anchor even when a tip crosses
@@ -566,7 +585,7 @@ On land and on the seabed the chance of burying the whole find is 72% for
 G1, 66% for G2 and 60% for G3. The target cover is 14, 7 and 3 blocks respectively.
 The other finds straddle the bed at the height of the particular pose.
 
-Forest loam, grass and mantle oak leaves collect on G1 and G2 at thresholds
+Forest loam, its grass and mantle oak leaves collect on G1 and G2 at thresholds
 of 0.56 and 0.37. G3 keeps its fine ribs exposed wherever the ground leaves
 them clear. In new worlds, a suitable Woodland site gets a 30% chance on each
 attempt. That keeps [the distance between finds](superpowers/specs/2026-12-25-woodland-surface.md#spacing) near the original targets.
@@ -683,8 +702,9 @@ The woodland also has two younger generations. Each has its own grid.
 | Third generation, living | 512 | 640 | 0 |
 
 Small trees grow on the broken rim and in the forks of the old limbs.
-One of five hollow forms has a living branch of its own. Roots and branches grip
-`wyram:dead_wood` through the `wyram:log` tag.
+One of five hollow forms has a living branch of its own. Archwood, Wellheart and Broadmast retain their own materials across all three generations.
+Branches and roots grip their weathered trunks through the `wyram:log` tag.
+Mantle oaks can take root high on the shoulders of a hollow tree.
 
 To grow your own, return a list of `Wyram.WorldGen.Structure` values from a
 builder and set `structures: {MyGame.Giants, :woodland}` in your biome.

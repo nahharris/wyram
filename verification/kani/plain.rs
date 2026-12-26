@@ -76,6 +76,7 @@ fn sampled_column(_: &Generator, height: i32, land: i32) -> Column {
         openings: vec![],
         sealed: vec![],
         trail: vec![],
+        stand: None,
     }
 }
 
@@ -338,6 +339,7 @@ fn any_settings(carvers: Vec<Carver>) -> Settings {
         elevation_offset: 0,
         mesas: None,
         bands: vec![],
+        grove: None,
         features: vec![],
         structures: vec![],
         rooms: None,
@@ -462,6 +464,7 @@ fn any_column(g: &Generator) -> Column {
         // Only `opened` reads it.
         sealed: vec![],
         trail: any_trail(),
+        stand: None,
     }
 }
 
@@ -547,6 +550,8 @@ fn any_instance(feature: &Feature, sea_level: i32) -> features::Instance<'_> {
         sea_level,
         tree: (feature.root != 0).then(trees::proofs::empty),
         kelp: (feature.kind == kelp::KIND).then(kelp::proofs::masks),
+        lantern: 0,
+        outcrop: None,
         water: (feature.kind == waterfalls::KIND && !feature.hangs && kani::any())
             .then(waterfalls::proofs::any_water),
     }
@@ -751,6 +756,7 @@ fn whole_ground(height: i32) -> Column {
         openings: vec![],
         sealed: vec![],
         trail: vec![],
+        stand: None,
     }
 }
 
@@ -1194,6 +1200,7 @@ fn sample_column() -> Column {
         openings: vec![],
         sealed: vec![],
         trail: vec![],
+        stand: None,
     }
 }
 

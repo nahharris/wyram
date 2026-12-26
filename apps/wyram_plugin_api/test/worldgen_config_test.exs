@@ -12,6 +12,7 @@ defmodule Wyram.WorldGenConfigTest do
     Cover,
     Feature,
     Field,
+    Grove,
     Hall,
     Islands,
     Part,
@@ -293,7 +294,6 @@ defmodule Wyram.WorldGenConfigTest do
     ref = Ref.new!("game", "stone")
     ground = %{id: "b", surface: ref, soil: ref, rock: ref}
     fall = %{kind: :waterfall, block: ref, accent: ref, radius: 12, height: 64}
-    assert Feature.kinds() == [:tree, :boulder, :crystal, :cactus, :cluster, :waterfall, :kelp]
     assert %{kind: :waterfall} = feature = Feature.new!(fall)
     assert Biome.new!(Map.merge(ground, %{realm: :skies, features: [feature]})).realm == :skies
     assert_raise ArgumentError, fn -> Feature.new!(%{fall | radius: 7}) end
@@ -501,6 +501,124 @@ defmodule Wyram.WorldGenConfigTest do
     for biome <- [sea, deep] do
       assert_raise ArgumentError, ~r/only trees of the realms :surface and :skies/, fn ->
         Biome.new!(biome)
+      end
+    end
+  end
+
+  # Worlds save the place of a kind in this list, so none can move.
+  test "every kind of feature keeps its number" do
+    first = [:tree, :boulder, :crystal, :cactus, :cluster, :waterfall, :kelp]
+    trees = ~w(spreading_tree slender_tree stool_tree tiered_tree weeping_tree)a
+    trees = trees ++ [:paired_tree, :vase_tree]
+    assert Feature.kinds() == first ++ trees
+    assert Feature.grove_kinds() == trees
+    assert Enum.find_index(Feature.kinds(), &(&1 == :spreading_tree)) == 7
+    assert Enum.find_index(Feature.kinds(), &(&1 == :vase_tree)) == 13
+  end
+
+  test "a grove names each of its blocks, in lists of a fixed length" do
+    grove = grove()
+    assert :ok = Grove.validate(grove)
+    assert %{grove: ^grove} = biome = Biome.new!(woodland())
+    names = for %Ref{local_id: name} <- Biome.references(biome), do: name
+
+    expected =
+      for {list, most} <- [fringe: 7, floor: 11, beds: 11], i <- 1..most, do: "#{list}#{i}"
+
+    assert Enum.sort(["lantern" | expected]) -- names == []
+
+    assert {"grove: floor: number 3 (reed):", Ref.new!("game", "floor3")} in Biome.named_places(
+             biome
+           )
+
+    assert {"grove: fringe: number 3 (stool_tree):", Ref.new!("game", "fringe3")} in Biome.named_places(
+             biome
+           )
+
+    assert {"grove: lantern:", grove.lantern} in Biome.named_places(biome)
+    assert Biome.new!(Map.drop(ground(), [:grove])).grove == nil
+
+    ref = Ref.new!("game", "stone")
+    wet = %Wyram.Block.Submerged{block: ref, liquid: ref}
+
+    for {bad, message} <- [
+          {%{fringe: tl(grove.fringe)}, "fringe: has 6 blocks, but takes 7"},
+          {%{floor: [ref | grove.floor]}, "floor: has 12 blocks, but takes 11"},
+          {%{beds: []}, "beds: has 0 blocks, but takes 11"},
+          {%{beds: ref}, "beds: is game:stone, but takes a list of 11 blocks"},
+          {%{floor: List.replace_at(grove.floor, 2, nil)},
+           "floor: number 3 (reed): is nil, but takes a block"},
+          {%{beds: List.replace_at(grove.beds, 8, wet)},
+           "beds: number 9 (wet mud): is game:stone in game:stone, but takes a block"},
+          {%{fringe: List.replace_at(grove.fringe, 0, "oak")},
+           "fringe: number 1 (spreading_tree): is \"oak\", but takes a block"},
+          {%{lantern: nil}, "lantern: is nil, but takes a block"},
+          {%{stands: nil}, "stands: is nil, but takes a %Wyram.WorldGen.Field{}"},
+          {%{magic: %Field{octaves: 6}},
+           "magic: octaves: is 6, but takes a whole number from 1 to 5"}
+        ] do
+      error = assert_raise ArgumentError, fn -> Grove.new!(Map.merge(fields(grove), bad)) end
+      assert error.message =~ message
+
+      forged = Map.merge(grove, bad)
+      error = assert_raise ArgumentError, fn -> Biome.new!(%{woodland() | grove: forged}) end
+      assert error.message =~ "grove: " <> message
+    end
+
+    assert_raise ArgumentError, ~r/grove: is 5, but takes a %Wyram.WorldGen.Grove{}/, fn ->
+      Biome.new!(%{woodland() | grove: 5})
+    end
+  end
+
+  test "a grove has each of its trees once at the same spacing, only on the surface" do
+    %{features: trees} = land = woodland()
+    ref = Ref.new!("game", "stone")
+    boulder = Feature.new!(%{block: ref, accent: ref, salt: 99, spacing: 64})
+    refused = fn fields -> assert_raise(ArgumentError, fn -> Biome.new!(fields) end).message end
+
+    assert length(Biome.new!(%{land | features: [boulder | trees]}).features) == 8
+    assert Biome.new!(%{land | features: Enum.reverse(trees)}).grove
+
+    assert refused.(%{land | features: tl(trees)}) =~
+             "grove: needs exactly one feature of the kind :spreading_tree, but features: has 0"
+
+    twice = [%{hd(trees) | salt: 98} | trees]
+
+    assert refused.(%{land | features: twice}) =~
+             "grove: needs exactly one feature of the kind :spreading_tree, but features: has 2"
+
+    apart = List.update_at(trees, 6, &%{&1 | spacing: 33})
+
+    assert refused.(%{land | features: apart}) =~
+             "but :spreading_tree has 32 and :vase_tree has 33"
+
+    lonely = ~r/:spreading_tree grows only in a biome of the realm :surface with a grove:/
+    assert refused.(%{land | grove: nil}) =~ lonely
+    # Neither the trees nor the grove itself belong to another realm.
+    skies = %{land | realm: :skies}
+    sea = Map.merge(land, %{realm: :ocean, water: ref})
+    deep = land |> Map.drop([:surface, :soil]) |> Map.put(:realm, :underworld)
+
+    for other <- [skies, sea, deep] do
+      assert refused.(other) =~ lonely
+      assert refused.(%{other | grove: nil}) =~ lonely
+      assert refused.(%{other | features: []}) =~ "grove: works only on the surface"
+    end
+
+    for tree <- trees do
+      least = if tree.kind == :stool_tree, do: 4, else: 10
+      assert :ok = Feature.validate(%{tree | height: least, radius: 4, support_depth: 2})
+
+      for {bad, message} <- [
+            {%{height: least - 1}, "takes at least #{least} for #{inspect(tree.kind)}"},
+            {%{radius: 3}, "takes at least 4 for"},
+            {%{support_depth: 1}, "takes at least 2 for"},
+            {%{root: nil}, "root: is nil, but takes a block for"},
+            {%{branch: nil}, "branch: is nil, but takes a block for"},
+            {%{root: nil, branch: nil}, "root: is nil"},
+            {%{hangs: true}, "hangs: is true, but takes false for"}
+          ] do
+        assert Feature.problem(Map.merge(tree, bad)) =~ message
       end
     end
   end
@@ -736,6 +854,39 @@ defmodule Wyram.WorldGenConfigTest do
 
     assert {:error, :invalid_worldgen} =
              Biome.validate(%{biome | structures: [structure, structure]})
+  end
+
+  defp fields(struct), do: Map.from_struct(struct)
+
+  defp ground do
+    ref = Ref.new!("game", "stone")
+    %{id: "woodland", realm: :surface, surface: ref, soil: ref, rock: ref}
+  end
+
+  defp grove do
+    blocks = fn list, most -> for i <- 1..most, do: Ref.new!("game", "#{list}#{i}") end
+
+    Grove.new!(%{
+      stands: %Field{salt: 71},
+      magic: %Field{salt: 73},
+      fringe: blocks.("fringe", 7),
+      floor: blocks.("floor", 11),
+      beds: blocks.("beds", 11),
+      lantern: Ref.new!("game", "lantern")
+    })
+  end
+
+  defp woodland do
+    [wood, leaves, root, branch] = Enum.map(~w(wood leaves root branch), &Ref.new!("game", &1))
+
+    trees =
+      for {kind, salt} <- Enum.with_index(Feature.grove_kinds(), 1) do
+        size = %{radius: 5, height: 13, support_depth: 6, spacing: 32, salt: salt}
+        blocks = %{block: wood, accent: leaves, root: root, branch: branch}
+        Feature.new!(Map.merge(size, Map.put(blocks, :kind, kind)))
+      end
+
+    Map.merge(ground(), %{features: trees, grove: grove()})
   end
 
   defp generator do

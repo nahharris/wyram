@@ -1,7 +1,7 @@
 use super::{
     Column, Feature, Generator, Realm,
     caverns::Nearby,
-    kelp, noise,
+    groves, kelp, noise,
     trees::{self, Tree},
     waterfalls,
 };
@@ -12,6 +12,9 @@ pub struct Instance<'a> {
     pub sea_level: i32,
     pub tree: Option<Box<Tree>>,
     pub kelp: Option<Box<kelp::Plant>>,
+    pub lantern: u16,
+    /// Seed and local bedrock sampled once for the entire outcrop.
+    pub outcrop: Option<(u64, u16)>,
     /// The brook that a waterfall belongs to.
     pub water: Option<waterfalls::Water>,
 }
@@ -65,7 +68,11 @@ impl Instance<'_> {
             if id != 0 && p[1] < bottom {
                 return id;
             }
-            return tree.grown(self.feature, offset, id, cell, ground - self.anchor[1]);
+            let grown = tree.grown(self.feature, offset, id, cell, ground - self.anchor[1]);
+            if self.lantern != 0 && grown == self.feature.block && id == 0 {
+                return self.lantern;
+            }
+            return grown;
         }
         let here = match self.realm {
             Realm::Ocean => {
@@ -139,6 +146,9 @@ impl Instance<'_> {
         let f = self.feature;
         if y < 0 || y >= f.height || x.abs() > f.radius || z.abs() > f.radius {
             return 0;
+        }
+        if let Some((seed, stone)) = self.outcrop {
+            return super::boulders::block(f, seed, stone, offset);
         }
         let r = f64::from(f.radius);
         let h = f64::from(f.height);
@@ -268,7 +278,9 @@ pub fn instances_where<'a>(
         let sealed = sealed.into_iter().flat_map(|s| &s.features);
         let all = sealed.map(|f| (f, true));
         let all = all.chain(b.features.iter().map(|f| (f, false)));
-        for (f, only_sealed) in all.filter(|(f, _)| f.density > 0.0) {
+        for (f, only_sealed) in all.filter(|(f, _)| {
+            f.kind == groves::SPREADING || (f.kind < groves::SPREADING && f.density > 0.0)
+        }) {
             // Both parts of kelp are submerged. Distant runs keep the water.
             if f.kind == kelp::KIND && (cell > 1 || min[1] > g.settings.sea_level) {
                 continue;
@@ -278,8 +290,9 @@ pub fn instances_where<'a>(
                 continue;
             }
             let s = f.spacing;
-            for gz in (min[2] - f.radius).div_euclid(s)..=(max[2] + f.radius).div_euclid(s) {
-                for gx in (min[0] - f.radius).div_euclid(s)..=(max[0] + f.radius).div_euclid(s) {
+            let reach = groves::radius(b, f);
+            for gz in (min[2] - reach).div_euclid(s)..=(max[2] + reach).div_euclid(s) {
+                for gx in (min[0] - reach).div_euclid(s)..=(max[0] + reach).div_euclid(s) {
                     let hash = noise::hash(g.seed ^ f.salt, gx, 0, gz);
                     // Each floor of the caves draws for itself.
                     let in_caves = b.realm == Realm::Underworld;
@@ -287,7 +300,10 @@ pub fn instances_where<'a>(
                         if !kelp::sprouts(g.seed, &b.features, f, gx, gz) {
                             continue;
                         }
-                    } else if !in_caves && noise::unit(hash) >= f.density {
+                    } else if !in_caves
+                        && f.kind != groves::SPREADING
+                        && noise::unit(hash) >= f.density
+                    {
                         continue;
                     }
                     // Keep the blades of neighboring stalks and the roots of trees apart.
@@ -304,6 +320,13 @@ pub fn instances_where<'a>(
                     let square = [gx * s, gz * s];
                     let x = square[0] + offset(1);
                     let z = square[1] + offset(2);
+                    if x < min[0] - reach
+                        || x > max[0] + reach
+                        || z < min[2] - reach
+                        || z > max[2] + reach
+                    {
+                        continue;
+                    }
                     if in_caves && !g.may_have_caves([x, z], [min[1], max[1]], nearby) {
                         continue;
                     }
@@ -311,6 +334,25 @@ pub fn instances_where<'a>(
                     if !column.has(biome) {
                         continue;
                     }
+                    // Only one anchor per square, even if several species could grow.
+                    let (f, hash) = if f.kind == groves::SPREADING {
+                        let Some(tree) = groves::choose(g, b, &column, nearby, [x, z], hash) else {
+                            continue;
+                        };
+                        if noise::unit(hash) >= tree.density
+                            || (x - min[0]).min(max[0] - x) < -tree.radius
+                            || (z - min[2]).min(max[2] - z) < -tree.radius
+                        {
+                            continue;
+                        }
+                        (tree, noise::hash(hash ^ tree.salt, x, 0, z))
+                    } else {
+                        (f, hash)
+                    };
+                    let outcrop = column
+                        .stand
+                        .filter(|_| f.kind == 1)
+                        .map(|s| (hash, s.ground.rock));
                     let mut stand = |y: i32| {
                         let [low, high] = heights(f, y);
                         if low <= max[1] && high >= min[1] {
@@ -321,6 +363,13 @@ pub fn instances_where<'a>(
                                 sea_level: g.settings.sea_level,
                                 tree: (f.root != 0).then(|| {
                                     let mut tree = Tree::new(f, hash, cell == 1);
+                                    if f.kind >= groves::SPREADING
+                                        && let Some(grove) = &b.grove
+                                    {
+                                        tree.set_fringe(
+                                            grove.fringe[usize::from(f.kind - groves::SPREADING)],
+                                        );
+                                    }
                                     // Even a tip beyond this chunk needs the same cave data as
                                     // the trunk. Two root lengths fit in Nearby's 17-block margin.
                                     let near = |v: i32, i: usize| {
@@ -337,6 +386,8 @@ pub fn instances_where<'a>(
                                 }),
                                 kelp: (f.kind == kelp::KIND)
                                     .then(|| kelp::Plant::grow(g, f, [x, y, z], square, hash)),
+                                lantern: groves::lantern(g, b, f, x, z, hash),
+                                outcrop,
                                 water: None,
                             });
                         }
@@ -472,6 +523,8 @@ mod tests {
             // Even a root that would come out below the island.
             tree: Some(Box::new(Tree::with_a_taproot(6))),
             kelp: None,
+            lantern: 0,
+            outcrop: None,
             water: None,
         };
         for y in foot - 6..foot {

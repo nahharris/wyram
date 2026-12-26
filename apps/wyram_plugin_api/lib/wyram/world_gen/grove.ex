@@ -1,0 +1,96 @@
+defmodule Wyram.WorldGen.Grove do
+  @moduledoc """
+  An ancient forest of seven kinds of trees, for the `grove` of a surface biome.
+
+  A biome with a grove has exactly one feature of each kind in `Feature.grove_kinds/0`, all
+  with the same `spacing`. Those features hold the wood and the leaves of the trees. The grove
+  holds what lies between them. Its lists have a fixed length and order:
+
+  | Field | Blocks |
+  | --- | --- |
+  | `fringe` | 7, one for each kind of tree: `:spreading_tree`, `:slender_tree`, `:stool_tree`, `:tiered_tree`, `:weeping_tree`, `:paired_tree`, `:vase_tree` |
+  | `floor` | 11: bell, bracken, reed, star, fungus, thorn, grass, litter, moss, turf, puffcap |
+  | `beds` | 11: sandy loam, sandstone, granite gravel, clay, slate, limestone, cobbles, sandy loam grass, wet mud, clay grass, gravel grass |
+  | `lantern` | a single block |
+
+  `stands` is the noise that groups trees of a kind, and `magic` the noise that tells where the
+  forest is enchanted. Give them different salts, as equal fields have the same pattern.
+
+  A block can stand in more than one place, but none can be a `Wyram.Block.Submerged`.
+  """
+  alias Wyram.WorldGen.{Feature, Field, Schema}
+
+  @floor ~w(bell bracken reed star fungus thorn grass litter moss turf puffcap)
+  @beds [
+    "sandy loam",
+    "sandstone",
+    "granite gravel",
+    "clay",
+    "slate",
+    "limestone",
+    "cobbles",
+    "sandy loam grass",
+    "wet mud",
+    "clay grass",
+    "gravel grass"
+  ]
+
+  defstruct stands: %Field{},
+            magic: %Field{},
+            fringe: [],
+            floor: [],
+            beds: [],
+            lantern: nil
+
+  @type t :: %__MODULE__{}
+
+  def new!(attrs), do: Schema.new!(__MODULE__, attrs)
+
+  def validate(value), do: Schema.result(problem(value) == nil)
+
+  @doc false
+  def problem(value), do: Schema.problem(value, __MODULE__, &checks/1)
+
+  @doc false
+  # Every block of a valid grove with the setting that names it, for messages.
+  def named_places(value) do
+    listed =
+      for key <- [:fringe, :floor, :beds],
+          {block, slot} <- Enum.zip(Map.fetch!(value, key), slots(key)),
+          do: {"#{key}: #{slot}:", block}
+
+    listed ++ [{"lantern:", value.lantern}]
+  end
+
+  defp checks(_) do
+    [
+      {:stands, &Field.problem/1},
+      {:magic, &Field.problem/1},
+      {:fringe, &blocks_problem(&1, slots(:fringe))},
+      {:floor, &blocks_problem(&1, slots(:floor))},
+      {:beds, &blocks_problem(&1, slots(:beds))},
+      {:lantern, &Schema.ref?/1, "a block"}
+    ]
+  end
+
+  defp slots(:fringe), do: number(Feature.grove_kinds())
+  defp slots(:floor), do: number(@floor)
+  defp slots(:beds), do: number(@beds)
+
+  defp number(names),
+    do: for({name, i} <- Enum.with_index(names, 1), do: "number #{i} (#{name})")
+
+  defp blocks_problem(blocks, slots) when is_list(blocks) and length(blocks) == length(slots) do
+    blocks
+    |> Enum.zip(slots)
+    |> Enum.find_value(fn {block, slot} ->
+      if not Schema.ref?(block), do: "#{slot}: is #{Schema.show(block)}, but takes a block"
+    end)
+  end
+
+  defp blocks_problem(blocks, slots) when is_list(blocks),
+    do: "has #{length(blocks)} blocks, but takes #{length(slots)}"
+
+  defp blocks_problem(value, slots),
+    do: "is #{Schema.show(value)}, but takes a list of #{length(slots)} blocks"
+end

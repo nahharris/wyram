@@ -3,10 +3,17 @@
 defmodule HollowForms do
   alias Wyram.WorldGen.Structure
 
+  # The species of each form, in the order of the choices.
+  @hollow ~w(archwood broadmast wellheart wellheart archwood)
+  @living ~w(archwood wellheart broadmast)
+  # Any living trunk counts as an arm, also one of a wood that does not belong here.
+  @logs ~w(archwood_log wellheart_log broadmast_log mantle_oak_log wood)
+
   def check(tree) do
     shaft(tree)
     gates(tree)
     arms(tree)
+    species(tree)
   end
 
   defp forms(tree) do
@@ -61,13 +68,53 @@ defmodule HollowForms do
   def arms(tree) do
     counts =
       for form <- forms(tree) do
-        Enum.count(form, fn {_, _, {a, _}, block} ->
-          a >= 2 and
-            (block == Wyram.Blocks.Wood or
-               match?(%Wyram.Block.Ref{plugin_id: "wyram", local_id: "wood"}, block))
-        end)
+        Enum.count(form, fn {_, _, {a, _}, block} -> a >= 2 and name(block) in @logs end)
       end
 
     unless counts == [0, 0, 0, 1, 0], do: raise("wrong surviving arms: #{inspect(counts)}")
   end
+
+  # A hollow tree is one species throughout, whatever grows on it. Only the
+  # form with a surviving arm has living wood, and that is of the same species.
+  def species(tree) do
+    for {form, {kind, number}} <- Enum.zip(forms(tree), Enum.with_index(@hollow, 1)) do
+      alive = if number == 4, do: ~w(#{kind}_log #{kind}_branch #{kind}_leaves), else: []
+      oak = ~w(mantle_oak_log mantle_oak_root mantle_oak_branch mantle_oak_leaves)
+
+      expect(
+        form,
+        ["weathered_" <> kind, kind <> "_root", "forest_loam_grass"] ++ alive ++ oak,
+        number
+      )
+
+      # The arm is as thick as before, and no sapling comes near it.
+      for {_, _, {a, _}, block} <- form, a >= 2 and name(block) in @logs do
+        true = name(block) == kind <> "_log"
+      end
+    end
+
+    true = length(forms(tree)) == length(@hollow)
+  end
+
+  @doc "Each form of the living trees is one species, down to its root tips."
+  def living(tree) do
+    for {form, {kind, number}} <- Enum.zip(forms(tree), Enum.with_index(@living, 1)) do
+      expect(form, for(part <- ~w(log root branch leaves), do: "#{kind}_#{part}"), number)
+    end
+
+    true = length(forms(tree)) == length(@living)
+  end
+
+  defp expect(form, names, number) do
+    found = for {_, _, _, block} <- form, block != nil, uniq: true, do: name(block)
+
+    unless Enum.sort(found) == Enum.sort(names),
+      do: raise("form #{number} is made of #{inspect(found)} instead of #{inspect(names)}")
+  end
+
+  # The installed catalog holds references. The raw builder holds modules, which
+  # the proof audit does not even load.
+  defp name(nil), do: nil
+  defp name(%{local_id: id}), do: id
+  defp name(module), do: module |> Module.split() |> List.last() |> Macro.underscore()
 end

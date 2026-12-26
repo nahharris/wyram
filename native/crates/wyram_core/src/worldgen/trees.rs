@@ -2,6 +2,8 @@
 //! before clipping it to a chunk. Coordinates are relative to the first log.
 use super::{Feature, Generator, Realm, caverns::Nearby, layers::SOIL_DEPTH, noise};
 
+mod forms;
+
 #[cfg(kani)]
 #[path = "../../../../../verification/kani/trees.rs"]
 pub(super) mod proofs;
@@ -44,10 +46,59 @@ impl Crown {
     }
 }
 
+/// A crown and the loose sprays beside and below it.
+struct Leaves {
+    crown: Crown,
+    fringe: Fringe,
+}
+
+/// Block 0 leaves the sprays out.
+#[derive(Clone, Copy, Default)]
+struct Fringe {
+    block: u16,
+    seed: u64,
+}
+
+impl Leaves {
+    fn contains(&self, p: [i32; 3]) -> bool {
+        self.crown.contains(p)
+    }
+}
+
+impl From<Crown> for Leaves {
+    fn from(crown: Crown) -> Self {
+        let fringe = Fringe::default();
+        Self { crown, fringe }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Part {
+    /// Logs of the trunk.
+    Shaft,
+    /// Heavy limbs and fallen trunks, also logs.
+    Arm,
+    Branch,
+    /// Loose leaves that hang from a crown.
+    Spray,
+}
+
+struct Limb {
+    span: Span,
+    part: Part,
+}
+
+impl Limb {
+    fn contains(&self, p: [i32; 3]) -> bool {
+        self.span.contains(p)
+    }
+}
+
 pub struct Tree {
     trunk: i32,
-    crowns: Vec<Crown>,
-    branches: Vec<Span>,
+    crowns: Vec<Leaves>,
+    /// The trees of a grove also keep their logs here, in the order of `forms::sort`.
+    branches: Vec<Limb>,
     roots: Vec<Span>,
 }
 
@@ -169,18 +220,32 @@ impl Form {
 
 impl Tree {
     pub fn new(f: &Feature, seed: u64, near: bool) -> Self {
+        if let Some(tree) = forms::plan(f, seed, near) {
+            return tree;
+        }
         let (form, top) = Form::new(f, seed);
         let mut tree = Self {
             trunk: form.trunk,
-            crowns: vec![top],
+            crowns: vec![top.into()],
             branches: vec![],
             roots: vec![],
         };
         for i in 0..form.count {
-            let tuft = form.branch(i, seed, near, |span| tree.branches.push(span));
-            tree.crowns.push(tuft);
+            let tuft = form.branch(i, seed, near, |span| {
+                let part = Part::Branch;
+                tree.branches.push(Limb { span, part });
+            });
+            tree.crowns.push(tuft.into());
         }
         tree
+    }
+
+    /// The passable block of the loose sprays around the crowns of a grove tree. Without it,
+    /// or with block 0, their places stay empty. Other trees have no sprays.
+    pub fn set_fringe(&mut self, id: u16) {
+        for leaves in &mut self.crowns {
+            leaves.fringe.block = id;
+        }
     }
 
     /// Only a trunk, with one root straight down below it.
@@ -217,6 +282,9 @@ impl Tree {
         };
         for side in 0..4 {
             let hash = noise::hash(seed, side, 23, 0);
+            let Some(hash) = forms::root(f, seed, side, hash) else {
+                continue;
+            };
             Self::root(
                 side,
                 hash,
@@ -225,6 +293,11 @@ impl Tree {
                 |at, previous| plot.landing(at, previous),
                 |span| self.roots.push(span),
             );
+        }
+        let fallen = forms::windfall(f, seed, |at, previous| plot.landing(at, previous));
+        if !fallen.is_empty() {
+            self.branches.extend(fallen);
+            forms::sort(&mut self.branches);
         }
     }
 
@@ -290,6 +363,9 @@ impl Tree {
     }
 
     fn canopy(&self, f: &Feature, p: [i32; 3], cell: i32, ground: i32) -> u16 {
+        if forms::grows(f.kind) {
+            return self.form(f, p, cell, ground);
+        }
         let [x, y, z] = p;
         let middle = |v: i32| 2 * v > -cell && 2 * v <= cell;
         if middle(x) && middle(z) {
@@ -380,3 +456,6 @@ impl Bed {
         (!column.any(open)).then_some(self.ground)
     }
 }
+
+#[cfg(test)]
+mod tests;

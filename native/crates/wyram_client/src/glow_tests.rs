@@ -423,3 +423,39 @@ fn a_submerged_block_leaves_the_color_of_the_water_around_it() {
     assert!(eye(0.95).is_some_and(|liquid| liquid.color.z == 1.0 && !liquid.emissive));
     assert!(eye(1.05).is_none());
 }
+
+#[test]
+fn light_goes_through_sprays_and_over_layers() {
+    use wyram_core::shape::{LAYER, SPRAY, Shapes};
+    let [reed, hot_reed, turf] = [40, 41, 42];
+    let lava = RenderDescriptor {
+        emissive: true,
+        liquid: LAVA,
+        ..Default::default()
+    };
+    let around = RenderDescriptor {
+        block: reed,
+        ..lava
+    };
+    let mut descriptors = Descriptors::new([(LAVA, lava), (hot_reed, around)].into_iter());
+    let shapes = [(reed, SPRAY), (hot_reed, SPRAY), (turf, LAYER + 2)];
+    descriptors.shapes = Shapes::new(shapes.map(|(id, code)| (id, code, vec![])).into()).unwrap();
+    let colors = [LAVA, reed, hot_reed, turf].map(|id| (id, [128; 3]));
+    let kinds = Kinds::new(&HashMap::from(colors), &descriptors);
+    let passes = |id: u16, y: i32| {
+        let mut world = VoxelWorld::default();
+        world.receive_packed(HOME, 1, data(|p| if p.x == 8 { id } else { 0 }));
+        let area = Area::new(&around_home(&world), &kinds);
+        let cell = |x, y| IVec3::new(x, y, 8) + SIDE;
+        area.passes(cell(7, 3), cell(9, y)).is_some()
+    };
+    assert!(passes(reed, 3));
+    assert!(passes(turf, 3));
+    // From the middle of one place to that of the next but one below, right through the layer.
+    assert!(!passes(turf, 2));
+    assert!(!passes(hot_reed, 3));
+}
+
+fn around_home(world: &VoxelWorld) -> [Option<Arc<Chunk>>; 27] {
+    around(HOME).map(|key| world.chunk(key).cloned())
+}

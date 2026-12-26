@@ -251,6 +251,24 @@ defmodule Wyram.Engine.WorldGenerator do
       weather: weather(value.weather),
       air: air(value.air)
     }
+    |> put_grove(value.grove, blocks)
+  end
+
+  # Other biomes have no such key, so that their descriptions stay as older worlds saved them.
+  # The native generator takes a missing key for no grove.
+  defp put_grove(biome, nil, _), do: biome
+
+  defp put_grove(biome, value, blocks) do
+    [fringe, floor, beds] =
+      for places <- [value.fringe, value.floor, value.beds],
+          do: Enum.map(places, &handle(&1, blocks))
+
+    Map.put(
+      biome,
+      :grove,
+      {field(value.stands), field(value.magic), fringe, floor, beds,
+       handle(value.lantern, blocks)}
+    )
   end
 
   # Only the engine reads weather, air and clouds; terrain does not depend on them.

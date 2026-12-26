@@ -31,6 +31,12 @@ defmodule Wyram.Ability.Walk do
   The deeper a creature stands in a liquid and the thicker that is, the slower it walks. The liquid
   also takes speed away, so running hardly helps there.
 
+  ## Through mud and thickets
+
+  Ground with a `slowing` and blocks with one that the creature passes through take that part of its
+  speed, also of the `pace` below. See `Wyram.Capability.Surface`. Both together take more than each
+  alone. Extra speed fades as usual, and an action like a slide keeps its own speed.
+
   ## Pace and landing
 
   When an earlier ability sets the motion's `pace`, that replaces both speeds. On the ground it also
@@ -92,9 +98,10 @@ defmodule Wyram.Ability.Walk do
   @impl true
   def move(%{motion: motion, input: input, settings: settings} = turn) do
     own = if input.running, do: settings.run_speed, else: settings.walk_speed
-    own = own * wading(turn.contact)
+    own = own * wading(turn.contact) * passing(turn.contact)
     {vx, y, vz} = motion.velocity
-    {x, z} = steer({vx, vz}, length({vx, vz}), own, turn)
+    pace = motion.pace && motion.pace * passing(turn.contact)
+    {x, z} = steer({vx, vz}, length({vx, vz}), own, pace, turn)
     mode = motion.mode || if(input.running, do: :run, else: :walk)
     Turn.move(turn, velocity: {x, y, z}, mode: mode)
   end
@@ -156,11 +163,15 @@ defmodule Wyram.Ability.Walk do
 
   defp wading(_contact), do: 1.0
 
-  # `now` is the speed of the velocity, and `own` the speed of the gait.
-  defp steer(_velocity, _now, _own, %{input: %{cancel_actions: true}}), do: {0.0, 0.0}
+  # The part of its speed that a creature keeps on this ground and in what it passes through.
+  defp passing(nil), do: 1.0
+  defp passing(contact), do: (1.0 - Contact.ground(contact).slowing) * (1.0 - contact.slowing)
 
-  defp steer(velocity, now, own, %{creature: %{grounded: true}} = turn) do
-    %{settings: %{walk_speed: walk} = settings, motion: %{pace: pace}} = turn
+  # `now` is the speed of the velocity, `own` the speed of the gait, and `pace` what replaces that.
+  defp steer(_velocity, _now, _own, _pace, %{input: %{cancel_actions: true}}), do: {0.0, 0.0}
+
+  defp steer(velocity, now, own, pace, %{creature: %{grounded: true}} = turn) do
+    %{settings: %{walk_speed: walk} = settings} = turn
     {wish, wanted} = wish(turn.input, pace || own)
 
     # Everything the ground does to the speed is a rate over this `dt`, so less grip slows it all.
@@ -173,13 +184,13 @@ defmodule Wyram.Ability.Walk do
         velocity |> pace(now, wish, min(wanted, walk), settings, dt) |> limit(grip == 1.0 && pace)
   end
 
-  defp steer(velocity, now, _own, %{settings: %{run_speed: run} = settings} = turn)
+  defp steer(velocity, now, _own, _pace, %{settings: %{run_speed: run} = settings} = turn)
        when now > run + @same do
     {wish, _} = wish(turn.input, run)
     veer(velocity, wish, facing(velocity, wish, now), settings.air_acceleration * turn.dt / now)
   end
 
-  defp steer(velocity, now, own, %{settings: settings, motion: %{pace: pace}} = turn) do
+  defp steer(velocity, now, own, pace, %{settings: settings} = turn) do
     {wish, wanted} = wish(turn.input, if(pace, do: min(own, max(pace, now)), else: own))
     approach(velocity, scale(wish, wanted), settings.air_acceleration * turn.dt)
   end

@@ -456,96 +456,109 @@ defmodule Wyram.Blocks.Woodland do
     capability %Material{
                  icon: %Icon{
                    palette: %{
-                     o: {58, 52, 54},
-                     t: {212, 203, 196},
-                     u: {240, 235, 228},
-                     v: {176, 169, 166},
-                     p: {228, 192, 176},
-                     k: {108, 103, 106},
-                     h: {214, 207, 200},
-                     a: {180, 170, 164},
-                     b: {150, 142, 140},
-                     q: {198, 162, 148},
-                     c: {146, 137, 134},
-                     i: {174, 166, 161},
-                     e: {116, 109, 109},
-                     r: {164, 131, 121},
-                     n: {78, 74, 79}
+                     o: {62, 64, 70},
+                     t: {186, 187, 189},
+                     u: {196, 196, 196},
+                     v: {176, 178, 181},
+                     p: {190, 184, 179},
+                     h: {164, 165, 168},
+                     a: {156, 157, 161},
+                     b: {147, 149, 154},
+                     q: {161, 155, 151},
+                     s: {138, 140, 146},
+                     i: {135, 137, 142},
+                     c: {127, 129, 135},
+                     e: {119, 121, 128},
+                     r: {132, 127, 125},
+                     n: {111, 113, 120}
                    },
                    drawing: """
                    ......oooo......
-                   ....oottutoo....
-                   ..oottkttpttoo..
-                   otutttvttttkttuo
-                   oattppttkttuttco
-                   oaabtttuttttrcco
-                   oahaanattcccnceo
-                   oaaaqqaacicccrco
-                   onbaaqahcccnccco
-                   oaaahaaacrrccico
-                   oaqaanbaccrccceo
-                   ohaaaaaacnccicco
-                   .ooabaqacccecoo.
-                   ...oohaacicoo...
+                   ....ootvtuoo....
+                   ..oottuttvttoo..
+                   otvttpttuttvttuo
+                   oattvtttvttpttco
+                   oabahttuttvtcico
+                   ohaabahttcicceco
+                   oaqahaabicecicco
+                   obaaabahcciccrco
+                   oahabaaaceciccio
+                   oaabahsaccnceico
+                   ohaasabaicccnnco
+                   .oobaahacicecoo.
+                   ...ooabhcicoo...
                    .....ooacoo.....
                    .......oo.......
                    """
                  },
                  texture: %Texture{
                    palette: %{
-                     b: {186, 176, 170},
-                     p: {208, 172, 157},
-                     w: {226, 220, 212},
-                     g: {154, 147, 146},
-                     k: {88, 84, 89},
-                     c: {122, 114, 113}
+                     b: {160, 161, 164},
+                     l: {169, 170, 172},
+                     w: {178, 178, 177},
+                     g: {151, 153, 158},
+                     d: {143, 145, 151},
+                     p: {168, 161, 156},
+                     s: {137, 139, 146}
                    },
+                   # Fine crystals of nearly one tone, so that no pixel repeats as a dot.
                    side: [
                      {6,
                       """
-                      bbwbbgbb
-                      pbbbkbbw
-                      bbgbbbpp
-                      bkkbwbbb
-                      bbbbbbgb
-                      wbpbbkbb
-                      bbppbbbg
-                      gbbbwbbb
+                      bglbgbbl
+                      lbbdblgb
+                      gblbgbpb
+                      bgbwbgbd
+                      pbgbblbg
+                      bldbgbgl
+                      gbbpblbb
+                      blgbdbgb
                       """},
-                     {6,
+                     {5,
                       """
-                      bgbbbwwb
-                      bbbkbbbb
-                      ppbbbgbk
-                      bpbwbbbb
-                      bbbbbkbp
-                      gbkbbbpb
-                      bbbbgbbb
-                      wbbpbbkb
+                      gblbbgbp
+                      bbgblbdb
+                      ldbgbbgl
+                      bglbpbbg
+                      gbbdbglb
+                      bpbgwbgb
+                      lbgblbbd
+                      bgbbgblb
                       """},
-                     # One large pink crystal.
+                     # A few warmer grains of feldspar.
                      {3,
                       """
-                      bbwbbgbb
-                      bppbkbbw
-                      bpppbbbb
-                      bbppwbgb
-                      gbbbbbbb
-                      bkbbbwpb
-                      bbgbbbkb
-                      wbbbgbbb
+                      blgbbdbg
+                      gbbplbgb
+                      bgpbbgbl
+                      lbbgbwbg
+                      bdlbgbpb
+                      gbbgbpbl
+                      blgblbgb
+                      bbdbgbbg
                       """},
-                     # Cracked.
+                     # Seams of darker mineral that close again within the block.
                      {1,
                       """
-                      bbcbbgbb
-                      pbccbbbw
-                      bbgcbbpp
-                      bkbbccbb
-                      wbbbbcgb
-                      bbpbkbcc
-                      bbppbbbc
-                      gbbbwbbc
+                      bglbgbbl
+                      lbbgblgb
+                      gdgbgbpb
+                      blsdlbgb
+                      pblgsdbg
+                      bgbblsgl
+                      gbbpblgb
+                      blgbgbgb
+                      """},
+                     {1,
+                      """
+                      gblbbgbp
+                      bbgblbgb
+                      lbbgbdgl
+                      bgbldslg
+                      gbgdsgbb
+                      bpdglbgb
+                      lbgblbbg
+                      bgbbgblb
                       """}
                    ]
                  }

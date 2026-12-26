@@ -11,7 +11,10 @@ defmodule Wyram.Plugin.Providers.Surface do
   # Fields with one value for the whole block, true or false. Catalogs from before such a field don't
   # have it, and then the block has the default.
   @whole [:hooks]
-  @fields Map.keys(@per_side) ++ @whole
+  # The same with a number, and the lowest and highest value.
+  @amounts %{slowing: {0.0, 0.9}}
+  @undivided @whole ++ Map.keys(@amounts)
+  @fields Map.keys(@per_side) ++ @undivided
 
   @impl true
   def config_module, do: Surface
@@ -22,6 +25,7 @@ defmodule Wyram.Plugin.Providers.Surface do
     @per_side
     |> Map.new(fn {field, {low, high}} -> {field, {:per_side, low, high}} end)
     |> Map.merge(Map.new(@whole, &{&1, :boolean}))
+    |> Map.merge(Map.new(@amounts, fn {field, {low, high}} -> {field, {:number, low, high}} end))
   end
 
   @impl true
@@ -53,8 +57,8 @@ defmodule Wyram.Plugin.Providers.Surface do
   def felt(nil, _side), do: %{}
 
   def felt(surface, side) do
-    for {field, value} <- surface, side != nil or field in @whole, into: %{} do
-      {field, if(field in @whole, do: value, else: Map.fetch!(value, side))}
+    for {field, value} <- surface, side != nil or field in @undivided, into: %{} do
+      {field, if(field in @undivided, do: value, else: Map.fetch!(value, side))}
     end
   end
 
@@ -63,6 +67,7 @@ defmodule Wyram.Plugin.Providers.Surface do
   def valid_lowered?(surface) when is_map(surface) do
     Map.keys(surface) -- @fields == [] and
       Enum.all?(@whole, &is_boolean(Map.get(surface, &1, true))) and
+      Enum.all?(@amounts, fn {field, range} -> within?(Map.get(surface, field, 0.0), range) end) and
       Enum.all?(@per_side, fn {field, range} ->
         sides = Map.get(surface, field)
 
@@ -86,6 +91,14 @@ defmodule Wyram.Plugin.Providers.Surface do
 
   defp value(field, value) when field in @whole,
     do: {:error, "#{field} must be true or false for the whole block, got #{inspect(value)}"}
+
+  defp value(field, value) when is_map_key(@amounts, field) do
+    range = Map.fetch!(@amounts, field)
+
+    if within?(value, range),
+      do: {:ok, value / 1},
+      else: {:error, "#{field} #{takes(value, range)}"}
+  end
 
   defp value(field, value), do: sides(field, value, Map.fetch!(@per_side, field))
 

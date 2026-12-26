@@ -124,7 +124,7 @@ defmodule Wyram.Engine.CollisionProbe do
 
     input =
       {data, query, blocks.noncolliding, blocks.surfaces, blocks.immersion,
-       Map.get(blocks, :connecting, [])}
+       Map.get(blocks, :connecting, []), Map.get(blocks, :passages)}
 
     :sha256
     |> :crypto.hash(:erlang.term_to_binary(input, [:deterministic]))
@@ -337,7 +337,8 @@ defmodule Wyram.Engine.CollisionProbe do
     }
   end
 
-  # The result without how deep the body is in a liquid.
+  # The result without how deep the body is in a liquid, and what slows it.
+  defp swept({result, slowing}) when is_float(slowing), do: swept(result)
   defp swept({{_, _, _, _} = result, _immersion}), do: result
   defp swept({_, _, _, _} = result), do: result
 
@@ -478,6 +479,10 @@ defmodule Wyram.Engine.CollisionProbe do
   # native/crates/wyram_core/src/shape.rs.
   defp filled({x, y, z} = cell, id, look) do
     case look.shapes do
+      # A layer. Bodies pass sprays, the other shape without neighbors, so none gets here.
+      %{^id => {code, []}} when code > 16 ->
+        {:ok, id, {{x / 1, x + 1.0}, {y / 1, y + (code - 16) / 8}, {z / 1, z + 1.0}}}
+
       %{^id => {width, holds}} ->
         reaches = Enum.map(@neighbors, &reach(cell, &1, holds, look))
 

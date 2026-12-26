@@ -1,5 +1,4 @@
-# Runs inside the packaged Wyram game: Ice, the Trampoline and the Puffcap are there to place, feel right
-# to the real dwarf, aren't part of the generated world, and leave the blocks of older worlds alone.
+# All three are placeable in the packaged game. Puffcaps also grow beside sheltered walls.
 alias Wyram.Character.{Contact, Input, State, Step}
 alias Wyram.Engine.{Collision, PluginCatalog, PluginManager, World}
 
@@ -13,7 +12,7 @@ generated = inspect(PluginManager.worldgen(), limit: :infinity)
 
 for {name, block} <- Enum.zip(names, [ice, trampoline, puffcap]) do
   true = Map.has_key?(PluginManager.block_icons(), block)
-  false = String.contains?(generated, inspect(name))
+  true = String.contains?(generated, inspect(name)) == (name == "puffcap")
 end
 
 # The blocks that a world made before these three was saved with.
@@ -109,4 +108,4 @@ true = long > short * 2
 true = high > 1.4 and high < 2.5
 true = low > 0.7 and low < high
 true = back > 8.0
-IO.puts("Ice, Trampoline and Puffcap are placeable, not generated and safe for older worlds")
+IO.puts("Ice, Trampoline and Puffcap are placeable and safe for older worlds")

@@ -21,8 +21,16 @@ defmodule Wyram.Capability.Surface do
 
       %Surface{hooks: false}
 
-  A block without this capability has the defaults: full grip and no bounce on every side, and hooks
-  hold.
+  `slowing` is the part of its walking speed that a character loses on the block, from 0.0 to 0.9. It
+  is one number for the whole block. A solid block slows a character that stands on it, like mud. A
+  block without collision slows one that passes through it, like a thicket:
+
+      %Surface{slowing: 0.3}
+
+  Liquids slow a body by their `thickness` instead; see `Wyram.Capability.Liquid`.
+
+  A block without this capability has the defaults: full grip and no bounce on every side, hooks
+  hold, and nothing slows.
   """
   @typedoc "One value for every side, or one for each side."
   @type per_side(value) :: value | %{optional(side() | :side) => value}
@@ -30,8 +38,9 @@ defmodule Wyram.Capability.Surface do
   @type t :: %__MODULE__{
           slipperiness: per_side(number()),
           bounciness: per_side(number()),
-          hooks: boolean()
+          hooks: boolean(),
+          slowing: number()
         }
 
-  defstruct slipperiness: 0.0, bounciness: 0.0, hooks: true
+  defstruct slipperiness: 0.0, bounciness: 0.0, hooks: true, slowing: 0.0
 end

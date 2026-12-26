@@ -295,6 +295,7 @@ fn biome(realm: Realm, [surface, soil, rock, water]: Ids) -> Biome {
         elevation_offset: 0,
         mesas: None,
         bands: vec![],
+        grove: None,
         features: vec![],
         structures: vec![],
         rooms: None,
@@ -602,6 +603,7 @@ fn free_column(underworld: Option<i32>) -> Column {
         openings: vec![],
         sealed: vec![],
         trail: vec![],
+        stand: None,
     }
 }
 

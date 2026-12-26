@@ -7,9 +7,15 @@ config = WorldGenerator.normalize(PluginManager.worldgen())
 context = World.generation()
 blocks = PluginManager.blocks()
 
-[bark, wood, ring, heart] =
-  stone =
-  for name <- ~w(bark wood ring heart), do: Map.fetch!(blocks, "wyram:petrified_" <> name)
+stones =
+  for kind <- ~w(archwood wellheart broadmast) do
+    heart = if kind == "broadmast", do: "heart", else: kind <> "_heart"
+
+    for name <- [kind <> "_bark", kind <> "_wood", "ring", heart],
+        do: Map.fetch!(blocks, "wyram:petrified_" <> name)
+  end
+
+stone = Enum.uniq(List.flatten(stones))
 
 woods = Enum.find(config.biomes, &(&1.id == "wyram:woodland"))
 [trunks] = Enum.filter(woods.structures, &(&1.salt == 510))
@@ -40,9 +46,15 @@ sites =
 true = length(sites) >= 8 and sites == Enum.uniq(sites)
 largest = elem(trunks.scale, 1)
 
+palettes =
+  for site <- sites, uniq: true, do: Enum.sort(Enum.uniq(for {_, _, _, id} <- site, id, do: id))
+
+true = Enum.sort(palettes) == Enum.sort(Enum.map(stones, &Enum.sort/1))
+
 for site <- sites do
   solid = Enum.filter(site, fn {_, _, _, block} -> block end)
-  true = Enum.sort(Enum.uniq(for {_, _, _, block} <- solid, do: block)) == Enum.sort(stone)
+  ids = Enum.sort(Enum.uniq(for {_, _, _, block} <- solid, do: block))
+  [bark, wood, ring, heart] = Enum.find(stones, &(Enum.sort(&1) == ids))
 
   # A trunk is a stack of layers around one axis: bark, then wood and darker
   # rings in turn, then the heart. Whoever breaks or digs it meets them in
@@ -120,9 +132,9 @@ true = abs(mean - trunks.distance) < trunks.distance / 10
 
 # Two exposed groves carry loam and living leaves on the broken tops.
 for {x, y, z} <- [{-749, 86, 2691}, {4091, 113, -799}] do
-  ^bark = World.get_block(x, y, z)
+  true = World.get_block(x, y, z) in Enum.map(stones, &hd/1)
 
-  for {name, dy} <- Enum.with_index(~w(forest_loam grass mantle_oak_leaves), 1) do
+  for {name, dy} <- Enum.with_index(~w(forest_loam forest_loam_grass mantle_oak_leaves), 1) do
     true = World.get_block(x, y + dy, z) == Map.fetch!(blocks, "wyram:" <> name)
   end
 end
@@ -148,7 +160,7 @@ found =
 seen =
   found |> Map.values() |> Enum.flat_map(&for(<<id::little-16 <- &1>>, do: id)) |> Enum.uniq()
 
-true = Enum.all?(stone, &(&1 in seen))
+[stone] = Enum.filter(stones, fn palette -> Enum.all?(palette, &(&1 in seen)) end)
 
 for {{_, cy, _}, data} <- found,
     {id, i} <- Enum.with_index(for(<<id::little-16 <- data>>, do: id)),

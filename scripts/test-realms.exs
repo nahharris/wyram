@@ -58,10 +58,16 @@ visit.(
   "woodland",
   :surface,
   {672, 12, 672},
-  ~w(grass mantle_oak_log mantle_oak_leaves mantle_oak_root)
+  ~w(forest_loam_grass red_clay_grass mantle_oak_log mantle_oak_leaves mantle_oak_root reed)
 )
 
-visit.("former mesa", :surface, {800, 36, 835}, ~w(grass forest_loam granite mantle_oak_log))
+visit.(
+  "former mesa",
+  :surface,
+  {800, 36, 835},
+  ~w(forest_loam_grass forest_loam granite mantle_oak_log seam_elm_leaves)
+)
+
 visit.("crystal dark", :underworld, {863, -200, 1054}, ~w(dark_rock blue_crystal))
 visit.("sealed cavern", :underworld, {863, -293, 1054}, ~w(dark_rock violet_vein))
 visit.("hall with remains", :underworld, {2251, -492, -4153}, ~w(dark_rock bone))
@@ -90,7 +96,7 @@ visit.(
   "trunk turned to stone",
   :surface,
   {-749, 90, 2691},
-  ~w(petrified_bark petrified_wood grass mantle_oak_leaves)
+  ~w(petrified_broadmast_bark petrified_broadmast_wood forest_loam_grass mantle_oak_leaves)
 )
 
-visit.("hollow giant", :surface, {233, 12, 898}, ~w(dead_wood))
+visit.("hollow giant", :surface, {233, 12, 898}, ~w(weathered_archwood rain_comb))

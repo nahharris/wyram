@@ -28,8 +28,41 @@ defmodule Wyram.Test.LegacySurface do
     {[%Biome{id: "wyram:woodland"} = woodland], others} =
       Enum.split_with(config.biomes, &(&1.realm == :surface))
 
+    woodland = %{
+      woodland
+      | grove: nil,
+        structures: Enum.map(woodland.structures, &former_trees/1)
+    }
+
     biomes = [former_woodland(woodland), red_desert(woodland.structures) | others]
     WorldGenerator.normalize(%{config | biomes: biomes})
+  end
+
+  # Preserve the original geometry, including cuts and run order, with its original materials.
+  defp former_trees(%{salt: salt} = site) when salt in 510..512 do
+    [parts | alternatives] =
+      for choice <- Wyram.WorldGen.Structure.choices(site) do
+        for part <- choice do
+          case part.block do
+            nil -> part
+            %Ref{local_id: id} -> %{part | block: block(former_material(id))}
+          end
+        end
+      end
+
+    %{site | parts: parts, alternatives: alternatives}
+  end
+
+  defp former_trees(site), do: site
+
+  defp former_material("weathered_" <> _), do: "dead_wood"
+  defp former_material("forest_loam_grass"), do: "grass"
+
+  defp former_material(id) do
+    id
+    |> String.replace(~r/^petrified_(archwood|wellheart|broadmast)_/, "petrified_")
+    |> String.replace(~r/^(archwood|wellheart|broadmast|mantle_oak)_/, "")
+    |> String.replace(~r/^log$/, "wood")
   end
 
   defp former_woodland(woodland) do

@@ -55,6 +55,9 @@ mod paint {
         pub fn submerged(self) -> Self {
             self
         }
+        pub fn cutout(self) -> Self {
+            self
+        }
         pub fn wet(self) -> Self {
             self
         }

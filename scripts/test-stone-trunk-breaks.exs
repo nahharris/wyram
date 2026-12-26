@@ -10,6 +10,34 @@ alias Wyram.WorldGen.Structure
 recipes = StoneTrunks.recipes()
 sites = for parts <- Structure.choices(trunks), do: Structure.segments(%{trunks | parts: parts})
 true = length(sites) == 10 and length(recipes) == 10
+
+# The bark, the pale wood, the rings and the heart of each species, and the
+# species of each site. The audit loads no blocks, so these are only names.
+stones = %{
+  archwood: [
+    Wyram.Blocks.PetrifiedArchwoodBark,
+    Wyram.Blocks.PetrifiedArchwoodWood,
+    Wyram.Blocks.PetrifiedRing,
+    Wyram.Blocks.PetrifiedArchwoodHeart
+  ],
+  wellheart: [
+    Wyram.Blocks.PetrifiedWellheartBark,
+    Wyram.Blocks.PetrifiedWellheartWood,
+    Wyram.Blocks.PetrifiedRing,
+    Wyram.Blocks.PetrifiedWellheartHeart
+  ],
+  broadmast: [
+    Wyram.Blocks.PetrifiedBroadmastBark,
+    Wyram.Blocks.PetrifiedBroadmastWood,
+    Wyram.Blocks.PetrifiedRing,
+    Wyram.Blocks.PetrifiedHeart
+  ]
+}
+
+species =
+  ~w(archwood wellheart broadmast archwood wellheart wellheart broadmast archwood broadmast archwood)a
+
+true = length(species) == length(sites)
 true = trunks.follow_ground and trunks.wear >= 0 and trunks.wear <= 1
 
 # Distant terrain draws a solid part at least half the diagonal of a cell in
@@ -42,8 +70,13 @@ need = fn {low, high}, side, rise, scale ->
 end
 
 results =
-  for {site, recipe} <- Enum.zip(sites, recipes) do
+  for {site, recipe, kind} <- Enum.zip([sites, recipes, species]) do
     indexed = Enum.with_index(site)
+    [bark, wood, ring, heart] = stone = Map.fetch!(stones, kind)
+
+    # Every piece of a site, also its slabs and chips, is of its one species.
+    found = for {_, _, _, block} <- site, block != nil, uniq: true, do: block
+    true = Enum.sort(found) == Enum.sort(stone)
 
     standing =
       indexed
@@ -57,8 +90,9 @@ results =
     for {{{fx, fy, fz}, {tx, ty, tz} = top}, layers} <- standing do
       true = Enum.all?([fx, fy, fz, tx, ty, tz], &is_integer/1)
       blocks = for {{_, _, _, block}, _} <- layers, do: block
-      true = hd(blocks) == Wyram.Blocks.PetrifiedBark
-      true = List.last(blocks) == Wyram.Blocks.PetrifiedHeart
+      true = hd(blocks) == bark
+      true = List.last(blocks) == heart
+      true = Enum.all?(Enum.slice(blocks, 1..-2//1), &(&1 in [wood, ring]))
 
       # One cut begins at the top of the trunk and tapers to nothing below it.
       [{{^top, {bx, by, bz}, {wide, narrow}, nil}, at}] =

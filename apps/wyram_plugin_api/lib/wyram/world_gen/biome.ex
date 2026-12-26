@@ -23,6 +23,10 @@ defmodule Wyram.WorldGen.Biome do
 
   A surface biome can raise `mesas` with a noise `field` and a summit `height` above sea
   level. Its `bands` change the rock from each named world height up to the next band.
+
+  A surface biome with a `grove` is an ancient forest. It needs one feature of each kind in
+  `Wyram.WorldGen.Feature.grove_kinds/0`, all with the same `spacing`, and can have others
+  beside them. No other biome can have those kinds. See `Wyram.WorldGen.Grove`.
   """
   alias Wyram.Block.Submerged
 
@@ -31,6 +35,7 @@ defmodule Wyram.WorldGen.Biome do
     Cover,
     Feature,
     Field,
+    Grove,
     Realms,
     Rooms,
     Schema,
@@ -55,7 +60,8 @@ defmodule Wyram.WorldGen.Biome do
             rooms: nil,
             cover: [],
             weather: %Weather{},
-            air: %Air{}
+            air: %Air{},
+            grove: nil
 
   @type t :: %__MODULE__{}
 
@@ -106,8 +112,14 @@ defmodule Wyram.WorldGen.Biome do
           place <- Structure.references(structure),
           do: {"structures: #{Schema.member(structure, i)}:", place}
 
-    Enum.reject(ground ++ bands ++ [trail] ++ grown ++ cover ++ built, &is_nil(elem(&1, 1)))
+    places = ground ++ bands ++ [trail] ++ grown ++ cover ++ built ++ grove_places(value.grove)
+    Enum.reject(places, &is_nil(elem(&1, 1)))
   end
+
+  defp grove_places(nil), do: []
+
+  defp grove_places(grove),
+    do: for({setting, block} <- Grove.named_places(grove), do: {"grove: #{setting}", block})
 
   @doc false
   def named_waterfalls(value), do: named_features("features:", value.features, [:waterfall])
@@ -214,10 +226,13 @@ defmodule Wyram.WorldGen.Biome do
   defp content_problem(value), do: features_problem(value) || settings_problem(value)
 
   defp features_problem(value) do
-    cond do
-      problem = Schema.list_problem(value.features, Feature, 8) ->
-        "features: #{problem}"
+    if problem = Schema.list_problem(value.features, Feature, 8),
+      do: "features: #{problem}",
+      else: grove_problem(value) || realm_features_problem(value)
+  end
 
+  defp realm_features_problem(value) do
+    cond do
       value.realm in [:ocean, :underworld] and Enum.any?(value.features, &(not is_nil(&1.root))) ->
         "only trees of the realms :surface and :skies can have a root and a branch"
 
@@ -239,6 +254,41 @@ defmodule Wyram.WorldGen.Biome do
   end
 
   defp kelp_problem(_, _), do: nil
+
+  defp grove_trees(value), do: Enum.filter(value.features, &(&1.kind in Feature.grove_kinds()))
+
+  defp grove_problem(%{realm: realm, grove: grove} = value)
+       when realm != :surface or is_nil(grove) do
+    tree = List.first(grove_trees(value))
+
+    cond do
+      tree -> "#{inspect(tree.kind)} grows only in a biome of the realm :surface with a grove:"
+      grove -> "grove: works only on the surface"
+      true -> nil
+    end
+  end
+
+  defp grove_problem(value) do
+    trees = grove_trees(value)
+    counts = Enum.frequencies_by(trees, & &1.kind)
+    wrong = Enum.find(Feature.grove_kinds(), &(counts[&1] != 1))
+
+    cond do
+      problem = Grove.problem(value.grove) ->
+        "grove: #{problem}"
+
+      wrong ->
+        "grove: needs exactly one feature of the kind #{inspect(wrong)}, " <>
+          "but features: has #{counts[wrong] || 0}"
+
+      other = Enum.find(trees, &(&1.spacing != hd(trees).spacing)) ->
+        "grove: needs the same spacing: for all of its trees, but #{inspect(hd(trees).kind)} " <>
+          "has #{hd(trees).spacing} and #{inspect(other.kind)} has #{other.spacing}"
+
+      true ->
+        nil
+    end
+  end
 
   defp structure_problem(value) do
     cond do

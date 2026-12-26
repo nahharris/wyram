@@ -5,7 +5,7 @@ defmodule Wyram.Plugin.Providers.Geometry do
   alias Wyram.Capability.Geometry
   alias Wyram.Plugin.{Diagnostic, SourceLocation}
   alias Wyram.Plugin.Providers.Tags
-  alias Wyram.Shape.{Connecting, Cube}
+  alias Wyram.Shape.{Connecting, Cube, Layer, Spray}
 
   @impl true
   def config_module, do: Geometry
@@ -14,7 +14,7 @@ defmodule Wyram.Plugin.Providers.Geometry do
   def kinds, do: [:block]
 
   @impl true
-  def config_schema, do: %{shape: {:one_of, [Cube, Connecting]}}
+  def config_schema, do: %{shape: {:one_of, [Cube, Connecting, Layer, Spray]}}
 
   @impl true
   def owned_fields, do: %{geometry: :exclusive}
@@ -33,14 +33,20 @@ defmodule Wyram.Plugin.Providers.Geometry do
     end
   end
 
+  def validate(%Geometry{shape: %Layer{} = shape} = config, context) do
+    if shape.height in 1..7 and map_size(shape) == 2,
+      do: validate_fields(config, [:shape], context),
+      else: invalid(config, context, "layer height must be an integer from 1 to 7 eighths")
+  end
+
   def validate(%Geometry{shape: shape} = config, context) do
-    if valid_cube?(shape),
+    if plain?(shape),
       do: validate_fields(config, [:shape], context),
       else:
         invalid(
           config,
           context,
-          "geometry shape must be Wyram.Shape.Cube or Wyram.Shape.Connecting"
+          "geometry shape must be Wyram.Shape.Cube, Connecting, Layer or Spray"
         )
   end
 
@@ -53,6 +59,12 @@ defmodule Wyram.Plugin.Providers.Geometry do
       case config.shape do
         %Connecting{width: width, holds: holds} ->
           {:ok, %{geometry: %{primitive: :connecting, width: width, holds: holds}}}
+
+        %Layer{height: height} ->
+          {:ok, %{geometry: %{primitive: :layer, height: height}}}
+
+        %Spray{} ->
+          {:ok, %{geometry: %{primitive: :spray}}}
 
         %Cube{} ->
           {:ok, %{geometry: %{primitive: :cube}}}
@@ -103,8 +115,9 @@ defmodule Wyram.Plugin.Providers.Geometry do
   defp unknown_fields(config, allowed) when is_map(config), do: Map.keys(config) -- allowed
   defp unknown_fields(_config, _allowed), do: []
 
-  defp valid_cube?(%Cube{} = cube), do: Map.keys(cube) == [:__struct__]
-  defp valid_cube?(_), do: false
+  # Shapes without settings.
+  defp plain?(%module{} = shape) when module in [Cube, Spray], do: map_size(shape) == 1
+  defp plain?(_), do: false
 
   defp diagnostic(code, message, %SourceLocation{} = source),
     do:

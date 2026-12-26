@@ -45,7 +45,7 @@ sites = fn parts, count ->
   biomes =
     for biome <- config.biomes do
       here = if biome.id == woodland.id, do: [one], else: []
-      %{biome | features: [], structures: here}
+      %{biome | features: [], grove: nil, structures: here}
     end
 
   {:ok, world} = WorldGenerator.compile(%{config | biomes: biomes}, seed, nil, blocks)
@@ -164,8 +164,8 @@ true = length(found) == 12 and counted * 4 >= length(found) * 3
 2026 = seed
 
 for {x, y, z, layers} <- [
-      {-1776, 111, 453, ~w(weathered_bone forest_loam grass mantle_oak_leaves)},
-      {-1740, 115, 463, ~w(weathered_bone forest_loam grass mantle_oak_leaves)}
+      {-1776, 111, 453, ~w(weathered_bone forest_loam forest_loam_grass mantle_oak_leaves)},
+      {-1740, 115, 463, ~w(weathered_bone forest_loam forest_loam_grass mantle_oak_leaves)}
     ] do
   for {name, dy} <- Enum.with_index(layers) do
     true = World.get_block(x, y + dy, z) == Map.fetch!(blocks, "wyram:" <> name)

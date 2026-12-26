@@ -98,3 +98,30 @@ fn connecting_faces_agree_on_epsilon() {
     assert_eq!(end <= low + E, end - E <= low, "in front");
     assert_eq!(high - E <= end, high <= end + E, "behind");
 }
+
+// These shapes are fixed even when the next chunk is missing. Use the public wire
+// numbers as the oracle so a change of the encoding cannot move the aiming box.
+#[kani::proof]
+#[kani::unwind(9)]
+fn sprays_and_layers_keep_their_box_without_neighbors() {
+    let cell: [i32; 3] = kani::any();
+    kani::assume(cell.iter().all(|n| (-1_000_020..=1_000_020).contains(n)));
+    let h = width();
+    let spray: bool = kani::any();
+    let code = if spray { 8 } else { 16 + h };
+    let catalog = Shapes::new(vec![(1, code, vec![])]).unwrap();
+    let actual = catalog.at(1, cell, |_| None).unwrap();
+    assert_eq!(catalog.is_spray(1), spray);
+    assert_eq!(catalog.layer(1), (!spray).then_some(h));
+    for i in 0..3 {
+        let origin = f64::from(cell[i]);
+        let (low, high) = match (spray, i) {
+            (true, 1) => (0., 0.75),
+            (true, _) => (0.25, 0.75),
+            (false, 1) => (0., f64::from(h) / 8.),
+            (false, _) => (0., 1.),
+        };
+        assert_eq!(actual[i].low, origin + low);
+        assert_eq!(actual[i].high, origin + high);
+    }
+}

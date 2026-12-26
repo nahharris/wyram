@@ -8,6 +8,7 @@ defmodule Wyram do
       "bone",
       "branch",
       "leaves",
+      "lantern_strip",
       "kelp",
       "kelp_blade",
       "sea_grass",

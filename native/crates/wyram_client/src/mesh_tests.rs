@@ -1194,3 +1194,246 @@ fn nothing_against_a_liquid_that_is_not_clear_counts_as_wet() {
     assert!(mesh.iter().any(|v| v.paint.id() == RAIL));
     assert!(mesh.iter().all(|v| !v.paint.is_wet()));
 }
+
+const REED: u16 = 5;
+const WET_REED: u16 = 6;
+const HOT_REED: u16 = 7;
+const TURF: u16 = 8;
+const MUD: u16 = 9;
+const WET_MUD: u16 = 13;
+
+/// The liquids and the glass of `liquid_world` with a spray, a layer of two eighths and one of
+/// seven. The spray also stands in water and in lava, and the high layer lies in water.
+fn low_world() -> VoxelWorld {
+    use wyram_core::shape::{LAYER, SPRAY};
+    let mut world = liquid_world();
+    let descriptors = world.descriptors();
+    let mut table: HashMap<String, RenderDescriptor> = [4, 10, 11, 12, 20]
+        .map(|id| (id.to_string(), descriptors.get(id)))
+        .into();
+    for (id, liquid, block) in [
+        (WET_REED, 10, REED),
+        (HOT_REED, 20, REED),
+        (WET_MUD, 10, MUD),
+    ] {
+        let around = descriptors.get(liquid);
+        table.insert(id.to_string(), RenderDescriptor { block, ..around });
+    }
+    let shapes = [
+        (REED, SPRAY),
+        (WET_REED, SPRAY),
+        (HOT_REED, SPRAY),
+        (TURF, LAYER + 2),
+        (MUD, LAYER + 7),
+        (WET_MUD, LAYER + 7),
+    ];
+    let shapes = shapes.map(|(id, code)| (id, code, vec![])).to_vec();
+    let passable = vec![10, 11, 12, 20, REED, WET_REED, HOT_REED];
+    world.set_catalog(table, passable, Shapes::new(shapes).unwrap());
+    world
+}
+
+fn index(x: usize, y: usize, z: usize) -> usize {
+    (y * CHUNK_SIDE + z) * CHUNK_SIDE + x
+}
+
+fn built(world: &mut VoxelWorld, block: impl FnMut(usize) -> u16) -> Vec<Vertex> {
+    world.forget([0; 3]);
+    assert!(world.receive_packed([0; 3], 1, bytes(block)));
+    world.mesh_job([0; 3]).unwrap().build()
+}
+
+#[test]
+fn a_spray_is_two_crossed_sheets_that_hide_nothing() {
+    let mut world = low_world();
+    let at = index(3, 1, 5);
+    let ground = |i| u16::from(i < 256);
+    let bare = built(&mut world, ground);
+    let mesh = built(&mut world, |i| if i == at { REED } else { ground(i) });
+    let (sheets, rest): (Vec<_>, Vec<_>) = mesh.iter().partition(|v| v.paint.is_cutout());
+    assert_eq!(rest, bare.iter().collect::<Vec<_>>());
+    assert_eq!(sheets.len(), 12);
+    for (sheet, axis) in sheets.as_chunks::<6>().0.iter().zip([0, 2]) {
+        let place: [f32; 3] = [3., 1., 5.];
+        for (i, start) in place.iter().enumerate() {
+            let mut ends: Vec<f32> = sheet
+                .iter()
+                .map(|v: &&Vertex| v.position[i] - start)
+                .collect();
+            ends.sort_by(f32::total_cmp);
+            ends.dedup();
+            let expected: &[f32] = if i == axis { &[0.5] } else { &[0., 1.] };
+            assert_eq!(ends, expected);
+        }
+        assert!(sheet.iter().all(|v| v.paint.id() == REED));
+        assert_eq!(sheet[0].paint.face() / 2, axis);
+    }
+    // Neither does one against it, nor full blocks all around.
+    let crowded = built(&mut world, |i| {
+        if i == at {
+            REED
+        } else {
+            1 + u16::from(i == at + 1)
+        }
+    });
+    assert_eq!(crowded.iter().filter(|v| v.paint.is_cutout()).count(), 12);
+}
+
+#[test]
+fn a_field_of_one_layer_is_a_few_large_faces_at_its_height() {
+    let mut world = low_world();
+    for (id, height) in [(TURF, 0.25), (MUD, 0.875)] {
+        let mesh = built(&mut world, |i| match i / 256 {
+            0 => 1,
+            1 => id,
+            _ => 0,
+        });
+        let layer: Vec<_> = mesh.iter().filter(|v| v.paint.id() == id).collect();
+        // The top and four sides. The ground under it needs no top and the layer no bottom.
+        assert_eq!(layer.len(), 5 * 6);
+        assert!(layer.iter().all(|v| v.paint.face() != 3));
+        let highest = layer.iter().map(|v| v.position[1]).fold(0., f32::max);
+        assert_eq!(highest, 1. + height);
+        assert!(
+            !mesh
+                .iter()
+                .any(|v| v.paint.id() == 1 && v.paint.face() == 2)
+        );
+    }
+}
+
+/// Merged faces cover exactly what a look at each block and its neighbor calls for.
+#[test]
+fn layers_among_other_blocks_show_what_their_neighbors_leave_open() {
+    let ids = [0, 0, 1, 1, 4, 10, TURF, TURF, MUD, MUD];
+    let mut random = 11u64;
+    for _ in 0..30 {
+        let mut pick = || {
+            random = random.wrapping_mul(6364136223846793005).wrapping_add(1);
+            ids[(random >> 33) as usize % ids.len()]
+        };
+        let mut world = low_world();
+        for key in NEIGHBORS {
+            world.receive_packed(key, 1, bytes(|_| pick()));
+        }
+        let mesh = built(&mut world, |_| pick());
+        let mut drawn = BTreeMap::new();
+        for quad in mesh.as_chunks::<6>().0 {
+            let [a, b, c] = [0, 1, 2].map(|i| Vec3::from_array(quad[i].position));
+            let area = (b - a).cross(c - a).length() * 8.;
+            let at = (quad[0].paint.id(), quad[0].paint.face());
+            *drawn.entry(at).or_insert(0.) += area;
+        }
+        let height = |id| match id {
+            TURF => 2.,
+            MUD => 7.,
+            _ => 8.,
+        };
+        for id in [TURF, MUD] {
+            for (face, (offset, _)) in crate::chunk_mesh::FACES.into_iter().enumerate() {
+                let mut open = 0.;
+                for i in (0..BLOCK_COUNT).filter(|i| world.chunks[&[0; 3]].data().get(*i) == id) {
+                    let cell = [i % 16, i / 256, i / 16 % 16].map(|v| v as i32);
+                    let [x, y, z] = std::array::from_fn(|i| cell[i] + offset[i]);
+                    let other = world.block(x, y, z);
+                    let opaque = !matches!(other, 0 | 4 | 10);
+                    open += match offset[1] {
+                        1 => 8.,
+                        -1 if other == 1 => 0.,
+                        -1 => 8.,
+                        _ if opaque => f32::max(height(id) - height(other), 0.),
+                        _ => height(id),
+                    };
+                }
+                let area = drawn.get(&(id, face)).copied().unwrap_or(0.);
+                assert!((area - open).abs() < 0.01, "{id} {face}: {area} {open}");
+            }
+        }
+    }
+}
+
+#[test]
+fn drawing_walking_aiming_and_hooks_agree_on_the_top_of_a_layer() {
+    let mut world = low_world();
+    for (id, top) in [(TURF, 1.25), (MUD, 1.875)] {
+        let layer = move |i| match i {
+            0..256 => 1,
+            i if i == index(4, 1, 4) => id,
+            _ => 0,
+        };
+        let mesh = built(&mut world, layer);
+        for key in NEIGHBORS {
+            world.receive_packed(key, 1, bytes(|_| 0));
+        }
+        let drawn = mesh.iter().filter(|v| v.paint.id() == id);
+        assert_eq!(drawn.map(|v| v.position[1]).fold(0., f32::max), top);
+        let above = Vec3::new(4.5, 3., 4.5);
+        assert_eq!(world.aim_point(above, Vec3::NEG_Y).y, top);
+        assert_eq!(world.hook_landing(above, Vec3::NEG_Y, 6.).unwrap().y, top);
+        assert_eq!(world.edit_target(above, Vec3::NEG_Y, 0), Some([4, 1, 4]));
+        assert_eq!(world.edit_target(above, Vec3::NEG_Y, 1), Some([4, 2, 4]));
+        let feet = world.predict_body([4.5, 3., 4.5], Vec3::NEG_Y * 4., 0.25, 1., 0.);
+        assert_eq!(feet.unwrap().y, top);
+        // Right above it one looks and walks past.
+        let over = Vec3::new(3., top + 0.01, 4.5);
+        assert!(world.ray(over, Vec3::X * 3.).hit.is_none());
+    }
+}
+
+#[test]
+fn a_spray_is_aimed_at_by_its_middle_and_lets_everything_else_through() {
+    let mut world = low_world();
+    built(&mut world, |i| match i {
+        0..256 => 1,
+        i if i == index(4, 1, 4) => REED,
+        i if i == index(6, 1, 4) => 2,
+        _ => 0,
+    });
+    for key in NEIGHBORS {
+        world.receive_packed(key, 1, bytes(|_| 0));
+    }
+    let from = Vec3::new(2.5, 1.5, 4.5);
+    assert_eq!(world.aim_point(from, Vec3::X).x, 4.25);
+    assert_eq!(world.edit_target(from, Vec3::X, 0), Some([4, 1, 4]));
+    // Beside and over the clump one reaches what is behind it.
+    for past in [Vec3::new(2.5, 1.5, 4.125), Vec3::new(2.5, 1.875, 4.5)] {
+        assert_eq!(world.edit_target(past, Vec3::X, 0), Some([6, 1, 4]));
+    }
+    assert_eq!(world.hook_landing(from, Vec3::X, 6.).unwrap().x, 6.);
+    let feet = world.predict_body([3., 1., 4.5], Vec3::X * 2., 0.25, 1., 0.);
+    assert_eq!(feet.unwrap().x, 5.);
+}
+
+#[test]
+fn sprays_and_layers_in_a_liquid_leave_it_whole() {
+    let mut world = low_world();
+    let dry = |i, id| {
+        if i == index(4, 1, 4) || i == index(5, 1, 4) {
+            id
+        } else {
+            0
+        }
+    };
+    let pond = |i, id| match dry(i, id) {
+        0 if i < 256 => 1,
+        0 if i < 512 => 10,
+        id => id,
+    };
+    let alone = built(&mut world, |i| pond(i, 10));
+    for (wet, block) in [(WET_REED, REED), (WET_MUD, MUD)] {
+        let mesh = built(&mut world, |i| pond(i, wet));
+        assert_eq!(quads(&mesh, |id| id != block), quads(&alone, |_| true));
+        let standing: Vec<_> = mesh.iter().filter(|v| v.paint.id() == block).collect();
+        assert!(standing.iter().all(|v| v.paint.is_wet()));
+        // Two sheets each, or a box around both without a bottom or a side between them.
+        let expected = if block == REED { 4 } else { 2 + 6 };
+        assert_eq!(standing.len(), expected * 6);
+    }
+    // Both go into still water, and one can still take them out.
+    built(&mut world, |i| pond(i, 10));
+    let from = Vec3::new(4.5, 4., 4.5);
+    assert_eq!(world.edit_target(from, Vec3::NEG_Y, REED), Some([4, 1, 4]));
+    built(&mut world, |i| pond(i, WET_REED));
+    let hit = world.trace(from, Vec3::NEG_Y * 6., true).hit.unwrap();
+    assert_eq!((hit.block, hit.cell), (WET_REED, [4, 1, 4]));
+}

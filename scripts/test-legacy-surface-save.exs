@@ -15,13 +15,18 @@ case System.argv() do
 
     # A fresh registry has extra blocks, including submerged states of the oak.
     # Keep the old order and close up the gaps as in a first installation.
+    additions =
+      ~w(mantle_oak_ white_birch_ copper_hazel_ flag_alder_ red_willow_ wing_maple_ seam_elm_
+      archwood_ broadmast_ wellheart_ petrified_archwood_ petrified_wellheart_ petrified_broadmast_
+      weathered_archwood weathered_broadmast weathered_wellheart lantern_ forest_loam granite
+      sandy_loam red_clay cobbles sandstone slate limestone woodland_ wet_mud cut_turf bluebell
+      bracken reed potters_star rain_comb hookberry leaf_litter cushion_moss)
+
     old =
       blocks
       |> Enum.sort_by(&elem(&1, 1))
       |> Enum.map(&elem(&1, 0))
-      |> Enum.reject(
-        &String.starts_with?(&1, ~w(wyram:mantle_oak_ wyram:forest_loam wyram:granite))
-      )
+      |> Enum.reject(&String.starts_with?(String.replace_prefix(&1, "wyram:", ""), additions))
       |> Enum.with_index(1)
       |> Map.new()
 

@@ -9,6 +9,8 @@ defmodule Wyram.Engine.WorldGenTest do
     Config,
     Cover,
     Feature,
+    Field,
+    Grove,
     Hall,
     Islands,
     Part,
@@ -162,6 +164,87 @@ defmodule Wyram.Engine.WorldGenTest do
       end)
 
     assert chunks.(old.(&old_feature.(&1, []))) == chunks.(without)
+  end
+
+  test "only a biome with a grove describes one, and worlds saved without any still open" do
+    names = ~w(stone water wood leaf root branch lantern)
+    lists = for {list, most} <- [fringe: 7, floor: 11, beds: 11], i <- 1..most, do: "#{list}#{i}"
+    # Some handles need two bytes, so that lists of them travel in both forms.
+    blocks =
+      (names ++ lists) |> Enum.with_index(240) |> Map.new(fn {n, i} -> {"game:" <> n, i} end)
+
+    ref = &Ref.new!("game", &1)
+    refs = fn list, most -> for i <- 1..most, do: ref.("#{list}#{i}") end
+
+    trees =
+      for {kind, salt} <- Enum.with_index(Feature.grove_kinds(), 1) do
+        size = %{radius: 5, height: 13, support_depth: 6, salt: salt}
+        wood = %{block: ref.("wood"), accent: ref.("leaf"), root: ref.("root")}
+        Feature.new!(size |> Map.merge(wood) |> Map.merge(%{kind: kind, branch: ref.("branch")}))
+      end
+
+    grove =
+      Grove.new!(%{
+        stands: %Field{scale: 128, salt: 71},
+        magic: %Field{octaves: 2, salt: 4_294_967_295},
+        fringe: refs.("fringe", 7),
+        floor: refs.("floor", 11),
+        beds: refs.("beds", 11),
+        lantern: ref.("lantern")
+      })
+
+    [plain] = config().biomes
+    wooded = %{plain | id: "woodland", features: trees, grove: grove}
+    described = &WorldGenerator.describe(Config.new!(%{biomes: &1}), nil, blocks)
+
+    current = described.([plain, wooded])
+    assert [old, new] = current.settings.biomes
+    refute Map.has_key?(old, :grove)
+    assert described.([plain]).settings.biomes == [old]
+    # A saved world holds exactly these settings.
+    assert Enum.sort(Map.keys(old)) ==
+             ~w(air bands climate cover elevation_offset features mesas realm rock rooms soil)a ++
+               ~w(structures surface water weather)a
+
+    ids = fn list, most -> for i <- 1..most, do: blocks["game:#{list}#{i}"] end
+
+    assert new.grove ==
+             {{128.0, 3, 71}, {256.0, 2, 4_294_967_295}, ids.("fringe", 7), ids.("floor", 11),
+              ids.("beds", 11), blocks["game:lantern"]}
+
+    assert Enum.map(new.features, & &1.kind) == Enum.to_list(7..13)
+    # Biomes with and without a grove open together, also when the native code is called directly.
+    assert {:ok, _} = WorldGenerator.open(current, 2026)
+    assert {:ok, _} = Native.compile_generator(2026, current.settings)
+
+    keys = for x <- -3..3, y <- -2..4, z <- -3..3, do: {x, y, z}
+
+    chunks = fn settings ->
+      assert {:ok, resource} = Native.compile_generator(2026, settings)
+      assert {:ok, chunks} = Native.generate_world_chunks(resource, Enum.take(keys, 32))
+      chunks
+    end
+
+    without = described.([plain]).settings
+    empty = %{without | biomes: [Map.put(old, :grove, nil)]}
+    assert chunks.(empty) == chunks.(without)
+
+    for {place, reason} <- [{2, "seven fringe"}, {3, "eleven floor"}, {4, "eleven beds"}] do
+      short = Map.update!(new, :grove, &put_elem(&1, place, tl(elem(&1, place))))
+
+      assert {:error, message} =
+               Native.compile_generator(1, %{current.settings | biomes: [old, short]})
+
+      assert message =~ reason
+    end
+
+    for damaged <- [{1, 2}, %{}, :none] do
+      settings = %{current.settings | biomes: [old, %{new | grove: damaged}]}
+
+      assert_raise ErlangError, ~r/Could not decode field :biomes/, fn ->
+        Native.compile_generator(1, settings)
+      end
+    end
   end
 
   test "native decoder rejects invalid field counts and oversized generation batches" do

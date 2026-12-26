@@ -28,20 +28,42 @@ true = PluginManager.world().metadata.generator == description
 name = fn place -> Submerged.canonical_id(place) end
 [woodland | _] = config.biomes
 
-~w(wyram:grass wyram:forest_loam wyram:granite wyram:water) =
+~w(wyram:forest_loam_grass wyram:forest_loam wyram:granite wyram:water) =
   Enum.map([woodland.surface, woodland.soil, woodland.rock, woodland.water], name)
 
-[%{kind: :tree} = tree, %{kind: :boulder} = boulder] = woodland.features
+{trees, [boulder]} = Enum.split_with(woodland.features, &(&1.kind != :boulder))
+[%{kind: :spreading_tree} = tree | _] = trees
+true = length(trees) == 7
+[17] = Enum.uniq(Enum.map(trees, & &1.spacing))
 
 ~w(wyram:mantle_oak_log wyram:mantle_oak_leaves wyram:mantle_oak_root wyram:mantle_oak_branch) =
   Enum.map([tree.block, tree.accent, tree.root, tree.branch], name)
 
 ~w(wyram:granite wyram:granite) = Enum.map([boulder.block, boulder.accent], name)
 
-# They stand exactly where and as large as before.
-[former_woods] = for %{id: "wyram:woodland"} = biome <- former.biomes, do: biome
-placement = fn feature -> Map.drop(feature, [:block, :accent, :root, :branch]) end
-true = Enum.map(woodland.features, placement) == Enum.map(former_woods.features, placement)
+# A grass cap keeps the soil's horizontal drawing and its exposed lower strata.
+textures = PluginManager.block_textures()
+soils = ~w(forest_loam sandy_loam red_clay granite_gravel)
+
+for soil <- soils do
+  cap = textures[blocks["wyram:#{soil}_grass"]]
+  base = textures[blocks["wyram:" <> soil]]
+  true = cap.bottom == base.top
+  true = length(cap.side) == length(base.side)
+
+  for pair <- Enum.zip(cap.side, base.side) do
+    {[weight, above], [weight, below]} = pair
+    pixels = fn data -> for <<r, g, b <- Base.decode64!(data)>>, do: {r, g, b} end
+
+    mineral =
+      for {{r, g, b} = p, q} <- Enum.zip(pixels.(above), pixels.(below)),
+          g <= r or g <= b do
+        ^q = p
+      end
+
+    true = length(mineral) >= 24
+  end
+end
 
 # Nothing refers to a block that is missing, or to one of the desert.
 desert_blocks = for id <- ~w(sand red_rock ochre ironstone cactus), do: "wyram:" <> id
@@ -132,9 +154,40 @@ found =
 [] = Enum.filter(desert_blocks, &(blocks[&1] in found))
 
 wanted =
-  ~w(grass forest_loam granite mantle_oak_log mantle_oak_leaves mantle_oak_root mantle_oak_branch)
+  ~w(forest_loam_grass forest_loam granite mantle_oak_log mantle_oak_leaves mantle_oak_root mantle_oak_branch)
 
 [] = Enum.reject(wanted, &(blocks["wyram:" <> &1] in found))
+
+# Sample both sides of the chunk plane at ground level, including distant stands.
+keys =
+  for {{x, z}, %{height: y}} <- Enum.zip(places, columns),
+      y > config.sea_level + 2,
+      dy <- -1..1,
+      do: {div(x, 16), Integer.floor_div(y, 16) + dy, div(z, 16)}
+
+samples = keys |> Enum.chunk_every(128) |> Enum.flat_map(&WorldGenerator.chunks(new, &1))
+present = MapSet.new(for {_, data} <- samples, <<id::little-16 <- data>>, do: id)
+
+for species <- trees, ref <- [species.block, species.accent, species.root, species.branch] do
+  true = MapSet.member?(present, Map.fetch!(blocks, name.(ref)))
+end
+
+caps = Map.new(soils, &{blocks["wyram:#{&1}_grass"], blocks["wyram:" <> &1]})
+
+pairs =
+  for {_, data} <- samples,
+      {cap, i} <- Enum.with_index(for(<<b::little-16 <- data>>, do: b)),
+      i >= 256,
+      is_map_key(caps, cap),
+      uniq: true do
+    <<below::little-16>> = binary_part(data, (i - 256) * 2, 2)
+    {cap, below}
+  end
+
+for {cap, soil} <- caps do
+  true = {cap, soil} in pairs
+  false = Enum.any?(pairs, fn {a, b} -> a == cap and b != soil and b in Map.values(caps) end)
+end
 
 # The builder can place the very same materials away from the forest.
 for {name, x} <- Enum.with_index(wanted, 3230) do
