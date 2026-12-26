@@ -44,10 +44,10 @@ end
 
 # Survey one generation at a time. All poses and breeds compete for its sites.
 surveys =
-  for {salt, distance, name, extent} <- [
-        {500, 3000, "wyram:weathered_bone", 81_920},
-        {501, 1300, "wyram:bone", 32_768},
-        {502, 500, "wyram:bright_bone", 16_384}
+  for {salt, distance, stray_distance, name, extent} <- [
+        {500, 1700, 3000, "wyram:weathered_bone", 81_920},
+        {501, 850, 1300, "wyram:bone", 32_768},
+        {502, 500, 500, "wyram:bright_bone", 16_384}
       ],
       into: %{} do
     biomes =
@@ -57,7 +57,7 @@ surveys =
 
     wood = Enum.find(biomes, &(&1.id == "wyram:woodland"))
     [%Structure{distance: ^distance, preference: 0.30} = remains] = wood.structures
-    bare = %{remains | soil_cover: 0.0, sprout: nil}
+    bare = %{remains | distance: stray_distance, soil_cover: 0.0, sprout: nil}
     true = remains.soil_cover == %{500 => 0.56, 501 => 0.37, 502 => 0.0}[salt]
 
     if salt == 502 do
@@ -77,6 +77,7 @@ surveys =
 
     [first, second] = seas
     [sunk] = first.structures
+    true = sunk.distance == stray_distance
     true = first.structures == second.structures
     true = sunk.burial == %{500 => {0.72, 14}, 501 => {0.66, 7}, 502 => {0.60, 3}}[salt]
     [former] = LegacySurface.earlier_burial(wood).structures
@@ -136,7 +137,15 @@ surveys =
           found ++ acc
       end
 
-    {:ok, sites} = Native.sample_world(one.resource, for({x, _, z} <- anchors, do: {x, z}))
+    # The denser G1 grid spans more than one field sample batch in this survey.
+    sites =
+      anchors
+      |> Enum.chunk_every(4096)
+      |> Enum.flat_map(fn batch ->
+        {:ok, columns} = Native.sample_world(one.resource, for({x, _, z} <- batch, do: {x, z}))
+        columns
+      end)
+
     counts = Enum.frequencies_by(sites, &Enum.at(biomes, &1.land).id)
     # One shared population reaches all twenty families, without ocean sites.
     surface = for b <- biomes, b.realm == :surface, do: b.id
@@ -189,7 +198,7 @@ surveys =
         end
 
         nearest =
-          for {x, _, z} = p <- found, max(abs(x), abs(z)) < extent - 2 * distance do
+          for {x, _, z} = p <- found, max(abs(x), abs(z)) < extent - 2 * stray_distance do
             distances = for {a, _, b} = q <- found, p != q, do: (x - a) ** 2 + (z - b) ** 2
             :math.sqrt(Enum.min(distances, fn -> 0 end))
           end
@@ -204,12 +213,12 @@ surveys =
     {below, apart} = elsewhere.underworld
     {at_sea, far} = elsewhere.ocean
     {high, further} = elsewhere.skies
-    true = below > 0 and apart > distance and at_sea > 0 and far > distance
+    true = below > 0 and apart > stray_distance and at_sea > 0 and far > stray_distance
     true = if(salt == 502, do: high > 0 and further > distance, else: high == 0)
     true = length(anchors) > below + at_sea + high
 
     # The full world actually places this material around the surveyed site.
-    {x, y, z} = anchor = Enum.min_by(anchors, fn {x, _, z} -> x * x + z * z end)
+    {x, y, z} = Enum.min_by(anchors, fn {x, _, z} -> x * x + z * z end)
 
     keys =
       for dx <- -2..2,
@@ -224,12 +233,13 @@ surveys =
         id in for <<block::little-16 <- data>>, do: block
       end)
 
-    {salt, anchor}
+    {salt, anchors}
   end
 
 # Region streaming and direct generation in reverse order must produce the
-# very same bones, even when a joint straddles a region boundary.
-{ax, ay, az} = surveys[501]
+# very same bones. This exposed G2 spans six regions on seed 2026.
+{ax, ay, az} = joint = {711, 32, 2086}
+true = joint in surveys[501]
 
 keys =
   for x <- -12..12, z <- -12..12, y <- -1..5 do

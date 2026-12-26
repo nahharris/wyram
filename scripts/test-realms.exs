@@ -188,8 +188,8 @@ visit.(
   ~w(bright_bone bright_bone_shaft bright_bone_slender bright_bone_tip)
 )
 
-visit.("colossus of the second generation", :surface, {1238, 38, -600}, ~w(bone))
-visit.("piece of an old colossus", :surface, {-1727, 119, 416}, ~w(weathered_bone))
+visit.("colossus of the second generation", :surface, {701, 59, 2113}, ~w(bone))
+visit.("piece of an old colossus", :surface, {-1027, 88, -3126}, ~w(weathered_bone))
 
 visit.(
   "coastal skeleton",
@@ -201,7 +201,7 @@ visit.(
 visit.(
   "trunk turned to stone",
   :surface,
-  {2162, 54, 7354},
+  {-3105, 40, -3362},
   ~w(petrified_broadmast_bark petrified_broadmast_wood forest_loam_grass mantle_oak_leaves)
 )
 

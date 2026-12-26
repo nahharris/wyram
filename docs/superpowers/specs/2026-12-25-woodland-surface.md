@@ -13,7 +13,11 @@ Every new Wyram world should let a player explore and build in [Woodland](../../
 
 ## Spacing
 
-On seed 2026, the old Woodland preference of 0.15 alone gave mean nearest distances of 1,561 blocks for G2, 565 for G3 and 2,682 for petrified groves. All three exceeded the existing 10% tolerance. With a preference of 0.30 per suitable attempt, the observed means were 2,928, 1,382, 526 and 2,448 blocks for G1, G2, G3 and groves. Targets remain 3,000, 1,300, 500 and 2,400. Keep the existing spacing grids, burial, breed shares and wear. Recheck the preference when more families return.
+The first Woodland build raised the acceptance chance per suitable attempt from 0.15 to 0.30. Across all twenty families, keep that chance and give G1 and G2 Crownbacks mean nearest-neighbor targets of 1,700 and 850 blocks. G3 stays at 500 blocks. Petrified groves use their own 1,600-block grid and a 34% chance of complete burial. Keep excavation depth, bone burial rates, breed shares, wear, younger trees and the other realms unchanged.
+
+On seed 2026, mean nearest distances including buried sites were 1,629, 904, 530 and 1,639 blocks respectively. These distances measure spacing between sites. A flight can pass between them or miss a site hidden by terrain.
+
+For an exploration check, trace 2,700-block routes in eight compass directions from the 17 by 17 grid of starts spaced 512 blocks apart around the origin on seeds 2026, 41 and 7801. For each site, look for at least three distant terrain cells of width eight whose top Surface material is the relevant bone or petrified wood, at least four blocks above local ground. Search within 106 blocks of a G1 center or 72 of a G2 center. Count a route when a qualifying center falls within 512 blocks on either side along the route. Of 6,936 routes, 2,976 passed such a site before the spacing change and 5,196 afterwards. This is a proximity check. It does not model the player's gaze, fog or hills blocking the view.
 
 [Restoring the former Woodland preference](https://github.com/nahharris/wyram/actions/runs/51866449225/job/160353211843) in a disposable build failed the Crownback population check. The Windows survey measures the spacing that led to that preference. The hosted audit checks the recipe the game actually ships.
 

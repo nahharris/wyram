@@ -50,12 +50,12 @@ defmodule Wyram.Blocks.Riverlands do
                  texture: %Texture{
                    upright: true,
                    palette: %{
-                     a: {97, 94, 93},
-                     b: {81, 79, 82},
-                     d: {64, 65, 72},
-                     h: {113, 109, 105},
-                     w: {145, 132, 116},
-                     p: {164, 152, 135}
+                     a: {105, 99, 94},
+                     b: {94, 89, 87},
+                     d: {83, 79, 81},
+                     h: {117, 110, 102},
+                     w: {132, 121, 108},
+                     p: {144, 134, 117}
                    },
                    side: [
                      {7,
@@ -178,17 +178,17 @@ defmodule Wyram.Blocks.Riverlands do
                  texture: %Texture{
                    upright: true,
                    palette: %{
-                     A: {78, 132, 78},
-                     B: {92, 148, 79},
-                     C: {63, 115, 71},
-                     D: {123, 164, 85},
-                     E: {63, 91, 66},
-                     a: {97, 94, 93},
-                     b: {81, 79, 82},
-                     d: {64, 65, 72},
-                     h: {113, 109, 105},
-                     w: {145, 132, 116},
-                     p: {164, 152, 135}
+                     A: {86, 132, 73},
+                     B: {96, 142, 74},
+                     C: {76, 121, 69},
+                     D: {113, 155, 80},
+                     E: {65, 103, 62},
+                     a: {105, 99, 94},
+                     b: {94, 89, 87},
+                     d: {83, 79, 81},
+                     h: {117, 110, 102},
+                     w: {132, 121, 108},
+                     p: {144, 134, 117}
                    },
                    side: [
                      {7,
@@ -228,25 +228,25 @@ defmodule Wyram.Blocks.Riverlands do
                    top: [
                      {7,
                       """
-                      ABAACBAB
-                      CABDABCA
-                      ABBAACAB
-                      BDACBACB
-                      AACABABD
-                      BBCAABBA
-                      ACABDACA
-                      ABCBAABB
+                      ABBAACAA
+                      ABDAACCB
+                      AABBAAAB
+                      CAAABBAA
+                      BAACABBD
+                      BCCAAAAB
+                      AAABBACA
+                      BAABDABA
                       """},
                      {6,
                       """
-                      BAABCBBA
-                      ABDABAAC
-                      AACBBACB
-                      CBABABDA
-                      BABCABBA
-                      DAAABACA
-                      BBACAABD
-                      ACABBACB
+                      ACAAABBA
+                      BAABBDBA
+                      BBAABAAA
+                      CAAACAAB
+                      BDCACCAA
+                      ABAAABBA
+                      AABBBDAA
+                      CAABAACA
                       """},
                      {2,
                       """
@@ -341,60 +341,60 @@ defmodule Wyram.Blocks.Riverlands do
                  },
                  texture: %Texture{
                    palette: %{
-                     n: {77, 71, 69},
-                     a: {159, 144, 124},
-                     c: {113, 102, 91},
-                     p: {195, 180, 151},
-                     w: {223, 213, 190},
-                     s: {143, 151, 158},
-                     b: {97, 109, 123},
-                     r: {173, 96, 67},
-                     q: {132, 76, 60}
+                     n: {97, 91, 85},
+                     a: {134, 123, 109},
+                     c: {114, 104, 94},
+                     p: {152, 139, 119},
+                     w: {178, 166, 143},
+                     s: {133, 136, 135},
+                     b: {104, 110, 118},
+                     r: {145, 108, 84},
+                     q: {119, 91, 75}
                    },
                    side: [
                      {5,
                       """
-                      snapnssn
-                      bnpansbn
-                      nwcnnnpa
-                      snnbsnac
-                      bbrncnnn
-                      nnqnapss
-                      asnwpnbn
-                      cbbnncan
+                      ccaaccnb
+                      capancsb
+                      ncannbsc
+                      bnccaccc
+                      sbcapnnb
+                      nncapcsb
+                      ccnbnccc
+                      anbsbnca
                       """},
                      {5,
                       """
-                      nssnnpan
-                      abbnrncs
-                      cnnnqnsb
-                      nwpnasnn
-                      spnacbpa
-                      bnnnnncn
-                      pnssnwbn
-                      anbbnpcn
+                      bcncaacb
+                      cnnappcn
+                      csrcancb
+                      bqccnnss
+                      ncccbnab
+                      pcnssbcc
+                      accnbnca
+                      bcncaacn
                       """},
                      {4,
                       """
-                      acnsnbbp
-                      nnnbancn
-                      spncnwpa
-                      bnasnpnn
-                      nrcbnnss
-                      aqnnpnbb
-                      cnsnacnn
-                      npbnapns
+                      csbncaac
+                      bbncapac
+                      ncaacccn
+                      cpcsbcnb
+                      canbcnss
+                      nbnccacc
+                      bsscpaac
+                      ccnnccnc
                       """},
                      {2,
                       """
-                      nppnbsna
-                      snarncnc
-                      bnrqnwbn
-                      apnnnpnc
-                      cnnrsnpp
-                      nssqqnan
-                      nbbnnssn
-                      pannaabb
+                      cnaccncs
+                      bbppcnnb
+                      srcncncc
+                      bqnbbscr
+                      ccnssbqr
+                      apcnncnb
+                      caccbsnc
+                      cnbcnscc
                       """}
                    ]
                  }
@@ -443,11 +443,11 @@ defmodule Wyram.Blocks.Riverlands do
                  texture: %Texture{
                    upright: true,
                    palette: %{
-                     a: {224, 205, 170},
-                     b: {210, 188, 153},
-                     c: {191, 168, 137},
-                     h: {235, 218, 181},
-                     w: {248, 237, 207}
+                     a: {219, 199, 165},
+                     b: {210, 189, 157},
+                     c: {198, 176, 148},
+                     h: {230, 212, 177},
+                     w: {239, 226, 196}
                    },
                    side: [
                      {7,

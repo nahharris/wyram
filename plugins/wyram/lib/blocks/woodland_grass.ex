@@ -55,40 +55,40 @@ defmodule Wyram.Blocks.WoodlandGrassSoils do
                  texture: %Texture{
                    upright: true,
                    palette: %{
-                     A: {86, 122, 59},
-                     B: {97, 135, 65},
-                     C: {71, 104, 51},
-                     D: {117, 153, 79},
-                     E: {62, 85, 45},
-                     d: {55, 40, 33},
-                     e: {40, 29, 25},
-                     l: {70, 51, 40},
-                     m: {92, 69, 53},
-                     r: {128, 82, 42},
-                     w: {150, 128, 100}
+                     A: {98, 130, 57},
+                     B: {108, 139, 61},
+                     C: {85, 118, 55},
+                     D: {121, 150, 67},
+                     E: {72, 95, 47},
+                     d: {67, 47, 38},
+                     e: {53, 39, 34},
+                     l: {79, 56, 42},
+                     m: {92, 68, 48},
+                     r: {112, 77, 46},
+                     w: {122, 99, 75}
                    },
                    top: [
                      {8,
                       """
-                      ABACBDAB
-                      BDABABCA
-                      CABBACBB
-                      ABCABDBA
-                      BADABBAC
-                      BBACABAB
-                      ACBABDBA
-                      DBABCAAB
+                      ABBAACAA
+                      ABDAACCB
+                      AABBAAAB
+                      CAAABBAA
+                      BAACABBD
+                      BCCAAAAB
+                      AAABBACA
+                      BAABDABA
                       """},
                      {6,
                       """
-                      BABDACBA
-                      ACBABBAB
-                      BABCABDA
-                      DBABBACA
-                      ABCADBAB
-                      BABABCAB
-                      CADBBABA
-                      ABBACABD
+                      ACAAABBA
+                      BAABBDBA
+                      BBAABAAA
+                      CAAACAAB
+                      BDCACCAA
+                      ABAAABBA
+                      AABBBDAA
+                      CAABAACA
                       """},
                      {1,
                       """
@@ -244,39 +244,39 @@ defmodule Wyram.Blocks.WoodlandGrassSoils do
                  texture: %Texture{
                    upright: true,
                    palette: %{
-                     A: {109, 134, 69},
-                     B: {120, 145, 76},
-                     C: {93, 117, 60},
-                     D: {140, 162, 93},
-                     E: {89, 102, 54},
-                     d: {130, 95, 59},
-                     e: {106, 76, 48},
-                     l: {150, 112, 70},
-                     q: {220, 202, 164},
-                     s: {168, 129, 84}
+                     A: {120, 141, 64},
+                     B: {132, 150, 69},
+                     C: {109, 130, 61},
+                     D: {142, 159, 78},
+                     E: {95, 110, 55},
+                     d: {145, 108, 74},
+                     e: {131, 98, 72},
+                     l: {157, 120, 81},
+                     q: {186, 155, 110},
+                     s: {170, 132, 88}
                    },
                    top: [
                      {8,
                       """
-                      ABACBDAB
-                      BDABABCA
-                      CABBACBB
-                      ABCABDBA
-                      BADABBAC
-                      BBACABAB
-                      ACBABDBA
-                      DBABCAAB
+                      ABBAACAA
+                      ABDAACCB
+                      AABBAAAB
+                      CAAABBAA
+                      BAACABBD
+                      BCCAAAAB
+                      AAABBACA
+                      BAABDABA
                       """},
                      {6,
                       """
-                      BABDACBA
-                      ACBABBAB
-                      BABCABDA
-                      DBABBACA
-                      ABCADBAB
-                      BABABCAB
-                      CADBBABA
-                      ABBACABD
+                      ACAAABBA
+                      BAABBDBA
+                      BBAABAAA
+                      CAAACAAB
+                      BDCACCAA
+                      ABAAABBA
+                      AABBBDAA
+                      CAABAACA
                       """},
                      {1,
                       """
@@ -432,40 +432,40 @@ defmodule Wyram.Blocks.WoodlandGrassSoils do
                  texture: %Texture{
                    upright: true,
                    palette: %{
-                     A: {101, 127, 62},
-                     B: {112, 138, 68},
-                     C: {86, 110, 54},
-                     D: {133, 156, 84},
-                     E: {89, 93, 49},
-                     d: {136, 51, 40},
-                     h: {192, 94, 70},
-                     k: {108, 38, 32},
-                     r: {158, 63, 47},
-                     s: {172, 74, 55},
-                     w: {206, 176, 140}
+                     A: {113, 132, 57},
+                     B: {122, 141, 62},
+                     C: {101, 122, 55},
+                     D: {138, 151, 72},
+                     E: {91, 100, 51},
+                     d: {145, 71, 54},
+                     h: {183, 104, 73},
+                     k: {132, 63, 50},
+                     r: {159, 81, 57},
+                     s: {169, 90, 64},
+                     w: {194, 137, 95}
                    },
                    top: [
                      {8,
                       """
-                      ABACBDAB
-                      BDABABCA
-                      CABBACBB
-                      ABCABDBA
-                      BADABBAC
-                      BBACABAB
-                      ACBABDBA
-                      DBABCAAB
+                      ABBAACAA
+                      ABDAACCB
+                      AABBAAAB
+                      CAAABBAA
+                      BAACABBD
+                      BCCAAAAB
+                      AAABBACA
+                      BAABDABA
                       """},
                      {6,
                       """
-                      BABDACBA
-                      ACBABBAB
-                      BABCABDA
-                      DBABBACA
-                      ABCADBAB
-                      BABABCAB
-                      CADBBABA
-                      ABBACABD
+                      ACAAABBA
+                      BAABBDBA
+                      BBAABAAA
+                      CAAACAAB
+                      BDCACCAA
+                      ABAAABBA
+                      AABBBDAA
+                      CAABAACA
                       """},
                      {1,
                       """
@@ -600,40 +600,40 @@ defmodule Wyram.Blocks.WoodlandGrassSoils do
                  texture: %Texture{
                    upright: true,
                    palette: %{
-                     A: {98, 130, 77},
-                     B: {109, 141, 85},
-                     C: {84, 113, 68},
-                     D: {131, 159, 103},
-                     E: {82, 102, 66},
-                     b: {167, 164, 165},
-                     g: {146, 144, 146},
-                     k: {113, 112, 115},
-                     n: {100, 99, 103},
-                     p: {175, 163, 161},
-                     w: {193, 191, 192}
+                     A: {99, 128, 73},
+                     B: {108, 137, 77},
+                     C: {88, 117, 71},
+                     D: {124, 149, 87},
+                     E: {77, 99, 64},
+                     b: {156, 153, 150},
+                     g: {143, 141, 141},
+                     k: {132, 131, 133},
+                     n: {120, 119, 123},
+                     p: {166, 152, 144},
+                     w: {175, 170, 162}
                    },
                    top: [
                      {8,
                       """
-                      ABACBDAB
-                      BDABABCA
-                      CABBACBB
-                      ABCABDBA
-                      BADABBAC
-                      BBACABAB
-                      ACBABDBA
-                      DBABCAAB
+                      ABBAACAA
+                      ABDAACCB
+                      AABBAAAB
+                      CAAABBAA
+                      BAACABBD
+                      BCCAAAAB
+                      AAABBACA
+                      BAABDABA
                       """},
                      {6,
                       """
-                      BABDACBA
-                      ACBABBAB
-                      BABCABDA
-                      DBABBACA
-                      ABCADBAB
-                      BABABCAB
-                      CADBBABA
-                      ABBACABD
+                      ACAAABBA
+                      BAABBDBA
+                      BBAABAAA
+                      CAAACAAB
+                      BDCACCAA
+                      ABAAABBA
+                      AABBBDAA
+                      CAABAACA
                       """},
                      {1,
                       """

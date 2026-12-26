@@ -58,6 +58,34 @@ defmodule Wyram.Character.FlightTest do
     assert elem(descending.velocity, 1) < 0
   end
 
+  test "Run boosts configured flight in the combined direction and brakes back to cruise" do
+    run = %{Input.idle() | flight_request: 1, running: true, forward: 1.0, right: 1.0, jump: true}
+    fly = fn body, input, count -> Enum.reduce(1..count, body, fn _, b -> step(b, input) end) end
+    body = flyer({0.5, 20.0, 0.5}, %Fly{run_multiplier: 2.5})
+    fast = fly.(body, run, 15)
+    {x, y, z} = fast.velocity
+    assert_in_delta x, 30.0 / :math.sqrt(3.0), 1.0e-9
+    assert_in_delta y, x, 1.0e-9
+    assert_in_delta z, -x, 1.0e-9
+    assert fly.(fast, run, 20).velocity == fast.velocity
+
+    cruise = fly.(fast, %{run | running: false}, 10)
+    assert_in_delta elem(cruise.velocity, 0), 12.0 / :math.sqrt(3.0), 1.0e-9
+    assert step(fast, Input.release(run)).velocity == {0.0, 0.0, 0.0}
+
+    ordinary = fly.(flyer(body.position), run, 30)
+    assert_in_delta elem(ordinary.velocity, 0), elem(cruise.velocity, 0), 1.0e-9
+  end
+
+  test "holding Run before takeoff still lets a stationary flyer lift and hover" do
+    body = %{flyer({0.5, 0.0, 0.5}, %Fly{run_multiplier: 2.5}) | grounded: true}
+    input = %{Input.idle() | flight_request: 1, running: true}
+    hover = body |> step(input) |> step(input) |> step(input)
+    assert hover.mode == :fly
+    assert elem(hover.position, 1) > 0.0
+    assert hover.velocity == {0.0, 0.0, 0.0}
+  end
+
   test "landing restores walking once without replaying the consumed gesture" do
     request = %{Input.idle() | flight_request: 1}
     body = %{flying({0.5, 0.1, 0.5}) | velocity: {12.0, -12.0, 0.0}}
@@ -117,9 +145,9 @@ defmodule Wyram.Character.FlightTest do
     assert step(missing, Input.idle()).position == body.position
   end
 
-  defp flyer(position) do
+  defp flyer(position, ability \\ %Fly{}) do
     %{body: body, abilities: abilities} = Definition.player()
-    State.new(body, [%Fly{} | abilities], position)
+    State.new(body, [ability | abilities], position)
   end
 
   defp flying(position),

@@ -73,7 +73,7 @@ defmodule Wyram.Character.DefinitionTest do
           {%Slide{}, entry_speed: [0, 2.0], friction: [0], exit_speed: [-1, 6.0]},
           {%WallSlide{}, speed: [0]},
           {%Roll{}, distance: [9], duration: [0.01, 4], cooldown: [0.1]},
-          {%Fly{}, speed: [0, 101], acceleration: [0]}
+          {%Fly{}, speed: [0, 101], run_multiplier: [0.9, 11], acceleration: [0]}
         ],
         {name, values} <- changes,
         value <- values do

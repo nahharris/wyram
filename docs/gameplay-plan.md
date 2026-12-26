@@ -55,6 +55,8 @@ The shared owner schedules one next tick and does not accumulate an unbounded ca
 
 V toggles flight. Space rises and Left Shift descends. WASD steers. The dwarf accelerates at 40 blocks/s² up to 12 blocks/s in the combined direction. Landing ends flight. Pressing Space twice never starts it.
 
+Hold Left Ctrl or double-tap and hold W to explore at 30 blocks/s. Acceleration rises to 100 blocks/s², so reaching full speed still takes 0.3 seconds. Releasing Run slows the dwarf back to 12 blocks/s in about 0.18 seconds while steering straight. Holding Ctrl alone lets the dwarf take off and hover in place.
+
 ### Running and momentum
 
 Walking is precise. Up to 5 blocks/second a creature starts at 40 blocks/s² and stops at 55, so building stays comfortable. Above that, running carries weight:

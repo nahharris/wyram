@@ -62,7 +62,7 @@ defmodule Wyram.Characters do
         }
       },
       abilities: [
-        %Fly{},
+        %Fly{run_multiplier: 2.5},
         %Bounce{},
         %Hook{},
         %Roll{},

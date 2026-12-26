@@ -164,12 +164,12 @@ IO.puts("lone claws: three toes above ground on #{counted} of #{length(found)} s
 true = Enum.all?(shields, fn {good, all} -> all == 8 and good * 4 >= all * 3 end)
 true = length(found) == 12 and counted * 4 >= length(found) * 3
 
-# The Needlewoods gravel cap on one claw runs across a vertical chunk seam.
+# The gravel cap on an exposed G1 crosses a vertical chunk seam.
 2026 = seed
 
 for {x, y, z, layers} <- [
-      {-1776, 111, 453, ~w(weathered_bone granite_gravel granite_gravel_grass mantle_oak_leaves)},
-      {-1740, 115, 463, ~w(weathered_bone granite_gravel granite_gravel_grass mantle_oak_leaves)}
+      {-955, 47, -337, ~w(weathered_bone granite_gravel granite_gravel_grass mantle_oak_leaves)},
+      {-948, 30, -321, ~w(weathered_bone granite_gravel granite_gravel_grass mantle_oak_leaves)}
     ] do
   for {name, dy} <- Enum.with_index(layers) do
     true = World.get_block(x, y + dy, z) == Map.fetch!(blocks, "wyram:" <> name)

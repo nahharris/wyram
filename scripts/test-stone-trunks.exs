@@ -23,7 +23,7 @@ woods = Enum.find(config.biomes, &(&1.id == "wyram:woodland"))
 
 # Petrified groves keep their own burial rate, grid and shared planting.
 {_, cover} = trunks.burial
-{0.72, 14} = trunks.burial
+{0.34, 14} = trunks.burial
 {0.30, 14} = colossi.burial
 true = trunks.soil_cover == colossi.soil_cover and trunks.sprout == colossi.sprout
 true = trunks.preference == colossi.preference
@@ -32,7 +32,7 @@ for younger <- Enum.filter(woods.structures, &(&1.salt in [511, 512])) do
   true = younger.burial == nil and younger.soil_cover == 0.0 and younger.sprout == nil
 end
 
-true = trunks.preference == 0.30 and trunks.distance == 2400
+true = trunks.preference == 0.30 and trunks.distance == 1600
 true = trunks.distance not in for(other <- woods.structures, other != trunks, do: other.distance)
 true = trunks.wear > 0 and trunks.wear < colossi.wear
 true = Structure.reach(trunks) <= 256
@@ -133,7 +133,7 @@ true = length(nearest) > 150
 true = abs(mean - trunks.distance) < trunks.distance / 10
 
 # Two exposed groves carry local soil and living leaves on the broken tops.
-for {x, y, z, soil} <- [{10921, 25, -3834, "red_clay"}, {4092, 13, -803, "forest_loam"}] do
+for {x, y, z, soil} <- [{5499, 41, 1608, "red_clay"}, {-1144, 22, 1028, "forest_loam"}] do
   true = World.get_block(x, y, z) in Enum.map(stones, &hd/1)
 
   for {name, dy} <- Enum.with_index([soil, soil <> "_grass", "mantle_oak_leaves"], 1) do

@@ -18,7 +18,8 @@ defmodule Wyram.Test.LegacySurface do
     510 => {0.38, "cactus"}
   }
 
-  @burial %{500 => {0.72, 14}, 501 => {0.66, 7}, 502 => {0.60, 3}}
+  @burial %{500 => {0.72, 14}, 501 => {0.66, 7}, 502 => {0.60, 3}, 510 => {0.72, 14}}
+  @distance %{500 => 3000, 501 => 1300, 510 => 2400}
 
   @doc "Restore just the old burial rates for a comparison on the same terrain."
   def earlier_burial(%Biome{realm: :surface} = biome) do
@@ -35,7 +36,20 @@ defmodule Wyram.Test.LegacySurface do
   @doc "The first Woodland build, before its six neighbors arrived."
   def woodland(config) do
     biomes = Enum.filter(config.biomes, &(&1.realm != :surface or &1.id == "wyram:woodland"))
-    WorldGenerator.normalize(%{config | biomes: Enum.map(biomes, &earlier_burial/1)})
+
+    biomes =
+      for b <- biomes do
+        if b.realm == :surface do
+          sites =
+            for s <- b.structures, do: %{s | distance: Map.get(@distance, s.salt, s.distance)}
+
+          earlier_burial(%{b | structures: sites})
+        else
+          b
+        end
+      end
+
+    WorldGenerator.normalize(%{config | biomes: biomes})
   end
 
   @doc "Rebuild an earlier registry without the new woods, local materials or their liquid states."

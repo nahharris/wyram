@@ -654,10 +654,10 @@ generation. The Sixpeak has high shoulders. The Furrowhorn lies low between
 its claws and a heavy tail. The Windcomb rests its long neck on the ground
 in a sweep or a tight curve.
 
-| Generation | Remains | Material | Salt | Distance |
+| Generation | Remains | Material | Salt | Surface distance |
 | --- | --- | --- | ---: | ---: |
-| First | Fragments up to 500 blocks across, with cracked skulls, torn plates, broken rib arches, claws, long bones or spinal joints | Gray, pitted `wyram:weathered_bone` | 500 | 3,000 |
-| Second | A skull with attached spine, a broken ribcage or a limb section from a 150–300 block adult | Cracked ivory `wyram:bone` | 501 | 1,300 |
+| First | Fragments up to 500 blocks across, with cracked skulls, torn plates, broken rib arches, claws, long bones or spinal joints | Gray, pitted `wyram:weathered_bone` | 500 | 1,700 |
+| Second | A skull with attached spine, a broken ribcage or a limb section from a 150–300 block adult | Cracked ivory `wyram:bone` | 501 | 850 |
 | Third | A whole 30–60 block skeleton or the forequarters of one | Warm, smooth `wyram:bright_bone` and its shaft, slender and tip shapes | 502 | 500 |
 
 G1 can lodge in a hillside with a slope up to 0.65. G2 has less wear and
@@ -673,18 +673,20 @@ The other finds straddle the bed at the height of the particular pose.
 
 Forest loam, its grass and mantle oak leaves collect on G1 and G2 at thresholds
 of 0.56 and 0.37. G3 keeps its fine ribs exposed wherever the ground leaves
-them clear. In new worlds, a suitable Woodland site gets a 30% chance on each
-attempt. That keeps [the distance between finds](superpowers/specs/2026-12-25-woodland-surface.md#spacing) near the original targets.
+them clear. A suitable Surface site gets a 30% chance on each attempt.
+The [spacing survey](superpowers/specs/2026-12-25-woodland-surface.md#spacing)
+counts buried and exposed sites separately from what a traveler can see.
 
 Add breeds to the alternatives of each generation to share the sites.
 Keep the same maximum reach to keep the slope samples in the same places.
 
 The Crownbacks lie in every realm, and each realm counts its own distances.
+Outside the Surface, generation distances remain 3,000, 1,300 and 500 blocks.
 [`Wyram.Remains`](../plugins/wyram/lib/remains.ex) lists them for each biome.
 
 | Realm | Biomes | Generations | Chance of a site | How they lie |
 | --- | --- | --- | ---: | --- |
-| Surface | Woodland | all three | 30% | among the roots or under the ground |
+| Surface | all 20 families | all three | 30% | among the roots or under the ground |
 | Underworld | crystal dark | all three | 0.5% | 12% in a hall, 23% with one end in a hall, 65% buried |
 | Ocean | open sea, kelp forest | all three | 4% | in the coastal shelf, 1–48 blocks of water for G1 and G2, 24–48 for G3 |
 | Skies | high meadows | only the third | 15% | on the meadow of an island that holds all of it |
@@ -708,9 +710,9 @@ with a little faded color.
 
 | Remains | Wear | Salt | Distance |
 | --- | ---: | ---: | ---: |
-| Trunks turned to stone, first generation | 0.3 | 510 | 2,400 |
+| Trunks turned to stone, first generation | 0.3 | 510 | 1,600 |
 
-A petrified grove shares a bed. As before, 72% of groves are selected
+A petrified grove shares a bed. Each grove has a 34% chance of selection
 for burial with 14 blocks of cover above the tallest solid part. Short
 stumps, chips and fallen trunks in the same grove can lie much deeper.
 At exposed sites, banks can enclose the lower pieces. Soil collects on the

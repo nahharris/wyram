@@ -37,36 +37,36 @@ defmodule Wyram.Blocks.Wonders.Patterns do
                        side: [
                          {5,
                           """
-                          bbblbbbh
-                          bblbbbhl
-                          blbbbhll
-                          mbbbllbb
-                          mbblbbbl
-                          mblbbblb
-                          slmblmbb
-                          smmmlbbb
+                          bbbbbllb
+                          bbbbllbb
+                          bbbllbbb
+                          mbllbbbl
+                          mlbbbbbl
+                          bbbbbblb
+                          bbbmmlbb
+                          bmmmlbbb
                           """},
                          {3,
                           """
-                          bbbbhllb
-                          mbbhlbbb
-                          bbllbbbb
-                          bllbbblb
-                          llbbblbm
-                          lbbblbmm
-                          bbblbbms
-                          bblbmmms
+                          bbbbbblb
+                          bbbbblbb
+                          bbbblbbb
+                          bbbhlbbb
+                          bbhllbbm
+                          bllbbbmm
+                          llbbbmsm
+                          lbbbmmmb
                           """}
                        ],
                        top: """
-                       hhhhhlhh
-                       lbblblbl
-                       lmblbbbl
-                       hlbbbmml
-                       hblmbmmb
-                       lmlbbmml
-                       lbbbbbbb
-                       mssmmssm
+                       llhhllhl
+                       bblblbbl
+                       bbbblbbb
+                       lblbbmbb
+                       lbbbmmbb
+                       bbbmmbbl
+                       bblmbbbb
+                       bmmbbbmm
                        """
                      }
                    },
@@ -159,37 +159,37 @@ defmodule Wyram.Blocks.Wonders do
   # All four are flower tissue. Even the stalk gives no timber.
   ribbed(ChaliceStem, %{
     o: {30, 51, 35},
-    h: {159, 195, 97},
-    l: {114, 161, 77},
-    b: {86, 134, 71},
-    m: {67, 109, 59},
+    h: {139, 171, 87},
+    l: {112, 151, 76},
+    b: {91, 135, 71},
+    m: {77, 118, 64},
     s: {46, 79, 46}
   })
 
   ribbed(RedPetal, %{
     o: {75, 20, 39},
-    h: {255, 146, 103},
-    l: {240, 86, 74},
-    b: {214, 55, 59},
-    m: {184, 43, 59},
+    h: {249, 117, 92},
+    l: {234, 87, 74},
+    b: {212, 65, 64},
+    m: {187, 51, 60},
     s: {141, 30, 52}
   })
 
   ribbed(ChaliceHusk, %{
     o: {63, 35, 26},
-    h: {238, 182, 99},
-    l: {203, 132, 67},
-    b: {175, 98, 53},
-    m: {145, 78, 49},
+    h: {222, 153, 83},
+    l: {197, 127, 70},
+    b: {175, 105, 60},
+    m: {154, 87, 54},
     s: {111, 54, 40}
   })
 
   ribbed(NightPetal, %{
     o: {56, 28, 61},
-    h: {255, 244, 225},
-    l: {250, 180, 181},
-    b: {223, 110, 142},
-    m: {185, 76, 126},
+    h: {255, 203, 187},
+    l: {241, 150, 169},
+    b: {220, 114, 147},
+    m: {194, 88, 135},
     s: {142, 52, 105}
   })
 
@@ -201,31 +201,31 @@ defmodule Wyram.Blocks.Wonders do
   sailglass(AmberSailglass, 165, %{
     o: {91, 46, 28},
     h: {255, 239, 154},
-    l: {255, 195, 85},
-    b: {241, 140, 57},
-    m: {204, 96, 47},
+    l: {253, 183, 80},
+    b: {236, 154, 64},
+    m: {214, 125, 53},
     d: {171, 80, 41},
-    s: {139, 68, 42}
+    s: {190, 98, 44}
   })
 
   sailglass(GreenSailglass, 165, %{
     o: {13, 62, 69},
-    h: {215, 255, 226},
-    l: {117, 243, 213},
-    b: {52, 196, 182},
-    m: {25, 141, 157},
-    d: {27, 116, 136},
-    s: {32, 85, 106}
+    h: {206, 235, 213},
+    l: {143, 203, 183},
+    b: {111, 182, 171},
+    m: {82, 156, 155},
+    d: {66, 122, 130},
+    s: {63, 134, 141}
   })
 
   sailglass(FrostedSailglass, 213, %{
     o: {71, 77, 101},
     h: {255, 253, 239},
-    l: {233, 236, 241},
+    l: {224, 230, 236},
     b: {205, 215, 231},
-    m: {177, 191, 213},
+    m: {186, 201, 218},
     d: {146, 161, 184},
-    s: {124, 137, 165}
+    s: {159, 178, 199}
   })
 
   flora(GlassChips, :carpet, {105, 168, 163}, {230, 253, 242})
@@ -309,7 +309,7 @@ defmodule Wyram.Blocks.Wonders do
   wood(DwarfWillow, {128, 62, 69}, {238, 184, 149}, {107, 149, 133}, {205, 217, 193})
   wood(PanePlum, {102, 92, 104}, {218, 144, 137}, {72, 138, 124}, {241, 219, 227})
 
-  terrain(Pumice, :gravel, {153, 149, 148}, {90, 85, 96})
+  terrain(Pumice, :pumice, {153, 149, 148}, {90, 85, 96})
   flora(MoonShell, :carpet, {165, 162, 203}, {250, 243, 231})
   wood(ArchMangrove, {125, 75, 48}, {217, 117, 71}, {50, 113, 63}, {137, 175, 76})
 end

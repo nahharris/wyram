@@ -34,10 +34,20 @@ true = hovering.mode == :fly
 true = hovering.position == body.position
 rising = Enum.reduce(1..20, hovering, fn _, b -> step.(b, %{request | jump: true}) end)
 true = elem(rising.position, 1) > elem(hovering.position, 1) + 2.0
+true = elem(rising.velocity, 1) == 12.0
+
+fast =
+  Enum.reduce(1..15, rising, fn _, b ->
+    step.(b, %{request | jump: true, running: true})
+  end)
+
+true = elem(fast.velocity, 1) == 30.0
+cruising = Enum.reduce(1..10, fast, fn _, b -> step.(b, %{request | jump: true}) end)
+true = elem(cruising.velocity, 1) == 12.0
 
 landed =
-  Enum.reduce_while(1..150, rising, fn _, b ->
-    next = step.(b, %{request | sneaking: true})
+  Enum.reduce_while(1..150, cruising, fn _, b ->
+    next = step.(b, %{request | sneaking: true, running: true})
     if next.mode == :walk, do: {:halt, next}, else: {:cont, next}
   end)
 

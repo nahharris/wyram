@@ -6,14 +6,68 @@ defmodule Wyram.Blocks.SurfaceArt do
   new growth or cut heartwood.
   """
 
-  @soil ~w(bbcddcbb ccdbbccd dbbaccdd cbdcccbc bccddbab abcddccb bcdabccd ddcbccdb)
-  @grass ~w(CCDCCBCC BCCDCBCB DCBCCCDD CCBDDDCC CCBCCBCC DDDCCBDC CCBCCBCC BCCDDDCC)
-  @rock ~w(bbbccccc cccddccd ddcddddd bcccdccc abbcccbb cbaaabcc dcccbabc ccccddcc)
-  @sand ~w(ccdcccbb ddcbbccc ccbbccdc cccdccdc bdcccdcc cccbbccc cddcccbc cccccdcd)
-  @snow ~w(cccccccd cccddddd dddccccc cccccbbc cccccccc cccbcccc bccccddd dddddccc)
-  @ice ~w(cccdEccc ccdDcccb cdDcccbb cDcccbcc ccccbccd cccbccdc ccbccdcc cbccdccc)
-  @gravel ~w(acbaBcba bdcaDDcb acbaccba cabbcabc dbddbaDD caaccbCC aBcabcba cDdaccab)
-  @crystal ~w(abccDccb bcddEcba bcdEcbaB cdEdbaBC dDccbaDD DcbbacDc cbbacdEb bbabcDcc)
+  @soil ~w(cccbbccc cbbcccdc bbcddccb cccccbcc ddccbbcc cccbacdd bbcccbcc ccdccccc)
+  @grass ~w(CCCBBCCD DCCCBCCD CCDCCBCC BCDDCBCC BCCCCCDD CCBBCCCD CCCCBCCC DCCCDCBC)
+
+  # Two quiet faces for each bed, then a rarer interruption in its own grain.
+  # A lens of ice, a fan of crystals and a line of rock should read differently.
+  @beds %{
+    soil: [
+      @soil,
+      Enum.reverse(@soil),
+      ~w(cccbbccc cbbcccdc bbccdccb cccDcbcc ddCCbbcc cCcbacdd bbcccbcc ccdccccc)
+    ],
+    rock: [
+      ~w(ccbbbccc bcccccdd ccddcccc ddccccbb ccccbbbc cbbbaccc bbccccdd ccccddcc),
+      ~w(cdcccccc cccccbbb bbbccccc cccdddcc ddcccccc cccbbccc cbbaabbb bccccccc),
+      ~w(ccbbbccc bcccccdd ccdddccc ddcccbbC ccbbCCCc bbDCbccc CCccccdd ccccddcc)
+    ],
+    marble: [
+      ~w(ccdcccbc cddccbcc ddccbbcc cccbcccd ccbccddd cbccddcc cbbccccc cccbbccc),
+      ~w(ccccbbcc ccccccbb bcdccccc cbbddccc cccbbbcc dcccccbb bddccccc cbcccccc),
+      ~w(ccdcccDc cddccDcc ddccbCcc cccCbccd ccDccddd cDccddcc cCbccccc cccbbccc)
+    ],
+    slate: [
+      ~w(ccccccbb ccbbbccc bbbcccdd ccddcccc cccbbbbb aaabbbcc cccccddd dddccccc),
+      ~w(ccccbbbc bbbbcccc cccddddd ddcccccc cbbccccc baaaaabb bccccccc ccccddcc),
+      ~w(ccccccbb ccbbbccc bbbccddd cddccccc ccbbcccc abbbBCCC BCCccddd dddccccc)
+    ],
+    salt: [
+      ~w(cccbccdc ccbbcccc ccbcccdd cbbccccc bbccddcc cccccccb dccccbbc cddbbccc),
+      ~w(ccccddcc cbcccccc dcbccccc ccbccddc cccbbccc cccbcbbb bbbccccc cccccddc),
+      ~w(cdccbbcc ccbbcccd cbccccdd cbccdDcc cbccDDcc cbbccccc dccbbccc ccccbbbc)
+    ],
+    pumice: [
+      ~w(ccdccbcd cabccabc cbdccbcd dccccccc bccabccd abcbcbbc bcccdabc cddccbcc),
+      ~w(cbcccdcc dabcdccb cbccbcba ccddabcc ccccbcdc babccccc cbcccdab ccabccbc),
+      ~w(ccccbccd cabcCbcc cbdcbccd dccccccc bccabccd abcbcbCb bcccdbcc cddccbcc)
+    ],
+    sand: [
+      ~w(ccdcccbb ddcccccc ccccccdc cccddccc bccccccc cccbbccc cddcccbc cccccdcd),
+      ~w(ccbccccc ccccddcc ddcccccc cccccbbb ccbccccc cccccddd cddccccc cccccbcc),
+      ~w(ccccccdd ccbcddcc cccccccc cdcbbccc ccbbccdc cccCdccc Dccccccb ccccdccc)
+    ],
+    gravel: [
+      ~w(ccbbeccb bcdccbbc cccbabcd bbccbccb dacddcbb ccbcccab bccbbecc cddbccbc),
+      ~w(bcedccbb cccbbccd bbaaccdc dcccbccc ccbdccbb bcccbace cdbbccdc ccbcdccb),
+      ~w(ccbbdccb bcdccbbc cccbabcd bbcCCbcc dacDccbb ccbccbba bccbcdcc cddbccbc)
+    ],
+    snow: [
+      ~w(cccccccd cccddddd dddccccc cccccbcc cccccccc cccbcccc bccccddd dddddccc),
+      ~w(cccccddc cccddccc dccccccc ccccbbcc ccbccccc cccccccc dddccccc ccccccdd),
+      ~w(bccccccc cccbcccd dccccddc cccdDDcc ccddcccc cccccbcc cbbccccc ccccccdd)
+    ],
+    ice: [
+      ~w(ccccdccc cccedccc ccdccccb cccccbbc ccccbbcc cccbcccd ccccceec ccccdccc),
+      ~w(cccccbbc dccbbccc ccbbcccd ccccccdd ccccCccc ccCddccc bcdccccb ccccccbb),
+      ~w(ccccdccc cccddccc ccdDcccb cdCccbbc cDccbbcc cccbcccd ccccccdc ccccdccc)
+    ],
+    crystal: [
+      ~w(bcccdccb bccddcbb ccddcbbc cddcbbcc ddccbcdd dccbcdcc cbbcdccb bbccdccb),
+      ~w(ccbbcccd ccbcccdd cbcccddc bbccddcb bccddcbb ccddcbbc cddcbbcc ddccbccc),
+      ~w(bcccdccb bccddcbb ccdDcbbc cdDcbbcc DDccbcdd dccbcdcc cbbcdccb bbccdccb)
+    ]
+  }
 
   @flowers %{
     flower: ~w(xxxxxxxx xxDFxxxx xDDEExxx xxBAxxDD xxxbxxEB xdxbxdbx xcdccbcx xxbbabxx),
@@ -24,10 +78,10 @@ defmodule Wyram.Blocks.SurfaceArt do
     carpet: ~w(xxdccxxx xdcbxxxD xcbxxDDC xxDxxBxx xDEFxxcc xBExxccb xxxxxbxx xxbccxxx),
     fringe: ~w(ccdbbbcc dbcbcdcd bacccccb xabccxbb xxbxaxbc xxcxxxcb xxxxxxbx xxxxxxxx)
   }
-  @bark ~w(cdabcdcb cdabcddb bcabbdcc bccabcdb bddabcdb bdcabccb cdbabbcc cdbbcdcb)
-  @scales ~w(bcdabccb ccbbcdab dbacbaac cabcdabc bbcdabdc cabbabdc dbaccbbc cbbcdabc)
+  @bark ~w(cdbbccab cdabccbb ccbcdcbc bbbcdcbc abccdcbb bbcccbac cbccbbab cdbbccab)
+  @scales ~w(cdbbccab ccbbccbb bccdbcbb bcdcbbbc ccbbabcd cbbabccd dbbbcdcb cdbbccab)
   @rings ~w(abbbbbba bBEDDDBb bECBBBDb bDBEDBCb bDBDCBCb bDCBBBDb bBDDCCBb abbbabba)
-  @leaves ~w(bcdabccc dcbaddbc acbcdabc cbdcbbde dbacdcab cabbcdcb bdcbbacd ccdbabcc)
+  @leaves ~w(ccdbbccb cdcabccd ccbccddc bbccdccb cddccbbb dccbbcdd cbbabccc bccdccbc)
   @cube ~w(......aa........ ....aaddaa...... ..aaddcccdaa.... aaddccccccdbaa.. addccddcccccbbaa abbdccccccbbbaaa acbbbbccbbbaabaa accccbbbbabaacba acdcddcccbbbbbba acdcccdbcbbbabba acbbbccccbaaabba abbcccdbcbbbbbaa ..abbccccbaaaa.. ....abbcbbaa.... ......abba...... ........a.......)
   @root ~w(................ ......aaa....... .....acdda...... .....acdca...... .....abcba...... ....abcdbba..... ...abbcdccba.... ...acdbbbcbba... ..acdbbaabcbba.. ..acbba..abcba.. .acbba....abba.. .abba......abba. aba.........aba. aa...........aa. ................ ................)
   @branch ~w(................ ............aa.. ..aaa......aba.. ..acba....abba.. ...acba..acba... ...acdbabcba.... ....acdcaba..... .....acbba...... ......acba...... ......acba...... ......acba...... .....acbba...... .....abba....... .....aaa........ ................ ................)
@@ -39,15 +93,23 @@ defmodule Wyram.Blocks.SurfaceArt do
     rgb |> Tuple.to_list() |> Enum.map(&min(255, max(0, round(&1 * n)))) |> List.to_tuple()
   end
 
+  # Keep the deeper outlines in small icons and isolated flowers. On a wall
+  # or a hillside the same outlines would repeat every eight pixels.
+  defp solid_colors(base, accent) do
+    {palette(base, accent),
+     palette(base, accent, [0.82, 0.93, 1.0, 1.055, 1.12], [0.74, 0.87, 0.95, 1.0, 1.07, 1.14])}
+  end
+
   defp palette(base, accent) do
+    palette(base, accent, [0.64, 0.86, 1.0, 1.09, 1.18], [0.56, 0.75, 0.93, 1.0, 1.12, 1.26])
+  end
+
+  defp palette(base, accent, shades, lights) do
     Map.new(
       Enum.zip(
         [:a, :b, :c, :d, :e, :A, :B, :C, :D, :E, :F],
         for(
-          {color, steps} <- [
-            {base, [0.64, 0.86, 1.0, 1.09, 1.18]},
-            {accent, [0.56, 0.75, 0.93, 1.0, 1.12, 1.26]}
-          ],
+          {color, steps} <- [{base, shades}, {accent, lights}],
           step <- steps,
           do: tint(color, step)
         )
@@ -61,13 +123,13 @@ defmodule Wyram.Blocks.SurfaceArt do
     [{9, drawing(rows)}, {5, drawing(Enum.map(rows, &String.reverse/1) |> Enum.reverse())}]
   end
 
-  defp solid(name, colors, side, top, bottom, icon, extra) do
+  defp solid(name, {icon_colors, colors}, side, top, bottom, icon, extra) do
     material =
       quote do
         capability(
           %Wyram.Capability.Material{
             icon: %Wyram.Block.Icon{
-              palette: unquote(Macro.escape(colors)),
+              palette: unquote(Macro.escape(icon_colors)),
               drawing: unquote(drawing(icon))
             },
             texture: %Wyram.Block.Texture{
@@ -94,24 +156,9 @@ defmodule Wyram.Blocks.SurfaceArt do
   defp soil_tag, do: quote(do: capability(%Wyram.Capability.Tags{names: ["wyram:soil"]}))
 
   defmacro terrain(name, kind, base, accent) do
-    colors = palette(rgb(base), rgb(accent))
-
-    pattern =
-      Map.fetch!(
-        %{
-          rock: @rock,
-          soil: @soil,
-          sand: @sand,
-          gravel: @gravel,
-          snow: @snow,
-          ice: @ice,
-          crystal: @crystal
-        },
-        kind
-      )
-
-    vein = List.replace_at(pattern, 3, "ccDCCbcc") |> List.replace_at(4, "bCBbcddc")
-    side = [{9, drawing(pattern)}, {4, drawing(Enum.reverse(pattern))}, {2, drawing(vein)}]
+    colors = solid_colors(rgb(base), rgb(accent))
+    [first, second, detail] = Map.fetch!(@beds, kind)
+    side = [{9, drawing(first)}, {4, drawing(second)}, {2, drawing(detail)}]
 
     extra =
       case kind do
@@ -124,12 +171,12 @@ defmodule Wyram.Blocks.SurfaceArt do
   end
 
   defmacro turf(name, base, green) do
-    side = ~w(CCDCCBCC BCCDCBCB BBbACCbb cbdccAbc) ++ Enum.drop(@soil, 4)
+    side = ~w(CCDCCBCC BCCDCBCC BBbACCbb cbdccAbc) ++ Enum.drop(@soil, 4)
     icon = Enum.take(@cube, 6) |> Enum.map(&String.upcase/1) |> Enum.concat(Enum.drop(@cube, 6))
 
     solid(
       name,
-      palette(rgb(base), rgb(green)),
+      solid_colors(rgb(base), rgb(green)),
       drawing(side),
       faces(@grass),
       faces(@soil),
@@ -189,8 +236,9 @@ defmodule Wyram.Blocks.SurfaceArt do
 
   defmacro wood({:__aliases__, _, [species]}, bark, heart, leaves, light) do
     name = fn part -> {:__aliases__, [], [String.to_atom(Atom.to_string(species) <> part)]} end
-    colors = palette(rgb(bark), rgb(heart))
-    greens = palette(rgb(leaves), rgb(light))
+    colors = solid_colors(rgb(bark), rgb(heart))
+    greens = solid_colors(rgb(leaves), rgb(light))
+    new_growth = @leaves |> List.replace_at(2, "ccbCCddc") |> Enum.reverse()
     side = [{9, drawing(@bark)}, {4, drawing(@scales)}]
     log = [quote(do: capability(%Wyram.Capability.Tags{names: ["wyram:log"]}))]
     leaf = [quote(do: capability(%Wyram.Capability.Tags{names: ["wyram:leaves"]}))]
@@ -218,7 +266,7 @@ defmodule Wyram.Blocks.SurfaceArt do
       solid(
         name.("Leaves"),
         greens,
-        faces(List.replace_at(@leaves, 2, "aCbcDabc")),
+        [{9, drawing(@leaves)}, {5, drawing(new_growth)}],
         nil,
         nil,
         @cube,
