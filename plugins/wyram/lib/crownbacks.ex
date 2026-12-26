@@ -1,5 +1,5 @@
 defmodule Wyram.Crownbacks do
-  @moduledoc "One generation shares a distance and a salt across all its homes and strays."
+  @moduledoc "Each generation shares one placement grid within each realm."
   alias Wyram.Block.Submerged
   alias Wyram.Blocks
 
@@ -19,16 +19,26 @@ defmodule Wyram.Crownbacks do
 
   alias Wyram.WorldGen.{Hall, Structure}
 
-  def desert, do: surface(1.0, Blocks.Cactus, 0.38, 0.23)
-  def woodland, do: surface(0.15, Blocks.Leaves, 0.56, 0.37)
-
-  defp surface(preference, sprout, old, middle) do
-    [pieces, portions, young] = remains(preference)
+  # Bring the older generations closer on land. Strays keep their sparser grids.
+  def woodland do
+    [pieces, portions, young] = remains(0.30)
 
     [
-      %{pieces | soil_cover: old, sprout: sprout},
-      %{portions | soil_cover: middle, sprout: sprout},
-      young
+      %{
+        pieces
+        | distance: 1700,
+          burial: {0.30, 14},
+          soil_cover: 0.56,
+          sprout: Blocks.MantleOakLeaves
+      },
+      %{
+        portions
+        | distance: 850,
+          burial: {0.27, 7},
+          soil_cover: 0.37,
+          sprout: Blocks.MantleOakLeaves
+      },
+      %{young | burial: {0.23, 3}}
     ]
   end
 

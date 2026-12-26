@@ -479,3 +479,82 @@ fn draw_a_grappling_hook() {
         save(&format!("hook-waiting-{name}.png"), SIZE, &player.picture());
     }
 }
+
+/// A bank of mud with a spray on it, right in front of the eye and far away. Empty pixels show
+/// what is behind them and never their own color.
+#[test]
+#[ignore = "needs a graphics adapter"]
+fn sprays_show_only_the_pixels_that_are_not_empty() {
+    use base64::Engine;
+    const REED: u16 = 7;
+    const MUD: u16 = 8;
+    let place = |reed: u16| {
+        move |x: i32, y: i32, z: i32| match y - GROUND {
+            ..-1 => STONE,
+            -1 => MUD,
+            0 if (x, z) == (0, -2) || (z < -4 && (x + z) % 3 == 0) => reed,
+            _ => 0,
+        }
+    };
+    let picture = |reed: u16| {
+        let mut player = Player::inside(
+            serde_json::from_str(include_str!("fixtures/dwarves.json")).unwrap(),
+            place(reed),
+        );
+        // Red stems on every other column.
+        let stems = (0..64).flat_map(|i| {
+            if i % 2 == 0 {
+                [250, 10, 10]
+            } else {
+                [255, 0, 255]
+            }
+        });
+        let stems = base64::engine::general_purpose::STANDARD.encode(stems.collect::<Vec<u8>>());
+        let face = json!([[1, stems]]);
+        let hello = json!({"type":"hello","descriptors":{},"noncolliding":[REED],
+            "connecting":[[REED, 8, []], [MUD, 23, []]],
+            "colors":{"3":[122,122,120],"7":[250,10,10],"8":[90,70,50]},
+            "textures":{"7":{"upright":true,"motion":0.,"top":face,"side":face,"bottom":face}},
+            "placeable":[],"characters":[]});
+        let packet = decode_packet(&serde_json::to_vec(&hello).unwrap()).unwrap();
+        player.game.apply_server_packet(packet);
+        for x in -4..4 {
+            for y in 0..2 {
+                for z in -7..2 {
+                    let mesh = player.game.world.mesh_job([x, y, z]).unwrap().build();
+                    let graphics = player.game.graphics.as_mut().unwrap();
+                    graphics.replace_mesh([x, y, z], &mesh);
+                }
+            }
+        }
+        player.look = [0., -0.3];
+        player.see(&json!({}), 0.2);
+        player.picture()
+    };
+    let (bare, reeds) = (picture(0), picture(REED));
+    if std::env::var_os("WYRAM_VIEW_OUTPUT").is_some() {
+        save("sprays.png", SIZE, &reeds);
+    }
+    // The sky must keep its light when the last draw before it changes from
+    // solid terrain to crossed sheets. Nothing grows this high in the frame.
+    let sky = |image: &[[u8; 3]]| image[SIZE[0] * 8 + SIZE[0] / 2];
+    let [red, _, blue] = sky(&reeds);
+    assert!(
+        blue > 180 && blue > red,
+        "daylight over reeds: {:?}",
+        sky(&reeds)
+    );
+    assert_eq!(sky(&bare), sky(&reeds));
+    let magenta = |p: &&[u8; 3]| p[0] > p[1].saturating_add(40) && p[2] > p[1].saturating_add(40);
+    let before = bare.iter().filter(magenta).count();
+    assert!(reeds.iter().filter(magenta).count() <= before);
+    let red = |p: &[u8; 3]| p[0] > 60 && p[0] / 3 > p[1].max(p[2]);
+    // The clump two blocks ahead has stems and gaps along one row of the picture.
+    let changes = |pixels: &[[u8; 3]]| {
+        let rows = pixels.chunks(SIZE[0]);
+        let count = |row: &[[u8; 3]]| row.windows(2).filter(|w| red(&w[0]) != red(&w[1])).count();
+        rows.map(count).max().unwrap()
+    };
+    assert_eq!(changes(&bare), 0);
+    assert!(changes(&reeds) >= 8, "{}", changes(&reeds));
+}

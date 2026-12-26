@@ -35,6 +35,11 @@ struct Light {
   drifts: array<vec4<f32>, 3>,
   // Where the storm flickers, how bright, and how bright a bolt rises there.
   storm: vec4<f32>,
+  // The box seen from the sun of the last hour of the day, the direction of that sun and how
+  // wide a texel is, then the light that blocks give back. It is black for most of the day.
+  last_map: mat4x4<f32>,
+  last_toward: vec4<f32>,
+  last_light: vec4<f32>,
 }
 @group(2) @binding(0) var<uniform> light: Light;
 @group(2) @binding(1) var shadow_maps: texture_depth_2d_array;
@@ -50,6 +55,7 @@ struct Light {
 @group(2) @binding(10) var cloud_squares: texture_2d<f32>;
 
 const OVERHEAD = 4;
+const LAST = 5;
 const SHADOW_SIDE = 2048.0;
 // Blocks that glow are brighter than anything the sun shines on.
 const GLOW = 5.0;
@@ -92,6 +98,29 @@ fn sunlight(world: vec3<f32>, normal: vec3<f32>) -> f32 {
     return sum / 9.0;
   }
   return 1.0;
+}
+
+// The last sunlight of the day that a surface gives back at dusk, if it reached the surface.
+// The land as it is now throws the shadows, so nothing has to remember them.
+fn afterglow(world: vec3<f32>, normal: vec3<f32>, roof: Roof) -> vec3<f32> {
+  let facing = dot(normal, light.last_toward.xyz);
+  if facing <= 0.0 || light.last_light.r <= 0.0 { return vec3<f32>(0.0); }
+  let clip = light.last_map * vec4<f32>(world + normal * light.last_toward.w * 1.8, 1.0);
+  let place = vec3<f32>(clip.xy * vec2<f32>(0.5, -0.5) + 0.5, clip.z);
+  let aside = abs(place.xy - 0.5);
+  // Outside the map, nothing tells what lies in the shade.
+  let known = 1.0 - smoothstep(0.40, 0.48, max(aside.x, aside.y));
+  if known <= 0.0 || place.z > 1.0 { return vec3<f32>(0.0); }
+  var sum = 0.0;
+  for (var x = -1; x <= 1; x++) {
+    for (var y = -1; y <= 1; y++) {
+      let step = vec2<f32>(f32(x), f32(y)) / SHADOW_SIDE;
+      sum += open_at(vec3<f32>(place.xy + step, place.z), LAST);
+    }
+  }
+  // Caves stay dark even where the map misses the rock over them.
+  let shallow = 1.0 - smoothstep(0.0, 0.1, roof.deep);
+  return light.last_light.rgb * facing * known * shallow * sum / 9.0;
 }
 
 // How much of the sky a place sees, from what lies above it and a few blocks around.
@@ -205,6 +234,8 @@ fn lit(world: vec3<f32>, paint: u32) -> vec4<f32> { return lit_at(world, paint, 
 fn lit_at(world: vec3<f32>, paint: u32, slopes: Slopes, run: u32) -> vec4<f32> {
   var normal = normalize(cross(slopes.across, slopes.down));
   var color = painted(world, paint, light.heaven.z, slopes);
+  // An empty pixel of a spray needs no light.
+  if color.a == 0.0 { return color; }
   if glows(paint) {
     var shown = color.rgb * GLOW * light.eye.w;
     if light.liquid.w == 0.0 {
@@ -217,7 +248,8 @@ fn lit_at(world: vec3<f32>, paint: u32, slopes: Slopes, run: u32) -> vec4<f32> {
   }
   // Without a name for the direction, it is the one that faces the eye.
   if (paint & PLAIN) == 0u {
-    normal = normal_of(paint);
+    // Plants take the light of the ground that they stand on, on both sides alike.
+    normal = select(normal_of(paint), vec3<f32>(0.0, 1.0, 0.0), is_cutout(paint));
   } else if dot(normal, light.eye.xyz - world) < 0.0 {
     normal = -normal;
   }
@@ -243,12 +275,16 @@ fn lit_at(world: vec3<f32>, paint: u32, slopes: Slopes, run: u32) -> vec4<f32> {
   let water = water_at_face(place + normal * 0.2, paint, run);
   let sunny = light.sun.rgb * sun * through_water(water, water.depth / max(light.toward.y, 0.35));
   let shady = (around * open + dark) * through_water(water, water.depth);
-  let wet = select(rain_at(world.y) * open * max(normal.y, 0.0), 0.0, water.depth > 0.0);
+  let wet = select(rain_at(world.y) * open * max(normal.y, 0.0), 0.0, water.depth > 0.0 || is_cutout(paint));
   var shown = color.rgb * (1.0 - 0.35 * wet) * (sunny + shady + glowlight(place, normal));
   if wet > 0.0 {
     // Wet ground mirrors the air when one looks along it.
     let dir = normalize(world - light.eye.xyz);
     shown = mix(shown, air(reflect(dir, normal)), wet * 0.5 * pow(1.0 - saturate(-dir.y), 5.0));
+  }
+  if lasting > 0.0 {
+    let crossed = through_water(water, water.depth / max(light.last_toward.y, 0.35));
+    shown += color.rgb * lasting * crossed * afterglow(place, normal, roof);
   }
   return vec4<f32>(shown, color.a);
 }

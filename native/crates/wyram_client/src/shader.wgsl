@@ -18,3 +18,10 @@ struct Output {
 @fragment fn fs_main(input: Output) -> @location(0) vec4<f32> {
   return lit(input.world, input.paint);
 }
+
+// Sprays leave out the empty pixels of their drawings.
+@fragment fn fs_spray(input: Output) -> @location(0) vec4<f32> {
+  let color = lit(input.world, input.paint);
+  if color.a == 0.0 { discard; }
+  return color;
+}

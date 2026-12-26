@@ -126,6 +126,7 @@ fn water_never_stands_above_the_level_of_its_brook() {
         openings: vec![],
         sealed: vec![],
         trail: vec![],
+        stand: None,
     };
     let cell: i32 = kani::any();
     kani::assume(cell >= 1 && cell <= 16);

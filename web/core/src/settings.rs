@@ -2,8 +2,8 @@
 //! wire adapter is platform-specific. wyram_core validates and generates terrain.
 use serde::Deserialize;
 use wyram_core::worldgen::{
-    Biome, Carver, Caverns, Cover, Feature, Field, Generator, Hall, Islands, Realm, Realms, Rooms,
-    Sealed, Settings, Structure, StructurePart, Terrain,
+    Biome, Carver, Caverns, Cover, Feature, Field, Generator, Grove, Hall, Islands, Realm, Realms,
+    Rooms, Sealed, Settings, Structure, StructurePart, Terrain,
 };
 type FieldWire = (f64, u32, u64);
 type CarverWire = (u8, FieldWire, f64, i32, i32, i32);
@@ -44,6 +44,8 @@ struct SealedWire {
     features: Vec<FeatureWire>,
 }
 type CoverWire = (bool, u16, FieldWire, f64, i32);
+/// Noise of the stands, noise of the magic, fringe, floor, beds, lantern.
+type GroveWire = (FieldWire, FieldWire, Vec<u16>, Vec<u16>, Vec<u16>, u16);
 type RealmsWire = (i32, i32, (i32, i32), (i32, i32));
 type Point = (f64, f64, f64);
 type PartWire = (Point, Point, (f64, f64), u16);
@@ -87,6 +89,11 @@ struct BiomeWire {
     structures: Vec<StructureWire>,
     rooms: Option<RoomsWire>,
     cover: Vec<CoverWire>,
+    /// Missing from biomes without one, also in every world saved before groves.
+    #[serde(default)]
+    grove: Option<GroveWire>,
+    #[serde(default)]
+    grove_profile: Option<(u8, Vec<u16>)>,
 }
 #[derive(Deserialize)]
 pub struct SettingsWire {
@@ -156,6 +163,44 @@ fn cover((ceiling, block, f, threshold, depth): CoverWire) -> Cover {
         depth,
     }
 }
+fn grove(
+    wire: Option<GroveWire>,
+    profile: Option<(u8, Vec<u16>)>,
+) -> Result<Option<Grove>, &'static str> {
+    let Some((stands, magic, fringe, floor, beds, lantern)) = wire else {
+        return match profile {
+            None => Ok(None),
+            Some(_) => Err("a grove profile requires a grove"),
+        };
+    };
+    // Woodland predates profiles and has no local palette on the wire.
+    let (profile, local) = match profile {
+        None => (0, [0; 6]),
+        Some((0, _)) => return Err("woodland takes no local blocks"),
+        Some((profile, blocks)) => (
+            profile,
+            blocks
+                .try_into()
+                .map_err(|_| "expected six local blocks of a grove")?,
+        ),
+    };
+    Ok(Some(Grove {
+        profile,
+        local,
+        stands: field(stands),
+        magic: field(magic),
+        fringe: fringe
+            .try_into()
+            .map_err(|_| "expected seven fringe blocks of a grove")?,
+        floor: floor
+            .try_into()
+            .map_err(|_| "expected eleven floor blocks of a grove")?,
+        beds: beds
+            .try_into()
+            .map_err(|_| "expected eleven beds of a grove")?,
+        lantern,
+    }))
+}
 fn feature(wire: FeatureWire) -> Feature {
     Feature {
         kind: wire.kind,
@@ -222,6 +267,7 @@ pub fn compile(seed: u64, wire: SettingsWire) -> Result<Generator, &'static str>
                 structures: b.structures.into_iter().map(structure).collect(),
                 rooms: b.rooms.map(rooms),
                 cover: b.cover.into_iter().map(cover).collect(),
+                grove: grove(b.grove, b.grove_profile)?,
             })
         })
         .collect::<Result<Vec<_>, &'static str>>()?;

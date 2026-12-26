@@ -1,6 +1,6 @@
 # Wyram
 
-The language of Wyram's world, of how characters move through it, and of what they carry, make and need.
+The language of Wyram's world, of how characters move through it, of what they carry, make and need, and of how developers test play.
 
 ## The ancient world
 
@@ -11,6 +11,9 @@ _Avoid_: Giant, titan
 **Lineage**:
 One of the four families of **Colossi**, known by its anatomy and by what its bone is good for. Most of its **Remains** lie in its home country, and strays lie elsewhere.
 _Avoid_: Species, race (races belong to **Dwarves**)
+
+**Crownback**:
+A member of the **Lineage** that once ruled the surface. Crownbacks bore a crown of horns behind the eyes and great domed plates over the shoulders.
 
 **Breed**:
 A kind of body within a **Lineage**, such as a grazer or a digger among the Crownbacks. All breeds of a lineage share its marks.
@@ -41,6 +44,18 @@ _Avoid_: Death of the world, apocalypse
 One of the four parts of the world: the surface, the underworld, the ocean and the skies. Each has biomes of its own, and none matters more than another.
 _Avoid_: Frontier, dimension, layer
 
+**Biome family**:
+A group of landscapes that share a recognizable way of life. In grasslands, open ground and grasses tie together places as different as a flooded meadow and a thorn savanna.
+
+**Biome variant**:
+A distinct form of a **Biome family**. The ground, water, plants, weather or magic give it away even when the family is familiar.
+
+**Magic**:
+The tendency of a place to sustain extraordinary things. Even two valleys with the same climate can differ in how much magic they hold.
+
+**Lantern bark**:
+Furrowed bark that develops on some mantle oaks in places of high **Magic**. It gives back the last sunlight after dusk and keeps that ability when a dwarf takes it home.
+
 **Creature**:
 Any living body, familiar or strange. The word says nothing about whether it attacks. Creatures descend from one another, and some descend from the **Colossi**.
 _Avoid_: Animal, beast, monster, mob
@@ -52,8 +67,23 @@ _Avoid_: Goal, behavior, AI
 **Transition biome**:
 A biome that joins two others, often of different **Realms**, such as a swamp between land and ocean or a mountain between land and sky.
 
+**Tree species**:
+A kind of tree, recognized by its growth, bark, grain and foliage. A species can grow in more than one **Biome family**. Ancient tree species can span **Generations**.
+
+**Ancient tree**:
+A tree of one of the three great species, Archwood, Wellheart and Broadmast. Each species left petrified wood in the first **Generation**, standing hollows in the second and living giants in the third.
+
 **Root**, **Branch**:
-Thin wood that grows out of the logs of a tree. Roots hold on to ground and bone, branches to leaves.
+Two parts of a tree that keep the wood of their **Tree species**. A birch root holds on to ground and bone. A birch branch reaches from the trunk to the leaves.
+
+**Crown core**:
+The dense part of a tree’s foliage that can hold a **Dwarf**.
+
+**Fringe**:
+The loose sprays of a tree’s crown. A **Dwarf** can walk through them. Gaps and visible stems distinguish them from the **Crown core**.
+
+**Parent material**:
+What a soil forms from. It can be the rock beneath a hillside, sediment brought from far away, organic matter or a mixture of them.
 
 **Tag**:
 A name for what a block or a **Piece** is, such as soil, log or wood, by which blocks know what to hold on to and recipes know what they may use.
@@ -204,7 +234,7 @@ A block placed in the world at which a **Material** changes substance, such as a
 _Avoid_: Crafting table, workbench
 
 **Working**:
-Magic that a **Dwarf** builds from blocks or wears as a **Gadget**. It draws only on its place and its **Material**.
+Something a **Dwarf** builds from blocks or wears as a **Gadget** that does more where **Magic** is higher. It draws only on its place and its **Material**.
 _Avoid_: Enchantment, device
 
 ## Body and needs
@@ -222,3 +252,34 @@ _Avoid_: Spawn point, respawn
 **Cover**:
 A thin layer of snow, ash or sand that weather lays on the ground and takes away again.
 _Avoid_: Accumulation, drift
+
+## Playing Wyram
+
+**Play input**:
+A control a human or an agent uses under the same rules as a player, such as pressing jump or trying to place a block.
+
+**Player observation**:
+What the player can perceive from the current viewpoint and interface, subject to distance, light and obstructions. A player may see a shape without recognizing it or see a block the character cannot reach.
+
+**Character knowledge**:
+What a character has learned through play. A remembered discovery describes what the character last knew at a given place and time, even if the world has since changed.
+
+**Controller**:
+The human or agent who currently directs a player character. Changing controllers leaves the character and its **Character knowledge** intact.
+
+## Development play
+
+**Debug intervention**:
+A deliberate change to a running game made with developer privileges, such as moving a character directly to a ledge. A **Debug intervention** is distinguishable from **Play input** in the history of a session.
+
+**Play trace**:
+The recorded history of **Play inputs**, **Debug interventions** and the work they caused, from the game's decisions through what appeared on screen.
+
+**Play checkpoint**:
+A point in a session from which play can resume even in the middle of a jump, with the same momentum, held controls and pending events.
+
+**Play branch**:
+An alternative history that begins at a **Play checkpoint** and leaves the original run available for comparison.
+
+**Play scenario**:
+A repeatable setup, sequence of **Play inputs** and checks on the outcome. A scenario can include explicit **Debug interventions** to set up or vary the experiment.

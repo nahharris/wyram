@@ -4,6 +4,7 @@ Code.require_file("test-liquids.exs", __DIR__)
 Code.require_file("test-worldgen.exs", __DIR__)
 Code.require_file("test-kelp.exs", __DIR__)
 Code.require_file("test-open-sea.exs", __DIR__)
+Code.require_file("test-woodland.exs", __DIR__)
 Code.require_file("test-red-desert.exs", __DIR__)
 Code.require_file("test-flight.exs", __DIR__)
 Code.require_file("test-near-chunks.exs", __DIR__)
@@ -33,6 +34,14 @@ true =
   )
 
 true = Enum.sort(artifact.plugin.owned_modules) == manifest["modules"]
+
+# Every family in the atlas ships in the package.
+land = for %{kind: :biome, data: %{realm: :surface, id: id}} <- artifact.catalog.content, do: id
+
+expected = for %{realm: :surface, id: id} <- PluginManager.worldgen().biomes, do: id
+20 = length(Enum.uniq(land))
+true = "wyram:red_desert" in expected
+true = Enum.sort(land) == Enum.sort(expected)
 
 # The settings of the world are by far the largest thing that the engine holds. They are kept
 # once, however many processes use them.

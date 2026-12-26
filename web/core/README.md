@@ -36,7 +36,10 @@ mix run --no-start --no-compile ../core/tests/world.exs open-sea kelp skies
 ```
 
 `flight`, `giant-trees`, `kelp`, `liquids`, `open-sea`, `realms`, `red-desert`,
-`skies`, `stone-trunks` and `trees` pass. `worldgen` checks its terrain and edits,
+`skies`, `stone-trunks` and `trees` exercise the shared engine. `red-desert`
+reconstructs the former mixed terrain in memory. The desktop smoke suite
+separately opens an edited world in `test-legacy-surface-save.exs`.
+`worldgen` checks its terrain and edits,
 then stops where it reopens a saved world, which the browser cannot do. Other
 scripts need the desktop's control server, client port or plugin files. This does
 not replace the comparison with Windows below.

@@ -11,27 +11,21 @@ defmodule Wyram.CrownbacksTest do
   alias Wyram.WorldGen.Structure
 
   test "each surface population keeps equal breed slots and the reach of its first third" do
-    [pieces, old, young] = Crownbacks.desert()
+    [pieces, old, young] = Crownbacks.woodland()
 
-    assert Crownbacks.woodland() === [
-             %{pieces | preference: 0.15, soil_cover: 0.56, sprout: Blocks.Leaves},
-             %{old | preference: 0.15, soil_cover: 0.37, sprout: Blocks.Leaves},
-             %{young | preference: 0.15}
-           ]
-
-    check(pieces, 500, 3000, {0.4, 2.0}, 0.65, 1.0, {0.72, 14}, Blocks.WeatheredBone, [
+    check(pieces, 500, 1700, {0.4, 2.0}, 0.65, 1.0, {0.30, 14}, Blocks.WeatheredBone, [
       [skull: 710, arches: 700, thigh: 1486, shield: 875],
       [arm: 960, claws: 1590, skull: 950, shield: 1180],
       [neck: 620, joint: 1710, skull: 915, shield: 980]
     ])
 
-    check(old, 501, 1300, {0.75, 1.5}, 0.25, 0.32, {0.66, 7}, Blocks.Bone, [
+    check(old, 501, 850, {0.75, 1.5}, 0.25, 0.32, {0.27, 7}, Blocks.Bone, [
       [skull_and_neck: 200, ribcage: 200, foreleg: 200],
       [skull_and_neck: 200, upturned: 200, hindquarters: 200],
       [skull_and_neck: 200, rolled: 200, foreleg: 200]
     ])
 
-    check(young, 502, 500, {0.75, 1.0}, 0.35, 0.0, {0.60, 3}, Blocks.BrightBone, [
+    check(young, 502, 500, {0.75, 1.0}, 0.35, 0.0, {0.23, 3}, Blocks.BrightBone, [
       [kneeling: 60, side: 52, curled: 40, picked_over: 52],
       [furrow: 55, braced: 52, banked: 40, picked_over: 52],
       [stretch: 53, loop: 50, reclined: 40, picked_over: 52]
@@ -42,14 +36,15 @@ defmodule Wyram.CrownbacksTest do
     assert %{pop | parts: [], alternatives: []} === %Structure{
              salt: salt,
              distance: distance,
+             preference: 0.30,
              scale: scale,
              max_slope: slope,
              follow_ground: true,
              offset: -1,
              wear: wear,
              burial: burial,
-             soil_cover: %{500 => 0.38, 501 => 0.23, 502 => 0.0}[salt],
-             sprout: if(salt != 502, do: Blocks.Cactus)
+             soil_cover: %{500 => 0.56, 501 => 0.37, 502 => 0.0}[salt],
+             sprout: if(salt != 502, do: Blocks.MantleOakLeaves)
            }
 
     choices = Structure.choices(pop)

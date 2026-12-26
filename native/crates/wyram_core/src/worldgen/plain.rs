@@ -80,6 +80,10 @@ pub fn decide(
 }
 
 fn filling(g: &Generator, [low, high]: [i32; 2], column: &Column) -> Option<Filling> {
+    // The first cell of air can carry an understory even in a chunk with no trees.
+    if column.stand.is_some() && low == column.height + 1 {
+        return None;
+    }
     let layers = g.layers(column);
     // Rock next to a cave may be covered with something else.
     let near = g.cover_depth();

@@ -4,7 +4,7 @@ Light is only presentation. The engine never stores or spreads light levels, and
 
 ## Shadow maps
 
-`light.rs` draws the solid parts of the land once more for each of five maps of 2048 by 2048 texels:
+`light.rs` draws the solid parts of the land once more for each of six maps of 2048 by 2048 texels:
 
 | Map | Half width in blocks | Drawn |
 | --- | ---: | --- |
@@ -13,10 +13,11 @@ Light is only presentation. The engine never stores or spreads light levels, and
 | Seen from the sun | 350 | when its content or place changes |
 | Seen from the sun | 1,600 | when its content or place changes |
 | Seen from straight above | 160 | when its content or place changes |
+| Seen from the [last sun of the day](#afterglow) | 128 | at dusk, when its content or place changes |
 
 Whenever the map from above is drawn, a second one of 1024 by 1024 texels records the height and the color of the topmost [water](#water).
 
-The last three take turns, so a frame draws at most three maps. Characters only appear in the first two. In first person the player still throws a shadow.
+The last two of the sun and the one from above take turns, so a frame draws at most three maps, and four at dusk. Characters only appear in the first two. In first person the player still throws a shadow.
 
 A pixel uses the finest map from the sun that covers it. Within 40 blocks, shadows fall in the same 8 by 8 squares that the blocks are drawn in.
 
@@ -52,6 +53,16 @@ Emissive blocks such as lava light what is up to 15 blocks away. `glow.rs` works
 A chunk is worked out again when it, or a chunk next to it, changes near something that glows. Light therefore follows blocks and flowing lava a moment later. Places without glowing blocks nearby cost nothing. The chunk above a lake that fills the whole view takes 15 ms of a thread; most chunks take far less.
 
 A block shines in the average color that the plugin gives it, only paler. When the eye has adapted to the dark, glowing blocks are drawn less bright, so that lava keeps its color at night.
+
+## Afterglow
+
+Some [drawings](plugins.md#textures) have pixels that give back the last sunlight of the day, as the furrows of Lantern Bark do. Only those pixels get brighter. They are no source for `glow.rs`, so the ground before them stays dark.
+
+Nothing remembers the light of a face. While it glows, one more shadow map shows the land from where the sun stood at 17:00, and a face glows as far as that sun reaches it. So a block keeps this wherever it is placed, a new roof takes it away, and it makes no difference whether anybody was there in the afternoon. Later the sun stands so low that hardly any place still sees it.
+
+`sky.rs` decides how strong it is. It comes up while the sun fades, holds until 18:45 and is gone at 20:00. The client keeps one value for the weather while the sun was last up, so a storm at night changes nothing. A client that joins at night takes the weather that it finds. Clouds count with their average share, because they drift on.
+
+The map reaches 128 blocks around the eye, and the glow fades out before its end. Without a block that has such pixels, or outside these hours, the map is never drawn.
 
 ## Water
 
@@ -148,10 +159,10 @@ The card lowers its clock when it has little to do, which can double such number
 
 ## Tests
 
-The shaders are checked without a graphics card. Two tests need a card. One reads the light on a floor below a roof and below water. The other measures the contrast of a wall through water and lava, and checks the view at depth, at night and under a roof. Run them by hand after changing the shaders.
+The shaders are checked without a graphics card. Three tests need a card. One looks at a wall of bark at dusk behind a post. One reads the light on a floor below a roof and below water. The other measures the contrast of a wall through water and lava, and checks the view at depth, at night and under a roof. Run them by hand after changing the shaders.
 
 ```powershell
-mise exec -- cargo test --manifest-path native/Cargo.toml -p wyram_client --locked -- --ignored a_roof_throws_a_shadow the_view_inside_liquids
+mise exec -- cargo test --manifest-path native/Cargo.toml -p wyram_client --locked -- --ignored a_roof_throws_a_shadow the_view_inside_liquids bark_gives_back
 ```
 
 Six tests in `distant/underground_tests.rs` and six in `distant/height_tests.rs` need a card too. They look and measure light in a world without any loaded cover, deep in the ground and far above it. The drops of rain themselves have no test:

@@ -58,6 +58,7 @@ const CONTROLS: &[(&str, &str)] = &[
     ("C", "Crawl"),
     ("Q", "Roll"),
     ("V", "Toggle flight"),
+    ("Left Ctrl or W W", "Fly fast"),
     ("Space", "Fly up or rise"),
     ("Left Shift", "Down or dive"),
     ("F", "Shoot hook"),

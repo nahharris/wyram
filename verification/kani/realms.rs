@@ -295,6 +295,7 @@ fn biome(realm: Realm, [surface, soil, rock, water]: Ids) -> Biome {
         elevation_offset: 0,
         mesas: None,
         bands: vec![],
+        grove: None,
         features: vec![],
         structures: vec![],
         rooms: None,
@@ -538,10 +539,30 @@ fn any_simple_pair() -> Pair {
     Pair { changed, one, two }
 }
 
+/// `region_map` starts with `region_ids()?`. Check that exact exit before
+/// omitting the atlas calculations. Neither world has seven or twenty profiles.
+fn no_region(g: &Generator, _: [f64; 6], _: [f64; 3], _: f64) -> Option<regions::Region> {
+    assert!(g.region_ids().is_none(), "unexpected atlas in realm pair");
+    None
+}
+
+/// With no border, `stand` goes straight to the home biome. `stand_for`
+/// returns at `grove.as_ref()?` before dispatching to any family.
+fn no_stand(g: &Generator, top: &Top, _: [f64; 6], _: [f64; 3]) -> Option<groves::Stand> {
+    assert!(top.border.is_none(), "unexpected regional border");
+    assert!(
+        g.settings.biomes[top.land].grove.is_none(),
+        "unexpected grove in realm pair"
+    );
+    None
+}
+
 /// The real `Generator::column` in both worlds.
 #[kani::proof]
 #[kani::unwind(11)]
 #[kani::stub(Generator::land, known_land)]
+#[kani::stub(Generator::region, no_region)]
+#[kani::stub(Generator::stand, no_stand)]
 #[kani::stub(Generator::choose, known_choice)]
 #[kani::stub(islands::Islands::at, known_island)]
 #[kani::stub(noise::sample, known_noise)]
@@ -602,6 +623,7 @@ fn free_column(underworld: Option<i32>) -> Column {
         openings: vec![],
         sealed: vec![],
         trail: vec![],
+        stand: None,
     }
 }
 

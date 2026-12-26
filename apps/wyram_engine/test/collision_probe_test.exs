@@ -101,20 +101,25 @@ defmodule Wyram.Engine.CollisionProbeTest do
 
   # Native answers with a handle. In a second world of the same shape every cell has a handle of its
   # own, so native itself says which cell it chose, also between equal ones.
-  for kind <- [:cube, :connecting] do
+  for kind <- [:cube, :connecting, :layer] do
     test "the named #{kind} cell is the one native chose, on every axis and across seams" do
       :rand.seed(:exsss, {163, 11, 2})
       compare_named_cells(unquote(kind))
     end
   end
 
+  defp shapes(:cube, _), do: {[], []}
+  defp shapes(:connecting, ids), do: {[{1, 4, [1]}], for(id <- ids, do: {id, 4, ids})}
+  defp shapes(:layer, ids), do: {[{1, 18, []}], for(id <- ids, do: {id, 18, []})}
+
   defp compare_named_cells(kind) do
     cells = for x <- -3..2, y <- -3..2, z <- -3..2, do: {x, y, z}
     handles = cells |> Enum.with_index(1) |> Map.new()
     ids = Map.values(handles)
     by_handle = Map.new(handles, fn {cell, id} -> {id, Tuple.to_list(cell)} end)
-    connecting = if kind == :connecting, do: [{1, 4, [1]}], else: []
-    each = if kind == :connecting, do: for(id <- ids, do: {id, 4, ids}), else: []
+
+    {connecting, each} = shapes(kind, ids)
+
     tables = %{@tables | noncolliding: [], connecting: connecting}
 
     seen =

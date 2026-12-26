@@ -3,7 +3,7 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
 
   alias Wyram.Block.{Ref, Submerged}
   alias Wyram.Plugin.Compiler
-  alias Wyram.WorldGen.{Biome, Structure}
+  alias Wyram.WorldGen.{Biome, Feature, Structure}
 
   defmodule Project do
     def project, do: Process.get(:catalog_test_project)
@@ -150,6 +150,83 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     # The ground itself can't be a block in a liquid.
     ground = String.replace(source.(reed), "surface: Forest.Blocks.Moss", "surface: #{reed}")
     assert {:error, _} = compile_plugin(ground, opts)
+  end
+
+  test "a grove names blocks of its own plugin and of others, each in its place" do
+    wood = """
+    defmodule Grove do
+      use Wyram.Plugin
+      defblock Reed, id: "reed"
+    end
+    """
+
+    opts = [
+      dependencies: %{"grove" => dependency(compile_plugin!(wood, app: :grove, entry: Grove))}
+    ]
+
+    biome = "defbiome Woodland, id: \"woodland\" do\n    %{"
+    moss = "Forest.Blocks.Moss"
+    list = fn blocks -> "[" <> Enum.join(blocks, ", ") <> "]" end
+
+    trees =
+      for {kind, salt} <- Enum.with_index(Feature.grove_kinds(), 1) do
+        "%Wyram.WorldGen.Feature{kind: #{inspect(kind)}, block: #{moss}, accent: #{moss}, " <>
+          "root: #{moss}, branch: #{moss}, radius: 5, height: 13, support_depth: 6, salt: #{salt}}"
+      end
+
+    floor = List.replace_at(List.duplicate(moss, 11), 2, "Grove.Blocks.Reed")
+
+    grove = """
+    features: #{list.(trees)},
+    grove: %Wyram.WorldGen.Grove{
+      stands: %Wyram.WorldGen.Field{scale: 128, salt: 71},
+      magic: %Wyram.WorldGen.Field{salt: 73},
+      fringe: #{list.(List.duplicate(moss, 7))},
+      floor: #{list.(floor)},
+      beds: #{list.(List.duplicate(moss, 11))},
+      lantern: #{moss}
+    },
+    """
+
+    source = &String.replace(content_source(), biome, biome <> &1)
+    artifact = compile_plugin!(source.(grove), opts)
+    [woodland] = artifact.catalog.game.worldgen.biomes
+    [moss_ref, reed] = [Ref.new!("forest", "moss"), Ref.new!("grove", "reed")]
+    assert %{stands: %{scale: 128, salt: 71}, lantern: ^moss_ref} = woodland.grove
+    assert woodland.grove.floor == List.replace_at(List.duplicate(moss_ref, 11), 2, reed)
+    assert reed in Biome.references(woodland)
+
+    local = list.(["Grove.Blocks.Reed" | List.duplicate(moss, 5)])
+    regional = String.replace(grove, "lantern:", "profile: :wetlands, local: #{local}, lantern:")
+    [wetland] = compile_plugin!(source.(regional), opts).catalog.game.worldgen.biomes
+    assert wetland.grove.profile == :wetlands
+    assert wetland.grove.local == [reed | List.duplicate(moss_ref, 5)]
+
+    wrong = String.replace(regional, "local: [Grove.Blocks.Reed", "local: [:reed")
+    assert {:error, [error | _]} = compile_plugin(source.(wrong), opts)
+    assert error.code == :content_reference_kind_mismatch
+    assert error.message =~ "local requires"
+
+    for {from, to, code, message} <- [
+          {"Grove.Blocks.Reed", "Forest.Blocks.Missing", :unresolved_content_reference,
+           "Missing"},
+          {"Grove.Blocks.Reed", "Forest.Biomes.Woodland", :content_reference_cycle, "Woodland"},
+          {"Grove.Blocks.Reed", "Forest.Models.Dwarf", :content_reference_kind_mismatch,
+           "expected block, got model"},
+          {"Grove.Blocks.Reed", ":reed", :content_reference_kind_mismatch, "floor requires"},
+          {"Grove.Blocks.Reed", "nil", :invalid_content_configuration,
+           "floor: number 3 (reed): is nil"},
+          {"Grove.Blocks.Reed, ", "", :invalid_content_configuration,
+           "floor: has 10 blocks, but takes 11"},
+          {"lantern: #{moss}", "lantern: 5", :content_reference_kind_mismatch,
+           "lantern requires"},
+          {"stands: ", "stand: ", :invalid_content_configuration, ":stand"}
+        ] do
+      wrong = String.replace(grove, from, to)
+      assert {:error, [error | _]} = compile_plugin(source.(wrong), opts)
+      assert error.code == code
+      assert error.message =~ message
+    end
   end
 
   test "a structure builder belongs to the plugin and resolves block modules like literals" do
@@ -720,7 +797,8 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     assert surfaces["forest:drum"] == %{
              bounciness: %{none | top: 0.75},
              slipperiness: none,
-             hooks: true
+             hooks: true,
+             slowing: 0.0
            }
 
     cushion = surfaces["forest:cushion"]
@@ -741,6 +819,8 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
           {"hooks: 1", "hooks must be true or false for the whole block, got 1"},
           {"hooks: %{top: false}",
            "hooks must be true or false for the whole block, got %{top: false}"},
+          {"slowing: 1.0", "slowing must be a number from 0.0 to 0.9, got 1.0"},
+          {"slowing: %{top: 0.5}", "slowing must be a number from 0.0 to 0.9, got %{top: 0.5}"},
           {"slipperiness: nil", "slipperiness must be a number from 0.0 to 1.0, got nil"}
         ] do
       block = "defblock Moss do\n capability %Wyram.Capability.Surface{#{surface}}\n end\n"

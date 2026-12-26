@@ -11,6 +11,8 @@ defmodule Wyram.Character.Contact do
   - `impact` is the velocity just before the terrain stopped it. It is nil in answers.
   - `immersion` is the `Wyram.Character.Immersion` of the body at `position`: in which liquid it is
     and how deep. It is nil where the body is dry.
+  - `slowing` is the part of its walking speed that the body loses to what it passes through at
+    `position`, such as a thicket, from 0.0 to 0.9. The ground has its own, in `ground/1`.
   - `unavailable` is true when terrain was missing. The rest then says nothing.
 
   Later versions add fields, in answers, arrivals and landings alike. Read the fields you need by
@@ -25,6 +27,7 @@ defmodule Wyram.Character.Contact do
             landed: false,
             impact: nil,
             immersion: nil,
+            slowing: 0.0,
             unavailable: false
 
   @type vector :: {number(), number(), number()}
@@ -36,6 +39,7 @@ defmodule Wyram.Character.Contact do
           landed: boolean(),
           impact: vector() | nil,
           immersion: Immersion.t() | nil,
+          slowing: number(),
           unavailable: boolean()
         }
 
@@ -65,6 +69,11 @@ defmodule Wyram.Character.Contact do
 
   @doc false
   # The only place that reads the raw result of a sweep. It also takes how far the sweep went.
+  def new({result, slowing}, by) when is_float(slowing) do
+    contact = new(result, by)
+    if contact.unavailable, do: contact, else: %{contact | slowing: slowing}
+  end
+
   def new({result, %Immersion{} = immersion}, by) do
     contact = new(result, by)
     if contact.unavailable, do: contact, else: %{contact | immersion: immersion}

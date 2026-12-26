@@ -29,7 +29,7 @@ pub struct Renderer {
     view: crate::gpu::Buffer,
     group: crate::gpu::BindGroup,
     /// Two triangles per quad, shared by all tiles.
-    indices: Option<(crate::gpu::Buffer, u32)>,
+    indices: crate::quads::Indices,
     tiles: HashMap<TileKey, Buffers>,
     #[cfg(diagnostics)]
     pub bytes: usize,
@@ -258,7 +258,7 @@ impl Renderer {
             liquid: pipeline(true),
             view,
             group,
-            indices: None,
+            indices: crate::quads::Indices::default(),
             tiles: HashMap::new(),
             #[cfg(diagnostics)]
             bytes: 0,
@@ -292,7 +292,8 @@ impl Renderer {
             solid.len() as u64,
             bytemuck::cast_slice(&mesh.liquid),
         );
-        self.reserve_indices(device, queue, quads as u32);
+        self.indices
+            .reserve(device, queue, quads as u32, "Distant quad indices");
         #[cfg(diagnostics)]
         {
             self.bytes += quads * size_of::<Quad>();
@@ -362,11 +363,11 @@ impl Renderer {
         reach: &light::Reach,
         coverage: &Coverage,
     ) {
-        let Some((indices, _)) = &self.indices else {
+        if self.tiles.is_empty() {
             return;
-        };
+        }
         pass.set_bind_group(0, &self.group, &[]);
-        pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
+        self.indices.bind(pass);
         for (key, tile) in &self.tiles {
             let quads = if reach.clear {
                 tile.solid..tile.solid + tile.liquid
@@ -388,9 +389,9 @@ impl Renderer {
         (frustum, eye): (&Frustum, Vec3),
         coverage: &Coverage,
     ) {
-        let Some((indices, _)) = &self.indices else {
+        if self.tiles.is_empty() {
             return;
-        };
+        }
         let visible = self
             .tiles
             .iter()
@@ -401,7 +402,7 @@ impl Renderer {
             .collect();
         let visible = nearest_first(visible);
         pass.set_bind_group(0, &self.group, &[]);
-        pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
+        self.indices.bind(pass);
         #[cfg(diagnostics)]
         let mut drawn = [0; 2];
         for (pipeline, liquid) in [(&self.solid, false), (&self.liquid, true)] {
@@ -427,33 +428,6 @@ impl Renderer {
         }
         #[cfg(diagnostics)]
         self.drawn.set(drawn);
-    }
-
-    fn reserve_indices(
-        &mut self,
-        device: &crate::gpu::Device,
-        queue: &crate::gpu::Queue,
-        quads: u32,
-    ) {
-        if self
-            .indices
-            .as_ref()
-            .is_some_and(|(_, size)| *size >= quads)
-        {
-            return;
-        }
-        let quads = quads.next_power_of_two().max(4096);
-        let indices: Vec<u32> = (0..quads)
-            .flat_map(|quad| [0, 1, 2, 0, 2, 3].map(|corner| quad * 4 + corner))
-            .collect();
-        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("Distant quad indices"),
-            size: (indices.len() * size_of::<u32>()) as u64,
-            usage: wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        queue.write_buffer(&buffer, 0, bytemuck::cast_slice(&indices));
-        self.indices = Some((buffer, quads));
     }
 }
 

@@ -171,6 +171,17 @@ defmodule Wyram.WorldGen.Config do
   defp features(%{rooms: %{sealed: %{features: more}}} = biome),
     do: length(biome.features) + length(more)
 
+  # Seven tree forms share one anchor draw. Reserve the staggered draw in
+  # forest profiles as well, even in a partial catalog without regional infill.
+  defp features(%{grove: %{profile: profile}} = biome) do
+    grids =
+      if profile in [:woodland, :needlewoods, :boughlands, :rainforests, :cloud_forests],
+        do: 2,
+        else: 1
+
+    length(biome.features) - 7 + grids
+  end
+
   defp features(biome), do: length(biome.features)
 
   defp realms_problem(value), do: rooms_problem(value) || islands_problem(value)
