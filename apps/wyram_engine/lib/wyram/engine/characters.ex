@@ -89,10 +89,7 @@ defmodule Wyram.Engine.Characters do
         do: :ets.new(@table, [:named_table, :set, :protected, read_concurrency: true]),
         else: :ets.new(@table, [:set, :protected])
 
-    # Capture the resolved definition before movement or restoration of a saved player.
-    for %{id: "player", position: {x, _, z}} <- definitions do
-      :ets.insert(table, {:world_start, [x, z]})
-    end
+    remember_start(table, bodies)
 
     state = %{
       bodies: bodies,
@@ -352,6 +349,12 @@ defmodule Wyram.Engine.Characters do
     with :ok <- state.prepare_save.(),
          do: WorldSave.write_player(state.directory, mode, state.bodies["player"].survival)
   end
+
+  # The compass and respawn share the same destination, including after a reconnect.
+  defp remember_start(table, %{"player" => %{start: {x, _, z}}}),
+    do: :ets.insert(table, {:world_start, [x, z]})
+
+  defp remember_start(_, _), do: :ok
 
   defp session(options) do
     case Keyword.fetch(options, :definitions) do

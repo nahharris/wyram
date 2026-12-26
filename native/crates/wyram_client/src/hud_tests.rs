@@ -652,7 +652,7 @@ impl Player {
             .filter_map(|(label, pos)| Some((label.parse::<u8>().ok()?, pos.y)))
             .collect();
         rows.sort_by(|a, b| a.1.total_cmp(&b.1));
-        rows.chunks_exact(2).map(|pair| pair[0]).collect()
+        rows.as_chunks::<2>().0.iter().map(|pair| pair[0]).collect()
     }
 }
 
@@ -944,4 +944,32 @@ fn biome_change_reveals_the_map_and_dynamic_compass() {
     assert!(!player.texts().contains(&"Home".into()));
     player.hud.press(KeyCode::Escape);
     assert_eq!(player.hud.screen, Screen::Play);
+}
+
+#[test]
+fn a_short_view_distance_magnifies_terrain_and_drops_forgotten_tiles() {
+    let mut player = Player::new(Settings {
+        near: 2,
+        ..Default::default()
+    });
+    player.hud.navigation.start = Some([0., 0.]);
+    player.hud.navigation.look([-32., -32.], 0.);
+    player.hud.navigation.update([-1, -1], vec![1; 1024]);
+    let width = |player: &mut Player| {
+        player
+            .draw(vec![])
+            .into_iter()
+            .find_map(|shape| match shape {
+                Shape::Mesh(mesh) if mesh.texture_id != egui::TextureId::default() => {
+                    Some(mesh.calc_bounds().width())
+                }
+                _ => None,
+            })
+    };
+    // The first ring only reaches 64 blocks here. The minimap must fit inside it.
+    assert!(width(&mut player).unwrap() >= 48.);
+    player.hud.press(KeyCode::KeyM);
+    assert!(width(&mut player).unwrap() >= 132.);
+    player.hud.navigation.update([-1, -1], vec![]);
+    assert_eq!(width(&mut player), None);
 }

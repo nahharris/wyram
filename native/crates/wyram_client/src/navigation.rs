@@ -64,12 +64,13 @@ impl Navigation {
         }
     }
 
-    // One art pixel per two-block cell. Only visit tiles inside the aperture.
+    // Only visit tiles inside the aperture.
     // Convert their palette IDs once, when they first become visible.
-    fn terrain(&mut self, painter: &egui::Painter, map: Rect) {
+    fn terrain(&mut self, painter: &egui::Painter, map: Rect, zoom: f32) {
         let painter = painter.with_clip_rect(map);
-        let side = TILE_CELLS as f32;
-        let origin = map.center() - vec2(self.here[0], self.here[1]) * 0.5;
+        let side = TILE_CELLS as f32 * zoom;
+        let pixels_per_block = zoom * 0.5;
+        let origin = map.center() - vec2(self.here[0], self.here[1]) * pixels_per_block;
         let first = (map.min - origin) / side;
         let last = (map.max - origin) / side;
         for z in first.y.floor() as i32..last.y.ceil() as i32 {
@@ -108,7 +109,7 @@ impl Navigation {
             }
         }
         if let Some([x, z]) = self.start {
-            let home = origin + vec2(x, z) * 0.5;
+            let home = origin + vec2(x, z) * pixels_per_block;
             if map.contains(home) && home.distance(map.center()) > 7. {
                 painter.rect_filled(
                     Rect::from_center_size(home, Vec2::splat(7.)),
@@ -160,7 +161,10 @@ impl Navigation {
             let extent = (side * (0.2 + 4. * (reveal - 0.1).max(0.))).round();
             let map = Rect::from_center_size(center, Vec2::splat(extent));
             painter.rect_filled(map.expand(2.), 0., Color32::from_black_alpha(185));
-            self.terrain(&painter, map);
+            // The first ring extends twice the near radius in each direction.
+            // Keep each two-block cell a whole number of art pixels, even during reveal.
+            let zoom = (side / (settings.near as f32 * 32.)).ceil().max(1.);
+            self.terrain(&painter, map, zoom);
             let facing = vec2(self.yaw.sin(), -self.yaw.cos());
             painter.add(egui::Shape::convex_polygon(
                 vec![
