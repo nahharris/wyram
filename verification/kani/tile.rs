@@ -37,3 +37,21 @@ fn distant_tile_includes_the_corner_and_margin() {
         }
     }
 }
+
+/// A plant that a tile leaves out reaches none of its samples.
+#[kani::proof]
+fn a_plant_left_out_reaches_no_sample() {
+    let [at, reach, i]: [i32; 3] = kani::any();
+    kani::assume((-2_000_000..=2_000_000).contains(&at));
+    kani::assume((0..=64).contains(&reach));
+    // One after the other, because dividing by a known number is much easier to check.
+    for cell in [1, 2, 4, 8, 16, 32] {
+        if (-2_000_000 / cell..=2_000_000 / cell).contains(&i) && misses(at, reach, cell) {
+            assert!(
+                (sample(i, cell) - at).abs() > reach,
+                "a plant in view is left out"
+            );
+            kani::cover!(cell == 32 && at < 0 && reach == 15);
+        }
+    }
+}

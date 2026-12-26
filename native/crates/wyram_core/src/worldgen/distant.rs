@@ -19,6 +19,13 @@ fn sample(place: i32, cell: i32) -> i32 {
     place * cell + cell / 2
 }
 
+/// Whether something within `reach` of a coordinate touches no sample on that axis.
+/// Every column is a sample if a cell is one block wide.
+pub(super) fn misses(at: i32, reach: i32, cell: i32) -> bool {
+    let past = (at - cell / 2).rem_euclid(cell);
+    past.min(cell - past) > reach
+}
+
 /// Include parts widened into the outermost samples, also on adjacent tiles.
 fn structure_area(min: [i32; 3], max: [i32; 3], cell: i32) -> ([i32; 3], [i32; 3]) {
     (
@@ -235,5 +242,22 @@ impl TileColumns {
         let index = ((z + 1) * SIDE + x + 1) as usize;
         let start = index.checked_sub(1).map_or(0, |i| self.ends[i]);
         &self.runs[start..self.ends[index]]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_what_reaches_no_sample_is_missed() {
+        for cell in [1, 2, 4, 8, 16, 32] {
+            for at in -80..80 {
+                for reach in 0..40 {
+                    let seen = (-90..90).any(|i| (sample(i, cell) - at).abs() <= reach);
+                    assert_eq!(misses(at, reach, cell), !seen, "{cell} {at} {reach}");
+                }
+            }
+        }
     }
 }
