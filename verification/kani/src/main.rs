@@ -4,6 +4,7 @@
 mod client;
 mod connecting;
 mod immersion;
+mod playing;
 mod submerged;
 mod sweep;
 mod wet;
@@ -19,6 +20,8 @@ mod descriptors;
 mod double_tap;
 #[path = "../../../native/crates/wyram_client/src/effects.rs"]
 mod effects;
+#[path = "../../../native/crates/wyram_client/src/play.rs"]
+mod play;
 #[path = "../../../native/crates/wyram_client/src/hotbar.rs"]
 mod hotbar;
 #[path = "../../../native/crates/wyram_client/src/replica.rs"]
