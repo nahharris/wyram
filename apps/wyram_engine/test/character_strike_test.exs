@@ -111,6 +111,34 @@ defmodule Wyram.CharacterStrikeTest do
     assert [%Hit{harm: ^harm}] = taken(hit.you)
   end
 
+  test "whoever dies is not struck at the start in the same step" do
+    fallen = %{
+      fighter([%Wyram.Ability.Land{}], {6.5, 0.1, 0.5})
+      | play_mode: :survival,
+        velocity: {0.0, -40.0, 0.0},
+        grounded: false,
+        start: @ahead
+    }
+
+    after_death = step(%{me: fighter(), you: fallen}, %{me: @punch})
+    assert after_death.you.epoch == fallen.epoch + 1
+    assert Vector.size(Vector.sub(after_death.you.position, @ahead)) < 0.1
+    assert after_death.you.combat.hits == []
+    assert after_death.me.combat.landed == []
+  end
+
+  test "whoever waits to come back neither strikes nor is struck" do
+    # The start has no room, so the wait goes on.
+    tomb = TestTerrain.solid(fn {x, y, _} -> y < 0 or x > 4 end)
+    waiting = %{fighter() | respawn: 0, play_mode: :survival, start: {6.5, 0.0, 0.5}}
+    you = %{waiting | position: @ahead}
+    turned = %{@punch | yaw: :math.pi()}
+
+    hit = step(%{me: fighter(), you: you}, %{me: @punch, you: turned}, tomb)
+    assert hit.you.respawn
+    assert hit.you.combat.hits == [] and hit.me.combat.hits == []
+  end
+
   test "a press waits for terrain that is missing, and strikes once" do
     bodies = %{me: fighter(), you: target()}
     waiting = step(bodies, %{me: @punch}, &TestTerrain.missing/1)
