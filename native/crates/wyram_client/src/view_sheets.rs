@@ -325,9 +325,9 @@ impl Player {
         for x in -4..4 {
             for y in 0..2 {
                 for z in -7..2 {
-                    let mesh = game.world.mesh_job([x, y, z]).map(|job| job.build());
+                    let job = game.world.mesh_job([x, y, z]).unwrap();
                     let graphics = game.graphics.as_mut().unwrap();
-                    graphics.replace_mesh([x, y, z], &mesh.unwrap_or_default());
+                    graphics.replace_mesh([x, y, z], &job.build(), job.passages());
                 }
             }
         }
@@ -388,12 +388,12 @@ impl Player {
         let fov = self.game.hud.settings.field_of_view;
         let graphics = self.game.graphics.as_mut().unwrap();
         graphics.render(
-            view,
-            fov,
+            (view, fov),
             feel,
             mood,
             (characters, seen, self.game.characters.foreground.clone()),
             interface,
+            |place| self.game.world.hides(place),
         );
         read(graphics)
     }
@@ -672,9 +672,9 @@ fn sprays_show_only_the_pixels_that_are_not_empty() {
         for x in -4..4 {
             for y in 0..2 {
                 for z in -7..2 {
-                    let mesh = player.game.world.mesh_job([x, y, z]).unwrap().build();
+                    let job = player.game.world.mesh_job([x, y, z]).unwrap();
                     let graphics = player.game.graphics.as_mut().unwrap();
-                    graphics.replace_mesh([x, y, z], &mesh);
+                    graphics.replace_mesh([x, y, z], &job.build(), job.passages());
                 }
             }
         }

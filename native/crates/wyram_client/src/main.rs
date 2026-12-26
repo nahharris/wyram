@@ -41,6 +41,7 @@ mod outbound;
 mod overlay;
 mod packet;
 mod paint;
+mod passages;
 #[cfg(diagnostics)]
 mod picture;
 mod pixel;
@@ -61,6 +62,7 @@ mod rig;
 mod rings;
 mod rope;
 mod settings;
+mod sight;
 mod sky;
 #[cfg(diagnostics)]
 mod stacks;
@@ -103,6 +105,7 @@ use crate::double_tap::DoubleTap;
 use crate::hud::Screen;
 use crate::meshing::MeshPipeline;
 use crate::packet::{ClientPacket, Intent, Presses};
+use crate::passages::Passages;
 use crate::replica::{Replica, Snapshot};
 use crate::settings::Settings;
 #[cfg(diagnostics)]
@@ -328,6 +331,9 @@ pub(crate) const DEPTH_COMPARE: wgpu::CompareFunction = wgpu::CompareFunction::G
 /// How long the right button can be down and still count as a tap.
 const TAP: Duration = Duration::from_millis(200);
 
+/// Nothing that is closer to the eye is drawn.
+const NEAREST: f32 = 0.05;
+
 /// Most drops of rain at once. `rain.wgsl` tells both kinds apart by their number.
 const DROPS: u32 = 6000;
 const SPLASHES: u32 = 1500;
@@ -382,8 +388,12 @@ struct Graphics {
     meshes: HashMap<[i32; 3], (crate::gpu::Buffer, u32)>,
     /// The sprays of the same chunks. They cast no shadow, so only the world pass draws them.
     sprays: HashMap<[i32; 3], (crate::gpu::Buffer, u32)>,
+    sight: sight::Sight,
     #[cfg(diagnostics)]
     culling: bool,
+    /// Whether to leave out chunks that are hidden behind blocks.
+    #[cfg(diagnostics)]
+    hiding: bool,
     /// Whether to read the next frame back, and the result of that.
     #[cfg(diagnostics)]
     picture_wanted: bool,
@@ -483,13 +493,16 @@ impl Graphics {
         #[cfg(diagnostics)]
         let culling = std::env::var("WYRAM_FRUSTUM_CULLING").as_deref() != Ok("0");
         #[cfg(diagnostics)]
+        let hiding = std::env::var("WYRAM_SKIP_HIDDEN").as_deref() != Ok("0");
+        #[cfg(diagnostics)]
         if let Some(path) = std::env::var_os("WYRAM_CLIENT_METRICS") {
             let info = device.adapter_info();
             let metadata = serde_json::json!({ "adapter": info.name, "vendor": info.vendor,
                 "device": info.device, "backend": format!("{:?}", info.backend), "driver": info.driver,
                 "driver_info": info.driver_info, "width": config.width, "height": config.height,
                 "present_mode": format!("{:?}", config.present_mode), "timestamp_queries": timing,
-                "culling": culling, "mesh_upload_limit": meshing::upload_limit(),
+                "culling": culling, "skip_hidden": hiding,
+                "mesh_upload_limit": meshing::upload_limit(),
                 "chunk_protocol": std::env::var("WYRAM_CHUNK_PROTOCOL").as_deref() != Ok("0") });
             let path = std::path::Path::new(&path).with_extension("adapter.json");
             match std::fs::File::create_new(path)
@@ -624,8 +637,11 @@ impl Graphics {
             chunk_indices: quads::Indices::default(),
             meshes: HashMap::new(),
             sprays: HashMap::new(),
+            sight: sight::Sight::default(),
             #[cfg(diagnostics)]
             culling,
+            #[cfg(diagnostics)]
+            hiding,
             #[cfg(diagnostics)]
             picture_wanted: false,
             #[cfg(diagnostics)]
@@ -758,7 +774,9 @@ impl Graphics {
         }
     }
 
-    fn replace_mesh(&mut self, key: [i32; 3], vertices: &[Vertex]) {
+    /// Draws this mesh of a chunk from now on, and looks through the chunk along these passages.
+    fn replace_mesh(&mut self, key: [i32; 3], vertices: &[Vertex], passages: Passages) {
+        self.sight.set(key, passages);
         self.light.changed();
         if let Some(distant) = &mut self.distant {
             distant.mark(key);
@@ -800,6 +818,7 @@ impl Graphics {
 
     fn remove_mesh(&mut self, key: [i32; 3]) {
         self.light.changed();
+        self.sight.forget(key);
         self.meshes.remove(&key);
         self.sprays.remove(&key);
         self.blended.replace(key, &[]);
@@ -807,12 +826,12 @@ impl Graphics {
 
     fn render(
         &mut self,
-        view: &camera::View,
-        field_of_view: f32,
+        (view, field_of_view): (&camera::View, f32),
         feel: &effects::Feel,
         mood: sky::Mood,
         (characters, seen, foreground): (&[Vertex], usize, std::ops::Range<u32>),
         mut interface: overlay::Frame,
+        hides: impl Fn([i32; 3]) -> bool,
     ) {
         let (position, direction) = (view.position, view.direction);
         let up = feel.up(direction);
@@ -837,7 +856,7 @@ impl Graphics {
         let aspect = self.config.width as f32 / self.config.height as f32;
         let height = (field_of_view.to_radians() / 2.0).tan();
         let matrix =
-            Mat4::perspective_infinite_reverse_rh(field_of_view.to_radians(), aspect, 0.05)
+            Mat4::perspective_infinite_reverse_rh(field_of_view.to_radians(), aspect, NEAREST)
                 * Mat4::look_to_rh(position, direction, up);
         let frustum = frustum::Frustum::new(matrix);
         self.queue.write_buffer(
@@ -862,6 +881,23 @@ impl Graphics {
         #[cfg(diagnostics)]
         if let Some(distant) = &self.distant {
             distant.report_prepared(&mut self.sample);
+        }
+        #[cfg(diagnostics)]
+        let sight_start = Instant::now();
+        // What is cut off reaches farthest in the corners of the picture. Large coordinates are
+        // rounded.
+        let corner = NEAREST * Vec3::new(height * aspect, height, 1.0).length();
+        let around = corner + position.abs().max_element() * f32::EPSILON * 8.0;
+        let chunk = position
+            .to_array()
+            .map(|v| (v.floor() as i32).div_euclid(16));
+        let open = sight::in_the_open(position.to_array(), around, hides);
+        #[cfg(diagnostics)]
+        let open = open && self.hiding;
+        self.sight.look(chunk, open);
+        #[cfg(diagnostics)]
+        {
+            self.sample.sight_cpu_ms = sight_start.elapsed().as_secs_f64() * 1000.0;
         }
         let view = light::View {
             eye: position,
@@ -996,9 +1032,9 @@ impl Graphics {
                 .filter(|(key, _)| {
                     #[cfg(diagnostics)]
                     if !self.culling {
-                        return true;
+                        return self.sight.reaches(**key);
                     }
-                    frustum.intersects_chunk(**key)
+                    frustum.intersects_chunk(**key) && self.sight.reaches(**key)
                 })
                 .map(|(key, mesh)| {
                     let low = key.map(|chunk| chunk as f32 * 16.0);
@@ -1036,7 +1072,7 @@ impl Graphics {
                 // Distant terrain binds its own index buffer.
                 self.chunk_indices.bind(&mut pass);
                 for (key, (buffer, count)) in &self.sprays {
-                    if frustum.intersects_chunk(*key) {
+                    if frustum.intersects_chunk(*key) && self.sight.reaches(*key) {
                         pass.set_vertex_buffer(0, buffer.slice(..));
                         pass.draw_indexed(0..*count, 0, 0..1);
                         #[cfg(diagnostics)]
@@ -1715,9 +1751,9 @@ impl Game {
                 self.meshing
                     .receipts
                     .present(&self.world, drawn.frame_id, &view, |key| {
-                        graphics.meshes.contains_key(key)
-                            || graphics.sprays.contains_key(key)
-                            || graphics.blended.draws(key)
+                        let solid =
+                            graphics.meshes.contains_key(key) || graphics.sprays.contains_key(key);
+                        solid && graphics.sight.reaches(*key) || graphics.blended.draws(key)
                     });
             }
         }
@@ -1853,8 +1889,8 @@ impl Game {
             return;
         };
         self.meshing
-            .update(&mut self.world, center, |key, vertices| {
-                graphics.replace_mesh(key, vertices)
+            .update(&mut self.world, center, |key, vertices, passages| {
+                graphics.replace_mesh(key, vertices, passages)
             });
         self.glow
             .update(&mut self.world, self.position, |key, brick| {
@@ -1880,12 +1916,12 @@ impl Game {
             graphics.picture_wanted = self.play.wants_picture();
         }
         graphics.render(
-            view,
-            self.hud.settings.field_of_view,
+            (view, self.hud.settings.field_of_view),
             feel,
             self.sky.mood(view.position.y),
             (characters, seen, self.characters.foreground.clone()),
             interface,
+            |place| self.meshing.may_hide(&self.world, place),
         );
     }
 

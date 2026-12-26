@@ -185,6 +185,14 @@ To compare another way of drawing, add a `Way` to `WAYS` in `native/crates/wyram
 mise run pictures -- -Ways game,all-chunks -Scenes woodland
 ```
 
+The way `hidden-chunks` also draws chunks that lie hidden behind blocks, which the game leaves out:
+
+```powershell
+mise run pictures -- -Ways game,hidden-chunks
+```
+
+It is not among the usual ways, because two scenes differ. In `lake` in third person and in `underwater` in first person one pixel changes by up to 3 of 255. There a line of sight runs into the ground less than a hundredth of a block from the edge between two blocks. The merged faces of the ground leave a crack there that is thinner than a pixel, and through it shows a face that lies inside the ground. No line of sight gets there through blocks that hide nothing. Any other difference is a mistake in the search.
+
 To add a scene, describe it in `native/crates/wyram_client/src/fixtures/scenes.json`. `feet` is where the player stands and `look` is how many degrees the look points to the right of north and above the horizon. `near`, `rings`, `hour` and `weather` are those of the game, with the default view so far. `player` replaces parts of what the engine tells about the player. `hollow` is a box that is dug before the first picture, and `dig` one that is dug later. No code changes.
 
 Pictures say nothing about frames while land is still loading, about other graphics cards, or about the interface, which is left out.
@@ -205,6 +213,8 @@ woodland, moving camera: 0 of 288 frames have no times, 3.3 s
   ms                        game  all-chunks  difference   noise  passes per frame
   World                    1.588       1.690      +0.095   0.008      1.00    1.00  real
 ```
+
+`(processor)` is how long the client takes to prepare a frame, and `(search)` the part of it that looks for hidden chunks. The report also names how many chunks each way draws, those with only loose sprays included.
 
 `difference` is the median over all turns of what the way took more than the first one, and not the difference of the two medians before it. The first way also takes part twice, and `noise` is how far apart those two may be. A difference is `real` if its whole 95% interval lies beyond the noise. A pass that few turns draw has a median of zero, so look at the passes per frame too. A frame counts for no way if one of them has no time for it. If that leaves too few frames, the report says so instead of showing times.
 

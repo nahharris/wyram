@@ -46,6 +46,11 @@ const WAYS: &[Way] = &[
         change: |game| game.graphics.as_mut().unwrap().culling = false,
         allow: Allow::Nothing,
     },
+    Way {
+        name: "hidden-chunks",
+        change: |game| game.graphics.as_mut().unwrap().hiding = false,
+        allow: Allow::Nothing,
+    },
 ];
 /// What is compared if nobody asks for something else. The rest is compared with the first.
 const USUAL: &str = "game,game,all-chunks";

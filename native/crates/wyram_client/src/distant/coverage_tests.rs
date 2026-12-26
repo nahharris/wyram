@@ -518,7 +518,7 @@ fn loading_editing_and_dropping_chunks_never_uncovers_a_place() {
     let mut revision = 0;
     let mut frame = |client: &mut Client, world: &mut VoxelWorld, before: &mut HashSet<_>| {
         let mut finished = Vec::new();
-        meshing.update(world, [0, 0, 0], |key, _| finished.push(key));
+        meshing.update(world, [0, 0, 0], |key, _, _| finished.push(key));
         for key in finished {
             client.chunks.insert(key);
             client.coverage.mark(key);

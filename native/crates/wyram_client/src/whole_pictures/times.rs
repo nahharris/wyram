@@ -24,6 +24,9 @@ const TURNS: usize = 12;
 const FRAMES: usize = 8;
 /// Everything but the interface, with the gaps between passes.
 const ALL: &str = "All passes";
+/// What the processor does to choose and record the draws of a frame, and the first part of it.
+const PROCESSOR: &str = "(processor)";
+const SEARCH: &str = "(search)";
 
 /// How many passes of one name there were, and what they took together in milliseconds.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -212,8 +215,25 @@ impl<'a> Runner<'a> {
             self.stage.shot.view.direction = turn * direction;
         }
         self.stage.frame();
-        let device = &self.stage.game.graphics.as_ref().unwrap().device;
-        times(&device.take_frame().unwrap())
+        let graphics = self.stage.game.graphics.as_ref().unwrap();
+        let mut times = times(&graphics.device.take_frame().unwrap())?;
+        let search = graphics.sample.sight_cpu_ms;
+        let all = search + graphics.sample.render_encode_cpu_ms;
+        for (name, ms) in [(PROCESSOR, all), (SEARCH, search)] {
+            times.insert(name.into(), Cost { passes: 1.0, ms });
+        }
+        Some(times)
+    }
+
+    /// How many meshes of chunks and their sprays the last frame drew.
+    fn chunks(&self) -> usize {
+        self.stage
+            .game
+            .graphics
+            .as_ref()
+            .unwrap()
+            .sample
+            .opaque_draws
     }
 }
 
@@ -291,6 +311,9 @@ fn how_long_each_way_takes() {
                 TURNS * FRAMES * ways.len(),
                 start.elapsed().as_secs_f32()
             );
+            for (runner, way) in runners.iter().zip(&ways).skip(1) {
+                println!("  {} draws {} chunks", way.name, runner.chunks());
+            }
             // Without another way, the usual one is only compared with itself.
             for (at, way) in ways.iter().enumerate().skip(ways.len().min(3) - 1) {
                 print(&turns, at, [usual.name, way.name]);
