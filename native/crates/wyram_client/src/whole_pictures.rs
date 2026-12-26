@@ -46,6 +46,16 @@ const WAYS: &[Way] = &[
         change: |game| game.graphics.as_mut().unwrap().culling = false,
         allow: Allow::Nothing,
     },
+    // Distant terrain with 80 bytes for each face.
+    Way {
+        name: "loose-faces",
+        change: |game| {
+            let graphics = game.graphics.as_mut().unwrap();
+            graphics.light.loose = true;
+            graphics.distant.as_mut().unwrap().loosen();
+        },
+        allow: Allow::Nothing,
+    },
 ];
 /// What is compared if nobody asks for something else. The rest is compared with the first.
 const USUAL: &str = "game,game,all-chunks";

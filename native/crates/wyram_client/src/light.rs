@@ -299,6 +299,11 @@ pub struct Light {
     sun: [crate::gpu::RenderPipeline; 2],
     overhead: [crate::gpu::RenderPipeline; 2],
     water: [crate::gpu::RenderPipeline; 2],
+    /// Whether tiles keep whole corners, and the last pipeline of each pair for those.
+    #[cfg(diagnostics)]
+    pub loose: bool,
+    #[cfg(diagnostics)]
+    loose_pipelines: [crate::gpu::RenderPipeline; 3],
     /// Color and height of the topmost water.
     water_views: [crate::gpu::TextureView; 2],
     eye_liquid: Option<glow::Liquid>,
@@ -309,6 +314,37 @@ pub struct Light {
     /// How far beside their place the shadows of the sun are looked up, in texels of each map.
     #[cfg(test)]
     pub nudge: [f32; 2],
+}
+
+/// Where a pipeline that draws from the light finds the corners of faces.
+#[derive(Clone, Copy, PartialEq)]
+enum Source {
+    Vertices,
+    /// Tiles of distant terrain keep whole faces, see `distant/packed.rs`.
+    Faces,
+    #[cfg(diagnostics)]
+    Loose,
+}
+
+impl Source {
+    /// Where the shader starts, with this for vertices.
+    fn entry(self, vertices: &'static str) -> &'static str {
+        match self {
+            Self::Vertices => vertices,
+            Self::Faces => "vs_far",
+            #[cfg(diagnostics)]
+            Self::Loose => "vs_loose",
+        }
+    }
+
+    fn buffers(self) -> Vec<Option<wgpu::VertexBufferLayout<'static>>> {
+        match self {
+            Self::Vertices => vec![Some(Vertex::layout())],
+            Self::Faces => Vec::new(),
+            #[cfg(diagnostics)]
+            Self::Loose => vec![Some(crate::distant::loose::TileVertex::layout())],
+        }
+    }
 }
 
 impl Light {
@@ -542,19 +578,18 @@ impl Light {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("Shadow shader"),
             source: wgpu::ShaderSource::Wgsl(
-                [crate::distant::COVERAGE, include_str!("shadow.wgsl")]
-                    .concat()
-                    .into(),
+                [
+                    crate::distant::COVERAGE,
+                    include_str!("shadow.wgsl"),
+                    crate::distant::LOOSE,
+                ]
+                .concat()
+                .into(),
             ),
         });
-        let vertices = |far| {
-            if far {
-                crate::distant::TileVertex::layout()
-            } else {
-                Vertex::layout()
-            }
-        };
-        let pipeline = |overhead: bool, far: bool| {
+        let faces = &shared.faces;
+        let pipeline = |overhead: bool, source: Source| {
+            let far = source != Source::Vertices;
             let entry = match (overhead, far) {
                 (false, false) => None,
                 (false, true) => Some("fs_far"),
@@ -563,7 +598,12 @@ impl Light {
             };
             let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("Shadow layout"),
-                bind_group_layouts: &[far.then_some(distant), Some(&map_layout)],
+                bind_group_layouts: &[
+                    far.then_some(distant),
+                    Some(&map_layout),
+                    None,
+                    (source == Source::Faces).then_some(faces),
+                ],
                 immediate_size: 0,
             });
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -571,13 +611,13 @@ impl Light {
                 layout: Some(&layout),
                 vertex: wgpu::VertexState {
                     module: &shader,
-                    entry_point: Some(match (overhead, far) {
-                        (_, true) => "vs_far",
-                        (true, false) => "vs_near_overhead",
-                        (false, false) => "vs_near",
-                    }),
+                    entry_point: Some(source.entry(if overhead {
+                        "vs_near_overhead"
+                    } else {
+                        "vs_near"
+                    })),
                     compilation_options: Default::default(),
-                    buffers: &[Some(vertices(far))],
+                    buffers: &source.buffers(),
                 },
                 fragment: entry.map(|entry| wgpu::FragmentState {
                     module: &shader,
@@ -606,12 +646,23 @@ impl Light {
         let shader = crate::paint::shader(
             device,
             "Water from above",
-            &[crate::distant::COVERAGE, include_str!("water.wgsl")].concat(),
+            &[
+                crate::distant::COVERAGE,
+                include_str!("water.wgsl"),
+                crate::distant::LOOSE,
+            ]
+            .concat(),
         );
-        let water = [false, true].map(|far| {
+        let water = |source: Source| {
+            let far = source != Source::Vertices;
             let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("Water layout"),
-                bind_group_layouts: &[far.then_some(distant), Some(paint), Some(&map_layout)],
+                bind_group_layouts: &[
+                    far.then_some(distant),
+                    Some(paint),
+                    Some(&map_layout),
+                    (source == Source::Faces).then_some(faces),
+                ],
                 immediate_size: 0,
             });
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -619,9 +670,9 @@ impl Light {
                 layout: Some(&layout),
                 vertex: wgpu::VertexState {
                     module: &shader,
-                    entry_point: Some("vs_main"),
+                    entry_point: Some(source.entry("vs_near")),
                     compilation_options: Default::default(),
-                    buffers: &[Some(vertices(far))],
+                    buffers: &source.buffers(),
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,
@@ -641,15 +692,24 @@ impl Light {
                 multiview_mask: None,
                 cache: None,
             })
-        });
+        };
+        let pair = [Source::Vertices, Source::Faces];
         Self {
-            water,
+            water: pair.map(water),
+            #[cfg(diagnostics)]
+            loose: crate::distant::loose::wanted(),
+            #[cfg(diagnostics)]
+            loose_pipelines: [
+                pipeline(false, Source::Loose),
+                pipeline(true, Source::Loose),
+                water(Source::Loose),
+            ],
             water_views,
             eye_liquid: None,
             depths: [0.0; 3],
             free: [f32::MAX, 0.0],
-            sun: [false, true].map(|far| pipeline(false, far)),
-            overhead: [false, true].map(|far| pipeline(true, far)),
+            sun: pair.map(|source| pipeline(false, source)),
+            overhead: pair.map(|source| pipeline(true, source)),
             layout,
             group,
             uniform,
@@ -888,6 +948,10 @@ impl Light {
             pass.set_pipeline(solid);
             near(&mut pass, &reach);
             pass.set_pipeline(distant);
+            #[cfg(diagnostics)]
+            if self.loose {
+                pass.set_pipeline(&self.loose_pipelines[usize::from(i == OVERHEAD)]);
+            }
             far(&mut pass, &reach);
         }
         if !self.due[OVERHEAD] {
@@ -925,6 +989,10 @@ impl Light {
         pass.set_pipeline(&self.water[0]);
         near(&mut pass, &reach);
         pass.set_pipeline(&self.water[1]);
+        #[cfg(diagnostics)]
+        if self.loose {
+            pass.set_pipeline(&self.loose_pipelines[2]);
+        }
         far(&mut pass, &reach);
     }
 }

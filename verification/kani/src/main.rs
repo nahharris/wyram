@@ -4,6 +4,7 @@
 mod client;
 mod connecting;
 mod immersion;
+mod packed;
 mod playing;
 mod submerged;
 mod sweep;

@@ -11,9 +11,12 @@ mod coverage;
 mod draw;
 mod ground;
 mod grounds;
+#[cfg(any(test, diagnostics))]
+pub mod loose;
 mod mesh;
 #[cfg(test)]
 mod mesh_tests;
+mod packed;
 mod place;
 mod top;
 mod wet;
@@ -42,12 +45,16 @@ use coverage::Coverage;
 use coverage::{Unfinished, View};
 pub use draw::Shared;
 use mesh::TileMesh;
-pub use mesh::TileVertex;
 use place::TileKey;
 
 pub const MAGIC: &[u8] = b"WYD1";
 /// Every shader that draws distant terrain starts with this.
-pub const COVERAGE: &str = include_str!("coverage.wgsl");
+pub const COVERAGE: &str = concat!(include_str!("coverage.wgsl"), include_str!("packed.wgsl"));
+/// And development builds add this to compare, see `loose.rs`.
+#[cfg(diagnostics)]
+pub const LOOSE: &str = loose::SHADER;
+#[cfg(not(diagnostics))]
+pub const LOOSE: &str = "";
 const MAX_BATCH: u16 = 16;
 /// Time that uploads may take from one frame.
 const UPLOAD_TIME: Duration = Duration::from_micros(1_500);
@@ -395,6 +402,12 @@ impl Distant {
 
     pub fn cast(&self, pass: &mut crate::gpu::RenderPass<'_>, reach: &Reach) {
         self.renderer.cast(pass, reach, &self.coverage);
+    }
+
+    /// Draws the whole corners of tiles that arrive from now on. `Light::loose` has to agree.
+    #[cfg(all(test, diagnostics))]
+    pub fn loosen(&mut self) {
+        self.renderer.loose = true;
     }
 
     /// Draws what is in sight of the eye.

@@ -207,7 +207,12 @@ fn shaders_are_valid_without_a_graphics_card() {
     let lit = |source| [include_str!("paint.wgsl"), crate::light::SOURCE, source].concat();
     for source in [
         lit(include_str!("shader.wgsl")),
-        lit(&[crate::distant::COVERAGE, include_str!("distant/far.wgsl")].concat()),
+        lit(&[
+            crate::distant::COVERAGE,
+            include_str!("distant/far.wgsl"),
+            crate::distant::LOOSE,
+        ]
+        .concat()),
         lit(include_str!("backdrop.wgsl")),
         lit(include_str!("rain.wgsl")),
         lit(include_str!("fog.wgsl")),
@@ -215,9 +220,15 @@ fn shaders_are_valid_without_a_graphics_card() {
             include_str!("paint.wgsl"),
             crate::distant::COVERAGE,
             include_str!("water.wgsl"),
+            crate::distant::LOOSE,
         ]
         .concat(),
-        [crate::distant::COVERAGE, include_str!("shadow.wgsl")].concat(),
+        [
+            crate::distant::COVERAGE,
+            include_str!("shadow.wgsl"),
+            crate::distant::LOOSE,
+        ]
+        .concat(),
         include_str!("film.wgsl").to_owned(),
     ] {
         let module = wgsl::parse_str(&source)

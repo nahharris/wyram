@@ -1,8 +1,11 @@
+use std::borrow::Borrow;
 use std::collections::{BTreeSet, HashSet};
 
 use wyram_core::worldgen::{Generator, Settings, TILE_CELLS, TileColumns};
 
-use super::mesh::{Quad, TileMesh, build};
+use super::loose::{self, Quad};
+use super::mesh::{TileMesh, build};
+use super::packed::Record;
 use super::place::{bit, within};
 use crate::chunk_mesh::FACES;
 use crate::paint::Paint;
@@ -23,7 +26,11 @@ fn descriptors() -> Descriptors {
 }
 
 pub(super) fn columns(column: impl Fn(i32, i32) -> Vec<(i32, u16)>) -> TileColumns {
-    let mut bytes = (LOW as i16).to_le_bytes().to_vec();
+    columns_from(LOW, column)
+}
+
+fn columns_from(low: i32, column: impl Fn(i32, i32) -> Vec<(i32, u16)>) -> TileColumns {
+    let mut bytes = (low as i16).to_le_bytes().to_vec();
     for z in -1..=TILE_CELLS {
         for x in -1..=TILE_CELLS {
             let runs = column(x, z);
@@ -42,18 +49,24 @@ fn mesh(key: [i32; 3], tile: &TileColumns) -> TileMesh {
 }
 
 /// Smallest and largest corner of a quad.
-fn span(quad: &Quad) -> [[f32; 3]; 2] {
+fn span(quad: impl Borrow<Quad>) -> [[f32; 3]; 2] {
+    let quad = quad.borrow();
     let pick = |f: fn(f32, f32) -> f32| {
         std::array::from_fn(|i| quad.iter().map(|v| v.position[i]).reduce(f).unwrap())
     };
     [pick(f32::min), pick(f32::max)]
 }
 
-fn faces(mesh: &TileMesh, face: usize) -> Vec<&Quad> {
-    mesh.solid
-        .iter()
-        .filter(|q| q[0].paint.face() == face)
-        .collect()
+/// The corners of some faces of a mesh.
+fn quads(mesh: &TileMesh, faces: &[Record]) -> Vec<Quad> {
+    let quad = |face: &Record| loose::quad(mesh.tile, *face);
+    faces.iter().map(quad).collect()
+}
+
+fn faces(mesh: &TileMesh, face: usize) -> Vec<Quad> {
+    let mut quads = quads(mesh, &mesh.solid);
+    quads.retain(|q| q[0].paint.face() == face);
+    quads
 }
 
 #[test]
@@ -62,7 +75,7 @@ fn level_ground_is_one_quad_with_skirts_only_at_seams() {
     let mesh = mesh([2, 1, -1], &tile);
     let up = faces(&mesh, 2);
     assert_eq!(up.len(), 1);
-    assert_eq!(span(up[0]), [[64.0, 8.0, -64.0], [128.0, 8.0, 0.0]]);
+    assert_eq!(span(&up[0]), [[64.0, 8.0, -64.0], [128.0, 8.0, 0.0]]);
     assert_eq!(up[0][0].paint, Paint::block(2, 2, false));
     assert!(faces(&mesh, 3).is_empty() && mesh.liquid.is_empty());
     // Four seams of merged skirts per direction, in the two upper materials.
@@ -85,7 +98,7 @@ fn steps_show_walls_and_overhangs_show_their_underside() {
     let mesh = mesh([2, 0, 0], &tile);
     let down = faces(&mesh, 3);
     assert_eq!(down.len(), 1);
-    assert_eq!(span(down[0]), [[6.0, 7.0, 6.0], [8.0, 7.0, 8.0]]);
+    assert_eq!(span(&down[0]), [[6.0, 7.0, 6.0], [8.0, 7.0, 8.0]]);
     // The step at (4, 3) shows a wall towards (3, 3), under the overhang.
     let west: Vec<_> = faces(&mesh, 1).into_iter().map(span).collect();
     assert!(west.contains(&[[8.0, 2.0, 6.0], [8.0, 4.0, 8.0]]));
@@ -153,12 +166,10 @@ fn liquids_show_their_lowered_surface_and_the_ground_below() {
         }
     });
     let mesh = mesh([4, 0, 0], &tile);
-    assert_eq!(mesh.liquid.len(), 1);
-    assert_eq!(
-        span(&mesh.liquid[0]),
-        [[0.0, 0.875, 0.0], [60.0, 0.875, 128.0]]
-    );
-    assert_eq!(mesh.liquid[0][0].paint, Paint::block(WATER, 2, true));
+    let liquid = quads(&mesh, &mesh.liquid);
+    assert_eq!(liquid.len(), 1);
+    assert_eq!(span(&liquid[0]), [[0.0, 0.875, 0.0], [60.0, 0.875, 128.0]]);
+    assert_eq!(liquid[0][0].paint, Paint::block(WATER, 2, true));
     let up: HashSet<_> = faces(&mesh, 2)
         .iter()
         .map(|q| span(q)[0][1] as i32)
@@ -170,7 +181,7 @@ fn liquids_show_their_lowered_surface_and_the_ground_below() {
     let wall = |low, high| {
         let part = shore
             .iter()
-            .find(|q| span(q) == [[60.0, low, 0.0], [60.0, high, 128.0]]);
+            .find(|q| span(*q) == [[60.0, low, 0.0], [60.0, high, 128.0]]);
         part.unwrap()[0].water
     };
     assert_eq!(wall(-1.0, 1.0) as u16, WATER);
@@ -231,7 +242,7 @@ fn generated_terrain_is_covered_completely_and_wound_outwards() {
         }
         assert_eq!(area(&mesh, 2), tops as f32 * (cell * cell) as f32);
         assert!(mesh.solid.len() < 6000, "{} quads", mesh.solid.len());
-        for quad in &mesh.solid {
+        for quad in quads(&mesh, &mesh.solid) {
             let p = quad.map(|v| glam::Vec3::from_array(v.position));
             let normal = (p[1] - p[0]).cross(p[2] - p[0]).normalize();
             let face = FACES[quad[0].paint.face()].0.map(|v| v as f32);
@@ -253,7 +264,10 @@ fn chunks_along(low: f32, high: f32, shift: f32) -> BTreeSet<i32> {
 /// Columns and layers of the blocks behind the faces of a mesh, found point by point.
 fn places(mesh: &TileMesh) -> BTreeSet<[i32; 3]> {
     let mut places = BTreeSet::new();
-    for quad in mesh.solid.iter().chain(&mesh.liquid) {
+    for quad in [&mesh.solid, &mesh.liquid]
+        .map(|part| quads(mesh, part))
+        .concat()
+    {
         let face = quad[0].paint.face();
         let [low, high] = span(quad);
         let along = |axis: usize| {
@@ -432,7 +446,7 @@ fn view_mesh_bytes() {
             for tile in super::decode(packet).unwrap() {
                 let mesh = build(tile.key, &tile.columns, &descriptors);
                 count += 1;
-                vertices += (mesh.solid.len() + mesh.liquid.len()) * size_of::<Quad>();
+                vertices += (1 + mesh.solid.len() + mesh.liquid.len()) * size_of::<Record>();
                 extra += size_of_val(mesh.faces.as_slice())
                     + size_of_val(mesh.surface.as_slice())
                     + size_of_val(mesh.heights.as_slice());
@@ -441,4 +455,90 @@ fn view_mesh_bytes() {
         assert!(count > 0 && vertices > 0);
         println!("rings={rings} tiles={count} vertices={vertices} extra={extra}");
     }
+}
+
+/// All corners of a face as the mesher made them before faces were packed.
+fn expected(
+    [cell, tx, tz]: [i32; 3],
+    face: usize,
+    [x, z]: [[i32; 2]; 2],
+    y: [f32; 2],
+) -> [[f32; 3]; 4] {
+    let ends = |tile: i32, ends: [i32; 2]| ends.map(|at| ((tile * TILE_CELLS + at) * cell) as f32);
+    let ends = [ends(tx, x), y, ends(tz, z)];
+    FACES[face]
+        .1
+        .map(|corner| std::array::from_fn(|axis| ends[axis][corner[axis] as usize]))
+}
+
+/// Packets hold heights of 16 bits, and a world may reach from -4096 to 4095.
+#[test]
+fn faces_at_the_ends_of_their_range_keep_every_corner() {
+    const FLOWING: u16 = u16::MAX;
+    for (low, high) in [(-4096, 4095), (i16::MIN.into(), i16::MAX.into())] {
+        for cell in [1, 2, 4, 8, 16, 32] {
+            for tile in [
+                -1_000_000 / (cell * TILE_CELLS),
+                0,
+                1_000_000 / (cell * TILE_CELLS),
+            ] {
+                let key = [cell, tile, -tile];
+                // A full tile of rock with one opening from the bottom of the world to the top,
+                // and a liquid on the ground of it that fills five sevenths of a block.
+                let columns = columns_from(low, |x, z| match (x, z) {
+                    (31, 31) => vec![(low, 7), (low + 1, FLOWING)],
+                    _ => vec![(high, 7)],
+                });
+                let liquid = RenderDescriptor {
+                    opacity: 160,
+                    height: 5.0 / 7.0,
+                    liquid: FLOWING,
+                    ..Default::default()
+                };
+                let mesh = build(
+                    key,
+                    &columns,
+                    &Descriptors::new([(FLOWING, liquid)].into_iter()),
+                );
+                let has = |part: &[Record], face, cells, y| {
+                    let corners = expected(key, face, cells, y);
+                    let mut quads = quads(&mesh, part).into_iter();
+                    quads.any(|quad| quad.map(|v| v.position) == corners)
+                };
+                let [bottom, top] = [low as f32, (high + 1) as f32];
+                let surface = bottom + 1.0 + 5.0 / 7.0;
+                assert!(has(&mesh.liquid, 2, [[31, 32]; 2], [bottom + 1.0, surface]));
+                assert!(has(&mesh.solid, 2, [[0, 32], [0, 31]], [high as f32, top]));
+                assert!(has(
+                    &mesh.solid,
+                    0,
+                    [[30, 31], [31, 32]],
+                    [bottom + 2.0, top]
+                ));
+                assert!(has(
+                    &mesh.solid,
+                    4,
+                    [[31, 32], [30, 31]],
+                    [bottom + 2.0, top]
+                ));
+            }
+        }
+    }
+}
+
+#[test]
+fn the_shaders_know_the_corners_of_every_direction() {
+    let table = super::packed::CORNERS.map(|corners| format!("{corners}u"));
+    let table = format!("array<u32, 6>({})", table.join(", "));
+    assert!(include_str!("packed.wgsl").contains(&table), "{table}");
+}
+
+/// `packed.rs` leaves room for exactly the paint that the mesher uses.
+#[test]
+fn paint_fits_beside_the_size_of_a_face() {
+    let all: [u32; 6] = std::array::from_fn(|face| bytemuck::cast(Paint::block(!0, face, true)));
+    assert_eq!(
+        all.iter().fold(0, |all, paint| all | paint),
+        super::packed::PAINT
+    );
 }
