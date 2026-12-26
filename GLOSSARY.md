@@ -247,6 +247,14 @@ _Avoid_: Quick attack, basic attack
 A strike that is charged first and lands when it is let go, harder the longer it was charged.
 _Avoid_: Power attack, special attack
 
+**Weapon**:
+A **Piece** made to strike with, held in the **Main hand** or in both hands.
+_Avoid_: Arm, gear
+
+**Fighting style**:
+The set of attacks that weapons of one kind share, one light and one heavy for each way of moving. The styles are blade, polearm and heavy weapon.
+_Avoid_: Moveset, weapon class, stance
+
 **Block**, in a fight:
 To hold a shield, a weapon or the arms against a strike. Some harm always gets through.
 _Avoid_: Guard, parry
