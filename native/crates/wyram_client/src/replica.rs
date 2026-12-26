@@ -18,6 +18,8 @@ pub struct Snapshot {
     #[serde(default)]
     pub health: Option<f32>,
     #[serde(default)]
+    pub thirst: Option<f32>,
+    #[serde(default)]
     pub harm_sequence: u64,
     #[serde(default)]
     pub posture: String,

@@ -1549,9 +1549,11 @@ impl Game {
                 snapshot.pitch,
             );
             let survival = snapshot.play_mode == "survival";
+            let thirst = snapshot.thirst;
             let (health, harm) = (snapshot.health, snapshot.harm_sequence);
             if self.replica.accept(snapshot) {
                 self.hud.set_health(survival, health, harm);
+                self.hud.set_thirst(thirst);
                 if reset {
                     self.apply_teleport(x, y, z, yaw, pitch);
                 }
@@ -1685,6 +1687,12 @@ impl Game {
         } else {
             Some(0)
         }) else {
+            if self.hud.survival {
+                self.send_packet(ClientPacket::UseHand {
+                    epoch: self.replica.epoch(),
+                    held: None,
+                });
+            }
             return;
         };
         if let Some([x, y, z]) = self.world.edit_target(self.position, self.direction(), id) {

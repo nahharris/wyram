@@ -9,7 +9,7 @@ defmodule Wyram.Engine.Characters do
   alias Wyram.Engine.Trace, warn: false
 
   alias Wyram.Engine.{ClientPort, Collision, Native, PlayerEdit, PluginManager, TickClock, World}
-  alias Wyram.Engine.WorldSave
+  alias Wyram.Engine.{Drinking, WorldSave}
   @table :wyram_character_snapshots
 
   defmacrop observe(event) do
@@ -54,6 +54,9 @@ defmodule Wyram.Engine.Characters do
   stands up into it.
   """
   def edit(position, id, server \\ __MODULE__), do: GenServer.cast(server, {:edit, position, id})
+
+  def use_hand(epoch, held, server \\ __MODULE__),
+    do: GenServer.cast(server, {:use_hand, epoch, held})
 
   def snapshot(server \\ __MODULE__), do: GenServer.call(server, :snapshot)
   def acknowledge, do: GenServer.cast(__MODULE__, :acknowledge)
@@ -100,6 +103,7 @@ defmodule Wyram.Engine.Characters do
       received_at: 0,
       active: false,
       collision: Keyword.get(options, :collision, &Collision.sweep/1),
+      read_cells: Keyword.get(options, :read_cells, &Drinking.read_cells/1),
       edit: Keyword.get(options, :edit, &PlayerEdit.request/3),
       table: table,
       notified: false,
@@ -168,6 +172,25 @@ defmodule Wyram.Engine.Characters do
       _ ->
         observe(Trace.rejected(packet, body.epoch, state.input.sequence))
         {:noreply, state}
+    end
+  end
+
+  def handle_cast({:use_hand, epoch, held}, state) do
+    player = state.bodies["player"]
+
+    if state.active and is_nil(held) and player.epoch == epoch and
+         player.play_mode == :survival and not player.unavailable and
+         player.survival.thirst < 1.0 and Drinking.water?(player, state.read_cells) do
+      player = %{
+        player
+        | sequence: player.sequence + 1,
+          survival: %{player.survival | thirst: 1.0}
+      }
+
+      state = put_in(state.bodies["player"], player)
+      {:noreply, notify(flush(%{state | dirty: true}))}
+    else
+      {:noreply, state}
     end
   end
 

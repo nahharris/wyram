@@ -27,6 +27,33 @@ defmodule Wyram.Engine.CharacterLandingTest do
   @roll %{@run | rolling: true}
   @abilities [%Roll{}, %Jump{}, %Land{}, %Sneak{}, %Walk{}, %Slide{}]
 
+  test "effort costs water and only rested dwarves run and recover" do
+    body = %{falling(0, 0) | grounded: true, play_mode: :survival}
+
+    advance = fn thirst, health, input ->
+      body = %{body | survival: %{body.survival | health: health, thirst: thirst}}
+      State.snapshot(step(body, input))
+    end
+
+    rested = advance.(1 / 3, 0.5, @run)
+    assert rested.mode == :run
+    assert rested.health > 0.5
+    assert rested.thirst < advance.(1 / 3, 0.5, Input.idle()).thirst
+    assert %{mode: :walk, health: 0.5} = advance.(0.333, 0.5, @run)
+    assert advance.(0.0, 0.5, @run).health < 0.5
+    assert advance.(0.0, 0.25001, @run).health == 0.25
+    assert advance.(0.0, 0.1, @run).health == 0.1
+
+    empty = put_in(body.survival.thirst, 0.0)
+
+    assert %{mode: :run, thirst: +0.0} =
+             State.snapshot(step(%{empty | play_mode: :creative}, @run))
+
+    falling = %{empty | position: {0.5, 0.1, 0.5}, grounded: false, velocity: {0.0, -40.0, 0.0}}
+    assert %{health: 1.0, harm_sequence: hit} = State.snapshot(step(falling, @run))
+    assert hit > 0
+  end
+
   test "a fast downward sweep that only hits a wall leaves health full" do
     wall = &world(&1, fn {_, _, z} -> z < 0 end)
     body = falling(3)

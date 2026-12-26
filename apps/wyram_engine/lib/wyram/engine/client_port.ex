@@ -310,6 +310,12 @@ defmodule Wyram.Engine.ClientPort do
     state
   end
 
+  defp handle_packet(%{"type" => "use_hand", "epoch" => epoch, "held" => held}, state)
+       when is_integer(epoch) and (is_nil(held) or is_integer(held)) do
+    Characters.use_hand(epoch, held)
+    state
+  end
+
   defp handle_packet(%{"type" => "set_play_mode", "mode" => mode}, state)
        when mode in ["creative", "survival"] do
     Characters.play_mode(if(mode == "creative", do: :creative, else: :survival))

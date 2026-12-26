@@ -176,9 +176,13 @@ defmodule Wyram.Engine.WorldSave do
   @spec read_survival(Path.t()) :: map()
   def read_survival(directory) do
     case read_player(directory) do
-      {:ok, %{"survival" => %{"health" => health}}}
-      when is_number(health) and health > 0 and health <= 1 ->
-        %{health: health / 1}
+      {:ok, %{"survival" => values}} ->
+        for key <- [:health, :thirst],
+            value = values[Atom.to_string(key)],
+            is_number(value) and value >= 0 and value <= 1,
+            key != :health or value > 0,
+            into: %{},
+            do: {key, value / 1}
 
       _ ->
         %{}

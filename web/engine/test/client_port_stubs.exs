@@ -59,5 +59,6 @@ defmodule Wyram.Engine.Characters do
   def connect, do: :ok
   def acknowledge, do: :ok
   def input(packet), do: Stage.tell({:input, packet})
+  def use_hand(epoch, held), do: Stage.tell({:use_hand, epoch, held})
   def play_mode(mode), do: Stage.tell({:play_mode, mode})
 end

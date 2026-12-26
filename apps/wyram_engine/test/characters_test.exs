@@ -38,23 +38,73 @@ defmodule Wyram.Engine.CharactersTest do
     player = open.(dir)
     Characters.play_mode(:survival, player)
     for _ <- 1..60, do: send(player, :tick)
-    hurt = Characters.snapshot(player).health
+    %{health: hurt, thirst: thirst} = Characters.snapshot(player)
+    assert_in_delta thirst, 1 - 60 / 72_000, 1.0e-9
     assert hurt > 0 and hurt < 1
     Characters.play_mode(:creative, player)
     for _ <- 1..300, do: send(player, :tick)
     assert Characters.snapshot(player).health == hurt
     stop_supervised!(Characters)
     reopened = open.(dir)
-    assert %{health: ^hurt, play_mode: :creative} = Characters.snapshot(reopened)
+    assert %{health: ^hurt, thirst: ^thirst, play_mode: :creative} = Characters.snapshot(reopened)
     Characters.play_mode(:survival, reopened)
     send(reopened, :tick)
     assert_in_delta Characters.snapshot(reopened).health, hurt + 0.00025, 1.0e-9
     stop_supervised!(Characters)
     resumed = Characters.snapshot(open.(dir))
+    assert_in_delta resumed.thirst, thirst - 1 / 72_000, 1.0e-9
     assert resumed.play_mode == :survival
     assert_in_delta resumed.health, hurt + 0.00025, 1.0e-9
     stop_supervised!(Characters)
     assert Characters.snapshot(open.(Path.join(dir, "other"))).health == 1.0
+  end
+
+  @tag :tmp_dir
+  test "empty-hand use checks the current water, reach, epoch and mode without healing", %{
+    tmp_dir: dir
+  } do
+    alias Wyram.Engine.WorldSave
+    :ok = WorldSave.write_player(dir, :survival, %{health: 0.4, thirst: 0.2})
+    definition = %Definition{body: %Body{}, abilities: [%Walk{}], position: {0.5, 0.0, 0.5}}
+    {:ok, world} = Agent.start_link(fn -> %{} end)
+    read = fn cells -> Agent.get(world, &Map.take(&1, cells)) end
+
+    pid =
+      start_supervised!(
+        {Characters,
+         name: nil,
+         tick: false,
+         directory: dir,
+         definitions: [definition],
+         read_cells: read,
+         publish: fn _ -> :ok end}
+      )
+
+    Characters.connect(pid)
+    water = %{{0, 1, -2} => "wyram:water"}
+
+    for cells <- [
+          %{},
+          %{{0, 1, -1} => "wyram:lava"},
+          %{{0, 1, -5} => "wyram:water"},
+          Map.put(water, {0, 1, -1}, "stone")
+        ] do
+      Agent.update(world, fn _ -> cells end)
+      Characters.use_hand(0, nil, pid)
+      assert Characters.snapshot(pid).thirst == 0.2
+    end
+
+    Agent.update(world, fn _ -> water end)
+    Characters.use_hand(1, nil, pid)
+    Characters.use_hand(0, 12, pid)
+    assert Characters.snapshot(pid).thirst == 0.2
+    Characters.play_mode(:creative, pid)
+    Characters.use_hand(0, nil, pid)
+    assert Characters.snapshot(pid).thirst == 0.2
+    Characters.play_mode(:survival, pid)
+    Characters.use_hand(0, nil, pid)
+    assert %{health: 0.4, thirst: 1.0} = Characters.snapshot(pid)
+    assert WorldSave.read_survival(dir).thirst == 1.0
   end
 
   defp intent(sequence, epoch) do

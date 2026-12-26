@@ -149,6 +149,24 @@ defmodule Wyram.Engine.CharacterImmersionTest do
     end
   end
 
+  test "empty thirst neither protects against lava nor repeats the death on dry land" do
+    lake = TestTerrain.build(fn {_, y, _} -> if y < 0, do: :lava end, namespace: "wyram")
+    dwarf = creature({0.5, 2.0, 0.5})
+    submerged = State.teleport(dwarf, {0.5, -2.0, 0.5}, {0.0, 0.0}, 1)
+    vitals = %{dwarf.survival | health: 0.01, thirst: 0.0}
+    hurt = step(%{submerged | play_mode: :survival, survival: vitals}, Input.idle(), lake)
+    assert_in_delta State.snapshot(hurt).health, 1 / 300, 1.0e-9
+
+    returned = step(hurt, Input.idle(), lake)
+
+    assert %{health: 1.0, thirst: +0.0, feet: [0.5, 2.0, 0.5], harm_sequence: hit} =
+             State.snapshot(returned)
+
+    safe = step(returned, %{Input.idle() | right: 1.0}, lake)
+    assert %{health: 0.99975, harm_sequence: ^hit, feet: [x, 2.0, 0.5]} = State.snapshot(safe)
+    assert x > 0.5
+  end
+
   test "three seconds under lava return the dwarf once to dry land at full health" do
     lake = TestTerrain.build(fn {_, y, _} -> if y < 0, do: :lava end, namespace: "wyram")
     dwarf = creature({0.5, 2.0, 0.5})
@@ -173,7 +191,8 @@ defmodule Wyram.Engine.CharacterImmersionTest do
     wading = advance(%{dwarf | play_mode: :survival}, shallow, 150)
     assert_in_delta State.snapshot(wading).health, 0.9, 1.0e-9
     paused = advance(%{wading | play_mode: :creative}, deep, 200)
-    assert State.snapshot(paused).health == State.snapshot(wading).health
+    assert paused.survival == wading.survival
+    assert_in_delta State.snapshot(wading).thirst, 1 - 150 / 72_000, 1.0e-9
     submerged = advance(%{paused | play_mode: :survival}, deep, 30)
     assert_in_delta State.snapshot(submerged).health, 0.7, 1.0e-9
     escaped = step(submerged, Input.idle(), dry)
