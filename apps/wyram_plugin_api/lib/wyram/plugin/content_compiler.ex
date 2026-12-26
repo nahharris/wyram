@@ -13,7 +13,9 @@ defmodule Wyram.Plugin.ContentCompiler do
              [Part, Realms, Rooms, Sealed, Structure, Terrain, Weather]
   # The settings of a grove that list blocks.
   @block_lists [:fringe, :floor, :beds, :local]
-  @block_fields [:surface, :soil, :rock, :water, :block, :accent, :root, :branch, :trail] ++
+  @character_blocks [:food, :drink, :burn]
+  @block_fields @character_blocks ++
+                  [:surface, :soil, :rock, :water, :block, :accent, :root, :branch, :trail] ++
                   [:sprout, :lantern] ++ @block_lists
 
   def compile(plugin, declarations, catalog, dependencies) do
@@ -472,11 +474,13 @@ defmodule Wyram.Plugin.ContentCompiler do
   end
 
   defp build_character(fields, id) do
-    if Enum.sort(Map.keys(fields) -- [:poses]) != [:abilities, :body, :model],
+    required = Map.keys(fields) -- [:poses | @character_blocks]
+
+    if Enum.sort(required) != [:abilities, :body, :model],
       do:
         raise(
           ArgumentError,
-          "characters require :model, :body and :abilities, and can have :poses; " <>
+          "characters require :model, :body and :abilities, and can have :poses, :food, :drink and :burn; " <>
             "instance settings belong in game spawns"
         )
 

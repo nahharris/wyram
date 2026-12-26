@@ -1,6 +1,7 @@
 //! The rules of the client for keys, prediction and camera effects.
 use crate::double_tap::DoubleTap;
 use crate::effects::{Effects, Feel};
+use crate::hotbar::{Hotbar, SLOTS};
 use crate::replica::{Action, Replica, Snapshot};
 use crate::world::VoxelWorld;
 use glam::Vec3;
@@ -20,7 +21,10 @@ fn the_shoulder_follows_the_horizontal_look() {
     assert!(side <= 0.75 * horizontal, "steep look turns sideways");
     assert!(side >= 0.5 * horizontal, "lost the shoulder");
     assert!(back >= 0., "moved the view towards the target");
-    assert!(rise.abs() < 0.9 || back > 0.5, "camera directly under the head");
+    assert!(
+        rise.abs() < 0.9 || back > 0.5,
+        "camera directly under the head"
+    );
     kani::cover!(horizontal < 0.03 && rise > 0.99, "looking up");
 }
 
@@ -75,6 +79,54 @@ fn only_two_quick_presses_run() {
     kani::cover!(key.held(), "a run");
 }
 
+/// One input between HUD frames, including a second input before the first is drawn.
+#[kani::proof]
+#[kani::unwind(11)]
+fn carousel_selection_preserves_assignments_and_wraps() {
+    assert!(SLOTS == 9);
+    let selected: usize = kani::any();
+    kani::assume(selected < SLOTS);
+    let slots: [Option<u16>; SLOTS] = kani::any();
+    let triggered: bool = kani::any();
+    let mut bar = Hotbar {
+        slots,
+        selected,
+        triggered,
+    };
+
+    let (expected, accepted) = if kani::any() {
+        let slot: usize = kani::any();
+        bar.select(slot);
+        if slot < SLOTS {
+            (slot, true)
+        } else {
+            (selected, false)
+        }
+    } else {
+        let steps: i32 = kani::any();
+        bar.scroll(steps);
+        // Add before reducing, widening so both extremes of i32 fit.
+        let target = (selected as i64 + i64::from(steps)).rem_euclid(9);
+        kani::cover!(selected == 0 && steps == -1, "wrap backwards");
+        kani::cover!(selected == 8 && steps == 1, "wrap forwards");
+        kani::cover!(!triggered && steps == 9, "full turn before drawing");
+        (target as usize, steps != 0)
+    };
+
+    assert!(bar.selected == expected, "wrong shortcut");
+    assert!(
+        bar.block() == slots[expected],
+        "placement lagged behind selection"
+    );
+    assert!(
+        bar.triggered == (triggered || accepted),
+        "lost or invented input"
+    );
+    for i in 0..SLOTS {
+        assert!(bar.slots[i] == slots[i], "reassigned a shortcut");
+    }
+}
+
 pub fn within(limit: f32) -> f32 {
     let value: f32 = kani::any();
     kani::assume(value.abs() <= limit);
@@ -90,6 +142,13 @@ fn snapshot(velocity: [f32; 3], action: Option<Action>) -> Snapshot {
         id: String::new(),
         model: String::new(),
         mode: String::new(),
+        // Prediction and camera effects do not read the survival HUD fields.
+        play_mode: String::new(),
+        health: None,
+        thirst: None,
+        hunger: None,
+        breath: None,
+        harm_sequence: 0,
         posture: String::new(),
         grounded: kani::any(),
         transition: if kani::any() { "bounce" } else { "" }.into(),
@@ -105,6 +164,8 @@ fn snapshot(velocity: [f32; 3], action: Option<Action>) -> Snapshot {
         yaw: 0.,
         pitch: 0.,
         sequence: 1,
+        #[cfg(diagnostics)]
+        trace_jump: None,
         epoch: 1,
         unavailable: false,
         action,
@@ -191,7 +252,8 @@ fn frame(effects: &mut Effects, on: bool) {
     kani::assume(stride.is_none_or(|part| (0. ..=1.).contains(&part)));
     let seconds = within(3600.);
     kani::assume(seconds >= 0.);
-    effects.advance(Some(&state), stride, on, seconds);
+    let left: bool = kani::any();
+    effects.advance_with_hand(Some(&state), stride, on, seconds, left);
 }
 
 #[kani::proof]

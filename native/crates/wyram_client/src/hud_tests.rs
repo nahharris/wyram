@@ -31,7 +31,11 @@ impl Player {
     }
 
     fn draw(&mut self, events: Vec<Event>) -> Vec<Shape> {
-        self.time += 0.1;
+        self.advance(events, 0.1)
+    }
+
+    fn advance(&mut self, events: Vec<Event>, dt: f32) -> Vec<Shape> {
+        self.time += f64::from(dt);
         let input = RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size)),
             time: Some(self.time),
@@ -39,7 +43,7 @@ impl Player {
             ..RawInput::default()
         };
         let hud = &mut self.hud;
-        let mut seconds = Some(0.1);
+        let mut seconds = Some(dt);
         let mut output = self
             .context
             .run_ui(input, |ui| hud.draw(ui, seconds.take()));
@@ -187,6 +191,23 @@ fn menus_and_the_inventory_show_while_the_interface_is_hidden() {
 }
 
 #[test]
+fn the_menu_requests_a_mode_change_without_replacing_the_selected_shortcut() {
+    let mut player = Player::new(Settings::default());
+    player.hud.press(KeyCode::Digit2);
+    player.hud.press(KeyCode::Escape);
+    let mode = player.find("Mode: Creative");
+    player.click(mode, PointerButton::Primary);
+    assert_eq!(player.hud.wish.take(), Some(Wish::PlayMode("survival")));
+    player.find("Mode: Creative");
+    player.hud.survival = true;
+    let mode = player.find("Mode: Survival");
+    player.click(mode, PointerButton::Primary);
+    assert_eq!(player.hud.wish.take(), Some(Wish::PlayMode("creative")));
+    player.hud.press(KeyCode::Escape);
+    assert_eq!(player.hud.hotbar.block(), Some(2));
+}
+
+#[test]
 fn the_menu_leads_to_settings_and_back_to_the_game() {
     let mut player = Player::new(Settings::default());
     player.hud.press(KeyCode::Escape);
@@ -286,9 +307,11 @@ fn the_controls_name_every_key_and_mouse_button() {
         "Left click: Break block",
         "Right click: Place block",
         "E: Inventory",
+        "M: Map",
         "1 to 9: Hotbar slot",
         "Wheel: Scroll slots",
         "F1: Hide interface",
+        "F3: Diagnostics",
         "F5: Camera",
         "Left Ctrl + Wheel: Zoom",
         "Escape: Menu",
@@ -367,7 +390,7 @@ fn sliders_change_the_view_distance() {
     let mut player = Player::new(Settings::default());
     player.hud.screen = Screen::Settings;
     let middle = player.find("Far terrain rings: 3");
-    player.drag(middle, middle + vec2(MENU / 2.0, 0.0));
+    player.drag(middle, middle + vec2(SETTINGS_WIDTH / 2.0, 0.0));
     assert_eq!(player.hud.settings.rings, 4);
     assert_eq!(player.hud.settings.near, 11);
     // Tab reaches each slider, and the arrow keys move it.
@@ -393,7 +416,7 @@ fn a_small_near_radius_brings_the_rings_it_needs() {
     let mut player = Player::new(Settings::default());
     player.hud.screen = Screen::Settings;
     let near = player.find("Full detail: 176 blocks");
-    let edge = vec2(MENU / 2.0, 0.0);
+    let edge = vec2(SETTINGS_WIDTH / 2.0, 0.0);
     player.drag(near, near - edge);
     assert_eq!(player.hud.settings.near, 2);
     // Only four rings are left to choose.
@@ -428,7 +451,7 @@ fn frames_can_be_limited_or_set_free() {
     let mut player = Player::new(Settings::default());
     player.hud.screen = Screen::Settings;
     let slider = player.find("FPS limit: screen");
-    let edge = vec2(MENU / 2.0, 0.0);
+    let edge = vec2(SETTINGS_WIDTH / 2.0, 0.0);
     player.drag(slider, slider - edge);
     assert_eq!(player.hud.settings.fps_limit, Some(30));
     player.find("FPS limit: 30");
@@ -449,6 +472,15 @@ fn camera_effects_can_be_turned_off() {
     player.click(effects, PointerButton::Primary);
     assert!(!player.hud.settings.camera_effects);
     player.find("Camera effects: off");
+}
+
+#[test]
+fn main_hand_switches_from_right_to_left() {
+    let mut player = Player::new(Settings::default());
+    player.hud.screen = Screen::Settings;
+    let right = player.find("Main hand: right");
+    player.click(right, PointerButton::Primary);
+    player.find("Main hand: left");
 }
 
 #[test]
@@ -506,18 +538,29 @@ fn blocks_are_clicked_dragged_and_removed_in_the_hotbar() {
 }
 
 #[test]
-fn the_game_view_shows_speed_and_the_selected_block() {
+fn f3_toggles_diagnostics_without_changing_play_or_selection() {
     let mut player = Player::new(Settings::default());
     player.hud.press(KeyCode::Digit2);
+    player.hud.position = Some([800, 64, -3]);
     for _ in 0..6 {
         player.frame(vec![]);
     }
+    let ordinary = player.texts();
+    assert!(
+        !ordinary
+            .iter()
+            .any(|s| s.ends_with(" FPS") || s.starts_with("XYZ "))
+    );
+    player.hud.press(KeyCode::F3);
     let texts = player.texts();
     assert!(texts.contains(&"10 FPS".into()), "{texts:?}");
+    assert!(texts.contains(&"XYZ 800 64 -3".into()));
     assert!(texts.contains(&"Dark oak".into()));
     assert!(texts.contains(&"Click to play".into()));
+    player.hud.press(KeyCode::F3);
+    assert_eq!(player.texts(), ordinary);
+    assert_eq!(player.hud.hotbar.selected, 1);
     player.hud.captured = true;
-    player.hud.settings.show_fps = false;
     let texts = player.texts();
     assert!(
         !texts
@@ -582,8 +625,11 @@ fn neighbours_do_not_cover_the_frame_of_the_selected_slot() {
 #[test]
 fn coordinates_stand_below_the_speed_and_can_be_hidden() {
     let mut player = Player::new(Settings::default());
+    player.hud.press(KeyCode::F3);
     player.hud.position = Some([800, 64, -3]);
+    player.hud.biome("open_sea".into());
     let speed = player.find("0 FPS");
+    assert!(speed.y > 110., "F3 must clear the map");
     let position = player.find("XYZ 800 64 -3");
     assert!(position.y > speed.y + 10.0 && position.y < speed.y + 30.0);
     // Without the speed, they take its place.
@@ -591,8 +637,799 @@ fn coordinates_stand_below_the_speed_and_can_be_hidden() {
     assert_eq!(player.find("XYZ 800 64 -3").y, speed.y);
 
     player.hud.screen = Screen::Settings;
-    let shown = player.find("Show coordinates: on");
+    let shown = player.find("F3 coordinates: on");
     player.click(shown, PointerButton::Primary);
     assert!(!player.hud.settings.show_position);
+    player.hud.press(KeyCode::Escape);
+    player.hud.press(KeyCode::Escape);
     assert!(!player.texts().iter().any(|text| text.contains("XYZ")));
+}
+
+impl Player {
+    fn shortcuts(&mut self) -> Vec<(u8, f32)> {
+        // Each label casts a shadow one pixel below the foreground.
+        let mut rows: Vec<_> = self
+            .frame(vec![])
+            .into_iter()
+            .filter_map(|(label, pos)| Some((label.parse::<u8>().ok()?, pos.y)))
+            .collect();
+        rows.sort_by(|a, b| a.1.total_cmp(&b.1));
+        rows.as_chunks::<2>().0.iter().map(|pair| pair[0]).collect()
+    }
+}
+
+#[test]
+fn carousel_centers_every_number_without_reassigning_blocks() {
+    use KeyCode::*;
+    let mut player = Player::new(Settings::default());
+    let mut expected = [7, 8, 9, 1, 2, 3, 4, 5, 6];
+    for key in [
+        Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9, Digit1,
+    ] {
+        player.hud.press(key);
+        for _ in 0..4 {
+            player.draw(vec![]);
+        }
+        let rows = player.shortcuts();
+        assert_eq!(rows.iter().map(|row| row.0).collect::<Vec<_>>(), expected);
+        assert!((rows[4].1 - 180.).abs() <= 1.);
+        assert_eq!(
+            player.hud.hotbar.block(),
+            match expected[4] {
+                n @ 1..=3 => Some(n.into()),
+                _ => None,
+            }
+        );
+        expected.rotate_left(1);
+    }
+}
+
+#[test]
+fn carousel_scrolls_through_both_ends_but_placement_changes_immediately() {
+    let mut player = Player::new(Settings::default());
+    player.shortcuts();
+    for (steps, number, block) in [(-1, 9, None), (1, 1, Some(1))] {
+        player.hud.hotbar.scroll(steps);
+        assert_eq!(player.hud.hotbar.block(), block);
+        let rows = player.shortcuts();
+        let (_, y) = rows.iter().find(|row| row.0 == number).unwrap();
+        assert!(
+            (1.0..22.0).contains(&((*y - 180.) * steps as f32)),
+            "{rows:?}"
+        );
+        for _ in 0..3 {
+            player.draw(vec![]);
+        }
+        assert_eq!(player.shortcuts()[4].0, number);
+    }
+}
+
+#[test]
+fn old_compass_preference_is_ignored_on_load_and_dropped_on_save() {
+    let settings: Settings =
+        serde_json::from_str(r#"{"compass":"Dynamic","minimap":"Hidden","left_handed":true}"#)
+            .unwrap();
+    assert!(settings.left_handed);
+    assert_eq!(settings.minimap, settings::Visibility::Hidden);
+    assert!(
+        serde_json::to_value(settings)
+            .unwrap()
+            .get("compass")
+            .is_none()
+    );
+}
+
+#[test]
+fn carousel_settings_survive_restart_and_fit_the_smallest_window() {
+    let mut player = Player::new(Settings::default());
+    player.size = vec2(480., 360.);
+    player.hud.screen = Screen::Settings;
+    for label in [
+        "Main hand: right",
+        "Bar: Always",
+        "HUD: Auto",
+        "Health: Always",
+        "Thirst: Always",
+        "Breath: Always",
+        "Hunger: Always",
+        "Map: Always",
+    ] {
+        let pos = player.find(label);
+        player.click(pos, PointerButton::Primary);
+    }
+    let bytes = serde_json::to_vec(&player.hud.settings).unwrap();
+    let mut next = Player::new(serde_json::from_slice(&bytes).unwrap());
+    next.size = player.size;
+    next.hud.screen = Screen::Settings;
+    next.find("Main hand: left");
+    next.find("Bar: Dynamic");
+    next.find("Map: Dynamic");
+    assert!(!next.texts().iter().any(|s| s.starts_with("Compass:")));
+    next.find("Health: Dynamic");
+    next.find("Thirst: Dynamic");
+    next.find("Breath: Dynamic");
+    next.find("Hunger: Dynamic");
+    next.find("HUD: 1×");
+    let window = Rect::from_min_size(Pos2::ZERO, next.size);
+    for shape in next.draw(vec![]) {
+        let rect = shape.visual_bounding_rect();
+        assert!(
+            !rect.is_positive() || window.contains_rect(rect),
+            "{rect:?}"
+        );
+    }
+}
+
+#[test]
+fn breath_tracks_the_dive_and_respects_visibility_and_creative() {
+    use settings::Visibility::*;
+    let mut player = Player::new(Settings {
+        carousel: Hidden,
+        health: Hidden,
+        ..Settings::default()
+    });
+    let width = |player: &mut Player, dt| {
+        player
+            .advance(vec![], dt)
+            .into_iter()
+            .filter_map(|shape| match shape {
+                Shape::Rect(r)
+                    if r.fill.r() < 100
+                        && r.fill.g() > 190
+                        && r.fill.b() > 210
+                        && r.rect.width() > 10. =>
+                {
+                    Some(r.rect.width())
+                }
+                _ => None,
+            })
+            .fold(0.0, f32::max)
+    };
+    player.hud.set_health(true, Some(1.), 0);
+    let full = width(&mut player, 1.);
+    assert!(full > 40.);
+    player.hud.settings.breath = Dynamic;
+    assert_eq!(width(&mut player, 5.), 0.);
+    player.hud.breath = Some(0.75);
+    assert_eq!(width(&mut player, 1.), full * 0.75);
+    assert_eq!(width(&mut player, 30.), full * 0.75);
+    player.hud.settings.breath = Hidden;
+    assert_eq!(width(&mut player, 1.), 0.);
+    player.hud.settings.breath = Dynamic;
+    player.hud.breath = Some(1.);
+    assert_eq!(width(&mut player, 4.), 0.);
+    player.hud.settings.breath = Always;
+    player.hud.set_health(false, Some(0.5), 0);
+    assert_eq!(width(&mut player, 1.), 0.);
+}
+
+#[test]
+fn health_warning_stays_open_until_recovery_and_respects_mode_and_visibility() {
+    use settings::Visibility::*;
+    let mut player = Player::new(Settings {
+        carousel: Hidden,
+        ..Settings::default()
+    });
+    let red_width = |player: &mut Player, dt| {
+        player
+            .advance(vec![], dt)
+            .into_iter()
+            .filter_map(|shape| match shape {
+                Shape::Rect(r)
+                    if r.rect.top() < 20.
+                        && r.fill.r() > r.fill.g().saturating_mul(2)
+                        && r.rect.width() > 10. =>
+                {
+                    Some(r.rect.width())
+                }
+                _ => None,
+            })
+            .fold(0.0, f32::max)
+    };
+    assert_eq!(red_width(&mut player, 1.), 0.);
+    player.hud.set_health(true, Some(1.), 0);
+    let full = red_width(&mut player, 1.);
+    assert!(full > 40.);
+    player.hud.settings.health = Dynamic;
+    assert_eq!(red_width(&mut player, 5.), 0.);
+    player.hud.set_health(true, Some(0.5), 1);
+    assert_eq!(red_width(&mut player, 1.), full / 2.);
+    assert_eq!(red_width(&mut player, 30.), full / 2.);
+    player.hud.settings.health = Hidden;
+    assert_eq!(red_width(&mut player, 1.), 0.);
+    player.hud.settings.health = Dynamic;
+    player.hud.set_health(true, Some(1.), 1);
+    assert_eq!(red_width(&mut player, 1.), full);
+    assert_eq!(red_width(&mut player, 4.), 0.);
+    player.hud.set_health(true, Some(1.), 2);
+    assert_eq!(red_width(&mut player, 1.), full);
+    player.hud.set_health(false, Some(1.), 2);
+    assert_eq!(red_width(&mut player, 0.1), 0.);
+}
+
+#[test]
+#[ignore = "replays the packaged engine snapshots from test-flight.exs"]
+fn packaged_survival_journey() {
+    let path = std::path::PathBuf::from(std::env::var_os("WYRAM_DATA_DIR").unwrap())
+        .join("journey/snapshots.json");
+    let packets: [crate::ServerPacket; 4] =
+        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let mut game = crate::Game::new();
+    let mut player = Player::new(Settings::default());
+    let mut injury = 0.;
+    for (index, packet) in packets.into_iter().enumerate() {
+        if index == 2 {
+            game = crate::Game::new();
+        }
+        game.apply_server_packet(packet);
+        let hud = &game.hud;
+        assert_eq!(hud.survival, matches!(index, 0 | 3));
+        let health = hud.health.unwrap();
+        match index {
+            0 => {
+                assert!(health > 0. && health < 1.);
+                injury = health;
+            }
+            1 | 2 => assert_eq!(health, injury),
+            _ => assert!(health > injury && health < 1.),
+        }
+        assert!(hud.thirst.unwrap() < hud.hunger.unwrap());
+        assert_eq!(hud.breath, Some(1.));
+        std::mem::swap(&mut game.hud, &mut player.hud);
+        let visible = player.advance(vec![], 1.).iter().any(|shape| matches!(shape,
+            Shape::Rect(r) if r.rect.top() < 20. && r.fill.r() > r.fill.g().saturating_mul(2) && r.rect.width() > 10.));
+        assert_eq!(visible, player.hud.survival);
+        std::mem::swap(&mut game.hud, &mut player.hud);
+    }
+}
+
+#[test]
+fn a_change_during_collapse_places_glass_before_the_next_frame_in_either_hand() {
+    let mut player = Player::new(Settings {
+        carousel: settings::Visibility::Dynamic,
+        ..Settings::default()
+    });
+    player.size = vec2(960., 540.);
+    player.hud.press(KeyCode::Digit1);
+    for _ in 0..35 {
+        player.draw(vec![]);
+    }
+    assert_eq!(player.shortcuts().len(), 7);
+    assert_eq!(player.shortcuts().len(), 5);
+
+    let mut game = crate::Game::new();
+    game.position = glam::Vec3::new(8.5, 3.5, 8.5);
+    game.pitch = 0.;
+    game.yaw = 0.;
+    let mut bytes = vec![0; wyram_core::BYTE_COUNT];
+    bytes[((3 * 16 + 4) * 16 + 8) * 2] = 1;
+    game.world.receive_packed([0, 0, 0], 1, bytes);
+    game.hud = player.hud;
+    game.press_key(KeyCode::Digit9, false);
+    game.press_key(KeyCode::Digit3, false);
+
+    let place = |game: &mut crate::Game| {
+        let (out, writer) = crate::outbound::Outbound::start(Vec::new(), |_| panic!("edit failed"));
+        game.outbound = Some(out);
+        game.edit(true);
+        game.outbound = None;
+        let data = writer.join().unwrap().unwrap();
+        let edit: serde_json::Value = serde_json::from_slice(&data[4..]).unwrap();
+        assert_eq!(edit["id"], 3);
+        assert_eq!(edit["z"], 5);
+        edit
+    };
+    let right = place(&mut game);
+    player.hud = game.hud;
+    player.hud.press(KeyCode::Escape);
+    for label in [
+        "Settings",
+        "Main hand: right",
+        "HUD: Auto",
+        "Back",
+        "Resume",
+    ] {
+        let button = player.find(label);
+        player.click(button, PointerButton::Primary);
+    }
+    game.hud = player.hud;
+    let dir = std::env::temp_dir().join(format!("wyram-hands-{}", std::process::id()));
+    let path = dir.join("client.json");
+    game.settings_file = Some(path.clone());
+    game.apply_settings();
+    assert_eq!(place(&mut game), right);
+    let saved = Settings::load(Some(&path));
+    assert!(saved.left_handed);
+    assert_eq!(saved.hud_scale, 1);
+    assert_eq!(saved.carousel, settings::Visibility::Dynamic);
+    std::fs::remove_file(path).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}
+
+#[test]
+fn dynamic_carousel_opens_in_pairs_and_reverses_during_collapse() {
+    let mut player = Player::new(Settings {
+        carousel: settings::Visibility::Dynamic,
+        ..Settings::default()
+    });
+    assert!(player.shortcuts().is_empty());
+    player.hud.press(KeyCode::Digit1);
+    for expected in [
+        vec![1],
+        vec![9, 1, 2],
+        vec![8, 9, 1, 2, 3],
+        vec![7, 8, 9, 1, 2, 3, 4],
+        vec![6, 7, 8, 9, 1, 2, 3, 4, 5],
+    ] {
+        assert_eq!(
+            player
+                .shortcuts()
+                .into_iter()
+                .map(|row| row.0)
+                .collect::<Vec<_>>(),
+            expected
+        );
+    }
+    for _ in 0..30 {
+        assert_eq!(player.shortcuts().len(), 9);
+    }
+    for count in [7, 5, 3] {
+        assert_eq!(player.shortcuts().len(), count);
+    }
+    player.hud.press(KeyCode::Digit9);
+    player.hud.press(KeyCode::Digit3);
+    assert_eq!(player.hud.hotbar.block(), Some(3));
+    assert_eq!(player.shortcuts().len(), 5);
+    for _ in 0..4 {
+        player.draw(vec![]);
+    }
+    assert_eq!(player.shortcuts()[4].0, 3);
+    for _ in 0..27 {
+        player.draw(vec![]);
+    }
+    for count in [7, 5, 3, 1, 0] {
+        assert_eq!(player.shortcuts().len(), count);
+    }
+}
+
+#[test]
+fn dynamic_carousel_fades_the_center_after_assignment_and_hidden_suppresses_it() {
+    use settings::Visibility::*;
+    let mut player = Player::new(Settings {
+        carousel: Dynamic,
+        ..Settings::default()
+    });
+    player.hud.press(KeyCode::KeyE);
+    let glass = player.find("Glass");
+    player.click(glass, PointerButton::Primary);
+    player.hud.press(KeyCode::KeyE);
+    assert_eq!(player.hud.hotbar.block(), Some(3));
+    let frame_alpha = |player: &mut Player, dt| {
+        player
+            .advance(vec![], dt)
+            .into_iter()
+            .filter_map(|shape| match shape {
+                Shape::Rect(r) if r.rect.center().x < 45. => Some(r.fill.a()),
+                _ => None,
+            })
+            .max()
+    };
+    let fading = frame_alpha(&mut player, 0.05).unwrap();
+    assert!((120..=135).contains(&fading), "{fading}");
+    assert_eq!(frame_alpha(&mut player, 0.05), Some(255));
+    assert_eq!(frame_alpha(&mut player, 3.85), Some(fading));
+    assert_eq!(frame_alpha(&mut player, 0.06), None);
+    player.hud.settings.carousel = Hidden;
+    player.hud.hotbar.scroll(-1);
+    assert!(player.shortcuts().is_empty());
+    assert_eq!(frame_alpha(&mut player, 0.5), None);
+    player.hud.press(KeyCode::KeyE);
+    assert_eq!(player.shortcuts().len(), 9);
+}
+
+#[test]
+fn f3_remembers_field_choices_but_starts_closed_after_restart() {
+    let path = std::env::temp_dir().join(format!("wyram-f3-{}.json", std::process::id()));
+    for (label, fps, xyz) in [
+        ("F3 FPS: on", false, true),
+        ("F3 coordinates: on", true, false),
+    ] {
+        let mut player = Player::new(Settings::default());
+        player.hud.press(KeyCode::F3);
+        player.hud.screen = Screen::Settings;
+        let choice = player.find(label);
+        player.click(choice, PointerButton::Primary);
+        player.hud.settings.save(&path).unwrap();
+        let mut next = Player::new(Settings::load(Some(&path)));
+        next.hud.position = Some([1, 2, 3]);
+        let fields = |player: &mut Player| {
+            let texts = player.texts();
+            (
+                texts.iter().any(|s| s.ends_with(" FPS")),
+                texts.contains(&"XYZ 1 2 3".into()),
+            )
+        };
+        assert_eq!(fields(&mut next), (false, false));
+        next.hud.press(KeyCode::F3);
+        assert_eq!(fields(&mut next), (fps, xyz));
+        next.hud.press(KeyCode::F1);
+        assert_eq!(fields(&mut next), (false, false));
+        next.hud.press(KeyCode::F1);
+        assert_eq!(fields(&mut next), (fps, xyz));
+    }
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn thirst_warns_at_half_and_respects_its_own_visibility() {
+    use settings::Visibility::*;
+    let mut player = Player::new(Settings {
+        health: Hidden,
+        carousel: Hidden,
+        ..Settings::default()
+    });
+    let blue = |p: &mut Player, dt| {
+        p.advance(vec![], dt)
+            .into_iter()
+            .filter_map(|shape| match shape {
+                Shape::Rect(r) if r.rect.top() < 40. && r.fill.b() > 200 && r.fill.r() < 100 => {
+                    Some(r.rect.width())
+                }
+                _ => None,
+            })
+            .fold(0., f32::max)
+    };
+    player.hud.set_health(true, Some(1.), 0);
+    player.hud.thirst = Some(1.);
+    let full = blue(&mut player, 1.);
+    assert!(full > 40.);
+    player.hud.settings.thirst = Dynamic;
+    player.hud.thirst = Some(0.501);
+    assert_eq!(blue(&mut player, 5.), 0.);
+    player.hud.thirst = Some(0.5);
+    assert_eq!(blue(&mut player, 1.), full / 2.);
+    assert_eq!(blue(&mut player, 30.), full / 2.);
+    player.hud.settings.thirst = Hidden;
+    assert_eq!(blue(&mut player, 1.), 0.);
+    player.hud.settings.thirst = Always;
+    player.hud.set_health(false, Some(1.), 0);
+    assert_eq!(blue(&mut player, 1.), 0.);
+}
+
+#[test]
+fn hunger_warns_at_half_and_respects_its_own_visibility() {
+    use settings::Visibility::*;
+    let mut player = Player::new(Settings {
+        health: Hidden,
+        carousel: Hidden,
+        ..Settings::default()
+    });
+    let amber = |p: &mut Player, dt| {
+        p.advance(vec![], dt)
+            .into_iter()
+            .filter_map(|shape| match shape {
+                Shape::Rect(r) if r.fill == egui::Color32::from_rgb(248, 175, 49) => {
+                    Some(r.rect.width())
+                }
+                _ => None,
+            })
+            .fold(0., f32::max)
+    };
+    player.hud.set_health(true, Some(1.), 0);
+    player.hud.hunger = Some(1.);
+    let full = amber(&mut player, 1.);
+    assert!(full > 40.);
+    player.hud.settings.hunger = Dynamic;
+    player.hud.hunger = Some(0.501);
+    assert_eq!(amber(&mut player, 5.), 0.);
+    player.hud.hunger = Some(0.5);
+    assert_eq!(amber(&mut player, 1.), full / 2.);
+    assert_eq!(amber(&mut player, 30.), full / 2.);
+    player.hud.settings.hunger = Hidden;
+    assert_eq!(amber(&mut player, 1.), 0.);
+    player.hud.settings.hunger = Always;
+    player.hud.set_health(false, Some(1.), 0);
+    assert_eq!(amber(&mut player, 1.), 0.);
+}
+
+#[test]
+fn dynamic_map_label_stays_between_map_and_f3_during_reveal() {
+    let mut player = Player::new(Settings {
+        minimap: settings::Visibility::Dynamic,
+        ..Default::default()
+    });
+    player.size = vec2(480., 360.);
+    player.hud.press(KeyCode::F3);
+    player.hud.position = Some([1, 2, 3]);
+    player.hud.settings.show_fps = false;
+    player.hud.biome("open_sea".into());
+    let coordinates = player.find("XYZ 1 2 3");
+    player.hud.biome("high_meadows".into());
+    let partial = player.find("High Meadows");
+    let open = player.find("High Meadows");
+    assert_eq!(partial, open);
+    assert!((95.0..110.).contains(&open.y) && (open.x - 408.).abs() <= 2.);
+    assert_eq!(coordinates.y, player.find("XYZ 1 2 3").y);
+    assert!(coordinates.y > open.y + 16.);
+    player
+        .hud
+        .biome("very_long_high_meadows_of_the_northern_mountains".into());
+    let text = player
+        .draw(vec![])
+        .into_iter()
+        .find_map(|shape| match shape {
+            Shape::Text(text) if text.galley.text().starts_with("Very Long") => Some(text),
+            _ => None,
+        })
+        .unwrap();
+    assert!(text.galley.elided);
+    assert!(text.galley.size().x <= 128.);
+    assert_eq!(text.galley.rows.len(), 1);
+}
+
+#[test]
+fn biome_change_reveals_the_dynamic_map_and_m_overrides_hidden() {
+    use settings::Visibility::*;
+    let mut player = Player::new(Settings {
+        minimap: Dynamic,
+        ..Default::default()
+    });
+    player.hud.navigation.start = Some([0., 0.]);
+    player.hud.biome("open_sea".into());
+    assert!(!player.texts().contains(&"Open Sea".into()));
+    player.advance(vec![], 5.);
+    player.hud.biome("open_sea".into());
+    assert!(!player.texts().contains(&"Open Sea".into()));
+    player.hud.biome("high_meadows".into());
+    assert!(player.texts().contains(&"High Meadows".into()));
+    player.hud.settings.minimap = Hidden;
+    assert!(!player.texts().contains(&"High Meadows".into()));
+    player.hud.press(KeyCode::KeyM);
+    assert!(player.draw(vec![]).iter().any(|shape| matches!(shape,
+        Shape::Rect(r) if r.rect.width() > 360. && r.rect.center() == egui::pos2(320., 180.)
+    )));
+    assert!(!player.texts().contains(&"High Meadows".into()));
+    player.hud.press(KeyCode::Escape);
+    assert_eq!(player.hud.screen, Screen::Play);
+}
+
+#[test]
+fn a_short_view_distance_magnifies_terrain_and_drops_forgotten_tiles() {
+    let mut player = Player::new(Settings {
+        near: 2,
+        ..Default::default()
+    });
+    player.hud.navigation.start = Some([0., 0.]);
+    player.hud.navigation.look([-32., -32.], 0.);
+    player.hud.navigation.update([-1, -1], vec![1; 1024]);
+    let width = |player: &mut Player| {
+        player
+            .draw(vec![])
+            .into_iter()
+            .find_map(|shape| match shape {
+                Shape::Mesh(mesh) if mesh.texture_id != egui::TextureId::default() => {
+                    Some(mesh.calc_bounds().width())
+                }
+                _ => None,
+            })
+    };
+    // The first ring only reaches 64 blocks here. The minimap must fit inside it.
+    assert!(width(&mut player).unwrap() >= 48.);
+    player.hud.press(KeyCode::KeyM);
+    assert!(width(&mut player).unwrap() >= 132.);
+    player.hud.navigation.update([-1, -1], vec![]);
+    assert_eq!(width(&mut player), None);
+}
+
+#[test]
+fn vital_icons_and_fills_leave_the_world_visible() {
+    use settings::Visibility::Always;
+    let mut player = Player::new(Settings {
+        health: Always,
+        thirst: Always,
+        hunger: Always,
+        breath: Always,
+        ..Settings::default()
+    });
+    player.hud.set_health(true, Some(0.5), 0);
+    player.hud.thirst = Some(0.5);
+    player.hud.hunger = Some(0.5);
+    player.hud.breath = Some(0.5);
+    let shapes = player.draw(vec![]);
+    for row in 0..4 {
+        let origin = egui::pos2(EDGE, EDGE + 13. * row as f32);
+        let bounds = Rect::from_min_size(origin, vec2(93., 11.));
+        let fill = Rect::from_min_size(origin + vec2(11., 3.), vec2(40., 5.));
+        let mut icon = false;
+        let mut bar = false;
+        for shape in &shapes {
+            if let Shape::Rect(r) = shape
+                && bounds.intersects(r.rect)
+            {
+                if r.rect == fill {
+                    bar = true;
+                } else {
+                    assert!(r.rect.right() <= origin.x + 10., "unexpected paint {r:?}");
+                    icon = true;
+                }
+            }
+        }
+        assert!(icon && bar, "missing icon or half fill in row {row}");
+    }
+}
+
+#[test]
+fn selected_name_only_flashes_on_a_change() {
+    let mut player = Player::new(Settings::default());
+    let label = |player: &mut Player, dt| {
+        player
+            .advance(vec![], dt)
+            .into_iter()
+            .find_map(|shape| match shape {
+                Shape::Text(t) if matches!(t.galley.text(), "Stone" | "Dark oak" | "Glass") => {
+                    Some((
+                        t.galley.text().to_owned(),
+                        t.galley.rows[0].visuals.mesh.vertices[0].color.a(),
+                    ))
+                }
+                _ => None,
+            })
+    };
+    assert_eq!(label(&mut player, 0.1), None);
+    player.hud.press(KeyCode::Digit1);
+    assert_eq!(label(&mut player, 0.1), None);
+    player.hud.press(KeyCode::Digit2);
+    assert_eq!(label(&mut player, 0.2), Some(("Dark oak".into(), 255)));
+    player.hud.press(KeyCode::Digit2);
+    let (name, alpha) = label(&mut player, 1.9).unwrap();
+    assert_eq!(name, "Dark oak");
+    assert!(alpha > 0 && alpha < 255);
+    player.hud.press(KeyCode::Digit3);
+    assert_eq!(label(&mut player, 0.2), Some(("Glass".into(), 255)));
+    assert_eq!(label(&mut player, 1.6), Some(("Glass".into(), 255)));
+    assert_eq!(label(&mut player, 0.5), None);
+    player.hud.press(KeyCode::Digit3);
+    assert_eq!(label(&mut player, 0.1), None);
+}
+
+#[test]
+fn hidden_and_settings_changes_do_not_replay_the_selected_name() {
+    use settings::Visibility::*;
+    let mut player = Player::new(Settings::default());
+    player.hud.press(KeyCode::Digit2);
+    assert!(player.texts().contains(&"Dark oak".into()));
+    player.hud.settings.carousel = Dynamic;
+    assert!(!player.texts().contains(&"Dark oak".into()));
+    player.hud.settings.carousel = Hidden;
+    player.hud.press(KeyCode::Digit3);
+    assert!(!player.texts().contains(&"Glass".into()));
+    player.hud.settings.carousel = Always;
+    assert!(!player.texts().contains(&"Glass".into()));
+    player.hud.press(KeyCode::F1);
+    player.hud.press(KeyCode::Digit1);
+    assert!(player.texts().is_empty());
+    player.hud.press(KeyCode::F1);
+    assert!(!player.texts().contains(&"Stone".into()));
+    player.hud.press(KeyCode::Digit2);
+    assert!(player.texts().contains(&"Dark oak".into()));
+    player.hud.screen = Screen::Settings;
+    player.draw(vec![]);
+    player.hud.screen = Screen::Play;
+    assert!(!player.texts().contains(&"Dark oak".into()));
+    player.hud.press(KeyCode::Digit9);
+    assert!(!player.texts().contains(&"Dark oak".into()));
+}
+
+#[test]
+fn inventory_only_reveals_a_changed_selected_item_on_return_to_play() {
+    let mut player = Player::new(Settings {
+        carousel: settings::Visibility::Dynamic,
+        ..Settings::default()
+    });
+    for changed in [true, false] {
+        player.hud.press(KeyCode::KeyE);
+        let glass = player.find("Glass");
+        player.click(glass, PointerButton::Primary);
+        player.hud.press(KeyCode::KeyE);
+        assert_eq!(player.texts().contains(&"Glass".into()), changed);
+        player.advance(vec![], 2.1);
+        let texts = player.texts();
+        assert!(texts.contains(&"1".into()));
+        assert!(!texts.contains(&"Glass".into()));
+    }
+}
+
+#[test]
+fn both_maps_crop_square_terrain_cells_to_a_landscape_window() {
+    for size in [vec2(480., 360.), vec2(960., 540.)] {
+        let mut player = Player::new(Settings::default());
+        player.hud.navigation.colors.extend([
+            (1, [96, 140, 62]),
+            (2, [122, 88, 60]),
+            (3, [30, 112, 152]),
+        ]);
+        let mut surface = vec![1; 1024];
+        surface[17] = 2;
+        surface[18] = 3;
+        player.hud.navigation.update([0, 0], surface);
+        for large in [false, true] {
+            let screen = Rect::from_min_size(Pos2::ZERO, size);
+            let mut output = player.context.run_ui(
+                RawInput {
+                    screen_rect: Some(screen),
+                    ..Default::default()
+                },
+                |ui| {
+                    player
+                        .hud
+                        .navigation
+                        .draw(ui, screen, &player.hud.settings, large);
+                },
+            );
+            let uploads = std::mem::take(&mut output.textures_delta.set);
+            output.textures_delta.clear();
+            let (map, tile, texture) = output
+                .shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    Shape::Mesh(mesh) if mesh.texture_id != egui::TextureId::default() => {
+                        Some((shape.clip_rect, mesh.calc_bounds(), mesh.texture_id))
+                    }
+                    _ => None,
+                })
+                .expect("visible terrain");
+            let upload = uploads.get(&texture);
+            if large {
+                assert!(upload.is_none(), "reuse the minimap texture");
+            } else {
+                let egui::ImageData::Color(image) = &upload.unwrap()[0].image;
+                let [land, path, water] = image.pixels()[16..19] else {
+                    unreachable!()
+                };
+                assert!(land.g() > land.r());
+                assert!(path.r() > path.g() && path.r() > land.r() + 40);
+                assert!(water.b() > water.g());
+            }
+            assert_eq!(tile.width(), tile.height());
+            assert!((map.aspect_ratio() - 1.6).abs() < 0.02, "{map:?}");
+            assert!(screen.contains_rect(map));
+            if large {
+                assert!(map.width() > 360.);
+                assert_eq!(map.center(), screen.center());
+            } else {
+                assert!(map.left() > screen.center().x + 8.);
+                assert!(map.bottom() < screen.center().y - 8.);
+                assert_eq!(screen.right() - map.right(), 8.);
+            }
+        }
+    }
+}
+
+#[test]
+fn biome_label_expires_even_on_the_large_map_and_hidden_forgets_changes() {
+    use settings::Visibility::*;
+    let mut player = Player::new(Settings::default());
+    player.hud.biome("open_sea".into());
+    assert!(!player.texts().contains(&"Open Sea".into()));
+    player.hud.press(KeyCode::KeyM);
+    assert!(!player.texts().contains(&"Open Sea".into()));
+    player.hud.press(KeyCode::KeyM);
+    player.hud.biome("high_meadows".into());
+    assert!(player.texts().contains(&"High Meadows".into()));
+    player.hud.press(KeyCode::KeyM);
+    assert!(player.find("High Meadows").y > 314.);
+    player.advance(vec![], 4.);
+    assert!(!player.texts().contains(&"High Meadows".into()));
+    player.hud.press(KeyCode::KeyM);
+    player.hud.settings.minimap = Hidden;
+    player.hud.biome("open_sea".into());
+    player.hud.settings.minimap = Always;
+    player.hud.biome("open_sea".into());
+    assert!(!player.texts().contains(&"Open Sea".into()));
+    player.hud.biome("high_meadows".into());
+    assert!(player.texts().contains(&"High Meadows".into()));
+    player.hud.settings.minimap = Hidden;
+    player.frame(vec![]);
+    player.hud.settings.minimap = Dynamic;
+    assert!(!player.texts().contains(&"High Meadows".into()));
 }

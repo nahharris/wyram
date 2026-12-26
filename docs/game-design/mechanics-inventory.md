@@ -110,7 +110,7 @@ Design: [Reaching the realms](mechanics/reaching-the-realms.md), [Building and h
 | A trail of single bones to buried remains | Decided: the youngest remains get a few bones on the surface nearby | [Decisions](mechanics/decisions.md), R7 |
 | A glider | Decided: a gadget that climbs in rising air at slopes and islands, with no ceiling | [Decisions](mechanics/decisions.md), Q5, R2 and E6 |
 | Mounts, such as horses and flying creatures | Decided: tamed and saddled as in Minecraft. A mount whose health runs out dies. | [Decisions](mechanics/decisions.md), L5, L6, R3 and F13 |
-| The screen: compass, map, bars and a debug screen | Decided in Hannah's words: a clean screen whose components can each be set to show only when they matter | [Decisions](mechanics/decisions.md), R11, X2 and X3 |
+| The screen: map, bars and a debug screen | Decided in Hannah's words: a clean screen whose components can each be set to show only when they matter | [Decisions](mechanics/decisions.md), R11, X2 and X3 |
 
 ## Sketched in the Surface design
 

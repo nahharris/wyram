@@ -161,6 +161,62 @@ defmodule Wyram.Engine.WorldSave do
     RegionSave.write_atomic(metadata_path(directory), Jason.encode!(payload))
   end
 
+  @doc "An older world has no player file or no play mode yet."
+  @spec read_play_mode(Path.t()) :: :creative | :survival
+  def read_play_mode(directory) do
+    case read_player(directory) do
+      {:ok, %{"play_mode" => "survival"}} -> :survival
+      _ -> :creative
+    end
+  end
+
+  @spec write_play_mode(Path.t(), :creative | :survival) :: :ok | {:error, atom()}
+  def write_play_mode(directory, mode), do: write_player(directory, mode, %{})
+
+  @spec read_survival(Path.t()) :: map()
+  def read_survival(directory) do
+    case read_player(directory) do
+      {:ok, %{"survival" => values}} when is_map(values) ->
+        for key <- [:health, :thirst, :hunger, :breath],
+            value = values[Atom.to_string(key)],
+            is_number(value) and value >= 0 and value <= 1,
+            key != :health or value > 0,
+            into: %{},
+            do: {key, value / 1}
+
+      _ ->
+        %{}
+    end
+  end
+
+  @spec write_player(Path.t(), :creative | :survival, map()) :: :ok | {:error, atom()}
+  def write_player(directory, mode, survival) when mode in [:creative, :survival] do
+    with {:ok, player} <- read_player(directory) do
+      values = Map.new(survival, fn {k, v} -> {Atom.to_string(k), v} end)
+
+      payload =
+        player
+        |> Map.put("play_mode", mode)
+        |> Map.update("survival", values, &Map.merge(&1, values))
+
+      RegionSave.write_atomic(player_path(directory), Jason.encode!(payload))
+    end
+  end
+
+  defp read_player(directory) do
+    with {:ok, bytes} <- File.read(player_path(directory)),
+         {:ok, %{"format" => 1} = player} <- Jason.decode(bytes),
+         true <- is_map(Map.get(player, "survival", %{})),
+         true <- player["play_mode"] in [nil, "creative", "survival"] do
+      {:ok, player}
+    else
+      {:error, :enoent} -> {:ok, %{"format" => 1}}
+      _ -> {:error, :invalid_player_save}
+    end
+  end
+
+  defp player_path(directory), do: Path.join(directory, "player.json")
+
   @doc "Saves how many seconds have passed in the world, once the world itself is saved."
   @spec write_time(Path.t(), number()) :: :ok | {:error, atom()}
   def write_time(directory, time) do

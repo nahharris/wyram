@@ -70,7 +70,9 @@ impl Queue {
                 self.pending
                     .retain(|p| !matches!(p.packet, ClientPacket::View { .. }));
             }
-            ClientPacket::PassTime { .. } | ClientPacket::SetWeather { .. } => {}
+            ClientPacket::PassTime { .. }
+            | ClientPacket::SetWeather { .. }
+            | ClientPacket::SetPlayMode { .. } => {}
             // Nothing is lost, because every input carries the counted presses.
             ClientPacket::Input { .. } => {
                 if let Some(index) = self
@@ -96,7 +98,7 @@ impl Queue {
                     }
                 }
             }
-            ClientPacket::Edit { .. } => {
+            ClientPacket::Edit { .. } | ClientPacket::UseHand { .. } => {
                 if self.edits == EDIT_CAPACITY {
                     #[cfg(diagnostics)]
                     evidence.note(&packet, "dropped_full", Some(self.bytes), queued_at);
@@ -128,7 +130,10 @@ impl Queue {
             next.evidence
                 .note(&next.packet, "writing", Some(self.bytes), next.queued_at);
         }
-        if matches!(next.packet, ClientPacket::Edit { .. }) {
+        if matches!(
+            next.packet,
+            ClientPacket::Edit { .. } | ClientPacket::UseHand { .. }
+        ) {
             self.edits -= 1;
         }
         Some(next)

@@ -34,6 +34,7 @@ mod icon;
 mod jointed;
 mod light;
 mod meshing;
+mod navigation;
 #[cfg(not(target_arch = "wasm32"))]
 mod outbound;
 mod overlay;
@@ -123,6 +124,8 @@ enum ServerPacket {
         /// Numbers of the blocks by name.
         #[serde(default)]
         blocks: HashMap<String, u16>,
+        #[serde(default)]
+        world_start: Option<[f32; 2]>,
         colors: HashMap<String, [u8; 3]>,
         #[serde(default)]
         textures: HashMap<String, paint::Texture>,
@@ -765,7 +768,7 @@ impl Graphics {
         field_of_view: f32,
         feel: &effects::Feel,
         mood: sky::Mood,
-        (characters, seen): (&[Vertex], usize),
+        (characters, seen, foreground): (&[Vertex], usize, std::ops::Range<u32>),
         mut interface: overlay::Frame,
     ) {
         let (position, direction) = (view.position, view.direction);
@@ -899,7 +902,10 @@ impl Graphics {
                 }
                 if reach.steady && !characters.is_empty() {
                     pass.set_vertex_buffer(0, self.characters.slice(..));
-                    pass.draw(0..characters.len() as u32, 0..1);
+                    if foreground.start > 0 {
+                        pass.draw(0..foreground.start, 0..1);
+                    }
+                    pass.draw(foreground.end..characters.len() as u32, 0..1);
                 }
             },
             |pass, reach| {
@@ -1148,6 +1154,7 @@ impl Game {
             } => self.apply_teleport(x, y, z, yaw, pitch),
             ServerPacket::Hello {
                 blocks,
+                world_start,
                 colors,
                 textures,
                 icons,
@@ -1175,8 +1182,11 @@ impl Game {
                 };
                 self.world.set_catalog(descriptors, noncolliding, shapes);
                 self.world.set_top(distant.top());
+                self.hud.navigation = navigation::Navigation::default();
+                self.hud.navigation.start = world_start;
                 self.world.set_refusing_hooks(refusing_hooks);
                 let (colors, textures) = (by_id(colors), by_id(textures));
+                self.hud.navigation.colors = colors.clone();
                 let icons = by_id(icons);
                 let limit = self.graphics.as_ref().map_or(0, |graphics| {
                     graphics.device.limits().max_texture_array_layers as usize
@@ -1219,10 +1229,16 @@ impl Game {
                         .collect(),
                 );
                 self.characters.models(models, poses);
+                self.characters.pieces = palette.pieces;
                 self.hud.notices = notices;
                 self.accept_characters(characters);
             }
-            ServerPacket::Sky(message) => self.sky.receive(message),
+            ServerPacket::Sky(mut message) => {
+                if let Some(name) = message.biome.take() {
+                    self.hud.biome(name);
+                }
+                self.sky.receive(message);
+            }
             ServerPacket::CharacterStates { characters } => self.accept_characters(characters),
             ServerPacket::Chunk {
                 key,
@@ -1368,7 +1384,7 @@ impl Game {
         if !repeat {
             self.change_screen(|hud| hud.press(code));
         }
-        if self.hud.screen != Screen::Play || code == KeyCode::Escape {
+        if self.hud.screen != Screen::Play || matches!(code, KeyCode::Escape | KeyCode::F3) {
             return;
         }
         if code == KeyCode::F5 {
@@ -1381,7 +1397,7 @@ impl Game {
         if self.pressed.insert(code) && !repeat {
             match code {
                 KeyCode::Space => self.presses.jump += 1,
-                KeyCode::KeyV => self.presses.flight += 1,
+                KeyCode::KeyV if !self.hud.survival => self.presses.flight += 1,
                 KeyCode::KeyQ => self.presses.roll += 1,
                 KeyCode::KeyF => {
                     self.presses.hook += 1;
@@ -1513,6 +1529,14 @@ impl Game {
 
     fn draw_interface(&mut self, seconds: f32) -> Option<overlay::Frame> {
         self.hud.crosshair = self.camera.mode != camera::Mode::Front;
+        if let Some(distant) = self.graphics.as_mut().and_then(|g| g.distant.as_mut()) {
+            for (key, surface) in distant.surfaces.drain(..) {
+                self.hud.navigation.update(key, surface);
+            }
+        }
+        self.hud
+            .navigation
+            .look([self.position.x, self.position.z], self.yaw);
         self.hud.position = self.replica.standing_in(self.position);
         self.hud.sky = self.sky.shown().map(|(hour, name)| (hour, name.to_owned()));
         let window = self.window.clone()?;
@@ -1524,6 +1548,7 @@ impl Game {
         }
         self.interface = Some(input);
         match self.hud.wish.take() {
+            Some(hud::Wish::PlayMode(mode)) => self.send_packet(ClientPacket::SetPlayMode { mode }),
             Some(hud::Wish::Hours(hours)) => self.send_packet(ClientPacket::PassTime { hours }),
             Some(hud::Wish::Weather(weather)) => {
                 self.send_packet(ClientPacket::SetWeather { weather });
@@ -1544,6 +1569,7 @@ impl Game {
                 snapshot.pitch,
             );
             if self.replica.accept(snapshot) {
+                self.hud.set_vitals(self.replica.state.as_ref().unwrap());
                 if reset {
                     self.apply_teleport(x, y, z, yaw, pitch);
                 }
@@ -1627,8 +1653,13 @@ impl Game {
         let state = self.replica.state.as_ref();
         let radius = state.map_or(0.28, |s| s.radius);
         let on = self.hud.settings.camera_effects;
-        self.effects
-            .advance(state, self.characters.stride(), on, seconds);
+        self.effects.advance_with_hand(
+            state,
+            self.characters.stride(),
+            on,
+            seconds,
+            self.hud.settings.left_handed,
+        );
         let feel = self.effects.feel();
         let eye = self
             .camera
@@ -1639,6 +1670,17 @@ impl Game {
             .view_at(eye, direction, target, &self.world, radius, feel.back);
         let field_of_view = feel.field_of_view(self.hud.settings.field_of_view);
         self.hud.landing = self.landing(&view, feel.up(view.direction), field_of_view);
+        self.characters.left_handed = self.hud.settings.left_handed;
+        self.characters.selected = self.hud.hotbar.block();
+        let size = self
+            .graphics
+            .as_ref()
+            .map_or([480, 360], |g| [g.config.width, g.config.height]);
+        self.characters.aspect = size[0] as f32 / size[1] as f32;
+        self.characters.up = feel.up(view.direction);
+        self.characters.hand_inset =
+            self.hud.hand_inset() * overlay::scale_for(&self.hud, size) as f32 / size[0] as f32;
+        self.characters.bob = feel.bob;
         let characters =
             self.characters
                 .vertices(&self.replica, &self.world, &view, field_of_view, seconds);
@@ -1661,6 +1703,14 @@ impl Game {
         } else {
             Some(0)
         }) else {
+            if self.hud.survival {
+                self.send_packet(ClientPacket::UseHand {
+                    epoch: self.replica.epoch(),
+                    held: None,
+                    yaw: self.yaw,
+                    pitch: self.pitch,
+                });
+            }
             return;
         };
         if let Some([x, y, z]) = self.world.edit_target(self.position, self.direction(), id) {
@@ -1860,7 +1910,7 @@ impl ApplicationHandler<UserEvent> for Game {
                         self.hud.settings.field_of_view,
                         &feel,
                         self.sky.mood(view.position.y),
-                        (&characters, seen),
+                        (&characters, seen, self.characters.foreground.clone()),
                         interface,
                     );
                     #[cfg(target_arch = "wasm32")]
@@ -2136,6 +2186,24 @@ mod tests {
     }
     use super::*;
     #[test]
+    fn empty_hand_sends_the_look_at_the_click_before_an_input_tick() {
+        let (outbound, worker) =
+            outbound::Outbound::start(Vec::<u8>::new(), |_| panic!("write failed"));
+        let mut game = Game::new();
+        game.outbound = Some(outbound);
+        game.hud.survival = true;
+        game.yaw = 1.5;
+        game.pitch = -0.25;
+        game.edit(true);
+        drop(game);
+        let bytes = worker.join().unwrap().unwrap();
+        let packet: serde_json::Value = serde_json::from_slice(&bytes[4..]).unwrap();
+        assert_eq!(packet["type"], "use_hand");
+        assert_eq!(packet["yaw"], 1.5);
+        assert_eq!(packet["pitch"], -0.25);
+    }
+
+    #[test]
     fn releasing_input_sends_idle_intent_with_current_epoch() {
         let (outbound, worker) =
             outbound::Outbound::start(Vec::<u8>::new(), |_| panic!("write failed"));
@@ -2222,42 +2290,42 @@ mod tests {
         use base64::Engine;
         for place in [false, true] {
             let mut targets = Vec::new();
-            for mode in [
-                camera::Mode::First,
-                camera::Mode::Third,
-                camera::Mode::Front,
-            ] {
-                let (outbound, worker) =
-                    outbound::Outbound::start(Vec::<u8>::new(), |_| panic!("write failed"));
-                let mut game = Game::new();
-                game.outbound = Some(outbound);
-                game.camera.mode = mode;
-                game.hud.hotbar.fill([1].into_iter());
-                game.position = Vec3::new(8.5, 3.5, 8.5);
-                game.pitch = 0.;
-                game.yaw = 0.;
-                let mut bytes = vec![0; wyram_core::BYTE_COUNT];
-                bytes[((3 * 16 + 4) * 16 + 8) * 2] = 1;
-                game.world.receive_chunk(
-                    [0, 0, 0],
-                    1,
-                    &base64::engine::general_purpose::STANDARD.encode(bytes),
-                );
-                let original = game.position;
-                let direction = game.direction();
-                let _ = game
-                    .camera
-                    .view(game.position, direction, &game.world, 0.28);
-                assert_eq!(game.position, original);
-                assert_eq!(game.direction(), direction);
-                game.edit(place);
-                drop(game);
-                let data = worker.join().unwrap().unwrap();
-                let packet: serde_json::Value = serde_json::from_slice(&data[4..]).unwrap();
-                targets.push(packet);
+            for left in [false, true] {
+                for mode in [
+                    camera::Mode::First,
+                    camera::Mode::Third,
+                    camera::Mode::Front,
+                ] {
+                    let (outbound, worker) =
+                        outbound::Outbound::start(Vec::<u8>::new(), |_| panic!("write failed"));
+                    let mut game = Game::new();
+                    game.outbound = Some(outbound);
+                    game.camera.mode = mode;
+                    game.hud.settings.left_handed = left;
+                    game.hud.hotbar.fill([1].into_iter());
+                    game.position = Vec3::new(8.5, 3.5, 8.5);
+                    game.pitch = 0.;
+                    game.yaw = 0.;
+                    let mut bytes = vec![0; wyram_core::BYTE_COUNT];
+                    bytes[((3 * 16 + 4) * 16 + 8) * 2] = 1;
+                    game.world.receive_chunk(
+                        [0, 0, 0],
+                        1,
+                        &base64::engine::general_purpose::STANDARD.encode(bytes),
+                    );
+                    let original = game.position;
+                    let direction = game.direction();
+                    let _ = game.look(0.02);
+                    assert_eq!(game.position, original);
+                    assert_eq!(game.direction(), direction);
+                    game.edit(place);
+                    drop(game);
+                    let data = worker.join().unwrap().unwrap();
+                    let packet: serde_json::Value = serde_json::from_slice(&data[4..]).unwrap();
+                    targets.push(packet);
+                }
             }
-            assert_eq!(targets[0], targets[1]);
-            assert_eq!(targets[0], targets[2]);
+            assert!(targets.iter().all(|target| target == &targets[0]));
             assert_eq!(targets[0]["z"], if place { 5 } else { 4 });
         }
     }
@@ -2485,6 +2553,22 @@ mod tests {
         assert_eq!(intent["flight_request"], 1);
         assert_eq!(intent["hook_request"], 1);
     }
+    #[test]
+    fn f3_preserves_gameplay_intent_even_after_releasing_input() {
+        let mut game = Game::new();
+        game.press_key(KeyCode::KeyW, false);
+        let moving = game.sent();
+        game.press_key(KeyCode::F3, false);
+        assert_eq!(game.sent(), moving);
+        game.release_input();
+        let cancelled = game.sent();
+        assert_eq!(cancelled["cancel_actions"], true);
+        for repeat in [false, true] {
+            game.press_key(KeyCode::F3, repeat);
+            assert_eq!(game.sent(), cancelled);
+        }
+    }
+
     #[test]
     fn keys_pressed_in_a_menu_are_not_counted() {
         let mut game = Game::new();

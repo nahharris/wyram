@@ -55,8 +55,11 @@ end
 defmodule Wyram.Engine.Characters do
   @moduledoc false
   alias Wyram.Web.ClientPortTest.Stage
+  def world_start, do: [0.5, 0.5]
   def latest, do: Stage.characters()
   def connect, do: :ok
   def acknowledge, do: :ok
   def input(packet), do: Stage.tell({:input, packet})
+  def use_hand(epoch, held, aim), do: Stage.tell({:use_hand, epoch, held, aim})
+  def play_mode(mode), do: Stage.tell({:play_mode, mode})
 end

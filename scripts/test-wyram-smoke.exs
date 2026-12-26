@@ -63,6 +63,11 @@ true = PluginManager.character_definitions() == artifact.catalog.game.characters
 
 models = PluginManager.character_models()
 true = length(models) == 2
+[player | _] = PluginManager.character_definitions()
+"wyram:hookberry" = Wyram.Block.Ref.canonical_id(player.food)
+"wyram:water" = Wyram.Block.Ref.canonical_id(player.drink)
+"wyram:lava" = Wyram.Block.Ref.canonical_id(player.burn)
+true = Map.has_key?(PluginManager.blocks(), "wyram:hookberry")
 true = Enum.map(PluginManager.character_definitions(), & &1.id) == ["player", "companion"]
 source_models = artifact.catalog.game.models
 true = Enum.all?(source_models, &(Wyram.Character.Model.validate(&1) == :ok))

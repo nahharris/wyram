@@ -17,6 +17,14 @@ pub const SENSITIVITY: std::ops::RangeInclusive<f32> = 0.1..=3.0;
 /// Files without a version are older than three rings of distant terrain.
 const VERSION: u32 = 1;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Visibility {
+    #[default]
+    Always,
+    Dynamic,
+    Hidden,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -37,8 +45,17 @@ pub struct Settings {
     pub fps_limit: Option<u16>,
     /// Whether the view shows speed and impacts. Off keeps it still for people who get sick.
     pub camera_effects: bool,
+    pub left_handed: bool,
     pub show_fps: bool,
     pub show_position: bool,
+    pub carousel: Visibility,
+    pub minimap: Visibility,
+    pub health: Visibility,
+    pub thirst: Visibility,
+    pub breath: Visibility,
+    pub hunger: Visibility,
+    /// Requested window pixels per interface pixel, zero for automatic fit.
+    pub hud_scale: u32,
     /// Block names in the hotbar. Empty until the player changes it.
     pub hotbar: Vec<Option<String>>,
 }
@@ -57,8 +74,16 @@ impl Default for Settings {
             vsync: true,
             fps_limit: None,
             camera_effects: true,
+            left_handed: false,
             show_fps: true,
             show_position: true,
+            carousel: Visibility::Always,
+            minimap: Visibility::Always,
+            health: Visibility::Always,
+            thirst: Visibility::Always,
+            breath: Visibility::Always,
+            hunger: Visibility::Always,
+            hud_scale: 0,
             hotbar: Vec::new(),
         }
     }
@@ -135,6 +160,9 @@ impl Settings {
         self.fps_limit = self.fps_limit.map(|limit| limit.clamp(low, high));
         self.field_of_view = within(self.field_of_view, FIELD_OF_VIEW, 70.0);
         self.sensitivity = within(self.sensitivity, SENSITIVITY, 1.0);
+        if self.hud_scale > 4 {
+            self.hud_scale = 0;
+        }
         self
     }
 }
@@ -156,6 +184,7 @@ mod tests {
         let directory = std::env::temp_dir().join(format!("wyram-settings-{}", std::process::id()));
         let path = directory.join("client.json");
         let settings = Settings {
+            left_handed: true,
             near: 6,
             rings: 2,
             vsync: false,
@@ -181,6 +210,7 @@ mod tests {
         assert_eq!(repaired.sensitivity, 1.0);
         // Settings from before there were effects have them on.
         assert!(repaired.camera_effects);
+        assert!(!repaired.left_handed);
         std::fs::write(&path, "{").unwrap();
         assert_eq!(Settings::load(Some(&path)), Settings::default());
         std::fs::remove_dir_all(directory).unwrap();

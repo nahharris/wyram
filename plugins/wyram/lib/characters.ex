@@ -26,6 +26,9 @@ defmodule Wyram.Characters do
   defcharacter Player do
     %{
       model: Models.Player,
+      food: Wyram.Blocks.Hookberry,
+      drink: Wyram.Blocks.Water,
+      burn: Wyram.Blocks.Lava,
       poses: %{
         hang: Poses.Hang,
         hang_side: Poses.HangSide,
@@ -71,7 +74,7 @@ defmodule Wyram.Characters do
         %Scramble{},
         %Swim{},
         %Jump{},
-        %Land{},
+        %Land{safe_speed: 27.0, lethal_speed: 40.0, roll_relief: 8.0},
         %Crawl{},
         %Sneak{},
         %Walk{run_speed: 10.0, run_acceleration: 10.5},

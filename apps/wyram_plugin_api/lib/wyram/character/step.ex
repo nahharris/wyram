@@ -8,7 +8,7 @@ defmodule Wyram.Character.Step do
   arrival. See `Wyram.Ability` for what runs in between. Creatures that walk against a low lip share
   two more batches that bring them up. Without one there are none.
   """
-  alias Wyram.Character.{Lip, Posture, Query, Runner}
+  alias Wyram.Character.{Breath, Lip, Posture, Query, Runner, State, Survival}
   alias Wyram.Character.Profile, warn: false
 
   # How many sweeps and rays one terrain call takes.
@@ -49,6 +49,7 @@ defmodule Wyram.Character.Step do
   def advance(entries, terrain) do
     profile entries do
       collision = &sweep(&1, terrain)
+      {entries, waiting} = Enum.split_with(entries, fn {_, body, _} -> is_nil(body.respawn) end)
       entries = Enum.map(entries, &inside/1)
 
       with {:ok, wishes} <- update(entries, collision),
@@ -56,21 +57,31 @@ defmodule Wyram.Character.Step do
            moves = Enum.map(ready, &move/1),
            {:ok, results} <- collision.(Enum.map(moves, &elem(&1, 3))),
            {:ok, moves} <- climb(met(moves, results), collision),
-           {:ok, moves} <- arrive(moves, collision, @corrections) do
-        {:ok, Map.new(moves, &settle(&1, entries))}
+           {:ok, moves} <- arrive(moves, collision, @corrections),
+           {:ok, submerged} <- Breath.submerged(moves, collision) do
+        bodies =
+          Map.new(moves, fn move ->
+            {id, body} = settle(move, entries, submerged)
+            {id, Survival.respawn(body, collision)}
+          end)
+
+        {:ok,
+         Enum.reduce(waiting, bodies, fn {id, body, _}, acc ->
+           Map.put(acc, id, Survival.respawn(State.freeze(body), collision))
+         end)}
       end
     end
   end
 
   # Where terrain is missing the step did not happen. Abilities forget what they made of it, so that no
   # press of a key is lost.
-  defp settle({id, _, input, _, %{unavailable: true} = contact}, entries) do
+  defp settle({id, _, input, _, %{unavailable: true} = contact}, entries, _submerged) do
     {_, creature, _} = List.keyfind(entries, id, 0)
-    {id, Runner.settle(creature, input, contact)}
+    {id, Runner.settle(creature, input, contact, false)}
   end
 
-  defp settle({id, creature, input, _, contact}, _entries),
-    do: {id, Runner.settle(creature, input, contact)}
+  defp settle({id, creature, input, _, contact}, _entries, submerged),
+    do: {id, Runner.settle(creature, input, contact, Map.get(submerged, id, false))}
 
   # Brings back a creature that is past the end of the world, where it could never move again.
   defp inside({_, %{position: {x, y, z}}, _} = entry)

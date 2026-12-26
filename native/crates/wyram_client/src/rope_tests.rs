@@ -57,9 +57,11 @@ impl Stage {
     fn new() -> Self {
         // The box of the body has its right hand at the bottom of the arm, 0.8 above the feet.
         let model = json!({"id":"person","base_height":1.8,"capabilities":[],
-            "attachments":{"right_hand":"arm"},"bones":[
+            "attachments":{"left_hand":"left","right_hand":"arm"},"bones":[
             {"name":"body","parent":null,"role":"root","pivot":[0,0,0],"boxes":[
                 {"center":[0,0.9,0],"size":[0.4,1.8,0.3],"color":[9,9,9]}]},
+            {"name":"left","parent":"body","role":"left_lower_arm","pivot":[-0.4,1.2,0],"boxes":[
+                {"center":[0,-0.2,0],"size":[0.1,0.4,0.1],"color":[9,9,9]}]},
             {"name":"arm","parent":"body","role":"right_lower_arm","pivot":[0.4,1.2,0],"boxes":[
                 {"center":[0,-0.2,0],"size":[0.1,0.4,0.1],"color":[9,9,9]}]}]});
         let mut scene = Scene::default();
@@ -83,12 +85,12 @@ impl Stage {
             .receive(vec![snapshot("player", self.sequence, shown)]);
         self.player.accept(player.unwrap());
     }
-    /// All vertices that are seen, without the 72 of the player's body.
+    /// All vertices that are seen, without the 108 of the player's body.
     fn frame(&mut self) -> Vec<Vec3> {
         let (vertices, seen) =
             self.scene
                 .vertices(&self.player, &self.world, &self.view, 90., 0.02);
-        let body = if self.view.show_player { 72 } else { 0 };
+        let body = if self.view.show_player { 108 } else { 0 };
         let places = vertices[..seen - body].iter();
         places.map(|v| Vec3::from_array(v.position)).collect()
     }
@@ -108,6 +110,249 @@ fn sag(vertices: &[Vec3], hook: Vec3) -> f32 {
     let beside = |v: &&Vec3| (v.z - middle.z).abs() < 0.6;
     let low = vertices.iter().filter(beside).map(|v| v.y);
     middle.y - low.fold(f32::INFINITY, f32::min)
+}
+
+#[test]
+fn selected_piece_follows_the_chosen_hand_in_both_views() {
+    use crate::paint::{Paint, Palette};
+    let mut stage = Stage::new();
+    stage.tell(ready());
+    let red = [201, 12, 5];
+    let blue = [8, 11, 211];
+    let palette = Palette::new(
+        &[(1, red), (2, blue)].into(),
+        &Default::default(),
+        &Default::default(),
+        0,
+    );
+    stage.scene.pieces = palette.pieces;
+    for show in [false, true] {
+        stage.view.show_player = show;
+        for left in [false, true] {
+            stage.scene.left_handed = left;
+            for (selection, color) in [(Some(1), red), (Some(2), blue), (None, red)] {
+                stage.scene.selected = selection;
+                let (vertices, seen) =
+                    stage
+                        .scene
+                        .vertices(&stage.player, &stage.world, &stage.view, 70., 0.02);
+                if selection.is_none() {
+                    assert_eq!(seen, if show { 108 } else { 0 });
+                    continue;
+                }
+                let piece: Vec<_> = vertices[..seen]
+                    .iter()
+                    .filter(|v| v.paint == Paint::plain(color))
+                    .collect();
+                assert!(!piece.is_empty());
+                if !show {
+                    let bottom = piece.iter().any(|v| {
+                        let p = Vec3::from_array(v.position) - stage.view.position;
+                        p.y < p.z * 0.7002
+                    });
+                    assert!(bottom, "held block must cross the bottom edge");
+                }
+                for vertex in piece {
+                    let p = Vec3::from_array(vertex.position) - stage.view.position;
+                    assert_eq!(p.x < 0., left);
+                    if !show {
+                        assert!(p.z < -0.05 && p.y < 0.);
+                        let x = p.x.abs() / (-p.z * 0.7002 * 4. / 3.);
+                        assert!((0.2..0.98).contains(&x), "{x}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_thin_cutout_keeps_its_top_and_bottom_when_switching_hands() {
+    use crate::paint::{PIXELS, Paint, Piece};
+    let mut stage = Stage::new();
+    stage.tell(ready());
+    let mut faces = [[[255, 0, 255]; PIXELS]; 3];
+    faces[0][0] = [100, 1, 2];
+    faces[2][0] = [3, 4, 200];
+    stage.scene.pieces.insert(1, Piece::new(faces, 0.5, true));
+    stage.scene.selected = Some(1);
+    for left in [false, true] {
+        stage.scene.left_handed = left;
+        let (vertices, seen) =
+            stage
+                .scene
+                .vertices(&stage.player, &stage.world, &stage.view, 70., 0.02);
+        let face = |color| {
+            vertices[..seen]
+                .iter()
+                .filter(|v| v.paint == Paint::plain(color))
+                .map(|v| Vec3::from_array(v.position))
+                .collect::<Vec<_>>()
+        };
+        let top = face([100, 1, 2]);
+        let bottom = face([3, 4, 200]);
+        assert_eq!((top.len(), bottom.len()), (6, 6));
+        assert!((top[0].y - bottom[0].y - 1.8 * 0.21 * 0.5).abs() < 1e-5);
+        for (quad, sign) in [(top, 1.), (bottom, -1.)] {
+            assert!((quad[1] - quad[0]).cross(quad[2] - quad[0]).y * sign > 0.);
+        }
+    }
+}
+
+#[test]
+fn held_block_hugs_the_corner_and_clears_the_carousel_through_sway() {
+    let mut stage = Stage::new();
+    stage.tell(ready());
+    stage.view.show_player = false;
+    stage.scene.selected = Some(1);
+    stage.scene.pieces.insert(
+        1,
+        crate::paint::Piece::new([[[128; 3]; crate::paint::PIXELS]; 3], 1., false),
+    );
+    for [w, h] in [[480., 360.], [960., 540.]] {
+        for left in [false, true] {
+            stage.scene.left_handed = left;
+            stage.scene.aspect = w / h;
+            let mut hud = crate::hud::Hud::new(Default::default());
+            hud.settings.left_handed = left;
+            stage.scene.hand_inset = hud.hand_inset() / w;
+            hud.settings.minimap = crate::settings::Visibility::Dynamic;
+            assert_eq!(stage.scene.hand_inset, hud.hand_inset() / w);
+            for sway in [-0.018, 0., 0.018] {
+                stage.scene.bob = [if sway == 0. { 0. } else { 0.032 }, sway];
+                let (vertices, _) =
+                    stage
+                        .scene
+                        .vertices(&stage.player, &stage.world, &stage.view, 90., 0.02);
+                let mut low = glam::Vec2::splat(f32::INFINITY);
+                let mut high = -low;
+                for index in stage.scene.foreground.clone() {
+                    let p =
+                        Vec3::from_array(vertices[index as usize].position) - stage.view.position;
+                    assert_eq!(p.x < 0., left);
+                    // Distance from the hand-side edge and height above the bottom.
+                    let point = glam::vec2(w - h * p.x.abs() / -p.z, h + h * p.y / -p.z) * 0.5;
+                    low = low.min(point);
+                    high = high.max(point);
+                }
+                if sway == 0. {
+                    // Resting heights in pixels before lowering the hand.
+                    let previous = match (left, w as u32) {
+                        (true, 480) => 110.6,
+                        (false, 480) => 131.4,
+                        _ => 197.1,
+                    };
+                    assert!(
+                        (0.85..=0.90).contains(&(high.y / previous)),
+                        "{w} left={left} {high}"
+                    );
+                }
+                // Only the left corner has to clear the carousel at 40.
+                let clearance = match (left, w as u32) {
+                    (true, 480) => 44.0..65.0,
+                    (true, _) => 44.0..74.0,
+                    _ => 0.0..40.0,
+                };
+                assert!(
+                    clearance.contains(&low.x),
+                    "{w} left={left} bounds {low} {high}"
+                );
+                assert!(high.x < w * 0.5 - 8., "keep the crosshair clear");
+                assert!(
+                    low.y < 0. && high.y > h * 0.22,
+                    "large and cropped at the bottom {w} {left} {low} {high}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn first_person_shades_only_the_block_and_keeps_its_frame_through_zoom() {
+    use crate::paint::{PIXELS, Paint, Piece};
+    let mut stage = Stage::new();
+    stage.tell(ready());
+    stage.view.show_player = false;
+    stage.scene.selected = Some(1);
+    stage
+        .scene
+        .pieces
+        .insert(1, Piece::new([[[128; 3]; PIXELS]; 3], 1., false));
+    for aspect in [4. / 3., 16. / 9., 21. / 9.] {
+        stage.scene.aspect = aspect;
+        let mut reference = None;
+        for left in [false, true] {
+            stage.scene.left_handed = left;
+            for fov in [50_f32, 70., 110.] {
+                let (vertices, seen) =
+                    stage
+                        .scene
+                        .vertices(&stage.player, &stage.world, &stage.view, fov, 0.02);
+                let mut shades = std::collections::BTreeSet::new();
+                let mut low = glam::Vec2::splat(f32::INFINITY);
+                let mut high = -low;
+                for v in &vertices[..seen] {
+                    assert_ne!(v.paint, Paint::plain([9; 3]), "visible arm");
+                    shades.insert(v.paint);
+                    let p = Vec3::from_array(v.position) - stage.view.position;
+                    let screen = glam::vec2(p.x.abs() / aspect, -p.y)
+                        / (-p.z * (fov.to_radians() * 0.5).tan());
+                    low = low.min(screen);
+                    high = high.max(screen);
+                }
+                assert!(shades.len() >= 3, "top and sides need distinct shading");
+                assert!(low.x > 0.2 && high.x < 1. && high.x > 0.88);
+                assert!((0.18..0.4).contains(&low.y) && high.y > 1.);
+                let bounds = [low.x, low.y, high.x, high.y];
+                for (a, b) in bounds.into_iter().zip(*reference.get_or_insert(bounds)) {
+                    assert!((a - b).abs() < 0.001, "framing changed with hand or FOV");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn reeling_reaches_overhead_with_the_chosen_arm() {
+    for left in [false, true] {
+        let mut stage = Stage::new();
+        let catalog: crate::rig::Catalog =
+            serde_json::from_str(include_str!("fixtures/dwarves.json")).unwrap();
+        stage.scene.models(catalog.models, catalog.poses);
+        stage.scene.left_handed = left;
+        let mut player = snapshot("player", 1, attached(HOOK, 12.));
+        player.model = "wyram:player".into();
+        player.grounded = false;
+        player.pose = Some(
+            serde_json::from_value(json!({"id":"wyram:reel","elapsed":0.5,"part":0.5})).unwrap(),
+        );
+        stage.player.accept(player);
+        let (vertices, seen) =
+            stage
+                .scene
+                .vertices(&stage.player, &stage.world, &stage.view, 70., 0.02);
+        let start = vertices[..seen]
+            .iter()
+            .filter(|v| v.paint == crate::paint::Paint::plain([156, 124, 78]))
+            .map(|v| Vec3::from_array(v.position))
+            .min_by(|a, b| a.y.total_cmp(&b.y))
+            .unwrap();
+        assert!(start.y > 1.45 && (start.x < 0.5) == left, "{left}: {start}");
+    }
+}
+
+#[test]
+fn left_hand_moves_the_rope_origin_but_keeps_the_hook() {
+    let mut stage = Stage::new();
+    stage.scene.left_handed = true;
+    stage.tell(attached(HOOK, 32.));
+    let rope = stage.after(0.5);
+    assert!(nearest(&rope, Vec3::new(0.1, 0.8, 0.5)) < 0.06);
+    assert!(nearest(&rope, HOOK) < 0.15);
+    stage.view.show_player = false;
+    let rope = stage.frame();
+    assert!(nearest(&rope, Vec3::new(0.18, 1.16, 0.1)) < 0.06);
+    assert!(nearest(&rope, HOOK) < 0.15);
 }
 
 #[test]
@@ -234,7 +479,7 @@ fn a_player_in_first_person_sees_the_rope_come_from_below_the_view() {
     let (all, seen) = stage
         .scene
         .vertices(&stage.player, &stage.world, &stage.view, 90., 0.02);
-    assert_eq!(all.len() - seen, 72);
+    assert_eq!(all.len() - seen, 108);
 }
 
 #[test]
@@ -289,8 +534,8 @@ fn everyone_sees_the_ropes_of_others() {
             .vertices(&stage.player, &stage.world, &stage.view, 90., 0.02);
         seen
     };
-    assert_eq!(count(ready()), 72);
-    assert!(count(attached(HOOK, 32.)) > 72 + 20 * 36);
+    assert_eq!(count(ready()), 108);
+    assert!(count(attached(HOOK, 32.)) > 108 + 20 * 36);
 }
 
 #[test]

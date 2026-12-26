@@ -14,6 +14,18 @@ pub struct Snapshot {
     #[serde(default)]
     pub mode: String,
     #[serde(default)]
+    pub play_mode: String,
+    #[serde(default)]
+    pub health: Option<f32>,
+    #[serde(default)]
+    pub thirst: Option<f32>,
+    #[serde(default)]
+    pub breath: Option<f32>,
+    #[serde(default)]
+    pub hunger: Option<f32>,
+    #[serde(default)]
+    pub harm_sequence: u64,
+    #[serde(default)]
     pub posture: String,
     #[serde(default)]
     pub grounded: bool,

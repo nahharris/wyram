@@ -4,8 +4,9 @@ defmodule Wyram.Character.Runner do
   # the contract allows, so an ability can't move a creature through terrain or stop the others.
   require Logger
   alias Wyram.Ability
-  alias Wyram.Character.{Action, Body, Contact, Input, Motion, Plain, Query, State, Turn}
+  alias Wyram.Character.{Action, Body, Contact, Input, Motion, Needs, Plain, Query, State, Turn}
   alias Wyram.Character.Profile, warn: false
+  alias Wyram.Character.Survival
   @dt State.tick_ms() / 1000
   @still {0.0, 0.0, 0.0}
   @below {0.0, -0.05, 0.0}
@@ -35,6 +36,7 @@ defmodule Wyram.Character.Runner do
 
   def begin(creature, input) do
     creature = recover(creature)
+    input = if Needs.tired?(creature), do: %{input | running: false}, else: input
 
     # Letting go of the controls ends every action.
     if input.cancel_actions,
@@ -283,7 +285,7 @@ defmodule Wyram.Character.Runner do
 
   # The engine has decided the position. Abilities can change the velocity that is left, not where
   # the creature is.
-  def settle(creature, _input, %Contact{unavailable: true} = contact) do
+  def settle(creature, _input, %Contact{unavailable: true} = contact, _) do
     %{
       creature
       | position: contact.position,
@@ -297,7 +299,7 @@ defmodule Wyram.Character.Runner do
     }
   end
 
-  def settle(creature, input, %Contact{} = contact) do
+  def settle(creature, input, %Contact{} = contact, submerged) do
     moved = %{
       creature
       | position: contact.position,
@@ -321,6 +323,7 @@ defmodule Wyram.Character.Runner do
         transition: transition,
         transition_time: time
     }
+    |> Survival.advance(input, submerged)
   end
 
   defp stop({x, y, z}, {hit_x, hit_y, hit_z}),

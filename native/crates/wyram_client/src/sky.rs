@@ -35,6 +35,8 @@ const DRIFT: f32 = 0.2;
 
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct Message {
+    #[serde(default)]
+    pub biome: Option<String>,
     pub hour: f32,
     pub hours_per_second: f32,
     /// Name of the weather that the player chose, or "changing".

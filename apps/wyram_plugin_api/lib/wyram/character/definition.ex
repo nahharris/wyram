@@ -2,6 +2,10 @@ defmodule Wyram.Character.Definition do
   @moduledoc """
   Which creature a character is, how it looks and where it starts.
 
+  Optional `food` names the block a hungry player may gather and eat by hand.
+  `drink` names a liquid that quenches thirst and `burn` a liquid that harms
+  the creature in proportion to immersion. Neither role is implicit.
+
   A creature is a `body` with `abilities`, in the order in which they run.
 
   `poses` says which `Wyram.Character.Pose` a name stands for when an ability of this creature asks
@@ -25,6 +29,7 @@ defmodule Wyram.Character.Definition do
     WallSlide
   }
 
+  alias Wyram.Block.Ref
   alias Wyram.Character.Body
 
   @max_abilities 16
@@ -34,6 +39,9 @@ defmodule Wyram.Character.Definition do
             model: "default",
             body: nil,
             abilities: [],
+            food: nil,
+            drink: nil,
+            burn: nil,
             poses: %{},
             position: {0.5, 71.38, 0.5},
             yaw: 0.0,
@@ -44,6 +52,9 @@ defmodule Wyram.Character.Definition do
           model: String.t(),
           body: Body.t() | nil,
           abilities: [Ability.settings()],
+          food: Ref.t() | nil,
+          drink: Ref.t() | nil,
+          burn: Ref.t() | nil,
           poses: %{String.t() => String.t()},
           position: {number(), number(), number()},
           yaw: number(),
@@ -85,12 +96,25 @@ defmodule Wyram.Character.Definition do
   @spec validate(term()) :: :ok | {:error, String.t()}
   def validate(%__MODULE__{} = d) do
     with :ok <- check(placed?(d), "invalid character id, model or starting place"),
+         :ok <- check(valid_block?(d.food), "invalid food block"),
+         :ok <- check(valid_block?(d.drink), "invalid drink block"),
+         :ok <- check(valid_block?(d.burn), "invalid burn block"),
          :ok <- check(poses?(d.poses), "poses must be at most #{@max_poses} names of poses"),
          :ok <- Body.validate(d.body),
          do: validate_abilities(d.abilities)
   end
 
   def validate(_), do: {:error, "invalid character definition"}
+
+  @doc false
+  def references(d), do: Enum.reject([d.food, d.drink, d.burn], &is_nil/1)
+
+  defp valid_block?(nil), do: true
+
+  defp valid_block?(%Ref{plugin_id: plugin, local_id: local} = ref),
+    do: Ref.new(plugin, local) == {:ok, ref}
+
+  defp valid_block?(_), do: false
 
   defp check(true, _message), do: :ok
   defp check(false, message), do: {:error, message}

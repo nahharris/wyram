@@ -139,7 +139,11 @@ pub struct Palette {
     /// Which pixels of each drawing hold sunlight, for the surfaces that do.
     lasting: Vec<Option<u64>>,
     icons: HashMap<u16, Icon>,
+    pub pieces: HashMap<u16, Piece>,
 }
+
+mod piece;
+pub use piece::Piece;
 
 impl Palette {
     /// Holds up to `limit` different drawings. Faces beyond that keep their average color.
@@ -178,6 +182,7 @@ impl Palette {
                     steps => ((steps * share).round() as u32).clamp(1, 31),
                 });
             }
+            let mut faces = [[color; PIXELS]; 3];
             for kind in 0..3 {
                 let face = texture.and_then(|texture| {
                     decode([&texture.top, &texture.side, &texture.bottom][kind])
@@ -190,6 +195,7 @@ impl Palette {
                     let colors = colors.map_or(&[][..], |texture| &texture.afterglow);
                     let lasts = face.iter().any(|(_, pixels)| lasting(pixels, colors) != 0);
                     average = blend(&face, cutout).unwrap_or(color);
+                    faces[kind] = face[0].1;
                     if kind == 1 {
                         icon = Icon::enlarged(&face[0].1);
                         if cutout {
@@ -232,6 +238,9 @@ impl Palette {
             }
             if colors.contains_key(&id) {
                 palette.icons.insert(id, icon);
+                palette
+                    .pieces
+                    .insert(id, Piece::new(faces, descriptors.top(id), cutout));
             }
         }
         palette.drawings.truncate(limit);

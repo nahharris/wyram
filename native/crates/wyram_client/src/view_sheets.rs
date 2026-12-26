@@ -64,6 +64,111 @@ fn draw_the_controls() {
     );
 }
 
+#[test]
+#[ignore = "needs a graphics adapter and WYRAM_VIEW_OUTPUT"]
+fn draw_the_main_hand() {
+    let mut player = Player::new(block);
+    equip_grass(&mut player);
+    for (camera, mode) in [
+        ("first", camera::Mode::First),
+        ("third", camera::Mode::Third),
+        ("front", camera::Mode::Front),
+    ] {
+        player.game.camera.mode = mode;
+        for (hand, left, slot) in [("right", false, 0), ("left", true, 0), ("empty", true, 8)] {
+            player.game.hud.settings.left_handed = left;
+            player.game.hud.hotbar.select(slot);
+            player.see(&json!({}), 0.6);
+            player.game.hud.press(winit::keyboard::KeyCode::F1);
+            save(
+                &format!("hidden-{camera}-{hand}.png"),
+                SIZE,
+                &player.picture(),
+            );
+            player.game.hud.press(winit::keyboard::KeyCode::F1);
+            save(
+                &format!("hand-{camera}-{hand}.png"),
+                SIZE,
+                &player.picture(),
+            );
+        }
+    }
+}
+
+fn equip_grass(player: &mut Player) {
+    // First drawings of ForestLoamGrass in plugins/wyram/lib/blocks/woodland_grass.ex.
+    let pixels = |rows: [&str; 8]| {
+        let bytes = rows.concat().into_bytes();
+        std::array::from_fn(|i| match bytes[i] {
+            b'A' => [98, 130, 57],
+            b'B' => [108, 139, 61],
+            b'C' => [85, 118, 55],
+            b'D' => [121, 150, 67],
+            b'E' => [72, 95, 47],
+            b'd' => [67, 47, 38],
+            b'e' => [53, 39, 34],
+            b'l' => [79, 56, 42],
+            b'm' => [92, 68, 48],
+            _ => panic!("unknown forest loam pixel"),
+        })
+    };
+    let top = pixels([
+        "ABBAACAA", "ABDAACCB", "AABBAAAB", "CAAABBAA", "BAACABBD", "BCCAAAAB", "AAABBACA",
+        "BAABDABA",
+    ]);
+    let side = pixels([
+        "BDABBADB", "ABCABACB", "CAmCBlAC", "EedElmCl", "llllddll", "mlldllle", "llelllml",
+        "dlllmlld",
+    ]);
+    let bottom = pixels([
+        "lldllmll", "dlllldel", "llmlllld", "ledllmll", "llllddll", "mlldllle", "llelllml",
+        "dlllmlld",
+    ]);
+    player.game.characters.pieces.insert(
+        GRASS,
+        crate::paint::Piece::new([top, side, bottom], 1., false),
+    );
+    player.game.hud.set_blocks(vec![hud::Block {
+        id: GRASS,
+        name: "wyram:forest_loam_grass".into(),
+        icon: crate::icon::Icon::enlarged(&top),
+    }]);
+}
+
+#[test]
+#[ignore = "needs a graphics adapter and WYRAM_VIEW_OUTPUT"]
+fn draw_survival_warnings() {
+    use crate::settings::Visibility::Dynamic;
+    for (size, scale) in [([480, 360], 1), ([960, 720], 2), (SIZE, 1)] {
+        let mut player = Player::at_size(size, block);
+        equip_grass(&mut player);
+        let hud = &mut player.game.hud;
+        hud.settings.hud_scale = scale;
+        hud.settings.health = Dynamic;
+        hud.settings.thirst = Dynamic;
+        hud.settings.hunger = Dynamic;
+        hud.settings.breath = Dynamic;
+        sample_navigation(hud);
+        for (name, mode, left) in [
+            ("first", camera::Mode::First, false),
+            ("third", camera::Mode::Third, true),
+        ] {
+            player.game.camera.mode = mode;
+            player.game.hud.settings.left_handed = left;
+            player.see(
+                &json!({"play_mode":"survival","health":0.65,"thirst":0.45,
+                "hunger":0.30,"breath":0.20}),
+                0.6,
+            );
+            save(
+                &format!("warning-{name}-{}x{}.png", size[0], size[1]),
+                size,
+                &player.picture(),
+            );
+        }
+    }
+}
+
 const GRASS: u16 = 1;
 const DIRT: u16 = 2;
 const STONE: u16 = 3;
@@ -71,12 +176,12 @@ const WOOD: u16 = 4;
 const LEAVES: u16 = 5;
 const WATER: u16 = 6;
 
-fn graphics() -> Graphics {
+fn graphics(size: [usize; 2]) -> Graphics {
     let instance = wgpu::Instance::default();
     let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
     let gpu =
         crate::gpu::plain(pollster::block_on(adapter.request_device(&Default::default())).unwrap());
-    let [width, height] = SIZE.map(|side| side as u32);
+    let [width, height] = size.map(|side| side as u32);
     let config = wgpu::SurfaceConfiguration {
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
         format: wgpu::TextureFormat::Rgba8UnormSrgb,
@@ -157,19 +262,26 @@ fn cliff(x: i32, y: i32, z: i32) -> u16 {
 
 struct Player {
     game: Game,
+    size: [usize; 2],
     sequence: u64,
     /// Where the player looks.
     look: [f32; 2],
 }
 impl Player {
     fn new(block: fn(i32, i32, i32) -> u16) -> Self {
+        Self::at_size(SIZE, block)
+    }
+    fn at_size(size: [usize; 2], block: fn(i32, i32, i32) -> u16) -> Self {
         let models = include_str!("fixtures/dwarves.json");
-        Self::inside(serde_json::from_str(models).unwrap(), block)
+        Self::build(serde_json::from_str(models).unwrap(), block, size)
     }
     /// In a world of these blocks, with these models and poses.
     fn inside(catalog: Value, block: impl Fn(i32, i32, i32) -> u16) -> Self {
+        Self::build(catalog, block, SIZE)
+    }
+    fn build(catalog: Value, block: impl Fn(i32, i32, i32) -> u16, size: [usize; 2]) -> Self {
         let mut game = Game::new();
-        game.graphics = Some(graphics());
+        game.graphics = Some(graphics(size));
         let water = json!({"opacity":180,"emissive":false,"height":1.,"liquid":WATER});
         let hello = json!({"type":"hello","descriptors":{"6":water},"noncolliding":[WATER],
             "placeable":[],"colors":{"1":[96,140,62],"2":[122,88,60],"3":[122,122,120],
@@ -198,6 +310,7 @@ impl Player {
         }
         Self {
             game,
+            size,
             sequence: 0,
             look: [0., -0.08],
         }
@@ -236,7 +349,8 @@ impl Player {
         self.game.hud.screen = hud::Screen::Play;
         self.game.hud.captured = true;
         self.game.hud.crosshair = self.game.camera.mode != camera::Mode::Front;
-        let interface = overlay::Frame::picture(&mut self.game.hud, SIZE.map(|side| side as u32));
+        let interface =
+            overlay::Frame::picture(&mut self.game.hud, self.size.map(|side| side as u32));
         self.draw(&view, &feel, &characters, seen, interface)
     }
     fn draw(
@@ -250,14 +364,21 @@ impl Player {
         let mood = self.game.sky.mood(view.position.y);
         let fov = self.game.hud.settings.field_of_view;
         let graphics = self.game.graphics.as_mut().unwrap();
-        graphics.render(view, fov, feel, mood, (characters, seen), interface);
+        graphics.render(
+            view,
+            fov,
+            feel,
+            mood,
+            (characters, seen, self.game.characters.foreground.clone()),
+            interface,
+        );
         let Target::Picture(picture) = &graphics.target else {
             unreachable!()
         };
-        let row = (SIZE[0] * 4).next_multiple_of(256);
+        let row = (self.size[0] * 4).next_multiple_of(256);
         let buffer = graphics.device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
-            size: (row * SIZE[1]) as u64,
+            size: (row * self.size[1]) as u64,
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
@@ -279,7 +400,7 @@ impl Player {
         let device = &graphics.device;
         device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
         let bytes = buffer.slice(..).get_mapped_range().unwrap();
-        let rows = bytes.chunks(row).map(|row| &row[..SIZE[0] * 4]);
+        let rows = bytes.chunks(row).map(|row| &row[..self.size[0] * 4]);
         rows.flat_map(|row| row.chunks(4).map(|c| [c[0], c[1], c[2]]))
             .collect()
     }
@@ -557,4 +678,71 @@ fn sprays_show_only_the_pixels_that_are_not_empty() {
     };
     assert_eq!(changes(&bare), 0);
     assert!(changes(&reeds) >= 8, "{}", changes(&reeds));
+}
+
+#[test]
+#[ignore = "needs a graphics adapter and WYRAM_VIEW_OUTPUT"]
+fn draw_navigation() {
+    for size in [[480, 360], SIZE] {
+        for (screen, name) in [
+            (hud::Screen::Play, "navigation"),
+            (hud::Screen::Play, "navigation-change"),
+            (hud::Screen::Play, "navigation-long"),
+            (hud::Screen::Play, "navigation-left"),
+            (hud::Screen::Play, "navigation-f3"),
+            (hud::Screen::Map, "map"),
+            (hud::Screen::Settings, "navigation-settings"),
+        ] {
+            let mut player = Player::at_size(size, block);
+            equip_grass(&mut player);
+            player.game.hud.settings.left_handed = name == "navigation-left";
+            player.see(
+                &json!({"play_mode":"survival","health":0.8,"thirst":0.6,
+                "hunger":0.7,"breath":0.5}),
+                0.6,
+            );
+            let (view, feel, (characters, seen)) = player.game.look(0.);
+            let hud = &mut player.game.hud;
+            hud.captured = true;
+            hud.crosshair = true;
+            hud.screen = screen;
+            if name == "navigation-f3" {
+                hud.position = Some([0, GROUND, 0]);
+                hud.press(winit::keyboard::KeyCode::F3);
+            }
+            sample_navigation(hud);
+            match name {
+                "navigation-change" | "navigation-f3" => hud.biome("open_sea".into()),
+                "navigation-long" => hud.biome("very_long_high_meadows_of_the_north".into()),
+                _ => {}
+            }
+            let frame = overlay::Frame::picture(hud, size.map(|v| v as u32));
+            save(
+                &format!("{name}-{}x{}.png", size[0], size[1]),
+                size,
+                &player.draw(&view, &feel, &characters, seen, frame),
+            );
+        }
+    }
+}
+
+fn sample_navigation(hud: &mut hud::Hud) {
+    hud.navigation.start = Some([52., -42.]);
+    hud.biome("high_meadows".into());
+    // Sample the same path, trees and stones as the scene at two-block intervals.
+    for z in -5..5 {
+        for x in -5..5 {
+            let surface = (0..1024)
+                .map(|i| {
+                    let (wx, wz) = (64 * x + 2 * (i % 32), 64 * z + 2 * (i / 32));
+                    (0..22)
+                        .rev()
+                        .map(|y| block(wx, y, wz))
+                        .find(|&id| id != 0)
+                        .unwrap()
+                })
+                .collect();
+            hud.navigation.update([x, z], surface);
+        }
+    }
 }

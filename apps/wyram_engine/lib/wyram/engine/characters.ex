@@ -1,12 +1,15 @@
 defmodule Wyram.Engine.Characters do
   @moduledoc "A shared fixed-step owner of dense character state and coalesced presentation snapshots."
   use GenServer
+  require Logger
+  alias Wyram.Ability.Fly
   alias Wyram.Character.{Input, State}
   alias Wyram.Character.Step, warn: false
   alias Wyram.Engine.Evidence, warn: false
   alias Wyram.Engine.Trace, warn: false
 
   alias Wyram.Engine.{ClientPort, Collision, Native, PlayerEdit, PluginManager, TickClock, World}
+  alias Wyram.Engine.{HandUse, WorldSave}
   @table :wyram_character_snapshots
 
   defmacrop observe(event) do
@@ -39,6 +42,10 @@ defmodule Wyram.Engine.Characters do
   end
 
   def connect(server \\ __MODULE__), do: GenServer.cast(server, :connect)
+
+  def play_mode(mode, server \\ __MODULE__) when mode in [:creative, :survival],
+    do: GenServer.cast(server, {:play_mode, mode})
+
   def disconnect(server \\ __MODULE__), do: GenServer.cast(server, :disconnect)
   def input(packet, server \\ __MODULE__), do: GenServer.cast(server, {:input, packet})
 
@@ -48,8 +55,12 @@ defmodule Wyram.Engine.Characters do
   """
   def edit(position, id, server \\ __MODULE__), do: GenServer.cast(server, {:edit, position, id})
 
+  def use_hand(epoch, held, aim, server \\ __MODULE__),
+    do: GenServer.cast(server, {:use_hand, epoch, held, aim})
+
   def snapshot(server \\ __MODULE__), do: GenServer.call(server, :snapshot)
   def acknowledge, do: GenServer.cast(__MODULE__, :acknowledge)
+  def world_start, do: :ets.lookup_element(@table, :world_start, 2)
   def latest, do: :ets.lookup_element(@table, :latest, 2)
 
   if Mix.env() != :prod do
@@ -59,11 +70,21 @@ defmodule Wyram.Engine.Characters do
 
   @impl true
   def init(options) do
-    definitions = definitions(options)
+    {definitions, directory, prepare_save} = session(options)
+    if directory, do: Process.flag(:trap_exit, true)
 
     bodies =
       Map.new(definitions, fn definition ->
-        {definition.id, State.new(definition)}
+        body = State.new(definition)
+
+        if definition.id == "player" and directory != nil do
+          survival = Map.merge(body.survival, WorldSave.read_survival(directory))
+
+          {definition.id,
+           %{body | play_mode: WorldSave.read_play_mode(directory), survival: survival}}
+        else
+          {definition.id, body}
+        end
       end)
 
     table =
@@ -71,8 +92,13 @@ defmodule Wyram.Engine.Characters do
         do: :ets.new(@table, [:named_table, :set, :protected, read_concurrency: true]),
         else: :ets.new(@table, [:set, :protected])
 
+    remember_start(table, bodies)
+
     state = %{
       bodies: bodies,
+      directory: directory,
+      dirty: false,
+      prepare_save: prepare_save,
       input: Input.idle(),
       seen: Input.unseen(),
       # The presses that clients before this one counted. A client counts from zero.
@@ -80,6 +106,8 @@ defmodule Wyram.Engine.Characters do
       received_at: 0,
       active: false,
       collision: Keyword.get(options, :collision, &Collision.sweep/1),
+      food: HandUse.food_id(definitions),
+      read_cells: Keyword.get(options, :read_cells, &HandUse.read_cells/1),
       edit: Keyword.get(options, :edit, &PlayerEdit.request/3),
       table: table,
       notified: false,
@@ -111,9 +139,30 @@ defmodule Wyram.Engine.Characters do
 
   @impl true
   def handle_cast(:connect, state), do: {:noreply, state |> start_over(true) |> notify()}
-  def handle_cast(:disconnect, state), do: {:noreply, start_over(state, false)}
+  def handle_cast(:disconnect, state), do: {:noreply, state |> flush() |> start_over(false)}
 
   def handle_cast(:acknowledge, state), do: {:noreply, %{state | notified: false}}
+
+  def handle_cast({:play_mode, mode}, state) do
+    player = state.bodies["player"]
+
+    with false <- player.play_mode == mode,
+         :ok <- save_mode(state, mode) do
+      request = state.input.flight_request
+      player = Fly.revoke(player, request)
+      player = %{player | play_mode: mode, sequence: player.sequence + 1}
+      # A reconnect before the next tick must start after these spent presses.
+      state = put_in(%{state | dirty: false}.seen.flight_request, {false, request})
+      {:noreply, notify(put_in(state.bodies["player"], player))}
+    else
+      true ->
+        {:noreply, state}
+
+      {:error, reason} ->
+        Logger.warning("Could not save play mode: #{inspect(reason)}")
+        {:noreply, state}
+    end
+  end
 
   def handle_cast({:input, packet}, state) do
     body = state.bodies["player"]
@@ -130,6 +179,21 @@ defmodule Wyram.Engine.Characters do
     end
   end
 
+  def handle_cast({:use_hand, epoch, held, aim}, state) do
+    player = state.bodies["player"]
+
+    with true <-
+           state.active and is_nil(held) and player.epoch == epoch and
+             player.play_mode == :survival and not player.unavailable,
+         {:ok, survival} <- HandUse.apply_to(player, aim, state.read_cells, state.food) do
+      player = %{player | sequence: player.sequence + 1, survival: survival}
+      state = put_in(state.bodies["player"], player)
+      {:noreply, notify(flush(%{state | dirty: true}))}
+    else
+      _ -> {:noreply, state}
+    end
+  end
+
   def handle_cast({:edit, position, id}, state) do
     observe_edit(state.edit.(position, id, snapshots(state.bodies)), position, id)
     {:noreply, state}
@@ -140,6 +204,23 @@ defmodule Wyram.Engine.Characters do
       send(from, {:ping, System.monotonic_time(:microsecond)})
       {:noreply, state}
     end
+  end
+
+  defp next_epoch(%{table: @table}, _), do: System.unique_integer([:positive, :monotonic])
+  defp next_epoch(_, epoch), do: epoch + 1
+
+  defp reset_input(state, player) do
+    idle = %{Input.idle() | epoch: player.epoch, yaw: player.yaw, pitch: player.pitch}
+    seen = Input.unseen()
+
+    %{
+      state
+      | bodies: Map.put(state.bodies, "player", player),
+        input: idle,
+        seen: seen,
+        earlier: Input.spent(seen),
+        received_at: 0
+    }
   end
 
   @impl true
@@ -164,25 +245,8 @@ defmodule Wyram.Engine.Characters do
              result
              |> Contact.new({0.0, 0.0, 0.0})
              |> Contact.clear?() do
-        epoch =
-          if state.table == @table,
-            do: System.unique_integer([:positive, :monotonic]),
-            else: body.epoch + 1
-
-        next = State.teleport(body, position, {yaw / 1, pitch / 1}, epoch)
-        idle = %{Input.idle() | epoch: next.epoch, yaw: next.yaw, pitch: next.pitch}
-        bodies = Map.put(state.bodies, "player", next)
-        seen = Input.unseen()
-
-        state = %{
-          state
-          | bodies: bodies,
-            input: idle,
-            seen: seen,
-            earlier: Input.spent(seen)
-        }
-
-        {:reply, :ok, notify(state)}
+        next = State.teleport(body, position, {yaw / 1, pitch / 1}, next_epoch(state, body.epoch))
+        {:reply, :ok, notify(reset_input(state, next))}
       else
         _ -> {:reply, {:error, :blocked_destination}, state}
       end
@@ -252,7 +316,55 @@ defmodule Wyram.Engine.Characters do
       )
     )
 
-    notify(%{state | bodies: bodies, seen: seen})
+    %{state | bodies: bodies, seen: seen}
+    |> reconcile_epoch(state.bodies["player"])
+    |> checkpoint(state.bodies["player"])
+    |> notify()
+  end
+
+  defp reconcile_epoch(%{bodies: %{"player" => %{epoch: epoch}}} = state, %{epoch: epoch}),
+    do: state
+
+  defp reconcile_epoch(state, previous) do
+    reset_input(state, %{state.bodies["player"] | epoch: next_epoch(state, previous.epoch)})
+  end
+
+  # Checkpoint discrete hits and full recovery immediately. Batch continuous
+  # changes (including drowning) into one write per simulation second.
+  defp checkpoint(state, previous) do
+    player = state.bodies["player"]
+    state = %{state | dirty: state.dirty or player.survival != previous.survival}
+    recovered = previous.survival.health < 1.0 and player.survival.health == 1.0
+
+    if recovered or new_hit?(player, previous) or rem(player.sequence, 50) == 0,
+      do: flush(state),
+      else: state
+  end
+
+  defp new_hit?(player, previous) do
+    sustained = previous.harm_sequence != 0 and previous.harm_sequence == previous.sequence
+
+    player.harm_sequence != previous.harm_sequence and
+      (not sustained or player.survival.health == 1.0 or match?(%{landed: true}, player.contact))
+  end
+
+  @impl true
+  def terminate(_reason, state) do
+    flush(state)
+    :ok
+  end
+
+  defp flush(%{dirty: false} = state), do: state
+
+  defp flush(state) do
+    case save_mode(state, state.bodies["player"].play_mode) do
+      :ok ->
+        %{state | dirty: false}
+
+      {:error, reason} ->
+        Logger.warning("Could not save survival: #{inspect(reason)}")
+        state
+    end
   end
 
   defp missing?(%{"player" => player}), do: player.unavailable
@@ -267,10 +379,23 @@ defmodule Wyram.Engine.Characters do
   defp snapshots(bodies),
     do: Enum.map(bodies, fn {id, body} -> Map.put(State.snapshot(body), :id, id) end)
 
-  defp definitions(options) do
+  defp save_mode(%{directory: nil}, _mode), do: :ok
+
+  defp save_mode(state, mode) do
+    with :ok <- state.prepare_save.(),
+         do: WorldSave.write_player(state.directory, mode, state.bodies["player"].survival)
+  end
+
+  # The compass and respawn share the same destination, including after a reconnect.
+  defp remember_start(table, %{"player" => %{start: {x, _, z}}}),
+    do: :ets.insert(table, {:world_start, [x, z]})
+
+  defp remember_start(_, _), do: :ok
+
+  defp session(options) do
     case Keyword.fetch(options, :definitions) do
-      {:ok, definitions} -> definitions
-      :error -> game_definitions()
+      {:ok, definitions} -> {definitions, options[:directory], fn -> :ok end}
+      :error -> {game_definitions(), World.directory(), &World.prepare_save/0}
     end
   end
 

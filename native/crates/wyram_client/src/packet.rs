@@ -57,6 +57,9 @@ pub enum ClientPacket {
     SetWeather {
         weather: &'static str,
     },
+    SetPlayMode {
+        mode: &'static str,
+    },
     Input {
         sequence: u64,
         epoch: u64,
@@ -65,6 +68,12 @@ pub enum ClientPacket {
         jump_frame: Option<[u64; 3]>,
         #[serde(flatten)]
         intent: Intent,
+    },
+    UseHand {
+        epoch: u64,
+        held: Option<u16>,
+        yaw: f32,
+        pitch: f32,
     },
     Edit {
         x: i32,

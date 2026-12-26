@@ -200,7 +200,7 @@ Defaults, not asked: it takes off only from a height, and it is met only in the 
 
 **B6. Where each enters the journey.** Default: the glider can be made from Surface materials, and again from what grows on islands. The horse lives in open families. No recipe is promised near a start, so nothing here is a route into a near part.
 
-**B7. Finding a mount again.** Decided (L6): it waits where it was left. Nothing moves there while the dwarf is away. The compass does not point to it, and the map shows it only where the dwarf set a mark of its own (H4, H6).
+**B7. Finding a mount again.** Decided (L6): it waits where it was left. Nothing moves there while the dwarf is away. The map shows it only where the dwarf set a mark of its own (H4, H6).
 
 **B8. The hook and creatures.** Decided (L7): a hook holds a creature as an anchor that moves. A wild flier is then a fourth way across open air for a dwarf that carries a hook.
 
@@ -332,9 +332,9 @@ The earlier rules of this study are withdrawn: water near the start, a second bi
 
 ### H. The screen
 
-This is the one section for the whole screen while a dwarf plays. body-danger-failure owns what the bars mean, and collect-carry-make owns the held item and the hot bar. Both point here for where a component stands and when it shows. The pack screen and the menus stay with their owners.
+This is the one section for the whole screen while a dwarf plays. body-danger-failure owns what the bars mean, and collect-carry-make owns the hot bar. Both point here for where a component stands and when it shows. The pack screen and the menus stay with their owners.
 
-**H1. Hannah's words.** Typed under R11 on 2026-12-26:
+**H1. Hannah's words (historical, revised in H2 and H4–H5).** Typed under R11 on 2026-12-26:
 
 > The camp, but shown as a horizontal bar on the top
 >
@@ -353,42 +353,37 @@ This is the one section for the whole screen while a dwarf plays. body-danger-fa
 
 | Component | Where | With Dynamic on, it shows | Its content belongs to |
 | --- | --- | --- | --- |
-| Compass | a horizontal bar at the top | when the map shows | this study (H4) |
 | Health, thirst and hunger | bars at the top left | each one when it is low | body-danger-failure |
-| Held item | bottom left | when the item changes | collect-carry-make |
-| Hot bar | above the held item | when the item changes, by a setting of its own | collect-carry-make |
-| Map | bottom right | when the biome changes | this study (H5, H7) |
-| Biome's name | above the map | with the map | this study (H5) |
+| Hot bar | vertical, centered along the left edge | when the item changes | collect-carry-make |
+| Map | top right | when the biome changes | this study (H5, H7) |
+| Biome's name | below the map | briefly on biome changes in Always or Dynamic | this study (H5) |
 
 Called by a key, and never part of the layout:
 
 | Screen | Key | What it is |
 | --- | --- | --- |
-| Large map | its own key | The whole map, where marks are set and read and the sheets are turned (H6). |
+| Large map | M | The whole map, where marks are set and read and the sheets are turned (H6). |
 | Debug screen | F3 | Coordinates, the frame rate and the like, with content the player configures (H8). |
 
-"The hot bar" is the row of shortcuts, by the coordinator's reading. The held item is the piece of the selected shortcut.
+The survival first pass revises R11. The hot bar is a vertical carousel. The selected shortcut sits at the center of the left edge with four shortcuts above and four below. In Dynamic mode the selected shortcut fades in first. The others expand in pairs from nearest to farthest. They collapse back toward the selection before it fades out. A change of selection during the animation immediately updates the center and its neighbors. The selected item appears in the dwarf's main hand, left or right as the player chooses. It has no HUD component or Dynamic setting. In first person an empty hand is invisible. A held block sits partly below the bottom edge. Only the left hand needs extra room for the carousel.
 
 **H3. Dynamic.** Decided: "a presentation setting per hud component". Decided (X2): every component shows all the time at first, and Dynamic is something a player turns on.
 
-- With Dynamic off, a component always shows. With it on, the component appears at its trigger in the table above and leaves again a moment later.
+- Always shows the component whenever it applies. Hidden suppresses it. Creative hides survival bars in every setting. With Dynamic selected, the trigger in the table makes it fade in, then expand. To leave, it collapses first, then fades out.
 - The setting is kept on the client with the player's other settings, as "Show coordinates" is today. No rule reads it, and Elixir never knows it.
 - A hidden bar that appears when it is low is the clue that the hazard rule asks for. Nothing else has to warn.
 - Earlier answers it replaces: "health shows only when it matters" is now the Dynamic setting of the health bar, off at first.
 
 Defaults, not asked: one setting for each bar; about three seconds on the screen after a trigger; the gadget slots get a setting of their own.
 
-**H4. The compass.** Decided (R11): a horizontal bar at the top of the screen that points to the camp. It needs no gadget (R8).
-Default for the bar: the four directions slide along it as the dwarf turns. The camp is one mark on it. When the camp lies behind the dwarf, the mark rests at the nearer end of the bar. Until a camp is set, the mark stands for the place where the world started.
-What the bar does not show: a dwarf's own marks, a mount that waits, the place of a failure. Those are on the map, and only where the dwarf marked them (R10). This answers life and body-danger-failure, which left both to this study.
-magic proposes that a worn seeker adds its direction as a second mark. Default: yes, a worn gadget may add one mark while it is worn.
+**H4. Finding home.** The survival HUD revision (#248) supersedes the compass in R8 and R11. There is no compass bar or setting. Both maps mark home with a house when it is in view and clear of the player arrow. In the first pass home is the world start. The earlier proposal to show a seeker on the compass is withdrawn.
 
-**H5. The small map.** Decided (R11, R12): at the bottom right, with the biome's name above it.
+**H5. The small map.** The same revision moves the landscape map from the bottom right (R11, R12) to the top right. Always keeps the map visible. A change of biome briefly shows the new name below the map in Always and Dynamic. In Dynamic the map fades with the name. The first reading sets a baseline. Repeated readings, opening M and changing settings never start an announcement. Hidden cancels announcements and keeps the baseline current. F3 lines stay below the space reserved for the name throughout the fade.
 It shows the sheet of the realm the dwarf is in (H7), around the dwarf, with the dwarf's place and facing. The camp and the dwarf's own marks show where they fall inside it.
-Defaults, not asked: it turns with the dwarf, as in GTA, and shows about 64 blocks around.
+In the first pass both maps keep north up and the arrow turns with the dwarf.
 The biome's name is the name its declaration gives, for the biome of the realm the dwarf is in. So it names a cavern biome below ground and an island biome in the skies. With Dynamic on, the map and the name appear when that biome changes. Default: a change counts once the dwarf is 8 blocks inside the new biome, so a border does not flicker.
 
-**H6. The large map.** Decided (X3): it opens on a key as a screen of its own. Marks are set and read there, and the sheets of the realms are turned there.
+**H6. The large map.** M opens a centered map on its own screen (X3), even when the small map is hidden. An active announcement continues below the centered map until its original expiry. Marks are set and read there, and the sheets of the realms are turned there.
 
 - It opens on the sheet of the realm the dwarf is in.
 - The camp shows by itself. A dwarf sets a named mark at the place where it stands, with nothing made, and removes it there too (R10).
@@ -417,12 +412,12 @@ Default: the screen is a list of lines, and the player chooses which lines show.
 **H9. Not placed yet.** Hannah did not place breath, the gadget slots, armor, notices or a mount's health. Each has a default under "Open questions (not asked)".
 
 **H10. How it is built.**
-The client draws every component. It works out the direction to the camp, the biome and the picture of the map from what it already holds: it draws a map from above for rain and light today, and a sheet's picture comes from the same packed columns, in batches of tiles. Elixir sends only what changes: the camp, the marks, the values of the bars and the selected piece. Those go with the other messages, in batches, and the renderer never waits for them. Elixir keeps, for each character, which tiles are known and which marks are set, and saves them. No tile and no mark has a process.
-As pieces of a game: a game plugin declares which components its screen has, and another game leaves some out or adds its own in the same places. The parts are generic: a bar is a value with a line for "low", a compass mark is a place or a direction, a sheet is a name with a band of heights and a way to read a column, and a debug line is a name with a value.
+The client draws every component. It works out the position of the home marker, the biome and the picture of the map from what it already holds: it draws a map from above for rain and light today, and a sheet's picture comes from the same packed columns, in batches of tiles. Elixir sends only what changes: the camp, the marks, the values of the bars and the selected piece. Those go with the other messages, in batches, and the renderer never waits for them. Elixir keeps, for each character, which tiles are known and which marks are set, and saves them. No tile and no mark has a process.
+As pieces of a game: a game plugin declares which components its screen has, and another game leaves some out or adds its own in the same places. The parts are generic: a bar is a value with a line for "low", a map mark is a place, a sheet is a name with a band of heights and a way to read a column, and a debug line is a name with a value.
 
 ### I. After a failure
 
-Decided, as in Minecraft: a dwarf that fails comes back with full health at its camp, the bed or hearth it slept at last. Everything it carried and wore lies where it failed. A pile rests, floats to the surface in water, vanishes after five minutes, and waits while its place is not running. The map, its marks and the compass are not things and stay.
+Decided, as in Minecraft: a dwarf that fails comes back with full health at its camp, the bed or hearth it slept at last. Everything it carried and wore lies where it failed. A pile rests, floats to the surface in water, vanishes after five minutes, and waits while its place is not running. The map and its marks stay.
 
 **I1. What the world owes a dwarf that failed.** Default: the dwarf is never stranded and can always walk a route into a near part again. Its things may be out of reach. A ledge that needed the hook may keep the hook.
 
@@ -478,7 +473,7 @@ The seeker is magic's. It finds what the trail does not, at the price of a slot.
 | Team | What this study needs |
 | --- | --- |
 | body-danger-failure | What "low" is for each bar (H3). A bar for breath. Their numbers are taken as they stand (F1, D3). |
-| collect-carry-make | What counts as "the item changes" for the held item and the hot bar (H3). A waterskin that is filled at water and is one drink. A glider that can be made from Surface materials and again on islands. A lamp and an air supply as gadgets. A saddle. Where notices show. |
+| collect-carry-make | What counts as "the item changes" for the hot bar (H3). A waterskin that is filled at water and is one drink. A glider that can be made from Surface materials and again on islands. A lamp and an air supply as gadgets. A saddle. Where notices show. |
 | life | Where a horse and a flying mount live and how one is tamed. Where a flying mount waits when its rider fails in the air, since it cannot stop there. What a dead mount drops besides its saddle. A food in the near part of every realm. No creature rule may depend on light. |
 | changing-world | The value of rising air, with island flanks feeding it. A wind of the day that reads from the ground. Shown water as the liquid on islands. Weather cover that never replaces a generated block such as a trail bone. |
 | blocks-that-do-things | The drink and air capabilities. A vent block that feeds rising air. A map color on a block, or none. How water reaches lava when no source is carried. |
@@ -515,18 +510,14 @@ Each has a default that this study builds on until someone asks. It is asked whe
 
 | Question | Default | Waits for |
 | --- | --- | --- |
-| Does the small map turn with the dwarf? | It turns, as in GTA. The large map keeps north up. | the first build of the map (H5) |
 | How much land does the small map show? | About 64 blocks around the dwarf. | the first build of the map |
-| What does the compass point to before a camp is set? | The place where the world started. | the compass (H4) |
-| May a worn gadget add a mark to the compass bar, as magic proposes for the seeker? | Yes, one mark, only while it is worn. | magic's first slice |
-| Does the bar say that the camp lies above or below? | No. | a camp in another realm |
 | Is Dynamic one setting for the three bars, or one each? | One each. | the bars |
 | How long does a Dynamic component stay? | About three seconds after its trigger. | the first build of Dynamic |
 | What is "low" for a bar? | From half, as body-danger-failure has it. | body-danger-failure |
 | What counts as "the item changes"? | A new selection, or a new kind in the selected shortcut. A change of amount does not count. | collect-carry-make |
 | When has the biome changed? | Once the dwarf is 8 blocks inside the new one. | the first build of the map |
 | Where does breath show? | A fourth bar at the top left, only under water. | the breath slice |
-| Where do the gadget slots show? | Beside the hot bar at the bottom left, with a Dynamic setting of their own. | the first gadget |
+| Where do the gadget slots show? | Beside the hot bar on the left, with a Dynamic setting of their own. | the first gadget |
 | Where does armor show? | Only on the pack screen. | armor |
 | Where do notices show, such as "room left"? | One line at the bottom middle that fades. | collect-carry-make's notices |
 | Where does a mount's health show? | With the bars at the top left, while riding. | the first mount |

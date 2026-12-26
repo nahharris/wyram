@@ -30,6 +30,7 @@ The record is in order of time, so an early answer can be changed by a later one
 
 | Earlier answer | What holds now |
 | --- | --- |
+| R11 places a separate held item below the hot bar. | **Survival first pass.** Center the vertical hot bar along the left edge. It is a carousel with the selected shortcut always in the middle. Expand from the middle slot in both directions and collapse back to it. Show the item in the dwarf's main hand, chosen by the player (left or right). There is no held-item HUD component. Hide the empty hand in first person. Dynamic components fade in, expand, collapse and fade out, in that order. |
 | Round 0, point 4: far places catch up by elapsed time. Q24: catch-up by arithmetic. Point 30: a place that was away draws each block's state by chance. Q6: a sleep skips growth and stations. E9: fire boxes work while away. | **X1.** Everything that depends on ticks happens only in loaded terrain. Nothing catches up, and a sleep catches up nothing. |
 | Q6: hunger and thirst jump with a sleep. B4: a sleep by day can cost a whole day of hunger and thirst. B6: health over a sleep moves as awake. | **X4.** A sleep moves the clock and the weather and nothing else. That a dwarf may sleep at any time (B4) still holds. |
 | Meeting 1, point 3: nothing lies loose in the world. Meeting 2, point 6: nothing is lost for good. | **Correction: dropped items.** Items lie in the world as in Minecraft, and a dwarf that fails drops everything. |
@@ -278,6 +279,8 @@ R4. **The length of a breath.** Picked "About a minute (Recommended)" at an easy
 R5. **Seeing in the dark.** Picked "A lamp that lights (Recommended)": a lamp gadget glows around its bearer as it moves and takes one of the three gadget slots.
 R6. **The promise of water.** Picked "Only where land suggests": **nothing is promised; water lies only in the rivers, lakes and oases the landscape calls for, so the underworld and the deserts can be truly dry.** Against the recommendation (water promised on first routes).
 R7. **The trail of bones.** Picked "Youngest only (Recommended)": the youngest remains get a few bones on the surface nearby; the older ones are found by their exposed edges or by digging.
+**Survival HUD revision (#248).** “Remove the compass and put the map on the top right corner”. This supersedes the compass and map placement in R8, R11 and R12 below and in studies quoting them. See [the current layout](reaching-the-realms.md#h-the-screen).
+
 R8. **Finding the way.** Her words: "I actually wanna start with HUD coords, map and compass with no gadget required". Coordinator's reading: progression play starts with coordinates on screen, a map and a compass, all available without making or equipping anything; markers on the screen were not asked for. Against the team's recommendation (coordinates in creative play only; a made map and compass in a later slice). What the map shows and what the compass points to are for reaching-the-realms to propose.
 
 ### Building and habitation, round 1 (by question dialog, 2026-12-26)
@@ -444,6 +447,12 @@ Points where two studies still differ. Each is listed as open in the studies nam
 - **What a breaking component may break.** collect-carry-make has it name a technique. In the Create mod a drill breaks anything.
 - **The word "soft bed".** blocks-that-do-things uses it for ground a body sinks into, and "bed" is now the piece a dwarf sleeps in.
 - **Whether anything keeps a place running with no dwarf near.** Open in blocks-that-do-things. X1 says nothing does.
+
+## Survival and HUD first pass
+
+- Start new worlds and existing worlds without a saved mode in Creative. Save the chosen mode with the character in that world. Switching to Creative hides survival bars and suspends harm, recovery and needs. Returning to progression resumes the preserved values.
+- Give each HUD component Always, Dynamic and Hidden. Default to Always for applicable components. One scale applies to the HUD. Use thin continuous bars, small pixel-art icons on a consistent grid and subtle dark backgrounds. Use red for health, blue for thirst, amber for hunger and cyan for breath.
+- The [screen layout](reaching-the-realms.md) revises R11. The main hand defaults to right. The player's choice applies across camera views, tools, weapons, grappling and interaction animations. It leaves HUD positions unchanged.
 
 ## Combat design session (2026-12-26)
 

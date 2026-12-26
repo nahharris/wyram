@@ -13,6 +13,7 @@ pub enum Screen {
     #[default]
     Play,
     Inventory,
+    Map,
     Menu,
     Settings,
     Controls,
@@ -42,6 +43,7 @@ pub enum Wish {
     /// Lets this many hours pass at once.
     Hours(f32),
     Weather(&'static str),
+    PlayMode(&'static str),
 }
 
 /// The weather takes these turns in the menu.
@@ -71,9 +73,11 @@ const CONTROLS: &[(&str, &str)] = &[
     ("Left click", "Break block"),
     ("Right click", "Place block"),
     ("E", "Inventory"),
+    ("M", "Map"),
     ("1 to 9", "Hotbar slot"),
     ("Wheel", "Scroll slots"),
     ("F1", "Hide interface"),
+    ("F3", "Diagnostics"),
     ("F5", "Camera"),
     ("Left Ctrl + Wheel", "Zoom"),
     ("Escape", "Menu"),
@@ -91,6 +95,7 @@ pub struct Hud {
     pub screen: Screen,
     pub settings: Settings,
     pub hotbar: Hotbar,
+    pub navigation: crate::navigation::Navigation,
     pub blocks: Vec<Block>,
     pub crosshair: bool,
     /// Where a hook would hold, from the middle of the window to the right and down, in halves of its
@@ -104,23 +109,108 @@ pub struct Hud {
     /// Hour of the day and the name of the chosen weather.
     pub sky: Option<(f32, String)>,
     pub wish: Option<Wish>,
+    pub survival: bool,
+    health: Option<f32>,
+    thirst: Option<f32>,
+    hunger: Option<f32>,
+    thirst_warning: Warning,
+    pub breath: Option<f32>,
+    breath_warning: Warning,
+    hunger_warning: Warning,
+    last_harm: u64,
+    warning: Warning,
     /// What the engine has to tell the player, such as why a world did not open.
     pub notices: Vec<String>,
     /// Seconds of play since the notices came.
     noticed: f32,
     /// Whether nothing is drawn over the world while playing.
     hidden: bool,
+    /// Fractional shortcut at the midpoint. Placement always uses hotbar.selected.
+    midpoint: f32,
+    /// Tenths of a second until the last slot disappears.
+    carousel_time: f32,
+    /// The carousel also opens on repeated input. Only a different selection earns a label.
+    last_selection: (usize, Option<u16>),
+    last_carousel: settings::Visibility,
+    label_seconds: f32,
+    /// The field choices persist, but each session starts with diagnostics closed.
+    diagnostics: bool,
     fps: Fps,
 }
 
+/// Fade the icon, expand the bar, hold for three seconds, then reverse.
+#[derive(Default)]
+struct Warning {
+    open: f32,
+    hold: f32,
+}
+
+enum Vital {
+    Health,
+    Thirst,
+    Hunger,
+    Breath,
+}
+
+impl Warning {
+    fn advance(&mut self, active: bool, dt: f32) {
+        if active {
+            self.open = (self.open + dt).min(0.3);
+            self.hold = 3.;
+            return;
+        }
+        let opening = dt.min(self.hold);
+        self.hold -= opening;
+        self.open = ((self.open + opening).min(0.3) - (dt - opening)).max(0.);
+    }
+}
+
 /// Space between the interface and the window.
-const EDGE: f32 = 6.0;
-/// Inner width of the menus.
+pub(crate) const EDGE: f32 = 6.0;
+const SLOT_LEFT: f32 = EDGE + 10.;
+const CAROUSEL_WIDTH: f32 = SLOT_LEFT + pixel::SLOT;
+/// Inner width of the pause menu.
 const MENU: f32 = 220.0;
+/// Three HUD columns keep the panel within 360 points tall.
+const SETTINGS_WIDTH: f32 = 420.0;
 /// How long notices stay, in seconds of play.
 const NOTICE_SECONDS: f32 = 15.0;
 
 impl Hud {
+    pub fn set_vitals(&mut self, snapshot: &crate::replica::Snapshot) {
+        self.thirst = snapshot.thirst;
+        self.hunger = snapshot.hunger;
+        self.breath = snapshot.breath;
+        self.set_health(
+            snapshot.play_mode == "survival",
+            snapshot.health,
+            snapshot.harm_sequence,
+        );
+    }
+
+    /// Keep the left hand clear of the carousel throughout a Dynamic reveal.
+    pub fn hand_inset(&self) -> f32 {
+        if self.settings.left_handed {
+            CAROUSEL_WIDTH
+        } else {
+            0.
+        }
+    }
+
+    fn set_health(&mut self, survival: bool, health: Option<f32>, harm: u64) {
+        if self.survival && !survival {
+            self.warning = Warning::default();
+            self.thirst_warning = Warning::default();
+            self.breath_warning = Warning::default();
+            self.hunger_warning = Warning::default();
+        } else if survival && harm != self.last_harm && harm != 0 {
+            self.warning.hold = 3.3;
+        }
+        self.survival = survival;
+        self.health = health;
+        self.last_harm = harm;
+    }
+
     pub fn new(settings: Settings) -> Self {
         Self {
             settings,
@@ -133,21 +223,27 @@ impl Hud {
         self.blocks = blocks;
         if self.settings.hotbar.is_empty() {
             self.hotbar.fill(self.blocks.iter().map(|block| block.id));
-            return;
+        } else {
+            for (i, slot) in self.hotbar.slots.iter_mut().enumerate() {
+                let name = self.settings.hotbar.get(i).and_then(|name| name.as_ref());
+                *slot = name.and_then(|name| {
+                    let block = self.blocks.iter().find(|block| block.name == *name);
+                    block.map(|block| block.id)
+                });
+            }
         }
-        for (i, slot) in self.hotbar.slots.iter_mut().enumerate() {
-            let name = self.settings.hotbar.get(i).and_then(|name| name.as_ref());
-            *slot = name.and_then(|name| {
-                let block = self.blocks.iter().find(|block| block.name == *name);
-                block.map(|block| block.id)
-            });
-        }
+        self.last_selection = (self.hotbar.selected, self.hotbar.block());
+        self.last_carousel = self.settings.carousel;
+        self.label_seconds = 0.;
     }
 
     /// Handles a key for the interface. Other keys belong to the game while playing.
     pub fn press(&mut self, key: KeyCode) {
         if key == KeyCode::F1 && self.screen == Screen::Play {
             self.hidden = !self.hidden;
+        }
+        if key == KeyCode::F3 && self.screen == Screen::Play {
+            self.diagnostics = !self.diagnostics;
         }
         const DIGITS: [KeyCode; SLOTS] = [
             KeyCode::Digit1,
@@ -163,6 +259,8 @@ impl Hud {
         self.screen = match (key, self.screen) {
             (KeyCode::Escape, Screen::Play | Screen::Settings | Screen::Controls) => Screen::Menu,
             (KeyCode::Escape, _) | (KeyCode::KeyE, Screen::Inventory) => Screen::Play,
+            (KeyCode::KeyM, Screen::Map) => Screen::Play,
+            (KeyCode::KeyM, Screen::Play) => Screen::Map,
             (KeyCode::KeyE, Screen::Play) => Screen::Inventory,
             (_, screen) => screen,
         };
@@ -173,10 +271,64 @@ impl Hud {
         }
     }
 
+    fn advance_label(&mut self, seconds: f32) {
+        // Compare inventory edits with the last selection the player saw in play.
+        if self.screen == Screen::Inventory {
+            self.label_seconds = 0.;
+            return;
+        }
+        let selection = (self.hotbar.selected, self.hotbar.block());
+        self.label_seconds = if self.screen != Screen::Play
+            || self.hidden
+            || self.settings.carousel == settings::Visibility::Hidden
+            || self.settings.carousel != self.last_carousel
+            || selection.1.is_none()
+        {
+            0.
+        } else if selection != self.last_selection {
+            2.
+        } else {
+            (self.label_seconds - seconds).max(0.)
+        };
+        self.last_selection = selection;
+        self.last_carousel = self.settings.carousel;
+    }
+
+    pub fn biome(&mut self, name: String) {
+        self.navigation.biome(name, self.settings.minimap);
+    }
+
     /// `seconds` is the time since the last frame, if this is a new one.
     pub fn draw(&mut self, ui: &mut Ui, seconds: Option<f32>) {
         if let Some(seconds) = seconds {
             self.fps.record(seconds);
+            self.advance_label(seconds);
+            self.navigation.advance(seconds, self.settings.minimap);
+            if self.screen == Screen::Play {
+                self.thirst_warning
+                    .advance(self.survival && self.thirst.unwrap_or(1.) <= 0.5, seconds);
+                self.breath_warning
+                    .advance(self.survival && self.breath.unwrap_or(1.) < 1., seconds);
+                self.hunger_warning
+                    .advance(self.survival && self.hunger.unwrap_or(1.) <= 0.5, seconds);
+                self.warning
+                    .advance(self.survival && self.health.unwrap_or(1.) < 1., seconds);
+                if std::mem::take(&mut self.hotbar.triggered) {
+                    // One tenth of a second per layer, then three seconds fully open.
+                    self.carousel_time = 40. - self.reveal();
+                }
+                self.carousel_time = (self.carousel_time - seconds * 10.).max(0.);
+            }
+            // When opening from hidden there is no previous row to scroll from.
+            let target = self.hotbar.selected as f32;
+            let opening =
+                self.settings.carousel == settings::Visibility::Dynamic && self.reveal() <= 1.;
+            let remaining = cyclic_distance(self.midpoint - target) * (-seconds / 0.053).exp();
+            self.midpoint = if self.screen == Screen::Play && !opening && remaining.abs() > 0.014 {
+                target + remaining
+            } else {
+                target
+            };
         }
         if self.hidden && self.screen == Screen::Play {
             return;
@@ -186,23 +338,17 @@ impl Hud {
             ui.painter()
                 .rect_filled(screen, 0.0, egui::Color32::from_black_alpha(110));
         }
-        let mut lines = Vec::new();
-        if self.settings.show_fps {
-            lines.push(format!("{} FPS", self.fps.shown));
-        }
-        if self.settings.show_position
-            && let Some([x, y, z]) = self.position
-        {
-            lines.push(format!("XYZ {x} {y} {z}"));
-        }
-        let mut place = screen.left_top() + Vec2::splat(EDGE);
-        for line in lines {
-            pixel::text(ui.painter(), place, Align2::LEFT_TOP, &line, pixel::TEXT);
-            place.y += pixel::LINE;
-        }
         match self.screen {
             Screen::Play => {
+                if self.diagnostics {
+                    self.draw_diagnostics(ui, screen);
+                }
+                self.navigation.draw(ui, screen, &self.settings, false);
                 self.draw_hotbar(ui, screen);
+                self.draw_vital(ui, screen, Vital::Health);
+                self.draw_vital(ui, screen, Vital::Thirst);
+                self.draw_vital(ui, screen, Vital::Breath);
+                self.draw_vital(ui, screen, Vital::Hunger);
                 self.draw_notices(ui, screen, seconds);
                 if !self.captured {
                     let place = screen.center() + vec2(0.0, 24.0);
@@ -224,6 +370,7 @@ impl Hud {
                     }
                 }
             }
+            Screen::Map => self.navigation.draw(ui, screen, &self.settings, true),
             Screen::Inventory => {
                 self.draw_inventory(ui, screen);
                 self.draw_hotbar(ui, screen);
@@ -232,6 +379,123 @@ impl Hud {
             Screen::Menu => self.draw_menu(ui),
             Screen::Settings => self.draw_settings(ui),
             Screen::Controls => self.draw_controls(ui),
+        }
+    }
+
+    fn draw_vital(&self, ui: &Ui, screen: Rect, vital: Vital) {
+        use egui::Color32;
+        if !self.survival {
+            return;
+        }
+        let (visibility, warning, value, offset, color) = match vital {
+            Vital::Health => (
+                self.settings.health,
+                &self.warning,
+                self.health,
+                0.,
+                Color32::from_rgb(232, 53, 65),
+            ),
+            Vital::Thirst => (
+                self.settings.thirst,
+                &self.thirst_warning,
+                self.thirst,
+                13.,
+                Color32::from_rgb(49, 146, 250),
+            ),
+            Vital::Breath => (
+                self.settings.breath,
+                &self.breath_warning,
+                self.breath,
+                39.,
+                Color32::from_rgb(64, 223, 248),
+            ),
+            Vital::Hunger => (
+                self.settings.hunger,
+                &self.hunger_warning,
+                self.hunger,
+                26.,
+                Color32::from_rgb(248, 175, 49),
+            ),
+        };
+        let open = match visibility {
+            settings::Visibility::Always => 0.3,
+            settings::Visibility::Dynamic => warning.open,
+            settings::Visibility::Hidden => return,
+        };
+        if open <= 0. {
+            return;
+        }
+        let origin = screen.left_top() + vec2(EDGE, EDGE + offset);
+        let alpha = (open * 10.).min(1.);
+        let width = ((open - 0.1).max(0.) * 400.).round();
+        let paint = |x, y, w, h, color: Color32| {
+            let rect = Rect::from_min_size(origin + vec2(x, y), vec2(w, h));
+            ui.painter()
+                .rect_filled(rect, 0., color.gamma_multiply(alpha));
+        };
+
+        match vital {
+            Vital::Breath => {
+                // A bubble with a glint.
+                for i in [2., 8.] {
+                    paint(4., i, 3., 1., color);
+                    paint(i, 4., 1., 3., color);
+                }
+                for x in [3., 7.] {
+                    for y in [3., 7.] {
+                        paint(x, y, 1., 1., color);
+                    }
+                }
+                paint(4., 4., 1., 1., Color32::WHITE);
+            }
+            Vital::Health => {
+                paint(2., 2., 3., 1., color);
+                paint(6., 2., 3., 1., color);
+                paint(1., 3., 9., 2., color);
+                for row in 0..4 {
+                    let i = row as f32;
+                    paint(2. + i, 5. + i, 7. - 2. * i, 1., color);
+                }
+                paint(3., 3., 1., 1., Color32::from_rgb(255, 175, 166));
+            }
+            Vital::Hunger => {
+                // A cluster of three berries on a bent stem.
+                paint(5., 1., 3., 1., color);
+                paint(5., 2., 1., 1., color);
+                for (x, y) in [(2., 3.), (6., 3.), (4., 7.)] {
+                    paint(x, y + 1., 3., 1., color);
+                    paint(x + 1., y, 1., 3., color);
+                }
+            }
+            Vital::Thirst => {
+                for (row, span) in [1., 3., 3., 5., 7., 7., 5., 3.].into_iter().enumerate() {
+                    paint((11. - span) / 2., 1. + row as f32, span, 1., color);
+                }
+                paint(3., 5., 1., 2., Color32::from_rgb(183, 226, 255));
+            }
+        }
+        if width > 0. {
+            let filled = (width * value.unwrap_or(1.).clamp(0., 1.)).ceil();
+            paint(11., 3., filled, 5., color);
+        }
+    }
+
+    fn draw_diagnostics(&self, ui: &Ui, screen: Rect) {
+        let mut place = screen.right_top() + vec2(-EDGE, EDGE);
+        if self.settings.minimap != settings::Visibility::Hidden {
+            place.y = crate::navigation::minimap_bottom(screen) + EDGE;
+        }
+        let mut line = |text: String| {
+            pixel::text(ui.painter(), place, Align2::RIGHT_TOP, &text, pixel::TEXT);
+            place.y += pixel::LINE;
+        };
+        if self.settings.show_fps {
+            line(format!("{} FPS", self.fps.shown));
+        }
+        if self.settings.show_position
+            && let Some([x, y, z]) = self.position
+        {
+            line(format!("XYZ {x} {y} {z}"));
         }
     }
 
@@ -249,17 +513,45 @@ impl Hud {
         }
     }
 
+    // Opening and closing have the same opacity at mirrored times. Retrigger
+    // from there instead of restarting the fade or queuing another animation.
+    fn reveal(&self) -> f32 {
+        self.carousel_time.min(40. - self.carousel_time).min(5.)
+    }
+
     fn draw_hotbar(&mut self, ui: &mut Ui, screen: Rect) {
         let open = self.screen == Screen::Inventory;
+        let reveal = match self.settings.carousel {
+            _ if open => 5.,
+            settings::Visibility::Always => 5.,
+            settings::Visibility::Dynamic => self.reveal(),
+            settings::Visibility::Hidden => return,
+        };
+        if reveal <= 0. {
+            return;
+        }
         // Neighbours share their outline.
         let step = pixel::SLOT - 1.0;
-        let top = screen.center().y - step * SLOTS as f32 / 2.0;
-        let place = |i| {
+        // Freeze the view for this frame, including all hit tests. Clicking a
+        // shortcut changes the selection before the remaining rows are drawn.
+        let center = self.hotbar.selected;
+        let midpoint = if open { center as f32 } else { self.midpoint };
+        let place = |i: usize| {
+            let row = cyclic_distance(i as f32 - midpoint);
+            let y = screen.center().y + step * row - pixel::SLOT / 2.;
             // Each number stands left of its slot.
-            let corner = egui::pos2(screen.left() + EDGE + 10.0, top + step * i as f32);
+            let corner = egui::pos2(screen.left() + SLOT_LEFT, y);
             Rect::from_min_size(corner, Vec2::splat(pixel::SLOT))
         };
         for i in 0..SLOTS {
+            let distance = cyclic_distance(i as f32 - center as f32).abs();
+            let edge = 4.5 - cyclic_distance(i as f32 - midpoint).abs();
+            let alpha = (reveal - distance).clamp(0., 1.) * (edge * 2.).min(1.);
+            if alpha < 0.001 {
+                continue;
+            }
+            let mut painter = ui.painter().clone();
+            painter.multiply_opacity(alpha);
             let rect = place(i);
             let sense = if open {
                 Sense::click_and_drag()
@@ -267,21 +559,26 @@ impl Hud {
                 Sense::hover()
             };
             let response = ui.interact(rect, ui.scope_id().with(("slot", i)), sense);
-            let selected = i == self.hotbar.selected;
+            let selected = i == center;
             let hovered = open && response.contains_pointer();
             let block = self.hotbar.slots[i].and_then(|id| self.block(id));
-            pixel::slot(ui.painter(), rect, block.map(|b| &b.icon), hovered);
+            pixel::slot(&painter, rect, block.map(|b| &b.icon), hovered);
             let color = if selected { pixel::ACCENT } else { pixel::TEXT };
             let number = (i + 1).to_string();
             let place = rect.left_center() - vec2(4.0, 0.0);
-            pixel::text(ui.painter(), place, Align2::RIGHT_CENTER, &number, color);
+            pixel::text(&painter, place, Align2::RIGHT_CENTER, &number, color);
             if let Some(block) = block
-                && (selected || hovered)
+                && selected
+                && !open
+                && self.label_seconds > 0.
             {
+                painter.multiply_opacity((self.label_seconds / 0.3).min(1.));
                 let place = rect.right_center() + vec2(6.0, 0.0);
                 let label = block.label();
+                let mut clip = painter.clip_rect();
+                clip.max.x = screen.center().x - 16.;
                 pixel::text(
-                    ui.painter(),
+                    &painter.with_clip_rect(clip),
                     place,
                     Align2::LEFT_CENTER,
                     &label,
@@ -292,7 +589,9 @@ impl Hud {
                 self.change_slot(i, &response);
             }
         }
-        pixel::frame(ui.painter(), place(self.hotbar.selected));
+        let mut painter = ui.painter().clone();
+        painter.multiply_opacity(reveal.min(1.));
+        pixel::frame(&painter, place(center));
     }
 
     fn change_slot(&mut self, i: usize, response: &Response) {
@@ -382,6 +681,14 @@ impl Hud {
             if pixel::button(ui, "Resume") {
                 self.screen = Screen::Play;
             }
+            let (label, next) = if self.survival {
+                ("Mode: Survival", "creative")
+            } else {
+                ("Mode: Creative", "survival")
+            };
+            if pixel::button(ui, label) {
+                self.wish = Some(Wish::PlayMode(next));
+            }
             if pixel::button(ui, "Settings") {
                 self.screen = Screen::Settings;
             }
@@ -410,7 +717,7 @@ impl Hud {
     }
 
     fn draw_settings(&mut self, ui: &mut Ui) {
-        pixel::panel(ui, "settings", "Settings", MENU, |ui| {
+        pixel::panel(ui, "settings", "Settings", SETTINGS_WIDTH, |ui| {
             let s = &mut self.settings;
             let label = format!("Full detail: {} blocks", s.near * 16);
             let (low, high) = settings::NEAR.into_inner();
@@ -450,27 +757,63 @@ impl Hud {
             let limit = pixel::slider(ui, &label, limit, range, settings::FPS_STEP.into());
             s.fps_limit = Some(limit as u16).filter(|limit| *limit < unlimited);
 
-            for (name, on) in [
-                #[cfg(not(target_arch = "wasm32"))]
-                ("V-sync", &mut s.vsync),
-                ("Camera effects", &mut s.camera_effects),
-                ("Show FPS", &mut s.show_fps),
-                ("Show coordinates", &mut s.show_position),
-            ] {
+            let toggle = |ui: &mut Ui, name: &str, on: &mut bool| {
                 let label = format!("{name}: {}", if *on { "on" } else { "off" });
                 *on ^= pixel::button(ui, &label);
-            }
-            ui.add_space(6.0);
-            if pixel::button(ui, "Reset to defaults") {
-                let hotbar = std::mem::take(&mut s.hotbar);
-                *s = Settings {
-                    hotbar,
-                    ..Settings::default()
+            };
+            ui.columns(2, |columns| {
+                toggle(&mut columns[0], "Camera effects", &mut s.camera_effects);
+                #[cfg(not(target_arch = "wasm32"))]
+                toggle(&mut columns[1], "V-sync", &mut s.vsync);
+            });
+            ui.columns(2, |columns| {
+                toggle(&mut columns[0], "F3 FPS", &mut s.show_fps);
+                toggle(&mut columns[1], "F3 coordinates", &mut s.show_position);
+            });
+            let hand = if s.left_handed { "left" } else { "right" };
+            let visibility = |ui: &mut Ui, name: &str, choice: &mut settings::Visibility| {
+                use settings::Visibility::*;
+                if pixel::button(ui, &format!("{name}: {choice:?}")) {
+                    *choice = match *choice {
+                        Always => Dynamic,
+                        Dynamic => Hidden,
+                        Hidden => Always,
+                    };
+                }
+            };
+            ui.columns(3, |columns| {
+                visibility(&mut columns[0], "Health", &mut s.health);
+                visibility(&mut columns[1], "Thirst", &mut s.thirst);
+                visibility(&mut columns[2], "Hunger", &mut s.hunger);
+            });
+            ui.columns(2, |columns| {
+                visibility(&mut columns[0], "Breath", &mut s.breath);
+                visibility(&mut columns[1], "Map", &mut s.minimap);
+            });
+            ui.columns(3, |columns| {
+                visibility(&mut columns[0], "Bar", &mut s.carousel);
+                s.left_handed ^= pixel::button(&mut columns[1], &format!("Main hand: {hand}"));
+                let scale = if s.hud_scale == 0 {
+                    "Auto".to_owned()
+                } else {
+                    format!("{}×", s.hud_scale)
                 };
-            }
-            if pixel::button(ui, "Back") {
-                self.screen = Screen::Menu;
-            }
+                if pixel::button(&mut columns[2], &format!("HUD: {scale}")) {
+                    s.hud_scale = (s.hud_scale + 1) % 5;
+                }
+            });
+            ui.columns(2, |columns| {
+                if pixel::button(&mut columns[0], "Reset to defaults") {
+                    let hotbar = std::mem::take(&mut s.hotbar);
+                    *s = Settings {
+                        hotbar,
+                        ..Settings::default()
+                    };
+                }
+                if pixel::button(&mut columns[1], "Back") {
+                    self.screen = Screen::Menu;
+                }
+            });
         });
     }
 
@@ -506,6 +849,7 @@ impl Hud {
     }
 
     fn remember_hotbar(&mut self) {
+        self.hotbar.triggered = true;
         let name = |id: &Option<u16>| Some(self.block((*id)?)?.name.clone());
         self.settings.hotbar = self.hotbar.slots.iter().map(name).collect();
     }
@@ -528,6 +872,12 @@ impl Fps {
             (self.frames, self.seconds) = (0, 0.0);
         }
     }
+}
+
+/// The shortest signed distance around the ring, also across the 9/1 seam.
+fn cyclic_distance(distance: f32) -> f32 {
+    let n = SLOTS as f32;
+    (distance + n / 2.).rem_euclid(n) - n / 2.
 }
 
 #[cfg(test)]

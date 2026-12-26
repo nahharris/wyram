@@ -65,11 +65,32 @@ defmodule Wyram.Web.ClientPortTest do
 
     start_supervised!({Sky, generation: generation, directory: "session"})
     port = start_supervised!(ClientPort)
-    assert_receive {:packet, %{"type" => "hello", "distant" => view}}
+    assert_receive {:packet, %{"type" => "hello", "distant" => view, "world_start" => [0.5, 0.5]}}
     {:ok, port: port, view: view}
   end
 
   defp page_sends(port, packet), do: send(port, {:wasm, JSON.encode!(packet)})
+
+  test "hand use requires an explicit selection and epoch", %{port: port} do
+    page_sends(port, %{type: "use_hand", epoch: 2})
+    page_sends(port, %{type: "use_hand", epoch: 3, held: nil})
+    click = %{type: "use_hand", epoch: 4, held: nil, yaw: 1.5, pitch: -0.25}
+    page_sends(port, %{click | yaw: "bad"})
+    page_sends(port, %{click | pitch: 1.56})
+    page_sends(port, Map.delete(click, :held))
+    page_sends(port, click)
+    assert_receive {:use_hand, 4, nil, {1.5, -0.25}}
+    refute_received {:use_hand, _, _, _}
+  end
+
+  test "the menu accepts only known play modes", %{port: port} do
+    page_sends(port, %{type: "set_play_mode", mode: "unknown"})
+    page_sends(port, %{type: "set_play_mode", mode: "survival"})
+    page_sends(port, %{type: "set_play_mode", mode: "creative"})
+    assert_receive {:play_mode, :survival}
+    assert_receive {:play_mode, :creative}
+    refute_received {:play_mode, _}
+  end
 
   test "the browser starts at radius four with three rings and accepts view changes", %{
     port: port,

@@ -59,6 +59,7 @@ defmodule Wyram.Character.DefinitionTest do
           {%Land{}, heavy: [0, 40.0, "hard"], hardest: [20.5, 101], early: [-0.1, 0.6]},
           {%Land{}, kept: [-0.1, 1.1, 0.1], kept_least: [-0.1, 0.7], heavy_duration: [0, 4]},
           {%Land{}, duration: [0, 4], rolling_speed: [0]},
+          {%Land{}, safe_speed: [-1, 40], lethal_speed: [27, 101], roll_relief: [-1, 101]},
           {%Bounce{}, least: [0, "low"], boost: [-1, 101], highest: [0, 101]},
           {%Bounce{}, late: [-0.1, 0.6], early: [-0.1, 0.6]},
           {%Sneak{}, speed: [0]},

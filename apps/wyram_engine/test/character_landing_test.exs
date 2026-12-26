@@ -27,6 +27,101 @@ defmodule Wyram.Engine.CharacterLandingTest do
   @roll %{@run | rolling: true}
   @abilities [%Roll{}, %Jump{}, %Land{}, %Sneak{}, %Walk{}, %Slide{}]
 
+  test "both needs gate running and recovery and share one nonlethal loss" do
+    advance = fn hunger, thirst, health, input ->
+      body = %{falling(0, 0) | grounded: true, play_mode: :survival}
+      survival = %{body.survival | health: health, thirst: thirst, hunger: hunger}
+      State.snapshot(step(%{body | survival: survival}, input))
+    end
+
+    run = advance.(1 / 3, 1 / 3, 0.5, @run)
+    assert run.mode == :run and run.health > 0.5
+    assert run.hunger < advance.(1 / 3, 1 / 3, 0.5, Input.idle()).hunger
+    assert %{mode: :walk, health: 0.5} = advance.(0.333, 1.0, 0.5, @run)
+
+    for {food, water} <- [{0.0, 0.0}, {1.0, 0.0}, {0.0, 1.0}] do
+      assert %{mode: :walk, health: 0.49975} = advance.(food, water, 0.5, @run)
+      assert advance.(food, water, 0.25001, @run).health == 0.25
+      assert advance.(food, water, 0.1, @run).health == 0.1
+    end
+  end
+
+  test "effort costs water and only rested dwarves run and recover" do
+    body = %{falling(0, 0) | grounded: true, play_mode: :survival}
+
+    advance = fn thirst, health, input ->
+      body = %{body | survival: %{body.survival | health: health, thirst: thirst}}
+      State.snapshot(step(body, input))
+    end
+
+    rested = advance.(1 / 3, 0.5, @run)
+    assert rested.mode == :run
+    assert rested.health > 0.5
+    assert rested.thirst < advance.(1 / 3, 0.5, Input.idle()).thirst
+    assert %{mode: :walk, health: 0.5} = advance.(0.333, 0.5, @run)
+    assert advance.(0.0, 0.5, @run).health < 0.5
+    assert advance.(0.0, 0.25001, @run).health == 0.25
+    assert advance.(0.0, 0.1, @run).health == 0.1
+
+    empty = put_in(body.survival.thirst, 0.0)
+
+    assert %{mode: :run, thirst: +0.0} =
+             State.snapshot(step(%{empty | play_mode: :creative}, @run))
+
+    falling = %{empty | position: {0.5, 0.1, 0.5}, grounded: false, velocity: {0.0, -40.0, 0.0}}
+    assert %{health: 1.0, harm_sequence: hit} = State.snapshot(step(falling, @run))
+    assert hit > 0
+  end
+
+  test "a fast downward sweep that only hits a wall leaves health full" do
+    wall = &world(&1, fn {_, _, z} -> z < 0 end)
+    body = falling(3)
+    hit = step(%{body | play_mode: :survival, velocity: {0.0, -40.0, -29.0}}, @run, wall)
+    assert %{health: 1.0, grounded: false, velocity: [_, down, stopped]} = State.snapshot(hit)
+    assert down == -40 and stopped == 0
+  end
+
+  test "terminal impact returns once to the original start, clearing the old contact" do
+    body = falling(2)
+    falling = State.teleport(body, {2.0, 0.1, 0.5}, {0.0, 0.0}, 1)
+    returned = step(%{falling | play_mode: :survival, velocity: {0.0, -40.0, 0.0}}, @run)
+
+    assert %{health: 1.0, feet: [0.5, 2.0, 0.5], action: nil} =
+             State.snapshot(returned)
+
+    assert State.snapshot(returned).velocity == [0, 0, 0]
+    next = State.snapshot(step(returned, @run))
+    assert next.y < State.snapshot(returned).y
+    assert next.health == 1.0
+  end
+
+  test "recovery gains five percent in four active seconds and stops at full" do
+    body = falling(0.1)
+    hurt = step(%{body | play_mode: :survival, velocity: {0.0, -33.0, 0.0}}, @run)
+    paused = List.last(trace(%{hurt | play_mode: :creative}, Input.idle(), 200))
+    assert State.snapshot(paused).health == State.snapshot(hurt).health
+    resumed = List.last(trace(%{paused | play_mode: :survival}, Input.idle(), 200))
+    assert_in_delta State.snapshot(resumed).health, State.snapshot(hurt).health + 0.05, 1.0e-9
+    assert State.snapshot(List.last(trace(resumed, Input.idle(), 2200))).health == 1.0
+  end
+
+  test "only a downward landing costs health, once, with credit for a successful roll" do
+    for {impact, input, remaining} <- [
+          {26.99, @run, 1.0},
+          {27, @run, 1.0},
+          {27.01, @run, 12.99 / 13},
+          {33.5, @run, 0.5},
+          {35, @roll, 1.0},
+          {40, @roll, 8 / 13},
+          {35, %{@roll | cancel_actions: true}, 5 / 13}
+        ] do
+      creature = falling(0.1, 9, body: %Body{gravity: 0.0})
+      landed = step(%{creature | play_mode: :survival, velocity: {0.0, -impact, -9.0}}, input)
+      assert_in_delta State.snapshot(landed).health, remaining, 1.0e-8
+      assert State.snapshot(step(landed, @run)).health >= remaining - 1.0e-8
+    end
+  end
+
   test "jumps and drops of up to five blocks cost no speed" do
     for height <- [1, 2, 3, 4, 5] do
       {before, landed, _} = land(falling(height), fn _ -> @run end)

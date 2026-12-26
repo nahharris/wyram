@@ -1,5 +1,7 @@
 defmodule Wyram.Character.State do
   @moduledoc "Pure fixed-step character authority, independent of actor ownership and presentation."
+  alias Wyram.Block.Ref
+
   alias Wyram.Character.{
     Action,
     Body,
@@ -26,6 +28,13 @@ defmodule Wyram.Character.State do
             action: nil,
             unavailable: false,
             mode: :walk,
+            play_mode: :creative,
+            survival: %{health: 1.0, thirst: 1.0, hunger: 1.0, breath: 1.0},
+            harm_sequence: 0,
+            respawn: nil,
+            burn: nil,
+            drink: nil,
+            start: {0.5, 71.38, 0.5},
             carried: false,
             posture: :stand,
             radius: 0.28,
@@ -53,6 +62,13 @@ defmodule Wyram.Character.State do
           action: Action.t() | nil,
           unavailable: boolean(),
           mode: atom(),
+          play_mode: :creative | :survival,
+          survival: %{health: float(), thirst: float(), hunger: float(), breath: float()},
+          harm_sequence: non_neg_integer(),
+          respawn: non_neg_integer() | nil,
+          burn: String.t() | nil,
+          drink: String.t() | nil,
+          start: vector(),
           carried: boolean(),
           posture: atom(),
           radius: number(),
@@ -84,6 +100,7 @@ defmodule Wyram.Character.State do
       body: body,
       abilities: Runner.entries(abilities),
       position: position,
+      start: position,
       radius: body.radius,
       height: height,
       eye_height: eye
@@ -96,6 +113,8 @@ defmodule Wyram.Character.State do
       new(definition.body, definition.abilities, definition.position)
       | model: definition.model,
         poses: definition.poses,
+        burn: definition.burn && Ref.canonical_id(definition.burn),
+        drink: definition.drink && Ref.canonical_id(definition.drink),
         yaw: definition.yaw,
         pitch: definition.pitch
     }
@@ -166,6 +185,12 @@ defmodule Wyram.Character.State do
       grounded: state.grounded,
       unavailable: state.unavailable,
       mode: state.mode,
+      play_mode: state.play_mode,
+      health: state.survival.health,
+      thirst: state.survival.thirst,
+      breath: state.survival.breath,
+      hunger: state.survival.hunger,
+      harm_sequence: state.harm_sequence,
       action: snapshot_action(state.action),
       shown: snapshot_shown(state.abilities),
       pose: snapshot_pose(state),

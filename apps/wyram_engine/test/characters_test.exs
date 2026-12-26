@@ -1,8 +1,256 @@
 defmodule Wyram.Engine.CharactersTest do
   use ExUnit.Case, async: true
   alias Wyram.Ability.{Fly, Jump, Walk}
+  alias Wyram.Block.Ref
   alias Wyram.Character.{Body, Definition}
-  alias Wyram.Engine.{Characters, PlayerEdit}
+  alias Wyram.Engine.{Characters, PlayerEdit, WorldSave}
+
+  @tag :tmp_dir
+  test "a dive resumes from frozen breath across a Creative restart", %{tmp_dir: dir} do
+    water = Wyram.TestTerrain.build(fn _ -> :water end)
+
+    open = fn directory ->
+      definition = %Definition{
+        body: %Body{gravity: 0.0},
+        abilities: [],
+        position: {0.5, 0.5, 0.5}
+      }
+
+      pid =
+        start_supervised!(
+          {Characters,
+           name: nil,
+           tick: false,
+           directory: directory,
+           definitions: [definition],
+           collision: water,
+           publish: fn _ -> :ok end}
+        )
+
+      Characters.connect(pid)
+      pid
+    end
+
+    :ok =
+      WorldSave.write_player(dir, :survival, %{health: 0.4, thirst: 0.2, hunger: 0.7, breath: 1.0})
+
+    player = open.(dir)
+    Characters.play_mode(:survival, player)
+    for _ <- 1..33, do: send(player, :tick)
+    %{health: 0.4, thirst: thirst, hunger: hunger, breath: left} = Characters.snapshot(player)
+    assert_in_delta thirst, 0.2 - 33 / 72_000, 1.0e-9
+    assert_in_delta hunger, 0.7 - 33 / 144_000, 1.0e-9
+    assert left < 1.0
+    Characters.play_mode(:creative, player)
+    for _ <- 1..50, do: send(player, :tick)
+    assert Characters.snapshot(player).breath == left
+    stop_supervised!(Characters)
+    resumed = open.(dir)
+
+    assert %{health: 0.4, thirst: ^thirst, hunger: ^hunger, breath: ^left, play_mode: :creative} =
+             Characters.snapshot(resumed)
+
+    Characters.play_mode(:survival, resumed)
+    send(resumed, :tick)
+    assert_in_delta Characters.snapshot(resumed).breath, 0.966, 1.0e-9
+    stop_supervised!(Characters)
+
+    # A world reopened after abrupt interruption sees the first hit, then
+    # one checkpoint per simulation second during sustained harm.
+    assert :ok = WorldSave.write_player(dir, :survival, %{health: 1.0, breath: 0.0})
+    drowning = open.(dir)
+    for _ <- 1..49, do: send(drowning, :tick)
+    assert_in_delta Characters.snapshot(drowning).health, 0.902, 1.0e-9
+    assert_in_delta WorldSave.read_survival(dir).health, 0.998, 1.0e-9
+    send(drowning, :tick)
+    assert_in_delta Characters.snapshot(drowning).health, 0.9, 1.0e-9
+    assert_in_delta WorldSave.read_survival(dir).health, 0.9, 1.0e-9
+    stop_supervised!(Characters)
+    assert Characters.snapshot(open.(Path.join(dir, "other"))).breath == 1.0
+  end
+
+  @tag :tmp_dir
+  test "a hurt player resumes after Creative and restart at the same active time", %{tmp_dir: dir} do
+    floor = fn queries ->
+      {:ok,
+       Enum.map(queries, fn {{x, y, z}, {dx, dy, dz}, _, _} ->
+         {{x + dx, max(0.0, y + dy), z + dz}, {false, y + dy < 0, false}, false, {nil, nil, nil}}
+       end)}
+    end
+
+    open = fn directory ->
+      definition = %Definition{
+        body: %Body{},
+        abilities: [%Wyram.Ability.Land{}, %Walk{}],
+        position: {0.5, 15.0, 0.5}
+      }
+
+      pid =
+        start_supervised!(
+          {Characters,
+           name: nil,
+           tick: false,
+           directory: directory,
+           definitions: [definition],
+           collision: floor,
+           publish: fn _ -> :ok end}
+        )
+
+      Characters.connect(pid)
+      pid
+    end
+
+    player = open.(dir)
+    Characters.play_mode(:survival, player)
+    for _ <- 1..60, do: send(player, :tick)
+    %{health: hurt, thirst: thirst, hunger: hunger} = Characters.snapshot(player)
+    assert_in_delta hunger, 1 - 60 / 144_000, 1.0e-9
+    assert_in_delta thirst, 1 - 60 / 72_000, 1.0e-9
+    assert hurt > 0 and hurt < 1
+    Characters.play_mode(:creative, player)
+    for _ <- 1..300, do: send(player, :tick)
+    assert Characters.snapshot(player).health == hurt
+    stop_supervised!(Characters)
+    reopened = open.(dir)
+
+    assert %{health: ^hurt, thirst: ^thirst, hunger: ^hunger, play_mode: :creative} =
+             Characters.snapshot(reopened)
+
+    Characters.play_mode(:survival, reopened)
+    send(reopened, :tick)
+    assert_in_delta Characters.snapshot(reopened).health, hurt + 0.00025, 1.0e-9
+    stop_supervised!(Characters)
+    resumed = Characters.snapshot(open.(dir))
+    assert_in_delta resumed.hunger, hunger - 1 / 144_000, 1.0e-9
+    assert_in_delta resumed.thirst, thirst - 1 / 72_000, 1.0e-9
+    assert resumed.play_mode == :survival
+    assert_in_delta resumed.health, hurt + 0.00025, 1.0e-9
+    stop_supervised!(Characters)
+    assert Characters.snapshot(open.(Path.join(dir, "other"))).health == 1.0
+  end
+
+  @tag :tmp_dir
+  test "empty-hand use checks the current water, reach, epoch and mode without healing", %{
+    tmp_dir: dir
+  } do
+    alias Wyram.Engine.WorldSave
+    :ok = WorldSave.write_player(dir, :survival, %{health: 0.4, thirst: 0.2})
+
+    definition = %Definition{
+      drink: Ref.new!("test", "water"),
+      body: %Body{},
+      abilities: [%Walk{}],
+      position: {0.5, 0.0, 0.5}
+    }
+
+    {:ok, world} = Agent.start_link(fn -> %{} end)
+    read = fn cells -> Agent.get(world, &Map.take(&1, cells)) end
+
+    pid =
+      start_supervised!(
+        {Characters,
+         name: nil,
+         tick: false,
+         directory: dir,
+         definitions: [definition],
+         read_cells: read,
+         publish: fn _ -> :ok end}
+      )
+
+    Characters.connect(pid)
+    water = %{{0, 1, -2} => "test:water"}
+
+    for cells <- [
+          %{},
+          %{{0, 1, -1} => "wyram:lava"},
+          %{{0, 1, -5} => "test:water"},
+          Map.put(water, {0, 1, -1}, "stone")
+        ] do
+      Agent.update(world, fn _ -> cells end)
+      Characters.use_hand(0, nil, {0.0, 0.0}, pid)
+      assert Characters.snapshot(pid).thirst == 0.2
+    end
+
+    Agent.update(world, fn _ -> water end)
+    Characters.use_hand(1, nil, {0.0, 0.0}, pid)
+    Characters.use_hand(0, 12, {0.0, 0.0}, pid)
+    assert Characters.snapshot(pid).thirst == 0.2
+    Characters.play_mode(:creative, pid)
+    Characters.use_hand(0, nil, {0.0, 0.0}, pid)
+    assert Characters.snapshot(pid).thirst == 0.2
+    Characters.play_mode(:survival, pid)
+    Characters.use_hand(0, nil, {0.0, 0.0}, pid)
+    assert %{health: 0.4, thirst: 1.0} = Characters.snapshot(pid)
+    assert WorldSave.read_survival(dir).thirst == 1.0
+  end
+
+  @tag :tmp_dir
+  test "death clears held input and starts a fresh epoch above an obstructed start", %{
+    tmp_dir: dir
+  } do
+    :ok = WorldSave.write_player(dir, :survival, %{health: 0.001, breath: 0.0, thirst: 0.2})
+
+    terrain =
+      Wyram.TestTerrain.build(fn
+        {_, y, _} when y < 0 -> :water
+        {0, 3, 0} -> :stone
+        _ -> nil
+      end)
+
+    definition = %Definition{
+      drink: Ref.new!("test", "water"),
+      body: %Body{gravity: 0.0},
+      abilities: [%Walk{}],
+      position: {0.5, 2.0, 0.5}
+    }
+
+    pid =
+      start_supervised!(
+        {Characters,
+         name: nil,
+         tick: false,
+         directory: dir,
+         definitions: [definition],
+         collision: terrain,
+         publish: fn _ -> :ok end,
+         read_cells: fn cells -> Map.take(%{{0, 5, -1} => "test:water"}, cells) end}
+      )
+
+    Characters.connect(pid)
+    :ok = Characters.teleport(0.5, -2.0, 0.5, 0, 0, pid)
+    Characters.input(intent(8, 1), pid)
+    send(pid, :tick)
+
+    assert %{
+             feet: [0.5, 4.0, 0.5],
+             epoch: 2,
+             input_sequence: 0,
+             health: 1.0,
+             breath: 1.0,
+             harm_sequence: hit,
+             posture: :stand
+           } = Characters.snapshot(pid)
+
+    Characters.input(intent(9, 1), pid)
+    Characters.use_hand(1, nil, {0.0, 0.0}, pid)
+    send(pid, :tick)
+
+    assert %{
+             feet: [0.5, 4.0, 0.5],
+             epoch: 2,
+             input_sequence: 0,
+             health: 1.0,
+             harm_sequence: ^hit,
+             thirst: thirst
+           } = Characters.snapshot(pid)
+
+    assert thirst < 0.2
+    Characters.use_hand(2, nil, {0.0, 0.0}, pid)
+    assert Characters.snapshot(pid).thirst == 1.0
+    Characters.input(intent(1, 2), pid)
+    send(pid, :tick)
+    assert Characters.snapshot(pid).input_sequence == 1
+  end
 
   defp intent(sequence, epoch) do
     %{
@@ -585,6 +833,38 @@ defmodule Wyram.Engine.CharactersTest do
     [low, high, Tuple.to_list(cell)]
     |> Enum.zip_with(fn [a, b, c] -> a < c + 1 - 1.0e-6 and b > c + 1.0e-6 end)
     |> Enum.all?()
+  end
+
+  test "Survival ends active flight and spends denied presses without replacing the dwarf" do
+    pid = owner([%Fly{}, %Walk{}], Wyram.TestTerrain.build(fn _ -> nil end))
+    assert Characters.snapshot(pid).play_mode == :creative
+    Characters.input(Map.put(intent(1, 0), "flight_request", 1), pid)
+    assert %{mode: :fly, feet: feet, epoch: epoch} = step(pid)
+
+    Characters.play_mode(:survival, pid)
+
+    assert %{play_mode: :survival, feet: ^feet, epoch: ^epoch, action: nil} =
+             Characters.snapshot(pid)
+
+    refute step(pid).mode == :fly
+    Characters.input(Map.put(intent(2, 0), "flight_request", 2), pid)
+    refute step(pid).mode == :fly
+
+    Characters.input(Map.put(intent(3, 0), "flight_request", 3), pid)
+    Characters.play_mode(:creative, pid)
+    refute step(pid).mode == :fly
+    Characters.input(Map.put(intent(4, 0), "flight_request", 4), pid)
+    assert step(pid).mode == :fly
+    Characters.play_mode(:survival, pid)
+    Characters.play_mode(:creative, pid)
+    refute step(pid).mode == :fly
+
+    Characters.play_mode(:survival, pid)
+    Characters.input(Map.put(intent(5, 0), "flight_request", 5), pid)
+    Characters.play_mode(:creative, pid)
+    Characters.connect(pid)
+    Characters.input(Map.put(intent(1, 0), "flight_request", 1), pid)
+    assert step(pid).mode == :fly
   end
 
   defp owner(abilities, collision) do

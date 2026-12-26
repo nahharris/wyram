@@ -19,6 +19,8 @@ mod descriptors;
 mod double_tap;
 #[path = "../../../native/crates/wyram_client/src/effects.rs"]
 mod effects;
+#[path = "../../../native/crates/wyram_client/src/hotbar.rs"]
+mod hotbar;
 #[path = "../../../native/crates/wyram_client/src/replica.rs"]
 mod replica;
 

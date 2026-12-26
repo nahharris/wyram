@@ -1,3 +1,4 @@
+use crate::paint::{self, Piece};
 use crate::{
     animation::Animator,
     camera::View,
@@ -7,15 +8,28 @@ use crate::{
     rope::{self, Hand, Line},
     world::{Vertex, VoxelWorld},
 };
-use glam::Vec3;
+use glam::{Mat4, Quat, Vec3};
+
+mod carried;
 use std::collections::{HashMap, HashSet};
 
 /// How many characters are drawn.
 const MOST: usize = 16;
-pub const MAX_VERTICES: usize = rig::MAX_VERTICES + MOST * rope::MAX_VERTICES;
+pub const MAX_VERTICES: usize =
+    rig::MAX_VERTICES + MOST * rope::MAX_VERTICES + carried::MAX_VERTICES;
 
 #[derive(Default)]
 pub struct Scene {
+    pub left_handed: bool,
+    pub selected: Option<u16>,
+    pub pieces: HashMap<u16, Piece>,
+    pub aspect: f32,
+    /// Fraction of the window width reserved on the selected hand’s side.
+    pub hand_inset: f32,
+    pub up: Vec3,
+    pub bob: [f32; 2],
+    /// The camera-relative piece is visible but never cast a world shadow.
+    pub foreground: std::ops::Range<u32>,
     models: HashMap<String, Rig>,
     poses: Poses,
     peers: HashMap<String, Replica>,
@@ -71,6 +85,7 @@ impl Scene {
     ) -> (Vec<Vertex>, usize) {
         let mut vertices = Vec::new();
         let mut seen = 0;
+        self.foreground = 0..0;
         for replica in self.peers.values().chain([player]) {
             let Some(state) = &replica.state else {
                 continue;
@@ -80,13 +95,57 @@ impl Scene {
             };
             let feet = replica.sample(world) - Vec3::Y * state.eye_height;
             let animator = self.animators.entry(state.id.clone()).or_default();
-            let poses = animator.sample(model, &self.poses, state, dt, replica.age());
+            let mut poses = animator.sample(model, &self.poses, state, dt, replica.age());
             let height = state.standing_height.unwrap_or(model.source.base_height);
-            let (body, hand) = model.drawn(feet, animator.yaw(), height, &poses);
-            let hidden = !view.show_player && std::ptr::eq(replica, player);
+            let local = std::ptr::eq(replica, player);
+            let left = local && self.left_handed;
+            let piece = self
+                .selected
+                .filter(|_| local)
+                .and_then(|id| self.pieces.get(&id));
+            let using_rope = state.pose.is_some()
+                && matches!(
+                    rope::Rope::of(state),
+                    Some(rope::Rope::Flying { .. } | rope::Rope::Attached { .. })
+                );
+            if using_rope && left {
+                carried::mirror_arms(model, &mut poses);
+            }
+            if piece.is_some()
+                && !using_rope
+                && state.grounded
+                && !state.unavailable
+                && state.action.is_none()
+                && state.posture != "prone"
+            {
+                carried::pose(model, &mut poses, left);
+            }
+            let (body, hand) = model.drawn(feet, animator.yaw(), height, &poses, left);
+            let hidden = !view.show_player && local;
+            if let Some(piece) = piece {
+                let start = vertices.len();
+                let transform = if hidden {
+                    carried::first(self, view, field_of_view, piece.height)
+                } else {
+                    let size = height * 0.21;
+                    Mat4::from_translation(hand)
+                        * Mat4::from_rotation_y(-animator.yaw())
+                        * Mat4::from_scale(Vec3::splat(size))
+                        * Mat4::from_translation(Vec3::new(
+                            if left { -0.39 } else { 0.39 },
+                            0.43,
+                            -0.14,
+                        ))
+                        * Mat4::from_rotation_y(if left { -0.5 } else { 0.5 })
+                };
+                carried::draw(&mut vertices, piece, transform, hidden);
+                if hidden {
+                    self.foreground = start as u32..vertices.len() as u32;
+                }
+            }
             let hand = Hand {
                 place: if hidden {
-                    below(view, field_of_view)
+                    below(view, field_of_view, left)
                 } else {
                     hand
                 },
@@ -108,13 +167,14 @@ impl Scene {
     }
 }
 
-/// Where the rope of a player without a body starts: ahead and to the right, just below the view.
-fn below(view: &View, field_of_view: f32) -> Vec3 {
+/// Where the rope of a player without a body starts: ahead on the chosen side, just below the view.
+fn below(view: &View, field_of_view: f32, left: bool) -> Vec3 {
     const AHEAD: f32 = 0.4;
     let edge = (field_of_view.to_radians() * 0.5).tan() * AHEAD;
     let right = view.direction.cross(Vec3::Y).normalize_or(Vec3::X);
     let up = right.cross(view.direction);
-    view.position + view.direction * AHEAD + right * (0.8 * edge) - up * (1.1 * edge)
+    view.position + view.direction * AHEAD + right * (if left { -0.8 } else { 0.8 } * edge)
+        - up * (1.1 * edge)
 }
 
 #[cfg(test)]

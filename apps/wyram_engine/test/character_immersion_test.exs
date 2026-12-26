@@ -149,6 +149,108 @@ defmodule Wyram.Engine.CharacterImmersionTest do
     end
   end
 
+  test "empty thirst neither protects against lava nor repeats the death on dry land" do
+    lake = TestTerrain.build(fn {_, y, _} -> if y < 0, do: :lava end, namespace: "wyram")
+    dwarf = %{creature({0.5, 2.0, 0.5}) | burn: "wyram:lava"}
+    submerged = State.teleport(dwarf, {0.5, -2.0, 0.5}, {0.0, 0.0}, 1)
+    vitals = %{dwarf.survival | health: 0.01, thirst: 0.0}
+    hurt = step(%{submerged | play_mode: :survival, survival: vitals}, Input.idle(), lake)
+    assert_in_delta State.snapshot(hurt).health, 1 / 300, 1.0e-9
+
+    returned = step(hurt, Input.idle(), lake)
+
+    assert %{health: 1.0, thirst: +0.0, feet: [0.5, 2.0, 0.5], harm_sequence: hit} =
+             State.snapshot(returned)
+
+    safe = step(returned, %{Input.idle() | right: 1.0}, lake)
+    assert %{health: 0.99975, harm_sequence: ^hit, feet: [x, 2.0, 0.5]} = State.snapshot(safe)
+    assert x > 0.5
+  end
+
+  test "lava and drowning together cause a single return with both needs empty" do
+    lake = TestTerrain.build(fn {_, y, _} -> if y < 0, do: :lava end, namespace: "wyram")
+    dwarf = %{creature({0.5, 2.0, 0.5}) | burn: "wyram:lava"}
+    submerged = State.teleport(dwarf, {0.5, -2.0, 0.5}, {0.0, 0.0}, 1)
+    # Neither a lava hit (1/150) nor a drowning hit (1/500) alone would kill.
+    vitals = %{health: 0.008, hunger: 0.0, thirst: 0.0, breath: 0.0}
+    paused = step(%{submerged | play_mode: :creative, survival: vitals}, Input.idle(), lake)
+    assert paused.survival == vitals
+    returned = step(%{paused | play_mode: :survival}, Input.idle(), lake)
+
+    assert %{health: 1.0, breath: 1.0, thirst: +0.0, feet: [0.5, 2.0, 0.5], harm_sequence: hit} =
+             State.snapshot(returned)
+
+    assert State.snapshot(returned).hunger == 0.0
+    assert hit == returned.sequence
+
+    assert %{health: 0.99975, breath: 1.0, harm_sequence: ^hit} =
+             State.snapshot(step(returned, Input.idle(), lake))
+  end
+
+  test "a flooded starting column waits for dry standing room without another hit" do
+    water = TestTerrain.build(fn {_, y, _} -> if y < 18, do: :water end)
+    dwarf = creature({0.5, 2.0, 0.5})
+    submerged = State.teleport(dwarf, {0.5, -2.0, 0.5}, {0.0, 0.0}, 1)
+    vitals = %{dwarf.survival | health: 0.001, breath: 0.0}
+    waiting = step(%{submerged | play_mode: :survival, survival: vitals}, Input.idle(), water)
+    assert %{epoch: 1, unavailable: true, harm_sequence: hit} = State.snapshot(waiting)
+    returned = step(waiting, Input.idle(), water)
+
+    assert %{
+             epoch: 2,
+             unavailable: false,
+             health: 1.0,
+             breath: 1.0,
+             feet: [0.5, 18.0, 0.5],
+             harm_sequence: ^hit
+           } = State.snapshot(returned)
+  end
+
+  test "three seconds under lava return the dwarf once to dry land at full health" do
+    lake = TestTerrain.build(fn {_, y, _} -> if y < 0, do: :lava end, namespace: "wyram")
+    dwarf = %{creature({0.5, 2.0, 0.5}) | burn: "wyram:lava"}
+    submerged = State.teleport(dwarf, {0.5, -2.0, 0.5}, {0.0, 0.0}, 1)
+    survivor = advance(%{submerged | play_mode: :survival}, lake, 149)
+    assert_in_delta State.snapshot(survivor).health, 1 / 150, 1.0e-9
+
+    returned = step(survivor, Input.idle(), lake)
+    assert %{health: 1.0, feet: [0.5, 2.0, 0.5]} = State.snapshot(returned)
+    next = step(returned, %{Input.idle() | right: 1.0}, lake)
+    assert %{health: 1.0, feet: [x, 2.0, 0.5]} = State.snapshot(next)
+    assert x > 0.5
+  end
+
+  test "an undeclared hot liquid is harmless even under the game namespace" do
+    lake = TestTerrain.build(fn _ -> :lava end, namespace: "wyram")
+    body = State.new(%Body{}, [%Rooted{}], {0.5, -1.0, 0.5})
+    assert step(%{body | play_mode: :survival}, Input.idle(), lake).survival.health == 1.0
+  end
+
+  test "lava tracks changing depth, freezes in Creative and stops on exit" do
+    shallow = TestTerrain.build(fn {_, y, _} -> if y < 0, do: :lava end, namespace: "wyram")
+    deep = TestTerrain.build(fn _ -> :lava end, namespace: "wyram")
+    dry = TestTerrain.solid(fn _ -> false end)
+    dwarf = %{State.new(%Body{}, [%Rooted{}], {0.5, -0.18, 0.5}) | burn: "wyram:lava"}
+
+    # Three seconds at one tenth of standing height leave nine tenths of health.
+    wading = advance(%{dwarf | play_mode: :survival}, shallow, 150)
+    assert_in_delta State.snapshot(wading).health, 0.9, 1.0e-9
+    paused = advance(%{wading | play_mode: :creative}, deep, 200)
+    assert paused.survival == wading.survival
+    assert_in_delta State.snapshot(wading).thirst, 1 - 150 / 72_000, 1.0e-9
+    submerged = advance(%{paused | play_mode: :survival}, deep, 30)
+    assert_in_delta State.snapshot(submerged).health, 0.7, 1.0e-9
+    escaped = step(submerged, Input.idle(), dry)
+    assert_in_delta State.snapshot(escaped).health, 0.70025, 1.0e-9
+    water = TestTerrain.build(fn _ -> :water end, namespace: "wyram")
+    assert_in_delta State.snapshot(step(submerged, Input.idle(), water)).health, 0.70025, 1.0e-9
+    assert_in_delta State.snapshot(advance(escaped, shallow, 15)).health, 0.69025, 1.0e-9
+  end
+
+  defp advance(body, terrain, ticks) do
+    Enum.reduce(1..ticks, body, fn _, body -> step(body, Input.idle(), terrain) end)
+  end
+
   test "hundreds of creatures get their own answers in one batch" do
     lake = TestTerrain.build(fn {_, y, _} -> if y < 0, do: :water end)
 

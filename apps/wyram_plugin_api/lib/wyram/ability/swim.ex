@@ -353,6 +353,9 @@ defmodule Wyram.Ability.Swim do
     shorten({x, y + up, z})
   end
 
+  @doc false
+  def stroking?(input, phase), do: direction(input, phase) != {0.0, 0.0, 0.0}
+
   # Where the movement keys point along the look.
   defp aim(%{yaw: yaw, pitch: pitch, forward: forward, right: right}),
     do: yaw |> Vector.aim(pitch, forward, right) |> shorten()
