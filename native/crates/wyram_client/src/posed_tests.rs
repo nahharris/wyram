@@ -1027,3 +1027,61 @@ fn an_own_view_of_unknown_parts_is_wrong() {
     assert!(validate(vec![view(json!(["tail"]), 10.)]).is_err());
     assert!(validate(vec![view(json!(["right_arm"]), 91.)]).is_err());
 }
+
+#[test]
+fn a_player_never_sees_where_its_own_limbs_end_at_the_body() {
+    let text = include_str!("fixtures/dwarves.json");
+    let rig = dwarf();
+    let poses = serde_json::from_str::<Catalog>(text).unwrap().poses;
+    // The widest view of the settings with the most that speed adds, on a very wide screen.
+    let up = (120_f32.to_radians() / 2.).tan();
+    let side = up * 32. / 9.;
+    let mut ends = 0;
+    for pose in poses.iter().filter(|pose| !pose["own_view"].is_null()) {
+        let id = pose["id"].as_str().unwrap();
+        let mut actor = Actor::new(&rig, poses.clone());
+        actor.show(id, None);
+        for step in 0..12 {
+            let shown = actor
+                .animator
+                .sample(&rig, &actor.poses, &actor.state, 0.05, 0.);
+            let view = actor.poses.get(id).unwrap().own_view.as_ref().unwrap();
+            for eye_height in [1.125, 0.4375, 0.25] {
+                let vertices = rig.own(view, Mat4::IDENTITY, [1.375, eye_height], &shown);
+                for part in &view.parts {
+                    // The first box of a limb begins at the body. Find its corners there.
+                    let bone = rig.role(part).unwrap();
+                    let before: usize = (0..bone)
+                        .filter(|&other| {
+                            let mut at = Some(other);
+                            while let Some(bone) = at {
+                                if view.parts.iter().any(|part| rig.role(part) == Some(bone)) {
+                                    return true;
+                                }
+                                at = rig.parent(bone);
+                            }
+                            false
+                        })
+                        .map(|bone| rig.source.bones[bone].boxes.len())
+                        .sum();
+                    let mut plain = Vec::new();
+                    crate::rig::cuboid(
+                        &mut plain,
+                        &rig.source.bones[bone].boxes[0],
+                        Mat4::IDENTITY,
+                    );
+                    let top = plain.iter().map(|v| v.position[1]).fold(f32::MIN, f32::max);
+                    for (corner, seen) in plain.iter().zip(&vertices[before * 36..]) {
+                        if corner.position[1] == top {
+                            let [x, y, z] = seen.position;
+                            let visible = z < 0. && x.abs() < -z * side && y.abs() < -z * up;
+                            assert!(!visible, "{id} {step} {part}: {:?}", seen.position);
+                            ends += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(ends > 1000, "{ends}");
+}

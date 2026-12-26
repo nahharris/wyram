@@ -160,7 +160,7 @@ defmodule Wyram.Poses.Attacks do
     %{
       length: 0.42,
       blend: 0.05,
-      own_view: %{parts: [:right_arm], raise: 28},
+      own_view: %{parts: [:right_arm], raise: 38},
       others: :move,
       frames: [
         {0.0,

@@ -50,7 +50,8 @@ defmodule Wyram.Character.Pose do
   - `own_view`: what players see of it on their own body while they look through its eyes, where the
     rest of the body is hidden. `%{parts: [:right_arm], raise: 10}` shows the right arm with all that
     hangs from it. It follows the look, and `raise` turns it up around the eyes by so many degrees, which
-    brings a leg into view. nil shows nothing.
+    brings a leg into view. The end of a limb at the body stays below the view, so it never looks cut
+    off. nil shows nothing.
   """
   @roles [:root, :hips, :torso, :head] ++
            for(
