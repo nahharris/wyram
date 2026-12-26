@@ -40,7 +40,7 @@ Design: [Combat](mechanics/combat.md), [Engineering](mechanics/engineering.md), 
 
 | Mechanic | Where it stands | Source |
 | --- | --- | --- |
-| Combat: weapons, protection, threats | Named only | [Resources and creation](resources-and-creation.md) |
+| Combat: weapons, protection, threats | Designed, not built | [Combat](mechanics/combat.md#the-design-now) |
 | Engineering and machines | Named only | [Resources and creation](resources-and-creation.md) |
 | Magic the player practises: spells, enchantment, persistent workings | Named only. "Future uses of magic in play remain open." | *Surface* biomes |
 | What makes a home or workshop work | Named only | [Roadmap](roadmap.md), release pattern |
@@ -128,7 +128,7 @@ The Surface biome design has proposals for these. Nothing is built, so they are 
 | --- | --- | --- |
 | Ruled out | Stamina as a bar of its own that actions spend. A hungry or thirsty dwarf is tired instead. | [#90](https://github.com/nahharris/wyram/issues/90), [decisions](mechanics/decisions.md), Meeting 2 |
 | Ruled out | Catching up for places away from the dwarf, and over a sleep | [Decisions](mechanics/decisions.md), X1 and X4 |
-| Ruled out | Wear on made things, weapons included | [Decisions](mechanics/decisions.md), Meeting 1 |
+| Ruled out | Parrying | [Decisions](mechanics/decisions.md), G3 |
 | Ruled out | A crafting grid | [Decisions](mechanics/decisions.md), Meeting 1 |
 | Ruled out | A water source that a dwarf carries and places | [Decisions](mechanics/decisions.md), Q3 |
 | Ruled out | Plans to fill, and volume tools in creative play | [Decisions](mechanics/decisions.md), H11 and H12 |

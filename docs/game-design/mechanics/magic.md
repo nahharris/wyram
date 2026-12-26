@@ -2,6 +2,8 @@
 
 Status: Design study after two answered rounds. The Agreed section holds Hannah's decisions. Everything else is this study's reading or default, and the last section lists what is still open.
 
+**Changed since, by the [combat session](decisions.md#combat-design-session-2026-12-26):** gear wears out (G10), and a piece can carry data and stacks with pieces whose data is equal (G11). Text below that says a piece carries no data is older, and the choices that rest on it can be looked at again.
+
 This study covers magic as something a dwarf practises: spells, enchantment and persistent workings. Words follow the [glossary](../../../GLOSSARY.md). Items, health, needs and machines belong to other studies and are only named here.
 
 ## What exists

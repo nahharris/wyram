@@ -206,7 +206,7 @@ A **Form** worked into a building shape of its own, such as a slab, a stair or a
 _Avoid_: Variant, offcut
 
 **Piece**:
-A **Material** in a **Form**: one thing a creature carries or places. Equal pieces are one kind and are counted together.
+A **Material** in a **Form**: one thing a creature carries or places. A piece can carry data of its own, such as how worn it is. Pieces that are equal in every way are counted together.
 _Avoid_: Item stack, object
 
 **Part**:
@@ -237,7 +237,29 @@ _Avoid_: Crafting table, workbench
 Something a **Dwarf** builds from blocks or wears as a **Gadget** that does more where **Magic** is higher. It draws only on its place and its **Material**.
 _Avoid_: Enchantment, device
 
+## Combat
+
+**Light attack**:
+A strike that lands at once.
+_Avoid_: Quick attack, basic attack
+
+**Heavy attack**:
+A strike that is charged first and lands when it is let go, harder the longer it was charged.
+_Avoid_: Power attack, special attack
+
+**Block**, in a fight:
+To hold a shield, a weapon or the arms against a strike. Some harm always gets through.
+_Avoid_: Guard, parry
+
+**Weak spot**:
+A part of a body where a strike harms more, such as the head of a **Dwarf**.
+_Avoid_: Critical hit, headshot
+
 ## Body and needs
+
+**Wounded**:
+What a **Creature** is once it has lost enough health to grow slower and weaker. Badly wounded is the worse step. It is apart from being **Tired**, and the two add up.
+_Avoid_: Injured, crippled
 
 **Tired**:
 What a **Dwarf** is while its hunger or thirst is below a third. A tired dwarf cannot run and is weaker, and there is no stamina apart from this.

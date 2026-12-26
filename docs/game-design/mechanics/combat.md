@@ -1,6 +1,6 @@
 # Combat
 
-Status: Proposals for review. Nothing here is agreed until the Agreed section says so.
+Status: Designed with Hannah on 2026-12-26 and not built. "The design now" is current. Later sections are older and give way to it.
 
 Combat is one of the four creation domains, with engineering, magic and building. The inventory row is "weapons, protection, threats". Words follow the [glossary](../../../GLOSSARY.md). Health, harm and death belong to [body-danger-failure](body-danger-failure.md). What drives a creature belongs to [life](life.md). Weapons as made things belong to [collect-carry-make](collect-carry-make.md).
 
@@ -9,6 +9,128 @@ This page uses the working names of those teams: **health**, **harm**, **kind**,
 Hannah's answers are quoted by the numbers in [decisions](decisions.md): Q1 to Q29 and points 30 and 31 for the first dialog, a letter with a number for a team's round (F3, L8, B5), and X1 to X4 for the coordinator's questions. Other studies are quoted by the title of a decision, because their numbers change with each run.
 
 The meeting is closed. Both rounds of this team are answered. What is still open is listed at the end, each with a default, and is asked when the feature is about to be built.
+
+## The design now
+
+From the combat session of 2026-12-26 (G1 to G16 in [decisions](decisions.md)). **This section holds wherever a later section of this page differs.** The older sections keep the reasoning behind F1 to F13. Lines marked *proposed* are not Hannah's decisions.
+
+### One set of rules for everyone
+
+Every rule and every attack works both ways (G14): light and heavy attacks, cooldowns, charging, interrupting, blocks that leak harm, weak spots, the steps of being hurt, the gain from speed, and the safe moment of a roll for any creature that can roll. A creature differs from a dwarf by its body, which means weight, reach, plates, weak spots, the attacks it has and its capabilities, such as refusing a hook (G16).
+
+**Difficulty sets how skilled an enemy can be.** *Proposed:* it covers how fast a creature reacts, how well it aims at weak spots, blocks, evades and keeps its distance, and how often it punishes a charge. It never changes health or harm.
+
+No creature owes a warning before a light attack. A heavy one is seen while it charges, for a creature as for a dwarf.
+
+**Showing aggression** is an idea of Hannah's (G15): an animation or particles show that a creature means to attack. *Proposed:* it follows the creature's state, from noticing a dwarf, to hostile, to giving up. It never announces a single light attack and never delays one. The pose does most of it, such as raised hackles, a lowered head or a drawn weapon, with particles as an accent, such as snorted breath or kicked-up dust. Each kind has its own, so a player learns to read it.
+
+### Attacks
+
+The movement of the body picks the attack, and each situation has a light and a heavy one (G2). A light attack lands at the click and then needs its cooldown (F1). A heavy one charges while held, up to a limit, and lands on release (G4). The legs stay free.
+
+*Proposed* attacks, light / heavy:
+
+| Body is | Bare hands | One-handed | Two-handed |
+| --- | --- | --- | --- |
+| Standing | punch / kick | cut / thrust | sweep / overhead |
+| Running | shoulder / flying kick | slash / lunge | running sweep / ram |
+| In the air | kick / stomp | slash / downward stab | chop / smash |
+| Sliding | leg sweep / two-foot kick | low cut / low thrust | trip / hooking sweep |
+| Out of a roll | uppercut / rising kick | stab / rising cut | shove / rising swing |
+
+- **Interrupting.** A heavy hit cancels a blow that is being charged, whoever charges it (G9). *Proposed:* it cancels only the charge, and the struck body can still move.
+- **Three kinds of harm** (G8): cut for bare hide, pierce for gaps and weak spots, blunt through plates.
+- **Weak spots** (G6): each kind of creature has its own, the head for most, at about double harm.
+
+### Base weapons
+
+One default of each form is enough (G1). The list and its traits are *proposed*:
+
+| Form | Reach | Area | Speed | Good at |
+| --- | --- | --- | --- | --- |
+| Fists, kicks | tiny, short | one target | fastest, medium | always there, pushing |
+| Dagger | tiny | one target | very fast | weak spots |
+| Short sword | medium | narrow arc | fast | all-round |
+| Greatsword, two-handed | long | wide arc | slow | groups |
+| Rapier | long | thin line | fast | precision |
+| Spear | longest | thin line | medium | distance |
+| Axe, one blade | medium | short arc | medium | harm in one hit |
+| Axe, two blades, two-handed | medium | arc both ways | slow | swinging back at once |
+| Battle hammer, two-handed | medium | small | slowest | plates, pushing |
+| Club | short | arc | medium | cheap |
+| Staff, two-handed | long | arc | fast | sweeping |
+
+### Ranged weapons
+
+Projectiles have real flight and drop, with different speeds and angles (G1). What misses can be picked up, what hits is spent, and thrown blades and axes always come back (G9). *Proposed* forms:
+
+| Form | Speed | Path |
+| --- | --- | --- |
+| Pebble by hand | slow | high arc |
+| Sling | medium | arc |
+| Dart, throwing blade | medium | short and flat |
+| Throwing axe, throwing spear | slow | heavy arc |
+| Bow | grows with the draw | arc |
+| Crossbow | fast | flat, slow to load |
+| Fire gun, late engineering | fastest | nearly straight, very slow to load, loud |
+
+*Proposed:* drawing a bow and winding up a throw are the same hold as a heavy attack. A crossbow and a fire gun load first.
+
+### Defense
+
+- Defense is blocking and evading. Nothing parries (G3).
+- Some harm always gets through a block: most through bare arms, less through a weapon, least through a shield (G5).
+- One key blocks with whatever there is (G12). A shield takes a gadget slot (F12) and cannot be used with a two-handed weapon, which blocks by itself (G9).
+- *Proposed* shields: a small quick buckler, a round shield as the all-rounder, and a large, slow tower shield.
+- The hook pulls a dwarf to a creature, or a creature to the dwarf (G9). The lighter of the two is pulled (Q11). Refusing a hook is a capability of a creature (L7, G16), not an exception to the rules.
+
+### Being hurt
+
+Three steps: unhurt, wounded, badly wounded, each with its own look (G7). At the worst, running and strikes drop to about three quarters. Jumps, rolls and the hook stay whole.
+
+Being hurt and being tired add up. A dwarf that is both strikes at about 56% (three quarters of three quarters) and cannot run. *Proposed:* wounds slow walking too. An empty need lowers health to about a quarter, so a starving dwarf is likely to be badly wounded as well.
+
+The two must be told apart. *Proposed:* wounds show in the body, by a limp, a hand on the side, marks and red screen edges. Tired shows in the breath, by panting, drooping shoulders and a restless bar.
+
+### Wear
+
+Gear wears out, and a station to recover it is designed later (G10). A piece can carry data, and pieces with equal data stack (G11), so a piece can count its own use. *Proposed:* worn-out gear grows weak and never vanishes, so that nobody hoards a good weapon, and mending takes less material than making.
+
+### Inputs
+
+| Input | Does |
+| --- | --- |
+| Left press | Light attack |
+| Left hold on a block | Breaks it (H3) |
+| Right tap | Uses |
+| Right hold | Charges a heavy attack, or consumes what is held. Nothing can do both. |
+| Block key, held | Blocks with the shield, the weapon or the arms |
+
+The whole set of controls may be redesigned for ergonomics (G1).
+
+### Still open
+
+- Whether creatures show aggression, and how much of it is pose or particles (G15).
+- Which key blocks, and the controls redesign.
+- What a right tap means for placing blocks. Default: it places, as in H2.
+- Whether a dwarf can drink from aimed water with a weapon in the hand (H4).
+- What wears out (tools, armor and shields as well as weapons), how fast, and how it is mended.
+- Whether the pack needs a limit on different stacks.
+- At how much health each step of being hurt begins, and what the middle step costs.
+- How far a charged hit, speed and a weak spot may multiply together.
+
+### What this changes further down
+
+| Older section | Change |
+| --- | --- |
+| D4, D26 and step 2 of D7 | A creature no longer shows a blow for half a second (G14). The safe moment of a roll stands. |
+| D8 | Its time to land for a creature is gone. The hit part and the charge are added to a strike. |
+| D9 | The buttons are those above. |
+| D14 | Three kinds of harm, not one. |
+| D15 | Gear wears out. |
+| D22 | Armor reads the part that was hit. |
+| D23 | A heavy hit can cancel a dwarf's charge. |
+| D28 | The block key raises the shield, and some harm gets through. |
 
 ## What exists
 
@@ -123,7 +245,7 @@ Round 1 (answered):
 
 Round 2 (answered):
 
-- **F9. A creature shows its blow first.** It raises its blow for about half a second before it lands, so a step aside or a roll at the right moment answers it.
+- **F9. Taken back by G14. A creature shows its blow first.** It raises its blow for about half a second before it lands, so a step aside or a roll at the right moment answers it.
 - **F10. Tools strike too.** As in Minecraft, an axe or a pick strikes harder than a bare hand.
 - **F11. The material of a weapon's head is a trade-off.** One material swings heavy, with a longer cooldown and a harder push, and another quick and keen, so no material replaces another.
 - **F12. A shield takes one of the three gadget slots** and is raised while a weapon is selected.
@@ -508,7 +630,7 @@ Recalled from the published rules of these games, not looked up again. Check a d
 
 ## Open questions (not asked)
 
-Nothing here was put to Hannah. Each has a default that the design uses until the feature is about to be built. X1 opens nothing for combat: a fight happens only where the world runs.
+This list is from before the combat session. What that session left open is under "The design now". Nothing here was put to Hannah. Each has a default that the design uses until the feature is about to be built. X1 opens nothing for combat: a fight happens only where the world runs.
 
 Readings of her answers that she has not confirmed:
 
@@ -526,7 +648,6 @@ Decisions for later rounds:
 
 | Question | Default | Waits for |
 | --- | --- | --- |
-| What does a raised shield do to a strike? | It refuses the harm of a strike from the front, and the push stays. Minecraft's refuses both and slows its bearer. | The first shield |
 | What must be in the hand to raise a shield? | A weapon, a tool or an empty hand. With a building piece selected the right button places. | The first shield |
 | Does a rider strike from the seat? | Yes, with the same strikes as on foot, as in Minecraft. A strike never touches the creature that carries its striker. | Riding, with life |
 | Does a strike work during a glide? | Yes, as on a rope and as in Minecraft. | The glider |
@@ -535,12 +656,10 @@ Decisions for later rounds:
 | Does a dwarf's strike harm its own mount when it is not riding it? | Yes, like any creature its shape touches, as in Minecraft. | Mounts |
 | Do wild creatures strike each other? | Never. They strike dwarves and the mounts of dwarves. | The second kind that attacks, with life |
 | Can a strike take a dwarf's controls? | Never, as in Minecraft. Other kinds may list a stagger of their own. | Step 2 |
-| How many kinds of blows are there? | One, `blow`. A second arrives with the first protection that tells two apart. | The first armor |
 | How do thrown and shot weapons fly and land? | As the hook flies: state of an ability, no entity. A thrown weapon lands as a pile. A shot that hits is spent. | The first weapon that is thrown |
 | Can a strike change a block or light a fire? | No. A strike with fire harms a creature and lights no block, as in Minecraft. | The first strike that carries fire |
 | Does the head's material add a trait of its lineage? | At most one, and not in the first weapons. | The first lineage material used as a head |
 | What is the first weapon form that is not a tool? | A spear: a long reach that no tool has. | Step 3 |
-| May a creature turn while its blow is raised? | No. The direction is fixed when the blow is raised, so a step aside answers it. | Step 2 |
 | Where does the cooldown show on the screen? | At the crosshair, as in Minecraft. With Dynamic it shows only while it is not full. | Step 1, with reaching-the-realms |
 
 Numbers to tune by walking:
