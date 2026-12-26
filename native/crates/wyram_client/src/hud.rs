@@ -129,6 +129,10 @@ pub struct Hud {
     midpoint: f32,
     /// Tenths of a second until the last slot disappears.
     carousel_time: f32,
+    /// The carousel also opens on repeated input. Only a different selection earns a label.
+    last_selection: (usize, Option<u16>),
+    last_carousel: settings::Visibility,
+    label_seconds: f32,
     /// The field choices persist, but each session starts with diagnostics closed.
     diagnostics: bool,
     fps: Fps,
@@ -215,15 +219,18 @@ impl Hud {
         self.blocks = blocks;
         if self.settings.hotbar.is_empty() {
             self.hotbar.fill(self.blocks.iter().map(|block| block.id));
-            return;
+        } else {
+            for (i, slot) in self.hotbar.slots.iter_mut().enumerate() {
+                let name = self.settings.hotbar.get(i).and_then(|name| name.as_ref());
+                *slot = name.and_then(|name| {
+                    let block = self.blocks.iter().find(|block| block.name == *name);
+                    block.map(|block| block.id)
+                });
+            }
         }
-        for (i, slot) in self.hotbar.slots.iter_mut().enumerate() {
-            let name = self.settings.hotbar.get(i).and_then(|name| name.as_ref());
-            *slot = name.and_then(|name| {
-                let block = self.blocks.iter().find(|block| block.name == *name);
-                block.map(|block| block.id)
-            });
-        }
+        self.last_selection = (self.hotbar.selected, self.hotbar.block());
+        self.last_carousel = self.settings.carousel;
+        self.label_seconds = 0.;
     }
 
     /// Handles a key for the interface. Other keys belong to the game while playing.
@@ -260,10 +267,34 @@ impl Hud {
         }
     }
 
+    fn advance_label(&mut self, seconds: f32) {
+        // Compare inventory edits with the last selection the player saw in play.
+        if self.screen == Screen::Inventory {
+            self.label_seconds = 0.;
+            return;
+        }
+        let selection = (self.hotbar.selected, self.hotbar.block());
+        self.label_seconds = if self.screen != Screen::Play
+            || self.hidden
+            || self.settings.carousel == settings::Visibility::Hidden
+            || self.settings.carousel != self.last_carousel
+            || selection.1.is_none()
+        {
+            0.
+        } else if selection != self.last_selection {
+            2.
+        } else {
+            (self.label_seconds - seconds).max(0.)
+        };
+        self.last_selection = selection;
+        self.last_carousel = self.settings.carousel;
+    }
+
     /// `seconds` is the time since the last frame, if this is a new one.
     pub fn draw(&mut self, ui: &mut Ui, seconds: Option<f32>) {
         if let Some(seconds) = seconds {
             self.fps.record(seconds);
+            self.advance_label(seconds);
             if self.screen == Screen::Play {
                 self.thirst_warning
                     .advance(self.survival && self.thirst.unwrap_or(1.) <= 0.5, seconds);
@@ -388,7 +419,6 @@ impl Hud {
                 .rect_filled(rect, 0., color.gamma_multiply(alpha));
         };
 
-        paint(0., 0., 13. + width, 11., Color32::from_black_alpha(165));
         match vital {
             Vital::Health => {
                 paint(2., 2., 3., 1., color);
@@ -418,7 +448,6 @@ impl Hud {
         }
         if width > 0. {
             let filled = (width * value.unwrap_or(1.).clamp(0., 1.)).ceil();
-            paint(11., 3., width, 5., Color32::from_rgb(65, 39, 44));
             paint(11., 3., filled, 5., color);
         }
     }
@@ -446,7 +475,6 @@ impl Hud {
                 .rect_filled(rect, 0., color.gamma_multiply(alpha));
         };
         let cyan = Color32::from_rgb(64, 223, 248);
-        paint(0., 0., 13. + width, 11., Color32::from_black_alpha(165));
         // A bubble with a glint.
         for i in [2., 8.] {
             paint(4., i, 3., 1., cyan);
@@ -460,7 +488,6 @@ impl Hud {
         paint(4., 4., 1., 1., Color32::WHITE);
         if width > 0. {
             let filled = (width * self.breath.unwrap_or(1.).clamp(0., 1.)).ceil();
-            paint(11., 3., width, 5., Color32::from_rgb(24, 52, 65));
             paint(11., 3., filled, 5., cyan);
         }
     }
@@ -552,7 +579,9 @@ impl Hud {
             if let Some(block) = block
                 && selected
                 && !open
+                && self.label_seconds > 0.
             {
+                painter.multiply_opacity((self.label_seconds / 0.3).min(1.));
                 let place = rect.right_center() + vec2(6.0, 0.0);
                 let label = block.label();
                 let mut clip = painter.clip_rect();
