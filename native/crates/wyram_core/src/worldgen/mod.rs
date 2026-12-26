@@ -122,6 +122,7 @@ struct Land {
 }
 /// The highest block of the ground at a place, and the biome that it belongs to.
 struct Top {
+    border: Option<regions::Border>,
     water: f64,
     rim: bool,
     land: usize,
@@ -252,6 +253,7 @@ impl Generator {
         {
             let (low, high) = self.bounds();
             return Top {
+                border: Some(r.border),
                 land: r.land,
                 height: (self.settings.sea_level + r.height).clamp(low + 4, high - 2),
                 in_sea: false,
@@ -270,6 +272,7 @@ impl Generator {
         let height = self.settings.sea_level + height.min(self.settings.realms.highest_land);
         let (low, high) = self.bounds();
         Top {
+            border: None,
             water: 0.,
             rim: false,
             land,

@@ -132,6 +132,8 @@ enum Site {
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Stand {
+    /// The grove that supplies the planting grid, wood and understory here.
+    pub biome: usize,
     pub ground: Ground,
     site: Site,
     limestone: bool,
@@ -144,15 +146,72 @@ impl Generator {
         climate: [f64; 6],
         p: [f64; 3],
     ) -> Option<Stand> {
+        // Keep single-grove worlds on their original stand field. On the
+        // regional map, smaller patches also soften changes within a family.
+        let detail = if place.border.is_some() {
+            noise::sample(
+                self.seed,
+                Field {
+                    scale: 13.,
+                    octaves: 3,
+                    salt: 0x4544_4745,
+                },
+                p,
+            ) - 0.5
+        } else {
+            0.
+        };
+        let home = self.stand_for(place.land, place, climate, p, detail)?;
+        let Some(border) = &place.border else {
+            return Some(home);
+        };
+        // No forest planted through a pool, mud layer or open limestone lip.
+        if place.height <= self.settings.sea_level + 2 || place.rim {
+            return Some(home);
+        }
+        let (soil, plants) = border.borrow(self.seed, p, detail);
+        if !soil && !plants {
+            return Some(home);
+        }
+        let other = self.stand_for(border.neighbor, place, climate, p, detail)?;
+        let bed = if soil { other } else { home };
+        let mut stand = if plants { other } else { home };
+        // A bare deposit stays open, even where another stand leans over it.
+        if bed.biome != stand.biome {
+            let grove = self.settings.biomes[bed.biome].grove.as_ref()?;
+            if bed.ground.surface == grove.beds[8]
+                || bed.ground.surface == bed.ground.rock
+                || matches!((grove.profile, bed.site), (4, Site::Local(site)) if riverlands::bare(site))
+                || matches!((grove.profile, bed.site), (5, Site::Local(site)) if sinklands::bare(site))
+            {
+                stand = bed;
+            }
+        }
+        // Keep each cap paired with its own subsoil. Rock stays with the hill.
+        stand.ground = Ground {
+            rock: home.ground.rock,
+            ..bed.ground
+        };
+        Some(stand)
+    }
+
+    fn stand_for(
+        &self,
+        biome: usize,
+        place: &super::Top,
+        climate: [f64; 6],
+        p: [f64; 3],
+        detail: f64,
+    ) -> Option<Stand> {
         let top = place.height;
-        let b = &self.settings.biomes[place.land];
+        let b = &self.settings.biomes[biome];
         let grove = b.grove.as_ref()?;
         let height = top - self.settings.sea_level;
         if height <= 0 && !matches!(grove.profile, 3 | 4) {
             return None;
         }
         let [warm, wet, _, erosion, _, tectonics] = climate;
-        let rolling = noise::sample(self.seed, grove.stands, p);
+        let rolling = (noise::sample(self.seed, grove.stands, p) + 0.30 * detail).clamp(0., 1.);
         let bed = noise::sample(
             self.seed,
             Field {
@@ -164,15 +223,19 @@ impl Generator {
         );
         if let Some(rules) = profile(grove.profile) {
             let habitat = Habitat {
-                warm,
-                wet,
+                warm: warm + 0.048 * detail,
+                wet: wet + 0.080 * detail,
                 erosion,
                 tectonics,
                 height,
                 rolling,
                 bed,
                 magic: noise::sample(self.seed, grove.magic, p),
-                water: place.water,
+                water: if place.border.is_some() && matches!(grove.profile, 1 | 4) {
+                    riverlands::flood(place.water, height, detail)
+                } else {
+                    place.water
+                },
             };
             let variant = if place.rim {
                 sinklands::RIM
@@ -181,6 +244,7 @@ impl Generator {
             };
             let (surface, soil, rock) = (rules.ground)(&habitat, variant, b, grove);
             return Some(Stand {
+                biome,
                 ground: Ground {
                     top,
                     surface,
@@ -245,6 +309,7 @@ impl Generator {
             _ => b.surface,
         };
         Some(Stand {
+            biome,
             ground: Ground {
                 top,
                 surface,
@@ -359,7 +424,7 @@ impl Generator {
         if y != column.height + 1 || column.exposed || self.opened([x, y - 1, z], y - 1, column) {
             return 0;
         }
-        let Some(grove) = &self.settings.biomes[column.land].grove else {
+        let Some(grove) = &self.settings.biomes[stand.biome].grove else {
             return 0;
         };
         // A layer of wet mud ends an eighth below the next cell.

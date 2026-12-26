@@ -250,36 +250,68 @@ fn neighbors() -> Settings {
 }
 
 #[test]
-fn extra_trunks_fill_the_gaps_only_in_forests() {
-    let g = Generator::new(2026, neighbors()).unwrap();
+fn extra_trunks_follow_forests_and_can_reach_neighboring_edges() {
+    // Identify which grid supplied each trunk, even when the two groves
+    // would normally plant the same species at this location.
+    let mut s = neighbors();
+    for (family, b) in s
+        .biomes
+        .iter_mut()
+        .filter(|b| b.realm == Realm::Surface)
+        .enumerate()
+    {
+        for f in &mut b.features {
+            f.block = 400 + family as u16;
+        }
+        b.grove.as_mut().unwrap().lantern = 400 + family as u16;
+    }
+    let g = Generator::new(2026, s).unwrap();
+    let mut visitors = 0;
     let mut probes = [0; 7];
     let mut trunks = [0; 7];
     // The old square centers always leave their corners empty. Probe
     // complete neighborhoods across both positive and negative chunks.
-    for i in 0..8192 {
+    for i in 0..32768 {
         let x = (i * 113 % 1789 - 894) * 17;
         let z = (i * 251 % 1787 - 893) * 17;
         let c = g.column(x, z);
         if c.land >= 7 || c.height < 5 || probes[c.land] >= 24 {
             continue;
         }
-        probes[c.land] += 1;
         let mut found = false;
+        let mut edge = false;
         for dx in -1..=1 {
             for dz in -1..=1 {
                 let col = g.column(x + dx, z + dz);
                 if col.land == c.land {
-                    let id = g.voxel([x + dx, col.height + 2, z + dz]);
-                    found |= (17..=23).contains(&id) || id == 110;
+                    let p = [x + dx, col.height + 2, z + dz];
+                    let air = g.air(p);
+                    // Only the narrowest part of the air blend can exchange trees.
+                    edge |= (0..7).any(|i| i != c.land && air[i] > 0.65 * air[c.land]);
+                    let id = g.voxel(p);
+                    if (400..407).contains(&id) {
+                        let from = usize::from(id - 400);
+                        assert!(matches!(from, 0 | 2 | 6));
+                        if from != c.land {
+                            assert!(air[from] > 0.65 * air[c.land], "stray trunk at {p:?}");
+                            visitors += 1;
+                        }
+                        found = true;
+                    }
                 }
             }
         }
+        if edge {
+            continue;
+        }
+        probes[c.land] += 1;
         trunks[c.land] += usize::from(found);
         if probes == [24; 7] {
             break;
         }
     }
     assert_eq!(probes, [24; 7]);
+    assert!(visitors > 0, "no trees crossed the climate line");
     for (family, count) in trunks.iter().enumerate() {
         if matches!(family, 0 | 2 | 6) {
             assert!(*count >= 8, "too few new trunks: {trunks:?}");
@@ -287,6 +319,57 @@ fn extra_trunks_fill_the_gaps_only_in_forests() {
             assert_eq!(*count, 0, "trees in open habitat: {trunks:?}");
         }
     }
+}
+
+#[test]
+fn borrowed_turf_keeps_its_soil_above_local_rock() {
+    let mut s = neighbors();
+    // Give every family's terrain its own range of IDs. Shared materials
+    // otherwise make a cap from one family on another's soil hard to spot.
+    for (i, b) in s
+        .biomes
+        .iter_mut()
+        .filter(|b| b.realm == Realm::Surface)
+        .enumerate()
+    {
+        let base = 1000 + i as u16 * 100;
+        b.surface = base;
+        b.soil = base + 1;
+        b.rock = base + 2;
+        b.bands.clear();
+        let grove = b.grove.as_mut().unwrap();
+        grove.beds = std::array::from_fn(|j| base + 10 + j as u16);
+        if i > 0 {
+            grove.local = std::array::from_fn(|j| base + 30 + j as u16);
+        }
+    }
+    let g = Generator::new(2026, s).unwrap();
+    let mut borrowed = 0;
+    for i in 0..2048 {
+        let x = (i * 311 % 1789 - 894) * 16;
+        let z = (i * 47 % 1787 - 893) * 16 - 1;
+        let c = g.column(x, z);
+        if c.land >= 7 || c.height < 5 || c.exposed {
+            continue;
+        }
+        let family = |depth| {
+            let id = g.voxel([x, c.height - depth, z]);
+            (1000..1700)
+                .contains(&id)
+                .then(|| usize::from(id - 1000) / 100)
+        };
+        // Skip a cut, a root or a buried structure breaking the layers.
+        if let (Some(cap), Some(soil), Some(rock)) = (family(0), family(1), family(4)) {
+            assert_eq!(cap, soil, "detached cap at {x},{z}");
+            assert_eq!(rock, c.land, "bedrock changed at {x},{z}");
+            if cap != c.land {
+                let air = g.air([x, c.height, z]);
+                assert!(air[cap] > 0.65 * air[c.land]);
+                borrowed += 1;
+            }
+        }
+    }
+    assert!(borrowed >= 10, "only {borrowed} borrowed columns");
 }
 
 #[test]

@@ -12,6 +12,21 @@ const HAZEL: u8 = 7;
 const OAKS: u8 = 8;
 const BIRCHES: u8 = 9;
 
+// Channel proximity alone can paint an entire high hillside as a sandbar
+// or a belt of mud in the neighboring grassland.
+// Let the outer bank dry in patches, without moving any river or pool.
+pub(super) fn flood(water: f64, height: i32, detail: f64) -> f64 {
+    if height <= 0 {
+        return water;
+    }
+    let rise = f64::from((height - 3).max(0));
+    (water + 0.46 * detail - 0.024 * rise).clamp(0., 1.)
+}
+
+pub(super) fn bare(site: u8) -> bool {
+    matches!(site, SAND | GRAVEL | MUD | SILT)
+}
+
 pub(super) fn site(h: &Habitat) -> u8 {
     let reach = h.rolling + 0.20 * (h.erosion - 0.5);
     let cold = h.warm < 0.33;
@@ -152,6 +167,23 @@ mod tests {
             magic: 0.,
             water: 0.6,
         }
+    }
+
+    #[test]
+    fn a_high_terrace_drains_but_the_riverbed_stays_put() {
+        let mut h = bank();
+        h.rolling = 0.77;
+        for detail in [-0.5, 0., 0.5] {
+            assert_eq!(super::flood(0.92, -1, detail), 0.92);
+            h.height = 38;
+            h.water = super::flood(0.92, h.height, detail);
+            assert!(!super::bare(site(&h)));
+        }
+        h.height = 4;
+        h.water = super::flood(0.65, h.height, 0.2);
+        assert_eq!(site(&h), super::SAND);
+        h.water = super::flood(0.65, h.height, -0.2);
+        assert!(!super::bare(site(&h)));
     }
 
     fn palette() -> Grove {

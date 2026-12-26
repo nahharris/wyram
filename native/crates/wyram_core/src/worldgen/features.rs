@@ -369,16 +369,25 @@ pub fn instances_where<'a>(
                     if in_caves && !g.may_have_caves([x, z], [min[1], max[1]], nearby) {
                         continue;
                     }
+                    // Trees follow the planting patch across the climate line.
+                    // A position still has exactly one owner, even on the second grid.
+                    let owns = |c: &Column| {
+                        if f.kind == groves::SPREADING {
+                            c.stand.is_some_and(|s| s.biome == biome)
+                        } else {
+                            c.has(biome)
+                        }
+                    };
                     let mut column = if shared && b.grove.is_some() {
                         let at = anchors.entry([x, z]).or_insert_with(|| g.column(x, z));
-                        if !at.has(biome) {
+                        if !owns(at) {
                             continue;
                         }
                         at.clone()
                     } else {
                         g.column(x, z)
                     };
-                    if !column.has(biome) {
+                    if !owns(&column) {
                         continue;
                     }
                     // Only one species wins each planting position.

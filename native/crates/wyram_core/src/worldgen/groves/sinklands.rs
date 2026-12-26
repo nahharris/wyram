@@ -11,6 +11,10 @@ const MIST: u8 = 5;
 pub(super) const RIM: u8 = 6;
 const FIG: u8 = 7;
 
+pub(super) fn bare(site: u8) -> bool {
+    matches!(site, RIM | HALL | SHAFT)
+}
+
 pub(super) fn site(h: &Habitat) -> u8 {
     if h.height <= 2 || (h.height <= 8 && h.water > 0.76) {
         return SHAFT;

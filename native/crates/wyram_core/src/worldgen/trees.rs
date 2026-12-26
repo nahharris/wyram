@@ -471,7 +471,8 @@ impl Plot<'_, '_> {
         let bed = Bed {
             ground: top - y,
             sea: water - y,
-            same_land: column.has(self.biome),
+            same_land: column.has(self.biome)
+                || column.stand.is_some_and(|s| s.biome == self.biome),
             exposed: column.exposed && !on_island,
         };
         if !bed.accepts(previous, self.support) {

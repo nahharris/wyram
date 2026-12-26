@@ -15,6 +15,45 @@ pub(super) struct Region {
     pub height: i32,
     pub water: f64,
     pub rim: bool,
+    pub border: Border,
+}
+
+/// The two strongest candidates for this column. Keep the climate winner for
+/// the terrain, air and structures. Its neighbor can lend soil and vegetation.
+pub(super) struct Border {
+    pub neighbor: usize,
+    gap: f64,
+    direction: f64,
+}
+
+impl Border {
+    fn new(map: &Map, first: usize, second: usize) -> Self {
+        Self {
+            neighbor: map.ids[second],
+            gap: if adjacent(first, second) {
+                map.scores[first] - map.scores[second]
+            } else {
+                f64::INFINITY
+            },
+            // A rise in the same patch favors the same profile on either side.
+            direction: if first < second { 1. } else { -1. },
+        }
+    }
+
+    /// Small fingers of soil follow the larger groves, but the two boundaries
+    /// need not coincide. All samples are in world space, including on tiles.
+    pub fn borrow(&self, seed: u64, p: [f64; 3], detail: f64) -> (bool, bool) {
+        if self.gap >= 0.036 {
+            return (false, false);
+        }
+        let broad = field(seed, p, 37., 0x4752_4f57) - 0.5;
+        let soil = 0.024 * broad + 0.036 * detail;
+        let plants = 0.056 * broad + 0.016 * (field(seed, p, 15., 0x4c49_4d42) - 0.5);
+        (
+            self.direction * soil > self.gap,
+            self.direction * plants > self.gap,
+        )
+    }
 }
 
 struct Map {
@@ -119,14 +158,11 @@ impl Generator {
     }
 
     pub(super) fn region(&self, climate: [f64; 6], p: [f64; 3], shaped: f64) -> Option<Region> {
-        let Map {
-            ids,
-            scores,
-            channel,
-        } = self.region_map(climate, p, shaped)?;
-        let (first, second) = order(&scores);
-        let land = ids[first];
-        let strength = smooth((scores[first] - scores[second]) / 0.045);
+        let map = self.region_map(climate, p, shaped)?;
+        let (first, second) = order(&map.scores);
+        let land = map.ids[first];
+        let channel = map.channel;
+        let strength = smooth((map.scores[first] - map.scores[second]) / 0.045);
         let elevation = self.settings.realms.ground(shaped, 0.);
         let mut rim = false;
         // Do not move the ocean boundary or cut through the guaranteed
@@ -174,6 +210,7 @@ impl Generator {
             height,
             water,
             rim,
+            border: Border::new(&map, first, second),
         })
     }
 
@@ -213,5 +250,48 @@ impl Generator {
                     .is_some_and(|g| g.profile == 0)
             })
             .unwrap_or(land)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_same_patch_favors_the_same_grove_from_either_side() {
+        // Deliberately scramble the palette order. It must not steer the patch.
+        let mut map = Map {
+            ids: [6, 1, 2, 5, 3, 4, 0],
+            scores: [0.; 7],
+            channel: 0.,
+        };
+        let grass = Border::new(&map, WOODS, GRASS);
+        let wood = Border::new(&map, GRASS, WOODS);
+        assert_eq!((grass.neighbor, wood.neighbor), (1, 6));
+        let incompatible = Border::new(&map, NEEDLES, BOUGHS);
+        map.scores[WOODS] = 0.04;
+        let interior = Border::new(&map, WOODS, GRASS);
+        let mut seen = [[false; 2]; 2];
+        let mut changes = 0;
+        let mut last = None;
+        for x in -1024..1024 {
+            let p = [f64::from(x), 0., -43.];
+            let detail = field(2026, p, 13., 0x4544_4745) - 0.5;
+            let (soil, plants) = grass.borrow(2026, p, detail);
+            assert_eq!(wood.borrow(2026, p, detail), (!soil, !plants));
+            for b in [&incompatible, &interior] {
+                assert_eq!(b.borrow(2026, p, detail), (false, false));
+            }
+            seen[soil as usize][plants as usize] = true;
+            if last.replace(plants).is_some_and(|v| v != plants) {
+                changes += 1;
+            }
+        }
+        assert_eq!(seen, [[true; 2]; 2]);
+        // Many distinct stands, with runs long enough to avoid per-block speckle.
+        assert!(
+            (10..256).contains(&changes),
+            "{changes} changes in 2048 blocks"
+        );
     }
 }
