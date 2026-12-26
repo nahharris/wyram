@@ -10,6 +10,7 @@ pub use tiles::build;
 mod coverage;
 mod draw;
 mod ground;
+mod grounds;
 mod mesh;
 #[cfg(test)]
 mod mesh_tests;
@@ -97,18 +98,20 @@ impl Config {
     }
 
     /// How far chunks, heights of the ground and all land reach, in blocks. Darkness is
-    /// complete at the first distance, so that it hides the uneven end of the chunks. Full
-    /// columns already hold all that covers a place, and no tile tells their heights.
+    /// complete at the first distance, so that it hides the uneven end of the chunks. Heights
+    /// end with the finest ring, or with the window that their texture holds if that is
+    /// nearer. Full columns already hold all that covers a place, and no tile tells their
+    /// heights.
     fn depths(&self) -> [f32; 3] {
         if self.shape == Shape::Columns {
             return [0.0; 3];
         }
+        let heights = (self.near * ground::CELL * 16).min(ground::REACH);
         [
-            self.near as f32 - 0.5,
-            (self.near * ground::CELL) as f32,
-            self.reach() as f32,
+            self.near as f32 * 16.0 - 8.0,
+            heights as f32,
+            self.reach() as f32 * 16.0,
         ]
-        .map(|chunks| chunks * 16.0)
     }
 
     /// No chunk lies above this layer.
@@ -165,7 +168,7 @@ pub struct Distant {
     config: Config,
     coverage: Coverage,
     renderer: draw::Renderer,
-    heights: ground::Slots,
+    heights: grounds::Grounds,
     /// Surface changes since the previous interface frame. Empty means forgotten.
     pub surfaces: Vec<([i32; 2], Vec<u16>)>,
     /// What `Light::set_free` takes, as of the last frame.
@@ -230,7 +233,7 @@ impl Distant {
             // More rings may follow, and a missing ring has no tiles.
             coverage: Coverage::new(config.height() as u32, MAX_RINGS),
             renderer: draw::Renderer::new(device, format, shared, paint, light),
-            heights: ground::Slots::default(),
+            heights: grounds::Grounds::default(),
             surfaces: Vec::new(),
             free: [f32::MAX, 0.0],
             wanted: HashSet::new(),
@@ -270,7 +273,7 @@ impl Distant {
             self.meshes.forget(key);
             self.coverage.leave_tile(key);
             // It is drawn for a while longer, but too far away to matter for the light.
-            self.heights.remove(key);
+            self.heights.forget(key);
             if let [ground::CELL, x, z] = key {
                 self.surfaces.push(([x, z], Vec::new()));
             }
@@ -298,19 +301,24 @@ impl Distant {
         (matrix, eye): (Mat4, Vec3),
     ) -> (bool, Vec<[i32; 3]>) {
         let start = Instant::now();
-        self.heights
-            .clear(|place| shared.clear_heights(queue, place));
+        // The light reads heights around this very eye, see `main.rs`.
+        let block = [eye.x, eye.z].map(|v| v.floor() as i32);
+        self.heights.frame(block, |place, heights| match heights {
+            Some(heights) => shared.write_heights(queue, place, heights),
+            None => shared.clear_heights(queue, place),
+        });
         #[cfg(target_arch = "wasm32")]
         self.meshes.dispatch();
         while start.elapsed() < UPLOAD_TIME {
-            let Ok((key, mesh)) = self.meshes.try_recv() else {
+            let Ok((key, mut mesh)) = self.meshes.try_recv() else {
                 break;
             };
             if self.wanted.contains(&key) {
                 self.renderer.insert(device, queue, key, &mesh);
-                if let Some(place) = self.heights.insert(key) {
-                    shared.write_heights(queue, place, &mesh.heights);
-                }
+                let heights = std::mem::take(&mut mesh.heights);
+                self.heights.keep(key, heights, |place, heights| {
+                    shared.write_heights(queue, place, heights)
+                });
                 self.coverage.add_tile(key, &mesh.faces);
                 if !mesh.surface.is_empty() {
                     self.surfaces.push(([key[1], key[2]], mesh.surface));
@@ -457,6 +465,27 @@ mod tests {
         bytes.extend((tile.len() as u32).to_be_bytes());
         bytes.extend(tile);
         bytes
+    }
+
+    #[test]
+    fn heights_reach_to_the_end_of_the_finest_ring_at_every_view_of_today() {
+        let depths = |near, shape| {
+            let config = Config {
+                near,
+                shape,
+                rings: 3,
+                layers: [-64, 63],
+            };
+            config.depths()
+        };
+        for near in 1..=11 {
+            let blocks = [near * 16 - 8, near * 32, near * 128];
+            assert_eq!(depths(near, Shape::Ball), blocks.map(|v| v as f32));
+        }
+        // A finest ring that is wider than the window of heights ends there for the light.
+        assert_eq!(depths(14, Shape::Ball)[1], 448.0);
+        assert_eq!(depths(16, Shape::Ball)[1], ground::REACH as f32);
+        assert_eq!(depths(11, Shape::Columns), [0.0; 3]);
     }
 
     #[test]

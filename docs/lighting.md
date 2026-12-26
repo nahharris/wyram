@@ -27,6 +27,8 @@ The map from above tells how much of the sky a place sees: the shader looks at 1
 
 Shadow maps only know land that is loaded and not too far above the eye. Deeper down, the height of the ground decides. The worker thread of the [distant terrain](distant-terrain.md) measures it for each cell of the finest tiles, and `distant/ground.rs` keeps it in a texture that repeats every 1,024 blocks. A new tile replaces the heights about a second after somebody digs.
 
+The finest ring may be wider than that texture. So the texture holds only a window of 16 by 16 tiles, 1,024 blocks each way, which follows the eye in steps of a tile. Every place up to 480 blocks from the eye lies in it, and each part of the texture belongs to exactly one of its tiles. The shaders read heights up to 448 blocks from the eye, or to the end of the finest ring if that is nearer, which it is at every view of today. Farther places count as open land. `distant/grounds.rs` keeps the heights of all finest tiles, 8 KiB each. A loaded tile gets no new packet when the window reaches it, so its heights are written from there in that same frame. Heights of a tile that the window has left are cleared, unless another tile has taken their place.
+
 A roof counts as ground if there is at least as much rock as air above the solid ground up to its top. So the rock over a tunnel covers it, while an island or a bridge does not cover the land below. Water never counts. Each cell takes the lowest value around it, so that trunks and the faces of cliffs stay lit.
 
 `underground.wgsl` holds the rules, which the surfaces, the fog and the rain share:

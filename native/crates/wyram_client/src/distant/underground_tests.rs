@@ -515,8 +515,10 @@ fn the_darkness_finds_the_same_marks_as_the_client() {
 fn heights_come_and_go_with_their_tiles() {
     use super::super::{Config, Distant, Shape, Tile};
 
-    // Both lie at the same place in the texture. One has high land, the other a deep valley.
+    // Both lie at the same place in the texture, 1,024 blocks apart. One has high land, the
+    // other a deep valley. The window around an eye holds only the one below it.
     let (high, deep) = ([2, 0, 0], [2, 16, 0]);
+    let (here, there) = (CENTER, CENTER + Vec3::X * 1024.0);
     let tile = |key: TileKey| Tile {
         key,
         columns: columns(0, &|_| vec![(if key == high { 99 } else { -201 }, 1)]),
@@ -538,23 +540,23 @@ fn heights_come_and_go_with_their_tiles() {
         Default::default(),
     )
     .unwrap();
-    fn frame(distant: &mut Distant, world: &World) {
-        let view = (Mat4::IDENTITY, CENTER);
+    fn frame(distant: &mut Distant, world: &World, eye: Vec3) {
         let (device, queue) = (&world.device, &world.queue);
-        distant.prepare(device, queue, &world.shared, view);
+        distant.prepare(device, queue, &world.shared, (Mat4::IDENTITY, eye));
     }
     // The worker keeps the order, so all earlier tiles are done together with this one.
-    let settle = |distant: &mut Distant, world: &World| {
-        let last = [2, 5, 5];
+    let settle = |distant: &mut Distant, world: &World, eye: Vec3| {
+        let last = [2, (eye.x as i32).div_euclid(64) + 5, 5];
         distant.receive(tile(last));
-        while !distant.heights.0.contains(&ground::Slot::Shown(last)) {
-            frame(distant, world);
+        while !distant.heights.shows(last) {
+            frame(distant, world, eye);
         }
         distant.forget(last);
     };
     // Below high land it is dark. Without heights the ground counts as 32 blocks below zero.
-    let shown = |world: &mut World| {
-        let [zero, valley] = [0.0, -200.0].map(|y| world.floor(Vec3::new(8.0, y, 8.0))[0] > 1.0);
+    let shown = |distant: &mut Distant, world: &mut World, eye: Vec3| {
+        frame(distant, world, eye);
+        let [zero, valley] = [0.0, -200.0].map(|y| world.floor(eye.with_y(y))[0] > 1.0);
         match (zero, valley) {
             (false, false) => Some(high),
             (true, true) => Some(deep),
@@ -563,44 +565,71 @@ fn heights_come_and_go_with_their_tiles() {
         }
     };
 
-    frame(&mut distant, &world);
-    assert_eq!(shown(&mut world), None, "an earlier world stays");
+    let none = "an earlier world stays";
+    assert_eq!(shown(&mut distant, &mut world, here), None, "{none}");
     distant.receive(tile(high));
-    settle(&mut distant, &world);
-    assert_eq!(shown(&mut world), Some(high));
+    settle(&mut distant, &world, here);
+    assert_eq!(shown(&mut distant, &mut world, here), Some(high));
     distant.forget(high);
-    frame(&mut distant, &world);
-    assert_eq!(shown(&mut world), None, "a dropped tile stays");
+    let none = "a dropped tile stays";
+    assert_eq!(shown(&mut distant, &mut world, here), None, "{none}");
 
     distant.receive(tile(high));
     distant.forget(high);
-    settle(&mut distant, &world);
-    assert_eq!(shown(&mut world), None, "dropped while it was made");
+    settle(&mut distant, &world, here);
+    let none = "dropped while it was made";
+    assert_eq!(shown(&mut distant, &mut world, here), None, "{none}");
 
     distant.receive(tile(high));
-    settle(&mut distant, &world);
+    settle(&mut distant, &world, here);
     distant.forget(high);
     distant.receive(tile(high));
-    settle(&mut distant, &world);
-    assert_eq!(shown(&mut world), Some(high), "wanted again");
+    settle(&mut distant, &world, here);
+    let again = "wanted again";
+    assert_eq!(shown(&mut distant, &mut world, here), Some(high), "{again}");
 
-    for (old, new) in [(high, deep), (deep, high)] {
-        distant.receive(tile(new));
-        settle(&mut distant, &world);
-        distant.forget(old);
-        frame(&mut distant, &world);
+    // A ring wider than the texture wants both at once.
+    distant.receive(tile(deep));
+    settle(&mut distant, &world, here);
+    let outside = "a tile outside the window is written";
+    assert_eq!(
+        shown(&mut distant, &mut world, here),
+        Some(high),
+        "{outside}"
+    );
+    for (eye, under) in [(there, deep), (here, high), (there, deep)] {
+        let entered = "a loaded tile is missing where the window has come";
         assert_eq!(
-            shown(&mut world),
-            Some(new),
-            "dropped after its place was taken"
+            shown(&mut distant, &mut world, eye),
+            Some(under),
+            "{entered}"
         );
-        distant.forget(new);
-        distant.receive(tile(old));
-        distant.forget(old);
-        distant.receive(tile(new));
-        settle(&mut distant, &world);
-        assert_eq!(shown(&mut world), Some(new), "replaced between two frames");
     }
+    // The eye is above `deep` now. Each tile is dropped from afar and from above.
+    distant.forget(high);
+    let other = "a tile dropped outside the window takes heights inside it";
+    assert_eq!(
+        shown(&mut distant, &mut world, there),
+        Some(deep),
+        "{other}"
+    );
+    let none = "a dropped tile comes back with the window";
+    assert_eq!(shown(&mut distant, &mut world, here), None, "{none}");
+    distant.receive(tile(high));
+    settle(&mut distant, &world, here);
+    distant.forget(high);
+    distant.receive(tile(high));
+    distant.forget(deep);
+    settle(&mut distant, &world, here);
+    let again = "replaced between two frames";
+    assert_eq!(shown(&mut distant, &mut world, here), Some(high), "{again}");
+    let none = "a tile dropped outside the window comes back";
+    assert_eq!(shown(&mut distant, &mut world, there), None, "{none}");
+    // A jump leaves one tile and reaches the other within a single frame.
+    distant.receive(tile(deep));
+    settle(&mut distant, &world, here);
+    let jump = "the tile that the window left stays";
+    assert_eq!(shown(&mut distant, &mut world, there), Some(deep), "{jump}");
 }
 
 /// The light is told above which height nothing is covered, and how far all chunks are
