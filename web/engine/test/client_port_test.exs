@@ -71,6 +71,13 @@ defmodule Wyram.Web.ClientPortTest do
 
   defp page_sends(port, packet), do: send(port, {:wasm, JSON.encode!(packet)})
 
+  test "hand use requires an explicit selection and epoch", %{port: port} do
+    page_sends(port, %{type: "use_hand", epoch: 2})
+    page_sends(port, %{type: "use_hand", epoch: 3, held: nil})
+    assert_receive {:use_hand, 3, nil}
+    refute_received {:use_hand, _, _}
+  end
+
   test "the menu accepts only known play modes", %{port: port} do
     page_sends(port, %{type: "set_play_mode", mode: "unknown"})
     page_sends(port, %{type: "set_play_mode", mode: "survival"})

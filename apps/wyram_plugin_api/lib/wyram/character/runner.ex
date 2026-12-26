@@ -4,7 +4,7 @@ defmodule Wyram.Character.Runner do
   # the contract allows, so an ability can't move a creature through terrain or stop the others.
   require Logger
   alias Wyram.Ability
-  alias Wyram.Character.{Action, Body, Contact, Input, Motion, Plain, Query, State, Turn}
+  alias Wyram.Character.{Action, Body, Contact, Input, Motion, Needs, Plain, Query, State, Turn}
   alias Wyram.Character.Profile, warn: false
   alias Wyram.Character.Survival
   @dt State.tick_ms() / 1000
@@ -36,6 +36,7 @@ defmodule Wyram.Character.Runner do
 
   def begin(creature, input) do
     creature = recover(creature)
+    input = if Needs.tired?(creature), do: %{input | running: false}, else: input
 
     # Letting go of the controls ends every action.
     if input.cancel_actions,

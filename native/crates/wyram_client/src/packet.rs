@@ -69,6 +69,10 @@ pub enum ClientPacket {
         #[serde(flatten)]
         intent: Intent,
     },
+    UseHand {
+        epoch: u64,
+        held: Option<u16>,
+    },
     Edit {
         x: i32,
         y: i32,

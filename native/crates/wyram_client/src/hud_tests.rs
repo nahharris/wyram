@@ -711,6 +711,7 @@ fn carousel_settings_survive_restart_and_fit_the_smallest_window() {
         "Bar: Always",
         "HUD: Auto",
         "Health: Always",
+        "Thirst: Always",
     ] {
         let pos = player.find(label);
         player.click(pos, PointerButton::Primary);
@@ -722,6 +723,7 @@ fn carousel_settings_survive_restart_and_fit_the_smallest_window() {
     next.find("Main hand: left");
     next.find("Bar: Dynamic");
     next.find("Health: Dynamic");
+    next.find("Thirst: Dynamic");
     next.find("HUD: 1×");
     let window = Rect::from_min_size(Pos2::ZERO, next.size);
     for shape in next.draw(vec![]) {
@@ -889,4 +891,40 @@ fn f3_remembers_field_choices_but_starts_closed_after_restart() {
         assert_eq!(fields(&mut next), (fps, xyz));
     }
     std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn thirst_warns_at_half_and_respects_its_own_visibility() {
+    use settings::Visibility::*;
+    let mut player = Player::new(Settings {
+        health: Hidden,
+        carousel: Hidden,
+        ..Settings::default()
+    });
+    let blue = |p: &mut Player, dt| {
+        p.advance(vec![], dt)
+            .into_iter()
+            .filter_map(|shape| match shape {
+                Shape::Rect(r) if r.rect.top() < 40. && r.fill.b() > 200 && r.fill.r() < 100 => {
+                    Some(r.rect.width())
+                }
+                _ => None,
+            })
+            .fold(0., f32::max)
+    };
+    player.hud.set_health(true, Some(1.), 0);
+    player.hud.set_thirst(Some(1.));
+    let full = blue(&mut player, 1.);
+    assert!(full > 40.);
+    player.hud.settings.thirst = Dynamic;
+    player.hud.set_thirst(Some(0.501));
+    assert_eq!(blue(&mut player, 5.), 0.);
+    player.hud.set_thirst(Some(0.5));
+    assert_eq!(blue(&mut player, 1.), full / 2.);
+    assert_eq!(blue(&mut player, 30.), full / 2.);
+    player.hud.settings.thirst = Hidden;
+    assert_eq!(blue(&mut player, 1.), 0.);
+    player.hud.settings.thirst = Always;
+    player.hud.set_health(false, Some(1.), 0);
+    assert_eq!(blue(&mut player, 1.), 0.);
 }

@@ -1,12 +1,12 @@
 defmodule Wyram.Character.Survival do
   @moduledoc "One survival update per settled simulation step."
   alias Wyram.Ability.Land
-  alias Wyram.Character.State
+  alias Wyram.Character.{Needs, State}
 
   def advance(%{play_mode: :creative} = body), do: body
 
   def advance(body) do
-    resolve(body, Land.harm(body))
+    body |> resolve(Land.harm(body)) |> Needs.advance()
   end
 
   defp resolve(body, harm) when harm > 0 do
@@ -15,11 +15,7 @@ defmodule Wyram.Character.Survival do
     if health <= 0, do: return_to_start(body), else: put_in(body.survival.health, health)
   end
 
-  # No wall clock or fractional timer to carry across Creative or a restart.
-  defp resolve(%{survival: %{health: health}} = body, _) when health < 1.0,
-    do: put_in(body.survival.health, min(1.0, health + State.tick_ms() / 80_000))
-
-  defp resolve(body, _), do: body
+  defp resolve(body, _), do: Needs.recover(body)
 
   defp return_to_start(body) do
     {height, eye} = body.body.postures.stand
