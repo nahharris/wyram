@@ -5,10 +5,56 @@ use std::collections::HashMap;
 use std::f32::consts::{PI, TAU};
 use wyram_core::worldgen::TILE_CELLS;
 
-const MAP_SIDE: f32 = 96.;
-const MAP_CENTER: f32 = MAP_SIDE / 2. + 8.;
+const MINI: Vec2 = vec2(128., 80.);
+const MARGIN: f32 = 8.;
 const MAP_BORDER: f32 = 2.;
-pub const MINIMAP_WIDTH: f32 = MAP_CENTER + MAP_SIDE / 2. + MAP_BORDER;
+pub const MINIMAP_WIDTH: f32 = MINI.x + MARGIN + MAP_BORDER;
+const INK: Color32 = Color32::from_rgb(29, 38, 41);
+
+// Work only on first upload. Average foliage and isolated stones into patches
+// without blurring a one-cell dirt trail or moving a shoreline. Use the supplied
+// surface colors so plugin materials need no hard-coded block IDs.
+fn chart(ids: &[u16], colors: &HashMap<u16, [u8; 3]>) -> egui::ColorImage {
+    const N: usize = TILE_CELLS as usize;
+    let samples: Vec<_> = ids
+        .iter()
+        .map(|id| colors.get(id).copied().unwrap_or([48, 51, 58]))
+        .collect();
+    let mut pixels = Vec::with_capacity(samples.len());
+    for (i, &[r, g, b]) in samples.iter().enumerate() {
+        let color = if b > r && b > g {
+            Color32::from_rgb(r.saturating_add(20), g.saturating_add(12), b)
+        } else if r.saturating_sub(g) >= 20 && g > b {
+            Color32::from_rgb(r.max(226), g.max(193), b.max(130))
+        } else {
+            let (x, y) = (i % N, i / N);
+            let mut shade = 0;
+            let mut count = 0;
+            for row in y.saturating_sub(1)..=(y + 1).min(N - 1) {
+                for &[red, green, blue] in
+                    &samples[row * N + x.saturating_sub(1)..=row * N + (x + 1).min(N - 1)]
+                {
+                    if green > red && green > blue {
+                        shade += u16::from(green);
+                        count += 1;
+                    }
+                }
+            }
+            if count >= 3 {
+                // Broad bands read as a canopy instead of individual leaves.
+                match shade / count {
+                    0..=108 => Color32::from_rgb(88, 130, 100),
+                    109..=137 => Color32::from_rgb(106, 144, 106),
+                    _ => Color32::from_rgb(126, 157, 111),
+                }
+            } else {
+                Color32::from_rgb(r, g, b)
+            }
+        };
+        pixels.push(color);
+    }
+    egui::ColorImage::new([N; 2], pixels)
+}
 
 enum Tile {
     Materials(Vec<u16>),
@@ -49,7 +95,7 @@ impl Navigation {
             .collect::<Vec<_>>()
             .join(" ");
         self.biome = name;
-        // Reverse a closing transition from exactly its current size.
+        // Reverse a closing transition from exactly its current opacity.
         self.remaining = 3.6 - self.reveal();
     }
 
@@ -84,14 +130,7 @@ impl Navigation {
                     continue;
                 };
                 if let Tile::Materials(ids) = tile {
-                    let pixels = ids
-                        .iter()
-                        .map(|id| {
-                            let [r, g, b] = self.colors.get(id).copied().unwrap_or([48, 51, 58]);
-                            Color32::from_rgb(r, g, b)
-                        })
-                        .collect();
-                    let image = egui::ColorImage::new([TILE_CELLS as usize; 2], pixels);
+                    let image = chart(ids, &self.colors);
                     *tile = Tile::Painted(painter.ctx().load_texture(
                         "terrain",
                         image,
@@ -116,16 +155,26 @@ impl Navigation {
         if let Some([x, z]) = self.start {
             let home = origin + vec2(x, z) * pixels_per_block;
             if map.contains(home) && home.distance(map.center()) > 7. {
-                painter.rect_filled(
-                    Rect::from_center_size(home, Vec2::splat(7.)),
-                    0.,
-                    Color32::BLACK,
-                );
-                painter.rect_filled(
-                    Rect::from_center_size(home, Vec2::splat(5.)),
-                    0.,
-                    pixel::ACCENT,
-                );
+                // The roof and doorway keep the camp distinct from the heading arrow.
+                let at = pos2(home.x.round(), home.y.round());
+                for (y, width, height, color) in [
+                    (-5., 2., 1., INK),
+                    (-4., 4., 1., INK),
+                    (-3., 6., 1., INK),
+                    (-2., 8., 1., INK),
+                    (-1., 10., 2., INK),
+                    (1., 8., 4., INK),
+                    (-3., 2., 1., pixel::ACCENT),
+                    (-2., 4., 1., pixel::ACCENT),
+                    (-1., 6., 5., pixel::ACCENT),
+                    (1., 2., 3., INK),
+                ] {
+                    painter.rect_filled(
+                        Rect::from_min_size(at + vec2(-width / 2., y), vec2(width, height)),
+                        0.,
+                        color,
+                    );
+                }
             }
         }
     }
@@ -151,55 +200,46 @@ impl Navigation {
             }
         };
         if reveal > 0. {
-            let side = if large {
-                (screen.height() - 96.).min(screen.width() - 24.).min(288.)
+            let size = if large {
+                let height = (screen.height() - 96.)
+                    .min((screen.width() - 24.) / 1.6)
+                    .min(280.);
+                vec2((height * 1.6).round(), height)
             } else {
-                MAP_SIDE
+                MINI
             };
             let center = if large {
                 screen.center() + vec2(0., 22.)
             } else {
-                screen.right_bottom() - Vec2::splat(MAP_CENTER)
+                screen.right_bottom() - size * 0.5 - Vec2::splat(MARGIN)
             };
             let mut painter = ui.painter().clone();
-            painter.set_opacity((reveal * 10.).min(1.));
-            let extent = (side * (0.2 + 4. * (reveal - 0.1).max(0.))).round();
-            let map = Rect::from_center_size(center, Vec2::splat(extent));
-            painter.rect_filled(map.expand(MAP_BORDER), 0., Color32::from_black_alpha(185));
+            painter.set_opacity((reveal / 0.3).min(1.));
+            let map = Rect::from_center_size(center, size);
+            painter.rect_filled(map.expand(MAP_BORDER), 0., INK);
+            painter.rect_filled(map.expand(1.), 0., Color32::from_rgb(204, 198, 158));
+            painter.rect_filled(map, 0., Color32::from_rgb(51, 65, 68));
             // The first ring extends twice the near radius in each direction.
             // Keep each two-block cell a whole number of art pixels, even during reveal.
-            let zoom = (side / (settings.near as f32 * 32.)).ceil().max(1.);
+            let zoom = (size.x / (settings.near as f32 * 32.)).ceil().max(1.);
             self.terrain(&painter, map, zoom);
             let facing = vec2(self.yaw.sin(), -self.yaw.cos());
             painter.add(egui::Shape::convex_polygon(
                 vec![
-                    center + facing * 6.,
-                    center - facing * 3. + facing.rot90() * 4.,
-                    center - facing * 3. - facing.rot90() * 4.,
+                    center + facing * 7.,
+                    center - facing * 4. + facing.rot90() * 5.,
+                    center - facing * 4. - facing.rot90() * 5.,
                 ],
-                pixel::ACCENT,
-                egui::Stroke::new(1., Color32::BLACK),
+                Color32::WHITE,
+                egui::Stroke::new(2., INK),
             ));
-            if reveal >= 0.1 {
-                let anchor = if large {
-                    Align2::CENTER_BOTTOM
-                } else {
-                    Align2::RIGHT_BOTTOM
-                };
-                let pos = if large {
-                    map.center_top()
-                } else {
-                    // Keep the label out of the hand as the map grows and shrinks.
-                    center + vec2(side, -side) * 0.5
-                };
-                pixel::text(
-                    &painter,
-                    pos - vec2(0., 3.),
-                    anchor,
-                    &self.label,
-                    pixel::TEXT,
-                );
-            }
+            pixel::text(
+                &painter,
+                map.center_top() - vec2(0., 5.),
+                Align2::CENTER_BOTTOM,
+                &self.label,
+                pixel::TEXT,
+            );
         }
         let phase = match settings.compass {
             Hidden => return,
@@ -214,34 +254,28 @@ impl Navigation {
     fn compass(&self, ui: &Ui, screen: Rect, phase: f32) {
         let Some([x, z]) = self.start else { return };
         let mut brush = ui.painter().clone();
-        brush.set_opacity((phase * 10.).min(1.));
+        brush.set_opacity((phase / 0.3).min(1.));
         let painter = &brush;
-        let spread = 0.2 + 4. * (phase - 0.1).max(0.);
-        let center = pos2(screen.center().x, screen.top() + 17.);
+        // Fade in place. Compressing the scale during reveal makes bearings drift.
+        let center = pos2(screen.center().x.round(), screen.top() + 13.);
         let offset =
-            |angle: f32| ((angle - self.yaw + PI).rem_euclid(TAU) - PI) * 76. / PI * spread;
+            |angle: f32| (((angle - self.yaw + PI).rem_euclid(TAU) - PI) * 96. / PI).round();
+        let bar = Rect::from_min_size(center + vec2(-100., 8.), vec2(200., 1.));
         painter.rect_filled(
-            Rect::from_center_size(center + vec2(0., 7.), vec2(36. + 152. * spread, 36.)),
+            bar.translate(vec2(0., 1.)),
             0.,
-            Color32::from_black_alpha(164),
+            Color32::from_black_alpha(190),
         );
+        painter.rect_filled(bar, 0., pixel::TEXT);
         for (i, label) in ["N", "E", "S", "W"].iter().enumerate() {
-            if spread < 0.5 && i != ((self.yaw * 2. / PI).round() as i32).rem_euclid(4) as usize {
-                continue;
-            }
             pixel::text(
                 painter,
-                center + vec2(offset(i as f32 * PI / 2.).round(), 0.),
+                center + vec2(offset(i as f32 * PI / 2.), 0.),
                 Align2::CENTER_CENTER,
                 label,
                 pixel::TEXT,
             );
         }
-        painter.rect_filled(
-            Rect::from_center_size(center - vec2(0., 10.), vec2(3., 2.)),
-            0.,
-            pixel::ACCENT,
-        );
         let home = if self.here == [x, z] {
             0.
         } else {
@@ -249,9 +283,9 @@ impl Navigation {
         };
         pixel::text(
             painter,
-            center + vec2(home.round(), 15.),
+            center + vec2(home, 18.),
             Align2::CENTER_CENTER,
-            "Home",
+            "H",
             pixel::ACCENT,
         );
     }
