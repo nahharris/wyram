@@ -32,7 +32,7 @@ defmodule HollowForms do
 
       # In shipped terrain a joint can be up to 290 blocks above dry
       # ground. Test the two ends of both linear height bounds (own radius
-      # and half a distant cell diagonal). The cut must be last.
+      # and half a ring-four cell diagonal). The cut must be last.
       for {{_, a, _}, {_, b, _}, {r, s}, block} <- form, block != nil, scale <- [small, large] do
         high = max(a, b) * scale + max(max(r, s) * scale, 11.32)
         true = high <= 151 * scale / 2

@@ -232,7 +232,7 @@ fn thicken_shows_the_surface() {
     let high = runs[RUNS - 1].0;
     let water: u16 = kani::any();
     let open = |id| id == 0 || id == water;
-    let cell = between(1, 16);
+    let cell = between(1, 32);
     let keep = between(low - 1, high);
     let y = between(low, high);
     let own = at(&runs, y).unwrap();

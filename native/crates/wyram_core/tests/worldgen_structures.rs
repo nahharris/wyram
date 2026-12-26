@@ -813,13 +813,13 @@ fn a_tapered_cut_breaks_a_trunk_off_flat_and_wear_keeps_its_layers_nested() {
     }
 }
 
-/// The bark is three blocks thick and a distant cell up to sixteen wide. A cell that
+/// The bark is three blocks thick and a distant cell up to 32 blocks wide. A cell that
 /// samples the wood behind the bark would paint the side of the trunk with wood.
 #[test]
 fn distant_cells_at_the_surface_of_a_layered_trunk_show_its_outer_layer() {
     let g = Generator::new(2026, settings(trunk(0.0))).unwrap();
     let [ax, ay, az] = g.structure_anchors([-2048; 2], [2048; 2])[0];
-    for cell in [2, 4, 8, 16] {
+    for cell in [2, 4, 8, 16, 32] {
         let mut tiles = std::collections::HashMap::new();
         let mut at = |cx: i32, cz: i32, y: i32| {
             let key = [cx, cz].map(|v| v.div_euclid(TILE_CELLS));
@@ -853,7 +853,12 @@ fn distant_cells_at_the_surface_of_a_layered_trunk_show_its_outer_layer() {
                 }
             }
         }
-        assert!(surface >= 12, "cell {cell}: {surface} cells at the surface");
+        // At 32 blocks a single column can represent the entire trunk.
+        let minimum = if cell == 32 { 3 } else { 12 };
+        assert!(
+            surface >= minimum,
+            "cell {cell}: {surface} cells at the surface"
+        );
         // The layers behind still show on the break, until a cell is as wide as they are.
         assert!(
             cell > 8 || inside > 0,
@@ -862,9 +867,9 @@ fn distant_cells_at_the_surface_of_a_layered_trunk_show_its_outer_layer() {
     }
 }
 
-/// A distant cell draws a thin trunk wider than it is, up to 11.32 blocks at the
-/// largest cell, and a cut never wider. A cut of 10 blocks would leave the widened
-/// end of the trunk above the break. One of 12 reaches around it at every cell.
+/// A distant cell draws a thin trunk wider than it is, up to 11.32 blocks through
+/// ring four, and a cut never wider. A cut of 10 blocks would leave the widened
+/// end of the trunk above the break. One of 12 reaches around it through ring four.
 #[test]
 fn distant_cells_show_nothing_above_a_break_wider_than_their_drawing() {
     let layer = |r, block| part([0.0, -12.0, 0.0], [0.0, 60.0, 0.0], [r, r], block);

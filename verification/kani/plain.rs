@@ -119,12 +119,12 @@ fn the_sampled_column_protects_its_own_bands() {
     table.truncate(n);
     g.settings.biomes[banded].bands = table;
     let mut blocks = Runs::default();
-    let cell = 1 << (1 + (kani::any::<u8>() % 4));
+    let cell = 1 << (1 + (kani::any::<u8>() % 5));
     let nearby = Nearby::new(&g, [0; 3], [0; 3]);
     let keep = g.surface_column([height, land as i32], cell, (&[], &nearby), &mut blocks);
     let protect = land == banded && n > 0;
     kani::cover!(
-        protect && cell == 16 && n == 32,
+        protect && cell == 32 && n == 32,
         "all beds on a coarse cell"
     );
     kani::cover!(!protect && n > 0, "the other biome has bands");
@@ -1138,7 +1138,7 @@ fn a_feature_stays_in_its_box() {
     kani::assume(offset.iter().all(|v| *v >= -5_000_000 && *v <= 5_000_000));
     kani::assume(!in_its_box(&feature, offset));
     let cell = kani::any();
-    kani::assume(cell >= 1 && cell <= 16);
+    kani::assume(cell >= 1 && cell <= 32);
     assert!(instance.shape(offset, cell) == 0, "outside its box");
 }
 
@@ -1172,7 +1172,7 @@ fn a_feature_stays_within_its_reach() {
             "beside the highest crown"
         );
         let (id, cell): (u16, i32) = kani::any();
-        kani::assume((1..=16).contains(&cell));
+        kani::assume((1..=32).contains(&cell));
         assert!(
             instance.grown(id, p, &column, cell) == id,
             "beyond its reach"
@@ -1218,7 +1218,7 @@ fn only_a_root_inside_its_tree_can_replace_ground() {
     let p: [i32; 3] = kani::any();
     kani::assume(p.iter().all(|v| (-2_000_000..=2_000_000).contains(v)));
     let (id, cell): (u16, i32) = kani::any();
-    kani::assume((1..=16).contains(&cell));
+    kani::assume((1..=32).contains(&cell));
     let new = instance.grown(id, p, &column, cell);
     let [x, y, z] = std::array::from_fn(|i| p[i] - instance.anchor[i]);
     if new != id && f.root != 0 {

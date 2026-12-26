@@ -33,6 +33,7 @@ use wyram_core::worldgen::TileColumns;
 
 use crate::frustum::Frustum;
 use crate::light::Reach;
+use crate::rings::{MOST_RINGS, most_rings};
 #[cfg(diagnostics)]
 use crate::telemetry::FrameSample;
 use crate::world::Descriptors;
@@ -48,7 +49,6 @@ pub const MAGIC: &[u8] = b"WYD1";
 /// Every shader that draws distant terrain starts with this.
 pub const COVERAGE: &str = include_str!("coverage.wgsl");
 const MAX_BATCH: u16 = 16;
-const MAX_RINGS: u8 = 4;
 /// Time that uploads may take from one frame.
 const UPLOAD_TIME: Duration = Duration::from_micros(1_500);
 /// Fog covers this part of the view, up to its edge.
@@ -80,8 +80,8 @@ pub struct Config {
 
 impl Config {
     fn valid(&self) -> bool {
-        self.rings <= MAX_RINGS
-            && (1..=11).contains(&self.near)
+        (1..=11).contains(&self.near)
+            && self.rings <= most_rings(self.near)
             && (1..=place::LAYERS).contains(&self.height())
     }
 
@@ -139,7 +139,7 @@ pub fn decode(bytes: &[u8]) -> Option<Vec<Tile>> {
     let mut tiles = Vec::with_capacity(usize::from(count));
     for _ in 0..count {
         let [cell] = take(&mut bytes)?;
-        if ![2, 4, 8, 16].contains(&cell) {
+        if ![2, 4, 8, 16, 32].contains(&cell) {
             return None;
         }
         let key = [
@@ -231,7 +231,7 @@ impl Distant {
             meshes: tiles::Tiles::new(),
             config,
             // More rings may follow, and a missing ring has no tiles.
-            coverage: Coverage::new(config.height() as u32, MAX_RINGS),
+            coverage: Coverage::new(config.height() as u32, MOST_RINGS),
             renderer: draw::Renderer::new(device, format, shared, paint, light),
             heights: grounds::Grounds::default(),
             surfaces: Vec::new(),
@@ -489,10 +489,32 @@ mod tests {
     }
 
     #[test]
+    fn view_packets_accept_five_rings_and_keep_the_old_limits() {
+        let mut config = Config {
+            near: 11,
+            rings: 5,
+            shape: Shape::Ball,
+            layers: [-64, 63],
+        };
+        assert!(config.valid());
+        assert_eq!(config.depths()[2], 5632.0);
+        config.rings = 6;
+        assert!(!config.valid());
+        config.rings = 4;
+        assert!(config.valid());
+        assert_eq!(config.depths()[2], 2816.0);
+        config.near = 12;
+        assert!(!config.valid());
+    }
+
+    #[test]
     fn packets_decode_to_tiles_and_damaged_ones_are_refused() {
         let g = Generator::new(1, Settings::default()).unwrap();
         let columns = g.distant_tile(4, [-3, 4], &[]).unwrap();
         let good = packet(4, &columns);
+        let wide = g.distant_tile(32, [-3, 4], &[]).unwrap();
+        assert_eq!(decode(&packet(32, &wide)).unwrap()[0].key, [32, -3, 4]);
+        assert!(decode(&packet(64, &wide)).is_none());
         let tiles = decode(&good).unwrap();
         assert_eq!(tiles.len(), 1);
         assert_eq!(tiles[0].key, [4, -3, 4]);
