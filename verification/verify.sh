@@ -32,6 +32,7 @@ declare -A large=(
   [carvers]=worldgen::proofs::height::carvers_are_cut_to_the_world
   [batch]=proofs::a_batch_changes_exactly_its_blocks_or_nothing
   [memory]=worldgen::structures::proofs::a_new_memory_has_256_slots_and_knows_nothing
+  [realms]=worldgen::realm_proofs::blocks_change_only_in_their_realm_above_an_underworld
 )
 parallel=(kani-{1..5})
 
