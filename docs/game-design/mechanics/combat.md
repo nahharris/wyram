@@ -123,7 +123,7 @@ The pebble, the sling and the dart come after the melee weapons (G44). The other
 ### Defense
 
 - Defense is blocking and evading. Nothing parries (G3).
-- Some harm always gets through a block: most through bare arms, less through a weapon, least through a shield (G5).
+- Some harm always gets through a block (G5).
 - Only a shield blocks (G59). It is a gadget, and protects while the key of its slot is down (G57). It cannot be raised with a two-handed weapon (G9). Without a shield a dwarf evades.
 - A raised shield stops 75% of the harm from the front, around the look (G47, G53). A hit from the side or behind lands whole.
 - A fully charged heavy hit knocks a block open for about a second. Light hits never do (G48).
@@ -182,7 +182,7 @@ The whole set of controls may be redesigned for ergonomics (G1).
 | D15 | Gear wears out. |
 | D22 | Armor reads the part that was hit. |
 | D23 | A heavy hit can cancel a dwarf's charge. |
-| D28 | The block key raises the shield, and some harm gets through. |
+| D28 | The key of its slot raises the shield (G57), and some harm gets through. |
 
 ## What exists
 
