@@ -75,7 +75,8 @@ impl Groups {
             *end = start;
             start += size;
         }
-        for face in faces.to_vec() {
+        let unsorted = faces.to_vec();
+        for face in unsorted {
             let next = &mut groups.ends[group(look(face))];
             faces[*next as usize] = face;
             *next += 1;
