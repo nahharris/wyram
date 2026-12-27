@@ -97,6 +97,7 @@ fn it_follows_the_limb_that_it_is_stuck_in() {
         moving: vec![],
         left: false,
         both: false,
+        beside: false,
     };
     let height = model.source.base_height;
     let arm = model.role("left_arm").unwrap();

@@ -2,6 +2,7 @@ use crate::paint::{self, Piece};
 use crate::{
     animation::Animator,
     camera::View,
+    clear::Clearance,
     hits::{self, Label},
     posed::Poses,
     projectiles::{self, Projectiles},
@@ -13,6 +14,8 @@ use crate::{
 use glam::{Mat4, Quat, Vec3};
 
 mod carried;
+#[cfg(test)]
+mod clash_tests;
 use std::collections::{HashMap, HashSet};
 
 /// How many characters are drawn.
@@ -45,8 +48,12 @@ pub struct Scene {
     animators: HashMap<String, Animator>,
     ropes: HashMap<String, Line>,
     hands: HashMap<String, carried::Hands>,
+    clearances: HashMap<String, Clearance>,
     /// Where the main hand of each was in the last frame.
     palms: HashMap<String, Vec3>,
+    /// The boxes of the player as they were drawn last.
+    #[cfg(test)]
+    pub solids: Vec<(String, Mat4)>,
 }
 impl Scene {
     pub fn models(&mut self, sources: Vec<Source>, poses: Vec<serde_json::Value>) {
@@ -55,6 +62,7 @@ impl Scene {
         self.animators.clear();
         self.ropes.clear();
         self.hands.clear();
+        self.clearances.clear();
         for source in sources.into_iter().take(16) {
             match Rig::import(source) {
                 Ok(rig) => {
@@ -70,6 +78,7 @@ impl Scene {
         self.animators.retain(|id, _| present.contains(id));
         self.ropes.retain(|id, _| present.contains(id));
         self.hands.retain(|id, _| present.contains(id));
+        self.clearances.retain(|id, _| present.contains(id));
         self.palms.retain(|id, _| present.contains(id));
         let mut player = None;
         for snapshot in snapshots.into_iter().take(MOST) {
@@ -183,6 +192,7 @@ impl Scene {
                 left,
                 // The view stays where it is when the string is let go.
                 both: string.is_some() && busy || second.is_some() && !using_rope,
+                beside: string.is_some() && second.is_none() && busy,
             };
             let idle =
                 !busy && !state.unavailable && state.action.is_none() && state.posture != "prone";
@@ -205,6 +215,7 @@ impl Scene {
                 }
             }
             let middle = string.map(|string| string.middle(part));
+            let mut holds = None;
             if let Some(grip) = middle
                 .filter(|_| pulls)
                 .or(second.map(Vec3::from_array))
@@ -219,8 +230,16 @@ impl Scene {
                 };
                 let hands = self.hands.entry(state.id.clone()).or_default();
                 hands.pose(model, &mut poses, (left, grip, carried), using, dt);
+                holds = Some((grip, hands.holding()));
             }
-            let (mut body, hands, bones) = model.drawn(feet, animator.yaw(), height, &poses, &held);
+            // The player sees its own arms where the pose has them.
+            let clearance = self.clearances.entry(state.id.clone()).or_default();
+            let free = clearance.apply(model, &poses, &held, holds, dt);
+            #[cfg(test)]
+            if local {
+                self.solids = model.solids(&free, &held);
+            }
+            let (mut body, hands, bones) = model.drawn(feet, animator.yaw(), height, &free, &held);
             self.projectiles
                 .stuck(&mut body, &state.id, model, &bones, (feet, state.heading()));
             let hidden = !view.show_player && local;

@@ -72,6 +72,9 @@ pub(super) enum Use {
     Strike,
 }
 impl Hands {
+    pub(super) fn holding(&self) -> f32 {
+        self.holding
+    }
     pub(super) fn pose(
         &mut self,
         model: &Rig,
