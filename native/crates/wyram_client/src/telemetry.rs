@@ -38,6 +38,8 @@ pub struct FrameSample {
     pub render_submit_cpu_ms: f64,
     pub opaque_draws: usize,
     pub opaque_vertices: usize,
+    /// Of the solid faces of loaded chunks, without their sprays and clear faces.
+    pub chunk_bytes: usize,
     pub distant_draws: usize,
     pub distant_quads: usize,
     pub distant_tiles: usize,

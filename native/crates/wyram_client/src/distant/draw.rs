@@ -99,7 +99,7 @@ pub struct Renderer {
 /// how high the ground is. They stay the same when the engine announces another world.
 pub struct Shared {
     pub layout: wgpu::BindGroupLayout,
-    /// The faces of one tile, for group `FACES`.
+    /// The faces of one tile or chunk, for group `FACES`.
     pub faces: wgpu::BindGroupLayout,
     /// The ring that owns each column.
     owners: crate::gpu::Texture,
@@ -110,8 +110,8 @@ pub struct Shared {
     tops: RefCell<Tops>,
 }
 
-/// The group of the faces in every pipeline that draws tiles. See `packed.wgsl`.
-const FACES: u32 = 3;
+/// The group of the faces in every pipeline that draws tiles or chunks. See `faces.wgsl`.
+pub const FACES: u32 = 3;
 
 /// Tiles along each side of the texture of heights.
 const TILES: i32 = ground::SIDE / TILE_CELLS;
@@ -138,7 +138,7 @@ impl Shared {
         Self {
             layout: layout(device),
             faces: device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("Distant faces layout"),
+                label: Some("Packed faces layout"),
                 entries: &[wgpu::BindGroupLayoutEntry {
                     binding: 0,
                     visibility: wgpu::ShaderStages::VERTEX,
