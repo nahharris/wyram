@@ -8,7 +8,10 @@ defmodule TestPlayground.MixProject do
       elixir: "~> 1.20",
       compilers: [:wyram_prepare] ++ Mix.compilers() ++ [:wyram],
       wyram_plugin: TestPlayground,
-      deps: [{:wyram_plugin_api, path: "../../../../apps/wyram_plugin_api"}]
+      deps: [
+        {:wyram_plugin_api, path: "../../../../apps/wyram_plugin_api"},
+        {:wyram, path: "../../../../plugins/wyram", env: Mix.env()}
+      ]
     ]
   end
 

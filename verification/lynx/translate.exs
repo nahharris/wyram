@@ -24,7 +24,11 @@ Code.compiler_options(
   ]
 )
 
-sources = Enum.map(files, &Path.join(engine, &1)) ++ Path.wildcard(Path.join(api, "**/*.ex"))
+archer =
+  Path.expand("../../test/fixtures/plugins/test_playground/lib/archer.ex", __DIR__)
+
+sources =
+  Enum.map(files, &Path.join(engine, &1)) ++ Path.wildcard(Path.join(api, "**/*.ex")) ++ [archer]
 
 {:ok, compiled, _} =
   Kernel.ParallelCompiler.compile_to_path(sources, output, return_diagnostics: true)
@@ -69,6 +73,8 @@ roots = [
   {Wyram.Ability.Draw, :grown, 3},
   {Wyram.Ability.Load, :next, 5},
   {Wyram.Ability.Load, :step, 6},
+  {TestPlayground.Archer, :next, 4},
+  {TestPlayground.Archer, :step, 4},
   {Wyram.Ability.Blow, :which, 5},
   {Wyram.Ability.Edge, :ground, 4},
   {Wyram.Ability.Hang, :in_reach?, 2},

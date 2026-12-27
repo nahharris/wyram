@@ -31,6 +31,7 @@ defmodule Wyram.Playground.Moves do
     throws()
     shots()
     bolts()
+    under_fire()
 
     for left <- [false, true] do
       strikes([weapon: weapon("short_sword"), left_handed: left], :cut, [
@@ -563,6 +564,36 @@ defmodule Wyram.Playground.Moves do
       last
     end)
   end
+
+  # The archer shoots at whoever comes near, and by the same rules. A wall stops its arrows.
+  defp under_fire do
+    play(Playground.course("combat"), "archer", fn player ->
+      waited = Enum.reduce(1..150, player, fn _, p -> tick(p, []) end)
+      [] = arrows(player)
+
+      near = until(waited, @walk, &(&1.z < 14.0))
+      hit = until(near, [], fn _ -> arrows(player) != [] end)
+      hit = until(hit, [], &(Enum.at(&1.velocity, 2) > 1.0), 40)
+      1.0 = hit.view.health
+      true = Enum.any?(entities(player), &match?(%{state: :in_creature, on: "player"}, &1))
+
+      :ok = Characters.play_mode(:survival, player.owner)
+      hurt = until(hit, [], &(&1.health < 1.0))
+      IO.puts("  an arrow of the archer: health #{Float.round(hurt.view.health, 3)}")
+      true = hurt.view.health < 0.65
+      :ok = Characters.play_mode(:creative, player.owner)
+
+      behind = until(hurt, [right: -1.0], &(&1.x < 60.6))
+      behind = until(behind, @walk, &(&1.z < 12.6))
+      behind = Enum.reduce(1..60, behind, fn _, p -> tick(p, []) end)
+      count = length(arrows(player))
+      covered = Enum.reduce(1..250, behind, fn _, p -> tick(p, []) end)
+      true = length(arrows(player)) <= count
+      covered
+    end)
+  end
+
+  defp arrows(player), do: Enum.filter(entities(player), &(&1.kind == "wyram:arrow"))
 
   defp loaded(player, others \\ []) do
     loaded? = &Enum.any?(&1.shown, fn it -> it.kind == :draw and it.data.part == 1.0 end)

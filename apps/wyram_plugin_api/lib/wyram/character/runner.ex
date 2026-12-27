@@ -56,8 +56,44 @@ defmodule Wyram.Character.Runner do
     Enum.map(entries(abilities), &%{&1 | state: Ability.drawn_state(&1.settings)})
   end
 
-  def begin(creature, input) do
-    creature = recover(creature)
+  # A creature without an input decides for itself. `others` gives those around it.
+  def begin(creature, nil, others) do
+    {creature, input} = creature |> recover() |> decide(others)
+    given(creature, input)
+  end
+
+  def begin(creature, input, _others), do: given(recover(creature), input)
+
+  defp decide(creature, others) do
+    idle = %{Input.idle() | yaw: creature.yaw, pitch: creature.pitch}
+
+    if Enum.any?(creature.abilities, &is_map_key(&1.calls, :decide)) do
+      turn = %{turn(creature, idle) | others: others.()}
+      {creature, _, input} = run(creature, turn, :decide, nil, &decided/3)
+      {creature, input || idle}
+    else
+      {creature, idle}
+    end
+  end
+
+  # The first ability that changes the input decides it.
+  defp decided(turn, next, input) do
+    cond do
+      not is_struct(next, Turn) or %{turn | state: next.state, input: next.input} != next ->
+        :invalid
+
+      not Input.valid?(next.input) ->
+        :invalid
+
+      next.input == turn.input ->
+        {:ok, next, input}
+
+      true ->
+        {:ok, next, input || next.input}
+    end
+  end
+
+  defp given(creature, input) do
     input = if Needs.tired?(creature), do: %{input | running: false}, else: input
 
     # Letting go of the controls ends every action.

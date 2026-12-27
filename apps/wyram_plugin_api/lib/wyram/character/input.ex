@@ -178,6 +178,13 @@ defmodule Wyram.Character.Input do
 
   def decode(_), do: {:error, :invalid_input}
 
+  @doc "Whether this is an input that a packet could also bring."
+  @spec valid?(term()) :: boolean()
+  def valid?(%__MODULE__{jump_held: held} = input) when is_boolean(held),
+    do: map_size(input) == length(@fields) + 2 and Enum.all?(@fields, &valid?(&1, input))
+
+  def valid?(_), do: false
+
   defp read(packet, name, default), do: Map.get(packet, Atom.to_string(name), default)
 
   defp valid?({name, {default, rule}}, fields) do

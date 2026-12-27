@@ -1,7 +1,8 @@
 defmodule Wyram.Character.Step do
   @moduledoc """
   One simulation step for many creatures at once. The owner injects terrain as a function that
-  answers a batch of packed sweeps and rays.
+  answers a batch of packed sweeps and rays. Each entry is an ID, a creature and its input, or nil for a
+  creature that decides for itself.
 
   Each phase gathers the questions of all creatures into one batch: what abilities ask, room for a
   new posture, the sweep that moves the bodies, and what abilities ask and correct about the
@@ -9,6 +10,7 @@ defmodule Wyram.Character.Step do
   two more batches that bring them up, and strikes that touch somebody share one that asks whether the
   line is clear. Without any there are none.
   """
+  alias Wyram.Ability.Vector
   alias Wyram.Character.{Breath, Lip, Posture, Query, Runner, State, Strikes, Survival}
   alias Wyram.Character.Profile, warn: false
 
@@ -16,6 +18,8 @@ defmodule Wyram.Character.Step do
   @batch 256
   # How often abilities can correct where one step ends.
   @corrections 2
+  # How far a creature sees others on each axis. `Query` reaches as far.
+  @sight 64
   # The world ends this far from its origin on every axis. Terrain blocks there like a wall.
   @limit 1.0e6
 
@@ -115,7 +119,7 @@ defmodule Wyram.Character.Step do
   defp update(entries, collision) do
     asked =
       Enum.map(entries, fn {id, creature, input} ->
-        {creature, input} = Runner.begin(creature, input)
+        {creature, input} = Runner.begin(creature, input, fn -> others(id, creature, entries) end)
         {creature, queries, asked} = Runner.queries(creature, input)
         {{id, creature, input}, queries, asked}
       end)
@@ -128,6 +132,27 @@ defmodule Wyram.Character.Step do
          {id, creature, wanted, input, query}
        end)}
     end
+  end
+
+  # Who else is near a creature, for its decisions.
+  defp others(id, %{position: position}, entries) do
+    near =
+      for {other, body, input} <- entries,
+          other != id,
+          {x, y, z} = Vector.sub(body.position, position),
+          abs(x) <= @sight and abs(y) <= @sight and abs(z) <= @sight do
+        {x * x + y * y + z * z,
+         %{
+           id: other,
+           position: body.position,
+           velocity: body.velocity,
+           radius: body.radius,
+           height: body.height,
+           played: input != nil
+         }}
+      end
+
+    near |> Enum.sort() |> Enum.map(&elem(&1, 1))
   end
 
   # Answers the questions of all creatures together and hands each creature its own.
