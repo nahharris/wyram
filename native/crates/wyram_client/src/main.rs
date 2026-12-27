@@ -40,6 +40,7 @@ mod navigation;
 mod outbound;
 mod overlay;
 mod packet;
+mod pages;
 mod paint;
 #[cfg(diagnostics)]
 mod picture;
@@ -59,6 +60,7 @@ mod refresh;
 mod replica;
 mod rig;
 mod rings;
+mod rooms;
 mod rope;
 mod settings;
 mod sky;
@@ -379,9 +381,11 @@ struct Graphics {
     film: film::Film,
     distant_shared: distant::Shared,
     chunk_indices: quads::Indices,
-    meshes: HashMap<[i32; 3], (crate::gpu::Buffer, u32)>,
+    /// Where the faces of `meshes` and `sprays` are.
+    chunk_faces: pages::Pages,
+    meshes: HashMap<[i32; 3], quads::Mesh>,
     /// The sprays of the same chunks. They cast no shadow, so only the world pass draws them.
-    sprays: HashMap<[i32; 3], (crate::gpu::Buffer, u32)>,
+    sprays: HashMap<[i32; 3], quads::Mesh>,
     #[cfg(diagnostics)]
     culling: bool,
     /// Whether to read the next frame back, and the result of that.
@@ -622,6 +626,7 @@ impl Graphics {
             film,
             distant_shared,
             chunk_indices: quads::Indices::default(),
+            chunk_faces: pages::Pages::new(quads::FACES),
             meshes: HashMap::new(),
             sprays: HashMap::new(),
             #[cfg(diagnostics)]
@@ -765,28 +770,26 @@ impl Graphics {
         }
         self.blended.replace(key, vertices);
         let [opaque, sprays] = quads::split(vertices);
-        for (label, meshes, vertices) in [
-            ("Chunk mesh", &mut self.meshes, opaque),
-            ("Chunk sprays", &mut self.sprays, sprays),
-        ] {
-            if vertices.is_empty() {
-                meshes.remove(&key);
-                continue;
+        for (meshes, quads) in [(&mut self.meshes, opaque), (&mut self.sprays, sprays)] {
+            let new = (!quads.is_empty()).then(|| {
+                let count = quads.len() as u32;
+                self.chunk_indices
+                    .reserve(&self.device, &self.queue, count, "Chunk quad indices");
+                let bytes = bytemuck::cast_slice(&quads);
+                let place = self.chunk_faces.put(&self.device, &self.queue, &[bytes]);
+                quads::Mesh {
+                    place,
+                    quads: count,
+                }
+            });
+            // The old faces keep their room until the new ones have theirs.
+            let old = match new {
+                Some(new) => meshes.insert(key, new),
+                None => meshes.remove(&key),
+            };
+            if let Some(old) = old {
+                self.chunk_faces.give(old.place);
             }
-            self.chunk_indices.reserve(
-                &self.device,
-                &self.queue,
-                vertices.len() as u32,
-                "Chunk quad indices",
-            );
-            let buffer = self
-                .device
-                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some(label),
-                    contents: bytemuck::cast_slice(&vertices),
-                    usage: wgpu::BufferUsages::VERTEX,
-                });
-            meshes.insert(key, (buffer, vertices.len() as u32 * 6));
         }
     }
 
@@ -810,8 +813,11 @@ impl Graphics {
 
     fn remove_mesh(&mut self, key: [i32; 3]) {
         self.land_changed(key, &[]);
-        self.meshes.remove(&key);
-        self.sprays.remove(&key);
+        for meshes in [&mut self.meshes, &mut self.sprays] {
+            if let Some(old) = meshes.remove(&key) {
+                self.chunk_faces.give(old.place);
+            }
+        }
         self.blended.replace(key, &[]);
     }
 
@@ -870,8 +876,14 @@ impl Graphics {
             }
         }
         #[cfg(diagnostics)]
-        if let Some(distant) = &self.distant {
-            distant.report_prepared(&mut self.sample);
+        {
+            let mut held = self.chunk_faces.held();
+            if let Some(distant) = &self.distant {
+                distant.report_prepared(&mut self.sample);
+                let [buffers, bytes] = distant.held();
+                held = [held[0] + buffers, held[1] + bytes];
+            }
+            [self.sample.face_buffers, self.sample.face_buffer_bytes] = held;
         }
         let view = light::View {
             eye: position,
@@ -959,9 +971,9 @@ impl Graphics {
                         let low = key.map(|chunk| chunk as f32 * 16.0);
                         ([low, low.map(|v| v + 16.0)], mesh)
                     });
-                    for (buffer, count) in reach.nearest_first(chunks) {
-                        pass.set_vertex_buffer(0, buffer.slice(..));
-                        pass.draw_indexed(0..*count, 0, 0..1);
+                    let mut bound = None;
+                    for mesh in reach.nearest_first(chunks) {
+                        mesh.draw(pass, &self.chunk_faces, &mut bound);
                     }
                 }
                 if reach.moving && !characters.is_empty() {
@@ -1028,13 +1040,13 @@ impl Graphics {
                 })
                 .collect();
             self.chunk_indices.bind(&mut pass);
-            for (buffer, count) in frustum::nearest_first(in_sight) {
-                pass.set_vertex_buffer(0, buffer.slice(..));
-                pass.draw_indexed(0..*count, 0, 0..1);
+            let mut bound = None;
+            for mesh in frustum::nearest_first(in_sight) {
+                mesh.draw(&mut pass, &self.chunk_faces, &mut bound);
                 #[cfg(diagnostics)]
                 {
                     self.sample.opaque_draws += 1;
-                    self.sample.opaque_vertices += *count as usize / 6 * 4;
+                    self.sample.opaque_vertices += mesh.quads as usize * 4;
                 }
                 #[cfg(target_arch = "wasm32")]
                 {
@@ -1056,14 +1068,14 @@ impl Graphics {
                 pass.set_pipeline(&self.spray_pipeline);
                 // Distant terrain binds its own index buffer.
                 self.chunk_indices.bind(&mut pass);
-                for (key, (buffer, count)) in &self.sprays {
+                let mut bound = None;
+                for (key, mesh) in &self.sprays {
                     if frustum.intersects_chunk(*key) {
-                        pass.set_vertex_buffer(0, buffer.slice(..));
-                        pass.draw_indexed(0..*count, 0, 0..1);
+                        mesh.draw(&mut pass, &self.chunk_faces, &mut bound);
                         #[cfg(diagnostics)]
                         {
                             self.sample.opaque_draws += 1;
-                            self.sample.opaque_vertices += *count as usize / 6 * 4;
+                            self.sample.opaque_vertices += mesh.quads as usize * 4;
                         }
                     }
                 }

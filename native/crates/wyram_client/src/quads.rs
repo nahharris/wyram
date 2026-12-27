@@ -1,7 +1,34 @@
 //! A face is always two triangles along the same diagonal. Only the four corners
 //! differ between faces. All chunks can therefore share the same index buffer.
+use std::num::NonZeroU32;
+
 use crate::gpu::{Buffer, Device, Queue, RenderPass};
+use crate::pages::{Kind, Pages};
+use crate::rooms::Place;
 use crate::world::Vertex;
+
+/// The buffers for faces of chunks.
+pub const FACES: Kind = Kind {
+    label: "Chunk faces",
+    unit: 4 * size_of::<Vertex>() as u32,
+    // 16 MiB. A view of 11 chunks fills one to three.
+    size: NonZeroU32::new(1 << 18).unwrap(),
+    group: None,
+};
+
+/// Faces of a chunk on the graphics card.
+pub struct Mesh {
+    pub place: Place,
+    pub quads: u32,
+}
+
+impl Mesh {
+    /// Draws all faces with the pipeline and the shared indices that are set.
+    pub fn draw(&self, pass: &mut RenderPass<'_>, faces: &Pages, bound: &mut Option<usize>) {
+        faces.bind(pass, &self.place, bound);
+        pass.draw_indexed(0..self.quads * 6, self.place.start() as i32 * 4, 0..1);
+    }
+}
 
 #[derive(Default)]
 pub struct Indices(Option<(Buffer, u32)>);

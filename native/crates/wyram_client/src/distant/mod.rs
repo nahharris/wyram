@@ -409,6 +409,18 @@ impl Distant {
         sample.distant_cpu_ms = self.prepare_ms;
     }
 
+    /// How many buffers hold faces, and their bytes.
+    #[cfg(diagnostics)]
+    pub fn held(&self) -> [usize; 2] {
+        self.renderer.pages.held()
+    }
+
+    /// Gives each tile that arrives from now on a buffer of its own.
+    #[cfg(all(test, diagnostics))]
+    pub fn separate(&mut self) {
+        self.renderer.pages.separate();
+    }
+
     /// What the last picture drew.
     #[cfg(diagnostics)]
     pub fn report_drawn(&self, sample: &mut FrameSample) {

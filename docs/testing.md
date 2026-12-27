@@ -169,7 +169,7 @@ mise run pictures
 mise run pictures -- -Scenes lake,underwater -Views first-person,up
 ```
 
-Eight scenes are drawn: dense Woodland, a cave with an opening, a sealed cave that is dug open, a lake from above and below its surface, a floating island, dusk and a storm. The engine generates them with the real generator and writes down the packets that a client gets, with loaded chunks and distant terrain. It uses an empty world under `.tools/pictures`, and only runs again after something changes that makes the land. The client then draws them offscreen with the renderer of the game, in first person, in third person, straight up, straight down and from inside a block. Each view gives two pictures: the first frame after the camera turned there, and a later one when all shadows have followed. The sealed cave also gives the first frame in which its wall is gone.
+Nine scenes are drawn: dense Woodland with 11 and with 16 loaded chunks, a cave with an opening, a sealed cave that is dug open, a lake from above and below its surface, a floating island, dusk and a storm. The engine generates them with the real generator and writes down the packets that a client gets, with loaded chunks and distant terrain. It uses an empty world under `.tools/pictures`, and only runs again after something changes that makes the land. The client then draws them offscreen with the renderer of the game, in first person, in third person, straight up, straight down and from inside a block. Each view gives two pictures: the first frame after the camera turned there, and a later one when all shadows have followed. The sealed cave also gives the first frame in which its wall is gone.
 
 Then four things change while the camera stays where it is, in third person: the dwarf steps aside, a roof appears above them, the sun moves on by half an hour, and the roof goes. Each gives the first frame after the change and a later one. A shadow that stays behind, or comes late, shows here.
 
@@ -197,7 +197,7 @@ mise run pictures -- -Time -Ways old-fog,game
 
 The experimental `float-fog` stores rounded noise values and is expected to fail the exact comparison on the reference laptop. For timing a single omission use `no-walk`, `no-corners` or `no-clouds`. The last keeps lightning and the height where the walk meets clouds.
 
-To add a scene, describe it in `native/crates/wyram_client/src/fixtures/scenes.json`. `feet` is where the player stands and `look` is how many degrees the look points to the right of north and above the horizon. `near`, `rings`, `hour` and `weather` are those of the game, with the default view so far. `player` replaces parts of what the engine tells about the player. `hollow` is a box that is dug before the first picture, and `dig` one that is dug later. No code changes.
+To add a scene, describe it in `native/crates/wyram_client/src/fixtures/scenes.json`. `feet` is where the player stands and `look` is how many degrees the look points to the right of north and above the horizon. `near`, `rings`, `hour` and `weather` are those of the game. Only `wide-woodland` has more than the default view. `player` replaces parts of what the engine tells about the player. `hollow` is a box that is dug before the first picture, and `dig` one that is dug later. No code changes.
 
 Pictures say nothing about frames while land is still loading, about other graphics cards, or about the interface, which is left out.
 
@@ -222,7 +222,7 @@ woodland, moving camera: 0 of 288 frames have no times, 3.3 s
 
 Chunks and distant tiles enter the shadow maps from near to far as the light sees them. The way `shadows-in-any-order` takes them in the order of a hash map instead, as the game did before. That order is random in each game and changes the time of these passes by up to a tenth, so here all ways share one.
 
-The way `whole-shadows` draws all land of a shadow map again whenever some of it has changed. Its pictures must be the same. The way `shadows-every-frame` draws the land of the two nearest shadow maps in every frame, as the game did before it [kept them](lighting.md#shadow-maps). Its pictures may differ from the game's at the edges of shadows by one texel. These ways exist in development builds only.
+The way `whole-shadows` draws all land of a shadow map again whenever some of it has changed. Its pictures must be the same. The way `shadows-every-frame` draws the land of the two nearest shadow maps in every frame, as the game did before it [kept them](lighting.md#shadow-maps). Its pictures may differ from the game's at the edges of shadows by one texel. The way `own-buffers` gives each mesh a buffer of its own. These ways exist in development builds only.
 
 The graphics card waits for the processor between two frames here. Compare times with each other, and measure frame rates with `mise run bench:world`.
 

@@ -6,6 +6,7 @@ mod connecting;
 mod immersion;
 mod packed;
 mod playing;
+mod rooms;
 mod submerged;
 mod sweep;
 mod wet;

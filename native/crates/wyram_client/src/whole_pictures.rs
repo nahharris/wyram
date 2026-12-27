@@ -145,6 +145,16 @@ const WAYS: &[Way] = &[
         },
         allow: Allow::Nothing,
     },
+    // Each chunk and each distant tile has a buffer of its own.
+    Way {
+        name: "own-buffers",
+        change: |game| {
+            let graphics = game.graphics.as_mut().unwrap();
+            graphics.chunk_faces.separate();
+            graphics.distant.as_mut().unwrap().separate();
+        },
+        allow: Allow::Nothing,
+    },
     // Distant terrain with 80 bytes for each face.
     Way {
         name: "loose-faces",

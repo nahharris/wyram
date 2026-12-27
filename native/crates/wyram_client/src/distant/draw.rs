@@ -1,6 +1,7 @@
 //! GPU resources for distant tiles.
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::num::NonZeroU32;
 use std::ops::Range;
 
 use glam::{Mat4, Vec3};
@@ -18,13 +19,15 @@ use super::place::{SIDE, TileKey};
 use super::top::{self, Tops};
 use crate::frustum::{Frustum, distance_squared, nearest_first};
 use crate::light;
+use crate::pages::{Kind, Pages};
+use crate::rooms::Place;
 #[cfg(test)]
 use crate::world::Vertex;
 
 /// Where the graphics card finds the faces of a tile.
 enum Faces {
     /// The tile and then its faces, as in `packed.rs`.
-    Packed(crate::gpu::BindGroup),
+    Packed(Place),
     #[cfg(diagnostics)]
     Loose(crate::gpu::Buffer),
 }
@@ -44,13 +47,16 @@ impl Buffers {
         pass: &mut crate::gpu::RenderPass<'_>,
         #[cfg_attr(not(diagnostics), expect(unused_variables))] key: &TileKey,
         quads: Range<u32>,
+        (pages, bound): (&Pages, &mut Option<usize>),
     ) {
         match &self.faces {
-            Faces::Packed(group) => {
-                let [start, end] = [quads.start, quads.end].map(|quad| packed::FIRST + quad);
-                pass.set_bind_group(FACES, group, &[]);
+            Faces::Packed(place) => {
+                pages.bind(pass, place, bound);
+                let tile = place.start();
+                let first = tile + packed::FIRST + quads.start;
                 // The instance names the record of the tile.
-                pass.draw_indexed(start * 6..end * 6, 0, 0..1);
+                let indices = 0..quads.len() as u32 * 6;
+                pass.draw_indexed(indices, first as i32 * 4, tile..tile + 1);
             }
             #[cfg(diagnostics)]
             Faces::Loose(vertices) => {
@@ -72,8 +78,8 @@ impl Buffers {
 }
 
 pub struct Renderer {
-    /// How to bind the faces of one tile.
-    faces: wgpu::BindGroupLayout,
+    /// Where the faces of tiles are.
+    pub pages: Pages,
     /// Whether tiles keep whole corners instead, to compare the two.
     #[cfg(diagnostics)]
     pub loose: bool,
@@ -99,7 +105,7 @@ pub struct Renderer {
 /// how high the ground is. They stay the same when the engine announces another world.
 pub struct Shared {
     pub layout: wgpu::BindGroupLayout,
-    /// The faces of one tile, for group `FACES`.
+    /// Tiles with their faces, for group `FACES`.
     pub faces: wgpu::BindGroupLayout,
     /// The ring that owns each column.
     owners: crate::gpu::Texture,
@@ -330,7 +336,13 @@ impl Renderer {
             })
         };
         Self {
-            faces: shared.faces.clone(),
+            pages: Pages::new(Kind {
+                label: "Distant tiles",
+                unit: size_of::<Record>() as u32,
+                // 8 MiB. The usual view fills two or three.
+                size: NonZeroU32::new(1 << 19).unwrap(),
+                group: Some((FACES, shared.faces.clone())),
+            }),
             #[cfg(diagnostics)]
             loose: loose::wanted(),
             #[cfg(diagnostics)]
@@ -359,16 +371,31 @@ impl Renderer {
         key: TileKey,
         mesh: &TileMesh,
     ) {
-        self.remove(&key);
+        // An old tile keeps its room until the new one has its own.
+        let old = self.take(&key);
+        self.add(device, queue, key, mesh);
+        if let Some(Faces::Packed(place)) = old {
+            self.pages.give(place);
+        }
+    }
+
+    fn add(
+        &mut self,
+        device: &crate::gpu::Device,
+        queue: &crate::gpu::Queue,
+        key: TileKey,
+        mesh: &TileMesh,
+    ) {
         let quads = mesh.solid.len() + mesh.liquid.len();
         if quads == 0 {
             return;
         }
-        let buffer = |usage, parts: [&[u8]; 3]| {
+        #[cfg(diagnostics)]
+        let buffer = |parts: [&[u8]; 2]| {
             let buffer = device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("Distant tile"),
                 size: parts.iter().map(|part| part.len() as u64).sum(),
-                usage: usage | wgpu::BufferUsages::COPY_DST,
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             });
             let mut at = 0;
@@ -378,19 +405,11 @@ impl Renderer {
             }
             buffer
         };
-        let packed = || {
+        let mut packed = || {
             let [solid, liquid] =
                 [&mesh.solid, &mesh.liquid].map(|part| bytemuck::cast_slice(part));
             let tile = bytemuck::bytes_of(&mesh.tile);
-            let records = buffer(wgpu::BufferUsages::STORAGE, [tile, solid, liquid]);
-            Faces::Packed(device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("Distant tile"),
-                layout: &self.faces,
-                entries: &[wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: records.as_entire_binding(),
-                }],
-            }))
+            Faces::Packed(self.pages.put(device, queue, &[tile, solid, liquid]))
         };
         #[cfg(diagnostics)]
         let faces = if self.loose {
@@ -401,18 +420,14 @@ impl Renderer {
             });
             let [solid, liquid]: [Vec<loose::Quad>; 2] = corners;
             let [solid, liquid] = [&solid, &liquid].map(|part| bytemuck::cast_slice(part));
-            Faces::Loose(buffer(wgpu::BufferUsages::VERTEX, [&[], solid, liquid]))
+            Faces::Loose(buffer([solid, liquid]))
         } else {
             packed()
         };
         #[cfg(not(diagnostics))]
         let faces = packed();
-        self.indices.reserve(
-            device,
-            queue,
-            packed::FIRST + quads as u32,
-            "Distant quad indices",
-        );
+        self.indices
+            .reserve(device, queue, quads as u32, "Distant quad indices");
         let width = (key[0] * wyram_core::worldgen::TILE_CELLS) as f32;
         let corner = |offset: f32, y: f32| {
             [
@@ -438,13 +453,20 @@ impl Renderer {
     }
 
     pub fn remove(&mut self, key: &TileKey) {
+        if let Some(Faces::Packed(place)) = self.take(key) {
+            self.pages.give(place);
+        }
+    }
+
+    /// Forgets a tile, but not yet the room of its faces.
+    fn take(&mut self, key: &TileKey) -> Option<Faces> {
+        let tile = self.tiles.remove(key)?;
         #[cfg(diagnostics)]
-        if let Some(tile) = self.tiles.get(key) {
+        {
             self.bytes -= tile.bytes();
         }
-        if let Some(tile) = self.tiles.remove(key) {
-            self.changed.push([tile.low, tile.high]);
-        }
+        self.changed.push([tile.low, tile.high]);
+        Some(tile.faces)
     }
 
     #[cfg(diagnostics)]
@@ -508,8 +530,9 @@ impl Renderer {
         let shown = self.tiles.iter();
         let shown = shown.filter(|(key, tile)| !quads(tile).is_empty() && coverage.shows(key));
         let shown = shown.map(|(key, tile)| ([tile.low, tile.high], (key, tile)));
+        let mut bound = None;
         for (key, tile) in reach.nearest_first(shown) {
-            tile.draw(pass, key, quads(tile));
+            tile.draw(pass, key, quads(tile), (&self.pages, &mut bound));
         }
     }
 
@@ -536,6 +559,7 @@ impl Renderer {
         self.indices.bind(pass);
         #[cfg(diagnostics)]
         let mut drawn = [0; 2];
+        let mut bound = None;
         let pipelines = [&self.solid, &self.liquid];
         #[cfg(diagnostics)]
         let pipelines = if self.loose {
@@ -559,7 +583,7 @@ impl Renderer {
                     drawn[0] += 1;
                     drawn[1] += quads.len();
                 }
-                tile.draw(pass, key, quads);
+                tile.draw(pass, key, quads, (&self.pages, &mut bound));
             }
         }
         #[cfg(diagnostics)]
