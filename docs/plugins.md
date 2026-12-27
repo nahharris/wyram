@@ -668,6 +668,19 @@ The boxes of a projectile point up, to positive Y, with the middle at the origin
 - The speed of the shooter counts only along the aim. The engine does the rest: the flight, the hit with its weak spots, sticking, bouncing, and how it breaks.
 - A shot takes one chance when its flight ends, `survives_hit` at a creature or `survives_miss` at a block. What survives lies around for up to five minutes. At most 256 projectiles are in the world, and the oldest one makes room.
 
+A bow gives its weapon a string. The client draws it, bends it back with the draw, and keeps the other hand and the next projectile on it:
+
+```elixir
+string: %{
+  ends: [[0.0, 0.6, 0.15], [0.0, -0.6, 0.15]],
+  rest: [0.0, 0.0, 0.15],
+  drawn: [0.0, 0.0, 0.7],
+  color: [226, 218, 200]
+}
+```
+
+`rest` and `drawn` are the middle of the string without a draw and with a full one, in the lengths of the weapon's boxes. The poses turn only the arm with the bow. For a full draw they have to hold the bow so far out that the other arm still reaches `drawn`.
+
 ### Taking hits
 
 Whatever strikes a creature gives it a `Wyram.Character.Hit`:
@@ -1220,6 +1233,6 @@ Turn.pose(turn, if(elem(turn.creature.velocity, 1) > 0, do: :leap, else: :dive))
 | `Walk` | `skid`, `skid_back`, `skid_left` and `skid_right`, for the way it slides when it stops or turns hard at a run, as it sees it itself |
 | `Land` | `heavy_landing`, and `rolling_landing`, `rolling_landing_back`, `rolling_landing_left` and `rolling_landing_right` for the way it rolls |
 
-**Limits.** A pose has 1 to 24 frames, a creature up to 64 names, and a game up to 256 poses. The build checks all fields and names the frame and the joint that are wrong. The client checks them again; it leaves out a pose it can't use and says why in its output. The standard animations of Wyram are not poses, and can't be changed from a plugin. A creature whose model doesn't have the `"humanoid"` capability gets no standard animation, but it shows its poses.
+**Limits.** A pose has 1 to 24 frames, a creature up to 64 names, and a game up to 512 poses. The build checks all fields and names the frame and the joint that are wrong. The client checks them again; it leaves out a pose it can't use and says why in its output. The standard animations of Wyram are not poses, and can't be changed from a plugin. A creature whose model doesn't have the `"humanoid"` capability gets no standard animation, but it shows its poses.
 
 To look at your poses without starting the game, [draw them](testing.md#animation-coverage). `Wyram.Character.Pose` has the same reference in short.

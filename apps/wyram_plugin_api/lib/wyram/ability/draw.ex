@@ -18,7 +18,8 @@ defmodule Wyram.Ability.Draw do
   and `:draw_rope` for a draw, and the same with `release` for the shot. Each has a mirrored one with `_left`
   at the end, for a main hand on the left. They show also during the action of another ability.
 
-  It shows `:draw` with `part`, how much of a full draw that is, and `away`, whether the hand is empty.
+  It shows `:draw` with `part`, how much of a full draw that is, `away`, whether the hand is empty, and `pulls`,
+  whether the other hand is at the string of the weapon.
   """
   alias Wyram.Ability.Blow
   alias Wyram.Entity.Shot
@@ -134,12 +135,14 @@ defmodule Wyram.Ability.Draw do
 
   defp publish(%{state: %{drawn: nil} = state, settings: settings} = turn) do
     if state.away and state.since < settings.cooldown,
-      do: Turn.show(turn, :draw, part: 0.0, away: true),
+      do: Turn.show(turn, :draw, part: 0.0, away: true, pulls: false),
       else: Turn.hide(turn)
   end
 
-  defp publish(turn),
-    do: Turn.show(turn, :draw, part: turn.state.drawn / turn.settings.seconds, away: false)
+  defp publish(%{settings: settings} = turn) do
+    part = turn.state.drawn / settings.seconds
+    Turn.show(turn, :draw, part: part, away: false, pulls: not settings.thrown)
+  end
 
   defp movement(turn), do: Blow.moving(turn, turn.state.rolled)
   defp side(turn, right, left), do: if(Blow.main(turn) == :left, do: left, else: right)

@@ -155,6 +155,16 @@ impl Projectiles {
         }
     }
 
+    /// One of this kind on a string whose middle is here, ready to go ahead of what holds it.
+    pub fn nocked(&self, kind: &str, middle: Vec3) -> Vec<(Cuboid, Mat4)> {
+        let Some(kind) = self.kinds.get(kind) else {
+            return vec![];
+        };
+        let place = Mat4::from_translation(middle + Vec3::NEG_Z * kind.point())
+            * Mat4::from_rotation_x(-std::f32::consts::FRAC_PI_2);
+        kind.boxes.iter().map(|b| (b.clone(), place)).collect()
+    }
+
     /// Those in this body. `bones` says where each of its bones is.
     pub fn stuck(
         &mut self,

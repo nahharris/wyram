@@ -186,4 +186,68 @@ defmodule Wyram.Weapons do
       ]
     }
   end
+
+  # The hand is at the grip. The other one draws the string back to the cheek.
+  defweapon Bow do
+    %{
+      style: Styles.Archery,
+      projectile: Projectiles.Arrow,
+      string: %{
+        ends: [
+          [0.0, Units.pixels(4.6), Units.pixels(1.15)],
+          [0.0, Units.pixels(-4.4), Units.pixels(1.15)]
+        ],
+        rest: [0.0, Units.pixels(0.7), Units.pixels(1.15)],
+        drawn: [0.0, Units.pixels(0.7), Units.pixels(5.6)],
+        color: [226, 218, 200]
+      },
+      boxes: [
+        %{
+          center: [0.0, Units.pixels(0.1), 0.0],
+          size: [Units.pixels(0.5), Units.pixels(1.7), Units.pixels(0.6)],
+          color: [84, 54, 36]
+        },
+        %{
+          center: [0.0, Units.pixels(1.6), Units.pixels(0.05)],
+          size: [Units.pixels(0.55), Units.pixels(1.5), Units.pixels(0.5)],
+          color: [112, 74, 44]
+        },
+        %{
+          center: [0.0, Units.pixels(2.8), Units.pixels(0.3)],
+          size: [Units.pixels(0.5), Units.pixels(1.2), Units.pixels(0.45)],
+          color: [112, 74, 44]
+        },
+        %{
+          center: [0.0, Units.pixels(3.75), Units.pixels(0.7)],
+          size: [Units.pixels(0.44), Units.pixels(1.0), Units.pixels(0.42)],
+          color: [112, 74, 44]
+        },
+        %{
+          center: [0.0, Units.pixels(4.45), Units.pixels(1.0)],
+          size: [Units.pixels(0.36), Units.pixels(0.7), Units.pixels(0.36)],
+          color: [196, 180, 146]
+        },
+        %{
+          center: [0.0, Units.pixels(-1.4), Units.pixels(0.05)],
+          size: [Units.pixels(0.55), Units.pixels(1.5), Units.pixels(0.5)],
+          color: [112, 74, 44]
+        },
+        %{
+          center: [0.0, Units.pixels(-2.6), Units.pixels(0.3)],
+          size: [Units.pixels(0.5), Units.pixels(1.2), Units.pixels(0.45)],
+          color: [112, 74, 44]
+        },
+        %{
+          center: [0.0, Units.pixels(-3.55), Units.pixels(0.7)],
+          size: [Units.pixels(0.44), Units.pixels(1.0), Units.pixels(0.42)],
+          color: [112, 74, 44]
+        },
+        %{
+          center: [0.0, Units.pixels(-4.25), Units.pixels(1.0)],
+          size: [Units.pixels(0.36), Units.pixels(0.7), Units.pixels(0.36)],
+          color: [196, 180, 146]
+        }
+      ]
+    }
+  end
 end

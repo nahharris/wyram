@@ -158,29 +158,37 @@ impl Scene {
             if using_rope && roped_left && own.is_none() {
                 carried::mirror_arms(model, &mut poses);
             }
+            let draw = state.draw();
+            let away = draw.is_some_and(|draw| draw.away);
             let second = weapon.and_then(|weapon| weapon.second_grip);
+            // While it draws, the other hand is at the string, even on a rope.
+            let string = weapon.and_then(|weapon| weapon.string);
+            let part = draw.map_or(0., |draw| draw.part);
+            let pulls = string.is_some() && draw.is_some_and(|draw| draw.pulls);
+            let mut moving = vec![];
+            if let Some(string) = string {
+                moving.extend(string.halves(part));
+                let shot = weapon.and_then(|weapon| weapon.projectile.as_ref());
+                if let Some(shot) = shot.filter(|_| pulls && second.is_none() || part >= 1.) {
+                    moving.extend(self.projectiles.nocked(shot, string.middle(part)));
+                }
+            }
             let held = Held {
+                moving,
                 boxes: weapon
-                    .filter(|_| state.draw().is_none_or(|draw| !draw.away))
+                    .filter(|_| !away)
                     .map_or(&[], |weapon| &weapon.boxes[..]),
                 left,
-                both: second.is_some() && !using_rope,
+                // The view stays where it is when the string is let go.
+                both: string.is_some() && busy || second.is_some() && !using_rope,
             };
             let idle =
                 !busy && !state.unavailable && state.action.is_none() && state.posture != "prone";
-            if second.is_none() {
+            if second.is_none() && string.is_none() {
                 self.hands.remove(&state.id);
             }
-            if let Some(grip) = second {
-                let using = match (using_rope, busy) {
-                    (false, true) => carried::Use::Strike,
-                    (false, false) if idle => carried::Use::Carry,
-                    _ => carried::Use::Free,
-                };
-                let hands = self.hands.entry(state.id.clone()).or_default();
-                let grip = (left, Vec3::from_array(grip));
-                hands.pose(model, &mut poses, grip, using, dt);
-            } else if (piece.is_some() || weapon.is_some())
+            if second.is_none()
+                && (piece.is_some() || weapon.is_some())
                 && !busy
                 && !using_rope
                 && state.grounded
@@ -193,6 +201,22 @@ impl Scene {
                 } else {
                     carried::pose(model, &mut poses, left);
                 }
+            }
+            let middle = string.map(|string| string.middle(part));
+            if let Some(grip) = middle
+                .filter(|_| pulls)
+                .or(second.map(Vec3::from_array))
+                .or(middle)
+            {
+                let using = match (using_rope, busy) {
+                    _ if pulls => carried::Use::Strike,
+                    _ if second.is_none() => carried::Use::Free,
+                    (false, true) => carried::Use::Strike,
+                    (false, false) if idle => carried::Use::Carry,
+                    _ => carried::Use::Free,
+                };
+                let hands = self.hands.entry(state.id.clone()).or_default();
+                hands.pose(model, &mut poses, (left, grip), using, dt);
             }
             let (mut body, hands, bones) = model.drawn(feet, animator.yaw(), height, &poses, &held);
             self.projectiles
@@ -257,6 +281,9 @@ impl Scene {
             let hand = Hand {
                 place: if hidden {
                     below(view, field_of_view, roped_left)
+                } else if pulls {
+                    // Both hands are busy, and the rope is tied to the belt.
+                    feet + Vec3::Y * height * 0.4
                 } else {
                     hands[usize::from(!roped_left)]
                 },

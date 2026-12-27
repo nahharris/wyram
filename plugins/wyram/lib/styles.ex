@@ -388,4 +388,80 @@ defmodule Wyram.Styles do
       }
     }
   end
+
+  # From close by the bow itself is swung like a club, with the arcs of a blade.
+  defstyle Archery do
+    %{
+      abilities: [
+        %Punch{
+          hand: :main,
+          reach: 2.0,
+          width: 0.2,
+          arc: 90.0,
+          kind: :blunt,
+          harm: 0.12,
+          push: 4.0,
+          lift: 1.0,
+          moves: %{
+            run: %{arc: 130.0, push: 6.0},
+            air: %{arc: 60.0, harm: 0.14, push: 3.0, lift: -1.0},
+            slide: %{arc: 120.0, aim: :low, harm: 0.1, push: 2.0, lift: 4.0},
+            roll: %{reach: 2.2, arc: 0.0, harm: 0.14, push: 5.0},
+            rope: %{width: 0.25, arc: 150.0, harm: 0.14, push: 6.0}
+          },
+          cooldown: 0.5,
+          chain: 1.2
+        },
+        %Draw{
+          seconds: 1.0,
+          least_speed: 22.0,
+          speed: 55.0,
+          least_harm: 0.12,
+          harm: 0.45,
+          push: 4.0,
+          cooldown: 0.5
+        }
+      ],
+      poses: %{
+        punch: Poses.Slash,
+        punch_left: Poses.SlashLeft,
+        punch_back: Poses.SlashBack,
+        punch_back_left: Poses.SlashBackLeft,
+        shoulder: Poses.PassingSlash,
+        shoulder_left: Poses.PassingSlashLeft,
+        air_kick: Poses.AirSlash,
+        air_kick_left: Poses.AirSlashLeft,
+        leg_sweep: Poses.LowCut,
+        leg_sweep_left: Poses.LowCutLeft,
+        uppercut: Poses.QuickStab,
+        uppercut_left: Poses.QuickStabLeft,
+        rope_kick: Poses.RopeSlash,
+        rope_kick_left: Poses.RopeSlashLeft,
+        draw: Poses.BowDraw,
+        draw_left: Poses.BowDrawLeft,
+        release: Poses.BowShot,
+        release_left: Poses.BowShotLeft,
+        draw_run: Poses.RunningBowDraw,
+        draw_run_left: Poses.RunningBowDrawLeft,
+        release_run: Poses.RunningBowShot,
+        release_run_left: Poses.RunningBowShotLeft,
+        draw_air: Poses.FallingBowDraw,
+        draw_air_left: Poses.FallingBowDrawLeft,
+        release_air: Poses.FallingBowShot,
+        release_air_left: Poses.FallingBowShotLeft,
+        draw_slide: Poses.SlidingBowDraw,
+        draw_slide_left: Poses.SlidingBowDrawLeft,
+        release_slide: Poses.SlidingBowShot,
+        release_slide_left: Poses.SlidingBowShotLeft,
+        draw_roll: Poses.RisingBowDraw,
+        draw_roll_left: Poses.RisingBowDrawLeft,
+        release_roll: Poses.RisingBowShot,
+        release_roll_left: Poses.RisingBowShotLeft,
+        draw_rope: Poses.RopeBowDraw,
+        draw_rope_left: Poses.RopeBowDrawLeft,
+        release_rope: Poses.RopeBowShot,
+        release_rope_left: Poses.RopeBowShotLeft
+      }
+    }
+  end
 end

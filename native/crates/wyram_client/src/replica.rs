@@ -75,6 +75,9 @@ pub struct Draw {
     /// The weapon itself flew, and the hand is empty.
     #[serde(default)]
     pub away: bool,
+    /// The other hand is at the string.
+    #[serde(default)]
+    pub pulls: bool,
 }
 
 /// The pose from a plugin that the engine asks for.

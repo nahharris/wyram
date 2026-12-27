@@ -538,3 +538,5 @@ G39. **How strong shots are.** Picked "A bit below melee (Recommended)".
 
 G40. **Scope.** Typed: "Forget about the collecting part. The ammunition will stay on the ground and we'll call it a day. Survival mode is imcomplete yet and that's not a problem. Focus on letting us shoot stuff". So nothing is picked up or counted yet, and ammunition never runs out. Her answers about counting, broken blocks and picking up wait for that work.
     Coordinator's reading, which she approved with the summary: what lies around vanishes after five minutes and there is a limit on how much, water slows projectiles a lot, they never change a block, bow and crossbow need both hands and still work on the rope, and a dummy that shoots back stands only in the playground.
+
+G41. **The same buttons for every ranged weapon.** Typed: "right-click: hold to charge, release to fire. Some weapons (such as a crossbow) would lock on release" and "left-click: melee attack (like hitting the enemy with the weapon instead of shooting) or fire a locked weapon". This replaces the bow of G34, whose quick shot is gone. Letting go of a crossbow before it is loaded still loads nothing.

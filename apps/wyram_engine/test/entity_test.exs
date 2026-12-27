@@ -1,6 +1,6 @@
 defmodule Wyram.EntityTest do
   use ExUnit.Case, async: true
-  alias Wyram.Ability.{Draw, Roll, Vector}
+  alias Wyram.Ability.{Draw, Punch, Roll, Vector}
   alias Wyram.Character.{Body, Hit, Input, State, Step, Strike, Touch}
   alias Wyram.{Entities, Entity, TestTerrain}
   alias Wyram.Entity.{Projectile, Shot}
@@ -471,6 +471,43 @@ defmodule Wyram.EntityTest do
 
       assert {_, %{me: %{action: nil, abilities: [%{state: %{drawn: drawn}} | _]}}} = after_it
       assert drawn > 0.0 and drawn < 0.3
+    end
+
+    test "no order of keys shoots faster than the cooldown, and a blow with the bow never shoots" do
+      :rand.seed(:exsss, {3, 4, 0})
+      floor = ground()
+      # The blow comes from the left button, beside the draw on the right one.
+      abilities = [%Punch{hand: :main}, %Draw{speed: 40.0, seconds: 0.4, cooldown: 0.5}]
+      fighter = body({0.5, 0.0, 0.5}, abilities)
+
+      counts =
+        for _ <- 1..60 do
+          start = {world(%{me: armed(fighter, @straight)}), {false, false}, []}
+
+          {_, _, shots} =
+            Enum.reduce(1..200, start, fn at, {world, keys, shots} ->
+              {left, right} =
+                keys =
+                if :rand.uniform(6) == 1,
+                  do: {:rand.uniform(2) == 1, :rand.uniform(2) == 1},
+                  else: keys
+
+              menu = :rand.uniform(80) == 1
+              input = %{Input.idle() | punching: left, kicking: right, cancel_actions: menu}
+
+              # Each step starts without the earlier arrows, so whatever is there afterwards is new.
+              {%{all: now}, bodies} = step(world, floor, %{me: input})
+              new = for {_, %{shot: shot}} <- now, do: {at, shot}
+              {{Entities.new(1), bodies}, keys, new ++ shots}
+            end)
+
+          for {_, shot} <- shots, do: assert(shot.speed >= 10.0 and shot.speed <= 40.0)
+          times = shots |> Enum.map(&elem(&1, 0)) |> Enum.reverse()
+          for [a, b] <- Enum.chunk_every(times, 2, 1, :discard), do: assert(b - a >= 25)
+          length(shots)
+        end
+
+      assert Enum.sum(counts) > 60
     end
 
     test "without a projectile nothing is shot" do
