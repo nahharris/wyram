@@ -41,7 +41,7 @@ defmodule Wyram.Playground.Moves do
 
       strikes([weapon: @spear, left_handed: left], :pierce, [
         ~w(thrust spear_charge low_thrust short_jab diving_thrust rope_thrust),
-        ~w(long_lunge driving_thrust hooking_trip vaulting_thrust downward_plunge long_plunge)
+        ~w(overhead_stab driving_thrust sliding_stab vaulting_thrust downward_plunge long_plunge)
       ])
     end
   end
@@ -395,7 +395,6 @@ defmodule Wyram.Playground.Moves do
 
   # Not everything that a weapon does is of its own kind.
   defp kind(name, _) when name in ["quick_stab", "downward_stab"], do: :pierce
-  defp kind("hooking_trip", _), do: :blunt
   defp kind(_, kind), do: kind
 
   # Both strikes of a weapon on the body, from further away than anything shorter reaches. A tap on the
@@ -403,7 +402,7 @@ defmodule Wyram.Playground.Moves do
   defp first_strikes do
     for {weapon, id, kind, far, light, heavy} <- [
           {@sword, "wyram:short_sword", :cut, 2.9, {"slash", 0.25}, {"big_slash", 0.2}},
-          {@spear, "wyram:spear", :pierce, 3.9, {"thrust", 0.2}, {"long_lunge", 0.18}}
+          {@spear, "wyram:spear", :pierce, 3.9, {"thrust", 0.2}, {"overhead_stab", 0.18}}
         ],
         {keys, {name, harm}} <- [{[punching: true], light}, {[kicking: true], heavy}] do
       %{id: ^id} = Enum.at(PluginManager.weapons(), weapon)

@@ -638,6 +638,114 @@ fn draw_the_moves_with_a_weapon() {
     }
 }
 
+/// Films the moves with a weapon of `scripts/export-moves.exs` into the folder `WYRAM_VIEW_OUTPUT`, as raw
+/// RGB pictures of 480 by 540, one for each step of the game: from the side above, through the eyes below.
+/// Whoever is struck stands ahead and moves back from the player. Nobody hangs beside a rope.
+#[test]
+#[ignore = "films for people to look at"]
+fn film_the_moves_with_a_weapon() {
+    const SMALL: [usize; 2] = [480, 270];
+    const UP: i32 = 16;
+    let read = |name: &str| -> Value {
+        let path = std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    };
+    let catalog = read("WYRAM_POSE_MODELS");
+    for shown in read("WYRAM_POSE_MOVES").as_array().unwrap() {
+        let mut steps = shown["snapshots"].as_array().unwrap().clone();
+        if steps[0]["weapon"].is_null() {
+            continue;
+        }
+        let boxes: Vec<[[f32; 3]; 2]> = serde_json::from_value(shown["boxes"].clone()).unwrap();
+        let roped = boxes.iter().all(|[low, _]| low[1] > 0.);
+        let block = |x: i32, y: i32, z: i32| {
+            let at = Vec3::new(x as f32, (y - UP) as f32, z as f32);
+            let within = |[low, high]: &[[f32; 3]; 2]| {
+                at.cmpge(Vec3::from_array(*low)).all() && at.cmplt(Vec3::from_array(*high)).all()
+            };
+            if roped && boxes.iter().any(within) {
+                WOOD
+            } else if y < if roped { 2 } else { UP } {
+                1 + u16::from((x + z) % 2 == 0)
+            } else {
+                0
+            }
+        };
+        let raise = |value: &mut Value| *value = json!(value.as_f64().unwrap() + f64::from(UP));
+        for state in &mut steps {
+            raise(&mut state["y"]);
+            raise(&mut state["feet"][1]);
+            for shown in state["shown"].as_array_mut().into_iter().flatten() {
+                if let Some(hook) = shown["data"].get_mut("hook") {
+                    raise(&mut hook[1]);
+                }
+            }
+        }
+        let charges = |state: &Value| {
+            let pose = state["pose"]["id"].as_str();
+            pose.is_some_and(|id| id.trim_end_matches("_left").ends_with("_charge"))
+        };
+        let strike = steps.iter().rposition(charges).map_or(0, |at| at + 1);
+        let name = shown["name"].as_str().unwrap();
+        let below = name.contains("air-") && strike > 0;
+        let feet = |state: &Value| -> Vec3 {
+            Vec3::from_array(serde_json::from_value(state["feet"].clone()).unwrap())
+        };
+        // Others are drawn where they were a moment ago.
+        let lead = |state: &Value| 0.1 * state["velocity"][2].as_f64().unwrap().abs() as f32;
+        let ahead = lead(&steps[strike]) + if below { 1.2 } else { 1.9 };
+        let mut target = feet(&steps[strike]) - Vec3::Z * ahead;
+        target.y = UP as f32;
+        let mut player = Player::build(catalog.clone(), block, SMALL);
+        for _ in 0..40 {
+            player.follow(&steps[0]);
+        }
+        let mut film = Vec::new();
+        for (at, state) in steps.iter().enumerate() {
+            let me = feet(state);
+            if at >= strike {
+                let ahead = lead(state) + if below { 1.2 } else { 1.7 };
+                target.z = target.z.min(me.z - ahead);
+            }
+            let mut other = steps[0].clone();
+            other["id"] = json!("dummy");
+            for part in ["weapon", "pose", "action"] {
+                other[part] = Value::Null;
+            }
+            other["shown"] = json!([]);
+            other["yaw"] = json!(std::f32::consts::PI);
+            other["velocity"] = json!([0., 0., 0.]);
+            other["feet"] = json!(target.to_array());
+            other["y"] = json!(target.y + other["eye_height"].as_f64().unwrap() as f32);
+            (other["x"], other["z"]) = (json!(target.x), json!(target.z));
+            let states = [state, &other].map(|s| serde_json::from_value(s.clone()).unwrap());
+            let [me_now, other]: [Snapshot; 2] = states;
+            player.game.position = me + Vec3::Y * me_now.eye_height;
+            (player.game.yaw, player.game.pitch) = (me_now.yaw, me_now.pitch);
+            let all = [me_now, other].into_iter().take(if roped { 1 } else { 2 });
+            player.game.accept_characters(all.collect());
+            player.game.look(TICK);
+
+            player.game.camera.mode = camera::Mode::Third;
+            let (_, feel, (characters, seen)) = player.game.look(0.);
+            let to = me + Vec3::new(0., 0.75, -0.9);
+            let from = to + Vec3::new(2., 0.45, 0.5);
+            let view = camera::View {
+                position: from,
+                direction: (to - from).normalize(),
+                show_player: true,
+            };
+            let frame = overlay::Frame::default();
+            film.extend(player.draw(&view, &feel, &characters, seen, frame));
+            player.game.camera.mode = camera::Mode::First;
+            film.extend(player.picture());
+        }
+        let folder = std::env::var("WYRAM_VIEW_OUTPUT").expect("set WYRAM_VIEW_OUTPUT");
+        let path = std::path::Path::new(&folder).join(format!("film-{name}.rgb"));
+        std::fs::write(path, film.as_flattened()).unwrap();
+    }
+}
+
 /// Draws a player with a grappling hook into the folder `WYRAM_VIEW_OUTPUT`: the hint where it would
 /// hold, the hook in flight, a slack rope, a tight one, and a look away from it, each in first and third person.
 #[test]

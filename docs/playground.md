@@ -58,14 +58,14 @@ The spear reaches a block further, but only along a thin line, so it needs a bet
 
 | You | Left click | Hold and let go of right click |
 | --- | --- | --- |
-| stand or walk | thrust | long lunge |
-| run | charge with the spear ahead | driving thrust out of a leap |
+| stand or walk | thrust | stab down from above the head |
+| run | charge with the spear ahead | the same stab out of a leap |
 | are in the air | thrust down ahead | plunge at whoever is below |
-| slide | low thrust at the legs | trip with the shaft, to both sides |
-| come out of a roll | short jab, less far | thrust out of a vault |
+| slide | low thrust at the legs | the same stab, down at the legs |
+| come out of a roll | short jab, less far | the same stab out of a vault |
 | swing on the hook | thrust | long plunge |
 
-Thrusts that land one after the other while you stand come from the hip and from above in turn. A spear that was just drawn needs a bit more than half a second.
+Thrusts that land one after the other while you stand come from the hip and from beside the head in turn. A spear that was just drawn needs a bit more than half a second.
 
 Click during a roll, and the attack comes at its end. A script can also hit the dummies directly; see `hit` in [automation](automation.md).
 

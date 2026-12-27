@@ -145,7 +145,6 @@ defmodule Wyram.Styles do
   end
 
   # Thrusts along a thin line, further than any other weapon. They miss whoever stands beside that line.
-  # Only the trip sweeps, with the shaft.
   defstyle Polearm do
     %{
       abilities: [
@@ -178,15 +177,7 @@ defmodule Wyram.Styles do
           moves: %{
             run: %{reach: 4.0, harm: 0.5, push: 8.0, leap: 4.0},
             air: %{reach: 2.2, width: 0.3, aim: :down, harm: 0.55, push: 2.0, lift: 0.0},
-            slide: %{
-              reach: 3.25,
-              arc: 120.0,
-              aim: :low,
-              kind: :blunt,
-              harm: 0.3,
-              push: 1.5,
-              lift: 7.0
-            },
+            slide: %{aim: :low, harm: 0.42, push: 5.0, lift: 3.0},
             roll: %{harm: 0.48, push: 7.0, lift: 2.0, leap: 7.0},
             rope: %{reach: 4.0, width: 0.25, harm: 0.5, push: 9.0}
           },
@@ -198,14 +189,14 @@ defmodule Wyram.Styles do
         punch_left: Poses.ThrustLeft,
         punch_back: Poses.HighThrust,
         punch_back_left: Poses.HighThrustLeft,
-        kick_charge: Poses.LungeCharge,
-        kick_charge_left: Poses.LungeChargeLeft,
-        kick: Poses.LongLunge,
-        kick_left: Poses.LongLungeLeft,
+        kick_charge: Poses.OverheadCharge,
+        kick_charge_left: Poses.OverheadChargeLeft,
+        kick: Poses.OverheadStab,
+        kick_left: Poses.OverheadStabLeft,
         shoulder: Poses.SpearCharge,
         shoulder_left: Poses.SpearChargeLeft,
-        flying_kick_charge: Poses.LungeCharge,
-        flying_kick_charge_left: Poses.LungeChargeLeft,
+        flying_kick_charge: Poses.OverheadCharge,
+        flying_kick_charge_left: Poses.OverheadChargeLeft,
         flying_kick: Poses.DrivingThrust,
         flying_kick_left: Poses.DrivingThrustLeft,
         air_kick: Poses.DivingThrust,
@@ -216,14 +207,14 @@ defmodule Wyram.Styles do
         stomp_left: Poses.DownwardPlungeLeft,
         leg_sweep: Poses.LowThrust,
         leg_sweep_left: Poses.LowThrustLeft,
-        two_foot_kick_charge: Poses.HookingTripCharge,
-        two_foot_kick_charge_left: Poses.HookingTripChargeLeft,
-        two_foot_kick: Poses.HookingTrip,
-        two_foot_kick_left: Poses.HookingTripLeft,
+        two_foot_kick_charge: Poses.SlidingStabCharge,
+        two_foot_kick_charge_left: Poses.SlidingStabChargeLeft,
+        two_foot_kick: Poses.SlidingStab,
+        two_foot_kick_left: Poses.SlidingStabLeft,
         uppercut: Poses.ShortJab,
         uppercut_left: Poses.ShortJabLeft,
-        rising_kick_charge: Poses.VaultCharge,
-        rising_kick_charge_left: Poses.VaultChargeLeft,
+        rising_kick_charge: Poses.OverheadCharge,
+        rising_kick_charge_left: Poses.OverheadChargeLeft,
         rising_kick: Poses.VaultingThrust,
         rising_kick_left: Poses.VaultingThrustLeft,
         rope_kick: Poses.RopeThrust,

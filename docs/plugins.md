@@ -1044,6 +1044,7 @@ A bone's role tells the client which part of the body it is, so one set of anima
 | `head` | Head; its pivot is the neck | `torso` |
 | `left_arm`, `right_arm` | Upper arm, or the whole arm | `torso` |
 | `left_lower_arm`, `right_lower_arm` | Forearm and hand; the pivot is the elbow | The arm of that side |
+| `left_hand`, `right_hand` | Hand; the pivot is the wrist. Poses turn what it holds with it | The lower arm of that side |
 | `left_leg`, `right_leg` | Thigh, or the whole leg | `hips` |
 | `left_lower_leg`, `right_lower_leg` | Shin; the pivot is the knee | The leg of that side |
 | `left_foot`, `right_foot` | Foot; the pivot is the ankle | The lower leg of that side |

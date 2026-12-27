@@ -33,8 +33,8 @@ defmodule Wyram.Models.DwarfBuilder do
         leg("l", "left", -1) ++
         leg("r", "right", 1) ++
         [
-          {"grip_l", "forearm_l", "", [0, -@lower_arm, 0], []},
-          {"grip_r", "forearm_r", "", [0, -@lower_arm, 0], []},
+          {"grip_l", "forearm_l", "left_hand", [0, -@lower_arm, 0], []},
+          {"grip_r", "forearm_r", "right_hand", [0, -@lower_arm, 0], []},
           {"hat", "head", "", [0, 3.5, 0], []}
         ]
 
