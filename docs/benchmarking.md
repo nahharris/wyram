@@ -158,6 +158,8 @@ The renderer uses two to four mesh workers, a quarter of the logical processors,
 
 With each mesh a worker also finds which sides of the chunk are connected through blocks that hide nothing. This takes about 10 µs for a chunk of the scenes in [Whole pictures](testing.md#whole-pictures), where its mesh takes about 300 µs. Both take effect in the same frame. From them the client finds the chunks that a line from the camera may reach and draws only those. It searches again when the camera comes into another chunk or land changes, not when it turns. `sight_cpu_ms` in a capture is the time this takes on the frame thread. Hidden chunks still cast shadows. In development builds `WYRAM_SKIP_HIDDEN=0` draws hidden chunks too, for comparisons.
 
+Solid faces that point away from the eye are not sent to the graphics card, see [architecture](architecture.md). They are about a third of all faces of loaded chunks and distant tiles in view. Sorting the faces of a mesh takes about 1 µs for most chunks and 60 µs for the largest ones and tiles. `opaque_vertices` and `distant_quads` count what is left, and `opaque_draws` and `distant_draws` the draws for it. In development builds `WYRAM_SKIP_BACK_FACES=0` draws all faces, for comparisons.
+
 Deferred work is tracked in GitHub:
 
 - [GPU buffer reuse and large uploads](https://github.com/nahharris/wyram/issues/2)

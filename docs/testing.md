@@ -195,6 +195,8 @@ mise run pictures -- -Ways game,hidden-chunks
 
 It is not among the usual ways, because a few single pixels differ. The merged faces of the ground leave cracks that are thinner than a pixel, where they meet between two blocks. A line of sight that runs into such a crack shows a face inside the ground, and if its chunk is left out, whatever lies behind that. In the still pictures this changes one pixel in `lake` and one in `underwater` by up to 3 of 255. While the camera moves, one to three pixels change in about one of thirteen frames, and seldom one of them shows the sky for a frame. No line of sight gets there through blocks that hide nothing. A difference of more than such single pixels is a mistake in the search.
 
+The way `all-faces` also sends faces to the graphics card that point away from the eye. Its pictures must be the same. Only high above the ground, with `WYRAM_PICTURE_FLIGHT` set too, single pixels differ in `cave`, and there the game also differs from itself: of two faces at the same depth, the one drawn last wins, and chunks at the same distance have no fixed order.
+
 For fog, compare with `old-fog`. To include 32 consecutive frames of the walk and turn used for timing, set `WYRAM_PICTURE_MOTION` for the picture run. The walk starts in first person after the still views and any digging.
 
 ```powershell
