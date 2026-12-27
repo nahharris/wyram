@@ -1705,7 +1705,24 @@ impl Game {
         let settings = Settings::load(self.settings_file.as_deref());
         #[cfg(diagnostics)]
         let settings = settings.with_environment(|name| std::env::var(name).ok());
+        // Development can compare the packed protocol with the one before it.
+        #[cfg(diagnostics)]
+        let packed = std::env::var("WYRAM_CHUNK_PROTOCOL").as_deref() != Ok("0");
+        #[cfg(not(diagnostics))]
+        let packed = true;
+        self.start_desktop(settings, packed);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn start_desktop(&mut self, settings: Settings, packed: bool) {
         self.install_settings(settings);
+        if packed {
+            self.send_packet(ClientPacket::Capabilities {
+                chunk_protocol: 2,
+                forget_protocol: 1,
+                distant_protocol: 1,
+            });
+        }
     }
 
     fn install_settings(&mut self, settings: Settings) {
@@ -2342,18 +2359,6 @@ fn main() {
     });
     game.outbound = Some(outbound);
     game.load_settings();
-    // Development can compare the packed protocol with the one before it.
-    #[cfg(diagnostics)]
-    let packed = std::env::var("WYRAM_CHUNK_PROTOCOL").as_deref() != Ok("0");
-    #[cfg(not(diagnostics))]
-    let packed = true;
-    if packed {
-        game.send_packet(ClientPacket::Capabilities {
-            chunk_protocol: 2,
-            forget_protocol: 1,
-            distant_protocol: 1,
-        });
-    }
     event_loop
         .run_app(&mut game)
         .expect("game event loop failed");
@@ -2520,6 +2525,25 @@ mod tests {
         assert!(serde_json::from_value::<super::ServerPacket>(packet).is_ok());
     }
     use super::*;
+    #[test]
+    fn desktop_requests_its_view_before_enabling_tile_delivery() {
+        let (outbound, worker) =
+            outbound::Outbound::start(Vec::<u8>::new(), |_| panic!("write failed"));
+        let mut game = Game::new();
+        game.outbound = Some(outbound);
+        game.start_desktop(Settings::default(), true);
+        drop(game);
+        let bytes = worker.join().unwrap().unwrap();
+        let end = 4 + u32::from_be_bytes(bytes[..4].try_into().unwrap()) as usize;
+        let view: serde_json::Value = serde_json::from_slice(&bytes[4..end]).unwrap();
+        assert_eq!(
+            view,
+            serde_json::json!({"type":"view","near":11,"detail":22,"rings":3})
+        );
+        let capabilities: serde_json::Value = serde_json::from_slice(&bytes[end + 4..]).unwrap();
+        assert_eq!(capabilities["distant_protocol"], 1);
+    }
+
     #[test]
     fn changing_full_detail_sends_the_fitted_view_without_reloading() {
         for (wish, rings) in [(11, 5), (22, 4), (44, 3)] {
