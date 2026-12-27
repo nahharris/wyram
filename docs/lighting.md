@@ -157,6 +157,8 @@ The film writes linear colors. Windows uses an sRGB surface. WebGPU uses an sRGB
 
 ## Cost
 
+The desktop default keeps blocks in full detail to 352 blocks and reaches 2,816 blocks. On the RTX 4050 Laptop at 2240 by 1260, the highest median GPU time in two runs across nine scenes was 8.284 ms in moving Woodland. The other run measured 7.819 ms there. These are offscreen graphics times with land ready. See [the comparison](benchmarking.md#desktop-view-comparison) for the other scenes.
+
 The historical `gpu_render_ms` measurement (now `timing_results[].render_ms` for the issuing frame) covers the shadow maps, the world, the fog, the rain and the film. Measured with three rings at 2240 by 1260 on an RTX 4050 laptop:
 
 | | Frame | Graphics card |
