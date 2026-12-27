@@ -277,7 +277,7 @@ The order of the list matters. Abilities run in that order, and an ability liste
 
 An ability is a module that says `use Wyram.Ability`. The built-in ones use the same contract as yours. Each 20 ms step runs these callbacks, all optional:
 
-1. `queries/1` asks about terrain. The engine answers the questions of all creatures in one batch.
+1. `queries/1` asks about terrain. The engine answers the questions of all creatures in one batch. Before it, `decide/1` runs for a creature that no player controls; see [below](#creatures-that-decide-for-themselves).
 2. `update/1` reads the input and the answers, keeps private state, asks for a posture, and starts or ends an action.
 3. `move/1` proposes a velocity. During an action only the ability that owns it moves the creature. Otherwise every ability changes the same proposal in turn.
 4. `arrive/1` runs after collision and looks at where the creature would end up. It keeps that place, refuses it with `Turn.stay/1`, or corrects it with `Turn.redirect/2`. `arrival_queries/1` asks about the place first, also in one batch. A creature without `arrive/1` skips this.
@@ -527,6 +527,37 @@ end
 `game Forest.Game` selects this plugin's startup composition. Content-only plugins omit it. A composition selects its player and one generation source. `worldgen Module` uses its biome palettes. For the simple layered generator, use `palette surface: Blocks.Grass, soil: Blocks.Dirt, rock: Blocks.Stone`. Declaring both or neither is an error. Additional spawns are optional; repeated character spawns require distinct instance IDs. The player instance keeps ID `"player"`. The compiler gathers selected models automatically and produces `Wyram.Game.Config`. An owned `Wyram.Game.Provider.build/0` module remains an explicit procedural alternative; return either `worldgen:` data or a `palette:` map, along with any character settings. The output is validated and serialized at build time.
 
 Installed catalogs are validated again as data, including unselected content, typed reference bindings, ownership, and domain budgets. Registration creates immutable lookup tables by content kind and persistent ID; declarations do not allocate processes. Items and broader entities remain unsupported until their runtime contracts exist.
+
+### Creatures that decide for themselves
+
+A creature that no player controls has `decide/1`. It presses the keys that a player has, so it moves and fights with the same abilities, by the same rules:
+
+```elixir
+defmodule Forest.Follow do
+  use Wyram.Ability, settings: [near: {3.0, {:number, 1.0, 64.0}}]
+  alias Wyram.Ability.Vector
+
+  @impl true
+  def decide(turn) do
+    with %{position: at} <- Enum.find(turn.others, & &1.played),
+         way = Vector.sub(at, turn.creature.position),
+         true <- Vector.size(way) > turn.settings.near do
+      {yaw, _} = Vector.facing(way)
+      %{turn | input: %{turn.input | yaw: yaw, forward: 1.0}}
+    else
+      _ -> turn
+    end
+  end
+end
+```
+
+- `turn.others` lists the creatures up to 64 blocks away on each axis, the nearest first. Each has an `id`, `position`, `velocity`, `radius` and `height`, and `played` says whether a player controls it. It is empty in every other callback.
+- The input starts without any key and with the look the creature has. The first ability in the list that changes it decides it. `decide/1` can change only `input` and `state`.
+- An input that a player couldn't give, such as a `forward` of 5, counts as a failure of the ability.
+- `decide/1` runs before `queries/1`. To know whether a wall is in the way, ask for it with `Query.ray/3`, remember the answer in `update/1`, and use it in the next step.
+- A bow shoots when its key comes up. Set `cancel_actions` to drop a draw without a shot.
+
+The archer of the [playground](playground.md) is written this way, in `test/fixtures/plugins/test_playground/lib/archer.ex`.
 
 ### Striking
 

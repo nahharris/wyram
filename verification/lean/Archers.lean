@@ -33,7 +33,7 @@ theorem next {drawn dt seconds r : Term} {l d s : Rat} (ready : Bool)
       simp [whole, Elixir.TestPlayground.Archer.«step/4», Shots.bool, Term.true, Term.false] at h <;>
       exact ⟨"drop", _, 0, h.symm, num_nought, by decide, by simp, by simp, fun _ => rfl, none⟩
   · by_cases whole : s ≤ l
-    · simp [whole, Elixir.TestPlayground.Archer.«step/4», Shots.bool, Term.true, Term.false] at h
+    · simp [whole, Elixir.TestPlayground.Archer.«step/4», Shots.bool, Term.true] at h
       exact ⟨"shoot", _, 0, h.symm, num_nought, by decide, by simp [whole],
         by simp [Rat.not_lt.mpr whole], fun _ => rfl, none⟩
     · simp [whole, Elixir.TestPlayground.Archer.«step/4», Shots.bool, Term.true, Term.false,
