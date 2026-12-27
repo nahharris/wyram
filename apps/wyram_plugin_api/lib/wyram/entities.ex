@@ -458,10 +458,18 @@ defmodule Wyram.Entities do
   defp snapshot(entity) do
     {state, at, way, on} =
       case entity.hold do
-        {:creature, id, at, way} -> {:in_creature, at, way, id}
-        {:block, _} -> {:held, entity.position, entity.way, nil}
-        :loose when entity.shot != nil -> {:flying, entity.position, entity.way, nil}
-        :loose -> {:loose, entity.position, entity.way, nil}
+        {:creature, id, at, way} ->
+          {:in_creature, at, way, id}
+
+        {:block, {_, down, _}} ->
+          {if(down < 0 and elem(entity.way, 1) == 0, do: :lying, else: :held), entity.position,
+           entity.way, nil}
+
+        :loose when entity.shot != nil ->
+          {:flying, entity.position, entity.way, nil}
+
+        :loose ->
+          {:loose, entity.position, entity.way, nil}
       end
 
     %{
@@ -472,6 +480,7 @@ defmodule Wyram.Entities do
       way: Tuple.to_list(way),
       velocity: Tuple.to_list(entity.velocity),
       on: on,
+      by: entity.shot && entity.shot.by,
       broken: entity.broken,
       revision: entity.revision
     }

@@ -591,7 +591,7 @@ fn film(rig: &Rig, sources: &[Value], weapons: &[rig::Weapon], shown: &Move) -> 
             both: false,
         };
         let yaw = animator.yaw();
-        let (mut vertices, _) = rig.drawn(Vec3::ZERO, yaw, height, &pose, &held);
+        let (mut vertices, _, _) = rig.drawn(Vec3::ZERO, yaw, height, &pose, &held);
         for [low, high] in &shown.boxes {
             let (low, high) = (Vec3::from_array(*low), Vec3::from_array(*high));
             for x in low.x as i32..high.x as i32 {

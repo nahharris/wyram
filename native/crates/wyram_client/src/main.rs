@@ -51,6 +51,7 @@ mod play_session;
 #[cfg(test)]
 mod pose_sheets;
 mod posed;
+mod projectiles;
 mod quads;
 #[cfg(not(target_arch = "wasm32"))]
 mod queue;
@@ -121,6 +122,11 @@ use crate::world::{RenderDescriptor, Vertex, VoxelWorld};
 enum ServerPacket {
     CharacterStates {
         characters: Vec<Snapshot>,
+        /// The projectiles that changed since the last packet.
+        #[serde(default)]
+        entities: Vec<projectiles::Told>,
+        #[serde(default)]
+        gone: Vec<u64>,
     },
     #[cfg(diagnostics)]
     BenchmarkYaw {
@@ -159,6 +165,8 @@ enum ServerPacket {
         /// The place in this list is the number of a weapon.
         #[serde(default)]
         weapons: Vec<rig::Weapon>,
+        #[serde(default)]
+        projectiles: Vec<projectiles::Kind>,
         #[serde(default)]
         distant: distant::Config,
         #[serde(default)]
@@ -1248,6 +1256,7 @@ impl Game {
                 models,
                 poses,
                 weapons,
+                projectiles,
                 distant,
                 notices,
             } => {
@@ -1314,6 +1323,8 @@ impl Game {
                 self.characters.models(models, poses);
                 self.characters.pieces = palette.pieces;
                 self.characters.weapons = weapons.into_iter().map(|w| (w.id.clone(), w)).collect();
+                self.characters.projectiles.kinds =
+                    projectiles.into_iter().map(|k| (k.id.clone(), k)).collect();
                 self.hud.notices = notices;
                 self.accept_characters(characters);
             }
@@ -1323,7 +1334,14 @@ impl Game {
                 }
                 self.sky.receive(message);
             }
-            ServerPacket::CharacterStates { characters } => self.accept_characters(characters),
+            ServerPacket::CharacterStates {
+                characters,
+                entities,
+                gone,
+            } => {
+                self.characters.projectiles.receive(entities, &gone);
+                self.accept_characters(characters);
+            }
             ServerPacket::Chunk {
                 key,
                 revision,
@@ -1844,6 +1862,7 @@ impl Game {
             .camera
             .view_at(eye, direction, target, &self.world, radius, feel.back);
         let field_of_view = feel.field_of_view(self.hud.settings.field_of_view);
+        self.hud.draw = state.and_then(|state| state.draw()).map(|draw| draw.part);
         self.hud.landing = self.landing(&view, feel.up(view.direction), field_of_view);
         let eyes = [view.position, view.direction, feel.up(view.direction)];
         self.hud.hits = self.characters.hits(&self.world, eyes, field_of_view);

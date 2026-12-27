@@ -1105,7 +1105,7 @@ fn a_hand_turns_what_it_holds_and_leaves_the_arm_alone() {
                 left,
                 both: false,
             };
-            let (vertices, _) = rig.drawn(Vec3::ZERO, 0., 1.375, &pose, &held);
+            let (vertices, _, _) = rig.drawn(Vec3::ZERO, 0., 1.375, &pose, &held);
             let points = vertices.iter().map(|v| Vec3::from_array(v.position));
             points.collect::<Vec<_>>()
         };
