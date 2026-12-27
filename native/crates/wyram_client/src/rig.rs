@@ -401,6 +401,21 @@ impl Rig {
         let grip = self.grip(&transforms, left).unwrap();
         [palm(left), grip.transform_point3(at), palm(!left)]
     }
+    /// Whether a place on what the main hand holds is inside of the other arm.
+    #[cfg(test)]
+    pub fn in_other_arm(&self, pose: &Pose, left: bool, at: Vec3) -> bool {
+        let transforms = self.transforms(pose);
+        let at = self.grip(&transforms, left).unwrap().transform_point3(at);
+        let side = if left { "right" } else { "left" };
+        let arm = [format!("{side}_arm"), format!("{side}_lower_arm")];
+        arm.iter().filter_map(|role| self.role(role)).any(|bone| {
+            let at = transforms[bone].inverse().transform_point3(at);
+            self.source.bones[bone].boxes.iter().any(|part| {
+                let far = (at - Vec3::from_array(part.center)).abs();
+                far.cmplt(Vec3::from_array(part.size) * 0.5).all()
+            })
+        })
+    }
     /// Brings the other hand to a place on what the main one holds, or `amount` of the way there. The
     /// shoulder gives in a little for it. A body without elbows only holds with the main hand.
     pub fn grasp(&self, pose: &mut Pose, left: bool, at: Vec3, amount: f32) {

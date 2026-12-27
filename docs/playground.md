@@ -104,16 +104,18 @@ Hold the right button for one second to draw the bow, and let go to shoot. With 
 | come out of a roll | poke with the end of the bow | draw bent low, and rise with the shot |
 | swing on the hook | wide swing with one arm | draw with both hands while the belt holds the rope |
 
+While you draw or wind up, you walk only as fast as when you sneak. Out of a run a quick tap still shoots at full speed.
+
 One arrow in four breaks at the end of its flight.
 
-The crossbow has to be loaded. Hold the right button for one and a half seconds until the marks at the crosshair are golden. Letting go earlier loads nothing. You can see the bolt on a loaded crossbow. It stays loaded while you run, jump, slide, roll or swing, until you put the weapon away. A left click then shoots at once, faster and harder than anything else. Without a load a left click is a blow with the steel front.
+The crossbow has to be loaded. Hold the right button for one and a half seconds until the marks at the crosshair are golden. Letting go earlier loads nothing. You can see the bolt on a loaded crossbow. It then points ahead and stays loaded in every movement, until you shoot or put it away. While you load it and as long as it is loaded, you walk only as fast as when you sneak. You only come to a run or a slide with it by landing fast, as from the hook. A left click then shoots at once, faster and harder than anything else. Without a load a left click is a blow with the steel front.
 
 | You | Left click without a load | Hold right click to load | Left click with a load |
 | --- | --- | --- | --- |
 | stand or walk | jab into the belly, then down from above | braced against the belly | from the shoulder |
-| run | ram from the hip | across the chest | from the hip |
+| run | ram from the hip | across the chest | from the chest |
 | are in the air | chop down with both arms | pointing up, with the arm pulling down | held out with both arms |
-| slide | sweep at the legs | on the thighs | tilted over the legs |
+| slide | sweep at the legs | on the thighs | low over the legs |
 | come out of a roll | up under the chin | tilted, close over the knee | up from below |
 | swing on the hook | wide swing with one arm | with both hands while the belt holds the rope | with one arm |
 

@@ -49,6 +49,28 @@ defmodule Wyram.Poses.Crossbow do
     }
   end
 
+  # At the shoulder, and ready to shoot.
+  defsides CrossbowAim, CrossbowAimLeft do
+    %{
+      length: 0.3,
+      blend: 0.15,
+      own_view: %{parts: [:left_arm, :right_arm], raise: 0},
+      others: :move,
+      frames: [
+        {0.0,
+         %{
+           torso: {7, 0, 29},
+           head: {-5, 0, -27},
+           right_arm: {88, -47, -28},
+           right_lower_arm: 20,
+           right_hand: {39, 32, -2},
+           left_arm: {56, 20},
+           left_lower_arm: 80
+         }}
+      ]
+    }
+  end
+
   # From the shoulder, which takes the kick.
   defsides CrossbowShot, CrossbowShotLeft do
     %{
@@ -59,11 +81,11 @@ defmodule Wyram.Poses.Crossbow do
       frames: [
         {0.0,
          %{
-           torso: {4, 0, 28},
-           head: {-3, 0, -27},
-           right_arm: {75, -46, -35},
+           torso: {7, 0, 29},
+           head: {-5, 0, -27},
+           right_arm: {88, -47, -28},
            right_lower_arm: 20,
-           right_hand: {47, 32, -6},
+           right_hand: {39, 32, -2},
            left_arm: {56, 20},
            left_lower_arm: 80
          }},
@@ -143,51 +165,51 @@ defmodule Wyram.Poses.Crossbow do
     }
   end
 
-  # From the hip, at a run.
+  # From the chest, at a run.
   defsides RunningCrossbowShot, RunningCrossbowShotLeft do
     %{
       length: 0.5,
       blend: 0.05,
-      own_view: %{parts: [:left_arm, :right_arm], raise: 8},
+      own_view: %{parts: [:left_arm, :right_arm], raise: 3},
       others: :move,
       frames: [
         {0.0,
          %{
-           torso: {14, 0, 26},
-           head: {-11, 0, -25},
-           right_arm: {51, -41, -48},
+           torso: {18, 0, 29},
+           head: {-13, 0, -28},
+           right_arm: {93, -47, -26},
            right_lower_arm: 20,
-           right_hand: {82, 26, -25},
+           right_hand: {51, 31, -9},
            left_arm: {56, 20},
            left_lower_arm: 80
          }},
         {0.16,
          %{
-           torso: {8, 0, 26},
-           head: {-6, 0, -24},
-           right_arm: {34, -29, -57},
-           right_lower_arm: 41,
-           right_hand: {83, 23, -30},
+           torso: {7, 0, 24},
+           head: {-5, 0, -23},
+           right_arm: {46, -28, -52},
+           right_lower_arm: 63,
+           right_hand: {52, 29, -23},
            left_arm: {56, 20},
            left_lower_arm: 80
          }},
         {0.5,
          %{
-           torso: {8, 0, 18},
-           head: {-6, 0, -17},
-           right_arm: {47, -41, -50},
+           torso: {8, 0, 17},
+           head: {-6, 0, -16},
+           right_arm: {55, -42, -45},
            right_lower_arm: 20,
-           right_hand: {64, 28, -14},
+           right_hand: {57, 29, -10},
            left_arm: {56, 20},
            left_lower_arm: 80
          }},
         {1.0,
          %{
-           torso: {8, 0, 18},
-           head: {-6, 0, -17},
-           right_arm: {47, -41, -50},
+           torso: {8, 0, 17},
+           head: {-6, 0, -16},
+           right_arm: {55, -42, -45},
            right_lower_arm: 20,
-           right_hand: {64, 28, -14},
+           right_hand: {57, 29, -10},
            left_arm: {56, 20},
            left_lower_arm: 80
          }}
@@ -230,6 +252,28 @@ defmodule Wyram.Poses.Crossbow do
            right_arm: {36, -18, -55},
            right_lower_arm: 41,
            right_hand: {120, 3, -47},
+           left_arm: {56, 20},
+           left_lower_arm: 80
+         }}
+      ]
+    }
+  end
+
+  # Held out ahead with both arms.
+  defsides FallingCrossbowAim, FallingCrossbowAimLeft do
+    %{
+      length: 0.3,
+      blend: 0.15,
+      own_view: %{parts: [:left_arm, :right_arm], raise: 0},
+      others: :move,
+      frames: [
+        {0.0,
+         %{
+           torso: {10, 0, 16},
+           head: {-7, 0, -15},
+           right_arm: {93, -51, -22},
+           right_lower_arm: 20,
+           right_hand: {37, 38, -18},
            left_arm: {56, 20},
            left_lower_arm: 80
          }}
@@ -331,7 +375,29 @@ defmodule Wyram.Poses.Crossbow do
     }
   end
 
-  # Lies on its side over the legs.
+  # Low over the legs, and ready to shoot.
+  defsides SlidingCrossbowAim, SlidingCrossbowAimLeft do
+    %{
+      length: 0.3,
+      blend: 0.15,
+      own_view: %{parts: [:left_arm, :right_arm], raise: -3},
+      others: :move,
+      frames: [
+        {0.0,
+         %{
+           torso: {20, 0, 23},
+           head: {15, 0, -22},
+           right_arm: {63, -46, -40},
+           right_lower_arm: 20,
+           right_hand: {40, 48},
+           left_arm: {56, 20},
+           left_lower_arm: 80
+         }}
+      ]
+    }
+  end
+
+  # Low over the legs.
   defsides SlidingCrossbowShot, SlidingCrossbowShotLeft do
     %{
       length: 0.5,
@@ -341,41 +407,41 @@ defmodule Wyram.Poses.Crossbow do
       frames: [
         {0.0,
          %{
-           torso: {22, 0, 18},
-           head: {13, 0, -17},
-           right_arm: {47, -46, -48},
+           torso: {20, 0, 23},
+           head: {15, 0, -22},
+           right_arm: {63, -46, -40},
            right_lower_arm: 20,
-           right_hand: {33, 4, -46},
+           right_hand: {40, 48},
            left_arm: {56, 20},
            left_lower_arm: 80
          }},
         {0.16,
          %{
-           torso: {15, 0, 17},
-           head: {20, 0, -16},
-           right_arm: {39, -41, -54},
-           right_lower_arm: 31,
-           right_hand: {32, 5, -50},
+           torso: {11, 0, 22},
+           head: {24, 0, -21},
+           right_arm: {39, -30, -54},
+           right_lower_arm: 60,
+           right_hand: {29, 49, -7},
            left_arm: {56, 20},
            left_lower_arm: 80
          }},
         {0.5,
          %{
-           torso: {13, 0, 14},
-           head: {22, 0, -13},
-           right_arm: {31, -43, -58},
+           torso: {11, 0, 16},
+           head: {24, 0, -15},
+           right_arm: {33, -43, -57},
            right_lower_arm: 20,
-           right_hand: {44, 42, -5},
+           right_hand: {39, 40, -1},
            left_arm: {56, 20},
            left_lower_arm: 80
          }},
         {1.0,
          %{
-           torso: {13, 0, 14},
-           head: {22, 0, -13},
-           right_arm: {31, -43, -58},
+           torso: {11, 0, 16},
+           head: {24, 0, -15},
+           right_arm: {33, -43, -57},
            right_lower_arm: 20,
-           right_hand: {44, 42, -5},
+           right_hand: {39, 40, -1},
            left_arm: {56, 20},
            left_lower_arm: 80
          }}
@@ -425,6 +491,28 @@ defmodule Wyram.Poses.Crossbow do
     }
   end
 
+  # Close over the knee, and ready to shoot.
+  defsides RisingCrossbowAim, RisingCrossbowAimLeft do
+    %{
+      length: 0.3,
+      blend: 0.15,
+      own_view: %{parts: [:left_arm, :right_arm], raise: 0},
+      others: :move,
+      frames: [
+        {0.0,
+         %{
+           torso: {33, 0, 26},
+           head: {-25, 0, -25},
+           right_arm: {89, -48, -27},
+           right_lower_arm: 20,
+           right_hand: {76, 33, -19},
+           left_arm: {56, 20},
+           left_lower_arm: 80
+         }}
+      ]
+    }
+  end
+
   # Up from below, close to the ground.
   defsides RisingCrossbowShot, RisingCrossbowShotLeft do
     %{
@@ -435,21 +523,21 @@ defmodule Wyram.Poses.Crossbow do
       frames: [
         {0.0,
          %{
-           torso: {31, 0, 24},
-           head: {-23, 0, -22},
-           right_arm: {77, -46, -33},
+           torso: {33, 0, 26},
+           head: {-25, 0, -25},
+           right_arm: {89, -48, -27},
            right_lower_arm: 20,
-           right_hand: {90, 45, -17},
+           right_hand: {76, 33, -19},
            left_arm: {56, 20},
            left_lower_arm: 80
          }},
         {0.16,
          %{
-           torso: {25, 0, 22},
-           head: {-19, 0, -21},
-           right_arm: {54, -32, -48},
-           right_lower_arm: 54,
-           right_hand: {86, 41, -22},
+           torso: {25, 0, 21},
+           head: {-19, 0, -20},
+           right_arm: {55, -33, -47},
+           right_lower_arm: 53,
+           right_hand: {78, 27, -28},
            left_arm: {56, 20},
            left_lower_arm: 80
          }},
@@ -522,6 +610,32 @@ defmodule Wyram.Poses.Crossbow do
            right_hand: {59, 23, -16},
            left_arm: {56, 20},
            left_lower_arm: 80,
+           left_leg: {34, 5},
+           left_lower_leg: -52,
+           right_leg: {8, 5},
+           right_lower_leg: -34
+         }}
+      ]
+    }
+  end
+
+  # One arm holds it out ahead.
+  defsides RopeCrossbowAim, RopeCrossbowAimLeft do
+    %{
+      length: 0.3,
+      blend: 0.15,
+      own_view: %{parts: [:left_arm, :right_arm], raise: 0},
+      touching: :nothing,
+      frames: [
+        {0.0,
+         %{
+           torso: {-6, 0, -28},
+           head: {4, 0, 26},
+           right_arm: {77, 27, -45},
+           right_lower_arm: 20,
+           right_hand: {28, 43, 31},
+           left_arm: {186, 4},
+           left_lower_arm: 14,
            left_leg: {34, 5},
            left_lower_leg: -52,
            right_leg: {8, 5},

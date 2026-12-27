@@ -327,7 +327,8 @@ pub fn crosshair(painter: &Painter, center: Pos2) {
 /// Four short lines that close around the crosshair with a draw. They turn golden at a full one.
 pub fn drawn(painter: &Painter, center: Pos2, part: f32) {
     let full = part >= 0.999;
-    let far = (18.0 - 9.0 * part.clamp(0.0, 1.0)).round();
+    // Odd lengths, like those of the crosshair, so that both have the same middle in every window.
+    let far = (18.0 - 8.0 * part.clamp(0.0, 1.0)).round();
     let color = if full {
         Color32::from_rgb(255, 204, 84)
     } else {
@@ -340,7 +341,7 @@ pub fn drawn(painter: &Painter, center: Pos2, part: f32) {
             vec2(0.0, 1.0),
             vec2(0.0, -1.0),
         ] {
-            let size = vec2(1.0 + 3.0 * way.x.abs(), 1.0 + 3.0 * way.y.abs());
+            let size = vec2(1.0 + 4.0 * way.x.abs(), 1.0 + 4.0 * way.y.abs());
             let rect = Rect::from_center_size(center + way * far, size + Vec2::splat(grow));
             fill(painter, rect, color);
         }

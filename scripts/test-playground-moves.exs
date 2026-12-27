@@ -69,8 +69,9 @@ defmodule Wyram.Playground.Moves do
         [weapon: weapon("crossbow"), left_handed: left],
         :pierce,
         [
-          ~w(crossbow_shot running_crossbow_shot sliding_crossbow_shot rising_crossbow_shot
-             falling_crossbow_shot rope_crossbow_shot)
+          # Whoever aims with it is too slow to run or slide.
+          ["crossbow_shot", nil, nil, "rising_crossbow_shot"] ++
+            ["falling_crossbow_shot", "rope_crossbow_shot"]
         ],
         &loaded/1
       )
@@ -176,7 +177,7 @@ defmodule Wyram.Playground.Moves do
     %{player | view: view, held: held}
   end
 
-  defp until(player, keys, done?, limit \\ 400)
+  defp until(player, keys, done?, limit \\ 1000)
   defp until(player, _, _, 0), do: raise("Course stopped at #{inspect(player.view)}")
 
   defp until(player, keys, done?, limit) do
@@ -375,21 +376,25 @@ defmodule Wyram.Playground.Moves do
           |> Enum.zip(kinds(kinds)) do
       [stand, run, low, roll, air, rope] = names
       down? = air in ["stomp", "downward_stab", "downward_plunge", "ground_smash"]
-      play = fn start, route -> play(course, start, &route.(prepare.(&1)), always) end
+
+      play = fn start, name, route ->
+        if name, do: play(course, start, &route.(prepare.(&1)), always)
+      end
+
       strike = &strike(&1, &2, keys, &3, &4, &5, kind(&4, kind))
 
-      play.("row", fn player ->
+      play.("row", stand, fn player ->
         player = until(player, @walk, &(&1.z < -2.0))
         standing = until(player, [], &(abs(Enum.at(&1.velocity, 2)) < 0.01))
         strike.(standing, "heavy", [], stand, 1.0)
       end)
 
-      play.("row", fn player ->
+      play.("row", run, fn player ->
         running = until(player, @run, &(&1.z < -1.7))
         strike.(running, "heavy", @run, run, 1.1)
       end)
 
-      play.("row", fn player ->
+      play.("row", low, fn player ->
         sliding =
           player
           |> until(@run, &(&1.z < 1))
@@ -398,7 +403,7 @@ defmodule Wyram.Playground.Moves do
         strike.(sliding, "heavy", slide, low, 1.0)
       end)
 
-      play.("row", fn player ->
+      play.("row", roll, fn player ->
         rolled =
           player
           |> until(@walk, &(&1.z < 0.8))
@@ -408,7 +413,7 @@ defmodule Wyram.Playground.Moves do
         strike.(rolled, "heavy", [], roll, 1.0)
       end)
 
-      play.("platform", fn player ->
+      play.("platform", air, fn player ->
         edge = until(player, @run, &(not &1.grounded and &1.z < -0.2))
         # A kick ahead begins beside the dummy, and a stomp above it.
         [place, height] = if down?, do: [-3.5, 3.2], else: [-2.2, 1.6]
@@ -417,7 +422,7 @@ defmodule Wyram.Playground.Moves do
         strike.(falling, "below", steer, air, 1.1)
       end)
 
-      play.("swing", fn player ->
+      play.("swing", rope, fn player ->
         held = player |> until(@walk, &(&1.z < 6.8)) |> shoot_at(13.5, -2.0)
         swinging = until(held, @walk, &(&1.mode == :swing and &1.z < early - 1.2))
         strike.(swinging, "swing", @walk, rope, 1.1)
@@ -575,7 +580,9 @@ defmodule Wyram.Playground.Moves do
       hit = until(near, [], fn _ -> arrows(player) != [] end)
       hit = until(hit, [], &(Enum.at(&1.velocity, 2) > 1.0), 40)
       1.0 = hit.view.health
-      true = Enum.any?(entities(player), &match?(%{state: :in_creature, on: "player"}, &1))
+      # One in four breaks instead.
+      stuck? = &match?(%{state: :in_creature, on: "player"}, &1)
+      hit = until(hit, [], fn _ -> Enum.any?(entities(player), stuck?) end, 1000)
 
       :ok = Characters.play_mode(:survival, player.owner)
       hurt = until(hit, [], &(&1.health < 1.0))

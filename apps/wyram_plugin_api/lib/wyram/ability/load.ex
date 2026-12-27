@@ -1,11 +1,13 @@
 defmodule Wyram.Ability.Load do
   @moduledoc """
-  Loads while `kicking` in the input is held, and shoots on `punching`: a crossbow. The legs stay free
-  meanwhile.
+  Loads while `kicking` in the input is held, and shoots on `punching`: a crossbow. While it
+  loads and as long as it is loaded, the creature aims and only walks slowly.
 
   - `seconds` is how long loading takes. Letting go of the key before that loads nothing. Once it is loaded it
     stays loaded in every movement until the shot, and each load gives one shot.
   - `speed`, `harm`, `push` and `lift` are those of a shot, as in a `Wyram.Entity.Shot`.
+  - `pace` is how fast the creature walks meanwhile, in blocks per second. Whoever sneaks isn't slowed further.
+    It counts on the ground only, as in `Wyram.Ability.Walk`.
   - `recover` is the time from a shot to the begin of the next load, in seconds. A key that is held waits for it.
   - `run_speed` and `after_roll` tell the movements apart, as in `Wyram.Ability.Kick`.
 
@@ -17,7 +19,8 @@ defmodule Wyram.Ability.Load do
   blow, never both, and while it loads neither. The blow names its own poses.
 
   The movement changes only the pose. It names `:load`, `:load_run`, `:load_air`, `:load_slide`, `:load_roll`
-  and `:load_rope` for loading, and the same with `release` for the shot. Each has a mirrored one with `_left`
+  and `:load_rope` for loading, and the same with `release` for the shot. A loaded weapon points ahead: that is
+  `:aim`, also at a run, `:aim_air`, `:aim_slide`, `:aim_roll` and `:aim_rope`. Each has a mirrored one with `_left`
   at the end, for a main hand on the left. They show also during the action of another ability.
 
   It shows `:draw` with `part`, how much of the load is done, and `pulls`, whether the other hand is at the
@@ -34,6 +37,7 @@ defmodule Wyram.Ability.Load do
       harm: {0.5, {:number, 0.0, 10.0}},
       push: {5.0, {:number, 0.0, 100.0}},
       lift: {0.0, {:number, -100.0, 100.0}},
+      pace: {2.0, {:number, 0.01, 100.0}},
       recover: {0.4, {:number, 0.0, 10.0}},
       blow: {nil, {:ability, Punch}},
       run_speed: {7.0, {:number, 0.01, 100.0}},
@@ -71,6 +75,15 @@ defmodule Wyram.Ability.Load do
     rope: {:release_rope, :release_rope_left}
   }
 
+  @aims %{
+    stand: {:aim, :aim_left},
+    run: {:aim, :aim_left},
+    air: {:aim_air, :aim_air_left},
+    slide: {:aim_slide, :aim_slide_left},
+    roll: {:aim_roll, :aim_roll_left},
+    rope: {:aim_rope, :aim_rope_left}
+  }
+
   @impl true
   def update(turn) do
     %{state: state, input: input, settings: settings} = turn = noted(turn)
@@ -105,7 +118,18 @@ defmodule Wyram.Ability.Load do
     |> publish(true)
   end
 
-  defp act(turn, false, false), do: turn |> blow() |> publish(false)
+  defp act(turn, false, false), do: turn |> aim() |> blow() |> publish(false)
+
+  # Whoever rolls or holds on to an edge can't point it ahead.
+  defp aim(%{state: state, settings: settings} = turn) do
+    if state.loaded >= settings.seconds and Blow.free?(turn),
+      do: pose(turn, @aims, []),
+      else: turn
+  end
+
+  @impl true
+  def move(%{state: %{loaded: loaded}} = turn) when loaded == 0, do: turn
+  def move(turn), do: Blow.aim(turn)
 
   defp blow(%{settings: %{blow: nil}} = turn), do: turn
 

@@ -97,6 +97,13 @@ defmodule Wyram.Ability.Blow do
   def which(_kind, true, _carried, false, true), do: :run
   def which(_kind, true, _carried, false, false), do: :stand
 
+  @doc """
+  Slows an ordinary walk down to the setting `pace`, for an ability that aims. It never makes anyone faster.
+  """
+  @spec aim(Turn.t()) :: Turn.t()
+  def aim(%{motion: motion, settings: %{pace: pace}} = turn),
+    do: Turn.move(turn, pace: min(motion.pace || pace, pace), mode: motion.mode || :walk)
+
   @doc "The settings of the ability for this movement."
   @spec settings(Turn.t(), movement()) :: map()
   def settings(%{settings: settings}, movement),
