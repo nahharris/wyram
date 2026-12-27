@@ -187,6 +187,14 @@ To compare another way of drawing, add a `Way` to `WAYS` in `native/crates/wyram
 mise run pictures -- -Ways game,all-chunks -Scenes woodland
 ```
 
+The way `hidden-chunks` also draws chunks that lie hidden behind blocks, which the game leaves out:
+
+```powershell
+mise run pictures -- -Ways game,hidden-chunks
+```
+
+It is not among the usual ways, because a few single pixels differ. The merged faces of the ground leave cracks that are thinner than a pixel, where they meet between two blocks. A line of sight that runs into such a crack shows a face inside the ground, and if its chunk is left out, whatever lies behind that. In the still pictures this changes one pixel in `lake` and one in `underwater` by up to 3 of 255. While the camera moves, one to three pixels change in about one of thirteen frames, and seldom one of them shows the sky for a frame. No line of sight gets there through blocks that hide nothing. A difference of more than such single pixels is a mistake in the search.
+
 For fog, compare with `old-fog`. To include 32 consecutive frames of the walk and turn used for timing, set `WYRAM_PICTURE_MOTION` for the picture run. The walk starts in first person after the still views and any digging.
 
 ```powershell
@@ -218,7 +226,7 @@ woodland, moving camera: 0 of 288 frames have no times, 3.3 s
   World                    1.588       1.690      +0.095   0.008      1.00    1.00  real
 ```
 
-`difference` is the median over all turns of what the way took more than the first one, and not the difference of the two medians before it. The first way also takes part twice, and `noise` is how far apart those two may be. A difference is `real` if its whole 95% interval lies beyond the noise. A pass that few turns draw has a median of zero, so look at the passes per frame too. The row `Draws, processor` is what the processor needs to encode a frame, with the draw calls in the place of the passes. A frame counts for no way if one of them has no time for it. If that leaves too few frames, the report says so instead of showing times.
+`difference` is the median over all turns of what the way took more than the first one, and not the difference of the two medians before it. The first way also takes part twice, and `noise` is how far apart those two may be. A difference is `real` if its whole 95% interval lies beyond the noise. A pass that few turns draw has a median of zero, so look at the passes per frame too. The row `Draws, processor` is what the processor needs to choose and record the draws of a frame, with the draw calls in the place of the passes. `(search)` is the part of it that looks for hidden chunks. The report also names how many chunks each way draws, those with only loose sprays included. A frame counts for no way if one of them has no time for it. If that leaves too few frames, the report says so instead of showing times.
 
 Chunks and distant tiles enter the shadow maps from near to far as the light sees them. The way `shadows-in-any-order` takes them in the order of a hash map instead, as the game did before. That order is random in each game and changes the time of these passes by up to a tenth, so here all ways share one.
 

@@ -24,9 +24,11 @@ const TURNS: usize = 12;
 const FRAMES: usize = 8;
 /// Everything but the interface, with the gaps between passes.
 const ALL: &str = "All passes";
-/// What the processor needs to tell the card about a frame. Its draw calls stand where the other
-/// rows count their passes.
-const ENCODING: &str = "Draws, processor";
+/// What the processor does to choose and record the draws of a frame. Its draw calls stand where
+/// the other rows count their passes.
+const PROCESSOR: &str = "Draws, processor";
+/// The part of it that looks for hidden chunks.
+const SEARCH: &str = "(search)";
 
 /// How many passes of one name there were, and what they took together in milliseconds.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -212,12 +214,24 @@ impl<'a> Runner<'a> {
         let graphics = self.stage.game.graphics.as_ref().unwrap();
         let mut times = times(&graphics.device.take_frame().unwrap())?;
         let sample = &graphics.sample;
-        let encoding = Cost {
-            passes: (sample.opaque_draws + sample.distant_draws) as f64,
-            ms: sample.render_encode_cpu_ms,
-        };
-        times.insert(ENCODING.into(), encoding);
+        let search = sample.sight_cpu_ms;
+        let draws = (sample.opaque_draws + sample.distant_draws) as f64;
+        let all = search + sample.render_encode_cpu_ms;
+        for (name, passes, ms) in [(PROCESSOR, draws, all), (SEARCH, 1.0, search)] {
+            times.insert(name.into(), Cost { passes, ms });
+        }
         Some(times)
+    }
+
+    /// How many meshes of chunks and their sprays the last frame drew.
+    fn chunks(&self) -> usize {
+        self.stage
+            .game
+            .graphics
+            .as_ref()
+            .unwrap()
+            .sample
+            .opaque_draws
     }
 }
 
@@ -304,6 +318,9 @@ fn how_long_each_way_takes() {
                 TURNS * FRAMES * ways.len(),
                 start.elapsed().as_secs_f32()
             );
+            for (runner, way) in runners.iter().zip(&ways).skip(1) {
+                println!("  {} draws {} chunks", way.name, runner.chunks());
+            }
             // Without another way, the usual one is only compared with itself.
             for (at, way) in ways.iter().enumerate().skip(ways.len().min(3) - 1) {
                 print(&turns, at, [usual.name, way.name]);

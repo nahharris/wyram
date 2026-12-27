@@ -66,6 +66,11 @@ const WAYS: &[Way] = &[
         allow: Allow::Nothing,
     },
     Way {
+        name: "hidden-chunks",
+        change: |game| game.graphics.as_mut().unwrap().hiding = false,
+        allow: Allow::Nothing,
+    },
+    Way {
         name: "shadows-in-any-order",
         change: |game| game.graphics.as_mut().unwrap().light.ordered = false,
         allow: Allow::Nothing,
@@ -411,7 +416,7 @@ impl<'a> Stage<'a> {
             paint: crate::paint::Paint::plain([200; 3]),
         });
         let graphics = self.game.graphics.as_mut().unwrap();
-        graphics.replace_mesh(above, &roof);
+        graphics.replace_mesh(above, &roof, crate::passages::Passages::OPEN);
         pictures.extend(self.settle("roof"));
 
         let mut sky: Value = serde_json::from_slice(&self.scene.packets(false)[1]).unwrap();
