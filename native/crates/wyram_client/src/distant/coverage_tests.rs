@@ -582,6 +582,57 @@ fn loading_editing_and_dropping_chunks_never_uncovers_a_place() {
 }
 
 #[test]
+fn a_kept_count_is_the_same_as_a_new_one() {
+    let mut random = 5u64;
+    let mut pick = |count: usize| {
+        random = random.wrapping_mul(6364136223846793005).wrapping_add(1);
+        (random >> 33) as usize % count
+    };
+    let view = |x| View {
+        center: [x, 0, 0],
+        near: 1,
+        ball: false,
+        rings: 2,
+        layers: [-1, 1],
+    };
+    let mut coverage = Coverage::new(3, 2);
+    let mut center = 0;
+    let mut counts = HashSet::new();
+    for step in 0..20_000 {
+        if step % 200 == 0 {
+            coverage = Coverage::new(3, 2);
+        }
+        if step % 90 == 0 {
+            center = pick(5) as i32 - 2;
+        }
+        coverage.unfinished(view(center), |_| false);
+        let place = |v: usize| v as i32 - 5;
+        let key = [place(pick(10)), pick(3) as i32 - 1, place(pick(10))];
+        let cell = [2, 4][pick(2)];
+        let tile = [cell, pick(4) as i32 - 2, pick(4) as i32 - 2];
+        match pick(20) {
+            0..=9 => coverage.mark(key),
+            10..=15 => coverage.leave(key),
+            16 | 17 => coverage.add_tile(tile, &[]),
+            18 => coverage.leave_tile(tile),
+            _ => drop(coverage.release([center, 0], 4)),
+        }
+        let (counted, kept) = coverage.unfinished.unwrap();
+        assert_eq!(kept, coverage.unfinished_rings(counted), "step {step}");
+        counts.insert((kept.undrawn, kept.waiting));
+    }
+    assert!(counts.len() > 50, "only {} counts", counts.len());
+
+    // A column far away takes the place of one in view.
+    let mut coverage = Coverage::new(3, 2);
+    let before = coverage.unfinished(view(0), |_| false);
+    mark_column(&mut coverage, 3 - SIDE, 0);
+    let (counted, kept) = coverage.unfinished.unwrap();
+    assert_eq!(kept, coverage.unfinished_rings(counted));
+    assert_eq!(kept.undrawn, before.undrawn - 6);
+}
+
+#[test]
 fn a_finished_ball_needs_no_chunks_above_and_below() {
     let count = |undrawn, waiting, near| Unfinished {
         undrawn,
