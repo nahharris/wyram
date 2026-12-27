@@ -155,6 +155,18 @@ defmodule Wyram.Engine.DistantTerrainTest do
     assert DistantTerrain.changed(stream, {2, 0, 3}).changed == MapSet.new([{32, 0, 0}])
   end
 
+  test "a due edit in a single block reaches both sides of the seam during loading" do
+    sent = MapSet.new([{1, -1, 0}, {1, 0, 0}])
+    stream = DistantTerrain.resize(DistantTerrain.new(11, 3), 11, 3, 22)
+    stream = %{stream | center: {0, 0}, sent: sent, pending: [{2, 0, 0}], limit: 1}
+    due = stream |> DistantTerrain.changed({-1, 0, 0}) |> DistantTerrain.refresh()
+    assert MapSet.new(due.outdated) == sent
+    fetch = fn cell, keys -> {:ok, Enum.map(keys, &{&1, <<cell>>})} end
+    {stream, edits} = due |> DistantTerrain.dispatch(fetch) |> receive_tiles()
+    assert MapSet.new(Enum.map(edits, &elem(&1, 0))) == sent
+    assert stream.pending == [{2, 0, 0}]
+  end
+
   test "an edit during generation is not lost" do
     fetch = fn cell, keys -> {:ok, Enum.map(keys, &{&1, <<cell>>})} end
     {stream, []} = DistantTerrain.move(DistantTerrain.new(11, 1), {0, 0})

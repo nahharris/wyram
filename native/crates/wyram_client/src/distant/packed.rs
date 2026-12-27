@@ -61,6 +61,15 @@ impl Face {
     }
 }
 
+/// One partial block. Word 2 bit 31 selects insets instead of a rectangle of cells.
+/// Four three-bit insets in word 0 give the X and Z ends in sixteenths.
+/// Word 2 bits 26..28 lift the bottom. The top stays an exact float.
+pub fn partial(mut face: Record, [[x, right], [y, _], [z, back]]: [[u32; 2]; 3]) -> Record {
+    face[0] |= x << 20 | (16 - right) << 23 | z << 26 | (16 - back) << 29;
+    face[2] |= 1 << 31 | y << 26;
+    face
+}
+
 /// Position, mask and length of the lowest group of set bits, which are cells in a row of a tile.
 pub fn first_bits(bits: u32) -> (i32, u32, i32) {
     let first = bits.trailing_zeros();
@@ -79,6 +88,23 @@ pub fn tile([cell, x, z]: [i32; 3], ring: u8) -> Record {
 #[cfg(any(test, kani, diagnostics))]
 pub fn corner(tile: Record, face: Record, corner: u32) -> [f32; 3] {
     let far = CORNERS[(face[0] >> 16 & 7) as usize] >> (corner * 3);
+    if face[2] >> 31 != 0 {
+        let axis = |i: usize, shift: u32, end: u32| {
+            let start = tile[i] as i32 + ((face[2] >> (16 + 5 * i)) & 31) as i32;
+            let inset = ((face[0] >> (shift + 3 * end)) & 7) as f32 / 16.0;
+            start as f32 + if end == 0 { inset } else { 1.0 - inset }
+        };
+        let low = f32::from(face[2] as i16) + ((face[2] >> 26) & 7) as f32 / 16.0;
+        return [
+            axis(0, 20, far & 1),
+            if far & 2 == 0 {
+                low
+            } else {
+                f32::from_bits(face[3])
+            },
+            axis(1, 26, (far >> 2) & 1),
+        ];
+    }
     let along = |begin: u32, first: u32, cells: u32, far: u32| {
         let cell = (first & 31) + (far & 1) * ((cells & 31) + 1);
         (begin as i32 + (cell * tile[2]) as i32) as f32

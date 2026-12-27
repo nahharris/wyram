@@ -2,6 +2,16 @@
 
 Wherever a chunk is not loaded, the client draws coarse terrain. It comes in rings around the player. With the default near radius of 11 chunks, the first ring uses cells of 2 blocks, begins at the player and reaches 352 blocks. Each further ring doubles both the cell size and the distance, up to cells of 32 blocks at 5,632 blocks.
 
+## Full detail past loaded chunks
+
+In a development build, set `WYRAM_FULL_DETAIL=22` for 352 blocks. The setting is in chunks (2 to 44) and is never saved. The effective distance is at least the loaded radius. Desktop and browser keep their previous defaults.
+
+The optional `detail` field in a view request and its answer has the same unit as `near`. The engine rejects non-integers and values outside `near..44`. Both peers use `near` when the field is absent. At equal distances they omit the field and ring zero. Otherwise ring zero covers the center through `detail`, with one block per cell. The other rings end at `detail × 2ⁿ`. Ring one still begins at the center and supplies ground heights and fallback terrain.
+
+A single-block tile uses the original structure and branch widths. It leaves out small cutouts and closed caves, and shows submerged blocks as liquid. For layers and connecting blocks the packed face keeps the insets of one block in sixteenths. A due edit takes priority over new tiles while this ring is active.
+
+Run `mise run pictures -- -Ways game,full-detail -Keep` to see the intended differences. For a camera flight over the fixed terrain add `-Views first-person` and set both `WYRAM_PICTURE_MOTION=1` and `WYRAM_PICTURE_FLIGHT=1`. The comparison reports changed pixels as failures.
+
 ## Near and far
 
 The engine loads a ball around the chunk that holds the player's eyes. At the default radius of 11 it holds 5,575 chunks unless the world ends sooner. When the player crosses a chunk border, even straight up or down, the engine requests only missing chunks in the ball, nearest first.

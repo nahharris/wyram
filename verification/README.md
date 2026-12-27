@@ -747,9 +747,9 @@ leave the view and return in any frame. The model promises:
 - `NoGhost`: dropped terrain that is still drawn waits to go.
 
 The original bounds are two rings, six packets, four mesh generations and
-two waiting packets. [Handover-five](tla/Handover-five.cfg) also checks five
-rings with four packets, starting empty or with all five tiles ready. Kani
-checks release with every subset of five ready rings.
+two waiting packets. [Handover-five](tla/Handover-five.cfg) also checks six
+rings with four packets, starting empty or with all six tiles ready. Kani
+checks release with every subset of six ready rings.
 Six packets are enough to load a chunk and a tile, drop both, load the chunk
 again and get a coarser tile. The model has one layer and only
 checks safety. It leaves out the limit of 16,384 chunks that may wait at once.

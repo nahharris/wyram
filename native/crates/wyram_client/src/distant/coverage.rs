@@ -20,6 +20,7 @@ pub struct View {
     pub center: [i32; 3],
     /// Radius of the loaded chunks.
     pub near: i32,
+    pub detail: i32,
     /// Whether they form a ball. Otherwise they are full columns.
     pub ball: bool,
     /// Rings that each reach twice as far as the one before.
@@ -75,6 +76,9 @@ pub struct Coverage {
     /// Chunks in a full column.
     layers: u32,
     rings: u8,
+    /// Start with four-column groups until the first two-column tile arrives.
+    /// Keep using smaller groups even while the last fine tile is leaving.
+    first: u8,
     /// Ready tiles.
     tiles: HashMap<TileKey, Ready>,
     /// Ring of the finest ready tile in each column.
@@ -100,6 +104,7 @@ impl Coverage {
         Self {
             layers,
             rings,
+            first: 1,
             tiles: HashMap::new(),
             owners: vec![NOBODY; columns],
             marks: vec![0; columns],
@@ -130,6 +135,7 @@ impl Coverage {
     /// Notes that a tile can be drawn from now on. `faces` tells where it has any, as
     /// `TileMesh::faces` does.
     pub fn add_tile(&mut self, key: TileKey, faces: &[u128]) {
+        self.first = self.first.min(ring(key[0]));
         self.leaving_tiles.remove(&key);
         self.tiles.entry(key).or_default().faces = faces.to_vec();
         self.assign(key);
@@ -217,6 +223,9 @@ impl Coverage {
     /// The finest ready ring of a column, leaving out one tile.
     fn finest(&self, column: [i32; 2], without: Option<TileKey>) -> u8 {
         finest(self.rings, |ring| {
+            if ring < self.first {
+                return false;
+            }
             let key = tile(ring, column);
             Some(key) != without && self.tiles.contains_key(&key)
         })
@@ -224,16 +233,16 @@ impl Coverage {
 
     /// Gives the columns under a tile to their finest ready tiles.
     fn assign(&mut self, key: TileKey) {
-        // Ring one is the finest possible tile. Every coarser tile covers
-        // whole ring-one tiles, including at negative coordinates. Resolve
+        // Ring zero is the finest possible tile. Every coarser tile covers
+        // whole ring-zero tiles, including at negative coordinates. Resolve
         // ownership once per such tile, but preserve each column's marks.
         let [cell, x, z] = key;
-        let width = span(2, 0).len();
+        let width = span(1 << self.first, 0).len();
         for start_z in span(cell, z).step_by(width) {
             for start_x in span(cell, x).step_by(width) {
                 let corner = [start_x, start_z];
                 let owner = self.finest(corner, None);
-                for column in columns(tile(1, corner)) {
+                for column in columns(tile(self.first, corner)) {
                     self.set(column, owner, self.marks[index(column)]);
                 }
             }
@@ -338,7 +347,12 @@ impl Coverage {
             let [x, z] = column;
             let mut layers = loaded(view.ball, distance, view.near, view.center[1], view.layers);
             let missing = layers.any(|y| !self.is_marked([x, y, z]) && !awaits([x, y, z]));
-            self.count(&mut unfinished, column, 1, missing);
+            self.count(
+                &mut unfinished,
+                column,
+                u8::from(view.detail == view.near),
+                missing,
+            );
         }
         unfinished
     }
@@ -346,9 +360,11 @@ impl Coverage {
     #[cfg(any(test, diagnostics))]
     fn unfinished_rings(&self, view: View) -> Unfinished {
         let mut unfinished = Unfinished::default();
-        for (column, distance) in columns_around(view, view.near << view.rings) {
-            let ring = (0..=view.rings).find(|ring| distance <= (view.near << ring).pow(2));
-            if let Some(ring @ 1..) = ring {
+        for (column, distance) in columns_around(view, view.detail << view.rings) {
+            let ring = (0..=view.rings).find(|ring| distance <= (view.detail << ring).pow(2));
+            if distance > view.near.pow(2)
+                && let Some(ring) = ring
+            {
                 self.count(&mut unfinished, column, ring, false);
             }
         }

@@ -541,6 +541,7 @@ fn heights_come_and_go_with_their_tiles() {
     };
     let mut world = World::new(plain);
     let config = Config {
+        detail: None,
         near: NEAR,
         shape: Shape::Ball,
         rings: 3,
