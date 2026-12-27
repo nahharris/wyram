@@ -46,6 +46,16 @@ const WAYS: &[Way] = &[
         change: |game| game.graphics.as_mut().unwrap().culling = false,
         allow: Allow::Nothing,
     },
+    Way {
+        name: "shadows-in-any-order",
+        change: |game| game.graphics.as_mut().unwrap().light.ordered = false,
+        allow: Allow::Nothing,
+    },
+    Way {
+        name: "shadows-every-frame",
+        change: |game| game.graphics.as_mut().unwrap().light.keeping = false,
+        allow: Allow::ShadowEdges,
+    },
 ];
 /// What is compared if nobody asks for something else. The rest is compared with the first.
 const USUAL: &str = "game,game,all-chunks";
@@ -168,7 +178,7 @@ impl<'a> Stage<'a> {
         receive(&mut game, hello);
         change(&mut game);
         land.iter().for_each(|packet| receive(&mut game, packet));
-        let shot = look(&mut game, scene, &mut player, View::First);
+        let shot = look(&mut game, scene, scene.feet, &mut player, View::First);
         let mut stage = Self {
             scene,
             game,
@@ -229,11 +239,77 @@ impl<'a> Stage<'a> {
 
     /// The first frame after the player turned there, and one after all shadows followed.
     fn turn(&mut self, view: View, when: &str) -> [Picture; 2] {
-        self.shot = look(&mut self.game, self.scene, &mut self.player, view);
-        let name = format!("{}{when}", view.name());
+        self.shot = look(
+            &mut self.game,
+            self.scene,
+            self.scene.feet,
+            &mut self.player,
+            view,
+        );
+        self.settle(&format!("{}{when}", view.name()))
+    }
+
+    /// The first frame after something changed, and one after all shadows followed.
+    fn settle(&mut self, name: &str) -> [Picture; 2] {
         let first = self.picture(format!("{name}-first-frame"));
         (2..REST).for_each(|_| self.frame());
-        [first, self.picture(name)]
+        [first, self.picture(name.into())]
+    }
+
+    /// What changes while the camera stays where it is: the dwarf steps aside, a roof appears
+    /// above them, the sun moves on by half an hour, and the roof goes. A shadow that stayed
+    /// behind would show here, and one that came too late.
+    fn changes(&mut self) -> Vec<Picture> {
+        self.turn(View::Third, "");
+        let [x, y, z] = self.scene.feet;
+        let aside = [x + 1.5, y, z + 1.0];
+        let moved = look(
+            &mut self.game,
+            self.scene,
+            aside,
+            &mut self.player,
+            View::Third,
+        );
+        self.shot.characters = moved.characters;
+        let mut pictures = Vec::from(self.settle("dwarf-moved"));
+
+        // A place without land of its own, so that nothing is lost when the roof goes.
+        let above = [x, y + 16.0, z].map(|v| (v.floor() as i32).div_euclid(16));
+        let meshes = &self.game.graphics.as_ref().unwrap().meshes;
+        let free = (0..8).map(|up| [above[0], above[1] + up, above[2]]);
+        let above = { free }
+            .find(|key| !meshes.contains_key(key))
+            .expect("air above");
+        let [low, high] = [0.0, 16.0].map(|v| above.map(|chunk| chunk as f32 * 16.0 + v));
+        let height = low[1] + 8.0;
+        let corners = [
+            [low[0], low[2]],
+            [low[0], high[2]],
+            [high[0], high[2]],
+            [high[0], low[2]],
+        ];
+        let roof = [0, 1, 2, 0, 2, 3].map(|i: usize| Vertex {
+            position: [corners[i][0], height, corners[i][1]],
+            paint: crate::paint::Paint::plain([200; 3]),
+        });
+        let graphics = self.game.graphics.as_mut().unwrap();
+        graphics.replace_mesh(above, &roof);
+        pictures.extend(self.settle("roof"));
+
+        let mut sky: Value = serde_json::from_slice(&self.scene.packets(false)[1]).unwrap();
+        assert_eq!(sky["type"], "sky");
+        sky["hours_per_second"] = (1.0 / 60.0).into();
+        receive(&mut self.game, &serde_json::to_vec(&sky).unwrap());
+        self.game.sky.advance(30.0);
+        pictures.extend(self.settle("light-turned"));
+
+        self.game.graphics.as_mut().unwrap().remove_mesh(above);
+        pictures.extend(self.settle("roof-gone"));
+        // The same game can draw all this again, under the sky that it began with.
+        self.game.sky = Default::default();
+        self.game.sky.advance(MOMENT);
+        receive(&mut self.game, &self.scene.packets(false)[1]);
+        pictures
     }
 
     /// Draws all views, always from the same beginning. After digging, only a new game can do that.
@@ -243,6 +319,7 @@ impl<'a> Stage<'a> {
         for view in views {
             pictures.extend(self.turn(*view, ""));
         }
+        pictures.extend(self.changes());
         if self.scene.dig.is_some() {
             // The hole appears in a view that has been at rest.
             self.turn(View::First, "");
@@ -272,17 +349,17 @@ fn receive(game: &mut Game, packet: &[u8]) {
     assert_eq!(game.refusal, None);
 }
 
-fn look(game: &mut Game, scene: &Scene, player: &mut Value, view: View) -> Shot {
+fn look(game: &mut Game, scene: &Scene, feet: [f32; 3], player: &mut Value, view: View) -> Shot {
     let [yaw, pitch] = scene.look.map(f32::to_radians);
     let pitch = match view {
         View::Up => 1.55,
         View::Down => -1.55,
         _ => pitch,
     };
-    let [x, y, z] = scene.feet;
+    let [x, y, z] = feet;
     let eye = y + player["eye_height"].as_f64().unwrap() as f32;
     let sequence = player["sequence"].as_u64().unwrap() + 1;
-    let place = json!({"x":x, "y":eye, "z":z, "feet":scene.feet, "velocity":[0., 0., 0.],
+    let place = json!({"x":x, "y":eye, "z":z, "feet":feet, "velocity":[0., 0., 0.],
         "yaw":yaw, "pitch":pitch, "sequence":sequence, "unavailable":false});
     for (key, value) in place.as_object().unwrap() {
         player[key] = value.clone();
@@ -299,7 +376,7 @@ fn look(game: &mut Game, scene: &Scene, player: &mut Value, view: View) -> Shot 
     (0..100).for_each(|_| drop(game.look(TICK)));
     let (mut shown, feel, characters) = game.look(0.0);
     if view == View::Buried {
-        shown.position = solid_below(game, scene.feet);
+        shown.position = solid_below(game, feet);
     }
     Shot {
         view: shown,
@@ -563,6 +640,34 @@ fn a_missing_chunk_is_found() {
     println!("without chunk {chunk:?}: {}", found.expect("a hole"));
 }
 
+/// The danger of maps that keep their land: a shadow that stays after the dwarf or the land that
+/// threw it has gone, or that does not come with new land.
+#[test]
+#[ignore = "needs a graphics adapter; run scripts/compare-pictures.ps1"]
+fn a_shadow_that_stays_behind_is_found() {
+    let scene = Scene::named("island");
+    let views = [View::Third];
+    let right = Stage::new(&scene, |_| {}).pictures(&views);
+    let ranges = Range::of_shadows(&scene, |_| {}, &views);
+    let forgetful = |game: &mut Game| game.graphics.as_mut().unwrap().light.forgetful = true;
+    let wrong = Stage::new(&scene, forgetful).pictures(&views);
+    let mut found = Vec::new();
+    for ((right, range), wrong) in right.iter().zip(&ranges).zip(&wrong) {
+        let difference = Difference::between(&right.pixels, Some(range), &wrong.pixels, SIZE[0]);
+        if let Some(difference) = difference {
+            println!("{}: {difference}", right.name);
+            found.push(right.name.as_str());
+        }
+    }
+    // Before the dwarf moves, there is nothing to forget. From then on something is always
+    // wrong: the old shadow of the dwarf, the roof that the map from above never learns of.
+    let expected: Vec<_> = right.iter().map(|picture| picture.name.as_str()).collect();
+    let begins = expected
+        .iter()
+        .position(|name| *name == "dwarf-moved-first-frame");
+    assert_eq!(found, expected[begins.unwrap()..]);
+}
+
 #[test]
 #[ignore = "needs a graphics adapter; run scripts/compare-pictures.ps1"]
 fn shadows_may_move_by_one_texel_but_not_by_more() {
@@ -582,7 +687,9 @@ fn shadows_may_move_by_one_texel_but_not_by_more() {
         ([2.0, 0.0], false),
     ] {
         let moved = Stage::new(&scene, beside(|_| {}, texels)).pictures(&views);
-        for ((still, range), moved) in still.iter().zip(&ranges).zip(&moved) {
+        // Only the turns: a dwarf in the picture is too fine for the ranges to be this exact.
+        let turns = still.iter().zip(&ranges).zip(&moved).take(views.len() * 2);
+        for ((still, range), moved) in turns {
             let found = |range: Option<&Range>| {
                 Difference::between(&still.pixels, range, &moved.pixels, SIZE[0])
             };

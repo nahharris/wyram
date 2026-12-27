@@ -223,9 +223,9 @@ fn timed() -> Graphics {
     graphics.expect("a graphics card that takes times")
 }
 
-/// Chunks and distant tiles enter the shadow maps in the order of a hash map, which is another one in
-/// each game. It can make these passes a tenth faster or slower, whatever the way. So all games get
-/// the same order.
+/// Without their order from near to far, chunks and distant tiles enter the shadow maps in the order
+/// of a hash map, which is another one in each game. It can make these passes a tenth faster or
+/// slower, whatever the way. So all games get the same order.
 fn draw_in_the_same_order(runners: &mut [Runner]) {
     let order = RandomState::new();
     for runner in runners {

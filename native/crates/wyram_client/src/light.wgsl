@@ -3,6 +3,8 @@ struct Light {
   // Four boxes seen from the sun, from fine to coarse, then one seen from above.
   maps: array<mat4x4<f32>, 5>,
   texels: vec4<f32>,
+  // How far the part of each of these maps that pixels use lies beside its middle.
+  asides: array<vec4<f32>, 4>,
   // Then how bright glowing blocks are.
   eye: vec4<f32>,
   toward: vec4<f32>,
@@ -79,6 +81,12 @@ fn mapped(world: vec3<f32>, map: i32) -> vec3<f32> {
   return vec3<f32>(clip.xy * vec2<f32>(0.5, -0.5) + 0.5, clip.z);
 }
 
+// Whether a map from the sun tells about a place. A map that keeps its land moves in long steps.
+// The part of it that counts moves on texel by texel, so that it ends where it always did.
+fn covers(place: vec3<f32>, map: i32) -> bool {
+  return all(abs(place.xy + light.asides[map].xy - 0.5) <= vec2<f32>(0.485)) && place.z <= 1.0;
+}
+
 fn open_at(place: vec3<f32>, map: i32) -> f32 {
   return textureSampleCompareLevel(shadow_maps, shadow_sampler, place.xy, map, place.z - 0.00003);
 }
@@ -87,7 +95,7 @@ fn open_at(place: vec3<f32>, map: i32) -> f32 {
 fn sunlight(world: vec3<f32>, normal: vec3<f32>) -> f32 {
   for (var map = 0; map < OVERHEAD; map++) {
     let place = mapped(world + normal * light.texels[map] * 1.8, map);
-    if any(abs(place.xy - 0.5) > vec2<f32>(0.485)) || place.z > 1.0 { continue; }
+    if !covers(place, map) { continue; }
     var sum = 0.0;
     for (var x = -1; x <= 1; x++) {
       for (var y = -1; y <= 1; y++) {

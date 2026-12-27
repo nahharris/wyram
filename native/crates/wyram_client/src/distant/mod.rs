@@ -291,7 +291,8 @@ impl Distant {
         self.coverage.leave(key);
     }
 
-    /// Uploads new tiles and the view. Returns whether places changed hands, and dropped
+    /// Uploads new tiles and the view. Returns the boxes in which distant terrain casts other
+    /// shadows than before, and dropped
     /// chunks that must not be drawn any longer.
     pub fn prepare(
         &mut self,
@@ -299,7 +300,7 @@ impl Distant {
         queue: &crate::gpu::Queue,
         shared: &Shared,
         (matrix, eye): (Mat4, Vec3),
-    ) -> (bool, Vec<[i32; 3]>) {
+    ) -> (Vec<[[f32; 3]; 2]>, Vec<[i32; 3]>) {
         let start = Instant::now();
         // The light reads heights around this very eye, see `main.rs`.
         let block = [eye.x, eye.z].map(|v| v.floor() as i32);
@@ -340,9 +341,15 @@ impl Distant {
         };
         self.free = [f32::from(shared.highest_ground()), drawn];
         let fog = self.fog(eye);
-        let changed = self
-            .renderer
+        self.renderer
             .prepare(queue, shared, &mut self.coverage, matrix, eye, fog);
+        // A face gives way by the place half a block behind it, and belongs to its column at
+        // any height.
+        let mut changed = self.renderer.take_changed();
+        changed.extend(self.coverage.take_columns().into_iter().map(|[x, z]| {
+            let low = [x as f32 * 16.0 - 1.0, -1.0e6, z as f32 * 16.0 - 1.0];
+            [low, [low[0] + 18.0, 1.0e6, low[2] + 18.0]]
+        }));
         #[cfg(diagnostics)]
         {
             self.prepare_ms = start.elapsed().as_secs_f64() * 1000.0;

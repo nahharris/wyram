@@ -85,6 +85,8 @@ pub struct Coverage {
     leaving: HashSet<[i32; 3]>,
     /// Ready tiles that the engine has dropped. They are drawn until nothing needs them.
     leaving_tiles: HashSet<TileKey>,
+    /// Columns that changed, for whoever keeps shadows of the land.
+    moved: Vec<[i32; 2]>,
     /// Rows of columns that changed.
     changed: BTreeSet<usize>,
     /// The last count beyond the loaded chunks and its view, until something changes.
@@ -103,6 +105,7 @@ impl Coverage {
             marks: vec![0; columns],
             leaving: HashSet::new(),
             leaving_tiles: HashSet::new(),
+            moved: Vec::new(),
             changed: (0..SIDE as usize).collect(),
             #[cfg(any(test, diagnostics))]
             unfinished: None,
@@ -273,6 +276,12 @@ impl Coverage {
         self.tiles.get(key).is_some_and(|tile| tile.shown > 0)
     }
 
+    /// The columns in which distant terrain gives way to chunks in other places than at the
+    /// last call, or another ring draws it. Each is named once for every change.
+    pub fn take_columns(&mut self) -> Vec<[i32; 2]> {
+        std::mem::take(&mut self.moved)
+    }
+
     /// Groups of rows of `SIDE` columns that changed since the last call.
     pub fn take_changes(&mut self) -> Vec<Range<usize>> {
         let mut groups: Vec<Range<usize>> = Vec::new();
@@ -387,6 +396,7 @@ impl Coverage {
         self.owners[index] = owner;
         self.marks[index] = marks;
         self.changed.insert(index / SIDE as usize);
+        self.moved.push(column);
         #[cfg(any(test, diagnostics))]
         {
             self.unfinished = None;

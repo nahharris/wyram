@@ -8,8 +8,8 @@ Light is only presentation. The engine never stores or spreads light levels, and
 
 | Map | Half width in blocks | Drawn |
 | --- | ---: | --- |
-| Seen from the sun | 24 | every frame |
-| Seen from the sun | 90 | every frame |
+| Seen from the sun | 24 | land when it changes, the map moves a step or the light turns. Moving things every frame |
+| Seen from the sun | 90 | the same |
 | Seen from the sun | 350 | when its content or place changes |
 | Seen from the sun | 1,600 | when its content or place changes |
 | Seen from straight above | 160 | when its content or place changes |
@@ -17,7 +17,15 @@ Light is only presentation. The engine never stores or spreads light levels, and
 
 Whenever the map from above is drawn, a second one of 1024 by 1024 texels records the height and the color of the topmost [water](#water).
 
-The last two of the sun and the one from above take turns, so a frame draws at most three maps, and four at dusk. Characters only appear in the first two. In first person the player still throws a shadow.
+The last two of the sun and the one from above take turns, so a frame draws the land of at most one of them. Characters only appear in the first two. In first person the player still throws a shadow.
+
+The first two keep their land in a layer of their own. The map that pixels read starts as a copy of it. In every frame it gets the kept land back in the patch where characters were drawn the last time, and then they are drawn again. A scissor holds both inside their patch, so no texel can keep an old shadow. With a still camera, light and land, no land is drawn at all. This took the shadow passes from between 0.22 and 0.75 ms to 0.01 ms at rest, and made them 0.15 to 0.78 ms shorter while the camera walks and turns, in every [scene that is timed](testing.md#times).
+
+These two maps move in steps of 32 texels, so their land can rest while the player walks: 0.75 blocks for the first and 2.8 for the second. The part of a map that pixels use still moves texel by texel inside it and ends 30 texels before its edge. So the picture never reaches past a map that waits for its next step, shadows change from one map to the next where they always did, and their edges stay still.
+
+A change of land marks only the maps that hold it. A chunk is known by its box. Distant terrain is known by the boxes of its tiles and by the columns in which it gives way to chunks. A mountain towards a low sun still marks the nearest maps, because its shadow reaches them. `light/plan.rs` decides which maps draw what, and [Kani checks it](../verification/README.md#coverage-and-scheduling). A frame that is planned and then not drawn, as when the window gives no picture, marks every map.
+
+Land enters each map from near to far as the light sees it, so the graphics card can skip what lies in the shade of something nearer. This made the shadow passes 0.02 to 0.22 ms shorter in every [scene that is timed](testing.md#times).
 
 A pixel uses the finest map from the sun that covers it. Within 40 blocks, shadows fall in the same 8 by 8 squares that the blocks are drawn in.
 

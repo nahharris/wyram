@@ -31,6 +31,8 @@ pub struct Renderer {
     /// Two triangles per quad, shared by all tiles.
     indices: crate::quads::Indices,
     tiles: HashMap<TileKey, Buffers>,
+    /// The boxes of tiles that came, changed or went, for whoever keeps shadows of the land.
+    changed: Vec<[[f32; 3]; 2]>,
     #[cfg(diagnostics)]
     pub bytes: usize,
     /// Draw calls and quads of the last picture.
@@ -260,6 +262,7 @@ impl Renderer {
             group,
             indices: crate::quads::Indices::default(),
             tiles: HashMap::new(),
+            changed: Vec::new(),
             #[cfg(diagnostics)]
             bytes: 0,
             #[cfg(diagnostics)]
@@ -306,14 +309,16 @@ impl Renderer {
                 (key[2] as f32 + offset) * width,
             ]
         };
+        let (low, high) = (corner(0.0, mesh.low), corner(1.0, mesh.high));
+        self.changed.push([low, high]);
         self.tiles.insert(
             key,
             Buffers {
                 vertices,
                 solid: mesh.solid.len() as u32,
                 liquid: mesh.liquid.len() as u32,
-                low: corner(0.0, mesh.low),
-                high: corner(1.0, mesh.high),
+                low,
+                high,
             },
         );
     }
@@ -323,7 +328,9 @@ impl Renderer {
         if let Some(tile) = self.tiles.get(key) {
             self.bytes -= (tile.solid + tile.liquid) as usize * size_of::<Quad>();
         }
-        self.tiles.remove(key);
+        if let Some(tile) = self.tiles.remove(key) {
+            self.changed.push([tile.low, tile.high]);
+        }
     }
 
     #[cfg(diagnostics)]
@@ -331,7 +338,12 @@ impl Renderer {
         self.tiles.len()
     }
 
-    /// Fog starts and ends at the two given distances. Returns whether places changed hands.
+    /// The boxes in which tiles cast other shadows than at the last call.
+    pub fn take_changed(&mut self) -> Vec<[[f32; 3]; 2]> {
+        std::mem::take(&mut self.changed)
+    }
+
+    /// Fog starts and ends at the two given distances.
     pub fn prepare(
         &self,
         queue: &crate::gpu::Queue,
@@ -340,7 +352,7 @@ impl Renderer {
         matrix: Mat4,
         eye: Vec3,
         [start, end]: [f32; 2],
-    ) -> bool {
+    ) {
         let mut view = [0.0; 24];
         view[..16].copy_from_slice(&matrix.to_cols_array());
         view[16..20].copy_from_slice(&eye.extend(start).to_array());
@@ -353,7 +365,6 @@ impl Renderer {
             write(&shared.owners, queue, place, SIDE, owners);
             write(&shared.marks, queue, place, SIDE, marks);
         }
-        !changes.is_empty()
     }
 
     #[cfg(all(test, diagnostics))]
@@ -373,17 +384,21 @@ impl Renderer {
         }
         pass.set_bind_group(0, &self.group, &[]);
         self.indices.bind(pass);
-        for (key, tile) in &self.tiles {
-            let quads = if reach.clear {
+        let quads = |tile: &Buffers| {
+            if reach.clear {
                 tile.solid..tile.solid + tile.liquid
             } else {
                 0..tile.solid
-            };
-            if !quads.is_empty() && coverage.shows(key) && reach.touches(tile.low, tile.high) {
-                pass.set_vertex_buffer(0, tile.vertices.slice(..));
-                let ring = u32::from(ring(key[0]));
-                pass.draw_indexed(quads.start * 6..quads.end * 6, 0, ring..ring + 1);
             }
+        };
+        let shown = self.tiles.iter();
+        let shown = shown.filter(|(key, tile)| !quads(tile).is_empty() && coverage.shows(key));
+        let shown = shown.map(|(key, tile)| ([tile.low, tile.high], (key, tile)));
+        for (key, tile) in reach.nearest_first(shown) {
+            let quads = quads(tile);
+            pass.set_vertex_buffer(0, tile.vertices.slice(..));
+            let ring = u32::from(ring(key[0]));
+            pass.draw_indexed(quads.start * 6..quads.end * 6, 0, ring..ring + 1);
         }
     }
 
