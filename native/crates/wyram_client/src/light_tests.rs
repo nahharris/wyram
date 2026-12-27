@@ -96,7 +96,7 @@ fn large_maps_wait_their_turn_and_rest_while_nothing_changes() {
         [true, true, false, false, false]
     );
 
-    plan.changed(|_| true);
+    plan.changed(|_| Squares::ALL);
     let mut drawn = [0; MAPS];
     for _ in 0..3 {
         let due = land(&mut plan, here, false);
@@ -114,7 +114,8 @@ fn large_maps_wait_their_turn_and_rest_while_nothing_changes() {
 
 /// The maps that draw their land in the next frame.
 fn land(plan: &mut Plan<Mat4>, wanted: [Mat4; MAPS], kept: bool) -> [bool; MAPS] {
-    plan.step(wanted, [None; STEADY], kept).land
+    let land = plan.step(wanted, [None; STEADY], kept).land;
+    land.map(|squares| !squares.is_empty())
 }
 
 /// One frame of a walk at five blocks per second, with a look that sways from side to side.
@@ -166,8 +167,8 @@ fn a_change_of_land_marks_only_the_maps_that_hold_it() {
         let mut plan = Plan::new(Mat4::IDENTITY);
         land(&mut plan, here, true);
         let (low, high) = ((place - 8.0).to_array(), (place + 8.0).to_array());
-        plan.changed(|map| Reach::new(*map, false, false).touches(low, high));
-        plan.stale
+        plan.changed(|map| Reach::new(*map, false, false).squares(low, high));
+        plan.stale.map(|squares| !squares.is_empty())
     };
     let ground = EYE + ahead() * 10.0;
     let aside = toward().cross(Vec3::Y).normalize();
@@ -190,6 +191,38 @@ fn a_change_of_land_marks_only_the_maps_that_hold_it() {
         marked(ground + toward() * 600.0),
         [true, true, true, true, false]
     );
+}
+
+/// Land that is loaded at the end of the view changes a few squares of the large maps.
+#[test]
+fn a_change_of_land_draws_only_the_squares_that_it_can_fall_on() {
+    let mut plan = Plan::new(Mat4::IDENTITY);
+    let here = maps(EYE, ahead(), toward(), 11, true);
+    land(&mut plan, here, true);
+    let away = EYE + Vec3::new(150.0, 0.0, -90.0);
+    let (low, high) = (away.to_array(), (away + 16.0).to_array());
+    plan.changed(|map| Reach::new(*map, false, false).squares(low, high));
+    let mut seen = [Squares::NONE; MAPS];
+    for _ in 0..3 {
+        let frame = plan.step(here, [None; STEADY], true);
+        for (seen, land) in seen.iter_mut().zip(frame.land) {
+            *seen = seen.with(land);
+        }
+    }
+    for map in STEADY..MAPS {
+        let count: u32 = seen[map].0.iter().map(|row| row.count_ones()).sum();
+        assert!((1..=16).contains(&count), "map {map} draws {count} squares");
+        let reach = Reach {
+            squares: seen[map],
+            ..Reach::new(here[map], false, false)
+        };
+        assert!(reach.draws(low, high), "map {map} leaves it out");
+        let beside = Vec3::new(0.0, 0.0, 200.0);
+        let other = [low, high].map(|v| (Vec3::from(v) + beside).to_array());
+        assert!(!reach.draws(other[0], other[1]), "map {map} draws too much");
+        // Without squares, the map holds both.
+        assert!(Reach::new(here[map], false, false).draws(low, high));
+    }
 }
 
 /// Otherwise the picture would reach past a map that waits for its next step, or shadows would

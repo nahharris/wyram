@@ -70,6 +70,12 @@ const WAYS: &[Way] = &[
         change: |game| game.graphics.as_mut().unwrap().light.keeping = false,
         allow: Allow::ShadowEdges,
     },
+    // Maps that stay in place draw all their land again after every change of it.
+    Way {
+        name: "whole-shadows",
+        change: |game| game.graphics.as_mut().unwrap().light.parts = false,
+        allow: Allow::Nothing,
+    },
     Way {
         name: "old-fog",
         change: |game| {
@@ -769,6 +775,56 @@ fn a_shadow_that_stays_behind_is_found() {
         .iter()
         .position(|name| *name == "dwarf-moved-first-frame");
     assert_eq!(found, expected[begins.unwrap()..]);
+}
+
+/// While land comes and goes, maps draw only the squares in which it changes. Then they must hold,
+/// texel by texel, what they would if they drew everything.
+#[test]
+#[ignore = "needs a graphics adapter; run scripts/compare-pictures.ps1"]
+fn maps_drawn_in_parts_hold_the_same_as_whole_ones() {
+    for name in ["woodland", "cave", "lake", "island"] {
+        let scene = Scene::named(name);
+        let mut stage = Stage::new(&scene, |_| {});
+        let rest = |stage: &mut Stage| (0..REST).for_each(|_| stage.frame());
+        let maps = |stage: &Stage| {
+            let graphics = stage.game.graphics.as_ref().unwrap();
+            graphics
+                .light
+                .depths_of_maps(&graphics.device, &graphics.queue)
+        };
+        let parts = |stage: &Stage| {
+            let light = &stage.game.graphics.as_ref().unwrap().light;
+            light.drawn_parts.get()
+        };
+        let mut before = 0;
+        for when in ["loaded", "dropped"] {
+            if when == "dropped" {
+                let graphics = stage.game.graphics.as_ref().unwrap();
+                let mut keys: Vec<_> = graphics.meshes.keys().copied().collect();
+                keys.sort_unstable();
+                let some: Vec<_> = keys.into_iter().step_by(11).collect();
+                for keys in some.chunks(12) {
+                    let graphics = stage.game.graphics.as_mut().unwrap();
+                    keys.iter().for_each(|key| graphics.remove_mesh(*key));
+                    stage.frame();
+                }
+            }
+            rest(&mut stage);
+            let drawn = parts(&stage) - before;
+            assert!(drawn > 5, "{name} {when}: only {drawn} parts");
+            let found = maps(&stage);
+            stage.game.graphics.as_mut().unwrap().light.restart();
+            rest(&mut stage);
+            before = parts(&stage);
+            for (map, (found, whole)) in found.iter().zip(maps(&stage)).enumerate() {
+                let empty = whole.iter().filter(|depth| **depth == 1.0f32.to_bits());
+                assert!(empty.count() < whole.len(), "map {map} is empty");
+                let wrong = found.iter().zip(&whole).filter(|(a, b)| a != b).count();
+                assert_eq!(wrong, 0, "{name} {when}: texels of map {map}");
+            }
+            println!("{name} {when}: {drawn} parts and no other texel");
+        }
+    }
 }
 
 #[test]

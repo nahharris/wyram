@@ -759,7 +759,7 @@ impl Graphics {
     }
 
     fn replace_mesh(&mut self, key: [i32; 3], vertices: &[Vertex]) {
-        self.land_changed(key);
+        self.land_changed(key, vertices);
         if let Some(distant) = &mut self.distant {
             distant.mark(key);
         }
@@ -798,14 +798,18 @@ impl Graphics {
         }
     }
 
-    /// Tells the light that a chunk casts another shadow now.
-    fn land_changed(&mut self, key: [i32; 3]) {
+    /// Tells the light that a chunk casts another shadow from now on. Call this while its old faces
+    /// are still there. Most chunks are only air or buried rock and never have any.
+    fn land_changed(&mut self, key: [i32; 3], vertices: &[Vertex]) {
+        if vertices.is_empty() && !self.meshes.contains_key(&key) && !self.blended.holds(&key) {
+            return;
+        }
         let low = key.map(|chunk| chunk as f32 * 16.0);
         self.light.changed(low, low.map(|v| v + 16.0));
     }
 
     fn remove_mesh(&mut self, key: [i32; 3]) {
-        self.land_changed(key);
+        self.land_changed(key, &[]);
         self.meshes.remove(&key);
         self.sprays.remove(&key);
         self.blended.replace(key, &[]);
