@@ -6,8 +6,8 @@ defmodule Wyram.Engine.Characters do
   alias Wyram.Character.{Input, State}
   alias Wyram.Character.Step, warn: false
   alias Wyram.Engine.Evidence, warn: false
-  alias Wyram.Entities
   alias Wyram.Engine.Trace, warn: false
+  alias Wyram.Entities
 
   alias Wyram.Engine.{ClientPort, Collision, Native, PlayerEdit, PluginManager, TickClock, World}
   alias Wyram.Engine.{HandUse, WorldSave}

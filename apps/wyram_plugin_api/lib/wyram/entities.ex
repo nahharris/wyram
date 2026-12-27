@@ -435,18 +435,18 @@ defmodule Wyram.Entities do
       {:ok, moved}
     else
       with {:ok, answers} <- Step.batched(questions, terrain),
-           {:ok, going} <-
-             [going, questions, answers]
-             |> Enum.zip_with(fn [{entity, left}, question, answer] ->
-               again(entity, left, ray(question, answer))
-             end)
-             |> go_on(terrain, meets - 1),
+           met = Enum.zip_with([going, questions, answers], &again/1),
+           {:ok, going} <- go_on(met, terrain, meets - 1),
            do: {:ok, done ++ going}
     end
   end
 
-  defp again(entity, _left, %{unavailable: true}), do: {entity, 0.0}
-  defp again(entity, left, met), do: meet(entity, met, left)
+  defp again([{entity, left}, question, answer]) do
+    case ray(question, answer) do
+      %{unavailable: true} -> {entity, 0.0}
+      met -> meet(entity, met, left)
+    end
+  end
 
   @doc """
   What the client draws of each entity, with the `revision` at which it changed last. An entity in a creature

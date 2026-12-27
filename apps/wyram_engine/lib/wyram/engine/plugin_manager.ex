@@ -41,6 +41,7 @@ defmodule Wyram.Engine.PluginManager do
                               Wyram.Character.Pose,
                               Wyram.Character.Style,
                               Wyram.Character.Weapon,
+                              Wyram.Entity.Projectile,
                               Wyram.Engine.PluginCatalog,
                               Wyram.Game.Config,
                               Wyram.WorldGen.Config,

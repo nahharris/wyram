@@ -1,4 +1,4 @@
-# Writes the models, poses and weapons of a packed plugin as the client gets them, one per line.
+# Writes the models, poses, weapons and projectiles of a packed plugin as the client gets them, one per line.
 alias Wyram.Character.{Model, Pose}
 [package, destination] = System.argv()
 {:ok, files} = :zip.extract(String.to_charlist(package), [:memory])
@@ -11,8 +11,10 @@ held = for weapon <- weapons, {_, id} <- weapon.style.poses, into: MapSet.new(),
 others = for %{kind: :pose, id: id, data: pose} <- content, id in held, do: pose
 poses = lines.(Enum.map(Enum.uniq(game.poses ++ others), &Pose.to_wire/1))
 weapons = lines.(Enum.map(weapons, &Map.take(&1, [:id, :boxes, :second_grip])))
+projectiles = for %{kind: :projectile, data: projectile} <- content, do: projectile
+projectiles = lines.(Enum.map(projectiles, &Map.take(&1, [:id, :boxes, :spin])))
 
 File.write!(
   destination,
-  ~s({"models":[\n#{models}\n],"poses":[\n#{poses}\n],"weapons":[\n#{weapons}\n]}\n)
+  ~s({"models":[\n#{models}\n],"poses":[\n#{poses}\n],"weapons":[\n#{weapons}\n],"projectiles":[\n#{projectiles}\n]}\n)
 )

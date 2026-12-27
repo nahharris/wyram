@@ -68,10 +68,10 @@ defmodule Wyram.Entity.Projectile do
   @spec validate(term()) :: :ok | {:error, String.t()}
   def validate(%__MODULE__{id: id, boxes: boxes} = projectile) do
     cond do
-      not (is_binary(id) and byte_size(id) in 1..64 and String.valid?(id)) ->
+      not id?(id) ->
         {:error, "invalid projectile id"}
 
-      not (is_list(boxes) and length(boxes) in 1..@max_boxes and Enum.all?(boxes, &Model.box?/1)) ->
+      not boxes?(boxes) ->
         {:error,
          "a projectile needs 1 to #{@max_boxes} boxes, each with a center, a size and a color"}
 
@@ -79,14 +79,21 @@ defmodule Wyram.Entity.Projectile do
         {:error, "the kind of a projectile must be one of #{inspect(Hit.kinds())}"}
 
       true ->
-        Enum.find_value(@numbers, :ok, fn {field, {low, high}} ->
-          if not Plain.number?(Map.fetch!(projectile, field), low, high),
-            do: {:error, "#{field} of a projectile must be a number from #{low} to #{high}"}
-        end)
+        Enum.find_value(@numbers, :ok, &number_error(projectile, &1))
     end
   end
 
   def validate(_), do: {:error, "invalid projectile"}
+
+  defp number_error(projectile, {field, {low, high}}) do
+    if not Plain.number?(Map.fetch!(projectile, field), low, high),
+      do: {:error, "#{field} of a projectile must be a number from #{low} to #{high}"}
+  end
+
+  defp id?(id), do: is_binary(id) and byte_size(id) in 1..64 and String.valid?(id)
+
+  defp boxes?(boxes),
+    do: is_list(boxes) and length(boxes) in 1..@max_boxes and Enum.all?(boxes, &Model.box?/1)
 
   @doc """
   How hard a projectile hits when the two close at this speed, as a part of the harm that its shooter gave it.

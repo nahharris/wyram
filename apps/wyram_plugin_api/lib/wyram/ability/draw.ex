@@ -38,8 +38,9 @@ defmodule Wyram.Ability.Draw do
       run_speed: {7.0, {:number, 0.01, 100.0}},
       after_roll: {1.0, {:number, 0.0, 10.0}}
     ],
-    # `drawn` is for how long it has been drawn, or nil. `waits` is a key during a roll or the cooldown.
-    state: %{since: 60.0, rolled: 60.0, held: false, waits: false, drawn: nil},
+    # `drawn` is for how long it has been drawn, or nil. `waits` is a key during a roll or the cooldown, and
+    # `away` says that the weapon flew.
+    state: %{since: 60.0, rolled: 60.0, held: false, waits: false, drawn: nil, away: false},
     # Whoever changes weapons waits out the cooldown, and a key that is down has to come up first.
     drawn: %{since: 0.0, held: true}
 
@@ -52,12 +53,12 @@ defmodule Wyram.Ability.Draw do
     rope: {:draw_rope, :draw_rope_left}
   }
   @releases %{
-    stand: {:release, :release_left, 0.4},
-    run: {:release_run, :release_run_left, 0.4},
-    air: {:release_air, :release_air_left, 0.4},
-    slide: {:release_slide, :release_slide_left, 0.4},
-    roll: {:release_roll, :release_roll_left, 0.4},
-    rope: {:release_rope, :release_rope_left, 0.4}
+    stand: {:release, :release_left, 0.5},
+    run: {:release_run, :release_run_left, 0.5},
+    air: {:release_air, :release_air_left, 0.5},
+    slide: {:release_slide, :release_slide_left, 0.5},
+    roll: {:release_roll, :release_roll_left, 0.5},
+    rope: {:release_rope, :release_rope_left, 0.5}
   }
 
   @impl true
@@ -82,14 +83,21 @@ defmodule Wyram.Ability.Draw do
     turn = %{turn | state: state}
 
     cond do
-      Blow.rolls?(turn) -> drop(turn, input.kicking and (pressed or state.drawn != nil))
+      Blow.rolls?(turn) -> drop(turn, wants?(turn, pressed))
       not Blow.free?(turn) -> drop(turn, false)
       state.drawn != nil -> go_on(turn)
-      not pressed -> turn
-      state.since < turn.settings.cooldown -> put_in(turn.state.waits, input.kicking)
-      true -> pull(turn, 0.0)
+      pressed -> begin(turn)
+      true -> turn
     end
     |> publish()
+  end
+
+  defp wants?(turn, pressed), do: turn.input.kicking and (pressed or turn.state.drawn != nil)
+
+  defp begin(%{state: state, settings: settings} = turn) do
+    if state.since < settings.cooldown,
+      do: put_in(turn.state.waits, turn.input.kicking),
+      else: pull(turn, 0.0)
   end
 
   defp drop(turn, waits), do: %{turn | state: %{turn.state | drawn: nil, waits: waits}}
@@ -110,7 +118,7 @@ defmodule Wyram.Ability.Draw do
     part = state.drawn / settings.seconds
     {right, left, seconds} = @releases[movement(turn)]
 
-    %{turn | state: %{state | since: 0.0, drawn: nil}}
+    %{turn | state: %{state | since: 0.0, drawn: nil, away: settings.thrown}}
     |> Turn.shoot(%Shot{
       speed: grown(settings.least_speed, settings.speed, part),
       harm: grown(settings.least_harm, settings.harm, part),
@@ -125,7 +133,7 @@ defmodule Wyram.Ability.Draw do
   def grown(least, most, part), do: least + (most - least) * part
 
   defp publish(%{state: %{drawn: nil} = state, settings: settings} = turn) do
-    if settings.thrown and state.since < settings.cooldown,
+    if state.away and state.since < settings.cooldown,
       do: Turn.show(turn, :draw, part: 0.0, away: true),
       else: Turn.hide(turn)
   end
