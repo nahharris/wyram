@@ -1,7 +1,7 @@
 defmodule Wyram.Styles do
   @moduledoc false
   use Wyram.Plugin.Catalog, kind: :style
-  alias Wyram.Ability.{Kick, Punch}
+  alias Wyram.Ability.{Draw, Kick, Punch}
   alias Wyram.Poses
 
   # Attacks with both feet look the same on both sides.
@@ -309,6 +309,82 @@ defmodule Wyram.Styles do
         swing_kick_charge_left: Poses.RopeSmashChargeLeft,
         swing_kick: Poses.RopeSmash,
         swing_kick_left: Poses.RopeSmashLeft
+      }
+    }
+  end
+
+  # Stabs from close by, or winds up and throws. Each throw is the same, whatever the body does.
+  defstyle Knife do
+    %{
+      abilities: [
+        %Punch{
+          hand: :main,
+          reach: 2.0,
+          width: 0.12,
+          kind: :pierce,
+          harm: 0.2,
+          push: 2.0,
+          lift: 0.3,
+          moves: %{
+            run: %{harm: 0.22, push: 3.5},
+            air: %{harm: 0.23, push: 2.5, lift: -1.0},
+            slide: %{aim: :low, harm: 0.18, push: 1.0, lift: 2.0},
+            roll: %{harm: 0.24, push: 2.0, lift: 2.0},
+            rope: %{width: 0.2, harm: 0.22, push: 3.5}
+          },
+          cooldown: 0.4,
+          chain: 1.1
+        },
+        %Draw{
+          seconds: 0.4,
+          least_speed: 10.0,
+          speed: 28.0,
+          least_harm: 0.1,
+          harm: 0.3,
+          push: 3.0,
+          cooldown: 0.5,
+          thrown: true
+        }
+      ],
+      poses: %{
+        punch: Poses.KnifeStab,
+        punch_left: Poses.KnifeStabLeft,
+        punch_back: Poses.KnifeStabBack,
+        punch_back_left: Poses.KnifeStabBackLeft,
+        shoulder: Poses.PassingStab,
+        shoulder_left: Poses.PassingStabLeft,
+        air_kick: Poses.FallingStab,
+        air_kick_left: Poses.FallingStabLeft,
+        leg_sweep: Poses.LowStab,
+        leg_sweep_left: Poses.LowStabLeft,
+        uppercut: Poses.RisingStab,
+        uppercut_left: Poses.RisingStabLeft,
+        rope_kick: Poses.RopeStab,
+        rope_kick_left: Poses.RopeStabLeft,
+        draw: Poses.KnifeThrowDraw,
+        draw_left: Poses.KnifeThrowDrawLeft,
+        release: Poses.KnifeThrow,
+        release_left: Poses.KnifeThrowLeft,
+        draw_run: Poses.RunningThrowDraw,
+        draw_run_left: Poses.RunningThrowDrawLeft,
+        release_run: Poses.RunningThrow,
+        release_run_left: Poses.RunningThrowLeft,
+        draw_air: Poses.FallingThrowDraw,
+        draw_air_left: Poses.FallingThrowDrawLeft,
+        release_air: Poses.FallingThrow,
+        release_air_left: Poses.FallingThrowLeft,
+        draw_slide: Poses.SlidingThrowDraw,
+        draw_slide_left: Poses.SlidingThrowDrawLeft,
+        release_slide: Poses.SlidingThrow,
+        release_slide_left: Poses.SlidingThrowLeft,
+        draw_roll: Poses.RisingThrowDraw,
+        draw_roll_left: Poses.RisingThrowDrawLeft,
+        release_roll: Poses.RisingThrow,
+        release_roll_left: Poses.RisingThrowLeft,
+        draw_rope: Poses.RopeThrowDraw,
+        draw_rope_left: Poses.RopeThrowDrawLeft,
+        release_rope: Poses.RopeThrow,
+        release_rope_left: Poses.RopeThrowLeft
       }
     }
   end

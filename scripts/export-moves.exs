@@ -2,18 +2,20 @@
 # the poses can be drawn there. See docs/testing.md.
 alias Wyram.Character.{Input, State, Step}
 alias Wyram.Capability.Surface
+alias Wyram.Entities
 alias Wyram.Engine.{BlockRegistry, Collision, Surfaces}
 alias Wyram.Plugin.Providers
 [package, destination] = System.argv()
 {:ok, files} = :zip.extract(String.to_charlist(package), [:memory])
 {_, bytes} = Enum.find(files, fn {name, _} -> name == ~c"catalog.term" end)
 %{game: %{characters: [player | _]}, content: content} = :erlang.binary_to_term(bytes).catalog
-weapon = fn id -> Enum.find_value(content, &(&1.id == id and &1.data)) end
+weapon = fn id -> Enum.find_value(content, &(&1.kind == :weapon and &1.id == id and &1.data)) end
 
 weapons = %{
   "sword" => weapon.("wyram:short_sword"),
   "spear" => weapon.("wyram:spear"),
-  "hammer" => weapon.("wyram:battle_hammer")
+  "hammer" => weapon.("wyram:battle_hammer"),
+  "knife" => weapon.("wyram:throwing_knife")
 }
 
 # Block 1 is stone, and block 2 is water as deep as a whole block.
@@ -177,7 +179,27 @@ moves = [
   {"hammer-rope-swing", beam, [{hook, 16}, {swing, 40}],
    [{%{swing | punching: true}, 2}, {swing, 42}]},
   {"hammer-rope-smash", beam, [{hook, 16}, {swing, 30}],
-   [{%{swing | kicking: true}, 16}, {swing, 42}]}
+   [{%{swing | kicking: true}, 16}, {swing, 42}]},
+  {"knife-walk", [ground], [{go, 40}], [{go, 28}]},
+  {"knife-stab", [ground], [{look, 40}], [{slash, 2}, {look, 19}]},
+  {"knife-stab-back", [ground], [{look, 40}, {slash, 2}, {look, 26}], [{slash, 2}, {look, 19}]},
+  {"knife-throw", [ground], [{look, 40}], [{charge, 30}, {look, 32}]},
+  {"knife-run-stab", [ground], [{run, 40}], [{%{run | punching: true}, 2}, {run, 22}]},
+  {"knife-run-throw", [ground], [{run, 20}], [{%{run | kicking: true}, 26}, {run, 32}]},
+  {"knife-air-stab", [ground], [{look, 40}, {%{look | jump: true}, 8}], [{slash, 2}, {look, 22}]},
+  {"knife-air-throw", [ground], [{look, 28}], [{charge, 14}, {look, 28}]},
+  {"knife-slide-stab", [ground], [{run, 45}, {slide, 6}],
+   [{%{slide | punching: true}, 2}, {slide, 24}]},
+  {"knife-slide-throw", [ground], [{run, 45}, {slide, 4}],
+   [{%{slide | kicking: true}, 16}, {slide, 26}]},
+  {"knife-roll-stab", [ground], [{go, 40}, {%{go | rolling: true}, 26}, {look, 6}],
+   [{slash, 2}, {look, 24}]},
+  {"knife-roll-throw", [ground], [{go, 40}, {%{go | rolling: true}, 26}, {look, 2}],
+   [{charge, 24}, {look, 32}]},
+  {"knife-rope-stab", beam, [{hook, 16}, {swing, 40}],
+   [{%{swing | punching: true}, 2}, {swing, 22}]},
+  {"knife-rope-throw", beam, [{hook, 16}, {swing, 26}],
+   [{%{swing | kicking: true}, 22}, {swing, 32}]}
 ]
 
 # Where a move without water starts, if not at the wall.
@@ -196,6 +218,9 @@ starts = %{
   "hammer-air-smash" => {0.5, 11.0, 0.5},
   "hammer-rope-swing" => {0.5, 2.0, 6.5},
   "hammer-rope-smash" => {0.5, 2.0, 6.5},
+  "knife-air-throw" => {0.5, 14.5, 0.5},
+  "knife-rope-stab" => {0.5, 2.0, 6.5},
+  "knife-rope-throw" => {0.5, 2.0, 6.5},
   "reel" => {0.5, 0.0, 6.5},
   "reel-cliff" => {0.5, 0.0, 5.5},
   "heavy-landing" => {0.5, 11.0, 0.5},
@@ -232,12 +257,19 @@ terrain = fn name, boxes, water ->
 end
 
 # Somebody to land a strike on, which is never pushed away. Only then the next slash goes the other way.
+# Each step gives the body, the projectiles and everybody else.
 steps = fn body, inputs, world, others ->
   inputs
   |> Enum.flat_map(fn {input, count} -> List.duplicate(input, count) end)
-  |> Enum.scan(body, fn input, body ->
-    {:ok, %{"player" => next}} = Step.advance([{"player", body, input} | others], world)
-    next
+  |> Enum.scan({body, Entities.new(), Map.new(others, &{elem(&1, 0), elem(&1, 1)})}, fn
+    input, {body, entities, bodies} ->
+      before = Map.put(bodies, "player", body)
+      others = for {id, body} <- bodies, do: {id, body, look}
+      {:ok, after_it} = Step.advance([{"player", body, input} | others], world)
+      {entities, after_it} = Entities.advance(entities, before, after_it, world)
+      {entities, after_it} = Entities.launch(entities, after_it)
+      {next, bodies} = Map.pop!(after_it, "player")
+      {next, entities, bodies}
   end)
 end
 
@@ -259,19 +291,50 @@ lines =
     start = if held, do: State.hold(start, held), else: start
 
     others =
-      if name in ["sword-slash-back", "spear-thrust-back"] do
+      if name in ["sword-slash-back", "spear-thrust-back", "knife-stab-back"] do
         [{"dummy", %{State.new(%{player | position: {0.5, 0.0, -1.2}}) | grounded: true}, look}]
       else
         []
       end
 
-    start = List.last(steps.(start, before, world, others))
+    run = fn shown, others ->
+      {start, _, _} = List.last(steps.(start, before, world, others))
+      steps.(start, shown, world, others)
+    end
 
-    snapshots =
-      for state <- steps.(start, shown, world, others),
-          do: Map.put(State.snapshot(state), :id, "player")
+    # A shot goes at somebody a few blocks ahead of where it leaves, if there is a ground to stand on.
+    {shown, others} =
+      with true <- String.contains?(name, ["throw", "shot"]) and boxes != beam,
+           {shooter, _, _} <-
+             Enum.find(run.(shown, others), fn {_, entities, _} -> entities.all != %{} end) do
+        {x, y, z} = shooter.position
+        dummy = %{State.new(%{player | position: {x, 0.0, z - 4.0}}) | grounded: true}
+        dummy = %{dummy | yaw: :math.pi()}
+        pitch = :math.atan2(0.95 - y - shooter.eye_height, 4.0)
 
-    Jason.encode!(%{name: name, boxes: boxes, water: water, snapshots: snapshots})
+        {for({input, count} <- shown, do: {%{input | pitch: pitch}, count}),
+         [{"dummy", dummy, look}]}
+      else
+        _ -> {shown, others}
+      end
+
+    taken = run.(shown, others)
+    snapshots = for {state, _, _} <- taken, do: Map.put(State.snapshot(state), :id, "player")
+    entities = for {_, entities, _} <- taken, do: Entities.snapshots(entities)
+
+    target =
+      for {_, _, %{"dummy" => dummy}} <- taken, String.contains?(name, ["throw", "shot"]) do
+        Map.put(State.snapshot(dummy), :id, "dummy")
+      end
+
+    Jason.encode!(%{
+      name: name,
+      boxes: boxes,
+      water: water,
+      snapshots: snapshots,
+      entities: entities,
+      target: target
+    })
   end)
 
 File.write!(destination, "[\n#{lines}\n]\n")

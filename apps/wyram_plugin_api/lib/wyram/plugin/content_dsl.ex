@@ -3,7 +3,17 @@ defmodule Wyram.Plugin.ContentDSL do
   alias Wyram.Plugin.{Catalog, ContentRef, Kind}
   alias Wyram.Plugin.DSL.{Entry, Literal, StructLiteral}
 
-  for kind <- [:biome, :shaping, :model, :pose, :style, :weapon, :character, :worldgen] do
+  for kind <- [
+        :biome,
+        :shaping,
+        :model,
+        :pose,
+        :style,
+        :projectile,
+        :weapon,
+        :character,
+        :worldgen
+      ] do
     name = String.to_atom("def#{kind}")
 
     defmacro unquote(name)(symbol),

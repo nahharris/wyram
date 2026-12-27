@@ -19,6 +19,7 @@ defmodule Wyram.Playground.Moves do
   @hammer 0
   @sword 1
   @spear 2
+  @knife 3
 
   def run do
     for course <- Playground.courses() do
@@ -33,6 +34,7 @@ defmodule Wyram.Playground.Moves do
     ])
 
     first_strikes()
+    throws()
 
     for left <- [false, true] do
       strikes([weapon: @sword, left_handed: left], :cut, [
@@ -48,6 +50,11 @@ defmodule Wyram.Playground.Moves do
       strikes([weapon: @hammer, left_handed: left], :blunt, [
         ~w(hammer_swing running_swing hammer_sweep hammer_jab hammer_chop rope_swing),
         ~w(overhead_smash ram upward_swing rising_swing ground_smash rope_smash)
+      ])
+
+      strikes([weapon: @knife, left_handed: left], :pierce, [
+        ~w(knife_stab passing_stab low_stab rising_stab falling_stab rope_stab),
+        ~w(knife_throw running_throw sliding_throw rising_throw falling_throw rope_throw)
       ])
     end
   end
@@ -410,7 +417,9 @@ defmodule Wyram.Playground.Moves do
           {@sword, "wyram:short_sword", :cut, 2.9, {"slash", 0.25}, {"big_slash", 0.2}},
           {@spear, "wyram:spear", :pierce, 3.9, {"thrust", 0.2}, {"overhead_stab", 0.18}},
           {@hammer, "wyram:battle_hammer", :blunt, 2.9, {"hammer_swing", 0.35},
-           {"overhead_smash", 0.28}}
+           {"overhead_smash", 0.28}},
+          {@knife, "wyram:throwing_knife", :pierce, 2.15, {"knife_stab", 0.2},
+           {"knife_throw", 0.1}}
         ],
         {keys, {name, harm}} <- [{[punching: true], light}, {[kicking: true], heavy}] do
       %{id: ^id} = Enum.at(PluginManager.weapons(), weapon)
@@ -428,8 +437,9 @@ defmodule Wyram.Playground.Moves do
     play(Playground.course("combat"), "row", fn player ->
       for attack <- [0, 1] do
         harms =
-          for %{style: style} <- PluginManager.weapons() do
-            %{kind: kind, harm: harm} = Enum.at(style.abilities, attack)
+          for %{style: style, projectile: shot} <- PluginManager.weapons() do
+            %{harm: harm} = settings = Enum.at(style.abilities, attack)
+            kind = Map.get_lazy(settings, :kind, fn -> shot.kind end)
             :ok = Characters.hit("dummy_plated", %Hit{kind: kind, harm: harm}, player.owner)
             struck(dummy(tick(player, []), "plated")).harm
           end
@@ -461,6 +471,40 @@ defmodule Wyram.Playground.Moves do
     end
   end
 
+  # Full throws, from further away than any blade reaches. The knife stays in the body, falls out of it later,
+  # and one thrown at the ground stays in there.
+  defp throws do
+    play(Playground.course("combat"), "row", fn player ->
+      armed = [weapon: @knife]
+      standing = rest_at(player, 2.9, armed)
+      back = until(standing, [forward: -1.0] ++ armed, &(dummy(player, "heavy").z - &1.z < -7))
+      standing = until(back, armed, &(abs(Enum.at(&1.velocity, 2)) < 0.01))
+      aim = &(aim(player, "heavy").(&1) ++ armed)
+      drawn = Enum.reduce(1..25, standing, fn _, p -> tick(p, &(aim.(&1) ++ [kicking: true])) end)
+      %{part: 1.0, away: false} = draw(drawn.view)
+      thrown = tick(drawn, aim)
+      %{away: true} = draw(thrown.view)
+      [%{state: :flying, kind: "wyram:throwing_knife"}] = entities(player)
+      landed = until(thrown, armed, fn _ -> hit?(player, "heavy") end, 40)
+      %{kind: :pierce, harm: harm, count: 1} = struck(dummy(landed, "heavy"))
+      IO.puts("  a full throw: harm #{Float.round(harm, 3)}")
+      true = harm > 0.25
+      [%{state: :in_creature, on: "dummy_heavy"}] = entities(player)
+
+      down = [pitch: -1.2] ++ armed
+      again = Enum.reduce(1..60, landed, fn _, p -> tick(p, [kicking: true] ++ down) end)
+      again = Enum.reduce(1..40, again, fn _, p -> tick(p, down) end)
+      [:held, :in_creature] = player |> entities() |> Enum.map(& &1.state) |> Enum.sort()
+
+      later = Enum.reduce(1..600, again, fn _, p -> tick(p, armed) end)
+      [:held, :lying] = player |> entities() |> Enum.map(& &1.state) |> Enum.sort()
+      later
+    end)
+  end
+
+  defp entities(player), do: Wyram.Entities.snapshots(:sys.get_state(player.owner).entities)
+  defp draw(view), do: Enum.find(view.shown, &(&1.kind == :draw)).data
+
   # Stands so far from the heavy dummy, until a weapon that was just drawn is ready.
   defp rest_at(player, far, keys) do
     near = until(player, @walk ++ keys, &(dummy(player, "heavy").z - &1.z > -far))
@@ -473,12 +517,7 @@ defmodule Wyram.Playground.Moves do
   defp strike(player, id, keys, others, name, speed, kind \\ :blunt) do
     others = if is_function(others), do: others, else: fn _ -> others end
 
-    aim = fn view ->
-      dummy = dummy(player, id)
-      {dx, dy, dz} = {dummy.x - view.x, dummy.y - 0.3 - view.y, dummy.z - view.z}
-      [yaw: :math.atan2(dx, -dz), pitch: :math.atan2(dy, :math.sqrt(dx * dx + dz * dz))]
-    end
-
+    aim = aim(player, id)
     pressed = tick(player, &(aim.(&1) ++ keys ++ others.(&1)))
     released = tick(pressed, &(aim.(&1) ++ others.(&1)))
     "wyram:" <> shown = released.view.pose.id
@@ -491,6 +530,14 @@ defmodule Wyram.Playground.Moves do
     IO.puts("  #{name}: harm #{Float.round(harm, 3)}, speed #{Float.round(gain, 2)}")
     true = harm > 0 and gain >= speed
     struck
+  end
+
+  defp aim(player, id) do
+    fn view ->
+      dummy = dummy(player, id)
+      {dx, dy, dz} = {dummy.x - view.x, dummy.y - 0.3 - view.y, dummy.z - view.z}
+      [yaw: :math.atan2(dx, -dz), pitch: :math.atan2(dy, :math.sqrt(dx * dx + dz * dz))]
+    end
   end
 
   defp hit?(player, id),

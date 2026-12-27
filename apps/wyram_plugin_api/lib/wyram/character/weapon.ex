@@ -10,25 +10,29 @@ defmodule Wyram.Character.Weapon do
     follows the weapon by itself, so a pose turns only the main one. It lets go for a rope, and for an
     action that isn't a strike, such as climbing. nil for a weapon of one hand.
 
+  - `projectile`: the `Wyram.Entity.Projectile` that it shoots or that it is when thrown, or nil.
+
   Every weapon of a game is in the inventory. A creature other than the player holds the `weapon` of its
   `Wyram.Character.Definition`.
   """
   alias Wyram.Character.{Model, Style}
+  alias Wyram.Entity.Projectile
 
   @max_boxes 16
 
-  defstruct id: nil, style: nil, boxes: [], second_grip: nil
+  defstruct id: nil, style: nil, boxes: [], second_grip: nil, projectile: nil
 
   @type t :: %__MODULE__{
           id: String.t(),
           style: Style.t(),
           boxes: [map()],
-          second_grip: [number()] | nil
+          second_grip: [number()] | nil,
+          projectile: Projectile.t() | nil
         }
 
   @doc "Check a weapon. Errors say what is wrong."
   @spec validate(term()) :: :ok | {:error, String.t()}
-  def validate(%__MODULE__{id: id, style: style, boxes: boxes, second_grip: grip}) do
+  def validate(%__MODULE__{id: id, style: style, boxes: boxes, second_grip: grip} = weapon) do
     cond do
       not id?(id) ->
         {:error, "invalid weapon id"}
@@ -41,11 +45,14 @@ defmodule Wyram.Character.Weapon do
         {:error, "the second grip of a weapon is a place of three numbers from -8 to 8, or nil"}
 
       true ->
-        Style.validate(style)
+        with :ok <- shoots(weapon.projectile), do: Style.validate(style)
     end
   end
 
   def validate(_), do: {:error, "invalid weapon"}
+
+  defp shoots(nil), do: :ok
+  defp shoots(projectile), do: Projectile.validate(projectile)
 
   defp id?(id), do: is_binary(id) and byte_size(id) in 1..64 and String.valid?(id)
 

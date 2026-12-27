@@ -17,6 +17,8 @@ defmodule Wyram.Character.State do
     Weapon
   }
 
+  alias Wyram.Entity.Shot
+
   @tick_ms 20
   # At most 31 fields. A larger map is slower to change, and every step changes this one.
   defstruct position: {0.5, 71.38, 0.5},
@@ -38,9 +40,9 @@ defmodule Wyram.Character.State do
             harm_sequence: 0,
             respawn: nil,
             liquids: %{burn: nil, drink: nil},
-            # The hits that wait for the next step, what the abilities struck with in this one, and those
+            # The hits that wait for the next step, what the abilities struck with and shot in this one, and those
             # whose strikes landed in the last one. `style` is that of empty hands.
-            combat: %{hits: [], strikes: [], landed: [], style: nil, weapon: nil},
+            combat: %{hits: [], strikes: [], shots: [], landed: [], style: nil, weapon: nil},
             start: {0.5, 71.38, 0.5},
             carried: false,
             posture: :stand,
@@ -82,6 +84,7 @@ defmodule Wyram.Character.State do
           combat: %{
             hits: [Hit.t()],
             strikes: [{module(), Strike.t()}],
+            shots: [{module(), Shot.t()}],
             landed: [module()],
             style: Style.t() | nil,
             weapon: Weapon.t() | nil
@@ -183,7 +186,7 @@ defmodule Wyram.Character.State do
 
   def hold(%{combat: combat} = state, weapon) do
     before = Style.abilities(style(combat))
-    combat = %{combat | weapon: weapon, strikes: [], landed: []}
+    combat = %{combat | weapon: weapon, strikes: [], shots: [], landed: []}
     owners = Enum.map(before, & &1.__struct__)
 
     %{
@@ -209,7 +212,7 @@ defmodule Wyram.Character.State do
         grounded: false,
         unavailable: false,
         contact: nil,
-        combat: %{state.combat | hits: [], strikes: [], landed: []},
+        combat: %{state.combat | hits: [], strikes: [], shots: [], landed: []},
         abilities: state.abilities |> Enum.map(& &1.settings) |> Runner.entries(),
         mode: :walk,
         carried: false,

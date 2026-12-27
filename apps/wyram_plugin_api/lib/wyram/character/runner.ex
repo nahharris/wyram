@@ -22,6 +22,7 @@ defmodule Wyram.Character.Runner do
 
   alias Wyram.Character.Profile, warn: false
   alias Wyram.Character.Survival
+  alias Wyram.Entity.Shot
   @dt State.tick_ms() / 1000
   @still {0.0, 0.0, 0.0}
   @below {0.0, -0.05, 0.0}
@@ -158,20 +159,28 @@ defmodule Wyram.Character.Runner do
 
   # Returns the creature and the posture it wants.
   def update(creature, input, answers) do
-    {creature, %{hits: hits}, {wishes, strikes}} =
-      run(creature, turn(creature, input), :update, {[], []}, answers, fn
-        turn, next, {wishes, strikes} ->
+    {creature, %{hits: hits}, {wishes, strikes, shots}} =
+      run(creature, turn(creature, input), :update, {[], [], []}, answers, fn
+        turn, next, {wishes, strikes, shots} ->
           if allowed?(turn, next) and Hit.lowered?(turn.hits, next.hits) and
                (next.posture == nil or next.posture in Body.postures()) and
-               (next.strike == nil or Strike.valid?(next.strike)),
+               (next.strike == nil or Strike.valid?(next.strike)) and
+               (next.shot == nil or Shot.valid?(next.shot)),
              do:
                {:ok, next,
                 {wished(wishes, turn.ability, next.posture),
-                 wished(strikes, turn.ability, next.strike)}},
+                 wished(strikes, turn.ability, next.strike),
+                 wished(shots, turn.ability, next.shot)}},
              else: :invalid
       end)
 
-    combat = %{creature.combat | hits: hits, strikes: Enum.reverse(strikes)}
+    combat = %{
+      creature.combat
+      | hits: hits,
+        strikes: Enum.reverse(strikes),
+        shots: Enum.reverse(shots)
+    }
+
     creature = %{creature | combat: combat}
     {creature, posture(creature, Enum.reverse(wishes))}
   end
