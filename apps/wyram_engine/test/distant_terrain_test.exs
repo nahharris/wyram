@@ -155,6 +155,38 @@ defmodule Wyram.Engine.DistantTerrainTest do
     assert DistantTerrain.changed(stream, {2, 0, 3}).changed == MapSet.new([{32, 0, 0}])
   end
 
+  test "in flight the outer cover goes ahead of finer replacements only with full detail" do
+    ordinary = DistantTerrain.new(11, 3)
+    fine = DistantTerrain.resize(ordinary, 11, 3, 22)
+
+    for stream <- [ordinary, fine] do
+      {start, []} = DistantTerrain.move(stream, {56, 48})
+      loaded = %{start | sent: MapSet.new(start.pending), pending: []}
+      {moved, _} = DistantTerrain.move(loaded, {56, 38})
+      cells = Enum.map(moved.pending, &elem(&1, 0))
+
+      if stream == fine do
+        assert 1 in cells and 8 in cells
+        assert cells == Enum.sort(cells, :desc)
+      else
+        distances = Enum.map(moved.pending, &DistantTerrain.distance(&1, moved.center))
+        assert distances == Enum.sort(distances)
+      end
+    end
+  end
+
+  test "a due edit in a single block reaches both sides of the seam during loading" do
+    sent = MapSet.new([{1, -1, 0}, {1, 0, 0}])
+    stream = DistantTerrain.resize(DistantTerrain.new(11, 3), 11, 3, 22)
+    stream = %{stream | center: {0, 0}, sent: sent, pending: [{2, 0, 0}], limit: 1}
+    due = stream |> DistantTerrain.changed({-1, 0, 0}) |> DistantTerrain.refresh()
+    assert MapSet.new(due.outdated) == sent
+    fetch = fn cell, keys -> {:ok, Enum.map(keys, &{&1, <<cell>>})} end
+    {stream, edits} = due |> DistantTerrain.dispatch(fetch) |> receive_tiles()
+    assert MapSet.new(Enum.map(edits, &elem(&1, 0))) == sent
+    assert stream.pending == [{2, 0, 0}]
+  end
+
   test "an edit during generation is not lost" do
     fetch = fn cell, keys -> {:ok, Enum.map(keys, &{&1, <<cell>>})} end
     {stream, []} = DistantTerrain.move(DistantTerrain.new(11, 1), {0, 0})

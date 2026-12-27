@@ -381,7 +381,12 @@ fn land_has_no_cracks_wherever_loaded_chunks_and_distant_terrain_meet() {
     let mut scene = Scene::new();
     let mut random = 5u64;
     let mut found = Vec::new();
-    for tile in [[14, 12], [-8, 5]] {
+    for (tile, fine) in [
+        ([14, 12], false),
+        ([-8, 5], false),
+        ([14, 12], true),
+        ([-8, 5], true),
+    ] {
         let mut full = VoxelWorld::default();
         full.set_descriptors(
             HashMap::from([(water.to_string(), descriptor)]),
@@ -390,6 +395,21 @@ fn land_has_no_cracks_wherever_loaded_chunks_and_distant_terrain_meet() {
         full.set_top(high.div_euclid(16));
         let descriptors = full.descriptors();
         scene.go(&land, &descriptors, tile);
+        if fine {
+            // Two diagonally opposite quarters now use one-block cells.
+            // Loaded chunks below will meet both sizes at the center.
+            for offset in 0..2 {
+                let [x, z] = tile.map(|v| v * 2 + offset);
+                let key = [1, x, z];
+                let bytes = land.distant_tile(1, [x, z], &[]).unwrap();
+                let columns = TileColumns::decode(&bytes).unwrap();
+                let mesh = super::super::mesh::build(key, &columns, &descriptors);
+                scene
+                    .renderer
+                    .insert(&scene.device, &scene.queue, key, &mesh);
+                scene.coverage.add_tile(key, &mesh.faces);
+            }
+        }
         let around = |v: i32| (v * 4 + 2 - CHUNKS)..=(v * 4 + 2 + CHUNKS);
         let keys: Vec<[i32; 3]> = around(tile[0])
             .flat_map(|x| around(tile[1]).map(move |z| (x, z)))
@@ -508,7 +528,7 @@ fn the_shader_finds_the_same_owner_and_mark_as_the_client() {
     // Around a corner far from the middle of the world, on both sides of a repetition.
     let corner = [-SIDE * 7, SIDE * 3];
     for _ in 0..400 {
-        let ring = pick(1, 6) as u8;
+        let ring = pick(0, 6) as u8;
         let column = corner.map(|v| v + pick(-200, 200));
         scene.coverage.add_tile(tile(ring, column), &[]);
     }
@@ -526,7 +546,7 @@ fn the_shader_finds_the_same_owner_and_mark_as_the_client() {
             1 => v | 15,
             _ => v,
         });
-        let [face, ring] = [pick(0, 6), pick(1, 6)];
+        let [face, ring] = [pick(0, 6), pick(0, 6)];
         let axis = (face / 2) as usize;
         let mut point = block.map(|v| v as f32 + pick(1, 16) as f32 / 16.0);
         point[axis] = (block[axis] + 1 - face % 2) as f32;
@@ -792,7 +812,19 @@ fn the_graphics_card_finds_every_corner_of_a_packed_face() {
             low,
             high: (low + pick(0, 4097)) as f32 + pick(0, parts) as f32 / parts as f32,
         };
-        let record = face.pack();
+        let record = if ring == 0 && i % 2 == 0 {
+            let ends = [(); 3].map(|_| [pick(0, 8) as u32, pick(9, 17) as u32]);
+            packed::partial(
+                packed::Face {
+                    cells: [1, 1],
+                    ..face
+                }
+                .pack(),
+                ends,
+            )
+        } else {
+            face.pack()
+        };
         records.extend([tile, record]);
         for corner in 0..4 {
             let [x, y, z] = packed::corner(tile, record, corner).map(f32::to_bits);

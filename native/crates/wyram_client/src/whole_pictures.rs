@@ -56,6 +56,11 @@ const WAYS: &[Way] = &[
         allow: Allow::Nothing,
     },
     Way {
+        name: "full-detail",
+        change: |game| game.applied.detail = Some(22),
+        allow: Allow::Nothing,
+    },
+    Way {
         name: "all-chunks",
         change: |game| game.graphics.as_mut().unwrap().culling = false,
         allow: Allow::Nothing,
@@ -222,6 +227,10 @@ impl Scene {
     /// What the engine sent, before or after the player dug.
     fn packets(&self, dug: bool) -> Vec<Vec<u8>> {
         let ending = if dug { ".dug.packets" } else { ".packets" };
+        self.read_packets(ending)
+    }
+
+    fn read_packets(&self, ending: &str) -> Vec<Vec<u8>> {
         let path = Self::folder().join(format!("{}{ending}", self.name));
         let bytes =
             std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
@@ -297,7 +306,17 @@ impl<'a> Stage<'a> {
         }
         receive(&mut game, hello);
         change(&mut game);
-        land.iter().for_each(|packet| receive(&mut game, packet));
+        let detail = game.applied.detail.is_some();
+        for packet in land {
+            if !detail || !packet.starts_with(crate::distant::MAGIC) {
+                receive(&mut game, packet);
+            }
+        }
+        if detail {
+            for packet in scene.read_packets(".detail.packets") {
+                receive(&mut game, &packet);
+            }
+        }
         let shot = look(&mut game, scene, scene.feet, &mut player, View::First);
         let mut stage = Self {
             scene,
@@ -471,7 +490,15 @@ impl<'a> Stage<'a> {
             let start = [self.shot.view.position, self.shot.view.direction];
             for frame in 1..=32 {
                 self.game.sky.advance(times::STEP);
-                times::walk(&mut self.shot.view, start, frame);
+                if std::env::var_os("WYRAM_PICTURE_FLIGHT").is_some() {
+                    // A 30 block/s camera flight above the fixed loaded ball at 16 frames/s.
+                    let ahead = (start[1] * Vec3::new(1., 0., 1.)).normalize();
+                    self.shot.view.position =
+                        start[0] + Vec3::Y * 96. + ahead * (frame as f32 * 30. / 16.);
+                    self.shot.view.direction = (ahead - Vec3::Y * 0.48).normalize();
+                } else {
+                    times::walk(&mut self.shot.view, start, frame);
+                }
                 pictures.push(self.picture(format!("moving-{frame:02}")));
             }
         }

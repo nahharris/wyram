@@ -1669,6 +1669,7 @@ impl Game {
         self.send_packet(ClientPacket::View {
             near: settings.near,
             rings: settings.shown_rings(),
+            detail: (settings.detail() > settings.near).then_some(settings.detail()),
         });
         self.hud = hud::Hud::new(settings);
     }
@@ -1679,10 +1680,15 @@ impl Game {
         if settings == self.applied {
             return;
         }
-        let distance = |settings: &Settings| (settings.near, settings.shown_rings());
+        let distance =
+            |settings: &Settings| (settings.near, settings.shown_rings(), settings.detail());
         if distance(&settings) != distance(&self.applied) {
-            let (near, rings) = distance(&settings);
-            self.send_packet(ClientPacket::View { near, rings });
+            let (near, rings, detail) = distance(&settings);
+            self.send_packet(ClientPacket::View {
+                near,
+                rings,
+                detail: (detail > near).then_some(detail),
+            });
         }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(path) = &self.settings_file
