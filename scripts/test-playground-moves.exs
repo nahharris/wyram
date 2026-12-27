@@ -15,8 +15,9 @@ defmodule Wyram.Playground.Moves do
   # The keys that act once per press, and what counts them.
   @presses [jump: :jumps, hook: :hooks, rolling: :rolls, punching: :punches, kicking: :kicks]
 
-  # The place of the weapon in the list that the client gets.
+  # The places of the weapons in the list that the client gets.
   @sword 0
+  @spear 1
 
   def run do
     for course <- Playground.courses() do
@@ -30,12 +31,17 @@ defmodule Wyram.Playground.Moves do
       ~w(kick flying_kick two_foot_kick rising_kick stomp swing_kick)
     ])
 
-    slashes()
+    first_strikes()
 
     for left <- [false, true] do
       strikes([weapon: @sword, left_handed: left], :cut, [
         ~w(slash passing_slash low_cut quick_stab air_slash rope_slash),
         ~w(big_slash leaping_cut rising_slash rising_cut downward_stab spinning_cut)
+      ])
+
+      strikes([weapon: @spear, left_handed: left], :pierce, [
+        ~w(thrust spear_charge low_thrust short_jab diving_thrust rope_thrust),
+        ~w(long_lunge driving_thrust hooking_trip vaulting_thrust downward_plunge long_plunge)
       ])
     end
   end
@@ -336,9 +342,9 @@ defmodule Wyram.Playground.Moves do
           {[kicking: true], 0.35, heavy}
         ] do
       [stand, run, low, roll, air, rope] = names
-      down? = air in ["stomp", "downward_stab"]
+      down? = air in ["stomp", "downward_stab", "downward_plunge"]
       play = fn start, route -> play(course, start, route, always) end
-      strike = &strike(&1, &2, keys, &3, &4, &5, if(&4 =~ "stab", do: :pierce, else: kind))
+      strike = &strike(&1, &2, keys, &3, &4, &5, kind(&4, kind))
 
       play.("row", fn player ->
         player = until(player, @walk, &(&1.z < -2.0))
@@ -387,25 +393,53 @@ defmodule Wyram.Playground.Moves do
     end
   end
 
-  # Both cuts of the short sword on the body, from further away than an arm or a leg reaches. A tap on the
-  # heavy one is worth two fifths of a full charge.
-  defp slashes do
-    %{id: "wyram:short_sword"} = Enum.at(PluginManager.weapons(), @sword)
-    armed = [weapon: @sword]
+  # Not everything that a weapon does is of its own kind.
+  defp kind(name, _) when name in ["quick_stab", "downward_stab"], do: :pierce
+  defp kind("hooking_trip", _), do: :blunt
+  defp kind(_, kind), do: kind
 
-    for {keys, name, harm} <- [
-          {[punching: true], "slash", 0.25},
-          {[kicking: true], "big_slash", 0.2}
-        ] do
+  # Both strikes of a weapon on the body, from further away than anything shorter reaches. A tap on the
+  # heavy one is worth two fifths of a full charge.
+  defp first_strikes do
+    for {weapon, id, kind, far, light, heavy} <- [
+          {@sword, "wyram:short_sword", :cut, 2.9, {"slash", 0.25}, {"big_slash", 0.2}},
+          {@spear, "wyram:spear", :pierce, 3.9, {"thrust", 0.2}, {"long_lunge", 0.18}}
+        ],
+        {keys, {name, harm}} <- [{[punching: true], light}, {[kicking: true], heavy}] do
+      %{id: ^id} = Enum.at(PluginManager.weapons(), weapon)
+      armed = [weapon: weapon]
+
       play(Playground.course("combat"), "row", fn player ->
-        near = until(player, @walk ++ armed, &(dummy(player, "heavy").z - &1.z > -2.9))
-        standing = until(near, armed, &(abs(Enum.at(&1.velocity, 2)) < 0.01))
-        "wyram:short_sword" = standing.view.weapon
-        rested = Enum.reduce(1..45, standing, fn _, player -> tick(player, armed) end)
-        struck = strike(rested, "heavy", keys, armed, name, 1.0, :cut)
+        standing = rest_at(player, far, armed)
+        ^id = standing.view.weapon
+        struck = strike(standing, "heavy", keys, armed, name, 1.0, kind)
         true = abs(struck(dummy(struck, "heavy")).harm - harm) < 0.001
       end)
     end
+
+    # The sword doesn't get there. A slash also meets whoever stands beside its middle, a thrust doesn't.
+    for {weapon, far, aside, hits?} <- [
+          {@sword, 3.9, 0.0, false},
+          {@sword, 2.7, 0.5, true},
+          {@spear, 2.7, 0.5, false}
+        ] do
+      play(Playground.course("combat"), "row", fn player ->
+        standing = rest_at(player, far, weapon: weapon)
+        %{x: x, z: z} = dummy(standing, "heavy")
+        yaw = :math.atan2(x - standing.view.x, standing.view.z - z) + aside
+        keys = [weapon: weapon, yaw: yaw]
+        struck = tick(standing, [punching: true] ++ keys)
+        struck = Enum.reduce(1..5, struck, fn _, player -> tick(player, keys) end)
+        ^hits? = hit?(struck, "heavy")
+      end)
+    end
+  end
+
+  # Stands so far from the heavy dummy, until a weapon that was just drawn is ready.
+  defp rest_at(player, far, keys) do
+    near = until(player, @walk ++ keys, &(dummy(player, "heavy").z - &1.z > -far))
+    standing = until(near, keys, &(abs(Enum.at(&1.velocity, 2)) < 0.01))
+    Enum.reduce(1..60, standing, fn _, player -> tick(player, keys) end)
   end
 
   # Aims at a dummy like a player and strikes. Finds the pose of this attack, and one hit that is at

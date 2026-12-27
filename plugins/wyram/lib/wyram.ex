@@ -22,6 +22,7 @@ defmodule Wyram do
   catalog Wyram.Poses.Swimming
   catalog Wyram.Poses.Attacks
   catalog Wyram.Poses.Blade
+  catalog Wyram.Poses.Polearm
   catalog Wyram.Styles
   catalog Wyram.Weapons
   catalog Wyram.Characters
