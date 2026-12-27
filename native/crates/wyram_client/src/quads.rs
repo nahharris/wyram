@@ -1,8 +1,10 @@
 //! A face is always two triangles along the same diagonal. Only the four corners
 //! differ between faces. All chunks can therefore share the same index buffer.
 use std::num::NonZeroU32;
+use std::ops::Range;
 
 use crate::chunk_faces::{self, FIRST, Record};
+use crate::facing::{self, Groups, Runs};
 use crate::gpu::{Buffer, Device, Queue, RenderPass};
 use crate::pages::{Kind, Pages};
 use crate::rooms::Place;
@@ -74,10 +76,12 @@ pub fn loose_wanted() -> bool {
 pub struct Mesh {
     pub place: Place,
     pub quads: u32,
+    /// How the solid faces are sorted. Whole corners and sprays are not.
+    groups: Option<Groups>,
 }
 
 impl Mesh {
-    /// Writes a chunk and its solid faces, as in `chunk_faces.rs`. In buffers for whole corners it
+    /// Sorts the solid faces of a chunk and writes them, as in `chunk_faces.rs`. In buffers for whole corners it
     /// writes those.
     pub fn solid(
         (device, queue): (&Device, &Queue),
@@ -95,9 +99,13 @@ impl Mesh {
             let paint = bytemuck::cast(quad[0].paint);
             chunk_faces::pack(chunk, quad.map(|corner| corner.position), paint)
         }));
+        let groups = Groups::sort(&mut records[FIRST as usize..], chunk_faces::look, |face| {
+            chunk_faces::corner(chunk, face, 0)
+        });
         Self {
             place: pages.put(device, queue, &[bytemuck::cast_slice(&records)]),
             quads: quads.len() as u32,
+            groups: Some(groups),
         }
     }
 
@@ -106,11 +114,29 @@ impl Mesh {
         Self {
             place: pages.put(device, queue, &[bytemuck::cast_slice(quads)]),
             quads: quads.len() as u32,
+            groups: None,
         }
     }
 
-    /// Draws all faces with the pipeline and the shared indices that are set.
+    /// The faces whose front an eye may see.
+    pub fn runs(&self, eye: [f32; 3]) -> Runs {
+        let groups = self.groups.as_ref();
+        groups.map_or(facing::all(0..self.quads), |groups| groups.runs(eye))
+    }
+
+    /// Draws all faces.
     pub fn draw(&self, pass: &mut RenderPass<'_>, pages: &Pages, bound: &mut Option<usize>) {
+        self.draw_some(pass, 0..self.quads, pages, bound);
+    }
+
+    /// Draws some faces with the pipeline and the shared indices that are set.
+    pub fn draw_some(
+        &self,
+        pass: &mut RenderPass<'_>,
+        quads: Range<u32>,
+        pages: &Pages,
+        bound: &mut Option<usize>,
+    ) {
         pages.bind(pass, &self.place, bound);
         // The instance names the record of the chunk, which comes before its faces.
         let chunk = self.place.start();
@@ -119,7 +145,8 @@ impl Mesh {
         } else {
             (chunk, 0)
         };
-        let indices = 0..self.quads * 6;
+        let indices = 0..quads.len() as u32 * 6;
+        let first = first + quads.start;
         pass.draw_indexed(indices, first as i32 * 4, instance..instance + 1);
     }
 }

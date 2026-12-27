@@ -448,6 +448,12 @@ impl Distant {
         self.renderer.loose = true;
     }
 
+    /// Draws faces that point away from the eye too.
+    #[cfg(all(test, diagnostics))]
+    pub fn draw_backs(&mut self) {
+        self.renderer.facing = false;
+    }
+
     /// Draws what is in sight of the eye.
     pub fn draw(&self, pass: &mut crate::gpu::RenderPass<'_>, sight: (&Frustum, Vec3)) {
         self.renderer.draw(pass, sight, &self.coverage);

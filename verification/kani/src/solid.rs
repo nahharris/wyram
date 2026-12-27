@@ -1,6 +1,6 @@
 //! A solid face of a loaded chunk comes out of its 16 bytes as the mesher put it in. These run the
 //! client's own `chunk_faces.rs`, whose steps `chunk_faces.wgsl` repeats.
-use crate::chunk_faces::{PAINT, chunk, corner, pack};
+use crate::chunk_faces::{PAINT, chunk, corner, look, pack};
 use crate::chunk_mesh::FACES;
 
 /// Chunks from the middle of the world to its border, see `World` in the engine, and one more.
@@ -51,6 +51,13 @@ fn a_solid_face_keeps_its_corners() {
     }
     let begin = chunk(key);
     let record = pack(begin, corners, (direction as u32) << 16);
+    // Faces that point away from the eye are left out by the way that they look.
+    let front = FACES[look(record) as usize].0;
+    let side = if inner { -1 } else { 1 };
+    assert!(
+        front == FACES[direction].0.map(|v| v * side),
+        "a face is seen from the wrong side"
+    );
     let number = below(4) as usize;
     let found = corner(begin, record, number as u32);
     let expected = corners[number];

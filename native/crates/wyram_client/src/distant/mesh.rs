@@ -10,6 +10,7 @@ use super::packed::{self, Face, Record, first_bits};
 use super::place::{TileKey, bit, ring, span, within};
 use super::wet::{self, Floor, Wall};
 use crate::chunk_mesh::FACES;
+use crate::facing::Groups;
 use crate::paint::Paint;
 use crate::world::Descriptors;
 
@@ -23,7 +24,9 @@ fn water(descriptors: &Descriptors, top: i32, id: u16) -> u32 {
 pub struct TileMesh {
     /// What its faces have in common, then the faces. See `packed.rs`.
     pub tile: Record,
+    /// Sorted by the way that the faces look.
     pub solid: Vec<Record>,
+    pub groups: Groups,
     pub liquid: Vec<Record>,
     /// Heights of the ground, if the cells are small enough.
     pub heights: Vec<Heights>,
@@ -268,6 +271,10 @@ pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> Til
             mesh.solid.push(packed::partial(record, ends));
         }
     }
+    let tile = mesh.tile;
+    mesh.groups = Groups::sort(&mut mesh.solid, packed::look, |face| {
+        packed::corner(tile, face, 0)
+    });
     mesh
 }
 

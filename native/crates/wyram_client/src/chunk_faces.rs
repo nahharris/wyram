@@ -13,7 +13,6 @@
 //! Ends along X and Z are counted from the chunk in sixteenths of a block, the finest step of any
 //! shape. Heights are those of the world as the mesher rounded them, because liquids can end at any
 //! part of a block. No step rounds anything.
-#[cfg(any(test, kani))]
 use crate::faces::far_ends;
 pub use crate::faces::{FIRST, Record};
 
@@ -53,8 +52,13 @@ pub fn pack(chunk: Record, corners: [[f32; 3]; 4], paint: u32) -> Record {
     ]
 }
 
+/// The direction in which a face is seen from the front, as an index in `chunk_mesh::FACES`. The inner
+/// face of a liquid looks the other way than its paint tells.
+pub fn look(face: Record) -> u32 {
+    (face[0] >> 16 & 7) ^ (face[0] >> TURNED & 1)
+}
+
 /// One corner of a face as the shaders find it.
-#[cfg(any(test, kani))]
 pub fn corner(chunk: Record, face: Record, corner: u32) -> [f32; 3] {
     let corner = (corner * (1 + 2 * (face[0] >> TURNED & 1))) & 3;
     let far = far_ends(face[0], corner);

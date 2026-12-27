@@ -166,6 +166,16 @@ const WAYS: &[Way] = &[
         },
         allow: Allow::Nothing,
     },
+    // Faces that point away from the eye go to the graphics card as well.
+    Way {
+        name: "all-faces",
+        change: |game| {
+            let graphics = game.graphics.as_mut().unwrap();
+            graphics.facing = false;
+            graphics.distant.as_mut().unwrap().draw_backs();
+        },
+        allow: Allow::Nothing,
+    },
     // Loaded chunks with 64 bytes for each solid face.
     Way {
         name: "loose-chunks",
