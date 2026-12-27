@@ -8,7 +8,8 @@ alias Wyram.Plugin.Providers
 {:ok, files} = :zip.extract(String.to_charlist(package), [:memory])
 {_, bytes} = Enum.find(files, fn {name, _} -> name == ~c"catalog.term" end)
 %{game: %{characters: [player | _]}, content: content} = :erlang.binary_to_term(bytes).catalog
-sword = Enum.find_value(content, &(&1.id == "wyram:short_sword" and &1.data))
+weapon = fn id -> Enum.find_value(content, &(&1.id == id and &1.data)) end
+weapons = %{"sword" => weapon.("wyram:short_sword"), "spear" => weapon.("wyram:spear")}
 
 # Block 1 is stone, and block 2 is water as deep as a whole block.
 descriptor = fn shape ->
@@ -129,6 +130,27 @@ moves = [
   {"sword-rope-slash", beam, [{hook, 16}, {swing, 40}],
    [{%{swing | punching: true}, 2}, {swing, 22}]},
   {"sword-rope-cut", beam, [{hook, 16}, {swing, 30}],
+   [{%{swing | kicking: true}, 16}, {swing, 34}]},
+  {"spear-walk", [ground], [{go, 40}], [{go, 28}]},
+  {"spear-thrust", [ground], [{look, 40}], [{slash, 2}, {look, 19}]},
+  {"spear-thrust-back", [ground], [{look, 40}, {slash, 2}, {look, 26}], [{slash, 2}, {look, 19}]},
+  {"spear-lunge", [ground], [{look, 40}], [{charge, 24}, {look, 25}]},
+  {"spear-run-thrust", [ground], [{run, 40}], [{%{run | punching: true}, 2}, {run, 22}]},
+  {"spear-run-lunge", [ground], [{run, 30}], [{%{run | kicking: true}, 16}, {run, 34}]},
+  {"spear-air-thrust", [ground], [{look, 40}, {%{look | jump: true}, 8}],
+   [{slash, 2}, {look, 22}]},
+  {"spear-air-plunge", [ground], [{look, 4}], [{charge, 16}, {look, 40}]},
+  {"spear-slide-thrust", [ground], [{run, 45}, {slide, 6}],
+   [{%{slide | punching: true}, 2}, {slide, 24}]},
+  {"spear-slide-trip", [ground], [{run, 45}, {slide, 4}],
+   [{%{slide | kicking: true}, 14}, {slide, 24}]},
+  {"spear-roll-jab", [ground], [{go, 40}, {%{go | rolling: true}, 26}, {look, 6}],
+   [{slash, 2}, {look, 24}]},
+  {"spear-roll-vault", [ground], [{go, 40}, {%{go | rolling: true}, 26}, {look, 2}],
+   [{charge, 16}, {look, 34}]},
+  {"spear-rope-thrust", beam, [{hook, 16}, {swing, 40}],
+   [{%{swing | punching: true}, 2}, {swing, 22}]},
+  {"spear-rope-plunge", beam, [{hook, 16}, {swing, 30}],
    [{%{swing | kicking: true}, 16}, {swing, 34}]}
 ]
 
@@ -142,6 +164,9 @@ starts = %{
   "sword-air-stab" => {0.5, 11.0, 0.5},
   "sword-rope-slash" => {0.5, 2.0, 6.5},
   "sword-rope-cut" => {0.5, 2.0, 6.5},
+  "spear-air-plunge" => {0.5, 11.0, 0.5},
+  "spear-rope-thrust" => {0.5, 2.0, 6.5},
+  "spear-rope-plunge" => {0.5, 2.0, 6.5},
   "reel" => {0.5, 0.0, 6.5},
   "reel-cliff" => {0.5, 0.0, 5.5},
   "heavy-landing" => {0.5, 11.0, 0.5},
@@ -201,10 +226,11 @@ lines =
       | grounded: water == nil and elem(position, 1) == 0
     }
 
-    start = if String.starts_with?(name, "sword"), do: State.hold(start, sword), else: start
+    held = weapons[name |> String.split("-") |> hd()]
+    start = if held, do: State.hold(start, held), else: start
 
     others =
-      if name == "sword-slash-back" do
+      if name in ["sword-slash-back", "spear-thrust-back"] do
         [{"dummy", %{State.new(%{player | position: {0.5, 0.0, -1.2}}) | grounded: true}, look}]
       else
         []

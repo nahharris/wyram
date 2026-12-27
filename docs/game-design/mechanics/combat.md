@@ -61,6 +61,8 @@ First numbers, for a strike at the body from standing. The heavy one is at full 
 | Spear | polearm | pierce | 3.75 blocks | 20% | 45% | 0.6 s |
 | Battle hammer | heavy weapon | blunt | 2.75 blocks | 35% | 70% | 1.1 s |
 
+The spear strikes along a thin line and misses whoever stands beside it. Its hooking trip is the exception: the shaft sweeps 120 degrees, 3.25 blocks far, as blunt harm of 30% that throws up.
+
 ### Base weapons
 
 One default of each form is enough (G1). The list and its traits are *proposed*:
