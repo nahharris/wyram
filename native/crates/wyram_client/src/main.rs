@@ -448,6 +448,15 @@ impl Graphics {
             trace: wgpu::Trace::Off,
         }))
         .map_err(|error| error.to_string())?;
+        device.set_device_lost_callback(|reason, message| {
+            // The game drops its device when it ends.
+            if reason != wgpu::DeviceLostReason::Destroyed {
+                eprintln!("graphics device lost: {message}");
+                // The call that found out tells more than the message does.
+                #[cfg(diagnostics)]
+                eprintln!("{}", std::backtrace::Backtrace::force_capture());
+            }
+        });
         #[cfg(diagnostics)]
         let (device, queue) = gpu::watch(
             (device, queue),
