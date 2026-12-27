@@ -39,6 +39,7 @@ right = %{look | right: 1.0}
 ground = [[-16, -1, -16], [16, 0, 16]]
 run = %{go | running: true}
 strafe = %{right | running: true}
+slide = %{run | sneaking: true}
 slash = %{look | punching: true}
 charge = %{look | kicking: true}
 wall = fn height -> [ground, [[-4, 0, -4], [4, height, 0]]] end
@@ -112,7 +113,23 @@ moves = [
   {"sword-slash", [ground], [{look, 40}], [{slash, 2}, {look, 19}]},
   {"sword-slash-back", [ground], [{look, 40}, {slash, 2}, {look, 26}], [{slash, 2}, {look, 19}]},
   {"sword-big-slash", [ground], [{look, 40}], [{charge, 24}, {look, 25}]},
-  {"sword-run-slash", [ground], [{run, 40}], [{%{run | punching: true}, 2}, {run, 19}]}
+  {"sword-run-slash", [ground], [{run, 40}], [{%{run | punching: true}, 2}, {run, 22}]},
+  {"sword-run-cut", [ground], [{run, 30}], [{%{run | kicking: true}, 16}, {run, 34}]},
+  {"sword-air-slash", [ground], [{look, 40}, {%{look | jump: true}, 8}],
+   [{slash, 2}, {look, 22}]},
+  {"sword-air-stab", [ground], [{look, 4}], [{charge, 16}, {look, 40}]},
+  {"sword-slide-cut", [ground], [{run, 45}, {slide, 6}],
+   [{%{slide | punching: true}, 2}, {slide, 24}]},
+  {"sword-slide-slash", [ground], [{run, 45}, {slide, 4}],
+   [{%{slide | kicking: true}, 14}, {slide, 24}]},
+  {"sword-roll-stab", [ground], [{go, 40}, {%{go | rolling: true}, 26}, {look, 6}],
+   [{slash, 2}, {look, 24}]},
+  {"sword-roll-cut", [ground], [{go, 40}, {%{go | rolling: true}, 26}, {look, 2}],
+   [{charge, 16}, {look, 34}]},
+  {"sword-rope-slash", beam, [{hook, 16}, {swing, 40}],
+   [{%{swing | punching: true}, 2}, {swing, 22}]},
+  {"sword-rope-cut", beam, [{hook, 16}, {swing, 30}],
+   [{%{swing | kicking: true}, 16}, {swing, 34}]}
 ]
 
 # Where a move without water starts, if not at the wall.
@@ -122,6 +139,9 @@ starts = %{
   "swing" => {0.5, 2.0, 6.5},
   "swing-aside" => {-3.5, 2.0, 5.5},
   "swing-kick" => {0.5, 2.0, 6.5},
+  "sword-air-stab" => {0.5, 11.0, 0.5},
+  "sword-rope-slash" => {0.5, 2.0, 6.5},
+  "sword-rope-cut" => {0.5, 2.0, 6.5},
   "reel" => {0.5, 0.0, 6.5},
   "reel-cliff" => {0.5, 0.0, 5.5},
   "heavy-landing" => {0.5, 11.0, 0.5},

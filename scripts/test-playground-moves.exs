@@ -24,8 +24,20 @@ defmodule Wyram.Playground.Moves do
     end
 
     combinations()
-    strikes()
+
+    strikes([], :blunt, [
+      ~w(punch shoulder leg_sweep uppercut air_kick rope_kick),
+      ~w(kick flying_kick two_foot_kick rising_kick stomp swing_kick)
+    ])
+
     slashes()
+
+    for left <- [false, true] do
+      strikes([weapon: @sword, left_handed: left], :cut, [
+        ~w(slash passing_slash low_cut quick_stab air_slash rope_slash),
+        ~w(big_slash leaping_cut rising_slash rising_cut downward_stab spinning_cut)
+      ])
+    end
   end
 
   defp start("jump_gaps"), do: 7
@@ -44,7 +56,8 @@ defmodule Wyram.Playground.Moves do
   defp start("reel"), do: "cliff"
   defp start("combat"), do: "row"
 
-  defp play(course, start, route) do
+  # `always` are keys that stay down all the way.
+  defp play(course, start, route, always \\ []) do
     IO.puts("Playing #{course.id} from #{start}")
     blocks = PluginManager.blocks()
     chunks = Course.terrain(course, &Map.fetch!(blocks, &1))
@@ -72,6 +85,7 @@ defmodule Wyram.Playground.Moves do
 
       first = %{
         owner: owner,
+        always: always,
         view: Characters.snapshot(owner),
         held: MapSet.new(),
         jumps: 0,
@@ -88,7 +102,7 @@ defmodule Wyram.Playground.Moves do
   end
 
   defp tick(player, keys) do
-    keys = if is_function(keys), do: keys.(player.view), else: keys
+    keys = player.always ++ if(is_function(keys), do: keys.(player.view), else: keys)
     held = for {key, count} <- @presses, keys[key], into: MapSet.new(), do: {key, count}
 
     player =
@@ -312,60 +326,63 @@ defmodule Wyram.Playground.Moves do
   end
 
   # A light and a heavy attack on a dummy out of every movement, with the keys of a player.
-  defp strikes do
+  defp strikes(always, kind, [light, heavy]) do
     course = Playground.course("combat")
     slide = [sneaking: true] ++ @run
 
     # A kick lands when its key goes up, one step later than a punch.
     for {keys, early, names} <- [
-          {[punching: true], 0.0, ~w(punch shoulder leg_sweep uppercut air_kick rope_kick)},
-          {[kicking: true], 0.35, ~w(kick flying_kick two_foot_kick rising_kick stomp swing_kick)}
+          {[punching: true], 0.0, light},
+          {[kicking: true], 0.35, heavy}
         ] do
       [stand, run, low, roll, air, rope] = names
+      down? = air in ["stomp", "downward_stab"]
+      play = fn start, route -> play(course, start, route, always) end
+      strike = &strike(&1, &2, keys, &3, &4, &5, if(&4 =~ "stab", do: :pierce, else: kind))
 
-      play(course, "row", fn player ->
+      play.("row", fn player ->
         player = until(player, @walk, &(&1.z < -2.0))
         standing = until(player, [], &(abs(Enum.at(&1.velocity, 2)) < 0.01))
-        strike(standing, "heavy", keys, [], stand, 1.0)
+        strike.(standing, "heavy", [], stand, 1.0)
       end)
 
-      play(course, "row", fn player ->
+      play.("row", fn player ->
         running = until(player, @run, &(&1.z < -1.7))
-        strike(running, "heavy", keys, @run, run, 1.1)
+        strike.(running, "heavy", @run, run, 1.1)
       end)
 
-      play(course, "row", fn player ->
+      play.("row", fn player ->
         sliding =
           player
           |> until(@run, &(&1.z < 1))
           |> until(slide, &(&1.z < -1.7 and match?(%{kind: :slide}, &1.action)))
 
-        strike(sliding, "heavy", keys, slide, low, 1.0)
+        strike.(sliding, "heavy", slide, low, 1.0)
       end)
 
-      play(course, "row", fn player ->
+      play.("row", fn player ->
         rolled =
           player
           |> until(@walk, &(&1.z < 0.8))
           |> until([rolling: true], &match?(%{kind: :roll}, &1.action))
           |> until([], &(&1.action == nil and &1.posture == :stand))
 
-        strike(rolled, "heavy", keys, [], roll, 1.0)
+        strike.(rolled, "heavy", [], roll, 1.0)
       end)
 
-      play(course, "platform", fn player ->
+      play.("platform", fn player ->
         edge = until(player, @run, &(not &1.grounded and &1.z < -0.2))
         # A kick ahead begins beside the dummy, and a stomp above it.
-        [place, height] = if air == "stomp", do: [-3.5, 3.2], else: [-2.2, 1.6]
+        [place, height] = if down?, do: [-3.5, 3.2], else: [-2.2, 1.6]
         steer = &[forward: min(1.0, max(-1.0, (&1.z - place) * 2)), running: true]
         falling = until(edge, steer, &(height(&1) < height))
-        strike(falling, "below", keys, steer, air, 1.1)
+        strike.(falling, "below", steer, air, 1.1)
       end)
 
-      play(course, "swing", fn player ->
+      play.("swing", fn player ->
         held = player |> until(@walk, &(&1.z < 6.8)) |> shoot_at(13.5, -2.0)
         swinging = until(held, @walk, &(&1.mode == :swing and &1.z < early - 1.2))
-        strike(swinging, "swing", keys, @walk, rope, 1.1)
+        strike.(swinging, "swing", @walk, rope, 1.1)
       end)
     end
   end

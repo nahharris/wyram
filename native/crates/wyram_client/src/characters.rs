@@ -144,7 +144,9 @@ impl Scene {
                     rope::Rope::of(state),
                     Some(rope::Rope::Flying { .. } | rope::Rope::Attached { .. })
                 );
-            if using_rope && left && own.is_none() {
+            // A rope hangs from the main hand, or from the other one next to a weapon.
+            let roped_left = left != weapon.is_some();
+            if using_rope && roped_left && own.is_none() {
                 carried::mirror_arms(model, &mut poses);
             }
             if (piece.is_some() || weapon.is_some())
@@ -161,7 +163,7 @@ impl Scene {
                     carried::pose(model, &mut poses, left);
                 }
             }
-            let (body, hand) = model.drawn(feet, animator.yaw(), height, &poses, &held);
+            let (body, hands) = model.drawn(feet, animator.yaw(), height, &poses, &held);
             let hidden = !view.show_player && local;
             let start = vertices.len();
             // It would hide a strike from its own player on that side.
@@ -193,7 +195,7 @@ impl Scene {
                     carried::first(self, view, field_of_view, piece.height)
                 } else {
                     let size = height * 0.21;
-                    Mat4::from_translation(hand)
+                    Mat4::from_translation(hands[usize::from(!left)])
                         * Mat4::from_rotation_y(-animator.yaw())
                         * Mat4::from_scale(Vec3::splat(size))
                         * Mat4::from_translation(Vec3::new(
@@ -210,9 +212,9 @@ impl Scene {
             }
             let hand = Hand {
                 place: if hidden {
-                    below(view, field_of_view, left)
+                    below(view, field_of_view, roped_left)
                 } else {
-                    hand
+                    hands[usize::from(!roped_left)]
                 },
                 eyes: hidden.then_some([view.position, view.direction]),
             };

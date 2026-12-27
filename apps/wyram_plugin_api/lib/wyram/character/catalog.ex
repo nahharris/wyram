@@ -26,7 +26,9 @@ defmodule Wyram.Character.Catalog do
 
     unique?(model_ids) and unique?(ids) and unique?(pose_ids) and
       "player" in ids and Enum.all?(definitions, &(&1.model in model_ids)) and
-      Enum.all?(definitions, &(pose_ids(&1) -- pose_ids == []))
+      Enum.all?(definitions, fn definition ->
+        Enum.all?(pose_ids(definition), &(&1 in pose_ids))
+      end)
   end
 
   @doc false

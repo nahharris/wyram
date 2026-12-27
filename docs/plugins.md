@@ -572,7 +572,7 @@ The setting `moves` has what differs from standing, for each movement that has a
 %Punch{run_speed: 4.0, moves: %{run: %{push: 12.0, harm: 0.1}}}
 ```
 
-Without `moves` a creature gets the attacks of the dwarf. The poses have fixed names, which the documentation of both abilities lists. A creature without one of them shows a standard pose.
+Without `moves` a creature gets the attacks of the dwarf. The poses have fixed names, which the documentation of both abilities lists. Each has another one with `_left` at the end for the left side, and both can name the same pose. A creature without one of them shows a standard pose.
 
 #### Weapons and fighting styles
 
