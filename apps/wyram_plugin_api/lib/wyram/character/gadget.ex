@@ -32,10 +32,10 @@ defmodule Wyram.Character.Gadget do
       not (is_binary(id) and byte_size(id) in 1..64 and String.valid?(id)) ->
         {:error, "invalid gadget id"}
 
-      not (is_list(abilities) and length(abilities) in 1..@max_abilities) ->
+      not some?(abilities, @max_abilities) ->
         {:error, "a gadget needs a list of 1 to #{@max_abilities} abilities"}
 
-      not (is_list(boxes) and length(boxes) in 1..@max_boxes and Enum.all?(boxes, &Model.box?/1)) ->
+      not (some?(boxes, @max_boxes) and Enum.all?(boxes, &Model.box?/1)) ->
         {:error,
          "a gadget needs 1 to #{@max_boxes} boxes, each with a center, a size and a color"}
 
@@ -48,6 +48,8 @@ defmodule Wyram.Character.Gadget do
   end
 
   def validate(_), do: {:error, "invalid gadget"}
+
+  defp some?(list, most), do: is_list(list) and length(list) in 1..most
 
   @doc "Whether a creature with these abilities could wear it."
   @spec validate_worn(t(), [Ability.settings()]) :: :ok | {:error, String.t()}

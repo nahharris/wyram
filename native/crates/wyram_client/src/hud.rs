@@ -666,7 +666,7 @@ impl Hud {
             let mut painter = ui.painter().clone();
             painter.multiply_opacity(alpha);
             let corner = egui::pos2(
-                screen.right() - SLOT_LEFT - pixel::SLOT,
+                screen.right() - SLOT_LEFT - pixel::SLOT - 2.,
                 top + step * i as f32,
             );
             let rect = Rect::from_min_size(corner, Vec2::splat(pixel::SLOT));
@@ -730,9 +730,9 @@ impl Hud {
 
     fn draw_inventory(&mut self, ui: &mut Ui, screen: Rect) {
         const COLUMNS: usize = 3;
-        const CELL: Vec2 = vec2(118.0, pixel::SLOT);
+        const CELL: Vec2 = vec2(123.0, pixel::SLOT);
         let mut chosen = None;
-        let width = COLUMNS as f32 * (CELL.x + 2.0) + 8.0;
+        let width = COLUMNS as f32 * (CELL.x + 2.0);
         pixel::panel(ui, "inventory", "Inventory", width, |ui| {
             let number = self.hotbar.selected + 1;
             let hint = format!("Click one to put it in slot {number}, or drag it to any slot.");

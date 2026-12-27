@@ -3,38 +3,76 @@ defmodule Wyram.Gadgets do
   use Wyram.Plugin.Catalog, kind: :gadget
   alias Wyram.{Poses, Units}
 
-  # Three iron claws around a shaft, with a coil of rope below.
+  # Four iron claws around a shaft that hangs from a rope.
   defgadget GrapplingHook do
-    iron = [124, 132, 142]
-    tip = [176, 184, 192]
-    rope = [176, 140, 88]
-
     %{
       abilities: [%Wyram.Ability.Hook{}],
       poses: %{shoot: Poses.Shoot, swing: Poses.Swing, reel: Poses.Reel},
-      boxes:
-        for {{x, y, z}, {width, height, depth}, color} <- [
-              # The shaft and its ring.
-              {{0.0, 1.0, 0.0}, {0.7, 5.0, 0.7}, iron},
-              {{0.0, -1.7, 0.0}, {1.3, 0.6, 1.3}, tip},
-              # The claws leave the top of the shaft and bend down to their points.
-              {{1.2, 3.4, 0.0}, {2.4, 0.7, 0.7}, iron},
-              {{-1.2, 3.4, 0.0}, {2.4, 0.7, 0.7}, iron},
-              {{0.0, 3.4, 1.2}, {0.7, 0.7, 2.4}, iron},
-              {{2.4, 2.4, 0.0}, {0.6, 2.0, 0.6}, tip},
-              {{-2.4, 2.4, 0.0}, {0.6, 2.0, 0.6}, tip},
-              {{0.0, 2.4, 2.4}, {0.6, 2.0, 0.6}, tip},
-              # The coil.
-              {{0.0, -2.6, 0.0}, {3.2, 0.7, 2.6}, rope},
-              {{0.0, -3.4, 0.0}, {3.8, 0.7, 3.0}, rope},
-              {{0.0, -4.2, 0.0}, {3.2, 0.7, 2.6}, rope}
-            ] do
-          %{
-            center: [Units.pixels(x), Units.pixels(y), Units.pixels(z)],
-            size: [Units.pixels(width), Units.pixels(height), Units.pixels(depth)],
-            color: color
-          }
-        end
+      boxes: [
+        # The shaft and its ring.
+        %{
+          center: [0.0, Units.pixels(1.2), 0.0],
+          size: [Units.pixels(1.2), Units.pixels(5.6), Units.pixels(1.2)],
+          color: [124, 132, 142]
+        },
+        %{
+          center: [0.0, Units.pixels(-1.4), 0.0],
+          size: [Units.pixels(1.4), Units.pixels(0.6), Units.pixels(1.4)],
+          color: [176, 184, 192]
+        },
+        # Four claws leave its top and bend back to their points.
+        %{
+          center: [Units.pixels(1.6), Units.pixels(4.0), 0.0],
+          size: [Units.pixels(3.2), Units.pixels(1.2), Units.pixels(1.2)],
+          color: [124, 132, 142]
+        },
+        %{
+          center: [Units.pixels(-1.6), Units.pixels(4.0), 0.0],
+          size: [Units.pixels(3.2), Units.pixels(1.2), Units.pixels(1.2)],
+          color: [124, 132, 142]
+        },
+        %{
+          center: [0.0, Units.pixels(4.0), Units.pixels(1.6)],
+          size: [Units.pixels(1.2), Units.pixels(1.2), Units.pixels(3.2)],
+          color: [124, 132, 142]
+        },
+        %{
+          center: [0.0, Units.pixels(4.0), Units.pixels(-1.6)],
+          size: [Units.pixels(1.2), Units.pixels(1.2), Units.pixels(3.2)],
+          color: [124, 132, 142]
+        },
+        %{
+          center: [Units.pixels(2.9), Units.pixels(2.9), 0.0],
+          size: [Units.pixels(1.2), Units.pixels(2.4), Units.pixels(1.2)],
+          color: [176, 184, 192]
+        },
+        %{
+          center: [Units.pixels(-2.9), Units.pixels(2.9), 0.0],
+          size: [Units.pixels(1.2), Units.pixels(2.4), Units.pixels(1.2)],
+          color: [176, 184, 192]
+        },
+        %{
+          center: [0.0, Units.pixels(2.9), Units.pixels(2.9)],
+          size: [Units.pixels(1.2), Units.pixels(2.4), Units.pixels(1.2)],
+          color: [176, 184, 192]
+        },
+        %{
+          center: [0.0, Units.pixels(2.9), Units.pixels(-2.9)],
+          size: [Units.pixels(1.2), Units.pixels(2.4), Units.pixels(1.2)],
+          color: [176, 184, 192]
+        },
+        # The end of the rope.
+        %{
+          center: [0.0, Units.pixels(-2.2), 0.0],
+          size: [Units.pixels(2.0), Units.pixels(1.2), Units.pixels(2.0)],
+          color: [176, 140, 88]
+        },
+        %{
+          center: [0.0, Units.pixels(-3.2), 0.0],
+          size: [Units.pixels(1.2), Units.pixels(1.2), Units.pixels(1.2)],
+          color: [176, 140, 88]
+        }
+      ]
     }
   end
 end

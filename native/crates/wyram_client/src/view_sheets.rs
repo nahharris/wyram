@@ -95,6 +95,41 @@ fn draw_the_main_hand() {
     }
 }
 
+/// The bar of the gadgets beside each weapon in either hand, and in the inventory. Takes the models from
+/// `WYRAM_POSE_MODELS`.
+#[test]
+#[ignore = "needs a graphics adapter, WYRAM_POSE_MODELS and WYRAM_VIEW_OUTPUT"]
+fn draw_the_gadgets() {
+    let path = std::env::var("WYRAM_POSE_MODELS").expect("set WYRAM_POSE_MODELS");
+    let catalog: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let weapons = catalog["weapons"].as_array().unwrap().clone();
+    for size in [[480, 360], SIZE] {
+        let mut player = Player::build(catalog.clone(), block, size);
+        player.game.hud.gadgets.wear(0, 0);
+        for (hand, left) in [("right", false), ("left", true)] {
+            player.game.hud.settings.left_handed = left;
+            for weapon in &weapons {
+                let id = weapon["id"].as_str().unwrap();
+                player.see(&json!({"weapon":id}), 0.6);
+                let name = id.split(':').next_back().unwrap();
+                save(
+                    &format!("gadgets-{name}-{hand}-{}.png", size[0]),
+                    size,
+                    &player.picture(),
+                );
+            }
+        }
+        let (view, feel, (characters, seen)) = player.game.look(0.);
+        player.game.hud.screen = hud::Screen::Inventory;
+        let frame = overlay::Frame::picture(&mut player.game.hud, size.map(|side| side as u32));
+        save(
+            &format!("gadgets-inventory-{}.png", size[0]),
+            size,
+            &player.draw(&view, &feel, &characters, seen, frame),
+        );
+    }
+}
+
 fn equip_grass(player: &mut Player) {
     // First drawings of ForestLoamGrass in plugins/wyram/lib/blocks/woodland_grass.ex.
     let pixels = |rows: [&str; 8]| {
@@ -311,6 +346,7 @@ impl Player {
             "4":[92,66,42],"5":[58,104,48],"6":[30,112,152]},
             "models":catalog["models"],"poses":catalog["poses"],"characters":[],
             "weapons":catalog.get("weapons").cloned().unwrap_or(json!([])),
+            "gadgets":catalog.get("gadgets").cloned().unwrap_or(json!([])),
             "projectiles":catalog.get("projectiles").cloned().unwrap_or(json!([]))});
         game.apply_server_packet(decode_packet(&serde_json::to_vec(&hello).unwrap()).unwrap());
         for x in -4..4 {

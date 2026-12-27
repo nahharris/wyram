@@ -39,8 +39,14 @@ impl Icon {
         let low = ends(-1.).fold(f32::INFINITY, f32::min);
         let high = ends(1.).fold(f32::NEG_INFINITY, f32::max);
         let middle = SIDE as f32 / 2.;
-        // The longest diagonal that still leaves room for a guard.
+        // The longest diagonal that still leaves room for a guard, and for anything wide near an end.
+        let wide = boxes.iter().map(|b| {
+            let along = (b.center[1] - (low + high) / 2.).abs() + b.size[1] / 2.;
+            along + b.center[2].abs() + b.size[2] / 2.
+        });
+        let corner = middle * std::f32::consts::SQRT_2;
         let pixel = (high - low).max(0.01) / (SIDE as f32 * 1.25);
+        let pixel = wide.fold(pixel, |pixel, wide| pixel.max(wide / corner));
         let color = |i: usize| {
             let right = (i % SIDE) as f32 + 0.5 - middle;
             let up = middle - (i / SIDE) as f32 - 0.5;
@@ -99,6 +105,23 @@ mod tests {
         assert_eq!(runs, [(3, 1, 3, [9, 8, 7]), (6, 1, 1, [1, 2, 3])]);
         assert!(Icon::decode(&encoded(&pixels[1..])).is_none());
         assert!(Icon::decode("?").is_none());
+    }
+
+    #[test]
+    fn a_wide_end_fits_into_an_icon() {
+        let part = |y: f32, z: f32, size, color| Cuboid {
+            center: [0., y, z],
+            size,
+            color,
+        };
+        let shaft = part(0., 0., [0.1, 1., 0.1], [1; 3]);
+        let tips = [-0.4, 0.4].map(|z| part(0.4, z, [0.1, 0.2, 0.2], [2; 3]));
+        let icon = Icon::of(&[shaft, tips[0].clone(), tips[1].clone()]);
+        let tip = |x: usize, y: usize| icon.0[y * SIDE + x][0] == 2;
+        let seen = |inside: fn(usize, usize) -> bool| {
+            (0..SIDE * SIDE).any(|i| inside(i % SIDE, i / SIDE) && tip(i % SIDE, i / SIDE))
+        };
+        assert!(seen(|x, y| x + y + 2 < SIDE) && seen(|x, y| x + y > SIDE));
     }
 
     #[test]

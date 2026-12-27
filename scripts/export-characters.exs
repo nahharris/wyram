@@ -1,5 +1,5 @@
-# Writes the models, poses, weapons and projectiles of a packed plugin as the client gets them, one per line.
-alias Wyram.Character.{Model, Pose, Weapon}
+# Writes the models, poses, weapons, gadgets and projectiles of a packed plugin as the client gets them, one per line.
+alias Wyram.Character.{Gadget, Model, Pose, Weapon}
 [package, destination] = System.argv()
 {:ok, files} = :zip.extract(String.to_charlist(package), [:memory])
 {_, bytes} = Enum.find(files, fn {name, _} -> name == ~c"catalog.term" end)
@@ -13,10 +13,11 @@ held = for %{poses: poses} <- used, {_, id} <- poses, into: MapSet.new(), do: id
 others = for %{kind: :pose, id: id, data: pose} <- content, id in held, do: pose
 poses = lines.(Enum.map(Enum.uniq(game.poses ++ others), &Pose.to_wire/1))
 weapons = lines.(Enum.map(weapons, &Weapon.to_wire/1))
+gadgets = lines.(Enum.map(gadgets, &Gadget.to_wire/1))
 projectiles = for %{kind: :projectile, data: projectile} <- content, do: projectile
 projectiles = lines.(Enum.map(projectiles, &Map.take(&1, [:id, :boxes, :spin])))
 
 File.write!(
   destination,
-  ~s({"models":[\n#{models}\n],"poses":[\n#{poses}\n],"weapons":[\n#{weapons}\n],"projectiles":[\n#{projectiles}\n]}\n)
+  ~s({"models":[\n#{models}\n],"poses":[\n#{poses}\n],"weapons":[\n#{weapons}\n],"gadgets":[\n#{gadgets}\n],"projectiles":[\n#{projectiles}\n]}\n)
 )
