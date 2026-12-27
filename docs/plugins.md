@@ -664,7 +664,6 @@ A second catalog of a kind can have any name. Its declarations are still in the 
 The boxes of a projectile point up, to positive Y, with the middle at the origin. In flight that end goes first, or the whole turns over `spin` times a second. `Wyram.Entity.Projectile` lists every number, such as `drag`, `bounce` and how long it `clings` to a creature.
 
 - `Wyram.Ability.Draw` draws while the right button is held and shoots when it is let go. With `thrown: true` the weapon itself flies, and the hand is empty until the cooldown is over. Its documentation lists the names of the poses, one for each movement.
-- `quick_speed` and `quick_harm` of `Draw` add a shot without a draw on the left button. Both shots share one cooldown.
 - Your own ability shoots with `Turn.shoot(turn, %Wyram.Entity.Shot{speed: 40.0, harm: 0.3})`. The shot leaves the eyes along the look at the end of that step. Without a `projectile` in the shot it is that of the weapon in the hand. Any creature can shoot this way.
 - The speed of the shooter counts only along the aim. The engine does the rest: the flight, the hit with its weak spots, sticking, bouncing, and how it breaks.
 - A shot takes one chance when its flight ends, `survives_hit` at a creature or `survives_miss` at a block. What survives lies around for up to five minutes. At most 256 projectiles are in the world, and the oldest one makes room.

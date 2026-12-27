@@ -1,6 +1,6 @@
 defmodule Wyram.EntityTest do
   use ExUnit.Case, async: true
-  alias Wyram.Ability.{Draw, Roll, Vector}
+  alias Wyram.Ability.{Draw, Punch, Roll, Vector}
   alias Wyram.Character.{Body, Hit, Input, State, Step, Strike, Touch}
   alias Wyram.{Entities, Entity, TestTerrain}
   alias Wyram.Entity.{Projectile, Shot}
@@ -425,7 +425,6 @@ defmodule Wyram.EntityTest do
       assert_in_delta speed, 40.0, 1.0e-9
       assert_in_delta harm, 0.3, 1.0e-9
       assert {:error, _} = Wyram.Ability.validate(%Draw{least_speed: 50.0, speed: 40.0})
-      assert {:error, _} = Wyram.Ability.validate(%Draw{quick_speed: 50.0, speed: 40.0})
     end
 
     test "a press during the cooldown waits for its end" do
@@ -474,25 +473,16 @@ defmodule Wyram.EntityTest do
       assert drawn > 0.0 and drawn < 0.3
     end
 
-    test "a click shoots at once, and a click during the cooldown shoots at its end" do
-      quick = drawer(cooldown: 0.5, quick_speed: 22.0, quick_harm: 0.12)
-      world = step(world(%{me: armed(quick, @straight)}), air(), %{me: @press})
-      assert [%{shot: %{speed: 22.0, harm: 0.12}}] = all(world)
-
-      again = world |> step(air()) |> step(air(), %{me: @press})
-      assert length(all(steps(again, air(), 20))) == 1
-      assert length(all(steps(again, air(), 60))) == 2
-      # Only a weapon with a quick shot has one.
-      assert all(step(world(%{me: armed(drawer(), @straight)}), air(), %{me: @press})) == []
-    end
-
-    test "no order of keys shoots faster than the cooldown, or anything else than a shot of the bow" do
+    test "no order of keys shoots faster than the cooldown, and a blow with the bow never shoots" do
       :rand.seed(:exsss, {3, 4, 0})
-      settings = [cooldown: 0.5, quick_speed: 22.0, quick_harm: 0.12]
+      floor = ground()
+      # The blow comes from the left button, beside the draw on the right one.
+      abilities = [%Punch{hand: :main}, %Draw{speed: 40.0, seconds: 0.4, cooldown: 0.5}]
+      fighter = body({0.5, 0.0, 0.5}, abilities)
 
       counts =
         for _ <- 1..60 do
-          start = {world(%{me: armed(drawer(settings), @straight)}), {false, false}, []}
+          start = {world(%{me: armed(fighter, @straight)}), {false, false}, []}
 
           {_, _, shots} =
             Enum.reduce(1..200, start, fn at, {world, keys, shots} ->
@@ -506,7 +496,7 @@ defmodule Wyram.EntityTest do
               input = %{Input.idle() | punching: left, kicking: right, cancel_actions: menu}
 
               # Each step starts without the earlier arrows, so whatever is there afterwards is new.
-              {%{all: now}, bodies} = step(world, ground(), %{me: input})
+              {%{all: now}, bodies} = step(world, floor, %{me: input})
               new = for {_, %{shot: shot}} <- now, do: {at, shot}
               {{Entities.new(1), bodies}, keys, new ++ shots}
             end)

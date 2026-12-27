@@ -93,16 +93,16 @@ The throwing knife stabs from close by or flies. Hold the right button for 0.4 s
 
 Knives stay in blocks and in the dummies. They fall out of a dummy after ten seconds and lie around for five minutes.
 
-The bow shoots with both buttons. A left click is a quick, weak shot. Holding the right button draws for one second, and letting go shoots. With a full draw the marks at the crosshair are golden, and the arrow flies fastest, straightest and hits hardest. Each movement has its own way to draw:
+Hold the right button for one second to draw the bow, and let go to shoot. With a full draw the marks at the crosshair are golden, and the arrow flies fastest, straightest and hits hardest. A left click swings the bow itself at whoever is close, which does little harm and pushes them away.
 
 | You | Left click | Hold and let go of right click |
 | --- | --- | --- |
-| stand or walk | quick shot from in front of the chest | draw to the cheek with the side to the target |
-| run | flick from beside the hip | draw low, with the bow aslant |
-| are in the air | shoot down over the bow | draw with the back bent and the bow high |
-| slide | shoot from the hip | draw lying back, with the bow level |
-| come out of a roll | shoot up from the knees | draw bent low, and rise with the shot |
-| swing on the hook | one quick arrow, and back to the rope | draw with both hands while the belt holds the rope |
+| stand or walk | swing of the bow, and back | draw to the cheek with the side to the target |
+| run | wide swing in passing | draw low, with the bow aslant |
+| are in the air | swing down | draw with the back bent and the bow high |
+| slide | sweep at the legs | draw lying back, with the bow level |
+| come out of a roll | poke with the end of the bow | draw bent low, and rise with the shot |
+| swing on the hook | wide swing with one arm | draw with both hands while the belt holds the rope |
 
 One arrow in four breaks at the end of its flight.
 

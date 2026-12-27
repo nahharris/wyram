@@ -6,7 +6,7 @@ defmodule Wyram.Poses.Archery do
   # Shots with a bow in the right hand, and mirrored for the left one. While it draws, the client keeps the
   # other hand at the string, so its angles here count only before and after. Through the eyes that hand would
   # cover the aim, so only the arm with the bow is there. Every pose with `Draw` at its
-  # end draws and holds, and the shot begins where it ends. A quick shot leaves at the click.
+  # end draws and holds, and the shot begins where it ends.
   # In a slide the hips already lean 35 degrees back.
 
   # The side turns to the target, and the string goes to the cheek.
@@ -88,58 +88,6 @@ defmodule Wyram.Poses.Archery do
            right_hand: {-13, 24, 47},
            left_arm: {-4, 56},
            left_lower_arm: 60
-         }},
-        {1.0,
-         %{
-           torso: 0,
-           head: 0,
-           right_arm: {44, 16},
-           right_lower_arm: 55,
-           right_hand: {0, 0},
-           left_arm: {10, 10},
-           left_lower_arm: 30
-         }}
-      ]
-    }
-  end
-
-  # Hardly any draw, from in front of the chest.
-  defsides BowQuickShot, BowQuickShotLeft do
-    %{
-      length: 0.4,
-      blend: 0.05,
-      own_view: %{parts: [:right_arm], raise: 0},
-      others: :move,
-      frames: [
-        {0.0,
-         %{
-           torso: {6, 0, -28},
-           head: {-4, 0, 27},
-           right_arm: {89, 17, -49},
-           right_lower_arm: 5,
-           right_hand: {33, 57, 36},
-           left_arm: {56, 30},
-           left_lower_arm: 100
-         }},
-        {0.2,
-         %{
-           torso: {6, 0, -28},
-           head: {-4, 0, 27},
-           right_arm: {88, 17, -49},
-           right_lower_arm: 5,
-           right_hand: {12, 47, 51},
-           left_arm: {14, 50},
-           left_lower_arm: 86
-         }},
-        {0.45,
-         %{
-           torso: {6, 0, -28},
-           head: {-4, 0, 27},
-           right_arm: {87, 17, -49},
-           right_lower_arm: 5,
-           right_hand: {8, 45, 53},
-           left_arm: {0, 40},
-           left_lower_arm: 70
          }},
         {1.0,
          %{
@@ -249,58 +197,6 @@ defmodule Wyram.Poses.Archery do
     }
   end
 
-  # A flick from beside the hip.
-  defsides RunningBowQuickShot, RunningBowQuickShotLeft do
-    %{
-      length: 0.4,
-      blend: 0.05,
-      own_view: %{parts: [:right_arm], raise: 0},
-      others: :move,
-      frames: [
-        {0.0,
-         %{
-           torso: {18, 0, -24},
-           head: {-14, 0, 23},
-           right_arm: {91, 22, -50},
-           right_lower_arm: 5,
-           right_hand: {-8, 68, 105},
-           left_arm: {56, 30},
-           left_lower_arm: 100
-         }},
-        {0.2,
-         %{
-           torso: {18, 0, -24},
-           head: {-14, 0, 23},
-           right_arm: {90, 22, -49},
-           right_lower_arm: 5,
-           right_hand: {-17, 56, 103},
-           left_arm: {14, 50},
-           left_lower_arm: 86
-         }},
-        {0.45,
-         %{
-           torso: {18, 0, -24},
-           head: {-14, 0, 23},
-           right_arm: {90, 22, -49},
-           right_lower_arm: 5,
-           right_hand: {-19, 53, 102},
-           left_arm: {0, 40},
-           left_lower_arm: 70
-         }},
-        {1.0,
-         %{
-           torso: 0,
-           head: 0,
-           right_arm: {44, 16},
-           right_lower_arm: 55,
-           right_hand: {0, 0},
-           left_arm: {10, 10},
-           left_lower_arm: 30
-         }}
-      ]
-    }
-  end
-
   # The back bends, with the bow high.
   defsides FallingBowDraw, FallingBowDrawLeft do
     %{
@@ -380,58 +276,6 @@ defmodule Wyram.Poses.Archery do
            right_hand: {-25, 21, 55},
            left_arm: {-4, 56},
            left_lower_arm: 60
-         }},
-        {1.0,
-         %{
-           torso: 0,
-           head: 0,
-           right_arm: {44, 16},
-           right_lower_arm: 55,
-           right_hand: {0, 0},
-           left_arm: {10, 10},
-           left_lower_arm: 30
-         }}
-      ]
-    }
-  end
-
-  # Down over the bow.
-  defsides FallingBowQuickShot, FallingBowQuickShotLeft do
-    %{
-      length: 0.4,
-      blend: 0.05,
-      own_view: %{parts: [:right_arm], raise: 0},
-      others: :move,
-      frames: [
-        {0.0,
-         %{
-           torso: {14, 0, -26},
-           head: {-10, 0, 25},
-           right_arm: {107, 15, -55},
-           right_lower_arm: 5,
-           right_hand: {21, 52, 46},
-           left_arm: {56, 30},
-           left_lower_arm: 100
-         }},
-        {0.2,
-         %{
-           torso: {14, 0, -26},
-           head: {-10, 0, 25},
-           right_arm: {105, 16, -54},
-           right_lower_arm: 5,
-           right_hand: {4, 41, 55},
-           left_arm: {14, 50},
-           left_lower_arm: 86
-         }},
-        {0.45,
-         %{
-           torso: {14, 0, -26},
-           head: {-10, 0, 25},
-           right_arm: {105, 16, -54},
-           right_lower_arm: 5,
-           right_hand: {0, 38, 56},
-           left_arm: {0, 40},
-           left_lower_arm: 70
          }},
         {1.0,
          %{
@@ -541,58 +385,6 @@ defmodule Wyram.Poses.Archery do
     }
   end
 
-  # From the hip, with the bow level.
-  defsides SlidingBowQuickShot, SlidingBowQuickShotLeft do
-    %{
-      length: 0.4,
-      blend: 0.05,
-      own_view: %{parts: [:right_arm], raise: 0},
-      others: :move,
-      frames: [
-        {0.0,
-         %{
-           torso: {24, 0, -24},
-           head: {11, 0, 23},
-           right_arm: {55, 12, -45},
-           right_lower_arm: 5,
-           right_hand: {117, 136, 1},
-           left_arm: {56, 30},
-           left_lower_arm: 100
-         }},
-        {0.2,
-         %{
-           torso: {24, 0, -24},
-           head: {11, 0, 23},
-           right_arm: {54, 12, -46},
-           right_lower_arm: 5,
-           right_hand: {117, 146, -12},
-           left_arm: {14, 50},
-           left_lower_arm: 86
-         }},
-        {0.45,
-         %{
-           torso: {24, 0, -24},
-           head: {11, 0, 23},
-           right_arm: {53, 12, -46},
-           right_lower_arm: 5,
-           right_hand: {117, 148, -15},
-           left_arm: {0, 40},
-           left_lower_arm: 70
-         }},
-        {1.0,
-         %{
-           torso: 0,
-           head: 35,
-           right_arm: {44, 16},
-           right_lower_arm: 55,
-           right_hand: {0, 0},
-           left_arm: {10, 10},
-           left_lower_arm: 30
-         }}
-      ]
-    }
-  end
-
   # Bent low, with the bow close over the ground.
   defsides RisingBowDraw, RisingBowDrawLeft do
     %{
@@ -672,58 +464,6 @@ defmodule Wyram.Poses.Archery do
            right_hand: {125, 143, -76},
            left_arm: {-4, 56},
            left_lower_arm: 60
-         }},
-        {1.0,
-         %{
-           torso: 0,
-           head: 0,
-           right_arm: {44, 16},
-           right_lower_arm: 55,
-           right_hand: {0, 0},
-           left_arm: {10, 10},
-           left_lower_arm: 30
-         }}
-      ]
-    }
-  end
-
-  # Up from the knees.
-  defsides RisingBowQuickShot, RisingBowQuickShotLeft do
-    %{
-      length: 0.4,
-      blend: 0.05,
-      own_view: %{parts: [:right_arm], raise: 0},
-      others: :move,
-      frames: [
-        {0.0,
-         %{
-           torso: {22, 0, -22},
-           head: {-16, 0, 21},
-           right_arm: {94, 17, -51},
-           right_lower_arm: 5,
-           right_hand: {-40, 62, 144},
-           left_arm: {56, 30},
-           left_lower_arm: 100
-         }},
-        {0.2,
-         %{
-           torso: {22, 0, -22},
-           head: {-16, 0, 21},
-           right_arm: {93, 17, -50},
-           right_lower_arm: 5,
-           right_hand: {-41, 51, 132},
-           left_arm: {14, 50},
-           left_lower_arm: 86
-         }},
-        {0.45,
-         %{
-           torso: {22, 0, -22},
-           head: {-16, 0, 21},
-           right_arm: {93, 17, -50},
-           right_lower_arm: 5,
-           right_hand: {-42, 48, 130},
-           left_arm: {0, 40},
-           left_lower_arm: 70
          }},
         {1.0,
          %{
@@ -822,62 +562,6 @@ defmodule Wyram.Poses.Archery do
            right_hand: {-26, 32, 68},
            left_arm: {-4, 56},
            left_lower_arm: 60
-         }},
-        {1.0,
-         %{
-           torso: 0,
-           head: 0,
-           right_arm: {44, 16},
-           right_lower_arm: 55,
-           right_hand: {0, 0},
-           left_arm: {186, 4},
-           left_lower_arm: 14
-         }}
-      ]
-    }
-  end
-
-  # One quick arrow, and the hand is at the rope again.
-  defsides RopeBowQuickShot, RopeBowQuickShotLeft do
-    %{
-      length: 0.4,
-      blend: 0.05,
-      own_view: %{parts: [:right_arm], raise: 0},
-      touching: :nothing,
-      frames: [
-        {0.0,
-         %{
-           torso: {-4, 0, -26},
-           head: {3, 0, 25},
-           right_arm: {80, 16, -47},
-           right_lower_arm: 5,
-           right_hand: {18, 62, 57},
-           left_arm: {56, 30},
-           left_lower_arm: 100,
-           left_leg: {34, 5},
-           left_lower_leg: -52,
-           right_leg: {8, 5},
-           right_lower_leg: -34
-         }},
-        {0.2,
-         %{
-           torso: {-4, 0, -26},
-           head: {3, 0, 25},
-           right_arm: {78, 17, -46},
-           right_lower_arm: 5,
-           right_hand: {-1, 50, 68},
-           left_arm: {14, 50},
-           left_lower_arm: 86
-         }},
-        {0.45,
-         %{
-           torso: {-4, 0, -26},
-           head: {3, 0, 25},
-           right_arm: {78, 17, -46},
-           right_lower_arm: 5,
-           right_hand: {-4, 47, 69},
-           left_arm: {0, 40},
-           left_lower_arm: 70
          }},
         {1.0,
          %{
