@@ -38,6 +38,8 @@ defmodule Wyram.Character.Runner do
       %{
         ability: ability,
         settings: settings,
+        # The gadget slot that it came with, whose key it sees.
+        slot: nil,
         calls: Ability.calls(settings),
         guard: Ability.guard?(settings),
         gesture: Ability.gesture?(settings),
@@ -51,9 +53,15 @@ defmodule Wyram.Character.Runner do
     end)
   end
 
-  # Those of a style that the creature takes up.
-  def draw(abilities) do
-    Enum.map(entries(abilities), &%{&1 | state: Ability.drawn_state(&1.settings)})
+  # Those of a style that the creature takes up, or of a gadget that it puts into a slot.
+  def draw(abilities, slot \\ nil) do
+    Enum.map(entries(abilities), &%{&1 | state: Ability.drawn_state(&1.settings), slot: slot})
+  end
+
+  # The same abilities with everything that they remember reset.
+  def anew(entries) do
+    fresh = entries |> Enum.map(& &1.settings) |> entries()
+    Enum.zip_with(entries, fresh, &%{&2 | slot: &1.slot})
   end
 
   # A creature without an input decides for itself. `others` gives those around it.
@@ -488,6 +496,7 @@ defmodule Wyram.Character.Runner do
       turn
       | ability: ability,
         settings: settings,
+        input: seen(turn.input, entry.slot, phase),
         state: state,
         shown: shown,
         free: turn.action == nil or not passed,
@@ -506,6 +515,10 @@ defmodule Wyram.Character.Runner do
         {fail(entry, phase, problem), act(turn, action), value}
     end
   end
+
+  # What decides the input sees all of it. A gadget sees the key of its own slot.
+  defp seen(input, _slot, :decide), do: input
+  defp seen(input, slot, _phase), do: Input.for_slot(input, slot)
 
   # What an ability keeps of a call for the next one.
   defp keep(%{state: state, shown: shown} = entry, %{

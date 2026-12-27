@@ -8,7 +8,7 @@ coordinates. Use keyboard and mouse throughout.
 ## Leave a bridge and come back
 
 1. In tab A, find open air across a region boundary (X divisible by 64).
-   Record the coordinates. Use E to change a hotbar slot and right click to
+   Record the coordinates. Use B to change a hotbar slot and right click to
    build a broad stone bridge across the boundary. Give it a tall, wide pier
    on one side so the silhouette is clear even in coarse terrain. Walk over
    it and take a picture.

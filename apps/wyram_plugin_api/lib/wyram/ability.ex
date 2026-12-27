@@ -414,6 +414,20 @@ defmodule Wyram.Ability do
     end)
   end
 
+  @doc false
+  # How many of these abilities have to run before another one that joins them.
+  @spec place([module()], module()) :: non_neg_integer()
+  def place(abilities, new) do
+    after_them = Map.get(new.__wyram_ability__(), :after, [])
+
+    abilities
+    |> Enum.with_index(1)
+    |> Enum.filter(fn {ability, _} ->
+      ability in after_them or new in Map.get(ability.__wyram_ability__(), :before, [])
+    end)
+    |> Enum.reduce(0, fn {_, place}, _ -> place end)
+  end
+
   defp misplaced(earlier, later, places) do
     case places do
       %{^earlier => place, ^later => other} when place > other ->

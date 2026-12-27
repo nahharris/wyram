@@ -49,6 +49,7 @@ pub struct Settings {
     pub show_fps: bool,
     pub show_position: bool,
     pub carousel: Visibility,
+    pub gadget_bar: Visibility,
     pub minimap: Visibility,
     pub health: Visibility,
     pub thirst: Visibility,
@@ -58,6 +59,8 @@ pub struct Settings {
     pub hud_scale: u32,
     /// Block names in the hotbar. Empty until the player changes it.
     pub hotbar: Vec<Option<String>>,
+    /// Names of the gadgets that the player wears.
+    pub gadgets: Vec<Option<String>>,
 }
 
 impl Default for Settings {
@@ -78,6 +81,7 @@ impl Default for Settings {
             show_fps: true,
             show_position: true,
             carousel: Visibility::Always,
+            gadget_bar: Visibility::Always,
             minimap: Visibility::Always,
             health: Visibility::Always,
             thirst: Visibility::Always,
@@ -85,6 +89,7 @@ impl Default for Settings {
             hunger: Visibility::Always,
             hud_scale: 0,
             hotbar: Vec::new(),
+            gadgets: Vec::new(),
         }
     }
 }

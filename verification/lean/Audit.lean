@@ -104,8 +104,8 @@ run_cmd do
                ``Runner.action, ``Runner.react, ``Runner.kept, ``Runner.arrives,
                ``Runner.stay,
                ``Anchor.attached, ``Anchor.release, ``Anchor.tip, ``Anchor.flying,
-               ``Shots.presses, ``Shots.once, ``Shots.taps, ``Shots.split, ``Shots.means,
-               ``Shots.downThrowsNothing, ``Shots.tapThrows, ``Shots.goesUp, ``Shots.staysDown,
+               ``Shots.presses, ``Shots.fresh, ``Shots.once, ``Shots.taps, ``Shots.split, ``Shots.means,
+               ``Shots.downKeeps, ``Shots.tapLetsGo, ``Shots.goesUp, ``Shots.staysDown,
                ``Air.shares_add_up, ``Air.weights_add_up, ``Air.parts_add_up, ``Air.adds_up,
                ``Air.some_realms] do
     let .thmInfo _ ← getConstInfo name | throwError "{name} is not a theorem"

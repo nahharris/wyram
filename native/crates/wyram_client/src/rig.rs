@@ -54,6 +54,12 @@ pub struct Weapon {
     #[serde(default)]
     pub projectile: Option<String>,
 }
+/// Something that a character wears in a gadget slot.
+#[derive(Debug, Deserialize)]
+pub struct Gadget {
+    pub id: String,
+    pub boxes: Vec<Cuboid>,
+}
 /// How a weapon for both hands is held between two attacks: angles of the main arm, its lower arm and its
 /// hand, and how far the eyes of its player see it raised.
 #[derive(Clone, Copy, Debug, Deserialize)]

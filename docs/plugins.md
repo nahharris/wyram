@@ -102,6 +102,7 @@ The API exports formatter rules. A plugin's `.formatter.exs` can use them with:
 | `:pose` | `defpose` | `Wyram.Character.Pose` |
 | `:style` | `defstyle` | `Wyram.Character.Style`, a [way to fight](#weapons-and-fighting-styles) |
 | `:weapon` | `defweapon` | `Wyram.Character.Weapon`, its [style](#weapons-and-fighting-styles) and its look |
+| `:gadget` | `defgadget` | `Wyram.Character.Gadget`, the [abilities](#gadgets) that it gives and its look |
 | `:projectile` | `defprojectile` | `Wyram.Entity.Projectile`, something to [shoot or throw](#projectiles) |
 | `:character` | `defcharacter` | A model with a [body and abilities](#bodies-and-abilities) |
 | `:worldgen` | `defworldgen` | `Wyram.WorldGen.Config` |
@@ -345,7 +346,7 @@ The `center` is where the feet of the creature would be if its end of the rope w
 | `drag` | 0.15 per second | A swing dies down sooner |
 | `kick` | 6.0 blocks per second | Letting go with jump throws the creature higher |
 | `late` | 0.1 seconds | Jump still jumps longer after an edge, before it lets go |
-| `hold` | 0.25 seconds | With a hook out, pressing lets go immediately. Releasing before this time also shoots at the target seen at the press, if it holds hooks |
+| `hold` | 0.2 seconds | The key has to be held longer before it reels. A shorter press lets go |
 
 An ability that raises or returns something invalid loses its own action, starts again with fresh state, and isn't called again in that step. Other abilities and creatures keep moving, and the log names the ability once. There is no time limit: a slow callback holds up every creature, so never wait or read files in one.
 
@@ -501,7 +502,7 @@ Every callback is optional, and all except the two that ask questions return the
 
 `turn.input` has `forward` and `right` from -1 to 1, the look as `yaw` and `pitch` in radians, and `running`, `jump`, `jump_held`, `sneaking`, `crawling` and `rolling` as true or false. A yaw of 0 looks toward -z. `Wyram.Ability.Vector` turns these into directions in the world, so use it instead of sines and cosines of your own.
 
-The client counts the presses of Space, Q, V and F, so that none gets lost between two steps, however short. A new press of Space or Q makes `jump` or `rolling` true for at least one step, after at least one step in which it is false. So a change from false to true means one press; keep the last value in `state` to see it. Use `jump_held` for as long as Space is held. For F and V you get the counts, `hook_request` and `flight_request`; compare them with the last count in your `state`. `hook` says whether F is held, which tells a tap from a hold, and `hook_yaw` and `hook_pitch` are the look at its last press, or nil. `reeling` says whether R is held. Shift, C, R and Ctrl have no count: they say what is held in this step.
+The client counts the presses of Space, Q, V and the keys of the gadget slots, so that none gets lost between two steps, however short. A new press of Space or Q makes `jump` or `rolling` true for at least one step, after at least one step in which it is false. So a change from false to true means one press; keep the last value in `state` to see it. Use `jump_held` for as long as Space is held. For V you get the count, `flight_request`; compare it with the last one in your `state`. The key of a [gadget](#gadgets) is `gadget`, with its count in `gadget_request`, which tells a tap from a hold, and with the look at its last press in `gadget_yaw` and `gadget_pitch`. Shift, E and Ctrl have no count: they say what is held in this step.
 
 Things to know:
 
@@ -646,6 +647,33 @@ A weapon for both hands also says where the other one holds it, for example `sec
 - The abilities of the style run before all others of the creature, and its poses come before those of the creature. The same ability can't be in both.
 - Whoever takes a weapon in the hand or puts it away starts with new abilities of that style. `Punch` and `Kick` then begin on their cooldown and forget a charge. Your own ability says with `drawn: %{...}` what of its `state` is different at that moment.
 - `style:` in `defcharacter` names the style of empty hands. The dwarf's punches and kicks are one, `Wyram.Styles.BareHands`.
+
+#### Gadgets
+
+A gadget gives its abilities to a player who wears it in one of the three gadget slots. The keys Z, X and C belong to one slot each:
+
+```elixir
+defmodule Forest.Gadgets do
+  use Wyram.Plugin.Catalog, kind: :gadget
+  alias Wyram.Ability.Hook
+
+  defgadget Vine do
+    %{
+      abilities: [%Hook{range: 12.0}],
+      poses: %{swing: Forest.Poses.Spread},
+      boxes: [%{center: [0.0, 0.2, 0.0], size: [0.1, 0.4, 0.1], color: [84, 140, 60]}]
+    }
+  end
+end
+```
+
+- It has 1 to 4 abilities, up to 16 boxes for its picture in the inventory and on the bar, and optional `poses` that its abilities name.
+- Your ability finds the key of its own slot in the input, whichever slot that is: `gadget` is true while the key is down, `gadget_request` counts its presses, and `gadget_yaw` and `gadget_pitch` are the look at the last press, or nil when it is that of now. It never sees the keys of the other slots there.
+- Compare `gadget_request` with the last count in your `state`. Begin with `drawn: %{request: nil}`, or presses from before the gadget was put on count too.
+- The abilities of a gadget run as early as the `before` and `after` of the others allow. They start anew in each slot, and end when the gadget is taken off.
+- A creature has each ability once. A player that already has one of a gadget can't work with it, and the game doesn't start. Of two worn gadgets with the same ability only the one in the first slot works.
+- Gadgets of every installed plugin are in the inventory of Creative, and nobody wears one at the start. Survival has none yet.
+- A creature that decides for itself needs no gadget: list the ability in its `abilities`, and set `gadget` and `gadget_request` in `decide/1`.
 
 #### Projectiles
 

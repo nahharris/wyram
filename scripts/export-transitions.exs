@@ -8,6 +8,9 @@ alias Wyram.Engine.{BlockRegistry, Collision}
 %{game: %{characters: [player | _]}, content: content} = :erlang.binary_to_term(bytes).catalog
 weapons = for %{kind: :weapon, id: "wyram:" <> name, data: data} <- content, do: {name, data}
 
+hook_gadget =
+  Enum.find_value(content, &(&1.kind == :gadget and &1.id == "wyram:grappling_hook" and &1.data))
+
 descriptor = fn shape ->
   %{
     geometry: %{primitive: :cube},
@@ -47,7 +50,7 @@ sea = terrain.(fn _, y, _ -> if y < 12, do: "water" end)
 look = Input.idle()
 go = %{look | forward: 1.0}
 run = %{go | running: true}
-hook = %{look | hook_request: 1, pitch: 0.78}
+hook = %{look | gadget_1_request: 1, pitch: 0.78}
 still = fn input -> fn _ -> input end end
 
 # What is held in each step since a movement began.
@@ -111,6 +114,7 @@ File.mkdir_p!(folder)
           | grounded: world == plain
         }
 
+        start = State.wear(start, [hook_gadget, nil, nil])
         start = if weapon, do: State.hold(start, weapon), else: start
         before = if from == "rope", do: List.duplicate(hook, 16), else: []
         spread = &Enum.flat_map(&1, fn {count, keys} -> List.duplicate(keys, count) end)

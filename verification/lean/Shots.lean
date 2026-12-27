@@ -12,19 +12,21 @@ open Lynx Numbers
 
 def bool (b : Bool) : Term := if b then Term.true else Term.false
 
--- What one tap does. `out` says whether a hook is out, and `holds` whether a new one would hold.
--- Something that holds gets the next hook. At nothing a hook that is out comes back.
-def press (holds out : Bool) : Bool := holds || !out
-
--- Any number of taps, one after the other.
-def after (holds : Bool) : Nat → Bool → Bool
+-- Any number of taps, one after the other. `out` says whether a hook is out. Each tap shoots one or lets go.
+def after : Nat → Bool → Bool
   | 0, out => out
-  | n + 1, out => after holds n (press holds out)
+  | n + 1, out => after n (!out)
 
 -- The function counts what is new since the count of the step before.
 theorem presses (count seen : Int) :
     Elixir.Wyram.Ability.Hook.«presses/2» (.integer count) (.integer seen) =
       .ok (.integer (max (count - seen) 0)) := by
+  simp [Elixir.Wyram.Ability.Hook.«presses/2»]
+
+-- A gadget that was just put on has no count from before. Whatever the client counted until then, none of
+-- those presses is for it.
+theorem fresh (count : Term) :
+    Elixir.Wyram.Ability.Hook.«presses/2» count (.atom "nil") = .ok (.integer 0) := by
   simp [Elixir.Wyram.Ability.Hook.«presses/2»]
 
 -- What a creature handles over any steps, when it remembers the highest count so far.
@@ -41,82 +43,60 @@ theorem once (seen : Int) (counts : List Int) :
     simp only [handled, List.foldl_cons, ih]
     omega
 
-private theorem afterHolds (n : Nat) (out : Bool) : after true (n + 1) out = true := by
-  induction n generalizing out with
-  | zero => simp [after, press]
-  | succ n ih => rw [after, ih]
-
-private theorem afterNothing (n : Nat) (out : Bool) :
-    after false n out = (if n % 2 = 0 then out else !out) := by
+private theorem turns (n : Nat) (out : Bool) :
+    after n out = (if n % 2 = 0 then out else !out) := by
   induction n generalizing out with
   | zero => simp [after]
   | succ n ih =>
     rw [after, ih]
     have : n % 2 = 0 ∨ n % 2 = 1 := by omega
-    rcases this with h | h <;> cases out <;> simp [press, h, Nat.add_mod]
+    rcases this with h | h <;> cases out <;> simp [h, Nat.add_mod]
 
 -- After any number of taps in one step a hook is out exactly when it would be after the same taps in
 -- steps of their own.
-theorem taps (n : Nat) (out holds : Bool) :
-    Elixir.Wyram.Ability.Hook.«out?/3» (.integer n) (bool out) (bool holds) =
-      .ok (bool (after holds n out)) := by
-  cases n with
-  | zero =>
-    change Elixir.Wyram.Ability.Hook.«out?/3» (.integer 0) _ _ = _
-    simp [Elixir.Wyram.Ability.Hook.«out?/3», after]
-  | succ n =>
-    change Elixir.Wyram.Ability.Hook.«out?/3» (.integer ((n : Int) + 1)) _ _ = _
-    have some : (n : Int) + 1 ≠ 0 := by omega
-    cases holds
-    · rw [afterNothing]
-      have same : ((n : Int) + 1).tmod 2 = ((n : Int) + 1) % 2 :=
-        Int.tmod_eq_emod_of_nonneg (by omega)
-      have parity : (n + 1) % 2 = 0 ∧ ((n : Int) + 1).tmod 2 = 0 ∨
-          (n + 1) % 2 = 1 ∧ ((n : Int) + 1).tmod 2 = 1 := by omega
-      rcases parity with ⟨h, i⟩ | ⟨h, i⟩ <;> cases out <;>
-        simp [Elixir.Wyram.Ability.Hook.«out?/3», bool, h, i, some]
-    · rw [afterHolds]
-      simp [Elixir.Wyram.Ability.Hook.«out?/3», bool, some]
+theorem taps (n : Nat) (out : Bool) :
+    Elixir.Wyram.Ability.Hook.«out?/2» (.integer n) (bool out) = .ok (bool (after n out)) := by
+  rw [turns]
+  have parity : n % 2 = 0 ∧ (n : Int) % 2 = 0 ∨ n % 2 = 1 ∧ (n : Int) % 2 = 1 := by omega
+  rcases parity with ⟨h, i⟩ | ⟨h, i⟩ <;> cases out <;>
+    simp [Elixir.Wyram.Ability.Hook.«out?/2», bool, h, i] <;> rfl
 
 -- How the taps are spread over steps changes nothing.
-theorem split (holds : Bool) (n m : Nat) (out : Bool) :
-    after holds (n + m) out = after holds m (after holds n out) := by
+theorem split (n m : Nat) (out : Bool) : after (n + m) out = after m (after n out) := by
   induction n generalizing out with
   | zero => simp [after]
   | succ n ih =>
     rw [Nat.add_right_comm, after, ih, after]
 
 -- What the last of n + 1 presses does. The ones before it were taps. Without a hook out it shoots.
--- Otherwise it waits while the key is down, and an ended one shoots if the look met something that holds.
-theorem means (n : Nat) (out holds held : Bool) :
-    Elixir.Wyram.Ability.Hook.«means/4» (.integer (n + 1)) (bool out) (bool holds) (bool held) =
-      .ok (.atom (if after holds n out then
-        (if held then "wait" else if holds then "shoot" else "let_go") else "shoot")) := by
+-- Otherwise it keeps hold of the hook while the key is down, and an ended one lets go.
+theorem means (n : Nat) (out held : Bool) :
+    Elixir.Wyram.Ability.Hook.«means/3» (.integer (n + 1)) (bool out) (bool held) =
+      .ok (.atom (if after n out then (if held then "grip" else "let_go") else "shoot")) := by
   have one : (n : Int) + 1 - 1 = n := by omega
-  have before := taps n out holds
-  cases a : after holds n out <;> cases holds <;> cases held <;> rw [a] at before <;>
+  have before := taps n out
+  cases a : after n out <;> cases held <;> rw [a] at before <;>
     simp [bool] at before <;>
-    simp [Elixir.Wyram.Ability.Hook.«means/4», bool, one, before, Runner.differ_atoms, Runner.flag,
+    simp [Elixir.Wyram.Ability.Hook.«means/3», bool, one, before, Runner.differ_atoms, Runner.flag,
       Except.andAlso_eq]
 
--- So a press that found a hook out never shoots while the key is down.
-theorem downThrowsNothing (n : Nat) (out holds : Bool) (found : after holds n out = true) :
-    Elixir.Wyram.Ability.Hook.«means/4» (.integer (n + 1)) (bool out) (bool holds) (bool true) =
-      .ok (.atom "wait") := by
+-- So a press that found a hook out neither lets go nor shoots while the key is down.
+theorem downKeeps (n : Nat) (out : Bool) (found : after n out = true) :
+    Elixir.Wyram.Ability.Hook.«means/3» (.integer (n + 1)) (bool out) (bool true) =
+      .ok (.atom "grip") := by
   rw [means, found]
   rfl
 
--- A tap leaves the same whether it is over in the step of the press or later: one hook if the look met
--- something that holds, and otherwise none.
-theorem tapThrows (n : Nat) (out holds : Bool) (found : after holds n out = true) :
-    Elixir.Wyram.Ability.Hook.«means/4» (.integer (n + 1)) (bool out) (bool holds) (bool false) =
-        .ok (.atom (if holds then "shoot" else "let_go")) ∧
-      after holds (n + 1) out = holds := by
+-- A tap that is over in the step of its press leaves the same as one that ends later: no hook.
+theorem tapLetsGo (n : Nat) (out : Bool) (found : after n out = true) :
+    Elixir.Wyram.Ability.Hook.«means/3» (.integer (n + 1)) (bool out) (bool false) =
+        .ok (.atom "let_go") ∧
+      after (n + 1) out = false := by
   constructor
   · rw [means, found]
     rfl
   · rw [split, found]
-    cases holds <;> rfl
+    rfl
 
 -- A key that goes up while the press waits makes a tap of it, however long the last step was.
 theorem goesUp (time hold : Term) :

@@ -427,7 +427,7 @@ defmodule Wyram.Playground.CoursesTest do
 
     assert elem(far.position, 2) > -10
 
-    # On the way up from the first beam one press goes on to the second.
+    # On the way up from the first beam two presses go on to the second.
     edge = %{landed | position: {2.5, 10.0, -29.5}}
     beams = [{2.5, 24.0, -41.5}, {2.5, 24.0, -61.5}]
 
@@ -438,7 +438,7 @@ defmodule Wyram.Playground.CoursesTest do
     assert z < -73 and z > -87
   end
 
-  test "one press for each beam leads along a row of five, without touching the ground" do
+  test "a tap that lets go and one that shoots lead from beam to beam along a row of five, without touching the ground" do
     course = Playground.course("swing")
     collision = terrain(course)
 
@@ -449,11 +449,10 @@ defmodule Wyram.Playground.CoursesTest do
     last =
       Enum.reduce(beams, body(course, "row"), fn beam, body ->
         swinging = body |> up(collision) |> swing(beam, collision)
-        assert hooks(swinging) == hooks(body) + 1
         swinging
       end)
 
-    assert hooks(last) == 5
+    assert hooks(last) == 9
     landed = last |> let_go(collision) |> until(forward(), collision, & &1.grounded)
     assert {_, 14.0, z} = landed.position
     assert z < -105 and z > -125
@@ -485,7 +484,7 @@ defmodule Wyram.Playground.CoursesTest do
     course = Playground.course("reel")
     collision = terrain(course)
     held = hooked(course, "cliff", {2.5, 23.7, 0.0}, collision)
-    up = %{forward(1) | reeling: true}
+    up = reel(1)
     hanging = until(held, up, collision, &match?(%{kind: :hang, phase: :hold}, &1.action), 200)
     top = until(hanging, %{up | jump: true}, collision, & &1.grounded, 60)
     assert {_, 24.0, z} = top.position
@@ -496,7 +495,7 @@ defmodule Wyram.Playground.CoursesTest do
     course = Playground.course("reel")
     collision = terrain(course)
     below = hooked(course, "roof", {14.5, 20.0, -3.5}, collision)
-    resting = steps(below, %{forward(1) | forward: 0.0, reeling: true}, 300, collision)
+    resting = steps(below, %{reel(1) | forward: 0.0}, 300, collision)
     assert {_, y, z} = resting.position
     assert_in_delta y, 20.0 - 1.8, 0.01
     assert_in_delta z, -3.5, 0.05
@@ -512,9 +511,9 @@ defmodule Wyram.Playground.CoursesTest do
       for reels <- [false, true] do
         # Lets go on the way up, and holds on to whatever it reaches.
         lowest
-        |> steps(%{forward(1) | reeling: reels}, 18, collision)
-        |> step(%{forward(1) | jump: true}, collision)
-        |> until(%{forward(1) | jump: true}, collision, &(&1.grounded or below?(&1, 0.5)), 200)
+        |> steps(if(reels, do: reel(1), else: forward(1)), 28, collision)
+        |> step(%{forward(2) | jump: true}, collision)
+        |> until(%{forward(2) | jump: true}, collision, &(&1.grounded or below?(&1, 0.5)), 200)
       end
 
     assert below?(alone, 12.0)
@@ -524,7 +523,7 @@ defmodule Wyram.Playground.CoursesTest do
   # Stands at a start with a hook that holds at this place.
   defp hooked(course, start, place, collision) do
     body = %{TestCreature.new(Course.start(course, start)) | grounded: true}
-    shoot = %{toward(body, place) | forward: 0.0, hook_request: 1}
+    shoot = %{toward(body, place) | forward: 0.0, gadget_request: 1}
     until(body, shoot, collision, &(rope(&1).state == :attached), 60)
   end
 
@@ -533,9 +532,11 @@ defmodule Wyram.Playground.CoursesTest do
     do: swing(body(course, start), place, collision)
 
   defp swing(body, place, collision) do
-    shoot = %{toward(body, place) | forward: 0.0, hook_request: 1 + hooks(body)}
+    # A tap lets go of the hook that is still out.
+    taps = if out?(body), do: 2, else: 1
+    shoot = %{toward(body, place) | forward: 0.0, gadget_request: hooks(body) + taps}
     held = until(body, shoot, collision, &(rope(&1).state == :attached), 40)
-    until(held, forward(shoot.hook_request), collision, &(&1.mode == :swing))
+    until(held, forward(shoot.gadget_request), collision, &(&1.mode == :swing))
   end
 
   defp let_go(body, collision),
@@ -550,12 +551,17 @@ defmodule Wyram.Playground.CoursesTest do
 
   defp up(body, _collision), do: body
 
+  defp out?(%{abilities: abilities}),
+    do: Enum.any?(abilities, &match?(%{ability: Hook, state: %{rope: %{}}}, &1))
+
   defp hooks(%{abilities: abilities}) do
     [requests] = for %{ability: Hook, state: %{request: requests}} <- abilities, do: requests
     requests
   end
 
-  defp forward(hooks \\ 0), do: %{Input.idle() | forward: 1.0, hook_request: hooks}
+  defp forward(hooks \\ 0), do: %{Input.idle() | forward: 1.0, gadget_request: hooks}
+  # Holds the key of the hook, after so many presses.
+  defp reel(hooks), do: %{forward(hooks + 1) | gadget: true}
   defp below?(%{position: {_, y, _}}, height), do: y < height
 
   defp rope(%{abilities: abilities}) do
@@ -565,7 +571,7 @@ defmodule Wyram.Playground.CoursesTest do
 
   # Where the rope is once a hook had time to fly as far as it goes.
   defp shoot(course, start, pitch, collision) do
-    shoot = %{Input.idle() | hook_request: 1, pitch: pitch}
+    shoot = %{Input.idle() | gadget_request: 1, pitch: pitch}
     body = %{TestCreature.new(Course.start(course, start), with: [%Hook{}]) | grounded: true}
     shot = steps(body, shoot, 60, collision)
     rope(shot)

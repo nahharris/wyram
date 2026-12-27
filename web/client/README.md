@@ -78,9 +78,9 @@ before applying it. These bounds give no measured frame or input latency.
 
 Browsers close the tab on Ctrl+W and switch tabs on Ctrl+1 to 9, and a page
 cannot prevent either. On Windows Left Ctrl runs and zooms while W and the
-number keys are in use. In the browser **Z** takes its place: hold it to run
+number keys are in use. In the browser **R** takes its place: hold it to run
 and turn the wheel with it to zoom. Left Ctrl does nothing there. The
-controls screen and the landing page name Z. Tapping W twice runs on both.
+controls screen and the landing page name R. Tapping W twice runs on both.
 The Windows client keeps Left Ctrl.
 
 ## Work in flight
@@ -111,8 +111,8 @@ instead. Nobody has measured how often a browser reaches this.
 Use a clean browser profile with WebGPU and the official engine. After the
 canvas takes focus, go offline, click to capture, then move with W. Release
 pointer lock while holding W. Movement must stop, the menu must appear and
-resuming must allow fresh movement. Hold Z while moving to run, and check
-that Left Ctrl changes nothing. Open and close inventory with E, cycle
+resuming must allow fresh movement. Hold R while moving to run, and check
+that Left Ctrl changes nothing. Open and close inventory with B, cycle
 the camera with F5, resize the page, then aim down and place and remove a
 blue crystal with the mouse. Check both edits in the scene. Watch for worker
 fetches after startup and for uncaught errors or device loss.

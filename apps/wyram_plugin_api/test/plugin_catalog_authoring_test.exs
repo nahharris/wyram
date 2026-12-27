@@ -783,6 +783,50 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     end
   end
 
+  # The gadget of the guide.
+  defp gadget_source do
+    guide = File.read!(Path.expand("../../../docs/plugins.md", __DIR__))
+    [_, listing] = Regex.run(~r/```elixir\r?\n(defmodule Forest.Gadgets do.*?)```/s, guide)
+
+    posed_source()
+    |> String.replace(
+      "  catalog Forest.Poses\n",
+      "  catalog Forest.Poses\n  catalog Forest.Gadgets\n"
+    )
+    |> Kernel.<>("\n" <> String.replace(listing, "\r\n", "\n"))
+  end
+
+  test "the gadget of the guide compiles, with its abilities and look" do
+    content = compile_plugin!(gadget_source()).catalog.content
+    gadget = Enum.find(content, &(&1.kind == :gadget))
+    assert %Wyram.Character.Gadget{id: "forest:vine", boxes: [_]} = gadget.data
+    assert [%Wyram.Ability.Hook{range: 12.0}] = gadget.data.abilities
+    assert %{"swing" => "forest:spread"} = gadget.data.poses
+  end
+
+  test "mistakes in a gadget name it and say what is wrong" do
+    for {from, to, code, messages} <- [
+          {"range: 12.0", "range: 900", :invalid_content_configuration,
+           ["Forest.Gadgets.Vine", "Wyram.Ability.Hook", "range must be"]},
+          {"[%Hook{range: 12.0}]", "[]", :invalid_content_configuration,
+           ["Forest.Gadgets.Vine", "a gadget needs a list of 1 to 4 abilities"]},
+          {"[%Hook{range: 12.0}]", "[%Hook{}, %Hook{}]", :invalid_content_configuration,
+           ["Forest.Gadgets.Vine", "Wyram.Ability.Hook", "more than once"]},
+          {"size: [0.1, 0.4, 0.1]", "size: [0.1]", :invalid_content_configuration,
+           ["Forest.Gadgets.Vine", "a gadget needs 1 to 16 boxes"]},
+          {"boxes:", "key: 1,\n      boxes:", :invalid_content_configuration,
+           ["Forest.Gadgets.Vine", "gadgets have no :key"]},
+          {"swing: Forest.Poses.Spread", "swing: Forest.Poses.Missing",
+           :unresolved_content_reference, []}
+        ] do
+      source = gadget_source()
+      assert source =~ from
+      assert {:error, [found]} = compile_plugin(String.replace(source, from, to))
+      assert found.code == code
+      for message <- messages, do: assert(found.message =~ message)
+    end
+  end
+
   # The projectile of the guide beside its other weapon.
   defp shooting_source do
     guide = File.read!(Path.expand("../../../docs/plugins.md", __DIR__))
