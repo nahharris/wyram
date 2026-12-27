@@ -593,73 +593,89 @@ defmodule Wyram.Poses.Polearm do
     }
   end
 
-  # The shaft goes out to the side, low above the ground.
-  defsides HookingTripCharge, HookingTripChargeLeft do
+  # The spear is level above the head of the body that slides under it.
+  defsides SlidingStabCharge, SlidingStabChargeLeft do
     %{
       length: 0.25,
       blend: 0.06,
-      own_view: %{parts: [:right_arm], raise: 8},
+      own_view: %{parts: [:right_arm], raise: -6},
       others: :move,
       frames: [
         {0.0,
          %{
-           torso: {14, 0, 16},
-           head: {21, 0, -15},
-           right_arm: {29, 9},
-           right_lower_arm: {6, 0, -3},
-           right_hand: 0
+           torso: {26, -4, 20},
+           head: {9, 0, -19},
+           right_arm: {63, -11},
+           right_lower_arm: {116, 0, 194},
+           right_hand: 70
          }},
         {1.0,
          %{
-           torso: {22, 0, 36},
-           head: {13, 0, -34},
-           right_arm: {44, 3},
-           right_lower_arm: {0, 0, -3},
-           right_hand: 0
+           torso: {22, -8, 30},
+           head: {13, 0, -28},
+           right_arm: {77, -4},
+           right_lower_arm: {91, 0, 211},
+           right_hand: 68
          }}
       ]
     }
   end
 
-  # The shaft sweeps the legs away to the other side.
-  defsides HookingTrip, HookingTripLeft do
+  # Down ahead into the legs, out of the slide.
+  defsides SlidingStab, SlidingStabLeft do
     %{
       length: 0.55,
       blend: 0.05,
-      own_view: %{parts: [:right_arm], raise: 8},
+      own_view: %{parts: [:right_arm], raise: 12},
       others: :move,
       frames: [
         {0.0,
          %{
-           torso: {22, 0, 36},
-           head: {13, 0, -34},
-           right_arm: {44, 3},
-           right_lower_arm: {0, 0, -3},
-           right_hand: 0
+           torso: {22, -8, 30},
+           head: {13, 0, -28},
+           right_arm: {77, -4},
+           right_lower_arm: {91, 0, 211},
+           right_hand: 68
          }},
-        {0.18,
+        {0.16,
          %{
-           torso: {28, 0, -2},
-           head: {7, 0, 2},
-           right_arm: {42, 0},
-           right_lower_arm: {4, 0, 10},
-           right_hand: 0
+           torso: {40, 0, -36},
+           head: {-5, 0, 34},
+           right_arm: {24, 33},
+           right_lower_arm: {77, 0, 174},
+           right_hand: -1
          }},
-        {0.42,
+        {0.38,
          %{
-           torso: {24, 0, -44},
-           head: {11, 0, 42},
-           right_arm: {35, 3},
-           right_lower_arm: {17, 0, -23},
-           right_hand: 0
+           torso: {42, 0, -38},
+           head: {-7, 0, 36},
+           right_arm: {22, 33},
+           right_lower_arm: {78, 0, 174},
+           right_hand: -1
          }},
-        {0.62,
+        {0.58,
          %{
-           torso: {24, 0, -44},
-           head: {11, 0, 42},
-           right_arm: {35, 3},
-           right_lower_arm: {19, 0, -23},
-           right_hand: 0
+           torso: {28, 0, 16},
+           head: {7, 0, -15},
+           right_arm: {41, 1},
+           right_lower_arm: {120, 0, 201},
+           right_hand: 48
+         }},
+        {0.72,
+         %{
+           torso: {23, 0, 11},
+           head: {12, 0, -10},
+           right_arm: {40, -6},
+           right_lower_arm: {117, 0, 135},
+           right_hand: {-4, 72}
+         }},
+        {0.85,
+         %{
+           torso: {15, 0, 6},
+           head: {20, 0, -6},
+           right_arm: {11, 9},
+           right_lower_arm: {111, 0, 65},
+           right_hand: {-59, 27}
          }},
         {1.0,
          %{torso: 0, head: 35, right_arm: {44, 16}, right_lower_arm: {55, 0, 0}, right_hand: 0}}

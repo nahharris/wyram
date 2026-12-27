@@ -41,7 +41,7 @@ defmodule Wyram.Playground.Moves do
 
       strikes([weapon: @spear, left_handed: left], :pierce, [
         ~w(thrust spear_charge low_thrust short_jab diving_thrust rope_thrust),
-        ~w(overhead_stab driving_thrust hooking_trip vaulting_thrust downward_plunge long_plunge)
+        ~w(overhead_stab driving_thrust sliding_stab vaulting_thrust downward_plunge long_plunge)
       ])
     end
   end
@@ -395,7 +395,6 @@ defmodule Wyram.Playground.Moves do
 
   # Not everything that a weapon does is of its own kind.
   defp kind(name, _) when name in ["quick_stab", "downward_stab"], do: :pierce
-  defp kind("hooking_trip", _), do: :blunt
   defp kind(_, kind), do: kind
 
   # Both strikes of a weapon on the body, from further away than anything shorter reaches. A tap on the

@@ -142,7 +142,7 @@ moves = [
   {"spear-air-plunge", [ground], [{look, 4}], [{charge, 16}, {look, 40}]},
   {"spear-slide-thrust", [ground], [{run, 45}, {slide, 6}],
    [{%{slide | punching: true}, 2}, {slide, 24}]},
-  {"spear-slide-trip", [ground], [{run, 45}, {slide, 4}],
+  {"spear-slide-stab", [ground], [{run, 45}, {slide, 4}],
    [{%{slide | kicking: true}, 14}, {slide, 24}]},
   {"spear-roll-jab", [ground], [{go, 40}, {%{go | rolling: true}, 26}, {look, 6}],
    [{slash, 2}, {look, 24}]},

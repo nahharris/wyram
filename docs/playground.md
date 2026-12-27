@@ -61,7 +61,7 @@ The spear reaches a block further, but only along a thin line, so it needs a bet
 | stand or walk | thrust | stab down from above the head |
 | run | charge with the spear ahead | the same stab out of a leap |
 | are in the air | thrust down ahead | plunge at whoever is below |
-| slide | low thrust at the legs | trip with the shaft, to both sides |
+| slide | low thrust at the legs | the same stab, down at the legs |
 | come out of a roll | short jab, less far | the same stab out of a vault |
 | swing on the hook | thrust | long plunge |
 
