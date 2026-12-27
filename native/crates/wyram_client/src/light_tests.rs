@@ -17,7 +17,7 @@ fn inside(matrix: Mat4, place: Vec3) -> bool {
 
 #[test]
 fn the_sun_maps_favor_the_view_ahead_and_the_overhead_map_covers_both_sides() {
-    let maps = maps(EYE, ahead(), toward());
+    let maps = maps(EYE, ahead(), toward(), true);
     for (i, half) in SUN_BOXES.into_iter().enumerate() {
         assert!(inside(maps[i], EYE), "eye in map {i}");
         assert!(inside(maps[i], EYE + ahead() * half * 1.5), "ahead {i}");
@@ -33,7 +33,7 @@ fn the_sun_maps_favor_the_view_ahead_and_the_overhead_map_covers_both_sides() {
 fn moving_the_eye_shifts_maps_by_whole_texels() {
     let mark = Vec3::new(690.0, 40.0, -990.0);
     let texel = |eye: Vec3, ahead: Vec3, map: usize| {
-        let p = maps(eye, ahead, toward())[map].project_point3(mark);
+        let p = maps(eye, ahead, toward(), true)[map].project_point3(mark);
         [p.x, p.y].map(|v| v * SIDE as f32 / 2.0)
     };
     for map in 0..MAPS {
@@ -48,7 +48,7 @@ fn moving_the_eye_shifts_maps_by_whole_texels() {
 
 #[test]
 fn casters_are_kept_only_where_their_shadow_can_reach_the_map() {
-    let maps = maps(EYE, ahead(), toward());
+    let maps = maps(EYE, ahead(), toward(), true);
     let touches = |map: usize, place: Vec3| {
         let corner = |step: f32| (place + Vec3::splat(step)).to_array();
         Reach::new(maps[map], true, false).touches(corner(-8.0), corner(8.0))
@@ -69,7 +69,7 @@ fn casters_are_kept_only_where_their_shadow_can_reach_the_map() {
 
 #[test]
 fn the_last_map_looks_straight_down() {
-    let map = maps(EYE, ahead(), toward())[OVERHEAD];
+    let map = maps(EYE, ahead(), toward(), true)[OVERHEAD];
     let floor = map.project_point3(EYE);
     let roof = map.project_point3(EYE + Vec3::Y * 30.0);
     assert!((floor - roof).truncate().length() < 1e-4);
@@ -79,7 +79,7 @@ fn the_last_map_looks_straight_down() {
 #[test]
 fn looking_straight_down_or_up_keeps_the_maps_finite() {
     for direction in [Vec3::NEG_Y, Vec3::Y] {
-        for map in maps(EYE, direction, toward()) {
+        for map in maps(EYE, direction, toward(), true) {
             assert!(map.is_finite());
             assert!(inside(map, EYE));
         }
@@ -88,43 +88,196 @@ fn looking_straight_down_or_up_keeps_the_maps_finite() {
 
 #[test]
 fn large_maps_wait_their_turn_and_rest_while_nothing_changes() {
-    let mut plan = Plan::default();
-    let here = maps(EYE, ahead(), toward());
-    assert_eq!(plan.step(here), [true; MAPS]);
-    assert_eq!(plan.step(here), [true, true, false, false, false]);
+    let mut plan = Plan::new(Mat4::IDENTITY);
+    let here = maps(EYE, ahead(), toward(), true);
+    assert_eq!(land(&mut plan, here, false), [true; MAPS]);
+    assert_eq!(
+        land(&mut plan, here, false),
+        [true, true, false, false, false]
+    );
 
-    plan.changed();
+    plan.changed(|_| true);
     let mut drawn = [0; MAPS];
     for _ in 0..3 {
-        let due = plan.step(here);
+        let due = land(&mut plan, here, false);
         assert_eq!(due.iter().filter(|due| **due).count(), 3);
         for (count, due) in drawn.iter_mut().zip(due) {
             *count += usize::from(due);
         }
     }
     assert_eq!(drawn, [3, 3, 1, 1, 1]);
-    assert_eq!(plan.step(here), [true, true, false, false, false]);
+    assert_eq!(
+        land(&mut plan, here, false),
+        [true, true, false, false, false]
+    );
+}
+
+/// The maps that draw their land in the next frame.
+fn land(plan: &mut Plan<Mat4>, wanted: [Mat4; MAPS], kept: bool) -> [bool; MAPS] {
+    plan.step(wanted, [None; STEADY], kept).land
+}
+
+/// One frame of a walk at five blocks per second, with a look that sways from side to side.
+fn walk(frame: usize, kept: bool) -> [Mat4; MAPS] {
+    let seconds = frame as f32 / 120.0;
+    let eye = EYE + Vec3::new(3.0, 0.2, -4.0).normalize() * seconds * 5.0;
+    let ahead = glam::Quat::from_rotation_y((seconds * 2.0).sin() * 0.5) * ahead();
+    maps(eye, ahead, toward(), kept)
+}
+
+#[test]
+fn the_nearest_maps_keep_their_land_until_they_move_a_step_or_the_land_or_light_changes() {
+    let mut plan = Plan::new(Mat4::IDENTITY);
+    let here = maps(EYE, ahead(), toward(), true);
+    assert_eq!(land(&mut plan, here, true), [true; MAPS]);
+    assert_eq!(land(&mut plan, here, true), [false; MAPS]);
+    // A step of the eye that is shorter than a step of the maps.
+    let near = maps(EYE + Vec3::splat(0.01), ahead(), toward(), true);
+    assert_eq!(land(&mut plan, near, true), [false; MAPS]);
+    // The light turns.
+    let later = crate::sky::mood(10.5, Default::default()).toward;
+    let turned = maps(EYE, ahead(), later, true);
+    assert_eq!(land(&mut plan, turned, true)[..STEADY], [true; STEADY]);
+    assert_eq!(plan.places[..STEADY], turned[..STEADY]);
+    (0..MAPS).for_each(|_| _ = land(&mut plan, turned, true));
+    assert_eq!(land(&mut plan, turned, true), [false; MAPS]);
+    // The eye walks on.
+    let away = maps(EYE + Vec3::X * 30.0, ahead(), later, true);
+    assert_eq!(land(&mut plan, away, true)[..STEADY], [true; STEADY]);
+
+    let mut drawn = [[0; STEADY]; 2];
+    for (kept, drawn) in [false, true].into_iter().zip(&mut drawn) {
+        let mut plan = Plan::new(Mat4::IDENTITY);
+        land(&mut plan, walk(0, kept), kept);
+        for frame in 1..=120 {
+            let land = land(&mut plan, walk(frame, kept), kept);
+            (0..STEADY).for_each(|map| drawn[map] += usize::from(land[map]));
+        }
+    }
+    let [every, kept] = drawn;
+    assert_eq!(every, [120; STEADY]);
+    assert!(kept[0] <= 30 && kept[1] <= 30, "{kept:?}");
+}
+
+#[test]
+fn a_change_of_land_marks_only_the_maps_that_hold_it() {
+    let here = maps(EYE, ahead(), toward(), true);
+    let marked = |place: Vec3| {
+        let mut plan = Plan::new(Mat4::IDENTITY);
+        land(&mut plan, here, true);
+        let (low, high) = ((place - 8.0).to_array(), (place + 8.0).to_array());
+        plan.changed(|map| Reach::new(*map, false, false).touches(low, high));
+        plan.stale
+    };
+    let ground = EYE + ahead() * 10.0;
+    let aside = toward().cross(Vec3::Y).normalize();
+    assert_eq!(marked(ground), [true; MAPS]);
+    assert_eq!(
+        marked(ground + aside * 60.0),
+        [false, true, true, true, true]
+    );
+    assert_eq!(
+        marked(ground + aside * 200.0),
+        [false, false, true, true, true]
+    );
+    assert_eq!(
+        marked(ground + aside * 800.0),
+        [false, false, false, true, false]
+    );
+    assert_eq!(marked(ground + aside * 5000.0), [false; MAPS]);
+    // A mountain towards the sun throws its shadow from far away.
+    assert_eq!(
+        marked(ground + toward() * 600.0),
+        [true, true, true, true, false]
+    );
+}
+
+/// Otherwise the picture would reach past a map that waits for its next step, or shadows would
+/// crawl while it waits.
+#[test]
+fn while_walking_and_turning_pixels_use_a_part_of_each_kept_map_that_lies_inside_it() {
+    let mark = EYE + Vec3::new(4.0, -1.0, 3.0);
+    for frame in 0..600 {
+        let seconds = frame as f32 / 120.0;
+        let eye = EYE + Vec3::new(3.0, 0.2, -4.0).normalize() * seconds * 5.0;
+        let ahead = glam::Quat::from_rotation_y((seconds * 2.0).sin() * 0.5) * ahead();
+        let drawn = maps(eye, ahead, toward(), true);
+        let smooth = maps(eye, ahead, toward(), false);
+        let asides = asides(&drawn, eye, ahead, toward());
+        for map in 0..STEADY {
+            let texel = |maps: &[Mat4; MAPS]| {
+                let place = maps[map].project_point3(mark);
+                Vec2::new(place.x, -place.y) * SIDE as f32 / 2.0
+            };
+            let aside = Vec2::new(asides[map][0], asides[map][1]) * SIDE as f32;
+            // The part that counts lies where the map would lie if it moved texel by texel.
+            let apart = texel(&smooth) - texel(&drawn);
+            assert!(
+                (apart - aside).abs().max_element() < 0.02,
+                "{apart} {aside}"
+            );
+            assert!(
+                (aside - aside.round()).abs().max_element() < 0.02,
+                "{aside}"
+            );
+            // It ends 0.485 of the width from its middle, and pixels look three texels further.
+            let reach = 0.485 * SIDE as f32 + aside.abs().max_element() + 3.0;
+            assert!(reach <= SIDE as f32 / 2.0, "map {map} ends at {reach}");
+            assert!(aside.abs().max_element() <= STRIDE / 2.0 + 0.02);
+        }
+        assert_eq!(asides[STEADY..], [[0.0; 4]; OVERHEAD - STEADY]);
+    }
+}
+
+#[test]
+fn a_patch_holds_every_texel_that_its_box_can_fall_on() {
+    let map = maps(EYE, ahead(), toward(), true)[0];
+    let around = [
+        EYE + Vec3::new(2.0, -3.0, 1.0),
+        EYE + Vec3::new(3.5, -0.5, 2.5),
+    ];
+    let Patch { low, high } = patch(map, around).unwrap();
+    for corner in 0..27 {
+        let part = Vec3::new(
+            (corner % 3) as f32,
+            (corner / 3 % 3) as f32,
+            (corner / 9) as f32,
+        ) / 2.0;
+        let place = map.project_point3(around[0] + (around[1] - around[0]) * part);
+        let texel = (Vec2::new(place.x, -place.y) * 0.5 + 0.5) * SIDE as f32;
+        assert!(low[0] as f32 + 1.0 <= texel.x && texel.x + 1.0 <= high[0] as f32);
+        assert!(low[1] as f32 + 1.0 <= texel.y && texel.y + 1.0 <= high[1] as f32);
+    }
+    // A dwarf covers a small part of the nearest map, so little is drawn again for it.
+    assert!((high[0] - low[0]) * (high[1] - low[1]) < SIDE * SIDE / 16);
+    assert!(high[0] <= SIDE && high[1] <= SIDE);
+    let far = [around[0] + Vec3::X * 500.0, around[1] + Vec3::X * 500.0];
+    assert_eq!(patch(map, far), None);
+    assert_eq!(super::around(std::iter::empty()), None);
+    let corners = [[1.0, 5.0, -2.0], [0.0, 7.0, 3.0]].into_iter();
+    let expected = [Vec3::new(0.0, 5.0, -2.0), Vec3::new(1.0, 7.0, 3.0)];
+    assert_eq!(super::around(corners), Some(expected));
 }
 
 /// Pixels look places up with the matrix that a map was really drawn with.
 #[test]
 fn a_map_keeps_its_place_until_it_is_drawn_again() {
-    let mut plan = Plan::default();
-    let here = maps(EYE, ahead(), toward());
-    let there = maps(EYE + Vec3::X * 5000.0, ahead(), toward());
-    plan.step(here);
+    let mut plan = Plan::new(Mat4::IDENTITY);
+    let here = maps(EYE, ahead(), toward(), true);
+    let there = maps(EYE + Vec3::X * 5000.0, ahead(), toward(), true);
+    land(&mut plan, here, false);
     for _ in 0..3 {
-        let due = plan.step(there);
+        let due = land(&mut plan, there, false);
         for map in 0..MAPS {
             if due[map] {
-                assert_eq!(plan.matrices[map], there[map]);
+                assert_eq!(plan.places[map], there[map]);
             }
         }
         if !due[2] {
-            assert!(plan.matrices[2] == here[2] || plan.matrices[2] == there[2]);
+            assert!(plan.places[2] == here[2] || plan.places[2] == there[2]);
         }
     }
-    assert_eq!(plan.matrices, there);
+    assert_eq!(plan.places, there);
 }
 
 #[test]
@@ -145,7 +298,7 @@ fn the_map_of_the_last_sun_is_only_drawn_while_something_needs_it() {
 
 #[test]
 fn a_few_steps_leave_the_large_maps_in_place() {
-    let steps = |i: usize| maps(EYE + Vec3::X * 0.4 * i as f32, ahead(), toward());
+    let steps = |i: usize| maps(EYE + Vec3::X * 0.4 * i as f32, ahead(), toward(), true);
     for map in STEADY..MAPS {
         let moved = (1..20).filter(|i| steps(*i)[map] != steps(i - 1)[map]);
         assert!(moved.count() <= 2, "map {map}");
@@ -415,7 +568,7 @@ fn loaded_seabeds_fit_the_water_map_even_when_looking_down() {
     // Eleven loaded chunks and two retained ones, with the eye at the
     // opposite edge of its own chunk.
     for ahead in [Vec3::NEG_Y, Vec3::X] {
-        let map = maps(EYE, ahead, toward())[OVERHEAD];
+        let map = maps(EYE, ahead, toward(), true)[OVERHEAD];
         for side in [Vec3::X, Vec3::Z, Vec3::NEG_X, Vec3::NEG_Z] {
             assert!(inside(map, EYE + side * 224.0 - Vec3::Y * 20.0));
         }
@@ -503,4 +656,33 @@ fn the_air_and_its_mirror_have_a_color_straight_up_and_down() {
     let _ = device.poll(wgpu::PollType::wait_indefinitely());
     let found = read.slice(..).get_mapped_range().unwrap().to_vec();
     assert_eq!(bytemuck::cast_slice::<u8, u32>(&found), [0, 0]);
+}
+
+/// What stands nearer to the sun hides what lies behind it, so it is drawn first.
+#[test]
+fn land_enters_a_map_from_near_to_far_as_the_light_sees_it() {
+    let map = maps(EYE, ahead(), toward(), true)[1];
+    let towards = |blocks: f32| {
+        let low = EYE + toward() * blocks;
+        ([low.to_array(), (low + 16.0).to_array()], blocks)
+    };
+    let aside = toward().cross(Vec3::Y).normalize() * 400.0;
+    let outside = ([aside.to_array(), (aside + 16.0).to_array()], 0.0);
+    let boxes = [
+        towards(40.0),
+        towards(-30.0),
+        outside,
+        towards(300.0),
+        towards(0.0),
+    ];
+    let mut reach = Reach::new(map, true, false);
+    assert_eq!(
+        reach.nearest_first(boxes.into_iter()),
+        [300.0, 40.0, 0.0, -30.0]
+    );
+    reach.ordered = false;
+    assert_eq!(
+        reach.nearest_first(boxes.into_iter()),
+        [40.0, -30.0, 300.0, 0.0]
+    );
 }
