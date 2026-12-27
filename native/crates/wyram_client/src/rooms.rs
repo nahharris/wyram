@@ -75,7 +75,7 @@ impl Free {
 
     /// Whether nobody has room here.
     pub fn is_whole(&self) -> bool {
-        self.parts == [[0, self.size]]
+        matches!(self.parts[..], [[0, end]] if end == self.size)
     }
 
     #[cfg(kani)]
