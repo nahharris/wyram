@@ -100,7 +100,22 @@ defmodule Wyram.Ability.Draw do
   end
 
   @impl true
-  def update(%{state: state, input: input} = turn) do
+  def update(turn) do
+    {%{state: state} = turn, pressed} = noted(turn)
+
+    cond do
+      Blow.rolls?(turn) -> drop(turn, wants?(turn, pressed))
+      not Blow.free?(turn) -> put_in(drop(turn, false).state.taps, false)
+      state.drawn != nil -> go_on(turn)
+      pressed -> begin(turn)
+      state.taps -> quick(turn)
+      true -> turn
+    end
+    |> publish()
+  end
+
+  # The time and the keys of this step, and whether a draw is wanted.
+  defp noted(%{state: state, input: input} = turn) do
     pressed = (input.kicking and not state.held) or state.waits
     taps = (input.punching and not state.tapped) or state.taps
 
@@ -114,17 +129,7 @@ defmodule Wyram.Ability.Draw do
         taps: taps and turn.settings.quick_speed > 0
     }
 
-    turn = %{turn | state: state}
-
-    cond do
-      Blow.rolls?(turn) -> drop(turn, wants?(turn, pressed))
-      not Blow.free?(turn) -> put_in(drop(turn, false).state.taps, false)
-      state.drawn != nil -> go_on(turn)
-      pressed -> begin(turn)
-      state.taps -> quick(turn)
-      true -> turn
-    end
-    |> publish()
+    {%{turn | state: state}, pressed}
   end
 
   defp wants?(turn, pressed), do: turn.input.kicking and (pressed or turn.state.drawn != nil)

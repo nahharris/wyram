@@ -213,7 +213,7 @@ defmodule Wyram.Weapons do
           color: [112, 74, 44]
         },
         %{
-          center: [0.0, Units.pixels(2.8000000000000003), Units.pixels(0.3)],
+          center: [0.0, Units.pixels(2.8), Units.pixels(0.3)],
           size: [Units.pixels(0.5), Units.pixels(1.2), Units.pixels(0.45)],
           color: [112, 74, 44]
         },
@@ -223,7 +223,7 @@ defmodule Wyram.Weapons do
           color: [112, 74, 44]
         },
         %{
-          center: [0.0, Units.pixels(4.449999999999999), Units.pixels(1.0)],
+          center: [0.0, Units.pixels(4.45), Units.pixels(1.0)],
           size: [Units.pixels(0.36), Units.pixels(0.7), Units.pixels(0.36)],
           color: [196, 180, 146]
         },

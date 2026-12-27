@@ -93,6 +93,19 @@ The throwing knife stabs from close by or flies. Hold the right button for 0.4 s
 
 Knives stay in blocks and in the dummies. They fall out of a dummy after ten seconds and lie around for five minutes.
 
+The bow shoots with both buttons. A left click is a quick, weak shot. Holding the right button draws for one second, and letting go shoots. With a full draw the marks at the crosshair are golden, and the arrow flies fastest, straightest and hits hardest. Each movement has its own way to draw:
+
+| You | Left click | Hold and let go of right click |
+| --- | --- | --- |
+| stand or walk | quick shot from in front of the chest | draw to the cheek with the side to the target |
+| run | flick from beside the hip | draw low, with the bow aslant |
+| are in the air | shoot down over the bow | draw with the back bent and the bow high |
+| slide | shoot from the hip | draw lying back, with the bow level |
+| come out of a roll | shoot up from the knees | draw bent low, and rise with the shot |
+| swing on the hook | one quick arrow, and back to the rope | draw with both hands while the belt holds the rope |
+
+One arrow in four breaks at the end of its flight.
+
 Click during a roll, and the attack comes at its end. A script can also hit the dummies directly; see `hit` in [automation](automation.md).
 
 The smooth block and the dummies are not part of the game. They come from a small plugin, `test/fixtures/plugins/test_playground`, that only the playground installs.

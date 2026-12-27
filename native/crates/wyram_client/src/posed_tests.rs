@@ -630,7 +630,7 @@ fn a_wrong_pose_is_left_out_with_a_reason_and_the_others_stay() {
             .contains("duplicate")
     );
     assert!(
-        validate(vec![good(); 257])
+        validate(vec![good(); 513])
             .unwrap_err()
             .contains("too many")
     );
@@ -1123,6 +1123,51 @@ fn a_hand_turns_what_it_holds_and_leaves_the_arm_alone() {
         };
         let turn = way(held).normalize().dot(way(moved).normalize());
         assert!(turn.abs() < 0.03, "{side}: {turn}");
+    }
+}
+
+/// The string of the bow goes from 1.15 to 5.6 pixels behind the grip.
+#[test]
+fn the_other_hand_stays_at_the_string_through_every_draw() {
+    let rig = dwarf();
+    let Catalog { poses, .. } =
+        serde_json::from_str(include_str!("fixtures/dwarves.json")).unwrap();
+    let poses = Poses::import(poses);
+    let string: crate::rig::Bowstring = serde_json::from_value(json!({
+        "ends": [[0., 0.575, 0.14375], [0., -0.55, 0.14375]], "rest": [0., 0.0875, 0.14375],
+        "drawn": [0., 0.0875, 0.7], "color": [1, 2, 3]}))
+    .unwrap();
+    for draw in [
+        "bow",
+        "running_bow",
+        "falling_bow",
+        "sliding_bow",
+        "rising_bow",
+        "rope_bow",
+    ] {
+        for (left, side) in [(false, ""), (true, "_left")] {
+            let motion = poses.get(&format!("wyram:{draw}_draw{side}")).expect(draw);
+            for step in 0..=100 {
+                let part = step as f32 / 100.;
+                let at = string.middle(part);
+                let mut pose = motion.pose(&rig, [0.; 2], part);
+                let before = rig.palms(&pose, left, at);
+                rig.grasp(&mut pose, left, at, 1.);
+                let [main, wanted, other] = rig.palms(&pose, left, at);
+                assert!(main.distance(before[0]) < 1e-4, "the bow stays in its hand");
+                let miss = other.distance(wanted) * 8.;
+                assert!(miss < 0.6, "{draw}{side} at {step}: {miss} pixels");
+            }
+        }
+    }
+    // Both halves meet where the hand is.
+    for part in [0., 0.5, 1.] {
+        for ((half, place), end) in string.halves(part).iter().zip(string.ends) {
+            let reach = half.size[1] * 0.5;
+            let tips = [-reach, reach].map(|y| place.transform_point3(Vec3::Y * y));
+            assert!(tips[0].distance(string.middle(part)) < 0.02);
+            assert!(tips[1].distance(Vec3::from_array(end)) < 0.02);
+        }
     }
 }
 

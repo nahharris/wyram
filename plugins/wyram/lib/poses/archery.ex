@@ -19,21 +19,21 @@ defmodule Wyram.Poses.Archery do
       frames: [
         {0.0,
          %{
-           torso: {4, 0, -26},
-           head: {-3, 0, 25},
-           right_arm: {63, 24, -42},
-           right_lower_arm: 36,
-           right_hand: {40, 60, 17},
+           torso: {4, 0, -12},
+           head: {-3, 0, 11},
+           right_arm: {80, -25, -42},
+           right_lower_arm: 5,
+           right_hand: {62, 60, -15},
            left_arm: {50, 20},
            left_lower_arm: 80
          }},
         {0.35,
          %{
-           torso: {2, 0, -44},
-           head: {-2, 0, 42},
-           right_arm: {74, 44, -38},
-           right_lower_arm: 31,
-           right_hand: {20, 53, 37},
+           torso: {2, 0, -33},
+           head: {-2, 0, 31},
+           right_arm: {81, 5, -47},
+           right_lower_arm: 19,
+           right_hand: {29, 66, 15},
            left_arm: {60, 30},
            left_lower_arm: 95
          }},
@@ -165,21 +165,21 @@ defmodule Wyram.Poses.Archery do
       frames: [
         {0.0,
          %{
-           torso: {14, 0, -20},
-           head: {-10, 0, 19},
-           right_arm: {73, 17, -46},
+           torso: {14, 0, -3},
+           head: {-10, 0, 3},
+           right_arm: {81, -29, -41},
            right_lower_arm: 5,
-           right_hand: {60, 73, 36},
+           right_hand: {85, 69, -18},
            left_arm: {50, 20},
            left_lower_arm: 80
          }},
         {0.35,
          %{
-           torso: {15, 0, -38},
-           head: {-11, 0, 36},
-           right_arm: {93, 36, -49},
+           torso: {15, 0, -26},
+           head: {-11, 0, 24},
+           right_arm: {93, -6, -47},
            right_lower_arm: 5,
-           right_hand: {3, 66, 89},
+           right_hand: {16, 83, 50},
            left_arm: {60, 30},
            left_lower_arm: 95
          }},
@@ -311,21 +311,21 @@ defmodule Wyram.Poses.Archery do
       frames: [
         {0.0,
          %{
-           torso: {-4, 0, -24},
-           head: {3, 0, 23},
-           right_arm: {90, 14, -49},
-           right_lower_arm: 11,
-           right_hand: {23, 42, 31},
+           torso: {-4, 0, -8},
+           head: {3, 0, 8},
+           right_arm: {87, -27, -40},
+           right_lower_arm: 5,
+           right_hand: {33, 60, 9},
            left_arm: {50, 20},
            left_lower_arm: 80
          }},
         {0.35,
          %{
-           torso: {-9, 0, -41},
-           head: {7, 0, 39},
-           right_arm: {89, 32, -48},
-           right_lower_arm: 10,
-           right_hand: {21, 38, 34},
+           torso: {-8, 0, -29},
+           head: {6, 0, 28},
+           right_arm: {85, -4, -47},
+           right_lower_arm: 5,
+           right_hand: {14, 65, 34},
            left_arm: {60, 30},
            left_lower_arm: 95
          }},
@@ -333,9 +333,9 @@ defmodule Wyram.Poses.Archery do
          %{
            torso: {-14, 0, -58},
            head: {10, 0, 55},
-           right_arm: {50, 63, -9},
-           right_lower_arm: 52,
-           right_hand: {1, 31, 33},
+           right_arm: {28, 64, 13},
+           right_lower_arm: 58,
+           right_hand: {-5, 38, 48},
            left_arm: {70, 40},
            left_lower_arm: 110
          }}
@@ -355,9 +355,9 @@ defmodule Wyram.Poses.Archery do
          %{
            torso: {-14, 0, -58},
            head: {10, 0, 55},
-           right_arm: {50, 63, -9},
-           right_lower_arm: 52,
-           right_hand: {1, 31, 33},
+           right_arm: {28, 64, 13},
+           right_lower_arm: 58,
+           right_hand: {-5, 38, 48},
            left_arm: {74, 46},
            left_lower_arm: 100
          }},
@@ -365,9 +365,9 @@ defmodule Wyram.Poses.Archery do
          %{
            torso: {-14, 0, -58},
            head: {10, 0, 55},
-           right_arm: {52, 62, -12},
-           right_lower_arm: 46,
-           right_hand: {-14, 19, 41},
+           right_arm: {31, 63, 8},
+           right_lower_arm: 52,
+           right_hand: {-20, 26, 54},
            left_arm: {20, 74},
            left_lower_arm: 70
          }},
@@ -375,9 +375,9 @@ defmodule Wyram.Poses.Archery do
          %{
            torso: {-14, 0, -58},
            head: {10, 0, 55},
-           right_arm: {51, 61, -13},
-           right_lower_arm: 45,
-           right_hand: {-19, 14, 44},
+           right_arm: {31, 63, 8},
+           right_lower_arm: 51,
+           right_hand: {-25, 21, 55},
            left_arm: {-4, 56},
            left_lower_arm: 60
          }},
@@ -407,9 +407,9 @@ defmodule Wyram.Poses.Archery do
          %{
            torso: {14, 0, -26},
            head: {-10, 0, 25},
-           right_arm: {106, 11, -54},
+           right_arm: {107, 15, -55},
            right_lower_arm: 5,
-           right_hand: {31, 43, 25},
+           right_hand: {21, 52, 46},
            left_arm: {56, 30},
            left_lower_arm: 100
          }},
@@ -417,9 +417,9 @@ defmodule Wyram.Poses.Archery do
          %{
            torso: {14, 0, -26},
            head: {-10, 0, 25},
-           right_arm: {105, 12, -54},
+           right_arm: {105, 16, -54},
            right_lower_arm: 5,
-           right_hand: {13, 34, 37},
+           right_hand: {4, 41, 55},
            left_arm: {14, 50},
            left_lower_arm: 86
          }},
@@ -427,9 +427,9 @@ defmodule Wyram.Poses.Archery do
          %{
            torso: {14, 0, -26},
            head: {-10, 0, 25},
-           right_arm: {104, 12, -54},
+           right_arm: {105, 16, -54},
            right_lower_arm: 5,
-           right_hand: {10, 32, 39},
+           right_hand: {0, 38, 56},
            left_arm: {0, 40},
            left_lower_arm: 70
          }},
@@ -457,21 +457,21 @@ defmodule Wyram.Poses.Archery do
       frames: [
         {0.0,
          %{
-           torso: {20, 0, -22},
-           head: {15, 0, 21},
-           right_arm: {54, 7, -47},
+           torso: {20, 0, -8},
+           head: {15, 0, 7},
+           right_arm: {62, -29, -46},
            right_lower_arm: 5,
-           right_hand: {128, 110, -31},
+           right_hand: {74, 100},
            left_arm: {50, 20},
            left_lower_arm: 80
          }},
         {0.35,
          %{
-           torso: {18, 0, -37},
-           head: {17, 0, 35},
-           right_arm: {51, 23, -42},
+           torso: {18, 0, -27},
+           head: {17, 0, 26},
+           right_arm: {60, -8, -47},
            right_lower_arm: 5,
-           right_hand: {117, 136, -6},
+           right_hand: {85, 125, 4},
            left_arm: {60, 30},
            left_lower_arm: 95
          }},
@@ -603,21 +603,21 @@ defmodule Wyram.Poses.Archery do
       frames: [
         {0.0,
          %{
-           torso: {26, 0, -18},
-           head: {-20, 0, 17},
-           right_arm: {87, 10, -48},
+           torso: {26, 0, -3},
+           head: {-20, 0, 3},
+           right_arm: {92, -30, -38},
            right_lower_arm: 5,
-           right_hand: {41, 80, 55},
+           right_hand: {97, 74, -24},
            left_arm: {50, 20},
            left_lower_arm: 80
          }},
         {0.35,
          %{
-           torso: {27, 0, -35},
-           head: {-20, 0, 33},
-           right_arm: {105, 29, -55},
+           torso: {27, 0, -24},
+           head: {-20, 0, 23},
+           right_arm: {104, -9, -49},
            right_lower_arm: 5,
-           right_hand: {-28, 65, 125},
+           right_hand: {116, 97, -43},
            left_arm: {60, 30},
            left_lower_arm: 95
          }},
@@ -627,7 +627,7 @@ defmodule Wyram.Poses.Archery do
            head: {-21, 0, 49},
            right_arm: {121, 57, -62},
            right_lower_arm: 38,
-           right_hand: {-43, 53, 114},
+           right_hand: {137, 127, -66},
            left_arm: {70, 40},
            left_lower_arm: 110
          }}
@@ -649,7 +649,7 @@ defmodule Wyram.Poses.Archery do
            head: {-21, 0, 49},
            right_arm: {121, 57, -62},
            right_lower_arm: 38,
-           right_hand: {-43, 53, 114},
+           right_hand: {137, 127, -66},
            left_arm: {74, 46},
            left_lower_arm: 100
          }},
@@ -659,7 +659,7 @@ defmodule Wyram.Poses.Archery do
            head: {-21, 0, 49},
            right_arm: {119, 57, -61},
            right_lower_arm: 35,
-           right_hand: {-52, 41, 107},
+           right_hand: {128, 139, -73},
            left_arm: {20, 74},
            left_lower_arm: 70
          }},
@@ -669,7 +669,7 @@ defmodule Wyram.Poses.Archery do
            head: {-21, 0, 49},
            right_arm: {118, 57, -60},
            right_lower_arm: 34,
-           right_hand: {-55, 37, 104},
+           right_hand: {125, 143, -76},
            left_arm: {-4, 56},
            left_lower_arm: 60
          }},
@@ -749,11 +749,11 @@ defmodule Wyram.Poses.Archery do
       frames: [
         {0.0,
          %{
-           torso: {-6, 0, -22},
-           head: {4, 0, 21},
-           right_arm: {70, 9, -46},
+           torso: {-6, 0, -7},
+           head: {4, 0, 7},
+           right_arm: {73, -27, -43},
            right_lower_arm: 5,
-           right_hand: {41, 63, 33},
+           right_hand: {54, 66, -2},
            left_arm: {50, 20},
            left_lower_arm: 80,
            left_leg: {34, 5},
@@ -763,11 +763,11 @@ defmodule Wyram.Poses.Archery do
          }},
         {0.35,
          %{
-           torso: {-9, 0, -40},
-           head: {7, 0, 38},
-           right_arm: {73, 30, -43},
+           torso: {-8, 0, -29},
+           head: {6, 0, 27},
+           right_arm: {75, -4, -46},
            right_lower_arm: 5,
-           right_hand: {17, 62, 58},
+           right_hand: {22, 75, 35},
            left_arm: {60, 30},
            left_lower_arm: 95
          }},

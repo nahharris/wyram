@@ -9,7 +9,6 @@ defmodule Wyram.Character.Weapon do
   - `second_grip`: where the other hand holds a two-handed weapon, as a place in the same units. That arm
     follows the weapon by itself, so a pose turns only the main one. It lets go for a rope, and for an
     action that isn't a strike, such as climbing. nil for a weapon of one hand.
-
   - `string`: the string of a bow, or nil. `ends` are the two places where it is tied, `rest` is its middle at
     rest, and `drawn` its middle at a full draw. Between those the client draws it, with what the weapon shoots
     on it, and the other hand holds its middle while an ability shows `:draw` with `pulls`.

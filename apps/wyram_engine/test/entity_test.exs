@@ -425,6 +425,7 @@ defmodule Wyram.EntityTest do
       assert_in_delta speed, 40.0, 1.0e-9
       assert_in_delta harm, 0.3, 1.0e-9
       assert {:error, _} = Wyram.Ability.validate(%Draw{least_speed: 50.0, speed: 40.0})
+      assert {:error, _} = Wyram.Ability.validate(%Draw{quick_speed: 50.0, speed: 40.0})
     end
 
     test "a press during the cooldown waits for its end" do
@@ -471,6 +472,52 @@ defmodule Wyram.EntityTest do
 
       assert {_, %{me: %{action: nil, abilities: [%{state: %{drawn: drawn}} | _]}}} = after_it
       assert drawn > 0.0 and drawn < 0.3
+    end
+
+    test "a click shoots at once, and a click during the cooldown shoots at its end" do
+      quick = drawer(cooldown: 0.5, quick_speed: 22.0, quick_harm: 0.12)
+      world = step(world(%{me: armed(quick, @straight)}), air(), %{me: @press})
+      assert [%{shot: %{speed: 22.0, harm: 0.12}}] = all(world)
+
+      again = world |> step(air()) |> step(air(), %{me: @press})
+      assert length(all(steps(again, air(), 20))) == 1
+      assert length(all(steps(again, air(), 60))) == 2
+      # Only a weapon with a quick shot has one.
+      assert all(step(world(%{me: armed(drawer(), @straight)}), air(), %{me: @press})) == []
+    end
+
+    test "no order of keys shoots faster than the cooldown, or anything else than a shot of the bow" do
+      :rand.seed(:exsss, {3, 4, 0})
+      settings = [cooldown: 0.5, quick_speed: 22.0, quick_harm: 0.12]
+
+      counts =
+        for _ <- 1..60 do
+          start = {world(%{me: armed(drawer(settings), @straight)}), {false, false}, []}
+
+          {_, _, shots} =
+            Enum.reduce(1..200, start, fn at, {world, keys, shots} ->
+              {left, right} =
+                keys =
+                if :rand.uniform(6) == 1,
+                  do: {:rand.uniform(2) == 1, :rand.uniform(2) == 1},
+                  else: keys
+
+              menu = :rand.uniform(80) == 1
+              input = %{Input.idle() | punching: left, kicking: right, cancel_actions: menu}
+
+              # Each step starts without the earlier arrows, so whatever is there afterwards is new.
+              {%{all: now}, bodies} = step(world, ground(), %{me: input})
+              new = for {_, %{shot: shot}} <- now, do: {at, shot}
+              {{Entities.new(1), bodies}, keys, new ++ shots}
+            end)
+
+          for {_, shot} <- shots, do: assert(shot.speed >= 10.0 and shot.speed <= 40.0)
+          times = shots |> Enum.map(&elem(&1, 0)) |> Enum.reverse()
+          for [a, b] <- Enum.chunk_every(times, 2, 1, :discard), do: assert(b - a >= 25)
+          length(shots)
+        end
+
+      assert Enum.sum(counts) > 60
     end
 
     test "without a projectile nothing is shot" do

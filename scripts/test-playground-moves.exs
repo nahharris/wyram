@@ -15,12 +15,6 @@ defmodule Wyram.Playground.Moves do
   # The keys that act once per press, and what counts them.
   @presses [jump: :jumps, hook: :hooks, rolling: :rolls, punching: :punches, kicking: :kicks]
 
-  # The places of the weapons in the list that the client gets.
-  @hammer 0
-  @sword 1
-  @spear 2
-  @knife 3
-
   def run do
     for course <- Playground.courses() do
       play(course, start(course.id), &finish(course.id, &1))
@@ -35,26 +29,34 @@ defmodule Wyram.Playground.Moves do
 
     first_strikes()
     throws()
+    shots()
 
     for left <- [false, true] do
-      strikes([weapon: @sword, left_handed: left], :cut, [
+      strikes([weapon: weapon("short_sword"), left_handed: left], :cut, [
         ~w(slash passing_slash low_cut quick_stab air_slash rope_slash),
         ~w(big_slash leaping_cut rising_slash rising_cut downward_stab spinning_cut)
       ])
 
-      strikes([weapon: @spear, left_handed: left], :pierce, [
+      strikes([weapon: weapon("spear"), left_handed: left], :pierce, [
         ~w(thrust spear_charge low_thrust short_jab diving_thrust rope_thrust),
         ~w(overhead_stab driving_thrust sliding_stab vaulting_thrust downward_plunge long_plunge)
       ])
 
-      strikes([weapon: @hammer, left_handed: left], :blunt, [
+      strikes([weapon: weapon("battle_hammer"), left_handed: left], :blunt, [
         ~w(hammer_swing running_swing hammer_sweep hammer_jab hammer_chop rope_swing),
         ~w(overhead_smash ram upward_swing rising_swing ground_smash rope_smash)
       ])
 
-      strikes([weapon: @knife, left_handed: left], :pierce, [
+      strikes([weapon: weapon("throwing_knife"), left_handed: left], :pierce, [
         ~w(knife_stab passing_stab low_stab rising_stab falling_stab rope_stab),
         ~w(knife_throw running_throw sliding_throw rising_throw falling_throw rope_throw)
+      ])
+
+      strikes([weapon: weapon("bow"), left_handed: left], :pierce, [
+        ~w(bow_quick_shot running_bow_quick_shot sliding_bow_quick_shot rising_bow_quick_shot
+           falling_bow_quick_shot rope_bow_quick_shot),
+        ~w(bow_shot running_bow_shot sliding_bow_shot rising_bow_shot falling_bow_shot
+           rope_bow_shot)
       ])
     end
   end
@@ -414,12 +416,15 @@ defmodule Wyram.Playground.Moves do
   # heavy one is worth two fifths of a full charge.
   defp first_strikes do
     for {weapon, id, kind, far, light, heavy} <- [
-          {@sword, "wyram:short_sword", :cut, 2.9, {"slash", 0.25}, {"big_slash", 0.2}},
-          {@spear, "wyram:spear", :pierce, 3.9, {"thrust", 0.2}, {"overhead_stab", 0.18}},
-          {@hammer, "wyram:battle_hammer", :blunt, 2.9, {"hammer_swing", 0.35},
+          {weapon("short_sword"), "wyram:short_sword", :cut, 2.9, {"slash", 0.25},
+           {"big_slash", 0.2}},
+          {weapon("spear"), "wyram:spear", :pierce, 3.9, {"thrust", 0.2},
+           {"overhead_stab", 0.18}},
+          {weapon("battle_hammer"), "wyram:battle_hammer", :blunt, 2.9, {"hammer_swing", 0.35},
            {"overhead_smash", 0.28}},
-          {@knife, "wyram:throwing_knife", :pierce, 2.15, {"knife_stab", 0.2},
-           {"knife_throw", 0.1}}
+          {weapon("throwing_knife"), "wyram:throwing_knife", :pierce, 2.15, {"knife_stab", 0.2},
+           {"knife_throw", 0.1}},
+          {weapon("bow"), "wyram:bow", :pierce, 3.9, {"bow_quick_shot", 0.12}, {"bow_shot", 0.12}}
         ],
         {keys, {name, harm}} <- [{[punching: true], light}, {[kicking: true], heavy}] do
       %{id: ^id} = Enum.at(PluginManager.weapons(), weapon)
@@ -438,7 +443,8 @@ defmodule Wyram.Playground.Moves do
       for attack <- [0, 1] do
         harms =
           for %{style: style, projectile: shot} <- PluginManager.weapons() do
-            %{harm: harm} = settings = Enum.at(style.abilities, attack)
+            settings = Enum.at(style.abilities, attack) || %{harm: 0.0}
+            harm = settings.harm
             kind = Map.get_lazy(settings, :kind, fn -> shot.kind end)
             :ok = Characters.hit("dummy_plated", %Hit{kind: kind, harm: harm}, player.owner)
             struck(dummy(tick(player, []), "plated")).harm
@@ -446,8 +452,9 @@ defmodule Wyram.Playground.Moves do
 
         IO.puts("  on plates: #{inspect(harms)}")
 
-        [@hammer] =
-          for {harm, place} <- Enum.with_index(harms), harm == Enum.max(harms), do: place
+        best = Enum.max(harms)
+        true = best == Enum.at(harms, weapon("battle_hammer"))
+        1 = Enum.count(harms, &(&1 == best))
       end
 
       player
@@ -455,9 +462,9 @@ defmodule Wyram.Playground.Moves do
 
     # The sword doesn't get there. A slash also meets whoever stands beside its middle, a thrust doesn't.
     for {weapon, far, aside, hits?} <- [
-          {@sword, 3.9, 0.0, false},
-          {@sword, 2.7, 0.5, true},
-          {@spear, 2.7, 0.5, false}
+          {weapon("short_sword"), 3.9, 0.0, false},
+          {weapon("short_sword"), 2.7, 0.5, true},
+          {weapon("spear"), 2.7, 0.5, false}
         ] do
       play(Playground.course("combat"), "row", fn player ->
         standing = rest_at(player, far, weapon: weapon)
@@ -475,7 +482,7 @@ defmodule Wyram.Playground.Moves do
   # and one thrown at the ground stays in there.
   defp throws do
     play(Playground.course("combat"), "row", fn player ->
-      armed = [weapon: @knife]
+      armed = [weapon: weapon("throwing_knife")]
       standing = rest_at(player, 2.9, armed)
       back = until(standing, [forward: -1.0] ++ armed, &(dummy(player, "heavy").z - &1.z < -7))
       standing = until(back, armed, &(abs(Enum.at(&1.velocity, 2)) < 0.01))
@@ -501,6 +508,25 @@ defmodule Wyram.Playground.Moves do
       later
     end)
   end
+
+  # A second of drawing is worth almost four quick shots.
+  defp shots do
+    play(Playground.course("combat"), "row", fn player ->
+      armed = [weapon: weapon("bow")]
+      standing = rest_at(player, 6.0, armed)
+      aim = &(aim(player, "heavy").(&1) ++ armed)
+      drawn = Enum.reduce(1..55, standing, fn _, p -> tick(p, &(aim.(&1) ++ [kicking: true])) end)
+      %{part: 1.0, pulls: true} = draw(drawn.view)
+      landed = drawn |> tick(aim) |> until(armed, fn _ -> hit?(player, "heavy") end, 40)
+      %{kind: :pierce, harm: harm, count: 1} = struck(dummy(landed, "heavy"))
+      IO.puts("  a full draw: harm #{Float.round(harm, 3)}")
+      true = harm > 0.43
+      landed
+    end)
+  end
+
+  # Its place in the list that the client gets.
+  defp weapon(id), do: Enum.find_index(PluginManager.weapons(), &(&1.id == "wyram:" <> id))
 
   defp entities(player), do: Wyram.Entities.snapshots(:sys.get_state(player.owner).entities)
   defp draw(view), do: Enum.find(view.shown, &(&1.kind == :draw)).data
