@@ -76,35 +76,36 @@ defmodule Wyram.Ability.Load do
     %{state: state, input: input, settings: settings} = turn = noted(turn)
     free = Blow.free?(turn)
     pulls = free and input.kicking and state.since >= settings.recover
-
-    # What the click is for is decided when the key goes down, so a key that is held never gives the other one.
     ready = state.loaded >= settings.seconds
-    begins = input.punching and not state.tapped
-    strikes = input.punching and if(begins, do: not (ready or pulls), else: state.strikes)
 
     {loaded, shoots} =
       next(state.loaded, free and state.taps, pulls, turn.dt, settings.seconds)
 
-    pulls = pulls and loaded < settings.seconds
-    # A click counts now, or at the end of a roll.
-    turn = %{
-      turn
-      | state: %{
-          state
-          | loaded: loaded,
-            tapped: input.punching,
-            strikes: strikes,
-            taps: state.taps and ready and Blow.rolls?(turn)
-        }
+    state = %{
+      state
+      | loaded: loaded,
+        tapped: input.punching,
+        strikes: input.punching and strikes?(state, ready or pulls),
+        # A click counts now, or at the end of a roll.
+        taps: state.taps and ready and Blow.rolls?(turn)
     }
 
-    cond do
-      shoots -> shoot(turn)
-      pulls -> pose(turn, @loads, part: loaded / settings.seconds)
-      true -> blow(turn)
-    end
-    |> publish(pulls)
+    act(%{turn | state: state}, shoots, pulls and loaded < settings.seconds)
   end
+
+  # What a click is for is decided when the key goes down, so a key that is held never gives the other one.
+  defp strikes?(%{tapped: true, strikes: strikes}, _busy), do: strikes
+  defp strikes?(_state, busy), do: not busy
+
+  defp act(turn, true, pulls), do: turn |> shoot() |> publish(pulls)
+
+  defp act(turn, false, true) do
+    turn
+    |> pose(@loads, part: turn.state.loaded / turn.settings.seconds)
+    |> publish(true)
+  end
+
+  defp act(turn, false, false), do: turn |> blow() |> publish(false)
 
   defp blow(%{settings: %{blow: nil}} = turn), do: turn
 

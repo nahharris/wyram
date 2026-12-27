@@ -28,12 +28,12 @@ theorem next {loaded dt seconds r : Term} {l d s : Rat} (clicks pulls : Bool)
   · cases clicks <;> simp [loaded', Elixir.Wyram.Ability.Load.«step/6», Shots.bool, Term.true, Term.false] at h
     · refine ⟨loaded, l, false, by simp [← h, Shots.bool, Term.false], nl, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
         clear h <;> grind
-    · refine ⟨_, 0, true, by simp [← h, Shots.bool, Term.true]; rfl, num_nought, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    · refine ⟨_, 0, true, by simp [← h, Shots.bool, Term.true], num_nought, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
         clear h <;> grind
   · cases pulls
     · cases clicks <;>
         simp [loaded', Elixir.Wyram.Ability.Load.«step/6», Shots.bool, Term.true, Term.false] at h <;>
-        refine ⟨_, 0, false, by simp [← h, Shots.bool, Term.false]; rfl, num_nought, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+        refine ⟨_, 0, false, by simp [← h, Shots.bool, Term.false], num_nought, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
         clear h <;> (try unfold slack) <;> grind
     · have more : ∃ t, r = .tuple ⟨[t, Term.false]⟩ ∧ ∃ sum, Erlang.erlang.«+/2» loaded dt = .ok sum ∧
           Erlang.erlang.«min/2» sum seconds = .ok t := by
