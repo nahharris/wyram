@@ -124,6 +124,14 @@ defmodule Wyram.Engine.DistantTerrain do
     sent = MapSet.new(kept)
     busy = for {_, %{keys: keys}} <- stream.tasks, key <- keys, into: MapSet.new(), do: key
     pending = Enum.reject(wanted, &(MapSet.member?(sent, &1) or MapSet.member?(busy, &1)))
+
+    # In flight, fill newly exposed ground before refining places already covered.
+    # Keep the nearest tiles first within each ring and on initial load.
+    pending =
+      if match?([{1, _, _} | _], stream.rings) and MapSet.size(sent) > 0,
+        do: Enum.sort_by(pending, &elem(&1, 0), :desc),
+        else: pending
+
     outdated = Enum.filter(stream.outdated, &MapSet.member?(sent, &1))
 
     {%{stream | center: center, pending: pending, sent: sent, outdated: outdated}, forgotten}
@@ -161,7 +169,7 @@ defmodule Wyram.Engine.DistantTerrain do
 
   defp busy?(stream, key), do: Enum.any?(stream.tasks, fn {_, %{keys: keys}} -> key in keys end)
 
-  @doc "Starts bounded tasks for the nearest missing tiles, then for outdated ones."
+  @doc "Starts bounded tasks for missing tiles, then for outdated ones."
   def dispatch(stream, fetch \\ &generate/2)
   def dispatch(%{pending: [], outdated: []} = stream, _), do: stream
 
