@@ -64,3 +64,29 @@ fn the_highest_ring_fits_the_view() {
     kani::assume(more <= 5);
     assert!(more <= count || near * 2i32.pow(more.into()) > 352);
 }
+
+#[kani::proof]
+#[kani::unwind(7)]
+fn the_view_honours_every_wish_that_fits() {
+    let loaded: i32 = kani::any();
+    kani::assume((2..=16).contains(&loaded));
+    let wish: Option<i32> = kani::any();
+    let count: u8 = kani::any();
+    let detail = rings::detail(loaded, wish);
+    let wanted = wish.unwrap_or(loaded);
+    assert!(detail == wanted.max(loaded).min(44), "wrong detail");
+    let shown = rings::shown(detail, count);
+    assert!((1..=5).contains(&shown));
+    assert!(
+        (22..=352).contains(&(detail << shown)),
+        "outside view limits"
+    );
+    if shown < count && shown < 5 {
+        assert!(detail << (shown + 1) > 352, "lost a ring");
+    }
+    if shown > count && shown > 1 {
+        assert!(detail << (shown - 1) < 22, "added an unwanted ring");
+    }
+    kani::cover!(wish == Some(11) && loaded == 16 && shown == 4);
+    kani::cover!(detail == 44 && shown == 3);
+}

@@ -4,13 +4,15 @@ Wherever a chunk is not loaded, the client draws coarse terrain. It comes in rin
 
 ## Full detail past loaded chunks
 
-In a development build, set `WYRAM_FULL_DETAIL=22` for 352 blocks. The setting is in chunks (2 to 44) and is never saved. The effective distance is at least the loaded radius. Desktop and browser keep their previous defaults.
+Loaded controls the chunks kept around the player, from 32 to 256 blocks. Full detail follows it until you choose a distance, up to 704 blocks. Raising Loaded can push Full detail up and the ring count down. Your choices return when they fit again, even after a restart. The rings show how many blocks they add beyond Full detail.
+
+Version 2 saves the requested distance in chunks. Older files start with full detail equal to the loaded radius. Version 1 keeps even a one-ring choice. Unversioned files still get the original upgrade to at least three requested rings. In development, `WYRAM_FULL_DETAIL=22` overrides the saved distance for 352 blocks until you move the slider. The override is never saved.
 
 The optional `detail` field in a view request and its answer has the same unit as `near`. The engine rejects non-integers and values outside `near..44`. Both peers use `near` when the field is absent. At equal distances they omit the field and ring zero. Otherwise ring zero covers the center through `detail`, with one block per cell. The other rings end at `detail × 2ⁿ`. Ring one still begins at the center and supplies ground heights and fallback terrain.
 
 A single-block tile uses the original structure and branch widths. It leaves out small cutouts and closed caves, and shows submerged blocks as liquid. For layers and connecting blocks the packed face keeps the insets of one block in sixteenths. A due edit takes priority over new tiles while this ring is active.
 
-Run `mise run pictures -- -Ways game,full-detail -Keep` to see the intended differences. For a camera flight over the fixed terrain add `-Views first-person` and set both `WYRAM_PICTURE_MOTION=1` and `WYRAM_PICTURE_FLIGHT=1`. The comparison reports changed pixels as failures.
+Run `mise run pictures -- -Ways game,full-detail,widest-detail -Scenes woodland,lake -Keep` to see the intended differences. For a camera flight over the fixed terrain add `-Views first-person` and set both `WYRAM_PICTURE_MOTION=1` and `WYRAM_PICTURE_FLIGHT=1`. The comparison reports changed pixels as failures.
 
 ## Near and far
 
@@ -18,11 +20,11 @@ The engine loads a ball around the chunk that holds the player's eyes. At the de
 
 The client keeps chunks it has already received up to two chunks beyond the current radius. A swing across a border and back needs no reload. These chunks still receive edits and take the place of distant terrain wherever they are drawn. Reducing the view distance also shrinks the area kept. At the default setting the client can hold at most 9,171 chunks within radius 13. At 16 the ball holds 17,077 chunks and the retained ball holds 24,405. The client lets up to 32,768 dropped chunks wait for replacement terrain.
 
-The settings menu shows the total in blocks and offers up to five rings. The default stays at three rings (1,408 blocks on desktop and 512 in the browser). The total is capped at 352 chunks. The slider offers 2 to 16 chunks (32 to 256 blocks). Up to 11 chunks fit five rings. Above 11, at most four rings fit. Distant terrain can't be turned off. It always reaches at least 352 blocks, so the ground stays visible from high above. A smaller near radius therefore needs more rings:
+The settings menu shows the total in blocks. Three rings give 1,408 blocks by default on desktop and 512 in the browser. The total is capped at 352 chunks. Full detail up to 11 chunks fits five rings, 12 to 22 fits four, and 23 to 44 fits three. Land always reaches at least 352 blocks, so the ground stays visible from high above.
 
-| Near radius in chunks | Fewest rings |
+| Full detail in chunks | Fewest rings |
 | --- | --- |
-| 11 to 16 | 1 |
+| 11 to 44 | 1 |
 | 6 to 10 | 2 |
 | 3 to 5 | 3 |
 | 2 | 4 |

@@ -4,9 +4,9 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::rings;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::rings::MOST_RINGS;
-use crate::rings::least_rings;
 
 pub const NEAR: std::ops::RangeInclusive<i32> = 2..=16;
 pub const FIELD_OF_VIEW: std::ops::RangeInclusive<f32> = 50.0..=110.0;
@@ -15,7 +15,7 @@ pub const FPS_LIMIT: std::ops::RangeInclusive<u16> = 30..=240;
 pub const FPS_STEP: u16 = 10;
 pub const SENSITIVITY: std::ops::RangeInclusive<f32> = 0.1..=3.0;
 /// Files without a version are older than three rings of distant terrain.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Visibility {
@@ -32,9 +32,11 @@ pub struct Settings {
     pub version: u32,
     /// Radius of loaded terrain in chunks.
     pub near: i32,
+    /// Requested full detail in chunks. Until chosen, follow the loaded radius.
+    pub detail: Option<i32>,
     #[cfg(diagnostics)]
     #[serde(skip)]
-    pub detail: Option<i32>,
+    pub detail_override: Option<i32>,
     /// Wanted rings of coarser terrain, each twice as far as the one before. A small near
     /// radius can need more, see `shown_rings`.
     pub rings: u8,
@@ -71,8 +73,9 @@ impl Default for Settings {
             near: 11,
             #[cfg(target_arch = "wasm32")]
             near: 4,
-            #[cfg(diagnostics)]
             detail: None,
+            #[cfg(diagnostics)]
+            detail_override: None,
             rings: 3,
             field_of_view: 70.0,
             sensitivity: 1.0,
@@ -126,18 +129,17 @@ impl Settings {
         if let Some(rings) = read("WYRAM_DISTANT_RINGS").and_then(|v| v.parse().ok()) {
             self.rings = rings;
         }
-        self.detail = read("WYRAM_FULL_DETAIL")
+        self.detail_override = read("WYRAM_FULL_DETAIL")
             .and_then(|v| v.parse().ok())
-            .filter(|v| (2..=44).contains(v));
+            .filter(|v| (2..=rings::MAX_DETAIL).contains(v));
         self.checked()
     }
 
     pub fn detail(&self) -> i32 {
+        let wish = self.detail;
         #[cfg(diagnostics)]
-        if let Some(detail) = self.detail {
-            return detail.max(self.near);
-        }
-        self.near
+        let wish = self.detail_override.or(wish);
+        rings::detail(self.near, wish)
     }
 
     /// Distance to the end of visible terrain in blocks.
@@ -147,18 +149,16 @@ impl Settings {
 
     /// Rings that are really shown.
     pub fn shown_rings(&self) -> u8 {
-        self.rings.clamp(
-            least_rings(self.detail()),
-            crate::rings::most_rings(self.detail()),
-        )
+        rings::shown(self.detail(), self.rings)
     }
 
-    /// Gives older settings the new number of rings once, because they hold the old one even
-    /// if the player never chose it. Who wanted to see further still does.
     #[cfg(not(target_arch = "wasm32"))]
     fn updated(mut self) -> Self {
-        if self.version < VERSION {
+        if self.version == 0 {
             self.rings = self.rings.max(Self::default().rings);
+        }
+        if self.version < VERSION {
+            self.detail = None;
             self.version = VERSION;
         }
         self
@@ -174,6 +174,9 @@ impl Settings {
             }
         };
         self.near = self.near.clamp(*NEAR.start(), *NEAR.end());
+        self.detail = self
+            .detail
+            .map(|v| v.clamp(*NEAR.start(), rings::MAX_DETAIL));
         self.rings = self.rings.clamp(1, MOST_RINGS);
         let (low, high) = FPS_LIMIT.into_inner();
         self.fps_limit = self.fps_limit.map(|limit| limit.clamp(low, high));
@@ -259,17 +262,23 @@ mod tests {
     #[test]
     fn distant_terrain_always_reaches_at_least_352_blocks() {
         let table = include_str!("../../../../test/fixtures/rings.json");
-        for (near, least, most) in serde_json::from_str::<Vec<(i32, u8, u8)>>(table).unwrap() {
-            assert_eq!(least_rings(near), least);
-            assert_eq!(crate::rings::most_rings(near), most);
-            for rings in 0..=5 {
-                let settings = Settings {
-                    near,
-                    rings,
-                    ..Settings::default()
-                };
-                assert_eq!(settings.shown_rings(), rings.clamp(least, most));
-                assert!(settings.reach() <= 5632);
+        for (detail, least, most) in serde_json::from_str::<Vec<(i32, u8, u8)>>(table).unwrap() {
+            // Older peers can still request radius one, below the slider minimum.
+            assert_eq!(rings::least_rings(detail), least);
+            assert_eq!(rings::most_rings(detail), most);
+            for near in NEAR.filter(|&n| n <= detail) {
+                for rings in 0..=5 {
+                    let settings = Settings {
+                        near,
+                        detail: (near < detail).then_some(detail),
+                        rings,
+                        ..Settings::default()
+                    };
+                    assert_eq!(settings.detail(), detail);
+                    assert_eq!(settings.shown_rings(), rings.clamp(least, most));
+                    assert_eq!(settings.reach(), (detail * 16) << rings.clamp(least, most));
+                    assert!((352..=5632).contains(&settings.reach()));
+                }
             }
         }
         for near in NEAR {
@@ -283,6 +292,42 @@ mod tests {
             settings.near = 11;
             assert_eq!(settings.shown_rings(), 1);
         }
+    }
+
+    #[test]
+    fn old_views_and_constrained_wishes_survive_restart() {
+        let path = std::env::temp_dir().join(format!("view-{}.json", std::process::id()));
+        for near in NEAR {
+            for rings in 1..=5 {
+                std::fs::write(
+                    &path,
+                    format!(r#"{{"version":1,"near":{near},"rings":{rings}}}"#),
+                )
+                .unwrap();
+                let old = Settings::load(Some(&path));
+                assert_eq!(
+                    (old.version, old.near, old.detail(), old.rings),
+                    (2, near, near, rings)
+                );
+            }
+        }
+        let mut settings = Settings {
+            near: 16,
+            detail: Some(11),
+            rings: 5,
+            ..Settings::default()
+        };
+        settings.save(&path).unwrap();
+        settings = Settings::load(Some(&path));
+        assert_eq!((settings.detail(), settings.shown_rings()), (16, 4));
+        settings.near = 8;
+        assert_eq!((settings.detail(), settings.shown_rings()), (11, 5));
+        for (bad, fixed) in [(-1, 2), (90, 44)] {
+            settings.detail = Some(bad);
+            settings.save(&path).unwrap();
+            assert_eq!(Settings::load(Some(&path)).detail, Some(fixed));
+        }
+        std::fs::remove_file(path).unwrap();
     }
 
     #[cfg(diagnostics)]
