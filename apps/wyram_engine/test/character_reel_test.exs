@@ -12,16 +12,18 @@ defmodule Wyram.Engine.CharacterReelTest do
   @least 0.3
   @spin 4.0
   @idle Input.idle()
-  @hold %{@idle | hook_request: 1}
-  @pull %{@hold | reeling: true}
-  @let_go %{@idle | hook_request: 2, pitch: -0.4}
+  @hold %{@idle | gadget_request: 1}
+  # The key of the hook. Here it reels in the step after its press.
+  @pull %{@idle | gadget_request: 2, gadget: true}
+  @quick 0.02
+  @let_go %{@idle | gadget_request: 3, pitch: -0.4}
 
   describe "reeling from the ground" do
     test "lifts the creature off at once and takes it to the hook" do
       # The hook is straight above, a few blocks ahead, or far ahead.
       for {pitch, moment} <- [{1.55, 3}, {1.2, 3}, {0.9, 4}] do
         body = hooked({0.5, 0.0, 0.5}, hall(), pitch: pitch)
-        steps = trace(body, @pull, hall(), 200)
+        [_ | steps] = trace(body, @pull, hall(), 201)
         refute Enum.at(steps, moment).grounded
         # A fifth of a second later it comes at full speed.
         closer = rope_length(Enum.at(steps, 10)) - rope_length(Enum.at(steps, 11))
@@ -35,7 +37,7 @@ defmodule Wyram.Engine.CharacterReelTest do
       body = hooked({0.5, 0.0, 12.5}, hall(), pitch: 0.4)
       assert feet_to_hook(body) > 20.0
       steps = trace(body, @pull, hall(), 200)
-      assert Enum.all?(steps, &(&1.mode == :swing))
+      assert steps |> tl() |> Enum.all?(&(&1.mode == :swing))
       # It touches the ground once at most, and slides on from there.
       landings =
         Enum.chunk_by(steps, & &1.transition) |> Enum.count(&(hd(&1).transition == :landing))
@@ -53,7 +55,7 @@ defmodule Wyram.Engine.CharacterReelTest do
       walk = %{@idle | forward: 1.0}
 
       [with_key, without] =
-        for r <- [true, false], do: trace(free, %{walk | reeling: r}, hall(), 40)
+        for key <- [true, false], do: trace(free, %{walk | gadget: key}, hall(), 40)
 
       assert Enum.map(with_key, & &1.position) == Enum.map(without, & &1.position)
     end
@@ -156,6 +158,7 @@ defmodule Wyram.Engine.CharacterReelTest do
 
     test "adds only its own work, whatever the start" do
       for body <- somewhere(120), pushes <- [0.0, 1.0] do
+        [body] = trace(body, @pull, open(), 1)
         # Its hands can find the edge of the block, which ends the swing.
         steps =
           body
@@ -197,7 +200,7 @@ defmodule Wyram.Engine.CharacterReelTest do
         reeled = body |> trace(@pull, open(), 20) |> List.last()
         assert speed(reeled) > @reel - 0.5
         {x, y, z} = reeled.velocity
-        [free | _] = trace(reeled, %{@let_go | reeling: true}, open(), 1)
+        [free | _] = trace(reeled, @let_go, open(), 1)
         assert rope(free).state == :ready
         # The air brakes a slow flight without a key a little, as after any jump.
         assert_in_delta elem(free.velocity, 1), y - @gravity * 0.02, 1.0e-6
@@ -212,7 +215,8 @@ defmodule Wyram.Engine.CharacterReelTest do
       row = once(:row, fn at -> if at in [{0, 4, 0}, {0, 4, -12}], do: :stone end)
       body = hanging(14.0, {0.0, -1.0, 0.0}, {0.0, 0.0, -12.0})
       reeled = body |> trace(@pull, row, 20) |> List.last()
-      next = %{toward(reeled, {0.5, 4.5, -11.0}) | hook_request: 2, reeling: true}
+      # A tap lets go, and the next press shoots and reels.
+      next = %{toward(reeled, {0.5, 4.5, -11.0}) | gadget_request: 4, gadget: true}
       steps = trace(reeled, next, row, 200)
       assert %{state: :flying} = rope(hd(steps))
       assert speed(hd(steps)) > speed(reeled) - 1.0
@@ -222,17 +226,16 @@ defmodule Wyram.Engine.CharacterReelTest do
     end
   end
 
-  test "does nothing while the key of the hook is down after it let go" do
+  test "does nothing while the key stays down after a jump let go of the hook" do
     body = hanging(14.0, {0.0, -1.0, 0.0}, {0.0, 0.0, -12.0})
     reeled = body |> trace(@pull, open(), 20) |> List.last()
-    press = %{@let_go | hook: true}
-    # Along the press and the whole hold it falls as without the other key.
+    [free] = trace(reeled, %{@pull | jump: true}, open(), 1)
+
     [with_key, without] =
-      for r <- [true, false], do: trace(reeled, %{press | reeling: r}, open(), 40)
+      for key <- [true, false], do: trace(free, %{@pull | gadget: key}, open(), 40)
 
     assert Enum.map(with_key, & &1.position) == Enum.map(without, & &1.position)
-    assert Enum.all?(with_key, &(&1.mode != :swing))
-    assert [%{state: :waiting} | _] = Enum.map(with_key, &rope/1)
+    assert Enum.all?(with_key, &(&1.mode != :swing and rope(&1).state == :ready))
   end
 
   describe "an edge at the end" do
@@ -270,12 +273,13 @@ defmodule Wyram.Engine.CharacterReelTest do
     standing = hooked({0.5, 0.0, 0.5}, hall(), pitch: 1.2)
     assert Enum.all?(trace(standing, both, hall(), 50), &(&1.position == standing.position))
 
-    swinging = hanging(8.0, {0.0, -1.0, 0.0}, {0.0, 0.0, -10.0})
+    start = hanging(8.0, {0.0, -1.0, 0.0}, {0.0, 0.0, -10.0})
+    [swinging] = trace(start, @pull, open(), 1)
     steps = trace(swinging, both, open(), 60)
     assert Enum.all?(steps, &(abs(rope(&1).length - rope(swinging).length) < 1.0e-9))
 
     assert Enum.map(steps, & &1.position) ==
-             swinging |> trace(@hold, open(), 60) |> Enum.map(& &1.position)
+             start |> trace(@hold, open(), 61) |> tl() |> Enum.map(& &1.position)
   end
 
   test "a menu stops the reel" do
@@ -293,7 +297,7 @@ defmodule Wyram.Engine.CharacterReelTest do
       | poses: %{"reel" => "a:r", "swing" => "a:s"}
     }
 
-    [first | _] = steps = trace(body, @pull, hall(), 20)
+    [_ | [first | _] = steps] = trace(body, @pull, hall(), 21)
     assert %{id: "a:r", part: part} = State.snapshot(first).pose
     assert part > 0.7
     assert Enum.all?(steps, &(State.snapshot(&1).pose.id == "a:r"))
@@ -327,7 +331,9 @@ defmodule Wyram.Engine.CharacterReelTest do
     shoot = Map.merge(@hold, Map.new(look))
 
     held =
-      %{TestCreature.new(position) | grounded: true} |> trace(shoot, terrain, 40) |> List.last()
+      %{TestCreature.new(position, with: [%Hook{hold: @quick}]) | grounded: true}
+      |> trace(shoot, terrain, 40)
+      |> List.last()
 
     assert %{state: :attached} = rope(held)
     assert held.grounded
@@ -342,7 +348,7 @@ defmodule Wyram.Engine.CharacterReelTest do
   # Has been on its rope for a moment, below a single block in the air. The chest is `rope` blocks away
   # from the hook in this direction.
   defp hanging(rope, {x, y, z}, velocity, settings \\ []) do
-    hook = struct!(%Hook{speed: 400.0, range: 24.0}, settings)
+    hook = struct!(%Hook{speed: 400.0, range: 24.0, hold: @quick}, settings)
     creature = TestCreature.new({0.5, 4.0 - rope - 0.7 * 1.8, 0.5}, with: [hook])
     held = creature |> trace(%{@hold | pitch: 1.55}, open(), 20) |> List.last()
     assert held.mode == :swing

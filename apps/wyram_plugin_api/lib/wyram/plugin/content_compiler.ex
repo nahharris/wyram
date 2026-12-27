@@ -2,7 +2,7 @@ defmodule Wyram.Plugin.ContentCompiler do
   @moduledoc false
   alias Wyram.Ability
   alias Wyram.Block.{Ref, Submerged}
-  alias Wyram.Character.{Body, Definition, Model, Pose, Style, Weapon}
+  alias Wyram.Character.{Body, Definition, Gadget, Model, Pose, Style, Weapon}
   alias Wyram.Entity.Projectile
   alias Wyram.Plugin.{Content, Diagnostic, Kind}
   alias Wyram.Plugin.DSL.StructLiteral
@@ -495,6 +495,11 @@ defmodule Wyram.Plugin.ContentCompiler do
   defp build_creature(:weapon, fields, id) do
     only!(fields, [:style, :boxes, :second_grip, :carried, :string, :projectile], "weapons")
     checked_struct(Weapon, Map.put(fields, :id, id))
+  end
+
+  defp build_creature(:gadget, fields, id) do
+    only!(fields, [:abilities, :poses, :boxes], "gadgets")
+    checked_struct(Gadget, Map.put(fields, :id, id))
   end
 
   defp build_creature(:character, fields, id), do: build_character(fields, id)

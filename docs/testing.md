@@ -146,7 +146,7 @@ mise exec -- cargo test --manifest-path native/Cargo.toml -p wyram_client -- --i
 
 All pictures are taken from the same spot, so they can be compared one by one. `speeds.png` shows all speeds together.
 
-`draw_a_grappling_hook` draws into the same folder: the hint where a hook would hold, a hook in flight, a slack and a tight rope, a look away from them, and the hint while F is down, each in first and third person. These pictures also show the crosshair and the hotbar.
+`draw_a_grappling_hook` draws into the same folder: the hint where a hook would hold, a hook in flight, a slack and a tight rope, and a look away from them, each in first and third person. These pictures also show the crosshair and the hotbar.
 
 To look at the poses of a plugin, name it as for `pack-plugin.ps1`:
 

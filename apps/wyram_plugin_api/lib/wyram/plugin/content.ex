@@ -1,7 +1,7 @@
 defmodule Wyram.Plugin.Content do
   @moduledoc "Data-only validation of compiled content and its typed reference bindings."
   alias Wyram.Block.Ref
-  alias Wyram.Character.{Definition, Model, Pose, Style, Weapon}
+  alias Wyram.Character.{Definition, Gadget, Model, Pose, Style, Weapon}
   alias Wyram.Entity.Projectile
   alias Wyram.Plugin.{Kind, ModuleName}
   alias Wyram.WorldGen.{Biome, Config, Schema, Terrain}
@@ -87,8 +87,8 @@ defmodule Wyram.Plugin.Content do
   defp valid_data?(:style, data, id),
     do: Schema.complete?(data, Style) and Style.validate(data) == :ok and data.id == id
 
-  defp valid_data?(kind, data, id) when kind in [:projectile, :weapon] do
-    module = if kind == :weapon, do: Weapon, else: Projectile
+  defp valid_data?(kind, data, id) when kind in [:projectile, :weapon, :gadget] do
+    module = %{projectile: Projectile, weapon: Weapon, gadget: Gadget}[kind]
 
     Schema.complete?(data, module) and module.validate(data) == :ok and data.id == id and
       Enum.all?(data.boxes, &fields?(&1, [:center, :color, :size]))
@@ -119,7 +119,7 @@ defmodule Wyram.Plugin.Content do
         MapSet.new(Enum.map(Biome.references(data), &Ref.canonical_id/1))
   end
 
-  defp bindings_valid?(:style, data, references) do
+  defp bindings_valid?(kind, data, references) when kind in [:style, :gadget] do
     Enum.all?(references, &(&1.kind == :pose)) and
       MapSet.new(references, & &1.id) == MapSet.new(Map.values(data.poses))
   end

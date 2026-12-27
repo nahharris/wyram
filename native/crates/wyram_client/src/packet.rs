@@ -1,5 +1,6 @@
 //! What the client tells the engine.
 use serde::Serialize;
+use serde::ser::SerializeMap;
 
 /// Counts the presses of keys that act once per press, until the character is teleported. Every
 /// packet carries the counts, so a press between two packets or steps isn't lost.
@@ -8,11 +9,67 @@ pub struct Presses {
     pub jump: u64,
     pub roll: u64,
     pub flight: u64,
-    pub hook: u64,
-    /// Where the player looked at the last press of the hook, as yaw and pitch.
-    pub hook_look: [f32; 2],
+    pub gadgets: [Press; 3],
     pub punch: u64,
     pub kick: u64,
+}
+
+/// The presses of the key of one gadget slot.
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub struct Press {
+    pub count: u64,
+    /// Where the player looked at the last one, as yaw and pitch.
+    pub look: [f32; 2],
+}
+
+/// What the engine learns about a gadget slot.
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub struct Slot {
+    pub press: Press,
+    pub held: bool,
+    /// The number of the gadget in it.
+    pub worn: Option<u16>,
+}
+
+/// Three slots side by side, as `gadget_1`, `gadget_1_request` and so on.
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub struct Slots(pub [Slot; 3]);
+
+impl Serialize for Slots {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        const NAMES: [[&str; 5]; 3] = [
+            [
+                "gadget_1",
+                "gadget_1_request",
+                "gadget_1_yaw",
+                "gadget_1_pitch",
+                "gadget_1_worn",
+            ],
+            [
+                "gadget_2",
+                "gadget_2_request",
+                "gadget_2_yaw",
+                "gadget_2_pitch",
+                "gadget_2_worn",
+            ],
+            [
+                "gadget_3",
+                "gadget_3_request",
+                "gadget_3_yaw",
+                "gadget_3_pitch",
+                "gadget_3_worn",
+            ],
+        ];
+        let mut map = serializer.serialize_map(None)?;
+        for (slot, [held, request, yaw, pitch, worn]) in self.0.iter().zip(NAMES) {
+            map.serialize_entry(held, &slot.held)?;
+            map.serialize_entry(request, &slot.press.count)?;
+            map.serialize_entry(yaw, &slot.press.look[0])?;
+            map.serialize_entry(pitch, &slot.press.look[1])?;
+            map.serialize_entry(worn, &slot.worn)?;
+        }
+        map.end()
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize)]
@@ -26,13 +83,8 @@ pub struct Intent {
     pub jump_request: u64,
     pub roll_request: u64,
     pub flight_request: u64,
-    pub hook_request: u64,
-    pub hook_yaw: f32,
-    pub hook_pitch: f32,
-    /// Whether the key of the hook is still held.
-    pub hook: bool,
-    /// Pulls the player to the hook for as long as it is held.
-    pub reeling: bool,
+    #[serde(flatten)]
+    pub gadgets: Slots,
     pub sneaking: bool,
     pub crawling: bool,
     pub rolling: bool,

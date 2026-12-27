@@ -387,9 +387,9 @@ impl Game {
 
 /// Browsers close the tab on Ctrl+W, switch tabs on Ctrl+1 to 9 and offer no
 /// way to prevent either. Left Ctrl runs and zooms on Windows, where W and the
-/// number keys are also held or pressed. In the browser Z does both instead
+/// number keys are also held or pressed. In the browser R does both instead
 /// and Ctrl does nothing, so the game never asks for those chords.
-const RUN: (KeyCode, &str) = (KeyCode::KeyZ, "Z");
+const RUN: (KeyCode, &str) = (KeyCode::KeyR, "R");
 
 fn game_key(code: KeyCode) -> Option<KeyCode> {
     match code {

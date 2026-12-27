@@ -7,7 +7,6 @@ defmodule Wyram.Characters do
     Crawl,
     Fly,
     Hang,
-    Hook,
     Jump,
     Land,
     Roll,
@@ -52,10 +51,7 @@ defmodule Wyram.Characters do
         rise: Poses.Rise,
         sink: Poses.Sink,
         leap: Poses.Leap,
-        plunge: Poses.Plunge,
-        shoot: Poses.Shoot,
-        swing: Poses.Swing,
-        reel: Poses.Reel
+        plunge: Poses.Plunge
       },
       body: %Body{
         radius: Units.pixels(3),
@@ -68,7 +64,6 @@ defmodule Wyram.Characters do
       abilities: [
         %Fly{run_multiplier: 2.5},
         %Bounce{},
-        %Hook{},
         %Roll{},
         %WallSlide{},
         %Hang{},

@@ -862,11 +862,12 @@ the model ends after three presses. It checks safety only.
 the hook. A newer packet replaces one that waits, so a step can see several
 presses, or a quick press that is already over. A menu can take the key, and packets
 can stay away. An observer notes what became of the last press, how many hooks
-it threw, and whether its player had let go of the key by then. The model assumes
-that a step sees each menu: nobody opens one, closes it and presses a key within
-20 ms. It ends after four presses. Its hold takes 3 steps and that of the game 13,
-which has the same cases. [The Lean proof](lean/Shots.lean) covers the same decisions
-in the code, for any number of presses in one step.
+it threw, and why a hook went away. When a step sees a new press before the end of
+the last one, the last one was a tap. The model assumes that a step sees each menu:
+nobody opens one, closes it and presses a key within 20 ms. It ends after four
+presses. Its hold takes 3 steps and that of the game 10, which has the same cases.
+[The Lean proof](lean/Shots.lean) covers the same decisions in the
+code, for any number of presses in one step.
 
 ### Executable evidence
 

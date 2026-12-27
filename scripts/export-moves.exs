@@ -11,6 +11,9 @@ alias Wyram.Plugin.Providers
 %{game: %{characters: [player | _]}, content: content} = :erlang.binary_to_term(bytes).catalog
 weapon = fn id -> Enum.find_value(content, &(&1.kind == :weapon and &1.id == id and &1.data)) end
 
+hook_gadget =
+  Enum.find_value(content, &(&1.kind == :gadget and &1.id == "wyram:grappling_hook" and &1.data))
+
 Code.require_file("../test/fixtures/plugins/test_playground/lib/archer.ex", __DIR__)
 
 weapons = %{
@@ -70,8 +73,9 @@ afloat = [{look, 60}]
 
 # A beam to hook on to, over nothing.
 beam = [[[-1, 9, -2], [2, 10, 1]]]
-hook = %{look | hook_request: 1, pitch: 0.78}
+hook = %{look | gadget_1_request: 1, pitch: 0.78}
 swing = %{hook | forward: 1.0, pitch: 0.1}
+pull = %{hook | gadget_1_request: 2, gadget_1: true}
 
 # The name, the blocks as corners of boxes, what comes first, and what is drawn. A move in water also
 # says where that is, and where it starts.
@@ -104,9 +108,9 @@ moves = [
   {"swing-aside", beam, [{%{hook | yaw: 0.6}, 16}], [{%{swing | yaw: 0.6, right: 1.0}, 110}]},
   {"swing-kick", beam, [{hook, 16}, {swing, 46}],
    [{%{swing | jump: true}, 4}, {%{swing | jump: false}, 24}]},
-  {"reel", beam, [{hook, 16}], [{%{hook | reeling: true}, 60}]},
+  {"reel", beam, [{hook, 16}], [{pull, 70}]},
   {"reel-cliff", wall.(12), [{%{hook | pitch: 1.05}, 16}],
-   [{%{hook | reeling: true, pitch: 1.05, forward: 1.0}, 75}]},
+   [{%{pull | pitch: 1.05, forward: 1.0}, 85}]},
   {"side-start", [ground], [{look, 2}], [{right, 16}]},
   {"side-turn", [ground], [{right, 20}], [{%{right | right: -1.0}, 20}]},
   {"side-run-stop", [ground], [{strafe, 30}], [{look, 20}]},
@@ -366,6 +370,7 @@ lines =
       | grounded: water == nil and elem(position, 1) == 0
     }
 
+    start = State.wear(start, [hook_gadget, nil, nil])
     held = weapons[name |> String.split("-") |> hd()]
     start = if held, do: State.hold(start, held), else: start
 

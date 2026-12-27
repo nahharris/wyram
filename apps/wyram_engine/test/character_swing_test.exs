@@ -10,9 +10,9 @@ defmodule Wyram.Engine.CharacterSwingTest do
   @gravity 36.0
   @idle Input.idle()
   # Up to a roof 12 blocks above the ground. A yaw of 0 looks along -Z.
-  @shoot %{@idle | hook_request: 1, pitch: 0.89}
+  @shoot %{@idle | gadget_request: 1, pitch: 0.89}
   @forward %{@shoot | forward: 1.0}
-  @release %{@idle | hook_request: 2}
+  @release %{@idle | gadget_request: 2}
   @down {0.0, -1.0, 0.0}
   @still {0.0, 0.0, 0.0}
 
@@ -196,7 +196,7 @@ defmodule Wyram.Engine.CharacterSwingTest do
 
   describe "sneaking on the rope" do
     test "never crouches, with or without reeling" do
-      for more <- [%{}, %{reeling: true}] do
+      for more <- [%{}, %{gadget_request: 2, gadget: true}] do
         body = hanging(6.0, @down, {0.0, 0.0, -9.0}, range: 14.0)
         steps = trace(body, Map.merge(%{@shoot | sneaking: true}, more), open(), 60)
         assert Enum.all?(steps, &(&1.posture == :stand and &1.eye_height == body.eye_height))
@@ -217,9 +217,9 @@ defmodule Wyram.Engine.CharacterSwingTest do
       assert List.last(free).posture == :crouch
 
       # On the ground with the hook out, also while the player reels.
-      for reeling <- [false, true] do
+      for key <- [%{}, %{gadget_request: 2, gadget: true}] do
         standing = hooked(gorge())
-        [crouched | _] = steps = trace(standing, %{sneak | reeling: reeling}, gorge(), 5)
+        [crouched | _] = steps = trace(standing, Map.merge(sneak, key), gorge(), 30)
         assert crouched.posture == :crouch
         assert Enum.all?(steps, &(&1.position == standing.position))
       end
@@ -247,7 +247,7 @@ defmodule Wyram.Engine.CharacterSwingTest do
       end
     end
 
-    test "with a press at the next surface begins the next swing with the same speed" do
+    test "and a press at the next surface begins the next swing with the same speed" do
       # The second block is ahead of the first one.
       row =
         once(:row, fn
@@ -257,7 +257,7 @@ defmodule Wyram.Engine.CharacterSwingTest do
 
       swinging = hanging(8.0, {0.0, -0.9, -0.44}, {0.0, 4.0, -13.0})
       look = toward(swinging, {0.5, 4.5, -13.0})
-      [first | _] = steps = trace(swinging, %{look | hook_request: 2}, row, 120)
+      [first | _] = steps = trace(swinging, %{look | gadget_request: 3}, row, 120)
 
       # The old rope is gone in the step of the press, and only the fall changes the speed.
       assert %{state: :flying} = rope(first)
@@ -274,17 +274,18 @@ defmodule Wyram.Engine.CharacterSwingTest do
       assert again |> Enum.map(&elem(&1.position, 2)) |> Enum.min() < -14.0
     end
 
-    test "at the press, also when that becomes a hold, and then leaves no hook" do
+    test "waits for the end of the press, and the swing goes on until then" do
       swinging = hanging(8.0, @down, {0.0, 0.0, -14.0})
-      {x, y, z} = swinging.velocity
+      pressed = trace(swinging, %{@release | gadget: true}, open(), 8)
 
-      for look <- [@idle, toward(swinging, {0.5, 4.0, 0.5})] do
-        steps = trace(swinging, %{look | hook_request: 2, hook: true}, open(), 30)
-        assert close?(hd(steps).velocity, {x, y - @gravity * 0.02, z})
-        assert Enum.all?(steps, &(rope(&1).state in [:waiting, :ready] and &1.mode != :swing))
-        assert rope(List.last(steps)).state == :ready
-        assert Enum.at(steps, 10) |> sideways() > 8.0
-      end
+      assert Enum.map(pressed, & &1.position) ==
+               swinging |> trace(@shoot, open(), 8) |> Enum.map(& &1.position)
+
+      last = List.last(pressed)
+      {x, y, z} = last.velocity
+      [free] = trace(last, @release, open(), 1)
+      assert %{state: :ready} = rope(free)
+      assert close?(free.velocity, {x, y - @gravity * 0.02, z})
     end
 
     test "with a new press of jump adds a small kick upward" do
@@ -369,7 +370,7 @@ defmodule Wyram.Engine.CharacterSwingTest do
 
   test "a menu doesn't stop a swing, and pumps nothing" do
     swinging = hanging(8.0, @down, {0.0, 0.0, -14.0})
-    menu = %{Input.release(%{@forward | jump: true}) | hook_request: 1}
+    menu = %{Input.release(%{@forward | jump: true}) | gadget_request: 1}
     steps = trace(swinging, menu, open(), 40)
     idle = trace(swinging, @shoot, open(), 40)
     assert Enum.map(steps, & &1.position) == Enum.map(idle, & &1.position)

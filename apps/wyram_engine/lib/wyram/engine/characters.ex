@@ -103,7 +103,8 @@ defmodule Wyram.Engine.Characters do
       entities: Entities.new(System.unique_integer()),
       # The other creatures that can die in Survival.
       mortals: mortals,
-      weapons: List.to_tuple(Keyword.get_lazy(options, :weapons, fn -> weapons(options) end)),
+      weapons: selectable(options, :weapons, &PluginManager.weapons/0),
+      gadgets: selectable(options, :gadgets, &PluginManager.gadgets/0),
       directory: directory,
       dirty: false,
       prepare_save: prepare_save,
@@ -217,11 +218,16 @@ defmodule Wyram.Engine.Characters do
   end
 
   # What the player selected last. A step can still be on its way to put it in the hands.
-  defp weapon(%{input: %{weapon: place}, weapons: weapons})
-       when is_integer(place) and place < tuple_size(weapons),
-       do: elem(weapons, place)
+  defp weapon(state), do: selected(state.weapons, state.input.weapon)
 
-  defp weapon(_), do: nil
+  # Nobody can find or make a gadget in Survival yet.
+  defp worn(%{bodies: %{"player" => %{play_mode: :survival}}}), do: [nil, nil, nil]
+  defp worn(state), do: Enum.map(Input.worn(state.input), &selected(state.gadgets, &1))
+
+  defp selected(all, place) when is_integer(place) and place < tuple_size(all),
+    do: elem(all, place)
+
+  defp selected(_, _), do: nil
 
   # A weapon never changes a block, whatever a client asks for.
   defp edit_by_player(state, position, id) do
@@ -261,7 +267,7 @@ defmodule Wyram.Engine.Characters do
 
   defp reset_input(state, player) do
     kept = %{epoch: player.epoch, yaw: player.yaw, pitch: player.pitch}
-    idle = Input.idle() |> Map.merge(kept) |> Map.put(:weapon, state.input.weapon)
+    idle = Input.idle() |> Map.merge(kept) |> Map.merge(Input.selected(state.input))
     seen = Input.unseen()
 
     %{
@@ -346,11 +352,12 @@ defmodule Wyram.Engine.Characters do
     input = if missing?(state.bodies), do: Input.wait(input, state.seen), else: input
     {input, seen} = Input.press(input, state.seen)
     armed = weapon(state)
+    worn = worn(state)
 
     entries =
       Enum.map(state.bodies, fn {id, body} ->
         if id == "player",
-          do: {id, State.hold(body, armed), input},
+          do: {id, body |> State.hold(armed) |> State.wear(worn), input},
           else: {id, body, nil}
       end)
 
@@ -478,8 +485,10 @@ defmodule Wyram.Engine.Characters do
   end
 
   # Tests that bring their own creatures run without the plugins.
-  defp weapons(options),
-    do: if(Keyword.has_key?(options, :definitions), do: [], else: PluginManager.weapons())
+  defp selectable(options, key, of_game) do
+    default = if Keyword.has_key?(options, :definitions), do: fn -> [] end, else: of_game
+    List.to_tuple(Keyword.get_lazy(options, key, default))
+  end
 
   defp game_definitions do
     definitions = PluginManager.character_definitions()

@@ -13,7 +13,7 @@ defmodule Wyram.Playground.Moves do
   @dive [pitch: -1.2] ++ @run
 
   # The keys that act once per press, and what counts them.
-  @presses [jump: :jumps, hook: :hooks, rolling: :rolls, punching: :punches, kicking: :kicks]
+  @presses [jump: :jumps, gadget_1: :hooks, rolling: :rolls, punching: :punches, kicking: :kicks]
 
   def run do
     for course <- Playground.courses() do
@@ -115,6 +115,7 @@ defmodule Wyram.Playground.Moves do
         tick: false,
         definitions: definitions,
         weapons: PluginManager.weapons(),
+        gadgets: PluginManager.gadgets(),
         collision: collision
       )
 
@@ -159,8 +160,9 @@ defmodule Wyram.Playground.Moves do
       "pitch" => 0.0,
       "jump" => false,
       "jump_request" => player.jumps,
-      "hook" => false,
-      "hook_request" => player.hooks,
+      "gadget_1_worn" => 0,
+      "gadget_1" => false,
+      "gadget_1_request" => player.hooks,
       "roll_request" => player.rolls,
       "punch_request" => player.punches,
       "kick_request" => player.kicks,
@@ -274,7 +276,7 @@ defmodule Wyram.Playground.Moves do
   end
 
   defp finish("hook", player) do
-    shot = tick(player, hook: true)
+    shot = tick(player, gadget_1: true)
     missed = until(shot, [], &(rope(&1).state == :ready))
     shoot(missed, 0.5)
   end
@@ -289,7 +291,8 @@ defmodule Wyram.Playground.Moves do
         |> until(@walk, &(&1.mode == :swing and &1.z < z - 0.55 * rope(&1).length))
       end)
 
-    5 = last.hooks
+    # The first shot, and four times one tap that lets go and one that shoots.
+    9 = last.hooks
 
     last
     |> tick(jump: true, forward: 1.0)
@@ -299,7 +302,7 @@ defmodule Wyram.Playground.Moves do
   defp finish("reel", player) do
     player
     |> shoot_at(23.7, 0)
-    |> until([reeling: true] ++ @walk, &hanging?/1)
+    |> until([gadget_1: true] ++ @walk, &hanging?/1)
     |> until([jump: true] ++ @walk, &(&1.grounded and height(&1) == 24))
   end
 
@@ -359,9 +362,13 @@ defmodule Wyram.Playground.Moves do
 
   defp shoot_at(p, y, z), do: shoot(p, :math.atan2(y - p.view.y, p.view.z - z))
 
+  # A tap lets go of the hook that is still out.
   defp shoot(p, pitch) do
-    p |> tick(hook: true, pitch: pitch) |> until([], &(rope(&1).state == :attached), 40)
+    p = if rope(p.view).state == :ready, do: p, else: tap(p)
+    p |> tick(gadget_1: true, pitch: pitch) |> until([], &(rope(&1).state == :attached), 40)
   end
+
+  defp tap(p), do: p |> tick(gadget_1: true) |> tick([])
 
   # A light and a heavy attack on a dummy out of every movement, with the keys of a player. `prepare` is what
   # the player does first.
@@ -677,7 +684,7 @@ defmodule Wyram.Playground.Moves do
 
       swung =
         jumped
-        |> tick([hook: true, pitch: pitch] ++ @run)
+        |> tick([gadget_1: true, pitch: pitch] ++ @run)
         |> until(@run, &(&1.mode == :swing and &1.z < -13))
 
       released = tick(swung, @jump)
@@ -703,11 +710,12 @@ defmodule Wyram.Playground.Moves do
 
     play(course, "cliff", fn p ->
       top = finish("reel", p)
-      free = until(top, [hook: true], &(rope(&1).state == :ready))
+      free = tap(top)
+      :ready = rope(free.view).state
       first = free |> until(@walk, &(&1.z < -6.5)) |> shoot_at(36.5, -19.5)
       swung = until(first, @walk, &(&1.mode == :swing and &1.z < -24))
       next = shoot_at(swung, 39.5, -39.5)
-      true = next.hooks == swung.hooks + 1
+      true = next.hooks == swung.hooks + 2
       false = next.view.grounded
       [_, _, z] = rope(next.view).hook
       true = z < -38

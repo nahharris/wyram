@@ -27,13 +27,13 @@ defmodule Wyram.Character.StateTest do
     assert {:error, :invalid_input} = Input.decode(Map.put(packet, "crawling", "yes"))
     assert {:ok, %{sneaking: true}} = Input.decode(Map.put(packet, "sneaking", true))
     assert {:error, :invalid_input} = Input.decode(Map.put(packet, "sneaking", "yes"))
-    assert {:ok, %{hook_request: 0}} = Input.decode(Map.delete(packet, "hook_request"))
-    assert {:ok, %{hook_request: 3}} = Input.decode(Map.put(packet, "hook_request", 3))
-    assert {:error, :invalid_input} = Input.decode(Map.put(packet, "hook_request", -1))
-    assert {:error, :invalid_input} = Input.decode(Map.put(packet, "hook_request", true))
-    assert {:ok, %{hook: true}} = Input.decode(Map.put(packet, "hook", true))
-    assert {:ok, %{hook: false}} = Input.decode(Map.delete(packet, "hook"))
-    assert {:error, :invalid_input} = Input.decode(Map.put(packet, "hook", 1))
+    assert {:ok, %{gadget_request: 0}} = Input.decode(Map.delete(packet, "gadget_request"))
+    assert {:ok, %{gadget_request: 3}} = Input.decode(Map.put(packet, "gadget_request", 3))
+    assert {:error, :invalid_input} = Input.decode(Map.put(packet, "gadget_request", -1))
+    assert {:error, :invalid_input} = Input.decode(Map.put(packet, "gadget_request", true))
+    assert {:ok, %{gadget: true}} = Input.decode(Map.put(packet, "gadget", true))
+    assert {:ok, %{gadget: false}} = Input.decode(Map.delete(packet, "gadget"))
+    assert {:error, :invalid_input} = Input.decode(Map.put(packet, "gadget", 1))
     assert Input.decode(%{"sequence" => -1}) == {:error, :invalid_input}
 
     assert Input.decode(%{
@@ -87,7 +87,7 @@ defmodule Wyram.Character.StateTest do
       Input.idle()
       | sequence: 7,
         epoch: 2,
-        hook_request: 4,
+        gadget_request: 4,
         yaw: 1.0,
         pitch: 0.5,
         forward: 1.0,
@@ -98,7 +98,7 @@ defmodule Wyram.Character.StateTest do
     released = Input.release(input)
     assert released.sequence == 7
     assert released.epoch == 2
-    assert released.hook_request == 4
+    assert released.gadget_request == 4
     assert released.yaw == 1.0
     assert released.pitch == 0.5
     assert released.forward == 0.0

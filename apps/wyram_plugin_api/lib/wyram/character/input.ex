@@ -8,9 +8,18 @@ defmodule Wyram.Character.Input do
   between packets. For continuous movement use `jump_held`. It resumes after a menu, a pause in packets
   or a teleport without another press.
 
-  Each new `flight_request` switches flight on or off. Each new `hook_request` shoots the grappling hook
-  or lets it go, and `hook` says whether that key is still held. `hook_yaw` and `hook_pitch` are the look
-  at the last of these presses, or nil when it is the same as `yaw` and `pitch`.
+  Each new `flight_request` switches flight on or off.
+
+  ## Gadgets
+
+  `gadget_1`, `gadget_2` and `gadget_3` say whether the key of that slot is down, and `gadget_1_request`
+  and so on count its presses. `gadget_1_yaw` and `gadget_1_pitch` are the look at the last press, or nil
+  when it is the same as `yaw` and `pitch`. `gadget_1_worn` is the gadget that the owner put there, as its
+  place in the list that the game sends to clients, or nil; see `Wyram.Character.State.wear/2`.
+
+  The ability of a gadget doesn't read these. It finds the key of its own slot in `gadget`,
+  `gadget_request`, `gadget_yaw` and `gadget_pitch`. An ability that isn't in a slot reads what the input
+  itself says there, so a creature can have the hook without wearing one.
 
   Only the owner of the creature needs `jump_request`, `roll_request`, `punch_request` and
   `kick_request`.
@@ -32,7 +41,10 @@ defmodule Wyram.Character.Input do
     jump_request: :jump,
     roll_request: :rolling,
     flight_request: nil,
-    hook_request: nil,
+    gadget_request: nil,
+    gadget_1_request: nil,
+    gadget_2_request: nil,
+    gadget_3_request: nil,
     punch_request: :punching,
     kick_request: :kicking
   ]
@@ -45,17 +57,28 @@ defmodule Wyram.Character.Input do
             right: {0.0, {-1, 1}},
             yaw: {0.0, {-1000, 1000}},
             pitch: {0.0, {-1.55, 1.55}},
-            hook_yaw: {nil, {-1000, 1000}},
-            hook_pitch: {nil, {-1.55, 1.55}},
-            weapon: {nil, :count}
+            weapon: {nil, :count},
+            gadget_1_worn: {nil, :count},
+            gadget_2_worn: {nil, :count},
+            gadget_3_worn: {nil, :count}
           ] ++
+            for(
+              key <- [:gadget_yaw, :gadget_1_yaw, :gadget_2_yaw, :gadget_3_yaw],
+              do: {key, {nil, {-1000, 1000}}}
+            ) ++
+            for(
+              key <- [:gadget_pitch, :gadget_1_pitch, :gadget_2_pitch, :gadget_3_pitch],
+              do: {key, {nil, {-1.55, 1.55}}}
+            ) ++
             for({request, _} <- @presses, do: {request, {0, :count}}) ++
             for(
               flag <- [
                 :running,
                 :jump,
-                :hook,
-                :reeling,
+                :gadget,
+                :gadget_1,
+                :gadget_2,
+                :gadget_3,
                 :sneaking,
                 :crawling,
                 :rolling,
@@ -98,9 +121,37 @@ defmodule Wyram.Character.Input do
   def idle, do: %__MODULE__{}
 
   # What stays when the player lets go of the controls.
-  @kept [:sequence, :epoch, :yaw, :pitch, :weapon]
+  @selected [:weapon, :gadget_1_worn, :gadget_2_worn, :gadget_3_worn]
+  @kept [:sequence, :epoch, :yaw, :pitch] ++ @selected
 
-  @doc "Release all controls while retaining look, weapon, epoch, counts and acknowledgement sequence."
+  @doc "What the owner holds and wears, which outlasts a teleport."
+  @spec selected(t()) :: map()
+  def selected(input), do: Map.take(input, @selected)
+
+  @doc "The places of the gadgets in the three slots."
+  @spec worn(t()) :: [non_neg_integer() | nil]
+  def worn(input), do: [input.gadget_1_worn, input.gadget_2_worn, input.gadget_3_worn]
+
+  @doc false
+  # The input as the gadget in this slot sees it: with its own key and no other.
+  @spec for_slot(t(), nil | 1..3) :: t()
+  def for_slot(input, nil), do: input
+
+  for slot <- 1..3 do
+    names =
+      for part <- ["", "_request", "_yaw", "_pitch"],
+          do: {:"gadget#{part}", :"gadget_#{slot}#{part}"}
+
+    def for_slot(input, unquote(slot)),
+      do: %{
+        input
+        | unquote_splicing(
+            for {own, key} <- names, do: {own, quote(do: var!(input).unquote(key))}
+          )
+      }
+  end
+
+  @doc "Release all controls while retaining look, weapon, gadgets, epoch, counts and acknowledgement sequence."
   @spec release(t()) :: t()
   def release(input),
     do:

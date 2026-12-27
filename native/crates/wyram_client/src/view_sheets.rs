@@ -819,11 +819,6 @@ fn draw_a_grappling_hook() {
         player.look = [-0.7, 0.1];
         player.see(&shown(rope(32.)), 2.);
         save(&format!("hook-aside-{name}.png"), SIZE, &player.picture());
-        // The key is down, and the look has moved on since the press.
-        player.look = [-0.15, 0.2];
-        let waiting = json!({"state":"waiting","range":32.,"place":tip.to_array()});
-        player.see(&shown(waiting), 1.);
-        save(&format!("hook-waiting-{name}.png"), SIZE, &player.picture());
     }
 }
 

@@ -10,7 +10,7 @@ defmodule Wyram.Engine.CharacterSwingTerrainTest do
 
   @near 1.0e-5
   @idle Input.idle()
-  @up %{@idle | hook_request: 1, pitch: 1.2}
+  @up %{@idle | gadget_request: 1, pitch: 1.2}
   @ahead %{@up | forward: 1.0}
 
   describe "terrain" do
@@ -56,7 +56,7 @@ defmodule Wyram.Engine.CharacterSwingTerrainTest do
       falling = released({0.5, 0.0, 2.5}, terrain, from: {0.5, -11.5, 9.5})
 
       for roll <- [false, true] do
-        steps = trace(falling, %{@up | hook_request: 1}, terrain, 60)
+        steps = trace(falling, %{@up | gadget_request: 1}, terrain, 60)
         landing = Enum.find_index(steps, & &1.grounded)
         before = Enum.at(steps, landing - 4)
         steps = trace(before, %{@up | rolling: roll}, terrain, 10)
@@ -224,7 +224,7 @@ defmodule Wyram.Engine.CharacterSwingTerrainTest do
       dive = trace(wet, %{@ahead | pitch: -1.0}, terrain, 100)
       assert feet(List.last(dive)) < -5.0
       assert rope(List.last(dive)).state == :attached
-      [first | _] = trace(wet, %{@ahead | hook_request: 2, pitch: 0.0}, terrain, 5)
+      [first | _] = trace(wet, %{@ahead | gadget_request: 2, pitch: 0.0}, terrain, 5)
       assert rope(first).state == :ready
       assert speed(first) > speed(wet) * 0.9
     end
@@ -236,7 +236,7 @@ defmodule Wyram.Engine.CharacterSwingTerrainTest do
       behind = %{@up | pitch: 1.2, yaw: :math.pi()}
       shot = under |> trace(behind, terrain, 30) |> List.last()
       assert rope(shot).state == :attached
-      up = %{@ahead | hook_request: 1, jump: true, running: true, pitch: 0.8}
+      up = %{@ahead | gadget_request: 1, jump: true, running: true, pitch: 0.8}
       steps = trace(shot, up, terrain, 150)
       out = Enum.filter(steps, &(feet(&1) > 0.0))
       assert out != []
@@ -251,7 +251,7 @@ defmodule Wyram.Engine.CharacterSwingTerrainTest do
       terrain = lake()
       swinging = released({0.5, 2.0, 8.5}, terrain)
       low = swinging |> trace(@ahead, terrain, 30) |> List.last()
-      steps = trace(low, %{@ahead | hook_request: 2, pitch: -1.0}, terrain, 60)
+      steps = trace(low, %{@ahead | gadget_request: 2, pitch: -1.0}, terrain, 60)
       wet = Enum.find(steps, & &1.contact.immersion)
       assert speed(wet) > speed(low) * 0.9
       assert %{kind: :swim} = List.last(steps).action

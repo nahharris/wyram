@@ -82,7 +82,7 @@ fn a_person_takes_over_in_the_middle_of_a_press() {
     let packets = play(|game| {
         ask(game, 1, json!({"command": "take"}));
         let steps =
-            json!([{"press": "KeyW"}, {"press": "KeyF"}, {"wait": 500}, {"press": "Space"}]);
+            json!([{"press": "KeyW"}, {"press": "KeyZ"}, {"wait": 500}, {"press": "Space"}]);
         ask(
             game,
             2,
@@ -93,7 +93,7 @@ fn a_person_takes_over_in_the_middle_of_a_press() {
         game.touched();
         // Everything is let go in the same event, before the key of the person counts.
         let intent = game.last_intent.unwrap();
-        assert!(intent.forward == 0.0 && !intent.hook && intent.cancel_actions);
+        assert!(intent.forward == 0.0 && !intent.gadgets.0[0].held && intent.cancel_actions);
         game.press_key(KeyCode::KeyS, false);
         ask(
             game,

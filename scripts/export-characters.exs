@@ -7,7 +7,9 @@ alias Wyram.Character.{Model, Pose, Weapon}
 lines = fn values -> Enum.map_join(values, ",\n", &Jason.encode!/1) end
 models = lines.(Enum.map(game.models, &Model.to_wire/1))
 weapons = for %{kind: :weapon, data: weapon} <- content, do: weapon
-held = for weapon <- weapons, {_, id} <- weapon.style.poses, into: MapSet.new(), do: id
+gadgets = for %{kind: :gadget, data: gadget} <- content, do: gadget
+used = Enum.map(weapons, & &1.style) ++ gadgets
+held = for %{poses: poses} <- used, {_, id} <- poses, into: MapSet.new(), do: id
 others = for %{kind: :pose, id: id, data: pose} <- content, id in held, do: pose
 poses = lines.(Enum.map(Enum.uniq(game.poses ++ others), &Pose.to_wire/1))
 weapons = lines.(Enum.map(weapons, &Weapon.to_wire/1))

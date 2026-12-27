@@ -30,6 +30,7 @@ defmodule Wyram do
   catalog Wyram.Projectiles
   catalog Wyram.Styles
   catalog Wyram.Weapons
+  catalog Wyram.Gadgets
   catalog Wyram.Characters
   catalog Wyram.WorldGen
 

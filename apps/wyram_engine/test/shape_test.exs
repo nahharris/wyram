@@ -90,7 +90,7 @@ defmodule Wyram.Engine.ShapeTest do
         _ -> 0
       end)
 
-    down = %{Input.idle() | hook_request: 1, pitch: -0.2}
+    down = %{Input.idle() | gadget_request: 1, pitch: -0.2}
     body = State.new(%Body{}, [%Hook{}, %Walk{}], {0.5, 0.0, 0.5})
     body = Enum.reduce(1..12, body, fn _, body -> step(body, down, terrain) end)
     assert [%{shown: {:rope, %{state: :attached, hook: {_, 0.875, _}}}} | _] = body.abilities
