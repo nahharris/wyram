@@ -1,0 +1,127 @@
+defmodule Wyram.Ability.Load do
+  @moduledoc """
+  Loads while `kicking` in the input is held, and shoots on `punching`: a crossbow. The legs stay free
+  meanwhile.
+
+  - `seconds` is how long loading takes. Letting go of the key before that loads nothing. Once it is loaded it
+    stays loaded in every movement until the shot, and each load gives one shot.
+  - `speed`, `harm`, `push` and `lift` are those of a shot, as in a `Wyram.Entity.Shot`.
+  - `recover` is the time from a shot to the begin of the next load, in seconds. A key that is held waits for it.
+  - `run_speed` and `after_roll` tell the movements apart, as in `Wyram.Ability.Kick`.
+
+  Letting go of the controls, as for a menu, grabbing an edge or a roll drops an unfinished load. With the key
+  still held a new one begins afterwards. A click during a roll shoots at its end. Whoever puts the weapon away
+  has to load it again.
+
+  The movement changes only the pose. It names `:load`, `:load_run`, `:load_air`, `:load_slide`, `:load_roll`
+  and `:load_rope` for loading, and the same with `release` for the shot. Each has a mirrored one with `_left`
+  at the end, for a main hand on the left. They show also during the action of another ability.
+
+  It shows `:draw` with `part`, how much of the load is done, and `pulls`, whether the other hand is at the
+  string of the weapon. A `part` of 1 without `pulls` is a loaded weapon.
+  """
+  alias Wyram.Ability.Blow
+  alias Wyram.Entity.Shot
+
+  use Wyram.Ability,
+    gesture: true,
+    settings: [
+      seconds: {1.5, {:number, 0.02, 10.0}},
+      speed: {60.0, {:number, 1.0, 100.0}},
+      harm: {0.5, {:number, 0.0, 10.0}},
+      push: {5.0, {:number, 0.0, 100.0}},
+      lift: {0.0, {:number, -100.0, 100.0}},
+      recover: {0.4, {:number, 0.0, 10.0}},
+      run_speed: {7.0, {:number, 0.01, 100.0}},
+      after_roll: {1.0, {:number, 0.0, 10.0}}
+    ],
+    # `loaded` is for how long it was loaded so far. `tapped` is whether `punching` was down, and `taps` a click
+    # that waits for the end of a roll.
+    state: %{since: 60.0, rolled: 60.0, loaded: 0.0, tapped: false, taps: false},
+    # Whoever changes weapons first gets it up, and a key that is down has to come up before it shoots.
+    drawn: %{since: 0.0, tapped: true}
+
+  @loads %{
+    stand: {:load, :load_left},
+    run: {:load_run, :load_run_left},
+    air: {:load_air, :load_air_left},
+    slide: {:load_slide, :load_slide_left},
+    roll: {:load_roll, :load_roll_left},
+    rope: {:load_rope, :load_rope_left}
+  }
+  @releases %{
+    stand: {:release, :release_left},
+    run: {:release_run, :release_run_left},
+    air: {:release_air, :release_air_left},
+    slide: {:release_slide, :release_slide_left},
+    roll: {:release_roll, :release_roll_left},
+    rope: {:release_rope, :release_rope_left}
+  }
+
+  @impl true
+  def update(turn) do
+    %{state: state, input: input, settings: settings} = turn = noted(turn)
+    free = Blow.free?(turn)
+    pulls = free and input.kicking and state.since >= settings.recover
+
+    {loaded, shoots} =
+      next(state.loaded, free and state.taps, pulls, turn.dt, settings.seconds)
+
+    pulls = pulls and state.loaded < settings.seconds
+    # A click counts now, or at the end of a roll.
+    turn = %{turn | state: %{state | loaded: loaded, taps: state.taps and Blow.rolls?(turn)}}
+
+    cond do
+      shoots -> shoot(turn)
+      pulls -> pose(turn, @loads, part: loaded / settings.seconds)
+      true -> turn
+    end
+    |> publish(pulls)
+  end
+
+  defp noted(%{state: state, input: input} = turn) do
+    state = %{
+      state
+      | since: min(state.since + turn.dt, 60.0),
+        rolled: Blow.rolled(turn, state.rolled),
+        tapped: input.punching,
+        taps: (input.punching and not state.tapped) or state.taps
+    }
+
+    %{turn | state: state}
+  end
+
+  @doc false
+  # How long it is loaded after a step, and whether it shot. It is loaded at `seconds`.
+  # `verification/lean/Loads.lean` proves this and `step/6`.
+  @spec next(number(), boolean(), boolean(), number(), number()) :: {number(), boolean()}
+  def next(loaded, clicks, pulls, dt, seconds),
+    do: step(seconds <= loaded, clicks, pulls, loaded, dt, seconds)
+
+  @doc false
+  def step(true, true, _pulls, _loaded, _dt, _seconds), do: {0.0, true}
+  def step(true, false, _pulls, loaded, _dt, _seconds), do: {loaded, false}
+  def step(false, _clicks, true, loaded, dt, seconds), do: {min(loaded + dt, seconds), false}
+  def step(false, _clicks, false, _loaded, _dt, _seconds), do: {0.0, false}
+
+  defp shoot(%{settings: settings} = turn) do
+    put_in(turn.state.since, 0.0)
+    |> Turn.shoot(%Shot{
+      speed: settings.speed,
+      harm: settings.harm,
+      push: settings.push,
+      lift: settings.lift
+    })
+    |> pose(@releases, seconds: 0.5)
+  end
+
+  defp pose(turn, poses, options) do
+    {right, left} = poses[Blow.moving(turn, turn.state.rolled)]
+    Turn.pose(turn, if(Blow.main(turn) == :left, do: left, else: right), options)
+  end
+
+  defp publish(%{state: %{loaded: loaded}} = turn, _pulls) when loaded == 0, do: Turn.hide(turn)
+
+  defp publish(%{state: %{loaded: loaded}, settings: settings} = turn, pulls),
+    do: Turn.show(turn, :draw, part: loaded / settings.seconds, away: false, pulls: pulls)
+end
