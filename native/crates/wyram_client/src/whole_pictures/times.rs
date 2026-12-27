@@ -24,6 +24,9 @@ const TURNS: usize = 12;
 const FRAMES: usize = 8;
 /// Everything but the interface, with the gaps between passes.
 const ALL: &str = "All passes";
+/// What the processor needs to tell the card about a frame. Its draw calls stand where the other
+/// rows count their passes.
+const ENCODING: &str = "Draws, processor";
 
 /// How many passes of one name there were, and what they took together in milliseconds.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -206,8 +209,15 @@ impl<'a> Runner<'a> {
             walk(&mut self.stage.shot.view, self.start, self.frame);
         }
         self.stage.frame();
-        let device = &self.stage.game.graphics.as_ref().unwrap().device;
-        times(&device.take_frame().unwrap())
+        let graphics = self.stage.game.graphics.as_ref().unwrap();
+        let mut times = times(&graphics.device.take_frame().unwrap())?;
+        let sample = &graphics.sample;
+        let encoding = Cost {
+            passes: (sample.opaque_draws + sample.distant_draws) as f64,
+            ms: sample.render_encode_cpu_ms,
+        };
+        times.insert(ENCODING.into(), encoding);
+        Some(times)
     }
 }
 
