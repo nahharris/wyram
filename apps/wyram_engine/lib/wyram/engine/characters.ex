@@ -351,7 +351,7 @@ defmodule Wyram.Engine.Characters do
       Enum.map(state.bodies, fn {id, body} ->
         if id == "player",
           do: {id, State.hold(body, armed), input},
-          else: {id, body, %{Input.idle() | yaw: body.yaw, pitch: body.pitch}}
+          else: {id, body, nil}
       end)
 
     bodies =

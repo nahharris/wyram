@@ -11,6 +11,8 @@ alias Wyram.Plugin.Providers
 %{game: %{characters: [player | _]}, content: content} = :erlang.binary_to_term(bytes).catalog
 weapon = fn id -> Enum.find_value(content, &(&1.kind == :weapon and &1.id == id and &1.data)) end
 
+Code.require_file("../test/fixtures/plugins/test_playground/lib/archer.ex", __DIR__)
+
 weapons = %{
   "sword" => weapon.("wyram:short_sword"),
   "spear" => weapon.("wyram:spear"),
@@ -253,7 +255,9 @@ moves = [
   {"crossbow-rope-load", beam, [{hook, 16}, {swing, 8}],
    [{%{swing | kicking: true}, 78}, {swing, 8}]},
   {"crossbow-rope-shot", beam, [{hook, 16}, {%{swing | kicking: true}, 80}, {swing, 20}],
-   [{%{swing | punching: true}, 2}, {swing, 30}]}
+   [{%{swing | punching: true}, 2}, {swing, 30}]},
+  # The archer of the playground draws and shoots at the one who is filmed.
+  {"archer-attack", [ground], [{look, 12}], [{look, 90}]}
 ]
 
 # Where a move without water starts, if not at the wall.
@@ -325,7 +329,8 @@ steps = fn body, inputs, world, others ->
   |> Enum.scan({body, Entities.new(), Map.new(others, &{elem(&1, 0), elem(&1, 1)})}, fn
     input, {body, entities, bodies} ->
       before = Map.put(bodies, "player", body)
-      others = for {id, body} <- bodies, do: {id, body, look}
+      # Whoever can decide gets no input.
+      others = for {id, body} <- bodies, do: {id, body, if(id != "archer", do: look)}
       {:ok, after_it} = Step.advance([{"player", body, input} | others], world)
       {entities, after_it} = Entities.advance(entities, before, after_it, world)
       {entities, after_it} = Entities.launch(entities, after_it)
@@ -351,6 +356,16 @@ lines =
     held = weapons[name |> String.split("-") |> hd()]
     start = if held, do: State.hold(start, held), else: start
 
+    archer =
+      %{
+        player
+        | position: {0.5, 0.0, -4.0},
+          yaw: :math.pi(),
+          abilities: [struct!(TestPlayground.Archer)]
+      }
+      |> State.new()
+      |> State.hold(weapons["bow"])
+
     others =
       if name in [
            "sword-slash-back",
@@ -360,7 +375,7 @@ lines =
          ] do
         [{"dummy", %{State.new(%{player | position: {0.5, 0.0, -1.2}}) | grounded: true}, look}]
       else
-        []
+        if name == "archer-attack", do: [{"archer", %{archer | grounded: true}, nil}], else: []
       end
 
     run = fn shown, others ->
@@ -389,9 +404,10 @@ lines =
     entities = for {_, entities, _} <- taken, do: Entities.snapshots(entities)
 
     target =
-      for {_, _, %{"dummy" => dummy}} <- taken, String.contains?(name, ["throw", "shot"]) do
-        Map.put(State.snapshot(dummy), :id, "dummy")
-      end
+      for {_, _, others} <- taken,
+          {id, body} <- others,
+          id == "archer" or String.contains?(name, ["throw", "shot"]),
+          do: Map.put(State.snapshot(body), :id, id)
 
     Jason.encode!(%{
       name: name,

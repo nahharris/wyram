@@ -655,7 +655,9 @@ fn film_the_moves_with_a_weapon() {
     let catalog = read("WYRAM_POSE_MODELS");
     for shown in read("WYRAM_POSE_MOVES").as_array().unwrap() {
         let mut steps = shown["snapshots"].as_array().unwrap().clone();
-        if steps[0]["weapon"].is_null() {
+        // Somebody else can have the weapon.
+        let alone = shown["target"].as_array().is_none_or(Vec::is_empty);
+        if steps[0]["weapon"].is_null() && alone {
             continue;
         }
         let boxes: Vec<[[f32; 3]; 2]> = serde_json::from_value(shown["boxes"].clone()).unwrap();
@@ -676,7 +678,9 @@ fn film_the_moves_with_a_weapon() {
         let raise = |value: &mut Value| *value = json!(value.as_f64().unwrap() + f64::from(UP));
         let mut hit = shown["target"].as_array().cloned().unwrap_or_default();
         let shot = shown["name"].as_str().unwrap();
-        let shot = ["throw", "shot"].iter().any(|word| shot.contains(word));
+        let shot = ["throw", "shot", "archer"]
+            .iter()
+            .any(|word| shot.contains(word));
         let mut entities = shown["entities"].as_array().cloned().unwrap_or_default();
         for entity in entities
             .iter_mut()

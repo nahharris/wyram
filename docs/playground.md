@@ -117,6 +117,8 @@ The crossbow has to be loaded. Hold the right button for one and a half seconds 
 | come out of a roll | up under the chin | tilted, close over the knee | up from below |
 | swing on the hook | wide swing with one arm | with both hands while the belt holds the rope | with one arm |
 
+The archer stands at the end of the course and shoots back; start there with the `archer` start. It is a dwarf with the bow of the game. Within 20 blocks and with a clear line it turns to you, draws for a second and shoots, by the same rules as you. In Survival a full hit costs 45% of your health, and in Creative it only pushes. Its arrows stick in you and in blocks. It aims where you are, not where you are going, so keep moving to the side, or stand behind one of the two walls. When it loses sight of you, it drops the draw. It never dies.
+
 Click during a roll, and the attack comes at its end. A script can also hit the dummies directly; see `hit` in [automation](automation.md).
 
 The smooth block and the dummies are not part of the game. They come from a small plugin, `test/fixtures/plugins/test_playground`, that only the playground installs.

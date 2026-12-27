@@ -25,6 +25,9 @@ defmodule Wyram.Ability do
   Every 20 ms step runs these callbacks. All are optional, one that is missing costs nothing, and
   each gets a `Wyram.Character.Turn`:
 
+  0. `decide/1` is only for a creature that no player controls. It sees the `others` nearby and changes
+     `turn.input`, just as a player presses keys. So the creature moves and fights with the same abilities
+     and by the same rules as a player. See below.
   1. `queries/1` asks about terrain. The engine answers the questions of all abilities and
      all creatures together.
   2. `update/1` reads the input and the `answers`. It keeps private `state`, and starts or
@@ -132,6 +135,16 @@ defmodule Wyram.Ability do
 
       use Wyram.Ability, state: %{since: 60.0}, drawn: %{since: 0.0}
 
+  ## Creatures that decide for themselves
+
+  In `decide/1` the input starts without any key and with the look the creature has. An ability presses keys
+  with `%{turn | input: %{turn.input | kicking: true}}` and turns the look with `yaw` and `pitch`. The input
+  has the limits that it has for a player. The first ability in the list that changes it decides it. Besides
+  the input it can only change its own `state`.
+
+  To know whether something is in the way, ask with `queries/1`, keep the answer in the state, and use it in
+  the next step.
+
   ## Failure
 
   An ability that raises or returns something invalid loses its own action, its private state and
@@ -169,6 +182,8 @@ defmodule Wyram.Ability do
 
   @type settings :: struct()
 
+  @callback decide(Turn.t()) :: Turn.t()
+
   @callback queries(Turn.t()) :: %{optional(term()) => Query.t()}
   @callback update(Turn.t()) :: Turn.t()
   @callback move(Turn.t()) :: Turn.t()
@@ -177,7 +192,7 @@ defmodule Wyram.Ability do
   @callback settle(Turn.t()) :: Turn.t()
   @callback check(settings()) :: :ok | {:error, String.t()}
 
-  @phases [:queries, :update, :move, :arrival_queries, :arrive, :settle]
+  @phases [:decide, :queries, :update, :move, :arrival_queries, :arrive, :settle]
   @optional_callbacks Enum.map(@phases, &{&1, 1})
 
   defmacro __using__(options) do
