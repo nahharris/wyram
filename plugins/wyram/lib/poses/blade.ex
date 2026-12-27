@@ -603,10 +603,10 @@ defmodule Wyram.Poses.Blade do
          }},
         {1.0,
          %{
-           torso: {4, 0, 48},
-           head: {0, 0, -46},
-           right_arm: {84, 58},
-           right_lower_arm: {34, 0, 66}
+           torso: {4, 0, 40},
+           head: {0, 0, -38},
+           right_arm: {92, -16},
+           right_lower_arm: {48, 0, 36}
          }}
       ]
     }
@@ -622,7 +622,7 @@ defmodule Wyram.Poses.Blade do
       look: :none,
       frames: [
         {0.0,
-         %{root: {0, 0, 0}, torso: {4, 0, 44}, right_arm: {84, 58}, right_lower_arm: {30, 0, 66}}},
+         %{root: {0, 0, 0}, torso: {4, 0, 40}, right_arm: {92, -12}, right_lower_arm: {40, 0, 42}}},
         {0.15,
          %{
            left_arm: {186, 4},
