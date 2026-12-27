@@ -291,11 +291,14 @@ defmodule Wyram.CharacterWeaponTest do
 
   test "wrong weapons and styles say what is wrong" do
     assert Weapon.validate(@sword) == :ok
+    assert Weapon.validate(%{@sword | second_grip: [0, -0.2, 0]}) == :ok
     assert Definition.validate(%{definition() | weapon: @sword}) == :ok
 
     for {weapon, message} <- [
           {%{@sword | boxes: []}, "1 to 16 boxes"},
           {%{@sword | boxes: [%{@box | size: [0, 1, 1]}]}, "1 to 16 boxes"},
+          {%{@sword | second_grip: [0, 9, 0]}, "second grip"},
+          {%{@sword | second_grip: 1}, "second grip"},
           {%{@sword | style: nil}, "invalid style"},
           {put_in(@sword.style.abilities, [%Punch{arc: 400.0}]), "arc"},
           {put_in(@sword.style.abilities, [%Punch{}, %Punch{}]), "more than once"},

@@ -30,7 +30,7 @@ const TORSO: usize = 2;
 const HEAD: usize = 3;
 /// The upper and lower part of each limb.
 const LIMBS: [[usize; 2]; 4] = [[4, 5], [6, 7], [8, 9], [11, 12]];
-const MAX_POSES: usize = 128;
+const MAX_POSES: usize = 256;
 const MAX_FRAMES: usize = 24;
 /// How far a head turns on its neck when it follows the look, in radians.
 const NECK: f32 = 1.75;

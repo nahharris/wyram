@@ -722,6 +722,15 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     assert [%Wyram.Ability.Punch{hand: :main}, %Wyram.Ability.Kick{arc: 120.0}] = style.abilities
   end
 
+  test "a two-handed weapon says where the other hand holds it" do
+    two =
+      String.replace(armed_source(), "boxes: [%{", "second_grip: [0.0, -0.2, 0.0],\n boxes: [%{")
+
+    [one, two] = Enum.map([armed_source(), two], &compile_plugin!(&1).catalog.content)
+    grip = fn content -> Enum.find(content, &(&1.kind == :weapon)).data.second_grip end
+    assert {grip.(one), grip.(two)} == {nil, [0.0, -0.2, 0.0]}
+  end
+
   test "mistakes in a weapon or a style name it and say what is wrong" do
     for {from, to, code, messages} <- [
           {"harm: 0.4", "harm: -1", :invalid_content_configuration,

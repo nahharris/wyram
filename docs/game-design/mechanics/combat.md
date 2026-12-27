@@ -36,7 +36,7 @@ The attacks of bare hands, and of each fighting style (G19), light / heavy. What
 | Running | shoulder / flying kick | passing slash / leaping cut | charge / driving thrust | running swing / ram |
 | In the air | kick / stomp | air slash / downward stab | diving thrust / downward plunge | chop / ground smash |
 | Sliding | leg sweep / two-foot kick | low cut / rising slash | low thrust / sliding stab | leg sweep / upward swing |
-| Out of a roll | uppercut / rising kick | quick stab / rising cut | short jab / vaulting thrust | shove / rising swing |
+| Out of a roll | uppercut / rising kick | quick stab / rising cut | short jab / vaulting thrust | jab / rising swing |
 | On the rope | quick kick / swinging kick | passing slash / spinning cut | thrust / long plunge | swing / full smash |
 
 - **Both sides** (G17). Punches that land one after the other switch arms. Any other attack made with one side is mirrored, and each one picks its side at random, the preferred hand more often. The side never changes harm. *Proposed:* a punch that misses, or a pause, starts again with the preferred hand. That hand leads about two times in three, belongs to the creature, and is the right one unless its kind says otherwise. The side also changes neither reach nor speed. A charge picks its side when it begins, so the other fighter can see it.
@@ -61,9 +61,11 @@ First numbers, for a strike at the body from standing. The heavy one is at full 
 | Spear | polearm | pierce | 3.75 blocks | 20% | 45% | 0.6 s |
 | Battle hammer | heavy weapon | blunt | 2.75 blocks | 35% | 70% | 1.1 s |
 
-Its heavy attacks hold the shaft level above the head and stab down (G29). The point goes in and out along the shaft, because a point that swings looks like a blow with a bat.
+The heavy attacks of the spear hold the shaft level above the head and stab down (G29). The point goes in and out along the shaft, because a point that swings looks like a blow with a bat.
 
 The spear strikes along a thin line and misses whoever stands beside it, out of every movement.
+
+Both hands hold the hammer, except on the rope, where one arm swings it just as hard (G24). Its pushes are the strongest: a light swing pushes harder than a full slash or stab. Tuned while building: a full charge takes 1 second and the heavy attack 1.4 seconds of cooldown, the smash into the ground harms the most with 80%, and the jab with its head harms little and pushes far.
 
 ### Base weapons
 

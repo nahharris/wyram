@@ -61,7 +61,7 @@ defmodule Wyram.Engine.ClientPort do
       distant: distant,
       models: PluginManager.character_models(),
       poses: PluginManager.character_poses(),
-      weapons: Enum.map(PluginManager.weapons(), &Map.take(&1, [:id, :boxes])),
+      weapons: Enum.map(PluginManager.weapons(), &Map.take(&1, [:id, :boxes, :second_grip])),
       notices: WorldSave.notices(PluginManager.world())
     }
   end

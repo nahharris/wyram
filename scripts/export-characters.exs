@@ -10,7 +10,7 @@ weapons = for %{kind: :weapon, data: weapon} <- content, do: weapon
 held = for weapon <- weapons, {_, id} <- weapon.style.poses, into: MapSet.new(), do: id
 others = for %{kind: :pose, id: id, data: pose} <- content, id in held, do: pose
 poses = lines.(Enum.map(Enum.uniq(game.poses ++ others), &Pose.to_wire/1))
-weapons = lines.(Enum.map(weapons, &Map.take(&1, [:id, :boxes])))
+weapons = lines.(Enum.map(weapons, &Map.take(&1, [:id, :boxes, :second_grip])))
 
 File.write!(
   destination,

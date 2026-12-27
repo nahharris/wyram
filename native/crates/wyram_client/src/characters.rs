@@ -5,7 +5,7 @@ use crate::{
     hits::{self, Label},
     posed::Poses,
     replica::{Replica, Snapshot},
-    rig::{self, Cuboid, Held, Rig, Source},
+    rig::{self, Held, Rig, Source},
     rope::{self, Hand, Line},
     world::{Vertex, VoxelWorld},
 };
@@ -26,7 +26,7 @@ pub struct Scene {
     pub left_handed: bool,
     pub selected: Option<u16>,
     pub pieces: HashMap<u16, Piece>,
-    pub weapons: HashMap<String, Vec<Cuboid>>,
+    pub weapons: HashMap<String, rig::Weapon>,
     pub aspect: f32,
     /// Fraction of the window width reserved on the selected hand’s side.
     pub hand_inset: f32,
@@ -39,6 +39,7 @@ pub struct Scene {
     peers: HashMap<String, Replica>,
     animators: HashMap<String, Animator>,
     ropes: HashMap<String, Line>,
+    hands: HashMap<String, carried::Hands>,
 }
 impl Scene {
     pub fn models(&mut self, sources: Vec<Source>, poses: Vec<serde_json::Value>) {
@@ -46,6 +47,7 @@ impl Scene {
         self.models.clear();
         self.animators.clear();
         self.ropes.clear();
+        self.hands.clear();
         for source in sources.into_iter().take(16) {
             match Rig::import(source) {
                 Ok(rig) => {
@@ -60,6 +62,7 @@ impl Scene {
         self.peers.retain(|id, _| present.contains(id));
         self.animators.retain(|id, _| present.contains(id));
         self.ropes.retain(|id, _| present.contains(id));
+        self.hands.retain(|id, _| present.contains(id));
         let mut player = None;
         for snapshot in snapshots.into_iter().take(MOST) {
             if snapshot.id == "player" {
@@ -123,10 +126,6 @@ impl Scene {
             let local = std::ptr::eq(replica, player);
             let left = local && self.left_handed;
             let weapon = state.weapon.as_ref().and_then(|id| self.weapons.get(id));
-            let held = Held {
-                boxes: weapon.map_or(&[], |boxes| &boxes[..]),
-                left,
-            };
             let piece = self
                 .selected
                 .filter(|_| local && weapon.is_none())
@@ -149,7 +148,27 @@ impl Scene {
             if using_rope && roped_left && own.is_none() {
                 carried::mirror_arms(model, &mut poses);
             }
-            if (piece.is_some() || weapon.is_some())
+            let second = weapon.and_then(|weapon| weapon.second_grip);
+            let held = Held {
+                boxes: weapon.map_or(&[], |weapon| &weapon.boxes[..]),
+                left,
+                both: second.is_some() && !using_rope,
+            };
+            let idle =
+                !busy && !state.unavailable && state.action.is_none() && state.posture != "prone";
+            if second.is_none() {
+                self.hands.remove(&state.id);
+            }
+            if let Some(grip) = second {
+                let using = match (using_rope, busy) {
+                    (false, true) => carried::Use::Strike,
+                    (false, false) if idle => carried::Use::Carry,
+                    _ => carried::Use::Free,
+                };
+                let hands = self.hands.entry(state.id.clone()).or_default();
+                let grip = (left, Vec3::from_array(grip));
+                hands.pose(model, &mut poses, grip, using, dt);
+            } else if (piece.is_some() || weapon.is_some())
                 && !busy
                 && !using_rope
                 && state.grounded
@@ -184,7 +203,12 @@ impl Scene {
                 }
                 // The arm that holds a weapon is always there.
                 if weapon.is_some() && !covers {
-                    let (rest, pose) = carried::rest(model, left);
+                    let (rest, pose) = match second {
+                        Some(grip) if !using_rope => {
+                            carried::rest_of_both(model, left, Vec3::from_array(grip))
+                        }
+                        _ => carried::rest(model, left),
+                    };
                     let sway = Vec3::new(self.bob[1], -self.bob[0], 0.) * 0.3 * height;
                     let eyes = eyes * Mat4::from_translation(sway);
                     vertices.extend(model.own(&rest, eyes, sizes, &pose, Some(&held)));

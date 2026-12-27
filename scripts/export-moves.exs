@@ -9,7 +9,12 @@ alias Wyram.Plugin.Providers
 {_, bytes} = Enum.find(files, fn {name, _} -> name == ~c"catalog.term" end)
 %{game: %{characters: [player | _]}, content: content} = :erlang.binary_to_term(bytes).catalog
 weapon = fn id -> Enum.find_value(content, &(&1.id == id and &1.data)) end
-weapons = %{"sword" => weapon.("wyram:short_sword"), "spear" => weapon.("wyram:spear")}
+
+weapons = %{
+  "sword" => weapon.("wyram:short_sword"),
+  "spear" => weapon.("wyram:spear"),
+  "hammer" => weapon.("wyram:battle_hammer")
+}
 
 # Block 1 is stone, and block 2 is water as deep as a whole block.
 descriptor = fn shape ->
@@ -151,7 +156,28 @@ moves = [
   {"spear-rope-thrust", beam, [{hook, 16}, {swing, 40}],
    [{%{swing | punching: true}, 2}, {swing, 22}]},
   {"spear-rope-plunge", beam, [{hook, 16}, {swing, 30}],
-   [{%{swing | kicking: true}, 16}, {swing, 34}]}
+   [{%{swing | kicking: true}, 16}, {swing, 34}]},
+  {"hammer-walk", [ground], [{go, 40}], [{go, 28}]},
+  {"hammer-swing", [ground], [{look, 40}], [{slash, 2}, {look, 45}]},
+  {"hammer-swing-back", [ground], [{look, 40}, {slash, 2}, {look, 57}], [{slash, 2}, {look, 45}]},
+  {"hammer-smash", [ground], [{look, 40}], [{charge, 52}, {look, 50}]},
+  {"hammer-run-swing", [ground], [{run, 40}], [{%{run | punching: true}, 2}, {run, 44}]},
+  {"hammer-run-ram", [ground], [{run, 20}], [{%{run | kicking: true}, 34}, {run, 40}]},
+  {"hammer-air-chop", [ground], [{look, 40}, {%{look | jump: true}, 8}],
+   [{slash, 2}, {look, 40}]},
+  {"hammer-air-smash", [ground], [{look, 4}], [{charge, 16}, {look, 40}]},
+  {"hammer-slide-sweep", [ground], [{run, 45}, {slide, 6}],
+   [{%{slide | punching: true}, 2}, {slide, 40}]},
+  {"hammer-slide-upswing", [ground], [{run, 45}, {slide, 4}],
+   [{%{slide | kicking: true}, 14}, {slide, 40}]},
+  {"hammer-roll-jab", [ground], [{go, 40}, {%{go | rolling: true}, 26}, {look, 6}],
+   [{slash, 2}, {look, 34}]},
+  {"hammer-roll-rise", [ground], [{go, 40}, {%{go | rolling: true}, 26}, {look, 2}],
+   [{charge, 30}, {look, 44}]},
+  {"hammer-rope-swing", beam, [{hook, 16}, {swing, 40}],
+   [{%{swing | punching: true}, 2}, {swing, 42}]},
+  {"hammer-rope-smash", beam, [{hook, 16}, {swing, 30}],
+   [{%{swing | kicking: true}, 16}, {swing, 42}]}
 ]
 
 # Where a move without water starts, if not at the wall.
@@ -167,6 +193,9 @@ starts = %{
   "spear-air-plunge" => {0.5, 11.0, 0.5},
   "spear-rope-thrust" => {0.5, 2.0, 6.5},
   "spear-rope-plunge" => {0.5, 2.0, 6.5},
+  "hammer-air-smash" => {0.5, 11.0, 0.5},
+  "hammer-rope-swing" => {0.5, 2.0, 6.5},
+  "hammer-rope-smash" => {0.5, 2.0, 6.5},
   "reel" => {0.5, 0.0, 6.5},
   "reel-cliff" => {0.5, 0.0, 5.5},
   "heavy-landing" => {0.5, 11.0, 0.5},

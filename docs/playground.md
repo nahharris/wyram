@@ -67,6 +67,19 @@ The spear reaches a block further, but only along a thin line, so it needs a bet
 
 Thrusts that land one after the other while you stand come from the hip and from beside the head in turn. A spear that was just drawn needs a bit more than half a second.
 
+The battle hammer takes both hands. It is the slowest and hits the hardest, and what it hits flies off:
+
+| You | Left click | Hold and let go of right click |
+| --- | --- | --- |
+| stand or walk | swing across | smash from over the head |
+| run | wide swing | ram with the head of the hammer |
+| are in the air | chop ahead | smash into the ground below you |
+| slide | sweep at the legs | swing up from the ground |
+| come out of a roll | quick jab with the head of the hammer | rising swing |
+| swing on the hook | swing with one arm | full smash with one arm |
+
+Swings that land one after the other while you stand go left and right in turn. A hammer that was just drawn needs a bit more than a second.
+
 Click during a roll, and the attack comes at its end. A script can also hit the dummies directly; see `hit` in [automation](automation.md).
 
 The smooth block and the dummies are not part of the game. They come from a small plugin, `test/fixtures/plugins/test_playground`, that only the playground installs.

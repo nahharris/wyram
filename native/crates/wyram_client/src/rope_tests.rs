@@ -360,7 +360,8 @@ fn next_to_a_weapon_the_rope_hangs_from_the_other_hand() {
     for left in [false, true] {
         let mut stage = Stage::new();
         stage.scene.left_handed = left;
-        stage.scene.weapons.insert("sword".into(), vec![]);
+        let sword = serde_json::from_value(json!({"id": "sword", "boxes": []})).unwrap();
+        stage.scene.weapons.insert("sword".into(), sword);
         let mut player = snapshot("player", 1, attached(HOOK, 32.));
         player.weapon = Some("sword".into());
         stage.player.accept(player);

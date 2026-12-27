@@ -1313,7 +1313,7 @@ impl Game {
                 self.hud.set_blocks(armed.chain(blocks).collect());
                 self.characters.models(models, poses);
                 self.characters.pieces = palette.pieces;
-                self.characters.weapons = weapons.into_iter().map(|w| (w.id, w.boxes)).collect();
+                self.characters.weapons = weapons.into_iter().map(|w| (w.id.clone(), w)).collect();
                 self.hud.notices = notices;
                 self.accept_characters(characters);
             }

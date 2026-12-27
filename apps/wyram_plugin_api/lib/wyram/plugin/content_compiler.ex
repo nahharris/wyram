@@ -470,7 +470,7 @@ defmodule Wyram.Plugin.ContentCompiler do
   end
 
   defp build_creature(:weapon, fields, id) do
-    only!(fields, [:style, :boxes], "weapons")
+    only!(fields, [:style, :boxes, :second_grip], "weapons")
     checked_struct(Weapon, Map.put(fields, :id, id))
   end
 

@@ -48,6 +48,97 @@ pub(super) fn ready(model: &Rig, pose: &mut rig::Pose, left: bool) {
     }
 }
 
+/// The arms with a two-handed weapon. They go from one use of it to the next from where they are, because
+/// the body below them has its own standard pose between two strikes.
+#[derive(Default)]
+pub(super) struct Hands {
+    using: Use,
+    /// How much both hands hold it.
+    holding: f32,
+    /// The main arm as it was drawn last, and as it was when the use changed.
+    drawn: [Quat; 3],
+    from: [Quat; 3],
+    /// How much is left of the change.
+    fading: f32,
+}
+/// What the body does with a two-handed weapon.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(super) enum Use {
+    /// The other hand has something else to do.
+    #[default]
+    Free,
+    /// Holds it ahead of the chest.
+    Carry,
+    Strike,
+}
+impl Hands {
+    pub(super) fn pose(
+        &mut self,
+        model: &Rig,
+        pose: &mut rig::Pose,
+        (left, grip): (bool, Vec3),
+        using: Use,
+        dt: f32,
+    ) {
+        if self.using != using {
+            (self.using, self.from, self.fading) = (using, self.drawn, 1.);
+        }
+        self.fading = (self.fading - dt / 0.12).max(0.);
+        let step = dt / 0.12;
+        let step = if using == Use::Free { -step } else { step };
+        self.holding = (self.holding + step).clamp(0., 1.);
+        let carried = carry(left);
+        for (at, bone) in main_arm(model, left).into_iter().enumerate() {
+            let Some(bone) = bone else { continue };
+            let turn = &mut pose.bones[bone].rotation;
+            if using == Use::Carry {
+                *turn = carried[at];
+            }
+            *turn = turn.slerp(self.from[at], self.fading).normalize();
+            self.drawn[at] = *turn;
+        }
+        if self.holding > 0. {
+            model.grasp(pose, left, grip, self.holding);
+        }
+    }
+}
+/// The angles of the main arm as in a pose: forward, out and turned, in degrees. The hammer is ahead of the
+/// chest there, where the other hand reaches it. The strikes with one end there.
+const CARRIED: [(&str, [f32; 3]); 3] = [
+    ("arm", [48., -10., -50.]),
+    ("lower_arm", [58., 0., 0.]),
+    ("hand", [-82., 75., 76.]),
+];
+fn main_arm(model: &Rig, left: bool) -> [Option<usize>; 3] {
+    let side = if left { "left" } else { "right" };
+    CARRIED.map(|(part, _)| model.role(&format!("{side}_{part}")))
+}
+fn carry(left: bool) -> [Quat; 3] {
+    let out = if left { -1. } else { 1. };
+    CARRIED.map(|(_, angles)| {
+        let [forward, aside, turn] = angles.map(f32::to_radians);
+        Quat::from_rotation_x(forward)
+            * Quat::from_rotation_z(out * aside)
+            * Quat::from_rotation_y(-out * turn)
+    })
+}
+
+/// The player's own arms between two strikes with a two-handed weapon.
+pub(super) fn rest_of_both(model: &Rig, left: bool, grip: Vec3) -> (OwnView, rig::Pose) {
+    let mut pose = rig::Pose::resting(model);
+    for (bone, turn) in main_arm(model, left).into_iter().zip(carry(left)) {
+        if let Some(bone) = bone {
+            pose.bones[bone].rotation = turn;
+        }
+    }
+    model.grasp(&mut pose, left, grip, 1.);
+    let view = OwnView {
+        parts: vec!["left_arm".into(), "right_arm".into()],
+        raise: 6.,
+    };
+    (view, pose)
+}
+
 /// The player's own arm between two strikes, with the weapon beside the aiming point. A strike with a
 /// blade ends in this pose too, so the arm goes on without a jump.
 pub(super) fn rest(model: &Rig, left: bool) -> (OwnView, rig::Pose) {
@@ -109,5 +200,49 @@ pub(super) fn draw(vertices: &mut Vec<Vertex>, piece: &Piece, transform: Mat4, f
             .map(|point| transform.transform_point3(point).to_array());
         let paint = if foreground { quad.shaded } else { quad.paint };
         vertices.extend([a, b, c, a, c, d].map(|position| Vertex { position, paint }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_arms_go_from_one_use_of_a_hammer_to_the_next_without_a_jump() {
+        let text = include_str!("../fixtures/dwarves.json");
+        let mut catalog: rig::Catalog = serde_json::from_str(text).unwrap();
+        let model = Rig::import(catalog.models.remove(0)).unwrap();
+        let grip = Vec3::new(0., -0.1625, 0.);
+        for left in [false, true] {
+            let arms: Vec<_> = ["left_arm", "left_lower_arm", "right_arm", "right_lower_arm"]
+                .map(|role| model.role(role).unwrap())
+                .into();
+            let [main, ..] = main_arm(&model, left).map(Option::unwrap);
+            let mut hands = Hands::default();
+            let mut before: Option<rig::Pose> = None;
+            for using in [Use::Free, Use::Carry, Use::Strike, Use::Carry, Use::Free] {
+                let mut wanted = rig::Pose::resting(&model);
+                if using == Use::Strike {
+                    wanted.bones[main].rotation = Quat::from_rotation_x(1.4);
+                }
+                for _ in 0..30 {
+                    let mut pose = wanted.clone();
+                    hands.pose(&model, &mut pose, (left, grip), using, 0.005);
+                    for &arm in before.iter().flat_map(|_| &arms) {
+                        let last = before.as_ref().unwrap()[arm].rotation;
+                        let turn = last.angle_between(pose[arm].rotation).to_degrees();
+                        assert!(turn < 15., "{turn} degrees in one step");
+                    }
+                    before = Some(pose);
+                }
+                let pose = before.as_ref().unwrap();
+                let turn = |bone: usize| pose[bone].rotation.angle_between(wanted[bone].rotation);
+                match using {
+                    Use::Free => assert!(arms.iter().all(|&arm| turn(arm) < 1e-3)),
+                    Use::Strike => assert!(turn(main) < 1e-3),
+                    Use::Carry => assert!(turn(main) > 0.5),
+                }
+            }
+        }
     }
 }
