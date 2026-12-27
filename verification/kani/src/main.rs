@@ -6,6 +6,8 @@ mod connecting;
 mod immersion;
 mod packed;
 mod playing;
+mod rooms;
+mod solid;
 mod submerged;
 mod sweep;
 mod wet;
@@ -13,6 +15,8 @@ mod wet;
 // The files of the client itself, so that they can't drift. They name each other from the root.
 #[path = "../../../native/crates/wyram_client/src/camera.rs"]
 mod camera;
+#[path = "../../../native/crates/wyram_client/src/chunk_faces.rs"]
+mod chunk_faces;
 #[path = "../../../native/crates/wyram_client/src/chunk_mesh.rs"]
 mod chunk_mesh;
 #[path = "../../../native/crates/wyram_client/src/descriptors.rs"]
@@ -21,6 +25,8 @@ mod descriptors;
 mod double_tap;
 #[path = "../../../native/crates/wyram_client/src/effects.rs"]
 mod effects;
+#[path = "../../../native/crates/wyram_client/src/faces.rs"]
+mod faces;
 #[path = "../../../native/crates/wyram_client/src/play.rs"]
 mod play;
 #[path = "../../../native/crates/wyram_client/src/hotbar.rs"]

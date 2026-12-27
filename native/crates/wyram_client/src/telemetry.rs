@@ -44,6 +44,9 @@ pub struct FrameSample {
     pub distant_quads: usize,
     pub distant_tiles: usize,
     pub distant_bytes: usize,
+    /// The buffers for faces of chunks and tiles, with the room in them that is free.
+    pub face_buffers: usize,
+    pub face_buffer_bytes: usize,
     pub distant_cpu_ms: f64,
     pub uploaded_meshes: usize,
     pub uploaded_bytes: usize,

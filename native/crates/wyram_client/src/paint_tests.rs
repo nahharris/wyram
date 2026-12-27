@@ -206,7 +206,7 @@ fn shaders_are_valid_without_a_graphics_card() {
     use wgpu::naga::{front::wgsl, valid};
     let lit = |source| [include_str!("paint.wgsl"), crate::light::SOURCE, source].concat();
     for source in [
-        lit(include_str!("shader.wgsl")),
+        lit(crate::quads::SHADER),
         lit(&[
             crate::distant::COVERAGE,
             include_str!("distant/far.wgsl"),
@@ -225,6 +225,7 @@ fn shaders_are_valid_without_a_graphics_card() {
         .concat(),
         [
             crate::distant::COVERAGE,
+            include_str!("chunk_faces.wgsl"),
             include_str!("shadow.wgsl"),
             crate::distant::LOOSE,
         ]

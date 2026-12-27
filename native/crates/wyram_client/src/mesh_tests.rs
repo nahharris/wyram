@@ -1501,3 +1501,91 @@ fn sprays_and_layers_in_a_liquid_leave_it_whole() {
     let hit = world.trace(from, Vec3::NEG_Y * 6., true).hit.unwrap();
     assert_eq!((hit.block, hit.cell), (WET_REED, [4, 1, 4]));
 }
+
+/// Every kind of solid face, at the borders of the world and in the highest one: whole blocks,
+/// layers, connecting pieces, what stands in water, and lava that flows down in sevenths.
+#[test]
+fn a_solid_face_comes_out_of_its_record_as_the_mesher_made_it() {
+    use crate::chunk_faces::{chunk, corner, pack};
+    use wyram_core::shape::{LAYER, SPRAY};
+    let liquid = |liquid, opacity, height, block| RenderDescriptor {
+        opacity,
+        height,
+        liquid,
+        block,
+        emissive: false,
+    };
+    let descriptors = [
+        (10, liquid(10, 160, 1.0, 0)),
+        (20, liquid(20, 255, 1.0, 0)),
+        (21, liquid(20, 255, 5.0 / 7.0, 0)),
+        (22, liquid(20, 255, 2.0 / 7.0, 0)),
+        (30, liquid(10, 160, 1.0, MUD)),
+        (31, liquid(20, 255, 1.0, MUD)),
+        (32, liquid(10, 160, 1.0, 40)),
+    ];
+    let shapes = [
+        (TURF, LAYER + 2, vec![]),
+        (MUD, LAYER + 7, vec![]),
+        (30, LAYER + 7, vec![]),
+        (31, LAYER + 7, vec![]),
+        (40, 3, vec![40, 1]),
+        (32, 3, vec![40, 1]),
+        (REED, SPRAY, vec![]),
+    ];
+    let blocks = [
+        0, 0, 0, 1, 1, 2, 10, 20, 21, 22, 30, 31, 32, 40, 40, TURF, MUD, REED,
+    ];
+    let mut random = 5_u32;
+    let mut pick = move || {
+        random = random.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        blocks[(random >> 16) as usize % blocks.len()]
+    };
+    let (mut turned, mut sixteenths, mut sevenths, mut submerged, mut widest) = (0, 0, 0, 0, 0);
+    for key in [[0, 0, 0], [-62_500, 255, 62_500], [62_500, -256, -62_501]] {
+        for noisy in [true, false] {
+            let mut world = VoxelWorld::default();
+            let table = descriptors.map(|(id, block)| (id.to_string(), block));
+            let shapes = Shapes::new(shapes.to_vec()).unwrap();
+            world.set_catalog(table.into(), vec![], shapes);
+            // Random blocks try all pairs, and even layers of them give the widest faces.
+            let mut row = 0;
+            let data = bytes(|i| {
+                if noisy || i % 256 == 0 {
+                    row = pick();
+                }
+                row
+            });
+            assert!(world.receive_packed(key, 1, data));
+            let mesh = world.mesh_job(key).unwrap().build();
+            let [solid, _] = crate::quads::split(&mesh);
+            assert!(!solid.is_empty());
+            let begin = chunk(key);
+            for quad in solid {
+                let corners = quad.map(|v| v.position);
+                let paint: u32 = bytemuck::cast(quad[0].paint);
+                let record = pack(begin, corners, paint);
+                for (i, expected) in corners.iter().enumerate() {
+                    let found = corner(begin, record, i as u32);
+                    assert_eq!(found.map(f32::to_bits), expected.map(f32::to_bits));
+                }
+                assert_eq!(record[0] & crate::chunk_faces::PAINT, paint);
+                turned += record[0] >> 22 & 1;
+                sixteenths += u32::from(corners[0][0].fract() != 0.0);
+                sevenths += u32::from((corners[2][1] * 16.0).fract() != 0.0);
+                submerged += paint >> 20 & 1;
+                widest += u32::from((corners[0][0] - corners[2][0]).abs() == 16.0);
+            }
+        }
+    }
+    let seen = [turned, sixteenths, sevenths, submerged, widest];
+    assert!(seen.iter().all(|count| *count > 0), "{seen:?}");
+}
+
+/// `chunk_faces.rs` leaves room for exactly the paint of solid faces and of whether they are clear.
+#[test]
+fn paint_fits_beside_the_ends_of_a_solid_face() {
+    let paint = |face| Paint::block(!0, face, true).submerged().wet();
+    let all = (0..6).fold(0, |all, face| all | bytemuck::cast::<_, u32>(paint(face)));
+    assert_eq!(all, crate::chunk_faces::PAINT);
+}

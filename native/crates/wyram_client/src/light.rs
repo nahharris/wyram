@@ -390,10 +390,14 @@ pub struct Light {
     /// Light from blocks that glow, and where it comes from.
     glow: [crate::gpu::Texture; 2],
     glows: bool,
-    /// For things made of `Vertex` alone and for distant terrain.
-    sun: [crate::gpu::RenderPipeline; 2],
-    overhead: [crate::gpu::RenderPipeline; 2],
+    /// For things made of `Vertex` alone, for solid chunks and for distant terrain.
+    sun: [crate::gpu::RenderPipeline; 3],
+    overhead: [crate::gpu::RenderPipeline; 3],
+    /// For clear faces of chunks and for distant terrain.
     water: [crate::gpu::RenderPipeline; 2],
+    /// Whether solid chunks are made of `Vertex` too.
+    #[cfg(any(test, diagnostics))]
+    pub loose_chunks: bool,
     /// Whether tiles keep whole corners, and the last pipeline of each pair for those.
     #[cfg(diagnostics)]
     pub loose: bool,
@@ -434,18 +438,26 @@ pub struct Light {
 #[derive(Clone, Copy, PartialEq)]
 enum Source {
     Vertices,
-    /// Tiles of distant terrain keep whole faces, see `distant/packed.rs`.
-    Faces,
+    /// Solid chunks keep whole faces, see `chunk_faces.rs`.
+    Chunks,
+    /// Tiles of distant terrain do too, see `distant/packed.rs`.
+    Tiles,
     #[cfg(diagnostics)]
     Loose,
 }
 
 impl Source {
-    /// Where the shader starts, with this for vertices.
-    fn entry(self, vertices: &'static str) -> &'static str {
+    /// Whether this is distant terrain, which gives way to chunks.
+    fn far(self) -> bool {
+        !matches!(self, Self::Vertices | Self::Chunks)
+    }
+
+    /// Where the shader starts, with these for vertices and chunks.
+    fn entry(self, [vertices, chunks]: [&'static str; 2]) -> &'static str {
         match self {
             Self::Vertices => vertices,
-            Self::Faces => "vs_far",
+            Self::Chunks => chunks,
+            Self::Tiles => "vs_far",
             #[cfg(diagnostics)]
             Self::Loose => "vs_loose",
         }
@@ -454,7 +466,7 @@ impl Source {
     fn buffers(self) -> Vec<Option<wgpu::VertexBufferLayout<'static>>> {
         match self {
             Self::Vertices => vec![Some(Vertex::layout())],
-            Self::Faces => Vec::new(),
+            Self::Chunks | Self::Tiles => Vec::new(),
             #[cfg(diagnostics)]
             Self::Loose => vec![Some(crate::distant::loose::TileVertex::layout())],
         }
@@ -795,6 +807,7 @@ impl Light {
             source: wgpu::ShaderSource::Wgsl(
                 [
                     crate::distant::COVERAGE,
+                    include_str!("chunk_faces.wgsl"),
                     include_str!("shadow.wgsl"),
                     crate::distant::LOOSE,
                 ]
@@ -803,8 +816,9 @@ impl Light {
             ),
         });
         let faces = &shared.faces;
+        let packed = [Source::Chunks, Source::Tiles];
         let pipeline = |overhead: bool, source: Source| {
-            let far = source != Source::Vertices;
+            let far = source.far();
             let entry = match (overhead, far) {
                 (false, false) => None,
                 (false, true) => Some("fs_far"),
@@ -817,7 +831,7 @@ impl Light {
                     far.then_some(distant),
                     Some(&map_layout),
                     None,
-                    (source == Source::Faces).then_some(faces),
+                    packed.contains(&source).then_some(faces),
                 ],
                 immediate_size: 0,
             });
@@ -827,9 +841,9 @@ impl Light {
                 vertex: wgpu::VertexState {
                     module: &shader,
                     entry_point: Some(source.entry(if overhead {
-                        "vs_near_overhead"
+                        ["vs_near_overhead", "vs_chunk_overhead"]
                     } else {
-                        "vs_near"
+                        ["vs_near", "vs_chunk"]
                     })),
                     compilation_options: Default::default(),
                     buffers: &source.buffers(),
@@ -868,15 +882,16 @@ impl Light {
             ]
             .concat(),
         );
+        // Only clear faces are drawn here, and those of chunks keep whole corners.
         let water = |source: Source| {
-            let far = source != Source::Vertices;
+            let far = source.far();
             let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("Water layout"),
                 bind_group_layouts: &[
                     far.then_some(distant),
                     Some(paint),
                     Some(&map_layout),
-                    (source == Source::Faces).then_some(faces),
+                    packed.contains(&source).then_some(faces),
                 ],
                 immediate_size: 0,
             });
@@ -885,7 +900,7 @@ impl Light {
                 layout: Some(&layout),
                 vertex: wgpu::VertexState {
                     module: &shader,
-                    entry_point: Some(source.entry("vs_near")),
+                    entry_point: Some(source.entry(["vs_near"; 2])),
                     compilation_options: Default::default(),
                     buffers: &source.buffers(),
                 },
@@ -908,9 +923,11 @@ impl Light {
                 cache: None,
             })
         };
-        let pair = [Source::Vertices, Source::Faces];
+        let all = [Source::Vertices, Source::Chunks, Source::Tiles];
         Self {
-            water: pair.map(water),
+            water: [Source::Vertices, Source::Tiles].map(water),
+            #[cfg(any(test, diagnostics))]
+            loose_chunks: crate::quads::loose_wanted(),
             #[cfg(diagnostics)]
             loose: crate::distant::loose::wanted(),
             #[cfg(diagnostics)]
@@ -924,8 +941,8 @@ impl Light {
             depths: [0.0; 3],
             near: 0,
             free: [f32::MAX, 0.0],
-            sun: pair.map(|source| pipeline(false, source)),
-            overhead: pair.map(|source| pipeline(true, source)),
+            sun: all.map(|source| pipeline(false, source)),
+            overhead: all.map(|source| pipeline(true, source)),
             layout,
             group,
             uniform,
@@ -1253,8 +1270,8 @@ impl Light {
         }
     }
 
-    /// Draws what blocks the light into the maps that need it: first what uses `Vertex` alone, then
-    /// distant terrain, which binds its own group 0. Water, which only colors the light, has a
+    /// Draws what blocks the light into the maps that need it: first solid chunks, then what moves,
+    /// then distant terrain, which binds its own group 0. Water, which only colors the light, has a
     /// map of its own. Where only some squares are due, they are emptied, and all land that can fall
     /// on them is drawn. Its shadow in the other squares is there already, and a map holds the same
     /// whether a face is drawn once or twice. A nearest map draws its land into a layer that it
@@ -1285,7 +1302,7 @@ impl Light {
             let within = |pass: &mut crate::gpu::RenderPass<'_>, Patch { low, high }: Patch| {
                 pass.set_scissor_rect(low[0], low[1], high[0] - low[0], high[1] - low[1]);
             };
-            let [solid, distant] = if i == OVERHEAD {
+            let [loose, solid, distant] = if i == OVERHEAD {
                 &self.overhead
             } else {
                 &self.sun
@@ -1311,7 +1328,20 @@ impl Light {
                 }
                 pass.set_bind_group(1, &map.group, &[]);
                 pass.set_pipeline(solid);
-                near(&mut pass, &reach);
+                #[cfg(any(test, diagnostics))]
+                if self.loose_chunks {
+                    pass.set_pipeline(loose);
+                }
+                let part = |land| Reach {
+                    land,
+                    moving: !land,
+                    ..reach
+                };
+                near(&mut pass, &part(true));
+                if reach.moving {
+                    pass.set_pipeline(loose);
+                    near(&mut pass, &part(false));
+                }
                 pass.set_pipeline(distant);
                 #[cfg(diagnostics)]
                 if self.loose {
@@ -1356,7 +1386,7 @@ impl Light {
             if let Some(patch) = moving {
                 within(&mut pass, patch);
                 pass.set_bind_group(1, &map.group, &[]);
-                pass.set_pipeline(solid);
+                pass.set_pipeline(loose);
                 let reach = Reach {
                     land: false,
                     moving: true,

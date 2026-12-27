@@ -10,7 +10,38 @@ The opt-in local control socket lets trusted scripts inspect world blocks and is
 
 On Windows, the engine and its client run one priority step above other programs. Windows only prefers the active window: on a computer that other programs kept busy, snapshots came up to 0.9 seconds apart instead of 20 ms, and a client behind another window lost a third of its frames. One step up keeps snapshots within about 70 ms under the same load. To look into a report of freezes, record frames with `WYRAM_CLIENT_METRICS` and check both `frame_ms` and the time between frames with `inbound_wire_bytes` above zero: when the engine stalls, the character freezes while frames stay smooth.
 
-The native renderer keeps separate GPU meshes per chunk. A few bounded workers mesh immutable snapshots of a chunk and its six neighbors; arrivals, edits, palette changes and removals invalidate affected meshes. Monotonic generations reject obsolete results, including after unload/reload. The frame thread drains ready results without waiting, applies a bounded number of uploads, and continues drawing existing meshes until replacements are ready. CPU meshing and opt-in capture file writes happen outside the frame thread. Opaque faces are back-face culled, so every mesh must wind counterclockwise from outside; blended liquids are drawn from both sides. Upload budgets limit admission rather than guaranteeing a maximum driver-call duration. Renderer frame capture and deferred work are documented in [benchmarking.md](benchmarking.md). Coarse terrain beyond the loaded chunks is described in [distant-terrain.md](distant-terrain.md), and shadows and colors in [lighting.md](lighting.md).
+The native renderer keeps a separate mesh for each chunk. A few bounded workers mesh immutable snapshots of a chunk and its six neighbors; arrivals, edits, palette changes and removals invalidate affected meshes. Monotonic generations reject obsolete results, including after unload/reload. The frame thread drains ready results without waiting, applies a bounded number of uploads, and continues drawing existing meshes until replacements are ready. CPU meshing and opt-in capture file writes happen outside the frame thread. Opaque faces are back-face culled, so every mesh must wind counterclockwise from outside; blended liquids are drawn from both sides. Upload budgets limit admission rather than guaranteeing a maximum driver-call duration. Renderer frame capture and deferred work are documented in [benchmarking.md](benchmarking.md). Coarse terrain beyond the loaded chunks is described in [distant-terrain.md](distant-terrain.md), and shadows and colors in [lighting.md](lighting.md).
+
+The faces of loaded chunks lie together in a few large buffers, and so do those of distant tiles. Binding thousands of small buffers cost the processor far more than the draws themselves. `rooms.rs` shares out the room, and `pages.rs` keeps the buffers:
+
+- A new mesh gets its room and is written whole before the old one gives its room back.
+- Room that is given back joins the free room beside it. The first buffer with enough room in a row is used, so the last ones empty. A buffer that is empty goes, unless it is the only empty one.
+- The graphics card writes and draws in the order in which it is told to. A frame that is still being drawn reads its own faces even if their room is already promised to others.
+
+[Proofs](../verification/README.md) show that no room ever has two owners. Development builds can give each mesh a buffer of its own instead, as before. Set `WYRAM_SHARED_BUFFERS=0` when the client starts, or compare both ways with `mise run pictures -- -Ways game,own-buffers`. Frame captures record `face_buffers` and `face_buffer_bytes`.
+
+The graphics card keeps 16 bytes for each solid face of a loaded chunk, and 16 for the chunk itself. The shaders of the picture and of the shadow maps make the four corners from both. `chunk_faces.rs` tells what each bit means, and `chunk_faces.wgsl` takes the same steps. What this format and that of [distant faces](distant-terrain.md#faces) share is in `faces.rs` and `faces.wgsl`. The layout follows from what the mesher can make:
+
+- Along X and Z, both ends of a face are counted from its chunk in sixteenths of a block. Layers, connecting pieces and whole blocks all end there. A chunk is 256 sixteenths wide, so each end takes 9 bits.
+- Both heights are those of the world, as the floats that the mesher rounded. Lava that flows ends at sevenths of a block, which share no step with anything else, and a shader that added a height to the chunk could round differently.
+- An opaque liquid has a second face for eyes inside it. It has the same paint and ends and goes around the other way, so one bit tells the two apart.
+
+[Proofs](../verification/README.md) show that every such face comes out as it went in. Characters, sprays and the sorted clear faces keep whole corners. So the map of water, which draws only clear faces of chunks, still reads those.
+
+Development builds can keep four whole corners for each solid face instead, as before. Set `WYRAM_PACKED_CHUNKS=0` when the client starts, or compare both ways with `mise run pictures -- -Ways game,loose-chunks`.
+
+What the solid faces of the loaded chunks take in the scenes of `mise run pictures`, in bytes, with whole corners before and records now. The buffers around them are 8 MiB each, so most views fill part of one, and the largest ones two or three:
+
+| Scene | 11 chunks, before | 11 chunks, now | 16 chunks, before | 16 chunks, now |
+| --- | ---: | ---: | ---: | ---: |
+| woodland | 27,116,800 | 6,812,960 | 65,635,904 | 16,499,008 |
+| cave | 13,516,736 | 3,416,880 | 33,927,040 | 8,571,872 |
+| sealed-cave | 667,840 | 186,544 | 4,117,120 | 1,074,688 |
+| lake | 8,921,984 | 2,257,424 | 26,012,800 | 6,572,128 |
+| underwater | 9,382,976 | 2,374,688 | 25,618,944 | 6,474,736 |
+| island | 3,587,904 | 902,816 | 3,587,904 | 902,816 |
+| dusk | 30,011,072 | 7,536,096 | 66,936,192 | 16,817,888 |
+| storm | 37,828,864 | 9,494,416 | 77,218,176 | 19,393,632 |
 
 Run `mise run bench` to record serial and four-region concurrent chunk generation, warm block reads, and edit latency. The JSON format and comparison command are documented in [benchmarking.md](benchmarking.md). This measures engine paths, not renderer frame time or a full-game speedup. Benchmark output is deliberately not a CI threshold because CPU topology and runner load vary.
 

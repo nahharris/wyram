@@ -43,13 +43,17 @@ use crate::world::Descriptors;
 use coverage::Coverage;
 #[cfg(diagnostics)]
 use coverage::{Unfinished, View};
-pub use draw::Shared;
+pub use draw::{Shared, records};
 use mesh::TileMesh;
 use place::TileKey;
 
 pub const MAGIC: &[u8] = b"WYD1";
 /// Every shader that draws distant terrain starts with this.
-pub const COVERAGE: &str = concat!(include_str!("coverage.wgsl"), include_str!("packed.wgsl"));
+pub const COVERAGE: &str = concat!(
+    include_str!("coverage.wgsl"),
+    include_str!("../faces.wgsl"),
+    include_str!("packed.wgsl"),
+);
 /// And development builds add this to compare, see `loose.rs`.
 #[cfg(diagnostics)]
 pub const LOOSE: &str = loose::SHADER;
@@ -414,6 +418,18 @@ impl Distant {
         sample.distant_tiles = self.renderer.len();
         sample.distant_bytes = self.renderer.bytes;
         sample.distant_cpu_ms = self.prepare_ms;
+    }
+
+    /// How many buffers hold faces, and their bytes.
+    #[cfg(diagnostics)]
+    pub fn held(&self) -> [usize; 2] {
+        self.renderer.pages.held()
+    }
+
+    /// Gives each tile that arrives from now on a buffer of its own.
+    #[cfg(all(test, diagnostics))]
+    pub fn separate(&mut self) {
+        self.renderer.pages.separate();
     }
 
     /// What the last picture drew.
