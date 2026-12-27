@@ -57,8 +57,7 @@ private theorem turns (n : Nat) (out : Bool) :
 theorem taps (n : Nat) (out : Bool) :
     Elixir.Wyram.Ability.Hook.«out?/2» (.integer n) (bool out) = .ok (bool (after n out)) := by
   rw [turns]
-  have same : (n : Int).tmod 2 = (n : Int) % 2 := Int.tmod_eq_emod_of_nonneg (by omega)
-  have parity : n % 2 = 0 ∧ (n : Int).tmod 2 = 0 ∨ n % 2 = 1 ∧ (n : Int).tmod 2 = 1 := by omega
+  have parity : n % 2 = 0 ∧ (n : Int) % 2 = 0 ∨ n % 2 = 1 ∧ (n : Int) % 2 = 1 := by omega
   rcases parity with ⟨h, i⟩ | ⟨h, i⟩ <;> cases out <;>
     simp [Elixir.Wyram.Ability.Hook.«out?/2», bool, h, i]
 
