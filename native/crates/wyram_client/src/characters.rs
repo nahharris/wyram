@@ -29,7 +29,9 @@ pub struct Scene {
     pub hand_inset: f32,
     pub up: Vec3,
     pub bob: [f32; 2],
-    /// The camera-relative piece is visible but never cast a world shadow.
+    /// What the player holds in first person. These vertices are relative to the eye, because places
+    /// far from the center of the world are too coarse for something this small. They are visible
+    /// but never cast a shadow into the world.
     pub foreground: std::ops::Range<u32>,
     models: HashMap<String, Rig>,
     poses: Poses,
@@ -159,7 +161,7 @@ impl Scene {
                     right.extend(0.),
                     up.extend(0.),
                     (-view.direction).extend(0.),
-                    view.position.extend(1.),
+                    Vec3::ZERO.extend(1.),
                 );
                 let sizes = [height, state.eye_height];
                 vertices.extend(model.own(own, eyes, sizes, &poses));
@@ -206,6 +208,8 @@ impl Scene {
             }
         }
         vertices.truncate(MAX_VERTICES);
+        let drawn = vertices.len() as u32;
+        self.foreground = self.foreground.start.min(drawn)..self.foreground.end.min(drawn);
         let seen = seen.min(vertices.len());
         (vertices, seen)
     }
