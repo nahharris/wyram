@@ -3,6 +3,7 @@ defmodule Wyram.Plugin.ContentCompiler do
   alias Wyram.Ability
   alias Wyram.Block.{Ref, Submerged}
   alias Wyram.Character.{Body, Definition, Model, Pose, Style, Weapon}
+  alias Wyram.Entity.Projectile
   alias Wyram.Plugin.{Content, Diagnostic, Kind}
   alias Wyram.Plugin.DSL.StructLiteral
   alias Wyram.WorldGen.{Air, Biome, Carver, Caverns, Clouds, Config, Cover, Feature, Field}
@@ -312,7 +313,8 @@ defmodule Wyram.Plugin.ContentCompiler do
   end
 
   defp field(key, value, _state, _active, source)
-       when key in [:model, :style, :weapon] or (key in @block_fields and not is_nil(value)),
+       when key in [:model, :style, :projectile, :weapon] or
+              (key in @block_fields and not is_nil(value)),
        do:
          fail(
            :content_reference_kind_mismatch,
@@ -375,7 +377,7 @@ defmodule Wyram.Plugin.ContentCompiler do
   end
 
   defp expected_kind(key, _source) when key in @block_fields, do: :block
-  defp expected_kind(key, _source) when key in [:model, :style, :weapon], do: key
+  defp expected_kind(key, _source) when key in [:model, :style, :projectile, :weapon], do: key
   defp expected_kind(:shaping, _source), do: :shaping
 
   defp expected_kind(key, source),
@@ -469,8 +471,13 @@ defmodule Wyram.Plugin.ContentCompiler do
     checked_struct(Style, Map.put(fields, :id, id))
   end
 
+  defp build_creature(:projectile, fields, id) do
+    only!(fields, Projectile.fields(), "projectiles")
+    checked_struct(Projectile, Map.put(fields, :id, id))
+  end
+
   defp build_creature(:weapon, fields, id) do
-    only!(fields, [:style, :boxes, :second_grip], "weapons")
+    only!(fields, [:style, :boxes, :second_grip, :projectile], "weapons")
     checked_struct(Weapon, Map.put(fields, :id, id))
   end
 

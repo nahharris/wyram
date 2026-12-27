@@ -94,6 +94,10 @@ defmodule Wyram.Character.Step do
 
   defp inside(value), do: value |> max(-@limit) |> min(@limit)
 
+  @doc false
+  # Any number of sweeps and rays, in as many terrain calls as that takes.
+  def batched(questions, terrain), do: sweep(questions, terrain)
+
   defp sweep([], _terrain), do: {:ok, []}
 
   defp sweep(sweeps, terrain) do

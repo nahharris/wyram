@@ -155,6 +155,9 @@ defmodule Wyram.Engine.PluginManager do
   @doc "Every weapon of the game. A client names one by its place in this list."
   def weapons(server \\ __MODULE__), do: GenServer.call(server, :weapons)
 
+  @doc "Everything that can be shot or thrown in the game."
+  def projectiles(server \\ __MODULE__), do: GenServer.call(server, :projectiles)
+
   # Shared with the browser, which omits the desktop package loader below.
   @collision [:noncolliding, :surfaces, :passages, :immersion, :connecting]
 
@@ -205,6 +208,9 @@ defmodule Wyram.Engine.PluginManager do
     do: {:reply, Enum.map(state.character_poses, &Pose.to_wire/1), state}
 
   def handle_call(:weapons, _from, state), do: {:reply, Map.get(state, :weapons, []), state}
+
+  def handle_call(:projectiles, _from, state),
+    do: {:reply, Map.get(state, :projectiles, []), state}
 
   def handle_call(:spawn_policy, _from, state), do: {:reply, state.spawn_policy, state}
   def handle_call(:worldgen, _from, state), do: {:reply, state.worldgen, state}

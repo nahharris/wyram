@@ -6,6 +6,7 @@ defmodule Wyram.Engine.Characters do
   alias Wyram.Character.{Input, State}
   alias Wyram.Character.Step, warn: false
   alias Wyram.Engine.Evidence, warn: false
+  alias Wyram.Entities
   alias Wyram.Engine.Trace, warn: false
 
   alias Wyram.Engine.{ClientPort, Collision, Native, PlayerEdit, PluginManager, TickClock, World}
@@ -63,6 +64,17 @@ defmodule Wyram.Engine.Characters do
   def world_start, do: :ets.lookup_element(@table, :world_start, 2)
   def latest, do: :ets.lookup_element(@table, :latest, 2)
 
+  @doc """
+  The entities that changed after a revision, the IDs of all there are, and the revision now. Nil when nothing
+  changed.
+  """
+  def entities(seen, table \\ @table) do
+    if :ets.lookup_element(table, :entities_revision, 2) != seen do
+      {now, all} = :ets.lookup_element(table, :entities, 2)
+      {Enum.filter(all, &(&1.revision > seen)), Enum.map(all, & &1.id), now}
+    end
+  end
+
   if Mix.env() != :prod do
     def teleport(x, y, z, yaw, pitch, server \\ __MODULE__),
       do: GenServer.call(server, {:teleport, x, y, z, yaw, pitch})
@@ -88,6 +100,7 @@ defmodule Wyram.Engine.Characters do
 
     state = %{
       bodies: bodies,
+      entities: Entities.new(System.unique_integer()),
       # The other creatures that can die in Survival.
       mortals: mortals,
       weapons: List.to_tuple(Keyword.get_lazy(options, :weapons, fn -> weapons(options) end)),
@@ -117,6 +130,7 @@ defmodule Wyram.Engine.Characters do
     state = %{state | bodies: bodies, input: %{state.input | epoch: epoch}}
     batch = snapshots(bodies)
     :ets.insert(table, {:latest, batch})
+    :ets.insert(table, [{:entities_revision, 0}, {:entities, {0, []}}])
 
     if table == @table and Process.whereis(ClientPort),
       do: GenServer.cast(ClientPort, :characters_restarted)
@@ -362,10 +376,18 @@ defmodule Wyram.Engine.Characters do
       )
     )
 
-    %{state | bodies: bodies, seen: seen}
+    {entities, bodies} = move_entities(state, bodies)
+
+    %{state | bodies: bodies, entities: entities, seen: seen}
     |> reconcile_epoch(state.bodies["player"])
     |> checkpoint(state.bodies["player"])
     |> notify()
+  end
+
+  # What was shot in this step leaves now and moves from the next one on.
+  defp move_entities(state, bodies) do
+    {entities, bodies} = Entities.advance(state.entities, state.bodies, bodies, state.collision)
+    Entities.launch(entities, bodies)
   end
 
   defp reconcile_epoch(%{bodies: %{"player" => %{epoch: epoch}}} = state, %{epoch: epoch}),
@@ -419,8 +441,17 @@ defmodule Wyram.Engine.Characters do
   defp notify(state) do
     batch = snapshots(state.bodies)
     :ets.insert(state.table, {:latest, batch})
+    share(state)
     if not state.notified, do: state.publish.(batch)
     %{state | notified: true}
+  end
+
+  # The entities are only copied when one of them changed.
+  defp share(%{table: table, entities: %{revision: revision} = entities}) do
+    if :ets.lookup_element(table, :entities_revision, 2) != revision do
+      :ets.insert(table, {:entities, {revision, Entities.snapshots(entities)}})
+      :ets.insert(table, {:entities_revision, revision})
+    end
   end
 
   defp snapshots(bodies),

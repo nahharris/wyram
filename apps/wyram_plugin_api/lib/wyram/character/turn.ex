@@ -22,6 +22,7 @@ defmodule Wyram.Character.Turn do
   - `hits`: each `Wyram.Character.Hit` the creature takes in this step. An ability can lower them in
     `update/1`. Later phases see what is left.
   - `strike`: what the ability strikes with in this step, in `update/1`; see `strike/2`.
+  - `shot`: what the ability shoots in this step, in `update/1`; see `shoot/2`.
   - `action`: the creature's action, or nil.
   - `shown`: what the ability publishes for presentation; see `show/3`.
   - `posture`: the posture the ability wants, in `update/1`.
@@ -33,6 +34,7 @@ defmodule Wyram.Character.Turn do
   Return the turn you got, with changes. A turn with missing or extra fields is invalid.
   """
   alias Wyram.Character.{Action, Body, Contact, Hit, Input, Motion, Plain, Query, State, Strike}
+  alias Wyram.Entity.Shot
 
   @enforce_keys [:ability, :creature, :input, :settings]
   defstruct [
@@ -51,6 +53,7 @@ defmodule Wyram.Character.Turn do
     :arrival,
     :destination,
     :strike,
+    :shot,
     dt: 0.02,
     answers: %{},
     hits: [],
@@ -74,6 +77,7 @@ defmodule Wyram.Character.Turn do
           arrival: Contact.t() | nil,
           destination: vector() | :stay | nil,
           strike: Strike.t() | nil,
+          shot: Shot.t() | nil,
           dt: float(),
           answers: %{optional(term()) => Query.answer()},
           hits: [Hit.t()],
@@ -85,7 +89,7 @@ defmodule Wyram.Character.Turn do
     :__struct__
     | [:ability, :creature, :input, :settings, :state, :action, :shown] ++
         [:posture, :pose, :facing, :motion, :contact, :arrival, :destination, :dt] ++
-        [:answers, :hits, :strike, :free]
+        [:answers, :hits, :strike, :shot, :free]
   ]
 
   @doc false
@@ -125,6 +129,13 @@ defmodule Wyram.Character.Turn do
   """
   @spec strike(t(), Strike.t()) :: t()
   def strike(turn, strike), do: %{turn | strike: strike}
+
+  @doc """
+  Shoot in this step, in `update/1`, with a `Wyram.Entity.Shot`. Each ability can shoot once in a step. A
+  step that doesn't happen because terrain is missing shoots nothing.
+  """
+  @spec shoot(t(), Shot.t()) :: t()
+  def shoot(turn, shot), do: %{turn | shot: shot}
 
   @doc "How many creatures the strike of this ability in the step before landed on."
   @spec landed(t()) :: non_neg_integer()
