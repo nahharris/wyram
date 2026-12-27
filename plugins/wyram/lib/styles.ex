@@ -1,7 +1,7 @@
 defmodule Wyram.Styles do
   @moduledoc false
   use Wyram.Plugin.Catalog, kind: :style
-  alias Wyram.Ability.{Draw, Kick, Punch}
+  alias Wyram.Ability.{Draw, Kick, Load, Punch}
   alias Wyram.Poses
 
   # Attacks with both feet look the same on both sides.
@@ -442,6 +442,38 @@ defmodule Wyram.Styles do
         release_rope_left: Poses.RopeBowShotLeft,
         quick_rope: Poses.RopeBowQuickShot,
         quick_rope_left: Poses.RopeBowQuickShotLeft
+      }
+    }
+  end
+
+  defstyle Crossbow do
+    %{
+      abilities: [%Load{seconds: 1.5, speed: 75.0, harm: 0.6, push: 6.0}],
+      poses: %{
+        load: Poses.CrossbowLoad,
+        load_left: Poses.CrossbowLoadLeft,
+        release: Poses.CrossbowShot,
+        release_left: Poses.CrossbowShotLeft,
+        load_run: Poses.RunningCrossbowLoad,
+        load_run_left: Poses.RunningCrossbowLoadLeft,
+        release_run: Poses.RunningCrossbowShot,
+        release_run_left: Poses.RunningCrossbowShotLeft,
+        load_air: Poses.FallingCrossbowLoad,
+        load_air_left: Poses.FallingCrossbowLoadLeft,
+        release_air: Poses.FallingCrossbowShot,
+        release_air_left: Poses.FallingCrossbowShotLeft,
+        load_slide: Poses.SlidingCrossbowLoad,
+        load_slide_left: Poses.SlidingCrossbowLoadLeft,
+        release_slide: Poses.SlidingCrossbowShot,
+        release_slide_left: Poses.SlidingCrossbowShotLeft,
+        load_roll: Poses.RisingCrossbowLoad,
+        load_roll_left: Poses.RisingCrossbowLoadLeft,
+        release_roll: Poses.RisingCrossbowShot,
+        release_roll_left: Poses.RisingCrossbowShotLeft,
+        load_rope: Poses.RopeCrossbowLoad,
+        load_rope_left: Poses.RopeCrossbowLoadLeft,
+        release_rope: Poses.RopeCrossbowShot,
+        release_rope_left: Poses.RopeCrossbowShotLeft
       }
     }
   end

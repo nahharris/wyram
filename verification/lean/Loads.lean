@@ -19,8 +19,8 @@ theorem next {loaded dt seconds r : Term} {l d s : Rat} (clicks pulls : Bool)
     (sl : 0 ≤ l ∧ l ≤ s) (sd : 0 ≤ d ∧ d ≤ 1) (ss : s ≤ 100)
     (h : Elixir.Wyram.Ability.Load.«next/5» loaded (Shots.bool clicks) (Shots.bool pulls) dt seconds = .ok r) :
     ∃ t v shoots, r = .tuple ⟨[t, Shots.bool shoots]⟩ ∧ Num t v ∧ 0 ≤ v ∧ v ≤ s ∧
-      (shoots = true ↔ s ≤ l ∧ clicks = true) ∧ (shoots = true → v = 0) ∧
-      (s ≤ l → clicks = false → v = l) ∧ (l < s → pulls = false → v = 0) ∧
+      (shoots = Bool.true ↔ s ≤ l ∧ clicks = Bool.true) ∧ (shoots = Bool.true → v = 0) ∧
+      (s ≤ l → clicks = Bool.false → v = l) ∧ (l < s → pulls = Bool.false → v = 0) ∧
       (l < s → v ≤ l + d + slack) := by
   simp only [Elixir.Wyram.Ability.Load.«next/5», le_num ns nl, Except.bind_eq_ok, Except.ok.injEq] at h
   obtain ⟨full, rfl, h⟩ := h
@@ -40,7 +40,8 @@ theorem next {loaded dt seconds r : Term} {l d s : Rat} (clicks pulls : Bool)
         cases clicks <;>
           simp [loaded', Elixir.Wyram.Ability.Load.«step/6», Shots.bool, Term.true, Term.false,
             Except.bind_eq_ok] at h <;>
-          grind
+          obtain ⟨sum, hsum, t, least, rfl⟩ := h <;>
+          exact ⟨t, rfl, sum, hsum, least⟩
       obtain ⟨t, rfl, sum, hsum, least⟩ := more
       obtain ⟨v, nv, rv⟩ := add_near nl nd hsum (by grind) (by grind)
       have v0 := rv.nonneg (by grind)
@@ -48,7 +49,7 @@ theorem next {loaded dt seconds r : Term} {l d s : Rat} (clicks pulls : Bool)
       rw [min_num nv ns] at least
       cases least
       refine ⟨_, _, false, rfl, Num.ite (p := v ≤ s) nv ns, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-        unfold slack <;> clear rv <;> grind
+        (try unfold slack) <;> clear rv <;> grind
 
 /-- A shot needs a whole load. After `n` steps with the key since the last shot no more than their time is
 loaded, so whoever shoots spent `s` seconds on it, up to rounding. -/

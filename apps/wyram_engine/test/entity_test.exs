@@ -1,6 +1,6 @@
 defmodule Wyram.EntityTest do
   use ExUnit.Case, async: true
-  alias Wyram.Ability.{Draw, Roll, Vector}
+  alias Wyram.Ability.{Draw, Load, Roll, Vector}
   alias Wyram.Character.{Body, Hit, Input, State, Step, Strike, Touch}
   alias Wyram.{Entities, Entity, TestTerrain}
   alias Wyram.Entity.{Projectile, Shot}
@@ -489,6 +489,7 @@ defmodule Wyram.EntityTest do
     test "no order of keys shoots faster than the cooldown, or anything else than a shot of the bow" do
       :rand.seed(:exsss, {3, 4, 0})
       settings = [cooldown: 0.5, quick_speed: 22.0, quick_harm: 0.12]
+      floor = ground()
 
       counts =
         for _ <- 1..60 do
@@ -506,7 +507,7 @@ defmodule Wyram.EntityTest do
               input = %{Input.idle() | punching: left, kicking: right, cancel_actions: menu}
 
               # Each step starts without the earlier arrows, so whatever is there afterwards is new.
-              {%{all: now}, bodies} = step(world, ground(), %{me: input})
+              {%{all: now}, bodies} = step(world, floor, %{me: input})
               new = for {_, %{shot: shot}} <- now, do: {at, shot}
               {{Entities.new(1), bodies}, keys, new ++ shots}
             end)
@@ -522,6 +523,103 @@ defmodule Wyram.EntityTest do
 
     test "without a projectile nothing is shot" do
       assert all(drawn(world(%{me: drawer()}), 5)) == []
+    end
+  end
+
+  describe "loading" do
+    defp loader(weapon \\ @straight),
+      do: armed(body({0.5, 0.0, 0.5}, [%Load{seconds: 0.4, recover: 0.1, speed: 60.0}]), weapon)
+
+    # Steps with these keys, and the shots of each step.
+    defp shots(world, input, count, terrain \\ ground()) do
+      Enum.map_reduce(1..count//1, world, fn _, world ->
+        {%{all: now}, bodies} = step(world, terrain, %{me: input})
+        {map_size(now), {Entities.new(1), bodies}}
+      end)
+    end
+
+    defp shown({_, %{me: me}}), do: Enum.find(State.snapshot(me).shown, &(&1.kind == :draw))
+
+    test "each load gives one shot, at once" do
+      {[0, 0, 0], world} = shots(world(%{me: loader()}), @press, 3)
+      {_, world} = shots(world, Input.idle(), 1)
+      assert shown(world) == nil
+      {none, world} = shots(world, @draw, 20)
+      assert Enum.sum(none) == 0
+      assert %{data: %{part: 1.0, pulls: false}} = shown(world)
+      {still, world} = shots(world, Input.idle(), 100)
+      assert Enum.sum(still) == 0
+      assert %{data: %{part: 1.0}} = shown(world)
+      assert {[1, 0, 0], world} = shots(world, @press, 3)
+      assert shown(world) == nil
+      {_, world} = shots(world, Input.idle(), 1)
+      assert {[0, 0], _} = shots(world, @press, 2)
+    end
+
+    test "loading that is let go too early loads nothing" do
+      {_, world} = shots(world(%{me: loader()}), @draw, 19)
+      assert %{data: %{part: part, pulls: true}} = shown(world)
+      assert part > 0.9 and part < 1.0
+      {_, world} = shots(world, Input.idle(), 1)
+      assert shown(world) == nil
+      {_, world} = shots(world, @draw, 19)
+      assert {[0, 0], _} = shots(world, @press, 2)
+    end
+
+    test "it stays loaded through every movement and a menu, and a click in a roll comes at its end" do
+      rolls = %Roll{}
+      body = body({0.5, 0.0, 0.5}, [rolls, %Load{seconds: 0.4}])
+      {_, world} = shots(world(%{me: armed(body, @straight)}), @draw, 20)
+
+      for input <- [
+            %{Input.idle() | forward: 1.0, running: true},
+            %{Input.idle() | jump: true},
+            %{Input.idle() | cancel_actions: true}
+          ],
+          terrain <- [ground(), air()] do
+        {none, moved} = shots(world, input, 60, terrain)
+        assert Enum.sum(none) == 0
+        assert %{data: %{part: 1.0}} = shown(moved)
+      end
+
+      roll = %{Input.idle() | forward: 1.0, rolling: true}
+      {_, rolling} = shots(world, roll, 3)
+      assert %{action: %{kind: :roll}} = elem(rolling, 1).me
+      {taken, _} = shots(rolling, %{roll | punching: true}, 60)
+      assert Enum.sum(taken) == 1
+      assert hd(taken) == 0
+    end
+
+    test "no order of keys gives a shot without a whole load" do
+      :rand.seed(:exsss, {5, 1, 2})
+      floor = ground()
+
+      counts =
+        for _ <- 1..60 do
+          {_, _, loads, shots} =
+            Enum.reduce(1..300, {world(%{me: loader()}), {false, false}, 0, 0}, fn
+              _, {world, keys, held, shots} ->
+                {left, right} =
+                  keys =
+                  if :rand.uniform(12) == 1,
+                    do: {:rand.uniform(2) == 1, :rand.uniform(3) > 1},
+                    else: keys
+
+                menu = :rand.uniform(80) == 1
+                input = %{Input.idle() | punching: left, kicking: right, cancel_actions: menu}
+                {[new], world} = shots(world, input, 1, floor)
+                # A shot needs 20 steps with the key since the last one.
+                if new == 1, do: assert(held >= 20)
+
+                {world, keys, if(new == 1, do: 0, else: held + if(right, do: 1, else: 0)),
+                 shots + new}
+            end)
+
+          assert loads >= 0
+          shots
+        end
+
+      assert Enum.sum(counts) > 60
     end
   end
 

@@ -67,7 +67,7 @@ defmodule Wyram.Ability.Load do
     {loaded, shoots} =
       next(state.loaded, free and state.taps, pulls, turn.dt, settings.seconds)
 
-    pulls = pulls and state.loaded < settings.seconds
+    pulls = pulls and loaded < settings.seconds
     # A click counts now, or at the end of a roll.
     turn = %{turn | state: %{state | loaded: loaded, taps: state.taps and Blow.rolls?(turn)}}
 

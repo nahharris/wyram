@@ -48,9 +48,18 @@ pub struct Weapon {
     pub second_grip: Option<[f32; 3]>,
     #[serde(default)]
     pub string: Option<Bowstring>,
+    #[serde(default)]
+    pub carried: Option<Carried>,
     /// What it shoots.
     #[serde(default)]
     pub projectile: Option<String>,
+}
+/// How a weapon for both hands is held between two attacks: angles of the main arm, its lower arm and its
+/// hand, and how far the eyes of its player see it raised.
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct Carried {
+    pub arm: [[f32; 3]; 3],
+    pub raise: f32,
 }
 /// The string of a bow: where it is tied, where its middle is at rest and where at a full draw.
 #[derive(Clone, Copy, Debug, Deserialize)]

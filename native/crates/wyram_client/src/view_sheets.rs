@@ -736,6 +736,11 @@ fn film_the_moves_with_a_weapon() {
             if let Some(hit) = hit.get(at) {
                 other = hit.clone();
             }
+            if ["walk", "load"].iter().any(|word| name.ends_with(word)) {
+                // Nobody is struck.
+                other["feet"] = json!([0., -90., 0.]);
+                other["y"] = json!(-89.);
+            }
             let told = entities.get(at).cloned().unwrap_or(json!([]));
             let told: Vec<crate::projectiles::Told> = serde_json::from_value(told).unwrap();
             player.game.characters.projectiles.receive(told, &[]);

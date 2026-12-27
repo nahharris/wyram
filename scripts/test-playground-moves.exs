@@ -30,6 +30,7 @@ defmodule Wyram.Playground.Moves do
     first_strikes()
     throws()
     shots()
+    bolts()
 
     for left <- [false, true] do
       strikes([weapon: weapon("short_sword"), left_handed: left], :cut, [
@@ -58,6 +59,16 @@ defmodule Wyram.Playground.Moves do
         ~w(bow_shot running_bow_shot sliding_bow_shot rising_bow_shot falling_bow_shot
            rope_bow_shot)
       ])
+
+      strikes(
+        [weapon: weapon("crossbow"), left_handed: left],
+        :pierce,
+        [
+          ~w(crossbow_shot running_crossbow_shot sliding_crossbow_shot rising_crossbow_shot
+             falling_crossbow_shot rope_crossbow_shot)
+        ],
+        &loaded/1
+      )
     end
   end
 
@@ -346,19 +357,18 @@ defmodule Wyram.Playground.Moves do
     p |> tick(hook: true, pitch: pitch) |> until([], &(rope(&1).state == :attached), 40)
   end
 
-  # A light and a heavy attack on a dummy out of every movement, with the keys of a player.
-  defp strikes(always, kind, [light, heavy]) do
+  # A light and a heavy attack on a dummy out of every movement, with the keys of a player. `prepare` is what
+  # the player does first.
+  defp strikes(always, kind, attacks, prepare \\ & &1) do
     course = Playground.course("combat")
     slide = [sneaking: true] ++ @run
 
     # A kick lands when its key goes up, one step later than a punch.
-    for {keys, early, names} <- [
-          {[punching: true], 0.0, light},
-          {[kicking: true], 0.35, heavy}
-        ] do
+    for {{keys, early}, names} <-
+          Enum.zip([{[punching: true], 0.0}, {[kicking: true], 0.35}], attacks) do
       [stand, run, low, roll, air, rope] = names
       down? = air in ["stomp", "downward_stab", "downward_plunge", "ground_smash"]
-      play = fn start, route -> play(course, start, route, always) end
+      play = fn start, route -> play(course, start, &route.(prepare.(&1)), always) end
       strike = &strike(&1, &2, keys, &3, &4, &5, kind(&4, kind))
 
       play.("row", fn player ->
@@ -523,6 +533,32 @@ defmodule Wyram.Playground.Moves do
       true = harm > 0.43
       landed
     end)
+  end
+
+  # A crossbow stays loaded, gives one shot, and nothing without the next load.
+  defp bolts do
+    play(Playground.course("combat"), "row", fn player ->
+      armed = [weapon: weapon("crossbow")]
+      standing = player |> rest_at(6.0, armed) |> loaded(armed)
+      aim = &(aim(player, "heavy").(&1) ++ armed)
+      waited = Enum.reduce(1..60, standing, fn _, p -> tick(p, aim) end)
+      %{part: 1.0, pulls: false} = draw(waited.view)
+      shot = tick(waited, &(aim.(&1) ++ [punching: true]))
+      landed = until(shot, armed, fn _ -> hit?(player, "heavy") end, 40)
+      %{kind: :pierce, harm: harm, count: 1} = struck(dummy(landed, "heavy"))
+      IO.puts("  a bolt: harm #{Float.round(harm, 3)}")
+      true = harm > 0.58
+      count = length(entities(player))
+      again = landed |> tick(aim) |> tick(&(aim.(&1) ++ [punching: true]))
+      last = Enum.reduce(1..10, again, fn _, p -> tick(p, aim) end)
+      ^count = length(entities(player))
+      last
+    end)
+  end
+
+  defp loaded(player, others \\ []) do
+    loaded? = &Enum.any?(&1.shown, fn it -> it.kind == :draw and it.data.part == 1.0 end)
+    player |> until([kicking: true] ++ others, loaded?, 150) |> tick(others)
   end
 
   # Its place in the list that the client gets.

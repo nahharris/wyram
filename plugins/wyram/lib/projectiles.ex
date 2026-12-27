@@ -82,4 +82,42 @@ defmodule Wyram.Projectiles do
       survives_miss: 0.75
     }
   end
+
+  # Short and heavy, and the fastest one. One in four breaks.
+  defprojectile Bolt do
+    %{
+      boxes: [
+        %{
+          center: [0.0, 0.0, 0.0],
+          size: [Units.pixels(0.24), Units.pixels(3.2), Units.pixels(0.24)],
+          color: [150, 112, 72]
+        },
+        %{
+          center: [0.0, Units.pixels(1.75), 0.0],
+          size: [Units.pixels(0.34), Units.pixels(0.5), Units.pixels(0.34)],
+          color: [138, 148, 160]
+        },
+        %{
+          center: [0.0, Units.pixels(2.1), 0.0],
+          size: [Units.pixels(0.2), Units.pixels(0.3), Units.pixels(0.2)],
+          color: [186, 194, 202]
+        },
+        %{
+          center: [0.0, Units.pixels(-1.1), 0.0],
+          size: [Units.pixels(0.7), Units.pixels(0.9), Units.pixels(0.08)],
+          color: [84, 54, 36]
+        },
+        %{
+          center: [0.0, Units.pixels(-1.7), 0.0],
+          size: [Units.pixels(0.28), Units.pixels(0.2), Units.pixels(0.28)],
+          color: [84, 54, 36]
+        }
+      ],
+      kind: :pierce,
+      gravity: 14.0,
+      drag: 0.1,
+      survives_hit: 0.75,
+      survives_miss: 0.75
+    }
+  end
 end

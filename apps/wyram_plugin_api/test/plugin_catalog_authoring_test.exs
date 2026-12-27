@@ -731,14 +731,16 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     assert {grip.(one), grip.(two)} == {nil, [0.0, -0.2, 0.0]}
   end
 
-  test "a weapon has a string" do
+  test "a weapon has a string and a way to carry it" do
     string =
-      "string: %{ends: [[0.0, 0.6, 0.1], [0.0, -0.6, 0.1]], rest: [0.0, 0.0, 0.1], " <>
+      "carried: %{arm: [[1, 2, 3], [4, 5, 6], [7, 8, 9]], raise: 2}, " <>
+        "string: %{ends: [[0.0, 0.6, 0.1], [0.0, -0.6, 0.1]], rest: [0.0, 0.0, 0.1], " <>
         "drawn: [0.0, 0.0, 0.7], color: [1, 2, 3]},\n boxes: [%{"
 
     strung = String.replace(armed_source(), "boxes: [%{", string)
     content = compile_plugin!(strung).catalog.content
-    assert %{drawn: [+0.0, +0.0, 0.7]} = Enum.find(content, &(&1.kind == :weapon)).data.string
+    weapon = Enum.find(content, &(&1.kind == :weapon)).data
+    assert %{string: %{drawn: [+0.0, +0.0, 0.7]}, carried: %{raise: 2}} = weapon
   end
 
   test "mistakes in a weapon or a style name it and say what is wrong" do

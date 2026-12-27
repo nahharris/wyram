@@ -161,6 +161,8 @@ impl Scene {
             let draw = state.draw();
             let away = draw.is_some_and(|draw| draw.away);
             let second = weapon.and_then(|weapon| weapon.second_grip);
+            let carried = weapon.and_then(|weapon| weapon.carried);
+            let carried = carried.unwrap_or(carried::CARRIED);
             // While it draws, the other hand is at the string, even on a rope.
             let string = weapon.and_then(|weapon| weapon.string);
             let part = draw.map_or(0., |draw| draw.part);
@@ -216,7 +218,7 @@ impl Scene {
                     _ => carried::Use::Free,
                 };
                 let hands = self.hands.entry(state.id.clone()).or_default();
-                hands.pose(model, &mut poses, (left, grip), using, dt);
+                hands.pose(model, &mut poses, (left, grip, carried), using, dt);
             }
             let (mut body, hands, bones) = model.drawn(feet, animator.yaw(), height, &poses, &held);
             self.projectiles
@@ -249,7 +251,7 @@ impl Scene {
                 if weapon.is_some() && !covers {
                     let (rest, pose) = match second {
                         Some(grip) if !using_rope => {
-                            carried::rest_of_both(model, left, Vec3::from_array(grip))
+                            carried::rest_of_both(model, left, (Vec3::from_array(grip), carried))
                         }
                         _ => carried::rest(model, left),
                     };
