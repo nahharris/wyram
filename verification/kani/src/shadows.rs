@@ -123,8 +123,9 @@ fn no_shadow_stays_after_its_land_its_light_or_its_thing_has_changed() {
     if event == 0 {
         // Land changes in some places. A map there no longer shows the land as it is.
         let there: [Land; PLACES as usize] = std::array::from_fn(|_| any_squares());
-        let before = plan.stale;
+        let (before, last) = (plan.stale, plan.last);
         plan.changed(|place| there[*place as usize]);
+        assert!(plan.last == last, "a change takes a turn");
         for map in 0..MAPS {
             let held = there[plan.places[map] as usize];
             card.land[map] = without(card.land[map], held);
@@ -183,27 +184,40 @@ fn no_shadow_stays_after_its_land_its_light_or_its_thing_has_changed() {
     );
 }
 
-/// A marked map that takes turns is drawn within three frames, whatever else happens.
+/// How many maps that take turns can come before a map.
+fn turns_before(last: usize, map: usize) -> usize {
+    (1..=MAPS)
+        .map(|turn| (last + turn) % MAPS)
+        .take_while(|other| *other != map)
+        .filter(|other| *other >= STEADY)
+        .count()
+}
+
+/// A marked map that takes turns is drawn within three frames, whatever else happens. In each
+/// frame, either it is drawn or it stays marked and fewer maps come before it. At first, at most
+/// two do. Changes between frames add marks and leave the turn alone, as the proof above shows.
 #[kani::proof]
 #[kani::unwind(7)]
 fn a_map_that_waits_gets_its_turn_within_three_frames() {
     let (mut plan, _) = any_state();
-    let map: usize = kani::any();
-    kani::assume(plan.begun && (STEADY..MAPS).contains(&map) && !plan.stale[map].is_empty());
-    let mut drawn = false;
-    for _ in 0..MAPS - STEADY {
-        let frame = plan.step(any_places(), [any_patch(), any_patch()], kani::any());
-        let turns = (STEADY..MAPS)
-            .filter(|map| !frame.land[*map].is_empty())
-            .count();
-        assert!(turns <= 1, "two large maps in one frame");
-        drawn |= !frame.land[map].is_empty();
-        if kani::any() {
-            let there: [Land; PLACES as usize] = std::array::from_fn(|_| any_squares());
-            plan.changed(|place| there[*place as usize]);
+    kani::assume(plan.begun);
+    let (last, marked) = (plan.last, plan.stale);
+    let frame = plan.step(any_places(), [any_patch(), any_patch()], kani::any());
+    let turns = (STEADY..MAPS)
+        .filter(|map| !frame.land[*map].is_empty())
+        .count();
+    assert!(turns <= 1, "two large maps in one frame");
+    // Kani 0.69 misreads `plan.stale[map]` while `map` can be any number. This loop names each map.
+    for map in STEADY..MAPS {
+        let before = turns_before(last, map);
+        assert!(before < MAPS - STEADY, "more than three frames");
+        if !marked[map].is_empty() && frame.land[map].is_empty() {
+            assert!(!plan.stale[map].is_empty(), "a marked map is forgotten");
+            assert!(turns_before(plan.last, map) < before, "a map waits forever");
         }
     }
-    assert!(drawn, "a map waits forever");
+    kani::cover!(!marked[2].is_empty() && frame.land[2].is_empty());
+    kani::cover!(!marked[4].is_empty() && !frame.land[4].is_empty());
 }
 
 /// While nothing changes, no land is drawn at all, and things that move are drawn only into
