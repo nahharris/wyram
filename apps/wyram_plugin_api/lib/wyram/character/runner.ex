@@ -222,11 +222,21 @@ defmodule Wyram.Character.Runner do
       creature.combat
       | hits: hits,
         strikes: Enum.reverse(strikes),
-        shots: Enum.reverse(shots)
+        shots: Enum.reverse(shots),
+        arms: arms(creature.abilities)
     }
 
     creature = %{creature | combat: combat}
     {creature, posture(creature, Enum.reverse(wishes))}
+  end
+
+  # Whose gesture shows. That of the weapon comes first, like its abilities.
+  defp arms(abilities) do
+    case Enum.find(abilities, &(&1.gesture and asked(&1) != nil)) do
+      nil -> nil
+      %{slot: nil} -> :weapon
+      _ -> :gadget
+    end
   end
 
   defp wished(wishes, _ability, nil), do: wishes

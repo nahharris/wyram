@@ -9,7 +9,8 @@ defmodule Wyram.Ability.Kick do
   - `moves` has what differs for other movements; see `Wyram.Ability.Blow`. The movement at the release
     decides. `run_speed` is how fast a creature runs, in blocks per second, and `after_roll` for how many
     seconds it still comes out of a roll.
-  - Without any charge `least` is left of that. It grows evenly for `charge` seconds.
+  - Without any charge `least` is left of that. It grows evenly for `charge` seconds. A full charge knocks
+    open a block that it meets; see `Wyram.Ability.Block`.
   - A kick within `cooldown` seconds of the last one is weaker, down to `weakest`.
   - `hand` is `:main` for something held in the main hand, which then strikes always.
 
@@ -65,7 +66,7 @@ defmodule Wyram.Ability.Kick do
     ],
     # `charged` is nil without a charge. A key that was held through something else than a roll has to come
     # up first. `waits` is a key during a roll. `stomp` is the strength of a stomp that hasn't landed yet,
-    # and `leap` the speed up for this step.
+    # and `leap` the speed up for this step. `full` says that the last strike had a full charge.
     state: %{
       since: 60.0,
       rolled: 60.0,
@@ -74,10 +75,14 @@ defmodule Wyram.Ability.Kick do
       side: :right,
       charged: nil,
       stomp: nil,
-      leap: nil
+      leap: nil,
+      full: false
     },
     # Whoever changes weapons waits out the cooldown, and a key that is down has to come up first.
     drawn: %{since: 0.0, held: true}
+
+  # Less time than this is only a rounding error.
+  @moment 1.0e-9
 
   @charges %{
     stand: {:kick_charge, :kick_charge_left},
@@ -149,7 +154,8 @@ defmodule Wyram.Ability.Kick do
   defp kick(%{state: state, settings: settings} = turn, movement) do
     charge = settings.least + (1.0 - settings.least) * part(turn)
     strength = charge * Strike.strength(state.since, settings.cooldown, settings.weakest)
-    turn = %{turn | state: %{state | since: 0.0, charged: nil}}
+    full = state.charged >= settings.charge - @moment
+    turn = %{turn | state: %{state | since: 0.0, charged: nil, full: full}}
     shape = Blow.settings(turn, movement)
 
     if movement == :air and shape.aim == :down do
@@ -159,7 +165,7 @@ defmodule Wyram.Ability.Kick do
       leap = if turn.creature.grounded and shape.leap > 0, do: shape.leap
 
       put_in(turn.state.leap, leap)
-      |> Blow.strike(movement, strength)
+      |> Blow.strike(movement, strength, full)
       |> Turn.pose(side(turn, right, left), seconds: seconds)
     end
   end
@@ -169,7 +175,7 @@ defmodule Wyram.Ability.Kick do
     if movement == :air and not stomped?(turn),
       do:
         turn
-        |> Blow.strike(:air, turn.state.stomp)
+        |> Blow.strike(:air, turn.state.stomp, turn.state.full)
         |> Turn.pose(side(turn, :stomp, :stomp_left)),
       else: put_in(turn.state.stomp, nil)
   end

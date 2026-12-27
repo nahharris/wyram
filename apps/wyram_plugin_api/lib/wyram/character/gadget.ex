@@ -7,6 +7,9 @@ defmodule Wyram.Character.Gadget do
   - `poses`: what those abilities show, by the names that they use, like the poses of a creature.
   - `boxes`: how it looks, as up to 16 cuboids like those of a `Wyram.Character.Weapon`. The client makes its
     picture for the inventory and the bar from them.
+  - `place`: `:arm` for something strapped to the arm without the weapon, such as a shield, or nil when nobody
+    sees it on a body. For the arm the boxes have their origin at the middle of the lower arm, X out of its
+    outer side and Y towards the elbow.
 
   Every gadget of a game is in the inventory. Nobody wears one at the start.
   """
@@ -16,18 +19,19 @@ defmodule Wyram.Character.Gadget do
   @max_boxes 16
   @max_abilities 4
 
-  defstruct id: nil, abilities: [], poses: %{}, boxes: []
+  defstruct id: nil, abilities: [], poses: %{}, boxes: [], place: nil
 
   @type t :: %__MODULE__{
           id: String.t(),
           abilities: [Ability.settings()],
           poses: %{String.t() => String.t()},
-          boxes: [map()]
+          boxes: [map()],
+          place: :arm | nil
         }
 
   @doc "Check a gadget. Errors say what is wrong."
   @spec validate(term()) :: :ok | {:error, String.t()}
-  def validate(%__MODULE__{id: id, abilities: abilities, poses: poses, boxes: boxes}) do
+  def validate(%__MODULE__{id: id, abilities: abilities, poses: poses, boxes: boxes} = gadget) do
     cond do
       not (is_binary(id) and byte_size(id) in 1..64 and String.valid?(id)) ->
         {:error, "invalid gadget id"}
@@ -41,6 +45,9 @@ defmodule Wyram.Character.Gadget do
 
       not Style.poses?(poses) ->
         {:error, "poses must be at most 64 names of poses"}
+
+      gadget.place not in [nil, :arm] ->
+        {:error, "the place of a gadget is :arm or nil"}
 
       true ->
         Style.validate_abilities(abilities)
@@ -60,7 +67,7 @@ defmodule Wyram.Character.Gadget do
   end
 
   @doc false
-  # An ability of a gadget runs as early as those that must run before it allow. `module` tells which one an
+  # An ability of a gadget runs as early as those that must run before it allow, and behind gestures. `module` tells which one an
   # element of the list is.
   def put_in_order(ability, abilities, module) do
     place = abilities |> Enum.map(module) |> Ability.place(module.(ability))
@@ -69,5 +76,5 @@ defmodule Wyram.Character.Gadget do
 
   @doc false
   # What the client draws of it.
-  def to_wire(gadget), do: Map.take(gadget, [:id, :boxes])
+  def to_wire(gadget), do: Map.take(gadget, [:id, :boxes, :place])
 end

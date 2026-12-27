@@ -134,11 +134,12 @@ defmodule Wyram.Plugin.Content do
     of = Enum.group_by(references, & &1.kind)
     roles = Definition.references(data)
 
-    Map.keys(of) -- [:block, :pose, :style, :weapon, :model] == [] and
+    Map.keys(of) -- [:block, :pose, :style, :weapon, :gadget, :model] == [] and
       MapSet.new(of[:block] || [], & &1.id) == MapSet.new(roles, &Ref.canonical_id/1) and
       MapSet.new(of[:pose] || [], & &1.id) == MapSet.new(Map.values(data.poses)) and
       match?([%{data: %{id: id}}] when id == data.model, of[:model]) and
-      bound?(of[:style], data.style) and bound?(of[:weapon], data.weapon)
+      bound?(of[:style], data.style) and bound?(of[:weapon], data.weapon) and
+      bound?(of[:gadget], data.gadget)
   end
 
   defp bindings_valid?(:worldgen, data, references) do

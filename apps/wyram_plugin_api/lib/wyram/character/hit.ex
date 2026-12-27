@@ -7,6 +7,8 @@ defmodule Wyram.Character.Hit do
   - `harm`: a fraction of full health, with weak spots and speed already counted.
   - `speed`: how much the closing speed added, from 1.0 for none to 2.0.
   - `push`: which way it pushes and how hard. A body of weight 1 gets this velocity, in blocks per second.
+  - `way`: the direction in which it travels, 1 long, or nil when it comes from nowhere. A shield needs it.
+  - `heavy`: whether it knocks a block open, as a heavy strike with a full charge does.
 
   `Wyram.Character.State.hit/2` gives a hit to a creature. It counts in the creature's next step, exactly
   once. The abilities of the creature see it there under `turn.hits`. In `update/1` they can lower it
@@ -21,7 +23,13 @@ defmodule Wyram.Character.Hit do
   @most_harm 100
   @most_push 1_000
 
-  defstruct part: :body, kind: :blunt, harm: 0.0, speed: 1.0, push: {0.0, 0.0, 0.0}
+  defstruct part: :body,
+            kind: :blunt,
+            harm: 0.0,
+            speed: 1.0,
+            push: {0.0, 0.0, 0.0},
+            way: nil,
+            heavy: false
 
   @type kind :: :cut | :pierce | :blunt
   @type vector :: {number(), number(), number()}
@@ -30,22 +38,29 @@ defmodule Wyram.Character.Hit do
           kind: kind(),
           harm: number(),
           speed: number(),
-          push: vector()
+          push: vector(),
+          way: vector() | nil,
+          heavy: boolean()
         }
 
   @spec kinds() :: [kind()]
   def kinds, do: @kinds
 
   @spec valid?(term()) :: boolean()
-  def valid?(%__MODULE__{part: part, kind: kind, harm: harm, speed: speed, push: push}) do
+  def valid?(%__MODULE__{part: part, kind: kind, harm: harm, speed: speed, push: push} = hit) do
     Plain.name?(part) and kind in @kinds and Plain.number?(harm, 0, @most_harm) and
-      Plain.number?(speed, 1, 2) and push?(push)
+      Plain.number?(speed, 1, 2) and push?(push) and
+      way?(hit.way) and is_boolean(hit.heavy)
   end
 
   def valid?(_), do: false
 
   defp push?({x, y, z}), do: speed?(x) and speed?(y) and speed?(z)
   defp push?(_), do: false
+
+  defp way?(nil), do: true
+  defp way?({x, y, z}), do: Enum.all?([x, y, z], &Plain.number?(&1, -1.01, 1.01))
+  defp way?(_), do: false
 
   defp speed?(value), do: Plain.number?(value, -@most_push, @most_push)
 

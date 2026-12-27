@@ -12,6 +12,7 @@ defmodule Wyram.Character.Definition do
   A creature is a `body` with `abilities`, in the order in which they run. `style` is the
   `Wyram.Character.Style` of its empty hands: more abilities, which make room for those of a weapon while it
   holds one. `weapon` is the `Wyram.Character.Weapon` that it holds all the time. The player selects one.
+  `gadget` is a `Wyram.Character.Gadget` that it wears in its first slot, such as a shield.
 
   `poses` says which `Wyram.Character.Pose` a name stands for when an ability of this creature asks
   for it with `Wyram.Character.Turn.pose/3`. A name that is missing shows a standard pose.
@@ -35,7 +36,7 @@ defmodule Wyram.Character.Definition do
   }
 
   alias Wyram.Block.Ref
-  alias Wyram.Character.{Body, Style, Weapon}
+  alias Wyram.Character.{Body, Gadget, Style, Weapon}
 
   @max_abilities 16
 
@@ -45,6 +46,7 @@ defmodule Wyram.Character.Definition do
             abilities: [],
             style: nil,
             weapon: nil,
+            gadget: nil,
             food: nil,
             drink: nil,
             burn: nil,
@@ -61,6 +63,7 @@ defmodule Wyram.Character.Definition do
           abilities: [Ability.settings()],
           style: Style.t() | nil,
           weapon: Weapon.t() | nil,
+          gadget: Gadget.t() | nil,
           food: Ref.t() | nil,
           drink: Ref.t() | nil,
           burn: Ref.t() | nil,
@@ -114,8 +117,10 @@ defmodule Wyram.Character.Definition do
          :ok <- Body.validate(d.body),
          :ok <- validate_optional(d.style, Style),
          :ok <- validate_optional(d.weapon, Weapon),
+         :ok <- validate_optional(d.gadget, Gadget),
          :ok <- validate_abilities(d.abilities, d.style),
-         do: validate_armed(d, d.weapon)
+         :ok <- validate_armed(d, d.weapon),
+         do: validate_worn(d, d.gadget)
   end
 
   def validate(_), do: {:error, "invalid character definition"}
@@ -124,6 +129,13 @@ defmodule Wyram.Character.Definition do
   @spec validate_armed(t(), Weapon.t() | nil) :: :ok | {:error, String.t()}
   def validate_armed(_definition, nil), do: :ok
   def validate_armed(d, %Weapon{style: style}), do: validate_abilities(d.abilities, style)
+
+  defp validate_worn(_definition, nil), do: :ok
+
+  defp validate_worn(d, gadget) do
+    style = if d.weapon, do: d.weapon.style, else: d.style
+    Gadget.validate_worn(gadget, Style.abilities(style) ++ d.abilities)
+  end
 
   defp validate_optional(nil, _module), do: :ok
   defp validate_optional(value, module), do: module.validate(value)
