@@ -35,7 +35,7 @@ Without `-Output`, the result goes to a new file in `bench/results`. The compari
 
 ### What happens
 
-1. The game starts with seed 2026, 11 near chunks, three rings of distant terrain and clear weather, 4,096 blocks away from the measured place. The run waits until everything there is drawn.
+1. The game starts with seed 2026, 11 loaded chunks, 22 chunks of full detail, three coarser rings and clear weather, 4,096 blocks away from the measured place. The run waits until everything there is drawn.
 2. The player is moved to x 896.5, z 768.5, 120 blocks above the sea, over hills near the coast. Both programs already run, so the time until everything is drawn doesn't depend on how long the window took to open.
 3. The player rests for 5 seconds, then flies 96 blocks up, 96 down and 152 sideways at full speed, through real movement and collision.
 4. The run waits until everything is drawn again and stops the game.
@@ -45,6 +45,24 @@ For dense Woodland, use `mise run bench:world -- -Scene woodland`. This separate
 The window doesn't wait for the screen, and runs at full speed behind other windows too. The numbers therefore show how long frames take, not how often the screen refreshes. At 120 FPS a frame takes 8.3 ms. Don't type in the window or resize it.
 
 The route is the same in every world whose top is at least 224. A lower world gets a shorter climb near its top. Try another world with `-Plugin path\to\package.wyrplug`. If new terrain blocks the route, the run stops and says so. Then choose another place in `bench/world_run.exs` and record main again.
+
+### Desktop view comparison
+
+Run `mise run pictures -- -Time -Ways loaded-detail,game` from Git Bash. The old and new views alternate with a second copy of the old view to estimate noise. With three rings, raising full detail from 176 to 352 blocks also doubles the total view from 1,408 to 2,816 blocks. Wide Woodland is a stress case with 16 loaded chunks and 256 blocks of detail in the old view. The other scenes load 11 chunks.
+
+Median GPU milliseconds per frame on 27 December 2026, RTX 4050 Laptop, 2240 by 1260. Each pair gives the first and second runs on `0c325d3b` using `game,full-detail` before the switch. Each median covers twelve turns of eight frames. All 10,368 measurements were present. The camera moves through fixed, fully loaded terrain. These times exclude the interface and loading.
+
+| Scene | Still, old | Still, new | Moving, old | Moving, new |
+| --- | ---: | ---: | ---: | ---: |
+| Woodland | 4.492 / 4.293 | 5.115 / 5.014 | 5.746 / 5.261 | 8.284 / 7.819 |
+| Wide woodland | 4.345 / 4.451 | 4.815 / 4.921 | 6.052 / 6.006 | 7.617 / 7.801 |
+| Cave | 3.608 / 3.665 | 4.016 / 4.029 | 4.062 / 4.216 | 4.786 / 5.225 |
+| Sealed cave | 2.53 / 2.555 | 2.685 / 2.75 | 2.758 / 2.861 | 3.305 / 3.398 |
+| Lake | 4.551 / 4.547 | 4.887 / 4.933 | 4.989 / 4.897 | 6.293 / 6.109 |
+| Underwater | 3.365 / 3.48 | 3.732 / 3.902 | 3.663 / 3.763 | 4.625 / 4.676 |
+| Island | 1.83 / 1.869 | 2.137 / 2.201 | 2.183 / 2.221 | 2.863 / 2.909 |
+| Dusk | 5.287 / 4.96 | 6.308 / 5.894 | 5.905 / 5.537 | 7.866 / 7.375 |
+| Storm | 4.99 / 4.73 | 5.936 / 5.607 | 5.594 / 5.36 | 7.605 / 7.346 |
 
 ### What it records
 

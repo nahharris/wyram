@@ -33,12 +33,12 @@ try {
   New-Item -ItemType Directory -Force -Path $packets, $output | Out-Null
   # The scenes stay the same as long as nothing changes that makes them.
   $inputs = git ls-files --cached --others --exclude-standard -- apps config plugins/wyram native/Cargo.lock native/crates/wyram_core native/crates/wyram_nif mix.exs mix.lock scripts/export-scenes.exs $definitions | Where-Object { Test-Path -LiteralPath $_ }
-  $details = @($Ways -split ',' | Where-Object { $_ -in 'full-detail', 'widest-detail' })
+  # The game and renderer variants use the desktop default. loaded-detail uses the base packets.
+  $details = @('full-detail')
+  if (($Ways -split ',') -contains 'widest-detail') { $details += 'widest-detail' }
   $only = @()
-  if ($details) {
-    $env:WYRAM_PICTURE_WAYS = $Ways
-    if ($Scenes) { $only = $Scenes.Split(',') }
-  }
+  $env:WYRAM_PICTURE_WAYS = $details -join ','
+  if ($Scenes) { $only = $Scenes.Split(',') }
   $made = (@($inputs) + @($inputs | git hash-object --stdin-paths)) -join "`n"
   if ($LASTEXITCODE -ne 0) { throw 'Listing the sources failed' }
   $made += (($details + $only) -join ',')
@@ -68,7 +68,7 @@ try {
   $env:WYRAM_PICTURE_SCENES_FROM = $packets
   $env:WYRAM_PICTURE_OUTPUT = $output
   if ($Views) { $env:WYRAM_PICTURE_VIEWS = $Views }
-  if ($Ways) { $env:WYRAM_PICTURE_WAYS = $Ways }
+  $env:WYRAM_PICTURE_WAYS = if ($Ways) { $Ways } else { $null }
   if ($Keep) { $env:WYRAM_PICTURE_KEEP = '1' }
   $all = if ($Scenes) { $Scenes.Split(',') } else { (Get-Content -Raw -LiteralPath $definitions | ConvertFrom-Json) | ForEach-Object { $_.name } }
   if ($Time) {

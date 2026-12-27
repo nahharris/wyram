@@ -388,7 +388,10 @@ fn the_controls_fit_the_smallest_window() {
 
 #[test]
 fn sliders_change_the_view_distance() {
-    let mut player = Player::new(Settings::default());
+    let mut player = Player::new(Settings {
+        detail: None,
+        ..Settings::default()
+    });
     player.hud.screen = Screen::Settings;
     let middle = player.find("Far terrain rings: 3 (+1232 blocks)");
     player.drag(middle, middle + vec2(SETTINGS_WIDTH / 2.0, 0.0));
@@ -416,6 +419,7 @@ fn sliders_change_the_view_distance() {
 #[test]
 fn full_detail_and_rings_return_when_the_loaded_radius_allows_them() {
     let mut player = Player::new(Settings {
+        detail: None,
         rings: 5,
         ..Settings::default()
     });
@@ -440,7 +444,10 @@ fn full_detail_and_rings_return_when_the_loaded_radius_allows_them() {
 
 #[test]
 fn a_small_near_radius_brings_the_rings_it_needs() {
-    let mut player = Player::new(Settings::default());
+    let mut player = Player::new(Settings {
+        detail: None,
+        ..Settings::default()
+    });
     player.hud.screen = Screen::Settings;
     let near = player.find("Loaded: 176 blocks");
     let edge = vec2(SETTINGS_WIDTH / 2.0, 0.0);
@@ -516,6 +523,7 @@ fn main_hand_switches_from_right_to_left() {
 fn settings_can_be_reset_without_losing_the_hotbar() {
     let mut player = Player::new(Settings {
         near: 6,
+        detail: None,
         rings: 2,
         hotbar: vec![None, Some("game:glass".into())],
         ..Settings::default()
@@ -532,6 +540,8 @@ fn settings_can_be_reset_without_losing_the_hotbar() {
         (player.hud.settings.near, player.hud.settings.rings),
         (11, 3)
     );
+    player.find("Full detail: 352 blocks");
+    player.find("You see up to 2816 blocks far.");
     assert_eq!(player.hud.settings.hotbar[1].as_deref(), Some("game:glass"));
 }
 
