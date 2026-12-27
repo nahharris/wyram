@@ -16,8 +16,9 @@ defmodule Wyram.Playground.Moves do
   @presses [jump: :jumps, hook: :hooks, rolling: :rolls, punching: :punches, kicking: :kicks]
 
   # The places of the weapons in the list that the client gets.
-  @sword 0
-  @spear 1
+  @hammer 0
+  @sword 1
+  @spear 2
 
   def run do
     for course <- Playground.courses() do
@@ -42,6 +43,11 @@ defmodule Wyram.Playground.Moves do
       strikes([weapon: @spear, left_handed: left], :pierce, [
         ~w(thrust spear_charge low_thrust short_jab diving_thrust rope_thrust),
         ~w(overhead_stab driving_thrust sliding_stab vaulting_thrust downward_plunge long_plunge)
+      ])
+
+      strikes([weapon: @hammer, left_handed: left], :blunt, [
+        ~w(hammer_swing running_swing hammer_sweep hammer_shove hammer_chop rope_swing),
+        ~w(overhead_smash ram upward_swing rising_swing ground_smash rope_smash)
       ])
     end
   end
@@ -342,7 +348,7 @@ defmodule Wyram.Playground.Moves do
           {[kicking: true], 0.35, heavy}
         ] do
       [stand, run, low, roll, air, rope] = names
-      down? = air in ["stomp", "downward_stab", "downward_plunge"]
+      down? = air in ["stomp", "downward_stab", "downward_plunge", "ground_smash"]
       play = fn start, route -> play(course, start, route, always) end
       strike = &strike(&1, &2, keys, &3, &4, &5, kind(&4, kind))
 
@@ -402,7 +408,9 @@ defmodule Wyram.Playground.Moves do
   defp first_strikes do
     for {weapon, id, kind, far, light, heavy} <- [
           {@sword, "wyram:short_sword", :cut, 2.9, {"slash", 0.25}, {"big_slash", 0.2}},
-          {@spear, "wyram:spear", :pierce, 3.9, {"thrust", 0.2}, {"overhead_stab", 0.18}}
+          {@spear, "wyram:spear", :pierce, 3.9, {"thrust", 0.2}, {"overhead_stab", 0.18}},
+          {@hammer, "wyram:battle_hammer", :blunt, 2.9, {"hammer_swing", 0.35},
+           {"overhead_smash", 0.28}}
         ],
         {keys, {name, harm}} <- [{[punching: true], light}, {[kicking: true], heavy}] do
       %{id: ^id} = Enum.at(PluginManager.weapons(), weapon)
@@ -415,6 +423,25 @@ defmodule Wyram.Playground.Moves do
         true = abs(struck(dummy(struck, "heavy")).harm - harm) < 0.001
       end)
     end
+
+    # Plates stop the least of a blunt blow, so both attacks with the hammer harm them the most.
+    play(Playground.course("combat"), "row", fn player ->
+      for attack <- [0, 1] do
+        harms =
+          for %{style: style} <- PluginManager.weapons() do
+            %{kind: kind, harm: harm} = Enum.at(style.abilities, attack)
+            :ok = Characters.hit("dummy_plated", %Hit{kind: kind, harm: harm}, player.owner)
+            struck(dummy(tick(player, []), "plated")).harm
+          end
+
+        IO.puts("  on plates: #{inspect(harms)}")
+
+        [@hammer] =
+          for {harm, place} <- Enum.with_index(harms), harm == Enum.max(harms), do: place
+      end
+
+      player
+    end)
 
     # The sword doesn't get there. A slash also meets whoever stands beside its middle, a thrust doesn't.
     for {weapon, far, aside, hits?} <- [

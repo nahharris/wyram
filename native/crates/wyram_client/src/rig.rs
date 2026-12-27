@@ -43,11 +43,16 @@ pub struct Cuboid {
 pub struct Weapon {
     pub id: String,
     pub boxes: Vec<Cuboid>,
+    /// Where the other hand holds it, if it takes both.
+    #[serde(default)]
+    pub second_grip: Option<[f32; 3]>,
 }
 /// What is in one hand, the left one or the right one.
 pub struct Held<'a> {
     pub boxes: &'a [Cuboid],
     pub left: bool,
+    /// The other hand holds it too.
+    pub both: bool,
 }
 #[derive(Clone, Copy)]
 pub struct BonePose {
@@ -312,6 +317,7 @@ impl Rig {
         let empty = Held {
             boxes: &[],
             left: false,
+            both: false,
         };
         self.drawn(feet, yaw, standing_height, pose, &empty).0
     }
@@ -320,17 +326,85 @@ impl Rig {
         let name = self.source.attachments.get(name)?;
         self.source.bones.iter().position(|b| b.name == *name)
     }
-    /// Draws what a hand holds. It leans from the palm towards where the arm points, so an arm that hangs
-    /// down carries it ahead and an arm that reaches out makes it reach further.
-    fn held(&self, to: &mut Vec<Vertex>, transforms: &[Mat4], held: &Held) {
+    /// The palm of a hand, as seen from its bone.
+    fn palm(&self, bone: usize) -> Vec3 {
+        Vec3::Y * (self.source.base_height * 0.045 - self.depth(bone))
+    }
+    /// Where a hand holds something. It leans from the palm towards where the arm points, so an arm that
+    /// hangs down carries it ahead and an arm that reaches out makes it reach further.
+    fn grip(&self, transforms: &[Mat4], left: bool) -> Option<Mat4> {
         const LEAN: f32 = 145.;
-        let Some(bone) = self.hand_bone(held.left) else {
+        let bone = self.hand_bone(left)?;
+        Some(
+            transforms[bone]
+                * Mat4::from_translation(self.palm(bone))
+                * Mat4::from_rotation_x(-LEAN.to_radians()),
+        )
+    }
+    /// The palm of the main hand, a place on what it holds, and the palm of the other hand.
+    #[cfg(test)]
+    pub fn palms(&self, pose: &Pose, left: bool, at: Vec3) -> [Vec3; 3] {
+        let transforms = self.transforms(pose);
+        let palm = |left| {
+            let hand = self.hand_bone(left).unwrap();
+            transforms[hand].transform_point3(self.palm(hand))
+        };
+        let grip = self.grip(&transforms, left).unwrap();
+        [palm(left), grip.transform_point3(at), palm(!left)]
+    }
+    /// Brings the other hand to a place on what the main one holds, or `amount` of the way there. The
+    /// shoulder gives in a little for it. A body without elbows only holds with the main hand.
+    pub fn grasp(&self, pose: &mut Pose, left: bool, at: Vec3, amount: f32) {
+        const SHRUG: f32 = 0.09;
+        let transforms = self.transforms(pose);
+        let side = if left { "right" } else { "left" };
+        let arm = self.role(&format!("{side}_arm"));
+        let (Some(grip), Some(arm), Some(hand)) =
+            (self.grip(&transforms, left), arm, self.hand_bone(!left))
+        else {
             return;
         };
-        let palm = self.source.base_height * 0.045 - self.depth(bone);
-        let grip = transforms[bone]
-            * Mat4::from_translation(Vec3::Y * palm)
-            * Mat4::from_rotation_x(-LEAN.to_radians());
+        let lower = format!("{side}_lower_arm");
+        let Some((lower, elbow)) = self.below(arm, &lower) else {
+            return;
+        };
+        let to = grip.transform_point3(at);
+        let from = transforms[arm].transform_point3(Vec3::ZERO);
+        let palm = transforms[hand].transform_point3(self.palm(hand));
+        let bend = transforms[lower].transform_point3(Vec3::ZERO);
+        let (upper, fore) = (elbow.length(), (palm - bend).length());
+        let way = (to - from).normalize_or(Vec3::NEG_Z);
+        let far = from.distance(to);
+        let shrug = (far - (upper + fore) * 0.999).clamp(0., self.source.base_height * SHRUG);
+        let far = (far - shrug).clamp((upper - fore).abs() + 0.001, (upper + fore) * 0.999);
+        let body = self.parents[arm].map_or(Quat::IDENTITY, |at| turn_of(&transforms[at]));
+        // The elbow points out and down.
+        let out = self.origins[arm].x.signum();
+        let pole = body * Vec3::new(out, -0.9, 0.3);
+        let pole = pole.reject_from(way).normalize_or(Vec3::NEG_Y);
+        let along = (upper * upper + far * far - fore * fore) / (2. * far);
+        let aside = (upper * upper - along * along).max(0.).sqrt();
+        let bend = way * along + pole * aside;
+        let hinge = pole.cross(way);
+        let hanging = |down: Vec3| {
+            let up = -down.normalize();
+            Quat::from_mat3(&glam::Mat3::from_cols(hinge, up, hinge.cross(up)))
+        };
+        let (first, second) = (hanging(bend), hanging(way * far - bend));
+        let bones = &mut pose.bones;
+        bones[arm].offset += body.inverse() * way * shrug * amount;
+        for (bone, turn) in [
+            (arm, body.inverse() * first),
+            (lower, first.inverse() * second),
+        ] {
+            bones[bone].rotation = bones[bone].rotation.slerp(turn, amount).normalize();
+        }
+    }
+    /// Draws what a hand holds.
+    fn held(&self, to: &mut Vec<Vertex>, transforms: &[Mat4], held: &Held) {
+        let Some(grip) = self.grip(transforms, held.left) else {
+            return;
+        };
         for part in held.boxes {
             cuboid(to, part, grip);
         }
@@ -374,10 +448,15 @@ impl Rig {
         };
         let transforms = self.transforms(pose);
         let scale = standing_height.max(0.1) / self.source.base_height;
+        let lower = match held {
+            Some(held) if held.both => self.below_eyes(&transforms, eye_height / scale),
+            _ => Vec3::ZERO,
+        };
         let place = eyes
             * Mat4::from_rotation_x(view.raise.to_radians())
             * Mat4::from_translation(Vec3::NEG_Y * eye_height)
-            * Mat4::from_scale(Vec3::splat(scale));
+            * Mat4::from_scale(Vec3::splat(scale))
+            * Mat4::from_translation(lower);
         let mut vertices = Vec::new();
         for index in (0..transforms.len()).filter(|&index| shown(index)) {
             let start = vertices.len();
@@ -407,6 +486,18 @@ impl Rig {
             }
         }
         vertices
+    }
+    /// How far both arms move, so that the eyes of a body that is low or leans back are never between them.
+    fn below_eyes(&self, transforms: &[Mat4], eyes: f32) -> Vec3 {
+        const NECK: f32 = 0.186;
+        let arms = ["left_arm", "right_arm"].map(|name| self.role(name));
+        let [Some(left), Some(right)] = arms else {
+            return Vec3::ZERO;
+        };
+        let at = |bone: usize| transforms[bone].transform_point3(Vec3::ZERO);
+        let middle = at(left).midpoint(at(right));
+        let highest = eyes - self.source.base_height * NECK;
+        Vec3::new(0., (highest - middle.y).min(0.), (-middle.z).min(0.))
     }
     /// How far down a limb its elbow or knee is, or its end without one. None for a part that doesn't hang.
     fn joint(&self, bone: usize) -> Option<f32> {
@@ -466,6 +557,9 @@ impl Rig {
         let hands = [true, false].map(|left| place(self.hand(&transforms, left)));
         (local, hands)
     }
+}
+fn turn_of(transform: &Mat4) -> Quat {
+    transform.to_scale_rotation_translation().1
 }
 fn label(value: &str) -> bool {
     !value.is_empty() && value.len() <= 64

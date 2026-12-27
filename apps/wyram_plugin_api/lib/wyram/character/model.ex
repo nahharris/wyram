@@ -92,6 +92,9 @@ defmodule Wyram.Character.Model do
   defp parent?(name, positions), do: Map.has_key?(positions, name)
 
   @doc false
+  def place?(place), do: vector?(place, -8, 8)
+
+  @doc false
   def box?(%{center: center, size: size, color: color}),
     do: vector?(center, -8, 8) and positive_vector?(size) and color?(color)
 

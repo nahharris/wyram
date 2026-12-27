@@ -588,6 +588,7 @@ fn film(rig: &Rig, sources: &[Value], weapons: &[rig::Weapon], shown: &Move) -> 
         let held = rig::Held {
             boxes: weapon.map_or(&[], |weapon| &weapon.boxes[..]),
             left: false,
+            both: false,
         };
         let yaw = animator.yaw();
         let (mut vertices, _) = rig.drawn(Vec3::ZERO, yaw, height, &pose, &held);

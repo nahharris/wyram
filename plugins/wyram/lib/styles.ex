@@ -226,4 +226,90 @@ defmodule Wyram.Styles do
       }
     }
   end
+
+  # Slow blows with all of the body behind them. Nothing else harms or pushes as much.
+  defstyle HeavyWeapon do
+    %{
+      abilities: [
+        %Punch{
+          hand: :main,
+          reach: 2.75,
+          width: 0.25,
+          arc: 110.0,
+          kind: :blunt,
+          harm: 0.35,
+          push: 9.0,
+          lift: 2.0,
+          moves: %{
+            run: %{arc: 150.0, harm: 0.38, push: 12.0},
+            air: %{arc: 30.0, harm: 0.4, push: 6.0, lift: -2.0},
+            slide: %{arc: 140.0, aim: :low, harm: 0.3, push: 4.0, lift: 7.0},
+            roll: %{reach: 2.0, width: 0.5, arc: 0.0, harm: 0.25, push: 14.0},
+            rope: %{width: 0.35, arc: 160.0, harm: 0.38, push: 12.0}
+          },
+          cooldown: 1.1,
+          chain: 1.9
+        },
+        %Kick{
+          hand: :main,
+          reach: 2.75,
+          width: 0.35,
+          arc: 30.0,
+          kind: :blunt,
+          harm: 0.7,
+          push: 13.0,
+          lift: 3.0,
+          moves: %{
+            run: %{reach: 3.0, arc: 0.0, harm: 0.65, push: 18.0, leap: 3.0},
+            air: %{reach: 1.8, width: 0.7, arc: 0.0, aim: :down, harm: 0.8, push: 8.0, lift: 2.0},
+            slide: %{arc: 60.0, push: 8.0, lift: 11.0},
+            roll: %{arc: 40.0, harm: 0.72, push: 6.0, lift: 13.0},
+            rope: %{width: 0.45, arc: 60.0, push: 18.0}
+          },
+          charge: 1.0,
+          cooldown: 1.4
+        }
+      ],
+      poses: %{
+        punch: Poses.HammerSwing,
+        punch_left: Poses.HammerSwingLeft,
+        punch_back: Poses.HammerSwingBack,
+        punch_back_left: Poses.HammerSwingBackLeft,
+        kick_charge: Poses.HammerCharge,
+        kick_charge_left: Poses.HammerChargeLeft,
+        kick: Poses.OverheadSmash,
+        kick_left: Poses.OverheadSmashLeft,
+        shoulder: Poses.RunningSwing,
+        shoulder_left: Poses.RunningSwingLeft,
+        flying_kick_charge: Poses.RamCharge,
+        flying_kick_charge_left: Poses.RamChargeLeft,
+        flying_kick: Poses.Ram,
+        flying_kick_left: Poses.RamLeft,
+        air_kick: Poses.HammerChop,
+        air_kick_left: Poses.HammerChopLeft,
+        stomp_charge: Poses.GroundSmashCharge,
+        stomp_charge_left: Poses.GroundSmashChargeLeft,
+        stomp: Poses.GroundSmash,
+        stomp_left: Poses.GroundSmashLeft,
+        leg_sweep: Poses.HammerSweep,
+        leg_sweep_left: Poses.HammerSweepLeft,
+        two_foot_kick_charge: Poses.SlidingWindup,
+        two_foot_kick_charge_left: Poses.SlidingWindupLeft,
+        two_foot_kick: Poses.UpwardSwing,
+        two_foot_kick_left: Poses.UpwardSwingLeft,
+        uppercut: Poses.HammerShove,
+        uppercut_left: Poses.HammerShoveLeft,
+        rising_kick_charge: Poses.LowWindup,
+        rising_kick_charge_left: Poses.LowWindupLeft,
+        rising_kick: Poses.RisingSwing,
+        rising_kick_left: Poses.RisingSwingLeft,
+        rope_kick: Poses.RopeSwing,
+        rope_kick_left: Poses.RopeSwingLeft,
+        swing_kick_charge: Poses.RopeSmashCharge,
+        swing_kick_charge_left: Poses.RopeSmashChargeLeft,
+        swing_kick: Poses.RopeSmash,
+        swing_kick_left: Poses.RopeSmashLeft
+      }
+    }
+  end
 end

@@ -630,7 +630,7 @@ fn a_wrong_pose_is_left_out_with_a_reason_and_the_others_stay() {
             .contains("duplicate")
     );
     assert!(
-        validate(vec![good(); 129])
+        validate(vec![good(); 257])
             .unwrap_err()
             .contains("too many")
     );
@@ -1103,6 +1103,7 @@ fn a_hand_turns_what_it_holds_and_leaves_the_arm_alone() {
             let held = Held {
                 boxes: std::slice::from_ref(&part),
                 left,
+                both: false,
             };
             let (vertices, _) = rig.drawn(Vec3::ZERO, 0., 1.375, &pose, &held);
             let points = vertices.iter().map(|v| Vec3::from_array(v.position));
@@ -1121,5 +1122,46 @@ fn a_hand_turns_what_it_holds_and_leaves_the_arm_alone() {
         };
         let turn = way(held).normalize().dot(way(moved).normalize());
         assert!(turn.abs() < 0.03, "{side}: {turn}");
+    }
+}
+
+/// The hammer of the dwarves is held 1.3 pixels further down by the other hand.
+#[test]
+fn both_hands_stay_on_the_haft_through_every_blow_with_a_hammer() {
+    let rig = dwarf();
+    let Catalog { poses, .. } =
+        serde_json::from_str(include_str!("fixtures/dwarves.json")).unwrap();
+    let poses = Poses::import(poses);
+    let at = Vec3::new(0., -1.3 * 0.125, 0.);
+    for blow in [
+        "hammer_swing",
+        "hammer_swing_back",
+        "hammer_charge",
+        "overhead_smash",
+        "running_swing",
+        "ram_charge",
+        "ram",
+        "hammer_chop",
+        "ground_smash_charge",
+        "ground_smash",
+        "hammer_sweep",
+        "sliding_windup",
+        "upward_swing",
+        "hammer_shove",
+        "low_windup",
+        "rising_swing",
+    ] {
+        for (left, side) in [(false, ""), (true, "_left")] {
+            let motion = poses.get(&format!("wyram:{blow}{side}")).expect(blow);
+            for step in 0..=100 {
+                let mut pose = motion.pose(&rig, [0.; 2], step as f32 / 100.);
+                let before = rig.palms(&pose, left, at);
+                rig.grasp(&mut pose, left, at, 1.);
+                let [main, haft, other] = rig.palms(&pose, left, at);
+                assert!(main.distance(before[0]) < 1e-5 && haft.distance(before[1]) < 1e-5);
+                let gap = other.distance(haft) / 0.125;
+                assert!(gap < 0.35, "{blow}{side} at {step}%: {gap} pixels off");
+            }
+        }
     }
 }

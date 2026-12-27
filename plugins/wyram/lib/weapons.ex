@@ -94,4 +94,61 @@ defmodule Wyram.Weapons do
       ]
     }
   end
+
+  # The heaviest one, for both hands. The other hand is on the haft below the main one.
+  defweapon BattleHammer do
+    %{
+      style: Styles.HeavyWeapon,
+      second_grip: [0.0, Units.pixels(-1.3), 0.0],
+      boxes: [
+        # The butt, the haft and the wrapped part for both hands.
+        %{
+          center: [0.0, Units.pixels(-2.5), 0.0],
+          size: [Units.pixels(0.6), Units.pixels(0.5), Units.pixels(0.6)],
+          color: [96, 102, 112]
+        },
+        %{
+          center: [0.0, Units.pixels(1.5), 0.0],
+          size: [Units.pixels(0.44), Units.pixels(7.8), Units.pixels(0.44)],
+          color: [106, 74, 48]
+        },
+        %{
+          center: [0.0, Units.pixels(-0.6), 0.0],
+          size: [Units.pixels(0.54), Units.pixels(2.8), Units.pixels(0.54)],
+          color: [70, 46, 32]
+        },
+        # The head with a collar, a band and a face on each end.
+        %{
+          center: [0.0, Units.pixels(4.7), 0.0],
+          size: [Units.pixels(0.7), Units.pixels(0.5), Units.pixels(0.8)],
+          color: [96, 102, 112]
+        },
+        %{
+          center: [0.0, Units.pixels(5.9), 0.0],
+          size: [Units.pixels(1.9), Units.pixels(1.9), Units.pixels(2.6)],
+          color: [122, 130, 142]
+        },
+        %{
+          center: [0.0, Units.pixels(5.9), 0.0],
+          size: [Units.pixels(2.0), Units.pixels(2.0), Units.pixels(0.5)],
+          color: [84, 90, 100]
+        },
+        %{
+          center: [0.0, Units.pixels(5.9), Units.pixels(-1.6)],
+          size: [Units.pixels(2.3), Units.pixels(2.3), Units.pixels(0.7)],
+          color: [158, 166, 176]
+        },
+        %{
+          center: [0.0, Units.pixels(5.9), Units.pixels(1.6)],
+          size: [Units.pixels(2.3), Units.pixels(2.3), Units.pixels(0.7)],
+          color: [158, 166, 176]
+        },
+        %{
+          center: [0.0, Units.pixels(7.0), 0.0],
+          size: [Units.pixels(0.5), Units.pixels(0.4), Units.pixels(0.9)],
+          color: [96, 102, 112]
+        }
+      ]
+    }
+  end
 end
