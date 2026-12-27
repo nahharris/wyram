@@ -99,6 +99,10 @@ mise exec -- cargo test --manifest-path native/Cargo.toml -p wyram_client --lock
 
 Compare `hand-*` and `hidden-*` in all three views. An empty hand should
 leave the first-person view clear and the third-person body intact.
+`the_main_hand_looks_the_same_far_from_the_center_of_the_world` compares the
+held block at the center with the one 3,000 and 30,000 blocks away. Places in
+the world are rounded to more than a pixel of it out there, so its vertices are
+relative to the eye. It saves `held-*` if `WYRAM_VIEW_OUTPUT` is set.
 In `navigation-*`, check both hands at 480×360 and 960×540. The block
 should sit partly below the bottom edge and clear the carousel on the left.
 The top-right map has no label at rest. Check the new name below the map in

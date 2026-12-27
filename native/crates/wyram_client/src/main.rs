@@ -376,6 +376,8 @@ struct Graphics {
     /// Solid faces of chunks, and then everything solid that has whole corners.
     chunk_pipeline: crate::gpu::RenderPipeline,
     pipeline: crate::gpu::RenderPipeline,
+    /// For what the player holds in first person, see `characters::Scene::foreground`.
+    hand_pipeline: crate::gpu::RenderPipeline,
     blended_pipeline: crate::gpu::RenderPipeline,
     spray_pipeline: crate::gpu::RenderPipeline,
     blended: transparency::BlendedMeshes,
@@ -535,7 +537,7 @@ impl Graphics {
         let overlay = overlay::Renderer::new(&device, screen);
         let camera = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("Camera matrix"),
-            contents: bytemuck::cast_slice(&Mat4::IDENTITY.to_cols_array()),
+            contents: bytemuck::cast_slice(&[Mat4::IDENTITY.to_cols_array(); 2]),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
         let camera_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -546,7 +548,7 @@ impl Graphics {
                 ty: wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Uniform,
                     has_dynamic_offset: false,
-                    min_binding_size: wgpu::BufferSize::new(64),
+                    min_binding_size: wgpu::BufferSize::new(128),
                 },
                 count: None,
             }],
@@ -593,19 +595,24 @@ impl Graphics {
         });
         let shader = light::shader(&device, "Voxel shader", quads::SHADER);
         let corners = [Some(Vertex::layout())];
-        let make_pipeline = |chunk: bool, blended, spray| {
+        let make_pipeline = |vertex: &'static str, blended, spray| {
+            let chunk = vertex == "vs_chunk";
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("Voxel pipeline"),
                 layout: Some(if chunk { &chunk_layout } else { &layout }),
                 vertex: wgpu::VertexState {
                     module: &shader,
-                    entry_point: Some(if chunk { "vs_chunk" } else { "vs_main" }),
+                    entry_point: Some(vertex),
                     compilation_options: Default::default(),
                     buffers: if chunk { &[] } else { &corners },
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,
-                    entry_point: Some(if spray { "fs_spray" } else { "fs_main" }),
+                    entry_point: Some(match vertex {
+                        "vs_hand" => "fs_hand",
+                        _ if spray => "fs_spray",
+                        _ => "fs_main",
+                    }),
                     compilation_options: Default::default(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: film::FORMAT,
@@ -636,10 +643,11 @@ impl Graphics {
                 cache: None,
             })
         };
-        let chunk_pipeline = make_pipeline(true, false, false);
-        let pipeline = make_pipeline(false, false, false);
-        let blended_pipeline = make_pipeline(false, true, false);
-        let spray_pipeline = make_pipeline(false, false, true);
+        let chunk_pipeline = make_pipeline("vs_chunk", false, false);
+        let pipeline = make_pipeline("vs_main", false, false);
+        let hand_pipeline = make_pipeline("vs_hand", false, false);
+        let blended_pipeline = make_pipeline("vs_main", true, false);
+        let spray_pipeline = make_pipeline("vs_main", false, true);
         let characters = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Character vertex batch"),
             size: (characters::MAX_VERTICES * size_of::<Vertex>()) as u64,
@@ -661,6 +669,7 @@ impl Graphics {
             config,
             chunk_pipeline,
             pipeline,
+            hand_pipeline,
             blended_pipeline,
             spray_pipeline,
             blended: transparency::BlendedMeshes::default(),
@@ -913,14 +922,15 @@ impl Graphics {
         self.film.expose(&self.queue, &mood, clouds_first);
         let aspect = self.config.width as f32 / self.config.height as f32;
         let height = (field_of_view.to_radians() / 2.0).tan();
-        let matrix =
-            Mat4::perspective_infinite_reverse_rh(field_of_view.to_radians(), aspect, NEAREST)
-                * Mat4::look_to_rh(position, direction, up);
+        let picture =
+            Mat4::perspective_infinite_reverse_rh(field_of_view.to_radians(), aspect, NEAREST);
+        let matrix = picture * Mat4::look_to_rh(position, direction, up);
+        let around_eye = picture * Mat4::look_to_rh(Vec3::ZERO, direction, up);
         let frustum = frustum::Frustum::new(matrix);
         self.queue.write_buffer(
             &self.camera,
             0,
-            bytemuck::cast_slice(&matrix.to_cols_array()),
+            bytemuck::cast_slice(&[matrix, around_eye].map(|matrix| matrix.to_cols_array())),
         );
         if let Some(distant) = &mut self.distant {
             let (changed, released) = distant.prepare(
@@ -1140,7 +1150,17 @@ impl Graphics {
             if seen > 0 {
                 pass.set_pipeline(&self.pipeline);
                 pass.set_vertex_buffer(0, self.characters.slice(..));
-                pass.draw(0..seen as u32, 0..1);
+                let seen = seen as u32;
+                let hand = foreground.start.min(seen)..foreground.end.min(seen);
+                for others in [0..hand.start, hand.end..seen] {
+                    if !others.is_empty() {
+                        pass.draw(others, 0..1);
+                    }
+                }
+                if !hand.is_empty() {
+                    pass.set_pipeline(&self.hand_pipeline);
+                    pass.draw(hand, 0..1);
+                }
             }
             if let Some(distant) = &self.distant {
                 distant.draw(&mut pass, (&frustum, position));

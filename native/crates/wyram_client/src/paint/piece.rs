@@ -35,30 +35,26 @@ impl Piece {
             };
             let up = normal.cross(right);
             let step = 1. / SIDE as f32;
-            for (y, row) in faces[kind].as_chunks::<{ SIDE }>().0.iter().enumerate() {
-                let mut x = 0;
-                for run in row.chunk_by(|a, b| a == b) {
-                    let start = x;
-                    x += run.len();
-                    if cutout && run[0] == EMPTY {
-                        continue;
-                    }
-                    let a = normal * 0.5
-                        + right * (start as f32 * step - 0.5)
-                        + up * (0.5 - y as f32 * step);
-                    let b = a - up * step;
-                    let d = a + right * (run.len() as f32 * step);
-                    let c = d - up * step;
-                    let corners = [a, b, c, d].map(|mut point| {
-                        point.y = (point.y + 0.5) * height - 0.5;
-                        point
-                    });
-                    quads.push(Quad {
-                        corners,
-                        paint: Paint::plain(run[0]),
-                        shaded: Paint::plain(run[0].map(|v| (v as f32 * tint).round() as u8)),
-                    });
+            // Runs of one color would be fewer quads, but a corner in the middle of the side of another
+            // one leaves holes once both are rounded.
+            for (at, &pixel) in faces[kind].iter().enumerate() {
+                if cutout && pixel == EMPTY {
+                    continue;
                 }
+                let [x, y] = [at % SIDE, at / SIDE].map(|at| at as f32 * step);
+                let a = normal * 0.5 + right * (x - 0.5) + up * (0.5 - y);
+                let b = a - up * step;
+                let c = b + right * step;
+                let d = a + right * step;
+                let corners = [a, b, c, d].map(|mut point| {
+                    point.y = (point.y + 0.5) * height - 0.5;
+                    point
+                });
+                quads.push(Quad {
+                    corners,
+                    paint: Paint::plain(pixel),
+                    shaded: Paint::plain(pixel.map(|v| (v as f32 * tint).round() as u8)),
+                });
             }
         }
         Self {

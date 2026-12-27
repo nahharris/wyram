@@ -95,6 +95,57 @@ fn draw_the_main_hand() {
     }
 }
 
+/// Far from the center of the world, places are rounded to more than a pixel of what is held. The
+/// block in the hand and an arm that strikes have to look the same there: whole, and lit evenly.
+#[test]
+#[ignore = "needs a graphics adapter"]
+fn the_main_hand_looks_the_same_far_from_the_center_of_the_world() {
+    let punch = json!({"pose":{"id":"wyram:punch_left","part":0.5,"elapsed":0.15}});
+    for (name, state) in [("held", json!({})), ("strike", punch)] {
+        let places = [[8., 14., 8.], [-930., 14., 3010.], [-9_930., 14., 30_010.]];
+        let [center, away @ ..] = places.map(|place: [f32; 3]| {
+            // How a strike began still shows, so everyone begins anew.
+            let mut player = Player::new(|_, _, _| 0);
+            equip_grass(&mut player);
+            player.game.camera.mode = camera::Mode::First;
+            player.game.hud.hotbar.select(0);
+            // Only loaded chunks can be aimed at. Nobody draws these.
+            let near = place.map(|v| (v as i32).div_euclid(16));
+            for at in 0..7 * 7 * 2 {
+                let key = [near[0] - 3 + at % 7, at / 49, near[2] - 3 + at / 7 % 7];
+                let empty = vec![0; wyram_core::BLOCK_COUNT * 2];
+                player.game.world.receive_packed(key, 1, empty);
+            }
+            player.see(&state, 0.6);
+            // A pose goes on for 0.04 seconds after the last snapshot.
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            // Some steps, because the rounding differs from place to place.
+            [0., 1., 2., 3., 4., 5., 6., 7.].map(|step| {
+                player.game.position = Vec3::from_array(place) + step * 0.0371;
+                player.picture()
+            })
+        });
+        if std::env::var("WYRAM_VIEW_OUTPUT").is_ok() {
+            for (at, pictures) in [&center, &away[0], &away[1]].iter().enumerate() {
+                save(&format!("{name}-{at}.png"), SIZE, &pictures[0]);
+            }
+        }
+        // Clouds pass over the sky, which is blue.
+        let solid = |c: &[u8; 3]| c[2] < c[1].max(c[0]);
+        let hand = center[0].iter().filter(|c| solid(c)).count();
+        assert!(hand > 20_000, "{name}: only {hand} pixels of the hand");
+        for pictures in &away {
+            for (picture, center) in pictures.iter().zip(&center) {
+                let odd = picture.iter().zip(center).filter(|(there, here)| {
+                    solid(here) && (0..3).any(|i| there[i].abs_diff(here[i]) > 12)
+                });
+                let odd = odd.count();
+                assert!(odd < 40, "{name}: {odd} pixels differ");
+            }
+        }
+    }
+}
+
 fn equip_grass(player: &mut Player) {
     // First drawings of ForestLoamGrass in plugins/wyram/lib/blocks/woodland_grass.ex.
     let pixels = |rows: [&str; 8]| {

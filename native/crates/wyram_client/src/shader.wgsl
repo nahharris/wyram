@@ -1,4 +1,8 @@
-struct Camera { view_projection: mat4x4<f32> }
+struct Camera {
+  view_projection: mat4x4<f32>,
+  // The same for places relative to the eye.
+  around_eye: mat4x4<f32>,
+}
 @group(0) @binding(0) var<uniform> camera: Camera;
 
 struct Output {
@@ -30,6 +34,22 @@ fn shown(position: vec3<f32>, paint: u32) -> Output {
 
 @fragment fn fs_main(input: Output) -> @location(0) vec4<f32> {
   return lit(input.world, input.paint);
+}
+
+struct InHand {
+  @builtin(position) position: vec4<f32>,
+  @location(0) place: vec3<f32>,
+  @location(1) @interpolate(flat) paint: u32,
+}
+
+// What the player holds is small and close. Far from the center of the world, places in the world
+// are rounded to more than a pixel of it, so its places are relative to the eye.
+@vertex fn vs_hand(@location(0) place: vec3<f32>, @location(1) paint: u32) -> InHand {
+  return InHand(camera.around_eye * vec4<f32>(place, 1.0), place, paint);
+}
+
+@fragment fn fs_hand(input: InHand) -> @location(0) vec4<f32> {
+  return lit_at(light.eye.xyz + input.place, input.paint, slopes_of(input.place), 0u);
 }
 
 // Sprays leave out the empty pixels of their drawings.
