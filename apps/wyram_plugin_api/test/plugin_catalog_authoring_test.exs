@@ -722,6 +722,23 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     assert [%Wyram.Ability.Punch{hand: :main}, %Wyram.Ability.Kick{arc: 120.0}] = style.abilities
   end
 
+  test "an ability of a style can use another one" do
+    with_blow = fn blow ->
+      source =
+        String.replace(armed_source(), "%Kick{", "%Wyram.Ability.Load{blow: #{blow}}, %Kick{")
+
+      compile_plugin(source)
+    end
+
+    assert {:ok, plugin} = with_blow.("%Wyram.Ability.Punch{harm: 0.15}")
+    weapon = Enum.find(plugin.catalog.content, &(&1.kind == :weapon))
+    loads = Enum.find(weapon.data.style.abilities, &is_struct(&1, Wyram.Ability.Load))
+    assert loads.blow == %Wyram.Ability.Punch{harm: 0.15}
+
+    for blow <- ["%Wyram.Ability.Punch{harm: -1}", "%Wyram.Ability.Walk{}", "5"],
+        do: assert({:error, [%{code: :invalid_content_configuration}]} = with_blow.(blow))
+  end
+
   test "a two-handed weapon says where the other hand holds it" do
     two =
       String.replace(armed_source(), "boxes: [%{", "second_grip: [0.0, -0.2, 0.0],\n boxes: [%{")

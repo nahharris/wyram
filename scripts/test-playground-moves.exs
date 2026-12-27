@@ -53,11 +53,15 @@ defmodule Wyram.Playground.Moves do
         ~w(knife_throw running_throw sliding_throw rising_throw falling_throw rope_throw)
       ])
 
-      strikes([weapon: weapon("bow"), left_handed: left], :pierce, [
-        ~w(bow_quick_shot running_bow_quick_shot sliding_bow_quick_shot rising_bow_quick_shot
-           falling_bow_quick_shot rope_bow_quick_shot),
+      strikes([weapon: weapon("bow"), left_handed: left], [:blunt, :pierce], [
+        ~w(slash passing_slash low_cut quick_stab air_slash rope_slash),
         ~w(bow_shot running_bow_shot sliding_bow_shot rising_bow_shot falling_bow_shot
            rope_bow_shot)
+      ])
+
+      strikes([weapon: weapon("crossbow"), left_handed: left], :blunt, [
+        ~w(crossbow_jab crossbow_ram sliding_crossbow_sweep rising_crossbow_swing
+           falling_crossbow_chop rope_crossbow_swing)
       ])
 
       strikes(
@@ -359,13 +363,15 @@ defmodule Wyram.Playground.Moves do
 
   # A light and a heavy attack on a dummy out of every movement, with the keys of a player. `prepare` is what
   # the player does first.
-  defp strikes(always, kind, attacks, prepare \\ & &1) do
+  defp strikes(always, kinds, attacks, prepare \\ & &1) do
     course = Playground.course("combat")
     slide = [sneaking: true] ++ @run
 
     # A kick lands when its key goes up, one step later than a punch.
-    for {{keys, early}, names} <-
-          Enum.zip([{[punching: true], 0.0}, {[kicking: true], 0.35}], attacks) do
+    for {{{keys, early}, names}, kind} <-
+          [{[punching: true], 0.0}, {[kicking: true], 0.35}]
+          |> Enum.zip(attacks)
+          |> Enum.zip(kinds(kinds)) do
       [stand, run, low, roll, air, rope] = names
       down? = air in ["stomp", "downward_stab", "downward_plunge", "ground_smash"]
       play = fn start, route -> play(course, start, &route.(prepare.(&1)), always) end
@@ -418,8 +424,8 @@ defmodule Wyram.Playground.Moves do
     end
   end
 
-  # Not everything that a weapon does is of its own kind.
-  defp kind(name, _) when name in ["quick_stab", "downward_stab"], do: :pierce
+  # A sword also stabs.
+  defp kind(name, :cut) when name in ["quick_stab", "downward_stab"], do: :pierce
   defp kind(_, kind), do: kind
 
   # Both strikes of a weapon on the body, from further away than anything shorter reaches. A tap on the
@@ -434,9 +440,11 @@ defmodule Wyram.Playground.Moves do
            {"overhead_smash", 0.28}},
           {weapon("throwing_knife"), "wyram:throwing_knife", :pierce, 2.15, {"knife_stab", 0.2},
            {"knife_throw", 0.1}},
-          {weapon("bow"), "wyram:bow", :pierce, 3.9, {"bow_quick_shot", 0.12}, {"bow_shot", 0.12}}
+          {weapon("bow"), "wyram:bow", [:blunt, :pierce], 2.15, {"slash", 0.12},
+           {"bow_shot", 0.12}}
         ],
-        {keys, {name, harm}} <- [{[punching: true], light}, {[kicking: true], heavy}] do
+        {keys, {name, harm}, kind} <-
+          Enum.zip([[[punching: true], [kicking: true]], [light, heavy], kinds(kind)]) do
       %{id: ^id} = Enum.at(PluginManager.weapons(), weapon)
       armed = [weapon: weapon]
 
@@ -519,7 +527,7 @@ defmodule Wyram.Playground.Moves do
     end)
   end
 
-  # A second of drawing is worth almost four quick shots.
+  # A second of drawing is worth more than two shots without it.
   defp shots do
     play(Playground.course("combat"), "row", fn player ->
       armed = [weapon: weapon("bow")]
@@ -560,6 +568,10 @@ defmodule Wyram.Playground.Moves do
     loaded? = &Enum.any?(&1.shown, fn it -> it.kind == :draw and it.data.part == 1.0 end)
     player |> until([kicking: true] ++ others, loaded?, 150) |> tick(others)
   end
+
+  # The kinds of harm of the left and the right button.
+  defp kinds([_, _] = kinds), do: kinds
+  defp kinds(kind), do: [kind, kind]
 
   # Its place in the list that the client gets.
   defp weapon(id), do: Enum.find_index(PluginManager.weapons(), &(&1.id == "wyram:" <> id))

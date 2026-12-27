@@ -1,6 +1,6 @@
 defmodule Wyram.EntityTest do
   use ExUnit.Case, async: true
-  alias Wyram.Ability.{Draw, Load, Roll, Vector}
+  alias Wyram.Ability.{Draw, Load, Punch, Roll, Vector}
   alias Wyram.Character.{Body, Hit, Input, State, Step, Strike, Touch}
   alias Wyram.{Entities, Entity, TestTerrain}
   alias Wyram.Entity.{Projectile, Shot}
@@ -425,7 +425,6 @@ defmodule Wyram.EntityTest do
       assert_in_delta speed, 40.0, 1.0e-9
       assert_in_delta harm, 0.3, 1.0e-9
       assert {:error, _} = Wyram.Ability.validate(%Draw{least_speed: 50.0, speed: 40.0})
-      assert {:error, _} = Wyram.Ability.validate(%Draw{quick_speed: 50.0, speed: 40.0})
     end
 
     test "a press during the cooldown waits for its end" do
@@ -474,26 +473,16 @@ defmodule Wyram.EntityTest do
       assert drawn > 0.0 and drawn < 0.3
     end
 
-    test "a click shoots at once, and a click during the cooldown shoots at its end" do
-      quick = drawer(cooldown: 0.5, quick_speed: 22.0, quick_harm: 0.12)
-      world = step(world(%{me: armed(quick, @straight)}), air(), %{me: @press})
-      assert [%{shot: %{speed: 22.0, harm: 0.12}}] = all(world)
-
-      again = world |> step(air()) |> step(air(), %{me: @press})
-      assert length(all(steps(again, air(), 20))) == 1
-      assert length(all(steps(again, air(), 60))) == 2
-      # Only a weapon with a quick shot has one.
-      assert all(step(world(%{me: armed(drawer(), @straight)}), air(), %{me: @press})) == []
-    end
-
-    test "no order of keys shoots faster than the cooldown, or anything else than a shot of the bow" do
+    test "no order of keys shoots faster than the cooldown, and a blow with the bow never shoots" do
       :rand.seed(:exsss, {3, 4, 0})
-      settings = [cooldown: 0.5, quick_speed: 22.0, quick_harm: 0.12]
       floor = ground()
+      # The blow comes from the left button, beside the draw on the right one.
+      abilities = [%Punch{hand: :main}, %Draw{speed: 40.0, seconds: 0.4, cooldown: 0.5}]
+      fighter = body({0.5, 0.0, 0.5}, abilities)
 
       counts =
         for _ <- 1..60 do
-          start = {world(%{me: armed(drawer(settings), @straight)}), {false, false}, []}
+          start = {world(%{me: armed(fighter, @straight)}), {false, false}, []}
 
           {_, _, shots} =
             Enum.reduce(1..200, start, fn at, {world, keys, shots} ->
@@ -554,6 +543,54 @@ defmodule Wyram.EntityTest do
       assert shown(world) == nil
       {_, world} = shots(world, Input.idle(), 1)
       assert {[0, 0], _} = shots(world, @press, 2)
+    end
+
+    test "a click gives a shot or a blow, never both" do
+      :rand.seed(:exsss, {8, 2, 6})
+      floor = ground()
+      load = %Load{seconds: 0.4, recover: 0.1, blow: %Punch{hand: :main, harm: 0.15}}
+      assert {:error, _} = Wyram.Ability.validate(%{load | blow: %Punch{harm: -1}})
+      assert {:error, _} = Wyram.Ability.validate(%{load | blow: %Draw{}})
+      fighter = armed(body({0.5, 0.0, 0.5}, [%Roll{}, load]), @straight)
+
+      totals =
+        for _ <- 1..40 do
+          idle = %{left: false, right: false, clicks: 0, shots: 0, blows: 0, since: 0.0}
+
+          {_, seen} =
+            Enum.reduce(1..300, {world(%{me: fighter}), idle}, fn _, {world, seen} ->
+              # As `Input.press/2` has it: with the controls off no key is down, and it has to be pressed again.
+              off = :rand.uniform(80) == 1
+              switch = :rand.uniform(10) == 1
+              left = not off and if(switch, do: :rand.uniform(2) == 1, else: seen.left)
+              right = not off and if(switch, do: :rand.uniform(3) > 1, else: seen.right)
+
+              input = %{
+                Input.idle()
+                | punching: left,
+                  kicking: right,
+                  rolling: :rand.uniform(60) == 1,
+                  cancel_actions: off
+              }
+
+              {[new], {_, %{me: me}} = world} = shots(world, input, 1, floor)
+              %{blow: blow} = Enum.find(me.abilities, &(&1.ability == Load)).state
+              # The time since the last blow begins anew with each one.
+              blows = if blow != nil and blow.since == 0.0 and seen.since != 0.0, do: 1, else: 0
+              assert new + blows <= 1
+              clicks = seen.clicks + if(left and not seen.left, do: 1, else: 0)
+              seen = %{seen | left: left, right: right, clicks: clicks}
+              seen = %{seen | shots: seen.shots + new, blows: seen.blows + blows}
+              seen = %{seen | since: (blow && blow.since) || 0.0}
+              assert seen.shots + seen.blows <= seen.clicks
+              {world, seen}
+            end)
+
+          seen
+        end
+
+      assert Enum.sum_by(totals, & &1.shots) > 40
+      assert Enum.sum_by(totals, & &1.blows) > 40
     end
 
     test "loading that is let go too early loads nothing" do

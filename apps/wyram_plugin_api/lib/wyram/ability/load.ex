@@ -13,6 +13,9 @@ defmodule Wyram.Ability.Load do
   still held a new one begins afterwards. A click during a roll shoots at its end. Whoever puts the weapon away
   has to load it again.
 
+  `blow` is a `Wyram.Ability.Punch` for a click without a load, or nil for none. A click gives the shot or the
+  blow, never both, and while it loads neither. The blow names its own poses.
+
   The movement changes only the pose. It names `:load`, `:load_run`, `:load_air`, `:load_slide`, `:load_roll`
   and `:load_rope` for loading, and the same with `release` for the shot. Each has a mirrored one with `_left`
   at the end, for a main hand on the left. They show also during the action of another ability.
@@ -20,7 +23,7 @@ defmodule Wyram.Ability.Load do
   It shows `:draw` with `part`, how much of the load is done, and `pulls`, whether the other hand is at the
   string of the weapon. A `part` of 1 without `pulls` is a loaded weapon.
   """
-  alias Wyram.Ability.Blow
+  alias Wyram.Ability.{Blow, Punch}
   alias Wyram.Entity.Shot
 
   use Wyram.Ability,
@@ -32,12 +35,22 @@ defmodule Wyram.Ability.Load do
       push: {5.0, {:number, 0.0, 100.0}},
       lift: {0.0, {:number, -100.0, 100.0}},
       recover: {0.4, {:number, 0.0, 10.0}},
+      blow: {nil, {:ability, Punch}},
       run_speed: {7.0, {:number, 0.01, 100.0}},
       after_roll: {1.0, {:number, 0.0, 10.0}}
     ],
     # `loaded` is for how long it was loaded so far. `tapped` is whether `punching` was down, and `taps` a click
-    # that waits for the end of a roll.
-    state: %{since: 60.0, rolled: 60.0, loaded: 0.0, tapped: false, taps: false},
+    # that waits for the end of a roll. `strikes` says that the key went down for a blow, and `blow` is the state
+    # of that ability.
+    state: %{
+      since: 60.0,
+      rolled: 60.0,
+      loaded: 0.0,
+      tapped: false,
+      taps: false,
+      strikes: false,
+      blow: nil
+    },
     # Whoever changes weapons first gets it up, and a key that is down has to come up before it shoots.
     drawn: %{since: 0.0, tapped: true}
 
@@ -64,19 +77,42 @@ defmodule Wyram.Ability.Load do
     free = Blow.free?(turn)
     pulls = free and input.kicking and state.since >= settings.recover
 
+    # What the click is for is decided when the key goes down, so a key that is held never gives the other one.
+    ready = state.loaded >= settings.seconds
+    begins = input.punching and not state.tapped
+    strikes = input.punching and if(begins, do: not (ready or pulls), else: state.strikes)
+
     {loaded, shoots} =
       next(state.loaded, free and state.taps, pulls, turn.dt, settings.seconds)
 
     pulls = pulls and loaded < settings.seconds
     # A click counts now, or at the end of a roll.
-    turn = %{turn | state: %{state | loaded: loaded, taps: state.taps and Blow.rolls?(turn)}}
+    turn = %{
+      turn
+      | state: %{
+          state
+          | loaded: loaded,
+            tapped: input.punching,
+            strikes: strikes,
+            taps: state.taps and ready and Blow.rolls?(turn)
+        }
+    }
 
     cond do
       shoots -> shoot(turn)
       pulls -> pose(turn, @loads, part: loaded / settings.seconds)
-      true -> turn
+      true -> blow(turn)
     end
     |> publish(pulls)
+  end
+
+  defp blow(%{settings: %{blow: nil}} = turn), do: turn
+
+  defp blow(%{settings: %{blow: blow}, state: state, input: input} = turn) do
+    mine = state.blow || Wyram.Ability.drawn_state(blow)
+    input = %{input | punching: state.strikes}
+    next = Punch.update(%{turn | settings: blow, state: mine, input: input})
+    %{next | settings: turn.settings, input: turn.input, state: %{state | blow: next.state}}
   end
 
   defp noted(%{state: state, input: input} = turn) do
@@ -84,7 +120,6 @@ defmodule Wyram.Ability.Load do
       state
       | since: min(state.since + turn.dt, 60.0),
         rolled: Blow.rolled(turn, state.rolled),
-        tapped: input.punching,
         taps: (input.punching and not state.tapped) or state.taps
     }
 
