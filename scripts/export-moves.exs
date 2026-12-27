@@ -170,7 +170,7 @@ moves = [
    [{%{slide | punching: true}, 2}, {slide, 40}]},
   {"hammer-slide-upswing", [ground], [{run, 45}, {slide, 4}],
    [{%{slide | kicking: true}, 14}, {slide, 40}]},
-  {"hammer-roll-shove", [ground], [{go, 40}, {%{go | rolling: true}, 26}, {look, 6}],
+  {"hammer-roll-jab", [ground], [{go, 40}, {%{go | rolling: true}, 26}, {look, 6}],
    [{slash, 2}, {look, 34}]},
   {"hammer-roll-rise", [ground], [{go, 40}, {%{go | rolling: true}, 26}, {look, 2}],
    [{charge, 30}, {look, 44}]},

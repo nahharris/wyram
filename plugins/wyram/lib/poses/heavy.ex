@@ -1149,45 +1149,45 @@ defmodule Wyram.Poses.Heavy do
     }
   end
 
-  # With the haft across, both arms push at once.
-  defsides HammerShove, HammerShoveLeft do
+  # The head of the hammer goes straight into the target and straight back.
+  defsides HammerJab, HammerJabLeft do
     %{
-      length: 0.65,
+      length: 0.6,
       blend: 0.05,
-      own_view: %{parts: [:right_arm, :left_arm], raise: 26},
+      own_view: %{parts: [:right_arm, :left_arm], raise: 14},
       others: :move,
       frames: [
         {0.0,
          %{
-           torso: {6, 0},
-           head: {-4, 0},
-           right_arm: {31, -3, -55},
-           right_lower_arm: 81,
-           right_hand: {36, 154, -40}
+           torso: {-4, 0, 20},
+           head: {3, 0, -19},
+           right_arm: {46, -27, -52},
+           right_lower_arm: 26,
+           right_hand: {-24, 25, 39}
          }},
-        {0.13,
+        {0.14,
          %{
-           torso: {26, 0},
-           head: {-20, 0},
-           right_arm: {53, -10, -49},
-           right_lower_arm: 56,
-           right_hand: {54, 155, -37}
+           torso: {38, 0, -14},
+           head: {-28, 0, 13},
+           right_arm: {78, -33, -40},
+           right_lower_arm: 5,
+           right_hand: {-27, 45, 45}
          }},
-        {0.38,
+        {0.34,
          %{
-           torso: {26, 0},
-           head: {-20, 0},
-           right_arm: {53, -10, -49},
-           right_lower_arm: 56,
-           right_hand: {54, 155, -37}
+           torso: {38, 0, -14},
+           head: {-28, 0, 13},
+           right_arm: {78, -33, -40},
+           right_lower_arm: 5,
+           right_hand: {-27, 45, 45}
          }},
-        {0.69,
+        {0.66,
          %{
-           torso: {19, 0},
-           head: {-14, 0},
-           right_arm: {51, -8, -49},
-           right_lower_arm: 60,
-           right_hand: {49, 139, -47}
+           torso: {8, 0, 8},
+           head: {-6, 0, -8},
+           right_arm: {48, -23, -51},
+           right_lower_arm: 34,
+           right_hand: {-24, 43, 42}
          }},
         {1.0,
          %{
@@ -1195,7 +1195,7 @@ defmodule Wyram.Poses.Heavy do
            head: {0, 0},
            right_arm: {48, -10, -50},
            right_lower_arm: 58,
-           right_hand: {98, 105, -104}
+           right_hand: {-82, 75, 76}
          }}
       ]
     }

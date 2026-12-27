@@ -1147,7 +1147,7 @@ fn both_hands_stay_on_the_haft_through_every_blow_with_a_hammer() {
         "hammer_sweep",
         "sliding_windup",
         "upward_swing",
-        "hammer_shove",
+        "hammer_jab",
         "low_windup",
         "rising_swing",
     ] {

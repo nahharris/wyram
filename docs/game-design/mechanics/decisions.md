@@ -509,3 +509,5 @@ G28. **What follows.** Picked "Blocking and shields (Recommended)".
     Reading, not her words: any creature may be given the capability, a dwarf included, so it works both ways.
 
 G29. **The heavy attack of the spear.** Typed, after playing the long lunge: "Heavy hit should be like the player holding the spear horizontally above the head and hitting downwards on the enemy". The lunge looked like batting. Then, after watching films of all of them: "turn the sliding trip into a stab too". No attack of the spear swings.
+
+G30. **The light attack of the hammer out of a roll.** It was a shove with the haft. After its film she asked "Is it even an attack movement?" and picked a short jab with the head of the hammer instead: "yes, swap the shove for the jab".

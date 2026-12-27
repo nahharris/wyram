@@ -46,7 +46,7 @@ defmodule Wyram.Playground.Moves do
       ])
 
       strikes([weapon: @hammer, left_handed: left], :blunt, [
-        ~w(hammer_swing running_swing hammer_sweep hammer_shove hammer_chop rope_swing),
+        ~w(hammer_swing running_swing hammer_sweep hammer_jab hammer_chop rope_swing),
         ~w(overhead_smash ram upward_swing rising_swing ground_smash rope_smash)
       ])
     end

@@ -75,7 +75,7 @@ The battle hammer takes both hands. It is the slowest and hits the hardest, and 
 | run | wide swing | ram with the head of the hammer |
 | are in the air | chop ahead | smash into the ground below you |
 | slide | sweep at the legs | swing up from the ground |
-| come out of a roll | shove with the haft | rising swing |
+| come out of a roll | quick jab with the head of the hammer | rising swing |
 | swing on the hook | swing with one arm | full smash with one arm |
 
 Swings that land one after the other while you stand go left and right in turn. A hammer that was just drawn needs a bit more than a second.
