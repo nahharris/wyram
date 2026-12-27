@@ -33,8 +33,10 @@ try {
   New-Item -ItemType Directory -Force -Path $packets, $output | Out-Null
   # The scenes stay the same as long as nothing changes that makes them.
   $inputs = git ls-files --cached --others --exclude-standard -- apps config plugins/wyram native/Cargo.lock native/crates/wyram_core native/crates/wyram_nif mix.exs mix.lock scripts/export-scenes.exs $definitions | Where-Object { Test-Path -LiteralPath $_ }
+  if (($Ways -split ',') -contains 'full-detail') { $env:WYRAM_PICTURE_WAYS = $Ways; $inputsForDetail = 'detail' }
   $made = (@($inputs) + @($inputs | git hash-object --stdin-paths)) -join "`n"
   if ($LASTEXITCODE -ne 0) { throw 'Listing the sources failed' }
+  $made += $inputsForDetail
   $stamp = Join-Path $packets 'made-from.txt'
   if (-not (Test-Path -LiteralPath $stamp) -or [IO.File]::ReadAllText($stamp) -ne $made) {
     & (Join-Path $PSScriptRoot 'pack-plugin.ps1') -Name wyram

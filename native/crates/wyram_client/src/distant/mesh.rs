@@ -41,7 +41,9 @@ const UP: usize = 2;
 const DOWN: usize = 3;
 
 pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> TileMesh {
-    let solid = |id: u16| id != 0 && descriptors.get(id).liquid == 0;
+    let partial = |id| key[0] == 1 && descriptors.shapes.get(id).is_some();
+    let solid = |id: u16| id != 0 && descriptors.get(id).liquid == 0 && !partial(id);
+    let mut boxes = Vec::new();
     let mut floors = BTreeMap::new();
     let mut walls: BTreeMap<Wall, u32> = BTreeMap::new();
     let step = seam(key[0]);
@@ -85,10 +87,16 @@ pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> Til
                     if let Some(id) = below.filter(|&id| !solid(id)) {
                         floor(DOWN, bottom, water(descriptors, bottom - 1, id));
                     }
-                } else if id != 0 && above == 0 {
+                } else if partial(id) {
+                    if !descriptors.shapes.is_cutout(id) {
+                        for y in bottom..=top {
+                            boxes.push(([x, y, z], id));
+                        }
+                    }
+                } else if id != 0 && (above == 0 || partial(above)) {
                     floor(UP, top, 0);
                 }
-                if solid(id) && key[0] == 2 {
+                if solid(id) && key[0] <= 2 {
                     let [up, down] = lids(runs, i, key[0] * 2, &solid);
                     if let Some(y) = up.filter(|y| (bottom..=top).contains(y)) {
                         floor(UP, y, 0);
@@ -221,6 +229,43 @@ pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> Til
                 wall.bottom,
                 top,
             );
+        }
+    }
+    // The one-cell margin supplies all six neighbors even at a tile edge.
+    for ([x, y, z], id) in boxes {
+        let block = |[a, b, c]: [i32; 3]| {
+            Some(
+                tile.column(a, c)
+                    .iter()
+                    .find(|r| r.0 >= b)
+                    .map_or(0, |r| r.1),
+            )
+        };
+        let bounds = descriptors.shapes.at(id, [x, y, z], block).unwrap();
+        let ends = std::array::from_fn(|i| {
+            let start = f64::from([x, y, z][i]);
+            [bounds[i].low, bounds[i].high].map(|v| ((v - start) * 16.0) as u32)
+        });
+        mesh.low = mesh.low.min(bounds[1].low as f32);
+        mesh.high = mesh.high.max(bounds[1].high as f32);
+        mesh.faces[within(
+            key,
+            [
+                (origin[0] + x).div_euclid(16),
+                (origin[1] + z).div_euclid(16),
+            ],
+        )] |= bit(y.div_euclid(16));
+        for face in 0..6 {
+            let record = Face {
+                paint: bytemuck::cast(Paint::block(id, face, false)),
+                water: 0,
+                first: [x, z],
+                cells: [1, 1],
+                low: y,
+                high: bounds[1].high as f32,
+            }
+            .pack();
+            mesh.solid.push(packed::partial(record, ends));
         }
     }
     mesh

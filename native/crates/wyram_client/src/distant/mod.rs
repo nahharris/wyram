@@ -78,6 +78,7 @@ enum Shape {
 pub struct Config {
     /// Radius of the loaded chunks.
     near: i32,
+    detail: Option<i32>,
     shape: Shape,
     /// Number of rings, each twice as far as the one before.
     rings: u8,
@@ -86,9 +87,14 @@ pub struct Config {
 }
 
 impl Config {
+    fn detail(&self) -> i32 {
+        self.detail.unwrap_or(self.near)
+    }
+
     fn valid(&self) -> bool {
         (1..=*crate::settings::NEAR.end()).contains(&self.near)
-            && self.rings <= most_rings(self.near)
+            && (self.near..=44).contains(&self.detail())
+            && self.rings <= most_rings(self.detail())
             && (1..=place::LAYERS).contains(&self.height())
     }
 
@@ -101,7 +107,7 @@ impl Config {
 
     /// How far the player sees, in chunks.
     fn reach(&self) -> i32 {
-        self.near << self.rings
+        self.detail() << self.rings
     }
 
     /// How far chunks, heights of the ground and all land reach, in blocks. Darkness is
@@ -113,7 +119,7 @@ impl Config {
         if self.shape == Shape::Columns {
             return [0.0; 3];
         }
-        let heights = (self.near * ground::CELL * 16).min(ground::REACH);
+        let heights = (self.detail() * ground::CELL * 16).min(ground::REACH);
         [
             self.near as f32 * 16.0 - 8.0,
             heights as f32,
@@ -146,7 +152,7 @@ pub fn decode(bytes: &[u8]) -> Option<Vec<Tile>> {
     let mut tiles = Vec::with_capacity(usize::from(count));
     for _ in 0..count {
         let [cell] = take(&mut bytes)?;
-        if ![2, 4, 8, 16, 32].contains(&cell) {
+        if ![1, 2, 4, 8, 16, 32].contains(&cell) {
             return None;
         }
         let key = [
@@ -394,6 +400,7 @@ impl Distant {
         let view = View {
             center,
             near: self.config.near,
+            detail: self.config.detail(),
             ball: self.config.shape == Shape::Ball,
             rings: self.config.rings,
             layers: self.config.layers,
@@ -499,6 +506,7 @@ mod tests {
     fn heights_reach_to_the_end_of_the_finest_ring_at_every_view_of_today() {
         let depths = |near, shape| {
             let config = Config {
+                detail: None,
                 near,
                 shape,
                 rings: 3,
@@ -517,8 +525,27 @@ mod tests {
     }
 
     #[test]
+    fn detail_is_optional_and_does_not_move_the_loaded_boundary() {
+        let mut view: Config =
+            serde_json::from_str(r#"{"near":11,"shape":"ball","rings":3,"layers":[-64,63]}"#)
+                .unwrap();
+        assert_eq!(view.detail(), 11);
+        view.detail = Some(22);
+        assert!(view.valid());
+        assert_eq!(view.depths(), [168., ground::REACH as f32, 2816.]);
+        view.rings = 5;
+        assert!(!view.valid());
+        view.rings = 3;
+        for detail in [10, 45] {
+            view.detail = Some(detail);
+            assert!(!view.valid());
+        }
+    }
+
+    #[test]
     fn view_packets_accept_five_rings_and_keep_the_old_limits() {
         let mut config = Config {
+            detail: None,
             near: 11,
             rings: 5,
             shape: Shape::Ball,
@@ -546,6 +573,7 @@ mod tests {
         let g = Generator::new(1, Settings::default()).unwrap();
         let columns = g.distant_tile(4, [-3, 4], &[]).unwrap();
         let good = packet(4, &columns);
+        assert_eq!(decode(&packet(1, &columns)).unwrap()[0].key, [1, -3, 4]);
         let wide = g.distant_tile(32, [-3, 4], &[]).unwrap();
         assert_eq!(decode(&packet(32, &wide)).unwrap()[0].key, [32, -3, 4]);
         assert!(decode(&packet(64, &wide)).is_none());

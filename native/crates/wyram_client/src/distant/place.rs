@@ -7,7 +7,7 @@ use std::ops::Range;
 pub const SIDE: i32 = 1024;
 /// Layers of chunks repeat after this many. No world is higher.
 pub const LAYERS: i32 = u128::BITS as i32;
-/// Chunk columns without a distant tile. Rings are numbered from 1 outwards.
+/// Chunk columns without a distant tile. Rings are numbered from 0 outwards.
 pub const NOBODY: u8 = 255;
 
 /// Cell size in blocks, then position in tiles.
@@ -95,7 +95,7 @@ pub fn within([cell, x, z]: TileKey, column: [i32; 2]) -> usize {
 
 /// The finest ring with a ready tile. It draws all places of a column without a mark.
 pub fn finest(rings: u8, ready: impl Fn(u8) -> bool) -> u8 {
-    (1..=rings).find(|ring| ready(*ring)).unwrap_or(NOBODY)
+    (0..=rings).find(|ring| ready(*ring)).unwrap_or(NOBODY)
 }
 
 /// Whether a dropped chunk may go. Otherwise nothing would draw its place.

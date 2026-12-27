@@ -40,7 +40,7 @@ fn the_client_expects_the_ball() {
 #[kani::unwind(5)]
 fn the_client_shows_the_fewest_rings_that_reach_far_enough() {
     let near: i32 = kani::any();
-    kani::assume((2..=16).contains(&near));
+    kani::assume((2..=44).contains(&near));
     let count = rings::least_rings(near);
     assert!((1..=4).contains(&count), "impossible number");
     assert!(near * 2i32.pow(count.into()) >= 22, "too near");

@@ -105,6 +105,31 @@ fn a_packed_face_keeps_its_paint_and_water() {
     );
 }
 
+/// A partial block occupies one cell. Its insets never spill into paint,
+/// the neighboring axis, the signed height or the first cell.
+#[kani::proof]
+fn partial_blocks_keep_their_insets() {
+    let direction = below(6) as usize;
+    let mut one = face(direction);
+    one.cells = [1, 1];
+    let ends = [(); 3].map(|_| [below(8) as u32, 16 - below(8) as u32]);
+    let record = partial(one.pack(), ends);
+    assert!(record[0] & PAINT == one.paint && record[1] == one.water);
+    let i = below(4) as usize;
+    let at = corner(tile([1, 0, 0], 0), record, i as u32);
+    let far = FACES[direction].1[i];
+    for (axis, side) in [(0, 0), (2, 1)] {
+        let edge = ends[axis][far[axis] as usize];
+        assert!(at[axis] == one.first[side] as f32 + edge as f32 / 16.0);
+    }
+    if far[1] == 0.0 {
+        assert!(at[1] == one.low as f32 + ends[1][0] as f32 / 16.0);
+    } else {
+        assert!(at[1].to_bits() == one.high.to_bits());
+    }
+    kani::cover!(ends[0] == [7, 9] && one.low < 0);
+}
+
 /// The mesher only takes cells from rows of bits, so no face leaves its tile.
 #[kani::proof]
 fn cells_are_taken_from_the_tile() {

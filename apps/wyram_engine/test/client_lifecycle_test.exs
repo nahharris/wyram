@@ -32,10 +32,29 @@ defmodule Wyram.Engine.ClientLifecycleTest do
     })
   end
 
-  defp ask(state, near, rings) do
-    packet = Jason.encode!(%{type: "view", near: near, rings: rings})
+  defp ask(state, near, rings, extra \\ %{}) do
+    packet = Jason.encode!(Map.merge(%{type: "view", near: near, rings: rings}, extra))
     {:noreply, state} = ClientPort.handle_info({state.port, {:data, packet}}, state)
     state
+  end
+
+  test "detail changes only the tile plan and missing detail restores the old view" do
+    state = playing(make_ref(), :ball, 3)
+    for value <- [2, 45, 3.5, nil, "22"], do: assert(ask(state, 3, 3, %{detail: value}) == state)
+    old = ask(state, 3, 3)
+    assert ask(state, 3, 3, %{detail: 3}).distant.rings == old.distant.rings
+    wide = ask(state, 3, 5, %{detail: 22})
+    assert wide.sent == old.sent
+
+    assert wide.distant.rings == [
+             {1, 0, 22},
+             {2, 0, 44},
+             {4, 44, 88},
+             {8, 88, 176},
+             {16, 176, 352}
+           ]
+
+    assert ask(wide, 3, 3).distant.rings == old.distant.rings
   end
 
   test "the client changes its view distance within limits" do

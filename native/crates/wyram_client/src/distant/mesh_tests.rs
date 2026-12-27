@@ -70,6 +70,33 @@ fn faces(mesh: &TileMesh, face: usize) -> Vec<Quad> {
 }
 
 #[test]
+fn cutouts_disappear_and_partial_blocks_keep_their_bounds() {
+    use wyram_core::shape::{GROUND_COVER, LAYER, SPRAY, Shapes};
+    let mut desc = descriptors();
+    desc.shapes = Shapes::new(vec![
+        (1, SPRAY, vec![]),
+        (2, GROUND_COVER, vec![]),
+        (3, LAYER + 1, vec![]),
+        (4, 3, vec![5]),
+    ])
+    .unwrap();
+    let tile = columns(|x, z| match (x, z) {
+        (0, 0) => vec![(-1, 0), (0, 1), (1, 2), (2, 3), (3, 4)],
+        (-1, 0) => vec![(3, 5)],
+        _ => vec![],
+    });
+    let mesh = build([1, -1, 0], &tile, &desc);
+    assert_eq!(mesh.solid.len(), 12);
+    let top = faces(&mesh, 2);
+    assert_eq!(span(top[0]), [[-32., 2.125, 0.], [-31., 2.125, 1.]]);
+    assert_eq!(
+        span(top[1]),
+        [[-32., 3.6875, 0.3125], [-31.3125, 3.6875, 0.6875]]
+    );
+    assert_eq!(span(faces(&mesh, 3)[1])[0][1], 3.3125);
+}
+
+#[test]
 fn level_ground_is_one_quad_with_skirts_only_at_seams() {
     let tile = columns(|_, _| vec![(5, 1), (7, 2)]);
     let mesh = mesh([2, 1, -1], &tile);

@@ -33,7 +33,7 @@ fn marks_belong_to_one_place() {
 fn tiles_cover_the_columns_that_find_them() {
     let column = [position(), position()];
     // One after the other, because dividing by a known number is much easier to check.
-    for number in 1..=5 {
+    for number in 0..=5 {
         let at: [i32; 2] = kani::any();
         let key = tile(number, column);
         assert!(ring(key[0]) == number, "wrong ring");
@@ -52,7 +52,7 @@ fn tiles_cover_the_columns_that_find_them() {
 /// A column with any marks, ready tiles, layers and view.
 struct Column {
     marks: u128,
-    ready: [bool; 5],
+    ready: [bool; 6],
     layers: u32,
     lowest: i32,
     in_view: bool,
@@ -83,7 +83,7 @@ impl Column {
     }
 
     fn owner(&self) -> u8 {
-        finest(5, |ring| self.ready[usize::from(ring) - 1])
+        finest(5, |ring| self.ready[usize::from(ring)])
     }
 
     fn draws(&self, layer: i32) -> bool {
@@ -96,12 +96,13 @@ impl Column {
 fn the_finest_ready_ring_owns_a_column() {
     let column = Column::any();
     let owner = column.owner();
+    kani::cover!(owner == 0 && column.ready[1]);
     if owner == NOBODY {
         let any: usize = kani::any();
-        kani::assume(any < 5);
+        kani::assume(any < 6);
         assert!(!column.ready[any], "a ready tile is ignored");
     } else {
-        let ring = usize::from(owner) - 1;
+        let ring = usize::from(owner);
         assert!(column.ready[ring], "the owner is not ready");
         let finer: usize = kani::any();
         kani::assume(finer < ring || ring == 0);
@@ -130,10 +131,11 @@ fn a_released_tile_leaves_no_hole() {
     let layer = column.layer();
     let before = column.draws(layer);
     let ring: usize = kani::any();
-    kani::assume(ring < 5);
+    kani::assume(ring < 6);
     let mut without = column.ready;
     without[ring] = false;
-    let next = finest(5, |ring| without[usize::from(ring) - 1]);
+    let next = finest(5, |ring| without[usize::from(ring)]);
+    kani::cover!(ring == 0 && column.ready[0] && next == 1 && column.in_view);
     let full = is_full(column.marks, column.layers);
     let may_go = tile_may_go(next, full, column.in_view);
     kani::cover!(may_go && column.in_view && next == NOBODY);
@@ -166,7 +168,7 @@ fn a_hidden_tile_has_no_face_that_would_be_drawn() {
 fn each_column_of_a_tile_keeps_its_own_faces() {
     let [a, b] = [(); 2].map(|_| [position(), position()]);
     // One after the other, because dividing by a known number is much easier to check.
-    for number in 1..=5 {
+    for number in 0..=5 {
         let key = tile(number, a);
         let wide = span(key[0], 0).len();
         let here = within(key, a);
