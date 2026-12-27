@@ -69,12 +69,12 @@ Both hands hold the hammer, except on the rope, where one arm swings it just as 
 
 ### Base weapons
 
-One default of each form is enough (G1). The list and its traits are *proposed*:
+One default of each form is enough (G1). All of them are to be built, after blocking and shields (G43, G44), and each new one gets its own animation for all 12 attacks (G45). The traits are *proposed*. The dagger is the throwing knife (G44):
 
 | Form | Reach | Area | Speed | Good at |
 | --- | --- | --- | --- | --- |
 | Fists, kicks | tiny, short | one target | fastest, medium | always there, pushing |
-| Dagger | tiny | one target | very fast | weak spots |
+| Dagger, the throwing knife | tiny | one target | very fast | weak spots |
 | Short sword | medium | narrow arc | fast | all-round |
 | Greatsword, two-handed | long | wide arc | slow | groups |
 | Rapier | long | thin line | fast | precision |
@@ -106,13 +106,13 @@ The buttons are the same for all of them (G41): the right one charges and shoots
 - **Ammunition** never runs out for now, and what lies around cannot be picked up (G40). It vanishes after five minutes, or earlier when too much lies around.
 - A practice dummy that shoots back stands in the playground, because attacks work both ways (G14).
 
-*Proposed* forms for later, beside those three:
+The pebble, the sling and the dart come after the melee weapons (G44). The others are only ideas:
 
 | Form | Speed | Path |
 | --- | --- | --- |
 | Pebble by hand | slow | high arc |
 | Sling | medium | arc |
-| Dart, throwing blade | medium | short and flat |
+| Dart | medium | short and flat |
 | Throwing axe, throwing spear | slow | heavy arc |
 | Bow | grows with the draw | arc |
 | Crossbow | fast | flat, slow to load |
@@ -124,8 +124,15 @@ The buttons are the same for all of them (G41): the right one charges and shoots
 
 - Defense is blocking and evading. Nothing parries (G3).
 - Some harm always gets through a block: most through bare arms, less through a weapon, least through a shield (G5).
-- One key blocks with whatever there is (G12). A shield takes a gadget slot (F12) and cannot be used with a two-handed weapon, which blocks by itself (G9).
-- *Proposed* shields: a small quick buckler, a round shield as the all-rounder, and a large, slow tower shield.
+- One key, X, blocks while it is held, with whatever there is (G12, G46). A shield takes a gadget slot (F12) and cannot be used with a two-handed weapon, which blocks by itself (G9).
+- A block stops harm from the front: bare arms 25%, a weapon 50%, a shield 75% (G47). It follows the look. Arms and weapons cover a narrow front and a shield a wider one, and a hit from the side or behind lands whole (G53).
+- A fully charged heavy hit knocks a block open for about a second. Light hits never do (G48).
+- Every movement except the roll can block, each with its own pose. On the ground a blocker walks at sneaking speed (G49). On the rope the shield is strapped to the arm that holds on, and protects fully (G54).
+- A left click behind a raised shield is a bash: a push with little harm. Without a shield the block opens for the blow (G52).
+- Three shields: a small quick buckler, a round shield as the all-rounder, and a large, slow tower shield (G50). *Proposed:* they differ in what they cover, how fast they go up and how slowly their bearer walks, and all stop the same share.
+- With a two-handed weapon the shield hangs on the back, seen by everybody, and stops a part of the harm from behind (G55).
+- Projectiles stick in a shield (G56).
+- A dwarf has three gadget slots and starts with all of them empty. The hook is worn in one, so Survival has no hook until gadgets can be found or made (G51).
 - The hook pulls a dwarf to a creature, or a creature to the dwarf (G9). The lighter of the two is pulled (Q11). Refusing a hook is a capability of a creature (L7, G16), not an exception to the rules.
 
 ### Being hurt
@@ -148,14 +155,14 @@ Gear wears out, and a station to recover it is designed later (G10). A piece can
 | Left hold on a block | Breaks it (H3) |
 | Right tap | Uses |
 | Right hold | Charges a heavy attack, or consumes what is held. Nothing can do both. |
-| Block key, held | Blocks with the shield, the weapon or the arms |
+| X, held | Blocks with the shield, the weapon or the arms |
 
 The whole set of controls may be redesigned for ergonomics (G1).
 
 ### Still open
 
 - Whether creatures show aggression, and how much of it is pose or particles (G15).
-- Which key blocks, and the controls redesign.
+- The controls redesign.
 - What a right tap means for placing blocks. Default: it places, as in H2.
 - Whether a dwarf can drink from aimed water with a weapon in the hand (H4). Until then only an empty hand drinks.
 - What wears out (tools, armor and shields as well as weapons), how fast, and how it is mended.
