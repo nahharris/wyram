@@ -301,10 +301,8 @@ defmodule Wyram.Plugin.ContentCompiler do
 
   defp field(:abilities, values, state, active, source) when is_list(values) do
     Enum.reduce(values, {[], state, []}, fn
-      %StructLiteral{module: module, fields: fields}, {values, state, refs} ->
-        {fields, state, more} = materialize(fields, state, active, source)
-        ability = Ability.new!(module, fields)
-        check_ability_owner!(module, state, source)
+      %StructLiteral{} = literal, {values, state, refs} ->
+        {ability, state, more} = ability(literal, state, active, source)
         {values ++ [ability], state, refs ++ more}
 
       other, _acc ->
@@ -358,6 +356,24 @@ defmodule Wyram.Plugin.ContentCompiler do
   end
 
   defp block_literal(module), do: {:__wyram_module__, module}
+
+  # An ability can use another one, which is then one of its settings.
+  defp ability(%StructLiteral{module: module, fields: fields}, state, active, source) do
+    check_ability_owner!(module, state, source)
+
+    {fields, {state, refs}} =
+      Enum.map_reduce(fields, {state, []}, fn
+        {key, %StructLiteral{} = literal}, {state, refs} ->
+          {ability, state, more} = ability(literal, state, active, source)
+          {{key, ability}, {state, refs ++ more}}
+
+        {key, value}, {state, refs} ->
+          {value, state, more} = field(key, value, state, active, source)
+          {{key, value}, {state, refs ++ more}}
+      end)
+
+    {Ability.new!(module, Map.new(fields)), state, refs}
+  end
 
   # An installed plugin only gets the modules of itself and its direct dependencies.
   defp ability_modules(plugin, dependencies) do
@@ -477,7 +493,7 @@ defmodule Wyram.Plugin.ContentCompiler do
   end
 
   defp build_creature(:weapon, fields, id) do
-    only!(fields, [:style, :boxes, :second_grip, :string, :projectile], "weapons")
+    only!(fields, [:style, :boxes, :second_grip, :carried, :string, :projectile], "weapons")
     checked_struct(Weapon, Map.put(fields, :id, id))
   end
 

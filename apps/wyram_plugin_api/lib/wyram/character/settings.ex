@@ -2,9 +2,10 @@ defmodule Wyram.Character.Settings do
   @moduledoc """
   Rules for the settings of bodies and abilities, with errors that name the setting.
 
-  A rule is one of `{:number, min, max}`, `{:integer, min, max}`, `:boolean`, `{:one_of, values}` or
-  `{:some, names, rules}`. Both limits are included. The last one is a map with some of the names. Under
-  each is a map with some of the settings that have `rules`, a keyword list.
+  A rule is one of `{:number, min, max}`, `{:integer, min, max}`, `:boolean`, `{:one_of, values}`,
+  `{:some, names, rules}` or `{:ability, module}`. Both limits are included. The fourth one is a map with
+  some of the names. Under each is a map with some of the settings that have `rules`, a keyword list. The
+  last one is nil or the settings of that ability, for an ability that uses another one.
   """
 
   @type rule ::
@@ -13,6 +14,7 @@ defmodule Wyram.Character.Settings do
           | :boolean
           | {:one_of, [term()]}
           | {:some, [atom()], [{atom(), rule()}]}
+          | {:ability, module()}
 
   @doc "Fill in defaults, and reject settings the module doesn't have."
   @spec build!(module(), map()) :: struct()
@@ -56,6 +58,11 @@ defmodule Wyram.Character.Settings do
   defp valid?(value, :boolean), do: is_boolean(value)
   defp valid?(value, {:one_of, values}), do: value in values
 
+  defp valid?(nil, {:ability, _}), do: true
+
+  defp valid?(value, {:ability, module}),
+    do: is_struct(value, module) and Wyram.Ability.validate(value) == :ok
+
   defp valid?(value, {:some, names, rules}) do
     is_map(value) and
       Enum.all?(value, fn {name, fields} ->
@@ -71,6 +78,8 @@ defmodule Wyram.Character.Settings do
   defp describe({:integer, min, max}), do: "a whole number from #{min} to #{max}"
   defp describe(:boolean), do: "true or false"
   defp describe({:one_of, values}), do: "one of #{list(values)}"
+
+  defp describe({:ability, module}), do: "nil or valid settings of #{inspect(module)}"
 
   defp describe({:some, names, rules}) do
     rules = Enum.map_join(rules, "; ", fn {name, rule} -> "#{name}: #{describe(rule)}" end)

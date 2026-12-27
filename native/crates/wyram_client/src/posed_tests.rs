@@ -1171,6 +1171,39 @@ fn the_other_hand_stays_at_the_string_through_every_draw() {
     }
 }
 
+/// The other hand of a crossbow is at the string while it loads and at the stock for a shot, except on a rope.
+#[test]
+fn the_other_hand_reaches_the_string_and_the_stock_of_a_crossbow() {
+    let rig = dwarf();
+    let Catalog { poses, .. } =
+        serde_json::from_str(include_str!("fixtures/dwarves.json")).unwrap();
+    let poses = Poses::import(poses);
+    let pixels = |x: f32, y: f32, z: f32| Vec3::new(x, y, z) * 0.125;
+    for body in ["", "running_", "falling_", "sliding_", "rising_", "rope_"] {
+        for (left, side) in [(false, ""), (true, "_left")] {
+            for kind in ["load", "shot"] {
+                if (body, kind) == ("rope_", "shot") {
+                    continue;
+                }
+                let id = format!("wyram:{body}crossbow_{kind}{side}");
+                let motion = poses.get(&id).expect(&id);
+                for step in 0..=100 {
+                    let part = step as f32 / 100.;
+                    let at = match kind {
+                        "load" => pixels(0., 1.5, -2.5 + 2. * part),
+                        _ => pixels(0., 0.4, -1.7),
+                    };
+                    let mut pose = motion.pose(&rig, [0.; 2], part);
+                    rig.grasp(&mut pose, left, at, 1.);
+                    let [_, wanted, other] = rig.palms(&pose, left, at);
+                    let miss = other.distance(wanted) * 8.;
+                    assert!(miss < 0.6, "{id} at {step}: {miss} pixels");
+                }
+            }
+        }
+    }
+}
+
 /// The hammer of the dwarves is held 1.3 pixels further down by the other hand.
 #[test]
 fn both_hands_stay_on_the_haft_through_every_blow_with_a_hammer() {

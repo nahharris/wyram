@@ -250,4 +250,106 @@ defmodule Wyram.Weapons do
       ]
     }
   end
+
+  # Lies level in the hand, with its front ahead. The other hand holds the front of the stock and pulls the
+  # string back to the nut.
+  defweapon Crossbow do
+    %{
+      style: Styles.Crossbow,
+      projectile: Projectiles.Bolt,
+      second_grip: [0.0, Units.pixels(0.4), Units.pixels(-1.7)],
+      carried: %{arm: [[39, -41, -53], [20, 0, 0], [54, 31, -9]], raise: 12},
+      string: %{
+        ends: [
+          [Units.pixels(3.5), Units.pixels(1.5), Units.pixels(-2.65)],
+          [Units.pixels(-3.5), Units.pixels(1.5), Units.pixels(-2.65)]
+        ],
+        rest: [0.0, Units.pixels(1.5), Units.pixels(-2.5)],
+        drawn: [0.0, Units.pixels(1.5), Units.pixels(-0.5)],
+        color: [226, 218, 200]
+      },
+      boxes: [
+        %{
+          center: [0.0, Units.pixels(-0.1), Units.pixels(0.1)],
+          size: [Units.pixels(0.5), Units.pixels(1.6), Units.pixels(0.6)],
+          color: [70, 46, 32]
+        },
+        %{
+          center: [0.0, Units.pixels(0.95), Units.pixels(-0.9)],
+          size: [Units.pixels(0.8), Units.pixels(0.7), Units.pixels(5.4)],
+          color: [116, 80, 50]
+        },
+        %{
+          center: [0.0, Units.pixels(0.8), Units.pixels(2.2)],
+          size: [Units.pixels(0.7), Units.pixels(1.0), Units.pixels(1.0)],
+          color: [70, 46, 32]
+        },
+        %{
+          center: [0.0, Units.pixels(1.32), Units.pixels(-1.6)],
+          size: [Units.pixels(0.34), Units.pixels(0.08), Units.pixels(4.0)],
+          color: [168, 128, 62]
+        },
+        %{
+          center: [0.0, Units.pixels(1.0), Units.pixels(-3.5)],
+          size: [Units.pixels(1.3), Units.pixels(0.7), Units.pixels(0.6)],
+          color: [122, 130, 142]
+        },
+        %{
+          center: [Units.pixels(1.4), Units.pixels(1.1), Units.pixels(-3.45)],
+          size: [Units.pixels(1.8), Units.pixels(0.5), Units.pixels(0.36)],
+          color: [122, 130, 142]
+        },
+        %{
+          center: [Units.pixels(-1.4), Units.pixels(1.1), Units.pixels(-3.45)],
+          size: [Units.pixels(1.8), Units.pixels(0.5), Units.pixels(0.36)],
+          color: [122, 130, 142]
+        },
+        %{
+          center: [Units.pixels(2.8), Units.pixels(1.1), Units.pixels(-3.1)],
+          size: [Units.pixels(1.3), Units.pixels(0.42), Units.pixels(0.36)],
+          color: [122, 130, 142]
+        },
+        %{
+          center: [Units.pixels(-2.8), Units.pixels(1.1), Units.pixels(-3.1)],
+          size: [Units.pixels(1.3), Units.pixels(0.42), Units.pixels(0.36)],
+          color: [122, 130, 142]
+        },
+        %{
+          center: [Units.pixels(3.5), Units.pixels(1.2), Units.pixels(-2.75)],
+          size: [Units.pixels(0.34), Units.pixels(0.6), Units.pixels(0.5)],
+          color: [186, 194, 202]
+        },
+        %{
+          center: [Units.pixels(-3.5), Units.pixels(1.2), Units.pixels(-2.75)],
+          size: [Units.pixels(0.34), Units.pixels(0.6), Units.pixels(0.5)],
+          color: [186, 194, 202]
+        },
+        %{
+          center: [0.0, Units.pixels(0.95), Units.pixels(-4.5)],
+          size: [Units.pixels(1.2), Units.pixels(0.2), Units.pixels(0.24)],
+          color: [186, 194, 202]
+        },
+        %{
+          center: [Units.pixels(0.5), Units.pixels(0.95), Units.pixels(-4.1)],
+          size: [Units.pixels(0.2), Units.pixels(0.2), Units.pixels(0.7)],
+          color: [186, 194, 202]
+        },
+        %{
+          center: [Units.pixels(-0.5), Units.pixels(0.95), Units.pixels(-4.1)],
+          size: [Units.pixels(0.2), Units.pixels(0.2), Units.pixels(0.7)],
+          color: [186, 194, 202]
+        },
+        %{
+          center: [0.0, Units.pixels(1.45), Units.pixels(-0.25)],
+          size: [Units.pixels(0.5), Units.pixels(0.3), Units.pixels(0.4)],
+          color: [168, 128, 62]
+        },
+        %{
+          center: [0.0, Units.pixels(0.4), Units.pixels(-0.7)],
+          size: [Units.pixels(0.18), Units.pixels(0.6), Units.pixels(0.2)],
+          color: [186, 194, 202]
+        }
+      ]
+    }
+  end
 end

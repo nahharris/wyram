@@ -9,6 +9,10 @@ defmodule Wyram.Character.Weapon do
   - `second_grip`: where the other hand holds a two-handed weapon, as a place in the same units. That arm
     follows the weapon by itself, so a pose turns only the main one. It lets go for a rope, and for an
     action that isn't a strike, such as climbing. nil for a weapon of one hand.
+  - `carried`: how a two-handed weapon is held between two attacks, or nil to hold it upright ahead of the
+    chest, as a hammer. `arm` has the angles of the main arm, its lower arm and its hand, each
+    `[forward, out, turned]` in degrees as in a pose of the right side. `raise` is that of an `own_view` in a
+    pose.
   - `string`: the string of a bow, or nil. `ends` are the two places where it is tied, `rest` is its middle at
     rest, and `drawn` its middle at a full draw. Between those the client draws it, with what the weapon shoots
     on it, and the other hand holds its middle while an ability shows `:draw` with `pulls`.
@@ -22,13 +26,20 @@ defmodule Wyram.Character.Weapon do
 
   @max_boxes 16
 
-  defstruct id: nil, style: nil, boxes: [], second_grip: nil, string: nil, projectile: nil
+  defstruct id: nil,
+            style: nil,
+            boxes: [],
+            second_grip: nil,
+            carried: nil,
+            string: nil,
+            projectile: nil
 
   @type t :: %__MODULE__{
           id: String.t(),
           style: Style.t(),
           boxes: [map()],
           second_grip: [number()] | nil,
+          carried: map() | nil,
           string: map() | nil,
           projectile: Projectile.t() | nil
         }
@@ -48,13 +59,27 @@ defmodule Wyram.Character.Weapon do
         {:error, "the second grip of a weapon is a place of three numbers from -8 to 8, or nil"}
 
       true ->
-        with :ok <- string(weapon.string),
+        with :ok <- carried(weapon.carried),
+             :ok <- string(weapon.string),
              :ok <- shoots(weapon.projectile),
              do: Style.validate(style)
     end
   end
 
   def validate(_), do: {:error, "invalid weapon"}
+
+  defp carried(nil), do: :ok
+
+  defp carried(%{arm: [_, _, _] = arm, raise: raise} = carried) when map_size(carried) == 2 do
+    angles = Enum.flat_map(arm, &if(match?([_, _, _], &1), do: &1, else: [nil]))
+    fits = Enum.all?(angles, &(is_number(&1) and abs(&1) <= 360))
+    if fits and is_number(raise) and abs(raise) <= 32, do: :ok, else: carried(:wrong)
+  end
+
+  defp carried(_),
+    do:
+      {:error,
+       "a weapon is carried with three angles for each of the arm, the lower arm and the hand, and a raise"}
 
   defp string(nil), do: :ok
 
@@ -73,7 +98,7 @@ defmodule Wyram.Character.Weapon do
   # What the client draws of it.
   def to_wire(weapon) do
     weapon
-    |> Map.take([:id, :boxes, :second_grip, :string])
+    |> Map.take([:id, :boxes, :second_grip, :carried, :string])
     |> Map.put(:projectile, weapon.projectile && weapon.projectile.id)
   end
 

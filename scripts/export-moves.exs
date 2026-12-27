@@ -16,7 +16,8 @@ weapons = %{
   "spear" => weapon.("wyram:spear"),
   "hammer" => weapon.("wyram:battle_hammer"),
   "knife" => weapon.("wyram:throwing_knife"),
-  "bow" => weapon.("wyram:bow")
+  "bow" => weapon.("wyram:bow"),
+  "crossbow" => weapon.("wyram:crossbow")
 }
 
 # Block 1 is stone, and block 2 is water as deep as a whole block.
@@ -219,7 +220,40 @@ moves = [
   {"bow-rope-shot", beam, [{hook, 16}, {swing, 12}],
    [{%{swing | kicking: true}, 40}, {swing, 32}]},
   {"bow-rope-blow", beam, [{hook, 16}, {swing, 30}],
-   [{%{swing | punching: true}, 2}, {swing, 28}]}
+   [{%{swing | punching: true}, 2}, {swing, 28}]},
+  {"crossbow-walk", [ground], [{charge, 100}, {go, 20}], [{go, 28}]},
+  {"crossbow-blow", [ground], [{look, 40}], [{slash, 2}, {look, 26}]},
+  {"crossbow-blow-back", [ground], [{look, 40}, {slash, 2}, {look, 32}],
+   [{slash, 2}, {look, 28}]},
+  {"crossbow-run-blow", [ground], [{run, 34}], [{%{run | punching: true}, 2}, {run, 26}]},
+  {"crossbow-air-blow", [ground], [{look, 40}, {%{look | jump: true}, 8}],
+   [{slash, 2}, {look, 28}]},
+  {"crossbow-slide-blow", [ground], [{run, 45}, {slide, 6}],
+   [{%{slide | punching: true}, 2}, {slide, 26}]},
+  {"crossbow-roll-blow", [ground], [{go, 40}, {%{go | rolling: true}, 26}, {look, 6}],
+   [{slash, 2}, {look, 28}]},
+  {"crossbow-rope-blow", beam, [{hook, 16}, {swing, 40}],
+   [{%{swing | punching: true}, 2}, {swing, 26}]},
+  {"crossbow-load", [ground], [{look, 30}], [{charge, 78}, {look, 10}]},
+  {"crossbow-shot", [ground], [{charge, 110}], [{slash, 2}, {look, 32}]},
+  {"crossbow-run-load", [ground], [{run, 6}], [{%{run | kicking: true}, 76}, {run, 8}]},
+  {"crossbow-run-shot", [ground], [{charge, 100}, {run, 26}],
+   [{%{run | punching: true}, 2}, {run, 28}]},
+  {"crossbow-air-load", [ground], [{look, 1}], [{charge, 78}, {look, 8}]},
+  {"crossbow-air-shot", [ground], [{charge, 100}, {%{look | jump: true}, 8}],
+   [{slash, 2}, {look, 30}]},
+  {"crossbow-slide-load", [ground], [{run, 45}, {slide, 4}],
+   [{%{slide | kicking: true}, 34}, {slide, 10}]},
+  {"crossbow-slide-shot", [ground], [{charge, 100}, {run, 45}, {slide, 6}],
+   [{%{slide | punching: true}, 2}, {slide, 26}]},
+  {"crossbow-roll-load", [ground], [{go, 40}, {%{go | rolling: true}, 26}, {look, 2}],
+   [{charge, 78}, {look, 8}]},
+  {"crossbow-roll-shot", [ground],
+   [{charge, 100}, {go, 40}, {%{go | rolling: true}, 26}, {look, 6}], [{slash, 2}, {look, 30}]},
+  {"crossbow-rope-load", beam, [{hook, 16}, {swing, 8}],
+   [{%{swing | kicking: true}, 78}, {swing, 8}]},
+  {"crossbow-rope-shot", beam, [{hook, 16}, {%{swing | kicking: true}, 80}, {swing, 20}],
+   [{%{swing | punching: true}, 2}, {swing, 30}]}
 ]
 
 # Where a move without water starts, if not at the wall.
@@ -244,6 +278,10 @@ starts = %{
   "bow-air-shot" => {0.5, 14.5, 0.5},
   "bow-rope-shot" => {0.5, 2.0, 6.5},
   "bow-rope-blow" => {0.5, 2.0, 6.5},
+  "crossbow-air-load" => {0.5, 14.5, 0.5},
+  "crossbow-rope-blow" => {0.5, 2.0, 6.5},
+  "crossbow-rope-load" => {0.5, 2.0, 6.5},
+  "crossbow-rope-shot" => {0.5, 2.0, 6.5},
   "reel" => {0.5, 0.0, 6.5},
   "reel-cliff" => {0.5, 0.0, 5.5},
   "heavy-landing" => {0.5, 11.0, 0.5},
@@ -314,7 +352,12 @@ lines =
     start = if held, do: State.hold(start, held), else: start
 
     others =
-      if name in ["sword-slash-back", "spear-thrust-back", "knife-stab-back"] do
+      if name in [
+           "sword-slash-back",
+           "spear-thrust-back",
+           "knife-stab-back",
+           "crossbow-blow-back"
+         ] do
         [{"dummy", %{State.new(%{player | position: {0.5, 0.0, -1.2}}) | grounded: true}, look}]
       else
         []

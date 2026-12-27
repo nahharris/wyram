@@ -31,6 +31,7 @@ import Runner
 import Hits
 import Strikes
 import Flights
+import Loads
 import Harm
 import Moves
 import Anchor
@@ -96,6 +97,7 @@ run_cmd do
                ``Strikes.gain, ``Strikes.strength, ``Strikes.drawn, ``Strikes.within_arc,
                ``Harm.harm, ``Harm.left,
                ``Flights.force, ``Flights.rubbed, ``Flights.leaving, ``Flights.grown, ``Flights.survives,
+               ``Loads.next, ``Loads.waits,
                ``Moves.which, ``Moves.always, ``Moves.places, ``Moves.first, ``Moves.each,
                ``Runner.strangers, ``Runner.failed, ``Runner.alone, ``Runner.act, ``Runner.visit,
                ``Runner.action, ``Runner.react, ``Runner.kept, ``Runner.arrives,

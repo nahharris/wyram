@@ -330,6 +330,7 @@ defmodule Wyram.Ability do
     Wyram.Ability.Kick,
     Wyram.Ability.Draw,
     Wyram.Ability.Land,
+    Wyram.Ability.Load,
     Wyram.Ability.Punch,
     Wyram.Ability.Roll,
     Wyram.Ability.Scramble,

@@ -106,6 +106,17 @@ Hold the right button for one second to draw the bow, and let go to shoot. With 
 
 One arrow in four breaks at the end of its flight.
 
+The crossbow has to be loaded. Hold the right button for one and a half seconds until the marks at the crosshair are golden. Letting go earlier loads nothing. You can see the bolt on a loaded crossbow. It stays loaded while you run, jump, slide, roll or swing, until you put the weapon away. A left click then shoots at once, faster and harder than anything else. Without a load a left click is a blow with the steel front.
+
+| You | Left click without a load | Hold right click to load | Left click with a load |
+| --- | --- | --- | --- |
+| stand or walk | jab into the belly, then down from above | braced against the belly | from the shoulder |
+| run | ram from the hip | across the chest | from the hip |
+| are in the air | chop down with both arms | pointing up, with the arm pulling down | held out with both arms |
+| slide | sweep at the legs | on the thighs | tilted over the legs |
+| come out of a roll | up under the chin | tilted, close over the knee | up from below |
+| swing on the hook | wide swing with one arm | with both hands while the belt holds the rope | with one arm |
+
 Click during a roll, and the attack comes at its end. A script can also hit the dummies directly; see `hit` in [automation](automation.md).
 
 The smooth block and the dummies are not part of the game. They come from a small plugin, `test/fixtures/plugins/test_playground`, that only the playground installs.

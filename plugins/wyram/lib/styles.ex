@@ -1,7 +1,7 @@
 defmodule Wyram.Styles do
   @moduledoc false
   use Wyram.Plugin.Catalog, kind: :style
-  alias Wyram.Ability.{Draw, Kick, Punch}
+  alias Wyram.Ability.{Draw, Kick, Load, Punch}
   alias Wyram.Poses
 
   # Attacks with both feet look the same on both sides.
@@ -461,6 +461,77 @@ defmodule Wyram.Styles do
         draw_rope_left: Poses.RopeBowDrawLeft,
         release_rope: Poses.RopeBowShot,
         release_rope_left: Poses.RopeBowShotLeft
+      }
+    }
+  end
+
+  defstyle Crossbow do
+    %{
+      abilities: [
+        %Load{
+          seconds: 1.5,
+          speed: 75.0,
+          harm: 0.6,
+          push: 6.0,
+          blow: %Punch{
+            hand: :main,
+            reach: 2.1,
+            width: 0.3,
+            kind: :blunt,
+            harm: 0.15,
+            push: 6.0,
+            lift: 1.0,
+            moves: %{
+              run: %{harm: 0.17, push: 9.0},
+              air: %{arc: 30.0, harm: 0.18, push: 4.0, lift: -1.0},
+              slide: %{arc: 110.0, aim: :low, harm: 0.13, push: 3.0, lift: 5.0},
+              roll: %{harm: 0.17, push: 3.0, lift: 7.0},
+              rope: %{arc: 150.0, harm: 0.17, push: 8.0}
+            },
+            cooldown: 0.6,
+            chain: 1.3
+          }
+        }
+      ],
+      poses: %{
+        punch: Poses.CrossbowJab,
+        punch_left: Poses.CrossbowJabLeft,
+        punch_back: Poses.CrossbowChop,
+        punch_back_left: Poses.CrossbowChopLeft,
+        shoulder: Poses.CrossbowRam,
+        shoulder_left: Poses.CrossbowRamLeft,
+        air_kick: Poses.FallingCrossbowChop,
+        air_kick_left: Poses.FallingCrossbowChopLeft,
+        leg_sweep: Poses.SlidingCrossbowSweep,
+        leg_sweep_left: Poses.SlidingCrossbowSweepLeft,
+        uppercut: Poses.RisingCrossbowSwing,
+        uppercut_left: Poses.RisingCrossbowSwingLeft,
+        rope_kick: Poses.RopeCrossbowSwing,
+        rope_kick_left: Poses.RopeCrossbowSwingLeft,
+        load: Poses.CrossbowLoad,
+        load_left: Poses.CrossbowLoadLeft,
+        release: Poses.CrossbowShot,
+        release_left: Poses.CrossbowShotLeft,
+        load_run: Poses.RunningCrossbowLoad,
+        load_run_left: Poses.RunningCrossbowLoadLeft,
+        release_run: Poses.RunningCrossbowShot,
+        release_run_left: Poses.RunningCrossbowShotLeft,
+        load_air: Poses.FallingCrossbowLoad,
+        load_air_left: Poses.FallingCrossbowLoadLeft,
+        release_air: Poses.FallingCrossbowShot,
+        release_air_left: Poses.FallingCrossbowShotLeft,
+        load_slide: Poses.SlidingCrossbowLoad,
+        load_slide_left: Poses.SlidingCrossbowLoadLeft,
+        release_slide: Poses.SlidingCrossbowShot,
+        release_slide_left: Poses.SlidingCrossbowShotLeft,
+        load_roll: Poses.RisingCrossbowLoad,
+        load_roll_left: Poses.RisingCrossbowLoadLeft,
+        release_roll: Poses.RisingCrossbowShot,
+        release_roll_left: Poses.RisingCrossbowShotLeft,
+        load_rope: Poses.RopeCrossbowLoad,
+        load_rope_left: Poses.RopeCrossbowLoadLeft,
+        release_rope: Poses.RopeCrossbowShot,
+        release_rope_left: Poses.RopeCrossbowShotLeft
       }
     }
   end

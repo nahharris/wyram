@@ -67,6 +67,8 @@ roots = [
   {Wyram.Entity.Projectile, :survives?, 2},
   {Wyram.Entity.Shot, :leaving, 2},
   {Wyram.Ability.Draw, :grown, 3},
+  {Wyram.Ability.Load, :next, 5},
+  {Wyram.Ability.Load, :step, 6},
   {Wyram.Ability.Blow, :which, 5},
   {Wyram.Ability.Edge, :ground, 4},
   {Wyram.Ability.Hang, :in_reach?, 2},
