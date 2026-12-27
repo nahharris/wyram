@@ -574,3 +574,11 @@ G54. **On the rope.** Picked "With the shield on the rope arm (Recommended)": it
 G55. **With a two-handed weapon.** Picked "On the back, and it protects": the weapon blocks, and the shield on the back stops a part of the harm from behind. Against the recommendation (only for show).
 
 G56. **Projectiles.** Picked "It sticks in the shield (Recommended)".
+
+G57. **A key for each gadget slot.** Typed: "We will have 3 slots, each bound to one key: Z, X, C. Each gadget will need to be controlled by it's own key", with "Shield: tap/hold -> protect" and "Hook: tap -> launch/release, hold -> reel". This replaces X as a block key (G46), and F and R of the hook. Holding the key with no hook out shoots, and reels in once it holds: "Launch, then reel in (Recommended)".
+
+G58. **The gadget bar.** Typed: "The gadgets slots should appear in a second "hot bar" on the right side of the screen (dynamic exhibition means showing when a gadget activates with animation identical to the main hotbar)".
+
+G59. **Only a shield blocks.** Picked "Only a shield blocks": bare arms and weapons don't, and without a shield a dwarf evades. This replaces G5 and G12 for arms and weapons, their 25% and 50% in G47, and the blow out of a block without a shield in G52. A two-handed weapon doesn't block either. The shield on the back stays (G55).
+
+G60. **Other keys.** Typed: "Let Q roll, E crawl, B open the inventory and G will be for dropping items". Dropping items is not built yet, so G stays free for it.

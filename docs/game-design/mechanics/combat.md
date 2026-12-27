@@ -124,15 +124,15 @@ The pebble, the sling and the dart come after the melee weapons (G44). The other
 
 - Defense is blocking and evading. Nothing parries (G3).
 - Some harm always gets through a block: most through bare arms, less through a weapon, least through a shield (G5).
-- One key, X, blocks while it is held, with whatever there is (G12, G46). A shield takes a gadget slot (F12) and cannot be used with a two-handed weapon, which blocks by itself (G9).
-- A block stops harm from the front: bare arms 25%, a weapon 50%, a shield 75% (G47). It follows the look. Arms and weapons cover a narrow front and a shield a wider one, and a hit from the side or behind lands whole (G53).
+- Only a shield blocks (G59). It is a gadget, and protects while the key of its slot is down (G57). It cannot be raised with a two-handed weapon (G9). Without a shield a dwarf evades.
+- A raised shield stops 75% of the harm from the front, around the look (G47, G53). A hit from the side or behind lands whole.
 - A fully charged heavy hit knocks a block open for about a second. Light hits never do (G48).
 - Every movement except the roll can block, each with its own pose. On the ground a blocker walks at sneaking speed (G49). On the rope the shield is strapped to the arm that holds on, and protects fully (G54).
-- A left click behind a raised shield is a bash: a push with little harm. Without a shield the block opens for the blow (G52).
+- A left click behind a raised shield is a bash: a push with little harm (G52).
 - Three shields: a small quick buckler, a round shield as the all-rounder, and a large, slow tower shield (G50). *Proposed:* they differ in what they cover, how fast they go up and how slowly their bearer walks, and all stop the same share.
 - With a two-handed weapon the shield hangs on the back, seen by everybody, and stops a part of the harm from behind (G55).
 - Projectiles stick in a shield (G56).
-- A dwarf has three gadget slots and starts with all of them empty. The hook is worn in one, so Survival has no hook until gadgets can be found or made (G51).
+- A dwarf has three gadget slots, on the keys Z, X and C (G57), and starts with all of them empty. The hook is worn in one, so Survival has no hook until gadgets can be found or made (G51).
 - The hook pulls a dwarf to a creature, or a creature to the dwarf (G9). The lighter of the two is pulled (Q11). Refusing a hook is a capability of a creature (L7, G16), not an exception to the rules.
 
 ### Being hurt
@@ -155,7 +155,9 @@ Gear wears out, and a station to recover it is designed later (G10). A piece can
 | Left hold on a block | Breaks it (H3) |
 | Right tap | Uses |
 | Right hold | Charges a heavy attack, or consumes what is held. Nothing can do both. |
-| X, held | Blocks with the shield, the weapon or the arms |
+| Z, X, C | The gadget in that slot. Shield: protects while it is down. Hook: a tap shoots or lets go, holding reels in |
+| Q, E, B | Roll, crawl, inventory (G60) |
+| G | Kept for dropping items (G60) |
 
 The whole set of controls may be redesigned for ergonomics (G1).
 
