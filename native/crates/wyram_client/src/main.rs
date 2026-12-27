@@ -25,6 +25,7 @@ mod events;
 mod film;
 mod fog;
 mod frustum;
+mod gadgets;
 mod glow;
 mod gpu;
 #[cfg(diagnostics)]
@@ -1522,7 +1523,7 @@ impl Game {
                     self.forward.press(Instant::now(), sneaking);
                 }
                 _ => {
-                    if let Some(slot) = hotbar::Gadgets::slot_of(code) {
+                    if let Some(slot) = gadgets::Gadgets::slot_of(code) {
                         self.presses.gadgets[slot].count += 1;
                         self.presses.gadgets[slot].look = [self.yaw, self.pitch];
                         self.hud.use_gadget(slot);
@@ -1604,7 +1605,7 @@ impl Game {
             flight_request: self.presses.flight,
             gadgets: packet::Slots(std::array::from_fn(|slot| packet::Slot {
                 press: self.presses.gadgets[slot],
-                held: self.pressed.contains(&hotbar::GADGET_KEYS[slot].0),
+                held: self.pressed.contains(&gadgets::GADGET_KEYS[slot].0),
                 worn: self.hud.gadgets.slots[slot],
             })),
             sneaking: self.pressed.contains(&KeyCode::ShiftLeft),

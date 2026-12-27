@@ -2,8 +2,9 @@
 use egui::{Align2, Rect, Response, Sense, Ui, Vec2, vec2};
 use winit::keyboard::KeyCode;
 
+use crate::gadgets::{GADGET_KEYS, Gadgets};
 use crate::hits::Label;
-use crate::hotbar::{GADGET_KEYS, Gadgets, Hotbar, Item, SLOTS};
+use crate::hotbar::{Hotbar, Item, SLOTS};
 use crate::icon::Icon;
 use crate::pixel;
 use crate::rings;
