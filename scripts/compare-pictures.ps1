@@ -33,10 +33,15 @@ try {
   New-Item -ItemType Directory -Force -Path $packets, $output | Out-Null
   # The scenes stay the same as long as nothing changes that makes them.
   $inputs = git ls-files --cached --others --exclude-standard -- apps config plugins/wyram native/Cargo.lock native/crates/wyram_core native/crates/wyram_nif mix.exs mix.lock scripts/export-scenes.exs $definitions | Where-Object { Test-Path -LiteralPath $_ }
-  if (($Ways -split ',') -contains 'full-detail') { $env:WYRAM_PICTURE_WAYS = $Ways; $inputsForDetail = 'detail' }
+  $details = @($Ways -split ',' | Where-Object { $_ -in 'full-detail', 'widest-detail' })
+  $only = @()
+  if ($details) {
+    $env:WYRAM_PICTURE_WAYS = $Ways
+    if ($Scenes) { $only = $Scenes.Split(',') }
+  }
   $made = (@($inputs) + @($inputs | git hash-object --stdin-paths)) -join "`n"
   if ($LASTEXITCODE -ne 0) { throw 'Listing the sources failed' }
-  $made += $inputsForDetail
+  $made += (($details + $only) -join ',')
   $stamp = Join-Path $packets 'made-from.txt'
   if (-not (Test-Path -LiteralPath $stamp) -or [IO.File]::ReadAllText($stamp) -ne $made) {
     & (Join-Path $PSScriptRoot 'pack-plugin.ps1') -Name wyram
@@ -48,7 +53,7 @@ try {
     $env:WYRAM_DATA_DIR = $world
     # No window opens without a client.
     $env:WYRAM_CLIENT = Join-Path $world 'none.exe'
-    mix run scripts/export-scenes.exs $definitions $packets
+    mix run scripts/export-scenes.exs $definitions $packets @only
     if ($LASTEXITCODE -ne 0) { throw 'Exporting the scenes failed' }
     [IO.File]::WriteAllText($stamp, $made)
   }
