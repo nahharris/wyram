@@ -609,7 +609,7 @@ end
 
 The hand is at the origin of the boxes. The weapon points up, to positive Y, and its edge looks ahead, to negative Z. The lengths are those of the model that holds it.
 
-A weapon for both hands also says where the other one holds it, for example `second_grip: [0.0, -0.2, 0.0]`. That arm then follows the weapon by itself, so your poses turn only the main one. The body carries such a weapon ahead of its chest. The other hand lets go for a rope, and while an action that isn't a strike is shown, such as climbing or swimming. In `own_view`, name both arms to show both.
+A weapon for both hands also says where the other one holds it, for example `second_grip: [0.0, -0.2, 0.0]`. That arm then follows the weapon by itself, so your poses turn only the main one. The body carries such a weapon upright ahead of its chest, or as its `carried` says: `%{arm: [arm, lower_arm, hand], raise: 12}`, with the angles of a pose for each and the `raise` of an `own_view`. The other hand lets go for a rope, and while an action that isn't a strike is shown, such as climbing or swimming. In `own_view`, name both arms to show both.
 
 - Weapons of every installed plugin are in the inventory of Creative, beside the blocks. A player holds the one in the selected slot. With a weapon in the hand a player changes no block, and a tap on the right button uses nothing.
 - The abilities of the style run before all others of the creature, and its poses come before those of the creature. The same ability can't be in both.
@@ -665,6 +665,7 @@ The boxes of a projectile point up, to positive Y, with the middle at the origin
 
 - `Wyram.Ability.Draw` draws while the right button is held and shoots when it is let go. With `thrown: true` the weapon itself flies, and the hand is empty until the cooldown is over. Its documentation lists the names of the poses, one for each movement.
 - `quick_speed` and `quick_harm` of `Draw` add a shot without a draw on the left button. Both shots share one cooldown.
+- `Wyram.Ability.Load` is for a crossbow: the right button loads it, and one click on the left button shoots it. It stays loaded in every movement. Its poses are `:load` and `:release` with the same endings.
 - Your own ability shoots with `Turn.shoot(turn, %Wyram.Entity.Shot{speed: 40.0, harm: 0.3})`. The shot leaves the eyes along the look at the end of that step. Without a `projectile` in the shot it is that of the weapon in the hand. Any creature can shoot this way.
 - The speed of the shooter counts only along the aim. The engine does the rest: the flight, the hit with its weak spots, sticking, bouncing, and how it breaks.
 - A shot takes one chance when its flight ends, `survives_hit` at a creature or `survives_miss` at a block. What survives lies around for up to five minutes. At most 256 projectiles are in the world, and the oldest one makes room.
