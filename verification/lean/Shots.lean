@@ -59,7 +59,7 @@ theorem taps (n : Nat) (out : Bool) :
   rw [turns]
   have parity : n % 2 = 0 ∧ (n : Int) % 2 = 0 ∨ n % 2 = 1 ∧ (n : Int) % 2 = 1 := by omega
   rcases parity with ⟨h, i⟩ | ⟨h, i⟩ <;> cases out <;>
-    simp [Elixir.Wyram.Ability.Hook.«out?/2», bool, h, i]
+    simp [Elixir.Wyram.Ability.Hook.«out?/2», bool, h, i] <;> rfl
 
 -- How the taps are spread over steps changes nothing.
 theorem split (n m : Nat) (out : Bool) : after (n + m) out = after m (after n out) := by
