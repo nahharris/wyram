@@ -179,7 +179,8 @@ impl Scene {
                     .filter(|_| !away)
                     .map_or(&[], |weapon| &weapon.boxes[..]),
                 left,
-                both: pulls || second.is_some() && !using_rope,
+                // The view stays where it is when the string is let go.
+                both: string.is_some() && busy || second.is_some() && !using_rope,
             };
             let idle =
                 !busy && !state.unavailable && state.action.is_none() && state.posture != "prone";

@@ -4,7 +4,8 @@ defmodule Wyram.Poses.Archery do
   import Wyram.Poses.Sides
 
   # Shots with a bow in the right hand, and mirrored for the left one. While it draws, the client keeps the
-  # other hand at the string, so its angles here count only before and after. Every pose with `Draw` at its
+  # other hand at the string, so its angles here count only before and after. Through the eyes that hand would
+  # cover the aim, so only the arm with the bow is there. Every pose with `Draw` at its
   # end draws and holds, and the shot begins where it ends. A quick shot leaves at the click.
   # In a slide the hips already lean 35 degrees back.
 
@@ -13,7 +14,7 @@ defmodule Wyram.Poses.Archery do
     %{
       length: 0.3,
       blend: 0.1,
-      own_view: %{parts: [:right_arm, :left_arm], raise: 0},
+      own_view: %{parts: [:right_arm], raise: 0},
       others: :move,
       frames: [
         {0.0,
@@ -55,7 +56,7 @@ defmodule Wyram.Poses.Archery do
     %{
       length: 0.5,
       blend: 0.05,
-      own_view: %{parts: [:right_arm, :left_arm], raise: 0},
+      own_view: %{parts: [:right_arm], raise: 0},
       others: :move,
       frames: [
         {0.0,
@@ -107,7 +108,7 @@ defmodule Wyram.Poses.Archery do
     %{
       length: 0.4,
       blend: 0.05,
-      own_view: %{parts: [:right_arm, :left_arm], raise: 0},
+      own_view: %{parts: [:right_arm], raise: 0},
       others: :move,
       frames: [
         {0.0,
@@ -159,7 +160,7 @@ defmodule Wyram.Poses.Archery do
     %{
       length: 0.3,
       blend: 0.1,
-      own_view: %{parts: [:right_arm, :left_arm], raise: 0},
+      own_view: %{parts: [:right_arm], raise: 0},
       others: :move,
       frames: [
         {0.0,
@@ -201,7 +202,7 @@ defmodule Wyram.Poses.Archery do
     %{
       length: 0.5,
       blend: 0.05,
-      own_view: %{parts: [:right_arm, :left_arm], raise: 0},
+      own_view: %{parts: [:right_arm], raise: 0},
       others: :move,
       frames: [
         {0.0,
@@ -253,7 +254,7 @@ defmodule Wyram.Poses.Archery do
     %{
       length: 0.4,
       blend: 0.05,
-      own_view: %{parts: [:right_arm, :left_arm], raise: 0},
+      own_view: %{parts: [:right_arm], raise: 0},
       others: :move,
       frames: [
         {0.0,
@@ -305,7 +306,7 @@ defmodule Wyram.Poses.Archery do
     %{
       length: 0.3,
       blend: 0.1,
-      own_view: %{parts: [:right_arm, :left_arm], raise: 0},
+      own_view: %{parts: [:right_arm], raise: 0},
       others: :move,
       frames: [
         {0.0,
@@ -347,7 +348,7 @@ defmodule Wyram.Poses.Archery do
     %{
       length: 0.5,
       blend: 0.05,
-      own_view: %{parts: [:right_arm, :left_arm], raise: 0},
+      own_view: %{parts: [:right_arm], raise: 0},
       others: :move,
       frames: [
         {0.0,
@@ -399,7 +400,7 @@ defmodule Wyram.Poses.Archery do
     %{
       length: 0.4,
       blend: 0.05,
-      own_view: %{parts: [:right_arm, :left_arm], raise: 0},
+      own_view: %{parts: [:right_arm], raise: 0},
       others: :move,
       frames: [
         {0.0,
@@ -451,7 +452,7 @@ defmodule Wyram.Poses.Archery do
     %{
       length: 0.3,
       blend: 0.1,
-      own_view: %{parts: [:right_arm, :left_arm], raise: 0},
+      own_view: %{parts: [:right_arm], raise: 0},
       others: :move,
       frames: [
         {0.0,
@@ -493,7 +494,7 @@ defmodule Wyram.Poses.Archery do
     %{
       length: 0.5,
       blend: 0.05,
-      own_view: %{parts: [:right_arm, :left_arm], raise: 0},
+      own_view: %{parts: [:right_arm], raise: 0},
       others: :move,
       frames: [
         {0.0,
@@ -545,7 +546,7 @@ defmodule Wyram.Poses.Archery do
     %{
       length: 0.4,
       blend: 0.05,
-      own_view: %{parts: [:right_arm, :left_arm], raise: 0},
+      own_view: %{parts: [:right_arm], raise: 0},
       others: :move,
       frames: [
         {0.0,
@@ -597,7 +598,7 @@ defmodule Wyram.Poses.Archery do
     %{
       length: 0.3,
       blend: 0.1,
-      own_view: %{parts: [:right_arm, :left_arm], raise: 0},
+      own_view: %{parts: [:right_arm], raise: 0},
       others: :move,
       frames: [
         {0.0,
@@ -639,7 +640,7 @@ defmodule Wyram.Poses.Archery do
     %{
       length: 0.5,
       blend: 0.05,
-      own_view: %{parts: [:right_arm, :left_arm], raise: 0},
+      own_view: %{parts: [:right_arm], raise: 0},
       others: :move,
       frames: [
         {0.0,
@@ -691,7 +692,7 @@ defmodule Wyram.Poses.Archery do
     %{
       length: 0.4,
       blend: 0.05,
-      own_view: %{parts: [:right_arm, :left_arm], raise: 0},
+      own_view: %{parts: [:right_arm], raise: 0},
       others: :move,
       frames: [
         {0.0,
@@ -743,7 +744,7 @@ defmodule Wyram.Poses.Archery do
     %{
       length: 0.3,
       blend: 0.1,
-      own_view: %{parts: [:right_arm, :left_arm], raise: 0},
+      own_view: %{parts: [:right_arm], raise: 0},
       touching: :nothing,
       frames: [
         {0.0,
@@ -789,7 +790,7 @@ defmodule Wyram.Poses.Archery do
     %{
       length: 0.5,
       blend: 0.05,
-      own_view: %{parts: [:right_arm, :left_arm], raise: 0},
+      own_view: %{parts: [:right_arm], raise: 0},
       touching: :nothing,
       frames: [
         {0.0,
@@ -841,7 +842,7 @@ defmodule Wyram.Poses.Archery do
     %{
       length: 0.4,
       blend: 0.05,
-      own_view: %{parts: [:right_arm, :left_arm], raise: 0},
+      own_view: %{parts: [:right_arm], raise: 0},
       touching: :nothing,
       frames: [
         {0.0,

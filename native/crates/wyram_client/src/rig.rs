@@ -67,7 +67,7 @@ impl Bowstring {
     }
     /// Its two halves, as boxes with their places on the weapon.
     pub fn halves(&self, part: f32) -> [(Cuboid, Mat4); 2] {
-        const THICK: f32 = 0.018;
+        const THICK: f32 = 0.011;
         let middle = self.middle(part);
         self.ends.map(|end| {
             let way = Vec3::from_array(end) - middle;
