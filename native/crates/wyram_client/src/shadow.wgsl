@@ -1,4 +1,4 @@
-// Draws the land into a shadow map. Uses distant/coverage.wgsl.
+// Draws the land into a shadow map. Uses distant/coverage.wgsl and distant/packed.wgsl.
 @group(1) @binding(0) var<uniform> map: mat4x4<f32>;
 
 @vertex fn vs_near(@location(0) position: vec3<f32>) -> @builtin(position) vec4<f32> {
@@ -25,12 +25,15 @@ struct Output {
   @location(2) @interpolate(flat) ring: u32,
 }
 
+fn shown(corner: Corner) -> Output {
+  return Output(map * vec4<f32>(corner.world, 1.0), corner.world, corner.paint, corner.ring);
+}
+
 @vertex fn vs_far(
-  @location(0) position: vec3<f32>,
-  @location(1) paint: u32,
-  @builtin(instance_index) ring: u32,
+  @builtin(vertex_index) vertex: u32,
+  @builtin(instance_index) tile: u32,
 ) -> Output {
-  return Output(map * vec4<f32>(position, 1.0), position, paint, ring);
+  return shown(corner_of(vertex, tile));
 }
 
 @fragment fn fs_far(input: Output) {

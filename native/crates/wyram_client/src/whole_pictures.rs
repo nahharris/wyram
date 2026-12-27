@@ -34,11 +34,30 @@ enum Allow {
     ShadowEdges,
 }
 
+// Compile only the requested variant, before loading any land. Fail loudly
+// if a shader edit would turn a comparison into a silent self-comparison.
+fn fog(game: &mut Game, changes: &[(&str, &str)]) {
+    let graphics = game.graphics.as_mut().unwrap();
+    let mut source = include_str!("fog.wgsl").to_owned();
+    for &(from, to) in changes {
+        assert_eq!(source.matches(from).count(), 1, "{from}");
+        source = source.replace(from, to);
+    }
+    graphics
+        .fog
+        .compare(&graphics.device, &graphics.light.layout, &source);
+}
+
 /// Each improvement of the renderer adds the way without it. The first one is the game as it is.
 const WAYS: &[Way] = &[
     Way {
         name: "game",
         change: |_| {},
+        allow: Allow::Nothing,
+    },
+    Way {
+        name: "full-detail",
+        change: |game| game.applied.detail = Some(22),
         allow: Allow::Nothing,
     },
     Way {
@@ -49,6 +68,101 @@ const WAYS: &[Way] = &[
     Way {
         name: "hidden-chunks",
         change: |game| game.graphics.as_mut().unwrap().hiding = false,
+        allow: Allow::Nothing,
+    },
+    Way {
+        name: "shadows-in-any-order",
+        change: |game| game.graphics.as_mut().unwrap().light.ordered = false,
+        allow: Allow::Nothing,
+    },
+    Way {
+        name: "shadows-every-frame",
+        change: |game| game.graphics.as_mut().unwrap().light.keeping = false,
+        allow: Allow::ShadowEdges,
+    },
+    // Maps that stay in place draw all their land again after every change of it.
+    Way {
+        name: "whole-shadows",
+        change: |game| game.graphics.as_mut().unwrap().light.parts = false,
+        allow: Allow::Nothing,
+    },
+    Way {
+        name: "old-fog",
+        change: |game| {
+            fog(
+                game,
+                &[
+                    ("if start != far {", "if true {"),
+                    ("water_in_map(overhead, true)", "water_above(p, true)"),
+                    (
+                        "square_noise(p.xz + shift * layer, 0u)",
+                        "noise2(p.xz + shift * layer)",
+                    ),
+                    (
+                        "square_noise(p.xz + shift * (layer + 1.0), 1u)",
+                        "noise2(p.xz + shift * (layer + 1.0))",
+                    ),
+                ],
+            )
+        },
+        allow: Allow::Nothing,
+    },
+    // Negative control. Moving the conversion before storage can change
+    // the rounding of a whole picture even with all the same samples.
+    Way {
+        name: "float-fog",
+        change: |game| {
+            fog(
+                game,
+                &[
+                    ("corners: vec4<u32>", "corners: vec4<f32>"),
+                    ("vec4<u32>(0u)", "vec4<f32>(0.0)"),
+                    ("corners = vec4<u32>(", "corners = vec4<f32>("),
+                    (
+                        "fn bits_at(p: vec2<f32>) -> u32",
+                        "fn bits_at(p: vec2<f32>) -> f32",
+                    ),
+                    ("dice(vec3<i32>(vec2<i32>(p), 7)) >> 8u", "chance(p)"),
+                    (
+                        "vec4<f32>(squares[index].corners) / 16777215.0",
+                        "squares[index].corners",
+                    ),
+                ],
+            )
+        },
+        allow: Allow::Nothing,
+    },
+    Way {
+        name: "no-walk",
+        change: |game| fog(game, &[("i < steps", "i < 0")]),
+        allow: Allow::Nothing,
+    },
+    Way {
+        name: "no-corners",
+        change: |game| fog(game, &[("reach < 160.0", "false")]),
+        allow: Allow::Nothing,
+    },
+    Way {
+        name: "no-clouds",
+        change: |game| {
+            fog(
+                game,
+                &[(
+                    "clouds_before(dir, edge.distance, depth == 0.0)",
+                    "vec4<f32>(0.0)",
+                )],
+            )
+        },
+        allow: Allow::Nothing,
+    },
+    // Distant terrain with 80 bytes for each face.
+    Way {
+        name: "loose-faces",
+        change: |game| {
+            let graphics = game.graphics.as_mut().unwrap();
+            graphics.light.loose = true;
+            graphics.distant.as_mut().unwrap().loosen();
+        },
         allow: Allow::Nothing,
     },
 ];
@@ -97,6 +211,10 @@ impl Scene {
     /// What the engine sent, before or after the player dug.
     fn packets(&self, dug: bool) -> Vec<Vec<u8>> {
         let ending = if dug { ".dug.packets" } else { ".packets" };
+        self.read_packets(ending)
+    }
+
+    fn read_packets(&self, ending: &str) -> Vec<Vec<u8>> {
         let path = Self::folder().join(format!("{}{ending}", self.name));
         let bytes =
             std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
@@ -172,8 +290,18 @@ impl<'a> Stage<'a> {
         }
         receive(&mut game, hello);
         change(&mut game);
-        land.iter().for_each(|packet| receive(&mut game, packet));
-        let shot = look(&mut game, scene, &mut player, View::First);
+        let detail = game.applied.detail.is_some();
+        for packet in land {
+            if !detail || !packet.starts_with(crate::distant::MAGIC) {
+                receive(&mut game, packet);
+            }
+        }
+        if detail {
+            for packet in scene.read_packets(".detail.packets") {
+                receive(&mut game, &packet);
+            }
+        }
+        let shot = look(&mut game, scene, scene.feet, &mut player, View::First);
         let mut stage = Self {
             scene,
             game,
@@ -234,11 +362,77 @@ impl<'a> Stage<'a> {
 
     /// The first frame after the player turned there, and one after all shadows followed.
     fn turn(&mut self, view: View, when: &str) -> [Picture; 2] {
-        self.shot = look(&mut self.game, self.scene, &mut self.player, view);
-        let name = format!("{}{when}", view.name());
+        self.shot = look(
+            &mut self.game,
+            self.scene,
+            self.scene.feet,
+            &mut self.player,
+            view,
+        );
+        self.settle(&format!("{}{when}", view.name()))
+    }
+
+    /// The first frame after something changed, and one after all shadows followed.
+    fn settle(&mut self, name: &str) -> [Picture; 2] {
         let first = self.picture(format!("{name}-first-frame"));
         (2..REST).for_each(|_| self.frame());
-        [first, self.picture(name)]
+        [first, self.picture(name.into())]
+    }
+
+    /// What changes while the camera stays where it is: the dwarf steps aside, a roof appears
+    /// above them, the sun moves on by half an hour, and the roof goes. A shadow that stayed
+    /// behind would show here, and one that came too late.
+    fn changes(&mut self) -> Vec<Picture> {
+        self.turn(View::Third, "");
+        let [x, y, z] = self.scene.feet;
+        let aside = [x + 1.5, y, z + 1.0];
+        let moved = look(
+            &mut self.game,
+            self.scene,
+            aside,
+            &mut self.player,
+            View::Third,
+        );
+        self.shot.characters = moved.characters;
+        let mut pictures = Vec::from(self.settle("dwarf-moved"));
+
+        // A place without land of its own, so that nothing is lost when the roof goes.
+        let above = [x, y + 16.0, z].map(|v| (v.floor() as i32).div_euclid(16));
+        let meshes = &self.game.graphics.as_ref().unwrap().meshes;
+        let free = (0..8).map(|up| [above[0], above[1] + up, above[2]]);
+        let above = { free }
+            .find(|key| !meshes.contains_key(key))
+            .expect("air above");
+        let [low, high] = [0.0, 16.0].map(|v| above.map(|chunk| chunk as f32 * 16.0 + v));
+        let height = low[1] + 8.0;
+        let corners = [
+            [low[0], low[2]],
+            [low[0], high[2]],
+            [high[0], high[2]],
+            [high[0], low[2]],
+        ];
+        let roof = [0, 1, 2, 0, 2, 3].map(|i: usize| Vertex {
+            position: [corners[i][0], height, corners[i][1]],
+            paint: crate::paint::Paint::plain([200; 3]),
+        });
+        let graphics = self.game.graphics.as_mut().unwrap();
+        graphics.replace_mesh(above, &roof, crate::passages::Passages::OPEN);
+        pictures.extend(self.settle("roof"));
+
+        let mut sky: Value = serde_json::from_slice(&self.scene.packets(false)[1]).unwrap();
+        assert_eq!(sky["type"], "sky");
+        sky["hours_per_second"] = (1.0 / 60.0).into();
+        receive(&mut self.game, &serde_json::to_vec(&sky).unwrap());
+        self.game.sky.advance(30.0);
+        pictures.extend(self.settle("light-turned"));
+
+        self.game.graphics.as_mut().unwrap().remove_mesh(above);
+        pictures.extend(self.settle("roof-gone"));
+        // The same game can draw all this again, under the sky that it began with.
+        self.game.sky = Default::default();
+        self.game.sky.advance(MOMENT);
+        receive(&mut self.game, &self.scene.packets(false)[1]);
+        pictures
     }
 
     /// Draws all views, always from the same beginning. After digging, only a new game can do that.
@@ -248,6 +442,7 @@ impl<'a> Stage<'a> {
         for view in views {
             pictures.extend(self.turn(*view, ""));
         }
+        pictures.extend(self.changes());
         if self.scene.dig.is_some() {
             // The hole appears in a view that has been at rest.
             self.turn(View::First, "");
@@ -258,6 +453,24 @@ impl<'a> Stage<'a> {
             pictures.push(self.picture("digging".into()));
             for view in views {
                 pictures.extend(self.turn(*view, "-dug"));
+            }
+        }
+        // Keep the extra readbacks out of the usual still comparisons.
+        if std::env::var_os("WYRAM_PICTURE_MOTION").is_some() {
+            self.turn(View::First, "");
+            let start = [self.shot.view.position, self.shot.view.direction];
+            for frame in 1..=32 {
+                self.game.sky.advance(times::STEP);
+                if std::env::var_os("WYRAM_PICTURE_FLIGHT").is_some() {
+                    // A 30 block/s camera flight above the fixed loaded ball at 16 frames/s.
+                    let ahead = (start[1] * Vec3::new(1., 0., 1.)).normalize();
+                    self.shot.view.position =
+                        start[0] + Vec3::Y * 96. + ahead * (frame as f32 * 30. / 16.);
+                    self.shot.view.direction = (ahead - Vec3::Y * 0.48).normalize();
+                } else {
+                    times::walk(&mut self.shot.view, start, frame);
+                }
+                pictures.push(self.picture(format!("moving-{frame:02}")));
             }
         }
         pictures
@@ -277,17 +490,17 @@ fn receive(game: &mut Game, packet: &[u8]) {
     assert_eq!(game.refusal, None);
 }
 
-fn look(game: &mut Game, scene: &Scene, player: &mut Value, view: View) -> Shot {
+fn look(game: &mut Game, scene: &Scene, feet: [f32; 3], player: &mut Value, view: View) -> Shot {
     let [yaw, pitch] = scene.look.map(f32::to_radians);
     let pitch = match view {
         View::Up => 1.55,
         View::Down => -1.55,
         _ => pitch,
     };
-    let [x, y, z] = scene.feet;
+    let [x, y, z] = feet;
     let eye = y + player["eye_height"].as_f64().unwrap() as f32;
     let sequence = player["sequence"].as_u64().unwrap() + 1;
-    let place = json!({"x":x, "y":eye, "z":z, "feet":scene.feet, "velocity":[0., 0., 0.],
+    let place = json!({"x":x, "y":eye, "z":z, "feet":feet, "velocity":[0., 0., 0.],
         "yaw":yaw, "pitch":pitch, "sequence":sequence, "unavailable":false});
     for (key, value) in place.as_object().unwrap() {
         player[key] = value.clone();
@@ -304,7 +517,7 @@ fn look(game: &mut Game, scene: &Scene, player: &mut Value, view: View) -> Shot 
     (0..100).for_each(|_| drop(game.look(TICK)));
     let (mut shown, feel, characters) = game.look(0.0);
     if view == View::Buried {
-        shown.position = solid_below(game, scene.feet);
+        shown.position = solid_below(game, feet);
     }
     Shot {
         view: shown,
@@ -344,7 +557,7 @@ impl Range {
         let mut ranges: Vec<Self> = Vec::new();
         let mut stage = Stage::new(scene, change);
         for (x, y) in (0..25).map(|i| (i % 5 - 2, i / 5 - 2)) {
-            if scene.dig.is_some() {
+            if scene.dig.is_some() || std::env::var_os("WYRAM_PICTURE_MOTION").is_some() {
                 stage = Stage::new(scene, change);
             }
             let light = &mut stage.game.graphics.as_mut().unwrap().light;
@@ -568,6 +781,84 @@ fn a_missing_chunk_is_found() {
     println!("without chunk {chunk:?}: {}", found.expect("a hole"));
 }
 
+/// The danger of maps that keep their land: a shadow that stays after the dwarf or the land that
+/// threw it has gone, or that does not come with new land.
+#[test]
+#[ignore = "needs a graphics adapter; run scripts/compare-pictures.ps1"]
+fn a_shadow_that_stays_behind_is_found() {
+    let scene = Scene::named("island");
+    let views = [View::Third];
+    let right = Stage::new(&scene, |_| {}).pictures(&views);
+    let ranges = Range::of_shadows(&scene, |_| {}, &views);
+    let forgetful = |game: &mut Game| game.graphics.as_mut().unwrap().light.forgetful = true;
+    let wrong = Stage::new(&scene, forgetful).pictures(&views);
+    let mut found = Vec::new();
+    for ((right, range), wrong) in right.iter().zip(&ranges).zip(&wrong) {
+        let difference = Difference::between(&right.pixels, Some(range), &wrong.pixels, SIZE[0]);
+        if let Some(difference) = difference {
+            println!("{}: {difference}", right.name);
+            found.push(right.name.as_str());
+        }
+    }
+    // Before the dwarf moves, there is nothing to forget. From then on something is always
+    // wrong: the old shadow of the dwarf, the roof that the map from above never learns of.
+    let expected: Vec<_> = right.iter().map(|picture| picture.name.as_str()).collect();
+    let begins = expected
+        .iter()
+        .position(|name| *name == "dwarf-moved-first-frame");
+    assert_eq!(found, expected[begins.unwrap()..]);
+}
+
+/// While land comes and goes, maps draw only the squares in which it changes. Then they must hold,
+/// texel by texel, what they would if they drew everything.
+#[test]
+#[ignore = "needs a graphics adapter; run scripts/compare-pictures.ps1"]
+fn maps_drawn_in_parts_hold_the_same_as_whole_ones() {
+    for name in ["woodland", "cave", "lake", "island"] {
+        let scene = Scene::named(name);
+        let mut stage = Stage::new(&scene, |_| {});
+        let rest = |stage: &mut Stage| (0..REST).for_each(|_| stage.frame());
+        let maps = |stage: &Stage| {
+            let graphics = stage.game.graphics.as_ref().unwrap();
+            graphics
+                .light
+                .depths_of_maps(&graphics.device, &graphics.queue)
+        };
+        let parts = |stage: &Stage| {
+            let light = &stage.game.graphics.as_ref().unwrap().light;
+            light.drawn_parts.get()
+        };
+        let mut before = 0;
+        for when in ["loaded", "dropped"] {
+            if when == "dropped" {
+                let graphics = stage.game.graphics.as_ref().unwrap();
+                let mut keys: Vec<_> = graphics.meshes.keys().copied().collect();
+                keys.sort_unstable();
+                let some: Vec<_> = keys.into_iter().step_by(11).collect();
+                for keys in some.chunks(12) {
+                    let graphics = stage.game.graphics.as_mut().unwrap();
+                    keys.iter().for_each(|key| graphics.remove_mesh(*key));
+                    stage.frame();
+                }
+            }
+            rest(&mut stage);
+            let drawn = parts(&stage) - before;
+            assert!(drawn > 5, "{name} {when}: only {drawn} parts");
+            let found = maps(&stage);
+            stage.game.graphics.as_mut().unwrap().light.restart();
+            rest(&mut stage);
+            before = parts(&stage);
+            for (map, (found, whole)) in found.iter().zip(maps(&stage)).enumerate() {
+                let empty = whole.iter().filter(|depth| **depth == 1.0f32.to_bits());
+                assert!(empty.count() < whole.len(), "map {map} is empty");
+                let wrong = found.iter().zip(&whole).filter(|(a, b)| a != b).count();
+                assert_eq!(wrong, 0, "{name} {when}: texels of map {map}");
+            }
+            println!("{name} {when}: {drawn} parts and no other texel");
+        }
+    }
+}
+
 #[test]
 #[ignore = "needs a graphics adapter; run scripts/compare-pictures.ps1"]
 fn shadows_may_move_by_one_texel_but_not_by_more() {
@@ -587,7 +878,9 @@ fn shadows_may_move_by_one_texel_but_not_by_more() {
         ([2.0, 0.0], false),
     ] {
         let moved = Stage::new(&scene, beside(|_| {}, texels)).pictures(&views);
-        for ((still, range), moved) in still.iter().zip(&ranges).zip(&moved) {
+        // Only the turns: a dwarf in the picture is too fine for the ranges to be this exact.
+        let turns = still.iter().zip(&ranges).zip(&moved).take(views.len() * 2);
+        for ((still, range), moved) in turns {
             let found = |range: Option<&Range>| {
                 Difference::between(&still.pixels, range, &moved.pixels, SIZE[0])
             };

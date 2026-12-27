@@ -749,7 +749,8 @@ impl Hud {
 
             let shown = s.shown_rings();
             let label = format!("Far terrain rings: {shown}");
-            let range = rings::least_rings(s.near).into()..=rings::most_rings(s.near).into();
+            let range =
+                rings::least_rings(s.detail()).into()..=rings::most_rings(s.detail()).into();
             let rings = pixel::slider(ui, &label, shown.into(), range, 1.0) as u8;
             // A small near radius may show more rings than wanted. Only the player changes that.
             if rings != shown {

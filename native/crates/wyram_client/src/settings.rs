@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::rings::MOST_RINGS;
 use crate::rings::least_rings;
 
-pub const NEAR: std::ops::RangeInclusive<i32> = 2..=11;
+pub const NEAR: std::ops::RangeInclusive<i32> = 2..=16;
 pub const FIELD_OF_VIEW: std::ops::RangeInclusive<f32> = 50.0..=110.0;
 /// The step after the last one means no limit.
 pub const FPS_LIMIT: std::ops::RangeInclusive<u16> = 30..=240;
@@ -30,8 +30,11 @@ pub enum Visibility {
 pub struct Settings {
     #[serde(default)]
     pub version: u32,
-    /// Radius of fully detailed terrain in chunks.
+    /// Radius of loaded terrain in chunks.
     pub near: i32,
+    #[cfg(diagnostics)]
+    #[serde(skip)]
+    pub detail: Option<i32>,
     /// Wanted rings of coarser terrain, each twice as far as the one before. A small near
     /// radius can need more, see `shown_rings`.
     pub rings: u8,
@@ -68,6 +71,8 @@ impl Default for Settings {
             near: 11,
             #[cfg(target_arch = "wasm32")]
             near: 4,
+            #[cfg(diagnostics)]
+            detail: None,
             rings: 3,
             field_of_view: 70.0,
             sensitivity: 1.0,
@@ -121,18 +126,31 @@ impl Settings {
         if let Some(rings) = read("WYRAM_DISTANT_RINGS").and_then(|v| v.parse().ok()) {
             self.rings = rings;
         }
+        self.detail = read("WYRAM_FULL_DETAIL")
+            .and_then(|v| v.parse().ok())
+            .filter(|v| (2..=44).contains(v));
         self.checked()
+    }
+
+    pub fn detail(&self) -> i32 {
+        #[cfg(diagnostics)]
+        if let Some(detail) = self.detail {
+            return detail.max(self.near);
+        }
+        self.near
     }
 
     /// Distance to the end of visible terrain in blocks.
     pub fn reach(&self) -> i32 {
-        (self.near * 16) << self.shown_rings()
+        (self.detail() * 16) << self.shown_rings()
     }
 
     /// Rings that are really shown.
     pub fn shown_rings(&self) -> u8 {
-        self.rings
-            .clamp(least_rings(self.near), crate::rings::most_rings(self.near))
+        self.rings.clamp(
+            least_rings(self.detail()),
+            crate::rings::most_rings(self.detail()),
+        )
     }
 
     /// Gives older settings the new number of rings once, because they hold the old one even
@@ -205,7 +223,7 @@ mod tests {
         )
         .unwrap();
         let repaired = Settings::load(Some(&path));
-        assert_eq!((repaired.near, repaired.rings), (11, 5));
+        assert_eq!((repaired.near, repaired.rings), (16, 5));
         assert_eq!(repaired.field_of_view, 50.0);
         assert_eq!((repaired.vsync, repaired.fps_limit), (true, Some(30)));
         assert_eq!(repaired.sensitivity, 1.0);
@@ -274,6 +292,13 @@ mod tests {
         let settings = Settings::default().with_environment(read);
         assert_eq!((settings.near, settings.rings), (11, 4));
         assert_eq!(settings.reach(), 2816);
+        let wide = Settings::default()
+            .with_environment(|name| (name == "WYRAM_FULL_DETAIL").then(|| "22".into()));
+        assert_eq!((wide.near, wide.detail(), wide.reach()), (11, 22, 2816));
+        assert_eq!(
+            serde_json::to_value(wide).unwrap(),
+            serde_json::to_value(Settings::default()).unwrap()
+        );
         let settings = Settings::default().with_environment(|_| Some("far".into()));
         assert_eq!(settings, Settings::default());
     }

@@ -14,7 +14,7 @@ use crate::gpu::ledger::{FrameReport, INTERFACE};
 /// The size of the window on the reference laptop.
 const SIZE: [usize; 2] = [2240, 1260];
 /// Seconds between two frames at the frame rate that we aim for.
-const STEP: f32 = 1.0 / 120.0;
+pub(super) const STEP: f32 = 1.0 / 120.0;
 /// As in the engine, a day lasts 24 minutes.
 const HOURS_PER_SECOND: f32 = 1.0 / 60.0;
 /// Frames before the first turn of each camera. All shadow maps are drawn by then.
@@ -24,8 +24,10 @@ const TURNS: usize = 12;
 const FRAMES: usize = 8;
 /// Everything but the interface, with the gaps between passes.
 const ALL: &str = "All passes";
-/// What the processor does to choose and record the draws of a frame, and the first part of it.
-const PROCESSOR: &str = "(processor)";
+/// What the processor does to choose and record the draws of a frame. Its draw calls stand where
+/// the other rows count their passes.
+const PROCESSOR: &str = "Draws, processor";
+/// The part of it that looks for hidden chunks.
 const SEARCH: &str = "(search)";
 
 /// How many passes of one name there were, and what they took together in milliseconds.
@@ -205,22 +207,18 @@ impl<'a> Runner<'a> {
     fn draw(&mut self, moving: bool) -> Option<Times> {
         self.frame += 1;
         self.stage.game.sky.advance(STEP);
-        let [position, direction] = self.start;
         if moving {
-            // One block around the middle, at 5 blocks per second.
-            let angle = self.frame as f32 * STEP * 5.0;
-            let aside = Vec3::new(angle.sin(), 0.0, angle.cos() - 1.0);
-            let turn = Quat::from_rotation_y(angle.sin() * 20_f32.to_radians());
-            self.stage.shot.view.position = position + aside;
-            self.stage.shot.view.direction = turn * direction;
+            walk(&mut self.stage.shot.view, self.start, self.frame);
         }
         self.stage.frame();
         let graphics = self.stage.game.graphics.as_ref().unwrap();
         let mut times = times(&graphics.device.take_frame().unwrap())?;
-        let search = graphics.sample.sight_cpu_ms;
-        let all = search + graphics.sample.render_encode_cpu_ms;
-        for (name, ms) in [(PROCESSOR, all), (SEARCH, search)] {
-            times.insert(name.into(), Cost { passes: 1.0, ms });
+        let sample = &graphics.sample;
+        let search = sample.sight_cpu_ms;
+        let draws = (sample.opaque_draws + sample.distant_draws) as f64;
+        let all = search + sample.render_encode_cpu_ms;
+        for (name, passes, ms) in [(PROCESSOR, draws, all), (SEARCH, 1.0, search)] {
+            times.insert(name.into(), Cost { passes, ms });
         }
         Some(times)
     }
@@ -237,15 +235,24 @@ impl<'a> Runner<'a> {
     }
 }
 
+pub(super) fn walk(view: &mut camera::View, [position, direction]: [Vec3; 2], frame: usize) {
+    // One block around the middle, at 5 blocks per second.
+    let angle = frame as f32 * STEP * 5.0;
+    let aside = Vec3::new(angle.sin(), 0.0, angle.cos() - 1.0);
+    let turn = Quat::from_rotation_y(angle.sin() * 20_f32.to_radians());
+    view.position = position + aside;
+    view.direction = turn * direction;
+}
+
 /// The renderer in the size of the window, on a device that takes times.
 fn timed() -> Graphics {
     let graphics = crate::view_sheets::graphics_with(SIZE, wgpu::Features::TIMESTAMP_QUERY);
     graphics.expect("a graphics card that takes times")
 }
 
-/// Chunks and distant tiles enter the shadow maps in the order of a hash map, which is another one in
-/// each game. It can make these passes a tenth faster or slower, whatever the way. So all games get
-/// the same order.
+/// Without their order from near to far, chunks and distant tiles enter the shadow maps in the order
+/// of a hash map, which is another one in each game. It can make these passes a tenth faster or
+/// slower, whatever the way. So all games get the same order.
 fn draw_in_the_same_order(runners: &mut [Runner]) {
     let order = RandomState::new();
     for runner in runners {

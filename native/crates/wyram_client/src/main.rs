@@ -777,7 +777,7 @@ impl Graphics {
     /// Draws this mesh of a chunk from now on, and looks through the chunk along these passages.
     fn replace_mesh(&mut self, key: [i32; 3], vertices: &[Vertex], passages: Passages) {
         self.sight.set(key, passages);
-        self.light.changed();
+        self.land_changed(key, vertices);
         if let Some(distant) = &mut self.distant {
             distant.mark(key);
         }
@@ -816,8 +816,18 @@ impl Graphics {
         }
     }
 
+    /// Tells the light that a chunk casts another shadow from now on. Call this while its old faces
+    /// are still there. Most chunks are only air or buried rock and never have any.
+    fn land_changed(&mut self, key: [i32; 3], vertices: &[Vertex]) {
+        if vertices.is_empty() && !self.meshes.contains_key(&key) && !self.blended.holds(&key) {
+            return;
+        }
+        let low = key.map(|chunk| chunk as f32 * 16.0);
+        self.light.changed(low, low.map(|v| v + 16.0));
+    }
+
     fn remove_mesh(&mut self, key: [i32; 3]) {
-        self.light.changed();
+        self.land_changed(key, &[]);
         self.sight.forget(key);
         self.meshes.remove(&key);
         self.sprays.remove(&key);
@@ -871,11 +881,11 @@ impl Graphics {
                 &self.distant_shared,
                 (matrix, position),
             );
-            self.light.set_depths(distant.depths());
+            self.light.set_depths(distant.near(), distant.depths());
             self.light.set_free(distant.free());
             released.into_iter().for_each(|key| self.remove_mesh(key));
-            if changed {
-                self.light.changed();
+            for [low, high] in changed {
+                self.light.changed(low, high);
             }
         }
         #[cfg(diagnostics)]
@@ -905,6 +915,10 @@ impl Graphics {
             up,
             reach: [height * aspect, height],
         };
+        let (before, after) = (foreground.start as usize, foreground.end as usize);
+        let casting = characters[..before].iter().chain(&characters[after..]);
+        self.light
+            .set_moving(light::around(casting.map(|corner| corner.position)));
         self.light.prepare(&self.queue, &self.mood, &view);
         self.film.rush(&self.queue, &view, feel);
         #[cfg(diagnostics)]
@@ -948,7 +962,11 @@ impl Graphics {
             (_, Some(Some(frame))) => &frame.texture,
             #[cfg(test)]
             (Target::Picture(texture), _) => texture,
-            _ => return,
+            _ => {
+                // The light planned a frame that nobody draws.
+                self.light.missed();
+                return;
+            }
         };
         #[cfg(diagnostics)]
         let encode_start = Instant::now();
@@ -971,15 +989,18 @@ impl Graphics {
                     self.blended.draw(pass);
                     return;
                 }
-                self.chunk_indices.bind(pass);
-                for (key, (buffer, count)) in &self.meshes {
-                    let low = key.map(|chunk| chunk as f32 * 16.0);
-                    if reach.touches(low, low.map(|v| v + 16.0)) {
+                if reach.land {
+                    self.chunk_indices.bind(pass);
+                    let chunks = self.meshes.iter().map(|(key, mesh)| {
+                        let low = key.map(|chunk| chunk as f32 * 16.0);
+                        ([low, low.map(|v| v + 16.0)], mesh)
+                    });
+                    for (buffer, count) in reach.nearest_first(chunks) {
                         pass.set_vertex_buffer(0, buffer.slice(..));
                         pass.draw_indexed(0..*count, 0, 0..1);
                     }
                 }
-                if reach.steady && !characters.is_empty() {
+                if reach.moving && !characters.is_empty() {
                     pass.set_vertex_buffer(0, self.characters.slice(..));
                     if foreground.start > 0 {
                         pass.draw(0..foreground.start, 0..1);
@@ -1632,6 +1653,7 @@ impl Game {
         self.send_packet(ClientPacket::View {
             near: settings.near,
             rings: settings.shown_rings(),
+            detail: (settings.detail() > settings.near).then_some(settings.detail()),
         });
         self.hud = hud::Hud::new(settings);
     }
@@ -1642,10 +1664,15 @@ impl Game {
         if settings == self.applied {
             return;
         }
-        let distance = |settings: &Settings| (settings.near, settings.shown_rings());
+        let distance =
+            |settings: &Settings| (settings.near, settings.shown_rings(), settings.detail());
         if distance(&settings) != distance(&self.applied) {
-            let (near, rings) = distance(&settings);
-            self.send_packet(ClientPacket::View { near, rings });
+            let (near, rings, detail) = distance(&settings);
+            self.send_packet(ClientPacket::View {
+                near,
+                rings,
+                detail: (detail > near).then_some(detail),
+            });
         }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(path) = &self.settings_file

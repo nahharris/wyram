@@ -6,46 +6,25 @@ use wyram_core::CHUNK_SIDE;
 use wyram_core::worldgen::{TILE_CELLS, TileColumns};
 
 use super::ground::{self, Heights};
-use super::place::{TileKey, bit, span, within};
+use super::packed::{self, Face, Record, first_bits};
+use super::place::{TileKey, bit, ring, span, within};
 use super::wet::{self, Floor, Wall};
 use crate::chunk_mesh::FACES;
 use crate::paint::Paint;
 use crate::world::Descriptors;
 
 /// Beyond the overhead map the face itself tells which liquid touches it.
-/// Keep the extra word local to distant meshes.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
-#[cfg_attr(target_arch = "wasm32", derive(serde::Serialize, serde::Deserialize))]
-pub struct TileVertex {
-    pub position: [f32; 3],
-    pub paint: Paint,
-    pub water: u32,
-}
-
-impl TileVertex {
-    pub fn layout() -> wgpu::VertexBufferLayout<'static> {
-        const ATTRIBUTES: [wgpu::VertexAttribute; 3] =
-            wgpu::vertex_attr_array![0 => Float32x3, 1 => Uint32, 2 => Uint32];
-        wgpu::VertexBufferLayout {
-            array_stride: size_of::<Self>() as u64,
-            step_mode: wgpu::VertexStepMode::Vertex,
-            attributes: &ATTRIBUTES,
-        }
-    }
-}
-
 fn water(descriptors: &Descriptors, top: i32, id: u16) -> u32 {
     wet::pack(top, id, descriptors.get(id))
 }
 
-pub type Quad = [TileVertex; 4];
-
 #[derive(Debug, Default)]
 #[cfg_attr(target_arch = "wasm32", derive(serde::Serialize, serde::Deserialize))]
 pub struct TileMesh {
-    pub solid: Vec<Quad>,
-    pub liquid: Vec<Quad>,
+    /// What its faces have in common, then the faces. See `packed.rs`.
+    pub tile: Record,
+    pub solid: Vec<Record>,
+    pub liquid: Vec<Record>,
     /// Heights of the ground, if the cells are small enough.
     pub heights: Vec<Heights>,
     /// Highest non-air material per cell of the innermost ring.
@@ -62,7 +41,9 @@ const UP: usize = 2;
 const DOWN: usize = 3;
 
 pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> TileMesh {
-    let solid = |id: u16| id != 0 && descriptors.get(id).liquid == 0;
+    let partial = |id| key[0] == 1 && descriptors.shapes.get(id).is_some();
+    let solid = |id: u16| id != 0 && descriptors.get(id).liquid == 0 && !partial(id);
+    let mut boxes = Vec::new();
     let mut floors = BTreeMap::new();
     let mut walls: BTreeMap<Wall, u32> = BTreeMap::new();
     let step = seam(key[0]);
@@ -106,10 +87,16 @@ pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> Til
                     if let Some(id) = below.filter(|&id| !solid(id)) {
                         floor(DOWN, bottom, water(descriptors, bottom - 1, id));
                     }
-                } else if id != 0 && above == 0 {
+                } else if partial(id) {
+                    if !descriptors.shapes.is_cutout(id) {
+                        for y in bottom..=top {
+                            boxes.push(([x, y, z], id));
+                        }
+                    }
+                } else if id != 0 && (above == 0 || partial(above)) {
                     floor(UP, top, 0);
                 }
-                if solid(id) && key[0] == 2 {
+                if solid(id) && key[0] <= 2 {
                     let [up, down] = lids(runs, i, key[0] * 2, &solid);
                     if let Some(y) = up.filter(|y| (bottom..=top).contains(y)) {
                         floor(UP, y, 0);
@@ -156,6 +143,7 @@ pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> Til
         }
     }
     let mut mesh = TileMesh {
+        tile: packed::tile(key, ring(key[0])),
         surface: materials,
         low: f32::MAX,
         high: f32::MIN,
@@ -167,17 +155,28 @@ pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> Til
         faces: vec![0; (key[0] * key[0] * 4) as usize],
         ..TileMesh::default()
     };
-    let mut add = |face: usize, id: u16, water: u32, base: [f32; 3], extent: [f32; 3]| {
+    let origin = [key[1], key[2]].map(|v| v * TILE_CELLS * key[0]);
+    let mut add = |[face, id]: [usize; 2], water, [first, cells]: [[i32; 2]; 2], low, high| {
+        let id = id as u16;
         let liquid = descriptors.is_clear_liquid(id);
-        let paint = Paint::block(id, face, liquid);
-        let quad = FACES[face].1.map(|corner| TileVertex {
-            position: std::array::from_fn(|i| base[i] + corner[i] * extent[i]),
-            paint,
+        let packed = Face {
+            paint: bytemuck::cast(Paint::block(id, face, liquid)),
             water,
+            first,
+            cells,
+            low,
+            high,
+        }
+        .pack();
+        let low = low as f32;
+        mesh.low = mesh.low.min(low);
+        mesh.high = mesh.high.max(high);
+        let [x, z] = [0, 1].map(|i| {
+            let ends = [first[i], first[i] + cells[i]];
+            ends.map(|cell| (origin[i] + cell * key[0]) as f32)
         });
-        mesh.low = mesh.low.min(base[1]);
-        mesh.high = mesh.high.max(base[1] + extent[1]);
-        let [across, layers, along] = [0, 1, 2].map(|axis| chunks(&quad, face, axis));
+        let ends = [x, [low, high], z];
+        let [across, layers, along] = [0, 1, 2].map(|axis| chunks(ends[axis], face, axis));
         let layers = layers.fold(0, |marks, layer| marks | bit(layer));
         for z in along.filter(|z| span(key[0], key[2]).contains(z)) {
             for x in across.clone().filter(|x| span(key[0], key[1]).contains(x)) {
@@ -185,14 +184,11 @@ pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> Til
             }
         }
         if liquid {
-            mesh.liquid.push(quad);
+            mesh.liquid.push(packed);
         } else {
-            mesh.solid.push(quad);
+            mesh.solid.push(packed);
         }
     };
-    let cell = key[0] as f32;
-    let origin = [key[1], key[2]].map(|v| (v * TILE_CELLS * key[0]) as f32);
-    let place = |x: i32, z: i32| [origin[0] + x as f32 * cell, origin[1] + z as f32 * cell];
     for (Floor { face, y, id, water }, mut rows) in floors {
         // Only the top face of a liquid is lowered; solid blocks are full.
         let height = if face == UP {
@@ -210,14 +206,8 @@ pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> Til
                 for row in &mut rows[z as usize..z as usize + depth] {
                     *row &= !mask;
                 }
-                let [px, pz] = place(first, z);
-                add(
-                    face,
-                    id,
-                    water,
-                    [px, y as f32, pz],
-                    [width as f32 * cell, height, depth as f32 * cell],
-                );
+                let place = [[first, z], [width, depth as i32]];
+                add([face, id.into()], water, place, y, y as f32 + height);
             }
         }
     }
@@ -226,38 +216,75 @@ pub fn build(key: TileKey, tile: &TileColumns, descriptors: &Descriptors) -> Til
             let (first, mask, width) = first_bits(cells);
             cells &= !mask;
             let along_z = FACES[wall.face].0[0] != 0;
-            let (x, z) = if along_z {
-                (wall.at, first)
+            let place = if along_z {
+                [[wall.at, first], [1, width]]
             } else {
-                (first, wall.at)
+                [[first, wall.at], [width, 1]]
             };
-            let [px, pz] = place(x, z);
-            let long = width as f32 * cell;
-            let (dx, dz) = if along_z { (cell, long) } else { (long, cell) };
-            let height = (wall.top - wall.bottom + 1) as f32;
+            let top = (wall.top + 1) as f32;
             add(
-                wall.face,
-                wall.id,
+                [wall.face, wall.id.into()],
                 wall.water,
-                [px, wall.bottom as f32, pz],
-                [dx, height, dz],
+                place,
+                wall.bottom,
+                top,
             );
+        }
+    }
+    // The one-cell margin supplies all six neighbors even at a tile edge.
+    for ([x, y, z], id) in boxes {
+        let block = |[a, b, c]: [i32; 3]| {
+            Some(
+                tile.column(a, c)
+                    .iter()
+                    .find(|r| r.0 >= b)
+                    .map_or(0, |r| r.1),
+            )
+        };
+        let bounds = descriptors.shapes.at(id, [x, y, z], block).unwrap();
+        let ends = std::array::from_fn(|i| {
+            let start = f64::from([x, y, z][i]);
+            [bounds[i].low, bounds[i].high].map(|v| ((v - start) * 16.0) as u32)
+        });
+        mesh.low = mesh.low.min(bounds[1].low as f32);
+        mesh.high = mesh.high.max(bounds[1].high as f32);
+        mesh.faces[within(
+            key,
+            [
+                (origin[0] + x).div_euclid(16),
+                (origin[1] + z).div_euclid(16),
+            ],
+        )] |= bit(y.div_euclid(16));
+        for face in 0..6 {
+            let record = Face {
+                paint: bytemuck::cast(Paint::block(id, face, false)),
+                water: 0,
+                first: [x, z],
+                cells: [1, 1],
+                low: y,
+                high: bounds[1].high as f32,
+            }
+            .pack();
+            mesh.solid.push(packed::partial(record, ends));
         }
     }
     mesh
 }
 
-/// Chunks along one axis that hold the blocks behind a face, as `coverage.wgsl` finds them.
-/// Its edges count too, although hardly any pixel lies on them.
-fn chunks(quad: &Quad, face: usize, axis: usize) -> RangeInclusive<i32> {
-    let behind = if axis == face / 2 {
-        (face % 2) as f32 - 0.5
+/// Chunks along one axis that hold the blocks behind a face between these two places, as
+/// `coverage.wgsl` finds them. Its edges count too, although hardly any pixel lies on them.
+fn chunks([low, high]: [f32; 2], face: usize, axis: usize) -> RangeInclusive<i32> {
+    let chunk = |at: f32| (at / CHUNK_SIDE as f32).floor() as i32;
+    if axis != face / 2 {
+        return chunk(low)..=chunk(high);
+    }
+    // Across this axis the face lies at one end, with its block behind it.
+    let behind = if face.is_multiple_of(2) {
+        high - 0.5
     } else {
-        0.0
+        low + 0.5
     };
-    let chunk = |at: f32| ((at + behind) / CHUNK_SIDE as f32).floor() as i32;
-    let at = || quad.iter().map(|vertex| vertex.position[axis]);
-    chunk(at().fold(f32::MAX, f32::min))..=chunk(at().fold(f32::MIN, f32::max))
+    chunk(behind)..=chunk(behind)
 }
 
 /// Cells between the places where finer terrain may meet this ring: single chunk
@@ -341,12 +368,4 @@ fn open(
         from = to + 1;
     }
     parts
-}
-
-/// Position, mask and length of the lowest group of set bits.
-fn first_bits(bits: u32) -> (i32, u32, u32) {
-    let first = bits.trailing_zeros();
-    let width = (bits >> first).trailing_ones();
-    let mask = (((1u64 << width) - 1) as u32) << first;
-    (first as i32, mask, width)
 }

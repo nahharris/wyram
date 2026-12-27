@@ -13,6 +13,9 @@ mod near;
 /// The rules of the client for places. They need nothing from this crate.
 #[path = "src/place.rs"]
 mod places;
+/// Which shadow maps the client draws in a frame. They need nothing from this crate.
+#[path = "src/shadows.rs"]
+mod shadows;
 /// Clouds and weather of the client. They need nothing from this crate.
 #[path = "src/sky.rs"]
 mod sky;

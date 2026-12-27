@@ -154,7 +154,7 @@ fn every_place_is_drawn_once_in_any_order() {
     let places: Vec<_> = (-4..4)
         .flat_map(|x| (-1..=1).flat_map(move |y| (-4..4).map(move |z| [x, y, z])))
         .collect();
-    let tiles: Vec<_> = [2, 4]
+    let tiles: Vec<_> = [1, 2, 4]
         .into_iter()
         .flat_map(|cell| (-1..1).flat_map(move |x| (-1..1).map(move |z| [cell, x, z])))
         .collect();
@@ -327,14 +327,29 @@ fn tiles_show_only_in_columns_that_they_own() {
 }
 
 #[test]
-fn all_five_rings_hand_the_column_back_to_the_next_ready_tile() {
+fn a_single_fine_tile_never_claims_its_unready_neighbors() {
+    let mut coverage = Coverage::new(128, 5);
+    coverage.add_tile([2, -1, -1], &[]);
+    coverage.add_tile([1, -2, -2], &[]);
+    for x in -4..0 {
+        for z in -4..0 {
+            assert_eq!(coverage.owner([x, z]), u8::from(x >= -2 || z >= -2));
+        }
+    }
+    coverage.leave_tile([1, -2, -2]);
+    assert_eq!(coverage.release(CENTER, 22).tiles, [[1, -2, -2]]);
+    assert_eq!(coverage.owner([-4, -4]), 1);
+}
+
+#[test]
+fn all_six_rings_hand_the_column_back_to_the_next_ready_tile() {
     let mut coverage = Coverage::new(128, 5);
     let column = [-257, 7];
-    for ring in (1..=5).rev() {
+    for ring in (0..=5).rev() {
         coverage.add_tile(tile(ring, column), &[]);
         assert_eq!(coverage.owner(column), ring);
     }
-    for ring in 1..=5 {
+    for ring in 0..=5 {
         let key = tile(ring, column);
         coverage.leave_tile(key);
         let released = coverage.release(CENTER, 352);
@@ -409,6 +424,7 @@ fn columns_are_unfinished_until_terrain_of_the_right_detail_draws_them() {
         let view = View {
             center: [x, 0, 0],
             near: 2,
+            detail: 2,
             ball: false,
             rings: 1,
             layers: [-1, 1],
@@ -582,6 +598,59 @@ fn loading_editing_and_dropping_chunks_never_uncovers_a_place() {
 }
 
 #[test]
+fn a_kept_count_is_the_same_as_a_new_one() {
+    let mut random = 5u64;
+    let mut pick = |count: usize| {
+        random = random.wrapping_mul(6364136223846793005).wrapping_add(1);
+        (random >> 33) as usize % count
+    };
+    let view = |x, detail| View {
+        center: [x, 0, 0],
+        near: 1,
+        detail,
+        ball: false,
+        rings: 2,
+        layers: [-1, 1],
+    };
+    let mut coverage = Coverage::new(3, 2);
+    let (mut center, mut detail) = (0, 1);
+    let mut counts = HashSet::new();
+    for step in 0..20_000 {
+        if step % 200 == 0 {
+            coverage = Coverage::new(3, 2);
+        }
+        if step % 90 == 0 {
+            center = pick(5) as i32 - 2;
+            detail = 1 + pick(2) as i32;
+        }
+        coverage.unfinished(view(center, detail), |_| false);
+        let place = |v: usize| v as i32 - 5;
+        let key = [place(pick(10)), pick(3) as i32 - 1, place(pick(10))];
+        let cell = [1, 2, 4][pick(3)];
+        let tile = [cell, pick(4) as i32 - 2, pick(4) as i32 - 2];
+        match pick(20) {
+            0..=9 => coverage.mark(key),
+            10..=15 => coverage.leave(key),
+            16 | 17 => coverage.add_tile(tile, &[]),
+            18 => coverage.leave_tile(tile),
+            _ => drop(coverage.release([center, 0], 4)),
+        }
+        let (counted, kept) = coverage.unfinished.unwrap();
+        assert_eq!(kept, coverage.unfinished_rings(counted), "step {step}");
+        counts.insert((kept.undrawn, kept.waiting));
+    }
+    assert!(counts.len() > 50, "only {} counts", counts.len());
+
+    // A column far away takes the place of one in view.
+    let mut coverage = Coverage::new(3, 2);
+    let before = coverage.unfinished(view(0, 1), |_| false);
+    mark_column(&mut coverage, 3 - SIDE, 0);
+    let (counted, kept) = coverage.unfinished.unwrap();
+    assert_eq!(kept, coverage.unfinished_rings(counted));
+    assert_eq!(kept.undrawn, before.undrawn - 6);
+}
+
+#[test]
 fn a_finished_ball_needs_no_chunks_above_and_below() {
     let count = |undrawn, waiting, near| Unfinished {
         undrawn,
@@ -591,6 +660,7 @@ fn a_finished_ball_needs_no_chunks_above_and_below() {
     let view = View {
         center: [0, 1, 0],
         near: 2,
+        detail: 2,
         ball: true,
         rings: 1,
         layers: [-8, 7],
@@ -645,13 +715,34 @@ fn a_finished_ball_needs_no_chunks_above_and_below() {
 }
 
 #[test]
+fn the_whole_retained_ball_can_wait_for_replacement_terrain() {
+    let mut coverage = Coverage::new(128, 4);
+    for x in -18..=18 {
+        for z in -18..=18 {
+            for y in -18..=18 {
+                if x * x + y * y + z * z <= 18 * 18 {
+                    coverage.mark([x, y, z]);
+                    coverage.leave([x, y, z]);
+                }
+            }
+        }
+    }
+    // Include one more chunk to check that the bound strictly exceeds the ball.
+    coverage.mark([19, 0, 0]);
+    coverage.leave([19, 0, 0]);
+    assert!(coverage.release(CENTER, 256).chunks.is_empty());
+    assert_eq!(coverage.release([512, 0], 256).chunks.len(), 24_406);
+}
+
+#[test]
 fn the_columns_around_a_player_hold_exactly_the_ball() {
     // `verification/kani/src/near.rs` proves the layers of one column for all numbers.
-    for near in 1..=11 {
+    for near in 1..=16 {
         for (center, layers) in [([0, 0, 0], [-12, 19]), ([-7, 12, 40], [5, 19])] {
             let view = View {
                 center,
                 near,
+                detail: near,
                 ball: true,
                 rings: 4,
                 layers,
@@ -661,8 +752,8 @@ fn the_columns_around_a_player_hold_exactly_the_ball() {
                     loaded(true, distance, near, center[1], layers).map(move |y| [x, y, z])
                 })
                 .collect();
-            let mut expected: Vec<[i32; 3]> = (-13..=13)
-                .flat_map(|x| (-13..=13).flat_map(move |y| (-13..=13).map(move |z| [x, y, z])))
+            let mut expected: Vec<[i32; 3]> = (-18..=18)
+                .flat_map(|x| (-18..=18).flat_map(move |y| (-18..=18).map(move |z| [x, y, z])))
                 .filter(|[x, y, z]| x * x + y * y + z * z <= near * near)
                 .map(|[x, y, z]| [center[0] + x, center[1] + y, center[2] + z])
                 .filter(|[_, y, _]| (layers[0]..=layers[1]).contains(y))
@@ -703,4 +794,38 @@ fn the_nearest_place_without_a_drawn_chunk_is_found() {
     assert_eq!(drop(1, 2, -1), 6f32.sqrt());
     assert_eq!(drop(4, 0, 0), 6f32.sqrt());
     assert_eq!(drop(0, 0, 0), 0.0);
+}
+
+/// Shadows are drawn again where this tells. A layer too few leaves an old shadow, and one too many
+/// draws land for nothing whenever chunks load.
+#[test]
+fn a_column_names_the_layers_whose_faces_came_or_went() {
+    // Faces of a ring-one tile in all of its columns: in layer 0, and in 0 and 2 of a coarser one.
+    let mut coverage = Coverage::new(5, 2);
+    coverage.add_tile([4, 0, 0], &[bit(0) | bit(2); 64]);
+    let first = coverage.take_columns();
+    assert_eq!(first.len(), 64);
+    assert!(first.iter().all(|(_, layers)| *layers == bit(0) | bit(2)));
+
+    // Air, and rock below all faces.
+    coverage.mark([1, 1, 1]);
+    coverage.mark([1, -2, 1]);
+    assert_eq!(coverage.take_columns(), []);
+    coverage.mark([1, 2, 1]);
+    assert_eq!(coverage.take_columns(), [([1, 1], bit(2))]);
+
+    // A finer tile takes over. The mark hides one face of the coarser tile already.
+    coverage.add_tile([2, 0, 0], &[bit(0); 16]);
+    let mut taken = coverage.take_columns();
+    taken.sort_unstable();
+    let expected = |column: [i32; 2]| match column {
+        [1, 1] => bit(0),
+        _ => bit(0) | bit(2),
+    };
+    let columns = (0..4).flat_map(|x| (0..4).map(move |z| [x, z]));
+    let expected: Vec<_> = columns.map(|column| (column, expected(column))).collect();
+    assert_eq!(taken, expected);
+    // The same place again changes nothing.
+    coverage.mark([1, 2, 1]);
+    assert_eq!(coverage.take_columns(), []);
 }

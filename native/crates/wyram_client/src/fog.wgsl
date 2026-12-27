@@ -35,11 +35,45 @@ fn dither(pixel: vec2<i32>) -> f32 {
   return (f32(order[p.y * 4u + p.x]) + 0.5) / 16.0;
 }
 
+// Neighboring steps often fall inside the same noise square. Each fragment
+// remembers one square per layer, keyed after the shift in noise3. Keep
+// integer rolls: caching the rounded floats changes pixels on the lake.
+struct NoiseSquare {
+  base: vec2<f32>,
+  corners: vec4<u32>,
+}
+
+// A floored coordinate cannot be half a block, even at the origin.
+const EMPTY_SQUARE = NoiseSquare(vec2<f32>(0.5), vec4<u32>(0u));
+var<private> squares = array<NoiseSquare, 2>(EMPTY_SQUARE, EMPTY_SQUARE);
+
+// The same 24 bits as chance in paint.wgsl.
+fn bits_at(p: vec2<f32>) -> u32 {
+  return dice(vec3<i32>(vec2<i32>(p), 7)) >> 8u;
+}
+
+fn square_noise(p: vec2<f32>, index: u32) -> f32 {
+  let i = floor(p);
+  if any(i != squares[index].base) {
+    squares[index].base = i;
+    squares[index].corners = vec4<u32>(
+      bits_at(i), bits_at(i + vec2<f32>(1.0, 0.0)),
+      bits_at(i + vec2<f32>(0.0, 1.0)), bits_at(i + vec2<f32>(1.0, 1.0))
+    );
+  }
+  let f = fract(p);
+  let u = f * f * (3.0 - 2.0 * f);
+  let v = vec4<f32>(squares[index].corners) / 16777215.0;
+  return mix(mix(v.x, v.y, u.x), mix(v.z, v.w, u.x), u.y);
+}
+
 fn noise3(p: vec3<f32>) -> f32 {
   let layer = floor(p.y);
   let f = p.y - layer;
   let shift = vec2<f32>(37.0, 17.0);
-  return mix(noise2(p.xz + shift * layer), noise2(p.xz + shift * (layer + 1.0)), f * f * (3.0 - 2.0 * f));
+  let lower = square_noise(p.xz + shift * layer, 0u);
+  let upper = square_noise(p.xz + shift * (layer + 1.0), 1u);
+  return mix(lower, upper, f * f * (3.0 - 2.0 * f));
 }
 
 // Fog lies low, in drifting wisps. None is above the rain clouds.
@@ -55,14 +89,13 @@ fn density(p: vec3<f32>) -> f32 {
 fn sun_reaches(p: vec3<f32>) -> f32 {
   for (var map = 0; map < OVERHEAD; map++) {
     let place = mapped(p, map);
-    if any(abs(place.xy - 0.5) > vec2<f32>(0.485)) || place.z > 1.0 { continue; }
+    if !covers(place, map) { continue; }
     return open_at(place, map);
   }
   return 1.0;
 }
 
-fn sky_reaches(p: vec3<f32>) -> f32 {
-  let place = mapped(p, OVERHEAD);
+fn sky_reaches(place: vec3<f32>) -> f32 {
   if any(abs(place.xy - 0.5) > vec2<f32>(0.485)) || place.z > 1.0 { return 1.0; }
   return open_at(place, OVERHEAD);
 }
@@ -144,46 +177,53 @@ fn openness(pixel: vec2<i32>, world: vec3<f32>, dir: vec3<f32>, jitter: f32) -> 
   let steps = select(STEPS, WATER_STEPS, submerged);
   let jitter = dither(half);
   let clouds = clouds_before(dir, edge.distance, depth == 0.0);
-  // Fog is brightest when one looks towards the light.
-  let phase = 0.35 + 0.17 / pow(1.36 - 1.2 * dot(dir, light.toward.xyz), 1.5);
-  let direct = light.sun.rgb * phase * 0.45;
-  let around = mix(light.horizon.rgb, light.zenith.rgb, 0.35) * 0.55 + LIGHTNING * light.weather.z * 0.5;
   var through = 1.0;
   var glow = vec3<f32>(0.0);
-  var last = start;
-  // The water that the eye is in.
-  var around_eye = Water(vec3<f32>(1.0), 0.0);
-  if submerged { around_eye = water_around(light.eye.xyz); }
-  for (var i = 0; i < steps; i++) {
-    let next = start + (far - start) * pow(f32(i + 1) / f32(steps), 1.8);
-    let p = light.eye.xyz + dir * mix(last, next, jitter);
-    var thick = 3.0 / WATER_RANGE;
-    let roof = roof_over(p);
-    var sunny = vec3<f32>(0.0);
-    if roof.sun > 0.0 { sunny = direct * roof.sun * sun_reaches(p); }
-    var shady = around * 0.06 * (1.0 - roof.deep);
-    if roof.sky > 0.0 { shady += around * 0.94 * roof.sky * sky_reaches(p); }
-    var own = vec3<f32>(1.0);
-    if submerged {
-      // What one sees from inside water is water, up to its surface, also below a rock that
-      // hangs in it. Below a rock that rises out of it, the map shows no surface. Then it is
-      // the one over the eye.
-      var water = water_above(p, true);
-      let below = around_eye.depth + light.eye.y - p.y;
-      if water.depth <= 0.0 && around_eye.depth > 0.0 && below > 0.0 {
-        water = Water(around_eye.color, below);
+  // A ray above the clouds can end before entering fog. Zero-length
+  // steps transmit all light and add no glow. Clouds and edges still count.
+  if start != far {
+    // Fog is brightest when one looks towards the light.
+    let phase = 0.35 + 0.17 / pow(1.36 - 1.2 * dot(dir, light.toward.xyz), 1.5);
+    let direct = light.sun.rgb * phase * 0.45;
+    let around = mix(light.horizon.rgb, light.zenith.rgb, 0.35) * 0.55 + LIGHTNING * light.weather.z * 0.5;
+    var last = start;
+
+    // The water that the eye is in.
+    var around_eye = Water(vec3<f32>(1.0), 0.0);
+    if submerged { around_eye = water_around(light.eye.xyz); }
+    for (var i = 0; i < steps; i++) {
+      let next = start + (far - start) * pow(f32(i + 1) / f32(steps), 1.8);
+      let p = light.eye.xyz + dir * mix(last, next, jitter);
+      var thick = 3.0 / WATER_RANGE;
+      let roof = roof_over(p);
+      var sunny = vec3<f32>(0.0);
+      if roof.sun > 0.0 { sunny = direct * roof.sun * sun_reaches(p); }
+      // Sky and water use the same projection, with different margins.
+      let overhead = mapped(p, OVERHEAD);
+      var shady = around * 0.06 * (1.0 - roof.deep);
+      if roof.sky > 0.0 { shady += around * 0.94 * roof.sky * sky_reaches(overhead); }
+      var own = vec3<f32>(1.0);
+      if submerged {
+        // What one sees from inside water is water, up to its surface, also below a rock that
+        // hangs in it. Below a rock that rises out of it, the map shows no surface. Then it is
+        // the one over the eye.
+        var water = water_in_map(overhead, true);
+        let below = around_eye.depth + light.eye.y - p.y;
+        if water.depth <= 0.0 && around_eye.depth > 0.0 && below > 0.0 {
+          water = Water(around_eye.color, below);
+        }
+        sunny *= through_water(water, water.depth / max(light.toward.y, 0.35));
+        shady *= through_water(water, water.depth);
+        own = mix(vec3<f32>(1.0), light.liquid.rgb, 0.7);
+      } else {
+        thick = density(p);
       }
-      sunny *= through_water(water, water.depth / max(light.toward.y, 0.35));
-      shady *= through_water(water, water.depth);
-      own = mix(vec3<f32>(1.0), light.liquid.rgb, 0.7);
-    } else {
-      thick = density(p);
+      let passed = exp(-thick * (next - last));
+      let lit = (sunny + shady + glow_at(p).light * 0.2) * own;
+      glow += through * (1.0 - passed) * lit;
+      through *= passed;
+      last = next;
     }
-    let passed = exp(-thick * (next - last));
-    let lit = (sunny + shady + glow_at(p).light * 0.2) * own;
-    glow += through * (1.0 - passed) * lit;
-    through *= passed;
-    last = next;
   }
   through *= 1.0 - edge.dark;
   var open = 1.0;

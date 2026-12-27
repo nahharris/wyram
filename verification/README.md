@@ -760,9 +760,9 @@ leave the view and return in any frame. The model promises:
 - `NoGhost`: dropped terrain that is still drawn waits to go.
 
 The original bounds are two rings, six packets, four mesh generations and
-two waiting packets. [Handover-five](tla/Handover-five.cfg) also checks five
-rings with four packets, starting empty or with all five tiles ready. Kani
-checks release with every subset of five ready rings.
+two waiting packets. [Handover-five](tla/Handover-five.cfg) also checks six
+rings with four packets, starting empty or with all six tiles ready. Kani
+checks release with every subset of six ready rings.
 Six packets are enough to load a chunk and a tile, drop both, load the chunk
 again and get a coarser tile. The model has one layer and only
 checks safety. It leaves out the limit of 16,384 chunks that may wait at once.
@@ -787,6 +787,33 @@ texture is higher than what the light is told. The shortcuts themselves are in
 `underground.wgsl`, outside the tools. The test
 `the_shortcuts_of_the_search_change_no_picture` draws views with and without
 them on a graphics card and compares every value. It is run by hand.
+
+The [harnesses for the shadow maps](kani/src/shadows.rs) read
+`native/crates/wyram_client/src/light/plan.rs`, which decides what each map
+draws in a frame. The two nearest maps keep their land and draw only moving
+things in every frame. So the plan must know of every map whose land is
+outdated, and of every texel where a moving thing was drawn. The harnesses
+keep their own account of what the graphics card holds: in which squares each
+map shows the present land at the place where pixels look it up, and which
+texels of a map of 3 by 3 show a moving thing. A map that stays in place draws
+only the squares in which land has changed, and never others. One harness is the step of an induction.
+From any plan and any card that agree, a change of land, a drawn frame or a
+frame that was planned and then not drawn leaves them in agreement. After a
+drawn frame the nearest maps show the present land at the wanted place and
+only the things of this frame. The others show that a marked map that takes
+turns is drawn within three frames, and that a frame at rest draws no land.
+Two more read real sizes: a change marks the square of every texel that it
+reaches and no square beyond, and exactly the marked squares are emptied. In
+`place.rs`, two harnesses show that a column of distant terrain reports the
+layers in which it draws something else, and that their box leaves none out.
+That a face drawn again over an untouched square changes nothing follows from
+the depth test, which keeps the nearest. The test
+`maps_drawn_in_parts_hold_the_same_as_whole_ones` compares every texel on a
+graphics card.
+`Light::cast` follows the plan with a scissor around every patch, and
+`Light::changed` gets a box for every change. Both are outside the tools.
+The picture tests in `whole_pictures.rs` compare them with maps that are drawn
+in every frame, see [the testing guide](../docs/testing.md#whole-pictures).
 
 The [harnesses for the sky](kani/src/sky.rs) read two files of the client,
 `clouds/heights.rs` and `sky/weather.rs`. They cover all heights that a plugin may

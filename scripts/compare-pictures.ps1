@@ -33,8 +33,10 @@ try {
   New-Item -ItemType Directory -Force -Path $packets, $output | Out-Null
   # The scenes stay the same as long as nothing changes that makes them.
   $inputs = git ls-files --cached --others --exclude-standard -- apps config plugins/wyram native/Cargo.lock native/crates/wyram_core native/crates/wyram_nif mix.exs mix.lock scripts/export-scenes.exs $definitions | Where-Object { Test-Path -LiteralPath $_ }
+  if (($Ways -split ',') -contains 'full-detail') { $env:WYRAM_PICTURE_WAYS = $Ways; $inputsForDetail = 'detail' }
   $made = (@($inputs) + @($inputs | git hash-object --stdin-paths)) -join "`n"
   if ($LASTEXITCODE -ne 0) { throw 'Listing the sources failed' }
+  $made += $inputsForDetail
   $stamp = Join-Path $packets 'made-from.txt'
   if (-not (Test-Path -LiteralPath $stamp) -or [IO.File]::ReadAllText($stamp) -ne $made) {
     & (Join-Path $PSScriptRoot 'pack-plugin.ps1') -Name wyram
@@ -75,7 +77,7 @@ try {
     }
     # A whole run also shows that mistakes would be found.
     if (-not ($Scenes -or $Views -or $Ways)) {
-      $runs += Start-Pictures 'mistakes' 'a_missing_chunk_is_found', 'shadows_may_move_by_one_texel_but_not_by_more'
+      $runs += Start-Pictures 'mistakes' 'a_missing_chunk_is_found', 'shadows_may_move_by_one_texel_but_not_by_more', 'a_shadow_that_stays_behind_is_found', 'maps_drawn_in_parts_hold_the_same_as_whole_ones'
     }
   }
   $failed = $false

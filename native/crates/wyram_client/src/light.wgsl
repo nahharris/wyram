@@ -3,6 +3,8 @@ struct Light {
   // Four boxes seen from the sun, from fine to coarse, then one seen from above.
   maps: array<mat4x4<f32>, 5>,
   texels: vec4<f32>,
+  // How far the part of each of these maps that pixels use lies beside its middle.
+  asides: array<vec4<f32>, 4>,
   // Then how bright glowing blocks are.
   eye: vec4<f32>,
   toward: vec4<f32>,
@@ -79,6 +81,12 @@ fn mapped(world: vec3<f32>, map: i32) -> vec3<f32> {
   return vec3<f32>(clip.xy * vec2<f32>(0.5, -0.5) + 0.5, clip.z);
 }
 
+// Whether a map from the sun tells about a place. A map that keeps its land moves in long steps.
+// The part of it that counts moves on texel by texel, so that it ends where it always did.
+fn covers(place: vec3<f32>, map: i32) -> bool {
+  return all(abs(place.xy + light.asides[map].xy - 0.5) <= vec2<f32>(0.485)) && place.z <= 1.0;
+}
+
 fn open_at(place: vec3<f32>, map: i32) -> f32 {
   return textureSampleCompareLevel(shadow_maps, shadow_sampler, place.xy, map, place.z - 0.00003);
 }
@@ -87,7 +95,7 @@ fn open_at(place: vec3<f32>, map: i32) -> f32 {
 fn sunlight(world: vec3<f32>, normal: vec3<f32>) -> f32 {
   for (var map = 0; map < OVERHEAD; map++) {
     let place = mapped(world + normal * light.texels[map] * 1.8, map);
-    if any(abs(place.xy - 0.5) > vec2<f32>(0.485)) || place.z > 1.0 { continue; }
+    if !covers(place, map) { continue; }
     var sum = 0.0;
     for (var x = -1; x <= 1; x++) {
       for (var y = -1; y <= 1; y++) {
@@ -163,7 +171,10 @@ fn water_over(texel: vec2<i32>, place: vec3<f32>, inside: bool) -> Water {
 
 // Color of the water above a place and how much there is of it.
 fn water_above(world: vec3<f32>, inside: bool) -> Water {
-  let place = mapped(world, OVERHEAD);
+  return water_in_map(mapped(world, OVERHEAD), inside);
+}
+
+fn water_in_map(place: vec3<f32>, inside: bool) -> Water {
   if any(abs(place.xy - 0.5) >= vec2<f32>(0.5)) { return Water(vec3<f32>(1.0), 0.0); }
   return water_over(vec2<i32>(place.xy * WATER_SIDE), place, inside);
 }
@@ -174,11 +185,14 @@ fn water_around(world: vec3<f32>) -> Water {
   let place = mapped(world, OVERHEAD);
   if any(abs(place.xy - 0.5) >= vec2<f32>(0.5)) { return Water(vec3<f32>(1.0), 0.0); }
   let at = vec2<i32>(place.xy * WATER_SIDE);
+  // The projection's X scale is the reciprocal half-width. Offsets below are in
+  // half-blocks, so keep the search within 12 blocks even on the wider map.
+  let scale = abs(light.maps[OVERHEAD][0][0]) * (WATER_SIDE * 0.25);
   var texel = at;
   for (var i = 0; i < 16 && textureLoad(water_colors, texel, 0).a == 0.0; i++) {
     let angle = f32(i) * 2.39996;
     let aside = vec2<f32>(cos(angle), sin(angle)) * (2.0 + 1.5 * f32(i));
-    texel = clamp(at + vec2<i32>(round(aside)), vec2<i32>(0), vec2<i32>(i32(WATER_SIDE) - 1));
+    texel = clamp(at + vec2<i32>(round(aside * scale)), vec2<i32>(0), vec2<i32>(i32(WATER_SIDE) - 1));
   }
   return water_over(texel, place, true);
 }
