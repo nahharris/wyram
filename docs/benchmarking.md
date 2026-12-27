@@ -123,7 +123,7 @@ Named passes provisionally use the existing GPU spread. Even on the busy compute
 
 ## Other benchmarks
 
-The default render view requests a ball of radius 11 with up to 5,575 chunks. `WYRAM_NEAR_VIEW_RADIUS` selects an integer radius from 1 to 11. Missing or invalid values use 11. Games without a native generator load 377 full columns instead. Chunk requests remain nearest-first and transport batches remain capped at 16. Incoming packets are admitted in FIFO order with a 32-packet and 1 ms frame budget. Negotiated unload batches contain at most 16 keys.
+The default render view requests a ball of radius 11 with up to 5,575 chunks. `WYRAM_NEAR_VIEW_RADIUS` selects an integer radius from 1 to 16. Missing or invalid values use 11. Games without a native generator load 377 full columns instead. Chunk requests remain nearest-first and transport batches remain capped at 16. Incoming packets are admitted in FIFO order with a 32-packet and 1 ms frame budget. Negotiated unload batches contain at most 16 keys.
 
 `loaded_chunks` includes previously sent chunks up to two chunks beyond the view. The count depends on the path. At radius 11 the limit is 9,171 chunks or 529 full columns. Use the waiting columns and outstanding mesh work in the world benchmark to tell when loading finishes.
 

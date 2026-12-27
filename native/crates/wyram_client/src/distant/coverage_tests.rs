@@ -645,9 +645,29 @@ fn a_finished_ball_needs_no_chunks_above_and_below() {
 }
 
 #[test]
+fn the_whole_retained_ball_can_wait_for_replacement_terrain() {
+    let mut coverage = Coverage::new(128, 4);
+    for x in -18..=18 {
+        for z in -18..=18 {
+            for y in -18..=18 {
+                if x * x + y * y + z * z <= 18 * 18 {
+                    coverage.mark([x, y, z]);
+                    coverage.leave([x, y, z]);
+                }
+            }
+        }
+    }
+    // Include one more chunk to check that the bound strictly exceeds the ball.
+    coverage.mark([19, 0, 0]);
+    coverage.leave([19, 0, 0]);
+    assert!(coverage.release(CENTER, 256).chunks.is_empty());
+    assert_eq!(coverage.release([512, 0], 256).chunks.len(), 24_406);
+}
+
+#[test]
 fn the_columns_around_a_player_hold_exactly_the_ball() {
     // `verification/kani/src/near.rs` proves the layers of one column for all numbers.
-    for near in 1..=11 {
+    for near in 1..=16 {
         for (center, layers) in [([0, 0, 0], [-12, 19]), ([-7, 12, 40], [5, 19])] {
             let view = View {
                 center,
@@ -661,8 +681,8 @@ fn the_columns_around_a_player_hold_exactly_the_ball() {
                     loaded(true, distance, near, center[1], layers).map(move |y| [x, y, z])
                 })
                 .collect();
-            let mut expected: Vec<[i32; 3]> = (-13..=13)
-                .flat_map(|x| (-13..=13).flat_map(move |y| (-13..=13).map(move |z| [x, y, z])))
+            let mut expected: Vec<[i32; 3]> = (-18..=18)
+                .flat_map(|x| (-18..=18).flat_map(move |y| (-18..=18).map(move |z| [x, y, z])))
                 .filter(|[x, y, z]| x * x + y * y + z * z <= near * near)
                 .map(|[x, y, z]| [center[0] + x, center[1] + y, center[2] + z])
                 .filter(|[_, y, _]| (layers[0]..=layers[1]).contains(y))

@@ -80,7 +80,7 @@ pub struct Config {
 
 impl Config {
     fn valid(&self) -> bool {
-        (1..=11).contains(&self.near)
+        (1..=*crate::settings::NEAR.end()).contains(&self.near)
             && self.rings <= most_rings(self.near)
             && (1..=place::LAYERS).contains(&self.height())
     }
@@ -362,6 +362,11 @@ impl Distant {
         self.config.depths()
     }
 
+    /// Radius of loaded chunks, including in worlds without distant terrain.
+    pub fn near(&self) -> i32 {
+        self.config.near
+    }
+
     /// The highest ground that the light can read of, and how far all chunks around the eye
     /// are drawn, in blocks.
     pub fn free(&self) -> [f32; 2] {
@@ -510,7 +515,13 @@ mod tests {
         config.rings = 4;
         assert!(config.valid());
         assert_eq!(config.depths()[2], 2816.0);
-        config.near = 12;
+        config.near = 16;
+        assert!(config.valid());
+        assert_eq!(config.depths()[2], 4096.0);
+        config.rings = 5;
+        assert!(!config.valid());
+        config.rings = 4;
+        config.near = 17;
         assert!(!config.valid());
     }
 

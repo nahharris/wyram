@@ -17,7 +17,7 @@ fn inside(matrix: Mat4, place: Vec3) -> bool {
 
 #[test]
 fn the_sun_maps_favor_the_view_ahead_and_the_overhead_map_covers_both_sides() {
-    let maps = maps(EYE, ahead(), toward(), true);
+    let maps = maps(EYE, ahead(), toward(), 11, true);
     for (i, half) in SUN_BOXES.into_iter().enumerate() {
         assert!(inside(maps[i], EYE), "eye in map {i}");
         assert!(inside(maps[i], EYE + ahead() * half * 1.5), "ahead {i}");
@@ -33,7 +33,7 @@ fn the_sun_maps_favor_the_view_ahead_and_the_overhead_map_covers_both_sides() {
 fn moving_the_eye_shifts_maps_by_whole_texels() {
     let mark = Vec3::new(690.0, 40.0, -990.0);
     let texel = |eye: Vec3, ahead: Vec3, map: usize| {
-        let p = maps(eye, ahead, toward(), true)[map].project_point3(mark);
+        let p = maps(eye, ahead, toward(), 11, true)[map].project_point3(mark);
         [p.x, p.y].map(|v| v * SIDE as f32 / 2.0)
     };
     for map in 0..MAPS {
@@ -48,7 +48,7 @@ fn moving_the_eye_shifts_maps_by_whole_texels() {
 
 #[test]
 fn casters_are_kept_only_where_their_shadow_can_reach_the_map() {
-    let maps = maps(EYE, ahead(), toward(), true);
+    let maps = maps(EYE, ahead(), toward(), 11, true);
     let touches = |map: usize, place: Vec3| {
         let corner = |step: f32| (place + Vec3::splat(step)).to_array();
         Reach::new(maps[map], true, false).touches(corner(-8.0), corner(8.0))
@@ -69,7 +69,7 @@ fn casters_are_kept_only_where_their_shadow_can_reach_the_map() {
 
 #[test]
 fn the_last_map_looks_straight_down() {
-    let map = maps(EYE, ahead(), toward(), true)[OVERHEAD];
+    let map = maps(EYE, ahead(), toward(), 11, true)[OVERHEAD];
     let floor = map.project_point3(EYE);
     let roof = map.project_point3(EYE + Vec3::Y * 30.0);
     assert!((floor - roof).truncate().length() < 1e-4);
@@ -79,7 +79,7 @@ fn the_last_map_looks_straight_down() {
 #[test]
 fn looking_straight_down_or_up_keeps_the_maps_finite() {
     for direction in [Vec3::NEG_Y, Vec3::Y] {
-        for map in maps(EYE, direction, toward(), true) {
+        for map in maps(EYE, direction, toward(), 11, true) {
             assert!(map.is_finite());
             assert!(inside(map, EYE));
         }
@@ -89,7 +89,7 @@ fn looking_straight_down_or_up_keeps_the_maps_finite() {
 #[test]
 fn large_maps_wait_their_turn_and_rest_while_nothing_changes() {
     let mut plan = Plan::new(Mat4::IDENTITY);
-    let here = maps(EYE, ahead(), toward(), true);
+    let here = maps(EYE, ahead(), toward(), 11, true);
     assert_eq!(land(&mut plan, here, false), [true; MAPS]);
     assert_eq!(
         land(&mut plan, here, false),
@@ -122,27 +122,27 @@ fn walk(frame: usize, kept: bool) -> [Mat4; MAPS] {
     let seconds = frame as f32 / 120.0;
     let eye = EYE + Vec3::new(3.0, 0.2, -4.0).normalize() * seconds * 5.0;
     let ahead = glam::Quat::from_rotation_y((seconds * 2.0).sin() * 0.5) * ahead();
-    maps(eye, ahead, toward(), kept)
+    maps(eye, ahead, toward(), 11, kept)
 }
 
 #[test]
 fn the_nearest_maps_keep_their_land_until_they_move_a_step_or_the_land_or_light_changes() {
     let mut plan = Plan::new(Mat4::IDENTITY);
-    let here = maps(EYE, ahead(), toward(), true);
+    let here = maps(EYE, ahead(), toward(), 11, true);
     assert_eq!(land(&mut plan, here, true), [true; MAPS]);
     assert_eq!(land(&mut plan, here, true), [false; MAPS]);
     // A step of the eye that is shorter than a step of the maps.
-    let near = maps(EYE + Vec3::splat(0.01), ahead(), toward(), true);
+    let near = maps(EYE + Vec3::splat(0.01), ahead(), toward(), 11, true);
     assert_eq!(land(&mut plan, near, true), [false; MAPS]);
     // The light turns.
     let later = crate::sky::mood(10.5, Default::default()).toward;
-    let turned = maps(EYE, ahead(), later, true);
+    let turned = maps(EYE, ahead(), later, 11, true);
     assert_eq!(land(&mut plan, turned, true)[..STEADY], [true; STEADY]);
     assert_eq!(plan.places[..STEADY], turned[..STEADY]);
     (0..MAPS).for_each(|_| _ = land(&mut plan, turned, true));
     assert_eq!(land(&mut plan, turned, true), [false; MAPS]);
     // The eye walks on.
-    let away = maps(EYE + Vec3::X * 30.0, ahead(), later, true);
+    let away = maps(EYE + Vec3::X * 30.0, ahead(), later, 11, true);
     assert_eq!(land(&mut plan, away, true)[..STEADY], [true; STEADY]);
 
     let mut drawn = [[0; STEADY]; 2];
@@ -161,7 +161,7 @@ fn the_nearest_maps_keep_their_land_until_they_move_a_step_or_the_land_or_light_
 
 #[test]
 fn a_change_of_land_marks_only_the_maps_that_hold_it() {
-    let here = maps(EYE, ahead(), toward(), true);
+    let here = maps(EYE, ahead(), toward(), 11, true);
     let marked = |place: Vec3| {
         let mut plan = Plan::new(Mat4::IDENTITY);
         land(&mut plan, here, true);
@@ -201,8 +201,8 @@ fn while_walking_and_turning_pixels_use_a_part_of_each_kept_map_that_lies_inside
         let seconds = frame as f32 / 120.0;
         let eye = EYE + Vec3::new(3.0, 0.2, -4.0).normalize() * seconds * 5.0;
         let ahead = glam::Quat::from_rotation_y((seconds * 2.0).sin() * 0.5) * ahead();
-        let drawn = maps(eye, ahead, toward(), true);
-        let smooth = maps(eye, ahead, toward(), false);
+        let drawn = maps(eye, ahead, toward(), 11, true);
+        let smooth = maps(eye, ahead, toward(), 11, false);
         let asides = asides(&drawn, eye, ahead, toward());
         for map in 0..STEADY {
             let texel = |maps: &[Mat4; MAPS]| {
@@ -231,7 +231,7 @@ fn while_walking_and_turning_pixels_use_a_part_of_each_kept_map_that_lies_inside
 
 #[test]
 fn a_patch_holds_every_texel_that_its_box_can_fall_on() {
-    let map = maps(EYE, ahead(), toward(), true)[0];
+    let map = maps(EYE, ahead(), toward(), 11, true)[0];
     let around = [
         EYE + Vec3::new(2.0, -3.0, 1.0),
         EYE + Vec3::new(3.5, -0.5, 2.5),
@@ -263,8 +263,8 @@ fn a_patch_holds_every_texel_that_its_box_can_fall_on() {
 #[test]
 fn a_map_keeps_its_place_until_it_is_drawn_again() {
     let mut plan = Plan::new(Mat4::IDENTITY);
-    let here = maps(EYE, ahead(), toward(), true);
-    let there = maps(EYE + Vec3::X * 5000.0, ahead(), toward(), true);
+    let here = maps(EYE, ahead(), toward(), 11, true);
+    let there = maps(EYE + Vec3::X * 5000.0, ahead(), toward(), 11, true);
     land(&mut plan, here, false);
     for _ in 0..3 {
         let due = land(&mut plan, there, false);
@@ -298,7 +298,7 @@ fn the_map_of_the_last_sun_is_only_drawn_while_something_needs_it() {
 
 #[test]
 fn a_few_steps_leave_the_large_maps_in_place() {
-    let steps = |i: usize| maps(EYE + Vec3::X * 0.4 * i as f32, ahead(), toward(), true);
+    let steps = |i: usize| maps(EYE + Vec3::X * 0.4 * i as f32, ahead(), toward(), 11, true);
     for map in STEADY..MAPS {
         let moved = (1..20).filter(|i| steps(*i)[map] != steps(i - 1)[map]);
         assert!(moved.count() <= 2, "map {map}");
@@ -310,6 +310,12 @@ fn a_few_steps_leave_the_large_maps_in_place() {
 #[test]
 #[ignore = "requires a graphics adapter"]
 fn a_roof_throws_a_shadow_and_water_colors_the_light() {
+    check_roof_and_water(11, 0.0);
+    // Put the same floor under the farthest retained chunks.
+    check_roof_and_water(16, 272.0);
+}
+
+fn check_roof_and_water(near: i32, x: f32) {
     use crate::paint::{Paint, Painter, Palette};
     use crate::world::{Descriptors, RenderDescriptor};
     use std::collections::HashMap;
@@ -380,11 +386,12 @@ fn a_roof_throws_a_shadow_and_water_colors_the_light() {
     let mut light = Light::new(&device, &queue, &shared, &painter.layout);
     let mood = crate::sky::mood(10.0, Default::default());
     let view = View {
-        eye: Vec3::new(0.0, 5.0, 0.0),
+        eye: Vec3::new(x, 5.0, 0.0),
         ahead: Vec3::NEG_Y,
         up: Vec3::Y,
         reach: [1.0; 2],
     };
+    light.set_depths(near, [0.0; 3]);
     light.prepare(&queue, &mood, &view);
     // One pixel shows one block of the floor, with X to the right and Z downwards.
     let half = PIXELS as f32 / 2.0;
@@ -564,11 +571,23 @@ fn a_roof_throws_a_shadow_and_water_colors_the_light() {
 mod afterglow_tests;
 
 #[test]
+fn the_widest_retained_ball_stays_inside_full_skylight_and_water() {
+    for eye in [Vec3::splat(15.99), Vec3::splat(-15.99)] {
+        let map = maps(eye, Vec3::NEG_Y, toward(), 16, true)[OVERHEAD];
+        for side in [Vec3::X, Vec3::Z, Vec3::NEG_X, Vec3::NEG_Z] {
+            let edge = eye + side * (19.0 * 16.0) - Vec3::Y * 20.0;
+            assert!(inside(map, edge));
+            assert!(map.project_point3(edge).truncate().abs().max_element() < 0.8);
+        }
+    }
+}
+
+#[test]
 fn loaded_seabeds_fit_the_water_map_even_when_looking_down() {
     // Eleven loaded chunks and two retained ones, with the eye at the
     // opposite edge of its own chunk.
     for ahead in [Vec3::NEG_Y, Vec3::X] {
-        let map = maps(EYE, ahead, toward(), true)[OVERHEAD];
+        let map = maps(EYE, ahead, toward(), 11, true)[OVERHEAD];
         for side in [Vec3::X, Vec3::Z, Vec3::NEG_X, Vec3::NEG_Z] {
             assert!(inside(map, EYE + side * 224.0 - Vec3::Y * 20.0));
         }
@@ -661,7 +680,7 @@ fn the_air_and_its_mirror_have_a_color_straight_up_and_down() {
 /// What stands nearer to the sun hides what lies behind it, so it is drawn first.
 #[test]
 fn land_enters_a_map_from_near_to_far_as_the_light_sees_it() {
-    let map = maps(EYE, ahead(), toward(), true)[1];
+    let map = maps(EYE, ahead(), toward(), 11, true)[1];
     let towards = |blocks: f32| {
         let low = EYE + toward() * blocks;
         ([low.to_array(), (low + 16.0).to_array()], blocks)

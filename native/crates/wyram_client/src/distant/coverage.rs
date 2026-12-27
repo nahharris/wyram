@@ -9,8 +9,8 @@ use std::ops::Range;
 use super::place::*;
 
 /// Chunks that may wait for distant terrain after the engine has dropped them. This is
-/// more than a full view, so it only limits memory if distant terrain never comes.
-const MAX_LEAVING: usize = 16_384;
+/// more than a full radius-18 ball (24,405 chunks including the retention margin).
+const MAX_LEAVING: usize = 32_768;
 
 /// What is wanted around the player. Distances are in chunks.
 #[cfg(any(test, diagnostics))]

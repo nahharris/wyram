@@ -6,13 +6,13 @@ Wherever a chunk is not loaded, the client draws coarse terrain. It comes in rin
 
 The engine loads a ball around the chunk that holds the player's eyes. At the default radius of 11 it holds 5,575 chunks unless the world ends sooner. When the player crosses a chunk border, even straight up or down, the engine requests only missing chunks in the ball, nearest first.
 
-The client keeps chunks it has already received up to two chunks beyond the current radius. A swing across a border and back needs no reload. These chunks still receive edits and take the place of distant terrain wherever they are drawn. Reducing the view distance also shrinks the area kept. At the default setting the client can hold at most 9,171 chunks within radius 13.
+The client keeps chunks it has already received up to two chunks beyond the current radius. A swing across a border and back needs no reload. These chunks still receive edits and take the place of distant terrain wherever they are drawn. Reducing the view distance also shrinks the area kept. At the default setting the client can hold at most 9,171 chunks within radius 13. At 16 the ball holds 17,077 chunks and the retained ball holds 24,405. The client lets up to 32,768 dropped chunks wait for replacement terrain.
 
-The settings menu shows the total in blocks and offers up to five rings. The default stays at three rings (1,408 blocks on desktop and 512 in the browser). The total is capped at 352 chunks. All current slider radii fit five rings. Distant terrain can't be turned off. It always reaches at least 352 blocks, so the ground stays visible from high above. A smaller near radius therefore needs more rings:
+The settings menu shows the total in blocks and offers up to five rings. The default stays at three rings (1,408 blocks on desktop and 512 in the browser). The total is capped at 352 chunks. The slider offers 2 to 16 chunks (32 to 256 blocks). Up to 11 chunks fit five rings. Above 11, at most four rings fit. Distant terrain can't be turned off. It always reaches at least 352 blocks, so the ground stays visible from high above. A smaller near radius therefore needs more rings:
 
 | Near radius in chunks | Fewest rings |
 | --- | --- |
-| 11 | 1 |
+| 11 to 16 | 1 |
 | 6 to 10 | 2 |
 | 3 to 5 | 3 |
 | 2 | 4 |
@@ -99,6 +99,40 @@ Distant faces name their block and direction like those of loaded chunks, and bo
 Fog hides the edge of the distant terrain. It follows the nearest column in which nothing is drawn yet and never covers the loaded chunks. Depth is reversed and has no far limit, which keeps it precise at every distance.
 
 Frame captures (see [benchmarking.md](benchmarking.md)) record `distant_draws`, `distant_quads`, `distant_tiles`, `distant_bytes` and `distant_cpu_ms`.
+
+## Loaded distance of 16
+
+For [#286](https://github.com/nahharris/wyram/issues/286), both ends must agree on the ball and the fewest rings at every offered radius. When the engine drops a retained ball still in view, all its marked chunks must be able to wait for replacement terrain. The old limit of 16,384 would release 8,021 chunks early. The test in `coverage_tests.rs` drops the full ball and one more chunk without any replacement, then moves out of view and checks that all are released.
+
+At radius 16 the far face of a retained chunk can be 304 blocks from the eye. The old overhead map ended at 256 before snapping. Above radius 11 its half-width doubles to 512, keeping whole blocks aligned with water texels and the full margin inside the unfaded part of the skylight map. The water search keeps its radius in blocks. No texture grows. For underground light, a normalized ray travels at most 296 blocks before the search ends. Its three axis distances sum to at most 296 × √3. Rounding up each axis to chunk planes and counting the initial chunk takes at most 36 visits, so the existing 48 iterations suffice. Offscreen tests check roofs, water, nearby walls and the dark end of the cave. They sample the renderer, outside the proofs.
+
+### Loading Woodland
+
+On 26 December 2026, with other work running on the reference laptop, we loaded the Woodland picture scene in separate fresh worlds at seed 2026 with three rings. Each row is one run. Memory is peak process working set on Windows and excludes dedicated graphics memory.
+
+| Radius | Chunks | Engine | Engine MiB | Client | Client MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 11 | 5,575 | 7.7 s | 222 | 6.3 s | 236 |
+| 16 | 17,077 | 21.6 s | 316 | 9.3 s | 307 |
+
+The headless engine used `ChunkLoader` with four requests alongside `DistantTerrain`, through packet encoding and writing the scene, after startup. The optimized client read the saved packets, settled meshes and lighting, and drew the first and settled first-person pictures offscreen at 960 × 540. The stages ran separately. Their sum would overstate the work that must run in sequence during play. The larger view is reasonable as an option for a player willing to wait for more terrain. The default stays at 11. All 19 first-person pictures at 11 across the eight scenes matched the previous client byte for byte.
+
+### Default cost
+
+We ran the whole-picture timing test at 2240 × 1260 in alternating optimized builds, using the same packets. Each invocation compared the game with itself. The table gives milliseconds of graphics time across all passes. For each run we averaged the two reported medians. Before and after are medians of those averages. Change is the median of the differences within adjacent pairs, so it can differ from subtracting the two columns. Noise is the median of the old client's self-comparison bounds.
+
+| Scene | Camera | Pairs | Before | After | Change | Noise |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Woodland | still | 5 | 7.54 | 8.98 | +0.43 | 0.60 |
+| Woodland | moving | 5 | 13.47 | 12.67 | +0.21 | 0.85 |
+| Cave | still | 9 | 8.71 | 9.70 | +0.60 | 0.85 |
+| Cave | moving | 9 | 9.87 | 10.52 | +0.35 | 0.88 |
+| Lake | still | 4 | 10.77 | 9.74 | +0.39 | 1.07 |
+| Lake | moving | 4 | 11.81 | 11.51 | +0.28 | 0.89 |
+| Underwater | still | 4 | 6.62 | 7.74 | +0.61 | 1.13 |
+| Underwater | moving | 4 | 9.07 | 8.21 | −0.45 | 0.77 |
+
+The still cave looked slower in the first five pairs. Four more pairs with each build first twice reversed that result. No median paired change exceeded the self-comparison noise. These are separate processes on a busy laptop, so a small regression remains possible. The old client alone ranged from 4.02 to 13.78 ms in the still cave.
 
 ## Cost of the fifth ring
 

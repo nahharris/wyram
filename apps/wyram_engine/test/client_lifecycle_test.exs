@@ -51,7 +51,7 @@ defmodule Wyram.Engine.ClientLifecycleTest do
                ChunkStream.keys(state.center, state.bounds, 5, shape) --
                  MapSet.to_list(nearer.sent)
 
-      for {near, rings} <- [{0, 1}, {12, 1}, {5, 6}, {5, 9}, {2.5, 1}],
+      for {near, rings} <- [{0, 1}, {17, 1}, {5, 6}, {5, 9}, {2.5, 1}],
           do: assert(ask(state, near, rings) == state)
     end
   end
@@ -60,6 +60,11 @@ defmodule Wyram.Engine.ClientLifecycleTest do
     rings = fn state -> length(state.distant.rings) end
     state = playing(make_ref(), :ball, 3)
     assert List.last(ask(state, 11, 5).distant.rings) == {32, 176, 352}
+    widest = ask(state, 16, 5)
+    assert widest.view_radius == 16
+    assert List.last(widest.distant.rings) == {16, 128, 256}
+    assert {16, 16, 0} in widest.loader.pending
+    refute {16, 16, 1} in widest.loader.pending
     assert rings.(ask(state, 11, 0)) == 1
     assert rings.(ask(state, 11, 3)) == 3
     assert rings.(ask(state, 2, 1)) == 4

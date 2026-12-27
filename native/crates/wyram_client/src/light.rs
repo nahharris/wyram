@@ -16,8 +16,9 @@ use plan::{Frame, MAPS, Patch, Plan, STEADY};
 const SIDE: u32 = 2048;
 /// Half the width of each box seen from the sun, in blocks.
 const SUN_BOXES: [f32; 4] = [24.0, 90.0, 350.0, 1600.0];
-// Cover all 13 retained chunk radii, including the snap to whole texels.
-// One water texel spans half a block. Distant faces carry their own depth.
+// Keep the original maps through radius 11. Above that, double the extent so water
+// texels still line up with blocks. Even 19 chunks (18 retained plus the eye chunk)
+// and 16 blocks of snapping fit before skylight starts fading at 80% of the half-width.
 const OVERHEAD_BOX: f32 = 256.0;
 /// The map seen from above comes after those seen from the sun.
 const OVERHEAD: usize = SUN_BOXES.len();
@@ -82,7 +83,7 @@ fn last_map(eye: Vec3) -> Mat4 {
 }
 
 /// Turns the world into the space of each map. Maps that keep their land move in longer steps.
-fn maps(eye: Vec3, ahead: Vec3, toward: Vec3, kept: bool) -> [Mat4; MAPS] {
+fn maps(eye: Vec3, ahead: Vec3, toward: Vec3, near: i32, kept: bool) -> [Mat4; MAPS] {
     let sun = Mat4::look_to_rh(Vec3::ZERO, -toward, Vec3::Y);
     let down = Mat4::look_to_rh(Vec3::ZERO, Vec3::NEG_Y, Vec3::Z);
     std::array::from_fn(|i| {
@@ -95,7 +96,12 @@ fn maps(eye: Vec3, ahead: Vec3, toward: Vec3, kept: bool) -> [Mat4; MAPS] {
             let center = eye + ahead * half * 0.6;
             return fitted(sun, center, *half, texels, [DEPTH; 2]);
         }
-        fitted(down, eye, OVERHEAD_BOX, texels, [CEILING, DEPTH])
+        let half = if near > 11 {
+            OVERHEAD_BOX * 2.0
+        } else {
+            OVERHEAD_BOX
+        };
+        fitted(down, eye, half, texels, [CEILING, DEPTH])
     })
 }
 
@@ -103,7 +109,8 @@ fn maps(eye: Vec3, ahead: Vec3, toward: Vec3, kept: bool) -> [Mat4; MAPS] {
 /// A map that keeps its land waits for a whole step, and this part goes on texel by texel as if
 /// the map had followed. So shadows change from one map to the next where they always did.
 fn asides(drawn: &[Mat4; MAPS], eye: Vec3, ahead: Vec3, toward: Vec3) -> [[f32; 4]; OVERHEAD] {
-    let smooth = maps(eye, ahead, toward, false);
+    // How far chunks are loaded only matters for the map from above.
+    let smooth = maps(eye, ahead, toward, 0, false);
     std::array::from_fn(|map| {
         if map >= STEADY {
             return [0.0; 4];
@@ -360,6 +367,7 @@ pub struct Light {
     eye_liquid: Option<glow::Liquid>,
     /// How far chunks, heights of the ground and all land reach, in blocks.
     depths: [f32; 3],
+    near: i32,
     /// The highest ground, and how far all chunks around the eye are drawn, in blocks.
     free: [f32; 2],
     /// Whether the nearest maps keep their land while nothing changes it. Without it they draw it
@@ -803,6 +811,7 @@ impl Light {
             water_views,
             eye_liquid: None,
             depths: [0.0; 3],
+            near: 0,
             free: [f32::MAX, 0.0],
             sun: [false, true].map(|far| pipeline(false, far)),
             overhead: [false, true].map(|far| pipeline(true, far)),
@@ -888,7 +897,8 @@ impl Light {
 
     /// Tells how far chunks, heights of the ground and all land reach. While these are 0, as
     /// without distant terrain, every place counts as open.
-    pub fn set_depths(&mut self, depths: [f32; 3]) {
+    pub fn set_depths(&mut self, near: i32, depths: [f32; 3]) {
+        self.near = near;
         self.depths = depths;
     }
 
@@ -938,7 +948,7 @@ impl Light {
             Vec3::ZERO
         };
         let kept = self.keeps();
-        let wanted = maps(eye, ahead, mood.toward, kept);
+        let wanted = maps(eye, ahead, mood.toward, self.near, kept);
         // The nearest maps are where they should be in every frame.
         let moving = self.moving;
         let patches =

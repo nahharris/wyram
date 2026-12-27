@@ -27,7 +27,7 @@ defmodule Wyram.Engine.DistantTerrainTest do
       end
     end
 
-    for near <- 2..11, do: assert(near * 16 * 2 ** DistantTerrain.least_rings(near) >= 352)
+    for near <- 2..16, do: assert(near * 16 * 2 ** DistantTerrain.least_rings(near) >= 352)
   end
 
   test "three rings are the default and fewer than needed are refused" do
