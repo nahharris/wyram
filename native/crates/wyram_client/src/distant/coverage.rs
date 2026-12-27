@@ -93,7 +93,7 @@ pub struct Coverage {
     moved: Vec<([i32; 2], u128)>,
     /// Rows of columns that changed.
     changed: BTreeSet<usize>,
-    /// The last count beyond the loaded chunks and its view, until something changes.
+    /// The last count beyond the loaded chunks and its view. Changes to columns keep it up to date.
     #[cfg(any(test, diagnostics))]
     unfinished: Option<(View, Unfinished)>,
 }
@@ -361,10 +361,7 @@ impl Coverage {
     fn unfinished_rings(&self, view: View) -> Unfinished {
         let mut unfinished = Unfinished::default();
         for (column, distance) in columns_around(view, view.detail << view.rings) {
-            let ring = (0..=view.rings).find(|ring| distance <= (view.detail << ring).pow(2));
-            if distance > view.near.pow(2)
-                && let Some(ring) = ring
-            {
+            if let Some(ring) = ring_beyond(view, distance) {
                 self.count(&mut unfinished, column, ring, false);
             }
         }
@@ -379,6 +376,22 @@ impl Coverage {
         unfinished.undrawn += usize::from(open && owner == NOBODY);
         unfinished.waiting += usize::from(missing || open && owner > ring);
         unfinished.near += usize::from(missing);
+    }
+
+    /// What a column adds to the count that is kept.
+    #[cfg(any(test, diagnostics))]
+    fn counted(&self, column: [i32; 2]) -> Unfinished {
+        let mut unfinished = Unfinished::default();
+        if let Some((view, _)) = self.unfinished {
+            // Columns `SIDE` apart share their place in the table, and only one of them is in view.
+            let [x, z] = [(column[0], view.center[0]), (column[1], view.center[2])]
+                .map(|(v, center)| (v - center + SIDE / 2).rem_euclid(SIDE) - SIDE / 2);
+            let distance = x * x + z * z;
+            if let Some(ring) = ring_beyond(view, distance) {
+                self.count(&mut unfinished, column, ring, false);
+            }
+        }
+        unfinished
     }
 
     /// The tile that a column with an owner and marks shows, if any.
@@ -426,14 +439,28 @@ impl Coverage {
                 };
             }
         }
+        #[cfg(any(test, diagnostics))]
+        let before = self.counted(column);
         self.owners[index] = owner;
         self.marks[index] = marks;
         self.changed.insert(index / SIDE as usize);
         #[cfg(any(test, diagnostics))]
         {
-            self.unfinished = None;
+            let after = self.counted(column);
+            if let Some((_, unfinished)) = &mut self.unfinished {
+                unfinished.undrawn = unfinished.undrawn + after.undrawn - before.undrawn;
+                unfinished.waiting = unfinished.waiting + after.waiting - before.waiting;
+            }
         }
     }
+}
+
+/// The ring meant for a column beyond the loaded chunks, by the square of its distance.
+#[cfg(any(test, diagnostics))]
+fn ring_beyond(view: View, distance: i32) -> Option<u8> {
+    let mut rings = 0..=view.rings;
+    let ring = rings.find(|ring| distance <= (view.detail << ring).pow(2));
+    ring.filter(|_| distance > view.near.pow(2))
 }
 
 /// The columns around the player, each with the square of its distance.
