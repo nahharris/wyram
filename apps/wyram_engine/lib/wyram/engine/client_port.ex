@@ -1,6 +1,7 @@
 defmodule Wyram.Engine.ClientPort do
   @moduledoc "Bounded binary transport to the native graphics client."
   use GenServer
+  alias Wyram.Character.Weapon
   alias Wyram.Engine.Play, warn: false
   alias Wyram.Engine.Trace, warn: false
   require Logger
@@ -61,7 +62,7 @@ defmodule Wyram.Engine.ClientPort do
       distant: distant,
       models: PluginManager.character_models(),
       poses: PluginManager.character_poses(),
-      weapons: Enum.map(PluginManager.weapons(), &Map.take(&1, [:id, :boxes, :second_grip])),
+      weapons: Enum.map(PluginManager.weapons(), &Weapon.to_wire/1),
       projectiles: Enum.map(PluginManager.projectiles(), &Map.take(&1, [:id, :boxes, :spin])),
       notices: WorldSave.notices(PluginManager.world())
     }

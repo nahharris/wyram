@@ -94,6 +94,7 @@ fn it_follows_the_limb_that_it_is_stuck_in() {
     let model = Rig::import(catalog.models.remove(0)).unwrap();
     let held = crate::rig::Held {
         boxes: &[],
+        moving: vec![],
         left: false,
         both: false,
     };

@@ -10,6 +10,9 @@ defmodule Wyram.Character.Weapon do
     follows the weapon by itself, so a pose turns only the main one. It lets go for a rope, and for an
     action that isn't a strike, such as climbing. nil for a weapon of one hand.
 
+  - `string`: the string of a bow, or nil. `ends` are the two places where it is tied, `rest` is its middle at
+    rest, and `drawn` its middle at a full draw. Between those the client draws it, with what the weapon shoots
+    on it, and the other hand holds its middle while an ability shows `:draw` with `pulls`.
   - `projectile`: the `Wyram.Entity.Projectile` that it shoots or that it is when thrown, or nil.
 
   Every weapon of a game is in the inventory. A creature other than the player holds the `weapon` of its
@@ -20,13 +23,14 @@ defmodule Wyram.Character.Weapon do
 
   @max_boxes 16
 
-  defstruct id: nil, style: nil, boxes: [], second_grip: nil, projectile: nil
+  defstruct id: nil, style: nil, boxes: [], second_grip: nil, string: nil, projectile: nil
 
   @type t :: %__MODULE__{
           id: String.t(),
           style: Style.t(),
           boxes: [map()],
           second_grip: [number()] | nil,
+          string: map() | nil,
           projectile: Projectile.t() | nil
         }
 
@@ -45,11 +49,34 @@ defmodule Wyram.Character.Weapon do
         {:error, "the second grip of a weapon is a place of three numbers from -8 to 8, or nil"}
 
       true ->
-        with :ok <- shoots(weapon.projectile), do: Style.validate(style)
+        with :ok <- string(weapon.string),
+             :ok <- shoots(weapon.projectile),
+             do: Style.validate(style)
     end
   end
 
   def validate(_), do: {:error, "invalid weapon"}
+
+  defp string(nil), do: :ok
+
+  defp string(%{ends: [a, b], rest: rest, drawn: drawn, color: [_, _, _] = color} = string)
+       when map_size(string) == 4 do
+    if Enum.all?([a, b, rest, drawn], &Model.place?/1) and
+         Enum.all?(color, &(is_integer(&1) and &1 in 0..255)),
+       do: :ok,
+       else: string(:wrong)
+  end
+
+  defp string(_),
+    do: {:error, "the string of a weapon needs two ends, a rest and a drawn place, and a color"}
+
+  @doc false
+  # What the client draws of it.
+  def to_wire(weapon) do
+    weapon
+    |> Map.take([:id, :boxes, :second_grip, :string])
+    |> Map.put(:projectile, weapon.projectile && weapon.projectile.id)
+  end
 
   defp shoots(nil), do: :ok
   defp shoots(projectile), do: Projectile.validate(projectile)

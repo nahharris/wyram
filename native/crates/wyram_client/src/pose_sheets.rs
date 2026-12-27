@@ -587,6 +587,7 @@ fn film(rig: &Rig, sources: &[Value], weapons: &[rig::Weapon], shown: &Move) -> 
             .find(|w| Some(&w.id) == state.weapon.as_ref());
         let held = rig::Held {
             boxes: weapon.map_or(&[], |weapon| &weapon.boxes[..]),
+            moving: vec![],
             left: false,
             both: false,
         };

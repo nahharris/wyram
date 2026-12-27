@@ -1102,6 +1102,7 @@ fn a_hand_turns_what_it_holds_and_leaves_the_arm_alone() {
             let pose = poses.get("hold").unwrap().pose(&rig, [0.; 2], 0.);
             let held = Held {
                 boxes: std::slice::from_ref(&part),
+                moving: vec![],
                 left,
                 both: false,
             };

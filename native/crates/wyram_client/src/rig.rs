@@ -46,10 +46,49 @@ pub struct Weapon {
     /// Where the other hand holds it, if it takes both.
     #[serde(default)]
     pub second_grip: Option<[f32; 3]>,
+    #[serde(default)]
+    pub string: Option<Bowstring>,
+    /// What it shoots.
+    #[serde(default)]
+    pub projectile: Option<String>,
+}
+/// The string of a bow: where it is tied, where its middle is at rest and where at a full draw.
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct Bowstring {
+    pub ends: [[f32; 3]; 2],
+    pub rest: [f32; 3],
+    pub drawn: [f32; 3],
+    pub color: [u8; 3],
+}
+impl Bowstring {
+    /// Where its middle is with this much of a full draw.
+    pub fn middle(&self, part: f32) -> Vec3 {
+        Vec3::from_array(self.rest).lerp(Vec3::from_array(self.drawn), part.clamp(0., 1.))
+    }
+    /// Its two halves, as boxes with their places on the weapon.
+    pub fn halves(&self, part: f32) -> [(Cuboid, Mat4); 2] {
+        const THICK: f32 = 0.018;
+        let middle = self.middle(part);
+        self.ends.map(|end| {
+            let way = Vec3::from_array(end) - middle;
+            let half = Cuboid {
+                center: [0.; 3],
+                size: [THICK, way.length() + THICK, THICK],
+                color: self.color,
+            };
+            let turn = Quat::from_rotation_arc(Vec3::Y, way.normalize_or(Vec3::Y));
+            (
+                half,
+                Mat4::from_rotation_translation(turn, middle + way * 0.5),
+            )
+        })
+    }
 }
 /// What is in one hand, the left one or the right one.
 pub struct Held<'a> {
     pub boxes: &'a [Cuboid],
+    /// Boxes of it that move, with their places: a string and what lies on it.
+    pub moving: Vec<(Cuboid, Mat4)>,
     pub left: bool,
     /// The other hand holds it too.
     pub both: bool,
@@ -316,6 +355,7 @@ impl Rig {
     pub fn vertices(&self, feet: Vec3, yaw: f32, standing_height: f32, pose: &Pose) -> Vec<Vertex> {
         let empty = Held {
             boxes: &[],
+            moving: vec![],
             left: false,
             both: false,
         };
@@ -407,6 +447,9 @@ impl Rig {
         };
         for part in held.boxes {
             cuboid(to, part, grip);
+        }
+        for (part, place) in &held.moving {
+            cuboid(to, part, grip * *place);
         }
     }
     /// The middle of the end of the hand that a rope starts from. A body without one uses its middle.

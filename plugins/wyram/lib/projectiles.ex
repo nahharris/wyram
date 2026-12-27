@@ -39,4 +39,47 @@ defmodule Wyram.Projectiles do
       drag: 0.2
     }
   end
+
+  # Flies point first, straighter than a knife. One in four breaks.
+  defprojectile Arrow do
+    %{
+      boxes: [
+        %{
+          center: [0.0, 0.0, 0.0],
+          size: [Units.pixels(0.2), Units.pixels(5.4), Units.pixels(0.2)],
+          color: [150, 112, 72]
+        },
+        %{
+          center: [0.0, Units.pixels(2.9), 0.0],
+          size: [Units.pixels(0.3), Units.pixels(0.6), Units.pixels(0.3)],
+          color: [186, 194, 202]
+        },
+        %{
+          center: [0.0, Units.pixels(3.25), 0.0],
+          size: [Units.pixels(0.16), Units.pixels(0.3), Units.pixels(0.16)],
+          color: [186, 194, 202]
+        },
+        %{
+          center: [0.0, Units.pixels(-2.2), 0.0],
+          size: [Units.pixels(0.08), Units.pixels(1.1), Units.pixels(0.7)],
+          color: [168, 58, 48]
+        },
+        %{
+          center: [0.0, Units.pixels(-2.2), 0.0],
+          size: [Units.pixels(0.7), Units.pixels(1.1), Units.pixels(0.08)],
+          color: [222, 214, 196]
+        },
+        %{
+          center: [0.0, Units.pixels(-2.85), 0.0],
+          size: [Units.pixels(0.26), Units.pixels(0.3), Units.pixels(0.26)],
+          color: [84, 54, 36]
+        }
+      ],
+      kind: :pierce,
+      gravity: 14.0,
+      drag: 0.1,
+      survives_hit: 0.75,
+      survives_miss: 0.75
+    }
+  end
 end

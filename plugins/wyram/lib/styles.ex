@@ -388,4 +388,61 @@ defmodule Wyram.Styles do
       }
     }
   end
+
+  # A quick shot without a draw is as good as the least draw. A full draw harms more in the same time.
+  defstyle Archery do
+    %{
+      abilities: [
+        %Draw{
+          seconds: 1.0,
+          least_speed: 22.0,
+          speed: 55.0,
+          least_harm: 0.12,
+          harm: 0.45,
+          push: 4.0,
+          quick_speed: 22.0,
+          quick_harm: 0.12,
+          cooldown: 0.5
+        }
+      ],
+      poses: %{
+        draw: Poses.BowDraw,
+        draw_left: Poses.BowDrawLeft,
+        release: Poses.BowShot,
+        release_left: Poses.BowShotLeft,
+        quick: Poses.BowQuickShot,
+        quick_left: Poses.BowQuickShotLeft,
+        draw_run: Poses.RunningBowDraw,
+        draw_run_left: Poses.RunningBowDrawLeft,
+        release_run: Poses.RunningBowShot,
+        release_run_left: Poses.RunningBowShotLeft,
+        quick_run: Poses.RunningBowQuickShot,
+        quick_run_left: Poses.RunningBowQuickShotLeft,
+        draw_air: Poses.FallingBowDraw,
+        draw_air_left: Poses.FallingBowDrawLeft,
+        release_air: Poses.FallingBowShot,
+        release_air_left: Poses.FallingBowShotLeft,
+        quick_air: Poses.FallingBowQuickShot,
+        quick_air_left: Poses.FallingBowQuickShotLeft,
+        draw_slide: Poses.SlidingBowDraw,
+        draw_slide_left: Poses.SlidingBowDrawLeft,
+        release_slide: Poses.SlidingBowShot,
+        release_slide_left: Poses.SlidingBowShotLeft,
+        quick_slide: Poses.SlidingBowQuickShot,
+        quick_slide_left: Poses.SlidingBowQuickShotLeft,
+        draw_roll: Poses.RisingBowDraw,
+        draw_roll_left: Poses.RisingBowDrawLeft,
+        release_roll: Poses.RisingBowShot,
+        release_roll_left: Poses.RisingBowShotLeft,
+        quick_roll: Poses.RisingBowQuickShot,
+        quick_roll_left: Poses.RisingBowQuickShotLeft,
+        draw_rope: Poses.RopeBowDraw,
+        draw_rope_left: Poses.RopeBowDrawLeft,
+        release_rope: Poses.RopeBowShot,
+        release_rope_left: Poses.RopeBowShotLeft,
+        quick_rope: Poses.RopeBowQuickShot,
+        quick_rope_left: Poses.RopeBowQuickShotLeft
+      }
+    }
+  end
 end
