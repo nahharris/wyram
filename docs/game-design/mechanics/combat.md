@@ -32,7 +32,7 @@ The attacks of bare hands, and of each fighting style (G19), light / heavy. What
 
 | Body is | Bare hands | Blade | Polearm | Heavy weapon |
 | --- | --- | --- | --- | --- |
-| Standing | punch / kick | slash / big slash | thrust / long lunge | swing / overhead smash |
+| Standing | punch / kick | slash / big slash | thrust / overhead stab | swing / overhead smash |
 | Running | shoulder / flying kick | passing slash / leaping cut | charge / driving thrust | running swing / ram |
 | In the air | kick / stomp | air slash / downward stab | diving thrust / downward plunge | chop / ground smash |
 | Sliding | leg sweep / two-foot kick | low cut / rising slash | low thrust / hooking trip | leg sweep / upward swing |
@@ -60,6 +60,8 @@ First numbers, for a strike at the body from standing. The heavy one is at full 
 | Short sword | blade | cut | 2.75 blocks | 25% | 50% | 0.5 s |
 | Spear | polearm | pierce | 3.75 blocks | 20% | 45% | 0.6 s |
 | Battle hammer | heavy weapon | blunt | 2.75 blocks | 35% | 70% | 1.1 s |
+
+Its heavy attacks hold the shaft level above the head and stab down (G29). The point goes in and out along the shaft, because a point that swings looks like a blow with a bat.
 
 The spear strikes along a thin line and misses whoever stands beside it. Its hooking trip is the exception: the shaft sweeps 120 degrees, 3.25 blocks far, as blunt harm of 30% that throws up.
 

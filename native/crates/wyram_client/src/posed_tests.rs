@@ -1,7 +1,7 @@
 //! What a player sees of poses that plugins define: every check reads drawn vertices.
 use super::*;
 use crate::animation::Animator;
-use crate::rig::Catalog;
+use crate::rig::{Catalog, Cuboid, Held};
 use glam::Mat4;
 use serde_json::{Value, json};
 
@@ -1084,4 +1084,42 @@ fn a_player_never_sees_where_its_own_limbs_end_at_the_body() {
         }
     }
     assert!(ends > 1000, "{ends}");
+}
+
+#[test]
+fn a_hand_turns_what_it_holds_and_leaves_the_arm_alone() {
+    let rig = dwarf();
+    let part: Cuboid =
+        serde_json::from_value(json!({"center":[0.,0.5,0.],"size":[0.01,1.,0.01],"color":[1,2,3]}))
+            .unwrap();
+    for (side, left) in [("left", true), ("right", false)] {
+        let drawn = |hand: [f32; 3]| {
+            let mut joints = json!({});
+            joints[format!("{side}_arm")] = json!([70, 0, 0]);
+            joints[format!("{side}_hand")] = json!(hand);
+            let frames = json!([{"at":0.0,"joints":joints}]);
+            let poses = Poses::import(vec![source("hold", json!({"frames":frames}))]);
+            let pose = poses.get("hold").unwrap().pose(&rig, [0.; 2], 0.);
+            let held = Held {
+                boxes: std::slice::from_ref(&part),
+                left,
+            };
+            let (vertices, _) = rig.drawn(Vec3::ZERO, 0., 1.375, &pose, &held);
+            let points = vertices.iter().map(|v| Vec3::from_array(v.position));
+            points.collect::<Vec<_>>()
+        };
+        let (still, turned) = (drawn([0.; 3]), drawn([90., 0., 0.]));
+        let (body, held) = still.split_at(still.len() - 36);
+        let (same, moved) = turned.split_at(turned.len() - 36);
+        assert_eq!(body, same);
+        // The longest line along the thin box.
+        let way = |points: &[Vec3]| {
+            let lines = points.iter().map(|&point| point - points[0]);
+            lines
+                .max_by(|a, b| a.length().total_cmp(&b.length()))
+                .unwrap()
+        };
+        let turn = way(held).normalize().dot(way(moved).normalize());
+        assert!(turn.abs() < 0.03, "{side}: {turn}");
+    }
 }

@@ -27,6 +27,7 @@ defmodule Wyram.Character.Pose do
 
   - `forward` swings a limb forward and up, and leans the root, hips, torso and head forward. So an
     elbow bends with a positive angle and a knee with a negative one. A foot lifts its toes.
+    A hand turns what it holds.
   - `out` moves a limb away from the body, and leans the others to the right.
   - `turn` turns a part around its own length: a limb outward, the others to the right.
 
@@ -55,7 +56,7 @@ defmodule Wyram.Character.Pose do
   """
   @roles [:root, :hips, :torso, :head] ++
            for(
-             part <- ["arm", "lower_arm", "leg", "lower_leg", "foot"],
+             part <- ["arm", "lower_arm", "hand", "leg", "lower_leg", "foot"],
              side <- ["left", "right"],
              do: :"#{side}_#{part}"
            )

@@ -7,7 +7,7 @@ use serde::Deserialize;
 use std::collections::HashMap;
 
 /// Every joint and the one it hangs from, which comes first.
-const JOINTS: [(&str, usize); 14] = [
+const JOINTS: [(&str, usize); 16] = [
     ("root", 0),
     ("hips", 0),
     ("torso", 1),
@@ -22,6 +22,8 @@ const JOINTS: [(&str, usize); 14] = [
     ("right_leg", 1),
     ("right_lower_leg", 11),
     ("right_foot", 12),
+    ("left_hand", 5),
+    ("right_hand", 7),
 ];
 const ROOT: usize = 0;
 const TORSO: usize = 2;

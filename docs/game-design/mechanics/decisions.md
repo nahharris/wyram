@@ -507,3 +507,5 @@ G27. **Real harm.** Picked "Yes, in Survival (Recommended)": strikes lower the s
 
 G28. **What follows.** Picked "Blocking and shields (Recommended)".
     Reading, not her words: any creature may be given the capability, a dwarf included, so it works both ways.
+
+G29. **The heavy attack of the spear.** Typed, after playing the long lunge: "Heavy hit should be like the player holding the spear horizontally above the head and hitting downwards on the enemy". The lunge looked like batting. The trip out of a slide still sweeps, and waits for an answer.
