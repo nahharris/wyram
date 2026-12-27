@@ -14,6 +14,7 @@ mod camera;
 mod characters;
 mod chunk_mesh;
 mod chunk_wire;
+mod clear;
 mod clouds;
 mod descriptors;
 mod distant;

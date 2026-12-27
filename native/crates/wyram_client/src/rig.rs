@@ -101,6 +101,8 @@ pub struct Held<'a> {
     pub left: bool,
     /// The other hand holds it too.
     pub both: bool,
+    /// Its own player aims past it, so it stays at its side of the aim.
+    pub beside: bool,
 }
 #[derive(Clone, Copy)]
 pub struct BonePose {
@@ -338,7 +340,7 @@ impl Rig {
         }
     }
     /// Where every bone is in this pose.
-    fn transforms(&self, pose: &Pose) -> Vec<Mat4> {
+    pub(crate) fn transforms(&self, pose: &Pose) -> Vec<Mat4> {
         let mut transforms: Vec<Mat4> = Vec::with_capacity(self.source.bones.len());
         for (index, bone) in self.source.bones.iter().enumerate() {
             let turn = pose.bones.get(index).copied().unwrap_or_default();
@@ -367,21 +369,22 @@ impl Rig {
             moving: vec![],
             left: false,
             both: false,
+            beside: false,
         };
         self.drawn(feet, yaw, standing_height, pose, &empty).0
     }
-    fn hand_bone(&self, left: bool) -> Option<usize> {
+    pub(crate) fn hand_bone(&self, left: bool) -> Option<usize> {
         let name = if left { "left_hand" } else { "right_hand" };
         let name = self.source.attachments.get(name)?;
         self.source.bones.iter().position(|b| b.name == *name)
     }
     /// The palm of a hand, as seen from its bone.
-    fn palm(&self, bone: usize) -> Vec3 {
+    pub(crate) fn palm(&self, bone: usize) -> Vec3 {
         Vec3::Y * (self.source.base_height * 0.045 - self.depth(bone))
     }
     /// Where a hand holds something. It leans from the palm towards where the arm points, so an arm that
     /// hangs down carries it ahead and an arm that reaches out makes it reach further.
-    fn grip(&self, transforms: &[Mat4], left: bool) -> Option<Mat4> {
+    pub(crate) fn grip(&self, transforms: &[Mat4], left: bool) -> Option<Mat4> {
         const LEAN: f32 = 145.;
         let bone = self.hand_bone(left)?;
         Some(
@@ -420,12 +423,15 @@ impl Rig {
     /// shoulder gives in a little for it. A body without elbows only holds with the main hand.
     pub fn grasp(&self, pose: &mut Pose, left: bool, at: Vec3, amount: f32) {
         const SHRUG: f32 = 0.09;
-        let transforms = self.transforms(pose);
         let side = if left { "right" } else { "left" };
-        let arm = self.role(&format!("{side}_arm"));
-        let (Some(grip), Some(arm), Some(hand)) =
-            (self.grip(&transforms, left), arm, self.hand_bone(!left))
+        let (Some(arm), Some(hand)) = (self.role(&format!("{side}_arm")), self.hand_bone(!left))
         else {
+            return;
+        };
+        // What an earlier grasp gave in doesn't count again.
+        pose.bones[arm].offset = Vec3::ZERO;
+        let transforms = self.transforms(pose);
+        let Some(grip) = self.grip(&transforms, left) else {
             return;
         };
         let lower = format!("{side}_lower_arm");
@@ -456,7 +462,7 @@ impl Rig {
         };
         let (first, second) = (hanging(bend), hanging(way * far - bend));
         let bones = &mut pose.bones;
-        bones[arm].offset += body.inverse() * way * shrug * amount;
+        bones[arm].offset = body.inverse() * way * shrug * amount;
         for (bone, turn) in [
             (arm, body.inverse() * first),
             (lower, first.inverse() * second),
@@ -475,6 +481,31 @@ impl Rig {
         for (part, place) in &held.moving {
             cuboid(to, part, grip * *place);
         }
+    }
+    /// Every box of the body with the name of its part, and those of what it holds, with their places.
+    #[cfg(test)]
+    pub fn solids(&self, pose: &Pose, held: &Held) -> Vec<(String, Mat4)> {
+        let transforms = self.transforms(pose);
+        let solid = |part: &Cuboid, place: Mat4| {
+            place
+                * Mat4::from_scale_rotation_translation(
+                    Vec3::from_array(part.size) * 0.5,
+                    Quat::IDENTITY,
+                    Vec3::from_array(part.center),
+                )
+        };
+        let bones = self.source.bones.iter().zip(&transforms);
+        let mut all: Vec<_> = bones
+            .flat_map(|(bone, place)| {
+                let boxes = bone.boxes.iter();
+                boxes.map(move |part| (bone.role.clone(), solid(part, *place)))
+            })
+            .collect();
+        if let Some(grip) = self.grip(&transforms, held.left) {
+            let boxes = held.boxes.iter();
+            all.extend(boxes.map(|part| ("weapon".into(), solid(part, grip))));
+        }
+        all
     }
     /// The middle of the end of the hand that a rope starts from. A body without one uses its middle.
     fn hand(&self, transforms: &[Mat4], left: bool) -> Vec3 {
@@ -519,11 +550,15 @@ impl Rig {
             Some(held) if held.both => self.below_eyes(&transforms, eye_height / scale),
             _ => Vec3::ZERO,
         };
+        let aside = match held {
+            Some(held) if held.beside => self.beside_aim(&transforms, held.left),
+            _ => Vec3::ZERO,
+        };
         let place = eyes
             * Mat4::from_rotation_x(view.raise.to_radians())
             * Mat4::from_translation(Vec3::NEG_Y * eye_height)
             * Mat4::from_scale(Vec3::splat(scale))
-            * Mat4::from_translation(lower);
+            * Mat4::from_translation(lower + aside);
         let mut vertices = Vec::new();
         for index in (0..transforms.len()).filter(|&index| shown(index)) {
             let start = vertices.len();
@@ -565,6 +600,15 @@ impl Rig {
         let middle = at(left).midpoint(at(right));
         let highest = eyes - self.source.base_height * NECK;
         Vec3::new(0., (highest - middle.y).min(0.), (-middle.z).min(0.))
+    }
+    /// How far to its side the weapon moves, so that it never covers the aim.
+    fn beside_aim(&self, transforms: &[Mat4], left: bool) -> Vec3 {
+        const ASIDE: f32 = 0.08;
+        let side = if left { -1. } else { 1. };
+        self.grip(transforms, left).map_or(Vec3::ZERO, |grip| {
+            let least = self.source.base_height * ASIDE;
+            Vec3::X * side * (least - side * grip.w_axis.x).max(0.)
+        })
     }
     /// How far down a limb its elbow or knee is, or its end without one. None for a part that doesn't hang.
     fn joint(&self, bone: usize) -> Option<f32> {

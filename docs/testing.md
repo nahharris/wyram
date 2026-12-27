@@ -158,6 +158,14 @@ This packs the plugin and draws every model with every pose into `.tools/poses/<
 
 For Wyram it also draws the moves in `scripts/export-moves.exs` at real blocks, from what the engine reports while the player walks to a side, turns, jumps, lands, slides, rolls, crawls, hangs, goes over an edge, and bounces off a floor and a wall. These pictures have `-move-` in their name and show the side, the back and a view from above. Moves whose name begins with `water-` go into, through and out of water. Moves that begin with `swing` or `reel` are on a rope. `draw_the_moves_in_water_and_on_a_rope` draws both kinds with the real renderer as well, from the side and through the eyes, into `.tools/views`. Moves that begin with `sword`, `spear`, `hammer` or `knife` have that weapon in the hand. Those with `throw` or `shot` in the name also have somebody to hit, and the film shows what flies. `draw_the_moves_with_a_weapon` draws them through the eyes and from behind, and `film_the_moves_with_a_weapon` films every step of them, for a tool like ffmpeg. Tests in `posed_tests.rs` check that the hands stay at the edge and that nothing goes through the block.
 
+Two poses can both be right and the change between them still lead a hand through the face. The client therefore moves hands and weapons out of the head and the chest just before it draws a body (`clear.rs`). To check every combination after a change of poses, weapons or abilities:
+
+```powershell
+mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-transitions.ps1
+```
+
+The engine plays seven ways to attack with bare hands and with each weapon while the player goes from one movement to another: on foot, looking up and down, on a rope and in water. The client replays those 6,419 cases. The check fails if something is more than a pixel deep in the head in over one of 2,000 pictures of a weapon. `.tools/transitions/<weapon>.tsv` lists the weapon, what touches what, how deep in pixels, the case, the step and the pose, and also each `jump` of a hand of more than 1.5 pixels in a step. The poses alone, for both hands, are checked with every run of the client tests.
+
 For third person, set `WYRAM_VIEW_OUTPUT` to a scratch directory and run the ignored client test `draw_the_shoulder_at_a_pillar`. In `pillar.png` the rows are 34, 57, 69 and 77 degrees. The left column looks up and the right looks down. Check the pillar and the crosshair together. `draw_the_controls` saves the Controls screen in the same directory.
 
 ## Whole pictures
