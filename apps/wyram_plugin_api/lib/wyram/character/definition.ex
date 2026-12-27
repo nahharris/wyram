@@ -6,6 +6,9 @@ defmodule Wyram.Character.Definition do
   `drink` names a liquid that quenches thirst and `burn` a liquid that harms
   the creature in proportion to immersion. Neither role is implicit.
 
+  In a world in Survival a strike or a fall can kill a creature, which then comes back where it started.
+  With `dies: false` it only takes the push, as a practice dummy does. For the player the mode decides.
+
   A creature is a `body` with `abilities`, in the order in which they run.
 
   `poses` says which `Wyram.Character.Pose` a name stands for when an ability of this creature asks
@@ -42,6 +45,7 @@ defmodule Wyram.Character.Definition do
             food: nil,
             drink: nil,
             burn: nil,
+            dies: true,
             poses: %{},
             position: {0.5, 71.38, 0.5},
             yaw: 0.0,
@@ -55,6 +59,7 @@ defmodule Wyram.Character.Definition do
           food: Ref.t() | nil,
           drink: Ref.t() | nil,
           burn: Ref.t() | nil,
+          dies: boolean(),
           poses: %{String.t() => String.t()},
           position: {number(), number(), number()},
           yaw: number(),
@@ -99,6 +104,7 @@ defmodule Wyram.Character.Definition do
          :ok <- check(valid_block?(d.food), "invalid food block"),
          :ok <- check(valid_block?(d.drink), "invalid drink block"),
          :ok <- check(valid_block?(d.burn), "invalid burn block"),
+         :ok <- check(is_boolean(d.dies), "dies must be true or false"),
          :ok <- check(poses?(d.poses), "poses must be at most #{@max_poses} names of poses"),
          :ok <- Body.validate(d.body),
          do: validate_abilities(d.abilities)

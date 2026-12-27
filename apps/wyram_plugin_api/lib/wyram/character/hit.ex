@@ -12,7 +12,8 @@ defmodule Wyram.Character.Hit do
   once. The abilities of the creature see it there under `turn.hits`. In `update/1` they can lower it
   with `lower/2`, as armor does. Then the push moves the body, and `settle/1` sees what was left.
 
-  Harm is not taken from health yet.
+  Health then takes the harm that is left, together with that of a fall, a burn or drowning in the same step.
+  In Creative play it takes none, and neither does a creature whose definition says `dies: false`.
   """
   alias Wyram.Character.Plain
 
@@ -55,6 +56,11 @@ defmodule Wyram.Character.Hit do
     push = Keyword.get(left, :push, 1.0)
     %{hit | harm: hit.harm * harm, push: {x * push, y * push, z * push}}
   end
+
+  @doc "The harm of all these hits together."
+  @spec harm([t()]) :: number()
+  def harm([]), do: 0.0
+  def harm([%{harm: harm} | hits]), do: harm + harm(hits)
 
   @doc false
   # Whether an ability left every hit in its place and made none of them worse. This and `pushed/3`

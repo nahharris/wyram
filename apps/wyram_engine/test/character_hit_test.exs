@@ -109,6 +109,53 @@ defmodule Wyram.CharacterHitTest do
     assert up > 5.0 and z < 0
   end
 
+  defp hurt(abilities, hits, changes \\ %{}) do
+    body = abilities |> creature() |> Map.merge(%{play_mode: :survival}) |> Map.merge(changes)
+    hits |> Enum.reduce(body, &State.hit(&2, &1)) |> step()
+  end
+
+  test "health takes the harm of each hit once, as the abilities left it" do
+    assert_in_delta hurt([], [@hit]).survival.health, 0.6, 1.0e-12
+    assert_in_delta hurt([], [@hit, @hit]).survival.health, 0.2, 1.0e-12
+    assert_in_delta hurt([%Halve{}], [@hit]).survival.health, 0.8, 1.0e-12
+    # Later steps only heal.
+    once = hurt([], [@hit])
+    assert step(once).survival.health > once.survival.health
+
+    waiting = [] |> creature() |> Map.put(:play_mode, :survival) |> State.hit(@hit)
+    waiting = step(waiting, &TestTerrain.missing/1)
+    assert waiting.survival.health == 1.0
+    assert_in_delta step(waiting).survival.health, 0.6, 1.0e-12
+  end
+
+  test "a hit and a fall in one step add up" do
+    fall = %{position: {0.5, 0.1, 0.5}, velocity: {0.0, -33.5, 0.0}, grounded: false}
+    land = [%Wyram.Ability.Land{}]
+    alone = 1.0 - hurt(land, [], fall).survival.health
+    assert alone > 0.3 and alone < 0.7
+    light = %{@hit | harm: 0.1, push: {0.0, 0.0, 0.0}}
+    assert_in_delta 1.0 - hurt(land, [light], fall).survival.health, alone + 0.1, 1.0e-9
+  end
+
+  test "whoever has no health left comes back at the start, whole and without the hits" do
+    start = {3.5, 0.0, 3.5}
+
+    for mode <- [:survival, :mortal], harm <- [1.0, 5.0] do
+      back = hurt([], [%{@hit | harm: harm}], %{start: start, play_mode: mode})
+      assert {back.position, back.survival.health, back.epoch} == {start, 1.0, 1}
+      assert back.combat.hits == [] and back.velocity == {0.0, 0.0, 0.0}
+    end
+  end
+
+  test "in Creative a hit only pushes, and a creature without needs never gets hungry" do
+    safe = hurt([], [%{@hit | harm: 5.0}], %{play_mode: :creative})
+    assert safe.survival.health == 1.0 and elem(safe.velocity, 2) == -6.0
+
+    mortal = hurt([], [@hit], %{play_mode: :mortal})
+    assert_in_delta mortal.survival.health, 0.6, 1.0e-12
+    assert %{thirst: 1.0, hunger: 1.0, breath: 1.0} = mortal.survival
+  end
+
   test "only valid hits are taken, and a teleport forgets them" do
     body = creature([])
 

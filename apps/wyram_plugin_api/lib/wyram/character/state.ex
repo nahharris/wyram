@@ -51,6 +51,11 @@ defmodule Wyram.Character.State do
             input_sequence: 0,
             epoch: 0
 
+  @typedoc """
+  `:survival` is for a player that can be harmed and has needs, `:mortal` for any other creature that can be
+  harmed, and `:creative` for one that can't.
+  """
+  @type play_mode :: :creative | :survival | :mortal
   @type vector :: {number(), number(), number()}
   @type t :: %__MODULE__{
           position: vector(),
@@ -67,7 +72,7 @@ defmodule Wyram.Character.State do
           action: Action.t() | nil,
           unavailable: boolean(),
           mode: atom(),
-          play_mode: :creative | :survival,
+          play_mode: play_mode(),
           survival: %{health: float(), thirst: float(), hunger: float(), breath: float()},
           harm_sequence: non_neg_integer(),
           respawn: non_neg_integer() | nil,
