@@ -1,7 +1,7 @@
 defmodule Wyram.EntityTest do
   use ExUnit.Case, async: true
-  alias Wyram.Ability.{Draw, Load, Punch, Roll, Vector}
-  alias Wyram.Character.{Body, Hit, Input, State, Step, Strike, Touch}
+  alias Wyram.Ability.{Draw, Load, Punch, Roll, Sneak, Vector, Walk}
+  alias Wyram.Character.{Body, Hit, Input, Runner, State, Step, Strike, Touch}
   alias Wyram.{Entities, Entity, TestTerrain}
   alias Wyram.Entity.{Projectile, Shot}
 
@@ -657,6 +657,72 @@ defmodule Wyram.EntityTest do
         end
 
       assert Enum.sum(counts) > 60
+    end
+  end
+
+  describe "aiming" do
+    @run %{Input.idle() | forward: 1.0, running: true}
+
+    # Somebody who already runs, with room ahead.
+    defp runner(ability) do
+      body = armed(body({0.5, 0.0, 14.5}, [ability, %Sneak{}, %Walk{}]), @straight)
+      %{body | velocity: {0.0, 0.0, -9.0}}
+    end
+
+    # The speed over the ground after each of these steps.
+    defp speeds(world, input, count, terrain \\ ground()) do
+      Enum.map_reduce(1..count//1, world, fn _, world ->
+        {_, bodies} = step(world, terrain, %{me: input})
+        {x, _, z} = bodies.me.velocity
+        {:math.sqrt(x * x + z * z), {Entities.new(1), bodies}}
+      end)
+    end
+
+    test "whoever draws or loads soon walks as slowly as sneaking, and runs again afterwards" do
+      for ability <- [%Draw{seconds: 0.4}, %Load{seconds: 0.4}] do
+        {before, _} = speeds(world(%{me: runner(ability)}), @run, 10)
+        assert Enum.all?(before, &(abs(&1 - 9.0) < 1.0e-6))
+
+        {slower, world} = speeds(world(%{me: runner(ability)}), %{@run | kicking: true}, 40)
+        assert slower == Enum.sort(slower, :desc)
+        assert Enum.all?(Enum.drop(slower, 15), &(abs(&1 - 2.0) < 1.0e-6))
+
+        # A draw is over now, and a load stays until the shot.
+        {after_it, world} = speeds(world, @run, 20)
+        if match?(%Load{}, ability), do: assert(Enum.max(after_it) < 2.0 + 1.0e-6)
+        {_, world} = speeds(world, %{@run | punching: true}, 1)
+        {again, _} = speeds(world, @run, 45)
+        assert List.last(again) > 7.0
+      end
+    end
+
+    test "it makes nobody faster, and in the air nobody slower" do
+      hold = %{@run | kicking: true}
+
+      for ability <- [%Draw{pace: 7.0}, %Load{pace: 7.0}] do
+        slow = %{runner(ability) | velocity: {0.0, 0.0, 0.0}}
+        {crept, _} = speeds(world(%{me: slow}), %{hold | sneaking: true}, 40)
+        assert Enum.max(crept) < 2.0 + 1.0e-6
+      end
+
+      for ability <- [%Draw{}, %Load{}] do
+        {flown, _} = speeds(world(%{me: %{runner(ability) | grounded: false}}), hold, 20, air())
+        assert Enum.all?(flown, &(abs(&1 - 9.0) < 1.0e-6))
+      end
+    end
+
+    test "a loaded weapon points ahead until the shot" do
+      {_, world} = shots(world(%{me: loader()}), @draw, 21)
+      pose = fn {_, %{me: me}} -> with {name, _, _, _} <- Runner.pose(me), do: name end
+      {_, idle} = shots(world, Input.idle(), 1)
+      assert :aim = pose.(idle)
+      {_, high} = shots(world, Input.idle(), 1, air())
+      {_, high} = shots(high, Input.idle(), 1, air())
+      assert :aim_air = pose.(high)
+      {[1], shot} = shots(idle, @press, 1)
+      assert :release = pose.(shot)
+      {_, later} = shots(shot, Input.idle(), 60)
+      assert pose.(later) == nil
     end
   end
 

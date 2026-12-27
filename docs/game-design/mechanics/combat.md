@@ -93,14 +93,14 @@ Projectiles have real flight and drop, with different speeds and angles (G1). A 
 | --- | --- | --- | --- |
 | Throwing knife | stabs, 20% | winds up, and letting go throws, 30% | pierce |
 | Bow | swings the bow, 12% blunt | draws, and letting go shoots, from 12% to 45%, faster and farther the longer the draw | pierce |
-| Crossbow | shoots at once if it is loaded, 60%. Otherwise strikes with its steel front, 15% blunt | loads and locks. It stays loaded while running, jumping and swinging | pierce |
+| Crossbow | shoots at once if it is loaded, 60%. Otherwise strikes with its steel front, 15% blunt | loads and locks. It stays loaded and points ahead until the shot | pierce |
 
 The buttons are the same for all of them (G41): the right one charges and shoots when it is let go, or locks. The left one is a blow, or shoots a locked weapon.
 
 - **The flight.** A projectile falls, loses speed in the air and much of it in water. It never harms more than its shooter gave it, except by speed. Faster than its own shot, it gains as a strike does, up to double. Slower, it harms less. A head counts double, as in melee.
 - **The speed of the shooter** counts only along the aim (G33).
 - **Any movement can shoot.** Each has its own animation, and the shot is the same (G35). Bow and crossbow need both hands and still work on the rope.
-- **Aiming.** The crosshair closes with the draw and shows when it is full (G36).
+- **Aiming.** The crosshair closes with the draw and shows when it is full (G36). Whoever draws, winds up, loads or holds a loaded weapon walks only as fast as when sneaking (G42).
 - **What it meets.** It sticks in a block that it meets hard enough and bounces off otherwise. It never breaks or changes a block. In a body it stays stuck, moves with it, and falls off after a while or when the body dies (G38).
 - **What is left of it.** When its flight ends, one chance decides whether it survives, with one number for hits and one for misses (G37). First numbers: a knife always, arrows and bolts three times in four. The others snap, visibly.
 - **Ammunition** never runs out for now, and what lies around cannot be picked up (G40). It vanishes after five minutes, or earlier when too much lies around.

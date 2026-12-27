@@ -169,6 +169,13 @@ moves = [
   {"hammer-smash", [ground], [{look, 40}], [{charge, 52}, {look, 50}]},
   {"hammer-run-swing", [ground], [{run, 40}], [{%{run | punching: true}, 2}, {run, 44}]},
   {"hammer-run-ram", [ground], [{run, 20}], [{%{run | kicking: true}, 34}, {run, 40}]},
+  # The charge is kept while a run begins, and only letting go strikes.
+  {"hammer-charge-run", [ground], [{look, 30}, {charge, 60}],
+   [{%{run | kicking: true}, 60}, {run, 30}]},
+  {"sword-charge-run", [ground], [{look, 30}, {charge, 60}],
+   [{%{run | kicking: true}, 60}, {run, 30}]},
+  {"spear-charge-run", [ground], [{look, 30}, {charge, 60}],
+   [{%{run | kicking: true}, 60}, {run, 30}]},
   {"hammer-air-chop", [ground], [{look, 40}, {%{look | jump: true}, 8}],
    [{slash, 2}, {look, 40}]},
   {"hammer-air-smash", [ground], [{look, 4}], [{charge, 16}, {look, 40}]},
@@ -189,7 +196,9 @@ moves = [
   {"knife-stab-back", [ground], [{look, 40}, {slash, 2}, {look, 26}], [{slash, 2}, {look, 19}]},
   {"knife-throw", [ground], [{look, 40}], [{charge, 30}, {look, 32}]},
   {"knife-run-stab", [ground], [{run, 40}], [{%{run | punching: true}, 2}, {run, 22}]},
-  {"knife-run-throw", [ground], [{run, 20}], [{%{run | kicking: true}, 26}, {run, 32}]},
+  {"knife-run-throw", [ground], [{run, 30}], [{%{run | kicking: true}, 3}, {run, 32}]},
+  # Whoever aims slows down.
+  {"knife-charge-run", [ground], [{run, 30}], [{%{run | kicking: true}, 50}, {run, 32}]},
   {"knife-air-stab", [ground], [{look, 40}, {%{look | jump: true}, 8}], [{slash, 2}, {look, 22}]},
   {"knife-air-throw", [ground], [{look, 28}], [{charge, 14}, {look, 28}]},
   {"knife-slide-stab", [ground], [{run, 45}, {slide, 6}],
@@ -207,7 +216,8 @@ moves = [
   {"bow-walk", [ground], [{go, 40}], [{go, 28}]},
   {"bow-shot", [ground], [{look, 40}], [{charge, 58}, {look, 34}]},
   {"bow-blow", [ground], [{look, 40}], [{slash, 2}, {look, 30}]},
-  {"bow-run-shot", [ground], [{run, 6}], [{%{run | kicking: true}, 40}, {run, 32}]},
+  {"bow-run-shot", [ground], [{run, 30}], [{%{run | kicking: true}, 3}, {run, 32}]},
+  {"bow-charge-run", [ground], [{run, 30}], [{%{run | kicking: true}, 70}, {run, 32}]},
   {"bow-run-blow", [ground], [{run, 30}], [{%{run | punching: true}, 2}, {run, 28}]},
   {"bow-air-shot", [ground], [{look, 28}], [{charge, 14}, {look, 28}]},
   {"bow-air-blow", [ground], [{look, 40}, {%{look | jump: true}, 8}], [{slash, 2}, {look, 28}]},
@@ -223,7 +233,8 @@ moves = [
    [{%{swing | kicking: true}, 40}, {swing, 32}]},
   {"bow-rope-blow", beam, [{hook, 16}, {swing, 30}],
    [{%{swing | punching: true}, 2}, {swing, 28}]},
-  {"crossbow-walk", [ground], [{charge, 100}, {go, 20}], [{go, 28}]},
+  {"crossbow-walk", [ground], [{go, 40}], [{go, 28}]},
+  {"crossbow-aim-walk", [ground], [{charge, 100}], [{look, 16}, {run, 60}]},
   {"crossbow-blow", [ground], [{look, 40}], [{slash, 2}, {look, 26}]},
   {"crossbow-blow-back", [ground], [{look, 40}, {slash, 2}, {look, 32}],
    [{slash, 2}, {look, 28}]},
@@ -238,24 +249,23 @@ moves = [
    [{%{swing | punching: true}, 2}, {swing, 26}]},
   {"crossbow-load", [ground], [{look, 30}], [{charge, 78}, {look, 10}]},
   {"crossbow-shot", [ground], [{charge, 110}], [{slash, 2}, {look, 32}]},
-  {"crossbow-run-load", [ground], [{run, 6}], [{%{run | kicking: true}, 76}, {run, 8}]},
-  {"crossbow-run-shot", [ground], [{charge, 100}, {run, 26}],
-   [{%{run | punching: true}, 2}, {run, 28}]},
+  {"crossbow-run-load", [ground], [{run, 30}], [{%{run | kicking: true}, 78}, {run, 24}]},
+  {"crossbow-run-shot", [ground], [{charge, 100}], [{%{run | punching: true}, 2}, {run, 28}]},
   {"crossbow-air-load", [ground], [{look, 1}], [{charge, 78}, {look, 8}]},
-  {"crossbow-air-shot", [ground], [{charge, 100}, {%{look | jump: true}, 8}],
-   [{slash, 2}, {look, 30}]},
+  {"crossbow-air-shot", [ground], [{charge, 100}],
+   [{%{look | jump: true}, 10}, {slash, 2}, {look, 30}]},
   {"crossbow-slide-load", [ground], [{run, 45}, {slide, 4}],
    [{%{slide | kicking: true}, 34}, {slide, 10}]},
-  {"crossbow-slide-shot", [ground], [{charge, 100}, {run, 45}, {slide, 6}],
-   [{%{slide | punching: true}, 2}, {slide, 26}]},
+  {"crossbow-slide-shot", [ground], [{charge, 100}],
+   [{slide, 14}, {%{slide | punching: true}, 2}, {slide, 26}]},
   {"crossbow-roll-load", [ground], [{go, 40}, {%{go | rolling: true}, 26}, {look, 2}],
    [{charge, 78}, {look, 8}]},
-  {"crossbow-roll-shot", [ground],
-   [{charge, 100}, {go, 40}, {%{go | rolling: true}, 26}, {look, 6}], [{slash, 2}, {look, 30}]},
+  {"crossbow-roll-shot", [ground], [{charge, 100}, {go, 40}, {%{go | rolling: true}, 26}],
+   [{look, 24}, {slash, 2}, {look, 30}]},
   {"crossbow-rope-load", beam, [{hook, 16}, {swing, 8}],
    [{%{swing | kicking: true}, 78}, {swing, 8}]},
-  {"crossbow-rope-shot", beam, [{hook, 16}, {%{swing | kicking: true}, 80}, {swing, 20}],
-   [{%{swing | punching: true}, 2}, {swing, 30}]},
+  {"crossbow-rope-shot", beam, [{hook, 16}, {%{swing | kicking: true}, 80}],
+   [{swing, 20}, {%{swing | punching: true}, 2}, {swing, 30}]},
   # The archer of the playground draws and shoots at the one who is filmed.
   {"archer-attack", [ground], [{look, 12}], [{look, 90}]}
 ]
@@ -291,6 +301,9 @@ starts = %{
   "heavy-landing" => {0.5, 11.0, 0.5},
   "rolling-landing" => {0.5, 11.0, 0.5}
 }
+
+# How fast a move begins where nobody gets by running: with a loaded crossbow, after a leap from a rope.
+fast = %{"crossbow-run-shot" => {0.0, 0.0, -9.0}, "crossbow-slide-shot" => {0.0, 0.0, -9.0}}
 
 # Every block of a bounce is as bouncy as a trampoline.
 {:ok, bouncy} = Providers.Surface.lower(%Surface{bounciness: 0.75}, %{})
@@ -380,6 +393,7 @@ lines =
 
     run = fn shown, others ->
       {start, _, _} = List.last(steps.(start, before, world, others))
+      start = %{start | velocity: Map.get(fast, name, start.velocity)}
       steps.(start, shown, world, others)
     end
 

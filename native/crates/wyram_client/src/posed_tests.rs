@@ -1181,8 +1181,9 @@ fn the_other_hand_reaches_the_string_and_the_stock_of_a_crossbow() {
     let pixels = |x: f32, y: f32, z: f32| Vec3::new(x, y, z) * 0.125;
     for body in ["", "running_", "falling_", "sliding_", "rising_", "rope_"] {
         for (left, side) in [(false, ""), (true, "_left")] {
-            for kind in ["load", "shot"] {
-                if (body, kind) == ("rope_", "shot") {
+            for kind in ["load", "aim", "shot"] {
+                // A run has the same aim as standing.
+                if body == "rope_" && kind != "load" || (body, kind) == ("running_", "aim") {
                     continue;
                 }
                 let id = format!("wyram:{body}crossbow_{kind}{side}");
@@ -1198,6 +1199,42 @@ fn the_other_hand_reaches_the_string_and_the_stock_of_a_crossbow() {
                     let [_, wanted, other] = rig.palms(&pose, left, at);
                     let miss = other.distance(wanted) * 8.;
                     assert!(miss < 0.6, "{id} at {step}: {miss} pixels");
+                }
+            }
+        }
+    }
+}
+
+/// The string of a crossbow that is ready to shoot goes past the other arm, not through it.
+#[test]
+fn the_string_of_a_crossbow_never_crosses_the_other_arm() {
+    let rig = dwarf();
+    let Catalog { poses, .. } =
+        serde_json::from_str(include_str!("fixtures/dwarves.json")).unwrap();
+    let poses = Poses::import(poses);
+    let pixels = |x: f32, y: f32, z: f32| Vec3::new(x, y, z) * 0.125;
+    let grip = pixels(0., 0.4, -1.7);
+    for body in ["", "running_", "falling_", "sliding_", "rising_"] {
+        for (left, side) in [(false, ""), (true, "_left")] {
+            for (kind, steps) in [("aim", 0..=100), ("shot", 0..=0), ("shot", 1..=100)] {
+                if (body, kind) == ("running_", "aim") {
+                    continue;
+                }
+                let id = format!("wyram:{body}crossbow_{kind}{side}");
+                let motion = poses.get(&id).expect(&id);
+                // The shot lets go of the string.
+                let middle = if steps == (1..=100) { -2.5 } else { -0.5 };
+                let middle = pixels(0., 1.5, middle);
+                for step in steps {
+                    let mut pose = motion.pose(&rig, [0.; 2], step as f32 / 100.);
+                    rig.grasp(&mut pose, left, grip, 1.);
+                    for end in [3.5, -3.5].map(|x| pixels(x, 1.5, -2.65)) {
+                        for part in 0..=40 {
+                            let at = middle.lerp(end, part as f32 / 40.);
+                            let inside = rig.in_other_arm(&pose, left, at);
+                            assert!(!inside, "{id} at {step}%: {at} is in the arm");
+                        }
+                    }
                 }
             }
         }

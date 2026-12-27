@@ -1,12 +1,14 @@
 defmodule Wyram.Ability.Draw do
   @moduledoc """
   Draws while `kicking` in the input is held, and shoots on release: a bow, or an arm that winds up to throw.
-  The legs stay free meanwhile.
+  It aims meanwhile, so it only walks slowly.
 
   - `seconds` is how long a full draw takes. `least_speed` and `least_harm` are those of a shot without any
     draw, and `speed` and `harm` those of a full one, as in a `Wyram.Entity.Shot`. In between both grow
     evenly, so a longer draw never gives a worse shot.
   - `push` and `lift` are those of a full shot.
+  - `pace` is how fast the creature walks while it draws, in blocks per second. Whoever sneaks isn't slowed
+    further. It counts on the ground only, as in `Wyram.Ability.Walk`.
   - `cooldown` is the time between two shots, in seconds. A draw that begins earlier waits for it.
   - `thrown` says that the weapon itself flies. The hand is then empty until the cooldown is over.
   - `run_speed` and `after_roll` tell the movements apart, as in `Wyram.Ability.Kick`.
@@ -34,6 +36,7 @@ defmodule Wyram.Ability.Draw do
       harm: {0.3, {:number, 0.0, 10.0}},
       push: {3.0, {:number, 0.0, 100.0}},
       lift: {0.0, {:number, -100.0, 100.0}},
+      pace: {2.0, {:number, 0.01, 100.0}},
       cooldown: {0.5, {:number, 0.02, 10.0}},
       thrown: {false, :boolean},
       run_speed: {7.0, {:number, 0.01, 100.0}},
@@ -92,6 +95,10 @@ defmodule Wyram.Ability.Draw do
     end
     |> publish()
   end
+
+  @impl true
+  def move(%{state: %{drawn: nil}} = turn), do: turn
+  def move(turn), do: Blow.aim(turn)
 
   defp wants?(turn, pressed), do: turn.input.kicking and (pressed or turn.state.drawn != nil)
 

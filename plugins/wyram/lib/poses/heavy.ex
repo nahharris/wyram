@@ -469,29 +469,29 @@ defmodule Wyram.Poses.Heavy do
     }
   end
 
-  # Head first, held tight.
+  # Upright at the shoulder, and the body leans into the run.
   defsides RamCharge, RamChargeLeft do
     %{
       length: 0.25,
-      blend: 0.08,
-      own_view: %{parts: [:right_arm, :left_arm], raise: -2},
+      blend: 0.15,
+      own_view: %{parts: [:right_arm, :left_arm], raise: 2},
       others: :move,
       frames: [
         {0.0,
          %{
-           torso: {16, 0, 8},
-           head: {-12, 0, -8},
-           right_arm: {54, -23, -49},
-           right_lower_arm: 34,
-           right_hand: {2, 55, 22}
+           torso: {12, 0, 22},
+           head: {-9, 0, -21},
+           right_arm: {52, -17, -50},
+           right_lower_arm: 79,
+           right_hand: {55, 25, -8}
          }},
         {1.0,
          %{
-           torso: {26, 0, 14},
-           head: {-20, 0, -13},
-           right_arm: {56, -31, -47},
-           right_lower_arm: 19,
-           right_hand: {8, 43, 24}
+           torso: {14, 0, 22},
+           head: {-10, 0, -21},
+           right_arm: {50, -17, -50},
+           right_lower_arm: 78,
+           right_hand: {56, 24, -9}
          }}
       ]
     }
@@ -507,11 +507,35 @@ defmodule Wyram.Poses.Heavy do
       frames: [
         {0.0,
          %{
-           torso: {26, 0, 14},
-           head: {-20, 0, -13},
-           right_arm: {56, -31, -47},
-           right_lower_arm: 19,
-           right_hand: {8, 43, 24}
+           torso: {14, 0, 22},
+           head: {-10, 0, -21},
+           right_arm: {50, -17, -50},
+           right_lower_arm: 78,
+           right_hand: {56, 24, -9}
+         }},
+        {0.035,
+         %{
+           torso: {23, 0, 14},
+           head: {-17, 0, -13},
+           right_arm: {56, -20, -48},
+           right_lower_arm: 66,
+           right_hand: {38, 31, -10}
+         }},
+        {0.07,
+         %{
+           torso: {30, 0, 6},
+           head: {-22, 0, -6},
+           right_arm: {62, -23, -46},
+           right_lower_arm: 52,
+           right_hand: {20, 40, -3}
+         }},
+        {0.105,
+         %{
+           torso: {38, 0, -4},
+           head: {-28, 0, 4},
+           right_arm: {72, -29, -43},
+           right_lower_arm: 23,
+           right_hand: {-6, 47, 22}
          }},
         {0.14,
          %{
