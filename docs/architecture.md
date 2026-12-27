@@ -22,6 +22,19 @@ The graphics card keeps 16 bytes for each solid face of a loaded chunk, and 16 f
 
 Development builds can keep four whole corners for each solid face instead, as before. Set `WYRAM_PACKED_CHUNKS=0` when the client starts, or compare both ways with `mise run pictures -- -Ways game,loose-chunks`. Frame captures record what these faces take as `chunk_bytes`.
 
+What the solid faces of the loaded chunks take in the scenes of `mise run pictures`, in bytes, with whole corners before and records now:
+
+| Scene | 11 chunks, before | 11 chunks, now | 16 chunks, before | 16 chunks, now |
+| --- | ---: | ---: | ---: | ---: |
+| woodland | 27,116,800 | 6,812,960 | 65,635,904 | 16,499,008 |
+| cave | 13,516,736 | 3,416,880 | 33,927,040 | 8,571,872 |
+| sealed-cave | 667,840 | 186,544 | 4,117,120 | 1,074,688 |
+| lake | 8,921,984 | 2,257,424 | 26,012,800 | 6,572,128 |
+| underwater | 9,382,976 | 2,374,688 | 25,618,944 | 6,474,736 |
+| island | 3,587,904 | 902,816 | 3,587,904 | 902,816 |
+| dusk | 30,011,072 | 7,536,096 | 66,936,192 | 16,817,888 |
+| storm | 37,828,864 | 9,494,416 | 77,218,176 | 19,393,632 |
+
 Run `mise run bench` to record serial and four-region concurrent chunk generation, warm block reads, and edit latency. The JSON format and comparison command are documented in [benchmarking.md](benchmarking.md). This measures engine paths, not renderer frame time or a full-game speedup. Benchmark output is deliberately not a CI threshold because CPU topology and runner load vary.
 
 A creature's body and abilities own its movement tuning. Abilities propose motion through the public `Wyram.Ability` contract. The engine batches queries by phase, including rays and checks at the proposed destination, resolves collision and owns the position. Guards can constrain arrivals even during another ability’s action. Corrected motion goes through collision again. `Wyram.Character.State` holds position, velocity, grounding, the current action and the private state of each ability. `Characters` stores dense bodies in one shared owner, with bounded native query batches and an ETS latest-snapshot slot; at most one notification waits in ClientPort. Native collision treats missing chunks as unavailable and checks complete feet-space AABBs with analytic axis sweeps. For each blocked axis it also reports the block and the side that the body covers the most of. The engine turns that into the surface that abilities read. A second native call per batch says how deep the bodies end up in liquids. It uses the same chunks, and is left out in games without liquids. See [gameplay-plan.md](gameplay-plan.md) for postures, traversal and reusable presentation.
