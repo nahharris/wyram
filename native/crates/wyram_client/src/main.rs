@@ -2538,6 +2538,30 @@ mod tests {
     }
     use super::*;
     #[test]
+    fn changing_full_detail_sends_the_fitted_view_without_reloading() {
+        for (wish, rings) in [(11, 5), (22, 4), (44, 3)] {
+            let (outbound, worker) =
+                outbound::Outbound::start(Vec::<u8>::new(), |_| panic!("write failed"));
+            let mut game = Game::new();
+            game.outbound = Some(outbound);
+            game.hud.settings.detail = Some(wish);
+            game.hud.settings.rings = 5;
+            game.apply_settings();
+            game.apply_settings();
+            drop(game);
+            let bytes = worker.join().unwrap().unwrap();
+            let packet: serde_json::Value = serde_json::from_slice(&bytes[4..]).unwrap();
+            assert_eq!(packet["type"], "view");
+            assert_eq!(packet["near"], 11);
+            assert_eq!(packet["rings"], rings);
+            assert_eq!(
+                packet.get("detail").and_then(|v| v.as_i64()),
+                (wish > 11).then_some(i64::from(wish))
+            );
+        }
+    }
+
+    #[test]
     fn empty_hand_sends_the_look_at_the_click_before_an_input_tick() {
         let (outbound, worker) =
             outbound::Outbound::start(Vec::<u8>::new(), |_| panic!("write failed"));

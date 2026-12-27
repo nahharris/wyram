@@ -24,3 +24,14 @@ pub fn least_rings(near: i32) -> u8 {
         .find(|rings| near << rings >= LEAST_REACH)
         .unwrap_or(4)
 }
+
+/// A wish survives a temporary increase in loaded distance.
+pub const MAX_DETAIL: i32 = 44;
+
+pub fn detail(loaded: i32, wish: Option<i32>) -> i32 {
+    wish.unwrap_or(loaded).clamp(loaded, MAX_DETAIL)
+}
+
+pub fn shown(detail: i32, wish: u8) -> u8 {
+    wish.clamp(least_rings(detail), most_rings(detail))
+}

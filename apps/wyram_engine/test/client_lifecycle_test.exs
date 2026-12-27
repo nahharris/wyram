@@ -38,6 +38,24 @@ defmodule Wyram.Engine.ClientLifecycleTest do
     state
   end
 
+  test "the view packet fits every loaded radius and detail distance to the shared limits" do
+    table = Path.expand("../../../test/fixtures/rings.json", __DIR__)
+    state = %{playing(make_ref(), :ball, 2) | center: nil}
+
+    for [detail, least, most] <- table |> File.read!() |> Jason.decode!(),
+        near <- 2..min(16, detail)//1,
+        wish <- 0..5 do
+      extra = if near == detail, do: %{}, else: %{detail: detail}
+      view = ask(state, near, wish, extra)
+      assert view.view_radius == near
+      count = min(max(wish, least), most)
+      plan = view.distant.rings
+      assert length(plan) == count + if(near < detail, do: 1, else: 0)
+      assert hd(plan) == if(near < detail, do: {1, 0, detail}, else: {2, 0, detail * 2})
+      assert elem(List.last(plan), 2) == detail * 2 ** count
+    end
+  end
+
   test "detail changes only the tile plan and missing detail restores the old view" do
     state = playing(make_ref(), :ball, 3)
     for value <- [2, 45, 3.5, nil, "22"], do: assert(ask(state, 3, 3, %{detail: value}) == state)

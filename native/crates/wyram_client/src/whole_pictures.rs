@@ -56,6 +56,16 @@ const WAYS: &[Way] = &[
         allow: Allow::Nothing,
     },
     Way {
+        name: "loaded-detail",
+        change: |game| game.applied.detail = Some(game.applied.near),
+        allow: Allow::Nothing,
+    },
+    Way {
+        name: "widest-detail",
+        change: |game| game.applied.detail = Some(44),
+        allow: Allow::Nothing,
+    },
+    Way {
         name: "full-detail",
         change: |game| game.applied.detail = Some(22),
         allow: Allow::Nothing,
@@ -212,6 +222,7 @@ const MOMENT: f32 = 20.0;
 #[derive(Clone, Deserialize)]
 struct Scene {
     name: String,
+    near: i32,
     feet: [f32; 3],
     /// Degrees to the right of north and above the horizon.
     look: [f32; 2],
@@ -320,15 +331,17 @@ impl<'a> Stage<'a> {
             player[key] = value.clone();
         }
         receive(&mut game, hello);
+        game.applied.near = scene.near;
         change(&mut game);
-        let detail = game.applied.detail.is_some();
+        let detail = game.applied.detail() > scene.near;
         for packet in land {
             if !detail || !packet.starts_with(crate::distant::MAGIC) {
                 receive(&mut game, packet);
             }
         }
         if detail {
-            for packet in scene.read_packets(".detail.packets") {
+            for packet in scene.read_packets(&format!(".detail-{}.packets", game.applied.detail()))
+            {
                 receive(&mut game, &packet);
             }
         }
