@@ -90,3 +90,19 @@ fn the_view_honours_every_wish_that_fits() {
     kani::cover!(wish == Some(11) && loaded == 16 && shown == 4);
     kani::cover!(detail == 44 && shown == 3);
 }
+
+#[kani::proof]
+fn only_the_old_default_moves_once() {
+    let version: u32 = kani::any();
+    let near: i32 = kani::any();
+    let wish: Option<i32> = kani::any();
+    let count: u8 = kani::any();
+    let migrated = rings::upgraded_detail(version, near, wish, count);
+    match (version, near, wish, count) {
+        (0..=2, 11, None, 3) => assert!(migrated == Some(22), "old default stayed behind"),
+        _ => assert!(migrated == wish, "changed a chosen view"),
+    }
+    assert!(rings::upgraded_detail(3, near, migrated, count) == migrated);
+    kani::cover!(version == 2 && migrated != wish);
+    kani::cover!(version == 3 && near == 11 && count == 3 && migrated.is_none());
+}
