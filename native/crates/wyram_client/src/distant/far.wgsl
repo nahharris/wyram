@@ -9,7 +9,8 @@ struct View {
 @group(0) @binding(0) var<uniform> view: View;
 
 struct Output {
-  @builtin(position) position: vec4<f32>,
+  // The depth is drawn first, and light only where it matches. See `Graphics::render`.
+  @invariant @builtin(position) position: vec4<f32>,
   @location(0) world: vec3<f32>,
   @location(1) @interpolate(flat) paint: u32,
   @location(2) @interpolate(flat) ring: u32,
@@ -38,6 +39,11 @@ fn fogged(color: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
   let hidden = smoothstep(view.eye.w, view.end.x, length(away.xz));
   if hidden == 0.0 { return color; }
   return mix(color, air(normalize(away)), hidden);
+}
+
+// Only the depth of what stays.
+@fragment fn fs_depth(input: Output) {
+  if gives_way(input.world, input.paint, input.ring) { discard; }
 }
 
 // Most pixels of tiles near the eye give way to loaded chunks, so they leave before they are

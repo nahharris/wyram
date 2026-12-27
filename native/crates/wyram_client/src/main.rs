@@ -364,6 +364,10 @@ struct Graphics {
     queue: crate::gpu::Queue,
     config: wgpu::SurfaceConfiguration,
     pipeline: crate::gpu::RenderPipeline,
+    /// Only the depth of the solid faces of chunks.
+    depth_pipeline: crate::gpu::RenderPipeline,
+    /// Their light, where their depth is the one that is there already.
+    matching_pipeline: crate::gpu::RenderPipeline,
     blended_pipeline: crate::gpu::RenderPipeline,
     spray_pipeline: crate::gpu::RenderPipeline,
     blended: transparency::BlendedMeshes,
@@ -384,6 +388,10 @@ struct Graphics {
     sprays: HashMap<[i32; 3], (crate::gpu::Buffer, u32)>,
     #[cfg(diagnostics)]
     culling: bool,
+    /// Whether the depth of solid land is drawn before its light, so that only the land in the
+    /// picture is lit.
+    #[cfg(diagnostics)]
+    depth_first: bool,
     /// Whether to read the next frame back, and the result of that.
     #[cfg(diagnostics)]
     picture_wanted: bool,
@@ -549,29 +557,43 @@ impl Graphics {
         let backdrop = Self::backdrop(&device, &layout);
         let rain = Self::rain(&device, &layout);
         let shader = light::shader(&device, "Voxel shader", include_str!("shader.wgsl"));
-        let make_pipeline = |blended, spray| {
+        // Depth needs neither paint nor light.
+        let depth_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("Voxel depth pipeline layout"),
+            bind_group_layouts: &[Some(&camera_layout)],
+            immediate_size: 0,
+        });
+        // A pipeline draws only depth, or light where the depth matches, or light where nothing
+        // nearer is.
+        let make_pipeline = |blended, spray, depth: Option<bool>| {
+            let color = [Some(wgpu::ColorTargetState {
+                format: film::FORMAT,
+                blend: if blended {
+                    Some(wgpu::BlendState::ALPHA_BLENDING)
+                } else {
+                    None
+                },
+                write_mask: wgpu::ColorWrites::ALL,
+            })];
+            let matching = depth == Some(false);
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("Voxel pipeline"),
-                layout: Some(&layout),
+                layout: Some(if depth == Some(true) {
+                    &depth_layout
+                } else {
+                    &layout
+                }),
                 vertex: wgpu::VertexState {
                     module: &shader,
                     entry_point: Some("vs_main"),
                     compilation_options: Default::default(),
                     buffers: &[Some(Vertex::layout())],
                 },
-                fragment: Some(wgpu::FragmentState {
+                fragment: (depth != Some(true)).then(|| wgpu::FragmentState {
                     module: &shader,
                     entry_point: Some(if spray { "fs_spray" } else { "fs_main" }),
                     compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: film::FORMAT,
-                        blend: if blended {
-                            Some(wgpu::BlendState::ALPHA_BLENDING)
-                        } else {
-                            None
-                        },
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
+                    targets: &color,
                 }),
                 primitive: wgpu::PrimitiveState {
                     // Liquid surfaces stay visible from below, and the sheets of sprays from
@@ -582,8 +604,12 @@ impl Graphics {
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: wgpu::TextureFormat::Depth32Float,
                     // Fog needs to know where the surface of the water is.
-                    depth_write_enabled: Some(true),
-                    depth_compare: Some(DEPTH_COMPARE),
+                    depth_write_enabled: Some(!matching),
+                    depth_compare: Some(if matching {
+                        wgpu::CompareFunction::Equal
+                    } else {
+                        DEPTH_COMPARE
+                    }),
                     stencil: Default::default(),
                     bias: Default::default(),
                 }),
@@ -592,9 +618,11 @@ impl Graphics {
                 cache: None,
             })
         };
-        let pipeline = make_pipeline(false, false);
-        let blended_pipeline = make_pipeline(true, false);
-        let spray_pipeline = make_pipeline(false, true);
+        let pipeline = make_pipeline(false, false, None);
+        let depth_pipeline = make_pipeline(false, false, Some(true));
+        let matching_pipeline = make_pipeline(false, false, Some(false));
+        let blended_pipeline = make_pipeline(true, false, None);
+        let spray_pipeline = make_pipeline(false, true, None);
         let characters = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Character vertex batch"),
             size: (characters::MAX_VERTICES * size_of::<Vertex>()) as u64,
@@ -607,6 +635,8 @@ impl Graphics {
             queue,
             config,
             pipeline,
+            depth_pipeline,
+            matching_pipeline,
             blended_pipeline,
             spray_pipeline,
             blended: transparency::BlendedMeshes::default(),
@@ -626,6 +656,8 @@ impl Graphics {
             sprays: HashMap::new(),
             #[cfg(diagnostics)]
             culling,
+            #[cfg(diagnostics)]
+            depth_first: std::env::var("WYRAM_DEPTH_FIRST").as_deref() != Ok("0"),
             #[cfg(diagnostics)]
             picture_wanted: false,
             #[cfg(diagnostics)]
@@ -978,6 +1010,61 @@ impl Graphics {
                 }
             },
         );
+        let chunks = self
+            .meshes
+            .iter()
+            .filter(|(key, _)| {
+                #[cfg(diagnostics)]
+                if !self.culling {
+                    return true;
+                }
+                frustum.intersects_chunk(**key)
+            })
+            .map(|(key, mesh)| {
+                let low = key.map(|chunk| chunk as f32 * 16.0);
+                let high = low.map(|v| v + 16.0);
+                (frustum::distance_squared(position, low, high), mesh)
+            })
+            .collect();
+        let chunks = frustum::nearest_first(chunks);
+        let tiles = distant.map(|distant| (distant, distant.in_sight((&frustum, position))));
+        #[cfg(diagnostics)]
+        let depth_first = self.depth_first;
+        #[cfg(not(diagnostics))]
+        let depth_first = true;
+        // Solid land leaves its depth first. Then only the faces in the picture are lit, and none
+        // that a nearer one covers afterwards.
+        if depth_first {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("Depth"),
+                color_attachments: &[],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &self.depth,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(0.0),
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.depth_pipeline);
+            pass.set_bind_group(0, &self.camera_group, &[]);
+            self.chunk_indices.bind(&mut pass);
+            for (buffer, count) in &chunks {
+                pass.set_vertex_buffer(0, buffer.slice(..));
+                pass.draw_indexed(0..*count, 0, 0..1);
+                #[cfg(diagnostics)]
+                {
+                    self.sample.opaque_draws += 1;
+                }
+            }
+            if let Some((distant, tiles)) = &tiles {
+                distant.draw(&mut pass, tiles, distant::Part::Depth);
+            }
+        }
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("World"),
@@ -998,7 +1085,11 @@ impl Graphics {
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &self.depth,
                     depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(0.0),
+                        load: if depth_first {
+                            wgpu::LoadOp::Load
+                        } else {
+                            wgpu::LoadOp::Clear(0.0)
+                        },
                         store: wgpu::StoreOp::Store,
                     }),
                     stencil_ops: None,
@@ -1007,30 +1098,38 @@ impl Graphics {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            pass.set_pipeline(&self.pipeline);
-            pass.set_bind_group(0, &self.camera_group, &[]);
             pass.set_bind_group(1, &self.painter.group, &[]);
             pass.set_bind_group(2, &self.light.group, &[]);
-            let in_sight = self
-                .meshes
-                .iter()
-                .filter(|(key, _)| {
-                    #[cfg(diagnostics)]
-                    if !self.culling {
-                        return true;
-                    }
-                    frustum.intersects_chunk(**key)
-                })
-                .map(|(key, mesh)| {
-                    let low = key.map(|chunk| chunk as f32 * 16.0);
-                    let high = low.map(|v| v + 16.0);
-                    (frustum::distance_squared(position, low, high), mesh)
-                })
-                .collect();
+            // Where two faces are in the same place, the first one stays if a face has to be
+            // nearer, and the last one if its depth only has to match. So everything that only
+            // has to match goes backwards: tiles before chunks, the nearest last, and the faces
+            // of each from the last to the first.
+            if depth_first && let Some((distant, tiles)) = &tiles {
+                distant.draw(&mut pass, tiles, distant::Part::Matching);
+            }
+            pass.set_pipeline(if depth_first {
+                &self.matching_pipeline
+            } else {
+                &self.pipeline
+            });
+            pass.set_bind_group(0, &self.camera_group, &[]);
             self.chunk_indices.bind(&mut pass);
-            for (buffer, count) in frustum::nearest_first(in_sight) {
+            for at in 0..chunks.len() {
+                let (buffer, count) = chunks[if depth_first {
+                    chunks.len() - 1 - at
+                } else {
+                    at
+                }];
                 pass.set_vertex_buffer(0, buffer.slice(..));
-                pass.draw_indexed(0..*count, 0, 0..1);
+                pass.draw_indexed(
+                    if depth_first {
+                        self.chunk_indices.backwards(0..*count / 6)
+                    } else {
+                        0..*count
+                    },
+                    0,
+                    0..1,
+                );
                 #[cfg(diagnostics)]
                 {
                     self.sample.opaque_draws += 1;
@@ -1042,11 +1141,16 @@ impl Graphics {
                 }
             }
             if seen > 0 {
+                pass.set_pipeline(&self.pipeline);
                 pass.set_vertex_buffer(0, self.characters.slice(..));
                 pass.draw(0..seen as u32, 0..1);
             }
-            if let Some(distant) = &self.distant {
-                distant.draw(&mut pass, (&frustum, position));
+            if let Some((distant, tiles)) = &tiles {
+                #[cfg(diagnostics)]
+                if !depth_first {
+                    distant.draw(&mut pass, tiles, distant::Part::Solid);
+                }
+                distant.draw(&mut pass, tiles, distant::Part::Liquid);
                 #[cfg(diagnostics)]
                 distant.report_drawn(&mut self.sample);
                 pass.set_bind_group(0, &self.camera_group, &[]);

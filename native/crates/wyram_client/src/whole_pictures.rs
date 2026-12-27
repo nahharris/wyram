@@ -155,6 +155,12 @@ const WAYS: &[Way] = &[
         },
         allow: Allow::Nothing,
     },
+    // Solid land is lit as it is drawn, also where nearer land covers it afterwards.
+    Way {
+        name: "light-everything",
+        change: |game| game.graphics.as_mut().unwrap().depth_first = false,
+        allow: Allow::Nothing,
+    },
 ];
 /// What is compared if nobody asks for something else. The rest is compared with the first.
 const USUAL: &str = "game,game,all-chunks";

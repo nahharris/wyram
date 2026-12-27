@@ -2,7 +2,8 @@ struct Camera { view_projection: mat4x4<f32> }
 @group(0) @binding(0) var<uniform> camera: Camera;
 
 struct Output {
-  @builtin(position) position: vec4<f32>,
+  // The depth is drawn first, and light only where it matches. See `Graphics::render`.
+  @invariant @builtin(position) position: vec4<f32>,
   @location(0) world: vec3<f32>,
   @location(1) @interpolate(flat) paint: u32,
 }

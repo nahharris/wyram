@@ -275,8 +275,12 @@ impl Scene {
             }
             pass.set_bind_group(1, &self.painter.group, &[]);
             pass.set_bind_group(2, &self.light.group, &[]);
-            self.renderer
-                .draw(&mut pass, (&Frustum::new(matrix), eye), &self.coverage);
+            let seen = self
+                .renderer
+                .in_sight((&Frustum::new(matrix), eye), &self.coverage);
+            for part in [Part::Solid, Part::Liquid] {
+                self.renderer.draw(&mut pass, &seen, part);
+            }
         }
         self.read(encoder, &image)
     }

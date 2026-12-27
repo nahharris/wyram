@@ -44,19 +44,24 @@ impl Buffers {
         pass: &mut crate::gpu::RenderPass<'_>,
         #[cfg_attr(not(diagnostics), expect(unused_variables))] key: &TileKey,
         quads: Range<u32>,
+        backwards: Option<&crate::quads::Indices>,
     ) {
+        let indices = |quads: Range<u32>| match backwards {
+            Some(indices) => indices.backwards(quads),
+            None => quads.start * 6..quads.end * 6,
+        };
         match &self.faces {
             Faces::Packed(group) => {
                 let [start, end] = [quads.start, quads.end].map(|quad| packed::FIRST + quad);
                 pass.set_bind_group(FACES, group, &[]);
                 // The instance names the record of the tile.
-                pass.draw_indexed(start * 6..end * 6, 0, 0..1);
+                pass.draw_indexed(indices(start..end), 0, 0..1);
             }
             #[cfg(diagnostics)]
             Faces::Loose(vertices) => {
                 pass.set_vertex_buffer(0, vertices.slice(..));
                 let ring = u32::from(ring(key[0]));
-                pass.draw_indexed(quads.start * 6..quads.end * 6, 0, ring..ring + 1);
+                pass.draw_indexed(indices(quads), 0, ring..ring + 1);
             }
         }
     }
@@ -71,6 +76,52 @@ impl Buffers {
     }
 }
 
+/// Which faces of tiles a draw is for, and how they meet the depth that is there.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Part {
+    /// Only the depth of solid faces.
+    Depth,
+    /// Solid faces where their depth is the one that is there already.
+    Matching,
+    /// Solid faces where nothing nearer is, as before the depth came first.
+    #[cfg(any(test, diagnostics))]
+    Solid,
+    Liquid,
+}
+
+struct Pipelines {
+    depth: crate::gpu::RenderPipeline,
+    matching: crate::gpu::RenderPipeline,
+    #[cfg(any(test, diagnostics))]
+    solid: crate::gpu::RenderPipeline,
+    liquid: crate::gpu::RenderPipeline,
+}
+
+impl Pipelines {
+    fn new(pipeline: impl Fn(Part) -> crate::gpu::RenderPipeline) -> Self {
+        Self {
+            depth: pipeline(Part::Depth),
+            matching: pipeline(Part::Matching),
+            #[cfg(any(test, diagnostics))]
+            solid: pipeline(Part::Solid),
+            liquid: pipeline(Part::Liquid),
+        }
+    }
+
+    fn of(&self, part: Part) -> &crate::gpu::RenderPipeline {
+        match part {
+            Part::Depth => &self.depth,
+            Part::Matching => &self.matching,
+            #[cfg(any(test, diagnostics))]
+            Part::Solid => &self.solid,
+            Part::Liquid => &self.liquid,
+        }
+    }
+}
+
+/// The tiles in sight of the eye, the nearest first.
+pub struct Seen<'a>(Vec<(&'a TileKey, &'a Buffers)>);
+
 pub struct Renderer {
     /// How to bind the faces of one tile.
     faces: wgpu::BindGroupLayout,
@@ -78,9 +129,8 @@ pub struct Renderer {
     #[cfg(diagnostics)]
     pub loose: bool,
     #[cfg(diagnostics)]
-    loose_pipelines: [crate::gpu::RenderPipeline; 2],
-    solid: crate::gpu::RenderPipeline,
-    liquid: crate::gpu::RenderPipeline,
+    loose_pipelines: Pipelines,
+    pipelines: Pipelines,
     view: crate::gpu::Buffer,
     group: crate::gpu::BindGroup,
     /// Two triangles per quad, shared by all tiles.
@@ -287,12 +337,24 @@ impl Renderer {
         let groups = [Some(layout), Some(paint), Some(light), Some(&shared.faces)];
         let source = [super::COVERAGE, include_str!("far.wgsl"), super::LOOSE].concat();
         let shader = light::shader(device, "Distant shader", &source);
-        let pipeline = |liquid: bool, entry, groups: &[_], buffers: &[_]| {
+        let pipeline = |part: Part, entry, groups: &[_], buffers: &[_]| {
+            let liquid = part == Part::Liquid;
+            let matching = part == Part::Matching;
+            let mut groups = groups.to_vec();
+            if part == Part::Depth {
+                // Depth needs neither paint nor light.
+                groups[1..3].fill(None);
+            }
             let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("Distant pipeline layout"),
-                bind_group_layouts: groups,
+                bind_group_layouts: &groups,
                 immediate_size: 0,
             });
+            let color = [Some(wgpu::ColorTargetState {
+                format,
+                blend: liquid.then_some(wgpu::BlendState::ALPHA_BLENDING),
+                write_mask: wgpu::ColorWrites::ALL,
+            })];
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("Distant pipeline"),
                 layout: Some(&layout),
@@ -304,13 +366,13 @@ impl Renderer {
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,
-                    entry_point: Some(if liquid { "fs_liquid" } else { "fs_solid" }),
+                    entry_point: Some(match part {
+                        Part::Depth => "fs_depth",
+                        Part::Liquid => "fs_liquid",
+                        _ => "fs_solid",
+                    }),
                     compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format,
-                        blend: liquid.then_some(wgpu::BlendState::ALPHA_BLENDING),
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
+                    targets: if part == Part::Depth { &[] } else { &color },
                 }),
                 primitive: wgpu::PrimitiveState {
                     cull_mode: (!liquid).then_some(wgpu::Face::Back),
@@ -319,8 +381,12 @@ impl Renderer {
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: wgpu::TextureFormat::Depth32Float,
                     // Fog needs to know where the surface of the water is.
-                    depth_write_enabled: Some(true),
-                    depth_compare: Some(crate::DEPTH_COMPARE),
+                    depth_write_enabled: Some(!matching),
+                    depth_compare: Some(if matching {
+                        wgpu::CompareFunction::Equal
+                    } else {
+                        crate::DEPTH_COMPARE
+                    }),
                     stencil: Default::default(),
                     bias: Default::default(),
                 }),
@@ -334,12 +400,11 @@ impl Renderer {
             #[cfg(diagnostics)]
             loose: loose::wanted(),
             #[cfg(diagnostics)]
-            loose_pipelines: [false, true].map(|liquid| {
+            loose_pipelines: Pipelines::new(|part| {
                 let corners = Some(loose::TileVertex::layout());
-                pipeline(liquid, "vs_loose", &groups[..3], &[corners])
+                pipeline(part, "vs_loose", &groups[..3], &[corners])
             }),
-            solid: pipeline(false, "vs_main", &groups, &[]),
-            liquid: pipeline(true, "vs_main", &groups, &[]),
+            pipelines: Pipelines::new(|part| pipeline(part, "vs_main", &groups, &[])),
             view,
             group,
             indices: crate::quads::Indices::default(),
@@ -509,20 +574,14 @@ impl Renderer {
         let shown = shown.filter(|(key, tile)| !quads(tile).is_empty() && coverage.shows(key));
         let shown = shown.map(|(key, tile)| ([tile.low, tile.high], (key, tile)));
         for (key, tile) in reach.nearest_first(shown) {
-            tile.draw(pass, key, quads(tile));
+            tile.draw(pass, key, quads(tile), None);
         }
     }
 
-    /// Draws the tiles in sight, those nearest to the eye first.
-    pub fn draw(
-        &self,
-        pass: &mut crate::gpu::RenderPass<'_>,
-        (frustum, eye): (&Frustum, Vec3),
-        coverage: &Coverage,
-    ) {
-        if self.tiles.is_empty() {
-            return;
-        }
+    /// The tiles that a picture from there shows.
+    pub fn in_sight(&self, (frustum, eye): (&Frustum, Vec3), coverage: &Coverage) -> Seen<'_> {
+        #[cfg(diagnostics)]
+        self.drawn.set([0; 2]);
         let visible = self
             .tiles
             .iter()
@@ -531,36 +590,45 @@ impl Renderer {
             })
             .map(|(key, tile)| (distance_squared(eye, tile.low, tile.high), (key, tile)))
             .collect();
-        let visible = nearest_first(visible);
+        Seen(nearest_first(visible))
+    }
+
+    /// Draws one part of the tiles in sight.
+    pub fn draw(&self, pass: &mut crate::gpu::RenderPass<'_>, Seen(seen): &Seen, part: Part) {
+        if seen.is_empty() {
+            return;
+        }
         pass.set_bind_group(0, &self.group, &[]);
         self.indices.bind(pass);
         #[cfg(diagnostics)]
-        let mut drawn = [0; 2];
-        let pipelines = [&self.solid, &self.liquid];
+        let mut drawn = self.drawn.get();
+        let pipelines = &self.pipelines;
         #[cfg(diagnostics)]
         let pipelines = if self.loose {
-            self.loose_pipelines.each_ref()
+            &self.loose_pipelines
         } else {
             pipelines
         };
-        for (pipeline, liquid) in pipelines.into_iter().zip([false, true]) {
-            pass.set_pipeline(pipeline);
-            for (key, tile) in &visible {
-                let quads = if liquid {
-                    tile.solid..tile.solid + tile.liquid
-                } else {
-                    0..tile.solid
-                };
-                if quads.is_empty() {
-                    continue;
-                }
-                #[cfg(diagnostics)]
-                {
-                    drawn[0] += 1;
-                    drawn[1] += quads.len();
-                }
-                tile.draw(pass, key, quads);
+        pass.set_pipeline(pipelines.of(part));
+        // Where two faces are in the same place, the first one stays if a face has to be nearer, and
+        // the last one if its depth only has to match. So those go backwards, tiles and faces.
+        let matching = part == Part::Matching;
+        for at in 0..seen.len() {
+            let (key, tile) = seen[if matching { seen.len() - 1 - at } else { at }];
+            let quads = if part == Part::Liquid {
+                tile.solid..tile.solid + tile.liquid
+            } else {
+                0..tile.solid
+            };
+            if quads.is_empty() {
+                continue;
             }
+            #[cfg(diagnostics)]
+            {
+                drawn[0] += 1;
+                drawn[1] += quads.len();
+            }
+            tile.draw(pass, key, quads, matching.then_some(&self.indices));
         }
         #[cfg(diagnostics)]
         self.drawn.set(drawn);

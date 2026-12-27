@@ -43,7 +43,7 @@ use crate::world::Descriptors;
 use coverage::Coverage;
 #[cfg(diagnostics)]
 use coverage::{Unfinished, View};
-pub use draw::Shared;
+pub use draw::{Part, Seen, Shared};
 use mesh::TileMesh;
 use place::TileKey;
 
@@ -425,9 +425,14 @@ impl Distant {
         self.renderer.loose = true;
     }
 
-    /// Draws what is in sight of the eye.
-    pub fn draw(&self, pass: &mut crate::gpu::RenderPass<'_>, sight: (&Frustum, Vec3)) {
-        self.renderer.draw(pass, sight, &self.coverage);
+    /// The tiles in sight of the eye.
+    pub fn in_sight(&self, sight: (&Frustum, Vec3)) -> Seen<'_> {
+        self.renderer.in_sight(sight, &self.coverage)
+    }
+
+    /// Draws one part of them.
+    pub fn draw(&self, pass: &mut crate::gpu::RenderPass<'_>, seen: &Seen, part: Part) {
+        self.renderer.draw(pass, seen, part);
     }
 
     /// Lets tiles enter the shadow maps in an order that other games can share.

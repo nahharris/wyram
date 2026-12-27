@@ -3,6 +3,7 @@
 use crate::gpu::{Buffer, Device, Queue, RenderPass};
 use crate::world::Vertex;
 
+/// All quads in their order, and then once more from the last to the first.
 #[derive(Default)]
 pub struct Indices(Option<(Buffer, u32)>);
 
@@ -15,6 +16,7 @@ impl Indices {
         }
         let quads = quads.next_power_of_two().max(4096);
         let indices: Vec<u32> = (0..quads)
+            .chain((0..quads).rev())
             .flat_map(|quad| CORNERS.map(|corner| quad * 4 + corner))
             .collect();
         let buffer = device.create_buffer(&wgpu::BufferDescriptor {
@@ -25,6 +27,13 @@ impl Indices {
         });
         queue.write_buffer(&buffer, 0, bytemuck::cast_slice(&indices));
         self.0 = Some((buffer, quads));
+    }
+
+    /// Where the indices of some quads are from the last one to the first. Of two faces of a mesh in
+    /// the same place, the other one is then drawn last.
+    pub fn backwards(&self, quads: std::ops::Range<u32>) -> std::ops::Range<u32> {
+        let size = self.0.as_ref().map_or(0, |(_, size)| *size);
+        (2 * size - quads.end) * 6..(2 * size - quads.start) * 6
     }
 
     pub fn bind(&self, pass: &mut RenderPass<'_>) {
