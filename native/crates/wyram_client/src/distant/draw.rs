@@ -17,6 +17,7 @@ use super::packed::{self, Record};
 use super::place::ring;
 use super::place::{SIDE, TileKey};
 use super::top::{self, Tops};
+use crate::facing::{self, Groups};
 use crate::frustum::{Frustum, distance_squared, nearest_first};
 use crate::light;
 use crate::pages::{Kind, Pages};
@@ -34,6 +35,7 @@ enum Faces {
 
 struct Buffers {
     faces: Faces,
+    groups: Groups,
     solid: u32,
     liquid: u32,
     low: [f32; 3],
@@ -83,6 +85,9 @@ pub struct Renderer {
     /// Whether tiles keep whole corners instead, to compare the two.
     #[cfg(diagnostics)]
     pub loose: bool,
+    /// Whether to leave out faces that point away from the eye.
+    #[cfg(diagnostics)]
+    pub facing: bool,
     #[cfg(diagnostics)]
     loose_pipelines: [crate::gpu::RenderPipeline; 2],
     solid: crate::gpu::RenderPipeline,
@@ -351,6 +356,8 @@ impl Renderer {
             #[cfg(diagnostics)]
             loose: loose::wanted(),
             #[cfg(diagnostics)]
+            facing: facing::wanted(),
+            #[cfg(diagnostics)]
             loose_pipelines: [false, true].map(|liquid| {
                 let corners = Some(loose::TileVertex::layout());
                 pipeline(liquid, "vs_loose", &groups[..3], &[corners])
@@ -445,6 +452,7 @@ impl Renderer {
         self.changed.push([low, high]);
         let tile = Buffers {
             faces,
+            groups: mesh.groups,
             solid: mesh.solid.len() as u32,
             liquid: mesh.liquid.len() as u32,
             low,
@@ -575,20 +583,25 @@ impl Renderer {
         for (pipeline, liquid) in pipelines.into_iter().zip([false, true]) {
             pass.set_pipeline(pipeline);
             for (key, tile) in &visible {
-                let quads = if liquid {
-                    tile.solid..tile.solid + tile.liquid
+                let runs = if liquid {
+                    facing::all(tile.solid..tile.solid + tile.liquid)
                 } else {
-                    0..tile.solid
+                    tile.groups.runs(eye.into())
                 };
-                if quads.is_empty() {
-                    continue;
-                }
                 #[cfg(diagnostics)]
-                {
-                    drawn[0] += 1;
-                    drawn[1] += quads.len();
+                let runs = if self.facing || liquid {
+                    runs
+                } else {
+                    facing::all(0..tile.solid)
+                };
+                for quads in runs.into_iter().filter(|quads| !quads.is_empty()) {
+                    #[cfg(diagnostics)]
+                    {
+                        drawn[0] += 1;
+                        drawn[1] += quads.len();
+                    }
+                    tile.draw(pass, key, quads, (&self.pages, &mut bound));
                 }
-                tile.draw(pass, key, quads, (&self.pages, &mut bound));
             }
         }
         #[cfg(diagnostics)]

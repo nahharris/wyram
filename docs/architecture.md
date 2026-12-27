@@ -20,6 +20,14 @@ The faces of loaded chunks lie together in a few large buffers, and so do those 
 
 [Proofs](../verification/README.md) show that no room ever has two owners. Development builds can give each mesh a buffer of its own instead, as before. Set `WYRAM_SHARED_BUFFERS=0` when the client starts, or compare both ways with `mise run pictures -- -Ways game,own-buffers`. Frame captures record `face_buffers` and `face_buffer_bytes`.
 
+Solid faces are seen from one side only. Those of a chunk lie sorted in seven groups: one for each of the six ways that a face can look, and one for faces without such a direction. A group is skipped if the eye is behind every face in it. `facing.rs` sorts the faces of chunks and of distant tiles and finds the groups to draw:
+
+- Groups that an eye often sees together lie next to each other, so they take one draw. Up to 256 hidden faces between two groups are drawn as well, because another draw costs more.
+- An eye counts as behind a face only if it is more than a block behind it. The camera rounds places by less than that even at the border of the world.
+- Faces without a direction, sprays, clear faces and characters are always drawn. Shadow maps draw both sides, because missing chunks leave open walls.
+
+The graphics card leaves out such faces anyway, but only after it has found their corners. [Proofs](../verification/README.md) show that no face in front of the eye is left out. Development builds can draw all faces instead. Set `WYRAM_SKIP_BACK_FACES=0` when the client starts, or compare both ways with `mise run pictures -- -Ways game,all-faces`.
+
 The graphics card keeps 16 bytes for each solid face of a loaded chunk, and 16 for the chunk itself. The shaders of the picture and of the shadow maps make the four corners from both. `chunk_faces.rs` tells what each bit means, and `chunk_faces.wgsl` takes the same steps. What this format and that of [distant faces](distant-terrain.md#faces) share is in `faces.rs` and `faces.wgsl`. The layout follows from what the mesher can make:
 
 - Along X and Z, both ends of a face are counted from its chunk in sixteenths of a block. Layers, connecting pieces and whole blocks all end there. A chunk is 256 sixteenths wide, so each end takes 9 bits.

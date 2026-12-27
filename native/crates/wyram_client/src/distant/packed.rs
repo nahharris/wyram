@@ -14,7 +14,6 @@
 //! Heights are those of the world, as liquids can end at any part of a block. No step adds to them,
 //! so nothing is rounded.
 
-#[cfg(any(test, kani, diagnostics))]
 use crate::faces::far_ends;
 pub use crate::faces::{FIRST, Record};
 
@@ -79,8 +78,12 @@ pub fn tile([cell, x, z]: [i32; 3], ring: u8) -> Record {
     [begin(x), begin(z), cell as u32, u32::from(ring)]
 }
 
+/// The direction of a face, as an index in `chunk_mesh::FACES`.
+pub fn look(face: Record) -> u32 {
+    face[0] >> 16 & 7
+}
+
 /// One corner of a face as the shaders find it.
-#[cfg(any(test, kani, diagnostics))]
 pub fn corner(tile: Record, face: Record, corner: u32) -> [f32; 3] {
     let far = far_ends(face[0], corner);
     if face[2] >> 31 != 0 {

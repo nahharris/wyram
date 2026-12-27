@@ -119,6 +119,8 @@ The graphics card keeps 16 bytes for each face of a tile, and 16 for the tile it
 
 Development builds can keep four whole corners for each face instead, as before. Set `WYRAM_PACKED_FACES=0` when the client starts, or compare both ways with `mise run pictures -- -Ways game,loose-faces`.
 
+The solid faces of a tile are sorted by the way they look, and those that point away from the eye are skipped as in [loaded chunks](architecture.md).
+
 Distant faces name their block and direction like those of loaded chunks, and both read colors and drawings from the same tables.
 
 Fog hides the edge of the distant terrain. It follows the nearest column in which nothing is drawn yet and never covers the loaded chunks. Depth is reversed and has no far limit, which keeps it precise at every distance.

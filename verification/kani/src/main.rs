@@ -27,6 +27,8 @@ mod double_tap;
 mod effects;
 #[path = "../../../native/crates/wyram_client/src/faces.rs"]
 mod faces;
+#[path = "../../../native/crates/wyram_client/src/facing.rs"]
+mod facing;
 #[path = "../../../native/crates/wyram_client/src/play.rs"]
 mod play;
 #[path = "../../../native/crates/wyram_client/src/hotbar.rs"]

@@ -23,6 +23,7 @@ mod effects;
 #[cfg(diagnostics)]
 mod events;
 mod faces;
+mod facing;
 mod film;
 mod fog;
 mod frustum;
@@ -407,6 +408,9 @@ struct Graphics {
     /// Whether to leave out chunks that are hidden behind blocks.
     #[cfg(diagnostics)]
     hiding: bool,
+    /// Whether to leave out faces that point away from the eye.
+    #[cfg(diagnostics)]
+    facing: bool,
     /// Whether to read the next frame back, and the result of that.
     #[cfg(diagnostics)]
     picture_wanted: bool,
@@ -517,13 +521,15 @@ impl Graphics {
         #[cfg(diagnostics)]
         let hiding = std::env::var("WYRAM_SKIP_HIDDEN").as_deref() != Ok("0");
         #[cfg(diagnostics)]
+        let facing = facing::wanted();
+        #[cfg(diagnostics)]
         if let Some(path) = std::env::var_os("WYRAM_CLIENT_METRICS") {
             let info = device.adapter_info();
             let metadata = serde_json::json!({ "adapter": info.name, "vendor": info.vendor,
                 "device": info.device, "backend": format!("{:?}", info.backend), "driver": info.driver,
                 "driver_info": info.driver_info, "width": config.width, "height": config.height,
                 "present_mode": format!("{:?}", config.present_mode), "timestamp_queries": timing,
-                "culling": culling, "skip_hidden": hiding,
+                "culling": culling, "skip_hidden": hiding, "skip_back_faces": facing,
                 "mesh_upload_limit": meshing::upload_limit(),
                 "chunk_protocol": std::env::var("WYRAM_CHUNK_PROTOCOL").as_deref() != Ok("0") });
             let path = std::path::Path::new(&path).with_extension("adapter.json");
@@ -694,6 +700,8 @@ impl Graphics {
             culling,
             #[cfg(diagnostics)]
             hiding,
+            #[cfg(diagnostics)]
+            facing,
             #[cfg(diagnostics)]
             picture_wanted: false,
             #[cfg(diagnostics)]
@@ -1136,11 +1144,20 @@ impl Graphics {
             self.chunk_indices.bind(&mut pass);
             let mut bound = None;
             for mesh in frustum::nearest_first(in_sight) {
-                mesh.draw(&mut pass, &self.solid_faces, &mut bound);
+                let runs = mesh.runs(position.into());
                 #[cfg(diagnostics)]
-                {
-                    self.sample.opaque_draws += 1;
-                    self.sample.opaque_vertices += mesh.quads as usize * 4;
+                let runs = if self.facing {
+                    runs
+                } else {
+                    facing::all(0..mesh.quads)
+                };
+                for quads in runs.into_iter().filter(|quads| !quads.is_empty()) {
+                    #[cfg(diagnostics)]
+                    {
+                        self.sample.opaque_draws += 1;
+                        self.sample.opaque_vertices += quads.len() * 4;
+                    }
+                    mesh.draw_some(&mut pass, quads, &self.solid_faces, &mut bound);
                 }
                 #[cfg(target_arch = "wasm32")]
                 {

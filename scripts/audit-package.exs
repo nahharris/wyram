@@ -16,7 +16,7 @@ end
 client = Path.join(stage, "wyram_client.exe")
 program = File.read!(client)
 reject.(client, program, ~w(
-  WYRAM_CLIENT_METRICS WYRAM_CLIENT_EVENTS WYRAM_STACKS WYRAM_CHUNK_PROTOCOL WYRAM_FRUSTUM_CULLING WYRAM_FULL_DETAIL WYRAM_PACKED_FACES WYRAM_PACKED_CHUNKS WYRAM_SHARED_BUFFERS vs_loose WYRAM_MESH_UPLOAD_LIMIT
+  WYRAM_CLIENT_METRICS WYRAM_CLIENT_EVENTS WYRAM_STACKS WYRAM_CHUNK_PROTOCOL WYRAM_FRUSTUM_CULLING WYRAM_FULL_DETAIL WYRAM_PACKED_FACES WYRAM_PACKED_CHUNKS WYRAM_SHARED_BUFFERS WYRAM_SKIP_BACK_FACES vs_loose WYRAM_MESH_UPLOAD_LIMIT
   WYRAM_NEAR_VIEW_RADIUS WYRAM_DISTANT_RINGS --validate-models jump_frame trace_jump
   inbound_queue_max_ms worker_mesh_ms blended_sort_cpu_ms distant_cpu_ms outbound_write_max_ms
   waiting_near_columns adapter.json build_profile
