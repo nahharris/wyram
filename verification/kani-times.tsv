@@ -1,5 +1,6 @@
 # Ordinary Kani harness and verification time in milliseconds, rounded to at least 1 ms.
 # https://github.com/nahharris/wyram/actions/runs/51777914912 (CI 254, Kani 0.69.0)
+# passages, sight and only_whole_opaque_blocks_hide: https://github.com/nahharris/wyram/actions/runs/52015923802 and the short runs before it.
 client::a_prediction_looks_at_most_forty_milliseconds_ahead	2337
 client::a_prediction_never_passes_the_target_of_a_move	3229
 client::a_view_that_leans_has_a_top	7996
@@ -13,6 +14,12 @@ connecting::connecting_faces_agree_on_epsilon	3691
 connecting::connecting_neighbors_determine_the_right_faces	57580
 connecting::connecting_pieces_require_exactly_their_sides	775
 immersion::a_body_is_never_deeper_than_it_is_tall	74
+passages::proofs::a_room_takes_whatever_lies_beside_it	151908
+passages::proofs::a_row_only_waits_again_for_new_blocks	17255
+passages::proofs::a_run_is_all_that_is_connected_in_a_row	423
+passages::proofs::blocks_that_hide_nothing_are_gaps	497
+passages::proofs::blocks_touch_the_sides_where_they_lie	1309
+passages::proofs::sides_of_a_room_are_connected	5307
 proofs::a_plain_hill_holds_one_block	436
 proofs::a_single_block_is_at_every_place	167
 proofs::an_edit_of_a_full_chunk_changes_one_block	112566
@@ -49,8 +56,16 @@ proofs::sky::the_nearest_layer_comes_first	4109
 proofs::sky::weather_on_its_way_stays_between_nothing_and_all	20258
 proofs::top::no_height_of_a_tile_is_above_its_top	733
 proofs::top::no_tile_is_above_the_highest_ground	1380
+sight::proofs::a_search_visits_every_chunk_after_those_before_it	28111
+sight::proofs::a_visit_joins_all_ways_into_a_chunk	32150
+sight::proofs::an_old_search_holds_until_a_way_opens	45628
+sight::proofs::chunks_of_a_cube_never_share_a_place	254595
+sight::proofs::every_point_near_the_eye_is_in_a_block_near_it	17574
+sight::proofs::the_way_outwards_starts_at_the_eye	177
+sight::proofs::what_nobody_searched_is_drawn	4321
 submerged::chunks_are_skipped_as_beside_the_source	54312
 submerged::chunks_are_skipped_the_same_with_another_connecting_block	48185
+submerged::only_whole_opaque_blocks_hide	6306
 submerged::the_liquid_around_a_block_has_the_faces_of_the_source	6128
 submerged::the_same_beside_another_connecting_block	6393
 sweep::a_block_ahead_that_stops_a_body_is_right_there	27240

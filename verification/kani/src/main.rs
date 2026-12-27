@@ -31,8 +31,12 @@ mod faces;
 mod play;
 #[path = "../../../native/crates/wyram_client/src/hotbar.rs"]
 mod hotbar;
+#[path = "../../../native/crates/wyram_client/src/passages.rs"]
+mod passages;
 #[path = "../../../native/crates/wyram_client/src/replica.rs"]
 mod replica;
+#[path = "../../../native/crates/wyram_client/src/sight.rs"]
+mod sight;
 
 /// Stands in for reading a rope out of a snapshot: there is none, or it holds on to any place.
 mod rope {

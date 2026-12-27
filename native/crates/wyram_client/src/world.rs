@@ -11,6 +11,7 @@ use wyram_core::{BLOCK_COUNT, CHUNK_SIDE, ChunkData, ChunkError};
 
 pub use crate::descriptors::{Descriptors, RenderDescriptor};
 use crate::paint::Paint;
+use crate::passages::{Gaps, Passages};
 #[cfg(test)]
 use wyram_core::shape::NEIGHBORS;
 use wyram_core::shape::{Shapes, neighbors};
@@ -142,6 +143,11 @@ impl MeshJob {
             &self.snapshot.descriptors,
             neighbors(self.key).map(chunk),
         )
+    }
+
+    /// Those between the very blocks that `build` draws.
+    pub fn passages(&self) -> Passages {
+        self.snapshot.passages(self.key)
     }
 }
 
@@ -335,6 +341,31 @@ impl VoxelWorld {
                 ..Self::default()
             },
         })
+    }
+
+    /// The passages of a loaded chunk.
+    pub fn passages(&self, key: [i32; 3]) -> Passages {
+        let hides = |id| self.descriptors.hides(id);
+        let chunk = &self.chunks[&key];
+        match chunk.uniform {
+            Some(id) if hides(id) => Passages::CLOSED,
+            Some(_) => Passages::OPEN,
+            None => {
+                let data = chunk.data();
+                Gaps::new(|place| data.get(place), hides).passages()
+            }
+        }
+    }
+
+    /// Whether the block in this place hides what lies behind it. A missing one does not.
+    pub fn hides(&self, cell: [i32; 3]) -> bool {
+        let block = self.loaded_block(cell);
+        block.is_some_and(|id| self.descriptors.hides(id))
+    }
+
+    /// Whether a chunk changed and no job took it yet, so that its mesh shows older blocks.
+    pub fn awaits_mesh(&self, key: [i32; 3]) -> bool {
+        self.dirty.contains(&key) || self.awaits_surface(key)
     }
 
     /// Filled chunks with nothing visible are most of a full view: open sky and deep

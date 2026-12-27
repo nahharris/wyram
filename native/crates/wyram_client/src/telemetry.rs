@@ -36,6 +36,8 @@ pub struct FrameSample {
     pub surface_acquire_ms: f64,
     pub render_encode_cpu_ms: f64,
     pub render_submit_cpu_ms: f64,
+    /// The search for chunks that can be seen.
+    pub sight_cpu_ms: f64,
     pub opaque_draws: usize,
     pub opaque_vertices: usize,
     pub distant_draws: usize,
