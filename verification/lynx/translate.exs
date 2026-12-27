@@ -60,6 +60,7 @@ roots = [
   {Wyram.Character.Survival, :left, 2},
   {Wyram.Character.Strike, :gain, 1},
   {Wyram.Character.Strike, :strength, 3},
+  {Wyram.Character.Strike, :within_arc, 2},
   {Wyram.Character.Input, :edge, 4},
   {Wyram.Ability.Blow, :which, 5},
   {Wyram.Ability.Edge, :ground, 4},

@@ -100,6 +100,8 @@ The API exports formatter rules. A plugin's `.formatter.exs` can use them with:
 | `:shaping` | `defshaping` | `Wyram.WorldGen.Terrain` landscape tuning |
 | `:model` | `defmodel` | `Wyram.Character.Model` |
 | `:pose` | `defpose` | `Wyram.Character.Pose` |
+| `:style` | `defstyle` | `Wyram.Character.Style`, a [way to fight](#weapons-and-fighting-styles) |
+| `:weapon` | `defweapon` | `Wyram.Character.Weapon`, its [style](#weapons-and-fighting-styles) and its look |
 | `:character` | `defcharacter` | A model with a [body and abilities](#bodies-and-abilities) |
 | `:worldgen` | `defworldgen` | `Wyram.WorldGen.Config` |
 
@@ -159,7 +161,7 @@ defcharacter Hero do
 end
 ```
 
-`defcharacter` also accepts an optional `poses` map from ability pose names to pose declarations. For Survival, three optional block references define what the character can gather and eat (`food`), which liquid it can drink (`drink`) and which liquid burns it on contact (`burn`). The Wyram dwarf declares Hookberry, Water and Lava respectively. An omitted role has no effect. Creatures other than the player lose health in Survival too, but have no hunger, thirst or breath. `dies: false` keeps one from being harmed at all.
+`defcharacter` also accepts an optional `poses` map from ability pose names to pose declarations. For Survival, three optional block references define what the character can gather and eat (`food`), which liquid it can drink (`drink`) and which liquid burns it on contact (`burn`). The Wyram dwarf declares Hookberry, Water and Lava respectively. An omitted role has no effect. Creatures other than the player lose health in Survival too, but have no hunger, thirst or breath. `dies: false` keeps one from being harmed at all. `style` is how it [fights with empty hands](#weapons-and-fighting-styles), and `weapon` is what a creature other than the player holds.
 
 The body says how big and heavy the creature is and how fast it can ever be. A creature can only do what its abilities allow.
 
@@ -195,8 +197,8 @@ These are the built-in abilities:
 | `Wyram.Ability.Swim` | Swimming at the surface of a liquid, diving along the look and leaping out | `speed` 3.5 and `fast_speed` 5.5 in water, `leap_speed` 12.0 in place of `fast_speed` for swimming up steeply, which says how high it leaps out, `waterline` 0.7 of its height that is in the water at the surface, `dive_angle` 35 degrees down from which on it dives, `bob` 0.04 blocks up and down at rest |
 | `Wyram.Ability.Bounce` | Being thrown back by [bouncy sides](#surfaces) | `least` 4.0, the slowest bounce that still happens, `boost` 7.0 more for a jump at the contact, `highest` 20.0 that boosts lead up to, `late` 0.1 and `early` 0.1 seconds for the press after and before the contact |
 | `Wyram.Ability.Fly` | Flying in all directions | `speed` 12.0, `acceleration` 40.0, `landing_speed` 5.0, `landing_duration` 0.08 |
-| `Wyram.Ability.Punch` | A light strike at each press, a punch for a creature that stands. Punches that land in a row switch arms | `reach` 1.75, `harm` 0.05, `push` 2.5, `lift` 1.0, `width` 0.2, `aim` `:look`, `kind` `:blunt`, `cooldown` 0.25 seconds in which the next one is weaker, down to `weakest` 0.2 of its strength, `chain` 1.0 seconds in which the other arm goes on, and [`moves`](#an-attack-for-every-movement) |
-| `Wyram.Ability.Kick` | A heavy strike that charges while the key is held and lands on release, a kick for a creature that stands | `reach` 2.0, `harm` 0.2, `push` 9.0 and `lift` 4.0 at full charge, `width` 0.25, `aim` `:look`, `kind` `:blunt`, `leap` 0.0 blocks per second up, `charge` 0.8 seconds, `least` 0.4 of that without a charge, `cooldown` 0.6 and `weakest` 0.2, and [`moves`](#an-attack-for-every-movement) |
+| `Wyram.Ability.Punch` | A light strike at each press, a punch for a creature that stands. Punches that land in a row switch arms | `reach` 1.75, `harm` 0.05, `push` 2.5, `lift` 1.0, `width` 0.2, `arc` 0.0 degrees, `aim` `:look`, `kind` `:blunt`, `hand` `:either`, or `:main` for something held in one hand, which swings back and forth instead, `cooldown` 0.25 seconds in which the next one is weaker, down to `weakest` 0.2 of its strength, `chain` 1.0 seconds in which the other arm goes on, and [`moves`](#an-attack-for-every-movement) |
+| `Wyram.Ability.Kick` | A heavy strike that charges while the key is held and lands on release, a kick for a creature that stands | `reach` 2.0, `harm` 0.2, `push` 9.0 and `lift` 4.0 at full charge, `width` 0.25, `arc` 0.0 degrees, `aim` `:look`, `kind` `:blunt`, `hand` `:either` or `:main`, `leap` 0.0 blocks per second up, `charge` 0.8 seconds, `least` 0.4 of that without a charge, `cooldown` 0.6 and `weakest` 0.2, and [`moves`](#an-attack-for-every-movement) |
 | `Wyram.Ability.Hook` | Shoot, swing and reel | See the [rope settings](#choosing-abilities) below |
 
 #### Momentum
@@ -537,7 +539,7 @@ def update(%{input: %{punching: true}} = turn),
 def update(turn), do: turn
 ```
 
-It goes from the eyes along the look for `reach` blocks, and `width` is how far beside that line it still touches a body. With `aim: :low` it goes from just above the feet straight ahead, as a sweep does, and with `aim: :down` from there straight down. At the end of the step, when everyone has moved, the engine gives a [hit](#taking-hits) to every other creature that the strike touches with a clear line through terrain. Liquids don't stop it. Nobody can strike through terrain that isn't loaded, and a strike never changes a block.
+It goes from the eyes along the look for `reach` blocks, and `width` is how far beside that line it still touches a body. With `aim: :low` it goes from just above the feet straight ahead, as a sweep does, and with `aim: :down` from there straight down. `arc` makes it a sweep, so many degrees wide with the look in the middle: each body in it is met by the line that comes closest to its middle, and one strike can hit several. At the end of the step, when everyone has moved, the engine gives a [hit](#taking-hits) to every other creature that the strike touches with a clear line through terrain. Liquids don't stop it. Nobody can strike through terrain that isn't loaded, and a strike never changes a block.
 
 - The part that the line aims at decides the weak spot, from `parts` of the struck body. The head of a dwarf takes double.
 - The faster the two close, the harder it hits, and the harder it pushes: nothing up to 5 blocks per second, then evenly up to double at 30. It doesn't matter who moves.
@@ -571,6 +573,45 @@ The setting `moves` has what differs from standing, for each movement that has a
 ```
 
 Without `moves` a creature gets the attacks of the dwarf. The poses have fixed names, which the documentation of both abilities lists. A creature without one of them shows a standard pose.
+
+#### Weapons and fighting styles
+
+A fighting style is a list of up to 4 abilities that a creature has only with some weapons, or only with empty hands, and the poses for them. A weapon has a style and up to 16 boxes for its look:
+
+```elixir
+defmodule Forest.Styles do
+  use Wyram.Plugin.Catalog, kind: :style
+  alias Wyram.Ability.{Kick, Punch}
+
+  defstyle Claws do
+    %{
+      abilities: [
+        %Punch{hand: :main, reach: 2.5, arc: 90.0, kind: :cut, harm: 0.2, moves: %{}},
+        %Kick{hand: :main, reach: 2.5, arc: 120.0, kind: :cut, harm: 0.4, moves: %{}}
+      ],
+      poses: %{punch: Forest.Poses.Swipe}
+    }
+  end
+end
+
+defmodule Forest.Weapons do
+  use Wyram.Plugin.Catalog, kind: :weapon
+
+  defweapon Sickle do
+    %{
+      style: Forest.Styles.Claws,
+      boxes: [%{center: [0.0, 0.3, 0.0], size: [0.05, 0.8, 0.1], color: [180, 190, 200]}]
+    }
+  end
+end
+```
+
+The hand is at the origin of the boxes. The weapon points up, to positive Y, and its edge looks ahead, to negative Z. The lengths are those of the model that holds it.
+
+- Weapons of every installed plugin are in the inventory of Creative, beside the blocks. A player holds the one in the selected slot. With a weapon in the hand a player changes no block, and a tap on the right button uses nothing.
+- The abilities of the style run before all others of the creature, and its poses come before those of the creature. The same ability can't be in both.
+- Whoever takes a weapon in the hand or puts it away starts with new abilities of that style. `Punch` and `Kick` then begin on their cooldown and forget a charge. Your own ability says with `drawn: %{...}` what of its `state` is different at that moment.
+- `style:` in `defcharacter` names the style of empty hands. The dwarf's punches and kicks are one, `Wyram.Styles.BareHands`.
 
 ### Taking hits
 
@@ -962,7 +1003,7 @@ Extension providers implement `Wyram.Plugin.Provider` and register through expli
 
 Mix names the entry module with `wyram_plugin: MyPlugin`. The build compiler derives identity and direct plugin dependencies from the Mix project. See the game and example projects for local compiler and path-dependency configuration.
 
-A package can hold up to 512 files, including the manifest and catalog. Each declared block adds a BEAM file. The compressed package and its combined expanded files must each fit within 16 MiB.
+A package can hold up to 1,024 files, including the manifest and catalog. Each declaration adds a BEAM file. The compressed package and its combined expanded files must each fit within 16 MiB.
 
 A `.wyrplug` is a ZIP containing generated `manifest.json`, `catalog.term`, and exactly the manifest-listed owned `ebin/Elixir.*.beam` files. The manifest records the plugin ID, release version, dependencies, entry, owned module names, catalog SHA256, OTP major, and Elixir minor. The catalog contains descriptors, declaration identity summaries, BEAM hashes, and required dependency fingerprints. Before hashing and packaging, the compiler normalizes only the serialization order of Elixir checker metadata; executable and literal chunks remain unchanged. Runtime verifies the exact packaged BEAM bytes. The file stores each list of structure parts once, however many biomes, worlds and copies of the interface hold it, and readers put the lists back before they check anything (`Wyram.Plugin.SharedParts`). The limit of 16 MiB holds for the file. The full authoring IR is stored as an opaque compiler payload: dependency builds decode it after validating the interface, while runtime consumes only the summaries and lowered data. Fingerprints bind both the compiler payload and the compiled block/content/game output. Rebuilding a dependency's plugin-owned implementation invalidates downstream catalogs, including changes to provider lowering or helper code. Changes to the shared core compiler or built-in providers require rebuilding all packages; dependency fingerprints do not provide cross-version compatibility for those semantics.
 

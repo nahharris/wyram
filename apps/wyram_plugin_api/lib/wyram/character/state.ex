@@ -12,7 +12,9 @@ defmodule Wyram.Character.State do
     Plain,
     Runner,
     Strike,
-    Touch
+    Style,
+    Touch,
+    Weapon
   }
 
   @tick_ms 20
@@ -37,8 +39,8 @@ defmodule Wyram.Character.State do
             respawn: nil,
             liquids: %{burn: nil, drink: nil},
             # The hits that wait for the next step, what the abilities struck with in this one, and those
-            # whose strikes landed in the last one.
-            combat: %{hits: [], strikes: [], landed: []},
+            # whose strikes landed in the last one. `style` is that of empty hands.
+            combat: %{hits: [], strikes: [], landed: [], style: nil, weapon: nil},
             start: {0.5, 71.38, 0.5},
             carried: false,
             posture: :stand,
@@ -80,7 +82,9 @@ defmodule Wyram.Character.State do
           combat: %{
             hits: [Hit.t()],
             strikes: [{module(), Strike.t()}],
-            landed: [module()]
+            landed: [module()],
+            style: Style.t() | nil,
+            weapon: Weapon.t() | nil
           },
           start: vector(),
           carried: boolean(),
@@ -123,9 +127,13 @@ defmodule Wyram.Character.State do
 
   @spec new(Definition.t()) :: t()
   def new(%Definition{} = definition) do
+    abilities = Style.abilities(definition.style) ++ definition.abilities
+    creature = new(definition.body, abilities, definition.position)
+
     %{
-      new(definition.body, definition.abilities, definition.position)
-      | model: definition.model,
+      creature
+      | combat: %{creature.combat | style: definition.style},
+        model: definition.model,
         poses: definition.poses,
         liquids: %{
           burn: definition.burn && Ref.canonical_id(definition.burn),
@@ -134,6 +142,7 @@ defmodule Wyram.Character.State do
         yaw: definition.yaw,
         pitch: definition.pitch
     }
+    |> hold(definition.weapon)
   end
 
   @doc "The authoritative timestep; render frequency never changes jump integration."
@@ -164,6 +173,32 @@ defmodule Wyram.Character.State do
     update_in(state.combat.hits, &(&1 ++ [hit]))
   end
 
+  @doc """
+  Put this weapon in the hands of the creature, or nothing for nil. The abilities of its style take the place
+  of those that the creature fought with before and begin anew, so a charge is lost. Nothing changes when it
+  holds that already.
+  """
+  @spec hold(t(), Weapon.t() | nil) :: t()
+  def hold(%{combat: %{weapon: same}} = state, same), do: state
+
+  def hold(%{combat: combat} = state, weapon) do
+    before = Style.abilities(style(combat))
+    combat = %{combat | weapon: weapon, strikes: [], landed: []}
+    owners = Enum.map(before, & &1.__struct__)
+
+    %{
+      state
+      | combat: combat,
+        action: if(state.action && state.action.owner not in owners, do: state.action),
+        abilities:
+          Runner.draw(Style.abilities(style(combat))) ++
+            Enum.drop(state.abilities, length(before))
+    }
+  end
+
+  defp style(%{weapon: %Weapon{style: style}}), do: style
+  defp style(%{style: style}), do: style
+
   @doc "Put the creature somewhere else, at rest, with everything its abilities remember reset."
   @spec teleport(t(), vector(), {number(), number()}, non_neg_integer()) :: t()
   def teleport(state, position, {yaw, pitch}, epoch) do
@@ -174,7 +209,7 @@ defmodule Wyram.Character.State do
         grounded: false,
         unavailable: false,
         contact: nil,
-        combat: %__MODULE__{}.combat,
+        combat: %{state.combat | hits: [], strikes: [], landed: []},
         abilities: state.abilities |> Enum.map(& &1.settings) |> Runner.entries(),
         mode: :walk,
         carried: false,
@@ -199,6 +234,7 @@ defmodule Wyram.Character.State do
       z: z,
       feet: Tuple.to_list(state.position),
       model: state.model,
+      weapon: state.combat.weapon && state.combat.weapon.id,
       standing_height: elem(state.body.postures.stand, 0),
       velocity: Tuple.to_list(state.velocity),
       eye_height: state.eye_height,
@@ -241,17 +277,22 @@ defmodule Wyram.Character.State do
   defp snapshot_shown(abilities),
     do: for(%{shown: {kind, data}} <- abilities, do: %{kind: kind, data: encode(data)})
 
-  defp snapshot_pose(%{poses: poses}) when poses == %{}, do: nil
-
   # The client knows poses by their ID. A name that this creature has no pose for shows none.
   defp snapshot_pose(state) do
     with {name, seconds, elapsed, part} <- Runner.pose(state),
-         {:ok, id} <- Map.fetch(state.poses, Atom.to_string(name)) do
+         id when id != nil <- pose_id(state, Atom.to_string(name)) do
       Map.reject(%{id: id, elapsed: elapsed, seconds: seconds, part: part}, fn {_, value} ->
         value == nil
       end)
     else
       _ -> nil
+    end
+  end
+
+  defp pose_id(state, name) do
+    case style(state.combat) do
+      %{poses: %{^name => id}} -> id
+      _ -> state.poses[name]
     end
   end
 

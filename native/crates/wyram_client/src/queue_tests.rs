@@ -35,6 +35,7 @@ fn input(sequence: u64, presses: &Presses) -> ClientPacket {
             kick_request: presses.kick,
             kicking: false,
             left_handed: false,
+            weapon: None,
             cancel_actions: false,
         },
     }

@@ -1,7 +1,8 @@
-//! Pictures of blocks in the inventory and the hotbar.
+//! Pictures of blocks and weapons in the inventory and the hotbar.
 use base64::Engine;
 
 use crate::paint;
+use crate::rig::Cuboid;
 
 pub const SIDE: usize = 16;
 
@@ -26,6 +27,34 @@ impl Icon {
             [r, g, b, 255]
         };
         Self((0..SIDE * SIDE).map(pixel).collect())
+    }
+
+    /// Something made of boxes, seen from its right side and pointing up to the right.
+    pub fn of(boxes: &[Cuboid]) -> Self {
+        let ends = |sign: f32| {
+            boxes
+                .iter()
+                .map(move |b| b.center[1] + sign * b.size[1] / 2.)
+        };
+        let low = ends(-1.).fold(f32::INFINITY, f32::min);
+        let high = ends(1.).fold(f32::NEG_INFINITY, f32::max);
+        let middle = SIDE as f32 / 2.;
+        // The longest diagonal that still leaves room for a guard.
+        let pixel = (high - low).max(0.01) / (SIDE as f32 * 1.25);
+        let color = |i: usize| {
+            let right = (i % SIDE) as f32 + 0.5 - middle;
+            let up = middle - (i / SIDE) as f32 - 0.5;
+            let turn = std::f32::consts::FRAC_1_SQRT_2 * pixel;
+            let at = [(low + high) / 2. + (right + up) * turn, (right - up) * turn];
+            let hit = boxes.iter().filter(|b| {
+                (at[0] - b.center[1]).abs() <= b.size[1] / 2.
+                    && (at[1] - b.center[2]).abs() <= b.size[2].max(pixel) / 2.
+            });
+            let near = |b: &&Cuboid| b.center[0] + b.size[0] / 2.;
+            hit.max_by(|a, b| near(a).total_cmp(&near(b)))
+                .map_or([0; 4], |b| [b.color[0], b.color[1], b.color[2], 255])
+        };
+        Self((0..SIDE * SIDE).map(color).collect())
     }
 
     /// The same with every pixel of one color empty.
@@ -70,6 +99,20 @@ mod tests {
         assert_eq!(runs, [(3, 1, 3, [9, 8, 7]), (6, 1, 1, [1, 2, 3])]);
         assert!(Icon::decode(&encoded(&pixels[1..])).is_none());
         assert!(Icon::decode("?").is_none());
+    }
+
+    #[test]
+    fn a_weapon_points_up_to_the_right() {
+        let part = |low: f32, high: f32, color| Cuboid {
+            center: [0., (low + high) / 2., 0.],
+            size: [0.1, high - low, 0.1],
+            color,
+        };
+        let icon = Icon::of(&[part(-0.2, 0.2, [1; 3]), part(0.2, 0.9, [2; 3])]);
+        let runs: Vec<_> = icon.runs().collect();
+        let (first, last) = (runs[0], runs[runs.len() - 1]);
+        assert_eq!((first.3, last.3), ([2; 3], [1; 3]));
+        assert!(first.0 > 10 && first.1 < 5 && last.0 < 5 && last.1 > 10);
     }
 
     #[test]

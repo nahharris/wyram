@@ -3,7 +3,7 @@ defmodule Wyram.Ability.Punch do
   A light strike. Each press of `punching` in the input strikes in the same step. A press during a roll
   waits for its end.
 
-  - `reach`, `width`, `aim`, `kind`, `harm`, `push` and `lift` are those of a `Wyram.Character.Strike`, for
+  - `reach`, `width`, `arc`, `aim`, `kind`, `harm`, `push` and `lift` are those of a `Wyram.Character.Strike`, for
     a creature that stands.
   - `moves` has what differs for other movements; see `Wyram.Ability.Blow`. `run_speed` is how fast a
     creature runs, in blocks per second, and `after_roll` for how many seconds it still comes out of a roll.
@@ -12,10 +12,12 @@ defmodule Wyram.Ability.Punch do
   - After a punch that landed, the next one within `chain` seconds comes from the other arm. Any other
     comes from the main hand. Strikes out of other movements pick their side at random, that of the main
     hand about two times in three. The side changes nothing about the strike.
+  - `hand` is `:main` for something held in the main hand. All its strikes then come from there, and after
+    one that landed the next swings back the other way.
 
   It names these poses, and shows them also during the action of another ability. Each has a mirrored one
   with `_left` at the end: `:punch`, `:shoulder` while running, `:air_kick`, `:leg_sweep` in a slide,
-  `:uppercut` out of a roll and `:rope_kick`.
+  `:uppercut` out of a roll and `:rope_kick`. A strike that swings back is a `:punch_back`.
   """
   alias Wyram.Ability.Blow
   alias Wyram.Character.Strike
@@ -25,6 +27,7 @@ defmodule Wyram.Ability.Punch do
     settings: [
       reach: {1.75, Blow.shape()[:reach]},
       width: {0.2, Blow.shape()[:width]},
+      arc: {0.0, Blow.shape()[:arc]},
       aim: {:look, Blow.shape()[:aim]},
       kind: {:blunt, Blow.shape()[:kind]},
       harm: {0.05, Blow.shape()[:harm]},
@@ -42,12 +45,23 @@ defmodule Wyram.Ability.Punch do
       after_roll: {0.4, {:number, 0.0, 10.0}},
       cooldown: {0.25, {:number, 0.02, 10.0}},
       weakest: {0.2, {:number, 0.0, 1.0}},
-      chain: {1.0, {:number, 0.0, 10.0}}
+      chain: {1.0, {:number, 0.0, 10.0}},
+      hand: {:either, Blow.hand()}
     ],
     # `since` is how long ago the last strike was, `rolled` how long ago the last roll, and `held` whether
     # the key was down in the last step. `side` is the arm of the last strike if that was a punch. `waits`
-    # is a press during a roll.
-    state: %{since: 60.0, rolled: 60.0, held: false, waits: false, side: nil, landed: false}
+    # is a press during a roll, and `back` says that the last strike swung back.
+    state: %{
+      since: 60.0,
+      rolled: 60.0,
+      held: false,
+      waits: false,
+      side: nil,
+      back: false,
+      landed: false
+    },
+    # Whoever changes weapons waits out the cooldown, and a key that is down has to come up first.
+    drawn: %{since: 0.0, held: true}
 
   @poses %{
     stand: {:punch, :punch_left, 0.36},
@@ -57,6 +71,8 @@ defmodule Wyram.Ability.Punch do
     roll: {:uppercut, :uppercut_left, 0.45},
     rope: {:rope_kick, :rope_kick_left, 0.4}
   }
+
+  @backs %{punch: :punch_back, punch_left: :punch_back_left}
 
   @impl true
   def update(%{state: state, input: input} = turn) do
@@ -77,19 +93,27 @@ defmodule Wyram.Ability.Punch do
 
   defp strike(%{state: state, settings: settings} = turn) do
     movement = Blow.movement(turn, state.rolled)
-    side = side(turn, movement)
+    {side, back} = side(turn, movement)
     {right, left, seconds} = @poses[movement]
+    pose = if side == :left, do: left, else: right
     punched = if movement == :stand, do: side
 
-    %{turn | state: %{state | since: 0.0, side: punched, landed: false}}
+    %{turn | state: %{state | since: 0.0, side: punched, back: back, landed: false}}
     |> Blow.strike(movement, Strike.strength(state.since, settings.cooldown, settings.weakest))
-    |> Turn.pose(if(side == :left, do: left, else: right), seconds: seconds)
+    |> Turn.pose(if(back, do: @backs[pose], else: pose), seconds: seconds)
   end
 
+  # The side that strikes, and whether it swings back.
   defp side(%{state: state, settings: settings} = turn, :stand) do
     chained = state.side != nil and state.landed and state.since <= settings.chain
-    if chained, do: Blow.other(state.side), else: Blow.main(turn)
+
+    cond do
+      settings.hand == :main -> {Blow.main(turn), chained and not state.back}
+      chained -> {Blow.other(state.side), false}
+      true -> {Blow.main(turn), false}
+    end
   end
 
-  defp side(turn, _movement), do: Blow.pick(turn)
+  defp side(%{settings: %{hand: :main}} = turn, _movement), do: {Blow.main(turn), false}
+  defp side(turn, _movement), do: {Blow.pick(turn), false}
 end

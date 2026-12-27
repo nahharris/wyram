@@ -26,7 +26,15 @@ defmodule Wyram.Character.Catalog do
 
     unique?(model_ids) and unique?(ids) and unique?(pose_ids) and
       "player" in ids and Enum.all?(definitions, &(&1.model in model_ids)) and
-      Enum.all?(definitions, &(Map.values(&1.poses) -- pose_ids == []))
+      Enum.all?(definitions, &(pose_ids(&1) -- pose_ids == []))
+  end
+
+  @doc false
+  # The poses that a creature shows, also with the style of its hands and of its weapon.
+  def pose_ids(definition) do
+    styles = [definition.style, definition.weapon && definition.weapon.style]
+
+    Enum.flat_map([definition | Enum.reject(styles, &is_nil/1)], &Map.values(&1.poses))
   end
 
   defp unique?(ids), do: length(Enum.uniq(ids)) == length(ids)
