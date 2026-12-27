@@ -678,7 +678,10 @@ fn film_the_moves_with_a_weapon() {
         let shot = shown["name"].as_str().unwrap();
         let shot = ["throw", "shot"].iter().any(|word| shot.contains(word));
         let mut entities = shown["entities"].as_array().cloned().unwrap_or_default();
-        for entity in entities.iter_mut().flat_map(|all| all.as_array_mut().unwrap()) {
+        for entity in entities
+            .iter_mut()
+            .flat_map(|all| all.as_array_mut().unwrap())
+        {
             if entity["state"] != "in_creature" {
                 raise(&mut entity["at"][1]);
             }
