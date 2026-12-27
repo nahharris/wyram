@@ -14,7 +14,7 @@ use serde_json::{Map, Value, json};
 
 use crate::view_sheets::{graphics, read};
 use crate::world::Vertex;
-use crate::{Game, Graphics, camera, decode_packet, effects, overlay, pose_sheets};
+use crate::{Game, Graphics, camera, decode_packet, effects, overlay, pages, pose_sheets, quads};
 
 pub mod times;
 
@@ -150,8 +150,19 @@ const WAYS: &[Way] = &[
         name: "own-buffers",
         change: |game| {
             let graphics = game.graphics.as_mut().unwrap();
-            graphics.chunk_faces.separate();
+            graphics.solid_faces.separate();
+            graphics.spray_faces.separate();
             graphics.distant.as_mut().unwrap().separate();
+        },
+        allow: Allow::Nothing,
+    },
+    // Loaded chunks with 64 bytes for each solid face.
+    Way {
+        name: "loose-chunks",
+        change: |game| {
+            let graphics = game.graphics.as_mut().unwrap();
+            graphics.solid_faces = pages::Pages::new(quads::corners("Chunk faces"));
+            graphics.light.loose_chunks = true;
         },
         allow: Allow::Nothing,
     },
@@ -324,6 +335,17 @@ impl<'a> Stage<'a> {
         }
     }
 
+    /// What the solid faces of the loaded chunks take on the graphics card.
+    fn chunk_faces(&self) -> String {
+        let graphics = self.game.graphics.as_ref().unwrap();
+        let quads: usize = { graphics.meshes.values() }
+            .map(|mesh| mesh.quads as usize)
+            .sum();
+        let chunks = graphics.meshes.len();
+        let [buffers, bytes] = graphics.solid_faces.held();
+        format!("{chunks} chunks with {quads} solid faces in {buffers} buffers of {bytes} bytes")
+    }
+
     fn frame(&mut self) {
         let graphics = self.game.graphics.as_mut().unwrap();
         graphics.distant.as_mut().unwrap().settle();
@@ -397,9 +419,11 @@ impl<'a> Stage<'a> {
             [high[0], high[2]],
             [high[0], low[2]],
         ];
+        let ground = solid_below(&self.game, self.scene.feet).floor().as_ivec3();
+        let block = self.game.world.block(ground.x, ground.y, ground.z);
         let roof = [0, 1, 2, 0, 2, 3].map(|i: usize| Vertex {
             position: [corners[i][0], height, corners[i][1]],
-            paint: crate::paint::Paint::plain([200; 3]),
+            paint: crate::paint::Paint::block(block, 2, false),
         });
         let graphics = self.game.graphics.as_mut().unwrap();
         graphics.replace_mesh(above, &roof);
@@ -681,7 +705,10 @@ fn whole_pictures_stay_the_same() {
     let mut found = Vec::new();
     for scene in &scenes {
         let start = Instant::now();
-        let expected = Stage::new(scene, first.change).pictures(&views);
+        let mut stage = Stage::new(scene, first.change);
+        println!("{}, {}: {}", scene.name, first.name, stage.chunk_faces());
+        let expected = stage.pictures(&views);
+        drop(stage);
         if keep {
             for picture in &expected {
                 save(&format!("{}-{}", scene.name, picture.name), &picture.pixels);
@@ -691,7 +718,9 @@ fn whole_pictures_stay_the_same() {
         let ranges = shadows.then(|| Range::of_shadows(scene, first.change, &views));
         for way in others {
             let ranges = ranges.as_ref().filter(|_| way.allow == Allow::ShadowEdges);
-            let actual = Stage::new(scene, way.change).pictures(&views);
+            let mut stage = Stage::new(scene, way.change);
+            println!("{}, {}: {}", scene.name, way.name, stage.chunk_faces());
+            let actual = stage.pictures(&views);
             assert_eq!(expected.len(), actual.len());
             for (i, (was, is)) in expected.iter().zip(&actual).enumerate() {
                 let range = ranges.map(|ranges| &ranges[i]);

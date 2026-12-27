@@ -417,6 +417,7 @@ fn check_roof_and_water(near: i32, x: f32) {
     let painter = Painter::new(&device, &queue, &palette);
     let shared = crate::distant::Shared::new(&device);
     let mut light = Light::new(&device, &queue, &shared, &painter.layout);
+    light.loose_chunks = true;
     let mood = crate::sky::mood(10.0, Default::default());
     let view = View {
         eye: Vec3::new(x, 5.0, 0.0),
@@ -456,7 +457,7 @@ fn check_roof_and_water(near: i32, x: f32) {
         ],
         immediate_size: 0,
     });
-    let module = shader(&device, "Lit", include_str!("shader.wgsl"));
+    let module = shader(&device, "Lit", crate::quads::SHADER);
     let format = wgpu::TextureFormat::Rgba32Float;
     let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: None,

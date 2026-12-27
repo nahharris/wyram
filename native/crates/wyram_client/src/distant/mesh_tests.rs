@@ -528,9 +528,9 @@ fn faces_at_the_ends_of_their_range_keep_every_corner() {
 
 #[test]
 fn the_shaders_know_the_corners_of_every_direction() {
-    let table = super::packed::CORNERS.map(|corners| format!("{corners}u"));
+    let table = crate::faces::CORNERS.map(|corners| format!("{corners}u"));
     let table = format!("array<u32, 6>({})", table.join(", "));
-    assert!(include_str!("packed.wgsl").contains(&table), "{table}");
+    assert!(include_str!("../faces.wgsl").contains(&table), "{table}");
 }
 
 /// `packed.rs` leaves room for exactly the paint that the mesher uses.

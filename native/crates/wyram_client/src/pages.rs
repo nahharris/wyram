@@ -63,6 +63,11 @@ impl Pages {
         place
     }
 
+    /// Whether shaders read records out of the buffers. Otherwise they hold vertices.
+    pub fn has_records(&self) -> bool {
+        self.kind.group.is_some()
+    }
+
     /// Makes room for others.
     pub fn give(&mut self, place: Place) {
         if let Some(page) = self.rooms.give(place) {

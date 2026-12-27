@@ -12,6 +12,7 @@ mod animation;
 mod bearing;
 mod camera;
 mod characters;
+mod chunk_faces;
 mod chunk_mesh;
 mod chunk_wire;
 mod clouds;
@@ -21,6 +22,7 @@ mod double_tap;
 mod effects;
 #[cfg(diagnostics)]
 mod events;
+mod faces;
 mod film;
 mod fog;
 mod frustum;
@@ -365,6 +367,8 @@ struct Graphics {
     device: crate::gpu::Device,
     queue: crate::gpu::Queue,
     config: wgpu::SurfaceConfiguration,
+    /// Solid faces of chunks, and then everything solid that has whole corners.
+    chunk_pipeline: crate::gpu::RenderPipeline,
     pipeline: crate::gpu::RenderPipeline,
     blended_pipeline: crate::gpu::RenderPipeline,
     spray_pipeline: crate::gpu::RenderPipeline,
@@ -381,8 +385,11 @@ struct Graphics {
     film: film::Film,
     distant_shared: distant::Shared,
     chunk_indices: quads::Indices,
-    /// Where the faces of `meshes` and `sprays` are.
-    chunk_faces: pages::Pages,
+    /// Where `meshes` are. In a development build, it can hold whole corners instead of records, to
+    /// compare the two. Change it before any land arrives.
+    solid_faces: pages::Pages,
+    /// Where `sprays` are.
+    spray_faces: pages::Pages,
     meshes: HashMap<[i32; 3], quads::Mesh>,
     /// The sprays of the same chunks. They cast no shadow, so only the world pass draws them.
     sprays: HashMap<[i32; 3], quads::Mesh>,
@@ -552,16 +559,27 @@ impl Graphics {
         // stale bindings when the last visible geometry was a spray.
         let backdrop = Self::backdrop(&device, &layout);
         let rain = Self::rain(&device, &layout);
-        let shader = light::shader(&device, "Voxel shader", include_str!("shader.wgsl"));
-        let make_pipeline = |blended, spray| {
+        let chunk_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("Chunk pipeline layout"),
+            bind_group_layouts: &[
+                Some(&camera_layout),
+                Some(&painter.layout),
+                Some(&light.layout),
+                Some(&distant_shared.faces),
+            ],
+            immediate_size: 0,
+        });
+        let shader = light::shader(&device, "Voxel shader", quads::SHADER);
+        let corners = [Some(Vertex::layout())];
+        let make_pipeline = |chunk: bool, blended, spray| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("Voxel pipeline"),
-                layout: Some(&layout),
+                layout: Some(if chunk { &chunk_layout } else { &layout }),
                 vertex: wgpu::VertexState {
                     module: &shader,
-                    entry_point: Some("vs_main"),
+                    entry_point: Some(if chunk { "vs_chunk" } else { "vs_main" }),
                     compilation_options: Default::default(),
-                    buffers: &[Some(Vertex::layout())],
+                    buffers: if chunk { &[] } else { &corners },
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,
@@ -596,20 +614,30 @@ impl Graphics {
                 cache: None,
             })
         };
-        let pipeline = make_pipeline(false, false);
-        let blended_pipeline = make_pipeline(true, false);
-        let spray_pipeline = make_pipeline(false, true);
+        let chunk_pipeline = make_pipeline(true, false, false);
+        let pipeline = make_pipeline(false, false, false);
+        let blended_pipeline = make_pipeline(false, true, false);
+        let spray_pipeline = make_pipeline(false, false, true);
         let characters = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Character vertex batch"),
             size: (characters::MAX_VERTICES * size_of::<Vertex>()) as u64,
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+        let kind = distant::records("Chunk faces", &distant_shared.faces);
+        #[cfg(diagnostics)]
+        let kind = if quads::loose_wanted() {
+            quads::corners("Chunk faces")
+        } else {
+            kind
+        };
+        let solid_faces = pages::Pages::new(kind);
         Ok(Self {
             target,
             device,
             queue,
             config,
+            chunk_pipeline,
             pipeline,
             blended_pipeline,
             spray_pipeline,
@@ -626,7 +654,8 @@ impl Graphics {
             film,
             distant_shared,
             chunk_indices: quads::Indices::default(),
-            chunk_faces: pages::Pages::new(quads::FACES),
+            solid_faces,
+            spray_faces: pages::Pages::new(quads::corners("Chunk sprays")),
             meshes: HashMap::new(),
             sprays: HashMap::new(),
             #[cfg(diagnostics)]
@@ -769,26 +798,34 @@ impl Graphics {
             distant.mark(key);
         }
         self.blended.replace(key, vertices);
-        let [opaque, sprays] = quads::split(vertices);
-        for (meshes, quads) in [(&mut self.meshes, opaque), (&mut self.sprays, sprays)] {
-            let new = (!quads.is_empty()).then(|| {
-                let count = quads.len() as u32;
-                self.chunk_indices
-                    .reserve(&self.device, &self.queue, count, "Chunk quad indices");
-                let bytes = bytemuck::cast_slice(&quads);
-                let place = self.chunk_faces.put(&self.device, &self.queue, &[bytes]);
-                quads::Mesh {
-                    place,
-                    quads: count,
-                }
-            });
-            // The old faces keep their room until the new ones have theirs.
+        let [solid, sprays] = quads::split(vertices);
+        let gpu = (&self.device, &self.queue);
+        let most = solid.len().max(sprays.len()) as u32;
+        if most > 0 {
+            self.chunk_indices
+                .reserve(&self.device, &self.queue, most, "Chunk quad indices");
+        }
+        let solid = (!solid.is_empty())
+            .then(|| quads::Mesh::solid(gpu, &mut self.solid_faces, key, &solid));
+        let sprays =
+            (!sprays.is_empty()).then(|| quads::Mesh::loose(gpu, &mut self.spray_faces, &sprays));
+        self.set_meshes(key, [solid, sprays]);
+    }
+
+    /// Replaces the solid faces and the sprays of a chunk. The old ones keep their room until the new
+    /// ones have theirs.
+    fn set_meshes(&mut self, key: [i32; 3], new: [Option<quads::Mesh>; 2]) {
+        let kinds = [
+            (&mut self.meshes, &mut self.solid_faces),
+            (&mut self.sprays, &mut self.spray_faces),
+        ];
+        for ((meshes, pages), new) in kinds.into_iter().zip(new) {
             let old = match new {
                 Some(new) => meshes.insert(key, new),
                 None => meshes.remove(&key),
             };
             if let Some(old) = old {
-                self.chunk_faces.give(old.place);
+                pages.give(old.place);
             }
         }
     }
@@ -813,11 +850,7 @@ impl Graphics {
 
     fn remove_mesh(&mut self, key: [i32; 3]) {
         self.land_changed(key, &[]);
-        for meshes in [&mut self.meshes, &mut self.sprays] {
-            if let Some(old) = meshes.remove(&key) {
-                self.chunk_faces.give(old.place);
-            }
-        }
+        self.set_meshes(key, [None, None]);
         self.blended.replace(key, &[]);
     }
 
@@ -877,13 +910,15 @@ impl Graphics {
         }
         #[cfg(diagnostics)]
         {
-            let mut held = self.chunk_faces.held();
+            let mut held = vec![self.solid_faces.held(), self.spray_faces.held()];
             if let Some(distant) = &self.distant {
                 distant.report_prepared(&mut self.sample);
-                let [buffers, bytes] = distant.held();
-                held = [held[0] + buffers, held[1] + bytes];
+                held.push(distant.held());
             }
-            [self.sample.face_buffers, self.sample.face_buffer_bytes] = held;
+            for [buffers, bytes] in held {
+                self.sample.face_buffers += buffers;
+                self.sample.face_buffer_bytes += bytes;
+            }
         }
         let view = light::View {
             eye: position,
@@ -973,7 +1008,7 @@ impl Graphics {
                     });
                     let mut bound = None;
                     for mesh in reach.nearest_first(chunks) {
-                        mesh.draw(pass, &self.chunk_faces, &mut bound);
+                        mesh.draw(pass, &self.solid_faces, &mut bound);
                     }
                 }
                 if reach.moving && !characters.is_empty() {
@@ -1019,7 +1054,11 @@ impl Graphics {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            pass.set_pipeline(&self.pipeline);
+            pass.set_pipeline(&self.chunk_pipeline);
+            #[cfg(diagnostics)]
+            if !self.solid_faces.has_records() {
+                pass.set_pipeline(&self.pipeline);
+            }
             pass.set_bind_group(0, &self.camera_group, &[]);
             pass.set_bind_group(1, &self.painter.group, &[]);
             pass.set_bind_group(2, &self.light.group, &[]);
@@ -1042,7 +1081,7 @@ impl Graphics {
             self.chunk_indices.bind(&mut pass);
             let mut bound = None;
             for mesh in frustum::nearest_first(in_sight) {
-                mesh.draw(&mut pass, &self.chunk_faces, &mut bound);
+                mesh.draw(&mut pass, &self.solid_faces, &mut bound);
                 #[cfg(diagnostics)]
                 {
                     self.sample.opaque_draws += 1;
@@ -1054,6 +1093,7 @@ impl Graphics {
                 }
             }
             if seen > 0 {
+                pass.set_pipeline(&self.pipeline);
                 pass.set_vertex_buffer(0, self.characters.slice(..));
                 pass.draw(0..seen as u32, 0..1);
             }
@@ -1071,7 +1111,7 @@ impl Graphics {
                 let mut bound = None;
                 for (key, mesh) in &self.sprays {
                     if frustum.intersects_chunk(*key) {
-                        mesh.draw(&mut pass, &self.chunk_faces, &mut bound);
+                        mesh.draw(&mut pass, &self.spray_faces, &mut bound);
                         #[cfg(diagnostics)]
                         {
                             self.sample.opaque_draws += 1;

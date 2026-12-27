@@ -105,7 +105,7 @@ pub struct Renderer {
 /// how high the ground is. They stay the same when the engine announces another world.
 pub struct Shared {
     pub layout: wgpu::BindGroupLayout,
-    /// Tiles with their faces, for group `FACES`.
+    /// Tiles or chunks with their faces, for group `FACES`.
     pub faces: wgpu::BindGroupLayout,
     /// The ring that owns each column.
     owners: crate::gpu::Texture,
@@ -116,7 +116,18 @@ pub struct Shared {
     tops: RefCell<Tops>,
 }
 
-/// The group of the faces in every pipeline that draws tiles. See `packed.wgsl`.
+/// Buffers for the records of tiles or chunks.
+pub fn records(label: &'static str, layout: &wgpu::BindGroupLayout) -> Kind {
+    Kind {
+        label,
+        unit: size_of::<Record>() as u32,
+        // 8 MiB. The faces of the usual view fill one for chunks, and two or three for tiles.
+        size: NonZeroU32::new(1 << 19).unwrap(),
+        group: Some((FACES, layout.clone())),
+    }
+}
+
+/// The group of the faces in every pipeline that draws tiles or chunks. See `faces.wgsl`.
 const FACES: u32 = 3;
 
 /// Tiles along each side of the texture of heights.
@@ -144,7 +155,7 @@ impl Shared {
         Self {
             layout: layout(device),
             faces: device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("Distant faces layout"),
+                label: Some("Packed faces layout"),
                 entries: &[wgpu::BindGroupLayoutEntry {
                     binding: 0,
                     visibility: wgpu::ShaderStages::VERTEX,
@@ -336,13 +347,7 @@ impl Renderer {
             })
         };
         Self {
-            pages: Pages::new(Kind {
-                label: "Distant tiles",
-                unit: size_of::<Record>() as u32,
-                // 8 MiB. The usual view fills two or three.
-                size: NonZeroU32::new(1 << 19).unwrap(),
-                group: Some((FACES, shared.faces.clone())),
-            }),
+            pages: Pages::new(records("Distant tiles", &shared.faces)),
             #[cfg(diagnostics)]
             loose: loose::wanted(),
             #[cfg(diagnostics)]

@@ -2,33 +2,18 @@
 //! differ between faces. All chunks can therefore share the same index buffer.
 use std::num::NonZeroU32;
 
+use crate::chunk_faces::{self, FIRST, Record};
 use crate::gpu::{Buffer, Device, Queue, RenderPass};
 use crate::pages::{Kind, Pages};
 use crate::rooms::Place;
 use crate::world::Vertex;
 
-/// The buffers for faces of chunks.
-pub const FACES: Kind = Kind {
-    label: "Chunk faces",
-    unit: 4 * size_of::<Vertex>() as u32,
-    // 16 MiB. A view of 11 chunks fills one to three.
-    size: NonZeroU32::new(1 << 18).unwrap(),
-    group: None,
-};
-
-/// Faces of a chunk on the graphics card.
-pub struct Mesh {
-    pub place: Place,
-    pub quads: u32,
-}
-
-impl Mesh {
-    /// Draws all faces with the pipeline and the shared indices that are set.
-    pub fn draw(&self, pass: &mut RenderPass<'_>, faces: &Pages, bound: &mut Option<usize>) {
-        faces.bind(pass, &self.place, bound);
-        pass.draw_indexed(0..self.quads * 6, self.place.start() as i32 * 4, 0..1);
-    }
-}
+/// Draws solid chunks and all that has whole corners, together with `light::SOURCE`.
+pub const SHADER: &str = concat!(
+    include_str!("faces.wgsl"),
+    include_str!("chunk_faces.wgsl"),
+    include_str!("shader.wgsl"),
+);
 
 #[derive(Default)]
 pub struct Indices(Option<(Buffer, u32)>);
@@ -61,8 +46,86 @@ impl Indices {
     }
 }
 
+/// The four corners of a face.
+type Quad = [Vertex; 4];
+
+/// Buffers for faces that keep whole corners.
+pub fn corners(label: &'static str) -> Kind {
+    Kind {
+        label,
+        unit: size_of::<Quad>() as u32,
+        // 4 MiB.
+        size: NonZeroU32::new(1 << 16).unwrap(),
+        group: None,
+    }
+}
+
+/// Whether a session of a development build starts with whole corners for the solid faces of chunks.
+#[cfg(diagnostics)]
+pub fn loose_wanted() -> bool {
+    std::env::var("WYRAM_PACKED_CHUNKS").as_deref() == Ok("0")
+}
+#[cfg(all(test, not(diagnostics)))]
+pub fn loose_wanted() -> bool {
+    false
+}
+
+/// Faces of a chunk on the graphics card.
+pub struct Mesh {
+    pub place: Place,
+    pub quads: u32,
+}
+
+impl Mesh {
+    /// Writes a chunk and its solid faces, as in `chunk_faces.rs`. In buffers for whole corners it
+    /// writes those.
+    pub fn solid(
+        (device, queue): (&Device, &Queue),
+        pages: &mut Pages,
+        key: [i32; 3],
+        quads: &[Quad],
+    ) -> Self {
+        if !pages.has_records() {
+            return Self::loose((device, queue), pages, quads);
+        }
+        let chunk = chunk_faces::chunk(key);
+        let mut records: Vec<Record> = Vec::with_capacity(FIRST as usize + quads.len());
+        records.push(chunk);
+        records.extend(quads.iter().map(|quad| {
+            let paint = bytemuck::cast(quad[0].paint);
+            chunk_faces::pack(chunk, quad.map(|corner| corner.position), paint)
+        }));
+        Self {
+            place: pages.put(device, queue, &[bytemuck::cast_slice(&records)]),
+            quads: quads.len() as u32,
+        }
+    }
+
+    /// Writes four whole corners for each face.
+    pub fn loose((device, queue): (&Device, &Queue), pages: &mut Pages, quads: &[Quad]) -> Self {
+        Self {
+            place: pages.put(device, queue, &[bytemuck::cast_slice(quads)]),
+            quads: quads.len() as u32,
+        }
+    }
+
+    /// Draws all faces with the pipeline and the shared indices that are set.
+    pub fn draw(&self, pass: &mut RenderPass<'_>, pages: &Pages, bound: &mut Option<usize>) {
+        pages.bind(pass, &self.place, bound);
+        // The instance names the record of the chunk, which comes before its faces.
+        let chunk = self.place.start();
+        let (first, instance) = if pages.has_records() {
+            (chunk + FIRST, chunk)
+        } else {
+            (chunk, 0)
+        };
+        let indices = 0..self.quads * 6;
+        pass.draw_indexed(indices, first as i32 * 4, instance..instance + 1);
+    }
+}
+
 /// Blended faces keep their own ordering. Sprays are drawn after the solid faces.
-pub fn split(vertices: &[Vertex]) -> [Vec<[Vertex; 4]>; 2] {
+pub fn split(vertices: &[Vertex]) -> [Vec<Quad>; 2] {
     let mut batches = [Vec::new(), Vec::new()];
     let (faces, rest) = vertices.as_chunks::<6>();
     debug_assert!(rest.is_empty());

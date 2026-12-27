@@ -1,6 +1,6 @@
 //! How the graphics card keeps the faces of a tile: 16 bytes for the tile, then 16 for each face.
 //! `packed.wgsl` makes the corners from them in the same steps as `corner` here. The proofs in
-//! `verification/kani` read this very file, so it depends on nothing else of the client.
+//! `verification/kani` read this very file, so it needs only `faces.rs`.
 //!
 //! | Word | Bits | Of a face |
 //! | --- | --- | --- |
@@ -14,19 +14,14 @@
 //! Heights are those of the world, as liquids can end at any part of a block. No step adds to them,
 //! so nothing is rounded.
 
+#[cfg(any(test, kani, diagnostics))]
+use crate::faces::far_ends;
+pub use crate::faces::{FIRST, Record};
+
 /// Cells along each side of a tile.
 pub const CELLS: i32 = 32;
 /// The bits of a paint that faces of tiles use. The others are free for their size.
 pub const PAINT: u32 = 0xf_ffff;
-/// The numbers of the first face and its corners come after the tile.
-pub const FIRST: u32 = 1;
-
-pub type Record = [u32; 4];
-
-/// The corners of each direction in `chunk_mesh::FACES`, with three bits for each: whether it lies
-/// at the far end along X, Y and Z. The shaders have the same numbers.
-#[cfg(any(test, kani, diagnostics))]
-pub const CORNERS: [u32; 6] = [0o5731, 0o0264, 0o3762, 0o5104, 0o4675, 0o1320];
 
 /// A face in cells of its tile and in blocks of height.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -78,19 +73,19 @@ pub fn tile([cell, x, z]: [i32; 3], ring: u8) -> Record {
 /// One corner of a face as the shaders find it.
 #[cfg(any(test, kani, diagnostics))]
 pub fn corner(tile: Record, face: Record, corner: u32) -> [f32; 3] {
-    let far = CORNERS[(face[0] >> 16 & 7) as usize] >> (corner * 3);
-    let along = |begin: u32, first: u32, cells: u32, far: u32| {
-        let cell = (first & 31) + (far & 1) * ((cells & 31) + 1);
+    let far = far_ends(face[0], corner);
+    let along = |begin: u32, first: u32, cells: u32, far: bool| {
+        let cell = (first & 31) + u32::from(far) * ((cells & 31) + 1);
         (begin as i32 + (cell * tile[2]) as i32) as f32
     };
-    let y = if far >> 1 & 1 == 0 {
-        f32::from(face[2] as i16)
-    } else {
+    let y = if far[1] {
         f32::from_bits(face[3])
+    } else {
+        f32::from(face[2] as i16)
     };
     [
-        along(tile[0], face[2] >> 16, face[0] >> 20, far),
+        along(tile[0], face[2] >> 16, face[0] >> 20, far[0]),
         y,
-        along(tile[1], face[2] >> 21, face[0] >> 25, far >> 2),
+        along(tile[1], face[2] >> 21, face[0] >> 25, far[2]),
     ]
 }
