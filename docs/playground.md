@@ -41,7 +41,18 @@ Left click is a light attack, a punch. Hold right click to charge a heavy one, a
 | come out of a roll | uppercut | rising kick |
 | swing on the hook | kick | kick with both feet |
 
-With the short sword from the inventory in the selected slot, both buttons cut with it instead, however you move. A left click slashes across everyone in a quarter of a circle ahead, almost three blocks far, and slashes that land one after the other go back and forth. The right button charges a big slash over a third of a circle. A sword that was just drawn is weak for half a second, and it breaks no blocks.
+With the short sword from the inventory in the selected slot, both buttons use it instead:
+
+| You | Left click | Hold and let go of right click |
+| --- | --- | --- |
+| stand or walk | slash | big slash |
+| run | wide passing slash | cut out of a leap |
+| are in the air | steep slash | stab down at whoever is below |
+| slide | cut at the legs | slash that throws up |
+| come out of a roll | quick stab, a bit farther | cut straight up |
+| swing on the hook | wide slash | cut all around you |
+
+A slash meets everyone in its arc, almost three blocks far, and slashes that land one after the other while you stand go back and forth. A sword that was just drawn is weak for half a second, and it breaks no blocks. On the hook the other hand holds the rope.
 
 Click during a roll, and the attack comes at its end. A script can also hit the dummies directly; see `hit` in [automation](automation.md).
 

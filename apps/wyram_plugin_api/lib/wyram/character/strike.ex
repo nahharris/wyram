@@ -26,6 +26,8 @@ defmodule Wyram.Character.Strike do
   @walk 5.0
   @doubles 25.0
   @tiny 1.0e-9
+  # How far inside of a body a strike meets it at least, in blocks.
+  @edge 0.01
   @aims [:look, :low, :down]
   # How far up a body the strikes begin that don't come from the eyes, as a part of its height.
   @shin 0.2
@@ -113,7 +115,8 @@ defmodule Wyram.Character.Strike do
 
   @doc false
   # Where a strike touches a body: the point that its line comes closest to, inside of the body. Nil
-  # when it doesn't touch it.
+  # when it doesn't touch it. The floor below a body and a wall beside it are no cover, so the point is
+  # never on its surface.
   def touch(strike, from, look, target) do
     by = Vector.scale(look, strike.reach)
     {x, y, z} = target.position
@@ -128,7 +131,7 @@ defmodule Wyram.Character.Strike do
          {first, last} <- side(span, elem(from, 2), elem(by, 2), back - width, front + width) do
       at = nearest(from, by, {x, z}) |> max(first) |> min(last)
       {a, b, c} = Vector.add(from, Vector.scale(by, at))
-      {within(a, left, right), within(b, bottom, top), within(c, back, front)}
+      {inside(a, left, right), inside(b, bottom, top), inside(c, back, front)}
     end
   end
 
@@ -148,7 +151,10 @@ defmodule Wyram.Character.Strike do
     if long < @tiny, do: 0.0, else: ((to_x - x) * dx + (to_z - z) * dz) / long
   end
 
-  defp within(value, lower, upper), do: value |> max(lower) |> min(upper)
+  defp inside(value, lower, upper) do
+    edge = min(@edge, (upper - lower) / 4)
+    value |> max(lower + edge) |> min(upper - edge)
+  end
 
   @doc false
   # The hit that a strike gives to a body that it touches here.

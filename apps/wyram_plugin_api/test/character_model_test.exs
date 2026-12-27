@@ -1,6 +1,6 @@
 defmodule Wyram.Character.ModelTest do
   use ExUnit.Case, async: true
-  alias Wyram.Character.{Catalog, Definition, Model}
+  alias Wyram.Character.{Catalog, Definition, Model, Pose}
 
   test "original model import validates geometry and ordered skeleton references" do
     model = Model.fallback()
@@ -18,6 +18,16 @@ defmodule Wyram.Character.ModelTest do
     assert {:error, :invalid_character_model} = Model.validate(%{model | bones: [bad]})
     bad = %{root | boxes: [%{box | center: [0, -4, 0]}]}
     assert {:error, :invalid_character_model} = Model.validate(%{model | bones: [bad]})
+  end
+
+  test "a creature can use one pose under many names, and only poses that exist" do
+    pose = %Pose{id: "test:wave", frames: [%{at: 0.0, joints: %{"head" => [9, 0, 0]}}]}
+    definition = %{Definition.player() | poses: %{"a" => pose.id, "a_left" => pose.id}}
+    assert :ok = Catalog.validate([Model.fallback()], [definition], [pose])
+    lost = put_in(definition.poses["b"], "test:lost")
+
+    assert {:error, :invalid_character_catalog} =
+             Catalog.validate([Model.fallback()], [lost], [pose])
   end
 
   test "catalog rejects invalid roster and model substitution" do

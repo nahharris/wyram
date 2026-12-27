@@ -90,6 +90,29 @@ defmodule Wyram.CharacterWeaponTest do
   defp rested(body), do: steps(%{me: body}, 60).me
   defp pose(body), do: State.snapshot(body).pose[:id]
 
+  test "the floor and a wall that a body touches are no cover for it" do
+    size = %{radius: 0.375, height: 1.375, eye_height: 1.125}
+    terrain = TestTerrain.solid(fn {x, y, _} -> y < 0 or x > 0 end)
+    you = Map.merge(target({0.625, 0.0, 0.5}), size)
+    strike = %Strike{reach: 2.75, width: 0.15}
+
+    # Steeply down through the feet, and ahead into the wall right behind the body.
+    for {from, yaw, pitch} <- [
+          {{0.625, 1.12, 0.16}, :math.pi(), -1.4524},
+          {{-0.9, 0.0, 0.3}, :math.pi() / 2, 0.0}
+        ] do
+      me = %{Map.merge(fighter(), size) | position: from, yaw: yaw, pitch: pitch}
+
+      for shape <- [strike, %{strike | aim: :low}], shape.aim == :look or pitch == 0.0 do
+        {eyes, look} = Strike.line(shape, me, you)
+        {x, y, z} = point = Strike.touch(shape, eyes, look, you)
+        assert x > 0.25 and x < 1.0 and y > 0.0 and z > 0.125
+        ray = {:ray, eyes, Vector.sub(point, eyes)}
+        assert {:ok, [{_, nil, false}]} = terrain.([ray])
+      end
+    end
+  end
+
   # Somebody at this angle to the right, seen from the fighter.
   defp at(degrees, far) do
     angle = degrees * :math.pi() / 180

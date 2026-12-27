@@ -20,16 +20,16 @@ defmodule Wyram.Ability.Kick do
   drops it too, and with the key still held a new one begins at its end. A charge picks its side when it
   begins, the one of the main hand about two times in three. The side changes nothing about the strike.
 
-  It names these poses, and shows them also during the action of another ability. Those marked with * have a
-  mirrored one with `_left` at the end:
+  It names these poses, and shows them also during the action of another ability. Each has a mirrored one
+  with `_left` at the end, for a strike from the left side:
 
   | Movement | Charge | Kick |
   | --- | --- | --- |
-  | standing | `:kick_charge` * | `:kick` * |
-  | running | `:flying_kick_charge` | `:flying_kick` * |
+  | standing | `:kick_charge` | `:kick` |
+  | running | `:flying_kick_charge` | `:flying_kick` |
   | in the air | `:stomp_charge` | `:stomp` |
   | sliding | `:two_foot_kick_charge` | `:two_foot_kick` |
-  | out of a roll | `:rising_kick_charge` * | `:rising_kick` * |
+  | out of a roll | `:rising_kick_charge` | `:rising_kick` |
   | on a rope | `:swing_kick_charge` | `:swing_kick` |
   """
   alias Wyram.Ability.Blow
@@ -81,19 +81,19 @@ defmodule Wyram.Ability.Kick do
 
   @charges %{
     stand: {:kick_charge, :kick_charge_left},
-    run: {:flying_kick_charge, :flying_kick_charge},
-    air: {:stomp_charge, :stomp_charge},
-    slide: {:two_foot_kick_charge, :two_foot_kick_charge},
+    run: {:flying_kick_charge, :flying_kick_charge_left},
+    air: {:stomp_charge, :stomp_charge_left},
+    slide: {:two_foot_kick_charge, :two_foot_kick_charge_left},
     roll: {:rising_kick_charge, :rising_kick_charge_left},
-    rope: {:swing_kick_charge, :swing_kick_charge}
+    rope: {:swing_kick_charge, :swing_kick_charge_left}
   }
   @kicks %{
     stand: {:kick, :kick_left, 0.55},
     run: {:flying_kick, :flying_kick_left, 0.6},
-    air: {:stomp, :stomp, 0.35},
-    slide: {:two_foot_kick, :two_foot_kick, 0.55},
+    air: {:stomp, :stomp_left, 0.35},
+    slide: {:two_foot_kick, :two_foot_kick_left, 0.55},
     roll: {:rising_kick, :rising_kick_left, 0.6},
-    rope: {:swing_kick, :swing_kick, 0.6}
+    rope: {:swing_kick, :swing_kick_left, 0.6}
   }
 
   @impl true
@@ -167,7 +167,10 @@ defmodule Wyram.Ability.Kick do
   # It lands once, in the first step that it touches anyone.
   defp stomp(turn, movement) do
     if movement == :air and not stomped?(turn),
-      do: turn |> Blow.strike(:air, turn.state.stomp) |> Turn.pose(:stomp),
+      do:
+        turn
+        |> Blow.strike(:air, turn.state.stomp)
+        |> Turn.pose(side(turn, :stomp, :stomp_left)),
       else: put_in(turn.state.stomp, nil)
   end
 

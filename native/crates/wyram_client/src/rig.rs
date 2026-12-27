@@ -424,7 +424,7 @@ impl Rig {
         let low = (at.y - eye_height).min(-0.25 * standing_height);
         Vec3::new(at.x, low, 0.1 * standing_height)
     }
-    /// The vertices of the body with what it holds, and where that hand is.
+    /// The vertices of the body with what it holds, and where its left and its right hand are.
     pub fn drawn(
         &self,
         feet: Vec3,
@@ -432,7 +432,7 @@ impl Rig {
         standing_height: f32,
         pose: &Pose,
         held: &Held,
-    ) -> (Vec<Vertex>, Vec3) {
+    ) -> (Vec<Vertex>, [Vec3; 2]) {
         let transforms = self.transforms(pose);
         let mut local = Vec::new();
         self.boxes(&mut local, &transforms, |_| true);
@@ -463,7 +463,8 @@ impl Rig {
         for vertex in &mut local {
             vertex.position = place(Vec3::from_array(vertex.position)).to_array();
         }
-        (local, place(self.hand(&transforms, held.left)))
+        let hands = [true, false].map(|left| place(self.hand(&transforms, left)));
+        (local, hands)
     }
 }
 fn label(value: &str) -> bool {
