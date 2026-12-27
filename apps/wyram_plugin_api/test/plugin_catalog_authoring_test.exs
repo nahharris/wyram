@@ -754,6 +754,50 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     end
   end
 
+  # The projectile of the guide beside its other weapon.
+  defp shooting_source do
+    guide = File.read!(Path.expand("../../../docs/plugins.md", __DIR__))
+    [_, listing] = Regex.run(~r/```elixir\r?\n(defmodule Forest.Projectiles do.*?)```/s, guide)
+
+    String.replace(
+      armed_source(),
+      "  catalog Forest.Weapons\n",
+      "  catalog Forest.Weapons\n  catalog Forest.Projectiles\n  catalog Forest.Throws\n" <>
+        "  catalog Forest.Launchers\n"
+    ) <> "\n" <> listing
+  end
+
+  test "the projectile of the guide compiles, and its weapon shoots it" do
+    content = compile_plugin!(shooting_source()).catalog.content
+    dart = Enum.find(content, &(&1.kind == :projectile)).data
+    assert %Wyram.Entity.Projectile{id: "forest:dart", gravity: 12.0, survives_hit: 0.5} = dart
+    assert %{projectile: ^dart} = Enum.find(content, &(&1.id == "forest:hand_dart")).data
+    assert %{projectile: nil} = Enum.find(content, &(&1.id == "forest:sickle")).data
+  end
+
+  test "mistakes in a projectile name it and say what is wrong" do
+    for {from, to, code, messages} <- [
+          {"survives_hit: 0.5", "survives_hit: 1.5", :invalid_content_configuration,
+           ["Forest.Projectiles.Dart", "survives_hit of a projectile must be"]},
+          {"size: [0.04, 0.5, 0.04], color: [120, 90, 60]}],\n      kind",
+           "size: [0.04], color: [120, 90, 60]}],\n      kind", :invalid_content_configuration,
+           ["Forest.Projectiles.Dart", "a projectile needs 1 to 16 boxes"]},
+          {"kind: :pierce,\n      gravity", "kind: :poke,\n      gravity",
+           :invalid_content_configuration,
+           ["Forest.Projectiles.Dart", "the kind of a projectile"]},
+          {"seconds: 0.5, speed: 30.0", "seconds: 0.5, speed: 3.0",
+           :invalid_content_configuration, ["Forest.Styles.Darts", "slower or weaker"]},
+          {"projectile: Forest.Projectiles.Dart", "projectile: Forest.Styles.Darts",
+           :content_reference_kind_mismatch, []}
+        ] do
+      source = String.replace(shooting_source(), "\r\n", "\n")
+      assert source =~ from
+      assert {:error, [found]} = compile_plugin(String.replace(source, from, to))
+      assert found.code == code
+      for message <- messages, do: assert(found.message =~ message)
+    end
+  end
+
   test "an old profile declaration points to bodies and abilities" do
     catalog = """
     defmodule Forest.Profiles do

@@ -102,6 +102,7 @@ The API exports formatter rules. A plugin's `.formatter.exs` can use them with:
 | `:pose` | `defpose` | `Wyram.Character.Pose` |
 | `:style` | `defstyle` | `Wyram.Character.Style`, a [way to fight](#weapons-and-fighting-styles) |
 | `:weapon` | `defweapon` | `Wyram.Character.Weapon`, its [style](#weapons-and-fighting-styles) and its look |
+| `:projectile` | `defprojectile` | `Wyram.Entity.Projectile`, something to [shoot or throw](#projectiles) |
 | `:character` | `defcharacter` | A model with a [body and abilities](#bodies-and-abilities) |
 | `:worldgen` | `defworldgen` | `Wyram.WorldGen.Config` |
 
@@ -614,6 +615,58 @@ A weapon for both hands also says where the other one holds it, for example `sec
 - The abilities of the style run before all others of the creature, and its poses come before those of the creature. The same ability can't be in both.
 - Whoever takes a weapon in the hand or puts it away starts with new abilities of that style. `Punch` and `Kick` then begin on their cooldown and forget a charge. Your own ability says with `drawn: %{...}` what of its `state` is different at that moment.
 - `style:` in `defcharacter` names the style of empty hands. The dwarf's punches and kicks are one, `Wyram.Styles.BareHands`.
+
+#### Projectiles
+
+A projectile is what flies, and a weapon names the one that it shoots:
+
+```elixir
+defmodule Forest.Projectiles do
+  use Wyram.Plugin.Catalog, kind: :projectile
+
+  defprojectile Dart do
+    %{
+      boxes: [%{center: [0.0, 0.0, 0.0], size: [0.04, 0.5, 0.04], color: [120, 90, 60]}],
+      kind: :pierce,
+      gravity: 12.0,
+      survives_hit: 0.5
+    }
+  end
+end
+
+defmodule Forest.Throws do
+  use Wyram.Plugin.Catalog, kind: :style
+  alias Wyram.Ability.Draw
+
+  defstyle Darts do
+    %{
+      abilities: [%Draw{seconds: 0.5, speed: 30.0, harm: 0.2, thrown: true}],
+      poses: %{draw: Forest.Poses.Swipe, release: Forest.Poses.Swipe}
+    }
+  end
+end
+
+defmodule Forest.Launchers do
+  use Wyram.Plugin.Catalog, kind: :weapon
+
+  defweapon HandDart do
+    %{
+      style: Forest.Styles.Darts,
+      projectile: Forest.Projectiles.Dart,
+      boxes: [%{center: [0.0, 0.2, 0.0], size: [0.04, 0.5, 0.04], color: [120, 90, 60]}]
+    }
+  end
+end
+```
+
+A second catalog of a kind can have any name. Its declarations are still in the namespace of the kind, here `Forest.Styles`.
+
+The boxes of a projectile point up, to positive Y, with the middle at the origin. In flight that end goes first, or the whole turns over `spin` times a second. `Wyram.Entity.Projectile` lists every number, such as `drag`, `bounce` and how long it `clings` to a creature.
+
+- `Wyram.Ability.Draw` draws while the right button is held and shoots when it is let go. With `thrown: true` the weapon itself flies, and the hand is empty until the cooldown is over. Its documentation lists the names of the poses, one for each movement.
+- Your own ability shoots with `Turn.shoot(turn, %Wyram.Entity.Shot{speed: 40.0, harm: 0.3})`. The shot leaves the eyes along the look at the end of that step. Without a `projectile` in the shot it is that of the weapon in the hand. Any creature can shoot this way.
+- The speed of the shooter counts only along the aim. The engine does the rest: the flight, the hit with its weak spots, sticking, bouncing, and how it breaks.
+- A shot takes one chance when its flight ends, `survives_hit` at a creature or `survives_miss` at a block. What survives lies around for up to five minutes. At most 256 projectiles are in the world, and the oldest one makes room.
 
 ### Taking hits
 

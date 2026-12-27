@@ -80,6 +80,19 @@ The battle hammer takes both hands. It is the slowest and hits the hardest, and 
 
 Swings that land one after the other while you stand go left and right in turn. A hammer that was just drawn needs a bit more than a second.
 
+The throwing knife stabs from close by or flies. Hold the right button for 0.4 seconds for a full throw, and the marks around the crosshair close and turn golden. Letting go earlier throws weaker. There is always another knife.
+
+| You | Left click | Hold and let go of right click |
+| --- | --- | --- |
+| stand or walk | stab from the hip, then from above the shoulder | throw over the shoulder |
+| run | low stab past the hip | throw around the side |
+| are in the air | stab down ahead | throw with both arms up |
+| slide | stab at the legs | throw lying back |
+| come out of a roll | stab up from below | throw from below |
+| swing on the hook | stab ahead | throw with one arm |
+
+Knives stay in blocks and in the dummies. They fall out of a dummy after ten seconds and lie around for five minutes.
+
 Click during a roll, and the attack comes at its end. A script can also hit the dummies directly; see `hit` in [automation](automation.md).
 
 The smooth block and the dummies are not part of the game. They come from a small plugin, `test/fixtures/plugins/test_playground`, that only the playground installs.
