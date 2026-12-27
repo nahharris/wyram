@@ -85,8 +85,8 @@ pub struct Coverage {
     leaving: HashSet<[i32; 3]>,
     /// Ready tiles that the engine has dropped. They are drawn until nothing needs them.
     leaving_tiles: HashSet<TileKey>,
-    /// Columns that changed, for whoever keeps shadows of the land.
-    moved: Vec<[i32; 2]>,
+    /// Columns that draw something else, and in which layers, for whoever keeps shadows of the land.
+    moved: Vec<([i32; 2], u128)>,
     /// Rows of columns that changed.
     changed: BTreeSet<usize>,
     /// The last count beyond the loaded chunks and its view, until something changes.
@@ -277,8 +277,9 @@ impl Coverage {
     }
 
     /// The columns in which distant terrain gives way to chunks in other places than at the
-    /// last call, or another ring draws it. Each is named once for every change.
-    pub fn take_columns(&mut self) -> Vec<[i32; 2]> {
+    /// last call, or another ring draws it, and the layers of the faces that came or went. Each is
+    /// named once for every change. Tiles that come or go themselves are not named here.
+    pub fn take_columns(&mut self) -> Vec<([i32; 2], u128)> {
         std::mem::take(&mut self.moved)
     }
 
@@ -374,12 +375,28 @@ impl Coverage {
         self.tiles.get(&key).is_some_and(shows).then_some(key)
     }
 
+    /// The tile that a column with an owner and marks belongs to, and the layers in which it shows
+    /// faces.
+    fn faces(&self, column: [i32; 2], (owner, marks): (u8, u128)) -> Option<(TileKey, u128)> {
+        let key = (owner != NOBODY).then(|| tile(owner, column))?;
+        let faces = &self.tiles.get(&key)?.faces;
+        let faces = faces.get(within(key, column)).copied();
+        Some((key, faces.unwrap_or(u128::MAX) & !marks))
+    }
+
     /// Changes a column, and which tile it shows.
     fn set(&mut self, column: [i32; 2], owner: u8, marks: u128) {
         let index = index(column);
         let old = (self.owners[index], self.marks[index]);
         if old == (owner, marks) {
             return;
+        }
+        let [before, after] = [old, (owner, marks)].map(|state| self.faces(column, state));
+        let same = before.map(|(key, _)| key) == after.map(|(key, _)| key);
+        let layers = [before, after].map(|faces| faces.map_or(0, |(_, layers)| layers));
+        let layers = redrawn(same, layers[0], layers[1]);
+        if layers != 0 {
+            self.moved.push((column, layers));
         }
         for (state, shown) in [(old, false), ((owner, marks), true)] {
             if let Some(tile) = self
@@ -396,7 +413,6 @@ impl Coverage {
         self.owners[index] = owner;
         self.marks[index] = marks;
         self.changed.insert(index / SIDE as usize);
-        self.moved.push(column);
         #[cfg(any(test, diagnostics))]
         {
             self.unfinished = None;

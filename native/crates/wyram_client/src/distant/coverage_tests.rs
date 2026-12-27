@@ -724,3 +724,37 @@ fn the_nearest_place_without_a_drawn_chunk_is_found() {
     assert_eq!(drop(4, 0, 0), 6f32.sqrt());
     assert_eq!(drop(0, 0, 0), 0.0);
 }
+
+/// Shadows are drawn again where this tells. A layer too few leaves an old shadow, and one too many
+/// draws land for nothing whenever chunks load.
+#[test]
+fn a_column_names_the_layers_whose_faces_came_or_went() {
+    // Faces of a ring-one tile in all of its columns: in layer 0, and in 0 and 2 of a coarser one.
+    let mut coverage = Coverage::new(5, 2);
+    coverage.add_tile([4, 0, 0], &[bit(0) | bit(2); 64]);
+    let first = coverage.take_columns();
+    assert_eq!(first.len(), 64);
+    assert!(first.iter().all(|(_, layers)| *layers == bit(0) | bit(2)));
+
+    // Air, and rock below all faces.
+    coverage.mark([1, 1, 1]);
+    coverage.mark([1, -2, 1]);
+    assert_eq!(coverage.take_columns(), []);
+    coverage.mark([1, 2, 1]);
+    assert_eq!(coverage.take_columns(), [([1, 1], bit(2))]);
+
+    // A finer tile takes over. The mark hides one face of the coarser tile already.
+    coverage.add_tile([2, 0, 0], &[bit(0); 16]);
+    let mut taken = coverage.take_columns();
+    taken.sort_unstable();
+    let expected = |column: [i32; 2]| match column {
+        [1, 1] => bit(0),
+        _ => bit(0) | bit(2),
+    };
+    let columns = (0..4).flat_map(|x| (0..4).map(move |z| [x, z]));
+    let expected: Vec<_> = columns.map(|column| (column, expected(column))).collect();
+    assert_eq!(taken, expected);
+    // The same place again changes nothing.
+    coverage.mark([1, 2, 1]);
+    assert_eq!(coverage.take_columns(), []);
+}

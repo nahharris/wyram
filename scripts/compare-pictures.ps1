@@ -75,7 +75,7 @@ try {
     }
     # A whole run also shows that mistakes would be found.
     if (-not ($Scenes -or $Views -or $Ways)) {
-      $runs += Start-Pictures 'mistakes' 'a_missing_chunk_is_found', 'shadows_may_move_by_one_texel_but_not_by_more', 'a_shadow_that_stays_behind_is_found'
+      $runs += Start-Pictures 'mistakes' 'a_missing_chunk_is_found', 'shadows_may_move_by_one_texel_but_not_by_more', 'a_shadow_that_stays_behind_is_found', 'maps_drawn_in_parts_hold_the_same_as_whole_ones'
     }
   }
   $failed = $false

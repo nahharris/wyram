@@ -350,12 +350,15 @@ impl Distant {
         let fog = self.fog(eye);
         self.renderer
             .prepare(queue, shared, &mut self.coverage, matrix, eye, fog);
-        // A face gives way by the place half a block behind it, and belongs to its column at
-        // any height.
+        // A face gives way by the place half a block behind it.
         let mut changed = self.renderer.take_changed();
-        changed.extend(self.coverage.take_columns().into_iter().map(|[x, z]| {
-            let low = [x as f32 * 16.0 - 1.0, -1.0e6, z as f32 * 16.0 - 1.0];
-            [low, [low[0] + 18.0, 1.0e6, low[2] + 18.0]]
+        let lowest = self.config.layers[0];
+        let columns = self.coverage.take_columns().into_iter();
+        changed.extend(columns.filter_map(|([x, z], layers)| {
+            let [low, high] = place::reach_of(layers, lowest)?;
+            let start = [x, low, z].map(|v| v as f32 * 16.0 - 1.0);
+            let end = [x, high, z].map(|v| (v + 1) as f32 * 16.0 + 1.0);
+            Some([start, end])
         }));
         #[cfg(diagnostics)]
         {

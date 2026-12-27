@@ -71,6 +71,22 @@ pub fn is_hidden(faces: u128, marks: u128) -> bool {
     faces & !marks == 0
 }
 
+/// The layers in which a column draws something else than before. `before` and `after` hold the
+/// layers in which its tile had and has a face that no chunk hides. `same` tells whether both
+/// are the same tile.
+pub fn redrawn(same: bool, before: u128, after: u128) -> u128 {
+    if same { before ^ after } else { before | after }
+}
+
+/// The lowest and the highest of some layers in a world that begins with `lowest`.
+pub fn reach_of(layers: u128, lowest: i32) -> Option<[i32; 2]> {
+    let ordered = layers.rotate_right(lowest.rem_euclid(LAYERS) as u32);
+    (ordered != 0).then(|| {
+        let last = LAYERS - 1 - ordered.leading_zeros() as i32;
+        [lowest + ordered.trailing_zeros() as i32, lowest + last]
+    })
+}
+
 /// Where the faces of a tile in a column are kept: in rows along X.
 pub fn within([cell, x, z]: TileKey, column: [i32; 2]) -> usize {
     let wide = width(cell);

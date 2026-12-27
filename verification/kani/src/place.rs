@@ -180,3 +180,51 @@ fn each_column_of_a_tile_keeps_its_own_faces() {
         }
     }
 }
+
+/// What a column draws in one layer: a face of some tile, or none.
+#[derive(Clone, Copy)]
+struct Shown {
+    tile: u8,
+    layers: u128,
+}
+
+impl Shown {
+    fn at(&self, layer: i32) -> Option<u8> {
+        (self.layers & bit(layer) != 0).then_some(self.tile)
+    }
+}
+
+/// The shadows of a column are drawn again in exactly the layers in which it shows another tile
+/// than before, or a face where there was none, or none where there was one.
+#[kani::proof]
+fn a_column_reports_the_layers_in_which_it_draws_something_else() {
+    let [before, after] = [(); 2].map(|_| Shown {
+        tile: kani::any(),
+        layers: kani::any(),
+    });
+    let layer = kani::any();
+    let reported = redrawn(before.tile == after.tile, before.layers, after.layers);
+    let same = before.at(layer) == after.at(layer);
+    assert!((reported & bit(layer) != 0) == !same, "another layer");
+    kani::cover!(same && before.at(layer).is_some());
+}
+
+/// The box around reported layers holds each of them, in a world of up to 128 layers, and ends
+/// with one of them on both sides.
+#[kani::proof]
+fn the_reach_of_layers_holds_each_of_them() {
+    let layers = kani::any();
+    let lowest = position();
+    let layer: i32 = kani::any();
+    kani::assume((lowest..lowest + LAYERS).contains(&layer));
+    match reach_of(layers, lowest) {
+        None => assert!(layers == 0),
+        Some([low, high]) => {
+            assert!(lowest <= low && low <= high && high < lowest + LAYERS);
+            assert!(layers & bit(low) != 0 && layers & bit(high) != 0);
+            if layers & bit(layer) != 0 {
+                assert!((low..=high).contains(&layer), "a layer is left out");
+            }
+        }
+    }
+}

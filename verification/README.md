@@ -780,14 +780,23 @@ The [harnesses for the shadow maps](kani/src/shadows.rs) read
 draws in a frame. The two nearest maps keep their land and draw only moving
 things in every frame. So the plan must know of every map whose land is
 outdated, and of every texel where a moving thing was drawn. The harnesses
-keep their own account of what the graphics card holds: whether each map shows
-the present land at the place where pixels look it up, and which texels of a
-map of 3 by 3 show a moving thing. One harness is the step of an induction.
+keep their own account of what the graphics card holds: in which squares each
+map shows the present land at the place where pixels look it up, and which
+texels of a map of 3 by 3 show a moving thing. A map that stays in place draws
+only the squares in which land has changed, and never others. One harness is the step of an induction.
 From any plan and any card that agree, a change of land, a drawn frame or a
 frame that was planned and then not drawn leaves them in agreement. After a
 drawn frame the nearest maps show the present land at the wanted place and
 only the things of this frame. The others show that a marked map that takes
 turns is drawn within three frames, and that a frame at rest draws no land.
+Two more read real sizes: a change marks the square of every texel that it
+reaches and no square beyond, and exactly the marked squares are emptied. In
+`place.rs`, two harnesses show that a column of distant terrain reports the
+layers in which it draws something else, and that their box leaves none out.
+That a face drawn again over an untouched square changes nothing follows from
+the depth test, which keeps the nearest. The test
+`maps_drawn_in_parts_hold_the_same_as_whole_ones` compares every texel on a
+graphics card.
 `Light::cast` follows the plan with a scissor around every patch, and
 `Light::changed` gets a box for every change. Both are outside the tools.
 The picture tests in `whole_pictures.rs` compare them with maps that are drawn
