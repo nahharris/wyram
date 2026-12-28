@@ -285,6 +285,62 @@ fn a_hint_for_the_hook_shows_only_while_playing_and_leaves_the_crosshair_free() 
     assert_eq!(player.draw(vec![]).len(), menu);
 }
 
+/// The marks around the crosshair are as far from it on every side, wherever its middle rounds to.
+#[test]
+fn the_marks_of_a_draw_close_evenly_around_the_crosshair() {
+    for size in [
+        vec2(640., 360.),
+        vec2(641., 361.),
+        vec2(640.5, 359.7),
+        vec2(853.3, 480.),
+    ] {
+        for part in [0.01, 0.3, 0.62, 1.] {
+            let mut player = Player::new(Settings::default());
+            player.size = size;
+            (player.hud.captured, player.hud.crosshair) = (true, true);
+            let mut rects = || -> Vec<Rect> {
+                player.draw(vec![]);
+                let shapes = player.draw(vec![]);
+                shapes.iter().map(Shape::visual_bounding_rect).collect()
+            };
+            let cross = rects();
+            player.hud.draw = Some(part);
+            player.draw(vec![]);
+            let marks = player.draw(vec![]);
+            let mut marks: Vec<_> = marks.iter().map(Shape::visual_bounding_rect).collect();
+            marks.retain(|rect| !cross.contains(rect));
+            let around = |size: Vec2| cross.iter().find(|rect| rect.size() == size).unwrap();
+            let (wide, high) = (around(vec2(11., 3.)), around(vec2(3., 11.)));
+            let edges: Vec<_> = marks
+                .iter()
+                .filter(|rect| rect.width().max(rect.height()) == 7.)
+                .collect();
+            assert_eq!(edges.len(), 4, "{size:?} {part}");
+            let gaps = [
+                edges[0].left() - wide.right(),
+                wide.left() - edges[1].right(),
+                edges[2].top() - high.bottom(),
+                high.top() - edges[3].bottom(),
+            ];
+            assert!(
+                gaps.iter().all(|gap| *gap == gaps[0]),
+                "{size:?} {part}: {gaps:?}"
+            );
+            assert!(gaps[0] >= 1., "{gaps:?}");
+            assert!(
+                edges[..2]
+                    .iter()
+                    .all(|rect| rect.y_range() == wide.y_range())
+            );
+            assert!(
+                edges[2..]
+                    .iter()
+                    .all(|rect| rect.x_range() == high.x_range())
+            );
+        }
+    }
+}
+
 #[test]
 fn the_controls_name_every_key_and_mouse_button() {
     let mut player = Player::new(Settings::default());

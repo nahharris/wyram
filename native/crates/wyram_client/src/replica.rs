@@ -68,6 +68,18 @@ pub struct Shown {
     pub data: serde_json::Value,
 }
 
+/// How far a creature has drawn a bow or an arm, as `Wyram.Ability.Draw` shows it.
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct Draw {
+    pub part: f32,
+    /// The weapon itself flew, and the hand is empty.
+    #[serde(default)]
+    pub away: bool,
+    /// The other hand is at the string.
+    #[serde(default)]
+    pub pulls: bool,
+}
+
 /// The pose from a plugin that the engine asks for.
 #[derive(Debug, Deserialize)]
 pub struct ShownPose {
@@ -94,6 +106,10 @@ pub struct Action {
 }
 
 impl Snapshot {
+    pub fn draw(&self) -> Option<Draw> {
+        let shown = self.shown.iter().find(|shown| shown.kind == "draw")?;
+        Draw::deserialize(&shown.data).ok()
+    }
     /// Where the body faces.
     pub fn heading(&self) -> f32 {
         self.facing.unwrap_or(self.yaw)

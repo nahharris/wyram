@@ -8,6 +8,7 @@ defmodule Wyram.Character.Turn do
     ignored.
   - `input`: what the player or controller wants.
   - `settings`: the ability's own struct.
+  - `others`: whoever else is near, the nearest first, in `decide/1`; see `t:other/0`.
   - `dt`: the length of a step in seconds.
   - `answers`: answers to the ability's queries, in `update/1` and `arrive/1`.
   - `arrival`: the `Wyram.Character.Contact` of the step so far, in `arrival_queries/1` and
@@ -19,9 +20,11 @@ defmodule Wyram.Character.Turn do
   To change, directly or with the functions here:
 
   - `state`: private to the ability.
+  - `input`: what the creature wants, in `decide/1`. Later phases can only read it.
   - `hits`: each `Wyram.Character.Hit` the creature takes in this step. An ability can lower them in
     `update/1`. Later phases see what is left.
   - `strike`: what the ability strikes with in this step, in `update/1`; see `strike/2`.
+  - `shot`: what the ability shoots in this step, in `update/1`; see `shoot/2`.
   - `action`: the creature's action, or nil.
   - `shown`: what the ability publishes for presentation; see `show/3`.
   - `posture`: the posture the ability wants, in `update/1`.
@@ -33,6 +36,7 @@ defmodule Wyram.Character.Turn do
   Return the turn you got, with changes. A turn with missing or extra fields is invalid.
   """
   alias Wyram.Character.{Action, Body, Contact, Hit, Input, Motion, Plain, Query, State, Strike}
+  alias Wyram.Entity.Shot
 
   @enforce_keys [:ability, :creature, :input, :settings]
   defstruct [
@@ -51,13 +55,26 @@ defmodule Wyram.Character.Turn do
     :arrival,
     :destination,
     :strike,
+    :shot,
     dt: 0.02,
     answers: %{},
+    others: [],
     hits: [],
     free: true
   ]
 
   @type vector :: {number(), number(), number()}
+  @typedoc """
+  Another creature up to 64 blocks away on each axis: its feet, its size, and whether a player controls it.
+  """
+  @type other :: %{
+          id: String.t(),
+          position: vector(),
+          velocity: vector(),
+          radius: number(),
+          height: number(),
+          played: boolean()
+        }
   @type t :: %__MODULE__{
           ability: module(),
           creature: State.t(),
@@ -74,8 +91,10 @@ defmodule Wyram.Character.Turn do
           arrival: Contact.t() | nil,
           destination: vector() | :stay | nil,
           strike: Strike.t() | nil,
+          shot: Shot.t() | nil,
           dt: float(),
           answers: %{optional(term()) => Query.answer()},
+          others: [other()],
           hits: [Hit.t()],
           free: boolean()
         }
@@ -85,7 +104,7 @@ defmodule Wyram.Character.Turn do
     :__struct__
     | [:ability, :creature, :input, :settings, :state, :action, :shown] ++
         [:posture, :pose, :facing, :motion, :contact, :arrival, :destination, :dt] ++
-        [:answers, :hits, :strike, :free]
+        [:answers, :others, :hits, :strike, :shot, :free]
   ]
 
   @doc false
@@ -125,6 +144,13 @@ defmodule Wyram.Character.Turn do
   """
   @spec strike(t(), Strike.t()) :: t()
   def strike(turn, strike), do: %{turn | strike: strike}
+
+  @doc """
+  Shoot in this step, in `update/1`, with a `Wyram.Entity.Shot`. Each ability can shoot once in a step. A
+  step that doesn't happen because terrain is missing shoots nothing.
+  """
+  @spec shoot(t(), Shot.t()) :: t()
+  def shoot(turn, shot), do: %{turn | shot: shot}
 
   @doc "How many creatures the strike of this ability in the step before landed on."
   @spec landed(t()) :: non_neg_integer()

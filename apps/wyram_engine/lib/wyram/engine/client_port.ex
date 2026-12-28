@@ -1,6 +1,7 @@
 defmodule Wyram.Engine.ClientPort do
   @moduledoc "Bounded binary transport to the native graphics client."
   use GenServer
+  alias Wyram.Character.Weapon
   alias Wyram.Engine.Play, warn: false
   alias Wyram.Engine.Trace, warn: false
   require Logger
@@ -61,7 +62,8 @@ defmodule Wyram.Engine.ClientPort do
       distant: distant,
       models: PluginManager.character_models(),
       poses: PluginManager.character_poses(),
-      weapons: Enum.map(PluginManager.weapons(), &Map.take(&1, [:id, :boxes, :second_grip])),
+      weapons: Enum.map(PluginManager.weapons(), &Weapon.to_wire/1),
+      projectiles: Enum.map(PluginManager.projectiles(), &Map.take(&1, [:id, :boxes, :spin])),
       notices: WorldSave.notices(PluginManager.world())
     }
   end
@@ -277,6 +279,8 @@ defmodule Wyram.Engine.ClientPort do
   end
 
   def handle_cast(:characters_restarted, state) do
+    # The new owner counts from the start.
+    state = %{state | entities: {0, elem(state.entities, 1)}}
     if state.port != nil, do: Characters.connect()
     {:noreply, state}
   end
@@ -296,11 +300,25 @@ defmodule Wyram.Engine.ClientPort do
   def handle_cast(:characters_ready, state) do
     batch = Characters.latest()
     Characters.acknowledge()
-    send_packet(state.port, %{type: "character_states", characters: for_client(batch)})
+    {entities, state} = entities(state)
+    packet = %{type: "character_states", characters: for_client(batch)}
+    send_packet(state.port, Map.merge(packet, entities))
     player = Enum.find(batch, &(&1.id == "player"))
     center = center(player)
     next = if state.center != center, do: stream(state, center), else: state
     {:noreply, %{next | player: player}}
+  end
+
+  # Those that changed since the last packet, and those that are gone.
+  defp entities(%{entities: {seen, known}} = state) do
+    case Characters.entities(seen) do
+      nil ->
+        {%{}, state}
+
+      {changed, ids, now} ->
+        fields = %{entities: changed, gone: known -- ids}
+        {fields, %{state | entities: {now, ids}}}
+    end
   end
 
   defp handle_packet(%{"type" => "input"} = packet, state) do
@@ -421,6 +439,8 @@ defmodule Wyram.Engine.ClientPort do
       view_radius: view_radius,
       distant: DistantTerrain.new(view_radius, rings),
       player: nil,
+      # The revision of the entities that the client has, and their IDs.
+      entities: {0, []},
       exit_status: nil,
       exit_waiters: [],
       process_watch: watch,

@@ -102,6 +102,7 @@ The API exports formatter rules. A plugin's `.formatter.exs` can use them with:
 | `:pose` | `defpose` | `Wyram.Character.Pose` |
 | `:style` | `defstyle` | `Wyram.Character.Style`, a [way to fight](#weapons-and-fighting-styles) |
 | `:weapon` | `defweapon` | `Wyram.Character.Weapon`, its [style](#weapons-and-fighting-styles) and its look |
+| `:projectile` | `defprojectile` | `Wyram.Entity.Projectile`, something to [shoot or throw](#projectiles) |
 | `:character` | `defcharacter` | A model with a [body and abilities](#bodies-and-abilities) |
 | `:worldgen` | `defworldgen` | `Wyram.WorldGen.Config` |
 
@@ -276,7 +277,7 @@ The order of the list matters. Abilities run in that order, and an ability liste
 
 An ability is a module that says `use Wyram.Ability`. The built-in ones use the same contract as yours. Each 20 ms step runs these callbacks, all optional:
 
-1. `queries/1` asks about terrain. The engine answers the questions of all creatures in one batch.
+1. `queries/1` asks about terrain. The engine answers the questions of all creatures in one batch. Before it, `decide/1` runs for a creature that no player controls; see [below](#creatures-that-decide-for-themselves).
 2. `update/1` reads the input and the answers, keeps private state, asks for a posture, and starts or ends an action.
 3. `move/1` proposes a velocity. During an action only the ability that owns it moves the creature. Otherwise every ability changes the same proposal in turn.
 4. `arrive/1` runs after collision and looks at where the creature would end up. It keeps that place, refuses it with `Turn.stay/1`, or corrects it with `Turn.redirect/2`. `arrival_queries/1` asks about the place first, also in one batch. A creature without `arrive/1` skips this.
@@ -489,7 +490,7 @@ The `poses` say how the gecko looks when an ability asks for one. [Write your ow
 
 How it works, in the order you would write it:
 
-1. **Settings.** Write each as `name: {default, rule}`. A rule is `{:number, min, max}`, `{:integer, min, max}`, `:boolean`, `{:one_of, values}` or `{:some, names, rules}` for a map with settings for some of these names. A wrong value fails the build. For a rule about several settings together, write `check/1` and return `:ok` or `{:error, message}`. If this check crashes during installation, Wyram refuses the package and names the ability and the failed check.
+1. **Settings.** Write each as `name: {default, rule}`. A rule is `{:number, min, max}`, `{:integer, min, max}`, `:boolean`, `{:one_of, values}`, `{:some, names, rules}` for a map with settings for some of these names, or `{:ability, module}` for nil or the settings of another ability that yours uses. A wrong value fails the build. For a rule about several settings together, write `check/1` and return `:ok` or `{:error, message}`. If this check crashes during installation, Wyram refuses the package and names the ability and the failed check.
 2. **Ask.** `queries/1` returns a map of questions. `Query.sweep/2` asks how far the body can move, and `Query.support/1` whether it would stand on something. `size: {radius, height}` asks for a small body in place of its own, for example a hand that feels for an edge. Each answer is a `Wyram.Character.Contact` under the same key in `turn.answers`. Check `unavailable`: when it is true, the terrain there isn't loaded.
 3. **Decide.** `update/1` reads `turn.input` and the answers. `Turn.start/3` starts the action and `Turn.stop/1` ends it. The engine can end it too, so ask `Turn.acting?/1` instead of remembering it. To remember something else, declare `state: %{...}` next to `settings:` and change `turn.state`.
 4. **Move.** `move/1` proposes a velocity in blocks per second with `Turn.move/2`. Never compute a position. `Cling` presses upward and the engine stops the body at the ceiling, and at walls. `Turn.pose/3` names the pose to show; see [below](#write-your-own-pose).
@@ -526,6 +527,37 @@ end
 `game Forest.Game` selects this plugin's startup composition. Content-only plugins omit it. A composition selects its player and one generation source. `worldgen Module` uses its biome palettes. For the simple layered generator, use `palette surface: Blocks.Grass, soil: Blocks.Dirt, rock: Blocks.Stone`. Declaring both or neither is an error. Additional spawns are optional; repeated character spawns require distinct instance IDs. The player instance keeps ID `"player"`. The compiler gathers selected models automatically and produces `Wyram.Game.Config`. An owned `Wyram.Game.Provider.build/0` module remains an explicit procedural alternative; return either `worldgen:` data or a `palette:` map, along with any character settings. The output is validated and serialized at build time.
 
 Installed catalogs are validated again as data, including unselected content, typed reference bindings, ownership, and domain budgets. Registration creates immutable lookup tables by content kind and persistent ID; declarations do not allocate processes. Items and broader entities remain unsupported until their runtime contracts exist.
+
+### Creatures that decide for themselves
+
+A creature that no player controls has `decide/1`. It presses the keys that a player has, so it moves and fights with the same abilities, by the same rules:
+
+```elixir
+defmodule Forest.Follow do
+  use Wyram.Ability, settings: [near: {3.0, {:number, 1.0, 64.0}}]
+  alias Wyram.Ability.Vector
+
+  @impl true
+  def decide(turn) do
+    with %{position: at} <- Enum.find(turn.others, & &1.played),
+         way = Vector.sub(at, turn.creature.position),
+         true <- Vector.size(way) > turn.settings.near do
+      {yaw, _} = Vector.facing(way)
+      %{turn | input: %{turn.input | yaw: yaw, forward: 1.0}}
+    else
+      _ -> turn
+    end
+  end
+end
+```
+
+- `turn.others` lists the creatures up to 64 blocks away on each axis, the nearest first. Each has an `id`, `position`, `velocity`, `radius` and `height`, and `played` says whether a player controls it. It is empty in every other callback.
+- The input starts without any key and with the look the creature has. The first ability in the list that changes it decides it. `decide/1` can change only `input` and `state`.
+- An input that a player couldn't give, such as a `forward` of 5, counts as a failure of the ability.
+- `decide/1` runs before `queries/1`. To know whether a wall is in the way, ask for it with `Query.ray/3`, remember the answer in `update/1`, and use it in the next step.
+- A bow shoots when its key comes up. Set `cancel_actions` to drop a draw without a shot.
+
+The archer of the [playground](playground.md) is written this way, in `test/fixtures/plugins/test_playground/lib/archer.ex`.
 
 ### Striking
 
@@ -608,12 +640,79 @@ end
 
 The hand is at the origin of the boxes. The weapon points up, to positive Y, and its edge looks ahead, to negative Z. The lengths are those of the model that holds it.
 
-A weapon for both hands also says where the other one holds it, for example `second_grip: [0.0, -0.2, 0.0]`. That arm then follows the weapon by itself, so your poses turn only the main one. The body carries such a weapon ahead of its chest. The other hand lets go for a rope, and while an action that isn't a strike is shown, such as climbing or swimming. In `own_view`, name both arms to show both.
+A weapon for both hands also says where the other one holds it, for example `second_grip: [0.0, -0.2, 0.0]`. That arm then follows the weapon by itself, so your poses turn only the main one. The body carries such a weapon upright ahead of its chest, or as its `carried` says: `%{arm: [arm, lower_arm, hand], raise: 12}`, with the angles of a pose for each and the `raise` of an `own_view`. The other hand lets go for a rope, and while an action that isn't a strike is shown, such as climbing or swimming. In `own_view`, name both arms to show both.
 
 - Weapons of every installed plugin are in the inventory of Creative, beside the blocks. A player holds the one in the selected slot. With a weapon in the hand a player changes no block, and a tap on the right button uses nothing.
 - The abilities of the style run before all others of the creature, and its poses come before those of the creature. The same ability can't be in both.
 - Whoever takes a weapon in the hand or puts it away starts with new abilities of that style. `Punch` and `Kick` then begin on their cooldown and forget a charge. Your own ability says with `drawn: %{...}` what of its `state` is different at that moment.
 - `style:` in `defcharacter` names the style of empty hands. The dwarf's punches and kicks are one, `Wyram.Styles.BareHands`.
+
+#### Projectiles
+
+A projectile is what flies, and a weapon names the one that it shoots:
+
+```elixir
+defmodule Forest.Projectiles do
+  use Wyram.Plugin.Catalog, kind: :projectile
+
+  defprojectile Dart do
+    %{
+      boxes: [%{center: [0.0, 0.0, 0.0], size: [0.04, 0.5, 0.04], color: [120, 90, 60]}],
+      kind: :pierce,
+      gravity: 12.0,
+      survives_hit: 0.5
+    }
+  end
+end
+
+defmodule Forest.Throws do
+  use Wyram.Plugin.Catalog, kind: :style
+  alias Wyram.Ability.Draw
+
+  defstyle Darts do
+    %{
+      abilities: [%Draw{seconds: 0.5, speed: 30.0, harm: 0.2, thrown: true}],
+      poses: %{draw: Forest.Poses.Swipe, release: Forest.Poses.Swipe}
+    }
+  end
+end
+
+defmodule Forest.Launchers do
+  use Wyram.Plugin.Catalog, kind: :weapon
+
+  defweapon HandDart do
+    %{
+      style: Forest.Styles.Darts,
+      projectile: Forest.Projectiles.Dart,
+      boxes: [%{center: [0.0, 0.2, 0.0], size: [0.04, 0.5, 0.04], color: [120, 90, 60]}]
+    }
+  end
+end
+```
+
+A second catalog of a kind can have any name. Its declarations are still in the namespace of the kind, here `Forest.Styles`.
+
+The boxes of a projectile point up, to positive Y, with the middle at the origin. In flight that end goes first, or the whole turns over `spin` times a second. `Wyram.Entity.Projectile` lists every number, such as `drag`, `bounce` and how long it `clings` to a creature.
+
+- `Wyram.Ability.Draw` draws while the right button is held and shoots when it is let go. With `thrown: true` the weapon itself flies, and the hand is empty until the cooldown is over. Its documentation lists the names of the poses, one for each movement.
+- `Wyram.Ability.Load` is for a crossbow: the right button loads it, and one click on the left button shoots it. It stays loaded in every movement. Its `blow` is a `Punch` for a click without a load. Its poses are `:load` and `:release` with the same endings, and `:aim` while it is loaded.
+- Both slow a creature on the ground down to their `pace` while it aims: during a draw, and from the first pull until the shot.
+- Your own ability shoots with `Turn.shoot(turn, %Wyram.Entity.Shot{speed: 40.0, harm: 0.3})`. The shot leaves the eyes along the look at the end of that step. Without a `projectile` in the shot it is that of the weapon in the hand. Any creature can shoot this way.
+- The speed of the shooter counts only along the aim. The engine does the rest: the flight, the hit with its weak spots, sticking, bouncing, and how it breaks.
+- A shot takes one chance when its flight ends, `survives_hit` at a creature or `survives_miss` at a block. What survives lies around for up to five minutes. At most 256 projectiles are in the world, and the oldest one makes room.
+
+A bow gives its weapon a string. The client draws it, bends it back with the draw, and keeps the other hand and the next projectile on it:
+
+```elixir
+string: %{
+  ends: [[0.0, 0.6, 0.15], [0.0, -0.6, 0.15]],
+  rest: [0.0, 0.0, 0.15],
+  drawn: [0.0, 0.0, 0.7],
+  color: [226, 218, 200]
+}
+```
+
+`rest` and `drawn` are the middle of the string without a draw and with a full one, in the lengths of the weapon's boxes. The poses turn only the arm with the bow. For a full draw they have to hold the bow so far out that the other arm still reaches `drawn`.
 
 ### Taking hits
 
@@ -1167,6 +1266,6 @@ Turn.pose(turn, if(elem(turn.creature.velocity, 1) > 0, do: :leap, else: :dive))
 | `Walk` | `skid`, `skid_back`, `skid_left` and `skid_right`, for the way it slides when it stops or turns hard at a run, as it sees it itself |
 | `Land` | `heavy_landing`, and `rolling_landing`, `rolling_landing_back`, `rolling_landing_left` and `rolling_landing_right` for the way it rolls |
 
-**Limits.** A pose has 1 to 24 frames, a creature up to 64 names, and a game up to 256 poses. The build checks all fields and names the frame and the joint that are wrong. The client checks them again; it leaves out a pose it can't use and says why in its output. The standard animations of Wyram are not poses, and can't be changed from a plugin. A creature whose model doesn't have the `"humanoid"` capability gets no standard animation, but it shows its poses.
+**Limits.** A pose has 1 to 24 frames, a creature up to 64 names, and a game up to 512 poses. The build checks all fields and names the frame and the joint that are wrong. The client checks them again; it leaves out a pose it can't use and says why in its output. The standard animations of Wyram are not poses, and can't be changed from a plugin. A creature whose model doesn't have the `"humanoid"` capability gets no standard animation, but it shows its poses.
 
 To look at your poses without starting the game, [draw them](testing.md#animation-coverage). `Wyram.Character.Pose` has the same reference in short.

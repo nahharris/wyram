@@ -3,6 +3,7 @@ defmodule Wyram.Plugin.ContentCompiler do
   alias Wyram.Ability
   alias Wyram.Block.{Ref, Submerged}
   alias Wyram.Character.{Body, Definition, Model, Pose, Style, Weapon}
+  alias Wyram.Entity.Projectile
   alias Wyram.Plugin.{Content, Diagnostic, Kind}
   alias Wyram.Plugin.DSL.StructLiteral
   alias Wyram.WorldGen.{Air, Biome, Carver, Caverns, Clouds, Config, Cover, Feature, Field}
@@ -300,10 +301,8 @@ defmodule Wyram.Plugin.ContentCompiler do
 
   defp field(:abilities, values, state, active, source) when is_list(values) do
     Enum.reduce(values, {[], state, []}, fn
-      %StructLiteral{module: module, fields: fields}, {values, state, refs} ->
-        {fields, state, more} = materialize(fields, state, active, source)
-        ability = Ability.new!(module, fields)
-        check_ability_owner!(module, state, source)
+      %StructLiteral{} = literal, {values, state, refs} ->
+        {ability, state, more} = ability(literal, state, active, source)
         {values ++ [ability], state, refs ++ more}
 
       other, _acc ->
@@ -312,7 +311,8 @@ defmodule Wyram.Plugin.ContentCompiler do
   end
 
   defp field(key, value, _state, _active, source)
-       when key in [:model, :style, :weapon] or (key in @block_fields and not is_nil(value)),
+       when key in [:model, :style, :projectile, :weapon] or
+              (key in @block_fields and not is_nil(value)),
        do:
          fail(
            :content_reference_kind_mismatch,
@@ -357,6 +357,24 @@ defmodule Wyram.Plugin.ContentCompiler do
 
   defp block_literal(module), do: {:__wyram_module__, module}
 
+  # An ability can use another one, which is then one of its settings.
+  defp ability(%StructLiteral{module: module, fields: fields}, state, active, source) do
+    check_ability_owner!(module, state, source)
+
+    {fields, {state, refs}} =
+      Enum.map_reduce(fields, {state, []}, fn
+        {key, %StructLiteral{} = literal}, {state, refs} ->
+          {ability, state, more} = ability(literal, state, active, source)
+          {{key, ability}, {state, refs ++ more}}
+
+        {key, value}, {state, refs} ->
+          {value, state, more} = field(key, value, state, active, source)
+          {{key, value}, {state, refs ++ more}}
+      end)
+
+    {Ability.new!(module, Map.new(fields)), state, refs}
+  end
+
   # An installed plugin only gets the modules of itself and its direct dependencies.
   defp ability_modules(plugin, dependencies) do
     theirs = Enum.flat_map(dependencies, fn {_id, %{plugin: interface}} -> interface.modules end)
@@ -375,7 +393,7 @@ defmodule Wyram.Plugin.ContentCompiler do
   end
 
   defp expected_kind(key, _source) when key in @block_fields, do: :block
-  defp expected_kind(key, _source) when key in [:model, :style, :weapon], do: key
+  defp expected_kind(key, _source) when key in [:model, :style, :projectile, :weapon], do: key
   defp expected_kind(:shaping, _source), do: :shaping
 
   defp expected_kind(key, source),
@@ -469,8 +487,13 @@ defmodule Wyram.Plugin.ContentCompiler do
     checked_struct(Style, Map.put(fields, :id, id))
   end
 
+  defp build_creature(:projectile, fields, id) do
+    only!(fields, Projectile.fields(), "projectiles")
+    checked_struct(Projectile, Map.put(fields, :id, id))
+  end
+
   defp build_creature(:weapon, fields, id) do
-    only!(fields, [:style, :boxes, :second_grip], "weapons")
+    only!(fields, [:style, :boxes, :second_grip, :carried, :string, :projectile], "weapons")
     checked_struct(Weapon, Map.put(fields, :id, id))
   end
 

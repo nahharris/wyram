@@ -45,6 +45,8 @@ The record is in order of time, so an early answer can be changed by a later one
 | F9: a creature raises its blow for about half a second first. | **G14.** Removed. Creatures fight by the same rules as a dwarf. |
 | F12: a shield is raised with the right button (reading of H2). | **G12.** A key of its own blocks, with a shield or without. The shield still takes a gadget slot. |
 | F7: armor reads the direction of a strike. | **G6.** Weak spots need the part that was hit. Armor by part stands and reads that part. |
+| Q14: a dropped item only falls straight down and rests. | **G32.** What lies loose has full physics. Ammunition is the first, and dropped items follow when they are built. |
+| G9: what misses can be picked up, what hits is spent, thrown blades come back. | **G37.** Each projectile has one chance to survive a hit and one to survive a miss. |
 | H2 and H4: what the right button does. | **G13.** A tap uses, a hold charges or consumes. |
 | R8: coordinates on the screen from the start. Q12: health shows only when it matters. | **R11 and X2.** Coordinates are on the F3 debug screen. Each component of the screen has a Dynamic setting, off at first. |
 
@@ -511,3 +513,32 @@ G28. **What follows.** Picked "Blocking and shields (Recommended)".
 G29. **The heavy attack of the spear.** Typed, after playing the long lunge: "Heavy hit should be like the player holding the spear horizontally above the head and hitting downwards on the enemy". The lunge looked like batting. Then, after watching films of all of them: "turn the sliding trip into a stab too". No attack of the spear swings.
 
 G30. **The light attack of the hammer out of a roll.** It was a shove with the haft. After its film she asked "Is it even an attack movement?" and picked a short jab with the head of the hammer instead: "yes, swap the shove for the jab".
+
+## Ranged weapons and entities (2026-12-27)
+
+Held by question dialog. [Combat](combat.md#ranged-weapons) holds the design that follows, and [ADR 0014](../../adr/0014-things-that-move-share-one-entity-base.md) the shared base.
+
+G31. **The brief.** Typed: "We would use it to start formalizing our entitie system so projectiles follow physics similar to our other future entities" and "I think we should start with a bow a cross bow and a throwing knife".
+
+G32. **How things move.** Picked "Full physics" for what lies loose: it bounces, slides on ice and can be pushed. Against the recommendation (piles that rest, Q14).
+
+G33. **The speed of the shooter.** Picked "Only along the aim": running at the target makes a shot faster, and moving sideways never bends it.
+
+G34. **The buttons.** Bow: "Left quick shot, right draw (Recommended)". Crossbow: "Right loads, left shoots (Recommended)", and it stays loaded: "You keep it, as in Minecraft (Recommended)". Throwing knife: "Left stabs, right throws".
+
+G35. **Shooting while moving.** Picked "Same shot, own animation (Recommended)": every movement has its own animation, and the shot is the same in all of them.
+
+G36. **Aiming.** Picked "Crosshair shows the draw (Recommended)". No path is shown.
+
+G37. **What is left of a projectile.** Typed: "we should pick any projectiles back with a chance (configurable per projectile)". Then picked "One for hits, one for misses (Recommended)". This replaces "Misses only" of G9.
+
+G38. **A projectile in a body.** Picked "Stays stuck, drops later (Recommended)": it moves with the body and falls off later.
+
+G39. **How strong shots are.** Picked "A bit below melee (Recommended)".
+
+G40. **Scope.** Typed: "Forget about the collecting part. The ammunition will stay on the ground and we'll call it a day. Survival mode is imcomplete yet and that's not a problem. Focus on letting us shoot stuff". So nothing is picked up or counted yet, and ammunition never runs out. Her answers about counting, broken blocks and picking up wait for that work.
+    Coordinator's reading, which she approved with the summary: what lies around vanishes after five minutes and there is a limit on how much, water slows projectiles a lot, they never change a block, bow and crossbow need both hands and still work on the rope, and a dummy that shoots back stands only in the playground.
+
+G41. **The same buttons for every ranged weapon.** Typed: "right-click: hold to charge, release to fire. Some weapons (such as a crossbow) would lock on release" and "left-click: melee attack (like hitting the enemy with the weapon instead of shooting) or fire a locked weapon". This replaces the bow of G34, whose quick shot is gone. Letting go of a crossbow before it is loaded still loads nothing.
+
+G42. **Aiming slows down.** Typed after playing: "while charging/holding charged a ranged weapon, you should get as slow as if you were sneaking (the dwarf is aiming, in theory)", and "The loaded crossbow should be pointing forward not in the same relaxed position". So nobody runs with a loaded crossbow. In the air, in a slide, in a roll and on the rope the speed stays.

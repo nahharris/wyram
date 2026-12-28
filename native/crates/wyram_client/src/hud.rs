@@ -101,6 +101,8 @@ pub struct Hud {
     pub navigation: crate::navigation::Navigation,
     pub blocks: Vec<Block>,
     pub crosshair: bool,
+    /// How much of a full draw a bow or an arm has.
+    pub draw: Option<f32>,
     /// Where a hook would hold, from the middle of the window to the right and down, in halves of its
     /// height.
     pub landing: Option<[f32; 2]>,
@@ -389,6 +391,9 @@ impl Hud {
                 } else {
                     if self.crosshair {
                         pixel::crosshair(ui.painter(), screen.center());
+                        if let Some(part) = self.draw.filter(|part| *part > 0.) {
+                            pixel::drawn(ui.painter(), screen.center(), part);
+                        }
                     }
                     if let Some([x, y]) = self.landing {
                         let place = screen.center() + vec2(x, y) * screen.height() * 0.5;

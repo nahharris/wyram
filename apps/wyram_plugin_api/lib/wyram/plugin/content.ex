@@ -2,6 +2,7 @@ defmodule Wyram.Plugin.Content do
   @moduledoc "Data-only validation of compiled content and its typed reference bindings."
   alias Wyram.Block.Ref
   alias Wyram.Character.{Definition, Model, Pose, Style, Weapon}
+  alias Wyram.Entity.Projectile
   alias Wyram.Plugin.{Kind, ModuleName}
   alias Wyram.WorldGen.{Biome, Config, Schema, Terrain}
 
@@ -86,10 +87,12 @@ defmodule Wyram.Plugin.Content do
   defp valid_data?(:style, data, id),
     do: Schema.complete?(data, Style) and Style.validate(data) == :ok and data.id == id
 
-  defp valid_data?(:weapon, data, id),
-    do:
-      Schema.complete?(data, Weapon) and Weapon.validate(data) == :ok and data.id == id and
-        Enum.all?(data.boxes, &fields?(&1, [:center, :color, :size]))
+  defp valid_data?(kind, data, id) when kind in [:projectile, :weapon] do
+    module = if kind == :weapon, do: Weapon, else: Projectile
+
+    Schema.complete?(data, module) and module.validate(data) == :ok and data.id == id and
+      Enum.all?(data.boxes, &fields?(&1, [:center, :color, :size]))
+  end
 
   defp valid_data?(:character, data, id),
     do: Schema.complete?(data, Definition) and Definition.valid?(data) and data.id == id
@@ -106,8 +109,9 @@ defmodule Wyram.Plugin.Content do
   defp fields?(value, fields) when is_map(value), do: Enum.sort(Map.keys(value)) == fields
   defp fields?(_value, _fields), do: false
 
-  defp bindings_valid?(kind, _data, references) when kind in [:model, :pose, :shaping],
-    do: references == []
+  defp bindings_valid?(kind, _data, references)
+       when kind in [:model, :pose, :projectile, :shaping],
+       do: references == []
 
   defp bindings_valid?(:biome, data, references) do
     Enum.all?(references, &(&1.kind == :block)) and
@@ -121,7 +125,10 @@ defmodule Wyram.Plugin.Content do
   end
 
   defp bindings_valid?(:weapon, data, references),
-    do: match?([%{kind: :style, data: style}] when style == data.style, references)
+    do:
+      bound?(of(references, :style), data.style) and
+        bound?(of(references, :projectile), data.projectile) and
+        Enum.all?(references, &(&1.kind in [:style, :projectile]))
 
   defp bindings_valid?(:character, data, references) do
     of = Enum.group_by(references, & &1.kind)
@@ -141,6 +148,13 @@ defmodule Wyram.Plugin.Content do
     Enum.all?(references, &(&1.kind in [:biome, :shaping])) and
       Enum.sort_by(biomes, & &1.id) == Enum.sort_by(data.biomes, & &1.id) and
       (shaping == [] or match?([%{data: value}] when value == data.terrain, shaping))
+  end
+
+  defp of(references, kind) do
+    case Enum.filter(references, &(&1.kind == kind)) do
+      [] -> nil
+      found -> found
+    end
   end
 
   defp bound?(nil, value), do: value == nil

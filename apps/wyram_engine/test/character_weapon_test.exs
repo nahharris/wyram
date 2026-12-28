@@ -28,6 +28,8 @@ defmodule Wyram.CharacterWeaponTest do
     abilities: [%Punch{}, %Kick{}],
     poses: %{"punch" => "test:punch"}
   }
+  @carried %{arm: [[48, -10, -50], [58, 0, 0], [-82, 75, 76]], raise: 6}
+  @string %{ends: [[0, 1, 0], [0, -1, 0]], rest: [0, 0, 0], drawn: [0, 0, 1], color: [1, 2, 3]}
   @sword %Weapon{
     id: "test:sword",
     boxes: [@box],
@@ -292,6 +294,8 @@ defmodule Wyram.CharacterWeaponTest do
   test "wrong weapons and styles say what is wrong" do
     assert Weapon.validate(@sword) == :ok
     assert Weapon.validate(%{@sword | second_grip: [0, -0.2, 0]}) == :ok
+    assert Weapon.validate(%{@sword | string: @string}) == :ok
+    assert Weapon.validate(%{@sword | carried: @carried}) == :ok
     assert Definition.validate(%{definition() | weapon: @sword}) == :ok
 
     for {weapon, message} <- [
@@ -299,6 +303,13 @@ defmodule Wyram.CharacterWeaponTest do
           {%{@sword | boxes: [%{@box | size: [0, 1, 1]}]}, "1 to 16 boxes"},
           {%{@sword | second_grip: [0, 9, 0]}, "second grip"},
           {%{@sword | second_grip: 1}, "second grip"},
+          {%{@sword | carried: %{arm: [[1, 2, 3]], raise: 0}}, "carried"},
+          {%{@sword | carried: %{arm: [[1, 2, 3], [1, 2, 3], [1, 2]], raise: 0}}, "carried"},
+          {%{@sword | carried: %{arm: @carried.arm, raise: 99}}, "carried"},
+          {%{@sword | string: %{@string | ends: [[0, 1, 0]]}}, "string"},
+          {%{@sword | string: %{@string | drawn: [0, 0, 9]}}, "string"},
+          {%{@sword | string: %{@string | color: [1, 2, 300]}}, "string"},
+          {%{@sword | string: Map.put(@string, :more, 1)}, "string"},
           {%{@sword | style: nil}, "invalid style"},
           {put_in(@sword.style.abilities, [%Punch{arc: 400.0}]), "arc"},
           {put_in(@sword.style.abilities, [%Punch{}, %Punch{}]), "more than once"},

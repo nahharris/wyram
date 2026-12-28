@@ -80,6 +80,47 @@ The battle hammer takes both hands. It is the slowest and hits the hardest, and 
 
 Swings that land one after the other while you stand go left and right in turn. A hammer that was just drawn needs a bit more than a second.
 
+The throwing knife stabs from close by or flies. Hold the right button for 0.4 seconds for a full throw, and the marks around the crosshair close and turn golden. Letting go earlier throws weaker. There is always another knife.
+
+| You | Left click | Hold and let go of right click |
+| --- | --- | --- |
+| stand or walk | stab from the hip, then from above the shoulder | throw over the shoulder |
+| run | low stab past the hip | throw around the side |
+| are in the air | stab down ahead | throw with both arms up |
+| slide | stab at the legs | throw lying back |
+| come out of a roll | stab up from below | throw from below |
+| swing on the hook | stab ahead | throw with one arm |
+
+Knives stay in blocks and in the dummies. They fall out of a dummy after ten seconds and lie around for five minutes.
+
+Hold the right button for one second to draw the bow, and let go to shoot. With a full draw the marks at the crosshair are golden, and the arrow flies fastest, straightest and hits hardest. A left click swings the bow itself at whoever is close, which does little harm and pushes them away.
+
+| You | Left click | Hold and let go of right click |
+| --- | --- | --- |
+| stand or walk | swing of the bow, and back | draw to the cheek with the side to the target |
+| run | wide swing in passing | draw low, with the bow aslant |
+| are in the air | swing down | draw with the back bent and the bow high |
+| slide | sweep at the legs | draw lying back, with the bow level |
+| come out of a roll | poke with the end of the bow | draw bent low, and rise with the shot |
+| swing on the hook | wide swing with one arm | draw with both hands while the belt holds the rope |
+
+While you draw or wind up, you walk only as fast as when you sneak. Out of a run a quick tap still shoots at full speed.
+
+One arrow in four breaks at the end of its flight.
+
+The crossbow has to be loaded. Hold the right button for one and a half seconds until the marks at the crosshair are golden. Letting go earlier loads nothing. You can see the bolt on a loaded crossbow. It then points ahead and stays loaded in every movement, until you shoot or put it away. While you load it and as long as it is loaded, you walk only as fast as when you sneak. You only come to a run or a slide with it by landing fast, as from the hook. A left click then shoots at once, faster and harder than anything else. Without a load a left click is a blow with the steel front.
+
+| You | Left click without a load | Hold right click to load | Left click with a load |
+| --- | --- | --- | --- |
+| stand or walk | jab into the belly, then down from above | braced against the belly | from the shoulder |
+| run | ram from the hip | across the chest | from the chest |
+| are in the air | chop down with both arms | pointing up, with the arm pulling down | held out with both arms |
+| slide | sweep at the legs | on the thighs | low over the legs |
+| come out of a roll | up under the chin | tilted, close over the knee | up from below |
+| swing on the hook | wide swing with one arm | with both hands while the belt holds the rope | with one arm |
+
+The archer stands at the end of the course and shoots back; start there with the `archer` start. It is a dwarf with the bow of the game. Within 20 blocks and with a clear line it turns to you, draws for a second and shoots, by the same rules as you. In Survival a full hit costs 45% of your health, and in Creative it only pushes. Its arrows stick in you and in blocks. It aims where you are, not where you are going, so keep moving to the side, or stand behind one of the two walls. When it loses sight of you, it drops the draw. It never dies.
+
 Click during a roll, and the attack comes at its end. A script can also hit the dummies directly; see `hit` in [automation](automation.md).
 
 The smooth block and the dummies are not part of the game. They come from a small plugin, `test/fixtures/plugins/test_playground`, that only the playground installs.

@@ -630,7 +630,7 @@ fn a_wrong_pose_is_left_out_with_a_reason_and_the_others_stay() {
             .contains("duplicate")
     );
     assert!(
-        validate(vec![good(); 257])
+        validate(vec![good(); 513])
             .unwrap_err()
             .contains("too many")
     );
@@ -1102,10 +1102,12 @@ fn a_hand_turns_what_it_holds_and_leaves_the_arm_alone() {
             let pose = poses.get("hold").unwrap().pose(&rig, [0.; 2], 0.);
             let held = Held {
                 boxes: std::slice::from_ref(&part),
+                moving: vec![],
                 left,
                 both: false,
+                beside: false,
             };
-            let (vertices, _) = rig.drawn(Vec3::ZERO, 0., 1.375, &pose, &held);
+            let (vertices, _, _) = rig.drawn(Vec3::ZERO, 0., 1.375, &pose, &held);
             let points = vertices.iter().map(|v| Vec3::from_array(v.position));
             points.collect::<Vec<_>>()
         };
@@ -1122,6 +1124,121 @@ fn a_hand_turns_what_it_holds_and_leaves_the_arm_alone() {
         };
         let turn = way(held).normalize().dot(way(moved).normalize());
         assert!(turn.abs() < 0.03, "{side}: {turn}");
+    }
+}
+
+/// The string of the bow goes from 1.15 to 5.6 pixels behind the grip.
+#[test]
+fn the_other_hand_stays_at_the_string_through_every_draw() {
+    let rig = dwarf();
+    let Catalog { poses, .. } =
+        serde_json::from_str(include_str!("fixtures/dwarves.json")).unwrap();
+    let poses = Poses::import(poses);
+    let string: crate::rig::Bowstring = serde_json::from_value(json!({
+        "ends": [[0., 0.575, 0.14375], [0., -0.55, 0.14375]], "rest": [0., 0.0875, 0.14375],
+        "drawn": [0., 0.0875, 0.7], "color": [1, 2, 3]}))
+    .unwrap();
+    for draw in [
+        "bow",
+        "running_bow",
+        "falling_bow",
+        "sliding_bow",
+        "rising_bow",
+        "rope_bow",
+    ] {
+        for (left, side) in [(false, ""), (true, "_left")] {
+            let motion = poses.get(&format!("wyram:{draw}_draw{side}")).expect(draw);
+            for step in 0..=100 {
+                let part = step as f32 / 100.;
+                let at = string.middle(part);
+                let mut pose = motion.pose(&rig, [0.; 2], part);
+                let before = rig.palms(&pose, left, at);
+                rig.grasp(&mut pose, left, at, 1.);
+                let [main, wanted, other] = rig.palms(&pose, left, at);
+                assert!(main.distance(before[0]) < 1e-4, "the bow stays in its hand");
+                let miss = other.distance(wanted) * 8.;
+                assert!(miss < 0.6, "{draw}{side} at {step}: {miss} pixels");
+            }
+        }
+    }
+    // Both halves meet where the hand is.
+    for part in [0., 0.5, 1.] {
+        for ((half, place), end) in string.halves(part).iter().zip(string.ends) {
+            let reach = half.size[1] * 0.5;
+            let tips = [-reach, reach].map(|y| place.transform_point3(Vec3::Y * y));
+            assert!(tips[0].distance(string.middle(part)) < 0.02);
+            assert!(tips[1].distance(Vec3::from_array(end)) < 0.02);
+        }
+    }
+}
+
+/// The other hand of a crossbow is at the string while it loads and at the stock for a shot, except on a rope.
+#[test]
+fn the_other_hand_reaches_the_string_and_the_stock_of_a_crossbow() {
+    let rig = dwarf();
+    let Catalog { poses, .. } =
+        serde_json::from_str(include_str!("fixtures/dwarves.json")).unwrap();
+    let poses = Poses::import(poses);
+    let pixels = |x: f32, y: f32, z: f32| Vec3::new(x, y, z) * 0.125;
+    for body in ["", "running_", "falling_", "sliding_", "rising_", "rope_"] {
+        for (left, side) in [(false, ""), (true, "_left")] {
+            for kind in ["load", "aim", "shot"] {
+                // A run has the same aim as standing.
+                if body == "rope_" && kind != "load" || (body, kind) == ("running_", "aim") {
+                    continue;
+                }
+                let id = format!("wyram:{body}crossbow_{kind}{side}");
+                let motion = poses.get(&id).expect(&id);
+                for step in 0..=100 {
+                    let part = step as f32 / 100.;
+                    let at = match kind {
+                        "load" => pixels(0., 1.5, -2.5 + 2. * part),
+                        _ => pixels(0., 0.4, -1.7),
+                    };
+                    let mut pose = motion.pose(&rig, [0.; 2], part);
+                    rig.grasp(&mut pose, left, at, 1.);
+                    let [_, wanted, other] = rig.palms(&pose, left, at);
+                    let miss = other.distance(wanted) * 8.;
+                    assert!(miss < 0.6, "{id} at {step}: {miss} pixels");
+                }
+            }
+        }
+    }
+}
+
+/// The string of a crossbow that is ready to shoot goes past the other arm, not through it.
+#[test]
+fn the_string_of_a_crossbow_never_crosses_the_other_arm() {
+    let rig = dwarf();
+    let Catalog { poses, .. } =
+        serde_json::from_str(include_str!("fixtures/dwarves.json")).unwrap();
+    let poses = Poses::import(poses);
+    let pixels = |x: f32, y: f32, z: f32| Vec3::new(x, y, z) * 0.125;
+    let grip = pixels(0., 0.4, -1.7);
+    for body in ["", "running_", "falling_", "sliding_", "rising_"] {
+        for (left, side) in [(false, ""), (true, "_left")] {
+            for (kind, steps) in [("aim", 0..=100), ("shot", 0..=0), ("shot", 1..=100)] {
+                if (body, kind) == ("running_", "aim") {
+                    continue;
+                }
+                let id = format!("wyram:{body}crossbow_{kind}{side}");
+                let motion = poses.get(&id).expect(&id);
+                // The shot lets go of the string.
+                let middle = if steps == (1..=100) { -2.5 } else { -0.5 };
+                let middle = pixels(0., 1.5, middle);
+                for step in steps {
+                    let mut pose = motion.pose(&rig, [0.; 2], step as f32 / 100.);
+                    rig.grasp(&mut pose, left, grip, 1.);
+                    for end in [3.5, -3.5].map(|x| pixels(x, 1.5, -2.65)) {
+                        for part in 0..=40 {
+                            let at = middle.lerp(end, part as f32 / 40.);
+                            let inside = rig.in_other_arm(&pose, left, at);
+                            assert!(!inside, "{id} at {step}%: {at} is in the arm");
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

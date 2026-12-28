@@ -22,6 +22,7 @@ defmodule Wyram.Character.Runner do
 
   alias Wyram.Character.Profile, warn: false
   alias Wyram.Character.Survival
+  alias Wyram.Entity.Shot
   @dt State.tick_ms() / 1000
   @still {0.0, 0.0, 0.0}
   @below {0.0, -0.05, 0.0}
@@ -55,8 +56,44 @@ defmodule Wyram.Character.Runner do
     Enum.map(entries(abilities), &%{&1 | state: Ability.drawn_state(&1.settings)})
   end
 
-  def begin(creature, input) do
-    creature = recover(creature)
+  # A creature without an input decides for itself. `others` gives those around it.
+  def begin(creature, nil, others) do
+    {creature, input} = creature |> recover() |> decide(others)
+    given(creature, input)
+  end
+
+  def begin(creature, input, _others), do: given(recover(creature), input)
+
+  defp decide(creature, others) do
+    idle = %{Input.idle() | yaw: creature.yaw, pitch: creature.pitch}
+
+    if Enum.any?(creature.abilities, &is_map_key(&1.calls, :decide)) do
+      turn = %{turn(creature, idle) | others: others.()}
+      {creature, _, input} = run(creature, turn, :decide, nil, &decided/3)
+      {creature, input || idle}
+    else
+      {creature, idle}
+    end
+  end
+
+  # The first ability that changes the input decides it.
+  defp decided(turn, next, input) do
+    cond do
+      not is_struct(next, Turn) or %{turn | state: next.state, input: next.input} != next ->
+        :invalid
+
+      not Input.valid?(next.input) ->
+        :invalid
+
+      next.input == turn.input ->
+        {:ok, next, input}
+
+      true ->
+        {:ok, next, input || next.input}
+    end
+  end
+
+  defp given(creature, input) do
     input = if Needs.tired?(creature), do: %{input | running: false}, else: input
 
     # Letting go of the controls ends every action.
@@ -158,20 +195,28 @@ defmodule Wyram.Character.Runner do
 
   # Returns the creature and the posture it wants.
   def update(creature, input, answers) do
-    {creature, %{hits: hits}, {wishes, strikes}} =
-      run(creature, turn(creature, input), :update, {[], []}, answers, fn
-        turn, next, {wishes, strikes} ->
+    {creature, %{hits: hits}, {wishes, strikes, shots}} =
+      run(creature, turn(creature, input), :update, {[], [], []}, answers, fn
+        turn, next, {wishes, strikes, shots} ->
           if allowed?(turn, next) and Hit.lowered?(turn.hits, next.hits) and
                (next.posture == nil or next.posture in Body.postures()) and
-               (next.strike == nil or Strike.valid?(next.strike)),
+               (next.strike == nil or Strike.valid?(next.strike)) and
+               (next.shot == nil or Shot.valid?(next.shot)),
              do:
                {:ok, next,
                 {wished(wishes, turn.ability, next.posture),
-                 wished(strikes, turn.ability, next.strike)}},
+                 wished(strikes, turn.ability, next.strike),
+                 wished(shots, turn.ability, next.shot)}},
              else: :invalid
       end)
 
-    combat = %{creature.combat | hits: hits, strikes: Enum.reverse(strikes)}
+    combat = %{
+      creature.combat
+      | hits: hits,
+        strikes: Enum.reverse(strikes),
+        shots: Enum.reverse(shots)
+    }
+
     creature = %{creature | combat: combat}
     {creature, posture(creature, Enum.reverse(wishes))}
   end

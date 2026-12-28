@@ -1,7 +1,7 @@
 defmodule Wyram.Weapons do
   @moduledoc false
   use Wyram.Plugin.Catalog, kind: :weapon
-  alias Wyram.{Styles, Units}
+  alias Wyram.{Projectiles, Styles, Units}
 
   # The hand is at the origin and closes around the grip. The blade points up and its edge ahead.
   defweapon ShortSword do
@@ -147,6 +147,207 @@ defmodule Wyram.Weapons do
           center: [0.0, Units.pixels(7.0), 0.0],
           size: [Units.pixels(0.5), Units.pixels(0.4), Units.pixels(0.9)],
           color: [96, 102, 112]
+        }
+      ]
+    }
+  end
+
+  # The smallest one. It flies itself, as `Wyram.Projectiles.ThrowingKnife`.
+  defweapon ThrowingKnife do
+    %{
+      style: Styles.Knife,
+      projectile: Projectiles.ThrowingKnife,
+      boxes: [
+        %{
+          center: [0.0, Units.pixels(0.0), 0.0],
+          size: [Units.pixels(0.36), Units.pixels(1.7), Units.pixels(0.5)],
+          color: [84, 54, 36]
+        },
+        %{
+          center: [0.0, Units.pixels(-1.0), 0.0],
+          size: [Units.pixels(0.4), Units.pixels(0.3), Units.pixels(0.6)],
+          color: [138, 148, 160]
+        },
+        %{
+          center: [0.0, Units.pixels(1.8), 0.0],
+          size: [Units.pixels(0.28), Units.pixels(1.9), Units.pixels(1.0)],
+          color: [186, 194, 202]
+        },
+        %{
+          center: [0.0, Units.pixels(3.15), 0.0],
+          size: [Units.pixels(0.24), Units.pixels(0.8), Units.pixels(0.7)],
+          color: [196, 204, 211]
+        },
+        %{
+          center: [0.0, Units.pixels(3.75), 0.0],
+          size: [Units.pixels(0.2), Units.pixels(0.4), Units.pixels(0.36)],
+          color: [204, 210, 216]
+        }
+      ]
+    }
+  end
+
+  # The hand is at the grip. The other one draws the string back to the cheek.
+  defweapon Bow do
+    %{
+      style: Styles.Archery,
+      projectile: Projectiles.Arrow,
+      string: %{
+        ends: [
+          [0.0, Units.pixels(4.6), Units.pixels(1.15)],
+          [0.0, Units.pixels(-4.4), Units.pixels(1.15)]
+        ],
+        rest: [0.0, Units.pixels(0.7), Units.pixels(1.15)],
+        drawn: [0.0, Units.pixels(0.7), Units.pixels(5.6)],
+        color: [226, 218, 200]
+      },
+      boxes: [
+        %{
+          center: [0.0, Units.pixels(0.1), 0.0],
+          size: [Units.pixels(0.5), Units.pixels(1.7), Units.pixels(0.6)],
+          color: [84, 54, 36]
+        },
+        %{
+          center: [0.0, Units.pixels(1.6), Units.pixels(0.05)],
+          size: [Units.pixels(0.55), Units.pixels(1.5), Units.pixels(0.5)],
+          color: [112, 74, 44]
+        },
+        %{
+          center: [0.0, Units.pixels(2.8), Units.pixels(0.3)],
+          size: [Units.pixels(0.5), Units.pixels(1.2), Units.pixels(0.45)],
+          color: [112, 74, 44]
+        },
+        %{
+          center: [0.0, Units.pixels(3.75), Units.pixels(0.7)],
+          size: [Units.pixels(0.44), Units.pixels(1.0), Units.pixels(0.42)],
+          color: [112, 74, 44]
+        },
+        %{
+          center: [0.0, Units.pixels(4.45), Units.pixels(1.0)],
+          size: [Units.pixels(0.36), Units.pixels(0.7), Units.pixels(0.36)],
+          color: [196, 180, 146]
+        },
+        %{
+          center: [0.0, Units.pixels(-1.4), Units.pixels(0.05)],
+          size: [Units.pixels(0.55), Units.pixels(1.5), Units.pixels(0.5)],
+          color: [112, 74, 44]
+        },
+        %{
+          center: [0.0, Units.pixels(-2.6), Units.pixels(0.3)],
+          size: [Units.pixels(0.5), Units.pixels(1.2), Units.pixels(0.45)],
+          color: [112, 74, 44]
+        },
+        %{
+          center: [0.0, Units.pixels(-3.55), Units.pixels(0.7)],
+          size: [Units.pixels(0.44), Units.pixels(1.0), Units.pixels(0.42)],
+          color: [112, 74, 44]
+        },
+        %{
+          center: [0.0, Units.pixels(-4.25), Units.pixels(1.0)],
+          size: [Units.pixels(0.36), Units.pixels(0.7), Units.pixels(0.36)],
+          color: [196, 180, 146]
+        }
+      ]
+    }
+  end
+
+  # Lies level in the hand, with its front ahead. The other hand holds the front of the stock and pulls the
+  # string back to the nut.
+  defweapon Crossbow do
+    %{
+      style: Styles.Crossbow,
+      projectile: Projectiles.Bolt,
+      second_grip: [0.0, Units.pixels(0.4), Units.pixels(-1.7)],
+      carried: %{arm: [[39, -41, -53], [20, 0, 0], [54, 31, -9]], raise: 12},
+      string: %{
+        ends: [
+          [Units.pixels(3.5), Units.pixels(1.5), Units.pixels(-2.65)],
+          [Units.pixels(-3.5), Units.pixels(1.5), Units.pixels(-2.65)]
+        ],
+        rest: [0.0, Units.pixels(1.5), Units.pixels(-2.5)],
+        drawn: [0.0, Units.pixels(1.5), Units.pixels(-0.5)],
+        color: [226, 218, 200]
+      },
+      boxes: [
+        %{
+          center: [0.0, Units.pixels(-0.1), Units.pixels(0.1)],
+          size: [Units.pixels(0.5), Units.pixels(1.6), Units.pixels(0.6)],
+          color: [70, 46, 32]
+        },
+        %{
+          center: [0.0, Units.pixels(0.95), Units.pixels(-0.9)],
+          size: [Units.pixels(0.8), Units.pixels(0.7), Units.pixels(5.4)],
+          color: [116, 80, 50]
+        },
+        %{
+          center: [0.0, Units.pixels(0.8), Units.pixels(2.2)],
+          size: [Units.pixels(0.7), Units.pixels(1.0), Units.pixels(1.0)],
+          color: [70, 46, 32]
+        },
+        %{
+          center: [0.0, Units.pixels(1.32), Units.pixels(-1.6)],
+          size: [Units.pixels(0.34), Units.pixels(0.08), Units.pixels(4.0)],
+          color: [168, 128, 62]
+        },
+        %{
+          center: [0.0, Units.pixels(1.0), Units.pixels(-3.5)],
+          size: [Units.pixels(1.3), Units.pixels(0.7), Units.pixels(0.6)],
+          color: [122, 130, 142]
+        },
+        %{
+          center: [Units.pixels(1.4), Units.pixels(1.1), Units.pixels(-3.45)],
+          size: [Units.pixels(1.8), Units.pixels(0.5), Units.pixels(0.36)],
+          color: [122, 130, 142]
+        },
+        %{
+          center: [Units.pixels(-1.4), Units.pixels(1.1), Units.pixels(-3.45)],
+          size: [Units.pixels(1.8), Units.pixels(0.5), Units.pixels(0.36)],
+          color: [122, 130, 142]
+        },
+        %{
+          center: [Units.pixels(2.8), Units.pixels(1.1), Units.pixels(-3.1)],
+          size: [Units.pixels(1.3), Units.pixels(0.42), Units.pixels(0.36)],
+          color: [122, 130, 142]
+        },
+        %{
+          center: [Units.pixels(-2.8), Units.pixels(1.1), Units.pixels(-3.1)],
+          size: [Units.pixels(1.3), Units.pixels(0.42), Units.pixels(0.36)],
+          color: [122, 130, 142]
+        },
+        %{
+          center: [Units.pixels(3.5), Units.pixels(1.2), Units.pixels(-2.75)],
+          size: [Units.pixels(0.34), Units.pixels(0.6), Units.pixels(0.5)],
+          color: [186, 194, 202]
+        },
+        %{
+          center: [Units.pixels(-3.5), Units.pixels(1.2), Units.pixels(-2.75)],
+          size: [Units.pixels(0.34), Units.pixels(0.6), Units.pixels(0.5)],
+          color: [186, 194, 202]
+        },
+        %{
+          center: [0.0, Units.pixels(0.95), Units.pixels(-4.5)],
+          size: [Units.pixels(1.2), Units.pixels(0.2), Units.pixels(0.24)],
+          color: [186, 194, 202]
+        },
+        %{
+          center: [Units.pixels(0.5), Units.pixels(0.95), Units.pixels(-4.1)],
+          size: [Units.pixels(0.2), Units.pixels(0.2), Units.pixels(0.7)],
+          color: [186, 194, 202]
+        },
+        %{
+          center: [Units.pixels(-0.5), Units.pixels(0.95), Units.pixels(-4.1)],
+          size: [Units.pixels(0.2), Units.pixels(0.2), Units.pixels(0.7)],
+          color: [186, 194, 202]
+        },
+        %{
+          center: [0.0, Units.pixels(1.45), Units.pixels(-0.25)],
+          size: [Units.pixels(0.5), Units.pixels(0.3), Units.pixels(0.4)],
+          color: [168, 128, 62]
+        },
+        %{
+          center: [0.0, Units.pixels(0.4), Units.pixels(-0.7)],
+          size: [Units.pixels(0.18), Units.pixels(0.6), Units.pixels(0.2)],
+          color: [186, 194, 202]
         }
       ]
     }

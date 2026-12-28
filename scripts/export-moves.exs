@@ -2,18 +2,24 @@
 # the poses can be drawn there. See docs/testing.md.
 alias Wyram.Character.{Input, State, Step}
 alias Wyram.Capability.Surface
+alias Wyram.Entities
 alias Wyram.Engine.{BlockRegistry, Collision, Surfaces}
 alias Wyram.Plugin.Providers
 [package, destination] = System.argv()
 {:ok, files} = :zip.extract(String.to_charlist(package), [:memory])
 {_, bytes} = Enum.find(files, fn {name, _} -> name == ~c"catalog.term" end)
 %{game: %{characters: [player | _]}, content: content} = :erlang.binary_to_term(bytes).catalog
-weapon = fn id -> Enum.find_value(content, &(&1.id == id and &1.data)) end
+weapon = fn id -> Enum.find_value(content, &(&1.kind == :weapon and &1.id == id and &1.data)) end
+
+Code.require_file("../test/fixtures/plugins/test_playground/lib/archer.ex", __DIR__)
 
 weapons = %{
   "sword" => weapon.("wyram:short_sword"),
   "spear" => weapon.("wyram:spear"),
-  "hammer" => weapon.("wyram:battle_hammer")
+  "hammer" => weapon.("wyram:battle_hammer"),
+  "knife" => weapon.("wyram:throwing_knife"),
+  "bow" => weapon.("wyram:bow"),
+  "crossbow" => weapon.("wyram:crossbow")
 }
 
 # Block 1 is stone, and block 2 is water as deep as a whole block.
@@ -163,6 +169,13 @@ moves = [
   {"hammer-smash", [ground], [{look, 40}], [{charge, 52}, {look, 50}]},
   {"hammer-run-swing", [ground], [{run, 40}], [{%{run | punching: true}, 2}, {run, 44}]},
   {"hammer-run-ram", [ground], [{run, 20}], [{%{run | kicking: true}, 34}, {run, 40}]},
+  # The charge is kept while a run begins, and only letting go strikes.
+  {"hammer-charge-run", [ground], [{look, 30}, {charge, 60}],
+   [{%{run | kicking: true}, 60}, {run, 30}]},
+  {"sword-charge-run", [ground], [{look, 30}, {charge, 60}],
+   [{%{run | kicking: true}, 60}, {run, 30}]},
+  {"spear-charge-run", [ground], [{look, 30}, {charge, 60}],
+   [{%{run | kicking: true}, 60}, {run, 30}]},
   {"hammer-air-chop", [ground], [{look, 40}, {%{look | jump: true}, 8}],
    [{slash, 2}, {look, 40}]},
   {"hammer-air-smash", [ground], [{look, 4}], [{charge, 16}, {look, 40}]},
@@ -177,7 +190,84 @@ moves = [
   {"hammer-rope-swing", beam, [{hook, 16}, {swing, 40}],
    [{%{swing | punching: true}, 2}, {swing, 42}]},
   {"hammer-rope-smash", beam, [{hook, 16}, {swing, 30}],
-   [{%{swing | kicking: true}, 16}, {swing, 42}]}
+   [{%{swing | kicking: true}, 16}, {swing, 42}]},
+  {"knife-walk", [ground], [{go, 40}], [{go, 28}]},
+  {"knife-stab", [ground], [{look, 40}], [{slash, 2}, {look, 19}]},
+  {"knife-stab-back", [ground], [{look, 40}, {slash, 2}, {look, 26}], [{slash, 2}, {look, 19}]},
+  {"knife-throw", [ground], [{look, 40}], [{charge, 30}, {look, 32}]},
+  {"knife-run-stab", [ground], [{run, 40}], [{%{run | punching: true}, 2}, {run, 22}]},
+  {"knife-run-throw", [ground], [{run, 30}], [{%{run | kicking: true}, 3}, {run, 32}]},
+  # Whoever aims slows down.
+  {"knife-charge-run", [ground], [{run, 30}], [{%{run | kicking: true}, 50}, {run, 32}]},
+  {"knife-air-stab", [ground], [{look, 40}, {%{look | jump: true}, 8}], [{slash, 2}, {look, 22}]},
+  {"knife-air-throw", [ground], [{look, 28}], [{charge, 14}, {look, 28}]},
+  {"knife-slide-stab", [ground], [{run, 45}, {slide, 6}],
+   [{%{slide | punching: true}, 2}, {slide, 24}]},
+  {"knife-slide-throw", [ground], [{run, 45}, {slide, 4}],
+   [{%{slide | kicking: true}, 16}, {slide, 26}]},
+  {"knife-roll-stab", [ground], [{go, 40}, {%{go | rolling: true}, 26}, {look, 6}],
+   [{slash, 2}, {look, 24}]},
+  {"knife-roll-throw", [ground], [{go, 40}, {%{go | rolling: true}, 26}, {look, 2}],
+   [{charge, 24}, {look, 32}]},
+  {"knife-rope-stab", beam, [{hook, 16}, {swing, 40}],
+   [{%{swing | punching: true}, 2}, {swing, 22}]},
+  {"knife-rope-throw", beam, [{hook, 16}, {swing, 26}],
+   [{%{swing | kicking: true}, 22}, {swing, 32}]},
+  {"bow-walk", [ground], [{go, 40}], [{go, 28}]},
+  {"bow-shot", [ground], [{look, 40}], [{charge, 58}, {look, 34}]},
+  {"bow-blow", [ground], [{look, 40}], [{slash, 2}, {look, 30}]},
+  {"bow-run-shot", [ground], [{run, 30}], [{%{run | kicking: true}, 3}, {run, 32}]},
+  {"bow-charge-run", [ground], [{run, 30}], [{%{run | kicking: true}, 70}, {run, 32}]},
+  {"bow-run-blow", [ground], [{run, 30}], [{%{run | punching: true}, 2}, {run, 28}]},
+  {"bow-air-shot", [ground], [{look, 28}], [{charge, 14}, {look, 28}]},
+  {"bow-air-blow", [ground], [{look, 40}, {%{look | jump: true}, 8}], [{slash, 2}, {look, 28}]},
+  {"bow-slide-shot", [ground], [{run, 45}, {slide, 4}],
+   [{%{slide | kicking: true}, 18}, {slide, 26}]},
+  {"bow-slide-blow", [ground], [{run, 45}, {slide, 6}],
+   [{%{slide | punching: true}, 2}, {slide, 26}]},
+  {"bow-roll-shot", [ground], [{go, 40}, {%{go | rolling: true}, 26}, {look, 2}],
+   [{charge, 36}, {look, 32}]},
+  {"bow-roll-blow", [ground], [{go, 40}, {%{go | rolling: true}, 26}, {look, 6}],
+   [{slash, 2}, {look, 28}]},
+  {"bow-rope-shot", beam, [{hook, 16}, {swing, 12}],
+   [{%{swing | kicking: true}, 40}, {swing, 32}]},
+  {"bow-rope-blow", beam, [{hook, 16}, {swing, 30}],
+   [{%{swing | punching: true}, 2}, {swing, 28}]},
+  {"crossbow-walk", [ground], [{go, 40}], [{go, 28}]},
+  {"crossbow-aim-walk", [ground], [{charge, 100}], [{look, 16}, {run, 60}]},
+  {"crossbow-blow", [ground], [{look, 40}], [{slash, 2}, {look, 26}]},
+  {"crossbow-blow-back", [ground], [{look, 40}, {slash, 2}, {look, 32}],
+   [{slash, 2}, {look, 28}]},
+  {"crossbow-run-blow", [ground], [{run, 34}], [{%{run | punching: true}, 2}, {run, 26}]},
+  {"crossbow-air-blow", [ground], [{look, 40}, {%{look | jump: true}, 8}],
+   [{slash, 2}, {look, 28}]},
+  {"crossbow-slide-blow", [ground], [{run, 45}, {slide, 6}],
+   [{%{slide | punching: true}, 2}, {slide, 26}]},
+  {"crossbow-roll-blow", [ground], [{go, 40}, {%{go | rolling: true}, 26}, {look, 6}],
+   [{slash, 2}, {look, 28}]},
+  {"crossbow-rope-blow", beam, [{hook, 16}, {swing, 40}],
+   [{%{swing | punching: true}, 2}, {swing, 26}]},
+  {"crossbow-load", [ground], [{look, 30}], [{charge, 78}, {look, 10}]},
+  {"crossbow-shot", [ground], [{charge, 110}], [{slash, 2}, {look, 32}]},
+  {"crossbow-run-load", [ground], [{run, 30}], [{%{run | kicking: true}, 78}, {run, 24}]},
+  {"crossbow-run-shot", [ground], [{charge, 100}], [{%{run | punching: true}, 2}, {run, 28}]},
+  {"crossbow-air-load", [ground], [{look, 1}], [{charge, 78}, {look, 8}]},
+  {"crossbow-air-shot", [ground], [{charge, 100}],
+   [{%{look | jump: true}, 10}, {slash, 2}, {look, 30}]},
+  {"crossbow-slide-load", [ground], [{run, 45}, {slide, 4}],
+   [{%{slide | kicking: true}, 34}, {slide, 10}]},
+  {"crossbow-slide-shot", [ground], [{charge, 100}],
+   [{slide, 14}, {%{slide | punching: true}, 2}, {slide, 26}]},
+  {"crossbow-roll-load", [ground], [{go, 40}, {%{go | rolling: true}, 26}, {look, 2}],
+   [{charge, 78}, {look, 8}]},
+  {"crossbow-roll-shot", [ground], [{charge, 100}, {go, 40}, {%{go | rolling: true}, 26}],
+   [{look, 24}, {slash, 2}, {look, 30}]},
+  {"crossbow-rope-load", beam, [{hook, 16}, {swing, 8}],
+   [{%{swing | kicking: true}, 78}, {swing, 8}]},
+  {"crossbow-rope-shot", beam, [{hook, 16}, {%{swing | kicking: true}, 80}],
+   [{swing, 20}, {%{swing | punching: true}, 2}, {swing, 30}]},
+  # The archer of the playground draws and shoots at the one who is filmed.
+  {"archer-attack", [ground], [{look, 12}], [{look, 90}]}
 ]
 
 # Where a move without water starts, if not at the wall.
@@ -196,11 +286,24 @@ starts = %{
   "hammer-air-smash" => {0.5, 11.0, 0.5},
   "hammer-rope-swing" => {0.5, 2.0, 6.5},
   "hammer-rope-smash" => {0.5, 2.0, 6.5},
+  "knife-air-throw" => {0.5, 14.5, 0.5},
+  "knife-rope-stab" => {0.5, 2.0, 6.5},
+  "knife-rope-throw" => {0.5, 2.0, 6.5},
+  "bow-air-shot" => {0.5, 14.5, 0.5},
+  "bow-rope-shot" => {0.5, 2.0, 6.5},
+  "bow-rope-blow" => {0.5, 2.0, 6.5},
+  "crossbow-air-load" => {0.5, 14.5, 0.5},
+  "crossbow-rope-blow" => {0.5, 2.0, 6.5},
+  "crossbow-rope-load" => {0.5, 2.0, 6.5},
+  "crossbow-rope-shot" => {0.5, 2.0, 6.5},
   "reel" => {0.5, 0.0, 6.5},
   "reel-cliff" => {0.5, 0.0, 5.5},
   "heavy-landing" => {0.5, 11.0, 0.5},
   "rolling-landing" => {0.5, 11.0, 0.5}
 }
+
+# How fast a move begins where nobody gets by running: with a loaded crossbow, after a leap from a rope.
+fast = %{"crossbow-run-shot" => {0.0, 0.0, -9.0}, "crossbow-slide-shot" => {0.0, 0.0, -9.0}}
 
 # Every block of a bounce is as bouncy as a trampoline.
 {:ok, bouncy} = Providers.Surface.lower(%Surface{bounciness: 0.75}, %{})
@@ -232,12 +335,20 @@ terrain = fn name, boxes, water ->
 end
 
 # Somebody to land a strike on, which is never pushed away. Only then the next slash goes the other way.
+# Each step gives the body, the projectiles and everybody else.
 steps = fn body, inputs, world, others ->
   inputs
   |> Enum.flat_map(fn {input, count} -> List.duplicate(input, count) end)
-  |> Enum.scan(body, fn input, body ->
-    {:ok, %{"player" => next}} = Step.advance([{"player", body, input} | others], world)
-    next
+  |> Enum.scan({body, Entities.new(), Map.new(others, &{elem(&1, 0), elem(&1, 1)})}, fn
+    input, {body, entities, bodies} ->
+      before = Map.put(bodies, "player", body)
+      # Whoever can decide gets no input.
+      others = for {id, body} <- bodies, do: {id, body, if(id != "archer", do: look)}
+      {:ok, after_it} = Step.advance([{"player", body, input} | others], world)
+      {entities, after_it} = Entities.advance(entities, before, after_it, world)
+      {entities, after_it} = Entities.launch(entities, after_it)
+      {next, bodies} = Map.pop!(after_it, "player")
+      {next, entities, bodies}
   end)
 end
 
@@ -258,20 +369,68 @@ lines =
     held = weapons[name |> String.split("-") |> hd()]
     start = if held, do: State.hold(start, held), else: start
 
+    archer =
+      %{
+        player
+        | position: {0.5, 0.0, -4.0},
+          yaw: :math.pi(),
+          abilities: [struct!(TestPlayground.Archer)]
+      }
+      |> State.new()
+      |> State.hold(weapons["bow"])
+
     others =
-      if name in ["sword-slash-back", "spear-thrust-back"] do
+      if name in [
+           "sword-slash-back",
+           "spear-thrust-back",
+           "knife-stab-back",
+           "crossbow-blow-back"
+         ] do
         [{"dummy", %{State.new(%{player | position: {0.5, 0.0, -1.2}}) | grounded: true}, look}]
       else
-        []
+        if name == "archer-attack", do: [{"archer", %{archer | grounded: true}, nil}], else: []
       end
 
-    start = List.last(steps.(start, before, world, others))
+    run = fn shown, others ->
+      {start, _, _} = List.last(steps.(start, before, world, others))
+      start = %{start | velocity: Map.get(fast, name, start.velocity)}
+      steps.(start, shown, world, others)
+    end
 
-    snapshots =
-      for state <- steps.(start, shown, world, others),
-          do: Map.put(State.snapshot(state), :id, "player")
+    # A shot goes at somebody a few blocks ahead of where it leaves, if there is a ground to stand on.
+    {shown, others} =
+      with true <- String.contains?(name, ["throw", "shot"]) and boxes != beam,
+           {shooter, _, _} <-
+             Enum.find(run.(shown, others), fn {_, entities, _} -> entities.all != %{} end) do
+        {x, y, z} = shooter.position
+        dummy = %{State.new(%{player | position: {x, 0.0, z - 4.0}}) | grounded: true}
+        dummy = %{dummy | yaw: :math.pi()}
+        pitch = :math.atan2(0.95 - y - shooter.eye_height, 4.0)
 
-    Jason.encode!(%{name: name, boxes: boxes, water: water, snapshots: snapshots})
+        {for({input, count} <- shown, do: {%{input | pitch: pitch}, count}),
+         [{"dummy", dummy, look}]}
+      else
+        _ -> {shown, others}
+      end
+
+    taken = run.(shown, others)
+    snapshots = for {state, _, _} <- taken, do: Map.put(State.snapshot(state), :id, "player")
+    entities = for {_, entities, _} <- taken, do: Entities.snapshots(entities)
+
+    target =
+      for {_, _, others} <- taken,
+          {id, body} <- others,
+          id == "archer" or String.contains?(name, ["throw", "shot"]),
+          do: Map.put(State.snapshot(body), :id, id)
+
+    Jason.encode!(%{
+      name: name,
+      boxes: boxes,
+      water: water,
+      snapshots: snapshots,
+      entities: entities,
+      target: target
+    })
   end)
 
 File.write!(destination, "[\n#{lines}\n]\n")

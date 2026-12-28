@@ -722,6 +722,23 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     assert [%Wyram.Ability.Punch{hand: :main}, %Wyram.Ability.Kick{arc: 120.0}] = style.abilities
   end
 
+  test "an ability of a style can use another one" do
+    with_blow = fn blow ->
+      source =
+        String.replace(armed_source(), "%Kick{", "%Wyram.Ability.Load{blow: #{blow}}, %Kick{")
+
+      compile_plugin(source)
+    end
+
+    assert {:ok, plugin} = with_blow.("%Wyram.Ability.Punch{harm: 0.15}")
+    weapon = Enum.find(plugin.catalog.content, &(&1.kind == :weapon))
+    loads = Enum.find(weapon.data.style.abilities, &is_struct(&1, Wyram.Ability.Load))
+    assert loads.blow == %Wyram.Ability.Punch{harm: 0.15}
+
+    for blow <- ["%Wyram.Ability.Punch{harm: -1}", "%Wyram.Ability.Walk{}", "5"],
+        do: assert({:error, [%{code: :invalid_content_configuration}]} = with_blow.(blow))
+  end
+
   test "a two-handed weapon says where the other hand holds it" do
     two =
       String.replace(armed_source(), "boxes: [%{", "second_grip: [0.0, -0.2, 0.0],\n boxes: [%{")
@@ -729,6 +746,18 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     [one, two] = Enum.map([armed_source(), two], &compile_plugin!(&1).catalog.content)
     grip = fn content -> Enum.find(content, &(&1.kind == :weapon)).data.second_grip end
     assert {grip.(one), grip.(two)} == {nil, [0.0, -0.2, 0.0]}
+  end
+
+  test "a weapon has a string and a way to carry it" do
+    string =
+      "carried: %{arm: [[1, 2, 3], [4, 5, 6], [7, 8, 9]], raise: 2}, " <>
+        "string: %{ends: [[0.0, 0.6, 0.1], [0.0, -0.6, 0.1]], rest: [0.0, 0.0, 0.1], " <>
+        "drawn: [0.0, 0.0, 0.7], color: [1, 2, 3]},\n boxes: [%{"
+
+    strung = String.replace(armed_source(), "boxes: [%{", string)
+    content = compile_plugin!(strung).catalog.content
+    weapon = Enum.find(content, &(&1.kind == :weapon)).data
+    assert %{string: %{drawn: [+0.0, +0.0, 0.7]}, carried: %{raise: 2}} = weapon
   end
 
   test "mistakes in a weapon or a style name it and say what is wrong" do
@@ -747,6 +776,50 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
            :unresolved_content_reference, []}
         ] do
       source = armed_source()
+      assert source =~ from
+      assert {:error, [found]} = compile_plugin(String.replace(source, from, to))
+      assert found.code == code
+      for message <- messages, do: assert(found.message =~ message)
+    end
+  end
+
+  # The projectile of the guide beside its other weapon.
+  defp shooting_source do
+    guide = File.read!(Path.expand("../../../docs/plugins.md", __DIR__))
+    [_, listing] = Regex.run(~r/```elixir\r?\n(defmodule Forest.Projectiles do.*?)```/s, guide)
+
+    String.replace(
+      armed_source(),
+      "  catalog Forest.Weapons\n",
+      "  catalog Forest.Weapons\n  catalog Forest.Projectiles\n  catalog Forest.Throws\n" <>
+        "  catalog Forest.Launchers\n"
+    ) <> "\n" <> listing
+  end
+
+  test "the projectile of the guide compiles, and its weapon shoots it" do
+    content = compile_plugin!(shooting_source()).catalog.content
+    dart = Enum.find(content, &(&1.kind == :projectile)).data
+    assert %Wyram.Entity.Projectile{id: "forest:dart", gravity: 12.0, survives_hit: 0.5} = dart
+    assert %{projectile: ^dart} = Enum.find(content, &(&1.id == "forest:hand_dart")).data
+    assert %{projectile: nil} = Enum.find(content, &(&1.id == "forest:sickle")).data
+  end
+
+  test "mistakes in a projectile name it and say what is wrong" do
+    for {from, to, code, messages} <- [
+          {"survives_hit: 0.5", "survives_hit: 1.5", :invalid_content_configuration,
+           ["Forest.Projectiles.Dart", "survives_hit of a projectile must be"]},
+          {"size: [0.04, 0.5, 0.04], color: [120, 90, 60]}],\n      kind",
+           "size: [0.04], color: [120, 90, 60]}],\n      kind", :invalid_content_configuration,
+           ["Forest.Projectiles.Dart", "a projectile needs 1 to 16 boxes"]},
+          {"kind: :pierce,\n      gravity", "kind: :poke,\n      gravity",
+           :invalid_content_configuration,
+           ["Forest.Projectiles.Dart", "the kind of a projectile"]},
+          {"seconds: 0.5, speed: 30.0", "seconds: 0.5, speed: 3.0",
+           :invalid_content_configuration, ["Forest.Styles.Darts", "slower or weaker"]},
+          {"projectile: Forest.Projectiles.Dart", "projectile: Forest.Styles.Darts",
+           :content_reference_kind_mismatch, []}
+        ] do
+      source = String.replace(shooting_source(), "\r\n", "\n")
       assert source =~ from
       assert {:error, [found]} = compile_plugin(String.replace(source, from, to))
       assert found.code == code

@@ -2,7 +2,7 @@ defmodule Wyram.Character.Catalog do
   @moduledoc "Validate bounded original rigs, poses and character definitions in compiled game configuration."
   alias Wyram.Character.{Definition, Model, Pose}
 
-  @max_poses 256
+  @max_poses 512
 
   def validate(models, definitions, poses \\ []) do
     valid =

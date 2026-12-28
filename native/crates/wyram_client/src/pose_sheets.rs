@@ -587,11 +587,13 @@ fn film(rig: &Rig, sources: &[Value], weapons: &[rig::Weapon], shown: &Move) -> 
             .find(|w| Some(&w.id) == state.weapon.as_ref());
         let held = rig::Held {
             boxes: weapon.map_or(&[], |weapon| &weapon.boxes[..]),
+            moving: vec![],
             left: false,
             both: false,
+            beside: false,
         };
         let yaw = animator.yaw();
-        let (mut vertices, _) = rig.drawn(Vec3::ZERO, yaw, height, &pose, &held);
+        let (mut vertices, _, _) = rig.drawn(Vec3::ZERO, yaw, height, &pose, &held);
         for [low, high] in &shown.boxes {
             let (low, high) = (Vec3::from_array(*low), Vec3::from_array(*high));
             for x in low.x as i32..high.x as i32 {

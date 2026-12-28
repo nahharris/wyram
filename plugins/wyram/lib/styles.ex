@@ -1,7 +1,7 @@
 defmodule Wyram.Styles do
   @moduledoc false
   use Wyram.Plugin.Catalog, kind: :style
-  alias Wyram.Ability.{Kick, Punch}
+  alias Wyram.Ability.{Draw, Kick, Load, Punch}
   alias Wyram.Poses
 
   # Attacks with both feet look the same on both sides.
@@ -309,6 +309,239 @@ defmodule Wyram.Styles do
         swing_kick_charge_left: Poses.RopeSmashChargeLeft,
         swing_kick: Poses.RopeSmash,
         swing_kick_left: Poses.RopeSmashLeft
+      }
+    }
+  end
+
+  # Stabs from close by, or winds up and throws. Each throw is the same, whatever the body does.
+  defstyle Knife do
+    %{
+      abilities: [
+        %Punch{
+          hand: :main,
+          reach: 2.0,
+          width: 0.12,
+          kind: :pierce,
+          harm: 0.2,
+          push: 2.0,
+          lift: 0.3,
+          moves: %{
+            run: %{harm: 0.22, push: 3.5},
+            air: %{harm: 0.23, push: 2.5, lift: -1.0},
+            slide: %{aim: :low, harm: 0.18, push: 1.0, lift: 2.0},
+            roll: %{harm: 0.24, push: 2.0, lift: 2.0},
+            rope: %{width: 0.2, harm: 0.22, push: 3.5}
+          },
+          cooldown: 0.4,
+          chain: 1.1
+        },
+        %Draw{
+          seconds: 0.4,
+          least_speed: 10.0,
+          speed: 28.0,
+          least_harm: 0.1,
+          harm: 0.3,
+          push: 3.0,
+          cooldown: 0.5,
+          thrown: true
+        }
+      ],
+      poses: %{
+        punch: Poses.KnifeStab,
+        punch_left: Poses.KnifeStabLeft,
+        punch_back: Poses.KnifeStabBack,
+        punch_back_left: Poses.KnifeStabBackLeft,
+        shoulder: Poses.PassingStab,
+        shoulder_left: Poses.PassingStabLeft,
+        air_kick: Poses.FallingStab,
+        air_kick_left: Poses.FallingStabLeft,
+        leg_sweep: Poses.LowStab,
+        leg_sweep_left: Poses.LowStabLeft,
+        uppercut: Poses.RisingStab,
+        uppercut_left: Poses.RisingStabLeft,
+        rope_kick: Poses.RopeStab,
+        rope_kick_left: Poses.RopeStabLeft,
+        draw: Poses.KnifeThrowDraw,
+        draw_left: Poses.KnifeThrowDrawLeft,
+        release: Poses.KnifeThrow,
+        release_left: Poses.KnifeThrowLeft,
+        draw_run: Poses.RunningThrowDraw,
+        draw_run_left: Poses.RunningThrowDrawLeft,
+        release_run: Poses.RunningThrow,
+        release_run_left: Poses.RunningThrowLeft,
+        draw_air: Poses.FallingThrowDraw,
+        draw_air_left: Poses.FallingThrowDrawLeft,
+        release_air: Poses.FallingThrow,
+        release_air_left: Poses.FallingThrowLeft,
+        draw_slide: Poses.SlidingThrowDraw,
+        draw_slide_left: Poses.SlidingThrowDrawLeft,
+        release_slide: Poses.SlidingThrow,
+        release_slide_left: Poses.SlidingThrowLeft,
+        draw_roll: Poses.RisingThrowDraw,
+        draw_roll_left: Poses.RisingThrowDrawLeft,
+        release_roll: Poses.RisingThrow,
+        release_roll_left: Poses.RisingThrowLeft,
+        draw_rope: Poses.RopeThrowDraw,
+        draw_rope_left: Poses.RopeThrowDrawLeft,
+        release_rope: Poses.RopeThrow,
+        release_rope_left: Poses.RopeThrowLeft
+      }
+    }
+  end
+
+  # From close by the bow itself is swung like a club, with the arcs of a blade.
+  defstyle Archery do
+    %{
+      abilities: [
+        %Punch{
+          hand: :main,
+          reach: 2.0,
+          width: 0.2,
+          arc: 90.0,
+          kind: :blunt,
+          harm: 0.12,
+          push: 4.0,
+          lift: 1.0,
+          moves: %{
+            run: %{arc: 130.0, push: 6.0},
+            air: %{arc: 60.0, harm: 0.14, push: 3.0, lift: -1.0},
+            slide: %{arc: 120.0, aim: :low, harm: 0.1, push: 2.0, lift: 4.0},
+            roll: %{reach: 2.2, arc: 0.0, harm: 0.14, push: 5.0},
+            rope: %{width: 0.25, arc: 150.0, harm: 0.14, push: 6.0}
+          },
+          cooldown: 0.5,
+          chain: 1.2
+        },
+        %Draw{
+          seconds: 1.0,
+          least_speed: 22.0,
+          speed: 55.0,
+          least_harm: 0.12,
+          harm: 0.45,
+          push: 4.0,
+          cooldown: 0.5
+        }
+      ],
+      poses: %{
+        punch: Poses.Slash,
+        punch_left: Poses.SlashLeft,
+        punch_back: Poses.SlashBack,
+        punch_back_left: Poses.SlashBackLeft,
+        shoulder: Poses.PassingSlash,
+        shoulder_left: Poses.PassingSlashLeft,
+        air_kick: Poses.AirSlash,
+        air_kick_left: Poses.AirSlashLeft,
+        leg_sweep: Poses.LowCut,
+        leg_sweep_left: Poses.LowCutLeft,
+        uppercut: Poses.QuickStab,
+        uppercut_left: Poses.QuickStabLeft,
+        rope_kick: Poses.RopeSlash,
+        rope_kick_left: Poses.RopeSlashLeft,
+        draw: Poses.BowDraw,
+        draw_left: Poses.BowDrawLeft,
+        release: Poses.BowShot,
+        release_left: Poses.BowShotLeft,
+        draw_run: Poses.RunningBowDraw,
+        draw_run_left: Poses.RunningBowDrawLeft,
+        release_run: Poses.RunningBowShot,
+        release_run_left: Poses.RunningBowShotLeft,
+        draw_air: Poses.FallingBowDraw,
+        draw_air_left: Poses.FallingBowDrawLeft,
+        release_air: Poses.FallingBowShot,
+        release_air_left: Poses.FallingBowShotLeft,
+        draw_slide: Poses.SlidingBowDraw,
+        draw_slide_left: Poses.SlidingBowDrawLeft,
+        release_slide: Poses.SlidingBowShot,
+        release_slide_left: Poses.SlidingBowShotLeft,
+        draw_roll: Poses.RisingBowDraw,
+        draw_roll_left: Poses.RisingBowDrawLeft,
+        release_roll: Poses.RisingBowShot,
+        release_roll_left: Poses.RisingBowShotLeft,
+        draw_rope: Poses.RopeBowDraw,
+        draw_rope_left: Poses.RopeBowDrawLeft,
+        release_rope: Poses.RopeBowShot,
+        release_rope_left: Poses.RopeBowShotLeft
+      }
+    }
+  end
+
+  defstyle Crossbow do
+    %{
+      abilities: [
+        %Load{
+          seconds: 1.5,
+          speed: 75.0,
+          harm: 0.6,
+          push: 6.0,
+          blow: %Punch{
+            hand: :main,
+            reach: 2.1,
+            width: 0.3,
+            kind: :blunt,
+            harm: 0.15,
+            push: 6.0,
+            lift: 1.0,
+            moves: %{
+              run: %{harm: 0.17, push: 9.0},
+              air: %{arc: 30.0, harm: 0.18, push: 4.0, lift: -1.0},
+              slide: %{arc: 110.0, aim: :low, harm: 0.13, push: 3.0, lift: 5.0},
+              roll: %{harm: 0.17, push: 3.0, lift: 7.0},
+              rope: %{arc: 150.0, harm: 0.17, push: 8.0}
+            },
+            cooldown: 0.6,
+            chain: 1.3
+          }
+        }
+      ],
+      poses: %{
+        punch: Poses.CrossbowJab,
+        punch_left: Poses.CrossbowJabLeft,
+        punch_back: Poses.CrossbowChop,
+        punch_back_left: Poses.CrossbowChopLeft,
+        shoulder: Poses.CrossbowRam,
+        shoulder_left: Poses.CrossbowRamLeft,
+        air_kick: Poses.FallingCrossbowChop,
+        air_kick_left: Poses.FallingCrossbowChopLeft,
+        leg_sweep: Poses.SlidingCrossbowSweep,
+        leg_sweep_left: Poses.SlidingCrossbowSweepLeft,
+        uppercut: Poses.RisingCrossbowSwing,
+        uppercut_left: Poses.RisingCrossbowSwingLeft,
+        rope_kick: Poses.RopeCrossbowSwing,
+        rope_kick_left: Poses.RopeCrossbowSwingLeft,
+        load: Poses.CrossbowLoad,
+        load_left: Poses.CrossbowLoadLeft,
+        aim: Poses.CrossbowAim,
+        aim_left: Poses.CrossbowAimLeft,
+        aim_air: Poses.FallingCrossbowAim,
+        aim_air_left: Poses.FallingCrossbowAimLeft,
+        aim_slide: Poses.SlidingCrossbowAim,
+        aim_slide_left: Poses.SlidingCrossbowAimLeft,
+        aim_roll: Poses.RisingCrossbowAim,
+        aim_roll_left: Poses.RisingCrossbowAimLeft,
+        aim_rope: Poses.RopeCrossbowAim,
+        aim_rope_left: Poses.RopeCrossbowAimLeft,
+        release: Poses.CrossbowShot,
+        release_left: Poses.CrossbowShotLeft,
+        load_run: Poses.RunningCrossbowLoad,
+        load_run_left: Poses.RunningCrossbowLoadLeft,
+        release_run: Poses.RunningCrossbowShot,
+        release_run_left: Poses.RunningCrossbowShotLeft,
+        load_air: Poses.FallingCrossbowLoad,
+        load_air_left: Poses.FallingCrossbowLoadLeft,
+        release_air: Poses.FallingCrossbowShot,
+        release_air_left: Poses.FallingCrossbowShotLeft,
+        load_slide: Poses.SlidingCrossbowLoad,
+        load_slide_left: Poses.SlidingCrossbowLoadLeft,
+        release_slide: Poses.SlidingCrossbowShot,
+        release_slide_left: Poses.SlidingCrossbowShotLeft,
+        load_roll: Poses.RisingCrossbowLoad,
+        load_roll_left: Poses.RisingCrossbowLoadLeft,
+        release_roll: Poses.RisingCrossbowShot,
+        release_roll_left: Poses.RisingCrossbowShotLeft,
+        load_rope: Poses.RopeCrossbowLoad,
+        load_rope_left: Poses.RopeCrossbowLoadLeft,
+        release_rope: Poses.RopeCrossbowShot,
+        release_rope_left: Poses.RopeCrossbowShotLeft
       }
     }
   end

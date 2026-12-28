@@ -1,6 +1,6 @@
 # Combat
 
-Status: Designed with Hannah on 2026-12-26. Bare hands are being merged, and weapons are not built. "The design now" is current. Later sections are older and give way to it.
+Status: Designed with Hannah on 2026-12-26 and 2026-12-27. Bare hands and the first melee weapons are built, ranged weapons are being built. "The design now" is current. Later sections are older and give way to it.
 
 Combat is one of the four creation domains, with engineering, magic and building. The inventory row is "weapons, protection, threats". Words follow the [glossary](../../../GLOSSARY.md). Health, harm and death belong to [body-danger-failure](body-danger-failure.md). What drives a creature belongs to [life](life.md). Weapons as made things belong to [collect-carry-make](collect-carry-make.md).
 
@@ -12,7 +12,7 @@ The meeting is closed. Both rounds of this team are answered. What is still open
 
 ## The design now
 
-From the combat session of 2026-12-26 (G1 to G28 in [decisions](decisions.md)). **This section holds wherever a later section of this page differs.** The older sections keep the reasoning behind F1 to F13. Lines marked *proposed* are not Hannah's decisions.
+From the combat session of 2026-12-26 (G1 to G40 in [decisions](decisions.md)). **This section holds wherever a later section of this page differs.** The older sections keep the reasoning behind F1 to F13. Lines marked *proposed* are not Hannah's decisions.
 
 ### One set of rules for everyone
 
@@ -87,7 +87,26 @@ One default of each form is enough (G1). The list and its traits are *proposed*:
 
 ### Ranged weapons
 
-Projectiles have real flight and drop, with different speeds and angles (G1). What misses can be picked up, what hits is spent, and thrown blades and axes always come back (G9). *Proposed* forms:
+Projectiles have real flight and drop, with different speeds and angles (G1). A throwing knife, a bow and a crossbow come first (G31). First numbers, at the body, tuned by playing:
+
+| | Left click | Hold right | Harm |
+| --- | --- | --- | --- |
+| Throwing knife | stabs, 20% | winds up, and letting go throws, 30% | pierce |
+| Bow | swings the bow, 12% blunt | draws, and letting go shoots, from 12% to 45%, faster and farther the longer the draw | pierce |
+| Crossbow | shoots at once if it is loaded, 60%. Otherwise strikes with its steel front, 15% blunt | loads and locks. It stays loaded and points ahead until the shot | pierce |
+
+The buttons are the same for all of them (G41): the right one charges and shoots when it is let go, or locks. The left one is a blow, or shoots a locked weapon.
+
+- **The flight.** A projectile falls, loses speed in the air and much of it in water. It never harms more than its shooter gave it, except by speed. Faster than its own shot, it gains as a strike does, up to double. Slower, it harms less. A head counts double, as in melee.
+- **The speed of the shooter** counts only along the aim (G33).
+- **Any movement can shoot.** Each has its own animation, and the shot is the same (G35). Bow and crossbow need both hands and still work on the rope.
+- **Aiming.** The crosshair closes with the draw and shows when it is full (G36). Whoever draws, winds up, loads or holds a loaded weapon walks only as fast as when sneaking (G42).
+- **What it meets.** It sticks in a block that it meets hard enough and bounces off otherwise. It never breaks or changes a block. In a body it stays stuck, moves with it, and falls off after a while or when the body dies (G38).
+- **What is left of it.** When its flight ends, one chance decides whether it survives, with one number for hits and one for misses (G37). First numbers: a knife always, arrows and bolts three times in four. The others snap, visibly.
+- **Ammunition** never runs out for now, and what lies around cannot be picked up (G40). It vanishes after five minutes, or earlier when too much lies around.
+- A practice dummy that shoots back stands in the playground, because attacks work both ways (G14).
+
+*Proposed* forms for later, beside those three:
 
 | Form | Speed | Path |
 | --- | --- | --- |
@@ -292,7 +311,7 @@ Every decision of this study, with its state. Most are settled now. "Open" means
 | D9. What the two mouse buttons do | Settled by H2, H3 and L4 |
 | D10. What a strike hits | Settled by F2 |
 | D11. The hook and creatures | Settled by L7 and Q11 |
-| D12. Things that fly | Open |
+| D12. Things that fly | Settled by G31 to G38 |
 | D13. Bodies, pushes and weight | Settled by Q11 and L9 |
 | D14. How threats differ, and kinds of blows | Open |
 | D15. Wear | Settled |
@@ -453,7 +472,9 @@ A hook holds a creature as an anchor that moves, and a kind may refuse hooks (L7
 
 Combat adds one rule: a hook is not a strike and does no harm. The hook is a gadget like any other (Q19). A dwarf may be without one, and a dwarf that has one may use it to leave a fight (point 31). A kind that a hook would make harmless can refuse it.
 
-### D12. Things that fly (open)
+### D12. Things that fly (settled by G31 to G38)
+
+Projectiles are entities with the physics of [ADR 0014](../../adr/0014-things-that-move-share-one-entity-base.md), which replaces the default below. The hook stays what it is.
 
 The hook already shows the pattern: a thing in flight is private state of its ability, asks one ray per step and shows itself through `Turn.show/3`. Default: thrown and shot weapons fly the same way, a bounded number per ability, and no entity while in flight.
 
@@ -680,7 +701,7 @@ Decisions for later rounds:
 | Does a dwarf's strike harm its own mount when it is not riding it? | Yes, like any creature its shape touches, as in Minecraft. | Mounts |
 | Do wild creatures strike each other? | Never. They strike dwarves and the mounts of dwarves. | The second kind that attacks, with life |
 | Can a strike take a dwarf's controls? | Never, as in Minecraft. Other kinds may list a stagger of their own. | Step 2 |
-| How do thrown and shot weapons fly and land? | As the hook flies: state of an ability, no entity. A thrown weapon lands as a pile. A shot that hits is spent. | The first weapon that is thrown |
+| How do thrown and shot weapons fly and land? | Settled by G32 to G38: they are entities with physics of their own. | Done |
 | Can a strike change a block or light a fire? | No. A strike with fire harms a creature and lights no block, as in Minecraft. | The first strike that carries fire |
 | Does the head's material add a trait of its lineage? | At most one, and not in the first weapons. | The first lineage material used as a head |
 | What is the first weapon form that is not a tool? | A spear: a long reach that no tool has. | Step 3 |

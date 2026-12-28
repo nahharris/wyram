@@ -2,8 +2,10 @@ use crate::paint::{self, Piece};
 use crate::{
     animation::Animator,
     camera::View,
+    clear::Clearance,
     hits::{self, Label},
     posed::Poses,
+    projectiles::{self, Projectiles},
     replica::{Replica, Snapshot},
     rig::{self, Held, Rig, Source},
     rope::{self, Hand, Line},
@@ -12,6 +14,8 @@ use crate::{
 use glam::{Mat4, Quat, Vec3};
 
 mod carried;
+#[cfg(test)]
+mod clash_tests;
 use std::collections::{HashMap, HashSet};
 
 /// How many characters are drawn.
@@ -19,7 +23,10 @@ const MOST: usize = 16;
 pub const MAX_VERTICES: usize = rig::MAX_VERTICES / MOST * (MOST + 1)
     + MOST * rope::MAX_VERTICES
     + (MOST + 1) * carried::MAX_WEAPON_VERTICES
-    + carried::MAX_VERTICES;
+    + carried::MAX_VERTICES
+    + projectiles::MAX_VERTICES
+    // Those in bodies.
+    + 16 * 1024;
 
 #[derive(Default)]
 pub struct Scene {
@@ -27,6 +34,7 @@ pub struct Scene {
     pub selected: Option<u16>,
     pub pieces: HashMap<u16, Piece>,
     pub weapons: HashMap<String, rig::Weapon>,
+    pub projectiles: Projectiles,
     pub aspect: f32,
     /// Fraction of the window width reserved on the selected hand’s side.
     pub hand_inset: f32,
@@ -42,6 +50,12 @@ pub struct Scene {
     animators: HashMap<String, Animator>,
     ropes: HashMap<String, Line>,
     hands: HashMap<String, carried::Hands>,
+    clearances: HashMap<String, Clearance>,
+    /// Where the main hand of each was in the last frame.
+    palms: HashMap<String, Vec3>,
+    /// The boxes of the player as they were drawn last.
+    #[cfg(test)]
+    pub solids: Vec<(String, Mat4)>,
 }
 impl Scene {
     pub fn models(&mut self, sources: Vec<Source>, poses: Vec<serde_json::Value>) {
@@ -50,6 +64,7 @@ impl Scene {
         self.animators.clear();
         self.ropes.clear();
         self.hands.clear();
+        self.clearances.clear();
         for source in sources.into_iter().take(16) {
             match Rig::import(source) {
                 Ok(rig) => {
@@ -65,6 +80,8 @@ impl Scene {
         self.animators.retain(|id, _| present.contains(id));
         self.ropes.retain(|id, _| present.contains(id));
         self.hands.retain(|id, _| present.contains(id));
+        self.clearances.retain(|id, _| present.contains(id));
+        self.palms.retain(|id, _| present.contains(id));
         let mut player = None;
         for snapshot in snapshots.into_iter().take(MOST) {
             if snapshot.id == "player" {
@@ -114,6 +131,8 @@ impl Scene {
         let mut vertices = Vec::new();
         let mut seen = 0;
         self.foreground = 0..0;
+        self.projectiles
+            .vertices(&mut vertices, world, view.position, &self.palms, dt);
         for replica in self.peers.values().chain([player]) {
             let Some(state) = &replica.state else {
                 continue;
@@ -150,27 +169,40 @@ impl Scene {
             if using_rope && roped_left && own.is_none() {
                 carried::mirror_arms(model, &mut poses);
             }
+            let draw = state.draw();
+            let away = draw.is_some_and(|draw| draw.away);
             let second = weapon.and_then(|weapon| weapon.second_grip);
+            let carried = weapon.and_then(|weapon| weapon.carried);
+            let carried = carried.unwrap_or(carried::CARRIED);
+            // While it draws, the other hand is at the string, even on a rope.
+            let string = weapon.and_then(|weapon| weapon.string);
+            let part = draw.map_or(0., |draw| draw.part);
+            let pulls = string.is_some() && draw.is_some_and(|draw| draw.pulls);
+            let mut moving = vec![];
+            if let Some(string) = string {
+                moving.extend(string.halves(part));
+                let shot = weapon.and_then(|weapon| weapon.projectile.as_ref());
+                if let Some(shot) = shot.filter(|_| pulls && second.is_none() || part >= 1.) {
+                    moving.extend(self.projectiles.nocked(shot, string.middle(part)));
+                }
+            }
             let held = Held {
-                boxes: weapon.map_or(&[], |weapon| &weapon.boxes[..]),
+                moving,
+                boxes: weapon
+                    .filter(|_| !away)
+                    .map_or(&[], |weapon| &weapon.boxes[..]),
                 left,
-                both: second.is_some() && !using_rope,
+                // The view stays where it is when the string is let go.
+                both: string.is_some() && busy || second.is_some() && !using_rope,
+                beside: string.is_some() && second.is_none() && busy,
             };
             let idle =
                 !busy && !state.unavailable && state.action.is_none() && state.posture != "prone";
-            if second.is_none() {
+            if second.is_none() && string.is_none() {
                 self.hands.remove(&state.id);
             }
-            if let Some(grip) = second {
-                let using = match (using_rope, busy) {
-                    (false, true) => carried::Use::Strike,
-                    (false, false) if idle => carried::Use::Carry,
-                    _ => carried::Use::Free,
-                };
-                let hands = self.hands.entry(state.id.clone()).or_default();
-                let grip = (left, Vec3::from_array(grip));
-                hands.pose(model, &mut poses, grip, using, dt);
-            } else if (piece.is_some() || weapon.is_some())
+            if second.is_none()
+                && (piece.is_some() || weapon.is_some())
                 && !busy
                 && !using_rope
                 && state.grounded
@@ -184,8 +216,41 @@ impl Scene {
                     carried::pose(model, &mut poses, left);
                 }
             }
-            let (body, hands) = model.drawn(feet, animator.yaw(), height, &poses, &held);
+            let middle = string.map(|string| string.middle(part));
+            let mut holds = None;
+            if let Some(grip) = middle
+                .filter(|_| pulls)
+                .or(second.map(Vec3::from_array))
+                .or(middle)
+            {
+                let using = match (using_rope, busy) {
+                    _ if pulls => carried::Use::Strike,
+                    _ if second.is_none() => carried::Use::Free,
+                    (false, true) => carried::Use::Strike,
+                    (false, false) if idle => carried::Use::Carry,
+                    _ => carried::Use::Free,
+                };
+                let hands = self.hands.entry(state.id.clone()).or_default();
+                hands.pose(model, &mut poses, (left, grip, carried), using, dt);
+                holds = Some((grip, hands.holding()));
+            }
+            // The player sees its own arms where the pose has them.
+            let clearance = self.clearances.entry(state.id.clone()).or_default();
+            let free = clearance.apply(model, &poses, &held, holds, dt);
+            #[cfg(test)]
+            if local {
+                self.solids = model.solids(&free, &held);
+            }
+            let (mut body, hands, bones) = model.drawn(feet, animator.yaw(), height, &free, &held);
+            self.projectiles
+                .stuck(&mut body, &state.id, model, &bones, (feet, state.heading()));
             let hidden = !view.show_player && local;
+            let palm = if hidden {
+                beside(view, left)
+            } else {
+                hands[usize::from(!left)]
+            };
+            self.palms.insert(state.id.clone(), palm);
             let start = vertices.len();
             // It would hide a strike from its own player on that side.
             let side = if left { "left" } else { "right" };
@@ -207,7 +272,7 @@ impl Scene {
                 if weapon.is_some() && !covers {
                     let (rest, pose) = match second {
                         Some(grip) if !using_rope => {
-                            carried::rest_of_both(model, left, Vec3::from_array(grip))
+                            carried::rest_of_both(model, left, (Vec3::from_array(grip), carried))
                         }
                         _ => carried::rest(model, left),
                     };
@@ -239,6 +304,9 @@ impl Scene {
             let hand = Hand {
                 place: if hidden {
                     below(view, field_of_view, roped_left)
+                } else if pulls {
+                    // Both hands are busy, and the rope is tied to the belt.
+                    feet + Vec3::Y * height * 0.4
                 } else {
                     hands[usize::from(!roped_left)]
                 },
@@ -277,6 +345,13 @@ fn crosses(from: Vec3, way: Vec3, low: Vec3, high: Vec3) -> bool {
         last = last.min(ends[0].max(ends[1]));
     }
     first <= last
+}
+
+/// About where the player sees the own main hand.
+fn beside(view: &View, left: bool) -> Vec3 {
+    let right = view.direction.cross(Vec3::Y).normalize_or(Vec3::X);
+    let up = right.cross(view.direction);
+    view.position + view.direction * 0.5 + right * if left { -0.3 } else { 0.3 } - up * 0.12
 }
 
 /// Where the rope of a player without a body starts: ahead on the chosen side, just below the view.

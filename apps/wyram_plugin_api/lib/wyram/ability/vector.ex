@@ -39,6 +39,10 @@ defmodule Wyram.Ability.Vector do
   @spec look(number(), number()) :: vector()
   def look(yaw, pitch), do: aim(yaw, pitch, 1.0, 0.0)
 
+  @doc "The look along a vector, as `{yaw, pitch}`. It is the opposite of `look/2`."
+  @spec facing(vector()) :: {float(), float()}
+  def facing({x, y, z}), do: {:math.atan2(x, -z), :math.atan2(y, :math.sqrt(x * x + z * z))}
+
   @doc "One vector and another one."
   @spec add(vector(), vector()) :: vector()
   def add({x, y, z}, {a, b, c}), do: {x + a, y + b, z + c}

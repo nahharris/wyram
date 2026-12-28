@@ -83,8 +83,9 @@ end
 defmodule TestPlayground.Characters do
   @moduledoc false
   use Wyram.Plugin.Catalog, kind: :character
-  alias TestPlayground.{Dummy, Models, Plates, Poses}
+  alias TestPlayground.{Archer, Dummy, Models, Plates, Poses}
   alias Wyram.Character.Body
+  alias Wyram.Units
 
   defcharacter LightDummy do
     %{
@@ -113,6 +114,21 @@ defmodule TestPlayground.Characters do
       body: %Body{radius: 0.3, weight: 2.0, postures: %{stand: {1.5, 1.25}}},
       dies: false,
       abilities: [%Plates{}, %Dummy{}]
+    }
+  end
+
+  # A dwarf with the bow of the game. It looks and draws like a player.
+  defcharacter ArcherDummy do
+    %{
+      model: Wyram.Models.Companion,
+      weapon: Wyram.Weapons.Bow,
+      body: %Body{
+        radius: Units.pixels(3),
+        weight: 2.0,
+        postures: %{stand: {Units.blocks(1, 3), Units.blocks(1, 1)}}
+      },
+      dies: false,
+      abilities: [%Archer{}, %Dummy{}]
     }
   end
 end

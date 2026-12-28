@@ -108,6 +108,12 @@ _Avoid_: Vault, secret room
 Veins of a block in the rock around a **Sealed cavern**. They become more frequent toward it, and each one ends inside.
 _Avoid_: Path (nobody walks on it)
 
+## Things that move
+
+**Entity**:
+Anything in the world that moves by itself and is not a block. All entities share one place, speed, weight and way of falling, bouncing and being pushed. A **Projectile** is one. Creatures and **Piles** join later.
+_Avoid_: Object, actor, item entity
+
 ## Movement
 
 **Ability**:
@@ -219,7 +225,7 @@ _Avoid_: Bag, pocket, stack
 
 **Pile**:
 **Pieces** of one kind lying loose in the world, where they were dropped or where something broke.
-_Avoid_: Drop, item entity
+_Avoid_: Drop, item
 
 **Shortcut**:
 A place in the hot bar linked to one kind of **Piece**. It shows the amount carried and can use all of it.
@@ -254,6 +260,22 @@ _Avoid_: Arm, gear
 **Fighting style**:
 The set of attacks that weapons of one kind share, one light and one heavy for each way of moving. The styles are blade, polearm and heavy weapon.
 _Avoid_: Moveset, weapon class, stance
+
+**Projectile**:
+An **Entity** that a creature shoots or throws, such as an arrow, a bolt or a throwing knife. It harms the first creature on its way.
+_Avoid_: Missile, bullet, ammo
+
+**Draw**:
+How far a bow is pulled, or an arm wound up to throw. A longer draw shoots faster, farther and harder, up to a full one.
+_Avoid_: Charge (that is a **Heavy attack**), tension
+
+**Shot**:
+One **Projectile** leaving its shooter, with its speed and its harm.
+_Avoid_: Fire, launch
+
+**Loose**:
+What an **Entity** is when nothing holds it. It falls, bounces, slides and comes to rest. Otherwise it is stuck in a block or in a creature.
+_Avoid_: Free, dropped
 
 **Block**, in a fight:
 To hold a shield, a weapon or the arms against a strike. Some harm always gets through.

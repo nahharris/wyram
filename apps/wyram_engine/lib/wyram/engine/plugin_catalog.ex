@@ -55,6 +55,7 @@ defmodule Wyram.Engine.PluginCatalog do
          character_models: game.models,
          character_poses: poses(game, content),
          weapons: weapons(content),
+         projectiles: for(%{kind: :projectile, data: projectile} <- content, do: projectile),
          package_order: graph.order,
          versions:
            Map.new(packages, fn package ->

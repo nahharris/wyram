@@ -24,6 +24,10 @@ defmodule Wyram do
   catalog Wyram.Poses.Blade
   catalog Wyram.Poses.Polearm
   catalog Wyram.Poses.Heavy
+  catalog Wyram.Poses.Knife
+  catalog Wyram.Poses.Archery
+  catalog Wyram.Poses.Crossbow
+  catalog Wyram.Projectiles
   catalog Wyram.Styles
   catalog Wyram.Weapons
   catalog Wyram.Characters

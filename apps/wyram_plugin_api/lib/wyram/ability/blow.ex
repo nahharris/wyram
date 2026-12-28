@@ -65,16 +65,23 @@ defmodule Wyram.Ability.Blow do
   how long ago the last roll was; see `rolled/2`.
   """
   @spec movement(Turn.t(), number()) :: movement()
-  def movement(%{creature: creature, settings: settings} = turn, rolled) do
+  def movement(turn, rolled) do
+    movement = moving(turn, rolled)
+    if is_map_key(turn.settings.moves, movement), do: movement, else: :stand
+  end
+
+  @doc """
+  The same for an ability without `moves`, which only shows another pose for each. It needs the settings
+  `run_speed` and `after_roll`.
+  """
+  @spec moving(Turn.t(), number()) :: movement()
+  def moving(%{creature: creature, settings: settings} = turn, rolled) do
     {x, _, z} = creature.velocity
     {ahead, _} = Vector.split(turn.input.yaw, {x, z})
     kind = turn.action && turn.action.kind
     fresh = rolled <= settings.after_roll
 
-    movement =
-      which(kind, creature.grounded, creature.carried, fresh, ahead >= settings.run_speed)
-
-    if is_map_key(settings.moves, movement), do: movement, else: :stand
+    which(kind, creature.grounded, creature.carried, fresh, ahead >= settings.run_speed)
   end
 
   @doc false
@@ -89,6 +96,13 @@ defmodule Wyram.Ability.Blow do
   def which(_kind, true, _carried, true, _runs), do: :roll
   def which(_kind, true, _carried, false, true), do: :run
   def which(_kind, true, _carried, false, false), do: :stand
+
+  @doc """
+  Slows an ordinary walk down to the setting `pace`, for an ability that aims. It never makes anyone faster.
+  """
+  @spec aim(Turn.t()) :: Turn.t()
+  def aim(%{motion: motion, settings: %{pace: pace}} = turn),
+    do: Turn.move(turn, pace: min(motion.pace || pace, pace), mode: motion.mode || :walk)
 
   @doc "The settings of the ability for this movement."
   @spec settings(Turn.t(), movement()) :: map()

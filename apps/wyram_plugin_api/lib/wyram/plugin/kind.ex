@@ -9,6 +9,7 @@ defmodule Wyram.Plugin.Kind do
     model: "Models",
     pose: "Poses",
     style: "Styles",
+    projectile: "Projectiles",
     weapon: "Weapons",
     character: "Characters",
     worldgen: "WorldGen"

@@ -361,7 +361,8 @@ impl Player {
             "placeable":[],"colors":{"1":[96,140,62],"2":[122,88,60],"3":[122,122,120],
             "4":[92,66,42],"5":[58,104,48],"6":[30,112,152]},
             "models":catalog["models"],"poses":catalog["poses"],"characters":[],
-            "weapons":catalog.get("weapons").cloned().unwrap_or(json!([]))});
+            "weapons":catalog.get("weapons").cloned().unwrap_or(json!([])),
+            "projectiles":catalog.get("projectiles").cloned().unwrap_or(json!([]))});
         game.apply_server_packet(decode_packet(&serde_json::to_vec(&hello).unwrap()).unwrap());
         for x in -4..4 {
             for y in 0..2 {
@@ -691,7 +692,8 @@ fn draw_the_moves_with_a_weapon() {
 
 /// Films the moves with a weapon of `scripts/export-moves.exs` into the folder `WYRAM_VIEW_OUTPUT`, as raw
 /// RGB pictures of 480 by 540, one for each step of the game: from the side above, through the eyes below.
-/// Whoever is struck stands ahead and moves back from the player. Nobody hangs beside a rope.
+/// Whoever is struck stands ahead and moves back from the player. Nobody hangs beside a rope. A shot goes at
+/// somebody further away, whom the engine has moved, and the picture shows both.
 #[test]
 #[ignore = "films for people to look at"]
 fn film_the_moves_with_a_weapon() {
@@ -704,7 +706,9 @@ fn film_the_moves_with_a_weapon() {
     let catalog = read("WYRAM_POSE_MODELS");
     for shown in read("WYRAM_POSE_MOVES").as_array().unwrap() {
         let mut steps = shown["snapshots"].as_array().unwrap().clone();
-        if steps[0]["weapon"].is_null() {
+        // Somebody else can have the weapon.
+        let alone = shown["target"].as_array().is_none_or(Vec::is_empty);
+        if steps[0]["weapon"].is_null() && alone {
             continue;
         }
         let boxes: Vec<[[f32; 3]; 2]> = serde_json::from_value(shown["boxes"].clone()).unwrap();
@@ -723,7 +727,21 @@ fn film_the_moves_with_a_weapon() {
             }
         };
         let raise = |value: &mut Value| *value = json!(value.as_f64().unwrap() + f64::from(UP));
-        for state in &mut steps {
+        let mut hit = shown["target"].as_array().cloned().unwrap_or_default();
+        let shot = shown["name"].as_str().unwrap();
+        let shot = ["throw", "shot", "archer"]
+            .iter()
+            .any(|word| shot.contains(word));
+        let mut entities = shown["entities"].as_array().cloned().unwrap_or_default();
+        for entity in entities
+            .iter_mut()
+            .flat_map(|all| all.as_array_mut().unwrap())
+        {
+            if entity["state"] != "in_creature" {
+                raise(&mut entity["at"][1]);
+            }
+        }
+        for state in steps.iter_mut().chain(&mut hit) {
             raise(&mut state["y"]);
             raise(&mut state["feet"][1]);
             for shown in state["shown"].as_array_mut().into_iter().flatten() {
@@ -734,7 +752,8 @@ fn film_the_moves_with_a_weapon() {
         }
         let charges = |state: &Value| {
             let pose = state["pose"]["id"].as_str();
-            pose.is_some_and(|id| id.trim_end_matches("_left").ends_with("_charge"))
+            let pose = pose.map(|id| id.trim_end_matches("_left"));
+            pose.is_some_and(|id| id.ends_with("_charge") || id.ends_with("_draw"))
         };
         let strike = steps.iter().rposition(charges).map_or(0, |at| at + 1);
         let name = shown["name"].as_str().unwrap();
@@ -769,18 +788,35 @@ fn film_the_moves_with_a_weapon() {
             other["feet"] = json!(target.to_array());
             other["y"] = json!(target.y + other["eye_height"].as_f64().unwrap() as f32);
             (other["x"], other["z"]) = (json!(target.x), json!(target.z));
+            if let Some(hit) = hit.get(at) {
+                other = hit.clone();
+            }
+            if ["walk", "load"].iter().any(|word| name.ends_with(word)) {
+                // Nobody is struck.
+                other["feet"] = json!([0., -90., 0.]);
+                other["y"] = json!(-89.);
+            }
+            let told = entities.get(at).cloned().unwrap_or(json!([]));
+            let told: Vec<crate::projectiles::Told> = serde_json::from_value(told).unwrap();
+            player.game.characters.projectiles.receive(told, &[]);
             let states = [state, &other].map(|s| serde_json::from_value(s.clone()).unwrap());
             let [me_now, other]: [Snapshot; 2] = states;
             player.game.position = me + Vec3::Y * me_now.eye_height;
             (player.game.yaw, player.game.pitch) = (me_now.yaw, me_now.pitch);
-            let all = [me_now, other].into_iter().take(if roped { 1 } else { 2 });
+            let alone = roped || shot && hit.is_empty();
+            let all = [me_now, other].into_iter().take(if alone { 1 } else { 2 });
             player.game.accept_characters(all.collect());
             player.game.look(TICK);
 
             player.game.camera.mode = camera::Mode::Third;
             let (_, feel, (characters, seen)) = player.game.look(0.);
-            let to = me + Vec3::new(0., 0.75, -0.9);
-            let from = to + Vec3::new(2., 0.45, 0.5);
+            let (to, from) = if shot {
+                (Vec3::new(0., 0.8, -1.7), Vec3::new(3., 0.5, 0.6))
+            } else {
+                (Vec3::new(0., 0.75, -0.9), Vec3::new(2., 0.45, 0.5))
+            };
+            let to = me + to;
+            let from = to + from;
             let view = camera::View {
                 position: from,
                 direction: (to - from).normalize(),
