@@ -36,12 +36,17 @@ pub struct FrameSample {
     pub surface_acquire_ms: f64,
     pub render_encode_cpu_ms: f64,
     pub render_submit_cpu_ms: f64,
+    /// The search for chunks that can be seen.
+    pub sight_cpu_ms: f64,
     pub opaque_draws: usize,
     pub opaque_vertices: usize,
     pub distant_draws: usize,
     pub distant_quads: usize,
     pub distant_tiles: usize,
     pub distant_bytes: usize,
+    /// The buffers for faces of chunks and tiles, with the room in them that is free.
+    pub face_buffers: usize,
+    pub face_buffer_bytes: usize,
     pub distant_cpu_ms: f64,
     pub uploaded_meshes: usize,
     pub uploaded_bytes: usize,

@@ -381,7 +381,12 @@ fn land_has_no_cracks_wherever_loaded_chunks_and_distant_terrain_meet() {
     let mut scene = Scene::new();
     let mut random = 5u64;
     let mut found = Vec::new();
-    for tile in [[14, 12], [-8, 5]] {
+    for (tile, fine) in [
+        ([14, 12], false),
+        ([-8, 5], false),
+        ([14, 12], true),
+        ([-8, 5], true),
+    ] {
         let mut full = VoxelWorld::default();
         full.set_descriptors(
             HashMap::from([(water.to_string(), descriptor)]),
@@ -390,6 +395,21 @@ fn land_has_no_cracks_wherever_loaded_chunks_and_distant_terrain_meet() {
         full.set_top(high.div_euclid(16));
         let descriptors = full.descriptors();
         scene.go(&land, &descriptors, tile);
+        if fine {
+            // Two diagonally opposite quarters now use one-block cells.
+            // Loaded chunks below will meet both sizes at the center.
+            for offset in 0..2 {
+                let [x, z] = tile.map(|v| v * 2 + offset);
+                let key = [1, x, z];
+                let bytes = land.distant_tile(1, [x, z], &[]).unwrap();
+                let columns = TileColumns::decode(&bytes).unwrap();
+                let mesh = super::super::mesh::build(key, &columns, &descriptors);
+                scene
+                    .renderer
+                    .insert(&scene.device, &scene.queue, key, &mesh);
+                scene.coverage.add_tile(key, &mesh.faces);
+            }
+        }
         let around = |v: i32| (v * 4 + 2 - CHUNKS)..=(v * 4 + 2 + CHUNKS);
         let keys: Vec<[i32; 3]> = around(tile[0])
             .flat_map(|x| around(tile[1]).map(move |z| (x, z)))
@@ -508,7 +528,7 @@ fn the_shader_finds_the_same_owner_and_mark_as_the_client() {
     // Around a corner far from the middle of the world, on both sides of a repetition.
     let corner = [-SIDE * 7, SIDE * 3];
     for _ in 0..400 {
-        let ring = pick(1, 6) as u8;
+        let ring = pick(0, 6) as u8;
         let column = corner.map(|v| v + pick(-200, 200));
         scene.coverage.add_tile(tile(ring, column), &[]);
     }
@@ -526,7 +546,7 @@ fn the_shader_finds_the_same_owner_and_mark_as_the_client() {
             1 => v | 15,
             _ => v,
         });
-        let [face, ring] = [pick(0, 6), pick(1, 6)];
+        let [face, ring] = [pick(0, 6), pick(0, 6)];
         let axis = (face / 2) as usize;
         let mut point = block.map(|v| v as f32 + pick(1, 16) as f32 / 16.0);
         point[axis] = (block[axis] + 1 - face % 2) as f32;
@@ -547,13 +567,27 @@ fn the_shader_finds_the_same_owner_and_mark_as_the_client() {
         Vec3::ZERO,
         [1.0, 2.0],
     );
-    let device = &scene.device;
+    let (questions, group) = storage(&scene.device, bytemuck::cast_slice(&faces));
+    let groups = [
+        (0, &scene.shared.layout, &scene.renderer.group),
+        (1, &questions, &group),
+    ];
+    let answers = ask(&scene, ASK, &groups);
+    let wrong = (0..faces.len()).find(|i| answers[*i] != [u8::from(expected[*i]) * 255, 0, 0, 255]);
+    assert_eq!(wrong.map(|i| (faces[i], answers[i], expected[i])), None);
+}
+
+/// Something for a fragment shader to read.
+fn storage(
+    device: &crate::gpu::Device,
+    contents: &[u8],
+) -> (wgpu::BindGroupLayout, crate::gpu::BindGroup) {
     let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: None,
-        contents: bytemuck::cast_slice(&faces),
+        contents,
         usage: wgpu::BufferUsages::STORAGE,
     });
-    let questions = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+    let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: None,
         entries: &[wgpu::BindGroupLayoutEntry {
             binding: 0,
@@ -568,20 +602,34 @@ fn the_shader_finds_the_same_owner_and_mark_as_the_client() {
     });
     let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: None,
-        layout: &questions,
+        layout: &layout,
         entries: &[wgpu::BindGroupEntry {
             binding: 0,
             resource: buffer.as_entire_binding(),
         }],
     });
+    (layout, group)
+}
+
+/// Lets the graphics card answer one question with each pixel.
+fn ask(
+    scene: &Scene,
+    question: &str,
+    groups: &[(usize, &wgpu::BindGroupLayout, &crate::gpu::BindGroup)],
+) -> Vec<[u8; 4]> {
+    let device = &scene.device;
+    let mut layouts = [None; 4];
+    for (at, layout, _) in groups {
+        layouts[*at] = Some(*layout);
+    }
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: None,
-        bind_group_layouts: &[Some(&scene.shared.layout), Some(&questions)],
+        bind_group_layouts: &layouts,
         immediate_size: 0,
     });
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: None,
-        source: wgpu::ShaderSource::Wgsl([super::super::COVERAGE, ASK].concat().into()),
+        source: wgpu::ShaderSource::Wgsl([super::super::COVERAGE, question].concat().into()),
     });
     let format = wgpu::TextureFormat::Rgba8Unorm;
     let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -621,11 +669,179 @@ fn the_shader_finds_the_same_owner_and_mark_as_the_client() {
             ..Default::default()
         });
         pass.set_pipeline(&pipeline);
-        pass.set_bind_group(0, &scene.renderer.group, &[]);
-        pass.set_bind_group(1, &group, &[]);
+        for (at, _, group) in groups {
+            pass.set_bind_group(*at as u32, group, &[]);
+        }
         pass.draw(0..3, 0..1);
     }
-    let answers = scene.read(encoder, &image);
-    let wrong = (0..faces.len()).find(|i| answers[*i] != [u8::from(expected[*i]) * 255, 0, 0, 255]);
-    assert_eq!(wrong.map(|i| (faces[i], answers[i], expected[i])), None);
+    scene.read(encoder, &image)
+}
+
+/// Every pixel looks at one corner of a face. The tile of a face lies right before it.
+const CORNER: &str = "
+@group(0) @binding(0) var<storage, read> expected: array<array<vec4<u32>, 2>>;
+@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+  return vec4<f32>(vec2<f32>(vec2<u32>(i & 1u, i >> 1u)) * 4.0 - 1.0, 0.0, 1.0);
+}
+@fragment fn fs(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
+  let pixel = u32(at.y) * 512u + u32(at.x);
+  let tile = pixel / 4u * 2u;
+  let found = corner_of((tile + 1u) * 4u + pixel % 4u, tile);
+  let wanted = expected[pixel];
+  let place = all(bitcast<vec3<u32>>(found.world) == wanted[0].xyz);
+  let rest = all(vec3<u32>(found.paint, found.water, found.ring) == wanted[1].xyz);
+  return vec4<f32>(f32(place), f32(rest), 0.0, 1.0);
+}
+";
+
+/// The same for the face of a loaded chunk.
+const CHUNK_CORNER: &str = "
+@group(0) @binding(0) var<storage, read> expected: array<vec4<u32>>;
+@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+  return vec4<f32>(vec2<f32>(vec2<u32>(i & 1u, i >> 1u)) * 4.0 - 1.0, 0.0, 1.0);
+}
+@fragment fn fs(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
+  let pixel = u32(at.y) * 512u + u32(at.x);
+  let chunk = pixel / 4u * 2u;
+  let found = chunk_corner((chunk + 1u) * 4u + pixel % 4u, chunk);
+  let wanted = expected[pixel];
+  let place = all(bitcast<vec3<u32>>(found.world) == wanted.xyz);
+  return vec4<f32>(f32(place), f32(found.paint == wanted.w), 0.0, 1.0);
+}
+";
+
+/// The proofs cover `chunk_faces.rs`, and this that the shaders take the same steps.
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn the_graphics_card_finds_every_corner_of_a_chunk_face() {
+    use crate::chunk_faces;
+    let mut random = 7_u64;
+    let mut pick = |from: i32, to: i32| {
+        random = random.wrapping_mul(6364136223846793005).wrapping_add(1);
+        from + ((random >> 33) % (to - from) as u64) as i32
+    };
+    let mut records = Vec::new();
+    let mut expected: Vec<[u32; 4]> = Vec::new();
+    for _ in 0..PIXELS * PIXELS / 4 {
+        let mut at = || match pick(0, 8) {
+            0 => -62_500,
+            1 => 62_500,
+            _ => pick(-62_500, 62_501),
+        };
+        let chunk = chunk_faces::chunk([at(), 0, at()]);
+        let mut ends = || {
+            let [a, b] = [pick(0, 257), pick(0, 257)];
+            [a.min(b), a.max(b)]
+        };
+        let ends = [chunk[0], chunk[1]]
+            .map(|begin| ends().map(|end| (f64::from(begin as i32 + end) / 16.0) as f32));
+        let parts = pick(2, 17);
+        let low = pick(-4096, 4096) as f32 + pick(0, parts) as f32 / parts as f32;
+        let ends = [
+            ends[0],
+            [low, low + pick(1, 17) as f32 / parts as f32],
+            ends[1],
+        ];
+        let direction = pick(0, 6) as usize;
+        let mut corners = crate::chunk_mesh::FACES[direction]
+            .1
+            .map(|corner| std::array::from_fn(|axis| ends[axis][corner[axis] as usize]));
+        if pick(0, 2) == 1 {
+            corners.swap(1, 3);
+        }
+        let marks = (pick(0, 4) as u32) << 20;
+        let paint = pick(0, 0x10000) as u32 | (direction as u32) << 16 | marks;
+        let record = chunk_faces::pack(chunk, corners, paint);
+        records.extend([chunk, record]);
+        for corner in 0..4 {
+            let [x, y, z] = chunk_faces::corner(chunk, record, corner).map(f32::to_bits);
+            expected.push([x, y, z, paint]);
+        }
+    }
+    let scene = Scene::new();
+    let [wanted, faces] = [
+        bytemuck::cast_slice(&expected),
+        bytemuck::cast_slice(&records),
+    ]
+    .map(|contents| storage(&scene.device, contents));
+    let groups = [(0, &wanted.0, &wanted.1), (3, &faces.0, &faces.1)];
+    let question = [include_str!("../chunk_faces.wgsl"), CHUNK_CORNER].concat();
+    let answers = ask(&scene, &question, &groups);
+    let wrong = (0..answers.len()).find(|i| answers[*i] != [255, 255, 0, 255]);
+    assert_eq!(
+        wrong.map(|i| (records[i / 4 * 2 + 1], i % 4, answers[i])),
+        None
+    );
+}
+
+/// The proofs cover `packed.rs`, and this that the shaders take the same steps.
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn the_graphics_card_finds_every_corner_of_a_packed_face() {
+    let mut random = 7_u64;
+    let mut pick = |from: i32, to: i32| {
+        random = random.wrapping_mul(6364136223846793005).wrapping_add(1);
+        from + ((random >> 33) % (to - from) as u64) as i32
+    };
+    let mut records = Vec::new();
+    let mut expected: Vec<[u32; 8]> = Vec::new();
+    for i in 0..PIXELS * PIXELS / 4 {
+        let ring = pick(0, 6);
+        let cell = 1 << ring;
+        let farthest = 1_000_000 / (cell * packed::CELLS) + 1;
+        let mut at = || match pick(0, 8) {
+            0 => -farthest,
+            1 => farthest,
+            _ => pick(-farthest, farthest + 1),
+        };
+        let tile = packed::tile([cell, at(), at()], ring as u8);
+        let [first, cells]: [[i32; 2]; 2] = {
+            let along = [(); 2].map(|_| {
+                let first = pick(0, 32);
+                [first, pick(1, 33 - first)]
+            });
+            [0, 1].map(|part| along.map(|one| one[part]))
+        };
+        let low = [pick(-4096, 4097), pick(-32768, 32768)][(i % 2) as usize];
+        let parts = pick(2, 9);
+        let face = packed::Face {
+            paint: pick(0, 0x10000) as u32 | (pick(0, 6) as u32) << 16 | (pick(0, 2) as u32) << 19,
+            water: (pick(0, 0x10000) as u32) << 16 | pick(0, 0x10000) as u32,
+            first,
+            cells,
+            low,
+            high: (low + pick(0, 4097)) as f32 + pick(0, parts) as f32 / parts as f32,
+        };
+        let record = if ring == 0 && i % 2 == 0 {
+            let ends = [(); 3].map(|_| [pick(0, 8) as u32, pick(9, 17) as u32]);
+            packed::partial(
+                packed::Face {
+                    cells: [1, 1],
+                    ..face
+                }
+                .pack(),
+                ends,
+            )
+        } else {
+            face.pack()
+        };
+        records.extend([tile, record]);
+        for corner in 0..4 {
+            let [x, y, z] = packed::corner(tile, record, corner).map(f32::to_bits);
+            expected.push([x, y, z, 0, face.paint, face.water, ring as u32, 0]);
+        }
+    }
+    let scene = Scene::new();
+    let [wanted, faces] = [
+        bytemuck::cast_slice(&expected),
+        bytemuck::cast_slice(&records),
+    ]
+    .map(|contents| storage(&scene.device, contents));
+    let groups = [(0, &wanted.0, &wanted.1), (3, &faces.0, &faces.1)];
+    let answers = ask(&scene, CORNER, &groups);
+    let wrong = (0..answers.len()).find(|i| answers[*i] != [255, 255, 0, 255]);
+    assert_eq!(
+        wrong.map(|i| (records[i / 4 * 2 + 1], i % 4, answers[i])),
+        None
+    );
 }

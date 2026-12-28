@@ -45,6 +45,10 @@ impl BlendedMeshes {
         self.count > 0 && self.chunks.contains_key(key)
     }
 
+    pub fn holds(&self, key: &[i32; 3]) -> bool {
+        self.chunks.contains_key(key)
+    }
+
     pub fn replace(&mut self, key: [i32; 3], vertices: &[Vertex]) {
         let quads: Vec<_> = vertices
             .as_chunks::<6>()

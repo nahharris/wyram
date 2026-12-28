@@ -11,9 +11,12 @@ mod coverage;
 mod draw;
 mod ground;
 mod grounds;
+#[cfg(any(test, diagnostics))]
+pub mod loose;
 mod mesh;
 #[cfg(test)]
 mod mesh_tests;
+mod packed;
 mod place;
 mod top;
 mod wet;
@@ -40,14 +43,22 @@ use crate::world::Descriptors;
 use coverage::Coverage;
 #[cfg(diagnostics)]
 use coverage::{Unfinished, View};
-pub use draw::Shared;
+pub use draw::{Shared, records};
 use mesh::TileMesh;
-pub use mesh::TileVertex;
 use place::TileKey;
 
 pub const MAGIC: &[u8] = b"WYD1";
 /// Every shader that draws distant terrain starts with this.
-pub const COVERAGE: &str = include_str!("coverage.wgsl");
+pub const COVERAGE: &str = concat!(
+    include_str!("coverage.wgsl"),
+    include_str!("../faces.wgsl"),
+    include_str!("packed.wgsl"),
+);
+/// And development builds add this to compare, see `loose.rs`.
+#[cfg(diagnostics)]
+pub const LOOSE: &str = loose::SHADER;
+#[cfg(not(diagnostics))]
+pub const LOOSE: &str = "";
 const MAX_BATCH: u16 = 16;
 /// Time that uploads may take from one frame.
 const UPLOAD_TIME: Duration = Duration::from_micros(1_500);
@@ -71,6 +82,7 @@ enum Shape {
 pub struct Config {
     /// Radius of the loaded chunks.
     near: i32,
+    detail: Option<i32>,
     shape: Shape,
     /// Number of rings, each twice as far as the one before.
     rings: u8,
@@ -79,9 +91,14 @@ pub struct Config {
 }
 
 impl Config {
+    fn detail(&self) -> i32 {
+        self.detail.unwrap_or(self.near)
+    }
+
     fn valid(&self) -> bool {
-        (1..=11).contains(&self.near)
-            && self.rings <= most_rings(self.near)
+        (1..=*crate::settings::NEAR.end()).contains(&self.near)
+            && (self.near..=44).contains(&self.detail())
+            && self.rings <= most_rings(self.detail())
             && (1..=place::LAYERS).contains(&self.height())
     }
 
@@ -94,7 +111,7 @@ impl Config {
 
     /// How far the player sees, in chunks.
     fn reach(&self) -> i32 {
-        self.near << self.rings
+        self.detail() << self.rings
     }
 
     /// How far chunks, heights of the ground and all land reach, in blocks. Darkness is
@@ -106,7 +123,7 @@ impl Config {
         if self.shape == Shape::Columns {
             return [0.0; 3];
         }
-        let heights = (self.near * ground::CELL * 16).min(ground::REACH);
+        let heights = (self.detail() * ground::CELL * 16).min(ground::REACH);
         [
             self.near as f32 * 16.0 - 8.0,
             heights as f32,
@@ -139,7 +156,7 @@ pub fn decode(bytes: &[u8]) -> Option<Vec<Tile>> {
     let mut tiles = Vec::with_capacity(usize::from(count));
     for _ in 0..count {
         let [cell] = take(&mut bytes)?;
-        if ![2, 4, 8, 16, 32].contains(&cell) {
+        if ![1, 2, 4, 8, 16, 32].contains(&cell) {
             return None;
         }
         let key = [
@@ -343,12 +360,15 @@ impl Distant {
         let fog = self.fog(eye);
         self.renderer
             .prepare(queue, shared, &mut self.coverage, matrix, eye, fog);
-        // A face gives way by the place half a block behind it, and belongs to its column at
-        // any height.
+        // A face gives way by the place half a block behind it.
         let mut changed = self.renderer.take_changed();
-        changed.extend(self.coverage.take_columns().into_iter().map(|[x, z]| {
-            let low = [x as f32 * 16.0 - 1.0, -1.0e6, z as f32 * 16.0 - 1.0];
-            [low, [low[0] + 18.0, 1.0e6, low[2] + 18.0]]
+        let lowest = self.config.layers[0];
+        let columns = self.coverage.take_columns().into_iter();
+        changed.extend(columns.filter_map(|([x, z], layers)| {
+            let [low, high] = place::reach_of(layers, lowest)?;
+            let start = [x, low, z].map(|v| v as f32 * 16.0 - 1.0);
+            let end = [x, high, z].map(|v| (v + 1) as f32 * 16.0 + 1.0);
+            Some([start, end])
         }));
         #[cfg(diagnostics)]
         {
@@ -360,6 +380,11 @@ impl Distant {
     /// How far chunks, heights of the ground and all land reach, in blocks.
     pub fn depths(&self) -> [f32; 3] {
         self.config.depths()
+    }
+
+    /// Radius of loaded chunks, including in worlds without distant terrain.
+    pub fn near(&self) -> i32 {
+        self.config.near
     }
 
     /// The highest ground that the light can read of, and how far all chunks around the eye
@@ -379,6 +404,7 @@ impl Distant {
         let view = View {
             center,
             near: self.config.near,
+            detail: self.config.detail(),
             ball: self.config.shape == Shape::Ball,
             rings: self.config.rings,
             layers: self.config.layers,
@@ -394,6 +420,18 @@ impl Distant {
         sample.distant_cpu_ms = self.prepare_ms;
     }
 
+    /// How many buffers hold faces, and their bytes.
+    #[cfg(diagnostics)]
+    pub fn held(&self) -> [usize; 2] {
+        self.renderer.pages.held()
+    }
+
+    /// Gives each tile that arrives from now on a buffer of its own.
+    #[cfg(all(test, diagnostics))]
+    pub fn separate(&mut self) {
+        self.renderer.pages.separate();
+    }
+
     /// What the last picture drew.
     #[cfg(diagnostics)]
     pub fn report_drawn(&self, sample: &mut FrameSample) {
@@ -402,6 +440,18 @@ impl Distant {
 
     pub fn cast(&self, pass: &mut crate::gpu::RenderPass<'_>, reach: &Reach) {
         self.renderer.cast(pass, reach, &self.coverage);
+    }
+
+    /// Draws the whole corners of tiles that arrive from now on. `Light::loose` has to agree.
+    #[cfg(all(test, diagnostics))]
+    pub fn loosen(&mut self) {
+        self.renderer.loose = true;
+    }
+
+    /// Draws faces that point away from the eye too.
+    #[cfg(all(test, diagnostics))]
+    pub fn draw_backs(&mut self) {
+        self.renderer.facing = false;
     }
 
     /// Draws what is in sight of the eye.
@@ -478,6 +528,7 @@ mod tests {
     fn heights_reach_to_the_end_of_the_finest_ring_at_every_view_of_today() {
         let depths = |near, shape| {
             let config = Config {
+                detail: None,
                 near,
                 shape,
                 rings: 3,
@@ -496,8 +547,27 @@ mod tests {
     }
 
     #[test]
+    fn detail_is_optional_and_does_not_move_the_loaded_boundary() {
+        let mut view: Config =
+            serde_json::from_str(r#"{"near":11,"shape":"ball","rings":3,"layers":[-64,63]}"#)
+                .unwrap();
+        assert_eq!(view.detail(), 11);
+        view.detail = Some(22);
+        assert!(view.valid());
+        assert_eq!(view.depths(), [168., ground::REACH as f32, 2816.]);
+        view.rings = 5;
+        assert!(!view.valid());
+        view.rings = 3;
+        for detail in [10, 45] {
+            view.detail = Some(detail);
+            assert!(!view.valid());
+        }
+    }
+
+    #[test]
     fn view_packets_accept_five_rings_and_keep_the_old_limits() {
         let mut config = Config {
+            detail: None,
             near: 11,
             rings: 5,
             shape: Shape::Ball,
@@ -510,7 +580,13 @@ mod tests {
         config.rings = 4;
         assert!(config.valid());
         assert_eq!(config.depths()[2], 2816.0);
-        config.near = 12;
+        config.near = 16;
+        assert!(config.valid());
+        assert_eq!(config.depths()[2], 4096.0);
+        config.rings = 5;
+        assert!(!config.valid());
+        config.rings = 4;
+        config.near = 17;
         assert!(!config.valid());
     }
 
@@ -519,6 +595,7 @@ mod tests {
         let g = Generator::new(1, Settings::default()).unwrap();
         let columns = g.distant_tile(4, [-3, 4], &[]).unwrap();
         let good = packet(4, &columns);
+        assert_eq!(decode(&packet(1, &columns)).unwrap()[0].key, [1, -3, 4]);
         let wide = g.distant_tile(32, [-3, 4], &[]).unwrap();
         assert_eq!(decode(&packet(32, &wide)).unwrap()[0].key, [32, -3, 4]);
         assert!(decode(&packet(64, &wide)).is_none());

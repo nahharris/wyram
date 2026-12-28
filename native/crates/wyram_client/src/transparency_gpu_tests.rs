@@ -73,7 +73,7 @@ fn resident_blended_draw_matches_vertex_reference_pixels() {
         ],
         immediate_size: 0,
     });
-    let shader = light::shader(&device, "Parity", include_str!("shader.wgsl"));
+    let shader = light::shader(&device, "Parity", crate::quads::SHADER);
     let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("Parity pipeline"),
         layout: Some(&layout),

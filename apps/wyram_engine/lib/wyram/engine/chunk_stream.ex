@@ -27,7 +27,7 @@ defmodule Wyram.Engine.ChunkStream do
 
   def view_radius(value) do
     case Integer.parse(value || "11") do
-      {radius, ""} when radius in 1..11 -> radius
+      {radius, ""} when radius in 1..16 -> radius
       _ -> 11
     end
   end

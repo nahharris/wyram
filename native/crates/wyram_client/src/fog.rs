@@ -54,13 +54,28 @@ impl Fog {
             label: Some("Fog layout"),
             entries: &[depth_entry(0)],
         });
-        let shader = light::shader(device, "Fog shader", include_str!("fog.wgsl"));
+        let pipeline = Self::pipeline(device, &layout, light, include_str!("fog.wgsl"));
+        let views = Self::views(device, &layout, depth, size);
+        Self {
+            layout,
+            pipeline,
+            views,
+        }
+    }
+
+    fn pipeline(
+        device: &crate::gpu::Device,
+        layout: &wgpu::BindGroupLayout,
+        light: &wgpu::BindGroupLayout,
+        source: &str,
+    ) -> crate::gpu::RenderPipeline {
+        let shader = light::shader(device, "Fog shader", source);
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("Fog layout"),
-            bind_group_layouts: &[Some(&layout), None, Some(light)],
+            bind_group_layouts: &[Some(layout), None, Some(light)],
             immediate_size: 0,
         });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("Fog pipeline"),
             layout: Some(&pipeline_layout),
             vertex: wgpu::VertexState {
@@ -80,13 +95,17 @@ impl Fog {
             multisample: Default::default(),
             multiview_mask: None,
             cache: None,
-        });
-        let views = Self::views(device, &layout, depth, size);
-        Self {
-            layout,
-            pipeline,
-            views,
-        }
+        })
+    }
+
+    #[cfg(all(test, diagnostics))]
+    pub fn compare(
+        &mut self,
+        device: &crate::gpu::Device,
+        light: &wgpu::BindGroupLayout,
+        source: &str,
+    ) {
+        self.pipeline = Self::pipeline(device, &self.layout, light, source);
     }
 
     fn views(

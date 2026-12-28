@@ -33,8 +33,15 @@ try {
   New-Item -ItemType Directory -Force -Path $packets, $output | Out-Null
   # The scenes stay the same as long as nothing changes that makes them.
   $inputs = git ls-files --cached --others --exclude-standard -- apps config plugins/wyram native/Cargo.lock native/crates/wyram_core native/crates/wyram_nif mix.exs mix.lock scripts/export-scenes.exs $definitions | Where-Object { Test-Path -LiteralPath $_ }
+  # The game and renderer variants use the desktop default. loaded-detail uses the base packets.
+  $details = @('full-detail')
+  if (($Ways -split ',') -contains 'widest-detail') { $details += 'widest-detail' }
+  $only = @()
+  $env:WYRAM_PICTURE_WAYS = $details -join ','
+  if ($Scenes) { $only = $Scenes.Split(',') }
   $made = (@($inputs) + @($inputs | git hash-object --stdin-paths)) -join "`n"
   if ($LASTEXITCODE -ne 0) { throw 'Listing the sources failed' }
+  $made += (($details + $only) -join ',')
   $stamp = Join-Path $packets 'made-from.txt'
   if (-not (Test-Path -LiteralPath $stamp) -or [IO.File]::ReadAllText($stamp) -ne $made) {
     & (Join-Path $PSScriptRoot 'pack-plugin.ps1') -Name wyram
@@ -46,7 +53,7 @@ try {
     $env:WYRAM_DATA_DIR = $world
     # No window opens without a client.
     $env:WYRAM_CLIENT = Join-Path $world 'none.exe'
-    mix run scripts/export-scenes.exs $definitions $packets
+    mix run scripts/export-scenes.exs $definitions $packets @only
     if ($LASTEXITCODE -ne 0) { throw 'Exporting the scenes failed' }
     [IO.File]::WriteAllText($stamp, $made)
   }
@@ -61,7 +68,7 @@ try {
   $env:WYRAM_PICTURE_SCENES_FROM = $packets
   $env:WYRAM_PICTURE_OUTPUT = $output
   if ($Views) { $env:WYRAM_PICTURE_VIEWS = $Views }
-  if ($Ways) { $env:WYRAM_PICTURE_WAYS = $Ways }
+  $env:WYRAM_PICTURE_WAYS = if ($Ways) { $Ways } else { $null }
   if ($Keep) { $env:WYRAM_PICTURE_KEEP = '1' }
   $all = if ($Scenes) { $Scenes.Split(',') } else { (Get-Content -Raw -LiteralPath $definitions | ConvertFrom-Json) | ForEach-Object { $_.name } }
   if ($Time) {
@@ -75,7 +82,7 @@ try {
     }
     # A whole run also shows that mistakes would be found.
     if (-not ($Scenes -or $Views -or $Ways)) {
-      $runs += Start-Pictures 'mistakes' 'a_missing_chunk_is_found', 'shadows_may_move_by_one_texel_but_not_by_more', 'a_shadow_that_stays_behind_is_found'
+      $runs += Start-Pictures 'mistakes' 'a_missing_chunk_is_found', 'shadows_may_move_by_one_texel_but_not_by_more', 'a_shadow_that_stays_behind_is_found', 'maps_drawn_in_parts_hold_the_same_as_whole_ones'
     }
   }
   $failed = $false

@@ -130,6 +130,12 @@ fn selected_piece_follows_the_chosen_hand_in_both_views() {
         stage.view.show_player = show;
         for left in [false, true] {
             stage.scene.left_handed = left;
+            // What is held in first person is relative to the eye already.
+            let eye = if show {
+                stage.view.position
+            } else {
+                Vec3::ZERO
+            };
             for (selection, color) in [(Some(1), red), (Some(2), blue), (None, red)] {
                 stage.scene.selected = selection;
                 let (vertices, seen) =
@@ -147,13 +153,13 @@ fn selected_piece_follows_the_chosen_hand_in_both_views() {
                 assert!(!piece.is_empty());
                 if !show {
                     let bottom = piece.iter().any(|v| {
-                        let p = Vec3::from_array(v.position) - stage.view.position;
+                        let p = Vec3::from_array(v.position) - eye;
                         p.y < p.z * 0.7002
                     });
                     assert!(bottom, "held block must cross the bottom edge");
                 }
                 for vertex in piece {
-                    let p = Vec3::from_array(vertex.position) - stage.view.position;
+                    let p = Vec3::from_array(vertex.position) - eye;
                     assert_eq!(p.x < 0., left);
                     if !show {
                         assert!(p.z < -0.05 && p.y < 0.);
@@ -227,8 +233,7 @@ fn held_block_hugs_the_corner_and_clears_the_carousel_through_sway() {
                 let mut low = glam::Vec2::splat(f32::INFINITY);
                 let mut high = -low;
                 for index in stage.scene.foreground.clone() {
-                    let p =
-                        Vec3::from_array(vertices[index as usize].position) - stage.view.position;
+                    let p = Vec3::from_array(vertices[index as usize].position);
                     assert_eq!(p.x < 0., left);
                     // Distance from the hand-side edge and height above the bottom.
                     let point = glam::vec2(w - h * p.x.abs() / -p.z, h + h * p.y / -p.z) * 0.5;
@@ -294,7 +299,7 @@ fn first_person_shades_only_the_block_and_keeps_its_frame_through_zoom() {
                 for v in &vertices[..seen] {
                     assert_ne!(v.paint, Paint::plain([9; 3]), "visible arm");
                     shades.insert(v.paint);
-                    let p = Vec3::from_array(v.position) - stage.view.position;
+                    let p = Vec3::from_array(v.position);
                     let screen = glam::vec2(p.x.abs() / aspect, -p.y)
                         / (-p.z * (fov.to_radians() * 0.5).tan());
                     low = low.min(screen);
