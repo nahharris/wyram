@@ -9,6 +9,7 @@ defmodule Wyram.Ability.Blow do
   - `:slide`: it slides.
   - `:rope`: a rope or something like it carries it through the air.
   - `:air`: it is in the air.
+  - `:crawl`: it lies on the ground, with or without moving.
   - `:roll`: it stands on the ground, and a roll ended a moment ago.
   - `:run`: it runs to where it looks.
   - `:stand`: anything else, also swimming and flying.
@@ -20,12 +21,14 @@ defmodule Wyram.Ability.Blow do
   alias Wyram.Character.{Hit, Strike, Turn}
 
   @type side :: :right | :left
-  @type movement :: :rope | :slide | :air | :roll | :run | :stand
+  @type movement :: :rope | :slide | :air | :crawl | :roll | :run | :stand
 
   # The hands or the whole body are busy.
   @busy [:hang, :scramble, :roll, :wall_slide]
-  @moves [:rope, :slide, :air, :roll, :run]
+  @moves [:rope, :slide, :air, :crawl, :roll, :run]
   @long 60.0
+  # A roll ends flat on the ground, and the body needs a moment to rise.
+  @rising 0.05
 
   @shape [
     reach: {:number, 0.1, 6.0},
@@ -46,10 +49,15 @@ defmodule Wyram.Ability.Blow do
   # The rule of the setting `moves`, where an ability can have `more` settings than the shape.
   def moves(more \\ []), do: {:some, @moves, @shape ++ more}
 
-  @doc "Whether the creature can strike now. It can't while it holds on to something or rolls."
-  @spec free?(Turn.t()) :: boolean()
-  def free?(%{action: %{kind: kind}}) when kind in @busy, do: false
-  def free?(turn), do: not turn.input.cancel_actions
+  @doc """
+  Whether the arms of the creature are free now. They aren't while it holds on to something or rolls, or while a
+  gesture of `other` goes on: of a `:gadget`, which is what a strike asks, or of its `:weapon`.
+  """
+  @spec free?(Turn.t(), :gadget | :weapon) :: boolean()
+  def free?(turn, other \\ :gadget)
+  def free?(%{action: %{kind: kind}}, _other) when kind in @busy, do: false
+  def free?(%{creature: %{combat: %{arms: other}}}, other), do: false
+  def free?(turn, _other), do: not turn.input.cancel_actions
 
   @doc "Whether the creature rolls, and a strike can wait for the end of that."
   @spec rolls?(Turn.t()) :: boolean()
@@ -72,33 +80,38 @@ defmodule Wyram.Ability.Blow do
 
   @doc """
   The same for an ability without `moves`, which only shows another pose for each. It needs the settings
-  `run_speed` and `after_roll`.
+  `run_speed` and `after_roll`. With nil for `rolled` a roll makes no difference, and the latter isn't needed.
   """
-  @spec moving(Turn.t(), number()) :: movement()
+  @spec moving(Turn.t(), number() | nil) :: movement()
   def moving(%{creature: creature, settings: settings} = turn, rolled) do
     {x, _, z} = creature.velocity
     {ahead, _} = Vector.split(turn.input.yaw, {x, z})
     kind = turn.action && turn.action.kind
-    fresh = rolled <= settings.after_roll
+    fresh = rolled != nil and rolled <= settings.after_roll
 
-    which(kind, creature.grounded, creature.carried, fresh, ahead >= settings.run_speed)
+    prone =
+      creature.posture == :prone and (turn.input.crawling or rolled == nil or rolled > @rising)
+
+    which(kind, creature.grounded, creature.carried, prone, fresh, ahead >= settings.run_speed)
   end
 
   @doc false
-  # `kind` is that of the action, or nil. `fresh` says that a roll ended a moment ago.
+  # `kind` is that of the action, or nil. `prone` says that the body lies, and `fresh` that a roll ended a moment ago.
   # `verification/lean/Moves.lean` proves that each state of a body gives one attack, and which.
-  @spec which(atom(), boolean(), boolean(), boolean(), boolean()) :: movement()
-  def which(:slide, _grounded, _carried, _fresh, _runs), do: :slide
-  def which(:swim, _grounded, _carried, _fresh, _runs), do: :stand
-  def which(:fly, _grounded, _carried, _fresh, _runs), do: :stand
-  def which(_kind, false, true, _fresh, _runs), do: :rope
-  def which(_kind, false, false, _fresh, _runs), do: :air
-  def which(_kind, true, _carried, true, _runs), do: :roll
-  def which(_kind, true, _carried, false, true), do: :run
-  def which(_kind, true, _carried, false, false), do: :stand
+  @spec which(atom(), boolean(), boolean(), boolean(), boolean(), boolean()) :: movement()
+  def which(:slide, _grounded, _carried, _prone, _fresh, _runs), do: :slide
+  def which(:swim, _grounded, _carried, _prone, _fresh, _runs), do: :stand
+  def which(:fly, _grounded, _carried, _prone, _fresh, _runs), do: :stand
+  def which(_kind, false, true, _prone, _fresh, _runs), do: :rope
+  def which(_kind, false, false, _prone, _fresh, _runs), do: :air
+  def which(_kind, true, _carried, true, _fresh, _runs), do: :crawl
+  def which(_kind, true, _carried, false, true, _runs), do: :roll
+  def which(_kind, true, _carried, false, false, true), do: :run
+  def which(_kind, true, _carried, false, false, false), do: :stand
 
   @doc """
-  Slows an ordinary walk down to the setting `pace`, for an ability that aims. It never makes anyone faster.
+  Slows an ordinary walk down to the setting `pace`, for an ability that aims. Whoever sneaks keeps that
+  pace. Give it a lower one than the walking speed, because it replaces that.
   """
   @spec aim(Turn.t()) :: Turn.t()
   def aim(%{motion: motion, settings: %{pace: pace}} = turn),
@@ -109,11 +122,16 @@ defmodule Wyram.Ability.Blow do
   def settings(%{settings: settings}, movement),
     do: Map.merge(settings, Map.get(settings.moves, movement, %{}))
 
-  @doc "Strike with the settings for this movement, at a part of its strength."
-  @spec strike(Turn.t(), movement(), number()) :: Turn.t()
-  def strike(turn, movement, strength) do
-    settings = settings(turn, movement)
+  @doc """
+  Strike with the settings for this movement, at a part of its strength. A `heavy` one knocks a block open.
+  """
+  @spec strike(Turn.t(), movement(), number(), boolean()) :: Turn.t()
+  def strike(turn, movement, strength, heavy \\ false),
+    do: shaped(turn, settings(turn, movement), strength, heavy)
 
+  @doc false
+  # Strike with this shape at a part of its strength.
+  def shaped(turn, settings, strength, heavy) do
     Turn.strike(turn, %Strike{
       reach: settings.reach,
       width: settings.width,
@@ -122,7 +140,8 @@ defmodule Wyram.Ability.Blow do
       kind: settings.kind,
       harm: settings.harm * strength,
       push: settings.push * strength,
-      lift: settings.lift * strength
+      lift: settings.lift * strength,
+      heavy: heavy
     })
   end
 

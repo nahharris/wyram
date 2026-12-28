@@ -1,7 +1,7 @@
 use super::*;
-use crate::packet::{Intent, Presses};
+use crate::packet::{Intent, Press, Presses, Slot, Slots};
 
-/// The key of the hook goes down and up in turn.
+/// The key of a gadget goes down and up in turn.
 fn held(sequence: u64) -> bool {
     !sequence.is_multiple_of(2)
 }
@@ -22,11 +22,11 @@ fn input(sequence: u64, presses: &Presses) -> ClientPacket {
             jump_request: presses.jump,
             roll_request: presses.roll,
             flight_request: presses.flight,
-            hook_request: presses.hook,
-            hook_yaw: presses.hook_look[0],
-            hook_pitch: presses.hook_look[1],
-            hook: held(sequence),
-            reeling: held(sequence),
+            gadgets: Slots(std::array::from_fn(|slot| Slot {
+                press: presses.gadgets[slot],
+                held: held(sequence + slot as u64),
+                worn: None,
+            })),
             sneaking: false,
             crawling: false,
             rolling: false,
@@ -59,10 +59,12 @@ fn every_order_of_packets_keeps_the_presses_and_the_edits() {
                     presses.jump += 1;
                     presses.roll += u64::from(step) * 10;
                     presses.flight += u64::from(step) * 100;
-                    presses.hook += u64::from(step) * 10_000;
+                    for (slot, press) in presses.gadgets.iter_mut().enumerate() {
+                        press.count += u64::from(step) * [10_000, 1_000, 7][slot];
+                        press.look = [step as f32, slot as f32];
+                    }
                     presses.punch += u64::from(step) * 1_000_000;
                     presses.kick += u64::from(step) * 100_000_000;
-                    presses.hook_look = [step as f32, 1.];
                     input(inputs, &presses)
                 }
                 1 => {
@@ -97,7 +99,7 @@ fn every_order_of_packets_keeps_the_presses_and_the_edits() {
         sent.extend(std::iter::from_fn(|| queue.pop()).map(|next| next.packet));
         assert_eq!((queue.len(), queue.edits), (0, 0));
 
-        let mut last = (0, [0; 4], [0.; 2]);
+        let mut last = (0, [0; 3], [Press::default(); 3]);
         let (mut placed, mut seen, mut passed) = (0, 0, 0);
         for packet in sent {
             match packet {
@@ -106,12 +108,12 @@ fn every_order_of_packets_keeps_the_presses_and_the_edits() {
                 } => {
                     assert!(sequence > last.0);
                     // A key that was let go is not held in the packet that arrives.
-                    assert_eq!(intent.hook, held(sequence));
-                    assert_eq!(intent.reeling, held(sequence));
+                    for (slot, gadget) in intent.gadgets.0.iter().enumerate() {
+                        assert_eq!(gadget.held, held(sequence + slot as u64));
+                    }
                     let (jump, roll) = (intent.jump_request, intent.roll_request);
-                    let (flight, hook) = (intent.flight_request, intent.hook_request);
-                    let look = [intent.hook_yaw, intent.hook_pitch];
-                    last = (sequence, [jump, roll, flight, hook], look);
+                    let gadgets = intent.gadgets.0.map(|gadget| gadget.press);
+                    last = (sequence, [jump, roll, intent.flight_request], gadgets);
                 }
                 ClientPacket::Edit { x, .. } => {
                     placed += 1;
@@ -124,8 +126,8 @@ fn every_order_of_packets_keeps_the_presses_and_the_edits() {
                 _ => passed += 1,
             }
         }
-        let counts = [presses.jump, presses.roll, presses.flight, presses.hook];
-        assert_eq!(last, (inputs, counts, presses.hook_look));
+        let counts = [presses.jump, presses.roll, presses.flight];
+        assert_eq!(last, (inputs, counts, presses.gadgets));
         assert_eq!((placed, seen, passed), (edits, views, wishes));
     }
 }

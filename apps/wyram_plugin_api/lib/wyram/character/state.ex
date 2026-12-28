@@ -7,6 +7,7 @@ defmodule Wyram.Character.State do
     Body,
     Contact,
     Definition,
+    Gadget,
     Hit,
     Immersion,
     Plain,
@@ -41,8 +42,20 @@ defmodule Wyram.Character.State do
             respawn: nil,
             liquids: %{burn: nil, drink: nil},
             # The hits that wait for the next step, what the abilities struck with and shot in this one, and those
-            # whose strikes landed in the last one. `style` is that of empty hands.
-            combat: %{hits: [], strikes: [], shots: [], landed: [], style: nil, weapon: nil},
+            # whose strikes landed in the last one. `style` is that of empty hands, and `worn` the gadgets.
+            # `arms` says whether a gesture of the weapon or of a gadget uses the arms, and `front` where an
+            # ability turned the body in the last step, or nil when it followed the look.
+            combat: %{
+              hits: [],
+              strikes: [],
+              shots: [],
+              landed: [],
+              style: nil,
+              weapon: nil,
+              worn: [nil, nil, nil],
+              arms: nil,
+              front: nil
+            },
             start: {0.5, 71.38, 0.5},
             carried: false,
             posture: :stand,
@@ -87,7 +100,10 @@ defmodule Wyram.Character.State do
             shots: [{module(), Shot.t()}],
             landed: [module()],
             style: Style.t() | nil,
-            weapon: Weapon.t() | nil
+            weapon: Weapon.t() | nil,
+            worn: [Gadget.t() | nil],
+            arms: :weapon | :gadget | nil,
+            front: number() | nil
           },
           start: vector(),
           carried: boolean(),
@@ -146,6 +162,7 @@ defmodule Wyram.Character.State do
         pitch: definition.pitch
     }
     |> hold(definition.weapon)
+    |> wear([definition.gadget, nil, nil])
   end
 
   @doc "The authoritative timestep; render frequency never changes jump integration."
@@ -186,7 +203,7 @@ defmodule Wyram.Character.State do
 
   def hold(%{combat: combat} = state, weapon) do
     before = Style.abilities(style(combat))
-    combat = %{combat | weapon: weapon, strikes: [], shots: [], landed: []}
+    combat = %{combat | weapon: weapon, strikes: [], shots: [], landed: [], arms: nil, front: nil}
     owners = Enum.map(before, & &1.__struct__)
 
     %{
@@ -197,6 +214,49 @@ defmodule Wyram.Character.State do
           Runner.draw(Style.abilities(style(combat))) ++
             Enum.drop(state.abilities, length(before))
     }
+  end
+
+  @doc """
+  Put these gadgets into the three slots of the creature, nil for an empty one. The abilities of a gadget run
+  as early as they may and see the key of their slot. They begin anew in another slot, and end when the
+  gadget is taken off. Two gadgets with the same ability don't work together: the one in the first slot does.
+  """
+  @spec wear(t(), [Gadget.t() | nil]) :: t()
+  def wear(%{combat: %{worn: same}} = state, same), do: state
+
+  def wear(%{combat: combat} = state, [_, _, _] = worn) do
+    present = for %{slot: nil, ability: ability} <- state.abilities, do: ability
+    {worn, _} = Enum.map_reduce(worn, present, &fitting/2)
+    slots = Enum.zip([1..3, combat.worn, worn])
+    changed = for {slot, before, now} <- slots, before != now, do: slot
+    {gone, kept} = Enum.split_with(state.abilities, &(&1.slot in changed))
+    {style, own} = Enum.split(kept, length(Style.abilities(style(combat))))
+
+    own =
+      for {slot, _, %Gadget{abilities: abilities}} <- slots,
+          slot in changed,
+          entry <- Runner.draw(abilities, slot),
+          reduce: own,
+          do: (own -> Gadget.put_in_order(entry, own, & &1.ability))
+
+    owners = Enum.map(gone, & &1.ability)
+
+    %{
+      state
+      | combat: %{combat | worn: worn, arms: nil},
+        action: if(state.action && state.action.owner not in owners, do: state.action),
+        abilities: style ++ own
+    }
+  end
+
+  defp fitting(nil, present), do: {nil, present}
+
+  defp fitting(gadget, present) do
+    modules = Enum.map(gadget.abilities, & &1.__struct__)
+
+    if Enum.any?(modules, &(&1 in present)),
+      do: {nil, present},
+      else: {gadget, modules ++ present}
   end
 
   defp style(%{weapon: %Weapon{style: style}}), do: style
@@ -212,8 +272,16 @@ defmodule Wyram.Character.State do
         grounded: false,
         unavailable: false,
         contact: nil,
-        combat: %{state.combat | hits: [], strikes: [], shots: [], landed: []},
-        abilities: state.abilities |> Enum.map(& &1.settings) |> Runner.entries(),
+        combat: %{
+          state.combat
+          | hits: [],
+            strikes: [],
+            shots: [],
+            landed: [],
+            arms: nil,
+            front: nil
+        },
+        abilities: Runner.anew(state.abilities),
         mode: :walk,
         carried: false,
         transition: :idle,
@@ -238,6 +306,7 @@ defmodule Wyram.Character.State do
       feet: Tuple.to_list(state.position),
       model: state.model,
       weapon: state.combat.weapon && state.combat.weapon.id,
+      worn: Enum.map(state.combat.worn, &(&1 && &1.id)),
       standing_height: elem(state.body.postures.stand, 0),
       velocity: Tuple.to_list(state.velocity),
       eye_height: state.eye_height,
@@ -293,10 +362,9 @@ defmodule Wyram.Character.State do
   end
 
   defp pose_id(state, name) do
-    case style(state.combat) do
-      %{poses: %{^name => id}} -> id
-      _ -> state.poses[name]
-    end
+    [style(state.combat) | state.combat.worn]
+    |> Enum.find_value(&(&1 && &1.poses[name]))
+    |> Kernel.||(state.poses[name])
   end
 
   defp encode(fields), do: Map.new(fields, fn {key, value} -> {key, Plain.encode(value)} end)

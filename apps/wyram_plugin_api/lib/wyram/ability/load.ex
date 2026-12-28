@@ -18,10 +18,10 @@ defmodule Wyram.Ability.Load do
   `blow` is a `Wyram.Ability.Punch` for a click without a load, or nil for none. A click gives the shot or the
   blow, never both, and while it loads neither. The blow names its own poses.
 
-  The movement changes only the pose. It names `:load`, `:load_run`, `:load_air`, `:load_slide`, `:load_roll`
-  and `:load_rope` for loading, and the same with `release` for the shot. A loaded weapon points ahead: that is
-  `:aim`, also at a run, `:aim_air`, `:aim_slide`, `:aim_roll` and `:aim_rope`. Each has a mirrored one with `_left`
-  at the end, for a main hand on the left. They show also during the action of another ability.
+  The movement changes only the pose. It names `:load`, `:load_run`, `:load_air`, `:load_slide`, `:load_crawl`,
+  `:load_roll` and `:load_rope` for loading, and the same with `release` for the shot. A loaded weapon points
+  ahead: that is `:aim`, also at a run, `:aim_air`, `:aim_slide`, `:aim_crawl`, `:aim_roll` and `:aim_rope`. Each has
+  a mirrored one with `_left` at the end, for a main hand on the left. They show also during the action of another ability.
 
   It shows `:draw` with `part`, how much of the load is done, and `pulls`, whether the other hand is at the
   string of the weapon. A `part` of 1 without `pulls` is a loaded weapon.
@@ -63,6 +63,7 @@ defmodule Wyram.Ability.Load do
     run: {:load_run, :load_run_left},
     air: {:load_air, :load_air_left},
     slide: {:load_slide, :load_slide_left},
+    crawl: {:load_crawl, :load_crawl_left},
     roll: {:load_roll, :load_roll_left},
     rope: {:load_rope, :load_rope_left}
   }
@@ -71,6 +72,7 @@ defmodule Wyram.Ability.Load do
     run: {:release_run, :release_run_left},
     air: {:release_air, :release_air_left},
     slide: {:release_slide, :release_slide_left},
+    crawl: {:release_crawl, :release_crawl_left},
     roll: {:release_roll, :release_roll_left},
     rope: {:release_rope, :release_rope_left}
   }
@@ -80,6 +82,7 @@ defmodule Wyram.Ability.Load do
     run: {:aim, :aim_left},
     air: {:aim_air, :aim_air_left},
     slide: {:aim_slide, :aim_slide_left},
+    crawl: {:aim_crawl, :aim_crawl_left},
     roll: {:aim_roll, :aim_roll_left},
     rope: {:aim_rope, :aim_rope_left}
   }

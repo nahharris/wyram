@@ -6,6 +6,8 @@ pub const SLOTS: usize = 9;
 pub enum Item {
     Block(u16),
     Weapon(u16),
+    /// Only fits into the slots of `Gadgets`, and nothing else does.
+    Gadget(u16),
 }
 
 impl From<u16> for Item {

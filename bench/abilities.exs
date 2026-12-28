@@ -118,7 +118,7 @@ cases = [
   {"all built-in abilities", able.([%Fly{} | Definition.player().abilities]), samples},
   # A press of the key that lasts, and a look at the ground, which the hook holds on.
   {"all built-in abilities, hooks attached", able.([%Fly{} | Definition.player().abilities]),
-   samples, %{hook_request: 1, pitch: -0.7}},
+   samples, %{gadget_request: 1, pitch: -0.7}},
   {"jump and walk", able.([%Jump{}, %Walk{}]), samples},
   {"nine abilities", able.(passive.(7, none) ++ [%Jump{}, %Walk{}]), samples},
   {"nine abilities, eight questions",

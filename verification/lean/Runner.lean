@@ -190,7 +190,7 @@ theorem visit (dispatch : Dispatcher) {entry turn passed value phase only answer
   simp only [Elixir.Wyram.Character.Runner.«visit/5», ha, he, Except.pure_eq_ok, Except.ok_bind] at h
   split at h
   · simp only [Except.bind_eq_ok] at h
-    obtain ⟨_, -, _, -, mine, -, reply, tried, h⟩ := h
+    obtain ⟨_, -, _, -, _, -, _, -, _, -, mine, -, reply, tried, h⟩ := h
     split at h
     · cases h
       exact ⟨mine, _, _, _, _, rfl, tried, by simp, by simp, by simp⟩

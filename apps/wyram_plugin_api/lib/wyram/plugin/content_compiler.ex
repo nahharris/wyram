@@ -2,7 +2,7 @@ defmodule Wyram.Plugin.ContentCompiler do
   @moduledoc false
   alias Wyram.Ability
   alias Wyram.Block.{Ref, Submerged}
-  alias Wyram.Character.{Body, Definition, Model, Pose, Style, Weapon}
+  alias Wyram.Character.{Body, Definition, Gadget, Model, Pose, Style, Weapon}
   alias Wyram.Entity.Projectile
   alias Wyram.Plugin.{Content, Diagnostic, Kind}
   alias Wyram.Plugin.DSL.StructLiteral
@@ -311,7 +311,7 @@ defmodule Wyram.Plugin.ContentCompiler do
   end
 
   defp field(key, value, _state, _active, source)
-       when key in [:model, :style, :projectile, :weapon] or
+       when key in [:model, :style, :projectile, :weapon, :gadget] or
               (key in @block_fields and not is_nil(value)),
        do:
          fail(
@@ -393,7 +393,10 @@ defmodule Wyram.Plugin.ContentCompiler do
   end
 
   defp expected_kind(key, _source) when key in @block_fields, do: :block
-  defp expected_kind(key, _source) when key in [:model, :style, :projectile, :weapon], do: key
+
+  defp expected_kind(key, _source) when key in [:model, :style, :projectile, :weapon, :gadget],
+    do: key
+
   defp expected_kind(:shaping, _source), do: :shaping
 
   defp expected_kind(key, source),
@@ -497,6 +500,11 @@ defmodule Wyram.Plugin.ContentCompiler do
     checked_struct(Weapon, Map.put(fields, :id, id))
   end
 
+  defp build_creature(:gadget, fields, id) do
+    only!(fields, [:abilities, :poses, :boxes, :place], "gadgets")
+    checked_struct(Gadget, Map.put(fields, :id, id))
+  end
+
   defp build_creature(:character, fields, id), do: build_character(fields, id)
 
   defp worldgen_fields!(fields) do
@@ -509,13 +517,13 @@ defmodule Wyram.Plugin.ContentCompiler do
   end
 
   defp build_character(fields, id) do
-    required = Map.keys(fields) -- [:poses, :style, :weapon, :dies | @character_blocks]
+    required = Map.keys(fields) -- [:poses, :style, :weapon, :gadget, :dies | @character_blocks]
 
     if Enum.sort(required) != [:abilities, :body, :model],
       do:
         raise(
           ArgumentError,
-          "characters require :model, :body and :abilities, and can have :poses, :style, :weapon, :dies, :food, :drink and :burn; " <>
+          "characters require :model, :body and :abilities, and can have :poses, :style, :weapon, :gadget, :dies, :food, :drink and :burn; " <>
             "instance settings belong in game spawns"
         )
 

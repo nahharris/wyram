@@ -102,6 +102,7 @@ The API exports formatter rules. A plugin's `.formatter.exs` can use them with:
 | `:pose` | `defpose` | `Wyram.Character.Pose` |
 | `:style` | `defstyle` | `Wyram.Character.Style`, a [way to fight](#weapons-and-fighting-styles) |
 | `:weapon` | `defweapon` | `Wyram.Character.Weapon`, its [style](#weapons-and-fighting-styles) and its look |
+| `:gadget` | `defgadget` | `Wyram.Character.Gadget`, the [abilities](#gadgets) that it gives and its look |
 | `:projectile` | `defprojectile` | `Wyram.Entity.Projectile`, something to [shoot or throw](#projectiles) |
 | `:character` | `defcharacter` | A model with a [body and abilities](#bodies-and-abilities) |
 | `:worldgen` | `defworldgen` | `Wyram.WorldGen.Config` |
@@ -201,6 +202,7 @@ These are the built-in abilities:
 | `Wyram.Ability.Punch` | A light strike at each press, a punch for a creature that stands. Punches that land in a row switch arms | `reach` 1.75, `harm` 0.05, `push` 2.5, `lift` 1.0, `width` 0.2, `arc` 0.0 degrees, `aim` `:look`, `kind` `:blunt`, `hand` `:either`, or `:main` for something held in one hand, which swings back and forth instead, `cooldown` 0.25 seconds in which the next one is weaker, down to `weakest` 0.2 of its strength, `chain` 1.0 seconds in which the other arm goes on, and [`moves`](#an-attack-for-every-movement) |
 | `Wyram.Ability.Kick` | A heavy strike that charges while the key is held and lands on release, a kick for a creature that stands | `reach` 2.0, `harm` 0.2, `push` 9.0 and `lift` 4.0 at full charge, `width` 0.25, `arc` 0.0 degrees, `aim` `:look`, `kind` `:blunt`, `hand` `:either` or `:main`, `leap` 0.0 blocks per second up, `charge` 0.8 seconds, `least` 0.4 of that without a charge, `cooldown` 0.6 and `weakest` 0.2, and [`moves`](#an-attack-for-every-movement) |
 | `Wyram.Ability.Hook` | Shoot, swing and reel | See the [rope settings](#choosing-abilities) below |
+| `Wyram.Ability.Block` | Holding a shield up against strikes and shots, for a [gadget](#gadgets) | `share` 0.75 of the harm and the push that it stops, `width` 120.0 degrees around the look, `raise` 0.2 seconds to come up, `pace` 2.0 on the ground behind it, `opened` 1.0 second down after a heavy hit. With a weapon for both hands it is on the back instead, where it stops `back` 0.4 of what comes from behind the body. A press of `punching` behind it is a bash: `bash` has its shape for `:stand`, by default `harm` 0.05 and `push` 9.0 at a `reach` of 2.0, and what differs for [other movements](#an-attack-for-every-movement), `cooldown` 0.7 seconds in which the next one is weaker, down to `weakest` 0.2 |
 
 #### Momentum
 
@@ -345,7 +347,7 @@ The `center` is where the feet of the creature would be if its end of the rope w
 | `drag` | 0.15 per second | A swing dies down sooner |
 | `kick` | 6.0 blocks per second | Letting go with jump throws the creature higher |
 | `late` | 0.1 seconds | Jump still jumps longer after an edge, before it lets go |
-| `hold` | 0.25 seconds | With a hook out, pressing lets go immediately. Releasing before this time also shoots at the target seen at the press, if it holds hooks |
+| `hold` | 0.2 seconds | The key has to be held longer before it reels. A shorter press lets go |
 
 An ability that raises or returns something invalid loses its own action, starts again with fresh state, and isn't called again in that step. Other abilities and creatures keep moving, and the log names the ability once. There is no time limit: a slow callback holds up every creature, so never wait or read files in one.
 
@@ -501,7 +503,7 @@ Every callback is optional, and all except the two that ask questions return the
 
 `turn.input` has `forward` and `right` from -1 to 1, the look as `yaw` and `pitch` in radians, and `running`, `jump`, `jump_held`, `sneaking`, `crawling` and `rolling` as true or false. A yaw of 0 looks toward -z. `Wyram.Ability.Vector` turns these into directions in the world, so use it instead of sines and cosines of your own.
 
-The client counts the presses of Space, Q, V and F, so that none gets lost between two steps, however short. A new press of Space or Q makes `jump` or `rolling` true for at least one step, after at least one step in which it is false. So a change from false to true means one press; keep the last value in `state` to see it. Use `jump_held` for as long as Space is held. For F and V you get the counts, `hook_request` and `flight_request`; compare them with the last count in your `state`. `hook` says whether F is held, which tells a tap from a hold, and `hook_yaw` and `hook_pitch` are the look at its last press, or nil. `reeling` says whether R is held. Shift, C, R and Ctrl have no count: they say what is held in this step.
+The client counts the presses of Space, Q, V and the keys of the gadget slots, so that none gets lost between two steps, however short. A new press of Space or Q makes `jump` or `rolling` true for at least one step, after at least one step in which it is false. So a change from false to true means one press; keep the last value in `state` to see it. Use `jump_held` for as long as Space is held. For V you get the count, `flight_request`; compare it with the last one in your `state`. The key of a [gadget](#gadgets) is `gadget`, with its count in `gadget_request`, which tells a tap from a hold, and with the look at its last press in `gadget_yaw` and `gadget_pitch`. Shift, E and Ctrl have no count: they say what is held in this step.
 
 Things to know:
 
@@ -592,6 +594,7 @@ An action shows only the poses of its owner. An ability that uses a free arm or 
 | `:slide` | During a slide | A sweep at the legs that lifts | Both feet, with a long push |
 | `:rope` | Something carries it through the air, such as a rope | A quick kick | Both feet, with the longest push |
 | `:air` | In the air otherwise | A kick ahead | A stomp straight down |
+| `:crawl` | Flat on the ground | A low punch | The other arm pushes the chest up, and the fist goes up with it |
 | `:roll` | On the ground, up to `after_roll` seconds after a roll | An uppercut | A kick that throws up |
 | `:run` | On the ground, at least `run_speed` fast to where it looks | The shoulder | A flying kick with a small leap |
 | `:stand` | Anything else, also swimming and flying | A punch | A kick |
@@ -642,10 +645,56 @@ The hand is at the origin of the boxes. The weapon points up, to positive Y, and
 
 A weapon for both hands also says where the other one holds it, for example `second_grip: [0.0, -0.2, 0.0]`. That arm then follows the weapon by itself, so your poses turn only the main one. The body carries such a weapon upright ahead of its chest, or as its `carried` says: `%{arm: [arm, lower_arm, hand], raise: 12}`, with the angles of a pose for each and the `raise` of an `own_view`. The other hand lets go for a rope, and while an action that isn't a strike is shown, such as climbing or swimming. In `own_view`, name both arms to show both.
 
+- A strike of a full charge is `heavy`, which knocks a raised shield open. A strike of your own says it with `heavy: true` in `Wyram.Character.Strike`.
 - Weapons of every installed plugin are in the inventory of Creative, beside the blocks. A player holds the one in the selected slot. With a weapon in the hand a player changes no block, and a tap on the right button uses nothing.
 - The abilities of the style run before all others of the creature, and its poses come before those of the creature. The same ability can't be in both.
 - Whoever takes a weapon in the hand or puts it away starts with new abilities of that style. `Punch` and `Kick` then begin on their cooldown and forget a charge. Your own ability says with `drawn: %{...}` what of its `state` is different at that moment.
 - `style:` in `defcharacter` names the style of empty hands. The dwarf's punches and kicks are one, `Wyram.Styles.BareHands`.
+
+#### Gadgets
+
+A gadget gives its abilities to a player who wears it in one of the three gadget slots. The keys Z, X and C belong to one slot each:
+
+```elixir
+defmodule Forest.Gadgets do
+  use Wyram.Plugin.Catalog, kind: :gadget
+  alias Wyram.Ability.Hook
+
+  defgadget Vine do
+    %{
+      abilities: [%Hook{range: 12.0}],
+      poses: %{swing: Forest.Poses.Spread},
+      boxes: [%{center: [0.0, 0.2, 0.0], size: [0.1, 0.4, 0.1], color: [84, 140, 60]}]
+    }
+  end
+end
+```
+
+- It has 1 to 4 abilities, up to 16 boxes for its picture in the inventory and on the bar, and optional `poses` that its abilities name.
+- Your ability finds the key of its own slot in the input, whichever slot that is: `gadget` is true while the key is down, `gadget_request` counts its presses, and `gadget_yaw` and `gadget_pitch` are the look at the last press, or nil when it is that of now. It never sees the keys of the other slots there.
+- Compare `gadget_request` with the last count in your `state`. Begin with `drawn: %{request: nil}`, or presses from before the gadget was put on count too.
+- The abilities of a gadget run as early as the `before` and `after` of the others allow. They start anew in each slot, and end when the gadget is taken off.
+- A creature has each ability once. A player that already has one of a gadget can't work with it, and the game doesn't start. Of two worn gadgets with the same ability only the one in the first slot works.
+
+A shield is a gadget with `Wyram.Ability.Block`:
+
+```elixir
+defgadget Plank do
+  %{
+    place: :arm,
+    abilities: [%Wyram.Ability.Block{width: 90.0, raise: 0.3}],
+    poses: %{block: Forest.Poses.Brace, block_open: Forest.Poses.Stagger},
+    boxes: [%{center: [0.14, 0.0, 0.0], size: [0.06, 0.5, 0.8], color: [150, 108, 66]}]
+  }
+end
+```
+
+- Its poses are `block`, `block_run`, `block_air`, `block_slide`, `block_crawl`, `block_rope` and `block_open`, and the same with `bash` in place of `block` for a bash, which has no `bash_open`. Each has one with `_left` at the end for a main hand on the left. For those that you leave out the client shows a standard pose.
+- Gadgets of every installed plugin are in the inventory of Creative, and nobody wears one at the start. Survival has none yet.
+- `place: :arm` straps it to the lower arm without the weapon, where everybody sees it. Its boxes then have their origin at the middle of that arm, X out of its outer side, Y towards the elbow and -Z up while the arm carries it. The arm holds it upright at the side by itself. Next to a weapon for both hands it hangs on the back, with X behind and -Z up. Its player sees it just below the crosshair at most.
+- `gadget:` in `defcharacter` names one that a creature other than the player wears in its first slot. It uses it with `gadget_1` in `decide/1`.
+- Strikes, shots and gadgets take turns with the arms. An ability of your own asks `turn.creature.combat.arms`, which says whether a `:weapon` or a `:gadget` used them in the last step.
+- A creature that decides for itself needs no gadget: list the ability in its `abilities`, and set `gadget` and `gadget_request` in `decide/1`.
 
 #### Projectiles
 
@@ -694,7 +743,7 @@ A second catalog of a kind can have any name. Its declarations are still in the 
 
 The boxes of a projectile point up, to positive Y, with the middle at the origin. In flight that end goes first, or the whole turns over `spin` times a second. `Wyram.Entity.Projectile` lists every number, such as `drag`, `bounce` and how long it `clings` to a creature.
 
-- `Wyram.Ability.Draw` draws while the right button is held and shoots when it is let go. With `thrown: true` the weapon itself flies, and the hand is empty until the cooldown is over. Its documentation lists the names of the poses, one for each movement.
+- `Wyram.Ability.Draw` draws while the right button is held and shoots when it is let go. With `thrown: true` the weapon itself flies, and the hand is empty until the cooldown is over. `swing` is how long the arm comes forward before the weapon leaves it. Its documentation lists the names of the poses, one for each movement.
 - `Wyram.Ability.Load` is for a crossbow: the right button loads it, and one click on the left button shoots it. It stays loaded in every movement. Its `blow` is a `Punch` for a click without a load. Its poses are `:load` and `:release` with the same endings, and `:aim` while it is loaded.
 - Both slow a creature on the ground down to their `pace` while it aims: during a draw, and from the first pull until the shot.
 - Your own ability shoots with `Turn.shoot(turn, %Wyram.Entity.Shot{speed: 40.0, harm: 0.3})`. The shot leaves the eyes along the look at the end of that step. Without a `projectile` in the shot it is that of the weapon in the hand. Any creature can shoot this way.
@@ -1104,7 +1153,7 @@ Extension providers implement `Wyram.Plugin.Provider` and register through expli
 
 Mix names the entry module with `wyram_plugin: MyPlugin`. The build compiler derives identity and direct plugin dependencies from the Mix project. See the game and example projects for local compiler and path-dependency configuration.
 
-A package can hold up to 1,024 files, including the manifest and catalog. Each declaration adds a BEAM file. The compressed package and its combined expanded files must each fit within 16 MiB.
+A package can hold up to 1,024 files, including the manifest and catalog. Each declaration adds a BEAM file. The compressed package and its combined expanded files must each fit within 32 MiB, and the catalog within 16 MiB.
 
 A `.wyrplug` is a ZIP containing generated `manifest.json`, `catalog.term`, and exactly the manifest-listed owned `ebin/Elixir.*.beam` files. The manifest records the plugin ID, release version, dependencies, entry, owned module names, catalog SHA256, OTP major, and Elixir minor. The catalog contains descriptors, declaration identity summaries, BEAM hashes, and required dependency fingerprints. Before hashing and packaging, the compiler normalizes only the serialization order of Elixir checker metadata; executable and literal chunks remain unchanged. Runtime verifies the exact packaged BEAM bytes. The file stores each list of structure parts once, however many biomes, worlds and copies of the interface hold it, and readers put the lists back before they check anything (`Wyram.Plugin.SharedParts`). The limit of 16 MiB holds for the file. The full authoring IR is stored as an opaque compiler payload: dependency builds decode it after validating the interface, while runtime consumes only the summaries and lowered data. Fingerprints bind both the compiler payload and the compiled block/content/game output. Rebuilding a dependency's plugin-owned implementation invalidates downstream catalogs, including changes to provider lowering or helper code. Changes to the shared core compiler or built-in providers require rebuilding all packages; dependency fingerprints do not provide cross-version compatibility for those semantics.
 

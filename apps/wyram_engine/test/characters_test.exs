@@ -660,7 +660,7 @@ defmodule Wyram.Engine.CharactersTest do
       }
 
       shown = [jumps: state.jumps, rolls: state.rolls, flights: input.flight_request]
-      Turn.show(%{turn | state: state}, :presses, [{:hooks, input.hook_request} | shown])
+      Turn.show(%{turn | state: state}, :presses, [{:hooks, input.gadget_request} | shown])
     end
   end
 
@@ -685,7 +685,7 @@ defmodule Wyram.Engine.CharactersTest do
       test "#{how} wait for it and then count once", %{collision: collision, missing: missing} do
         abilities = [%Wyram.Ability.Hook{}, %CountPresses{}]
         pid = owner(abilities, collision)
-        presses = Map.new(~w(jump roll flight hook), &{"#{&1}_request", 1})
+        presses = Map.new(~w(jump roll flight gadget), &{"#{&1}_request", 1})
         step(pid)
         :atomics.put(missing, 1, unquote(code))
 
@@ -767,36 +767,19 @@ defmodule Wyram.Engine.CharactersTest do
     room = Wyram.TestTerrain.build(fn {_, y, _} -> if y < 0 or y > 12, do: :stone end)
     pid = owner([%Wyram.Ability.Hook{}, %Walk{}], room)
     hook = &Map.merge(intent(&1, 0), Map.merge(%{"forward" => 0.0}, &2))
-    Characters.input(hook.(1, %{"pitch" => -1.0, "hook_request" => 1}), pid)
+    Characters.input(hook.(1, %{"pitch" => -1.0, "gadget_request" => 1}), pid)
     for _ <- 1..5, do: step(pid)
     assert %{state: :attached, hook: [_, y, _]} = shown(pid, :rope)
     assert_in_delta y, 0.0, 1.0e-6
 
-    press = %{"hook_request" => 2, "hook_yaw" => 1.0, "hook_pitch" => -1.0}
-
-    Characters.input(
-      hook.(2, Map.merge(press, %{"yaw" => 1.0, "pitch" => -1.0, "hook" => true})),
-      pid
-    )
-
+    # The key goes up and down again, and the look turns away before a step comes.
+    press = %{"gadget_request" => 3, "gadget_yaw" => 1.0, "gadget_pitch" => -1.0}
+    aimed = Map.merge(press, %{"yaw" => 1.0, "pitch" => -1.0, "gadget" => true})
+    Characters.input(hook.(2, aimed), pid)
     Characters.input(hook.(3, Map.merge(press, %{"yaw" => 0.0, "pitch" => 1.0})), pid)
     step(pid)
     assert %{state: :flying, way: [x, y, _]} = shown(pid, :rope)
     assert x > 0.4 and y < -0.8
-
-    # The first shot does the same.
-    for _ <- 1..5, do: step(pid)
-    let_go = %{"pitch" => 1.0, "hook_request" => 3, "hook" => true}
-    Characters.input(hook.(4, let_go), pid)
-    for _ <- 1..20, do: step(pid)
-    Characters.input(hook.(5, %{"hook_request" => 3}), pid)
-    step(pid)
-    assert %{state: :ready} = shown(pid, :rope)
-    later = %{"pitch" => 1.0, "hook_request" => 4, "hook_yaw" => 0.0, "hook_pitch" => -1.0}
-    Characters.input(hook.(6, later), pid)
-    step(pid)
-    assert %{state: :flying, way: [_, y, _]} = shown(pid, :rope)
-    assert y < -0.8
   end
 
   # Edits come at any time, also while a step has looked at the terrain and not moved the body yet.

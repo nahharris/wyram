@@ -2,7 +2,7 @@ defmodule Wyram.Engine.PluginCatalog do
   @moduledoc "Validates installed compiled catalogs and builds immutable engine lookup tables."
 
   alias Wyram.Block.{Ref, Submerged}
-  alias Wyram.Character.{Definition, Style, Weapon}
+  alias Wyram.Character.{Definition, Gadget, Style, Weapon}
   alias Wyram.Engine.{BlockRegistry, LiquidFlow}
   alias Wyram.Game.Config
   alias Wyram.Plugin.{Content, Declaration, Descriptor, ModuleName, SourceLocation}
@@ -55,6 +55,7 @@ defmodule Wyram.Engine.PluginCatalog do
          character_models: game.models,
          character_poses: poses(game, content),
          weapons: weapons(content),
+         gadgets: gadgets(content),
          projectiles: for(%{kind: :projectile, data: projectile} <- content, do: projectile),
          package_order: graph.order,
          versions:
@@ -70,13 +71,17 @@ defmodule Wyram.Engine.PluginCatalog do
 
   def build(_packages, _options), do: {:error, :invalid_plugin_catalog}
 
-  # Every weapon of every plugin, always in the same order. A client names one by its place.
-  defp weapons(content),
-    do: Enum.sort_by(for(%{kind: :weapon, data: weapon} <- content, do: weapon), & &1.id)
+  # Every weapon or gadget of every plugin, always in the same order. A client names one by its place.
+  defp weapons(content), do: selectable(content, :weapon)
+  defp gadgets(content), do: selectable(content, :gadget)
 
-  # Those of the creatures in the game, and those of the weapons that a player can take.
+  defp selectable(content, kind),
+    do: Enum.sort_by(for(%{kind: ^kind, data: data} <- content, do: data), & &1.id)
+
+  # Those of the creatures in the game, and those of the weapons and gadgets that a player can take.
   defp poses(game, content) do
-    ids = content |> weapons() |> Enum.flat_map(&Map.values(&1.style.poses)) |> MapSet.new()
+    used = Enum.map(weapons(content), & &1.style) ++ gadgets(content)
+    ids = used |> Enum.flat_map(&Map.values(&1.poses)) |> MapSet.new()
 
     Enum.uniq(
       game.poses ++ for(%{kind: :pose, id: id, data: pose} <- content, id in ids, do: pose)
@@ -84,21 +89,30 @@ defmodule Wyram.Engine.PluginCatalog do
   end
 
   @doc """
-  Checks every creature and weapon with all their abilities, after the modules of the packages are loaded.
-  The player of a game has to work with every weapon.
+  Checks every creature, weapon and gadget with all their abilities, after the modules of the packages are loaded.
+  The player of a game has to work with every weapon and
+  with every gadget, whatever it holds.
   """
   @spec check_abilities([map()]) :: :ok | {:error, {:invalid_ability, String.t()}}
   def check_abilities(packages) do
     content = Enum.flat_map(packages, & &1.catalog.catalog.content)
     weapons = weapons(content)
+    gadgets = gadgets(content)
     creatures = Enum.flat_map(packages, &creatures/1)
     players = Enum.filter(creatures, &(&1.id == "player"))
 
     checks =
       Enum.map(weapons, &{&1.id, Weapon.validate(&1)}) ++
+        Enum.map(gadgets, &{&1.id, Gadget.validate(&1)}) ++
         Enum.map(creatures, &{&1.id, Definition.validate(&1)}) ++
         for player <- players, weapon <- weapons do
           {"#{player.id} with #{weapon.id}", Definition.validate_armed(player, weapon)}
+        end ++
+        for player <- players,
+            style <- [player.style | Enum.map(weapons, & &1.style)],
+            gadget <- gadgets do
+          own = Style.abilities(style) ++ player.abilities
+          {"#{player.id} with #{gadget.id}", Gadget.validate_worn(gadget, own)}
         end
 
     Enum.find_value(checks, :ok, fn
@@ -317,7 +331,7 @@ defmodule Wyram.Engine.PluginCatalog do
     do: %{game | characters: without_plugin_abilities(characters, modules)}
 
   defp without_plugin_abilities(%{kind: kind, data: data} = record, modules)
-       when kind in [:character, :style, :weapon],
+       when kind in [:character, :style, :weapon, :gadget],
        do: %{record | data: without_plugin_abilities(data, modules)}
 
   defp without_plugin_abilities(%Definition{abilities: abilities} = creature, modules)
@@ -326,16 +340,17 @@ defmodule Wyram.Engine.PluginCatalog do
       creature
       | abilities: Enum.reject(abilities, &plugin_ability?(&1, modules)),
         style: without_plugin_abilities(creature.style, modules),
-        weapon: without_plugin_abilities(creature.weapon, modules)
+        weapon: without_plugin_abilities(creature.weapon, modules),
+        gadget: without_plugin_abilities(creature.gadget, modules)
     }
   end
 
   defp without_plugin_abilities(%Weapon{style: style} = weapon, modules),
     do: %{weapon | style: without_plugin_abilities(style, modules)}
 
-  defp without_plugin_abilities(%Style{abilities: abilities} = style, modules)
-       when is_list(abilities),
-       do: %{style | abilities: Enum.reject(abilities, &plugin_ability?(&1, modules))}
+  defp without_plugin_abilities(%kind{abilities: abilities} = data, modules)
+       when kind in [Style, Gadget] and is_list(abilities),
+       do: %{data | abilities: Enum.reject(abilities, &plugin_ability?(&1, modules))}
 
   defp without_plugin_abilities(other, _modules), do: other
 

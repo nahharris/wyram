@@ -95,6 +95,41 @@ fn draw_the_main_hand() {
     }
 }
 
+/// The bar of the gadgets beside each weapon in either hand, and in the inventory. Takes the models from
+/// `WYRAM_POSE_MODELS`.
+#[test]
+#[ignore = "needs a graphics adapter, WYRAM_POSE_MODELS and WYRAM_VIEW_OUTPUT"]
+fn draw_the_gadgets() {
+    let path = std::env::var("WYRAM_POSE_MODELS").expect("set WYRAM_POSE_MODELS");
+    let catalog: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let weapons = catalog["weapons"].as_array().unwrap().clone();
+    for size in [[480, 360], SIZE] {
+        let mut player = Player::build(catalog.clone(), block, size);
+        player.game.hud.gadgets.wear(0, 0);
+        for (hand, left) in [("right", false), ("left", true)] {
+            player.game.hud.settings.left_handed = left;
+            for weapon in &weapons {
+                let id = weapon["id"].as_str().unwrap();
+                player.see(&json!({"weapon":id}), 0.6);
+                let name = id.split(':').next_back().unwrap();
+                save(
+                    &format!("gadgets-{name}-{hand}-{}.png", size[0]),
+                    size,
+                    &player.picture(),
+                );
+            }
+        }
+        let (view, feel, (characters, seen)) = player.game.look(0.);
+        player.game.hud.screen = hud::Screen::Inventory;
+        let frame = overlay::Frame::picture(&mut player.game.hud, size.map(|side| side as u32));
+        save(
+            &format!("gadgets-inventory-{}.png", size[0]),
+            size,
+            &player.draw(&view, &feel, &characters, seen, frame),
+        );
+    }
+}
+
 /// Far from the center of the world, places are rounded to more than a pixel of what is held. The
 /// block in the hand and an arm that strikes have to look the same there: whole, and lit evenly.
 #[test]
@@ -362,6 +397,7 @@ impl Player {
             "4":[92,66,42],"5":[58,104,48],"6":[30,112,152]},
             "models":catalog["models"],"poses":catalog["poses"],"characters":[],
             "weapons":catalog.get("weapons").cloned().unwrap_or(json!([])),
+            "gadgets":catalog.get("gadgets").cloned().unwrap_or(json!([])),
             "projectiles":catalog.get("projectiles").cloned().unwrap_or(json!([]))});
         game.apply_server_packet(decode_packet(&serde_json::to_vec(&hello).unwrap()).unwrap());
         for x in -4..4 {
@@ -708,7 +744,8 @@ fn film_the_moves_with_a_weapon() {
         let mut steps = shown["snapshots"].as_array().unwrap().clone();
         // Somebody else can have the weapon.
         let alone = shown["target"].as_array().is_none_or(Vec::is_empty);
-        if steps[0]["weapon"].is_null() && alone {
+        let bare = shown["name"].as_str().unwrap().starts_with("hands");
+        if steps[0]["weapon"].is_null() && alone && !bare {
             continue;
         }
         let boxes: Vec<[[f32; 3]; 2]> = serde_json::from_value(shown["boxes"].clone()).unwrap();
@@ -783,6 +820,7 @@ fn film_the_moves_with_a_weapon() {
                 other[part] = Value::Null;
             }
             other["shown"] = json!([]);
+            other["worn"] = json!([]);
             other["yaw"] = json!(std::f32::consts::PI);
             other["velocity"] = json!([0., 0., 0.]);
             other["feet"] = json!(target.to_array());
@@ -791,7 +829,10 @@ fn film_the_moves_with_a_weapon() {
             if let Some(hit) = hit.get(at) {
                 other = hit.clone();
             }
-            if ["walk", "load"].iter().any(|word| name.ends_with(word)) {
+            let alone =
+                name.contains("block") && !name.ends_with("slash") || name.contains("-back-");
+            let alone = alone && hit.is_empty();
+            if alone || ["walk", "load"].iter().any(|word| name.ends_with(word)) {
                 // Nobody is struck.
                 other["feet"] = json!([0., -90., 0.]);
                 other["y"] = json!(-89.);
@@ -810,7 +851,18 @@ fn film_the_moves_with_a_weapon() {
 
             player.game.camera.mode = camera::Mode::Third;
             let (_, feel, (characters, seen)) = player.game.look(0.);
-            let (to, from) = if shot {
+            let shielded = ["buckler", "round", "tower"]
+                .iter()
+                .any(|kind| name.starts_with(kind));
+            let (to, from) = if name.ends_with("-struck") {
+                (Vec3::new(0., 0.75, 0.9), Vec3::new(-2.4, 0.6, 0.9))
+            } else if name.contains("-back") && shielded {
+                // From behind, at the side that the shield goes around.
+                (Vec3::new(0., 0.75, 0.1), Vec3::new(-1.5, 0.45, 1.8))
+            } else if shielded {
+                // The shield is on the left arm, and its front is what others see.
+                (Vec3::new(0., 0.75, -0.4), Vec3::new(-1.7, 0.35, -1.6))
+            } else if shot {
                 (Vec3::new(0., 0.8, -1.7), Vec3::new(3., 0.5, 0.6))
             } else {
                 (Vec3::new(0., 0.75, -0.9), Vec3::new(2., 0.45, 0.5))
@@ -870,11 +922,6 @@ fn draw_a_grappling_hook() {
         player.look = [-0.7, 0.1];
         player.see(&shown(rope(32.)), 2.);
         save(&format!("hook-aside-{name}.png"), SIZE, &player.picture());
-        // The key is down, and the look has moved on since the press.
-        player.look = [-0.15, 0.2];
-        let waiting = json!({"state":"waiting","range":32.,"place":tip.to_array()});
-        player.see(&shown(waiting), 1.);
-        save(&format!("hook-waiting-{name}.png"), SIZE, &player.picture());
     }
 }
 

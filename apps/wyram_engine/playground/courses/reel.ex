@@ -1,6 +1,6 @@
 defmodule Wyram.Playground.Courses.Reel do
   @moduledoc """
-  Places to reel up to, in three lanes. Shoot the hook and hold R.
+  Places to reel up to, in three lanes. Shoot the hook and hold its key.
 
   - The first is a cliff of 24 blocks. Hook its highest block, reel up, hold W on the way and climb over
     the edge.

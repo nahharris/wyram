@@ -28,6 +28,7 @@ mod facing;
 mod film;
 mod fog;
 mod frustum;
+mod gadgets;
 mod glow;
 mod gpu;
 #[cfg(diagnostics)]
@@ -174,6 +175,8 @@ enum ServerPacket {
         /// The place in this list is the number of a weapon.
         #[serde(default)]
         weapons: Vec<rig::Weapon>,
+        #[serde(default)]
+        gadgets: Vec<rig::Gadget>,
         #[serde(default)]
         projectiles: Vec<projectiles::Kind>,
         #[serde(default)]
@@ -1395,6 +1398,7 @@ impl Game {
                 models,
                 poses,
                 weapons,
+                gadgets,
                 projectiles,
                 distant,
                 notices,
@@ -1450,6 +1454,11 @@ impl Game {
                     name: weapon.id.clone(),
                     icon: icon::Icon::of(&weapon.boxes),
                 });
+                let worn = (0..).zip(&gadgets).map(|(id, gadget)| hud::Block {
+                    id: hotbar::Item::Gadget(id),
+                    name: gadget.id.clone(),
+                    icon: icon::Icon::of_gadget(gadget),
+                });
                 let blocks = names.into_iter().map(|(name, id)| hud::Block {
                     id: id.into(),
                     name,
@@ -1458,10 +1467,12 @@ impl Game {
                         .and_then(|text| icon::Icon::decode(text))
                         .unwrap_or_else(|| palette.icon(id)),
                 });
-                self.hud.set_blocks(armed.chain(blocks).collect());
+                self.hud
+                    .set_blocks(armed.chain(worn).chain(blocks).collect());
                 self.characters.models(models, poses);
                 self.characters.pieces = palette.pieces;
                 self.characters.weapons = weapons.into_iter().map(|w| (w.id.clone(), w)).collect();
+                self.characters.gadgets = gadgets.into_iter().map(|g| (g.id.clone(), g)).collect();
                 self.characters.projectiles.kinds =
                     projectiles.into_iter().map(|k| (k.id.clone(), k)).collect();
                 self.hud.notices = notices;
@@ -1646,15 +1657,17 @@ impl Game {
                 KeyCode::Space => self.presses.jump += 1,
                 KeyCode::KeyV if !self.hud.survival => self.presses.flight += 1,
                 KeyCode::KeyQ => self.presses.roll += 1,
-                KeyCode::KeyF => {
-                    self.presses.hook += 1;
-                    self.presses.hook_look = [self.yaw, self.pitch];
-                }
                 KeyCode::KeyW => {
                     let sneaking = self.pressed.contains(&KeyCode::ShiftLeft);
                     self.forward.press(Instant::now(), sneaking);
                 }
-                _ => {}
+                _ => {
+                    if let Some(slot) = gadgets::Gadgets::slot_of(code) {
+                        self.presses.gadgets[slot].count += 1;
+                        self.presses.gadgets[slot].look = [self.yaw, self.pitch];
+                        self.hud.use_gadget(slot);
+                    }
+                }
             }
         }
     }
@@ -1729,13 +1742,13 @@ impl Game {
             jump_request: self.presses.jump,
             roll_request: self.presses.roll,
             flight_request: self.presses.flight,
-            hook_request: self.presses.hook,
-            hook_yaw: self.presses.hook_look[0],
-            hook_pitch: self.presses.hook_look[1],
-            hook: self.pressed.contains(&KeyCode::KeyF),
-            reeling: self.pressed.contains(&KeyCode::KeyR),
+            gadgets: packet::Slots(std::array::from_fn(|slot| packet::Slot {
+                press: self.presses.gadgets[slot],
+                held: self.pressed.contains(&gadgets::GADGET_KEYS[slot].0),
+                worn: self.hud.gadgets.slots[slot],
+            })),
             sneaking: self.pressed.contains(&KeyCode::ShiftLeft),
-            crawling: self.pressed.contains(&KeyCode::KeyC),
+            crawling: self.pressed.contains(&KeyCode::KeyE),
             rolling: self.pressed.contains(&KeyCode::KeyQ),
             punch_request: self.presses.punch,
             punching: self.buttons.left,
@@ -2099,8 +2112,9 @@ impl Game {
     fn landing(&self, view: &camera::View, up: Vec3, field_of_view: f32) -> Option<[f32; 2]> {
         let rope = self.replica.state.as_ref().and_then(rope::Rope::of)?;
         let range = rope.range().clamp(0., 64.);
-        let way = rope.next_way(self.position, self.direction())?;
-        let place = self.world.hook_landing(self.position, way, range)?;
+        let place = self
+            .world
+            .hook_landing(self.position, self.direction(), range)?;
         hits::on_screen([view.position, view.direction, up], field_of_view, place)
     }
     fn edit(&mut self, place: bool) {
@@ -2845,7 +2859,7 @@ mod tests {
         let mut game = Game::new();
         game.press_key(KeyCode::Space, false);
         game.press_key(KeyCode::KeyV, false);
-        game.press_key(KeyCode::KeyF, false);
+        game.press_key(KeyCode::KeyX, false);
         game.press_key(KeyCode::KeyQ, false);
         game.accept_characters(vec![snapshot(1, 0)]);
         let feet = game.replica.standing_in(game.position);
@@ -2858,7 +2872,7 @@ mod tests {
                 "jump_request",
                 "roll_request",
                 "flight_request",
-                "hook_request",
+                "gadget_2_request",
             ]
             .map(|name| intent[name].as_u64().unwrap())
         };
@@ -2915,7 +2929,7 @@ mod tests {
         // Out of reach, and without the ability.
         assert_eq!(see(&mut game, Mode::First, ready(20.)), None);
         assert_eq!(see(&mut game, Mode::First, serde_json::json!([])), None);
-        // While a hook is out the next press shoots there too, if it holds.
+        // While a hook is out it shows where the next one would hold.
         let out = |state, range| {
             serde_json::json!([{"kind":"rope","data":{"state":state,
                 "hook":[0.5,1.62,-3.0],"way":[0,0,-1],"speed":60.0,"length":8.0,"range":range}}])
@@ -2924,27 +2938,6 @@ mod tests {
             assert!(see(&mut game, Mode::First, out(state, 32.)).is_some());
             assert_eq!(see(&mut game, Mode::First, out(state, 20.)), None);
         }
-        // While the key is down the mark stays at the place that the look met, wherever that is now.
-        let waiting = |shown: serde_json::Value| {
-            let mut data = serde_json::json!({"state":"waiting","range":32.0});
-            data.as_object_mut()
-                .unwrap()
-                .extend(shown.as_object().unwrap().clone());
-            serde_json::json!([{"kind":"rope","data":data}])
-        };
-        let place = serde_json::json!({"place":[0.5,1.62,-20.0]});
-        game.yaw = 0.2;
-        let [x, y] = see(&mut game, Mode::First, waiting(place.clone())).unwrap();
-        // The place is 0.2 to the left of the look, and the view is 90 degrees high.
-        let left = -0.2_f32.tan() / (game.hud.settings.field_of_view.to_radians() * 0.5).tan();
-        assert!((x - left).abs() < 1e-3 && y.abs() < 1e-3, "{x} {y} {left}");
-        // The look alone would meet the same wall, but nothing flies without a place, or too far.
-        assert_eq!(
-            see(&mut game, Mode::First, waiting(serde_json::json!({}))),
-            None
-        );
-        let far = serde_json::json!({"place":[0.5,1.62,-20.0],"range":20.0});
-        assert_eq!(see(&mut game, Mode::First, waiting(far)), None);
         // On the ice.
         game.yaw = -0.2;
         assert_eq!(see(&mut game, Mode::First, ready(32.)), None);
@@ -2957,7 +2950,7 @@ mod tests {
             (KeyCode::Space, "jump_request"),
             (KeyCode::KeyQ, "roll_request"),
             (KeyCode::KeyV, "flight_request"),
-            (KeyCode::KeyF, "hook_request"),
+            (KeyCode::KeyX, "gadget_2_request"),
         ] {
             let mut game = Game::new();
             assert_eq!(game.sent()[name], 0);
@@ -2966,7 +2959,7 @@ mod tests {
                 game.release_key(code);
                 let intent = game.sent();
                 assert_eq!(intent[name], taps);
-                assert_eq!(intent["hook"], false);
+                assert_eq!(intent["gadget_2"], false);
                 assert_eq!(intent["jump"], false);
                 assert_eq!(intent["rolling"], false);
                 assert_eq!(intent["cancel_actions"], false);
@@ -2977,21 +2970,25 @@ mod tests {
         }
     }
     #[test]
-    fn a_hook_remembers_where_the_player_looked_at_the_press() {
+    fn a_gadget_remembers_where_the_player_looked_at_the_press() {
         let mut game = Game::new();
         (game.yaw, game.pitch) = (0.5, -1.0);
-        game.press_key(KeyCode::KeyF, false);
-        game.release_key(KeyCode::KeyF);
+        game.press_key(KeyCode::KeyX, false);
+        game.release_key(KeyCode::KeyX);
         (game.yaw, game.pitch) = (0.25, 1.0);
-        // Other keys and a held one change nothing about it.
+        // Other keys and a held one change nothing about it, nor does another gadget.
         game.press_key(KeyCode::KeyV, false);
+        game.press_key(KeyCode::KeyZ, false);
         for _ in 0..2 {
             let intent = game.sent();
-            assert_eq!([&intent["hook_yaw"], &intent["hook_pitch"]], [0.5, -1.0]);
+            assert_eq!(
+                [&intent["gadget_2_yaw"], &intent["gadget_2_pitch"]],
+                [0.5, -1.0]
+            );
             assert_eq!([&intent["yaw"], &intent["pitch"]], [0.25, 1.0]);
         }
-        game.press_key(KeyCode::KeyF, false);
-        assert_eq!(game.sent()["hook_pitch"], 1.0);
+        game.press_key(KeyCode::KeyX, false);
+        assert_eq!(game.sent()["gadget_2_pitch"], 1.0);
     }
     #[test]
     fn a_held_key_counts_once_and_only_for_itself() {
@@ -2999,7 +2996,7 @@ mod tests {
         for repeated in [false, true, true] {
             game.press_key(KeyCode::Space, repeated);
             game.press_key(KeyCode::KeyV, repeated);
-            game.press_key(KeyCode::KeyF, repeated);
+            game.press_key(KeyCode::KeyX, repeated);
             game.press_key(KeyCode::KeyQ, repeated);
         }
         // Some systems repeat a key without saying so.
@@ -3009,8 +3006,8 @@ mod tests {
         assert_eq!(intent["jump_request"], 1);
         assert_eq!(intent["flight_request"], 1);
         assert_eq!(intent["roll_request"], 1);
-        assert_eq!(intent["hook_request"], 1);
-        assert_eq!(intent["hook"], true);
+        assert_eq!(intent["gadget_2_request"], 1);
+        assert_eq!(intent["gadget_2"], true);
         for _ in 0..3 {
             game.release_key(KeyCode::Space);
             game.press_key(KeyCode::Space, false);
@@ -3018,7 +3015,7 @@ mod tests {
         let intent = game.sent();
         assert_eq!(intent["jump_request"], 4);
         assert_eq!(intent["flight_request"], 1);
-        assert_eq!(intent["hook_request"], 1);
+        assert_eq!(intent["gadget_2_request"], 1);
     }
     #[test]
     fn f3_preserves_gameplay_intent_even_after_releasing_input() {
@@ -3041,14 +3038,14 @@ mod tests {
         let mut game = Game::new();
         game.press_key(KeyCode::Escape, false);
         game.press_key(KeyCode::KeyV, false);
-        game.press_key(KeyCode::KeyF, false);
+        game.press_key(KeyCode::KeyX, false);
         game.press_key(KeyCode::Space, false);
         game.press_key(KeyCode::KeyQ, false);
         let intent = game.sent();
         assert_eq!(intent["roll_request"], 0);
         assert_eq!(intent["jump_request"], 0);
         assert_eq!(intent["flight_request"], 0);
-        assert_eq!(intent["hook_request"], 0);
+        assert_eq!(intent["gadget_2_request"], 0);
     }
     impl Game {
         /// The intent of the next packet.

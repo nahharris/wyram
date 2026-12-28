@@ -44,7 +44,13 @@ defmodule Wyram.Styles do
         swing_kick_charge: Poses.SwingKickCharge,
         swing_kick_charge_left: Poses.SwingKickCharge,
         swing_kick: Poses.SwingKick,
-        swing_kick_left: Poses.SwingKick
+        swing_kick_left: Poses.SwingKick,
+        crawl_punch: Poses.CrawlingPunch,
+        crawl_punch_left: Poses.CrawlingPunchLeft,
+        crawl_kick_charge: Poses.CrawlingPushCharge,
+        crawl_kick_charge_left: Poses.CrawlingPushChargeLeft,
+        crawl_kick: Poses.CrawlingPush,
+        crawl_kick_left: Poses.CrawlingPushLeft
       }
     }
   end
@@ -67,6 +73,7 @@ defmodule Wyram.Styles do
             run: %{arc: 140.0, push: 4.0, lift: 1.0},
             air: %{arc: 60.0, harm: 0.28, push: 3.5, lift: -1.0},
             slide: %{arc: 120.0, aim: :low, harm: 0.22, push: 1.5, lift: 4.0},
+            crawl: %{arc: 100.0, harm: 0.22, push: 2.0, lift: 0.0},
             roll: %{reach: 3.0, arc: 0.0, kind: :pierce, harm: 0.3, push: 2.0},
             rope: %{width: 0.25, arc: 160.0, harm: 0.28, push: 5.0}
           },
@@ -95,6 +102,7 @@ defmodule Wyram.Styles do
               lift: 0.0
             },
             slide: %{arc: 80.0, push: 5.0, lift: 6.0},
+            crawl: %{reach: 3.0, arc: 0.0, kind: :pierce, harm: 0.45, push: 4.0},
             roll: %{arc: 40.0, harm: 0.55, push: 3.0, lift: 8.0},
             rope: %{width: 0.3, arc: 360.0, push: 9.0}
           },
@@ -139,7 +147,13 @@ defmodule Wyram.Styles do
         swing_kick_charge: Poses.SpinningCutCharge,
         swing_kick_charge_left: Poses.SpinningCutChargeLeft,
         swing_kick: Poses.SpinningCut,
-        swing_kick_left: Poses.SpinningCutLeft
+        swing_kick_left: Poses.SpinningCutLeft,
+        crawl_punch: Poses.CrawlingSlash,
+        crawl_punch_left: Poses.CrawlingSlashLeft,
+        crawl_kick_charge: Poses.CrawlingStabCharge,
+        crawl_kick_charge_left: Poses.CrawlingStabChargeLeft,
+        crawl_kick: Poses.CrawlingStab,
+        crawl_kick_left: Poses.CrawlingStabLeft
       }
     }
   end
@@ -160,6 +174,7 @@ defmodule Wyram.Styles do
             run: %{harm: 0.24, push: 5.0, lift: 0.5},
             air: %{harm: 0.23, push: 3.5, lift: -1.0},
             slide: %{aim: :low, harm: 0.18, push: 1.5, lift: 3.0},
+            crawl: %{reach: 3.5, harm: 0.18, push: 2.5},
             roll: %{reach: 3.0, harm: 0.22, push: 2.0},
             rope: %{width: 0.2, harm: 0.24, push: 5.0}
           },
@@ -178,6 +193,7 @@ defmodule Wyram.Styles do
             run: %{reach: 4.0, harm: 0.5, push: 8.0, leap: 4.0},
             air: %{reach: 2.2, width: 0.3, aim: :down, harm: 0.55, push: 2.0, lift: 0.0},
             slide: %{aim: :low, harm: 0.42, push: 5.0, lift: 3.0},
+            crawl: %{reach: 4.0, harm: 0.42, push: 5.0},
             roll: %{harm: 0.48, push: 7.0, lift: 2.0, leap: 7.0},
             rope: %{reach: 4.0, width: 0.25, harm: 0.5, push: 9.0}
           },
@@ -222,7 +238,13 @@ defmodule Wyram.Styles do
         swing_kick_charge: Poses.LongPlungeCharge,
         swing_kick_charge_left: Poses.LongPlungeChargeLeft,
         swing_kick: Poses.LongPlunge,
-        swing_kick_left: Poses.LongPlungeLeft
+        swing_kick_left: Poses.LongPlungeLeft,
+        crawl_punch: Poses.CrawlingThrust,
+        crawl_punch_left: Poses.CrawlingThrustLeft,
+        crawl_kick_charge: Poses.CrawlingLungeCharge,
+        crawl_kick_charge_left: Poses.CrawlingLungeChargeLeft,
+        crawl_kick: Poses.CrawlingLunge,
+        crawl_kick_left: Poses.CrawlingLungeLeft
       }
     }
   end
@@ -244,6 +266,7 @@ defmodule Wyram.Styles do
             run: %{arc: 150.0, harm: 0.38, push: 12.0},
             air: %{arc: 30.0, harm: 0.4, push: 6.0, lift: -2.0},
             slide: %{arc: 140.0, aim: :low, harm: 0.3, push: 4.0, lift: 7.0},
+            crawl: %{reach: 2.5, arc: 0.0, harm: 0.25, push: 10.0, lift: 1.0},
             roll: %{reach: 2.5, arc: 0.0, harm: 0.25, push: 14.0},
             rope: %{width: 0.35, arc: 160.0, harm: 0.38, push: 12.0}
           },
@@ -263,6 +286,7 @@ defmodule Wyram.Styles do
             run: %{reach: 3.0, arc: 0.0, harm: 0.65, push: 18.0, leap: 3.0},
             air: %{reach: 1.8, width: 0.7, arc: 0.0, aim: :down, harm: 0.8, push: 8.0, lift: 2.0},
             slide: %{arc: 60.0, push: 8.0, lift: 11.0},
+            crawl: %{arc: 0.0, harm: 0.55, push: 14.0, lift: 2.0},
             roll: %{arc: 40.0, harm: 0.72, push: 6.0, lift: 13.0},
             rope: %{width: 0.45, arc: 60.0, push: 18.0}
           },
@@ -308,7 +332,13 @@ defmodule Wyram.Styles do
         swing_kick_charge: Poses.RopeSmashCharge,
         swing_kick_charge_left: Poses.RopeSmashChargeLeft,
         swing_kick: Poses.RopeSmash,
-        swing_kick_left: Poses.RopeSmashLeft
+        swing_kick_left: Poses.RopeSmashLeft,
+        crawl_punch: Poses.CrawlingHammerJab,
+        crawl_punch_left: Poses.CrawlingHammerJabLeft,
+        crawl_kick_charge: Poses.CrawlingRamCharge,
+        crawl_kick_charge_left: Poses.CrawlingRamChargeLeft,
+        crawl_kick: Poses.CrawlingRam,
+        crawl_kick_left: Poses.CrawlingRamLeft
       }
     }
   end
@@ -329,6 +359,7 @@ defmodule Wyram.Styles do
             run: %{harm: 0.22, push: 3.5},
             air: %{harm: 0.23, push: 2.5, lift: -1.0},
             slide: %{aim: :low, harm: 0.18, push: 1.0, lift: 2.0},
+            crawl: %{harm: 0.18, push: 1.5},
             roll: %{harm: 0.24, push: 2.0, lift: 2.0},
             rope: %{width: 0.2, harm: 0.22, push: 3.5}
           },
@@ -343,7 +374,9 @@ defmodule Wyram.Styles do
           harm: 0.3,
           push: 3.0,
           cooldown: 0.5,
-          thrown: true
+          thrown: true,
+          # The arm of every throw is ahead at 0.12 of its pose of half a second.
+          swing: 0.06
         }
       ],
       poses: %{
@@ -384,7 +417,13 @@ defmodule Wyram.Styles do
         draw_rope: Poses.RopeThrowDraw,
         draw_rope_left: Poses.RopeThrowDrawLeft,
         release_rope: Poses.RopeThrow,
-        release_rope_left: Poses.RopeThrowLeft
+        release_rope_left: Poses.RopeThrowLeft,
+        crawl_punch: Poses.CrawlingKnifeStab,
+        crawl_punch_left: Poses.CrawlingKnifeStabLeft,
+        draw_crawl: Poses.CrawlingThrowDraw,
+        draw_crawl_left: Poses.CrawlingThrowDrawLeft,
+        release_crawl: Poses.CrawlingThrow,
+        release_crawl_left: Poses.CrawlingThrowLeft
       }
     }
   end
@@ -406,6 +445,7 @@ defmodule Wyram.Styles do
             run: %{arc: 130.0, push: 6.0},
             air: %{arc: 60.0, harm: 0.14, push: 3.0, lift: -1.0},
             slide: %{arc: 120.0, aim: :low, harm: 0.1, push: 2.0, lift: 4.0},
+            crawl: %{reach: 2.2, arc: 0.0, harm: 0.11, push: 3.0},
             roll: %{reach: 2.2, arc: 0.0, harm: 0.14, push: 5.0},
             rope: %{width: 0.25, arc: 150.0, harm: 0.14, push: 6.0}
           },
@@ -460,7 +500,13 @@ defmodule Wyram.Styles do
         draw_rope: Poses.RopeBowDraw,
         draw_rope_left: Poses.RopeBowDrawLeft,
         release_rope: Poses.RopeBowShot,
-        release_rope_left: Poses.RopeBowShotLeft
+        release_rope_left: Poses.RopeBowShotLeft,
+        crawl_punch: Poses.CrawlingStab,
+        crawl_punch_left: Poses.CrawlingStabLeft,
+        draw_crawl: Poses.CrawlingBowDraw,
+        draw_crawl_left: Poses.CrawlingBowDrawLeft,
+        release_crawl: Poses.CrawlingBowShot,
+        release_crawl_left: Poses.CrawlingBowShotLeft
       }
     }
   end
@@ -485,6 +531,7 @@ defmodule Wyram.Styles do
               run: %{harm: 0.17, push: 9.0},
               air: %{arc: 30.0, harm: 0.18, push: 4.0, lift: -1.0},
               slide: %{arc: 110.0, aim: :low, harm: 0.13, push: 3.0, lift: 5.0},
+              crawl: %{harm: 0.14, push: 4.5},
               roll: %{harm: 0.17, push: 3.0, lift: 7.0},
               rope: %{arc: 150.0, harm: 0.17, push: 8.0}
             },
@@ -541,7 +588,15 @@ defmodule Wyram.Styles do
         load_rope: Poses.RopeCrossbowLoad,
         load_rope_left: Poses.RopeCrossbowLoadLeft,
         release_rope: Poses.RopeCrossbowShot,
-        release_rope_left: Poses.RopeCrossbowShotLeft
+        release_rope_left: Poses.RopeCrossbowShotLeft,
+        crawl_punch: Poses.CrawlingCrossbowJab,
+        crawl_punch_left: Poses.CrawlingCrossbowJabLeft,
+        load_crawl: Poses.CrawlingCrossbowLoad,
+        load_crawl_left: Poses.CrawlingCrossbowLoadLeft,
+        aim_crawl: Poses.CrawlingCrossbowAim,
+        aim_crawl_left: Poses.CrawlingCrossbowAimLeft,
+        release_crawl: Poses.CrawlingCrossbowShot,
+        release_crawl_left: Poses.CrawlingCrossbowShotLeft
       }
     }
   end

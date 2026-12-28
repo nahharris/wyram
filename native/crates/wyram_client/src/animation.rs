@@ -93,6 +93,9 @@ pub struct Animator {
     through_rest: bool,
     heading: Heading,
     bearing: Bearing,
+    /// Whether the arms of the pose change sides, now and in the picture before.
+    pub mirrored: bool,
+    was_mirrored: bool,
 }
 /// Where the body and the head turn. A body follows the look at once, and takes a moment only
 /// where it starts or stops holding on to something.
@@ -357,6 +360,9 @@ impl Animator {
             }
             _ => standard(),
         };
+        if self.mirrored {
+            rig.mirror_arms(&mut target);
+        }
         let space = state.height / scale;
         target.room = space - rig.source.base_height;
         let moves = self.clip != clip || (body.is_some() && self.bearing.turned);
@@ -364,7 +370,8 @@ impl Animator {
             (None, None) => moves,
             (Some(_), None) => true,
             (_, Some(motion)) => begins || self.space != space || motion.is_part() && moves,
-        };
+        } || self.mirrored != self.was_mirrored;
+        self.was_mirrored = self.mirrored;
         if reset || self.pose.len() != target.len() {
             self.blend = Blend::default();
         } else {

@@ -437,6 +437,27 @@ defmodule Wyram.EntityTest do
       assert length(all(step(held, air()))) == 2
     end
 
+    test "a throw leaves once, when the arm has come forward, whatever happens meanwhile" do
+      # The keys right after the button came up.
+      menu = %{Input.idle() | cancel_actions: true}
+      roll = %{Input.idle() | rolling: true}
+
+      for keys <- [%{}, %{me: menu}, %{me: roll}, %{me: @draw}] do
+        thrower = drawer(thrown: true, swing: 0.06, cooldown: 0.5)
+        world = drawn(world(%{me: armed(thrower, @straight)}), 25)
+        assert all(world) == []
+        world = Enum.reduce(1..2, world, fn _, world -> step(world, air(), keys) end)
+        assert all(world) == []
+        world = step(world, air(), keys)
+        assert [%{shot: %{harm: harm}}] = all(world)
+        assert_in_delta harm, 0.3, 1.0e-9
+        world = Enum.reduce(1..5, world, fn _, world -> step(world, air()) end)
+        assert length(all(world)) == 1
+      end
+
+      assert {:error, _} = Wyram.Ability.validate(%Draw{swing: 0.5, cooldown: 0.5})
+    end
+
     test "a menu drops the draw, and a roll begins it anew" do
       world =
         Enum.reduce(1..10, world(%{me: armed(drawer(), @straight)}), fn _, world ->

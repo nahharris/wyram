@@ -2,7 +2,7 @@
 use base64::Engine;
 
 use crate::paint;
-use crate::rig::Cuboid;
+use crate::rig::{Cuboid, Gadget, Place};
 
 pub const SIDE: usize = 16;
 
@@ -39,8 +39,14 @@ impl Icon {
         let low = ends(-1.).fold(f32::INFINITY, f32::min);
         let high = ends(1.).fold(f32::NEG_INFINITY, f32::max);
         let middle = SIDE as f32 / 2.;
-        // The longest diagonal that still leaves room for a guard.
+        // The longest diagonal that still leaves room for a guard, and for anything wide near an end.
+        let wide = boxes.iter().map(|b| {
+            let along = (b.center[1] - (low + high) / 2.).abs() + b.size[1] / 2.;
+            along + b.center[2].abs() + b.size[2] / 2.
+        });
+        let corner = middle * std::f32::consts::SQRT_2;
         let pixel = (high - low).max(0.01) / (SIDE as f32 * 1.25);
+        let pixel = wide.fold(pixel, |pixel, wide| pixel.max(wide / corner));
         let color = |i: usize| {
             let right = (i % SIDE) as f32 + 0.5 - middle;
             let up = middle - (i / SIDE) as f32 - 0.5;
@@ -55,6 +61,21 @@ impl Icon {
                 .map_or([0; 4], |b| [b.color[0], b.color[1], b.color[2], 255])
         };
         Self((0..SIDE * SIDE).map(color).collect())
+    }
+
+    /// A gadget from the side that others see of it.
+    pub fn of_gadget(gadget: &Gadget) -> Self {
+        if gadget.place != Some(Place::Arm) {
+            return Self::of(&gadget.boxes);
+        }
+        // The front of an arm that hangs down is the upper side of what it holds up.
+        let up = |[x, y, z]: [f32; 3]| [x, -z, y];
+        let turned = gadget.boxes.iter().map(|part| Cuboid {
+            center: up(part.center),
+            size: up(part.size).map(f32::abs),
+            color: part.color,
+        });
+        Self::of(&turned.collect::<Vec<_>>())
     }
 
     /// The same with every pixel of one color empty.
@@ -102,6 +123,23 @@ mod tests {
     }
 
     #[test]
+    fn a_wide_end_fits_into_an_icon() {
+        let part = |y: f32, z: f32, size, color| Cuboid {
+            center: [0., y, z],
+            size,
+            color,
+        };
+        let shaft = part(0., 0., [0.1, 1., 0.1], [1; 3]);
+        let tips = [-0.4, 0.4].map(|z| part(0.4, z, [0.1, 0.2, 0.2], [2; 3]));
+        let icon = Icon::of(&[shaft, tips[0].clone(), tips[1].clone()]);
+        let tip = |x: usize, y: usize| icon.0[y * SIDE + x][0] == 2;
+        let seen = |inside: fn(usize, usize) -> bool| {
+            (0..SIDE * SIDE).any(|i| inside(i % SIDE, i / SIDE) && tip(i % SIDE, i / SIDE))
+        };
+        assert!(seen(|x, y| x + y + 2 < SIDE) && seen(|x, y| x + y > SIDE));
+    }
+
+    #[test]
     fn a_weapon_points_up_to_the_right() {
         let part = |low: f32, high: f32, color| Cuboid {
             center: [0., (low + high) / 2., 0.],
@@ -122,5 +160,38 @@ mod tests {
         let icon = Icon::enlarged(&face);
         let runs: Vec<_> = icon.runs().filter(|run| run.3 == [4, 5, 6]).collect();
         assert_eq!(runs, [(14, 2, 2, [4, 5, 6]), (14, 3, 2, [4, 5, 6])]);
+    }
+
+    #[test]
+    fn a_shield_shows_its_front_upright() {
+        // Tall along the front of the arm, with something at its upper end.
+        let part = |center, size, shade| Cuboid {
+            center,
+            size,
+            color: [shade; 3],
+        };
+        let mut shield = Gadget {
+            id: "shield".into(),
+            boxes: vec![
+                part([0.1, 0., 0.], [0.05, 0.4, 1.], 1),
+                part([0.2, 0., -0.45], [0.05, 0.4, 0.1], 2),
+            ],
+            place: Some(Place::Arm),
+        };
+        let shades = |icon: &Icon| -> Vec<(usize, u8)> {
+            let whole = icon.0.iter().enumerate().filter(|(_, pixel)| pixel[3] > 0);
+            whole.map(|(i, pixel)| (i / SIDE, pixel[0])).collect()
+        };
+        let front = shades(&Icon::of_gadget(&shield));
+        let rows = |shade| {
+            front
+                .iter()
+                .filter(move |(_, s)| *s == shade)
+                .map(|(row, _)| *row)
+        };
+        assert!(rows(2).count() > 3);
+        assert!(rows(2).max() < rows(1).max());
+        shield.place = None;
+        assert_eq!(Icon::of_gadget(&shield), Icon::of(&shield.boxes));
     }
 }

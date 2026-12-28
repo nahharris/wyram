@@ -127,6 +127,10 @@ defmodule Wyram.Ability do
   punch, says `gesture: true`. Its pose and its facing then show also during the action of another ability,
   if it is listed before that one.
 
+  The arms have only one use at a time. While a gesture of the weapon goes on, one of a gadget has to wait,
+  and the other way around: whichever began first goes on to its end. `turn.creature.combat.arms` says whose
+  gesture showed in the last step, `:weapon`, `:gadget` or nil. `Wyram.Ability.Blow.free?/2` asks for it.
+
   ## Fighting styles
 
   A `Wyram.Character.Style` is a list of abilities that a creature has only while it holds a weapon, or only
@@ -336,6 +340,7 @@ defmodule Wyram.Ability do
   end
 
   @built_in [
+    Wyram.Ability.Block,
     Wyram.Ability.Bounce,
     Wyram.Ability.Crawl,
     Wyram.Ability.Fly,
@@ -414,6 +419,24 @@ defmodule Wyram.Ability do
     end)
   end
 
+  @doc false
+  # How many of these abilities have to run before another one that joins them. Gestures in front stay there,
+  # so that no pose of the new one hides them.
+  @spec place([module()], module()) :: non_neg_integer()
+  def place(abilities, new) do
+    after_them = Map.get(new.__wyram_ability__(), :after, [])
+
+    gestures =
+      if gesture_module?(new), do: [], else: Enum.take_while(abilities, &gesture_module?/1)
+
+    abilities
+    |> Enum.with_index(1)
+    |> Enum.filter(fn {ability, _} ->
+      ability in after_them or new in Map.get(ability.__wyram_ability__(), :before, [])
+    end)
+    |> Enum.reduce(length(gestures), fn {_, place}, most -> max(place, most) end)
+  end
+
   defp misplaced(earlier, later, places) do
     case places do
       %{^earlier => place, ^later => other} when place > other ->
@@ -454,5 +477,7 @@ defmodule Wyram.Ability do
   def guard?(%module{}), do: Map.get(module.__wyram_ability__(), :guard, false)
 
   @doc false
-  def gesture?(%module{}), do: Map.get(module.__wyram_ability__(), :gesture, false)
+  def gesture?(%module{}), do: gesture_module?(module)
+
+  defp gesture_module?(module), do: Map.get(module.__wyram_ability__(), :gesture, false)
 end

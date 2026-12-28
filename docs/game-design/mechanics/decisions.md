@@ -542,3 +542,49 @@ G40. **Scope.** Typed: "Forget about the collecting part. The ammunition will st
 G41. **The same buttons for every ranged weapon.** Typed: "right-click: hold to charge, release to fire. Some weapons (such as a crossbow) would lock on release" and "left-click: melee attack (like hitting the enemy with the weapon instead of shooting) or fire a locked weapon". This replaces the bow of G34, whose quick shot is gone. Letting go of a crossbow before it is loaded still loads nothing.
 
 G42. **Aiming slows down.** Typed after playing: "while charging/holding charged a ranged weapon, you should get as slow as if you were sneaking (the dwarf is aiming, in theory)", and "The loaded crossbow should be pointing forward not in the same relaxed position". So nobody runs with a loaded crossbow. In the air, in a slide, in a roll and on the rope the speed stays.
+
+## Blocking and the remaining weapons (2026-12-27)
+
+By question dialog, after the first six weapons were built.
+
+G43. **Order.** Picked "Blocking and shields" as the next group, against the recommendation (remaining melee first).
+
+G44. **Which weapons remain.** Melee: rapier, greatsword, an axe with one blade, a two-handed axe with two, club and staff. Ranged: pebble, sling and dart. She left out the throwing axe, the throwing spear and the fire gun. Typed: "The dagger and throwing knife should be the same thing", so no separate dagger is built.
+
+G45. **Animations.** Picked "Own full set for each": every new weapon gets all 12 attacks of its own. Against the recommendation (shared moves where they suit).
+
+G46. **The block key.** Picked "X", held. Against the recommendation (middle mouse button).
+
+G47. **How much a block stops.** Picked "Arms 25%, weapon 50%, shield 75%", for hits from the front. Against the recommendation (40%, 60%, 85%).
+
+G48. **What opens a block.** Picked "Heavy hits knock it open (Recommended)": a fully charged heavy hit on a block pushes it down for about a second. Light hits never do.
+
+G49. **Blocking while moving.** Picked "All but the roll (Recommended)": it has its own pose for each movement, and on the ground a blocker walks at sneaking speed.
+
+G50. **Shields.** Picked "All three (Recommended)": buckler, round shield and tower shield.
+
+G51. **Gadget slots.** Picked "Build the gadget slots now": three slots that take any gadget, and the hook moves into one. Against the recommendation (one slot for the other arm). Then picked "Three empty slots": nobody starts with a hook, and Survival has none until gadgets can be found or made. Against the recommendation (the hook already worn).
+
+G52. **Attacking out of a block.** Picked "Shield bash": a left click behind a raised shield pushes the enemy away with little harm. Without a shield the block opens for the blow. Against the recommendation (it always opens).
+
+G53. **Coverage.** Picked "The front, by size (Recommended)": arms and weapons cover a narrow front and a shield a wider one, around the look. A hit from the side or behind lands whole.
+
+G54. **On the rope.** Picked "With the shield on the rope arm (Recommended)": it is strapped on and protects fully.
+
+G55. **With a two-handed weapon.** Picked "On the back, and it protects": the weapon blocks, and the shield on the back stops a part of the harm from behind. Against the recommendation (only for show).
+
+G56. **Projectiles.** Picked "It sticks in the shield (Recommended)".
+
+G57. **A key for each gadget slot.** Typed: "We will have 3 slots, each bound to one key: Z, X, C. Each gadget will need to be controlled by it's own key", with "Shield: tap/hold -> protect" and "Hook: tap -> launch/release, hold -> reel". This replaces X as a block key (G46), and F and R of the hook. Holding the key with no hook out shoots, and reels in once it holds: "Launch, then reel in (Recommended)".
+
+G58. **The gadget bar.** Typed: "The gadgets slots should appear in a second "hot bar" on the right side of the screen (dynamic exhibition means showing when a gadget activates with animation identical to the main hotbar)".
+
+G59. **Only a shield blocks.** Picked "Only a shield blocks": bare arms and weapons don't, and without a shield a dwarf evades. This replaces G5 and G12 for arms and weapons, their 25% and 50% in G47, and the blow out of a block without a shield in G52. A two-handed weapon doesn't block either. The shield on the back stays (G55).
+
+G60. **Other keys.** Typed: "Let Q roll, E crawl, B open the inventory and G will be for dropping items". Dropping items is not built yet, so G stays free for it.
+
+G61. **Attacks while crawling.** Hannah saw a heavy attack lift her off the ground. Picked "Own attacks (Recommended)": each weapon gets a light and a heavy one made for lying on the ground. Spear and hammer: "Low thrusts only (Recommended)". Bow and crossbow: "Both, held flat (Recommended)". The heavy one with bare hands: "Strong punch", which pushes up from the ground, against the recommendation (a leg sweep).
+
+G62. **When a bash comes.** Settled while building G52, not asked: a click while the shield comes up waits for it, one in the step in which the key is let go still bashes, and the shield covers its holder during the bash. One click never gives both a bash and a strike of the weapon. A bash is never heavy, so it knocks no shield open. The smaller the shield, the sooner the next full bash.
+
+G63. **How the back is covered.** Settled while building G55, not asked: a shield covers as wide a part behind the body as it does in front, and never anything ahead. It works in every movement, also in a roll, and without its key. A heavy hit is stopped like any other and doesn't knock it off. It counts from the moment the weapon is in both hands, so a shield never guards the front and the back at once.

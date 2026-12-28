@@ -23,6 +23,8 @@ impl Player {
         // The weapon has the number of a block too.
         hud.set_blocks(vec![
             item(Item::Weapon(1), "short_sword"),
+            item(Item::Gadget(0), "grappling_hook"),
+            item(Item::Gadget(1), "buckler"),
             item(Item::Block(1), "stone"),
             item(Item::Block(2), "dark_oak"),
             item(Item::Block(3), "glass"),
@@ -118,12 +120,12 @@ impl Player {
 fn keys_open_and_close_screens_one_level_at_a_time() {
     let mut hud = Hud::new(Settings::default());
     for (key, screen) in [
-        (KeyCode::KeyE, Screen::Inventory),
-        (KeyCode::KeyE, Screen::Play),
-        (KeyCode::KeyE, Screen::Inventory),
+        (KeyCode::KeyB, Screen::Inventory),
+        (KeyCode::KeyB, Screen::Play),
+        (KeyCode::KeyB, Screen::Inventory),
         (KeyCode::Escape, Screen::Play),
         (KeyCode::Escape, Screen::Menu),
-        (KeyCode::KeyE, Screen::Menu),
+        (KeyCode::KeyB, Screen::Menu),
         (KeyCode::Escape, Screen::Play),
     ] {
         hud.press(key);
@@ -189,9 +191,9 @@ fn menus_and_the_inventory_show_while_the_interface_is_hidden() {
     player.hud.press(KeyCode::F1);
     player.hud.press(KeyCode::Escape);
     assert!(player.draw(vec![]).is_empty());
-    player.hud.press(KeyCode::KeyE);
+    player.hud.press(KeyCode::KeyB);
     assert!(!player.texts().is_empty());
-    player.hud.press(KeyCode::KeyE);
+    player.hud.press(KeyCode::KeyB);
     assert!(player.draw(vec![]).is_empty());
 }
 
@@ -352,23 +354,23 @@ fn the_controls_name_every_key_and_mouse_button() {
         "Space: Jump",
         "Left Ctrl or W W: Run",
         "Left Shift: Sneak",
-        "C: Crawl",
+        "E: Crawl",
         "Q: Roll",
         "V: Toggle flight",
         "Left Ctrl or W W: Fly fast",
         "Space: Fly up or rise",
         "Left Shift: Down or dive",
-        "F: Shoot hook",
-        "Tap F on rope: New hook",
+        "Z X C: Use gadget",
+        "Tap its key: Shoot hook",
+        "Tap on rope: Let go",
+        "Hold on rope: Reel in",
         "W A S D on rope: Swing",
-        "R on rope: Reel in",
         "Space in swing: Kick off",
-        "Hold F on rope: Let go",
         "Left Shift: Let out rope",
         "Left click: Strike or break",
         "Right click: Use or place",
         "Hold right click: Heavy strike",
-        "E: Inventory",
+        "B: Inventory",
         "M: Map",
         "1 to 9: Hotbar slot",
         "Wheel: Scroll slots",
@@ -402,19 +404,35 @@ fn movement_keys_on_the_controls_screen_send_the_named_intent() {
     assert!(press(KeyCode::ControlLeft, "Left Ctrl or W W: Run").running);
     assert!(press(KeyCode::ControlLeft, "Left Ctrl or W W: Fly fast").running);
     assert!(press(KeyCode::ShiftLeft, "Left Shift: Sneak").sneaking);
-    assert!(press(KeyCode::KeyC, "C: Crawl").crawling);
+    assert!(press(KeyCode::KeyE, "E: Crawl").crawling);
     assert!(press(KeyCode::KeyQ, "Q: Roll").rolling);
     assert_eq!(press(KeyCode::KeyQ, "Q: Roll").roll_request, 1);
     assert_eq!(press(KeyCode::KeyV, "V: Toggle flight").flight_request, 1);
     assert_eq!(press(KeyCode::Space, "Space: Jump").jump_request, 1);
     assert!(press(KeyCode::Space, "Space in swing: Kick off").jump);
-    assert!(press(KeyCode::KeyR, "R on rope: Reel in").reeling);
     assert!(press(KeyCode::ShiftLeft, "Left Shift: Let out rope").sneaking);
-    assert_eq!(
-        press(KeyCode::KeyF, "Tap F on rope: New hook").hook_request,
-        1
-    );
-    assert!(press(KeyCode::KeyF, "Hold F on rope: Let go").hook);
+    // Each key belongs to one slot, and nothing else.
+    let without = press(KeyCode::KeyG, movement);
+    for (i, key) in [KeyCode::KeyZ, KeyCode::KeyX, KeyCode::KeyC]
+        .into_iter()
+        .enumerate()
+    {
+        let intent = press(key, "Z X C: Use gadget");
+        for (slot, gadget) in intent.gadgets.0.iter().enumerate() {
+            assert_eq!(
+                (gadget.press.count, gadget.held),
+                ((slot == i) as u64, slot == i)
+            );
+        }
+        let gadgets = without.gadgets;
+        assert!(crate::Intent { gadgets, ..intent } == without);
+    }
+    assert_eq!(without.gadgets, Default::default());
+    // G is kept for dropping items, and F and R are free.
+    let idle = press(KeyCode::F2, movement);
+    for key in [KeyCode::KeyG, KeyCode::KeyF, KeyCode::KeyR] {
+        assert!(press(key, movement) == idle);
+    }
 }
 
 #[test]
@@ -613,7 +631,7 @@ fn blocks_are_clicked_dragged_and_removed_in_the_hotbar() {
         player.hud.hotbar.slots[..4],
         [block(1), block(2), block(3), None]
     );
-    player.hud.press(KeyCode::KeyE);
+    player.hud.press(KeyCode::KeyB);
     player.hud.press(KeyCode::Digit5);
     let glass = player.find("Glass");
     player.click(glass, PointerButton::Primary);
@@ -640,7 +658,7 @@ fn blocks_are_clicked_dragged_and_removed_in_the_hotbar() {
 #[test]
 fn a_weapon_goes_into_the_hotbar_and_stays_there_for_the_next_session() {
     let mut player = Player::new(Settings::default());
-    player.hud.press(KeyCode::KeyE);
+    player.hud.press(KeyCode::KeyB);
     player.hud.press(KeyCode::Digit2);
     let sword = player.find("Short sword");
     player.click(sword, PointerButton::Primary);
@@ -1164,10 +1182,10 @@ fn dynamic_carousel_fades_the_center_after_assignment_and_hidden_suppresses_it()
         carousel: Dynamic,
         ..Settings::default()
     });
-    player.hud.press(KeyCode::KeyE);
+    player.hud.press(KeyCode::KeyB);
     let glass = player.find("Glass");
     player.click(glass, PointerButton::Primary);
-    player.hud.press(KeyCode::KeyE);
+    player.hud.press(KeyCode::KeyB);
     assert_eq!(player.hud.hotbar.block(), Some(3));
     let frame_alpha = |player: &mut Player, dt| {
         player
@@ -1188,7 +1206,7 @@ fn dynamic_carousel_fades_the_center_after_assignment_and_hidden_suppresses_it()
     player.hud.hotbar.scroll(-1);
     assert!(player.shortcuts().is_empty());
     assert_eq!(frame_alpha(&mut player, 0.5), None);
-    player.hud.press(KeyCode::KeyE);
+    player.hud.press(KeyCode::KeyB);
     assert_eq!(player.shortcuts().len(), 9);
 }
 
@@ -1492,10 +1510,10 @@ fn inventory_only_reveals_a_changed_selected_item_on_return_to_play() {
         ..Settings::default()
     });
     for changed in [true, false] {
-        player.hud.press(KeyCode::KeyE);
+        player.hud.press(KeyCode::KeyB);
         let glass = player.find("Glass");
         player.click(glass, PointerButton::Primary);
-        player.hud.press(KeyCode::KeyE);
+        player.hud.press(KeyCode::KeyB);
         assert_eq!(player.texts().contains(&"Glass".into()), changed);
         player.advance(vec![], 2.1);
         let texts = player.texts();
@@ -1612,4 +1630,138 @@ fn the_label_of_a_hit_stays_on_the_screen() {
     assert!(first(-1.2) >= EDGE);
     assert_eq!(first(-1.2), first(-0.9));
     assert!(first(0.) > 100.);
+}
+
+impl Player {
+    /// The keys on the gadget bar with the middle of their places.
+    fn gadget_keys(&mut self) -> Vec<(String, Pos2)> {
+        let right = self.size.x - 20.;
+        let mut keys = self.frame(vec![]);
+        keys.retain(|(text, place)| ["Z", "X", "C"].contains(&&**text) && place.x > right);
+        // Each text has a shadow.
+        keys.dedup_by(|a, b| a.0 == b.0);
+        keys
+    }
+
+    fn gadget_slot(&mut self, slot: usize) -> Pos2 {
+        self.gadget_keys()[slot].1 - vec2(20., 0.)
+    }
+}
+
+#[test]
+fn gadgets_go_into_and_out_of_their_own_slots_and_are_remembered() {
+    let mut player = Player::new(Settings::default());
+    assert_eq!(player.hud.gadgets.slots, [None; 3]);
+    let hotbar = player.hud.hotbar.slots;
+    player.hud.press(KeyCode::KeyB);
+    // A click fills the first free slot, and a second one changes nothing.
+    let hook = player.find("Grappling hook");
+    player.click(hook, PointerButton::Primary);
+    player.click(hook, PointerButton::Primary);
+    assert_eq!(player.hud.gadgets.slots, [Some(0), None, None]);
+    // Dragged to another slot, it is only there. Slots swap.
+    let last = player.gadget_slot(2);
+    player.drag(hook, last);
+    assert_eq!(player.hud.gadgets.slots, [None, None, Some(0)]);
+    let buckler = player.find("Buckler");
+    player.click(buckler, PointerButton::Primary);
+    let first = player.gadget_slot(0);
+    player.drag(first, last);
+    assert_eq!(player.hud.gadgets.slots, [Some(0), None, Some(1)]);
+
+    // A gadget doesn't fit into the hotbar, nor a weapon or a block into a gadget slot.
+    let number = player.frame(vec![]).into_iter().find(|text| text.0 == "1");
+    let shortcut = number.unwrap().1 + vec2(20., 0.);
+    player.drag(buckler, shortcut);
+    player.drag(first, shortcut);
+    for name in ["Short sword", "Stone"] {
+        let from = player.find(name);
+        player.drag(from, first);
+    }
+    assert_eq!(player.hud.hotbar.slots, hotbar);
+    assert_eq!(player.hud.gadgets.slots, [Some(0), None, Some(1)]);
+
+    let saved: Settings =
+        serde_json::from_str(&serde_json::to_string(&player.hud.settings).unwrap()).unwrap();
+    assert_eq!(
+        Player::new(saved.clone()).hud.gadgets.slots,
+        [Some(0), None, Some(1)]
+    );
+    // A gadget that is gone from the game leaves its slot empty, and so does the name of something else.
+    let gadgets = ["game:lost", "game:stone", "game:buckler"].map(|name| Some(name.to_owned()));
+    let gone = Settings {
+        gadgets: gadgets.to_vec(),
+        ..saved
+    };
+    assert_eq!(Player::new(gone).hud.gadgets.slots, [None, None, Some(1)]);
+
+    player.click(first, PointerButton::Secondary);
+    assert_eq!(player.hud.gadgets.slots, [None, None, Some(1)]);
+    assert_eq!(
+        player.hud.settings.gadgets,
+        [None, None, Some("game:buckler".into())]
+    );
+}
+
+#[test]
+fn the_gadget_bar_opens_on_use_and_closes_like_the_hotbar() {
+    use settings::Visibility::*;
+    let mut player = Player::new(Settings {
+        gadget_bar: Dynamic,
+        ..Settings::default()
+    });
+    player.hud.gadgets.slots = [None, Some(0), None];
+    let count = |player: &mut Player| player.gadget_keys().len();
+    assert_eq!(count(&mut player), 0);
+    // An empty slot has nothing to show.
+    player.hud.use_gadget(0);
+    assert_eq!(count(&mut player), 0);
+    player.hud.use_gadget(1);
+    // One more on each side per tenth of a second, then three seconds of all, and back.
+    for expected in [1, 3, 3, 3, 3] {
+        assert_eq!(count(&mut player), expected);
+    }
+    for _ in 0..30 {
+        assert_eq!(count(&mut player), 3);
+    }
+    for expected in [3, 3, 3, 1, 0] {
+        assert_eq!(count(&mut player), expected);
+    }
+    player.hud.settings.gadget_bar = Always;
+    assert_eq!(count(&mut player), 3);
+    player.hud.settings.gadget_bar = Hidden;
+    player.hud.use_gadget(1);
+    assert_eq!(count(&mut player), 0);
+    player.hud.press(KeyCode::KeyB);
+    player.frame(vec![]);
+    assert_eq!(count(&mut player), 3);
+}
+
+#[test]
+fn survival_offers_and_shows_no_gadgets() {
+    let mut player = Player::new(Settings::default());
+    player.hud.gadgets.slots = [Some(0), None, None];
+    player.hud.survival = true;
+    assert!(player.gadget_keys().is_empty());
+    player.hud.press(KeyCode::KeyB);
+    let texts = player.texts();
+    assert!(texts.contains(&"Short sword".into()) && !texts.contains(&"Buckler".into()));
+    assert!(player.gadget_keys().is_empty());
+}
+
+#[test]
+fn the_gadget_bar_is_clear_of_the_map_in_the_smallest_window() {
+    for size in [vec2(480., 360.), vec2(640., 360.)] {
+        let mut player = Player::new(Settings::default());
+        player.size = size;
+        player.frame(vec![]);
+        let keys = player.gadget_keys();
+        assert_eq!(keys.len(), 3);
+        let window = Rect::from_min_size(Pos2::ZERO, size);
+        assert!(
+            keys[0].1.y - 12. > crate::navigation::minimap_bottom(window),
+            "{keys:?}"
+        );
+        assert!(window.contains(keys[2].1));
+    }
 }

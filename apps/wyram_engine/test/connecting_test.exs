@@ -126,7 +126,7 @@ defmodule Wyram.Engine.ConnectingTest do
     end
 
     body = State.new(%Body{}, [%Wyram.Ability.Hook{}, %Walk{}], {0.875, 0.0, 0.5})
-    input = %{Input.idle() | hook_request: 1}
+    input = %{Input.idle() | gadget_request: 1}
 
     step = fn body, terrain ->
       {:ok, %{one: next}} = Step.advance([{:one, body, input}], terrain)

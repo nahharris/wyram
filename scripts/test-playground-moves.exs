@@ -1,7 +1,7 @@
 # Runs inside the packaged playground. Use the game's character owner and issue one
 # client packet per tick. Only the clock is manual, as in characters_test.exs.
 defmodule Wyram.Playground.Moves do
-  alias Wyram.Character.{Hit, State}
+  alias Wyram.Character.{Hit, State, Weapon}
   alias Wyram.Engine.{Characters, Collision, PluginManager}
   alias Wyram.Playground
   alias Wyram.Playground.Course
@@ -13,7 +13,7 @@ defmodule Wyram.Playground.Moves do
   @dive [pitch: -1.2] ++ @run
 
   # The keys that act once per press, and what counts them.
-  @presses [jump: :jumps, hook: :hooks, rolling: :rolls, punching: :punches, kicking: :kicks]
+  @presses [jump: :jumps, gadget_1: :hooks, rolling: :rolls, punching: :punches, kicking: :kicks]
 
   def run do
     for course <- Playground.courses() do
@@ -23,8 +23,8 @@ defmodule Wyram.Playground.Moves do
     combinations()
 
     strikes([], :blunt, [
-      ~w(punch shoulder leg_sweep uppercut air_kick rope_kick),
-      ~w(kick flying_kick two_foot_kick rising_kick stomp swing_kick)
+      ~w(punch shoulder leg_sweep uppercut crawling_punch air_kick rope_kick),
+      ~w(kick flying_kick two_foot_kick rising_kick crawling_push stomp swing_kick)
     ])
 
     first_strikes()
@@ -32,36 +32,40 @@ defmodule Wyram.Playground.Moves do
     shots()
     bolts()
     under_fire()
+    behind_a_shield()
+    shield_on_the_back()
+    against_a_shield()
+    bash_with_a_shield()
 
     for left <- [false, true] do
       strikes([weapon: weapon("short_sword"), left_handed: left], :cut, [
-        ~w(slash passing_slash low_cut quick_stab air_slash rope_slash),
-        ~w(big_slash leaping_cut rising_slash rising_cut downward_stab spinning_cut)
+        ~w(slash passing_slash low_cut quick_stab crawling_slash air_slash rope_slash),
+        ~w(big_slash leaping_cut rising_slash rising_cut crawling_stab downward_stab spinning_cut)
       ])
 
       strikes([weapon: weapon("spear"), left_handed: left], :pierce, [
-        ~w(thrust spear_charge low_thrust short_jab diving_thrust rope_thrust),
-        ~w(overhead_stab driving_thrust sliding_stab vaulting_thrust downward_plunge long_plunge)
+        ~w(thrust spear_charge low_thrust short_jab crawling_thrust diving_thrust rope_thrust),
+        ~w(overhead_stab driving_thrust sliding_stab vaulting_thrust crawling_lunge downward_plunge long_plunge)
       ])
 
       strikes([weapon: weapon("battle_hammer"), left_handed: left], :blunt, [
-        ~w(hammer_swing running_swing hammer_sweep hammer_jab hammer_chop rope_swing),
-        ~w(overhead_smash ram upward_swing rising_swing ground_smash rope_smash)
+        ~w(hammer_swing running_swing hammer_sweep hammer_jab crawling_hammer_jab hammer_chop rope_swing),
+        ~w(overhead_smash ram upward_swing rising_swing crawling_ram ground_smash rope_smash)
       ])
 
       strikes([weapon: weapon("throwing_knife"), left_handed: left], :pierce, [
-        ~w(knife_stab passing_stab low_stab rising_stab falling_stab rope_stab),
-        ~w(knife_throw running_throw sliding_throw rising_throw falling_throw rope_throw)
+        ~w(knife_stab passing_stab low_stab rising_stab crawling_knife_stab falling_stab rope_stab),
+        ~w(knife_throw running_throw sliding_throw rising_throw crawling_throw falling_throw rope_throw)
       ])
 
       strikes([weapon: weapon("bow"), left_handed: left], [:blunt, :pierce], [
-        ~w(slash passing_slash low_cut quick_stab air_slash rope_slash),
-        ~w(bow_shot running_bow_shot sliding_bow_shot rising_bow_shot falling_bow_shot
+        ~w(slash passing_slash low_cut quick_stab crawling_stab air_slash rope_slash),
+        ~w(bow_shot running_bow_shot sliding_bow_shot rising_bow_shot crawling_bow_shot falling_bow_shot
            rope_bow_shot)
       ])
 
       strikes([weapon: weapon("crossbow"), left_handed: left], :blunt, [
-        ~w(crossbow_jab crossbow_ram sliding_crossbow_sweep rising_crossbow_swing
+        ~w(crossbow_jab crossbow_ram sliding_crossbow_sweep rising_crossbow_swing crawling_crossbow_jab
            falling_crossbow_chop rope_crossbow_swing)
       ])
 
@@ -70,7 +74,7 @@ defmodule Wyram.Playground.Moves do
         :pierce,
         [
           # Whoever aims with it is too slow to run or slide.
-          ["crossbow_shot", nil, nil, "rising_crossbow_shot"] ++
+          ["crossbow_shot", nil, nil, "rising_crossbow_shot", "crawling_crossbow_shot"] ++
             ["falling_crossbow_shot", "rope_crossbow_shot"]
         ],
         &loaded/1
@@ -95,7 +99,8 @@ defmodule Wyram.Playground.Moves do
   defp start("combat"), do: "row"
 
   # `always` are keys that stay down all the way.
-  defp play(course, start, route, always \\ []) do
+  # `change` can give the creatures something else before they come into the world.
+  defp play(course, start, route, always \\ [], change \\ & &1) do
     IO.puts("Playing #{course.id} from #{start}")
     blocks = PluginManager.blocks()
     chunks = Course.terrain(course, &Map.fetch!(blocks, &1))
@@ -106,7 +111,11 @@ defmodule Wyram.Playground.Moves do
 
     # Its creatures, where the course has them instead of the whole playground.
     placed = Map.new(PluginManager.placed(), &{&1.id, &1})
-    others = for {id, _, at, _} <- course.creatures, do: %{Map.fetch!(placed, id) | position: at}
+
+    others =
+      for {id, _, at, _} <- course.creatures,
+          do: change.(%{Map.fetch!(placed, id) | position: at})
+
     definitions = [dwarf | others]
 
     {:ok, owner} =
@@ -115,6 +124,7 @@ defmodule Wyram.Playground.Moves do
         tick: false,
         definitions: definitions,
         weapons: PluginManager.weapons(),
+        gadgets: PluginManager.gadgets(),
         collision: collision
       )
 
@@ -159,8 +169,9 @@ defmodule Wyram.Playground.Moves do
       "pitch" => 0.0,
       "jump" => false,
       "jump_request" => player.jumps,
-      "hook" => false,
-      "hook_request" => player.hooks,
+      "gadget_1_worn" => gadget("grappling_hook"),
+      "gadget_1" => false,
+      "gadget_1_request" => player.hooks,
       "roll_request" => player.rolls,
       "punch_request" => player.punches,
       "kick_request" => player.kicks,
@@ -274,7 +285,7 @@ defmodule Wyram.Playground.Moves do
   end
 
   defp finish("hook", player) do
-    shot = tick(player, hook: true)
+    shot = tick(player, gadget_1: true)
     missed = until(shot, [], &(rope(&1).state == :ready))
     shoot(missed, 0.5)
   end
@@ -289,7 +300,8 @@ defmodule Wyram.Playground.Moves do
         |> until(@walk, &(&1.mode == :swing and &1.z < z - 0.55 * rope(&1).length))
       end)
 
-    5 = last.hooks
+    # The first shot, and four times one tap that lets go and one that shoots.
+    9 = last.hooks
 
     last
     |> tick(jump: true, forward: 1.0)
@@ -299,7 +311,7 @@ defmodule Wyram.Playground.Moves do
   defp finish("reel", player) do
     player
     |> shoot_at(23.7, 0)
-    |> until([reeling: true] ++ @walk, &hanging?/1)
+    |> until([gadget_1: true] ++ @walk, &hanging?/1)
     |> until([jump: true] ++ @walk, &(&1.grounded and height(&1) == 24))
   end
 
@@ -359,9 +371,13 @@ defmodule Wyram.Playground.Moves do
 
   defp shoot_at(p, y, z), do: shoot(p, :math.atan2(y - p.view.y, p.view.z - z))
 
+  # A tap lets go of the hook that is still out.
   defp shoot(p, pitch) do
-    p |> tick(hook: true, pitch: pitch) |> until([], &(rope(&1).state == :attached), 40)
+    p = if rope(p.view).state == :ready, do: p, else: tap(p)
+    p |> tick(gadget_1: true, pitch: pitch) |> until([], &(rope(&1).state == :attached), 40)
   end
+
+  defp tap(p), do: p |> tick(gadget_1: true) |> tick([])
 
   # A light and a heavy attack on a dummy out of every movement, with the keys of a player. `prepare` is what
   # the player does first.
@@ -374,7 +390,7 @@ defmodule Wyram.Playground.Moves do
           [{[punching: true], 0.0}, {[kicking: true], 0.35}]
           |> Enum.zip(attacks)
           |> Enum.zip(kinds(kinds)) do
-      [stand, run, low, roll, air, rope] = names
+      [stand, run, low, roll, lie, air, rope] = names
       down? = air in ["stomp", "downward_stab", "downward_plunge", "ground_smash"]
 
       play = fn start, name, route ->
@@ -413,16 +429,30 @@ defmodule Wyram.Playground.Moves do
         strike.(rolled, "heavy", [], roll, 1.0)
       end)
 
+      play.("row", lie, fn player ->
+        near = until(player, @walk, &(&1.z < -2.0))
+        lying = until(near, [crawling: true], &(&1.posture == :prone))
+        strike.(lying, "heavy", [crawling: true], lie, 1.0)
+      end)
+
       play.("platform", air, fn player ->
         edge = until(player, @run, &(not &1.grounded and &1.z < -0.2))
         # A kick ahead begins beside the dummy, and a stomp above it.
-        [place, height] = if down?, do: [-3.5, 3.2], else: [-2.2, 1.6]
+        # What is thrown leaves the hand only a moment later, so that begins higher.
+        [place, height] =
+          cond do
+            down? -> [-3.5, 3.2]
+            air == "falling_throw" -> [-2.2, 2.4]
+            true -> [-2.2, 1.6]
+          end
+
         steer = &[forward: min(1.0, max(-1.0, (&1.z - place) * 2)), running: true]
         falling = until(edge, steer, &(height(&1) < height))
         strike.(falling, "below", steer, air, 1.1)
       end)
 
       play.("swing", rope, fn player ->
+        early = if rope == "rope_throw", do: 1.6, else: early
         held = player |> until(@walk, &(&1.z < 6.8)) |> shoot_at(13.5, -2.0)
         swinging = until(held, @walk, &(&1.mode == :swing and &1.z < early - 1.2))
         strike.(swinging, "swing", @walk, rope, 1.1)
@@ -431,7 +461,7 @@ defmodule Wyram.Playground.Moves do
   end
 
   # A sword also stabs.
-  defp kind(name, :cut) when name in ["quick_stab", "downward_stab"], do: :pierce
+  defp kind(name, :cut) when name in ["quick_stab", "crawling_stab", "downward_stab"], do: :pierce
   defp kind(_, kind), do: kind
 
   # Both strikes of a weapon on the body, from further away than anything shorter reaches. A tap on the
@@ -513,7 +543,10 @@ defmodule Wyram.Playground.Moves do
       aim = &(aim(player, "heavy").(&1) ++ armed)
       drawn = Enum.reduce(1..25, standing, fn _, p -> tick(p, &(aim.(&1) ++ [kicking: true])) end)
       %{part: 1.0, away: false} = draw(drawn.view)
-      thrown = tick(drawn, aim)
+      # The knife leaves the hand when the arm is ahead.
+      swinging = Enum.reduce(1..3, drawn, fn _, p -> tick(p, aim) end)
+      [] = entities(player)
+      thrown = tick(swinging, aim)
       %{away: true} = draw(thrown.view)
       [%{state: :flying, kind: "wyram:throwing_knife"}] = entities(player)
       landed = until(thrown, armed, fn _ -> hit?(player, "heavy") end, 40)
@@ -600,6 +633,221 @@ defmodule Wyram.Playground.Moves do
     end)
   end
 
+  @shields ~w(buckler round_shield tower_shield)
+
+  # Every blow of every weapon on a creature behind every shield. A quarter lands from ahead, all of it from
+  # behind, and after a heavy one the next lands whole until the shield is up again.
+  defp behind_a_shield do
+    for shield <- @shields do
+      worn = Enum.at(PluginManager.gadgets(), gadget(shield))
+      change = &if(&1.id == "dummy_blocker", do: %{&1 | gadget: worn}, else: &1)
+
+      route = fn player ->
+        blocks? = &match?(%{id: "wyram:block", part: 1.0}, &1.pose)
+        blocked = until(player, @walk, fn _ -> blocks?.(dummy(player, "blocker")) end)
+
+        hits =
+          for %{style: style, projectile: shot} <- PluginManager.weapons(),
+              settings <- style.abilities,
+              do: {settings, shot}
+
+        blocked =
+          Enum.reduce(hits, blocked, fn {settings, shot}, player ->
+            harm = Map.get(settings, :harm, 0.4)
+            kind = Map.get_lazy(settings, :kind, fn -> shot.kind end)
+            hit = %Hit{kind: kind, harm: harm, way: {0.0, 0.0, -1.0}}
+
+            player
+            |> lands(hit, harm / 4)
+            |> lands(%{hit | way: {0.0, 0.0, 1.0}}, harm)
+            |> lands(%{hit | way: nil}, harm)
+            |> lands(%{hit | heavy: true}, harm / 4)
+            |> lands(hit, harm)
+            |> until([], fn _ -> blocks?.(dummy(player, "blocker")) end, 90)
+          end)
+
+        near =
+          until(
+            blocked,
+            @walk ++ [weapon: weapon("short_sword")],
+            &(&1.z - dummy(player, "blocker").z < 1.9)
+          )
+
+        IO.puts("  a slash on #{shield}")
+
+        slashed =
+          strike(
+            near,
+            "blocker",
+            [punching: true],
+            [weapon: weapon("short_sword")],
+            "slash",
+            0.5,
+            :cut
+          )
+
+        true = struck(dummy(slashed, "blocker")).harm < 0.1
+        slashed
+      end
+
+      play(yard(89.5), "yard", route, [], change)
+    end
+  end
+
+  # With every weapon for both hands the same creature has each shield on the back, also while it holds the key.
+  defp shield_on_the_back do
+    both = Enum.filter(PluginManager.weapons(), &Weapon.both_hands?/1)
+    true = length(both) >= 3
+
+    for shield <- @shields, %{id: id} = held <- both do
+      IO.puts("  #{shield} on the back, with #{id}")
+      worn = Enum.at(PluginManager.gadgets(), gadget(shield))
+
+      change =
+        &if(&1.id == "dummy_blocker", do: %{&1 | gadget: worn, weapon: held}, else: &1)
+
+      play(yard(89.5), "yard", &guarded_behind/1, [], change)
+    end
+  end
+
+  defp guarded_behind(player) do
+    player = Enum.reduce(1..30, player, fn _, player -> tick(player, []) end)
+    true = dummy(player, "blocker").pose == nil
+
+    # It looks along Z.
+    for heavy <- [false, true], reduce: player do
+      player ->
+        hit = %Hit{kind: :cut, harm: 0.4, heavy: heavy}
+
+        player
+        |> lands(%{hit | way: {0.0, 0.0, 1.0}}, 0.24)
+        |> lands(%{hit | way: {0.0, 0.0, -1.0}}, 0.4)
+        |> lands(%{hit | way: {0.0, -1.0, 0.0}}, 0.4)
+        |> lands(%{hit | way: nil}, 0.4)
+    end
+  end
+
+  defp lands(player, hit, harm) do
+    :ok = Characters.hit("dummy_blocker", hit, player.owner)
+    player = tick(player, [])
+    true = abs(struck(dummy(player, "blocker")).harm - harm) < 1.0e-6
+    player
+  end
+
+  # The striker comes no closer, so the player walks up to it behind each shield.
+  defp against_a_shield do
+    for shield <- [nil | @shields] do
+      keys = [gadget_2: true, gadget_2_worn: shield && gadget(shield), yaw: 0.0]
+
+      play(yard(95.5), "yard", fn player ->
+        # Survival has no shields yet and Creative no harm, so this player is one of the other creatures.
+        :sys.replace_state(player.owner, &put_in(&1.bodies["player"].play_mode, :mortal))
+        up = Enum.reduce(1..40, player, fn _, p -> tick(p, keys) end)
+        near = until(up, @walk ++ keys, &(&1.z < -1.4))
+        light = until(near, keys, &(&1.health < 1.0))
+        first = 1.0 - light.view.health
+        heavy = until(light, keys, &(&1.health < light.view.health - 0.05))
+        second = light.view.health - heavy.view.health
+
+        IO.puts(
+          "  behind #{shield || "nothing"}: harm #{Float.round(first, 3)}, #{Float.round(second, 3)}"
+        )
+
+        if shield do
+          true = first < 0.1 and second < 0.2
+          "wyram:block_open" = heavy.view.pose.id
+          until(heavy, keys, &match?(%{id: "wyram:block", part: 1.0}, &1.pose), 100)
+        else
+          true = first > 0.2 and second > 0.4
+          heavy
+        end
+      end)
+    end
+  end
+
+  # Every shield on a creature that stands ahead, in either hand and in every movement that the attacks have.
+  defp bash_with_a_shield do
+    for shield <- @shields, left <- [false, true] do
+      IO.puts("Bashing with #{shield}")
+      worn = [gadget_2_worn: gadget(shield), weapon: weapon("short_sword"), left_handed: left]
+      up = [gadget_2: true] ++ worn
+      slide = [sneaking: true] ++ @run
+      course = Playground.course("combat")
+      # Any of them is up after 25 steps.
+      ready = fn player, keys ->
+        Enum.reduce(1..25, player, fn _, p -> tick(p, keys ++ up) end)
+      end
+
+      bash = fn player, id, others, name ->
+        others = if is_function(others), do: &(others.(&1) ++ up), else: others ++ up
+        strike(player, id, [punching: true], others, name, 1.0)
+      end
+
+      row = &play(course, "row", &1, worn)
+
+      row.(fn player ->
+        near = until(player, @walk, &(&1.z < -2.0))
+        near |> ready.([]) |> bash.("heavy", [], "bash")
+      end)
+
+      row.(fn player ->
+        lying =
+          player
+          |> until(@walk, &(&1.z < -2.0))
+          |> until([crawling: true], &(&1.posture == :prone))
+
+        lying |> ready.(crawling: true) |> bash.("heavy", [crawling: true], "bash_crawl")
+      end)
+
+      row.(fn player ->
+        sliding =
+          player
+          |> until(@run, &(&1.z < 1.8))
+          |> until(slide ++ up, &(&1.z < -1.7 and match?(%{kind: :slide}, &1.action)))
+
+        bash.(sliding, "heavy", slide, "bash_slide")
+      end)
+
+      # Only the quick one is up before it has slowed the run down.
+      if shield == "buckler" do
+        row.(fn player ->
+          running = until(player, @run, &(&1.z < -1.0))
+          raised = Enum.reduce(1..5, running, fn _, player -> tick(player, @run ++ up) end)
+          bash.(raised, "heavy", @run, "bash_run")
+        end)
+      end
+
+      play(
+        course,
+        "platform",
+        fn player ->
+          edge = until(player, @walk, &(not &1.grounded and &1.z < -0.2))
+          steer = &[forward: min(1.0, max(-1.0, (&1.z + 2.2) * 2))]
+          falling = until(edge, &(steer.(&1) ++ up), &(height(&1) < 1.6))
+          bash.(falling, "below", steer, "bash_air")
+        end,
+        worn
+      )
+
+      play(
+        course,
+        "swing",
+        fn player ->
+          held = player |> until(@walk, &(&1.z < 6.8)) |> shoot_at(13.5, -2.0)
+          swinging = until(held, @walk ++ up, &(&1.mode == :swing and &1.z < -1.2))
+          bash.(swinging, "swing", @walk, "bash_rope")
+        end,
+        worn
+      )
+    end
+  end
+
+  # The yard with its start in front of one of the two.
+  defp yard(x) do
+    course = Playground.course("combat")
+    %{course | starts: [{"yard", {x, 0.0, 2.5}} | List.keydelete(course.starts, "yard", 0)]}
+  end
+
   defp arrows(player), do: Enum.filter(entities(player), &(&1.kind == "wyram:arrow"))
 
   defp loaded(player, others \\ []) do
@@ -613,6 +861,8 @@ defmodule Wyram.Playground.Moves do
 
   # Its place in the list that the client gets.
   defp weapon(id), do: Enum.find_index(PluginManager.weapons(), &(&1.id == "wyram:" <> id))
+
+  defp gadget(id), do: Enum.find_index(PluginManager.gadgets(), &(&1.id == "wyram:" <> id))
 
   defp entities(player), do: Wyram.Entities.snapshots(:sys.get_state(player.owner).entities)
   defp draw(view), do: Enum.find(view.shown, &(&1.kind == :draw)).data
@@ -629,16 +879,20 @@ defmodule Wyram.Playground.Moves do
   defp strike(player, id, keys, others, name, speed, kind \\ :blunt) do
     others = if is_function(others), do: others, else: fn _ -> others end
 
+    count = hits(player, id) + 1
     aim = aim(player, id)
     pressed = tick(player, &(aim.(&1) ++ keys ++ others.(&1)))
     released = tick(pressed, &(aim.(&1) ++ others.(&1)))
     "wyram:" <> shown = released.view.pose.id
     ^name = String.replace_suffix(shown, "_left", "")
 
+    # What is thrown leaves the hand a moment later, and goes where the player looks then.
+    after_it = if name =~ "throw", do: &(aim.(&1) ++ others.(&1)), else: others
+
     # A stomp lands on its way down.
-    struck = until(released, others, fn _ -> hit?(player, id) end, 15)
+    struck = until(released, after_it, fn _ -> hits(player, id) >= count end, 15)
     struck = Enum.reduce(1..10, struck, fn _, struck -> tick(struck, others) end)
-    %{count: 1, kind: ^kind, harm: harm, speed: gain} = struck(dummy(struck, id))
+    %{count: ^count, kind: ^kind, harm: harm, speed: gain} = struck(dummy(struck, id))
     IO.puts("  #{name}: harm #{Float.round(harm, 3)}, speed #{Float.round(gain, 2)}")
     true = harm > 0 and gain >= speed
     struck
@@ -652,8 +906,10 @@ defmodule Wyram.Playground.Moves do
     end
   end
 
-  defp hit?(player, id),
-    do: Enum.any?(dummy(player, id).shown, &(&1.kind == :hit and &1.data.count > 0))
+  defp hit?(player, id), do: hits(player, id) > 0
+
+  defp hits(player, id),
+    do: Enum.find_value(dummy(player, id).shown, 0, &(&1.kind == :hit && &1.data.count))
 
   defp combinations do
     # A longer run-up to the first swing, with a trampoline and deep water beyond it.
@@ -677,7 +933,7 @@ defmodule Wyram.Playground.Moves do
 
       swung =
         jumped
-        |> tick([hook: true, pitch: pitch] ++ @run)
+        |> tick([gadget_1: true, pitch: pitch] ++ @run)
         |> until(@run, &(&1.mode == :swing and &1.z < -13))
 
       released = tick(swung, @jump)
@@ -703,11 +959,12 @@ defmodule Wyram.Playground.Moves do
 
     play(course, "cliff", fn p ->
       top = finish("reel", p)
-      free = until(top, [hook: true], &(rope(&1).state == :ready))
+      free = tap(top)
+      :ready = rope(free.view).state
       first = free |> until(@walk, &(&1.z < -6.5)) |> shoot_at(36.5, -19.5)
       swung = until(first, @walk, &(&1.mode == :swing and &1.z < -24))
       next = shoot_at(swung, 39.5, -39.5)
-      true = next.hooks == swung.hooks + 1
+      true = next.hooks == swung.hooks + 2
       false = next.view.grounded
       [_, _, z] = rope(next.view).hook
       true = z < -38

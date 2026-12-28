@@ -138,7 +138,7 @@ defmodule Wyram.Engine.PluginManagerArtifactTest do
       Path.join(System.tmp_dir!(), "wyram-expanded-#{System.unique_integer([:positive])}.zip")
 
     on_exit(fn -> File.rm(path) end)
-    large = :binary.copy(<<0>>, 16 * 1024 * 1024 + 1)
+    large = :binary.copy(<<0>>, 32 * 1024 * 1024 + 1)
     assert {:ok, _} = :zip.create(String.to_charlist(path), [{~c"large.bin", large}])
 
     assert {:error, :invalid_or_oversized_archive} = PluginManager.validate_archive(path)

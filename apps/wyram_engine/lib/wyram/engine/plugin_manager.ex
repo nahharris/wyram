@@ -13,7 +13,7 @@ defmodule Wyram.Engine.PluginManager do
   alias Wyram.Engine.{PluginCatalog, Surfaces, WorldSave}
   alias Wyram.Plugin.{ModuleName, SharedParts}
 
-  @max_package_bytes 16 * 1024 * 1024
+  @max_package_bytes 32 * 1024 * 1024
   @max_files 1024
   @max_beam_atoms 100_000
   @atom_limit_reserve 10_000
@@ -41,6 +41,7 @@ defmodule Wyram.Engine.PluginManager do
                               Wyram.Character.Pose,
                               Wyram.Character.Style,
                               Wyram.Character.Weapon,
+                              Wyram.Character.Gadget,
                               Wyram.Entity.Projectile,
                               Wyram.Engine.PluginCatalog,
                               Wyram.Game.Config,
@@ -156,6 +157,9 @@ defmodule Wyram.Engine.PluginManager do
   @doc "Every weapon of the game. A client names one by its place in this list."
   def weapons(server \\ __MODULE__), do: GenServer.call(server, :weapons)
 
+  @doc "Every gadget of the game. A client names one by its place in this list."
+  def gadgets(server \\ __MODULE__), do: GenServer.call(server, :gadgets)
+
   @doc "Everything that can be shot or thrown in the game."
   def projectiles(server \\ __MODULE__), do: GenServer.call(server, :projectiles)
 
@@ -209,6 +213,7 @@ defmodule Wyram.Engine.PluginManager do
     do: {:reply, Enum.map(state.character_poses, &Pose.to_wire/1), state}
 
   def handle_call(:weapons, _from, state), do: {:reply, Map.get(state, :weapons, []), state}
+  def handle_call(:gadgets, _from, state), do: {:reply, Map.get(state, :gadgets, []), state}
 
   def handle_call(:projectiles, _from, state),
     do: {:reply, Map.get(state, :projectiles, []), state}

@@ -11,7 +11,17 @@ alias Wyram.Plugin.Providers
 %{game: %{characters: [player | _]}, content: content} = :erlang.binary_to_term(bytes).catalog
 weapon = fn id -> Enum.find_value(content, &(&1.kind == :weapon and &1.id == id and &1.data)) end
 
-Code.require_file("../test/fixtures/plugins/test_playground/lib/archer.ex", __DIR__)
+gadget = fn id -> Enum.find_value(content, &(&1.kind == :gadget and &1.id == id and &1.data)) end
+hook_gadget = gadget.("wyram:grappling_hook")
+
+shields = %{
+  "buckler" => gadget.("wyram:buckler"),
+  "round" => gadget.("wyram:round_shield"),
+  "tower" => gadget.("wyram:tower_shield")
+}
+
+for name <- ["archer", "sparrer"],
+    do: Code.require_file("../test/fixtures/plugins/test_playground/lib/#{name}.ex", __DIR__)
 
 weapons = %{
   "sword" => weapon.("wyram:short_sword"),
@@ -70,8 +80,14 @@ afloat = [{look, 60}]
 
 # A beam to hook on to, over nothing.
 beam = [[[-1, 9, -2], [2, 10, 1]]]
-hook = %{look | hook_request: 1, pitch: 0.78}
+hook = %{look | gadget_1_request: 1, pitch: 0.78}
 swing = %{hook | forward: 1.0, pitch: 0.1}
+pull = %{hook | gadget_1_request: 2, gadget_1: true}
+
+# The hook is in the first slot and a shield in the second one.
+block = %{look | gadget_2: true}
+bash = %{block | punching: true}
+crawl = %{go | crawling: true}
 
 # The name, the blocks as corners of boxes, what comes first, and what is drawn. A move in water also
 # says where that is, and where it starts.
@@ -104,9 +120,9 @@ moves = [
   {"swing-aside", beam, [{%{hook | yaw: 0.6}, 16}], [{%{swing | yaw: 0.6, right: 1.0}, 110}]},
   {"swing-kick", beam, [{hook, 16}, {swing, 46}],
    [{%{swing | jump: true}, 4}, {%{swing | jump: false}, 24}]},
-  {"reel", beam, [{hook, 16}], [{%{hook | reeling: true}, 60}]},
+  {"reel", beam, [{hook, 16}], [{pull, 70}]},
   {"reel-cliff", wall.(12), [{%{hook | pitch: 1.05}, 16}],
-   [{%{hook | reeling: true, pitch: 1.05, forward: 1.0}, 75}]},
+   [{%{pull | pitch: 1.05, forward: 1.0}, 85}]},
   {"side-start", [ground], [{look, 2}], [{right, 16}]},
   {"side-turn", [ground], [{right, 20}], [{%{right | right: -1.0}, 20}]},
   {"side-run-stop", [ground], [{strafe, 30}], [{look, 20}]},
@@ -266,6 +282,91 @@ moves = [
    [{%{swing | kicking: true}, 78}, {swing, 8}]},
   {"crossbow-rope-shot", beam, [{hook, 16}, {%{swing | kicking: true}, 80}],
    [{swing, 20}, {%{swing | punching: true}, 2}, {swing, 30}]},
+  {"round-walk", [ground], [{go, 40}], [{go, 28}]},
+  {"round-block", [ground], [{look, 30}], [{block, 40}, {look, 20}]},
+  {"round-block-walk", [ground], [{go, 30}], [{%{go | gadget_2: true}, 60}, {go, 20}]},
+  {"round-block-run", [ground], [{run, 40}], [{%{run | gadget_2: true}, 34}, {run, 30}]},
+  {"round-block-air", [ground], [{look, 24}], [{block, 34}, {look, 10}]},
+  {"round-block-slide", [ground], [{run, 45}, {slide, 3}],
+   [{%{slide | gadget_2: true}, 24}, {slide, 16}]},
+  {"round-block-rope", beam, [{hook, 16}, {swing, 20}],
+   [{%{swing | gadget_2: true}, 50}, {swing, 20}]},
+  {"hands-crawl-light", [ground], [{crawl, 40}], [{%{crawl | punching: true}, 2}, {crawl, 26}]},
+  {"sword-crawl-light", [ground], [{crawl, 40}], [{%{crawl | punching: true}, 2}, {crawl, 26}]},
+  {"spear-crawl-light", [ground], [{crawl, 40}], [{%{crawl | punching: true}, 2}, {crawl, 26}]},
+  {"hammer-crawl-light", [ground], [{crawl, 40}], [{%{crawl | punching: true}, 2}, {crawl, 34}]},
+  {"knife-crawl-light", [ground], [{crawl, 40}], [{%{crawl | punching: true}, 2}, {crawl, 26}]},
+  {"bow-crawl-light", [ground], [{crawl, 40}], [{%{crawl | punching: true}, 2}, {crawl, 26}]},
+  {"crossbow-crawl-light", [ground], [{crawl, 40}],
+   [{%{crawl | punching: true}, 2}, {crawl, 26}]},
+  {"hands-crawl-heavy", [ground], [{crawl, 40}], [{%{crawl | kicking: true}, 44}, {crawl, 32}]},
+  {"sword-crawl-heavy", [ground], [{crawl, 40}], [{%{crawl | kicking: true}, 44}, {crawl, 32}]},
+  {"spear-crawl-heavy", [ground], [{crawl, 40}], [{%{crawl | kicking: true}, 44}, {crawl, 32}]},
+  {"hammer-crawl-heavy", [ground], [{crawl, 40}], [{%{crawl | kicking: true}, 54}, {crawl, 40}]},
+  {"knife-crawl-throw", [ground], [{crawl, 40}], [{%{crawl | kicking: true}, 30}, {crawl, 32}]},
+  {"bow-crawl-shot", [ground], [{crawl, 40}], [{%{crawl | kicking: true}, 60}, {crawl, 32}]},
+  {"crossbow-crawl-shot", [ground], [{crawl, 40}],
+   [{%{crawl | kicking: true}, 80}, {crawl, 20}, {%{crawl | punching: true}, 2}, {crawl, 30}]},
+  {"round-block-crawl", [ground], [{crawl, 40}], [{%{crawl | gadget_2: true}, 60}, {crawl, 20}]},
+  {"round-crawl-block-open", [ground], [{%{crawl | gadget_2: true, forward: 0.0}, 30}],
+   [{%{crawl | gadget_2: true, forward: 0.0}, 150}]},
+  {"buckler-block-crawl", [ground], [{crawl, 40}],
+   [{%{crawl | gadget_2: true}, 40}, {crawl, 20}]},
+  {"tower-block-crawl", [ground], [{crawl, 40}], [{%{crawl | gadget_2: true}, 60}, {crawl, 20}]},
+  # Two bashes in a row, or one in a movement that is over soon.
+  {"round-bash", [ground], [{block, 30}],
+   [{bash, 2}, {block, 46}, {bash, 2}, {block, 26}, {look, 14}]},
+  {"buckler-bash", [ground], [{block, 30}], [{bash, 2}, {block, 34}, {look, 14}]},
+  {"tower-bash", [ground], [{block, 30}], [{bash, 2}, {block, 34}, {look, 14}]},
+  {"round-walk-bash", [ground], [{%{go | gadget_2: true}, 40}],
+   [{%{go | gadget_2: true, punching: true}, 2}, {%{go | gadget_2: true}, 24}, {look, 14}]},
+  {"round-bash-run", [ground], [{run, 40}],
+   [
+     {%{run | gadget_2: true}, 6},
+     {%{run | gadget_2: true, punching: true}, 2},
+     {%{run | gadget_2: true}, 30},
+     {run, 14}
+   ]},
+  {"round-bash-air", [ground], [{block, 22}], [{bash, 2}, {block, 28}, {look, 6}]},
+  {"round-bash-slide", [ground], [{run, 45}, {slide, 3}],
+   [
+     {%{slide | gadget_2: true}, 10},
+     {%{slide | gadget_2: true, punching: true}, 2},
+     {%{slide | gadget_2: true}, 24}
+   ]},
+  {"round-bash-crawl", [ground], [{%{crawl | gadget_2: true}, 50}],
+   [{%{crawl | gadget_2: true, punching: true}, 2}, {%{crawl | gadget_2: true}, 34}, {crawl, 14}]},
+  {"round-bash-rope", beam, [{hook, 16}, {%{swing | gadget_2: true}, 24}],
+   [{%{swing | gadget_2: true, punching: true}, 2}, {%{swing | gadget_2: true}, 34}, {swing, 14}]},
+  # With a hammer the shield is on the back. The sword brings it to the arm.
+  {"round-back-swap", [ground], [{look, 30, "sword"}],
+   [{look, 10}, {look, 45, "hammer"}, {look, 35, "sword"}]},
+  {"buckler-back-swap", [ground], [{look, 30, "sword"}],
+   [{look, 10}, {look, 45, "hammer"}, {look, 35, "sword"}]},
+  {"tower-back-swap", [ground], [{look, 30, "sword"}],
+   [{look, 10}, {look, 45, "hammer"}, {look, 35, "sword"}]},
+  {"round-back-run-swap", [ground], [{run, 40, "sword"}],
+   [{run, 8}, {run, 36, "hammer"}, {run, 30, "sword"}]},
+  {"round-back-bow", [ground], [{look, 30, "bow"}], [{charge, 58}, {look, 34}]},
+  {"round-back-walk", [ground], [{go, 40}], [{go, 28}]},
+  {"tower-back-walk", [ground], [{go, 40}], [{go, 28}]},
+  {"tower-back-run", [ground], [{run, 40}], [{run, 28}]},
+  {"tower-back-crawl", [ground], [{crawl, 40}], [{crawl, 40}]},
+  {"round-back-roll", [ground], [{go, 30}], [{%{go | rolling: true}, 26}, {look, 14}]},
+  {"round-back-smash", [ground], [{look, 40}], [{charge, 52}, {look, 50}]},
+  {"tower-back-swing", [ground], [{look, 40}], [{slash, 2}, {look, 45}]},
+  {"round-back-struck", [ground], [{look, 30}], [{look, 150}]},
+  {"round-block-open", [ground], [{block, 20}], [{block, 150}]},
+  {"round-block-slash", [ground], [{look, 30}], [{block, 24}, {look, 3}, {slash, 2}, {look, 26}]},
+  {"buckler-block", [ground], [{look, 30}], [{block, 40}, {look, 20}]},
+  {"buckler-block-open", [ground], [{block, 20}], [{block, 150}]},
+  {"tower-block", [ground], [{look, 30}], [{block, 50}, {look, 20}]},
+  {"tower-block-walk", [ground], [{go, 30}], [{%{go | gadget_2: true}, 70}, {go, 20}]},
+  {"tower-walk", [ground], [{go, 40}], [{go, 28}]},
+  {"tower-block-slide", [ground], [{run, 45}, {slide, 3}],
+   [{%{slide | gadget_2: true}, 24}, {slide, 16}]},
+  {"tower-block-rope", beam, [{hook, 16}, {swing, 20}],
+   [{%{swing | gadget_2: true}, 50}, {swing, 20}]},
   # The archer of the playground draws and shoots at the one who is filmed.
   {"archer-attack", [ground], [{look, 12}], [{look, 90}]}
 ]
@@ -296,6 +397,11 @@ starts = %{
   "crossbow-rope-blow" => {0.5, 2.0, 6.5},
   "crossbow-rope-load" => {0.5, 2.0, 6.5},
   "crossbow-rope-shot" => {0.5, 2.0, 6.5},
+  "round-bash-air" => {0.5, 14.5, 0.5},
+  "round-bash-rope" => {0.5, 2.0, 6.5},
+  "round-block-air" => {0.5, 14.5, 0.5},
+  "tower-block-rope" => {0.5, 2.0, 6.5},
+  "round-block-rope" => {0.5, 2.0, 6.5},
   "reel" => {0.5, 0.0, 6.5},
   "reel-cliff" => {0.5, 0.0, 5.5},
   "heavy-landing" => {0.5, 11.0, 0.5},
@@ -334,16 +440,27 @@ terrain = fn name, boxes, water ->
   &Collision.sweep(chunks, &1, tables)
 end
 
+# An entry with a name after its count changes the weapon first.
+listed = fn inputs ->
+  Enum.flat_map(inputs, fn
+    {input, count} -> List.duplicate({input, nil}, count)
+    {input, count, name} -> [{input, weapons[name]} | List.duplicate({input, nil}, count - 1)]
+  end)
+end
+
 # Somebody to land a strike on, which is never pushed away. Only then the next slash goes the other way.
 # Each step gives the body, the projectiles and everybody else.
 steps = fn body, inputs, world, others ->
   inputs
-  |> Enum.flat_map(fn {input, count} -> List.duplicate(input, count) end)
+  |> then(listed)
   |> Enum.scan({body, Entities.new(), Map.new(others, &{elem(&1, 0), elem(&1, 1)})}, fn
-    input, {body, entities, bodies} ->
+    {input, weapon}, {body, entities, bodies} ->
+      body = if weapon, do: State.hold(body, weapon), else: body
       before = Map.put(bodies, "player", body)
       # Whoever can decide gets no input.
-      others = for {id, body} <- bodies, do: {id, body, if(id != "archer", do: look)}
+      others =
+        for {id, body} <- bodies, do: {id, body, if(id not in ["archer", "striker"], do: look)}
+
       {:ok, after_it} = Step.advance([{"player", body, input} | others], world)
       {entities, after_it} = Entities.advance(entities, before, after_it, world)
       {entities, after_it} = Entities.launch(entities, after_it)
@@ -366,7 +483,10 @@ lines =
       | grounded: water == nil and elem(position, 1) == 0
     }
 
-    held = weapons[name |> String.split("-") |> hd()]
+    kind = name |> String.split("-") |> hd()
+    start = State.wear(start, [hook_gadget, shields[kind], nil])
+    worn = if String.contains?(name, "-back"), do: weapons["hammer"], else: weapons["sword"]
+    held = if shields[kind], do: worn, else: weapons[kind]
     start = if held, do: State.hold(start, held), else: start
 
     archer =
@@ -388,11 +508,32 @@ lines =
          ] do
         [{"dummy", %{State.new(%{player | position: {0.5, 0.0, -1.2}}) | grounded: true}, look}]
       else
-        if name == "archer-attack", do: [{"archer", %{archer | grounded: true}, nil}], else: []
+        cond do
+          name == "archer-attack" ->
+            [{"archer", %{archer | grounded: true}, nil}]
+
+          String.ends_with?(name, ["block-open", "back-struck"]) ->
+            sparrer = struct!(TestPlayground.Sparrer, strikes: true, rest: 0.5)
+            behind = String.ends_with?(name, "struck")
+
+            striker = %{
+              player
+              | position: {0.5, 0.0, if(behind, do: 2.4, else: -1.4)},
+                yaw: if(behind, do: 0.0, else: :math.pi()),
+                abilities: [sparrer]
+            }
+
+            striker = striker |> State.new() |> State.hold(weapons["sword"])
+            [{"striker", %{striker | grounded: true}, nil}]
+
+          true ->
+            []
+        end
       end
 
+    # The presses of a key count from the first step after a gadget was put on.
     run = fn shown, others ->
-      {start, _, _} = List.last(steps.(start, before, world, others))
+      {start, _, _} = List.last(steps.(start, [{look, 1} | before], world, others))
       start = %{start | velocity: Map.get(fast, name, start.velocity)}
       steps.(start, shown, world, others)
     end
@@ -413,6 +554,22 @@ lines =
         _ -> {shown, others}
       end
 
+    bashed? =
+      &Enum.any?(&1.abilities, fn it ->
+        it.ability == Wyram.Ability.Block and it.state.since == 0.0
+      end)
+
+    # Whoever is bashed stands right ahead then.
+    others =
+      with true <- String.contains?(name, "-bash") and boxes != beam,
+           {%{position: {x, y, z}}, _, _} when y < 0.5 <-
+             Enum.find(run.(shown, others), fn {state, _, _} -> bashed?.(state) end) do
+        dummy = %{State.new(%{player | position: {x, 0.0, z - 1.2}}) | grounded: true}
+        [{"dummy", %{dummy | yaw: :math.pi()}, look}]
+      else
+        _ -> others
+      end
+
     taken = run.(shown, others)
     snapshots = for {state, _, _} <- taken, do: Map.put(State.snapshot(state), :id, "player")
     entities = for {_, entities, _} <- taken, do: Entities.snapshots(entities)
@@ -420,7 +577,7 @@ lines =
     target =
       for {_, _, others} <- taken,
           {id, body} <- others,
-          id == "archer" or String.contains?(name, ["throw", "shot"]),
+          id in ["archer", "striker"] or String.contains?(name, ["throw", "shot", "-bash"]),
           do: Map.put(State.snapshot(body), :id, id)
 
     Jason.encode!(%{

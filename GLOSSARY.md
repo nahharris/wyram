@@ -148,7 +148,7 @@ A roll timed on impact that keeps the speed a **Heavy landing** would have cost.
 ## Grappling hook
 
 **Grappling hook**:
-A **Gadget**: a hook on a rope that a character shoots at the terrain or at a **Creature**. A **Swing** or a **Reel** moves the character once it holds. With a hook out, pressing F lets go. A tap also shoots at the next target.
+A **Gadget**: a hook on a rope that a character shoots at the terrain or at a **Creature**. A **Swing** or a **Reel** moves the character once it holds. A tap on the key of its slot shoots or lets go, and holding the key reels in.
 _Avoid_: Grapple, graplin
 
 **Anchor**:
@@ -279,6 +279,10 @@ _Avoid_: Free, dropped
 
 **Block**, in a fight:
 To hold a shield, a weapon or the arms against a strike. Some harm always gets through.
+_Avoid_: Guard, parry
+
+**Shield**:
+A **Gadget** on the arm without the weapon that a creature holds up to **Block**. A **Heavy attack** with a full charge knocks it open, so it stays down for a moment.
 _Avoid_: Guard, parry
 
 **Weak spot**:

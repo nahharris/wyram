@@ -346,7 +346,8 @@ defmodule Wyram.Entities do
       kind: kind.kind,
       harm: min(shot.harm * weak * force, 100.0),
       speed: max(force, 1.0),
-      push: {x, y + shot.lift * force, z}
+      push: {x, y + shot.lift * force, z},
+      way: way
     }
 
     entity = %{

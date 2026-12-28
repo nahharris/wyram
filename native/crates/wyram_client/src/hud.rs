@@ -2,6 +2,7 @@
 use egui::{Align2, Rect, Response, Sense, Ui, Vec2, vec2};
 use winit::keyboard::KeyCode;
 
+use crate::gadgets::{GADGET_KEYS, Gadgets};
 use crate::hits::Label;
 use crate::hotbar::{Hotbar, Item, SLOTS};
 use crate::icon::Icon;
@@ -20,7 +21,7 @@ pub enum Screen {
     Controls,
 }
 
-/// Something in the inventory, a block or a weapon.
+/// Something in the inventory: a block, a weapon or a gadget.
 pub struct Block {
     pub id: Item,
     /// Full name, such as `wyram:stone`.
@@ -59,23 +60,23 @@ const CONTROLS: &[(&str, &str)] = &[
     ("Space", "Jump"),
     ("Left Ctrl or W W", "Run"),
     ("Left Shift", "Sneak"),
-    ("C", "Crawl"),
+    ("E", "Crawl"),
     ("Q", "Roll"),
     ("V", "Toggle flight"),
     ("Left Ctrl or W W", "Fly fast"),
     ("Space", "Fly up or rise"),
     ("Left Shift", "Down or dive"),
-    ("F", "Shoot hook"),
-    ("Tap F on rope", "New hook"),
+    ("Z X C", "Use gadget"),
+    ("Tap its key", "Shoot hook"),
+    ("Tap on rope", "Let go"),
+    ("Hold on rope", "Reel in"),
     ("W A S D on rope", "Swing"),
-    ("R on rope", "Reel in"),
     ("Space in swing", "Kick off"),
-    ("Hold F on rope", "Let go"),
     ("Left Shift", "Let out rope"),
     ("Left click", "Strike or break"),
     ("Right click", "Use or place"),
     ("Hold right click", "Heavy strike"),
-    ("E", "Inventory"),
+    ("B", "Inventory"),
     ("M", "Map"),
     ("1 to 9", "Hotbar slot"),
     ("Wheel", "Scroll slots"),
@@ -86,11 +87,12 @@ const CONTROLS: &[(&str, &str)] = &[
     ("Escape", "Menu"),
 ];
 
-/// Something being dragged onto a hotbar slot.
+/// Something being dragged onto a slot.
 #[derive(Clone, Copy)]
 enum Drag {
     Item(Item),
     Slot(usize),
+    Gadget(usize),
 }
 
 #[derive(Default)]
@@ -98,6 +100,7 @@ pub struct Hud {
     pub screen: Screen,
     pub settings: Settings,
     pub hotbar: Hotbar,
+    pub gadgets: Gadgets,
     pub navigation: crate::navigation::Navigation,
     pub blocks: Vec<Block>,
     pub crosshair: bool,
@@ -138,6 +141,8 @@ pub struct Hud {
     midpoint: f32,
     /// Tenths of a second until the last slot disappears.
     carousel_time: f32,
+    /// The same for the bar of the gadgets.
+    gadget_time: f32,
     /// The carousel also opens on repeated input. Only a different selection earns a label.
     last_selection: (usize, Option<Item>),
     last_carousel: settings::Visibility,
@@ -227,7 +232,7 @@ impl Hud {
         }
     }
 
-    /// Takes the blocks and weapons of a new session and restores the hotbar by name.
+    /// Takes the items of a new session, and restores by name what was at hand and worn.
     pub fn set_blocks(&mut self, blocks: Vec<Block>) {
         self.blocks = blocks;
         if self.settings.hotbar.is_empty() {
@@ -242,6 +247,16 @@ impl Hud {
                     block.map(|block| block.id)
                 });
             }
+        }
+        for (i, slot) in self.gadgets.slots.iter_mut().enumerate() {
+            let name = self.settings.gadgets.get(i).and_then(|name| name.as_ref());
+            *slot = name.and_then(|name| {
+                let mut found = self.blocks.iter().filter(|block| block.name == *name);
+                found.find_map(|block| match block.id {
+                    Item::Gadget(id) => Some(id),
+                    _ => None,
+                })
+            });
         }
         self.last_selection = (self.hotbar.selected, self.hotbar.item());
         self.last_carousel = self.settings.carousel;
@@ -269,16 +284,23 @@ impl Hud {
         ];
         self.screen = match (key, self.screen) {
             (KeyCode::Escape, Screen::Play | Screen::Settings | Screen::Controls) => Screen::Menu,
-            (KeyCode::Escape, _) | (KeyCode::KeyE, Screen::Inventory) => Screen::Play,
+            (KeyCode::Escape, _) | (KeyCode::KeyB, Screen::Inventory) => Screen::Play,
             (KeyCode::KeyM, Screen::Map) => Screen::Play,
             (KeyCode::KeyM, Screen::Play) => Screen::Map,
-            (KeyCode::KeyE, Screen::Play) => Screen::Inventory,
+            (KeyCode::KeyB, Screen::Play) => Screen::Inventory,
             (_, screen) => screen,
         };
         if matches!(self.screen, Screen::Play | Screen::Inventory)
             && let Some(slot) = DIGITS.iter().position(|digit| *digit == key)
         {
             self.hotbar.select(slot);
+        }
+    }
+
+    /// Shows the bar when a gadget is used. An empty slot has nothing to use.
+    pub fn use_gadget(&mut self, slot: usize) {
+        if self.gadgets.slots[slot].is_some() {
+            self.gadgets.touch(slot);
         }
     }
 
@@ -324,16 +346,15 @@ impl Hud {
                     .advance(self.survival && self.hunger.unwrap_or(1.) <= 0.5, seconds);
                 self.warning
                     .advance(self.survival && self.health.unwrap_or(1.) < 1., seconds);
-                if std::mem::take(&mut self.hotbar.triggered) {
-                    // One tenth of a second per layer, then three seconds fully open.
-                    self.carousel_time = 40. - self.reveal();
-                }
-                self.carousel_time = (self.carousel_time - seconds * 10.).max(0.);
+                let used = std::mem::take(&mut self.hotbar.triggered);
+                self.carousel_time = shown_for(self.carousel_time, used, seconds);
+                let used = std::mem::take(&mut self.gadgets.triggered);
+                self.gadget_time = shown_for(self.gadget_time, used, seconds);
             }
             // When opening from hidden there is no previous row to scroll from.
             let target = self.hotbar.selected as f32;
-            let opening =
-                self.settings.carousel == settings::Visibility::Dynamic && self.reveal() <= 1.;
+            let opening = self.settings.carousel == settings::Visibility::Dynamic
+                && reveal(self.carousel_time) <= 1.;
             let remaining = cyclic_distance(self.midpoint - target) * (-seconds / 0.053).exp();
             self.midpoint = if self.screen == Screen::Play && !opening && remaining.abs() > 0.014 {
                 target + remaining
@@ -373,6 +394,7 @@ impl Hud {
                 }
                 self.navigation.draw(ui, screen, &self.settings, false);
                 self.draw_hotbar(ui, screen);
+                self.draw_gadgets(ui, screen);
                 self.draw_vital(ui, screen, Vital::Health);
                 self.draw_vital(ui, screen, Vital::Thirst);
                 self.draw_vital(ui, screen, Vital::Breath);
@@ -405,6 +427,7 @@ impl Hud {
             Screen::Inventory => {
                 self.draw_inventory(ui, screen);
                 self.draw_hotbar(ui, screen);
+                self.draw_gadgets(ui, screen);
                 self.draw_dragged(ui);
             }
             Screen::Menu => self.draw_menu(ui),
@@ -544,18 +567,12 @@ impl Hud {
         }
     }
 
-    // Opening and closing have the same opacity at mirrored times. Retrigger
-    // from there instead of restarting the fade or queuing another animation.
-    fn reveal(&self) -> f32 {
-        self.carousel_time.min(40. - self.carousel_time).min(5.)
-    }
-
     fn draw_hotbar(&mut self, ui: &mut Ui, screen: Rect) {
         let open = self.screen == Screen::Inventory;
         let reveal = match self.settings.carousel {
             _ if open => 5.,
             settings::Visibility::Always => 5.,
-            settings::Visibility::Dynamic => self.reveal(),
+            settings::Visibility::Dynamic => reveal(self.carousel_time),
             settings::Visibility::Hidden => return,
         };
         if reveal <= 0. {
@@ -625,6 +642,70 @@ impl Hud {
         pixel::frame(&painter, place(center));
     }
 
+    /// The gadgets that the player wears, at the right side, each with its key.
+    fn draw_gadgets(&mut self, ui: &mut Ui, screen: Rect) {
+        // Nobody can find or make one in Survival yet.
+        if self.survival {
+            return;
+        }
+        let open = self.screen == Screen::Inventory;
+        let reveal = match self.settings.gadget_bar {
+            _ if open => 5.,
+            settings::Visibility::Always => 5.,
+            settings::Visibility::Dynamic => reveal(self.gadget_time),
+            settings::Visibility::Hidden => return,
+        };
+        let step = pixel::SLOT - 1.0;
+        let top = screen.center().y - (step * GADGET_KEYS.len() as f32 + 1.) / 2.;
+        let used = self.gadgets.used;
+        for (i, (_, key)) in GADGET_KEYS.iter().enumerate() {
+            // It opens from the one in use, one more on each side at a time.
+            let alpha = (reveal - i.abs_diff(used) as f32).clamp(0., 1.);
+            if alpha < 0.001 {
+                continue;
+            }
+            let mut painter = ui.painter().clone();
+            painter.multiply_opacity(alpha);
+            let corner = egui::pos2(
+                screen.right() - SLOT_LEFT - pixel::SLOT - 2.,
+                top + step * i as f32,
+            );
+            let rect = Rect::from_min_size(corner, Vec2::splat(pixel::SLOT));
+            let sense = if open {
+                Sense::click_and_drag()
+            } else {
+                Sense::hover()
+            };
+            let response = ui.interact(rect, ui.scope_id().with(("gadget", i)), sense);
+            let hovered = open && response.contains_pointer();
+            let gadget = self.gadgets.slots[i].and_then(|id| self.block(Item::Gadget(id)));
+            pixel::slot(&painter, rect, gadget.map(|gadget| &gadget.icon), hovered);
+            let place = rect.right_center() + vec2(4.0, 0.0);
+            pixel::text(&painter, place, Align2::LEFT_CENTER, key, pixel::TEXT);
+            if open {
+                self.change_gadget(i, &response);
+            }
+        }
+    }
+
+    fn change_gadget(&mut self, i: usize, response: &Response) {
+        let before = self.gadgets.slots;
+        if before[i].is_some() {
+            response.dnd_set_drag_payload(Drag::Gadget(i));
+        }
+        if response.secondary_clicked() {
+            self.gadgets.slots[i] = None;
+        }
+        match response.dnd_release_payload().as_deref() {
+            Some(Drag::Item(Item::Gadget(id))) => self.gadgets.wear(i, *id),
+            Some(Drag::Gadget(from)) => self.gadgets.slots.swap(i, *from),
+            _ => {}
+        }
+        if before != self.gadgets.slots {
+            self.remember_gadgets();
+        }
+    }
+
     fn change_slot(&mut self, i: usize, response: &Response) {
         if self.hotbar.slots[i].is_some() {
             response.dnd_set_drag_payload(Drag::Slot(i));
@@ -638,9 +719,10 @@ impl Hud {
             slots[i] = None;
         }
         match response.dnd_release_payload().as_deref() {
+            // A gadget has slots of its own.
+            Some(Drag::Item(Item::Gadget(_)) | Drag::Gadget(_)) | None => {}
             Some(Drag::Item(id)) => slots[i] = Some(*id),
             Some(Drag::Slot(from)) => slots.swap(i, *from),
-            None => {}
         }
         if before != *slots {
             self.remember_hotbar();
@@ -649,19 +731,27 @@ impl Hud {
 
     fn draw_inventory(&mut self, ui: &mut Ui, screen: Rect) {
         const COLUMNS: usize = 3;
-        const CELL: Vec2 = vec2(118.0, pixel::SLOT);
+        const CELL: Vec2 = vec2(123.0, pixel::SLOT);
         let mut chosen = None;
-        let width = COLUMNS as f32 * (CELL.x + 2.0) + 8.0;
+        let width = COLUMNS as f32 * (CELL.x + 2.0);
         pixel::panel(ui, "inventory", "Inventory", width, |ui| {
             let number = self.hotbar.selected + 1;
             let hint = format!("Click one to put it in slot {number}, or drag it to any slot.");
             pixel::note(ui, &hint, pixel::QUIET);
-            pixel::note(ui, "Right-click a slot to empty it.", pixel::QUIET);
+            let hint = "Gadgets go to the slots on the right. Right-click a slot to empty it.";
+            if self.survival {
+                pixel::note(ui, "Right-click a slot to empty it.", pixel::QUIET);
+            } else {
+                pixel::note(ui, hint, pixel::QUIET);
+            }
             ui.add_space(4.0);
             egui::ScrollArea::vertical()
                 .max_height(screen.height() - 150.0)
                 .show(ui, |ui| {
-                    for row in self.blocks.chunks(COLUMNS) {
+                    let offered =
+                        |block: &&Block| !(self.survival && matches!(block.id, Item::Gadget(_)));
+                    let offered: Vec<_> = self.blocks.iter().filter(offered).collect();
+                    for row in offered.chunks(COLUMNS) {
                         ui.horizontal(|ui| {
                             for block in row {
                                 let (rect, response) =
@@ -683,7 +773,12 @@ impl Hud {
                     }
                 });
         });
-        if chosen.is_some() {
+        if let Some(Item::Gadget(id)) = chosen {
+            if !self.gadgets.slots.contains(&Some(id)) {
+                self.gadgets.wear(self.gadgets.next(), id);
+                self.remember_gadgets();
+            }
+        } else if chosen.is_some() {
             self.hotbar.slots[self.hotbar.selected] = chosen;
             self.remember_hotbar();
         }
@@ -696,6 +791,7 @@ impl Hud {
         let id = match *drag {
             Drag::Item(id) => Some(id),
             Drag::Slot(i) => self.hotbar.slots[i],
+            Drag::Gadget(i) => self.gadgets.slots[i].map(Item::Gadget),
         };
         if let Some(block) = id.and_then(|id| self.block(id))
             && let Some(at) = ui.ctx().pointer_latest_pos()
@@ -839,12 +935,13 @@ impl Hud {
                 visibility(&mut columns[1], "Thirst", &mut s.thirst);
                 visibility(&mut columns[2], "Hunger", &mut s.hunger);
             });
-            ui.columns(2, |columns| {
+            ui.columns(3, |columns| {
                 visibility(&mut columns[0], "Breath", &mut s.breath);
                 visibility(&mut columns[1], "Map", &mut s.minimap);
+                visibility(&mut columns[2], "Bar", &mut s.carousel);
             });
             ui.columns(3, |columns| {
-                visibility(&mut columns[0], "Bar", &mut s.carousel);
+                visibility(&mut columns[0], "Gadgets", &mut s.gadget_bar);
                 s.left_handed ^= pixel::button(&mut columns[1], &format!("Main hand: {hand}"));
                 let scale = if s.hud_scale == 0 {
                     "Auto".to_owned()
@@ -858,8 +955,10 @@ impl Hud {
             ui.columns(2, |columns| {
                 if pixel::button(&mut columns[0], "Reset to defaults") {
                     let hotbar = std::mem::take(&mut s.hotbar);
+                    let gadgets = std::mem::take(&mut s.gadgets);
                     *s = Settings {
                         hotbar,
+                        gadgets,
                         ..Settings::default()
                     };
                 }
@@ -906,6 +1005,24 @@ impl Hud {
         let name = |id: &Option<Item>| Some(self.block((*id)?)?.name.clone());
         self.settings.hotbar = self.hotbar.slots.iter().map(name).collect();
     }
+
+    fn remember_gadgets(&mut self) {
+        let name = |id: &Option<u16>| Some(self.block(Item::Gadget((*id)?))?.name.clone());
+        self.settings.gadgets = self.gadgets.slots.iter().map(name).collect();
+    }
+}
+
+/// How much of a bar shows, in layers around the slot that was used. `time` are the tenths of a second until
+/// the last one disappears. Opening and closing have the same opacity at mirrored times. Retrigger from
+/// there instead of restarting the fade or queuing another animation.
+fn reveal(time: f32) -> f32 {
+    time.min(40. - time).min(5.)
+}
+
+/// That time after a frame. A bar opens one layer per tenth of a second, then shows all for three seconds.
+fn shown_for(time: f32, used: bool, seconds: f32) -> f32 {
+    let time = if used { 40. - reveal(time) } else { time };
+    (time - seconds * 10.).max(0.)
 }
 
 /// Frames per second, renewed twice a second so that it stays readable.

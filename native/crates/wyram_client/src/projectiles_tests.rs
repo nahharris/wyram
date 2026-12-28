@@ -92,13 +92,7 @@ fn it_follows_the_limb_that_it_is_stuck_in() {
     let text = include_str!("fixtures/dwarves.json");
     let mut catalog: Catalog = serde_json::from_str(text).unwrap();
     let model = Rig::import(catalog.models.remove(0)).unwrap();
-    let held = crate::rig::Held {
-        boxes: &[],
-        moving: vec![],
-        left: false,
-        both: false,
-        beside: false,
-    };
+    let held = crate::rig::Held::default();
     let height = model.source.base_height;
     let arm = model.role("left_arm").unwrap();
     let mut pose = crate::rig::Pose::resting(&model);
@@ -113,10 +107,10 @@ fn it_follows_the_limb_that_it_is_stuck_in() {
             pose.bones[arm].rotation = Quat::from_rotation_x(lift);
             let (_, _, bones) = model.drawn(feet, yaw, height, &pose, &held);
             let mut vertices = Vec::new();
-            all.stuck(&mut vertices, "you", &model, &bones, (feet, yaw));
-            all.stuck(&mut vertices, "somebody", &model, &bones, (feet, yaw));
+            all.stuck(&mut vertices, "you", &model, &bones, (feet, yaw), None);
+            all.stuck(&mut vertices, "somebody", &model, &bones, (feet, yaw), None);
             assert_eq!(vertices.len(), 36);
-            let (bone, _) = all.shown[&7].bone.unwrap();
+            let (bone, ..) = all.shown[&7].bone.unwrap();
             let inside = vertices.iter().filter(|v| {
                 let local = bones[bone]
                     .inverse()
@@ -130,5 +124,116 @@ fn it_follows_the_limb_that_it_is_stuck_in() {
         }
         assert_eq!(depths[0], depths[1]);
         assert!(depths[0].1 >= 12, "the point is in the limb: {depths:?}");
+    }
+}
+
+/// A shot that a shield is in the way of stays in the shield, wherever the arm goes, and goes with it.
+#[test]
+fn it_stays_in_the_shield_that_it_meets() {
+    let text = include_str!("fixtures/dwarves.json");
+    let mut catalog: Catalog = serde_json::from_str(text).unwrap();
+    let model = Rig::import(catalog.models.remove(0)).unwrap();
+    let height = model.source.base_height;
+    let shield = [crate::rig::Cuboid {
+        center: [0.15, 0., 0.],
+        size: [0.05, 0.8, 0.8],
+        color: [1; 3],
+    }];
+    let held = crate::rig::Held {
+        strapped: &shield,
+        ..Default::default()
+    };
+    let arm = model.role("left_lower_arm").unwrap();
+    let mut pose = crate::rig::Pose::resting(&model);
+    // From the left, and from the right through the body.
+    for (way, met) in [([1., 0., 0.], true), ([-1., 0., 0.], false)] {
+        let mut all = shown(told(
+            "in_creature",
+            [-0.375 * way[0], height * 0.4, 0.],
+            way,
+        ));
+        for lift in [0., 1.2] {
+            pose.bones[arm].rotation = Quat::from_rotation_x(lift);
+            let (_, _, bones) = model.drawn(Vec3::ZERO, 0., height, &pose, &held);
+            let strapped = model.strapped(&held);
+            let mut vertices = Vec::new();
+            let feet = (Vec3::ZERO, 0.);
+            all.stuck(
+                &mut vertices,
+                "you",
+                &model,
+                &bones,
+                feet,
+                strapped.as_ref(),
+            );
+            assert_eq!(vertices.len(), 36);
+            let (bone, _, outside) = all.shown[&7].bone.unwrap();
+            assert_eq!(outside, met);
+            if met {
+                assert_eq!(bone, model.source.bones.len());
+                let (_, boxes) = strapped.unwrap();
+                let front = boxes[0].center[0] - boxes[0].size[0] * 0.5;
+                let deepest = vertices
+                    .iter()
+                    .map(|v| {
+                        bones[bone]
+                            .inverse()
+                            .transform_point3(Vec3::from_array(v.position))
+                            .x
+                    })
+                    .fold(f32::NEG_INFINITY, f32::max);
+                assert!((deepest - front - DEEP).abs() < 0.03, "{deepest} {front}");
+            }
+        }
+        let (_, _, bones) = model.drawn(Vec3::ZERO, 0., height, &pose, &held);
+        let mut vertices = Vec::new();
+        all.stuck(&mut vertices, "you", &model, &bones, (Vec3::ZERO, 0.), None);
+        assert_eq!(vertices.is_empty(), met, "the shield was taken off");
+    }
+}
+
+/// Whoever takes a weapon for both hands has the shield on the back, with whatever is stuck in it.
+#[test]
+fn it_goes_with_the_shield_from_the_arm_to_the_back() {
+    let text = include_str!("fixtures/dwarves.json");
+    let mut catalog: Catalog = serde_json::from_str(text).unwrap();
+    let model = Rig::import(catalog.models.remove(0)).unwrap();
+    let height = model.source.base_height;
+    let shield = [crate::rig::Cuboid {
+        center: [0.15, 0., 0.],
+        size: [0.05, 0.8, 0.8],
+        color: [1; 3],
+    }];
+    let pose = crate::rig::Pose::resting(&model);
+    let mut held = crate::rig::Held {
+        strapped: &shield,
+        back: 1.,
+        ..Default::default()
+    };
+    // From behind, and from ahead through the body.
+    for (way, met) in [([0., 0., -1.], true), ([0., 0., 1.], false)] {
+        let at = [0., height * 0.55, -0.375 * way[2]];
+        let mut all = shown(told("in_creature", at, way));
+        let mut before: Option<Vec3> = None;
+        for step in (0..=30).rev() {
+            held.back = step as f32 / 30.;
+            let (_, _, bones) = model.drawn(Vec3::ZERO, 0., height, &pose, &held);
+            let strapped = model.strapped(&held);
+            let mut vertices = Vec::new();
+            let feet = (Vec3::ZERO, 0.);
+            all.stuck(
+                &mut vertices,
+                "you",
+                &model,
+                &bones,
+                feet,
+                strapped.as_ref(),
+            );
+            assert_eq!(all.shown[&7].bone.unwrap().2, met);
+            let now = Vec3::from_array(vertices[0].position);
+            let far = before.map_or(0., |before| before.distance(now));
+            assert!(far < 0.12, "{far} blocks in one step at {step}");
+            before = Some(now);
+        }
     }
 }
