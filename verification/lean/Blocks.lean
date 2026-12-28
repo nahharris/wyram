@@ -156,7 +156,8 @@ theorem guards (both raised : Bool) :
     Elixir.Wyram.Ability.Block.«guards/2» (Shots.bool both) (Shots.bool raised) =
       .ok (.atom (if both then "back" else if raised then "front" else "nil")) := by
   cases both <;> cases raised <;>
-    simp [Elixir.Wyram.Ability.Block.«guards/2», Shots.bool, Term.true, Term.false]
+    simp [Elixir.Wyram.Ability.Block.«guards/2», Shots.bool, Term.true, Term.false, Runner.differ_atoms,
+      Runner.flag, Except.andAlso_eq]
 
 /-- `Block.behind/1`: on the back a shield covers as much as in front, but never more than the half behind the body. -/
 theorem behind {least r : Term} {l : Rat} (nl : Num least l)
