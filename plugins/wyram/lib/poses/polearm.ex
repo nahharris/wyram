@@ -71,69 +71,51 @@ defmodule Wyram.Poses.Polearm do
     }
   end
 
-  # The next one goes ahead from beside the head, with the thumb towards the butt.
+  # The next one is the same thrust again, short and a little higher.
   defsides HighThrust, HighThrustLeft do
     %{
       length: 0.4,
       blend: 0.05,
-      own_view: %{parts: [:right_arm], raise: 12},
+      own_view: %{parts: [:right_arm], raise: 14},
       others: :move,
       frames: [
         {0.0,
          %{
-           torso: {-2, 0, 28},
-           head: {2, 0, -27},
-           right_arm: {91, -5},
-           right_lower_arm: {85, 0, 206},
-           right_hand: 57,
+           torso: {4, 0, 22},
+           head: {-3, 0, -21},
+           right_arm: {6, 22},
+           right_lower_arm: {86, 0, -36},
+           right_hand: 0,
            left_arm: {62, 2},
            left_lower_arm: 50
          }},
         {0.2,
          %{
-           torso: {16, 0, -36},
-           head: {-12, 0, 34},
-           right_arm: {99, 27},
-           right_lower_arm: {50, 0, 177},
-           right_hand: 5,
+           torso: {14, 0, -30},
+           head: {-10, 0, 28},
+           right_arm: {88, 18},
+           right_lower_arm: {0, 0, 18},
+           right_hand: 0,
            left_arm: {-28, 26},
            left_lower_arm: 35
          }},
-        {0.36,
+        {0.4,
          %{
-           torso: {16, 0, -36},
-           head: {-12, 0, 34},
-           right_arm: {98, 27},
-           right_lower_arm: {52, 0, 177},
-           right_hand: 5
-         }},
-        {0.58,
-         %{
-           torso: {10, 0, 16},
-           head: {-8, 0, -15},
-           right_arm: {92, 3},
-           right_lower_arm: {104, 0, 203},
-           right_hand: 65,
-           left_arm: {30, 8},
-           left_lower_arm: 50
+           torso: {14, 0, -30},
+           head: {-10, 0, 28},
+           right_arm: {86, 18},
+           right_lower_arm: {2, 0, 18},
+           right_hand: 0
          }},
         {0.72,
          %{
-           torso: {7, 0, 11},
-           head: {-5, 0, -10},
-           right_arm: {59, -6},
-           right_lower_arm: {117, 0, 135},
-           right_hand: {-4, 72}
-         }},
-        {0.85,
-         %{
-           torso: {4, 0, 6},
-           head: {-3, 0, -6},
-           right_arm: {35, 9},
-           right_lower_arm: {111, 0, 65},
-           right_hand: {-59, 27},
-           left_arm: {16, 10},
-           left_lower_arm: 40
+           torso: {12, 0, 16},
+           head: {-9, 0, -15},
+           right_arm: {-23, 18},
+           right_lower_arm: {110, 0, -13},
+           right_hand: -10,
+           left_arm: {30, 8},
+           left_lower_arm: 50
          }},
         {1.0,
          %{

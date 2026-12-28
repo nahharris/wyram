@@ -330,6 +330,7 @@ The camera shows how fast the character goes and how hard it lands. The setting 
 | Lines | All | Faint streaks along the way of the character at the edges, from 12 blocks/s and strongest at 26 |
 | Lean | All | In a [swing](#swinging) the top of the view leans up to 6 degrees to the side where the hook is, and up to 2.5 to the hand with the rope as it gets faster |
 | Dip | All | A landing pushes the eye down for a moment: about 0.06 blocks after a jump, 0.14 after 6 blocks and 0.3 after the longest fall. A bounce off a floor does the same while it throws the character up |
+| Spin | First person | In a strike that takes the body once around, the view goes around with it. The aim stays where it was, and looking around still works meanwhile |
 
 The effects follow the real speed, so a sharp turn or a wall is felt too. A fall counts from 6 blocks/s, so a jump changes nothing but a long fall does. They only change the picture. Editing still starts at the character's eye, and the crosshair stays on the same block. They ease in the same way at every frame rate and start over after a teleport.
 

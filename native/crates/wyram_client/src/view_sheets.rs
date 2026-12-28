@@ -787,6 +787,19 @@ fn film_the_moves_with_a_weapon() {
                 }
             }
         }
+        // Who stands still is seen for a moment before the strike, which shows how it begins.
+        let still = steps[0]["velocity"] == json!([0., 0., 0.]) && steps[0]["grounded"] == true;
+        if still && !steps[0]["pose"].is_null() && hit.is_empty() && steps[0]["posture"] == "stand"
+        {
+            let mut rest = steps[0].clone();
+            rest["pose"] = Value::Null;
+            let first = steps[0]["sequence"].as_u64().unwrap_or(0);
+            for before in (1..=8).rev() {
+                let mut rest = rest.clone();
+                rest["sequence"] = json!(first.saturating_sub(before));
+                steps.insert(8 - before as usize, rest);
+            }
+        }
         let charges = |state: &Value| {
             let pose = state["pose"]["id"].as_str();
             let pose = pose.map(|id| id.trim_end_matches("_left"));
@@ -837,7 +850,10 @@ fn film_the_moves_with_a_weapon() {
                 other["feet"] = json!([0., -90., 0.]);
                 other["y"] = json!(-89.);
             }
-            let told = entities.get(at).cloned().unwrap_or(json!([]));
+            let told = entities
+                .get(at.min(entities.len().saturating_sub(1)))
+                .cloned()
+                .unwrap_or(json!([]));
             let told: Vec<crate::projectiles::Told> = serde_json::from_value(told).unwrap();
             player.game.characters.projectiles.receive(told, &[]);
             let states = [state, &other].map(|s| serde_json::from_value(s.clone()).unwrap());

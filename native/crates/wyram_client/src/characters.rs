@@ -16,6 +16,7 @@ use glam::{Mat4, Quat, Vec3};
 mod carried;
 #[cfg(test)]
 mod clash_tests;
+mod spin;
 use std::collections::{HashMap, HashSet};
 
 /// How many characters are drawn.
@@ -52,13 +53,24 @@ pub struct Scene {
     animators: HashMap<String, Animator>,
     ropes: HashMap<String, Line>,
     hands: HashMap<String, carried::Hands>,
+    /// How much the arm of each holds a weapon ready between two strikes.
+    ready: HashMap<String, f32>,
     shields: HashMap<String, carried::ShieldArm>,
     clearances: HashMap<String, Clearance>,
+    /// The arms of the player as its own eyes see them.
+    own_arms: carried::OwnArms,
+    spin: spin::Spin,
     /// Where the main hand of each was in the last frame.
     palms: HashMap<String, Vec3>,
     /// The boxes of the player as they were drawn last.
     #[cfg(test)]
     pub solids: Vec<(String, Mat4)>,
+}
+/// The body as the eyes see it that turned with it.
+fn turn_back(model: &Rig, pose: &mut rig::Pose, spin: f32) {
+    if let Some(root) = model.role("root") {
+        pose.bones[root].rotation = Quat::from_rotation_y(-spin) * pose[root].rotation;
+    }
 }
 impl Scene {
     pub fn models(&mut self, sources: Vec<Source>, poses: Vec<serde_json::Value>) {
@@ -67,6 +79,7 @@ impl Scene {
         self.animators.clear();
         self.ropes.clear();
         self.hands.clear();
+        self.ready.clear();
         self.shields.clear();
         self.clearances.clear();
         for source in sources.into_iter().take(16) {
@@ -84,6 +97,7 @@ impl Scene {
         self.animators.retain(|id, _| present.contains(id));
         self.ropes.retain(|id, _| present.contains(id));
         self.hands.retain(|id, _| present.contains(id));
+        self.ready.retain(|id, _| present.contains(id));
         self.shields.retain(|id, _| present.contains(id));
         self.clearances.retain(|id, _| present.contains(id));
         self.palms.retain(|id, _| present.contains(id));
@@ -118,6 +132,18 @@ impl Scene {
             hits::label(state, feet, view, field_of_view)
         });
         labels.collect()
+    }
+    /// How far the view of the player turns with its body in a strike that goes once around, in radians to
+    /// the left. Only the picture turns. Where the player aims stays the same. It doesn't turn unless `on`.
+    pub fn spin(&mut self, player: &Replica, on: bool, dt: f32) -> f32 {
+        let shown = player.state.as_ref().filter(|_| on).and_then(|state| {
+            let pose = state.pose.as_ref().filter(|_| !state.unavailable)?;
+            let motion = self.poses.get(&pose.id)?;
+            let time = pose.elapsed + player.age().clamp(0., 0.04);
+            let part = motion.part(f64::from(time), pose.seconds, 0.);
+            Some((pose.id.as_str(), pose.elapsed, motion.spin(part)?))
+        });
+        self.spin.follow(shown, dt)
     }
     /// The part of its present stride that the player made, unless it doesn't walk or run now.
     pub fn stride(&self) -> Option<f32> {
@@ -220,18 +246,22 @@ impl Scene {
             if second.is_none() && string.is_none() {
                 self.hands.remove(&state.id);
             }
-            if second.is_none()
+            let holds_ready = second.is_none()
                 && (piece.is_some() || weapon.is_some())
                 && !busy
                 && !using_rope
                 && state.grounded
                 && !state.unavailable
                 && state.action.is_none()
-                && state.posture != "prone"
-            {
-                if weapon.is_some() {
-                    carried::ready(model, &mut poses, left);
-                } else {
+                && state.posture != "prone";
+            if second.is_none() && weapon.is_some() {
+                let first = f32::from(holds_ready);
+                let ready = self.ready.entry(state.id.clone()).or_insert(first);
+                *ready = carried::readier(*ready, holds_ready, dt);
+                carried::ready(model, &mut poses, left, *ready);
+            } else {
+                self.ready.remove(&state.id);
+                if holds_ready {
                     carried::pose(model, &mut poses, left);
                 }
             }
@@ -319,6 +349,9 @@ impl Scene {
                     let there = own.parts.iter().any(|part| part == other);
                     there.then_some(own.raise)
                 });
+                // The view turned as far as the body did.
+                turn_back(model, &mut poses, self.spin.angle());
+                let both = second.filter(|_| !using_rope).map(Vec3::from_array);
                 let arm = self.shields.get_mut(&state.id);
                 if let Some(arm) = arm.filter(|_| shield.is_some()) {
                     let (view, pose) = arm.own(model, &poses, !left, shows, dt);
@@ -327,26 +360,49 @@ impl Scene {
                 if let Some(own) = own {
                     let shielded = shield.is_some();
                     let parts = own.parts.iter().filter(|part| !shielded || *part != other);
-                    let own = OwnView {
+                    let mut own = OwnView {
                         parts: parts.cloned().collect(),
                         raise: own.raise,
                     };
-                    vertices.extend(model.own(&own, eyes, sizes, &poses, Some(&held)));
+                    let mut pose = poses.clone();
+                    if weapon.is_some() && covers {
+                        let shown = state.pose.as_ref().map(|pose| pose.id.as_str());
+                        // Nothing has to be there at once while a strike only winds up.
+                        let winds_up = state.pose.as_ref().is_some_and(|pose| pose.part.is_some());
+                        let blend = motion.map_or(0., |motion| motion.blend);
+                        let blend = if winds_up { 0.2 } else { blend };
+                        let arms = &mut self.own_arms;
+                        if arms.rises(shown) && both.is_none() && string.is_none() {
+                            // The body comes from where only others see its arms.
+                            pose = animator.aim().clone();
+                            turn_back(model, &mut pose, self.spin.angle());
+                        }
+                        arms.follow((shown, blend), &mut own.raise, &mut pose, dt);
+                        if let Some(grip) = both {
+                            model.grasp(&mut pose, left, grip, 1.);
+                        }
+                    }
+                    vertices.extend(model.own(&own, eyes, sizes, &pose, Some(&held)));
                 }
                 // The arm that holds a weapon is always there.
                 if weapon.is_some() && !covers {
-                    let (rest, pose) = match second {
-                        Some(grip) if !using_rope => {
-                            carried::rest_of_both(model, left, (Vec3::from_array(grip), carried))
-                        }
-                        _ => {
+                    let (mut rest, mut pose) = match both {
+                        Some(grip) => carried::rest_of_both(model, left, (grip, carried)),
+                        None => {
                             let bone = model.role(&format!("{side}_hand"));
                             let hand = bone.map(|bone| poses[bone].rotation);
                             let hand = hand.filter(|_| string.is_some() && second.is_none());
                             carried::rest(model, left, hand.unwrap_or_default())
                         }
                     };
+                    let arms = &mut self.own_arms;
+                    arms.follow((None, 0.), &mut rest.raise, &mut pose, dt);
+                    if let Some(grip) = both {
+                        model.grasp(&mut pose, left, grip, 1.);
+                    }
                     vertices.extend(model.own(&rest, swayed, sizes, &pose, Some(&held)));
+                } else if weapon.is_none() {
+                    self.own_arms = carried::OwnArms::default();
                 }
             }
             if let Some(piece) = piece.filter(|_| !(hidden && covers)) {

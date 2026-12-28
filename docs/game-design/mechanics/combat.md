@@ -32,7 +32,7 @@ The attacks of bare hands, and of each fighting style (G19), light / heavy. What
 
 | Body is | Bare hands | Blade | Polearm | Heavy weapon |
 | --- | --- | --- | --- | --- |
-| Standing | punch / kick | slash / big slash | thrust / overhead stab | swing / overhead smash |
+| Standing | punch / kick | slash / overhead cut (G78) | thrust / overhead stab | swing / overhead smash |
 | Running | shoulder / flying kick | passing slash / leaping cut | charge / driving thrust | running swing / ram |
 | In the air | kick / stomp | air slash / downward stab | diving thrust / downward plunge | chop / ground smash |
 | Sliding | leg sweep / two-foot kick | low cut / rising slash | low thrust / sliding stab | leg sweep / upward swing |

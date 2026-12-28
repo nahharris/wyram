@@ -556,6 +556,36 @@ defmodule Wyram.CharacterStrikeTest do
     assert sliding.action != nil and State.snapshot(sliding).pose.id =~ "test:leg_sweep"
   end
 
+  test "a heavier weapon shows its strikes for longer, and lands them just as soon" do
+    poses = Map.new([:punch, :kick_charge, :kick], &{"#{&1}", "test:#{&1}"})
+
+    [light, heavy] =
+      for weight <- [1.0, 2.0] do
+        abilities = [%Punch{hand: :main, weight: weight}, %Kick{hand: :main, weight: weight}]
+        me = %{fighter(abilities) | poses: poses}
+        punched = step(%{me: me, you: target()}, %{me: @punch})
+        kicked = step(step(%{me: me, you: target()}, %{me: @kick}))
+
+        for all <- [punched, kicked] do
+          assert all.me.combat.landed != []
+          State.snapshot(all.me).pose
+        end
+      end
+
+    for {short, long} <- Enum.zip(light, heavy) do
+      assert short.id == long.id
+      assert_in_delta long.seconds, 2 * short.seconds, 1.0e-9
+    end
+  end
+
+  test "a charge that begins shows at once, also right after a light strike" do
+    poses = Map.new([:punch, :kick_charge], &{"#{&1}", "test:#{&1}"})
+    abilities = [%Punch{hand: :main, weight: 4.0}, %Kick{hand: :main}]
+    punched = step(%{me: %{fighter(abilities) | poses: poses}}, %{me: @punch})
+    assert State.snapshot(punched.me).pose.id == "test:punch"
+    assert State.snapshot(step(punched, %{me: @kick}).me).pose.id == "test:kick_charge"
+  end
+
   test "a strike touches a body exactly when a point of the line comes that close" do
     :rand.seed(:exsss, {2026, 12, 26})
     between = fn low, high -> low + :rand.uniform() * (high - low) end

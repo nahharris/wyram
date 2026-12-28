@@ -20,89 +20,73 @@ defmodule Wyram.Poses.Greatsword do
          %{
            torso: {-2, 0, 46},
            head: {2, 0, -44},
-           right_arm: {71, -12, -46},
-           right_lower_arm: 66,
-           right_hand: {-29, 37, 60}
+           right_arm: {72, -15, -46},
+           right_lower_arm: 63,
+           right_hand: {-21, 27, 59}
          }},
         {0.075,
          %{
            torso: {9, 0, 12},
-           head: {-7, 0, -12},
-           right_arm: {64, -19, -46},
-           right_lower_arm: 41,
-           right_hand: {-24, 43, 94}
+           head: {-7, 0, -11},
+           right_arm: {64, -22, -46},
+           right_lower_arm: 37,
+           right_hand: {-17, 36, 82}
          }},
         {0.15,
          %{
            torso: {16, 0, -14},
            head: {-12, 0, 13},
-           right_arm: {68, -34, -43},
+           right_arm: {68, -33, -43},
            right_lower_arm: 5,
-           right_hand: {-2, 33, 101}
+           right_hand: {-3, 34, 90}
          }},
-        {0.197,
+        {0.22,
          %{
-           torso: {18, 0, -28},
-           head: {-13, 0, 27},
-           right_arm: {62, -37, -44},
+           torso: {19, 0, -34},
+           head: {-14, 0, 32},
+           right_arm: {62, -38, -43},
            right_lower_arm: 5,
-           right_hand: {1, 20, 96}
-         }},
-        {0.243,
-         %{
-           torso: {19, 0, -40},
-           head: {-15, 0, 38},
-           right_arm: {56, -41, -45},
-           right_lower_arm: 5,
-           right_hand: {-1, 3, 91}
+           right_hand: {2, 26, 87}
          }},
         {0.29,
          %{
-           torso: {20, 0, -46},
-           head: {-15, 0, 44},
-           right_arm: {52, -43, -46},
+           torso: {20, 0, -44},
+           head: {-15, 0, 42},
+           right_arm: {59, -41, -44},
            right_lower_arm: 5,
-           right_hand: {-5, -6, 88}
+           right_hand: {4, 18, 88}
          }},
         {0.42,
          %{
-           torso: {20, 0, -47},
-           head: {-15, 0, 45},
-           right_arm: {52, -43, -47},
+           torso: {20, 0, -45},
+           head: {-15, 0, 43},
+           right_arm: {58, -41, -44},
            right_lower_arm: 5,
-           right_hand: {-7, -10, 87}
-         }},
-        {0.56,
-         %{
-           torso: {14, 0, -33},
-           head: {-11, 0, 31},
-           right_arm: {58, -43, -44},
-           right_lower_arm: 5,
-           right_hand: {8, -2, 75}
+           right_hand: {4, 15, 90}
          }},
         {0.7,
          %{
            torso: {6, 0, -14},
            head: {-4, 0, 13},
-           right_arm: {65, -38, -42},
+           right_arm: {67, -39, -41},
            right_lower_arm: 5,
-           right_hand: {15, 21, 57}
+           right_hand: {27, 17, 73}
          }},
         {0.85,
          %{
            torso: {2, 0, -5},
            head: {-2, 0, 5},
-           right_arm: {58, -26, -47},
-           right_lower_arm: 27,
-           right_hand: {-8, 48, 45}
+           right_arm: {68, -35, -42},
+           right_lower_arm: 5,
+           right_hand: {30, 27, 66}
          }},
         {1.0,
          %{
            torso: {0, 0},
            head: {0, 0},
-           right_arm: {48, -10, -50},
-           right_lower_arm: 58,
-           right_hand: {-82, 75, 76}
+           right_arm: {61, -22, -47},
+           right_lower_arm: 27,
+           right_hand: {17, 40, 59}
          }}
       ]
     }
@@ -120,97 +104,65 @@ defmodule Wyram.Poses.Greatsword do
          %{
            torso: {16, 0, -46},
            head: {-12, 0, 44},
-           right_arm: {58, -40, -45},
+           right_arm: {56, -42, -45},
            right_lower_arm: 5,
-           right_hand: {4, 38, -95}
+           right_hand: {4, 16, 93}
          }},
-        {0.05,
+        {0.075,
          %{
-           torso: {15, 0, -27},
-           head: {-11, 0, 25},
-           right_arm: {62, -37, -44},
+           torso: {14, 0, -17},
+           head: {-10, 0, 16},
+           right_arm: {60, -39, -44},
            right_lower_arm: 5,
-           right_hand: {11, 48, -92}
-         }},
-        {0.1,
-         %{
-           torso: {13, 0, -9},
-           head: {-9, 0, 9},
-           right_arm: {66, -34, -43},
-           right_lower_arm: 5,
-           right_hand: {12, 59, -87}
+           right_hand: {11, 8, 90}
          }},
         {0.15,
          %{
            torso: {10, 0, 6},
            head: {-8, 0, -6},
-           right_arm: {63, -26, -46},
-           right_lower_arm: 20,
-           right_hand: {-2, 71, -78}
+           right_arm: {65, -37, -42},
+           right_lower_arm: 5,
+           right_hand: {15, 7, 89}
          }},
-        {0.2,
+        {0.225,
          %{
-           torso: {6, 0, 21},
-           head: {-4, 0, -20},
-           right_arm: {55, -11, -49},
-           right_lower_arm: 56,
-           right_hand: {-66, 87, -37}
-         }},
-        {0.25,
-         %{
-           torso: {1, 0, 34},
-           head: {0, 0, -32},
-           right_arm: {55, -2, -48},
-           right_lower_arm: 79,
-           right_hand: {-56, 103, -73}
+           torso: {3, 0, 27},
+           head: {-2, 0, -25},
+           right_arm: {63, -27, -45},
+           right_lower_arm: 28,
+           right_hand: {3, 12, 85}
          }},
         {0.3,
          %{
-           torso: {-2, 0, 40},
-           head: {2, 0, -38},
-           right_arm: {57, -1, -47},
-           right_lower_arm: 87,
-           right_hand: {-80, 112, -64}
+           torso: {-2, 0, 38},
+           head: {2, 0, -36},
+           right_arm: {62, -18, -47},
+           right_lower_arm: 50,
+           right_hand: {-10, 16, 77}
          }},
         {0.42,
          %{
-           torso: {-2, 0, 41},
-           head: {2, 0, -39},
-           right_arm: {59, -1, -47},
-           right_lower_arm: 88,
-           right_hand: {-85, 117, -63}
-         }},
-        {0.57,
-         %{
-           torso: {0, 0, 30},
-           head: {0, 0, -28},
-           right_arm: {51, -2, -49},
-           right_lower_arm: 85,
-           right_hand: {-51, 117, -58}
+           torso: {-2, 0, 39},
+           head: {2, 0, -37},
+           right_arm: {63, -17, -47},
+           right_lower_arm: 51,
+           right_hand: {-10, 18, 75}
          }},
         {0.72,
          %{
            torso: {2, 0, 14},
            head: {-2, 0, -13},
-           right_arm: {46, -6, -50},
-           right_lower_arm: 71,
-           right_hand: {3, 107, -55}
-         }},
-        {0.86,
-         %{
-           torso: {2, 0, 6},
-           head: {-1, 0, -6},
-           right_arm: {47, -8, -50},
-           right_lower_arm: 64,
-           right_hand: {55, 102, -81}
+           right_arm: {61, -21, -47},
+           right_lower_arm: 37,
+           right_hand: {11, 38, 59}
          }},
         {1.0,
          %{
            torso: {0, 0},
            head: {0, 0},
-           right_arm: {48, -10, -50},
-           right_lower_arm: 58,
-           right_hand: {98, 105, -104}
+           right_arm: {61, -22, -47},
+           right_lower_arm: 27,
+           right_hand: {17, 40, 59}
          }}
       ]
     }
@@ -322,7 +274,7 @@ defmodule Wyram.Poses.Greatsword do
            head: {-25, 0, 4},
            right_arm: {65, -33, -44},
            right_lower_arm: 5,
-           right_hand: {-13, 46, 43}
+           right_hand: {-14, 47, 44}
          }},
         {0.74,
          %{
@@ -332,13 +284,21 @@ defmodule Wyram.Poses.Greatsword do
            right_lower_arm: 21,
            right_hand: {-17, 55, 40}
          }},
+        {0.87,
+         %{
+           torso: {7, 0},
+           head: {-5, 0},
+           right_arm: {59, -24, -47},
+           right_lower_arm: 26,
+           right_hand: {-7, 52, 45}
+         }},
         {1.0,
          %{
            torso: {0, 0},
            head: {0, 0},
-           right_arm: {48, -10, -50},
-           right_lower_arm: 58,
-           right_hand: {-82, 75, 76}
+           right_arm: {61, -22, -47},
+           right_lower_arm: 27,
+           right_hand: {17, 40, 59}
          }}
       ]
     }
@@ -420,33 +380,33 @@ defmodule Wyram.Poses.Greatsword do
          %{
            torso: {14, 0, -38},
            head: {-11, 0, 36},
-           right_arm: {68, -46, -38},
+           right_arm: {69, -47, -37},
            right_lower_arm: 5,
-           right_hand: {206, 191, -110}
+           right_hand: {211, 191, -101}
          }},
         {0.72,
          %{
            torso: {8, 0, -16},
            head: {-6, 0, 15},
-           right_arm: {68, -40, -40},
+           right_arm: {69, -41, -39},
            right_lower_arm: 5,
-           right_hand: {206, 160, -133}
+           right_hand: {219, 169, -114}
          }},
         {0.86,
          %{
            torso: {4, 0, -6},
            head: {-3, 0, 5},
-           right_arm: {58, -25, -47},
-           right_lower_arm: 30,
-           right_hand: {177, 130, -142}
+           right_arm: {62, -30, -45},
+           right_lower_arm: 21,
+           right_hand: {209, 153, -120}
          }},
         {1.0,
          %{
            torso: {0, 0},
            head: {0, 0},
-           right_arm: {48, -10, -50},
-           right_lower_arm: 58,
-           right_hand: {98, 105, -104}
+           right_arm: {61, -22, -47},
+           right_lower_arm: 27,
+           right_hand: {197, 140, -121}
          }}
       ]
     }
@@ -522,7 +482,7 @@ defmodule Wyram.Poses.Greatsword do
            head: {-28, 0, 4},
            right_arm: {66, -33, -43},
            right_lower_arm: 5,
-           right_hand: {-10, 48, 40}
+           right_hand: {-11, 48, 41}
          }},
         {0.76,
          %{
@@ -532,13 +492,21 @@ defmodule Wyram.Poses.Greatsword do
            right_lower_arm: 21,
            right_hand: {-17, 55, 40}
          }},
+        {0.88,
+         %{
+           torso: {7, 0},
+           head: {-5, 0},
+           right_arm: {59, -24, -47},
+           right_lower_arm: 25,
+           right_hand: {-7, 51, 46}
+         }},
         {1.0,
          %{
            torso: {0, 0},
            head: {0, 0},
-           right_arm: {48, -10, -50},
-           right_lower_arm: 58,
-           right_hand: {-82, 75, 76}
+           right_arm: {61, -22, -47},
+           right_lower_arm: 27,
+           right_hand: {17, 40, 59}
          }}
       ]
     }
@@ -606,7 +574,7 @@ defmodule Wyram.Poses.Greatsword do
            head: {-19, 0, 18},
            right_arm: {60, -37, -45},
            right_lower_arm: 5,
-           right_hand: {-15, 25, 61}
+           right_hand: {-17, 26, 60}
          }},
         {0.74,
          %{
@@ -616,13 +584,21 @@ defmodule Wyram.Poses.Greatsword do
            right_lower_arm: 5,
            right_hand: {1, 45, 45}
          }},
+        {0.87,
+         %{
+           torso: {5, 0, -2},
+           head: {-4, 0, 2},
+           right_arm: {62, -28, -46},
+           right_lower_arm: 19,
+           right_hand: {6, 47, 47}
+         }},
         {1.0,
          %{
            torso: {0, 0},
            head: {0, 0},
-           right_arm: {48, -10, -50},
-           right_lower_arm: 58,
-           right_hand: {-82, 75, 76}
+           right_arm: {61, -22, -47},
+           right_lower_arm: 27,
+           right_hand: {17, 40, 59}
          }}
       ]
     }
@@ -712,97 +688,89 @@ defmodule Wyram.Poses.Greatsword do
          %{
            torso: {28, 0, -42},
            head: {7, 0, 40},
-           right_arm: {58, -41, -44},
+           right_arm: {54, -48, -44},
            right_lower_arm: 5,
-           right_hand: {8, 31, -58}
+           right_hand: {37, -28, 114}
          }},
         {0.053,
          %{
            torso: {33, 0, -22},
            head: {2, 0, 21},
-           right_arm: {58, -37, -45},
+           right_arm: {55, -43, -45},
            right_lower_arm: 5,
-           right_hand: {-1, 36, -59}
+           right_hand: {27, -22, 112}
          }},
         {0.107,
          %{
            torso: {37, 0, -4},
            head: {-2, 0, 4},
-           right_arm: {59, -33, -46},
+           right_arm: {56, -39, -46},
            right_lower_arm: 5,
-           right_hand: {-10, 45, -53}
+           right_hand: {22, -12, 112}
          }},
         {0.16,
          %{
            torso: {38, 0, 10},
            head: {-3, 0, -10},
-           right_arm: {59, -29, -47},
+           right_arm: {57, -36, -46},
            right_lower_arm: 5,
-           right_hand: {-27, 53, -36}
+           right_hand: {18, 1, 116}
          }},
         {0.21,
          %{
            torso: {37, 0, 22},
            head: {-2, 0, -21},
-           right_arm: {52, -20, -50},
-           right_lower_arm: 20,
-           right_hand: {-67, 58, -4}
+           right_arm: {58, -32, -46},
+           right_lower_arm: 5,
+           right_hand: {12, 18, 121}
          }},
         {0.26,
          %{
            torso: {37, 0, 33},
            head: {-2, 0, -31},
-           right_arm: {39, -3, -52},
-           right_lower_arm: 55,
-           right_hand: {-118, 52, 29}
+           right_arm: {56, -26, -48},
+           right_lower_arm: 12,
+           right_hand: {-2, 35, 129}
          }},
         {0.31,
          %{
            torso: {36, 0, 38},
            head: {-1, 0, -36},
-           right_arm: {34, 2, -52},
-           right_lower_arm: 66,
-           right_hand: {-138, 45, 42}
+           right_arm: {47, -15, -51},
+           right_lower_arm: 35,
+           right_hand: {-22, 44, 136}
          }},
         {0.43,
          %{
            torso: {36, 0, 39},
            head: {-1, 0, -37},
-           right_arm: {34, 3, -52},
-           right_lower_arm: 68,
-           right_hand: {-144, 41, 46}
+           right_arm: {47, -13, -51},
+           right_lower_arm: 37,
+           right_hand: {-28, 47, 140}
          }},
         {0.575,
          %{
            torso: {28, 0, 28},
            head: {7, 0, -26},
-           right_arm: {39, -1, -52},
-           right_lower_arm: 66,
-           right_hand: {-155, 57, 73}
+           right_arm: {51, -17, -50},
+           right_lower_arm: 38,
+           right_hand: {-13, 50, 101}
          }},
         {0.72,
          %{
            torso: {16, 0, 12},
            head: {19, 0, -11},
-           right_arm: {46, -8, -51},
-           right_lower_arm: 58,
-           right_hand: {-126, 72, 72}
-         }},
-        {0.86,
-         %{
-           torso: {8, 0, 5},
-           head: {27, 0, -4},
-           right_arm: {47, -10, -51},
-           right_lower_arm: 54,
-           right_hand: {-97, 60, 58}
+           right_arm: {58, -24, -47},
+           right_lower_arm: 27,
+           right_hand: {1, 42, 71}
          }},
         {1.0,
          %{
            torso: {0, 0},
            head: {35, 0},
-           right_arm: {48, -10, -50},
-           right_lower_arm: 58,
-           right_hand: {-82, 75, 76}
+           right_arm: {61, -22, -47},
+           right_lower_arm: 27,
+           right_hand: {17, 40, 59}
          }}
       ]
     }
@@ -916,37 +884,21 @@ defmodule Wyram.Poses.Greatsword do
            right_lower_arm: 5,
            right_hand: {63, 31, 129}
          }},
-        {0.565,
-         %{
-           torso: {15, 0, -36},
-           head: {20, 0, 35},
-           right_arm: {89, -43, -31},
-           right_lower_arm: 5,
-           right_hand: {56, 29, 122}
-         }},
         {0.71,
          %{
            torso: {12, 0, -29},
            head: {23, 0, 27},
-           right_arm: {84, -42, -34},
+           right_arm: {84, -41, -34},
            right_lower_arm: 5,
-           right_hand: {33, 27, 104}
-         }},
-        {0.855,
-         %{
-           torso: {7, 0, -16},
-           head: {28, 0, 16},
-           right_arm: {71, -35, -41},
-           right_lower_arm: 11,
-           right_hand: {-8, 32, 81}
+           right_hand: {46, 29, 117}
          }},
         {1.0,
          %{
            torso: {0, 0},
            head: {35, 0},
-           right_arm: {48, -10, -50},
-           right_lower_arm: 58,
-           right_hand: {-82, 75, 76}
+           right_arm: {61, -22, -47},
+           right_lower_arm: 27,
+           right_hand: {17, 40, 59}
          }}
       ]
     }
@@ -992,13 +944,21 @@ defmodule Wyram.Poses.Greatsword do
            right_lower_arm: 33,
            right_hand: {-20, 28, 55}
          }},
+        {0.84,
+         %{
+           torso: {3, 0, 7},
+           head: {-2, 0, -7},
+           right_arm: {52, -20, -49},
+           right_lower_arm: 37,
+           right_hand: {-13, 34, 60}
+         }},
         {1.0,
          %{
            torso: {0, 0},
            head: {0, 0},
-           right_arm: {48, -10, -50},
-           right_lower_arm: 58,
-           right_hand: {-82, 75, 76}
+           right_arm: {61, -22, -47},
+           right_lower_arm: 27,
+           right_hand: {17, 40, 59}
          }}
       ]
     }
@@ -1112,37 +1072,29 @@ defmodule Wyram.Poses.Greatsword do
            right_lower_arm: 27,
            right_hand: {61, 25, 125}
          }},
-        {0.565,
+        {0.613,
          %{
-           torso: {-10, 0, -35},
-           head: {7, 0, 33},
-           right_arm: {85, -38, -35},
-           right_lower_arm: 26,
-           right_hand: {55, 21, 115}
+           torso: {-9, 0, -33},
+           head: {7, 0, 31},
+           right_arm: {83, -36, -37},
+           right_lower_arm: 29,
+           right_hand: {54, 21, 115}
          }},
-        {0.71,
+        {0.807,
          %{
-           torso: {-8, 0, -27},
-           head: {6, 0, 26},
-           right_arm: {82, -38, -36},
-           right_lower_arm: 22,
-           right_hand: {39, 18, 88}
-         }},
-        {0.855,
-         %{
-           torso: {-5, 0, -16},
-           head: {4, 0, 15},
-           right_arm: {69, -30, -43},
+           torso: {-6, 0, -20},
+           head: {5, 0, 19},
+           right_arm: {73, -32, -41},
            right_lower_arm: 30,
-           right_hand: {7, 36, 54}
+           right_hand: {38, 19, 88}
          }},
         {1.0,
          %{
            torso: {0, 0},
            head: {0, 0},
-           right_arm: {48, -10, -50},
-           right_lower_arm: 58,
-           right_hand: {-82, 75, 76}
+           right_arm: {61, -22, -47},
+           right_lower_arm: 27,
+           right_hand: {17, 40, 59}
          }}
       ]
     }

@@ -20,17 +20,17 @@ defmodule Wyram.Poses.TwinAxe do
          %{
            torso: {-2, 0, 44},
            head: {2, 0, -42},
-           right_arm: {80, -15, -45},
-           right_lower_arm: 63,
-           right_hand: {-14, 30, 43}
+           right_arm: {79, -15, -45},
+           right_lower_arm: 61,
+           right_hand: {-20, 26, 50}
          }},
         {0.075,
          %{
            torso: {8, 0, 14},
            head: {-6, 0, -13},
-           right_arm: {66, -20, -46},
-           right_lower_arm: 41,
-           right_hand: {-12, 40, 66}
+           right_arm: {66, -21, -46},
+           right_lower_arm: 39,
+           right_hand: {-15, 36, 69}
          }},
         {0.15,
          %{
@@ -38,63 +38,63 @@ defmodule Wyram.Poses.TwinAxe do
            head: {-12, 0, 10},
            right_arm: {68, -34, -42},
            right_lower_arm: 5,
-           right_hand: {1, 33, 81}
+           right_hand: {-1, 34, 79}
          }},
         {0.215,
          %{
            torso: {23, 0, -29},
            head: {-17, 0, 28},
-           right_arm: {58, -37, -45},
+           right_arm: {61, -37, -44},
            right_lower_arm: 5,
-           right_hand: {-6, 18, 81}
+           right_hand: {0, 26, 78}
          }},
         {0.28,
          %{
            torso: {26, 0, -40},
            head: {-20, 0, 38},
-           right_arm: {52, -39, -47},
+           right_arm: {56, -40, -45},
            right_lower_arm: 5,
-           right_hand: {-15, 8, 79}
+           right_hand: {-4, 19, 78}
          }},
         {0.42,
          %{
            torso: {26, 0, -41},
            head: {-20, 0, 39},
-           right_arm: {52, -39, -48},
+           right_arm: {56, -40, -46},
            right_lower_arm: 5,
-           right_hand: {-17, 5, 78}
+           right_hand: {-5, 16, 79}
          }},
         {0.56,
          %{
            torso: {18, 0, -30},
            head: {-14, 0, 28},
-           right_arm: {58, -40, -45},
+           right_arm: {61, -41, -43},
            right_lower_arm: 5,
-           right_hand: {1, 10, 66}
+           right_hand: {13, 14, 73}
          }},
         {0.7,
          %{
            torso: {8, 0, -14},
            head: {-6, 0, 13},
-           right_arm: {66, -38, -42},
+           right_arm: {66, -40, -41},
            right_lower_arm: 5,
-           right_hand: {15, 25, 51}
+           right_hand: {30, 17, 69}
          }},
         {0.85,
          %{
            torso: {3, 0, -5},
            head: {-2, 0, 5},
-           right_arm: {59, -26, -47},
-           right_lower_arm: 27,
-           right_hand: {-5, 48, 42}
+           right_arm: {68, -35, -42},
+           right_lower_arm: 5,
+           right_hand: {30, 29, 68}
          }},
         {1.0,
          %{
            torso: {0, 0},
            head: {0, 0},
-           right_arm: {48, -10, -50},
-           right_lower_arm: 58,
-           right_hand: {-82, 75, 76}
+           right_arm: {67, -26, -45},
+           right_lower_arm: 9,
+           right_hand: {19, 46, 67}
          }}
       ]
     }
@@ -112,97 +112,73 @@ defmodule Wyram.Poses.TwinAxe do
          %{
            torso: {6, 0, -46},
            head: {-4, 0, 44},
-           right_arm: {68, -43, -39},
+           right_arm: {68, -48, -37},
            right_lower_arm: 5,
-           right_hand: {21, 31, -45}
+           right_hand: {47, 0, 106}
          }},
-        {0.053,
+        {0.08,
          %{
-           torso: {10, 0, -24},
-           head: {-8, 0, 23},
-           right_arm: {68, -39, -41},
+           torso: {12, 0, -14},
+           head: {-9, 0, 13},
+           right_arm: {68, -42, -40},
            right_lower_arm: 5,
-           right_hand: {14, 41, -47}
-         }},
-        {0.107,
-         %{
-           torso: {13, 0, -5},
-           head: {-10, 0, 5},
-           right_arm: {67, -34, -43},
-           right_lower_arm: 5,
-           right_hand: {1, 53, -37}
+           right_hand: {40, 6, 109}
          }},
         {0.16,
          %{
            torso: {16, 0, 10},
            head: {-12, 0, -10},
-           right_arm: {65, -30, -44},
+           right_arm: {67, -38, -42},
            right_lower_arm: 5,
-           right_hand: {-28, 60, -9}
+           right_hand: {39, 14, 115}
          }},
-        {0.21,
+        {0.235,
          %{
-           torso: {18, 0, 22},
-           head: {-13, 0, -21},
-           right_arm: {50, -16, -50},
-           right_lower_arm: 33,
-           right_hand: {-77, 53, 29}
-         }},
-        {0.26,
-         %{
-           torso: {19, 0, 33},
-           head: {-15, 0, -31},
-           right_arm: {38, -7, -53},
-           right_lower_arm: 51,
-           right_hand: {-102, 36, 50}
+           torso: {19, 0, 28},
+           head: {-14, 0, -27},
+           right_arm: {60, -31, -46},
+           right_lower_arm: 15,
+           right_hand: {32, 24, 122}
          }},
         {0.31,
          %{
            torso: {20, 0, 38},
            head: {-15, 0, -36},
-           right_arm: {33, -3, -54},
-           right_lower_arm: 57,
-           right_hand: {-108, 25, 57}
+           right_arm: {50, -21, -50},
+           right_lower_arm: 35,
+           right_hand: {19, 30, 128}
          }},
         {0.43,
          %{
            torso: {20, 0, 39},
            head: {-15, 0, -37},
-           right_arm: {33, -3, -54},
-           right_lower_arm: 57,
-           right_hand: {-108, 21, 58}
+           right_arm: {51, -21, -50},
+           right_lower_arm: 34,
+           right_hand: {16, 32, 131}
          }},
         {0.575,
          %{
            torso: {14, 0, 29},
            head: {-11, 0, -27},
-           right_arm: {37, -3, -53},
-           right_lower_arm: 65,
-           right_hand: {-129, 43, 78}
+           right_arm: {53, -21, -49},
+           right_lower_arm: 39,
+           right_hand: {17, 39, 105}
          }},
         {0.72,
          %{
            torso: {6, 0, 14},
            head: {-4, 0, -13},
-           right_arm: {44, -6, -51},
-           right_lower_arm: 66,
-           right_hand: {-148, 69, 107}
-         }},
-        {0.86,
-         %{
-           torso: {2, 0, 6},
-           head: {-2, 0, -6},
-           right_arm: {46, -8, -51},
-           right_lower_arm: 63,
-           right_hand: {-122, 75, 97}
+           right_arm: {57, -22, -48},
+           right_lower_arm: 38,
+           right_hand: {17, 45, 72}
          }},
         {1.0,
          %{
            torso: {0, 0},
            head: {0, 0},
-           right_arm: {48, -10, -50},
-           right_lower_arm: 58,
-           right_hand: {-82, 75, 76}
+           right_arm: {67, -26, -45},
+           right_lower_arm: 9,
+           right_hand: {19, 46, 67}
          }}
       ]
     }
@@ -315,21 +291,13 @@ defmodule Wyram.Poses.TwinAxe do
            left_leg: {-10, 8},
            left_lower_leg: -10
          }},
-        {0.71,
-         %{
-           torso: {7, 0, -13},
-           head: {-6, 0, 12},
-           right_arm: {69, -39, -40},
-           right_lower_arm: 5,
-           right_hand: {14, 14, 87}
-         }},
         {0.8,
          %{
            torso: {6, 0, -14},
            head: {-4, 0, 13},
-           right_arm: {67, -39, -41},
+           right_arm: {68, -41, -40},
            right_lower_arm: 5,
-           right_hand: {16, 19, 56},
+           right_hand: {31, 13, 75},
            root: {0, 0, -360},
            right_leg: 0,
            right_lower_leg: 0,
@@ -340,17 +308,17 @@ defmodule Wyram.Poses.TwinAxe do
          %{
            torso: {4, 0, -10},
            head: {-3, 0, 9},
-           right_arm: {61, -31, -45},
-           right_lower_arm: 19,
-           right_hand: {1, 42, 40}
+           right_arm: {68, -37, -42},
+           right_lower_arm: 5,
+           right_hand: {32, 24, 67}
          }},
         {1.0,
          %{
            torso: {0, 0},
            head: {0, 0},
-           right_arm: {48, -10, -50},
-           right_lower_arm: 58,
-           right_hand: {-82, 75, 76},
+           right_arm: {67, -26, -45},
+           right_lower_arm: 9,
+           right_hand: {19, 46, 67},
            root: {0, 0, -360}
          }}
       ]
@@ -433,33 +401,33 @@ defmodule Wyram.Poses.TwinAxe do
          %{
            torso: {15, 0, -36},
            head: {-11, 0, 34},
-           right_arm: {64, -45, -40},
+           right_arm: {65, -46, -40},
            right_lower_arm: 5,
-           right_hand: {205, 190, -110}
+           right_hand: {211, 191, -101}
          }},
         {0.72,
          %{
            torso: {8, 0, -16},
            head: {-6, 0, 15},
-           right_arm: {67, -39, -41},
+           right_arm: {67, -41, -40},
            right_lower_arm: 5,
-           right_hand: {207, 158, -134}
+           right_hand: {221, 168, -115}
          }},
         {0.86,
          %{
            torso: {4, 0, -6},
            head: {-3, 0, 6},
-           right_arm: {58, -25, -47},
-           right_lower_arm: 28,
-           right_hand: {179, 129, -142}
+           right_arm: {66, -34, -43},
+           right_lower_arm: 8,
+           right_hand: {212, 149, -116}
          }},
         {1.0,
          %{
            torso: {0, 0},
            head: {0, 0},
-           right_arm: {48, -10, -50},
-           right_lower_arm: 58,
-           right_hand: {98, 105, -104}
+           right_arm: {67, -26, -45},
+           right_lower_arm: 9,
+           right_hand: {199, 134, -113}
          }}
       ]
     }
@@ -525,38 +493,30 @@ defmodule Wyram.Poses.TwinAxe do
            left_leg: {-8, 6},
            left_lower_leg: -30
          }},
-        {0.71,
-         %{
-           torso: {14, 0, -13},
-           head: {-10, 0, 12},
-           right_arm: {69, -39, -40},
-           right_lower_arm: 5,
-           right_hand: {18, 15, 81}
-         }},
         {0.8,
          %{
            torso: {10, 0, -14},
            head: {-8, 0, 13},
-           right_arm: {67, -39, -41},
+           right_arm: {68, -41, -40},
            right_lower_arm: 5,
-           right_hand: {18, 20, 52},
+           right_hand: {33, 12, 71},
            root: {0, 0, -360}
          }},
         {0.9,
          %{
            torso: {5, 0, -10},
            head: {-4, 0, 9},
-           right_arm: {61, -30, -46},
-           right_lower_arm: 20,
-           right_hand: {3, 43, 38}
+           right_arm: {68, -37, -41},
+           right_lower_arm: 5,
+           right_hand: {33, 24, 66}
          }},
         {1.0,
          %{
            torso: {0, 0},
            head: {0, 0},
-           right_arm: {48, -10, -50},
-           right_lower_arm: 58,
-           right_hand: {-82, 75, 76},
+           right_arm: {67, -26, -45},
+           right_lower_arm: 9,
+           right_hand: {19, 46, 67},
            root: {0, 0, -360}
          }}
       ]
@@ -623,9 +583,9 @@ defmodule Wyram.Poses.TwinAxe do
          %{
            torso: {24, 0, -5},
            head: {-18, 0, 5},
-           right_arm: {63, -32, -45},
+           right_arm: {63, -33, -44},
            right_lower_arm: 5,
-           right_hand: {-26, 37, 52}
+           right_hand: {-26, 38, 52}
          }},
         {0.73,
          %{
@@ -635,13 +595,21 @@ defmodule Wyram.Poses.TwinAxe do
            right_lower_arm: 22,
            right_hand: {-15, 56, 37}
          }},
+        {0.865,
+         %{
+           torso: {6, 0},
+           head: {-4, 0},
+           right_arm: {60, -25, -47},
+           right_lower_arm: 22,
+           right_hand: {-8, 53, 48}
+         }},
         {1.0,
          %{
            torso: {0, 0},
            head: {0, 0},
-           right_arm: {48, -10, -50},
-           right_lower_arm: 58,
-           right_hand: {-82, 75, 76}
+           right_arm: {67, -26, -45},
+           right_lower_arm: 9,
+           right_hand: {19, 46, 67}
          }}
       ]
     }
@@ -819,33 +787,33 @@ defmodule Wyram.Poses.TwinAxe do
          %{
            torso: {29, 0, -28},
            head: {6, 0, 26},
-           right_arm: {60, -43, -43},
+           right_arm: {61, -43, -42},
            right_lower_arm: 5,
-           right_hand: {209, 181, -91}
+           right_hand: {214, 180, -82}
          }},
         {0.72,
          %{
            torso: {16, 0, -12},
            head: {19, 0, 11},
-           right_arm: {66, -38, -42},
+           right_arm: {67, -40, -41},
            right_lower_arm: 5,
-           right_hand: {199, 153, -120}
+           right_hand: {215, 159, -104}
          }},
         {0.86,
          %{
            torso: {7, 0, -4},
            head: {28, 0, 4},
-           right_arm: {58, -27, -47},
-           right_lower_arm: 21,
-           right_hand: {156, 139, -124}
+           right_arm: {66, -34, -43},
+           right_lower_arm: 5,
+           right_hand: {194, 152, -101}
          }},
         {1.0,
          %{
            torso: {0, 0},
            head: {35, 0},
-           right_arm: {48, -10, -50},
-           right_lower_arm: 58,
-           right_hand: {98, 105, -104}
+           right_arm: {67, -26, -45},
+           right_lower_arm: 9,
+           right_hand: {199, 134, -113}
          }}
       ]
     }
@@ -959,45 +927,29 @@ defmodule Wyram.Poses.TwinAxe do
            right_lower_arm: 39,
            right_hand: {66, 30, 124}
          }},
-        {0.536,
+        {0.613,
          %{
-           torso: {17, 0, -28},
-           head: {18, 0, 26},
+           torso: {16, 0, -26},
+           head: {19, 0, 24},
            right_arm: {70, -31, -43},
-           right_lower_arm: 38,
-           right_hand: {61, 29, 118}
+           right_lower_arm: 35,
+           right_hand: {58, 30, 117}
          }},
-        {0.652,
+        {0.807,
          %{
-           torso: {15, 0, -24},
-           head: {20, 0, 23},
-           right_arm: {71, -33, -42},
-           right_lower_arm: 31,
-           right_hand: {48, 27, 105}
-         }},
-        {0.768,
-         %{
-           torso: {11, 0, -18},
-           head: {24, 0, 17},
-           right_arm: {72, -34, -41},
-           right_lower_arm: 20,
-           right_hand: {26, 29, 87}
-         }},
-        {0.884,
-         %{
-           torso: {6, 0, -10},
-           head: {29, 0, 10},
-           right_arm: {62, -27, -46},
-           right_lower_arm: 26,
-           right_hand: {-18, 37, 72}
+           torso: {9, 0, -16},
+           head: {26, 0, 15},
+           right_arm: {73, -33, -41},
+           right_lower_arm: 14,
+           right_hand: {36, 30, 104}
          }},
         {1.0,
          %{
            torso: {0, 0},
            head: {35, 0},
-           right_arm: {48, -10, -50},
-           right_lower_arm: 58,
-           right_hand: {-82, 75, 76}
+           right_arm: {67, -26, -45},
+           right_lower_arm: 9,
+           right_hand: {19, 46, 67}
          }}
       ]
     }
@@ -1055,9 +1007,9 @@ defmodule Wyram.Poses.TwinAxe do
          %{
            torso: {23, 0, -4},
            head: {-17, 0, 4},
-           right_arm: {65, -32, -44},
+           right_arm: {65, -33, -44},
            right_lower_arm: 5,
-           right_hand: {-19, 42, 47}
+           right_hand: {-19, 43, 46}
          }},
         {0.68,
          %{
@@ -1067,13 +1019,21 @@ defmodule Wyram.Poses.TwinAxe do
            right_lower_arm: 35,
            right_hand: {-21, 53, 37}
          }},
+        {0.84,
+         %{
+           torso: {4, 0, 2},
+           head: {-3, 0, -2},
+           right_arm: {55, -20, -49},
+           right_lower_arm: 34,
+           right_hand: {-15, 51, 49}
+         }},
         {1.0,
          %{
            torso: {0, 0},
            head: {0, 0},
-           right_arm: {48, -10, -50},
-           right_lower_arm: 58,
-           right_hand: {-82, 75, 76}
+           right_arm: {67, -26, -45},
+           right_lower_arm: 9,
+           right_hand: {19, 46, 67}
          }}
       ]
     }
@@ -1187,45 +1147,29 @@ defmodule Wyram.Poses.TwinAxe do
            right_lower_arm: 41,
            right_hand: {64, 22, 124}
          }},
-        {0.536,
+        {0.613,
          %{
-           torso: {-8, 0, -30},
-           head: {6, 0, 28},
-           right_arm: {77, -33, -40},
+           torso: {-7, 0, -27},
+           head: {6, 0, 26},
+           right_arm: {76, -32, -41},
            right_lower_arm: 40,
-           right_hand: {60, 19, 117}
+           right_hand: {58, 19, 113}
          }},
-        {0.652,
+        {0.807,
          %{
-           torso: {-7, 0, -26},
-           head: {5, 0, 24},
-           right_arm: {76, -34, -40},
-           right_lower_arm: 36,
-           right_hand: {49, 15, 98}
-         }},
-        {0.768,
-         %{
-           torso: {-6, 0, -19},
-           head: {4, 0, 18},
-           right_arm: {74, -33, -41},
+           torso: {-5, 0, -17},
+           head: {4, 0, 16},
+           right_arm: {72, -30, -42},
            right_lower_arm: 31,
-           right_hand: {31, 21, 70}
-         }},
-        {0.884,
-         %{
-           torso: {-4, 0, -11},
-           head: {3, 0, 10},
-           right_arm: {64, -25, -46},
-           right_lower_arm: 38,
-           right_hand: {3, 44, 45}
+           right_hand: {41, 20, 86}
          }},
         {1.0,
          %{
            torso: {0, 0},
            head: {0, 0},
-           right_arm: {48, -10, -50},
-           right_lower_arm: 58,
-           right_hand: {-82, 75, 76}
+           right_arm: {67, -26, -45},
+           right_lower_arm: 9,
+           right_hand: {19, 46, 67}
          }}
       ]
     }

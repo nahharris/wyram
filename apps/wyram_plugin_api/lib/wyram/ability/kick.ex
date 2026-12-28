@@ -16,6 +16,8 @@ defmodule Wyram.Ability.Kick do
   - `miss` is for how many seconds a strike that lands on nobody leaves the creature open. Until then this
     ability and `Wyram.Ability.Punch` strike at their weakest and don't recover; see `Wyram.Character.Strike`.
   - `hand` is `:main` for something held in the main hand, which then strikes always.
+  - `weight` is how many times as long the poses of its strikes last as those of a foot. A strike still lands
+    at once, whatever it weighs.
 
   A strike in the air with the aim `:down` is a stomp. It goes on until it lands on someone or the creature
   isn't in the air anymore.
@@ -68,7 +70,8 @@ defmodule Wyram.Ability.Kick do
       weakest: {0.2, {:number, 0.0, 1.0}},
       miss: {0.0, Blow.seconds()},
       opens: {0.0, Blow.seconds()},
-      hand: {:either, Blow.hand()}
+      hand: {:either, Blow.hand()},
+      weight: {1.0, Blow.weight()}
     ],
     # `charged` is nil without a charge. A key that was held through something else than a roll has to come
     # up first. `waits` is a key during a roll. `stomp` is the strength of a stomp that hasn't landed yet,
@@ -174,7 +177,7 @@ defmodule Wyram.Ability.Kick do
 
       put_in(turn.state.leap, leap)
       |> Blow.strike(movement, strength, full)
-      |> Turn.pose(side(turn, right, left), seconds: seconds)
+      |> Turn.pose(side(turn, right, left), seconds: seconds * settings.weight)
     end
   end
 

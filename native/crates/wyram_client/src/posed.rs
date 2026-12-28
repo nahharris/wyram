@@ -285,6 +285,13 @@ impl Motion {
             Some(_) => travelled.rem_euclid(1.),
         }
     }
+    /// How far the body has turned in a pose that takes it once around, in radians to the left.
+    pub fn spin(&self, part: f32) -> Option<f32> {
+        let track = self.tracks.iter().find(|track| track.joint == ROOT)?;
+        let turn = |key: Option<&Key>| key.map_or(0., |key| key.angles.z);
+        let whole = turn(track.keys.last()) - turn(track.keys.first());
+        (whole.abs() > 359.).then(|| -track.angles(part, self.repeat.is_some()).z.to_radians())
+    }
     /// The look goes up by `pitch`, and to the right of the body by `neck`.
     pub fn pose(&self, rig: &Rig, [pitch, neck]: [f32; 2], part: f32) -> Pose {
         let mut turns = [Quat::IDENTITY; JOINTS.len()];

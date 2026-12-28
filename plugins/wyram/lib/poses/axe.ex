@@ -147,7 +147,7 @@ defmodule Wyram.Poses.Axe do
     %{
       length: 0.3,
       blend: 0.08,
-      own_view: %{parts: [:right_arm], raise: -34},
+      own_view: %{parts: [:right_arm], raise: -14},
       others: :move,
       frames: [
         {0.0,
@@ -162,11 +162,11 @@ defmodule Wyram.Poses.Axe do
          }},
         {1.0,
          %{
-           torso: {-8, 0, 14},
-           head: {6, 0, -13},
-           right_arm: {113, -2},
-           right_lower_arm: {4, 0, 7},
-           right_hand: {60, 0, 9},
+           torso: {-6, 0, 6},
+           head: {4, 0, -6},
+           right_arm: {110, -2},
+           right_lower_arm: {9, 0, 6},
+           right_hand: {50, 0, 1},
            left_arm: {70, 10},
            left_lower_arm: 24
          }}
@@ -184,11 +184,11 @@ defmodule Wyram.Poses.Axe do
       frames: [
         {0.0,
          %{
-           torso: {-8, 0, 14},
-           head: {6, 0, -13},
+           torso: {-6, 0, 6},
+           head: {4, 0, -6},
            right_arm: {113, -2},
-           right_lower_arm: {4, 0, 7},
-           right_hand: {60, 0, 9},
+           right_lower_arm: {3, 0, 6},
+           right_hand: {53, 0, 1},
            left_arm: {70, 10},
            left_lower_arm: 24
          }},
@@ -198,7 +198,7 @@ defmodule Wyram.Poses.Axe do
            head: {-16, 0, 10},
            right_arm: {121, 0},
            right_lower_arm: {2, 0, -38},
-           right_hand: {-15, 0, 39}
+           right_hand: {-15, 0, 40}
          }},
         {0.19,
          %{
@@ -320,11 +320,11 @@ defmodule Wyram.Poses.Axe do
       frames: [
         {0.0,
          %{
-           torso: {-8, 0, 14},
-           head: {6, 0, -13},
+           torso: {-6, 0, 6},
+           head: {4, 0, -6},
            right_arm: {113, -2},
-           right_lower_arm: {4, 0, 7},
-           right_hand: {60, 0, 9},
+           right_lower_arm: {3, 0, 6},
+           right_hand: {53, 0, 1},
            left_arm: {70, 10},
            left_lower_arm: 24
          }},

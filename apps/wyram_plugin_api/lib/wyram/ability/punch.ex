@@ -16,6 +16,8 @@ defmodule Wyram.Ability.Punch do
     hand about two times in three. The side changes nothing about the strike.
   - `hand` is `:main` for something held in the main hand. All its strikes then come from there, and after
     one that landed the next swings back the other way.
+  - `weight` is how many times as long the poses of its strikes last as those of a fist. A strike still lands
+    at once, whatever it weighs. A press of `kicking` ends its pose early, so that a charge shows at once.
 
   It names these poses, and shows them also during the action of another ability. Each has a mirrored one
   with `_left` at the end: `:punch`, `:shoulder` while running, `:air_kick`, `:leg_sweep` in a slide,
@@ -49,11 +51,13 @@ defmodule Wyram.Ability.Punch do
       weakest: {0.2, {:number, 0.0, 1.0}},
       chain: {1.0, {:number, 0.0, 10.0}},
       miss: {0.0, Blow.seconds()},
-      hand: {:either, Blow.hand()}
+      hand: {:either, Blow.hand()},
+      weight: {1.0, Blow.weight()}
     ],
     # `since` is how long ago the last strike was, `rolled` how long ago the last roll, and `held` whether
     # the key was down in the last step. `side` is the arm of the last strike if that was a punch. `waits`
-    # is a press during a roll, and `back` says that the last strike swung back.
+    # is a press during a roll, and `back` says that the last strike swung back. `kicking` is that
+    # key in the last step.
     state: %{
       since: 60.0,
       rolled: 60.0,
@@ -61,7 +65,8 @@ defmodule Wyram.Ability.Punch do
       waits: false,
       side: nil,
       back: false,
-      landed: false
+      landed: false,
+      kicking: false
     },
     # Whoever changes weapons waits out the cooldown, and a key that is down has to come up first.
     drawn: %{since: 0.0, held: true}
@@ -88,12 +93,17 @@ defmodule Wyram.Ability.Punch do
         rolled: Blow.rolled(turn, state.rolled),
         held: input.punching,
         waits: pressed and Blow.rolls?(turn),
-        landed: state.landed or Turn.landed(turn) > 0
+        landed: state.landed or Turn.landed(turn) > 0,
+        kicking: input.kicking
     }
 
-    turn = %{turn | state: state}
-    if pressed and Blow.free?(turn), do: strike(turn), else: turn
+    next = %{turn | state: state}
+    if pressed and Blow.free?(next), do: strike(next), else: make_way(next, turn.state.kicking)
   end
+
+  # A charge that begins shows at once, instead of the end of the last strike.
+  defp make_way(%{input: %{kicking: true}} = turn, false), do: Turn.pose(turn, nil)
+  defp make_way(turn, _kicked), do: turn
 
   defp strike(%{state: state} = turn) do
     movement = Blow.movement(turn, state.rolled)
@@ -104,7 +114,7 @@ defmodule Wyram.Ability.Punch do
 
     %{turn | state: %{state | since: 0.0, side: punched, back: back, landed: false}}
     |> Blow.strike(movement, Blow.strength(turn, state.since))
-    |> Turn.pose(if(back, do: @backs[pose], else: pose), seconds: seconds)
+    |> Turn.pose(if(back, do: @backs[pose], else: pose), seconds: seconds * turn.settings.weight)
   end
 
   # The side that strikes, and whether it swings back.

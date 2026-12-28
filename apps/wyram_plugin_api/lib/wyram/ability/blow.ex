@@ -43,6 +43,10 @@ defmodule Wyram.Ability.Blow do
   @seconds {:number, 0.0, 10.0}
 
   @doc false
+  # The rule of the setting `weight`.
+  def weight, do: {:number, 0.25, 4.0}
+
+  @doc false
   # The rules of the settings that make the shape of a strike.
   def shape, do: @shape
 
